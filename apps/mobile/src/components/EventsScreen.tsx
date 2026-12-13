@@ -30,6 +30,7 @@ import { DESTINATION_HREF } from '../kit/appNav.ts';
 import { changeDatesHref, eventHref, guestsHref } from '../kit/eventNav.ts';
 import { followReadingAgain } from '../followTopic.ts';
 import { DUPLICATING } from '../kit/eventDuplicate.ts';
+import { ENQUIRIES_HREF, enquiriesUnlocked } from '../kit/enquiries.ts';
 import { takeDeleted } from '../kit/eventSaved.ts';
 import { hasNoEvents } from '../kit/eventsOpen.ts';
 import { useServerNow } from '../kit/serverNow.ts';
@@ -39,6 +40,7 @@ import { useSignedIn } from '../signedIn.ts';
 import { tokens } from '../theme/tokens.ts';
 import { AppFrame } from './AppFrame.tsx';
 import { EventsFailed } from './Events.tsx';
+import { EnquiriesWayIn } from './EnquiriesWayIn.tsx';
 import {
   EventsFound,
   EventsGuestTiles,
@@ -515,6 +517,9 @@ export function EventsScreen({
       />
     </Arrived>
   );
+  const wayIn = enquiriesUnlocked(organisation) && (
+    <EnquiriesWayIn onPress={() => router.push(ENQUIRIES_HREF)} />
+  );
   const firstVisit = load.kind === 'loaded' && hasNoEvents(load);
   const underTitle =
     !reads || load.kind !== 'loaded' ? null : load.refreshing ? (
@@ -553,7 +558,12 @@ export function EventsScreen({
     >
       <ListAndPage
         kind={kind}
-        list={list}
+        list={
+          <>
+            {wayIn}
+            {list}
+          </>
+        }
         listRefresh={reads && load.kind === 'loaded' ? <RefreshControl {...pull} /> : undefined}
         page={null}
         pageInFront={false}

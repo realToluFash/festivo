@@ -1,3 +1,4 @@
+import type { SectionQueueRead } from './serviceQueue.ts';
 import type { GuestRequestRead } from './serviceRequests.ts';
 import type { ServicePhase } from './serviceFreshness.ts';
 import type {
@@ -9,6 +10,7 @@ import type {
   PlateStage,
   SentBackReason,
 } from './serviceStages.ts';
+import type { TapRefusal } from './serviceTaps.ts';
 
 /** A course's service read (sc-4005), as much of it as Floor reads. */
 export interface ServicePlateRead {
@@ -32,6 +34,33 @@ export interface ServiceOrderRead extends ServicePlateRead {
   holding: string[];
   choice: HeldChoice | null;
   owed: ServicePlateRead[];
+  /** The items run out on the order or owed, with nothing chosen instead yet (sc-59384). */
+  waitingForChoice?: string[];
+  /** What each item run out became for this guest: `with` null is without (sc-59384). */
+  replacements?: {
+    item: string;
+    with: string | null;
+    withName: string | null;
+    at: string;
+    by: string | null;
+    /** The guest's own answer at their table (sc-59426). */
+    byGuest?: boolean;
+    /** The plates the choice changed: it can change while every one is at To serve. */
+    plates?: string[];
+  }[];
+}
+
+/** A guest asked at their table about an item run out (sc-59426): open while `ended` is null. */
+export interface ServiceAskRead {
+  guestId: string;
+  at: string;
+  by: string | null;
+  endedAt: string | null;
+  ended: 'answered' | 'leadChose' | 'available' | null;
+  /** What Choose for {name} offers the guest (sc-59384): the items on their plates, the course's items their flags refuse, and whether without would empty their order. */
+  has: string[];
+  refused: Record<string, { why: 'allergen'; flag: string } | { why: 'notStated' }>;
+  emptied: boolean;
 }
 
 /** A guest's flags as service reads them, on the floor, at the kitchen's stations and on Change a plate. */
@@ -91,6 +120,8 @@ export interface ServiceTrayRead {
   stops?: ServiceTrayStopRead[];
   /** Paused by its waiter until Carry on (sc-1361). */
   paused?: { at: string; by: { id: string; name: string } } | null;
+  /** Who gave it to its waiter with Give to… (sc-34107), while it is still theirs. */
+  given?: { at: string; by: { id: string; name: string } } | null;
 }
 
 export interface ServiceCourseRead {
@@ -102,6 +133,15 @@ export interface ServiceCourseRead {
     state: ItemState;
     readyIn: number | null;
     station?: { id: string; name: string } | null;
+    /** While it is run out (sc-59384). */
+    runOut?: { at: string; by: string } | null;
+    /** The bulk choice that stands while it is run out: `with` null is without, unless `ask`, Ask each guest (sc-59426). */
+    standing?: { with: string | null; ask?: boolean; at: string; by: string } | null;
+    /** The plates of the course waiting for a choice on it. */
+    waiting?: number;
+    /** Its guests asked at their tables in its last run out, including once it is available again (sc-59426). */
+    asks?: ServiceAskRead[];
+    asking?: AskCount | null;
   }[];
   tables: ServiceTableRead[];
   trays: ServiceTrayRead[];
@@ -110,11 +150,18 @@ export interface ServiceCourseRead {
 /** Each table's wait and Behind, each section's Behind, and the floor lead's alerts, as the API works them out (sc-4026). */
 export interface RoomWaitsRead {
   tables: { key: string; wait: number | null; behind: boolean }[];
-  sections: { id: string; behind: boolean }[];
+  /** Tables in no section are one section, with no id. */
+  sections: { id: string | null; behind: boolean }[];
   /** The wait in minutes from which a table with nothing on its way is Behind. */
   behindAfter: number;
   /** Null without service.manage; newest first. */
   alerts: RoomAlertRead[] | null;
+}
+
+/** Guests asked at their tables about an item run out (sc-59426): those asked since it ran out, less those the floor lead then chose for, and those of them who answered. */
+export interface AskCount {
+  chosen: number;
+  asked: number;
 }
 
 export type RoomAlertRead =
@@ -122,17 +169,59 @@ export type RoomAlertRead =
       kind: 'behind';
       id: string;
       table: string;
-      section: { id: string; name: string };
+      /** Null for the tables in no section. */
+      section: { id: string; name: string } | null;
       wait: number;
       since: string;
     }
   | { kind: 'request'; id: string; table: string; request: string; words: string; since: string }
-  | { kind: 'allergy'; id: string; table: string; plate: string; guestId: string; since: string };
+  | { kind: 'allergy'; id: string; table: string; plate: string; guestId: string; since: string }
+  | { kind: 'nobody'; id: string; section: { id: string; name: string }; since: string }
+  | {
+      kind: 'heldUp';
+      id: string;
+      item: { key: string; name: string | null };
+      station: { id: string; name: string } | null;
+      minutes: number | null;
+      since: string;
+    }
+  | {
+      kind: 'leftBehind';
+      id: string;
+      table: string;
+      guest: { id: string; name: string | null; flags: ServiceFlags };
+      since: string;
+    }
+  | { kind: 'stationNobody'; id: string; station: { id: string; name: string }; since: string }
+  | {
+      /** An item run out with guests waiting for a choice (sc-59384); its id changes each time somebody starts waiting whom no choice covers. */
+      kind: 'runOut';
+      id: string;
+      item: { key: string; name: string | null };
+      course: { id: string; name: string };
+      station: { id: string; name: string } | null;
+      waiting: number;
+      /** While anyone waiting on it is asked at their table (sc-59426): those asked since it ran out, less those the lead chose for, and those of them who answered. */
+      asking?: AskCount | null;
+      since: string;
+    }
+  | {
+      kind: 'paused';
+      id: string;
+      table: string;
+      tray: string;
+      waiter: { id: string; name: string };
+      pausedBy: { id: string; name: string };
+      since: string;
+    };
 
 export interface FloorRead {
   event: string;
   courses: ServiceCourseRead[];
-  yours: { id: string; name: string }[];
+  /** The tables while the menu has no course; empty once it has one, whose read carries them (sc-4026). */
+  tables?: ServiceTableRead[];
+  /** `asWell` marks a section the person helps on beside their own (sc-36034). */
+  yours: { id: string; name: string; asWell?: boolean }[];
   floorLead: string | null;
   you?: string;
   /** The caller's name as the event's roster has it, so a person on no section still sees whose Next it is (sc-1361). */
@@ -144,6 +233,8 @@ export interface FloorRead {
   requests?: GuestRequestRead[];
   manage: boolean;
   room?: RoomWaitsRead;
+  /** Each section's queue (sc-36033), which orders Next. */
+  queues?: SectionQueueRead[];
 }
 
 export interface FloorGuest extends ServiceGuestRead {
@@ -191,7 +282,8 @@ export interface FloorTable {
   /** Flagged guests with a plate not yet served, in any fired course, each once. */
   flagged: FloorGuest[];
   trays: FloorTray[];
-  courseId: string;
+  /** Null while the menu has no course. */
+  courseId: string | null;
   mayWrite: boolean;
 }
 
@@ -296,9 +388,8 @@ function stillToServe(guest: ServiceGuestRead): boolean {
 export function floorTables(floor: FloorRead): FloorTable[] {
   const room = roomCourse(floor);
   const first = floor.courses[0];
-  if (first == null) return [];
 
-  return first.tables.map((any) => {
+  return (first?.tables ?? floor.tables ?? []).map((any) => {
     const reads = floor.courses.map((course) => ({
       course,
       table: course.tables.find((t) => t.key === any.key) ?? any,
@@ -343,8 +434,8 @@ export function floorTables(floor: FloorRead): FloorTable[] {
       word,
       wait: waits?.wait ?? null,
       earlierCourse:
-        fired.length > 0 && room != null && latest.course.course.id !== room.course.id
-          ? latest.course.course.name
+        fired.length > 0 && room != null && latest.course?.course.id !== room.course.id
+          ? (latest.course?.course.name ?? null)
           : null,
       served: ordered.filter((g) => g.order?.stage === 'served').length,
       // A table with no course fired counts its guests, so it reads "0 of 10 served", never "0 of 0" (Design).
@@ -358,7 +449,7 @@ export function floorTables(floor: FloorRead): FloorTable[] {
         stage: seated.flatMap(plates).find((plate) => plate.trayId === tray.id)?.stage ?? null,
         paused: tray.paused != null,
       })),
-      courseId: latest.course.course.id,
+      courseId: latest.course?.course.id ?? null,
       mayWrite: mayWriteAt(floor, any),
     };
   });
@@ -640,5 +731,26 @@ export function withCourse(floor: FloorRead, read: ServiceCourseRead): FloorRead
   return {
     ...floor,
     courses: floor.courses.map((one) => (one.course.id === read.course.id ? read : one)),
+  };
+}
+
+/** The menu's names for what a Not sent line speaks of, so no line shows an item's key: null where the item has no name, as a chef's choice. */
+export function notSentNames(
+  refusal: TapRefusal,
+  floor: FloorRead,
+): { item: string | null; instead: string | null; guest: ServiceGuestRead | null } {
+  const items = floor.courses.flatMap((one) => one.items);
+  const nameOf = (key: string) => items.find((one) => one.key === key)?.name ?? null;
+  const guests = [...(floor.tables ?? []), ...floor.courses.flatMap((one) => one.tables)].flatMap(
+    (table) => table.guests,
+  );
+
+  return {
+    item: 'item' in refusal ? nameOf(refusal.item) : null,
+    instead:
+      refusal.kind === 'replaced' && refusal.instead != null
+        ? (refusal.instead.name ?? nameOf(refusal.instead.key))
+        : null,
+    guest: 'guestId' in refusal ? (guests.find((one) => one.id === refusal.guestId) ?? null) : null,
   };
 }

@@ -9,7 +9,7 @@ import {
 } from '@soirely/api-client';
 import { type ReactNode, type RefObject, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useNavigate } from 'react-router';
+import { Link, Navigate, useNavigate } from 'react-router';
 
 import { api } from '../../../api.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
@@ -125,6 +125,19 @@ export function StartFromArea({ event }: { event: OrganisationEvent }) {
   const [attempt, setAttempt] = useState(0);
   const [picked, setPicked] = useState<string | null>(null);
   const manages = event.permissions.includes('budget.manage');
+  const [costed, setCosted] = useState(false);
+
+  useEffect(() => {
+    let current = true;
+    api.budget(event.id).then(
+      (budget) => current && setCosted(budget.lines.length > 0),
+      () => undefined,
+    );
+
+    return () => {
+      current = false;
+    };
+  }, [event.id, attempt, answeredAgain]);
 
   useEffect(() => {
     let current = true;
@@ -139,6 +152,7 @@ export function StartFromArea({ event }: { event: OrganisationEvent }) {
   }, [event.id, attempt, answeredAgain]);
 
   if (!manages) return <BudgetWithheld event={event} />;
+  if (costed) return <Navigate to={budgetPath(event.id)} replace />;
 
   const sources = load.kind === 'loaded' ? load.read.groups.flatMap((one) => one.sources) : [];
   const shown = sources.find((one) => keyOf(one) === picked) ?? sources[0] ?? null;

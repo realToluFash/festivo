@@ -259,3 +259,39 @@ describe('signed in as someone else, and signed out (sc-4235)', () => {
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Confirm it’s you');
   });
 });
+
+describe('Text it to me instead, not got through (sc-146027)', () => {
+  const FAILED = 'The text could not be sent. Try again in a moment.';
+
+  it('says the text could not be sent under the buttons, as an alert, and keeps the step', async () => {
+    await open('/demo/staff-sign-in?state=code-text-fails');
+
+    const text = screen.getByRole('button', { name: 'Text it to me instead' });
+    text.focus();
+    fireEvent.click(text);
+
+    expect(screen.getByRole('alert').textContent).toBe(FAILED);
+    expect(document.activeElement).toBe(text);
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Check WhatsApp');
+    expect(screen.getByLabelText('Code from WhatsApp')).toBeDefined();
+  });
+
+  it('keeps the note until the next tap, which texts it with no note', async () => {
+    await open('/demo/staff-sign-in?state=code-text-failed');
+
+    expect(screen.getByText(FAILED)).toBeDefined();
+    press('Text it to me instead');
+    expect(screen.queryByText(FAILED)).toBeNull();
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Check your messages');
+  });
+
+  it('keeps the note on Send a new code, which sends on WhatsApp again', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await open('/demo/staff-sign-in?state=code-text-failed');
+
+    for (let second = 0; second < 60; second++) await wait(1000);
+    press('Send a new code');
+    expect(screen.getByText(FAILED)).toBeDefined();
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Check WhatsApp');
+  });
+});

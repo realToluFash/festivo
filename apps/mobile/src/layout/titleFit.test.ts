@@ -8,6 +8,7 @@ import {
   labelFits,
   rowRoom,
   statusFits,
+  statusMeasured,
   titleRoomBeside,
   titleRowKey,
   toolbarWraps,
@@ -249,11 +250,21 @@ describe('Refreshing… gives way (sc-71821)', () => {
     expect(statusFits({ room: 299, lead: 100, ends: [80], status: 100, gap: 10 })).toBe(false);
   });
 
-  it('takes its own line until every width is measured', () => {
-    expect(statusFits({ room: 0, lead: 100, ends: [44], status: 90, gap: 10 })).toBe(false);
-    expect(statusFits({ room: 800, lead: 0, ends: [44], status: 90, gap: 10 })).toBe(false);
-    expect(statusFits({ room: 800, lead: 100, ends: [0], status: 90, gap: 10 })).toBe(false);
-    expect(statusFits({ room: 800, lead: 100, ends: [44], status: 0, gap: 10 })).toBe(false);
+  it('does not fit until every width is measured, and says when they are', () => {
+    const measured = { room: 800, lead: 100, ends: [44], status: 90, gap: 10 };
+    const rows = [
+      { ...measured, room: 0 },
+      { ...measured, lead: 0 },
+      { ...measured, ends: [0] },
+      { ...measured, status: 0 },
+    ];
+
+    for (const row of rows) {
+      expect(statusMeasured(row)).toBe(false);
+      expect(statusFits(row)).toBe(false);
+    }
+    expect(statusMeasured(measured)).toBe(true);
+    expect(statusMeasured({ ...measured, ends: [] })).toBe(true);
   });
 });
 

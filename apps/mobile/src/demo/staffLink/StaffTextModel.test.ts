@@ -70,6 +70,11 @@ describe('texting a staff link (sc-77904)', () => {
     expect(withdrawn(markSent(waits)).texting?.pending).toBeNull();
   });
 
+  it('words the check’s wait line as sc-3946’s, singular for one text', () => {
+    expect(TW.quiet(1, '09:00')).toBe('The text to 1 person waits until 09:00, their time.');
+    expect(TW.quiet(5, '09:00')).toBe('Texts to 5 people wait until 09:00, their time.');
+  });
+
   it('goes back after an undelivered text, with the time, and offers it again', () => {
     const start = textSeed('smsOn');
     const sending = pressText({

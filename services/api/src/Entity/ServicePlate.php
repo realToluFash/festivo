@@ -26,7 +26,7 @@ use Symfony\Component\Uid\Uuid;
  * @phpstan-type Step array{stage: string, at: string, by: string}
  * @phpstan-type SentBack array{reason: string, at: string, by: string, stage: string, steps: list<Step>}
  * @phpstan-type Change array{at: string, by: ?string}
- * @phpstan-type Snapshot array{stage: string, tray: ?string, marks: array<string, string>, markedAt?: array<string, string>, choice: ?string, toFollow: list<string>, steps: list<Step>, owedReason: ?string, owedAt: ?string, sentBack: list<SentBack>}
+ * @phpstan-type Snapshot array{stage: string, tray: ?string, marks: array<string, string>, markedAt?: array<string, string>, choice: ?string, toFollow: list<string>, steps: list<Step>, owedReason: ?string, owedAt: ?string, sentBack: list<SentBack>, items?: list<Item>, course?: string, guest?: string, table?: string, order?: bool}
  */
 #[ORM\Entity]
 #[ORM\Table(name: 'service_plates')]
@@ -278,6 +278,27 @@ class ServicePlate
         $this->changes[] = ['at' => $at->format(\DATE_RFC3339_EXTENDED), 'by' => $by?->getId()->toRfc4122()];
     }
 
+    /** @param ?Item $with in place of an item run out (sc-59384), unmarked on a plate not yet checked; null takes the item off */
+    public function replace(string $itemKey, ?array $with): void
+    {
+        $this->items = Vec\filter_nulls(Vec\map($this->items, static fn (array $item): ?array => $item['key'] === $itemKey ? $with : $item));
+        $this->toFollow = Vec\filter_nulls(Vec\map($this->toFollow, static fn (string $key): ?string => $key === $itemKey ? $with['key'] ?? null : $key));
+        $mark = $this->marks[$itemKey] ?? null;
+        $markedAt = $this->markedAt[$itemKey] ?? null;
+        unset($this->marks[$itemKey], $this->markedAt[$itemKey]);
+
+        if (null !== $with && null !== $mark && null !== $markedAt && PlateStage::Dishing !== $this->stage) {
+            $this->marks[$with['key']] = $mark;
+            $this->markedAt[$with['key']] = $markedAt;
+        }
+    }
+
+    /** @param Item $item an item run out, back on a plate chosen for again (sc-59384) */
+    public function addItem(array $item): void
+    {
+        $this->items[] = $item;
+    }
+
     public function choose(HeldChoice $choice): void
     {
         $this->choice = $choice;
@@ -330,7 +351,7 @@ class ServicePlate
         $this->moved(PlateStep::SendBack, $at, $by);
     }
 
-    /** @return Snapshot */
+    /** @return Snapshot what undo puts back, then what How service went alone reads (sc-4029) */
     public function snapshot(): array
     {
         return [
@@ -344,6 +365,11 @@ class ServicePlate
             'owedReason' => $this->owedReason?->value,
             'owedAt' => $this->owedAt?->format(\DATE_RFC3339_EXTENDED),
             'sentBack' => $this->sentBack,
+            'items' => $this->items,
+            'course' => $this->course->getId()->toRfc4122(),
+            'guest' => $this->guest->getId()->toRfc4122(),
+            'table' => $this->tableKey,
+            'order' => $this->isOrder,
         ];
     }
 

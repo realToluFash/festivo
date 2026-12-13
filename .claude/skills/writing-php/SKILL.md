@@ -31,12 +31,12 @@ namespace App\Address;
 
 use Psl\Str;
 
-final readonly class NominatimProvider implements AddressProvider
+final readonly class GooglePlacesProvider implements AddressProvider
 {
     public function __construct(
         private HttpClientInterface $http,
         private LoggerInterface $logger,
-        private string $endpoint = 'https://nominatim.openstreetmap.org',
+        private string $endpoint = 'https://places.googleapis.com',
     ) {
     }
 }
@@ -82,7 +82,7 @@ cannot be checked:
 
 - `strpos()` answers `int|false`, and `false` and a legitimate `0` are the same value under
   `==`. `Str\search()` answers `?int`. This is the single most reliable way to misread a
-  PHP string, and `NominatimProvider` carries the comment saying so.
+  PHP string.
 - `json_decode()` answers `mixed`. `Psl\Json` and `Psl\Type` answer a shape or throw.
 - Array functions silently accept and return `mixed`. `Psl\Vec` and `Psl\Dict` are typed.
 

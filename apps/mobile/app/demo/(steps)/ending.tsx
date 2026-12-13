@@ -6,6 +6,8 @@ import type { MarkTone } from '../../../src/components/StatusMark.tsx';
 import { DemoScreen, NavBar } from '../../../src/demo/DemoScreen.tsx';
 import { Heading, Plain } from '../../../src/steps/Lines.tsx';
 import { SAMPLE } from '../../../src/demo/samples.ts';
+import { SupportReference } from '../../../src/demo/SupportReference.tsx';
+import { SAMPLE_CORRELATION_ID, referenceOf } from '../../../src/demo/supportReference.ts';
 import { tokens } from '../../../src/theme/tokens.ts';
 
 interface Ending {
@@ -57,11 +59,21 @@ const ENDINGS: Record<string, Ending> = {
   },
 };
 
-/** Every ending is the mark, a title, one line and one button. */
+/** Every ending is the mark, a title, one line and one button. Contact Soirely support reached by a refused press (`?refused=send` or `?refused=ask`, `recovery_nobody_to_approve`) adds the refusal's reference under its line, and none when the refusal had no id (`&reference=none`); opened that way, nothing was refused, so there is none (sc-138902). */
 export default function LostEnding() {
-  const params = useLocalSearchParams<{ kind?: string; email?: string }>();
+  const params = useLocalSearchParams<{
+    kind?: string;
+    email?: string;
+    refused?: string;
+    reference?: string;
+  }>();
   const email = params.email ?? SAMPLE.email;
   const ending = ENDINGS[params.kind ?? 'approved'] ?? ENDINGS.approved!;
+  const refused =
+    params.kind === 'nobody' && (params.refused === 'send' || params.refused === 'ask');
+  const reference = refused
+    ? referenceOf(params.reference === 'none' ? null : SAMPLE_CORRELATION_ID)
+    : null;
   const [support, setSupport] = useState(false);
 
   function next(): void {
@@ -92,6 +104,7 @@ export default function LostEnding() {
         title={ending.title}
         intro={ending.intro}
       />
+      <SupportReference reference={reference} top={tokens.spaceXl} testID="demo.reference" />
       {ending.note != null && <Plain top={tokens.spaceXl}>{ending.note}</Plain>}
       {support && (
         <Plain top={tokens.spaceXl}>In the build, this opens a new email to Soirely support.</Plain>

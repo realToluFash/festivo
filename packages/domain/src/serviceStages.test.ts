@@ -51,6 +51,15 @@ describe('isHeld', () => {
     );
   });
 
+  it('holds one with an item run out and nothing chosen instead, as it holds one Preparing (sc-59384)', () => {
+    const runOut = { state: 'runOut' as const };
+
+    expect(isHeld({ stage: 'toServe', items: [ready, runOut], choice: null })).toBe(true);
+    expect(isHeld({ stage: 'toServe', items: [ready, runOut], choice: 'whatsReadyNow' })).toBe(
+      false,
+    );
+  });
+
   it("releases one whose guest chose What's ready, now while something is Ready", () => {
     expect(isHeld({ stage: 'toServe', items: [ready, preparing], choice: 'whatsReadyNow' })).toBe(
       false,

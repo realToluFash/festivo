@@ -216,7 +216,7 @@ final class GoogleSignInTest extends ApiTestCase
 
         self::assertSame(200, $this->statusCode(), Json\encode($body));
         self::assertIsString($body['accessToken'] ?? null);
-        self::assertSame([['code' => 'the-code', 'redirectUri' => 'http://localhost:5173/oauth/google']], $this->redeemer()->redeemed);
+        self::assertSame([['code' => 'the-code', 'redirectUri' => 'http://localhost:5173/oauth/google', 'appReturn' => false]], $this->redeemer()->redeemed);
     }
 
     #[Test]

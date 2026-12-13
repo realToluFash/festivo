@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Service;
 
+use App\Domain\Staff\Station\StationPlan;
 use App\Entity\Event;
 use App\Enum\RealtimeTopic;
 use App\Realtime\RealtimePublisher;
@@ -25,6 +26,7 @@ final readonly class ServiceHeartbeat
         private RealtimePublisher $realtimePublisher,
         private EventRepository $eventRepository,
         private ClockInterface $clock,
+        private StationPlan $stationPlan,
     ) {
     }
 
@@ -35,6 +37,7 @@ final readonly class ServiceHeartbeat
         $events = $this->servicePhases->on($now);
 
         foreach ($events as $event) {
+            $this->stationPlan->endAsWell($event);
             $this->publish($event->getId()->toRfc4122(), ['type' => 'heartbeat', 'at' => $now->format(\DATE_RFC3339_EXTENDED)]);
         }
 

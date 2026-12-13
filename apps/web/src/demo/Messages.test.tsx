@@ -218,6 +218,24 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
     expect((field as HTMLTextAreaElement).value).toBe('');
   });
 
+  it('says an answer once as it goes and once when told, the stream silent', SLOW, async () => {
+    await messages('conversation');
+    const field = screen.getByRole('textbox', { name: 'Your answer' });
+
+    fireEvent.change(field, { target: { value: 'Of course, bring him.' } });
+    fireEvent.keyDown(field, { key: 'Enter', metaKey: true });
+
+    const log = screen.getByRole('log', { name: 'Inês Duarte' });
+
+    expect(log.getAttribute('aria-live')).toBe('off');
+    await vi.waitFor(() => expect(said()).toContain('Sending your answer to Inês Duarte.'), WAIT);
+    await vi.waitFor(
+      () => expect(said()).toContain('Your answer to Inês Duarte: Told by email.'),
+      WAIT,
+    );
+    expect(said()).not.toContain('Sending your answer');
+  });
+
   it('keeps a reply that came by SMS, with its answer typed', SLOW, async () => {
     await messages('channelReply');
 
@@ -290,6 +308,11 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
       expect(
         await within(log).findByText('WhatsApp · Held: waiting for credits', {}, SLOW),
       ).toBeDefined();
+      await vi.waitFor(() =>
+        expect(said()).toContain(
+          'Your answer to Lucía Ortega: WhatsApp · Held: waiting for credits.',
+        ),
+      );
     },
   );
 
@@ -594,6 +617,10 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
 
     await seconds(10);
     expect(said()).toContain('Message queued. Sending to 96 people now.');
+    const queued = screen.getByText('Message queued. Sending to 96 people now.', {
+      selector: '.mg-status p',
+    });
+    expect(queued.closest('[role="log"]')?.getAttribute('aria-live')).toBe('off');
     expect(screen.getByText(/Reached 38 of 96 so far/, { selector: '.mg-sending' })).toBeDefined();
     await vi.waitFor(() =>
       expect(document.activeElement).toBe(

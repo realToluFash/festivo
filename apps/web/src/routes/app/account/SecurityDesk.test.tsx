@@ -1,7 +1,9 @@
+import { formatTimeOfDay } from '@soirely/domain';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
+import { dateLocale } from '../../../i18n/index.ts';
 import { browser } from '../../../providerSignIn.ts';
 import { holdProof } from '../../../recentProof.ts';
 import { __setSessionState, type Session } from '../../../session.ts';
@@ -203,6 +205,26 @@ function returnedFrom(purpose: unknown, outcome: object = { signIn: SIGN_IN }): 
   );
 }
 
+const HERE_ALONE = { sessions: [SESSIONS.sessions[0]] };
+
+function droppingReloadsAfter(first: number): () => Response {
+  let listed = 0;
+
+  return () => {
+    if (listed++ < first) return json(SESSIONS);
+    throw new TypeError('Failed to fetch');
+  };
+}
+
+async function thisDeviceAloneOffline(): Promise<void> {
+  await waitFor(() =>
+    expect(screen.getByText(/^Offline · as of /, { selector: '.ev-offline-words' })).toBeDefined(),
+  );
+  expect(screen.getByText('1 way to sign in · 1 device')).toBeDefined();
+  expect(section('Signed in on').getByText('Chrome on macOS')).toBeDefined();
+  expect(section('Signed in on').queryByText('Chrome on Windows')).toBeNull();
+}
+
 const GOOGLE_ONLY: Partial<Session> = {
   hasPassword: false,
   providers: [{ provider: 'google', email: GMAIL }],
@@ -357,6 +379,21 @@ describe('changing the password at a desk', () => {
     await waitFor(() =>
       expect(sent.filter((entry) => entry.call === 'GET /api/auth/sessions')).toHaveLength(2),
     );
+  });
+
+  it('lists this device alone when the reload after the change gets no answer (sc-147757)', async () => {
+    answering({
+      'PATCH /api/auth/password': () => json({ signedOut: 1 }),
+      'GET /api/auth/sessions': droppingReloadsAfter(1),
+    });
+    openSecurity();
+
+    await change('the old passphrase', 'a brand new passphrase');
+
+    expect(
+      await screen.findByText('Password changed. Your other device is signed out.'),
+    ).toBeDefined();
+    await thisDeviceAloneOffline();
   });
 
   it('reads the failed devices reload as a polite status after the success, never an alert (sc-24201)', async () => {
@@ -1157,6 +1194,33 @@ describe("Confirm it's you at a desk, whatever two-factor's state", () => {
     expect(sessionStorage.getItem('soirely.provider.returned')).toBeNull();
   });
 
+  it('back from Google to sign out everywhere else, lists this device alone when the reload gets no answer (sc-147757)', async () => {
+    signedInAs(GOOGLE_ONLY);
+    returnedFrom({ kind: 'signOutOthers' });
+    answering({
+      'GET /api/auth/sessions': droppingReloadsAfter(2),
+      'POST /api/auth/proof': () =>
+        json({ proof: 'the-proof', expiresAt: new Date(Date.now() + 300_000).toISOString() }),
+      'POST /api/auth/sessions/others': () => json({ signedOut: 1, thisDevice: false }),
+    });
+    openSecurity();
+
+    fireEvent.click(
+      (await screen.findByRole('dialog', { name: 'Confirm it’s you' })).querySelector(
+        '.desk-nav-verb',
+      ) as HTMLElement,
+    );
+
+    expect(await screen.findByText('Your other device is signed out.')).toBeDefined();
+    await waitFor(() =>
+      expect(
+        screen.getByText(/^Offline · as of /, { selector: '.ev-offline-words' }),
+      ).toBeDefined(),
+    );
+    expect(screen.getByText(/ · 1 device$/)).toBeDefined();
+    expect(section('Signed in on').queryByText('Chrome on Windows')).toBeNull();
+  });
+
   it('back from Google to sign out everywhere else, a failed devices reload is a polite status, never an alert (sc-24201)', async () => {
     signedInAs(GOOGLE_ONLY);
     returnedFrom({ kind: 'signOutOthers' });
@@ -1467,6 +1531,45 @@ describe('the devices at a desk', () => {
     expect(notice.closest('[role="status"]')).not.toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.getByText('Your other device is signed out.')).toBeDefined();
+  });
+
+  it('lists this device alone when the reload after Sign out everywhere else gets no answer (sc-147757)', async () => {
+    answering({
+      'GET /api/auth/sessions': droppingReloadsAfter(1),
+      'POST /api/auth/proof': () => json({ proof: 'p-1', expiresAt: '2026-10-17T12:05:00+00:00' }),
+      'POST /api/auth/sessions/others': () => json({ signedOut: 6, thisDevice: false }),
+    });
+    openSecurity();
+
+    await provedAndSignedOut();
+
+    expect(await screen.findByText('Your 6 other devices are signed out.')).toBeDefined();
+    await thisDeviceAloneOffline();
+  });
+
+  it('still lists this device alone once Soirely answers again (sc-147757)', async () => {
+    let reachable = false;
+    let listed = 0;
+    answering({
+      'GET /api/auth/sessions': () => {
+        if (listed++ === 0) return json(SESSIONS);
+        if (!reachable) throw new TypeError('Failed to fetch');
+        return json(HERE_ALONE);
+      },
+      'POST /api/auth/proof': () => json({ proof: 'p-1', expiresAt: '2026-10-17T12:05:00+00:00' }),
+      'POST /api/auth/sessions/others': () => json({ signedOut: 1, thisDevice: false }),
+    });
+    openSecurity();
+
+    await provedAndSignedOut();
+    await thisDeviceAloneOffline();
+
+    reachable = true;
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+    await waitFor(() => expect(document.querySelector('.ev-offline-words')).toBeNull());
+    expect(screen.getByText('1 way to sign in · 1 device')).toBeDefined();
+    expect(section('Signed in on').queryByText('Chrome on Windows')).toBeNull();
   });
 
   it('puts focus on the devices notice when Try again fails again (sc-24201)', async () => {
@@ -1822,5 +1925,129 @@ describe('the devices at a desk', () => {
     ).toBeDefined();
     expect(screen.queryByRole('heading', { name: 'Sign in' })).toBeNull();
     expect(tokens.access()).toBe('live');
+  });
+});
+
+describe('Sign out everywhere else refused for too many tries at a desk (sc-147763)', () => {
+  const NOW = new Date('2026-12-10T21:35:15Z');
+  const LIFTS = formatTimeOfDay(new Date('2026-12-10T21:36:00Z'), dateLocale());
+  const PROOF = () => json({ proof: 'p-1', expiresAt: '2026-12-10T21:40:00+00:00' });
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+  });
+
+  afterEach(() => vi.useRealTimers());
+
+  function limited(headers: Record<string, string> = { 'Retry-After': '45' }): Response {
+    return new Response(
+      JSON.stringify({
+        type: 'https://soirely.com/errors/too_many_attempts',
+        title: 'too_many_attempts',
+        status: 429,
+        detail: 'Too many tries. Try again at 21:36 UTC.',
+      }),
+      { status: 429, headers: { 'Content-Type': 'application/problem+json', ...headers } },
+    );
+  }
+
+  async function confirmed(): Promise<void> {
+    fireEvent.click(await screen.findByRole('button', { name: /Sign out everywhere else…/ }));
+    fireEvent.click(
+      asked('Sign out everywhere else?').getByRole('button', { name: 'Sign it out' }),
+    );
+    fireEvent.change(dialog('Confirm it’s you').getByLabelText('Your password'), {
+      target: { value: 'a decent passphrase' },
+    });
+    fireEvent.click(dialog('Confirm it’s you').getByRole('button', { name: 'Continue' }));
+  }
+
+  async function refusedLine(): Promise<HTMLElement> {
+    await waitFor(() =>
+      expect(document.getElementById('security-everywhere-error')).not.toBeNull(),
+    );
+    const line = document.getElementById('security-everywhere-error') as HTMLElement;
+    await waitFor(() => expect(document.activeElement).toBe(line));
+
+    return line;
+  }
+
+  it('says when to try again, and that nothing was signed out, after a password', async () => {
+    answering({ 'POST /api/auth/proof': PROOF, 'POST /api/auth/sessions/others': () => limited() });
+    openSecurity();
+
+    await confirmed();
+
+    expect((await refusedLine()).textContent).toContain(
+      `Try again at ${LIFTS}. Nothing was signed out.`,
+    );
+    expect(screen.queryByText(/reaching the API/)).toBeNull();
+    expect(section('Signed in on').getByText('Chrome on Windows')).toBeDefined();
+  });
+
+  it('says the same after a password and a two-factor code', async () => {
+    const sent = answering(
+      { 'POST /api/auth/proof': PROOF, 'POST /api/auth/sessions/others': () => limited() },
+      true,
+    );
+    openSecurity();
+
+    await confirmed();
+    fireEvent.change(await dialog('Confirm it’s you').findByLabelText('Code'), {
+      target: { value: '123456' },
+    });
+    fireEvent.click(dialog('Confirm it’s you').getByRole('button', { name: 'Continue' }));
+
+    expect((await refusedLine()).textContent).toContain(
+      `Try again at ${LIFTS}. Nothing was signed out.`,
+    );
+    expect(posts(sent)[0]).toEqual({
+      call: 'POST /api/auth/proof',
+      body: { password: 'a decent passphrase', code: '123456' },
+    });
+    expect(section('Signed in on').getByText('Chrome on Windows')).toBeDefined();
+  });
+
+  it('says the same back from Google', async () => {
+    signedInAs(GOOGLE_ONLY);
+    returnedFrom({ kind: 'signOutOthers' });
+    answering({ 'POST /api/auth/proof': PROOF, 'POST /api/auth/sessions/others': () => limited() });
+    openSecurity();
+
+    fireEvent.click(
+      (await screen.findByRole('dialog', { name: 'Confirm it’s you' })).querySelector(
+        '.desk-nav-verb',
+      ) as HTMLElement,
+    );
+
+    expect((await refusedLine()).textContent).toContain(
+      `Try again at ${LIFTS}. Nothing was signed out.`,
+    );
+  });
+
+  it('never invents a time when the refusal gives none', async () => {
+    answering({
+      'POST /api/auth/proof': PROOF,
+      'POST /api/auth/sessions/others': () => limited({}),
+    });
+    openSecurity();
+
+    await confirmed();
+
+    const line = await refusedLine();
+    expect(line.textContent).toContain('Wait a moment, then try again. Nothing was signed out.');
+    expect(line.textContent).not.toMatch(/Try again at|reaching the API/);
+  });
+
+  it('clears the line when Sign out everywhere else is pressed again', async () => {
+    answering({ 'POST /api/auth/proof': PROOF, 'POST /api/auth/sessions/others': () => limited() });
+    openSecurity();
+
+    await confirmed();
+    await refusedLine();
+    fireEvent.click(screen.getByRole('button', { name: /Sign out everywhere else…/ }));
+
+    expect(document.getElementById('security-everywhere-error')).toBeNull();
   });
 });

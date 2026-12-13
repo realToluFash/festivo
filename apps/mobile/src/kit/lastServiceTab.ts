@@ -3,7 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { type ServiceTabId, nightOf } from './serviceTabs.ts';
 
 const LAST = 'soirely.serviceTab.';
-const TABS: readonly string[] = ['next', 'floor', 'service'];
+const TABS: readonly string[] = ['next', 'floor', 'service', 'team'];
 
 function keyOf(eventId: string, now: Date): string {
   return `${LAST}${eventId}.${nightOf(now)}`;

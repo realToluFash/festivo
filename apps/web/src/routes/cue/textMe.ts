@@ -43,7 +43,8 @@ export function noTexts(
   };
 }
 
-export type Refusal = 'suppressed' | 'today' | 'link' | 'credits' | 'kept' | 'soon' | 'number';
+export type Refusal =
+  'suppressed' | 'country' | 'today' | 'link' | 'credits' | 'kept' | 'soon' | 'number';
 
 /** What a refused press means on the card; null for anything else, such as a wrong code. */
 export function refusalOf(error: unknown): Refusal | null {
@@ -52,6 +53,8 @@ export function refusalOf(error: unknown): Refusal | null {
   switch (error.problem.reason) {
     case 'number_stopped':
       return 'suppressed';
+    case 'no_country_price':
+      return 'country';
     case 'codes_today':
       return 'today';
     case 'link_codes_spent':

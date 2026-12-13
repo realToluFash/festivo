@@ -1,6 +1,8 @@
+import { invitedGuest, invitedPlan, remindersCredits, remindersLine } from './automaticMessages.ts';
 import { demoWords } from './demoWords.ts';
+import { CLOCKS, sampleEvent } from './events.ts';
 import { INVITATION_NOTE, LONG_NOTE } from './guest.ts';
-import { type Guest, WEDDING, dayOf, inChoice, sampleGuests } from './guests.ts';
+import { type Guest, WEDDING, dayOf, inChoice, replyByOf, sampleGuests } from './guests.ts';
 import { GW } from './guestsWords.ts';
 import {
   type Category,
@@ -207,10 +209,37 @@ function sampleOne(guest: SampleGuest): OneGuest {
   };
 }
 
-function weddingText(guest: OneGuest, wa: Category | undefined): Text {
-  const country =
+function countryOf(guest: OneGuest, wa: Category | undefined): string | undefined {
+  return (
     waSampleOf(guest, wa)?.country ??
-    WEDDING_GUESTS.find((one) => one.id === guest.id)?.phone?.country;
+    WEDDING_GUESTS.find((one) => one.id === guest.id)?.phone?.country
+  );
+}
+
+/** What Reminders to answer would then take for the guests this send invites, each by the channel it reaches them by (sc-5937). */
+function remindersOf(fresh: readonly OneGuest[], ticks: Ticks, wa: Category | undefined): number {
+  const wedding = sampleEvent(WEDDING);
+  if (wedding == null) return 0;
+  const reminded = fresh.flatMap((guest, at) => {
+    const by = byOf(guest, ticks, wa);
+    if (!by.sms && !by.whatsApp) return [];
+
+    return invitedGuest(
+      at,
+      greetingOf(guest),
+      countryOf(guest, wa),
+      by.whatsApp ? 'whatsApp' : 'sms',
+    );
+  });
+
+  return remindersCredits(
+    invitedPlan(CLOCKS.rest, wedding.startsAt.slice(0, 10), replyByOf(WEDDING), reminded),
+    weddingAbout(),
+  );
+}
+
+function weddingText(guest: OneGuest, wa: Category | undefined): Text {
+  const country = countryOf(guest, wa);
 
   if (country == null) throw new Error(`No number for ${guest.name} on the wedding`);
 
@@ -288,6 +317,7 @@ export interface InviteCheck {
   instead: string | null;
   /** Too few credits for the WhatsApp invitations (sc-3963): what waits, and email going either way. */
   waits: Waits | null;
+  reminders: string | null;
 }
 
 export interface InviteRefusal {
@@ -463,6 +493,10 @@ export function inviteCheckOf(
           : creditsLine(credits, messages, balance),
     ...reachOf(individuals, ticks, wa),
     waits: short ? waitsOf({ pills }, ticks) : null,
+    reminders:
+      on.length === 0 || (!short && credits + messages === 0)
+        ? null
+        : remindersLine(remindersOf(members.fresh, ticks, wa)),
   };
 }
 

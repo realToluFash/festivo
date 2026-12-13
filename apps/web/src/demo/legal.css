@@ -149,3 +149,11 @@
     margin-left: auto;
   }
 }
+
+/* Before the document is published (sc-150305): one line where the document goes, in the body's ink. */
+.legal-unpublished {
+  margin: 0;
+  font: var(--typeBodyGuest);
+  color: var(--colorInk);
+  overflow-wrap: break-word;
+}

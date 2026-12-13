@@ -312,6 +312,7 @@ export function AddEmailDialog({
         verb={t('account.add')}
         on={!busy}
         locked={busy}
+        busy={busy ? t('contacts.adding') : undefined}
         first={input}
         onDismiss={() => (typed.trim() === '' ? onClose() : setAsking(true))}
         onConfirm={() => void add()}
@@ -392,6 +393,7 @@ export function AddPhoneDialog({
         verb={t('account.add')}
         on={!busy}
         locked={busy}
+        busy={busy ? t('contacts.adding') : undefined}
         first={input}
         onDismiss={() => (changed ? setAsking(true) : onClose())}
         onConfirm={() => void add()}

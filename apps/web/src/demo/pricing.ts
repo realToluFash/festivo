@@ -14,27 +14,14 @@ import {
 } from './comparePlans.ts';
 import { count } from './credits.ts';
 import { size } from './planBillingA.ts';
+import { type CountryRow, rowOf } from './countryRows.ts';
 import type { DemoLink } from './settings.ts';
+
+export { type CountryRow, DEFAULT_ROW, rowOf } from './countryRows.ts';
 
 export type PricingLang = 'en' | 'es' | 'fr' | 'pt';
 
 const PAGE_LANGS: readonly PricingLang[] = ['en', 'es', 'fr', 'pt'];
-
-export interface CountryRow {
-  currency: Currency;
-  tax: TaxName;
-  withTax: boolean;
-  sold: boolean;
-}
-
-const row = (currency: Currency, tax: TaxName, withTax = true, sold = true): CountryRow => ({
-  currency,
-  tax,
-  withTax,
-  sold,
-});
-
-export const DEFAULT_ROW: CountryRow = row('USD', 'sales_tax');
 
 /** What the provider charges a buyer with no tax ID, in basis points: sample rates, as the product asks the provider for them. A country missing here is one the provider cannot say for. */
 const PROVIDER_RATES: Readonly<Record<string, number>> = {
@@ -75,55 +62,6 @@ const PROVIDER_RATES: Readonly<Record<string, number>> = {
 
 export function providerRate(country: string, providerSays = true): number | null {
   return providerSays ? (PROVIDER_RATES[country] ?? null) : null;
-}
-
-/** countries.yaml as of 6 Dec 2026, copied as sample data: the product reads it from the API. */
-const ROWS: Readonly<Record<string, CountryRow>> = {
-  AT: row('EUR', 'vat'),
-  BE: row('EUR', 'vat'),
-  BG: row('EUR', 'vat'),
-  CY: row('EUR', 'vat'),
-  DE: row('EUR', 'vat'),
-  EE: row('EUR', 'vat'),
-  ES: row('EUR', 'iva'),
-  FI: row('EUR', 'vat'),
-  FR: row('EUR', 'vat'),
-  GR: row('EUR', 'vat'),
-  HR: row('EUR', 'vat'),
-  IE: row('EUR', 'vat'),
-  IT: row('EUR', 'iva'),
-  LT: row('EUR', 'vat'),
-  LU: row('EUR', 'vat'),
-  LV: row('EUR', 'vat'),
-  MT: row('EUR', 'vat'),
-  NL: row('EUR', 'vat'),
-  PT: row('EUR', 'iva'),
-  SI: row('EUR', 'vat'),
-  SK: row('EUR', 'vat'),
-  CZ: row('USD', 'vat'),
-  DK: row('USD', 'vat'),
-  HU: row('USD', 'vat'),
-  PL: row('USD', 'vat'),
-  RO: row('USD', 'vat'),
-  SE: row('USD', 'vat'),
-  GB: row('GBP', 'vat'),
-  AU: row('USD', 'gst'),
-  IN: row('USD', 'gst'),
-  NZ: row('USD', 'gst'),
-  SG: row('USD', 'gst'),
-  CA: row('USD', 'gst', false),
-  NG: row('USD', 'vat'),
-  US: row('USD', 'sales_tax', false),
-  BY: row('USD', 'vat', true, false),
-  CU: row('USD', 'sales_tax', true, false),
-  IR: row('USD', 'vat', true, false),
-  KP: row('USD', 'vat', true, false),
-  RU: row('USD', 'vat', true, false),
-  SY: row('USD', 'sales_tax', true, false),
-};
-
-export function rowOf(country: string): CountryRow {
-  return ROWS[country] ?? DEFAULT_ROW;
 }
 
 function regionOf(tag: string): string | undefined {
@@ -171,9 +109,8 @@ function folded(text: string): string {
     .toLowerCase();
 }
 
-/** The owner's founding offer (sc-127912, #131616): 40% off Enterprise, a contract of up to 12 months starting on or before 31 Mar 2027 (UTC), for GB and NG. */
+/** The owner's founding offer (sc-127912, #131616): 40% off Enterprise, a contract of up to 12 months starting on or before 31 Mar 2027 (UTC), in every country plans are sold in (sc-158800). */
 export const OFFER = {
-  countries: ['GB', 'NG'] as readonly string[],
   off: 0.4,
   months: 12,
   lastStart: Date.UTC(2027, 2, 31),
@@ -181,7 +118,7 @@ export const OFFER = {
 };
 
 export function offerShows(country: string, now: number): boolean {
-  return OFFER.countries.includes(country) && now < OFFER.endsBefore;
+  return rowOf(country).sold && now < OFFER.endsBefore;
 }
 
 export const SUPPORT = 'support@soirely.com';
@@ -385,11 +322,11 @@ export const PRICING_STATES: readonly PricingState[] = [
   },
   {
     key: 'us',
-    name: 'en, no region: United States, $249 plus sales tax, no tax line, no offer',
+    name: 'en, no region: United States, $249 plus sales tax, no tax line, the founding offer',
     browser: 'en',
   },
   { key: 'es-419', name: 'es-419: United States in Spanish', browser: 'es-419' },
-  { key: 'fr', name: 'fr-FR: France in French, € with TVA, no offer', browser: 'fr-FR' },
+  { key: 'fr', name: 'fr-FR: France in French, € with TVA, the founding offer', browser: 'fr-FR' },
   { key: 'es', name: 'es-ES: Spain in Spanish, € with IVA', browser: 'es-ES' },
   {
     key: 'pt',
@@ -397,6 +334,11 @@ export const PRICING_STATES: readonly PricingState[] = [
     browser: 'pt-BR',
   },
   { key: 'not-sold', name: 'ru-RU: Russia, not sold', browser: 'ru-RU' },
+  {
+    key: 'not-sold-iq',
+    name: 'en-IQ: Iraq, not sold on Paddle’s list (sc-158854)',
+    browser: 'en-IQ',
+  },
   {
     key: 'after-offer',
     name: 'en-GB on 1 Apr 2027: no offer, nothing in its place',

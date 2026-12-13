@@ -128,6 +128,7 @@ final readonly class Clocking
             }
 
             $attendance->clockOut($this->clock->now());
+            $entry->setAsWellStation(null);
             $this->audit(self::CLOCKED_OUT, $attendance, $by);
             $this->entityManager->flush();
 

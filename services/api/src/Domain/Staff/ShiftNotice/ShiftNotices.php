@@ -76,14 +76,13 @@ final readonly class ShiftNotices implements EventEndedInterface
         $this->shiftReminders->plan($entry);
     }
 
-    /** Taken off the roster after their briefing went: one last message, and nothing after it. Called before the entry is removed. */
+    /** Taken off the roster after their briefing went: one last message, by push or text as the audience finds them, and nothing after it. Called before the entry is removed. */
     public function removed(StaffMember $entry): void
     {
         $this->notificationScheduler->cancel(ShiftChangeNotice::key($entry));
         $this->shiftReminders->forget($entry);
-        $account = $entry->getAccount();
 
-        if (null === $entry->getTold() || null === $account) {
+        if (null === $entry->getTold()) {
             return;
         }
 
@@ -93,7 +92,7 @@ final readonly class ShiftNotices implements EventEndedInterface
             StaffRemovedNotice::NAME . ':' . $entry->getId()->toRfc4122(),
             $entry->getId()->toRfc4122(),
             Trigger::at($this->clock->now()->add(new DateInterval(self::WAIT))),
-            Audience::removedStaffMember($event->getId(), $account->getId()),
+            Audience::removedStaffMember($event->getId(), $entry->getAccount()?->getId(), $entry->getId(), null === $entry->getContactsErasedAt() ? $entry->getMobile() : null, $entry->getFullName()),
             ['eventId' => $event->getId()->toRfc4122(), 'startsAt' => Vec\map($this->shiftUrgency->startsOf($entry), static fn (DateTimeImmutable $start): string => $start->format(\DATE_ATOM))],
             $event,
         );

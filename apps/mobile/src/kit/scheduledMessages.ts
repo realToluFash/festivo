@@ -5,29 +5,10 @@ import {
   type GuestMessageState,
   type GuestMessageSummary,
 } from '@soirely/api-client';
-import { cityWords, formatEventMoment } from '@soirely/domain';
+import { type Who, cityWords, formatEventMoment } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
-import type { ToChoice, Written } from './guestMessages.ts';
-
-export const COUNTDOWN_SECONDS = 10;
-
-/** The second the countdown shows: 10 when it starts, never below 1 while it runs. */
-export function secondsLeft(sendsAt: string, now: number): number {
-  const left = Math.ceil((Date.parse(sendsAt) - now) / 1000);
-
-  return Math.min(COUNTDOWN_SECONDS, Math.max(1, left));
-}
-
-/** The moments a countdown's second changes, so a list row counts down with its message rather than on the list's own clock. */
-export function countdownEdges(sendsAts: readonly string[]): number[] {
-  return sendsAts.flatMap((sendsAt) =>
-    Array.from(
-      { length: COUNTDOWN_SECONDS - 1 },
-      (_, back) => Date.parse(sendsAt) - (back + 1) * 1000,
-    ),
-  );
-}
+import type { Written } from './guestMessages.ts';
 
 /** A message that has not gone and will not go as it stands: Scheduled, or ended without going (sc-3963). */
 export function unsent(state: GuestMessageState): boolean {
@@ -68,24 +49,30 @@ export function rowMoment(
   return message.sentAt;
 }
 
-/** The words of a message stopped in its ten seconds, back as they were in the box with its ticks; To falls back to All guests where the app's three choices cannot say its conditions. */
+/** The words of a message stopped in its ten seconds, back as they were in the box with its ticks and its To. */
 export function writtenOf(
   message: Pick<
     GuestMessageDetails,
-    'audience' | 'conditions' | 'subject' | 'message' | 'channels'
+    'audience' | 'conditions' | 'guestIds' | 'subject' | 'message' | 'channels'
   >,
 ): Written {
-  const only = message.conditions?.length === 1 ? message.conditions[0]?.type : undefined;
-  const to: ToChoice =
-    message.audience === 'conditions' && (only === 'coming' || only === 'notReplied')
-      ? only
-      : 'all';
-
   return {
-    to,
+    to: whoOf(message),
     subject: message.subject ?? '',
     message: message.message,
     channels: message.channels,
+  };
+}
+
+function whoOf(message: Pick<GuestMessageDetails, 'audience' | 'conditions' | 'guestIds'>): Who {
+  const audience = audienceOf(message);
+  if (audience.kind !== 'conditions') return audience;
+  const only = audience.conditions.length === 1 ? audience.conditions[0]?.type : undefined;
+
+  return {
+    kind: 'conditions',
+    conditions: audience.conditions,
+    pick: only === 'coming' || only === 'notReplied' ? only : 'who',
   };
 }
 

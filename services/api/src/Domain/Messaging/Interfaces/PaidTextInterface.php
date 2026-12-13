@@ -15,4 +15,7 @@ interface PaidTextInterface
      * @return ?DateTimeImmutable when a text due now may go by the type's own quiet hours, or null for at once
      */
     public function releaseAt(array $payload, string $number, DateTimeImmutable $now): ?DateTimeImmutable;
+
+    /** False for a text that is no use late: with no credits it is recorded Not sent at once rather than held for them (sc-96965). */
+    public function waitsForCredits(): bool;
 }

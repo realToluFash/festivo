@@ -128,7 +128,7 @@ const problem = (status: number, type: string, violations: unknown[] = []) =>
   );
 
 function serve(
-  answers: Record<string, (body: unknown) => Response>,
+  answers: Record<string, (body: unknown) => Response | Promise<Response>>,
   { permissions = OWNER_PERMISSIONS, at = '/app/events/ev_1/budget', lines = [] as unknown[] } = {},
 ): { line: string; body: unknown }[] {
   const sent: { line: string; body: unknown }[] = [];
@@ -163,6 +163,36 @@ describe('Start from an earlier budget (sc-96)', () => {
     const start = await screen.findByRole('link', { name: 'Start from an earlier budget' });
     expect(start.getAttribute('href')).toBe('/app/events/ev_1/budget/start');
     expect(screen.getByRole('button', { name: 'Add the first cost' })).toBeTruthy();
+  });
+
+  it('is offered when its sources answer before the budget does', async () => {
+    signedIn();
+    let answer: ((response: Response) => void) | null = null;
+    const sent = serve({
+      'GET /api/events/ev_1/budget/sources': () => json(SOURCES),
+      'GET /api/events/ev_1/budget': () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve;
+        }),
+    });
+    await waitFor(() =>
+      expect(sent.some((one) => one.line === 'GET /api/events/ev_1/budget/sources')).toBe(true),
+    );
+    await waitFor(() => expect(answer).not.toBeNull());
+    answer!(json(budget([])));
+
+    expect(await screen.findByRole('link', { name: 'Start from an earlier budget' })).toBeTruthy();
+  });
+
+  it('sends its address back to the Budget once the budget has a cost', async () => {
+    signedIn();
+    serve(
+      { 'GET /api/events/ev_1/budget/sources': () => json(SOURCES) },
+      { at: '/app/events/ev_1/budget/start', lines: [DINNER] },
+    );
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Budget' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Start from this budget' })).toBeNull();
   });
 
   it('is not offered with nothing to start from', async () => {
@@ -385,6 +415,17 @@ describe('Calibration (sc-96)', () => {
     expect(screen.getByText('£126 over, 6.0%')).toBeTruthy();
     expect(screen.getByText('Paid across concluded events · From 3 events.')).toBeTruthy();
     expect(screen.getByText('£2,600 and €2,200')).toBeTruthy();
+  });
+
+  it('is not found when opened by its address on a plan without vendors', async () => {
+    signedIn();
+    serve(
+      { 'GET /api/events/ev_1/budget/calibration': () => problem(403, 'plan_required') },
+      { at: '/app/events/ev_1/budget/calibration' },
+    );
+
+    expect(await screen.findByText('This event is not available')).toBeTruthy();
+    expect(screen.queryByRole('heading', { level: 1, name: 'Calibration' })).toBeNull();
   });
 
   it('says there is nothing to learn from yet, never an empty table', async () => {

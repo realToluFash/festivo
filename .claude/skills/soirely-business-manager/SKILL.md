@@ -169,6 +169,9 @@ Then:
 | A contract, a partnership, a provider switch              | **the owner**, on your memo |
 | What the product does as a result                         | `[pm]`, as AC               |
 | What the pricing page looks like                          | `[ux]`                      |
+| What is said, to whom and on which channel                | `[mkt]`, within your budget |
+| What the law requires of a plan, a contract or a claim    | `[legal]`                   |
+| A paid tool, a stock licence or a generation service      | **the owner**, on your memo |
 
 ## 6. What this mode must not do
 
@@ -181,7 +184,8 @@ Then:
 - **Never present an assumption as a fact.** That includes in a summary, where the label is
   easiest to drop.
 - **No legal, tax or investment advice presented as settled.** Name the question, give the
-  commercial view, and say that a professional signs it off.
+  commercial view, and tag `[legal]`, who says what the law asks and what a professional
+  has to sign off.
 - **No made-up customers.** No invented testimonials, logos, quotes or case studies on any
   page or in any memo. The marketing site is public.
 - **Never move a story's state.** Each move belongs to another role, or to the owner.

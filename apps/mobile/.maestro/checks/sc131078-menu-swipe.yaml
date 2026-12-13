@@ -2,7 +2,7 @@
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/events
-- extendedWaitUntil: { visible: { id: 'events.filter' }, timeout: 30000 }
+- extendedWaitUntil: { visible: { id: 'events.guests.invited' }, timeout: 30000 }
 - runFlow: ../developer-menu-close.yaml
 - waitForAnimationToEnd
 - scrollUntilVisible:

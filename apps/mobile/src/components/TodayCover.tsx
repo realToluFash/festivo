@@ -40,7 +40,6 @@ import {
   capUnderTitle,
   fitWidest,
   labelStart,
-  wholeLineHeight,
   wordsIn,
 } from '../layout/textSize.ts';
 import { CAPSULE_HEIGHT, CAPSULE_LABEL, openerRoom } from '../layout/capsuleFit.ts';
@@ -437,11 +436,8 @@ export function Greeting({
             size={size}
             room={room}
             breakAfterHyphens
+            line={1.08}
             onDrawn={setDrawn}
-            style={[
-              look.style,
-              drawn != null && { lineHeight: wholeLineHeight(size, drawn, 1.08) },
-            ]}
           >
             {moment.hello}
           </CappedWholeWords>

@@ -8,6 +8,7 @@ import {
   languageChoices,
   normaliseDomain,
   organisationChanges,
+  refusedMove,
 } from '@soirely/domain';
 import { type RefObject, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
@@ -18,6 +19,7 @@ import { Picker, type PickerChoice } from '../../../components/GeneralParts.tsx'
 import { Glyph } from '../../../components/Glyph.tsx';
 import { Ask, Chevron, Dialog, Field, Head, RowWords } from '../../../components/SettingsParts.tsx';
 import { currentLocale } from '../../../i18n/index.ts';
+import { notAvailableLine } from '../../../notAvailable.ts';
 import { replaceOrganisation } from '../../../session.ts';
 import { ZonePicker } from '../../../components/ZonePicker.tsx';
 import { currencyChoices } from '../../../zoneAndCurrencyChoices.ts';
@@ -80,6 +82,9 @@ export function DetailsDialog({
   const contactRef = useRef<HTMLInputElement>(null);
   const alertRef = useRef<HTMLParagraphElement>(null);
   const changes = Object.keys(organisationChanges(saved, values)).length;
+  const notAvailable = refusedMove(saved.countryCode, values.countryCode)
+    ? notAvailableLine(values.countryCode, t)
+    : null;
 
   const zoneTitle = useZoneTitle(values.timezone);
   const choices = useMemo<Record<Listed, readonly PickerChoice[]>>(
@@ -108,7 +113,10 @@ export function DetailsDialog({
   async function save(): Promise<void> {
     if (saving || refused != null || changes === 0) return;
 
-    const checked = checkBeforeSending(values, t);
+    const checked = {
+      ...(notAvailable == null ? {} : { countryCode: notAvailable }),
+      ...checkBeforeSending(values, t),
+    };
     if (Object.keys(checked).length > 0) {
       setErrors(checked);
       focusFirst(checked);
@@ -173,7 +181,8 @@ export function DetailsDialog({
           (field === 'currency' && values.currency === ''
             ? t('orgGeneral.currencyPlaceholder')
             : values[field]));
-    const error = errors[field];
+    const error = errors[field] ?? (field === 'countryCode' ? notAvailable : null);
+    const errorId = `${field}-error`;
 
     return (
       <>
@@ -182,8 +191,13 @@ export function DetailsDialog({
             inputs.current[field] = row;
           }}
           type="button"
-          className="desk-row is-plain"
+          className={
+            field === 'countryCode' && error != null
+              ? 'desk-row is-plain is-wrong'
+              : 'desk-row is-plain'
+          }
           aria-label={`${t(LABEL[field])}, ${chosen}`}
+          aria-describedby={error == null ? undefined : errorId}
           onClick={() => {
             if (!saving) setPicking(field);
           }}
@@ -192,7 +206,7 @@ export function DetailsDialog({
           <Chevron />
         </button>
         {error != null && (
-          <p className="desk-error" role="alert">
+          <p id={errorId} className="desk-error" role="alert">
             <Glyph name="alert" size={15} weight={2.2} />
             {error}
           </p>

@@ -1,7 +1,7 @@
 import { DemoBell } from './DemoBell.tsx';
 import { DemoOffline } from './DemoOffline.tsx';
 import { type Provider as ApiProvider } from '@soirely/api-client';
-import { formattingLocale } from '@soirely/domain';
+import { formatTimeOfDay, formattingLocale } from '@soirely/domain';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
@@ -9,6 +9,7 @@ import { useNavigate } from 'react-router';
 import { Glyph } from '../components/Glyph.tsx';
 import { Lead } from '../components/AccountParts.tsx';
 import { Bones } from '../components/GeneralParts.tsx';
+import { FieldError } from '../components/FieldError.tsx';
 import { KeptAction, Openable, SaidLine, ShieldCard } from '../components/SecurityParts.tsx';
 import {
   ASK_WORDS as A,
@@ -17,6 +18,7 @@ import {
   FACTOR_LOADING_MS,
   type Device,
   type DialogStart,
+  type EverywhereRefusal,
   NEW_CODES,
   OFF,
   PROOF_MINUTES,
@@ -33,6 +35,7 @@ import {
   dayOf,
   deviceLine,
   devicesOf,
+  everywhereRetryAt,
   keptByRule,
   linkedProviders,
   onlyWayIn,
@@ -126,6 +129,9 @@ export function Security({ viewer, state, tell }: { viewer: Viewer; state: strin
   const later = useLater();
   const [loadMs, setLoadMs] = useState(FACTOR_LOADING_MS);
   const [deviceLoad, setDeviceLoad] = useState(start.devices);
+  const [everywhereRefused, setEverywhereRefused] = useState<EverywhereRefusal | null>(
+    start.everywhereRefused,
+  );
   const keyFails = useRef(start.keyFails);
   const keyTry = useRef<ReturnType<typeof sampleEnrol> | null>(null);
   const [devicesTry, setDevicesTry] = useState(0);
@@ -266,6 +272,11 @@ export function Security({ viewer, state, tell }: { viewer: Viewer; state: strin
     setLoadMs(SEND_MS);
     setPage((now) => ({ ...now, factor: 'loading' }));
   }
+
+  useEffect(() => {
+    if (start.everywhereRefused == null) return;
+    focusWhenFree(() => document.getElementById('security-everywhere-error'));
+  }, [start.everywhereRefused]);
 
   useEffect(() => {
     if (start.open == null) return;
@@ -449,11 +460,31 @@ export function Security({ viewer, state, tell }: { viewer: Viewer; state: strin
           {deviceLoad === 'loaded' && <p className="desk-foot">{W.devicesFoot}</p>}
         </section>
         {deviceLoad === 'loaded' && others > 0 && (
-          <RedAction
-            label={W.everywhere}
-            line={W.everywhereHint}
-            onClick={() => setAsk('everywhere')}
-          />
+          <>
+            <RedAction
+              label={W.everywhere}
+              line={W.everywhereHint}
+              onClick={() => {
+                setEverywhereRefused(null);
+                setAsk('everywhere');
+              }}
+            />
+            {everywhereRefused != null && (
+              <FieldError
+                id="security-everywhere-error"
+                message={
+                  everywhereRefused === 'limited'
+                    ? t('devices.everywhereLimitedBody', {
+                        time: formatTimeOfDay(everywhereRetryAt(), locale),
+                      })
+                    : everywhereRefused === 'limitedSoon'
+                      ? t('devices.everywhereLimitedSoon')
+                      : t('devices.everywhereFailedBody')
+                }
+                focusable
+              />
+            )}
+          </>
         )}
       </div>
       {ask === 'unlink' && openProvider != null && (

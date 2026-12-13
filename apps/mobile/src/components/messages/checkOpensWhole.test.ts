@@ -16,9 +16,15 @@ describe('Send pressed with the keys up on a phone (sc-32077, on qa3’s #117438
   });
 
   it('still keeps the end of the conversation in view when no check is open', () => {
-    expect(page).toContain('if (!checking || checkAt == null || height === 0)');
+    expect(page).toContain('const to = settleTo({');
     expect(page).not.toContain(
       'onContentSizeChange={() => stream.current?.scrollToEnd({ animated: false })}',
     );
+  });
+});
+
+describe('A tall check on the tablet (sc-126757, qa5’s #135036)', () => {
+  it('opens at its foot, Send whole over the composer, as the pane demo does', () => {
+    expect(page).toContain('const heldAtTop = phone && checking;');
   });
 });

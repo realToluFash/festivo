@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Domain\Menu\Kitchen;
 
 use App\Entity\Event;
+use App\Enum\NeedKind;
+use App\Locale\NeedWords;
 use App\Locale\SupportedLocales;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -68,6 +70,7 @@ final readonly class KitchenSheetDocument
 
     public function __construct(
         private TranslatorInterface $translator,
+        private NeedWords $needWords,
     ) {
     }
 
@@ -311,14 +314,14 @@ final readonly class KitchenSheetDocument
     {
         return 'other' === $code && null !== $other
             ? $this->word('other_allergy', $locale, ['what' => $other])
-            : $this->translator->trans('guest_export.allergen.' . $code, [], 'messages', $locale);
+            : $this->needWords->of(NeedKind::Allergen, $code, $locale);
     }
 
     /** An Other diet reads as the guest gave it, "No garlic (other)", where it has words; counts carry none, so they read "Other diet". */
     private function diet(string $code, ?string $other, string $locale): string
     {
         if ('other' !== $code) {
-            return $this->translator->trans('guest_export.diet.' . $code, [], 'messages', $locale);
+            return $this->needWords->of(NeedKind::Diet, $code, $locale);
         }
 
         return null === $other ? $this->word('other_diet', $locale) : $this->word('other_allergy', $locale, ['what' => $other]);

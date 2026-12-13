@@ -25,6 +25,15 @@ export function appPlace(place: string | null, tablet = false): Href | null {
   const changed = /^\/app\/events\/([^/?#]+)\/guests\?filter=changed&since=([^&#]*)$/.exec(place);
   if (changed?.[1] != null && changed[2] != null)
     return `/events/${changed[1]}?area=guests&filter=changed&since=${changed[2]}` as Href;
+  const enquiry = /^\/app\/enquiries\/([^/?#]+)(?:\?tell=([^&#]+))?$/.exec(place);
+  if (enquiry?.[1] != null)
+    return (
+      enquiry[2] == null
+        ? `/enquiries/${enquiry[1]}`
+        : `/enquiries/${enquiry[1]}?tell=${enquiry[2]}`
+    ) as Href;
+  const due = /^\/app\/due\/([^/?#]+)$/.exec(place);
+  if (due?.[1] != null) return `/due/${due[1]}` as Href;
   if (place === '/app/events') return '/events';
   if (place === '/app/account/notifications') return SECTION_HREF.notifications;
 
@@ -64,4 +73,12 @@ export function askingAt(place: Href): Href {
   if (typeof place !== 'string' || !/^\/events\/[^/?#]+\/my-night(\?|$)/.test(place)) return place;
 
   return `${place}${place.includes('?') ? '&' : '?'}${ASK_ON_ARRIVAL}=1` as Href;
+}
+
+/** A move or cancel notice opens its consultation with the notice's words above the page (sc-37133). */
+export function withNotice(place: Href, words: string | null | undefined): Href {
+  if (typeof place !== 'string' || words == null || words === '') return place;
+  if (!/^\/enquiries\/[^/?#]+\?tell=/.test(place)) return place;
+
+  return `${place}&notice=${encodeURIComponent(words)}` as Href;
 }

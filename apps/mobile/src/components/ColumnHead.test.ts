@@ -28,6 +28,10 @@ describe('Members in the Settings column on an iPad on its side, where the frame
     );
   });
 
+  it('gives Back to Settings an id the iPad Settings check taps it by (sc-67067)', () => {
+    expect(columnHead()).toMatch(/<Back onPress=\{onBack\} testID="settings\.column\.back" \/>/u);
+  });
+
   it('gives the frame the column’s title, so the switcher hands focus back to it', () => {
     expect(members).toMatch(/: alone \|\| givesWay\s+\? membersTitle/u);
   });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { labelSize } from './rowsSizeRules.ts';
+import { labelGrowth, labelSize } from './rowsSizeRules.ts';
 
 describe('labelSize', () => {
   it('keeps the start while the widest word fits', () => {
@@ -14,5 +14,17 @@ describe('labelSize', () => {
 
   it('never draws a label under its default size, so a word too wide even there breaks alone', () => {
     expect(labelSize(16, 43, 1400, 246)).toBe(16);
+  });
+});
+
+describe('labelGrowth', () => {
+  it("draws a row's title on an Android device as its curve does at 200%: 16 sp at 28 dp, not 32", () => {
+    expect(16 * labelGrowth('device', 'android', 2, 16)).toBeCloseTo(28);
+    expect(13.5 * labelGrowth('device', 'android', 2, 13.5)).toBeCloseTo(25.5);
+  });
+
+  it('grows linearly on an iPhone and at a step the board chooses', () => {
+    expect(labelGrowth('device', 'ios', 3.571, 16)).toBe(3.571);
+    expect(labelGrowth('twelfth', 'android', 2, 16)).toBe(3.571);
   });
 });

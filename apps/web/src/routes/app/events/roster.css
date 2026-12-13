@@ -661,14 +661,13 @@
   gap: var(--spaceXs);
   margin: 0;
   color: var(--colorAttentionText);
-  font: var(--typeSmallStrong);
+  font: 600 13px/1.45 var(--fontFamily);
 }
 
 .rs-cant {
   display: flex;
   max-width: 28ch;
   margin-top: var(--spaceXxs);
-  font-weight: 600;
 }
 
 .rs-note.rs-cant svg {
@@ -719,6 +718,11 @@
   gap: var(--spaceSm) var(--spaceLg);
 }
 
+.bf-check .rs-check-short {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
 .rs-check-wait {
   display: inline-flex;
   align-items: flex-start;
@@ -726,4 +730,8 @@
   margin: 0;
   color: var(--colorAttentionText);
   font: 600 14px/1.45 var(--fontFamily);
+}
+
+.rs-check-cost .rs-check-short > .mg-waits-past {
+  display: contents;
 }

@@ -196,6 +196,7 @@ export function AskLayer({
         size={18}
         room={widths.room}
         accessibilityRole="header"
+        line={1.3}
         style={styles.askTitle}
       >
         {title}
@@ -304,7 +305,7 @@ const styles = StyleSheet.create({
     paddingBottom: tokens.spaceLg,
   },
   body: { gap: tokens.spaceMd },
-  askTitle: { letterSpacing: 18 * -0.01, lineHeight: 18 * 1.3 },
+  askTitle: { letterSpacing: 18 * -0.01 },
   askLine: { lineHeight: 15 * 1.45 },
   askActions: {
     flexDirection: 'row',

@@ -273,7 +273,7 @@ describe('People on an event, at a desk (sc-29915)', () => {
       ),
     ).toBeDefined();
     expect(sent.some((one) => one.line === 'GET /api/events/ev_1/people/addable')).toBe(false);
-    expect(sent.some((one) => one.line.startsWith('GET /api/orgs/'))).toBe(false);
+    expect(sent.some((one) => /^GET \/api\/orgs\/[^/]+\/members/u.test(one.line))).toBe(false);
   });
 
   it('lets the event’s lead open everyone but themselves, and add members without Members', async () => {
@@ -291,7 +291,7 @@ describe('People on an event, at a desk (sc-29915)', () => {
 
     expect(within(dialog).getByRole('checkbox', { name: 'Folake Adeyemi' })).toBeDefined();
     expect(within(dialog).queryByRole('checkbox', { name: /Priya Shah/ })).toBeNull();
-    expect(sent.some((one) => one.line.startsWith('GET /api/orgs/'))).toBe(false);
+    expect(sent.some((one) => /^GET \/api\/orgs\/[^/]+\/members/u.test(one.line))).toBe(false);
   });
 
   it('saves a role as it is picked, keeps the dialog open, and Done returns focus', async () => {

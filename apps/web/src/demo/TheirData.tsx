@@ -15,6 +15,7 @@ import {
   coveredLine,
   coversLine,
   eraseTitle,
+  foundBy,
   readyLine,
 } from './guestRequest.ts';
 
@@ -27,6 +28,7 @@ export function TheirData({
   locale,
   zone,
   level = 2,
+  found,
   onErasing,
   onErased,
 }: {
@@ -34,6 +36,7 @@ export function TheirData({
   locale: string;
   zone: ReaderZone;
   level?: 2 | 3;
+  found?: 'email' | 'mobile';
   onErasing: () => void;
   onErased: () => void;
 }) {
@@ -44,7 +47,8 @@ export function TheirData({
   const [asking, setAsking] = useState(start.asking);
   const [played, setPlayed] = useState(false);
   const erased = useRef(onErased);
-  const records = changed ? CHANGED : COVERED;
+  const covered = changed ? CHANGED : COVERED;
+  const records = found == null ? covered : foundBy(covered, found);
 
   useEffect(() => {
     erased.current = onErased;

@@ -47,6 +47,13 @@ describe('the current course', () => {
   });
 });
 
+describe('earlier courses', () => {
+  it('has none while the first course is under way, so the card is not drawn', () => {
+    expect(seed('firstCourse').summary.earlier).toEqual([]);
+    expect(seed('populated').summary.earlier.length).toBeGreaterThan(0);
+  });
+});
+
 describe('the sections', () => {
   it('puts a section with nobody on it and guests To serve first, then left each, most first, ties by name', () => {
     const order = [
@@ -90,6 +97,12 @@ describe('the lead pauses a tray', () => {
     const s = pause({ ...fresh(), online: false }, 'Kunle Ajayi');
     expect(s.refused).toBe(OFFLINE_LINE);
     expect(waiterOf(s.summary, 'Kunle Ajayi')?.tray?.pausedBy).toBeNull();
+  });
+
+  it('opens offline with no refusal until Pause is pressed', () => {
+    const s = seed('offline');
+    expect(s.refused).toBe('');
+    expect(pause(s, 'Kunle Ajayi').refused).toBe(OFFLINE_LINE);
   });
 });
 

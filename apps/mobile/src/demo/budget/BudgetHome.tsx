@@ -21,19 +21,17 @@ import { useReducedMotion } from '../../reducedMotion.ts';
 import { tokens } from '../../theme/tokens.ts';
 import type { Shown } from '../events/EventsModel.ts';
 import {
-  AS_OF,
   type BudgetModel,
-  type CeilingLive,
   type Ceilings,
   type Ledger,
   type Totals,
-  ceilingsAfter,
   cardThing,
   amountOf,
   canMark,
   categoriesIn,
   LIVE_CHANGE,
   categoryState,
+  ceilingRowOf,
   ceilingState,
   days,
   isOverdue,
@@ -43,6 +41,7 @@ import {
   payersOf,
   paymentOf,
   perHeadOf,
+  headsOf,
   planOf,
   totalsOf,
   washes,
@@ -51,9 +50,6 @@ import {
 } from './BudgetModel.ts';
 import {
   CEILINGS,
-  COLLEAGUE,
-  GUESTS,
-  HEADS_IF_ALL_COME,
   LEAD,
   LINES,
   type Line as CostLine,
@@ -76,8 +72,8 @@ import {
   PageTitle,
   PlanLine,
   RingMark,
+  StaleNotice,
   StateTag,
-  Strip,
   UndoMark,
 } from './BudgetParts.tsx';
 import { W, say } from './BudgetWords.ts';
@@ -91,7 +87,7 @@ export interface HomeActions {
   onEverything: () => void;
   onUndo: (id: string, vendor: string) => void;
   onPayers: () => void;
-  onOwnDesign: (what: string) => void;
+  onRetry: () => void;
   stepRef?: Ref<ViewInstance>;
   ceilingAt?: (y: number) => void;
 }
@@ -187,9 +183,10 @@ function PerHead({
   locale: string;
   onWashed: () => void;
 }) {
-  const head = perHeadOf(totalsOf(m.lines));
+  const heads = headsOf(m.lines);
+  const head = perHeadOf(totalsOf(m.lines), heads);
   return (
-    <Wash on={washes(m, 'totals')} onDone={onWashed}>
+    <Wash on={washes(m, 'perHead')} onDone={onWashed}>
       <RowList
         items={[
           {
@@ -197,7 +194,7 @@ function PerHead({
             row: (
               <MoneyRow
                 title={W.perHeadSettled}
-                line={say.coming(GUESTS.coming)}
+                line={say.coming(heads.settled)}
                 value={money(head.settled, locale)}
                 quiet
               />
@@ -208,7 +205,7 @@ function PerHead({
             row: (
               <MoneyRow
                 title={W.perHeadIfAll}
-                line={say.coming(HEADS_IF_ALL_COME)}
+                line={say.coming(heads.ifAll)}
                 value={money(head.ifAll, locale)}
                 quiet
               />
@@ -337,7 +334,7 @@ function Ceiling({
       <Section title={W.ceiling}>
         <Wash on={washes(m, 'ceiling')} onDone={onWashed}>
           <MoneyRow
-            title={say.ceilingRow(money(limit, locale))}
+            title={ceilingRowOf(limit, locale)}
             line={sentence}
             lead={
               <CeilingMark
@@ -448,17 +445,7 @@ function costLine(line: CostLine, locale: string): string {
   return say.quantity(rate, line.settled, line.source);
 }
 
-function Costs({
-  m,
-  locale,
-  onWashed,
-  onOwnDesign,
-}: {
-  m: BudgetModel;
-  locale: string;
-  onWashed: () => void;
-  onOwnDesign: (what: string) => void;
-}) {
+function Costs({ m, locale, onWashed }: { m: BudgetModel; locale: string; onWashed: () => void }) {
   return (
     <Section title={W.costs}>
       {categoriesIn(m.lines).map((category) => {
@@ -506,8 +493,6 @@ function Costs({
                           line={costLine(line, locale)}
                           value={value}
                           trail={trail}
-                          opens
-                          onPress={() => onOwnDesign(line.name)}
                           testID={`budget.cost.${line.key}`}
                         />
                       </Wash>
@@ -548,7 +533,7 @@ export function BudgetHome({
       right={m.showLive && m.link === 'live' ? <LiveMark word={W.live} /> : undefined}
     />
   );
-  const live = m.liveLine ? <LiveLine words={liveWords(m.lines, locale)} /> : null;
+  const live = m.liveLine ? <LiveLine words={m.liveSays ?? liveWords(m.lines, locale)} /> : null;
   const news = m.news == null ? null : <LiveLine words={m.news} />;
 
   if (m.figures === 'never')
@@ -586,7 +571,8 @@ export function BudgetHome({
       event={event}
       state={wholeState(m.ceilings, totals)}
       notPriced={totals.notPriced}
-      range={say.range(whole(totals.settled, locale), whole(totals.ifAll, locale))}
+      low={whole(totals.settled, locale)}
+      high={whole(totals.ifAll, locale)}
       says={next?.words ?? null}
       step={
         nextId == null
@@ -601,13 +587,13 @@ export function BudgetHome({
   );
   const notices = (
     <>
-      {m.link !== 'live' && <Strip words={say.asOf(AS_OF.time, AS_OF.minutes)} />}
-      {m.link === 'reconnecting' && <InfoLine text={W.reconnecting} glyph="refresh" status />}
+      <StaleNotice link={m.link} of="figures" onRetry={actions.onRetry} />
     </>
   );
   const after = (
     <>
       {m.link === 'offline' && <InfoLine text={W.markingNeedsConnection} />}
+      {(m.link === 'failed' || m.link === 'retrying') && <InfoLine text={W.markingWhenCurrent} />}
       {m.vendors === 'readOnly' && <PlanLine text={W.readOnly} />}
     </>
   );
@@ -638,7 +624,7 @@ export function BudgetHome({
         />
         <AgainstPlan m={m} locale={locale} onWashed={onWashed} />
         <WhoIsPaying m={m} locale={locale} onPayers={actions.onPayers} />
-        <Costs m={m} locale={locale} onWashed={onWashed} onOwnDesign={actions.onOwnDesign} />
+        <Costs m={m} locale={locale} onWashed={onWashed} />
       </>
     );
 
@@ -666,7 +652,7 @@ export function BudgetHome({
           <WhoIsPaying m={m} locale={locale} onPayers={actions.onPayers} />
         </View>
         <View style={styles.left}>
-          <Costs m={m} locale={locale} onWashed={onWashed} onOwnDesign={actions.onOwnDesign} />
+          <Costs m={m} locale={locale} onWashed={onWashed} />
         </View>
       </View>
     </>
@@ -685,22 +671,6 @@ export function liveWords(lines: readonly CostLine[], locale: string): string {
     rate,
     money(Math.abs(after - before), locale),
     after >= before,
-  );
-}
-
-/** sc-90 live: what another person did to the ceilings on the web, in the web demo's words. */
-export function ceilingNews(
-  live: CeilingLive,
-  locale: string,
-  totals: Totals = totalsOf(),
-): string {
-  const after = ceilingsAfter(live).whole;
-  if (live === 'cleared' || after == null) return say.ceilingsCleared(COLLEAGUE);
-  if (live === 'set') return say.ceilingSet(COLLEAGUE, whole(after, locale));
-  return say.ceilingChanged(
-    COLLEAGUE,
-    whole(after, locale),
-    ceilingState(after, totals.settled, totals.ifAll),
   );
 }
 

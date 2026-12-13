@@ -1001,6 +1001,43 @@ describe('the owner claim on the summary card (sc-34200, sc-6640)', () => {
     expect(
       await page().findByText('To become the owner, your main address must be at ire.events.'),
     ).toBeDefined();
+    expect(page().queryByText('Reference', { exact: false })).toBeNull();
+  });
+
+  it('quotes the reference of a claim refused as managed, for Soirely support (sc-138902)', async () => {
+    const refused = (correlationId?: string) =>
+      new Response(
+        JSON.stringify({
+          type: 'https://soirely.com/errors/owner_claim_managed',
+          title: 'Refused.',
+          status: 409,
+          ...(correlationId != null && { correlationId }),
+        }),
+        { status: 409, headers: { 'Content-Type': 'application/problem+json' } },
+      );
+    let id: string | undefined = '7c9e6679-7425-40de-944b-e07fa1b2c3d4';
+    withClaim({
+      [`GET ${CLAIM_PATH}`]: () => json({ ownerClaim: banner() }),
+      [`POST ${CLAIM_PATH}`]: () => refused(id),
+    });
+    open();
+
+    fireEvent.click(await page().findByRole('button', { name: 'Become the owner' }));
+
+    expect(
+      await page().findByText(
+        'ire.events is managed by another organisation. Contact Soirely support.',
+      ),
+    ).toBeDefined();
+    expect(document.querySelector('.support-reference-line')?.textContent).toBe(
+      'Reference A1B2-C3D4',
+    );
+    expect(page().getByRole('button', { name: 'Copy reference' })).toBeDefined();
+
+    id = undefined;
+    fireEvent.click(page().getByRole('button', { name: 'Become the owner' }));
+
+    await waitFor(() => expect(document.querySelector('.support-reference-line')).toBeNull());
   });
 
   it('checks the record from the card’s Check record, and says when it is not found yet', async () => {

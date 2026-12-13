@@ -9,7 +9,7 @@ const COPIED = [
     label: 'Copied: the whole WhatsApp message',
     text: `*${SAMPLE.code}* is your verification code. For your security, do not share this code.`,
   },
-  { label: 'Copied: a phone number', text: '+234 801 234 5678' },
+  { label: 'Copied: a phone number', text: '+44 7700 900142' },
   { label: 'Copied: two different codes', text: `${SAMPLE.code}, then 771204` },
   { label: 'Copied: nothing', text: '' },
 ] as const;

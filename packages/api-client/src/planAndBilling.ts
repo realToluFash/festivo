@@ -13,6 +13,10 @@ export interface BillingPlan {
   timeZone: string;
   /** Changed only by talking to Soirely: invoiced, or put by hand on a plan sold by contract (sc-3935). */
   onContract: boolean;
+  /** A staff-given Enterprise trial, ending at `periodEnd` (sc-147457); it also reads as `onContract`. */
+  trial: boolean;
+  /** On Enterprise under a contract set up during a trial, until the contract's first day (sc-147457): paid by invoice, with no end date shown. */
+  awaitsTerm: boolean;
   /** A paid plan the provider bills and the catalogue sells through its checkout. */
   selfServe: boolean;
   /** False where the provider cannot sell plans (sc-3940): Free there reads so, with Talk to us in place of Change plan. */
@@ -34,6 +38,26 @@ export interface BillingMetered {
   fromCredits: number;
 }
 
+/** What a paid message was for (sc-134121), in the order Usage this period lists them. */
+export const USAGE_LINES = [
+  'guests',
+  'reminders',
+  'cues',
+  'staff_link',
+  'briefing',
+  'other',
+] as const;
+
+export type UsageLine = (typeof USAGE_LINES)[number];
+
+/** SMS or WhatsApp: `sent` counts the parts or messages sent beyond the plan, never credits, and `lines` splits it by what they were for, every line present, adding up to it. */
+export interface BillingPaid {
+  used: number;
+  included: number | null;
+  sent: number;
+  lines: { line: UsageLine; sent: number }[];
+}
+
 /** Usage this period's card (sc-3934); `periodEnd` is the instant the next period starts. */
 export interface BillingUsage {
   periodStart: string;
@@ -48,8 +72,8 @@ export interface BillingUsage {
     plan: boolean;
   };
   email: BillingMetered;
-  sms: BillingMetered;
-  whatsapp: BillingMetered;
+  sms: BillingPaid;
+  whatsapp: BillingPaid;
   assistantDrafts: BillingMetered;
   storageBytes: BillingMetered;
 }
@@ -73,6 +97,22 @@ export interface CreditPack {
 /** Where the buyer's tab stands with a pack: waiting until the provider's word (sc-3932). */
 export type CreditPackStatus = 'waiting' | 'bought' | 'failed';
 
+/** A channel a day's use line names (sc-99054); email and storage never take credits, so never make one. */
+export type CreditChannel = 'whatsapp' | 'sms' | 'ai_request';
+
+/** One line of the credits list (sc-99054): an entry, or a day's use of one channel summed. A refund adds to the balance when support credits back use, and takes away when a pack's payment is refunded; a move adds on the account the credits arrive at and takes away on the one they leave. */
+export type CreditLine = { key: string; at: string; credits: number } & (
+  | { kind: 'bought' | 'included' | 'lapsed' | 'refunded' | 'granted' | 'moved' }
+  | { kind: 'used'; channel: CreditChannel; units: number }
+);
+
+/** A page of All credit entries (sc-99054): `next` names where the following page starts, null on the last. */
+export interface CreditLinePage {
+  timeZone: string;
+  lines: CreditLine[];
+  next: string | null;
+}
+
 /** Credits' card (sc-3934): the balance, what each period includes, and a rise announced and not yet in force. The packs are none where they are not sold (sc-3932). */
 export interface BillingCredits {
   balance: number;
@@ -82,6 +122,30 @@ export interface BillingCredits {
   rise: { effectiveFrom: string; units: CreditRise[] } | null;
   /** How many organisations the billing account pays for now (sc-3944). */
   organisations: number;
+  /** The organisation's, which dates each line (sc-99054). */
+  timeZone: string;
+  /** The last 10, read with the balance so the two always agree (sc-99054). */
+  lines: CreditLine[];
+  more: boolean;
+  /** The earliest day a loaded WhatsApp rate card raises a rate a send would be charged (sc-149077). */
+  whatsAppRise: string | null;
+}
+
+export type MessageRateKey = 'sms' | 'utility' | 'marketing';
+
+/** One rate in Message rates (sc-149077): `credits` null where the rule prices it; each coming change, earliest first. */
+export interface MessageRate {
+  credits: number | null;
+  changes: { from: string; credits: number | null }[];
+}
+
+/** Message rates (sc-149077): every country's three rates, opening on the organisation's country. */
+export interface MessageRates {
+  country: string;
+  timeZone: string;
+  providerMicroDollarsPerCredit: number;
+  rates: Record<string, Record<MessageRateKey, MessageRate>>;
+  whatsAppRise: string | null;
 }
 
 export type PaymentMethodKind = 'card' | 'paypal' | 'apple_pay' | 'google_pay' | string;
@@ -135,6 +199,8 @@ export function asBillingPlan(raw: unknown): BillingPlan {
     periodEnd: textOrNull(body.periodEnd),
     timeZone: textOrNull(body.timeZone) ?? 'UTC',
     onContract: body.onContract === true,
+    trial: body.trial === true,
+    awaitsTerm: body.awaitsTerm === true,
     selfServe: body.selfServe === true,
     sold: body.sold !== false,
     scheduled: asScheduled(body.scheduled),
@@ -166,6 +232,21 @@ const asMetered = (raw: unknown): BillingMetered => {
   };
 };
 
+const asPaid = (raw: unknown): BillingPaid => {
+  const body = record(raw);
+  const lines = Array.isArray(body.lines) ? body.lines.map(record) : [];
+
+  return {
+    used: whole(body.used),
+    included: wholeOrNull(body.included),
+    sent: whole(body.sent),
+    lines: USAGE_LINES.map((line) => ({
+      line,
+      sent: whole(lines.find((one) => one.line === line)?.sent),
+    })),
+  };
+};
+
 export function asBillingUsage(raw: unknown): BillingUsage {
   const body = record(raw);
   if (typeof body.periodStart !== 'string' || typeof body.periodEnd !== 'string')
@@ -188,8 +269,8 @@ export function asBillingUsage(raw: unknown): BillingUsage {
       plan: people.plan === true,
     },
     email: asMetered(body.email),
-    sms: asMetered(body.sms),
-    whatsapp: asMetered(body.whatsapp),
+    sms: asPaid(body.sms),
+    whatsapp: asPaid(body.whatsapp),
     assistantDrafts: asMetered(body.assistantDrafts),
     storageBytes: asMetered(body.storageBytes),
   };
@@ -222,6 +303,10 @@ export function asBillingCredits(raw: unknown): BillingCredits {
     ),
     includedEachPeriod: whole(body.includedEachPeriod),
     organisations: typeof body.organisations === 'number' ? body.organisations : 1,
+    timeZone: typeof body.timeZone === 'string' ? body.timeZone : 'UTC',
+    lines: creditLinesOf(body.lines),
+    more: body.more === true,
+    whatsAppRise: textOrNull(body.whatsAppRise),
     rise:
       typeof rise.effectiveFrom === 'string'
         ? {
@@ -473,4 +558,84 @@ export interface ContractSetUp {
   purchaseOrder: string | null;
   billingContacts: string[];
   reason: string;
+}
+
+const LINE_KINDS = ['bought', 'included', 'lapsed', 'refunded', 'granted', 'moved'] as const;
+const CHANNELS: readonly CreditChannel[] = ['whatsapp', 'sms', 'ai_request'];
+
+export function creditLinesOf(raw: unknown): CreditLine[] {
+  return (Array.isArray(raw) ? raw.map(record) : []).flatMap((line): CreditLine[] => {
+    if (
+      typeof line.key !== 'string' ||
+      typeof line.at !== 'string' ||
+      typeof line.credits !== 'number'
+    )
+      return [];
+    const base = { key: line.key, at: line.at, credits: line.credits };
+    if (line.kind === 'used') {
+      const channel = CHANNELS.find((one) => one === line.channel);
+
+      return channel == null ? [] : [{ ...base, kind: 'used', channel, units: whole(line.units) }];
+    }
+    const kind = LINE_KINDS.find((one) => one === line.kind);
+
+    return kind == null ? [] : [{ ...base, kind }];
+  });
+}
+
+export function asCreditLinePage(raw: unknown): CreditLinePage {
+  const body = record(raw);
+  if (!Array.isArray(body.lines))
+    throw shapeError('/api/orgs/{id}/billing/credits/entries', 'PlanAndBillingController');
+
+  return {
+    timeZone: typeof body.timeZone === 'string' ? body.timeZone : 'UTC',
+    lines: creditLinesOf(body.lines),
+    next: typeof body.next === 'string' ? body.next : null,
+  };
+}
+
+const RATE_KEYS: readonly MessageRateKey[] = ['sms', 'utility', 'marketing'];
+
+const creditsOrNull = (raw: unknown): number | null => (typeof raw === 'number' ? raw : null);
+
+function asMessageRate(raw: unknown): MessageRate {
+  const rate = record(raw);
+  const changes = Array.isArray(rate.changes) ? rate.changes.map(record) : [];
+
+  return {
+    credits: creditsOrNull(rate.credits),
+    changes: changes.flatMap((change) =>
+      typeof change.from === 'string'
+        ? [{ from: change.from, credits: creditsOrNull(change.credits) }]
+        : [],
+    ),
+  };
+}
+
+export function asMessageRates(raw: unknown): MessageRates {
+  const body = record(raw);
+  if (typeof body.country !== 'string' || typeof body.providerMicroDollarsPerCredit !== 'number')
+    throw shapeError('/api/orgs/{id}/billing/message-rates', 'PlanAndBillingController');
+  const rates = record(body.rates);
+
+  return {
+    country: body.country,
+    timeZone: typeof body.timeZone === 'string' ? body.timeZone : 'UTC',
+    providerMicroDollarsPerCredit: body.providerMicroDollarsPerCredit,
+    rates: Object.fromEntries(
+      Object.entries(rates).map(([country, raw]) => {
+        const three = record(raw);
+
+        return [
+          country,
+          Object.fromEntries(RATE_KEYS.map((key) => [key, asMessageRate(three[key])])) as Record<
+            MessageRateKey,
+            MessageRate
+          >,
+        ];
+      }),
+    ),
+    whatsAppRise: textOrNull(body.whatsAppRise),
+  };
 }

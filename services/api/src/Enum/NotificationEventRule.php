@@ -22,6 +22,9 @@ enum NotificationEventRule: string
     /** Goes while paused (sc-4330). */
     case ChangeNotice = 'change_notice';
 
+    /** Goes while paused and after the event has finished, as it is about the person's own open clock record: the end-of-shift reminder (sc-12923). */
+    case ClockedIn = 'clocked_in';
+
     /** Still goes after the event is deleted: the members' notice of it (sc-13214) and a call-off sent before it (sc-4330). */
     case DeletionNotice = 'deletion_notice';
 }

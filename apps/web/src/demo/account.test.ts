@@ -30,7 +30,7 @@ describe('Your account’s sample (sc-30209)', () => {
       [SAMPLE.otherEmail, false, false],
     ]);
     expect(rest.phones.map((row) => row.shown)).toEqual([FIRST_PHONE]);
-    expect(FIRST_PHONE).toBe('+44 7400 123456');
+    expect(FIRST_PHONE).toBe('+44 7700 900142');
   });
 
   it('is the viewer’s own account, the same for every role', () => {
@@ -91,7 +91,7 @@ describe('Your account’s sample (sc-30209)', () => {
 
     expect(primaryFirst(moved).map((row) => row.id)).toEqual(['email-2', 'email-1']);
     expect(verifiedWords(rest.phones[0]!)).toBe(
-      '+44 7400 123456 is verified. It stays an alternative number until you make it primary.',
+      '+44 7700 900142 is verified. It stays an alternative number until you make it primary.',
     );
   });
 

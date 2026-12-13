@@ -1,0 +1,52 @@
+# sc-126439: Next of ${EV}, a started tray whose items are all On: Check the tray, Take to the table and All served, each with its Undo band. Vars: METRO_URL, EV.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: 'service.tab.next' }, timeout: 40000 }
+- tapOn: { id: 'service.tab.next' }
+- scrollUntilVisible:
+    {
+      element: { id: 'next.check' },
+      direction: DOWN,
+      timeout: 20000,
+      centerElement: true,
+      visibilityPercentage: 100,
+    }
+- waitForAnimationToEnd
+- assertVisible: { id: 'next.check' }
+- takeScreenshot: a-before-check
+- tapOn: { id: 'next.check' }
+- extendedWaitUntil: { visible: { id: 'floor.undo' }, timeout: 20000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'floor.undo' }
+- takeScreenshot: b-check-undo
+- scrollUntilVisible:
+    {
+      element: { id: 'next.take' },
+      direction: DOWN,
+      timeout: 20000,
+      centerElement: true,
+      visibilityPercentage: 100,
+    }
+- assertVisible: { id: 'next.take' }
+- takeScreenshot: c-before-take
+- tapOn: { id: 'next.take' }
+- extendedWaitUntil: { visible: { id: 'floor.undo' }, timeout: 20000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'floor.undo' }
+- takeScreenshot: d-take-undo
+- scrollUntilVisible:
+    {
+      element: { id: 'next.allServed' },
+      direction: DOWN,
+      timeout: 20000,
+      centerElement: true,
+      visibilityPercentage: 100,
+    }
+- assertVisible: { id: 'next.allServed' }
+- takeScreenshot: e-before-served
+- tapOn: { id: 'next.allServed' }
+- extendedWaitUntil: { visible: { id: 'floor.undo' }, timeout: 20000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'floor.undo' }
+- takeScreenshot: f-served-undo

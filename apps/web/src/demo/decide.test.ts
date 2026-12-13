@@ -34,8 +34,15 @@ describe('what a decision costs (sc-86, Budget-A-Ceiling row 4)', () => {
 
     expect(answer.delta).toBe(27000);
     expect(answer.moved).toEqual([
-      { name: 'Dinner', category: 'catering', from: 904400, to: 924800, delta: 20400 },
-      { name: 'Drinks package', category: 'catering', from: 292600, to: 299200, delta: 6600 },
+      { name: 'Dinner', category: 'catering', rate: 6800, from: 904400, to: 924800, delta: 20400 },
+      {
+        name: 'Drinks package',
+        category: 'catering',
+        rate: 2200,
+        from: 292600,
+        to: 299200,
+        delta: 6600,
+      },
     ]);
     expect(answer.moved.reduce((sum, one) => sum + one.delta, 0)).toBe(answer.delta);
     for (const one of answer.moved) expect(one.to - one.from).toBe(one.delta);
@@ -43,7 +50,7 @@ describe('what a decision costs (sc-86, Budget-A-Ceiling row 4)', () => {
     expect(answer.ifAll).toBe(totals().ifAll + answer.delta);
     expect(answer.ifAll).toBe(2333000);
     expect(answer.settled).toBe(totals().settled);
-    expect([answer.headsFrom, answer.headsTo]).toEqual([HEADS.ifAllCome, 136]);
+    expect([answer.countFrom, answer.countTo]).toEqual([HEADS.ifAllCome, 136]);
     expect(answer.overCeiling).toBe(true);
     expect(answer.unknown).toEqual([]);
     expect(answer.categoriesOver).toEqual([]);
@@ -97,7 +104,7 @@ describe('what a decision costs (sc-86, Budget-A-Ceiling row 4)', () => {
     expect(answer.delta).toBe(99999999999999999n);
     expect(answer.ifAll).toBe(10099999999999999899n);
     expect(answer.settled).toBe(9999999999999999900n);
-    expect([answer.headsFrom, answer.headsTo]).toEqual([100, 101]);
+    expect([answer.countFrom, answer.countTo]).toEqual([100, 101]);
     expect(exactWhole(answer.delta, 'en-US', true)).toBe('£1,000,000,000,000,000');
     expect(exactWhole(answer.ifAll, 'en-US')).toBe('£100,999,999,999,999,999');
     expect(exactWhole(answer.settled, 'en-US')).toBe('£99,999,999,999,999,999');

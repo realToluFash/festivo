@@ -142,9 +142,9 @@ describe('the cap a page’s title reported holds for that page and text size on
 });
 
 describe('every line under the cap wraps whole, and nothing is cut (sc-67338)', () => {
-  it('steps the account card’s role down by whole words, so a long organisation is never broken', () => {
+  it('steps the account card’s role down by whole words under the title’s cap, so a long organisation is never broken', () => {
     expect(settings).toMatch(
-      /<CappedWholeWords[^>]*>\s+\{t\('settings\.personRole', role\)\}\s+<\/CappedWholeWords>/u,
+      /<RoleChipWords\s+line=\{t\('settings\.personRole', role\)\}\s+start=\{lineStart\(ROLE_CHIP, fontScale, cap \?\? Infinity, Infinity\)\}/u,
     );
   });
 

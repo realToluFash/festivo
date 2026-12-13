@@ -55,6 +55,7 @@ import { OutsideShell } from './OutsideShell.tsx';
 import { pathShown } from './pageUnder.ts';
 import { PageUnder } from './UnderTheSheet.tsx';
 import { useRoutedEventId } from './outsideRoute.ts';
+import { useBandTight } from './bandRoom.ts';
 import { heldRegistration } from '../../pendingRegistration.ts';
 import { holdReturn } from '../../heldReturn.ts';
 import { useTwoFactorStanding } from '../../twoFactorStanding.ts';
@@ -62,7 +63,9 @@ import { useDialogKeys } from '../../dialogFocus.ts';
 import { PHONE_WIDTH, usePhoneWidth } from '../../phoneWidth.ts';
 import { DeskTopContext, fitsPhone, placesItsNotices } from '../../deskTop.ts';
 import { EventNav, type InsideEvent, eventAreaPath, useInsideEvent } from './events/EventNav.tsx';
+import { hasEnquiries } from './enquiries/enquiryWords.ts';
 import { EventHandoff } from './events/EventHandoff.tsx';
+import { AssistantPanel, AssistantProvider, AssistantTop } from './events/AssistantPanel.tsx';
 import { type Handoff, useHandoff } from './events/handoff.ts';
 import { Skeleton } from '../../components/Skeleton.tsx';
 import { arriveAt, pageStart } from '../../pageArrival.ts';
@@ -138,7 +141,7 @@ export function AppLayout({ bare = false, pages = [] }: { bare?: boolean; pages?
 }
 
 function Shell({ pages }: { pages: RouteObject[] }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const session = useSession();
   const location = useLocation();
   const { pathname } = location;
@@ -154,6 +157,7 @@ function Shell({ pages }: { pages: RouteObject[] }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const closeMenu = useCallback(() => setMenuOpen(false), []);
   const sidebar = useRef<HTMLElement>(null);
+  const band = useRef<HTMLElement>(null);
   const widenedOpen = useRef(false);
   const returnFromMenu = useCallback((opener: HTMLElement | null) => {
     const current = widenedOpen.current
@@ -167,6 +171,7 @@ function Shell({ pages }: { pages: RouteObject[] }) {
   const menuId = useId();
   const organisation = session.organisation;
   const routedEvent = useRoutedEventId();
+  const inside = useInsideEvent();
   const reads = session.heldByDevice !== true;
   const answers = useInvitationAnswers(reads);
   const waiting = useWaitingInvitations(answers);
@@ -180,8 +185,9 @@ function Shell({ pages }: { pages: RouteObject[] }) {
   const atPhone = usePhoneWidth();
   const shown = pathShown(location);
   const fits = fitsPhone(shown);
-  // Wider than a phone no page has the band (sc-39509, sc-60699): each page's own top carries the bell, as Today, Events and Calendar do in a phone's window (sc-57468).
+  // Wider than a phone no page has the band (sc-39509, sc-60699): each page's own top carries the bell, as Today, Events, Calendar and Enquiries do in a phone's window (sc-57468, sc-42749).
   const bandless = !atPhone || fits;
+  const tight = useBandTight(sidebar, band, `${i18n.language} ${bandless}`);
   const ownNotices = placesItsNotices(shown);
   // An event's areas at a desk say they are offline in Events' amber box, above their crumb row (sc-65646).
   const boxed = bandless && !ownNotices && shown.startsWith('/app/events/');
@@ -379,152 +385,166 @@ function Shell({ pages }: { pages: RouteObject[] }) {
 
   return (
     <OfflineProvider>
-      <div
-        className={['shell', bandless && 'is-bandless', fits && 'fits-phone']
-          .filter(Boolean)
-          .join(' ')}
-      >
-        <SkipLink inert={menuOpen} />
-
-        <aside ref={sidebar} className="shell-sidebar" inert={menuOpen}>
-          <DeskSidebar
-            label={t('app.name')}
-            pill={
-              (organisation != null || session.pausedIn != null) && (
-                <OrganisationSwitcher
-                  current={organisation}
-                  organisations={session.organisations}
-                  waiting={waiting}
-                  offer={offer}
-                  email={session.email}
-                  paused={session.pausedIn ?? null}
-                  opened={choosing}
-                  outside={session.outsideEvents ?? []}
-                  onSwitch={switchInto}
-                  onOutside={(id) => void navigate(eventAreaPath(id, 'overview'))}
-                  onCreate={() => setCreating(true)}
-                />
-              )
-            }
-            foot={<ShellFoot />}
-          >
-            <button
-              type="button"
-              className="shell-menu-button"
-              aria-haspopup="dialog"
-              aria-expanded={menuOpen}
-              aria-controls={menuOpen ? menuId : undefined}
-              onClick={() => setMenuOpen(true)}
-            >
-              <svg
-                viewBox="0 0 16 16"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                aria-hidden="true"
-              >
-                <path d="M2 4h12M2 8h12M2 12h12" strokeLinecap="round" />
-              </svg>
-              {t('nav.menu')}
-            </button>
-
-            <div className="shell-links">
-              <SearchRow />
-              <ShellLinks />
-            </div>
-            <ShellEvents organisationId={organisation?.id ?? null} />
-          </DeskSidebar>
-        </aside>
-
-        {!bandless && (
-          <header className="shell-band" inert={menuOpen}>
-            <NotificationsBell userId={session.userId} accountZone={session.timezone} />
-          </header>
-        )}
-
-        <main
-          id={handoff.kind === 'shown' ? undefined : 'content'}
-          className={bandless ? 'shell-content is-card' : 'shell-content'}
-          inert={menuOpen}
+      <AssistantProvider eventId={handoff.kind === 'none' ? (inside?.eventId ?? null) : null}>
+        <div
+          className={['shell', bandless && 'is-bandless', fits && 'fits-phone']
+            .filter(Boolean)
+            .join(' ')}
         >
-          {boxed ? <OfflineBox /> : !(bandless && ownNotices) && <OfflineBand />}
-          {!(bandless && ownNotices) && billing}
-          {!(bandless && ownNotices) && linked}
-          {!(bandless && ownNotices) && rules}
-          {!(bandless && ownNotices) && said}
+          <SkipLink inert={menuOpen} />
 
-          <DeskTopContext
-            value={
-              bandless
-                ? {
-                    bell: (
-                      <NotificationsBell
-                        userId={session.userId}
-                        accountZone={session.timezone}
-                        look="desk"
-                      />
-                    ),
-                    said: ownNotices ? said : null,
-                    above: ownNotices ? (
+          <aside ref={sidebar} className="shell-sidebar" inert={menuOpen}>
+            <DeskSidebar
+              label={t('app.name')}
+              pill={
+                (organisation != null || session.pausedIn != null) && (
+                  <OrganisationSwitcher
+                    current={organisation}
+                    organisations={session.organisations}
+                    waiting={waiting}
+                    offer={offer}
+                    email={session.email}
+                    paused={session.pausedIn ?? null}
+                    opened={choosing}
+                    outside={session.outsideEvents ?? []}
+                    onSwitch={switchInto}
+                    onOutside={(id) => void navigate(eventAreaPath(id, 'overview'))}
+                    onCreate={() => setCreating(true)}
+                  />
+                )
+              }
+              foot={<ShellFoot />}
+            >
+              <button
+                type="button"
+                className="shell-menu-button"
+                aria-haspopup="dialog"
+                aria-expanded={menuOpen}
+                aria-controls={menuOpen ? menuId : undefined}
+                onClick={() => setMenuOpen(true)}
+              >
+                <svg
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  aria-hidden="true"
+                >
+                  <path d="M2 4h12M2 8h12M2 12h12" strokeLinecap="round" />
+                </svg>
+                {t('nav.menu')}
+              </button>
+
+              <div className="shell-links">
+                <SearchRow />
+                <ShellLinks />
+              </div>
+              <ShellEvents organisationId={organisation?.id ?? null} />
+            </DeskSidebar>
+          </aside>
+
+          {!bandless && (
+            <header
+              ref={band}
+              className={tight ? 'shell-band is-tight' : 'shell-band'}
+              inert={menuOpen}
+            >
+              <AssistantTop
+                bell={<NotificationsBell userId={session.userId} accountZone={session.timezone} />}
+              />
+            </header>
+          )}
+
+          <main
+            id={handoff.kind === 'shown' ? undefined : 'content'}
+            className={bandless ? 'shell-content is-card' : 'shell-content'}
+            inert={menuOpen}
+          >
+            {boxed ? <OfflineBox /> : !(bandless && ownNotices) && <OfflineBand />}
+            {!(bandless && ownNotices) && billing}
+            {!(bandless && ownNotices) && linked}
+            {!(bandless && ownNotices) && rules}
+            {!(bandless && ownNotices) && said}
+
+            <DeskTopContext
+              value={
+                bandless
+                  ? {
+                      bell: (
+                        <AssistantTop
+                          bell={
+                            <NotificationsBell
+                              userId={session.userId}
+                              accountZone={session.timezone}
+                              look="desk"
+                            />
+                          }
+                        />
+                      ),
+                      said: ownNotices ? said : null,
+                      above: ownNotices ? (
+                        <>
+                          <OfflineBox />
+                          {billing}
+                          {linked}
+                          {rules}
+                        </>
+                      ) : null,
+                    }
+                  : NO_DESK_TOP
+              }
+            >
+              <ErrorBoundary>
+                {handoff.kind === 'shown' ? (
+                  <EventHandoff page={handoff.page} name={handoff.name} onShowAnyway={showAnyway} />
+                ) : handoff.kind === 'loading' ? (
+                  <Skeleton words={t('eventPage.loading')} shape="rows" rowHeight={56} />
+                ) : standIn != null && !atSettings ? (
+                  <>
+                    {bandless && ownNotices && (
                       <>
                         <OfflineBox />
                         {billing}
                         {linked}
                         {rules}
+                        {said}
                       </>
-                    ) : null,
-                  }
-                : NO_DESK_TOP
-            }
-          >
-            <ErrorBoundary>
-              {handoff.kind === 'shown' ? (
-                <EventHandoff page={handoff.page} name={handoff.name} onShowAnyway={showAnyway} />
-              ) : handoff.kind === 'loading' ? (
-                <Skeleton words={t('eventPage.loading')} shape="rows" rowHeight={56} />
-              ) : standIn != null && !atSettings ? (
-                <>
-                  {bandless && ownNotices && (
-                    <>
-                      <OfflineBox />
-                      {billing}
-                      {linked}
-                      {rules}
-                      {said}
-                    </>
-                  )}
-                  {standIn}
-                </>
-              ) : (
-                <PageUnder pages={pages}>
-                  <Outlet context={standIn} />
-                </PageUnder>
-              )}
-            </ErrorBoundary>
-          </DeskTopContext>
-        </main>
+                    )}
+                    {standIn}
+                  </>
+                ) : (
+                  <PageUnder pages={pages}>
+                    <Outlet context={standIn} />
+                  </PageUnder>
+                )}
+              </ErrorBoundary>
+            </DeskTopContext>
+          </main>
 
-        {menuOpen && (
-          <ShellMenu
-            id={menuId}
-            onClose={closeMenu}
-            returnFocus={returnFromMenu}
-            inside={handoffInside(handoff)}
-          />
-        )}
+          {inside != null && handoff.kind === 'none' && <AssistantPanel area={inside.area} />}
 
-        {creating && (
-          <CreateOrganisation
-            email={session.email}
-            onCancel={closeCreate}
-            onCreated={(created) => {
-              setCreating(false);
-              joinOrganisation(created);
-              switchInto(created);
-            }}
-          />
-        )}
-      </div>
+          {menuOpen && (
+            <ShellMenu
+              id={menuId}
+              onClose={closeMenu}
+              returnFocus={returnFromMenu}
+              inside={handoffInside(handoff)}
+            />
+          )}
+
+          {creating && (
+            <CreateOrganisation
+              email={session.email}
+              onCancel={closeCreate}
+              onCreated={(created) => {
+                setCreating(false);
+                joinOrganisation(created);
+                switchInto(created);
+              }}
+            />
+          )}
+        </div>
+      </AssistantProvider>
     </OfflineProvider>
   );
 }
@@ -556,12 +576,13 @@ type ShownInside = Omit<InsideEvent, 'area'> & { area: InsideEvent['area'] | nul
 
 const PLACES: readonly (readonly [
   string,
-  'today' | 'events' | 'calendar' | 'menuLibrary',
+  'today' | 'events' | 'enquiries' | 'calendar' | 'menuLibrary',
   GlyphName,
   string | null,
 ])[] = [
   ['/app', 'today', 'today', null],
   ['/app/events', 'events', 'events', null],
+  ['/app/enquiries', 'enquiries', 'message', null],
   ['/app/calendar', 'calendar', 'calendar', null],
   ['/app/menu-library', 'menuLibrary', 'menu', 'menu.read'],
 ];
@@ -587,16 +608,18 @@ function ShellLinks({
 
   return (
     <ul className="today-places">
-      {PLACES.filter(([, , , needs]) => needs == null || canAnywhere(session, needs)).map(
-        ([to, word, glyph]) => (
-          <li key={to}>
-            <NavLink className={placeLook} to={to} end={to === '/app'} onClick={onFollow}>
-              <Glyph name={glyph} />
-              {t(`nav.${word}`)}
-            </NavLink>
-          </li>
-        ),
-      )}
+      {PLACES.filter(
+        ([to, , , needs]) =>
+          (needs == null || canAnywhere(session, needs)) &&
+          (to !== '/app/enquiries' || hasEnquiries(session.organisation)),
+      ).map(([to, word, glyph]) => (
+        <li key={to}>
+          <NavLink className={placeLook} to={to} end={to === '/app'} onClick={onFollow}>
+            <Glyph name={glyph} />
+            {t(`nav.${word}`)}
+          </NavLink>
+        </li>
+      ))}
     </ul>
   );
 }

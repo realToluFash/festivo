@@ -9,6 +9,7 @@ use App\Domain\Messaging\GuestMessages\WhatsAppConsents;
 use App\Domain\Messaging\NotificationWorker;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
+use App\Domain\User\Verification\RecordingTextMessageSender;
 use App\Domain\User\Verification\RecordingWhatsAppSender;
 use App\Entity\Event;
 use App\Entity\Guest;
@@ -18,6 +19,7 @@ use App\Enum\GuestChannel;
 use App\Enum\GuestSuppressionReason;
 use App\Enum\WhatsAppConsentHow;
 use App\Tests\ApiTestCase;
+use App\Tests\Traits\LoadsRateCards;
 use App\Tests\Traits\OnboardsAccounts;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
@@ -34,10 +36,13 @@ use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 final class GuestWhatsAppTest extends ApiTestCase
 {
     use ClockSensitiveTrait;
+    use LoadsRateCards;
     use OnboardsAccounts;
 
     /** @mago-expect lint:no-literal-password */
     private const string PASSWORD = 'a decent passphrase';
+
+    private const string AUSTRALIAN = '+61412345678';
 
     private User $owner;
 
@@ -214,6 +219,7 @@ final class GuestWhatsAppTest extends ApiTestCase
 
         self::assertSame(100000 - 4, $this->credits());
         self::assertSame([['whatsapp', 'utility', 4]], $this->charged());
+        self::assertSame(['guests'], self::service(Connection::class)->fetchFirstColumn("SELECT line FROM usage_records WHERE kind = 'whatsapp'"), 'under Messages to guests in Usage this period (sc-134121)');
     }
 
     /** A dearer category than the hold is absorbed, never charged above it (sc-3929, 26 Oct). */
@@ -337,7 +343,7 @@ final class GuestWhatsAppTest extends ApiTestCase
         $this->add('Emeka Nwosu', '+2348031234567');
 
         $id = $this->sendWithout(['email', 'sms', 'whatsapp'], ['whatsapp'])['id'];
-        self::mockTime(new DateTimeImmutable('2026-11-21T13:20:11+00:00'));
+        self::mockTime(new DateTimeImmutable('2026-11-21T13:20:21+00:00'));
         $this->work();
 
         $paid = Vec\filter($this->states($id), static fn (array $row): bool => 'email' !== $row[1]);
@@ -352,7 +358,7 @@ final class GuestWhatsAppTest extends ApiTestCase
         $this->add('Emeka Nwosu', '+2348031234567');
 
         $id = $this->sendWithout(['email', 'sms', 'whatsapp'], ['sms'])['id'];
-        self::mockTime(new DateTimeImmutable('2026-11-21T13:20:11+00:00'));
+        self::mockTime(new DateTimeImmutable('2026-11-21T13:20:21+00:00'));
         $this->work();
 
         $paid = Vec\filter($this->states($id), static fn (array $row): bool => 'email' !== $row[1] && 'not_sent' !== $row[2]);
@@ -366,7 +372,7 @@ final class GuestWhatsAppTest extends ApiTestCase
         $this->add('Emeka Nwosu', '+2348031234567');
 
         $id = $this->sendWithout(['email', 'sms', 'whatsapp'], ['sms', 'whatsapp'])['id'];
-        self::mockTime(new DateTimeImmutable('2026-11-21T13:20:11+00:00'));
+        self::mockTime(new DateTimeImmutable('2026-11-21T13:20:21+00:00'));
         $this->work();
 
         self::assertSame([], Vec\values(Vec\filter($this->states($id), static fn (array $row): bool => 'email' !== $row[1])));
@@ -381,7 +387,7 @@ final class GuestWhatsAppTest extends ApiTestCase
         $id = Type\string()->coerce($this->sendWithout(['email', 'sms', 'whatsapp'], ['whatsapp'])['id']);
         $this->as('DELETE', '/api/events/' . $this->eventId . '/messages/' . $id . '/countdown');
         self::assertSame(204, $this->statusCode());
-        self::mockTime(new DateTimeImmutable('2026-11-21T13:20:11+00:00'));
+        self::mockTime(new DateTimeImmutable('2026-11-21T13:20:21+00:00'));
         $this->work();
 
         self::assertSame(0, (int) self::service(Connection::class)->fetchOne('SELECT COUNT(*) FROM notification_deliveries WHERE source_id = ?', [$id]));
@@ -411,6 +417,64 @@ final class GuestWhatsAppTest extends ApiTestCase
         $this->as('POST', '/api/events/' . $this->eventId . '/messages', ['audience' => 'all', 'message' => 'Dinner starts at seven.', 'channels' => $channels, 'without' => $without, 'goes' => 'countdown']);
 
         self::assertSame(422, $this->statusCode());
+    }
+
+    /** sc-149052: the unit costs list no WhatsApp figure for Australia or Japan. */
+    #[Test]
+    public function anUnlistedMarketIsCheckedHeldAndChargedAtTheCardsCredits(): void
+    {
+        self::putStandIn();
+        self::mockTime(new DateTimeImmutable('2026-11-22T03:00:00+00:00'));
+        $this->agreed($this->add('Ada Obi', self::AUSTRALIAN));
+        $this->agreed($this->add('Yuki Sato', '+819012345678'));
+
+        $check = $this->check(['whatsapp']);
+        self::assertSame([2, 0, ['used' => 2 + 2, 'after' => 100000 - 4]], [$check['toldByWhatsApp'], $check['whatsAppHeld'], $check['credits']], Json\encode($check));
+
+        $this->send(['whatsapp']);
+        $this->work();
+        self::assertSame(100000 - 4, $this->credits());
+
+        foreach ($this->messageIds() as $id) {
+            $this->report($id, 'delivered', 'utility');
+        }
+
+        self::assertSame([['whatsapp', 'utility', 2], ['whatsapp', 'utility', 2]], $this->charged());
+        self::assertSame(100000 - 4, $this->credits());
+    }
+
+    #[Test]
+    public function withNoCardInForceAnUnlistedMarketIsLeftOutOfTheCheckAndFailsForGood(): void
+    {
+        $this->agreed($this->add('Ana García', '+34612345678'));
+        $this->agreed($this->add('Ada Obi', self::AUSTRALIAN));
+
+        $check = $this->check(['whatsapp']);
+        self::assertSame([1, 0, ['used' => 4, 'after' => 100000 - 4]], [$check['toldByWhatsApp'], $check['whatsAppHeld'], $check['credits']], Json\encode($check));
+
+        $id = $this->send(['whatsapp'])['id'];
+        $this->work();
+        self::assertSame(['Ada Obi', 'whatsapp', 'not_sent', 'no_reason_given'], Vec\sort($this->states($id))[0], 'WhatsApp · Failed, as both clients read it');
+        self::assertSame(100000 - 4, $this->credits());
+
+        self::putStandIn();
+        self::mockTime(new DateTimeImmutable('2026-11-22T13:20:00+00:00'));
+        $this->work();
+        self::assertSame(['+34612345678'], Vec\map(self::service(RecordingWhatsAppSender::class)->templates, static fn (array $sent): string => $sent['to']));
+    }
+
+    #[Test]
+    public function aGuestWhatsAppHasNoPriceForIsTextedWhenSmsIsTickedToo(): void
+    {
+        self::mockTime(new DateTimeImmutable('2026-11-22T03:00:00+00:00'));
+        $this->agreed($this->add('Ada Obi', self::AUSTRALIAN));
+
+        $check = $this->check(['sms', 'whatsapp']);
+        self::assertSame([1, 0, 0], [$check['toldByTexts'], $check['toldByWhatsApp'], $check['insteadOfTexts']], Json\encode($check));
+
+        $this->send(['sms', 'whatsapp']);
+        $this->work();
+        self::assertSame([self::AUSTRALIAN], Vec\map(self::service(RecordingTextMessageSender::class)->sent, static fn (array $sent): string => $sent['to']));
     }
 
     #[Test]

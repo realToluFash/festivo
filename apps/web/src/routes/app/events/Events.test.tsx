@@ -53,6 +53,8 @@ function event(overrides: Record<string, unknown> = {}) {
 
 /** As the API answers: an organisation-wide role reads its own permissions on every event. */
 let holding: string[] = OWNER_PERMISSIONS;
+/** Reports is still coming for anyone without budget.read; with it, Reports shows What it costs (sc-106). */
+const NO_BUDGET = OWNER_PERMISSIONS.filter((permission) => permission !== 'budget.read');
 
 function signedIn(organisation = IRE, organisations = [organisation]): void {
   holding = organisation.permissions;
@@ -1902,7 +1904,7 @@ describe("Inside an event, the navigation menu is the event's (sc-22103)", () =>
 
   it('opens an area that is not built as a panel saying it is coming, with nothing to press, and marks it current', async () => {
     signedIn();
-    answering({ 'GET /api/events/ev_1': () => json({ event: event() }) });
+    answering({ 'GET /api/events/ev_1': () => json({ event: event({ permissions: NO_BUDGET }) }) });
     at('/app/events/ev_1');
     await screen.findByRole('heading', { level: 1, name: 'Adaeze and Tunde' });
 
@@ -1958,7 +1960,7 @@ describe("Inside an event, the navigation menu is the event's (sc-22103)", () =>
 
   it('returns to the page on Overview by Back, however many areas were chosen on the way', async () => {
     signedIn();
-    answering({ 'GET /api/events/ev_1': () => json({ event: event() }) });
+    answering({ 'GET /api/events/ev_1': () => json({ event: event({ permissions: NO_BUDGET }) }) });
     const router = createMemoryRouter(routes, {
       initialEntries: ['/app/events', '/app/events/ev_1'],
       initialIndex: 1,
@@ -2307,7 +2309,9 @@ describe("An event's Overview (sc-22103)", () => {
   it('keeps the Top above an area, with the area in a panel under it', async () => {
     const ahead = { startsAt: '2030-11-14T16:00:00+01:00', endsAt: '2030-11-15T02:00:00+01:00' };
     signedIn();
-    answering({ 'GET /api/events/ev_1': () => json({ event: event(ahead) }) });
+    answering({
+      'GET /api/events/ev_1': () => json({ event: event({ ...ahead, permissions: NO_BUDGET }) }),
+    });
     at('/app/events/ev_1/reports');
 
     await screen.findByRole('heading', { level: 1, name: 'Adaeze and Tunde' });
@@ -2529,7 +2533,7 @@ describe("An event's venue (sc-3589)", () => {
     return sent.find(({ line }) => line === 'PATCH /api/events/ev_1')?.body;
   }
 
-  it('shows the venue on the page, the address opening OpenStreetMap at its coordinates', async () => {
+  it('shows the venue on the page, the address opening Google Maps by its words and place ID (sc-141233)', async () => {
     signedIn();
     serving(
       {},
@@ -2539,8 +2543,7 @@ describe("An event's venue (sc-3589)", () => {
           address: {
             ...TYPED,
             formatted: 'Ozumba Mbadiwe Avenue, Lagos',
-            latitude: 6.4316,
-            longitude: 3.4246,
+            placeId: 'ChIJ3589',
           },
         },
       }),
@@ -2553,9 +2556,11 @@ describe("An event's venue (sc-3589)", () => {
     expect(within(card).getByText(/The Civic Centre$/u)).toBeDefined();
     expect(within(details).getByText('The Civic Centre')).toBeDefined();
     expect(within(details).getByText('Venue · Ozumba Mbadiwe Avenue, Lagos')).toBeDefined();
-    expect(within(details).getByRole('link', { name: 'Open in maps' }).getAttribute('href')).toBe(
-      'https://www.openstreetmap.org/?mlat=6.4316&mlon=3.4246#map=17/6.4316/3.4246',
+    const maps = within(details).getByRole('link', { name: 'Open in maps' });
+    expect(maps.getAttribute('href')).toBe(
+      'https://www.google.com/maps/search/?api=1&query=Ozumba+Mbadiwe+Avenue%2C+Lagos&query_place_id=ChIJ3589',
     );
+    expect(maps.getAttribute('target')).toBe('_blank');
     expect(screen.queryByText('Venue to be confirmed')).toBeNull();
   });
 
@@ -2568,7 +2573,7 @@ describe("An event's venue (sc-3589)", () => {
     expect(within(venue).getByText('Finca Pilar, Toledo')).toBeDefined();
   });
 
-  it('shows a typed address with no maps link', async () => {
+  it('opens a typed address on Google Maps by its words, as a picked one (sc-141233)', async () => {
     signedIn();
     serving(
       {},
@@ -2578,7 +2583,9 @@ describe("An event's venue (sc-3589)", () => {
 
     const details = await screen.findByRole('region', { name: 'Details' });
     expect(within(details).getByText('12 Bode Thomas Street')).toBeDefined();
-    expect(screen.queryByRole('link', { name: 'Open in maps' })).toBeNull();
+    expect(within(details).getByRole('link', { name: 'Open in maps' }).getAttribute('href')).toBe(
+      'https://www.google.com/maps/search/?api=1&query=12+Bode+Thomas+Street',
+    );
   });
 
   it('says Venue to be confirmed, its row opening the venue in place only for events.manage', async () => {
@@ -2833,7 +2840,7 @@ describe("An event's venue in New event (sc-3589)", () => {
     });
   });
 
-  it('credits Stadia Maps and OpenStreetMap under the suggestions, outside the listbox (sc-80918)', async () => {
+  it('ends the suggestions with Google’s logo, outside the listbox and not a link (sc-141232)', async () => {
     signedIn();
     serving({
       'GET /api/addresses/suggest': () =>
@@ -2841,93 +2848,48 @@ describe("An event's venue in New event (sc-3589)", () => {
     });
     await creating();
 
-    expect(screen.queryByRole('link', { name: 'Stadia Maps' })).toBeNull();
+    expect(screen.queryByRole('img', { name: 'Google Maps' })).toBeNull();
+    address().focus();
     fireEvent.change(address(), { target: { value: 'Civic' } });
     const list = await screen.findByRole('listbox');
-    const links = [
-      screen.getByRole('link', { name: 'Stadia Maps' }),
-      screen.getByRole('link', { name: 'OpenStreetMap contributors' }),
-    ];
+    const logo = screen.getByRole('img', { name: 'Google Maps' });
 
-    expect(links[0]?.closest('p')?.textContent).toBe('© Stadia Maps © OpenStreetMap contributors');
-    expect(links.map((link) => link.getAttribute('href'))).toEqual([
-      'https://stadiamaps.com/attribution/',
-      'https://www.openstreetmap.org/copyright',
-    ]);
-    for (const link of links) {
-      expect(link.getAttribute('target')).toBe('_blank');
-      expect(list.contains(link)).toBe(false);
-    }
+    expect(list.contains(logo)).toBe(false);
+    expect(logo.getAttribute('translate')).toBe('no');
+    expect([logo.getAttribute('width'), logo.getAttribute('height')]).toEqual(['98', '18']);
+    expect(logo.closest('a, button, [tabindex]')).toBeNull();
+    expect(logo.parentElement?.textContent).toBe('');
+    expect(screen.queryByText(/Stadia|OpenStreetMap/u)).toBeNull();
     expect(within(list).getAllByRole('option')).toHaveLength(1);
 
+    expect(fireEvent.pointerDown(logo)).toBe(false);
+    fireEvent.click(logo);
+    expect(document.activeElement).toBe(address());
+    expect(address().value).toBe('Civic');
+    expect(screen.getByRole('listbox')).toBeDefined();
+
     fireEvent.change(address(), { target: { value: 'Ci' } });
-    await waitFor(() => expect(screen.queryByRole('link', { name: 'Stadia Maps' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('img', { name: 'Google Maps' })).toBeNull());
   });
 
-  describe('the credit keeps the suggestions open while focus is on it (sc-80918)', () => {
-    async function listed(): Promise<{ stadia: HTMLElement; osm: HTMLElement }> {
-      signedIn();
-      serving({
-        'GET /api/addresses/suggest': () =>
-          json({ success: true, data: [{ ...CIVIC, secondary_text: CIVIC.secondaryText }] }),
-      });
-      await creating();
-      address().focus();
-      fireEvent.change(address(), { target: { value: 'Civic' } });
-      await screen.findByRole('listbox');
-
-      return {
-        stadia: screen.getByRole('link', { name: 'Stadia Maps' }),
-        osm: screen.getByRole('link', { name: 'OpenStreetMap contributors' }),
-      };
-    }
-
-    async function settled(): Promise<void> {
-      await act(() => new Promise((done) => window.setTimeout(done)));
-    }
-
-    it('keeps the list when Tab moves from Address to the links', async () => {
-      const { stadia, osm } = await listed();
-
-      stadia.focus();
-      await settled();
-      osm.focus();
-      await settled();
-
-      expect(screen.getByRole('listbox')).toBeDefined();
+  it('keeps the list when the window loses focus', async () => {
+    signedIn();
+    serving({
+      'GET /api/addresses/suggest': () =>
+        json({ success: true, data: [{ ...CIVIC, secondary_text: CIVIC.secondaryText }] }),
     });
+    await creating();
+    address().focus();
+    fireEvent.change(address(), { target: { value: 'Civic' } });
+    await screen.findByRole('listbox');
+    const away = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
 
-    it('closes the list when focus leaves past OpenStreetMap contributors', async () => {
-      const { osm } = await listed();
+    fireEvent.blur(address());
+    await act(() => new Promise((done) => window.setTimeout(done)));
+    away.mockRestore();
 
-      osm.focus();
-      await settled();
-      screen.getByRole('button', { name: 'Create event' }).focus();
-
-      await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
-    });
-
-    it('closes the list on Escape on a link, with focus back in Address', async () => {
-      const { stadia } = await listed();
-
-      stadia.focus();
-      fireEvent.keyDown(stadia, { key: 'Escape' });
-
-      await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
-      expect(document.activeElement).toBe(address());
-    });
-
-    it('keeps the list when the window loses focus to a link opened in a new tab', async () => {
-      await listed();
-      const away = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
-
-      fireEvent.blur(address());
-      await settled();
-      away.mockRestore();
-
-      expect(screen.getByRole('listbox')).toBeDefined();
-      expect(address().value).toBe('Civic');
-    });
+    expect(screen.getByRole('listbox')).toBeDefined();
+    expect(address().value).toBe('Civic');
   });
 
   it('saves a typed address as typed, with a name', async () => {
@@ -4424,6 +4386,7 @@ const TYPED = {
   countryCode: null,
   latitude: null,
   longitude: null,
+  placeId: null,
 };
 
 describe('The cover (sc-3590)', () => {
@@ -6118,6 +6081,114 @@ describe("An event's timeline: Coming up and All dates (sc-3624)", () => {
     expect(reads).toBe(2);
   });
 
+  describe('a save on Details that moves a date (sc-150317)', () => {
+    const LIVE = { status: 'live', phase: 'live', madeLiveAt: '2026-10-01T09:00:00+01:00' };
+    const STARTS = milestone('2026-11-14T16:00:00+01:00', 'Adaeze and Tunde starts');
+    const ENDS = milestone('2026-11-15T02:00:00+01:00', 'Adaeze and Tunde ends');
+
+    function dates(replyBy: string) {
+      return {
+        timeZone: 'Africa/Lagos',
+        milestones: [
+          milestone(`${replyBy}T23:59:59+01:00`, 'Replies close', 'automatic'),
+          STARTS,
+          ENDS,
+        ],
+      };
+    }
+
+    async function opened(reread: () => Response, saved: Record<string, unknown>) {
+      clockAt('2026-11-01T12:00:00Z');
+      signedIn();
+      let reads = 0;
+      const sent = answering({
+        'GET /api/events/ev_1': () => json({ event: event({ ...LIVE, replyBy: '2026-11-10' }) }),
+        'GET /api/events/ev_1/timeline': () =>
+          ++reads === 1 ? json(dates('2026-11-10')) : reread(),
+        'PATCH /api/events/ev_1': () =>
+          json({ event: event({ ...LIVE, replyBy: '2026-11-10', ...saved }) }),
+      });
+      at('/app/events/ev_1');
+      const panel = await comingUp();
+      await waitFor(() => expect(rows(panel)[0]).toContain('Replies close'));
+      expect(rows(panel)[0]).toContain('Nov 10');
+
+      const before = sent.length;
+      const details = screen.getByRole('region', { name: 'Details' });
+
+      return { panel, details, sent: () => sent.slice(before), reads: () => reads };
+    }
+
+    async function savedReplyBy(
+      reread: () => Response,
+      saved: Record<string, unknown> = { replyBy: '2026-11-12' },
+    ) {
+      const { details, ...read } = await opened(reread, saved);
+      fireEvent.click(within(details).getByRole('button', { name: /Reply by ·/u }));
+      const part = await within(details).findByRole('group', { name: 'Reply by' });
+      fireEvent.change(within(part).getByLabelText(/^Reply by/u), {
+        target: { value: '2026-11-12' },
+      });
+      fireEvent.click(within(part).getByRole('button', { name: 'Save' }));
+      await waitFor(() =>
+        expect(read.sent().some(({ line }) => line.startsWith('PATCH'))).toBe(true),
+      );
+
+      return read;
+    }
+
+    it('shows the new Reply by in Coming up with no reload, keeping its rows while it reads', async () => {
+      const { panel, sent, reads } = await savedReplyBy(() => json(dates('2026-11-12')));
+
+      await waitFor(() => expect(rows(panel)[0]).toContain('Nov 12'));
+      expect(within(panel).queryByText('Loading the dates…')).toBeNull();
+      expect(reads()).toBe(2);
+      expect(sent().some(({ line }) => line === 'GET /api/events/ev_1')).toBe(false);
+      expect(sent().some(({ line }) => line.startsWith('GET /api/notifications'))).toBe(false);
+    });
+
+    it.each([
+      ['a new name', { name: 'Adaeze & Tunde' }],
+      ['a start a week later', { startsAt: '2026-11-21T16:00:00+01:00' }],
+      ['an end a day later', { endsAt: '2026-11-16T02:00:00+01:00' }],
+      ['Reply by removed', { replyBy: null }],
+    ])('reads the dates again when the save answers with %s', async (_, saved) => {
+      const { reads } = await savedReplyBy(() => json(dates('2026-11-12')), saved);
+
+      await waitFor(() => expect(reads()).toBe(2));
+    });
+
+    it('reads nothing again after a Venue save', async () => {
+      const { details, sent, reads } = await opened(() => json(dates('2026-11-12')), {
+        arrivalNote: 'Doors close at 23:00.',
+      });
+      fireEvent.click(within(details).getByRole('button', { name: /Venue to be confirmed/ }));
+      fireEvent.change(await within(details).findByLabelText(/Arrival note/u), {
+        target: { value: 'Doors close at 23:00.' },
+      });
+      fireEvent.click(within(details).getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(within(details).queryByLabelText(/Arrival note/u)).toBeNull());
+
+      expect(sent().some(({ line }) => line === 'PATCH /api/events/ev_1')).toBe(true);
+      await new Promise((settle) => setTimeout(settle, 50));
+      expect(reads()).toBe(1);
+    });
+
+    it('says the dates did not load when the read after the save is refused, not the rows from before it, and Try again shows the new ones', async () => {
+      let refuse = true;
+      const { panel } = await savedReplyBy(() =>
+        refuse ? problem(500, 'internal') : json(dates('2026-11-12')),
+      );
+
+      expect(await within(panel).findByText('The dates did not load.')).toBeDefined();
+      expect(within(panel).queryByText(/Nov 10/u)).toBeNull();
+
+      refuse = false;
+      fireEvent.click(within(panel).getByRole('button', { name: 'Try again' }));
+      await waitFor(() => expect(rows(panel)[0]).toContain('Nov 12'));
+    });
+  });
+
   it('says Loading the dates… in All dates until the dates arrive', async () => {
     clockAt('2026-10-11T08:00:00Z');
     signedIn();
@@ -7202,6 +7273,37 @@ describe("Make live's offer to send the invitations (sc-3971)", () => {
     await screen.findByText('Invitations queued. Sending to 10 guests now.');
     expect(keys).toHaveLength(2);
     expect(keys[1]).toBe(keys[0]);
+  });
+
+  it('keeps the offer open when Soirely has stopped the organisation’s messages, with the notice and the refusal (sc-156159)', async () => {
+    signedIn();
+    const stopped = () =>
+      new Response(
+        JSON.stringify({
+          type: 'https://soirely.com/errors/messages_stopped',
+          title: 'Not sent.',
+          status: 409,
+          stoppedAt: '2030-11-05T08:20:00+00:00',
+        }),
+        { status: 409, headers: { 'Content-Type': 'application/problem+json' } },
+      );
+    const { keys } = await madeLive(json(figures()), [stopped]);
+    const offer = await screen.findByRole('alertdialog', {
+      name: 'Send invitations to 11 guests now?',
+    });
+    expect(within(offer).queryByText('Messages are stopped')).toBeNull();
+
+    fireEvent.click(within(offer).getByRole('button', { name: 'Send them' }));
+
+    const refusal = await within(offer).findByText(
+      'Not sent. Soirely stopped messages from Ìrè Events, so nothing was queued and no credits were used. Your guests stay not yet invited.',
+    );
+    expect(within(offer).getByText('Messages are stopped')).toBeDefined();
+    await waitFor(() => expect(document.activeElement).toBe(refusal.closest('p')));
+
+    fireEvent.click(within(offer).getByRole('button', { name: 'Send them' }));
+    expect(keys).toHaveLength(1);
+    expect(screen.queryByText('Invitations queued. Sending to 10 guests now.')).toBeNull();
   });
 
   it('makes no offer and says ✓ Live with nobody Not yet invited', async () => {

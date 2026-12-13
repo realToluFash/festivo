@@ -279,6 +279,7 @@ export function SectionHead({ title, right }: { title: string; right?: ReactNode
           size={HEAD_SIZE}
           weight="bold"
           accessibilityRole="header"
+          line={1.25}
           style={[styles.headTitle, styles.headTitleStacked]}
         >
           {title}
@@ -290,7 +291,12 @@ export function SectionHead({ title, right }: { title: string; right?: ReactNode
 
   return (
     <View style={styles.head}>
-      <Text size={HEAD_SIZE} weight="bold" accessibilityRole="header" style={styles.headTitle}>
+      <Text
+        size={HEAD_SIZE}
+        weight="bold"
+        accessibilityRole="header"
+        style={[styles.headTitle, styles.headLine]}
+      >
         {title}
       </Text>
       {right}
@@ -337,6 +343,8 @@ export interface RowProps {
   below?: ReactNode;
   lead?: ReactNode;
   tag?: RowTag | null | undefined;
+  /** Beside the title where a tag would sit, when the row has none. */
+  beside?: ReactNode;
   opens?: boolean;
   value?: string | undefined;
   trail?: ReactNode;
@@ -366,6 +374,7 @@ export function Row({
   below,
   lead,
   tag,
+  beside,
   opens = false,
   value,
   trail,
@@ -427,8 +436,10 @@ export function Row({
             )
           }
           tag={
-            tag != null && (
+            tag != null ? (
               <Tag kind={tag.kind} word={tag.word} turning={tag.turning} wraps={tag.wraps} />
+            ) : (
+              beside
             )
           }
         />
@@ -706,7 +717,8 @@ const styles = StyleSheet.create({
   tagWraps: { flexShrink: 1 },
   tagWhole: { maxWidth: '100%' },
   head: { minHeight: tokens.sizeHit, flexDirection: 'row', alignItems: 'center', gap: 10 },
-  headTitle: { flex: 1, minWidth: 0, letterSpacing: -0.18, lineHeight: HEAD_SIZE * 1.25 },
+  headTitle: { flex: 1, minWidth: 0, letterSpacing: -0.18 },
+  headLine: { lineHeight: HEAD_SIZE * 1.25 },
   headStacked: { flexDirection: 'column', alignItems: 'flex-start' },
   headTitleStacked: { flex: 0, alignSelf: 'stretch' },
   foot: { paddingTop: tokens.spaceXs },

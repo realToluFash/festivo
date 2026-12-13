@@ -6,6 +6,11 @@
   --gpHeadPad: 0 10px 0 var(--gpGut);
   --gpLockup: 24px;
   --gpMainPad: 8px 0 36px;
+  --gpFoot: 64px;
+  --gpFootPad: 0 12px 0 20px;
+  --gpFootFont: 13px;
+  --gpFootLinkPad: 0 8px;
+  --gpFootGap: 0;
   --gpCoverR: 26px;
   --gpPad: 20px;
   --gpMin: 236px;
@@ -53,6 +58,10 @@
     --gpHead: 72px;
     --gpHeadPad: 0 24px 0 32px;
     --gpLockup: 28px;
+    --gpFoot: 56px;
+    --gpFootPad: 0 22px 0 32px;
+    --gpFootFont: 14px;
+    --gpFootLinkPad: 0 10px;
     --gpCoverR: 28px;
     --gpMainPad: 32px 0 44px;
     --gpPad: 26px;
@@ -88,6 +97,10 @@
     --gpLangR: 8px;
     --gpItem: 44px;
     --gpItemFont: 14px;
+    --gpFootPad: 0 32px 0 40px;
+    --gpFootFont: 13px;
+    --gpFootLinkPad: 0 8px;
+    --gpFootGap: 4px;
   }
 
   :where(.guest-page) .gp-lang-globe {
@@ -134,6 +147,41 @@
 :where(.guest-page) .gp-main {
   flex: 1 0 auto;
   padding: var(--gpMainPad);
+}
+
+/* ── The footer: the copyright line, then Terms and Privacy, each a 44 target (#34151) ── */
+
+:where(.guest-page) .gp-footer {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  height: var(--gpFoot);
+  padding: var(--gpFootPad);
+  border-top: 1px solid var(--colorInsetBorder);
+  color: var(--colorInkSecondary);
+  font: 400 var(--gpFootFont) / 1.2 var(--fontFamily);
+}
+
+:where(.guest-page) .gp-footer-links {
+  display: flex;
+  flex: none;
+  gap: var(--gpFootGap);
+}
+
+:where(.guest-page) .gp-footer-links a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: var(--gpFootLinkPad);
+  color: var(--colorInkSecondary);
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+:where(.guest-page) .gp-footer-links a:hover {
+  text-decoration: underline;
 }
 
 /* ── The language button at the header's right end, and its menu ── */

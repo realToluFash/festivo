@@ -272,3 +272,59 @@ describe('isOverdue', () => {
     expect(isOverdue('2026-11-12T12:00:01Z', now)).toBe(false);
   });
 });
+
+describe('Consultations on the Calendar (sc-31228)', () => {
+  const consultation = {
+    id: 'con_1',
+    enquiryId: 'enq_1',
+    clientName: 'Lucía Fernández',
+    startsAt: '2026-11-19T23:30:00Z',
+    endsAt: '2026-11-20T00:30:00Z',
+    timeZone: 'Africa/Lagos',
+  };
+  const dinner = event('dinner', '2026-11-20T19:00:00Z', 'Africa/Lagos', 1, [
+    milestone('2026-11-20T09:00:00Z', 'Numbers'),
+  ]);
+
+  it("puts a consultation on its own zone's day, in time order with the day's milestones", () => {
+    const days = calendarDays([dinner], 'all', new Date('2026-11-01T00:00:00Z'), [consultation]);
+
+    expect(days.get('2026-11-20')?.map((item) => item.kind)).toEqual([
+      'event',
+      'consultation',
+      'milestone',
+    ]);
+    expect(days.get('2026-11-19')).toBeUndefined();
+  });
+
+  it('leaves consultations out of Events only and Only what needs you', () => {
+    const now = new Date('2026-11-01T00:00:00Z');
+
+    for (const show of ['events', 'needs'] as const) {
+      const kinds = [...calendarDays([dinner], show, now, [consultation]).values()]
+        .flat()
+        .map((item) => item.kind);
+
+      expect(kinds).not.toContain('consultation');
+    }
+  });
+
+  it("sorts erased enquiries' consultations beside an event without throwing", () => {
+    const erased = [
+      { ...consultation, id: 'con_2', clientName: null },
+      { ...consultation, id: 'con_3', clientName: null },
+    ];
+    const days = calendarDays([dinner], 'all', new Date('2026-11-01T00:00:00Z'), [
+      ...erased,
+      consultation,
+    ]);
+
+    expect(days.get('2026-11-20')?.map((item) => item.kind)).toEqual([
+      'event',
+      'consultation',
+      'consultation',
+      'consultation',
+      'milestone',
+    ]);
+  });
+});

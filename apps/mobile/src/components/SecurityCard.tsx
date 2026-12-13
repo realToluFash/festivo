@@ -1,11 +1,11 @@
 import type { Ref } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 
 import { useReadOut } from './ReadOut.tsx';
 import type { TextHandle } from './Text.tsx';
 import { tokens } from '../theme/tokens.ts';
 import { useCardWords } from './Cover.tsx';
-import type { SecurityLine } from '../kit/securityPage.ts';
+import { resultReadOut, type SecurityLine } from '../kit/securityPage.ts';
 import { CardGlyph, CardSays, OnCard, ShapeMark, type StepProps, SummaryCard } from './Summary.tsx';
 
 /** How you are protected on Confetti: the shield, two-factor on or off and what signs you in, then what just happened or why it matters. */
@@ -24,14 +24,14 @@ export function SecurityCard({
   wide: boolean;
   step: StepProps | null;
   saysRef: Ref<TextHandle>;
-  /** The done line, where focus goes when the card takes the place of the line drawn alone. */
+  /** The done line, where focus goes on Android, and when the card takes the place of the line drawn alone. */
   lineRef?: Ref<TextHandle> | undefined;
 }) {
   const face = wide ? 64 : 56;
   const size = wide ? 24 : 22;
   const words = useCardWords(line?.text ?? null);
 
-  useReadOut(line?.kind === 'done' ? line.text : null, { quietAtMount: true });
+  useReadOut(resultReadOut(line, Platform.OS), { quietAtMount: true });
 
   return (
     <SummaryCard
@@ -66,7 +66,8 @@ export function SecurityCard({
             <ShapeMark kind="yes" side={16} ink={tokens.colorInkOnDark} />
           </View>
           <View style={styles.grow}>
-            <OnCard ref={lineRef} text={line.text} strong />
+            {/* An Android Text is not focusable unless marked accessible, so TalkBack would land on the whole card and say its other words too. */}
+            <OnCard ref={lineRef} text={line.text} strong accessible />
           </View>
         </View>
       )}

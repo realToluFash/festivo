@@ -5,7 +5,8 @@ import type {
   NotSentReason,
 } from '@soirely/api-client';
 import { wallDay } from './calendar.ts';
-import { formatWallDay } from './datetime.ts';
+import { eventFormat, formatWallDay } from './datetime.ts';
+import { wallDayNumber } from './dayTiles.ts';
 import { visibleLength } from './visibleText.ts';
 
 /** A host's message to guests (sc-3942): the same limits and the same closed events on the web, in the app and in the API. */
@@ -80,6 +81,10 @@ export function notSentKey(reason: NotSentReason | null) {
       return 'notSentTooLate';
     case 'no_whatsapp_consent':
       return 'hasNotAgreedWhatsApp';
+    case 'no_country_price':
+      return 'smsNoCountryPrice';
+    case 'no_reason_given':
+      return 'smsNoReasonGiven';
     default:
       return 'couldNotSendEmail';
   }
@@ -159,6 +164,7 @@ export function smsFailureKey(reason: NotSentReason | null) {
 
 /** A failed text's words and the provider's code to fill them with: no code is No reason given, a code with no words of its own is No reason given with the code in brackets (l10n #45569). */
 export function smsFailureLine(reason: NotSentReason | null, code: string | null) {
+  if (reason === 'no_country_price') return { key: 'smsNoCountryPrice' as const, code: null };
   if (code == null) return { key: 'smsNoReasonGiven' as const, code: null };
 
   return { key: smsFailureKey(reason) ?? ('smsNoReasonGivenCode' as const), code };
@@ -232,6 +238,19 @@ export function dayLineWords(
   return formatWallDay(day, locale, day.slice(0, 4) !== today.slice(0, 4));
 }
 
+/** When a row in Messages went, in the event's zone as its day lines are (sc-125897), short so its tag keeps its line, as the demo has it on the app and the web: the time today, the weekday within a week, else the day and month. */
+export function rowWhen(at: string, now: Date, locale: string, timeZone: string): string {
+  const days = wallDayNumber(now, timeZone) - wallDayNumber(at, timeZone);
+  const shape: Intl.DateTimeFormatOptions =
+    days <= 0
+      ? { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }
+      : days < 7
+        ? { weekday: 'short' }
+        : { month: 'short', day: 'numeric' };
+
+  return eventFormat(locale, { ...shape, timeZone }).format(new Date(at));
+}
+
 export interface MessageConversation<R> {
   id: string;
   first: R;
@@ -267,5 +286,97 @@ export function followUpBusy(conversation: {
   return (
     conversation.messages.length > 1 &&
     (conversation.newest.state === 'countdown' || conversation.newest.sending)
+  );
+}
+
+export type ReceiptRowMark = 'sending' | 'sent' | 'delivered' | 'bounced' | 'notsent';
+
+/** A reply receipt's row with its guest (sc-4328): sc-3942's word and shape, and the line under it. Failed takes Bounced's shape and has no line; Bounced has the provider's reason, Not sent the reason Who it reached gives. Keys are under `eventMessages`. */
+export function receiptRowOf(receipt: {
+  state: DeliveryState;
+  reason: NotSentReason | null;
+  code: string | null;
+}): {
+  mark: ReceiptRowMark;
+  stateKey: string;
+  why: { key: string | null; code: string | null } | null;
+} {
+  switch (receipt.state) {
+    case 'queued':
+      return { mark: 'sending', stateKey: DELIVERY_STATE_KEY.queued, why: null };
+    case 'sent':
+      return { mark: 'sent', stateKey: DELIVERY_STATE_KEY.sent, why: null };
+    case 'bounced':
+      return {
+        mark: 'bounced',
+        stateKey: DELIVERY_STATE_KEY.bounced,
+        why:
+          receipt.code == null
+            ? null
+            : { key: bounceKey('bounced', receipt.code), code: receipt.code },
+      };
+    case 'not_sent':
+      return receipt.reason == null || receipt.reason === 'failed'
+        ? { mark: 'bounced', stateKey: 'receipt.failed', why: null }
+        : {
+            mark: 'notsent',
+            stateKey: DELIVERY_STATE_KEY.not_sent,
+            why: { key: notSentKey(receipt.reason), code: null },
+          };
+    default:
+      return { mark: 'delivered', stateKey: DELIVERY_STATE_KEY[receipt.state], why: null };
+  }
+}
+
+/** When a reply receipt went, or fell due when it was not sent: "Nov 3, 09:36", in the event's zone and on a 24-hour clock (sc-4328). */
+export function formatReceiptMoment(at: string, timeZone: string, locale: string): string {
+  return new Intl.DateTimeFormat(locale, {
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+    timeZone,
+  }).format(new Date(at));
+}
+
+/** The invitation's email for one guest, read from its plain-text part: the letter's lines up to the three answers, the answers' labels, and the lines after them. */
+export function invitationWords(text: string): {
+  lines: string[];
+  answers: string[];
+  after: string[];
+  stop: string | null;
+} {
+  const paragraphs = text.split('\n\n');
+  const isAnswer = (one: string) => one.split('\n')[1]?.includes('?answer=') === true;
+  const firstAnswer = paragraphs.findIndex(isAnswer);
+  const answers = paragraphs.filter(isAnswer).map((one) => one.split('\n')[0] ?? '');
+  const lastAnswer = firstAnswer + answers.length;
+  const rest = firstAnswer < 0 ? [] : paragraphs.slice(lastAnswer);
+  const stop = rest.at(-1)?.split('\n')[0] ?? null;
+
+  return {
+    // The event's name and date head the plain-text part; the composer's subject already says them.
+    lines: firstAnswer < 0 ? paragraphs.slice(2) : paragraphs.slice(2, firstAnswer),
+    answers,
+    after: rest.slice(0, -1),
+    stop,
+  };
+}
+
+/** The guest an invitation's card is filled in for, the same on the web and in the app: the first it was sent to, else the first in its audience (`greets`, when the screen that sent it knows it); null when it has neither. */
+export function invitationGuest(
+  message: {
+    guestIds: readonly string[];
+    deliveries: readonly { guestId: string; state: DeliveryState }[];
+  },
+  greets: string | null = null,
+): string | null {
+  return (
+    message.deliveries.find((one) => one.state !== 'not_sent')?.guestId ??
+    message.guestIds[0] ??
+    greets ??
+    message.deliveries[0]?.guestId ??
+    null
   );
 }

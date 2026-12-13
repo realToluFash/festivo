@@ -117,13 +117,12 @@ export function TextAction({
   );
 }
 
-export type TabId = 'next' | 'floor' | 'service' | 'team';
+export type TabId = 'next' | 'floor' | 'service';
 
 const TAB_WORD: Record<TabId, string> = {
   next: 'Next',
   floor: 'Floor',
   service: 'Service',
-  team: 'Team',
 };
 
 export function TabBar({

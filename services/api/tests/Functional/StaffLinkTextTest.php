@@ -10,6 +10,7 @@ use App\Domain\Messaging\Sms\SmsKeywordAnswerer;
 use App\Domain\Messaging\Sms\SmsSegmentCounter;
 use App\Domain\Messaging\Sms\StaffStopLinks;
 use App\Domain\Messaging\Webhook\SmsStatusWebhook;
+use App\Domain\Organisation\MessagesStop\MessagesStopper;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\Staff\Link\StaffLinkIssuer;
 use App\Domain\Staff\Link\Text\StaffLinkTextWording;
@@ -23,7 +24,9 @@ use App\Enum\EventRole;
 use App\Enum\GuestChannel;
 use App\Enum\MembershipStatus;
 use App\Enum\SeededRole;
+use App\Enum\TextPayer;
 use App\Tests\ApiTestCase;
+use App\Tests\Double\Billing\ScriptedSmsPriceList;
 use App\Tests\Traits\OnboardsAccounts;
 use App\Tests\Traits\PutsPeopleOnEvents;
 use DateTimeImmutable;
@@ -87,7 +90,7 @@ final class StaffLinkTextTest extends ApiTestCase
     {
         $result = $this->text($this->ada);
         self::assertSame(['sending' => 1, 'held' => 0, 'waits' => 0, 'until' => null, 'noMobile' => 0, 'stopped' => 0], $result);
-        self::assertSame(['state' => 'sending', 'until' => null], $this->row($this->ada)['linkText']);
+        self::assertSame(['state' => 'sending', 'until' => null, 'briefing' => false], $this->row($this->ada)['linkText']);
         self::assertSame('none', $this->row($this->ada)['link']);
 
         $this->work();
@@ -95,11 +98,12 @@ final class StaffLinkTextTest extends ApiTestCase
         self::assertCount(1, $sent);
         self::assertSame('+2348031110009', $sent[0]['to']);
         self::assertMatchesRegularExpression('#^Your staff link: https?://[^/]+/w/[A-Za-z0-9_-]{22}\n#', $sent[0]['body'], 'Ìrè makes the text Unicode, where only the bare form fits one part');
-        self::assertSame(['state' => 'sending', 'until' => null], $this->row($this->ada)['linkText'], 'Sending text… until Twilio says sent');
+        self::assertSame(['state' => 'sending', 'until' => null, 'briefing' => false], $this->row($this->ada)['linkText'], 'Sending text… until Twilio says sent');
 
         $this->report(0, 'sent');
         $row = $this->row($this->ada);
         self::assertSame(['sent', 'Ifeoma Nduka', null, 'text'], [$row['link'], $row['linkBy'], $row['linkText'], $row['linkVia']], 'Sent by, not Marked as sent by');
+        self::assertSame(['staff_link'], self::service(Connection::class)->fetchFirstColumn('SELECT line FROM usage_records'), 'under Staff link in Usage this period (sc-134121)');
     }
 
     #[Test]
@@ -167,7 +171,7 @@ final class StaffLinkTextTest extends ApiTestCase
         $this->setCredits(0);
 
         self::assertSame(1, $this->text($this->ada)['held']);
-        self::assertSame(['state' => 'held', 'until' => null], $this->row($this->ada)['linkText']);
+        self::assertSame(['state' => 'held', 'until' => null, 'briefing' => false], $this->row($this->ada)['linkText']);
         $this->work();
         self::assertSame([], $this->sent());
     }
@@ -206,13 +210,38 @@ final class StaffLinkTextTest extends ApiTestCase
 
         $result = $this->text($this->ada);
         self::assertSame([1, '09:00'], [$result['waits'], $result['until']]);
-        self::assertSame(['state' => 'waits', 'until' => '09:00'], $this->row($this->ada)['linkText']);
+        self::assertSame(['state' => 'waits', 'until' => '09:00', 'briefing' => false], $this->row($this->ada)['linkText']);
         $this->work();
         self::assertSame([], $this->sent());
 
         $this->at('2027-03-02T08:00:00Z');
         $this->work();
         self::assertCount(1, $this->sent());
+    }
+
+    #[Test]
+    public function aMobileInSeveralZonesWaitsUntilNineInTheWesternmostAndSaysSoBesideANigerianNumber(): void
+    {
+        $jack = $this->person('Jack Murray', '0412 345 678', 'AU');
+        $this->at('2027-03-01T22:37:00Z');
+
+        $result = Type\dict(Type\string(), Type\mixed())->coerce($this->as($this->owner, 'POST', $this->path('link-texts'))['result'] ?? null);
+
+        self::assertSame([2, '09:00'], [$result['waits'] ?? null, $result['until'] ?? null], '09:37 in Sydney: both texts wait, one line');
+        self::assertSame(['state' => 'waits', 'until' => '09:00', 'briefing' => false], $this->row($jack)['linkText'], 'the +61 mobile waits for 09:00 in its westernmost zone, never 13:00 in another');
+        self::assertSame(['state' => 'waits', 'until' => '09:00', 'briefing' => false], $this->row($this->ada)['linkText']);
+    }
+
+    #[Test]
+    public function theCheckSaysTheWaitingTextsOwnTimeWhenTheFirstPersonOwedATextSendsAtOnce(): void
+    {
+        $this->person('Jack Murray', '0412 345 678', 'AU');
+        $this->at('2027-03-01T12:50:00Z');
+
+        $check = $this->as($this->owner, 'POST', $this->path('link-texts/check'));
+
+        self::assertSame(2, $check['people'] ?? null);
+        self::assertSame(['people' => 1, 'until' => '09:00'], $check['quiet'] ?? null, 'the +61 release said in its own zone, never in the +234 number first in the list');
     }
 
     #[Test]
@@ -234,7 +263,7 @@ final class StaffLinkTextTest extends ApiTestCase
         $this->deliver($this->ada);
         $this->at('2027-03-01T21:30:00Z');
         $this->text($this->ada);
-        self::assertSame(['state' => 'waits', 'until' => '09:00'], $this->row($this->ada)['linkText']);
+        self::assertSame(['state' => 'waits', 'until' => '09:00', 'briefing' => false], $this->row($this->ada)['linkText']);
 
         match ($how) {
             'remove' => $this->as($this->owner, 'DELETE', $this->path($this->ada)),
@@ -274,7 +303,7 @@ final class StaffLinkTextTest extends ApiTestCase
 
         $check = $this->as($this->owner, 'POST', $this->path('link-texts/check'));
         self::assertSame(200, $this->statusCode(), Json\encode($check));
-        self::assertSame([1, 1, 1, 2], [$check['people'], $check['noMobile'], $check['stopped'], $check['messages']], 'a first text to a Nigerian number carries the stop link line, two parts');
+        self::assertSame([1, 1, 1, 1], [$check['people'], $check['noMobile'], $check['stopped'], $check['messages']], 'messages counts texts the credits pay for, one per person, however many parts');
 
         $result = Type\dict(Type\string(), Type\mixed())->coerce($this->as($this->owner, 'POST', $this->path('link-texts'))['result'] ?? null);
         self::assertSame(['sending' => 1, 'held' => 0, 'waits' => 0, 'until' => null, 'noMobile' => 1, 'stopped' => 1], $result);
@@ -307,8 +336,8 @@ final class StaffLinkTextTest extends ApiTestCase
         $result = Type\dict(Type\string(), Type\mixed())->coerce($this->as($this->owner, 'POST', $this->path('link-texts'))['result'] ?? null);
 
         self::assertSame(['sending' => 1, 'held' => 1, 'waits' => 1, 'until' => '09:00', 'noMobile' => 1, 'stopped' => 1], $result, 'Ada waits for 09:00, Bola\'s shift at 06:00 sends hers now, and Chidi, last, is held: five people, five lines');
-        self::assertSame(['state' => 'held', 'until' => null], $this->row($chidi)['linkText']);
-        self::assertSame(['state' => 'sending', 'until' => null], $this->row($bola)['linkText']);
+        self::assertSame(['state' => 'held', 'until' => null, 'briefing' => false], $this->row($chidi)['linkText']);
+        self::assertSame(['state' => 'sending', 'until' => null, 'briefing' => false], $this->row($bola)['linkText']);
     }
 
     #[Test]
@@ -480,6 +509,17 @@ final class StaffLinkTextTest extends ApiTestCase
         self::assertSame(0, Type\int()->coerce(self::service(Connection::class)->fetchOne('SELECT count(*) FROM staff_stop_links')));
     }
 
+    #[Test]
+    public function whileSoirelyStopsTheOrganisationsMessagesNeitherTextTheLinkNorTextLinksGoesAndNothingIsHeld(): void
+    {
+        $this->stopMessages();
+
+        foreach ([$this->linkPath($this->ada) . '/text/check', $this->linkPath($this->ada) . '/text', $this->path('link-texts/check'), $this->path('link-texts')] as $path) {
+            $this->as($this->owner, 'POST', $path);
+            $this->assertStoppedAndNothingQueued($path);
+        }
+    }
+
     /**
      * @param array<string, mixed> $body
      *
@@ -495,6 +535,65 @@ final class StaffLinkTextTest extends ApiTestCase
     private function suppressions(): int
     {
         return Type\int()->coerce(self::service(Connection::class)->fetchOne('SELECT count(*) FROM guest_suppressions'));
+    }
+
+    #[Test]
+    public function aLinkTextedToAustraliaIsChargedAtTheCreditsItsCheckShowedThoughThePriceRose(): void
+    {
+        $jack = $this->person('Jack Murray', '0412 345 678', 'AU');
+        $this->at('2027-03-02T03:00:00Z');
+        $check = $this->as($this->owner, 'POST', $this->linkPath($jack) . '/text/check');
+        $used = Type\shape(['used' => Type\int()], true)->coerce($check['credits'])['used'];
+        self::service(ScriptedSmsPriceList::class)->prices['AU'] = 126_000;
+        $this->at('2027-03-03T03:00:00Z');
+
+        $this->as($this->owner, 'POST', $this->linkPath($jack) . '/text', ['rates' => $check['rates'] ?? null]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $this->work();
+
+        self::assertCount(1, $this->sent());
+        self::assertSame(['AU', 10, $used], self::service(Connection::class)->fetchNumeric("SELECT country, credits_per_unit, credits_taken FROM usage_records WHERE kind = 'sms'"));
+    }
+
+    #[Test]
+    #[TestWith(['CU', '+53 5 1234567', 'no_country_price'])]
+    #[TestWith(['IS', '+354 611 2345', 'no_reason_given'])]
+    public function aLinkTextWithNoPriceIsNotSentAndItsRowSaysWhy(string $country, string $mobile, string $reason): void
+    {
+        $yoel = $this->person('Yoel Cruz', $mobile, $country);
+        $before = $this->credits();
+
+        self::assertSame(1, $this->as($this->owner, 'POST', $this->path('link-texts/check'))['people'] ?? null, 'the Nigerian number alone');
+        self::assertSame(0, $this->text($yoel)['sending']);
+        self::assertSame($reason, Type\dict(Type\string(), Type\mixed())->coerce($this->last()['staff'] ?? null)['linkTextNotDeliveredReason'] ?? null, 'the answer itself says why');
+        self::assertSame(0, $this->pendingDeliveries());
+        $this->work();
+
+        self::assertSame([], $this->sent());
+        self::assertSame([$reason, null], [$this->rowField($yoel, 'linkTextNotDeliveredReason'), $this->rowField($yoel, 'linkText')]);
+        self::assertSame($before, $this->credits());
+        self::assertSame(0, $this->pendingDeliveries(), 'never tried again');
+    }
+
+    #[Test]
+    public function aBulkPressForThoseWithNoPriceRecordsThemAndTextsNobodyElse(): void
+    {
+        $yoel = $this->person('Yoel Cruz', '+53 5 1234567', 'CU');
+        self::assertSame(1, $this->as($this->owner, 'POST', $this->path('link-texts/check'))['unpriced'] ?? null);
+
+        $this->as($this->owner, 'POST', $this->path('link-texts'), ['unpricedOnly' => true]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $this->work();
+
+        self::assertSame('no_country_price', $this->rowField($yoel, 'linkTextNotDeliveredReason'));
+        self::assertSame([], $this->sent(), 'the Nigerian number was not in what the check found');
+    }
+
+    private function rowField(string $staffId, string $field): mixed
+    {
+        $staff = Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($this->as($this->owner, 'GET', $this->path(''))['staff'] ?? null);
+
+        return (Vec\values(Vec\filter($staff, static fn (array $one): bool => $staffId === $one['id']))[0] ?? self::fail('nobody ' . $staffId))[$field];
     }
 
     /** @return array<string, mixed> */
@@ -517,7 +616,7 @@ final class StaffLinkTextTest extends ApiTestCase
         }
     }
 
-    /** @return list<array{to: string, body: string, statusCallback: string|null, from: string|null}> */
+    /** @return list<array{to: string, body: string, statusCallback: string|null, from: string|null, payer: TextPayer}> */
     private function sent(): array
     {
         return Vec\values(self::service(RecordingTextMessageSender::class)->sent);
@@ -707,5 +806,23 @@ final class StaffLinkTextTest extends ApiTestCase
     private function statusCode(): int
     {
         return $this->client->getResponse()->getStatusCode();
+    }
+
+    private function stopMessages(): void
+    {
+        self::service(MessagesStopper::class)->stop($this->organisation->getId()->toRfc4122(), 'Adaeze from support', 'WhatsApp messages its guests never agreed to', false);
+        self::em()->clear();
+    }
+
+    private function assertStoppedAndNothingQueued(string $path): void
+    {
+        $refused = $this->last();
+        self::assertSame(409, $this->statusCode(), $path . ' ' . Json\encode($refused));
+        self::assertSame('https://soirely.com/errors/messages_stopped', $refused['type'] ?? null, $path);
+        self::assertSame(0, Type\int()->coerce(self::service(Connection::class)->fetchOne("SELECT count(*) FROM notification_deliveries WHERE channel = 'sms'")), $path);
+        self::assertSame(0, Type\int()->coerce(self::service(Connection::class)->fetchOne(
+            'SELECT credits_held FROM billing_accounts WHERE id = (SELECT billing_account_id FROM subscriptions WHERE organisation_id = ?)',
+            [$this->organisation->getId()->toRfc4122()],
+        )), $path);
     }
 }

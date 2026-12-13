@@ -10,7 +10,7 @@ import {
 import { router } from 'expo-router';
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AppState, StyleSheet, View } from 'react-native';
+import { AppState } from 'react-native';
 
 import { api } from '../api.ts';
 import type { Tab } from './TodayCover.tsx';
@@ -22,18 +22,14 @@ import { type Opens, type TodayShell, TodayShellProvider } from './todayShell.ts
 import { dateLocale } from '../i18n/index.ts';
 import { DESTINATION_HREF, SECTION_HREF } from '../kit/appNav.ts';
 import { SEARCH_HREF } from '../kit/searchLinks.ts';
-import { todayMoment } from '../kit/todayMoment.ts';
+import { todayMoment, waitingMoment } from '../kit/todayMoment.ts';
 import { asOfWords, runNowOf } from '../kit/todayRun.ts';
-import { SKELETON_AFTER_MS } from '../kit/skeleton.ts';
 import { useLayout } from '../layout/useLayout.ts';
-import { publishSidebarEvents } from '../sidebarEvents.ts';
+import { publishSidebarEvents, useListedEvents } from '../sidebarEvents.ts';
 import { useUnread } from '../notificationsUnread.ts';
 import { type ScreenOffline, useHandOffline, useOffline } from '../offline.ts';
 import { afterFailedLoad } from '../offlineLoad.ts';
-import { tokens } from '../theme/tokens.ts';
-import { FrameBodySwitched, useFrameOrgOpener } from './AppFrame.tsx';
-import { EventsFailed } from './Events.tsx';
-import { Pending } from './Pending.tsx';
+import { useFrameOrgOpener } from './AppFrame.tsx';
 import { Refreshing } from './Refreshing.tsx';
 import { useCoverStatusBar } from './Welcome.tsx';
 
@@ -74,7 +70,8 @@ export function TodayLanding({
   });
 
   useHandOffline(onOffline, { stale, refreshing });
-  useCoverStatusBar(kind === 'tabletLandscape' ? 'dark' : 'light', false);
+  // With the band on top, the clock sits on the page, not on the cover (sc-93).
+  useCoverStatusBar(kind === 'tabletLandscape' || stale != null ? 'dark' : 'light', false);
 
   // The greeting and the week are the hour's and the day's, so coming back to the app reads them again.
   useEffect(() => {
@@ -164,29 +161,17 @@ export function TodayLanding({
   const onTab = useCallback((tab: Tab) => {
     if (tab !== 'Today') router.navigate(TAB_HREF[tab]);
   }, []);
-
-  if (load.kind !== 'loaded')
-    return (
-      <View style={[styles.waiting, load.kind === 'loading' && styles.loading]}>
-        {load.kind === 'loading' ? (
-          <Pending after={SKELETON_AFTER_MS} stacked />
-        ) : (
-          <>
-            <FrameBodySwitched />
-            <EventsFailed
-              onRetry={() => {
-                setLoad({ kind: 'loading' });
-                setAttempt((n) => n + 1);
-              }}
-              testID="today.retry"
-            />
-          </>
-        )}
-      </View>
-    );
+  const retry = useCallback(() => {
+    setLoad({ kind: 'loading' });
+    setAttempt((n) => n + 1);
+  }, []);
+  const listed = useListedEvents(account.id, organisation.id);
 
   const at = serverClock.now();
-  const shown = todayMoment(load, at, reader, firstName(account.name), t);
+  const shown =
+    load.kind === 'loaded'
+      ? todayMoment(load, at, reader, firstName(account.name), t)
+      : waitingMoment(at, reader, firstName(account.name), t);
   const moment =
     shown.now == null || schedule == null
       ? shown
@@ -201,6 +186,9 @@ export function TodayLanding({
       <TodayScreen
         moment={moment}
         onTab={onTab}
+        waiting={
+          load.kind === 'loaded' ? undefined : { state: load.kind, onRetry: retry, sidebar: listed }
+        }
         notices={
           <>
             {refreshing && <Refreshing testID="today.refreshing" />}
@@ -211,13 +199,3 @@ export function TodayLanding({
     </TodayShellProvider>
   );
 }
-
-const styles = StyleSheet.create({
-  waiting: {
-    flex: 1,
-    justifyContent: 'center',
-    padding: tokens.spaceXl,
-    backgroundColor: tokens.colorPage,
-  },
-  loading: { alignItems: 'center' },
-});

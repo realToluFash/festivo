@@ -30,12 +30,14 @@ const entry = {
   linkText: null,
   linkVia: null,
   linkTextNotDeliveredAt: null,
+  linkTextNotDeliveredReason: null,
   textsStopped: false,
   briefing: 'none',
   briefingCopy: null,
   contactsErased: false,
   notice: null,
   inApp: false,
+  noticeReach: 'none',
 };
 
 const plan = {
@@ -118,6 +120,30 @@ describe('asStaffPlan', () => {
     const read = { ...plan, staff: [waiting, told, calledOff] };
 
     expect(asStaffPlan(read)).toEqual(read);
+  });
+
+  it('reads a change by text held for quiet hours and not delivered, and how each is reached (sc-96965)', () => {
+    const quiet = {
+      ...entry,
+      noticeReach: 'text',
+      notice: { state: 'quiet', goesAt: '2026-11-02T09:00:00+01:00' },
+    };
+    const failed = {
+      ...entry,
+      id: 'f',
+      noticeReach: 'text',
+      notice: { state: 'failed', reason: 'phone_off', code: '30003' },
+    };
+    const read = { ...plan, staff: [quiet, failed] };
+
+    expect(asStaffPlan(read)).toEqual(read);
+    expect(
+      asStaffPlan({
+        ...plan,
+        staff: [{ ...failed, notice: { state: 'failed', reason: 'lost', code: null } }],
+      }),
+    ).toBeNull();
+    expect(asStaffPlan({ ...plan, staff: [{ ...entry, noticeReach: 'pigeon' }] })).toBeNull();
   });
 
   it('reads a change without the day its times need not name as none, undated', () => {
@@ -351,6 +377,8 @@ describe('asStaffReminder', () => {
     unreachable: 2,
     sent: null,
     concluded: null,
+    texts: null,
+    clockOutTexts: 0,
   };
 
   it('reads the card (sc-4333)', () => {
@@ -370,9 +398,21 @@ describe('asStaffReminder', () => {
     });
   });
 
+  it('reads the texts of the next reminder with their cost (sc-96965)', () => {
+    const texts = { count: 2, credits: 124, short: 1 };
+
+    expect(asStaffReminder({ ...card, texts })).toEqual({ ...card, texts });
+    expect(asStaffReminder({ ...card, texts: { count: 2 } })).toBeNull();
+  });
+
+  it('reads the end-of-shift texts still to come (sc-12923)', () => {
+    expect(asStaffReminder({ ...card, clockOutTexts: 3 })).toEqual({ ...card, clockOutTexts: 3 });
+  });
+
   it('refuses a shape it does not know', () => {
     expect(asStaffReminder({ ...card, concluded: 'paused' })).toBeNull();
     expect(asStaffReminder({ ...card, next: { date: '2026-10-16' } })).toBeNull();
     expect(asStaffReminder({ ...card, unreachable: undefined })).toBeNull();
+    expect(asStaffReminder({ ...card, clockOutTexts: undefined })).toBeNull();
   });
 });

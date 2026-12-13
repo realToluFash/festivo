@@ -15,7 +15,7 @@ BUILD_QUEUE = ["Failed Code Review", "Failed QA", "In Progress", "Ready For Dev"
 PARALLEL = ("pm", "ux", "bm", "cd", "lead")
 # Taken epic by epic: the build, and the stories the product manager grooms for it.
 EPIC_ORDERED = (*BUILD_QUEUE, "To Do", "Backlog")
-TESTERS_LABELS = {"qa": "qa1", "qa2": "qa2", "qa3": "qa3", "qa4": "qa4", "qa5": "qa5"}
+TESTERS_LABELS = {"qa": "qa1", **{f"qa{n}": f"qa{n}" for n in range(2, 9)}}
 # A story failed and sent back is offered first to the tester who failed it, for this long.
 RETEST_MINUTES = 30
 
@@ -110,6 +110,15 @@ ROLES = {
     "qa5": {"skill": "soirely-qa-tester", "invoke": "/soirely-qa-tester qa5",
             "queue": ["Ready For QA"], "filter": everything, "heartbeat": 30, "offset": 4,
             "memoryMax": "8G", "background": True},
+    "qa6": {"skill": "soirely-qa-tester", "invoke": "/soirely-qa-tester qa6",
+            "queue": ["Ready For QA"], "filter": everything, "heartbeat": 30, "offset": 5,
+            "memoryMax": "8G", "background": True},
+    "qa7": {"skill": "soirely-qa-tester", "invoke": "/soirely-qa-tester qa7",
+            "queue": ["Ready For QA"], "filter": everything, "heartbeat": 30, "offset": 6,
+            "memoryMax": "8G", "background": True},
+    "qa8": {"skill": "soirely-qa-tester", "invoke": "/soirely-qa-tester qa8",
+            "queue": ["Ready For QA"], "filter": everything, "heartbeat": 30, "offset": 7,
+            "memoryMax": "8G", "background": True},
     "lead": {"skill": "soirely-tech-lead", "queue": [], "filter": everything,
              "heartbeat": 30, "reviews": True, "background": True},
     "bm": {"skill": "soirely-business-manager", "queue": ["Backlog"],
@@ -122,6 +131,15 @@ ROLES = {
              "heartbeat": 30, "sweeps": True, "sweepEvery": 120},
     "cd": {"skill": "soirely-creative", "queue": [], "filter": everything, "heartbeat": 1440,
            "sweeps": True},
+    # Counsel and marketing answer what they are tagged on, and sweep once a day for what
+    # nobody asked: a story about to ship something the law or the launch plan touches.
+    "legal": {"skill": "soirely-legal", "queue": [], "filter": everything, "heartbeat": 1440,
+              "sweeps": True},
+    "mkt": {"skill": "soirely-marketing", "queue": [], "filter": everything,
+            "heartbeat": 1440, "sweeps": True},
+    # The studio renders in a headless browser and cuts video, so it gets a tester's memory.
+    "studio": {"skill": "soirely-studio", "queue": [], "filter": everything,
+               "heartbeat": 1440, "sweeps": True, "memoryMax": "8G"},
 }
 
 QUEUE_STATES = sorted({state for role in ROLES.values() for state in role["queue"]}
@@ -182,7 +200,7 @@ def author(text):
 
 # Every role that opens pull requests merges its own, once the lead has passed it.
 BUILDERS = DEVS + ("l10n", "ops", "ux")
-TESTERS = ("qa", "qa2", "qa3", "qa4", "qa5")
+TESTERS = ("qa", "qa2", "qa3", "qa4", "qa5", "qa6", "qa7", "qa8")
 LINGUISTS = ("l10n",)
 
 # The designer builds a story's boards, working, in the dev-only design demos (the app's,
@@ -223,17 +241,11 @@ def needs_xcode(story):
     return NEEDS_XCODE in set(story.get("labels") or [])
 
 
-XCODE_ONLY = "dev5"
-
-
 def can_take(role, story, has_ios):
     """A tester on a machine with no iOS simulator never takes a story that needs one, and a
-    developer there never picks up one whose build needs Xcode from Ready For Dev; the
-    developer on the Mac, running a time-boxed batch, takes only stories that need Xcode. A
+    developer there never picks up one whose build needs Xcode from Ready For Dev. A
     story already claimed stays with whoever holds it. `has_ios` asks the machine, and is
     called only for such a story."""
-    if role == XCODE_ONLY and not needs_xcode(story):
-        return False
     held = (needs_ios(story) if role in TESTERS
             else role in DEVS and story.get("state") == "Ready For Dev" and needs_xcode(story))
     return not held or has_ios()
@@ -250,7 +262,7 @@ MAY = {
     "claim": DEVS + TESTERS,
     "move": DEVS + TESTERS + LINGUISTS + ("lead", "pm", "ux", "ops"),
     "label": DEVS + TESTERS + LINGUISTS + ("pm", "cd", "ops"),
-    "edit": LINGUISTS + ("pm", "ux", "cd", "bm"),
+    "edit": LINGUISTS + ("pm", "ux", "cd", "bm", "legal", "mkt"),
     "new-story": DEVS + LINGUISTS + ("pm", "cd", "ops"),
     # Whoever files a story makes the epic it needs; a new epic waits for the owner.
     "new-epic": DEVS + LINGUISTS + ("pm", "cd", "ops"),
@@ -273,6 +285,9 @@ MAY = {
     "to-qa": DEVS + ("ops",),
     "rerun": DEVS + LINGUISTS + ("ops", "ux"),
 }
+
+# Counsel and marketing record a decision as a dated section, and rewrite nothing.
+DATED_ONLY = ("legal", "mkt")
 
 # The states each role may move a story into, and from. The product manager moves any
 # story anywhere.
@@ -310,7 +325,8 @@ for _tester in TESTERS:
 
 # A role that labels may only touch these labels; the product manager may touch any.
 OWN_LABELS = {**{d: {label} for d, label in DEVELOPERS.items()}, "cd": {"idea"},
-              **{t: {"qa passed", "qa failed", "needs qa", "manual qa", TESTERS_LABELS[t]}
+              **{t: {"qa passed", "qa failed", "needs qa", "manual qa", "device owed",
+                  TESTERS_LABELS[t]}
                  for t in TESTERS},
               "l10n": {"translation"}, "ops": {OPS_LABEL, "needs qa"}}
 
@@ -372,6 +388,12 @@ def claimant(claim):
 
 
 MANUAL_QA = "manual qa"
+# Off while Soirely has no manual tester (owner, 10 Dec 2026): nothing is kept or planned for
+# a person, and `manual qa` is not added. Set True to turn manual testing back on; a person
+# then owes every story labelled `device owed`.
+MANUAL_TESTING = False
+# Added by a tester to a story that passed with a bullet only a real device can show.
+DEVICE_OWED = "device owed"
 # Set by the product manager on a story whose every AC bullet is in a design demo.
 DEMO_ONLY = "demo only"
 
@@ -398,8 +420,12 @@ def owner_of(story, testers):
 
 
 def kept_for_person(story, testers):
-    """A story a person tests, so no agent tester takes it: labelled `manual qa`, owned by
-    a listed tester, or under a person's claim."""
+    """A story a person tests, so no agent tester takes it, while manual testing is on."""
+    return MANUAL_TESTING and held_for_person(story, testers)
+
+
+def held_for_person(story, testers):
+    """Labelled `manual qa`, owned by a listed tester, or under a person's claim."""
     claim = last_claim(story)
     return (MANUAL_QA in set(story.get("labels") or []) or bool(owner_of(story, testers))
             or bool(claim and is_person(claimant(claim))))

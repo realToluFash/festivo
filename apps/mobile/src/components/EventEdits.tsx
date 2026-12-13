@@ -2,12 +2,11 @@ import {
   COVER_MIDDLE,
   EVENT_TYPES,
   type EventType,
+  GOOGLE_MAPS_CREDIT,
   HOSTS_MAXIMUM,
   type HostFocus,
   type HostRow,
   type HostsChange,
-  OSM_COPYRIGHT,
-  STADIA_ATTRIBUTION,
   foldedName,
   hostCalled,
   movedHost,
@@ -24,16 +23,17 @@ import {
   useState,
 } from 'react';
 import {
-  Linking,
   Pressable,
   StyleSheet,
   type TextInputInstance,
   View,
   type ViewInstance,
 } from 'react-native';
+import { SvgXml } from 'react-native-svg';
 import { useTranslation } from 'react-i18next';
 
 import { type EditPart } from '../kit/eventNav.ts';
+import { NOTE_LINE, NOTE_SHORTEST, NOTE_TALLEST } from '../kit/noteBox.ts';
 import { meshFor } from '../kit/today.ts';
 import { weight } from '../theme/fonts.ts';
 import { tokens } from '../theme/tokens.ts';
@@ -66,6 +66,7 @@ import {
   TextAction,
 } from './Summary.tsx';
 import { Text } from './Text.tsx';
+import { GOOGLE_MAPS_LOGO } from './googleMapsLogo.ts';
 import { useLeaveAsk } from './useLeaveAsk.ts';
 
 export const EDIT_PARTS: readonly EditPart[] = [
@@ -692,35 +693,24 @@ export function VenueFieldsView({
   );
 }
 
-/** sc-80918: the credit Stadia's terms and OpenStreetMap's licence ask for wherever their data shows, under the last suggestion and not one of them; each link is its own 48pt target and opens in the device's browser. */
+/** sc-141232: Google's logo under the last suggestion, neither a link nor a suggestion: a tap on it does nothing, and a screen reader reads Google Maps. */
 function AddressCredit({ testID }: { testID: string }) {
-  const { t } = useTranslation();
-  const link = (url: string, name: string, id: string) => (
-    <Pressable
-      accessibilityRole="link"
-      onPress={() => void Linking.openURL(url)}
-      style={({ pressed }) => [styles.creditLink, pressed && styles.pressed]}
-      testID={`${testID}.${id}`}
-    >
-      <Text size={13} weight="medium" style={styles.creditWords}>
-        {name}
-      </Text>
-    </Pressable>
-  );
-
   return (
     <>
       <RowRule inset={40} />
       <View style={styles.credit} testID={testID}>
-        <Text size={13} weight="medium" style={styles.creditSign}>
-          ©{' '}
-        </Text>
-        {link(STADIA_ATTRIBUTION, t('eventForm.creditStadia'), 'stadia')}
-        <Text size={13} weight="medium" style={styles.creditSign}>
-          {' '}
-          ©{' '}
-        </Text>
-        {link(OSM_COPYRIGHT, t('eventForm.creditOsm'), 'osm')}
+        <View
+          accessible
+          accessibilityRole="image"
+          accessibilityLabel={GOOGLE_MAPS_CREDIT.name}
+          testID={`${testID}.logo`}
+        >
+          <SvgXml
+            xml={GOOGLE_MAPS_LOGO}
+            width={GOOGLE_MAPS_CREDIT.width}
+            height={GOOGLE_MAPS_CREDIT.height}
+          />
+        </View>
       </View>
     </>
   );
@@ -1309,8 +1299,13 @@ function PositionSlider({
 export function NoteBox({
   wrong = false,
   accessibilityLabel,
+  tallest,
   ...rest
-}: TextFieldProps & { accessibilityLabel: string }) {
+}: TextFieldProps & {
+  accessibilityLabel: string;
+  /** Shorter than its ten lines where what sits under it must share the space above the keys: `noteBoxTallest`. */
+  tallest?: number | null;
+}) {
   const [focused, setFocused] = useState(false);
 
   return (
@@ -1322,12 +1317,14 @@ export function NoteBox({
       wrong={wrong}
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
-      style={[styles.noteBox, (focused || wrong) && styles.noteBoxLit]}
+      style={[
+        styles.noteBox,
+        (focused || wrong) && styles.noteBoxLit,
+        tallest != null && { maxHeight: tallest },
+      ]}
     />
   );
 }
-
-const NOTE_LINE = 24;
 
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
@@ -1337,8 +1334,8 @@ const styles = StyleSheet.create({
   pressed: { opacity: tokens.opacityPressed },
   figures: { fontVariant: ['tabular-nums'] },
   noteBox: {
-    minHeight: NOTE_LINE * 4 + tokens.spaceSm * 2,
-    maxHeight: NOTE_LINE * 10 + tokens.spaceSm * 2,
+    minHeight: NOTE_SHORTEST,
+    maxHeight: NOTE_TALLEST,
     paddingLeft: 14.5,
     paddingRight: 10.5,
     borderWidth: 1.5,
@@ -1367,15 +1364,7 @@ const styles = StyleSheet.create({
   },
   selectWrong: { borderWidth: 2, borderColor: tokens.colorBroken, paddingLeft: 14 },
   offer: { flexDirection: 'row', flexWrap: 'wrap', columnGap: tokens.spaceXxl },
-  credit: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', paddingLeft: 40 },
-  creditSign: { color: tokens.colorInkSecondary },
-  creditLink: {
-    minWidth: tokens.sizeHitPhonePrimary,
-    minHeight: tokens.sizeHitPhonePrimary,
-    flexShrink: 1,
-    justifyContent: 'center',
-  },
-  creditWords: { color: tokens.colorInkSecondary, textDecorationLine: 'underline' },
+  credit: { flexDirection: 'row', paddingLeft: 40, paddingTop: 10, paddingBottom: 5 },
   host: { gap: tokens.spaceHair },
   noHosts: {
     flexDirection: 'row',

@@ -5,6 +5,8 @@ import type { DemoLink } from './settings.ts';
 import type { Feature } from './roomFeatures.ts';
 import { NOTE_GROUP, NOTE_KEYS, NOTE_STATES } from './seatingNotes.ts';
 import { FEATURE_GROUP, FEATURE_KEYS, FEATURE_STATES } from './roomFeatureStates.ts';
+import { LAYOUT_GROUP, LAYOUT_KEYS, LAYOUT_STATES } from './seatingLayoutStates.ts';
+import { UNDO_GROUP, UNDO_KEYS, UNDO_STATES } from './floorUndo.ts';
 import { SHARE_STATES } from './shareTables.ts';
 
 export { countryName } from './taxInvoices.ts';
@@ -61,6 +63,9 @@ export interface Item {
   rot: number;
   sec: string | null;
   chairs: Chair[];
+  /** sc-5028's write path: the item's version and who last changed it, from the seating serialiser. */
+  version?: number | undefined;
+  changedBy?: string | null | undefined;
 }
 
 export interface Section {
@@ -129,9 +134,9 @@ const isColleague = (one: Choice): boolean => !one.who.viewer;
 export function chosenWords(choices: readonly Choice[] | undefined): string {
   const shown = (choices ?? []).filter(isColleague);
   const whole = shown.filter((one) => one.seat == null).map((one) => one.who.name);
-  const seats = shown
-    .filter((one) => one.seat != null)
-    .map((one) => say(SW.seatChosenBy, { n: (one.seat ?? 0) + 1, name: one.who.name }));
+  const seats = [...new Set(shown.flatMap((one) => (one.seat == null ? [] : [one.seat])))].map(
+    (seat) => say(SW.seatChosenBy, { n: seat + 1, name: listed(namesOf(onSeat(shown, seat))) }),
+  );
 
   return (whole.length === 0 ? '' : say(SW.chosenBy, { name: listed(whole) })) + seats.join('');
 }
@@ -142,9 +147,29 @@ export function marksOf(rings: Rings, presence: Presence, id: string): readonly 
   return (rings[id] ?? []).filter(isColleague);
 }
 
+/** A chair on a Tables card draws at most three marks: up to three colleagues ringed, and from the fourth two rings and a +n in the third pill's place (sc-139836). */
+export const CHAIR_MARKS = 3;
+
+function onSeat(choices: readonly Choice[], seat: number): readonly Choice[] {
+  return choices.filter((one) => one.seat === seat);
+}
+
+const namesOf = (choices: readonly Choice[]): readonly string[] =>
+  choices.map((one) => one.who.name);
+
+export function chairMarksOf(
+  choices: readonly Choice[],
+  seat: number,
+): { rings: readonly Choice[]; more: number } {
+  const on = onSeat(choices, seat);
+  const ringed = on.length > CHAIR_MARKS ? CHAIR_MARKS - 1 : on.length;
+
+  return { rings: on.slice(0, ringed), more: on.length - ringed };
+}
+
 /** A chair's own words: who chose that seat, joined as the language joins a list. */
 export function seatChosenWords(choices: readonly Choice[], seat: number): string {
-  const names = choices.filter((one) => one.seat === seat).map((one) => one.who.name);
+  const names = namesOf(onSeat(choices, seat));
 
   return names.length === 0 ? '' : say(SW.chosenBy, { name: listed(names) });
 }
@@ -185,6 +210,13 @@ export function asOf(iso: string, locale: string, timeZone = TIME_ZONE): string 
 /** The reader's locale, as the browser gives it; dates on paper follow it (CLDR). */
 export function readerLocale(): string {
   return navigator.language === '' ? 'en-US' : navigator.language;
+}
+
+/** sc-138040: the PDF dates a paper in its language alone, and English as en-GB (SupportedLocales::dates), so "As of" breaks where the build's does. */
+export function paperDates(locale: string): string {
+  const language = (locale.split(/[-_]/)[0] ?? '').toLowerCase();
+
+  return language === 'en' ? 'en-GB' : language;
 }
 
 /** CLDR's paperSize: the regions where Letter is the usual sheet. */
@@ -1884,6 +1916,11 @@ export const SEATING_STATES = [
   { key: 'presenceSix', name: 'Six people here', group: 'Who else is here' },
   { key: 'presenceViewer', name: 'A viewer’s choice', group: 'Who else is here' },
   {
+    key: 'presenceStackWall',
+    name: 'Five colleagues on Table 2 by the top wall, the bar showing',
+    group: 'Who else is here',
+  },
+  {
     key: 'presenceSeatTables',
     name: 'Tables: Julien Moreau has chosen seat 2 of Table 9',
     group: 'Who else is here',
@@ -1901,6 +1938,16 @@ export const SEATING_STATES = [
   {
     key: 'presenceTwoList',
     name: 'List: two colleagues on Table 7, three on Table 4',
+    group: 'Who else is here',
+  },
+  {
+    key: 'presenceFiveTables',
+    name: 'Tables: five colleagues on Table 4, the fifth as +1, four on Tables 3 and 6',
+    group: 'Who else is here',
+  },
+  {
+    key: 'presenceChairFive',
+    name: 'Tables: five colleagues on seat 1 of Table 6, the third to fifth as +3',
     group: 'Who else is here',
   },
   {
@@ -1934,6 +1981,11 @@ export const SEATING_STATES = [
   { key: 'short', name: 'Too small for the party', group: 'Seating guests' },
   { key: 'swap', name: 'A taken chair: Swap', group: 'Seating guests' },
   { key: 'race', name: 'Someone took the seat first', group: 'Seating guests' },
+  {
+    key: 'raceSeated',
+    name: 'Someone took the seat first, and a colleague has seated the guest',
+    group: 'Seating guests',
+  },
   { key: 'undoRefused', name: 'Undo refused', group: 'Seating guests' },
   { key: 'tableGuests', name: 'A table’s guests', group: 'Seating guests' },
   { key: 'moveAll', name: 'Move everyone to…', group: 'Seating guests' },
@@ -2035,7 +2087,11 @@ export const SEATING_STATES = [
   },
   { key: 'listUndone', name: 'The List, Undone', group: 'Seating guests' },
   { key: 'print', name: 'Print', group: 'Print and paper' },
-  { key: 'printA4', name: 'Print, an organisation in Nigeria: A4', group: 'Print and paper' },
+  {
+    key: 'printA4',
+    name: 'Print, an organisation in the United Kingdom: A4',
+    group: 'Print and paper',
+  },
   {
     key: 'printLetter',
     name: 'Print, an organisation in the United States: US Letter',
@@ -2201,6 +2257,21 @@ export const SEATING_STATES = [
   },
   { key: 'partsImage', name: 'The 200 tables as the Image (PNG): the .zip', group: PRINT_PARTS },
   {
+    key: 'partsFeatures',
+    name: 'The 200 tables around the Garden exit on the A|B edge: each part page names its features (sc-145401)',
+    group: PRINT_PARTS,
+  },
+  {
+    key: 'partsMiddleFeature',
+    name: 'Tables 1.8 m apart with a pillar in the middle part: its name off the plan (sc-145401)',
+    group: PRINT_PARTS,
+  },
+  {
+    key: 'partsOnCut',
+    name: 'The 200 tables with Table 201 on the A|B cut and Table 202 on the B|D cut: references inside their part, items cut off at the strip (sc-149337)',
+    group: PRINT_PARTS,
+  },
+  {
     key: 'partsRefused',
     name: 'Tables 1.6 m apart: refused even on 9 parts',
     group: PRINT_PARTS,
@@ -2251,6 +2322,96 @@ export const SEATING_STATES = [
     name: 'Paper: who sits where, unnamed companions after their host, US Letter',
     group: 'Print and paper',
   },
+  {
+    key: 'paperListsLongWord',
+    name: 'Paper: table lists, page 1, a 120-character one-word name and venue (sc-137985)',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperWhoLongWord',
+    name: 'Paper: who sits where, page 1, A4, a 120-character one-word name and venue, page breaks estimated (sc-137985)',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperWhoLongWordLetter',
+    name: 'Paper: who sits where, page 1, US Letter, a 120-character one-word name and venue, page breaks estimated (sc-137985)',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperWhoLongWordEnd',
+    name: 'Paper: who sits where, last page, A4, a 120-character one-word name and venue, page breaks estimated (sc-137985)',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperWhoLongWordEndLetter',
+    name: 'Paper: who sits where, last page, US Letter, a 120-character one-word name and venue, page breaks estimated (sc-137985)',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperFloorLongWord',
+    name: 'Paper: floor plan, A4, a 120-character one-word name and venue (sc-137985)',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperFloorLongWordLetter',
+    name: 'Paper: floor plan, US Letter, a 120-character one-word name and venue (sc-137985)',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperCardLongWord',
+    name: 'Paper: a table card, Table 12, A4, a 120-character one-word event name (sc-138040)',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperCardLongWordLetter',
+    name: 'Paper: a table card, Table 12, US Letter, a 120-character one-word event name (sc-138040)',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperCardLongWordName',
+    name: 'Paper: a table card, a 30-character one-word table name, A4, a 120-character one-word event name (sc-138040)',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperCardLongWordNameLetter',
+    name: 'Paper: a table card, a 30-character one-word table name, US Letter, a 120-character one-word event name (sc-138040)',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperCardTopLetter',
+    name: 'Paper: the head table’s card, US Letter, 99 pt (sc-134110)',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperCardWords',
+    name: 'Paper: a table card, “The bride’s university friends”, A4, 72 pt (sc-134110)',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperCardWordsLetter',
+    name: 'Paper: a table card, “The bride’s university friends”, US Letter, 72 pt (sc-134110)',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperCardCjk',
+    name: 'Paper: a table card, 30 Chinese characters, A4, shrunk to 64 pt (sc-134110)',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperCardCjkLetter',
+    name: 'Paper: a table card, 30 Chinese characters, US Letter, shrunk to 64 pt (sc-134110)',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperCardHangul',
+    name: 'Paper: a table card, 30 Korean characters, A4, whole at 72 pt (sc-134110)',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperCardHangulLetter',
+    name: 'Paper: a table card, 30 Korean characters, US Letter, whole at 72 pt (sc-134110)',
+    group: 'Print and paper',
+  },
   { key: 'autoBefore', name: 'Auto-seat by group, before a run', group: AUTO_GROUP },
   { key: 'autoAsk', name: 'The confirmation: who it seats', group: AUTO_GROUP },
   { key: 'autoNobody', name: 'Nobody to seat: the button disabled', group: AUTO_GROUP },
@@ -2277,6 +2438,8 @@ export const SEATING_STATES = [
   { key: 'autoReadOnly', name: 'Without seating.manage: no button', group: AUTO_GROUP },
   ...NOTE_KEYS.map((key) => ({ key, name: NOTE_STATES[key], group: NOTE_GROUP })),
   ...FEATURE_KEYS.map((key) => ({ key, name: FEATURE_STATES[key], group: FEATURE_GROUP })),
+  ...LAYOUT_KEYS.map((key) => ({ key, name: LAYOUT_STATES[key], group: LAYOUT_GROUP })),
+  ...UNDO_KEYS.map((key) => ({ key, name: UNDO_STATES[key], group: UNDO_GROUP })),
   { key: 'shareNotShared', name: SHARE_STATES.shareNotShared.name, group: SHARE_GROUP },
   { key: 'shareAllSeated', name: SHARE_STATES.shareAllSeated.name, group: SHARE_GROUP },
   { key: 'shareBySet', name: SHARE_STATES.shareBySet.name, group: SHARE_GROUP },

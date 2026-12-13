@@ -17,12 +17,12 @@ final readonly class ProviderAssertion
     public function __construct(
         private IdTokenVerifierInterface $idTokenVerifier,
         private CodeRedeemerInterface $codeRedeemer,
-        private AppleAppReturn $appleAppReturn,
+        private ProviderAppReturn $providerAppReturn,
     ) {
     }
 
     /**
-     * The three ways a client hands one over, as sign-in takes them: an app's ID token, the web's code, Android's Apple handle.
+     * The three ways a client hands one over: an app's ID token, the web's code, or the handle Android's Custom Tabs return by.
      *
      * @return Type\TypeInterface<array{idToken?: string, code?: string, codeVerifier?: string, redirectUri?: string, handle?: string, nonce?: ?string}>
      */
@@ -42,11 +42,11 @@ final readonly class ProviderAssertion
     public function claims(IdentityProvider $provider, array $sent): ProviderClaims
     {
         $idToken = match (true) {
-            IdentityProvider::Apple === $provider && isset($sent['handle'], $sent['codeVerifier']) => $this->codeRedeemer->redeem(
+            isset($sent['handle'], $sent['codeVerifier']) => $this->codeRedeemer->redeemAppReturn(
                 $provider,
-                $this->appleAppReturn->spend($sent['handle'], $sent['codeVerifier'], $sent['redirectUri'] ?? null)[0],
+                $this->providerAppReturn->spend($provider, $sent['handle'], $sent['codeVerifier'], $sent['redirectUri'] ?? null)[0],
                 $sent['codeVerifier'],
-                $this->appleAppReturn->returnUri(),
+                $this->providerAppReturn->returnUri($provider),
             ),
             isset($sent['code'], $sent['codeVerifier'], $sent['redirectUri']) => $this->codeRedeemer->redeem($provider, $sent['code'], $sent['codeVerifier'], $sent['redirectUri']),
             isset($sent['idToken']) => $sent['idToken'],

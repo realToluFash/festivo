@@ -3,8 +3,6 @@ import { describe, expect, it } from 'vitest';
 import { LABEL_LINE } from '../../layout/textSize.ts';
 import {
   cardTileShown,
-  chipPieces,
-  chipSize,
   HYPHEN_ORGANISATION,
   organisationName,
   organisationOf,
@@ -145,55 +143,17 @@ describe('a phone number’s two boxes at a text size (qa3, #78429)', () => {
   });
 });
 
-describe('the Settings card’s chip keeps each word by sc-126524’s rule (sc-134573)', () => {
-  it('ends a line only between words or right after a hyphen a word has', () => {
-    expect(chipPieces('Owner · Adeyemi-Okonkwo Celebrations')).toEqual([
-      { piece: 'Owner\u00a0·', endsWord: true },
-      { piece: 'Adeyemi-', endsWord: false },
-      { piece: 'Okonkwo', endsWord: true },
-      { piece: 'Celebrations', endsWord: true },
-    ]);
-  });
-
-  it('keeps a word said twice, and a narrow no-break space inside a word, as every label does', () => {
-    expect(chipPieces('Owner · Events Events').map(({ piece }) => piece)).toEqual([
-      'Owner\u00a0·',
-      'Events',
-      'Events',
-    ]);
-    expect(chipPieces('Owner · Lyon\u202fÉvénements').map(({ piece }) => piece)).toEqual([
-      'Owner\u00a0·',
-      'Lyon\u202fÉvénements',
-    ]);
-  });
-
-  it('keeps a word with no hyphen as one piece, however long', () => {
-    expect(chipPieces(`Owner · ${UNBROKEN_ORGANISATION}`).map(({ piece }) => piece)).toEqual([
-      'Owner\u00a0·',
-      UNBROKEN_ORGANISATION,
-    ]);
-    expect(UNBROKEN_ORGANISATION).toHaveLength(50);
-    expect(UNBROKEN_ORGANISATION).not.toMatch(/-/u);
-  });
-
-  it('draws at the Font size step’s own size when its widest piece fits', () => {
-    expect(chipSize(1.5, 100, 200)).toBe(19.5);
-  });
-
-  it('steps down only as far as keeps the widest piece whole', () => {
-    expect(chipSize(1.8, 200, 150)).toBe(17);
-  });
-
-  it('never draws under the default 13', () => {
-    expect(chipSize(1, 400, 200)).toBe(13);
-    expect(chipSize(1.8, 900, 200)).toBe(13);
-  });
-
+describe('the Settings card’s chip on its boards (sc-134573)', () => {
   it('takes the organisation and the phone from the link', () => {
     expect(organisationName(organisationOf('hyphen'))).toBe(HYPHEN_ORGANISATION);
     expect(organisationName(organisationOf('unbroken'))).toBe(UNBROKEN_ORGANISATION);
     expect(organisationOf(undefined)).toBe('qa');
     expect(widthOf('320')).toBe('narrow');
     expect(widthOf(undefined)).toBe('phone');
+  });
+
+  it('names a 50-letter organisation with no hyphen', () => {
+    expect(UNBROKEN_ORGANISATION).toHaveLength(50);
+    expect(UNBROKEN_ORGANISATION).not.toMatch(/-/u);
   });
 });

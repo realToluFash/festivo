@@ -73,10 +73,10 @@ final class AccountLanguageTest extends ApiTestCase
     /** @return iterable<string, array{0: string, 1: string}> */
     public static function deadlinesInEachLanguage(): iterable
     {
-        yield 'en' => ['en', 'Saturday 24 Oct at 14:20 WAT'];
-        yield 'es' => ['es', 'sábado, 24 oct a las 14:20 WAT'];
-        yield 'fr' => ['fr', 'samedi 24 oct. à 14:20 WAT'];
-        yield 'pt' => ['pt', 'sábado, 24 de out. às 14:20 WAT'];
+        yield 'en' => ['en', 'Saturday 24 Oct at 14:20 GMT+1'];
+        yield 'es' => ['es', 'sábado, 24 oct a las 14:20 GMT+1'];
+        yield 'fr' => ['fr', 'samedi 24 oct. à 14:20 UTC+1'];
+        yield 'pt' => ['pt', 'sábado, 24 de out. às 14:20 GMT+1'];
     }
 
     #[Test]

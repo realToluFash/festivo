@@ -33,6 +33,8 @@ export default [
       // it was linting API Platform's minified Swagger bundle and reporting
       // nine thousand errors in code nobody here wrote.
       '**/public/bundles/**',
+      // xterm.js as published, served by `sq web` for a live session's terminal.
+      'tools/queue/soirely_queue/static/**',
     ],
   },
   js.configs.recommended,

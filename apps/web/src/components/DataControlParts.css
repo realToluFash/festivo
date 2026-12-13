@@ -34,6 +34,16 @@ a.desk-row.dc-row:hover {
   font: var(--deskLine);
 }
 
+.dc-assisted {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spaceXxs);
+}
+
+.dc-assisted svg {
+  flex: none;
+}
+
 .dc-status > :is(.desk-mark, svg) {
   margin-top: 3px;
 }
@@ -227,4 +237,8 @@ a.desk-row.dc-row:hover {
   .dc-switch-knob {
     transition: none;
   }
+}
+
+.dc-assistant-said:not(:empty) {
+  padding: 0 0 var(--spaceMd) 40px;
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Double;
 
+use App\Pdf\Deadline;
 use App\Pdf\Exception\PdfNotMade;
 use App\Pdf\Interfaces\PdfMakerInterface;
 
@@ -17,6 +18,8 @@ class ScriptedPdfMaker implements PdfMakerInterface
     private ?PdfMakerInterface $instead = null;
 
     public ?string $html = null;
+
+    public float $seconds = 0.0;
 
     public function __construct(
         private readonly PdfMakerInterface $maker,
@@ -45,7 +48,7 @@ class ScriptedPdfMaker implements PdfMakerInterface
         $this->instead = $maker;
     }
 
-    public function make(string $html): string
+    public function make(string $html, ?Deadline $deadline = null): string
     {
         $this->html = $html;
 
@@ -53,6 +56,12 @@ class ScriptedPdfMaker implements PdfMakerInterface
             throw new PdfNotMade('taken down by the test');
         }
 
-        return $this->bytes ?? ($this->instead ?? $this->maker)->make($html);
+        $started = \microtime(true);
+
+        try {
+            return $this->bytes ?? ($this->instead ?? $this->maker)->make($html, $deadline);
+        } finally {
+            $this->seconds = \microtime(true) - $started;
+        }
     }
 }

@@ -2,13 +2,15 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { realtimeTopic } from '@soirely/api-client';
 import { connection } from '@soirely/domain';
 import { RouterProvider, createMemoryRouter } from 'react-router';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { __setConfig, config } from '../../../config.ts';
 import { __setSessionState, type Session } from '../../../session.ts';
 import { OWNER_PERMISSIONS, membership } from '../../../test-memberships.ts';
 import { routes } from '../../index.tsx';
 import { cssRule, stylesheet } from '../../../test-styles.ts';
+import { shareBudgetCard } from './assistantShared.ts';
+import { budgetCardOf } from './budgetAssist.ts';
 import { todayIn } from './quotesArea.ts';
 
 const BUDGET_CSS = stylesheet(import.meta.dirname, 'budget.css');
@@ -192,6 +194,24 @@ describe('reading an event’s Budget (sc-85)', () => {
     expect(within(card).getByText('1 cost not priced yet')).toBeTruthy();
   });
 
+  it('reads one figure once, saying replies do not change it', async () => {
+    signedIn();
+    serve({
+      'GET /api/events/ev_1/budget': () =>
+        json(budget({ confirmed: '2300.00', potential: '2300.00' })),
+    });
+
+    const card = await screen.findByRole('region', { name: 'Budget' });
+    expect(within(card).getByText('£2,300')).toBeTruthy();
+    expect(within(card).queryByText('£2,300 to £2,300')).toBeNull();
+    expect(within(card).getByText('Replies do not change this.')).toBeTruthy();
+    expect(
+      within(card).queryByText(
+        'The lower figure is settled; the upper is if everybody still to answer says yes.',
+      ),
+    ).toBeNull();
+  });
+
   it('shows no per-head figure with nobody to divide by, never £0', async () => {
     signedIn();
     serve({
@@ -284,6 +304,33 @@ describe('reading an event’s Budget (sc-85)', () => {
     expect(screen.getByRole('button', { name: 'Add the first cost' })).toBeTruthy();
     expect(screen.queryByText(/£0 to £0/u)).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Costs' })).toBeNull();
+  });
+
+  it('with no costs and a draft pending, shows the draft in one grid and no empty-budget card (sc-108)', async () => {
+    onTestFinished(() => shareBudgetCard('ev_1', null));
+    signedIn();
+    serve({
+      'GET /api/events/ev_1/budget': () =>
+        json(budget({ lines: [], confirmed: '0.00', potential: '0.00', notPriced: 0 })),
+    });
+    await screen.findByText('No costs yet');
+
+    const canapes = { name: 'Canapés', category: 'catering', basis: 'per_head', rate: '13.00' };
+    act(() =>
+      shareBudgetCard(
+        'ev_1',
+        budgetCardOf(
+          { interactionId: 'i1' },
+          'c1',
+          { parts: [{ ...canapes, source: 'guess' }], leftOut: [] },
+          'GBP',
+        ),
+      ),
+    );
+
+    expect(await screen.findByText('Canapés')).toBeTruthy();
+    expect(screen.queryByText('No costs yet')).toBeNull();
+    expect(document.querySelectorAll('.ev-columns')).toHaveLength(1);
   });
 });
 
@@ -758,6 +805,44 @@ describe('the Budget while others change it (sc-85)', () => {
       ),
     ).toBeTruthy();
     expect(screen.getByRole('button', { name: /^Cake\./u })).toBeTruthy();
+  });
+
+  it('says a ceiling another tab set, changed or cleared, naming no one (decided 8 Dec)', async () => {
+    signedIn();
+    const held = (amount: string) => ({
+      amount,
+      state: 'within',
+      confirmed: '6528.00',
+      potential: '9044.00',
+    });
+    let now = budget();
+    serve({
+      'GET /api/events/ev_1/budget': () => json(now),
+      'POST /api/events/ev_1/budget/subscriptions': hub,
+    });
+    await screen.findByRole('button', { name: /^Dinner\./u });
+    const hubbed = await source();
+
+    now = budget({ ceiling: { whole: held('22000.00'), categories: [] } });
+    hubbed.publish();
+    expect(
+      await screen.findByText('The ceiling for the whole event was set in another tab at £22,000.'),
+    ).toBeTruthy();
+
+    now = budget({
+      ceiling: {
+        whole: held('22000.00'),
+        categories: [{ category: 'flowers', ...held('900.00') }],
+      },
+    });
+    hubbed.publish();
+    expect(
+      await screen.findByText('The ceiling for Flowers was set in another tab at £900.'),
+    ).toBeTruthy();
+
+    now = budget();
+    hubbed.publish();
+    expect(await screen.findByText('The ceilings were cleared in another tab.')).toBeTruthy();
   });
 
   it('says a cost another tab put back with Undo was put back, never added (decided 19 Nov)', async () => {
@@ -2335,5 +2420,143 @@ describe('the crumbs of the Budget and Staff rates in every language (sc-79848)'
     expect(cssRule('.bt .ev-crumb-part', BUDGET_CSS)).toContain('min-width: auto;');
     expect(cssRule('.bt .ev-crumb-part', BUDGET_CSS)).toContain('overflow-wrap: break-word;');
     expect(cssRule('.bt .ev-crumb-name', BUDGET_CSS)).toContain('white-space: normal;');
+  });
+});
+
+describe('the ceiling (sc-90)', () => {
+  const ceiling = {
+    whole: {
+      amount: '9000.00',
+      state: 'over_if_all_come',
+      confirmed: '6528.00',
+      potential: '9044.00',
+    },
+    categories: [
+      { category: 'flowers', amount: '0.00', state: 'close', confirmed: '0.00', potential: '0.00' },
+    ],
+  };
+
+  it('offers Set a ceiling with none, and reads as before otherwise', async () => {
+    signedIn();
+    serve({});
+
+    expect(
+      await screen.findByText('No ceiling yet. Set one for the whole event, a category, or both.'),
+    ).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Set a ceiling' })).toBeTruthy();
+    expect(screen.queryByText('Within')).toBeNull();
+  });
+
+  it('shows each ceiling with its state and sentence, a category’s state on its head, and the difference', async () => {
+    signedIn();
+    serve({ 'GET /api/events/ev_1/budget': () => json(budget({ ceiling })) });
+
+    expect(await screen.findByText('Whole event · £9,000')).toBeTruthy();
+    expect(
+      screen.getAllByText(
+        'Settled, it is £6,528. If everyone comes, it would be £9,044 against £9,000.',
+      ).length,
+    ).toBeGreaterThan(0);
+    expect(screen.getByText('Flowers · £0')).toBeTruthy();
+    expect(screen.getByText('Nothing is costed here; one amount puts it over.')).toBeTruthy();
+    expect(screen.getAllByText('Over if all come').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Close').length).toBeGreaterThan(0);
+    expect(
+      screen.getByText('The category ceilings come to £0, £9,000 less than the event’s ceiling.'),
+    ).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Change the ceiling' })).toBeTruthy();
+  });
+
+  it('refuses each wrong field on Save with nothing sent, then sends every field', async () => {
+    signedIn();
+    const sent = serve({
+      'PUT /api/events/ev_1/budget/ceiling': () => json(budget({ ceiling })),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Set a ceiling' }));
+    const whole = await screen.findByRole('textbox', { name: 'Whole event' });
+    fireEvent.change(whole, { target: { value: '−50' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Transport' }), {
+      target: { value: '€640' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save the ceiling' }));
+
+    expect(screen.getByText('2 fields need fixing, so nothing was sent.')).toBeTruthy();
+    expect(screen.getByText('The ceiling cannot be below 0. Enter 0 or more.')).toBeTruthy();
+    expect(
+      screen.getByText('Enter the ceiling in GBP, the currency this event uses.'),
+    ).toBeTruthy();
+    expect(document.activeElement).toBe(whole);
+    expect(sent.some((one) => one.line.startsWith('PUT'))).toBe(false);
+
+    fireEvent.change(whole, { target: { value: '9,000' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Transport' }), { target: { value: '' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Flowers' }), { target: { value: '0' } });
+    expect(
+      screen.getByText('The category ceilings come to £0, £9,000 less than the event’s ceiling.'),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Save the ceiling' }));
+
+    expect(await screen.findByText('Whole event · £9,000')).toBeTruthy();
+    expect(sent.find((one) => one.line.startsWith('PUT'))?.body).toEqual({
+      whole: '9000.00',
+      categories: {
+        catering: '',
+        venue: '',
+        flowers: '0.00',
+        photography: '',
+        music: '',
+        transport: '',
+        staffing: '',
+        hire: '',
+        other: '',
+      },
+    });
+  });
+
+  it('shows the server’s refusal on the field it names', async () => {
+    signedIn();
+    serve({
+      'PUT /api/events/ev_1/budget/ceiling': () =>
+        problem(422, 'validation_failed', [
+          {
+            propertyPath: 'categories.catering',
+            message:
+              'That has too many decimal places for this event’s currency. Enter the ceiling like 20,000.50.',
+            code: 'validation_failed',
+          },
+        ]),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Set a ceiling' }));
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Catering' }), {
+      target: { value: '13000' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save the ceiling' }));
+
+    expect(await screen.findByText('One field needs fixing, so nothing was saved.')).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Catering' }));
+  });
+
+  it('warns under a rate raised past the ceiling, and Save stays on', async () => {
+    signedIn();
+    serve({ 'GET /api/events/ev_1/budget': () => json(budget({ ceiling })) });
+
+    fireEvent.click(await screen.findByRole('button', { name: /^Dinner\./u }));
+    const field = screen.getByRole('textbox', { name: 'Rate for Dinner' });
+    fireEvent.change(field, { target: { value: '70' } });
+
+    expect(screen.getByText('£70 takes the event over its ceiling.')).toBeTruthy();
+    expect(
+      screen.getByText(
+        'If everyone comes, it would be £9,310 against £9,000. You can still save it.',
+      ),
+    ).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Save' }).getAttribute('aria-disabled')).not.toBe(
+      'true',
+    );
+
+    fireEvent.change(field, { target: { value: '60' } });
+    expect(screen.queryByText('£60 takes the event over its ceiling.')).toBeNull();
   });
 });

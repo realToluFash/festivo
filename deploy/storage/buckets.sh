@@ -7,6 +7,7 @@ set -eu
 
 : "${STORAGE_WEB_ORIGIN:?the production web app's origin, such as https://app.soirely.com}"
 case "$STORAGE_WEB_ORIGIN" in
+  https://*[!A-Za-z0-9.:-]* | https://) echo "STORAGE_WEB_ORIGIN must be one https origin with no wildcard or path: $STORAGE_WEB_ORIGIN" >&2; exit 1 ;;
   https://*) ;;
   *) echo "STORAGE_WEB_ORIGIN must be one https origin, never * or null: $STORAGE_WEB_ORIGIN" >&2; exit 1 ;;
 esac

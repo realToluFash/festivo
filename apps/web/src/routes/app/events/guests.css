@@ -535,6 +535,7 @@
   border-radius: var(--radiusPill);
   font: 600 15px/1 var(--fontFamily);
   white-space: nowrap;
+  text-decoration: none;
 }
 
 .gs-pill.is-primary {

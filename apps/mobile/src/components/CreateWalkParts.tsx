@@ -249,12 +249,24 @@ export function WalkButton({
   );
 }
 
-/** A refusal in the help's place: the alert mark and main's words, said at once and again with each `answer`. */
-export function Refusal({ words, size, answer }: { words: string; size: number; answer: unknown }) {
-  useReadOut(words, { interrupts: true, answer });
+/** A refusal in the help's place: the alert mark and main's words, said at once and again with each `answer`; not `announce`d, it is plain text, read with the field it describes. */
+export function Refusal({
+  words,
+  size,
+  answer,
+  announce = true,
+  testID,
+}: {
+  words: string;
+  size: number;
+  answer: unknown;
+  announce?: boolean;
+  testID?: string;
+}) {
+  useReadOut(announce ? words : null, { interrupts: true, answer });
 
   return (
-    <View style={styles.refusal} {...hidden}>
+    <View style={styles.refusal} {...hidden} testID={testID}>
       <View style={styles.refusalMark}>
         <Glyph name="alert" size={15} ink={tokens.colorBroken} weight={2.2} />
       </View>

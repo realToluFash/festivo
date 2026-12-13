@@ -132,6 +132,44 @@ describe('a card step', () => {
   });
 });
 
+describe('a dialog’s buttons (sc-136204)', () => {
+  it('wrap a long name inside the button, centred, and a fitted pair’s verb only once stacked', () => {
+    const css = readFileSync(join(import.meta.dirname, 'SettingsParts.css'), 'utf8');
+    const rule =
+      /^\.desk-ask-pair:not\(\.is-fit\) > \.desk-text,\n\.desk-ask-pair > \.desk-text\.desk-ask-keep \{([^}]*)\}/mu.exec(
+        css,
+      )?.[1] ?? '';
+
+    expect(rule).toContain('min-width: 0;');
+    expect(rule).toContain('text-align: center;');
+    expect(rule).toContain('white-space: normal;');
+    expect(rule).toContain('overflow-wrap: anywhere;');
+  });
+
+  it('centre a stacked fitted verb’s wrapped lines inside its button', () => {
+    const css = readFileSync(join(import.meta.dirname, 'SettingsParts.css'), 'utf8');
+    const rule =
+      /^\.desk-ask-pair\.is-fit\.is-stacked \.desk-text \{([^}]*)\}/mu.exec(css)?.[1] ?? '';
+
+    expect(rule).toContain('text-align: center;');
+    expect(rule).toContain('white-space: normal;');
+    expect(rule).toContain('overflow-wrap: anywhere;');
+  });
+
+  it('keep the way back’s longest word whole, up to half the row, so neither button breaks letter by letter', () => {
+    const css = readFileSync(join(import.meta.dirname, 'SettingsParts.css'), 'utf8');
+    const rule =
+      /^\.desk-ask-pair:not\(\.is-fit\) > \.desk-text\.desk-ask-keep \{([^}]*)\}/mu.exec(
+        css,
+      )?.[1] ?? '';
+
+    expect(rule).toContain('flex-direction: column;');
+    expect(rule).toContain('min-width: auto;');
+    expect(rule).toContain('max-width: 50%;');
+    expect(rule).toContain('overflow-wrap: break-word;');
+  });
+});
+
 describe('p6 on a summary card (sc-77292)', () => {
   type Line = { top: number; bottom: number; right: number };
 

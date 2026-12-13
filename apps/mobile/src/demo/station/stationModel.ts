@@ -262,7 +262,7 @@ export function trayReading(s: StationState, tray: Tray): string {
       .join(', '),
   );
   return [
-    `${tray.label}, ${hereLine(tray, s.station ?? 'pass').replaceAll(' · ', ', ')}`,
+    `${tray.label}${tray.paused ? ', paused' : ''}, ${hereLine(tray, s.station ?? 'pass').replaceAll(' · ', ', ')}`,
     flagged.length > 0 ? `Flagged: ${flagged.join('; ')}` : '',
     `From your left: ${plates.join('; ')}`,
   ]
@@ -270,20 +270,38 @@ export function trayReading(s: StationState, tray: Tray): string {
     .join('. ');
 }
 
+/** A paused tray goes back under Heading here, so its disher doesn't wait for it; the Pass has no Heading here, so there it goes after the trays not paused (sc-34107). */
+function backToHeading(tray: Tray, st: StationId): boolean {
+  return tray.paused && showsHeading(st);
+}
+
 export function hereTrays(s: StationState): readonly Tray[] {
   const st = s.station;
   if (st == null) return [];
   return s.trays
-    .filter((t) => hereSince(t, st) != null && stillHere(t, st))
+    .filter((t) => hereSince(t, st) != null && !backToHeading(t, st) && stillHere(t, st))
     .slice()
-    .sort((a, b) => (hereSince(a, st) ?? 0) - (hereSince(b, st) ?? 0));
+    .sort(
+      (a, b) =>
+        Number(a.paused) - Number(b.paused) || (hereSince(a, st) ?? 0) - (hereSince(b, st) ?? 0),
+    );
+}
+
+/** The top tray is framed, the one to work first, while another is here and it isn't paused; it reads Arrived first only when no tray here came earlier, which a paused one under it can (sc-34107). */
+export function topOfHere(s: StationState): { id: string; arrivedFirst: boolean } | null {
+  const st = s.station;
+  const trays = hereTrays(s);
+  const top = trays[0];
+  if (st == null || top == null || top.paused || trays.length < 2) return null;
+  const since = hereSince(top, st) ?? 0;
+  return { id: top.id, arrivedFirst: trays.every((t) => (hereSince(t, st) ?? 0) >= since) };
 }
 
 export function headingTrays(s: StationState): readonly Tray[] {
   const st = s.station;
   if (st == null) return [];
   return s.trays
-    .filter((t) => hereSince(t, st) == null && stillHere(t, st))
+    .filter((t) => (hereSince(t, st) == null || backToHeading(t, st)) && stillHere(t, st))
     .slice()
     .sort((a, b) => a.startedAt - b.startedAt);
 }

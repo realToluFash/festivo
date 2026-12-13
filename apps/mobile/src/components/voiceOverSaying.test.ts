@@ -8,6 +8,8 @@ const native = vi.hoisted(() => ({
   finished: null as ((event: { announcement: string; success: boolean }) => void) | null,
 }));
 
+vi.mock('../../modules/screen-reader-focus/index.ts', () => ({ screenReaderFocusModule: null }));
+
 vi.mock('react-native', () => ({
   Platform: native.platform,
   AccessibilityInfo: {

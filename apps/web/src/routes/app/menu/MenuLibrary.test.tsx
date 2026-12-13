@@ -308,7 +308,7 @@ describe('the Menu library (sc-3901)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add dish' }));
     type('Name', 'Ofada stew');
     fireEvent.click(screen.getByLabelText('Celery'));
-    type('Amount', '12,50');
+    type('Amount', '3.500,50');
     const currency = screen.getByLabelText<HTMLSelectElement>('Currency');
     expect(currency.selectedOptions[0]?.textContent).toBe('NGN');
     fireEvent.change(currency, { target: { value: 'GBP' } });

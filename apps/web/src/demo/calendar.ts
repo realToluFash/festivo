@@ -90,8 +90,10 @@ export function listedOf(events: readonly SampleEvent[], now: Date): Listed[] {
   }));
 }
 
-/** An event opens its page; a milestone its action's link, or else its event's All dates. */
+/** An event opens its page; a milestone its action's link, or else its event's All dates; a consultation its enquiry. */
 export function itemLink(item: CalItem): string {
+  if (item.kind === 'consultation') return `/demo/enquiries/${item.consultation.enquiryId}`;
+
   return item.kind === 'event'
     ? `/demo/events/${item.event.id}`
     : (item.milestone.action?.link ?? `/demo/events/${item.event.id}/dates`);

@@ -116,16 +116,55 @@ final class SeatingPresenceTest extends ApiTestCase
     {
         $table = $this->addTable();
 
-        $this->as($this->owner, 'PUT', $this->chosen(), ['chosen' => ['kind' => 'table', 'id' => $table]]);
+        $answer = $this->as($this->owner, 'PUT', $this->chosen(), ['chosen' => ['kind' => 'table', 'id' => $table]]);
 
-        self::assertSame(204, $this->statusCode());
+        self::assertSame(200, $this->statusCode());
         $update = Iter\last(self::service(RecordingHub::class)->published) ?? self::fail('nothing published');
         self::assertSame(['events/' . $this->eventId . '/seating/choices'], $update->getTopics());
         self::assertTrue($update->isPrivate());
         self::assertSame(
-            ['userId' => $this->owner->getId()->toRfc4122(), 'chosen' => ['kind' => 'table', 'id' => $table, 'chair' => null]],
+            ['userId' => $this->owner->getId()->toRfc4122(), 'chosen' => ['kind' => 'table', 'id' => $table, 'chair' => null], 'since' => $answer['since'] ?? null],
             Json\decode($update->getData()),
         );
+        self::assertEqualsWithDelta(\time(), $this->instant($answer['since'] ?? null)->getTimestamp(), 5);
+    }
+
+    #[Test]
+    public function aChoiceToldAgainKeepsWhenItWasFirstMadeSoColleaguesKeepTheOrderPeopleChoseIn(): void
+    {
+        $table = $this->addTable();
+        $first = $this->as($this->owner, 'PUT', $this->chosen(), ['chosen' => ['kind' => 'table', 'id' => $table]]);
+        $since = Type\string()->coerce($first['since'] ?? null);
+
+        $again = $this->as($this->owner, 'PUT', $this->chosen(), ['chosen' => ['kind' => 'table', 'id' => $table], 'since' => $since]);
+
+        self::assertSame(200, $this->statusCode());
+        self::assertSame($since, $again['since'] ?? null);
+        self::assertSame($since, $this->lastChoice()['since']);
+    }
+
+    #[Test]
+    public function aSinceStillToComeIsToldAsNow(): void
+    {
+        $table = $this->addTable();
+
+        $answer = $this->as($this->owner, 'PUT', $this->chosen(), ['chosen' => ['kind' => 'table', 'id' => $table], 'since' => '2999-01-01T00:00:00.000+00:00']);
+
+        self::assertSame(200, $this->statusCode());
+        self::assertEqualsWithDelta(\time(), $this->instant($answer['since'] ?? null)->getTimestamp(), 5);
+        self::assertSame($answer['since'] ?? null, $this->lastChoice()['since']);
+    }
+
+    #[Test]
+    public function aSinceThatIsNotAnInstantIsRefusedAndToldToNobody(): void
+    {
+        $table = $this->addTable();
+        $before = Iter\count(self::service(RecordingHub::class)->published);
+
+        $this->as($this->owner, 'PUT', $this->chosen(), ['chosen' => ['kind' => 'table', 'id' => $table], 'since' => 'yesterday']);
+
+        self::assertSame(422, $this->statusCode());
+        self::assertCount($before, self::service(RecordingHub::class)->published);
     }
 
     #[Test]
@@ -135,17 +174,29 @@ final class SeatingPresenceTest extends ApiTestCase
 
         $this->as($this->owner, 'PUT', $this->chosen(), ['chosen' => ['kind' => 'table', 'id' => $table, 'chair' => 1]]);
 
-        self::assertSame(204, $this->statusCode());
+        self::assertSame(200, $this->statusCode());
         self::assertSame(['kind' => 'table', 'id' => $table, 'chair' => 1], $this->lastChoice()['chosen']);
+    }
+
+    #[Test]
+    public function oneOfARowsSeatsIsToldAsThatSeat(): void
+    {
+        $row = Type\string()->coerce($this->as($this->owner, 'POST', $this->plan() . '/rows')['rowId'] ?? null);
+
+        $this->as($this->owner, 'PUT', $this->chosen(), ['chosen' => ['kind' => 'row', 'id' => $row, 'chair' => 3]]);
+
+        self::assertSame(200, $this->statusCode());
+        self::assertSame(['kind' => 'row', 'id' => $row, 'chair' => 3], $this->lastChoice()['chosen']);
     }
 
     #[Test]
     public function clearingAChoiceIsToldAsNothingChosen(): void
     {
-        $this->as($this->owner, 'PUT', $this->chosen(), ['chosen' => null]);
+        $answer = $this->as($this->owner, 'PUT', $this->chosen(), ['chosen' => null, 'since' => '2026-12-08T17:00:00.000+00:00']);
 
-        self::assertSame(204, $this->statusCode());
-        self::assertSame(['userId' => $this->owner->getId()->toRfc4122(), 'chosen' => null], $this->lastChoice());
+        self::assertSame(200, $this->statusCode());
+        self::assertSame(['since' => null], $answer);
+        self::assertSame(['userId' => $this->owner->getId()->toRfc4122(), 'chosen' => null, 'since' => null], $this->lastChoice());
     }
 
     #[Test]
@@ -200,6 +251,20 @@ final class SeatingPresenceTest extends ApiTestCase
 
         foreach ([0, 99] as $chair) {
             $this->as($this->owner, 'PUT', $this->chosen(), ['chosen' => ['kind' => 'table', 'id' => $table, 'chair' => $chair]]);
+            self::assertSame(404, $this->statusCode(), (string) $chair);
+        }
+
+        self::assertCount($before, self::service(RecordingHub::class)->published);
+    }
+
+    #[Test]
+    public function aSeatPastTheRowsSeatsIsNotFound(): void
+    {
+        $row = Type\string()->coerce($this->as($this->owner, 'POST', $this->plan() . '/rows')['rowId'] ?? null);
+        $before = Iter\count(self::service(RecordingHub::class)->published);
+
+        foreach ([0, 99] as $chair) {
+            $this->as($this->owner, 'PUT', $this->chosen(), ['chosen' => ['kind' => 'row', 'id' => $row, 'chair' => $chair]]);
             self::assertSame(404, $this->statusCode(), (string) $chair);
         }
 
@@ -282,6 +347,11 @@ final class SeatingPresenceTest extends ApiTestCase
     private function lastChoice(): array
     {
         return Type\dict(Type\string(), Type\mixed())->coerce(Json\decode(Iter\last($this->publishedChoices()) ?? self::fail('nothing chosen')));
+    }
+
+    private function instant(mixed $written): DateTimeImmutable
+    {
+        return DateTimeImmutable::createFromFormat(\DATE_RFC3339_EXTENDED, Type\string()->coerce($written)) ?: self::fail('not an instant');
     }
 
     private function addTable(): string

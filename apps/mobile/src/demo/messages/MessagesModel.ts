@@ -87,9 +87,46 @@ import {
   stampOf,
 } from './NoticeStates.ts';
 import { sayNotice } from './NoticeWords.ts';
+import {
+  type Audience,
+  type Book,
+  BOOK,
+  type ToState,
+  type ToView,
+  type Unloaded,
+  type Refusal as ToRefusal,
+  TO_STATES,
+  baseOf as toBaseOf,
+  chipWords,
+  chosenAudience,
+  type Reached,
+  resolvedOf,
+  isToState,
+  refusalOf as toRefusalOf,
+  toStartOf,
+} from './ToAudience.ts';
+import { idOf } from './ToSample.ts';
 import { reasonPerson } from './ReasonsSample.ts';
+import {
+  SOIRELY_STOP_STATES,
+  STOP_AT,
+  STOP_SEEN,
+  STOP_UNSEEN,
+  type SoirelyStop,
+  type SoirelyStopState,
+  isSoirelyStopState,
+  onConfirmPress,
+  onSendPress,
+  refusedNow,
+} from './SoirelyStop.ts';
 import { SMS_STATES, smsStart } from './Sms.ts';
 import { BELL_STATES } from './BellStates.ts';
+import {
+  BEFORE_CASE,
+  BEFORE_SENT_STATES,
+  type BeforeCase,
+  isBeforeSentState,
+} from './BeforeSent.ts';
 import {
   HELD_STATES,
   type HeldAfterSend,
@@ -223,12 +260,15 @@ export const MESSAGES_STATES = [
   'nobodyDue',
   ...REASON_STATES,
   ...TELL_KINDS,
+  ...TO_STATES,
   'notLoaded',
   'automaticSent',
   'automaticSentOpen',
   'automaticSentLoading',
   'automaticSentBoth',
+  ...BEFORE_SENT_STATES,
   'checkNoTicks',
+  ...SOIRELY_STOP_STATES,
   'checkWaiting',
   'checkOffline',
   'checkRefused',
@@ -237,6 +277,9 @@ export const MESSAGES_STATES = [
   ...BELL_STATES,
   ...HELD_STATES,
   ...NOT_CANCELLED_STATES,
+  'invitedNote',
+  'invitedPlain',
+  'invitedLoading',
 ] as const;
 
 export type MessagesState = (typeof MESSAGES_STATES)[number];
@@ -313,6 +356,8 @@ export interface Draft {
   paused?: boolean;
   /** sc-3963: Soirely cancelled it because its event finished first. */
   finished?: boolean;
+  /** sc-156159: Soirely cancelled it when the organisation's messages were stopped. */
+  caught?: boolean;
   /** The To choices that match nobody in this sample. */
   zero: readonly ToGroup[];
   /** The fields over their limit at the last Send, kept until each is short enough. */
@@ -323,6 +368,12 @@ export interface Draft {
   going?: 'waiting' | 'offline' | 'refused';
   /** sc-134137: seconds until Soirely answers the press, or a Cancel on its way while the countdown holds. */
   answerIn?: number;
+  /** sc-31556: To as the web's Who gets it; absent, or All guests, Coming and Hasn't replied as picked, it sends by `to` as before. */
+  audience?: Audience | undefined;
+  /** sc-31556: Send or Done refused for its audience, said beside To or above Send's row. */
+  toRefused?: ToRefusal | undefined;
+  /** sc-31556: the event's saved audiences as this message last saw them, so its chip names the one picked. */
+  book?: Book | undefined;
 }
 
 export type NotCancelled = 'offline' | 'retry' | 'went';
@@ -456,9 +507,60 @@ export interface Messages {
   autoSentLoading?: boolean;
   /** sc-112821: the day's Reminders to answer went by email and by SMS, each guest on their invitation's channels. */
   autoBoth?: boolean;
+  /** sc-152467: the invitation sent from the web's composer with the hosts' note, with no words to fill it in, or while its words load. */
+  inviteAs?: 'note' | 'plain' | 'loading';
+  /** sc-4329: the day's Before you come in its place, and how its SMS and WhatsApp went. */
+  autoBefore?: BeforeCase;
   /** sc-3932: what waits for credits, and the WhatsApp messages the send just held. */
   held?: HeldState;
   heldAfterSend?: HeldAfterSend | undefined;
+  /** sc-31556: the event's saved audiences and groups, and how To opens. */
+  book?: Book;
+  toView?: ToView;
+  toOffline?: boolean;
+  toUnloaded?: readonly Unloaded[];
+  toAddresses?: boolean;
+  soirelyStop?: SoirelyStop;
+  /** Where Soirely's stop last refused a Send: the composer, a guest's answer box, Tell guests, or Who it reached's Resend or one person's send. */
+  stopRefusedIn?: StopRefusedIn;
+}
+
+export type StopRefusedIn = GuestKey | 'composer' | 'resend' | 'tell' | `person.${PersonKey}`;
+
+/** Who it reached's sends (sc-156159): a stop refuses each where it was pressed, and nothing is sent or spent. */
+function stopRefused(m: Messages, where: StopRefusedIn, press = onConfirmPress): Messages | null {
+  if (m.soirelyStop == null || press(m.soirelyStop) !== 'refuse') return null;
+
+  return refusedBy(m, m.soirelyStop, where);
+}
+
+/** A scheduled message is still waiting while it is open in Edit (`was`) or in Send now's check (`at`), as well as at rest. */
+function stillWaiting(draft: Draft): boolean {
+  return (
+    draft.step === 'scheduled' || draft.was != null || (draft.step === 'check' && draft.at != null)
+  );
+}
+
+/** A refusal tells the page of the stop, and the stop has already cancelled every message still waiting. */
+function refusedBy(m: Messages, stop: SoirelyStop, where: StopRefusedIn): Messages {
+  const caught = (draft: Draft): Draft =>
+    stillWaiting(draft) ? { ...draft, ...CAUGHT, was: null } : draft;
+
+  return {
+    ...m,
+    draft: m.draft == null ? m.draft : caught(m.draft),
+    kept: m.kept.map((one) => ({ ...one, draft: caught(one.draft) })),
+    soirelyStop: refusedNow(stop),
+    stopRefusedIn: where,
+  };
+}
+
+/** The refusal stays where Send was pressed, so it goes once another conversation or draft opens; the notice stays. */
+function unrefused(m: Messages): Messages {
+  if (m.stopRefusedIn == null) return m;
+  const { stopRefusedIn: _gone, ...rest } = m;
+
+  return rest;
 }
 
 export function blankDraft(): Draft {
@@ -496,7 +598,29 @@ export function overOf(draft: Draft): LongField[] {
 }
 
 export function matchesNobody(draft: Draft): boolean {
-  return draft.zero.includes(draft.to);
+  return !isRich(draft) && draft.zero.includes(draft.to);
+}
+
+export function isRich(draft: Pick<Draft, 'audience' | 'book'>): boolean {
+  return draft.audience != null && toBaseOf(draft.audience, draft.book ?? BOOK) == null;
+}
+
+export function bookOf(m: Pick<Messages, 'book'>): Book {
+  return m.book ?? BOOK;
+}
+
+/** To's chip for a draft: the web's words for a rich audience, else the app's as before. */
+export function draftChip(draft: Draft): string {
+  return draft.audience != null && isRich(draft)
+    ? chipWords(draft.audience, draft.book ?? BOOK)
+    : toChip(draft.to, draft.zero);
+}
+
+/** To's words in a draft's row: the chip's words for a rich audience, else the group's. */
+export function toWordsOf(draft: Draft): string {
+  return draft.audience != null && isRich(draft)
+    ? chipWords(draft.audience, draft.book ?? BOOK)
+    : TO_WORD[draft.to];
 }
 
 export function sampleDraft(step: Step = 'write'): Draft {
@@ -568,7 +692,6 @@ const BASE: Messages = {
 const ALL_CHANNELS = { email: true, sms: true, wa: true };
 
 const DRAFTED: Partial<Record<MessagesState, Draft>> = {
-  to: sampleDraft('write'),
   write: sampleDraft('write'),
   preview: sampleDraft('preview'),
   check: sampleDraft('check'),
@@ -664,6 +787,30 @@ function scheduledStart(change: Partial<Draft>): Messages {
   return { ...BASE, kept: [], thread, draft: { ...draft, ...change }, open: { kind: 'draft' } };
 }
 
+const CAUGHT: Partial<Draft> = {
+  step: 'cancelled',
+  cancelledAt: STOP_AT.time,
+  time: STOP_AT.time,
+  cancelledBy: SOIRELY,
+  caught: true,
+};
+
+function soirelyStopStart(state: SoirelyStopState, wide: boolean): Messages {
+  const seen = { sample: 'stopCaught', soirelyStop: STOP_SEEN } as const;
+  const kept = [{ ...SCHED, draft: { ...SCHED.draft, ...CAUGHT } }];
+
+  switch (state) {
+    case 'messagesStopped':
+      return { ...startOf('write', wide), ...seen, kept };
+    case 'messagesStoppedAtSend':
+      return { ...startOf('write', wide), soirelyStop: STOP_UNSEEN };
+    case 'messagesStoppedCaught':
+      return { ...BASE, ...seen, kept, open: { kind: 'reached', of: 'parking' } };
+    case 'messagesStoppedWhole':
+      return { ...scheduledStart(CAUGHT), ...seen, open: wide ? { kind: 'draft' } : null };
+  }
+}
+
 /** Where a `?state=` opens; `wide` is the iPad, where a conversation stays open beside the list. */
 const START_ROW: ChangeRow = {
   what: [W.newStartTime],
@@ -719,13 +866,39 @@ function notCancelledStart(
   };
 }
 
+/** sc-31556: writing to many with To open on its state, as the web's Who gets it seeds it. */
+function toMessagesStart(state: ToState): Messages {
+  const start = toStartOf(state);
+
+  return {
+    ...BASE,
+    open: { kind: 'draft' },
+    picking: start.open,
+    thread: NEW_THREAD,
+    draft: {
+      ...sampleDraft('write'),
+      to: toBaseOf(start.audience, start.book) ?? 'coming',
+      audience: start.audience,
+      toRefused: start.refused ?? undefined,
+      book: start.book,
+    },
+    book: start.book,
+    toView: start.view,
+    toOffline: start.offline,
+    toUnloaded: start.unloaded,
+    toAddresses: start.addresses,
+  };
+}
+
 export function startOf(state: MessagesState | null, wide: boolean): Messages {
+  if (isToState(state)) return toMessagesStart(state);
+  if (isSoirelyStopState(state)) return soirelyStopStart(state, wide);
   const drafted = state == null ? undefined : DRAFTED[state];
   if (drafted != null)
     return {
       ...BASE,
       open: { kind: 'draft' },
-      picking: state === 'to',
+      picking: false,
       when: state === 'later',
       thread: NEW_THREAD,
       draft: drafted,
@@ -748,6 +921,13 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
     return {
       ...scheduledStart({ ...SCHEDULED_AS.scheduledEdit, body: TYPED_EDIT }),
       refusedSave: refused,
+    };
+  if (isBeforeSentState(state))
+    return {
+      ...BASE,
+      autoSent: true,
+      autoBefore: BEFORE_CASE[state],
+      open: { kind: 'many', key: 'auto' },
     };
   if (isHeldState(state))
     return {
@@ -943,6 +1123,12 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
       return { ...BASE, untold: true, open: wide ? ines : null };
     case 'invited':
       return { ...BASE, open: { kind: 'many', key: 'invite' } };
+    case 'invitedNote':
+      return { ...BASE, open: { kind: 'many', key: 'invite' }, inviteAs: 'note' };
+    case 'invitedPlain':
+      return { ...BASE, open: { kind: 'many', key: 'invite' }, inviteAs: 'plain' };
+    case 'invitedLoading':
+      return { ...BASE, open: { kind: 'many', key: 'invite' }, inviteAs: 'loading' };
     case 'bell':
     case 'bellPush':
     case 'bellLoading':
@@ -1009,11 +1195,15 @@ export type Action =
   | { type: 'open'; open: Open }
   | { type: 'back' }
   | { type: 'loadAgain' }
-  | { type: 'newMessage' }
+  | { type: 'newMessage'; leaveOnItsWay?: boolean }
+  | { type: 'remind'; name: string }
   | { type: 'followUp'; base: ManyKey | null }
   | { type: 'openThread'; id: string }
   | { type: 'picking'; open: boolean }
   | { type: 'chooseTo'; to: ToGroup }
+  | { type: 'audience'; audience: Audience }
+  | { type: 'book'; book: Book }
+  | { type: 'refuseTo'; refusal: ToRefusal }
   | { type: 'channel'; key: ChannelKey }
   | { type: 'subject'; text: string }
   | { type: 'body'; text: string }
@@ -1270,9 +1460,9 @@ function back(open: Open): Open {
 export function reduce(m: Messages, action: Action): Messages {
   switch (action.type) {
     case 'open':
-      return m.forbidden ? m : opened(m, action.open);
+      return m.forbidden ? m : unrefused(opened(m, action.open));
     case 'back':
-      return opened(m, back(m.open));
+      return unrefused(opened(m, back(m.open)));
     case 'newMessage': {
       if (readsOnly(m)) return m;
       const draft = m.draft;
@@ -1280,22 +1470,63 @@ export function reduce(m: Messages, action: Action): Messages {
         m.thread?.base == null &&
         draft != null &&
         draft.at == null &&
-        (writing(draft) || onItsWay(draft));
+        (writing(draft) || onItsWay(draft)) &&
+        !(action.leaveOnItsWay === true && onItsWay(draft));
       const next = keep ? m : fresh(m, null, 'all');
 
-      return { ...next, open: { kind: 'draft' }, picking: false };
+      return unrefused({ ...next, open: { kind: 'draft' }, picking: false });
+    }
+    case 'remind': {
+      if (readsOnly(m)) return m;
+      const opened: Messages = unrefused({
+        ...fresh(m, null, 'all'),
+        open: { kind: 'draft' },
+        picking: false,
+      });
+      const id = idOf(action.name);
+
+      return reduce(opened, {
+        type: 'audience',
+        audience: chosenAudience(id === '' ? [] : [id]),
+      });
     }
     case 'followUp':
-      return readsOnly(m) ? m : followedUp(m, action.base);
+      return readsOnly(m) ? m : unrefused(followedUp(m, action.base));
     case 'openThread': {
       const next = m.thread?.id === action.id ? m : activate(m, (kept) => kept.id === action.id);
 
-      return { ...next, open: { kind: 'draft' }, picking: false };
+      return unrefused({ ...next, open: { kind: 'draft' }, picking: false });
     }
     case 'picking':
       return { ...m, picking: action.open };
+    case 'audience':
+      return withDraft(m, (draft) => {
+        const base = toBaseOf(action.audience, bookOf(m));
+
+        return {
+          ...draft,
+          audience: action.audience,
+          to: base ?? draft.to,
+          toRefused: undefined,
+        };
+      });
+    case 'book':
+      return { ...withDraft(m, (draft) => ({ ...draft, book: action.book })), book: action.book };
+    case 'refuseTo':
+      return {
+        ...withDraft(m, (draft) => ({ ...draft, toRefused: action.refusal })),
+        picking: false,
+      };
     case 'chooseTo': {
-      const next = { ...withDraft(m, (draft) => ({ ...draft, to: action.to })), picking: false };
+      const next = {
+        ...withDraft(m, (draft) => ({
+          ...draft,
+          to: action.to,
+          audience: undefined,
+          toRefused: undefined,
+        })),
+        picking: false,
+      };
       if (m.preview?.nobodyLeft == null) return next;
       const { preview: _gone, ...rest } = next;
 
@@ -1311,9 +1542,13 @@ export function reduce(m: Messages, action: Action): Messages {
             },
       );
     case 'subject':
-      return withDraft(m, (draft) => stillOver({ ...draft, subject: action.text }));
+      return m.draft != null && answering(m.draft)
+        ? m
+        : withDraft(m, (draft) => stillOver({ ...draft, subject: action.text }));
     case 'body':
-      return withDraft(m, (draft) => stillOver({ ...draft, body: action.text, cancelled: false }));
+      return m.draft != null && answering(m.draft)
+        ? m
+        : withDraft(m, (draft) => stillOver({ ...draft, body: action.text, cancelled: false }));
     case 'preview':
       return m.preview?.nobodyLeft == null && m.draft != null && !matchesNobody(m.draft)
         ? stepped(m, ['write'], 'preview')
@@ -1327,14 +1562,16 @@ export function reduce(m: Messages, action: Action): Messages {
     }
     case 'send': {
       const draft = m.draft;
-      if (
-        m.closed != null ||
-        readsOnly(m) ||
-        draft == null ||
-        !canSend(draft) ||
-        matchesNobody(draft)
-      )
-        return m;
+      if (m.closed != null || readsOnly(m) || draft == null || !canSend(draft)) return m;
+      if (m.soirelyStop != null && onSendPress(m.soirelyStop) === 'refuse')
+        return refusedBy(
+          { ...stepped(m, ['preview'], 'write'), picking: false },
+          m.soirelyStop,
+          'composer',
+        );
+      if (matchesNobody(draft)) return m;
+      const toRefused = toRefusalOf(draft.audience, bookOf(m).groups);
+      if (toRefused != null) return { ...m, picking: false, draft: { ...draft, toRefused } };
       const over = overOf(draft);
       if (over.length > 0) return { ...m, draft: { ...draft, step: 'write', over } };
 
@@ -1346,6 +1583,16 @@ export function reduce(m: Messages, action: Action): Messages {
       );
     case 'confirm': {
       if (m.draft?.step !== 'check' || answering(m.draft)) return m;
+      if (m.soirelyStop != null && onConfirmPress(m.soirelyStop) === 'refuse')
+        return refusedBy(
+          withDraft(m, (draft) =>
+            draft.at != null
+              ? { ...answered(draft), ...CAUGHT }
+              : { ...answered(draft), step: 'write' },
+          ),
+          m.soirelyStop,
+          'composer',
+        );
 
       return withDraft(unsaidAll(m), (draft) =>
         draft.step === 'check' && !answering(draft)
@@ -1378,6 +1625,16 @@ export function reduce(m: Messages, action: Action): Messages {
     case 'when':
       return { ...m, when: action.open };
     case 'schedule':
+      if (
+        m.draft?.step === 'check' &&
+        m.soirelyStop != null &&
+        onConfirmPress(m.soirelyStop) === 'refuse'
+      )
+        return refusedBy(
+          { ...withDraft(m, (draft) => ({ ...answered(draft), step: 'write' })), when: false },
+          m.soirelyStop,
+          'composer',
+        );
       return {
         ...withDraft(m, (draft) => ({
           ...draft,
@@ -1423,6 +1680,8 @@ export function reduce(m: Messages, action: Action): Messages {
       return { ...m, matched: action.name, matching: false };
     case 'answer': {
       if (m.closed != null || readsOnly(m)) return m;
+      if (m.soirelyStop != null && onConfirmPress(m.soirelyStop) === 'refuse')
+        return refusedBy(m, m.soirelyStop, action.key);
       const by = tellingBy(m, action.key);
       const kase = caseFor(m, action.key);
       const block = kase?.blocks?.[by];
@@ -1464,14 +1723,22 @@ export function reduce(m: Messages, action: Action): Messages {
     case 'markWaiting':
       return { ...m, done: m.done.filter((key) => key !== action.key) };
     case 'telling':
-      return { ...m, telling: action.open };
+      return { ...unrefused(m), telling: action.open };
     case 'offerTell':
-      return { ...m, telling: true, change: action.change };
+      return { ...unrefused(m), telling: true, change: action.change };
     case 'notNow':
-      return { ...m, telling: false, untold: true, tell: RUN };
+      return { ...unrefused(m), telling: false, untold: true, tell: RUN };
     case 'tellSent':
     case 'tellAllTold':
-      return { ...m, telling: false, untold: false, tell: RUN, changeRow: rowOf(m.change) };
+      return (
+        stopRefused(m, 'tell') ?? {
+          ...m,
+          telling: false,
+          untold: false,
+          tell: RUN,
+          changeRow: rowOf(m.change),
+        }
+      );
     case 'tellRun':
       return { ...m, tell: action.run };
     case 'dismissUntold':
@@ -1491,6 +1758,8 @@ export function reduce(m: Messages, action: Action): Messages {
       };
     case 'sendAgain': {
       if (m.closed != null || readsOnly(m)) return m;
+      const refused = stopRefused(m, `person.${action.key}`);
+      if (refused != null) return refused;
       const at = personAt(reachedOf(m), action.key);
 
       return {
@@ -1507,6 +1776,8 @@ export function reduce(m: Messages, action: Action): Messages {
     case 'sendBySms': {
       const mobile = reasonPerson(action.key)?.mobile;
       if (m.closed != null || mobile == null) return m;
+      const refused = stopRefused(m, `person.${action.key}`);
+      if (refused != null) return refused;
       const at = personAt(reachedOf(m), action.key);
 
       return {
@@ -1536,10 +1807,17 @@ export function reduce(m: Messages, action: Action): Messages {
       return { ...m, filter: action.filter, filtering: false };
     case 'filtering':
       return { ...m, filtering: action.open };
-    case 'resending':
+    case 'resending': {
+      const refused = action.open ? stopRefused(m, 'resend', onSendPress) : null;
+      if (refused != null) return refused;
       return { ...m, resending: action.open && m.closed == null && !readsOnly(m) };
-    case 'resent':
+    }
+    case 'resent': {
+      const refused = stopRefused(m, 'resend');
+      if (refused != null)
+        return { ...refused, resending: false, open: { kind: 'reached', of: reachedOf(m) } };
       return { ...m, resending: false };
+    }
     case 'bell':
       return { ...m, bell: action.open };
     case 'allRead':
@@ -1758,6 +2036,7 @@ export function countOf(to: ToGroup, zero: readonly ToGroup[] = []): number {
 
 /** Each phone is told once: with WhatsApp ticked, those who agreed to it leave SMS (sc-3954, pm #36950). */
 export function checkOf(draft: Draft): Check {
+  if (draft.audience != null && isRich(draft)) return richCheckOf(draft, draft.audience);
   const figures = matchesNobody(draft)
     ? { count: 0, email: 0, sms: 0, wa: 0, cantTell: 0 }
     : TO_FIGURES[draft.to];
@@ -1790,6 +2069,95 @@ export function checkOf(draft: Draft): Check {
 }
 
 /** At 0 credits the check keeps its reach lines under the chips, as the web's does (sc-126757). */
+/** WhatsApp's agreed numbers among the sample's guests, by name, so a rich audience counts them where they fall (sc-31556). */
+const AGREED_WHATSAPP: Partial<Record<PersonKey, string>> = {
+  lucia: 'Lucía Ortega',
+  kwame: 'Kwame Mensah',
+};
+
+function richWhatsApp(people: readonly Reached[]): WhatsAppReach {
+  const names = new Set(people.map((one) => one.name));
+  const keys = (Object.keys(AGREED_WHATSAPP) as PersonKey[]).filter((key) =>
+    names.has(AGREED_WHATSAPP[key] ?? ''),
+  );
+  const mobiles = people.filter((one) => one.mobile).length;
+
+  return {
+    reaches: keys.length,
+    of: people.length,
+    noMobile: people.length - mobiles,
+    stopped: 0,
+    notAgreed: mobiles - keys.length,
+    credits: whatsAppCreditsFor(keys),
+  };
+}
+
+function reachLine(reaches: string, cant: readonly string[]): string {
+  return [
+    reaches,
+    ...(cant.length > 0
+      ? [listFormat('en-US', { style: 'long', type: 'conjunction' }).format(cant)]
+      : []),
+  ].join(' · ');
+}
+
+export function reachLines(draft: Draft): { sms: string; wa: string; instead: string | null } {
+  if (draft.audience == null || !isRich(draft))
+    return { sms: smsLine(draft.to), wa: whatsAppLine(draft.to), instead: insteadOf(draft) };
+  const people = resolvedOf(draft.audience, draft.book ?? BOOK);
+  const wa = richWhatsApp(people);
+  const mobiles = people.length - wa.noMobile;
+
+  return {
+    sms: reachLine(
+      say.smsReaches(mobiles, people.length),
+      wa.noMobile > 0 ? [say.noMobile(wa.noMobile)] : [],
+    ),
+    wa: reachLine(say.whatsAppReaches(wa.reaches, people.length), [
+      ...(wa.noMobile > 0 ? [say.noMobile(wa.noMobile)] : []),
+      ...(wa.notAgreed > 0 ? [say.notAgreedWhatsApp(wa.notAgreed)] : []),
+    ]),
+    instead:
+      draft.channels.sms && draft.channels.wa && wa.reaches > 0
+        ? say.insteadOfSms(wa.reaches)
+        : null,
+  };
+}
+
+function richCheckOf(draft: Draft, audience: Audience): Check {
+  const people = resolvedOf(audience, draft.book ?? BOOK);
+  const wa = richWhatsApp(people);
+  const ticked = (['email', 'sms', 'wa'] as const).filter((key) => draft.channels[key]);
+  const mobiles = people.filter((one) => one.mobile).length;
+  const counts = {
+    email: people.filter((one) => one.email).length,
+    sms: draft.channels.wa ? mobiles - wa.reaches : mobiles,
+    wa: wa.reaches,
+  };
+  const neither = people.filter((one) => !one.email && !one.mobile);
+  const textOnly = draft.channels.sms ? [] : people.filter((one) => one.mobile && !one.email);
+  const untold = ticked.length === 0 ? [] : [...textOnly, ...neither];
+  const credits = (draft.channels.sms ? counts.sms : 0) + (draft.channels.wa ? wa.credits : 0);
+  const lines = reachLines(draft);
+
+  return {
+    count: people.length,
+    told: ticked.map((key) => ({ key, count: counts[key] })),
+    cantTell: untold.length,
+    smsOff: ticked.length === 0 ? 0 : textOnly.length,
+    names: untold
+      .slice(0, 2)
+      .map((one) => `${one.name} · ${W.noEmail}${one.mobile ? '' : ` · ${W.noPhone}`}`),
+    seeAll: untold.length > 2,
+    credits,
+    after: formatCount(BALANCE - credits),
+    whatsApp: draft.channels.wa,
+    ...(draft.channels.sms ? { smsReach: lines.sms } : {}),
+    ...(draft.channels.wa ? { reach: lines.wa } : {}),
+    ...(lines.instead == null ? {} : { instead: lines.instead }),
+  };
+}
+
 export function shownCheckOf(draft: Draft, waiting: WaitsCheck | null): Check {
   return { ...checkOf(draft), ...waiting?.check };
 }
@@ -1812,6 +2180,28 @@ export function resultOf(draft: Draft): {
     soFar: draft.soFar ?? Math.round(check.count * 0.4),
     seen: draft.seen,
   };
+}
+
+/** Under the last message while Soirely sends it, a follow-up's as much as a new one's (sc-161763); never once it reads as sent. */
+export function queuedLine(draft: Draft, last: boolean): string | null {
+  return last && draft.step === 'sending' ? say.queued(resultOf(draft).count) : null;
+}
+
+export type UnderLine =
+  | { kind: 'sending' }
+  | { kind: 'queued'; text: string }
+  | { kind: 'notCancelled'; line: NotCancelled };
+
+/** The lines under a sent message's bubble, in the order drawn: sending, then queued, then not cancelled (sc-161763's Design section). */
+export function linesUnder(draft: Draft, last: boolean): UnderLine[] {
+  const queued = queuedLine(draft, last);
+  const lines: UnderLine[] = [];
+  if (draft.step === 'sending') lines.push({ kind: 'sending' });
+  if (queued != null) lines.push({ kind: 'queued', text: queued });
+  if (draft.notCancelled != null && ['countdown', 'sending', 'sent'].includes(draft.step))
+    lines.push({ kind: 'notCancelled', line: draft.notCancelled });
+
+  return lines;
 }
 
 /** The countdown is said only at 10, 5 and 0, never every second (WCAG 2.2 SC 4.1.3); at 0 it says the message is queued. */
@@ -1857,6 +2247,15 @@ export function rowDay(date: string, time: string, locale = 'en-US'): string {
     : wallDate(date, locale, { month: 'short', day: 'numeric' });
 }
 
+/** sc-160355: a New message's row has no time while it is still being written; the countdown is the first step with one. */
+export function draftRowTime(draft: Draft | undefined, locale = 'en-US'): string {
+  if (draft?.outcome === 'nobody' && draft.at != null) return rowDay(draft.at.date, '', locale);
+  if (draft?.caught === true) return rowDay(STOP_AT.date, '', locale);
+  if (draft == null || isScheduled(draft) || draft.outcome === 'tooLate' || writing(draft))
+    return '';
+  return draft.time || NOW;
+}
+
 export function justNow(locale = 'en-US'): string {
   return new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(0, 'second');
 }
@@ -1873,7 +2272,7 @@ export function draftLine(draft: Draft, thread: Thread | null = null, locale = '
     return say.cancelledRow(draft.cancelledBy ?? READER, draft.cancelledAt ?? CANCELLED_AT);
   if (draft.outcome === 'nobody') return sayNobody.row(draft.at?.time ?? '');
   if (draft.at != null)
-    return `${say.toGroup(TO_WORD[draft.to])} · ${say.dayTime(dayWords(draft.at.date, locale), draft.at.time)}`;
+    return `${say.toGroup(toWordsOf(draft))} · ${say.dayTime(dayWords(draft.at.date, locale), draft.at.time)}`;
   const line = (() => {
     switch (draft.step) {
       case 'countdown':
@@ -1885,7 +2284,7 @@ export function draftLine(draft: Draft, thread: Thread | null = null, locale = '
       case 'failed':
         return W.nothingWasSent;
       default:
-        return say.notSentYet(TO_WORD[draft.to]);
+        return say.notSentYet(toWordsOf(draft));
     }
   })();
 

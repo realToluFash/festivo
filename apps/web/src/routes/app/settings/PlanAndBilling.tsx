@@ -148,6 +148,8 @@ function BillingDesk({
   const [packNotOpened, setPackNotOpened] = useState(false);
   const [onAccount, setOnAccount] = useState<number | null>(null);
   const usageHead = useRef<HTMLSpanElement>(null);
+  const creditsHead = useRef<HTMLSpanElement>(null);
+  const [creditsRetried, setCreditsRetried] = useState(0);
   const live = useRef(true);
   const { layers, covered, setHost } = useDeskLayers();
 
@@ -171,9 +173,11 @@ function BillingDesk({
           (error: unknown) => {
             if (!live.current) return;
             if (error instanceof ApiError && error.status === 403) setForbidden(true);
-            // A figure on screen stays when a later read fails; only a card with none says it did not load.
+            // A figure on screen stays when a later read fails; only a card with none says it did not load. Credits is the exception: a balance never stands beside a list that did not load with it (sc-99054).
             setCards((before) =>
-              before[card].kind === 'loaded' ? before : { ...before, [card]: { kind: 'failed' } },
+              before[card].kind === 'loaded' && card !== 'credits'
+                ? before
+                : { ...before, [card]: { kind: 'failed' } },
             );
             settled();
           },
@@ -193,6 +197,7 @@ function BillingDesk({
   useEffect(() => fetchCards(KEYS), [fetchCards]);
 
   const refreshCredits = useCallback(() => fetchCards(['credits']), [fetchCards]);
+  const refreshAll = useCallback(() => fetchCards(KEYS), [fetchCards]);
 
   useEffect(() => {
     const back = () => load(KEYS);
@@ -207,6 +212,11 @@ function BillingDesk({
     () => fetchCards(['usage', 'credits']),
     () => fetchCards(['usage', 'credits']),
   );
+
+  // Try again on Credits says Refreshing… in the title row and puts focus on the card's heading.
+  useEffect(() => {
+    if (creditsRetried > 0) creditsHead.current?.focus();
+  }, [creditsRetried]);
 
   const usageLoaded = cards.usage.kind === 'loaded';
   useEffect(() => {
@@ -245,7 +255,13 @@ function BillingDesk({
   const first = !shown && KEYS.some((card) => cards[card].kind === 'loading');
   const nothing = KEYS.every((card) => cards[card].kind === 'failed');
   const failure = (card: CardKey) => (
-    <Failed words={t(`planAndBilling.didNotLoad.${card}`)} onRetry={() => load([card])} />
+    <Failed
+      words={t(`planAndBilling.didNotLoad.${card}`)}
+      onRetry={() => {
+        load([card]);
+        if (card === 'credits') setCreditsRetried((count) => count + 1);
+      }}
+    />
   );
 
   return (
@@ -330,10 +346,17 @@ function BillingDesk({
                 account={cards.method.kind === 'loaded' ? cards.method.value : null}
                 locale={locale}
                 onCount={setOnAccount}
+                onAlone={refreshAll}
               />
 
               <section className="desk-block pb-card" aria-labelledby="pb-credits">
-                <Head title={<span id="pb-credits">{t('planAndBilling.credits')}</span>} />
+                <Head
+                  title={
+                    <span id="pb-credits" ref={creditsHead} tabIndex={-1}>
+                      {t('planAndBilling.credits')}
+                    </span>
+                  }
+                />
                 {cards.credits.kind === 'failed' && failure('credits')}
                 {cards.credits.kind === 'loaded' && (
                   <>
@@ -341,6 +364,7 @@ function BillingDesk({
                     <CreditsCard
                       organisationId={organisation.id}
                       organisation={organisation.name}
+                      country={organisation.countryCode}
                       sharedBy={onAccount ?? cards.credits.value.organisations}
                       credits={cards.credits.value}
                       manages={manages}
@@ -358,7 +382,11 @@ function BillingDesk({
                   {manages &&
                     cards.method.kind === 'loaded' &&
                     cards.method.value.paymentMethod != null &&
-                    !(cards.plan.kind === 'loaded' && cards.plan.value.invoiced) &&
+                    !(
+                      cards.plan.kind === 'loaded' &&
+                      (cards.plan.value.invoiced || cards.plan.value.awaitsTerm)
+                    ) &&
+                    !(cards.plan.kind === 'loaded' && cards.plan.value.trial) &&
                     !(
                       cards.plan.kind === 'loaded' &&
                       cards.plan.value.plan === 'free' &&
@@ -433,21 +461,25 @@ function PlanCard({
           ? t('planAndBilling.compare.downgraded')
           : null
         : t('planAndBilling.notSold')
-      : contract
+      : plan.trial
         ? renews == null
           ? null
-          : t('planAndBilling.contractUntil', { date: renews })
-        : plan.price == null || renews == null
-          ? null
-          : t(plan.interval === 'year' ? 'planAndBilling.yearly' : 'planAndBilling.monthly', {
-              price: money(plan.price.amount, plan.price.currency, locale),
-              date: renews,
-            });
+          : t('planAndBilling.trial.ends', { date: renews })
+        : contract
+          ? renews == null || plan.awaitsTerm
+            ? null
+            : t('planAndBilling.contractUntil', { date: renews })
+          : plan.price == null || renews == null
+            ? null
+            : t(plan.interval === 'year' ? 'planAndBilling.yearly' : 'planAndBilling.monthly', {
+                price: money(plan.price.amount, plan.price.currency, locale),
+                date: renews,
+              });
 
   const statusPill = status != null && (
-    <span className="pb-status">
-      {status.shape === 'lock' ? (
-        <Glyph name="lock" size={13} weight={2.4} />
+    <span className={status.shape === 'hourglass' ? 'pb-status is-trial' : 'pb-status'}>
+      {status.shape === 'lock' || status.shape === 'hourglass' ? (
+        <Glyph name={status.shape} size={13} weight={2.4} />
       ) : (
         <span className="pb-diamond" aria-hidden="true" />
       )}
@@ -490,6 +522,7 @@ function PlanCard({
         {statusPill}
       </div>
       {line != null && <OnCard>{line}</OnCard>}
+      {plan.trial && <OnCard>{t('planAndBilling.trial.after')}</OnCard>}
       <PlanSteps
         plan={plan}
         organisationId={organisationId}
@@ -505,7 +538,7 @@ function PlanCard({
 function statusOf(
   plan: BillingPlan,
   t: TFunction,
-): { shape: 'diamond' | 'lock'; word: string } | null {
+): { shape: 'diamond' | 'lock' | 'hourglass'; word: string } | null {
   if (plan.status === 'read_only')
     return { shape: 'lock', word: t('planAndBilling.status.readOnly') };
   if (plan.status === 'past_due')
@@ -513,6 +546,7 @@ function statusOf(
       shape: 'diamond',
       word: plan.invoiced ? t('planAndBilling.status.overdue') : t('planAndBilling.status.failed'),
     };
+  if (plan.trial) return { shape: 'hourglass', word: t('planAndBilling.status.trial') };
 
   return null;
 }
@@ -536,6 +570,16 @@ function UsageRow({ row }: { row: Row }) {
           {line}
         </span>
       ))}
+      {row.parts != null && row.parts.length > 0 && (
+        <ul className="pb-parts">
+          {row.parts.map((part) => (
+            <li key={part.key} className="pb-part">
+              <span className="pb-part-name">{part.name}</span>
+              <span className="pb-part-count">{part.count}</span>
+            </li>
+          ))}
+        </ul>
+      )}
       {row.meter != null && (
         <span className={row.over == null ? 'pb-meter' : 'pb-meter is-over'} aria-hidden="true">
           <span className={`pb-fill w${String(fillStep(row.meter.used, row.meter.of))}`} />
@@ -591,7 +635,7 @@ function MethodLines({ account, plan }: { account: BillingAccount; plan: Billing
   const { t } = useTranslation();
   const method = account.paymentMethod;
 
-  if (plan?.invoiced === true)
+  if (plan?.invoiced === true || plan?.awaitsTerm === true)
     return (
       <>
         <p className="desk-line is-ink">{t('planAndBilling.invoice')}</p>
@@ -600,6 +644,8 @@ function MethodLines({ account, plan }: { account: BillingAccount; plan: Billing
     );
   if (plan?.plan === 'free' && !plan.sold)
     return <p className="desk-line">{t('planAndBilling.freeNeedsNone')}</p>;
+  if (plan?.trial === true)
+    return <p className="desk-line">{t('planAndBilling.trial.needsNone')}</p>;
   if (method == null) return <p className="desk-line">{t('planAndBilling.noMethod')}</p>;
 
   const brand = method.brand == null ? undefined : BRANDS[method.brand];

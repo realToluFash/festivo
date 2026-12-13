@@ -67,6 +67,7 @@ export function ExportButton({
         <CappedWholeWords
           size={13.5}
           weight="semibold"
+          line={1.3}
           style={[styles.secondary, styles.offlineWords]}
         >
           {t('guestExport.needsConnection')}
@@ -452,7 +453,7 @@ const styles = StyleSheet.create({
     gap: tokens.spaceXs,
   },
   offlinePhone: { maxWidth: 132 },
-  offlineWords: { flexShrink: 1, lineHeight: 13.5 * 1.3 },
+  offlineWords: { flexShrink: 1 },
   head: {
     minHeight: tokens.sizeHit,
     flexDirection: 'row',

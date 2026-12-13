@@ -62,6 +62,7 @@ export const R = {
   verify: 'Verify',
   verifying: 'Verifying…',
   textInstead: 'Text it to me instead',
+  textFailed: 'The text could not be sent. Try again in a moment.',
   sendNew: 'Send a new code',
   wrongWhatsApp:
     'That code does not match. Check the newest WhatsApp message from Soirely and try again.',
@@ -180,6 +181,8 @@ export type Step =
       resend: number;
       busy: Busy;
       wrongs: number;
+      /** "Text it to me instead" did not get through: its note stays until the next tap (sc-146027). */
+      textFailed?: boolean;
     }
   | { kind: 'in'; name: string; checks: boolean; held: boolean; notOn?: NotOn }
   /** After the right phone code, the number's account is a member of an organisation that signs in with Google or Apple only (sc-94849). */

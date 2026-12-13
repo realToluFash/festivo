@@ -14,7 +14,7 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
 final class RenderServiceTest extends TestCase
 {
     #[Test]
-    public function aPrintIsGivenUpAfterTwentyFourSecondsInAllNotOnlyAfterTwentyFourSilent(): void
+    public function aPrintIsGivenUpAfterTwentyTwoSecondsInAllNotOnlyAfterTwentyTwoSilent(): void
     {
         $asked = [];
         $client = new MockHttpClient(static function (string $method, string $url, array $options) use (&$asked): ResponseInterface {
@@ -25,7 +25,7 @@ final class RenderServiceTest extends TestCase
 
         new RenderService($client, 'http://render:8000')->make('<html lang="en"><title>Table lists</title></html>');
 
-        self::assertSame(24.0, $asked['max_duration'] ?? null);
-        self::assertSame(24.0, $asked['timeout'] ?? null);
+        self::assertSame(22.0, $asked['max_duration'] ?? null);
+        self::assertSame(22.0, $asked['timeout'] ?? null);
     }
 }

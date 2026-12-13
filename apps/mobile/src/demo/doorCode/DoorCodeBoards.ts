@@ -78,6 +78,14 @@ const JOINING: Record<RedeemState, readonly [string, string]> = {
   'code-expired': ['Joining · an expired code', 'Send a new code'],
   'code-exhausted': ['Joining · too many wrong tries', 'Send a new code'],
   'code-failed': ['Joining · it did not go', 'No connection; nothing lost'],
+  'code-text-fails': [
+    'Joining · texting it does not go',
+    'Tap Text it to me instead: the text could not be sent (sc-146027)',
+  ],
+  'code-text-failed': [
+    'Joining · texting it did not go',
+    'The note under the buttons, until the next tap texts it (sc-146027)',
+  ],
   'used-up': ['Joining · used up after the phone code', 'Once sc-4235 is built'],
   'event-keys': [
     'Joining · the keys up on Your name',

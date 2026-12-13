@@ -118,7 +118,7 @@ export function useStationRowItem(event: OrganisationEvent) {
 }
 
 /** It arrives once the read answers, over motionBase; at once under Reduce motion. */
-function FadeIn({ children }: { children: ReactNode }) {
+export function FadeIn({ children }: { children: ReactNode }) {
   const reduced = useReducedMotion();
   const [shown] = useState(() => new Animated.Value(reduced ? 1 : 0));
 

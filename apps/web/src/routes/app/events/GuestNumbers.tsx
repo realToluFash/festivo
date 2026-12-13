@@ -40,7 +40,13 @@ const OPENS: Record<(typeof ROWS)[number]['key'], string> = {
 };
 
 /** Overview's guest numbers (sc-3786), sc-99's for the event: rows that each open the guests they count, then those not yet invited. */
-export function GuestNumbers({ event }: { event: OrganisationEvent }) {
+export function GuestNumbers({
+  event,
+  beside,
+}: {
+  event: OrganisationEvent;
+  beside: <T>(read: Promise<T>) => Promise<T>;
+}) {
   const { t, i18n } = useTranslation();
   const figure = numberFormat(i18n.language);
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
@@ -51,7 +57,7 @@ export function GuestNumbers({ event }: { event: OrganisationEvent }) {
   useEffect(() => {
     let current = true;
 
-    keptLoad(keptKeys.headcount(event.id), api.headcount(event.id)).then(
+    keptLoad(keptKeys.headcount(event.id), beside(api.headcount(event.id))).then(
       (headcount) => current && setLoad({ kind: 'loaded', counts: headcount.counts }),
       () => current && setLoad((was) => (was.kind === 'loaded' ? was : { kind: 'failed' })),
     );
@@ -59,7 +65,7 @@ export function GuestNumbers({ event }: { event: OrganisationEvent }) {
     return () => {
       current = false;
     };
-  }, [event.id, attempt, answeredAgain]);
+  }, [beside, event.id, attempt, answeredAgain]);
 
   useHubTopics(
     [realtimeTopic('EventHeadcount', event.id), realtimeTopic('EventCheckIn', event.id)],

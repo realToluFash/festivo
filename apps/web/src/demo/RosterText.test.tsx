@@ -49,8 +49,8 @@ describe('texting staff links on the web roster (sc-77904)', () => {
     await open('smsOn');
     press('Text the link: Tolu Bello');
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText(/This text uses 62 credits\./)).toBeTruthy();
-    expect(within(dialog).getByText(/Credits after sending: 1,438\./)).toBeTruthy();
+    expect(within(dialog).getByText(/This text uses 9 credits\./)).toBeTruthy();
+    expect(within(dialog).getByText(/Credits after sending: 1,491\./)).toBeTruthy();
     expect(within(dialog).getByRole('button', { name: 'Cancel' })).toBeTruthy();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Text the link' }));
     await wait(ISSUE_MS);
@@ -120,8 +120,8 @@ describe('texting staff links on the web roster (sc-77904)', () => {
     await open('smsOn');
     press('Text links to 5');
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText(/Texts use 310 credits\./)).toBeTruthy();
-    expect(within(dialog).getByText(/Credits after sending: 1,190\./)).toBeTruthy();
+    expect(within(dialog).getByText(/Texts use 45 credits\./)).toBeTruthy();
+    expect(within(dialog).getByText(/Credits after sending: 1,455\./)).toBeTruthy();
     expect(within(dialog).getByText('1 has no mobile number.')).toBeTruthy();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Text links to 5' }));
     await wait(ISSUE_MS);
@@ -144,6 +144,14 @@ describe('texting staff links on the web roster (sc-77904)', () => {
     expect(
       within(dialog).getByText('Texts to 5 people wait until 09:00, their time.'),
     ).toBeTruthy();
+  });
+
+  it('shows sc-3946’s wait line for one text, with its clock', async () => {
+    await open('textCheckQuiet');
+    const dialog = await screen.findByRole('dialog');
+    const line = within(dialog).getByText('The text to 1 person waits until 09:00, their time.');
+    expect(line.classList.contains('mg-sms-wait')).toBe(true);
+    expect(line.querySelector('svg')).not.toBeNull();
   });
 
   it('counts no mobile number after Text links to 1, as its check did', async () => {
@@ -191,7 +199,7 @@ describe('the result after Text links to {n}', () => {
   it('sends what the credits cover and holds the rest, then counts nobody owed', () => {
     const entries = sample();
     const ids = entries.filter(owed).map((one) => one.id);
-    const pressed = textSome(entries, ids, texting({ credits: 150 }));
+    const pressed = textSome(entries, ids, texting({ credits: 20 }));
     expect(pressed.result.sending).toBe(2);
     expect(pressed.result.held).toBe(ids.length - 2);
     expect(bulkCheck(pressed.entries, texting({ credits: pressed.credits })).n).toBe(0);
@@ -199,12 +207,12 @@ describe('the result after Text links to {n}', () => {
 
   it('prices each text by its own number’s country, never the event’s', () => {
     const tolu = sample().find((one) => one.id === 'tolu') as Entry;
-    const london = { ...tolu, mobile: '+447400123456' };
-    expect(creditsOf(tolu)).toBe(62);
-    expect(creditsOf(london)).toBe(9);
-    expect(checkOf([tolu, london], [], texting({ credits: 70 }))).toMatchObject({
+    const lagos = { ...tolu, mobile: '+2348031110007' };
+    expect(creditsOf(tolu)).toBe(9);
+    expect(creditsOf(lagos)).toBe(62);
+    expect(checkOf([tolu, lagos], [], texting({ credits: 70 }))).toMatchObject({
       afford: 1,
-      uses: 62,
+      uses: 9,
       wait: 1,
     });
   });

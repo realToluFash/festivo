@@ -23,11 +23,14 @@ import {
   type Ask,
   type Bar,
   type Doc,
+  type FileKind,
   type ListTab,
   NO_FIELDS,
   type Pop,
+  type Seat,
   type Seating,
   type Sheet,
+  type Snapshot,
   type Tab,
   type ViewName,
   SHAPE_CHOICES,
@@ -36,6 +39,7 @@ import {
   isTable,
   itemOf,
   length as shown,
+  listed,
   leastUsed,
   nextRowLabel,
   nextSeatName,
@@ -47,10 +51,19 @@ import {
   sameName,
   sectionOf,
 } from './SeatingModel.ts';
+import { type Mark, markedOn, seatedOn, unseatedOn } from '../assistant/seatProposal.ts';
+import { type LayoutAction, layoutAct } from './SeatingLayouts.ts';
 import type { Chair, ColourName, Item, Kind, Party } from './SeatingSample.ts';
 import { W, say } from './SeatingWords.ts';
 
+/** sc-147449: the assistant's proposal, held with the conversation above the areas, drawn on the plan and seated from the card. */
+export type AssistAction =
+  | { type: 'assistMarks'; marks: readonly Mark[] }
+  | { type: 'assistSeat'; marks: readonly Mark[] }
+  | { type: 'assistUnseat'; marks: readonly Mark[]; parties: readonly Party[] };
+
 export type Action =
+  | AssistAction
   | { type: 'laid'; w: number; h: number; pad: Pad }
   | { type: 'view'; view: View }
   | { type: 'fit' }
@@ -90,6 +103,7 @@ export type Action =
   | { type: 'openStart' }
   | { type: 'startDraft'; key: 'name' | 'width' | 'length'; text: string }
   | { type: 'startPlan' }
+  | LayoutAction
   | { type: 'pick'; id: string }
   | { type: 'cancelPick' }
   | { type: 'seatAt'; id: string; chair?: number }
@@ -109,17 +123,30 @@ export type Action =
   | { type: 'notYet' }
   | { type: 'clearSearch' }
   | { type: 'paper'; paper: 'A4' | 'Letter' }
-  | { type: 'printDoc'; doc: Doc }
+  | { type: 'printDoc'; doc: Doc; as?: FileKind }
   | { type: 'printed' }
   | { type: 'retry' }
   | { type: 'loaded' }
   | { type: 'refresh' }
   | { type: 'refreshed' }
+  | { type: 'online' }
+  | { type: 'offline' }
+  | { type: 'arrive' }
   | { type: 'tryAgain' }
   | { type: 'dismissBar' }
-  | { type: 'fromGuest'; pick: string; seated: boolean };
+  | { type: 'fromGuest'; pick: string; seated: boolean }
+  | { type: 'closeGuest' };
 
-const TIMERS = new Set<Action['type']>(['saved', 'printed', 'loaded', 'refreshed', 'laid']);
+const TIMERS = new Set<Action['type']>([
+  'saved',
+  'printed',
+  'loaded',
+  'refreshed',
+  'laid',
+  'online',
+  'offline',
+  'arrive',
+]);
 const LOOKS = new Set<Action['type']>([
   ...TIMERS,
   'view',
@@ -143,23 +170,98 @@ const LOOKS = new Set<Action['type']>([
   'dismissBar',
 ]);
 
+/** Offline, a form stays open with what was typed in it, and nothing in it is sent (ux, 12 Dec 2026, #154413). */
+const WRITES = new Set<Action['type']>([
+  'confirm',
+  'roomDraft',
+  'roomApply',
+  'sectionName',
+  'sectionColour',
+  'sectionAdd',
+  'sectionApply',
+  'openStart',
+  'startDraft',
+  'startPlan',
+  'openLayouts',
+  'useLayout',
+  'layoutsRetry',
+  'apply',
+  'choose',
+  'startPlacing',
+]);
+
+/** Offline, the plan itself never changes: a seat, a table or an Undo a drop interrupts saves nothing (lead, PR #6271). */
+const planMoved = (m: Seating, next: Seating): boolean =>
+  next.items !== m.items ||
+  next.tray !== m.tray ||
+  next.room !== m.room ||
+  next.sections !== m.sections;
+
+/** The card's Accept and Undo reach the plan as a colleague's seat does, so they land offline only if the card let them, which it does not (sc-147449). */
+function assisted(m: Seating, a: AssistAction): Seating {
+  if (a.type === 'assistMarks') {
+    const items = markedOn(m.items, a.marks);
+    return items.every((it, at) => it === m.items[at]) ? m : { ...m, items };
+  }
+  const plan =
+    a.type === 'assistSeat'
+      ? seatedOn({ items: m.items, tray: m.tray }, a.marks)
+      : unseatedOn({ items: m.items, tray: m.tray }, a.marks, a.parties);
+  return { ...m, items: plan.items, tray: plan.tray };
+}
+
 /** A deep link holds its moment (Saving…, Preparing…) until the first thing the person does; Undo lasts until the next thing they do. */
 export function reduce(m: Seating, a: Action): Seating {
-  const next = act(TIMERS.has(a.type) ? m : { ...m, held: false }, a);
+  if (a.type === 'assistMarks' || a.type === 'assistSeat' || a.type === 'assistUnseat')
+    return assisted(m, a);
+  if (m.offline && WRITES.has(a.type)) return m;
+  const next = stillListed(m, act(TIMERS.has(a.type) ? m : { ...m, held: false }, a));
+  if (m.offline && planMoved(m, next)) return m;
   if (LOOKS.has(a.type) || a.type === 'undo' || next.undo !== m.undo || m.undo == null) return next;
   return { ...next, undo: null, bar: next.bar?.undo === true ? null : next.bar };
+}
+
+/** The tab's empty line, as the place a screen reader goes when the last row leaves it. */
+export const LIST_EMPTY = 'empty';
+
+/** An open row that leaves the List (another tab, deleted, or no longer matching its tab) closes, and none opens in its place (sc-138425). */
+function stillListed(was: Seating, m: Seating): Seating {
+  const shown = listed(m.items, m.listTab);
+  if (m.listOpen == null || shown.some((it) => it.id === m.listOpen)) return m;
+  const closed = { ...m, listOpen: null, chair: m.view === 'List' ? null : m.chair };
+  if (m.view !== 'List' || m.listTab !== was.listTab) return closed;
+  const to = focusAfter(listed(was.items, was.listTab), shown, m.listOpen);
+  return { ...closed, listFocus: { to, n: (m.listFocus?.n ?? 0) + 1 } };
+}
+
+/** The next row on the tab, or the one before when the row was last, or the tab's empty line (WCAG 2.2 §2.4.3). */
+function focusAfter(before: readonly Item[], shown: readonly Item[], gone: string): string {
+  const still = new Set(shown.map((it) => it.id));
+  const at = before.findIndex((it) => it.id === gone);
+  const after = before.slice(at + 1).find((it) => still.has(it.id));
+  const earlier = before
+    .slice(0, Math.max(at, 0))
+    .reverse()
+    .find((it) => still.has(it.id));
+  return after?.id ?? earlier?.id ?? LIST_EMPTY;
+}
+
+/** Closing Move to… from an open List row leaves the chair chosen (pm, 8 Dec, #138456). */
+function closesListMove(m: Seating, next: Seating['sheet']): boolean {
+  return next == null && m.sheet?.kind === 'move' && m.view === 'List' && m.listOpen === m.sheet.id;
 }
 
 function serial(m: Seating, prefix: string): [string, Seating] {
   return [`${prefix}-${m.serial}`, { ...m, serial: m.serial + 1 }];
 }
 
+/** A change that saves leaves no earlier refusal on screen: that refusal changed nothing (ux, 10 Dec 2026). */
 function saving(m: Seating): Seating {
-  return { ...m, save: 'saving' };
+  return { ...m, save: 'saving', bar: m.bar?.kind === 'amber' ? null : m.bar };
 }
 
 function snapshot(m: Seating): Seating['undo'] {
-  return { items: m.items, tray: m.tray };
+  return { items: m.items, tray: m.tray, notYet: m.notYet };
 }
 
 function patch(m: Seating, id: string, change: (it: Item) => Item): Seating {
@@ -217,8 +319,20 @@ function choose(m0: Seating, id: string, tab: Tab = 'Arrange'): Seating {
   };
 }
 
-function personBack(who: string, id: string): Party {
-  return { id, lead: who, plus: 0, group: '', reply: null, companions: [] };
+function personBack(who: string, id: string, reply: Party['reply'] = null): Party {
+  return { id, lead: who, plus: 0, group: '', reply, companions: [] };
+}
+
+/** Those who leave their chairs go back where their reply lists them: Coming to the tray, the undecided to Also show's list. */
+function waiting(m: Seating, back: readonly Party[]): Pick<Seating, 'tray' | 'notYet'> {
+  return {
+    tray: [...m.tray, ...back.filter((p) => p.reply == null)],
+    notYet: [...m.notYet, ...back.filter((p) => p.reply != null)],
+  };
+}
+
+function sitting(who: string | null, reply: Party['reply']): Chair {
+  return reply == null ? { state: 'taken', who } : { state: 'taken', who, reply };
 }
 
 function namesOf(party: Party): string[] {
@@ -245,16 +359,18 @@ function placeParty(m: Seating, party: Party, id: string, chairs: number[]): Sea
         ]
       : [];
   const tray = m.tray.flatMap((p) => (p.id === party.id ? rest : [p]));
+  const notYet = m.notYet.flatMap((p) => (p.id === party.id ? rest : [p]));
   return {
     ...counted,
     items: patch(m, id, (it) => ({
       ...it,
       chairs: it.chairs.map((c, i) => {
         const k = chairs.indexOf(i);
-        return k < 0 ? c : { state: 'taken', who: seatedNames[k] ?? null };
+        return k < 0 ? c : sitting(seatedNames[k] ?? null, party.reply);
       }),
     })).items,
     tray,
+    notYet,
     picked: null,
   };
 }
@@ -275,7 +391,7 @@ function vacate(m: Seating, to: Chair = { state: 'empty', who: null }): Seating 
 function seatAt(m: Seating, id: string, at?: number): Seating {
   const party = partyOf(m, m.picked);
   const it = itemOf(m, id);
-  if (party == null || it == null) return m;
+  if (party == null || it == null || m.offline) return m;
   const size = partySize(party);
   const room = free(it);
   if (room <= 0)
@@ -305,6 +421,24 @@ function seatAt(m: Seating, id: string, at?: number): Seating {
   };
 }
 
+/** A colleague's seat lands on the plan as it is now and on the plan Undo returns to, so your own changes, Undo and pick survive it (sc-5034). */
+function landed(m: Seating, theirs: Seat): Seating {
+  const on = (plan: Snapshot): Snapshot => {
+    if (!plan.tray.some((p) => p.id === theirs.party)) return plan;
+    const done = seatAt({ ...m, ...plan, picked: theirs.party }, theirs.at);
+    return { items: done.items, tray: done.tray, notYet: done.notYet };
+  };
+  const now = on(m);
+  const pickGone = m.picked === theirs.party && now.tray !== m.tray;
+  return {
+    ...m,
+    ...now,
+    undo: m.undo == null ? null : on(m.undo),
+    incoming: null,
+    ...(pickGone ? { picked: null, lit: [], bar: null } : {}),
+  };
+}
+
 function seatJust(m: Seating, id: string): Seating {
   const party = partyOf(m, m.picked);
   const it = itemOf(m, id);
@@ -316,8 +450,10 @@ function seatJust(m: Seating, id: string): Seating {
 function swapDo(m: Seating, id: string, chair: number): Seating {
   const party = partyOf(m, m.picked);
   const it = itemOf(m, id);
-  const who = it?.chairs[chair]?.who;
-  if (party == null || it == null || who == null || isPickedChair(m, id, chair)) return m;
+  const there = it?.chairs[chair];
+  const who = there?.who;
+  if (party == null || it == null || there == null || who == null || isPickedChair(m, id, chair))
+    return m;
   const cleared = patch({ ...m, undo: snapshot(m) }, id, (one) => ({
     ...one,
     chairs: one.chairs.map((c, i) => (i === chair ? { state: 'empty', who: null } : c)),
@@ -325,8 +461,8 @@ function swapDo(m: Seating, id: string, chair: number): Seating {
   const [backId, counted] = serial(cleared, 'back');
   const swapped =
     seatOfPick(m.picked) == null
-      ? { ...counted, tray: [...counted.tray, personBack(who, backId)] }
-      : vacate(counted, { state: 'taken', who });
+      ? { ...counted, ...waiting(counted, [personBack(who, backId, there.reply ?? null)]) }
+      : vacate(counted, sitting(who, there.reply ?? null));
   const placed = placeParty(swapped, party, id, [chair]);
   return { ...placed, lit: [id], pop: null, ask: null, bar: seatedBar(party, it.name, 1, false) };
 }
@@ -334,10 +470,10 @@ function swapDo(m: Seating, id: string, chair: number): Seating {
 function unseatChairs(m: Seating, id: string, which: (c: Chair, i: number) => boolean): Seating {
   const it = itemOf(m, id);
   if (it == null) return m;
-  const going = it.chairs.flatMap((c, i) =>
-    which(c, i) && c.state === 'taken' ? [c.who ?? W.taken] : [],
+  const going = it.chairs.filter((c, i) => which(c, i) && c.state === 'taken');
+  const back = going.map((c, k) =>
+    personBack(c.who ?? W.taken, `back-${m.serial + k}`, c.reply ?? null),
   );
-  const back = going.map((who, k) => personBack(who, `back-${m.serial + k}`));
   return {
     ...patch({ ...m, serial: m.serial + going.length }, id, (one) => ({
       ...one,
@@ -345,15 +481,16 @@ function unseatChairs(m: Seating, id: string, which: (c: Chair, i: number) => bo
         which(c, i) && c.state === 'taken' ? { state: 'empty', who: null } : c,
       ),
     })),
-    tray: [...m.tray, ...back],
+    ...waiting(m, back),
   };
 }
 
 function moveTo(m: Seating, id: string, chair: number, to: string): Seating {
   const it = itemOf(m, id);
   const dest = itemOf(m, to);
-  const who = it?.chairs[chair]?.who;
-  if (it == null || dest == null || who == null || free(dest) <= 0) return m;
+  const was = it?.chairs[chair];
+  const who = was?.who;
+  if (it == null || dest == null || was == null || who == null || free(dest) <= 0) return m;
   const target = firstEmpty(dest, 1)[0] ?? 0;
   const out = patch({ ...m, undo: snapshot(m) }, id, (one) => ({
     ...one,
@@ -362,7 +499,7 @@ function moveTo(m: Seating, id: string, chair: number, to: string): Seating {
   return {
     ...patch(out, to, (one) => ({
       ...one,
-      chairs: one.chairs.map((c, i) => (i === target ? { state: 'taken', who } : c)),
+      chairs: one.chairs.map((c, i) => (i === target ? sitting(who, was.reply ?? null) : c)),
     })),
     sheet: null,
     chair: null,
@@ -491,7 +628,7 @@ function parseFeet(text: string): number | null {
 function applyField(m: Seating, key: string): Seating {
   const it = itemOf(m, m.chosen);
   const text = m.fields.drafts[key];
-  if (it == null || text == null) return m;
+  if (it == null || text == null || m.offline) return m;
   const done = (change: Partial<Item>, extra: Partial<Seating['fields']> = {}) => {
     const next = patch(cleared(m, key), it.id, (one) => ({ ...one, ...change }));
     const now = itemOf(next, it.id) ?? it;
@@ -707,6 +844,19 @@ function applyRoom(m: Seating): Seating {
   return saving({ ...m, room, roomDraft: { ...d, error: null }, outside: [], wallAt: null });
 }
 
+/** The connection drops: whatever is open stays open, with what was typed in it, and nothing is sent (ux, 12 Dec 2026, #154413); placing stops, its bar gone under the offline one, and Add table's menu closes with its button off. */
+function wentOff(m: Seating): Seating {
+  return {
+    ...m,
+    offline: true,
+    goingOff: false,
+    people: [],
+    placing: null,
+    pop: m.pop?.kind === 'addMenu' ? null : m.pop,
+    bar: { kind: 'white', words: W.changesNeedConnection, glyph: 'offline' },
+  };
+}
+
 function startPlan(m: Seating): Seating {
   const s = m.start;
   const width = readRoom(s.width, 'width', m.units);
@@ -768,16 +918,16 @@ function confirm(m: Seating): Seating {
   const ask = m.ask;
   if (ask == null) return m;
   if (ask.kind === 'deletePlan') {
-    const going = m.items.flatMap((it) =>
-      it.chairs.flatMap((c) => (c.state === 'taken' ? [c.who ?? W.taken] : [])),
+    const going = m.items.flatMap((it) => it.chairs.filter((c) => c.state === 'taken'));
+    const back = going.map((c, k) =>
+      personBack(c.who ?? W.taken, `back-${m.serial + k}`, c.reply ?? null),
     );
-    const back = going.map((who, k) => personBack(who, `back-${m.serial + k}`));
     return {
       ...letGo({ ...m, serial: m.serial + going.length }),
       ask: null,
       load: 'noPlan',
       items: [],
-      tray: [...m.tray, ...back],
+      ...waiting(m, back),
       bar: null,
     };
   }
@@ -836,13 +986,15 @@ function mark(m: Seating, id: string, chair: number): Seating {
   });
 }
 
-function act(m: Seating, a: Action): Seating {
+function act(m: Seating, a: Exclude<Action, AssistAction>): Seating {
   switch (a.type) {
     case 'laid': {
       if (m.size?.w === a.w && m.size.h === a.h && m.size.pad === a.pad && m.shown != null)
         return m;
       const shown =
-        m.zoom != null ? centreOn(m.zoom.centre, m.zoom.s, a.w, a.h) : fit(a.w, a.h, m.room, a.pad);
+        m.zoom != null
+          ? centreOn(m.zoom.centre, m.zoom.s, a.w, a.h, m.zoom.from)
+          : fit(a.w, a.h, m.room, a.pad);
       return { ...m, size: { w: a.w, h: a.h, pad: a.pad }, shown };
     }
     case 'view':
@@ -1007,6 +1159,12 @@ function act(m: Seating, a: Action): Seating {
       };
     case 'startPlan':
       return startPlan(m);
+    case 'openLayouts':
+    case 'chooseLayout':
+    case 'useLayout':
+    case 'layoutsRetry':
+    case 'closeLayouts':
+      return layoutAct(m, a);
     case 'pick': {
       if (m.picked === a.id) return { ...m, picked: null, bar: null, lit: [] };
       const party = partyOf(m, a.id);
@@ -1046,6 +1204,7 @@ function act(m: Seating, a: Action): Seating {
             ...m,
             items: m.undo.items,
             tray: m.undo.tray,
+            notYet: m.undo.notYet,
             undo: null,
             bar: { kind: 'white', words: W.undone },
             lit: [],
@@ -1058,15 +1217,15 @@ function act(m: Seating, a: Action): Seating {
       return {
         ...m,
         sheet: a.sheet,
-        chair: a.sheet?.kind === 'move' ? m.chair : null,
+        chair: a.sheet?.kind === 'move' || closesListMove(m, a.sheet) ? m.chair : null,
         fields: NO_FIELDS,
       };
     case 'sheetChair':
       return { ...m, chair: m.chair === a.chair ? null : a.chair, fields: NO_FIELDS };
     case 'listTab':
-      return { ...m, listTab: a.tab };
+      return { ...m, listTab: a.tab, chair: null, fields: NO_FIELDS };
     case 'listOpen':
-      return { ...m, listOpen: m.listOpen === a.id ? null : a.id };
+      return { ...m, listOpen: m.listOpen === a.id ? null : a.id, chair: null, fields: NO_FIELDS };
     case 'tableFilter':
       return { ...m, tableFilter: a.key };
     case 'trayOpen':
@@ -1075,14 +1234,18 @@ function act(m: Seating, a: Action): Seating {
       return { ...m, search: a.text };
     case 'group':
       return { ...m, group: m.group === a.group ? null : a.group };
-    case 'notYet':
-      return { ...m, showNotYet: !m.showNotYet };
+    case 'notYet': {
+      const off = { ...m, showNotYet: !m.showNotYet };
+      return m.picked != null && partyOf(off, m.picked) == null
+        ? { ...off, picked: null, bar: null, lit: [], pop: null }
+        : off;
+    }
     case 'clearSearch':
       return { ...m, search: '', group: null };
     case 'paper':
       return { ...m, paper: a.paper };
     case 'printDoc':
-      return m.offline ? m : { ...m, preparing: a.doc, printFailed: null };
+      return m.offline ? m : { ...m, preparing: a.doc, printAs: a.as ?? 'pdf', printFailed: null };
     case 'printed':
       return m.preparing == null
         ? m
@@ -1100,14 +1263,33 @@ function act(m: Seating, a: Action): Seating {
       return { ...m, refreshing: true };
     case 'refreshed':
       return { ...m, refreshing: false };
+    case 'online':
+      return m.offline
+        ? {
+            ...m,
+            offline: false,
+            comingBack: false,
+            refreshing: true,
+            bar: m.bar?.glyph === 'offline' ? null : m.bar,
+          }
+        : m;
+    case 'offline':
+      return m.offline ? m : wentOff(m);
+    case 'arrive':
+      return m.incoming == null || m.offline ? m : landed(m, m.incoming);
     case 'tryAgain':
       return { ...m, save: 'saving', presence: 'chips' };
     case 'dismissBar':
       return { ...m, bar: null };
     case 'fromGuest': {
-      const base = { ...m, guest: null, sheet: null, chair: null, trayOpen: !a.seated };
-      return act(base, { type: 'pick', id: a.pick });
+      const base = { ...m, guest: null, sheet: null, chair: null, pop: null };
+      if (m.layout === 'phone')
+        return act({ ...base, trayOpen: !a.seated }, { type: 'pick', id: a.pick });
+      const kept = { ...base, tab: 'Seat' as const, chosen: null, listOpen: null, listFocus: null };
+      return act(kept, { type: 'pick', id: a.pick });
     }
+    case 'closeGuest':
+      return { ...m, guest: null };
   }
 }
 

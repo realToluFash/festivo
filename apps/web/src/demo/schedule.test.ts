@@ -14,6 +14,7 @@ import {
   MOST_ITEMS,
   RW,
   SCHEDULE_PAGES,
+  SCHEDULE_TITLE,
   SCHEDULE_STATES,
   THEIRS,
   atLimit,
@@ -25,6 +26,7 @@ import {
   differences,
   firstWrong,
   formOf,
+  goneOf,
   headingLine,
   itemOf,
   lastsHelp,
@@ -246,5 +248,22 @@ describe('a course linked to an item (sc-3898)', () => {
 
   it('leaves items without a course as they were', () => {
     expect(sampleItems().every((one) => one.course === null)).toBe(true);
+  });
+});
+
+describe('the way out of a Move whose item was deleted (sc-3894)', () => {
+  const photos = sampleItems().find((one) => one.id === 'photos');
+  if (photos == null) throw new Error('the sample has Photos in the Garden');
+  const garden = [photos, { ...photos, id: 'toasts', title: 'Toasts', starts: '2026-11-06T16:00' }];
+
+  it('lands on the item that followed it on its place, else the one before it', () => {
+    const [one, two] = garden as [typeof photos, typeof photos];
+    expect(goneOf([one, two], one).back).toBe(`ro-open-${two.id}`);
+    expect(goneOf([one, two], two).back).toBe(`ro-open-${one.id}`);
+  });
+
+  it('lands on the page title when it was alone on its place, since its table goes with it', () => {
+    const [one] = garden as [typeof photos];
+    expect(goneOf([one], one)).toEqual({ title: one.title, back: SCHEDULE_TITLE });
   });
 });

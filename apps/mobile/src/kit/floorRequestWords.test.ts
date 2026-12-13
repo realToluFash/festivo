@@ -7,6 +7,9 @@ import type {
   RequestForm,
   SeatPlateOptions,
 } from '@soirely/domain';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { createInstance } from 'i18next';
 import { beforeAll, describe, expect, it } from 'vitest';
 
@@ -15,6 +18,7 @@ import es from '../i18n/locales/es.json';
 import fr from '../i18n/locales/fr.json';
 import pt from '../i18n/locales/pt.json';
 import {
+  cardActions,
   closedFirstByOther,
   closedWords,
   dishLines,
@@ -508,6 +512,47 @@ describe('Change a plate words', () => {
     expect(refusalWords(i18n.t, blocked('stage'), 'offline', 'en')).toBe(
       i18n.t('service.floor.requests.offlineTake'),
     );
+  });
+});
+
+describe('cardActions (sc-4026)', () => {
+  const plateRequest = (blocked: 'stage' | 'flag' | null) =>
+    ({
+      kind: 'plate',
+      closed: null,
+      canTake: true,
+      canDone: true,
+      canDecline: true,
+      plate: {
+        course: { id: 'c', name: 'Mains' },
+        now: { name: 'Grilled fish', variant: null },
+        next: { name: 'Vegetable stew', variant: null },
+        flags: { allergens: [], allergenOther: null, diet: [], dietOther: null },
+        blocked,
+      },
+    }) as unknown as GuestRequestRead;
+
+  it('offers Decline only on a change of plate read blocked, with no Done and no I’ll do it', () => {
+    expect(cardActions(plateRequest('flag'), undefined)).toEqual(['decline']);
+    expect(cardActions(plateRequest('stage'), undefined)).toEqual(['decline']);
+  });
+
+  it('offers Decline only once a Done is refused as stage or flag, before the card is read again', () => {
+    expect(cardActions(plateRequest(null), 'flag')).toEqual(['decline']);
+    expect(cardActions(plateRequest(null), 'stage')).toEqual(['decline']);
+  });
+
+  it('keeps every button the API allows for any other line', () => {
+    expect(cardActions(plateRequest(null), undefined)).toEqual(['take', 'done', 'decline']);
+    expect(cardActions(plateRequest(null), 'offline')).toEqual(['take', 'done', 'decline']);
+  });
+
+  it('gives Next the same buttons as the panel and Floor (Decided, 8 Dec)', () => {
+    const next = readFileSync(join('src', 'components', 'NextScreen.tsx'), 'utf8');
+
+    expect(next).toContain('const actions = cardActions(request, line);');
+    expect(next).toMatch(/\{actions\.includes\(press\) && \(\s*<PrimaryButton/u);
+    expect(next).toMatch(/\{actions\.includes\('decline'\) && \(\s*<SecondaryButton/u);
   });
 });
 

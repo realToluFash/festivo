@@ -48,7 +48,8 @@ const ENGLISH = {
   title: 'Anything the kitchen must know?',
   intro: 'Choose anything that applies to you and to each person coming with you.',
   introAlone: 'Choose anything that applies to you.',
-  consent: 'Only {{hosts}} and the people who cook and serve your meal will see this.',
+  consent:
+    'This helps {{hosts}} plan your meal, where you sit and how you get in and around. It goes only to the people and services that help run the event.',
   you: 'You',
   yourGuest: 'Your guest',
   yourGuestN: 'Your guest {{n}}',
@@ -107,7 +108,7 @@ const FRENCH: Sample = {
   intro: '[Choisissez tout ce qui s’applique à vous et à chaque personne qui vous accompagne.]',
   introAlone: '[Choisissez tout ce qui s’applique à vous.]',
   consent:
-    '[Seuls {{hosts}} et les personnes qui préparent et servent votre repas verront ces informations.]',
+    'Ces informations aident {{hosts}} à prévoir votre repas, votre place et la façon dont vous pourrez entrer et circuler sur place. Elles ne sont transmises qu’aux personnes et aux services qui aident à organiser l’événement.',
   you: '[Vous]',
   yourGuest: '[Votre invité]',
   yourGuestN: '[Votre invité {{n}}]',
@@ -161,7 +162,8 @@ const SPANISH: Sample = {
   title: '[¿Hay algo que la cocina deba saber?]',
   intro: '[Elija todo lo que se aplique a usted y a cada persona que le acompaña.]',
   introAlone: '[Elija todo lo que se aplique a usted.]',
-  consent: '[Solo {{hosts}} y las personas que cocinan y sirven su comida verán esto.]',
+  consent:
+    'Esto ayuda a {{hosts}} a planificar su comida, dónde se sentará y cómo podrá entrar y moverse por el lugar. Solo se comparte con las personas y los servicios que ayudan a organizar el evento.',
   you: '[Usted]',
   yourGuest: '[Su invitado]',
   yourGuestN: '[Su invitado {{n}}]',
@@ -214,7 +216,8 @@ const PORTUGUESE: Sample = {
   title: '[Há alguma coisa que a cozinha deva saber?]',
   intro: '[Escolha tudo o que se aplica a si e a cada pessoa que o acompanha.]',
   introAlone: '[Escolha tudo o que se aplica a si.]',
-  consent: '[Só {{hosts}} e as pessoas que cozinham e servem a sua refeição vão ver isto.]',
+  consent:
+    'Isto ajuda {{hosts}} a planear a sua refeição, o seu lugar e a forma como vai entrar e circular no local. Só é partilhado com as pessoas e os serviços que ajudam a organizar o evento.',
   you: '[Você]',
   yourGuest: '[O seu convidado]',
   yourGuestN: '[O seu convidado {{n}}]',

@@ -2198,6 +2198,55 @@ describe('A guest’s details, and correcting them (sc-3773)', () => {
   });
 });
 
+describe('A guest’s reply receipts in the Reply block (sc-4328)', () => {
+  const REPLIED = { ...DETAILS, repliedAt: '2026-11-03T08:20:00+00:00' };
+  const RECEIPTS = [
+    { id: 'r_2', state: 'bounced', reason: null, code: '5.1.1', at: '2026-11-03T09:36:00+00:00' },
+    {
+      id: 'r_1',
+      state: 'not_sent',
+      reason: 'unsubscribed',
+      code: null,
+      at: '2026-11-02T17:05:00+00:00',
+    },
+    { id: 'r_0', state: 'not_sent', reason: 'failed', code: null, at: '2026-11-01T08:00:00+00:00' },
+  ];
+
+  function receiptLines(): string[][] {
+    return [...column().querySelectorAll('.desk-row')]
+      .filter((row) => row.querySelector('.desk-row-name')?.textContent === 'Reply received')
+      .map((row) =>
+        [...row.querySelectorAll('.desk-row-line')].map((line) => line.textContent ?? ''),
+      );
+  }
+
+  it('shows one row per receipt under the answer, newest first, each with its state and why', async () => {
+    await openNgozi({
+      'GET /api/events/ev_1/guests/g_1': () =>
+        tagged({ ...REPLIED, replyReceipts: RECEIPTS }, '"1"'),
+    });
+
+    expect(receiptLines()).toEqual([
+      ['Bounced · Nov 3, 10:36', 'This address doesn’t exist (5.1.1)'],
+      ['Not sent · Nov 2, 18:05', 'Unsubscribed'],
+      ['Failed · Nov 1, 09:00'],
+    ]);
+    expect(column().querySelector('.gs-receipt-state .mg-mark.is-bounced')).not.toBeNull();
+  });
+
+  it('has no receipt row for a reader without guests.manage', async () => {
+    await openNgozi(
+      {
+        'GET /api/events/ev_1/guests/g_1': () =>
+          tagged({ ...REPLIED, replyReceipts: RECEIPTS }, '"1"'),
+      },
+      ['guests.read'],
+    );
+
+    expect(receiptLines()).toEqual([]);
+  });
+});
+
 describe('A guest’s opt-outs in their details (sc-3969)', () => {
   const ON = '2026-11-01T10:00:00+00:00';
 
@@ -4751,6 +4800,62 @@ describe('Remove from the list, with a short undo (sc-3774)', () => {
   });
 });
 
+describe('An erased guest’s details (sc-30193)', () => {
+  const ERASED_AT = '2026-11-05T14:20:07+00:00';
+  const ERASED = { ...NGOZI, fullName: 'Erased guest', email: null, mobile: null };
+
+  async function openErased(erasedAt = ERASED_AT, name = 'Erased guest') {
+    signedIn();
+    const sent = await onGuests({
+      'GET /api/events/ev_1/guests': () => json(listOf([{ ...ERASED, fullName: name }, AMAKA])),
+      'GET /api/events/ev_1/guests/g_1': () =>
+        tagged({ ...DETAILS, ...ERASED, fullName: name, erasedAt }, '"1"'),
+      'GET /api/orgs/org_1/their-data': () =>
+        json({ erased: true, erasing: false, erasedAt, records: [], events: 0 }),
+    });
+    fireEvent.click(await screen.findByRole('link', { name: new RegExp(`^${name}`, 'u') }));
+    const heading = await screen.findByRole('heading', { level: 2, name });
+
+    return { sent, details: heading.closest('.gs-guest') as HTMLElement };
+  }
+
+  it('says when they were erased and what stays, under their name', async () => {
+    const { details } = await openErased();
+
+    expect(
+      within(details).getByText(
+        /^Erased on .+Nov 5 at 14:20 UTC\. Their reply, seat and place in the counts stay\.$/u,
+      ),
+    ).toBeDefined();
+  });
+
+  it('says a la for an erasure at one o’clock, in Spanish', async () => {
+    await i18next.changeLanguage('es');
+    try {
+      const { details } = await openErased('2026-11-05T01:05:07+00:00', 'Invitado borrado');
+
+      expect(within(details).getByText(/^Datos borrados el .+ a la 01:05 UTC\./u)).toBeDefined();
+    } finally {
+      await i18next.changeLanguage('en');
+    }
+  });
+
+  it('offers nothing to change and draws no contact rows, as the demo’s erased state has it', async () => {
+    const { details, sent } = await openErased();
+
+    expect([
+      within(details).queryByRole('button', { name: 'Edit' }),
+      within(details).queryByRole('button', { name: 'Remove from the list' }),
+      within(details).queryByRole('button', { name: /^Replace link…/u }),
+      within(details).queryByRole('button', { name: /^Copy invitation link/u }),
+      within(details).queryByText('Email address'),
+      within(details).queryByText('Mobile number'),
+    ]).toEqual([null, null, null, null, null, null]);
+    expect(within(details).getByText('Coming')).toBeDefined();
+    expect(sent.some(({ line }) => line.endsWith('/link'))).toBe(false);
+  });
+});
+
 describe('Select many guests, then Add to group or Remove from the list (sc-3776)', () => {
   const BRIDE = {
     id: 'gr_1',
@@ -5268,7 +5373,7 @@ describe('Mark many guests as invited from the selection bar (sc-46880)', () => 
     return screen.findByRole('dialog', { name });
   }
 
-  it('puts Mark as invited first in the bar, before Add to group', async () => {
+  it('puts Mark as invited first in the bar, then Send reminder, before Add to group', async () => {
     await selecting();
     fireEvent.click(box('Select Bisi Adewale'));
 
@@ -5276,7 +5381,13 @@ describe('Mark many guests as invited from the selection bar (sc-46880)', () => 
       within(bar())
         .getAllByRole('button')
         .map((one) => one.textContent),
-    ).toEqual(['Mark as invited', 'Add to group', 'Remove from the list', 'Clear']);
+    ).toEqual([
+      'Mark as invited',
+      'Send reminder',
+      'Add to group',
+      'Remove from the list',
+      'Clear',
+    ]);
   });
 
   it('counts in its title only those Not yet invited, never a companion, and names who is already invited', async () => {
@@ -7078,5 +7189,224 @@ describe('Send invitations and Send invitation (sc-3971)', () => {
     );
 
     expect(within(column()).queryByRole('button', { name: /^Send invitation/u })).toBeNull();
+  });
+});
+
+describe('Send reminder from the bar and from a guest’s details (sc-3981)', () => {
+  const EMEKA = guest('g_5', 'Emeka Nwosu', {
+    invitation: INVITED,
+    companions: [
+      { id: 'c_5', fullName: 'Ada Nwosu', state: 'held', coming: true, namedByGuest: false },
+    ],
+  });
+  const TOMI = guest('g_6', 'Tomi Ade', { invitation: INVITED });
+  const KEMI = guest('g_3', 'Kemi Bello', { reply: 'notComing', invitation: INVITED });
+  const BISI = guest('g_4', 'Bisi Adewale');
+  const WALK_IN = guest('g_7', 'Dayo Walker', { reply: 'coming', walkIn: true });
+  const EVERYONE = [NGOZI, AMAKA, KEMI, EMEKA, TOMI, BISI, WALK_IN];
+  const DRAFT = { status: 'draft', phase: 'draft', madeLiveAt: null };
+  const NO_MESSAGES = OWNER_PERMISSIONS.filter((one) => one !== 'messages.manage');
+
+  async function selecting(
+    permissions: string[] = OWNER_PERMISSIONS,
+    event: Record<string, unknown> = {},
+  ) {
+    signedIn();
+    await onGuests(
+      {
+        'GET /api/events/ev_1': () => json({ event: { ...EVENT, ...event, permissions } }),
+        'GET /api/events/ev_1/guests': () => json(listOf(EVERYONE)),
+      },
+      permissions,
+    );
+    await screen.findByText('Emeka Nwosu');
+  }
+
+  function box(name: string): HTMLInputElement {
+    return screen.getByRole('checkbox', { name }) as HTMLInputElement;
+  }
+
+  function bar(): HTMLElement {
+    return screen.getByRole('region', { name: 'Selected guests' });
+  }
+
+  function said(): string[] {
+    return [...document.querySelectorAll('.gm-said .gm-line p > span:not(.visually-hidden)')].map(
+      (one) => one.textContent ?? '',
+    );
+  }
+
+  function pick(...names: string[]): void {
+    for (const name of names) fireEvent.click(box(`Select ${name}`));
+  }
+
+  it('opens New message on exactly the selected guests with no reply, counting who it left out and why', async () => {
+    await selecting();
+    fireEvent.click(box(`Select all ${EVERYONE.length} shown`));
+    fireEvent.click(within(bar()).getByRole('button', { name: 'Send reminder' }));
+
+    await waitFor(() =>
+      expect(shownRouter?.state.location.pathname).toBe('/app/events/ev_1/messages'),
+    );
+    expect(shownRouter?.state.location.state).toEqual({
+      write: 'chosen',
+      ids: ['g_5', 'g_6'],
+      leftOut: { replied: 3, notInvited: 2 },
+    });
+  });
+
+  it('leaves nobody out when every selected guest has no reply', async () => {
+    await selecting();
+    pick('Emeka Nwosu', 'Tomi Ade');
+    fireEvent.click(within(bar()).getByRole('button', { name: 'Send reminder' }));
+
+    await waitFor(() =>
+      expect(shownRouter?.state.location.state).toEqual({
+        write: 'chosen',
+        ids: ['g_5', 'g_6'],
+        leftOut: { replied: 0, notInvited: 0 },
+      }),
+    );
+  });
+
+  it.each([
+    [['Kemi Bello'], ['Nobody to remind.', '1 selected guest has replied.']],
+    [
+      ['Ngozi Eze', 'Kemi Bello'],
+      ['Nobody to remind.', '2 selected guests have replied.'],
+    ],
+    [['Bisi Adewale'], ['Nobody to remind.', '1 selected guest was never sent an invitation.']],
+    [
+      ['Bisi Adewale', 'Dayo Walker'],
+      ['Nobody to remind.', '2 selected guests were never sent an invitation.'],
+    ],
+    [
+      ['Ngozi Eze', 'Chief Amaka Obi', 'Kemi Bello', 'Bisi Adewale'],
+      [
+        'Nobody to remind.',
+        '3 selected guests have replied.',
+        '1 selected guest was never sent an invitation.',
+      ],
+    ],
+  ])(
+    'opens nothing when %o leaves nobody to remind, and keeps the selection',
+    async (names, words) => {
+      await selecting();
+      pick(...names);
+      fireEvent.click(within(bar()).getByRole('button', { name: 'Send reminder' }));
+
+      await waitFor(() => expect(said()).toEqual(words));
+      expect(shownRouter?.state.location.pathname).toBe('/app/events/ev_1/guests');
+      for (const name of names) expect(box(`Select ${name}`).checked).toBe(true);
+    },
+  );
+
+  it('shows the bar without Send reminder to a member without messages.manage', async () => {
+    await selecting(NO_MESSAGES);
+    pick('Emeka Nwosu');
+
+    expect(within(bar()).queryByRole('button', { name: 'Send reminder' })).toBeNull();
+    expect(within(bar()).getByRole('button', { name: 'Add to group' })).toBeTruthy();
+  });
+
+  it('shows no Send reminder on a Draft, nor Mark as invited', async () => {
+    await selecting(OWNER_PERMISSIONS, DRAFT);
+    pick('Emeka Nwosu');
+
+    expect(
+      within(bar())
+        .getAllByRole('button')
+        .map((one) => one.textContent),
+    ).toEqual(['Add to group', 'Remove from the list', 'Clear']);
+  });
+
+  it('shows no Send reminder on an event finished more than 30 days ago', async () => {
+    await selecting(OWNER_PERMISSIONS, {
+      status: 'ended',
+      phase: 'finished',
+      startsAt: '2026-01-10T16:00:00+01:00',
+      endsAt: '2026-01-11T02:00:00+01:00',
+      concludedAt: '2026-01-11T02:00:00+01:00',
+    });
+    pick('Emeka Nwosu');
+
+    expect(within(bar()).queryByRole('button', { name: 'Send reminder' })).toBeNull();
+  });
+
+  async function details(
+    one: ReturnType<typeof guest>,
+    permissions: string[] = OWNER_PERMISSIONS,
+    event: Record<string, unknown> = {},
+  ) {
+    signedIn();
+    await onGuests(
+      {
+        'GET /api/events/ev_1': () => json({ event: { ...EVENT, ...event, permissions } }),
+        'GET /api/events/ev_1/guests': () => json(listOf(EVERYONE)),
+        [`GET /api/events/ev_1/guests/${one.id}`]: () =>
+          tagged({ ...one, added: { at: '2026-09-14T10:00:00+00:00', by: 'Kemi Bankole' } }, '"1"'),
+      },
+      permissions,
+    );
+    fireEvent.click(await screen.findByRole('link', { name: new RegExp(`^${one.fullName}`, 'u') }));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole('heading', { level: 2, name: one.fullName }),
+      ),
+    );
+  }
+
+  function invitation(): HTMLElement {
+    return screen.getByRole('region', { name: 'Invitation' });
+  }
+
+  it('offers Send reminder on the details of a guest invited with no reply, after Send invitation, opening New message on them alone', async () => {
+    await details(EMEKA);
+
+    const rows = within(invitation())
+      .getAllByRole('button')
+      .map((one) => one.textContent);
+    const reminder = rows.findIndex((one) => one?.startsWith('Send reminder') === true);
+    expect(rows[reminder]).toBe('Send reminderOpens New message with them chosen.');
+    expect(reminder).toBe(rows.findIndex((one) => one?.startsWith('Send invitation') === true) + 1);
+
+    fireEvent.click(within(invitation()).getByRole('button', { name: /^Send reminder/u }));
+    await waitFor(() =>
+      expect(shownRouter?.state.location.state).toEqual({
+        write: 'chosen',
+        ids: ['g_5'],
+        leftOut: { replied: 0, notInvited: 0 },
+      }),
+    );
+  });
+
+  it.each([
+    ['Coming', NGOZI],
+    ['Not sure yet', AMAKA],
+    ['Not coming', KEMI],
+    ['not yet invited', BISI],
+    ['a walk-in', WALK_IN],
+  ])('offers no Send reminder on the details of a guest %s', async (_state, one) => {
+    await details(one);
+
+    expect(within(invitation()).queryByRole('button', { name: /^Send reminder/u })).toBeNull();
+  });
+
+  it('offers Send reminder on a guest’s details to a member with messages.manage but not guests.manage', async () => {
+    await details(
+      EMEKA,
+      OWNER_PERMISSIONS.filter((one) => one !== 'guests.manage'),
+    );
+
+    expect(within(invitation()).getByRole('button', { name: /^Send reminder/u })).toBeTruthy();
+  });
+
+  it('offers no Send reminder on a guest’s details without messages.manage, or on a Draft', async () => {
+    await details(EMEKA, NO_MESSAGES);
+    expect(screen.queryByRole('button', { name: /^Send reminder/u })).toBeNull();
+    cleanup();
+
+    await details(EMEKA, OWNER_PERMISSIONS, DRAFT);
+    expect(screen.queryByRole('button', { name: /^Send reminder/u })).toBeNull();
   });
 });

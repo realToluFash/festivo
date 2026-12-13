@@ -8,6 +8,7 @@ import { useLayout } from '../../layout/useLayout.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { OrgSwitcherProvider } from '../OrgSwitcher.tsx';
 import { type Place, switcherStateOf } from '../OrgSwitcherModel.ts';
+import { EnquiriesWayIn } from '../../components/EnquiriesWayIn.tsx';
 import { PHONE_TAB_BAR, type Tab } from '../../components/TodayCover.tsx';
 import type { Tell } from '../../components/TodayParts.tsx';
 import { useCoverStatusBar } from '../Welcome.tsx';
@@ -28,6 +29,8 @@ import { messagesStateOf } from '../messages/MessagesModel.ts';
 import { seatingStateOf } from '../seating/SeatingModel.ts';
 import { guestsFromOf, guestsStateOf } from '../guests/GuestsModel.ts';
 import { budgetStateOf } from '../budget/BudgetModel.ts';
+import { costsStateIn, costsStateOf } from '../costs/CostsModel.ts';
+import { WEDDING } from '../budget/BudgetSample.ts';
 import { briefingStateOf } from '../briefing/briefingModel.ts';
 import { shiftStateOf } from '../shiftNotices/shiftNoticesModel.ts';
 import { rosterStateOf } from '../staffLink/StaffRosterModel.ts';
@@ -44,7 +47,6 @@ import {
 } from '../../components/settingsShell.ts';
 import { PageToast } from '../../components/Summary.tsx';
 import { type WayInState, wayInOf, wayInStateOf } from '../enquiries/WayInModel.ts';
-import { WayInRow } from '../enquiries/WayInRow.tsx';
 
 const OWNER = lookingAs('owner');
 
@@ -153,7 +155,15 @@ function WayInRoute({ state }: { state: WayInState }) {
   return (
     <I18nextProvider i18n={words}>
       <EventsShell key={state}>
-        <EventsList state={way.list} deleted={null} wayIn={way.enterprise && <WayInRow />} />
+        <EventsList
+          state={way.list}
+          deleted={null}
+          wayIn={
+            way.enterprise && (
+              <EnquiriesWayIn onPress={() => router.push('/demo/enquiries' as Href)} />
+            )
+          }
+        />
       </EventsShell>
     </I18nextProvider>
   );
@@ -226,9 +236,20 @@ export function EventRoute() {
   const auto = area === 'messages' && params.auto != null ? autoStateOf(params.auto) : null;
   const seating = area === 'seating' ? seatingStateOf(params.state) : null;
   const budget = area === 'budget' ? budgetStateOf(params.state) : null;
+  // Only the wedding's Reports has the card, and without budget.read it keeps its coming panel (sc-106).
+  const costs =
+    area === 'reports' && params.id === WEDDING && params.as !== 'kemi'
+      ? costsStateOf(params.state)
+      : null;
   // Can edit has no Budget: a deep link to it opens the event page, More open without it (sc-93).
   const noBudget = area === 'budget' && (budget === 'no_budget' || params.as === 'kemi');
-  const state = noBudget || noStaff ? 'more' : eventStateBeside(params.state, messages);
+  const state =
+    noBudget || noStaff
+      ? 'more'
+      : eventStateBeside(
+          params.state,
+          messages ?? (costs == null ? null : costsStateIn(params.state)),
+        );
   const guests = area === 'guests' ? guestsStateOf(params.state) : null;
   const people = cardStateOf(params.people);
   const origin = params.id === CREATED_ID ? originStateOf(params.state) : null;
@@ -255,7 +276,7 @@ export function EventRoute() {
         : {})}
     >
       <EventScreen
-        key={`${params.id ?? ''}:${state ?? ''}:${area ?? ''}:${messages ?? ''}:${auto ?? ''}:${seating ?? ''}:${guests ?? ''}:${budget ?? ''}:${staff ?? ''}:${briefing ?? ''}:${shift ?? ''}:${people ?? ''}:${from ?? ''}:${origin ?? ''}`}
+        key={`${params.id ?? ''}:${state ?? ''}:${area ?? ''}:${messages ?? ''}:${auto ?? ''}:${seating ?? ''}:${guests ?? ''}:${budget ?? ''}:${costs ?? ''}:${staff ?? ''}:${briefing ?? ''}:${shift ?? ''}:${people ?? ''}:${from ?? ''}:${origin ?? ''}`}
         id={params.id}
         state={state}
         area={noBudget || noStaff ? null : area}
@@ -264,6 +285,7 @@ export function EventRoute() {
         seating={seating}
         guests={guests}
         budget={budget}
+        costs={costs}
         staff={staff}
         briefing={briefing}
         shift={shift}

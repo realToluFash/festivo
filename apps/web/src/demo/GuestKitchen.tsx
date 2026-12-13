@@ -439,12 +439,15 @@ export function GuestKitchenCheck({
   actions,
   box,
   party,
+  changed,
 }: {
   visit: Visit;
   words: Words;
   actions: GuestKitchenActions;
   box?: ReactNode;
   party?: ReactNode;
+  /** sc-5223: shown in place of Send my answer once a household's answer is refused (422). */
+  changed?: ReactNode;
 }) {
   const say = useSay(visit);
   const { kitchen, view } = visit;
@@ -548,12 +551,18 @@ export function GuestKitchenCheck({
           );
         })}
       </div>
-      {box}
-      {alert != null && <Notice kind="broken">{alert}</Notice>}
-      <Filled busy={busy} focus="send" onClick={actions.send}>
-        {words.send}
-      </Filled>
-      <p className="gk-text is-quiet">{words.nothingSent}</p>
+      {kitchen.alert === 'changed' && changed != null ? (
+        changed
+      ) : (
+        <>
+          {box}
+          {alert != null && <Notice kind="broken">{alert}</Notice>}
+          <Filled busy={busy} focus="send" onClick={actions.send}>
+            {words.send}
+          </Filled>
+          <p className="gk-text is-quiet">{words.nothingSent}</p>
+        </>
+      )}
     </section>
   );
 }

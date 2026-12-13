@@ -15,6 +15,7 @@ import {
   EVENT_CURRENCY,
   VW,
   addOutcome,
+  blockPrefix,
   blankVariant,
   checkVariants,
   firstVariantProblem,
@@ -75,6 +76,8 @@ import {
   SeePicksLink,
   useHasPicks,
 } from './MenuPicks.tsx';
+import { CourseWarnings, DietaryTop } from '../routes/app/events/DietaryNeeds.tsx';
+import { type DietaryView, DemoDietarySection, useDietaryView } from './DietaryNeeds.tsx';
 import { KSW, sheetAt } from './kitchenSheet.ts';
 import { samplePicks } from './seePicks.ts';
 import {
@@ -105,6 +108,7 @@ import {
   type CourseForm,
   type CoursesStart,
   type EvCourse,
+  type LibraryPrice,
   type EvDish,
   CW,
   addedAllergenLine,
@@ -113,6 +117,7 @@ import {
   canSame,
   checkCourse,
   copyOf,
+  costSavedLine,
   courseLine,
   coursePicked,
   firstCourseProblem,
@@ -126,8 +131,10 @@ import {
   onlyDrafts,
   newCourse,
   newDish,
+  offersLibrary,
   servedTime,
   withDishes,
+  withoutCost,
   type FiredCourse,
 } from './menuCourses.ts';
 import {
@@ -161,6 +168,8 @@ import { DefaultFields, MoveDialog } from './MenuDefault.tsx';
 import {
   type DishForm,
   type Lang,
+  type LibDish,
+  type Price,
   LW,
   ORG_CURRENCY,
   SAMPLE_DISHES,
@@ -169,6 +178,8 @@ import {
   dietName,
   firstProblem,
   formOf,
+  priceExample,
+  readPrice,
 } from './menuLibrary.ts';
 import { ActionGlyph, ContainsMark } from './MenuLibrary.tsx';
 import { keptInbox, waitingLine } from './messages.ts';
@@ -209,6 +220,7 @@ export function CoursesAt({
   return (
     <KeptArea eventId={event.id} area="menu" at={clockWords(clockOfKitchen(), event.timeZone)}>
       <EventsShell
+        ownNav
         renderSide={(tell, covered) => (
           <div className={navOpen ? 'mc-nav is-open' : 'mc-nav'} id="mc-nav">
             {first.outside === true ? (
@@ -427,12 +439,18 @@ export type Open =
       pressed: boolean;
       failed: string | null;
       added: string;
+      /** sc-100: the copy just added unpriced, whose Set the cost opens Edit dish. */
+      costDish: string | null;
     }
   | {
       kind: 'editDish';
       courseId: string;
       dishId: string;
       form: DishForm;
+      /** sc-100: Also make this the library’s last price. */
+      toLibrary: boolean;
+      /** sc-100: the event's currency now, once a Cost was refused for the old one. */
+      stale: string | null;
       pressed: boolean;
       failed: string | null;
     }
@@ -443,6 +461,7 @@ export type Open =
       mode: VariantMode;
       variantId: string | null;
       forms: VariantForm[];
+      stale: string | null;
       pressed: boolean;
       failed: string | null;
     }
@@ -471,24 +490,43 @@ function variantForms(
   variantId: string | null,
   lang: Lang,
   over: readonly Partial<VariantForm>[] = [],
+  currency: string = EVENT_CURRENCY,
 ): VariantForm[] {
   const was = variantsOf(dish).find((one) => one.id === variantId);
   const base =
     mode === 'edit' && was != null
-      ? [variantForm(was, lang, EVENT_CURRENCY)]
+      ? [variantForm(was, lang, currency)]
       : mode === 'addFirst'
-        ? [blankVariant(EVENT_CURRENCY), blankVariant(EVENT_CURRENCY)]
-        : [blankVariant(EVENT_CURRENCY)];
+        ? [blankVariant(currency), blankVariant(currency)]
+        : [blankVariant(currency)];
 
   return base.map((form, at) => ({ ...form, ...over[at] }));
 }
 
-/** Edit on a dish with variants checks only its Name and Description. */
-function dishErrors(form: DishForm, dish: EvDish | null, lang: Lang) {
-  const found = checkDish(form, lang, false);
-  if (dish == null || !hasVariants(dish)) return found;
+/** Edit on a dish with variants checks only its Name and Description; one without checks its Cost per cover too, with budget.read. */
+function dishErrors(form: DishForm, dish: EvDish | null, lang: Lang, budget: boolean) {
+  const priced = budget && dish != null && !hasVariants(dish);
+  const found = checkDish(form, lang, priced);
+  if (dish == null || hasVariants(dish))
+    return { ...found, contains: null, clashes: [], currency: null, amount: null };
 
-  return { ...found, contains: null, clashes: [], currency: null, amount: null };
+  return {
+    ...found,
+    currency: null,
+    amount: found.amount == null ? null : VW.costWrong(priceExample(lang, form.currency)),
+  };
+}
+
+/** sc-100: the form of Edit dish, its Cost per cover typed in the reader's language. */
+function editForm(dish: EvDish, lang: Lang, currency: string): DishForm {
+  return formOf({ ...dish, used: true, archived: false, price: dish.cost ?? null }, lang, currency);
+}
+
+/** sc-100: a Cost typed in a form, read in its currency; null when blank or not a number. */
+function typedCost(form: { amount: string; currency: string }, lang: Lang): Price | null {
+  const read = readPrice(form.amount, lang, form.currency);
+
+  return 'minor' in read ? { minor: read.minor, currency: form.currency } : null;
 }
 
 function pairOf(
@@ -546,9 +584,11 @@ function openOf(first: CoursesStart, lang: Lang): Open | null {
       pressed: o.press === true,
       failed: null,
       added: '',
+      costDish: null,
     };
   const dish = dishIn(first.courses, o.dishId) as EvDish;
   if (o.kind === 'choice') return choiceOpen(o, dish);
+  const currency = first.currencyNow ?? EVENT_CURRENCY;
   if (o.kind === 'variants')
     return {
       kind: 'variants',
@@ -556,7 +596,8 @@ function openOf(first: CoursesStart, lang: Lang): Open | null {
       dishId: o.dishId,
       mode: o.mode,
       variantId: o.variantId ?? null,
-      forms: variantForms(dish, o.mode, o.variantId ?? null, lang, o.forms),
+      forms: variantForms(dish, o.mode, o.variantId ?? null, lang, o.forms, currency),
+      stale: null,
       pressed: o.press === true,
       failed: null,
     };
@@ -565,10 +606,9 @@ function openOf(first: CoursesStart, lang: Lang): Open | null {
     kind: 'editDish',
     courseId: o.courseId,
     dishId: o.dishId,
-    form: {
-      ...formOf({ ...dish, used: true, archived: false, price: null }, lang, ORG_CURRENCY),
-      ...o.form,
-    },
+    form: { ...editForm(dish, lang, currency), ...o.form },
+    toLibrary: o.toLibrary === true,
+    stale: null,
     pressed: o.press === true,
     failed: null,
   };
@@ -632,8 +672,9 @@ function firstFocus(
 
     return firstVariantProblem(errors, open.forms);
   }
-  if (open.kind === 'addDish' || open.kind === 'editDish')
-    return firstProblem(checkDish(open.form, 'en', false));
+  if (open.kind === 'editDish')
+    return firstProblem(dishErrors(open.form, dishIn(courses, open.dishId), 'en', budget));
+  if (open.kind === 'addDish') return firstProblem(checkDish(open.form, 'en', false));
 
   const course = courses.find((one) => one.id === open.courseId);
   const pairProblem =
@@ -672,6 +713,7 @@ function Courses({
   onReady: (line: string | null) => void;
 }) {
   const [courses, setCourses] = useState(first.courses);
+  const dietary = useDietaryView(first.dietary, courses);
   const [open, setOpen] = useState<Open | null>(() => openOf(first, lang));
   const [asking, setAsking] = useState(first.asking);
   const [refused, setRefused] = useState(first.refused);
@@ -696,6 +738,23 @@ function Courses({
     backFromPreview ? 'mc-preview' : firstFocus(open, first.courses, budget, first.picks),
   );
   const library = first.library ?? SAMPLE_LIBRARY;
+  /** sc-100: the event's currency; a state that changed it under an open form says so here. */
+  const currency = first.currencyNow ?? EVENT_CURRENCY;
+  /** sc-100: Last prices this visit wrote to the library, by library dish: New dish's, or Edit dish's checkbox. */
+  const [libPrices, setLibPrices] = useState<Readonly<Record<string, Price | null>>>({});
+
+  function libraryPrice(libraryId: string): LibraryPrice {
+    if (libraryId in libPrices) return { inLibrary: true, price: libPrices[libraryId] ?? null };
+    const found = library.find((one) => one.id === libraryId);
+
+    return { inLibrary: found != null && !found.archived, price: found?.price ?? null };
+  }
+
+  function libraryOf(course: EvCourse, dishId: string): LibraryPrice {
+    const libraryId = course.dishes.find((one) => one.id === dishId)?.libraryId ?? null;
+
+    return libraryId == null ? { inLibrary: false, price: null } : libraryPrice(libraryId);
+  }
   const [libraryFailed, setLibraryFailed] = useState(first.libraryFailed === true);
   const [libraryRetrying, setLibraryRetrying] = useState(false);
   const retryFails = useRef(first.libraryRetryFails === true);
@@ -900,6 +959,7 @@ function Courses({
       pressed: false,
       failed: null,
       added: '',
+      costDish: null,
     });
     focusAfter.current = 'mc-panel-title';
   }
@@ -911,7 +971,9 @@ function Courses({
       kind: 'editDish',
       courseId: course.id,
       dishId: dish.id,
-      form: formOf({ ...dish, used: true, archived: false, price: null }, lang, ORG_CURRENCY),
+      form: editForm(dish, lang, currency),
+      toLibrary: false,
+      stale: null,
       pressed: false,
       failed: null,
     });
@@ -1018,21 +1080,34 @@ function Courses({
 
   function addFromLibrary(course: EvCourse, libraryId: string) {
     if (open?.kind !== 'addDish') return;
-    const libDish = library.find((one) => one.id === libraryId);
-    if (libDish == null) return;
+    const found = library.find((one) => one.id === libraryId);
+    if (found == null) return;
+    const libDish: LibDish = { ...found, price: libraryPrice(libraryId).price };
+    const copy = copyOf(libDish, undefined, currency);
     if (first.asksAgain === true && asksAtFirstDish(courses, course)) {
-      askChange({ kind: 'firstDish', courseId: course.id, dish: copyOf(libDish) });
+      askChange({ kind: 'firstDish', courseId: course.id, dish: copy });
       return;
     }
-    const { course: next, said: also } = withDishes(course, [...course.dishes, copyOf(libDish)]);
+    const { course: next, said: also } = withDishes(course, [...course.dishes, copy]);
     changeCourse(course.id, () => next);
+    const lines = [
+      CW.addedTo(libDish.name, course.name),
+      budget && copy.pricedIn != null ? VW.pricedIn(copy.pricedIn) : null,
+      also,
+    ];
     setOpen({
       ...open,
-      added:
-        also == null
-          ? CW.addedTo(libDish.name, course.name)
-          : `${CW.addedTo(libDish.name, course.name)} ${also}`,
+      added: lines.filter((one) => one != null).join(' '),
+      costDish: budget && copy.pricedIn != null ? copy.id : null,
     });
+  }
+
+  function setCostOfAdded() {
+    if (open?.kind !== 'addDish' || openCourse == null) return;
+    const dish = openCourse.dishes.find((one) => one.id === open.costDish);
+    if (dish == null) return;
+    openEditDish(openCourse, dish);
+    focusAfter.current = 'lib-amount';
   }
 
   function saveNewDish() {
@@ -1055,7 +1130,11 @@ function Courses({
       focusAfter.current = 'mc-failed';
       return;
     }
-    const dish = newDish(open.form, open.onlyEvent);
+    const lastPrice =
+      withPrice && open.form.amount.trim() !== '' ? typedCost(open.form, lang) : null;
+    const dish = newDish(open.form, open.onlyEvent, lastPrice, currency);
+    if (dish.libraryId != null)
+      setLibPrices((now) => ({ ...now, [dish.libraryId as string]: lastPrice }));
     if (first.asksAgain === true && asksAtFirstDish(courses, openCourse)) {
       askChange({ kind: 'firstDish', courseId: openCourse.id, dish });
       return;
@@ -1075,10 +1154,24 @@ function Courses({
     if (open?.kind !== 'editDish' || openCourse == null) return;
     const dish = openCourse.dishes.find((one) => one.id === open.dishId);
     if (dish == null) return;
-    const problem = firstProblem(dishErrors(open.form, dish, lang));
+    const problem = firstProblem(dishErrors(open.form, dish, lang, budget));
     if (problem != null) {
       setOpen({ ...open, pressed: true, failed: null });
       focusAfter.current = problem;
+      return;
+    }
+    const keeps = hasVariants(dish);
+    const priced = budget && !keeps;
+    const typed = priced && open.form.amount.trim() !== '';
+    if (typed && open.form.currency !== currency) {
+      setOpen({
+        ...open,
+        form: { ...open.form, currency },
+        stale: currency,
+        pressed: true,
+        failed: null,
+      });
+      focusAfter.current = 'lib-amount';
       return;
     }
     const fails = failsNow();
@@ -1091,15 +1184,25 @@ function Courses({
       focusAfter.current = 'mc-failed';
       return;
     }
-    const keeps = hasVariants(dish);
     const contains = keeps ? dish.contains : open.form.none ? 'none' : open.form.allergens.slice();
+    const was = dish.cost ?? null;
+    const cost = !priced ? was : typed ? typedCost(open.form, lang) : null;
+    const costChanged = costSavedLine(dish.name, was, cost, {
+      toLibrary: false,
+      library: { inLibrary: false, price: null },
+      lang,
+    });
     const next: EvDish = {
       ...dish,
       name: open.form.name.trim(),
       desc: open.form.desc.trim(),
       contains,
       diets: keeps ? dish.diets : open.form.diets.slice(),
+      cost,
+      filled: costChanged == null && dish.filled === true,
     };
+    const library = dish.libraryId == null ? null : libraryPrice(dish.libraryId);
+    const toLibrary = priced && open.toLibrary && library != null && offersLibrary(cost, library);
     if (
       first.asksAgain === true &&
       pickedWithAdded(dish, addedAllergens(dish.contains, contains)).length > 0
@@ -1111,8 +1214,20 @@ function Courses({
       ...one,
       dishes: one.dishes.map((d) => (d.id === dish.id ? next : d)),
     }));
+    if (toLibrary && dish.libraryId != null)
+      setLibPrices((now) => ({ ...now, [dish.libraryId as string]: cost }));
     setOpen(null);
-    tellDone(CW.saved(next.name), addedAllergenLine(dish, dish.contains, contains, lang));
+    const costLine = !priced
+      ? null
+      : costSavedLine(next.name, was, cost, {
+          toLibrary,
+          library: library ?? { inLibrary: false, price: null },
+          lang,
+        });
+    tellDone(
+      costLine ?? CW.saved(next.name),
+      addedAllergenLine(dish, dish.contains, contains, lang),
+    );
   }
 
   function changeDish(course: EvCourse, dish: EvDish) {
@@ -1137,7 +1252,8 @@ function Courses({
       dishId: dish.id,
       mode,
       variantId: null,
-      forms: variantForms(dish, mode, null, lang),
+      forms: variantForms(dish, mode, null, lang, [], currency),
+      stale: null,
       pressed: false,
       failed: null,
     });
@@ -1153,7 +1269,8 @@ function Courses({
       dishId: dish.id,
       mode: 'edit',
       variantId: variant.id,
-      forms: variantForms(dish, 'edit', variant.id, lang),
+      forms: variantForms(dish, 'edit', variant.id, lang, [], currency),
+      stale: null,
       pressed: false,
       failed: null,
     });
@@ -1175,6 +1292,20 @@ function Courses({
       focusAfter.current = problem;
       return;
     }
+    const staleAt = open.forms.findIndex(
+      (form) => budget && form.amount.trim() !== '' && form.currency !== currency,
+    );
+    if (staleAt >= 0) {
+      setOpen({
+        ...open,
+        forms: open.forms.map((form) => ({ ...form, currency })),
+        stale: currency,
+        pressed: true,
+        failed: null,
+      });
+      focusAfter.current = `${blockPrefix(staleAt)}amount`;
+      return;
+    }
     const fails = failsNow();
     if (fails !== 'none') {
       setOpen({
@@ -1185,7 +1316,8 @@ function Courses({
       focusAfter.current = 'mc-failed';
       return;
     }
-    const saved = withSavedVariants(dish, open.mode, open.variantId, open.forms, how);
+    const from = open.mode === 'addFirst' ? withoutCost(dish) : dish;
+    const saved = withSavedVariants(from, open.mode, open.variantId, open.forms, how);
     if (first.asksAgain === true) {
       const change: MenuChange | null =
         open.mode === 'addFirst'
@@ -1582,6 +1714,7 @@ function Courses({
           {first.lock}
         </p>
       )}
+      <DietaryTop needs={dietary?.needs ?? null} />
       <Said said={said} />
       <div className="mc-picks-said" role="status">
         {picksSaid != null && (
@@ -1591,6 +1724,7 @@ function Courses({
           </p>
         )}
       </div>
+      <DemoDietarySection view={dietary} />
       <div className={open == null ? 'mn-split mc-split' : 'mn-split mc-split is-open'}>
         <div className="mn-list mc-list">
           {courses.length === 0 ? (
@@ -1624,6 +1758,7 @@ function Courses({
                   lang={lang}
                   close={courseClose(course, picks)}
                   picks={picks}
+                  dietary={dietary}
                   onWhoHasnt={() => tellDone(PCW.whoHasntSaid(course.name))}
                   lit={open?.courseId === course.id}
                   litDish={open?.kind === 'editDish' ? open.dishId : null}
@@ -1783,8 +1918,15 @@ function Courses({
                   onTab={(tab) => setOpen({ ...open, tab, pressed: false, failed: null })}
                   onFind={(q) => setOpen({ ...open, q })}
                   onAdd={(libraryId) => addFromLibrary(openCourse, libraryId)}
+                  onSetCost={setCostOfAdded}
                   onStartNew={(name) => {
-                    setOpen({ ...open, tab: 'new', form: { ...open.form, name }, added: '' });
+                    setOpen({
+                      ...open,
+                      tab: 'new',
+                      form: { ...open.form, name },
+                      added: '',
+                      costDish: null,
+                    });
                     focusAfter.current = 'lib-name';
                   }}
                   onPatch={(next) => setOpen({ ...open, form: { ...open.form, ...next } })}
@@ -1803,7 +1945,18 @@ function Courses({
                           open.form,
                           openCourse.dishes.find((one) => one.id === open.dishId) ?? null,
                           lang,
+                          budget,
                         )
+                      : null
+                  }
+                  cost={
+                    budget
+                      ? {
+                          library: libraryOf(openCourse, open.dishId),
+                          toLibrary: open.toLibrary,
+                          stale: open.stale,
+                          onToLibrary: (toLibrary) => setOpen({ ...open, toLibrary }),
+                        }
                       : null
                   }
                   nameLock={
@@ -1835,6 +1988,7 @@ function Courses({
                   pricedIn={
                     variantsOf(openDish).find((one) => one.id === open.variantId)?.pricedIn ?? null
                   }
+                  stale={open.stale}
                   after={
                     openDish.libraryId != null && <p className="lib-own-copy">{CW.copyOnly}</p>
                   }
@@ -2091,6 +2245,7 @@ function CourseCard({
   lang,
   close,
   picks,
+  dietary,
   onWhoHasnt,
   lit,
   litDish,
@@ -2122,6 +2277,7 @@ function CourseCard({
   lang: Lang;
   close: Close | null;
   picks: PicksDates;
+  dietary: DietaryView | null;
   onWhoHasnt: () => void;
   lit: boolean;
   litDish: string | null;
@@ -2218,6 +2374,7 @@ function CourseCard({
               {defaultLine(course, course.pick, picks.own[course.id] ?? '', close.closed, lang)}
             </p>
           )}
+          <CourseWarnings needs={dietary?.needs ?? null} courseId={course.id} />
         </div>
         {manage && (
           <div className="lib-acts mc-acts" role="group" aria-label={CW.actionsFor(course.name)}>

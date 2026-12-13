@@ -227,6 +227,51 @@ describe('an account with no organisation, inside an event it holds (sc-71)', ()
     },
   );
 
+  it('has Assistant in the area’s header, which opens the panel beside it, and reads no switch it is not a member of (sc-3982)', async () => {
+    outside([WEDDING]);
+    answering();
+    app('/app/events/ev_1/guests');
+
+    await waitFor(() => {
+      const assistant = screen.getByRole('button', { name: 'Assistant' });
+      if (assistant.getAttribute('aria-expanded') !== 'true') fireEvent.click(assistant);
+      expect(assistant.getAttribute('aria-expanded')).toBe('true');
+    });
+
+    expect(await screen.findByRole('complementary', { name: 'Assistant' })).toBeDefined();
+    const asked = vi.mocked(globalThis.fetch).mock.calls.map(([input]) => String(input));
+    expect(asked.some((url) => url.includes('/assistant'))).toBe(false);
+  });
+
+  it('has Assistant on the Overview it lands on (sc-3982)', async () => {
+    outside([WEDDING]);
+    answering();
+    app('/app/events/ev_1');
+
+    await screen.findByRole('heading', { level: 1, name: 'Adaeze and Tunde' });
+    expect(await screen.findByRole('button', { name: 'Assistant' })).toBeDefined();
+  });
+
+  it('keeps the panel open on to Overview, and Esc there returns focus to its Assistant (sc-3982)', async () => {
+    outside([WEDDING]);
+    answering();
+    app('/app/events/ev_1/guests');
+
+    await waitFor(() => {
+      const assistant = screen.getByRole('button', { name: 'Assistant' });
+      if (assistant.getAttribute('aria-expanded') !== 'true') fireEvent.click(assistant);
+      expect(assistant.getAttribute('aria-expanded')).toBe('true');
+    });
+    fireEvent.click(screen.getByRole('link', { name: 'Overview' }));
+    await screen.findByRole('heading', { level: 1, name: 'Adaeze and Tunde' });
+
+    const panel = await screen.findByRole('complementary', { name: 'Assistant' });
+    fireEvent.keyDown(panel, { key: 'Escape' });
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Assistant' })),
+    );
+  });
+
   it('sends an area its level does not open to the event’s Overview', async () => {
     outside([WEDDING, LAUNCH]);
     answering();
@@ -425,6 +470,34 @@ describe('a member inside another organisation’s event it holds from outside (
     for (const name of ['Today', 'Events', 'Calendar', 'Settings'])
       expect(screen.queryByRole('link', { name })).toBeNull();
     expect(screen.queryByRole('button', { name: /Organisation: /u })).toBeNull();
+  });
+
+  it('has Assistant in the area’s header, and reads no switch of the event’s organisation (sc-3982)', async () => {
+    outside([WEDDING, LAUNCH], [LIGHTS, OKAFOR]);
+    answering();
+    app('/app/events/ev_1/guests');
+
+    expect(await screen.findByRole('button', { name: 'Assistant' })).toBeDefined();
+    const asked = vi.mocked(globalThis.fetch).mock.calls.map(([input]) => String(input));
+    expect(asked.some((url) => url.includes('/assistant'))).toBe(false);
+  });
+
+  it('keeps no Assistant over an event its fetch no longer finds (sc-3982)', async () => {
+    outside([WEDDING, LAUNCH], [LIGHTS, OKAFOR]);
+    answering();
+    const answer = vi.mocked(globalThis.fetch).getMockImplementation();
+    vi.mocked(globalThis.fetch).mockImplementation(async (input, init) =>
+      new URL(String(input)).pathname === '/api/events/ev_1'
+        ? json({ type: 'not_found', status: 404 }, 404)
+        : answer!(input, init),
+    );
+    app('/app/events/ev_1');
+
+    await waitFor(() => {
+      screen.getByRole('heading', { level: 1, name: 'This event is not available' });
+      expect(screen.queryByRole('button', { name: 'Assistant' })).toBeNull();
+      expect(screen.queryByRole('complementary', { name: 'Assistant' })).toBeNull();
+    });
   });
 
   it('lists Your organisations and, with two or more grants, Your events above Your account and Sign out', async () => {

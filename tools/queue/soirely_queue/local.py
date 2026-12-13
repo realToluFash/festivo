@@ -11,20 +11,19 @@ import os
 import pathlib
 import re
 import shutil
-import socket
 import subprocess
 import sys
 import time
-import typing
 import urllib.error
 import urllib.request
 
-from . import checkout, machine, roles as R, store, sync
+from . import checkout, desktop, machine, roles as R, store, sync
 
 DOCKER_EVERY_SECONDS = 30 * 60
 # About 8s on a healthy daemon; a hung one is asked again in half an hour, not waited on.
 DOCKER_SECONDS = 20
 BUILD_CACHE_GB = 20
+DOCKER_FULL_SHARE = 0.1
 SWEEP_SECONDS = 24 * 60 * 60
 STACK_SECONDS = 30
 SIZE = re.compile(r"([\d.]+)\s*([kMGT]?B)", re.I)
@@ -53,21 +52,6 @@ MEASURE_SECONDS = 30 * 60
 DEVICES = ("~/Library/Developer/CoreSimulator/Devices", "~/.android/avd")
 
 
-class Desktop(typing.NamedTuple):
-    app: pathlib.Path
-    socket: str
-    start: list
-
-
-DOCKER_DESKTOP = {
-    "darwin": Desktop(pathlib.Path("/Applications/Docker.app"), "~/.docker/run/docker.sock",
-                      ["open", "-a", "Docker"]),
-    "linux": Desktop(pathlib.Path("/opt/docker-desktop"), "~/.docker/desktop/docker.sock",
-                     ["systemctl", "--user", "start", "docker-desktop"]),
-}
-WAKE_SECONDS = 5 * 60
-
-
 def gigabytes(text):
     match = SIZE.search(text or "")
     return float(match.group(1)) * UNITS[match.group(2).lower()] if match else 0.0
@@ -89,38 +73,89 @@ def build_cache_gb():
     return None
 
 
-def docker_answers(sock):
+def docker_df():
+    """What takes the space in Docker, as `{"Images": ("114.3GB", "73.5GB"), ...}`, size then
+    reclaimable, or None when Docker does not answer."""
     try:
-        with socket.socket(socket.AF_UNIX) as conn:
-            conn.settimeout(2)
-            conn.connect(os.path.expanduser(sock))
-        return True
+        out = subprocess.run(["docker", "system", "df", "--format", "{{json .}}"],
+                             capture_output=True, text=True, timeout=DOCKER_SECONDS).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    rows = {}
+    for line in out.splitlines():
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        rows[row.get("Type")] = (row.get("Size", "?"), (row.get("Reclaimable") or "?").split(" ")[0])
+    return rows or None
+
+
+GAUGE_IMAGE = re.compile(r"^\s*image:\s*(postgres:\S+)", re.M)
+HERE = pathlib.Path(__file__).resolve().parent
+
+
+def gauge_image(here=HERE):
+    """An image the stacks already hold, taken from compose.yaml at the repository's HEAD, to run
+    `df` in. Read through git because the installed copy of sq lives inside .git, where no
+    compose.yaml sits beside it."""
+    try:
+        text = subprocess.run(["git", "-C", str(here), "show", "HEAD:compose.yaml"],
+                              capture_output=True, text=True, timeout=DOCKER_SECONDS).stdout
+        return GAUGE_IMAGE.search(text).group(1)
+    except (OSError, subprocess.TimeoutExpired, AttributeError):
+        return None
+
+
+def vm_disk_gb():
+    """`(free, total)` in GB of the disk the Docker daemon writes to, which on Docker Desktop is
+    its VM's disk and not the host's; None when it cannot be read."""
+    image = gauge_image()
+    if not image:
+        return None
+    try:
+        out = subprocess.run(["docker", "run", "--rm", "--pull=never", "--entrypoint", "df",
+                              image, "-Pk", "/"],
+                             capture_output=True, text=True, timeout=DOCKER_SECONDS).stdout
+        fields = out.strip().splitlines()[-1].split()
+        return int(fields[3]) / 1e6, int(fields[1]) / 1e6
+    except (OSError, subprocess.TimeoutExpired, IndexError, ValueError):
+        return None
+
+
+def prune_build_cache():
+    """Starts clearing Docker's build cache and nothing else: no image, container or volume.
+    It is not waited on, so a slow daemon does not hold the tick; the space shows at the next
+    measure."""
+    try:
+        subprocess.Popen(["docker", "builder", "prune", "-af"], stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, start_new_session=True)
     except OSError:
-        return False
+        pass
 
 
-def open_docker(command):
-    subprocess.run(command, capture_output=True, timeout=30, check=True)
-
-
-def wake_docker(db, now, say=print, system=None, app=None, answers=None, start=None):
-    """Docker Desktop, started from this tick when its daemon is gone. A Claude run that
-    starts it takes it down again when the run ends (sc-46912)."""
-    desktop = DOCKER_DESKTOP.get(system or sys.platform)
-    if not desktop or not (app or desktop.app).exists():
-        return False
-    if (answers or (lambda: docker_answers(desktop.socket)))():
-        return False
-    if now - (store.get_meta(db, "docker_woken") or {}).get("at", 0) < WAKE_SECONDS:
-        return False
-    store.set_meta(db, "docker_woken", {"at": now})
-    try:
-        (start or (lambda: open_docker(desktop.start)))()
-    except (OSError, subprocess.SubprocessError) as error:
-        say(f"Docker is down on this machine and would not start: {error}")
-        return False
-    say("Docker was down on this machine: started Docker Desktop")
-    return True
+def docker_disk_finding(name, floor, disk, usage, prune):
+    """The item for a nearly full Docker disk, after starting to clear the build cache; one
+    saying so when Docker answers but the disk cannot be read; None while it has room or
+    Docker does not answer."""
+    measured = disk()
+    if not measured:
+        if usage():
+            return (f"Docker's disk on {name} could not be read, so its space is not watched: "
+                    "`docker run` of the postgres image from compose.yaml failed. Pull the "
+                    "stack's images, or fix the daemon")
+        return None
+    free, total = measured
+    if free >= max(floor or 0, total * DOCKER_FULL_SHARE):
+        return None
+    before = usage() or {}
+    prune()
+    taken = ", ".join(f"{kind.lower()} {size} ({back} reclaimable)"
+                      for kind, (size, back) in before.items()) or "not read"
+    cached = before.get("Build Cache", ("?",))[0]
+    return (f"Docker's disk on {name} has {free:.0f} GB free of {total:.0f} GB; clearing the "
+            f"build cache ({cached}) has started. It holds: {taken}. "
+            "Images, containers and volumes are never removed without the owner")
 
 
 def stack_problem(role):
@@ -525,7 +560,8 @@ def disk_period(db, name, now, dry_run=False):
     return period
 
 
-def checks(db, config, now=None, cache=None, free=None, largest=None, dry_run=False):
+def checks(db, config, now=None, cache=None, free=None, largest=None, dry_run=False,
+           vm=None, usage=None, prune=None):
     """What needs this machine's ops now, kept for the work it becomes."""
     now = now or time.time()
     cache, free = cache or build_cache_gb, free or machine.free_gb
@@ -572,6 +608,25 @@ def checks(db, config, now=None, cache=None, free=None, largest=None, dry_run=Fa
         found.append({"key": "build-cache", "urgent": True, "period": int(now // SWEEP_SECONDS),
                       "reason": f"Docker's build cache is {seen['gb']:.0f} GB on {name}: "
                                 "`just prune-build-cache`"})
+    vm_seen = store.get_meta(db, "docker_vm") or {}
+    if not dry_run and now - vm_seen.get("at", 0) >= DOCKER_EVERY_SECONDS:
+        text = docker_disk_finding(name, floor, vm or vm_disk_gb, usage or docker_df,
+                                   prune or prune_build_cache)
+        period = int(now // SWEEP_SECONDS)
+        if text:
+            vm_seen = {"at": now, "period": period, "text": text}
+        else:
+            vm_seen = {"at": now}
+        store.set_meta(db, "docker_vm", vm_seen)
+    if vm_seen.get("text"):
+        found.append({"key": "docker-disk", "urgent": True, "period": vm_seen["period"],
+                      "reason": vm_seen["text"]})
+    wedged = desktop.finding(db)
+    if wedged:
+        found.append({"key": wedged["key"], "urgent": True, "period": wedged["period"],
+                      "reason": f"Docker Desktop on {name} is still failing after the tick "
+                                f"restarted it: {wedged['failed']}. The tick restarts it again "
+                                "only once this item is done; no run restarts it"})
     left = store.get_meta(db, "worktrees_left") or []
     unknown = store.get_meta(db, "worktrees_unknown") or []
     reasons = []

@@ -1,30 +1,42 @@
-import { ApiError, type GuestMessageDetails } from '@soirely/api-client';
-import { formatEventClock, formatEventDate, serverClock } from '@soirely/domain';
-import { type Ref, useEffect, useRef, useState } from 'react';
+import { ApiError, CANCEL_ANSWER_MS, type GuestMessageDetails } from '@soirely/api-client';
+import {
+  type Counting,
+  countdownNow,
+  countdownReads,
+  countdownShows,
+  formatEventClock,
+  formatEventDate,
+  holdCountdown,
+} from '@soirely/domain';
+import { type Ref, type RefObject, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Animated, Easing, StyleSheet, View, type ViewInstance } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 
 import { api } from '../../api.ts';
+import { cancelWent } from '../../kit/focusAtZero.ts';
+import { countdownHere } from '../../kit/queuedAtZero.ts';
 import { currentLocale } from '../../i18n/index.ts';
-import {
-  REFUSAL_KEY,
-  type SaveRefusal,
-  laterWhen,
-  secondsLeft,
-} from '../../kit/scheduledMessages.ts';
+import { caughtWholeLines } from '../../kit/messagesStop.ts';
+import { REFUSAL_KEY, type SaveRefusal, laterWhen } from '../../kit/scheduledMessages.ts';
 import { useReducedMotion } from '../../reducedMotion.ts';
 import { useZoneCity } from '../../zoneCities.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Glyph, type GlyphName } from '../Glyph.tsx';
 import { MessageGlyph } from '../MessageMarks.tsx';
+import { useOrganisationName } from '../MessagesStop.tsx';
 import { readOut } from '../ReadOut.tsx';
-import { moveScreenReaderFocus } from '../screenReaderFocus.ts';
+import {
+  moveScreenReaderFocus,
+  screenReaderHolds,
+  useScreenReaderOn,
+} from '../screenReaderFocus.ts';
 import { Pill } from '../SettingsParts.tsx';
 import { ShapeMark } from '../StatusMark.tsx';
 import { TextAction } from '../Summary.tsx';
 import { Text } from '../Text.tsx';
-import { Bubble } from './Thread.tsx';
+import { Bubble, QueuedLine, SendingLine } from './Thread.tsx';
+import { gate } from './messagesGate.ts';
 
 const INK2 = tokens.colorInkSecondary;
 const TICK_MS = 250;
@@ -39,36 +51,107 @@ export function laterParts(at: string, timeZone: string): { date: string; time: 
   };
 }
 
-/** The ten seconds on the message: a ring that sweeps (it steps with Reduce Motion), the second, and Cancel. Leaving the page does not stop it; the API sends it when they end. */
+/** The ten seconds on the message: a ring that sweeps (it steps with Reduce Motion), the second, and Cancel. They run from when it shows, which tells Soirely so, a Cancel holds it until Soirely answers, and at 0 it reads Sending… with no Cancel (sc-134137). Leaving the page does not stop it; the API sends it when they end. */
 export function CountdownLine({
-  sendsAt,
+  eventId,
+  message,
   onCancel,
+  onOver,
   cancelRef,
+  people,
+  cancelOut = false,
 }: {
-  sendsAt: string;
+  eventId: string;
+  message: Counting;
+  /** Whom it goes to, said as it is queued at 0 (sc-161763). */
+  people: number;
+  /** A Cancel's answer is still out: Sending… alone until it says the message went (sc-161763). */
+  cancelOut?: boolean;
   onCancel: () => void;
-  cancelRef?: Ref<ViewInstance> | undefined;
+  /** Its ten seconds are over on the host's clock (sc-134174). */
+  onOver?: (() => void) | undefined;
+  cancelRef?: RefObject<ViewInstance | null> | undefined;
 }) {
   const { t } = useTranslation();
   const reduced = useReducedMotion();
-  const [seconds, setSeconds] = useState(() => secondsLeft(sendsAt, serverClock.now().getTime()));
+  const [seconds, setSeconds] = useState(() => {
+    countdownShows(message);
+
+    return countdownReads(message, { lowest: 1 });
+  });
   const [left] = useState(() => new Animated.Value(seconds / 10));
   const round = 2 * Math.PI * 12;
+  const counting = useRef(message);
+  const over = useRef(onOver);
+  const own = useRef<ViewInstance>(null);
+  const cancel = cancelRef ?? own;
+  const holds = useRef(false);
+  const reading = useScreenReaderOn();
+  const { id } = message;
+  const shown = Math.min(seconds, countdownReads(message, { lowest: 1 }));
+  const [counted, setCounted] = useState(false);
+  const wentOver = useRef(false);
 
   useEffect(() => {
-    const timer = setInterval(
-      () => setSeconds(secondsLeft(sendsAt, serverClock.now().getTime())),
-      TICK_MS,
-    );
+    counting.current = message;
+    over.current = onOver;
+  });
+
+  useEffect(() => {
+    countdownHere(id);
+    gate.write(() => api.startGuestMessageCountdown(eventId, id)).catch(() => undefined);
+  }, [eventId, id]);
+
+  // A Cancel that goes once the ten seconds are over hands the screen reader's focus to the message (sc-147622).
+  useEffect(() => {
+    if (!reading) return undefined;
+    let gone = false;
+    const timer = setInterval(() => {
+      if (wentOver.current) return;
+      void screenReaderHolds(cancel.current).then((now) => {
+        if (!gone && !wentOver.current) holds.current = now;
+      });
+    }, TICK_MS);
+
+    return () => {
+      gone = true;
+      clearInterval(timer);
+    };
+  }, [reading, cancel]);
+
+  // Soirely's word that it went can come before this device's 0, and the Cancel goes with it (sc-147622).
+  useEffect(
+    () => () => {
+      if (!wentOver.current) cancelWent(id, holds.current);
+    },
+    [id],
+  );
+
+  useEffect(() => {
+    let ended = false;
+    const timer = setInterval(() => {
+      const now = countdownNow(counting.current);
+      if (!now.sending) setSeconds(now.count);
+      if (!wentOver.current && now.sending) {
+        wentOver.current = true;
+        cancelWent(counting.current.id, holds.current);
+        setCounted(true);
+      }
+      if (ended || over.current == null || countdownReads(counting.current) > 0) return;
+      ended = true;
+      over.current?.();
+    }, TICK_MS);
 
     return () => clearInterval(timer);
-  }, [sendsAt]);
+  }, []);
 
   useEffect(() => {
     readOut(
-      t('eventMessages.sendingIn', { count: secondsLeft(sendsAt, serverClock.now().getTime()) }),
+      t('eventMessages.sendingIn', {
+        count: countdownReads(counting.current, { lowest: 1 }),
+      }),
     );
-  }, [sendsAt, t]);
+  }, [id, t]);
 
   useEffect(() => {
     if (reduced) {
@@ -86,6 +169,14 @@ export function CountdownLine({
 
     return () => run.stop();
   }, [seconds, reduced, left]);
+
+  if (counted)
+    return (
+      <>
+        <SendingLine words={t('eventMessages.sending')} />
+        {!cancelOut && <QueuedLine id={id} count={people} />}
+      </>
+    );
 
   return (
     <View style={styles.countdown} testID="messages.countdown">
@@ -122,27 +213,40 @@ export function CountdownLine({
             accessible={false}
             style={[styles.accent, styles.figures]}
           >
-            {seconds}
+            {shown}
           </Text>
         </View>
       </View>
       <Text size={14.5} weight="semibold" style={styles.figures}>
-        {t('eventMessages.sendingIn', { count: seconds })}
+        {t('eventMessages.sendingIn', { count: shown })}
       </Text>
       <TextAction
-        ref={cancelRef}
+        ref={cancel}
         label={t('eventMessages.cancel')}
         renderMark={(ink) => <MessageGlyph name="undo" size={17} ink={ink} weight={2.3} />}
-        onPress={onCancel}
+        onPress={() => {
+          holdCountdown(message, shown, CANCEL_ANSWER_MS);
+          onCancel();
+        }}
         testID="messages.countdown.cancel"
       />
     </View>
   );
 }
 
-function SystemLine({ text, more, glyph }: { text: string; more?: string; glyph: GlyphName }) {
+export function SystemLine({
+  text,
+  more,
+  glyph,
+  testID,
+}: {
+  text: string;
+  more?: string;
+  glyph: GlyphName;
+  testID?: string;
+}) {
   return (
-    <View style={styles.system}>
+    <View style={styles.system} testID={testID}>
       <View style={styles.markTop}>
         <Glyph name={glyph} size={15} ink={INK2} weight={2.1} />
       </View>
@@ -325,6 +429,9 @@ export interface Held {
   /** The message is open in the box below, and how its save was refused, if it was. */
   editing: { refused: SaveRefusal | null } | null;
   alertRef: Ref<ViewInstance>;
+  /** Focus goes to this message's own Send now once its row shows it: after Keep scheduled, or Cancel in the ten seconds Send now began. */
+  focusNow: boolean;
+  onFocused: () => void;
   onEdit: () => void;
   onSendNow: () => void;
   onReload: () => void;
@@ -343,10 +450,12 @@ export function Unsent({
   title: string;
 }) {
   const { t } = useTranslation();
+  const organisation = useOrganisationName();
   const [asking, setAsking] = useState(false);
   const busy = useRef(false);
   const keepRef = useRef<ViewInstance>(null);
   const askRef = useRef<ViewInstance>(null);
+  const nowRef = useRef<ViewInstance>(null);
   const goesAt = message.goesAt ?? message.sentAt;
   const zone = useZoneCity(held.timeZone);
   const when = laterWhen(zone.t, goesAt, held.timeZone, zone.city, zone.language);
@@ -361,6 +470,19 @@ export function Unsent({
 
     return () => clearTimeout(later);
   }, [asking]);
+
+  const nowShows = message.state === 'scheduled' && held.manage && held.editing == null && !asking;
+  const { focusNow, onFocused } = held;
+
+  useEffect(() => {
+    if (!focusNow || !nowShows) return undefined;
+    const later = setTimeout(() => {
+      moveScreenReaderFocus(nowRef.current);
+      onFocused();
+    }, 350);
+
+    return () => clearTimeout(later);
+  }, [focusNow, nowShows, onFocused]);
 
   const keep = () => {
     setAsking(false);
@@ -433,7 +555,7 @@ export function Unsent({
             </Text>
           )
         )}
-        {held.manage && editing == null && !asking && (
+        {nowShows && (
           <View style={styles.actions}>
             <TextAction
               label={t('eventMessages.edit')}
@@ -441,6 +563,7 @@ export function Unsent({
               testID="messages.sched.edit"
             />
             <TextAction
+              ref={nowRef}
               label={t('eventMessages.sendNow')}
               onPress={held.onSendNow}
               testID="messages.sched.now"
@@ -468,6 +591,10 @@ export function Unsent({
     );
 
   const cancelled = message.state === 'cancelled';
+  const caught =
+    cancelled && message.reason === 'messages_stopped'
+      ? caughtWholeLines(t, message, organisation, currentLocale(), held.timeZone)
+      : null;
 
   return (
     <View style={styles.stream} testID={cancelled ? 'messages.cancelled' : 'messages.tooLate'}>
@@ -477,7 +604,13 @@ export function Unsent({
         look="greyed"
         line={cancelled ? undefined : t('eventMessages.notSentTooLate')}
       />
-      {cancelled ? (
+      {caught != null ? (
+        <SystemLine
+          glyph="x"
+          text={caught.line}
+          {...(caught.more == null ? {} : { more: caught.more })}
+        />
+      ) : cancelled ? (
         <SystemLine
           glyph="x"
           text={t('eventMessages.cancelledBy', {

@@ -8,6 +8,7 @@ use App\Entity\BudgetLine;
 use App\Entity\BudgetMarkup;
 use App\Entity\Dish;
 use App\Entity\DoorCode;
+use App\Entity\Enquiry;
 use App\Entity\Event;
 use App\Entity\EventPerson;
 use App\Entity\Guest;
@@ -59,6 +60,7 @@ final readonly class AuditScopes
             'EventPerson' => $this->eventPerson($subjectId),
             'DoorCode' => $this->doorCode($subjectId),
             'Dish' => $this->dish($subjectId),
+            'Enquiry' => $this->enquiry($subjectId),
             default => $this->inAnEvent($subjectType, $subjectId),
         };
     }
@@ -85,6 +87,18 @@ final readonly class AuditScopes
         }
 
         return $this->scoped('SELECT m.organisation_id, u.name FROM memberships m JOIN users u ON u.id = m.user_id WHERE m.id = :id', $id);
+    }
+
+    /** Named by its id alone: the client's name is erased with the enquiry (sc-31235), and the trail outlives it. */
+    private function enquiry(Uuid $id): AuditScope
+    {
+        $enquiry = $this->managed(Enquiry::class, $id);
+
+        if ($enquiry instanceof Enquiry) {
+            return new AuditScope($enquiry->getOrganisation()->getId(), target: $id->toRfc4122());
+        }
+
+        return $this->scoped('SELECT organisation_id, id::text AS name FROM enquiries WHERE id = :id', $id);
     }
 
     private function invitation(Uuid $id): AuditScope

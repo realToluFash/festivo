@@ -679,6 +679,36 @@ describe('Floor in the browser (sc-4021)', () => {
     expect(screen.getByRole('heading', { name: 'Table 2' })).toBeTruthy();
   });
 
+  it('names the menu’s item, the seat and guest, and what the floor lead served instead (sc-59384)', async () => {
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: /^Table 2,/ }));
+    lose();
+    press('Wait for all');
+    await screen.findAllByText('Waiting to send');
+    refusal = {
+      type: 'https://soirely.com/errors/service_changed',
+      title: 'Changed',
+      status: 409,
+      changed: [
+        {
+          plateId: 'plate-k',
+          guestId: 'k',
+          table: 'Table 2',
+          item: 'curry',
+          mark: 'bringAfter',
+          instead: { key: 'beef', name: 'Beef' },
+        },
+      ],
+    };
+    act(() => hub.gap());
+
+    expect(
+      await screen.findByText(
+        'Bring after Goat curry, Seat 1 · Kemi Oke: the floor lead served Beef instead, so it wasn’t sent.',
+      ),
+    ).toBeTruthy();
+  });
+
   it('offers no Undo for a kept step the server refused', async () => {
     open();
     fireEvent.click(await screen.findByRole('button', { name: /^Table 2,/ }));
@@ -753,14 +783,14 @@ describe('Floor in the browser (sc-4021)', () => {
       ...table('block', 'B', [guest('s', 1, 'Sade Ojo', 'served')]),
       kind: 'block',
       name: null,
-      seats: ['S1', 'S2'],
+      seats: ['Seat 1', 'Seat 2'],
     });
     open(floor);
     await screen.findByRole('heading', { name: 'Yours · Section B' });
 
     expect(
       screen.getAllByRole('button', { name: /, \d+ covers?/ })[2]!.getAttribute('aria-label'),
-    ).toBe('Seats S1 to S2, Served, 1 of 1 served, 1 cover');
+    ).toBe('Seats 1 to 2, Served, 1 of 1 served, 1 cover');
   });
 
   it('shows a plate sent back under its guest, and Undo says what it saw', async () => {

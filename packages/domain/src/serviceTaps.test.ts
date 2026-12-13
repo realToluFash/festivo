@@ -21,6 +21,10 @@ describe('what a tap does now', () => {
   });
 
   it('refuses starting a tray and a flagged guest’s tick with No connection, keeping nothing', () => {
+    for (const kind of ['runOut', 'markAvailable', 'replace', 'ask', 'answer'] as const) {
+      expect(tapNow(kind, NO_CONNECTION)).toEqual({ refused: `service.needsConnection.${kind}` });
+    }
+
     expect(tapNow('startTray', NO_CONNECTION)).toEqual({
       refused: 'service.needsConnection.startTray',
     });
@@ -69,9 +73,55 @@ describe('a refused tap', () => {
     ]);
   });
 
+  it('names a kept step a replacement refused, with what the floor lead served instead or none', () => {
+    const lines = tapRefusals({
+      type: `${ERRORS}service_changed`,
+      title: 'Changed',
+      changed: [
+        {
+          plateId: 'p1',
+          guestId: 'g1',
+          table: '4',
+          item: 'chicken',
+          mark: 'bringAfter',
+          instead: { key: 'beef', name: 'Beef' },
+        },
+        { plateId: 'p2', guestId: 'g2', table: '4', item: 'chicken', mark: 'notOn', instead: null },
+      ],
+    });
+
+    expect(lines).toEqual([
+      {
+        kind: 'replaced',
+        plateId: 'p1',
+        guestId: 'g1',
+        table: '4',
+        item: 'chicken',
+        mark: 'bringAfter',
+        instead: { key: 'beef', name: 'Beef' },
+      },
+      {
+        kind: 'replaced',
+        plateId: 'p2',
+        guestId: 'g2',
+        table: '4',
+        item: 'chicken',
+        mark: 'notOn',
+        instead: null,
+      },
+    ]);
+    expect(lines.map(refusalKey)).toEqual([
+      'service.notSent.replaced.bringAfter',
+      'service.notSent.replacedWithout.notOn',
+    ]);
+  });
+
   it('reads a tray taken by someone else and an undo too late, and anything else by its title', () => {
     expect(
       tapRefusals({ type: `${ERRORS}tray_not_yours`, title: 't', waiter: { name: 'Bisi' } }),
+    ).toEqual([{ kind: 'trayNotYours', name: 'Bisi' }]);
+    expect(
+      tapRefusals({ type: `${ERRORS}tray_given`, title: 't', waiter: { name: 'Bisi' } }),
     ).toEqual([{ kind: 'trayNotYours', name: 'Bisi' }]);
     expect(tapRefusals({ type: `${ERRORS}undo_expired`, title: 't' })).toEqual([
       { kind: 'undoExpired' },

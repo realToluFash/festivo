@@ -11,6 +11,7 @@ import {
   done,
   flaggedSeats,
   goToTable,
+  keyOf,
   offered,
   openDecline,
   planOrder,
@@ -218,5 +219,22 @@ describe('the Key in words (sc-119118)', () => {
       'Not fired yet',
       'Served',
     ]);
+  });
+});
+
+describe('the Key names the seven words of sc-4026 (QA #135780)', () => {
+  const seven = ['behind', 'serve', 'tray', 'kitchen', 'notHere', 'notFired', 'served'];
+
+  it('leaves out Waiting for a choice in every room state with nobody waiting for one', () => {
+    for (const state of ['populated', 'noPlan', 'notStarted', 'earlier'] as const) {
+      expect(keyOf(roomSeed(state).tables).map((k) => k.word)).toEqual(seven);
+    }
+  });
+
+  it('adds it second, after Behind, while a table has a guest waiting for a choice (sc-59384)', () => {
+    const tables = roomSeed('populated').tables.map((t, i) =>
+      i === 0 ? { ...t, has: { ...t.has, choice: true } } : t,
+    );
+    expect(keyOf(tables).map((k) => k.word)).toEqual(['behind', 'choice', ...seven.slice(1)]);
   });
 });

@@ -1,8 +1,8 @@
-/** What waits for credits after a send (sc-3932): its texts, its WhatsApp messages, and the guests they are for, each counted once. */
+/** What waits for credits after a send (sc-3932): its texts, its WhatsApp messages, and the guests they are for that it emailed, each counted once. */
 export interface HeldCounts {
   sms: number;
   whatsapp: number;
-  guests: number;
+  emailed: number;
 }
 
 interface HeldDelivery {
@@ -20,29 +20,37 @@ export function heldCountsOf(deliveries: readonly HeldDelivery[]): HeldCounts {
       (one.channel === 'sms' || one.channel === 'whatsapp'),
   );
 
+  const emailed = new Set(
+    deliveries
+      .filter((one) => one.channel === 'email' && one.state !== 'not_sent')
+      .map((one) => one.guestId),
+  );
+
   return {
     sms: held.filter((one) => one.channel === 'sms').length,
     whatsapp: held.filter((one) => one.channel === 'whatsapp').length,
-    guests: new Set(held.map((one) => one.guestId)).size,
+    emailed: new Set(held.map((one) => one.guestId).filter((guest) => emailed.has(guest))).size,
   };
 }
 
 /**
- * The sender's line, under eventMessages.held: one channel's whole sentence, or two lines, SMS first, with the email sentence once at the end of the second, its form by the guests (At 0 credits, Decided 6 Dec).
+ * The sender's line, under eventMessages.held: a line a channel, SMS first, with the email sentence once at the end of the last, only when the send emailed a held guest, its form by those guests (At 0 credits, Decided 7 Dec).
  */
 export function heldSentLines(
-  { sms, whatsapp, guests }: HeldCounts,
+  { sms, whatsapp, emailed }: HeldCounts,
   t: (key: string, options: { count: number }) => string,
 ): string[] {
-  if (sms > 0 && whatsapp > 0)
-    return [
-      t('eventMessages.held.smsAlone', { count: sms }),
-      `${t('eventMessages.held.whatsAppAlone', { count: whatsapp })} ${t('eventMessages.held.emailsSent', { count: guests })}`,
-    ];
-  if (sms > 0) return [t('eventMessages.held.sms', { count: sms })];
-  if (whatsapp > 0) return [t('eventMessages.held.whatsApp', { count: whatsapp })];
+  const lines = [
+    ...(sms > 0 ? [t('eventMessages.held.smsAlone', { count: sms })] : []),
+    ...(whatsapp > 0 ? [t('eventMessages.held.whatsAppAlone', { count: whatsapp })] : []),
+  ];
+  const last = lines.length - 1;
 
-  return [];
+  if (last < 0 || emailed === 0) return lines;
+
+  return lines.map((line, at) =>
+    at === last ? `${line} ${t('eventMessages.held.emailsSent', { count: emailed })}` : line,
+  );
 }
 
 /** Waiting for credits' row line: each channel with what waits on it, SMS first. */

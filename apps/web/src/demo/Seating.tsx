@@ -12,6 +12,9 @@ import {
 import { Link, Navigate, useParams, useSearchParams } from 'react-router';
 
 import { KeptArea, KeptHere } from './KeptOffline.tsx';
+import { NO_HISTORY, isPlaceEdit, logged } from './floorHistory.ts';
+import { undoWords } from './floorUndo.ts';
+import { discardOn, redoOn, restoreOn, undoOn } from './floorUndoSeed.ts';
 import { clockWords } from './tabKept.ts';
 import { EventsShell } from './EventParts.tsx';
 import { EventSidebar } from './EventSidebar.tsx';
@@ -37,6 +40,7 @@ import {
   PRIYA,
   SMALLEST_SCALE,
   SW,
+  YOU,
   ZOOMS,
   bounds,
   clampScale,
@@ -99,6 +103,7 @@ import {
 import { SeatingPanel, ShapeTile } from './SeatingPanel.tsx';
 import { PaperPage, PrintPanel } from './SeatingPrint.tsx';
 import { type Box, type Handle, type Look, MiniMap, RoomDrawing } from './SeatingRoom.tsx';
+import { floatBoxes, useTools } from '../routes/app/events/seatingTools.ts';
 import { ListView, TablesView } from './SeatingViews.tsx';
 import { focusChoice, focusPicked, focusUndo, moveAllOpener, takePlaced } from './seatingFocus.ts';
 import { ChooseBar, RulesStrip } from './SeatingSelection.tsx';
@@ -115,9 +120,16 @@ import {
   touched,
 } from './selection.ts';
 import { DemoBell } from './DemoBell.tsx';
+import { AssistantButton, AssistantProvider } from './AssistantPanel.tsx';
+import { startOf } from './assistantPanel.ts';
+import { ProposedBanner, SeatAside } from './SeatAssist.tsx';
+import { seatStateOf, tableProposedWords } from './seatAssist.ts';
+import { seatSeedOf } from './seatAssistSeed.ts';
 import { Ask, CardStep, Mark, OnCard, Says } from '../components/SettingsParts.tsx';
 import { useSwitcherStart } from './switcher.ts';
 import type { Tell } from '../components/SettingsParts.tsx';
+import { LayoutAsk, LayoutPreview } from './SeatingLayouts.tsx';
+import { LW } from './seatingLayouts.ts';
 import './seating.css';
 
 const SAVE_MS = 700;
@@ -140,8 +152,14 @@ export function SeatingPage() {
 function SeatingAt({ id, raw }: { id: string | undefined; raw: string | null }) {
   const [event] = useState(() => sampleEvent(id));
   const state = seatingStateOf(raw);
+  const [seat] = useState(() => {
+    const one = seatStateOf(raw);
+
+    return one == null ? null : seatSeedOf(one);
+  });
+  const [api, setApi] = useState<SeatingApi | null>(null);
   const [first] = useState<Ui>(() => {
-    const seeded = seedOf(seatingStateOf(raw));
+    const seeded = seat?.ui ?? seedOf(seatingStateOf(raw));
 
     return event?.id === EVENT_ID
       ? seeded
@@ -166,7 +184,7 @@ function SeatingAt({ id, raw }: { id: string | undefined; raw: string | null }) 
     );
   const named = crumbOf(state, event.name);
 
-  return (
+  const page = (
     <KeptArea eventId={event.id} area="seating" at={clockWords(clockOf(null), event.timeZone)}>
       <EventsShell
         renderSide={(tell, covered) => (
@@ -179,10 +197,40 @@ function SeatingAt({ id, raw }: { id: string | undefined; raw: string | null }) 
             waiting={event.id === EVENT_ID ? waitingLine(keptInbox()) : null}
           />
         )}
+        renderAside={
+          seat == null
+            ? undefined
+            : (tell, covered) =>
+                api == null ? null : (
+                  <SeatingContext value={api}>
+                    <SeatAside
+                      start={seat.start}
+                      eventName={event.name}
+                      tell={tell}
+                      inert={covered}
+                    />
+                  </SeatingContext>
+                )
+        }
       >
-        {(tell) => <Seating first={first} event={event} named={named} tell={tell} />}
+        {(tell) => (
+          <Seating
+            first={first}
+            event={event}
+            named={named}
+            tell={tell}
+            onApi={seat == null ? undefined : setApi}
+          />
+        )}
       </EventsShell>
     </KeptArea>
+  );
+
+  /** sc-3993: Seating with sc-3982's panel open beside it, the panel reading the plan the page holds. */
+  return seat == null ? (
+    page
+  ) : (
+    <AssistantProvider start={startOf('empty')}>{page}</AssistantProvider>
   );
 }
 
@@ -499,20 +547,24 @@ function Seating({
   event,
   named,
   tell,
+  onApi,
 }: {
   first: Ui;
   event: SampleEvent;
   named: Named;
   tell: Tell;
+  /** sc-3993: hands the plan to the assistant panel beside the page. */
+  onApi?: ((api: SeatingApi) => void) | undefined;
 }) {
   const [ui, setUi] = useState<Ui>(first);
   const [setCanvas, size] = useSize();
   const [setFloat, cover] = useCover();
   const [setChoose, chooseBottom] = useChooseBottom();
   const [setBanner, bannerBox] = useCover();
+  const canvas = useRef<HTMLDivElement | null>(null);
+  const [setTools, tools] = useTools();
   const [crowded, setCrowded] = useState(false);
   const [rowMet, setRowMet] = useState(false);
-  const canvas = useRef<HTMLDivElement | null>(null);
   const press = useRef<Press | null>(null);
   const held = useRef<string | null>(null);
   const spaceHeld = useRef(false);
@@ -560,8 +612,9 @@ function Seating({
     (node: HTMLDivElement | null) => {
       canvas.current = node;
       setCanvas(node);
+      setTools(node);
     },
-    [setCanvas],
+    [setCanvas, setTools],
   );
 
   useEffect(() => {
@@ -709,9 +762,9 @@ function Seating({
   }, [ui.joining, set, say$]);
 
   const commit = useCallback<SeatingApi['commit']>(
-    (id, change, after = {}) =>
+    (id, change, after = {}, step = {}) =>
       set((now) => {
-        if (now.readOnly) return now;
+        if (now.readOnly || now.kept != null) return now;
         const contest = now.contest;
 
         // presenceBoth: Priya Shah's save lands first, so your next change to Table 7 is refused (sc-4719).
@@ -730,12 +783,20 @@ function Seating({
             plan: {
               ...now.plan,
               items: now.plan.items.map((one) =>
-                one.id === id ? { ...one, x: contest.at[0], y: contest.at[1] } : one,
+                one.id === id
+                  ? {
+                      ...one,
+                      x: contest.at[0],
+                      y: contest.at[1],
+                      version: (one.version ?? 1) + 1,
+                      changedBy: contest.by,
+                    }
+                  : one,
               ),
             },
           };
         }
-        return {
+        const next: Ui = {
           ...now,
           plan: change(now.plan),
           save: now.save === 'retrying' ? 'retrying' : 'saving',
@@ -745,6 +806,10 @@ function Seating({
           tip: null,
           ...after,
         };
+
+        // sc-5029: starting a room, or deleting the plan, starts the history again.
+        if (now.plan.room == null || next.plan.room == null) return { ...next, hist: NO_HISTORY };
+        return step === false ? next : logged(now, next, YOU.name, step.was);
       }),
     [set],
   );
@@ -758,6 +823,7 @@ function Seating({
           items: plan.items.map((item) => (item.id === id ? { ...item, ...change } : item)),
         }),
         { notice: null, note: null, ...after },
+        isPlaceEdit(change) ? {} : false,
       ),
     [commit],
   );
@@ -775,7 +841,7 @@ function Seating({
         menu: false,
         pop: null,
         sectionsRefused: false,
-        bar: now.bar?.kind === 'amber' ? null : now.bar,
+        bar: now.bar?.kind === 'amber' && now.bar.does !== 'restore' ? null : now.bar,
       })),
     [set],
   );
@@ -1102,15 +1168,19 @@ function Seating({
           () => document.querySelector<SVGElement>(`[data-item="${copy.id}"]`)?.focus(),
           0,
         );
-        return {
-          ...now,
-          plan: { ...now.plan, items: [...now.plan.items, copy] },
-          chosen: [copy.id],
-          chair: null,
-          notice: { tone: 'green', words },
-          spoken: words,
-          save: 'saving',
-        };
+        return logged(
+          now,
+          {
+            ...now,
+            plan: { ...now.plan, items: [...now.plan.items, copy] },
+            chosen: [copy.id],
+            chair: null,
+            notice: { tone: 'green', words },
+            spoken: words,
+            save: 'saving',
+          },
+          YOU.name,
+        );
       }),
     [set],
   );
@@ -1163,6 +1233,9 @@ function Seating({
     held.current = press.current != null && ui$.current.chosen.length > 0 ? key : null;
   }, []);
 
+  const steps = useRef({ undoNow, redoNow, restoreNow, discardNow });
+
+  steps.current = { undoNow, redoNow, restoreNow, discardNow };
   const api = useMemo<SeatingApi>(
     () => ({
       ui,
@@ -1171,6 +1244,10 @@ function Seating({
       edit,
       choose,
       hold,
+      undo: () => steps.current.undoNow(),
+      redo: () => steps.current.redoNow(),
+      restore: () => steps.current.restoreNow(),
+      discard: () => steps.current.discardNow(),
       open: (mode) =>
         set((now) => ({
           ...now,
@@ -1236,16 +1313,20 @@ function Seating({
       ]);
       const item = { ...draft, x, y };
 
-      return {
-        ...now,
-        plan: { ...now.plan, items: [...now.plan.items, item] },
-        chosen: [item.id],
-        notice: { tone: 'green', words: say(SW.added, { name: item.name }) },
-        save: 'saving',
-        placing: now.placing.another ? now.placing : null,
-        bar: now.placing.another ? now.bar : null,
-        ghost: null,
-      };
+      return logged(
+        now,
+        {
+          ...now,
+          plan: { ...now.plan, items: [...now.plan.items, item] },
+          chosen: [item.id],
+          notice: { tone: 'green', words: say(SW.added, { name: item.name }) },
+          save: 'saving',
+          placing: now.placing.another ? now.placing : null,
+          bar: now.placing.another ? now.bar : null,
+          ghost: null,
+        },
+        YOU.name,
+      );
     });
     if (!ui.placing?.another) setPlacingAt(null);
   }
@@ -1258,15 +1339,19 @@ function Seating({
       const [x, y] = nearestFree(draft, now.plan.items, now.plan.room, centre);
       const item = { ...draft, x, y };
 
-      return {
-        ...now,
-        plan: { ...now.plan, items: [...now.plan.items, item] },
-        chosen: [item.id],
-        notice: { tone: 'green', words: say(SW.added, { name: item.name }) },
-        save: 'saving',
-        placing: now.placing.another ? now.placing : null,
-        bar: now.placing.another ? now.bar : null,
-      };
+      return logged(
+        now,
+        {
+          ...now,
+          plan: { ...now.plan, items: [...now.plan.items, item] },
+          chosen: [item.id],
+          notice: { tone: 'green', words: say(SW.added, { name: item.name }) },
+          save: 'saving',
+          placing: now.placing.another ? now.placing : null,
+          bar: now.placing.another ? now.bar : null,
+        },
+        YOU.name,
+      );
     });
   }
 
@@ -1284,18 +1369,22 @@ function Seating({
           ? say(SW.rowAdded, { label: item.label ?? '', n: item.chairs.length })
           : say(SW.added, { name: item.name });
 
-      return {
-        ...now,
-        plan: { ...now.plan, items: [...now.plan.items, item] },
-        chosen: [item.id],
-        chair: null,
-        panel: null,
-        tab: 'arrange',
-        notice: { tone: 'green', words },
-        save: 'saving',
-        menu: false,
-        bar: null,
-      };
+      return logged(
+        now,
+        {
+          ...now,
+          plan: { ...now.plan, items: [...now.plan.items, item] },
+          chosen: [item.id],
+          chair: null,
+          panel: null,
+          tab: 'arrange',
+          notice: { tone: 'green', words },
+          save: 'saving',
+          menu: false,
+          bar: null,
+        },
+        YOU.name,
+      );
     });
   }
 
@@ -1341,6 +1430,7 @@ function Seating({
       press.current = { kind: 'seat', id, pointer: event.pointerId };
       return;
     }
+    if (ui.kept != null) return;
     if (ui.readOnly) {
       press.current = { kind: 'click', id, shift: event.shiftKey, pointer: event.pointerId };
       return;
@@ -1383,7 +1473,13 @@ function Seating({
       return;
     }
     if (event.pointerType === 'touch') touches.current.add(event.pointerId);
-    if (!ui.readOnly && ui.picked == null && !spaceHeld.current && touches.current.size < 2) {
+    if (
+      !ui.readOnly &&
+      ui.kept == null &&
+      ui.picked == null &&
+      !spaceHeld.current &&
+      touches.current.size < 2
+    ) {
       const at = toCm(event.clientX, event.clientY);
 
       press.current = {
@@ -1499,7 +1595,16 @@ function Seating({
 
       held.current = null;
       if (now.kind === 'drag') {
-        if (now.moved) settle(now.ids, now.lead);
+        if (now.moved)
+          settle(
+            now.ids,
+            now.lead,
+            ui$.current.plan.items.map((item) => {
+              const at = now.origins[item.id];
+
+              return at == null ? item : { ...item, x: at[0], y: at[1] };
+            }),
+          );
         else if (kept != null && !now.shift && !ui$.current.chosen.includes(now.lead))
           focusField(kept);
         else if (now.shift)
@@ -1514,7 +1619,12 @@ function Seating({
           }));
         else choose([now.lead]);
       } else if (now.kind === 'resize') {
-        if (now.moved) settle([now.id], now.id);
+        if (now.moved)
+          settle(
+            [now.id],
+            now.id,
+            ui$.current.plan.items.map((item) => (item.id === now.id ? now.item : item)),
+          );
       } else if (now.kind === 'box') {
         if (now.moved) {
           set((ui_) => ({ ...ui_, box: null }));
@@ -1658,15 +1768,15 @@ function Seating({
       },
       tip: {
         at: [item.x + (round ? (change.d ?? 0) / 2 : (width ?? 0) / 2), item.y],
-        words: say(SW.tipWidth, { n: width ?? 0 }),
+        words: say(round ? SW.tipDiameter : SW.tipWidth, { n: width ?? 0 }),
       },
     }));
   }
 
-  function settle(ids: string[], lead: string): void {
+  function settle(ids: string[], lead: string, was: readonly Item[]): void {
     const item = ui$.current.plan.items.find((one) => one.id === lead);
 
-    commit(ids.length === 1 ? lead : null, (plan) => plan, { ghost: null, tip: null });
+    commit(ids.length === 1 ? lead : null, (plan) => plan, { ghost: null, tip: null }, { was });
     if (item != null)
       say$(
         say(SW.movedTo, {
@@ -1693,6 +1803,7 @@ function Seating({
   function activate(id: string, shift: boolean): void {
     const now = ui$.current;
 
+    if (now.kept != null) return;
     if (now.picked != null) seatAt(id);
     else if (shift || now.adding)
       set((ui_) => ({
@@ -1711,7 +1822,7 @@ function Seating({
     const now = ui$.current;
     const item = now.plan.items.find((one) => one.id === id);
 
-    if (item == null) return;
+    if (item == null || now.kept != null) return;
     const chosen = now.chosen.includes(id);
     const arrows: Record<string, Point> = {
       ArrowLeft: [-1, 0],
@@ -1822,11 +1933,31 @@ function Seating({
         now.view === 'plan' &&
         now.plan.room != null &&
         !now.readOnly &&
+        now.kept == null &&
         now.asking == null
       ) {
         event.preventDefault();
         choose(now.plan.items.map((item) => item.id));
         set((ui_) => ({ ...ui_, tab: 'arrange', kindMenu: false }));
+        return;
+      }
+      const redoKey = (event.key === 'y' || event.key === 'Y') && event.ctrlKey && !event.metaKey;
+      const undoKey = event.key === 'z' || event.key === 'Z';
+
+      // sc-5029: in a text field the browser's own Undo stays the field's.
+      if (
+        (undoKey || redoKey) &&
+        (event.metaKey || event.ctrlKey) &&
+        !typing(event.target) &&
+        now.view === 'plan' &&
+        now.plan.room != null &&
+        !now.readOnly &&
+        now.asking == null &&
+        now.placing == null
+      ) {
+        event.preventDefault();
+        if (undoKey && !event.shiftKey) undoNow();
+        else redoNow();
         return;
       }
       if (event.key !== 'Escape') return;
@@ -1869,6 +2000,87 @@ function Seating({
       window.removeEventListener('keyup', lift);
     };
   });
+
+  function panTo(ids: readonly string[], items: readonly Item[]): void {
+    const boxes = items.filter((item) => ids.includes(item.id)).map((item) => bounds(item));
+
+    if (boxes.length === 0 || ui$.current.view !== 'plan') return;
+    const box = {
+      x0: ox + Math.min(...boxes.map((one) => one.x0)) * s,
+      y0: oy + Math.min(...boxes.map((one) => one.y0)) * s,
+      x1: ox + Math.max(...boxes.map((one) => one.x1)) * s,
+      y1: oy + Math.max(...boxes.map((one) => one.y1)) * s,
+    };
+    const [dx, dy] = intoView(box, size.w, size.h);
+
+    if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
+    set((now) => ({
+      ...now,
+      camera: { s, cx: (size.w / 2 - ox - dx) / s, cy: (size.h / 2 - oy - dy) / s },
+    }));
+  }
+
+  function sayOnBar(): void {
+    window.setTimeout(
+      () => document.querySelector<HTMLElement>('.st-bar [data-said="bar"]')?.focus(),
+      0,
+    );
+  }
+
+  function undoNow(): void {
+    const now = ui$.current;
+    const top = now.hist.past.at(-1);
+    const contest = now.contest;
+
+    if (now.readOnly || now.kept != null) return;
+    if (now.bar?.does === 'undo' && now.bar.room !== true) {
+      slotUndo(now, set);
+      return;
+    }
+    if (top == null) return;
+    if (contest != null && contest.id in top.after) {
+      // A colleague's save landed while the Undo was saving: the 412 refuses it whole and the step stays (sc-5028).
+      commit(contest.id, (plan) => plan);
+      return;
+    }
+    landed(undoOn(now));
+  }
+
+  function redoNow(): void {
+    const now = ui$.current;
+
+    if (now.readOnly || now.kept != null || now.hist.future.length === 0) return;
+    landed(redoOn(now));
+  }
+
+  function landed(next: Ui): void {
+    const removed = next.bar?.kind === 'undo' && next.chosen.length === 0;
+
+    set(() => next);
+    if (next.chosen.length > 0) panTo(next.chosen, next.plan.items);
+    if (removed) sayOnBar();
+    else
+      window.setTimeout(() => {
+        const at = document.activeElement;
+
+        if (at != null && at !== document.body && at.isConnected) return;
+        // The status line's Undo that was pressed has gone: focus goes to the first item it put back.
+        const first = document.querySelector<SVGElement>(`[data-item="${next.chosen[0]}"]`);
+
+        if (first == null) sayOnBar();
+        else first.focus();
+      }, 0);
+  }
+
+  function restoreNow(): void {
+    set(restoreOn);
+    sayOnBar();
+  }
+
+  function discardNow(): void {
+    set(discardOn);
+    window.setTimeout(() => document.querySelector<SVGElement>('[data-item]')?.focus(), 0);
+  }
 
   function zoomTo(next: number, anchor: Point = [size.w / 2, size.h / 2]): void {
     const clamped = clampScale(next);
@@ -1938,16 +2150,7 @@ function Seating({
       },
       size.w,
       size.h,
-      [...node.querySelectorAll('.st-float')].map((bar) => {
-        const on = bar.getBoundingClientRect();
-
-        return {
-          x0: on.left - box.left,
-          y0: on.top - box.top,
-          x1: on.right - box.left,
-          y1: on.bottom - box.top,
-        };
-      }),
+      floatBoxes(node),
     );
 
     if (dx === 0 && dy === 0) return;
@@ -2061,6 +2264,7 @@ function Seating({
         ? (ui.chosen[0] ?? null)
         : null,
     chair: ui.chair,
+    proposedWords: tableProposedWords(ui),
     picking: ui.picked != null,
     label: ui.picked != null ? ui.chairLabel : null,
     notes: ui.readOnly ? undefined : tagsWithNeeds(ui.plan, ui.notes.list, ui.needs, ui.units),
@@ -2135,6 +2339,7 @@ function Seating({
         <SeatingCrumb id={event.id} named={named} />
         <PlanSummary />
         <Presence />
+        <AssistantButton />
         <DemoBell tell={tell} />
       </header>
     </>
@@ -2175,10 +2380,10 @@ function Seating({
         </div>
       </div>
     );
-  else if (room == null && ui.panel?.kind !== 'start')
+  else if (room == null && ui.panel?.kind !== 'start' && ui.panel?.kind !== 'fromLayout')
     main = (
       <div className="st-main is-none">
-        <div className="st-no-plan">
+        <div className="st-no-plan lay-no-plan">
           <section className="desk-card st-plan-card">
             <span className={`st-card-mesh today-cover is-${event.mesh}`} aria-hidden="true" />
             <span className="st-card-scrim" aria-hidden="true" />
@@ -2195,7 +2400,21 @@ function Seating({
                     set((now) => ({
                       ...now,
                       panel: { kind: 'start' },
+                      tab: 'arrange',
                       start: { name: 'Main hall', width: '', length: '', errors: {} },
+                    }))
+                  }
+                />
+              )}
+              {!ui.readOnly && (
+                <CardStep
+                  label={LW.startFrom}
+                  onClick={() =>
+                    set((now) => ({
+                      ...now,
+                      panel: { kind: 'fromLayout' },
+                      tab: 'arrange',
+                      lay: { ...now.lay, chosen: null, chooseError: false, conflict: false },
                     }))
                   }
                 />
@@ -2216,6 +2435,7 @@ function Seating({
           {showSave && (
             <div className="st-float st-top-right">
               {!ui.readOnly && <SaveLine />}
+              {!ui.readOnly && ui.view === 'plan' && room != null && <History />}
               {room != null && (
                 <button
                   type="button"
@@ -2243,6 +2463,7 @@ function Seating({
           {ui.view === 'plan' && room != null && (
             <div className="st-float st-under-views" ref={setFloat}>
               {!ui.readOnly &&
+                ui.kept == null &&
                 ui.plan.items.length > 0 &&
                 ui.placing == null &&
                 ui.picked == null && <ChooseBar measure={setChoose} />}
@@ -2253,7 +2474,11 @@ function Seating({
           )}
           {ui.view === 'plan' ? (
             room == null ? (
-              <StartPreview w={size.w} h={size.h} />
+              ui.panel?.kind === 'fromLayout' ? (
+                <LayoutPreview />
+              ) : (
+                <StartPreview w={size.w} h={size.h} />
+              )
             ) : (
               <RoomDrawing
                 width={size.w}
@@ -2266,13 +2491,14 @@ function Seating({
                 items={drawn}
                 detail={detail}
                 look={look}
-                readOnly={ui.readOnly}
+                readOnly={ui.readOnly || ui.kept != null}
                 shrinkTo={ui.shrink?.width ?? null}
                 tip={ui.tip}
                 ghostAt={placingGhost}
                 box={ui.box}
                 outlines={outlines}
                 cover={cover}
+                tools={tools}
                 banner={
                   ui.bar?.at === 'floor' && (ui.plan.features ?? []).length > 0 && bannerBox != null
                     ? { left: bannerBox.x0, top: bannerBox.y0, bottom: bannerBox.y1 }
@@ -2308,6 +2534,7 @@ function Seating({
                   {ui.pop != null && <PopOver pop={ui.pop} inline />}
                 </div>
               )}
+              {ui.view === 'list' && <ProposedBanner />}
               {ui.view === 'tables' ? <TablesView /> : <ListView />}
             </div>
           )}
@@ -2336,7 +2563,7 @@ function Seating({
                   </label>
                 </div>
               )}
-              {!ui.readOnly && (
+              {!ui.readOnly && ui.kept == null && (
                 <AddBar
                   floor={size.w}
                   forced={ui.zoomStep}
@@ -2349,12 +2576,12 @@ function Seating({
                   onSeat={() => addNow('single')}
                 />
               )}
-              {!ui.readOnly && ui.placing == null && (
+              {!ui.readOnly && ui.kept == null && ui.placing == null && (
                 <div className="st-float rf-add" role="group" aria-label={FW.addToRoom}>
                   <AddToRoomButton />
                 </div>
               )}
-              {!ui.readOnly && <AddToRoomFloats />}
+              {!ui.readOnly && ui.kept == null && <AddToRoomFloats />}
               <div
                 className="st-float st-zoom"
                 role="group"
@@ -2407,6 +2634,8 @@ function Seating({
         <SeatingPanel />
       </div>
     );
+
+  useEffect(() => onApi?.(api), [api, onApi]);
 
   return (
     <SeatingContext value={api}>
@@ -2589,6 +2818,46 @@ function Face({ person, size = 32 }: { person: Person; size?: 28 | 32 }) {
   );
 }
 
+function slotUndo(ui: Ui, set: SeatingApi['set']): void {
+  if (ui.undo?.stale === true) {
+    set((now) => ({
+      ...now,
+      undo: null,
+      bar: { kind: 'amber', words: SW.undoRefused },
+    }));
+    window.setTimeout(
+      () => document.querySelector<HTMLElement>('.st-bar [data-said="bar"]')?.focus(),
+      0,
+    );
+    return;
+  }
+  const back = ui.undo?.chosen ?? [];
+  const kept = ui.undo != null && back.length === 0;
+
+  set((now) =>
+    now.undo == null
+      ? { ...now, bar: null }
+      : {
+          ...now,
+          plan: now.undo.plan,
+          tray: now.undo.tray,
+          auto: now.undo.auto ?? now.auto,
+          assist: now.undo.assist === undefined ? now.assist : now.undo.assist,
+          chosen: now.undo.chosen ?? now.chosen,
+          undo: null,
+          bar: kept ? { kind: 'undo', words: SW.undone } : null,
+          hover: null,
+          save: 'saving',
+          spoken: '',
+        },
+  );
+  if (back[0] != null)
+    window.setTimeout(() => {
+      set((now) => ({ ...now, spoken: SW.undone }));
+      document.querySelector<SVGElement>(`[data-item="${back[0]}"]`)?.focus();
+    }, 60);
+}
+
 function MessageBar({
   inline = false,
   measure,
@@ -2600,10 +2869,12 @@ function MessageBar({
   onPlace: () => void;
   onStop: () => void;
 }) {
-  const { ui, set, cancelPick } = useSeating();
+  const { ui, set, cancelPick, undo, restore, discard } = useSeating();
   const bar = ui.bar;
   const said = useRef<HTMLParagraphElement>(null);
-  const undone = bar?.words === SW.undone;
+  const words = undoWords(ui.undoLang);
+  // The room's history puts focus where its step landed (landed), so only the slot's Undone takes it here.
+  const undone = bar?.room !== true && (bar?.words === SW.undone || bar?.words === words.undone);
 
   useEffect(() => {
     const at = document.activeElement;
@@ -2643,52 +2914,25 @@ function MessageBar({
             </button>
           </span>
         )}
+        {bar.does === 'restore' && (
+          <span className="st-bar-acts">
+            <button type="button" className="desk-text" onClick={discard}>
+              {words.discard}
+            </button>
+            <button type="button" className="desk-text" data-act="restore" onClick={restore}>
+              {words.restore}
+            </button>
+          </span>
+        )}
         {bar.does === 'undo' && (
           <span className="st-bar-acts">
             <button
               type="button"
               className="desk-text"
               data-act="undo"
-              onClick={() => {
-                if (ui.undo?.stale === true) {
-                  set((now) => ({
-                    ...now,
-                    undo: null,
-                    bar: { kind: 'amber', words: SW.undoRefused },
-                  }));
-                  window.setTimeout(
-                    () => document.querySelector<HTMLElement>('.st-bar [data-said="bar"]')?.focus(),
-                    0,
-                  );
-                  return;
-                }
-                const back = ui.undo?.chosen ?? [];
-                const kept = ui.undo != null && back.length === 0;
-
-                set((now) =>
-                  now.undo == null
-                    ? { ...now, bar: null }
-                    : {
-                        ...now,
-                        plan: now.undo.plan,
-                        tray: now.undo.tray,
-                        auto: now.undo.auto ?? now.auto,
-                        chosen: now.undo.chosen ?? now.chosen,
-                        undo: null,
-                        bar: kept ? { kind: 'undo', words: SW.undone } : null,
-                        hover: null,
-                        save: 'saving',
-                        spoken: '',
-                      },
-                );
-                if (back[0] != null)
-                  window.setTimeout(() => {
-                    set((now) => ({ ...now, spoken: SW.undone }));
-                    document.querySelector<SVGElement>(`[data-item="${back[0]}"]`)?.focus();
-                  }, 60);
-              }}
+              onClick={() => (bar.room === true ? undo() : slotUndo(ui, set))}
             >
-              {SW.undo}
+              {bar.room === true ? words.undo : SW.undo}
             </button>
           </span>
         )}
@@ -2697,7 +2941,63 @@ function MessageBar({
   );
 }
 
+function History() {
+  const { ui, undo, redo } = useSeating();
+  const words = undoWords(ui.undoLang);
+  const mac = typeof navigator !== 'undefined' && onApple(browserPlatform());
+  const held = ui.kept != null;
+  const slot = ui.bar?.does === 'undo' && ui.bar.room !== true;
+  const buttons = [
+    {
+      key: 'undo',
+      can: !held && (slot || ui.hist.past.length > 0),
+      go: undo,
+      word: words.undo,
+      none: words.nothingUndo,
+      keys: mac ? '⌘ Z' : 'Ctrl Z',
+      shortcuts: 'Meta+Z Control+Z',
+    },
+    {
+      key: 'redo',
+      can: !held && ui.hist.future.length > 0,
+      go: redo,
+      word: words.redo,
+      none: words.nothingRedo,
+      keys: mac ? '⇧ ⌘ Z' : 'Ctrl Y',
+      shortcuts: 'Shift+Meta+Z Shift+Control+Z Control+Y',
+    },
+  ] as const;
+
+  return (
+    <div className="st-history" role="group" aria-label={words.history}>
+      {buttons.map((one) => (
+        <span key={one.key} className="st-history-one">
+          <button
+            type="button"
+            className="st-round-button"
+            data-focus={`${one.key}Button`}
+            aria-label={one.word}
+            aria-disabled={!one.can}
+            aria-describedby={`st-tip-${one.key}`}
+            aria-keyshortcuts={one.shortcuts}
+            onClick={() => {
+              if (one.can) one.go();
+            }}
+          >
+            <Icon name={one.key} size={19} weight={2.2} />
+          </button>
+          <span id={`st-tip-${one.key}`} role="tooltip" className="st-tooltip st-history-tip">
+            {one.can ? one.word : one.none}
+            <kbd>{one.keys}</kbd>
+          </span>
+        </span>
+      ))}
+    </div>
+  );
+}
+
 function KeysStrip() {
+  const { ui } = useSeating();
   const mac = typeof navigator !== 'undefined' && onApple(browserPlatform());
   const keys: readonly [string, string][] = [
     ['← ↑ → ↓', SW.keyMove],
@@ -2705,6 +3005,7 @@ function KeysStrip() {
     ['R', SW.keyTurn],
     [mac ? '⌘ D' : 'Ctrl D', SW.keyDuplicate],
     ['Delete', SW.keyDelete],
+    [mac ? '⌘ Z' : 'Ctrl Z', undoWords(ui.undoLang).keyUndo],
     ['Esc', SW.keyEsc],
   ];
 
@@ -3038,6 +3339,7 @@ function Asking() {
   if (asking == null) return null;
   const keep = () => set((now) => ({ ...now, asking: null }));
 
+  if (asking.kind === 'deleteLayout') return <LayoutAsk id={asking.id} />;
   if (asking.kind === 'deletePlan')
     return (
       <Ask
@@ -3106,21 +3408,27 @@ function Asking() {
         red={false}
         onKeep={keep}
         onGo={() => {
-          set((now) => ({
-            ...now,
-            plan: {
-              ...now.plan,
-              items: now.plan.items.filter((item) => !asking.ids.includes(item.id)),
-            },
-            tray: [...now.tray, ...freed],
-            undo: { plan: now.plan, tray: now.tray, chosen: asking.ids },
-            bar: { kind: 'undo', words, does: 'undo' },
-            asking: null,
-            chosen: [],
-            chair: null,
-            notice: null,
-            save: 'saving',
-          }));
+          set((now) =>
+            logged(
+              now,
+              {
+                ...now,
+                plan: {
+                  ...now.plan,
+                  items: now.plan.items.filter((item) => !asking.ids.includes(item.id)),
+                },
+                tray: [...now.tray, ...freed],
+                undo: null,
+                bar: { kind: 'undo', words, does: 'undo', room: true },
+                asking: null,
+                chosen: [],
+                chair: null,
+                notice: null,
+                save: 'saving',
+              },
+              YOU.name,
+            ),
+          );
           window.setTimeout(
             () => document.querySelector<HTMLButtonElement>('.st-bar [data-act="undo"]')?.focus(),
             0,

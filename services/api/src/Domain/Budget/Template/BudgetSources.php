@@ -58,14 +58,14 @@ final readonly class BudgetSources
     {
         $organisation = $event->getOrganisation()->getId();
 
-        return $this->planFeatures->unlocks($organisation, PlanFeature::Margin)
+        return $this->planFeatures->unlocksOn($event, PlanFeature::Margin)
             && true === $this->membershipDirectory->grantsOnEvent($reader, $organisation, $event->getId())?->holds(Permission::BudgetMargin);
     }
 
     /** The rate that actually applied is the tracking tier's: an organisation without `vendors` sees planned rates only. */
     public function withActuals(Event $event): bool
     {
-        return $this->planFeatures->unlocks($event->getOrganisation()->getId(), PlanFeature::Vendors);
+        return $this->planFeatures->unlocksOn($event, PlanFeature::Vendors);
     }
 
     /** @return list<BudgetSource> the events most recent first, then the templates most recent first */

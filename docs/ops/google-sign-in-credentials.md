@@ -16,19 +16,27 @@ If its permission list is found to reach wider, replace it with a custom role ho
 
 ## The clients
 
-| Client             | Registered with                                                                                                                                           | Its id goes in                                                                                 |
-| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| Production web     | the production web origin's callback, and no other                                                                                                        | web `SOIRELY_GOOGLE_CLIENT_ID`; API `OAUTH_GOOGLE_WEB_CLIENT_ID` and `OAUTH_GOOGLE_CLIENT_IDS` |
-| Production iOS     | bundle id `com.soirely.app`                                                                                                                               | `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` at build; API `OAUTH_GOOGLE_CLIENT_IDS`                     |
-| Production Android | package `com.soirely.app` and the SHA-1 of every key that signs an installed build: the EAS keystore and, once the app is on Play, Play's app signing key | `EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID` at build, **not** the API                               |
-| Testing web        | no redirect URIs                                                                                                                                          | the repository; it is only the audience Android's token carries                                |
-| Testing Android    | `com.soirely.app` and the dev/QA signing SHA-1 only                                                                                                       | the repository and the development and QA stacks                                               |
+| Client             | Registered with                                                                                                                                                                                                   | Its id goes in                                                                                                                                                                                                                                                           |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Production web     | the production web origin's callback, and `https://<production API origin>/api/auth/oauth/google/return` once that origin is fixed                                                                                | web `SOIRELY_GOOGLE_CLIENT_ID`; API `OAUTH_GOOGLE_WEB_CLIENT_ID` and `OAUTH_GOOGLE_CLIENT_IDS`; `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` at build                                                                                                                              |
+| Production iOS     | bundle id `com.soirely.app`                                                                                                                                                                                       | `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` at build; API `OAUTH_GOOGLE_CLIENT_IDS`                                                                                                                                                                                               |
+| Production Android | package `com.soirely.app` and the SHA-1 of every key that signs an installed build: the EAS keystore and, once the app is on Play, Play's app signing key                                                         | nowhere: Google matches it by package and certificate; the build carries the web id instead                                                                                                                                                                              |
+| Testing web        | `http://localhost:<API_PORT>/api/auth/oauth/google/return` on ports 8080, 48080, 33080, 43080, 18080, 28080, 38080, 13180, 13280, 13380 (dev5), 13480, 13580 and 13680 (testers 6 to 8): thirteen; none for `lan` | the repository (`EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` in `qa-env.mjs`, for `release --android` builds only, never Expo Go or `lan`; `OAUTH_GOOGLE_CLIENT_IDS`, `OAUTH_GOOGLE_APP_CLIENT_ID`); its secret in the stacks' `.env`, from `~/.config/soirely/google-testing.env` |
+| Testing Android    | `com.soirely.app` and the dev/QA signing SHA-1 only                                                                                                                                                               | nowhere, as production's Android client                                                                                                                                                                                                                                  |
 
 - `OAUTH_GOOGLE_CLIENT_IDS` lists the web and iOS ids only (token contract, #1109). Never an
-  Android id.
+  Android id. Android asks Credential Manager for a token whose audience is the web client, so
+  its build carries the web id (`EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`), not its own.
 - Only a web client has a secret, `OAUTH_GOOGLE_WEB_CLIENT_SECRET`. Production's goes from
   Google straight into the production secret store: not the repository, a build, a log, a
-  comment or a ticket. The testing web client's secret is kept nowhere.
+  comment or a ticket. The testing web client's secret is in the developers' and QA stacks'
+  environment only, as `OAUTH_GOOGLE_WEB_CLIENT_SECRET` (kept, with the test account, in
+  `~/.config/soirely/google-testing.env`, mode 600, on tolu-linux; each checkout's untracked root `.env` (never `services/api/.env`, which is tracked) takes the
+  secret from there, mode 600), because Android's Confirm it's you
+  redeems its code there (sc-135116). The sandbox takes any secret, so the web keeps working.
+- Android's Confirm it's you redeems with `OAUTH_GOOGLE_APP_CLIENT_ID` at
+  `OAUTH_GOOGLE_APP_TOKEN_URI`: production's web id (or left empty, which means the web
+  id) and Google's token endpoint in production, and the testing web id on the developers' and QA stacks.
 - Production accepts only production's clients. The testing clients never reach production,
   and no production client lists a localhost or testing redirect.
 - The release keystore's SHA-1 never goes on a testing client.
@@ -37,10 +45,6 @@ If its permission list is found to reach wider, replace it with a custom role ho
   Play-installed phone while EAS and internal builds keep working. When the app first goes on
   Play, copy the app signing certificate's SHA-1 (Play Console, Test and release, App
   integrity) onto the production Android client, and smoke-test a Play-installed build.
-- The build env names above (`EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`,
-  `EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID`) are the target: `apps/mobile/app.config.ts` on main
-  still reads one `EXPO_PUBLIC_GOOGLE_CLIENT_ID`. The developer's PR must keep these names or
-  update this file in the same PR.
 
 ## The consent screen
 
@@ -79,3 +83,38 @@ one in use.
 Secrets do not expire. Google deletes a client unused for six months, which a client made
 before launch can reach. Smoke-test each client once it is made and again in the month before
 launch.
+
+## The testing account on a QA stack
+
+A tester signs in at Google's own page with a real Google account. Its address and password
+live in two places only: the owner's `~/.config/soirely/google-testing.env`, and each QA
+stack's ignored root `.env` as `GOOGLE_TEST_ACCOUNT_EMAIL` and `GOOGLE_TEST_ACCOUNT_PASSWORD`,
+copied from that file once per stack on each machine that runs one. No tracked file holds
+either, and no run changes the owner's file. The owner kept the current password on
+12 Dec and had it copied into the stacks as it is (sc-135116, "Reversed, 12 Dec").
+
+Open Google's sign-in page from **Confirm it's you** → **Continue with Google**, then run:
+
+```sh
+node scripts/qa-env.mjs google-sign-in --android
+```
+
+- The password reaches Maestro as `MAESTRO_GOOGLE_PASSWORD` in its environment, never as a
+  `-e` argument and never on a command line. Do not use `maestro sign-in PASSWORD=…` for this
+  account: a stack's own accounts do, this one does not.
+- It types the password at most once. With Google's page not open it types nothing and fails
+  with "Google's sign-in page is not open". If Google answers with **Wrong password**, a
+  CAPTCHA or **Verify it's you**, it stops and names that page.
+- A missing or empty variable stops it before anything is typed, naming the variable.
+- Maestro's output is masked as it is printed, and `.qa/google-sign-in` and the run's folder
+  under `~/.maestro/tests/` are rewritten with the value masked when the run ends. A
+  screenshot is not rewritable: none is taken after the password.
+
+The check, which prints paths and never the value:
+
+```sh
+node scripts/qa-env.mjs google-leaks
+```
+
+It searches `.qa`, `~/.maestro` and every tracked file, and lists the files that hold the
+password. After a run it lists none and prints `no file holds the password`.

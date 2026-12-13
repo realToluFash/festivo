@@ -27,6 +27,7 @@ use App\Enum\SeededRole;
 use App\Tests\ApiTestCase;
 use App\Tests\Traits\OnboardsAccounts;
 use DateTimeImmutable;
+use DateTimeZone;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -84,6 +85,7 @@ final class TwoFactorForEveryoneTest extends ApiTestCase
     #[Test]
     public function switchingItOnEmailsEveryMemberWithoutTwoFactorTheDeadline(): void
     {
+        self::mockTime('2026-10-24 13:20:59 UTC');
         $this->member('bisi@ire.events', 'Bisi Adeyemi', SeededRole::Member);
         $tope = $this->member('tope@ire.events', 'Tope Bello', SeededRole::Member);
         $this->turnOnTwoFactor($tope);
@@ -103,15 +105,15 @@ final class TwoFactorForEveryoneTest extends ApiTestCase
         self::assertStringContainsString('Ìrè Events', (string) $mails[0]->getSubject());
         self::assertStringContainsString($deadline['written'], (string) $mails[0]->getSubject());
         self::assertSame(
-            new Clock()->now()->modify('+7 days')->format('Y-m-d H:i'),
-            new DateTimeImmutable($deadline['at'])->setTimezone(new Clock()->now()->getTimezone())->format('Y-m-d H:i'),
+            '2026-10-31 13:20:59 UTC',
+            new DateTimeImmutable($deadline['at'])->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s T'),
         );
     }
 
     /** @return iterable<string, array{string, string}> */
     public static function lagosAndLondon(): iterable
     {
-        yield 'a member in Lagos' => ['Africa/Lagos', 'Saturday 31 Oct at 14:20 WAT'];
+        yield 'a member in Lagos' => ['Africa/Lagos', 'Saturday 31 Oct at 14:20 GMT+1'];
         yield 'a member in London' => ['Europe/London', 'Saturday 31 Oct at 13:20 GMT'];
     }
 
@@ -321,7 +323,7 @@ final class TwoFactorForEveryoneTest extends ApiTestCase
 
         $mailer = self::service(UserMailer::class);
         $deadline = new DateTimeImmutable('2026-10-31 13:20:00 UTC');
-        self::assertSame('Saturday 31 Oct at 14:20 WAT', $mailer->deadline($deadline, $this->fresh($lagos), 'en'));
+        self::assertSame('Saturday 31 Oct at 14:20 GMT+1', $mailer->deadline($deadline, $this->fresh($lagos), 'en'));
         self::assertSame('Saturday 31 Oct at 13:20 GMT', $mailer->deadline($deadline, $this->fresh($london), 'en'));
     }
 

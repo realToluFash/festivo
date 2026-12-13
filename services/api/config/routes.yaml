@@ -17,3 +17,6 @@ when@test:
     crash_fixtures:
         resource: ../tests/Fixtures/Crash/
         type: attribute
+    assistant_fixtures:
+        resource: ../tests/Fixtures/Assistant/
+        type: attribute

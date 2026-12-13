@@ -227,6 +227,7 @@ function PageTitle({
         weight="bold"
         accessibilityRole="header"
         onDrawn={onDrawn}
+        line={PHONE_TITLE_LINE}
         style={styles.pageTitle}
       >
         {t('notifications.heading')}
@@ -740,6 +741,5 @@ const styles = StyleSheet.create({
     paddingTop: 14,
     paddingBottom: tokens.spaceXs,
     letterSpacing: PHONE_TITLE * PHONE_TITLE_TRACKING,
-    lineHeight: PHONE_TITLE * PHONE_TITLE_LINE,
   },
 });

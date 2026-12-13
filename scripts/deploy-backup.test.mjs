@@ -8,8 +8,13 @@ const schedule = (crontab) =>
     .split('\n')
     .filter((line) => /^\d/.test(line))
     .map((line) => {
-      const [minute, hour, , , , ...command] = line.split(/\s+/);
-      return { minute: Number(minute), hour: Number(hour), command: command.join(' ') };
+      const [minute, hour, day, month, weekday, ...command] = line.split(/\s+/);
+      return {
+        minute: Number(minute),
+        hour: Number(hour),
+        daily: [day, month, weekday].every((field) => field === '*'),
+        command: command.join(' '),
+      };
     });
 
 describe('the nightly backup (sc-30204)', () => {
@@ -24,7 +29,7 @@ describe('the nightly backup (sc-30204)', () => {
 
   it("is taken after every one of the API's nightly jobs, so it never holds what a prune removed", () => {
     const nightly = schedule(read('services/api/config/crontab')).filter(
-      ({ hour }) => !Number.isNaN(hour),
+      ({ hour, daily }) => daily && !Number.isNaN(hour),
     );
 
     expect(nightly.filter(({ command }) => command.includes('app:prune-')).length).toBeGreaterThan(

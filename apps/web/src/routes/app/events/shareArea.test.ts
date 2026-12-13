@@ -13,7 +13,6 @@ import {
   shareUrl,
   titleInSentence,
   titleOf,
-  zoneCity,
 } from './shareArea.ts';
 
 const t = i18next.getFixedT('en');
@@ -112,7 +111,7 @@ describe('a link’s row (Budget-A-Share 1)', () => {
         'en-GB',
       ),
     ).toBe(
-      'Ends 7 Nov · Asks for a passphrase · Opened 3 times, last on 2 Nov · Made by Ireti Adebayo',
+      'Ends Sat 7 Nov · Asks for a passphrase · Opened 3 times, last on Mon 2 Nov · Made by Ireti Adebayo',
     );
   });
 
@@ -125,7 +124,9 @@ describe('a link’s row (Budget-A-Share 1)', () => {
         'Europe/London',
         'en-GB',
       ),
-    ).toBe('One payer’s share · Ended 31 Oct · Opened once, on 30 Oct · Made by Ireti Adebayo');
+    ).toBe(
+      'One payer’s share · Ended Sat 31 Oct · Opened once, on Fri 30 Oct · Made by Ireti Adebayo',
+    );
   });
 
   it('titles a link by what it shows', () => {
@@ -136,12 +137,14 @@ describe('a link’s row (Budget-A-Share 1)', () => {
     expect(titleOf(t, link({ scope: 'whole', payer: null }))).toBe('The whole budget');
   });
 
-  it('names a payer’s share in lower case inside the revoke question', () => {
+  it('names a link by its in-sentence words inside the revoke question', () => {
     const fr = i18next.getFixedT('fr');
 
-    expect(titleOf(fr, link())).toBe('Part de Mr and Mrs Obi');
-    expect(titleInSentence(fr, link())).toBe('part de Mr and Mrs Obi');
+    expect(titleInSentence(fr, link())).toBe(
+      fr('shareLinks.payersShareInSentence', { name: 'Mr and Mrs Obi' }),
+    );
     expect(titleInSentence(t, link({ scope: 'whole', payer: null }))).toBe('the whole budget');
+    expect(titleInSentence(t, link({ payer: null }))).toBe('a removed payer’s share');
   });
 });
 
@@ -149,8 +152,4 @@ it('builds the link on this host, under /b/', () => {
   expect(shareUrl('Q7v4abcdefghijkmnopqrs', 'https://soirely.com')).toBe(
     'https://soirely.com/b/Q7v4abcdefghijkmnopqrs',
   );
-});
-
-it('names a time zone by its city', () => {
-  expect(zoneCity('America/New_York')).toBe('New York');
 });

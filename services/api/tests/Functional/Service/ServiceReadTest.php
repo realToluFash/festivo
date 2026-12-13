@@ -45,13 +45,13 @@ final class ServiceReadTest extends ServiceTestCase
         $read = $this->read();
         $tableA = self::tableOf($read, $this->tableKey());
         $tableTwo = self::tableOf($read, self::keyOf($tableB));
-        $one = ['stages' => ['toServe' => 2, 'dishing' => 0, 'checked' => 0, 'onItsWay' => 2, 'served' => 1], 'held' => 2];
-        $two = ['stages' => ['toServe' => 0, 'dishing' => 1, 'checked' => 0, 'onItsWay' => 0, 'served' => 0], 'held' => 0];
+        $one = ['stages' => ['toServe' => 2, 'dishing' => 0, 'checked' => 0, 'onItsWay' => 2, 'served' => 1], 'held' => 2, 'choice' => 0];
+        $two = ['stages' => ['toServe' => 0, 'dishing' => 1, 'checked' => 0, 'onItsWay' => 0, 'served' => 0], 'held' => 0, 'choice' => 0];
 
         self::assertSame([$one, '2027-03-06T19:00:00.000+00:00'], [$tableA['counts'], $tableA['waitingSince']]);
         self::assertSame([$two, '2027-03-06T19:10:00.000+00:00'], [$tableTwo['counts'], $tableTwo['waitingSince']]);
         self::assertSame([['id' => $this->section->getId()->toRfc4122(), 'counts' => $one], ['id' => $sectionB->getId()->toRfc4122(), 'counts' => $two]], $read['sections']);
-        self::assertSame(['stages' => ['toServe' => 2, 'dishing' => 1, 'checked' => 0, 'onItsWay' => 2, 'served' => 1], 'held' => 2], $read['counts']);
+        self::assertSame(['stages' => ['toServe' => 2, 'dishing' => 1, 'checked' => 0, 'onItsWay' => 2, 'served' => 1], 'held' => 2, 'choice' => 0], $read['counts']);
     }
 
     #[Test]

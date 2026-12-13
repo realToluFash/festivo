@@ -1,4 +1,5 @@
 import { andList, fresh as freshQueue } from './queue.ts';
+import { OFFLINE_LINE } from './serviceFire.ts';
 
 export { andList };
 
@@ -37,12 +38,12 @@ export type Notice =
 export interface TeamState {
   on: Record<string, string[]>;
   online: boolean;
+  offlineTried: boolean;
   sheet: MoveSheet | null;
   notice: Notice | null;
   say: string;
   toast: string;
   manage: boolean;
-  empty: boolean;
   rival: boolean;
   lines: Record<string, string>;
   disher: string;
@@ -54,7 +55,6 @@ export const LEAD = 'Ifeoma Nduka';
 export const RIVAL = 'Tobi Adeyemi';
 export const NOW = '20:41';
 export const NEED_LINE = 'Needs a connection to move anyone.';
-export const EMPTY_LINE = 'No sections or kitchen stations at this event.';
 export const CHOOSE_LINE = 'Choose who to move.';
 
 export const PLACES: readonly Spot[] = [
@@ -273,12 +273,12 @@ export function fresh(): TeamState {
   return {
     on,
     online: true,
+    offlineTried: false,
     sheet: null,
     notice: null,
     say: '',
     toast: '',
     manage: true,
-    empty: false,
     rival: false,
     lines: {},
     disher: 'Tayo Bamidele',
@@ -314,10 +314,16 @@ export function tryOffline(s: TeamState, place: string): TeamState {
   return { ...s, notice: { kind: 'need', place }, say: NEED_LINE };
 }
 
+/** Offline, Fire Mains and Next course mark the Service top's line and say it, as the Service page does. */
+export function tryFireOffline(s: TeamState): TeamState {
+  return { ...s, offlineTried: true, say: OFFLINE_LINE };
+}
+
 export function goOnline(s: TeamState, online: boolean): TeamState {
   return {
     ...s,
     online,
+    offlineTried: false,
     sheet: null,
     notice: null,
     say: online ? `Connected · up to date at ${NOW}.` : `No connection · as of ${NOW}.`,
@@ -399,7 +405,6 @@ export const TEAM_STATES = [
   'offlineTried',
   'conflict',
   'fromAlert',
-  'empty',
   'noManage',
 ] as const;
 
@@ -452,8 +457,6 @@ export function seed(name: TeamStateName): TeamState {
         opened: 'A',
         focus: 'row|A',
       };
-    case 'empty':
-      return { ...s, empty: true };
     case 'noManage':
       return { ...s, manage: false };
   }

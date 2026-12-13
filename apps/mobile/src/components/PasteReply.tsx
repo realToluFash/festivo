@@ -1,7 +1,14 @@
 import { shownReply } from '@soirely/domain';
 import * as Clipboard from 'expo-clipboard';
 import { type RefObject, memo, useCallback, useState } from 'react';
-import { Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import {
+  type NativeSyntheticEvent,
+  Platform,
+  Pressable,
+  StyleSheet,
+  View,
+  useWindowDimensions,
+} from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { markOf } from '../kit/guestRows.ts';
@@ -9,6 +16,7 @@ import { LIST_EDGES } from './listFrame.ts';
 import { pasteHeight } from '../layout/textSize.ts';
 import type { LayoutKind } from '../layout/useLayout.ts';
 import { QUOTE_LINES, type WhoseRow, clipQuote, hasText } from '../kit/pasteReply.ts';
+import { PasteControlView } from '../../modules/paste-control/index.ts';
 import { tokens } from '../theme/tokens.ts';
 import { SearchField } from './EventsSearch.tsx';
 import { Glyph } from './Glyph.tsx';
@@ -62,7 +70,32 @@ function OwnPaste({
   );
 }
 
-/** iOS 16 on: Apple's Paste, memoised because expo-clipboard rebuilds it on every prop update, and a press during a rebuild does nothing. */
+/** Expo Go's Apple Paste, which loads no native change: expo-clipboard's control, rebuilt so that it can paste. */
+function ClipboardPaste({ onText, testID }: { onText: (text: string) => void; testID: string }) {
+  const onPress = useCallback(
+    (data: Clipboard.PasteEventPayload) => onText(data.type === 'text' ? data.text : ''),
+    [onText],
+  );
+
+  return (
+    <Clipboard.ClipboardPasteButton
+      onPress={onPress}
+      acceptedContentTypes={PLAIN_TEXT}
+      imageOptions={useRebuiltPaste()}
+      displayMode="iconAndLabel"
+      cornerStyle="capsule"
+      backgroundColor={tokens.colorCard}
+      foregroundColor={tokens.colorInk}
+      style={styles.apple}
+      testID={testID}
+    />
+  );
+}
+
+/** A press on Apple's Paste is the ring's own, so a scroller with the keys up does not take it to put them away: on an iPad the press did not paste while they went (sc-57731). */
+const holdsPress = () => true;
+
+/** iOS 16 on: Apple's Paste, memoised because a press while the control is rebuilt does nothing. */
 const ApplePaste = memo(function ApplePaste({
   onText,
   inRow,
@@ -72,32 +105,32 @@ const ApplePaste = memo(function ApplePaste({
   inRow: boolean;
   testID: string;
 }) {
-  const onPress = useCallback(
-    (data: Clipboard.PasteEventPayload) => onText(data.type === 'text' ? data.text : ''),
+  const onPasted = useCallback(
+    (event: NativeSyntheticEvent<{ text: string }>) => onText(event.nativeEvent.text),
     [onText],
   );
-  const imageOptions = useRebuiltPaste();
   const height = usePasteHeight();
 
   return (
     <View
+      onStartShouldSetResponder={holdsPress}
       style={[
         styles.appleRing,
         { height, borderRadius: height / 2 },
         inRow ? styles.appleInRow : styles.appleAlone,
       ]}
     >
-      <Clipboard.ClipboardPasteButton
-        onPress={onPress}
-        acceptedContentTypes={PLAIN_TEXT}
-        imageOptions={imageOptions}
-        displayMode="iconAndLabel"
-        cornerStyle="capsule"
-        backgroundColor={tokens.colorCard}
-        foregroundColor={tokens.colorInk}
-        style={styles.apple}
-        testID={testID}
-      />
+      {PasteControlView ? (
+        <PasteControlView
+          onPasted={onPasted}
+          backgroundColor={tokens.colorCard}
+          foregroundColor={tokens.colorInk}
+          style={styles.apple}
+          testID={testID}
+        />
+      ) : (
+        <ClipboardPaste onText={onText} testID={testID} />
+      )}
     </View>
   );
 });

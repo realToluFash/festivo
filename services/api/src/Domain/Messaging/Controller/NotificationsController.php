@@ -7,6 +7,7 @@ namespace App\Domain\Messaging\Controller;
 use App\Domain\Messaging\Http\NotificationItemSerialiser;
 use App\Domain\Messaging\NotificationItemPruner;
 use App\Domain\Messaging\NotificationReadMarker;
+use App\Domain\Messaging\UnreadCounter;
 use App\Entity\NotificationItem;
 use App\Entity\User;
 use App\Enum\ErrorCode;
@@ -35,6 +36,7 @@ final readonly class NotificationsController
         private NotificationItemSerialiser $notificationItemSerialiser,
         private NotificationReadMarker $notificationReadMarker,
         private NotificationItemPruner $notificationItemPruner,
+        private UnreadCounter $unreadCounter,
     ) {
     }
 
@@ -49,7 +51,7 @@ final readonly class NotificationsController
 
         return new JsonResponse([
             'items' => $this->notificationItemSerialiser->items($items),
-            'unreadCount' => $this->notificationItemRepository->countUnreadFor($user, $this->since()),
+            ...$this->unreadCounter->count($user)->toArray(),
             'next' => self::PAGE === Iter\count($items) && null !== $last ? $last->getId()->toRfc4122() : null,
         ]);
     }
@@ -63,14 +65,14 @@ final readonly class NotificationsController
 
         return new JsonResponse([
             'item' => $this->notificationItemSerialiser->items([$item])[0],
-            'unreadCount' => $unread,
+            ...$unread->toArray(),
         ]);
     }
 
     #[Route('/api/notifications/read-all', name: 'notifications_read_all', methods: ['POST'])]
     public function readAll(): JsonResponse
     {
-        return new JsonResponse(['unreadCount' => $this->notificationReadMarker->markAllRead($this->user())]);
+        return new JsonResponse($this->notificationReadMarker->markAllRead($this->user())->toArray());
     }
 
     private function since(): DateTimeImmutable

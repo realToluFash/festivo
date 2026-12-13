@@ -1,4 +1,5 @@
 import type { EventCover } from './client.ts';
+import type { DeliveryState, NotSentReason } from './guestMessages.ts';
 
 /** An event's guest list as the API answers it (sc-1468). A companion is a guest of their own, listed under their host. */
 
@@ -131,6 +132,8 @@ export interface Companion {
   meal?: boolean;
   /** Recorded at the door (sc-1454); null until then, and absent reads as null. */
   arrival?: Arrival | null;
+  /** Erased on a guest's request (sc-30193): `fullName` is the API's Erased guest, with no contact; absent reads as false. */
+  erased?: boolean;
 }
 
 export interface Arrival {
@@ -227,6 +230,8 @@ export interface Guest {
   walkIn?: boolean;
   /** Recorded at the door (sc-1454); null until then, and absent reads as null. */
   arrival?: Arrival | null;
+  /** When they were erased on a guest's request (sc-30193): `fullName` is the API's Erased guest, with no contact; null until then, and absent reads as null. */
+  erasedAt?: string | null;
 }
 
 /** How a guest told the host who recorded their reply (sc-3787). */
@@ -329,6 +334,109 @@ export interface ImportedGuests {
   updated: number;
 }
 
+/** The file a run of an import came from, and the rows read from it, for Imports so far (sc-3783). */
+export interface ImportedFile {
+  file: string;
+  read: number;
+}
+
+/** A run's reverse: `by` is null once its reverser's account is deleted, as a former member. */
+export interface ImportReversal {
+  at: string;
+  by: string | null;
+  removal: string | null;
+  removed: number;
+  kept: number;
+}
+
+/** One run in Imports so far (sc-3783): `left` is how many a reverse would remove now, `arrived` how many stay. */
+export interface ImportRun {
+  id: string;
+  importedAt: string;
+  file: string;
+  read: number;
+  created: number;
+  updated: number;
+  fixed: number;
+  leftOut: number;
+  importedBy: string | null;
+  reversibleUntil: string;
+  untilStart: boolean;
+  left: number;
+  arrived: number;
+  reversal: ImportReversal | null;
+}
+
+/** What Reverse it did: `removal` is what the erasure names once Undo has run out. */
+export interface ImportReversed {
+  removal: string;
+  removed: number;
+  kept: number;
+  run: ImportRun;
+}
+
+function asReversal(value: unknown): ImportReversal | null {
+  if (typeof value !== 'object' || value == null) return null;
+  const body = value as Record<string, unknown>;
+  const at = text(body.at);
+  const removed = whole(body.removed);
+  const kept = whole(body.kept);
+
+  return at == null || removed == null || kept == null
+    ? null
+    : { at, by: text(body.by), removal: text(body.removal), removed, kept };
+}
+
+export function asImportRun(value: unknown): ImportRun | null {
+  if (typeof value !== 'object' || value == null) return null;
+  const body = value as Record<string, unknown>;
+  const id = text(body.id);
+  const importedAt = text(body.importedAt);
+  const file = text(body.file);
+  const reversibleUntil = text(body.reversibleUntil);
+  const counts = {
+    read: whole(body.read),
+    created: whole(body.created),
+    updated: whole(body.updated),
+    fixed: whole(body.fixed),
+    leftOut: whole(body.leftOut),
+    left: whole(body.left),
+    arrived: whole(body.arrived),
+  };
+  if (id == null || importedAt == null || file == null || reversibleUntil == null) return null;
+  if (Object.values(counts).some((count) => count == null)) return null;
+
+  return {
+    id,
+    importedAt,
+    file,
+    read: counts.read ?? 0,
+    created: counts.created ?? 0,
+    updated: counts.updated ?? 0,
+    fixed: counts.fixed ?? 0,
+    leftOut: counts.leftOut ?? 0,
+    importedBy: text(body.importedBy),
+    reversibleUntil,
+    untilStart: body.untilStart === true,
+    left: counts.left ?? 0,
+    arrived: counts.arrived ?? 0,
+    reversal: asReversal(body.reversal),
+  };
+}
+
+export function asImportReversed(value: unknown): ImportReversed | null {
+  if (typeof value !== 'object' || value == null) return null;
+  const body = value as Record<string, unknown>;
+  const removal = text(body.removal);
+  const removed = whole(body.removed);
+  const kept = whole(body.kept);
+  const run = asImportRun(body.run);
+
+  return removal == null || removed == null || kept == null || run == null
+    ? null
+    : { removal, removed, kept, run };
+}
+
 /** The plan's people per event, null for no limit, beside the people on the list. */
 export interface GuestRoom {
   plan: string;
@@ -348,6 +456,17 @@ export interface GuestDetails extends Guest {
   optOuts?: GuestOptOuts;
   /** The WhatsApp agreement in force on the mobile number now on the row (sc-3950), null for none; absent without guests.manage. */
   whatsAppConsent?: WhatsAppConsent | null;
+  /** The guest's reply receipts (sc-4328), one per receipt that fell due, newest first; absent without guests.manage. */
+  replyReceipts?: ReplyReceipt[];
+}
+
+/** One reply receipt's delivery, in sc-3942's states; `code` is the receiving server's on a bounce. */
+export interface ReplyReceipt {
+  id: string;
+  state: DeliveryState;
+  reason: NotSentReason | null;
+  code: string | null;
+  at: string | null;
 }
 
 export const WHATSAPP_CONSENT_HOWS = ['inPerson', 'byPhone', 'inWriting'] as const;
@@ -436,8 +555,8 @@ export interface GuestPage {
     /** With the event's own offset. */
     startsAt: string;
     timeZone: string;
-    /** The address as the host entered it. */
-    venue: { name: string | null; address: string | null } | null;
+    /** The address as the host entered it, and Google's place for it when it was picked from the suggestions (sc-141292). */
+    venue: { name: string | null; address: string | null; placeId: string | null } | null;
     /** Shown as the host wrote it, with its line breaks, whether or not there is a venue (sc-24385). */
     arrivalNote: string | null;
     /** The day to answer by, in `timeZone` (sc-3780); null when answers stay open until the start. */
@@ -787,6 +906,7 @@ function asCompanion(value: unknown): Companion | null {
     seat: asCompanionSeat(row.seat),
     meal: row.meal === true,
     arrival: asArrival(row.arrival),
+    erased: row.erased === true,
   };
 }
 
@@ -900,6 +1020,7 @@ export function asGuest(value: unknown): Guest | null {
     fromEmailLink: reply !== 'noReply' && row.replySource === 'emailLink',
     walkIn: row.walkIn === true,
     arrival: asArrival(row.arrival),
+    erasedAt: typeof row.erasedAt === 'string' ? row.erasedAt : null,
   };
 }
 
@@ -1067,6 +1188,30 @@ export function asGuestDetails(value: unknown): GuestDetails | null {
     organisationLanguage: text((value as { organisationLanguage?: unknown }).organisationLanguage),
     ...optOutsOf((value as { optOuts?: unknown }).optOuts),
     ...whatsAppConsentOf(value as { whatsAppConsent?: unknown }),
+    ...replyReceiptsOf((value as { replyReceipts?: unknown }).replyReceipts),
+  };
+}
+
+function replyReceiptsOf(value: unknown): { replyReceipts?: ReplyReceipt[] } {
+  if (!Array.isArray(value)) return {};
+
+  return {
+    replyReceipts: value.flatMap((one: Record<string, unknown> | null) => {
+      const id = text(one?.id);
+      const state = text(one?.state);
+
+      return id == null || state == null
+        ? []
+        : [
+            {
+              id,
+              state: state as DeliveryState,
+              reason: text(one?.reason) as NotSentReason | null,
+              code: text(one?.code),
+              at: text(one?.at),
+            },
+          ];
+    }),
   };
 }
 

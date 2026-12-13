@@ -23,6 +23,7 @@ use Symfony\Component\Uid\Uuid;
 #[ORM\Index(name: 'idx_event_organisation_starts', columns: ['organisation_id', 'starts_at_utc'])]
 #[ORM\Index(name: 'idx_event_organisation_closes', columns: ['organisation_id', 'closes_at'])]
 #[ORM\Index(name: 'idx_event_deleted', columns: ['deleted_at'])]
+#[ORM\Index(name: 'idx_event_made_from_enquiry', columns: ['made_from_enquiry_id'])]
 class Event implements SoftDeletableInterface
 {
     use SoftDeletable;
@@ -122,6 +123,9 @@ class Event implements SoftDeletableInterface
     #[ORM\Column(type: Types::FLOAT, nullable: true)]
     private ?float $venueLongitude = null;
 
+    #[ORM\Column(type: Types::STRING, length: 255, nullable: true)]
+    private ?string $venuePlaceId = null;
+
     /** The host's, not the venue's: it stays when the venue has neither name nor address (sc-24385). */
     #[ORM\Column(type: Types::TEXT, nullable: true)]
     private ?string $arrivalNote = null;
@@ -153,6 +157,18 @@ class Event implements SoftDeletableInterface
     #[ORM\Column(type: Types::BOOLEAN, options: ['default' => true])]
     private bool $answerReminders = true;
 
+    /** The host's switch for Before you come's email (sc-4329): it goes only once the event is published, whatever this says. */
+    #[ORM\Column(type: Types::BOOLEAN, options: ['default' => true])]
+    private bool $beforeYouCome = true;
+
+    /** Before you come by SMS and WhatsApp as well (sc-4329): off until the host turns it on. */
+    #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
+    private bool $beforeYouComeTexts = false;
+
+    /** The enquiry it was made from (sc-31232), kept as a bare id so a restore can tell an enquiry since deleted from none at all (sc-161250). */
+    #[ORM\Column(type: 'uuid', nullable: true)]
+    private ?Uuid $madeFromEnquiryId = null;
+
     /** Moved by CalendarChangeListener only when what a guest's calendar shows changes, so a pause leaves a subscribed calendar as it was (sc-3627). */
     #[ORM\Column(type: Types::INTEGER, options: ['default' => 0])]
     private int $calendarSequence = 0;
@@ -179,6 +195,16 @@ class Event implements SoftDeletableInterface
     public function getId(): Uuid
     {
         return $this->id;
+    }
+
+    public function getMadeFromEnquiryId(): ?Uuid
+    {
+        return $this->madeFromEnquiryId;
+    }
+
+    public function setMadeFromEnquiryId(Uuid $madeFromEnquiryId): void
+    {
+        $this->madeFromEnquiryId = $madeFromEnquiryId;
     }
 
     public function getOrganisation(): Organisation
@@ -297,6 +323,11 @@ class Event implements SoftDeletableInterface
         return $this->venueLongitude;
     }
 
+    public function getVenuePlaceId(): ?string
+    {
+        return $this->venuePlaceId;
+    }
+
     public function getVersion(): int
     {
         return $this->version;
@@ -370,6 +401,26 @@ class Event implements SoftDeletableInterface
     public function setAnswerReminders(bool $on): void
     {
         $this->answerReminders = $on;
+    }
+
+    public function sendsBeforeYouCome(): bool
+    {
+        return $this->beforeYouCome;
+    }
+
+    public function setBeforeYouCome(bool $on): void
+    {
+        $this->beforeYouCome = $on;
+    }
+
+    public function textsBeforeYouCome(): bool
+    {
+        return $this->beforeYouComeTexts;
+    }
+
+    public function setBeforeYouComeTexts(bool $on): void
+    {
+        $this->beforeYouComeTexts = $on;
     }
 
     public function getCalendarSequence(): int
@@ -456,6 +507,7 @@ class Event implements SoftDeletableInterface
         ?string $countryCode = null,
         ?float $latitude = null,
         ?float $longitude = null,
+        ?string $placeId = null,
     ): void {
         $this->venueName = $name;
         $this->venueAddress = $address;
@@ -467,6 +519,7 @@ class Event implements SoftDeletableInterface
         $this->venueCountryCode = $countryCode;
         $this->venueLatitude = $latitude;
         $this->venueLongitude = $longitude;
+        $this->venuePlaceId = $placeId;
     }
 
     /** Both in the start's zone. The UTC columns are derived here and in rederiveUtc(), and written nowhere else. */

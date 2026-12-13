@@ -1,8 +1,8 @@
-import { emailProblem, phoneE164, phoneFields, phoneLengthProblem } from '@soirely/domain';
+import { emailProblem, phoneE164, phoneLengthProblem } from '@soirely/domain';
 
 import type { BriefingStart } from './briefing.ts';
 import { bisiShifts, lineOf } from './cantMakeIt.ts';
-import { countryName } from './rules.ts';
+import { countryName, sampleFields } from './rules.ts';
 import type { DemoLink } from './settings.ts';
 import { type Trail, NOW_AT, SAMPLE_LINK, YOU } from './staffLink.ts';
 import { type Texting, texting } from './staffText.ts';
@@ -146,7 +146,7 @@ export const STATION_GROUPS: readonly { label: string; stations: readonly string
 ];
 /** Members of the organisation the roster can link to by mobile number or email. */
 export const MEMBERS: readonly { name: string; mobile: string; email: string }[] = [
-  { name: 'Amara Obi', mobile: '+2348035550142', email: 'amara.obi@ireevents.com' },
+  { name: 'Amara Obi', mobile: '+447700900142', email: 'amara.obi@ireevents.com' },
 ];
 
 export function linkOf(entry: Entry, erased: boolean): LinkState {
@@ -318,11 +318,11 @@ export function entryFrom(draft: Draft, before: Entry | null): Entry {
 }
 
 export function draftOf(entry: Entry | null): Draft {
-  const fields = entry?.mobile == null ? null : phoneFields(entry.mobile);
+  const fields = entry?.mobile == null ? null : sampleFields(entry.mobile);
 
   return {
     name: entry?.name ?? '',
-    country: fields?.country ?? 'NG',
+    country: fields?.country ?? 'GB',
     number: fields?.number ?? '',
     email: entry?.email ?? '',
     job: entry?.job ?? '',
@@ -358,8 +358,8 @@ export function sample(): Entry[] {
 
 function listed(): Entry[] {
   return [
-    entry('bisi', 'Bisi Okon', 'Cook', 'Kitchen', '15:00 to 23:00', '+2348031110002', 'opened'),
-    entry('tayo', 'Tayo Bamidele', 'Cook', 'Grill', '15:00 to 23:00', '+2348031110003', 'sent'),
+    entry('bisi', 'Bisi Okon', 'Cook', 'Kitchen', '15:00 to 23:00', '+447700900502', 'opened'),
+    entry('tayo', 'Tayo Bamidele', 'Cook', 'Grill', '15:00 to 23:00', '+447700900503', 'sent'),
     entry('ada', 'Ada Nnaji', 'Cook', 'Pastry', '15:00 to 23:00', null, 'none'),
     entry(
       'ifeoma',
@@ -367,12 +367,12 @@ function listed(): Entry[] {
       'Floor lead',
       'Floor',
       '16:00 to 01:00',
-      '+2348031110001',
+      '+447700900501',
       'opened',
     ),
-    entry('sade', 'Sade Lawal', 'Bar', 'Bar', '16:00 to 01:00', '+2348031110006', 'sent'),
+    entry('sade', 'Sade Lawal', 'Bar', 'Bar', '16:00 to 01:00', '+447700900506', 'sent'),
     {
-      ...entry('tolu', 'Tolu Bello', 'Door', 'Door', '16:30 to 21:00', '+2348031110007', 'none'),
+      ...entry('tolu', 'Tolu Bello', 'Door', 'Door', '16:30 to 21:00', '+447700900507', 'none'),
       more: ['23:00 to 02:00'],
     },
     entry(
@@ -381,31 +381,23 @@ function listed(): Entry[] {
       'Waiter',
       'Section B',
       '17:00 to 00:00',
-      '+2348031110010',
+      '+447700900510',
       'copied',
     ),
-    entry(
-      'grace',
-      'Grace Udo',
-      'Waiter',
-      'Section A',
-      '17:00 to 00:00',
-      '+2348031110008',
-      'opened',
-    ),
+    entry('grace', 'Grace Udo', 'Waiter', 'Section A', '17:00 to 00:00', '+447700900508', 'opened'),
     entry(
       'kunle',
       'Kunle Ajayi',
       'Waiter',
       'Section A',
       '17:00 to 00:00',
-      '+2348031110009',
+      '+447700900509',
       'sent',
       'kunle.ajayi@gmail.com',
     ),
-    entry('ronke', 'Ronke Alade', 'Runner', 'Pass', '17:00 to 00:00', '+2348031110005', 'opened'),
-    entry('emeka', 'Emeka Obi', 'Waiter', null, '19:00 to 23:00', '+2348031110011', 'none'),
-    entry('chinedu', 'Chinedu Eze', null, null, null, '+2348031110012', 'none'),
+    entry('ronke', 'Ronke Alade', 'Runner', 'Pass', '17:00 to 00:00', '+447700900505', 'opened'),
+    entry('emeka', 'Emeka Obi', 'Waiter', null, '19:00 to 23:00', '+447700900511', 'none'),
+    entry('chinedu', 'Chinedu Eze', null, null, null, '+447700900512', 'none'),
   ];
 }
 
@@ -473,6 +465,8 @@ export interface RosterStart {
   checkFailed: boolean;
   /** The Briefing card above the Roster and its column (sc-3917), on the briefing's states only. */
   briefing: BriefingStart | null;
+  /** sc-156159: Soirely stopped the organisation's messages, so every send here is refused. */
+  messagesStopped: boolean;
 }
 
 function start(o: Partial<RosterStart> & Pick<RosterStart, 'name' | 'note'>): RosterStart {
@@ -497,6 +491,7 @@ function start(o: Partial<RosterStart> & Pick<RosterStart, 'name' | 'note'>): Ro
     checking: null,
     checkFailed: false,
     briefing: null,
+    messagesStopped: false,
     ...o,
   };
 }
@@ -547,7 +542,7 @@ export const LONG: Entry = entry(
   'Runner',
   'Pass',
   '17:00 to 00:00',
-  '+2348031110015',
+  '+447700900515',
   'none',
   'oluwatimilehin.oluwadamilare@example.com',
 );
@@ -561,7 +556,7 @@ function sectionRemovedEntries(): Entry[] {
   return [
     ...sample().map((one) => (one.id === 'emeka' ? { ...one, gone: 'Section D' } : one)),
     {
-      ...entry('chidi', 'Chidi Okafor', 'Waiter', null, '17:00 to 00:00', '+2348031110014', 'sent'),
+      ...entry('chidi', 'Chidi Okafor', 'Waiter', null, '17:00 to 00:00', '+447700900514', 'sent'),
       gone: 'Section D',
     },
   ];
@@ -613,7 +608,7 @@ const SMS_STATES = {
   textCheck: () =>
     sms({
       name: 'Text the link, the check',
-      note: 'sc-3931 for one text (pm, #77935): This text uses 62 credits. Credits after sending: 1,438. Cancel, or Text the link.',
+      note: 'sc-3931 for one text (pm, #77935): This text uses 9 credits. Credits after sending: 1,491. Cancel, or Text the link.',
       checking: 'tolu',
     }),
   textCheckShort: () =>
@@ -698,17 +693,17 @@ const SMS_STATES = {
   bulkCheck: () =>
     sms({
       name: 'Text links to 5, the check',
-      note: 'Texts use 310 credits. Credits after sending: 1,190. Cancel, or Text links to 5.',
+      note: 'Texts use 45 credits. Credits after sending: 1,455. Cancel, or Text links to 5.',
       checking: 'all',
     }),
   bulkCheckShort: () =>
     sms(
       {
         name: 'Text links to 5, short of credits',
-        note: '150 credits: Texts use 124 credits. 3 SMS messages will wait for credits. Add credits.',
+        note: '20 credits: Texts use 18 credits. 3 SMS messages will wait for credits. Add credits.',
         checking: 'all',
       },
-      { credits: 150 },
+      { credits: 20 },
     ),
   bulkCheckAsk: () =>
     sms(
@@ -717,7 +712,7 @@ const SMS_STATES = {
         note: 'Ask an owner in Add credits’ place (sc-3963).',
         checking: 'all',
       },
-      { credits: 150, billing: false },
+      { credits: 20, billing: false },
     ),
   bulkCheckQuiet: () =>
     sms(
@@ -743,7 +738,7 @@ const SMS_STATES = {
         entries: smsEntries(owedOnes(textedBy(NOW_AT))),
         bar: BULK_RESULT,
       },
-      { credits: 1190 },
+      { credits: 1455 },
     ),
   bulkHeld: () =>
     sms(
@@ -759,7 +754,7 @@ const SMS_STATES = {
         ),
         bar: ['Sending to 2 people.', '1 has no mobile number.', '3 held: no credits.'],
       },
-      { credits: 26 },
+      { credits: 2 },
     ),
   bulkQuiet: () =>
     sms(
@@ -822,12 +817,18 @@ const SMS_STATES = {
         checking: 'all',
         ...FRENCH,
       },
-      { credits: 150 },
+      { credits: 20 },
     ),
 };
 
 const STATES = {
   ...SMS_STATES,
+  linkStopped: () =>
+    sms({
+      name: 'A staff link by text: the notice, and Text the link refused',
+      note: 'Soirely stopped Ire Events’ messages at 09:20. Press Text the link on Tolu’s row, or Text links to 5: no check, nothing queued, no credits move, and the refusal under the row. Copy link still copies.',
+      messagesStopped: true,
+    }),
   populated: () =>
     start({
       name: 'Populated',
@@ -844,17 +845,17 @@ const STATES = {
   mobileTooShort: () =>
     start({
       name: 'Add, the number too short',
-      note: 'Checked against sc-62’s length for Nigeria.',
+      note: 'Checked against sc-62’s length for the United Kingdom.',
       panel: { kind: 'add' },
-      draft: typed({ name: 'Kemi Ade', number: '0803 111' }),
+      draft: typed({ name: 'Kemi Ade', number: '07700 9' }),
       pressed: true,
     }),
   mobileTooLong: () =>
     start({
       name: 'Add, the number too long',
-      note: 'Checked against sc-62’s length for Nigeria.',
+      note: 'Checked against sc-62’s length for the United Kingdom.',
       panel: { kind: 'add' },
-      draft: typed({ name: 'Kemi Ade', number: '0803 111 0013 44556' }),
+      draft: typed({ name: 'Kemi Ade', number: '07700 900513 44556' }),
       pressed: true,
     }),
   emailShape: () =>
@@ -862,7 +863,7 @@ const STATES = {
       name: 'Add, the email’s shape',
       note: 'An email with no domain.',
       panel: { kind: 'add' },
-      draft: typed({ name: 'Kemi Ade', number: '0803 111 0013', email: 'kemi.ade@' }),
+      draft: typed({ name: 'Kemi Ade', number: '07700 900513', email: 'kemi.ade@' }),
       pressed: true,
     }),
   duplicateNumber: () =>
@@ -870,7 +871,7 @@ const STATES = {
       name: 'Add, a number already on the roster',
       note: 'Add pressed with Kunle Ajayi’s number: Add anyway or Cancel.',
       panel: { kind: 'add' },
-      draft: typed({ name: 'Funmi Bakare', number: '0803 111 0009', job: 'Waiter' }),
+      draft: typed({ name: 'Funmi Bakare', number: '07700 900509', job: 'Waiter' }),
       pressed: true,
       warning: 'Kunle Ajayi',
     }),
@@ -887,7 +888,7 @@ const STATES = {
           station: null,
           shift: '17:00 to 00:00',
           more: [],
-          mobile: '+2348031110013',
+          mobile: '+447700900513',
           email: null,
           link: 'none',
         },
@@ -907,7 +908,7 @@ const STATES = {
           station: 'Door',
           shift: '16:30 to 21:00',
           more: [],
-          mobile: '+2348035550142',
+          mobile: '+447700900142',
           email: null,
           link: 'none',
         },
@@ -932,7 +933,7 @@ const STATES = {
       name: 'Edit, changed to a number on the roster',
       note: 'Tolu Bello’s number changed to Grace Udo’s: Save anyway or Cancel.',
       panel: { kind: 'edit', id: 'tolu' },
-      draft: { ...draftOf(byId('tolu')), number: '0803 111 0008' },
+      draft: { ...draftOf(byId('tolu')), number: '07700 900508' },
       pressed: true,
       warning: 'Grace Udo',
     }),
@@ -1019,7 +1020,7 @@ const STATES = {
       name: 'Add failed (system › actionFailed)',
       note: 'The API did not take it; the form stays as typed.',
       panel: { kind: 'add' },
-      draft: typed({ name: 'Kemi Ade', number: '0803 111 0013' }),
+      draft: typed({ name: 'Kemi Ade', number: '07700 900513' }),
       failed: RW.notAdded('Kemi Ade'),
     }),
   longEvent: () =>

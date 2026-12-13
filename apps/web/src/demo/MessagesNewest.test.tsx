@@ -119,4 +119,24 @@ describe('Every conversation opens at its newest message, as drawn (sc-3942, #94
 
     atNewest();
   });
+
+  it(
+    'shows a sent follow-up’s countdown and Cancel at the foot, not its start (sc-149332)',
+    SLOW,
+    async () => {
+      await messages('sent');
+
+      fireEvent.change(screen.getByRole('textbox', { name: 'Write a follow-up' }), {
+        target: { value: 'One more thing.' },
+      });
+      fireEvent.click(await screen.findByRole('button', { name: 'Send' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Send to 96 people' }));
+      await screen.findByText('Sending in 10…', { selector: '.mg-countdown-words' });
+
+      const list = document.querySelector('ol.mg-stream') as HTMLOListElement;
+
+      expect(list.scrollTop).toBe(list.scrollHeight - list.clientHeight);
+      expect(list.scrollTop).toBeGreaterThan((list.children.length - 1) * STEP);
+    },
+  );
 });

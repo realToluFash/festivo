@@ -11,6 +11,7 @@ use App\Enum\EventPhase;
 use App\Enum\MailProviderReport;
 use App\Enum\NotificationChannel;
 use App\Enum\NotificationDeliveryStatus;
+use App\Enum\NotificationHold;
 use App\Enum\ScheduledNotificationStatus;
 use App\Enum\SmsFailureReason;
 use DateInterval;
@@ -137,7 +138,7 @@ final readonly class GuestMessageSerialiser
                 'channel' => $channel,
                 'state' => $state,
                 'reason' => self::BOUNCED === $state && NotificationChannel::Sms->value === $channel ? SmsFailureReason::fromCode(Type\nullable(Type\string())->coerce($row['provider_code']))->value : $reason,
-                'held' => Type\nullable(Type\string())->coerce($row['held']),
+                'held' => DeliveryNotSentReason::WaitedForCredits->value === $row['not_sent_reason'] ? NotificationHold::Credits->value : Type\nullable(Type\string())->coerce($row['held']),
                 'waitsForMorning' => self::waitsForMorning($row, $channel, $now),
                 'code' => Type\nullable(Type\string())->coerce($row['provider_code']),
                 'at' => self::moment($row['provider_reported_at'] ?? $row['finished_at'] ?? $row['created_at']),
@@ -145,6 +146,45 @@ final readonly class GuestMessageSerialiser
 
             return $addresses ? [...$delivery, 'address' => Type\nullable(Type\string())->coerce($row['address'])] : $delivery;
         });
+    }
+
+    /**
+     * How many of these messages' deliveries are in each state the deliveries list shows, in one query (sc-3992).
+     *
+     * @param list<string>                     $sourceIds
+     * @param list<NotificationDeliveryStatus> $only
+     *
+     * @return array<string, int>
+     */
+    public function states(string $type, array $sourceIds, array $only): array
+    {
+        if ([] === $sourceIds) {
+            return [];
+        }
+
+        $rows = $this->connection->fetchAllAssociative(
+            <<<'SQL'
+                SELECT status, provider_report, channel, not_sent_reason, COUNT(*) AS deliveries
+                FROM notification_deliveries
+                WHERE type = :type AND source_id IN (:ids) AND status IN (:only)
+                GROUP BY status, provider_report, channel, not_sent_reason
+                SQL,
+            [
+                'type' => $type,
+                'ids' => $sourceIds,
+                'only' => Vec\map($only, static fn (NotificationDeliveryStatus $status): string => $status->value),
+            ],
+            ['ids' => ArrayParameterType::STRING, 'only' => ArrayParameterType::STRING],
+        );
+
+        $states = [];
+
+        foreach ($rows as $row) {
+            $state = self::state($row)[0];
+            $states[$state] = ($states[$state] ?? 0) + Type\int()->coerce($row['deliveries']);
+        }
+
+        return $states;
     }
 
     /**
@@ -164,7 +204,7 @@ final readonly class GuestMessageSerialiser
                 SELECT source_id,
                        COUNT(DISTINCT recipient_id) AS total,
                        COUNT(DISTINCT recipient_id) FILTER (WHERE status = :sent AND (provider_report IS NULL OR provider_report <> :bounced)) AS reached,
-                       COUNT(*) FILTER (WHERE status = :pending) AS queued
+                       COUNT(*) FILTER (WHERE status = :pending AND held IS DISTINCT FROM :credits) AS queued
                 FROM notification_deliveries
                 WHERE type = :type AND source_id IN (:ids) AND status IN (:only)
                 GROUP BY source_id
@@ -173,6 +213,7 @@ final readonly class GuestMessageSerialiser
                 'sent' => NotificationDeliveryStatus::Sent->value,
                 'bounced' => MailProviderReport::Bounced->value,
                 'pending' => NotificationDeliveryStatus::Pending->value,
+                'credits' => NotificationHold::Credits->value,
                 'type' => $type,
                 'ids' => $sourceIds,
                 'only' => Vec\map($only, static fn (NotificationDeliveryStatus $status): string => $status->value),
@@ -217,10 +258,14 @@ final readonly class GuestMessageSerialiser
         return Iter\count(Vec\unique(Vec\map($arrived, static fn (array $delivery): string => Type\string()->coerce($delivery['guestId']))));
     }
 
-    /** @param list<array<string, mixed>> $deliveries */
+    /**
+     * A delivery held for credits waits on a person, possibly for days, so it is not sending (sc-3932).
+     *
+     * @param list<array<string, mixed>> $deliveries
+     */
     public static function sending(array $deliveries): bool
     {
-        return Iter\any($deliveries, static fn (array $delivery): bool => self::QUEUED === $delivery['state']);
+        return Iter\any($deliveries, static fn (array $delivery): bool => self::QUEUED === $delivery['state'] && NotificationHold::Credits->value !== $delivery['held']);
     }
 
     /**
@@ -244,6 +289,12 @@ final readonly class GuestMessageSerialiser
             Type\string()->coerce($row['source_id']),
             ['type' => Type\string()->coerce($row['type']), 'dueAt' => new DateTimeImmutable(Type\string()->coerce($row['due_at']), new DateTimeZone('UTC')), 'held' => Type\nullable(Type\string())->coerce($row['held'])],
         ]));
+    }
+
+    /** Once a page has shown the countdown, Soirely waits three seconds past its end for a Cancel on its way; until then it goes when due. */
+    private function sendsAt(GuestMessage $message, DateTimeImmutable $dueAt): DateTimeImmutable
+    {
+        return null === $message->getCountdownShownAt() ? $dueAt : GuestMessageSender::countdownEnds($dueAt);
     }
 
     /**
@@ -281,12 +332,13 @@ final readonly class GuestMessageSerialiser
             'state' => $state,
             'goes' => $message->getGoes(),
             'goesAt' => $goesAt?->format(DateTimeInterface::ATOM),
-            'sendsAt' => self::COUNTDOWN === $state && null !== $due ? $due['dueAt']->format(DateTimeInterface::ATOM) : null,
+            'sendsAt' => self::COUNTDOWN === $state && null !== $due ? $this->sendsAt($message, $due['dueAt'])->format(DateTimeInterface::ATOM) : null,
+            'countdownShownAt' => self::COUNTDOWN === $state ? $message->getCountdownShownAt()?->format(DateTimeInterface::ATOM) : null,
             'wentAt' => $message->getWentAt()?->format(DateTimeInterface::ATOM),
             'paused' => self::SCHEDULED === $state && EventPhase::Paused === $phase,
             'tooLateAfterHours' => GuestMessageDue::TOO_LATE_AFTER_HOURS,
             'cancelledBy' => self::CANCELLED === $state ? $message->getCancelledByName() : null,
-            'reason' => GuestMessage::EVENT_FINISHED === $outcome ? GuestMessage::EVENT_FINISHED : null,
+            'reason' => GuestMessage::EVENT_FINISHED === $outcome || GuestMessage::MESSAGES_STOPPED === $outcome ? $outcome : null,
             'endedAt' => Iter\contains([self::CANCELLED, self::TOO_LATE, self::NOBODY_MATCHED], $state) ? $endedAt?->format(DateTimeInterface::ATOM) : null,
             'version' => $message->getVersion(),
             'check' => $message->getWentCheck(),
@@ -344,7 +396,7 @@ final readonly class GuestMessageSerialiser
      *
      * @return array{0: string, 1: ?string}
      */
-    private static function state(array $row): array
+    public static function state(array $row): array
     {
         $status = NotificationDeliveryStatus::from(Type\string()->coerce($row['status']));
         $report = Type\nullable(Type\string())->coerce($row['provider_report']);
@@ -371,12 +423,12 @@ final readonly class GuestMessageSerialiser
      */
     private static function failed(string $channel, ?string $notSent): array
     {
-        return NotificationChannel::Sms->value === $channel && null === $notSent
+        return NotificationChannel::Sms->value === $channel && Iter\contains([null, DeliveryNotSentReason::NoReasonGiven->value], $notSent)
             ? [self::BOUNCED, null]
             : [self::NOT_SENT, $notSent ?? DeliveryNotSentReason::Failed->value];
     }
 
-    private static function moment(mixed $value): ?string
+    public static function moment(mixed $value): ?string
     {
         return null === $value ? null : new DateTimeImmutable(Type\string()->coerce($value))->format(DateTimeInterface::ATOM);
     }

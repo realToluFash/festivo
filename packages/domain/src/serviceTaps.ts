@@ -29,6 +29,11 @@ export const CONNECTION_TAPS = [
   'queueChange',
   'teamMove',
   'requestAction',
+  'runOut',
+  'markAvailable',
+  'replace',
+  'ask',
+  'answer',
 ] as const;
 
 export type ConnectionTap = (typeof CONNECTION_TAPS)[number];
@@ -47,6 +52,11 @@ function needsConnection(kind: ServiceTapKind): kind is ConnectionTap {
 export const NEEDS_CONNECTION_KEYS: Partial<Record<ConnectionTap, string>> = {
   startTray: 'service.needsConnection.startTray',
   flaggedTick: 'service.needsConnection.flaggedTick',
+  runOut: 'service.needsConnection.runOut',
+  markAvailable: 'service.needsConnection.markAvailable',
+  replace: 'service.needsConnection.replace',
+  ask: 'service.needsConnection.ask',
+  answer: 'service.needsConnection.answer',
 };
 
 /** What a tap does now: sent, kept to send later, or refused while the device is No connection, with the key its story shows (null where that story has none yet). */
@@ -78,14 +88,29 @@ export type TapRefusal =
     }
   | { kind: 'offTray'; plateId: string; guestId: string; table: string; by: string | null }
   | { kind: 'itemNow'; item: string; state: ItemState; by: string | null }
+  | {
+      kind: 'replaced';
+      plateId: string;
+      guestId: string;
+      table: string;
+      item: string;
+      mark: ReplacedMark;
+      /** What the floor lead served in the item's place; null when they served it without. */
+      instead: { key: string; name: string | null } | null;
+    }
   | { kind: 'trayNotYours'; name: string }
   | { kind: 'undoExpired' }
   | { kind: 'other'; title: string };
+
+export const REPLACED_MARKS = ['notOn', 'bringAfter'] as const;
+
+export type ReplacedMark = (typeof REPLACED_MARKS)[number];
 
 export const REFUSAL_KINDS = [
   'stageNow',
   'offTray',
   'itemNow',
+  'replaced',
   'trayNotYours',
   'undoExpired',
   'other',
@@ -110,7 +135,7 @@ function text(value: unknown): string | null {
 
 /** Each plate or item the refusal names, as its own line; any other refusal is one line with its problem's title. */
 export function tapRefusals(problem: TapProblem): TapRefusal[] {
-  if (problem.type === `${ERRORS}tray_not_yours`) {
+  if (problem.type === `${ERRORS}tray_not_yours` || problem.type === `${ERRORS}tray_given`) {
     const name = isRecord(problem.waiter) ? text(problem.waiter.name) : null;
 
     return name == null
@@ -138,6 +163,23 @@ export function tapRefusals(problem: TapProblem): TapRefusal[] {
     const table = text(one.table);
 
     if (plateId == null || guestId == null || table == null) return [];
+    if (item != null && (REPLACED_MARKS as readonly unknown[]).includes(one.mark)) {
+      const key = isRecord(one.instead) ? text(one.instead.key) : null;
+      const instead =
+        key == null || !isRecord(one.instead) ? null : { key, name: text(one.instead.name) };
+
+      return [
+        {
+          kind: 'replaced',
+          plateId,
+          guestId,
+          table,
+          item,
+          mark: one.mark as ReplacedMark,
+          instead,
+        },
+      ];
+    }
     if (one.onTray === false) return [{ kind: 'offTray', plateId, guestId, table, by }];
     if (!(PLATE_STAGES as readonly unknown[]).includes(one.stage)) return [];
 
@@ -147,7 +189,7 @@ export function tapRefusals(problem: TapProblem): TapRefusal[] {
   return lines.length === 0 ? [{ kind: 'other', title: problem.title }] : lines;
 }
 
-/** One key per stage and per item state, and one where no name came, so no word is joined into a sentence; slots {{who}}, {{item}}, {{by}}, {{name}}, and {{count}} for the minutes an undo had. */
+/** One key per stage and per item state, and one where no name came, so no word is joined into a sentence; slots {{who}}, {{item}}, {{instead}}, {{by}}, {{name}}, and {{count}} for the minutes an undo had. */
 export const NOT_SENT_KEYS = {
   heading: 'service.notSent.heading',
   stageNow: keysOf(PLATE_STAGES, 'service.notSent.stageNow'),
@@ -156,6 +198,8 @@ export const NOT_SENT_KEYS = {
   offTrayUnnamed: 'service.notSent.offTrayUnnamed',
   itemNow: keysOf(ITEM_STATES, 'service.notSent.itemNow'),
   itemNowUnnamed: keysOf(ITEM_STATES, 'service.notSent.itemNowUnnamed'),
+  replaced: keysOf(REPLACED_MARKS, 'service.notSent.replaced'),
+  replacedWithout: keysOf(REPLACED_MARKS, 'service.notSent.replacedWithout'),
   trayNotYours: 'service.notSent.trayNotYours',
   undoExpired: 'service.notSent.undoExpired',
   waitingToSend: 'service.waitingToSend',
@@ -179,6 +223,10 @@ export function refusalKey(refusal: TapRefusal): string | null {
     case 'itemNow':
       return (refusal.by == null ? NOT_SENT_KEYS.itemNowUnnamed : NOT_SENT_KEYS.itemNow)[
         refusal.state
+      ];
+    case 'replaced':
+      return (refusal.instead == null ? NOT_SENT_KEYS.replacedWithout : NOT_SENT_KEYS.replaced)[
+        refusal.mark
       ];
     case 'trayNotYours':
       return NOT_SENT_KEYS.trayNotYours;

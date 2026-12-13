@@ -29,6 +29,13 @@ export function upToVisible(text: string, max: number): string {
   return clusters.length <= max ? text : clusters.slice(0, max).join('');
 }
 
+/** The text cut to its first `max` visible characters, never splitting one, with no space left trailing where it was cut (sc-31232). */
+export function cutVisible(text: string, max: number): string {
+  const cut = upToVisible(text, max);
+
+  return cut === text ? text : cut.trimEnd();
+}
+
 /** What a field at a visible limit holds after a keystroke: an insertion inside the text past the limit is refused, as maxLength would, and a paste onto its end or over a selection is cut. */
 export function typedWithin(held: string, typed: string, max: number): string {
   if (visibleLength(typed) <= max) return typed;

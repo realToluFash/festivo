@@ -18,9 +18,9 @@ describe("a field tapped on the app's New event opens above the keys and Create 
   });
 
   it("hands the in-sight hook's scroll, offset and resize to a body that brings its own scroller", () => {
-    expect(screen).toContain('} = useFocusedFieldInSight(scroll, offset, origin);');
+    expect(screen).toMatch(/\} = useFocusedFieldInSight\(\s*scroll,\s*offset,\s*origin,/u);
     expect(screen).toMatch(/useState<BodyScroll>\(\(\) => \(\{\s*ref: scroll,/u);
-    expect(screen).toMatch(/onLayout: \(\) => resized\(\),/u);
+    expect(screen).toMatch(/onLayout: \(\) => \{\s*resized\(\);/u);
     expect(screen).toMatch(
       /onScroll: \(event\) => \{\s*offset\.current = event\.nativeEvent\.contentOffset\.y;/u,
     );
@@ -73,5 +73,18 @@ describe("the app's New event brings Address suggestions into view as they arriv
     expect(screen).toContain('onScrollEndDrag: () => dragged(false),');
     expect(screen).toContain('onMomentumScrollBegin: () => glided(true),');
     expect(screen).toContain('onMomentumScrollEnd: () => glided(false),');
+  });
+});
+
+describe("the app's New event scrolls under a finger while Address shows suggestions (sc-155560)", () => {
+  const scroller = newEvent.slice(
+    newEvent.indexOf('<FocusedBodyScroll'),
+    newEvent.indexOf('>', newEvent.indexOf('<FocusedBodyScroll')),
+  );
+
+  it('keeps the form scrollable and the keys up through a swipe, a tap on a suggestion kept for the suggestion', () => {
+    expect(scroller).toContain('keyboardShouldPersistTaps="handled"');
+    expect(scroller).not.toMatch(/scrollEnabled|keyboardDismissMode|pointerEvents/u);
+    expect(screen).not.toMatch(/scrollEnabled|keyboardDismissMode/u);
   });
 });

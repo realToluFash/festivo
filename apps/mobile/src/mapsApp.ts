@@ -1,40 +1,17 @@
 import type { EventVenue } from '@soirely/api-client';
-import { Linking, Platform } from 'react-native';
+import { googleMapsLink } from '@soirely/domain';
+import { Linking } from 'react-native';
 
-/** The links that hand a venue to a maps app (sc-51754), or null when it has no address to hand over. */
-export function mapsLinks(
-  venue: EventVenue | null,
-  os: string,
-): { app: string; browser: string } | null {
+/** Google's own link, which the Google Maps app takes where installed and the browser otherwise (sc-141233). */
+export function mapsLink(venue: EventVenue | null): string | null {
   const address = venue?.address;
-  if (address == null) return null;
 
-  const { latitude, longitude, formatted } = address;
-  const at = latitude != null && longitude != null ? `${latitude},${longitude}` : null;
-  const label = encodeURIComponent(venue?.name ?? formatted)
-    .replace(/\(/g, '%28')
-    .replace(/\)/g, '%29');
-  const browser = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(at ?? formatted)}`;
-
-  if (os === 'ios')
-    return {
-      app:
-        at == null
-          ? `https://maps.apple.com/?q=${encodeURIComponent(formatted)}`
-          : `https://maps.apple.com/?ll=${at}&q=${label}`,
-      browser,
-    };
-
-  // RFC 5870 with Android's `q`, so the phone's own maps app, or its chooser, takes it.
-  return {
-    app: at == null ? `geo:0,0?q=${encodeURIComponent(formatted)}` : `geo:${at}?q=${at}(${label})`,
-    browser,
-  };
+  return address == null ? null : googleMapsLink(address);
 }
 
 export function openInMaps(venue: EventVenue | null): void {
-  const links = mapsLinks(venue, Platform.OS);
-  if (links == null) return;
+  const link = mapsLink(venue);
+  if (link == null) return;
 
-  Linking.openURL(links.app).catch(() => Linking.openURL(links.browser).catch(() => {}));
+  Linking.openURL(link).catch(() => {});
 }

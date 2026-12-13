@@ -10,7 +10,7 @@ import { AppState, Dimensions, Platform } from 'react-native';
 import { api } from './api.ts';
 import { config } from './config.ts';
 import { CANT_MAKE_IT_ACTION, SHIFT_REMINDER_ACTIONS } from './kit/cantMakeIt.ts';
-import { appPlace, askingAt } from './kit/notificationPlace.ts';
+import { appPlace, askingAt, withNotice } from './kit/notificationPlace.ts';
 import { devicePush, type DevicePush } from './kit/pushDevice.ts';
 import { classifyLayout, isTablet } from './layout/classify.ts';
 import { openFromOutside } from './openSheets.ts';
@@ -19,16 +19,24 @@ import { RUN_OF_SHOW_CHANNEL, openedFromCard } from './runOfShowCards.ts';
 const ASKED = 'soirely.pushAsked';
 const REFUSED = 'soirely.pushRefused';
 
+/** A real phone, or a QA build on an Android emulator, whose Google Play image can hold an FCM token (sc-147507). An iOS simulator cannot: its push needs the APNs key. */
+function mayHoldPushToken(): boolean {
+  if (config.easProjectId == null) return false;
+
+  return Device.isDevice || (config.environment === 'qa' && Platform.OS === 'android');
+}
+
 /** Run on every signed-in load: a push target ends with the session it was registered under (sc-3980). */
 export async function registerAppPush(): Promise<void> {
-  if (!Device.isDevice || config.easProjectId == null) return;
+  const projectId = config.easProjectId;
+  if (projectId == null || !mayHoldPushToken()) return;
 
   const { granted } = await Notifications.getPermissionsAsync();
   if (!granted) return;
 
   await nameThePushes();
 
-  const { data } = await Notifications.getExpoPushTokenAsync({ projectId: config.easProjectId });
+  const { data } = await Notifications.getExpoPushTokenAsync({ projectId });
 
   await api.registerPushTarget({ kind: 'expo', address: data });
 }
@@ -59,7 +67,7 @@ async function nameThePushes(): Promise<void> {
 }
 
 async function renameThePushes(): Promise<void> {
-  if (!Device.isDevice || config.easProjectId == null) return;
+  if (!mayHoldPushToken()) return;
   if ((await Notifications.getPermissionsAsync()).granted) await nameThePushes();
 }
 
@@ -171,7 +179,10 @@ export function showPushInForeground(): void {
 export function pushedPlace(response: Notifications.NotificationResponse): Href {
   const place: unknown = response.notification.request.content.data?.place;
   const tablet = isTablet(classifyLayout(Dimensions.get('screen')));
-  const opens = appPlace(typeof place === 'string' ? place : null, tablet) ?? '/notifications';
+  const opens = withNotice(
+    appPlace(typeof place === 'string' ? place : null, tablet) ?? '/notifications',
+    response.notification.request.content.title,
+  );
 
   return response.actionIdentifier === CANT_MAKE_IT_ACTION ? askingAt(opens) : opens;
 }

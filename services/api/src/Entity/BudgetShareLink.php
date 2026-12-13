@@ -14,7 +14,7 @@ use SensitiveParameter;
 use Symfony\Component\Uid\Uuid;
 
 /**
- * A link that shows an event's budget, or part of it, to somebody with no account (sc-94). Its token is never stored, only its SHA-256; a passphrase only as a slow hash. A revoked link keeps its row, so the organiser's list still says who made it and how often it was opened.
+ * A link that shows an event's budget, or part of it, to somebody with no account (sc-94). Its token is stored only as its SHA-256, and rebuilt from its seed by LinkTokens when Send again shares it (sc-1300); a passphrase only as a slow hash. A revoked link keeps its row, so the organiser's list still says who made it and how often it was opened.
  */
 #[ORM\Entity]
 #[ORM\HasLifecycleCallbacks]
@@ -49,6 +49,14 @@ class BudgetShareLink
     #[ORM\Column(type: Types::STRING, length: 64)]
     private string $tokenHash;
 
+    /** Null on a link made before sc-1300, whose token can no longer be shown. */
+    #[ORM\Column(type: Types::STRING, length: 64, nullable: true)]
+    private ?string $seed;
+
+    /** Its maker's language when it was made: the preview a chat app fetches speaks it (sc-1300). */
+    #[ORM\Column(type: Types::STRING, length: 8)]
+    private string $language;
+
     #[ORM\Column(type: Types::STRING, length: 255, nullable: true)]
     private ?string $passphraseHash;
 
@@ -77,7 +85,10 @@ class BudgetShareLink
         ShareScope $scope,
         ?CostCategory $category,
         ?Payer $payer,
+        #[SensitiveParameter]
+        string $seed,
         string $tokenHash,
+        string $language,
         #[SensitiveParameter]
         ?string $passphraseHash,
         ?DateTimeImmutable $endsOn,
@@ -88,7 +99,9 @@ class BudgetShareLink
         $this->scope = $scope;
         $this->category = $category;
         $this->payer = $payer;
+        $this->seed = $seed;
         $this->tokenHash = $tokenHash;
+        $this->language = $language;
         $this->passphraseHash = $passphraseHash;
         $this->endsOn = $endsOn;
         $this->createdBy = $createdBy;
@@ -123,6 +136,16 @@ class BudgetShareLink
     public function getTokenHash(): string
     {
         return $this->tokenHash;
+    }
+
+    public function getSeed(): ?string
+    {
+        return $this->seed;
+    }
+
+    public function getLanguage(): string
+    {
+        return $this->language;
     }
 
     public function getPassphraseHash(): ?string

@@ -9,6 +9,7 @@ use App\AI\Interfaces\AssistantInterface;
 use App\AI\ScriptedAssistant;
 use App\Integrations\Anthropic\AnthropicAssistant;
 use InvalidArgumentException;
+use SensitiveParameter;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 final readonly class AssistantFactory
@@ -33,5 +34,11 @@ final readonly class AssistantFactory
                 Availability::STAND_IN,
             )),
         };
+    }
+
+    /** Anthropic, whatever ASSISTANT_PROVIDER says, called with the key given: only an evaluation run asks for this (sc-3986). */
+    public function anthropicWithKey(#[SensitiveParameter] string $apiKey): AssistantInterface
+    {
+        return $this->anthropicAssistant->withKey($apiKey);
     }
 }

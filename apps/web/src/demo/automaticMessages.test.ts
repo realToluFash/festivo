@@ -4,21 +4,33 @@ import {
   AUTO_STATES,
   AW,
   type AutoState,
+  type Guest,
   type Plan,
+  beforeSms,
+  cardAbout,
+  creditsWords,
   confirmOff,
   confirmWords,
   draftLine,
   entryLine,
+  invitedGuest,
+  invitedPlan,
   keepOn,
   nextLine,
+  paidCredits,
   planned,
   press,
+  pressPaid,
   publish,
+  reminderSms,
+  remindersCredits,
+  remindersLine,
   rowOf,
   seed,
   unavailable,
   waiting,
 } from './automaticMessages.ts';
+import { asSent, smsParts } from './inviteSms.ts';
 
 const live = seed('live');
 
@@ -46,9 +58,7 @@ describe('Automatic messages (sc-3974)', () => {
     expect(rowOf(live, 'reminders').next).toBe(
       'Next on Friday, Dec 4, to 63 guests as things stand.',
     );
-    expect(rowOf(live, 'before').next).toBe(
-      'Next on Friday, Dec 18, to 12 guests as things stand.',
-    );
+    expect(rowOf(live, 'before').next).toBe('Next on Friday, Dec 18, to 9 guests as things stand.');
     expect(rowOf(seed('nextOne'), 'reminders').next).toBe(
       'Next on Friday, Dec 4, to 1 guest as things stand.',
     );
@@ -148,7 +158,7 @@ describe('Automatic messages (sc-3974)', () => {
       'The message waiting to go is cancelled.',
     );
     expect(confirmWords(seed('confirmBefore'))?.body).toBe(
-      '12 guests who are coming will not get it.',
+      '9 guests who are coming will not get it.',
     );
     expect(confirmWords(seed('confirmBeforeOne'))?.body).toBe(
       '1 guest who is coming will not get it.',
@@ -202,5 +212,197 @@ describe('The Automatic messages row in Messages (sc-3974, #107681)', () => {
   it('follows a switch as it is pressed', () => {
     const off = confirmOff(press(seed('live'), 'before'));
     expect(entryLine(off)).toBe('Reminders to answer · On · Before you come · Off');
+  });
+});
+
+describe('Before you come (sc-4329)', () => {
+  it('counts only the Coming guests it can reach: by email while its SMS and WhatsApp are off', () => {
+    expect(rowOf(seed('bycEmailOnly'), 'before').next).toBe(
+      'Next on Friday, Dec 18, to 9 guests as things stand.',
+    );
+    expect(rowOf(seed('bycPaidOn'), 'before').next).toBe(
+      'Next on Friday, Dec 18, to 12 guests as things stand.',
+    );
+    expect(confirmWords(press(seed('bycPaidOn'), 'before'))?.body).toBe(
+      '12 guests who are coming will not get it.',
+    );
+  });
+
+  it('shows the second switch only while Before you come is on, off by default', () => {
+    expect(rowOf(seed('live'), 'before').paid?.on).toBe(false);
+    expect(rowOf(seed('draft'), 'before').paid).toBeNull();
+    expect(rowOf(confirmOff(press(seed('live'), 'before')), 'before').paid).toBeNull();
+    expect(rowOf(seed('live'), 'reminders').paid).toBeNull();
+  });
+
+  it('shows the figure whether the switch is on or off: off, what turning it on would add', () => {
+    expect(rowOf(seed('bycEmailOnly'), 'before').paid?.credits).toBe('About 56 credits');
+    expect(rowOf(seed('bycPaidOn'), 'before').paid?.credits).toBe('About 56 credits');
+    expect(rowOf(seed('beforeNobody'), 'before').paid?.credits).toBe('About 12 credits');
+    expect(rowOf(seed('alreadyGone'), 'before').paid?.credits).toBe('About 34 credits');
+    expect(rowOf(seed('alreadyGonePaid'), 'before').paid?.credits).toBeNull();
+    expect(rowOf(seed('alreadyGonePaid'), 'before').gone).toBe(
+      'Sent on Friday, Dec 18, to 13 guests.',
+    );
+    const started = seed('alreadyGone');
+    expect(
+      rowOf({ ...started, plan: { ...started.plan, today: '2026-12-20' } }, 'before').paid?.credits,
+    ).toBeNull();
+  });
+
+  it('counts each SMS’s own parts at its country’s rate, and each WhatsApp message at its country’s', () => {
+    const plan = seed('live').plan;
+    expect(beforeSms(plan)).toBe(
+      "Adaeze and Tobi: Adaeze and Tobi's wedding is on December 19, 2026, 16:00 at The Landmark. Your details and check-in code: https://soirely.com/g/k3Vq9TzX2mLp8RwY4nB7cA",
+    );
+    expect(smsParts(beforeSms(plan))).toBe(2);
+    expect(smsParts(beforeSms(plan).replace("'", '’'))).toBe(3);
+    expect(paidCredits(plan)).toBe(2 * 9 + 4 + 2 * 14 + 2 + 2 * 2);
+  });
+
+  it('never says tomorrow, and states the date', () => {
+    expect(beforeSms(seed('live').plan)).not.toMatch(/tomorrow/iu);
+  });
+
+  it('asks nothing either way, and says only that it is on or off', () => {
+    const on = pressPaid(seed('live'));
+    expect(on.paid).toBe(true);
+    expect(on.confirm).toBeNull();
+    expect(on.said).toBe('Also by SMS and WhatsApp is on.');
+    expect(pressPaid(on).said).toBe('Also by SMS and WhatsApp is off.');
+    const draft = seed('draft');
+    expect(pressPaid(draft)).toBe(draft);
+  });
+
+  it('reads Sent on once the day’s send has gone, late Coming counted, and keeps the switch on', () => {
+    const gone = rowOf(seed('alreadyGone'), 'before');
+    expect(gone.shownOn).toBe(true);
+    expect(gone.next).toBeNull();
+    expect(gone.gone).toBe('Sent on Friday, Dec 18, to 10 guests.');
+  });
+
+  it('turns off at once when nobody it can reach is waiting', () => {
+    const nobody = seed('beforeNobody');
+    expect(rowOf(nobody, 'before').next).toBe('Next on Friday, Dec 18, to nobody as things stand.');
+    const off = press(nobody, 'before');
+    expect(off.confirm).toBeNull();
+    expect(off.on.before).toBe(false);
+    expect(press(seed('alreadyGone'), 'before').confirm).toBeNull();
+  });
+});
+
+describe('Reminders to answer’s own figure (sc-5937)', () => {
+  it('counts every send still to go to everyone who owes one now: Kemi’s two 2-part texts to Nigeria, Oliver’s two WhatsApp to the UK, Ana’s two texts to the US, Femi’s one Not sure yet ask', () => {
+    const text = asSent(reminderSms(['reply'], 'Kemi', cardAbout(live.plan)));
+
+    expect(text.text).toBe(
+      "Adaeze and Tobi: Kemi, can you come to Adaeze and Tobi's wedding on December 19, 2026? Please reply by December 11, 2026 at [their own link]",
+    );
+    expect(text.parts).toBe(2);
+    expect(remindersCredits(live.plan, cardAbout(live.plan))).toBe(2 * 124 + 2 * 5 + 2 * 4 + 2);
+    expect(rowOf(live, 'reminders').credits).toBe('About 268 credits');
+  });
+
+  it('shows no figure switched off, with nothing paid to send, or while it cannot go', () => {
+    expect(rowOf(seed('oneOff'), 'reminders').credits).toBeNull();
+    expect(rowOf(seed('nextOne'), 'reminders').credits).toBeNull();
+    expect(rowOf(seed('draft'), 'reminders').credits).toBeNull();
+    expect(rowOf(seed('unavailable'), 'reminders').credits).toBeNull();
+  });
+
+  it('keeps Before you come’s figure beside its own switch, never on its row', () => {
+    expect(rowOf(live, 'before').credits).toBeNull();
+    expect(rowOf(live, 'before').paid?.credits).toBe('About 56 credits');
+  });
+
+  it('changes as a guest answers, and asks Not sure yet only once with no reply-by', () => {
+    const [kemi, ...rest] = live.plan.guests;
+    if (kemi == null) throw new Error('no Kemi');
+    const coming = withGuests(live.plan, [{ ...kemi, answer: 'coming' }, ...rest]);
+
+    expect(remindersCredits(coming, cardAbout(coming))).toBe(268 - 2 * 124);
+    expect(rowOf(seed('noReplyBy'), 'reminders').credits).toBe('About 2 credits');
+  });
+
+  it('counts an invitee texted in a country with no WhatsApp rate, at its SMS rate', () => {
+    const clock = new Date(`${live.plan.today}T09:00:00Z`);
+    const one = (country: string, by: 'sms' | 'whatsApp') => {
+      const plan = invitedPlan(
+        clock,
+        live.plan.eventDay,
+        live.plan.replyBy,
+        invitedGuest(0, 'Lupe', country, by),
+      );
+
+      return remindersCredits(plan, cardAbout(plan));
+    };
+
+    expect(one('US', 'sms')).toBeGreaterThan(0);
+    expect(one('MX', 'sms')).toBe((one('US', 'sms') / 2) * 29);
+    expect(invitedGuest(0, 'Lupe', 'MX', 'whatsApp')).toEqual([]);
+  });
+
+  it('counts a text sent once once: under Before you come while it and its texts are on, under Reminders to answer otherwise', () => {
+    const plan: Plan = {
+      ...live.plan,
+      replyBy: live.plan.eventDay,
+      guests: [
+        {
+          id: 1,
+          answer: 'coming',
+          namesOwed: true,
+          mealsOwed: false,
+          greeting: 'Kemi',
+          phone: { country: 'US', by: 'sms' },
+        },
+      ],
+    };
+    const one = asSent(reminderSms(['names'], 'Kemi', cardAbout(plan))).parts * 2;
+
+    expect(remindersCredits(plan, cardAbout(plan), false)).toBe(2 * one);
+    expect(remindersCredits(plan, cardAbout(plan), true)).toBe(one);
+
+    const paidOnly: AutoState = { ...live, plan, paid: true };
+    expect(rowOf(paidOnly, 'reminders').credits).toBe(`About ${one} credits`);
+    expect(rowOf({ ...paidOnly, on: { ...live.on, before: false } }, 'reminders').credits).toBe(
+      `About ${2 * one} credits`,
+    );
+
+    expect(rowOf({ ...paidOnly, paid: false }, 'before').paid?.credits).toBeNull();
+
+    const tayo: Guest = {
+      id: 2,
+      answer: 'coming',
+      namesOwed: false,
+      mealsOwed: false,
+      greeting: 'Tayo',
+      phone: { country: 'GB', by: 'whatsApp' },
+    };
+    const two: Plan = { ...plan, guests: [...plan.guests, tayo] };
+    const offTotal = remindersCredits(two, cardAbout(two), false);
+    const onTotal = remindersCredits(two, cardAbout(two), true) + paidCredits(two, true);
+    expect(onTotal - offTotal).toBeGreaterThan(0);
+    expect(onTotal - offTotal).toBeLessThan(paidCredits(two, true));
+    expect(rowOf({ ...paidOnly, plan: two, paid: false }, 'before').paid?.credits).toBe(
+      creditsWords(onTotal - offTotal),
+    );
+
+    const remindersOff: AutoState = {
+      ...paidOnly,
+      paid: false,
+      on: { reminders: false, before: true },
+    };
+    expect(rowOf(remindersOff, 'before').paid?.credits).toBe(creditsWords(paidCredits(plan, true)));
+  });
+
+  it('words the invitation’s line in the plural family, and leaves it out at 0 or with the message off', () => {
+    expect(remindersLine(1)).toBe(
+      'Reminders to answer then go the same way, using up to about 1 credit if nobody answers.',
+    );
+    expect(remindersLine(292)).toBe(
+      'Reminders to answer then go the same way, using up to about 292 credits if nobody answers.',
+    );
+    expect(remindersLine(0)).toBeNull();
+    expect(remindersLine(292, false)).toBeNull();
   });
 });

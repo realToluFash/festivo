@@ -67,6 +67,14 @@ import {
 import { type GuestKitchenActions, useGuestKitchen } from './useGuestKitchen.ts';
 import { PartyCheckRow, WithYou } from './GuestCompanions.tsx';
 import { hasStep, holdsCompanions, partyLine } from './guestCompanions.ts';
+import {
+  HouseholdChanged,
+  HouseholdCheck,
+  HouseholdCheckRow,
+  HouseholdLines,
+  WhoComing,
+} from './GuestHousehold.tsx';
+import { asksWho, householdReply } from './guestHouseholdAnswer.ts';
 import { type PartyActions, partyActions, withPartyBack } from './guestPartyActions.ts';
 import { DayAnswer, DayWaiting, WhereBlock, YourCode } from './GuestDay.tsx';
 import { Programme } from './GuestProgramme.tsx';
@@ -357,7 +365,9 @@ function Visitor({
     go((was) =>
       was.view.kind === 'check' ? { view: { ...was.view, busy: true, failed: false } } : {},
     );
-    later(SEND_MS, () => record('coming', true));
+    later(SEND_MS, () =>
+      record(asksWho(visit.party) ? householdReply(visit.party) : 'coming', true),
+    );
   }
 
   function tick(): void {
@@ -753,6 +763,17 @@ function Shown({
 
   switch (view.kind) {
     case 'answer':
+      if (asksWho(visit.party))
+        return (
+          <WhoComing
+            visit={visit}
+            words={words}
+            actions={party}
+            busy={view.busy}
+            onNotSure={() => onAnswer('notSure')}
+          />
+        );
+
       return (
         <section className="gp-ask" aria-labelledby="gp-answer-h">
           <h2 id="gp-answer-h" className="gp-h2">
@@ -794,8 +815,31 @@ function Shown({
             actions={kitchen}
             box={<WhatsAppBox visit={visit} words={words} busy={view.busy} onTick={onTick} />}
             party={
-              <PartyCheckRow visit={visit} words={words} busy={view.busy} onChange={party.edit} />
+              asksWho(visit.party) ? (
+                <HouseholdCheckRow
+                  visit={visit}
+                  words={words}
+                  busy={view.busy}
+                  onChange={party.edit}
+                />
+              ) : (
+                <PartyCheckRow visit={visit} words={words} busy={view.busy} onChange={party.edit} />
+              )
             }
+            changed={<HouseholdChanged words={words} onReload={party.reload} />}
+          />
+        );
+      if (asksWho(visit.party))
+        return (
+          <HouseholdCheck
+            visit={visit}
+            words={words}
+            busy={view.busy}
+            failed={view.failed}
+            changed={view.changed === true}
+            onBack={onBack}
+            onSend={onSend}
+            onReload={party.reload}
           />
         );
 
@@ -860,13 +904,16 @@ function Shown({
               <p className="gp-sub is-recorded">{words.recordedFor(recorded.by, day)}</p>
             )}
             {view.same && <p className="gp-sub is-ink">{words.same(recorded.answer)}</p>}
-            {recorded.answer === 'coming' && hasStep(visit.party) && (
-              <p className="gp-sub">{partyLine(visit.party, lang)}</p>
+            {asksWho(visit.party) && recorded.answer !== 'notSure' ? (
+              <HouseholdLines visit={visit} />
+            ) : (
+              recorded.answer === 'coming' &&
+              hasStep(visit.party) && <p className="gp-sub">{partyLine(visit.party, lang)}</p>
             )}
             {recorded.answer === 'notSure' && holdsCompanions(visit) && (
               <p className="gp-sub">{words.companions}</p>
             )}
-            {recorded.answer === 'notComing' && holdsCompanions(visit) && (
+            {recorded.answer === 'notComing' && !asksWho(visit.party) && holdsCompanions(visit) && (
               <p className="gp-sub">{words.companionsNotComing}</p>
             )}
             <TextAction focus="change" onClick={onChange}>
@@ -877,6 +924,18 @@ function Shown({
       );
     }
     case 'changing':
+      if (asksWho(visit.party))
+        return (
+          <WhoComing
+            visit={visit}
+            words={words}
+            actions={party}
+            busy={view.busy}
+            onNotSure={() => onAnswer('notSure')}
+            onKeep={onKeep}
+          />
+        );
+
       return (
         <section className="gp-changing" aria-labelledby="gp-new-h">
           {recorded != null && (
@@ -984,10 +1043,13 @@ export function Closed({
     );
   }
 
-  const by = dayOf(visit.replyBy ?? '', lang);
   const saved = !visit.started && visit.kitchen?.saved === true;
+  const by =
+    visit.started || visit.replyBy == null || !answersClosedByDate(visit)
+      ? null
+      : dayOf(visit.replyBy, lang);
   const line =
-    visit.started || !answersClosedByDate(visit)
+    by == null
       ? words.closed
       : recorded == null || recorded.answer === 'notSure'
         ? words.closedByNotSure(by)

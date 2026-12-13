@@ -9,6 +9,7 @@ use App\Domain\Guest\GuestNeedsRecord;
 use App\Domain\Guest\Model\GuestNeeds;
 use App\Domain\Guest\Reminder\AskAgainSends;
 use App\Domain\Guest\Reply\GuestAskAgain;
+use App\Domain\Guest\Reply\ReplyReceiptRows;
 use App\Domain\Messaging\GuestMessages\GuestSuppressions;
 use App\Domain\Messaging\GuestMessages\WhatsAppConsents;
 use App\Entity\Event;
@@ -35,8 +36,9 @@ use Psl\Iter;
 use Psl\Math;
 use Psl\Vec;
 use Psr\Clock\ClockInterface;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
-/** An event's guest list, each companion under their host; the clients sort it by name (sc-1468). Greet as goes to every reader, as how the guest is addressed and not a way to reach them (sc-3960). Without `contacts` the contact, language and needs keys are left out, not sent empty: Language goes with the contact details (sc-3790), needs with guests.manage (sc-3777), and so do the opt-outs (sc-3969) and the WhatsApp agreement (sc-3950). */
+/** An event's guest list, each companion under their host; the clients sort it by name (sc-1468). Greet as goes to every reader, as how the guest is addressed and not a way to reach them (sc-3960). Without `contacts` the contact, language and needs keys are left out, not sent empty: Language goes with the contact details (sc-3790), needs with guests.manage (sc-3777), and so do the opt-outs (sc-3969), the WhatsApp agreement (sc-3950) and a guest's reply receipts (sc-4328). */
 final readonly class GuestSerialiser
 {
     public function __construct(
@@ -49,7 +51,9 @@ final readonly class GuestSerialiser
         private GuestSuppressions $guestSuppressions,
         private WhatsAppConsents $whatsAppConsents,
         private AskAgainSends $askAgainSends,
+        private ReplyReceiptRows $replyReceiptRows,
         private ClockInterface $clock,
+        private TranslatorInterface $translator,
     ) {
     }
 
@@ -69,7 +73,7 @@ final readonly class GuestSerialiser
 
             foreach ($hosts as $host) {
                 $theirs = $companions[$host->getId()->toRfc4122()] ?? [];
-                $guests[] = self::guest($host, $theirs, $needs, $seats, $meals, $sends[$host->getId()->toRfc4122()] ?? null);
+                $guests[] = $this->guest($host, $theirs, $needs, $seats, $meals, $sends[$host->getId()->toRfc4122()] ?? null);
                 $group = $host->getGroup()?->getId()->toRfc4122() ?? '';
                 $tally[$group] = ['guests' => ($tally[$group]['guests'] ?? 0) + 1, 'companions' => ($tally[$group]['companions'] ?? 0) + Iter\count($theirs)];
             }
@@ -110,7 +114,7 @@ final readonly class GuestSerialiser
     {
         $companions = $this->guestRepository->findCompanionsOf($host);
 
-        return self::guest($host, $companions, $contacts ? $this->guestNeedsRecord->of([$host, ...$companions]) : null, self::seats($this->seatAssignmentRepository->findOfGuests($companions)), self::meals($this->mealAnswerRepository->findFor($companions)), $this->askAgainSends->of($host->getEvent(), $this->clock->now())[$host->getId()->toRfc4122()] ?? null);
+        return $this->guest($host, $companions, $contacts ? $this->guestNeedsRecord->of([$host, ...$companions]) : null, self::seats($this->seatAssignmentRepository->findOfGuests($companions)), self::meals($this->mealAnswerRepository->findFor($companions)), $this->askAgainSends->of($host->getEvent(), $this->clock->now())[$host->getId()->toRfc4122()] ?? null);
     }
 
     /**
@@ -128,7 +132,7 @@ final readonly class GuestSerialiser
      *
      * @return array{kind: string, name: string}
      */
-    private static function seat(SeatAssignment $assignment): array
+    public static function seat(SeatAssignment $assignment): array
     {
         $place = $assignment->getPlace();
 
@@ -169,7 +173,7 @@ final readonly class GuestSerialiser
      *
      * @return array<string, mixed>
      */
-    private static function guest(Guest $host, array $companions, ?array $needs, array $seats, array $meals, ?array $send): array
+    private function guest(Guest $host, array $companions, ?array $needs, array $seats, array $meals, ?array $send): array
     {
         $reply = $host->getReply() ?? GuestReply::NoReply;
         $contacts = null !== $needs;
@@ -182,7 +186,8 @@ final readonly class GuestSerialiser
 
         return [
             'id' => $host->getId()->toRfc4122(),
-            'fullName' => $host->getFullName(),
+            'fullName' => $this->name($host),
+            'erasedAt' => $host->getErasedAt()?->format(\DATE_ATOM),
             'greetAs' => $host->getGreetAs(),
             'group' => null === $group ? null : self::group($group),
             'walkIn' => $host->isWalkIn(),
@@ -212,11 +217,12 @@ final readonly class GuestSerialiser
                 'by' => $host->getInvitedBy()?->getName(),
             ],
             ...$needsOf($host),
-            'companions' => Vec\map($companions, static fn (Guest $companion): array => [
+            'companions' => Vec\map($companions, fn (Guest $companion): array => [
                 'seat' => $seats[$companion->getId()->toRfc4122()] ?? null,
                 'meal' => $meals[$companion->getId()->toRfc4122()] ?? false,
                 'id' => $companion->getId()->toRfc4122(),
-                'fullName' => $companion->getFullName(),
+                'fullName' => $this->name($companion),
+                'erased' => $companion->isErased(),
                 'state' => self::companionState(GuestStanding::of($reply, companion: true, invited: $host->isInvited(), notComingByGuest: $companion->isNotComingByGuest())),
                 'coming' => !$companion->isNotComingByGuest(),
                 'namedByGuest' => $companion->isNamedByGuest(),
@@ -224,6 +230,12 @@ final readonly class GuestSerialiser
                 ...$needsOf($companion),
             ]),
         ];
+    }
+
+    /** An erased guest or companion reads Erased guest wherever the list or the details name them, on every client (sc-30193). */
+    private function name(Guest $person): ?string
+    {
+        return $person->isErased() ? $this->translator->trans('guest.erased_name') : $person->getFullName();
     }
 
     /**
@@ -266,6 +278,7 @@ final readonly class GuestSerialiser
                 'organisationLanguage' => SupportedLocales::narrow($host->getEvent()->getOrganisation()->getLocale()),
                 'optOuts' => $this->optOuts($host),
                 'whatsAppConsent' => $this->whatsAppConsent($host),
+                'replyReceipts' => $this->replyReceiptRows->of($host),
             ] : [],
             'added' => [
                 'at' => $host->getCreatedAt()->format(\DATE_ATOM),

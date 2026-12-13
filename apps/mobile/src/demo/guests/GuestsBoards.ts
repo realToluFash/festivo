@@ -74,14 +74,20 @@ const GUESTS: Record<GuestsState, Board> = {
   staffDayBefore: ['door staff at 14:30 on the day', 'Check-in opens at 16:00, Open check-in'],
   staffDoorOpen: ['door staff at 16:05', 'The door open: 3 of 98 arrived'],
   contactsAdded: ['23 guests added', 'They arrive in Not yet invited'],
-  guest: ['a guest', 'Dr Emeka Nwosu: No reply, Record a reply'],
+  guest: [
+    'a guest',
+    'Dr Emeka Nwosu: No reply, Record a reply and Send reminder (sc-155983), which opens New message with him chosen',
+  ],
   guestComing: ['a guest who replied', 'Kwame Mensah, Coming: the Reply block'],
   recorded: ['a reply recorded', 'By phone; the companion now comes'],
   notYetInvited: ['a guest not yet invited', 'Bisi Adewale: Mark as invited'],
-  guestViewer: ['a guest, Can view', 'Names and replies, nothing else'],
+  guestViewer: ['a guest, Can view', 'Names and replies, nothing else: no Send reminder'],
   guestLoading: ['a guest loading', 'The card and rows in Sunk'],
   notFound: ['a guest no longer there', 'This guest is not on this list'],
-  repliesClosed: ['replies closed', 'Let them change their reply is the step'],
+  repliesClosed: [
+    'replies closed',
+    'Let them change their reply is the step; Send reminder stays and reopens nothing (sc-155983)',
+  ],
   repliesClosedViewer: ['replies closed, Can view', 'Replies closed on Wed, Nov 4, and no step'],
   reopened: ['one reply reopened', 'They can answer until the event starts'],
   saved: ['saved', 'Back on the guest, Saved'],
@@ -111,7 +117,7 @@ const GUESTS: Record<GuestsState, Board> = {
     'copy failed, in Portuguese',
     'The longest line wraps under Copy invitation link and is never cut',
   ],
-  draftLink: ['a Draft event’s guest', 'Invitation with Replace link… alone'],
+  draftLink: ['a Draft event’s guest', 'Invitation with Replace link… alone; no Send reminder'],
   pausedLink: ['a Paused event’s guest', 'Why nobody can be invited, and Replace link…'],
   markAsInvited: ['Mark as invited', 'How did you invite them?, nothing chosen'],
   markRefused: ['Mark as invited refused', 'Choose how you invited them'],
@@ -162,9 +168,80 @@ const GUESTS: Record<GuestsState, Board> = {
     'sc-1363: Lucía Ortega will be asked again Nov 1, Folasade asked again Oct 23',
   ],
   askAgainWont: ['Not sure yet, not asked again', 'sc-1363: Lucía Ortega won’t be asked again'],
+  receiptSending: [
+    'Reply received: Sending…',
+    'sc-4328: the row under Kwame Mensah’s answer as the receipt goes, at 09:41',
+  ],
+  receiptDelivered: [
+    'Reply received: Delivered',
+    'sc-4328: Delivered · Nov 3, 09:36, with no action and no answer',
+  ],
+  receiptBounced: [
+    'Reply received: Bounced',
+    'sc-4328: Bounced, the provider’s reason under it, as Who it reached shows it',
+  ],
+  receiptFailed: ['Reply received: Failed', 'sc-4328: Failed, with Bounced’s shape'],
+  receiptOptedOut: [
+    'Reply received: Not sent, Unsubscribed',
+    'sc-4328: Not sent with its reason, beside sc-3969’s Unsubscribed from email in Details',
+  ],
+  receiptNoEmail: [
+    'Reply received: Not sent, No email address',
+    'sc-4328: Lucía Ortega, who has no email address',
+  ],
+  receiptTwo: [
+    'two receipts',
+    'sc-4328: a change after the first went sends another; each its own row, newest first',
+  ],
+  receiptWaiting: [
+    'a change in its 5 minutes',
+    'sc-4328: no row for it yet, the earlier receipt’s row stays',
+  ],
+  receiptLoading: ['Kwame Mensah loading', 'sc-4328: the card and rows in Sunk'],
+  receiptFr: [
+    'Reply received in French',
+    'sc-4328: Réponse reçue, Non envoyé and Rejeté at their length',
+  ],
+  receiptPt: [
+    'Reply received in Portuguese',
+    'sc-4328: Resposta recebida, Não enviado and Devolvido at their length',
+  ],
   replyFromLink: [
     'where a reply came from',
     'sc-1291: Sophie Laurent from the email link, Camille Dubois from the page',
+  ],
+  remindMaybe: [
+    'no Send reminder: Not sure yet',
+    'sc-155983: Chief Mrs Folasade Okonkwo-Williams replied, so her card has no Send reminder',
+  ],
+  remindNotComing: [
+    'no Send reminder: Not coming',
+    'sc-155983: Camille Dubois replied, so her card has no Send reminder',
+  ],
+  remindWalkIn: [
+    'no Send reminder: a walk-in',
+    'sc-155983: Kofi Asante arrived on the night and was never invited',
+  ],
+  remindPaused: [
+    'Send reminder on a Paused event',
+    'sc-155983: Ayo Lawal has no reply; a paused event can still send. New message is drawn on the wedding',
+  ],
+  remindFinished: [
+    'Send reminder, finished 30 days ago or less',
+    'sc-155983: the wedding finished Nov 7; Dr Emeka Nwosu still has Send reminder',
+  ],
+  remindLongFinished: [
+    'no Send reminder: finished over 30 days ago',
+    'sc-155983: Dec 8, more than 30 days after the wedding; nothing can be sent, so no Send reminder',
+  ],
+  household: [
+    'a household',
+    'sc-5223: the Chief case, Answered as a household, Household · 3 of 4 coming, Chief Okonkwo-Williams first and Not coming',
+  ],
+  householdNotComing: ['a household, Not coming', 'sc-5223: everyone Not coming, 0 of 4 coming'],
+  householdNotSure: [
+    'a household, Not sure yet',
+    'sc-5223: the invitation holder Not sure yet, the three Held',
   ],
   edit: ['Edit guest', 'sc-1468’s fields filled in, the keys up'],
   editErrors: ['Edit refused', 'A blank name and an email, under each field'],
@@ -203,12 +280,32 @@ const GUESTS: Record<GuestsState, Board> = {
   otherTooLong: ['Edit, Other over 100', 'Shorten it to 100 characters or fewer.'],
   noteTooLong: ['Edit, Private note over 500', 'Shorten the note to 500 characters or fewer.'],
   companionNeeds: ['Edit, a companion’s needs', 'Rui Duarte’s Their needs: Allergy · Sesame'],
+  editHousehold: [
+    'Edit, a household',
+    'sc-5223: no Invited as a household here; remove two and the third is refused',
+  ],
+  editHouseholdRefused: [
+    'Edit, a household, Remove refused',
+    'sc-5223: Mrs Adaeze Okonkwo-Williams is the last on Coming; the refusal under her',
+  ],
   record: ['Record a reply', 'Nothing chosen when it opens'],
   recordRefused: ['Record a reply refused', 'Choose their reply, and how they told you'],
   recordComing: ['Record a reply, Coming', 'By phone, with their companion'],
   recordReplace: ['replacing their own reply', 'Ngozi Eze replied themselves'],
   recordNotSaved: ['Record a reply failed', 'Nothing changed, the choices kept'],
   recordNotYet: ['Record a reply, not yet invited', 'sc-52829: Bisi Adewale, saving invites them'],
+  recordHousehold: [
+    'Record a reply, a household',
+    'sc-5223: Coming, Chief Okonkwo-Williams first and unticked, the three ticked',
+  ],
+  recordHouseholdRefused: [
+    'Record a reply, a household, nobody ticked',
+    'sc-5223: Tick who is coming, or choose Not coming. Nothing sent',
+  ],
+  recordHouseholdOffline: [
+    'Record a reply, a household, offline',
+    'sc-5223: You are offline. Nothing was saved. The ticks kept',
+  ],
   whatsAppAgree: ['Agreed to WhatsApp', 'How?, nothing picked'],
   whatsAppAgreeBlank: ['Agreed to WhatsApp refused', 'Choose how they agreed, focus on In person'],
   whatsAppAgreePicked: ['Agreed to WhatsApp, picked', 'In person'],

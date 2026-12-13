@@ -14,11 +14,14 @@ import Constants from 'expo-constants';
  */
 interface Extra {
   apiUrl?: string;
+  webUrl?: string;
   environment?: string;
   mercureUrl?: string;
   googleAuthorizeUrl?: string;
   googleTokenUrl?: string;
-  googleClientId?: string;
+  googleIosClientId?: string;
+  googleWebClientId?: string;
+  googleAppLink?: string;
   appleAuthorizeUrl?: string;
   appleTokenUrl?: string;
   appleClientId?: string;
@@ -31,14 +34,23 @@ interface Extra {
 const extra = (Constants.expoConfig?.extra ?? {}) as Extra;
 
 const DEVELOPMENT_FALLBACK = 'http://localhost:8080';
+/** Compose's web client, reached from a simulator as the API is. */
+const DEVELOPMENT_WEB = 'http://localhost:5173';
 /** Compose's Mercure hub, reached from a simulator as the API is. */
 const DEVELOPMENT_MERCURE = 'http://localhost:3000/.well-known/mercure';
 /** The local sign-in sandbox (compose service `oidc`), reached from a simulator as the API is. */
 const SANDBOX = 'http://localhost:8089';
+/** Google's own sign-in page: where the web client lives, which the account chooser already asks on every build. */
+const GOOGLE_AUTHORIZE = 'https://accounts.google.com/o/oauth2/v2/auth';
 
 export const config = {
   apiBaseUrl: (extra.apiUrl ?? DEVELOPMENT_FALLBACK).replace(/\/$/, ''),
   environment: extra.environment ?? 'development',
+  /** Where the web's pages are, such as /terms (sc-150522). */
+  webBaseUrl: (extra.webUrl === undefined || extra.webUrl === ''
+    ? DEVELOPMENT_WEB
+    : extra.webUrl
+  ).replace(/\/$/, ''),
   /** Where the bell's live updates come from (sc-3980). */
   mercureUrl: extra.mercureUrl ?? DEVELOPMENT_MERCURE,
   /** True when nothing configured the URL, so a screen can say so out loud. */
@@ -46,7 +58,16 @@ export const config = {
   google: {
     authorizeUrl: extra.googleAuthorizeUrl ?? `${SANDBOX}/google/authorize`,
     tokenUrl: extra.googleTokenUrl ?? `${SANDBOX}/google/token`,
-    clientId: extra.googleClientId ?? 'soirely-app',
+    clientId: extra.googleIosClientId ?? 'soirely-app',
+    /** Android only: the web client, the audience Credential Manager's token carries; unset, Android keeps the browser and the sandbox. */
+    serverClientId: extra.googleWebClientId === '' ? undefined : extra.googleWebClientId,
+    /** Android's Confirm it's you asks the real Google with the web client, never the sandbox. */
+    webAuthorizeUrl: GOOGLE_AUTHORIZE,
+    /** Where the API sends Google's answer on to the app: the verified https App Link, or the scheme on a test build. */
+    appLink:
+      extra.googleAppLink == null || extra.googleAppLink === ''
+        ? 'soirely://oauth/google/app'
+        : extra.googleAppLink,
   },
   /** Off iOS, where the native sheet is used, Apple runs in the browser like Google. */
   apple: {

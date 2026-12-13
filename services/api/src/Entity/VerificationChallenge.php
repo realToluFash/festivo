@@ -209,6 +209,12 @@ class VerificationChallenge
         $this->sealedCode = null;
     }
 
+    /** The provider refused its text for good: the code stays valid and on WhatsApp, and is never texted. */
+    public function textRefused(): void
+    {
+        $this->sealedCode = null;
+    }
+
     public function deliveredByWhatsApp(): void
     {
         $this->whatsAppDelivered = true;

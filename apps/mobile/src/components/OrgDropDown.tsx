@@ -929,6 +929,7 @@ function InvitationPanel({
     busy == null
       ? undefined
       : t(busy === 'accept' ? 'invitations.joining' : 'invitations.declining'),
+    { pressedInPlace: true },
   );
 
   if (joined)

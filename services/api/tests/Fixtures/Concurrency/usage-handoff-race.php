@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 // For UsageRaceTest, in its own process. "hold <organisation id>" reserves one SMS, dates it 25 hours back and prints its id.
-// "hand-off <unix start> <reservation id>" prints handed or stopped; "release <unix start>" prints released or kept; either prints late when it missed the instant.
+// "hand-off <unix start> <reservation id>" prints handed or stopped; "release <unix start>" prints released or kept, and "release-handed-off <unix start>" the same for the 30-day release; each prints late when it missed the instant.
 
 use App\Domain\Billing\Meter\Model\MeteredUse;
 use App\Domain\Billing\Meter\UsageMeter;
@@ -54,5 +54,6 @@ Async\sleep(Duration::milliseconds((int) ($wait * 1_000)));
 if ('hand-off' === $arguments[1]) {
     IO\write($meter->handOff(Uuid::fromString($arguments[3])) ? 'handed' : 'stopped');
 } else {
-    IO\write(Iter\is_empty($meter->releaseExpired()) ? 'kept' : 'released');
+    $released = $meter->releaseExpired();
+    IO\write(Iter\is_empty('release' === $arguments[1] ? $released->stopped : $released->unreported) ? 'kept' : 'released');
 }

@@ -28,7 +28,8 @@ export type Feature =
   | 'guest_data_deletion'
   | 'margin'
   | 'branding'
-  | 'api';
+  | 'api'
+  | 'enquiries';
 
 export interface PlanTerms {
   key: PlanKey;
@@ -100,6 +101,7 @@ export const CATALOGUE: Readonly<Record<PlanKey, PlanTerms>> = {
       'margin',
       'branding',
       'api',
+      'enquiries',
     ],
   },
 };
@@ -424,6 +426,7 @@ export const COMPARE_WORDS = {
       margin: 'Margin',
       branding: 'Branding',
       api: 'API',
+      enquiries: 'Enquiries',
     } as Readonly<Record<Feature, string>>,
     changes: `What changes for ${ORG}`,
     nothing: `Nothing. This is the plan ${ORG} is on.`,
@@ -539,6 +542,7 @@ export const COMPARE_WORDS = {
       margin: 'Marge',
       branding: 'Image de marque',
       api: 'API',
+      enquiries: 'Demandes',
     } as Readonly<Record<Feature, string>>,
     changes: `Ce qui change pour ${ORG}`,
     nothing: `Rien. ${ORG} est déjà sur ce forfait.`,

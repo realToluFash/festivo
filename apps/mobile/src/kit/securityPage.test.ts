@@ -12,6 +12,8 @@ import {
   keptByRule,
   lastWayIn,
   providerLine,
+  resultFocus,
+  resultReadOut,
   signOutOthers,
   type Ways,
   unlinkAsk,
@@ -49,6 +51,25 @@ describe('the card', () => {
     expect(cardLine('Done.', false, t)).toEqual({ kind: 'done', text: 'Done.' });
     expect(cardLine(null, false, t)).toEqual({ kind: 'todo', text: t('security.why') });
     expect(cardLine(null, true, t)).toBeNull();
+  });
+});
+
+describe('a done line, to a screen reader', () => {
+  const signedOut = { kind: 'done', text: 'Pixel 8 is signed out.' } as const;
+
+  it('is said by focus on Android, landing on the line alone, and not read out as well', () => {
+    expect(resultFocus('android')).toBe('line');
+    expect(resultReadOut(signedOut, 'android')).toBeNull();
+  });
+
+  it('is read out on iOS before focus goes to the card', () => {
+    expect(resultFocus('ios')).toBe('card');
+    expect(resultReadOut(signedOut, 'ios')).toBe('Pixel 8 is signed out.');
+  });
+
+  it('reads out nothing that is not done', () => {
+    expect(resultReadOut({ kind: 'todo', text: t('security.why') }, 'ios')).toBeNull();
+    expect(resultReadOut(null, 'ios')).toBeNull();
   });
 });
 

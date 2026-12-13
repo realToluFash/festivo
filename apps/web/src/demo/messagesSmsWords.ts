@@ -28,6 +28,7 @@ export const SW = {
   blocked: 'Blocked by their network ({{code}})',
   noReasonCode: 'No reason given ({{code}})',
   noReason: 'No reason given',
+  noCountryPrice: 'Texts cannot be sent to this country',
   liveAtNight:
     'Thu, Nov 5 at 23:00 London time. The wedding is Happening now, so no text waits for morning.',
 } as const;

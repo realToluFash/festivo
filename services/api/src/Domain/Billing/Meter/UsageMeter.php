@@ -10,9 +10,9 @@ use App\Domain\Billing\Catalogue\Model\PlanTerms;
 use App\Domain\Billing\Credits\CreditLedger;
 use App\Domain\Billing\Meter\Exception\ReservationRefused;
 use App\Domain\Billing\Meter\Exception\UnknownReservation;
-use App\Domain\Billing\Meter\Exception\Unpriced;
 use App\Domain\Billing\Meter\Model\Hold;
 use App\Domain\Billing\Meter\Model\MeteredUse;
+use App\Domain\Billing\Meter\Model\ReleasedHolds;
 use App\Domain\Billing\Meter\Model\UsageForecast;
 use App\Entity\BillingAccount;
 use App\Entity\CatalogueVersion;
@@ -20,7 +20,9 @@ use App\Entity\Organisation;
 use App\Entity\UsageHoldRelease;
 use App\Entity\UsageRecord;
 use App\Entity\UsageReservation;
+use App\Enum\PriceGap;
 use App\Enum\UsageKind;
+use App\Enum\UsageLine;
 use App\Enum\UsagePayer;
 use App\Repository\SubscriptionRepository;
 use DateTimeImmutable;
@@ -96,6 +98,7 @@ final readonly class UsageMeter
                 $creditUnits,
                 $now,
                 $untilDue ? null : $now,
+                $use->line,
             );
             $this->entityManager->persist($reservation);
             $this->entityManager->flush();
@@ -112,7 +115,7 @@ final readonly class UsageMeter
     }
 
     /**
-     * What these uses would take if they were reserved now, one after another (sc-3946), without holding anything. A use the credits do not cover is not covered, and the ones after it are still tried. A use no price covers is not waiting for credits either (topping up would never send it): it takes nothing and is left to the worker, which fails it.
+     * What these uses would take if they were reserved now, one after another (sc-3946), without holding anything. A use the credits do not cover is not covered, and the ones after it are still tried. A use with no price is not waiting for credits either (topping up would never send it): it takes nothing, and is named as such.
      *
      * @param list<MeteredUse> $uses
      * @param list<Uuid>       $freeing the organisation's own holds counted as given back first, as when one set of holds is to take another's place
@@ -130,17 +133,26 @@ final readonly class UsageMeter
         $free = $account['credit_balance'] - $account['credits_held'] + $freed['credits'];
         $included = [];
         $covered = [];
+        $unpriced = [];
+        $formulaRates = [];
         $taken = 0;
+        $prices = $this->unitPricer->each($version, $uses);
 
-        foreach ($uses as $use) {
+        foreach ($uses as $place => $use) {
             $included[$use->kind->value] ??= $this->includedFree($organisationId, $inForce->period->start, $use->kind, self::allowance($inForce->terms, $use->kind)) + ($freed['included'][$use->kind->value] ?? 0);
 
-            try {
-                $price = $this->unitPricer->in($version, $use);
-            } catch (Unpriced) {
+            $price = $prices[$place];
+            $text = UsageKind::Sms === $use->kind;
+
+            if ($price instanceof PriceGap) {
                 $covered[] = true;
+                $unpriced[$place] = $price;
 
                 continue;
+            }
+
+            if ($text && (null !== $use->checkedCreditsPerUnit || null === $version->smsPerSegment((string) $use->country))) {
+                $formulaRates[(string) $use->country] = $price;
             }
 
             [$includedUnits, , $credits] = self::split($use, $included[$use->kind->value], $price);
@@ -157,7 +169,7 @@ final readonly class UsageMeter
             $taken += $credits;
         }
 
-        return new UsageForecast($covered, $taken, $account['credit_balance'] - $account['credits_held'] - $taken);
+        return new UsageForecast($covered, $taken, $account['credit_balance'] - $account['credits_held'] - $taken, $unpriced, $formulaRates);
     }
 
     /**
@@ -291,8 +303,8 @@ final readonly class UsageMeter
         });
     }
 
-    /** @return list<Uuid> the holds released because their message was not handed off within 24 hours, whose messages are now not to be sent */
-    public function releaseExpired(): array
+    /** A hold settled in full while handed off has nothing left to give back, so the 30-day release leaves it as it is (sc-136460). */
+    public function releaseExpired(): ReleasedHolds
     {
         $now = $this->now();
         $unsent = $now->modify('-' . self::RELEASE_AFTER_HOURS . ' hours');
@@ -302,22 +314,32 @@ final readonly class UsageMeter
                 SELECT id, handed_off_at IS NOT NULL AS handed_off
                 FROM usage_reservations
                 WHERE released_at IS NULL
-                  AND ((handed_off_at IS NULL AND due_at <= :unsent) OR handed_off_at <= :unreported)
+                  AND (
+                      (handed_off_at IS NULL AND due_at <= :unsent)
+                      OR (handed_off_at <= :unreported AND (included_held > 0 OR credit_units_held > 0))
+                  )
                 ORDER BY reserved_at
                 SQL,
             ['unsent' => $unsent->format(self::DATETIME), 'unreported' => $unreported->format(self::DATETIME)],
         ));
         $stopped = [];
+        $unreportedReleased = [];
 
         foreach ($ids as $row) {
             $id = Uuid::fromString($row['id']);
 
-            if ($this->expire($id, $row['handed_off'] ? $unreported : null, $unsent) && !$row['handed_off']) {
+            if (!$this->expire($id, $row['handed_off'] ? $unreported : null, $unsent)) {
+                continue;
+            }
+
+            if ($row['handed_off']) {
+                $unreportedReleased[] = $id;
+            } else {
                 $stopped[] = $id;
             }
         }
 
-        return $stopped;
+        return new ReleasedHolds($stopped, $unreportedReleased);
     }
 
     /** Checked again under the lock: a hand-off since the read keeps a hold its 24 hours would have released. */
@@ -331,7 +353,7 @@ final readonly class UsageMeter
             $dueAt = $reservation->getDueAt();
             $due = null === $handedOffBy
                 ? null === $handedOffAt && null !== $dueAt && $dueAt <= $dueBy
-                : null !== $handedOffAt && $handedOffAt <= $handedOffBy;
+                : null !== $handedOffAt && $handedOffAt <= $handedOffBy && ($reservation->getIncludedHeld() > 0 || $reservation->getCreditUnitsHeld() > 0);
 
             if (null !== $reservation->getReleasedAt() || !$due) {
                 return false;
@@ -417,7 +439,7 @@ final readonly class UsageMeter
             $record = $this->recordUnder($organisation->getId(), UsageKind::StorageBytes, $key);
 
             if (null === $record) {
-                $record = new UsageRecord($organisation, $account, UsageKind::StorageBytes, $key, $bytes, null, null, $now, $period->start, UsagePayer::Included, $bytes, 0, null, 0, null, false);
+                $record = new UsageRecord($organisation, $account, UsageKind::StorageBytes, $key, $bytes, null, null, $now, $period->start, UsagePayer::Included, $bytes, 0, null, 0, null, false, UsageLine::Other);
                 $this->entityManager->persist($record);
             } else {
                 $record->remeasure($bytes, $now, $period->start);
@@ -494,7 +516,7 @@ final readonly class UsageMeter
             $included = $fromIncluded + Math\minva($beyond, $free);
             $credits = Math\minva(($delivered->quantity - $included) * $creditsPerUnit, $held);
         } else {
-            [$pricedBy, $creditsPerUnit] = $this->unitPricer->fromVersion($this->catalogue->unitCostsVersion($reservation->getUnitCostVersion()->getId()), $delivered);
+            [$pricedBy, $creditsPerUnit] = $this->unitPricer->fromVersion($this->catalogue->unitCostsVersion($reservation->getUnitCostVersion()->getId()), $delivered, $reservation->getReservedAt());
             $version = $this->versionNamed($pricedBy->versionId);
             $paidByReservedUnit = $creditsPerUnit > 0 && $fromIncluded > 0;
             $included = $paidByReservedUnit ? 1 : Math\minva($delivered->quantity, $free);
@@ -567,6 +589,7 @@ final readonly class UsageMeter
             $creditsPerUnit,
             $reservation,
             false,
+            $reservation?->getLine() ?? $use->line,
         );
         $this->entityManager->persist($record);
         $this->entityManager->flush();

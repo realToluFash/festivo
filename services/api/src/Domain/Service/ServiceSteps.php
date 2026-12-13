@@ -37,6 +37,7 @@ use App\Repository\PlatesPerTripRepository;
 use App\Repository\ServiceFiringRepository;
 use App\Repository\ServiceItemRepository;
 use App\Repository\ServicePlateRepository;
+use App\Repository\ServiceReplacementRepository;
 use App\Repository\ServiceStepRepository;
 use Closure;
 use DateTimeImmutable;
@@ -44,6 +45,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use Psl\Dict;
 use Psl\Iter;
 use Psl\Vec;
+use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 final readonly class ServiceSteps implements ArrivalFollowerInterface
@@ -64,6 +66,7 @@ final readonly class ServiceSteps implements ArrivalFollowerInterface
         private ServiceItemRepository $serviceItemRepository,
         private ServicePlateRepository $servicePlateRepository,
         private ServiceStepRepository $serviceStepRepository,
+        private ServiceReplacementRepository $serviceReplacementRepository,
         private TranslatorInterface $translator,
         private ServiceUndo $serviceUndo,
         private ServiceFiringRepository $serviceFiringRepository,
@@ -71,6 +74,7 @@ final readonly class ServiceSteps implements ArrivalFollowerInterface
         private ServiceWrites $serviceWrites,
         private ServicePhases $servicePhases,
         private PlatesPerTripRepository $platesPerTripRepository,
+        private RunOuts $runOuts,
     ) {
     }
 
@@ -105,17 +109,26 @@ final readonly class ServiceSteps implements ArrivalFollowerInterface
     {
         $grants->requireServiceAt(ServicePlace::Pass);
 
-        if (null !== $readyIn && (ItemState::Ready === $state || !Iter\contains(ItemState::readyIn(), $readyIn))) {
+        if (null !== $readyIn && (ItemState::Preparing !== $state || !Iter\contains(ItemState::readyIn(), $readyIn))) {
             throw $this->invalid('readyIn', 'service.ready_in_invalid');
         }
 
         $this->write($course->getEvent(), [], function (DateTimeImmutable $now) use ($course, $itemKey, $state, $readyIn, $expected, $by): void {
-            if (!Iter\contains($this->itemKeys($course), $itemKey)) {
-                throw $this->invalid('item', 'service.item_not_on_course');
+            $this->requireOnCourse($course, $itemKey);
+            $item = $this->serviceItemRepository->findOneOf($course, $itemKey);
+
+            if (ItemState::RunOut === $item?->getState()) {
+                throw $this->runOuts->alreadyOut($item);
             }
 
-            $item = $this->serviceItemRepository->findOneOf($course, $itemKey);
             $this->serviceExpectations->item($expected, $item, $itemKey);
+
+            if (ItemState::RunOut === $state) {
+                $this->runOuts->markRunOut($course, $itemKey, $now, $by);
+
+                return;
+            }
+
             $before = null === $item ? ServiceUndo::nothing() : ServiceUndo::before(items: [$item]);
             $made = ServiceUndo::none();
 
@@ -130,6 +143,71 @@ final readonly class ServiceSteps implements ArrivalFollowerInterface
         });
     }
 
+    /** At its station, a station write; on the choice panel, the floor lead's (sc-59384). It has no undo. */
+    public function markAvailable(MenuCourse $course, string $itemKey, Grants $grants, User $by): void
+    {
+        if (!$grants->holds(Permission::ServiceManage)) {
+            $grants->requireServiceAt(ServicePlace::Pass);
+        }
+
+        $this->write($course->getEvent(), [], function (DateTimeImmutable $now) use ($course, $itemKey, $by): void {
+            $this->requireOnCourse($course, $itemKey);
+            $this->runOuts->markAvailable($course, $itemKey, $now, $by);
+        });
+    }
+
+    /**
+     * What a guest gets in place of an item run out, chosen by the floor lead (sc-59384): for one guest, or in bulk with no guest.
+     *
+     * @return int the guests it changed
+     */
+    public function replace(MenuCourse $course, string $itemKey, ?string $with, ?string $guestId, Grants $grants, User $by): int
+    {
+        $grants->require(Permission::ServiceManage);
+
+        return $this->write($course->getEvent(), [], function (DateTimeImmutable $now) use ($course, $itemKey, $with, $guestId, $by): int {
+            $this->requireOnCourse($course, $itemKey);
+
+            return $this->runOuts->replace($course, $itemKey, $with, $guestId, $now, $by);
+        });
+    }
+
+    /** Guests asked at their tables what they have instead (sc-59426): one guest, or every guest waiting who isn't asked yet, and the ask stands. */
+    public function ask(MenuCourse $course, string $itemKey, ?string $guestId, Grants $grants, User $by): int
+    {
+        $grants->require(Permission::ServiceManage);
+
+        return $this->write($course->getEvent(), [], function (DateTimeImmutable $now) use ($course, $itemKey, $guestId, $by): int {
+            $this->requireOnCourse($course, $itemKey);
+
+            return $this->runOuts->ask($course, $itemKey, $guestId, $now, $by);
+        });
+    }
+
+    /** A guest's answer at their table, or a change to it: a write at the guest's table (sc-4002). */
+    public function answer(MenuCourse $course, string $itemKey, string $guestId, ?string $with, Grants $grants, User $by): void
+    {
+        $guest = Uuid::isValid($guestId) ? $this->entityManager->find(Guest::class, Uuid::fromString($guestId)) : null;
+        $table = null === $guest || !$guest->getEvent()->getId()->equals($course->getEvent()->getId()) ? null : $this->servingTables->ofGuest($course->getEvent(), $guest);
+        $this->serviceTables->requireYours($grants, $by, $table?->section);
+
+        if (null === $table) {
+            throw $this->invalid('guest', 'service.answer_guest_invalid');
+        }
+
+        $this->write($course->getEvent(), [], function (DateTimeImmutable $now) use ($course, $itemKey, $guestId, $with, $by): void {
+            $this->requireOnCourse($course, $itemKey);
+            $this->runOuts->answer($course, $itemKey, $guestId, $with, $now, $by);
+        });
+    }
+
+    private function requireOnCourse(MenuCourse $course, string $itemKey): void
+    {
+        if (!Iter\contains($this->itemKeys($course), $itemKey)) {
+            throw $this->invalid('item', 'service.item_not_on_course');
+        }
+    }
+
     public function choose(ServicePlate $order, HeldChoice $choice, Expected $expected, Grants $grants, User $by): void
     {
         $this->requireTable($order, $grants, $by);
@@ -137,11 +215,11 @@ final readonly class ServiceSteps implements ArrivalFollowerInterface
             $this->serviceExpectations->plates($order->getEvent(), $expected, [$order]);
             $states = $this->serviceRead->states($order->getCourse());
 
-            if (!$order->isOrder() || $order->isOwed() || PlateStage::ToServe !== $order->getStage() || [] === ServiceRules::preparing($order, $states) || null !== $order->getTray()) {
+            if (!$order->isOrder() || $order->isOwed() || PlateStage::ToServe !== $order->getStage() || [] === ServiceRules::holding($order, $states) || null !== $order->getTray()) {
                 throw self::stageInvalid();
             }
 
-            if (HeldChoice::WhatsReadyNow === $choice && Iter\count(ServiceRules::preparing($order, $states)) === Iter\count($order->getItems())) {
+            if (HeldChoice::WhatsReadyNow === $choice && Iter\count(ServiceRules::holding($order, $states)) === Iter\count($order->getItems())) {
                 throw new ApiException(ErrorCode::PlateEmpty, 'service.plate_empty');
             }
 
@@ -169,7 +247,7 @@ final readonly class ServiceSteps implements ArrivalFollowerInterface
             $this->entityManager->persist($tray);
 
             foreach ($plates as $plate) {
-                $toFollow = $plate->isOwed() ? [] : ServiceRules::preparing($plate, $this->serviceRead->states($plate->getCourse()));
+                $toFollow = $plate->isOwed() ? [] : ServiceRules::holding($plate, $this->serviceRead->states($plate->getCourse()));
                 $plate->putOn($tray, $toFollow, $now, $by);
             }
 
@@ -182,8 +260,8 @@ final readonly class ServiceSteps implements ArrivalFollowerInterface
     /** The tray stays its waiter's with every mark it has; while paused, nothing on it moves until Carry on. */
     public function pause(ServiceTray $tray, bool $paused, Expected $expected, Grants $grants, User $by): void
     {
-        $this->requireTray($tray, $grants, $by, whilePaused: true);
-        $this->write($tray->getEvent(), [$tray], function (DateTimeImmutable $now) use ($tray, $paused, $expected, $by): void {
+        $this->write($tray->getEvent(), [$tray], function (DateTimeImmutable $now) use ($tray, $paused, $expected, $by, $grants): void {
+            $this->requireTray($tray, $grants, $by, whilePaused: true);
             $plates = $this->servicePlateRepository->findOnTray($tray);
             $this->serviceExpectations->plates($tray->getEvent(), $expected, $plates, $tray);
 
@@ -194,6 +272,34 @@ final readonly class ServiceSteps implements ArrivalFollowerInterface
             $before = ServiceUndo::before(trays: [$tray]);
             $paused ? $tray->pause($now, $by) : $tray->carryOn($now, $by);
             $this->serviceUndo->recorded($tray->getEvent(), $paused ? 'pause' : 'carryOn', $before, ServiceUndo::none(), $by, $now);
+        });
+    }
+
+    /** `$saw` is the waiter the lead saw on the tray: one given or carried on since is refused naming who has it now (sc-34107). */
+    public function give(ServiceTray $tray, string $to, string $saw, Grants $grants, User $by): void
+    {
+        $grants->require(Permission::ServiceManage);
+        $section = $this->servingTables->find($tray->getEvent(), $tray->getTableKey())?->section;
+        $accountOf = $this->rosterNames->accountOf($tray->getEvent());
+        $this->write($tray->getEvent(), [$tray], function (DateTimeImmutable $now) use ($tray, $to, $saw, $section, $accountOf, $by): void {
+            if ($tray->getWaiter()->getId()->toRfc4122() !== $saw || null === $tray->pausedSince()) {
+                throw $this->given($tray);
+            }
+
+            $plates = $this->servicePlateRepository->findOnTray($tray);
+
+            if ([] === $plates || Iter\all($plates, static fn (ServicePlate $plate): bool => PlateStage::Served === $plate->getStage())) {
+                throw self::stageInvalid();
+            }
+
+            $waiter = Iter\search(
+                Vec\filter_nulls(Vec\map($this->serviceTables->onSection($section), $accountOf)),
+                static fn (User $one): bool => $one->getId()->toRfc4122() === $to && !$one->getId()->equals($tray->getWaiter()->getId()),
+            ) ?? throw $this->invalid('to', 'service.give_to_not_on_section');
+
+            $before = ServiceUndo::before(trays: [$tray]);
+            $tray->give($waiter, $now, $by);
+            $this->serviceUndo->recorded($tray->getEvent(), ServiceTray::GIVE, $before, ServiceUndo::none(), $by, $now);
         });
     }
 
@@ -231,8 +337,8 @@ final readonly class ServiceSteps implements ArrivalFollowerInterface
 
     public function mark(ServiceTray $tray, ServicePlate $plate, string $itemKey, ?ItemMark $mark, Expected $expected, Grants $grants, User $by): void
     {
-        $this->requireTray($tray, $grants, $by);
-        $this->write($tray->getEvent(), [$tray, $plate], function (DateTimeImmutable $now) use ($tray, $plate, $itemKey, $mark, $expected, $by): void {
+        $this->write($tray->getEvent(), [$tray, $plate], function (DateTimeImmutable $now) use ($tray, $plate, $itemKey, $mark, $expected, $by, $grants): void {
+            $this->requireTray($tray, $grants, $by);
             $this->serviceExpectations->plates($tray->getEvent(), $expected, [$plate], $tray);
 
             if ($plate->getTray() !== $tray || PlateStage::Dishing !== $plate->getStage()) {
@@ -242,6 +348,14 @@ final readonly class ServiceSteps implements ArrivalFollowerInterface
             $keys = Vec\map($plate->onThePlate(), static fn (array $item): string => $item['key']);
 
             if (!Iter\contains($keys, $itemKey)) {
+                $item = $this->serviceItemRepository->findOneOf($plate->getCourse(), $itemKey);
+
+                $replacement = null === $item ? null : $this->serviceReplacementRepository->findOneFor($plate->getCourse(), $plate->getGuest(), $itemKey);
+
+                if (null !== $item && null !== $replacement) {
+                    $this->serviceExpectations->replaced($plate, $item, $replacement, $mark);
+                }
+
                 throw $this->invalid('item', 'service.item_not_on_plate');
             }
 
@@ -259,8 +373,8 @@ final readonly class ServiceSteps implements ArrivalFollowerInterface
 
     public function check(ServiceTray $tray, Expected $expected, Grants $grants, User $by): void
     {
-        $this->requireTray($tray, $grants, $by);
-        $this->write($tray->getEvent(), [$tray], function (DateTimeImmutable $now) use ($tray, $expected, $by): void {
+        $this->write($tray->getEvent(), [$tray], function (DateTimeImmutable $now) use ($tray, $expected, $by, $grants): void {
+            $this->requireTray($tray, $grants, $by);
             $plates = $this->servicePlateRepository->findOnTray($tray);
             $this->serviceExpectations->plates($tray->getEvent(), $expected, $plates, $tray);
 
@@ -290,8 +404,8 @@ final readonly class ServiceSteps implements ArrivalFollowerInterface
 
     public function takeOff(ServiceTray $tray, ServicePlate $plate, Expected $expected, Grants $grants, User $by): void
     {
-        $this->requireTray($tray, $grants, $by);
-        $this->write($tray->getEvent(), [$tray, $plate], function (DateTimeImmutable $now) use ($tray, $plate, $expected, $by): void {
+        $this->write($tray->getEvent(), [$tray, $plate], function (DateTimeImmutable $now) use ($tray, $plate, $expected, $by, $grants): void {
+            $this->requireTray($tray, $grants, $by);
             $this->serviceExpectations->plates($tray->getEvent(), $expected, [$plate], $tray);
 
             if ($plate->getTray() !== $tray || !$plate->getStage()->allows(PlateStep::TakeOff)) {
@@ -306,8 +420,8 @@ final readonly class ServiceSteps implements ArrivalFollowerInterface
 
     public function takeToTable(ServiceTray $tray, Expected $expected, Grants $grants, User $by): void
     {
-        $this->requireTray($tray, $grants, $by);
-        $this->write($tray->getEvent(), [$tray], function (DateTimeImmutable $now) use ($tray, $expected, $by): void {
+        $this->write($tray->getEvent(), [$tray], function (DateTimeImmutable $now) use ($tray, $expected, $by, $grants): void {
+            $this->requireTray($tray, $grants, $by);
             $plates = $this->servicePlateRepository->findOnTray($tray);
             $this->serviceExpectations->plates($tray->getEvent(), $expected, $plates, $tray);
 
@@ -321,8 +435,8 @@ final readonly class ServiceSteps implements ArrivalFollowerInterface
 
     public function tick(ServiceTray $tray, ServicePlate $plate, Expected $expected, Grants $grants, User $by): void
     {
-        $this->requireTray($tray, $grants, $by);
-        $this->write($tray->getEvent(), [$tray, $plate], function (DateTimeImmutable $now) use ($tray, $plate, $expected, $by): void {
+        $this->write($tray->getEvent(), [$tray, $plate], function (DateTimeImmutable $now) use ($tray, $plate, $expected, $by, $grants): void {
+            $this->requireTray($tray, $grants, $by);
             $this->serviceExpectations->plates($tray->getEvent(), $expected, [$plate], $tray);
 
             if ($plate->getTray() !== $tray || PlateStage::OnItsWay !== $plate->getStage()) {
@@ -338,9 +452,8 @@ final readonly class ServiceSteps implements ArrivalFollowerInterface
     /** @return array{ticked: int, left: int} every plate On its way but a flagged guest's, who is ticked by their own name */
     public function allServed(ServiceTray $tray, Expected $expected, Grants $grants, User $by): array
     {
-        $this->requireTray($tray, $grants, $by);
-
-        return $this->write($tray->getEvent(), [$tray], function (DateTimeImmutable $now) use ($tray, $expected, $by): array {
+        return $this->write($tray->getEvent(), [$tray], function (DateTimeImmutable $now) use ($tray, $expected, $by, $grants): array {
+            $this->requireTray($tray, $grants, $by);
             $onTray = $this->servicePlateRepository->findOnTray($tray);
             $this->serviceExpectations->plates($tray->getEvent(), $expected, $onTray, $tray);
             $onItsWay = Vec\filter($onTray, static fn (ServicePlate $plate): bool => PlateStage::OnItsWay === $plate->getStage());
@@ -365,7 +478,7 @@ final readonly class ServiceSteps implements ArrivalFollowerInterface
 
     public function sendBack(ServicePlate $plate, SentBackReason $reason, Expected $expected, Grants $grants, User $by): void
     {
-        $this->requireTable($plate, $grants, $by);
+        $this->requireTableOrTray($plate, $grants, $by);
         $this->write($plate->getEvent(), [$plate], function (DateTimeImmutable $now) use ($plate, $reason, $expected, $by): void {
             $this->serviceExpectations->plates($plate->getEvent(), $expected, [$plate]);
 
@@ -395,6 +508,10 @@ final readonly class ServiceSteps implements ArrivalFollowerInterface
 
             if (!$step->getBy()->getId()->equals($by->getId()) && !$grants->holds(Permission::ServiceManage)) {
                 throw ApiException::permissionRequired(Permission::ServiceManage);
+            }
+
+            if (ServiceTray::GIVE === $step->getKind() || Iter\contains(RunOuts::STEPS, $step->getKind())) {
+                throw new ApiException(ErrorCode::Conflict, 'service.undo_not_last');
             }
 
             $this->serviceExpectations->undoing($event, $subject, $expected);
@@ -434,9 +551,27 @@ final readonly class ServiceSteps implements ArrivalFollowerInterface
         $this->serviceTables->requireYours($grants, $by, $this->servingTables->find($plate->getEvent(), $plate->getTableKey())?->section);
     }
 
+    /** A plate on the tray they started is theirs to finish at its table, even after Team took them off its section (sc-36034). */
+    private function requireTableOrTray(ServicePlate $plate, Grants $grants, User $by): void
+    {
+        $tray = $plate->getTray();
+
+        if (null !== $tray && $tray->getWaiter()->getId()->equals($by->getId()) && !$tray->wasGivenAwayFrom($by)) {
+            $grants->requireServiceAt(ServicePlace::Floor);
+
+            return;
+        }
+
+        $this->requireTable($plate, $grants, $by);
+    }
+
     private function requireTray(ServiceTray $tray, Grants $grants, User $by, bool $whilePaused = false): void
     {
         $grants->require(Permission::ServiceWork);
+
+        if ($tray->wasGivenAwayFrom($by)) {
+            throw $this->given($tray);
+        }
 
         if (!$whilePaused && null !== $tray->pausedSince()) {
             throw new ApiException(ErrorCode::PlateStageInvalid, 'service.tray_paused');
@@ -447,6 +582,20 @@ final readonly class ServiceSteps implements ArrivalFollowerInterface
 
             throw new ApiException(ErrorCode::TrayNotYours, 'service.tray_not_yours', members: ['waiter' => ['id' => $tray->getWaiter()->getId()->toRfc4122(), 'name' => $name]], parameters: ['{name}' => $name]);
         }
+    }
+
+    /** 409 naming who has the tray now and, when a lead gave it them, who gave it. */
+    private function given(ServiceTray $tray): ApiException
+    {
+        $nameOf = $this->rosterNames->of($tray->getEvent());
+        $name = $nameOf($tray->getWaiter());
+        $give = $tray->given();
+        $lead = null === $give ? null : $this->entityManager->find(User::class, $give['by']);
+
+        return new ApiException(ErrorCode::TrayGiven, 'service.tray_given', members: [
+            'waiter' => ['id' => $tray->getWaiter()->getId()->toRfc4122(), 'name' => $name],
+            'givenBy' => null === $lead ? null : ['id' => $lead->getId()->toRfc4122(), 'name' => $nameOf($lead)],
+        ], parameters: ['{name}' => $name]);
     }
 
     /** @param list<ServicePlate> $plates */

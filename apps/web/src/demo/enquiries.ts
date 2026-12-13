@@ -110,7 +110,7 @@ export const ENQUIRIES: readonly Enquiry[] = [
     date: '2027-06-12',
     assignedTo: 'folake',
     changedAt: '2026-11-18T08:15:00Z',
-    phone: '+447400123456',
+    phone: '+447700900701',
     email: 'ada@example.com',
     bestWay: 'whatsapp',
     guests: 120,
@@ -181,7 +181,7 @@ export const ENQUIRIES: readonly Enquiry[] = [
     date: '2027-05-22',
     assignedTo: 'kemi',
     changedAt: '2026-11-15T09:30:00Z',
-    phone: '+33612345678',
+    phone: '+447700900703',
     email: null,
     bestWay: 'phone',
     guests: 80,
@@ -217,15 +217,15 @@ export const ENQUIRIES: readonly Enquiry[] = [
     date: '2027-02-14',
     assignedTo: 'tunde',
     changedAt: '2026-11-10T13:00:00Z',
-    phone: '+2348035550199',
+    phone: '+447700900704',
     email: null,
     bestWay: 'text',
     guests: 30,
-    where: 'Lagos',
-    budget: { amount: '2500000', currency: 'NGN' },
+    where: 'London',
+    budget: { amount: '8000', currency: 'GBP' },
     foundVia: 'fair',
     lost: null,
-    notesList: [note('n1', 'tunde', '2026-11-10T13:00:00Z', 'Twenty-fifth, in Lagos.')],
+    notesList: [note('n1', 'tunde', '2026-11-10T13:00:00Z', 'Twenty-fifth, in London.')],
   },
   {
     id: 'enq-ada-lost',
@@ -255,7 +255,7 @@ export const ENQUIRIES: readonly Enquiry[] = [
     date: '2026-09-20',
     assignedTo: 'kemi',
     changedAt: '2026-09-01T10:10:00Z',
-    phone: '+2348035550142',
+    phone: '+447700900705',
     email: null,
     bestWay: null,
     guests: null,
@@ -428,15 +428,15 @@ export function startOf(state: EnquiryState): Start {
     case 'results':
       return { ...start, typed: 'oka' };
     case 'onePhone':
-      return { ...start, typed: '07400 123456' };
+      return { ...start, typed: '07700 900701' };
     case 'noMatch':
-      return { ...start, typed: '0803 555 0142' };
+      return { ...start, typed: '07700 900999' };
     case 'assignedToMe':
       return { ...start, typed: 'oka', viewer: { person: PEOPLE.folake, mine: true } };
     case 'member':
       return { ...start, typed: 'oka', viewer: { person: PEOPLE.tunde, mine: false } };
     case 'memberNoMatch':
-      return { ...start, typed: '07400 123456', viewer: { person: PEOPLE.tunde, mine: false } };
+      return { ...start, typed: '07700 900701', viewer: { person: PEOPLE.tunde, mine: false } };
     case 'offline':
       return { ...start, offline: true };
     case 'failed':
@@ -632,8 +632,8 @@ export const ENQUIRIES_PAGES: readonly { name: string; states: readonly DemoLink
       at('short', 'One character, ignored: the tabs stay'),
       at('searching', 'The pause after typing, focus kept'),
       at('results', '“oka”: Open 2 and Lost 1, 3 enquiries'),
-      at('onePhone', '“07400 123456”: 1 enquiry'),
-      at('noMatch', '“0803 555 0142”: No enquiries match'),
+      at('onePhone', '“07700 900701”: 1 enquiry'),
+      at('noMatch', '“07700 900999”: No enquiries match'),
       at('assignedToMe', 'An Owner with Assigned to me on'),
       at('member', 'A Member: only their own'),
       at('memberNoMatch', 'A Member searching another’s client'),

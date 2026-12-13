@@ -263,3 +263,25 @@ describe('Enquiries in the navigation (sc-31226)', () => {
     },
   );
 });
+
+describe('the Enquiries tabs mark the chosen one without a tick (sc-142013)', () => {
+  beforeEach(() => __setConfig({ ...tested, environment: 'development' }));
+
+  it('draws no tick on any tab, keeps the selected state and moves with the arrow keys', async () => {
+    open('/demo/enquiries?state=idle');
+
+    const strip = await screen.findByRole('tablist', { name: 'Enquiries' });
+    const tabs = within(strip).getAllByRole('tab');
+
+    expect(tabs).toHaveLength(3);
+    for (const tab of tabs) expect(tab.querySelector('svg')).toBeNull();
+    expect(tabs[0]!.getAttribute('aria-selected')).toBe('true');
+    expect(tabs[0]!.textContent).toMatch(/^Open \d+$/);
+
+    fireEvent.keyDown(tabs[0]!, { key: 'ArrowRight' });
+
+    const won = within(strip).getByRole('tab', { selected: true });
+    expect(won.id).toBe('enq-tab-won');
+    expect(won.querySelector('svg')).toBeNull();
+  });
+});

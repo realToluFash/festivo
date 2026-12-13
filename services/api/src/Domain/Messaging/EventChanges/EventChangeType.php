@@ -179,7 +179,7 @@ abstract readonly class EventChangeType implements NotificationTypeInterface
             ...null === $address ? [] : [
                 '',
                 $address,
-                $this->link('eventChanges.email.openInMaps', 'https://www.google.com/maps/search/?api=1&query=' . \rawurlencode($address), $locale),
+                $this->link('eventChanges.email.openInMaps', $this->mapsLink($eventId, $address), $locale),
             ],
             ...EventChangeKind::Deleted === $summary->leading->kind ? [] : [
                 '',
@@ -218,6 +218,13 @@ abstract readonly class EventChangeType implements NotificationTypeInterface
     private function link(string $label, string $url, string $locale): string
     {
         return $this->translator->trans('eventChanges.email.link', ['label' => $this->translator->trans($label, [], 'messages', $locale), 'url' => $url], 'messages', $locale);
+    }
+
+    private function mapsLink(string $eventId, string $address): string
+    {
+        $placeId = $this->eventChangeLog->placeIdAt($eventId, $address);
+
+        return 'https://www.google.com/maps/search/?api=1&query=' . \rawurlencode($address) . (null === $placeId ? '' : '&query_place_id=' . \rawurlencode($placeId));
     }
 
     private static function place(string $eventId): string

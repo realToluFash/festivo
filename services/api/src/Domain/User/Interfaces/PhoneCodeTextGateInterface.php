@@ -5,12 +5,15 @@ declare(strict_types=1);
 namespace App\Domain\User\Interfaces;
 
 use App\Entity\TextableContact;
+use App\Enum\TextPayer;
 
 /** What a phone code's sends answer to besides sc-750's route: a cue link's code goes on the organisation's credits (sc-14611). An account's own number answers to nothing here. */
 interface PhoneCodeTextGateInterface
 {
     /** Whether the code may be texted now. `$whatsAppFailed`: WhatsApp said it could not deliver, rather than staying silent. */
     public function mayText(TextableContact $phone, bool $whatsAppFailed): bool;
+
+    public function payer(TextableContact $phone): TextPayer;
 
     /** @return ?non-empty-string the status callback its text should carry, or null for none */
     public function statusCallback(TextableContact $phone): ?string;

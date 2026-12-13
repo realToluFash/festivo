@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Seating\Print;
 
 use App\Domain\Seating\Print\Model\Box;
+use Closure;
 use Psl\Math;
 
 /**
@@ -38,6 +39,28 @@ final class Grid
         }
 
         return $out;
+    }
+
+    /**
+     * @param Closure(T): bool $test
+     *
+     * @return T|null the first thing near the box that passes, in near()'s order, without collecting the rest
+     */
+    public function first(Box $box, Closure $test): ?object
+    {
+        $i1 = (int) Math\floor($box->x1 / self::CELL);
+        $j1 = (int) Math\floor($box->y1 / self::CELL);
+        for ($i = (int) Math\floor($box->x0 / self::CELL); $i <= $i1; ++$i) {
+            for ($j = (int) Math\floor($box->y0 / self::CELL); $j <= $j1; ++$j) {
+                foreach ($this->cells[($i << 20) + $j] ?? [] as $one) {
+                    if ($test($one)) {
+                        return $one;
+                    }
+                }
+            }
+        }
+
+        return null;
     }
 
     /** @return list<int> */

@@ -6,18 +6,21 @@ import type {
 import {
   byGuest,
   dayLineWords,
+  eventFormat,
   heldCountsOf,
   initials,
   messageDayAt,
   numberFormat,
 } from '@soirely/domain';
-import { type Ref, type RefObject, useEffect, useState } from 'react';
+import { type ReactNode, type Ref, type RefObject, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { currentLocale } from '../../i18n/index.ts';
 import {
+  answering,
   cantBeTold,
+  type Going,
   plainWords,
   reachPeople,
   type ReachLine,
@@ -25,10 +28,14 @@ import {
 } from '../../kit/guestMessages.ts';
 import { morningWait, toldWords } from '../../kit/channelLines.ts';
 import { creditLines } from '../../kit/checkCredits.ts';
+import { focusSettled, takesFocus, watchFocusAtZero } from '../../kit/focusAtZero.ts';
+import type { NotCancelled } from '../../kit/notCancelled.ts';
+import { queuedHere, sayQueued } from '../../kit/queuedAtZero.ts';
 import { tokens } from '../../theme/tokens.ts';
+import { ReadOutAlertLine } from '../AlertLine.tsx';
 import { Glyph } from '../Glyph.tsx';
 import { DeliveryMark, type MarkKey, MessageGlyph } from '../MessageMarks.tsx';
-import { ReadOut } from '../ReadOut.tsx';
+import { readOut } from '../ReadOut.tsx';
 import { moveScreenReaderFocus } from '../screenReaderFocus.ts';
 import { Avatar } from '../SettingsParts.tsx';
 import { TextAction, TurningMark } from '../Summary.tsx';
@@ -42,7 +49,7 @@ const CANT_SHOWN = 2;
 
 /** A sent message's day and time in the event's zone, as the day line above it is (sc-125897). */
 export function whenWords(at: string, timeZone: string): string {
-  return new Intl.DateTimeFormat(currentLocale(), {
+  return eventFormat(currentLocale(), {
     day: 'numeric',
     month: 'short',
     hour: '2-digit',
@@ -81,21 +88,40 @@ export function Bubble({
   subject,
   message,
   line,
+  onPage = false,
   look = 'sent',
+  focusId,
 }: {
   subject: string | null;
   message: string;
   line?: string | undefined;
+  /** The message it shows, which takes the screen reader's focus when its countdown's Cancel had it at 0 (sc-147622). */
+  focusId?: string | undefined;
+  /** Sent: the line opens with the page mark and On their page, as the demo's sent message. */
+  onPage?: boolean;
   /** Dashed until a Scheduled message goes, dimmed while it is open in the box; greyed once it ended without going (sc-3963). */
   look?: 'sent' | 'dashed' | 'dashedDim' | 'greyed';
 }) {
   const { t } = useTranslation();
   const heading = plainWords(t, subject?.trim() ?? '');
   const ink = look === 'sent' ? styles.onAccent : look === 'greyed' ? styles.secondary : styles.ink;
+  const bubble = useRef<ViewInstance>(null);
+
+  useEffect(() => {
+    if (focusId == null) return undefined;
+    const take = () => {
+      if (takesFocus(focusId)) moveScreenReaderFocus(bubble.current);
+    };
+    take();
+
+    return watchFocusAtZero(take);
+  }, [focusId]);
 
   return (
     <View style={styles.right}>
       <View
+        ref={bubble}
+        accessible
         style={[
           styles.host,
           look !== 'sent' && look !== 'greyed' && styles.dashed,
@@ -112,10 +138,28 @@ export function Bubble({
           {plainWords(t, message)}
         </Text>
       </View>
-      {line != null && (
-        <Text size={13} weight="medium" style={[styles.secondary, styles.end]}>
-          {line}
-        </Text>
+      {line != null && onPage ? (
+        <View
+          style={styles.meta}
+          accessible
+          accessibilityLabel={`${t('eventMessages.onTheirPage')}, ${line}`}
+        >
+          <MessageGlyph name="page" size={14} ink={INK2} />
+          <Text
+            size={13}
+            weight="medium"
+            accessible={false}
+            style={[styles.secondary, styles.shrink, styles.end]}
+          >
+            {`${t('eventMessages.onTheirPage')} · ${line}`}
+          </Text>
+        </View>
+      ) : (
+        line != null && (
+          <Text size={13} weight="medium" style={[styles.secondary, styles.end]}>
+            {line}
+          </Text>
+        )
       )}
     </View>
   );
@@ -190,26 +234,122 @@ export function StatusLine({ words }: { words: string }) {
   );
 }
 
-/** One sent message: its words, how far it has got, and Who it reached. */
+const NOT_CANCELLED_KEY = {
+  offline: 'eventMessages.notCancelledOffline',
+  retry: 'eventMessages.notCancelledRetry',
+  went: 'eventMessages.notCancelledWent',
+} as const;
+
+/** The message that took the screen reader's focus at 0 is said first, then its It went (sc-147622). */
+const AFTER_THE_MESSAGE_MS = 1500;
+
+/** What each message's line last said, so the line moving from under the countdown to above the receipt is not said twice. */
+const saidLines = new Map<string, string>();
+
+/** No line on the screen, or the screen left: the next Cancel that fails is said, even with the words and count of an earlier one. */
+export function forgetSaidLines(): void {
+  saidLines.clear();
+}
+
+/** A Cancel that did not stop it (sc-134174): under the countdown, then above who it reached. Said once as its words change, and again for each Cancel that fails (`tries`). */
+export function NotCancelledLine({
+  id,
+  line,
+  tries,
+}: {
+  id: string;
+  line: NotCancelled;
+  tries: number;
+}) {
+  const { t } = useTranslation();
+  const words = t(NOT_CANCELLED_KEY[line]);
+  const key = `${tries} ${words}`;
+
+  useEffect(() => {
+    if (saidLines.get(id) === key) return undefined;
+    saidLines.set(id, key);
+    readOut(words, takesFocus(id) ? { afterMs: AFTER_THE_MESSAGE_MS } : undefined);
+
+    return undefined;
+  }, [id, key, words]);
+
+  return (
+    <View style={styles.right} testID="messages.notCancelled">
+      <View style={styles.notCancelled}>
+        <View style={styles.statusMark}>
+          <Glyph name="alert" size={15} ink={tokens.colorAttention} weight={2.2} />
+        </View>
+        <Text size={14} weight="medium" style={[styles.statusWords, styles.shrink]}>
+          {words}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+/** Message queued, under a message from its 0 until it reads as sent, said once as its ten seconds end (sc-161763). */
+export function QueuedLine({ id, count }: { id: string; count: number }) {
+  const { t } = useTranslation();
+  const words = t('eventMessages.queued', { count });
+
+  useEffect(() => {
+    if (sayQueued(id))
+      readOut(words, takesFocus(id) ? { afterMs: AFTER_THE_MESSAGE_MS } : undefined);
+  }, [id, words]);
+
+  return <StatusLine words={words} />;
+}
+
+/** The line under a sent message's words: who sent it, and when. */
+export function sentLine(message: GuestMessageDetails, timeZone: string): string {
+  return `${message.sentBy} · ${whenWords(message.sentAt, timeZone)}`;
+}
+
+/** A message the host wrote, its bubble one view from the countdown to sent, so focus the screen reader put on it stays without being moved again (sc-147622). */
+export function HostMessage({
+  id,
+  subject,
+  message,
+  line,
+  onPage = false,
+  children,
+}: {
+  id: string;
+  subject: string | null;
+  message: string;
+  line?: string | undefined;
+  /** Sent: the line opens with the page mark, and how far it has got follows. */
+  onPage?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <View style={onPage ? styles.stream : styles.counting}>
+      <Bubble subject={subject} message={message} line={line} focusId={id} onPage={onPage} />
+      {children}
+    </View>
+  );
+}
+
+/** Under a sent message's words: how far it has got, that it is queued, a Cancel that did not stop it, and once it reads as sent its receipt with Who it reached. */
 export function SentMessage({
   message,
-  timeZone,
+  notCancelled = null,
   onWho,
 }: {
   message: GuestMessageDetails;
-  timeZone: string;
+  notCancelled?: ReactNode;
   onWho: () => void;
 }) {
   const { t } = useTranslation();
   const counts = { count: message.reached, total: byGuest(message.deliveries).length };
+  const { id, sending } = message;
+
+  useEffect(() => {
+    if (!sending) focusSettled(id);
+  }, [id, sending]);
 
   return (
-    <View style={styles.stream}>
-      <Bubble
-        subject={message.subject}
-        message={message.message}
-        line={`${message.sentBy} · ${whenWords(message.sentAt, timeZone)}`}
-      />
+    <>
       {message.sending ? (
         <SendingLine
           words={
@@ -218,6 +358,14 @@ export function SentMessage({
               : `${t('eventMessages.sending')} · ${t('eventMessages.reachedSoFar', counts)}`
           }
         />
+      ) : (
+        notCancelled
+      )}
+      {message.sending && queuedHere(id) && (
+        <QueuedLine id={id} count={message.people ?? counts.total} />
+      )}
+      {message.sending ? (
+        notCancelled
       ) : (
         <View style={styles.right}>
           <View style={styles.receipt}>
@@ -229,52 +377,25 @@ export function SentMessage({
           <Text size={14} weight="semibold" style={[styles.figures, styles.end]}>
             {t('eventMessages.reached', counts)}
           </Text>
+          <WhoItReached onWho={onWho} />
         </View>
       )}
-      <View style={styles.right}>
-        <TextAction
-          label={t('eventMessages.whoItReached')}
-          after="chevron"
-          onPress={onWho}
-          testID="messages.who"
-        />
-      </View>
       {!message.sending && <HeldSentLine counts={heldCountsOf(message.deliveries)} />}
-    </View>
+    </>
   );
 }
 
-/** A Send whose answer never came: said as an alert, with focus on Try again. */
-export function LostSend({ onRetry }: { onRetry: () => void }) {
+/** A text action keeps to its own start, so a box of its width is what the column ends against. */
+function WhoItReached({ onWho }: { onWho: () => void }) {
   const { t } = useTranslation();
-  const [retry, setRetry] = useState<ViewInstance | null>(null);
-
-  useEffect(() => {
-    if (retry == null) return undefined;
-    const later = setTimeout(() => moveScreenReaderFocus(retry), 350);
-
-    return () => clearTimeout(later);
-  }, [retry]);
 
   return (
-    <View style={styles.right}>
-      <ReadOut
-        words={t('eventMessages.lost')}
-        interrupts
-        accessibilityRole="alert"
-        style={styles.lost}
-      >
-        <Glyph name="alert" size={15} ink={tokens.colorBroken} weight={2.2} />
-        <Text size={14} weight="medium" style={[styles.broken, styles.shrink]}>
-          {t('eventMessages.lost')}
-        </Text>
-      </ReadOut>
+    <View>
       <TextAction
-        ref={setRetry}
-        label={t('eventMessages.tryAgain')}
-        glyph="refresh"
-        onPress={onRetry}
-        testID="messages.retry"
+        label={t('eventMessages.whoItReached')}
+        after="chevron"
+        onPress={onWho}
+        testID="messages.who"
       />
     </View>
   );
@@ -294,6 +415,7 @@ export function CheckCard({
   ticked = channels,
   onChannels,
   busy = false,
+  going,
   waysPast,
 }: {
   check: GuestMessageCheck;
@@ -305,6 +427,8 @@ export function CheckCard({
   onChannels?: ((next: GuestMessageChannel[]) => void) | undefined;
   /** Send waits while the figures for a tick are still being counted. */
   busy?: boolean | undefined;
+  /** Send to {count} people pressed: everything greyed until Soirely answers, then the line saying why it was not sent (sc-134695). */
+  going?: Going | undefined;
   headRef: RefObject<TextHandle | null>;
   onGo: () => void;
   onChange: () => void;
@@ -335,6 +459,8 @@ export function CheckCard({
       ? check.cantBeTold.filter((one) => one.smsOff).length
       : 0;
   const morning = told ? morningWait(check, channels, t, currentLocale()) : null;
+  const waiting = answering(going);
+  const notSent = going?.notSent ?? null;
 
   return (
     <View style={styles.card} testID="messages.check">
@@ -344,7 +470,9 @@ export function CheckCard({
       <Text size={14} weight="medium" style={styles.secondary}>
         {instead ?? `${t('eventMessages.goesOnPage')} ${toldWords(channels, t, currentLocale())}`}
       </Text>
-      {onChannels != null && <ChannelTicks channels={ticked} onChange={onChannels} at="check" />}
+      {onChannels != null && (
+        <ChannelTicks channels={ticked} onChange={onChannels} at="check" off={waiting} />
+      )}
       <View style={styles.pills}>
         {channels.includes('email') && check.toldByEmail > 0 && (
           <View style={styles.pill}>
@@ -431,7 +559,9 @@ export function CheckCard({
           </View>
         ),
       )}
-      {waysPast != null && <WaysPast check={check} channels={channels} busy={busy} {...waysPast} />}
+      {waysPast != null && (
+        <WaysPast check={check} channels={channels} busy={busy} off={waiting} {...waysPast} />
+      )}
       {morning != null && (
         <View style={styles.waitRow} testID="messages.check.quiet">
           <View style={styles.markTop}>
@@ -445,14 +575,23 @@ export function CheckCard({
       <View style={styles.actions}>
         <Pressable
           onPress={onGo}
-          disabled={busy}
-          style={({ pressed }) => [styles.big, busy && styles.bigOff, pressed && styles.pressed]}
+          disabled={busy || waiting}
+          style={({ pressed }) => [
+            styles.big,
+            (busy || waiting) && styles.bigOff,
+            pressed && styles.pressed,
+          ]}
           accessibilityRole="button"
           accessibilityLabel={send}
-          accessibilityState={{ disabled: busy, busy }}
+          accessibilityState={{ disabled: busy || waiting, busy }}
           testID="messages.check.go"
         >
-          <Text size={16} weight="semibold" accessible={false} style={styles.onAccent}>
+          <Text
+            size={16}
+            weight="semibold"
+            accessible={false}
+            style={busy || waiting ? styles.secondary : styles.onAccent}
+          >
             {send}
           </Text>
         </Pressable>
@@ -461,15 +600,20 @@ export function CheckCard({
             ref={laterRef}
             label={t('eventMessages.later')}
             onPress={onLater}
+            off={waiting}
             testID="messages.check.later"
           />
         )}
         <TextAction
           label={changeLabel ?? t('eventMessages.changeIt')}
           onPress={onChange}
+          off={waiting}
           testID={changeLabel == null ? 'messages.check.change' : 'messages.check.keep'}
         />
       </View>
+      {notSent != null && (
+        <ReadOutAlertLine key={notSent} text={notSent} testID="messages.check.notSent" />
+      )}
     </View>
   );
 }
@@ -570,13 +714,14 @@ const styles = StyleSheet.create({
   },
   dim: { opacity: 0.6 },
   greyed: { backgroundColor: tokens.colorInset },
-  broken: { color: tokens.colorBroken },
   figures: { fontVariant: ['tabular-nums'] },
   pressed: { opacity: tokens.opacityPressed },
   end: { textAlign: 'right' },
   words: { lineHeight: 15 * 1.45 },
   stream: { gap: 14 },
+  counting: { gap: tokens.spaceMd },
   right: { alignItems: 'flex-end', gap: 5 },
+  meta: { flexDirection: 'row', alignItems: 'center', gap: 5, maxWidth: '86%' },
   host: {
     maxWidth: '86%',
     paddingVertical: 11,
@@ -589,6 +734,12 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorAccent,
   },
   receipt: { width: '86%', maxWidth: 500 },
+  notCancelled: {
+    maxWidth: '86%',
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: tokens.spaceXs,
+  },
   bar: {
     flexDirection: 'row',
     gap: tokens.spaceHair,
@@ -603,7 +754,6 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: tokens.spaceSm,
   },
-  lost: { maxWidth: '86%', flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceXs },
   card: {
     width: '100%',
     maxWidth: 520,

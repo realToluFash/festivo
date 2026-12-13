@@ -26,7 +26,6 @@ import {
   resultLines,
   stoppedFor,
   sendTo,
-  tallyOf,
 } from './briefing.ts';
 import type { SampleEvent } from './events.ts';
 import { Pill } from './GuestsParts.tsx';
@@ -36,10 +35,13 @@ import { ISSUE_MS, SAMPLE_LINK, copyIssued, plainItem } from './staffLink.ts';
 import { QUIET_ENDS } from './staffText.ts';
 import { Select } from './Stations.tsx';
 import { NoticeLines, ReminderCard, UnreachableWord } from './Notices.tsx';
+import { BRIEFING_REFUSAL, BRIEFING_REFUSAL_ID, briefingPressed } from './rosterStopped.ts';
+import { StoppedRefusal } from './SendingStopped.tsx';
 import {
   type Concluded,
   NW,
   cardOf,
+  reachTally,
   removalLine,
   rowLines,
   sendsOffered,
@@ -132,6 +134,7 @@ export function useBriefing({
   const [stuck, setStuck] = useState(first?.checkAt === 'loading');
   const [sending, setSending] = useState(false);
   const [sendFailed, setSendFailed] = useState(false);
+  const [stopRefused, setStopRefused] = useState(0);
   const [result, setResult] = useState(first?.result ?? null);
   const [remindOn, setRemindOn] = useState(first?.notices?.on ?? true);
   const [remindNotSaved, setRemindNotSaved] = useState(first?.notices?.notSaved ?? false);
@@ -171,10 +174,7 @@ export function useBriefing({
   const shown = (id: string) => here(id) as Person;
   const all = dueAll(people);
   const changed = dueChanged(people);
-  const tally = tallyOf(people);
-  const unreachable =
-    notices == null ? 0 : people.filter((one) => stateOf(one) === 'unreachable').length;
-  tally.none -= unreachable;
+  const { tally, unreachable } = reachTally(people, notices != null);
 
   function open(next: Side) {
     onSide();
@@ -254,10 +254,16 @@ export function useBriefing({
       focus('sv-over');
       return;
     }
-    setStuck(false);
     setSendFailed(false);
+    const pressed = briefingPressed(first?.messagesStopped === true, target);
+    setStopRefused((was) => (pressed.refused ? was + 1 : 0));
+    if (pressed.check == null) {
+      focus(BRIEFING_REFUSAL_ID);
+      return;
+    }
+    setStuck(false);
     setCheckAt('loading');
-    setCheck(target);
+    setCheck(pressed.check);
   }
 
   const due =
@@ -357,6 +363,7 @@ export function useBriefing({
             sent: notices.sent,
             concluded,
             balance: credits,
+            now: notices.now,
           },
           cost,
         )}
@@ -497,6 +504,14 @@ export function useBriefing({
             <Glyph name="alert" size={15} weight={2.2} />
             {BW.sendFailed}
           </p>
+        )}
+        {stopRefused > 0 && check == null && (
+          <StoppedRefusal
+            key={stopRefused}
+            id={BRIEFING_REFUSAL_ID}
+            words={BRIEFING_REFUSAL}
+            mark={<span className="bf-mark is-none" aria-hidden="true" />}
+          />
         )}
       </section>
       {reminder}

@@ -108,7 +108,7 @@ export interface NewTyped {
 export const CHOSEN = { photo: true, position: COVER_MIDDLE, described: '' } as const;
 export const NO_PHOTO = { photo: false, position: COVER_MIDDLE, described: '' } as const;
 
-export const ORG_DEFAULTS = { timeZone: 'Africa/Lagos', currency: 'NGN' };
+export const ORG_DEFAULTS = { timeZone: 'Europe/London', currency: 'GBP' };
 
 export const BLANK: NewTyped = {
   name: '',
@@ -134,9 +134,9 @@ export const FILLED: NewTyped = {
   described: '',
   start: { date: '2027-03-13', time: '14:00' },
   end: { date: '2027-03-13', time: '23:00' },
-  venueName: 'Eko Hotel',
-  venueAddress: 'Adetokunbo Ademola Street, Victoria Island, Lagos',
-  note: 'Use the hotel’s main entrance on Adetokunbo Ademola Street. Parking is in the hotel’s car park.',
+  venueName: 'The Savoy',
+  venueAddress: 'Strand, London WC2R 0EZ',
+  note: 'Use the hotel’s main entrance in Savoy Court, off the Strand. Parking is with the hotel’s valet at the front door.',
   ...ORG_DEFAULTS,
 };
 

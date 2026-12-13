@@ -244,8 +244,23 @@
   box-shadow: none;
 }
 
-.sh-field .gp-error {
-  margin-top: 0;
+.sh .gp-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--colorBrokenText);
+  font: 600 14px/1.4 var(--fontFamily);
+}
+
+.sh .gp-error svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+@media (width < 64rem) {
+  .sh .gp-alone-wrap.sh-gate {
+    padding-top: 0;
+  }
 }
 
 .sh .sh-gone-title {
@@ -261,19 +276,19 @@
 
 /* Printed for a meeting: one column, the cover as ink on white, nothing the reader needs left out. */
 @media print {
-  .sh {
+  .guest-page:has(.sh) {
     min-height: 0;
   }
 
-  .sh :is(.gp-lang-wrap, .sh-print) {
+  .guest-page:has(.sh) :is(.gp-lang-wrap, .sh-print) {
     display: none;
   }
 
-  .sh .gp-main {
+  .guest-page .gp-main:has(.sh) {
     padding: 16px 0;
   }
 
-  .sh :is(.gp-header, .gp-footer) {
+  .guest-page:has(.sh) :is(.gp-header, .gp-footer) {
     padding-inline: 0;
   }
 

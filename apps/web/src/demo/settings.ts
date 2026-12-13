@@ -1,4 +1,4 @@
-import { writtenTime } from './clock.ts';
+import { writtenTime, zoneName } from './clock.ts';
 import { SAMPLE } from './rules.ts';
 import type { EventKey } from './today.ts';
 
@@ -181,8 +181,11 @@ export function settingsSayIn(locale: string): SettingsSay {
   return {
     date: (day) => date.format(new Date(`${day}T00:00Z`)),
     day: (day) => weekday.format(new Date(`${day}T00:00Z`)),
-    // The sample's deadlines are wall clock in Lagos, so they are read in UTC and named WAT.
-    deadline: (at) => `${weekday.format(new Date(`${at}Z`))} at ${writtenTime(at, locale)} WAT`,
+    // The sample's deadlines are wall clock in London, so they are read in UTC and named as London is on that date.
+    deadline: (at) => {
+      const when = new Date(`${at}Z`);
+      return `${weekday.format(when)} at ${writtenTime(at, locale)} ${zoneName(when, 'Europe/London')}`;
+    },
   };
 }
 
@@ -327,6 +330,8 @@ export const SETTINGS_PAGES: readonly { name: string; states: readonly DemoLink[
       members('found', 'Record found', VIEWERS.julien),
       members('lapsed', 'A claim lapsed', VIEWERS.julien),
       members('stopped', 'The claim was stopped', VIEWERS.julien),
+      members('claimManaged', 'Become the owner refused: managed elsewhere', VIEWERS.julien),
+      members('claimManagedNoReference', 'Managed elsewhere, refused with no id', VIEWERS.julien),
     ],
   },
 ];

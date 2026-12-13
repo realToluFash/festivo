@@ -25,21 +25,27 @@ import {
   EventStations,
   EventHoursWorked,
   EventService,
+  EventHowServiceWent,
   EventKitchenSheet,
   EventMessages,
   EventMenuPicks,
   EventView,
 } from './app/events/EventView.tsx';
 import { Events } from './app/events/Events.tsx';
+import { Enquiries, EnquiriesArea } from './app/enquiries/Enquiries.tsx';
+import { EditEnquiry, EnquiryPage, NewEnquiry } from './app/enquiries/EnquiryPage.tsx';
 import { NewEvent } from './app/events/NewEvent.tsx';
 import { AuditLog } from './app/settings/AuditLog.tsx';
 import { DataAndControl } from './app/settings/DataAndControl.tsx';
+import { DeleteGuestData } from './app/settings/DeleteGuestData.tsx';
 import { EmailDomains } from './app/settings/EmailDomains.tsx';
 import { ExportAllData } from './app/settings/ExportAllData.tsx';
 import { General } from './app/settings/General.tsx';
+import { GuestRequest } from './app/settings/GuestRequest.tsx';
 import { Members } from './app/settings/Members.tsx';
 import { PaymentReminders } from './app/settings/PaymentReminders.tsx';
 import { PlanAndBilling } from './app/settings/PlanAndBilling.tsx';
+import { CreditEntries } from './app/settings/CreditEntries.tsx';
 import { SignInRules } from './app/settings/SignInRules.tsx';
 import { SingleSignOn } from './app/settings/SingleSignOn.tsx';
 import { Vendors } from './app/settings/Vendors.tsx';
@@ -56,6 +62,7 @@ import {
 } from './guest/YourMessages.tsx';
 import { MealPreview } from './guest/MealPreview.tsx';
 import { StaffContract } from './support/StaffContract.tsx';
+import { SupportBilling } from './support/SupportBilling.tsx';
 import { RoomScreenPage } from './screen/RoomScreen.tsx';
 import { CuePageRoute } from './cue/CuePage.tsx';
 import { SharedBudgetPage } from './share/SharedBudgetPage.tsx';
@@ -70,6 +77,7 @@ import { CompleteProfile } from './public/CompleteProfile.tsx';
 import { ForgotPassword } from './public/ForgotPassword.tsx';
 import { Home } from './public/Home.tsx';
 import { Join } from './public/Join.tsx';
+import { Legal } from './public/Legal.tsx';
 import { LostTwoFactor } from './public/LostTwoFactor.tsx';
 import { NotFound } from './public/NotFound.tsx';
 import { OAuthCallback } from './public/OAuthCallback.tsx';
@@ -107,9 +115,20 @@ const appPages: RouteObject[] = [
   { path: 'events/:eventId/messages', element: <EventMessages /> },
   { path: 'events/:eventId/messages/automatic', element: <EventMessages /> },
   { path: 'events/:eventId/service', element: <EventService /> },
+  { path: 'events/:eventId/how-service-went', element: <EventHowServiceWent /> },
   { path: 'events/:eventId/budget/*', element: <EventBudget /> },
   { path: 'events/:eventId/:area', element: <EventAreaPage /> },
   { path: 'due/:reminderId', element: <DueNowPage /> },
+  {
+    path: 'enquiries',
+    element: <EnquiriesArea />,
+    children: [
+      { index: true, element: <Enquiries /> },
+      { path: 'new', element: <NewEnquiry /> },
+      { path: ':enquiryId', element: <EnquiryPage /> },
+      { path: ':enquiryId/edit', element: <EditEnquiry /> },
+    ],
+  },
   { path: 'calendar', element: <Calendar /> },
   { path: 'menu-library', element: <MenuLibrary /> },
   { path: 'guests', element: <Navigate to="/app" replace /> },
@@ -124,6 +143,7 @@ const appPages: RouteObject[] = [
       { path: 'settings/members', element: <Members /> },
       { path: 'settings/sign-in-rules', element: <SignInRules /> },
       { path: 'settings/plan-and-billing', element: <PlanAndBilling /> },
+      { path: 'settings/plan-and-billing/credits', element: <CreditEntries /> },
       { path: 'settings/sign-in-rules/single-sign-on', element: <SingleSignOn /> },
       { path: 'settings/vendors', element: <Vendors /> },
       { path: 'settings/vendors/payment-reminders', element: <PaymentReminders /> },
@@ -131,6 +151,8 @@ const appPages: RouteObject[] = [
       { path: 'settings/data-and-control/export', element: <ExportAllData /> },
       { path: 'settings/data-and-control/email-domains', element: <EmailDomains /> },
       { path: 'settings/data-and-control/audit-log', element: <AuditLog /> },
+      { path: 'settings/data-and-control/guest-request', element: <GuestRequest /> },
+      { path: 'settings/data-and-control/delete-guest-data', element: <DeleteGuestData /> },
     ],
   },
 ];
@@ -175,6 +197,8 @@ export const routes = [
       { path: '/complete-profile', element: <CompleteProfile /> },
       { path: '/status', element: <Status /> },
       { path: '/pricing', element: <Pricing /> },
+      { path: '/terms', element: <Legal doc="terms" /> },
+      { path: '/privacy', element: <Legal doc="privacy" /> },
       { path: '/join/:token', element: <Join /> },
       { path: '/unsubscribe/guest-replies', element: <GuestReplyEmails /> },
       { path: '/your-messages', element: <YourMessagesFromEmail /> },
@@ -198,7 +222,10 @@ export const routes = [
       {
         path: '/support',
         element: <AppLayout bare />,
-        children: [{ path: 'organisations/:organisationId/contract', element: <StaffContract /> }],
+        children: [
+          { path: 'organisations/:organisationId/contract', element: <StaffContract /> },
+          { path: 'organisations/:organisationId/billing', element: <SupportBilling /> },
+        ],
       },
       {
         path: '/i/:token',

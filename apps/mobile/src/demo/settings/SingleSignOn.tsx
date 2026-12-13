@@ -57,7 +57,7 @@ import {
   testStopped,
   withSaved,
 } from './SingleSignOnModel.ts';
-import { BrowserStandIn, CardTag, ProtocolLine, Refusal } from './SingleSignOnParts.tsx';
+import { BrowserStandIn, CardTag, OurValues, ProtocolLine, Refusal } from './SingleSignOnParts.tsx';
 import { SummaryPage } from './SummaryPage.tsx';
 import { SSO_WORDS as W } from './SingleSignOnWords.ts';
 
@@ -366,6 +366,9 @@ function SsoPage({
               />
             )}
           </Section>
+        )}
+        {setup == null && provider != null && setsIt(model) && (
+          <OurValues protocol={provider.protocol} tell={tell} />
         )}
         {!owns && (provider == null || !setsIt(model)) && <Line text={W.notOwner} />}
       </SsoSubPage>

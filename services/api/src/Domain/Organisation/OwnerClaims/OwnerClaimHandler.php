@@ -49,6 +49,8 @@ final readonly class OwnerClaimHandler
     public const string LAPSED = 'owner_claim.lapsed';
     public const string PASSED = 'owner_claim.passed';
     public const string ENDED = 'owner_claim.ended';
+    /** Support's row for a claim refused because another organisation proved the domain, which no organisation's log shows (sc-138902). */
+    public const string REFUSED_MANAGED = 'support.owner_claim_managed';
 
     public const string TOLD_AS_ADMINISTRATOR = 'administrator';
     public const string TOLD_AS_OWNER = 'owner';
@@ -120,10 +122,19 @@ final readonly class OwnerClaimHandler
     {
         $this->settleDue($organisation);
 
-        return $this->entityManager->wrapInTransaction(function () use ($organisation, $by): OwnerClaim {
+        // The managed refusal is returned, not thrown, so its row commits with the transaction.
+        $started = $this->entityManager->wrapInTransaction(function () use ($organisation, $by): OwnerClaim|ApiException {
             $this->entityManager->refresh($organisation, LockMode::PESSIMISTIC_WRITE);
             $this->mayClaim($organisation, $by);
             $domain = $this->claimableDomain($organisation, $by);
+
+            if ($this->provedDomains->isProvedElsewhere($domain, $organisation)) {
+                $this->auditor->record(self::REFUSED_MANAGED, 'Organisation', $organisation->getId(), Actor::User, $by->getId(), $by->getName(), ['domain' => [null, $domain]]);
+                $this->entityManager->flush();
+
+                return new ApiException(ErrorCode::OwnerClaimManaged, $this->translator->trans('owner_claims.managed', ['{domain}' => $domain]));
+            }
+
             $now = $this->clock->now();
             $claim = new OwnerClaim($organisation, $by, $domain, self::VALUE_PREFIX . SecureRandom\string(32, self::VALUE_ALPHABET), $now);
             $claim->setCheckedAt($now);
@@ -133,6 +144,12 @@ final readonly class OwnerClaimHandler
 
             return $claim;
         });
+
+        if ($started instanceof ApiException) {
+            throw $started;
+        }
+
+        return $started;
     }
 
     public function check(Organisation $organisation, User $by): OwnerClaim
@@ -354,10 +371,6 @@ final readonly class OwnerClaimHandler
 
         if (JoinOfferFinder::domainFor($by) !== $domain) {
             throw new ApiException(ErrorCode::OwnerClaimAddress, $this->translator->trans('owner_claims.address', ['{domain}' => $domain]));
-        }
-
-        if ($this->provedDomains->isProvedElsewhere($domain, $organisation)) {
-            throw new ApiException(ErrorCode::OwnerClaimManaged, $this->translator->trans('owner_claims.managed', ['{domain}' => $domain]));
         }
 
         return $domain;

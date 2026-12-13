@@ -262,7 +262,7 @@ final class EmailDomainsTest extends ApiTestCase
         $london = $this->row($this->send('GET', $this->path($organisation)), 'ire.events');
 
         self::assertSame($lagos['putBackByAt'], $london['putBackByAt']);
-        self::assertStringEndsWith(' WAT', (string) $lagos['putBackBy']);
+        self::assertStringEndsWith(' GMT+1', (string) $lagos['putBackBy']);
         self::assertMatchesRegularExpression('/ (GMT|BST)$/', (string) $london['putBackBy']);
         $bodies = Vec\map($this->mailsTitled('is missing'), static fn (Email $mail): string => self::to($mail) . ' ' . (string) $mail->getTextBody());
         self::assertCount(2, $bodies);

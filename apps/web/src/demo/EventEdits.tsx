@@ -41,7 +41,6 @@ import './arrivalNote.css';
 import {
   CREDIT_TYPED,
   type CreditLanguage,
-  FRENCH_CREDIT,
   creditLanguageOf,
   isCreditState,
 } from './addressCredit.ts';
@@ -381,7 +380,7 @@ export function VenueFields({
   const [offer, setOffer] = useState<string | null>(offering);
   const [zoneSet, setZoneSet] = useState<string | null>(null);
   const shown = down || !listOpen || off ? [] : suggestionsFor(address);
-  const words = useCreditWords(credit);
+  const words = useCreditLanguage(credit);
 
   useEffect(() => {
     if (focus) field.current?.focus();
@@ -440,14 +439,11 @@ export function VenueFields({
   return words == null ? fields : <I18nextProvider i18n={words}>{fields}</I18nextProvider>;
 }
 
-/** sc-80918: the French state shows the field in French, with the credit in OpenStreetMap's own French wording until the linguist's lands. */
-function useCreditWords(language: CreditLanguage) {
-  const [words] = useState(() => {
-    if (language === 'en') return null;
-    const local = i18next.cloneInstance({ lng: language, forkResourceStore: true });
-    local.addResource(language, 'translation', 'eventForm.creditOsm', FRENCH_CREDIT);
-    return local;
-  });
+/** sc-141232: the French state shows the field in French, and Google's logo as it is in English. */
+function useCreditLanguage(language: CreditLanguage) {
+  const [words] = useState(() =>
+    language === 'en' ? null : i18next.cloneInstance({ lng: language, forkResourceStore: true }),
+  );
   return words;
 }
 
@@ -455,17 +451,17 @@ function useCreditWords(language: CreditLanguage) {
 export function VenuePart({ event, state, onDirty, onClose, onSave }: PartProps) {
   const typing = state === 'venueSuggestions' || state === 'venueDown' || isCreditState(state);
   const [name, setName] = useState(
-    typing ? '' : state === 'venueZone' ? 'Eko Hotel' : (event.venue?.name ?? ''),
+    typing ? '' : state === 'venueZone' ? 'Pavillon Ledoyen' : (event.venue?.name ?? ''),
   );
   const [address, setAddress] = useState(
     isCreditState(state)
       ? CREDIT_TYPED[state]
       : state === 'venueSuggestions'
-        ? 'Eko Hot'
+        ? 'Savoy Pl'
         : state === 'venueDown'
           ? '12 Rua'
           : state === 'venueZone'
-            ? 'Adetokunbo Ademola Street, Victoria Island, Lagos'
+            ? '8 Avenue Dutuit, 75008 Paris'
             : (event.venue?.address ?? ''),
   );
   const [picked, setPicked] = useState<SampleVenue | null>(null);
@@ -539,7 +535,7 @@ export function VenuePart({ event, state, onDirty, onClose, onSave }: PartProps)
         down={down}
         listing={state === 'venueSuggestions' || isCreditState(state)}
         credit={creditLanguageOf(state)}
-        offering={state === 'venueZone' ? 'Africa/Lagos' : null}
+        offering={state === 'venueZone' ? 'Europe/Paris' : null}
         focus={typing}
         note={note}
         onNote={(typed) => {

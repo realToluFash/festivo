@@ -21,7 +21,7 @@ vi.mock('react-native-sse', () => ({
   },
 }));
 
-const { followReadingAgain, followTopic } = await import('./followTopic.ts');
+const { followReadingAgain, followTopic, readAgainAfterFailing } = await import('./followTopic.ts');
 
 const EVERY_MS = 10_000;
 const subscribe = async () => ({
@@ -145,6 +145,71 @@ describe('opening a line again (sc-106642)', () => {
   });
 });
 
+describe('asking again soon after a failure (sc-133063)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    sources.length = 0;
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('asks again after half a second, then a second and a half, then every 5 seconds', async () => {
+    const asked = vi.fn(() => Promise.reject(new Error('Network request failed')));
+    const line = followTopic('topic', { subscribe: asked, onData: vi.fn(), onGap: vi.fn() });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(asked).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(500);
+    expect(asked).toHaveBeenCalledTimes(2);
+
+    await vi.advanceTimersByTimeAsync(1_499);
+    expect(asked).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(asked).toHaveBeenCalledTimes(3);
+
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect(asked).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(asked).toHaveBeenCalledTimes(4);
+
+    line.stop();
+  });
+
+  it('opens a fresh line half a second after a line that stayed open drops', async () => {
+    const line = followTopic('topic', { subscribe, onData: vi.fn(), onGap: vi.fn() });
+    await vi.advanceTimersByTimeAsync(0);
+    sources[0]!.listeners.get('error')!();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(sources).toHaveLength(2);
+
+    sources[1]!.listeners.get('open')!();
+    await vi.advanceTimersByTimeAsync(5_000);
+    sources[1]!.listeners.get('error')!();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(sources).toHaveLength(3);
+
+    line.stop();
+  });
+
+  it('backs off to every 5 seconds from a line that opens and drops at once', async () => {
+    const line = followTopic('topic', { subscribe, onData: vi.fn(), onGap: vi.fn() });
+    await vi.advanceTimersByTimeAsync(0);
+    for (const wait of [500, 1_500, 5_000, 5_000]) {
+      const before = sources.length;
+      sources[before - 1]!.listeners.get('open')!();
+      sources[before - 1]!.listeners.get('error')!();
+      await vi.advanceTimersByTimeAsync(wait - 1);
+      expect(sources).toHaveLength(before);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(sources).toHaveLength(before + 1);
+    }
+
+    line.stop();
+  });
+});
+
 const SERVICE = realtimeTopic('EventService', 'e1');
 
 describe('one line for views following the same topics (sc-106642)', () => {
@@ -208,5 +273,51 @@ describe('one line for views following the same topics (sc-106642)', () => {
 
     first.stop();
     second.stop();
+  });
+});
+
+describe('reading again after a read failed, with the line open (sc-138230)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    sources.length = 0;
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('reads every so often while any read last failed, and stops once none does', async () => {
+    const read = vi.fn();
+    const stop = followReadingAgain('/events/e1/messages', subscribe, read, EVERY_MS);
+    await vi.advanceTimersByTimeAsync(0);
+    sources[0]!.listeners.get('open')!();
+    read.mockClear();
+
+    const reading = readAgainAfterFailing<'list' | 'open'>(read, EVERY_MS);
+    await vi.advanceTimersByTimeAsync(EVERY_MS * 3);
+    expect(read).not.toHaveBeenCalled();
+
+    reading.failed('list');
+    reading.failed('open');
+    await vi.advanceTimersByTimeAsync(EVERY_MS);
+    expect(read).toHaveBeenCalledTimes(1);
+
+    reading.answered('list');
+    await vi.advanceTimersByTimeAsync(EVERY_MS);
+    expect(read).toHaveBeenCalledTimes(2);
+
+    reading.failed('open');
+    await vi.advanceTimersByTimeAsync(EVERY_MS);
+    expect(read).toHaveBeenCalledTimes(3);
+
+    reading.answered('open');
+    await vi.advanceTimersByTimeAsync(EVERY_MS * 3);
+    expect(read).toHaveBeenCalledTimes(3);
+
+    reading.failed('list');
+    reading.stop();
+    await vi.advanceTimersByTimeAsync(EVERY_MS * 3);
+    expect(read).toHaveBeenCalledTimes(3);
+    stop();
   });
 });

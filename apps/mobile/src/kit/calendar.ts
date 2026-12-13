@@ -1,6 +1,7 @@
 import type { ListedEvent } from '@soirely/api-client';
 import {
   type CalendarCell,
+  type CalendarConsultation,
   type CalendarItem,
   type CalendarMonth,
   type EventPhase,
@@ -29,10 +30,11 @@ export interface CalEvent extends Omit<Shown, 'milestones'> {
   permissions: readonly string[];
 }
 
-export type Item = CalendarItem<CalEvent>;
-export type Cell = CalendarCell<CalEvent>;
+export type Item = CalendarItem<CalEvent, CalendarConsultation>;
+export type Cell = CalendarCell<CalEvent, CalendarConsultation>;
 export type Days = ReadonlyMap<string, Item[]>;
 export type MilestoneItem = Extract<Item, { kind: 'milestone' }>;
+export type MeetingItem = Extract<Item, { kind: 'consultation' }>;
 
 export interface Week {
   start: string;
@@ -182,6 +184,19 @@ export function rowsTop(look: WeekLook): number {
   return look.padT + look.numH + look.numGap;
 }
 
+export type ItemKind = Item['kind'];
+
+const KINDS: readonly ItemKind[] = ['event', 'milestone', 'consultation'];
+
+/** The kinds the weeks draw, in the key's order. */
+export function kindsIn(weeks: readonly Week[]): ItemKind[] {
+  const found = new Set(
+    weeks.flatMap((week) => week.cells.flatMap((cell) => cell.items)).map((item) => item.kind),
+  );
+
+  return KINDS.filter((kind) => found.has(kind));
+}
+
 export function weekHeight(week: Week, look: WeekLook): number {
   const days = week.cells.map((cell) => shownIn(cell, look.fit));
   const rows = Math.max(0, ...days.map((day) => day.shown.length));
@@ -248,7 +263,7 @@ export type Piece =
       first: boolean;
       last: boolean;
     }
-  | { kind: 'mark'; item: MilestoneItem; lane: number; col: number };
+  | { kind: 'mark'; item: MilestoneItem | MeetingItem; lane: number; col: number };
 
 function sameEvent(item: Item | null | undefined, id: string): boolean {
   return item?.kind === 'event' && item.event.id === id;
@@ -261,7 +276,7 @@ export function piecesOf(week: Week, fit: number): Piece[] {
   week.cells.forEach((cell, col) => {
     shownIn(cell, fit).shown.forEach((item, lane) => {
       if (item == null) return;
-      if (item.kind === 'milestone') {
+      if (item.kind !== 'event') {
         pieces.push({ kind: 'mark', item, lane, col });
         return;
       }
@@ -317,16 +332,31 @@ export function isYou(item: Item): boolean {
   return item.kind === 'milestone' && item.milestone.owner === 'you';
 }
 
-export function clockOf(item: Item, locale: string): string {
-  const at = item.kind === 'event' ? item.event.startsAt : item.milestone.at;
-
-  return formatEventClock(at, item.event.timeZone, locale);
+/** The zone an item's time is read in: its event's, or a consultation's own. */
+export function zoneOf(item: Item): string {
+  return item.kind === 'consultation' ? item.consultation.timeZone : item.event.timeZone;
 }
 
-export function markWords(item: MilestoneItem, wide: boolean, locale: string) {
+export function clockOf(item: Item, locale: string): string {
+  const at =
+    item.kind === 'event'
+      ? item.event.startsAt
+      : item.kind === 'milestone'
+        ? item.milestone.at
+        : item.consultation.startsAt;
+
+  return formatEventClock(at, zoneOf(item), locale);
+}
+
+export function markWords(
+  item: MilestoneItem | MeetingItem,
+  wide: boolean,
+  locale: string,
+  t: TFunction,
+) {
   const time = clockOf(item, locale);
 
-  return wide ? `${time} ${item.milestone.title}` : time;
+  return wide ? `${time} ${rowTitle(item, t)}` : time;
 }
 
 export function rowWhen(
@@ -337,8 +367,8 @@ export function rowWhen(
   t: TFunction,
 ): string {
   const time = clockOf(item, locale);
-  const when = namesZone(item.event.timeZone, readerZone)
-    ? t('calendar.timeInZone', { time, timeZone: item.event.timeZone })
+  const when = namesZone(zoneOf(item), readerZone)
+    ? t('calendar.timeInZone', { time, timeZone: zoneOf(item) })
     : time;
 
   if (item.kind !== 'event' || !item.multiDay) return when;
@@ -355,7 +385,12 @@ export function rowWhen(
   return t('calendar.timeAndRange', { time: when, range });
 }
 
-export function rowTitle(item: Item): string {
+export function rowTitle(item: Item, t: TFunction): string {
+  if (item.kind === 'consultation')
+    return t('calendar.consultationLine', {
+      client: item.consultation.clientName ?? t('enquiries.erased.title'),
+    });
+
   return item.kind === 'event' ? item.event.name : item.milestone.title;
 }
 
@@ -373,7 +408,8 @@ export function needsRowWords(
 ): { when: string; late: boolean; label: string } {
   const time = rowWhen(item, locale, readerZone, now, t);
   const late = overdue(item, now);
-  const args = { title: rowTitle(item), event: item.event.name, time };
+  const event = item.kind === 'consultation' ? '' : item.event.name;
+  const args = { title: rowTitle(item, t), event, time };
 
   return {
     when: late ? t('calendar.timeOverdue', { time }) : time,
@@ -383,6 +419,8 @@ export function needsRowWords(
 }
 
 export function itemKey(item: Item): string {
+  if (item.kind === 'consultation') return `consultation-${item.consultation.id}`;
+
   return item.kind === 'event'
     ? `event-${item.event.id}`
     : `milestone-${item.event.id}-${item.milestone.at}-${item.milestone.title}`;

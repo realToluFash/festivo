@@ -1,4 +1,6 @@
-import { fitWidest } from '../../layout/textSize.ts';
+import type { PlatformOSType } from 'react-native';
+
+import { androidDp, fitWidest } from '../../layout/textSize.ts';
 
 export type RowsSize = 'device' | 'default' | 'ninth' | 'tenth' | 'eleventh' | 'twelfth';
 export type RowsLanguage = 'en' | 'fr';
@@ -39,6 +41,18 @@ const SCALES: Readonly<Record<Exclude<RowsSize, 'device'>, number>> = {
 
 export function rowsScale(size: RowsSize, deviceScale: number): number {
   return size === 'device' ? deviceScale : SCALES[size];
+}
+
+/** How much a label of `label` grows: on an Android device, as its non-linear font scaling draws that size, so the board matches the app (sc-145604). */
+export function labelGrowth(
+  size: RowsSize,
+  os: PlatformOSType,
+  deviceScale: number,
+  label: number,
+): number {
+  return size === 'device' && os === 'android'
+    ? androidDp(label, deviceScale) / label
+    : rowsScale(size, deviceScale);
 }
 
 // Main's `TYPE.row` and `TYPE.small` (SettingsParts), and the dense column's sizes on a tablet on its side.

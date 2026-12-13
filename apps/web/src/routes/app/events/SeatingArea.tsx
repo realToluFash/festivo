@@ -6,6 +6,7 @@ import {
   SEATING_LIMITS,
   SECTION_COLOURS,
   type Seating,
+  type SeatingLayout,
   type SeatingPlan,
   type SeatingSection,
   type SeatingRow,
@@ -73,19 +74,14 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
 import { api } from '../../../api.ts';
+import { FromLayoutPanel, LayoutPreview, LayoutsPanel } from './SeatingLayouts.tsx';
 import { keptKeys, keptLoad, useAnsweredAgain, useKeptAsShown } from '../../../tabKept.ts';
 import { useDeskTop } from '../../../deskTop.ts';
 import { config } from '../../../config.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
-import {
-  Ask,
-  Card,
-  CardStep,
-  OnCard,
-  Says,
-  TextAction,
-} from '../../../components/SettingsParts.tsx';
+import { Ask, CardStep, OnCard, Says, TextAction } from '../../../components/SettingsParts.tsx';
 import { currentLocale } from '../../../i18n/index.ts';
+import { meshFor } from '../../../mesh.ts';
 import {
   LayersContext,
   focusLost,
@@ -94,7 +90,7 @@ import {
   useHandOver,
 } from '../../../layers.ts';
 import { pageTitle, usePageTitle } from '../../../pageTitle.ts';
-import { canOn, useSession } from '../../../session.ts';
+import { canOn, outsideOn, useSession } from '../../../session.ts';
 import { steadyTicks } from '../../../steadyTicks.ts';
 import {
   type Asking,
@@ -146,6 +142,7 @@ import {
   overlappingIds,
   placementOf,
   pressedHandle,
+  raceWords,
   withPlacements,
 } from './seatingItems.ts';
 import { CHOOSE_BOTTOM, fitOf, intoView, useCamera } from './seatingCamera.ts';
@@ -160,6 +157,7 @@ import { type SeatingView, TablesView, ViewSwitch } from './SeatingCards.tsx';
 import { SeatingPrint } from './SeatingPrint.tsx';
 import { ListView, SummaryLine } from './SeatingList.tsx';
 import { useSeatingNumbers } from './seatingNumbers.ts';
+import { floatBoxes, useTools } from './seatingTools.ts';
 import { type CancelledPick, pickedPlace } from './seatingPickFocus.ts';
 import { keptView, keepView } from './seatingViewKept.ts';
 import { MoveAllPop, PlaceGuests, SeatChoicePop, SeatTray } from './SeatingSeat.tsx';
@@ -173,7 +171,8 @@ import {
   TraySwitch,
 } from './SeatingNotes.tsx';
 import { Presence } from './SeatingPresence.tsx';
-import { RingsContext } from './seatingRings.ts';
+import { ownChoiceOf, PillsContext, RingsContext } from './seatingRings.ts';
+import { nameBox, placePills, ringStacks } from './seatingPills.ts';
 import {
   type Fold,
   type GridDraft,
@@ -214,16 +213,26 @@ import {
   turned,
 } from './seatingDraw.ts';
 import { freeTags, freeTagWords } from './seatingFreeTags.ts';
-import { CAPTION_FONT, roomCaption, useFontsArrived } from './seatingCaption.ts';
+import { CAPTION_FONT, captionWidth, roomCaption, useFontsArrived } from './seatingCaption.ts';
 import { CHIP_FONT } from './featureChip.ts';
 import { lengthField, lengthWords, tableSizeWords } from './seatingUnits.ts';
 import { MovedHere } from './MovedHere.tsx';
+import { AssistBanner } from './SeatAssist.tsx';
+import { withAssistSeats } from './seatAssist.ts';
+import {
+  type SeatingBridge,
+  shareBridge,
+  sharePlan,
+  useAssistantShared,
+} from './assistantShared.ts';
 import '../../../components/SettingsParts.css';
+import '../../../components/desk.css';
 import './seating.css';
 
 type Load = { kind: 'loading' } | { kind: 'failed' } | { kind: 'loaded'; seating: Seating };
 
 const PLAN_FONTS = [CAPTION_FONT, CHIP_FONT];
+const PIECES = [1, 2, 3, 4, 5, 6];
 const RETRY_MS = 5_000;
 const RENEW_BEFORE_MS = 60_000;
 const PAN_FROM_PX = 4;
@@ -384,7 +393,11 @@ function usePresence(event: OrganisationEvent) {
   });
 
   const controller = useRef<PresenceController | null>(null);
-  const kept = useRef<{ eventId: string; chosen: OwnChoice | null } | null>(null);
+  const kept = useRef<{
+    eventId: string;
+    chosen: OwnChoice | null;
+    since: string | null;
+  } | null>(null);
 
   useEffect(() => {
     const made = presenceController({
@@ -392,7 +405,8 @@ function usePresence(event: OrganisationEvent) {
       me,
       editor,
       chosen: kept.current?.eventId === event.id ? kept.current.chosen : null,
-      choose: (chosen) => api.chooseOnPlan(event.id, chosen),
+      since: kept.current?.eventId === event.id ? kept.current.since : null,
+      choose: (chosen, since) => api.chooseOnPlan(event.id, chosen, since),
       sayHere: () => api.sayHereOnPlan(event.id),
       say: (key, name) => words.current(`seating.${key}`, { name }),
       timers: { every: steadyTicks, after: plainTimers.after },
@@ -402,7 +416,7 @@ function usePresence(event: OrganisationEvent) {
     const stop = made.start();
     return () => {
       stop();
-      kept.current = { eventId: event.id, chosen: made.chosen() };
+      kept.current = { eventId: event.id, chosen: made.chosen(), since: made.since() };
       if (controller.current === made) controller.current = null;
     };
   }, [event.id, me, editor]);
@@ -413,7 +427,7 @@ function usePresence(event: OrganisationEvent) {
     controller,
     tell,
     people: colleaguesOf(presence, me),
-    rings: ringsOf(presence, me),
+    rings: ringsOf(presence, me, currentLocale()),
     lost: presence.connection === 'lost',
     spoken: presence.spoken,
   };
@@ -565,6 +579,7 @@ export function SeatingArea({ event }: { event: OrganisationEvent }) {
   const desk = useDeskTop();
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
+  const [fromLayout, setFromLayout] = useState(false);
   const answeredAgain = useAnsweredAgain();
   /** Counted where each seating arrives, not when it renders: a held move's answer can land before a push's render (sc-122138). */
   const arrived = useRef(0);
@@ -695,7 +710,7 @@ export function SeatingArea({ event }: { event: OrganisationEvent }) {
 
   return (
     <div className="desk st">
-      {load.seating.plan != null ? (
+      {load.seating.plan != null && !fromLayout ? (
         <>
           {band(<SummaryLine numbers={numbers} />)}
           <MovedHere />
@@ -713,6 +728,7 @@ export function SeatingArea({ event }: { event: OrganisationEvent }) {
         onChosen={presence.tell}
         notes={notes}
         onNotes={setNotes}
+        onFromLayout={setFromLayout}
       />
     </div>
   );
@@ -728,6 +744,7 @@ function Plan({
   onChosen,
   notes: book,
   onNotes,
+  onFromLayout,
 }: {
   event: OrganisationEvent;
   seating: Seating;
@@ -738,6 +755,7 @@ function Plan({
   onChosen: (chosen: OwnChoice | null) => void;
   notes: SeatingNotes | null;
   onNotes: (notes: SeatingNotes) => void;
+  onFromLayout: (open: boolean) => void;
 }) {
   const { t } = useTranslation();
   /** The plan as Move everyone to… found it, drawn until its answer or the person's own next change: the live push lands first and would take its opener away before Undo is there to take focus (sc-109521). */
@@ -763,9 +781,13 @@ function Plan({
   const [outside, setOutside] = useState<Outside | null>(null);
   const [placeCanvas, size] = useCanvasSize();
   const [start, setStart] = useState({ name: '', width: '', length: '' });
-  const plan = seating.plan;
+  const fromLayout = panel?.kind === 'fromLayout';
+  const plan = fromLayout ? null : seating.plan;
+  useEffect(() => onFromLayout(fromLayout), [fromLayout, onFromLayout]);
   const system = seating.measurementSystem;
   const readOnly = !canOn(event, 'seating.manage');
+  const fromOutside = outsideOn(useSession(), event.id) != null;
+  const layouts = !readOnly && !fromOutside;
   const locale = currentLocale();
   const [placeChoose, chooseBottom] = useChooseBottom();
   const empty =
@@ -778,6 +800,15 @@ function Plan({
     choosing ? (chooseBottom ?? CHOOSE_BOTTOM) : null,
   );
   const canvasNode = useRef<HTMLDivElement | null>(null);
+  const [placeTools, tools] = useTools();
+  const placeCanvasNode = useCallback(
+    (node: HTMLDivElement | null) => {
+      canvasNode.current = node;
+      placeCanvas(node);
+      placeTools(node);
+    },
+    [placeCanvas, placeTools],
+  );
   const [placeFloat, cover] = useCover();
   const [placeBanner, bannerBox] = useCover();
   const press = useRef<{
@@ -801,7 +832,12 @@ function Plan({
   const ownSteps = useRef(new Map<string, number>());
   const drag = useRef<Drag | null>(null);
   const dragged = useRef(false);
-  const shown = plan == null ? null : withPlacements(plan, placements);
+  const assistCard = useAssistantShared(event.id).card;
+  const assisted = useMemo(
+    () => (plan == null ? null : withAssistSeats(plan, assistCard)),
+    [plan, assistCard],
+  );
+  const shown = assisted == null ? null : withPlacements(assisted, placements);
   const overlaps = shown == null ? new Set<string>() : overlappingIds(shown);
   const where = useRef({ s: 1, ox: 0, oy: 0, snap: true });
   const [adding, setAdding] = useState(false);
@@ -809,6 +845,7 @@ function Plan({
   const [fold, setFold] = useState<Fold | null>(null);
   const [grid, setGrid] = useState<GridDraft>({ columns: '3', gap: '1' });
   const [bar, setBar] = useState<StepBar | null>(null);
+  const [picked, setPicked] = useState<SeatingLayout | null>(null);
   const handOver = useHandOver();
   /** The message whose Undo is saving, kept on screen with focus on its Undo until the answer (sc-109521). */
   const [heldBar, setHeldBar] = useState<StepBar | null>(null);
@@ -988,7 +1025,8 @@ function Plan({
     (panel?.kind === 'row' && !plan?.rows.some((one) => one.id === panel.id)) ||
     (panel?.kind === 'seat' && !plan?.singleSeats.some((one) => one.id === panel.id)) ||
     (panel?.kind === 'feature' && !plan?.features.some((one) => one.id === panel.id));
-  const shownPanel = gone || (plan == null && panel?.kind !== 'start') ? null : panel;
+  const startsPlan = panel?.kind === 'start' || panel?.kind === 'fromLayout';
+  const shownPanel = gone || (plan == null && !startsPlan) ? null : panel;
   const chosenItem =
     shownPanel?.kind === 'table' ||
     shownPanel?.kind === 'chair' ||
@@ -1006,18 +1044,17 @@ function Plan({
   const chosenItems = several.length > 1 ? several.flatMap((id) => itemOf(id) ?? []) : [];
   const ownLead = shownPanel?.kind === 'chair' ? null : (chosenIds[0] ?? null);
   const ownKind = ownLead == null ? null : (itemOf(ownLead)?.kind ?? null);
-  const ownChoice: OwnChoice | null =
-    shownPanel?.kind === 'chair'
-      ? { kind: 'table', id: shownPanel.id, chair: shownPanel.seat }
-      : ownLead == null || ownKind == null
-        ? null
-        : { kind: ownKind, id: ownLead, chair: null };
+  const ownChoice = ownChoiceOf(
+    shownPanel,
+    ownLead == null || ownKind == null ? null : { id: ownLead, kind: ownKind },
+  );
   const ownKey = JSON.stringify(ownChoice);
   const tellChosen = useEffectEvent(() => onChosen(ownChoice));
 
   useEffect(() => tellChosen(), [ownKey]);
 
   const dropRefusal = () => setBar((was) => (was?.tone === 'amber' ? null : was));
+  const tell = (words: string) => setBar({ tone: 'undo', words });
   const open = (next: Panel | null, onItem = false) => {
     if (next == null) {
       const back = opener.current;
@@ -1144,16 +1181,7 @@ function Plan({
         },
         view.current.size.w,
         view.current.size.h,
-        [...node.querySelectorAll(':scope > .st-float')].map((bar) => {
-          const at = bar.getBoundingClientRect();
-
-          return {
-            x0: at.left - box.left,
-            y0: at.top - box.top,
-            x1: at.right - box.left,
-            y1: at.bottom - box.top,
-          };
-        }),
+        floatBoxes(node, ':scope > .st-float'),
       );
 
       if (dx !== 0 || dy !== 0) panBy(-dx, -dy);
@@ -1602,6 +1630,11 @@ function Plan({
     if (step.ofUndo) barTakesFocus.current = true;
     arrange(step.items, step.tool, step.onSaved, step.ofUndo);
   };
+  const saveLine = (print: ReactNode) => (
+    <SaveLine state={save} onTryAgain={tryAgain} readOnly={readOnly}>
+      {print}
+    </SaveLine>
+  );
 
   const toggle = (id: string) => {
     const next = chosenIds.includes(id)
@@ -1749,12 +1782,13 @@ function Plan({
         movingAll.current = false;
       });
   };
-  const undoMoves = (moves: SeatingMove[]) =>
+  const undoMoves = (moves: SeatingMove[], after?: () => void) =>
     api.undoSeating(event.id, moves).then(
       (moved) => {
         onSeating(moved.seating);
         barTakesFocus.current = false;
         undone();
+        after?.();
       },
       (error: unknown) =>
         refuseStep(
@@ -1820,6 +1854,28 @@ function Plan({
       );
     },
   };
+  const lent = useRef<SeatingBridge | null>(null);
+  useEffect(() => {
+    lent.current = {
+      take: onSeating,
+      seated: (words, moves, after) => {
+        setBar({ tone: 'undo', words, undo: () => undoMoves(moves, after) });
+        setHeard(words);
+      },
+      clear: () => setBar(null),
+    };
+  });
+  useEffect(() => {
+    shareBridge(event.id, {
+      take: (next) => lent.current?.take(next),
+      seated: (words, moves, after) => lent.current?.seated(words, moves, after),
+      clear: () => lent.current?.clear(),
+    });
+
+    return () => shareBridge(event.id, null);
+  }, [event.id]);
+  useEffect(() => sharePlan(event.id, plan), [event.id, plan]);
+  useEffect(() => () => sharePlan(event.id, null), [event.id]);
   const seatedWords = (name: string, others: number, apart: boolean, place: string) =>
     others === 0
       ? t('seating.seatedOne', { name, table: place })
@@ -1847,7 +1903,7 @@ function Plan({
         stepDone(seatedWords(name, 0, false, place), () => undoMoves(moved.moves));
         focusAfterSeat(item, from);
       },
-      () => refuseStep(t('seating.race', { name })),
+      (error: unknown) => refuseStep(raceWords(t, error, name)),
     );
   };
   /** Frees this one chair: the guest's companions keep theirs (sc-108939). */
@@ -1956,6 +2012,10 @@ function Plan({
     api.seatGuest(event.id, lead.id, { kind, id: item.one.id }, { seat, justGuest }).then(
       (moved) => {
         onSeating(moved.seating);
+        if (moved.moves.length === 0) {
+          barTakesFocus.current = false;
+          return;
+        }
         setPickedGuest(null);
         const words = seatedWords(name, moved.moves.length - 1, moved.apart, place);
 
@@ -1978,7 +2038,7 @@ function Plan({
             }),
             { label: t('seating.seatJust', { name }), run: () => seatAt(item, seat, true) },
           );
-        else if (error.is('seating_seat_taken')) refuseStep(t('seating.race', { name }));
+        else if (error.is('seating_seat_taken')) refuseStep(raceWords(t, error, name));
         else refuseStep(t('seating.notSaved'));
       },
     );
@@ -2613,6 +2673,7 @@ function Plan({
     system,
     plan,
     readOnly,
+    layouts,
     send,
     newest: newestOf,
     place,
@@ -2689,6 +2750,48 @@ function Plan({
       },
     );
     const drawn = shown ?? plan;
+    const seatChosenOn = (item: FloorItem): number | null =>
+      shownPanel?.kind === 'chair' && shownPanel.id === item.one.id
+        ? shownPanel.seat
+        : shownPanel?.kind === 'row' && shownPanel.id === item.one.id
+          ? (shownPanel.seat ?? null)
+          : null;
+    const litOn = (item: FloorItem) =>
+      chosenIds.includes(item.one.id) || chosenItem === item.one.id;
+    const ordered = inReadingOrder(floorItems(drawn));
+    const pills = placePills(
+      ordered.flatMap((item) =>
+        ringStacks(
+          item,
+          rings[item.one.id] ?? [],
+          s,
+          ox,
+          oy,
+          litOn(item) && (item.kind === 'seat' || seatChosenOn(item) == null),
+        ),
+      ),
+      { x0: 0, y0: 0, x1: size.w, y1: size.h },
+      tools,
+      [
+        {
+          x0: caption.x,
+          y0: oy - 14 - 9,
+          x1: caption.x + captionWidth(caption.text),
+          y1: oy - 14 + 9,
+        },
+        ...ordered.flatMap(
+          (item) =>
+            nameBox(
+              item,
+              item.kind === 'row' ? t('seating.rowName', { label: item.one.label }) : item.one.name,
+              s,
+              ox,
+              oy,
+              party == null,
+            ) ?? [],
+        ),
+      ],
+    );
     const handled =
       !readOnly && tab === 'arrange' && shownPanel?.kind === 'table' && several.length < 2
         ? (drawn.tables.find((one) => one.id === shownPanel.id) ?? null)
@@ -2738,9 +2841,10 @@ function Plan({
               )}
             </div>
           )}
+          {seatingView === 'list' && <AssistBanner plan={assisted ?? plan} />}
           {seatingView === 'list' ? (
             <ListView
-              plan={plan}
+              plan={assisted ?? plan}
               readOnly={readOnly}
               picking={party == null ? null : peopleIn(party)}
               picked={party?.lead.id ?? null}
@@ -2758,7 +2862,7 @@ function Plan({
             />
           ) : (
             <TablesView
-              plan={plan}
+              plan={assisted ?? plan}
               section={cardSection}
               onSection={setCardSection}
               lit={(item) => chosenIds.includes(item.one.id) || shownBar?.lit === item.one.id}
@@ -2776,9 +2880,11 @@ function Plan({
             />
           )}
         </div>
-        <SaveLine state={save} onTryAgain={tryAgain} readOnly={readOnly}>
-          {plan != null && <SeatingPrint eventId={event.id} readOnly={readOnly} />}
-        </SaveLine>
+        {plan != null ? (
+          <SeatingPrint eventId={event.id} readOnly={readOnly} around={saveLine} />
+        ) : (
+          saveLine(null)
+        )}
       </>
     );
 
@@ -2940,115 +3046,119 @@ function Plan({
             onArrange={(placement) => arrange([placement])}
             onRefused={refuseStep}
           />
-          {inReadingOrder(floorItems(drawn)).map((item) => {
-            const id = item.one.id;
-            const lit = chosenIds.includes(id) || chosenItem === id;
-            const outlined = (outside?.ids.includes(id) ?? false) || overlaps.has(id);
-            const drawing =
-              item.kind === 'table' ? (
-                <TableDrawing
-                  plan={drawn}
-                  table={item.one}
-                  s={s}
-                  ox={ox}
-                  oy={oy}
-                  chosen={lit}
-                  chosenSeat={
-                    shownPanel?.kind === 'chair' && shownPanel.id === id ? shownPanel.seat : null
-                  }
-                  outside={outlined}
-                  picking={party != null}
-                  tinted={party != null && pointedAt === id}
-                  onChairTip={showChairTip}
-                  onChoose={() =>
-                    party != null ? seatAt(item) : open({ kind: 'table', id }, true)
-                  }
-                  onChair={(seat) => sitOn(item, seat)}
-                  onChairSpace={(seat, repeat) =>
-                    holdSpaceOn(id, repeat, { shift: false, chair: seat })
-                  }
-                />
-              ) : item.kind === 'row' ? (
-                <RowDrawing
-                  plan={drawn}
-                  row={item.one}
-                  s={s}
-                  ox={ox}
-                  oy={oy}
-                  chosen={lit}
-                  chosenSeat={
-                    shownPanel?.kind === 'row' && shownPanel.id === id
-                      ? (shownPanel.seat ?? null)
-                      : null
-                  }
-                  outside={outlined}
-                  picking={party != null}
-                  tinted={party != null && pointedAt === id}
-                  onChairTip={showChairTip}
-                  onChoose={() => (party != null ? seatAt(item) : open({ kind: 'row', id }, true))}
-                  onChair={(seat) => sitOn(item, seat)}
-                  onChairSpace={(seat, repeat) =>
-                    holdSpaceOn(id, repeat, { shift: false, chair: seat })
-                  }
-                />
-              ) : (
-                <SingleSeatDrawing
-                  plan={drawn}
-                  seat={item.one}
-                  s={s}
-                  ox={ox}
-                  oy={oy}
-                  chosen={lit}
-                  outside={outlined}
-                  onChoose={() =>
-                    party != null
-                      ? seatAt(item, 1)
-                      : pickFrom(item, 1) || open({ kind: 'seat', id }, true)
-                  }
-                />
-              );
+          <PillsContext value={pills}>
+            {ordered.map((item) => {
+              const id = item.one.id;
+              const lit = litOn(item);
+              const outlined = (outside?.ids.includes(id) ?? false) || overlaps.has(id);
+              const drawing =
+                item.kind === 'table' ? (
+                  <TableDrawing
+                    plan={drawn}
+                    table={item.one}
+                    s={s}
+                    ox={ox}
+                    oy={oy}
+                    chosen={lit}
+                    chosenSeat={
+                      shownPanel?.kind === 'chair' && shownPanel.id === id ? shownPanel.seat : null
+                    }
+                    outside={outlined}
+                    picking={party != null}
+                    tinted={party != null && pointedAt === id}
+                    onChairTip={showChairTip}
+                    onChoose={() =>
+                      party != null ? seatAt(item) : open({ kind: 'table', id }, true)
+                    }
+                    onChair={(seat) => sitOn(item, seat)}
+                    onChairSpace={(seat, repeat) =>
+                      holdSpaceOn(id, repeat, { shift: false, chair: seat })
+                    }
+                  />
+                ) : item.kind === 'row' ? (
+                  <RowDrawing
+                    plan={drawn}
+                    row={item.one}
+                    s={s}
+                    ox={ox}
+                    oy={oy}
+                    chosen={lit}
+                    chosenSeat={
+                      shownPanel?.kind === 'row' && shownPanel.id === id
+                        ? (shownPanel.seat ?? null)
+                        : null
+                    }
+                    outside={outlined}
+                    picking={party != null}
+                    tinted={party != null && pointedAt === id}
+                    onChairTip={showChairTip}
+                    onChoose={() =>
+                      party != null ? seatAt(item) : open({ kind: 'row', id }, true)
+                    }
+                    onChair={(seat) => sitOn(item, seat)}
+                    onChairSpace={(seat, repeat) =>
+                      holdSpaceOn(id, repeat, { shift: false, chair: seat })
+                    }
+                  />
+                ) : (
+                  <SingleSeatDrawing
+                    plan={drawn}
+                    seat={item.one}
+                    s={s}
+                    ox={ox}
+                    oy={oy}
+                    chosen={lit}
+                    outside={outlined}
+                    onChoose={() =>
+                      party != null
+                        ? seatAt(item, 1)
+                        : pickFrom(item, 1) || open({ kind: 'seat', id }, true)
+                    }
+                  />
+                );
 
-            return (
-              <g
-                key={id}
-                className={readOnly ? undefined : 'st-movable'}
-                onPointerDown={(event) => onItemDown(event, item)}
-                onPointerEnter={() => setPointedAt(id)}
-                onPointerLeave={() => setPointedAt((now) => (now === id ? null : now))}
-                onClickCapture={(event) => {
-                  if (dragged.current) {
-                    dragged.current = false;
-                    event.stopPropagation();
-                  } else if ((event.shiftKey || adding) && !readOnly) {
-                    event.stopPropagation();
-                    toggle(id);
-                  }
-                }}
-                onKeyDownCapture={(event) => {
-                  if (event.key !== 'Enter' && event.key !== ' ') return;
-                  if (!(event.target as Element).matches(ITEM)) return;
-                  if (event.key === ' ') {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    holdSpaceOn(id, event.repeat, { shift: event.shiftKey });
-                    return;
-                  }
-                  if ((event.shiftKey || adding) && !readOnly) {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    toggle(id);
-                  }
-                }}
-                onKeyDown={(event) => onItemKey(event, item)}
-                onFocus={(event) => {
-                  if ((event.target as Element).matches(ITEM)) setFocusId(id);
-                }}
-                onBlur={() => setFocusId(null)}
-              >
-                {drawing}
-              </g>
-            );
-          })}
+              return (
+                <g
+                  key={id}
+                  className={readOnly ? undefined : 'st-movable'}
+                  onPointerDown={(event) => onItemDown(event, item)}
+                  onPointerEnter={() => setPointedAt(id)}
+                  onPointerLeave={() => setPointedAt((now) => (now === id ? null : now))}
+                  onClickCapture={(event) => {
+                    if (dragged.current) {
+                      dragged.current = false;
+                      event.stopPropagation();
+                    } else if ((event.shiftKey || adding) && !readOnly) {
+                      event.stopPropagation();
+                      toggle(id);
+                    }
+                  }}
+                  onKeyDownCapture={(event) => {
+                    if (event.key !== 'Enter' && event.key !== ' ') return;
+                    if (!(event.target as Element).matches(ITEM)) return;
+                    if (event.key === ' ') {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      holdSpaceOn(id, event.repeat, { shift: event.shiftKey });
+                      return;
+                    }
+                    if ((event.shiftKey || adding) && !readOnly) {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      toggle(id);
+                    }
+                  }}
+                  onKeyDown={(event) => onItemKey(event, item)}
+                  onFocus={(event) => {
+                    if ((event.target as Element).matches(ITEM)) setFocusId(id);
+                  }}
+                  onBlur={() => setFocusId(null)}
+                >
+                  {drawing}
+                </g>
+              );
+            })}
+          </PillsContext>
           {gridOutlines.map((one) => (
             <rect
               key={`${one.x0}-${one.y0}`}
@@ -3094,9 +3204,11 @@ function Plan({
             />
           )}
         </svg>
-        <SaveLine state={save} onTryAgain={tryAgain} readOnly={readOnly}>
-          {plan != null && <SeatingPrint eventId={event.id} readOnly={readOnly} />}
-        </SaveLine>
+        {plan != null ? (
+          <SeatingPrint eventId={event.id} readOnly={readOnly} around={saveLine} />
+        ) : (
+          saveLine(null)
+        )}
         {placing != null && (
           <PlacingBars
             placing={placing}
@@ -3179,23 +3291,47 @@ function Plan({
       );
   }
 
-  if (plan == null && shownPanel?.kind !== 'start')
+  if (plan == null && shownPanel?.kind === 'fromLayout')
+    canvas = <LayoutPreview layout={picked} system={system} />;
+
+  if (plan == null && shownPanel?.kind !== 'start' && shownPanel?.kind !== 'fromLayout')
     return (
       <div className="st-main is-none">
-        <div className="st-no-plan">
-          <Card size="column">
-            <Says>{t('seating.noPlan')}</Says>
-            <OnCard>{t('seating.noPlanLine')}</OnCard>
-            {!readOnly && (
-              <CardStep
-                label={t('seating.startPlan')}
-                onClick={() => {
-                  setStart({ name: '', width: '', length: '' });
-                  open({ kind: 'start' });
-                }}
-              />
-            )}
-          </Card>
+        <div className="st-no-plan lay-no-plan">
+          <section className="desk-card st-plan-card">
+            <span
+              className={`st-card-mesh today-cover is-${meshFor(event.id)}`}
+              aria-hidden="true"
+            />
+            <span className="st-card-scrim" aria-hidden="true" />
+            {PIECES.map((piece) => (
+              <span key={piece} className={`desk-piece p${piece}`} aria-hidden="true" />
+            ))}
+            <div className="desk-card-inner">
+              <Says>{t('seating.noPlan')}</Says>
+              <OnCard>{t('seating.noPlanLine')}</OnCard>
+              {!readOnly && (
+                <CardStep
+                  label={t('seating.startPlan')}
+                  onClick={() => {
+                    setStart({ name: '', width: '', length: '' });
+                    setTab('arrange');
+                    open({ kind: 'start' });
+                  }}
+                />
+              )}
+              {layouts && (
+                <CardStep
+                  label={t('seating.layouts.startFrom')}
+                  onClick={() => {
+                    setPicked(null);
+                    setTab('arrange');
+                    open({ kind: 'fromLayout' });
+                  }}
+                />
+              )}
+            </div>
+          </section>
         </div>
       </div>
     );
@@ -3213,8 +3349,12 @@ function Plan({
         }}
       />
     );
+  else if (shownPanel?.kind === 'fromLayout')
+    body = <FromLayoutPanel ctx={ctx} chosen={picked} onChosen={setPicked} onTold={tell} />;
   else if (plan == null) body = null;
   else if (shownPanel?.kind === 'room') body = <RoomSettings key={reloads} ctx={ctx} plan={plan} />;
+  else if (shownPanel?.kind === 'layouts')
+    body = <LayoutsPanel ctx={ctx} plan={plan} onTold={tell} />;
   else if (shownPanel?.kind === 'sectionAdd')
     body = (
       <>
@@ -3446,10 +3586,7 @@ function Plan({
                     ? 'st-canvas is-tables'
                     : 'st-canvas is-plan'
               }${rowDown ? ' is-row-down' : ''}`}
-              ref={(node) => {
-                canvasNode.current = node;
-                placeCanvas(node);
-              }}
+              ref={placeCanvasNode}
             >
               {seatingView !== 'plan' && plan != null ? cards : canvas}
               {plan != null && (
@@ -3973,13 +4110,21 @@ function RoomHead({ ctx, plan }: { ctx: PlanApi; plan: SeatingPlan }) {
 
   return (
     <div className="st-block">
-      <div className="st-head">
+      <div className="st-head lay-head">
         <h2>{t('seating.room')}</h2>
         {!ctx.readOnly && (
-          <TextAction
-            label={t('seating.roomSettings')}
-            onClick={() => ctx.open({ kind: 'room' })}
-          />
+          <span className="lay-head-acts">
+            <TextAction
+              label={t('seating.roomSettings')}
+              onClick={() => ctx.open({ kind: 'room' })}
+            />
+            {ctx.layouts && (
+              <TextAction
+                label={t('seating.layouts.layouts')}
+                onClick={() => ctx.open({ kind: 'layouts' })}
+              />
+            )}
+          </span>
         )}
       </div>
       <Line tone="big">

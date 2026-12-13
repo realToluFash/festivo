@@ -2,6 +2,7 @@ import { activeOwners, memberStanding, type MemberStanding } from '@soirely/doma
 
 import { writtenTime } from '../clock.ts';
 import { crowdName } from '../sampleNames.ts';
+import { SAMPLE_CORRELATION_ID } from '../supportReference.ts';
 
 import { handedLines, HANDOVER_WORDS } from './MembersHandoverWords.ts';
 import {
@@ -369,6 +370,7 @@ export const MEMBERS_STATES = [
   'claimClosed',
   'claimRefused',
   'claimManaged',
+  'claimManagedNoReference',
   'waitingTwo',
   ...RECOVERY_STATES,
 ] as const;
@@ -439,6 +441,8 @@ export interface MembersStart {
   withdrawing: boolean;
   stopping: boolean;
   refusal: ClaimRefusal | null;
+  /** The refused response's `correlationId`, for the reference a managed refusal shows (sc-138902); none when it carried none. */
+  refusalId: string | null;
   leads: Leads;
   handover: HandoverStart | null;
   /** The work list a suspended member's page waits on. */
@@ -872,6 +876,7 @@ export function membersStart(
     withdrawing: false,
     stopping: false,
     refusal: null,
+    refusalId: null,
     leads: SAMPLE_LEADS,
     handover: null,
     leadsLoad: 'loaded',
@@ -1083,7 +1088,13 @@ export function membersStart(
         refusal: 'address',
       };
     case 'claimManaged':
-      return { ...noOwner, claim: 'unclaimed', refusal: 'managed' };
+    case 'claimManagedNoReference':
+      return {
+        ...noOwner,
+        claim: 'unclaimed',
+        refusal: 'managed',
+        refusalId: state === 'claimManaged' ? SAMPLE_CORRELATION_ID : null,
+      };
     case 'waitingTwo':
       return { ...base, people: withKwameWaiting(people) };
   }

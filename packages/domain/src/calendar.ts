@@ -27,16 +27,49 @@ export interface CalendarEvent {
   status?: EventState;
 }
 
-export type CalendarItem<E extends CalendarEvent> =
-  | { kind: 'event'; event: E; day: string; first: boolean; last: boolean; multiDay: boolean }
-  | { kind: 'milestone'; event: E; milestone: Milestone; day: string };
+/** A consultation booked on an enquiry (sc-31228), on its own day in its own zone. */
+export interface CalendarConsultation {
+  id: string;
+  enquiryId: string;
+  /** Null once its enquiry is erased (sc-31235). */
+  clientName: string | null;
+  startsAt: string;
+  endsAt: string;
+  timeZone: string;
+}
 
-export interface CalendarCell<E extends CalendarEvent> {
+export interface ConsultationItem<C extends CalendarConsultation = CalendarConsultation> {
+  kind: 'consultation';
+  consultation: C;
+  day: string;
+}
+
+/** An event's day or a milestone, and a consultation only where `C` is given: the Calendar draws them, Today does not. */
+export interface EventDayItem<E extends CalendarEvent> {
+  kind: 'event';
+  event: E;
+  day: string;
+  first: boolean;
+  last: boolean;
+  multiDay: boolean;
+}
+
+export interface MilestoneDayItem<E extends CalendarEvent> {
+  kind: 'milestone';
+  event: E;
+  milestone: Milestone;
+  day: string;
+}
+
+export type CalendarItem<E extends CalendarEvent, C extends CalendarConsultation = never> =
+  EventDayItem<E> | MilestoneDayItem<E> | ([C] extends [never] ? never : ConsultationItem<C>);
+
+export interface CalendarCell<E extends CalendarEvent, C extends CalendarConsultation = never> {
   day: string;
   inMonth: boolean;
   /** Multi-day events in the lane they hold across the week, a gap where another day's lane is, then the rest. */
-  slots: (CalendarItem<E> | null)[];
-  items: CalendarItem<E>[];
+  slots: (CalendarItem<E, C> | null)[];
+  items: CalendarItem<E, C>[];
 }
 
 /** The calendar day in `timeZone`, `2026-11-14`: each date sits on its event's own day, never the reader's (sc-98). */
@@ -79,20 +112,21 @@ export function dayDate(day: string): Date {
   return new Date(`${day}T00:00:00Z`);
 }
 
-export function calendarDays<E extends CalendarEvent>(
+export function calendarDays<E extends CalendarEvent, C extends CalendarConsultation = never>(
   events: readonly E[],
   show: CalendarShow,
   now: Date = new Date(),
-): Map<string, CalendarItem<E>[]> {
-  const days = new Map<string, Ranked<E>[]>();
-  const add = (day: string, ranked: Ranked<E>) => {
+  consultations: readonly C[] = [],
+): Map<string, CalendarItem<E, C>[]> {
+  const days = new Map<string, Ranked<E, C>[]>();
+  const add = (day: string, ranked: Ranked<E, C>) => {
     const items = days.get(day) ?? [];
 
     items.push(ranked);
     days.set(day, items);
   };
 
-  if (show === 'needs') return needsDays(events, now);
+  if (show === 'needs') return needsDays(events, now) as Map<string, CalendarItem<E, C>[]>;
 
   for (const event of events) {
     const first = wallDay(event.startsAt, event.timeZone);
@@ -127,6 +161,19 @@ export function calendarDays<E extends CalendarEvent>(
         time: new Date(milestone.at).getTime(),
         name: milestone.title,
         item: { kind: 'milestone', event, milestone, day },
+      });
+    }
+  }
+
+  if (show === 'all') {
+    for (const consultation of consultations) {
+      const day = wallDay(consultation.startsAt, consultation.timeZone);
+
+      add(day, {
+        rank: 2,
+        time: new Date(consultation.startsAt).getTime(),
+        name: consultation.clientName ?? '',
+        item: { kind: 'consultation', consultation, day } as CalendarItem<E, C>,
       });
     }
   }
@@ -180,8 +227,8 @@ function needsDays<E extends CalendarEvent>(
 }
 
 /** Where Today and Agenda land under Only what needs you: the day asked for when it holds a row, else the month's next that does, else its last, else `empty`. */
-export function needsLanding<E extends CalendarEvent>(
-  days: ReadonlyMap<string, CalendarItem<E>[]>,
+export function needsLanding<E extends CalendarEvent, C extends CalendarConsultation = never>(
+  days: ReadonlyMap<string, CalendarItem<E, C>[]>,
   from: string,
   empty: string,
 ): string {
@@ -191,14 +238,14 @@ export function needsLanding<E extends CalendarEvent>(
 }
 
 /** The weeks a month grid shows, each starting on `firstDay` (0 Sunday to 6 Saturday), with a multi-day event in one lane across its week. */
-export function monthGrid<E extends CalendarEvent>(
+export function monthGrid<E extends CalendarEvent, C extends CalendarConsultation = never>(
   month: CalendarMonth,
   firstDay: number,
-  days: ReadonlyMap<string, CalendarItem<E>[]>,
-): CalendarCell<E>[][] {
+  days: ReadonlyMap<string, CalendarItem<E, C>[]>,
+): CalendarCell<E, C>[][] {
   const first = `${month.year}-${String(month.month).padStart(2, '0')}-01`;
   const lead = (dayDate(first).getUTCDay() - firstDay + 7) % 7;
-  const weeks: CalendarCell<E>[][] = [];
+  const weeks: CalendarCell<E, C>[][] = [];
 
   for (let start = addDays(first, -lead); weeks.length === 0 || inMonth(start, month);) {
     const week = Array.from({ length: 7 }, (_, index) => addDays(start, index));
@@ -211,10 +258,10 @@ export function monthGrid<E extends CalendarEvent>(
 }
 
 /** The first `fit` slots a cell has room for, and how many items did not fit. */
-export function cellShown<E extends CalendarEvent>(
-  cell: CalendarCell<E>,
+export function cellShown<E extends CalendarEvent, C extends CalendarConsultation = never>(
+  cell: CalendarCell<E, C>,
   fit: number,
-): { shown: (CalendarItem<E> | null)[]; more: number } {
+): { shown: (CalendarItem<E, C> | null)[]; more: number } {
   const aligned = [...cell.slots];
 
   while (aligned.length > 0 && aligned[aligned.length - 1] == null) aligned.pop();
@@ -226,10 +273,10 @@ export function cellShown<E extends CalendarEvent>(
   return { shown, more: cell.items.length - shown.length };
 }
 
-export function agendaDays<E extends CalendarEvent>(
+export function agendaDays<E extends CalendarEvent, C extends CalendarConsultation = never>(
   month: CalendarMonth,
-  days: ReadonlyMap<string, CalendarItem<E>[]>,
-): { day: string; items: CalendarItem<E>[] }[] {
+  days: ReadonlyMap<string, CalendarItem<E, C>[]>,
+): { day: string; items: CalendarItem<E, C>[] }[] {
   return [...days]
     .filter(([day, items]) => inMonth(day, month) && items.length > 0)
     .sort(([a], [b]) => a.localeCompare(b))
@@ -317,11 +364,11 @@ export function keptCalendarPlace({ view, month }: CalendarPlace): string {
   return JSON.stringify({ view, month: `${month.year}-${String(month.month).padStart(2, '0')}` });
 }
 
-interface Ranked<E extends CalendarEvent> {
+interface Ranked<E extends CalendarEvent, C extends CalendarConsultation = never> {
   rank: number;
   time: number;
   name: string;
-  item: CalendarItem<E>;
+  item: CalendarItem<E, C>;
 }
 
 interface WithWeekInfo {
@@ -338,8 +385,8 @@ function maximisedRegion(locale: Intl.Locale | null): string | undefined {
 }
 
 /** The row each multi-day event takes across one week, first fit in the order its days list it; Calendar's month and Today's strip both stack by it. */
-export function weekLanes<E extends CalendarEvent>(
-  week: readonly (readonly CalendarItem<E>[])[],
+export function weekLanes<E extends CalendarEvent, C extends CalendarConsultation = never>(
+  week: readonly (readonly CalendarItem<E, C>[])[],
 ): Map<string, number> {
   const lanes = new Map<string, number>();
   const taken: Set<number>[] = week.map(() => new Set());
@@ -365,19 +412,21 @@ export function weekLanes<E extends CalendarEvent>(
   return lanes;
 }
 
-function laidOut<E extends CalendarEvent>(
+function laidOut<E extends CalendarEvent, C extends CalendarConsultation = never>(
   week: string[],
   month: CalendarMonth,
-  days: ReadonlyMap<string, CalendarItem<E>[]>,
-): CalendarCell<E>[] {
+  days: ReadonlyMap<string, CalendarItem<E, C>[]>,
+): CalendarCell<E, C>[] {
   const lanes = weekLanes(week.map((day) => days.get(day) ?? []));
 
   return week.map((day) => {
     const items = days.get(day) ?? [];
-    const multi = items.filter((item) => item.kind === 'event' && item.multiDay);
+    const multi = items.filter(
+      (item): item is EventDayItem<E> => item.kind === 'event' && item.multiDay,
+    );
     const rest = items.filter((item) => !(item.kind === 'event' && item.multiDay));
     const width = Math.max(-1, ...multi.map((item) => lanes.get(item.event.id) ?? 0)) + 1;
-    const slots: (CalendarItem<E> | null)[] = Array.from({ length: width }, () => null);
+    const slots: (CalendarItem<E, C> | null)[] = Array.from({ length: width }, () => null);
 
     for (const item of multi) slots[lanes.get(item.event.id) ?? 0] = item;
 

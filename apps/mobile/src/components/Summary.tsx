@@ -198,7 +198,7 @@ export function ColumnHead({
 }) {
   return (
     <>
-      <Back onPress={onBack} />
+      <Back onPress={onBack} testID="settings.column.back" />
       <View style={styles.columnTitleRow}>
         <View style={styles.shrink}>
           <AnswerHeading
@@ -360,11 +360,8 @@ export function CardSays({
       weight="bold"
       accessibilityRole={heading ? 'header' : undefined}
       testID={testID}
-      style={[
-        styles.white,
-        !besideGlyph && styles.says,
-        { lineHeight: Math.round(size * 1.15), letterSpacing: size * -0.015 },
-      ]}
+      line={1.15}
+      style={[styles.white, !besideGlyph && styles.says, { letterSpacing: size * -0.015 }]}
     >
       {text}
     </WholeWords>

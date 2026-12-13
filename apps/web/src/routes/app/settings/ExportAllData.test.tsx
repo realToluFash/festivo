@@ -93,9 +93,23 @@ function answering(answers: Record<string, () => Response>) {
     sent.push(line);
     const answer =
       answers[line] ??
-      (line === 'GET /api/orgs/org_1/email-domains'
-        ? () => json({ plan: 'enterprise', domains: [] })
-        : null);
+      (line === 'GET /api/orgs/org_1/assistant'
+        ? () => json({ on: true, ownerChanges: true })
+        : line === 'GET /api/orgs/org_1/email-domains'
+          ? () => json({ plan: 'enterprise', domains: [] })
+          : line === 'GET /api/orgs/org_1/guest-data-retention'
+            ? () =>
+                json({
+                  plan: 'enterprise',
+                  leftEnterpriseAt: null,
+                  leftEnterprise: null,
+                  ownerChanges: true,
+                  periodDays: null,
+                  nextRun: null,
+                  firstRun: null,
+                  held: [],
+                })
+            : null);
     if (answer == null) throw new TypeError('Failed to fetch');
 
     return answer();
@@ -407,6 +421,27 @@ describe('Data and control › Export all data (sc-612)', () => {
     expect(screen.getByText(/^The organisation’s vendors:/)).toBeDefined();
     expect(screen.getByText(/guest group and needs/)).toBeDefined();
     expect(screen.getByText(/except a course’s served time/)).toBeDefined();
+  });
+
+  it('lists enquiries after the vendors where the plan has Enquiries (sc-31226)', async () => {
+    signedIn(membership({ features: ['enquiries'], plan: 'enterprise' }));
+    answering({ [PAGE]: () => json(NOTHING) });
+    open();
+
+    const vendors = await screen.findByText(/^The organisation’s vendors:/);
+    const enquiries = screen.getByText(
+      /^Enquiries: each client’s name, phone number and email address/,
+    );
+    expect(vendors.closest('li')?.nextElementSibling).toBe(enquiries.closest('li'));
+  });
+
+  it('has no enquiries row in a Free organisation (sc-31226)', async () => {
+    signedIn();
+    answering({ [PAGE]: () => json(NOTHING) });
+    open();
+
+    expect(await screen.findByText(/^The organisation’s vendors:/)).toBeDefined();
+    expect(screen.queryByText(/^Enquiries:/)).toBeNull();
   });
 
   it('gives an admin no Export all data', async () => {

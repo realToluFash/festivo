@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 
 import { Glyph } from '../../../components/Glyph.tsx';
 import { LayersContext, useDeskLayers } from '../../../layers.ts';
-import { ONE_PANE, useMatches } from '../../../phoneWidth.ts';
+import { useOnePane } from './messagesOnePane.ts';
 import { PaneBell } from './MessagesBellRow.tsx';
 
 /** Messages and its waiting frame both stand in this one shell, so swapping one for the other moves nothing on the page (sc-130910). From 641 to 1023 px it is one pane, the list or what is open under ‹ Messages (sc-131250). */
@@ -36,12 +36,12 @@ export function MessagesFrame({
   const { t } = useTranslation();
   const titleId = useId();
   const { layers, covered, setHost } = useDeskLayers();
-  const onePane = useMatches(ONE_PANE);
+  const onePane = useOnePane();
 
   return (
     <LayersContext value={layers}>
-      {moved != null && !onePane && <div className="ev-moved">{moved}</div>}
       <div ref={root} className="desk ev desk-page ev-msgs">
+        {moved != null && !onePane && <div className="mg-moved">{moved}</div>}
         <div
           className={onePane ? (open ? 'mg is-one is-open' : 'mg is-one') : 'mg'}
           inert={covered}

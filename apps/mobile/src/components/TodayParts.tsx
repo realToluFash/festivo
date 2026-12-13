@@ -45,6 +45,7 @@ export const TYPE = {
   meta: 12.5,
   label: 11,
 } as const;
+const TITLE_LINE = 1.15;
 
 const SIDE = tokens.spaceXxl;
 
@@ -138,13 +139,10 @@ export function SectionHead({
             weight="bold"
             room={Math.max(room, 0)}
             breakAfterHyphens
+            line={TITLE_LINE}
             onDrawn={setDrawn}
             accessibilityRole="header"
-            style={[
-              styles.title,
-              { letterSpacing: size * -0.02 },
-              drawn != null && { lineHeight: wholeLineHeight(size, drawn, 1.15) },
-            ]}
+            style={{ letterSpacing: size * -0.02 }}
           >
             {title}
           </CappedWholeWords>
@@ -1148,7 +1146,7 @@ const styles = StyleSheet.create({
   besideCount: { flexShrink: 1, minWidth: 0 },
   shrink: { flexShrink: 1 },
   stacked: { alignSelf: 'flex-start' },
-  title: { lineHeight: TYPE.head * 1.15 },
+  title: { lineHeight: TYPE.head * TITLE_LINE },
   count: {
     minWidth: tokens.space3xl,
     minHeight: tokens.space3xl,

@@ -5,6 +5,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import en from '../i18n/locales/en.json';
 import { acts, offersMarkSent, offersReplace } from './staffRoster.ts';
 import {
+  briefingCheckLines,
   checkLines,
   offersText,
   owedCount,
@@ -13,6 +14,7 @@ import {
   resultLines,
   rowLinkWord,
   showsStopped,
+  skipLines,
   textNote,
 } from './staffText.ts';
 
@@ -42,12 +44,14 @@ const entry = (over: Partial<StaffEntry> = {}): StaffEntry => ({
   linkText: null,
   linkVia: null,
   linkTextNotDeliveredAt: null,
+  linkTextNotDeliveredReason: null,
   textsStopped: false,
   briefing: 'none',
   briefingCopy: null,
   contactsErased: false,
   notice: null,
   inApp: false,
+  noticeReach: 'none',
   ...over,
 });
 
@@ -59,6 +63,8 @@ const check = (over: Partial<StaffTextCheck> = {}): StaffTextCheck => ({
   credits: { used: 62, after: 1438 },
   waitForCredits: 0,
   quiet: null,
+  unpriced: 0,
+  rates: null,
   ...over,
 });
 
@@ -101,7 +107,10 @@ describe('Text the link (sc-77904)', () => {
   });
 
   it('leaves Copy, Share, Mark as sent and Replace link as they were', () => {
-    const copied = entry({ link: 'copied', linkText: { state: 'held', until: null } });
+    const copied = entry({
+      link: 'copied',
+      linkText: { state: 'held', until: null },
+    });
     expect(acts(copied, true)).toBe(true);
     expect(offersMarkSent(copied, true, false)).toBe(true);
     expect(offersReplace(copied, true)).toBe(true);
@@ -130,6 +139,7 @@ describe('Text links to {n}', () => {
 
   it('reads the line for the next step once nobody is owed one', () => {
     expect(owedCount([entry({ link: 'sent' })])).toBe(0);
+    expect(owedCount([entry({ linkTextNotDeliveredReason: 'no_country_price' })])).toBe(0);
     expect(t('staffText.allSent')).toBe('Everyone with a mobile number has been sent a link.');
   });
 });
@@ -149,6 +159,17 @@ describe('the lines a text adds', () => {
     expect(
       rowLinkWord(t, word, entry({ linkTextNotDeliveredAt: '2030-11-14T19:12:00+01:00' }), 'en-GB'),
     ).toBe('No link yet · Text not delivered · 19:12');
+    expect(
+      rowLinkWord(
+        t,
+        word,
+        entry({
+          linkTextNotDeliveredAt: '2030-11-14T19:12:00+01:00',
+          linkTextNotDeliveredReason: 'no_country_price',
+        }),
+        'en-GB',
+      ),
+    ).toBe('No link yet · Not delivered: texts cannot be sent to this country.');
     expect(rowLinkWord(t, word, entry({ textsStopped: true }), 'en-GB')).toBe(
       'No link yet · Stopped texts',
     );
@@ -222,6 +243,45 @@ describe('the check before sending (sc-3931)', () => {
     expect(t('staffText.checkMany', { count: 1 })).toBe('Text links to 1 person?');
   });
 
+  it('counts the stopped numbers for the links, and never for the briefing (sc-95657)', () => {
+    const skipped = check({ people: 4, noMobile: 1, stopped: 2 });
+    expect(skipLines(t, skipped, true)).toEqual([
+      '1 has no mobile number.',
+      '2 have stopped texts.',
+    ]);
+    expect(skipLines(t, skipped, false)).toEqual(['1 has no mobile number.']);
+    expect(skipLines(t, check({ people: 4, stopped: 2 }), false)).toEqual([]);
+  });
+
+  it('gives the briefing its SMS line for the texts that go, the total and the balance after, even when credits fall short (sc-95657)', () => {
+    const short = briefingCheckLines(
+      t,
+      check({ people: 4, messages: 3, credits: { used: 126, after: 4 }, waitForCredits: 1 }),
+    );
+    expect(short.map((line) => line.words)).toEqual([
+      '3 SMS messages · 126 credits',
+      'In total · 126 credits',
+      'Credits after sending: 4.',
+      '1 SMS message will wait for credits.',
+    ]);
+    const quiet = briefingCheckLines(
+      t,
+      check({
+        people: 2,
+        messages: 2,
+        credits: { used: 124, after: 1376 },
+        quiet: { people: 2, until: '09:00' },
+      }),
+    );
+    expect(quiet.map((line) => line.kind)).toEqual(['sms', 'total', 'after', 'quiet']);
+    expect(
+      briefingCheckLines(
+        t,
+        check({ messages: 0, credits: { used: 0, after: 0 }, waitForCredits: 1 }),
+      ).map((line) => line.kind),
+    ).toEqual(['total', 'after', 'waits']);
+  });
+
   it('says the one quiet text waits until the morning', () => {
     expect(words(checkLines(t, check({ quiet: { people: 1, until: '09:00' } }), true)).at(-1)).toBe(
       'The text to 1 person waits until 09:00, their time.',
@@ -255,10 +315,30 @@ describe('the result', () => {
   });
 
   it('names the one person, or says their row’s line with a full stop', () => {
-    expect(resultLine(t, result({ sending: 1 }), 'Ada Obi')).toBe('Sending the link to Ada Obi.');
-    expect(resultLine(t, result({ held: 1 }), 'Ada Obi')).toBe('Text held: no credits.');
-    expect(resultLine(t, result({ waits: 1, until: '09:00' }), 'Ada Obi')).toBe(
-      'Text waits until 09:00, their time.',
+    expect(resultLine(t, result({ sending: 1 }), entry({ fullName: 'Ada Obi' }), 'en-GB')).toBe(
+      'Sending the link to Ada Obi.',
     );
+    expect(resultLine(t, result({ held: 1 }), entry({ fullName: 'Ada Obi' }), 'en-GB')).toBe(
+      'Text held: no credits.',
+    );
+    expect(
+      resultLine(t, result({ waits: 1, until: '09:00' }), entry({ fullName: 'Ada Obi' }), 'en-GB'),
+    ).toBe('Text waits until 09:00, their time.');
+  });
+
+  it('never says it is sending when nothing went: the row’s line, or nothing (sc-148721)', () => {
+    const none = result();
+    expect(
+      resultLine(
+        t,
+        none,
+        entry({
+          linkTextNotDeliveredAt: '2030-11-14T19:12:00+01:00',
+          linkTextNotDeliveredReason: 'no_country_price',
+        }),
+        'en-GB',
+      ),
+    ).toBe('Not delivered: texts cannot be sent to this country.');
+    expect(resultLine(t, none, entry(), 'en-GB')).toBeNull();
   });
 });

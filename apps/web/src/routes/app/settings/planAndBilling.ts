@@ -1,4 +1,10 @@
-import type { BillingCredits, BillingUsage, CreditRise } from '@soirely/api-client';
+import type {
+  BillingCredits,
+  BillingPaid,
+  BillingUsage,
+  CreditRise,
+  UsageLine,
+} from '@soirely/api-client';
 import { minorDigits, numberFormat } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
@@ -13,6 +19,36 @@ export interface Row {
   rule: Rule | null;
   meter: { used: number; of: number } | null;
   over: 'full' | 'allUsed' | null;
+  /** Under SMS and WhatsApp, what the credits paid for: the lines above 0, in the API's order (sc-134121). */
+  parts?: Part[];
+}
+
+export interface Part {
+  key: UsageLine;
+  name: string;
+  count: string;
+}
+
+const LINE_WORDS: Readonly<Record<UsageLine, string>> = {
+  guests: 'guests',
+  reminders: 'reminders',
+  cues: 'cues',
+  staff_link: 'staffLink',
+  briefing: 'briefing',
+  other: 'other',
+};
+
+/** The lines with a count, so a row at 0 has none. */
+export function partsOf(paid: BillingPaid, t: TFunction, locale: string): Part[] {
+  const format = numberFormat(locale);
+
+  return paid.lines
+    .filter((one) => one.sent > 0)
+    .map((one) => ({
+      key: one.line,
+      name: t(`planAndBilling.usageLines.${LINE_WORDS[one.line]}`),
+      count: format.format(one.sent),
+    }));
 }
 
 const DAY = 86_400_000;
@@ -110,10 +146,11 @@ export function rowsOf(usage: BillingUsage, t: TFunction, locale: string): Row[]
   const paid = (key: 'sms' | 'whatsapp'): Row => ({
     key,
     name: t(`planAndBilling.rows.${key}`),
-    lines: [t('planAndBilling.noneIncluded', { sent: usage[key].fromCredits })],
+    lines: [t('planAndBilling.noneIncluded', { sent: usage[key].sent })],
     rule: 'waits',
     meter: null,
     over: null,
+    parts: partsOf(usage[key], t, locale),
   });
   const drafts = usage.assistantDrafts;
   const stored = usage.storageBytes;

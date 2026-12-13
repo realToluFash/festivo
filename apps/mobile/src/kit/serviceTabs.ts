@@ -1,8 +1,13 @@
-export type ServiceTabId = 'next' | 'floor' | 'service';
+export type ServiceTabId = 'next' | 'floor' | 'service' | 'team';
 
-/** The service's tabs (sc-4009): Next (sc-1361), then Floor, for anyone who works the floor, and Service after them for service.manage; Team (sc-36034) joins when its story lands. */
-export function serviceTabs(manage: boolean): readonly ServiceTabId[] {
-  return manage ? ['next', 'floor', 'service'] : ['next', 'floor'];
+/** Next (sc-1361), Floor, Service, which has no controls without service.manage (sc-4026), and Team, service.manage's alone (sc-36034). */
+export const SERVICE_TABS: readonly ServiceTabId[] = ['next', 'floor', 'service', 'team'];
+
+/** A phone draws Service only for service.manage; a tablet, either way up, for anyone on the floor (sc-34107, Decided 9 Dec). Team is drawn only for service.manage, on every layout. */
+export function serviceTabsFor(at: { phone: boolean; manage: boolean }): readonly ServiceTabId[] {
+  if (at.manage) return SERVICE_TABS;
+
+  return SERVICE_TABS.filter((tab) => tab !== 'team' && (!at.phone || tab !== 'service'));
 }
 
 /** Floor's way in (sc-98893) opens the service on Floor; an audit log entry of Service (sc-114856) names Service in this route param. */
@@ -15,14 +20,16 @@ export function opensOn(param: string | undefined): ServiceTabId | null {
   return param === 'service' ? 'service' : null;
 }
 
-/** Next the first time that night on that device for a person on a section, then the tab they last chose; Floor for anyone else (sc-1361). */
+/** The tab last chosen that night on that device; before any, Service with service.manage (sc-34107), Next for a person on a section (sc-1361), and Floor for anyone else. */
 export function firstTab(at: {
   named: ServiceTabId | null;
   onSection: boolean;
+  manage: boolean;
   last: ServiceTabId | null;
   tabs: readonly ServiceTabId[];
 }): ServiceTabId {
   if (at.named != null && at.tabs.includes(at.named)) return at.named;
+  if (at.manage) return at.last != null && at.tabs.includes(at.last) ? at.last : 'service';
   if (!at.onSection) return OPENS_ON;
 
   return at.last != null && at.tabs.includes(at.last) ? at.last : 'next';

@@ -192,6 +192,7 @@ describe('listEventOf', () => {
     countryCode: null,
     latitude: null,
     longitude: null,
+    placeId: null,
   });
   const of = (venue: ListedEvent['venue']) =>
     listEventOf({ venue, milestones: [] } as unknown as ListedEvent);

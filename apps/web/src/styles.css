@@ -364,7 +364,9 @@ span {
     grid-template-rows: 1fr;
   }
 
+  /* Positioned, so the page's hidden live regions stay inside the card's scroll and the window never scrolls beside it (sc-157847). */
   .shell-content.is-card {
+    position: relative;
     box-sizing: border-box;
     height: calc(100vh - 2 * var(--spaceMd));
     margin: var(--spaceMd) var(--spaceMd) var(--spaceMd) 0;
@@ -864,7 +866,7 @@ span {
 
   .shell-sidebar .org-switcher {
     flex: 1;
-    min-width: 0;
+    min-width: var(--sizeHit);
   }
 
   .shell-menu-button {
@@ -889,7 +891,7 @@ span {
   height: 16px;
 }
 
-/* Today, Events and Calendar fill the window under the bar, their bell in their own top and no card frame (sc-57468); their parts are `components/phoneFit.css`. */
+/* Today, Events, Calendar and Enquiries (sc-42749) fill the window under the bar, their bell in their own top and no card frame (sc-57468); their parts are `components/phoneFit.css`. */
 @media (width <= 40rem) {
   .shell.fits-phone .shell-sidebar {
     grid-column: 1 / -1;
@@ -992,6 +994,44 @@ span {
   border-top: var(--borderDivider);
   font: var(--typeSmall);
   color: var(--colorInkSecondary);
+}
+
+.auth-footer-links {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceXl);
+}
+
+.link-button.auth-footer-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--space3xl);
+  font: var(--typeSmall);
+  color: var(--colorInkSecondary);
+}
+
+/* The copyright on its own line, then Terms, Privacy and the language, each 44 high for a thumb (sc-150305). */
+@media (width <= 40rem) {
+  .auth-footer {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--spaceXxs);
+    padding: var(--spaceLg) var(--spaceXl) var(--spaceXl);
+  }
+
+  .auth-footer-links {
+    flex-wrap: wrap;
+    column-gap: var(--spaceXl);
+  }
+
+  .link-button.auth-footer-link,
+  .auth-footer .language-menu-button {
+    min-height: var(--sizeHit);
+  }
+
+  .auth-footer .language-menu {
+    margin-left: auto;
+  }
 }
 
 .back-control {
@@ -2402,7 +2442,8 @@ span {
   margin-bottom: var(--space3xl);
 }
 
-[data-notice-landing] {
+[data-notice-landing],
+[data-control-landing] {
   scroll-margin-block: var(--spaceLg);
 }
 
@@ -3269,8 +3310,7 @@ span {
   text-align: right;
 }
 
-.tz-option-active,
-.tz-option:hover {
+.tz-option-active {
   background: var(--colorInset);
 }
 
@@ -4792,7 +4832,7 @@ button.members-row {
     'title title'
     'note note'
     'action action';
-  grid-template-columns: 1fr auto;
+  grid-template-columns: 1fr fit-content(50%);
   gap: var(--spaceXxs) var(--spaceMd);
   padding-block: var(--spaceMd);
   border-bottom: 1px solid var(--colorBorder);
@@ -4804,6 +4844,15 @@ button.members-row {
 
 .timeline-row p {
   margin: 0;
+}
+
+/* Beside the assistant panel the card is about 210 px wide (sc-161863): a word breaks only when it alone is wider than its column, and the tags take at most half the row, so the date never shrinks to a letter a line. */
+.timeline-when,
+.timeline-when span,
+.timeline-title,
+.timeline-note,
+.timeline-marks > .pill-quiet {
+  overflow-wrap: break-word;
 }
 
 .timeline-when {
@@ -4836,8 +4885,19 @@ button.members-row {
   display: flex;
   flex-wrap: wrap;
   grid-area: marks;
-  justify-content: flex-end;
+  place-content: flex-start flex-end;
+  align-items: flex-start;
   gap: var(--spaceXs);
+}
+
+.timeline-marks > .pill-quiet {
+  flex: 0 1 auto;
+  min-width: 0;
+  height: auto;
+  min-height: var(--sizePill);
+  padding-block: var(--spaceXxs);
+  font: var(--typePillWrapped);
+  white-space: normal;
 }
 
 .timeline-row-passed .timeline-when,

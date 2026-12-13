@@ -63,14 +63,24 @@ export function DrawnGlyph({ name, size = 22 }: { name: DrawnName; size?: number
 export function StatusLine({
   kind,
   alert = false,
+  id,
+  inLiveRegion = false,
   children,
 }: {
   kind: 'waiting' | 'refused' | 'ended';
   alert?: boolean;
+  /** For a control's `aria-describedby`. */
+  id?: string;
+  /** Inside a live region of its own, it takes no role, so it is not announced twice. */
+  inLiveRegion?: boolean;
   children: ReactNode;
 }) {
   return (
-    <p className={`dc-status is-${kind}`} role={alert ? 'alert' : 'status'}>
+    <p
+      id={id}
+      className={`dc-status is-${kind}`}
+      role={inLiveRegion ? undefined : alert ? 'alert' : 'status'}
+    >
       {kind === 'refused' ? (
         <Glyph name="alert" size={16} weight={2.2} />
       ) : (
@@ -103,6 +113,16 @@ export function NoTag({ word }: { word: string }) {
       </span>
       {word}
     </span>
+  );
+}
+
+/** Work under way in the background, where the actions stand until it ends. */
+export function Turning({ words }: { words: string }) {
+  return (
+    <p className="dc-turning" role="status">
+      <span className="pending-spinner desk-turning" aria-hidden="true" />
+      {words}
+    </p>
   );
 }
 

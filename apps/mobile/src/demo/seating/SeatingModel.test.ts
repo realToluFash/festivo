@@ -1,9 +1,19 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
-import { type Action, reduce, tight, readRoom } from './SeatingActs.ts';
+import { type Action, LIST_EMPTY, reduce, tight, readRoom } from './SeatingActs.ts';
 import {
+  CARD_GAP,
+  CARD_ROOM,
+  CARD_ROOM_TOP,
   CHAIR_HIT,
+  cardPillTop,
+  cardRingReach,
   CHAIR_R,
+  PILL_W,
+  cardPillLeft,
   HANDLE_HIT,
   bounds,
   cardNames,
@@ -14,6 +24,7 @@ import {
   wordsBox,
   PAD_UNDER_TOOLS,
   chairPoints,
+  chairTarget,
   chairSides,
   handlePoints,
   handleReach,
@@ -33,23 +44,52 @@ import {
   reachOf,
   sideFrom,
   turn,
+  CARD_DRAWING_H,
+  CARD_DRAWING_W,
+  CARD_W,
+  PILL_H,
+  PILL_STEP,
+  cardScale,
+  chairPillAt,
   wordsAt,
   nameAt,
   ringAbout,
   litAbout,
   roomWords,
+  drawnBodies,
+  lettersBox,
+  platedNames,
+  plateLabels,
   wordsApart,
+  ROOM_RING_STEP,
+  clearStack,
+  ringPills,
+  stackPlaces,
+  ringAt,
+  outWords,
+  ringOut,
+  stackOn,
+  tipPlace,
+  tipArea,
 } from './SeatingGeometry.ts';
 import {
   SEATING_STATES,
   type Seating,
+  type Choice,
   accName,
+  addBarShown,
+  cardMarks,
   chairChosenWords,
+  chairMarks,
+  onChair,
   choicesOn,
+  ringsOf,
+  editable,
   freeCount,
   handlesLive,
   itemOf,
   isTable,
+  litNow,
   listed,
   noSectionLine,
   sectionDeleteLine,
@@ -66,13 +106,20 @@ import {
   withSpace,
   ofWords,
   partyOf,
+  groupCounts,
+  trayShown,
   seatedId,
+  seatOf,
   swapLine,
+  namedOn,
+  sheetPaper,
 } from './SeatingModel.ts';
-import { COMING, ROOM } from './SeatingSample.ts';
+import { ANA, COMING, PRIYA, ROOM, SADE } from './SeatingSample.ts';
 import { blank, startOf } from './SeatingStart.ts';
 import { SEATING_BOARDS } from './SeatingBoards.ts';
 import { W, say } from './SeatingWords.ts';
+import { tokens } from '../../theme/tokens.ts';
+import { LABEL_LINE, wholeLineHeight } from '../../layout/textSize.ts';
 
 const run = (m: Seating, ...actions: Action[]) => actions.reduce(reduce, m);
 const moved = (m: Seating, id: string, change: Partial<Seating['items'][number]>): Seating => ({
@@ -89,7 +136,7 @@ const item = (m: Seating, id: string) => {
 
 describe('the states', () => {
   it('are seating-a-spec §6’s, by the names both demos use', () => {
-    expect(SEATING_STATES).toHaveLength(115);
+    expect(SEATING_STATES).toHaveLength(168);
     expect(new Set(SEATING_STATES).size).toBe(SEATING_STATES.length);
     expect(SEATING_STATES.slice(0, 5)).toEqual([
       'plan',
@@ -98,11 +145,14 @@ describe('the states', () => {
       'startRange',
       'newPlan',
     ]);
-    expect(SEATING_STATES.slice(-4)).toEqual([
-      'printOffline',
-      'refresh',
+    expect(SEATING_STATES.slice(-7)).toEqual([
       'guestSeat',
       'guestNoSeat',
+      'guestCanView',
+      'changePlan',
+      'changePlanNear',
+      'changeTables',
+      'changeList',
     ]);
     expect(seatingStateOf('corner')).toBe('corner');
     expect(seatingStateOf('Corner')).toBeNull();
@@ -249,11 +299,11 @@ describe('the iPad room’s words below 50% (sc-31783)', () => {
   const t7 = upright.items.find((it) => it.id === 't7');
   const t9 = upright.items.find((it) => it.id === 't9');
   const marksOf = (m: Seating) => {
-    const marks: Record<string, { ring?: true; lit?: true }> = {};
-    const add = (id: string, mark: { ring?: true; lit?: true }) =>
+    const marks: Record<string, { rings?: readonly Choice[]; lit?: true }> = {};
+    const add = (id: string, mark: { rings?: readonly Choice[]; lit?: true }) =>
       (marks[id] = { ...marks[id], ...mark });
     [...m.lit, ...(m.chosen == null ? [] : [m.chosen])].forEach((id) => add(id, { lit: true }));
-    Object.keys(m.rings).forEach((id) => choicesOn(m, id).length > 0 && add(id, { ring: true }));
+    Object.keys(m.rings).forEach((id) => add(id, { rings: choicesOn(m, id) }));
     return marks;
   };
   const says = (m: Seating, s: number) =>
@@ -265,26 +315,166 @@ describe('the iPad room’s words below 50% (sc-31783)', () => {
     UPRIGHT.forEach((s) => expect(says(m, s), `at ${pct(s)}%`).toBe('all'));
   });
 
-  it('keep the names, clear of her ring, where her ring about a lit table reaches the count above it, the 412 refusal included', () => {
+  const kept = (m: Seating, s: number, marks = marksOf(m)) => {
+    const said = roomWords(m.items, marks, { s, ox: 0, oy: 0 }, m.room, ofWords);
+    return said.says === 'all' ? null : said.words;
+  };
+  const apart = (m: Seating, s: number, marks = marksOf(m)) => {
+    const words = kept(m, s, marks) ?? [];
+    const boxes = words.flatMap((w) => {
+      const it = item(m, w.id);
+      const name = { id: w.id, box: lettersBox(w.name.x, w.name.y, it.name, 12, false) };
+      if (w.count == null) return [name];
+      const count = { id: w.id, box: lettersBox(w.count.x, w.count.y, ofWords(it), 12, false) };
+      const bar = { id: w.id, box: { x: w.count.x - 22, y: w.name.y + 10, w: 44, h: 5 } };
+      return [name, count, bar];
+    });
+    const meet = (a: { x: number; y: number; w: number; h: number }, b: typeof a) =>
+      a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+    const bodies = m.items.flatMap((it) =>
+      drawnBodies(it, { s, ox: 0, oy: 0 }).map((box) => ({ id: it.id, box })),
+    );
+    const rings = m.items.flatMap((it) => {
+      const deep = stackOn(marks[it.id]?.rings ?? [], detailOf(s)).length;
+      if (deep === 0) return [];
+      const size = ringAbout(it, s, detailOf(s), marks[it.id]?.lit === true);
+      return [ringAt(it, it.x * s, it.y * s, size, deep)];
+    });
+    const walls = { x: 0, y: 0, w: m.room.w * s, h: m.room.l * s };
+    const inWalls = (b: typeof walls) =>
+      b.x >= walls.x &&
+      b.y >= walls.y &&
+      b.x + b.w <= walls.x + walls.w &&
+      b.y + b.h <= walls.y + walls.h;
+    return (
+      wordsApart(
+        boxes.map((b) => b.box),
+        rings,
+      ) &&
+      boxes.every(
+        (a) => inWalls(a.box) && bodies.every((b) => b.id === a.id || !meet(a.box, b.box)),
+      )
+    );
+  };
+
+  it('keep each name clear of her ring where her ring about a lit table reaches the count above it, the 412 refusal included', () => {
     (['presenceBoth', 'stepRefused'] as const).forEach((state) => {
       const m = startOf(state, 'portrait');
       expect(m.chosen != null && m.rings[m.chosen] != null, state).toBe(true);
-      UPRIGHT.forEach((s) => expect(says(m, s), `${state} at ${pct(s)}%`).toBe('names'));
+      UPRIGHT.forEach((s) => {
+        const words = kept(m, s);
+        expect(words, `${state} at ${pct(s)}%`).not.toBeNull();
+        expect(words?.length, `${state} at ${pct(s)}%`).toBeGreaterThan(m.items.length / 2);
+        expect(apart(m, s), `${state} at ${pct(s)}%`).toBe(true);
+      });
     });
   });
 
-  it('keep the names alone where names and counts would meet, as the iPhone card does, and none where even those would', () => {
+  it('drop a count whose bar a colleague’s ring crosses, though its letters are clear (sc-5033)', () => {
+    const s = 0.2;
+    const t1 = item(upright, 't1');
+    const t9 = item(upright, 't9');
+    const a = { ...t1, name: 'T', x: 1000, y: 1000 };
+    const by = outWords(a, a.x * s, a.y * s, s, upright.room.l * s, 0).name.y;
+    const b = {
+      ...t9,
+      name: 'B',
+      rot: 0,
+      x: (a.x * s - 10) / s - t9.w / 2,
+      y: (by + 8) / s - t9.l / 2,
+    };
+    const room: Seating = { ...upright, items: [a, b] };
+    const chose = startOf('presenceChose', 'portrait');
+    const priya = Object.keys(chose.rings).flatMap((id) => choicesOn(chose, id))[0];
+    if (priya == null) throw new Error('sample');
+    const marks = { [b.id]: { rings: [priya] } };
+    const said = roomWords(room.items, marks, { s, ox: 0, oy: 0 }, room.room, ofWords);
+    expect(said.says).toBe('some');
+    const words = said.says === 'some' ? said.words : [];
+    expect(words.find((w) => w.id === a.id)?.name).toEqual({ x: a.x * s, y: by });
+    expect(words.find((w) => w.id === a.id)?.count).toBeNull();
+    expect(apart(room, s, marks)).toBe(true);
+  });
+
+  it('drop only the words that meet, each item keeping what is clear and none on another item, down to the smallest Fit (sc-5033)', () => {
     expect(says(upright, 0.229)).toBe('all');
-    const named = roomWords(upright.items, {}, { s: 0.13, ox: 0, oy: 0 }, upright.room, ofWords);
-    expect(named).toEqual({
-      says: 'names',
-      names: cardNames(upright.items, { s: 0.13, ox: 0, oy: 0 }, upright.room),
+    [0.13, 0.1, 0.055].forEach((s) => {
+      expect(apart(upright, s, {}), `at ${pct(s)}%`).toBe(true);
     });
-    expect(says(upright, 0.055)).toBe('none');
+    expect(kept(upright, 0.13, {})?.length).toBeGreaterThan(upright.items.length / 2);
+  });
+
+  describe('in qa7’s denser room (#142490): ten round tables 3.3 m apart, a 10-seat Row A at the back wall', () => {
+    const round = upright.items.find((it) => it.kind === 'round');
+    const row = upright.items.find((it) => it.kind === 'row');
+    if (round == null || row == null) throw new Error('sample');
+    const tables = Array.from({ length: 10 }, (_, i) => ({
+      ...round,
+      id: `d${i + 1}`,
+      name: `Table ${i + 1}`,
+      x: 540 + (i % 5) * 330,
+      y: 1040 + Math.floor(i / 5) * 330,
+      sec: null,
+    }));
+    const rowA = {
+      ...row,
+      x: 1200,
+      y: 1700,
+      chairs: Array.from({ length: 10 }, (_, k) => row.chairs[k % row.chairs.length]!),
+    };
+    const dense: Seating = { ...upright, items: [...tables, rowA] };
+
+    it('names every item at the upright Fit, and the tables whose count is clear keep it', () => {
+      const words = kept(dense, 0.23, {}) ?? [];
+      expect(words.map((w) => w.id).sort()).toEqual(dense.items.map((it) => it.id).sort());
+      const counted = words.filter((w) => w.count != null).map((w) => w.id);
+      expect(counted).toEqual(['d6', 'd7', 'd8', 'd9', 'd10']);
+      expect(apart(dense, 0.23, {})).toBe(true);
+    });
+
+    it('still names the room at a smaller Fit, no name over another item', () => {
+      [0.2, 0.17, 0.14].forEach((at) => {
+        expect(kept(dense, at, {})?.length, `at ${pct(at)}%`).toBeGreaterThan(
+          dense.items.length / 2,
+        );
+        expect(apart(dense, at, {}), `at ${pct(at)}%`).toBe(true);
+      });
+    });
   });
 
   it('say everything from 50%, where the room draws its chairs', () => {
     expect(says(startOf('presenceBoth', 'portrait'), 0.25)).toBe('all');
+  });
+
+  it('put a ringed table’s name below its ring from 50%, and draw a neighbour’s name its ring meets on white', () => {
+    const at52 = 0.26;
+    const chose = startOf('presenceChoseFit', 'portrait');
+    const t7c = item(chose, 't7');
+    const ring = ringAbout(t7c, at52, detailOf(at52), false);
+    const y = nameAt(t7c, t7c.y * at52, at52, chose.room.l * at52, ring.hy);
+    expect(y - 10, 'letters start past the ring').toBeGreaterThan(t7c.y * at52 + ring.hy);
+    const view = { s: at52, ox: 0, oy: 0 };
+    expect([...platedNames(chose.items, marksOf(chose), view, chose.room)]).toEqual([]);
+    const both = startOf('presenceBothFit', 'portrait');
+    expect([...platedNames(both.items, marksOf(both), view, both.room)]).toEqual(['t2']);
+    expect([...platedNames(both.items, marksOf(both), { ...view, s: 0.229 }, both.room)]).toEqual(
+      [],
+    );
+  });
+
+  it('plate only the name of a table a ring meets, and draw the room’s words with that plate', () => {
+    const both = startOf('presenceBothFit', 'portrait');
+    const labels = ['t2.name', 't2.seats', 't7.name'].map(
+      (key): { key: string; plate?: boolean } => ({ key }),
+    );
+    plateLabels(
+      labels,
+      platedNames(both.items, marksOf(both), { s: 0.26, ox: 0, oy: 0 }, both.room),
+    );
+    expect(labels.filter((l) => l.plate === true).map((l) => l.key)).toEqual(['t2.name']);
+    const room = readFileSync(join(__dirname, 'SeatingRoom.tsx'), 'utf8');
+    expect(room).toContain('plateLabels(labels, platedNames(items, looks, v, m.room))');
+    expect(room).toContain('label.plate === true && styles.plate]');
   });
 
   it('go round the table alone below 50%, where its chairs are not drawn, and round its chairs from 50%', () => {
@@ -529,6 +719,18 @@ describe('seating a party', () => {
     expect(undone.bar).toEqual({ kind: 'white', words: 'Undone. Everything is back as it was.' });
   });
 
+  it('lights every place the party fits at whole while picked, and lets them go on Cancel (sc-145124)', () => {
+    const fits = pad.items.filter((it) => free(it) >= 2).map((it) => it.id);
+    expect(fits.length).toBeGreaterThan(0);
+    expect(fits.length).toBeLessThan(pad.items.length);
+    expect(litNow(kwame)).toEqual(fits);
+    expect(litNow(run(kwame, { type: 'cancelPick' }))).toEqual([]);
+    const room = readFileSync(join(__dirname, 'SeatingRoom.tsx'), 'utf8');
+    expect(room).toContain('litNow(m).forEach((id) => add(id, { lit: true }));');
+    const views = readFileSync(join(__dirname, 'SeatingViews.tsx'), 'utf8');
+    expect(views).toContain('const lit = litNow(m);');
+  });
+
   it('never twice: a full table is refused and nothing changes', () => {
     const m = run(pad, { type: 'pick', id: 'lucia' }, { type: 'tapItem', id: 't1' });
     expect(m.bar?.words).toBe('Table 1 is full. Pick another table, or move someone off it first.');
@@ -621,6 +823,62 @@ describe('seating a party', () => {
     expect(startOf('everyoneSeated', 'landscape').tray).toEqual([]);
     expect(startOf('everyoneSeated', 'phone').tray).toEqual([]);
     expect(nobodyComing(startOf('everyoneSeated', 'phone'))).toBe(false);
+  });
+
+  it('with everyone coming seated, Also show lists the undecided, and one can be seated (sc-5033, 12 Dec)', () => {
+    const seated = startOf('everyoneSeated', 'landscape');
+    expect(trayShown(seated)).toEqual([]);
+    const on = run(seated, { type: 'notYet' });
+    expect(trayShown(on).map((p) => p.id)).toEqual(['hugo', 'nadia']);
+    expect(groupCounts(on)).toEqual([
+      { group: 'Work', n: 1 },
+      { group: 'Friends', n: 2 },
+    ]);
+    const picked = run(on, { type: 'pick', id: 'hugo' });
+    expect(picked.picked).toBe('hugo');
+    const table = picked.items.find((it) => isTable(it) && free(it) >= 1);
+    if (table == null) throw new Error('no free seat');
+    const hugo = run(picked, { type: 'seatAt', id: table.id });
+    expect(seatOf(hugo, 'Hugo Lambert')?.item).toBe(table.id);
+    expect(hugo.notYet.map((p) => p.id)).toEqual(['nadia']);
+    expect(trayShown(hugo).map((p) => p.id)).toEqual(['nadia']);
+    expect(run(hugo, { type: 'undo' }).notYet.map((p) => p.id)).toEqual(['hugo', 'nadia']);
+  });
+
+  it('a seated undecided guest counts as neither seated nor coming, and No seat lists them as undecided (sc-4016)', () => {
+    const seatHugo = (m: Seating) => {
+      const picked = run(m, { type: 'notYet' }, { type: 'pick', id: 'hugo' });
+      const table = picked.items.find((it) => isTable(it) && free(it) >= 1);
+      if (table == null) throw new Error('no free seat');
+      return run(picked, { type: 'seatAt', id: table.id });
+    };
+    const seated = startOf('everyoneSeated', 'phone');
+    const hugo = seatHugo(seated);
+    expect(seatedCount(hugo.items)).toBe(seatedCount(seated.items));
+    expect(summaryLine(hugo, COMING)).toBe('13 tables · 96 of 96 seated · 23 seats free');
+
+    const none = seatHugo(startOf('nobodyComing', 'landscape'));
+    expect(nobodyComing(run(none, { type: 'notYet' }))).toBe(true);
+    expect(summaryLine(none, 0)).toBe(
+      say.summary(tableCount(none.items), 0, 0, freeCount(none.items)),
+    );
+
+    const at = seatOf(hugo, 'Hugo Lambert');
+    if (at == null) throw new Error('Hugo has no seat');
+    const back = run(hugo, { type: 'unseat', id: at.item, chair: at.chair });
+    expect(back.tray).toEqual([]);
+    expect(back.notYet.map((p) => [p.lead, p.reply])).toEqual([
+      ['Nadia Rahman', 'No reply'],
+      ['Hugo Lambert', 'Not sure yet'],
+    ]);
+  });
+
+  it('Also show off lets go of an undecided pick, and hides them from a pick', () => {
+    const picked = run(pad, { type: 'notYet' }, { type: 'pick', id: 'nadia' });
+    expect(picked.picked).toBe('nadia');
+    const off = run(picked, { type: 'notYet' });
+    expect(off.picked).toBeNull();
+    expect(run(off, { type: 'pick', id: 'nadia' }).picked).toBeNull();
   });
 
   it('nobody coming yet empties the tray and every chair', () => {
@@ -891,6 +1149,14 @@ describe('adding, placing and deleting', () => {
     expect(item(field, 'top').rot).toBe(0);
   });
 
+  it('clears a refused resize from the screen once a move saves', () => {
+    const refused = run(pad, { type: 'resized', id: 't5', d: 100000 });
+    expect(refused.bar?.kind).toBe('amber');
+    const saved = run(refused, { type: 'moved', id: 't5', at: { x: 3000, y: 3000 } });
+    expect(saved.save).toBe('saving');
+    expect(saved.bar).toBeNull();
+  });
+
   it('deletes a table and sends its guests back to Without a seat', () => {
     const m = run(startOf('deleteTable', 'landscape'), { type: 'confirm' });
     expect(itemOf(m, 't4')).toBeNull();
@@ -1113,6 +1379,280 @@ describe('print', () => {
       run(startOf('printOffline', 'phone'), { type: 'printDoc', doc: 'Floor plan' }).preparing,
     ).toBeNull();
   });
+
+  it('opens on the organisation’s country’s paper, never the phone’s language (sc-127585)', () => {
+    expect([startOf('print', 'phone').country, startOf('print', 'phone').paper]).toEqual([
+      'GB',
+      'A4',
+    ]);
+    expect(startOf('printLetter', 'portrait').paper).toBe('Letter');
+    expect(['US', 'ca', 'PH', 'GB', 'NG', 'FR', 'BR', 'XX'].map(sheetPaper)).toEqual([
+      'Letter',
+      'Letter',
+      'Letter',
+      'A4',
+      'A4',
+      'A4',
+      'A4',
+      'A4',
+    ]);
+    expect(say.usualPaper(W.letter, 'Ire Events', 'United States')).toBe(
+      'US Letter is the usual size where Ire Events is based (United States).',
+    );
+  });
+
+  it('makes the Floor plan as an image too, and tries the same file again (sc-5034)', () => {
+    const png = run(startOf('print', 'landscape'), {
+      type: 'printDoc',
+      doc: 'Floor plan',
+      as: 'png',
+    });
+    expect([png.preparing, png.printAs]).toEqual(['Floor plan', 'png']);
+    expect(startOf('printImage', 'phone').printAs).toBe('png');
+    const pdf = run(startOf('print', 'landscape'), { type: 'printDoc', doc: 'Who sits where' });
+    expect([pdf.preparing, pdf.printAs]).toEqual(['Who sits where', 'pdf']);
+  });
+});
+
+describe('offline, then back (sc-5034)', () => {
+  it.each(['phone', 'portrait', 'landscape'] as const)(
+    'on the %s, the banner goes and the plan refreshes once the connection is back',
+    (layout) => {
+      const off = startOf('backOnline', layout);
+      expect([off.offline, off.comingBack, editable(off)]).toEqual([true, true, false]);
+      const on = run(off, { type: 'online' });
+      expect([on.offline, on.comingBack, on.refreshing, editable(on)]).toEqual([
+        false,
+        false,
+        true,
+        true,
+      ]);
+      expect(on.bar?.words).not.toBe(W.changesNeedConnection);
+      expect(run(on, { type: 'refreshed' }).refreshing).toBe(false);
+    },
+  );
+
+  it('stays offline where the connection does not come back on its own', () => {
+    expect(startOf('offline', 'phone').comingBack).toBe(false);
+  });
+});
+
+describe('offline with a form open on a tablet (sc-5034, #154413, #154509)', () => {
+  it.each(['portrait', 'landscape'] as const)(
+    'on the %s, a dropped connection leaves Add a section open with what was typed',
+    (layout) => {
+      const m = startOf('offlineSectionDrops', layout);
+      expect([m.offline, m.goingOff, m.arrange, m.sectionForm.name]).toEqual([
+        false,
+        true,
+        'sectionAdd',
+        'Window si',
+      ]);
+      const off = run(m, { type: 'offline' });
+      expect([off.offline, off.goingOff, off.arrange, off.sectionForm.name]).toEqual([
+        true,
+        false,
+        'sectionAdd',
+        'Window si',
+      ]);
+      expect(off.bar?.words).toBe(W.changesNeedConnection);
+      const tried = run(off, { type: 'sectionName', name: 'Window side' }, { type: 'sectionAdd' });
+      expect([tried.sectionForm.name, tried.sections]).toEqual(['Window si', off.sections]);
+      expect(run(off, { type: 'arrange', shows: 'room' }).arrange).toBe('room');
+    },
+  );
+
+  it('keeps the half-typed name when the connection is back, and adds it only when asked', () => {
+    const back = run(startOf('offlineSectionBack', 'landscape'), { type: 'online' });
+    expect([back.offline, back.arrange, back.sectionForm.name]).toEqual([
+      false,
+      'sectionAdd',
+      'Window si',
+    ]);
+    expect(back.sections).toEqual(startOf('plan', 'landscape').sections);
+    const added = run(back, { type: 'sectionName', name: 'Window side' }, { type: 'sectionAdd' });
+    expect(added.sections.map((s) => s.name)).toContain('Window side');
+  });
+
+  it('applies nothing in Room settings, a section or the ask, and keeps them open', () => {
+    const room = startOf('offlineRoom', 'landscape');
+    expect([room.arrange, room.roomDraft.width]).toEqual(['roomSettings', '26']);
+    const left = run(room, { type: 'roomApply' });
+    expect([left.room, left.roomDraft.width]).toEqual([room.room, '26']);
+    const edit = startOf('offlineSectionEdit', 'portrait');
+    expect(run(edit, { type: 'sectionColour', colour: 'Blue' }).sectionForm).toEqual(
+      edit.sectionForm,
+    );
+    const ask = startOf('offlineDeletePlan', 'landscape');
+    const confirmed = run(ask, { type: 'confirm' });
+    expect([confirmed.ask, confirmed.items]).toEqual([{ kind: 'deletePlan' }, ask.items]);
+  });
+
+  it.each([
+    ['Enter', { type: 'apply', key: 'Name' }],
+    ['tapping the floor', { type: 'tapFloor', at: { x: 10, y: 10 } }],
+  ] as const)('saves no half-typed table field on %s after the drop', (_, leave) => {
+    const typed = run(
+      startOf('offlineSectionDrops', 'landscape'),
+      { type: 'tapItem', id: 't4' },
+      { type: 'draft', key: 'Name', text: 'Renamed' },
+      { type: 'offline' },
+    );
+    const left = run(typed, leave);
+    expect([left.offline, left.save, item(left, 't4').name]).toEqual([true, typed.save, 'Table 4']);
+    expect(left.fields.errors).toEqual({});
+  });
+
+  const section = startOf('offlineSectionDrops', 'landscape').sections[1]?.name ?? '';
+  const emptyAt4 = item(startOf('offlineSectionDrops', 'landscape'), 't4').chairs.findIndex(
+    (c) => c.state === 'empty',
+  );
+  it("closes Add table's menu at the drop", () => {
+    const open = run(startOf('offlineSectionDrops', 'landscape'), {
+      type: 'pop',
+      pop: { kind: 'addMenu' },
+    });
+    expect(run(open, { type: 'offline' }).pop).toBeNull();
+  });
+
+  it.each([
+    [
+      "Add table's menu, then a round table",
+      [{ type: 'pop', pop: { kind: 'addMenu' } }],
+      { type: 'startPlacing', kind: 'round' },
+    ],
+    [
+      'placing a round table, then the floor',
+      [{ type: 'startPlacing', kind: 'round' }],
+      { type: 'tapFloor', at: { x: 300, y: 300 } },
+    ],
+    [
+      'a Section picked from its list',
+      [
+        { type: 'tapItem', id: 't4' },
+        { type: 'pop', pop: { kind: 'select', field: 'Section' } },
+      ],
+      { type: 'choose', field: 'Section', value: section },
+    ],
+    [
+      'Kwame, then Table 8',
+      [
+        { type: 'tab', tab: 'Seat' },
+        { type: 'pick', id: 'kwame' },
+      ],
+      { type: 'tapItem', id: 't8' },
+    ],
+    [
+      'Kwame, then a chair at Table 8',
+      [
+        { type: 'tab', tab: 'Seat' },
+        { type: 'pick', id: 'kwame' },
+      ],
+      { type: 'tapChair', id: 't8', chair: 5 },
+    ],
+    ['Lucia, then a swap', [{ type: 'pick', id: 'lucia' }], { type: 'swapDo', id: 't4', chair: 2 }],
+    [
+      'Undo of a seat',
+      [
+        { type: 'pick', id: 'kwame' },
+        { type: 'seatAt', id: 't8' },
+      ],
+      { type: 'undo' },
+    ],
+    [
+      'a drag',
+      [{ type: 'tapItem', id: 't5' }],
+      { type: 'moved', id: 't5', at: { x: 900, y: 900 } },
+    ],
+    ['a resize', [{ type: 'tapItem', id: 't5' }], { type: 'resized', id: 't5', d: 200 }],
+    ['a turn', [{ type: 'tapItem', id: 't5' }], { type: 'turned', id: 't5', rot: 45 }],
+    ['Duplicate', [{ type: 'tapItem', id: 't1' }], { type: 'duplicate' }],
+    [
+      'marking a chair',
+      [{ type: 'tapItem', id: 't4' }],
+      { type: 'mark', id: 't4', chair: emptyAt4 },
+    ],
+    ['taking a guest out', [], { type: 'unseat', id: 't8', chair: 1 }],
+    ['moving a guest', [], { type: 'moveTo', id: 't8', chair: 1, to: 't10' }],
+  ] as const satisfies readonly (readonly [string, readonly Action[], Action])[])(
+    'changes nothing on the plan for %s after the drop',
+    (_, before, after) => {
+      const off = run(startOf('offlineSectionDrops', 'landscape'), ...before, { type: 'offline' });
+      const left = run(off, after);
+      expect([left.offline, left.save, left.placing]).toEqual([true, off.save, null]);
+      expect([left.items, left.tray, left.room, left.sections]).toEqual([
+        off.items,
+        off.tray,
+        off.room,
+        off.sections,
+      ]);
+    },
+  );
+
+  it('cannot start a plan offline, and keeps what the Start form holds', () => {
+    const none = startOf('offlineNoPlan', 'landscape');
+    expect([none.load, none.offline]).toEqual(['noPlan', true]);
+    expect(run(none, { type: 'openStart' }).load).toBe('noPlan');
+    const start = startOf('offlineStart', 'portrait');
+    const tried = run(
+      start,
+      { type: 'startDraft', key: 'length', text: '18' },
+      { type: 'startPlan' },
+    );
+    expect([tried.load, tried.start.width, tried.start.length]).toEqual(['start', '24', '']);
+    expect(startOf('offlineNoPlan', 'phone').load).toBe('noPlan');
+  });
+});
+
+describe('a colleague’s change lands live (sc-5034, pm 8 Dec)', () => {
+  it.each(['portrait', 'landscape'] as const)(
+    'on the %s List, the open row stays open through a change to another table',
+    (layout) => {
+      const m = startOf('liveListOpen', layout);
+      expect([m.view, m.listOpen, m.incoming == null]).toEqual(['List', 't4', false]);
+      const out = run(m, { type: 'arrive' });
+      expect([out.listOpen, out.incoming]).toEqual(['t4', null]);
+      expect(out.items).not.toEqual(m.items);
+      expect(out.tray.some((p) => p.id === 'kwame')).toBe(false);
+    },
+  );
+
+  it.each(['portrait', 'landscape'] as const)(
+    'on the %s List, a change that takes the open row off its tab closes it',
+    (layout) => {
+      const m = startOf('liveListLeaves', layout);
+      expect([m.listTab, m.listOpen]).toEqual(['With space', 't6']);
+      const out = run(m, { type: 'arrive' });
+      expect(listed(out.items, out.listTab).some((it) => it.id === 't6')).toBe(false);
+      expect([out.listOpen, out.listFocus?.to == null]).toEqual([null, false]);
+    },
+  );
+
+  it('lands nothing while offline', () => {
+    const m = startOf('liveListOpen', 'landscape');
+    expect(run({ ...m, offline: true }, { type: 'arrive' }).items).toBe(m.items);
+  });
+
+  it('lands on top of a seat you made before it, and on the plan your Undo returns to', () => {
+    const m = startOf('liveListOpen', 'landscape');
+    const mine = run(m, { type: 'pick', id: 'tomas' }, { type: 'seatAt', id: 't4' });
+    expect(mine.tray.some((p) => p.id === 'tomas')).toBe(false);
+    const out = run(mine, { type: 'arrive' });
+    expect(out.tray.some((p) => p.id === 'tomas')).toBe(false);
+    expect(out.tray.some((p) => p.id === 'kwame')).toBe(false);
+    expect(out.undo?.tray.some((p) => p.id === 'kwame')).toBe(false);
+    expect(out.undo?.tray.some((p) => p.id === 'tomas')).toBe(true);
+    const undone = run(out, { type: 'undo' });
+    expect(undone.tray.some((p) => p.id === 'tomas')).toBe(true);
+    expect(undone.tray.some((p) => p.id === 'kwame')).toBe(false);
+  });
+
+  it('keeps your pick of someone else, and drops a pick of the party they seated', () => {
+    const m = startOf('liveListOpen', 'landscape');
+    expect(run(m, { type: 'pick', id: 'amaka' }, { type: 'arrive' }).picked).toBe('amaka');
+    const theirs = run(m, { type: 'pick', id: 'kwame' }, { type: 'arrive' });
+    expect([theirs.picked, theirs.bar]).toEqual([null, null]);
+  });
 });
 
 describe('free seats', () => {
@@ -1313,6 +1853,50 @@ describe('a colleague’s choice on Tables and the List (sc-60717)', () => {
     }
   });
 
+  it('ring four of five colleagues on Table 9 and count the fifth, the screen reader naming each', () => {
+    for (const layout of ['landscape', 'portrait'] as const) {
+      const m = startOf('presenceFiveTables', layout);
+      expect(m.view).toBe('Tables');
+      const nine = cardMarks(choicesOn(m, 't9'));
+      expect(nine.rings.map((one) => one.who.name)).toEqual([
+        'Priya Shah',
+        'Ana Souza',
+        'Julien Moreau',
+        'Tom Baker',
+      ]);
+      expect(nine.more).toBe(1);
+      expect(accName(m, item(m, 't9'))).toMatch(
+        /, chosen by Priya Shah, Ana Souza, Julien Moreau, Tom Baker and Ngozi Eze$/u,
+      );
+      for (const id of ['t6', 't10']) {
+        const four = cardMarks(choicesOn(m, id));
+        expect([four.rings.length, four.more]).toEqual([4, 0]);
+      }
+    }
+  });
+
+  it('count seven as four rings and +3, and give the fifth a ring when one of the first four clears', () => {
+    const m = startOf('presenceFiveTables', 'landscape');
+    const five = choicesOn(m, 't9');
+    const seven = [...five, ...choicesOn(m, 't10').slice(0, 2)];
+    expect(cardMarks(seven).more).toBe(3);
+    const cleared = cardMarks(five.filter((one) => one.who.name !== 'Ana Souza'));
+    expect(cleared.rings.map((one) => one.who.name)).toEqual([
+      'Priya Shah',
+      'Julien Moreau',
+      'Tom Baker',
+      'Ngozi Eze',
+    ]);
+    expect(cleared.more).toBe(0);
+  });
+
+  it('keep two full cards’ rings and pills apart, side by side and row above row', () => {
+    const fourth = cardRingReach(3);
+    expect(2 * fourth).toBeLessThan(2 * CARD_ROOM + CARD_GAP);
+    const pillsAbove = -cardPillTop(3);
+    expect(fourth + pillsAbove).toBeLessThan(CARD_ROOM + CARD_ROOM_TOP + CARD_GAP);
+  });
+
   it('keep each colleague in the order they chose it', () => {
     const m = startOf('presenceTwoTables', 'landscape');
     expect(names(m, 't7')).toEqual(['Priya Shah', 'Ana Souza']);
@@ -1405,6 +1989,229 @@ describe('the List (sc-4016)', () => {
   });
 });
 
+describe('the iPad List’s rows open in place (sc-138425)', () => {
+  const list = { ...startOf('seat', 'landscape'), view: 'List' as const, listTab: 'All' as const };
+
+  it('opens one row at a time, and a second tap closes it', () => {
+    const one = run(list, { type: 'listOpen', id: 't4' });
+    expect(one.listOpen).toBe('t4');
+    expect(run(one, { type: 'listOpen', id: 't8' }).listOpen).toBe('t8');
+    expect(run(one, { type: 'listOpen', id: 't4' }).listOpen).toBeNull();
+    expect([one.items, one.chosen, one.lit, one.sheet]).toEqual([list.items, null, [], null]);
+  });
+
+  it('opens every new state both ways up, on List', () => {
+    for (const layout of ['landscape', 'portrait'] as const)
+      for (const state of ['listSwap', 'listChair', 'listRefused', 'listReadOnly'] as const) {
+        const m = startOf(state, layout);
+        expect([m.view, m.listOpen], `${state} ${layout}`).toEqual(['List', 't4']);
+      }
+  });
+
+  it('chooses a chair with nobody picked, and a second tap lets it go', () => {
+    const open = run(list, { type: 'listOpen', id: 't4' });
+    const chair = run(open, { type: 'sheetChair', chair: 1 });
+    expect(chair.chair).toBe(1);
+    expect(run(chair, { type: 'sheetChair', chair: 1 }).chair).toBeNull();
+    expect(run(chair, { type: 'listOpen', id: 't8' }).chair).toBeNull();
+  });
+
+  it('unseats a chair and keeps the row open, with Undo', () => {
+    const m = startOf('listChair', 'landscape');
+    const who = item(m, 't4').chairs[1]?.who;
+    const out = run(m, { type: 'unseat', id: 't4', chair: 1 });
+    expect(item(out, 't4').chairs[1]?.state).toBe('empty');
+    expect(out.listOpen).toBe('t4');
+    expect(out.bar?.undo).toBe(true);
+    expect(out.tray.some((p) => p.lead === who)).toBe(true);
+    expect(run(out, { type: 'undo' }).items).toEqual(m.items);
+  });
+
+  it('moves a chair’s guest to another table and keeps the row open', () => {
+    const m = startOf('listChair', 'landscape');
+    const to = withSpace(m.items).find((t) => t.id !== 't4')!;
+    const out = run(
+      m,
+      { type: 'sheet', sheet: { kind: 'move', id: 't4', chair: 1 } },
+      { type: 'moveTo', id: 't4', chair: 1, to: to.id },
+    );
+    expect(item(out, 't4').chairs[1]?.state).toBe('empty');
+    expect(out.listOpen).toBe('t4');
+    expect(out.bar?.undo).toBe(true);
+  });
+
+  it('closes Move to… with no choice to the row still open and the chair still chosen', () => {
+    const m = startOf('listChair', 'landscape');
+    const out = run(
+      m,
+      { type: 'sheet', sheet: { kind: 'move', id: 't4', chair: 1 } },
+      { type: 'sheet', sheet: null },
+    );
+    expect([out.sheet, out.listOpen, out.chair, out.items]).toEqual([null, 't4', 1, m.items]);
+  });
+
+  it('says where a picked guest a colleague seated is, keeping them picked on their own chair', () => {
+    for (const [state, layout, lead] of [
+      ['raceSeated', 'landscape', 'Lucía Ortega'],
+      ['listRaceSeated', 'portrait', 'Lucía Ortega'],
+      ['raceSeated', 'phone', 'Joaquín Ruiz'],
+    ] as const) {
+      const m = startOf(state, layout);
+      const t8 = item(m, 't8');
+      const chair = t8.chairs.findIndex((c) => c.who === lead);
+      expect(m.bar?.words).toBe(say.raceSeated(lead, t8.name));
+      expect(m.picked).toBe(`seat:t8:${chair}`);
+      expect(m.tray.some((p) => p.lead === lead)).toBe(false);
+      expect(m.undo).toBeNull();
+    }
+    const long = startOf('raceSeatedLong', 'phone');
+    expect(item(long, 't8').name).toHaveLength(40);
+    expect(long.bar?.words).toBe(say.raceSeated('Joaquín Ruiz', item(long, 't8').name));
+  });
+
+  it('refuses Mark unusable on a taken chair, saying who is there', () => {
+    const m = startOf('listRefused', 'landscape');
+    const who = item(m, 't4').chairs[1]?.who ?? '';
+    expect(m.fields.errors.chair).toBe(say.inThisSeat(who));
+    expect(m.chair).toBe(1);
+    expect(item(m, 't4').chairs[1]?.state).toBe('taken');
+  });
+
+  it('marks an empty chair unusable and back', () => {
+    const open = run(list, { type: 'listOpen', id: 't4' });
+    const empty = item(open, 't4').chairs.findIndex((c) => c.state === 'empty');
+    const out = run(
+      open,
+      { type: 'sheetChair', chair: empty },
+      { type: 'mark', id: 't4', chair: empty },
+    );
+    expect(item(out, 't4').chairs[empty]?.state).toBe('unusable');
+    const back = run(out, { type: 'mark', id: 't4', chair: empty });
+    expect(item(back, 't4').chairs[empty]?.state).toBe('empty');
+    expect(back.listOpen).toBe('t4');
+  });
+
+  it('asks before a Swap, then swaps and keeps the row open', () => {
+    const m = startOf('listSwap', 'landscape');
+    const taken = item(m, 't4').chairs.findIndex((c) => c.state === 'taken');
+    const asked = run(m, { type: 'ask', ask: { kind: 'swap', id: 't4', chair: taken } });
+    expect(asked.ask).toEqual({ kind: 'swap', id: 't4', chair: taken });
+    const out = run(asked, { type: 'confirm' });
+    expect(item(out, 't4').chairs[taken]?.who).toBe('Lucía Ortega');
+    expect(out.listOpen).toBe('t4');
+  });
+
+  it('offers the party choice on a row too small for the party', () => {
+    const m = startOf('listShort', 'landscape');
+    expect(m.pop).toEqual({ kind: 'short', id: 't4' });
+    expect(m.picked).toBe('amaka');
+    const just = run(m, { type: 'seatJust' });
+    expect(item(just, 't4').chairs.filter((c) => c.who === 'Amaka Eze')).toHaveLength(1);
+    expect(just.bar?.undo).toBe(true);
+  });
+
+  it('gives a member without seating.manage nothing to change', () => {
+    expect(editable(startOf('listReadOnly', 'portrait'))).toBe(false);
+    expect(editable(startOf('listChair', 'portrait'))).toBe(true);
+  });
+
+  it('keeps the open row through an update, and closes it once it leaves the List', () => {
+    const open = run(list, { type: 'listOpen', id: 't4' });
+    expect(run(open, { type: 'refresh' }, { type: 'refreshed' }).listOpen).toBe('t4');
+    expect(run(open, { type: 'listTab', tab: 'Full' }).listOpen).toBeNull();
+    const back = run(open, { type: 'listTab', tab: 'Full' }, { type: 'listTab', tab: 'All' });
+    expect(back.listOpen).toBeNull();
+    const gone = run(
+      open,
+      { type: 'ask', ask: { kind: 'deleteItem', id: 't4' } },
+      { type: 'confirm' },
+    );
+    expect(gone.listOpen).toBeNull();
+  });
+});
+
+describe('an open row that stops matching its tab leaves it, closed (sc-138425, pm 8 Dec)', () => {
+  const spaces = { ...startOf('seat', 'landscape'), view: 'List' as const };
+  const full = { ...spaces, listTab: 'Full' as const };
+  const ids = (m: Seating) => listed(m.items, m.listTab).map((it) => it.id);
+
+  it('takes a row filled on With space off the tab, and Undo puts it back closed', () => {
+    const lucia = { ...startOf('listSwap', 'landscape'), listOpen: 't6' };
+    const last = item(lucia, 't6').chairs.findIndex((c) => c.state === 'empty');
+    const out = run(lucia, { type: 'seatAt', id: 't6', chair: last });
+    expect(item(out, 't6').chairs[last]?.who).toBe('Lucía Ortega');
+    expect([out.listOpen, ids(out).includes('t6')]).toEqual([null, false]);
+    expect(out.listFocus?.to).toBe('t7');
+    expect(out.bar?.undo).toBe(true);
+    const back = run(out, { type: 'undo' });
+    expect([back.listOpen, ids(back).includes('t6')]).toEqual([null, true]);
+  });
+
+  it('takes a row off With space when its last Empty chair is marked unusable', () => {
+    const open = run(spaces, { type: 'listOpen', id: 't6' });
+    const last = item(open, 't6').chairs.findIndex((c) => c.state === 'empty');
+    const out = run(
+      open,
+      { type: 'sheetChair', chair: last },
+      { type: 'mark', id: 't6', chair: last },
+    );
+    expect([out.listOpen, out.chair, ids(out).includes('t6')]).toEqual([null, null, false]);
+    expect(out.listFocus?.to).toBe('t7');
+  });
+
+  it('takes a row off Full on Unseat, Move to… and Mark usable', () => {
+    const open = run(full, { type: 'listOpen', id: 't1' });
+    const unseated = run(
+      open,
+      { type: 'sheetChair', chair: 0 },
+      { type: 'unseat', id: 't1', chair: 0 },
+    );
+    expect([unseated.listOpen, ids(unseated).includes('t1')]).toEqual([null, false]);
+    expect(unseated.listFocus?.to).toBe('t2');
+    expect(run(unseated, { type: 'undo' }).listOpen).toBeNull();
+
+    const moved = run(
+      open,
+      { type: 'sheetChair', chair: 0 },
+      { type: 'sheet', sheet: { kind: 'move', id: 't1', chair: 0 } },
+      { type: 'moveTo', id: 't1', chair: 0, to: 't10' },
+    );
+    expect([moved.listOpen, ids(moved).includes('t1')]).toEqual([null, false]);
+
+    const unusable = { ...full, items: run(spaces, { type: 'mark', id: 't6', chair: 9 }).items };
+    const usable = run(
+      unusable,
+      { type: 'listOpen', id: 't6' },
+      { type: 'sheetChair', chair: 9 },
+      { type: 'mark', id: 't6', chair: 9 },
+    );
+    expect([usable.listOpen, ids(usable).includes('t6')]).toEqual([null, false]);
+  });
+
+  it('sends a screen reader to the row before when the last row leaves, or to the empty line', () => {
+    const last = ids(full).at(-1)!;
+    const before = ids(full).at(-2);
+    const out = run(full, { type: 'listOpen', id: last }, { type: 'unseat', id: last, chair: 0 });
+    expect(out.listFocus?.to).toBe(before);
+
+    const alone = { ...full, items: full.items.filter((it) => it.id === last || free(it) > 0) };
+    const none = run(alone, { type: 'listOpen', id: last }, { type: 'unseat', id: last, chair: 0 });
+    expect([none.listOpen, ids(none), none.listFocus?.to]).toEqual([null, [], LIST_EMPTY]);
+  });
+
+  it('moves no row on a Swap, and nobody’s focus on a tab switch', () => {
+    const m = startOf('listSwap', 'landscape');
+    const taken = item(m, 't4').chairs.findIndex((c) => c.state === 'taken');
+    const out = run(
+      m,
+      { type: 'ask', ask: { kind: 'swap', id: 't4', chair: taken } },
+      { type: 'confirm' },
+    );
+    expect([out.listOpen, out.listFocus]).toEqual(['t4', null]);
+    expect(run(m, { type: 'listTab', tab: 'Full' }).listFocus).toBeNull();
+  });
+});
+
 describe('a guest’s Seat card opens Seating with the guest picked (sc-4027)', () => {
   it('Change picks the seated guest, with no sheet open and the tray folded', () => {
     const m = run(startOf('guestSeat', 'phone'), {
@@ -1478,5 +2285,566 @@ describe('a guest’s Seat card opens Seating with the guest picked (sc-4027)', 
       seated: false,
     });
     expect(m).toMatchObject({ guest: null, picked: 'marta', sheet: null, trayOpen: true });
+  });
+});
+
+describe('on a tablet, a guest’s Seat card opens Seating with the guest picked (sc-145124)', () => {
+  const tablets = ['landscape', 'portrait'] as const;
+  const kwame = (m: Seating) => seatOf(m, 'Kwame Mensah');
+
+  it('the details hold Kwame Mensah at Table 8, with nobody picked', () => {
+    for (const layout of tablets) {
+      const m = startOf('guestSeat', layout);
+      expect(m).toMatchObject({ guest: 'seat', picked: null, bar: null, readOnly: false });
+      expect(kwame(m)).toEqual({ item: 't8', chair: 5 });
+      expect(startOf('guestCanView', layout)).toMatchObject({ guest: 'seat', readOnly: true });
+      expect(startOf('guestNoSeat', layout).tray.some((p) => p.id === 'marta')).toBe(true);
+    }
+  });
+
+  it('Change opens the view the device kept, the panel on Seat, nothing open, him picked', () => {
+    const views = { changePlan: 'Floor plan', changeTables: 'Tables', changeList: 'List' } as const;
+    for (const layout of tablets)
+      for (const [state, view] of Object.entries(views)) {
+        const m = startOf(state as keyof typeof views, layout);
+        expect(m, `${state} ${layout}`).toMatchObject({
+          guest: null,
+          view,
+          tab: 'Seat',
+          sheet: null,
+          listOpen: null,
+          chosen: null,
+          picked: seatedId('t8', 5),
+        });
+        expect(m.bar).toMatchObject({ words: 'Now pick a table for Kwame Mensah.', cancel: true });
+      }
+  });
+
+  it('Change keeps the view: from the details on Tables, it opens Tables', () => {
+    const m = run(
+      { ...startOf('guestSeat', 'landscape'), view: 'Tables' },
+      {
+        type: 'fromGuest',
+        pick: seatedId('t8', 5),
+        seated: true,
+      },
+    );
+    expect([m.view, m.tab, m.guest]).toEqual(['Tables', 'Seat', null]);
+  });
+
+  it('Seat picks the guest without a seat the same way', () => {
+    const m = run(startOf('guestNoSeat', 'portrait'), {
+      type: 'fromGuest',
+      pick: 'marta',
+      seated: false,
+    });
+    expect(m).toMatchObject({ guest: null, picked: 'marta', tab: 'Seat', view: 'Floor plan' });
+    expect(m.bar?.words).toBe('Now pick a table for Marta Silva.');
+  });
+
+  it('a tap on his own chair changes nothing, and he stays picked', () => {
+    for (const state of ['changePlanNear', 'changeTables'] as const) {
+      const m = startOf(state, 'landscape');
+      expect(run(m, { type: 'tapChair', id: 't8', chair: 5 })).toEqual({ ...m, held: false });
+    }
+  });
+
+  it('with him picked, the Floor plan shows the zoom and no Add bar, as the app does', () => {
+    for (const layout of tablets) {
+      for (const state of ['changePlan', 'changePlanNear'] as const)
+        expect(addBarShown(startOf(state, layout)), `${state} ${layout}`).toBe(false);
+      expect(addBarShown(startOf('plan', layout)), `plan ${layout}`).toBe(true);
+      expect(addBarShown(run(startOf('changePlan', layout), { type: 'cancelPick' }))).toBe(true);
+    }
+  });
+
+  it('his own chair on its Tables card is a target of its own, inside the Floor plan CHAIR_HIT and short of the next chair', () => {
+    const t8 = item(startOf('changeTables', 'landscape'), 't8');
+    const s = cardScale(t8);
+    const at = chairPoints(t8).map((p) => turn(p, t8.rot));
+    const own = chairTarget(t8, 5, s);
+    const next = Math.min(
+      ...at
+        .filter((_, i) => i !== 5)
+        .map((p) => Math.hypot(p.x - (at[5]?.x ?? 0), p.y - (at[5]?.y ?? 0)) * s),
+    );
+    expect(own.x).toBeCloseTo((at[5]?.x ?? 0) * s);
+    expect(own.y).toBeCloseTo((at[5]?.y ?? 0) * s);
+    expect(own.side).toBeLessThanOrEqual(CHAIR_HIT);
+    expect(own.side).toBeGreaterThanOrEqual(Math.min(2 * 22 * s, CHAIR_HIT));
+    expect(own.side).toBeLessThanOrEqual(Math.max(next, 2 * 22 * s));
+  });
+
+  it('a tap on his own table moves him alone to its first free chair, with Undo', () => {
+    const m = run(startOf('changeTables', 'landscape'), { type: 'seatAt', id: 't8' });
+    expect(item(m, 't8').chairs[5]).toEqual({ state: 'empty', who: null });
+    expect(item(m, 't8').chairs[6]?.who).toBe('Guest of Kwame Mensah');
+    expect(kwame(m)?.item).toBe('t8');
+    expect(m.bar).toMatchObject({ words: 'Kwame Mensah is at Table 8.', undo: true });
+    expect(kwame(run(m, { type: 'undo' }))).toEqual({ item: 't8', chair: 5 });
+  });
+
+  it('his own table full refuses it, and nothing changes', () => {
+    const m = startOf('changePlan', 'landscape');
+    const full = {
+      ...m,
+      items: m.items.map((it) =>
+        it.id === 't8'
+          ? {
+              ...it,
+              chairs: it.chairs.map((c) =>
+                c.state === 'empty' ? { state: 'taken' as const, who: 'Someone' } : c,
+              ),
+            }
+          : it,
+      ),
+    };
+    const out = run(full, { type: 'seatAt', id: 't8' });
+    expect(out.items).toEqual(full.items);
+    expect(out.bar?.words).toBe(
+      'Table 8 is full. Pick another table, or move someone off it first.',
+    );
+  });
+
+  it('Cancel drops the pick and leaves his seat as it was', () => {
+    const m = run(startOf('changeList', 'portrait'), { type: 'cancelPick' });
+    expect([m.picked, m.bar]).toEqual([null, null]);
+    expect(kwame(m)).toEqual({ item: 't8', chair: 5 });
+  });
+
+  it('Seating in the nav goes back to the plan from the details', () => {
+    expect(run(startOf('guestSeat', 'landscape'), { type: 'closeGuest' }).guest).toBeNull();
+  });
+});
+
+describe('a chair on an iPad card with four or more colleagues (sc-139836)', () => {
+  const names = (marks: { rings: readonly Choice[] }) => marks.rings.map((one) => one.who.name);
+
+  it('rings two of five on seat 1 of Table 9, counts +3, and still names all five', () => {
+    for (const layout of ['landscape', 'portrait'] as const) {
+      const m = startOf('presenceChairFive', layout);
+      expect(m.view).toBe('Tables');
+      const seat = chairMarks(choicesOn(m, 't9'), 0);
+      expect(names(seat)).toEqual(['Priya Shah', 'Ana Souza']);
+      expect(seat.more).toBe(3);
+      expect(onChair(choicesOn(m, 't9'), 0).map((one) => one.who.name)).toEqual([
+        'Priya Shah',
+        'Ana Souza',
+        'Julien Moreau',
+        'Tom Baker',
+        'Ngozi Eze',
+      ]);
+      expect(chairChosenWords(choicesOn(m, 't9'), 0)).toBe(
+        ', chosen by Priya Shah, Ana Souza, Julien Moreau, Tom Baker and Ngozi Eze',
+      );
+      expect(cardMarks(choicesOn(m, 't9')).more).toBe(1);
+      expect(cardMarks(choicesOn(m, 't6')).rings).toHaveLength(2);
+    }
+  });
+
+  it('rings one to three with no +n, and four as two rings and +2', () => {
+    const five = choicesOn(startOf('presenceChairFive', 'landscape'), 't9');
+    for (const n of [1, 2, 3]) {
+      expect(chairMarks(five.slice(0, n), 0).more).toBe(0);
+      expect(chairMarks(five.slice(0, n), 0).rings).toHaveLength(n);
+    }
+    expect(names(chairMarks(five.slice(0, 4), 0))).toEqual(['Priya Shah', 'Ana Souza']);
+    expect(chairMarks(five.slice(0, 4), 0).more).toBe(2);
+  });
+
+  it('rings all three left and drops the +n when one of the first two clears from four', () => {
+    const four = choicesOn(startOf('presenceChairFive', 'landscape'), 't9').slice(0, 4);
+    const cleared = chairMarks(
+      four.filter((one) => one.who.name !== 'Ana Souza'),
+      0,
+    );
+    expect(names(cleared)).toEqual(['Priya Shah', 'Julien Moreau', 'Tom Baker']);
+    expect(cleared.more).toBe(0);
+  });
+
+  it('counts only that chair: another seat’s colleagues are neither rings nor +n', () => {
+    const five = choicesOn(startOf('presenceChairFive', 'landscape'), 't9');
+    const mixed = [...five.slice(0, 2), { ...five[2]!, seat: 3 }, ...five.slice(3)];
+    expect(chairMarks(mixed, 0).rings).toHaveLength(2);
+    expect(chairMarks(mixed, 0).more).toBe(2);
+    expect(chairMarks(mixed, 3).rings).toHaveLength(1);
+    expect(chairMarks(mixed, 3).more).toBe(0);
+  });
+
+  it('names the card’s chair once, with every colleague on it joined as a list', () => {
+    const m = startOf('presenceChairFive', 'landscape');
+    expect(accName(m, item(m, 't9'))).toMatch(
+      /, seat 1 chosen by Priya Shah, Ana Souza, Julien Moreau, Tom Baker and Ngozi Eze$/u,
+    );
+  });
+});
+
+describe('a chair’s +n on an iPad card (sc-139836)', () => {
+  type Box = { x: number; y: number; w: number; h: number };
+  const apart = (a: Box, b: Box) =>
+    a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
+  const line = (size: number) => wholeLineHeight(size, size, LABEL_LINE);
+  const drawingLeft = 1 + tokens.spaceLg;
+  const drawingTop =
+    drawingLeft + line(16) + tokens.spaceXs + Math.max(12, line(13)) + tokens.spaceXs;
+  const cardH = drawingTop + CARD_DRAWING_H + tokens.spaceLg + 1;
+  const cardPills: Box[] = [
+    ...[0, 1, 2, 3].map((k) => ({ x: cardPillLeft(k), y: cardPillTop(k), w: PILL_W, h: PILL_H })),
+    { x: cardPillLeft(3) + PILL_STEP, y: cardPillTop(3), w: PILL_W, h: PILL_H },
+  ];
+  const plusOn = (it: Parameters<typeof cardScale>[0], seat: number): Box => {
+    const pill = chairPillAt(it, cardScale(it), CARD_DRAWING_W, CARD_DRAWING_H, seat, 2);
+    return {
+      x: drawingLeft + pill.x,
+      y: drawingTop + pill.y,
+      w: PILL_W,
+      h: PILL_H,
+    };
+  };
+
+  it('stays inside Table 9’s card and clear of its ring pills for seat 1, both ways up', () => {
+    for (const layout of ['landscape', 'portrait'] as const) {
+      const m = startOf('presenceChairFive', layout);
+      const box = plusOn(item(m, 't9'), 0);
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.y).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.w).toBeLessThanOrEqual(CARD_W);
+      expect(box.y + box.h).toBeLessThanOrEqual(cardH);
+      for (const pill of cardPills) expect(apart(box, pill)).toBe(true);
+    }
+  });
+});
+
+describe('a colleague’s pill on an iPad card (sc-60717)', () => {
+  it('starts at or after the previous pill’s right edge, for the four rings a card holds', () => {
+    for (const k of [0, 1, 2]) {
+      expect(cardPillLeft(k + 1)).toBeGreaterThanOrEqual(cardPillLeft(k) + PILL_W);
+    }
+  });
+});
+
+describe('the tablet Floor plan’s stacked rings (sc-140932)', () => {
+  const stack = startOf('presenceStack', 'landscape');
+  const names = (choices: readonly Choice[]) => choices.map((one) => one.who.name);
+
+  it('ring every colleague on an item, in the order they chose it, with no cap', () => {
+    const rings = ringsOf(stack);
+    expect(names(rings['t7'] ?? [])).toEqual(['Priya Shah', 'Ana Souza']);
+    expect(stackOn(rings['t10'] ?? [], 'fit')).toHaveLength(5);
+    expect(stackOn(rings['t10'] ?? [], 'out')).toHaveLength(5);
+  });
+
+  it('put a seat’s choosers on its chair from 50%, and in the table’s stack below it, in the order they chose', () => {
+    const t4 = choicesOn(stack, 't4');
+    expect(names(stackOn(t4, 'fit'))).toEqual(['Lena Fischer']);
+    expect(names(onChair(t4, 1))).toEqual(['Sofia Rossi', 'Yuki Tanaka']);
+    expect(names(stackOn(t4, 'out'))).toEqual(['Lena Fischer', 'Sofia Rossi', 'Yuki Tanaka']);
+    expect(accName(stack, item(stack, 't4'))).toMatch(
+      /, chosen by Lena Fischer, seat 2 chosen by Sofia Rossi and Yuki Tanaka$/u,
+    );
+  });
+
+  it('draw each ring 5 px outside the one before, a 2 px white gap between, the same at every zoom', () => {
+    const t7 = item(stack, 't7');
+    const t9 = item(stack, 't9');
+    for (const s of [0.13, 0.2, 0.26, 0.375, 1]) {
+      const detail = detailOf(s);
+      const round = ringAbout(t7, s, detail, false);
+      const square = ringAbout(t9, s, detail, true);
+      for (let k = 1; k < 5; k += 1) {
+        expect(ringOut(round, k).r - ringOut(round, k - 1).r).toBeCloseTo(ROOM_RING_STEP);
+        expect(ringOut(square, k).gw - ringOut(square, k - 1).gw).toBeCloseTo(ROOM_RING_STEP);
+        expect(ringOut(round, k).r - (ringOut(round, k - 1).r + 3)).toBeCloseTo(2);
+      }
+      expect(ringAt(t7, 0, 0, round, 5).hy).toBeCloseTo(round.hy + 4 * ROOM_RING_STEP);
+    }
+  });
+
+  it('move every outer ring one place in when the inner of two clears, keeping its order', () => {
+    const t7 = item(stack, 't7');
+    const size = ringAbout(t7, 0.375, 'fit', false);
+    const pills = (choices: readonly Choice[]) =>
+      choices.map((_, k) => ringPills(t7, 0, 0, size, k, 30, 22));
+    const before = stackOn(ringsOf(stack)['t7'] ?? [], 'fit');
+    const cleared = { ...stack, rings: { ...stack.rings, t7: [{ who: ANA }] } };
+    const after = stackOn(ringsOf(cleared)['t7'] ?? [], 'fit');
+    expect(names(after)).toEqual(['Ana Souza']);
+    expect(ringAt(t7, 0, 0, size, before.length).hx).toBeCloseTo(ringOut(size, 1).hx);
+    expect(ringAt(t7, 0, 0, size, after.length).hx).toBeCloseTo(ringOut(size, 0).hx);
+    expect(ringAt(t7, 0, 0, size, after.length).stroke).toBe(5);
+    expect(pills(before)[1]).not.toEqual(pills(before)[0]);
+    expect(pills(after)[names(after).indexOf('Ana Souza')]).toEqual(pills(before)[0]);
+
+    const t10 = item(stack, 't10');
+    const square = ringAbout(t10, 0.375, 'fit', false);
+    const left = {
+      ...stack,
+      rings: {
+        ...stack.rings,
+        t10: (stack.rings['t10'] ?? []).filter((one) => one.who.name !== 'Tom Baker'),
+      },
+    };
+    const rest = stackOn(ringsOf(left)['t10'] ?? [], 'fit');
+    expect(names(rest)).toEqual(['Julien Moreau', 'Ngozi Eze', 'Diego Ruiz', 'Bea Costa']);
+    expect(ringAt(t10, 0, 0, square, rest.length).hx).toBeCloseTo(ringOut(square, 3).hx);
+  });
+
+  it('stack the pills, each at least a pill and a 2 px gap further out than the one inside it, at every place the stack may take', () => {
+    const t7 = item(stack, 't7');
+    const t9 = item(stack, 't9');
+    const round = ringAbout(t7, 0.375, 'fit', false);
+    const square = ringAbout(t9, 0.375, 'fit', false);
+    const stacks = (deep: number) => [
+      Array.from({ length: deep }, (_, k) => ringPills(t7, 400, 400, round, k, 30, 22)),
+      Array.from({ length: deep }, (_, k) => ringPills(t9, 400, 400, square, k, 30, 22)),
+      Array.from({ length: deep }, (_, k) =>
+        ringPlaces(400, 400, 9 + ROOM_RING_STEP * k + 1.5, 30, 22),
+      ),
+    ];
+    for (const deep of [2, 5]) {
+      for (const corners of stacks(deep)) {
+        for (let i = 0; i < 6; i += 1) {
+          const placed = stackPlaces(corners, i, 22);
+          expect(placed).toHaveLength(deep);
+          const down = i === 2 || i === 3;
+          placed.slice(1).forEach((p, k) => {
+            const inner = placed[k]?.y ?? 0;
+            expect(down ? p.y - inner : inner - p.y).toBeGreaterThanOrEqual(24);
+          });
+        }
+      }
+    }
+    for (const corners of stacks(2).slice(0, 2)) {
+      const tops = corners.flatMap((places) =>
+        places.slice(0, 2).map((p) => ({ x: p.x, y: p.y, w: 30, h: 22 })),
+      );
+      const i = clearStack(corners, 30, 22, tops);
+      expect(i).toBeGreaterThanOrEqual(2);
+      const [inner, outer] = stackPlaces(corners, i, 22);
+      expect(Math.abs((inner?.y ?? 0) - (outer?.y ?? 0))).toBeGreaterThanOrEqual(24);
+      for (const p of [inner, outer])
+        for (const word of tops)
+          expect(
+            (p?.x ?? 0) >= word.x + word.w ||
+              word.x >= (p?.x ?? 0) + 30 ||
+              (p?.y ?? 0) >= word.y + word.h ||
+              word.y >= (p?.y ?? 0) + 22,
+          ).toBe(true);
+      expect(clearStack(corners, 30, 22, [])).toBe(0);
+    }
+  });
+
+  it('keep your own Tint nearest the item, every colleague’s ring outside it', () => {
+    const mine = startOf('presenceStackChosen', 'landscape');
+    expect(mine.chosen).toBe('t4');
+    const t4 = item(mine, 't4');
+    const lit = ringAbout(t4, 0.26, 'fit', true);
+    expect(lit.r - 2).toBeGreaterThan(litAbout(t4, 0.26, 'fit').x);
+  });
+
+  it('ring nobody while reconnecting, and only from who has chosen what now after', () => {
+    const down = { ...stack, presence: 'reconnecting' as const };
+    for (const id of ['t4', 't7', 't10']) expect(choicesOn(down, id)).toEqual([]);
+    expect(names(choicesOn({ ...down, presence: 'chips' }, 't7'))).toEqual([
+      'Priya Shah',
+      'Ana Souza',
+    ]);
+  });
+
+  it('never ring a viewer, however many editors share the item', () => {
+    const shared = { ...stack, rings: { t7: [{ who: PRIYA }, { who: SADE }, { who: ANA }] } };
+    expect(names(choicesOn(shared, 't7'))).toEqual(['Priya Shah', 'Ana Souza']);
+  });
+
+  it('give the panel one “has chosen this too” for each whole-table chooser, in the order they chose', () => {
+    expect(namedOn(choicesOn(stack, 't7'))).toEqual(['Priya Shah', 'Ana Souza']);
+    const mine = startOf('presenceStackChosen', 'portrait');
+    expect(names(choicesOn(mine, 't4'))).toEqual(['Lena Fischer', 'Sofia Rossi', 'Yuki Tanaka']);
+    expect(namedOn(choicesOn(mine, 't4'))).toEqual(['Lena Fischer']);
+    const panel = readFileSync(join(__dirname, 'SeatingPanel.tsx'), 'utf8');
+    expect(panel).toContain('const names = namedOn(choicesOn(m, it.id));');
+    expect(panel).toContain('names.map((name) => <Notice key={name} words={say.bothChose(name)}');
+  });
+
+  it('keep a stack on the canvas: a place that would cut a pill is passed over, and a bottom place grows down (#144101)', () => {
+    const t7 = item(stack, 't7');
+    const ring = ringAbout(t7, 0.41, 'near', false);
+    const corners = Array.from({ length: 5 }, (_, k) => ringPills(t7, 300, 60, ring, k, 30, 22));
+    const canvas = { x: 0, y: 0, w: 800, h: 600 };
+    const i = clearStack(corners, 30, 22, [], canvas);
+    expect(i).toBe(2);
+    const placed = stackPlaces(corners, i, 22);
+    placed.forEach((p) => expect(p.y).toBeGreaterThanOrEqual(0));
+    placed.slice(1).forEach((p, k) => expect(p.y - (placed[k]?.y ?? 0)).toBe(24));
+    expect(clearStack(corners, 30, 22, [])).toBe(0);
+    const tools = [{ x: 0, y: 0, w: 800, h: 72 }];
+    const low = Array.from({ length: 5 }, (_, k) => ringPills(t7, 300, 200, ring, k, 30, 22));
+    expect(clearStack(low, 30, 22, tools, canvas)).toBe(2);
+    for (const layout of ['landscape', 'portrait'] as const) {
+      const wall = startOf('presenceStackWall', layout);
+      expect(item(wall, 't2').y).toBe(130);
+      expect(choicesOn(wall, 't2')).toHaveLength(5);
+    }
+  });
+
+  it('open in the iPad’s two layouts', () => {
+    for (const state of [
+      'presenceStack',
+      'presenceStackOut',
+      'presenceStackSeat',
+      'presenceStackChosen',
+    ] as const)
+      for (const layout of ['landscape', 'portrait'] as const)
+        expect(names(choicesOn(startOf(state, layout), 't4'))).toHaveLength(3);
+    expect(detailOf(startOf('presenceStackOut', 'landscape').zoom?.s ?? 1)).toBe('out');
+    expect(detailOf(startOf('presenceStackSeat', 'landscape').zoom?.s ?? 0)).toBe('fit');
+  });
+});
+
+describe('the drag label flips rather than be cut off (sc-150266)', () => {
+  const area = { x: 0, y: 0, w: 1000, h: 600 };
+
+  it('sits right of and below its point where it fits', () => {
+    expect(tipPlace({ x: 400, y: 200 }, 280, 30, area)).toEqual({ x: 426, y: 230 });
+  });
+
+  it('flips left by the right edge, above by the bottom, both in the corner, at the same distance', () => {
+    expect(tipPlace({ x: 900, y: 200 }, 280, 30, area)).toEqual({ x: 594, y: 230 });
+    expect(tipPlace({ x: 400, y: 580 }, 280, 30, area)).toEqual({ x: 426, y: 520 });
+    expect(tipPlace({ x: 900, y: 580 }, 280, 30, area)).toEqual({ x: 594, y: 520 });
+  });
+
+  it('flips back once its usual place is whole again', () => {
+    expect(tipPlace({ x: 694, y: 200 }, 280, 30, area).x).toBe(720);
+    expect(tipPlace({ x: 695, y: 200 }, 280, 30, area).x).toBe(389);
+  });
+
+  it('sits against the edge it would cross where neither side fits', () => {
+    expect(tipPlace({ x: 300, y: 200 }, 900, 30, area).x).toBe(100);
+    expect(tipPlace({ x: 300, y: 200 }, 1200, 30, area).x).toBe(0);
+  });
+
+  it('stays below a bar over the room', () => {
+    expect(tipPlace({ x: 400, y: 50 }, 280, 30, { x: 0, y: 60, w: 1000, h: 540 }).y).toBe(80);
+  });
+
+  it('sits whole against the edge where its point is past it', () => {
+    expect(tipPlace({ x: 1085, y: 200 }, 280, 30, area).x).toBe(720);
+    expect(tipPlace({ x: 400, y: 640 }, 280, 30, area).y).toBe(570);
+  });
+
+  it('flips above at the top of the controls at the foot, not at the bottom wall', () => {
+    const overFoot = { x: 0, y: 0, w: 1000, h: 528 };
+
+    expect(tipPlace({ x: 400, y: 460 }, 280, 30, overFoot).y).toBe(490);
+    expect(tipPlace({ x: 400, y: 470 }, 280, 30, overFoot).y).toBe(410);
+    expect(tipPlace({ x: 400, y: 470 }, 280, 30, area).y).toBe(500);
+  });
+
+  it('is held to the room between its bar and the top of the measured controls at its foot', () => {
+    expect(tipArea(1000, 600, null, null)).toEqual({ x: 0, y: 0, w: 1000, h: 600 });
+    expect(tipArea(1000, 600, null, 528)).toEqual({ x: 0, y: 0, w: 1000, h: 528 });
+    expect(tipArea(1000, 600, { bottom: 60 }, 528)).toEqual({ x: 0, y: 60, w: 1000, h: 468 });
+    expect(tipArea(1000, 600, null, 700).h).toBe(600);
+    expect(tipArea(1000, 600, { bottom: 60 }, 40).h).toBe(0);
+    const room = readFileSync(join(__dirname, 'SeatingRoom.tsx'), 'utf8');
+    expect(room).toContain('area={tipArea(width, height, bar, foot)}');
+    const tablet = readFileSync(join(__dirname, 'SeatingTablet.tsx'), 'utf8');
+    expect(tablet).toContain('const foot = tops.length === 0 ? null : Math.min(...tops);');
+    expect(tablet).toContain('foot={foot}');
+    expect(tablet).toContain(
+      '<View style={style} onLayout={(e) => onFoot(part, e.nativeEvent.layout.y)}>',
+    );
+    for (const part of ['add', 'zoom', 'map', 'addMenu'])
+      expect(tablet, part).toMatch(new RegExp(`<FootPart\\s+part="${part}"\\s+onFoot={onFoot}`));
+    expect(tablet.match(/<Pop m={m} go={go} out(={false})? onFoot={onFoot} \/>/g)).toHaveLength(2);
+    expect(tablet.match(/<FootPart\b/g)).toHaveLength(4);
+    expect(tablet).toContain('inside={inside} onHold={onHold} onFoot={onFoot} />');
+    expect(tablet).toMatch(/onBar={setBarBox}\s+onFoot={onFoot}/);
+  });
+
+  const TABLETS = [
+    ['landscape', 880, 700],
+    ['landscape', 1066, 900],
+    ['portrait', 772, 560],
+    ['portrait', 976, 560],
+    ['portrait', 772, 380],
+  ] as const;
+  const FRENCH_FEET = 'Horizontal 70 pi 6 po · Vertical 29 pi 6 po';
+  const FLIPS = [
+    ['dragRight', 'left', 'below', FRENCH_FEET],
+    ['dragBottom', 'right', 'above', FRENCH_FEET],
+    ['dragCorner', 'left', 'above', FRENCH_FEET],
+    ['resizeRight', 'left', 'below', 'Largeur 13 pi 1 po'],
+  ] as const;
+  const FOOT = tokens.spaceXl + 48 + 2 * tokens.spaceXxs;
+  const tipSize = (words: string) => ({ w: words.length * 13 * 0.6 + 2 * tokens.spaceMd, h: 30 });
+
+  it.each(FLIPS)(
+    '%s shows the label %s and %s, whole, on every tablet in English and French',
+    (state, across, down, french) => {
+      for (const [layout, w, h] of TABLETS) {
+        const m = run(startOf(state, layout), { type: 'laid', w, h, pad: PAD_UNDER_TOOLS });
+        const v = m.shown!;
+        const point = { x: v.ox + m.tip!.at.x * v.s, y: v.oy + m.tip!.at.y * v.s };
+        for (const words of [m.tip!.words, french]) {
+          const size = tipSize(words);
+          const p = tipPlace(point, size.w, size.h, tipArea(w, h, null, h - FOOT));
+          expect(p.x < point.x ? 'left' : 'right', `${state} ${w}×${h} ${words}`).toBe(across);
+          expect(p.y < point.y ? 'above' : 'below', `${state} ${w}×${h} ${words}`).toBe(down);
+          expect(p.x).toBeGreaterThanOrEqual(0);
+          expect(p.x + size.w).toBeLessThanOrEqual(w);
+          expect(p.y).toBeGreaterThanOrEqual(0);
+          expect(p.y + size.h).toBeLessThanOrEqual(h - FOOT);
+        }
+      }
+    },
+  );
+
+  it('keeps the wall it is by, and the table, in view', () => {
+    for (const [layout, w, h] of TABLETS) {
+      for (const [state] of FLIPS) {
+        const m = run(startOf(state, layout), { type: 'laid', w, h, pad: PAD_UNDER_TOOLS });
+        const v = m.shown!;
+        const it = item(m, m.chosen!);
+        const reach = bounds(it).y * v.s;
+        const across = bounds(it).x * v.s;
+        if (m.zoom?.from?.right != null)
+          expect(v.ox + ROOM.w * v.s, `${state} ${w}×${h}`).toBeLessThanOrEqual(w);
+        if (m.zoom?.from?.bottom != null)
+          expect(v.oy + ROOM.l * v.s, `${state} ${w}×${h}`).toBeLessThanOrEqual(h);
+        expect(v.oy + it.y * v.s - reach, `${state} ${w}×${h}`).toBeGreaterThanOrEqual(0);
+        expect(v.oy + it.y * v.s + reach, `${state} ${w}×${h}`).toBeLessThanOrEqual(h);
+        expect(v.ox + it.x * v.s - across, `${state} ${w}×${h}`).toBeGreaterThanOrEqual(0);
+        expect(v.ox + it.x * v.s + across, `${state} ${w}×${h}`).toBeLessThanOrEqual(w);
+      }
+    }
+  });
+});
+
+describe('a stack measured off the canvas by its edges (sc-152731)', () => {
+  const canvas = { x: -0.3, y: 0.3, w: 400.1, h: 300.3 };
+  const off = { x: 12.3, y: -40 };
+  const clean = { x: 33.3, y: 100.1 };
+
+  it('takes bottom left when it is wholly on the canvas at a fractional pan', () => {
+    const one = [off, off, { x: 12.3, y: 100.1 }, clean, clean, clean];
+
+    expect(clearStack([one], 30, 22, [], canvas)).toBe(2);
+  });
+
+  it('counts a pill whose edge lies on the canvas’s edge as on it', () => {
+    const one = [off, off, { x: 12.3, y: 0.3 }, clean, clean, clean];
+
+    expect(clearStack([one], 30, 22, [], canvas)).toBe(2);
+  });
+
+  it('still counts the part of a pill past the canvas’s edge', () => {
+    const one = [
+      { x: -10.3, y: 100.1 },
+      { x: -4.3, y: 100.1 },
+    ];
+
+    expect(clearStack([one], 30, 22, [], canvas)).toBe(1);
   });
 });

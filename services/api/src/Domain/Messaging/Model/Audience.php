@@ -102,10 +102,15 @@ final readonly class Audience
         return new self(NotificationAudienceKind::Staff, null, only: [$staffMemberId], eventId: $eventId);
     }
 
-    /** Somebody taken off an event's staff, through their account, since there is no roster entry left to find them by (sc-4333). */
-    public static function removedStaffMember(Uuid $eventId, Uuid $accountId): self
+    /** Somebody taken off an event's staff, through their account or the number on their roster entry, since there is no entry left to find them by (sc-4333, sc-96965). */
+    public static function removedStaffMember(Uuid $eventId, ?Uuid $accountId, Uuid $staffMemberId, ?string $mobile, string $name): self
     {
-        return new self(NotificationAudienceKind::Staff, null, conditions: ['account' => $accountId->toRfc4122()], eventId: $eventId);
+        return new self(NotificationAudienceKind::Staff, null, conditions: [
+            'account' => $accountId?->toRfc4122(),
+            'removed' => $staffMemberId->toRfc4122(),
+            'mobile' => $mobile,
+            'name' => $name,
+        ], eventId: $eventId);
     }
 
     /** @param array<string, mixed> $conditions */

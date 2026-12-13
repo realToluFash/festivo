@@ -6,7 +6,7 @@ namespace App\Integrations\SingleSignOn;
 
 use App\Domain\Organisation\Interfaces\OrganisationIdTokenInterface;
 use App\Domain\Organisation\Interfaces\ProviderDocumentsInterface;
-use App\Domain\Organisation\SingleSignOn\Model\OidcAnswer;
+use App\Domain\Organisation\SingleSignOn\Model\ProviderAnswer;
 use App\Entity\SsoProvider;
 use App\Integrations\OpenIdConnect\RsaJwk;
 use DateInterval;
@@ -38,7 +38,7 @@ final readonly class OidcIdToken implements OrganisationIdTokenInterface
     ) {
     }
 
-    public function read(SsoProvider $provider, #[SensitiveParameter] string $idToken, string $nonce): ?OidcAnswer
+    public function read(SsoProvider $provider, #[SensitiveParameter] string $idToken, string $nonce): ?ProviderAnswer
     {
         $issuer = $provider->getOidcIssuer();
         $clientId = $provider->getOidcClientId();
@@ -80,7 +80,7 @@ final readonly class OidcIdToken implements OrganisationIdTokenInterface
         $email = $claims->get('email');
         $name = $claims->get('name');
 
-        return new OidcAnswer(\is_string($email) && '' !== $email ? $email : null, \is_string($name) ? Str\trim($name) : '');
+        return new ProviderAnswer(\is_string($email) && '' !== $email ? $email : null, \is_string($name) ? Str\trim($name) : '');
     }
 
     // ponytail: the key set is read on every answer; cache it as HttpSigningKeys does if sign-in traffic asks for it.

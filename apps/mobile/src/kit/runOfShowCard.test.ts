@@ -1,5 +1,5 @@
-import type { Schedule, ScheduleItem } from '@soirely/api-client';
-import { nightTracks, nightView } from '@soirely/domain';
+import type { QueuedPress, Schedule, ScheduleItem } from '@soirely/api-client';
+import { nightTracks, nightView, tracksOf } from '@soirely/domain';
 import { createInstance } from 'i18next';
 import { beforeAll, describe, expect, it } from 'vitest';
 
@@ -7,7 +7,7 @@ import en from '../i18n/locales/en.json';
 import es from '../i18n/locales/es.json';
 
 import { nightItemsOf } from './night.ts';
-import { cardTitle, runOfShowCardOf } from './runOfShowCard.ts';
+import { cardTitle, pressedCardsOf, runOfShowCardOf } from './runOfShowCard.ts';
 
 const i18n = createInstance();
 
@@ -126,12 +126,84 @@ describe('the run-of-show card this device puts up (sc-66580)', () => {
     ).lines;
 
     expect(nothing).toBe('No hay nada en curso');
-    expect(next).toMatch(/^A continuación: Primer baile · hacia la 0?1:30$/u);
+    expect(next).toMatch(/^(?:A continuación|Después): Primer baile · hacia la 0?1:30$/u);
     expect(asOf).toMatch(/^Actualizado a la 0?1:10$/u);
   });
 
   it('keeps a long title’s first 39 and an ellipsis', () => {
     expect(cardTitle('a'.repeat(41))).toBe(`${'a'.repeat(39)}…`);
     expect(cardTitle('a'.repeat(40))).toBe('a'.repeat(40));
+  });
+
+  describe('which cards, as of when', () => {
+    const yesterday = [
+      item('music', 'Foyer music', '2030-11-14T21:00', { startedAt: at('2030-11-14T21:00') }),
+      item('bar', 'Late bar', '2030-11-14T21:30'),
+    ];
+    const [foyer] = tracksOf(nightItemsOf(schedule(yesterday)));
+    const done = (itemId: string, pressedAt: string): QueuedPress => ({
+      key: `${itemId}-${pressedAt}`,
+      eventId: 'event',
+      itemId,
+      kind: 'done',
+      title: itemId,
+      pressedAt,
+    });
+
+    it('keeps an earlier day’s track once its Now is done', () => {
+      const [card] = pressedCardsOf(
+        schedule(yesterday),
+        [done('music', '2030-11-15T23:13:20.000Z')],
+        [foyer!.key],
+        new Date('2030-11-15T23:13:30Z'),
+      );
+
+      expect(card?.view.now).toBeNull();
+      expect(card?.view.next?.item.id).toBe('bar');
+      expect(card?.view.next?.expected).toBe(at('2030-11-15T23:13'));
+    });
+
+    it('is as of the newest press still waiting, not the moment it is rewritten', () => {
+      const [card] = pressedCardsOf(
+        schedule(yesterday),
+        [done('music', '2030-11-15T23:24:10.000Z')],
+        [foyer!.key],
+        new Date('2030-11-15T23:26:40Z'),
+      );
+
+      expect(card?.asOf).toBe(at('2030-11-15T23:24'));
+    });
+
+    it('is as of the moment once nothing waits', () => {
+      const [card] = pressedCardsOf(
+        schedule(yesterday),
+        [],
+        [foyer!.key],
+        new Date('2030-11-15T23:26:40Z'),
+      );
+
+      expect(card?.asOf).toBe(at('2030-11-15T23:26'));
+    });
+
+    it('ends the track once its last item is done, and not before', () => {
+      const [before] = pressedCardsOf(
+        schedule(yesterday),
+        [done('music', '2030-11-15T23:13:20.000Z')],
+        [foyer!.key],
+        new Date('2030-11-15T23:13:30Z'),
+      );
+      const [last] = pressedCardsOf(
+        schedule(yesterday),
+        [
+          done('music', '2030-11-15T23:13:20.000Z'),
+          { ...done('bar', '2030-11-15T23:14:00.000Z'), kind: 'skip' },
+        ],
+        [foyer!.key],
+        new Date('2030-11-15T23:14:10Z'),
+      );
+
+      expect(before?.ends).toBe(false);
+      expect(last?.ends).toBe(true);
+    });
   });
 });

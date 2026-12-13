@@ -24,8 +24,9 @@ import {
   smsFailed,
   smsFailureLine,
   byGuest,
+  conditionKey,
   untoldKeys,
-  wallDayNumber,
+  type Who,
   whatsAppFailed,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
@@ -43,8 +44,52 @@ export const TO_WORD = {
   notReplied: 'eventMessages.hasntReplied',
 } as const;
 
+export const ALL_GUESTS: Who = { kind: 'all' };
+
+/** All guests, or Coming or Hasn't replied as quick picks: the three To offered before saved audiences, counted as the list opens. */
+export function quickWho(choice: ToChoice): Who {
+  return choice === 'all'
+    ? ALL_GUESTS
+    : { kind: 'conditions', conditions: [{ type: choice }], pick: choice };
+}
+
+/** One of the three, when To is exactly that. */
+export function quickOf(who: Who): ToChoice | null {
+  if (who.kind === 'all') return 'all';
+  if (who.kind !== 'conditions' || who.conditions.length !== 1) return null;
+  const only = who.conditions[0]?.type;
+
+  return only === 'coming' || only === 'notReplied' ? only : null;
+}
+
+/** The same string for the same people asked for: a count or a reach is kept under it. */
+export function whoKey(who: Who): string {
+  const quick = quickOf(who);
+  if (quick != null) return quick;
+  if (who.kind === 'chosen') return `chosen:${[...who.ids].sort().join(',')}`;
+  if (who.kind === 'all') return 'all';
+
+  return `who:${who.conditions.map(conditionKey).sort().join('|')}`;
+}
+
+export type Unloaded = 'saved' | 'guests';
+
+export function unloadedOf(
+  failed: Readonly<Record<Unloaded, boolean>>,
+  held: Readonly<Record<Unloaded, unknown>>,
+): Unloaded[] {
+  return (['saved', 'guests'] as const).filter((list) => failed[list] && held[list] == null);
+}
+
+export type Counts = Partial<Record<string, number | null>>;
+
+/** How many To reaches as last counted; chosen guests are counted as they are ticked. */
+export function countOf(who: Who, counts: Counts): number | null {
+  return who.kind === 'chosen' ? who.ids.length : (counts[whoKey(who)] ?? null);
+}
+
 export interface Written {
-  to: ToChoice;
+  to: Who;
   subject: string;
   message: string;
   /** What is ticked under Let them know by, in the order the chips show (sc-126757). */
@@ -53,12 +98,15 @@ export interface Written {
 
 export const CHANNELS: readonly GuestMessageChannel[] = ['email', 'sms', 'whatsapp'];
 
-export const BLANK: Written = { to: 'all', subject: '', message: '', channels: ['email'] };
+export const BLANK: Written = { to: ALL_GUESTS, subject: '', message: '', channels: ['email'] };
 
-export function audienceInput(to: ToChoice): Pick<GuestMessageInput, 'audience' | 'conditions'> {
-  return to === 'all'
-    ? { audience: 'all' as const }
-    : { audience: 'conditions' as const, conditions: [{ type: to }] };
+export function audienceInput(
+  to: Who,
+): Pick<GuestMessageInput, 'audience' | 'conditions' | 'guestIds'> {
+  if (to.kind === 'all') return { audience: 'all' as const };
+  if (to.kind === 'chosen') return { audience: 'chosen' as const, guestIds: [...to.ids] };
+
+  return { audience: 'conditions' as const, conditions: [...to.conditions] };
 }
 
 /** A follow-up names the message it follows and no audience of its own: the API sends it to whom that message went (sc-3942). */
@@ -164,6 +212,39 @@ export function sendProblem(error: unknown): SendProblem {
   };
 }
 
+/** Send to {count} people pressed (sc-134695): Soirely not yet answered while `notSent` is null, then the line saying why it was not sent. */
+export interface Going {
+  notSent: string | null;
+}
+
+export const WAITING: Going = { notSent: null };
+
+/** The check greyed: a press waits on Soirely's answer. */
+export function answering(going: Going | undefined): boolean {
+  return going?.notSent === null;
+}
+
+/** A refusal in its words: the app's own line, or Soirely's when it names a conflict. */
+export function refusalWords(
+  problem: Extract<SendProblem, { kind: 'refused' }>,
+  t: TFunction,
+): string {
+  return problem.line == null
+    ? (problem.said ?? t('eventMessages.failRefused'))
+    : t(`eventMessages.${problem.line}`);
+}
+
+/** A Send to {count} people that failed (sc-134695): the check stays with its line under its buttons, except where nobody matches or a field is refused, which keep their own answer. */
+export type SendFailed =
+  { kind: 'notSent'; words: string } | Extract<SendProblem, { kind: 'nobody' | 'fields' }>;
+
+export function sendFailed(problem: SendProblem, t: TFunction): SendFailed {
+  if (problem.kind === 'lost') return { kind: 'notSent', words: t('eventMessages.sendOffline') };
+  if (problem.kind === 'refused') return { kind: 'notSent', words: refusalWords(problem, t) };
+
+  return problem;
+}
+
 export type OverField = 'subject' | 'message';
 
 export function firstOver(written: Written): OverField | null {
@@ -183,10 +264,14 @@ export function plainWords(t: TFunction, wire: string): string {
     .join('');
 }
 
+/** A conversation's name: Invitation for Soirely's invitation, else the subject, else the start of the words. */
 export function messageTitle(
   t: TFunction,
-  message: Pick<GuestMessageSummary, 'subject' | 'firstLine'>,
+  message: Pick<GuestMessageSummary, 'subject' | 'firstLine'> &
+    Partial<Pick<GuestMessageSummary, 'kind'>>,
 ): string {
+  if (message.kind === 'invitation') return t('eventMessages.invite.title');
+
   const subject = plainWords(t, message.subject?.trim() ?? '');
 
   return subject === '' ? shortTitle(plainWords(t, message.firstLine)) : subject;
@@ -251,11 +336,15 @@ const ENDED_WORD: Partial<Record<GuestMessageSummary['state'], string>> = {
 /** "To all guests · 96 · on their page · told by Email", the line under an opened message's title; one that never went says only where it stands (sc-117928). */
 export function headLine(
   t: TFunction,
-  message: Pick<GuestMessageSummary, 'audience' | 'conditions' | 'state' | 'people' | 'channels'>,
+  message: Pick<GuestMessageSummary, 'audience' | 'conditions' | 'state' | 'people' | 'channels'> &
+    Partial<Pick<GuestMessageSummary, 'reason'>>,
   locale: string,
 ): string {
   const to = toWords(t, message);
   const ended = ENDED_WORD[message.state];
+
+  if (message.state === 'cancelled' && message.reason === 'messages_stopped')
+    return `${to} · ${t('messagesStop.rowStatus')}`;
 
   if (ended != null) return `${to} · ${t(ended)}`;
   if (message.people == null) return to;
@@ -288,6 +377,11 @@ export function checkLine(
       )}`;
 }
 
+/** "To Choose guests · 1 · not sent yet", the line under a message still being written in Messages' list, starting with To as a sent row's does. */
+export function draftLine(t: TFunction, chip: string): string {
+  return `${t('eventMessages.toAudience', { audience: chip })} · ${t('eventMessages.notSentYet')}`;
+}
+
 /** A conversation's row line: who its first message went to, then how far its newest has got. */
 export function rowLine(
   t: TFunction,
@@ -300,19 +394,6 @@ export function rowLine(
     toWords(t, first),
     row.sending ? t('eventMessages.reachedSoFar', counts) : t('eventMessages.reached', counts),
   ].join(' · ');
-}
-
-/** When a row in Messages went, in the event's zone as its day lines are (sc-125897), short so its tag keeps its line, as the demo has it: the time today, the weekday within a week, else the day and month. */
-export function rowWhen(at: string, now: Date, locale: string, timeZone: string): string {
-  const days = wallDayNumber(now, timeZone) - wallDayNumber(at, timeZone);
-  const shape: Intl.DateTimeFormatOptions =
-    days <= 0
-      ? { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }
-      : days < 7
-        ? { weekday: 'short' }
-        : { month: 'short', day: 'numeric' };
-
-  return new Intl.DateTimeFormat(locale, { ...shape, timeZone }).format(new Date(at));
 }
 
 export function missedBy(row: Pick<GuestMessageRow, 'sending' | 'reached' | 'deliveries'>): number {
@@ -349,7 +430,13 @@ function noPhone(delivery: GuestMessageDelivery): boolean {
   );
 }
 
+/** Cancelled by Soirely's stop (sc-156159): never tried, so never Failed, and never counted as reached. */
+function caughtByStop(delivery: GuestMessageDelivery): boolean {
+  return delivery.state === 'not_sent' && delivery.reason === 'messages_stopped';
+}
+
 function stateWords(t: TFunction, delivery: GuestMessageDelivery): string {
+  if (caughtByStop(delivery)) return t('messagesStop.caughtState');
   if (delivery.state === 'queued' && delivery.held === 'credits')
     return t('eventMessages.heldForCredits');
   if (delivery.state === 'not_sent' && delivery.reason === 'too_late')
@@ -381,6 +468,7 @@ export const MARKS: Record<DeliveryState, MarkKey> = {
 
 /** The mark beside a line follows its words: a failed text is the bounced cross, a stopped one the optout slash, as the demo draws them. */
 function markOf(delivery: GuestMessageDelivery): MarkKey {
+  if (caughtByStop(delivery)) return 'notsent';
   if (noPhone(delivery)) return 'none';
   if (smsFailed(delivery) || whatsAppFailed(delivery)) return 'bounced';
   if (delivery.state === 'not_sent' && delivery.reason === 'opted_out') return 'optout';
@@ -389,6 +477,7 @@ function markOf(delivery: GuestMessageDelivery): MarkKey {
 }
 
 function whyWords(t: TFunction, delivery: GuestMessageDelivery): string | null {
+  if (caughtByStop(delivery)) return null;
   if (
     delivery.state === 'not_sent' &&
     (delivery.reason === 'too_late' || delivery.reason === 'stopped_after_24h')

@@ -224,12 +224,19 @@ final readonly class SingleSignOnSettings
         $this->entityManager->flush();
     }
 
-    public function testFailed(SsoProvider $provider, User $owner, string $said, bool $fromProvider): void
+    /** @param ?string $check the check of Soirely's that refused the answer, for the audit */
+    public function testFailed(SsoProvider $provider, User $owner, string $said, bool $fromProvider, ?string $check = null): void
     {
         $provider->setTestedAt($this->clock->now());
         $provider->setTestFailure(Str\truncate($said, 0, 500));
         $provider->setTestFailureFromProvider($fromProvider);
-        $this->record(self::TEST_FAILED, $provider->getOrganisation(), $owner, ['test' => [null, 'failed'], 'said' => [null, $provider->getTestFailure()]]);
+        $changes = ['test' => [null, 'failed'], 'said' => [null, $provider->getTestFailure()]];
+
+        if (null !== $check) {
+            $changes['check'] = [null, $check];
+        }
+
+        $this->record(self::TEST_FAILED, $provider->getOrganisation(), $owner, $changes);
         $this->entityManager->flush();
     }
 

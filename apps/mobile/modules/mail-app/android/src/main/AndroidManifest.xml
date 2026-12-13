@@ -5,5 +5,14 @@
       <action android:name="android.intent.action.MAIN" />
       <category android:name="android.intent.category.APP_EMAIL" />
     </intent>
+    <!-- Tell {client} (sc-37133) asks whether WhatsApp and a mail app are here before offering them. -->
+    <intent>
+      <action android:name="android.intent.action.VIEW" />
+      <data android:scheme="whatsapp" />
+    </intent>
+    <intent>
+      <action android:name="android.intent.action.SENDTO" />
+      <data android:scheme="mailto" />
+    </intent>
   </queries>
 </manifest>

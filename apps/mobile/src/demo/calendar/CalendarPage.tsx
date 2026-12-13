@@ -81,7 +81,7 @@ function NeedsRow({ item, locale, big, onOpen }: RowProps) {
         {late && <Glyph name="clock" size={13} ink={tokens.colorBroken} weight={2.4} />}
         <RowLine words={needsWhen(item, locale)} figures late={late} />
       </View>
-      <RowLine words={item.event.name} />
+      {item.kind !== 'consultation' && <RowLine words={item.event.name} />}
     </DayRow>
   );
 }

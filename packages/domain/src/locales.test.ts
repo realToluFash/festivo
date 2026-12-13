@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   followNumberLocales,
@@ -9,6 +9,7 @@ import {
   numberFormat,
   ownLanguageName,
   pluralLocale,
+  unitFormat,
 } from './locales.ts';
 
 describe('numberFormat', () => {
@@ -32,6 +33,22 @@ describe('numberFormat', () => {
     expect(
       numberFormat('pt-BR', { style: 'unit', unit: 'foot', unitDisplay: 'short' }).format(1200),
     ).toBe('1200 ft');
+  });
+});
+
+describe('unitFormat', () => {
+  it.each([
+    ['en', '4 secs'],
+    ['en-US', '4 secs'],
+    [null, '4 secs'],
+  ])('writes a unit in British English for %s', (locale, written) => {
+    expect(unitFormat(locale, { unit: 'second', unitDisplay: 'short' }).format(4)).toBe(written);
+  });
+
+  it('writes the shown language’s own unit, not the device region’s', () => {
+    expect(unitFormat('fr-CA', { unit: 'second', unitDisplay: 'short' }).format(4)).toMatch(
+      /^4\s?s$/u,
+    );
   });
 });
 
@@ -153,6 +170,32 @@ describe('followNumberLocales', () => {
       '1,000,000',
     );
     expect(written('en', 1000000, { currency: 'Email', count: 1000000 })).toBe('1,000,000');
+  });
+
+  it('hands Intl only the number options it knows, never the plural options beside them', () => {
+    const Real = Intl.NumberFormat;
+    const asked: unknown[] = [];
+    vi.spyOn(Intl, 'NumberFormat').mockImplementation(function (
+      locale?: string | string[],
+      options?: Intl.NumberFormatOptions,
+    ) {
+      asked.push(options);
+
+      return new Real(locale, options);
+    } as typeof Intl.NumberFormat);
+    try {
+      written('fr', 1234, {
+        count: 1234,
+        ordinal: false,
+        lng: 'fr',
+        interpolationkey: 'count',
+        maximumFractionDigits: 0,
+      });
+    } finally {
+      vi.restoreAllMocks();
+    }
+
+    expect(asked).toEqual([{ maximumFractionDigits: 0 }]);
   });
 
   it('still writes a unit or a currency the format asks for', () => {

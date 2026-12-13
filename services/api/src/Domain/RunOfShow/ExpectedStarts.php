@@ -27,20 +27,26 @@ final class ExpectedStarts
     public static function of(array $items, DateTimeImmutable $now, DateTimeZone $zone): array
     {
         $today = EventDay::of(new DateTimeImmutable($now->setTimezone($zone)->format('Y-m-d H:i'), new DateTimeZone('UTC')));
-        $tracks = Dict\group_by($items, static fn (ScheduleItem $item): string => EventDay::of($item->getStartsAt()) . "\0" . ($item->getPlace() ?? ''));
+        $tracks = Dict\group_by($items, EventDay::track(...));
         $starts = [];
 
         foreach ($tracks as $track) {
-            $expected = EventDay::of($track[0]->getStartsAt()) === $today ? self::track($track, $now, $zone) : [];
-
-            foreach ($track as $item) {
-                $id = $item->getId()->toRfc4122();
-                $starts[$id] = $item->getStartedAt()
-                    ?? (isset($expected[$id]) ? new DateTimeImmutable('@' . ($expected[$id] * self::MINUTE)) : self::planned($item, $zone));
-            }
+            $starts = [...$starts, ...self::startsOf($track, EventDay::of($track[0]->getStartsAt()) === $today ? self::track($track, $now, $zone) : [], $zone)];
         }
 
         return $starts;
+    }
+
+    /**
+     * One track worked out whatever its day, as the night works out an earlier day's track it still shows (sc-66580).
+     *
+     * @param list<ScheduleItem> $track
+     *
+     * @return array<string, DateTimeImmutable> by item id
+     */
+    public static function onTrack(array $track, DateTimeImmutable $now, DateTimeZone $zone): array
+    {
+        return self::startsOf($track, self::track($track, $now, $zone), $zone);
     }
 
     /** By the event's own clock, so 17:24 reads 17:20 in a zone whose offset is not whole hours too; the guest's page and the room screen both round so. */
@@ -105,6 +111,25 @@ final class ExpectedStarts
             if ($index > $lastStarted) {
                 $end = $start + $length;
             }
+        }
+
+        return $starts;
+    }
+
+    /**
+     * @param list<ScheduleItem> $track
+     * @param array<string, int> $expected
+     *
+     * @return array<string, DateTimeImmutable>
+     */
+    private static function startsOf(array $track, array $expected, DateTimeZone $zone): array
+    {
+        $starts = [];
+
+        foreach ($track as $item) {
+            $id = $item->getId()->toRfc4122();
+            $starts[$id] = $item->getStartedAt()
+                ?? (isset($expected[$id]) ? new DateTimeImmutable('@' . ($expected[$id] * self::MINUTE)) : self::planned($item, $zone));
         }
 
         return $starts;

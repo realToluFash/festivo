@@ -21,6 +21,7 @@ class Checks(unittest.TestCase):
 
     def found(self, now=DAY * 10, free=100.0, cache=1.0):
         return local.checks(self.db, self.config, now, cache=lambda: cache, free=lambda c: free,
+                            vm=lambda: None, usage=lambda: None,
                             largest=lambda c, start: "soirely-qa3 16.0 GB")
 
     def items(self):
@@ -39,12 +40,68 @@ class Checks(unittest.TestCase):
         self.assertIn("build cache is 40 GB", reasons[1])
         self.assertEqual([i["priority"] for i in self.items()][:2], [work.PULL_REQUEST] * 2)
 
+    def docker_found(self, now=DAY * 10, vm=(5.0, 136.0), pruned=None):
+        pruned = [] if pruned is None else pruned
+        local.checks(self.db, self.config, now, cache=lambda: 1.0, free=lambda c: 100.0,
+                     vm=lambda: vm, prune=lambda: pruned.append(1),
+                     usage=lambda: {"Images": ("114GB", "73GB"), "Build Cache": ("2.4GB", "2.4GB")})
+        return [i["reason"] for i in self.items() if ":docker-disk:" in i["fingerprint"]], pruned
+
+    def test_a_nearly_full_docker_vm_disk_wakes_ops_naming_space_and_what_holds_it(self):
+        reasons, pruned = self.docker_found()
+        self.assertEqual(len(reasons), 1)
+        self.assertIn("5 GB free of 136 GB", reasons[0])
+        self.assertIn("images 114GB (73GB reclaimable)", reasons[0])
+        self.assertIn("build cache 2.4GB", reasons[0])
+        self.assertEqual(pruned, [1])
+
+    def test_a_docker_vm_disk_with_room_wakes_no_one_and_clears_nothing(self):
+        reasons, pruned = self.docker_found(vm=(60.0, 136.0))
+        self.assertEqual((reasons, pruned), ([], []))
+
+    def test_only_the_build_cache_is_cleared_and_not_waited_on(self):
+        with mock.patch("soirely_queue.local.subprocess.Popen") as run:
+            local.prune_build_cache()
+        self.assertEqual(run.call_args.args[0], ["docker", "builder", "prune", "-af"])
+
+    def test_the_disk_is_read_from_a_df_line_in_an_image_the_stack_holds(self):
+        df = ("Filesystem 1024-blocks Used Available Capacity Mounted on\n"
+              "overlay 142606336 100000000 5000000 96% /\n")
+        image = local.gauge_image()
+        self.assertTrue(image.startswith("postgres:17"))
+        with mock.patch("soirely_queue.local.subprocess.run") as run, \
+                mock.patch("soirely_queue.local.gauge_image", return_value=image):
+            run.return_value = mock.Mock(stdout=df)
+            self.assertEqual(local.vm_disk_gb(), (5.0, 142.606336))
+        argv = run.call_args.args[0]
+        self.assertIn("--pull=never", argv)
+        self.assertIn(image, argv)
+
+    def test_the_gauge_image_is_found_from_the_installed_copy_inside_dot_git(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = pathlib.Path(tmp)
+            installed = repo / ".git" / "soirely-roles" / "sq" / "soirely_queue"
+            git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t"]
+            subprocess.run(git + ["init", "-q"], check=True)
+            (repo / "compose.yaml").write_text("services:\n  db:\n    image: postgres:17.99-alpine\n")
+            subprocess.run(git + ["add", "compose.yaml"], check=True)
+            subprocess.run(git + ["commit", "-qm", "x"], check=True)
+            installed.mkdir(parents=True)
+            self.assertEqual(local.gauge_image(installed), "postgres:17.99-alpine")
+
+    def test_a_disk_docker_cannot_read_while_it_answers_says_so(self):
+        text = local.docker_disk_finding("m", 15, lambda: None, lambda: {"Images": ("1GB", "0B")},
+                                         lambda: None)
+        self.assertIn("could not be read", text)
+        self.assertIsNone(local.docker_disk_finding("m", 15, lambda: None, lambda: None,
+                                                    lambda: None))
+
     def test_docker_is_asked_at_most_every_half_hour(self):
         asked = []
         local.checks(self.db, self.config, DAY, cache=lambda: asked.append(1) or 1.0,
-                     free=lambda c: 100.0)
+                     free=lambda c: 100.0, vm=lambda: None, usage=lambda: None)
         local.checks(self.db, self.config, DAY + 600, cache=lambda: asked.append(1) or 1.0,
-                     free=lambda c: 100.0)
+                     free=lambda c: 100.0, vm=lambda: None, usage=lambda: None)
         self.assertEqual(len(asked), 1)
 
     def test_one_finding_wakes_ops_once_a_day(self):
@@ -116,7 +173,7 @@ class Checks(unittest.TestCase):
     def test_the_largest_folders_are_measured_once_a_day(self):
         asked = []
         for now in (DAY * 10, DAY * 10 + 60):
-            local.checks(self.db, self.config, now, cache=lambda: 1.0, free=lambda c: 25.0,
+            local.checks(self.db, self.config, now, cache=lambda: 1.0, free=lambda c: 25.0, vm=lambda: None, usage=lambda: None,
                          largest=lambda c, start: asked.append(start) or "soirely-qa3 16.0 GB")
         self.assertEqual(asked, [True])
         self.assertIn("soirely-qa3 16.0 GB", self.items()[0]["reason"])
@@ -129,7 +186,7 @@ class Checks(unittest.TestCase):
         answers, asked = [None, None, "soirely-qa3 16.0 GB"], []
         for minute in range(4):
             now = DAY * 10 + 60 * minute
-            local.checks(self.db, self.config, now, cache=lambda: 1.0, free=lambda c: 25.0,
+            local.checks(self.db, self.config, now, cache=lambda: 1.0, free=lambda c: 25.0, vm=lambda: None, usage=lambda: None,
                          largest=lambda c, start: asked.append(start) or answers.pop(0))
             cli.refresh_work(self.db, now)
             if minute < 2:
@@ -140,14 +197,14 @@ class Checks(unittest.TestCase):
 
     def test_a_measure_that_never_finishes_wakes_ops_saying_so(self):
         for now in (DAY * 10, DAY * 10 + local.MEASURE_SECONDS):
-            local.checks(self.db, self.config, now, cache=lambda: 1.0, free=lambda c: 25.0,
+            local.checks(self.db, self.config, now, cache=lambda: 1.0, free=lambda c: 25.0, vm=lambda: None, usage=lambda: None,
                          largest=lambda c, start: None)
             cli.refresh_work(self.db, now)
         self.assertEqual(len(self.stored_falling()), 1)
         self.assertIn("du still running after 30 minutes", self.stored_falling()[0])
 
     def test_a_dry_run_measures_nothing(self):
-        local.checks(self.db, self.config, DAY * 10, cache=lambda: 1.0, free=lambda c: 25.0,
+        local.checks(self.db, self.config, DAY * 10, cache=lambda: 1.0, free=lambda c: 25.0, vm=lambda: None, usage=lambda: None,
                      largest=lambda c, start: self.fail("measured"), dry_run=True)
         self.assertFalse([i for i in self.items() if "twice minFreeGb" in i["reason"]])
 
@@ -570,56 +627,3 @@ class Worktrees(unittest.TestCase):
         self.assertEqual(local.measure_litter(self.config, False, out),
                          {"worktrees": 2.0, "qa": 0.5})
         self.assertIsNone(local.measure_litter(self.config, False, self.root / "none"))
-
-
-class WakeDocker(unittest.TestCase):
-    def setUp(self):
-        self.db = store.connect(":memory:")
-        self.started, self.said = [], []
-
-    def wake(self, now=DAY, system="darwin", installed=True, answers=False):
-        app = mock.Mock(exists=lambda: installed)
-        return local.wake_docker(self.db, now, self.said.append, system=system, app=app,
-                                 answers=lambda: answers,
-                                 start=lambda: self.started.append(now))
-
-    def test_a_mac_whose_docker_is_down_starts_it_once_in_five_minutes(self):
-        self.assertTrue(self.wake(DAY))
-        self.assertFalse(self.wake(DAY + 60))
-        self.assertTrue(self.wake(DAY + local.WAKE_SECONDS))
-        self.assertEqual(self.started, [DAY, DAY + local.WAKE_SECONDS])
-        self.assertIn("started Docker Desktop", self.said[0])
-
-    def test_a_linux_machine_whose_docker_desktop_is_down_starts_it_too(self):
-        self.assertTrue(self.wake(system="linux"))
-        self.assertIn("started Docker Desktop", self.said[0])
-
-    def test_each_platform_probes_its_own_socket_and_starts_docker_its_own_way(self):
-        for system, sock, command in (
-                ("darwin", "~/.docker/run/docker.sock", ["open", "-a", "Docker"]),
-                ("linux", "~/.docker/desktop/docker.sock",
-                 ["systemctl", "--user", "start", "docker-desktop"])):
-            with self.subTest(system), \
-                    mock.patch("soirely_queue.local.docker_answers",
-                               return_value=False) as answers, \
-                    mock.patch("soirely_queue.local.open_docker") as start:
-                db = store.connect(":memory:")
-                self.assertTrue(local.wake_docker(db, DAY, self.said.append, system=system,
-                                                  app=mock.Mock(exists=lambda: True)))
-                answers.assert_called_once_with(sock)
-                start.assert_called_once_with(command)
-
-    def test_nothing_is_started_when_docker_answers_or_cannot_be_started_here(self):
-        self.assertFalse(self.wake(answers=True))
-        self.assertFalse(self.wake(system="win32"))
-        self.assertFalse(self.wake(installed=False))
-        self.assertEqual(self.started, [])
-
-    def test_a_start_that_fails_is_said_and_not_retried_at_once(self):
-        def refuse():
-            raise subprocess.CalledProcessError(1, ["open"])
-        app = mock.Mock(exists=lambda: True)
-        self.assertFalse(local.wake_docker(self.db, DAY, self.said.append, system="darwin",
-                                           app=app, answers=lambda: False, start=refuse))
-        self.assertIn("would not start", self.said[0])
-        self.assertFalse(self.wake(DAY + 60))

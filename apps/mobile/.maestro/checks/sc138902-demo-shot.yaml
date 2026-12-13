@@ -1,0 +1,8 @@
+# sc-138902: a demo route at ${ROUTE} (from /demo/…), waited for and screenshotted as demo, for a side-by-side with the product.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--${ROUTE}
+- extendedWaitUntil: { visible: 'zz-never-on-screen-zz', timeout: 6000, optional: true }
+- waitForAnimationToEnd
+- takeScreenshot: demo

@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\User\Controller;
 
-use App\Domain\User\Provider\AppleAppReturn;
+use App\Domain\User\Provider\ProviderAppReturn;
+use App\Enum\IdentityProvider;
 use App\Http\Access\Policy\PublicAccess;
 use Psl\Str;
 use Symfony\Component\HttpFoundation\RedirectResponse;
@@ -20,7 +21,7 @@ final readonly class AppleReturnController
     public function __construct(
         private string $webOrigin,
         private string $appleAppLink,
-        private AppleAppReturn $appleAppReturn,
+        private ProviderAppReturn $providerAppReturn,
     ) {
     }
 
@@ -37,7 +38,7 @@ final readonly class AppleReturnController
             }
         }
 
-        $appLinkQuery = isset($carried['state']) ? $this->appleAppReturn->receive($carried['state'], $carried['code'] ?? null, $carried['user'] ?? null) : null;
+        $appLinkQuery = isset($carried['state']) ? $this->providerAppReturn->receive(IdentityProvider::Apple, $carried['state'], $carried['code'] ?? null, $carried['user'] ?? null) : null;
 
         if (null !== $appLinkQuery) {
             return new RedirectResponse($this->appleAppLink . '?' . \http_build_query($appLinkQuery), Response::HTTP_SEE_OTHER);

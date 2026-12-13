@@ -1,5 +1,5 @@
 import type { LinkStateName } from './StaffLinkModel.ts';
-import type { TextStateName } from './StaffTextModel.ts';
+import { MESSAGES_STOPPED, type TextStateName } from './StaffTextModel.ts';
 
 const LEAD: Record<LinkStateName, readonly [string, string]> = {
   none: ['No link yet', 'Share link first, then Copy link; nothing issued until one is pressed'],
@@ -46,7 +46,7 @@ const TEXT: Record<TextStateName, readonly [string, string]> = {
     'The check with no credits',
     '1 SMS message will wait for credits. Credits cannot be added in the app.',
   ],
-  textCheckQuiet: ['The check at 22:40', 'Texts to 1 person wait until 09:00, their time.'],
+  textCheckQuiet: ['The check at 22:40', 'The text to 1 person waits until 09:00, their time.'],
   textNotSent: ['Not sent', 'That did not work. Try again in a moment. in the check; status kept'],
   textSending: ['Sending text…', 'Until Twilio reports sent; Sending the link to Ada Obi.'],
   textSent: ['Link sent', 'Sent by Amara Nwosu · 19:12'],
@@ -64,6 +64,14 @@ export const STAFF_TEXT_BOARDS = (Object.keys(TEXT) as TextStateName[]).map((sta
   what: TEXT[state][1],
   href: `/demo/staff-link?state=${state}`,
 }));
+
+export const STAFF_STOP_BOARDS = [
+  {
+    title: 'Staff link · Messages stopped by Soirely',
+    what: 'Messages are stopped above Text the link; it refuses, and Share link and Copy link still work',
+    href: `/demo/staff-link?state=${MESSAGES_STOPPED}`,
+  },
+];
 
 const ROSTER: readonly (readonly [string, string, string])[] = [
   ['Populated', 'Twelve people in shift order, every status a mark with its word', 'populated'],

@@ -1,5 +1,5 @@
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -7,7 +7,7 @@ import { PrimaryButton, QuietButton, SecondaryButton } from '../../components/Bu
 import { Glyph } from '../../components/Glyph.tsx';
 import { Notice } from '../../components/Notice.tsx';
 import { readOut } from '../../components/ReadOut.tsx';
-import { Sheet, SheetActions } from '../../components/Sheet.tsx';
+import { Sheet, SheetActions, SheetScrollView } from '../../components/Sheet.tsx';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { Skeleton } from '../../components/Skeleton.tsx';
 import { PageToast } from '../../components/Summary.tsx';
@@ -17,11 +17,14 @@ import { useLayout } from '../../layout/useLayout.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { useBriefing } from '../briefing/StaffBriefing.tsx';
+import { refusalOf } from '../messages/SoirelyStop.ts';
+import { StopRefusalLine } from '../messages/SoirelyStopParts.tsx';
 import { CM } from '../cantMakeIt/cantMakeItModel.ts';
 import { type BriefingState, briefingStart } from '../briefing/briefingModel.ts';
 import { useShiftNotices } from '../shiftNotices/ShiftNotices.tsx';
 import { type ShiftState, briefingFor, shiftStart } from '../shiftNotices/shiftNoticesModel.ts';
 import { ISSUE_MS as SEND_MS, SHOWN_WORDS, shownOf } from './StaffLinkModel.ts';
+import { QuietLine } from '../../components/messages/QuietLine.tsx';
 import { StatusShape } from './StaffLinkScreen.tsx';
 import {
   LIVE_CHANGE,
@@ -39,11 +42,13 @@ import {
 import {
   BALANCE,
   type Check,
+  MESSAGES_STOPPED,
   QUIET_ENDS,
   SENT_MS,
   TW,
   bulkCheck,
   creditsNow,
+  pressTextAll,
   sentOn,
   setCredits,
   textAll,
@@ -54,7 +59,7 @@ const RETRY_MS = 1200;
 
 type Phase = 'loading' | 'failed' | 'ready';
 
-/** The event's Staff in the app (sc-77903): the roster to read, in sc-3906's order, each person opening their own link, with sc-3917's briefing on it on a tablet, or sc-4333's reminder card and shift notices with it on every layout. */
+/** The event's Staff in the app (sc-77903): the roster to read, in sc-3906's order, each person opening their own link, with sc-3917's briefing on it, and sc-4333's reminder card and shift notices with it on every layout. */
 export function StaffRoster({
   state,
   briefing = null,
@@ -89,6 +94,7 @@ export function StaffRoster({
   const [toast, setToast] = useState<string[] | null>(texts?.toast ?? null);
   const [quiet, setQuiet] = useState(texts?.quiet ?? false);
   const [asked, setAsked] = useState(false);
+  const [soirelyStop, setSoirelyStop] = useState(opening?.soirelyStop ?? null);
   const billing = texts?.billing ?? true;
   const bulkRef = useRef<ViewInstance | null>(null);
   const { kind } = useLayout();
@@ -140,7 +146,8 @@ export function StaffRoster({
     opened.current = person.id;
     const view = erased ? '&view=erased' : manage ? '' : '&view=read';
     const withSms = sms ? `&sms=${credits}` : '';
-    router.push(`/demo/staff-link?person=${person.id}${view}${withSms}`);
+    const stopped = soirelyStop == null ? '' : `&state=${MESSAGES_STOPPED}`;
+    router.push(`/demo/staff-link?person=${person.id}${view}${withSms}${stopped}`);
   }
 
   const brief = useBriefing(
@@ -187,7 +194,11 @@ export function StaffRoster({
     <SecondaryButton
       ref={bulkRef}
       label={TW.bulk(check.n)}
-      onPress={() => setChecking(true)}
+      onPress={() => {
+        const pressed = pressTextAll(soirelyStop);
+        setSoirelyStop(pressed.soirelyStop);
+        setChecking(pressed.checking);
+      }}
       testID="staff.bulk"
     />
   ) : null;
@@ -334,6 +345,13 @@ export function StaffRoster({
             {bulk}
           </View>
         )}
+        {bulk != null && (
+          <StopRefusalLine
+            refusal={refusalOf('staffLink')}
+            press={soirelyStop?.refused ?? 0}
+            testID="staff.soirelyStop.refused"
+          />
+        )}
         {allSent && (
           <Text size={15} weight="medium" style={styles.secondary} testID="staff.allSent">
             {TW.allSent}
@@ -468,7 +486,7 @@ function CheckBody({
   );
 
   return (
-    <View style={styles.check}>
+    <CheckFrame phone={phone}>
       <Text size={tokens.typeTitleSection.size} weight="bold" accessibilityRole="header">
         {TW.checkMany(check.n)}
       </Text>
@@ -514,11 +532,7 @@ function CheckBody({
           ) : (
             <QuietButton label={TW.askOwner} onPress={onAsk} testID="staff.check.ask" />
           ))}
-        {quiet && (
-          <Text size={15} style={styles.secondary}>
-            {TW.quiet(check.n, QUIET_ENDS)}
-          </Text>
-        )}
+        {quiet && <QuietLine line={TW.quiet(check.n, QUIET_ENDS)} testID="staff.check.quiet" />}
       </View>
       <SheetActions>
         {phone ? (
@@ -533,7 +547,22 @@ function CheckBody({
           </>
         )}
       </SheetActions>
-    </View>
+    </CheckFrame>
+  );
+}
+
+/** On a phone the check scrolls whole under the grabber, its heading with it, as the briefing's does (sc-138190). */
+function CheckFrame({ phone, children }: { phone: boolean; children: ReactNode }) {
+  if (!phone) return <View style={styles.check}>{children}</View>;
+
+  return (
+    <SheetScrollView
+      holdsHeading
+      style={styles.shrink}
+      contentContainerStyle={[styles.check, styles.checkPhone]}
+    >
+      {children}
+    </SheetScrollView>
   );
 }
 
@@ -573,6 +602,7 @@ const styles = StyleSheet.create({
   bulkBeside: { alignSelf: 'flex-start' },
   stack: { gap: tokens.spaceXs },
   check: { flexShrink: 1, gap: tokens.spaceLg, padding: tokens.space3xl },
+  checkPhone: { flexShrink: 0, paddingHorizontal: tokens.spaceXl },
   skips: { gap: tokens.spaceXs },
   credits: {
     gap: tokens.spaceXs,

@@ -117,6 +117,8 @@ import {
   type Tell,
 } from '../components/SettingsParts.tsx';
 import { DemoBell } from './DemoBell.tsx';
+import { AssistantAside, AssistantButton, AssistantProvider } from './AssistantPanel.tsx';
+import { panelStateOf, startOf } from './assistantPanel.ts';
 import { keepAsked, keptAsked } from './whatsAppSend.ts';
 import { useSwitcherStart } from './switcher.ts';
 import { useLeaveAsk } from './useLeaveAsk.ts';
@@ -140,6 +142,9 @@ import {
   putBack,
   removeGuest,
 } from './guestRemove.ts';
+import { removedLine } from './guestRemoveRows.ts';
+import { eventSends } from './guestsRemind.ts';
+import { carriedTo, openReminder } from './guestsRemindOpen.ts';
 import './guests.css';
 
 const FOCUSABLE = 'button, a[href], input, textarea, select, [tabindex]';
@@ -155,8 +160,10 @@ function firstFocus(start: GuestsStart): string[] {
     if (pane.start.duplicate === true) return ['duplicate'];
     return [pane.start.at ?? 'name'];
   }
-  if (pane.kind === 'record')
-    return pane.start.replace === true ? ['replace-heading'] : ['answer-coming'];
+  if (pane.kind === 'record') {
+    if (pane.start.replace === true) return ['replace-heading'];
+    return pane.start.householdRefused === true ? [`tick-${pane.id}`] : ['answer-coming'];
+  }
   if (pane.kind === 'add')
     return pane.start.duplicate === true ? ['duplicate'] : [pane.start.at ?? 'name'];
   if (pane.kind === 'whatsApp') return ['agree-0'];
@@ -202,9 +209,24 @@ function GuestsAt({ params }: { params: URLSearchParams }) {
   if (kept.offline && kept.asOf == null)
     return <EventNotLoaded id={start.event} onRetry={kept.retry} />;
 
-  return (
+  const assistant = params.get('assistant');
+  const shell = (
     <EventsShell
       told={start.told}
+      renderAside={
+        assistant == null
+          ? undefined
+          : (tell, covered) => (
+              <AssistantAside
+                start={startOf(panelStateOf(assistant))}
+                eventId={event.id}
+                eventName={event.name}
+                areaName={GW.title}
+                tell={tell}
+                inert={covered}
+              />
+            )
+      }
       renderSide={(tell, covered) => (
         <EventSidebar
           event={event}
@@ -228,6 +250,12 @@ function GuestsAt({ params }: { params: URLSearchParams }) {
         />
       )}
     </EventsShell>
+  );
+
+  return assistant == null ? (
+    shell
+  ) : (
+    <AssistantProvider start={startOf(panelStateOf(assistant))}>{shell}</AssistantProvider>
   );
 }
 
@@ -289,6 +317,7 @@ function GuestsPage({
     their.state === 'erasing' || their.state === 'erased' ? their.state : null,
   );
   const navigate = useNavigate();
+  const [params] = useSearchParams();
   const root = useRef<HTMLDivElement>(null);
   const column = useRef<HTMLElement>(null);
   const pending = useRef<string[]>(firstFocus(start));
@@ -327,6 +356,7 @@ function GuestsPage({
   const away = useLeaveAsk(dirty);
   const { stack } = useContext(LayersContext);
   const manages = start.role === 'owner' || start.role === 'host';
+  const reminds = start.messages !== false && eventSends(event, start.clock);
   const today = todayOf(start.clock);
   const counts = countsOf(list);
   const plans = start.role === 'owner' || start.role === 'planner';
@@ -572,6 +602,11 @@ function GuestsPage({
 
       if (one != null) sendInvitations({ kind: 'guest', guest: oneGuestOf(one) });
     },
+    onSendReminder: () => {
+      const one = list.find((guest) => guest.id === id);
+
+      if (one != null) void navigate(carriedTo(openReminder([one]), params));
+    },
     onReplace: () => setAsking('replace'),
     onInvite: (next) => invite(id, next),
     onMark: (how) => {
@@ -711,6 +746,7 @@ function GuestsPage({
               </li>
             </ol>
           </nav>
+          <AssistantButton />
           <DemoBell tell={tell} />
         </div>
         <header className="gs-top">
@@ -935,6 +971,7 @@ function GuestsPage({
                       actions={actions(paneGuest.id)}
                       asked={!paused && asked.has(paneGuest.id)}
                       askFailed={start.askFailed}
+                      reminds={reminds}
                       erase={paneGuest.id === EMEKA.id ? erase : null}
                       erasedLine={erasedLine(locale, zoneFor(their.viewer))}
                       theirData={
@@ -1080,12 +1117,9 @@ function GuestsPage({
         />
       )}
       {undo != null && (
-        <UndoMessage
-          key={undo.guest.id}
-          removed={undo}
-          onUndo={undone}
-          onGone={() => setUndo(null)}
-        />
+        <UndoMessage key={undo.guest.id} onUndo={undone} onGone={() => setUndo(null)}>
+          {removedLine(undo.guest)}
+        </UndoMessage>
       )}
       {linkTold != null && (
         <TellDialog

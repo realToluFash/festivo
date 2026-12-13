@@ -18,6 +18,10 @@ export const MAKE_LIVE_STATES = [
   { key: 'makeLiveOfferSent', name: 'After Send them: the toast and Messages' },
   { key: 'makeLiveOfferNotYet', name: 'After Not yet: Live, no toast' },
   { key: 'makeLiveOfferNotSent', name: 'Not sent' },
+  {
+    key: 'makeLiveOfferStopped',
+    name: 'Messages stopped by Soirely: Send them refused (sc-156159)',
+  },
   { key: 'makeLiveOfferNobody', name: 'Nobody can be reached: no offer' },
   { key: 'makeLiveOfferRefused', name: 'Refused after Send them' },
   { key: 'makeLiveOfferForbidden', name: 'The role no longer sends (403)' },

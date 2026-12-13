@@ -13,7 +13,7 @@ use Psl\Type;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
- * The text of a person's own link (sc-77904): one segment, judged on the assembled text with the names in. The first of the event's, the organisation's and the bare wording that fits, the event's name shortened to the most characters that fit before the text falls back from it, then the organisation's. The link is never cut. A first text ends on sc-3946's stop line, inside the one segment when it fits there, else after it: the STOP line as a second part, or the stop link's line, which may make it three.
+ * The text of a person's own link (sc-77904), or of their briefing, which is the same link under other words (sc-95657): one segment, judged on the assembled text with the names in. The first of the event's, the organisation's and the bare wording that fits, the event's name shortened to the most characters that fit before the text falls back from it, then the organisation's. The link is never cut. A first text ends on sc-3946's stop line, inside the one segment when it fits there, else after it: the STOP line as a second part, or the stop link's line, which may make it three.
  */
 final readonly class StaffLinkTextWording
 {
@@ -22,6 +22,8 @@ final readonly class StaffLinkTextWording
     public const string WITH_ORGANISATION = 'staff.link_text.with_organisation';
 
     public const string BARE = 'staff.link_text.bare';
+
+    private const string BRIEFING = 'staff.briefing_text.';
 
     /** Three full stops, never "…", which would send a GSM-7 text as Unicode. */
     private const string SHORTENED = '...';
@@ -36,33 +38,39 @@ final readonly class StaffLinkTextWording
     }
 
     /** @param ?string $stopLink the person's own stop link, used where the sender takes no reply: never the staff link, which cannot stop texts */
-    public function text(string $event, string $organisation, string $link, string $number, string $locale, bool $first, ?string $stopLink): string
+    public function text(string $event, string $organisation, string $link, string $number, string $locale, bool $first, ?string $stopLink, bool $briefing = false): string
     {
         $from = $this->smsSenders->to($number);
         $ended = fn (string $text): string => $this->smsNoticeText->ended($text, $locale, $from, $first, $stopLink);
+        $words =
+            /** @param array<string, string> $names */
+            fn (string $key, array $names): string => $this->words($briefing ? Str\replace($key, 'staff.link_text.', self::BRIEFING) : $key, $names, $link, $locale);
 
-        return $this->fitted($event, $organisation, $link, $locale, $ended)
-            ?? $ended($this->fitted($event, $organisation, $link, $locale, static fn (string $text): string => $text) ?? $this->words(self::BARE, [], $link, $locale));
+        return $this->fitted($event, $organisation, $words, $ended)
+            ?? $ended($this->fitted($event, $organisation, $words, static fn (string $text): string => $text) ?? $words(self::BARE, []));
     }
 
-    /** @param callable(string): string $ended */
-    private function fitted(string $event, string $organisation, string $link, string $locale, callable $ended): ?string
+    /**
+     * @param callable(string, array<string, string>): string $words
+     * @param callable(string): string                        $ended
+     */
+    private function fitted(string $event, string $organisation, callable $words, callable $ended): ?string
     {
         $fits = static fn (string $text): bool => 1 === SmsSegmentCounter::count($ended($text))->parts;
         $event = PlainPunctuation::of($event);
         $organisation = PlainPunctuation::of($organisation);
 
-        $withEvent = $this->longest($event, fn (string $name): string => $this->words(self::WITH_EVENT, ['event' => $name, 'organisation' => $organisation], $link, $locale), $fits);
+        $withEvent = $this->longest($event, static fn (string $name): string => $words(self::WITH_EVENT, ['event' => $name, 'organisation' => $organisation]), $fits);
         if (null !== $withEvent) {
             return $ended($withEvent);
         }
 
-        $withOrganisation = $this->longest($organisation, fn (string $name): string => $this->words(self::WITH_ORGANISATION, ['organisation' => $name], $link, $locale), $fits);
+        $withOrganisation = $this->longest($organisation, static fn (string $name): string => $words(self::WITH_ORGANISATION, ['organisation' => $name]), $fits);
         if (null !== $withOrganisation) {
             return $ended($withOrganisation);
         }
 
-        $bare = $this->words(self::BARE, [], $link, $locale);
+        $bare = $words(self::BARE, []);
 
         return $fits($bare) ? $ended($bare) : null;
     }

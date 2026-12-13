@@ -40,7 +40,7 @@ final class CatalogueNumbersTest extends FunctionalTestCase
         'Domain/Seating/FloorGeometry.php: return [($seats - 1) / 2 * $spacingCm + self::CHAIR_RADIUS_CM + self::ROW_TAB_CM, self::CHAIR_RADIUS_CM];',
         'Domain/User/Device/KnownDevices.php: public const int DAILY_CAP = 10;',
         'Domain/Messaging/Command/WorkNotificationsCommand.php: public const int PROVIDER_CALL_LIMIT = 3;',
-        'Integrations/Nominatim/NominatimProvider.php: \'limit\' => 8,',
+        'Integrations/Google/GooglePlacesProvider.php: public const int LIMIT = 8;',
         'Entity/MenuCourse.php: public const int PER_EVENT_MAXIMUM = 10;',
         'Entity/MenuCourse.php: public const int OWN_ITEMS_MAXIMUM = 3;',
         'Entity/Guest.php: public const int COMPANIONS_MAXIMUM = 10;',
@@ -76,6 +76,11 @@ final class CatalogueNumbersTest extends FunctionalTestCase
         'Domain/Seating/Print/ReferencePlacement.php: $h = $px * self::CAP / 2;',
         'Entity/SeatingTable.php: public const int SIZE_MAXIMUM_CM = 1000;',
         'Integrations/Anthropic/AnthropicAssistant.php: private int $maxTokens = 16000,',
+        'Domain/Enquiry/EnquiryRules.php: public const int GUESTS_MOST = 100_000;',
+        'Domain/Billing/Support/Controller/SupportBillingController.php: private const int EVERY_CREDIT_LINE = 100000;',
+        'Domain/Billing/Contract/ContractPrice.php: return null === $discountBasisPoints ? $price : (int) Math\\round($price * (10_000 - $discountBasisPoints) / 10_000);',
+        'Domain/Billing/HardLimits.php: public const int EVENT_CAPACITY = 10_000;',
+        'Entity/GuestMessage.php: public const int BODY_MAXIMUM = 10000;',
     ];
 
     #[Test]

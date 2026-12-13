@@ -29,9 +29,13 @@ export function writeSwitchOf(state: string | null): WriteSwitch {
   }
 }
 
-/** A press shows the new value at once and saves it; ignored while saving or for a member who may not change it. */
-export function writePressed(now: WriteSwitch, next: boolean): WriteSwitch {
-  if (now.busy || !now.canChange) return now;
+/** A press shows the new value at once and saves it; ignored for a member who may not change it, and while saving unless `lock` is off (sc-3991 saves the last flip). */
+export function writePressed(
+  now: WriteSwitch,
+  next: boolean,
+  { lock = true }: { lock?: boolean } = {},
+): WriteSwitch {
+  if ((lock && now.busy) || !now.canChange) return now;
 
   return { ...now, shown: next, busy: true, failed: false };
 }

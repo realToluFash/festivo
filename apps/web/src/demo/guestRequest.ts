@@ -60,6 +60,22 @@ export const CHANGED: readonly Covered[] = [
   }),
 ];
 
+export function foundBy(records: readonly Covered[], entry: 'email' | 'mobile'): Covered[] {
+  const found: Covered[] = [];
+  let hostKept = false;
+
+  for (const one of records) {
+    if (one.companionOf != null) {
+      if (hostKept) found.push(one);
+      continue;
+    }
+    hostKept = one.match == null || one.match === entry;
+    if (hostKept) found.push({ ...one, match: entry });
+  }
+
+  return found;
+}
+
 export const THEIR_READY_AT = '2026-10-19T10:20:00+01:00';
 
 export const THEIR_WORDS = {
@@ -216,6 +232,10 @@ export function findFault(typed: string): string | null {
   if (text === '') return REQUEST_WORDS.blank;
 
   return EMAIL.test(text) || MOBILE.test(text) ? null : REQUEST_WORDS.invalid;
+}
+
+export function entryOf(typed: string): 'email' | 'mobile' {
+  return EMAIL.test(typed.trim()) ? 'email' : 'mobile';
 }
 
 /** The server's answer: Dr Emeka Nwosu by his email address or his mobile number, nobody else. */

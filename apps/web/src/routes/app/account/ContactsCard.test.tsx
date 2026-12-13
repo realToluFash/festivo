@@ -404,8 +404,8 @@ describe('email addresses and phone numbers', () => {
     });
     open();
 
-    expect(await screen.findByRole('link', { name: 'Send a code' })).toBeDefined();
-    expect(screen.getByRole('link', { name: 'Send a code' }).getAttribute('href')).toBe(
+    expect(await screen.findByRole('link', { name: 'Verify…' })).toBeDefined();
+    expect(screen.getByRole('link', { name: 'Verify…' }).getAttribute('href')).toBe(
       '/verify-email?address=e2',
     );
     expect(screen.queryByRole('button', { name: 'Make primary' })).toBeNull();
@@ -706,7 +706,7 @@ describe('a refusal shows the account as it is now', () => {
       press: ['Make primary'],
       after: { ...TWO_PHONES, phoneNumbers: [ME.phoneNumbers[0], { ...OTHER, verified: false }] },
       reason: 'Verify this number before making it primary.',
-      shows: (card: HTMLElement) => within(card).getByRole('link', { name: 'Send a code' }),
+      shows: (card: HTMLElement) => within(card).getByRole('link', { name: 'Verify…' }),
     },
     {
       code: 'primary_address',
@@ -732,7 +732,7 @@ describe('a refusal shows the account as it is now', () => {
         phoneNumbers: [{ ...ME.phoneNumbers[0], verified: false }, OTHER],
       },
       reason: 'This is your only verified number. Verify another before removing this one.',
-      shows: (card: HTMLElement) => within(card).getByRole('link', { name: 'Send a code' }),
+      shows: (card: HTMLElement) => within(card).getByRole('link', { name: 'Verify…' }),
     },
   ])(
     'reads the list again before saying why $code refused, and clears the done line',
@@ -970,7 +970,7 @@ describe('back from verifying an address or number', () => {
     const phones = screen.getByRole('region', { name: 'Phone numbers' });
     expect(within(phones).getAllByText('Primary')).toHaveLength(1);
     expect(within(phones).getByText('Unverified')).toBeDefined();
-    expect(within(phones).getByRole('link', { name: 'Send a code' })).toBeDefined();
+    expect(within(phones).getByRole('link', { name: 'Verify…' })).toBeDefined();
     expect(within(phones).getByRole('button', { name: 'Remove +234 803 555 0142' })).toBeDefined();
   });
 
@@ -1103,5 +1103,42 @@ describe('a confirmation while its request runs (sc-12546)', () => {
     expect(sent.filter((s) => s.call === 'PATCH /api/auth/emails/e2/primary')[1]?.body).toEqual({
       proof: 'p-1',
     });
+  });
+});
+
+describe('the words while an add is out or the lists load (sc-149967)', () => {
+  it('reads Adding… on Add address until the answer, then Add address again', async () => {
+    let refuse: () => void = () => undefined;
+    answering({
+      'GET /api/auth/me': () => json({ ...ME, emailAddresses: [ME.emailAddresses[0]] }),
+      'POST /api/auth/emails': () =>
+        new Promise<Response>((resolve) => {
+          refuse = () => resolve(problem('already_linked', 409));
+        }),
+    });
+    open();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Add an email address' }));
+    fireEvent.change(screen.getByLabelText('Email address to add'), {
+      target: { value: 'someone@example.com' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Add address' }));
+
+    const adding = await screen.findByRole('button', { name: 'Adding…' });
+    expect(adding.getAttribute('aria-busy')).toBe('true');
+    expect(screen.queryByRole('button', { name: 'Add address' })).toBeNull();
+
+    refuse();
+    expect(await screen.findByText('That address is already linked to an account.')).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Add address' })).toBeDefined();
+  });
+
+  it('names the list each card is loading', async () => {
+    answering({ 'GET /api/auth/me': () => new Promise<Response>(() => undefined) });
+    open();
+
+    expect(await screen.findByText('Loading your email addresses…')).toBeDefined();
+    expect(await screen.findByText('Loading your phone numbers…')).toBeDefined();
+    expect(screen.queryByText('Loading…')).toBeNull();
   });
 });

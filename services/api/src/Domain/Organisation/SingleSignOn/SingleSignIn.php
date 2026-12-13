@@ -7,6 +7,8 @@ namespace App\Domain\Organisation\SingleSignOn;
 use App\Audit\Auditor;
 use App\Domain\Organisation\DomainJoining\JoinRequester;
 use App\Domain\Organisation\Interfaces\OrganisationIdTokenInterface;
+use App\Domain\Organisation\Interfaces\SamlSignOnInterface;
+use App\Domain\Organisation\SingleSignOn\Model\ProviderAnswer;
 use App\Domain\Organisation\SingleSignOn\Model\SingleSignOnStart;
 use App\Domain\Organisation\SingleSignOn\Model\SingleSignOnTarget;
 use App\Domain\User\Device\KnownDevices;
@@ -36,7 +38,7 @@ use Psr\Clock\ClockInterface;
 use SensitiveParameter;
 use Symfony\Component\HttpFoundation\Request;
 
-/** Signing in through an organisation's OpenID Connect provider (sc-610): start, the provider's answer, then the client's one-time handle. */
+/** Signing in through an organisation's identity provider (sc-610, sc-107455): start, the provider's answer, then the client's one-time handle. */
 final readonly class SingleSignIn
 {
     public const string FAILED = 'sso.sign_in_failed';
@@ -50,6 +52,7 @@ final readonly class SingleSignIn
 
     public function __construct(
         private OidcExchange $oidcExchange,
+        private SamlSignOnInterface $samlSignOn,
         private SingleSignOnSettings $settings,
         #[SensitiveParameter]
         private OrganisationIdTokenInterface $organisationIdToken,
@@ -84,12 +87,21 @@ final readonly class SingleSignIn
         }
 
         $state = ($toApp ? self::APP_STATE : '') . OidcExchange::random();
-        $nonce = OidcExchange::random();
-        $verifier = OidcExchange::random();
-        $this->entityManager->persist(new SsoAttempt($provider, null, TokenIssuer::hash($state), $nonce, $verifier, $this->clock->now()->add(new DateInterval(self::ATTEMPT_LIFETIME)), $clientChallenge));
+        $expiresAt = $this->clock->now()->add(new DateInterval(self::ATTEMPT_LIFETIME));
+
+        if (SsoProtocol::Saml === $provider->getProtocol()) {
+            [$url, $requestId] = $this->samlSignOn->signInUrl($provider, $state);
+            $this->entityManager->persist(new SsoAttempt($provider, null, TokenIssuer::hash($state), $requestId, '', $expiresAt, $clientChallenge));
+        } else {
+            $nonce = OidcExchange::random();
+            $verifier = OidcExchange::random();
+            $url = $this->oidcExchange->authorizationUrl($provider, $state, $nonce, $verifier);
+            $this->entityManager->persist(new SsoAttempt($provider, null, TokenIssuer::hash($state), $nonce, $verifier, $expiresAt, $clientChallenge));
+        }
+
         $this->entityManager->flush();
 
-        return new SingleSignOnStart($this->oidcExchange->authorizationUrl($provider, $state, $nonce, $verifier), $provider->getOrganisation()->getName(), $provider->getName());
+        return new SingleSignOnStart($url, $provider->getOrganisation()->getName(), $provider->getName());
     }
 
     /** The same answer for every address at a domain, account or not (sc-55). */
@@ -99,7 +111,7 @@ final readonly class SingleSignIn
         $organisation = $this->emailDomainRepository->findProvedOf($domain)?->getOrganisation();
         $provider = null === $organisation ? null : $this->ssoProviderRepository->findLive($organisation);
 
-        if (null === $provider || SsoProtocol::Oidc !== $provider->getProtocol()) {
+        if (null === $provider) {
             throw ApiException::notFound('sso.not_set_up');
         }
 
@@ -137,6 +149,47 @@ final readonly class SingleSignIn
             return $this->failed($organisation, null === $idToken ? 'no_token' : 'unchecked');
         }
 
+        return $this->signIn($attempt, $clientChallenge, $answer, $request);
+    }
+
+    /** A SAML provider's answer, posted to the Reply URL; accepted once, and only in response to the request this attempt sent. */
+    public function receiveSaml(SsoAttempt $attempt, #[SensitiveParameter] string $samlResponse, Request $request): ?string
+    {
+        $provider = $attempt->getProvider();
+        $organisation = $provider->getOrganisation();
+        $clientChallenge = $attempt->getClientChallenge();
+
+        if (null === $clientChallenge) {
+            return null;
+        }
+
+        if (!$this->ssoAttemptRepository->claim($attempt)) {
+            return $this->failed($organisation, 'replayed');
+        }
+
+        if (!$attempt->isOpenAt($this->clock->now())) {
+            return $this->failed($organisation, 'expired');
+        }
+
+        $outcome = $this->samlSignOn->read($provider, $samlResponse, $attempt->getSamlRequestId());
+
+        if (null === $outcome->answer) {
+            return $this->failed($organisation, $outcome->providerSaid ?? $outcome->refusedBy ?? 'unchecked');
+        }
+
+        return $this->signIn($attempt, $clientChallenge, $outcome->answer, $request);
+    }
+
+    /** A SAML response that answers no open sign-in of Soirely's: started at the provider, or sent again once answered. */
+    public function refuseUnanswerable(Organisation $organisation, bool $sentAgain): void
+    {
+        $this->failed($organisation, $sentAgain ? 'replayed' : 'unsolicited');
+    }
+
+    private function signIn(SsoAttempt $attempt, string $clientChallenge, ProviderAnswer $answer, Request $request): ?string
+    {
+        $provider = $attempt->getProvider();
+        $organisation = $provider->getOrganisation();
         $email = Str\lowercase($answer->email ?? '');
 
         // Only the organisation's own domains: its provider must never sign anybody else's account in.

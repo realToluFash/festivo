@@ -1,8 +1,8 @@
-import { callingCode, phoneE164, phoneFields } from '@soirely/domain';
+import { callingCode, phoneE164 } from '@soirely/domain';
 
 import { CUE_ORGANISATION, type CueStateName, type CueWorld, ownerKey } from './cueLinks.ts';
 import { type Mark, LIVE_MARKS, liveStarts } from './guestProgramme.ts';
-import { numberLine } from './rules.ts';
+import { numberLine, sampleFields } from './rules.ts';
 import type { DemoLink } from './settings.ts';
 
 export const TEXT_AHEAD_MINUTES = 10;
@@ -88,7 +88,7 @@ export function tooCloseAt(upcoming: readonly Upcoming[], at: string): NoText[] 
 }
 
 export function maskedNumber(e164: string, typedIn = ''): string {
-  const country = phoneFields(e164)?.country ?? typedIn;
+  const country = sampleFields(e164)?.country ?? typedIn;
 
   return `${callingCode(country) ?? ''}\u00a0••••\u00a0${e164.slice(-4)}`.trim();
 }
@@ -111,11 +111,13 @@ export function capRefusal(today: number, ever: number): 'link' | 'today' | null
   return null;
 }
 
-export type Answer = 'ok' | 'suppressed' | 'unreachable' | 'credits' | 'expired' | 'noAnswer';
+export type Answer =
+  'ok' | 'suppressed' | 'country' | 'unreachable' | 'credits' | 'expired' | 'noAnswer';
 
 export const ANSWERS: readonly { value: Answer; name: string }[] = [
   { value: 'ok', name: 'As asked' },
   { value: 'suppressed', name: 'The number stopped texts (Send code)' },
+  { value: 'country', name: 'No SMS price for the number’s country (Send code)' },
   { value: 'unreachable', name: 'Neither channel reaches the number (Send code)' },
   { value: 'credits', name: 'The credits can’t cover the texts' },
   { value: 'expired', name: 'The code has expired (Turn on texts)' },
@@ -140,6 +142,7 @@ export const TEXT_ME_WORDS = {
   sending: 'Sending…',
   notNow: 'Not now',
   suppressed: `This number stopped texts from ${HOST}. Text START to the number they came from to allow them again.`,
+  noCountryPrice: 'Texts cannot be sent to this country. Keep this screen open.',
   today: 'Too many codes for this link today.',
   link: `Too many codes for this link. Ask ${HOST} for a new link.`,
   unreachable: (number: string) => `We couldn’t reach ${number}. Check the number.`,
@@ -181,7 +184,7 @@ export const TEXT_ME_WORDS = {
 export type Step =
   'off' | 'entering' | 'code' | 'unreachable' | 'kept' | 'cantSend' | 'stopped' | 'on';
 
-export type Refusal = 'suppressed' | 'today' | 'link';
+export type Refusal = 'suppressed' | 'country' | 'today' | 'link';
 
 export type CodeOpening = 'blank' | 'short' | 'wrong' | 'right' | 'expired' | 'exhausted';
 
@@ -209,10 +212,10 @@ export interface TextMeState {
   card: CardStart;
 }
 
-export const TEXT_COUNTRY = 'NG';
-const TYPED = '0803 555 0142';
-const NUMBER = '+2348035550142';
-const NEW_NUMBER = '+2348091230677';
+export const TEXT_COUNTRY = 'GB';
+const TYPED = '07700 900142';
+const NUMBER = '+447700900142';
+const NEW_NUMBER = '+447700900677';
 
 const ON = { e164: NUMBER, channel: 'whatsapp' as const, noText: [], noCredits: [] };
 
@@ -238,21 +241,24 @@ export const TEXT_ME_STATES = {
     { step: 'off' },
     { cue: 'runningNote' },
   ),
-  entering: state('3 Entering, the country picker on the venue’s country', {
-    step: 'entering',
-  }),
+  entering: state(
+    '3 Entering, the country picker on the United Kingdom, the organisation’s country',
+    {
+      step: 'entering',
+    },
+  ),
   blank: state('3 Entering: Send code with the number blank', {
     step: 'entering',
     check: true,
   }),
-  short: state('3 Entering: too short for Nigeria', {
+  short: state('3 Entering: too short for the United Kingdom', {
     step: 'entering',
-    typed: '0803 555',
+    typed: '07700 9',
     check: true,
   }),
-  long: state('3 Entering: too long for Nigeria', {
+  long: state('3 Entering: too long for the United Kingdom', {
     step: 'entering',
-    typed: '0803 555 0142 999999',
+    typed: '07700 900142 999999',
     check: true,
   }),
   sms: state('3 Entering in an SMS-only country (United States): the channel line', {
@@ -283,6 +289,11 @@ export const TEXT_ME_STATES = {
     codesToday: 5,
     codesEver: 10,
   }),
+  country: state('4e Refused: no SMS price for the number’s country, Keep this screen open', {
+    step: 'entering',
+    typed: TYPED,
+    refusal: 'country',
+  }),
   code: state('5 Code: sent by WhatsApp, Send a new code counting down', {
     step: 'code',
     typed: TYPED,
@@ -312,7 +323,7 @@ export const TEXT_ME_STATES = {
     pending: NUMBER,
     opening: 'exhausted',
   }),
-  on: state('6 On: We’ll text +234 •••• 0142, Change number, Stop texts', { step: 'on', on: ON }),
+  on: state('6 On: We’ll text +44 •••• 0142, Change number, Stop texts', { step: 'on', on: ON }),
   onTooClose: state(
     '6b On, with the next cue too close for a text',
     {
@@ -334,13 +345,20 @@ export const TEXT_ME_STATES = {
     step: 'code',
     on: ON,
     changing: true,
-    typed: '0809 123 0677',
+    typed: '07700 900677',
     pending: NEW_NUMBER,
   }),
-  kept: state('7c Change number refused for credits: Keep +234 •••• 0142', {
+  kept: state('7c Change number refused for credits: Keep +44 •••• 0142', {
     step: 'kept',
     on: ON,
     changing: true,
+  }),
+  changeCountry: state('7d Change number refused: no SMS price for the new number’s country', {
+    step: 'entering',
+    on: ON,
+    changing: true,
+    typed: TYPED,
+    refusal: 'country',
   }),
   stopped: state('8 Stopped: Texts stopped., Text me again', { step: 'stopped' }),
   cantSend: state('9 Can’t send, texts off: in place of Text me', { step: 'cantSend' }),

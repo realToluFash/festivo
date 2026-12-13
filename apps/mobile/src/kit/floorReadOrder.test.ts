@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { FloorRead, GuestRequestRead } from '@soirely/domain';
+import type { FloorRead, GuestRequestRead, SectionQueueRead } from '@soirely/domain';
 
 import { type FloorSeen, floorReadOrder, floorSeenOrder } from './floorReadOrder.ts';
 
@@ -91,5 +91,26 @@ describe('floorSeenOrder', () => {
     await order.read(async () => floor(later));
 
     expect(seen()).toEqual({ kind: 'shown', floor: floor(later) });
+  });
+
+  it('shows a lead’s announced queue at once, and a read sent before it does not put it back (sc-36033)', async () => {
+    const queue = (version: number, places: string[]): SectionQueueRead => ({
+      section: { id: 'A', name: 'Section A' },
+      places,
+      version,
+      changed: null,
+    });
+    const withQueue = (one: SectionQueueRead): FloorRead => ({ ...floor([]), queues: [one] });
+    const { order, seen } = shown();
+    await order.read(async () => withQueue(queue(1, ['Table 1', 'Table 4'])));
+    let answer: (read: FloorRead) => void = () => undefined;
+    const stale = order.read(() => new Promise((resolve) => (answer = resolve)));
+
+    order.queue(queue(2, ['Table 4', 'Table 1']));
+    expect(seen()).toEqual({ kind: 'shown', floor: withQueue(queue(2, ['Table 4', 'Table 1'])) });
+
+    answer(withQueue(queue(1, ['Table 1', 'Table 4'])));
+    await stale;
+    expect(seen()).toEqual({ kind: 'shown', floor: withQueue(queue(2, ['Table 4', 'Table 1'])) });
   });
 });

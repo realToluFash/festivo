@@ -25,6 +25,7 @@ nelmio_cors:
             [
                 'Accept',
                 'Accept-Language',
+                'Assistant-Call-Id',
                 'Authorization',
                 'Content-Type',
                 'Idempotency-Key',

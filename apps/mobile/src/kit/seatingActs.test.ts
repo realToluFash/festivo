@@ -73,6 +73,16 @@ describe('a refused Seat here', () => {
     expect(seatRefusal(refused(code), party)).toEqual({ kind: 'said', key });
   });
 
+  it('says where a colleague has seated the guest (sc-145506)', () => {
+    const nowAt = { kind: 'row', id: 'r1', seat: 3, name: 'B' };
+
+    expect(seatRefusal(refused('seating_seat_taken', { nowAt }), party)).toEqual({
+      kind: 'said',
+      key: 'seating.raceSeated',
+      nowAt,
+    });
+  });
+
   it('says a lost connection did not save', () => {
     expect(seatRefusal(new TypeError('Network request failed'), party)).toEqual({
       kind: 'said',
@@ -86,9 +96,13 @@ describe('a refused Seat here', () => {
   });
 
   it('says who sat down, with companions and whether side by side', () => {
-    expect(seatedKey(0, true)).toBe('seating.seatedOne');
-    expect(seatedKey(1, false)).toBe('seating.seatedParty');
-    expect(seatedKey(1, true)).toBe('seating.seatedApart');
+    expect(seatedKey({ moves: [1], apart: true })).toBe('seating.seatedOne');
+    expect(seatedKey({ moves: [1, 2], apart: false })).toBe('seating.seatedParty');
+    expect(seatedKey({ moves: [1, 2], apart: true })).toBe('seating.seatedApart');
+  });
+
+  it('says nothing when nobody moved, as for a guest picked onto their own seat', () => {
+    expect(seatedKey({ moves: [], apart: false })).toBeNull();
   });
 });
 
@@ -99,6 +113,24 @@ describe("a table's sheet", () => {
       [2, 'taken'],
       [3, 'unusable'],
     ]);
+  });
+
+  it('names all five colleagues on one chair, uncapped', () => {
+    const ring = (name: string, chair: number) => ({
+      userId: name,
+      name,
+      initials: name.slice(0, 1),
+      tone: 0,
+      editor: true,
+      chair,
+    });
+    const rings = ['Priya', 'Ana', 'Julien', 'Tom', 'Ngozi'].map((name) => ring(name, 1));
+
+    expect(
+      sheetChairs(plan, rows[0]!, [...rings, ring('Olu', 2)]).map((chair) =>
+        chair.choosers.map((one) => one.name),
+      ),
+    ).toEqual([['Priya', 'Ana', 'Julien', 'Tom', 'Ngozi'], ['Olu'], []]);
   });
 
   it('moves only to another place with a free chair', () => {

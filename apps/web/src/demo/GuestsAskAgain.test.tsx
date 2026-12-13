@@ -28,4 +28,21 @@ describe('Guests, when a guest who isn’t sure yet will be asked again (sc-1363
     expect(text).toContain('Not sure yet · asked to decide by Nov 4');
     expect(text).not.toContain('Maybe');
   });
+
+  it(
+    'keeps the details’ summary line on the reply, with the ask in the Reply section',
+    SLOW,
+    async () => {
+      const router = createMemoryRouter(routes, {
+        initialEntries: ['/demo/guests?state=askAgain'],
+      });
+      render(<RouterProvider router={router} />);
+      await screen.findByRole('heading', { level: 1, name: 'Guests' }, { timeout: 8000 });
+
+      expect(screen.getByText('Not sure yet · replied Oct 16').className).toBe('desk-on-card');
+      expect(screen.getByRole('region', { name: 'Reply' }).textContent).toContain(
+        'asked again Oct 23',
+      );
+    },
+  );
 });

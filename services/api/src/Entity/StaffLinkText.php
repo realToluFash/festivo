@@ -11,7 +11,7 @@ use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Uid\Uuid;
 
-/** One text of a person's own link (sc-77904), the source of its one delivery. `before` is what the Link column read when the text moved it to Link sent, so a report that it never arrived puts that back. */
+/** One text of a person's own link (sc-77904), the source of its one delivery. A `briefing` text hands out their briefing too (sc-95657), and moves it to Sent as it goes. `before` is what the Link column read when the text moved it to Link sent, so a report that it never arrived puts that back. */
 #[ORM\Entity]
 #[ORM\Table(name: 'staff_link_texts')]
 #[ORM\Index(name: 'idx_staff_link_texts_entry', columns: ['staff_member_id', 'queued_at'])]
@@ -28,6 +28,9 @@ class StaffLinkText
     #[ORM\ManyToOne(targetEntity: User::class)]
     #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
     private ?User $sentBy;
+
+    #[ORM\Column(type: Types::BOOLEAN)]
+    private bool $briefing;
 
     #[ORM\Column(type: Types::STRING, length: 16, enumType: StaffLinkTextState::class)]
     private StaffLinkTextState $state = StaffLinkTextState::Queued;
@@ -48,9 +51,10 @@ class StaffLinkText
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $beforeAt = null;
 
-    public function __construct(StaffMember $staffMember, User $sentBy, DateTimeImmutable $queuedAt)
+    public function __construct(StaffMember $staffMember, User $sentBy, DateTimeImmutable $queuedAt, bool $briefing = false)
     {
         $this->id = Uuid::v7();
+        $this->briefing = $briefing;
         $this->staffMember = $staffMember;
         $this->sentBy = $sentBy;
         $this->queuedAt = $queuedAt;
@@ -69,6 +73,11 @@ class StaffLinkText
     public function getSentBy(): ?User
     {
         return $this->sentBy;
+    }
+
+    public function isBriefing(): bool
+    {
+        return $this->briefing;
     }
 
     public function getState(): StaffLinkTextState

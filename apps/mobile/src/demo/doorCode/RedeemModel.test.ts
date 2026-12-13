@@ -72,6 +72,8 @@ describe('joining, every state (spec §5)', () => {
       'code-expired': 'code',
       'code-exhausted': 'code',
       'code-failed': 'code',
+      'code-text-fails': 'code',
+      'code-text-failed': 'code',
       'used-up': 'event',
       'event-keys': 'event',
       'event-keys-number': 'event',
@@ -384,5 +386,40 @@ describe('the button turns while the code is checked or sent (sc-31774)', () => 
   it('turns only while busy, hidden from the screen reader, which hears busy on the button', () => {
     expect(turning).toMatch(/props\.busy === true && \(/u);
     expect(turning).toMatch(/accessibilityElementsHidden\s+importantForAccessibility="no"/u);
+  });
+});
+
+describe('Text it to me instead, not got through (sc-146027)', () => {
+  it('opens on the WhatsApp code, its first tap failing, or with the note already up', () => {
+    expect(flowAt('code-text-fails')).toMatchObject({
+      step: 'code',
+      texted: false,
+      textFails: true,
+      textFailed: false,
+      phone: 'entering',
+    });
+    expect(flowAt('code-text-failed')).toMatchObject({
+      step: 'code',
+      texted: false,
+      textFailed: true,
+      phone: 'entering',
+    });
+    expect(flowAt('code').textFails).toBe(false);
+  });
+
+  it('says the verify screen’s words, not the generic failure', () => {
+    expect(W.textFailed).toBe('The text could not be sent. Try again in a moment.');
+    expect(W.textFailed).not.toBe(W.failedBody);
+  });
+
+  it('puts the note under the two quiet buttons, not in the red refusal, and drops it once texted', () => {
+    const redeem = readFileSync(join('src', 'demo', 'doorCode', 'Redeem.tsx'), 'utf8');
+
+    expect(redeem).toMatch(
+      /testID="redeem\.code\.resend"\s*\/>\s*\{textFailed && !texted && <Says words=\{W\.textFailed\} \/>\}\s*<\/View>/u,
+    );
+    for (const status of ['entering', 'wrong', 'expired', 'exhausted', 'failed'] as const)
+      for (const texted of [false, true])
+        expect(refusalOf(status, texted)?.body).not.toBe(W.textFailed);
   });
 });

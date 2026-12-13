@@ -1,12 +1,12 @@
 #!/usr/bin/env node
-import { request as httpRequest, createServer } from 'node:http';
+import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
-import { request as httpsRequest } from 'node:https';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
+import { forwarder } from './qa-forward.mjs';
 
 export function holds(method, url, pattern, held = 'GET', query) {
-  if (method !== held) return false;
+  if (held !== '*' && method !== held) return false;
   const { pathname, search } = new URL(url, 'http://proxy');
   return pattern.test(pathname) && (query === undefined || query.test(search.slice(1)));
 }
@@ -14,6 +14,16 @@ export function holds(method, url, pattern, held = 'GET', query) {
 export function drops(method, url, pattern) {
   if (pattern === undefined) return false;
   return pattern.test(`${method} ${new URL(url, 'http://proxy').pathname}`);
+}
+
+export function holdMode(text) {
+  if (text === 'off') return { off: true };
+  const status = /^status:(\d{3})$/.exec(text);
+  if (status && Number(status[1]) >= 100 && Number(status[1]) <= 599)
+    return { status: Number(status[1]) };
+  const delay = /^delay:(\d+)$/.exec(text);
+  if (delay) return { delay: Number(delay[1]) };
+  return undefined;
 }
 
 export function startProxy({
@@ -28,50 +38,46 @@ export function startProxy({
   port = 0,
   host = '127.0.0.1',
 }) {
-  const upstream = new URL(target);
-  const send = upstream.protocol === 'https:' ? httpsRequest : httpRequest;
+  const forwardRequest = forwarder(target, 'qa-slow-proxy');
+  let mode;
 
   const server = createServer((req, res) => {
-    const forward = () => {
-      const out = send(
-        {
-          protocol: upstream.protocol,
-          hostname: upstream.hostname,
-          port: upstream.port,
-          method: req.method,
-          path: req.url,
-          headers: { ...req.headers, host: upstream.host },
-        },
-        (answer) => {
-          res.writeHead(answer.statusCode ?? 502, answer.headers);
-          answer.pipe(res);
-        },
-      );
-      out.on('error', (error) => {
-        if (!res.headersSent) res.writeHead(502, { 'content-type': 'text/plain' });
-        res.end(`qa-slow-proxy: ${error.message}\n`);
-      });
-      req.pipe(out);
+    const forward = () => forwardRequest(req, res);
+
+    const answer = (code, text) => {
+      req.resume();
+      res.writeHead(code, { 'content-type': 'application/json' });
+      res.end(text ?? '');
     };
 
-    const answer = () => {
+    const control = /^\/__qa\/mode\/(.*)$/.exec(req.url ?? '');
+    if (control) {
       req.resume();
-      res.writeHead(status ?? 200, { 'content-type': 'application/json' });
-      res.end(body ?? '');
-    };
+      const next = control[1] === 'reset' ? null : holdMode(decodeURIComponent(control[1]));
+      if (next === undefined) {
+        res.writeHead(400);
+        return res.end('qa-slow-proxy: mode is off, status:<code>, delay:<ms> or reset\n');
+      }
+      mode = next ?? undefined;
+      res.writeHead(200);
+      return res.end('ok');
+    }
 
     if (drops(req.method, req.url, drop)) {
       req.socket.destroy();
-    } else if (holds(req.method, req.url, pattern, method, query)) {
+    } else if (!mode?.off && holds(req.method, req.url, pattern, method, query)) {
+      const plan = mode
+        ? { wait: mode.delay ?? 0, code: mode.status, text: '' }
+        : { wait: delay, code: status ?? (body === undefined ? undefined : 200), text: body };
       req.pause();
       const held = setTimeout(() => {
-        if (status === undefined && body === undefined) {
+        if (plan.code === undefined) {
           req.resume();
           forward();
         } else {
-          answer();
+          answer(plan.code, plan.text);
         }
-      }, delay);
+      }, plan.wait);
       res.on('close', () => clearTimeout(held));
     } else {
       forward();
@@ -84,7 +90,7 @@ export function startProxy({
 }
 
 const usage =
-  'usage: node scripts/qa-slow-proxy.mjs --target <api url> [--delay ms] [--status code] [--body file.json] [--method GET|POST|…] [--path regex] [--query regex] [--drop "METHOD path-regex"] [--port n] [--host addr]';
+  'usage: node scripts/qa-slow-proxy.mjs --target <api url> [--delay ms] [--status code] [--body file.json] [--method GET|POST|…|*] [--path regex] [--query regex] [--drop "METHOD path-regex"] [--port n] [--host addr]';
 
 export class UsageError extends Error {}
 

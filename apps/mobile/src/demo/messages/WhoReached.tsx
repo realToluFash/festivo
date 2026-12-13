@@ -20,7 +20,10 @@ import { FocusedScreen, TextAction } from '../../components/Summary.tsx';
 import { BigButton } from './CheckCard.tsx';
 import { WhyNot } from './Composers.tsx';
 import { DeliveryMark, MessageGlyph } from './MessageMarks.tsx';
-import type { FixKind } from './MessagesModel.ts';
+import { ReachLineRow } from './ReachLineRow.tsx';
+import type { FixKind, StopRefusedIn } from './MessagesModel.ts';
+import { type SoirelyStop, refusalOf } from './SoirelyStop.ts';
+import { StopNotice, StopRefusalLine } from './SoirelyStopParts.tsx';
 import { type ReachView, type ReachPerson, isEmail, isPhone } from './Reach.ts';
 import type { TrySmsView } from './TrySms.ts';
 import { W, say } from './MessagesWords.ts';
@@ -186,16 +189,30 @@ export interface RowActions {
   onCancelSms: (person: ReachPerson) => void;
 }
 
+/** sc-156159: whether the organisation's messages are stopped, and where a send was last refused. */
+export interface ReachedStop {
+  stop: SoirelyStop | undefined;
+  refusedIn: StopRefusedIn | undefined;
+}
+
+const NOT_STOPPED: ReachedStop = { stop: undefined, refusedIn: undefined };
+
+function refusedPress(stop: ReachedStop, where: StopRefusedIn): number {
+  return stop.refusedIn === where ? (stop.stop?.refused ?? 0) : 0;
+}
+
 function Person({
   person,
   closed,
   refFor,
   actions,
+  refused,
 }: {
   person: ReachPerson;
   closed: string | null;
   refFor: (key: string) => (node: ViewInstance | null) => void;
   actions: RowActions;
+  refused: number;
 }) {
   const { onFix, onSendAgain, onNotNow } = actions;
   return (
@@ -207,32 +224,7 @@ function Person({
         </Text>
         <View style={styles.lines}>
           {person.lines.map((line) => (
-            <View
-              key={line.word}
-              style={styles.reachLine}
-              accessible
-              accessibilityLabel={[line.word, line.reason].filter(Boolean).join(', ')}
-            >
-              <View style={styles.markAt}>
-                <DeliveryMark mark={line.mark} side={15} />
-              </View>
-              <View style={styles.lineWords}>
-                <Text size={14} weight="semibold" accessible={false} wholeLines={1.4}>
-                  {line.word}
-                </Text>
-                {line.reason != null && (
-                  <Text
-                    size={14}
-                    weight="medium"
-                    accessible={false}
-                    wholeLines={1.4}
-                    style={styles.secondary}
-                  >
-                    {`· ${line.reason}`}
-                  </Text>
-                )}
-              </View>
-            </View>
+            <ReachLineRow key={line.word} line={line} />
           ))}
         </View>
         {person.updated != null && (
@@ -313,6 +305,11 @@ function Person({
             ))}
           </View>
         )}
+        <StopRefusalLine
+          refusal={refusalOf('reached')}
+          press={refused}
+          testID={`messages.soirelyStop.refused.${person.key}`}
+        />
       </View>
     </View>
   );
@@ -353,6 +350,7 @@ export function WhoReached({
   onResend,
   closed,
   bottom,
+  stop = NOT_STOPPED,
 }: {
   view: ReachView;
   head: ReactNode;
@@ -364,6 +362,7 @@ export function WhoReached({
   onResend: () => void;
   closed: string | null;
   bottom: number;
+  stop?: ReachedStop;
 }) {
   return (
     <View style={styles.fill} testID="messages.reached">
@@ -443,7 +442,13 @@ export function WhoReached({
               {group.people.map((person, index) => (
                 <View key={person.key}>
                   {index > 0 && <View style={styles.hairline} />}
-                  <Person person={person} closed={closed} refFor={refFor} actions={actions} />
+                  <Person
+                    person={person}
+                    closed={closed}
+                    refFor={refFor}
+                    actions={actions}
+                    refused={refusedPress(stop, `person.${person.key}`)}
+                  />
                 </View>
               ))}
               {group.more != null && (
@@ -463,6 +468,12 @@ export function WhoReached({
       {view.resend > 0 && (
         <View style={[styles.foot, { paddingBottom: bottom }]}>
           {closed != null && <WhyNot words={closed} />}
+          <StopNotice stop={stop.stop} testID="messages.soirelyStop.notice" />
+          <StopRefusalLine
+            refusal={refusalOf('reached')}
+            press={refusedPress(stop, 'resend')}
+            testID="messages.soirelyStop.refused.resend"
+          />
           <BigButton
             label={say.resend(view.resend)}
             onPress={onResend}
@@ -577,11 +588,10 @@ const styles = StyleSheet.create({
     gap: tokens.spaceLg,
     paddingVertical: tokens.spaceLg,
   },
-  lines: { gap: tokens.spaceXxs, marginTop: tokens.spaceXs },
+  lines: { gap: tokens.spaceXs, marginTop: tokens.spaceXs },
   reachLine: { flexDirection: 'row', alignItems: 'flex-start', gap: 7 },
   markAt: { paddingTop: tokens.spaceHair },
   updated: { marginTop: tokens.spaceSm },
-  lineWords: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', columnGap: tokens.spaceXxs },
   fixes: {
     flexDirection: 'row',
     flexWrap: 'wrap',

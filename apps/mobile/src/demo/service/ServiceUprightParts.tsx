@@ -7,7 +7,7 @@ import { Text } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { shared } from './HowItsGoingParts.tsx';
 import type { View as RoomView } from './ServiceRoomModel.ts';
-import { viewsA11y } from './serviceUprightLayout.ts';
+import { viewsA11y, viewsFor } from './serviceUprightLayout.ts';
 
 const NOTE = 'Firing and moving the room on are sc-4009’s, in their own demo (/demo/service-fire).';
 
@@ -22,18 +22,20 @@ export function ViewButtons({
   onPick,
   upright,
   testPrefix,
+  manage = true,
 }: {
   current: RoomView;
   onPick: (v: RoomView) => void;
   upright: boolean;
   testPrefix: string;
+  manage?: boolean;
 }) {
   return (
     <View
       style={[styles.views, upright && styles.viewsWrap]}
       accessibilityRole={viewsA11y(upright, false).row}
     >
-      {(['going', 'plan', 'list'] as const).map((v) => (
+      {viewsFor(manage).map((v) => (
         <Pressable
           key={v}
           onPress={() => onPick(v)}

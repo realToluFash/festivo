@@ -11,6 +11,14 @@ export type HardLimitKey = 'live_events' | 'guests_per_event' | 'team_seats';
 
 export const ERROR_TYPE_PREFIX = 'https://soirely.com/errors/';
 
+/** A chair as `seating_seat_taken` names it. */
+export interface SeatNowAt {
+  kind: 'table' | 'row' | 'seat';
+  id: string;
+  seat: number;
+  name: string;
+}
+
 export interface Violation {
   propertyPath: string;
   message: string;
@@ -33,6 +41,8 @@ export interface Problem {
   /** On `plan_limit_reached`: the organisation whose limit it is, which Ask an owner sends to, and whether it is on a contract (sc-100169). */
   organisationId?: string;
   onContract?: boolean;
+  /** On a refused approval of a credit back (sc-147455): the credits earlier credit backs have left on its line. */
+  left?: number;
   /** On `plan_limit_reached`: the plan's key, such as `free` (sc-3930). */
   plan?: string;
   /** On `plan_limit_reached`: how many the limit counts now, and how many the plan allows. */
@@ -43,12 +53,16 @@ export interface Problem {
   /** On `event_capacity_reached`: the people per event no plan lifts, and how many are on the event. */
   ceiling?: number;
   onEvent?: number;
+  /** On `drafting_off`: the day included drafts come back, an ISO 8601 date in the organisation's time zone (sc-3989). */
+  backOn?: string;
   /** On `plan_limit_reached` for live events: among the events the limit counts, the one whose end comes first. */
   event?: { id: string; name: string; endsAt: string; timeZone: string } | null;
   /** On `two_factor_required` straight after a Google or Apple sign-in: the address that sign-in vouched for. */
   providerEmail?: string;
   /** On `oauth_only`, `session_timed_out`, `provider_kept_by_rule` or `two_factor_kept_by_rule`: the organisation whose rule it is (sc-69, sc-609). */
   organisation?: string;
+  /** On a support plans version move (sc-147458): `withdrawn` for a version gone since the list loaded, `already_on` for the one the subscription is on. */
+  plansVersion?: 'withdrawn' | 'already_on';
   /** On `domain_managed` (sc-563), with `organisation` naming the home organisation: the managed address's domain. */
   domain?: string;
   /** On `oauth_only`: the providers this account may sign in with instead. */
@@ -74,6 +88,8 @@ export interface Problem {
   worksAt?: 'floor' | 'pass';
   /** On a seating plan's or a Scheduled message's `precondition_failed`: who changed it since (sc-3998, sc-3963). */
   changedBy?: string;
+  /** On a 412 saving a section's queue: the queue as it stands now (sc-36033). */
+  queue?: unknown;
   /** On a Floor plan step's `precondition_failed`: every item a colleague changed since, so the whole step was refused (sc-5028). */
   stale?: string[];
   /** On `seating_items_outside`: the tables the refused room size would leave outside it (sc-4000). */
@@ -90,6 +106,8 @@ export interface Problem {
   party?: number;
   /** On `seating_seat_taken` for a chosen chair: who sits in it now. */
   takenBy?: string;
+  /** On `seating_seat_taken`: where a colleague has seated the guest it names, `name` a row's label (sc-145506). */
+  nowAt?: SeatNowAt;
   /** On `seating_guests_seated`: the field the refusal belongs beside, `seats`, `unusableSeats` or `unusable`. */
   field?: string;
   /** On `guest_replied`: the reply that keeps them invited and when, in the event's zone (sc-3788). */
@@ -101,6 +119,12 @@ export interface Problem {
   archived?: boolean;
   /** On a schedule item's `precondition_failed`: the item as it is stored now, which `asScheduleItem` reads (sc-3893). */
   current?: unknown;
+  /** On `covered_records_changed`: Their data as a guest's request covers it now, which `asTheirDataPage` reads (sc-30193). */
+  page?: unknown;
+  /** On `terms_not_accepted` (sc-158263): the effective date of the Terms in force, YYYY-MM-DD, which a press accepts by sending it back. */
+  termsInForce?: string;
+  /** On `budget_changed_since_draft` (sc-108): each cost added after the draft was made, `at` an ISO 8601 instant. */
+  added?: { lineId: string; label: string; at: string }[];
   /** On `payer_covers_costs` (sc-91): the costs the payer covers, in the budget's order, and how many. */
   lineIds?: string[];
   /** And on `menu_change_asks` (sc-3913): how many people the change asks again, for `course`, `whom` they are, and on `allergen` the added allergens they have recorded. */
@@ -108,10 +132,18 @@ export interface Problem {
   course?: { id: string; name: string };
   whom?: 'picked' | 'everyone' | 'allergen';
   allergens?: string[];
+  /** On Move's `precondition_failed` (sc-3894): the schedule as it stands now, which `asSchedule` reads. */
+  schedule?: unknown;
+  /** On Move's `move_outside`: each item the move would start outside the event's times, at that wall-clock start. */
+  movedOutside?: { id: string; title: string; startsAt: string }[];
+  /** On `move_undo_stale`: the item that changed after the move. */
+  changedItem?: string;
   /** On a night-screen press that changed nothing: the earlier press it lost to, its presser's name and when, in the event's zone (sc-3895). */
   superseded_by?: { name: string; at: string };
   /** On `paid_separately` (sc-3944): the renewal from which the organisation has paid on its own. */
   since?: string;
+  /** On Keep it on this account's `billing_manage_required` (sc-3944): whether the leaving organisation chose Pay separately itself or another on the account did. */
+  chosenBy?: 'itself' | 'another';
   /** On a 422 whose violation is `invitation_unreachable` (sc-3971): every guest the invitation would go to, none of whom a ticked channel reaches, with `count`. */
   guests?: {
     guestId: string;
@@ -151,6 +183,11 @@ export class ApiError extends Error {
     return this.problem.correlationId;
   }
 
+  /** What a person quotes to Soirely support for this refusal, or null when it carries no id. */
+  get reference(): string | null {
+    return referenceOf(this.problem.correlationId);
+  }
+
   is(code: string): boolean {
     return this.code === code;
   }
@@ -172,6 +209,18 @@ export class ApiError extends Error {
 
     return errors;
   }
+}
+
+const REFERENCE_TAIL = /^[0-9a-f]{8}$/i;
+
+/** A correlation id as support searches by it: its last eight characters, in capitals, four and four (sc-138902). */
+export function referenceOf(correlationId: string | null | undefined): string | null {
+  const tail = correlationId?.trim().slice(-8) ?? '';
+  if (!REFERENCE_TAIL.test(tail)) return null;
+
+  const upper = tail.toUpperCase();
+
+  return `${upper.slice(0, 4)}-${upper.slice(4)}`;
 }
 
 /** No answer at all, or a gateway with nothing behind it. Not a refusal, so never a sign-out. */

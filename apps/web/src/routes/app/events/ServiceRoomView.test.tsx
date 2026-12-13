@@ -10,8 +10,11 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { cssRule } from '../../../test-styles.ts';
+import { api } from '../../../api.ts';
+import { cssRule, mediaBlock } from '../../../test-styles.ts';
 import { ServiceRoomView } from './ServiceRoomView.tsx';
+
+vi.mock('./useHubTopics.ts', () => ({ useHubTopics: () => {} }));
 
 const NO_FLAGS = { allergens: [], allergenOther: null, diet: [], dietOther: null };
 
@@ -136,6 +139,7 @@ beforeEach(() => {
   floor.declineRequest.mockReset();
   try {
     localStorage.clear();
+    localStorage.setItem('soirely.serviceRoom.view', 'plan');
   } catch {
     // Storage is optional here.
   }
@@ -266,7 +270,7 @@ describe('Service room', () => {
       .slice(1)
       .map((one) => within(one).getAllByRole('cell')[0]?.textContent);
     expect(rows).toEqual(['Table 10', 'Table 1', 'Table 2']);
-    expect(localStorage.getItem('soirely.serviceRoom.view')).toBe('list');
+    expect(localStorage.getItem('soirely.serviceRoom.view')).toMatch(/^list@/u);
   });
 
   it('shows no Alerts and no request buttons without service.manage', () => {
@@ -279,6 +283,32 @@ describe('Service room', () => {
       screen.getByText('Only someone who can run the floor handles requests on any table.'),
     ).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'I’ll do it' })).toBeNull();
+  });
+
+  it('draws each section’s Queue on How it’s going with service.manage (sc-36033)', async () => {
+    localStorage.setItem('soirely.serviceRoom.view', 'going');
+    vi.spyOn(api, 'howItsGoing').mockRejectedValue(new Error('not here'));
+    const board = vi.spyOn(api, 'queueBoard').mockResolvedValue({
+      phase: 'notStarted',
+      sections: [{ id: 'a', name: 'Section A', version: 1, places: [], people: [] }],
+    });
+    render(<ServiceRoomView eventId="e1" phase="notStarted" />);
+
+    expect(await screen.findByText('No tables in Section A yet.', { exact: false })).toBeTruthy();
+    expect(board).toHaveBeenCalledWith('e1');
+    vi.restoreAllMocks();
+  });
+
+  it('never reads the queues without service.manage (sc-36033)', async () => {
+    floor.read = floorRead(false);
+    localStorage.setItem('soirely.serviceRoom.view', 'going');
+    const board = vi.spyOn(api, 'queueBoard');
+    render(<ServiceRoomView eventId="e1" phase="on" />);
+    await act(() => new Promise((done) => setTimeout(done, 10)));
+
+    expect(board).not.toHaveBeenCalled();
+    expect(screen.queryByRole('heading', { name: 'Queue' })).toBeNull();
+    vi.restoreAllMocks();
   });
 
   it('refuses a take while offline and keeps nothing to send', async () => {
@@ -734,4 +764,20 @@ describe('Service room, each request action from the panel', () => {
       expect(screen.queryByRole('textbox')).toBeNull();
     },
   );
+});
+
+describe('Service room, the Show switch in a narrow desk window (sc-159873, sc-160540)', () => {
+  it('at every width goes onto more lines between buttons, never shrinking one below its words', () => {
+    expect(cssRule('.rk-views', ROOM_CSS)).toContain('flex-wrap: wrap');
+    expect(cssRule('.rk-view', ROOM_CSS)).toContain('flex: none');
+    expect(cssRule('.rk-view', ROOM_CSS)).toContain('max-width: 100%');
+    expect(cssRule('.rk-view', ROOM_CSS)).toContain('overflow-wrap: normal');
+    expect(ROOM_CSS).not.toContain('@media (width > 40rem)');
+  });
+
+  it('up to 640 px takes Service’s gutter as its edge', () => {
+    expect(cssRule('.sf .rk-views', mediaBlock('(width <= 40rem)', ROOM_CSS))).toContain(
+      'padding-inline: 0;',
+    );
+  });
 });

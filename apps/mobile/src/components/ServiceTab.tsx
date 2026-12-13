@@ -19,7 +19,16 @@ import {
   stillToFire,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
-import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  type Ref,
+  type RefObject,
+  createRef,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
 
@@ -27,17 +36,21 @@ import { api } from '../api.ts';
 import { dateLocale } from '../i18n/index.ts';
 import { blockName } from '../kit/blockName.ts';
 import { useServiceRoom } from '../kit/useServiceRoom.ts';
+import { roomShape } from '../kit/serviceUpright.ts';
 import { useLayout } from '../layout/useLayout.ts';
 import { tokens } from '../theme/tokens.ts';
 import { DestructiveButton, PrimaryButton, QuietButton, SecondaryButton } from './Buttons.tsx';
 import { Strip } from './FloorScreen.tsx';
+import { ServiceGoing } from './ServiceGoing.tsx';
+import { ServiceQueue } from './ServiceQueue.tsx';
 import { ServiceWholeRoom } from './ServiceWholeRoom.tsx';
 import { Glyph } from './Glyph.tsx';
 import { RadioMark } from './RadioMark.tsx';
 import { SETTLED_MS } from './Screen.tsx';
 import { useReadOut } from './ReadOut.tsx';
-import { Sheet, SheetScrollView } from './Sheet.tsx';
+import { SHEET_GRABBER_STRIP, Sheet, SheetScrollView } from './Sheet.tsx';
 import { Text } from './Text.tsx';
+import { BodyTitle } from './Title.tsx';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { type RefusedAt, serviceRefusalTitle } from './serviceRefusalTitle.ts';
 
@@ -90,7 +103,7 @@ function scopeName(t: TFunction, room: ServiceRoom, scope: FireScope): string {
   return room.sections.find((section) => section.id === scope.id)?.name ?? '';
 }
 
-/** Service (sc-4009): the app's Service tab for service.manage, the web's Service page as /demo/service-fire draws it, without the How it's going / Plan / List switch while it has one view. */
+/** Service (sc-4009): the app's Service tab, the web's Service page as /demo/service-fire draws it; on a phone, How it's going under it for service.manage (sc-34107), and on a tablet on its side the whole room. */
 export interface BackTo {
   onBack: () => void;
   label: string;
@@ -100,11 +113,22 @@ export interface BackTo {
 export function ServiceTab({
   eventId,
   event,
+  manage,
   back,
+  onGoToTable,
+  onTeam,
+  barRef,
 }: {
   eventId: string;
   event: string;
+  /** Without service.manage the room shows no control, no cue and no Alerts (sc-4026). */
+  manage: boolean;
   back: BackTo;
+  /** An alert's Go to table on the phone, which opens that table on Floor (sc-34107). */
+  onGoToTable: (table: string) => void;
+  onTeam?: ((place: string) => void) | undefined;
+  /** The service tab bar's first tab, where Tab leaves Plan for (sc-146603). */
+  barRef?: RefObject<ViewInstance | null> | undefined;
 }) {
   const { t } = useTranslation();
   const { seen, freshness, happening, answered, retry } = useServiceRoom(eventId);
@@ -131,19 +155,24 @@ export function ServiceTab({
     <Room
       eventId={eventId}
       event={event}
+      manage={manage}
       back={back}
       room={seen.room}
       freshness={freshness}
       happening={happening}
       answered={answered}
       reread={retry}
+      onGoToTable={onGoToTable}
+      onTeam={onTeam}
+      barRef={barRef}
     />
   );
 }
 
-function BackLink({ back }: { back: BackTo }) {
+export function BackLink({ back, ref }: { back: BackTo; ref?: Ref<ViewInstance> | undefined }) {
   return (
     <Pressable
+      ref={ref}
       onPress={back.onBack}
       accessibilityRole="button"
       accessibilityLabel={back.label}
@@ -167,45 +196,78 @@ function BackLink({ back }: { back: BackTo }) {
 function Room({
   eventId,
   event,
+  manage,
   back,
   room,
   freshness,
   happening,
   answered,
   reread,
+  onGoToTable,
+  onTeam,
+  barRef,
 }: {
   eventId: string;
   event: string;
+  manage: boolean;
   back: BackTo;
   room: ServiceRoom;
   freshness: Freshness;
   happening: boolean;
   answered: (room: ServiceRoom) => void;
   reread: () => void;
+  onGoToTable: (table: string) => void;
+  onTeam?: ((place: string) => void) | undefined;
+  barRef: RefObject<ViewInstance | null> | undefined;
 }) {
   const { t, word, language } = useWords();
   const kind = useLayout().kind;
   const wide = kind === 'tabletLandscape';
+  const shape = roomShape(kind);
   const pad = kind === 'phone' ? tokens.spaceXl : 28;
   const [firing, setFiring] = useState<Firing | null>(null);
   const [confirming, setConfirming] = useState<Confirming>(null);
   const [result, setResult] = useState<string[]>([]);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [say, setSay] = useState<{ words: string; n: number } | null>(null);
+  const [queueSheet, setQueueSheet] = useState<string | null>(null);
+  const queueOpener = useRef<ViewInstance | null>(null);
   const [offlineTried, setOfflineTried] = useState(false);
   const [thresholdsOpen, setThresholdsOpen] = useState(false);
   const [now, setNow] = useState(() => new Date());
   const fireRef = useRef<ViewInstance | null>(null);
+  const backRef = useRef<ViewInstance | null>(null);
   const nextRef = useRef<ViewInstance | null>(null);
   const endRef = useRef<ViewInstance | null>(null);
   const startRef = useRef<ViewInstance | null>(null);
+  const thresholdsRef = useRef<ViewInstance | null>(null);
+  const promptLaterRef = useRef<ViewInstance | null>(null);
+  const promptGoRef = useRef<ViewInstance | null>(null);
+  const suggestLaterRef = useRef<ViewInstance | null>(null);
+  const suggestGoRef = useRef<ViewInstance | null>(null);
   const titleRef = useRef<ViewInstance | null>(null);
   const refusalRef = useRef<ViewInstance | null>(null);
   const focusTo = useRef<Focus>(null);
   const online = freshness.state !== 'noConnection';
-  const controls = roomControls(room, true, happening);
-  const cues = shownCues(room, { manage: true, online, now });
+  const controls = roomControls(room, manage, happening);
+  const cues = shownCues(room, { manage, online, now });
   const stepsShown = thresholdsOpen && controls.fire && steppableCourses(room).length > 0;
+  const stepIds = steppableCourses(room)
+    .map((one) => one.id)
+    .join(' ');
+  const stepRefs = useMemo(
+    () =>
+      new Map(
+        stepIds
+          .split(' ')
+          .filter((id) => id !== '')
+          .flatMap((id) => [
+            [`${id}.down`, createRef<ViewInstance>()] as const,
+            [`${id}.up`, createRef<ViewInstance>()] as const,
+          ]),
+      ),
+    [stepIds],
+  );
 
   useReadOut(say?.words ?? null, { answer: say?.n ?? 0 });
 
@@ -348,15 +410,15 @@ function Room({
 
   const top = (
     <>
-      <BackLink back={back} />
+      <BackLink back={back} ref={backRef} />
       <View style={styles.header}>
-        <Text ref={titleRef} size={wide ? 28 : 30} weight="bold" accessibilityRole="header">
+        <BodyTitle ref={titleRef} size={wide ? 28 : 30} accessibilityRole="header">
           {t('service.run.title')}
-        </Text>
+        </BodyTitle>
         <Text size={15} weight="medium" style={styles.secondary}>
           {event}
         </Text>
-        <Strip freshness={freshness} />
+        {shape !== 'column' && <Strip freshness={freshness} marksNotStarted />}
         <Bar
           room={room}
           online={online}
@@ -369,6 +431,8 @@ function Room({
           nextRef={nextRef}
           endRef={endRef}
           startRef={startRef}
+          thresholdsRef={thresholdsRef}
+          stepRefs={stepRefs}
           wide={wide}
           onThresholds={() => setThresholdsOpen((open) => !open)}
           onStart={() => {
@@ -397,6 +461,7 @@ function Room({
             );
           }}
         />
+        {shape === 'column' && <Strip freshness={freshness} marksNotStarted />}
       </View>
       {(refusal?.at !== 'threshold' || !stepsShown) && refusalCard}
       {result.length > 0 && (
@@ -432,6 +497,8 @@ function Room({
             );
           }}
           onGo={() => openFire(cues.prompt?.course.id)}
+          laterRef={promptLaterRef}
+          goRef={promptGoRef}
           id="prompt"
         />
       )}
@@ -462,6 +529,8 @@ function Room({
             );
           }}
           onGo={() => openFire(cues.suggestion?.course.id)}
+          laterRef={suggestLaterRef}
+          goRef={suggestGoRef}
           id="suggest"
         />
       )}
@@ -482,16 +551,64 @@ function Room({
 
   return (
     <View style={styles.grow}>
-      {wide ? (
+      {shape !== 'phone' ? (
         <ServiceWholeRoom
           eventId={eventId}
           phase={room.phase}
+          shape={shape}
           top={top}
+          topRefs={[
+            backRef,
+            ...(online ? [startRef, fireRef, nextRef, endRef] : []),
+            thresholdsRef,
+            ...stepRefs.values(),
+            promptLaterRef,
+            promptGoRef,
+            suggestLaterRef,
+            suggestGoRef,
+          ]}
+          barRef={barRef}
           contentStyle={contentStyle}
+          onTeam={onTeam}
         />
       ) : (
         <ScrollView contentContainerStyle={contentStyle} testID="service.room">
           {top}
+          {manage && room.phase === 'on' && (
+            <ServiceGoing
+              eventId={eventId}
+              freshness={freshness}
+              wide={false}
+              onGoToTable={(alert) => onGoToTable(alert.table)}
+              onTeam={onTeam}
+              queue={{
+                selected: null,
+                onSelect: (section, row) => {
+                  queueOpener.current = row;
+                  setQueueSheet(section);
+                },
+                panel: (
+                  <ServiceQueue
+                    eventId={eventId}
+                    manage={manage}
+                    online={online}
+                    layout="phone"
+                    picked={{
+                      section: queueSheet,
+                      sheet: {
+                        open: queueSheet != null,
+                        onClose: () => setQueueSheet(null),
+                        opener: queueOpener,
+                      },
+                    }}
+                  />
+                ),
+              }}
+            />
+          )}
+          {manage && room.phase !== 'on' && (
+            <ServiceQueue eventId={eventId} manage={manage} online={online} layout="phone" />
+          )}
         </ScrollView>
       )}
       <FireSheet
@@ -576,6 +693,8 @@ function Bar({
   nextRef,
   endRef,
   startRef,
+  thresholdsRef,
+  stepRefs,
   wide,
   onThresholds,
   onStart,
@@ -594,6 +713,8 @@ function Bar({
   nextRef: RefObject<ViewInstance | null>;
   endRef: RefObject<ViewInstance | null>;
   startRef: RefObject<ViewInstance | null>;
+  thresholdsRef: RefObject<ViewInstance | null>;
+  stepRefs: ReadonlyMap<string, RefObject<ViewInstance | null>>;
   wide: boolean;
   onThresholds: () => void;
   onStart: () => void;
@@ -691,12 +812,15 @@ function Bar({
       )}
       {controls.fire && steps.length > 0 && (
         <View style={styles.thresholds}>
-          <QuietButton
-            label={`${t('service.run.thresholds')} ${thresholdsOpen ? '▴' : '▾'}`}
-            accessibilityLabel={t('service.run.thresholds')}
-            onPress={onThresholds}
-            testID="service.thresholds"
-          />
+          <View style={styles.start}>
+            <QuietButton
+              ref={thresholdsRef}
+              label={`${t('service.run.thresholds')} ${thresholdsOpen ? '▴' : '▾'}`}
+              accessibilityLabel={t('service.run.thresholds')}
+              onPress={onThresholds}
+              testID="service.thresholds"
+            />
+          </View>
           {thresholdsOpen && refusal}
           {thresholdsOpen &&
             steps.map((one) => {
@@ -717,6 +841,7 @@ function Bar({
                     </Text>
                   </View>
                   <Pressable
+                    ref={stepRefs.get(`${one.id}.down`)}
                     onPress={() => v > SUGGEST_AT_MIN && onStep(one.id, steppedSuggestAt(v, -1))}
                     accessibilityRole="button"
                     accessibilityLabel={t('service.run.thresholdLower', { course: word(one.name) })}
@@ -737,6 +862,7 @@ function Bar({
                     {value}
                   </Text>
                   <Pressable
+                    ref={stepRefs.get(`${one.id}.up`)}
                     onPress={() => v < SUGGEST_AT_MAX && onStep(one.id, steppedSuggestAt(v, 1))}
                     accessibilityRole="button"
                     accessibilityLabel={t('service.run.thresholdRaise', { course: word(one.name) })}
@@ -775,6 +901,8 @@ function Cue({
   go,
   onLater,
   onGo,
+  laterRef,
+  goRef,
   id,
 }: {
   title: string;
@@ -783,6 +911,8 @@ function Cue({
   go: string;
   onLater: () => void;
   onGo: () => void;
+  laterRef: RefObject<ViewInstance | null>;
+  goRef: RefObject<ViewInstance | null>;
   id: string;
 }) {
   return (
@@ -797,8 +927,14 @@ function Cue({
         {why}
       </Text>
       <View style={styles.cueActions}>
-        <SecondaryButton label={later} link onPress={onLater} testID={`service.${id}.later`} />
-        <PrimaryButton label={go} onPress={onGo} testID={`service.${id}.go`} />
+        <SecondaryButton
+          ref={laterRef}
+          label={later}
+          link
+          onPress={onLater}
+          testID={`service.${id}.later`}
+        />
+        <PrimaryButton ref={goRef} label={go} onPress={onGo} testID={`service.${id}.go`} />
       </View>
     </View>
   );
@@ -890,6 +1026,7 @@ function FireChoice({
   t: TFunction;
   word: (name: string) => string;
 }) {
+  const phone = useLayout().kind === 'phone';
   const name = courseOf(room, firing.course)?.name ?? '';
   const current = room.course?.name ?? '';
   const relation = courseRelation(room, firing.course);
@@ -953,7 +1090,7 @@ function FireChoice({
     <SheetScrollView
       holdsHeading
       style={styles.sheetScroll}
-      contentContainerStyle={styles.sheet}
+      contentContainerStyle={[styles.sheet, phone && styles.sheetUnderGrabber]}
       bounces={false}
       testID="service.sheet.scroll"
     >
@@ -1198,6 +1335,7 @@ const styles = StyleSheet.create({
   number: { fontVariant: ['tabular-nums'] },
   controls: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceSm },
   thresholds: { gap: tokens.spaceSm },
+  start: { alignSelf: 'flex-start' },
   stepRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1250,7 +1388,8 @@ const styles = StyleSheet.create({
   },
   cueActions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: tokens.spaceSm },
   sheetScroll: { flexShrink: 1 },
-  sheet: { gap: tokens.spaceSm, paddingBottom: tokens.spaceLg },
+  sheet: { gap: tokens.spaceSm, padding: tokens.spaceXxl },
+  sheetUnderGrabber: { paddingTop: 27 - SHEET_GRABBER_STRIP },
   options: { gap: tokens.spaceXs },
   option: {
     flexDirection: 'row',

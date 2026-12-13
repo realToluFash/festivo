@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import {
   type LayoutChangeEvent,
+  PixelRatio,
   Platform,
   Pressable,
   ScrollView,
@@ -10,6 +11,8 @@ import {
 } from 'react-native';
 
 import { Text } from '../../components/Text.tsx';
+import { FLAG_GAP, FLAG_MARK } from '../../layout/sheetFlag.ts';
+import { LABEL_LINE, titleSize } from '../../layout/textSize.ts';
 import type { WeightName } from '../../theme/fonts.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { wordsOf } from '../nextTray/wordBreaks.ts';
@@ -28,6 +31,9 @@ import {
   tabSlot,
   wholeSize,
 } from './undoDockRules.ts';
+import { FLAG_SIZE, TITLE_SIZE, flagRoom, wholeTitleSize } from './wholeWordsRules.ts';
+
+const FLAG_PATHS = ['M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z', 'M4 22v-7'];
 
 const BAND_PAD = tokens.spaceMd;
 const BAND_GAP = tokens.spaceSm;
@@ -98,6 +104,80 @@ export function WholeText({
         onWidth={setWidest}
       />
       <Text size={drawn} weight={weight} allowFontScaling={false} style={style}>
+        {words}
+      </Text>
+    </View>
+  );
+}
+
+/** One flag: main's mark centred on its first line, then its words at the font's own line height as main's, which grow the full amount and step down alone as a seat's texts do, measured against the line less the mark and its gap (sc-142320). */
+export function WholeFlag({
+  flag,
+  scale,
+  line,
+  testID,
+}: {
+  flag: string;
+  scale: number;
+  line: number;
+  testID?: string;
+}) {
+  const [widest, setWidest] = useState(0);
+  const [first, setFirst] = useState<number | null>(null);
+  const drawn = wholeSize(FLAG_SIZE, scale, widest, flagRoom(line, Platform.OS, PixelRatio.get()));
+  const height = first ?? Math.ceil(drawn * LABEL_LINE);
+
+  return (
+    <View style={styles.flag} testID={testID}>
+      <View style={[styles.flagMark, { height }]} {...unseen}>
+        <Glyph paths={FLAG_PATHS} ink={tokens.colorBrokenText} side={FLAG_MARK} />
+      </View>
+      <View style={styles.flagWords}>
+        <Probe
+          lines={wordsOf(flag, Platform.OS)}
+          size={FLAG_SIZE * scale}
+          weight="semibold"
+          onWidth={setWidest}
+        />
+        <Text
+          size={drawn}
+          weight="semibold"
+          allowFontScaling={false}
+          style={styles.flagText}
+          onTextLayout={(e) => setFirst(e.nativeEvent.lines[0]?.height ?? null)}
+        >
+          {flag}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+/** A screen's title at iOS's Title 1 for the text size, on one line while its widest word fits, stepping down until it does, never under 30 (sc-13496, sc-135108). */
+export function WholeTitle({
+  words,
+  scale,
+  room,
+  testID,
+}: {
+  words: string;
+  scale: number;
+  room: number;
+  testID?: string;
+}) {
+  const [widest, setWidest] = useState(0);
+  const start = titleSize(TITLE_SIZE, scale);
+
+  return (
+    <View>
+      <Probe lines={wordsOf(words, Platform.OS)} size={start} weight="bold" onWidth={setWidest} />
+      <Text
+        size={wholeTitleSize(scale, widest, room)}
+        weight="bold"
+        allowFontScaling={false}
+        accessibilityRole="header"
+        testID={testID}
+      >
         {words}
       </Text>
     </View>
@@ -253,6 +333,10 @@ export function FitTabBar({
 }
 
 const styles = StyleSheet.create({
+  flag: { flexDirection: 'row', alignItems: 'flex-start', gap: FLAG_GAP },
+  flagMark: { justifyContent: 'center' },
+  flagWords: { flex: 1, minWidth: 0 },
+  flagText: { color: tokens.colorBrokenText },
   probe: { position: 'absolute', top: 0, left: 0, width: 4000, opacity: 0 },
   probeText: { alignSelf: 'flex-start' },
   grow: { flex: 1, minWidth: 0 },

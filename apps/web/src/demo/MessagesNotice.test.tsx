@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
@@ -21,6 +21,13 @@ async function messages(state: string): Promise<void> {
 
 function field(): HTMLTextAreaElement {
   return screen.getByRole('textbox', { name: 'Your answer' }) as HTMLTextAreaElement;
+}
+
+function said(): string {
+  return screen
+    .getAllByRole('status')
+    .map((one) => one.textContent ?? '')
+    .join(' | ');
 }
 
 function send(): void {
@@ -89,6 +96,11 @@ describe('a guest’s conversation at a desk (sc-3976)', () => {
     send();
 
     expect(within(log).getByText('Email · Not sent · Address is bouncing')).toBeDefined();
+    await vi.waitFor(() =>
+      expect(said()).toContain(
+        'Your answer to Inês Duarte: Email · Not sent · Address is bouncing.',
+      ),
+    );
     expect(field().value).toBe('');
     expect(screen.getByText('Address is bouncing')).toBeDefined();
   });

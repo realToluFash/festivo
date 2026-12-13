@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Deletion\Restorer;
+use App\Domain\Budget\Share\ShareCard;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
 use App\Entity\BudgetLine;
@@ -399,6 +400,7 @@ final class BudgetSharesTest extends ApiTestCase
 
         self::assertSame(['confirmed' => '1000.00', 'potential' => '1000.00'], $share['total']);
         self::assertSame('Bloom Events', $share['sharedBy']);
+        self::assertSame(2, $share['days']);
         self::assertSame(['recorded' => true, 'paid' => '250.00', 'still' => ['confirmed' => '500.00', 'potential' => '500.00'], 'next' => ['amount' => '500.00', 'vendor' => 'The Landmark', 'dueOn' => '2027-05-01']], $share['payments']);
     }
 
@@ -438,6 +440,195 @@ final class BudgetSharesTest extends ApiTestCase
         $line->chargeAsMarkedUp();
         self::em()->flush();
         self::assertNotNull($this->share($whole)['payments']);
+    }
+
+    #[Test]
+    public function sendMakesAPayersLinkWithNoPassphraseOrEndAndSendAgainSharesThatSameLink(): void
+    {
+        $mum = $this->addPayer('Mum');
+
+        $first = $this->send($mum);
+        self::assertSame(201, $this->statusCode(), Json\encode($first));
+        self::assertTrue($first['made']);
+        self::assertStringEndsWith('/b/' . $first['token'], $first['url']);
+        self::assertSame(['payer', ['id' => $mum, 'name' => 'Mum'], null, false, true], [
+            $first['link']['scope'], $first['link']['payer'], $first['link']['endsOn'], $first['link']['passphrase'], $first['link']['live'],
+        ]);
+
+        $again = $this->send($mum);
+        self::assertSame(200, $this->statusCode(), Json\encode($again));
+        self::assertFalse($again['made']);
+        self::assertSame([$first['link']['id'], $first['token']], [$again['link']['id'], $again['token']]);
+        self::assertSame('Mum', $this->share($again['token'])['payer']);
+        self::assertSame(1, Type\int()->coerce(self::em()->getConnection()->fetchOne('SELECT COUNT(*) FROM budget_share_links')));
+    }
+
+    #[Test]
+    public function aRevokedLinkIsNeverSentAgainAndSendMakesANewOne(): void
+    {
+        $mum = $this->addPayer('Mum');
+        $first = $this->send($mum);
+        $this->as($this->owner, 'DELETE', $this->links($first['link']['id']));
+        self::assertSame(200, $this->statusCode());
+
+        $next = $this->send($mum);
+
+        self::assertSame(201, $this->statusCode(), Json\encode($next));
+        self::assertNotSame($first['token'], $next['token']);
+        $this->open($first['token']);
+        self::assertSame(404, $this->statusCode());
+    }
+
+    #[Test]
+    public function sendAgainSharesTheMostRecentLiveLinkWhicheverFlowMadeIt(): void
+    {
+        $mum = $this->addPayer('Mum');
+        $this->send($mum);
+        [$formId, $formToken] = $this->create(['scope' => 'payer', 'payerId' => $mum, 'passphrase' => self::PASSPHRASE]);
+
+        $again = $this->send($mum);
+
+        self::assertSame(200, $this->statusCode(), Json\encode($again));
+        self::assertSame([$formId, $formToken, true], [$again['link']['id'], $again['token'], $again['link']['passphrase']]);
+    }
+
+    #[Test]
+    public function aLinkWithNoSeedIsNotSharedAgainAndReadsAsEnded(): void
+    {
+        $mum = $this->addPayer('Mum');
+        $old = $this->send($mum);
+        self::em()->getConnection()->executeStatement('UPDATE budget_share_links SET seed = NULL');
+
+        self::assertSame('ended', $this->sendingState($mum));
+
+        $next = $this->send($mum);
+
+        self::assertSame(201, $this->statusCode(), Json\encode($next));
+        self::assertNotSame($old['link']['id'], $next['link']['id']);
+        self::assertSame('sent', $this->sendingState($mum));
+    }
+
+    #[Test]
+    public function eachPayerReadsNeverSentSentOpenedOrNothingOnceEveryLinkHasEnded(): void
+    {
+        $mum = $this->addPayer('Mum');
+        $dad = $this->addPayer('Dad');
+        $nan = $this->addPayer('Nan');
+        $this->send($dad);
+        $opened = $this->send($mum);
+        $this->share($opened['token']);
+        $this->share($opened['token']);
+        $ended = $this->send($nan);
+        $this->as($this->owner, 'DELETE', $this->links($ended['link']['id']));
+        $this->create(['scope' => 'whole']);
+
+        $read = $this->as($this->owner, 'GET', $this->payers());
+
+        self::assertSame(200, $this->statusCode(), Json\encode($read));
+        $sending = Dict\pull(
+            Type\vec(Type\shape(['id' => Type\string(), 'sending' => Type\shape(['state' => Type\string(), 'opens' => Type\int(), 'lastOpenedAt' => Type\nullable(Type\string()), 'passphrase' => Type\bool()])], true))->coerce($read['payers']),
+            static fn (array $payer): array => $payer['sending'],
+            static fn (array $payer): string => $payer['id'],
+        );
+        self::assertSame(['state' => 'sent', 'opens' => 0, 'lastOpenedAt' => null, 'passphrase' => false], $sending[$dad]);
+        self::assertSame(['opened', 2, '2027-03-01T10:00:00+00:00'], [$sending[$mum]['state'], $sending[$mum]['opens'], $sending[$mum]['lastOpenedAt']]);
+        self::assertSame('ended', $sending[$nan]['state']);
+
+        $this->addPayer('Aunt Bea');
+        $fresh = Type\vec(Type\shape(['name' => Type\string(), 'sending' => Type\shape(['state' => Type\string()], true)], true))->coerce($this->as($this->owner, 'GET', $this->payers())['payers']);
+        self::assertSame(['Aunt Bea' => 'never'], Dict\pull(Vec\filter($fresh, static fn (array $payer): bool => 'Aunt Bea' === $payer['name']), static fn (array $payer): string => $payer['sending']['state'], static fn (array $payer): string => $payer['name']));
+    }
+
+    #[Test]
+    public function aRemovedPayerIsNotSentToAndNothingIsMade(): void
+    {
+        $mum = $this->addPayer('Mum');
+        $this->as($this->owner, 'DELETE', $this->payers($mum));
+        self::assertSame(204, $this->statusCode());
+
+        $this->send($mum);
+
+        self::assertSame(404, $this->statusCode());
+        self::assertSame(0, Type\int()->coerce(self::em()->getConnection()->fetchOne('SELECT COUNT(*) FROM budget_share_links')));
+    }
+
+    #[Test]
+    #[DataProvider('withoutTheBudget')]
+    public function someoneWithoutTheBudgetCannotSendAndNothingIsMade(EventRole $on): void
+    {
+        $mum = $this->addPayer('Mum');
+        $who = $this->member('someone@bloom.events', 'Sam Reed', $on);
+
+        $this->as($who, 'POST', $this->payers($mum) . '/send');
+
+        self::assertSame(403, $this->statusCode());
+        self::assertSame(0, Type\int()->coerce(self::em()->getConnection()->fetchOne('SELECT COUNT(*) FROM budget_share_links')));
+    }
+
+    #[Test]
+    public function aPayersLinkPreviewsInItsMakersLanguageWithNoFigureAndCountsNoOpen(): void
+    {
+        $owner = self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no owner');
+        $owner->setLocale('pt');
+        self::em()->flush();
+        $this->addCost('Flowers', '400', 'flowers');
+        $sent = $this->send($this->addPayer('Mum'));
+        $translator = self::service(TranslatorInterface::class);
+        $title = $translator->trans('budget_share_card.title', ['event' => 'Summer wedding'], 'messages', 'pt');
+
+        self::assertSame(
+            '<title>' . $title . '</title><meta property="og:title" content="' . $title . '">'
+            . '<meta property="og:description" content="' . $translator->trans('budget_share_card.description', [], 'messages', 'pt') . '">',
+            $this->card($sent['token']),
+        );
+        self::assertSame('noindex, nofollow', $this->client->getResponse()->headers->get('X-Robots-Tag'));
+        self::assertSame('pt', self::em()->getConnection()->fetchOne('SELECT language FROM budget_share_links'));
+        self::assertSame(0, $this->opensOf($sent['link']['id']));
+    }
+
+    #[Test]
+    public function anEndedLinkAndAnyLinkNotAPayersPreviewAsOneThatNeverExisted(): void
+    {
+        $sent = $this->send($this->addPayer('Mum'));
+        [, $whole] = $this->create(['scope' => 'whole']);
+        $this->as($this->owner, 'DELETE', $this->links($sent['link']['id']));
+
+        self::assertSame(ShareCard::NOTHING, $this->card($sent['token']));
+        self::assertSame(ShareCard::NOTHING, $this->card($whole));
+        self::assertSame(ShareCard::NOTHING, $this->card('ZZZZZZZZZZZZZZZZZZZZZZ'));
+        self::assertSame(ShareCard::NOTHING, $this->card(''));
+    }
+
+    /** @return array{link: array{id: string, scope: string, payer: mixed, endsOn: ?string, passphrase: bool, live: bool, ...}, token: string, url: string, made: bool} */
+    private function send(string $payerId): array
+    {
+        $answer = $this->as($this->owner, 'POST', $this->payers($payerId) . '/send');
+
+        if ($this->statusCode() >= 300) {
+            return ['link' => ['id' => '', 'scope' => '', 'payer' => null, 'endsOn' => null, 'passphrase' => false, 'live' => false], 'token' => '', 'url' => '', 'made' => false];
+        }
+
+        return Type\shape([
+            'link' => Type\shape(['id' => Type\string(), 'scope' => Type\string(), 'payer' => Type\mixed(), 'endsOn' => Type\nullable(Type\string()), 'passphrase' => Type\bool(), 'live' => Type\bool()], true),
+            'token' => Type\string(),
+            'url' => Type\string(),
+            'made' => Type\bool(),
+        ])->coerce($answer);
+    }
+
+    private function sendingState(string $payerId): string
+    {
+        $payers = Type\vec(Type\shape(['id' => Type\string(), 'sending' => Type\shape(['state' => Type\string()], true)], true))->coerce($this->as($this->owner, 'GET', $this->payers())['payers']);
+
+        return Dict\pull($payers, static fn (array $payer): string => $payer['sending']['state'], static fn (array $payer): string => $payer['id'])[$payerId] ?? self::fail('no payer ' . $payerId);
+    }
+
+    private function card(#[SensitiveParameter] string $token): string
+    {
+        $this->client->request('GET', '/api/budget-shares/card', server: ['HTTP_X_BUDGET_SHARE' => $token]);
+        self::assertSame(200, $this->statusCode());
+
+        return (string) $this->client->getResponse()->getContent();
     }
 
     /**

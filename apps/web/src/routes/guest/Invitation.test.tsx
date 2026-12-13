@@ -399,7 +399,7 @@ describe('answering', () => {
     expect(rows.every((row) => row.getAttribute('aria-pressed') == null)).toBe(true);
     expect(screen.getByText('The Civic Centre')).toBeDefined();
     expect(screen.getByRole('link', { name: 'Open in maps' }).getAttribute('href')).toBe(
-      'https://www.google.com/maps/search/?api=1&query=Ozumba%20Mbadiwe%20Ave%2C%20Victoria%20Island%2C%20Lagos',
+      'https://www.google.com/maps/search/?api=1&query=Ozumba+Mbadiwe+Ave%2C+Victoria+Island%2C+Lagos',
     );
   });
 
@@ -1700,7 +1700,7 @@ describe('Anything the kitchen must know? (sc-3778)', () => {
     const consent = document.getElementById(head.getAttribute('aria-describedby') ?? '');
     const peanuts = screen.getByRole('button', { name: 'Peanuts' });
     expect(consent?.textContent).toBe(
-      'Only Amara and Tobi and the people who cook and serve your meal will see this.',
+      'This helps Amara and Tobi plan your meal, where you sit and how you get in and around. It goes only to the people and services that help run the event.',
     );
     expect(consent?.compareDocumentPosition(peanuts)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(screen.getByText('Choose anything that applies to you.')).toBeDefined();
@@ -3127,6 +3127,33 @@ describe("on the event's day (sc-24381)", () => {
 
     expect(headings()).toEqual(['Your code', 'Your answer']);
     expect(document.querySelector('.gp-cover-line')?.textContent).toMatch(/·/u);
+  });
+
+  it("leads Open in maps to the planner's pick by its place ID, before the day and on the day (sc-141292)", async () => {
+    const picked = {
+      name: 'The Civic Centre',
+      address: 'Plot 1, Ozumba Mbadiwe Ave, Lagos',
+      placeId: 'ChIJ+Civic/1=',
+    };
+    const link =
+      'https://www.google.com/maps/search/?api=1&query=Plot+1%2C+Ozumba+Mbadiwe+Ave%2C+Lagos&query_place_id=ChIJ%2BCivic%2F1%3D';
+    api({
+      '/api/guest-links/page': [
+        { status: 200, body: { ...PAGE, event: { ...PAGE.event, venue: picked } } },
+        {
+          status: 200,
+          body: today(answered('coming'), { event: { ...PAGE.event, venue: picked } }),
+        },
+      ],
+    });
+    const first = open();
+    expect(await screen.findByText('Plot 1, Ozumba Mbadiwe Ave, Lagos')).toBeDefined();
+    expect(screen.getByRole('link', { name: 'Open in maps' }).getAttribute('href')).toBe(link);
+    first.unmount();
+
+    open();
+    await screen.findByRole('region', { name: 'Where' });
+    expect(screen.getByRole('link', { name: 'Open in maps' }).getAttribute('href')).toBe(link);
   });
 
   it('shows a name with no address without Open in maps', async () => {

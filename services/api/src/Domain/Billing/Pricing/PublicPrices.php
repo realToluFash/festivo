@@ -77,7 +77,7 @@ final readonly class PublicPrices
             $prices = $taxed ?? $prices;
         }
 
-        $offer = $country->sold && FoundingOffer::shows($countryCode, $this->clock->now());
+        $offer = $country->sold && FoundingOffer::shows($this->clock->now());
 
         return [
             'country' => $countryCode,

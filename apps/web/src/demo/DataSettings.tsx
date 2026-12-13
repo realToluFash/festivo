@@ -34,12 +34,15 @@ import {
   REFUSALS,
   type ReaderZone,
   type Refusal,
+  type RefusalWords,
   cardOf,
   dataStart,
   endedWords,
   heldBack,
   heldLine,
   isBlank,
+  isFixed,
+  keptOnLeaving,
   nextRunLine,
   questionOf,
   reasonFault,
@@ -75,6 +78,7 @@ export function DataSettings({
   const [asking, setAsking] = useState(start.asking);
   const [holding, setHolding] = useState(start.holding);
   const [menu, setMenu] = useState(false);
+  const [refused, setRefused] = useState(start.cardRefusal);
   const period = useRef<HTMLButtonElement>(null);
   const zone = start.zone;
 
@@ -100,15 +104,18 @@ export function DataSettings({
       </Page>
     );
 
-  const locked = page.plan !== 'enterprise';
-  const kept = locked && page.leftEnterpriseAt != null;
+  const fixed = isFixed(page);
+  const enterprise = page.plan === 'enterprise';
+  const locked = !enterprise && !fixed;
+  const kept = keptOnLeaving(page);
   const card = cardOf(page, viewer, zone, locale);
-  const changes = viewer.owns && !locked;
+  const changes = viewer.owns && enterprise;
   const toSaid = () =>
     focusWhenFree(() => document.querySelector<HTMLElement>('.desk-main .desk-said-lines'));
   const backToPeriod = () => focusWhenFree(() => period.current);
   const pick = (picked: Period) => {
     setMenu(false);
+    setRefused(null);
     if (picked === page.period) return;
     if (picked === 'Off') setPage(turnedOff(page));
     else setAsking(picked);
@@ -122,6 +129,7 @@ export function DataSettings({
           <Says>{card.says}</Says>
           <OnCard>{card.line}</OnCard>
         </div>
+        {refused != null && <Refused words={refused} />}
         {card.step === 'contact' && <EnterpriseStep viewer={viewer} state={state} tell={tell} />}
         {card.step === 'choose' && <CardStep label={W.choose} onClick={() => setMenu(true)} />}
       </Card>
@@ -148,7 +156,8 @@ export function DataSettings({
         </Head>
         <p className="desk-foot">{W.counted}</p>
         {kept && <p className="desk-foot">{W.keptFoot}</p>}
-        {!changes && !locked && <p className="desk-foot">{W.ownerOnly}</p>}
+        {!changes && enterprise && <p className="desk-foot">{W.ownerOnly}</p>}
+        {fixed && <p className="desk-foot">{W.fixedFoot}</p>}
       </section>
       {!locked && page.runAt != null && (
         <section className="desk-block">
@@ -157,9 +166,16 @@ export function DataSettings({
             run={page.run}
             zone={zone}
             locale={locale}
-            onHold={(event) => setHolding(event)}
+            onHold={
+              fixed
+                ? null
+                : (event) => {
+                    setRefused(null);
+                    setHolding(event);
+                  }
+            }
           />
-          {page.run.length > 0 && <p className="desk-foot">{W.holdFoot}</p>}
+          {page.run.length > 0 && <p className="desk-foot">{fixed ? W.exportFirst : W.holdFoot}</p>}
         </section>
       )}
       {(!locked || kept) && page.held.length > 0 && (
@@ -173,6 +189,7 @@ export function DataSettings({
               locked
                 ? null
                 : (hold) => {
+                    setRefused(null);
                     setPage(released(page, hold, zone, locale));
                     toSaid();
                   }
@@ -207,6 +224,7 @@ export function DataSettings({
           event={holding}
           startsWith={start.reason}
           startsPressed={start.pressed}
+          refused={holding === start.holding ? start.holdRefused : null}
           zone={zone}
           locale={locale}
           onCancel={() => setHolding(null)}
@@ -342,7 +360,8 @@ function NextRun({
   run: readonly PastEvent[];
   zone: ReaderZone;
   locale: string;
-  onHold: (event: PastEvent) => void;
+  /** Null off Enterprise: nobody can hold an event back there. */
+  onHold: ((event: PastEvent) => void) | null;
 }) {
   if (run.length === 0)
     return (
@@ -358,14 +377,16 @@ function NextRun({
       {run.map((event) => (
         <li key={event.id} className="desk-row">
           <RowWords title={event.name} lines={[endedWords(event, zone, locale)]} />
-          <button
-            type="button"
-            className="desk-text"
-            aria-label={`${W.holdBack} ${event.name}`}
-            onClick={() => onHold(event)}
-          >
-            {W.holdBack}
-          </button>
+          {onHold != null && (
+            <button
+              type="button"
+              className="desk-text"
+              aria-label={`${W.holdBack} ${event.name}`}
+              onClick={() => onHold(event)}
+            >
+              {W.holdBack}
+            </button>
+          )}
         </li>
       ))}
     </ul>
@@ -453,14 +474,9 @@ function QuestionDialog({
         onPick={(name) => onPick(name as OnPeriod)}
       />
       {refusal != null ? (
-        <div className="data-refusal" role="alert">
-          <Glyph name="alert" size={20} weight={2.2} />
-          <div className="desk-after">
-            <p className="desk-empty-title">{REFUSALS[refusal].title}</p>
-            <p className="desk-line">{REFUSALS[refusal].line}</p>
-            {refusal === 'plan_required' && <TextAction label={W.contact} onClick={onContact} />}
-          </div>
-        </div>
+        <Refused words={REFUSALS[refusal]}>
+          {refusal === 'plan_required' && <TextAction label={W.contact} onClick={onContact} />}
+        </Refused>
       ) : same ? (
         <Note>{W.samePeriod}</Note>
       ) : (
@@ -484,11 +500,12 @@ function QuestionDialog({
   );
 }
 
-/** A blank or too long reason sends nothing: the field says so beside it and takes the focus, and keeps every character. */
+/** A blank or too long reason sends nothing: the field says so beside it and takes the focus, and keeps every character. A refused hold has nothing left to hold, so it says why with the verb off and no field. */
 function HoldDialog({
   event,
   startsWith,
   startsPressed,
+  refused,
   zone,
   locale,
   onCancel,
@@ -497,6 +514,7 @@ function HoldDialog({
   event: PastEvent;
   startsWith: string;
   startsPressed: boolean;
+  refused: RefusalWords | null;
   zone: ReaderZone;
   locale: string;
   onCancel: () => void;
@@ -514,9 +532,11 @@ function HoldDialog({
       <Dialog
         title={W.holdTitle}
         verb={W.holdBack}
-        first={input}
-        onDismiss={() => (blank ? onCancel() : setDiscarding(true))}
+        on={refused == null}
+        first={refused == null ? input : undefined}
+        onDismiss={() => (blank || refused != null ? onCancel() : setDiscarding(true))}
         onConfirm={() => {
+          if (refused != null) return;
           if (fault != null) {
             setPressed(true);
             input.current?.focus();
@@ -527,15 +547,23 @@ function HoldDialog({
           <Note strong>{event.name}</Note>
           <Note>{endedWords(event, zone, locale)}</Note>
         </div>
-        <Note>{W.holdLine}</Note>
-        <Field
-          label={W.reason}
-          value={reason}
-          onChange={setReason}
-          inputRef={input}
-          help={W.reasonHelp}
-          error={!pressed || fault == null ? null : fault === 'long' ? W.reasonLong : W.reasonBlank}
-        />
+        {refused != null ? (
+          <Refused words={refused} />
+        ) : (
+          <>
+            <Note>{W.holdLine}</Note>
+            <Field
+              label={W.reason}
+              value={reason}
+              onChange={setReason}
+              inputRef={input}
+              help={W.reasonHelp}
+              error={
+                !pressed || fault == null ? null : fault === 'long' ? W.reasonLong : W.reasonBlank
+              }
+            />
+          </>
+        )}
       </Dialog>
       {discarding && (
         <Ask
@@ -548,6 +576,19 @@ function HoldDialog({
         />
       )}
     </>
+  );
+}
+
+function Refused({ words, children }: { words: RefusalWords; children?: ReactNode }) {
+  return (
+    <div className="data-refusal" role="alert">
+      <Glyph name="alert" size={20} weight={2.2} />
+      <div className="desk-after">
+        <p className="desk-empty-title">{words.title}</p>
+        <p className="desk-line">{words.line}</p>
+        {children}
+      </div>
+    </div>
   );
 }
 

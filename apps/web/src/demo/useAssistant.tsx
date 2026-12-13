@@ -10,6 +10,7 @@ import {
   type AssistField,
   type AssistState,
   accepted,
+  costLine,
   delivered,
   dismissed,
   drafting,
@@ -17,6 +18,7 @@ import {
   failed,
   proposalOf,
   sourceLine,
+  spent,
   typedOf,
   valuesOf,
   stillProposed,
@@ -109,6 +111,8 @@ export function useAssistant({
     setTimed(true);
   };
   const left = stillProposed(assist);
+  const shown = assist.phase !== 'off' && !spent(assist.allowance);
+  const cost = costLine(assist.allowance, LOCALE);
   const stripId = (field: AssistField) => `${id}-${field}`;
 
   const strip = (field: AssistField): ReactNode => {
@@ -150,15 +154,21 @@ export function useAssistant({
 
   const panel = (
     <div className="ad-panel">
-      {assist.phase !== 'off' && (
+      {shown && (
         <button
           type="button"
           className="button ad-draft"
           aria-disabled={off || assist.phase === 'drafting'}
+          aria-describedby={cost == null ? undefined : `${id}-cost`}
           onClick={draft}
         >
           {assist.drafts > 0 ? AD.again : AD.draft}
         </button>
+      )}
+      {shown && cost != null && (
+        <p id={`${id}-cost`} className="ad-cost">
+          {cost}
+        </p>
       )}
       <div className="ad-said" role="status">
         {assist.said != null && (

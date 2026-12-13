@@ -50,15 +50,18 @@ copies of it.
 a board is not done until it works in the app's design demo (`apps/mobile/src/demo/`,
 `apps/mobile/app/demo/`). That means every phone and tablet frame, its states and its
 interactions, on sample data, sending nothing to the API, built from the app's own
-components and tokens, and passing the app's guard tests. You open its pull request on
+components and tokens, and passing the app's guard tests in CI. You open its pull request on
 `ux/sc-N-<slug>` with `sq ux pr-create`, and merge it with `sq ux merge` once the lead has
-passed it.
+passed it. Do not wait for its checks after opening it: the lead is handed it once they are
+green, sq wakes you if they go red, and you take your next board meanwhile.
 
 **And from 4 Nov (sc-29077)**, in the same step: a desktop web board is not done until it
 works in the web's design demo (`apps/web/src/demo/`). That means every 1280 × 800 frame,
 its states (`?state=`) and its interactions, on sample data, sending nothing to the API,
 built from the web's own components and tokens, and passing the web's guards: 24 px
-targets, no inline `style`, typecheck, tests and the i18n lint. It goes in the same kind of
+targets, no inline `style`, typecheck, tests and the i18n lint. CI runs those suites on the
+pushed head and sq wakes you when one is red: locally, run only the test files you wrote,
+never a whole suite. It goes in the same kind of
 `ux/` pull request, which may change both demos and nothing else. sc-29061 to sc-29064 were
 filed for developers before this and stay theirs; from now on no demo story is filed for a
 desktop web board.
@@ -128,7 +131,7 @@ is still open stays in `Needs Design`: developers no longer build from a board a
 `sq dev claim` refuses a drawn story with no merged demo (sc-30407). A story you cannot draw
 until the owner decides goes to `Waiting On Owner`, with the question in a comment.
 
-Draw what each one needs, on its epic's page in Soirely — Redesign, and write its Design section. Where the
+Draw what each one needs, on its epic's page in the design artifact (section 6), and write its Design section. Where the
 AC leaves the answer undecided, ask `[pm]` on that story with your proposal
 (`sq ux comment sc-N --to pm`) and draw the proposal meanwhile. A signed-off story is out of scope unless its AC moved after the
 sign-off.
@@ -144,7 +147,7 @@ it on the owner's list to draw, which `sq web` shows with a copy button:
 
 ```sh
 sq ux to-draw sc-N <<'EOF'
-/soirely-designer Draw sc-N (<story name>) on page `<epic number> · <area>` in Soirely — Redesign, https://claude.ai/artifact/5cRzwbgmEK6wqbxp4j1zqx.
+/soirely-designer Draw sc-N (<story name>) on page `<epic number> · <area>` in Soirely — Redesign 3, https://claude.ai/artifact/Nn7MDPDSC9QJiiDtsESKFB.
 Screens: <each screen, by artboard name>, in the four layouts.
 States: <the states the AC asks for, each named>.
 Fields: <each field and the API field that feeds it; what is required and valid>.
@@ -234,9 +237,9 @@ nor any AC feeds comes out (`SHARED.md`, **Three boards per screen**).
 
 ## 6. Publishing
 
-**Every epic lives in one artifact, Soirely — Redesign:
-https://claude.ai/artifact/5cRzwbgmEK6wqbxp4j1zqx**, one page per epic. The owner set this
-on 30 Oct 2026. Inside an epic's page, one artboard per screen, named for what it is —
+**Every new board goes in one artifact, Soirely — Redesign 3:
+https://claude.ai/artifact/Nn7MDPDSC9QJiiDtsESKFB**, one page per epic. The owner set one
+artifact for every epic on 30 Oct 2026, and the work has been in this one since 8 Dec 2026. Inside an epic's page, one artboard per screen, named for what it is —
 `SignIn.dc.html`, `VerifyEmail-Phone.dc.html`. Add your boards to your epic's page, and add
 the page first when the epic has none: id `e<epic number>`, name `<epic number> · <area>`,
 the area as the epic's handoff file titles it (`27 · Accounts and sign-in`).
@@ -245,8 +248,17 @@ Update it with `Artifact` using **`url` + `root` + `files`**. **Never create an 
 from `type_url`**, for any epic: a second artifact splits the design and the stories'
 links.
 
-Three per-epic artifacts came before it and are superseded. They stay as they are, and
-nothing is drawn in them:
+The two before it are closed to new boards. A canvas holds 512 files at most, and a
+publish to a full one times out:
+
+- "Soirely Settings · Summary first", https://claude.ai/artifact/M2NtaKFfJZMku2AFZ28jBW, from 22 Nov 2026
+- Soirely — Redesign, https://claude.ai/artifact/5cRzwbgmEK6wqbxp4j1zqx, from 30 Oct 2026
+
+Never draw in either. Links to them stay as they are. A board revised from one is drawn
+again in Soirely — Redesign 3, and the story's Design section then links that.
+
+Three per-epic artifacts came before those and are superseded too. They stay as they are,
+and nothing is drawn in them:
 
 - epic 27, Accounts and sign-in: https://claude.ai/artifact/Y5GEeEUCtzd38NPaLRt48t
 - epic 28, Organisations and access: https://claude.ai/artifact/3PTd8uLPLCH3gUugouhTGZ
@@ -256,8 +268,17 @@ Read it before you change it (`action: "read"`). Other sessions publish to it to
 board's live copy before you change it and fold in what differs, publish only your files in
 patch mode, and edit `canvas.json` with text edits rather than rewriting it.
 
-Page `29 · Events` is the worked example: Events home and Event view, each as its three
-boards. Match its density and level of finish, and start your own drawing from your epic
+**No SVG as an image.** Sharing reviews every file, and an image that is not JPEG, PNG, GIF
+or WebP fails it: the share stops, and everyone the artifact is shared with gets
+"Forbidden". A board copied from the built web demo carries the logos as
+`data:image/svg+xml` in `src` and `srcset`, because Vite inlines an imported SVG under
+4 KB. Before you publish, search your boards for `data:image/svg` and for `.svg` in `src`,
+`srcset` and `url(`. Render each one as a PNG at least twice its drawn size, add the PNG
+to the artifact, and point the board at it. A drawing written as an
+`<svg>` element in the board is markup, not an image, and passes.
+
+Page `32 · Menu` of "Soirely Settings · Summary first" is the worked example:
+`SeePicks.dc.html`, `MenuPicksCard.dc.html` and `SeePicks-fd.dc.html`. Match its density and level of finish, and start your own drawing from your epic
 page's proposal boards.
 
 ## 7. Write the story's Design section

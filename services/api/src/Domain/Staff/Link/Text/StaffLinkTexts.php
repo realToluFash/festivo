@@ -5,45 +5,27 @@ declare(strict_types=1);
 namespace App\Domain\Staff\Link\Text;
 
 use App\Audit\Auditor;
+use App\Domain\Billing\Meter\CheckedRateSealer;
 use App\Domain\Billing\Meter\Model\MeteredUse;
 use App\Domain\Billing\Meter\UsageMeter;
-use App\Domain\Messaging\Model\Audience;
-use App\Domain\Messaging\Model\Trigger;
-use App\Domain\Messaging\Sms\FirstTexts;
-use App\Domain\Messaging\Sms\SmsMeteredUse;
-use App\Domain\Messaging\Sms\SmsSegmentCounter;
-use App\Domain\Messaging\Sms\StaffStopLinks;
-use App\Domain\Staff\Link\StaffLinkIssuer;
+use App\Domain\Messaging\MessagesStop;
 use App\Domain\Staff\Link\StaffLinks;
 use App\Domain\Staff\Link\Text\Model\StaffTextCheck;
 use App\Domain\Staff\Link\Text\Model\StaffTextResult;
 use App\Domain\Staff\StaffRosterPublisher;
 use App\Entity\Event;
-use App\Entity\StaffLinkText;
 use App\Entity\StaffMember;
 use App\Entity\User;
 use App\Enum\Actor;
 use App\Enum\ErrorCode;
-use App\Enum\NotificationAudienceKind;
-use App\Enum\NotificationChannel;
-use App\Enum\NotificationDeliveryStatus;
-use App\Enum\NotificationHold;
-use App\Enum\NotificationPriority;
-use App\Enum\ScheduledNotificationStatus;
 use App\Enum\StaffLinkStatus;
 use App\Http\Exception\ApiException;
 use App\Repository\StaffMemberRepository;
-use DateTimeImmutable;
 use Doctrine\DBAL\LockMode;
-use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
 use Psl\Iter;
-use Psl\Json;
-use Psl\Str;
 use Psl\Vec;
 use Psr\Clock\ClockInterface;
-use Symfony\Component\DependencyInjection\Attribute\Autowire;
-use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /** Text the link and Text links to {n} (sc-77904): each person's text is queued under their row's lock, so however many presses race nobody is texted twice. */
@@ -51,54 +33,64 @@ final readonly class StaffLinkTexts
 {
     public const string TEXTED = 'staff.link_texted';
 
-    private const int TOKEN_LENGTH = 22;
-
     public function __construct(
         private EntityManagerInterface $entityManager,
         private StaffMemberRepository $staffMemberRepository,
         private StaffLinks $staffLinks,
         private StaffLinkTextStates $staffLinkTextStates,
-        private StaffLinkTextWording $staffLinkTextWording,
+        private StaffTextQueue $staffTextQueue,
         private StaffTextNight $staffTextNight,
         private StaffTextStops $staffTextStops,
-        private FirstTexts $firstTexts,
         private UsageMeter $usageMeter,
         private StaffRosterPublisher $staffRosterPublisher,
         private Auditor $auditor,
         private TranslatorInterface $translator,
         private ClockInterface $clock,
-        #[Autowire(env: 'CORS_WEB_ORIGIN')]
-        private string $webOrigin,
+        private CheckedRateSealer $checkedRateSealer,
+        private MessagesStop $messagesStop,
     ) {
     }
 
     public function check(Event $event, ?StaffMember $one): StaffTextCheck
     {
+        $this->messagesStop->require($event->getOrganisation());
         $now = $this->clock->now();
         $staff = $this->staffMemberRepository->findOnEvent($event);
         $stopped = $this->staffTextStops->among($event, $staff);
         $due = null === $one ? $this->owed($staff, $stopped) : [$this->textable($one, $stopped)];
-        $uses = Vec\map($due, $this->use(...));
+        $uses = Vec\map($due, fn (StaffMember $entry): ?MeteredUse => $this->staffTextQueue->use($entry));
         $forecast = $this->usageMeter->forecast($event->getOrganisation()->getId(), Vec\filter_nulls($uses));
-        $quiet = Vec\filter_nulls(Vec\map($due, fn (StaffMember $entry): ?DateTimeImmutable => $this->staffTextNight->releaseAt($entry, $entry->getMobile() ?? '', $now)));
+        $unpriced = StaffTextQueue::unpriced($uses, $forecast->unpriced);
+        $reached = Vec\values(Vec\filter_with_key($due, static fn (int $index): bool => !isset($unpriced[$index])));
+        $quiet = Vec\filter_nulls(Vec\map($reached, function (StaffMember $entry) use ($now, $event): ?string {
+            $number = $entry->getMobile() ?? '';
+            $release = $this->staffTextNight->releaseAt($entry, $number, $now);
+
+            return null === $release ? null : StaffTextNight::theirTime($release, $number, $event->getTimeZone());
+        }));
 
         return new StaffTextCheck(
-            people: Iter\count($due),
+            people: Iter\count($reached),
             noMobile: null === $one ? $this->noMobile($staff) : 0,
             stopped: null === $one ? Iter\count($this->stoppedOwed($staff, $stopped)) : 0,
-            messages: Iter\reduce($uses, static fn (int $sum, ?MeteredUse $use): int => $sum + ($use?->quantity ?? 0), 0),
+            messages: $forecast->paid(),
             credits: $forecast->credits,
             creditsAfter: $forecast->creditsAfter,
-            waitForCredits: Iter\count(Vec\filter($forecast->covered, static fn (bool $is): bool => !$is)),
+            waitForCredits: $forecast->short(),
             quiet: Iter\count($quiet),
-            quietUntil: [] === $quiet ? null : StaffTextNight::theirTime($quiet[0], $due[0]->getMobile() ?? '', $event->getTimeZone()),
+            quietUntil: $quiet[0] ?? null,
+            unpriced: Iter\count($unpriced),
+            rates: $this->checkedRateSealer->seal($event->getId(), $forecast->formulaRates),
         );
     }
 
-    public function textOne(StaffMember $entry, User $by): StaffTextResult
+    /** @param ?string $seal the check's `rates` */
+    public function textOne(StaffMember $entry, User $by, ?string $seal = null): StaffTextResult
     {
         $event = $entry->getEvent();
-        $result = $this->entityManager->wrapInTransaction(function () use ($entry, $by, $event): StaffTextResult {
+        $this->messagesStop->require($event->getOrganisation());
+        $rates = $this->checkedRateSealer->open($event->getId(), $seal);
+        $result = $this->entityManager->wrapInTransaction(function () use ($entry, $by, $event, $rates): StaffTextResult {
             $this->entityManager->refresh($entry, LockMode::PESSIMISTIC_WRITE);
             $this->textable($entry, $this->staffTextStops->among($event, [$entry]));
 
@@ -106,10 +98,13 @@ final readonly class StaffLinkTexts
                 throw new ApiException(ErrorCode::EventConcluded, $this->translator->trans('staff.link_text_too_late'));
             }
 
-            $use = $this->use($entry);
-            $covered = null === $use || $this->usageMeter->forecast($event->getOrganisation()->getId(), [$use])->covered[0];
-            $result = StaffTextResult::none()->with($this->queue($entry, $by, $covered));
-            $this->auditor->record(self::TEXTED, 'StaffMember', $entry->getId(), Actor::User, $by->getId(), $by->getName(), ['texts' => [null, 1]]);
+            $forecast = $this->usageMeter->forecast($event->getOrganisation()->getId(), Vec\filter_nulls([$this->staffTextQueue->use($entry, rates: $rates)]));
+            $result = StaffTextResult::none()->with($this->staffTextQueue->queue($entry, $by, $forecast->covered[0] ?? true, rates: $rates, gap: $forecast->unpriced[0] ?? null));
+
+            if ([] === $forecast->unpriced) {
+                $this->auditor->record(self::TEXTED, 'StaffMember', $entry->getId(), Actor::User, $by->getId(), $by->getName(), ['texts' => [null, 1]]);
+            }
+
             $this->entityManager->flush();
 
             return $result;
@@ -120,34 +115,37 @@ final readonly class StaffLinkTexts
         return $result;
     }
 
-    public function textOwed(Event $event, User $by): StaffTextResult
+    /**
+     * @param ?string $seal         the check's `rates`
+     * @param bool    $unpricedOnly the check found nobody it can text: those with no price are recorded, and nobody priced since is texted unseen
+     */
+    public function textOwed(Event $event, User $by, ?string $seal = null, bool $unpricedOnly = false): StaffTextResult
     {
+        $this->messagesStop->require($event->getOrganisation());
+        $rates = $this->checkedRateSealer->open($event->getId(), $seal);
         $staff = $this->staffMemberRepository->findOnEvent($event);
         $stopped = $this->staffTextStops->among($event, $staff);
         $due = $this->owed($staff, $stopped);
-        $uses = Vec\map($due, $this->use(...));
-        $covered = Vec\map($uses, static fn (?MeteredUse $use): bool => true);
-        $priced = Vec\filter_nulls($uses);
-        $forecast = [] === $priced ? [] : $this->usageMeter->forecast($event->getOrganisation()->getId(), $priced)->covered;
-        $next = 0;
-
-        foreach ($uses as $index => $use) {
-            if (null !== $use) {
-                $covered[$index] = $forecast[$next++] ?? true;
-            }
-        }
+        $uses = Vec\map($due, fn (StaffMember $entry): ?MeteredUse => $this->staffTextQueue->use($entry, rates: $rates));
+        $forecast = $this->usageMeter->forecast($event->getOrganisation()->getId(), Vec\filter_nulls($uses));
+        $covered = StaffTextQueue::covered($uses, $forecast->covered);
+        $unpriced = StaffTextQueue::unpriced($uses, $forecast->unpriced);
 
         $result = StaffTextResult::none();
 
         foreach ($due as $index => $entry) {
-            $result = $result->with($this->entityManager->wrapInTransaction(function () use ($entry, $by, $covered, $index): ?array {
+            if ($unpricedOnly && !isset($unpriced[$index])) {
+                continue;
+            }
+
+            $result = $result->with($this->entityManager->wrapInTransaction(function () use ($entry, $by, $covered, $unpriced, $rates, $index): ?array {
                 $this->entityManager->refresh($entry, LockMode::PESSIMISTIC_WRITE);
 
                 if (!self::owes($entry) || $this->staffLinkTextStates->pending($entry) || $this->staffLinks->window($entry)->ended) {
                     return null;
                 }
 
-                $outcome = $this->queue($entry, $by, $covered[$index]);
+                $outcome = $this->staffTextQueue->queue($entry, $by, $covered[$index], rates: $rates, gap: $unpriced[$index] ?? null);
                 $this->entityManager->flush();
 
                 return $outcome;
@@ -164,83 +162,6 @@ final readonly class StaffLinkTexts
         $this->staffRosterPublisher->publish($event);
 
         return $result->skipping($this->noMobile($staff), Iter\count($this->stoppedOwed($staff, $stopped)));
-    }
-
-    /** @return array{0: 'sending'|'held'|'waits', 1: ?string} how it started, and the time of day it waits until, their time */
-    private function queue(StaffMember $entry, User $by, bool $covered): array
-    {
-        $now = $this->clock->now();
-        $event = $entry->getEvent();
-        $number = $entry->getMobile() ?? throw new ApiException(ErrorCode::Conflict, $this->translator->trans('staff.link_needs_mobile'));
-        $text = new StaffLinkText($entry, $by, $now);
-        $this->entityManager->persist($text);
-        $this->entityManager->flush();
-
-        $release = $covered ? $this->staffTextNight->releaseAt($entry, $number, $now) : null;
-        $connection = $this->entityManager->getConnection();
-        $scheduled = Uuid::v7()->toRfc4122();
-        $source = $text->getId()->toRfc4122();
-        $times = ['due_at' => Types::DATETIME_IMMUTABLE, 'created_at' => Types::DATETIME_IMMUTABLE, 'finished_at' => Types::DATETIME_IMMUTABLE, 'next_attempt_at' => Types::DATETIME_IMMUTABLE, 'send_by' => Types::DATETIME_IMMUTABLE];
-
-        $connection->insert('scheduled_notifications', [
-            'id' => $scheduled,
-            'type' => StaffLinkTextNotice::NAME,
-            'cancellation_key' => StaffLinkTextNotice::key($entry->getId()),
-            'source_id' => $source,
-            'event_id' => $event->getId()->toRfc4122(),
-            'organisation_id' => $event->getOrganisation()->getId()->toRfc4122(),
-            'trigger' => Json\encode(Trigger::at($now)->toArray()),
-            'due_at' => $now,
-            'audience' => Json\encode(Audience::person($entry->getId(), $number, $event->getOrganisation()->getLocale())->toArray()),
-            'payload' => Json\encode(['textId' => $source]),
-            'priority' => NotificationPriority::Normal->value,
-            'status' => ScheduledNotificationStatus::FannedOut->value,
-            'created_at' => $now,
-            'finished_at' => $now,
-        ], $times);
-
-        $connection->insert('notification_deliveries', [
-            'id' => Uuid::v7()->toRfc4122(),
-            'scheduled_notification_id' => $scheduled,
-            'event_id' => $event->getId()->toRfc4122(),
-            'type' => StaffLinkTextNotice::NAME,
-            'source_id' => $source,
-            'recipient_kind' => NotificationAudienceKind::Person->value,
-            'recipient_id' => $entry->getId()->toRfc4122(),
-            'channel' => NotificationChannel::Sms->value,
-            'priority' => NotificationPriority::Normal->value,
-            'status' => NotificationDeliveryStatus::Pending->value,
-            'held' => $covered ? null : NotificationHold::Credits->value,
-            'address' => $number,
-            'due_at' => $now,
-            'next_attempt_at' => $release ?? $now,
-            'send_by' => $this->staffLinks->window($entry)->until,
-            'attempts' => 0,
-            'created_at' => $now,
-        ], $times);
-
-        return match (true) {
-            !$covered => ['held', null],
-            null !== $release => ['waits', StaffTextNight::theirTime($release, $number, $event->getTimeZone())],
-            default => ['sending', null],
-        };
-    }
-
-    private function use(StaffMember $entry): ?MeteredUse
-    {
-        $number = $entry->getMobile();
-
-        if (null === $number) {
-            return null;
-        }
-
-        $event = $entry->getEvent();
-        $organisation = $event->getOrganisation();
-        $first = $this->firstTexts->isFirst($organisation->getId(), $number, StaffLinkTextNotice::NAME, null, $entry->getId());
-        $link = $this->webOrigin . StaffLinkIssuer::PATH . Str\repeat('x', self::TOKEN_LENGTH);
-        $text = $this->staffLinkTextWording->text($event->getName(), $organisation->getName(), $link, $number, $organisation->getLocale(), $first, StaffStopLinks::standIn($this->webOrigin));
-
-        return SmsMeteredUse::of($number, SmsSegmentCounter::count($text)->parts);
     }
 
     /** @param array<string, true> $stopped */

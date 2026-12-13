@@ -65,6 +65,7 @@ export const W = {
   conversationTitle: '2 messages',
   conversationLine: 'Parking at The Landmark · SMS · Delivered',
   recordReply: 'Record a reply',
+  sendReminder: 'Send reminder',
   letThemChange: 'Let them change their reply',
   copyFirst: 'Copying their link does not mark them. Mark them once you have sent it.',
   notFound: 'This guest is not on this list',
@@ -206,7 +207,7 @@ export const W = {
   noListTitle: 'Connect once to scan codes',
   noListBody:
     'This device needs the guest list before it can check codes. It downloads as soon as the device is back online, and the scanner opens by itself.',
-  cameraOffTitle: 'Soirely can’t use the camera',
+  cameraOffTitle: 'Soirely cannot use the camera',
   cameraOffBody:
     'Allow the camera for Soirely in Settings to scan codes. Searching by name works without it.',
   openSettings: 'Open Settings',

@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
-import { briefingNote, briefingTally, codePoints, fitRules, rulesCount } from './staffRules.ts';
+import {
+  type BriefingRow,
+  briefingDue,
+  briefingNote,
+  codePoints,
+  fitRules,
+  rulesCount,
+  sendsAgain,
+} from './staffRules.ts';
 
 const MAX = 2000;
 
@@ -49,20 +57,58 @@ describe('rulesCount', () => {
   });
 });
 
-describe('briefingTally', () => {
-  it('counts each of the four states', () => {
-    const people = (['read', 'sent', 'sent', 'changed', 'none'] as const).map((briefing) => ({
-      briefing,
-    }));
-
-    expect(briefingTally(people)).toEqual({ read: 1, sent: 2, changed: 1, none: 1 });
-  });
-});
-
 describe('briefingNote', () => {
   it('names no shift before no mobile, and nothing when both are there', () => {
     expect(briefingNote({ shifts: [], mobile: null })).toBe('noShift');
     expect(briefingNote({ shifts: [1], mobile: null })).toBe('noMobile');
     expect(briefingNote({ shifts: [1], mobile: '+1' })).toBeNull();
+  });
+
+  it('names a stopped number, then a text held or waiting, which a finished event drops (sc-95657)', () => {
+    const one = { shifts: [1], mobile: '+1' };
+    expect(briefingNote({ ...one, textsStopped: true, linkText: null })).toBe('stopped');
+    expect(briefingNote({ ...one, linkText: { state: 'held', until: null } })).toBe('held');
+    expect(briefingNote({ ...one, linkText: { state: 'waits', until: '09:00' } })).toBe('waits');
+    expect(briefingNote({ ...one, linkText: { state: 'sending', until: null } })).toBeNull();
+    expect(briefingNote({ ...one, linkText: { state: 'held', until: null } }, true)).toBeNull();
+    expect(briefingNote({ ...one, linkText: { state: 'waits', until: '09:00' } }, true)).toBeNull();
+    expect(briefingNote({ ...one, textsStopped: true, linkText: null }, true)).toBe('stopped');
+  });
+});
+
+describe('briefingDue', () => {
+  const row = (over: Partial<BriefingRow & { id: string }>): BriefingRow & { id: string } => ({
+    id: 'a',
+    shifts: [1],
+    mobile: '+1',
+    briefing: 'none',
+    contactsErased: false,
+    textsStopped: false,
+    linkText: null,
+    ...over,
+  });
+
+  it('passes by no shift, no number, a stopped number and a text held or waiting', () => {
+    const people = [
+      row({ id: 'due' }),
+      row({ id: 'noShift', shifts: [] }),
+      row({ id: 'noMobile', mobile: null }),
+      row({ id: 'stopped', textsStopped: true }),
+      row({ id: 'held', linkText: { state: 'held', until: null } }),
+      row({ id: 'sent', briefing: 'sent' }),
+      row({ id: 'changed', briefing: 'changed' }),
+    ];
+
+    expect(briefingDue(people, 'unsent').map((one) => one.id)).toEqual(['due']);
+    expect(briefingDue(people, 'changed').map((one) => one.id)).toEqual(['changed']);
+  });
+
+  it('shows Send again only on a changed row it would text', () => {
+    expect(sendsAgain(row({ briefing: 'changed' }))).toBe(true);
+    expect(sendsAgain(row({ briefing: 'changed', textsStopped: true }))).toBe(false);
+    expect(
+      sendsAgain(row({ briefing: 'changed', linkText: { state: 'waits', until: '09:00' } })),
+    ).toBe(false);
+    expect(sendsAgain(row({ briefing: 'sent' }))).toBe(false);
   });
 });

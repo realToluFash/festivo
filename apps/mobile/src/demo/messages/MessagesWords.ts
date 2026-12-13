@@ -324,7 +324,10 @@ export const say = {
   sendTo: (count: number) => (count === 1 ? 'Send to 1 person' : `Send to ${count} people`),
   sendingIn: (seconds: number) => `Sending in ${seconds}…`,
   soFar: (reached: number, of: number) => `Reached ${reached} of ${of} so far`,
-  queued: (count: number) => `Message queued. Sending to ${count} people now.`,
+  queued: (count: number) =>
+    count === 1
+      ? 'Message queued. Sending to 1 person now.'
+      : `Message queued. Sending to ${count} people now.`,
   reached: (reached: number, of: number) => `Reached ${reached} of ${of}`,
   seenBy: (count: number) => `seen by ${count} on their page`,
   seenByStart: (count: number) => `Seen by ${count} on their page`,
@@ -382,6 +385,7 @@ export const say = {
   changes: (count: number) => `${count} changes`,
   changedSubject: (event: string) => `Changed: ${event}`,
   inviteTitle: (event: string, hosts: string) => `${event}: an invitation from ${hosts}`,
+  noteFrom: (hosts: string) => `A note from ${hosts}`,
   invitedTo: (event: string, date: string) => `You are invited to ${event} on ${date}.`,
   replyBy: (date: string) => `Will you be there? Please reply by ${date}.`,
   sentWhenLive: (name: string) => `Sent when ${name} made the event live and chose Send them.`,

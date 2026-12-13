@@ -1,10 +1,11 @@
-import { type OrganisationEvent, type TaggedEvent } from '@soirely/api-client';
+import { type EventEnquiry, type OrganisationEvent, type TaggedEvent } from '@soirely/api-client';
 import {
   type EventPhase,
   calledOff,
   changedWords,
   currencyLabel,
   formatEventRange,
+  googleMapsLink,
   hostsLine,
   nextStep,
   positionPart,
@@ -44,6 +45,7 @@ import { DuplicateDialog, DuplicateEvent } from './DuplicateEvent.tsx';
 import { guestsCopied, wasDuplicated } from './duplicated.ts';
 import { EndButton } from './EndEvent.tsx';
 import { EventCoverImage } from './EventCoverImage.tsx';
+import { FromEnquiryRow } from './FromEnquiry.tsx';
 import {
   type Part,
   type PartProps,
@@ -62,6 +64,7 @@ import { arrivingPart, asksEndNow } from './openInPlace.ts';
 import { PHASE_WORD } from './eventWords.ts';
 import { typeLabel } from './eventTypes.ts';
 import { GuestNumbers } from './GuestNumbers.tsx';
+import { HowServiceWentRow } from './HowServiceWentRow.tsx';
 import { MuteEvent } from './MuteEvent.tsx';
 import { OutcomeLine } from './OutcomeLine.tsx';
 import { PauseButton, useResume } from './PauseEvent.tsx';
@@ -108,15 +111,11 @@ function dayCount(event: OrganisationEvent): number {
   return Math.round((last - first) / 86_400_000) + 1;
 }
 
-/** Open in maps where the venue has its coordinates (sc-3589). */
+/** Open in maps whenever the venue has an address, on Google Maps (sc-141233). */
 function mapsLink(event: OrganisationEvent): string | null {
   const address = event.venue?.address ?? null;
-  const latitude = address?.latitude ?? null;
-  const longitude = address?.longitude ?? null;
 
-  return latitude == null || longitude == null
-    ? null
-    : `https://www.openstreetmap.org/?mlat=${latitude}&mlon=${longitude}#map=17/${latitude}/${longitude}`;
+  return address == null ? null : googleMapsLink(address);
 }
 
 /** WCAG 2.2 §4.1.3: a phase the clock changes on an open page is said politely; one the server sends is not. */
@@ -135,12 +134,14 @@ export function PhaseChange({ phase }: { phase: EventPhase }) {
 export function Overview({
   event,
   tag,
+  fromEnquiry,
   heading,
   beside,
   onChange,
 }: {
   event: OrganisationEvent;
   tag: string;
+  fromEnquiry: EventEnquiry | null;
   heading: RefObject<HTMLHeadingElement | null>;
   beside: Beside;
   onChange: (event: OrganisationEvent, tag: string) => void;
@@ -315,6 +316,7 @@ export function Overview({
           )}
           <Details
             event={event}
+            fromEnquiry={fromEnquiry}
             phase={phase}
             manages={manages}
             now={now}
@@ -329,7 +331,8 @@ export function Overview({
           />
         </div>
         <div className="ev-right">
-          {canOn(event, 'guests.read') && <GuestNumbers event={event} />}
+          <HowServiceWentRow event={event} />
+          {canOn(event, 'guests.read') && <GuestNumbers event={event} beside={beside.read} />}
           <MuteEvent eventId={event.id} />
           {(creates || manages) && (
             <ManageList title={t('eventPage.manage')}>
@@ -412,6 +415,7 @@ export function Overview({
 
 function Details({
   event,
+  fromEnquiry,
   phase,
   manages,
   now,
@@ -425,6 +429,7 @@ function Details({
   comingUp,
 }: {
   event: OrganisationEvent;
+  fromEnquiry: EventEnquiry | null;
   phase: ReturnType<typeof shownPhase>;
   manages: boolean;
   now: Date;
@@ -579,6 +584,7 @@ function Details({
             `${event.currency} · ${currencyLabel(event.currency, currentLocale())}`,
             t('eventForm.currency'),
           )}
+          <FromEnquiryRow enquiry={fromEnquiry} />
         </ul>
       </section>
       {needsYou}

@@ -94,8 +94,12 @@ describe("the app's live bell (sc-3980)", () => {
     const stop = followNotifications('u1', { onItem, onRead, onGap: vi.fn() });
     await vi.advanceTimersByTimeAsync(0);
 
-    latest().listeners.get('message')?.({ data: JSON.stringify({ ...item, unreadCount: 5 }) });
-    latest().listeners.get('message')?.({ data: JSON.stringify({ readId: 'n1', unreadCount: 4 }) });
+    latest().listeners.get('message')?.({
+      data: JSON.stringify({ ...item, unreadCount: 5, unreadVersion: 8 }),
+    });
+    latest().listeners.get('message')?.({
+      data: JSON.stringify({ readId: 'n1', unreadCount: 4, unreadVersion: 9 }),
+    });
     latest().listeners.get('message')?.({ data: 'not json' });
     latest().listeners.get('message')?.({ data: null });
 
@@ -103,8 +107,9 @@ describe("the app's live bell (sc-3980)", () => {
     expect(onItem.mock.calls[0]?.[0]).toMatchObject({
       item: { id: 'n1', title: '2 replies waiting' },
       unreadCount: 5,
+      unreadVersion: 8,
     });
-    expect(onRead).toHaveBeenCalledExactlyOnceWith({ id: 'n1', unreadCount: 4 });
+    expect(onRead).toHaveBeenCalledExactlyOnceWith({ id: 'n1', unreadCount: 4, unreadVersion: 9 });
     stop();
   });
 
@@ -115,11 +120,16 @@ describe("the app's live bell (sc-3980)", () => {
     await vi.advanceTimersByTimeAsync(0);
 
     latest().listeners.get('message')?.({
-      data: JSON.stringify({ updated: item, unreadCount: 4 }),
+      data: JSON.stringify({ updated: item, unreadCount: 4, unreadVersion: 9 }),
     });
 
     expect(onItem).not.toHaveBeenCalled();
-    expect(onRead).toHaveBeenCalledExactlyOnceWith({ id: 'n1', unreadCount: 4, updated: item });
+    expect(onRead).toHaveBeenCalledExactlyOnceWith({
+      id: 'n1',
+      unreadCount: 4,
+      unreadVersion: 9,
+      updated: item,
+    });
     stop();
   });
 

@@ -49,6 +49,7 @@ export interface Fate {
   asked: boolean;
   everAsked: boolean;
   by: 'guest' | 'lead' | null;
+  final: boolean;
 }
 
 export type Bulk = { kind: 'serve'; item: string } | { kind: 'without' } | { kind: 'ask' };
@@ -147,6 +148,7 @@ function fresh(status: Status, counted: Fate['counted']): Fate {
     asked: false,
     everAsked: false,
     by: null,
+    final: false,
   };
 }
 
@@ -237,7 +239,9 @@ export const ASKING = 'Asking at the table';
 export const STAY_ASKED = 'Guests already asked at their tables stay asked';
 
 export function changed(ro: RunOut): Guest[] {
-  return ro.guests.filter((x) => fateOf(ro, x.id).status === 'changed').sort(panelOrder);
+  return ro.guests
+    .filter((x) => fateOf(ro, x.id).status === 'changed' && !fateOf(ro, x.id).final)
+    .sort(panelOrder);
 }
 
 export function alertOn(ro: RunOut): boolean {
@@ -434,7 +438,7 @@ export function chooseFor(ro: RunOut, id: string, to: string | null, a: Access):
   if (no != null) return no;
   const x = guestOf(ro, id);
   const f = ro.fate[id];
-  if (x == null || f == null) return ro;
+  if (x == null || f == null || f.final) return ro;
   if (to != null && conflict(x, to) != null) return ro;
   const s = copy(ro);
   const mine = s.fate[id] as Fate;
@@ -500,9 +504,14 @@ export function markAvailable(ro: RunOut, a: Access): RunOut {
   };
 }
 
+/** A run-out starts over: guests changed in an earlier one keep their replacement for good and leave Already changed, and the count starts again (pm, 12 Dec). */
 export function markRunOutAgain(ro: RunOut): RunOut {
   const s = copy(ro);
-  for (const f of Object.values(s.fate)) if (f.status === 'back') f.status = 'waiting';
+  for (const f of Object.values(s.fate)) {
+    if (f.status === 'back') f.status = 'waiting';
+    if (f.status === 'changed') f.final = true;
+    f.everAsked = false;
+  }
   const n = Object.values(s.fate).filter((f) => f.status === 'waiting').length;
   return { ...s, available: false, stands: null, refused: '', say: n > 0 ? raisedLine(n) : '' };
 }

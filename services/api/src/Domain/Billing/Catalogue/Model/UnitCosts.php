@@ -20,6 +20,7 @@ final readonly class UnitCosts
      * @param array<string, int<0, max>>                $smsPerSegment                 by ISO 3166-1 alpha-2 country
      * @param array<string, array<string, int<0, max>>> $whatsApp                      by `WhatsAppCategory` value, then country
      * @param list<CreditPack>                          $packs                         smallest first; none in a version published before sc-3932
+     * @param ?int<0, max>                              $supportApprovalAbove          a correction by support of more credits than this waits for a second agent (sc-147455); null in a version published before it, when every one waits
      */
     public function __construct(
         public Uuid $versionId,
@@ -34,7 +35,13 @@ final readonly class UnitCosts
         private array $smsPerSegment,
         private array $whatsApp,
         public array $packs = [],
+        public ?int $supportApprovalAbove = null,
     ) {
+    }
+
+    public function waitsForApproval(int $credits): bool
+    {
+        return null === $this->supportApprovalAbove || $credits > $this->supportApprovalAbove;
     }
 
     public function pack(int $credits): ?CreditPack

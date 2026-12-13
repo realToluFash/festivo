@@ -6,7 +6,7 @@ import {
   type OfferedVendor,
   type ScheduledPayment,
 } from '@soirely/api-client';
-import { moneyLanguage } from '@soirely/domain';
+import { moneyLanguage, sentAmount } from '@soirely/domain';
 import {
   type KeyboardEvent,
   type ReactNode,
@@ -63,7 +63,6 @@ import {
   quoteProblems,
   quoteRefusedAt,
   refusalWords,
-  sentAmount,
   shortDay,
   todayIn,
 } from './quotesArea.ts';

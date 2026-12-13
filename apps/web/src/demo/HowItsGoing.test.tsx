@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
+import { cssRule, mediaBlock, stylesheet } from '../test-styles.ts';
+import { OFFLINE_LINE } from './howItsGoing.ts';
 
 const tested = config();
 
@@ -106,11 +108,45 @@ describe('/demo/how-its-going (sc-34107)', () => {
     expect(button('Plan')?.getAttribute('aria-pressed')).toBe('true');
   });
 
+  it('draws no Earlier courses before a course has finished', async () => {
+    await open('firstCourse');
+    expect(screen.getByRole('heading', { name: '108 of 194 guests have had Mains' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Earlier courses' })).toBeNull();
+  });
+
+  it('reads the Sections line in the settled English (sc-140368)', async () => {
+    await open('populated');
+    expect(
+      screen.getByText('Sections with nobody first, then the most left for each person.'),
+    ).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Earlier courses' })).toBeTruthy();
+  });
+
   it('shows only the not-started state before service starts', async () => {
     await open('notStarted');
     expect(button('Start service')).toBeTruthy();
     expect(screen.queryByRole('region', { name: 'Alerts' })).toBeNull();
     expect(screen.queryByText(/guests have had/)).toBeNull();
+  });
+
+  it('puts Start service in the service line above the switch, and nothing under it (sc-4009)', async () => {
+    await open('notStarted');
+    const start = button('Start service') as HTMLElement;
+    const views = screen.getByRole('group', { name: 'Show' });
+    expect(start.compareDocumentPosition(views) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByText('Service hasn’t started').closest('.sf-line')).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Service hasn’t started' })).toBeNull();
+    expect(document.querySelector('.hig-scroll')?.children).toHaveLength(0);
+  });
+
+  it('draws Start service disabled offline before service starts, with the AC’s line', async () => {
+    await open('notStarted');
+    fireEvent.click(button('Go offline') as HTMLElement);
+    expect(button('Start service')?.getAttribute('aria-disabled')).toBe('true');
+    const line = screen.getByText('Starting service needs a connection.').closest('.sf-offline');
+    expect(line?.hasAttribute('data-tried')).toBe(false);
+    fireEvent.click(button('Start service') as HTMLElement);
+    expect(line?.hasAttribute('data-tried')).toBe(true);
   });
 
   it('keeps the figures offline and refuses the pause with a line', async () => {
@@ -119,10 +155,19 @@ describe('/demo/how-its-going (sc-34107)', () => {
     expect(screen.getByText('No connection · as of 20:22')).toBeTruthy();
     fireEvent.click(button('Pause Kunle Ajayi’s tray for Table 4') as HTMLElement);
     expect(
-      screen.getAllByText('Pausing a tray and Give to… need a connection.').length,
+      screen.getAllByText(
+        'Pausing a tray and Give to… need a connection. Nothing is kept to send later.',
+      ).length,
     ).toBeGreaterThan(0);
     expect(button('Pause Kunle Ajayi’s tray for Table 4')).toBeTruthy();
     expect(screen.getByRole('heading', { name: '108 of 194 guests have had Mains' })).toBeTruthy();
+  });
+
+  it('opens offline with no refusal until Pause is pressed', async () => {
+    await open('offline');
+    expect(screen.queryByText(OFFLINE_LINE)).toBeNull();
+    fireEvent.click(button('Pause Kunle Ajayi’s tray for Table 4') as HTMLElement);
+    expect(screen.getAllByText(OFFLINE_LINE).length).toBeGreaterThan(0);
   });
 });
 
@@ -333,5 +378,161 @@ describe('/demo/how-its-going with guests asked at the table (sc-59426)', () => 
     fireEvent.click(within(panel()).getByRole('button', { name: 'Mark available again' }));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.queryByText(/guests have chosen at the table/)).toBeNull();
+  });
+});
+
+describe('/demo/how-its-going with Queue on the page (sc-156471)', () => {
+  const queueCard = () => screen.getByRole('region', { name: 'Queue' });
+
+  it('puts Queue after Sections and before The kitchen, on Section A', async () => {
+    await open('queue');
+    const order = ['Sections', 'Section A', 'The kitchen'].map((name) =>
+      screen.getByRole('heading', { level: 2, name }),
+    );
+    expect(order[0]?.compareDocumentPosition(order[1] as Node)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(order[1]?.compareDocumentPosition(order[2] as Node)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(button('Show Section A in Queue')?.getAttribute('aria-pressed')).toBe('true');
+    expect(within(queueCard()).getAllByText(/1 waiting for a choice/u).length).toBeGreaterThan(0);
+    expect(within(queueCard()).getAllByText(/waiting on the kitchen/u).length).toBeGreaterThan(0);
+  });
+
+  it('shows another section’s queue when it is chosen in Sections', async () => {
+    await open('queue');
+    fireEvent.click(button('Show Section B in Queue') as HTMLElement);
+    expect(button('Show Section B in Queue')?.getAttribute('aria-pressed')).toBe('true');
+    expect(button('Show Section A in Queue')?.getAttribute('aria-pressed')).toBe('false');
+    expect(screen.getByRole('heading', { level: 2, name: 'Section B' })).toBeTruthy();
+    expect(button('Move Table 6 down')).toBeTruthy();
+  });
+
+  it('moves the first table down its queue, as on main', async () => {
+    await open('queue');
+    const first = () => within(queueCard()).getAllByRole('listitem')[0] as HTMLElement;
+    const name = within(first()).getByRole('strong').textContent;
+    fireEvent.click(within(first()).getByRole('button', { name: /down$/u }));
+    expect(within(first()).getByRole('strong').textContent).not.toBe(name);
+    expect(button(`Move ${name} up`)).toBeTruthy();
+    expect(screen.getByText(new RegExp(`^${name ?? ''} moved to 2 of \\d+$`, 'u'))).toBeTruthy();
+  });
+
+  it('refuses a move offline, as /demo/queue does', async () => {
+    await open('queue');
+    fireEvent.click(button('Go offline') as HTMLElement);
+    const first = () => within(queueCard()).getAllByRole('listitem')[0] as HTMLElement;
+    const name = within(first()).getByRole('strong').textContent;
+    fireEvent.click(within(first()).getByRole('button', { name: /down$/u }));
+    expect(within(first()).getByRole('strong').textContent).toBe(name);
+    expect(within(queueCard()).getByText('Changing the queue needs a connection.')).toBeTruthy();
+  });
+
+  it('stands Queue and its own section list under Start service before service starts', async () => {
+    await open('queueNotStarted');
+    expect(button('Start service')).toBeTruthy();
+    expect(screen.getByRole('navigation', { name: 'Sections' })).toBeTruthy();
+    expect(button('Show Section A in Queue')).toBeNull();
+  });
+
+  it('keeps the course counts two by two up to 1056 px, and five in a row from 1057', () => {
+    const sheet = stylesheet(import.meta.dirname, 'howItsGoing.css');
+    const counts = mediaBlock('(40rem < width <= 66rem)', sheet);
+    expect(cssRule('.hig-counts', counts)).toContain('flex-direction: column');
+    expect(cssRule('.hig-count-list', counts)).toContain('repeat(2, minmax(0, 1fr))');
+    expect(cssRule('.hig-count:last-child:nth-child(odd)', counts)).toContain(
+      'grid-column: 1 / -1',
+    );
+    expect(cssRule('.hig-not-here', counts)).toContain('min-width: 0');
+    expect(cssRule('.hig-count-list', mediaBlock('(40rem < width <= 60rem)', sheet))).toBe('');
+  });
+
+  it('lays the page out in one column from 641 to 960 px, and wraps a row by its column', () => {
+    const sheet = stylesheet(import.meta.dirname, 'howItsGoing.css');
+    const narrow = mediaBlock('(40rem < width <= 60rem)', sheet);
+    expect(cssRule('.hig-grid', narrow)).toContain('flex-direction: column');
+    expect(cssRule('.hig-grid', narrow)).toContain('align-items: stretch');
+    const wide = sheet.slice(sheet.indexOf('At every width a Queue row'));
+    expect(cssRule('.hig-scroll .queue-row', wide)).toContain('flex-wrap: wrap');
+    expect(cssRule('.hig-scroll .queue-row > .queue-what', wide)).toContain(
+      'flex: 1 1 min(15rem, 100% - 32px - var(--spacePillEnd))',
+    );
+    expect(cssRule('.hig-scroll .queue-tag', wide)).toContain('padding-block: var(--spaceHair)');
+    expect(cssRule('.hig-scroll .queue-controls', wide)).toContain('margin-left: auto');
+    expect(cssRule('.hig-scroll .queue-build-foot', wide)).toContain('flex-wrap: wrap');
+    expect(cssRule('.hig-waiter-line', sheet)).toContain(
+      'flex: 1 1 min(12rem, 100% - var(--sizeAvatar) - var(--spaceMd))',
+    );
+  });
+
+  it('reflows into one column up to 640 px, as 400% zoom shows it, every word whole (sc-160540)', () => {
+    const sheet = stylesheet(import.meta.dirname, 'howItsGoing.css');
+    const at320 = mediaBlock('(width <= 40rem)', sheet);
+    expect(cssRule('.hig-desk', at320)).toMatch(/flex-direction: column;\s+height: auto;/u);
+    expect(cssRule('.hig-side', at320)).toContain('width: auto');
+    expect(cssRule('.hig-scroll', at320)).toContain('overflow: visible');
+    expect(cssRule('.hig-grid', at320)).toContain('flex-direction: column');
+    expect(cssRule('.hig-grid', at320)).toContain('align-items: stretch');
+    expect(cssRule('.hig-counts', at320)).toContain('flex-direction: column');
+    expect(cssRule('.hig-count-list', at320)).toContain('grid-template-columns: minmax(0, 1fr)');
+    expect(cssRule('.hig-count', at320)).toContain(
+      'grid-template-columns: auto minmax(0, 1fr) auto',
+    );
+    expect(cssRule('.hig-not-here', at320)).toContain('min-width: 0');
+    expect(cssRule('.hig-alert', at320)).toContain('flex-wrap: wrap');
+    expect(cssRule('.hig-alert-button', at320)).toContain('white-space: normal');
+    expect(cssRule('.hig-alert-button', at320)).not.toContain('margin-left');
+    expect(cssRule('.hig-alert > .hig-alert-button', at320)).toContain('margin-left');
+    expect(sheet.match(/@media \(width <= 40rem\)/gu)).toHaveLength(1);
+  });
+
+  it('holds the Queue row’s and the Show switch’s wrapping once, for every width (sc-160540)', () => {
+    const sheet = stylesheet(import.meta.dirname, 'howItsGoing.css');
+    expect(sheet).not.toContain('@media (width > 40rem)');
+    const rules = (selector: string) => sheet.split(`${selector} {`).length - 1;
+    expect(rules('.hig-scroll .queue-row')).toBe(1);
+    expect(rules('.hig-scroll .queue-tag')).toBe(1);
+    expect(rules('.hig-view')).toBe(1);
+  });
+});
+
+describe('/demo/how-its-going’s Show switch (sc-159873)', () => {
+  const show = () => within(screen.getByRole('group', { name: /^(Show|Afficher|Mostrar)$/ }));
+  const order = () =>
+    show()
+      .getAllByRole('button')
+      .map((one) => one.textContent);
+
+  it('offers the product’s four, in its order, and Team shows its own', async () => {
+    await open('populated');
+    expect(order()).toEqual(['How it’s going', 'Plan', 'List', 'Team']);
+    fireEvent.click(show().getByRole('button', { name: 'Team' }));
+    expect(show().getByRole('button', { name: 'Team' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('link', { name: 'Open Team’s demo' })).toBeTruthy();
+  });
+
+  it('draws the same four before Start service', async () => {
+    await open('notStarted');
+    expect(order()).toEqual(['How it’s going', 'Plan', 'List', 'Team']);
+  });
+
+  it('draws Plan and List without service.manage', async () => {
+    await open('noManage');
+    expect(order()).toEqual(['Plan', 'List']);
+  });
+
+  it('draws the French row, the longest', async () => {
+    await open('populated&lang=fr');
+    expect(order()).toEqual(['Où en est le service', 'Plan', 'Liste', 'Équipe']);
+  });
+
+  it('at every width goes onto more lines between buttons, never shrinking one below its words', () => {
+    const sheet = stylesheet(import.meta.dirname, 'howItsGoing.css');
+    const own = sheet.slice(sheet.indexOf('The Show switch goes onto'));
+    expect(cssRule('.hig-views', own)).toContain('flex-wrap: wrap');
+    expect(cssRule('.hig-view', own)).toContain('flex: none');
+    expect(cssRule('.hig-view', own)).toContain('max-width: 100%');
+    expect(cssRule('.hig-view', own)).toContain('overflow-wrap: normal');
   });
 });

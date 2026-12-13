@@ -128,7 +128,12 @@ between is handled as they are then.
   twice sends once and a resend is a new send. The sign-up's "you already have an account"
   email is queued on every sign-up for a taken address, superseding like a code, and the
   worker records it Cancelled when one went to the address in the last hour, so a taken
-  address costs the request exactly what a fresh one does.
+  address costs the request exactly what a fresh one does. An account email can be due
+  later instead (`MailTiming`): its row and delivery are written due at that moment under
+  the caller's cancellation key, one row per person, with a `send_by` past which it is
+  recorded too late, and `UserMailer::cancel` takes back every one still waiting. To
+  schedule under the key again, the caller cancels it first. A trial's ending-soon email
+  goes this way (sc-147457).
 - **Channels** come from `ChannelSelector`, the one place that applies a member's
   preferences (sc-3980's store; epic 36's product defaults until then). In-app always goes;
   push only rides along with another channel and is never the only way somebody hears,
@@ -218,6 +223,21 @@ the unread item away, and the member's clients are told `{removedId, unreadCount
 read, the item stays as it was, and the next send starts a new one. `thread_from` is the
 point the item began, for a type that renders everything since. A push on a thread goes
 only while the member's item is there, and carries it.
+
+## The bell's count
+
+Every unread count the API hands a bell, live or in an answer, comes from `UnreadCounter`
+with an `unreadVersion` (sc-21805): a number from the `notification_unread_versions`
+sequence, drawn under the member's advisory lock just before the count is read. So a count
+worked out later has the higher version and saw every write the earlier one did. The hub
+may deliver two events in the other order, so a bell keeps the highest version it has seen
+(`feedCounted` in `@soirely/domain`, `setUnread` in the app) and sets an older count aside;
+the rest of a late event (a row arriving, rising or going) still applies. A count the member
+moves here, by reading an item, keeps the version it had, and the item waits in the feed's
+`reading` until the server answers: every count taken meanwhile leaves it out, since a count
+worked out before the read landed still has it unread. The read's answer, or its live echo,
+settles it; one older than the count held means that count already left the item out, so it
+goes back in.
 
 Event changes (sc-13214, `Domain\Messaging\EventChanges`) are the first: one thread per
 event, `event-changes:{eventId}`. `EventChangeRecorder` writes each change told to members

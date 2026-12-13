@@ -18,7 +18,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { Linking, StyleSheet, View, type ViewInstance } from 'react-native';
+import { Keyboard, Linking, StyleSheet, View, type ViewInstance } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../src/api.ts';
@@ -31,8 +31,9 @@ import { leaveTimedOutSignIn } from '../src/steps/leaveTimedOutSignIn.ts';
 import { signInOver } from '../src/steps/signInOver.ts';
 import { Pending } from '../src/components/Pending.tsx';
 import { readOut } from '../src/components/ReadOut.tsx';
-import { AboveKeyboardView, useFocusOnAnswer } from '../src/components/Screen.tsx';
+import { AboveKeyboardView, AnswerInView, useFocusOnAnswer } from '../src/components/Screen.tsx';
 import { type MarkTone } from '../src/components/StatusMark.tsx';
+import { SupportReference } from '../src/components/SupportReference.tsx';
 import { Text, type TextHandle } from '../src/components/Text.tsx';
 import { dropRecovery, heldRecovery, holdRecovery } from '../src/heldRecovery.ts';
 import { currentLocale } from '../src/i18n/index.ts';
@@ -153,7 +154,11 @@ export default function LostTwoFactor() {
         });
       } else if (why === 'nobody') {
         markTap();
-        setView({ kind: 'nobody', supportAddress: opening.supportAddress });
+        setView({
+          kind: 'nobody',
+          supportAddress: opening.supportAddress,
+          reference: refusal instanceof ApiError ? refusal.reference : null,
+        });
       } else {
         markTap();
         setView(why === 'timedOut' ? { kind: 'timedOut' } : { kind: 'failed' });
@@ -182,7 +187,8 @@ export default function LostTwoFactor() {
         />
       );
     }
-    if (view.kind === 'nobody') return <Nobody supportAddress={view.supportAddress} />;
+    if (view.kind === 'nobody')
+      return <Nobody supportAddress={view.supportAddress} reference={view.reference} />;
     if (view.kind === 'replaced') return <Replaced onStartAgain={() => void startAgain()} />;
     if (view.kind === 'failed') return <Failed failure={view} onRetry={reload} />;
 
@@ -196,9 +202,9 @@ export default function LostTwoFactor() {
           if (state.status !== view.state.status) markTap();
           setView({ ...view, state });
         }}
-        onNobody={() => {
+        onNobody={(reference) => {
           void dropRecovery();
-          setView({ kind: 'nobody', supportAddress: view.state.supportAddress });
+          setView({ kind: 'nobody', supportAddress: view.state.supportAddress, reference });
         }}
         onAskAgain={() => {
           void dropRecovery().then(reload);
@@ -254,12 +260,14 @@ function Ending({
   title,
   intro,
   note,
+  reference = null,
   button,
 }: {
   mark?: [MarkTone, string];
   title: string;
   intro: string;
   note?: string;
+  reference?: string | null;
   button: { label: string; onPress: () => void; testID: string };
 }) {
   const tapped = useContext(Tapped);
@@ -267,6 +275,11 @@ function Ending({
   return (
     <StepScreen nav={<CloseBar />} foot={<PrimaryButton {...button} />}>
       <Heading {...(mark != null && { mark })} title={title} intro={intro} answer={tapped} />
+      <SupportReference
+        reference={reference}
+        top={tokens.spaceXl}
+        testID="lostTwoFactor.reference"
+      />
       {note != null && <Plain top={tokens.spaceXl}>{note}</Plain>}
     </StepScreen>
   );
@@ -358,13 +371,20 @@ function Start({
   );
 }
 
-function Nobody({ supportAddress }: { supportAddress: string }) {
+function Nobody({
+  supportAddress,
+  reference,
+}: {
+  supportAddress: string;
+  reference: string | null;
+}) {
   const { t } = useTranslation();
 
   return (
     <Ending
       title={t('lostTwoFactor.nobodyTitle')}
       intro={t('lostTwoFactor.nobodyIntro')}
+      reference={reference}
       button={{
         label: t('lostTwoFactor.emailSoirely'),
         onPress: () => emailSupport(supportAddress),
@@ -415,7 +435,7 @@ function Request({
   /** The next change of step answers a tap. */
   onTap: () => void;
   onState: (state: RecoveryState) => void;
-  onNobody: () => void;
+  onNobody: (reference: string | null) => void;
   onAskAgain: () => void;
   onReplaced: () => void;
 }) {
@@ -660,7 +680,7 @@ function Codes({
   state: RecoveryState;
   onTap: () => void;
   onState: (state: RecoveryState) => void;
-  onNobody: () => void;
+  onNobody: (reference: string | null) => void;
   onReplaced: () => void;
 }) {
   const { t } = useTranslation();
@@ -679,11 +699,13 @@ function Codes({
     phoneCode: useRef<CodeBoxesHandle>(null),
   };
   const [errors, setErrors] = useState<Partial<Record<RecoveryField, string>>>({});
+  // The first wrong code's line, new with each refusal: with the keys up its AboveKeyboardView brings it, and that moves nothing with them down.
+  const [refused, setRefused] = useState<{ field: RecoveryField } | null>(null);
   const [asking, setAsking] = useState(false);
   // New with each tap that fails, or that finds the codes spent, so the same words are read out again.
   const [failed, setFailed] = useState<object | null>(null);
   const [foundSpent, setFoundSpent] = useState<object | null>(null);
-  const [textingFailed, setTextingFailed] = useState(false);
+  const [textingFailed, setTextingFailed] = useState<object | null>(null);
   const [texted, setTexted] = useState<object | undefined>(undefined);
   const [cooldown, setCooldown] = useState(codes?.cooldownSeconds ?? 0);
   const lastRoute = useRef(codes?.route ?? null);
@@ -752,6 +774,7 @@ function Codes({
 
     const found = recoveryCodeProblems(fields, typed, wording.fromWhatsApp);
     setErrors(Object.fromEntries(Object.entries(found).map(([field, key]) => [field, t(key)])));
+    setRefused(null);
     const first = fields.find((field) => found[field] != null);
 
     if (first != null) {
@@ -783,7 +806,7 @@ function Codes({
       // The last approver left while the codes were out: the request is cancelled, nobody is told.
       if (startRefusal(refusal) === 'nobody') {
         onTap();
-        onNobody();
+        onNobody(refusal instanceof ApiError ? refusal.reference : null);
         return;
       }
 
@@ -792,7 +815,10 @@ function Codes({
       if (marked != null) {
         setErrors(Object.fromEntries(marked.map((field) => [field, wrong[field]])));
         for (const field of marked) boxes[field].current?.refuse();
-        if (marked[0] != null) boxes[marked[0]].current?.focusRefused();
+        if (marked[0] != null) {
+          setRefused(Keyboard.isVisible() ? null : { field: marked[0] });
+          boxes[marked[0]].current?.focusRefused();
+        }
         return;
       }
 
@@ -812,6 +838,9 @@ function Codes({
   }
 
   async function resend(): Promise<void> {
+    keysStayDown();
+    setTextingFailed(null);
+
     try {
       const next = await api.resendRecoveryCodes(recovery);
       setFoundSpent(null);
@@ -839,7 +868,8 @@ function Codes({
   }
 
   async function textInstead(): Promise<void> {
-    setTextingFailed(false);
+    keysStayDown();
+    setTextingFailed(null);
 
     try {
       onState(await api.textRecoveryCodeInstead(recovery));
@@ -855,7 +885,7 @@ function Codes({
         return;
       }
 
-      setTextingFailed(true);
+      setTextingFailed({});
     }
   }
 
@@ -892,44 +922,48 @@ function Codes({
       />
       {failed != null && (
         <View style={styles.notice}>
-          <Notice
-            tone="broken"
-            mark={tokens.marks.broken.glyph}
-            title={t('lostTwoFactor.failedTitle')}
-            body={t('lostTwoFactor.failedBody')}
-            answer={failed}
-          />
+          <AnswerInView answer={failed}>
+            <Notice
+              tone="broken"
+              mark={tokens.marks.broken.glyph}
+              title={t('lostTwoFactor.failedTitle')}
+              body={t('lostTwoFactor.failedBody')}
+              answer={failed}
+            />
+          </AnswerInView>
         </View>
       )}
 
       {spent ? (
         <View style={styles.notice}>
-          <Notice
-            tone="attention"
-            mark="!"
-            title={
-              codes?.state === 'exhausted'
-                ? t('lostTwoFactor.exhaustedTitle')
-                : hasPhone
-                  ? t('lostTwoFactor.expiredTitle')
-                  : t('verifyEmail.expiredTitle')
-            }
-            body={
-              codes?.state === 'exhausted'
-                ? hasPhone
-                  ? t('lostTwoFactor.exhaustedBody')
-                  : t('verifyEmail.exhaustedBody')
-                : hasPhone
-                  ? t('lostTwoFactor.expiredBody', {
-                      message: wording.fromWhatsApp
-                        ? t('lostTwoFactor.lastWhatsApp')
-                        : t('lostTwoFactor.lastText'),
-                    })
-                  : t('lostTwoFactor.expiredBodyEmailOnly')
-            }
-            answer={foundSpent ?? undefined}
-            takesFocus={foundSpent != null}
-          />
+          <AnswerInView answer={foundSpent}>
+            <Notice
+              tone="attention"
+              mark="!"
+              title={
+                codes?.state === 'exhausted'
+                  ? t('lostTwoFactor.exhaustedTitle')
+                  : hasPhone
+                    ? t('lostTwoFactor.expiredTitle')
+                    : t('verifyEmail.expiredTitle')
+              }
+              body={
+                codes?.state === 'exhausted'
+                  ? hasPhone
+                    ? t('lostTwoFactor.exhaustedBody')
+                    : t('verifyEmail.exhaustedBody')
+                  : hasPhone
+                    ? t('lostTwoFactor.expiredBody', {
+                        message: wording.fromWhatsApp
+                          ? t('lostTwoFactor.lastWhatsApp')
+                          : t('lostTwoFactor.lastText'),
+                      })
+                    : t('lostTwoFactor.expiredBodyEmailOnly')
+              }
+              answer={foundSpent ?? undefined}
+              takesFocus={foundSpent != null}
+            />
+          </AnswerInView>
         </View>
       ) : (
         <>
@@ -955,7 +989,11 @@ function Codes({
                     autoFocus={index === 0}
                     testID={`lostTwoFactor.${field}`}
                   />
-                  {errors[field] != null && <Says words={errors[field]} />}
+                  {errors[field] != null && (
+                    <AnswerInView answer={refused?.field === field ? refused : null}>
+                      <Says words={errors[field]} />
+                    </AnswerInView>
+                  )}
                   <SentLine
                     words={
                       field === 'emailCode'
@@ -1003,7 +1041,11 @@ function Codes({
               />
             </View>
           )}
-          {textingFailed && <Says words={t('lostTwoFactor.textInsteadFailed')} />}
+          {textingFailed != null && (
+            <AnswerInView answer={textingFailed}>
+              <Says words={t('lostTwoFactor.textInsteadFailed')} />
+            </AnswerInView>
+          )}
         </>
       )}
     </StepScreen>

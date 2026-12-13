@@ -61,7 +61,7 @@ Two things to hold onto throughout:
    where they are, read them as the example of finish. Events home and Event view, each
    as its three boards. Read `project/canvas.json`, then `EventsHome.dc.html`,
    `EventsHome-fd.dc.html` and `EventsHome-App.dc.html`. Where the read is refused or finds
-   no such board, read page `32 · Menu` of the new artifact
+   no such board, read page `32 · Menu` of "Soirely Settings · Summary first"
    (https://claude.ai/artifact/M2NtaKFfJZMku2AFZ28jBW) instead: `SeePicks.dc.html`,
    `MenuPicksCard.dc.html` and `SeePicks-fd.dc.html`, drawn there on 22 Nov 2026 for
    sc-3909. **Match their style, their density, and their level of finish.** Reading them
@@ -88,20 +88,20 @@ building anything.**
 
 ## Step two: build the missing screens
 
-**Every new board goes in one artifact: https://claude.ai/artifact/M2NtaKFfJZMku2AFZ28jBW**,
-one page per epic. Add your boards to your own epic's page, and add that page first when
-the epic has none. The owner set one artifact for every epic on 30 Oct 2026, and moved the
-work to this one on 22 Nov 2026. Its canvas is titled "Soirely Settings · Summary first";
-leave its title as it is.
+**Every new board goes in one artifact, Soirely — Redesign 3:
+https://claude.ai/artifact/Nn7MDPDSC9QJiiDtsESKFB**, one page per epic. Add your boards to your own epic's page, and add that page first when
+the epic has none. The owner set one artifact for every epic on 30 Oct 2026, and the
+work has been in this one since 8 Dec 2026.
 
-The one before it, Soirely — Redesign (https://claude.ai/artifact/5cRzwbgmEK6wqbxp4j1zqx),
-is closed to new boards: on 22 Nov 2026 its canvas held 512 files, the limit for one
+The one before it, "Soirely Settings · Summary first"
+(https://claude.ai/artifact/M2NtaKFfJZMku2AFZ28jBW), took new boards from 22 Nov 2026 and is
+closed to them now. So is the first, Soirely — Redesign
+(https://claude.ai/artifact/5cRzwbgmEK6wqbxp4j1zqx): on 22 Nov 2026 its canvas held 512 files, the limit for one
 canvas, and some boards that Design sections still name were no longer in its live
 version. Links to it stay as they are. A board revised from it is drawn again in the new
 artifact, and the story's Design section then links the new one. **A story's Design section
 link wins over any artifact a skill names**, whether the skill names it as the place to
-draw or the place to read boards: `soirely-designer`, `screen-from-design` and
-`soirely-qa-tester` all still name the old one. A developer or tester reads the board in
+draw or the place to read boards. A developer or tester reads the board in
 the artifact the Design section links, and only where that read is refused or finds no
 board is it a finding for `[ops]`.
 
@@ -294,9 +294,12 @@ Developers build the product's screen from it, so it has to be the board, workin
 - **The app's own components and tokens**: `src/components`, `src/kit`,
   `src/theme/tokens.ts`. Where the kit has no pattern for what the board draws, build it
   inside `src/demo/`; the developer moves it into the product.
-- **The app's guard tests pass**: `npx vitest run`, the typecheck, `eslint`, `prettier` and
-  `npm run lint:comments`. Put the board's rules, such as what counts as a valid email, in
-  a pure file with its own tests.
+- **The app's guard tests pass, in CI**: the suite, the typecheck, `eslint`, `prettier` and
+  `npm run lint:comments` run on the pushed head, and sq wakes you when one is red. Do not
+  run the app's whole suite yourself. For an answer sooner, run the files you wrote:
+  `npm test -w apps/mobile -- <path>`, and `eslint` and `prettier --check` on the changed
+  files. Put the board's rules, such as what counts as a valid email, in a pure file with
+  its own tests.
 - **Rendered before it is reviewed**: run each flow on a phone and a tablet simulator, the
   tablet in both orientations, and on Android. Keep one simulator booted at a time.
 
@@ -314,14 +317,18 @@ A desktop web board is not done until it works there:
 - **The web's own components and tokens**: `src/components` and `src/tokens.css`. A part
   the web has no pattern for is built inside `src/demo/`; the developer moves it into the
   product.
-- **The web's guards pass**: no inline `style` (eslint), `npm run typecheck` and `npm test`
-  in `apps/web`, and the i18n lint, which already exempts `apps/web/src/demo/` for the
-  board's English. **24 px targets** (WCAG 2.5.8) are checked by eye at 1280 × 800: no test
+- **The web's guards pass, in CI**: no inline `style` (eslint), the typecheck, the web's
+  tests, and the i18n lint, which already exempts `apps/web/src/demo/` for the board's
+  English. They run on the pushed head, and sq wakes you when one is red. Do not run the
+  web's whole suite yourself; for an answer sooner, run the files you wrote:
+  `npm test -w apps/web -- <path>`, and `eslint` on the changed files. **24 px targets** (WCAG 2.5.8) are checked by eye at 1280 × 800: no test
   enforces them.
 
 **The pull request.** Build on a branch `ux/sc-N-<slug>` from `origin/main`, with commits per
 outcome (`making-commits`). Open the pull request with `sq ux pr-create`, its body in
-`create-pr`'s shape. The lead reviews it. Answer the lead's threads with `sq ux pr-reply`.
+`create-pr`'s shape. **Do not wait for its checks**: the story keeps its state, the lead is
+handed the pull request once they are green, and sq wakes you if they go red, so open it
+and take your next work. Answer the lead's threads with `sq ux pr-reply`.
 Fix red checks and run them again with `sq ux rerun`. Once the lead has passed it at its
 head, its threads are resolved and its checks are green, merge it with `sq ux merge`. The
 merge refuses a pull request that changes anything outside the two demos

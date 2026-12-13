@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 
 import { QuietButton } from '../components/Buttons.tsx';
 import { PasteCode, usePasteCode } from '../components/PasteCode.tsx';
+import { AnswerInView } from '../components/Screen.tsx';
 import { type CodeStatus, asksForCode } from '../kit/code.ts';
 import { tokens } from '../theme/tokens.ts';
 import { CodeBoxes, type CodeBoxesHandle } from './CodeBoxes.tsx';
@@ -25,6 +26,7 @@ export function CodeStep({
   boxesTop = tokens.space4xl,
   pastes = false,
   children,
+  note = null,
   testID,
 }: {
   /** The catalogue the screen's words come from, `verifyEmail` or `verifyPhone`. */
@@ -42,6 +44,8 @@ export function CodeStep({
   pastes?: boolean;
   /** Other quiet ways on, such as Text it to me instead. */
   children?: ReactNode;
+  /** A line under the quiet ways, read out as it comes, such as a failed Text it to me instead. */
+  note?: string | null;
   testID: string;
 }) {
   const { t } = useTranslation();
@@ -83,8 +87,16 @@ export function CodeStep({
             line={status.kind === 'wrong' && code === '' ? wrong : null}
             testID={`${testID}.code`}
           />
-          {status.kind === 'wrong' && code === '' && <Says words={wrong} />}
-          {status.kind === 'failed' && <Says words={t(`${copy}.failedBody`)} />}
+          {status.kind === 'wrong' && code === '' && (
+            <AnswerInView answer={status}>
+              <Says words={wrong} />
+            </AnswerInView>
+          )}
+          {status.kind === 'failed' && (
+            <AnswerInView answer={status}>
+              <Says words={t(`${copy}.failedBody`)} />
+            </AnswerInView>
+          )}
           {pastes && !done && <PasteCode nothing={paste.nothing} onText={paste.onText} />}
         </View>
       )}
@@ -101,6 +113,11 @@ export function CodeStep({
             onPress={onResend}
             testID={`${testID}.resend`}
           />
+          {note != null && (
+            <AnswerInView>
+              <Says words={note} />
+            </AnswerInView>
+          )}
         </View>
       )}
     </>

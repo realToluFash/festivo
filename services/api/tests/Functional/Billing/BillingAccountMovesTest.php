@@ -25,6 +25,7 @@ use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\Test;
+use Psl\Iter;
 use Psl\Json;
 use Psl\Str;
 use Psl\Type;
@@ -148,6 +149,106 @@ final class BillingAccountMovesTest extends ApiTestCase
     }
 
     #[Test]
+    public function anOrganisationOnFreePaysSeparatelyAtOnceAndEveryOwnerIsToldOnce(): void
+    {
+        $this->joined();
+        $ireti = $this->found('Ireti Studio', 'US', 'America/New_York');
+        $this->join($this->ire, $ireti);
+        $this->ownerOf($ireti, 'tunde@ireti.studio');
+        $shared = $this->accountOf($this->ire);
+        $this->grant($shared, 300);
+        $before = Iter\count($this->mails());
+
+        $this->paySeparately($this->ire, $ireti);
+        self::assertResponseIsSuccessful();
+        self::assertNull($this->answer()['at']);
+
+        self::assertNotSame($shared, $this->accountOf($ireti), 'on an account of its own straight away');
+        self::assertNull(self::connection()->fetchOne('SELECT payment_method_type FROM billing_accounts WHERE id = ?', [$this->accountOf($ireti)]));
+        self::assertSame('free', $this->plan($ireti));
+        self::assertSame([], $this->ledger($shared), 'no credits move back');
+        self::assertSame(300, $this->credits($this->ire)[0]);
+        self::assertSame([], $this->provider->moved, 'nothing charged');
+        self::assertFalse(self::connection()->fetchOne('SELECT id FROM billing_account_moves'), 'nothing left waiting for a minute’s job');
+        self::assertSame([['Ìrè Events', true, null, 'paySeparately'], ['Acme Events', false, null, 'paySeparately']], $this->card($this->ire)[1], 'its row is gone');
+        self::assertSame(['needsMethod', [['Ireti Studio', true, null, null]]], $this->card($ireti));
+
+        self::assertSame([BillingAccountMoves::JOIN_CHOSEN, BillingAccountMoves::LEAVE_CHOSEN], $this->history($ireti));
+        self::assertSame([BillingAccountMoves::LEAVE_CHOSEN_HERE], Vec\filter($this->history($this->ire), self::leaving(...)));
+        self::assertSame([], Vec\filter($this->history($this->acme), self::leaving(...)), 'chosen from Ìrè Events, so Acme Events has no line of its own');
+        self::assertSame(0, $this->carryOut(), 'no "at its renewal" line to write');
+        self::assertNotContains(BillingAccountMoves::LEFT, $this->history($ireti));
+
+        self::assertSame(['Ireti Studio now pays separately', 'Ireti Studio now pays separately'], Vec\drop($this->mails(), $before), 'each owner once, Folake owning all three');
+        $body = Vec\drop($this->mailBodies(), $before)[0];
+        self::assertStringContainsString('Ireti Studio now pays on its own, on Free. The credits stay on the shared account.', $body);
+        self::assertStringNotContainsString('renewal', $body);
+
+        $this->keep($this->ire, $ireti);
+        self::assertSame([409, 'paid_separately'], $this->refusal(), 'a page left open from before');
+        self::assertSame('2026-12-01T09:00:00+00:00', $this->answer()['since']);
+
+        $this->paySeparately($this->ire, $ireti);
+        self::assertResponseIsSuccessful('a second press from that page gets the answer the first one did');
+        self::assertNull($this->answer()['at']);
+        self::assertSame([BillingAccountMoves::JOIN_CHOSEN, BillingAccountMoves::LEAVE_CHOSEN], $this->history($ireti), 'and nothing is done twice');
+        self::assertCount(2, Vec\drop($this->mails(), $before));
+    }
+
+    #[Test]
+    public function anOrganisationOnFreeThatLeavesTwiceInAMonthTakesItsOpenMonthBothTimes(): void
+    {
+        $ireti = $this->found('Ireti Studio', 'US', 'America/New_York');
+        $this->join($this->ire, $ireti);
+        $shared = $this->accountOf($this->ire);
+        $month = 50;
+        $this->includedMonth($shared, $ireti, $month);
+
+        $this->paySeparately($this->ire, $ireti);
+        self::assertResponseIsSuccessful();
+        self::assertSame($month, $this->credits($ireti)[0]);
+
+        $this->join($this->ire, $ireti);
+        self::assertSame($shared, $this->accountOf($ireti));
+
+        $this->paySeparately($this->ire, $ireti);
+        self::assertResponseIsSuccessful();
+        self::assertNotSame($shared, $this->accountOf($ireti));
+        self::assertSame($month, $this->credits($ireti)[0], 'the same open month moves out a second time');
+        self::assertSame([['included', $month], ['moved', -$month], ['moved', $month], ['moved', -$month]], $this->ledger($shared));
+    }
+
+    #[Test]
+    public function aPaidOrganisationWithNoRenewalDateStillWaitsToLeave(): void
+    {
+        $this->joined();
+        self::connection()->executeStatement('UPDATE subscriptions SET period_end = NULL WHERE organisation_id = ?', [$this->acme->getId()->toRfc4122()]);
+        self::em()->clear();
+        $shared = $this->accountOf($this->ire);
+
+        $this->paySeparately($this->ire, $this->acme);
+        self::assertResponseIsSuccessful();
+        self::assertSame(['at' => '2026-12-01T09:00:00+00:00'], $this->answer());
+        self::assertSame($shared, $this->accountOf($this->acme), 'only a Free organisation leaves at once');
+        self::assertSame([['kind' => 'leaves', 'at' => '2026-12-01T09:00:00+00:00'], 'keep'], $this->row($this->ire, 'Acme Events'));
+    }
+
+    #[Test]
+    public function anOrganisationOnFreePayingSeparatelyFromItsOwnRowHasItsOwnAccountAtOnce(): void
+    {
+        $ireti = $this->found('Ireti Studio', 'US', 'America/New_York');
+        $this->join($this->ire, $ireti);
+
+        $this->paySeparately($ireti, $ireti);
+        self::assertResponseIsSuccessful();
+        self::assertNull($this->answer()['at']);
+        self::assertSame(['needsMethod', [['Ireti Studio', true, null, null]]], $this->card($ireti));
+        self::assertSame([['Ìrè Events', true, null, null]], $this->card($this->ire)[1]);
+        self::assertSame([BillingAccountMoves::JOIN_CHOSEN, BillingAccountMoves::LEAVE_CHOSEN], $this->history($ireti));
+        self::assertSame([BillingAccountMoves::JOIN_CHOSEN_HERE], $this->history($this->ire), 'chosen from the leaving side, so the account’s other line is not written');
+    }
+
+    #[Test]
     public function theOneBalanceIsSeenFromEveryOrganisationAndASendFromOneLowersItForAll(): void
     {
         $this->joined();
@@ -189,6 +290,7 @@ final class BillingAccountMovesTest extends ApiTestCase
         self::assertNull($this->row($this->acme, 'Acme Events')[1], 'nothing to press from the other side');
         $this->keep($this->acme, $this->acme);
         self::assertSame([403, 'billing_manage_required'], $this->refusal());
+        self::assertSame('another', $this->answer()['chosenBy'], 'so the leaving side is told to ask the account');
 
         $this->signIn($this->owner);
         $this->keep($this->ire, $this->acme);
@@ -201,6 +303,11 @@ final class BillingAccountMovesTest extends ApiTestCase
         $this->paySeparately($this->acme, $this->acme);
         self::assertResponseIsSuccessful();
         self::assertSame('keep', $this->row($this->acme, 'Acme Events')[1], 'it asked for itself, so it may keep itself');
+
+        $this->signIn($this->ownerOf($this->ire, 'kemi@ire.events'));
+        $this->keep($this->ire, $this->acme);
+        self::assertSame([403, 'billing_manage_required'], $this->refusal());
+        self::assertSame('itself', $this->answer()['chosenBy'], 'so the account is told only Acme may keep it');
 
         self::mockTime(new DateTimeImmutable('2026-12-14T09:00:00Z'));
         self::assertSame(1, $this->carryOut());
@@ -234,6 +341,7 @@ final class BillingAccountMovesTest extends ApiTestCase
         $this->signIn($acmeOnly);
         $this->keep($this->acme, $this->acme);
         self::assertSame([403, 'billing_manage_required'], $this->refusal(), 'Acme’s managers never asked for it');
+        self::assertSame('another', $this->answer()['chosenBy']);
 
         $this->signIn($both);
         $this->keep($this->ire, $this->acme);
@@ -370,6 +478,18 @@ final class BillingAccountMovesTest extends ApiTestCase
     }
 
     #[Test]
+    public function addIsOfferedOnlyToSomeoneWhoManagesBillingHereEvenWhenTheyManageItElsewhereOnTheAccount(): void
+    {
+        $this->joined();
+        $reader = $this->member($this->ire, 'reader@ire.events', SeededRole::Admin);
+        $this->enrol($this->acme, $reader, SeededRole::Owner);
+        $this->signIn($reader);
+
+        self::assertSame('none', $this->card($this->ire)[0], 'billing.read here, billing.manage only in Acme');
+        self::assertSame('add', $this->card($this->acme)[0]);
+    }
+
+    #[Test]
     public function anInvoiceListForSeveralOrganisationsNamesEachSubscriptionsOrganisation(): void
     {
         $this->joined();
@@ -435,6 +555,16 @@ final class BillingAccountMovesTest extends ApiTestCase
     private function grant(string $account, int $credits): void
     {
         self::service(CreditLedger::class)->write(Uuid::fromString($account), null, CreditLedgerKind::Granted, $credits, 'test/' . Uuid::v7()->toRfc4122());
+    }
+
+    private function includedMonth(string $account, Organisation $organisation, int $credits): void
+    {
+        $grant = Uuid::v7()->toRfc4122();
+        self::connection()->executeStatement(
+            "INSERT INTO included_credit_grants (id, billing_account_id, organisation_id, period_start, period_end, amount, used) VALUES (?, ?, ?, '2026-12-01 00:00:00', '2027-01-01 00:00:00', ?, 0)",
+            [$grant, $account, $organisation->getId()->toRfc4122(), $credits],
+        );
+        self::service(CreditLedger::class)->write(Uuid::fromString($account), $organisation->getId(), CreditLedgerKind::Included, $credits, 'included/' . $grant);
     }
 
     private function invoice(string $account, string $ref, ?string $plan, ?Organisation $organisation, ?int $credits = null): void
@@ -651,6 +781,11 @@ final class BillingAccountMovesTest extends ApiTestCase
     private function signIn(User $user): void
     {
         $this->client->setServerParameter('HTTP_AUTHORIZATION', 'Bearer ' . self::service(JWTTokenManagerInterface::class)->create($user));
+    }
+
+    private static function leaving(string $action): bool
+    {
+        return Str\contains($action, 'leave') || Str\contains($action, 'left');
     }
 
     private static function connection(): Connection

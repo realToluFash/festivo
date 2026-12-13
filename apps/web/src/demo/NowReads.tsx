@@ -34,12 +34,12 @@ export const READS_STATE_NAMES: Record<ReadsState, string> = {
   live: 'reads every 50 s, with the demo choosing how Soirely answers',
 };
 
-/** The event's zone: Ire Events is in Lagos. */
-export const EVENT_ZONE = 'Africa/Lagos';
+/** The event's zone: Ire Events is in London. */
+export const EVENT_ZONE = 'Europe/London';
 
 const EVENT_DAY = '2026-11-06';
 
-const wallAt = (day: string, clock: string) => new Date(`${day}T${clock}:00+01:00`);
+const wallAt = (day: string, clock: string) => new Date(`${day}T${clock}:00Z`);
 
 const MINUTE = 60_000;
 

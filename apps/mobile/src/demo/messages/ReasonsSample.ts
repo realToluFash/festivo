@@ -13,6 +13,7 @@ import {
 } from './MessagesSample.ts';
 import { CHANNEL_WORD, W, say } from './MessagesWords.ts';
 import { NW } from './NoticeWords.ts';
+import { QUIET_ENDS, STW } from './SoirelyStop.ts';
 import { type ReachSample, TEXTED_LINE } from './TrySms.ts';
 
 /** Parking told by Email only (Messaging-B-Phone-More-2, 4): every reason sc-3942 words, and who has a mobile on record. Made up, as the rest of the sample. */
@@ -187,6 +188,30 @@ export const NIGHT_TEXT: NotReached = {
   fixes: [W.toldInPerson],
 };
 
+const caughtText = (key: PersonKey, initials: string, name: string): NotReached => ({
+  key,
+  initials,
+  name,
+  lines: [
+    {
+      mark: 'notsent',
+      word: say.where(CHANNEL_WORD.sms, W.notSent),
+      under: STW.caughtText(QUIET_ENDS),
+    },
+    { mark: 'none', word: CHANNEL_WORD.email, reason: W.noEmail },
+    PAGE_LINE,
+  ],
+  fixes: [W.toldInPerson],
+});
+
+/** `messagesStoppedCaught`: Parking's texts to these two waited for their morning when the stop ran, so they are not reached. */
+export const STOP_CAUGHT_GROUP: ReachGroup = {
+  key: 'stopped',
+  mark: 'notsent',
+  word: STW.group,
+  people: [caughtText('hana', 'HS', 'Hana Sato'), caughtText('mateo', 'MG', 'Mateo García')],
+};
+
 export function reasonPerson(key: PersonKey): NotReached | null {
   return REASON_GROUPS.flatMap((group) => group.people).find((one) => one.key === key) ?? null;
 }
@@ -198,6 +223,16 @@ export function parkingReachOf(sample: ReachSample | undefined): {
   seen: number;
   notReached: number;
 } {
+  if (sample === 'stopCaught') {
+    const caught = STOP_CAUGHT_GROUP.people.length;
+
+    return {
+      ...PARKING_REACH,
+      reached: PARKING_REACH.reached - caught,
+      notReached: PARKING_REACH.notReached + caught,
+    };
+  }
+
   return sample === 'reasons'
     ? { ...REASONS_REACH, notReached: REASONS_REACH.of - REASONS_REACH.reached }
     : PARKING_REACH;

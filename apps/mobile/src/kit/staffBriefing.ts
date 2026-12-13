@@ -1,10 +1,5 @@
 import { STAFF_RULES_MAXIMUM, type StaffBriefing, type StaffEntry } from '@soirely/api-client';
-import {
-  briefingNote,
-  briefingTally,
-  fitRules as fitHouseRules,
-  rulesCount,
-} from '@soirely/domain';
+import { briefingNote, fitRules as fitHouseRules, rulesCount } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
 export const BRIEFING_STATES: readonly StaffBriefing[] = ['read', 'sent', 'changed', 'none'];
@@ -30,13 +25,14 @@ export function countLine(text: string, t: TFunction): { words: string; limit: b
 }
 
 /** Why there is nothing to send, where one applies: no shift first, then no number. */
-export function noteOf(one: StaffEntry, t: TFunction): string | null {
-  const note = briefingNote(one);
+export function noteOf(one: StaffEntry, t: TFunction, finished = false): string | null {
+  const note = briefingNote(one, finished);
+  if (note === 'stopped') return t('staffText.stopped');
+  if (note === 'held') return t('staffText.held');
+  if (note === 'waits') return t('staffText.waits', { time: one.linkText?.until ?? '' });
 
   return note == null ? null : t(`briefing.${note}`);
 }
-
-export const tallyOf = briefingTally;
 
 /** Everyone with a shift, in roster order. */
 export function withShifts(people: readonly StaffEntry[]): StaffEntry[] {

@@ -21,10 +21,13 @@
 # Evidence of work
 
 <!-- How you verified it, concretely enough to repeat. Exact commands and their
-     numbers — "Feature suite: 212 passed, 1 pre-existing failure" beats "tests pass".
+     numbers — "`just test-api GuestSeat`: 14 passed" beats "tests pass". Run the tests for
+     what you changed; the whole suites are CI's, whose checks are on this page.
      Which tests are new. Before and after screenshots for visual changes, all three
      mobile layouts where they are touched. Every PR is expected to carry tests; if
-     this one does not, say so here and say why. -->
+     this one does not, say so here and say why.
+     When a prompt file or a context's model changes: the evaluation report's path
+     (`just assistant-eval <context>`) and each property's passes, before and after. -->
 
 # Next Steps
 

@@ -138,7 +138,7 @@ describe('the step: after Yes, before Check and send', () => {
     expect(
       document.getElementById(heading().getAttribute('aria-describedby') ?? '')?.textContent,
     ).toBe(
-      'Only Adaeze Obi and Tunde Bakare and the people who cook and serve your meal will see this.',
+      'This helps Adaeze Obi and Tunde Bakare plan your meal, where you sit and how you get in and around. It goes only to the people and services that help run the event.',
     );
     expect(
       screen.getByText('Choose anything that applies to you and to each person coming with you.'),

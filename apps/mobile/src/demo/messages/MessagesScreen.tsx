@@ -5,6 +5,7 @@ import {
   type RefObject,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -26,6 +27,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { focusChecked } from '../../components/Field.tsx';
 import { OfflineBand } from '../../components/OfflineBand.tsx';
 import { useKeysUp } from '../../components/keyboardWatch.ts';
+import { onItsSideTyping } from '../../kit/createWalk.ts';
 import { readOut } from '../../components/ReadOut.tsx';
 import { SETTLED_MS } from '../../components/Screen.tsx';
 import { SwitchedNotice } from '../../components/SwitchedNotice.tsx';
@@ -51,6 +53,7 @@ import { MiniComposer } from './Composers.tsx';
 import { KeysClear } from './KeysClear.tsx';
 import { type Talk, partsOf } from './Conversation.tsx';
 import { MessagesList, rowName } from './MessagesList.tsx';
+import { onConfirmPress, onSendPress } from './SoirelyStop.ts';
 import {
   type Action,
   type Closed,
@@ -65,7 +68,10 @@ import {
   channelsWords,
   checkOf,
   dayWords,
+  draftChip,
   draftTitle,
+  bookOf,
+  isRich,
   matchesNobody,
   overOf,
   reachedOf,
@@ -74,7 +80,9 @@ import {
   spokenAt,
   toChip,
 } from './MessagesModel.ts';
-import { FilterPicker, MatchPicker, ToPicker, TopToast, WhenItGoes } from './MessagesOverlays.tsx';
+import { FilterPicker, MatchPicker, TopToast, WhenItGoes } from './MessagesOverlays.tsx';
+import { AudiencePicker } from './AudiencePicker.tsx';
+import { LIST_VIEW, refusalOf as toRefusalOf } from './ToAudience.ts';
 import { bandTried } from './PreviewModel.ts';
 import {
   FIXED_ADDRESS,
@@ -149,7 +157,7 @@ function reachedLine(m: Messages, of: ReachedOf, locale: string): string {
   const ticked = (['email', 'sms', 'wa'] as const).filter((key) => draft.channels[key]);
 
   return [
-    say.toGroup(toChip(draft.to)),
+    say.toGroup(isRich(draft) ? draftChip(draft) : toChip(draft.to)),
     say.onPageTold(channelsWords(ticked, locale)),
     draft.time,
   ].join(' · ');
@@ -190,6 +198,8 @@ export function MessagesScreen({
   extra,
   auto = null,
   linked = false,
+  toSubject,
+  leave = null,
 }: {
   m: Messages;
   dispatch: (action: Action) => void;
@@ -206,6 +216,10 @@ export function MessagesScreen({
   auto?: AutoStateName | null;
   /** Opened from its link in another organisation, the account moved (sc-133431): Now working in ‹name›. at the head of Messages, until the person moves on. */
   linked?: boolean;
+  /** sc-3994: the assistant beside filled New message, so focus lands on its Subject rather than its heading; or its sheet over it, so focus stays on the sheet. */
+  toSubject?: { asked: number; pending: RefObject<boolean>; sheetHolds: RefObject<boolean> };
+  /** sc-155983: New message opened by a guest's Send reminder; Back returns to their details, with nothing sent. */
+  leave?: (() => void) | null;
 }) {
   const shell = useShell();
   const locale = formattingLocale('en', getLocales()[0]?.languageTag);
@@ -233,6 +247,8 @@ export function MessagesScreen({
   const sheetSettled = useSheetSettles(phone);
   const insets = useSafeAreaInsets();
   const refs = useRef<Partial<Record<string, ViewInstance | null>>>({});
+  const toHeadRef = useRef<(() => void) | null>(null);
+  const refusedRef = useRef<(() => void) | null>(null);
   const liveRef = (key: string): RefObject<ViewInstance | null> => ({
     get current() {
       return refs.current[key] ?? null;
@@ -263,6 +279,14 @@ export function MessagesScreen({
     () => ({
       get current() {
         return opener.current;
+      },
+    }),
+    [],
+  );
+  const toOpener = useMemo(
+    () => ({
+      get current(): ScreenReaderTarget | null {
+        return refs.current.to ?? null;
       },
     }),
     [],
@@ -402,9 +426,16 @@ export function MessagesScreen({
   }, [m.resending]);
 
   const openKey = m.open == null ? null : JSON.stringify(m.open);
+  const subjectPending = toSubject?.pending;
+  const sheetHolds = toSubject?.sheetHolds;
   useEffect(() => {
     if (openKey == null) return undefined;
     const later = setTimeout(() => {
+      if (subjectPending?.current === true) return;
+      if (sheetHolds?.current === true) {
+        sheetHolds.current = false;
+        return;
+      }
       const over = focusOver.current;
       focusOver.current = null;
       if (over != null) focusChecked(over === 'subject' ? subjectRef : bodyRef);
@@ -415,7 +446,17 @@ export function MessagesScreen({
     }, 400);
 
     return () => clearTimeout(later);
-  }, [openKey]);
+  }, [openKey, subjectPending, sheetHolds]);
+
+  useEffect(() => {
+    if (subjectPending?.current !== true) return undefined;
+    const later = setTimeout(() => {
+      subjectPending.current = false;
+      moveScreenReaderFocus(subjectRef.current);
+    }, 400);
+
+    return () => clearTimeout(later);
+  }, [toSubject?.asked, subjectPending]);
 
   useEffect(() => {
     if (!m.picking || phone) return undefined;
@@ -530,6 +571,7 @@ export function MessagesScreen({
       const text = (typed[key] ?? '').trim();
       if (text === '') return;
       dispatch({ type: 'answer', key, text });
+      if (onConfirmPress(m.soirelyStop) === 'refuse') return;
       setTyped((now) => ({ ...now, [key]: '' }));
     },
     onDone,
@@ -592,14 +634,29 @@ export function MessagesScreen({
     },
     onSend: () => {
       if (draft == null) return;
+      if (onSendPress(m.soirelyStop) === 'refuse') {
+        dispatch({ type: 'send' });
+        return;
+      }
       if (matchesNobody(draft)) {
+        toHeadRef.current?.();
         readOut(W.nobodyMatches);
         moveScreenReaderFocus(refs.current.to ?? null);
+        return;
+      }
+      const toRefused = toRefusalOf(draft.audience, bookOf(m).groups);
+      if (toRefused != null) {
+        dispatch({ type: 'send' });
+        if (toRefused.at === 'to') {
+          toHeadRef.current?.();
+          setTimeout(() => moveScreenReaderFocus(refs.current.to ?? null), 350);
+        } else refusedRef.current?.();
         return;
       }
       const over = overOf(draft);
       dispatch({ type: 'send' });
       if (over[0] != null) {
+        refusedRef.current?.();
         const field = over[0] === 'subject' ? subjectRef : bodyRef;
         setTimeout(() => focusChecked(field), 50);
       }
@@ -607,6 +664,7 @@ export function MessagesScreen({
     onResent: () => {
       const sent = resendOf(m, reachedOf(m)).count;
       dispatch({ type: 'resent' });
+      if (onConfirmPress(m.soirelyStop) === 'refuse') return;
       dispatch({ type: 'told', words: say.queued(sent) });
     },
     ownDesign,
@@ -684,6 +742,7 @@ export function MessagesScreen({
       phone={phone}
       loading={m.autoSentLoading === true}
       both={m.autoBoth === true}
+      before={m.autoBefore}
       headRef={headRef}
     />
   );
@@ -711,6 +770,7 @@ export function MessagesScreen({
     setTimeout(() => moveScreenReaderFocus(refs.current[`person.${person.key}`] ?? null), 350);
   const sendAgain = (person: ReachPerson) => {
     dispatch({ type: 'sendAgain', key: person.key });
+    if (onConfirmPress(m.soirelyStop) === 'refuse') return;
     setTimeout(() => moveScreenReaderFocus(reachedHeadRef.current), 350);
   };
   const notNow = (person: ReachPerson) => {
@@ -729,6 +789,7 @@ export function MessagesScreen({
     },
     onSendBySms: (person) => {
       dispatch({ type: 'sendBySms', key: person.key });
+      if (onConfirmPress(m.soirelyStop) === 'refuse') return;
       setTimeout(() => moveScreenReaderFocus(reachedHeadRef.current), 350);
     },
     onCancelSms: (person) => {
@@ -764,6 +825,10 @@ export function MessagesScreen({
     dispatch({ type: 'filtering', open: true });
   };
   const resendFrom = (of: ReachedOf) => {
+    if (onSendPress(m.soirelyStop) === 'refuse') {
+      dispatch({ type: 'resending', open: true });
+      return;
+    }
     dispatch({
       type: 'open',
       open: of === 'draft' ? { kind: 'draft' } : { kind: 'many', key: of },
@@ -788,18 +853,30 @@ export function MessagesScreen({
       onFilter={openFilter}
       onShowNotReached={() => dispatch({ type: 'filter', filter: 'notReached' })}
       onResend={() => resendFrom(of)}
+      stop={{ stop: m.soirelyStop, refusedIn: m.stopRefusedIn }}
     />
   );
   const overlays = (
     <>
-      <ToPicker
+      <AudiencePicker
         open={m.picking && (phone ? sheetSettled : toAt != null)}
-        to={draft?.to ?? 'all'}
-        zero={draft?.zero ?? []}
+        picking={m.picking}
+        draft={draft}
+        book={bookOf(m)}
+        start={m.toView ?? LIST_VIEW}
+        offline={m.toOffline === true}
+        unloaded={m.toUnloaded ?? []}
+        addresses={m.toAddresses !== false}
         phone={phone}
         at={m.picking ? toAt : null}
-        opener={openerRef}
-        onChoose={(to) => dispatch({ type: 'chooseTo', to })}
+        opener={toOpener}
+        onAudience={(audience) => dispatch({ type: 'audience', audience })}
+        onBook={(book) => dispatch({ type: 'book', book })}
+        onRefuse={(refusal) => {
+          dispatch({ type: 'refuseTo', refusal });
+          toHeadRef.current?.();
+          setTimeout(() => moveScreenReaderFocus(refs.current.to ?? null), 350);
+        }}
         onClose={() => dispatch({ type: 'picking', open: false })}
       />
       <InsertMenu
@@ -898,6 +975,7 @@ export function MessagesScreen({
         onNow={() => dispatch({ type: 'when', open: false })}
         onSchedule={(at) => {
           dispatch({ type: 'schedule', at });
+          if (draft?.step === 'check' && onConfirmPress(m.soirelyStop) === 'refuse') return;
           readOut(say.scheduledSaid(dayWords(at.date, locale), at.time));
           setTimeout(() => moveScreenReaderFocus(headRef.current), 500);
         }}
@@ -979,7 +1057,10 @@ export function MessagesScreen({
                     open={m.open}
                     band={band}
                     headRef={headRef}
-                    onBack={() => dispatch({ type: 'back' })}
+                    toHeadRef={toHeadRef}
+                    refusedRef={refusedRef}
+                    onBack={leave ?? (() => dispatch({ type: 'back' }))}
+                    backLabel={leave == null ? W.messages : W.back}
                   />
                 )}
               </Pushed>
@@ -1052,7 +1133,13 @@ export function MessagesScreen({
       more={more}
       onMore={onMore}
       fill={pushedPage === false}
-      back={pushedPage === false ? null : messagesBack}
+      back={
+        pushedPage !== false
+          ? messagesBack
+          : leave != null
+            ? { label: W.back, onPress: leave }
+            : null
+      }
       badge={badgeFor(m)}
       bellRef={bellRef}
       onBell={() => dispatch({ type: 'bell', open: true })}
@@ -1199,24 +1286,43 @@ function Pushed({ children }: { children: ReactNode }) {
 
 type Opened = Exclude<Open, null | { kind: 'reached' }>;
 
+/** Where a refused Send's line is: under the Subject at the composer's head, or under the Message at its end. */
+type RefusedAt = 'head' | 'end' | null;
+
+function refusedAtOf(draft: Talk['m']['draft']): RefusedAt {
+  if (draft == null) return null;
+  if (draft.over.includes('subject')) return 'head';
+  return draft.over.length > 0 || draft.toRefused?.at === 'send' ? 'end' : null;
+}
+
 function PhoneConversation({
   talk,
   open,
   band,
   headRef,
+  toHeadRef,
+  refusedRef,
   onBack,
+  backLabel,
 }: {
   talk: Talk;
   open: Opened;
   /** Under the one bar, across the screen, as the product's New message has it. */
   band: ReactNode;
   headRef: RefObject<TextHandle | null>;
+  toHeadRef: RefObject<(() => void) | null>;
+  /** Called on each Send the composer refuses, so a second refusal settles as the first did. */
+  refusedRef: RefObject<(() => void) | null>;
   onBack: () => void;
+  backLabel: string;
 }) {
   const parts = partsOf(talk, open);
   const insets = useSafeAreaInsets();
   const keysUp = useKeysUp();
+  const reduced = useReducedMotion();
+  const { width, height } = useWindowDimensions();
   const stream = useRef<ScrollViewInstance>(null);
+  const page = useRef<ScrollViewInstance>(null);
   const [sides, setSides] = useState({ left: 0, right: 0, nav: 0, title: 0 });
   const place = barTitlePlace(sides, parts.right != null, tokens.spaceXl);
   const { moved } = place;
@@ -1233,12 +1339,43 @@ function PhoneConversation({
     height: 0,
     held: null,
   });
+  const pageView = useRef({
+    on: false,
+    refusedAt: null as RefusedAt,
+    refusedNow: null as RefusedAt,
+    content: 0,
+    height: 0,
+    head: 0,
+    footAt: 0,
+    kept: false,
+  });
   const toEnd = parts.align === 'end';
   // With the keys and iOS's suggestion bar up, the nav, the To and channel rows and the composer outgrow a phone,
   // and the composer went under the keys; the rows scroll with the stream instead, just above it (sc-31370).
   const headFixed = parts.head != null && !keysUp;
+  // On a phone on its side the keys leave the stream 0 high, so the whole page under the bar scrolls, the composer with
+  // it. Only styles change: a field moved to another parent remounts, and the keys go down (sc-31556, #153893).
+  const sideways = parts.head != null && onItsSideTyping({ phone: true, width, height, keysUp });
+  const draft = talk.m.draft;
+  const refusedAt = refusedAtOf(draft);
+  const [refusals, setRefusals] = useState(0);
+  const { subjectRef } = talk;
+  const settlePage = useCallback(() => {
+    const { on, refusedAt, content, height, footAt, kept } = pageView.current;
+    if (!on || kept || height === 0) return;
+    stream.current?.scrollTo({ y: 0, animated: false });
+    const atHead =
+      refusedAt == null ? subjectRef.current?.isFocused() === true : refusedAt === 'head';
+    if (atHead)
+      page.current?.scrollTo({
+        y: Math.min(footAt, Math.max(content - height, 0)),
+        animated: false,
+      });
+    else page.current?.scrollToEnd({ animated: false });
+  }, [subjectRef]);
   const settle = useCallback(() => {
     const { content, height, held } = view.current;
+    if (pageView.current.on) return;
     if (held == null || height === 0) stream.current?.scrollToEnd({ animated: false });
     else
       stream.current?.scrollTo({
@@ -1253,6 +1390,33 @@ function PhoneConversation({
     },
     [settle, toEnd],
   );
+
+  // Typing changes the refusal, but the page keeps the place a refused press or a turn gave it (#154171).
+  useLayoutEffect(() => {
+    pageView.current.refusedNow = refusedAt;
+    if (refusedAt == null) pageView.current.refusedAt = null;
+  }, [refusedAt]);
+
+  useLayoutEffect(() => {
+    pageView.current.on = sideways;
+    pageView.current.refusedAt = pageView.current.refusedNow;
+    pageView.current.kept = false;
+    settlePage();
+  }, [sideways, refusals, settlePage]);
+
+  useEffect(() => {
+    if (!sideways) return;
+    toHeadRef.current = () => {
+      pageView.current.kept = true;
+      page.current?.scrollTo({ y: pageView.current.head, animated: !reduced });
+    };
+    refusedRef.current = () => setRefusals((now) => now + 1);
+
+    return () => {
+      toHeadRef.current = null;
+      refusedRef.current = null;
+    };
+  }, [sideways, reduced, toHeadRef, refusedRef]);
 
   return (
     <KeysClear style={[styles.fill, { paddingTop: insets.top }]}>
@@ -1279,7 +1443,7 @@ function PhoneConversation({
             setSides((now) => ({ ...now, left: event.nativeEvent.layout.width }))
           }
         >
-          <Back label={W.messages} onPress={onBack} />
+          <Back label={backLabel} onPress={onBack} />
         </View>
         <View
           style={[
@@ -1312,36 +1476,68 @@ function PhoneConversation({
       )}
       {parts.under != null && <View style={styles.phoneUnder}>{parts.under}</View>}
       <ScrollView
-        ref={stream}
+        ref={page}
         style={styles.fill}
-        contentContainerStyle={[
-          styles.streamBody,
-          parts.align === 'end' ? styles.toFoot : styles.toTop,
-        ]}
+        contentContainerStyle={sideways ? styles.page : styles.fill}
+        scrollEnabled={sideways}
         keyboardShouldPersistTaps="handled"
+        onScrollBeginDrag={() => {
+          pageView.current.kept = true;
+        }}
         onLayout={(event) => {
-          view.current.height = event.nativeEvent.layout.height;
-          if (toEnd) settle();
+          pageView.current.height = event.nativeEvent.layout.height;
+          settlePage();
         }}
         onContentSizeChange={(_, height) => {
-          view.current.content = height;
-          if (toEnd) settle();
+          pageView.current.content = height;
+          settlePage();
         }}
       >
-        <HoldTop.Provider value={hold}>{parts.stream}</HoldTop.Provider>
-        {parts.head != null && !headFixed && parts.head}
-      </ScrollView>
-      {parts.foot != null && (
-        <View
-          style={
-            keysUp
-              ? styles.footBar
-              : [styles.footFloat, { paddingBottom: insets.bottom + tokens.spaceXs }]
-          }
+        <ScrollView
+          ref={stream}
+          style={sideways ? styles.wholeStream : styles.fill}
+          scrollEnabled={!sideways}
+          contentContainerStyle={[
+            styles.streamBody,
+            parts.align === 'end' ? styles.toFoot : styles.toTop,
+          ]}
+          keyboardShouldPersistTaps="handled"
+          onLayout={(event) => {
+            view.current.height = event.nativeEvent.layout.height;
+            if (toEnd) settle();
+          }}
+          onContentSizeChange={(_, height) => {
+            view.current.content = height;
+            if (toEnd) settle();
+          }}
         >
-          {parts.foot}
-        </View>
-      )}
+          <HoldTop.Provider value={hold}>{parts.stream}</HoldTop.Provider>
+          {parts.head != null && !headFixed && (
+            <View
+              onLayout={(event) => {
+                pageView.current.head = event.nativeEvent.layout.y;
+              }}
+            >
+              {parts.head}
+            </View>
+          )}
+        </ScrollView>
+        {parts.foot != null && (
+          <View
+            style={
+              keysUp
+                ? styles.footBar
+                : [styles.footFloat, { paddingBottom: insets.bottom + tokens.spaceXs }]
+            }
+            onLayout={(event) => {
+              pageView.current.footAt = event.nativeEvent.layout.y;
+              settlePage();
+            }}
+          >
+            {parts.foot}
+          </View>
+        )}
+      </ScrollView>
     </KeysClear>
   );
 }
@@ -1490,6 +1686,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: tokens.spaceXxl,
   },
   toFoot: { justifyContent: 'flex-end' },
+  page: { flexGrow: 1 },
+  wholeStream: { flexGrow: 1, flexShrink: 0 },
   toTop: { justifyContent: 'flex-start' },
   footBar: {
     paddingVertical: tokens.spaceMd,

@@ -157,13 +157,13 @@ describe('every time in Messages is in the event’s zone, read from a browser i
     vi.restoreAllMocks();
   });
 
-  it('dates the row, the bubble, the follow-up and Who it reached by Lisbon’s clock, under Lisbon’s day line', async () => {
+  it('dates the bubble, the follow-up and Who it reached in full by Lisbon’s clock, under Lisbon’s day line', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-11-07T10:00:00Z'));
     onMessages();
 
     const conversation = await screen.findByRole('button', { name: /Dinner starts at seven/ });
-    expect(conversation.textContent).toContain('Nov 5, 23:40');
+    expect(conversation.querySelector('.mg-when')?.textContent).toBe('Thu');
 
     fireEvent.click(conversation);
     expect(await screen.findByText('Parking is behind the hall')).toBeTruthy();
@@ -179,6 +179,49 @@ describe('every time in Messages is in the event’s zone, read from a browser i
     expect((await screen.findByText('Inês Costa')).closest('li')?.textContent).toContain(
       'Nov 5, 23:30',
     );
+  });
+
+  it('ends a row with the short time of its latest message, counted in Lisbon’s days, and says it last to a screen reader (sc-144359)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-06T10:00:00Z'));
+    onMessages();
+
+    const conversation = await screen.findByRole('button', { name: /Dinner starts at seven/ });
+    expect(conversation.querySelector('.mg-when')?.textContent).toBe('Thu');
+    expect(conversation.getAttribute('aria-label')).toMatch(/, Thu$/);
+    expect(conversation.textContent).not.toContain('08:40');
+
+    const automatic = screen.getByRole('button', { name: /^Automatic · Reminders to answer/ });
+    expect(automatic.querySelector('.mg-when')?.textContent).toBe('Thu');
+    expect(automatic.getAttribute('aria-label')).toMatch(/, Thu$/);
+  });
+
+  it('reads the time on the day it went, the weekday within the week, and the day and month from a week on', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const whenOn = async (now: string) => {
+      vi.setSystemTime(new Date(now));
+      onMessages();
+      const conversation = await screen.findByRole('button', { name: /Dinner starts at seven/ });
+      const when = conversation.querySelector('.mg-when')?.textContent;
+      cleanup();
+
+      return when;
+    };
+
+    expect(await whenOn('2026-11-05T23:50:00Z')).toBe('23:40');
+    expect(await whenOn('2026-11-11T23:50:00Z')).toBe('Thu');
+    expect(await whenOn('2026-11-12T00:10:00Z')).toBe('Nov 5');
+  });
+
+  it('ends the row of the message being written with today’s time by Lisbon’s clock', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-06T10:15:00Z'));
+    onMessages();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'New' }));
+    const draft = screen.getByRole('button', { name: /^New message, .* · not sent yet, / });
+    expect(draft.querySelector('.mg-when')?.textContent).toBe('10:15');
+    expect(draft.getAttribute('aria-label')).toMatch(/, 10:15$/);
   });
 
   it('dates each guest’s line under an opened automatic send by Lisbon’s clock', async () => {

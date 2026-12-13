@@ -61,11 +61,16 @@ import {
   stepOpenSteps,
 } from '../kit/focusBack.ts';
 import { stepOpeners } from '../kit/stepOpeners.ts';
+import { useReducedMotion } from '../reducedMotion.ts';
 import { tokens } from '../theme/tokens.ts';
 import { afterMount } from './afterMount.ts';
 import { focusedField, watchCheckedField, watchFocusedField } from './focusedField.ts';
 import { fieldUnderToast, landingToastTop, watchLandingToastTop } from './landingToastTop.ts';
-import { type ScreenReaderTarget, moveScreenReaderFocus } from './screenReaderFocus.ts';
+import {
+  type ScreenReaderTarget,
+  moveScreenReaderFocus,
+  useScreenReader,
+} from './screenReaderFocus.ts';
 import { useUnderTabs } from './underTabs.ts';
 import {
   LIFT,
@@ -80,9 +85,9 @@ import {
 import {
   type Sight,
   SETTLED_MS,
+  answerIntoView,
   bringIntoView,
   checkedIntoView,
-  followIntoView,
 } from './intoView.ts';
 
 export { SETTLED_MS } from './intoView.ts';
@@ -115,6 +120,8 @@ export interface ScreenScrollView {
   answering(on: boolean): void;
   /** Whether any answer is coming into view now. */
   answeringNow(): boolean;
+  /** Whether an answer jumps into view rather than glides: under Reduce Motion, and with a screen reader on, whose focus steps onto what a gliding scroll passes (sc-43907). */
+  jumps: RefObject<boolean>;
 }
 export const ScreenScroll = createContext<ScreenScrollView | null>(null);
 
@@ -491,11 +498,6 @@ function settleOnto(
   };
 }
 
-export interface BroughtIntoView {
-  shown: RefObject<ViewInstance | null>;
-  read: RefObject<ViewInstance | null>;
-}
-
 /** Keeps the control under TalkBack's focus in sight each time `asked` is a new answer that grows the page above it: pushed wholly out of sight, TalkBack moves its focus to the nearest view still in sight and reads it before anything said (sc-43907, sc-22357). Null or false asks nothing. */
 export function useKeptInSight(
   asked: object | boolean | null,
@@ -515,27 +517,6 @@ export function useKeptInSight(
   }, [asked, scroll, aboveKeys, holding]);
 
   return kept;
-}
-
-/** Brings `shown` wholly into sight once it mounts, unless it already is, then moves screen reader focus to `read` (`readRef` when given). */
-export function useBroughtIntoView(readRef?: RefObject<ViewInstance | null>): BroughtIntoView {
-  const scroll = useContext(ScreenScroll);
-  const ref = useRef<ViewInstance>(null);
-  const ownRead = useRef<ViewInstance>(null);
-  const read = readRef ?? ownRead;
-
-  useEffect(
-    () =>
-      settleOnto(
-        scroll,
-        () => ref.current,
-        () => read.current,
-        true,
-      ),
-    [scroll, read],
-  );
-
-  return { shown: ref, read };
 }
 
 /** Each time `asked` counts up, brings `shown` wholly into sight and moves screen reader focus to `read`, as a tap on Today does in the Calendar's Agenda (sc-3625). */
@@ -560,29 +541,50 @@ export function useBroughtIntoViewOn<Read extends ScreenReaderTarget = ViewInsta
   return { shown, read };
 }
 
-/** Brings `shown`, a notice answering a send, wholly into sight between the header and the keys once it mounts, and again with the keys moving or the scroll view resizing in the settle; screen reader focus stays where it is (sc-24496). */
-export function useAnswerInView(): RefObject<ViewInstance | null> {
+/** `ScreenScrollView.jumps`, known before any answer shows. */
+function useJumps(): RefObject<boolean> {
+  const reduced = useReducedMotion();
+  const reader = useScreenReader() === true;
+  const jumps = useRef(false);
+
+  useEffect(() => {
+    jumps.current = reduced || reader;
+  }, [reduced, reader]);
+
+  return jumps;
+}
+
+/** Brings `shown`, a notice answering a send, wholly into sight between the header and the keys once it mounts and with each new `answer`, the same words included, and again with the keys moving or the scroll view resizing in the settle; null answers nothing. Screen reader focus stays where it is (sc-24496, sc-149434). */
+export function useAnswerInView(answer?: unknown): RefObject<ViewInstance | null> {
   const scroll = useContext(ScreenScroll);
   const shown = useRef<ViewInstance>(null);
 
   useEffect(() => {
-    if (scroll == null) return;
+    if (scroll == null || answer === null) return;
 
-    // A code step closing takes the keys with it, and Android's avoiding view grows back after.
-    return followIntoView(scroll, () => shown.current, {
-      alsoOnHide: true,
-      answering: scroll.answering,
-    });
-  }, [scroll]);
+    return answerIntoView(scroll, () => shown.current, answer);
+  }, [scroll, answer]);
 
   return shown;
 }
 
 /** A notice answering a send, brought into sight as useAnswerInView. */
-export function AnswerInView({ children }: { children: ReactNode }) {
-  const shown = useAnswerInView();
+export function AnswerInView({
+  answer,
+  style,
+  children,
+}: {
+  answer?: unknown;
+  style?: StyleProp<ViewStyle>;
+  children: ReactNode;
+}) {
+  const shown = useAnswerInView(answer);
 
-  return <View ref={shown}>{children}</View>;
+  return (
+    <View ref={shown} style={style}>
+      {children}
+    </View>
+  );
 }
 
 export interface FocusedOnAnswer<Read extends ScreenReaderTarget> {
@@ -1010,6 +1012,37 @@ export function FocusBack({
   return children(useFocusBackToOpener(closed, fallback, 'page'));
 }
 
+/** The scroll context of a focused screen's body, where useFocusedFieldInSight keeps the field above the keys: it has no lift groups and no steps closing in it, so nothing is held or settled. */
+export function useBodyScreenScroll(
+  ref: RefObject<ScrollViewInstance | null>,
+  offset: RefObject<number>,
+  origin: RefObject<number>,
+): ScreenScrollView {
+  const answers = useRef(0);
+  const jumps = useJumps();
+  const [body] = useState<ScreenScrollView>(() => ({
+    ref,
+    offset,
+    origin,
+    jumps,
+    resized: new Set(),
+    scrolled: new Set(),
+    lifts: new Set(),
+    focusedGroup: new Set(),
+    checkedLifts: new Set(),
+    answering: (on) => {
+      answers.current += on ? 1 : -1;
+    },
+    answeringNow: () => answers.current > 0,
+    settle: () => {},
+    hold: () => {},
+    closing: () => {},
+    scrollHolding: (y) => ref.current?.scrollTo({ y, animated: false }),
+  }));
+
+  return body;
+}
+
 /** The scroll context a ScrollView provides, and the props that keep it in step with that view; `top` is how far below the window's top the frame measureInWindow reads starts, as an iPad's sheet does. */
 export function useScreenScrollView(top = 0) {
   const windowOrigin = useContext(Origin) - top;
@@ -1023,6 +1056,7 @@ export function useScreenScrollView(top = 0) {
   const closingNow = useRef(false);
   const answers = useRef(0);
   const [lifts] = useState<ScreenScrollView['lifts']>(() => new Set());
+  const jumps = useJumps();
   const [screenScroll] = useState<ScreenScrollView>(() => ({
     ref: scrollView,
     resized: new Set(),
@@ -1045,6 +1079,7 @@ export function useScreenScrollView(top = 0) {
       answers.current += on ? 1 : -1;
     },
     answeringNow: () => answers.current > 0,
+    jumps,
     hold: (more) => setHeld(contentHeight.current + more),
     scrollHolding: (y) => {
       askedTo.current = y;

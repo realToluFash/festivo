@@ -10,10 +10,15 @@ import type { TFunction } from 'i18next';
 import { describe, expect, it } from 'vitest';
 
 import {
+  ALL_GUESTS,
   BLANK,
+  countOf,
+  quickWho,
+  whoKey,
   answerFor,
   cantBeTold,
   checkLine,
+  draftLine,
   countedFor,
   deliveryLines,
   firstOver,
@@ -26,11 +31,14 @@ import {
   missedBy,
   reachPeople,
   rowLine,
-  rowWhen,
+  sendFailed,
   sendKey,
   sendProblem,
+  answering,
+  WAITING,
   toWords,
   toggled,
+  unloadedOf,
 } from './guestMessages.ts';
 
 const t = ((key: string, values: Record<string, unknown> = {}) =>
@@ -60,15 +68,58 @@ describe('what To sends (sc-32077)', () => {
       message: 'Hello',
       channels: ['email'],
     });
-    expect(inputOf({ ...written, to: 'coming' })).toMatchObject({
+    expect(inputOf({ ...written, to: quickWho('coming') })).toMatchObject({
       audience: 'conditions',
       conditions: [{ type: 'coming' }],
     });
-    expect(inputOf({ ...written, to: 'notReplied', subject: '  ' })).toMatchObject({
+    expect(inputOf({ ...written, to: quickWho('notReplied'), subject: '  ' })).toMatchObject({
       audience: 'conditions',
       conditions: [{ type: 'notReplied' }],
       subject: null,
     });
+    expect(inputOf({ ...written, to: { kind: 'chosen', ids: ['g1', 'g2'] } })).toMatchObject({
+      audience: 'chosen',
+      guestIds: ['g1', 'g2'],
+    });
+    expect(
+      inputOf({
+        ...written,
+        to: {
+          kind: 'conditions',
+          pick: 'saved:a1',
+          conditions: [{ type: 'coming' }, { type: 'inGroup', groupId: null }],
+        },
+      }),
+    ).toMatchObject({
+      audience: 'conditions',
+      conditions: [{ type: 'coming' }, { type: 'inGroup', groupId: null }],
+    });
+  });
+});
+
+describe('whoKey', () => {
+  it('keys All guests and the quick picks by their names, whatever they were picked from', () => {
+    expect(whoKey(ALL_GUESTS)).toBe('all');
+    expect(whoKey({ kind: 'conditions', pick: 'saved:a1', conditions: [{ type: 'coming' }] })).toBe(
+      'coming',
+    );
+  });
+
+  it('keys Guests who… by its conditions in any order, and chosen guests by their ids', () => {
+    const one = whoKey({
+      kind: 'conditions',
+      pick: 'who',
+      conditions: [{ type: 'coming' }, { type: 'hasMobile' }],
+    });
+    const other = whoKey({
+      kind: 'conditions',
+      pick: 'who',
+      conditions: [{ type: 'hasMobile' }, { type: 'coming' }],
+    });
+
+    expect(one).toBe(other);
+    expect(countOf({ kind: 'chosen', ids: ['g1', 'g2'] }, {})).toBe(2);
+    expect(countOf(quickWho('coming'), { coming: 96 })).toBe(96);
   });
 });
 
@@ -81,7 +132,7 @@ describe('Try again after a lost answer (sc-32077)', () => {
     const first = sendKey(null, written, mint);
 
     expect(sendKey(first, { ...written }, mint).key).toBe(first.key);
-    expect(sendKey(first, { ...written, to: 'coming' }, mint).key).not.toBe(first.key);
+    expect(sendKey(first, { ...written, to: quickWho('coming') }, mint).key).not.toBe(first.key);
     expect(sendKey(first, { ...written, message: 'Changed' }, mint).key).not.toBe(first.key);
   });
 
@@ -123,6 +174,41 @@ describe('a refused check or Send (sc-32077)', () => {
   });
 });
 
+describe('a Send to {count} people that fails keeps the check (sc-134695)', () => {
+  const said = (error: unknown) => sendFailed(sendProblem(error), t);
+
+  it('greys the check only while the press waits on Soirely', () => {
+    expect(answering(WAITING)).toBe(true);
+    expect(answering({ notSent: 'eventMessages.sendOffline' })).toBe(false);
+    expect(answering(undefined)).toBe(false);
+  });
+
+  it('says Not sent. Check your connection when the press never reaches Soirely', () => {
+    expect(said(new NotReached())).toEqual({ kind: 'notSent', words: 'eventMessages.sendOffline' });
+  });
+
+  it('says the refusals the app words, Soirely’s own conflict, and Try again in a moment for the rest', () => {
+    expect(said(refusal(403))).toEqual({ kind: 'notSent', words: 'eventMessages.failRole' });
+    expect(said(refusal(404))).toEqual({ kind: 'notSent', words: 'eventMessages.failDeleted' });
+    expect(said(refusal(409))).toEqual({ kind: 'notSent', words: 'Said by the API' });
+    expect(said(refusal(500))).toEqual({ kind: 'notSent', words: 'eventMessages.failRefused' });
+  });
+
+  it('keeps today’s answer for nobody matching and for a refused subject or message', () => {
+    expect(said(refusal(422, [{ propertyPath: 'audience', code: 'no_guests' }]))).toEqual({
+      kind: 'nobody',
+    });
+    expect(said(refusal(422, [{ propertyPath: 'message' }]))).toMatchObject({ kind: 'fields' });
+  });
+
+  it('sends a press repeated with nothing changed under the same key, so the message goes once', () => {
+    const written = { ...BLANK, message: 'Parking is at the back' };
+    const first = sendKey(null, written, () => 'first');
+
+    expect(sendKey(first, { ...written }, () => 'second').key).toBe('first');
+  });
+});
+
 describe('the limits (sc-32077)', () => {
   it('lets 150 and 10,000 code points through, and not one more', () => {
     const at = { ...BLANK, subject: ` ${'👍'.repeat(150)} `, message: 'a'.repeat(10_000) };
@@ -156,6 +242,18 @@ describe('the line a phone’s check shows for To (sc-126757, qa3’s #131502)',
 
   it('names only who it goes to when nothing is ticked', () => {
     expect(checkLine(words, 'Coming · 96', [], 'en')).toBe('To Coming · 96');
+  });
+});
+
+describe('the row of a message still being written (sc-155983)', () => {
+  const words = ((key: string, values?: Record<string, unknown>) =>
+    ({
+      'eventMessages.toAudience': `To ${String(values?.audience)}`,
+      'eventMessages.notSentYet': 'not sent yet',
+    })[key] ?? key) as unknown as TFunction;
+
+  it('starts with To, as a sent row and the demo do', () => {
+    expect(draftLine(words, 'Choose guests · 1')).toBe('To Choose guests · 1 · not sent yet');
   });
 });
 
@@ -283,6 +381,7 @@ describe('a sent message in the list (sc-32077)', () => {
     goes: 'countdown',
     goesAt: null,
     sendsAt: null,
+    countdownShownAt: null,
     wentAt: '2026-11-29T09:00:10Z',
     people: 5,
     paused: false,
@@ -629,39 +728,6 @@ describe('Who it reached, by WhatsApp with no text (sc-129828)', () => {
   });
 });
 
-describe('when a row went, short as the demo has it, so Not reached keeps its line (sc-32077, on qa3’s #112452)', () => {
-  const now = new Date(Date.UTC(2026, 10, 30, 15, 0));
-  const at = (day: number, hour: number) =>
-    new Date(Date.UTC(2026, 10, day, hour, 4)).toISOString();
-
-  it('is the time today', () => {
-    expect(rowWhen(at(30, 9), now, 'en-US', 'UTC')).toBe('09:04');
-  });
-
-  it('is the weekday within a week', () => {
-    expect(rowWhen(at(29, 22), now, 'en-US', 'UTC')).toBe('Sun');
-    expect(rowWhen(at(24, 8), now, 'en-US', 'UTC')).toBe('Tue');
-  });
-
-  it('is the day and month after that', () => {
-    expect(rowWhen(at(23, 8), now, 'en-US', 'UTC')).toBe('Nov 23');
-  });
-
-  it('counts its day and time in the event’s zone, whatever the device’s (sc-125897)', () => {
-    const lateInLisbon = '2026-11-05T23:30:00Z';
-
-    expect(rowWhen(lateInLisbon, new Date('2026-11-05T23:45:00Z'), 'en-US', 'Europe/Lisbon')).toBe(
-      '23:30',
-    );
-    expect(rowWhen(lateInLisbon, new Date('2026-11-06T10:00:00Z'), 'en-US', 'Europe/Lisbon')).toBe(
-      'Thu',
-    );
-    expect(rowWhen(lateInLisbon, new Date('2026-11-05T23:45:00Z'), 'en-US', 'Asia/Tokyo')).toBe(
-      '08:30',
-    );
-  });
-});
-
 describe('who the check can’t tell, by the channels ticked (sc-114844, on qa4’s #118739)', () => {
   it('reads a WhatsApp-only guest by WhatsApp’s reasons, as the web does', () => {
     const check = {
@@ -709,6 +775,7 @@ describe('a follow-up under a message sent to guests (sc-129290)', () => {
     goes: 'countdown',
     goesAt: null,
     sendsAt: null,
+    countdownShownAt: null,
     wentAt: '2026-11-29T09:00:10Z',
     people: 7,
     paused: false,
@@ -731,7 +798,12 @@ describe('a follow-up under a message sent to guests (sc-129290)', () => {
 
   it('names the message it follows and no audience of its own, so it goes to whom that one went and not to a guest added since', () => {
     const input = inputOf(
-      { to: 'coming', subject: '', message: 'The gate opens at six', channels: ['email'] },
+      {
+        to: quickWho('coming'),
+        subject: '',
+        message: 'The gate opens at six',
+        channels: ['email'],
+      },
       'm1',
     );
 
@@ -786,5 +858,24 @@ describe('a follow-up under a message sent to guests (sc-129290)', () => {
     expect(
       followChip(t, { audience: 'conditions', conditions: [{ type: 'notReplied' }] }, 1, 'en'),
     ).toBe('eventMessages.hasntReplied · 1');
+  });
+});
+
+describe('a list To could not read (sc-31556, #148975)', () => {
+  const none = { saved: false, guests: false };
+
+  it('is not loaded while its read failed and nothing is held for it', () => {
+    expect(unloadedOf({ saved: true, guests: true }, { saved: null, guests: null })).toEqual([
+      'saved',
+      'guests',
+    ]);
+  });
+
+  it('leaves the not-loaded state once a read succeeds, or a list read earlier is held', () => {
+    const book = { audiences: [], groups: [] };
+
+    expect(unloadedOf(none, { saved: book, guests: [] })).toEqual([]);
+    expect(unloadedOf({ saved: true, guests: true }, { saved: book, guests: [] })).toEqual([]);
+    expect(unloadedOf(none, { saved: null, guests: null })).toEqual([]);
   });
 });

@@ -26,15 +26,17 @@ type List =
   | { kind: 'list'; orgs: readonly AccountCandidate[] }
   | null;
 
-type Refusal = 'add403' | 'add409' | 'needsMethod' | 'settleFirst' | 'leave403' | 'leave409';
+type Refusal =
+  'add403' | 'add409' | 'add409Contract' | 'needsMethod' | 'settleFirst' | 'leave403' | 'leave409';
 
 type Said =
   | { kind: 'cancelled'; org: string }
   | { kind: 'added'; org: string; at: string | null }
   | { kind: 'addedOpen'; org: string }
   | { kind: 'left'; org: string; at: string }
+  | { kind: 'leftNow'; org: string }
   | { kind: 'kept'; org: string; at: string }
-  | { kind: 'keep403'; org: string; leaver: boolean }
+  | { kind: 'keep403'; org: string; leaverAsked: boolean }
   | { kind: 'keep409Kept'; org: string }
   | { kind: 'keep409Past'; org: string; at: string };
 
@@ -49,12 +51,15 @@ export function BillingAccountCard({
   account,
   locale,
   onCount,
+  onAlone,
 }: {
   organisationId: string;
   /** The billing account read, for the payment method a question names. */
   account: BillingAccount | null;
   locale: string;
   onCount: (count: number) => void;
+  /** This organisation, on Free, has just left for an account of its own, so the page's other cards read it again. */
+  onAlone: () => void;
 }) {
   const { t } = useTranslation();
   const [card, setCard] = useState<Card>({ kind: 'loading' });
@@ -157,6 +162,7 @@ export function BillingAccountCard({
     if (kind === 'leave') return 'leave409';
     if (error.is('no_payment_method')) return 'needsMethod';
     if (error.is('open_payment')) return 'settleFirst';
+    if (error.is('on_contract')) return 'add409Contract';
 
     return 'add409';
   };
@@ -193,7 +199,10 @@ export function BillingAccountCard({
         if (!live.current) return;
         setAsking(null);
         void load();
-        setSaid({ kind: 'left', org: org.name, at });
+        setSaid(
+          at == null ? { kind: 'leftNow', org: org.name } : { kind: 'left', org: org.name, at },
+        );
+        if (at == null && org.here) onAlone();
         focusLater(head);
       },
       (error: unknown) => {
@@ -228,9 +237,14 @@ export function BillingAccountCard({
       },
       (error: unknown) => {
         if (!live.current) return;
-        if (error instanceof ApiError && error.status === 403)
-          setSaid({ kind: 'keep403', org: org.name, leaver: org.here });
-        else if (error instanceof ApiError && error.is('paid_separately')) {
+        if (error instanceof ApiError && error.status === 403) {
+          const chosenBy = error.problem.chosenBy;
+          setSaid({
+            kind: 'keep403',
+            org: org.name,
+            leaverAsked: chosenBy == null ? org.here : chosenBy === 'itself',
+          });
+        } else if (error instanceof ApiError && error.is('paid_separately')) {
           void load();
           setSaid({ kind: 'keep409Past', org: org.name, at: error.problem.since ?? at });
         } else if (error instanceof ApiError && error.is('already_staying')) {
@@ -304,6 +318,8 @@ export function BillingAccountCard({
         return t('planAndBilling.account.said.addedOpen', { organisation: one.org });
       case 'left':
         return t('planAndBilling.account.said.left', { organisation: one.org, date: date(one.at) });
+      case 'leftNow':
+        return t('planAndBilling.account.said.leftNow', { organisation: one.org });
       case 'kept':
         return t('planAndBilling.account.said.kept', { organisation: one.org, date: date(one.at) });
       default:
@@ -314,7 +330,7 @@ export function BillingAccountCard({
   function alertWords(one: Said): string | null {
     switch (one.kind) {
       case 'keep403':
-        return one.leaver
+        return one.leaverAsked
           ? t('planAndBilling.account.said.keep403Leaver', { organisation: one.org })
           : t('planAndBilling.account.said.keep403Payer', { organisation: one.org });
       case 'keep409Kept':
@@ -572,10 +588,12 @@ function Question({
         title={t('planAndBilling.account.leaveTitle', { organisation: org.name })}
         line={
           refusal ??
-          t('planAndBilling.account.leaveLine', {
-            organisation: org.name,
-            date: leaving.renews == null ? '' : date(leaving.renews),
-          })
+          (leaving.plan === 'free' || leaving.renews == null
+            ? t('planAndBilling.account.leaveLineNow', { organisation: org.name })
+            : t('planAndBilling.account.leaveLine', {
+                organisation: org.name,
+                date: date(leaving.renews),
+              }))
         }
         keep={keep ?? t('planAndBilling.account.keep')}
         go={
@@ -584,6 +602,7 @@ function Question({
             : undefined
         }
         red={false}
+        fits
         busy={busy ? t('planAndBilling.account.taking') : undefined}
         onKeep={onKeep}
         onGo={onGo}
@@ -624,6 +643,7 @@ function Question({
         refusal == null ? t('planAndBilling.account.addGo', { organisation: org.name }) : undefined
       }
       red={false}
+      fits
       titleFirst={refusal == null}
       busy={busy ? t('planAndBilling.account.adding') : undefined}
       onKeep={onKeep}

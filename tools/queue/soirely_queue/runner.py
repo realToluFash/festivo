@@ -13,7 +13,7 @@ import sys
 import threading
 import time
 
-from . import (background, checkout, drawing, harness, leftovers, local, machine, permissions,
+from . import (background, checkout, desktop, drawing, harness, leftovers, local, machine, permissions,
                review,
                roles, runlog, runtimes, sessions, shared, store, sync, update)
 from .runtimes import codex
@@ -280,7 +280,7 @@ def tick(db, home, platform, sq, python, now, dry_run, say, remote, config, read
     else:
         view, mine, elsewhere, skip = None, set(), {}, set()
     if not dry_run:
-        local.wake_docker(db, now, say)
+        desktop.wake_docker(db, now, say)
     phases.mark("update and lease")
     minute = int(now // 60)
     # A dry run previews every ready role, started or not, whatever the minute.
@@ -306,6 +306,11 @@ def tick(db, home, platform, sq, python, now, dry_run, say, remote, config, read
                 break
     if not dry_run and not held and "ux" in mine and "ux" in started(db):
         drawing.tick(db, home, config, ready["ux"], platform, now, say)
+    if not dry_run:
+        # Last, because a wedged Docker holds the probe for a minute.
+        phases.mark("roles")
+        desktop.probe_docker(db, now, say)
+        phases.mark("docker probe")
     return None
 
 
@@ -617,17 +622,18 @@ def told_stories(db, role):
     return set((store.get_meta(db, f"artifact:{role}") or {}).get("told") or ())
 
 
-def end_run(scratch, session, stop=leftovers.stop_run):
+def end_run(scratch, session, stop=leftovers.stop_run, close=leftovers.close):
     """Whatever way a run ends: every process its session started is stopped, and its
     scratch and task-output folders go."""
     stop(scratch)
     shutil.rmtree(scratch, ignore_errors=True)
+    close(scratch)
     for folder in leftovers.task_folders(session) if session else []:
         shutil.rmtree(folder, ignore_errors=True)
 
 
 def stop_leftovers(db, home, platform, say, find=leftovers.ended, stop=leftovers.stop,
-                   big=leftovers.oversized):
+                   big=leftovers.oversized, prune=leftovers.prune):
     """The tick's net under `end_run`: a process still up from an ended run is named and
     stopped, and the owner told once for it, as for a task output past its limit."""
     for path, size in big():
@@ -643,6 +649,7 @@ def stop_leftovers(db, home, platform, say, find=leftovers.ended, stop=leftovers
             platform.notify("Soirely: a worker left a process running", said)
     if left:
         stop([each["pid"] for each in left])
+    prune(home)
 
 
 def in_background(db, platform, name, entry, values, folder, text, cwd, ids, allowed, denied,
@@ -656,7 +663,7 @@ def in_background(db, platform, name, entry, values, folder, text, cwd, ids, all
     entry["session"] = None
     result, code, why, _ = run_background(
         values, folder, f"{name} item {entry['item']}", text, cwd,
-        lambda: settled(db, ids, name), allowed, denied, extra={"SQ_RUN_DIR": str(scratch)},
+        lambda: settled(db, ids, name), allowed, denied, extra=leftovers.run_env(scratch),
         on_start=begun, daemon=getattr(platform, "claude_daemon", None))
     if why not in ("ended", "settled"):
         entry["stopped"] = why
@@ -691,7 +698,7 @@ def in_codex(db, home, name, entry, values, folder, text, cwd, ids, scratch, run
     `(result, exit status, the commands that were ended)`."""
     argv, env = codex.command(values, folder, cwd, scratch,
                               filter(None, [home, git_folder(cwd)]))
-    env["SQ_RUN_DIR"] = str(scratch)
+    env.update(leftovers.run_env(scratch))
     codex.install_rules(folder, home / "sq" / "sq")
     entry["session"] = None
     sessions.begin(db, name, entry)
@@ -776,7 +783,7 @@ def worker(db, home, platform, name, item_id, run_claude=run_until_done, load=ma
         else:
             argv, env = command(values, folder, allowed, denied, entry["session"])
             sessions.begin(db, name, entry)
-            env["SQ_RUN_DIR"] = str(scratch)
+            env.update(leftovers.run_env(scratch))
             code, stdout, stderr, ended = run_claude(argv, text, cwd, env,
                                                      lambda: settled(db, ids, name))
             every = results(stdout)

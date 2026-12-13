@@ -1,4 +1,4 @@
-import { type ListedEvent } from '@soirely/api-client';
+import { type CalendarConsultation, type ListedEvent } from '@soirely/api-client';
 import {
   CALENDAR_SHOWS,
   type CalendarShow,
@@ -39,7 +39,9 @@ import { can, useSession } from '../../../session.ts';
 import { EventsFirstRun } from '../../../components/EventsList.tsx';
 
 type Load =
-  { kind: 'loading' } | { kind: 'failed' } | { kind: 'loaded'; events: ListedEvent[]; at: Date };
+  | { kind: 'loading' }
+  | { kind: 'failed' }
+  | { kind: 'loaded'; events: ListedEvent[]; consultations: CalendarConsultation[]; at: Date };
 
 /** The Calendar at a desk in A · Weeks as lanes, as the design demo's /demo/calendar draws it (sc-30413). */
 export function Calendar() {
@@ -111,8 +113,11 @@ function CalendarOf({
   useEffect(() => {
     let current = true;
 
-    watch(api.allEvents(organisationId)).then(
-      (events) => current && setLoad({ kind: 'loaded', events, at: serverClock.now() }),
+    watch(
+      Promise.all([api.allEvents(organisationId), api.calendarConsultations(organisationId)]),
+    ).then(
+      ([events, consultations]) =>
+        current && setLoad({ kind: 'loaded', events, consultations, at: serverClock.now() }),
       (error: unknown) =>
         current &&
         setLoad((was) =>
@@ -132,6 +137,7 @@ function CalendarOf({
         : [],
     [load, now],
   );
+  const consultations = useMemo(() => (load.kind === 'loaded' ? load.consultations : []), [load]);
   const frame = useMemo<CalendarFrame>(() => ({ now, today, zone, linkOf }), [now, today, zone]);
   const needs = useMemo(() => needsLens(t, frame, locale), [t, frame, locale]);
   const source = useMemo<FeedSource>(
@@ -157,7 +163,7 @@ function CalendarOf({
             {refreshing && <Refreshing />}
           </CalendarTop>
           {desk.said}
-          {load.kind === 'loaded' && events.length === 0 ? (
+          {load.kind === 'loaded' && events.length === 0 && consultations.length === 0 ? (
             <div className="cal-first">
               <EventsFirstRun create={creates ? '/app/events/new' : undefined} />
             </div>
@@ -174,7 +180,7 @@ function CalendarOf({
                 events: t('calendar.showEvents'),
                 needs: t('calendar.showNeedsYou'),
               }}
-              daysFor={(shown, show) => calendarDays(shown, show, now)}
+              daysFor={(shown, show) => calendarDays(shown, show, now, consultations)}
               lensOf={(show: CalendarShow) => (show === 'needs' ? needs : null)}
               held={covered}
               locale={locale}
@@ -210,8 +216,11 @@ function calEvent(event: ListedEvent, phase: EventPhase): CalEvent {
   };
 }
 
-/** An event opens its page; a milestone its action's link, or else its event's All dates. */
+/** An event opens its page; a milestone its action's link, or else its event's All dates; a consultation its enquiry. */
 function linkOf(item: Item): string {
+  if (item.kind === 'consultation')
+    return `/app/enquiries/${encodeURIComponent(item.consultation.enquiryId)}`;
+
   const page = `/app/events/${encodeURIComponent(item.event.id)}`;
 
   return item.kind === 'event' ? page : (item.milestone.action?.link ?? `${page}/dates`);

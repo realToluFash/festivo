@@ -13,6 +13,8 @@ import {
   uprightOf,
   uprightOrder,
   viewsA11y,
+  viewsFor,
+  viewWithout,
 } from './serviceUprightLayout.ts';
 
 const room = { line: false, started: true, hasPlan: true, manage: true, open: false };
@@ -222,5 +224,27 @@ describe('the views as a screen reader hears them', () => {
   it('is told the layout by the room', () => {
     const screen = readFileSync(join(__dirname, 'ServiceRoomScreen.tsx'), 'utf8');
     expect(screen).toMatch(/<ViewButtons(?:(?!\/>)[\s\S])*upright={upright}/);
+  });
+});
+
+describe('the views without service.manage', () => {
+  it('offers How it’s going to service.manage alone', () => {
+    expect(viewsFor(true)).toEqual(['going', 'plan', 'list']);
+    expect(viewsFor(false)).toEqual(['plan', 'list']);
+  });
+
+  it('leaves How it’s going for Plan, or List with no floor plan', () => {
+    expect(viewWithout('going', true)).toBe('plan');
+    expect(viewWithout('going', false)).toBe('list');
+    expect(viewWithout('list', true)).toBe('list');
+  });
+
+  it('opens noManage on Plan', () => {
+    expect(roomSeed('noManage')).toMatchObject({ manage: false, view: 'plan' });
+  });
+
+  it('hands the room’s service.manage to its view buttons', () => {
+    const screen = readFileSync(join(__dirname, 'ServiceRoomScreen.tsx'), 'utf8');
+    expect(screen).toMatch(/<ViewButtons(?:(?!\/>)[\s\S])*manage={r\.manage}/);
   });
 });

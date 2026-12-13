@@ -6,16 +6,10 @@ import {
   type AgainstPlanQuote,
   type AgainstPlanLine,
 } from '@soirely/api-client';
-import { numberFormat } from '@soirely/domain';
+import { categoryUnpriced, numberFormat, quoteUnpriced, rowLine } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
-import { rowLine, wholeMoney } from './budgetArea.ts';
-
-export interface Pair {
-  label: string;
-  figure: string;
-  sub: string;
-}
+import { type Pair, budgetWords, wholeMoney } from './budgetArea.ts';
 
 export type Fact = { words: string; notKnown?: boolean };
 
@@ -210,7 +204,7 @@ function quoteRow(
     vendor: quote.vendor.name,
     planned: quote.coversNoCost ? null : quote.planned,
     notPriced: quote.notPriced,
-    unpriced: !quote.coversNoCost && quote.notPriced === quote.lines.length,
+    unpriced: quoteUnpriced(quote),
     figures: moneyFacts(t, quote, currency, locale).join(' · '),
     against: againstFacts(t, quote, currency, locale),
   };
@@ -223,13 +217,12 @@ export function categoryRows(
   locale: string,
 ): CategoryRow[] {
   return plan.categories.map((row: AgainstPlanCategory) => {
-    const costs = row.quotes.reduce((count, quote) => count + quote.lines.length, row.lines.length);
     const base = {
       category: row.category,
       name: t(`vendors.categories.${row.category}`),
       planned: row.planned,
       notPriced: row.notPriced,
-      unpriced: costs > 0 && row.notPriced === costs,
+      unpriced: categoryUnpriced(row),
       quotes: [] as QuoteRow[],
     };
     const [quote, ...others] = row.quotes;
@@ -269,7 +262,7 @@ export function planCost(
   named = false,
 ): PlanCost {
   const budgetLine = asLine(line);
-  const words = rowLine(t, budgetLine, locale);
+  const words = rowLine(budgetWords(t), budgetLine, locale);
 
   return {
     id: line.id,

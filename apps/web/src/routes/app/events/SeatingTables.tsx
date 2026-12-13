@@ -8,6 +8,7 @@ import {
   TABLE_DEFAULTS,
   TABLE_SHAPES,
   type TableShape,
+  ringsOnChair,
 } from '@soirely/api-client';
 import {
   CHAIR_RADIUS_CM,
@@ -62,11 +63,13 @@ import {
   ShapeTile,
 } from './SeatingParts.tsx';
 import { Overlaps, PositionFields } from './SeatingArrange.tsx';
-import { ColleagueNote, ColleagueOutline } from './SeatingPresence.tsx';
-import { sayChosen, useRings } from './seatingRings.ts';
+import { ColleagueNote, ColleagueOutline, StackPills } from './SeatingPresence.tsx';
+import { chairKey } from './seatingPills.ts';
+import { sayChosen, usePills, useRings } from './seatingRings.ts';
 import { placementOf } from './seatingItems.ts';
+import { isAssistants } from './seatAssist.ts';
 import { hasProposed, proposedAt } from './autoSeat.ts';
-import { textWidth } from './seatingCaption.ts';
+import { nameWidth } from './seatingCaption.ts';
 import { type ChairState, chairStateOf, freeAt, initialsOf, takenAt } from './seatingGuests.ts';
 import { NoteTag, NotesButton, namedWithNotes, useBrokenAt, useNotes } from './SeatingNotes.tsx';
 import { WheelchairGlyph } from './roomFeatureGlyphs.tsx';
@@ -423,6 +426,7 @@ export function TableDrawing({
   const section = sectionOf(plan, table);
   const room = picking ? freeAt(plan, table) : null;
   const rings = useRings(table.id);
+  const pills = usePills();
   const broken = useBrokenAt(table.id);
   const proposed = hasProposed(plan, table.id);
   const box = (pad: number, className: string, key: string) =>
@@ -444,6 +448,7 @@ export function TableDrawing({
   const out = s < CHAIRS_FROM_SCALE;
   const onTable = rings.filter((ring) => ring.chair == null || out);
   const seatRings: ReactNode[] = [];
+  const seatPills: ReactNode[] = [];
   const body = round ? (
     <circle
       className={out ? 'st-body is-out' : 'st-body'}
@@ -477,7 +482,7 @@ export function TableDrawing({
         chair.seat,
         table.unusableSeats.includes(chair.seat),
       );
-      const seated = rings.filter((ring) => ring.chair === chair.seat);
+      const seated = ringsOnChair(rings, chair.seat);
       const proposed = state === 'empty' ? proposedAt(plan, table.id, chair.seat) : null;
       const said =
         proposed == null
@@ -497,9 +502,18 @@ export function TableDrawing({
             ey={r}
             rotation={0}
             pad={2}
+            pill={pills == null}
           />,
         ),
       );
+      if (pills != null && seated.length > 0)
+        seatPills.push(
+          <StackPills
+            key={chair.seat}
+            rings={seated}
+            at={pills.get(chairKey(table.id, chair.seat))}
+          />,
+        );
 
       chairs.push(
         <g key={chair.seat}>
@@ -573,7 +587,11 @@ export function TableDrawing({
     taken: takenAt(plan, table.id),
     count: usableSeats(table),
   });
-  const name = proposed ? t('autoSeat.tableProposed', { name: named }) : named;
+  const name = proposed
+    ? t(isAssistants(plan.proposal) ? 'seatAssist.tableProposed' : 'autoSeat.tableProposed', {
+        name: named,
+      })
+    : named;
 
   return (
     <g
@@ -662,9 +680,12 @@ export function TableDrawing({
           ey={ey * s}
           rotation={table.rotation}
           pad={lit ? 10 : 2}
+          pill={pills == null}
         />
       ))}
       {seatRings}
+      {pills != null && <StackPills rings={onTable} at={pills.get(table.id)} />}
+      {seatPills}
       <NoteTag
         x={cx + Math.max(ex * s, 16) * 0.72}
         y={cy - Math.max(ey * s, 16) * 0.72 - 6}
@@ -727,11 +748,10 @@ export function FocusRing({
 }
 
 const BAR_WIDTH = 44;
-const NAME_FONT = '600 12px "Instrument Sans", sans-serif';
 
 /** A proposed table's name drawn off the table gets its own dashed amber outline on the wash (sc-4019). */
 function NameEdge({ x, y, name }: { x: number; y: number; name: string }) {
-  const w = textWidth(name, NAME_FONT, (shown) => Array.from(shown).length * 6.2) + 12;
+  const w = nameWidth(name) + 12;
 
   return (
     <rect

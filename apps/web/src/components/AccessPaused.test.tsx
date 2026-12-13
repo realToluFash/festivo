@@ -22,6 +22,7 @@ function paused(reason: PausedOrganisation['suspension']['reason']): PausedOrgan
     contactAddress,
     plan,
     subscription,
+    features: [],
     locale,
     suspension: {
       reason,

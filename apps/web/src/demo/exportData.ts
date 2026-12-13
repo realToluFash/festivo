@@ -44,6 +44,8 @@ export const EXPORT_WORDS = {
     'Each event’s cost lines: what each is, its category, basis, rate or amount, and note',
     'The organisation’s vendors: each one’s name, category, contact, email address, phone number, website, address and note, archived vendors too',
   ],
+  enquiries:
+    'Enquiries: each client’s name, phone number and email address, the event they have in mind, who it is assigned to, whether it is open, won or lost, and its notes',
   foot: 'One .zip: a JSON file of everything and a CSV file per table. Every date and time is in UTC, except a course’s served time, which is the event’s time of day. It leaves out your own account’s sign-in methods, sessions, two-factor and phones; calendar and room screen links; mutes and notification settings; notification deliveries; the assistant’s log; photos; each event’s change history; and the audit log, which Audit log exports.',
   export: 'Export all data',
   download: 'Download',
@@ -52,6 +54,11 @@ export const EXPORT_WORDS = {
   loading: 'Loading Export all data…',
   failed: 'We could not load Export all data.',
 } as const;
+
+/** Enquiries' row follows the vendors' only where the plan has Enquiries; a Free organisation keeps the ten (sc-31226). */
+export function archiveRows(plan: 'free' | 'enterprise'): readonly string[] {
+  return plan === 'free' ? EXPORT_WORDS.rows : [...EXPORT_WORDS.rows, EXPORT_WORDS.enquiries];
+}
 
 export type ExportStep = 'export' | 'download' | 'retry';
 

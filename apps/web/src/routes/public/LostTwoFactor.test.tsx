@@ -44,6 +44,10 @@ const WAITING = {
   codes: null,
 };
 
+const REFUSED_ID = '7c9e6679-7425-40de-944b-e07fa1b2c3d4';
+
+const referenceLine = () => document.querySelector('.support-reference-line');
+
 // Sign-in, the challenge, then this page: more than waitFor's default second under load.
 const THE_WAY_IN = { timeout: 3000 };
 
@@ -540,7 +544,8 @@ describe('getting back in without the authenticator', () => {
           { recovery: 'handle', state: { ...PROVING, supportAddress: 'support@soirely.com' } },
           201,
         ),
-      'POST /api/auth/two-factor/recovery/prove': () => problem('recovery_nobody_to_approve', 409),
+      'POST /api/auth/two-factor/recovery/prove': () =>
+        problem('recovery_nobody_to_approve', 409, { correlationId: REFUSED_ID }),
     });
     fireEvent.click(screen.getByRole('button', { name: 'Send the codes' }));
     await screen.findByRole('heading', { level: 1, name: 'Enter both codes' });
@@ -553,6 +558,50 @@ describe('getting back in without the authenticator', () => {
     ).toBeDefined();
     expect(screen.getByRole('link', { name: 'Email support@soirely.com' })).toBeDefined();
     expect(sessionStorage.getItem('soirely.twoFactorRecovery')).toBeNull();
+    expect(referenceLine()?.textContent).toBe('Reference A1B2-C3D4');
+  });
+
+  it('quotes the refused send’s reference, which Copy reference copies and says Copied (sc-138902)', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    await atTheStart({
+      'POST /api/auth/two-factor/recovery': () =>
+        problem('recovery_nobody_to_approve', 409, { correlationId: REFUSED_ID }),
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send the codes' }));
+
+    await screen.findByRole('heading', { level: 1, name: 'Contact Soirely support' });
+    expect(referenceLine()?.textContent).toBe('Reference A1B2-C3D4');
+    fireEvent.click(screen.getByRole('button', { name: 'Copy reference' }));
+
+    expect(await screen.findByRole('button', { name: 'Copied' })).toBeDefined();
+    expect(writeText).toHaveBeenCalledWith('A1B2-C3D4');
+    expect(screen.getByRole('status').textContent).toBe('Copied');
+    expect(screen.getByRole('link', { name: 'Email support@soirely.com' })).toBeDefined();
+    Reflect.deleteProperty(navigator, 'clipboard');
+  });
+
+  it('shows no reference for a refused send that carries no id', async () => {
+    await atTheStart({
+      'POST /api/auth/two-factor/recovery': () => problem('recovery_nobody_to_approve', 409),
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send the codes' }));
+
+    await screen.findByRole('heading', { level: 1, name: 'Contact Soirely support' });
+    expect(referenceLine()).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Copy reference' })).toBeNull();
+  });
+
+  it('shows no reference when the page opens on nobody to confirm, as nothing was refused', async () => {
+    await atTheStart({
+      'POST /api/auth/two-factor/recovery/opening': () =>
+        json({ ...OPENING, nobody: true }, 200, { 'X-Correlation-Id': REFUSED_ID }),
+    });
+
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Contact Soirely support' }),
+    ).toBeDefined();
+    expect(referenceLine()).toBeNull();
   });
 
   it('says nobody is left to answer a waiting request, which stays open, and names nobody', async () => {

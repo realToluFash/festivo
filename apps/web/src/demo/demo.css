@@ -208,7 +208,10 @@
   gap: var(--spaceXl);
 }
 
+/* Centred in its box as the product's .auth-footer-link is, so at 44 high the words stay on the language button's line (sc-150305). */
 .demo-page-links .demo-link {
+  display: inline-flex;
+  align-items: center;
   min-height: var(--space3xl);
   font: var(--typeSmall);
   color: var(--colorInkSecondary);
@@ -919,4 +922,40 @@
   display: inline-block;
   margin-inline-start: var(--spaceXs);
   vertical-align: -1px;
+}
+
+/* sc-138902: the reference a refusal that sends you to Soirely support carries, under its words. The eight characters never break. */
+.demo-reference {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.demo-reference-line {
+  margin: 0;
+  font: var(--typeBody);
+}
+
+.demo-reference-label {
+  color: var(--colorInkSecondary);
+}
+
+.demo-reference-code {
+  color: var(--colorInk);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.demo-reference-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spaceXs);
+}
+
+.demo-claim-refused {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceSm);
 }

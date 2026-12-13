@@ -29,21 +29,52 @@ export function minorDigits(currency: string): number {
 
 const escaped = (mark: string): string => mark.replace(/[.]/gu, '\\.');
 
-/** A typed money amount as the API takes it ("4500.00"), or null: a grouping mark only between groups of three, and never more decimals than the currency's minor unit. */
-export function readAmount(
-  typed: string,
-  language: MoneyLanguage,
-  currency: string,
-): string | null {
-  const plain = typed.trim().replace(/[\u00a0\u202f]/gu, ' ');
+/** The whole and fraction digits of a figure in the language's own format: a grouping mark only between groups of three. */
+function ownFormat(plain: string, language: MoneyLanguage): [string, string] | null {
   const { group, decimal } = MARKS[language];
   const found = new RegExp(
     `^(\\d{1,3}(?:${escaped(group)}\\d{3})+|\\d+)(?:${escaped(decimal)}(\\d+))?$`,
     'u',
   ).exec(plain);
+
+  return found == null ? null : [(found[1] ?? '').split(group).join(''), found[2] ?? ''];
+}
+
+/** sc-93's 9 Dec rule: the other of "." and "," read once as the decimal mark, never where it could be a thousands mark. */
+function otherMark(plain: string, language: MoneyLanguage): [string, string] | null {
+  const other = MARKS[language].decimal === ',' ? '.' : ',';
+  const grouped = language === 'fr' ? '\\d{1,3}(?: \\d{3})+|' : '';
+  const found = new RegExp(`^(${grouped}\\d+)${escaped(other)}(\\d+)$`, 'u').exec(plain);
   if (found == null) return null;
-  const whole = (found[1] ?? '').split(group).join('');
+  const whole = (found[1] ?? '').split(' ').join('');
   const fraction = found[2] ?? '';
+
+  return fraction.length === 3 && whole.length <= 3 ? null : [whole, fraction];
+}
+
+type Figure = { whole: string; fraction: string };
+
+const plainOf = (typed: string): string => typed.trim().replace(/[\u00a0\u202f]/gu, ' ');
+
+const figureOf = (found: [string, string] | null): Figure | null =>
+  found == null ? null : { whole: found[0], fraction: found[1] };
+
+/** The whole and fraction digits a person typed: the language's own format first, then the other decimal mark. */
+export function readFigure(typed: string, language: MoneyLanguage): Figure | null {
+  const plain = plainOf(typed);
+
+  return figureOf(ownFormat(plain, language) ?? otherMark(plain, language));
+}
+
+/** A typed money amount as the API takes it ("4500.00"), or null: never more decimals than the currency's minor unit. */
+export function readAmount(
+  typed: string,
+  language: MoneyLanguage,
+  currency: string,
+): string | null {
+  const found = readFigure(typed, language);
+  if (found == null) return null;
+  const { whole, fraction } = found;
   const digits = minorDigits(currency);
   if (fraction.length > digits || whole.length > 15) return null;
 

@@ -15,7 +15,7 @@ appId: host.exp.Exponent
         id: 'calendar.next'
     commands:
       - tapOn:
-          text: 'Calendar'
+          text: '{{t:todayScreen.tab.calendar}}'
           index: 0
 - extendedWaitUntil:
     visible:

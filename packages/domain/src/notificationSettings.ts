@@ -11,12 +11,13 @@ export interface SettingRow {
 
 export type SettingChannel = 'push' | 'email';
 
-/** Event changes sits right after Event day, since a change near the start goes as Event day (sc-3980 Design). */
+/** Event changes sits right after Event day, since a change near the start goes as Event day (sc-3980 Design); Enquiries follows it (sc-31228). */
 export const NOTIFICATION_CATEGORY_ORDER = [
   'guest_replies',
   'messages',
   'event_day',
   'event_changes',
+  'enquiries',
   'money',
   'account_security',
 ] as const;

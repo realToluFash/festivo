@@ -19,6 +19,8 @@ import {
   STOP_CONSEQUENCE,
 } from './MembersSample.ts';
 import { RecordRows, useCopied } from '../../components/RecordRows.tsx';
+import { SupportReference } from '../SupportReference.tsx';
+import { referenceOf } from '../supportReference.ts';
 import {
   Ask,
   type AskProps,
@@ -46,8 +48,8 @@ export interface OwnerClaim {
   pageAsk: 'withdraw' | 'stop' | null;
   askOnPage: (ask: 'withdraw' | 'stop' | null) => void;
   stop: () => void;
-  /** Become the owner, refused: the line under the card, said again at each press. */
-  refused: { refusal: ClaimRefusal; at: number } | null;
+  /** Become the owner, refused: the line under the card, said again at each press, and the refusal's id for its reference. */
+  refused: { refusal: ClaimRefusal; at: number; id: string | null } | null;
 }
 
 export interface ClaimStart {
@@ -55,6 +57,7 @@ export interface ClaimStart {
   withdrawing: boolean;
   stopping: boolean;
   refusal: ClaimRefusal | null;
+  refusalId: string | null;
 }
 
 /** Julien's claim to own Ire Events while its only owner is suspended: open it, prove the domain, or withdraw; or Ana's, which he may stop. */
@@ -65,7 +68,7 @@ export function useOwnerClaim(start: ClaimStart): OwnerClaim {
   const [check, setCheck] = useState<Check>('resting');
   const [pageAsk, setPageAsk] = useState<OwnerClaim['pageAsk']>(start.stopping ? 'stop' : null);
   const [refused, setRefused] = useState<OwnerClaim['refused']>(
-    start.refusal == null ? null : { refusal: start.refusal, at: 0 },
+    start.refusal == null ? null : { refusal: start.refusal, at: 0, id: start.refusalId },
   );
 
   useEffect(() => {
@@ -82,7 +85,7 @@ export function useOwnerClaim(start: ClaimStart): OwnerClaim {
     check,
     become: () => {
       if (start.refusal != null) {
-        setRefused({ refusal: start.refusal, at: Date.now() });
+        setRefused({ refusal: start.refusal, at: Date.now(), id: start.refusalId });
 
         return;
       }
@@ -237,7 +240,11 @@ export function ClaimUnderCard({
         />
       )}
       {owner.claim === 'unclaimed' && owner.refused != null && (
-        <Refused key={owner.refused.at} text={CLAIM_REFUSALS[owner.refused.refusal]} />
+        <Refused
+          key={owner.refused.at}
+          text={CLAIM_REFUSALS[owner.refused.refusal]}
+          reference={owner.refused.refusal === 'managed' ? referenceOf(owner.refused.id) : null}
+        />
       )}
       <Ask
         open={owner.pageAsk === 'withdraw'}
@@ -259,12 +266,14 @@ export function ClaimUnderCard({
   );
 }
 
-function Refused({ text }: { text: string }) {
+/** A managed domain sends the person to Soirely support, so its reference goes under it (sc-138902); the address refusal does not. */
+function Refused({ text, reference }: { text: string; reference: string | null }) {
   useReadOut(text);
 
   return (
     <View testID="ownerClaim.refused">
       <AlertLine text={text} />
+      <SupportReference reference={reference} testID="ownerClaim.reference" />
     </View>
   );
 }

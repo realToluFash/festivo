@@ -109,6 +109,8 @@ final readonly class FinalNumbers
     /**
      * @param Sheet  $sheet   the sheet with its names, whoever records it; a recorder without guests.manage keeps its rows with no name, only what each eats, so the next change is found person by person
      * @param ?Since $changes the copy's changes page, under the recorder's names rule
+     *
+     * @return KitchenCopy as kept: without anybody removed from the event since `$sheet` was read (sc-157623)
      */
     public function record(Event $event, array $sheet, User $by, bool $names, ?array $changes): KitchenCopy
     {
@@ -123,14 +125,18 @@ final readonly class FinalNumbers
             $held['changes'] = $changes;
         }
 
-        $copy = new KitchenCopy($event, $now, $by, $names, $held);
-        $final = $this->kitchenFinalNumbersRepository->findOneForEvent($event) ?? new KitchenFinalNumbers($event);
-        $final->setDiffersSince(null);
-        $this->entityManager->persist($final);
-        $this->entityManager->persist($copy);
-        $this->entityManager->flush();
+        return $this->entityManager->wrapInTransaction(function () use ($event, $now, $by, $names, $held): KitchenCopy {
+            $copy = new KitchenCopy($event, $now, $by, $names, $held);
+            $final = $this->kitchenFinalNumbersRepository->findOneForEvent($event) ?? new KitchenFinalNumbers($event);
+            $final->setDiffersSince(null);
+            $this->entityManager->persist($final);
+            $this->entityManager->persist($copy);
+            $this->entityManager->flush();
+            $this->kitchenCopyRepository->keepOnlyThoseOnTheEvent($copy);
+            $this->entityManager->refresh($copy);
 
-        return $copy;
+            return $copy;
+        });
     }
 
     /** @return Sheet the copy as given; names only when its recorder and this reader both hold guests.manage */

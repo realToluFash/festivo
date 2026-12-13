@@ -47,7 +47,7 @@ def pull(number=7, state="open", merged_at=None, updated="2026-10-18T21:00:00Z")
 def routes(extra=None):
     base = "repos/o/n"
     found = {
-        f"{base}/pulls?state=open&sort=updated&direction=desc&per_page=30": [pull()],
+        f"{base}/pulls?state=open&sort=updated&direction=desc&per_page=100": [pull()],
         f"{base}/pulls?state=closed&sort=updated&direction=desc&per_page=30": [
             pull(8, "closed", "2026-10-18T20:00:00Z"), pull(9, "closed")],
         f"{base}/pulls/7/reviews?per_page=100": [
@@ -350,3 +350,42 @@ class Deadline(unittest.TestCase):
         with mock.patch("subprocess.run", return_value=done) as ran:
             github.gh("api", "user")
         self.assertIsNone(ran.call_args.kwargs["timeout"])
+
+
+class EveryOpenPullRequest(unittest.TestCase):
+    def page(self, numbers, cursor=None, merged=None):
+        open_ = {"nodes": [{"number": n} for n in numbers],
+                 "pageInfo": {"hasNextPage": bool(cursor), "endCursor": cursor}}
+        repo = {"open": open_} if merged is None else \
+            {"open": open_, "merged": {"nodes": [{"number": n} for n in merged]}}
+        return json.dumps({"data": {"repository": repo}})
+
+    def test_graphql_reads_past_the_first_thirty_open(self):
+        answers = [self.page(range(1, 31), "c1", merged=[90]), self.page(range(31, 61), "c2"),
+                   self.page([61])]
+        with mock.patch("soirely_queue.github.gh", side_effect=answers) as gh, \
+                mock.patch("soirely_queue.github.slim", side_effect=lambda node: node):
+            found = [pr["number"] for pr in github.pull_requests("o", "n")]
+        self.assertEqual(found, [*range(1, 62), 90])
+        self.assertEqual([call.args[-1] for call in gh.call_args_list[1:]],
+                         ["after=c1", "after=c2"])
+
+    def test_one_page_of_open_asks_once(self):
+        with mock.patch("soirely_queue.github.gh",
+                        side_effect=[self.page([1, 2], merged=[])]) as gh, \
+                mock.patch("soirely_queue.github.slim", side_effect=lambda node: node):
+            github.pull_requests("o", "n")
+        self.assertEqual(gh.call_count, 1)
+
+    def test_rest_reads_every_page_of_open(self):
+        base = "repos/o/n/pulls?state=open&sort=updated&direction=desc&per_page=100"
+        first = [pull(n) for n in range(1, 101)]
+        known = {n: {"number": n, "updated_at": "2026-10-18T21:00:00Z", "head_sha": HEAD,
+                     "checks": "green", "mergeable": "mergeable", "main_sha": MAIN}
+                 for n in range(1, 102)}
+        fake = FakeGh(routes({base: first, base + "&page=2": [pull(101)],
+                              "repos/o/n/pulls?state=closed&sort=updated&direction=desc"
+                              "&per_page=30": []}))
+        with mock.patch("soirely_queue.github.gh", fake):
+            found = github.pull_requests("o", "n", known)
+        self.assertEqual(sorted(pr["number"] for pr in found), list(range(1, 102)))

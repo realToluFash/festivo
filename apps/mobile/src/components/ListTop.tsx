@@ -10,7 +10,7 @@ import { tokens } from '../theme/tokens.ts';
 import { Text, type TextHandle } from './Text.tsx';
 import { capsuleLabelMultiplier, useCapsuleLabels } from './CapsuleLabels.tsx';
 import { Title } from './Title.tsx';
-import { TOP_TITLE, topTitle } from './topTitle.ts';
+import { TOP_TITLE, TOP_TITLE_LINE, topTitle } from './topTitle.ts';
 import { TopPrimary, type TopPrimaryProps, usePrimaryLabel } from './TopPrimary.tsx';
 
 /** Events', the Calendar's and Settings' top as their demos draw it (sc-39471): on a phone the pill and the bell on a row of their own, then the title at 34 with what ends its row; on its side the bell ends that row. */
@@ -63,6 +63,7 @@ export function ListTop({
           size={TOP_TITLE}
           accessibilityRole="header"
           ref={titleRef}
+          line={TOP_TITLE_LINE}
           style={topTitle}
           onDrawn={onTitleDrawn}
         >

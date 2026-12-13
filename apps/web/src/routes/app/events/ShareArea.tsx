@@ -27,6 +27,7 @@ import { Head, Tag, TextAction } from '../../../components/SettingsParts.tsx';
 import { useDeskTop } from '../../../deskTop.ts';
 import { dateLocale } from '../../../i18n/index.ts';
 import { pageTitle, usePageTitle } from '../../../pageTitle.ts';
+import { useZoneCity } from '../../../zoneCities.ts';
 import { Loading } from './BudgetArea.tsx';
 import { AskInRow, BudgetRow, Rows } from './QuoteParts.tsx';
 import { budgetPath } from './quotesArea.ts';
@@ -44,7 +45,6 @@ import {
   shareUrl,
   titleInSentence,
   titleOf,
-  zoneCity,
 } from './shareArea.ts';
 import { MovedHere } from './MovedHere.tsx';
 import '../../../components/SettingsParts.css';
@@ -390,12 +390,14 @@ function Field({
   id,
   label,
   help,
+  helpLang,
   error,
   children,
 }: {
   id: string;
   label: string;
   help?: string;
+  helpLang?: string | undefined;
   error?: string | undefined;
   children: ReactNode;
 }) {
@@ -406,7 +408,7 @@ function Field({
       </label>
       <div className={error == null ? 'desk-box' : 'desk-box is-wrong'}>{children}</div>
       {help != null && (
-        <p id={`${id}-help`} className="desk-help">
+        <p id={`${id}-help`} className="desk-help" lang={helpLang}>
           {help}
         </p>
       )}
@@ -446,6 +448,7 @@ function CreateForm({
   onCreate: (event: FormEvent) => void;
 }) {
   const { t } = useTranslation();
+  const zone = useZoneCity(links.timeZone);
   const at = (field: string) => `${id}-${field}`;
 
   return (
@@ -520,7 +523,8 @@ function CreateForm({
       <Field
         id={at('ends')}
         label={t('shareLinks.endsOn')}
-        help={t('shareLinks.endsOnHelp', { zone: zoneCity(links.timeZone) })}
+        help={zone.t('shareLinks.endsOnHelp', { zone: zone.city })}
+        helpLang={zone.lang}
         error={problems.endsOn}
       >
         <input

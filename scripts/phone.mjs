@@ -199,10 +199,14 @@ async function main() {
     console.log(`    ${line}`);
 
   step('Metro, until Ctrl-C');
-  run('npx', ['expo', 'start', '--lan', '--port', String(config.ports.METRO_PORT), '--clear'], {
-    cwd: join(ROOT, 'apps/mobile'),
-    env: config.expo,
-  });
+  run(
+    'npx',
+    ['expo', 'start', '--go', '--lan', '--port', String(config.ports.METRO_PORT), '--clear'],
+    {
+      cwd: join(ROOT, 'apps/mobile'),
+      env: config.expo,
+    },
+  );
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

@@ -1,0 +1,24 @@
+# sc-87600 (tablet on its side, ${ORIENT} = landscape; upright has no sidebar): Today loaded, then its events refused (500) and the app brought back: failed with the sidebar keeping its list; then each events read held 15 s, two in a row so about 30 s (under the app's 20 s no-answer limit): loading with the list kept. Needs ${QA_API_URL} to be `node scripts/qa-slow-proxy.mjs --target <api url> --path '^/api/orgs/[^/]+/events$' --delay 0` and ${METRO_URL}, ${ORIENT}; the check switches the proxy itself.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript: { file: sc87600/mode.js, env: { MODE: 'off' } }
+---
+- setOrientation: ${ORIENT}
+- runScript: { file: sc87600/mode.js, env: { MODE: 'off' } }
+- openLink: ${METRO_URL}/--/
+- extendedWaitUntil: { visible: '{{t:todayScreen.thisWeek}}', timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: loaded
+- runScript: { file: sc87600/mode.js, env: { MODE: 'status:500' } }
+- runFlow: sc87600/away.yaml
+- extendedWaitUntil: { visible: '{{t:eventsScreen.failedLoad}}', timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: '{{t:todayScreen.yourEvents}}'
+- takeScreenshot: failed-kept
+- runScript: { file: sc87600/mode.js, env: { MODE: 'delay:15000' } }
+- tapOn: { id: 'today.retry' }
+- extendedWaitUntil: { visible: '{{t:pending.loading}}', timeout: 10000 }
+- assertVisible: '{{t:todayScreen.yourEvents}}'
+- takeScreenshot: loading-kept
+- extendedWaitUntil: { visible: '{{t:todayScreen.thisWeek}}', timeout: 75000 }
+- runScript: { file: sc87600/mode.js, env: { MODE: 'off' } }

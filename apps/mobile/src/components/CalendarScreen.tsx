@@ -1,4 +1,4 @@
-import type { ListedEvent } from '@soirely/api-client';
+import type { CalendarConsultation, ListedEvent } from '@soirely/api-client';
 import {
   type CalendarShow,
   calendarDays,
@@ -36,13 +36,20 @@ import { useUnderTabs } from './underTabs.ts';
 import { LIST_EDGES } from './listFrame.ts';
 
 type Load =
-  { kind: 'loading' } | { kind: 'failed' } | { kind: 'loaded'; events: ListedEvent[]; at: Date };
+  | { kind: 'loading' }
+  | { kind: 'failed' }
+  | { kind: 'loaded'; events: ListedEvent[]; consultations: CalendarConsultation[]; at: Date };
 
 function readerZone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone;
 }
 
 function openItem(item: Item) {
+  if (item.kind === 'consultation') {
+    router.push(`/enquiries/${encodeURIComponent(item.consultation.enquiryId)}`);
+    return;
+  }
+
   const id = encodeURIComponent(item.event.id);
   const href: Href = item.kind === 'event' ? `/events/${id}` : `/events/${id}/dates`;
 
@@ -169,8 +176,11 @@ function CalendarOf({
   useEffect(() => {
     let live = true;
 
-    watch(api.allEvents(organisationId)).then(
-      (events) => live && setLoad({ kind: 'loaded', events, at: serverClock.now() }),
+    watch(
+      Promise.all([api.allEvents(organisationId), api.calendarConsultations(organisationId)]),
+    ).then(
+      ([events, consultations]) =>
+        live && setLoad({ kind: 'loaded', events, consultations, at: serverClock.now() }),
       (error: unknown) => live && setLoad((was) => afterFailedLoad(was, error, { kind: 'failed' })),
     );
 
@@ -202,8 +212,9 @@ function CalendarOf({
     [t],
   );
   const daysOf = useCallback(
-    (events: readonly CalEvent[], show: CalendarShow) => calendarDays(events, show, now),
-    [now],
+    (events: readonly CalEvent[], show: CalendarShow) =>
+      calendarDays(events, show, now, load.kind === 'loaded' ? load.consultations : []),
+    [now, load],
   );
   const needs = useMemo(() => needsParts(t, zone, now), [t, zone, now]);
   const partsOf = useCallback(

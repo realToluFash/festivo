@@ -270,12 +270,14 @@ export function AskInRow({
   return (
     <div className="bt-ask" role="group" aria-label={question}>
       <p>{question}</p>
-      <button ref={first} type="button" className="desk-text" onClick={onKeep}>
-        {t('quotes.keep')}
-      </button>
-      <button ref={again} type="button" className="desk-text is-red" onClick={onGo}>
-        {go ?? t('budget.remove')}
-      </button>
+      <span className="bt-ask-acts">
+        <button ref={first} type="button" className="desk-text" onClick={onKeep}>
+          {t('quotes.keep')}
+        </button>
+        <button ref={again} type="button" className="desk-text is-red" onClick={onGo}>
+          {go ?? t('budget.remove')}
+        </button>
+      </span>
       {problem != null && (
         <p className="desk-error bt-ask-problem" role="alert">
           <Glyph name="alert" size={15} weight={2.2} />

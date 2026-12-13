@@ -12,6 +12,7 @@ use App\Domain\Billing\Catalogue\Model\NonPayment;
 use App\Domain\Billing\Catalogue\Model\PlanCatalogue;
 use App\Domain\Billing\Catalogue\Model\PlanTerms;
 use App\Domain\Billing\Catalogue\Model\Price;
+use App\Domain\Billing\Catalogue\Model\TrialTerms;
 use App\Domain\Billing\Catalogue\Model\UnitCosts;
 use App\Domain\Organisation\Regions;
 use App\Enum\CatalogueLimit;
@@ -59,6 +60,7 @@ final readonly class CatalogueParser
             $terms['sms_per_segment'],
             $terms['whatsapp'],
             Vec\map($terms['packs'] ?? [], static fn (array $pack): CreditPack => new CreditPack($pack['credits'], $pack['prices'])),
+            $terms['support_approval_above'] ?? null,
         );
     }
 
@@ -71,6 +73,11 @@ final readonly class CatalogueParser
             CataloguePart::Plans => self::planTerms($terms),
             CataloguePart::UnitCosts => self::unitCostTerms($terms),
         };
+    }
+
+    public static function isAssignedCountry(string $code): bool
+    {
+        return Regions::isCountry($code) && !Iter\contains(self::NOT_ASSIGNED, $code);
     }
 
     /** @return array<string, PlanTerms> */
@@ -92,6 +99,13 @@ final readonly class CatalogueParser
                 'non_payment' => Type\optional(Type\shape([
                     'retry_days' => Type\positive_int(),
                     'read_only_days' => Type\positive_int(),
+                ])),
+                'support_override_days' => Type\optional(Type\positive_int()),
+                'trial' => Type\optional(Type\shape([
+                    'days' => Type\positive_int(),
+                    'per_organisation' => Type\positive_int(),
+                    'extensions' => Type\uint(),
+                    'extension_days' => Type\positive_int(),
                 ])),
             ]))->coerce($terms);
         } catch (CoercionException $e) {
@@ -127,6 +141,14 @@ final readonly class CatalogueParser
                 }
             }
 
+            foreach ($plan['features'] as $feature) {
+                $required = $feature->requires();
+
+                if (null !== $required && !Iter\contains($plan['features'], $required)) {
+                    throw new CatalogueRefused(Str\format('The %s plan has %s without %s.', $key, $feature->value, $required->value));
+                }
+            }
+
             self::billedIn('The ' . $key . ' plan', 'every plan', Vec\map(Vec\keys($plan['prices']), static fn (int|string $code): string => (string) $code));
 
             $read[$key] = new PlanTerms(
@@ -140,13 +162,15 @@ final readonly class CatalogueParser
                 Vec\values(Dict\unique_by($plan['features'], static fn (PlanFeature $feature): string => $feature->value)),
                 $plan['list_price_published'] ?? true,
                 null === ($plan['non_payment'] ?? null) ? null : new NonPayment($plan['non_payment']['retry_days'], $plan['non_payment']['read_only_days']),
+                $plan['support_override_days'] ?? null,
+                null === ($plan['trial'] ?? null) ? null : new TrialTerms($plan['trial']['days'], $plan['trial']['per_organisation'], $plan['trial']['extensions'], $plan['trial']['extension_days']),
             );
         }
 
         return $read;
     }
 
-    /** @return array{credit_price: array<string, int<0, max>>, provider_micro_dollars_per_credit: int<1, max>, email: int<0, max>, ai: array{model: non-empty-string, proposal: int<0, max>, question: int<0, max>}, sms_per_segment: array<string, int<0, max>>, whatsapp: array<string, array<string, int<0, max>>>, packs?: list<array{credits: int<1, max>, prices: array<string, int<1, max>>}>} */
+    /** @return array{credit_price: array<string, int<0, max>>, provider_micro_dollars_per_credit: int<1, max>, email: int<0, max>, ai: array{model: non-empty-string, proposal: int<0, max>, question: int<0, max>}, sms_per_segment: array<string, int<0, max>>, whatsapp: array<string, array<string, int<0, max>>>, packs?: list<array{credits: int<1, max>, prices: array<string, int<1, max>>}>, support_approval_above?: int<0, max>} */
     private static function unitCostTerms(mixed $terms): array
     {
         try {
@@ -165,6 +189,7 @@ final readonly class CatalogueParser
                     'credits' => Type\positive_int(),
                     'prices' => Type\dict(Type\string(), Type\positive_int()),
                 ]))),
+                'support_approval_above' => Type\optional(Type\uint()),
             ])->coerce($terms);
         } catch (CoercionException $e) {
             throw self::unreadable($e);
@@ -249,7 +274,7 @@ final readonly class CatalogueParser
     private static function countries(array $codes): void
     {
         foreach ($codes as $code) {
-            if (!Regions::isCountry((string) $code) || Iter\contains(self::NOT_ASSIGNED, (string) $code)) {
+            if (!self::isAssignedCountry((string) $code)) {
                 throw new CatalogueRefused(Str\format('"%s" is not an assigned ISO 3166-1 alpha-2 country code.', (string) $code));
             }
         }

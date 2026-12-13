@@ -1,4 +1,10 @@
-import type { FloorRead, GuestRequestRead } from '@soirely/domain';
+import {
+  type FloorRead,
+  type GuestRequestRead,
+  type SectionQueueRead,
+  withNewerQueues,
+  withSectionQueue,
+} from '@soirely/domain';
 
 export type ReadOutcome = 'apply' | 'keepRequests' | 'drop';
 
@@ -38,13 +44,22 @@ export function floorSeenOrder(set: (update: (was: FloorSeen) => FloorSeen) => v
       const floor = await fetch();
       const outcome = order.settle(mine);
       if (outcome !== 'drop')
-        set((was) =>
-          outcome === 'keepRequests' && was.kind === 'shown' && was.floor.requests != null
-            ? { kind: 'shown', floor: { ...floor, requests: was.floor.requests } }
-            : { kind: 'shown', floor },
-        );
+        set((was) => {
+          if (was.kind !== 'shown') return { kind: 'shown', floor };
+          const kept = withNewerQueues(floor, was.floor);
+
+          return outcome === 'keepRequests' && was.floor.requests != null
+            ? { kind: 'shown', floor: { ...kept, requests: was.floor.requests } }
+            : { kind: 'shown', floor: kept };
+        });
 
       return floor;
+    },
+    /** A lead's change to a section's queue, as the service topic announced it (sc-36033). */
+    queue: (queue: SectionQueueRead): void => {
+      set((was) =>
+        was.kind === 'shown' ? { ...was, floor: withSectionQueue(was.floor, queue) } : was,
+      );
     },
     wroteRequests: (requests: GuestRequestRead[]): void => {
       order.wroteRequests();

@@ -8,6 +8,8 @@ import { Text } from '../../components/Text.tsx';
 import { OWNER, type WaitsCheck } from '../messages/CheckWaits.ts';
 import { formatCount } from '../messages/MessagesSample.ts';
 import { WaitBlock } from '../messages/WaitBlock.tsx';
+import { onSendPress, refusalOf } from '../messages/SoirelyStop.ts';
+import { StopNotice, StopRefusalLine } from '../messages/SoirelyStopParts.tsx';
 import { LIVE, t } from './EventsWords.ts';
 import {
   type LiveAction,
@@ -20,6 +22,7 @@ import {
   reachedOf,
   reduceMakeLive,
 } from './MakeLive.ts';
+import { offerRemindersLine } from './MakeLiveReminders.ts';
 
 /** Make live's run: the answers come back after a beat, and `onLive` turns the page Live, with Host 1 when it was asked. */
 export function useMakeLive(
@@ -67,7 +70,7 @@ export function useMakeLive(
     send: () => {
       if (s.turn.at !== 'offer' || s.turn.sending) return;
       act({ type: 'send' });
-      answer({ type: 'sent' }, SENDING_MS);
+      if (onSendPress(s.soirelyStop) === 'carryOn') answer({ type: 'sent' }, SENDING_MS);
     },
   };
 }
@@ -100,6 +103,7 @@ function waitsView(reach: Reach, waiting: number): WaitsCheck {
 export function MakeLiveAsk({
   live,
   reach,
+  reminders,
   name,
   hosts,
   opener,
@@ -111,6 +115,7 @@ export function MakeLiveAsk({
 }: {
   live: MakeLive;
   reach: Reach;
+  reminders: number;
   name: string;
   hosts: readonly string[];
   opener: RefObject<ScreenReaderTarget | null>;
@@ -131,7 +136,12 @@ export function MakeLiveAsk({
     else onConfirm(typed);
   };
   const credits = alert?.credits;
+  const offer = alert?.turn === 'offer';
+  const remindersWords = offer && credits != null ? offerRemindersLine(credits, reminders) : null;
   const extra = [
+    offer && live.soirelyStop != null && (
+      <StopNotice key="stop" stop={live.soirelyStop} testID="event.makeLive.soirelyStop.notice" />
+    ),
     credits?.line != null && (
       <Text
         key="credits"
@@ -150,6 +160,25 @@ export function MakeLiveAsk({
         waits={OWNER}
         onWithout={() => {}}
         linesOnly
+      />
+    ),
+    remindersWords != null && (
+      <Text
+        key="reminders"
+        size={13.5}
+        weight="medium"
+        style={styles.small}
+        testID="event.makeLive.reminders"
+      >
+        {remindersWords}
+      </Text>
+    ),
+    offer && (live.soirelyStop?.refused ?? 0) > 0 && (
+      <StopRefusalLine
+        key="refused"
+        refusal={refusalOf('invitations')}
+        press={live.soirelyStop?.refused ?? 0}
+        testID="event.makeLive.soirelyStop.refused"
       />
     ),
   ].filter(Boolean);

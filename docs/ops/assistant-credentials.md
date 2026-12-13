@@ -2,7 +2,7 @@
 
 The runbook for the Anthropic key the assistant calls in production (sc-80876). The local
 and QA stacks and the test suite run `ASSISTANT_PROVIDER=scripted`, which calls nothing, and
-never hold a real key.
+never hold a real key. The one exception is the owner's test key, below.
 
 ## The account
 
@@ -20,17 +20,39 @@ never borrows production's.
 | ---------------------- | ------------ | ----------------- | ---------------------------------------------------- |
 | `ASSISTANT_API_KEY`    | owner        | owner             | the production secret store, and nowhere else        |
 | `ASSISTANT_PROVIDER`   | ops          | –                 | `anthropic` in `deploy/.env`                         |
-| `ASSISTANT_MODEL`      | ops          | –                 | `deploy/.env`, set explicitly: `claude-opus-5-5`     |
-| `ASSISTANT_EFFORT`     | ops          | –                 | `deploy/.env`, set explicitly: `medium`              |
 | `ASSISTANT_MAX_TOKENS` | ops          | –                 | `deploy/.env`, set explicitly: `16000`               |
 | `ASSISTANT_ENABLED`    | ops          | –                 | `deploy/.env`: `true`, or `false` if counsel says no |
 
-All six are listed in `deploy/env.example`. The owner hands the key to ops for the secret
+All four are listed in `deploy/env.example`. The owner hands the key to ops for the secret
 store. It never goes into the repository, an image, a web or app bundle, a log, a comment or
 a ticket; name it by variable only. With `ASSISTANT_ENABLED=false` or no key, the API answers
 `503 assistant_unavailable` and calls nothing.
 
 **The key was made on:** not yet. The owner writes the date here when it is.
+
+## The test key
+
+A second key, apart from production's, for sc-3986's evaluation run
+(`just assistant-eval <context>`) and nothing else (sc-5344, decided 9 Dec).
+
+- **Whose:** the owner's own Anthropic account, not the company organisation. It is not
+  production's key, and the DPA in sc-5344's AC does not attach to it. It moves to a workspace
+  of the company's once Soirely Ltd exists (sc-134204).
+- **Who reads it:** only the evaluation run, and only on invented fixtures, never guest data.
+- **Where it sits:** `~/.config/soirely/assistant-test.key` on the owner's machine, mode 600,
+  one line. sc-3986 owns the wiring and reads the file itself; the key is never `export`ed
+  in a shell, where `docker compose` would pass `ASSISTANT_API_KEY` on into a container. `just
+assistant-eval` reads the file and hands the key to the API container on standard input,
+  for that one command.
+- **Where it never goes:** any `.env`, compose file, image, CI secret, log, comment or ticket.
+  Every stack (local, QA, the demo) and every suite, CI included, stays
+  `ASSISTANT_PROVIDER=scripted` with no key. QA calls nothing.
+- **Spend:** drawn from the owner's API credit; the key's workspace has a monthly limit at or
+  below it. One evaluation run is one context's set of at least 10 questions.
+  Two caps can stop a run, and neither is retried. The workspace limit is recognised by its
+  message, "You have reached your specified workspace API usage limits"; the owner raises that
+  limit, then runs again. The organisation tier's cap refuses with `enforced_spend_limit_reached`;
+  a higher workspace limit does not clear it, only a higher tier does (see below).
 
 ## Rotating the key
 
@@ -90,7 +112,15 @@ processed under Anthropic's Data Processing Addendum, outside Nigeria; whether t
 under the NDPA 2023, ss. 41–43, is counsel's answer on sc-80876. If counsel says no,
 production keeps `ASSISTANT_ENABLED=false`.
 
+Zero data retention is enabled per organisation and is not inherited by a new one. When Soirely
+Ltd's organisation exists, the owner asks Anthropic sales for it, and checks the status under
+Console → Settings → Privacy Controls → Data retention before the gate on sc-5344 opens. It
+does not cover the Batch API, the Files API, message threads, code execution, Managed Agents,
+dynamic-filtering web tools or the Console's Workbench, so the assistant calls none of them
+with guest data, and nobody pastes a real guest list into the Workbench.
+
 Sources: <https://www.anthropic.com/legal/commercial-terms>,
+<https://platform.claude.com/docs/en/manage-claude/api-and-data-retention>,
 <https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-your-organizations-data>.
 
 ## Smoke test after the first deploy

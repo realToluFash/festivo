@@ -16,6 +16,7 @@ const TITLE: Record<ServiceStateName, string> = {
   giveTaken: 'Give to… · given first',
   offline: 'No connection',
   notStarted: 'Before service starts',
+  firstCourse: 'The first course · nothing earlier',
   noManage: 'Without service.manage',
   runOutAlert: 'Chicken has run out',
   runOutPanel: 'Run out · the choice panel',

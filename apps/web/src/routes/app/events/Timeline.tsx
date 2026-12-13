@@ -41,6 +41,8 @@ const FAILED: Load = { kind: 'failed' };
 export interface Beside {
   reloads: number;
   underBand: boolean;
+  /** Hands the read to the event's watch, so the dates answering after a press reload no other screen under the band (sc-146314). */
+  read: <T>(read: Promise<T>) => Promise<T>;
 }
 
 const OWNER_WORD: Record<MilestoneOwner, string> = {
@@ -61,7 +63,7 @@ const OWNER_GLYPH: Record<MilestoneOwner, GlyphName> = {
   automatic: 'refresh',
 };
 
-/** Read again when the event's status moves, so a Call off or End now shows its dates without a reload; judged by a clock no older than the read, so a date it stamped is never still ahead. */
+/** Read again when the event's status, name or dates move, so a Call off, End now or a save on Details shows its dates without a reload (sc-150317); judged by a clock no older than the read, so a date it stamped is never still ahead. */
 export interface TimelineRead {
   load: Load;
   now: Date;
@@ -72,7 +74,7 @@ export interface TimelineRead {
 /** One read of the dates, told apart by what starts it; `kept` holds only while the read that never reached Soirely is the one out or last finished, so a read still out shows what it loaded whatever the band does. */
 interface Read {
   eventId: string;
-  status: OrganisationEvent['status'];
+  dates: string;
   attempt: number;
   reloads: number;
 }
@@ -80,18 +82,25 @@ interface Read {
 function sameRead(a: Read, b: Read): boolean {
   return (
     a.eventId === b.eventId &&
-    a.status === b.status &&
+    a.dates === b.dates &&
     a.attempt === b.attempt &&
     a.reloads === b.reloads
   );
 }
 
+/** What the server's dates are worked out from: a save of anything else, a venue or the hosts, reads nothing again. */
+function datesOf({ status, name, startsAt, endsAt, timeZone, replyBy }: OrganisationEvent): string {
+  return JSON.stringify([status, name, startsAt, endsAt, timeZone, replyBy ?? null]);
+}
+
 export function useTimeline(
-  { id: eventId, status }: OrganisationEvent,
+  event: OrganisationEvent,
   heading: RefObject<HTMLHeadingElement | null>,
   now: Date,
-  { reloads, underBand }: Beside,
+  { reloads, underBand, read: beside }: Beside,
 ): TimelineRead {
+  const eventId = event.id;
+  const dates = datesOf(event);
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const [unreached, setUnreached] = useState<Read | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -99,9 +108,9 @@ export function useTimeline(
 
   useEffect(() => {
     let current = true;
-    const read: Read = { eventId, status, attempt, reloads };
+    const read: Read = { eventId, dates, attempt, reloads };
 
-    api.eventTimeline(eventId).then(
+    beside(api.eventTimeline(eventId)).then(
       (timeline) => {
         if (!current) return;
         setLoad({ kind: 'loaded', timeline, at: serverClock.now() });
@@ -116,9 +125,9 @@ export function useTimeline(
     return () => {
       current = false;
     };
-  }, [eventId, status, attempt, reloads]);
+  }, [beside, eventId, dates, attempt, reloads]);
 
-  const kept = unreached != null && sameRead(unreached, { eventId, status, attempt, reloads });
+  const kept = unreached != null && sameRead(unreached, { eventId, dates, attempt, reloads });
   const shown = shownBeside(load, kept, underBand, FAILED);
 
   return {

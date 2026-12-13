@@ -48,12 +48,14 @@ const entry = (over: Partial<StaffEntry> = {}): StaffEntry => ({
   linkText: null,
   linkVia: null,
   linkTextNotDeliveredAt: null,
+  linkTextNotDeliveredReason: null,
   textsStopped: false,
   briefing: 'none',
   briefingCopy: null,
   contactsErased: false,
   notice: null,
   inApp: false,
+  noticeReach: 'none',
   ...over,
 });
 

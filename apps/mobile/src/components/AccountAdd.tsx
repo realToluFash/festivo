@@ -47,6 +47,7 @@ export function AddScreen({
   const [errorOn, setErrorOn] = useState<'country' | 'number'>('number');
   const [discarding, setDiscarding] = useState(false);
   const [sending, setSending] = useState(false);
+  const [pressed, setPressed] = useState(false);
   const changed = typed.trim() !== '';
   const leaves = useLeaveAsk(open && changed && !sending, () => setDiscarding(true), onClose);
 
@@ -61,7 +62,7 @@ export function AddScreen({
     return phoneProblemMessage(phoneLengthProblem(typed, country), country, t);
   }
 
-  async function add(): Promise<void> {
+  async function add(byPress: boolean): Promise<void> {
     if (sending) return;
     const checked = check();
     if (checked != null) {
@@ -74,6 +75,7 @@ export function AddScreen({
       else focusChecked(field);
       return;
     }
+    setPressed(byPress);
     keysStayDown();
     setSending(true);
     const refused = await onAdd({ typed: typed.trim(), country });
@@ -92,7 +94,9 @@ export function AddScreen({
         label: t('account.add'),
         on: true,
         busy: sending,
-        onPress: () => void add(),
+        busyLabel: t('contacts.adding'),
+        pressed,
+        onPress: () => void add(true),
         testID: `account.${kind}.add.submit`,
       }}
       waits={sending}
@@ -132,7 +136,7 @@ export function AddScreen({
             spellCheck={false}
             returnKeyType="done"
             onChangeText={typing}
-            onSubmitEditing={() => void add()}
+            onSubmitEditing={() => void add(false)}
             submitBehavior="submit"
             accessibilityLabel={t(keys.label)}
             testID="account.email.add.field"
@@ -155,7 +159,7 @@ export function AddScreen({
             setError(null);
           }}
           onNumber={typing}
-          onSubmit={() => void add()}
+          onSubmit={() => void add(false)}
           testID="account.phone.add"
         />
       )}

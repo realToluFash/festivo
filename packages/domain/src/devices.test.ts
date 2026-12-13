@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { othersOf, thisDeviceFirst } from './devices.ts';
+import { othersOf, thisDeviceAlone, thisDeviceFirst } from './devices.ts';
 
 const newest = { id: 'newest', thisDevice: false };
 const here = { id: 'here', thisDevice: true };
@@ -21,5 +21,9 @@ describe('the devices list', () => {
 
   it('counts every session and keeps none when this device is not in the list', () => {
     expect(othersOf([newest, oldest])).toEqual({ count: 2, sessionId: null });
+  });
+
+  it('keeps this device alone after a step that ends every other session', () => {
+    expect(thisDeviceAlone([newest, here, oldest])).toEqual([here]);
   });
 });

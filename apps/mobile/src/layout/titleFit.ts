@@ -139,9 +139,15 @@ export interface StatusRow {
   gap: number;
 }
 
-/** sc-71821: Refreshing… keeps its place on a row only in the room left once the row's lead and its controls are placed as if it were not there; until every width is measured it takes its own line, so it never takes room from them. */
-export function statusFits({ room, lead, ends, status, gap }: StatusRow): boolean {
-  if (unmeasured(room, lead, status, ...ends)) return false;
+/** Whether every width on the row has been measured. Until it has, `statusFits` says no, and the caller decides where Refreshing… goes meanwhile: Back's row draws it on no line until then, so it does not jump from its own line to beside Back (sc-57731). */
+export function statusMeasured({ room, lead, ends, status }: StatusRow): boolean {
+  return !unmeasured(room, lead, status, ...ends);
+}
+
+/** sc-71821: Refreshing… keeps its place on a row only in the room left once the row's lead and its controls are placed as if it were not there, so it never takes room from them. Until `statusMeasured`, it does not fit. */
+export function statusFits(row: StatusRow): boolean {
+  if (!statusMeasured(row)) return false;
+  const { room, lead, ends, status, gap } = row;
 
   return lead + ends.reduce((sum, width) => sum + gap + width, 0) + gap + status <= room;
 }

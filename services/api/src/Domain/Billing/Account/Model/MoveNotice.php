@@ -12,5 +12,6 @@ enum MoveNotice: string
     case Joined = 'joined';
     case JoinCancelled = 'joinCancelled';
     case Leaves = 'leaves';
+    case Left = 'left';
     case Kept = 'kept';
 }

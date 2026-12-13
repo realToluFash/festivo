@@ -88,6 +88,7 @@ function pausedSession(): Session {
       contactAddress,
       plan,
       subscription,
+      features: [],
       locale,
       suspension: {
         reason: 'address_gone',
@@ -453,6 +454,12 @@ describe('the application tree', () => {
     expect(STYLES).not.toMatch(/@media \(width <= 60rem\) \{[^@]*?\n {2}\.shell(-sidebar)? \{/u);
   });
 
+  it('holds what is positioned in the page inside its card, so the window never scrolls beside it (sc-157847)', () => {
+    const card = STYLES.slice(STYLES.indexOf('@media (width > 40rem)'));
+
+    expect(cssRule('.shell-content.is-card', card)).toContain('position: relative;');
+  });
+
   describe('the band (sc-26270)', () => {
     beforeEach(() => {
       vi.spyOn(globalThis, 'fetch').mockReturnValue(new Promise(() => {}));
@@ -531,8 +538,8 @@ describe('the application tree', () => {
       },
     );
 
-    it.each(['/app/events', '/app/calendar'])(
-      "puts the bell in %s's title row under the phone's bar, with no band (sc-57468)",
+    it.each(['/app/events', '/app/calendar', '/app/enquiries'])(
+      "puts the bell in %s's title row under the phone's bar, with no band (sc-57468, sc-42749)",
       async (place) => {
         atPhoneWidth();
         at(place);

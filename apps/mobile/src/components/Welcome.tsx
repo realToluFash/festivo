@@ -13,6 +13,7 @@ import { tokens } from '../theme/tokens.ts';
 import { Brand } from './Brand.tsx';
 import { PrimaryButton, QuietButton } from './Buttons.tsx';
 import { LanguageChoice } from './LanguageChoice.tsx';
+import { LegalLinks } from './LegalLinks.tsx';
 import { OneHeight } from './OneHeight.tsx';
 import { ProviderButtons } from './ProviderSignIn.tsx';
 import { useReadOut } from './ReadOut.tsx';
@@ -57,31 +58,34 @@ export function Welcome({ devTools }: { devTools?: ReactNode }) {
         </>
       }
       choices={
-        <View style={styles.choices}>
-          <OneHeight style={styles.buttons}>
-            <PrimaryButton
-              label={t('welcome.withEmail')}
-              onPress={() => {
-                signInOver(true);
-                router.push({
-                  pathname: '/sign-in',
-                  params: params.email ? { email: params.email } : {},
-                });
-              }}
-              testID="welcome.email"
+        <View>
+          <View style={styles.choices}>
+            <OneHeight style={styles.buttons}>
+              <PrimaryButton
+                label={t('welcome.withEmail')}
+                onPress={() => {
+                  signInOver(true);
+                  router.push({
+                    pathname: '/sign-in',
+                    params: params.email ? { email: params.email } : {},
+                  });
+                }}
+                testID="welcome.email"
+              />
+              <ProviderButtons onFailed={setProviderFailed} />
+            </OneHeight>
+            <QuietButton
+              label={t('signIn.createAccount')}
+              onPress={() => router.push('/register')}
+              testID="welcome.register"
             />
-            <ProviderButtons onFailed={setProviderFailed} />
-          </OneHeight>
-          <QuietButton
-            label={t('signIn.createAccount')}
-            onPress={() => router.push('/register')}
-            testID="welcome.register"
-          />
-          <QuietButton
-            label={t('welcome.doorCode')}
-            onPress={() => router.push('/d')}
-            testID="welcome.doorCode"
-          />
+            <QuietButton
+              label={t('welcome.doorCode')}
+              onPress={() => router.push('/d')}
+              testID="welcome.doorCode"
+            />
+          </View>
+          <LegalLinks />
           {devTools}
         </View>
       }

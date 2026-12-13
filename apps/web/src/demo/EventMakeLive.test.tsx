@@ -67,6 +67,11 @@ describe('Make live, then the offer to send invitations, at a desk (sc-3971)', (
       expect(
         within(offer).getByText('Texts use 146 credits. Credits after sending: 104.'),
       ).toBeDefined();
+      expect(
+        within(offer).getByText(
+          'Reminders to answer then go the same way, using up to about 292 credits if nobody answers.',
+        ),
+      ).toBeDefined();
       expect(buttons(offer)).toEqual(['Not yet', 'Send them']);
       fireEvent.click(within(offer).getByRole('button', { name: 'Send them' }));
       expect(within(offer).getByRole('button', { name: 'Sending…' })).toBeDefined();
@@ -131,6 +136,7 @@ describe('Make live, then the offer to send invitations, at a desk (sc-3971)', (
       expect(within(offer).getByText('Bisi & Kola’s engagement is live.')).toBeDefined();
       expect(within(offer).queryByText(/^Texts use/u)).toBeNull();
       expect(within(offer).queryByText('Email goes either way.')).toBeNull();
+      expect(within(offer).queryByText(/^Reminders to answer/u)).toBeNull();
       expect(buttons(offer)).toEqual(['Not yet', 'Send them']);
       fireEvent.click(within(offer).getByRole('button', { name: 'Send them' }));
 
@@ -288,6 +294,25 @@ describe('Make live, then the offer to send invitations, at a desk (sc-3971)', (
       fireEvent.click(within(box).getByRole('button', { name: 'Make live' }));
       await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull(), WAIT);
       expect(toast()?.textContent).toContain('✓ Live');
+    },
+  );
+
+  it(
+    'refuses Send them while Soirely has stopped the messages, the offer kept open (sc-156159)',
+    SLOW,
+    async () => {
+      open('makeLiveOfferStopped');
+      const box = await alert(OFFER);
+
+      expect(within(box).getByText('Messages are stopped')).toBeDefined();
+      fireEvent.click(within(box).getByRole('button', { name: 'Send them' }));
+
+      expect(within(box).getByRole('alert').textContent).toBe(
+        'Not sent. Soirely stopped messages from Ire Events, so nothing was queued and no credits were used. Your guests stay not yet invited.',
+      );
+      expect(within(box).queryByRole('button', { name: 'Sending…' })).toBeNull();
+      expect(screen.getByRole('alertdialog', { name: OFFER })).toBe(box);
+      expect(toast()).toBeNull();
     },
   );
 });

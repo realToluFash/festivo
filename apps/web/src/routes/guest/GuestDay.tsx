@@ -1,4 +1,5 @@
 import type { GuestPage } from '@soirely/api-client';
+import { googleMapsLink } from '@soirely/domain';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -13,6 +14,7 @@ export function leadsOnTheDay(page: GuestPage): boolean {
 export interface Place {
   name: string | null;
   address: string | null;
+  placeId: string | null;
   note: string | null;
 }
 
@@ -22,17 +24,13 @@ export function placeOf(page: GuestPage): Place {
   return {
     name: venue?.name ?? null,
     address: venue?.address ?? null,
+    placeId: venue?.placeId ?? null,
     note: page.phase === 'live' ? arrivalNote : null,
   };
 }
 
 export function hasWhere(place: Place): boolean {
   return place.name != null || place.address != null || place.note != null;
-}
-
-/** Google Maps' search on the address alone, as the event-change email links it. */
-export function mapsLink(address: string): string {
-  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
 }
 
 /** sc-1301's code under Your code; the screen stays on while its card is in view. */
@@ -84,7 +82,7 @@ export function WhereBlock({ page, when }: { page: GuestPage; when: string }) {
             <p className="gp-day-address">{place.address}</p>
             <a
               className="gp-text"
-              href={mapsLink(place.address)}
+              href={googleMapsLink({ formatted: place.address, placeId: place.placeId })}
               target="_blank"
               rel="noopener noreferrer"
             >

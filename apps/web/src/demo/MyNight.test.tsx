@@ -32,7 +32,7 @@ describe('the staff member’s page in the web demo (sc-3915)', () => {
       'Your tables',
     ]);
     expect(screen.getByRole('link', { name: 'Call Dayo Okafor' }).getAttribute('href')).toBe(
-      'tel:+2348031234567',
+      'tel:+447700900601',
     );
     expect(screen.getByText('4 guests')).toBeDefined();
     expect(screen.getAllByText('Vegetarian')).toHaveLength(1);

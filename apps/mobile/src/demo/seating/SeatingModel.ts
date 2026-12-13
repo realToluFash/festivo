@@ -1,4 +1,8 @@
+import { usualPaper } from '@soirely/domain';
+
 import {
+  CARD_RINGS,
+  CHAIR_MARKS,
   type Pad,
   type Point,
   type Room,
@@ -20,7 +24,16 @@ import {
   type Person,
   type Section,
 } from './SeatingSample.ts';
+import { SP, firstName } from '../assistant/seatProposal.ts';
+import type { LayoutPick } from './SeatingLayouts.ts';
 import { W, say } from './SeatingWords.ts';
+
+/** A zoom on a point: in the middle of the room's box, or that many points in from its right or bottom edge. */
+export interface Zoom {
+  s: number;
+  centre: Point;
+  from?: { right?: number; bottom?: number };
+}
 
 /** Every ?state= of seating-a-spec §6, by the names both demos use; the app opens the plan in use for a state it does not have. */
 export const SEATING_STATES = [
@@ -33,6 +46,29 @@ export const SEATING_STATES = [
   'failed',
   'readOnly',
   'offline',
+  'backOnline',
+  'offlineNoPlan',
+  'offlineStart',
+  'layCard',
+  'layCardNone',
+  'layFrom',
+  'layFromChosen',
+  'layFromNothing',
+  'layFromNone',
+  'layFromDeleted',
+  'layFromFailed',
+  'layUseFailed',
+  'layFromOffline',
+  'layFromDrops',
+  'layFromFeet',
+  'layFromLong',
+  'layConflict',
+  'layUsed',
+  'offlineRoom',
+  'offlineSectionDrops',
+  'offlineSectionBack',
+  'offlineSectionEdit',
+  'offlineDeletePlan',
   'zoomOut',
   'corner',
   'roomSettings',
@@ -81,7 +117,11 @@ export const SEATING_STATES = [
   'rowChanged',
   'seatChanged',
   'drag',
+  'dragRight',
+  'dragBottom',
+  'dragCorner',
   'resize',
+  'resizeRight',
   'turn',
   'several',
   'overlap',
@@ -99,13 +139,22 @@ export const SEATING_STATES = [
   'presenceOne',
   'presenceChose',
   'presenceBoth',
+  'presenceChoseFit',
+  'presenceBothFit',
   'presenceSix',
   'presenceViewer',
   'presenceSeatTables',
   'presenceSeatList',
   'presenceTwoTables',
   'presenceTwoList',
+  'presenceFiveTables',
+  'presenceChairFive',
   'presenceBothTables',
+  'presenceStack',
+  'presenceStackOut',
+  'presenceStackSeat',
+  'presenceStackChosen',
+  'presenceStackWall',
   'reconnecting',
   'left',
   'arriving',
@@ -118,6 +167,8 @@ export const SEATING_STATES = [
   'short',
   'swap',
   'race',
+  'raceSeated',
+  'raceSeatedLong',
   'undoRefused',
   'tableGuests',
   'moveAll',
@@ -130,7 +181,17 @@ export const SEATING_STATES = [
   'tablesPicked',
   'list',
   'listOpen',
+  'listSwap',
+  'listChair',
+  'listRefused',
+  'listRaceSeated',
+  'listReadOnly',
+  'listShort',
+  'liveListOpen',
+  'liveListLeaves',
   'print',
+  'printLetter',
+  'printImage',
   'printPreparing',
   'printDone',
   'printFailed',
@@ -139,6 +200,11 @@ export const SEATING_STATES = [
   'refresh',
   'guestSeat',
   'guestNoSeat',
+  'guestCanView',
+  'changePlan',
+  'changePlanNear',
+  'changeTables',
+  'changeList',
 ] as const;
 
 export type SeatingState = (typeof SEATING_STATES)[number];
@@ -152,10 +218,25 @@ export type ViewName = 'Floor plan' | 'Tables' | 'List';
 export type Tab = 'Arrange' | 'Seat';
 export type ListTab = 'With space' | 'Full' | 'All';
 export type SaveLine = 'saved' | 'saving' | 'retry' | 'failed';
-export type Load = 'ready' | 'loading' | 'failed' | 'noPlan' | 'start';
+export type Load = 'ready' | 'loading' | 'failed' | 'noPlan' | 'start' | 'layouts';
 export type ArrangeShows = 'room' | 'roomSettings' | 'sectionAdd' | 'sectionEdit' | 'sectionLimit';
-export type Doc = 'Table lists' | 'Table cards' | 'Floor plan';
-export const DOCS: readonly Doc[] = ['Table lists', 'Table cards', 'Floor plan'];
+export type Doc = 'Table lists' | 'Table cards' | 'Floor plan' | 'Who sits where';
+export const DOCS: readonly Doc[] = ['Table lists', 'Table cards', 'Floor plan', 'Who sits where'];
+export type FileKind = 'pdf' | 'png';
+/** The files each document comes as: the Floor plan also as an image (sc-5032, sc-5034). */
+export const FILES: Record<Doc, readonly FileKind[]> = {
+  'Table lists': ['pdf'],
+  'Table cards': ['pdf'],
+  'Floor plan': ['pdf', 'png'],
+  'Who sits where': ['pdf'],
+};
+
+const SHEET_PAPER = { a4: 'A4', letter: 'Letter' } as const;
+
+/** The paper Print opens on: the organisation's country's usual size, never the phone's language (sc-127585). */
+export function sheetPaper(country: string): 'A4' | 'Letter' {
+  return SHEET_PAPER[usualPaper(country)];
+}
 
 export interface Bar {
   kind: 'tint' | 'amber' | 'white';
@@ -200,18 +281,57 @@ export function choicesOn(m: Seating, id: string): readonly Choice[] {
   return (m.rings[id] ?? []).filter((one) => !one.who.viewer);
 }
 
+/** Every item a colleague has chosen, with all who chose it in the order they did, as the Floor plan rings them (sc-140932). */
+export function ringsOf(m: Seating): Record<string, readonly Choice[]> {
+  const rings: Record<string, readonly Choice[]> = {};
+  Object.keys(m.rings).forEach((id) => {
+    const choices = choicesOn(m, id);
+    if (choices.length > 0) rings[id] = choices;
+  });
+  return rings;
+}
+
+/** What a Tables card draws for its colleagues: a ring for each of the first four, in the order they chose it, and how many more the fourth ring's +n counts (sc-138508). */
+export function cardMarks(choices: readonly Choice[]): { rings: readonly Choice[]; more: number } {
+  return {
+    rings: choices.slice(0, CARD_RINGS),
+    more: Math.max(0, choices.length - CARD_RINGS),
+  };
+}
+
+/** Who the panel's note names: each colleague who chose the whole table or row, once, in the order they chose it; a seat's choosers stay ringed but unnamed, as on the desk (sc-140932). */
+export function namedOn(choices: readonly Choice[]): readonly string[] {
+  return [...new Set(choices.filter((one) => one.seat == null).map((one) => one.who.name))];
+}
+
+/** Every colleague on one chair, uncapped, as the List's chair line shows and names them; only a card's drawing caps them (sc-139836). */
+export function onChair(choices: readonly Choice[], seat: number): readonly Choice[] {
+  return choices.filter((one) => one.seat === seat);
+}
+
+/** What a chair on a Tables card's drawing marks: up to three colleagues ringed; from the fourth, the first two ringed and how many more the +n in the third pill's place counts (sc-139836). */
+export function chairMarks(
+  choices: readonly Choice[],
+  seat: number,
+): { rings: readonly Choice[]; more: number } {
+  const on = onChair(choices, seat);
+  const ringed = on.length > CHAIR_MARKS ? CHAIR_MARKS - 1 : on.length;
+  return { rings: on.slice(0, ringed), more: on.length - ringed };
+}
+
 /** ", chosen by Priya Shah and Ana Souza, seat 2 chosen by Julien Moreau", what a marked card, row or room item adds to its name. */
 export function chosenWords(choices: readonly Choice[]): string {
   const whole = choices.filter((one) => one.seat == null).map((one) => one.who.name);
-  const seats = choices.flatMap((one) =>
-    one.seat == null ? [] : [say.seatChosenBy(one.seat + 1, one.who.name)],
+  const seats = [...new Set(choices.flatMap((one) => (one.seat == null ? [] : [one.seat])))].map(
+    (seat) =>
+      say.seatChosenBy(seat + 1, say.names(onChair(choices, seat).map((one) => one.who.name))),
   );
   return (whole.length === 0 ? '' : say.chosenBy(say.names(whole))) + seats.join('');
 }
 
 /** What a chair adds to its name when colleagues chose it. */
 export function chairChosenWords(choices: readonly Choice[], seat: number): string {
-  const names = choices.filter((one) => one.seat === seat).map((one) => one.who.name);
+  const names = onChair(choices, seat).map((one) => one.who.name);
   return names.length === 0 ? '' : say.chosenBy(say.names(names));
 }
 
@@ -228,6 +348,13 @@ export interface Fields {
 export interface Snapshot {
   items: Item[];
   tray: Party[];
+  notYet: Party[];
+}
+
+/** A colleague seats a party at a table. */
+export interface Seat {
+  party: string;
+  at: string;
 }
 
 export interface Seating {
@@ -236,11 +363,21 @@ export interface Seating {
   day: boolean;
   readOnly: boolean;
   offline: boolean;
+  /** Offline, and the connection comes back on its own a moment after the state opens (sc-5034). */
+  comingBack: boolean;
+  /** Online, and the connection drops on its own a moment after the state opens, with whatever is open left open (sc-5034, #154413). */
+  goingOff: boolean;
+  /** A colleague's seat on its way, which lands live a moment after the state opens (sc-5034). */
+  incoming: Seat | null;
+  /** The organisation's country code, as its settings hold it: Print's paper and its line follow it (sc-127585). */
+  country: string;
   units: 'metric' | 'us';
   room: Room;
   items: Item[];
   sections: Section[];
   tray: Party[];
+  /** Not sure yet or No reply and without a seat: shown, and pickable, while Also show is on (sc-5033, 12 Dec). */
+  notYet: Party[];
   view: ViewName;
   tab: Tab;
   arrange: ArrangeShows;
@@ -261,11 +398,13 @@ export interface Seating {
   sheet: Sheet | null;
   fields: Fields;
   start: { name: string; width: string; length: string; errors: Record<string, string> };
+  /** Start from a layout on the tablet: the organisation's layouts and the one chosen (sc-158852). */
+  layouts: LayoutPick;
   roomDraft: { name: string; width: string; length: string; error: string | null };
   outside: string[];
   wallAt: number | null;
   sectionForm: { name: string; colour: ColourName; error: string | null };
-  zoom: { s: number; centre: Point } | null;
+  zoom: Zoom | null;
   shown: View | null;
   size: { w: number; h: number; pad: Pad } | null;
   ghost: Item | null;
@@ -275,6 +414,8 @@ export interface Seating {
   snap: boolean;
   listTab: ListTab;
   listOpen: string | null;
+  /** Where a screen reader goes once the open row leaves its tab: the next row, the one before, or the tab's empty line (sc-138425). */
+  listFocus: { to: string; n: number } | null;
   tableFilter: string | null;
   trayOpen: boolean;
   search: string;
@@ -282,6 +423,7 @@ export interface Seating {
   showNotYet: boolean;
   paper: 'A4' | 'Letter';
   preparing: Doc | null;
+  printAs: FileKind;
   printFailed: Doc | null;
   refreshing: boolean;
   spoken: string | null;
@@ -319,6 +461,15 @@ export function itemOf(m: Seating, id: string | null): Item | null {
 
 export const seatedId = (item: string, chair: number): string => `seat:${item}:${chair}`;
 
+/** Where a guest sits, by name: the item and the chair's index, or none (sc-4027, sc-145124). */
+export function seatOf(m: Seating, who: string): { item: string; chair: number } | null {
+  for (const it of m.items) {
+    const chair = it.chairs.findIndex((c) => c.state === 'taken' && c.who === who);
+    if (chair >= 0) return { item: it.id, chair };
+  }
+  return null;
+}
+
 export function seatOfPick(id: string | null): { item: string; chair: number } | null {
   const [kind, item, chair] = (id ?? '').split(':');
   return kind === 'seat' && item != null && chair != null ? { item, chair: Number(chair) } : null;
@@ -339,15 +490,26 @@ export function swapLine(m: Seating, id: string, chair: number): string {
 }
 
 export function partyOf(m: Seating, id: string | null): Party | null {
-  const inTray = m.tray.find((p) => p.id === id);
+  const inTray = unseated(m).find((p) => p.id === id);
   const seat = seatOfPick(id);
   if (inTray != null || seat == null || id == null) return inTray ?? null;
-  const who = itemOf(m, seat.item)?.chairs[seat.chair]?.who;
-  return who == null ? null : { id, lead: who, plus: 0, group: '', reply: null, companions: [] };
+  const chair = itemOf(m, seat.item)?.chairs[seat.chair];
+  const who = chair?.who;
+  return who == null
+    ? null
+    : { id, lead: who, plus: 0, group: '', reply: chair?.reply ?? null, companions: [] };
 }
 
 export const isTable = (it: Item): boolean => it.kind !== 'row' && it.kind !== 'single';
 export const partySize = (p: Party): number => 1 + p.plus;
+
+/** While a guest is picked the room lights every table, row and seat their party fits at whole, on the phone and the tablet alike (sc-4027, sc-145124); otherwise what the last act lit. */
+export function litNow(m: Seating): readonly string[] {
+  const party = partyOf(m, m.picked);
+  return party == null
+    ? m.lit
+    : m.items.filter((it) => free(it) >= partySize(party)).map((it) => it.id);
+}
 export const partyWho = (p: Party): string => p.lead;
 
 const SHAPE: Record<Kind, string> = {
@@ -405,13 +567,21 @@ export function roomLine(m: Seating): string {
   return say.roomLine(m.room.name, `${length(m, m.room.w)} × ${length(m, m.room.l)}`);
 }
 
+/** Coming guests only: a seated guest who is Not sure yet or has not replied counts in neither number (sc-4016). */
 export const seatedCount = (items: readonly Item[]): number =>
-  items.reduce((n, it) => n + it.chairs.filter((c) => c.state === 'taken').length, 0);
+  items.reduce(
+    (n, it) => n + it.chairs.filter((c) => c.state === 'taken' && c.reply == null).length,
+    0,
+  );
 /** Delete the plan's seated guests: a held chair is a person with a place too (pm and ux, 8 Nov 2026). */
 export const placedCount = (items: readonly Item[]): number =>
   items.reduce((n, it) => n + filled(it), 0);
+/** Nobody coming is waiting or placed: a seated undecided guest does not count (sc-5033). */
 export const nobodyComing = (m: Seating): boolean =>
-  m.tray.length === 0 && placedCount(m.items) === 0;
+  m.tray.length === 0 &&
+  m.items.every((it) =>
+    it.chairs.every((c) => c.state !== 'held' && (c.state !== 'taken' || c.reply != null)),
+  );
 export const freeCount = (items: readonly Item[]): number =>
   items.reduce((n, it) => n + free(it), 0);
 export const tableCount = (items: readonly Item[]): number => items.filter(isTable).length;
@@ -497,9 +667,14 @@ export function whatGoes(m: Seating): string {
   return parts.length === 0 ? last : `${parts.join(', ')} and ${last}`;
 }
 
+/** Everyone the tray lists: those coming, then the undecided while Also show is on. */
+export function unseated(m: Seating): Party[] {
+  return m.showNotYet ? [...m.tray, ...m.notYet] : m.tray;
+}
+
 export function trayShown(m: Seating): Party[] {
   const q = m.search.trim();
-  return m.tray.filter(
+  return unseated(m).filter(
     (p) =>
       (m.group == null || p.group === m.group) &&
       (q === '' || partyWho(p).toLocaleLowerCase().includes(q.toLocaleLowerCase())),
@@ -507,10 +682,11 @@ export function trayShown(m: Seating): Party[] {
 }
 
 export function groupCounts(m: Seating): { group: string; n: number }[] {
-  const groups = [...new Set(m.tray.map((p) => p.group).filter((g) => g !== ''))];
+  const all = unseated(m);
+  const groups = [...new Set(all.map((p) => p.group).filter((g) => g !== ''))];
   return groups.map((group) => ({
     group,
-    n: m.tray.filter((p) => p.group === group).reduce((n, p) => n + partySize(p), 0),
+    n: trayCount(all.filter((p) => p.group === group)),
   }));
 }
 
@@ -531,6 +707,8 @@ export function chairWord(it: Item, index: number): string {
   const chair = it.chairs[index];
   if (chair == null) return W.empty;
   if (chair.state === 'taken') return chair.who ?? W.taken;
+  if (chair.state === 'empty' && chair.proposed != null)
+    return SP.proposedChair(firstName(chair.proposed));
   return { held: W.held, empty: W.empty, unusable: W.unusable }[chair.state];
 }
 
@@ -558,8 +736,17 @@ export function editable(m: Seating): boolean {
   return !m.readOnly && !m.offline && m.load === 'ready';
 }
 
+/** Seat here and Swap stay in place offline, as the kit's off pill (sc-5034). */
+export function seatable(m: Seating): boolean {
+  return !m.readOnly && m.load === 'ready';
+}
+
 export function arrangeable(m: Seating): boolean {
   return editable(m) && m.view === 'Floor plan' && m.picked == null;
+}
+
+export function addBarShown(m: Seating): boolean {
+  return !m.readOnly && m.picked == null;
 }
 
 export function handlesLive(m: Seating): boolean {

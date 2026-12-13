@@ -16,6 +16,7 @@ final readonly class Address
         public ?string $countryCode = null,
         public ?float $latitude = null,
         public ?float $longitude = null,
+        public ?string $placeId = null,
     ) {
     }
 

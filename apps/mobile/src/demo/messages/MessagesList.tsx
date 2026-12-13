@@ -25,6 +25,7 @@ import {
   type Messages,
   type RowId,
   draftLine,
+  draftRowTime,
   draftTitle,
   isScheduled,
   justNow,
@@ -44,6 +45,7 @@ import {
 } from './MessagesSample.ts';
 import { CHANNEL_WORD, W, say } from './MessagesWords.ts';
 import { parkingReachOf } from './ReasonsSample.ts';
+import { STW } from './SoirelyStop.ts';
 import { caseFor, guestOf, readsOnly } from './NoticeStates.ts';
 import { NW } from './NoticeWords.ts';
 import { tapRowOf } from './TapStates.ts';
@@ -51,6 +53,7 @@ import { AW } from './AutomaticModel.ts';
 import { AUTO_SENT_TITLE, AutoTile } from './AutomaticSent.tsx';
 import { HW } from './Held.ts';
 import { autoSentLine } from './AutoSentBoth.ts';
+import { beforeSentOf } from './BeforeSent.ts';
 
 export type { RowId };
 
@@ -163,23 +166,20 @@ function shownRow(m: Messages, id: RowId, locale: string): Shown {
         ? undefined
         : draft.step === 'failed'
           ? { kind: 'notyet', word: W.notSent }
-          : draft.step === 'cancelled'
-            ? { kind: 'ended', word: W.cancelledTag }
-            : draft.outcome === 'tooLate'
-              ? { kind: 'ended', word: W.tooLate }
-              : isScheduled(draft)
-                ? { kind: 'notyet', word: W.scheduled }
-                : undefined;
+          : draft.caught === true
+            ? { kind: 'ended', word: STW.rowStatus }
+            : draft.step === 'cancelled'
+              ? { kind: 'ended', word: W.cancelledTag }
+              : draft.outcome === 'tooLate'
+                ? { kind: 'ended', word: W.tooLate }
+                : isScheduled(draft)
+                  ? { kind: 'notyet', word: W.scheduled }
+                  : undefined;
     return {
       title: own == null ? W.newMessage : draftTitle(own.draft, own.thread),
       titleLines: 1,
       line: own == null ? '' : draftLine(own.draft, own.thread, locale),
-      time:
-        draft?.outcome === 'nobody' && draft.at != null
-          ? rowDay(draft.at.date, '', locale)
-          : draft == null || isScheduled(draft) || draft.outcome === 'tooLate'
-            ? ''
-            : draft.time || NOW,
+      time: draftRowTime(draft, locale),
       lead: <GroupTile />,
       tag,
     };
@@ -187,9 +187,17 @@ function shownRow(m: Messages, id: RowId, locale: string): Shown {
   if (id.kind === 'many') {
     if (id.key === 'auto')
       return {
-        title: AUTO_SENT_TITLE,
-        line: autoSentLine(m.autoBoth === true),
-        time: AUTO_SENT.row,
+        ...(m.autoBefore == null
+          ? {
+              title: AUTO_SENT_TITLE,
+              line: autoSentLine(m.autoBoth === true),
+              time: AUTO_SENT.row,
+            }
+          : {
+              title: beforeSentOf(m.autoBefore).title,
+              line: beforeSentOf(m.autoBefore).line,
+              time: beforeSentOf(m.autoBefore).row,
+            }),
         lead: <AutoTile />,
       };
     const change = m.changeRow;

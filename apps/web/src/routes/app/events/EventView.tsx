@@ -1,8 +1,14 @@
-import { ApiError, type OrganisationEvent, eventVersion } from '@soirely/api-client';
+import {
+  ApiError,
+  type EventEnquiry,
+  type OrganisationEvent,
+  eventVersion,
+} from '@soirely/api-client';
 import {
   type PlaceholderEventArea,
   eventMovesInto,
   formatEventRange,
+  googleMapsLink,
   isPlaceholderEventArea,
   placeWords,
   rememberTabHolding,
@@ -22,6 +28,7 @@ import { dateLocale } from '../../../i18n/index.ts';
 import { ArrivalNotice } from '../../../components/PageArrival.tsx';
 import { pageTitle, usePageTitle } from '../../../pageTitle.ts';
 import { LayersContext, useDeskLayers } from '../../../layers.ts';
+import { useDeskTop } from '../../../deskTop.ts';
 import { useLoadedAt, useServerNow } from '../../../serverNow.ts';
 import { canOn, outsideOn, switchOrganisation, useSession } from '../../../session.ts';
 import { useFocusOnceShown } from '../../../stepFocus.ts';
@@ -44,7 +51,8 @@ import { JobsShiftsArea } from './JobsShiftsArea.tsx';
 import { RosterArea, StaffRefused } from './RosterArea.tsx';
 import { StationsArea } from './StationsArea.tsx';
 import { HoursWorkedArea } from './HoursWorkedArea.tsx';
-import { PAGE_NEEDS } from './handoff.ts';
+import { PAGE_NEEDS, seesHowServiceWent } from './handoff.ts';
+import { HowServiceWentArea } from './HowServiceWentArea.tsx';
 import { MessagesArea } from './MessagesArea.tsx';
 import { MessagesWaiting } from './MessagesWaiting.tsx';
 import { ServiceArea } from './ServiceArea.tsx';
@@ -54,13 +62,15 @@ import { AllDates, type Beside } from './Timeline.tsx';
 import { EventCrumb, Overview, PhaseChange } from './EventOverview.tsx';
 import { MovedHere, MovedNotice } from './MovedHere.tsx';
 import { OutsideOverview } from './OutsideOverview.tsx';
+import { ReportsCosts } from './ReportsCosts.tsx';
 import { OutsideGone } from '../OutsideShell.tsx';
-import { useGoneEvent, useShowEvent } from './EventNav.tsx';
+import { useGoneEvent, useShowEvent, useShownEvent } from './EventNav.tsx';
 import { Arrived, Skeleton } from '../../../components/Skeleton.tsx';
 import { Switched } from '../../../components/Switched.tsx';
 import { NotFound } from '../../public/NotFound.tsx';
 import '../../../components/eventsDesk.css';
 import './budget.css';
+import './messages.css';
 
 type Load =
   | { kind: 'loading' }
@@ -81,6 +91,7 @@ type Page =
   | 'menuPicks'
   | 'kitchenSheet'
   | 'service'
+  | 'howServiceWent'
   | PlaceholderEventArea;
 
 export function EventView() {
@@ -136,6 +147,10 @@ export function EventMessages() {
 
 export function EventService() {
   return <ForEvent page="service" />;
+}
+
+export function EventHowServiceWent() {
+  return <ForEvent page="howServiceWent" />;
 }
 
 export function EventKitchenSheet() {
@@ -252,6 +267,9 @@ function EventOf({
   const [load, setLoad] = useState<Load>(
     moved == null ? { kind: 'loading' } : { kind: 'loaded', event: moved.event, tag: moved.tag },
   );
+  const [origin, setOrigin] = useState<{ eventId: string; enquiry: EventEnquiry | null } | null>(
+    null,
+  );
   const moves = useRef(movesInto);
   useEffect(() => {
     moves.current = movesInto;
@@ -262,20 +280,27 @@ function EventOf({
   const failedLine = useRef<HTMLParagraphElement>(null);
   const land = useFocusOnceShown();
   const answered = useRef<Date | null>(null);
-  const { watch, keep, stale, refreshing } = useOffline({
+  const {
+    watch,
+    beside: read,
+    keep,
+    stale,
+    refreshing,
+  } = useOffline({
     loaded: load.kind === 'loaded',
     reload: () => setRefresh((n) => n + 1),
     title: heading,
     event: true,
   });
-  const beside: Beside = { reloads: refresh, underBand: stale != null };
+  const beside: Beside = { reloads: refresh, underBand: stale != null, read };
 
   useEffect(() => {
     let current = true;
 
     watch(api.taggedEvent(eventId)).then(
-      ({ event, tag }) => {
+      ({ event, tag, fromEnquiry }) => {
         if (!current) return;
+        setOrigin({ eventId, enquiry: fromEnquiry ?? null });
         if (!ofOrganisation(event, organisationId) && moves.current?.(event, tag) === true) return;
         answered.current = new Date();
         setLoad((was) => {
@@ -328,12 +353,14 @@ function EventOf({
   }, [load, eventId]);
   const budgetUnseen =
     page === 'budget' && load.kind === 'loaded' && !canOn(load.event, PAGE_NEEDS.budget);
+  const shownBefore = useShownEvent(eventId);
+  const [cameFromInside] = useState(shownBefore != null);
   useShowEvent(eventId, load.kind === 'loaded' ? load.event : undefined);
-  // Until Overview has the event, it stands under the organisation's sidebar, the switcher still naming the one worked in (sc-80863).
+  // Until the page has the event, Overview or an area opened from outside it stands under the organisation's sidebar, the switcher still naming the one worked in (sc-80863, sc-133431); a move between its areas keeps the event's sidebar, and the focus on it.
   useGoneEvent(
     eventId,
-    (page === 'event' && outside == null && load.kind !== 'loaded') ||
-      (page === 'guests' && load.kind === 'notFound') ||
+    (outside == null && !cameFromInside && load.kind !== 'loaded') ||
+      load.kind === 'notFound' ||
       (load.kind === 'failed' && load.offline === true),
   );
 
@@ -354,16 +381,27 @@ function EventOf({
   if (page === 'messages' && load.kind === 'loaded')
     return canOn(load.event, PAGE_NEEDS.messages) ? (
       <MessagesArea event={load.event} moved={switched} />
+    ) : switched == null ? (
+      <Forbidden />
     ) : (
-      <>
-        {switched != null && <div className="ev-moved">{switched}</div>}
+      <div className="ev-msgs">
+        <div className="mg-moved">{switched}</div>
         <Forbidden />
-      </>
+      </div>
     );
 
   if (page === 'service' && load.kind === 'loaded')
     return shown(
       canOn(load.event, PAGE_NEEDS.service) ? <ServiceArea event={load.event} /> : <Withheld />,
+    );
+
+  if (page === 'howServiceWent' && load.kind === 'loaded')
+    return shown(
+      seesHowServiceWent(load.event) ? (
+        <HowServiceWentArea event={load.event} notYet={<Withheld />} />
+      ) : (
+        <Withheld />
+      ),
     );
 
   if (page === 'seating' && load.kind === 'loaded')
@@ -497,12 +535,14 @@ function EventOf({
       <EventDesk>
         {(covered) => (
           <div className="event-page ev-wide" inert={covered}>
-            {looking != null ? (
-              refreshing && <Refreshing />
-            ) : (
+            {looking == null ? (
               <EventCrumb name={load.kind === 'loaded' ? load.event.name : null}>
                 {refreshing && <Refreshing />}
               </EventCrumb>
+            ) : load.kind === 'notFound' ? (
+              refreshing && <Refreshing />
+            ) : (
+              <OutsideTop refreshing={refreshing} />
             )}
             {switched}
             {states}
@@ -514,6 +554,7 @@ function EventOf({
                   <Overview
                     event={load.event}
                     tag={load.tag}
+                    fromEnquiry={origin?.eventId === eventId ? origin.enquiry : null}
                     heading={heading}
                     beside={beside}
                     onChange={(event, tag) => setLoad({ kind: 'loaded', event, tag })}
@@ -581,7 +622,12 @@ function EventOf({
               {isPlaceholderEventArea(page) &&
                 page !== 'menu' &&
                 page !== 'seating' &&
-                page !== 'schedule' && <AreaComing event={load.event} area={page} />}
+                page !== 'schedule' &&
+                (page === 'reports' && canOn(load.event, 'budget.read') ? (
+                  <ReportsPage event={load.event} />
+                ) : (
+                  <AreaComing event={load.event} area={page} />
+                ))}
             </Arrived>
           )}
         </div>
@@ -660,22 +706,21 @@ function EventTop({
   );
 }
 
-/** The venue's name, else its address, else Venue to be confirmed; Open in maps when it has coordinates (sc-3589). */
+/** The venue's name, else its address, else Venue to be confirmed; Open in maps, on Google Maps, whenever it has an address (sc-141233). */
 function TopVenue({ event }: { event: OrganisationEvent }) {
   const { t } = useTranslation();
   const venue = event.venue;
   const address = venue?.address ?? null;
-  const { latitude, longitude } = address ?? { latitude: null, longitude: null };
   const place = venue?.name ?? address?.formatted ?? null;
   const placeLine = placeWords(place, venueCity(venue), (key, values) => t(key, values ?? {}));
 
   return (
     <div className="event-top-venue" role="group" aria-label={t('eventPage.venue')}>
       <p>{placeLine}</p>
-      {latitude != null && longitude != null && (
+      {address != null && (
         <a
           className="link-button"
-          href={`https://www.openstreetmap.org/?mlat=${latitude}&mlon=${longitude}#map=17/${latitude}/${longitude}`}
+          href={googleMapsLink(address)}
           target="_blank"
           rel="noopener noreferrer"
         >
@@ -711,6 +756,15 @@ function PeoplePage({ event }: { event: OrganisationEvent }) {
   return <EventPeople event={event} />;
 }
 
+/** Reports for anyone with budget.read: What it costs in place of the coming panel (sc-106). */
+function ReportsPage({ event }: { event: OrganisationEvent }) {
+  const { t } = useTranslation();
+
+  usePageTitle(pageTitle(t, [t('eventNav.reports'), event.name]));
+
+  return <ReportsCosts event={event} />;
+}
+
 function AreaComing({ event, area }: { event: OrganisationEvent; area: PlaceholderEventArea }) {
   const { t } = useTranslation();
 
@@ -721,6 +775,17 @@ function AreaComing({ event, area }: { event: OrganisationEvent; area: Placehold
       <h2 id="event-area-title">{t(`eventNav.${area}`)}</h2>
       <p>{t(`eventNav.${area}Coming`)}</p>
     </section>
+  );
+}
+
+function OutsideTop({ refreshing }: { refreshing: boolean }) {
+  const { bell } = useDeskTop();
+
+  return (
+    <div className="ev-crumb-row">
+      {refreshing && <Refreshing />}
+      {bell}
+    </div>
   );
 }
 

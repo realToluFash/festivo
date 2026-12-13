@@ -11,6 +11,7 @@ use App\Domain\Billing\Meter\Model\MeteredUse;
 use App\Domain\Billing\Meter\UsageMeter;
 use App\Domain\Messaging\Backoff;
 use App\Domain\Messaging\Channel\EmailSender;
+use App\Domain\Messaging\GuestMessages\GuestMessageCounts;
 use App\Domain\Messaging\GuestMessages\GuestSuppressions;
 use App\Domain\Messaging\Mail\MemberEmailHtml;
 use App\Domain\Messaging\Model\Recipient;
@@ -21,6 +22,7 @@ use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
 use App\Domain\User\Verification\RecordingTextMessageSender;
 use App\Entity\CreditPackPurchase;
+use App\Entity\Event;
 use App\Entity\Guest;
 use App\Entity\Membership;
 use App\Entity\Organisation;
@@ -391,6 +393,22 @@ final class GuestMessagesTest extends ApiTestCase
     }
 
     #[Test]
+    public function aSendWhoseOnlyQueuedTextsWaitForCreditsHasSettled(): void
+    {
+        [$nigerian, $british] = $this->textedGuests(['Emeka Nwosu' => '+2348031234567', 'Oliver Grant' => '+447700900123']);
+        $this->setCredits($this->textCost($british, 9) + 1);
+        self::assertGreaterThan($this->textCost($british, 9) + 1, $this->textCost($nigerian, 62));
+
+        $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Dinner starts at seven.', 'channels' => ['sms']])['id']);
+        $this->work();
+
+        $shown = Type\dict(Type\string(), Type\mixed())->coerce($this->as($this->owner, 'GET', $this->messages() . '/' . $id)['message'] ?? null);
+        $listed = Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($this->as($this->owner, 'GET', $this->messages())['messages']);
+        self::assertSame([['Emeka Nwosu', 'queued', null], ['Oliver Grant', 'sent', null]], $this->states($id));
+        self::assertSame([false, false, 1, 2], [$shown['sending'], $listed[0]['sending'], $listed[0]['reached'], $listed[0]['deliveries']]);
+    }
+
+    #[Test]
     public function theOrderNotThePriceDecidesWhichTextsGo(): void
     {
         [$british, $first, $second] = $this->textedGuests(['Oliver Grant' => '+447700900123', 'Rita Sousa' => '+351912345678', 'Joao Silva' => '+351912345679']);
@@ -428,6 +446,33 @@ final class GuestMessagesTest extends ApiTestCase
         self::assertSame(['+447700900123'], Vec\map(self::service(RecordingTextMessageSender::class)->sent, static fn (array $text): string => $text['to']));
         self::assertSame([['Emeka Nwosu', 'sms', $id]], $this->waiting());
         self::assertSame(32, $this->creditsFree());
+    }
+
+    /** qa6's #142083: credits that arrive by any path but a pack still reach the earlier held text first. */
+    #[Test]
+    public function creditsWrittenStraightToTheBalanceGoToTheEarlierHeldTextWhicheverWasTriedLast(): void
+    {
+        [$first, $second] = $this->textedGuests(['Rita Sousa' => '+351912345678', 'Joao Silva' => '+351912345679']);
+        $euro = $this->textCost($first, 8);
+        self::assertSame($euro, $this->textCost($second, 8));
+        $this->setCredits(0);
+
+        self::mockTime(new DateTimeImmutable('2026-11-21T13:20:30+00:00'));
+        $earlier = Type\string()->coerce($this->send(['audience' => 'chosen', 'guestIds' => [$first], 'message' => 'Dinner starts at seven.', 'channels' => ['sms']])['id']);
+        $this->work();
+        self::mockTime(new DateTimeImmutable('2026-11-21T13:21:10+00:00'));
+        $later = Type\string()->coerce($this->send(['audience' => 'chosen', 'guestIds' => [$second], 'message' => 'Parking is at the back.', 'channels' => ['sms']])['id']);
+        $this->work();
+        self::mockTime(new DateTimeImmutable('2026-11-21T13:21:40+00:00'));
+        $this->work();
+
+        $this->setCredits($euro);
+        self::mockTime(new DateTimeImmutable('2026-11-21T13:22:15+00:00'));
+        $this->work();
+
+        self::assertSame(['+351912345678'], Vec\map(self::service(RecordingTextMessageSender::class)->sent, static fn (array $text): string => $text['to']));
+        self::assertSame([['Joao Silva', 'sms', $later]], $this->waiting());
+        self::assertSame([['Rita Sousa', 'sent', null]], $this->states($earlier));
     }
 
     #[Test]
@@ -479,6 +524,22 @@ final class GuestMessagesTest extends ApiTestCase
 
         self::assertSame([['Emeka Nwosu', 'queued', null]], $this->states($again));
         self::assertSame(['credits'], Vec\map($this->deliveries($again), static fn (array $row): mixed => $row['held']));
+    }
+
+    #[Test]
+    public function thePreviewCountsTheStopLineWhileATextToTheNumberWaitsAndNoneHasGone(): void
+    {
+        $oliver = $this->add('Oliver Grant', null);
+        $this->changeMobile($oliver, '+447700900123');
+        self::mockTime(new DateTimeImmutable('2026-11-21T23:30:00+00:00'));
+        $before = $this->smsPreview($oliver);
+        $this->send(['audience' => 'all', 'message' => 'Dinner starts at seven.', 'channels' => ['sms']]);
+        $this->work();
+        self::assertSame([], self::service(RecordingTextMessageSender::class)->sent);
+
+        $waiting = $this->smsPreview($oliver);
+        self::assertTrue($waiting['firstText']);
+        self::assertSame([$before['characters'], $before['parts']], [$waiting['characters'], $waiting['parts']]);
     }
 
     #[Test]
@@ -909,7 +970,7 @@ final class GuestMessagesTest extends ApiTestCase
             ['row' => 2, 'fullName' => 'Emeka Nwosu', 'email' => 'Emeka@example.test'],
             ['row' => 3, 'fullName' => 'Ada Obi', 'email' => 'ada@example.test'],
             ['row' => 4, 'fullName' => 'Kemi Bello', 'mobile' => ['countryCode' => 'NG', 'number' => '+2348031234567']],
-        ]], 'import-1');
+        ], 'file' => 'Guests.xlsx', 'read' => 3], 'import-1');
         self::assertSame(201, $this->statusCode(), Json\encode($imported));
         self::assertSame($kept, self::service(Connection::class)->fetchFirstColumn('SELECT address_hash FROM guest_suppressions ORDER BY address_hash'));
 
@@ -925,6 +986,28 @@ final class GuestMessagesTest extends ApiTestCase
                 ['Kemi Bello', 'not_sent', 'opted_out'],
             ],
             Vec\sort($this->states($second)),
+        );
+    }
+
+    #[Test]
+    public function theEventsCountsAgreeWithEachMessagesDeliveriesInOneQuery(): void
+    {
+        $this->add('Kemi Bello', null);
+        $this->changeMobile($this->add('Oliver Grant', null), '+447700900123');
+        $this->answerTextsWith(new MockResponse('Forbidden', ['http_code' => 403]));
+        $first = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'One'])['id']);
+        $second = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Two', 'channels' => ['sms']])['id']);
+        $this->work();
+        $states = Vec\map([...$this->states($first), ...$this->states($second)], static fn (array $delivery): string => $delivery[1]);
+        $event = self::em()->find(Event::class, $this->eventId) ?? self::fail('no event');
+
+        $counts = self::service(GuestMessageCounts::class)->of($event);
+
+        self::assertSame(1, $counts['bounced']);
+        self::assertGreaterThan(0, $counts['notSent']);
+        self::assertSame(
+            [Iter\count(Vec\filter($states, static fn (string $state): bool => 'bounced' === $state)), Iter\count(Vec\filter($states, static fn (string $state): bool => 'not_sent' === $state))],
+            [$counts['bounced'], $counts['notSent']],
         );
     }
 

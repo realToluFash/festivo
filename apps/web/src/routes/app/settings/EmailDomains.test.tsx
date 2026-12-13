@@ -98,7 +98,23 @@ function answering(answers: Record<string, () => Response | Promise<Response>>) 
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const line = `${init?.method ?? 'GET'} ${new URL(String(input)).pathname}`;
     sent.push({ line, body: typeof init?.body === 'string' ? JSON.parse(init.body) : null });
-    const answer = answers[line];
+    const answer =
+      answers[line] ??
+      (line === 'GET /api/orgs/org_1/assistant'
+        ? () => json({ on: true, ownerChanges: true })
+        : line === 'GET /api/orgs/org_1/guest-data-retention'
+          ? () =>
+              json({
+                plan: 'enterprise',
+                leftEnterpriseAt: null,
+                leftEnterprise: null,
+                ownerChanges: true,
+                periodDays: null,
+                nextRun: null,
+                firstRun: null,
+                held: [],
+              })
+          : null);
     if (answer == null) throw new TypeError('Failed to fetch');
 
     return answer();
@@ -666,7 +682,7 @@ describe('Data and control’s Email domains row and card (sc-560)', () => {
     expect(await screen.findByText('These come with Enterprise')).toBeDefined();
     expect(
       screen.getByText(
-        'Email domains, the audit log and deleting guest data after an event. Export all data and a guest’s request are on every plan.',
+        'Email domains, the audit log and deleting guest data after an event. Export all data, a guest’s request and the assistant are on every plan.',
       ),
     ).toBeDefined();
   });

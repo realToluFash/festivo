@@ -1805,10 +1805,16 @@ describe('the bell (sc-3980)', () => {
     const { client, sent } = answering({
       items: [item, { id: 'n2', category: 'event_changes', createdAt: 'y' }],
       unreadCount: 1,
+      unreadVersion: 7,
       next: 'n1',
     });
 
-    expect(await client.notifications('n0')).toEqual({ items: [item], unreadCount: 1, next: 'n1' });
+    expect(await client.notifications('n0')).toEqual({
+      items: [item],
+      unreadCount: 1,
+      unreadVersion: 7,
+      next: 'n1',
+    });
     expect(sent[0]?.url).toBe('http://api.test/api/notifications?after=n0');
   });
 
@@ -1819,15 +1825,18 @@ describe('the bell (sc-3980)', () => {
     expect(await client.notifications()).toEqual({
       items: [news, item],
       unreadCount: 2,
+      unreadVersion: 0,
       next: null,
     });
-    expect(asNotificationArrival({ ...news, unreadCount: 3 })).toEqual({
+    expect(asNotificationArrival({ ...news, unreadCount: 3, unreadVersion: 8 })).toEqual({
       item: news,
       unreadCount: 3,
+      unreadVersion: 8,
     });
-    expect(asNotificationRead({ updated: news, unreadCount: 1 })).toEqual({
+    expect(asNotificationRead({ updated: news, unreadCount: 1, unreadVersion: 9 })).toEqual({
       id: 'n2',
       unreadCount: 1,
+      unreadVersion: 9,
       updated: news,
     });
   });
@@ -3458,12 +3467,36 @@ describe('events (sc-1486)', () => {
       },
     });
 
-    expect(await api.taggedEvent(EVENT.id)).toEqual({ event: EVENT, tag: '"2"' });
+    expect(await api.taggedEvent(EVENT.id)).toEqual({
+      event: EVENT,
+      tag: '"2"',
+      fromEnquiry: null,
+    });
     expect(await api.updateEvent(EVENT.id, { name: 'Renamed' }, '"2"')).toEqual({
       event: EVENT,
       tag: '"2"',
+      fromEnquiry: null,
     });
     expect(headers).toEqual([null, '"2"']);
+  });
+
+  test('a tagged event carries the enquiry it was made from, and anything else reads as none (sc-31232)', async () => {
+    const tagged = (fromEnquiry: unknown) =>
+      new ApiClient({
+        baseUrl: () => 'http://api.test',
+        fetch: async () =>
+          new Response(JSON.stringify({ event: EVENT, fromEnquiry }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json', ETag: '"2"' },
+          }),
+      }).taggedEvent(EVENT.id);
+
+    expect((await tagged({ id: 'q1', clientName: 'Ada' })).fromEnquiry).toEqual({
+      id: 'q1',
+      clientName: 'Ada',
+    });
+    expect((await tagged({ id: 'q1' })).fromEnquiry).toEqual({ id: 'q1', clientName: null });
+    expect((await tagged({ clientName: 'Ada' })).fromEnquiry).toBeNull();
   });
 
   test('making it live posts nothing and answers the live event with its tag', async () => {
@@ -3484,7 +3517,7 @@ describe('events (sc-1486)', () => {
       },
     });
 
-    expect(await api.makeLive(EVENT.id)).toEqual({ event: live, tag: '"3"' });
+    expect(await api.makeLive(EVENT.id)).toEqual({ event: live, tag: '"3"', fromEnquiry: null });
     expect(sent).toEqual([{ line: `POST /api/events/${EVENT.id}/make-live`, body: null }]);
   });
 
@@ -3511,7 +3544,7 @@ describe('events (sc-1486)', () => {
       },
     });
 
-    expect(await api.endEvent(EVENT.id)).toEqual({ event: ended, tag: '"4"' });
+    expect(await api.endEvent(EVENT.id)).toEqual({ event: ended, tag: '"4"', fromEnquiry: null });
     expect(sent).toEqual([{ line: `POST /api/events/${EVENT.id}/end`, body: null }]);
   });
 
@@ -3542,6 +3575,7 @@ describe('events (sc-1486)', () => {
     expect(await api.endEvent(EVENT.id, 'Thank you for coming.')).toEqual({
       event: thanked,
       tag: '"5"',
+      fromEnquiry: null,
     });
     await api.endEvent(EVENT.id, '   ');
     await api.setThankYou(EVENT.id, '');
@@ -3585,6 +3619,40 @@ describe('events (sc-1486)', () => {
     expect(clock.now().toISOString()).toBe('2026-11-14T15:00:00.000Z');
   });
 
+  test("a countdown and a Send now say when they were pressed, on Soirely's clock (sc-134137)", async () => {
+    const clock = createServerClock(() => Date.parse('2026-11-14T15:10:00Z'));
+    clock.observe('Sat, 14 Nov 2026 15:00:00 GMT');
+    const bodies: unknown[] = [];
+    const api = new ApiClient({
+      baseUrl: () => 'http://api.test',
+      clock,
+      fetch: async (_url, init) => {
+        bodies.push(JSON.parse(String(init?.body)));
+
+        return new Response(JSON.stringify({ id: 'm1', sendsAt: '2026-11-14T15:00:20Z' }), {
+          status: 202,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      },
+    });
+
+    await api.sendGuestMessage('e1', { audience: 'all', message: 'Hi', goes: 'countdown' });
+    await api.sendGuestMessage('e1', {
+      audience: 'all',
+      message: 'Hi',
+      goes: 'later',
+      at: '2026-11-15T09:00:00Z',
+    });
+    await api.sendGuestMessageNow('e1', 'm1', [], 'sealed');
+
+    expect(bodies.map((body) => (body as { pressedAt?: string }).pressedAt)).toEqual([
+      '2026-11-14T15:00:00.000Z',
+      undefined,
+      '2026-11-14T15:00:00.000Z',
+    ]);
+    expect(bodies[2]).toMatchObject({ rates: 'sealed' });
+  });
+
   test.each([
     ['pauseEvent', 'pause', 'paused'],
     ['resumeEvent', 'resume', 'live'],
@@ -3608,7 +3676,7 @@ describe('events (sc-1486)', () => {
       },
     });
 
-    expect(await api[method](EVENT.id)).toEqual({ event: moved, tag: '"5"' });
+    expect(await api[method](EVENT.id)).toEqual({ event: moved, tag: '"5"', fromEnquiry: null });
     expect(sent).toEqual([`POST /api/events/${EVENT.id}/${path}`]);
   });
 
@@ -3835,6 +3903,7 @@ describe("an event's venue (sc-3589)", () => {
         countryCode: null,
         latitude: null,
         longitude: null,
+        placeId: null,
       },
     };
 
@@ -3901,17 +3970,20 @@ describe("an event's venue (sc-3589)", () => {
 
 describe("a read on the bell's topic (sc-3980)", () => {
   test('is one item, or every item, with the count left', () => {
-    expect(asNotificationRead({ readId: 'n1', unreadCount: 2 })).toEqual({
+    expect(asNotificationRead({ readId: 'n1', unreadCount: 2, unreadVersion: 4 })).toEqual({
       id: 'n1',
       unreadCount: 2,
+      unreadVersion: 4,
     });
-    expect(asNotificationRead({ readAll: true, unreadCount: 0 })).toEqual({
+    expect(asNotificationRead({ readAll: true, unreadCount: 0, unreadVersion: 5 })).toEqual({
       id: null,
       unreadCount: 0,
+      unreadVersion: 5,
     });
-    expect(asNotificationRead({ removedId: 'n2', unreadCount: 1 })).toEqual({
+    expect(asNotificationRead({ removedId: 'n2', unreadCount: 1, unreadVersion: 6 })).toEqual({
       id: 'n2',
       unreadCount: 1,
+      unreadVersion: 6,
       removed: true,
     });
   });
@@ -3931,9 +4003,10 @@ describe("a read on the bell's topic (sc-3980)", () => {
       createdAt: '2026-11-02T10:00:00+00:00',
     };
 
-    expect(asNotificationRead({ updated: stored, unreadCount: 1 })).toEqual({
+    expect(asNotificationRead({ updated: stored, unreadCount: 1, unreadVersion: 3 })).toEqual({
       id: 'n3',
       unreadCount: 1,
+      unreadVersion: 3,
       updated: stored,
     });
     expect(asNotificationItem({ updated: stored, unreadCount: 1 })).toBeNull();
@@ -3955,18 +4028,47 @@ describe('a published arrival (sc-21785)', () => {
     read: false,
     createdAt: '2026-11-02T10:05:00+00:00',
     unreadCount: 92,
+    unreadVersion: 40,
   };
 
-  test("carries the server's count with the item", () => {
+  test("carries the server's count with the item, and the order it was worked out in (sc-21805)", () => {
     expect(asNotificationArrival(published)).toMatchObject({
       item: { id: 'n1', title: 'Ada Obi changed the event' },
       unreadCount: 92,
+      unreadVersion: 40,
     });
     expect(asNotificationRead(published)).toBeNull();
   });
 
   test('is nothing without a count', () => {
     expect(asNotificationArrival({ ...published, unreadCount: undefined })).toBeNull();
+  });
+});
+
+describe('termsInForce', () => {
+  function answering(response: Response): ApiClient {
+    return new ApiClient({ baseUrl: () => 'http://api.test', fetch: async () => response });
+  }
+
+  test('gives the effective date, or null while the Terms are not published', async () => {
+    await expect(
+      answering(Response.json({ effectiveOn: '2027-01-15' })).termsInForce(),
+    ).resolves.toEqual({ effectiveOn: '2027-01-15' });
+    await expect(answering(Response.json({ effectiveOn: null })).termsInForce()).resolves.toEqual({
+      effectiveOn: null,
+    });
+  });
+
+  test('throws on a shape it does not know', async () => {
+    await expect(
+      answering(Response.json({ effectiveOn: 20270115 })).termsInForce(),
+    ).rejects.toThrow('/api/terms');
+  });
+
+  test('throws on a failed answer', async () => {
+    await expect(answering(problem(500, 'internal_error')).termsInForce()).rejects.toBeInstanceOf(
+      ApiError,
+    );
   });
 });
 

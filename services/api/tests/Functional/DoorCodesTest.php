@@ -9,6 +9,9 @@ use App\Domain\Event\DoorCode\DoorCodeSignIn;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\TwoFactor\SecretBox;
 use App\Domain\User\UserRegistrar;
+use App\Domain\User\Verification\PhoneCodeChannels;
+use App\Domain\User\Verification\RecordingTextMessageSender;
+use App\Domain\User\Verification\RecordingWhatsAppSender;
 use App\Entity\AuditEntry;
 use App\Entity\DoorCode;
 use App\Entity\DoorCodeRedemption;
@@ -26,6 +29,7 @@ use App\Enum\EventRole;
 use App\Enum\IdentityProvider;
 use App\Enum\MembershipStatus;
 use App\Enum\SeededRole;
+use App\Enum\TextPayer;
 use App\Http\Exception\ApiException;
 use App\Tests\ApiTestCase;
 use App\Tests\Double\RefusingRateLimiterFactory;
@@ -307,6 +311,7 @@ final class DoorCodesTest extends ApiTestCase
         $this->sendFor($full, 'Tolú', '+2348031110002');
         self::assertSame(200, $this->statusCode(), 'and Send code answers as always');
         $this->signInFor($full, Type\string()->coerce($this->last()['handle']), $this->codeTo('+2348031110002'));
+        self::assertSame([TextPayer::Soirely], Vec\unique(Vec\map(self::service(RecordingTextMessageSender::class)->sent, static fn (array $text): TextPayer => $text['payer'])), 'staff sign-in codes go from the codes account (sc-556)');
         self::assertSame([404, ErrorCode::DoorCodeInvalid->type()], [$this->statusCode(), $this->last()['type'] ?? null], 'the one refusal, after the code');
         self::assertArrayNotHasKey('accessToken', $this->last());
         self::assertSame($accounts, self::em()->getRepository(User::class)->count([]), 'no account made');
@@ -376,6 +381,26 @@ final class DoorCodesTest extends ApiTestCase
         self::assertSame(0, $connection->fetchOne("SELECT COUNT(*) FROM phone_sign_ins WHERE number = '+2348031150001' OR typed_name = 'Never Came'"));
         self::assertSame(0, $connection->fetchOne('SELECT COUNT(*) FROM verification_challenges WHERE phone_sign_in_id IS NOT NULL'), 'its codes go with it');
         self::assertSame(0, self::em()->getRepository(User::class)->count(['origin' => AccountOrigin::Staff]), 'and no account was ever made');
+    }
+
+    /** sc-142524: a sign-in code WhatsApp leaves silent is texted by the minute's run, with no screen reading its state. */
+    #[Test]
+    public function aSilentSignInCodeIsTextedByTheMinutesRun(): void
+    {
+        self::getContainer()->set(PhoneCodeChannels::class, new PhoneCodeChannels(true, 'US'));
+        $code = $this->code('can_view');
+        $this->sendFor($code, 'Crew', '+2348031150002');
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame([], self::service(RecordingTextMessageSender::class)->sent, 'on WhatsApp first');
+        self::em()->getConnection()->executeStatement("UPDATE verification_challenges SET created_at = NOW() - INTERVAL '31 seconds'");
+
+        $tester = new CommandTester(new Application(self::$kernel ?? self::fail('no kernel'))->find('app:phone-codes:fall-back'));
+        self::assertSame(0, $tester->execute([]));
+
+        $texts = self::service(RecordingTextMessageSender::class)->sent;
+        self::assertCount(1, $texts);
+        self::assertSame('+2348031150002', $texts[0]['to']);
+        self::assertStringContainsString(self::service(RecordingWhatsAppSender::class)->sent[0]['code'], $texts[0]['body']);
     }
 
     #[Test]

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\RunOfShow\Cue\Texts;
 
 use App\Domain\Billing\Meter\Exception\ReservationRefused;
+use App\Domain\Billing\Meter\Exception\Unpriced;
 use App\Domain\Billing\Meter\Model\MeteredUse;
 use App\Domain\Billing\Meter\UsageMeter;
 use App\Domain\Messaging\Interfaces\NumberTextsInterface;
@@ -13,7 +14,9 @@ use App\Entity\CueTextCode;
 use App\Entity\CueTextNumber;
 use App\Entity\TextableContact;
 use App\Enum\GuestChannel;
+use App\Enum\TextPayer;
 use App\Enum\UsageKind;
+use App\Enum\UsageLine;
 use App\Repository\CueTextCodeRepository;
 use Closure;
 use Doctrine\ORM\EntityManagerInterface;
@@ -65,10 +68,19 @@ final readonly class CueCodeCharges implements PhoneCodeTextGateInterface, Numbe
         $parts = $this->cueTextUses->codeParts($phone->getLocale());
 
         try {
-            $hold = $this->usageMeter->reserve($phone->getLink()->getEvent()->getOrganisation()->getId(), new MeteredUse(UsageKind::Sms, $parts, $code->getCountry()));
+            $hold = $this->usageMeter->reserve($phone->getLink()->getEvent()->getOrganisation()->getId(), new MeteredUse(UsageKind::Sms, $parts, $code->getCountry(), line: UsageLine::Cues));
         } catch (ReservationRefused) {
             if ($whatsAppFailed) {
                 $code->refusedForCredits();
+            }
+
+            $this->entityManager->flush();
+
+            return false;
+        } catch (Unpriced) {
+            // No text can go: WhatsApp failed too, so the number reads unreachable, never short of credits.
+            if ($whatsAppFailed) {
+                $code->smsReported(false, $this->clock->now());
             }
 
             $this->entityManager->flush();
@@ -95,6 +107,11 @@ final readonly class CueCodeCharges implements PhoneCodeTextGateInterface, Numbe
         } else {
             $code->heldOnSms($hold->reservationId, $use->quantity);
         }
+    }
+
+    public function payer(TextableContact $phone): TextPayer
+    {
+        return $phone instanceof CueTextNumber ? TextPayer::Organisation : TextPayer::Soirely;
     }
 
     public function statusCallback(TextableContact $phone): ?string
@@ -198,7 +215,7 @@ final readonly class CueCodeCharges implements PhoneCodeTextGateInterface, Numbe
         if (GuestChannel::WhatsApp === $channel && null !== $whatsAppHold) {
             $this->usageMeter->settle($whatsAppHold, $key, $this->cueTextUses->text(GuestChannel::WhatsApp, $code->getCountry()));
         } elseif (GuestChannel::Texts === $channel && null !== $smsHold) {
-            $this->usageMeter->settle($smsHold, $key, new MeteredUse(UsageKind::Sms, $code->getSmsParts() ?? 1, $code->getCountry()));
+            $this->usageMeter->settle($smsHold, $key, new MeteredUse(UsageKind::Sms, $code->getSmsParts() ?? 1, $code->getCountry(), line: UsageLine::Cues));
         }
 
         foreach ([GuestChannel::WhatsApp === $channel ? null : $whatsAppHold, GuestChannel::Texts === $channel ? null : $smsHold] as $other) {

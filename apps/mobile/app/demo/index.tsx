@@ -1,5 +1,8 @@
-import { BRIEFING_BOARDS } from '../../src/demo/briefing/briefingModel.ts';
-import { SHIFT_MESSAGE_BOARDS } from '../../src/demo/shiftNotices/shiftMessagesModel.ts';
+import { BRIEFING_BOARDS, BRIEFING_STOP_BOARDS } from '../../src/demo/briefing/briefingModel.ts';
+import {
+  END_OF_SHIFT_MESSAGE_BOARDS,
+  SHIFT_MESSAGE_BOARDS,
+} from '../../src/demo/shiftNotices/shiftMessagesModel.ts';
 import { SHIFT_NOTICE_BOARDS } from '../../src/demo/shiftNotices/shiftNoticesModel.ts';
 import { type Href, router } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -13,6 +16,7 @@ import { LIMIT_BOARDS } from '../../src/demo/limitReached/LimitReachedBoards.ts'
 import { READ_ONLY_BOARDS } from '../../src/demo/readOnly/ReadOnlyBoards.ts';
 import { BOLD_TEXT_BOARDS } from '../../src/demo/boldText/BoldTextBoards.ts';
 import { BUDGET_BOARDS } from '../../src/demo/budget/BudgetBoards.ts';
+import { COSTS_BOARDS } from '../../src/demo/costs/CostsModel.ts';
 import { PILL_FIT_BOARDS } from '../../src/demo/pillFit/PillFitBoards.ts';
 import { TABLET_TABS_BOARDS } from '../../src/demo/tabletTabs/TabletTabsBoards.ts';
 import { TEXT_SIZE_BOARDS } from '../../src/demo/textSize/TextSizeBoards.ts';
@@ -36,6 +40,14 @@ import {
 } from '../../src/demo/enquiries/AssistantDraftModel.ts';
 import { EVENT_ENQUIRIES, FORM_ENQUIRY } from '../../src/demo/enquiries/EnquiryToEventModel.ts';
 import { ERASE_BOARDS } from '../../src/demo/enquiries/EraseModel.ts';
+import {
+  ASSISTANT_BOARDS,
+  BUDGET_ASSISTANT_BOARDS,
+  DRAFT_BOARDS,
+  OVERVIEW_BOARDS,
+} from '../../src/demo/assistant/AssistantBoards.ts';
+import { RUN_STATE_NAMES, runHref, runStart } from '../../src/demo/assistant/runningOrder.ts';
+import { SEAT_STATE_NAMES, seatHref, seatStart } from '../../src/demo/assistant/seatProposal.ts';
 import { FOCUSED_HEADER_BOARDS } from '../../src/demo/focusedHeader/FocusedHeaderBoards.ts';
 import { SIGN_OUT_SIZE_BOARDS } from '../../src/demo/signOutSize/SignOutSizeBoards.ts';
 import { SIDEBAR_SIZE_BOARDS } from '../../src/demo/sidebarSize/SidebarSizeBoards.ts';
@@ -84,12 +96,18 @@ import { FLOOR_BOARDS } from '../../src/demo/floor/FloorBoards.ts';
 import { RUN_OUT_TRAY_BOARDS } from '../../src/demo/runOut/RunOutTrayBoards.ts';
 import { NEXT_TRAY_BOARDS } from '../../src/demo/nextTray/NextTrayBoards.ts';
 import { UNDO_DOCK_BOARDS } from '../../src/demo/undoDock/UndoDockBoards.ts';
+import { WHOLE_WORDS_BOARDS } from '../../src/demo/undoDock/WholeWordsBoards.ts';
+import { FLAGGED_WORDS_BOARDS } from '../../src/demo/undoDock/FlaggedWordsBoards.ts';
+import { REQUESTS_WORDS_BOARDS } from '../../src/demo/undoDock/RequestsWordsBoards.ts';
 import { ASK_AT_TABLE_BOARDS } from '../../src/demo/askAtTable/AskAtTableBoards.ts';
 import { BELL_GROUP, isBellState } from '../../src/demo/messages/BellStates.ts';
+import { isToState } from '../../src/demo/messages/ToAudience.ts';
 import { MESSAGES_BOARDS } from '../../src/demo/messages/MessagesBoards.ts';
 import { AUTO_BOARDS } from '../../src/demo/messages/AutomaticBoards.ts';
+import { isBeforeSentState } from '../../src/demo/messages/BeforeSent.ts';
 import { isSmsState } from '../../src/demo/messages/Sms.ts';
 import { isStopState } from '../../src/demo/messages/StopWriting.ts';
+import { isSoirelyStopState } from '../../src/demo/messages/SoirelyStop.ts';
 import { isReasonState } from '../../src/demo/messages/TrySms.ts';
 import { SEATING_BOARDS } from '../../src/demo/seating/SeatingBoards.ts';
 import { RUN_BOARDS, RUN_READ_BOARDS } from '../../src/demo/runView/runViewModel.ts';
@@ -105,6 +123,7 @@ import { MOVED_BOARDS, TEAM_BOARDS } from '../../src/demo/team/TeamBoards.ts';
 import {
   STAFF_LINK_BOARDS,
   STAFF_ROSTER_BOARDS,
+  STAFF_STOP_BOARDS,
   STAFF_TEXT_BOARDS,
 } from '../../src/demo/staffLink/StaffLinkBoards.ts';
 import { SHIFT_CLOCK_BOARDS, STAFF_HOURS_BOARDS } from '../../src/demo/shiftClock/boards.ts';
@@ -177,6 +196,42 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
       title,
       what,
       href: `/demo/enquiries/${EVENT_ENQUIRIES[FORM_ENQUIRY[ASSIST_FORM[ASSIST_SOURCE[state]]]].id}?new=${state}` as Href,
+    })),
+  },
+  {
+    page: '38 · AI assistance · The assistant in the app, over Guests (sc-3983)',
+    boards: ASSISTANT_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
+  },
+  {
+    page: '38 · AI assistance · The assistant drafts a message, used in Messages (sc-3994)',
+    boards: DRAFT_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
+  },
+  {
+    page: '38 · AI assistance · Where the event stands, asked on Overview (sc-147479)',
+    boards: OVERVIEW_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
+  },
+  {
+    page: '38 · AI assistance · The assistant costs a question in the app, over Budget (sc-108)',
+    boards: BUDGET_ASSISTANT_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: '38 · AI assistance · The assistant drafts a running order, over Schedule (sc-3995)',
+    boards: RUN_STATE_NAMES.map((state) => ({
+      title: state,
+      what: runStart(state).name,
+      href: runHref(state) as Href,
+    })),
+  },
+  {
+    page: '38 · AI assistance · The assistant’s seating proposal in the app, over Seating (sc-147449)',
+    boards: SEAT_STATE_NAMES.map((state) => ({
+      title: state,
+      what: seatStart(state).name,
+      href: seatHref(state) as Href,
     })),
   },
   {
@@ -758,6 +813,191 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         title: 'From no organisation · typing',
         what: 'The same walk, the other way in',
         href: '/demo/today?orgs=none&create=typing',
+      },
+    ],
+  },
+  {
+    page: 'Founding accepts Soirely’s Terms · sc-150522',
+    boards: [
+      {
+        title: 'Ready to create it? · the Terms line',
+        what: 'Over Create organisation; step 3 alone, Back and Cancel close it',
+        href: '/demo/today?create=ready&terms=line',
+      },
+      {
+        title: 'Ready to create it? · a 100-character name',
+        what: 'Wraps inside the line, never cut',
+        href: '/demo/today?create=ready&terms=long',
+      },
+      {
+        title: 'Ready to create it? · creating',
+        what: 'Creating…, the line kept',
+        href: '/demo/today?create=creating&terms=line',
+      },
+      {
+        title: 'Ready to create it? · too many for now',
+        what: 'As today, the line kept',
+        href: '/demo/today?create=limited&terms=line',
+      },
+      {
+        title: 'Ready to create it? · did not work',
+        what: 'As today, the line kept',
+        href: '/demo/today?create=failed&terms=line',
+      },
+      {
+        title: 'Ready to create it? · Terms not published',
+        what: 'No line',
+        href: '/demo/today?create=ready&terms=unpublished',
+      },
+      {
+        title: 'Your organisation · the name blank',
+        what: 'By creating your organisation, …: it never names it',
+        href: '/demo/organisation',
+      },
+      {
+        title: 'Your organisation · the name typed',
+        what: 'The same line: it does not change as the name is typed',
+        href: '/demo/organisation?terms=line',
+      },
+      {
+        title: 'Your organisation · Terms not published',
+        what: 'No line',
+        href: '/demo/organisation?terms=unpublished',
+      },
+      {
+        title: 'Your organisation · managed, nothing to join',
+        what: 'No fields, no line',
+        href: '/demo/organisation?state=managed',
+      },
+      {
+        title: 'Your organisation · waiting to join, then Start my own',
+        what: 'Withdrawing leaves the fields; the line over Save and continue',
+        href: '/demo/organisation?state=waiting',
+      },
+      {
+        title: 'Your organisation · request withdrawn',
+        what: 'By creating your organisation, … over Save and continue',
+        href: '/demo/organisation?state=withdrawn',
+      },
+      {
+        title: 'Your organisation · request withdrawn, Terms not published',
+        what: 'No line over Save and continue',
+        href: '/demo/organisation?state=withdrawn&terms=unpublished',
+      },
+      {
+        title: 'You’re invited · Join Ire Events',
+        what: 'Joining founds nothing: no line',
+        href: '/demo/invited',
+      },
+    ],
+  },
+  {
+    page: 'A press that did not accept the Terms · sc-158263',
+    boards: [
+      {
+        title: 'Ready to create it? · refused: the Terms changed, ask again',
+        what: 'Nothing was created, over the line; the next press creates',
+        href: '/demo/today?create=ready&terms=refused',
+      },
+      {
+        title: 'Ready to create it? · Terms changed while open',
+        what: 'Press Create organisation to be refused',
+        href: '/demo/today?create=ready&terms=changed',
+      },
+      {
+        title: 'Ready to create it? · Terms not loaded',
+        what: 'No line; press to be refused, and the line shows',
+        href: '/demo/today?create=ready&terms=missing',
+      },
+      {
+        title: 'Your organisation · refused: the Terms changed, ask again',
+        what: 'Nothing was created, over the line; Continue carries on',
+        href: '/demo/organisation?terms=refused',
+      },
+      {
+        title: 'Your organisation · Terms changed while open',
+        what: 'Press Continue to be refused',
+        href: '/demo/organisation?terms=changed',
+      },
+      {
+        title: 'Your organisation · Terms not loaded',
+        what: 'No line; press Continue to be refused, and the line shows',
+        href: '/demo/organisation?terms=missing',
+      },
+      {
+        title: 'Request withdrawn · refused: the Terms changed, ask again',
+        what: 'Nothing was created, over the line; Save and continue founds',
+        href: '/demo/organisation?state=withdrawn&terms=refused',
+      },
+      {
+        title: 'Request withdrawn · Terms changed while open',
+        what: 'Press Save and continue to be refused',
+        href: '/demo/organisation?state=withdrawn&terms=changed',
+      },
+      {
+        title: 'Request withdrawn · Terms not loaded',
+        what: 'No line; press Save and continue to be refused, and the line shows',
+        href: '/demo/organisation?state=withdrawn&terms=missing',
+      },
+    ],
+  },
+  {
+    page: 'A country Soirely isn’t available in · sc-150613, sc-158854',
+    boards: [
+      {
+        title: 'Where is it based? · Cuba picked',
+        what: 'The line under the search; on the phone, over Continue in the box’s place',
+        href: '/demo/today?create=country-not-available',
+      },
+      {
+        title: 'Where is it based? · found by searching',
+        what: '“cub”: Cuba picked from the results, the line shown at once',
+        href: '/demo/today?create=country-not-available-search',
+      },
+      {
+        title: 'Where is it based? · a device set to Cuba',
+        what: 'Opens on Cuba with the line already there, not announced',
+        href: '/demo/today?create=country-not-available-device',
+      },
+      {
+        title: 'Where is it based? · Continue with Cuba',
+        what: 'Stays on step 2, focus on Search countries, the list at its top',
+        href: '/demo/today?create=country-not-available-continue',
+      },
+      {
+        title: 'Where is it based? · refused at Create',
+        what: 'An older app’s 422 brings the walk back here, the list at Cuba',
+        href: '/demo/today?create=country-not-available-refused',
+      },
+      {
+        title: 'Your organisation · Cuba chosen',
+        what: 'The red edge and the line; Continue moves nothing, focus on Country',
+        href: '/demo/organisation?country=CU',
+      },
+      {
+        title: 'Your organisation · a device set to Cuba',
+        what: 'Opens on Cuba with the line already there',
+        href: '/demo/organisation?region=CU',
+      },
+      {
+        title: 'Your organisation · Save and continue with Cuba',
+        what: 'Saves nothing, the screen stays filled in',
+        href: '/demo/organisation?state=withdrawn&country=CU',
+      },
+      {
+        title: 'Organisation details · changing to Cuba',
+        what: 'An organisation in the UK: the line under Country, Save sends nothing',
+        href: '/demo/settings/organisation?state=countryNotAvailable',
+      },
+      {
+        title: 'Organisation details · in the UK, before the change',
+        what: 'Pick Cuba under Country to see it refused',
+        href: '/demo/settings/organisation?state=countryChange',
+      },
+      {
+        title: 'Organisation details · already in Cuba',
+        what: 'Ire Events keeps Cuba: no line, and other changes save',
+        href: '/demo/settings/organisation?state=countryKept',
       },
     ],
   },
@@ -1423,8 +1663,13 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
       },
       {
         title: 'Members · the domain managed elsewhere',
-        what: 'ire.events is managed by another organisation',
+        what: 'Refused, with Reference A1B2-C3D4',
         href: '/demo/settings/members?state=claimManaged',
+      },
+      {
+        title: 'Members · managed elsewhere, no id',
+        what: 'Refused, no reference line',
+        href: '/demo/settings/members?state=claimManagedNoReference',
       },
       {
         title: 'Members · two requests waiting',
@@ -2312,22 +2557,22 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
       },
       {
         title: 'Venue · one suggestion, credited',
-        what: 'OpenStreetMap at the list’s foot (sc-80918)',
+        what: 'Google’s logo at the list’s foot (sc-141232)',
         href: '/demo/events/evt-wed-4?state=venueOne',
       },
       {
         title: 'Venue · two letters, no list',
-        what: 'No credit without suggestions (sc-80918)',
+        what: 'No logo without suggestions (sc-141232)',
         href: '/demo/events/evt-wed-4?state=venueShort',
       },
       {
         title: 'Venue · nothing matches',
-        what: 'No credit without suggestions (sc-80918)',
+        what: 'No logo without suggestions (sc-141232)',
         href: '/demo/events/evt-wed-4?state=venueNoMatch',
       },
       {
-        title: 'Venue · the credit in French',
-        what: 'Three suggestions, the line whole (sc-80918)',
+        title: 'Venue · in French',
+        what: 'The logo as in English, read as Google Maps (sc-141232)',
         href: '/demo/events/evt-wed-4?state=venueFrench',
       },
       {
@@ -2931,11 +3176,27 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
     boards: BUDGET_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
   },
   {
+    page: 'Reports · What it costs · sc-106 · tablet landscape',
+    boards: COSTS_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
+  },
+  {
     page: 'Messages · B Conversations',
     boards: MESSAGES_BOARDS.filter(
       ({ state }) =>
-        !isStopState(state) && !isReasonState(state) && !isSmsState(state) && !isBellState(state),
+        !isStopState(state) &&
+        !isReasonState(state) &&
+        !isSmsState(state) &&
+        !isBellState(state) &&
+        !isToState(state) &&
+        !isBeforeSentState(state) &&
+        !isSoirelyStopState(state),
     ).map(({ title, what, href }) => ({ title, what, href: href as Href })),
+  },
+  {
+    page: 'To, as the web’s Who gets it (sc-31556) · phone, tablet portrait and landscape',
+    boards: MESSAGES_BOARDS.filter(({ state }) => isToState(state) || state === 'noManage').map(
+      ({ title, what, href }) => ({ title, what, href: href as Href }),
+    ),
   },
   {
     page: BELL_GROUP,
@@ -2960,10 +3221,29 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
     boards: AUTO_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
   },
   {
+    page: 'Before you come: who it reached (sc-4329) · phone, tablet portrait and landscape',
+    boards: MESSAGES_BOARDS.filter(({ state }) => isBeforeSentState(state)).map(
+      ({ title, what, href }) => ({ title, what, href: href as Href }),
+    ),
+  },
+  {
     page: 'Stop writing from their page (sc-3978)',
     boards: MESSAGES_BOARDS.filter(({ state }) => isStopState(state)).map(
       ({ title, what, href }) => ({ title, what, href: href as Href }),
     ),
+  },
+  {
+    page: 'Messages stopped by Soirely (sc-156159)',
+    boards: [
+      ...MESSAGES_BOARDS.filter(({ state }) => isSoirelyStopState(state)),
+      {
+        title: 'Make live · Send invitations, messages stopped by Soirely',
+        what: 'Messages are stopped in the offer; Send them refuses and the guests stay not yet invited',
+        href: '/demo/events/evt-draft-4?state=makeLiveOfferMessagesStopped',
+      },
+      ...STAFF_STOP_BOARDS,
+      ...BRIEFING_STOP_BOARDS,
+    ].map(({ title, what, href }) => ({ title, what, href: href as Href })),
   },
   {
     page: 'Seating · A The room',
@@ -3009,7 +3289,7 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
     })),
   },
   {
-    page: 'Staffing · the briefing above the roster, house rules and everyone’s shift (sc-3917) · tablet portrait and landscape',
+    page: 'Staffing · the briefing above the roster, house rules and everyone’s shift (sc-3917, on a phone sc-138190) · phone, tablet portrait and landscape',
     boards: BRIEFING_BOARDS.map(({ title, what, href }) => ({
       title,
       what,
@@ -3027,6 +3307,14 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: 'Staffing · ShiftMessages-Phone, the change and reminder messages as a person on the staff gets them (sc-4333) · phone',
     boards: SHIFT_MESSAGE_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: 'Staffing · the end-of-shift reminder, by push on iOS and Android and by SMS, to a person still clocked in (sc-12923) · phone',
+    boards: END_OF_SHIFT_MESSAGE_BOARDS.map(({ title, what, href }) => ({
       title,
       what,
       href: href as Href,
@@ -3163,6 +3451,30 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: 'Service · Next and Floor at the accessibility text sizes: the Undo line docked above the tabs, the tabs whole (sc-126439) · phone, tablet portrait and landscape',
     boards: UNDO_DOCK_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
+  },
+  {
+    page: 'Service · the Service title and a table’s seats at the accessibility text sizes, every word whole (sc-135108) · phone, tablet portrait and landscape',
+    boards: WHOLE_WORDS_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: 'Service · a table’s Flagged guests and its flag lines at the accessibility text sizes, every word whole (sc-136118, sc-142320) · phone, tablet portrait and landscape',
+    boards: FLAGGED_WORDS_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: 'Service · a table’s Requests at the accessibility text sizes: the heading, its count and Add request whole (sc-137720) · phone, tablet portrait and landscape',
+    boards: REQUESTS_WORDS_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
   },
   {
     page: 'Service · the waiter’s tray when an item runs out (sc-59384) · phone, tablet portrait and landscape',
@@ -3530,8 +3842,23 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
       { title: 'Replaced', what: 'A newer request', href: '/demo/ending?kind=replaced' },
       {
         title: 'Nobody can confirm',
-        what: 'Contact Soirely support',
+        what: 'Contact Soirely support, on opening: no reference',
         href: '/demo/ending?kind=nobody',
+      },
+      {
+        title: 'Nobody can confirm · send refused',
+        what: 'Reference A1B2-C3D4, Copy reference',
+        href: '/demo/ending?kind=nobody&refused=send',
+      },
+      {
+        title: 'Nobody can confirm · ask refused',
+        what: 'Reference A1B2-C3D4, Copy reference',
+        href: '/demo/ending?kind=nobody&refused=ask',
+      },
+      {
+        title: 'Nobody can confirm · refused, no id',
+        what: 'No reference line',
+        href: '/demo/ending?kind=nobody&refused=send&reference=none',
       },
       {
         title: 'Set up two-factor again',

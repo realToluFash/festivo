@@ -50,7 +50,9 @@ describe('useFocusOnceShown', () => {
 
 describe('where focus lands for a notice (sc-74701)', () => {
   it('keeps 12px clear of its scroller on both edges, so its focus ring shows whole', () => {
-    expect(cssRule('[data-notice-landing]')).toContain('scroll-margin-block: var(--spaceLg);');
+    expect(cssRule('[data-notice-landing],\n[data-control-landing]')).toContain(
+      'scroll-margin-block: var(--spaceLg);',
+    );
   });
 
   it("rings a page heading it lands on, over that page's own :focus { outline: none }", () => {
@@ -67,6 +69,17 @@ describe('where focus lands for a notice (sc-74701)', () => {
         stylesheet(import.meta.dirname, 'components/today.css'),
       ),
     ).toContain('--noticeRing: var(--colorInkOnDark);');
+  });
+
+  it('rings a control it lands on as Tab does, with no notice outline on top (sc-134292)', () => {
+    const desk = stylesheet(import.meta.dirname, 'components/SettingsParts.css');
+    const ring = cssRule(
+      ".desk :is(button, a, input, [tabindex='0']):focus-visible,\n.desk [data-control-landing]:focus",
+      desk,
+    );
+
+    expect(ring).toContain('outline: none;');
+    expect(ring).toContain('box-shadow: var(--deskRing);');
   });
 
   it('keeps a button it lands on in the Tab order, and a heading out of it (sc-134292)', () => {

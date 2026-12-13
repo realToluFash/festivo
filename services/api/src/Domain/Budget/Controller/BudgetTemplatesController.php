@@ -46,7 +46,7 @@ final readonly class BudgetTemplatesController
 
     /** The events and templates this budget may start from, grouped by the event's type. */
     #[Route('/api/events/{eventId}/budget/sources', name: 'budget_sources_list', methods: ['GET'])]
-    #[InEvent(Permission::BudgetManage)]
+    #[InEvent(Permission::BudgetManage, feature: PlanFeature::Budget)]
     public function sources(string $eventId): JsonResponse
     {
         $event = $this->event($eventId);
@@ -56,7 +56,7 @@ final readonly class BudgetTemplatesController
 
     /** One source's costs as they would come across, each with where its rate comes from; `concluded` is null for a template, and without `vendors`, where every cost comes at its planned rate. 404 for one the caller cannot read. */
     #[Route('/api/events/{eventId}/budget/sources/{kind}/{sourceId}', name: 'budget_sources_show', methods: ['GET'])]
-    #[InEvent(Permission::BudgetManage)]
+    #[InEvent(Permission::BudgetManage, feature: PlanFeature::Budget)]
     public function source(string $eventId, string $kind, string $sourceId): JsonResponse
     {
         $event = $this->event($eventId);
@@ -72,7 +72,7 @@ final readonly class BudgetTemplatesController
 
     /** Refused 409 `budget_has_costs` once the budget has a cost: a source never adds to lines already there. Answers the budget as it now stands. */
     #[Route('/api/events/{eventId}/budget/sources/{kind}/{sourceId}/start', name: 'budget_sources_start', methods: ['POST'])]
-    #[InEvent(Permission::BudgetManage)]
+    #[InEvent(Permission::BudgetManage, feature: PlanFeature::Budget)]
     public function start(string $eventId, string $kind, string $sourceId): JsonResponse
     {
         $event = $this->event($eventId);
@@ -84,7 +84,7 @@ final readonly class BudgetTemplatesController
 
     /** `name` refused `validation_failed` when blank, over 80 characters or taken in the organisation ignoring case; 409 `budget_has_no_costs` with nothing to save. */
     #[Route('/api/events/{eventId}/budget/templates', name: 'budget_templates_save', methods: ['POST'])]
-    #[InEvent(Permission::BudgetManage)]
+    #[InEvent(Permission::BudgetManage, feature: PlanFeature::Budget)]
     public function save(Request $request, string $eventId): JsonResponse
     {
         $sent = Input::body($request, Type\shape(['name' => Type\optional(Type\nullable(Type\string()))]));

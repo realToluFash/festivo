@@ -43,22 +43,55 @@ export function rulesCount(text: string, maximum: number): { n: number; limit: b
   return null;
 }
 
-/** Why a row has nothing to send, the order every client reads it in. */
-export function briefingNote(one: {
+/** What a briefing send reads of a row (sc-95657): `linkText` is a text of theirs held or waiting, which goes by itself. */
+export interface BriefingRow {
   shifts: readonly unknown[];
   mobile: unknown;
-}): 'noShift' | 'noMobile' | null {
+  briefing: StaffBriefingState;
+  contactsErased: boolean;
+  textsStopped: boolean;
+  linkText: { state: 'sending' | 'held' | 'waits'; until: string | null } | null;
+}
+
+export type BriefingNote = 'noShift' | 'noMobile' | 'stopped' | 'held' | 'waits';
+
+/** Why a row has nothing to send, the order every client reads it in: a stopped number, then a text of theirs held for credits or waiting until 09:00, which a finished event no longer shows (sc-95657). */
+export function briefingNote(
+  one: Pick<BriefingRow, 'shifts' | 'mobile'> &
+    Partial<Pick<BriefingRow, 'textsStopped' | 'linkText'>>,
+  finished = false,
+): BriefingNote | null {
   if (one.shifts.length === 0) return 'noShift';
   if (one.mobile == null) return 'noMobile';
+  if (one.textsStopped === true) return 'stopped';
+  if (finished) return null;
+  if (one.linkText?.state === 'held') return 'held';
+  if (one.linkText?.state === 'waits') return 'waits';
 
   return null;
 }
 
-export function briefingTally(
-  people: readonly { briefing: StaffBriefingState }[],
-): Record<StaffBriefingState, number> {
-  const tally: Record<StaffBriefingState, number> = { read: 0, sent: 0, changed: 0, none: 0 };
-  for (const one of people) tally[one.briefing] += 1;
+function textable(one: BriefingRow): boolean {
+  return (
+    one.shifts.length > 0 &&
+    one.mobile != null &&
+    !one.contactsErased &&
+    !one.textsStopped &&
+    one.linkText == null
+  );
+}
 
-  return tally;
+/** Who Send the briefing to {n} (`unsent`) or Send to {n} changed (`changed`) texts, as the API counts them (sc-95657), but for a person whose link has closed, whom only the check leaves out. */
+export function briefingDue<T extends BriefingRow>(
+  people: readonly T[],
+  scope: 'unsent' | 'changed',
+): T[] {
+  const wanted: StaffBriefingState = scope === 'unsent' ? 'none' : 'changed';
+
+  return people.filter((one) => one.briefing === wanted && textable(one));
+}
+
+/** Send again shows only on a changed row it would text (sc-95657, Decided 26 Nov). */
+export function sendsAgain(one: BriefingRow): boolean {
+  return one.briefing === 'changed' && textable(one);
 }

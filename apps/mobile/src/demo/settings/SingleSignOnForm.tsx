@@ -139,7 +139,7 @@ export function SsoForm({
       {protocol != null && (
         <>
           {field('name', W.name, typed.name, (name) => onType({ name }), {
-            help: W.nameHelp,
+            help: W.nameHelp(typed.name),
             error: wrong('name'),
             last: false,
           })}

@@ -38,6 +38,19 @@ final class CrontabTest extends FunctionalTestCase
     }
 
     #[Test]
+    public function organisationsByCountryAreCountedOnlyOnMondaysAt8(): void
+    {
+        $application = new Application(self::$kernel ?? throw new LogicException('No kernel.'));
+        $lines = Vec\filter(
+            Str\split(File\read(__DIR__ . '/../../config/crontab'), "\n"),
+            static fn (string $line): bool => Str\contains($line, 'app:organisations-by-country:count'),
+        );
+
+        self::assertTrue($application->has('app:organisations-by-country:count'));
+        self::assertSame(['0 8 * * 1 php /app/bin/console app:organisations-by-country:count --no-interaction'], $lines);
+    }
+
+    #[Test]
     public function theMailRateCheckRunsEveryHour(): void
     {
         $application = new Application(self::$kernel ?? throw new LogicException('No kernel.'));
@@ -45,6 +58,18 @@ final class CrontabTest extends FunctionalTestCase
         self::assertTrue($application->has('app:mail:check-rates'));
         self::assertContains(
             '15 * * * * php /app/bin/console app:mail:check-rates --no-interaction',
+            Str\split(File\read(__DIR__ . '/../../config/crontab'), "\n"),
+        );
+    }
+
+    #[Test]
+    public function aSilentWhatsAppCodeIsTextedEveryMinuteWithoutAScreenOpen(): void
+    {
+        $application = new Application(self::$kernel ?? throw new LogicException('No kernel.'));
+
+        self::assertTrue($application->has('app:phone-codes:fall-back'));
+        self::assertContains(
+            '* * * * * php /app/bin/console app:phone-codes:fall-back --no-interaction',
             Str\split(File\read(__DIR__ . '/../../config/crontab'), "\n"),
         );
     }

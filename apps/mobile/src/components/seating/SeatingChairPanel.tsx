@@ -233,7 +233,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: tokens.spaceMd,
   },
-  strip: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXxs },
+  strip: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: tokens.spaceXxs },
   stripSeat: {
     width: 48,
     minHeight: 52,

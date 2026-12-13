@@ -116,11 +116,13 @@ describe('the fields of a shape’s rows', () => {
     expect(['0', '730', '731', '1.5', ''].map(typedShapeDays)).toEqual([0, 730, null, null, null]);
   });
 
-  it('reads the percentage with the language’s decimal mark: 12,5 is 12.5 in fr and refused in en', () => {
+  it('reads the percentage with either decimal mark, as a money field does', () => {
     expect(typedShare('12,5', 'fr')).toBe(12.5);
     expect(typedShare('33,33', 'pt')).toBe(33.33);
-    expect(typedShare('12,5', 'en')).toBeNull();
-    expect(typedShare('12.5', 'fr')).toBeNull();
+    expect(typedShare('12.5', 'fr')).toBe(12.5);
+    expect(typedShare('12,5', 'en')).toBe(12.5);
+    expect(typedShare('30.555', 'fr')).toBeNull();
+    expect(typedShare('1.000', 'fr')).toBeNull();
     expect(typedShare('30,555', 'es')).toBeNull();
   });
 

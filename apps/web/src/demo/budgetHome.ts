@@ -14,6 +14,16 @@ import { type DemoGroup } from './budgetSample.ts';
 import { type CeilingState } from './BudgetParts.tsx';
 import { type Category } from './vendors.ts';
 import { NO_COSTS_STATES, exampleIn, typedMinor } from './quotes.ts';
+import {
+  ADD_MENU_STATES,
+  MENU_LINE_PAGES,
+  MENU_STATES,
+  MW,
+  figuresOf,
+  menuHeads,
+  menuLineOf,
+  sampleOf,
+} from './menuLine.ts';
 import { headlineOf, ratesSample } from './staffRates.ts';
 import { CATEGORY_WORDS } from './vendorsWords.ts';
 
@@ -25,6 +35,9 @@ export const WEB_STATES = [
   'zero_heads',
   'all_priced',
   'live_heads',
+  'one_figure',
+  'live_upper',
+  'live_upper_down',
   'not_live',
   'failed',
   'not_found',
@@ -85,6 +98,7 @@ export const CEILING_STATES = [
   'ceiling_no_costs',
   'rate_warning_category',
   'rate_down_while_over',
+  'rate_first_price',
 ] as const;
 
 export const MARGIN_STATES = [
@@ -152,6 +166,11 @@ export function lineAmounts(line: CostLine, heads: Heads): { settled: number; if
 
       return { settled: staff, ifAll: staff };
     }
+    case 'fromMenu': {
+      const menu = figuresOf(sampleOf(line));
+
+      return { settled: menu.confirmed, ifAll: menu.potential };
+    }
     default:
       return { settled: line.rate, ifAll: line.rate };
   }
@@ -176,10 +195,35 @@ export function sumLines(
 }
 
 export function headsOf(state: string): Heads {
+  if (Object.hasOwn(MENU_STATES, state) || ADD_MENU_STATES.includes(state)) return menuHeads(state);
   if (state === 'zero_heads') return { coming: 0, ifAllCome: HEADS.ifAllCome };
   if (state === 'live_heads') return { coming: HEADS.coming + 2, ifAllCome: HEADS.ifAllCome };
+  if (state === 'one_figure' || state === 'live_upper_down')
+    return { coming: HEADS.coming, ifAllCome: HEADS.coming };
+  if (state === 'live_upper') return { coming: HEADS.coming, ifAllCome: HEADS.coming + 1 };
 
   return { coming: HEADS.coming, ifAllCome: HEADS.ifAllCome };
+}
+
+const GUESTS_CHANGED = 'The guest counts changed';
+
+/** sc-160227: the settled total stayed, so the line says how the printed upper figure moved. */
+export function upperWords(opening: string, before: number, after: number): string {
+  const moved = Math.round(after / 100) - Math.round(before / 100);
+  if (moved === 0) return `${opening}, so the total is the same.`;
+
+  return `${opening}, so the settled total is the same and the upper figure went ${moved > 0 ? 'up' : 'down'} by ${whole(Math.abs(moved) * 100)}.`;
+}
+
+/** An invited guest with no reply is added on the one-figure card, then recorded Not coming. */
+export function upperLiveWords(state: string): string | null {
+  const ifAll = (heads: string) => sumLines(linesOf(state), headsOf(heads)).ifAll;
+  if (state === 'live_upper')
+    return upperWords(GUESTS_CHANGED, ifAll('one_figure'), ifAll('live_upper'));
+  if (state === 'live_upper_down')
+    return upperWords(GUESTS_CHANGED, ifAll('live_upper'), ifAll('live_upper_down'));
+
+  return null;
 }
 
 export function linesOf(state: string): CostLine[] {
@@ -207,6 +251,14 @@ export function linesOf(state: string): CostLine[] {
     return [];
   if (state === 'add_cost_added') return [...lines, { ...WELCOME_DRINKS }];
   if (state === 'staff_line') return [...lines, { ...STAFF_LINE }];
+  if (state === 'add_cost_menu_one') return lines.filter((one) => one.id !== 'drinks');
+  const menu = MENU_STATES[state];
+  if (menu != null) {
+    const name = state === 'menu_undo_refused' ? 'Catering' : undefined;
+    const withMenu = lines.map((one) => (one.id === 'dinner' ? menuLineOf(menu, name) : one));
+
+    return state === 'menu_removed' ? withMenu.filter((one) => one.basis !== 'fromMenu') : withMenu;
+  }
 
   return lines;
 }
@@ -224,7 +276,8 @@ export function ceilingsOf(state: string): Partial<Record<CeilingKey, number>> {
   if (state === 'ceiling_cleared_one') return { whole: 2200000, catering: 1300000 };
   if (state === 'ceiling_no_costs') return { ...CEILINGS, hire: 0, other: 50000 };
   if (state === 'ceiling_live_changed') return { ...CEILINGS, whole: 2400000 };
-  if (state === 'rate_warning_category') return { ...CEILINGS, whole: 2600000 };
+  if (state === 'rate_warning_category' || state === 'rate_first_price')
+    return { ...CEILINGS, whole: 2600000 };
   if (whole != null) return { ...CEILINGS, whole };
 
   return { ...CEILINGS };
@@ -388,12 +441,13 @@ export const LAST_REMOVED: readonly string[] = [
   'undo_refused_expired',
 ];
 
-export type UndoRefusal = 'currency' | 'expired';
+export type UndoRefusal = 'currency' | 'expired' | 'menu';
 
 /** Why Undo cannot put a removed line back (sc-85, decided 19 Nov, #72349 and #72668). */
 export const UNDO_REFUSED: Readonly<Record<UndoRefusal, string>> = {
   currency: 'Not put back. The event’s currency has changed since it was removed.',
   expired: 'Not put back. It was removed more than a day ago.',
+  menu: MW.notBack,
 };
 
 export function undoRefusalOf(state: string): UndoRefusal | null {
@@ -424,6 +478,18 @@ export const BUDGET_PAGES: readonly DemoGroup[] = [
       { to: at('zero_heads'), name: 'Nobody has said yes yet' },
       { to: at('all_priced'), name: 'Every cost priced' },
       { to: at('live_heads'), name: 'A live change: 2 more said yes' },
+      {
+        to: at('one_figure'),
+        name: 'Everybody has replied: one figure, Replies do not change this',
+      },
+      {
+        to: at('live_upper'),
+        name: 'A live change: a guest invited, only the upper figure went up',
+      },
+      {
+        to: at('live_upper_down'),
+        name: 'A live change: that guest not coming, the upper figure went down',
+      },
       { to: at('not_live'), name: 'Not live, with Try now' },
       { to: at('failed'), name: 'Did not load' },
       { to: at('not_found', { as: 'kemi' }), name: 'Can edit: not available (as Kemi)' },
@@ -501,6 +567,7 @@ export const BUDGET_PAGES: readonly DemoGroup[] = [
       { to: at('rate_warning'), name: 'A rate that takes the event over its ceiling' },
       { to: at('rate_warning_category'), name: 'A rate that takes Catering over its ceiling' },
       { to: at('rate_down_while_over'), name: 'A rate lowered while over: no warning' },
+      { to: at('rate_first_price'), name: 'A first price that takes Flowers over its ceiling' },
       { to: at('ceiling_categories_only'), name: 'Category ceilings only, no whole event' },
       { to: at('ceiling_live_set'), name: 'Live: set in another tab' },
       { to: at('ceiling_live_changed'), name: 'Live: changed in another tab' },
@@ -571,6 +638,7 @@ export const BUDGET_PAGES: readonly DemoGroup[] = [
     name: 'Templates on the Budget page (Budget-A-Templates)',
     states: [{ to: at('nothing_to_start'), name: 'First time with nothing to start from' }],
   },
+  MENU_LINE_PAGES,
 ];
 
 export interface Markups {
@@ -609,7 +677,10 @@ export const FEE_MARKUPS: Markups = { ...MARKUPS, prices: { [FEE_LINE.id]: PLANN
 /** The plain face's lines (sc-75696): a line at 0 is priced only with a client price of its own above 0. */
 export function plainLines(lines: readonly CostLine[], markups: Markups): CostLine[] {
   return lines.map((line) =>
-    line.rate === 0 && line.basis !== 'perStaffHour' && !((markups.prices[line.id] ?? 0) > 0)
+    line.rate === 0 &&
+    line.basis !== 'perStaffHour' &&
+    line.basis !== 'fromMenu' &&
+    !((markups.prices[line.id] ?? 0) > 0)
       ? { ...line, rate: null }
       : line,
   );

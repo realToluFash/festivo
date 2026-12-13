@@ -14,7 +14,7 @@ owns how a class is written; this owns where it lives.
 | -------------------------- | ---------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
 | `Domain/<Concept>/`        | a product scope — something the business talks about | `Domain/User/`, `Domain/Guest/`, `Domain/Event/`, `Domain/Budget/`                                  |
 | `<Capability>/` at root    | a technical capability several scopes use            | `AI/`, `Address/`, `Storage/`, `Audit/`, `Http/`, `Locale/`, `Translation/`, `Health/`, `Doctrine/` |
-| `Integrations/<Provider>/` | an adapter to somebody else's service                | `Integrations/Anthropic/`, `Integrations/Nominatim/`                                                |
+| `Integrations/<Provider>/` | an adapter to somebody else's service                | `Integrations/Anthropic/`, `Integrations/Google/`                                                   |
 
 **The test:** would a non-engineer at this company recognise the word? "Guest", "Budget",
 "Venue" — `Domain/`. "Storage", "Locale", "Http" — a capability. Named after a company that
@@ -85,7 +85,7 @@ scope's private enum will sit next to `ErrorCode`. If that starts to grate the r
   and the after-response contract had already broken once under FrankenPHP; it was fixed for
   everyone only because there was one place to fix it.
 - **Exceptions belonging to a port stay with the port.** `ProviderUnavailable` is in
-  `Address/Exception/` and not with the Nominatim adapter, because the controller catches it
+  `Address/Exception/` and not with the Google adapter, because the controller catches it
   and `AddressLookup` declares it — it is the port's vocabulary, not one provider's.
 
 ## Moving a class: the procedure
@@ -123,7 +123,7 @@ In this order, because each catches what the previous one does not:
 docker compose exec -T api php bin/console lint:container       # autowiring
 docker compose exec -T api php bin/console debug:router         # attribute routes
 docker compose exec -T api php bin/console doctrine:schema:validate
-npm run test:api
+just test-api <Class>     # the moved class's own tests; CI runs the whole suite
 ```
 
 **`lint:container` is the gate, not the test suite.** After one of the moves above,

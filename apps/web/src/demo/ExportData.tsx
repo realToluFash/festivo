@@ -1,5 +1,6 @@
 import { formattingLocale } from '@soirely/domain';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router';
 
 import {
   Card,
@@ -19,6 +20,7 @@ import {
   type ExportState,
   type ExportStep,
   afterStep,
+  archiveRows,
   exportCard,
   exportFor,
   exportStateOf,
@@ -39,6 +41,8 @@ export function ExportData({ viewer, state, tell }: { viewer: Viewer; state: str
   );
   const [played, setPlayed] = useState(false);
   const said = useRef<HTMLDivElement>(null);
+  const [params] = useSearchParams();
+  const rows = archiveRows(params.get('plan') === 'free' ? 'free' : 'enterprise');
 
   useEffect(() => {
     if (!played || now !== 'ex_preparing') return;
@@ -95,7 +99,7 @@ export function ExportData({ viewer, state, tell }: { viewer: Viewer; state: str
       <section className="desk-block">
         <Head title={W.holds} />
         <ul className="desk-rows">
-          {W.rows.map((row) => (
+          {rows.map((row) => (
             <li key={row} className="desk-row is-plain">
               <RowWords title={row} />
             </li>

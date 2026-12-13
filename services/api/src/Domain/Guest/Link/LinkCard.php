@@ -10,6 +10,7 @@ use App\Domain\Guest\Reply\GuestAnswers;
 use App\Domain\Messaging\GuestReplies\GuestReplyWording;
 use App\Entity\Guest;
 use App\Enum\GuestPagePhase;
+use App\Http\LinkHead;
 use App\Locale\GuestLanguage;
 use App\Repository\EventCoverRepository;
 use Psl\Html;
@@ -22,7 +23,7 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 /** A link that opens no page answers today's head, byte for byte, so it never tells whether it was real (sc-89272). */
 final readonly class LinkCard
 {
-    public const string NOTHING = '<title>Soirely</title>';
+    public const string NOTHING = LinkHead::NOTHING;
 
     private const array MESHES = ['wed', 'ireti', 'party', 'draft'];
 

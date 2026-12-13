@@ -7,6 +7,7 @@ namespace App\Tests\Functional;
 use App\AI\InteractionEraser;
 use App\Entity\AssistantInteraction;
 use App\Enum\Actor;
+use App\Enum\AssistantContext;
 use App\Tests\ApiTestCase;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
@@ -133,6 +134,7 @@ final class AssistantTextErasureTest extends ApiTestCase
             response: 'Ada Obi is at table 4.',
             inputTokens: 1200,
             outputTokens: 340,
+            promptVersion: AssistantContext::Organiser->promptVersion(),
         );
         $this->em->persist($turn);
         $this->em->flush();
@@ -177,6 +179,7 @@ final class AssistantTextErasureTest extends ApiTestCase
             'toolCalled' => $turn->getToolCalled(),
             'inputTokens' => $turn->getInputTokens(),
             'outputTokens' => $turn->getOutputTokens(),
+            'promptVersion' => $turn->getPromptVersion(),
         ];
     }
 
@@ -187,6 +190,7 @@ final class AssistantTextErasureTest extends ApiTestCase
         self::assertNull($turn->getResourceContext());
         self::assertNull($turn->getResponse());
         self::assertNotNull($turn->getTextErasedAt());
+        self::assertSame(AssistantContext::Organiser->promptVersion(), $turn->getPromptVersion());
     }
 
     private static function assertWhole(AssistantInteraction $turn): void

@@ -80,8 +80,8 @@ final class RefusalScan
             }
 
             foreach ($finder->findInstanceOf($nodes, Stmt\Function_::class) as $function) {
-                $function->setAttribute('scan.key', $function->name->toLowerString());
-                $this->functions[$function->name->toLowerString()][] = $function;
+                $function->setAttribute('scan.key', 'function ' . $function->name->toLowerString());
+                $this->functions['function ' . $function->name->toLowerString()][] = $function;
             }
         }
 
@@ -413,7 +413,7 @@ final class RefusalScan
                 ? $this->constructorOf($this->className($call->class, $call))
                 : null,
             $call instanceof Expr\StaticCall, $call instanceof Expr\MethodCall, $call instanceof Expr\NullsafeMethodCall => $call->name instanceof Node\Identifier ? $call->name->toLowerString() : null,
-            $call instanceof Expr\FuncCall => $call->name instanceof Name ? Str\lowercase($call->name->getLast()) : null,
+            $call instanceof Expr\FuncCall => $call->name instanceof Name ? 'function ' . Str\lowercase($call->name->getLast()) : null,
             default => null,
         };
     }

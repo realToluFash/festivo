@@ -24,6 +24,7 @@ vi.mock('./Field.tsx', () => ({
   keysStayDown: () => undefined,
 }));
 vi.mock('../providerSignIn.ts', () => ({ PROVIDER_NAMES: {} }));
+vi.mock('./Screen.tsx', () => ({ AnswerInView: 'AnswerInView' }));
 vi.mock('./Notice.tsx', () => ({ Notice: 'Notice' }));
 vi.mock('./PasswordField.tsx', () => ({ PasswordField: 'PasswordField' }));
 vi.mock('./ProviderSignIn.tsx', () => ({ ProviderButton: 'ProviderButton' }));

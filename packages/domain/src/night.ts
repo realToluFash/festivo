@@ -1,4 +1,4 @@
-import { eventDayOf, wallOfZoned } from './runOfShow.ts';
+import { eventDayOf, trackKeyOf, wallOfZoned } from './runOfShow.ts';
 import { type RunTimesItem, inPlannedOrder, phaseOf, runTrack, zonedAt } from './runTimes.ts';
 
 /** One schedule item as the night screen reads it (sc-3895). */
@@ -61,12 +61,13 @@ export function nightDayOf(now: string): string {
   return eventDayOf(wallOfZoned(now));
 }
 
-function tracksOf<I extends NightItem>(items: readonly I[]): NightTrack<I>[] {
+/** Every track the items make, a day's whether or not the picker shows it. */
+export function tracksOf<I extends NightItem>(items: readonly I[]): NightTrack<I>[] {
   const tracks = new Map<string, NightTrack<I>>();
 
   for (const item of inPlannedOrder(items)) {
     const day = eventDayOf(wallOfZoned(item.planned));
-    const key = `${day}\u0000${item.place ?? ''}`;
+    const key = trackKeyOf(wallOfZoned(item.planned), item.place);
     const track = tracks.get(key) ?? { key, day, place: item.place, items: [] };
 
     track.items.push(item);
@@ -119,6 +120,25 @@ export function endNowShows<I extends NightItem>(
     rule.eventsManage &&
     rule.manage
   );
+}
+
+/** The chosen row an open Move is shown on, still there when its item has left Later (sc-3894). */
+export function nightMoveRow<I extends NightItem>(
+  view: NightView<I>,
+  items: readonly I[],
+  id: string,
+): LaterRow<I> | null {
+  const row = view.later.find((one) => one.item.id === id);
+  if (row != null) return row;
+  const item = items.find((one) => one.id === id);
+  if (item == null) return null;
+  const phase = phaseOf(item);
+
+  return phase === 'skipped'
+    ? { item, mark: 'skipped', at: null }
+    : phase === 'waiting'
+      ? { item, mark: 'notStarted', at: item.planned }
+      : { item, mark: 'done', at: item.startedAt };
 }
 
 export function nightView<I extends NightItem>(

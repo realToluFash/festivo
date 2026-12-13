@@ -412,7 +412,7 @@ describe('the demo home’s Door code group', () => {
       ]),
     );
     expect(new Set(hrefs).size).toBe(hrefs.length);
-    expect(hrefs).toHaveLength(18 + 11 + 7 + 45);
+    expect(hrefs).toHaveLength(18 + 11 + 7 + 47);
   });
 
   it('titles each one apart', () => {

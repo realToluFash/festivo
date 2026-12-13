@@ -135,7 +135,23 @@ function answering(answers: Record<string, () => Response | Promise<Response>>):
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const line = `${init?.method ?? 'GET'} ${new URL(String(input)).pathname}`;
     sent.push({ line, body: typeof init?.body === 'string' ? JSON.parse(init.body) : null });
-    const answer = answers[line];
+    const answer =
+      answers[line] ??
+      (line === 'GET /api/orgs/org_1/assistant'
+        ? () => json({ on: true, ownerChanges: true })
+        : line === 'GET /api/orgs/org_1/guest-data-retention'
+          ? () =>
+              json({
+                plan: 'enterprise',
+                leftEnterpriseAt: null,
+                leftEnterprise: null,
+                ownerChanges: true,
+                periodDays: null,
+                nextRun: null,
+                firstRun: null,
+                held: [],
+              })
+          : null);
     if (answer == null) return new Response(null, { status: 404 });
 
     return answer();

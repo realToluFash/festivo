@@ -62,7 +62,17 @@ export function WaysPast({
 }
 
 /** Ask an owner: the owners emailed the link to Plan and billing, or not sent and pressed again. Both regions are in the page before they fill, so the change is announced. */
-export function AskOwner({ event }: { event: { id: string; organisationId: string } }) {
+export function AskOwner({
+  event,
+  pill = false,
+  assistant = false,
+}: {
+  event: { id: string; organisationId: string };
+  /** The reminder card draws it as a secondary pill (sc-96965). */
+  pill?: boolean;
+  /** The assistant's Questions only draws it as the panel's own pill (sc-3982). */
+  assistant?: boolean;
+}) {
   const { t } = useTranslation();
   const [ask, setAsk] = useState<OwnerAsk>({ now: 'ready' });
   const [press] = useState(() => askPress(setAsk));
@@ -74,11 +84,19 @@ export function AskOwner({ event }: { event: { id: string; organisationId: strin
   }, [ask.now]);
 
   return (
-    <div className="mg-waits-ask">
+    <div className={assistant ? undefined : pill ? 'sv-ask' : 'mg-waits-ask'}>
       {ask.now !== 'sent' && (
         <button
           type="button"
-          className={asking ? 'desk-text is-busy' : 'desk-text'}
+          className={
+            assistant
+              ? 'ap-pill is-secondary'
+              : pill
+                ? 'gs-pill is-secondary sv-short-act'
+                : asking
+                  ? 'desk-text is-busy'
+                  : 'desk-text'
+          }
           aria-busy={asking}
           {...offButton(asking, { dim: false })}
           onClick={() => press(() => api.askOwnersForCredits(event.organisationId, event.id))}
@@ -88,7 +106,11 @@ export function AskOwner({ event }: { event: { id: string; organisationId: strin
       )}
       <div role="status">
         {ask.now === 'sent' && (
-          <p ref={said} tabIndex={-1} className="mg-waits-asked">
+          <p
+            ref={said}
+            tabIndex={-1}
+            className={assistant ? 'ap-sent' : pill ? 'sv-asked' : 'mg-waits-asked'}
+          >
             <Glyph name="tick" size={15} weight={2.8} />
             {t('eventMessages.ownersSent', { count: ask.owners })}
           </p>
@@ -96,8 +118,8 @@ export function AskOwner({ event }: { event: { id: string; organisationId: strin
       </div>
       <div role="alert">
         {ask.now === 'notSent' && (
-          <p className="desk-error">
-            <Glyph name="alert" size={15} weight={2.3} />
+          <p className={pill ? 'rs-missed' : 'desk-error'}>
+            <Glyph name="alert" size={15} weight={pill ? 2.2 : 2.3} />
             {t('eventMessages.askNotSent')}
           </p>
         )}

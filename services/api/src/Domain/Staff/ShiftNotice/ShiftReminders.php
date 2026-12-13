@@ -5,10 +5,14 @@ declare(strict_types=1);
 namespace App\Domain\Staff\ShiftNotice;
 
 use App\Audit\Auditor;
+use App\Domain\Billing\Meter\Model\MeteredUse;
+use App\Domain\Billing\Meter\UnitPricer;
+use App\Domain\Billing\Meter\UsageMeter;
 use App\Domain\Messaging\Model\Audience;
 use App\Domain\Messaging\Model\EventTimes;
 use App\Domain\Messaging\Model\Trigger;
 use App\Domain\Messaging\NotificationScheduler;
+use App\Domain\Messaging\Sms\SmsMeteredUse;
 use App\Domain\Staff\ShiftClock;
 use App\Domain\Staff\StaffRosterPublisher;
 use App\Entity\Event;
@@ -21,6 +25,7 @@ use App\Enum\ErrorCode;
 use App\Enum\EventPhase;
 use App\Enum\NotificationDeliveryStatus;
 use App\Enum\ScheduledNotificationStatus;
+use App\Enum\ShiftNoticeRoute;
 use App\Enum\StaffBriefStatus;
 use App\Http\Exception\ApiException;
 use App\Repository\ShiftAbsenceRepository;
@@ -34,10 +39,9 @@ use Psl\Iter;
 use Psl\Type;
 use Psl\Vec;
 use Psr\Clock\ClockInterface;
-use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-/** S3, the reminder the day before (sc-4333): planned for each person whenever their shifts, their briefing or the switch change, and the staffing page's card. */
+/** S3, the reminder the day before (sc-4333), and with it the end-of-shift reminder that shares its switch (sc-12923): planned for each person whenever their shifts, their briefing or the switch change, and the staffing page's card. */
 final readonly class ShiftReminders
 {
     public const string SWITCHED = 'staff.reminder_switched';
@@ -50,6 +54,10 @@ final readonly class ShiftReminders
         private ShiftAbsenceRepository $shiftAbsenceRepository,
         private StaffMemberRepository $staffMemberRepository,
         private ShiftNoticeReach $shiftNoticeReach,
+        private ShiftReminderNotice $shiftReminderNotice,
+        private ClockOutReminders $clockOutReminders,
+        private UsageMeter $usageMeter,
+        private UnitPricer $unitPricer,
         private Connection $connection,
         private EntityManagerInterface $entityManager,
         private StaffRosterPublisher $staffRosterPublisher,
@@ -65,6 +73,7 @@ final readonly class ShiftReminders
         $now = $this->clock->now();
 
         foreach ($entries as $entry) {
+            $this->clockOutReminders->plan($entry);
             $event = $entry->getEvent();
             $wanted = [];
             $firstStart = [];
@@ -107,6 +116,8 @@ final readonly class ShiftReminders
 
     public function forget(StaffMember $entry): void
     {
+        $this->clockOutReminders->forget($entry);
+
         foreach ($this->waiting($entry) as $key) {
             $this->notificationScheduler->cancel($key);
         }
@@ -133,7 +144,7 @@ final readonly class ShiftReminders
         $this->staffRosterPublisher->publish($event);
     }
 
-    /** @return array<string, mixed> `next` and `sent` dated the day the reminder goes, `sent` the last that went to anyone */
+    /** @return array<string, mixed> `next` and `sent` dated the day the reminder goes, `sent` the last that went to anyone; `texts` the next one's going by text, priced, until one has gone (sc-96965); `clockOutTexts` the end-of-shift reminders still to come by text (sc-12923) */
     public function card(Event $event): array
     {
         $now = $this->clock->now();
@@ -157,9 +168,13 @@ final readonly class ShiftReminders
             }
         }
 
-        $reach = $this->reach(...self::people(...$shifts));
+        $routes = $this->shiftNoticeReach->routes($event, self::people(...$shifts));
+        $ahead = self::people(...Vec\filter($shifts, static fn (StaffShift $shift): bool => ShiftClock::instant($shift->getStartsAt(), $event) > $now));
+        $unpriced = $this->unpriced(Vec\values(Vec\filter($ahead, static fn (StaffMember $one): bool => ShiftNoticeRoute::Text === ($routes[$one->getId()->toRfc4122()] ?? null))));
+        $reaches = static fn (StaffMember $one): bool => ($routes[$one->getId()->toRfc4122()] ?? ShiftNoticeRoute::None)->reaches() && !isset($unpriced[$one->getId()->toRfc4122()]);
         $absent = self::marked($this->shiftAbsenceRepository->findOnEvent($event));
         $next = null;
+        $texts = null;
 
         foreach ($days as $day) {
             if (self::trigger($day)->dueAt($times) <= $now) {
@@ -167,21 +182,21 @@ final readonly class ShiftReminders
             }
 
             $onDay = Vec\filter($shifts, static fn (StaffShift $shift): bool => $shift->getStartsAt()->format('Y-m-d') === $day);
-            $count = Iter\count(Vec\filter(
+            $reminded = Vec\filter(
                 self::people(...$onDay),
                 static fn (StaffMember $one): bool => StaffBriefStatus::None !== $one->getBriefStatus()
-                    && isset($reach[$one->getId()->toRfc4122()])
+                    && $reaches($one)
                     && Iter\any($onDay, static fn (StaffShift $shift): bool => Iter\contains($shift->getPeople(), $one) && !isset($absent[self::place($shift, $one)])),
-            ));
+            );
 
-            if ($count > 0) {
-                $next = ['date' => self::dayBefore($day), 'count' => $count];
+            if ([] !== $reminded) {
+                $next = ['date' => self::dayBefore($day), 'count' => Iter\count($reminded)];
+                $texts = $this->texts($event, Vec\filter($reminded, static fn (StaffMember $one): bool => ShiftNoticeRoute::Text === $routes[$one->getId()->toRfc4122()]), $day);
 
                 break;
             }
         }
 
-        $ahead = self::people(...Vec\filter($shifts, static fn (StaffShift $shift): bool => ShiftClock::instant($shift->getStartsAt(), $event) > $now));
         $briefed = Vec\filter($ahead, static fn (StaffMember $one): bool => StaffBriefStatus::None !== $one->getBriefStatus());
 
         return [
@@ -189,8 +204,10 @@ final readonly class ShiftReminders
             'time' => self::AT,
             'next' => $next,
             'notBriefed' => Iter\count($ahead) - Iter\count($briefed),
-            'unreachable' => Iter\count(Vec\filter($briefed, static fn (StaffMember $one): bool => !isset($reach[$one->getId()->toRfc4122()]))),
+            'unreachable' => Iter\count(Vec\filter($briefed, static fn (StaffMember $one): bool => !$reaches($one))),
+            'texts' => null === $sent ? $texts : null,
             'sent' => $sent,
+            'clockOutTexts' => $this->clockOutTexts($event, $shifts, $routes, $now),
             'concluded' => match (true) {
                 EventPhase::Finished !== $phase => null,
                 EventPhase::calledOff($event->getEndedAt(), $event->getStartsAt()) => ShiftConcludedNotice::CALLED_OFF,
@@ -199,22 +216,61 @@ final readonly class ShiftReminders
         ];
     }
 
-    /** @return array<string, true> by the person's id, those push reaches */
-    private function reach(StaffMember ...$people): array
+    /**
+     * The next reminder's texts as sc-3931's preview prices them now: each paid only while the credits cover its whole cost, and those they do not cover counted apart. Push is never counted, and texts have nothing included (sc-3931, Decided, 31 Oct).
+     *
+     * @param list<StaffMember> $byText
+     *
+     * @return ?array{count: int, credits: int, short: int}
+     */
+    private function texts(Event $event, array $byText, string $day): ?array
     {
-        $accounts = Vec\filter_nulls(Vec\map($people, static fn (StaffMember $one): ?Uuid => $one->getAccount()?->getId()));
-        $reached = $this->shiftNoticeReach->of(...$accounts);
-        $found = [];
-
-        foreach ($people as $one) {
-            $account = $one->getAccount();
-
-            if (null !== $account && isset($reached[$account->getId()->toRfc4122()])) {
-                $found[$one->getId()->toRfc4122()] = true;
-            }
+        if ([] === $byText) {
+            return null;
         }
 
-        return $found;
+        $uses = Vec\filter_nulls(Vec\map($byText, fn (StaffMember $one): ?MeteredUse => $this->shiftReminderNotice->textUse($one, $day)));
+        $forecast = $this->usageMeter->forecast($event->getOrganisation()->getId(), $uses);
+
+        return [
+            'count' => Iter\count($byText),
+            'credits' => $forecast->credits,
+            'short' => $forecast->short(),
+        ];
+    }
+
+    /**
+     * One for each person on each shift whose reminder is still to come and would go by text as things stand, briefed or not (Decided, 1 Nov): a number with no price can't be reached.
+     *
+     * @param list<StaffShift>                $shifts
+     * @param array<string, ShiftNoticeRoute> $routes
+     */
+    private function clockOutTexts(Event $event, array $shifts, array $routes, DateTimeImmutable $now): int
+    {
+        if (!$event->remindsStaff()) {
+            return 0;
+        }
+
+        $byText = Vec\filter(
+            Vec\flat_map(Vec\filter($shifts, static fn (StaffShift $shift): bool => ClockOutReminders::dueAt($shift) > $now), static fn (StaffShift $shift): array => $shift->getPeople()),
+            static fn (StaffMember $one): bool => ShiftNoticeRoute::Text === ($routes[$one->getId()->toRfc4122()] ?? null),
+        );
+        $unpriced = $this->unpriced(Vec\values(Dict\unique_by($byText, static fn (StaffMember $one): string => $one->getId()->toRfc4122())));
+
+        return Iter\count(Vec\filter($byText, static fn (StaffMember $one): bool => !isset($unpriced[$one->getId()->toRfc4122()])));
+    }
+
+    /**
+     * @param list<StaffMember> $byText
+     *
+     * @return array<string, true> those no text can be sent to for want of a price, by id: the card counts them among the people who can't be reached (sc-148721)
+     */
+    private function unpriced(array $byText): array
+    {
+        $priced = Vec\values(Vec\filter($byText, static fn (StaffMember $one): bool => null !== SmsMeteredUse::of($one->getMobile(), 1)));
+        $gaps = $this->unitPricer->gaps(...Vec\filter_nulls(Vec\map($priced, static fn (StaffMember $one): ?MeteredUse => SmsMeteredUse::of($one->getMobile(), 1))));
+
+        return Dict\from_entries(Vec\map(Vec\keys($gaps), static fn (int $place): array => [$priced[$place]->getId()->toRfc4122(), true]));
     }
 
     private function sentOn(Event $event, string $day): int

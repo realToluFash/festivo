@@ -16,6 +16,17 @@ export type Block =
   | 'noPlan'
   | 'list';
 
+/** The views Service offers: How it's going is service.manage's alone (sc-4026's AC). */
+export function viewsFor(manage: boolean): readonly RoomView[] {
+  return manage ? ['going', 'plan', 'list'] : ['plan', 'list'];
+}
+
+/** The view kept once service.manage is gone: off How it's going, onto Plan, or List with no floor plan. */
+export function viewWithout(view: RoomView, hasPlan: boolean): RoomView {
+  if (view !== 'going') return view;
+  return hasPlan ? 'plan' : 'list';
+}
+
 export const GOING_ORDER = ['course', 'sections', 'kitchen', 'alerts', 'earlier'] as const;
 
 export interface RoomShape {

@@ -96,10 +96,11 @@ function answering(read: Answer, more: Record<string, Answer> = {}) {
   return sent;
 }
 
-function show() {
+function showing() {
   const host = document.createElement('div');
   document.body.append(host);
   const counted = vi.fn();
+  const alone = vi.fn();
   render(
     <LayersContext.Provider value={{ stack: [], push() {}, pop() {}, host }}>
       <BillingAccountCard
@@ -107,12 +108,15 @@ function show() {
         account={METHOD as never}
         locale="en"
         onCount={counted}
+        onAlone={alone}
       />
     </LayersContext.Provider>,
   );
 
-  return counted;
+  return { counted, alone };
 }
+
+const show = () => showing().counted;
 
 const card = () => screen.getByRole('region', { name: 'On this account' });
 const names = () =>
@@ -139,7 +143,9 @@ describe('On this account (sc-3944)', () => {
     expect(within(card()).getByText('This organisation')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Pay separately for Acme Events…' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Add an organisation' })).toBeTruthy();
-    expect(counted).toHaveBeenLastCalledWith(3);
+    await waitFor(() => {
+      expect(counted).toHaveBeenLastCalledWith(3);
+    });
   });
 
   it('reads one organisation alone, and shows nothing to press to billing.read', async () => {
@@ -179,11 +185,13 @@ describe('On this account (sc-3944)', () => {
     expect(await screen.findByText('Joins on Dec 14')).toBeTruthy();
     expect(screen.getByText('Joins once its open payment is settled')).toBeTruthy();
     expect(screen.getByText(`Pays separately from Jan 20, ${String(YEAR + 1)}`)).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Keep Acme Events on this account' })).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: 'Keep it on this account: Acme Events' }),
+    ).toBeTruthy();
     expect(
       screen.getByRole('button', { name: 'Pay separately: Èkó Nights won’t join' }),
     ).toBeTruthy();
-    expect(counted).toHaveBeenLastCalledWith(2);
+    await waitFor(() => expect(counted).toHaveBeenLastCalledWith(2));
   });
 
   it('fails on its own, then tries again', async () => {
@@ -323,6 +331,11 @@ describe('On this account (sc-3944)', () => {
       'already_on_account',
       'Oduduwa Weddings is already on or joining a billing account. Nothing has changed.',
     ],
+    [
+      409,
+      'on_contract',
+      'Oduduwa Weddings is now paid by invoice under a contract, so it cannot join this account. Nothing has changed.',
+    ],
     [409, 'no_payment_method', 'Add a payment method to pay for other organisations here.'],
     [409, 'open_payment', 'Settle this account’s open payment to add an organisation.'],
   ])('says a refused add (%i %s) in the question', async (status, code, words) => {
@@ -334,10 +347,12 @@ describe('On this account (sc-3944)', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Add an organisation' }));
     fireEvent.click(await screen.findByRole('button', { name: /Oduduwa Weddings/u }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Add Oduduwa Weddings' }));
+    const add = await screen.findByRole('button', { name: 'Add Oduduwa Weddings' });
+    add.focus();
+    fireEvent.click(add);
 
     expect(await screen.findByText(words)).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Close' })).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Close' }));
   });
 
   it('cancels a join with no question', async () => {
@@ -391,8 +406,70 @@ describe('On this account (sc-3944)', () => {
       ),
     ).toBeTruthy();
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Keep Acme Events on this account' })).toBeTruthy(),
+      expect(
+        screen.getByRole('button', { name: 'Keep it on this account: Acme Events' }),
+      ).toBeTruthy(),
     );
+  });
+
+  it('takes an organisation on Free off the account at once, with no date', async () => {
+    const IRETI = row('ireti', 'Ireti Studio', { plan: 'free', renews: null });
+    let rows = [IRE, ACME, IRETI];
+    answering(() => json(READ(rows)), {
+      'POST organisations/ireti/leave': () => {
+        rows = [IRE, ACME];
+
+        return json({ at: null });
+      },
+    });
+    const { alone } = showing();
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Pay separately for Ireti Studio…' }),
+    );
+    const ask = await screen.findByRole('alertdialog', {
+      name: 'Let Ireti Studio pay separately?',
+    });
+    expect(within(ask).getByText('Ireti Studio pays on its own from now, on Free.')).toBeTruthy();
+    expect(within(ask).queryByText(/renewal/)).toBeNull();
+    fireEvent.click(
+      within(ask).getByRole('button', { name: 'Take Ireti Studio off this account' }),
+    );
+
+    expect(await screen.findByText('Ireti Studio now pays separately.')).toBeTruthy();
+    await waitFor(() => expect(names()).toEqual(['Ìrè Events', 'Acme Events']));
+    expect(
+      screen.queryByRole('button', { name: 'Keep it on this account: Ireti Studio' }),
+    ).toBeNull();
+    expect(alone).not.toHaveBeenCalled();
+  });
+
+  it('reads the whole page again when this organisation, on Free, pays separately', async () => {
+    const IRETI = row('ireti', 'Ireti Studio', { plan: 'free', here: true });
+    let rows = [{ ...IRE, here: false }, IRETI];
+    answering(() => json(READ(rows)), {
+      'POST organisations/ireti/leave': () => {
+        rows = [{ ...IRETI, action: null }];
+
+        return json({ at: null });
+      },
+    });
+    const { alone } = showing();
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Pay separately for Ireti Studio…' }),
+    );
+    const ask = await screen.findByRole('alertdialog', {
+      name: 'Let Ireti Studio pay separately?',
+    });
+    expect(within(ask).getByText('Ireti Studio pays on its own from now, on Free.')).toBeTruthy();
+    fireEvent.click(
+      within(ask).getByRole('button', { name: 'Take Ireti Studio off this account' }),
+    );
+
+    expect(await screen.findByText('Ireti Studio now pays separately.')).toBeTruthy();
+    expect(alone).toHaveBeenCalledOnce();
+    await waitFor(() => expect(names()).toEqual(['Ireti Studio']));
   });
 
   it('names the organisations that keep the credits when this one pays separately', async () => {
@@ -443,7 +520,7 @@ describe('On this account (sc-3944)', () => {
     show();
 
     fireEvent.click(
-      await screen.findByRole('button', { name: 'Keep Acme Events on this account' }),
+      await screen.findByRole('button', { name: 'Keep it on this account: Acme Events' }),
     );
     expect(
       await screen.findByText(
@@ -452,29 +529,36 @@ describe('On this account (sc-3944)', () => {
     ).toBeTruthy();
   });
 
-  it.each([
-    [
-      false,
-      'Only someone who manages billing in an organisation staying on this account can keep Acme Events on it. Nothing has changed.',
-    ],
-    [
-      true,
-      'Only someone who manages billing in Acme Events can keep it on this account. Nothing has changed.',
-    ],
-  ])('says a refused Keep from each side (leaving side: %s)', async (leaver, words) => {
-    const acme = { ...ACME, here: leaver, line: { kind: 'leaves', at: LEAVES }, action: 'keep' };
-    answering(() => json(READ([{ ...IRE, here: !leaver }, acme])), {
-      'DELETE organisations/acme/leave': () => problem(403, 'billing_manage_required'),
-    });
-    show();
+  const PAYER =
+    'Only someone who manages billing in an organisation staying on this account can keep Acme Events on it. Nothing has changed.';
+  const LEAVER =
+    'Only someone who manages billing in Acme Events can keep it on this account. Nothing has changed.';
 
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'Keep Acme Events on this account' }),
-    );
-    expect(await screen.findByRole('alert')).toBeTruthy();
-    expect(screen.getByText(words)).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Keep Acme Events on this account' })).toBeNull();
-  });
+  it.each([
+    [false, undefined, PAYER],
+    [true, undefined, LEAVER],
+    [false, 'itself', LEAVER],
+    [true, 'another', PAYER],
+  ])(
+    'words a refused Keep for whoever chose Pay separately (leaving side: %s, chosen by %s)',
+    async (leaver, chosenBy, words) => {
+      const acme = { ...ACME, here: leaver, line: { kind: 'leaves', at: LEAVES }, action: 'keep' };
+      answering(() => json(READ([{ ...IRE, here: !leaver }, acme])), {
+        'DELETE organisations/acme/leave': () =>
+          problem(403, 'billing_manage_required', chosenBy == null ? {} : { chosenBy }),
+      });
+      show();
+
+      fireEvent.click(
+        await screen.findByRole('button', { name: 'Keep it on this account: Acme Events' }),
+      );
+      expect(await screen.findByRole('alert')).toBeTruthy();
+      expect(screen.getByText(words)).toBeTruthy();
+      expect(
+        screen.queryByRole('button', { name: 'Keep it on this account: Acme Events' }),
+      ).toBeNull();
+    },
+  );
 
   it.each([
     [
@@ -499,7 +583,7 @@ describe('On this account (sc-3944)', () => {
     show();
 
     fireEvent.click(
-      await screen.findByRole('button', { name: 'Keep Acme Events on this account' }),
+      await screen.findByRole('button', { name: 'Keep it on this account: Acme Events' }),
     );
     expect(await screen.findByText(words)).toBeTruthy();
     await waitFor(() => expect(names()).toHaveLength(after.length));

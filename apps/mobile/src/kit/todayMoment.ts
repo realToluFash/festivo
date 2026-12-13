@@ -5,12 +5,14 @@ import {
   type TodayNow,
   type TodaySub,
   formatEventClock,
+  greetingIn,
   notThisYear,
   numberFormat,
   type TodayArrivals,
   todayArrivalsOf,
   todayRepliesOf,
   todayView,
+  wallDay,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
@@ -231,6 +233,14 @@ function subOf(sub: TodaySub<ListedEvent>, now: Date, reader: Reader, t: TFuncti
   }
 }
 
+const LONG_DAY: Intl.DateTimeFormatOptions = { weekday: 'long', month: 'long', day: 'numeric' };
+
+function helloOf(greeting: string, name: string, t: TFunction): string {
+  return name === ''
+    ? t(`todayScreen.hello.${greeting}`)
+    : t(`todayScreen.helloName.${greeting}`, { name });
+}
+
 /** Today from the events the API returns (sc-29090), in words: the domain's `todayView` decides what it shows. */
 export function todayMoment(
   loaded: { events: readonly ListedEvent[]; at: Date },
@@ -259,11 +269,8 @@ export function todayMoment(
     kind: view.kind,
     full: false,
     time: '',
-    eyebrow: dayWords(view.on, reader.locale, { weekday: 'long', month: 'long', day: 'numeric' }),
-    hello:
-      name === ''
-        ? t(`todayScreen.hello.${view.greeting}`)
-        : t(`todayScreen.helloName.${view.greeting}`, { name }),
+    eyebrow: dayWords(view.on, reader.locale, LONG_DAY),
+    hello: helloOf(view.greeting, name, t),
     lead:
       needs != null && needs.length > 0
         ? t('todayScreen.needsLead', { count: needs.length })
@@ -314,5 +321,47 @@ export function todayMoment(
           },
     events: view.cards.map((one) => card(one, now, reader, t)),
     now: view.now == null ? null : nowOf(view.now, now, reader, t),
+  };
+}
+
+/** The cover with nothing read yet: the date and the greeting by time of day, and no line under it, since that line is about the events. Never Now (sc-87600). */
+export function waitingCover(moment: Moment): Moment {
+  return {
+    ...moment,
+    name: 'planNow',
+    kind: 'plan',
+    full: false,
+    lead: null,
+    sub: '',
+    needs: null,
+    nextUp: null,
+    events: [],
+    now: null,
+    run: null,
+    asOf: null,
+  };
+}
+
+/** Today's cover before its events have been read, or when they were not: the date and the greeting by time of day, and nothing the events would say. Not a first run, which would say "Your first event starts here." (sc-87600). */
+export function waitingMoment(now: Date, reader: Reader, name: string, t: TFunction): Moment {
+  return {
+    name: 'planNow',
+    kind: 'plan',
+    full: false,
+    time: '',
+    eyebrow: dayWords(wallDay(now, reader.timeZone), reader.locale, LONG_DAY),
+    hello: helloOf(greetingIn(now, reader.timeZone), name, t),
+    lead: null,
+    sub: '',
+    needs: null,
+    days: [],
+    bars: [],
+    agenda: [],
+    nothing: '',
+    nextUp: null,
+    events: [],
+    now: null,
+    run: null,
+    asOf: null,
   };
 }

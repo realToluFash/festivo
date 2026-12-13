@@ -50,8 +50,12 @@ import { LineIcon } from './AccountCard.tsx';
 import { PhoneEntry } from './PhoneEntry.tsx';
 import { blurOnPurpose } from './keyboardWatch.ts';
 import { RadioMark } from './RadioMark.tsx';
-import { useReadOut } from './ReadOut.tsx';
-import { moveScreenReaderFocus, type ScreenReaderTarget } from './screenReaderFocus.ts';
+import { sayThenMove, useReadOut } from './ReadOut.tsx';
+import {
+  moveScreenReaderFocus,
+  type ScreenReaderTarget,
+  useScreenReaderOn,
+} from './screenReaderFocus.ts';
 import { ReadOnlyRefusalLayer } from './ReadOnlyRefusal.tsx';
 import { Pill } from './SettingsParts.tsx';
 import { type AskProps, ASK_WIDTH, FocusedScreen } from './SummaryOverlays.tsx';
@@ -259,9 +263,11 @@ export function ChoosePeople({
   const [people, setPeople] = useState<PickedPerson[]>([]);
   const [typed, setTyped] = useState('');
   const [ticked, setTicked] = useState<ReadonlySet<number>>(new Set());
-  const [tried, setTried] = useState(false);
+  const [tries, setTries] = useState(0);
   const count = ticked.size;
+  const refusedWords = tries > 0 && count === 0 ? t('fromContacts.tickOne') : null;
   useReadOut(open ? t('fromContacts.picked', { count }) : null);
+  useReadOut(open ? refusedWords : null, { interrupts: true, answer: tries });
 
   useEffect(() => {
     if (!open || contactPicker == null) return;
@@ -279,7 +285,7 @@ export function ChoosePeople({
 
   const review = () => {
     if (count === 0) {
-      setTried(true);
+      setTries((was) => was + 1);
       return;
     }
     onReview(people.filter((_, at) => ticked.has(at)));
@@ -293,7 +299,7 @@ export function ChoosePeople({
       onCancel={onClose}
       foot={
         <View style={styles.footParts}>
-          {tried && count === 0 && <AlertLine text={t('fromContacts.tickOne')} />}
+          {refusedWords != null && <AlertLine text={refusedWords} />}
           <Pill
             label={t('fromContacts.review', { count })}
             grows
@@ -333,6 +339,7 @@ export function ChoosePeople({
                 if (next.has(at)) next.delete(at);
                 else next.add(at);
                 setTicked(next);
+                setTries(0);
               }}
               testID={`guests.android.${at}`}
             />
@@ -470,6 +477,8 @@ export function ContactsReview({
   const emails = useRef(new Map<string, TextInputInstance>());
   const scroll = useRef<ScrollViewInstance>(null);
   const refusal = useRef<ViewInstance>(null);
+  const readerOn = useScreenReaderOn();
+  const fixSaid = useRef(() => {});
   const count = rows.length;
   const problems = reviewCounts(rows, listedNames);
   const companions = rows.reduce((sum, row) => sum + row.places, 0);
@@ -490,6 +499,8 @@ export function ContactsReview({
       live = false;
     };
   }, [eventId]);
+
+  useEffect(() => () => fixSaid.current(), []);
 
   useEffect(() => {
     if (failed == null) return;
@@ -525,7 +536,13 @@ export function ContactsReview({
   async function add() {
     if (problems.fix > 0) {
       setPressed(true);
-      firstProblem();
+      fixSaid.current();
+      if (readerOn)
+        fixSaid.current = sayThenMove(
+          t('fromContacts.fixRows', { count: problems.fix }),
+          firstProblem,
+        );
+      else firstProblem();
       return;
     }
     if (plan?.over === true) {

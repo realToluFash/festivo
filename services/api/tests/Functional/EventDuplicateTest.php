@@ -33,6 +33,9 @@ use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Imagick;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
+use Monolog\Handler\TestHandler;
+use Monolog\Logger;
+use Monolog\LogRecord;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\Json;
@@ -355,6 +358,33 @@ final class EventDuplicateTest extends ApiTestCase
     }
 
     #[Test]
+    public function copyingFiftyGuestsWithNigerianNumbersCountsThemAfterTheAnswerAndFiftyWithOthersDoesNot(): void
+    {
+        $records = new TestHandler();
+        self::serviceById('logger', Logger::class)->pushHandler($records);
+        $nigerian = $this->original();
+        $british = $this->original();
+        $event = self::em()->find(Event::class, $nigerian) ?? self::fail('no event');
+        foreach (Vec\range(1, 150) as $n) {
+            self::em()->persist(Guest::listed($event, 'Guest ' . $n, 'guest ' . $n, null, Str\format('+234803%07d', $n), null, InvitationLinks::token(), InvitationLinks::token()));
+        }
+        $event = self::em()->find(Event::class, $british) ?? self::fail('no event');
+        foreach (Vec\range(1, 50) as $n) {
+            self::em()->persist(Guest::listed($event, 'Guest ' . $n, 'guest ' . $n, null, Str\format('+4477009%05d', $n), null, InvitationLinks::token(), InvitationLinks::token()));
+        }
+        self::em()->flush();
+        self::em()->clear();
+
+        $this->as($this->owner, 'POST', '/api/events/' . $british . '/duplicate', ['startsAt' => '2027-05-15T16:00', 'copyGuests' => true]);
+        self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame([], $this->nigeriaAlerts($records));
+
+        $this->as($this->owner, 'POST', '/api/events/' . $nigerian . '/duplicate', ['startsAt' => '2027-05-15T16:00', 'copyGuests' => true]);
+        self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame(['People in Nigeria on guest lists are at 150; at 200 Soirely Ltd is of major importance to the NDPC (sc-127912).'], $this->nigeriaAlerts($records));
+    }
+
+    #[Test]
     public function aTickedCopyCarriesEachGuestsNameContactAndCompanionsAndNoReply(): void
     {
         $id = $this->original();
@@ -521,6 +551,15 @@ final class EventDuplicateTest extends ApiTestCase
     private function duplicate(string $id, string $startsAt): array
     {
         return Type\dict(Type\string(), Type\mixed())->coerce($this->as($this->owner, 'POST', '/api/events/' . $id . '/duplicate', ['startsAt' => $startsAt])['event'] ?? []) + ['id' => ''];
+    }
+
+    /** @return list<string> */
+    private function nigeriaAlerts(TestHandler $records): array
+    {
+        return Vec\map(
+            Vec\filter($records->getRecords(), static fn (LogRecord $record): bool => 'people_in_nigeria' === ($record->context['symptom'] ?? null)),
+            static fn (LogRecord $record): string => $record->message,
+        );
     }
 
     /** @return array<string, mixed> */

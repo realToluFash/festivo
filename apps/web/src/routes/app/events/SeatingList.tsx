@@ -5,6 +5,7 @@ import {
   type SeatingPlan,
   chairChosenBy,
   chosenBy,
+  ringsOnChair,
 } from '@soirely/api-client';
 import { chairsOf, listFormat, rowSeatsOf } from '@soirely/domain';
 import { Fragment, useState } from 'react';
@@ -140,9 +141,11 @@ function ListRows({
             <ShapeTile glyph={glyphOf(item)} size={32} />
             <span className="st-row-words">
               <span className="st-row-name">{name}</span>
-              <span className="st-row-line">{shapeWord(t, item)}</span>
+              <span className="st-row-line st-row-whos">
+                {shapeWord(t, item)}
+                <Whos rings={rings} />
+              </span>
             </span>
-            <Whos rings={rings} />
             {rings.length > 0 && (
               <span className="desk-unseen">
                 {chosenBy(sayChosen(t), currentLocale(), name, rings)}
@@ -166,7 +169,7 @@ function ListRows({
           const unusable =
             item.kind === 'seat' ? item.one.unusable : item.one.unusableSeats.includes(seat);
           const { state, guest } = chairStateOf(plan, id, seat, unusable);
-          const here = rings.filter((ring) => ring.chair === seat);
+          const here = ringsOnChair(rings, seat);
           const who = state === 'taken' ? guest : null;
           const on = who != null && who.id === picked;
           const proposed =

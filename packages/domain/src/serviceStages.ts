@@ -4,7 +4,7 @@ export const PLATE_STAGES = ['toServe', 'dishing', 'checked', 'onItsWay', 'serve
 
 export type PlateStage = (typeof PLATE_STAGES)[number];
 
-export const ITEM_STATES = ['ready', 'preparing'] as const;
+export const ITEM_STATES = ['ready', 'preparing', 'runOut'] as const;
 
 export type ItemState = (typeof ITEM_STATES)[number];
 
@@ -68,13 +68,13 @@ export function comparePlateStages(a: PlateStage, b: PlateStage): number {
   return PLATE_STAGES.indexOf(a) - PLATE_STAGES.indexOf(b);
 }
 
-/** A guest is held while their order is To serve and one of its items is Preparing, unless they chose What's ready, now with something Ready. Held is never a stage. */
+/** A guest is held while their order is To serve and one of its items is Preparing or run out with nothing chosen instead (sc-59384), unless they chose What's ready, now with something Ready. Held is never a stage. */
 export function isHeld(order: {
   stage: PlateStage;
   items: readonly { state: ItemState }[];
   choice: HeldChoice | null;
 }): boolean {
-  if (order.stage !== 'toServe' || !order.items.some((item) => item.state === 'preparing')) {
+  if (order.stage !== 'toServe' || !order.items.some((item) => item.state !== 'ready')) {
     return false;
   }
 

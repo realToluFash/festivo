@@ -70,6 +70,10 @@ class AuditEntry
     #[ORM\Column(type: Types::STRING, length: 512, nullable: true)]
     private ?string $userAgent;
 
+    /** The interaction whose answer proposed the change the person accepted; null for a change made by hand (sc-3985). A bare id, as the interaction's own are. */
+    #[ORM\Column(type: 'uuid', nullable: true)]
+    private ?Uuid $assistantProposedIn;
+
     /** @param array<string, array{0: mixed, 1: mixed}> $changes */
     public function __construct(
         Actor $actorType,
@@ -87,6 +91,7 @@ class AuditEntry
         ?string $eventName = null,
         ?string $target = null,
         ?string $userAgent = null,
+        ?Uuid $assistantProposedIn = null,
     ) {
         $this->id = Uuid::v7();
         $this->occurredAt = $occurredAt ?? new DateTimeImmutable();
@@ -104,6 +109,7 @@ class AuditEntry
         $this->eventName = $eventName;
         $this->target = $target;
         $this->userAgent = $userAgent;
+        $this->assistantProposedIn = $assistantProposedIn;
     }
 
     public function getId(): Uuid
@@ -185,5 +191,10 @@ class AuditEntry
     public function getUserAgent(): ?string
     {
         return $this->userAgent;
+    }
+
+    public function getAssistantProposedIn(): ?Uuid
+    {
+        return $this->assistantProposedIn;
     }
 }

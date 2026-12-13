@@ -58,9 +58,11 @@ export function readFeetAndInches(text: string, locale: string): number | null {
   return bare?.[1] == null ? null : decimal(bare[1]) * 12;
 }
 
-/** "." and "," are both the decimal point in every language: 2 to 500 needs no thousands separator. */
+/** "." and "," are both the decimal point in every language: 2 to 500 needs no thousands separator. Metres, "m" written or not. */
 export function readRoomSide(text: string, units: RoomUnits, locale: string): RoomSideReading {
-  return readLength(text, units, locale, 100, [ROOM_MINIMUM_CM, ROOM_MAXIMUM_CM]);
+  return readLength(text, units, locale, 100, [ROOM_MINIMUM_CM, ROOM_MAXIMUM_CM], {
+    metricWords: { m: 100 },
+  });
 }
 
 /** A table's width, length or diameter (sc-4000): whole centimetres, or feet and inches. */

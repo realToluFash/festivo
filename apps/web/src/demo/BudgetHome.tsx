@@ -40,6 +40,7 @@ import {
   TODAY,
   whole,
   wholeRange,
+  figureLine,
 } from './budget.ts';
 import {
   type Heads,
@@ -80,7 +81,18 @@ import {
   chargedOf,
   marginOf,
   markupWords,
+  upperLiveWords,
 } from './budgetHome.ts';
+import {
+  MENU_LINE_ID,
+  MW,
+  canSetCost,
+  figuresOf,
+  menuLineOf,
+  MENU_SAMPLES,
+  perHeadHint,
+} from './menuLine.ts';
+import { MenuLine, OpenedMenuLine } from './MenuLine.tsx';
 import { headlineOf, hoursWords, ratesSample, unratedLine } from './staffRates.ts';
 import { STAFF_RATES_WORDS as SW } from './staffRatesWords.ts';
 import {
@@ -127,6 +139,7 @@ import { BUDGET_WORDS as W } from './budgetWords.ts';
 import { PLAN_WORDS } from './planWords.ts';
 import { type SampleEvent } from './events.ts';
 import { typedAmount } from './quotes.ts';
+import { coursesAt } from './menuCourses.ts';
 import { SaveTemplateDialog } from './Templates.tsx';
 import { type Category, LONGEST_EVENT_NAME, ONE_WORD_EVENT_NAME } from './vendors.ts';
 import { CATEGORY_WORDS } from './vendorsWords.ts';
@@ -172,20 +185,23 @@ function dialogOf(state: string): Dialog {
 }
 
 function openedOf(state: string): string | null {
-  if (state.startsWith('rate_') && state !== 'rate_saved' && state !== 'rate_failed')
+  if (
+    state.startsWith('rate_') &&
+    !['rate_saved', 'rate_failed', 'rate_first_price'].includes(state)
+  )
     return 'dinner';
-  if (state === 'add_price') return 'arch';
+  if (state === 'add_price' || state === 'rate_first_price') return 'arch';
   if (state === 'margin') return 'dj';
+  if (state === 'menu_opened') return MENU_LINE_ID;
 
   return null;
 }
 
 const LIVE_WORDS: Readonly<Record<string, string>> = {
   live_heads: '2 more guests said yes, so the settled total went up by £180.',
-  ceiling_live_set: 'Julien Moreau set a ceiling of £22,000 for the whole event.',
-  ceiling_live_changed:
-    'Julien Moreau changed the whole event’s ceiling to £24,000, so it is now Close.',
-  ceiling_live_cleared: 'Julien Moreau cleared the ceilings.',
+  ceiling_live_set: 'The ceiling for the whole event was set in another tab at £22,000.',
+  ceiling_live_changed: 'The ceiling for the whole event was changed in another tab to £24,000.',
+  ceiling_live_cleared: 'The ceilings were cleared in another tab.',
   margin_live: 'Julien Moreau changed Photography’s markup to 25%, so the margin went up by £240.',
 };
 
@@ -193,6 +209,16 @@ const LISTED = ['ceiling_saved', 'ceiling_categories_only', 'ceiling_cleared_one
 const MARGIN_HOME = ['margin', 'margin_zero_price', 'price_negative', 'price_decimals'];
 
 function removedOf(state: string, heads: Heads): Removed | null {
+  if (state === 'menu_removed' || state === 'menu_undo_refused') {
+    const menu = menuLineOf('average');
+
+    return {
+      line: menu,
+      index: 0,
+      words: removedWords(menu, lineAmounts(menu, heads).settled),
+      ...(state === 'menu_undo_refused' ? { refuse: 'menu' as const } : {}),
+    };
+  }
   if (LAST_REMOVED.includes(state)) {
     const only = linesOf('populated')[0];
     const refuse = undoRefusalOf(state);
@@ -346,6 +372,7 @@ export function BudgetHomeContent({
   }, [first, tell]);
   const readOnly = readOnlyPlan ?? first === 'read_only';
   const live = first !== 'not_live';
+  const liveWords = LIVE_WORDS[first] ?? upperLiveWords(first);
   const empty = lines.length === 0;
 
   useEffect(() => onCosts?.(!empty), [empty, onCosts]);
@@ -377,8 +404,13 @@ export function BudgetHomeContent({
 
   const undo = () => {
     if (removed == null) return;
-    if (removed.refuse != null) {
-      setRemoved({ ...removed, words: UNDO_REFUSED[removed.refuse], refused: true });
+    const refuse =
+      removed.refuse ??
+      (removed.line.basis === 'fromMenu' && lines.some((one) => one.basis === 'fromMenu')
+        ? 'menu'
+        : undefined);
+    if (refuse != null) {
+      setRemoved({ ...removed, words: UNDO_REFUSED[refuse], refused: true });
       return;
     }
     setLines((now) => {
@@ -408,9 +440,6 @@ export function BudgetHomeContent({
                 onClick={() => setMarginFace((now) => !now)}
               />
             )}
-            <Link className="desk-text" to={budgetAt('payers')}>
-              Who is paying
-            </Link>
             <Link className="desk-text" to={budgetAt('links')}>
               <ShareGlyph />
               Share
@@ -418,7 +447,7 @@ export function BudgetHomeContent({
           </>
         )}
       </PageTitle>
-      {LIVE_WORDS[first] != null && <LiveLine words={LIVE_WORDS[first]} />}
+      {liveWords != null && <LiveLine words={liveWords} />}
       {!live && (
         <NotLiveStrip
           words="Not live. Figures as of 09:32, 9 minutes ago."
@@ -454,7 +483,12 @@ export function BudgetHomeContent({
           event={event}
           sum={sum}
           heads={heads}
-          washed={first === 'live_heads' || first === 'rate_saved' || flash != null}
+          washed={
+            first === 'live_heads' ||
+            first.startsWith('live_upper') ||
+            first === 'rate_saved' ||
+            flash != null
+          }
           tagsWashed={ceilingLive}
           ceiling={wholeCeiling?.state ?? null}
           next={next}
@@ -568,6 +602,7 @@ export function BudgetHomeContent({
                 markups={markups}
                 lines={lines}
                 feePriced={!feeLine && planningFee != null}
+                paid={first !== 'margin_before_paid'}
                 onMarkup={(start) => {
                   setMarkupStart(start);
                   setDialog('markup');
@@ -596,6 +631,7 @@ export function BudgetHomeContent({
       {dialog === 'addCost' && (
         <AddCostDialog
           first={first}
+          lines={plain}
           onDismiss={() => setDialog(null)}
           onAdded={(added) => {
             setLines((now) => [...now, added]);
@@ -768,7 +804,7 @@ function SummaryCard({
     <BudgetCard event={event} label={W.budget}>
       <GlassTags tags={tags} washed={tagsWashed} />
       <Figure flash={washed}>{wholeRange(sum.settled, sum.ifAll)}</Figure>
-      <OnCard>{W.rangeLine}</OnCard>
+      <OnCard>{figureLine(sum.settled, sum.ifAll)}</OnCard>
       <CardPairs
         pairs={[
           heads.coming === 0
@@ -883,7 +919,7 @@ function costEnd(line: CostLine, heads: Heads): ReactNode {
   if (lineState(line) === 'notPriced') return <MarkWord mark={<DashedMark />} word={W.notPriced} />;
   if (lineState(line) === 'nothingYet') return <MarkWord mark={<OpenMark />} word={W.notCounted} />;
 
-  return <Amount value={money(lineAmounts(line, heads).settled)} />;
+  return <Amount value={whole(lineAmounts(line, heads).settled)} />;
 }
 
 function rowLine(line: CostLine, heads: Heads): string {
@@ -937,11 +973,24 @@ function Costs({
   const categories = (Object.keys(CATEGORY_WORDS) as Category[]).filter((category) =>
     lines.some((one) => one.category === category),
   );
+  const [backTo, setBackTo] = useState<string | null>(null);
+  const removeOf = (one: CostLine) => () =>
+    onRemove({
+      line: one,
+      index: lines.indexOf(one),
+      words: removedWords(one, lineAmounts(one, heads).settled),
+      fresh: true,
+    });
 
   return (
     <Block title={W.costs}>
       {removed != null && (
-        <UndoBar words={removed.words} onUndo={onUndo} refused={removed.refused === true} />
+        <UndoBar
+          words={removed.words}
+          onUndo={onUndo}
+          refused={removed.refused === true}
+          focus={removed.fresh === true}
+        />
       )}
       {categories.map((category) => (
         <div key={category} className="bud-cat">
@@ -956,6 +1005,26 @@ function Costs({
                 <li key={one.id} data-line={one.id}>
                   {one.basis === 'perStaffHour' ? (
                     <StaffLine name={one.name} />
+                  ) : one.basis === 'fromMenu' && opened === one.id ? (
+                    <OpenedMenuLine
+                      line={one}
+                      onCancel={() => {
+                        setBackTo(one.id);
+                        onClose();
+                      }}
+                      onRemove={removeOf(one)}
+                    />
+                  ) : one.basis === 'fromMenu' ? (
+                    <MenuLine
+                      line={one}
+                      lit={lit === one.id}
+                      canSet={canSetCost(first)}
+                      focusName={backTo === one.id}
+                      onOpen={() => {
+                        setBackTo(null);
+                        onOpen(one.id);
+                      }}
+                    />
                   ) : opened === one.id ? (
                     <OpenedCost
                       line={one}
@@ -965,14 +1034,7 @@ function Costs({
                       first={first}
                       onCancel={onClose}
                       onSaved={onSaved}
-                      onRemove={() =>
-                        onRemove({
-                          line: one,
-                          index: lines.indexOf(one),
-                          words: removedWords(one, lineAmounts(one, heads).settled),
-                          fresh: true,
-                        })
-                      }
+                      onRemove={removeOf(one)}
                     />
                   ) : (
                     <BudgetRow
@@ -1026,9 +1088,11 @@ const UNIT: Record<CostLine['basis'], string | undefined> = {
   perStaffHour: undefined,
   perDay: 'a day',
   fixed: undefined,
+  fromMenu: undefined,
 };
 
 function startRate(first: string, line: CostLine): string {
+  if (first === 'rate_first_price' && line.id === 'arch') return '1000';
   if (line.id !== 'dinner') return line.rate == null ? '' : (line.rate / 100).toFixed(2);
 
   return (
@@ -1211,9 +1275,9 @@ function warningOf(
   heads: Heads,
   ceilings: Partial<Record<CeilingKey, number>>,
 ): readonly [string, string] | null {
-  if (rateProblem(typed) != null || line.rate == null) return null;
+  if (rateProblem(typed) != null) return null;
   const rate = minorOf(typed);
-  if (rate <= line.rate) return null;
+  if (rate <= (line.rate ?? 0)) return null;
   const changed = lines.map((one) => (one.id === line.id ? { ...one, rate } : one));
   const said = whole(rate);
   const over = (what: string, ceiling: number | undefined, mine: readonly CostLine[]) => {
@@ -1439,11 +1503,13 @@ function MarginBlocks({
   markups,
   lines,
   feePriced,
+  paid,
   onMarkup,
 }: {
   markups: Markups;
   lines: readonly CostLine[];
   feePriced: boolean;
+  paid: boolean;
   onMarkup: (start: MarkupStart) => void;
 }) {
   const shown = (percent: number) => (percent === 0 ? 'At cost, chosen' : `${percent}% markup`);
@@ -1453,12 +1519,14 @@ function MarginBlocks({
       markups.event == null ? 'No markup set' : shown(markups.event),
       { scope: 'event', key: '' },
     ],
-    ...(Object.entries(markups.categories) as [Category, number][]).map(
-      ([category, percent]): [string, string, MarkupStart] => [
-        CATEGORY_WORDS[category],
-        shown(percent),
-        { scope: 'category', key: category },
-      ],
+    ...(Object.keys(CATEGORY_WORDS) as Category[]).flatMap(
+      (category): [string, string, MarkupStart][] => {
+        const percent = markups.categories[category];
+
+        return percent == null
+          ? []
+          : [[CATEGORY_WORDS[category], shown(percent), { scope: 'category', key: category }]];
+      },
     ),
     ...Object.entries(markups.costs).map(([id, percent]): [string, string, MarkupStart] => [
       lines.find((one) => one.id === id)?.name ?? id,
@@ -1488,51 +1556,53 @@ function MarginBlocks({
           ))}
         </Rows>
       </Block>
-      <Block title="Margin after payments">
-        <Rows>
-          <li>
-            <BudgetRow
-              title="Bloom & Co"
-              lead={<DownArrow />}
-              lines={['Took £350 out of the margin: £1,200 against £850 planned']}
-            />
-          </li>
-          <li>
-            <BudgetRow
-              title="Savour Kitchen"
-              lead={<DownArrow />}
-              lines={[
-                'Took £360 out of the margin: £9,000 against £8,640 planned',
-                'Counted at its quote, £9,000, as only £7,500 is scheduled. If the final figure is lower, revise the quote.',
-              ]}
-            />
-          </li>
-          <li>
-            <BudgetRow
-              title="Beat Collective"
-              lead={<UpArrow />}
-              lines={['Added £100 to the margin: £800 against £900 planned']}
-            />
-          </li>
-          <li>
-            <BudgetRow
-              title="Delta Frames"
-              lead={<DownArrow />}
-              lines={['Took £300 out of the margin: it covers no planned cost']}
-            />
-          </li>
-          <li>
-            <BudgetRow
-              title="Harbour Boats"
-              lead={<DashedMark />}
-              lines={[
-                `${PLAN_WORDS.notKnown} · ${W.notPricedCount(1)} · £1,000 counted against the margin`,
-                'Counted at its quote, £1,000, as only £600 is scheduled. If the final figure is lower, revise the quote.',
-              ]}
-            />
-          </li>
-        </Rows>
-      </Block>
+      {paid && (
+        <Block title="Margin after payments">
+          <Rows>
+            <li>
+              <BudgetRow
+                title="Savour Kitchen"
+                lead={<DownArrow />}
+                lines={[
+                  'Took £360 out of the margin: £9,000 against £8,640 planned',
+                  'Counted at its quote, £9,000, as only £7,500 is scheduled. If the final figure is lower, revise the quote.',
+                ]}
+              />
+            </li>
+            <li>
+              <BudgetRow
+                title="Bloom & Co"
+                lead={<DownArrow />}
+                lines={['Took £350 out of the margin: £1,200 against £850 planned']}
+              />
+            </li>
+            <li>
+              <BudgetRow
+                title="Beat Collective"
+                lead={<UpArrow />}
+                lines={['Added £100 to the margin: £800 against £900 planned']}
+              />
+            </li>
+            <li>
+              <BudgetRow
+                title="Harbour Boats"
+                lead={<DashedMark />}
+                lines={[
+                  `${PLAN_WORDS.notKnown} · ${W.notPricedCount(1)} · £1,000 counted against the margin`,
+                  'Counted at its quote, £1,000, as only £600 is scheduled. If the final figure is lower, revise the quote.',
+                ]}
+              />
+            </li>
+            <li>
+              <BudgetRow
+                title="Delta Frames"
+                lead={<DownArrow />}
+                lines={['Took £300 out of the margin: it covers no planned cost']}
+              />
+            </li>
+          </Rows>
+        </Block>
+      )}
     </>
   );
 }
@@ -1577,7 +1647,7 @@ function CeilingBlock({
             return (
               <li key={key}>
                 <BudgetRow
-                  title={`${ceilingName(key)} · ${money(amount)}`}
+                  title={`${ceilingName(key)} · ${whole(amount)}`}
                   lines={[ceilingSentence(now.settled, now.ifAll, amount)]}
                   lead={<RingMark state={now.state} />}
                   end={<StateTag state={now.state} />}
@@ -1619,7 +1689,7 @@ function AgainstPlan({
             <BudgetRow
               title={name}
               lines={[said]}
-              end={<Amount value={money(amount)} />}
+              end={<Amount value={whole(amount)} />}
               to={budgetAt('plan')}
             />
           </li>
@@ -1684,7 +1754,10 @@ const BASES: readonly { key: CostLine['basis']; word: string; line: string }[] =
   },
   { key: 'perDay', word: 'Per day', line: '3 days, from the event’s dates' },
   { key: 'fixed', word: 'A fixed amount', line: 'Counted once' },
+  { key: 'fromMenu', word: MW.basis, line: '' },
 ];
+
+const MENU_ADDED = MENU_SAMPLES.average;
 
 const LONG_WHAT =
   'Welcome drinks on the terrace as the guests arrive, with sparkling wine, a fruit punch and alcohol-free cocktails';
@@ -1693,34 +1766,61 @@ const LONG_NOTE =
 
 function AddCostDialog({
   first,
+  lines,
   onDismiss,
   onAdded,
 }: {
   first: string;
+  lines: readonly CostLine[];
   onDismiss: () => void;
   onAdded: (line: CostLine) => void;
 }) {
+  const menuStart = first.startsWith('add_cost_menu');
+  const menuRefused = first === 'add_cost_menu_refused';
+  const menuPicked = first === 'add_cost_menu_picked' || first === 'add_cost_menu_blank';
+  const menuOn =
+    lines.find((one) => one.basis === 'fromMenu')?.name ?? (menuRefused ? 'Catering' : null);
+  const menuFigures = figuresOf(MENU_ADDED);
+  const hint = perHeadHint(lines);
   const blank = first === 'add_cost_blank';
   const fixedStart = first === 'add_cost_fixed';
   const staff = first === 'add_cost_staff';
   const refused = first === 'add_cost_refused';
   const [what, setWhat] = useState(
-    blank
+    blank || first === 'add_cost_menu_blank'
       ? ''
-      : fixedStart
-        ? 'Aisle arch'
-        : staff || refused
-          ? 'Service staff'
-          : first === 'add_cost_long_name'
-            ? LONG_WHAT
-            : 'Welcome drinks',
+      : menuStart
+        ? 'Wedding breakfast'
+        : fixedStart
+          ? 'Aisle arch'
+          : staff || refused
+            ? 'Service staff'
+            : first === 'add_cost_long_name'
+              ? LONG_WHAT
+              : 'Welcome drinks',
   );
   const [category, setCategory] = useState<Category | ''>(
-    blank ? '' : fixedStart ? 'flowers' : staff || refused ? 'staffing' : 'catering',
+    menuStart
+      ? menuPicked
+        ? 'catering'
+        : ''
+      : blank
+        ? ''
+        : fixedStart
+          ? 'flowers'
+          : staff || refused
+            ? 'staffing'
+            : 'catering',
   );
   const [note, setNote] = useState(first === 'add_cost_long_note' ? LONG_NOTE : '');
   const [basis, setBasis] = useState<CostLine['basis'] | null>(
-    blank || refused ? null : fixedStart ? 'fixed' : 'perHead',
+    menuPicked
+      ? 'fromMenu'
+      : blank || refused || menuStart
+        ? null
+        : fixedStart
+          ? 'fixed'
+          : 'perHead',
   );
   const wrongRate = {
     add_cost_negative: '−12',
@@ -1728,12 +1828,18 @@ function AddCostDialog({
     add_cost_decimals: '12.505',
   }[first as 'add_cost_nan'];
   const [rate, setRate] = useState(
-    fixedStart ? '450' : blank || refused ? '' : (wrongRate ?? '12'),
+    fixedStart ? '450' : blank || refused || menuStart ? '' : (wrongRate ?? '12'),
   );
   const [tried, setTried] = useState(
-    blank || first === 'add_cost_long_name' || first === 'add_cost_long_note' || wrongRate != null,
+    blank ||
+      first === 'add_cost_menu_blank' ||
+      first === 'add_cost_long_name' ||
+      first === 'add_cost_long_note' ||
+      wrongRate != null,
   );
-  const [server, setServer] = useState<string | null>(refused ? STAFF_REFUSED : null);
+  const [server, setServer] = useState<string | null>(
+    refused ? STAFF_REFUSED : menuRefused ? MW.refused : null,
+  );
   const [failed, setFailed] = useState(first === 'add_cost_failed');
   const [busy, setBusy] = useState(first === 'add_cost_adding');
   const whatRef = useRef<HTMLInputElement>(null);
@@ -1749,7 +1855,7 @@ function AddCostDialog({
     note: noteProblem(note),
     basis: basis == null ? 'Choose how it is counted.' : null,
     rate:
-      basis == null || basis === 'perStaffHour'
+      basis == null || basis === 'perStaffHour' || basis === 'fromMenu'
         ? null
         : rateProblem(rate, basis === 'fixed' ? 'amount' : 'rate'),
   };
@@ -1763,7 +1869,7 @@ function AddCostDialog({
       ? whatRef
       : first === 'add_cost_long_note'
         ? noteRef
-        : refused
+        : refused || menuRefused
           ? basisRef
           : wrongRate != null
             ? rateRef
@@ -1797,7 +1903,8 @@ function AddCostDialog({
         name: what.trim(),
         category: category as Category,
         basis: basis ?? 'fixed',
-        rate: basis === 'perStaffHour' ? 0 : minorOf(rate),
+        rate: basis === 'perStaffHour' || basis === 'fromMenu' ? 0 : minorOf(rate),
+        ...(basis === 'fromMenu' ? { menu: 'average' as const } : {}),
       });
     }, BUSY_MS);
   }
@@ -1876,11 +1983,23 @@ function AddCostDialog({
           <legend className="desk-label">How it is counted</legend>
           <ul className="desk-rows">
             {BASES.map((one, index) => {
-              const off = taken && one.key === 'perStaffHour';
+              const menu = one.key === 'fromMenu';
+              const off = (taken && one.key === 'perStaffHour') || (menu && menuOn != null);
+              const said = menu
+                ? off
+                  ? MW.taken(menuOn ?? '')
+                  : MW.picksIn(menuFigures.picksIn, menuFigures.room)
+                : off
+                  ? 'The budget already has a staff-time cost.'
+                  : one.line;
 
               return (
                 <li key={one.key}>
-                  <label className={basis === one.key ? 'desk-row is-picked' : 'desk-row'}>
+                  <label
+                    className={['desk-row', basis === one.key && 'is-picked', menu && 'mnl-basis']
+                      .filter(Boolean)
+                      .join(' ')}
+                  >
                     <input
                       ref={index === 0 ? basisRef : undefined}
                       type="radio"
@@ -1891,13 +2010,29 @@ function AddCostDialog({
                       onChange={() => {
                         setBasis(one.key);
                         setServer(null);
+                        if (menu && category === '') setCategory('catering');
                       }}
                     />
                     <RowWords
                       title={one.word}
-                      lines={[off ? 'The budget already has a staff-time cost.' : one.line]}
+                      tag={
+                        menu && off ? (
+                          <span className="bud-tag">
+                            <Glyph name="tick" size={13} weight={2.6} />
+                            {MW.onBudget}
+                          </span>
+                        ) : undefined
+                      }
+                      lines={[said]}
                     />
+                    {menu && !off && <Amount value={money(menuFigures.confirmed)} />}
                   </label>
+                  {menu && !off && hint != null && (
+                    <p className="mnl-left-out mnl-hint">
+                      <Glyph name="alert" size={16} weight={2.3} />
+                      <span>{hint}</span>
+                    </p>
+                  )}
                 </li>
               );
             })}
@@ -1921,7 +2056,16 @@ function AddCostDialog({
               </Link>
             </div>
           )}
-          {basis != null && basis !== 'perStaffHour' && (
+          {basis === 'fromMenu' && (
+            <div className="bud-staff-note">
+              <p className="desk-note">{MW.picked}</p>
+              <Link className="desk-text" to={coursesAt('menu')}>
+                {MW.openMenu}
+                <Glyph name="chevron" size={16} weight={2.4} />
+              </Link>
+            </div>
+          )}
+          {basis != null && basis !== 'perStaffHour' && basis !== 'fromMenu' && (
             <MoneyField
               label={basis === 'fixed' ? 'Amount' : 'Rate'}
               value={rate}

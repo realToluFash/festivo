@@ -1,5 +1,6 @@
 import { readFileSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
@@ -24,7 +25,7 @@ const KIT_STYLES = [
   'landscapeContent',
 ];
 const SHELL_READERS = ['/settingsShell.ts', '/Summary.tsx'];
-const KIT_FIELDS = ['TextField', 'PasswordField', 'CodeField'];
+const KIT_FIELDS = ['TextField', 'UnitField', 'PasswordField', 'CodeField'];
 
 describe('nothing loads react-native whole at run time', () => {
   it("in no import('react-native') in the app", () => {
@@ -659,7 +660,7 @@ describe('a field hands its children the id its label shows under (sc-17333)', (
     );
     expect(
       labelLinkBroken(
-        `${shown}\n<FieldLabel value={{ labelID, line: error, invalidNameID }}>{children}</FieldLabel>`,
+        `${shown}\n<FieldLabel value={{ labelID, line: error, nameID }}>{children}</FieldLabel>`,
       ),
     ).toBe(false);
     expect(labelLinkBroken(`<Text>\n  {label}\n</Text>\n{children}`)).toBe(true);
@@ -823,7 +824,8 @@ describe('a button or link taking keyboard focus moves on from the landing toast
       text.slice(tag.index, tagEnd(text, tag.index)),
     );
   };
-  const tellsControlTaken = (markup: string) => propValue(markup, 'onFocus') === '{controlTaken}';
+  const tellsControlTaken = (markup: string) =>
+    ['{controlTaken}', '{controlTakenThen(onFocus)}'].includes(propValue(markup, 'onFocus') ?? '');
 
   it("in every one of the kit's buttons, a notice's link and the step's top bar", () => {
     const kit = [
@@ -838,6 +840,32 @@ describe('a button or link taking keyboard focus moves on from the landing toast
 
   it("but not in the toast's own Close", () => {
     expect(pressables('components/Toast.tsx').filter(tellsControlTaken)).toEqual([]);
+  });
+});
+
+describe("React Native's view reports keyboard focus only on tvOS (sc-41330)", () => {
+  // modules/keyboard-focus defines this method on iOS; an upgrade that defines it there too leaves two, and either may run.
+  it('in RCTViewComponentView.mm', () => {
+    const view = join(
+      dirname(createRequire(import.meta.url).resolve('react-native/package.json')),
+      'React/Fabric/Mounting/ComponentViews/View/RCTViewComponentView.mm',
+    );
+
+    expect(
+      focusOutsideTv(readFileSync(view, 'utf8')),
+      'React Native now reports focus on iOS itself: drop modules/keyboard-focus, or reconcile the two.',
+    ).toEqual([]);
+  });
+
+  it('notices the method outside its #if TARGET_OS_TV block', () => {
+    const method = '- (void)didUpdateFocusInContext:(UIFocusUpdateContext *)context\n{\n}\n';
+
+    expect(focusOutsideTv(`#if TARGET_OS_TV\n${method}#endif\n`)).toEqual([]);
+    expect(focusOutsideTv(`#if !TARGET_OS_TV\n${method}#endif\n`)).toEqual([2]);
+    expect(focusOutsideTv(`#if TARGET_OS_TV\n#else\n${method}#endif\n`)).toEqual([3]);
+    expect(focusOutsideTv(`#if !TARGET_OS_TV\n#else\n${method}#endif\n`)).toEqual([]);
+    expect(focusOutsideTv(`#ifdef FOO\n#else\n${method}#endif\n`)).toEqual([3]);
+    expect(focusOutsideTv(method)).toEqual([1]);
   });
 });
 
@@ -948,7 +976,7 @@ describe('a refused submit leaves the keyboard as it was, unless dropsKeysAfter 
     'app/verify-phone.tsx',
     'app/(sign-in)/sign-in.tsx',
     'app/register.tsx',
-    'app/forgot-password.tsx',
+    'app/(sign-in)/forgot-password.tsx',
     'app/reset-password.tsx',
     'app/lost-two-factor.tsx',
   ];
@@ -1141,7 +1169,7 @@ describe('a signed-out submit sends one request, and none with the keys down ope
       ["status.kind === 'signingIn'", "status.kind === 'rateLimited'"],
     ],
     ['app/register.tsx', /^\s*setStatus\(\{ kind: 'submitting' \}\);/u, ['busy', 'locked']],
-    ['app/forgot-password.tsx', /^\s*void send\(/u, ["status.kind === 'sending'"]],
+    ['app/(sign-in)/forgot-password.tsx', /^\s*void send\(/u, ["status.kind === 'sending'"]],
     [
       'app/reset-password.tsx',
       /^\s*setStatus\(\{ kind: 'saving'/u,
@@ -1933,6 +1961,28 @@ function labelLinkBroken(text: string): boolean {
   return shown == null || handed == null || shown !== handed;
 }
 
+function focusOutsideTv(text: string): number[] {
+  const flipped = { tv: 'notTv', notTv: 'tv', other: 'other' } as const;
+  const open: (keyof typeof flipped)[] = [];
+
+  return text.split('\n').flatMap((line, index) => {
+    const directive = /^\s*#\s*(if|ifdef|ifndef|else|elif|endif)\b(.*)$/u.exec(line);
+    if (directive?.[1] === 'endif') open.pop();
+    else if (directive?.[1] === 'else') open.push(flipped[open.pop() ?? 'other']);
+    else if (directive?.[1] === 'elif') open.splice(-1, 1, 'other');
+    else if (directive) {
+      const condition = directive[1] === 'if' ? (directive[2] ?? '').trim() : '';
+      open.push(
+        condition === 'TARGET_OS_TV' ? 'tv' : condition === '!TARGET_OS_TV' ? 'notTv' : 'other',
+      );
+    }
+
+    return !directive && line.includes('didUpdateFocusInContext') && !open.includes('tv')
+      ? [index + 1]
+      : [];
+  });
+}
+
 function propValue(markup: string, name: string): string | null {
   const start = markup.search(new RegExp(`\\b${name}=`, 'u'));
   if (start === -1) return null;
@@ -2062,6 +2112,156 @@ describe('a notice answering a send comes into view (sc-24496)', () => {
     for (const said of words) expect(answersInView(text, said), said).toBe(true);
   });
 
+  // Each note with the `answer` that brings it in again at the next tap: null where it unmounts between taps.
+  it.each<[string, Record<string, string | null>]>([
+    ['src/components/Field.tsx', { '<FieldError message={errorUnder}': 'refusal' }],
+    [
+      'src/components/AccountVerify.tsx',
+      { '<FieldError message={note.words}': 'note.answer', '<Line text={line} />': null },
+    ],
+    [
+      'src/components/AccountConfirm.tsx',
+      {
+        'body={asks.expired.text}': 'asks.expired.answer',
+        'title={asks.limited.title}': 'asks.limited',
+        'message={says.other}': 'refusal',
+      },
+    ],
+    [
+      'src/components/OrganisationOwnership.tsx',
+      { 'message={providerError}': null, 'message={errors.owner}': 'ownerAnswer' },
+    ],
+    [
+      'src/components/SecurityPassword.tsx',
+      { '\n          <FieldError message={other.message}': 'other' },
+    ],
+    [
+      'src/components/CodeForm.tsx',
+      {
+        'expiredTitle`': 'answer ?? null',
+        'exhaustedTitle`': 'answer ?? null',
+        'failedTitle`': 'answer ?? null',
+      },
+    ],
+    [
+      'src/components/SecondFactorStep.tsx',
+      { "'twoFactor.pausedTitle'": 'status', 'title={failedTitle}': 'status' },
+    ],
+    ['src/components/PasteCode.tsx', { 'testID="pasteCode.nothing"': 'nothing' }],
+    ['src/components/Redeem.tsx', { '<Refused words={said}': null, '<Says words={said}': null }],
+    [
+      'src/steps/CodeStep.tsx',
+      {
+        'words={wrong}': 'status',
+        'words={t(`${copy}.failedBody`)}': 'status',
+        'words={note}': null,
+      },
+    ],
+    [
+      'src/steps/TwoFactorStep.tsx',
+      {
+        "'twoFactor.pausedTitle'": 'status',
+        'title={failedTitle}': 'status',
+        'words={said}': 'status',
+      },
+    ],
+    [
+      'app/verify-phone.tsx',
+      {
+        "<Says words={t('verifyPhone.textInsteadFailed')}": 'textingFailed',
+        "body={t('verifyPhone.textInsteadFailed')}": 'textingFailed',
+      },
+    ],
+    [
+      'app/lost-two-factor.tsx',
+      {
+        'answer={failed}\n            />': 'failed',
+        "'lostTwoFactor.exhaustedTitle'": 'foundSpent',
+        "'lostTwoFactor.textInsteadFailed'": 'textingFailed',
+        '<Says words={errors[field]}': 'refused?.field === field ? refused : null',
+      },
+    ],
+  ])('%s brings each answer on a code screen into view (sc-149434)', (file, notes) => {
+    const text = readFileSync(join(...file.split('/')), 'utf8');
+
+    for (const [said, answer] of Object.entries(notes)) {
+      const found = answersAround(text, said);
+      expect(found, said).not.toHaveLength(0);
+      expect(new Set(found), said).toEqual(new Set([answer]));
+    }
+  });
+
+  it.each([
+    ['src/components/AccountVerify.tsx', 'error={error && errors[error]}', 'refusal'],
+    ['src/components/AccountConfirm.tsx', 'error={says.password}', 'refusal'],
+    ['src/components/AccountConfirm.tsx', 'error={says.code}', 'refusal'],
+    ['src/components/SecurityPassword.tsx', 'error={codeSays}', 'codeRefusal'],
+    ['src/components/SecurityTwoFactor.tsx', 'error={error}', 'refusal'],
+    ['src/components/OrganisationOwnership.tsx', 'error={errors.password}', 'refusal'],
+    ['src/components/OrganisationOwnership.tsx', 'error={errors.code}', 'refusal'],
+    ['src/components/CodeForm.tsx', 'error={error}', "status.kind === 'wrong' ? status : null"],
+    [
+      'src/components/SecondFactorStep.tsx',
+      'error={error}',
+      "status.kind === 'wrong' ? status : null",
+    ],
+  ])(
+    '%s gives its Field’s %s the refusal that brings it in (sc-149434)',
+    (file, error, refusal) => {
+      const text = readFileSync(join(...file.split('/')), 'utf8');
+      const fields = [...text.matchAll(/<Field\b[^>]*>/gu)].filter(([tag]) => tag.includes(error));
+
+      expect(fields).toHaveLength(1);
+      expect(fields[0]?.[0]).toContain(`refusal={${refusal}}`);
+    },
+  );
+
+  it.each([
+    ['app/lost-two-factor.tsx', 'async function submit(', 'setRefused(null);'],
+    ['src/components/OrganisationOwnership.tsx', 'function checked(', 'setRefusal(null);'],
+    ['src/components/SecurityPassword.tsx', 'async function proceed(', 'setCodeRefusal(null);'],
+    ['src/components/SecurityTwoFactor.tsx', 'async function turnOn(', 'setRefusal(null);'],
+  ])('%s drops the last refusal before a check names its field (sc-149434)', (file, send, drop) => {
+    const text = readFileSync(join(...file.split('/')), 'utf8');
+    const body = text.slice(text.indexOf(send));
+    const check = body.slice(0, body.indexOf('focusChecked('));
+
+    expect(text).toContain(send);
+    expect(check).not.toContain('\n  }\n');
+    expect(check).toContain(drop);
+  });
+
+  it.each([
+    ['src/steps/useCodeCheck.ts', 'const resend = useCallback('],
+    ['app/lost-two-factor.tsx', 'async function resend('],
+  ])('%s drops a refused text before it asks for a new code (sc-149434)', (file, send) => {
+    const text = readFileSync(join(...file.split('/')), 'utf8');
+    const body = text.slice(text.indexOf(send));
+
+    expect(text).toContain(send);
+    expect(body.slice(0, body.indexOf('await '))).toContain('setTextingFailed(null);');
+  });
+
+  it('tells a note outside AnswerInView, and one whose answer is gone, from one brought in', () => {
+    const said = 'words={said}';
+
+    expect(answersAround(`<AnswerInView answer={a}><Says ${said} /></AnswerInView>`, said)).toEqual(
+      ['a'],
+    );
+    expect(
+      answersAround(
+        `<AnswerInView><Says ${said} /></AnswerInView><AnswerInView answer={a}></AnswerInView><Says ${said} />`,
+        said,
+      ),
+    ).toEqual([null, undefined]);
+  });
+
+  it('finds the focused screen’s own scroll from inside it (sc-149434)', () => {
+    const text = readFileSync(join('src', 'components', 'SummaryOverlays.tsx'), 'utf8');
+
+    expect(text.match(/<ScreenScroll\.Provider value=\{screenScroll\}>/gu)).toHaveLength(2);
+  });
+
   it('says a delete in the toast at the foot, as the demo does (sc-39471)', () => {
     const text = readFileSync(join('src', 'components', 'EventsScreen.tsx'), 'utf8');
 
@@ -2078,15 +2278,32 @@ describe('a notice answering a send comes into view (sc-24496)', () => {
     expect(text).toMatch(/:\s*Math\.max\(insets\.bottom, tokens\.spaceLg\)/u);
   });
 
-  it('leaves the seating bar on the event body, which already clears the phone tab bar (sc-4027)', () => {
+  it('floats the seating bar over the phone tab bar and its fade, at the demo’s height (sc-4027, sc-145506)', () => {
     const frame = readFileSync(join('src', 'components', 'AppFrame.tsx'), 'utf8');
     const seating = readFileSync(join('src', 'components', 'seating', 'EventSeating.tsx'), 'utf8');
 
     expect(frame).toMatch(
-      /eventTabs[\s\S]{0,120}?paddingBottom:\s*phoneTabBarClearance\(insets\.bottom\)/u,
+      /<TabBar inEvent=\{inEvent\} \/>\}\s*<FrameOverlayHost store=\{float\} \/>/u,
     );
-    expect(seating).not.toContain('phoneTabBarClearance');
-    expect(seating).toMatch(/bar:\s*\{\s*position:\s*'absolute',\s*bottom:\s*tokens\.spaceSm,/u);
+    expect(seating).toMatch(
+      /<OverTabs>\s*<View\s*style=\{\[\s*styles\.bar,[\s\S]{0,80}?bottom:\s*phoneTabBarClearance\(insets\.bottom\)\s*\+\s*tokens\.spaceSm/u,
+    );
+  });
+
+  it('lifts the budget Send bar clear of the phone tab bar, as it sits outside the event body (sc-1300)', () => {
+    const budget = readFileSync(join('src', 'components', 'budget', 'EventBudget.tsx'), 'utf8');
+
+    expect(budget).toMatch(
+      /styles\.sendBar,\s*\{\s*bottom:\s*phoneTabBarClearance\(insets\.bottom\)\s*\+\s*tokens\.spaceMd\s*\}/u,
+    );
+    expect(budget).toMatch(/<\/Screen>\s*\{bar\}/u);
+    expect(budget).not.toContain('useUnderTabs');
+  });
+
+  it('floats the budget Send bar over the tab bar’s fade, as the demo’s overlay (sc-1300)', () => {
+    const budget = readFileSync(join('src', 'components', 'budget', 'EventBudget.tsx'), 'utf8');
+
+    expect(budget).toMatch(/<OverTabs>\s*<View\s*style=\{\[styles\.sendBar/u);
   });
 
   it('notices a notice left where it shows', () => {
@@ -2096,6 +2313,21 @@ describe('a notice answering a send comes into view (sc-24496)', () => {
     ).toBe(true);
   });
 });
+
+/** For every `said`, the `answer` of the AnswerInView it sits in: null where that has none, undefined where it sits in none. */
+function answersAround(text: string, said: string): (string | null | undefined)[] {
+  return text
+    .split(said)
+    .slice(0, -1)
+    .map((_part, index, parts) => {
+      const before = parts.slice(0, index + 1).join(said);
+      const opened = before.lastIndexOf('<AnswerInView');
+      if (opened <= before.lastIndexOf('</AnswerInView>')) return undefined;
+      const tag = /^<AnswerInView\b[^>]*>/u.exec(before.slice(opened))?.[0] ?? '';
+
+      return /\banswer=\{([^}]*)\}/u.exec(tag)?.[1] ?? null;
+    });
+}
 
 /** Whether the ReadOut saying `said` opens straight inside an AnswerInView. */
 function answersInView(text: string, said: string): boolean {
@@ -2302,7 +2534,7 @@ describe('a pill with words grows with them rather than cutting them (sc-13281)'
 
 describe("a field's label inside the box wraps and the box grows (sc-13281)", () => {
   const text = readFileSync(join('src', 'steps', 'InsideField.tsx'), 'utf8');
-  const label = /<Text\s+nativeID=\{labelID\}[\s\S]*?<\/Text>/u.exec(text)?.[0] ?? '';
+  const label = /<Text\s+size=\{LABEL_LARGE\}[\s\S]*?<\/Text>/u.exec(text)?.[0] ?? '';
 
   it("never ends Nom de l'organisation in an ellipsis at the ninth step (QA #77151)", () => {
     expect(label).toMatch(/onLayout=/u);
@@ -2313,6 +2545,39 @@ describe("a field's label inside the box wraps and the box grows (sc-13281)", ()
     expect(text).toMatch(/minHeight: restingHeight/u);
     expect(text).toMatch(/\(restingHeight - labelHeight\) \/ 2/u);
     expect(text).toMatch(/\(labelHeight \* LABEL_SMALL\) \/ LABEL_LARGE/u);
+  });
+});
+
+describe("TalkBack never lands on a field's label inside the box (sc-35415)", () => {
+  const text = readFileSync(join('src', 'steps', 'InsideField.tsx'), 'utf8');
+
+  it('names the field by its unseen copy and hides the label it draws', () => {
+    expect(text).toMatch(/fieldName\(Platform\.OS, label, \{ labelID: nameID \}\)/u);
+    expect(text).toMatch(
+      /importantForAccessibility="no-hide-descendants"\s+style=\{\[styles\.label,/u,
+    );
+  });
+
+  it('keeps the step scroll view a stop only while the form overflows, so TalkBack can still scroll to a field below the fold', () => {
+    const step = readFileSync(join('src', 'steps', 'StepScreen.tsx'), 'utf8');
+
+    expect(step).toMatch(/onContentSizeChange=\{\(_, height\) => setContentHeight\(height\)\}/u);
+    expect(step).toMatch(
+      /Platform\.OS === 'android' && contentHeight <= sizes\.shown \? 'no' : 'auto'/u,
+    );
+  });
+});
+
+describe('a replacement that lands on a plate reads as the demo’s chip (sc-59384)', () => {
+  const tray = readFileSync(join(__dirname, 'components', 'NextTrayInHand.tsx'), 'utf8');
+  const parts = readFileSync(join(__dirname, 'components', 'station', 'StationParts.tsx'), 'utf8');
+
+  it('a tinted chip with an arrow, never plain text', () => {
+    expect(tray).toContain(
+      '<Chip status="instead" words={t(\'service.runOut.instead\', { item: item.instead })} />',
+    );
+    expect(parts).toContain("arrow: ['M5 12h14', 'm12 5 7 7-7 7'],");
+    expect(parts).toMatch(/case 'instead':\n\s+return <Glyph paths=\{GLYPH\.arrow\}/u);
   });
 });
 
@@ -2355,5 +2620,24 @@ describe('useNameColumn measures each name through namePieces (sc-125245)', () =
   it('so Adeyemi-Okonkwo never reads Adeye / mi-Okonkwo on Android (QA #126467)', () => {
     expect(hook.match(/namePieces\(line\.text, Platform\.OS\)/gu)).toHaveLength(2);
     expect(hook).not.toMatch(/piecesIn\(/u);
+  });
+});
+
+describe('the phone seating List reads whole at the largest text (sc-4027)', () => {
+  const seating = readFileSync(
+    join(__dirname, 'components', 'seating', 'EventSeating.tsx'),
+    'utf8',
+  );
+
+  it("puts 'n of m' and Seats under a row's line from AX1 on, leaving nothing trailing it", () => {
+    expect(seating).toContain('const grown = useAccessibilitySizes();');
+    expect(seating).toMatch(/trail=\{\s*grown \? undefined :/u);
+    expect(seating).toMatch(
+      /: grown \? \(\s*<View style=\{styles\.rowButtons\}>\{seats\}<\/View>/u,
+    );
+  });
+
+  it('stacks the three List tabs from AX1 on', () => {
+    expect(seating).toMatch(/onPick=\{setTab\}\s*stacked=\{grown\}/u);
   });
 });

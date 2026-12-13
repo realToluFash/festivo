@@ -57,7 +57,7 @@ final readonly class AgainstPlanSerialiser
     /** @return Comparison|Planning */
     public function read(Event $event): array
     {
-        if (!$this->planFeatures->unlocks($event->getOrganisation()->getId(), PlanFeature::Vendors)) {
+        if (!$this->planFeatures->unlocksOn($event, PlanFeature::Vendors)) {
             $planning = $this->budgetSerialiser->range($event);
 
             return [

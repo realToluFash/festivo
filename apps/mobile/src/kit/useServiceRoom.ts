@@ -54,7 +54,7 @@ export function useServiceRoom(eventId: string) {
     const line = followTopic(realtimeTopic('EventService', eventId), {
       subscribe: (signal) => api.serviceSubscription(eventId, { signal }),
       onGap: readAgain,
-      onDrop: () => fresh.deviceOffline(),
+      onDrop: () => fresh.streamDropped(),
       onData: (data) => {
         const message = parse(data);
 

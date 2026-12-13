@@ -1,5 +1,6 @@
 import type {
   AutomaticSendDetails,
+  AutomaticSendRow,
   GuestMessageChannel,
   GuestMessageDelivery,
 } from '@soirely/api-client';
@@ -7,6 +8,9 @@ import {
   DELIVERY_STATE_KEY,
   RECEIPT_GROUP_KEY,
   type ReceiptGroup,
+  beforeInsetOf,
+  beforeLineOf,
+  beforeLines,
   initials,
   legendOrder,
   listFormat,
@@ -52,8 +56,16 @@ export function sentChannels(t: TFunction, channels: readonly GuestMessageChanne
   );
 }
 
-export function sentTitle(t: TFunction): string {
-  return t('eventMessages.automatic.sentTitle', { name: t('eventMessages.automatic.reminders') });
+export function automaticName(name: AutomaticSendRow['name'], t: TFunction): string {
+  return t(
+    name === 'beforeYouCome'
+      ? 'eventMessages.automatic.before'
+      : 'eventMessages.automatic.reminders',
+  );
+}
+
+export function sentTitle(t: TFunction, name: AutomaticSendRow['name'] = 'reminders'): string {
+  return t('eventMessages.automatic.sentTitle', { name: automaticName(name, t) });
 }
 
 /** When an automatic send went, in the event's own time, as its time on the card is. */
@@ -69,12 +81,14 @@ export function sentWhen(at: string, timeZone: string): string {
   }).format(new Date(at));
 }
 
-/** A day's Reminders to answer, opened (sc-3974): the line saying what it was, then its receipt once the deliveries load, quiet shapes until then, every guest by name within their group. */
+/** A day's Reminders to answer (sc-3974) or Before you come (sc-4329), opened: the line saying what it was, then its receipt once the deliveries load, quiet shapes until then, every guest by name within their group. */
 export function AutomaticSent({
+  name,
   send,
   timeZone,
   failed,
 }: {
+  name: AutomaticSendRow['name'];
   send: AutomaticSendDetails | null;
   timeZone: string;
   failed: ReactNode | null;
@@ -84,9 +98,21 @@ export function AutomaticSent({
   return (
     <View style={styles.body} testID="messages.autoSent">
       <Text size={15} weight="medium" style={styles.secondary}>
-        {t('eventMessages.automatic.sentWhat')}
+        {t(
+          name === 'beforeYouCome'
+            ? 'eventMessages.automatic.beforeWhen'
+            : 'eventMessages.automatic.sentWhat',
+        )}
       </Text>
-      {failed ?? (send == null ? <Shapes /> : <Receipt send={send} timeZone={timeZone} />)}
+      {failed == null && send != null && name === 'beforeYouCome' && (
+        <BeforeInset deliveries={send.deliveries} />
+      )}
+      {failed ??
+        (send == null ? (
+          <Shapes />
+        ) : (
+          <Receipt send={send} timeZone={timeZone} before={name === 'beforeYouCome'} />
+        ))}
     </View>
   );
 }
@@ -111,11 +137,22 @@ function Shapes() {
   );
 }
 
-function Receipt({ send, timeZone }: { send: AutomaticSendDetails; timeZone: string }) {
+function Receipt({
+  send,
+  timeZone,
+  before,
+}: {
+  send: AutomaticSendDetails;
+  timeZone: string;
+  before: boolean;
+}) {
   const { t } = useTranslation();
   const groups = receiptGroups(send.deliveries);
   const of = groups.reduce((sum, one) => sum + one.guests.length, 0);
-  const sum = t('eventMessages.reached', { count: send.reached, total: of });
+  const sum = [
+    t('eventMessages.reached', { count: send.reached, total: of }),
+    ...(send.noEmail ? [t('eventMessages.withNoEmail', { count: send.noEmail })] : []),
+  ].join(' · ');
   const count = numberFormat(currentLocale());
 
   return (
@@ -156,7 +193,12 @@ function Receipt({ send, timeZone }: { send: AutomaticSendDetails; timeZone: str
             {`${t(`eventMessages.receipt.${RECEIPT_GROUP_KEY[group]}`)} · ${count.format(guests.length)}`}
           </Text>
           {guests.map((lines) => (
-            <SentTo key={lines[0]?.guestId} lines={lines} timeZone={timeZone} />
+            <SentTo
+              key={lines[0]?.guestId}
+              lines={before ? beforeLines(lines) : lines}
+              timeZone={timeZone}
+              before={before}
+            />
           ))}
         </View>
       ))}
@@ -165,14 +207,30 @@ function Receipt({ send, timeZone }: { send: AutomaticSendDetails; timeZone: str
 }
 
 /** One guest: a line for each way the send went to them, in the order it went (sc-112821). */
-function SentTo({ lines, timeZone }: { lines: readonly GuestMessageDelivery[]; timeZone: string }) {
+function SentTo({
+  lines,
+  timeZone,
+  before,
+}: {
+  lines: readonly GuestMessageDelivery[];
+  timeZone: string;
+  before: boolean;
+}) {
   const { t } = useTranslation();
   const name = lines[0]?.name ?? '';
-  const words = lines.map((delivery) => lineOf(t, delivery, timeZone));
+  const own = lines.map((delivery) => (before ? beforeWordsOf(t, delivery) : null));
+  const words = lines.map((delivery, index) => own[index]?.word ?? lineOf(t, delivery, timeZone));
+  const unders = own.map((one) => one?.under ?? null);
   const letters = initials(name);
 
   return (
-    <View style={styles.person} accessible accessibilityLabel={[name, ...words].join(', ')}>
+    <View
+      style={styles.person}
+      accessible
+      accessibilityLabel={[name, ...words.flatMap((word, index) => [word, unders[index]])]
+        .filter(Boolean)
+        .join(', ')}
+    >
       <Avatar initials={letters} side={40} tone={0} />
       <View style={styles.grow}>
         <Text size={15} weight="semibold" accessible={false}>
@@ -184,11 +242,42 @@ function SentTo({ lines, timeZone }: { lines: readonly GuestMessageDelivery[]; t
             <Text size={13.5} weight="medium" accessible={false} style={styles.lineText}>
               {words[index]}
             </Text>
+            {unders[index] != null && (
+              <Text size={13.5} weight="medium" accessible={false} style={styles.under}>
+                {unders[index]}
+              </Text>
+            )}
           </View>
         ))}
       </View>
     </View>
   );
+}
+
+/** Before you come's line in its demo's words: the kind `beforeLineOf` decides, and the line under it. */
+function beforeWordsOf(
+  t: TFunction,
+  delivery: GuestMessageDelivery,
+): { word: string; under: string | null } | null {
+  const own = beforeLineOf(delivery);
+
+  if (own == null) return null;
+
+  const channel = t(`eventMessages.${CHANNEL_KEY[delivery.channel]}`);
+  const word =
+    own.kind === 'held'
+      ? [channel, t('eventMessages.receipt.held')]
+      : own.kind === 'tooLate'
+        ? [channel, t('eventMessages.notSentTooLate')]
+        : [
+            t('eventMessages.automatic.notReached'),
+            t(`eventMessages.${notSentOnKey(delivery.channel, delivery.reason)}`),
+          ];
+
+  return {
+    word: word.join(' · '),
+    under: own.under == null ? null : t(`eventMessages.automatic.${own.under}`),
+  };
 }
 
 /** A text waiting for the morning or held for credits is still going; a failed one is the bounced cross, a stopped one the optout slash, as the demo draws them. */
@@ -239,6 +328,43 @@ function lineOf(t: TFunction, delivery: GuestMessageDelivery, eventZone: string)
     .join(' · ');
 }
 
+/** The app sells no credits (sc-3948). */
+function BeforeInset({ deliveries }: { deliveries: readonly GuestMessageDelivery[] }) {
+  const { t } = useTranslation();
+  const inset = beforeInsetOf(deliveries);
+
+  if (inset == null) return null;
+
+  const held = inset.kind === 'held';
+  const word = held ? t('eventMessages.receipt.held') : t('eventMessages.notSentTooLate');
+  const line = t(`eventMessages.automatic.${inset.line}`);
+  const notInApp = held ? t('eventMessages.creditsNotInApp') : null;
+
+  return (
+    <View
+      style={styles.inset}
+      accessible
+      accessibilityLabel={[word, line, notInApp].filter(Boolean).join(', ')}
+      testID={`messages.autoSent.${held ? 'held' : 'tooLate'}`}
+    >
+      <View style={styles.insetTop}>
+        <DeliveryMark mark={held ? 'sending' : 'notsent'} side={15} />
+        <Text size={15} weight="bold" accessible={false}>
+          {word}
+        </Text>
+      </View>
+      <Text size={14} weight="medium" accessible={false} style={styles.secondary}>
+        {line}
+      </Text>
+      {notInApp != null && (
+        <Text size={14} weight="medium" accessible={false} style={styles.secondary}>
+          {notInApp}
+        </Text>
+      )}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   body: { gap: tokens.spaceMd, paddingVertical: tokens.spaceMd },
   secondary: { color: tokens.colorInkSecondary },
@@ -255,6 +381,16 @@ const styles = StyleSheet.create({
   grow: { flex: 1 },
   line: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXs, flexWrap: 'wrap' },
   lineText: { color: tokens.colorInkSecondary, flexShrink: 1 },
+  under: { color: tokens.colorInkSecondary, width: '100%', paddingLeft: 14 + tokens.spaceXs },
+  inset: {
+    gap: tokens.spaceXs,
+    padding: tokens.spaceMd,
+    borderWidth: 1,
+    borderColor: tokens.colorInsetBorder,
+    borderRadius: tokens.radiusInset,
+    backgroundColor: tokens.colorInset,
+  },
+  insetTop: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   bone: { borderRadius: tokens.radiusPill, backgroundColor: tokens.colorInset },
   boneSum: { width: '40%', height: 24 },
   boneBar: { width: '100%', height: 12 },

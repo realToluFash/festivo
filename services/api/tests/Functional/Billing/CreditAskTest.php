@@ -11,6 +11,7 @@ use App\Entity\Event;
 use App\Entity\Organisation;
 use App\Entity\Role;
 use App\Entity\User;
+use App\Enum\EventRole;
 use App\Enum\EventType;
 use App\Enum\MembershipChannel;
 use App\Enum\MembershipStatus;
@@ -18,6 +19,7 @@ use App\Enum\SeededRole;
 use App\Tests\ApiTestCase;
 use App\Tests\Traits\InvitesPeople;
 use App\Tests\Traits\OnboardsAccounts;
+use App\Tests\Traits\PutsPeopleOnEvents;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
@@ -33,6 +35,7 @@ final class CreditAskTest extends ApiTestCase
 {
     use InvitesPeople;
     use OnboardsAccounts;
+    use PutsPeopleOnEvents;
 
     /** @mago-expect lint:no-literal-password */
     private const string PASSWORD = 'a decent passphrase';
@@ -81,6 +84,39 @@ final class CreditAskTest extends ApiTestCase
 
         self::assertSame([200, ['owners' => 2]], $this->answer());
         self::assertSame(['amelie@ire.events', 'folake@ire.events'], Vec\sort(Vec\keys($this->emails())));
+    }
+
+    #[Test]
+    public function aMemberWhoCanOnlyViewTheEventIsSentTheLinkToo(): void
+    {
+        $ada = $this->member('ada@ire.events', 'Ada Obi', SeededRole::Member);
+        self::onEvent($ada, $this->event, EventRole::CanView);
+
+        $this->ask($ada, $this->event);
+
+        self::assertSame([200, ['owners' => 1]], $this->answer());
+        self::assertStringStartsWith('Ada Obi has asked you to add credits.', $this->emails()['folake@ire.events']['body']);
+    }
+
+    #[Test]
+    public function aMemberWhoCannotOpenTheEventIsRefused(): void
+    {
+        $this->ask($this->member('ada@ire.events', 'Ada Obi', SeededRole::Member), $this->event);
+
+        self::assertSame(422, $this->answer()[0]);
+        self::assertSame([], $this->emails());
+    }
+
+    #[Test]
+    public function aMemberWhoOpensTheEventButCannotSeeItsStaffIsRefused(): void
+    {
+        $ada = $this->member('ada@ire.events', 'Ada Obi', SeededRole::Member);
+        self::onEvent($ada, $this->event, EventRole::CanWorkFloor);
+
+        $this->ask($ada, $this->event);
+
+        self::assertSame(422, $this->answer()[0]);
+        self::assertSame([], $this->emails());
     }
 
     #[Test]

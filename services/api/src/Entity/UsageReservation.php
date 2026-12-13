@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Entity;
 
 use App\Enum\UsageKind;
+use App\Enum\UsageLine;
 use App\Enum\WhatsAppCategory;
 use DateTimeImmutable;
 use Doctrine\DBAL\Types\Types;
@@ -35,6 +36,9 @@ class UsageReservation
     /** @var int<1, max> */
     #[ORM\Column(type: Types::INTEGER)]
     private int $quantity;
+
+    #[ORM\Column(type: Types::STRING, length: 20, enumType: UsageLine::class)]
+    private UsageLine $line;
 
     /** ISO 3166-1 alpha-2, where the country sets the price. */
     #[ORM\Column(type: Types::STRING, length: 2, nullable: true)]
@@ -97,6 +101,7 @@ class UsageReservation
         int $creditUnits,
         DateTimeImmutable $reservedAt,
         ?DateTimeImmutable $dueAt,
+        UsageLine $line,
     ) {
         $this->id = Uuid::v7();
         $this->organisation = $organisation;
@@ -114,11 +119,17 @@ class UsageReservation
         $this->creditUnitsHeld = $creditUnits;
         $this->reservedAt = $reservedAt;
         $this->dueAt = $dueAt;
+        $this->line = $line;
     }
 
     public function getId(): Uuid
     {
         return $this->id;
+    }
+
+    public function getLine(): UsageLine
+    {
+        return $this->line;
     }
 
     public function getOrganisation(): Organisation

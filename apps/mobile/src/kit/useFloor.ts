@@ -43,6 +43,7 @@ import { type PlatesRead, readPlates } from './plateDishes.ts';
 import { type QuickWords, readQuickWords } from './quickWords.ts';
 import { followTopic } from '../followTopic.ts';
 import { type FloorSeen, floorSeenOrder } from './floorReadOrder.ts';
+import { serviceMessage } from './queueBoard.ts';
 import { sendKeptOnReturn, sendingKeptOnTopic } from './keptSender.ts';
 import { storedServiceTaps } from './serviceTaps.ts';
 
@@ -132,14 +133,18 @@ export function useFloor(eventId: string) {
         {
           subscribe: (signal) => api.serviceSubscription(eventId, { signal }),
           onGap: () => void read().catch(() => undefined),
-          onDrop: () => fresh.deviceOffline(),
+          onDrop: () => fresh.streamDropped(),
           onData: (data) => {
-            const message = parse(data);
-            if (message?.type === 'heartbeat') {
+            const message = serviceMessage(data);
+            if (message.kind === 'heartbeat') {
               fresh.message('heartbeat');
               return;
             }
             fresh.message('data');
+            if (message.kind === 'queue') {
+              reads.queue(message.queue);
+              return;
+            }
             // ponytail: reads Floor again on each patch rather than applying it; apply sc-4005's patches if a busy room makes this too many reads.
             void read().catch(() => undefined);
           },
@@ -158,7 +163,7 @@ export function useFloor(eventId: string) {
       line.stop();
       fresh.stop();
     };
-  }, [eventId, fresh, heard, keptSender, read, send, store]);
+  }, [eventId, fresh, heard, keptSender, read, reads, send, store]);
 
   /** The kept tap's key, or null when it was not made. */
   const tap = useCallback(
@@ -282,13 +287,4 @@ export function useFloor(eventId: string) {
     plateOptions,
     retry: () => void read().catch(() => undefined),
   };
-}
-
-function parse(data: string | null): { type?: string } | null {
-  if (data == null) return null;
-  try {
-    return JSON.parse(data) as { type?: string };
-  } catch {
-    return null;
-  }
 }

@@ -1,4 +1,7 @@
-import { instantWords, type ReaderZone, runAfter, zoneFor } from './dataSettings.ts';
+import { countryChoices } from '@soirely/domain';
+
+import { AS_ADMIN, instantWords, type ReaderZone, runAfter, zoneFor } from './dataSettings.ts';
+import { type WriteSwitch, writePressed, writeSettled } from './guestsWrite.ts';
 import { SAMPLE } from './rules.ts';
 import { type DemoLink, VIEWERS, type Viewer } from './settings.ts';
 
@@ -104,7 +107,19 @@ export const HUB_WORDS = {
   downloaded: 'Downloaded',
 } as const;
 
-export type HubPlan = 'enterprise' | 'free' | 'left';
+/** The Control group's Assistant row (sc-3991): on every plan, an owner's switch, saved at once. */
+export const ASSISTANT_WORDS = {
+  title: 'Assistant',
+  line: 'Your team’s questions, and the parts of an event they’re looking at, go to an AI model. Guests’ names and contact details are never sent.',
+  ownerOnly: 'Only an owner can change this.',
+  on: 'On',
+  off: 'Off',
+  failedOn: 'Not saved, so the assistant is still on. Check your connection and try again.',
+  failedOff: 'Not saved, so the assistant is still off. Check your connection and try again.',
+} as const;
+
+/** `free` is never on Enterprise before sc-150569; `fixed` the same organisation under its 365-day rule. */
+export type HubPlan = 'enterprise' | 'free' | 'fixed' | 'left';
 export type HubSetup = 'live' | 'quiet' | 'new';
 export type Exported = 'ready' | 'used' | 'none';
 
@@ -112,6 +127,7 @@ export interface HubView {
   plan: HubPlan;
   setup: HubSetup;
   exported: Exported;
+  runEvents: number;
 }
 
 export type HubStep = 'download' | 'seeRecord' | 'prove' | 'contact' | 'checkRun';
@@ -128,13 +144,141 @@ export const HUB_STATES = [
   'new',
   'locked',
   'locked_ready',
+  'fixed',
+  'fixed_run',
   'downgraded',
+  'run_empty',
   'loading',
   'failed',
+  'assistant_on',
+  'assistant_off',
+  'assistant_admin_on',
+  'assistant_admin_off',
+  'assistant_free',
+  'assistant_save_failed',
+  'assistant_save_refused',
+  'assistant_not_offered',
+  'assistant_admin_not_offered',
+  'assistant_not_offered_hk',
+  'assistant_not_offered_es',
+  'assistant_not_offered_fr',
+  'assistant_not_offered_pt',
 ];
 
+const ASSISTANT_OFF: ReadonlySet<string> = new Set(['assistant_off', 'assistant_admin_off']);
+export const ASSISTANT_AS_ADMIN: readonly string[] = [
+  'assistant_admin_on',
+  'assistant_admin_off',
+  'assistant_admin_not_offered',
+];
+
+export type NotOfferedLang = 'en' | 'es' | 'fr' | 'pt';
+
+/** sc-159250's line, proposed for [en]; es, fr and pt are the demo's proposals for [l10n]. fr and pt name the country in brackets, as en or a preposition would have to agree with it. */
+const NOT_OFFERED_LINES: Record<NotOfferedLang, (country: string) => string> = {
+  en: (country) =>
+    `The assistant isn’t offered to organisations in ${country}, because Anthropic, the AI provider it runs on, doesn’t serve it there.`,
+  es: (country) =>
+    `El asistente no se ofrece a organizaciones en ${country}, porque Anthropic, el proveedor de IA con el que funciona, no da servicio allí.`,
+  fr: (country) =>
+    `L’assistant n’est pas proposé aux organisations de ce pays (${country}), car Anthropic, le fournisseur d’IA sur lequel il repose, n’y est pas disponible.`,
+  pt: (country) =>
+    `O assistente não é oferecido a organizações deste país (${country}), porque a Anthropic, o fornecedor de IA em que funciona, não presta serviço lá.`,
+};
+
+export interface NotOffered {
+  country: string;
+  lang: NotOfferedLang;
+}
+
+/** The organisation's country is not on Anthropic's list (sc-159250): CN in the sample, HK in one state, the line in the reader's language in three. */
+export function assistantNotOffered(state: string): NotOffered | null {
+  const lang = (['es', 'fr', 'pt'] as const).find(
+    (one) => state === `assistant_not_offered_${one}`,
+  );
+  const known =
+    lang != null ||
+    ['assistant_not_offered', 'assistant_admin_not_offered', 'assistant_not_offered_hk'].includes(
+      state,
+    );
+  if (!known) return null;
+
+  return { country: state === 'assistant_not_offered_hk' ? 'HK' : 'CN', lang: lang ?? 'en' };
+}
+
+/** The country named as Settings › General names it, in the reader's language (CLDR). */
+export function notOfferedLine({ country, lang }: NotOffered): string {
+  const name = countryChoices(lang).find((one) => one.code === country)?.name ?? country;
+
+  return NOT_OFFERED_LINES[lang](name);
+}
+
+export const ASSISTANT_SAVE_MS = 600;
+
+/** sc-3978's switch, with `canChange` for an owner: a failed save puts it back where it was (pm, #144350). */
+export function assistantStart(state: string, owns: boolean): WriteSwitch {
+  const on = !ASSISTANT_OFF.has(state);
+
+  return {
+    shown: on,
+    saved: on,
+    busy: false,
+    failed: state === 'assistant_save_failed',
+    canChange: owns,
+  };
+}
+
+export type AssistantAnswer = 'saved' | 'failed' | 'refused';
+
+/** In the sample, `assistant_save_failed` cannot reach the server and `assistant_save_refused` is answered 403 `owner_required`. */
+export function assistantAnswer(state: string): AssistantAnswer {
+  if (state === 'assistant_save_failed') return 'failed';
+  if (state === 'assistant_save_refused') return 'refused';
+
+  return 'saved';
+}
+
+/** Unlike sc-3978, the switch stays usable while it saves, and the last flip is the one saved. */
+export function assistantPressed(now: WriteSwitch, next: boolean): WriteSwitch {
+  return writePressed(now, next, { lock: false });
+}
+
+/** Refused, the switch goes back with no connection line and the row becomes an admin's. */
+export function assistantSettled(now: WriteSwitch, answer: AssistantAnswer): WriteSwitch {
+  if (answer === 'refused') return { ...writeSettled(now, false), failed: false, canChange: false };
+
+  return writeSettled(now, answer === 'saved');
+}
+
+/** Names the outcome first, as a screen reader hears the line and not the switch going back. */
+export function assistantFailedLine(saved: boolean): string {
+  return saved ? ASSISTANT_WORDS.failedOn : ASSISTANT_WORDS.failedOff;
+}
+
+export interface AssistantRow {
+  title: string;
+  line: string;
+  canChange: boolean;
+  note: string | null;
+}
+
+/** No Enterprise tag on any plan (owner, 19 Oct); an admin reads it with no switch. */
+export function assistantRow(canChange: boolean): AssistantRow {
+  return {
+    title: ASSISTANT_WORDS.title,
+    line: ASSISTANT_WORDS.line,
+    canChange,
+    note: canChange ? null : ASSISTANT_WORDS.ownerOnly,
+  };
+}
+
 export function hubStart(state: string): { load: 'loaded' | 'loading' | 'failed'; view: HubView } {
-  const live: HubView = { plan: 'enterprise', setup: 'live', exported: 'ready' };
+  const live: HubView = {
+    plan: 'enterprise',
+    setup: 'live',
+    exported: 'ready',
+    runEvents: RUN_COUNT,
+  };
 
   switch (state) {
     case 'quiet':
@@ -142,11 +286,25 @@ export function hubStart(state: string): { load: 'loaded' | 'loading' | 'failed'
     case 'new':
       return { load: 'loaded', view: { ...live, setup: 'new', exported: 'none' } };
     case 'locked':
-      return { load: 'loaded', view: { plan: 'free', setup: 'new', exported: 'none' } };
+    case 'assistant_free':
+      return { load: 'loaded', view: { ...live, plan: 'free', setup: 'new', exported: 'none' } };
     case 'locked_ready':
-      return { load: 'loaded', view: { plan: 'free', setup: 'new', exported: 'ready' } };
+      return { load: 'loaded', view: { ...live, plan: 'free', setup: 'new', exported: 'ready' } };
+    case 'fixed':
+    case 'fixed_run':
+      return {
+        load: 'loaded',
+        view: {
+          plan: 'fixed',
+          setup: 'new',
+          exported: 'none',
+          runEvents: state === 'fixed' ? 0 : RUN_COUNT,
+        },
+      };
     case 'downgraded':
       return { load: 'loaded', view: { ...live, plan: 'left', exported: 'none' } };
+    case 'run_empty':
+      return { load: 'loaded', view: { ...live, runEvents: 0 } };
     case 'loading':
     case 'failed':
       return { load: state, view: live };
@@ -163,6 +321,10 @@ interface Ask {
   at: string;
   mayAct: (viewer: Pick<Viewer, 'key' | 'manages'>) => boolean;
   card: (locale: string, zone: ReaderZone) => HubCard;
+}
+
+function runs(view: HubView): boolean {
+  return view.plan === 'fixed' || (view.plan === 'enterprise' && view.setup === 'live');
 }
 
 /** What asks something of somebody now, each at the instant it stops waiting. */
@@ -197,7 +359,8 @@ export function asksOf(view: HubView): Ask[] {
 
   return [
     ...(view.exported === 'ready' ? [download] : []),
-    ...(view.plan === 'enterprise' && view.setup === 'live' ? [record, run] : []),
+    ...(view.plan === 'enterprise' && view.setup === 'live' ? [record] : []),
+    ...(runs(view) && view.runEvents > 0 ? [run] : []),
   ];
 }
 
@@ -224,7 +387,13 @@ export function hubCard(
   if (view.plan === 'free')
     return {
       says: 'These come with Enterprise',
-      line: 'Email domains, the audit log and deleting guest data after an event. Export all data and a guest’s request are on every plan.',
+      line: 'Email domains, the audit log and deleting guest data after an event. Export all data, a guest’s request and the assistant are on every plan.',
+      step: 'contact',
+    };
+  if (view.plan === 'fixed')
+    return {
+      says: 'Email domains and the audit log come with Enterprise',
+      line: 'Email domains and the audit log. Guests’ details are erased 365 days after an event on every plan, and on Enterprise an owner chooses how long. Export all data, a guest’s request and the assistant are on every plan.',
       step: 'contact',
     };
   if (view.plan === 'left')
@@ -260,6 +429,7 @@ const LOCKABLE: ReadonlySet<HubRow['page']> = new Set([
   'auditLog',
   'deleteGuestData',
 ]);
+const FIXED_LOCKABLE: ReadonlySet<HubRow['page']> = new Set(['emailDomains', 'auditLog']);
 
 function exportRow(view: HubView, viewer: Pick<Viewer, 'key' | 'owns'>, locale: string) {
   const asker = viewer.key === ASKER.key;
@@ -289,6 +459,7 @@ export function hubRows(
   locale: string,
 ): { control: HubRow[]; data: HubRow[] } {
   const locked = view.plan !== 'enterprise';
+  const lockable = view.plan === 'fixed' ? FIXED_LOCKABLE : LOCKABLE;
   const left = view.plan === 'left';
   const quiet = view.setup !== 'live';
   const row = (
@@ -301,7 +472,7 @@ export function hubRows(
     title: HUB_WORDS[page],
     line,
     state,
-    tag: locked && LOCKABLE.has(page) ? 'locked' : tag,
+    tag: locked && lockable.has(page) ? 'locked' : tag,
   });
   const exported = exportRow(view, viewer, locale);
   const domains = left
@@ -321,17 +492,28 @@ export function hubRows(
               `${PROVED_DOMAIN} proved · ${WAITING_DOMAIN} waiting for the record`,
               undefined,
             );
+  const next = when(RUN_AT, locale, zoneFor(viewer));
   const guestData = left
     ? row('deleteGuestData', '90 days and 1 held event, kept as they were', 'rt_downgraded')
-    : locked
-      ? row('deleteGuestData', 'Erase guests’ details on time after each event', 'rt_locked')
-      : quiet
-        ? row('deleteGuestData', 'Off', 'rt_off')
+    : view.plan === 'fixed'
+      ? view.runEvents === 0
+        ? row('deleteGuestData', `After 365 days · next run ${next}, no events`, 'rt_fixed_empty')
         : row(
             'deleteGuestData',
-            `After 90 days · next run ${when(RUN_AT, locale, zoneFor(viewer))}, ${RUN_COUNT} events`,
-            'rt_held',
-          );
+            `After 365 days · next run ${next}, ${view.runEvents} events`,
+            'rt_fixed',
+          )
+      : locked
+        ? row('deleteGuestData', 'Erase guests’ details on time after each event', 'rt_locked')
+        : quiet
+          ? row('deleteGuestData', 'Off', 'rt_off')
+          : view.runEvents === 0
+            ? row('deleteGuestData', `After 90 days · next run ${next}, no events`, 'rt_on_empty')
+            : row(
+                'deleteGuestData',
+                `After 90 days · next run ${next}, ${view.runEvents} events`,
+                'rt_held',
+              );
 
   return {
     control: [
@@ -355,7 +537,8 @@ export function dataControlViewerKey(
   if (page === 'emailDomains' && state === 'oo_not_owner') return VIEWERS.julien.key;
   if (page === 'export' && (state === 'ex_ready_other' || state === 'not_owner'))
     return VIEWERS.julien.key;
-  if (page === 'deleteGuestData' && state === 'not_owner') return VIEWERS.julien.key;
+  if (page === 'deleteGuestData' && AS_ADMIN.includes(state)) return VIEWERS.julien.key;
+  if (page === 'hub' && ASSISTANT_AS_ADMIN.includes(state)) return VIEWERS.julien.key;
 
   return as;
 }

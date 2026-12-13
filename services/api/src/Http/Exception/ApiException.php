@@ -91,7 +91,7 @@ class ApiException extends RuntimeException
     }
 
     /**
-     * The same 429, its minute written for the reader ("Sunday, Oct 18 at 17:09 WAT"), carried as `retryAt` and
+     * The same 429, its minute written for the reader ("Sunday, Oct 18 at 17:09 GMT+1"), carried as `retryAt` and
      * given to the key's {when} slot.
      *
      * @param callable(DateTimeImmutable): string $written

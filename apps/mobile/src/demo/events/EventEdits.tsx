@@ -7,7 +7,7 @@ import {
   keepsLastHost,
   startMoved,
 } from '@soirely/domain';
-import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
+import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Pressable,
   StyleSheet,
@@ -39,6 +39,7 @@ import {
   NoteBox,
   type Position,
   SelectBox,
+  type Suggested,
   TypeChoices,
   VenueFieldsView,
   pickerOver,
@@ -62,7 +63,6 @@ import { LONG_NOTE, ARRIVAL_NOTE, NOTE_WORDS, noteTooLong, savedNote } from './A
 import {
   CREDIT_TYPED,
   type CreditLanguage,
-  FRENCH_CREDIT,
   creditLanguageOf,
   isCreditState,
 } from './addressCredit.ts';
@@ -552,6 +552,7 @@ export function VenueFields({
   autoFocus = false,
   off = false,
   credit = 'en',
+  listInSight = false,
   testID,
 }: {
   name: string;
@@ -569,14 +570,22 @@ export function VenueFields({
   autoFocus?: boolean;
   off?: boolean;
   credit?: CreditLanguage;
+  listInSight?: boolean;
   testID: string;
 }) {
   const [chosen, setChosen] = useState<Suggestion | null>(offering);
   const [offer, setOffer] = useState(offering != null);
-  const found = chosen == null && !down ? suggestionsFor(address) : [];
+  const found = useMemo(
+    () => (chosen == null && !down ? suggestionsFor(address) : []),
+    [address, chosen, down],
+  );
+  const suggestions = useMemo<Suggested[]>(
+    () => found.map((one) => ({ key: one.name, title: one.name, line: one.address })),
+    [found],
+  );
 
   useReadOut(found.length > 0 ? say.suggestionsBelow(found.length) : null);
-  const words = useCreditWords(credit);
+  const words = useCreditLanguage(credit);
 
   const fields = (
     <VenueFieldsView
@@ -588,7 +597,7 @@ export function VenueFields({
         setChosen(null);
         setOffer(false);
       }}
-      suggestions={found.map((one) => ({ key: one.name, title: one.name, line: one.address }))}
+      suggestions={suggestions}
       onSuggestion={(key) => {
         const one = found.find((each) => each.name === key);
         if (one == null) return;
@@ -617,6 +626,7 @@ export function VenueFields({
       {...(addressRef == null ? {} : { addressRef })}
       autoFocus={autoFocus}
       off={off}
+      listInSight={listInSight}
       testID={testID}
     />
   );
@@ -624,14 +634,11 @@ export function VenueFields({
   return words == null ? fields : <I18nextProvider i18n={words}>{fields}</I18nextProvider>;
 }
 
-/** sc-80918: the French state shows the fields in French, with the credit in OpenStreetMap's own French wording until the linguist's lands. */
-function useCreditWords(language: CreditLanguage) {
-  const [words] = useState(() => {
-    if (language === 'en') return null;
-    const local = i18next.cloneInstance({ lng: language, forkResourceStore: true });
-    local.addResource(language, 'translation', 'eventForm.creditOsm', FRENCH_CREDIT);
-    return local;
-  });
+/** sc-141232: the French state shows the fields in French, and Google's logo as it is in English. */
+function useCreditLanguage(language: CreditLanguage) {
+  const [words] = useState(() =>
+    language === 'en' ? null : i18next.cloneInstance({ lng: language, forkResourceStore: true }),
+  );
   return words;
 }
 

@@ -10,17 +10,17 @@ import Svg, { Path } from 'react-native-svg';
 import { AskLayer } from '../../components/AskLayer.tsx';
 import { PrimaryButton, QuietButton, SecondaryButton } from '../../components/Buttons.tsx';
 import { Field } from '../../components/Field.tsx';
+import { PagePart } from '../../components/EnquiryParts.tsx';
 import { DoneLine, SheetBody, SheetLayer } from '../../components/FormLayers.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
 import { ReadOut } from '../../components/ReadOut.tsx';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { useShell } from '../../components/settingsShell.ts';
-import { Card, CardHead } from '../../components/SettingsParts.tsx';
 import { Text } from '../../components/Text.tsx';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { TaskPage } from '../settings/Frame.tsx';
-import { BookForm, Chips, ConsultationRow } from './Consultations.tsx';
+import { BookForm, Chips, ConsultationRow, Count } from './Consultations.tsx';
 import {
   CW,
   type Consultation,
@@ -200,8 +200,12 @@ function EnquiryWithTell({ start, state }: { start: TellStart; state: TellState 
                 </Text>
               </View>
             )}
-            <Card>
-              <CardHead title={CW.consultations} />
+            <PagePart
+              wide={shell.layout !== 'phone'}
+              title={CW.consultations}
+              right={list.length > 0 ? <Count n={list.length} /> : undefined}
+              testID="tell.consultations"
+            >
               {earliestFirst(list).map((one, index) => {
                 const said = saidOf(one, booked[one.id] ?? asBooked(one), TELL_NOW);
                 const lit = start.arrived?.id === one.id;
@@ -235,13 +239,15 @@ function EnquiryWithTell({ start, state }: { start: TellStart; state: TellState 
                 );
               })}
               {edits && (
-                <SecondaryButton
-                  label={CW.book}
-                  onPress={() => openBook(null)}
-                  testID="tell.book"
-                />
+                <View style={styles.start}>
+                  <SecondaryButton
+                    label={CW.book}
+                    onPress={() => openBook(null)}
+                    testID="tell.book"
+                  />
+                </View>
               )}
-            </Card>
+            </PagePart>
             <DemoOnly title={board == null ? CW.demoPage : `${board.title}: ${board.what}`}>
               {start.note != null && (
                 <Text size={14} weight="medium" style={styles.secondary}>
@@ -530,6 +536,7 @@ function FreeOrganisation() {
 }
 
 const styles = StyleSheet.create({
+  start: { alignItems: 'flex-start' },
   fill: { flex: 1 },
   grow: { flex: 1, minWidth: 0 },
   split: { flex: 1, flexDirection: 'row' },

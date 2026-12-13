@@ -1,6 +1,7 @@
 """The payload for each kind of work: what the role needs to act, and the commands to act
 with, filled in. Anything more is one `sq <role> <read>` away."""
 
+import subprocess
 import time
 
 from . import github, store
@@ -32,6 +33,17 @@ def next_lines(p, *commands):
     p.add("", "Next:")
     for command in commands:
         p.add(f"  {command}")
+
+
+def story_branch(story_id):
+    """The story's branch on origin, as last fetched, or None."""
+    try:
+        out = subprocess.run(["git", "branch", "-r", "--list", f"origin/*sc-{story_id}/*"],
+                             capture_output=True, text=True, timeout=10).stdout.split()
+    except (OSError, subprocess.SubprocessError):
+        return None
+    names = [name.removeprefix("origin/") for name in out]
+    return next((name for name in names if not name.startswith("ux/")), names[0] if names else None)
 
 
 def story_for(p, db, story, kind_role):
@@ -115,12 +127,10 @@ def review(p, db, row, story, pr, cache):
             p.add(*[f"  {sha} {message}" for sha, message in own[-10:]])
         except github.GitHubError as error:
             p.add("", f"(no delta since {verdict['sha'][:7]}: {error})")
-    if pr["checks"] == "red":
-        p.add("", f"Checks are red: `{SQ} lead checks {pr['number']}` names them.")
     n = pr["number"]
     next_lines(p, f"{SQ} lead diff {n} <path> [<path>…]   (one file's diff; --all for every file)",
                f"{SQ} lead story sc-{story['id']} --section <name>",
-               f"{SQ} lead review {n} --pass|--back --findings <file> < summary.md",
+               f"{SQ} lead review {n} --pass|--back --findings <file> --summary <file>",
                f"{SQ} lead resolve {n} <comment id> --text \"Resolved in <sha>.\"",
                f"{SQ} lead done {row['id']} --note \"<one line>\"")
 
@@ -204,6 +214,27 @@ def close(p, pr, story, row):
                f"{SQ} {p.role} done {row['id']} --note \"<one line>\"")
 
 
+def loop(p, db, row):
+    found = next((each for each in W.blocking_loops(store.stories(db))
+                  if row["story_id"] in {s["id"] for s in each}), None)
+    if not found:
+        p.add("The loop is broken already: nothing to do.")
+        return next_lines(p, f"{SQ} {p.role} done {row['id']} --note \"already broken\"")
+    ids = {s["id"] for s in found}
+    p.add("These stories block each other, so none of them is ever offered to a builder:")
+    for story in found:
+        inside = [b for b in W.blockers(story) if b in ids]
+        p.add(f"  sc-{story['id']} [{story['state']}] {story['name']} · blocked by "
+              + ", ".join(f"sc-{b}" for b in inside))
+    p.add("", "Read each one, decide which is really built first, and remove the link that "
+              "says otherwise. Move any AC that depended on it to the story that now comes after.")
+    first = found[0]
+    other = next(b for b in W.blockers(first) if b in ids)
+    return next_lines(p, f"{SQ} {p.role} story sc-{first['id']}",
+                      f"{SQ} {p.role} relate sc-{other} sc-{first['id']} --verb blocks --remove",
+                      f"{SQ} {p.role} done {row['id']} --note \"<the order you chose>\"")
+
+
 def stranded(p, db, row):
     found = W.stranded(store.stories(db), store.prs(db), time.time())
     p.add(f"Open pull requests with no story, or untouched for a day ({len(found)}):")
@@ -224,12 +255,49 @@ def conflict(p, pr, story, row):
     p.add("", f"It conflicts with main, so it can neither be reviewed as it will land nor merge. "
               f"In your checkout, on {pr['branch']}: `git fetch origin && git merge origin/main`. "
               "Resolve each file so both changes survive: what main has is merged, and what "
-              "the branch has is yours. Run the suites the files touch, commit the merge, and "
-              "push. Bring main in by merging, not by rebasing. A branch of your own that you "
+              "the branch has is yours. Run the tests for the files you resolved, never a "
+              "whole suite, commit the merge, and push. Bring main in by merging, not by rebasing. A branch of your own that you "
               "have rewritten is pushed with `--force-with-lease`, never `--force`. "
               + ("The green checks on the new head wake you to merge." if p.role in R.LINGUISTS
                  else "A push after a pass voids it, and the lead reviews the new head."))
     next_lines(p, f"{SQ} {p.role} done {row['id']} --note \"brought main in\"")
+
+
+GATE = "All checks"
+PASSED = (None, "", "success", "skipped", "neutral")
+
+
+def job_line(job):
+    step = next((s["name"] for s in job.get("steps") or [] if s.get("conclusion") == "failure"),
+                None)
+    how = (f"failed at {step}" if step
+           else "cancelled" if job.get("conclusion") == "cancelled" else "failed")
+    return f"{job['name']} · {how} · {job.get('url', '')}"
+
+
+def run_failures(run_id, logs=True, tail=40):
+    """A run's failed and cancelled jobs, one line each, the gate last; with logs, each
+    failed job's own last lines under it. The gate's log only when no other job failed."""
+    try:
+        jobs = github.run_jobs(run_id)
+    except github.GitHubError as error:
+        return [f"(jobs unavailable: {str(error).splitlines()[0]})"]
+    jobs = sorted((j for j in jobs if j.get("conclusion") not in PASSED),
+                  key=lambda j: j["name"] == GATE)
+    alone = [j["name"] for j in jobs if j.get("conclusion") != "cancelled"] == [GATE]
+    lines = []
+    for job in jobs:
+        line = job_line(job)
+        lines.append(line)
+        quiet = " · cancelled · " in line or (job["name"] == GATE and not alone)
+        if not logs or quiet:
+            continue
+        try:
+            log = github.job_log(run_id, job["databaseId"], tail)
+        except github.GitHubError as error:
+            log = f"(log unavailable: {error})"
+        lines.extend("  " + text for text in log.splitlines())
+    return lines
 
 
 def main_red(p, db, row):
@@ -240,9 +308,8 @@ def main_red(p, db, row):
               f" · {run['displayTitle']} · {run['url']}")
     failing = next((r for r in runs if r.get("conclusion") == "failure"), None)
     if failing:
-        log = github.failed_log(run=failing["databaseId"], tail=60)
-        p.add("", f"Failed log of {failing['databaseId']} (last 60 lines):",
-              *["  " + line for line in log.splitlines()])
+        p.add("", f"Failed jobs of {failing['databaseId']}, each with its last 40 lines:",
+              *run_failures(failing["databaseId"]))
     next_lines(p, f"{SQ} ops rerun {failing['databaseId'] if failing else '<run id>'}",
                f"{SQ} ops done {row['id']} --note \"<one line>\"")
 
@@ -280,6 +347,14 @@ def render(p, db, row, cache):
     if kind == "checks-red":
         p.add(*V.header(story))
         return checks_red(p, pr, story, row)
+    if kind == "findings":
+        p.add(*V.header(story))
+        V.pr_status(p, pr, compact=True)
+        p.add("", "The lead's review failed this head. Fix each blocking finding in your "
+                  "checkout and push, and answer each thread with what changed. The push wakes "
+                  "the lead to review the new head.")
+        return next_lines(p, f"{SQ} {p.role} pr-reply {pr['number']} <comment id> --text \"…\"",
+                          f"{SQ} {p.role} done {row['id']} --note \"<one line>\"")
     if kind == "merge":
         p.add(*V.header(story))
         return merge(p, pr, story, row)
@@ -309,8 +384,21 @@ def render(p, db, row, cache):
         return close(p, pr, story, row)
     if kind == "stranded":
         return stranded(p, db, row)
+    if kind == "loop":
+        return loop(p, db, row)
     if kind in ("pick", "sweep"):
         return digests.render(p, db, row)
+    if kind == "held" and p.role not in R.TESTERS:
+        story_for(p, db, story, p.role)
+        branch = story_branch(story["id"])
+        p.add("", f"sc-{story['id']} is In Progress under your claim with no pull request. "
+                  + (f"Its branch: {branch}." if branch else "No branch of it is on origin."),
+              "Carry on building it and open the pull request, or give it back (a note saying why, then move it to "
+              "Ready For Dev).")
+        return next_lines(p, f"{SQ} {p.role} pr-create --head <branch> --title \"…\"",
+                          f"{SQ} {p.role} note sc-{story['id']} --text \"<why you gave it back>\"",
+                          f"{SQ} {p.role} move sc-{story['id']} \"Ready For Dev\"",
+                          f"{SQ} {p.role} done {row['id']} --note \"<one line>\"")
     if kind == "held":
         story_for(p, db, story, p.role)
         p.add("", "You claimed this and no report followed. Test it now if your stack answers; "
@@ -326,6 +414,14 @@ def render(p, db, row, cache):
         if p.role in R.DEVS + R.TESTERS and story["state"] in CLAIMABLE:
             return next_lines(p, f"{SQ} {p.role} claim sc-{story['id']}",
                               f"{SQ} {p.role} done {row['id']} --note \"<one line>\"")
+        return next_lines(p, f"{SQ} {p.role} done {row['id']} --note \"<one line>\"")
+    if kind == store.OWNER:
+        if story:
+            story_for(p, db, story, p.role)
+            p.add("")
+        p.add("The owner put this in your queue from sq web:", f"  {row['reason']}", "",
+              "Do what it asks, and say what you did in the note; if it is not yours to do, "
+              "say whose it is.")
         return next_lines(p, f"{SQ} {p.role} done {row['id']} --note \"<one line>\"")
     if kind == "machine":
         p.add(f"You are {row['pool']}: this machine only. Never run a command against another "

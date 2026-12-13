@@ -8,14 +8,12 @@ use App\Entity\Event;
 use App\Entity\MenuCourse;
 use App\Entity\ServicePlate;
 use App\Entity\ServiceTray;
-use App\Entity\StaffMember;
 use App\Entity\User;
 use App\Enum\PlateStage;
 use App\Repository\ServiceTrayRepository;
 use App\Repository\StaffMemberRepository;
 use App\Repository\UserRepository;
 use Closure;
-use Psl\Dict;
 use Psl\Iter;
 use Psl\Vec;
 use Symfony\Component\Uid\Uuid;
@@ -60,12 +58,15 @@ final readonly class TrayRead
     /** @return array<string, list<string>> who dishes at each stop, by stop id, as the roster names them, for "{cook} dishes here" on Next (sc-1361) */
     public function cooksByStop(Event $event): array
     {
-        $atStations = Vec\filter($this->staffMemberRepository->findOnEvent($event), static fn (StaffMember $one): bool => null !== $one->getStation());
+        $cooks = [];
 
-        return Dict\map(
-            Dict\group_by($atStations, static fn (StaffMember $one): string => $one->getStation()?->getId()->toRfc4122() ?? ''),
-            static fn (array $cooks): array => Vec\map($cooks, static fn (StaffMember $one): string => $one->getFullName()),
-        );
+        foreach ($this->staffMemberRepository->findOnEvent($event) as $one) {
+            foreach (Vec\filter_nulls([$one->getStation(), $one->getAsWellStation()]) as $station) {
+                $cooks[$station->getId()->toRfc4122()][] = $one->getFullName();
+            }
+        }
+
+        return $cooks;
     }
 
     /**
@@ -81,9 +82,32 @@ final readonly class TrayRead
             return null;
         }
 
-        $by = $tray->getWaiter()->getId()->toRfc4122() === $pause['by'] ? $tray->getWaiter() : $this->userRepository->find(Uuid::fromString($pause['by']));
+        return $this->step($tray, $pause, $nameOf);
+    }
 
-        return ['at' => $pause['at'], 'by' => ['id' => $pause['by'], 'name' => null === $by ? '' : $nameOf($by)]];
+    /**
+     * @param Closure(User): string $nameOf
+     *
+     * @return array{at: string, by: array{id: string, name: string}}|null who gave the tray to its waiter, for "Given to you by {lead}" on Next (sc-34107)
+     */
+    private function given(ServiceTray $tray, Closure $nameOf): ?array
+    {
+        $give = $tray->given();
+
+        return null === $give ? null : $this->step($tray, $give, $nameOf);
+    }
+
+    /**
+     * @param array{at: string, by: string, ...} $step
+     * @param Closure(User): string              $nameOf
+     *
+     * @return array{at: string, by: array{id: string, name: string}}
+     */
+    private function step(ServiceTray $tray, array $step, Closure $nameOf): array
+    {
+        $by = $tray->getWaiter()->getId()->toRfc4122() === $step['by'] ? $tray->getWaiter() : $this->userRepository->find(Uuid::fromString($step['by']));
+
+        return ['at' => $step['at'], 'by' => ['id' => $step['by'], 'name' => null === $by ? '' : $nameOf($by)]];
     }
 
     /**
@@ -117,6 +141,7 @@ final readonly class TrayRead
             ),
             'steps' => $tray->getSteps(),
             'paused' => $this->paused($tray, $nameOf),
+            'given' => $this->given($tray, $nameOf),
             'done' => Iter\all($plates, static fn (ServicePlate $plate): bool => PlateStage::Served === $plate->getStage()),
         ];
     }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Messaging\GuestMessages;
 
 use App\Domain\Messaging\Interfaces\NotificationTypeInterface;
+use App\Domain\Messaging\Interfaces\UsageLineInterface;
 use App\Domain\Messaging\Model\EventTimes;
 use App\Domain\Messaging\Model\Recipient;
 use App\Domain\Messaging\Model\RenderedNotification;
@@ -13,6 +14,7 @@ use App\Enum\NotificationCategory;
 use App\Enum\NotificationChannel;
 use App\Enum\NotificationEventRule;
 use App\Enum\NotificationPriority;
+use App\Enum\UsageLine;
 use DateInterval;
 use DateTimeImmutable;
 use LogicException;
@@ -21,7 +23,7 @@ use Symfony\Component\Uid\Uuid;
 
 /** A host's message waiting to go (sc-3963): the ten seconds after Send, or a Later time. GuestMessageRelease writes its deliveries when it is due, so it is never rendered itself. */
 #[Exclude]
-final readonly class GuestMessageDue implements NotificationTypeInterface
+final readonly class GuestMessageDue implements NotificationTypeInterface, UsageLineInterface
 {
     public const string COUNTDOWN = 'guests.host_message_countdown';
 
@@ -91,6 +93,11 @@ final readonly class GuestMessageDue implements NotificationTypeInterface
     public function reachesSuppressed(): bool
     {
         return true;
+    }
+
+    public function usageLine(array $payload): UsageLine
+    {
+        return UsageLine::Guests;
     }
 
     public function isGuestMessage(): bool

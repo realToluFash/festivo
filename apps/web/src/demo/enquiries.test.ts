@@ -26,18 +26,18 @@ const ids = (typed: string, viewer: Viewer = OWNER) =>
 
 describe('a phone number, read with the organisation’s country', () => {
   it.each([
-    '07400 123456',
-    '+44 7400 123456',
-    '447400123456',
-    '0044 7400 123456',
-    '(07400) 123-456',
-  ])('finds +44 7400 123456 from %s', (typed) => {
-    expect(phoneOf(typed)).toBe('+447400123456');
+    '07700 900701',
+    '+44 7700 900701',
+    '447700900701',
+    '0044 7700 900701',
+    '(07700) 900-701',
+  ])('finds +44 7700 900701 from %s', (typed) => {
+    expect(phoneOf(typed)).toBe('+447700900701');
     expect(matches(ADA, typed)).toBe(true);
   });
 
   it('matches another country’s number on its own code', () => {
-    expect(matches(NGOZI, '+234 803 555 0142')).toBe(true);
+    expect(matches({ ...NGOZI, phone: '+2348035550142' }, '+234 803 555 0142')).toBe(true);
   });
 
   it('reads another country’s national format as the organisation’s, and finds nothing', () => {
@@ -46,7 +46,7 @@ describe('a phone number, read with the organisation’s country', () => {
   });
 
   it('never matches part of a number', () => {
-    expect(ids('7400 123')).toEqual([]);
+    expect(ids('7700 9007')).toEqual([]);
   });
 });
 
@@ -98,7 +98,7 @@ describe('the results', () => {
     const member = { person: PEOPLE.tunde, mine: false };
 
     expect(ids('oka', member)).toEqual(['enq-femi', 'enq-ada-lost']);
-    expect(ids('07400 123456', member)).toEqual([]);
+    expect(ids('07700 900701', member)).toEqual([]);
     expect(byTab(visibleTo(ENQUIRIES, member)).open).toHaveLength(2);
   });
 });

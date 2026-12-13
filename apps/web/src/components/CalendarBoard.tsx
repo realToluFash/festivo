@@ -1,4 +1,5 @@
 import {
+  type CalendarConsultation,
   type CalendarItem,
   type CalendarMonth,
   type CalendarView,
@@ -165,7 +166,11 @@ export function CalendarBoard<S extends string, E extends CalEvent>({
   /** The Show menu's choices, the first of them everything. */
   shows: readonly S[];
   showWords: Record<S, string>;
-  daysFor: (events: readonly E[], show: S, locale: string) => Map<string, CalendarItem<E>[]>;
+  daysFor: (
+    events: readonly E[],
+    show: S,
+    locale: string,
+  ) => Map<string, CalendarItem<E, CalendarConsultation>[]>;
   lensOf: (show: S) => CalendarLens | null;
   /** A dialog is over the page, so Escape is its own. */
   held: boolean;

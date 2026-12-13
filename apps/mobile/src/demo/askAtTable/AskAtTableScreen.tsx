@@ -1,16 +1,18 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { SecondaryButton } from '../../components/Buttons.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { Text } from '../../components/Text.tsx';
+import { undoDocks } from '../../layout/undoBand.ts';
 import { useLayout } from '../../layout/useLayout.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { goBack } from '../DemoScreen.tsx';
 import { FlagLine, Glyph } from '../queue/QueueParts.tsx';
+import { Kicker } from '../nextTray/TrayInHand.tsx';
 import { Chip, PATHS, Strip, TabBar, type TabId, shared } from '../service/HowItsGoingParts.tsx';
 import {
   ASKING_LINE,
@@ -153,6 +155,7 @@ function AskAtTable({ start }: { start: AskStateName }) {
 
 function Head({ title, p }: { title: string; p: P }) {
   const { s, z } = p;
+  const docked = undoDocks(useWindowDimensions().fontScale);
   return (
     <View style={styles.head}>
       <Pressable
@@ -172,6 +175,14 @@ function Head({ title, p }: { title: string; p: P }) {
         {`${WAITER} · ${SECTION}`}
       </Text>
       <Strip online={s.online} refused={s.online ? '' : s.refused} />
+      {docked ? null : (
+        <View
+          style={styles.undoSlot}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          testID="ask.undo.slot"
+        />
+      )}
     </View>
   );
 }
@@ -208,10 +219,10 @@ function Flags({ g }: { g: Guest }) {
   );
 }
 
-const TRAY_CHIP = {
-  inHand: { word: 'In hand', paths: PATHS.tray, tone: 'accent' },
-  given: { word: 'Given to you', paths: PATHS.given, tone: 'accent' },
-  nextTray: { word: 'Next tray', paths: PATHS.given, tone: 'plain' },
+const TRAY_KICKER = {
+  inHand: 'Tray in hand',
+  given: 'Given to you',
+  nextTray: 'Next tray',
 } as const;
 
 function Next({ p }: { p: P }) {
@@ -281,7 +292,7 @@ function NextCard({ it, p }: { it: NextItem; p: P }) {
     );
   return (
     <View style={shared.card} testID={`ask.${it.kind}`}>
-      <Chip {...TRAY_CHIP[it.kind]} />
+      <Kicker>{TRAY_KICKER[it.kind]}</Kicker>
       <Text size={it.kind === 'inHand' ? 26 : 20} weight="bold">
         {`Table ${it.tray.table} · ${it.tray.plates} plates`}
       </Text>
@@ -668,6 +679,7 @@ const styles = StyleSheet.create({
   bodyPhone: { paddingHorizontal: tokens.spaceXl },
   back: { alignSelf: 'flex-start', justifyContent: 'center' },
   head: { gap: tokens.spaceXs },
+  undoSlot: { minHeight: 72 },
   list: { gap: tokens.spaceLg },
   section: { gap: tokens.spaceSm },
   inline: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: tokens.spaceXs },

@@ -22,6 +22,7 @@ import {
   autoPrint,
   cancelDialogue,
   changePrinter,
+  allowNetwork,
   choosePrinter,
   closePanel,
   closePicker,
@@ -33,7 +34,9 @@ import {
   pendingLeaves,
   pickWhich,
   platformOf,
+  openSettings,
   pressSwitch,
+  refuseNetwork,
   printChosen,
   printTray,
   reopen,
@@ -100,6 +103,7 @@ import {
   strip,
   takePlateOff,
   takeToTable,
+  topOfHere,
   trayCounts,
   trayReading,
   undo,
@@ -416,7 +420,15 @@ function KitchenStation({
       </Sheet>
       <Sheet
         open={w.print.panel === 'printing'}
-        onClose={() => go(w.print.picker == null ? closePanel : closePicker)}
+        onClose={() =>
+          go(
+            w.print.networkPrompt
+              ? refuseNetwork
+              : w.print.picker == null
+                ? closePanel
+                : closePicker,
+          )
+        }
         scrimLabel={PRINT_WORDS.close}
         opener={printingOpener}
         docked
@@ -431,6 +443,9 @@ function KitchenStation({
           onChange={() => go(changePrinter)}
           onPick={(name) => go((x) => choosePrinter(x, name))}
           onPickerCancel={() => go(closePicker)}
+          onAllow={() => go(allowNetwork)}
+          onDontAllow={() => go(refuseNetwork)}
+          onSettings={() => go(openSettings)}
           onClose={() => go(closePanel)}
         />
       </Sheet>
@@ -586,6 +601,7 @@ function Empty({ words }: { words: string }) {
 
 function Facing({ s, z, print }: { s: StationState; z: Sizes; print: TrayPrint | null }) {
   const trays = hereTrays(s);
+  const top = topOfHere(s);
   return (
     <Section title="As you face it" count={trays.length > 1 ? `${trays.length} trays here` : ''}>
       {s.fired == null ? (
@@ -593,13 +609,14 @@ function Facing({ s, z, print }: { s: StationState; z: Sizes; print: TrayPrint |
       ) : trays.length === 0 ? (
         <Empty words={EMPTY.noTray} />
       ) : (
-        trays.map((t, i) => (
+        trays.map((t) => (
           <TrayHere
             key={t.id}
             s={s}
             tray={t}
             z={z}
-            first={i === 0 && trays.length > 1}
+            first={top?.id === t.id}
+            arrivedFirst={top?.id === t.id && top.arrivedFirst}
             print={print}
           />
         ))
@@ -613,12 +630,14 @@ function TrayHere({
   tray,
   z,
   first,
+  arrivedFirst,
   print,
 }: {
   s: StationState;
   tray: Tray;
   z: Sizes;
   first: boolean;
+  arrivedFirst: boolean;
   print: TrayPrint | null;
 }) {
   const rows = faced(s, tray);
@@ -629,7 +648,7 @@ function TrayHere({
       <View
         style={styles.reading}
         accessible
-        accessibilityLabel={`${first ? 'Arrived first. ' : ''}${trayReading(s, tray)}${note}`}
+        accessibilityLabel={`${arrivedFirst ? 'Arrived first. ' : ''}${trayReading(s, tray)}${note}`}
         testID={`station.here.${tray.id}`}
       >
         <View style={styles.trayHead}>
@@ -641,6 +660,7 @@ function TrayHere({
               {hereLine(tray, s.station ?? 'pass')}
             </Text>
           </View>
+          {tray.paused && <Chip status="paused" />}
           {flagged > 0 && <FlaggedCount n={flagged} />}
         </View>
         {rows.map((r, i) => (

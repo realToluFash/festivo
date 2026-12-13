@@ -10,13 +10,17 @@ const tested = config();
 beforeEach(() => __setConfig({ ...tested, environment: 'development' }));
 afterEach(() => __setConfig(tested));
 
-async function open(state: string, title = 'Team'): Promise<void> {
+async function open(state: string): Promise<void> {
   const router = createMemoryRouter(routes, { initialEntries: [`/demo/team?state=${state}`] });
   render(<RouterProvider router={router} />);
-  await screen.findByRole('heading', { level: 1, name: title }, { timeout: 8000 });
+  await screen.findByRole('heading', { level: 1, name: 'Service' }, { timeout: 8000 });
 }
 
 const button = (name: string) => screen.queryByRole('button', { name });
+const views = () =>
+  within(screen.getByRole('group', { name: 'Show' }))
+    .getAllByRole('button')
+    .map((one) => one.textContent);
 const panel = () => screen.queryByRole('complementary', { name: /^Move someone to/ });
 
 describe('/demo/team (sc-36034)', () => {
@@ -68,6 +72,35 @@ describe('/demo/team (sc-36034)', () => {
     expect(panel()).toBeNull();
     expect(screen.getAllByText('Needs a connection to move anyone.').length).toBeGreaterThan(0);
     expect(screen.queryByText(/Waiting to send/)).toBeNull();
+    expect(button('Fire Mains')?.getAttribute('aria-disabled')).toBe('true');
+    expect(button('Next course')?.getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it('says under the top what needs a connection, and marks it once Fire is tried', async () => {
+    await open('offline');
+    const line = screen
+      .getByText('Firing, moving the room on and ending service need a connection.')
+      .closest('p') as HTMLElement;
+    expect(line.hasAttribute('data-tried')).toBe(false);
+    fireEvent.click(button('Fire Mains') as HTMLElement);
+    expect(line.getAttribute('data-tried')).toBe('true');
+    const live = document.querySelector('.visually-hidden[aria-live="polite"]') as HTMLElement;
+    expect(live.textContent).toBe(
+      'Firing, moving the room on and ending service need a connection.',
+    );
+  });
+
+  it('clears the tried line on Start again and on coming back online', async () => {
+    await open('offline');
+    const tried = () => document.querySelector('.sf-offline')?.hasAttribute('data-tried');
+    fireEvent.click(button('Next course') as HTMLElement);
+    expect(tried()).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Come back online' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Lose the connection' }));
+    expect(tried()).toBe(false);
+    fireEvent.click(button('Fire Mains') as HTMLElement);
+    fireEvent.click(screen.getByRole('button', { name: 'Start again' }));
+    expect(tried()).toBe(false);
   });
 
   it('refuses a beaten move and shows where they are now', async () => {
@@ -86,14 +119,24 @@ describe('/demo/team (sc-36034)', () => {
     expect(document.activeElement).toBe(button('Move someone to Section A'));
   });
 
-  it('draws one line with no places, and no Team without service.manage', async () => {
-    await open('empty');
-    expect(screen.getByText('No sections or kitchen stations at this event.')).toBeTruthy();
-    expect(screen.queryByRole('region', { name: 'Sections' })).toBeNull();
+  it('keeps the Service page’s top, with the count under the view row', async () => {
+    await open('populated');
+    expect(screen.getByText('Adaeze & Tunde’s wedding', { selector: 'p' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Fire Mains' })).toBeTruthy();
+    expect(screen.getByText('9 places · 8 people on them')).toBeTruthy();
   });
 
-  it('has no Team tab without service.manage', async () => {
-    await open('noManage', 'Service');
-    expect(screen.queryByText('Team', { selector: 'li' })).toBeNull();
+  it('shows Team as the fourth view beside How it’s going, Plan and List', async () => {
+    await open('populated');
+    expect(views()).toEqual(['How it’s going', 'Plan', 'List', 'Team']);
+    expect(button('Team')?.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('reads Plan · List without service.manage, as the page does', async () => {
+    await open('noManage');
+    expect(views()).toEqual(['Plan', 'List']);
+    expect(button('Plan')?.getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByText('Service · Mains · course 2 of 4 since 20:10')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Fire Mains' })).toBeNull();
   });
 });

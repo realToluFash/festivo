@@ -26,6 +26,8 @@ use App\Repository\ServiceFiringRepository;
 use App\Repository\StaffItemStationRepository;
 use App\Repository\StaffMemberRepository;
 use App\Repository\StaffStationRepository;
+use Closure;
+use DateTimeImmutable;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use Psl\Iter;
@@ -55,6 +57,8 @@ final readonly class StationPlan
     public const string WALK_ORDERED = 'stations.walk_ordered';
 
     public const string COVERED = 'stations.covered';
+
+    public const string TEAM_MOVED = 'stations.team_moved';
 
     private const array SUGGESTED = ['door', 'bar', 'kitchen', 'stage', 'floor'];
 
@@ -166,6 +170,7 @@ final readonly class StationPlan
 
         $person->setStation($to);
         $person->setCover(null, null, null);
+        $person->setStationsBy($by);
         $this->auditor->record(self::PERSON_PLACED, 'StaffMember', $person->getId(), Actor::User, $by->getId(), $by->getName(), [
             'station' => [$from?->getName(), $to?->getName()],
         ]);
@@ -188,10 +193,84 @@ final readonly class StationPlan
 
             $mover->setStation($to);
             $mover->setCover($absent, $from?->getName(), $this->clock->now());
+            $mover->setStationsBy($by);
             $this->auditor->record(self::COVERED, 'StaffMember', $mover->getId(), Actor::User, $by->getId(), $by->getName(), [
                 'station' => [$from?->getName(), $to->getName()],
                 'covering' => [null, $absent->getId()->toRfc4122()],
             ]);
+
+            return null;
+        });
+    }
+
+    /**
+     * Team's move (sc-36034): As well adds the station until `$until`, their shift's end; Instead leaves every station for this one alone, as Cover does. `$check` runs under the event's lock, before anything changes.
+     *
+     * @param Closure(): void $check
+     */
+    public function team(StaffMember $person, string $stationId, bool $instead, DateTimeImmutable $until, User $by, Closure $check): void
+    {
+        $event = $person->getEvent();
+
+        $this->changed($event, function () use ($event, $person, $stationId, $instead, $until, $by, $check): null {
+            $check();
+            $to = $this->station($event, $stationId);
+            $own = $person->getStation();
+            $left = Vec\filter_nulls([$own, $person->getAsWellStation()]);
+
+            if (Iter\contains($left, $to) && !($instead && 2 === Iter\count($left))) {
+                throw ApiException::validation([StationRules::violation('person', 'service.team_already_on', ['{station}' => $to->getName()])]);
+            }
+
+            if ($instead || null === $own) {
+                foreach ($left as $station) {
+                    if ($station !== $to && $station->getLead() === $person) {
+                        $station->setLead(null);
+                    }
+                }
+
+                $person->setStation($to);
+                $person->setAsWellStation(null);
+                $person->setCover(null, null, null);
+            } else {
+                $person->setAsWellStation($to, $until);
+            }
+
+            $person->setStationsBy($by);
+            $this->auditor->record(self::TEAM_MOVED, 'StaffMember', $person->getId(), Actor::User, $by->getId(), $by->getName(), [
+                'stations' => [Vec\map($left, static fn (StaffStation $one): string => $one->getName()), Vec\map(Vec\filter_nulls([$person->getStation(), $person->getAsWellStation()]), static fn (StaffStation $one): string => $one->getName())],
+                'how' => [null, $instead || null === $own ? 'instead' : 'asWell'],
+            ]);
+
+            return null;
+        });
+    }
+
+    /** As well ends with the shift Team added it for (sc-36034). */
+    public function endAsWell(Event $event): void
+    {
+        $now = $this->clock->now();
+        $ended = Vec\filter(
+            $this->staffMemberRepository->findOnEvent($event),
+            static function (StaffMember $one) use ($now): bool {
+                $until = $one->getAsWellUntil();
+
+                return null !== $one->getAsWellStation() && null !== $until && $until <= $now;
+            },
+        );
+
+        if ([] === $ended) {
+            return;
+        }
+
+        $this->changed($event, static function () use ($ended): null {
+            foreach ($ended as $person) {
+                if ($person->getAsWellStation()?->getLead() === $person) {
+                    $person->getAsWellStation()?->setLead(null);
+                }
+
+                $person->setAsWellStation(null);
+            }
 
             return null;
         });

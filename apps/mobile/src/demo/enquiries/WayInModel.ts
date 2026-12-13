@@ -55,10 +55,3 @@ export function wayInOf(state: WayInState): WayIn {
     opensEnquiries: state === 'enquiriesBack',
   };
 }
-
-export const WAY_IN_WORDS: Record<WayIn['language'], string> = {
-  en: 'Enquiries',
-  es: 'Consultas',
-  fr: 'Demandes',
-  pt: 'Pedidos',
-};

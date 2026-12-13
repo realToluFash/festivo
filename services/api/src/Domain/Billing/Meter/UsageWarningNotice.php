@@ -15,17 +15,13 @@ use App\Enum\NotificationChannel;
 use App\Enum\NotificationEventRule;
 use App\Enum\NotificationPriority;
 use App\Enum\UsageKind;
+use App\Locale\DayAndMonth;
+use App\Locale\LocaleNumbers;
 use App\Locale\SupportedLocales;
 use DateTimeImmutable;
-use DateTimeZone;
 use Doctrine\ORM\EntityManagerInterface;
-use IntlDateFormatter;
-use IntlDatePatternGenerator;
-use Locale;
 use NumberFormatter;
 use Psl\Dict;
-use Psl\Math;
-use Psl\Regex;
 use Psl\Str;
 use Psl\Type;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -37,12 +33,10 @@ final readonly class UsageWarningNotice implements NotificationTypeInterface
 {
     public const string NAME = 'billing.usage_warning';
 
-    /** @var non-empty-list<array{string, int}> decimal, largest first */
-    private const array UNITS = [['terabyte', 1_000_000_000_000], ['gigabyte', 1_000_000_000], ['megabyte', 1_000_000]];
-
     public function __construct(
         private EntityManagerInterface $entityManager,
         private TranslatorInterface $translator,
+        private LocaleNumbers $localeNumbers,
         #[Autowire(env: 'CORS_WEB_ORIGIN')]
         private string $webOrigin,
     ) {
@@ -153,10 +147,10 @@ final readonly class UsageWarningNotice implements NotificationTypeInterface
             ? [
                 $this->trans('usage.assistant_drafts_row', ['used' => $warning['used'], 'included' => $warning['included']], $locale),
                 $this->trans($all ? 'usage_warning.drafts.next_all' : 'usage_warning.drafts.next_part', ['count' => $warning['draftCost']], $locale),
-                $this->trans('usage_warning.drafts.reset', ['date' => self::day(new DateTimeImmutable($warning['resetsAt']), $organisation?->getTimezone() ?? 'UTC', $locale)], $locale),
+                $this->trans('usage_warning.drafts.reset', ['date' => DayAndMonth::words(new DateTimeImmutable($warning['resetsAt']), $organisation?->getTimezone() ?? 'UTC', $locale)], $locale),
             ]
             : [
-                $this->trans('usage.storage_row', ['used' => $this->size($warning['used'], $locale), 'included' => $this->size($warning['included'], $locale)], $locale),
+                $this->trans('usage.storage_row', ['used' => $this->localeNumbers->size($warning['used'], $locale), 'included' => $this->localeNumbers->size($warning['included'], $locale)], $locale),
                 $this->trans('usage_warning.storage.next', [], $locale),
             ];
 
@@ -172,46 +166,11 @@ final readonly class UsageWarningNotice implements NotificationTypeInterface
         return new RenderedNotification($title, Str\join($lines, "\n"), $lines, $place);
     }
 
-    /** In the largest of MB, GB and TB in which it is at least 1 (MB below 1 MB), at most one decimal, rounded down: a size never reads as the included amount before it is reached. */
-    private function size(int $bytes, string $locale): string
-    {
-        [$unit, $per] = self::UNITS[2];
-
-        foreach (self::UNITS as [$candidate, $candidatePer]) {
-            if ($bytes >= $candidatePer) {
-                [$unit, $per] = [$candidate, $candidatePer];
-
-                break;
-            }
-        }
-
-        $formatter = new NumberFormatter(SupportedLocales::dates($locale), NumberFormatter::DECIMAL);
-        $formatter->setAttribute(NumberFormatter::MAX_FRACTION_DIGITS, 1);
-        $number = $formatter->format(Math\div($bytes * 10, $per) / 10);
-
-        return $this->trans('usage.size.' . $unit, ['size' => false === $number ? '' : $number], $locale);
-    }
-
     private static function percent(int $threshold, string $locale): string
     {
         $formatted = new NumberFormatter(SupportedLocales::dates($locale), NumberFormatter::PERCENT)->format($threshold / 100);
 
         return false === $formatted ? $threshold . '%' : $formatted;
-    }
-
-    /** Day and long month in the organisation's time zone, with no weekday and no time, as Usage this period's range shows it. */
-    private static function day(DateTimeImmutable $at, string $timezone, string $locale): string
-    {
-        $dates = SupportedLocales::dates($locale);
-        $pattern = new IntlDatePatternGenerator($dates)->getBestPattern('dMMMM');
-        $pattern = false === $pattern ? 'd MMMM' : $pattern;
-        if ('fr' === Locale::getPrimaryLanguage($dates) && '1' === $at->setTimezone(new DateTimeZone($timezone))->format('j')) {
-            $pattern = Regex\replace($pattern, '/(?<![A-Za-z\'])d(?![A-Za-z])/', "'1er'");
-        }
-
-        $formatter = IntlDateFormatter::create($dates, IntlDateFormatter::NONE, IntlDateFormatter::NONE, $timezone, null, $pattern);
-
-        return $formatter?->format($at) ?: $at->format('Y-m-d');
     }
 
     private function organisation(string $id): ?Organisation

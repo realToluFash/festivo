@@ -6,6 +6,7 @@ import fr from '../i18n/locales/fr.json';
 import pt from '../i18n/locales/pt.json';
 
 import {
+  ASSISTED_WORDS,
   AUDIT_STATES,
   TYPES,
   ALL_TYPES,
@@ -26,7 +27,7 @@ import { DATA_CONTROL_PAGES } from './dataControlPages.ts';
 import { guestsStart } from './guests.ts';
 
 const LOCALE = 'en-US';
-const LAGOS = 'Africa/Lagos';
+const LONDON = 'Europe/London';
 const entry = (id: string) => {
   const found = ENTRIES.find((one) => one.id === id);
   if (found == null) throw new Error(id);
@@ -34,19 +35,19 @@ const entry = (id: string) => {
   return found;
 };
 const facts = (id: string) =>
-  Object.fromEntries(factsOf(entry(id), LOCALE, LAGOS).map((fact) => [fact.label, fact.value]));
+  Object.fromEntries(factsOf(entry(id), LOCALE, LONDON).map((fact) => [fact.label, fact.value]));
 
 describe('Audit log (sc-611)', () => {
   it('lists the entries by day, newest first, today’s day saying so', () => {
-    expect(byDay(ENTRIES, LOCALE, LAGOS).map((day) => [day.heading, day.entries.length])).toEqual([
+    expect(byDay(ENTRIES, LOCALE, LONDON).map((day) => [day.heading, day.entries.length])).toEqual([
       ['Today · Monday, Oct 19', 4],
       ['Sunday, Oct 18', 9],
       ['Saturday, Oct 17', 2],
-      ['Friday, Oct 16', 5],
+      ['Friday, Oct 16', 8],
       ['Tuesday, Oct 6', 2],
     ]);
-    expect(timeOf(entry('download'), LOCALE, LAGOS)).toBe('10:05');
-    expect(timeOf(entry('invited'), LOCALE, LAGOS)).toBe('18:05');
+    expect(timeOf(entry('download'), LOCALE, LONDON)).toBe('10:05');
+    expect(timeOf(entry('invited'), LOCALE, LONDON)).toBe('18:05');
   });
 
   it('filters by person, type, event and dates, together', () => {
@@ -55,12 +56,44 @@ describe('Audit log (sc-611)', () => {
     expect(signIn.map((one) => one.id)).toEqual(['signIn', 'domainAdded', 'proved']);
     expect(matching(ENTRIES, auditStart('empty_filter').filters)).toEqual([]);
     expect(matching(ENTRIES, { ...NO_FILTERS, event: 'Ireti at 40' }).map((one) => one.id)).toEqual(
-      ['live'],
+      ['live', 'createdLeft'],
     );
     expect(matching(ENTRIES, { ...NO_FILTERS, from: '2026-10-17', to: '2026-10-17' }).length).toBe(
       2,
     );
-    expect(matching(ENTRIES, { ...NO_FILTERS, person: 'Marta Silva' })).toEqual([]);
+    expect(
+      matching(ENTRIES, { ...NO_FILTERS, person: 'Marta Silva' }).map((one) => one.id),
+    ).toEqual(['createdLeft']);
+  });
+
+  it('says the assistant proposed an accepted change under Who, and names the person as by hand (sc-142905)', () => {
+    expect(facts('created')).toEqual({
+      When: 'Friday, Oct 16, 2026 at 10:40:12 BST',
+      Who: ['Priya Shah · priya@ire.events', 'Proposed by the assistant'],
+      What: 'Created Tola & Seun’s wedding',
+      On: 'Tola & Seun’s wedding',
+      'Type and action': 'Events · event.created',
+      Reference: '1d7b4e92-5a38-4c06-b9f1-e2a8c6d3f057',
+    });
+    expect(facts('createdLeft').Who).toEqual([
+      'Marta Silva · marta.silva@ire.events',
+      'Proposed by the assistant',
+    ]);
+    expect(
+      factsOf(entry('created'), LOCALE, LONDON, 'es').find((fact) => fact.label === 'Who')?.value,
+    ).toEqual(['Priya Shah · priya@ire.events', 'Propuesto por el asistente']);
+    expect(ASSISTED_WORDS).toEqual({
+      en: 'Proposed by the assistant',
+      es: 'Propuesto por el asistente',
+      fr: 'Proposé par l’assistant',
+      pt: 'Proposto pelo assistente',
+    });
+    for (const id of ['live', 'planChanged', 'proved', 'held'])
+      expect(typeof facts(id).Who).toBe('string');
+    expect(ENTRIES.filter((one) => one.assisted === true).map((one) => one.id)).toEqual([
+      'created',
+      'createdLeft',
+    ]);
   });
 
   it('catches a range the wrong way round at once', () => {
@@ -83,7 +116,7 @@ describe('Audit log (sc-611)', () => {
 
   it('shows an entry with what it records, and only that', () => {
     expect(facts('live')).toEqual({
-      When: 'Saturday, Oct 17, 2026 at 09:12:44 WAT',
+      When: 'Saturday, Oct 17, 2026 at 09:12:44 BST',
       Who: 'Folake Adeyemi · folake@ire.events',
       What: 'Made Ireti at 40 live',
       On: 'Ireti at 40',
@@ -91,13 +124,13 @@ describe('Audit log (sc-611)', () => {
       'Type and action': 'Events · event.made_live',
       Reference: 'c41e9a7b-2f6d-4b1e-9a53-7d0e6c2b8f14',
     });
-    expect(factsOf(entry('live'), LOCALE, LAGOS).find((fact) => fact.label === 'On')?.link).toBe(
+    expect(factsOf(entry('live'), LOCALE, LONDON).find((fact) => fact.label === 'On')?.link).toBe(
       '/demo/events/evt-ireti-2',
     );
     expect(facts('deleted').On).toBe('Bisi & Kola’s engagement · no longer exists');
-    expect(factsOf(entry('deleted'), LOCALE, LAGOS).find((fact) => fact.label === 'On')?.link).toBe(
-      undefined,
-    );
+    expect(
+      factsOf(entry('deleted'), LOCALE, LONDON).find((fact) => fact.label === 'On')?.link,
+    ).toBe(undefined);
     expect(facts('signIn').On).toBeUndefined();
     expect(facts('signIn')).toMatchObject({
       Changes: 'Everyone needs two-factor: Off → On',
@@ -113,7 +146,7 @@ describe('Audit log (sc-611)', () => {
 
   it('gives an export its format, filters and count as rows of their own, with no Changes', () => {
     expect(auditStart('detail_export').detail).toBe('exported');
-    expect(factsOf(entry('exported'), LOCALE, LAGOS).map((fact) => fact.label)).toEqual([
+    expect(factsOf(entry('exported'), LOCALE, LONDON).map((fact) => fact.label)).toEqual([
       'When',
       'Who',
       'What',
@@ -133,7 +166,7 @@ describe('Audit log (sc-611)', () => {
 
   it('gives a plan change by Soirely support its reason as a row of its own, after Changes', () => {
     expect(auditStart('detail_plan').detail).toBe('planChanged');
-    expect(factsOf(entry('planChanged'), LOCALE, LAGOS).map((fact) => fact.label)).toEqual([
+    expect(factsOf(entry('planChanged'), LOCALE, LONDON).map((fact) => fact.label)).toEqual([
       'When',
       'Who',
       'What',
@@ -154,7 +187,7 @@ describe('Audit log (sc-611)', () => {
 
   it('names no On for an entry about the organisation itself, as the API gives none', () => {
     const onOf = (id: string) =>
-      factsOf(entry(id), LOCALE, LAGOS).find((fact) => fact.label === 'On');
+      factsOf(entry(id), LOCALE, LONDON).find((fact) => fact.label === 'On');
 
     for (const id of [
       'exported',
@@ -252,7 +285,7 @@ describe('Audit log (sc-611)', () => {
     expect(ids('Seating')).toEqual(['seatMoved']);
     expect(ids('Menu')).toEqual(['dish']);
     expect(ids('Budget')).toEqual(['budgetLine']);
-    expect(ids('Events')).toEqual(['live', 'deleted']);
+    expect(ids('Events')).toEqual(['live', 'created', 'createdLeft', 'deleted']);
     expect(ids('Messages')).toEqual(['messageSent']);
     expect(ids('Service')).toEqual(['courseFired']);
     for (const entry of ENTRIES) expect(TYPES).toContain(entry.type);
@@ -263,7 +296,7 @@ describe('Audit log (sc-611)', () => {
       const id = auditStart(state).detail;
       if (id == null) throw new Error(state);
 
-      return factsOf(entry(id), LOCALE, LAGOS).find((fact) => fact.label === 'On');
+      return factsOf(entry(id), LOCALE, LONDON).find((fact) => fact.label === 'On');
     };
 
     expect(auditStart('detail_message').detail).toBe('messageSent');
@@ -304,7 +337,7 @@ describe('Audit log (sc-611)', () => {
       On: 'A guest · no longer exists',
     });
     expect(
-      factsOf(entry('guestGone'), LOCALE, LAGOS).find((fact) => fact.label === 'On')?.link,
+      factsOf(entry('guestGone'), LOCALE, LONDON).find((fact) => fact.label === 'On')?.link,
     ).toBeUndefined();
     const guests = ENTRIES.filter((one) => one.type === 'Guests');
     for (const one of guests) expect(one.what).not.toMatch(/Emeka|Nwosu/u);
@@ -312,7 +345,7 @@ describe('Audit log (sc-611)', () => {
 
   it('links an entry to its event’s section, its guest or its dish, and no device on any', () => {
     const link = (id: string) =>
-      factsOf(entry(id), LOCALE, LAGOS).find((fact) => fact.label === 'On')?.link;
+      factsOf(entry(id), LOCALE, LONDON).find((fact) => fact.label === 'On')?.link;
 
     expect(link('skipped')).toBe('/demo/events/evt-wed-4/schedule');
     expect(link('floorLead')).toBe('/demo/events/evt-wed-4/staff');
@@ -330,7 +363,7 @@ describe('Audit log (sc-611)', () => {
       expect(one.device).toBeUndefined();
     }
     expect(
-      factsOf(entry('skipped'), LOCALE, LAGOS, 'fr').find(
+      factsOf(entry('skipped'), LOCALE, LONDON, 'fr').find(
         (fact) => fact.label === 'Type and action',
       )?.value,
     ).toBe('Programme · run_of_show.item_skipped');

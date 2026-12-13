@@ -24,3 +24,29 @@ describe('asServiceRead', () => {
     expect(read?.tables[0]).toMatchObject({ name: 'Table 1', seats: [] });
   });
 });
+
+describe('a tray in the read', () => {
+  const tray = {
+    id: 'tr1',
+    courseId: 'c1',
+    table: 't1',
+    waiter: { id: 'w1', name: 'Bisi Adebayo' },
+    plates: [],
+    stops: [],
+    steps: [],
+  };
+  const parsed = (extra: Record<string, unknown>) =>
+    asServiceRead({ ...readWith({ key: 't1', name: 'Table 2' }), trays: [{ ...tray, ...extra }] })
+      ?.trays[0];
+
+  it('keeps who paused it and when, so a station marks it Paused', () => {
+    expect(
+      parsed({ paused: { at: '2026-12-10T13:11:00Z', by: { id: 'u1', name: 'QA Tester' } } })
+        ?.paused,
+    ).toEqual({ at: '2026-12-10T13:11:00Z', by: { id: 'u1', name: 'QA Tester' } });
+  });
+
+  it('reads a tray that is not paused as null', () => {
+    expect(parsed({ paused: null })?.paused).toBeNull();
+  });
+});

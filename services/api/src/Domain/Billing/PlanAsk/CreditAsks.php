@@ -41,7 +41,8 @@ final readonly class CreditAsks
             throw ApiException::forbidden();
         }
 
-        $event = $this->ownerAsk->event($organisation, $by, $eventId, Permission::MessagesManage);
+        // The roster's reminder card shows the shortfall, and its ask, to whoever can see the event's staff.
+        $event = $this->ownerAsk->event($organisation, $by, $eventId, Permission::StaffRead);
 
         return $this->ownerAsk->send(
             $organisation,

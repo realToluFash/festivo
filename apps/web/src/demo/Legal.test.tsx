@@ -141,3 +141,42 @@ describe('Terms and Privacy in the signed-out frame (sc-28982)', () => {
     await open('/demo/later?screen=terms', 'Terms');
   });
 });
+
+describe('Terms and Privacy before their documents are published (sc-150305)', () => {
+  it('shows the heading and one line, with no date, no sample and no document', async () => {
+    await open('/demo/terms?state=unpublished', 'Terms');
+
+    expect(screen.getByText('Soirely’s Terms are not published yet.')).toBeDefined();
+    expect(screen.queryByText(/Last updated/u)).toBeNull();
+    expect(screen.queryByText(/Sample text/u)).toBeNull();
+    expect(screen.queryAllByRole('heading', { level: 2 })).toEqual([]);
+    expect(screen.queryAllByRole('list')).toEqual([]);
+    expect(screen.getByText('New to Soirely?')).toBeDefined();
+    await waitFor(() => expect(document.title).toBe('Terms – Soirely'));
+  });
+
+  it('is the same page signed in, with no way in offered', async () => {
+    await open('/demo/privacy?state=unpublished-signed-in', 'Privacy');
+
+    expect(screen.getByText('Soirely’s Privacy notice is not published yet.')).toBeDefined();
+    expect(screen.queryByText('New to Soirely?')).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Create an account' })).toBeNull();
+    expect(footer().getByRole('link', { name: 'Privacy' })).toBeDefined();
+    await waitFor(() => expect(document.title).toBe('Privacy – Soirely'));
+  });
+
+  it('changes the line from the language button without leaving the page', async () => {
+    const router = await open('/demo/privacy?state=unpublished', 'Privacy');
+
+    fireEvent.click(footer().getByRole('button', { name: 'Language: English' }));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /Français/u }));
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: '[Confidentialité]' }),
+    ).toBeDefined();
+    expect(
+      screen.getByText('[La politique de confidentialité de Soirely n’est pas encore publiée.]'),
+    ).toBeDefined();
+    expect(router.state.location.pathname).toBe('/demo/privacy');
+  });
+});

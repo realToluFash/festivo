@@ -94,7 +94,8 @@ export async function cancelRecovery(on: RecoveryCancelling): Promise<CancelOutc
 export type RecoveryShown =
   | { kind: 'loading' }
   | { kind: 'start'; opening: RecoveryOpening; limitedUntil: string | null; sending: boolean }
-  | { kind: 'nobody'; supportAddress: string }
+  /** `reference` only when Soirely refused a press, never on arriving here (sc-138902). */
+  | { kind: 'nobody'; supportAddress: string; reference: string | null }
   | { kind: 'request'; recovery: string; state: RecoveryState }
   | { kind: 'replaced' }
   | { kind: 'signIn' }
@@ -138,7 +139,7 @@ export async function loadRecovery(on: RecoveryLoading): Promise<RecoveryShown> 
     }
 
     return opening.nobody
-      ? { kind: 'nobody', supportAddress: opening.supportAddress }
+      ? { kind: 'nobody', supportAddress: opening.supportAddress, reference: null }
       : { kind: 'start', opening, limitedUntil: null, sending: false };
   } catch (refusal) {
     return startRefusal(refusal) === 'timedOut' ? { kind: 'timedOut' } : { kind: 'failed' };

@@ -146,9 +146,15 @@ function signedIn(organisation = IRE, organisations = [IRE, LAGOON], userId = 'u
   __setSessionState({ status: 'signedIn', session });
 }
 
-function answering(byOrganisation: Record<string, Record<string, unknown>[] | 'fail'>) {
+function answering(
+  byOrganisation: Record<string, Record<string, unknown>[] | 'fail'>,
+  consultations: Record<string, unknown>[] = [],
+) {
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
     const url = new URL(String(input));
+
+    if (url.pathname.endsWith('/calendar/consultations'))
+      return new Response(JSON.stringify({ consultations }), { status: 200 });
     const organisation = /^\/api\/orgs\/([^/]+)\/events$/.exec(url.pathname)?.[1] ?? '';
     const events = byOrganisation[organisation] ?? [];
 
@@ -730,5 +736,54 @@ describe('Calendar, weeks as lanes (sc-30413)', () => {
     await loaded();
 
     expect(screen.getByRole('button', { name: 'Show: Events and milestones' })).toBeTruthy();
+  });
+});
+
+describe('Calendar, consultations (sc-31228)', () => {
+  const LUCIA = {
+    id: 'con_1',
+    enquiryId: 'enq_1',
+    clientName: 'Lucía Fernández',
+    startsAt: '2026-11-19T13:30:00Z',
+    endsAt: '2026-11-19T14:30:00Z',
+    timeZone: 'Europe/London',
+  };
+
+  it('marks a consultation on its day in Month, opening its enquiry', SLOW, async () => {
+    signedIn();
+    answering({ org_1: [DINNER] }, [LUCIA]);
+    at('/app/calendar');
+    await loaded();
+
+    const mark = document.querySelector<HTMLAnchorElement>('[data-piece="consultation|con_1"]');
+
+    expect(mark?.getAttribute('href')).toBe('/app/enquiries/enq_1');
+    expect(mark?.textContent).toBe('13:30 Consultation · Lucía Fernández');
+    expect(label('2026-11-19')).toContain('1 item');
+  });
+
+  it('lists a consultation in Agenda, and Events only hides it', SLOW, async () => {
+    signedIn();
+    answering({ org_1: [DINNER] }, [LUCIA]);
+    at('/app/calendar');
+    await loaded();
+    fireEvent.click(screen.getByRole('radio', { name: 'View: Agenda' }));
+
+    const row = await screen.findByRole(
+      'link',
+      { name: /^Consultation · Lucía Fernández, 13:30/ },
+      WAIT,
+    );
+
+    expect(row.getAttribute('href')).toBe('/app/enquiries/enq_1');
+    expect(within(row).getByText('Consultation')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show: Events and milestones' }));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Events only' }));
+
+    await waitFor(() =>
+      expect(screen.queryByRole('link', { name: /^Consultation · / })).toBeNull(),
+    );
+    expect(screen.getByRole('link', { name: /^Board dinner, / })).toBeTruthy();
   });
 });

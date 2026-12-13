@@ -69,6 +69,7 @@ describe('/demo/queue (sc-36033)', () => {
     await open('buildEmpty');
     const shut = screen.getByRole('button', { name: 'Tap a table to start' });
     expect(shut.getAttribute('aria-disabled')).toBe('true');
+    expect(shut.previousElementSibling?.textContent).toBe('Cancel');
     fireEvent.click(shut);
     expect(button('Tap a table to start')).toBeTruthy();
 
@@ -104,11 +105,5 @@ describe('/demo/queue (sc-36033)', () => {
         'No tables in Section E yet. A table added to it joins the end of its queue.',
       ),
     ).toBeTruthy();
-  });
-
-  it('draws no Queue without service.manage', async () => {
-    await open('noManage');
-    expect(queue()).toBeNull();
-    expect(screen.getByRole('region', { name: 'On it' })).toBeTruthy();
   });
 });

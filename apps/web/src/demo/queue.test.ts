@@ -12,6 +12,7 @@ import {
   onIt,
   onWords,
   pick,
+  placeLine,
   placedOn,
   save,
   seed,
@@ -189,9 +190,93 @@ describe('on it', () => {
     ]);
   });
 
+  it('names an owed table first, while Queue keeps Up next on its order', () => {
+    const s = fresh();
+    Object.assign(s.places['Table 8'] ?? {}, { owed: 1, owedAt: '20:40' });
+    expect(onIt(s, 'B')[1]?.line).toBe('Next: Table 8');
+    expect(tagsFor(s, 'B', 'Table 8').map((t) => t.label)).toEqual(['Owed · goes first']);
+    expect(tagsFor(s, 'B', 'Table 6')[0]?.label).toBe('Up next');
+  });
+
   it('says when nobody is on the section', () => {
     expect(onIt(fresh(), 'C')).toEqual([
       { name: 'Nobody on Section C', initials: '–', line: 'Put someone on it from Team' },
     ]);
+  });
+});
+
+describe('before Start service', () => {
+  it('has nothing to serve, so nothing is up next', () => {
+    const s = seed('beforeStart');
+    const a = s.queues.A;
+    expect(a.map((n) => tagsFor(s, 'A', n))).toEqual(a.map(() => []));
+    const p = s.places['Table 2'];
+    expect(p == null ? '' : placeLine(p).replaceAll('\u00A0', ' ')).toBe('0 of 0 served');
+    expect(onIt(s, 'A').map((o) => o.line)).toEqual(onIt(s, 'A').map(() => 'Nobody left to serve'));
+    expect(Object.values(s.places).filter((x) => x.flag !== '')).toEqual([]);
+  });
+});
+
+describe('a guest waiting for a choice', () => {
+  const at = (s: ReturnType<typeof seed>, name: string) => {
+    const p = s.places[name];
+    if (p == null) throw new Error(`No place ${name}`);
+    return p;
+  };
+  const line = (s: ReturnType<typeof seed>, name: string): string =>
+    placeLine(at(s, name)).replaceAll('\u00A0', ' ');
+  const sum = (p: ReturnType<typeof at>): number =>
+    p.served + p.choice + p.toServe + p.onTray + p.kitchen;
+
+  it('comes straight after served, one or two, and never at 0', () => {
+    const s = seed('choice');
+    expect(line(s, 'Table 5')).toBe('0 of 8 served · 1 waiting for a choice · 7 to serve');
+    expect(line(s, 'Seats 1 to 10')).toBe(
+      '0 of 10 served · 2 waiting for a choice · 5 to serve · 3 waiting on the kitchen',
+    );
+    expect(line(s, 'Row C')).toBe('0 of 10 served · 1 waiting for a choice · 9 to serve');
+    expect(line(fresh(), 'Table 5')).toBe('0 of 8 served · 8 to serve');
+  });
+
+  it('counts a guest from a started tray once, and the line adds up to due', () => {
+    const s = seed('choice');
+    expect(line(s, 'Table 4')).toBe(
+      '3 of 8 served · 1 waiting for a choice · 2 on a tray · 2 waiting on the kitchen',
+    );
+    for (const p of Object.values(s.places)) if (p.owed === 0) expect(sum(p)).toBe(p.total);
+  });
+
+  it('holds an owed run-out plate out of owed', () => {
+    const s = seed('choiceOwed');
+    expect(line(s, 'Table 10')).toBe('2 of 6 served · 1 waiting for a choice · 3 to serve');
+    expect(tagsFor(s, 'A', 'Table 10').map((t) => t.kind)).not.toContain('owed');
+    expect(at(s, 'Table 10').owedAt).toBe('20:31');
+  });
+
+  it('keeps the tag for a table with another owed plate, and counts that plate', () => {
+    const s = seed('choiceOwed');
+    expect(line(s, 'Row C')).toBe('2 of 10 served · 1 waiting for a choice · 6 to serve · 1 owed');
+    expect(tagsFor(s, 'A', 'Row C').map((t) => t.kind)).toContain('owed');
+    expect(waiterNext(s)).toEqual({ place: 'Row C', section: 'A', owed: true });
+  });
+
+  it('brings the tag back once chosen, owed from when it was first owed', () => {
+    const s = seed('choiceOwedMade');
+    expect(line(s, 'Table 10')).toBe('2 of 6 served · 3 to serve · 1 owed');
+    expect(tagsFor(s, 'A', 'Table 10').map((t) => t.kind)).toContain('owed');
+    expect(waiterNext(s)).toEqual({ place: 'Table 10', section: 'A', owed: true });
+  });
+
+  it('moves a guest to to serve, or to the kitchen when the replacement is Preparing', () => {
+    const s = seed('choiceMade');
+    expect(line(s, 'Table 5')).toBe('0 of 8 served · 8 to serve');
+    expect(line(s, 'Seats 1 to 10')).toBe('0 of 10 served · 5 to serve · 5 waiting on the kitchen');
+  });
+
+  it('wraps only between counts, the dot ending the line it follows', () => {
+    const l = placeLine(at(seed('choice'), 'Table 4'));
+    const pieces = l.split(' ');
+    expect(pieces).toHaveLength(4);
+    for (const piece of pieces.slice(0, -1)) expect(piece.endsWith('\u00A0·')).toBe(true);
   });
 });
