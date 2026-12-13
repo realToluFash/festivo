@@ -138,6 +138,28 @@ describe('Send reminder from the bar (sc-3981)', () => {
     },
   );
 
+  it.each([
+    [
+      'fr',
+      '3 invités qui ont déjà répondu ont été écartés. 2 invités qui n’ont jamais reçu d’invitation ont été écartés.',
+      'Modifier',
+    ],
+    [
+      'pt',
+      '3 convidados que já responderam ficaram de fora. 2 convidados que nunca receberam um convite ficaram de fora.',
+      'Alterar',
+    ],
+  ])('says who was left out, and Change, in ?locale=%s', SLOW, async (locale, words, change) => {
+    await at(`/demo/guests/many?state=remindBoth&locale=${locale}`);
+    await newMessage();
+
+    await screen.findByText(words, {}, WAIT);
+    const line = document.querySelector('.mgc-left-line');
+
+    expect(line?.getAttribute('lang')).toBe(locale);
+    expect(line?.querySelector('button')?.textContent).toBe(change);
+  });
+
   it('shows no line when nobody was left out', SLOW, async () => {
     await at('/demo/guests/many?state=remindAll');
     await newMessage();
