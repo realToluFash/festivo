@@ -182,3 +182,40 @@ class Plan(unittest.TestCase):
         self.assertIn("qa-env.mjs --tester lan serve", said)
         self.assertIn("\nQA claim: @tester-one\nPLAN\n", said)
         self.assertNotIn("\\n", said)
+
+
+class HeldBuild(unittest.TestCase):
+    def render(self, role, branch):
+        from soirely_queue import store
+        db = store.connect(":memory:")
+        store.put_story(db, {"id": 9, "state": "In Progress", "labels": ["dev1"]})
+        row = {"id": 5, "kind": "held", "story_id": 9, "pr": None,
+               "reason": "sc-9 is In Progress under your claim with no pull request"}
+        p = Lines(role)
+        with mock.patch.object(payloads, "story_for"), \
+                mock.patch.object(payloads, "story_branch", return_value=branch):
+            payloads.render(p, db, row, None)
+        return " ".join(p.lines)
+
+    def test_a_builder_is_told_it_is_in_progress_with_no_pr_and_the_branch(self):
+        said = self.render("dev", "dev1/sc-9/x")
+        self.assertIn("sc-9 is In Progress under your claim with no pull request", said)
+        self.assertIn("Its branch: dev1/sc-9/x.", said)
+        self.assertNotIn("no report followed", said)
+
+    def test_without_a_branch_it_says_none_is_on_origin(self):
+        self.assertIn("No branch of it is on origin.", self.render("dev", None))
+
+
+class StoryBranch(unittest.TestCase):
+    def branch(self, out):
+        with mock.patch.object(payloads.subprocess, "run") as run:
+            run.return_value.stdout = out
+            return payloads.story_branch(9)
+
+    def test_the_build_branch_is_named_before_a_ux_demo_branch(self):
+        self.assertEqual(self.branch("origin/ux/sc-9/demo origin/dev1/sc-9/x"), "dev1/sc-9/x")
+
+    def test_a_ux_branch_alone_is_still_named_and_none_gives_none(self):
+        self.assertEqual(self.branch("origin/ux/sc-9/demo"), "ux/sc-9/demo")
+        self.assertIsNone(self.branch(""))

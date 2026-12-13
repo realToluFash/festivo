@@ -393,6 +393,10 @@ def held_builds(stories, prs, moves, now, ios=None):
         role = R.builder_of(story["labels"])
         if not R.can_take(role, story, has_ios):
             continue
+        moved = T.epoch(story.get("moved_at"))
+        if moves.get((story["id"], story["state"], story["moved_at"])) != role \
+                and moved is not None and 0 <= now - moved < DAY:
+            continue
         items.append(_item(
             f"{role}:held:sc-{story['id']}:{story['moved_at']}:{int(now // DAY)}", role, [role],
             "held", f"sc-{story['id']} is In Progress under your claim with no pull request",

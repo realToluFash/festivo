@@ -596,6 +596,18 @@ class HeldBuilds(unittest.TestCase):
     def test_a_move_ends_it(self):
         self.assertEqual(self.held([story(state="In Review")]), [])
 
+    def test_the_day_the_owner_moved_it_the_queue_item_wakes_the_builder_not_this(self):
+        s = story(state="In Progress", moved_at="2026-10-18T10:00:00Z")
+        moved = work.T.epoch(s["moved_at"])
+        self.assertEqual(self.held([s], now=moved + 60), [])
+        self.assertEqual(len(self.held([s], now=moved + work.DAY)), 1)
+
+    def test_the_day_the_builder_moved_it_itself_this_wakes_it(self):
+        s = story(state="In Progress", moved_at="2026-10-18T10:00:00Z")
+        moved = work.T.epoch(s["moved_at"])
+        self.assertEqual(len(self.held([s], moves={(1, "In Progress", s["moved_at"]): "dev"},
+                                       now=moved + 60)), 1)
+
     def test_a_story_the_role_cannot_take_makes_none(self):
         s = story(state="In Progress")
         with mock.patch.object(roles, "can_take", return_value=False):

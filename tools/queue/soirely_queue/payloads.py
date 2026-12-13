@@ -42,7 +42,8 @@ def story_branch(story_id):
                              capture_output=True, text=True, timeout=10).stdout.split()
     except (OSError, subprocess.SubprocessError):
         return None
-    return out[0].removeprefix("origin/") if out else None
+    names = [name.removeprefix("origin/") for name in out]
+    return next((name for name in names if not name.startswith("ux/")), names[0] if names else None)
 
 
 def story_for(p, db, story, kind_role):
