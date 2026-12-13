@@ -13,6 +13,8 @@ import {
   confirmWords,
   draftLine,
   entryLine,
+  invitedGuest,
+  invitedPlan,
   keepOn,
   nextLine,
   paidCredits,
@@ -331,6 +333,24 @@ describe('Reminders to answer’s own figure (sc-5937), as the web’s', () => {
 
     expect(remindersCredits(coming, cardAbout(coming))).toBe(268 - 2 * 124);
     expect(rowOf(seed('noReplyBy'), 'reminders').credits).toBe('About 2 credits');
+  });
+
+  it('counts an invitee texted in a country with no WhatsApp rate, at its SMS rate', () => {
+    const clock = new Date(`${live.plan.today}T09:00:00Z`);
+    const one = (country: string, by: 'sms' | 'whatsApp') => {
+      const plan = invitedPlan(
+        clock,
+        live.plan.eventDay,
+        live.plan.replyBy,
+        invitedGuest(0, 'Lupe', country, by),
+      );
+
+      return remindersCredits(plan, cardAbout(plan));
+    };
+
+    expect(one('US', 'sms')).toBeGreaterThan(0);
+    expect(one('MX', 'sms')).toBe((one('US', 'sms') / 2) * 29);
+    expect(invitedGuest(0, 'Lupe', 'MX', 'whatsApp')).toEqual([]);
   });
 
   it('counts a text sent once once: under Before you come while it and its texts are on, under Reminders to answer otherwise', () => {

@@ -1,6 +1,6 @@
 /** The Messages page's Automatic messages card (sc-3974, sc-4329's row): its rules and samples, shared word for word by the web's and the app's demos. */
 
-import { LINK_CHARS, PART_CREDITS, plain, smsParts } from '../events/MakeLive.ts';
+import { LINK_CHARS, PART_CREDITS, type PartCountry, plain, smsParts } from '../events/MakeLive.ts';
 
 export const AUTO_STATES = [
   'live',
@@ -64,7 +64,7 @@ export const WHATSAPP_CREDITS = { US: 1, GB: 5, FR: 5, ES: 4, PT: 3, BR: 2, NG: 
 
 export type Country = keyof typeof WHATSAPP_CREDITS;
 
-export type Phone = { country: Country; by: 'sms' | 'whatsApp' };
+export type Phone = { by: 'sms'; country: PartCountry } | { by: 'whatsApp'; country: Country };
 
 export type Guest = {
   id: number;
@@ -334,12 +334,7 @@ export function goneLine(plan: Plan, paid: boolean): string | null {
 
 /** The SMS a guest gets, as rendered: the date always stated, never "tomorrow" (sc-4329, Decided, 21 Oct), with no weekday (epic 36, Decided, 30 Nov). */
 export function beforeSms(plan: Plan): string {
-  const date = new Intl.DateTimeFormat('en-US', {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-    timeZone: 'UTC',
-  }).format(new Date(`${plan.eventDay}T00:00:00Z`));
+  const date = smsDateOf(new Date(`${plan.eventDay}T00:00:00Z`));
 
   return fill(AW.sms, {
     hosts: plain(HOSTS),
@@ -440,18 +435,22 @@ export function invitedGuest(
   country: string | undefined,
   by: Phone['by'],
 ): Guest[] {
-  if (country == null || !(country in WHATSAPP_CREDITS)) return [];
+  const phone = ratedPhone(country, by);
+  if (phone == null) return [];
 
-  return [
-    {
-      id: at + 1,
-      answer: 'none',
-      namesOwed: false,
-      mealsOwed: false,
-      greeting,
-      phone: { country: country as Country, by },
-    },
-  ];
+  return [{ id: at + 1, answer: 'none', namesOwed: false, mealsOwed: false, greeting, phone }];
+}
+
+/** A number with a rate for the channel that reaches it: an SMS guest in a country with no WhatsApp rate is still texted, and counted. */
+function ratedPhone(country: string | undefined, by: Phone['by']): Phone | null {
+  if (by === 'whatsApp')
+    return country != null && country in WHATSAPP_CREDITS
+      ? { by, country: country as Country }
+      : null;
+
+  return country != null && country in PART_CREDITS
+    ? { by, country: country as PartCountry }
+    : null;
 }
 
 /** The line under Make live's and an invitation's credit lines (sc-5937): left out at 0 or with Reminders to answer off. */
