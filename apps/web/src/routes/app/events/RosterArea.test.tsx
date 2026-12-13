@@ -1478,6 +1478,7 @@ describe('Shift notices and the reminder on the Roster (sc-4333)', () => {
     unreachable: 1,
     sent: null,
     concluded: null,
+    clockOutTexts: 0,
   };
   const roster = (staff: unknown[]) => () =>
     json({ staff, jobs: [], shifts: [], stations: NO_STATIONS, rules: null });
@@ -1605,7 +1606,9 @@ describe('Shift notices and the reminder on the Roster (sc-4333)', () => {
     expect(screen.getByText('1 person can’t be reached.')).toBeDefined();
 
     fireEvent.click(
-      screen.getByRole('switch', { name: 'Remind each person the day before their shift' }),
+      screen.getByRole('switch', {
+        name: 'Remind each person the day before their shift, and at the end of it if they are still clocked in',
+      }),
     );
     expect((await screen.findByRole('alert')).textContent).toBe(
       'Couldn’t save. The reminder is still on.',
@@ -1677,6 +1680,7 @@ describe('Shift notices by text on the Roster (sc-96965)', () => {
     sent: null,
     concluded: null,
     texts: { count: 2, credits: 124, short: 0 },
+    clockOutTexts: 0,
   };
   const roster = (staff: unknown[]) => () =>
     json({ staff, jobs: [], shifts: [], stations: NO_STATIONS, rules: null });
@@ -1780,6 +1784,50 @@ describe('Shift notices by text on the Roster (sc-96965)', () => {
     await waitFor(() =>
       expect(sent.map((one) => one.line)).toContain('POST /api/orgs/org_1/credit-asks'),
     );
+  });
+
+  it('says the end-of-shift reminder rides on the switch, and counts its texts under the shortfall, never once Finished (sc-12923)', async () => {
+    signedIn();
+    await onRoster({
+      'GET /api/events/ev_1/staff': roster([entry('st_1', 'Amaka Eze', { ...text })]),
+      'GET /api/events/ev_1/staff/reminder': () =>
+        json({ ...REMINDER, texts: { count: 2, credits: 62, short: 1 }, clockOutTexts: 3 }),
+    });
+
+    const ceiling = await screen.findByText(
+      'Up to 3 reminders by text or WhatsApp at the end of shifts, only to people still clocked in.',
+    );
+    const shortfall = screen.getByText(/not enough credits/);
+    expect(
+      shortfall.compareDocumentPosition(ceiling) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      screen.getByText(
+        /Anyone still clocked in 15 minutes after their shift ends is also reminded once to clock out/,
+      ),
+    ).toBeDefined();
+    expect(
+      screen.getByRole('switch', {
+        name: 'Remind each person the day before their shift, and at the end of it if they are still clocked in',
+      }),
+    ).toBeDefined();
+  });
+
+  it('leaves out the end-of-shift lines once the event is Finished (sc-12923)', async () => {
+    signedIn();
+    await onRoster(
+      {
+        'GET /api/events/ev_1/staff': roster([entry('st_1', 'Amaka Eze', { ...text })]),
+        'GET /api/events/ev_1/staff/reminder': () =>
+          json({ ...REMINDER, next: null, concluded: 'ended', clockOutTexts: 3 }),
+      },
+      OWNER_PERMISSIONS,
+      'finished',
+    );
+
+    expect(await screen.findByText('No reminder will be sent: the event has ended.')).toBeDefined();
+    expect(screen.queryByText(/reminders? by text or WhatsApp at the end of/)).toBeNull();
+    expect(screen.queryByText(/Anyone still clocked in/)).toBeNull();
   });
 
   it('shows no footnote once the event is Finished', async () => {
