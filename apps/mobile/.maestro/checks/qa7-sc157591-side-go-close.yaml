@@ -1,4 +1,4 @@
-# sc-157591: on its side, open ${T}'s panel from the go, Close, turn upright and back: no card, nothing docked. Vars: METRO_URL, EV, T.
+# sc-157591: on its side, open the first Go to table's panel, Close, turn upright and back: no card, nothing docked; then reopen ${T}'s panel from its tile. Vars: METRO_URL, EV, T.
 appId: host.exp.Exponent
 ---
 - setOrientation: LANDSCAPE_LEFT

@@ -1,4 +1,4 @@
-# sc-157591: on its side, open ${T}'s panel from the row, Close, turn upright and back: no card, nothing docked. Vars: METRO_URL, EV, T.
+# sc-157591: on its side, open ${T}'s panel from its row in List, Close, turn upright and back: no card, nothing docked. Vars: METRO_URL, EV, T.
 appId: host.exp.Exponent
 ---
 - setOrientation: LANDSCAPE_LEFT

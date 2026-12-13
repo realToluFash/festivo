@@ -1,4 +1,4 @@
-# sc-157591: upright, open ${T}'s panel from the tile, close it with dim, turn to its side and back: no panel either way. Vars: METRO_URL, EV, T.
+# sc-157591: upright, open ${T}'s panel from its tile, close it with a tap on the dimmed page, turn to its side and back: no panel either way. Vars: METRO_URL, EV, T.
 appId: host.exp.Exponent
 ---
 - setOrientation: PORTRAIT
