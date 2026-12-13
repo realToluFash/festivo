@@ -34,6 +34,8 @@ final readonly class ReferencePlacement
 
     private const float CLEAR = 0.3;
 
+    private const int RETRIES = 8;
+
     /**
      * @param list<PlanItem>        $items
      * @param array<string, string> $refs
@@ -75,6 +77,30 @@ final readonly class ReferencePlacement
         $px = $this->refSize($fit);
         $inside = $this->onTops($fit, $px, $this->within);
         $parts = $this->partsOf($fit);
+        $order = $this->outsideIn($fit, $parts, $inside);
+        $first = [];
+        foreach (Vec\range(0, self::RETRIES) as $attempt) {
+            [$placed, $squeezed] = $this->offTops($fit, $chips, $misses, $px, $inside, $parts, [...Vec\values($first), ...Vec\filter($order, static fn (PlanItem $item): bool => !isset($first[$item->id]))]);
+            $missed = Iter\search($placed, static fn (Ref $ref): bool => !$ref->fits);
+            if (null === $missed || !$squeezed || self::RETRIES === $attempt) {
+                return [...$inside, ...$placed];
+            }
+            $first[$missed->id] = Iter\search($order, static fn (PlanItem $item): bool => $item->id === $missed->id) ?? throw new \LogicException($missed->id);
+        }
+
+        return $inside;
+    }
+
+    /**
+     * @param list<Chip>     $chips
+     * @param list<Ref>      $inside
+     * @param list<Part>     $parts
+     * @param list<PlanItem> $order
+     *
+     * @return array{list<Ref>, bool} and whether the last that missed would have found a spot 1 pt from the other references
+     */
+    private function offTops(Frame $fit, array $chips, int $misses, float $px, array $inside, array $parts, array $order): array
+    {
         $lines = new ReferenceLines($parts);
         /** @var Grid<Box> $taken */
         $taken = new Grid();
@@ -108,18 +134,19 @@ final readonly class ReferencePlacement
         $sheet = new Box(Sheet::PRINTABLE, $this->top, $fit->right(), $foot);
         $within = $this->within ?? $sheet;
         $bounds = new Box(Math\maxva($within->x0, $sheet->x0), Math\maxva($within->y0, $sheet->y0), Math\minva($within->x1, $sheet->x1), Math\minva($within->y1, $sheet->y1));
-        $free = static function (Box $box) use ($furniture, $taken, $drawn, $marks, $px): bool {
+        $clear = static function (Box $box) use ($furniture, $taken, $drawn): bool {
             $wide = $box->grown(1.0);
 
             return null === $furniture->first($wide, static fn (Solid $solid): bool => $solid->hits($wide))
                 && null === $taken->first($wide, $wide->crosses(...))
-                && null === $marks->first($box->grown($px / 2), static fn (Box $other): bool => self::tooNear($box, $other, $px))
                 && null === $drawn->first($wide, static fn (Segment $segment): bool => $segment->cuts($wide));
         };
+        $free = static fn (Box $box): bool => $clear($box) && null === $marks->first($box->grown($px / 2), static fn (Box $other): bool => self::tooNear($box, $other, $px));
+        $squeezed = false;
 
         $placed = [];
         $missed = 0;
-        foreach ($this->outsideIn($fit, $parts, $inside) as $item) {
+        foreach ($order as $item) {
             $this->deadline?->check();
             $text = $this->refs[$item->id] ?? '';
             $dot = $this->dotOf($item, $fit);
@@ -128,6 +155,7 @@ final readonly class ReferencePlacement
             $leader = $route[1] ?? [new Point($box->x0, $box->y0), $dot];
             $placed[] = new Ref($item->id, $text, $px, $box, false, null !== $route, $leader);
             if (null === $route) {
+                $squeezed = null !== $lines->route($dot, InstrumentSans::width($text, $px), $px * self::CAP, $item->id, $bounds, $clear);
                 if (++$missed > $misses) {
                     break;
                 }
@@ -141,7 +169,7 @@ final readonly class ReferencePlacement
             }
         }
 
-        return [...$inside, ...$placed];
+        return [$placed, $squeezed];
     }
 
     /** @return list<Box> on the paper, what a feature's name keeps off on a keyed sheet: every reference on its top, and round every dot a line will end on */
