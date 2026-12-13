@@ -441,7 +441,6 @@ export function invitedGuest(
   return [{ id: at + 1, answer: 'none', namesOwed: false, mealsOwed: false, greeting, phone }];
 }
 
-/** A number with a rate for the channel that reaches it: an SMS guest in a country with no WhatsApp rate is still texted, and counted. */
 function ratedPhone(country: string | undefined, by: Phone['by']): Phone | null {
   if (by === 'whatsApp')
     return country != null && country in WHATSAPP_CREDITS
