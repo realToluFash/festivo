@@ -781,7 +781,6 @@ describe('the Budget while others change it (sc-85)', () => {
       realtimeTopic('EventHeadcount', 'ev_1'),
       realtimeTopic('EventQuotes', 'ev_1'),
       realtimeTopic('EventCheckIn', 'ev_1'),
-      realtimeTopic('EventMenu', 'ev_1'),
     ]);
 
     return one;
@@ -1037,6 +1036,156 @@ describe('the Budget while others change it (sc-85)', () => {
         asked,
       ),
     );
+  });
+});
+
+const MENU_LINE = costed(
+  'menu',
+  'Wedding menu',
+  { basis: 'from_menu', quantity: { count: 2, source: 'accepted', reason: null } },
+  '116.67',
+);
+
+const MENU = {
+  hasMenu: true,
+  confirmed: '116.67',
+  potential: '116.67',
+  answered: 1,
+  room: 2,
+  courses: [
+    {
+      id: 'main',
+      name: 'Main',
+      average: '48.33',
+      missing: [],
+      noneForEveryone: false,
+      rows: [
+        {
+          id: 'jollof',
+          kind: 'dish',
+          name: 'Jollof rice',
+          dish: null,
+          dishId: 'jollof',
+          guests: 1,
+          cost: null,
+          subtotal: null,
+        },
+      ],
+      kitchen: { guests: 0, subtotal: '0.00' },
+      skipped: 0,
+      notChosen: { guests: 1, subtotal: '48.33' },
+      needsHost: { guests: 0, subtotal: '0.00' },
+      menuChanged: { guests: 0, subtotal: '0.00' },
+      notNamed: { guests: 0, subtotal: '0.00' },
+      subtotal: '48.33',
+    },
+  ],
+  atAverage: { notChosen: 1, needsHost: 0, menuChanged: 0, notNamed: 0 },
+  notCounted: {
+    dishes: [{ id: 'jollof', name: 'Jollof rice', dishId: 'jollof', guests: 1 }],
+    courses: [],
+    waiting: 0,
+  },
+};
+
+describe('the From the menu line (sc-163895)', () => {
+  it('opens from its name with no Save, and Cancel puts focus back on the name', async () => {
+    signedIn();
+    serve({
+      'GET /api/events/ev_1/budget': () => json(budget({ lines: [DINNER, MENU_LINE], menu: MENU })),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Wedding menu' }));
+    const opened = screen.getByRole('group', { name: 'Wedding menu' });
+
+    expect(
+      within(opened).getByText('Its cost comes from the menu, so it takes no rate here.'),
+    ).toBeTruthy();
+    expect(within(opened).queryByRole('button', { name: 'Save' })).toBeNull();
+    fireEvent.click(within(opened).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Wedding menu' })),
+    );
+  });
+
+  it('offers Set its cost on an unpriced dish only with menu.manage', async () => {
+    signedIn();
+    serve({
+      'GET /api/events/ev_1/budget': () => json(budget({ lines: [DINNER, MENU_LINE], menu: MENU })),
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'How it is costed' }));
+    expect(screen.getByRole('link', { name: 'Set its cost' })).toBeTruthy();
+  });
+
+  it('hides Set its cost without menu.manage', async () => {
+    signedIn();
+    serve(
+      {
+        'GET /api/events/ev_1/budget': () =>
+          json(budget({ lines: [DINNER, MENU_LINE], menu: MENU })),
+      },
+      { permissions: OWNER_PERMISSIONS.filter((one) => one !== 'menu.manage') },
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'How it is costed' }));
+
+    expect(screen.getByText(/No cost yet/u)).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Set its cost' })).toBeNull();
+  });
+
+  it('turns From the menu off in Add a cost once the budget has one', async () => {
+    signedIn();
+    serve({
+      'GET /api/events/ev_1/budget': () => json(budget({ lines: [DINNER, MENU_LINE], menu: MENU })),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Add a cost' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Add a cost' });
+    const radio = within(dialog).getByRole('radio', { name: /From the menu/u });
+
+    expect((radio as HTMLInputElement).disabled).toBe(true);
+    expect(within(dialog).getByText(/Already on the budget as Wedding menu\./u)).toBeTruthy();
+  });
+
+  it('fills Category with Catering only while it is blank', async () => {
+    signedIn();
+    serve({ 'GET /api/events/ev_1/budget': () => json(budget({ menu: MENU })) });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Add a cost' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Add a cost' });
+    const category = within(dialog).getByRole('combobox', { name: 'Category' });
+    fireEvent.click(within(dialog).getByRole('radio', { name: /From the menu/u }));
+    expect((category as HTMLSelectElement).value).toBe('catering');
+
+    fireEvent.change(category, { target: { value: 'other' } });
+    fireEvent.click(within(dialog).getByRole('radio', { name: /Per head/u }));
+    fireEvent.click(within(dialog).getByRole('radio', { name: /From the menu/u }));
+    expect((category as HTMLSelectElement).value).toBe('other');
+  });
+
+  it('says a menu line past its Undo is not back in its own words', async () => {
+    signedIn();
+    let lines = [DINNER, MENU_LINE];
+    serve({
+      'GET /api/events/ev_1/budget': () => json(budget({ lines, menu: MENU })),
+      'DELETE /api/events/ev_1/budget/lines/menu': () => {
+        lines = [DINNER];
+        return new Response(null, { status: 204 });
+      },
+      'DELETE /api/events/ev_1/budget/lines/menu/removal': () =>
+        problem(422, 'validation_failed', [
+          { propertyPath: 'basis', message: 'The budget already has a cost from the menu.' },
+        ]),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Wedding menu' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+
+    expect(
+      await screen.findByText('Not put back. The budget already has a cost from the menu.', {
+        selector: '.bt-undo-words',
+      }),
+    ).toBeTruthy();
   });
 });
 
