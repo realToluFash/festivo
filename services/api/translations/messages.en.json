@@ -463,6 +463,7 @@
     "assistant.left_out.already_in_budget": "it is already in the budget",
     "assistant.left_out.already_in_draft": "it is already in this draft",
     "assistant.left_out.staff_rates": "staff hours are costed from Staff rates",
+    "assistant.left_out.from_menu": "a From the menu line is costed from each guest’s pick on the menu",
     "assistant.drafted_on_web": "Budgets are drafted on the web.",
     "budget.changed_since_draft": "The budget changed after this was drafted.",
     "assistant.left_out.seating.over_capacity": "the table does not have enough free seats for their party",

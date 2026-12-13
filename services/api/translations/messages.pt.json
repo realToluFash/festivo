@@ -463,6 +463,7 @@
     "assistant.left_out.already_in_budget": "já está no orçamento",
     "assistant.left_out.already_in_draft": "já está neste rascunho",
     "assistant.left_out.staff_rates": "as horas da equipa são calculadas em «Tarifas da equipa»",
+    "assistant.left_out.from_menu": "a From the menu line is costed from each guest’s pick on the menu",
     "assistant.drafted_on_web": "Os orçamentos são redigidos na web.",
     "budget.changed_since_draft": "O orçamento mudou depois de esta proposta ter sido redigida.",
     "assistant.left_out.seating.over_capacity": "a mesa não tem lugares livres suficientes para o grupo",
