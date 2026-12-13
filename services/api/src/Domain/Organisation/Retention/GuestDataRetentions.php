@@ -77,6 +77,12 @@ final readonly class GuestDataRetentions implements EnterpriseSettingInterface
             || [] !== $this->guestDataHoldRepository->findIn($organisation);
     }
 
+    /** Its plan already erases its guests at the fixed period, so there is nothing to lift. */
+    public function canBeOverridden(Organisation $organisation): bool
+    {
+        return !$this->hasFixedPeriod($organisation);
+    }
+
     public function unlocked(Organisation $organisation): bool
     {
         return $this->entitlements->of($organisation->getId())->unlocks(PlanFeature::GuestDataDeletion);
