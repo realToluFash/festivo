@@ -318,8 +318,15 @@ final class TrialTest extends ApiTestCase
         self::assertSame([], $this->mails('mail.plan_downgraded'));
         $plan = $this->as($this->owner, 'GET', $this->orgPath() . '/billing/plan');
         self::assertSame([false, true, true, false], [$plan['trial'], $plan['onContract'], $plan['awaitsTerm'], $plan['selfServe']]);
-        $this->as($this->owner, 'POST', $this->orgPath() . '/billing/checkout', ['plan' => 'enterprise', 'interval' => 'month']);
-        self::assertSame(409, $this->statusCode(), 'no card purchase while the term is to come');
+        foreach ([
+            ['POST', '/billing/checkout', ['plan' => 'enterprise', 'interval' => 'month']],
+            ['PUT', '/billing/scheduled-change', ['plan' => 'free']],
+            ['POST', '/billing/yearly', null],
+        ] as [$method, $path, $body]) {
+            $refused = $this->as($this->owner, $method, $this->orgPath() . $path, $body);
+            self::assertSame([409, ErrorCode::PlanChangeUnavailable->type()], [$this->statusCode(), $refused['type'] ?? null], $path . ' while the term is to come');
+        }
+        self::assertSame([Plan::Enterprise, null], [$this->subscription()->getPlan(), $this->subscription()->getScheduledPlan()], 'nothing changed');
 
         self::mockTime(new DateTimeImmutable('2027-01-15T00:00:00Z'));
         $contract = self::em()->getRepository(Contract::class)->findOneBy([]) ?? self::fail('The contract is not saved.');
