@@ -463,7 +463,7 @@
     "assistant.left_out.already_in_budget": "il figure déjà au budget",
     "assistant.left_out.already_in_draft": "il figure déjà dans ce brouillon",
     "assistant.left_out.staff_rates": "les heures du personnel se calculent dans « Tarifs du personnel »",
-    "assistant.left_out.from_menu": "a From the menu line is costed from each guest’s pick on the menu",
+    "assistant.left_out.from_menu": "une ligne « D’après le menu » se calcule selon le choix de chaque invité au menu",
     "assistant.drafted_on_web": "Les budgets se rédigent sur le web.",
     "budget.changed_since_draft": "Le budget a changé depuis la rédaction de cette proposition.",
     "assistant.left_out.seating.over_capacity": "la table n’a pas assez de places libres pour le groupe",
