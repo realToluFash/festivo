@@ -153,6 +153,7 @@ import {
   noteTooLong,
   refusalsOf,
   unsent,
+  withCounting,
   writesToNotReplied,
 } from './messagesArea.ts';
 import { opensMessage } from './makeLiveOffer.ts';
@@ -651,7 +652,13 @@ export function MessagesArea({
             ? 'held'
             : null;
   const conversations =
-    list.kind === 'loaded' ? conversationsOf(list.messages.filter((one) => !gone.has(one.id))) : [];
+    list.kind === 'loaded'
+      ? conversationsOf(
+          withCounting(list.messages, pane.kind === 'message' ? pane.known : undefined).filter(
+            (one) => !gone.has(one.id),
+          ),
+        )
+      : [];
   const nothing =
     list.kind === 'loaded' && list.messages.length === 0 && list.automatic.length === 0;
   const draft =

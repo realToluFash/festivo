@@ -1,5 +1,10 @@
-import type { AutomaticSendRow, GuestMessageState } from '@soirely/api-client';
-import { type Who, overLimits } from '@soirely/domain';
+import type {
+  AutomaticSendRow,
+  GuestMessageDetails,
+  GuestMessageRow,
+  GuestMessageState,
+} from '@soirely/api-client';
+import { type Who, byGuest, overLimits } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
 export const NOT_REPLIED: Who = {
@@ -189,4 +194,15 @@ export function listSection(
   if (message.state === 'countdown' || message.sending) return 'sending';
 
   return 'done';
+}
+
+/** The list, newest first, with the message the conversation is counting down until the list's own read has it, so its row counts down with the stream however long that read waits (qa2's #166521 on sc-134137). */
+export function withCounting(
+  rows: readonly GuestMessageRow[],
+  counting: GuestMessageDetails | undefined,
+): GuestMessageRow[] {
+  if (counting == null || rows.some((row) => row.id === counting.id)) return [...rows];
+  const { message: _message, guestIds: _guestIds, deliveries, ...summary } = counting;
+
+  return [{ ...summary, deliveries: byGuest(deliveries).length }, ...rows];
 }
