@@ -224,6 +224,8 @@ import { TwoFactorBoard } from './TwoFactor.tsx';
 import { LinkCard } from './LinkCard.tsx';
 import { Unsubscribe } from './Unsubscribe.tsx';
 import { UNSUBSCRIBE_PAGES } from './unsubscribe.ts';
+import { StartFailed } from './StartFailed.tsx';
+import { START_FAILED_PAGES } from './startFailed.ts';
 import { VendorsMoved } from './Vendors.tsx';
 import { VENDORS_PAGES } from './vendors.ts';
 import { WaysInBoard } from './WaysIn.tsx';
@@ -461,6 +463,7 @@ export default function Demo() {
       <Route path="vendors" element={<VendorsMoved />} />
       <Route path="share/:scope" element={<ShareRecipient />} />
       <Route path="unsubscribe" element={<Unsubscribe />} />
+      <Route path="start-failed" element={<StartFailed />} />
       <Route path="link-card" element={<LinkCard />} />
       <Route path="guest" element={<GuestPage />} />
       <Route path="wallet-pass" element={<WalletPassPage />} />
@@ -562,6 +565,11 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
         <DemoPage id="26" title="26 · Foundation">
           <h3>Search in A · Command palette (sc-39534) · desktop</h3>
           <BoardPages pages={SEARCH_PAGES} />
+          <h3>
+            When the web cannot start: Soirely could not open, and Try again (sc-162066) · desktop,
+            phone and 320 px
+          </h3>
+          <BoardPages pages={START_FAILED_PAGES} />
         </DemoPage>
 
         <DemoPage id="31221" title="31221 · Enquiries">

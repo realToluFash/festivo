@@ -56,7 +56,7 @@ import {
   movedLine,
 } from './FloorScreen.tsx';
 import { UndoBand, useBandFoot } from './UndoBand.tsx';
-import { AskCard, AskOpen, AskingLine, useAnswer } from './AskAtTable.tsx';
+import { AskCard, AskOpen, AskingLine, Offline, useAnswer } from './AskAtTable.tsx';
 import { Glyph } from './Glyph.tsx';
 import { NextTrayInHand, type TrayStep, Waiting, Who, dishOf } from './NextTrayInHand.tsx';
 import { MOVED_UP_PATHS, QueueGlyph, TagPill } from './QueueParts.tsx';
@@ -475,14 +475,8 @@ export function NextScreen({
       <WhoLine read={read} />
       <Strip freshness={floor.freshness} />
       {moved != null && <Moved line={moved} testID="next.moved" />}
-      {refused != null && (
-        <View accessibilityRole="alert" style={styles.notice} testID="next.refused">
-          <Glyph name="wifiOff" ink={tokens.colorInk} />
-          <Text size={15} weight="semibold" style={styles.grow}>
-            {refused}
-          </Text>
-        </View>
-      )}
+      <Offline line={answering.offline} testID="next.answerOffline" />
+      <Offline line={refused} testID="next.refused" />
       <NotSent refusals={floor.notSent} read={read} onDismiss={floor.dismissNotSent} />
       {!docked && (
         <UndoLine

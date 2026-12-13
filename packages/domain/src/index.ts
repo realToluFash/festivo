@@ -7,6 +7,8 @@
  * is invisible until a catering count is wrong.
  */
 export * from './locales.ts';
+export * from './assistantAnswer.ts';
+export * from './assistantTalk.ts';
 export * from './sentenceStops.ts';
 export * from './guestName.ts';
 export * from './guestLanguage.ts';
@@ -39,6 +41,8 @@ export * from './outsideEvents.ts';
 export * from './phone.ts';
 export * from './forms.ts';
 export * from './consultations.ts';
+export * from './enquiryDraft.ts';
+export * from './enquiryEvent.ts';
 export * from './enquiryRules.ts';
 export * from './recovery.ts';
 export * from './signInMethods.ts';

@@ -126,6 +126,18 @@ describe('the room holds the panel in one place (sc-157591)', () => {
     expect(room).toMatch(/if \(openKey == null && !turned\) return;/u);
   });
 
+  it('puts the keys on the Close of a panel that went with a turn, and TalkBack on its heading', () => {
+    expect(room).toMatch(
+      /if \(to === 'panel'\) \{\s*moveScreenReaderFocus\(heading\.current\);\s*moveKeys\(tiles\.current\.get\(PANEL_CLOSE\) \?\? null\);/u,
+    );
+  });
+
+  it('gives the keys back to what opened a card closed after a turn, through the sheet', () => {
+    expect(room).toMatch(/opener=\{cardBack\}\s*keysBack\s/u);
+    expect(sheet).toMatch(/useFocusBack\(open, opener, keysBack\);/u);
+    expect(sheet).toMatch(/const back = keysBack \? moveKeysBack : moveFocusBack;/u);
+  });
+
   it('lets go of the keys after a blur unless a turn dropped them, which it puts back', () => {
     expect(room).toMatch(/if \(turned\) turnedAt\.current = Date\.now\(\);/u);
     expect(room).toMatch(
@@ -140,6 +152,6 @@ describe('the room holds the panel in one place (sc-157591)', () => {
     expect(list).toMatch(/onFocus=\{\(\) => onFocus\(table\.key\)\}/u);
     expect(room).not.toMatch(/onFocus=\{keysAt\}/u);
     expect(room.match(/onFocus=\{tileFocused\}/gu)).toHaveLength(3);
-    expect(room).toMatch(/setFocusedStop\(key\);\s*keysAt\(key\);/u);
+    expect(room).toMatch(/gate\(PLAN_END, planEndOpen\(drawnStops\(\), key\)\);\s*keysAt\(key\);/u);
   });
 });

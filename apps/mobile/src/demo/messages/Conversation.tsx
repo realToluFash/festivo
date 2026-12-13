@@ -28,6 +28,7 @@ import {
   messageName,
   noticeCostOf,
   noticeCreditsOf,
+  linesUnder,
   resultOf,
   tellNowBy,
   tellingBy,
@@ -635,12 +636,14 @@ function SentMessage({
           onCancel={talk.onCancelCountdown}
         />
       )}
-      {draft.step === 'sending' && <SendingLine soFar={result.soFar} of={result.count} />}
-      {draft.notCancelled != null && ['countdown', 'sending', 'sent'].includes(draft.step) && (
-        <NotCancelledLine line={draft.notCancelled} />
-      )}
-      {last && !follow && draft.step === 'sending' && (
-        <StatusLine text={say.queued(result.count)} />
+      {linesUnder(draft, last).map((line) =>
+        line.kind === 'sending' ? (
+          <SendingLine key={line.kind} soFar={result.soFar} of={result.count} />
+        ) : line.kind === 'queued' ? (
+          <StatusLine key={line.kind} text={line.text} />
+        ) : (
+          <NotCancelledLine key={line.kind} line={line.line} />
+        ),
       )}
       {last && draft.step === 'sent' && (
         <Receipt

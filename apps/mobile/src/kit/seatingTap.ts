@@ -17,6 +17,19 @@ export function building({
   return editable && arrangeTab && floorPlan && !picking;
 }
 
+/** The floating Add table / Add row / Add seat bar shows on the Floor plan with either tab chosen, whenever nobody is picked (Decided, 12 Dec 2026). */
+export function adding({
+  manages,
+  floorPlan,
+  picking,
+}: {
+  manages: boolean;
+  floorPlan: boolean;
+  picking: boolean;
+}): boolean {
+  return manages && floorPlan && !picking;
+}
+
 /** What a tap on a table or a chair does: with a guest picked it seats them or offers the swap, and their own chair does nothing (sc-145124); else it opens the place's sheet. */
 export function tapOutcome({
   builds,

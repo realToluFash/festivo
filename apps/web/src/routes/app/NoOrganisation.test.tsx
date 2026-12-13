@@ -392,10 +392,13 @@ describe('No organisation starts one with the walk (sc-30412)', () => {
 
     const walk = await walkToReady('Ìrè Events');
     fireEvent.click(within(walk).getByRole('button', { name: 'Create organisation' }));
-    expect(await within(walk).findByText('Soirely isn’t available in this country.')).toBeDefined();
+    const line = await within(walk).findByText('Soirely isn’t available in this country.');
     expect(
       within(walk).getByRole('heading', { level: 1, name: 'Where is it based?' }),
     ).toBeDefined();
+    const search = within(walk).getByRole('searchbox', { name: 'Search countries' });
+    expect(search.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(search.getAttribute('aria-describedby')).toBe(line.id);
   });
 
   it('shows the currency the API gives each country, a country with none as none yet', async () => {

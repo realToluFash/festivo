@@ -559,10 +559,7 @@ function Room({
           top={top}
           topRefs={[
             backRef,
-            startRef,
-            fireRef,
-            nextRef,
-            endRef,
+            ...(online ? [startRef, fireRef, nextRef, endRef] : []),
             thresholdsRef,
             ...stepRefs.values(),
             promptLaterRef,

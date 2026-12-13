@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\AI\Resource;
 
 use App\AI\Reference\NameSwap;
+use App\AI\Tool\ToolReach;
 use App\AI\Tool\ToolScope;
 use App\Enum\AssistantContext;
 use App\Enum\ErrorCode;
@@ -23,6 +24,7 @@ final readonly class ResourceReader
     public function __construct(
         private ResourceRegistry $registry,
         private TranslatorInterface $translator,
+        private ToolReach $toolReach,
     ) {
     }
 
@@ -36,10 +38,15 @@ final readonly class ResourceReader
         }
 
         $read = Dict\map($found, static fn (array $one): ResourceContent => $one[0]->read($scope, $reading, $one[1]));
+        $section = self::section(Dict\map($read, static fn (ResourceContent $content): mixed => $content->data), $names);
+
+        if ($context->saysWhatItCannotSee()) {
+            $section .= "\n\n" . self::notShown($this->withheld($scope, $context, $read));
+        }
 
         return new ReadResources(
             Vec\keys($found),
-            self::section(Dict\map($read, static fn (ResourceContent $content): mixed => $content->data), $names),
+            $section,
             Vec\map_with_key($read, fn (string $uri, ResourceContent $content): string => $this->translator->trans(
                 $content->label ?? $found[$uri][0]->declaration->lookedAt,
                 $content->parameters,
@@ -47,6 +54,32 @@ final readonly class ResourceReader
                 $locale,
             )),
         );
+    }
+
+    /**
+     * Each of the context's resources the person may not read on this event, then each field a resource read left out.
+     *
+     * @param array<string, ResourceContent> $read by URI
+     *
+     * @return list<string>
+     */
+    private function withheld(ToolScope $scope, AssistantContext $context, array $read): array
+    {
+        $eventId = $scope->eventId?->toRfc4122() ?? '';
+        $resources = Vec\filter_nulls(Vec\map($context->resourceTemplates(), function (string $template) use ($scope, $eventId): ?string {
+            $resolver = $this->registry->all()[$template] ?? null;
+
+            return null === $resolver || $this->toolReach->holdsOnScopeEvent($scope, $resolver->declaration->permission) ? null : Str\replace($template, '{eventId}', $eventId);
+        }));
+        $fields = Vec\flat_map(Vec\keys($read), static fn (string $uri): array => Vec\map($read[$uri]->withheld, static fn (string $field): string => $uri . ' ' . $field));
+
+        return [...$resources, ...$fields];
+    }
+
+    /** @param list<string> $withheld what the person's access left out, a resource or a resource and its field each */
+    public static function notShown(array $withheld): string
+    {
+        return PromptSection::NotShown->filled(['withheld' => Str\join(Vec\map([] === $withheld ? ['none'] : $withheld, static fn (string $line): string => '- ' . $line), "\n")]);
     }
 
     /** @param array<string, mixed> $data what each URI read, by URI */

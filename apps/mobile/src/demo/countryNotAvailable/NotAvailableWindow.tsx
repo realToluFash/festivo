@@ -15,6 +15,7 @@ import {
   FlatList,
   type FlatListInstance,
   KeyboardAvoidingView,
+  Platform,
   Pressable,
   StyleSheet,
   type TextInputInstance,
@@ -448,6 +449,22 @@ function Search({
         style={styles.searchInput}
         testID="createWalk.search"
       />
+      {Platform.OS !== 'ios' && value !== '' && (
+        <Pressable
+          onPress={() => {
+            onQuery('');
+            field.current?.focus();
+          }}
+          style={styles.clear}
+          accessibilityRole="button"
+          accessibilityLabel={t('switcher.clearSearch')}
+          testID="createWalk.search.clear"
+        >
+          <View style={styles.clearDot}>
+            <Glyph name="x" size={11} ink={tokens.colorInkOnDark} weight={3} />
+          </View>
+        </Pressable>
+      )}
     </View>
   );
 }
@@ -748,6 +765,20 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: tokens.colorAccent,
     paddingLeft: tokens.spaceLg - 2,
+  },
+  clear: {
+    width: tokens.sizeHit,
+    height: tokens.sizeHit,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  clearDot: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: tokens.colorInkSecondary,
   },
   searchInput: {
     flex: 1,

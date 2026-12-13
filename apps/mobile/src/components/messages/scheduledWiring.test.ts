@@ -79,8 +79,9 @@ describe('the ten seconds on the message (qa4, #129149)', () => {
       /countingDown\(one\)\s*\? \{ line: laterParts\(one\.sentAt, event\.timeZone\)\.time \}/,
     );
     expect(page).toMatch(
-      /\{\.\.\.linesOf\(shown\)\}\s*>\s*\{countingDown\(shown\) \? \(\s*<CountingOn/,
+      /const shownProgress =\s*shown == null \? null : countingDown\(shown\) \? \(\s*<CountingOn/,
     );
+    expect(page).toMatch(/\{\.\.\.linesOf\(shown\)\}\s*>\s*\{shownProgress\}/);
   });
 
   it('says Cancel put the message back on screen on a phone, not only aloud', () => {

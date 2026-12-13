@@ -8,10 +8,13 @@ import {
   conversationsOf,
   dayLineWords,
   followUpBusy,
+  formatReceiptMoment,
+  invitationGuest,
   messageDayAt,
   notSentKey,
   opensDay,
   overLimits,
+  receiptRowOf,
   rowWhen,
   sendWithoutOf,
   shortTitle,
@@ -293,6 +296,81 @@ describe('followUpBusy', () => {
     expect(busy(sent)).toBe(false);
     expect(busy({ state: 'countdown', sending: false }, 1)).toBe(false);
     expect(busy({ state: 'sent', sending: true }, 1)).toBe(false);
+  });
+});
+
+describe('receiptRowOf (sc-4328)', () => {
+  const row = (
+    state: Parameters<typeof receiptRowOf>[0]['state'],
+    reason: NotSentReason | null = null,
+    code: string | null = null,
+  ) => receiptRowOf({ state, reason, code });
+
+  it('words each state as Who it reached does, with its shape', () => {
+    expect(row('queued')).toEqual({ mark: 'sending', stateKey: 'stateQueued', why: null });
+    expect(row('delivered')).toEqual({ mark: 'delivered', stateKey: 'stateDelivered', why: null });
+    expect(row('sent')).toEqual({ mark: 'sent', stateKey: 'stateSent', why: null });
+  });
+
+  it('gives a bounce the provider’s reason and code', () => {
+    expect(row('bounced', null, '5.1.1')).toEqual({
+      mark: 'bounced',
+      stateKey: 'stateBounced',
+      why: { key: 'doesntExist', code: '5.1.1' },
+    });
+    expect(row('bounced').why).toBeNull();
+  });
+
+  it('reads Failed in Bounced’s shape with no line, and Not sent with the reason', () => {
+    expect(row('not_sent', 'failed')).toEqual({
+      mark: 'bounced',
+      stateKey: 'receipt.failed',
+      why: null,
+    });
+    expect(row('not_sent', 'unsubscribed')).toEqual({
+      mark: 'notsent',
+      stateKey: 'stateNotSent',
+      why: { key: 'unsubscribed', code: null },
+    });
+    expect(row('not_sent', 'no_address').why?.key).toBe('noEmail');
+    expect(row('not_sent', 'bouncing').why?.key).toBe('addressBouncing');
+    expect(row('not_sent', 'complained').why?.key).toBe('complained');
+    expect(row('not_sent', 'provider_blocked').why?.key).toBe('cannotEmailAddress');
+  });
+});
+
+describe('formatReceiptMoment (sc-4328)', () => {
+  it('is the day and the 24-hour time in the event’s zone', () => {
+    expect(formatReceiptMoment('2026-11-03T08:36:00Z', 'Europe/Paris', 'en-US')).toBe(
+      'Nov 3, 09:36',
+    );
+  });
+});
+
+describe('invitationGuest (sc-152467)', () => {
+  const sent = (guestId: string, state: 'sent' | 'not_sent') => ({ guestId, state });
+
+  it('is the first guest it was sent to', () => {
+    expect(
+      invitationGuest({
+        guestIds: ['g-0'],
+        deliveries: [sent('g-1', 'not_sent'), sent('g-2', 'sent'), sent('g-3', 'sent')],
+      }),
+    ).toBe('g-2');
+  });
+
+  it('is the first in its audience when it was sent to nobody', () => {
+    expect(invitationGuest({ guestIds: ['g-0'], deliveries: [sent('g-1', 'not_sent')] })).toBe(
+      'g-0',
+    );
+    expect(invitationGuest({ guestIds: [], deliveries: [sent('g-1', 'not_sent')] }, 'g-9')).toBe(
+      'g-9',
+    );
+    expect(invitationGuest({ guestIds: [], deliveries: [sent('g-1', 'not_sent')] })).toBe('g-1');
+  });
+
+  it('is nobody when it has no guest at all', () => {
+    expect(invitationGuest({ guestIds: [], deliveries: [] })).toBeNull();
   });
 });
 

@@ -223,6 +223,14 @@ import { CAPTION_FONT, captionWidth, roomCaption, useFontsArrived } from './seat
 import { CHIP_FONT } from './featureChip.ts';
 import { lengthField, lengthWords, tableSizeWords } from './seatingUnits.ts';
 import { MovedHere } from './MovedHere.tsx';
+import { AssistBanner } from './SeatAssist.tsx';
+import { withAssistSeats } from './seatAssist.ts';
+import {
+  type SeatingBridge,
+  shareBridge,
+  sharePlan,
+  useAssistantShared,
+} from './assistantShared.ts';
 import '../../../components/SettingsParts.css';
 import './seating.css';
 
@@ -575,6 +583,7 @@ export function SeatingArea({ event }: { event: OrganisationEvent }) {
   const desk = useDeskTop();
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
+  const [fromLayout, setFromLayout] = useState(false);
   const answeredAgain = useAnsweredAgain();
   /** Counted where each seating arrives, not when it renders: a held move's answer can land before a push's render (sc-122138). */
   const arrived = useRef(0);
@@ -705,7 +714,7 @@ export function SeatingArea({ event }: { event: OrganisationEvent }) {
 
   return (
     <div className="desk st">
-      {load.seating.plan != null ? (
+      {load.seating.plan != null && !fromLayout ? (
         <>
           {band(<SummaryLine numbers={numbers} />)}
           <MovedHere />
@@ -723,6 +732,7 @@ export function SeatingArea({ event }: { event: OrganisationEvent }) {
         onChosen={presence.tell}
         notes={notes}
         onNotes={setNotes}
+        onFromLayout={setFromLayout}
       />
     </div>
   );
@@ -738,6 +748,7 @@ function Plan({
   onChosen,
   notes: book,
   onNotes,
+  onFromLayout,
 }: {
   event: OrganisationEvent;
   seating: Seating;
@@ -748,6 +759,7 @@ function Plan({
   onChosen: (chosen: OwnChoice | null) => void;
   notes: SeatingNotes | null;
   onNotes: (notes: SeatingNotes) => void;
+  onFromLayout: (open: boolean) => void;
 }) {
   const { t } = useTranslation();
   /** The plan as Move everyone to… found it, drawn until its answer or the person's own next change: the live push lands first and would take its opener away before Undo is there to take focus (sc-109521). */
@@ -773,7 +785,9 @@ function Plan({
   const [outside, setOutside] = useState<Outside | null>(null);
   const [placeCanvas, size] = useCanvasSize();
   const [start, setStart] = useState({ name: '', width: '', length: '' });
-  const plan = seating.plan;
+  const fromLayout = panel?.kind === 'fromLayout';
+  const plan = fromLayout ? null : seating.plan;
+  useEffect(() => onFromLayout(fromLayout), [fromLayout, onFromLayout]);
   const system = seating.measurementSystem;
   const readOnly = !canOn(event, 'seating.manage');
   const fromOutside = outsideOn(useSession(), event.id) != null;
@@ -822,7 +836,12 @@ function Plan({
   const ownSteps = useRef(new Map<string, number>());
   const drag = useRef<Drag | null>(null);
   const dragged = useRef(false);
-  const shown = plan == null ? null : withPlacements(plan, placements);
+  const assistCard = useAssistantShared(event.id).card;
+  const assisted = useMemo(
+    () => (plan == null ? null : withAssistSeats(plan, assistCard)),
+    [plan, assistCard],
+  );
+  const shown = assisted == null ? null : withPlacements(assisted, placements);
   const overlaps = shown == null ? new Set<string>() : overlappingIds(shown);
   const where = useRef({ s: 1, ox: 0, oy: 0, snap: true });
   const [adding, setAdding] = useState(false);
@@ -1767,12 +1786,13 @@ function Plan({
         movingAll.current = false;
       });
   };
-  const undoMoves = (moves: SeatingMove[]) =>
+  const undoMoves = (moves: SeatingMove[], after?: () => void) =>
     api.undoSeating(event.id, moves).then(
       (moved) => {
         onSeating(moved.seating);
         barTakesFocus.current = false;
         undone();
+        after?.();
       },
       (error: unknown) =>
         refuseStep(
@@ -1838,6 +1858,28 @@ function Plan({
       );
     },
   };
+  const lent = useRef<SeatingBridge | null>(null);
+  useEffect(() => {
+    lent.current = {
+      take: onSeating,
+      seated: (words, moves, after) => {
+        setBar({ tone: 'undo', words, undo: () => undoMoves(moves, after) });
+        setHeard(words);
+      },
+      clear: () => setBar(null),
+    };
+  });
+  useEffect(() => {
+    shareBridge(event.id, {
+      take: (next) => lent.current?.take(next),
+      seated: (words, moves, after) => lent.current?.seated(words, moves, after),
+      clear: () => lent.current?.clear(),
+    });
+
+    return () => shareBridge(event.id, null);
+  }, [event.id]);
+  useEffect(() => sharePlan(event.id, plan), [event.id, plan]);
+  useEffect(() => () => sharePlan(event.id, null), [event.id]);
   const seatedWords = (name: string, others: number, apart: boolean, place: string) =>
     others === 0
       ? t('seating.seatedOne', { name, table: place })
@@ -2803,9 +2845,10 @@ function Plan({
               )}
             </div>
           )}
+          {seatingView === 'list' && <AssistBanner plan={assisted ?? plan} />}
           {seatingView === 'list' ? (
             <ListView
-              plan={plan}
+              plan={assisted ?? plan}
               readOnly={readOnly}
               picking={party == null ? null : peopleIn(party)}
               picked={party?.lead.id ?? null}
@@ -2823,7 +2866,7 @@ function Plan({
             />
           ) : (
             <TablesView
-              plan={plan}
+              plan={assisted ?? plan}
               section={cardSection}
               onSection={setCardSection}
               lit={(item) => chosenIds.includes(item.one.id) || shownBar?.lit === item.one.id}
@@ -4059,7 +4102,7 @@ function RoomHead({ ctx, plan }: { ctx: PlanApi; plan: SeatingPlan }) {
 
   return (
     <div className="st-block">
-      <div className="st-head">
+      <div className="st-head lay-head">
         <h2>{t('seating.room')}</h2>
         {!ctx.readOnly && (
           <span className="lay-head-acts">

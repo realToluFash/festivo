@@ -50,6 +50,7 @@ final readonly class GuestAnswers
         private ClockInterface $clock,
         private GuestInvitations $guestInvitations,
         private GuestReplyRecorder $guestReplyRecorder,
+        private ReplyReceipts $replyReceipts,
     ) {
     }
 
@@ -169,6 +170,7 @@ final readonly class GuestAnswers
 
             if ($replied || $chose) {
                 $this->guestReplyRecorder->replied($guest, $previous);
+                $this->replyReceipts->changed($guest, null !== $recorded);
             }
 
             return true;

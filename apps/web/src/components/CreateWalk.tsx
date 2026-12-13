@@ -294,7 +294,8 @@ function Panel<Made>({
   const refusalId = `${id}-refusal`;
   // Under Search countries, so the search and the line stay in view however far the list scrolls.
   const unavailable = walk.step === 2 ? notAvailableLine(walk.country, t) : null;
-  const notAvailable = unavailable == null ? null : (walk.countryRefused ?? unavailable);
+  const notAvailable = walk.step === 2 ? (walk.countryRefused ?? unavailable) : null;
+  const refusedOutright = walk.countryRefused != null && unavailable == null;
   const limited = newOrganisationLimit(walk.lifts, locale, t).body;
   const termsShown = walk.step === 3 && (walk.termsNamed ?? terms) != null;
 
@@ -374,9 +375,6 @@ function Panel<Made>({
             )}
             {walk.step === 2 && (
               <>
-                {walk.countryRefused != null && notAvailable == null && (
-                  <Refusal id={refusalId} words={walk.countryRefused} />
-                )}
                 <CountryPicker
                   countries={countries}
                   device={device}
@@ -384,16 +382,14 @@ function Panel<Made>({
                   language={language}
                   search={search}
                   list={list}
-                  refusalId={
-                    notAvailable != null
-                      ? `${id}-line`
-                      : walk.countryRefused != null
-                        ? refusalId
-                        : undefined
-                  }
+                  refusalId={notAvailable == null ? undefined : `${id}-line`}
                   line={
                     notAvailable == null ? null : (
-                      <NotAvailableLine id={`${id}-line`} line={notAvailable} announce={announce} />
+                      <NotAvailableLine
+                        id={`${id}-line`}
+                        line={notAvailable}
+                        announce={announce || refusedOutright}
+                      />
                     )
                   }
                   onQuery={(query) => setWalk((now) => ({ ...now, query }))}

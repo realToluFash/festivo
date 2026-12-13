@@ -165,6 +165,54 @@ describe('Pricing (sc-131639)', () => {
     expect(String(asked.mock.calls.at(-1)?.[0])).toContain('country=GB');
   });
 
+  it('keeps the prices and asks nothing when the country already shown is chosen (qa7 #160525)', async () => {
+    const asked = answering((country) => pricing(country));
+    open(['en-GB']);
+    await screen.findByRole('region', { name: 'Enterprise' });
+    const before = asked.mock.calls.length;
+
+    const field = screen.getByRole('combobox', { name: 'Country' });
+    fireEvent.click(field);
+    fireEvent.change(field, { target: { value: 'united k' } });
+    fireEvent.keyDown(field, { key: 'Enter' });
+    fireEvent.click(field);
+    fireEvent.click(screen.getByRole('option', { name: 'United Kingdom' }));
+
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(plan('Enterprise').textContent).toContain('£238.80 a month');
+    expect(asked.mock.calls.length).toBe(before);
+  });
+
+  it('keeps loading until the prices come when the country already shown is chosen first (qa7 #160525)', async () => {
+    let answer: (response: Response) => void = () => undefined;
+    const asked = vi.spyOn(globalThis, 'fetch').mockImplementation(
+      () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve;
+        }),
+    );
+    open(['en-GB']);
+
+    const field = screen.getByRole('combobox', { name: 'Country' });
+    fireEvent.click(field);
+    fireEvent.click(screen.getByRole('option', { name: 'United Kingdom' }));
+    expect(screen.getByRole('status').textContent).toBe('Loading the plans…');
+    expect(asked).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      answer(
+        new Response(JSON.stringify(pricing('GB')), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+    });
+
+    expect((await screen.findByRole('region', { name: 'Enterprise' })).textContent).toContain(
+      '£238.80 a month',
+    );
+  });
+
   it('says no country matches what was typed', async () => {
     answering((country) => pricing(country));
     open(['en']);

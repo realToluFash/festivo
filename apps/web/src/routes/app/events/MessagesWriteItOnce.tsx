@@ -11,6 +11,7 @@ import {
   fillMessage,
   hasTokens,
   hasTypedBraces,
+  invitationWords,
   messageSegments,
   tokenValues,
 } from '@soirely/domain';
@@ -34,7 +35,6 @@ import { useSession } from '../../../session.ts';
 import { languageName, languageNameInSentence } from '../settings/organisationDetails.ts';
 import { tokenName, tokenWord } from './messageWords.ts';
 import { insertOpensUnder, shownBox } from './insertPlacement.ts';
-import { invitationWords } from './messagesInvite.ts';
 import './messagesPreview.css';
 
 /** A message's words with each token as its chip, for a bubble and the field alike. */

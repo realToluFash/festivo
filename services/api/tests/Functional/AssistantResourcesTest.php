@@ -92,7 +92,7 @@ final class AssistantResourcesTest extends ApiTestCase
         $scope = new ToolScope($this->owner, $this->organisation->getId(), $event->getId());
 
         $resolver = self::service(ResourceRegistry::class)->all()['soirely://events/{eventId}'] ?? self::fail('no event resource');
-        $read = $resolver->read($scope, new Reading(self::service(GuestReferences::class)->open($this->owner, $this->organisation->getId(), null), readsNeedCodes: true), $resolver->match(self::uriOf($event)) ?? self::fail('the URI does not fit'))->data;
+        $read = $resolver->read($scope, new Reading(self::service(GuestReferences::class)->open($this->owner, $this->organisation->getId(), null), readsNeedCodes: true, locale: 'en'), $resolver->match(self::uriOf($event)) ?? self::fail('the URI does not fit'))->data;
         $getEvent = self::service(ToolRegistry::class)->named('get_event') ?? self::fail('no get_event');
         $called = $getEvent->call($scope->running($getEvent->declaration->permission), ['eventId' => $event->getId()->toRfc4122()]);
 

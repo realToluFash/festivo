@@ -260,8 +260,16 @@ node .qa/bin/qa-env.mjs checkout 36          # the PR under test: fetch, check o
 node .qa/bin/qa-env.mjs checkout sc-55       # or by story, when one remote branch names it
 node .qa/bin/qa-env.mjs checkout e58c423     # or a commit, such as main before a merge
 node .qa/bin/qa-env.mjs status               # what is checked out, and whether it answers
+node .qa/bin/qa-env.mjs scheduler on          # the crontab's timed jobs run on this stack; off stops them (off by default)
 node .qa/bin/qa-env.mjs account --json       # a throwaway account, on this stack
+node .qa/bin/qa-env.mjs paddle-stub          # Add credits pays in a stub of Paddle.js; keep it running (sc-135113)
 ```
+
+`paddle-stub` stands in for Paddle's checkout on the web, so a credit pack can be bought with no
+Paddle account: it points your stack's web at a stub `paddle.js`, and finishing the checkout posts
+the signed `transaction.completed` to your API, so the balance moves as it does for real. Packs
+only; a plan still goes through `paddle subscription.created …`. Ctrl-C stops it, and
+`docker compose up -d web` puts the web back as it was.
 
 The harness is `.qa/bin/qa-env.mjs`, not `scripts/`, on purpose: `checkout` moves the code
 to the commit under test, which may predate the harness. `checkout` starts the database from
@@ -382,6 +390,7 @@ qa2's. On the Mac keep one device of your own booted: shut the simulator
 node .qa/bin/qa-env.mjs android [--tablet]               # the bundler, in Expo Go, on the phone (or tablet); stops the other
 node .qa/bin/qa-env.mjs maestro sign-in --android EMAIL=… PASSWORD=…  # one flow, on whichever is running
 node .qa/bin/qa-env.mjs link 'soirely://oauth/…'          # hand a provider redirect back to Expo Go
+node .qa/bin/qa-env.mjs sandbox-return owner-a            # Android: sign the open sandbox page in as owner-a and hand the redirect to Expo Go
 node .qa/bin/qa-env.mjs release [--offline] [--tablet]   # a release build of the commit, on its first launch; for offline-from-first-launch or splash bullets
 node .qa/bin/qa-env.mjs android --stop                   # the emulator, when the pass is done
 ```

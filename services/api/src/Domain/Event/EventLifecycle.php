@@ -10,6 +10,7 @@ use App\Domain\Billing\Interfaces\HardLimitsInterface;
 use App\Domain\Event\Interfaces\EventEndedInterface;
 use App\Domain\Event\Model\EventTransition;
 use App\Domain\Guest\Reminder\AnswerReminders;
+use App\Domain\Guest\Reminder\BeforeYouComes;
 use App\Domain\Messaging\EventChanges\EventChangeRecorder;
 use App\Domain\Messaging\Model\EventDetails;
 use App\Entity\Event;
@@ -51,6 +52,7 @@ final readonly class EventLifecycle
         private EventChangeRecorder $eventChangeRecorder,
         private ThankYouEditor $thankYouEditor,
         private AnswerReminders $answerReminders,
+        private BeforeYouComes $beforeYouComes,
         #[AutowireIterator(EventEndedInterface::TAG)]
         private iterable $endedListeners,
     ) {
@@ -125,6 +127,7 @@ final readonly class EventLifecycle
             };
             $this->entityManager->flush();
             $this->answerReminders->plan($event);
+            $this->beforeYouComes->plan($event);
 
             return $event;
         });

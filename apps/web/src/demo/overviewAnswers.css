@@ -51,23 +51,3 @@
   padding: 0;
   list-style: none;
 }
-
-.oa-label {
-  font-weight: 600;
-}
-
-/* The event's status line comes first and has no link: Overview's Paused, in Paused's colours, with its mark. */
-.oa-status {
-  display: flex;
-  gap: var(--spaceXs);
-  padding: var(--spaceSm) var(--spaceMd);
-  border-radius: var(--radiusInset);
-  background: var(--colorPausedTint);
-  color: var(--colorPausedText);
-  font: var(--typeSmallStrong);
-}
-
-.oa-status > svg {
-  flex: none;
-  margin-top: 2px;
-}

@@ -14,6 +14,7 @@ import type {
   EnquiryList,
   EnquiryLostReason,
   EnquiryPerson,
+  EventEnquiry,
   EnquirySearchResults,
   EnquiryStatus,
   NewEnquiryInput,
@@ -133,6 +134,20 @@ import {
   type GuestDataRetentionPage,
   asGuestDataRetentionPage,
 } from './guestDataRetention.ts';
+import {
+  type AssistantAnswer,
+  type AssistantAsk,
+  type AssistantSeatsTable,
+  type AssistantToolCall,
+  type AssistantToolRun,
+  type AssistantTools,
+  type ProposalOutcome,
+  type ProposedEvent,
+  asAssistantAnswer,
+  asAssistantTools,
+  asProposedEvent,
+  readAssistantStream,
+} from './assistantChat.ts';
 import { type AssistantSwitch, asAssistantSwitch } from './assistantSwitch.ts';
 import { type OrganisationExportPage, asOrganisationExportPage } from './organisationExport.ts';
 import { type TheirDataPage, type TheirStart, asTheirDataPage } from './theirData.ts';
@@ -852,6 +867,8 @@ export interface Organisation {
   subscription: OrganisationSubscription;
   /** What the plan switches on, such as `enquiries` (sc-31226): a feature not listed is shown nowhere. */
   features: string[];
+  /** When Soirely support stopped its messages to guests, staff and clients (sc-156159); null while they go. Every Send is refused `messages_stopped` meanwhile. */
+  messagesStoppedAt?: string | null;
 }
 
 export type Plan = 'free' | 'enterprise';
@@ -1206,6 +1223,8 @@ export type EventChanges = Partial<NewEvent>;
 export interface TaggedEvent {
   event: OrganisationEvent;
   tag: string;
+  /** The enquiry the event was made from, or null: none, not one the caller sees, or the organisation off Enterprise (sc-31232). */
+  fromEnquiry?: EventEnquiry | null;
 }
 
 /** The event's version in its tag (`EntityTag::of`), with the coding Caddy suffixes a strong tag with (`"2-zstd"`) left off. */
@@ -2864,6 +2883,33 @@ export class ApiClient {
     });
   }
 
+  /** Who Create event may make the event's Lead: the organisation's active Members (sc-31232). */
+  async enquiryLeads(organisationId: string): Promise<EnquiryPerson[]> {
+    const body = await this.get<{ leads: EnquiryPerson[] }>(
+      this.enquiriesPath(organisationId, 'leads'),
+    );
+
+    return body.leads;
+  }
+
+  /** New event's fields and refusals, with `lead` the Member to give the role Lead. Refused `enquiry_not_open` (409), with nothing created, once it is Won or Lost (sc-31232). */
+  /** With `assistantCallId`, the draft a saved field came from: the event is audited as the assistant's proposal (sc-31233). */
+  async createEventFromEnquiry(
+    organisationId: string,
+    enquiryId: string,
+    event: NewEvent,
+    lead: string | null,
+    assistantCallId: string | null = null,
+  ): Promise<{ event: OrganisationEvent; enquiry: Enquiry }> {
+    const body = await this.post<{ event?: unknown; enquiry: Enquiry }>(
+      this.enquiriesPath(organisationId, enquiryId, 'event'),
+      { ...event, lead },
+      assistantCallId == null ? undefined : { headers: { 'Assistant-Call-Id': assistantCallId } },
+    );
+
+    return { event: this.organisationEvent(body), enquiry: body.enquiry };
+  }
+
   async reopenEnquiry(organisationId: string, enquiryId: string): Promise<Enquiry> {
     return this.post<Enquiry>(this.enquiriesPath(organisationId, enquiryId, 'reopen'));
   }
@@ -3407,6 +3453,156 @@ export class ApiClient {
     );
   }
 
+  /** One turn about an event (sc-3982): refused `assistant_not_offered` or `assistant_off` (403), `assistant_unavailable` or `assistant_busy` (503), `assistant_refused` (422), 429 with Retry-After, or 500 when it could not answer. */
+  async askAssistant(eventId: string, ask: AssistantAsk): Promise<AssistantAnswer> {
+    const answer = asAssistantAnswer(
+      await this.post<unknown>(`/api/assistant/events/${encodeURIComponent(eventId)}/chat`, ask),
+    );
+
+    if (answer == null) {
+      throw new Error(
+        'The API answered /api/assistant/events/{id}/chat in a shape this client does not know. Check AssistantController in services/api.',
+      );
+    }
+
+    return answer;
+  }
+
+  /** The tools a turn in this context is offered, and the drafting meter (sc-79, sc-3989). */
+  async assistantTools(eventId: string, context: string): Promise<AssistantTools> {
+    const tools = asAssistantTools(
+      await this.get<unknown>(`/api/assistant/events/${encodeURIComponent(eventId)}/tools`, {
+        query: { context },
+      }),
+    );
+
+    if (tools == null) {
+      throw new Error(
+        'The API answered /api/assistant/events/{id}/tools in a shape this client does not know. Check AssistantToolController in services/api.',
+      );
+    }
+
+    return tools;
+  }
+
+  /** Runs the tool a chat answer asked for: `drafting_off` when a propose call finds no draft left. */
+  async callAssistantTool(eventId: string, run: AssistantToolRun): Promise<unknown> {
+    const body = await this.post<{ data?: { result?: unknown } }>(
+      `/api/assistant/events/${encodeURIComponent(eventId)}/tools/call`,
+      run,
+    );
+
+    return body.data?.result ?? null;
+  }
+
+  /** The assistant's seats, table by table, all or none each (sc-3993): `seating_proposal_changed` when the one table named changed. */
+  async acceptAssistantSeats(
+    eventId: string,
+    callId: string,
+    tables: readonly AssistantSeatsTable[],
+  ): Promise<ProposalAccepted> {
+    return this.movedOf(
+      await this.post(
+        `${this.seatingPath(eventId)}/assistant/accept`,
+        { tables },
+        { headers: { 'Assistant-Call-Id': callId } },
+      ),
+      asProposalAccepted,
+    );
+  }
+
+  async recordProposalOutcome(interactionId: string, outcome: ProposalOutcome): Promise<void> {
+    await this.put<unknown>(
+      `/api/assistant/interactions/${encodeURIComponent(interactionId)}/outcome`,
+      { outcome },
+    );
+  }
+
+  /** The same turn as it is written (sc-3988): refused before it starts as askAssistant is; once started, an `error` event throws the same ApiError, a dropped stream AssistantCutOff, and aborting `signal` is Stop. */
+  async streamAssistant(
+    eventId: string,
+    ask: AssistantAsk,
+    onText: (fragment: string, references: AssistantAnswer['references']) => void,
+    signal: AbortSignal,
+  ): Promise<AssistantAnswer> {
+    const response = await this.answered(
+      `/api/assistant/events/${encodeURIComponent(eventId)}/chat`,
+      { method: 'POST', body: ask, headers: { Accept: 'text/event-stream' }, signal },
+    );
+
+    if (response.body == null) {
+      throw new Error('The API streamed /api/assistant/events/{id}/chat with no body.');
+    }
+
+    return readAssistantStream(
+      response.body,
+      onText,
+      (problem) => new ApiError(problem as unknown as Problem, response),
+    );
+  }
+
+  /** The tools a turn in the organisation's `context` is offered, and the drafting meter, read fresh on every call (sc-3989). */
+  async assistantOrganisationTools(
+    organisationId: string,
+    context: string,
+  ): Promise<AssistantTools> {
+    const tools = asAssistantTools(
+      await this.get<unknown>(
+        `/api/assistant/organisations/${encodeURIComponent(organisationId)}/tools`,
+        { query: { context } },
+      ),
+    );
+    if (tools == null)
+      throw new Error(
+        'The API answered /api/assistant/organisations/{id}/tools in a shape this client does not know. Check AssistantToolController in services/api.',
+      );
+
+    return tools;
+  }
+
+  /** A turn in the organisation's conversation that asks for a tool: null when it answered in words. Refused as askAssistant is, and `drafting_off` (403) in a context whose every turn is a draft. */
+  async askAssistantForCall(
+    organisationId: string,
+    ask: AssistantAsk,
+    signal?: AbortSignal,
+  ): Promise<AssistantToolCall | null> {
+    const answer = asAssistantAnswer(
+      await this.post<unknown>(
+        `/api/assistant/organisations/${encodeURIComponent(organisationId)}/chat`,
+        ask,
+        signal == null ? undefined : { signal },
+      ),
+    );
+    if (answer == null)
+      throw new Error(
+        'The API answered /api/assistant/organisations/{id}/chat in a shape this client does not know. Check AssistantController in services/api.',
+      );
+
+    return answer.toolCall;
+  }
+
+  /** Runs `propose_event` for the call the chat asked for (sc-31233): the parts New event takes, each checked. */
+  async proposeEvent(
+    organisationId: string,
+    sessionId: string,
+    call: AssistantToolCall,
+    signal?: AbortSignal,
+  ): Promise<ProposedEvent> {
+    const proposed = asProposedEvent(
+      await this.post<unknown>(
+        `/api/assistant/organisations/${encodeURIComponent(organisationId)}/tools/call`,
+        { sessionId, callId: call.callId, name: call.name, args: call.args },
+        signal == null ? undefined : { signal },
+      ),
+    );
+    if (proposed == null)
+      throw new Error(
+        'The API answered /api/assistant/organisations/{id}/tools/call in a shape this client does not know. Check EnquiryDraft in services/api.',
+      );
+
+    return proposed;
+  }
+
   /** Data and control › Assistant (sc-3991): any member reads it. */
   async assistantSwitch(organisationId: string): Promise<AssistantSwitch> {
     return this.readAssistantSwitch(
@@ -3840,6 +4036,15 @@ export class ApiClient {
     return this.organisationEvent(
       await this.get<{ event?: unknown }>(`/api/events/${encodeURIComponent(eventId)}`),
     );
+  }
+
+  /** The enquiry the event was made from, or null: none, not one the caller sees, or the organisation off Enterprise (sc-31232). */
+  async eventEnquiry(eventId: string): Promise<EventEnquiry | null> {
+    const body = await this.get<{ fromEnquiry?: EventEnquiry | null }>(
+      `/api/events/${encodeURIComponent(eventId)}`,
+    );
+
+    return body.fromEnquiry ?? null;
   }
 
   /** Everyone with a role on the event (sc-29912), read by everyone on it and by Owners and Admins, with its Owners' and Admins' names, each under their role. */
@@ -5258,14 +5463,16 @@ export class ApiClient {
     return { messages: body.messages ?? [], automatic: body.automatic ?? [] };
   }
 
-  /** A day's Reminders to answer and every guest in its audience (sc-3974); 404 when that day sent nothing. */
+  /** A day's Reminders to answer (sc-3974), or with `before-you-come` the event's Before you come (sc-4329), and every guest in its audience; 404 when it sent nothing. */
   async automaticSend(
     eventId: string,
     day: string,
     { signal }: { signal?: AbortSignal | undefined } = {},
   ): Promise<AutomaticSendDetails> {
     const body = await this.get<{ send: AutomaticSendDetails }>(
-      `${this.messagesPath(eventId)}/automatic/reminders/${encodeURIComponent(day)}`,
+      day === 'before-you-come'
+        ? `${this.messagesPath(eventId)}/automatic/before-you-come`
+        : `${this.messagesPath(eventId)}/automatic/reminders/${encodeURIComponent(day)}`,
       signal == null ? undefined : { signal },
     );
 
@@ -5291,6 +5498,22 @@ export class ApiClient {
     );
   }
 
+  /** Before you come on or off (sc-4329): 403 without messages.manage, 409 `event_state_invalid` while a draft. */
+  async switchBeforeYouCome(eventId: string, on: boolean): Promise<AutomaticMessages> {
+    return this.put<AutomaticMessages>(
+      `/api/events/${encodeURIComponent(eventId)}/automatic-messages/before-you-come`,
+      { on },
+    );
+  }
+
+  /** Before you come also by SMS and WhatsApp (sc-4329): 403 without messages.manage, 409 `event_state_invalid` while a draft. */
+  async switchBeforeYouComeTexts(eventId: string, on: boolean): Promise<AutomaticMessages> {
+    return this.put<AutomaticMessages>(
+      `/api/events/${encodeURIComponent(eventId)}/automatic-messages/before-you-come/texts`,
+      { on },
+    );
+  }
+
   /** One message and each delivery's state; the addresses only with guests.manage. */
   async guestMessage(
     eventId: string,
@@ -5306,9 +5529,13 @@ export class ApiClient {
   }
 
   /** Choose guests (sc-3942): every guest a message can go to, A to Z, each flagged with why email can't tell them. */
-  async guestMessageGuests(eventId: string): Promise<PickableGuest[]> {
+  async guestMessageGuests(
+    eventId: string,
+    { signal }: { signal?: AbortSignal | undefined } = {},
+  ): Promise<PickableGuest[]> {
     const body = await this.get<{ guests?: PickableGuest[] }>(
       `${this.messagesPath(eventId)}/guests`,
+      signal == null ? undefined : { signal },
     );
 
     return body.guests ?? [];
@@ -5359,8 +5586,14 @@ export class ApiClient {
     return this.post<AudienceMatch>(`${this.messagesPath(eventId)}/audience`, { conditions });
   }
 
-  audienceBook(eventId: string): Promise<AudienceBook> {
-    return this.get<AudienceBook>(`${this.messagesPath(eventId)}/audiences`);
+  audienceBook(
+    eventId: string,
+    { signal }: { signal?: AbortSignal | undefined } = {},
+  ): Promise<AudienceBook> {
+    return this.get<AudienceBook>(
+      `${this.messagesPath(eventId)}/audiences`,
+      signal == null ? undefined : { signal },
+    );
   }
 
   /** 422 on a blank or too long name, 409 on a used one or a 21st. */
@@ -5657,10 +5890,18 @@ export class ApiClient {
     return this.scheduleOf(await this.get<unknown>(this.schedulePath(eventId)));
   }
 
-  /** Refused `validation_failed` beside each field, and 409 `schedule_item_limit` once the event holds its most. */
-  async addScheduleItem(eventId: string, details: ScheduleItemDetails): Promise<ScheduleWithItem> {
+  /** Refused `validation_failed` beside each field, and 409 `schedule_item_limit` once the event holds its most. `callId` names the assistant's propose call whose line this accepts (sc-3995). */
+  async addScheduleItem(
+    eventId: string,
+    details: ScheduleItemDetails,
+    callId?: string,
+  ): Promise<ScheduleWithItem> {
     return this.scheduleWithItem(
-      await this.post<unknown>(`${this.schedulePath(eventId)}/items`, details),
+      await this.post<unknown>(
+        `${this.schedulePath(eventId)}/items`,
+        details,
+        callId == null ? undefined : { headers: { 'Assistant-Call-Id': callId } },
+      ),
     );
   }
 
@@ -5670,12 +5911,18 @@ export class ApiClient {
     itemId: string,
     details: ScheduleItemDetails,
     version: number,
+    callId?: string,
   ): Promise<ScheduleWithItem> {
     return this.scheduleWithItem(
       await this.put<unknown>(
         `${this.schedulePath(eventId)}/items/${encodeURIComponent(itemId)}`,
         details,
-        { headers: { 'If-Match': versionTag(version) } },
+        {
+          headers: {
+            'If-Match': versionTag(version),
+            ...(callId == null ? {} : { 'Assistant-Call-Id': callId }),
+          },
+        },
       ),
     );
   }
@@ -8101,7 +8348,7 @@ export class ApiClient {
     body,
     response,
   }: {
-    body: { event?: unknown } | null | undefined;
+    body: { event?: unknown; fromEnquiry?: unknown } | null | undefined;
     response: Response;
   }): TaggedEvent {
     const tag = response.headers.get('ETag');
@@ -8112,7 +8359,11 @@ export class ApiClient {
       );
     }
 
-    return { event: this.organisationEvent(body), tag };
+    return {
+      event: this.organisationEvent(body),
+      tag,
+      fromEnquiry: asEventEnquiry(body?.fromEnquiry),
+    };
   }
 
   private organisationEvent(body: { event?: unknown } | null | undefined): OrganisationEvent {
@@ -9702,6 +9953,16 @@ function isCount(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0;
 }
 
+function asEventEnquiry(raw: unknown): EventEnquiry | null {
+  if (typeof raw !== 'object' || raw == null) return null;
+
+  const { id, clientName } = raw as Record<string, unknown>;
+
+  return typeof id === 'string'
+    ? { id, clientName: typeof clientName === 'string' ? clientName : null }
+    : null;
+}
+
 function asOrganisationEvent(raw: unknown): OrganisationEvent | null {
   if (typeof raw !== 'object' || raw == null) return null;
 
@@ -10153,6 +10414,8 @@ function asOrganisation(raw: unknown): Organisation | null {
     features: Array.isArray(candidate.features)
       ? candidate.features.filter((feature): feature is string => typeof feature === 'string')
       : [],
+    messagesStoppedAt:
+      typeof candidate.messagesStoppedAt === 'string' ? candidate.messagesStoppedAt : null,
   };
 }
 

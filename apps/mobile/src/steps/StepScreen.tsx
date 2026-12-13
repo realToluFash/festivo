@@ -375,10 +375,26 @@ export function StepScreen({
   return (
     <View
       ref={page}
+      testID="step.page"
       style={[styles.page, { paddingTop: top }, measured && { paddingBottom: cover }]}
       onLayout={measured ? measureCover : undefined}
     >
-      <KeyboardAvoidingView style={styles.grow} behavior="padding" enabled={avoids}>
+      {inSheet && (
+        // react-native-screens sets the first scroll view down a sheet's first-subview chain to the sheet's top, through a stack inside it: on iPadOS 27 that drew this step's under Back (sc-155979).
+        <View
+          collapsable={false}
+          pointerEvents="none"
+          style={styles.chainStop}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        />
+      )}
+      <KeyboardAvoidingView
+        testID="step.avoid"
+        style={styles.grow}
+        behavior="padding"
+        enabled={avoids}
+      >
         {nav != null && (
           <View style={[styles.edge, { paddingHorizontal: side }]}>
             <View style={styles.column}>{nav}</View>
@@ -386,6 +402,7 @@ export function StepScreen({
         )}
         <ScrollView
           {...scrollProps}
+          testID="step.scroll"
           onLayout={(event) => {
             scrollProps.onLayout(event);
             measuredAs('shown')(event);
@@ -419,6 +436,7 @@ export function StepScreen({
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: tokens.colorPage },
+  chainStop: { position: 'absolute', width: 0, height: 0 },
   grow: { flex: 1 },
   edge: { alignItems: 'center' },
   column: { width: '100%', maxWidth: 480 },
