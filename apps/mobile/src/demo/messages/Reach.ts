@@ -522,7 +522,6 @@ export interface ResendView {
   names: readonly string[];
   /** Those it texts, which wait while there are no credits; whoever WhatsApp tells is not texted too (sc-3954). */
   texts: number;
-  /** Those it tells by WhatsApp, which wait while there are no credits. */
   whatsApps: number;
   /** Each text at its mobile's rate a part, one for a text not confirmed, and each WhatsApp message at its number's. */
   credits: number;
@@ -549,7 +548,6 @@ function channelsOf(m: Messages, group: GroupKey, person: NotReached): readonly 
   return [...wa, group === 'notConfirmed' ? 'sms' : 'email'];
 }
 
-/** The ticked channels that reach them; whoever WhatsApp tells is not texted too (sc-3954). */
 function tickedOf(channels: readonly ChannelKey[], ticks: ResendTicks): readonly ChannelKey[] {
   const ticked = channels.filter((channel) => ticks[channel]);
 
