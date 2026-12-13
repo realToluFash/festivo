@@ -14,8 +14,18 @@ const TABS: readonly EnquiryTab[] = ['open', 'won', 'lost'];
 
 const SHAPE = 12;
 
-/** Open is a hollow circle; Lost a square struck through, so the status never rests on colour. */
-export function StatusShape({ lost, ink = tokens.colorInk }: { lost: boolean; ink?: string }) {
+/** Open is a hollow circle, Won a ticked circle, Lost a square struck through, so the status never rests on colour. */
+export function StatusShape({
+  status,
+  ink = tokens.colorInk,
+}: {
+  status: EnquiryTab;
+  ink?: string;
+}) {
+  if (status === 'won') return <ShapeMark kind="yes" side={SHAPE} ink={ink} />;
+
+  const lost = status === 'lost';
+
   return (
     <View
       accessibilityElementsHidden
@@ -27,18 +37,10 @@ export function StatusShape({ lost, ink = tokens.colorInk }: { lost: boolean; in
   );
 }
 
-export function StatusLine({
-  lost,
-  won = false,
-  words,
-}: {
-  lost: boolean;
-  won?: boolean;
-  words: string;
-}) {
+export function StatusLine({ status, words }: { status: EnquiryTab; words: string }) {
   return (
     <View style={styles.status} accessible accessibilityLabel={words} testID="enquiry.status">
-      {won ? <ShapeMark kind="yes" side={16} ink={tokens.colorInk} /> : <StatusShape lost={lost} />}
+      <StatusShape status={status} />
       <Text size={16} weight="semibold" accessible={false}>
         {words}
       </Text>
