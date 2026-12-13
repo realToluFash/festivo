@@ -6318,6 +6318,7 @@
     "backwards": "A data de início tem de ser igual ou anterior à data de fim.",
     "today": "Hoje · {{day}}",
     "rowLine": "{{who}} · {{type}}",
+    "proposedByAssistant": "Proposed by the assistant",
     "showMore": "Mostrar mais",
     "entry": "Entrada",
     "done": "Concluído",
