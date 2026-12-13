@@ -118,12 +118,9 @@ const course = (id: string, name: string, dishes: unknown[]) => ({
 });
 
 const SOUP = dish('d_soup', 'Pepper soup', { cost: ngn('9500.00') });
-const RICE = dish('d_rice', 'Jollof rice', {
-  variants: [
-    variant('v_fish', 'Fish', ngn('18000.00')),
-    variant('v_kids', 'Children’s portion', null, true),
-  ],
-});
+const FISH = variant('v_fish', 'Fish', ngn('18000.00'));
+const KIDS = variant('v_kids', 'Children’s portion', null, true);
+const RICE = dish('d_rice', 'Jollof rice', { variants: [FISH, KIDS] });
 const ASUN = dish('d_asun', 'Asun');
 const MENU = {
   courses: [
@@ -192,7 +189,7 @@ describe('Costs (sc-164045)', () => {
               course('c2', 'Main', [
                 {
                   ...RICE,
-                  variants: [RICE.variants[0], { ...RICE.variants[1], cost: ngn('0.00') }],
+                  variants: [FISH, { ...KIDS, cost: ngn('0.00') }],
                 },
                 ASUN,
               ]),
