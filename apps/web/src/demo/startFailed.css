@@ -1,0 +1,144 @@
+/* The web's start-up failure (sc-162066): one line and Try again, centred, before React, the router or i18n exist. */
+
+.sf {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: var(--colorPage);
+  color: var(--colorInk);
+}
+
+.sf-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space3xl);
+  padding: var(--space5xl) var(--spaceXl);
+  text-align: center;
+}
+
+.sf-line {
+  max-width: 30rem;
+  margin: 0;
+  font: var(--typeBodyGuest);
+  letter-spacing: var(--typeBodyGuestTracking);
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.sf-try {
+  gap: var(--spaceSm);
+}
+
+.sf-ring {
+  outline: 2px solid var(--colorAccent);
+  outline-offset: 2px;
+}
+
+/* Busy: the product's turning ring beside the words, in the label's own colour. */
+.sf-turn {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 2px solid currentcolor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: sf-turn 900ms linear infinite;
+}
+
+@keyframes sf-turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+/* With less motion asked for, the ring stands still and the words say it is trying. */
+@media (prefers-reduced-motion: reduce) {
+  .sf-turn {
+    animation: none;
+  }
+}
+
+/* Dark, as the browser asks: the dark tokens, the button white with ink words, the ring white. */
+.sf.sf-dark {
+  color-scheme: dark;
+  background: var(--colorDark);
+  color: var(--colorInkOnDark);
+}
+
+.sf-dark .sf-try.button-primary {
+  background: var(--colorCard);
+  border-color: var(--colorCard);
+  color: var(--colorInk);
+}
+
+.sf-dark .sf-try.button-primary:hover {
+  background: var(--colorInkOnDarkSecondary);
+  border-color: var(--colorInkOnDarkSecondary);
+}
+
+.sf-dark :focus-visible,
+.sf-dark .sf-ring {
+  outline-color: var(--colorInkOnDark);
+}
+
+@media (prefers-color-scheme: dark) {
+  .sf {
+    color-scheme: dark;
+    background: var(--colorDark);
+    color: var(--colorInkOnDark);
+  }
+
+  .sf .sf-try.button-primary {
+    background: var(--colorCard);
+    border-color: var(--colorCard);
+    color: var(--colorInk);
+  }
+
+  .sf .sf-try.button-primary:hover {
+    background: var(--colorInkOnDarkSecondary);
+    border-color: var(--colorInkOnDarkSecondary);
+  }
+
+  .sf :focus-visible,
+  .sf .sf-ring {
+    outline-color: var(--colorInkOnDark);
+  }
+}
+
+/* Offline, Instrument Sans may not have arrived: the stack's own fallback. */
+.sf-fallback,
+.sf-fallback .sf-line,
+.sf-fallback .button {
+  font-family: sans-serif;
+}
+
+.sf-demo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceSm) var(--spaceXl);
+  margin: 0 var(--spaceXl) var(--spaceXl);
+  padding: var(--spaceLg);
+  border: var(--borderProposed);
+  border-radius: var(--radiusInset);
+  font: var(--typeSmall);
+  color: inherit;
+}
+
+.sf-demo p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.sf-demo .demo-switch {
+  color: inherit;
+}
+
+.sf-demo-link.link-button {
+  min-height: var(--space3xl);
+  color: inherit;
+}
