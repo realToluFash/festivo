@@ -1334,7 +1334,7 @@ describe('Messages at a desk (sc-3942)', () => {
     /** New sent into its ten seconds, `cancels` answering each Cancel in turn, and the message read as `reads` says. */
     function sendNew(
       cancels: Answer[],
-      reads: { state: 'countdown' | 'sent' | 'gone'; sendsAt: string },
+      reads: { state: 'countdown' | 'sent' | 'gone'; sendsAt: string; sending?: boolean },
     ) {
       onMessages({
         'POST /api/events/ev_1/messages/check': () =>
@@ -1350,7 +1350,7 @@ describe('Messages at a desk (sc-3942)', () => {
                   id: 'm_nc',
                   ...(reads.state === 'countdown'
                     ? { deliveries: [], state: 'countdown', sendsAt: reads.sendsAt }
-                    : { state: 'sent' }),
+                    : { state: 'sent', sending: reads.sending ?? false }),
                 },
               }),
         'DELETE /api/events/ev_1/messages/m_nc/countdown': (body) => {
@@ -1434,6 +1434,74 @@ describe('Messages at a desk (sc-3942)', () => {
       expect(screen.queryByText(CANCELLED)).toBeNull();
       expect(screen.queryByRole('textbox', { name: 'Message' })).toBeNull();
     });
+
+    /** New sent, its last-second Cancel answered `sent`, then read as sent with `sending`; what the page shows and says from the Cancel on. */
+    async function wentBeforeTheZero(sending: boolean) {
+      const reads: { state: 'countdown' | 'sent'; sendsAt: string; sending: boolean } = {
+        state: 'countdown',
+        sendsAt: soon(),
+        sending,
+      };
+      const press = sendNew(
+        [
+          () => {
+            reads.state = 'sent';
+
+            return json({ type: 'about:blank', title: 'Sent', status: 409, state: 'sent' }, 409);
+          },
+        ],
+        reads,
+      );
+      const cancel = await press();
+      const heard: string[] = [];
+      const shown: string[] = [];
+      const drawnUnsaid: string[] = [];
+      new MutationObserver(() => {
+        const said = document.querySelector('p.desk-unseen[role="status"]')?.textContent ?? '';
+        if (said !== '' && heard.at(-1) !== said) heard.push(said);
+        const line = document.querySelector('.mg-stream li.mg-status')?.textContent;
+        if (line != null && !heard.includes(line)) drawnUnsaid.push(line);
+        const now =
+          document.querySelector('.mg-sending') != null
+            ? 'sending'
+            : document.querySelector('.mg-receipt-words')?.textContent === 'Reached 1 of 4'
+              ? 'reached'
+              : null;
+        if (now != null && shown.at(-1) !== now) shown.push(now);
+      }).observe(document.body, { childList: true, characterData: true, subtree: true });
+      fireEvent.click(cancel);
+
+      return { heard, shown, drawnUnsaid };
+    }
+
+    it('reads Sending… with no queued line until the line is said, then who it reached, for a message that went before this screen’s 0 and is done (sc-165308)', async () => {
+      const { heard, shown, drawnUnsaid } = await wentBeforeTheZero(false);
+
+      await waitFor(() => expect(heard).toContain('Reached 1 of 4'), { timeout: 6_000 });
+      await waitFor(() =>
+        expect(document.querySelector('.mg-receipt-words')?.textContent).toBe('Reached 1 of 4'),
+      );
+      expect(shown).toEqual(['sending', 'reached']);
+      expect(heard.filter((words) => /^Message queued\.|^Reached /u.test(words))).toEqual([
+        'Message queued. Sending to 4 people now.',
+        'Reached 1 of 4',
+      ]);
+      expect(drawnUnsaid).toEqual([]);
+    }, 15_000);
+
+    it('draws the queued line only as it is said, for a message that went before this screen’s 0 and is still sending (sc-165308)', async () => {
+      const { heard, drawnUnsaid } = await wentBeforeTheZero(true);
+
+      await waitFor(
+        () =>
+          expect(document.querySelector('.mg-stream li.mg-status')?.textContent).toBe(
+            'Message queued. Sending to 4 people now.',
+          ),
+        { timeout: 6_000 },
+      );
+      expect(heard).toContain('Message queued. Sending to 4 people now.');
+      expect(drawnUnsaid).toEqual([]);
+    }, 15_000);
 
     it('says try again in a moment for any other refusal, and Cancel can be pressed again', async () => {
       const press = sendNew([() => json({}, 500)], { state: 'countdown', sendsAt: soon() });

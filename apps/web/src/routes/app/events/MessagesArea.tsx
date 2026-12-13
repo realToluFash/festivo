@@ -3571,13 +3571,19 @@ function MessagePane({
   const [cover, setCover] = useState(false);
   const covered = follow != null && cover;
   const [ended, setEnded] = useState<ReadonlyMap<string, string>>(new Map());
-  /** From its 0 until its queued line is said, a message draws no queued line; one already done by then reads as sending, its line drawn, until who it reached is said (sc-165308). */
+  /** From its first read as counting down here until its queued line is said, a message draws no queued line and reads as sending once sent; one already done by then reads as sending, its line drawn, until who it reached is said (sc-165308). */
   const [untold, setUntold] = useState<ReadonlySet<string>>(new Set());
   const [telling, setTelling] = useState<ReadonlySet<string>>(new Set());
   const read = useMessages(desk.event.id, ids, ask + over, known, (id) => {
     const one = read.find((it) => it != null && it !== 'failed' && it.id === id);
     if (desk.missed?.id === id && one != null && one !== 'failed') stopped(one);
   });
+  const unseen = read.flatMap((one) =>
+    one != null && one !== 'failed' && one.state === 'countdown' && !untold.has(one.id)
+      ? [one.id]
+      : [],
+  );
+  if (unseen.length > 0) setUntold((ids) => new Set([...ids, ...unseen]));
   const waiting = read.some((one) => one != null && one !== 'failed' && going(one, ended));
   const loaded = read.map((one) =>
     one != null &&
@@ -3720,7 +3726,6 @@ function MessagePane({
 
             return now;
           });
-          setUntold((ids) => new Set(ids).add(last.id));
           if (hadFocus) desk.focus(saidKey(last.id), { stay: true });
         }}
         onGoneWithFocus={(id) => {
