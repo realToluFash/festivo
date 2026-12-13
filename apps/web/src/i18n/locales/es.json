@@ -12190,7 +12190,7 @@
     }
   },
   "reportsCosts": {
-    "title": "What it costs",
-    "plannedOnly": "Planned only"
+    "title": "Lo que cuesta",
+    "plannedOnly": "Solo previsto"
   }
 }
