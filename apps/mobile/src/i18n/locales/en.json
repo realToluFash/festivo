@@ -4446,8 +4446,8 @@
         "confirmAsk_other": "Ask {{count, number}} guests at their tables?",
         "confirmAskLater": "Ask guests still to come at their tables?",
         "stayAsked": "Guests already asked at their tables stay asked",
-        "askCount_one": "{{chosen, number}} of {{count, number}} guest has chosen at the table",
-        "askCount_other": "{{chosen, number}} of {{count, number}} guests have chosen at the table",
+        "askCount_one": "Choices at the table: {{chosen, number}} of {{count, number}}",
+        "askCount_other": "Choices at the table: {{chosen, number}} of {{count, number}}",
         "saidAsking": "{{name}}: asking at the table."
       }
     },

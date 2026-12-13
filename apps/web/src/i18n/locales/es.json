@@ -3985,10 +3985,10 @@
     "undo": "Deshacer",
     "beside": "Nuevo mensaje ya tiene su texto. Use este borrador en su lugar, o mantenga el suyo.",
     "replaced": "Usado en Nuevo mensaje: Para, Asunto y Mensaje sustituidos.",
-    "putBack": "Su Para, Asunto y Mensaje han vuelto.",
+    "putBack": "Sus campos Para, Asunto y Mensaje han vuelto.",
     "kept": "Se ha mantenido el suyo. El borrador ya no está y no se ha enviado nada.",
     "opened": "En Nuevo mensaje. No se envía nada hasta que usted lo envíe.",
-    "leftOut": "Omitido:",
+    "leftOut": "Fuera de la propuesta:",
     "incomplete": "faltaban datos"
   },
   "onboarding": {

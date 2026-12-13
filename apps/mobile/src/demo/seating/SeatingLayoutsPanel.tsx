@@ -106,8 +106,24 @@ export function LayoutPreview({ m, width, height }: { m: Seating; width: number;
   return (
     <View style={styles.preview}>
       <LayoutPicture layout={chosen} width={chosen.room.w * s} height={chosen.room.l * s} />
-      <Text size={13} weight="semibold" style={styles.secondary}>
-        {`${chosen.room.name} · ${sizeOf(m, chosen)}`}
+      <Text
+        size={13}
+        weight="semibold"
+        style={styles.secondary}
+        testID="seating.layouts.preview.name"
+      >
+        {chosen.name}
+      </Text>
+      <Text size={13} weight="medium" style={styles.secondary}>
+        {sizeOf(m, chosen)}
+      </Text>
+      <Text
+        size={13}
+        weight="medium"
+        style={styles.secondary}
+        testID="seating.layouts.preview.counts"
+      >
+        {countsOf(chosen)}
       </Text>
     </View>
   );

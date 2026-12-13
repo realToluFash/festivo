@@ -230,9 +230,7 @@ export function askCount(ro: RunOut): { chosen: number; asked: number } | null {
 export function countLine(ro: RunOut): string {
   const c = askCount(ro);
   if (c == null) return '';
-  return c.asked === 1
-    ? `${c.chosen} of 1 guest has chosen at the table`
-    : `${c.chosen} of ${c.asked} guests have chosen at the table`;
+  return `Choices at the table: ${c.chosen} of ${c.asked}`;
 }
 
 export const ASKING = 'Asking at the table';
