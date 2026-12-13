@@ -31,6 +31,7 @@ import {
   WHATSAPP_NUMBERS,
   formatCount,
   receiptPeople,
+  whatsAppCreditsFor,
 } from './MessagesSample.ts';
 import { CHANNEL_WORD, type ChannelKey, W, say } from './MessagesWords.ts';
 import {
@@ -519,10 +520,13 @@ export interface ResendView {
   unconfirmed: number;
   still: number;
   names: readonly string[];
-  /** Those it can tell only by a text, which wait while there are no credits. */
+  /** Those it texts, which wait while there are no credits; whoever WhatsApp tells is not texted too (sc-3954). */
   texts: number;
   /** Those it tells by WhatsApp, which wait while there are no credits. */
   whatsApps: number;
+  /** Each text at its mobile's rate a part, one for a text not confirmed, and each WhatsApp message at its number's. */
+  credits: number;
+  whatsAppCredits: number;
 }
 
 export type ResendTicks = Readonly<Record<ChannelKey, boolean>>;
@@ -537,6 +541,18 @@ function tellBy(m: Messages, group: GroupKey, person: NotReached): 'email' | 'sm
   if (person.mobile != null) return person.mobile.stopped === true ? null : 'sms';
 
   return group === 'notConfirmed' ? 'sms' : 'email';
+}
+
+/** WhatsApp, when ticked, for whoever agreed to it; they are then not texted too (sc-3954). */
+function channelOf(
+  m: Messages,
+  group: GroupKey,
+  person: NotReached,
+  ticks: ResendTicks,
+): ChannelKey | null {
+  if (ticks.wa && WHATSAPP_NUMBERS[person.key] != null) return 'wa';
+
+  return tellBy(m, group, person);
 }
 
 function whyNot(person: NotReached): string {
@@ -560,11 +576,14 @@ export function resendOf(
       group.people.map((person) => ({
         person,
         group: group.key,
-        on: tellBy(m, group.key, person),
+        on: channelOf(m, group.key, person, ticks),
       })),
     );
   const n = resendCount(c);
   const told = by.filter((one) => one.on != null && ticks[one.on]);
+  const texted = told.filter((one) => one.on === 'sms');
+  const whatsApped = told.filter((one) => one.on === 'wa').map((one) => one.person.key);
+  const whatsAppCredits = whatsAppCreditsFor(whatsApped);
   const count = told.length;
   const cant = by.filter((one) => !told.includes(one)).map((one) => one.person);
   const sample = cant.filter((person) => person.key === 'joaquin' || person.key === 'sophie');
@@ -580,8 +599,11 @@ export function resendOf(
       of === 'parking' && m.sample == null && sample.length === 2
         ? RESEND.names
         : cant.slice(0, 2).map(whyNot),
-    texts: told.filter((one) => one.on === 'sms').length,
-    whatsApps: ticks.wa ? told.filter((one) => WHATSAPP_NUMBERS[one.person.key] != null).length : 0,
+    texts: texted.length,
+    whatsApps: whatsApped.length,
+    credits:
+      texted.reduce((sum, one) => sum + (one.person.mobile?.perPart ?? 1), 0) + whatsAppCredits,
+    whatsAppCredits,
   };
 }
 
@@ -605,8 +627,6 @@ export function resendSaysOf(check: ResendView, ticks: ResendTicks, balance: num
     ...(check.inProgress > 0 ? [say.leftOutInProgress(check.inProgress)] : []),
     ...(check.held > 0 ? [say.leftOutHeld(check.held)] : []),
   ];
-  const credits = ticks.sms ? RESEND.credits : 0;
-
   return {
     head: none ? say.noneCanBeTold(check.n) : say.cannotUndo(check.count),
     line: none ? W.noneCanBeToldLine : W.alreadyOnPage,
@@ -623,9 +643,13 @@ export function resendSaysOf(check: ResendView, ticks: ResendTicks, balance: num
             ...(check.whatsApps > 0 ? [say.waits('wa', check.whatsApps)] : []),
           ],
     credits:
-      none || balance === 0 || credits === 0
+      none || balance === 0 || check.credits === 0
         ? null
-        : say.credits(credits, formatCount(balance - credits), false),
+        : say.credits(
+            check.credits,
+            formatCount(balance - check.credits),
+            check.whatsAppCredits > 0,
+          ),
     go: none ? null : say.sendTo(check.count),
     away: none ? W.backToWho : W.changeIt,
   };

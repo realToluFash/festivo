@@ -974,7 +974,7 @@ export function ResendCard() {
       )}
       {!none && inbox.balance > 0 && check.credits > 0 && (
         <p className="mg-credits">
-          {many('textsUse', check.credits)}{' '}
+          {many(check.whatsAppCredits > 0 ? 'textsAndWhatsAppUse' : 'textsUse', check.credits)}{' '}
           {filled(MW.creditsAfter, { count: inbox.balance - check.credits })}
         </p>
       )}

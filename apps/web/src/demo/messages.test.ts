@@ -634,6 +634,7 @@ describe('Who it reached, its fixes, the filter and a resend (sc-3966)', () => {
         'Sophie Laurent · Unsubscribed · Stopped texts',
       ],
       credits: 2,
+      whatsAppCredits: 0,
       texts: 2,
       whatsApps: 0,
     });
@@ -716,6 +717,7 @@ describe('Who it reached, its fixes, the filter and a resend (sc-3966)', () => {
         'Mei Lin Chen · No email address · No phone number',
       ],
       credits: 0,
+      whatsAppCredits: 0,
       texts: 0,
       whatsApps: 0,
     });

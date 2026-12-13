@@ -970,7 +970,6 @@ export const RESEND = {
     `Joaquín Ruiz · ${W.noEmail} · ${W.noPhone}`,
     `Sophie Laurent · ${W.unsubscribed} · ${W.stoppedTexts}`,
   ],
-  credits: 2,
 };
 
 export const TELL = {

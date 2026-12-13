@@ -2858,6 +2858,9 @@ export interface ResendCheck {
   still: number;
   cant: readonly string[];
   credits: number;
+  /** The part of the credits WhatsApp messages use. */
+  whatsAppCredits: number;
+  /** Those it texts, which wait while there are no credits; whoever WhatsApp tells is not texted too (sc-3954). */
   texts: number;
   /** Those it tells by WhatsApp, which wait while there are no credits. */
   whatsApps: number;
@@ -2883,8 +2886,10 @@ export function resendOf(
     (of === 'parking' && TEXT_NOW.includes(one.id)) ||
     byPhone(one) ||
     unsent(one.id).some((update) => update.fix === 'addPhone');
+  const byWhatsApp = (one: (typeof waiting)[number]) =>
+    ticks.whatsApp && WHATSAPP_NUMBERS[one.id] != null;
   const tellable = waiting.filter(
-    (one) => (ticks.email && byEmail(one)) || (ticks.sms && byText(one)),
+    (one) => (ticks.email && byEmail(one)) || (ticks.sms && byText(one)) || byWhatsApp(one),
   );
   const still = waiting.filter((one) => !tellable.includes(one));
   const shown =
@@ -2894,10 +2899,17 @@ export function resendOf(
           ...still.filter((one) => !STILL_FIRST.includes(one.id)),
         ].slice(0, 2)
       : still;
-  const phones = tellable.filter(
-    (one) =>
-      one.kind === 'notConfirmed' || unsent(one.id).some((update) => update.fix === 'addPhone'),
-  ).length;
+  const texted = ticks.sms
+    ? tellable.filter(
+        (one) =>
+          !byWhatsApp(one) &&
+          (one.kind === 'notConfirmed' ||
+            byPhone(one) ||
+            unsent(one.id).some((update) => update.fix === 'addPhone')),
+      )
+    : [];
+  const whatsApped = tellable.filter(byWhatsApp);
+  const whatsAppCredits = whatsAppCreditsFor(whatsApped.map((one) => one.id));
 
   return {
     waiting: waiting.length,
@@ -2910,12 +2922,11 @@ export function resendOf(
       [one.name, ...one.lines.slice(0, -1).map((line) => line.why ?? line.word)].join(' · '),
     ),
     credits:
-      (ticks.sms ? phones : 0) +
-      (ticks.whatsApp ? whatsAppCreditsFor(tellable.map((one) => one.id)) : 0),
-    texts: ticks.sms ? phones + tellable.filter(byPhone).length : 0,
-    whatsApps: ticks.whatsApp
-      ? tellable.filter((one) => WHATSAPP_NUMBERS[one.id] != null).length
-      : 0,
+      texted.reduce((sum, one) => sum + (byPhone(one) ? (one.phone?.perPart ?? 1) : 1), 0) +
+      whatsAppCredits,
+    whatsAppCredits,
+    texts: texted.length,
+    whatsApps: whatsApped.length,
   };
 }
 

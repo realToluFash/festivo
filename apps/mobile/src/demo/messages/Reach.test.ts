@@ -279,6 +279,8 @@ describe('the resend', () => {
       ],
       texts: 2,
       whatsApps: 0,
+      credits: 2,
+      whatsAppCredits: 0,
     });
   });
 
@@ -303,6 +305,8 @@ describe('the resend', () => {
       ],
       texts: 3,
       whatsApps: 0,
+      credits: 27,
+      whatsAppCredits: 0,
     });
   });
 
@@ -349,16 +353,55 @@ describe('the resend', () => {
     });
   });
 
-  it('at no credits says the WhatsApp messages wait as well as the texts', () => {
+  it('at no credits says the WhatsApp messages wait as well as the texts, and texts nobody WhatsApp tells', () => {
     const withWa = { email: true, sms: true, wa: true };
     const check = resendOf(startOf('resendLeftOut', false), 'parking', withWa);
 
-    expect(check).toMatchObject({ count: 3, texts: 3, whatsApps: 1 });
+    expect(check).toMatchObject({ count: 3, still: 4, texts: 2, whatsApps: 1 });
     expect(resendSaysOf(check, withWa, 0)).toMatchObject({
-      waits: ['3 SMS messages will wait for credits.', '1 WhatsApp message will wait for credits.'],
+      waits: ['2 SMS messages will wait for credits.', '1 WhatsApp message will wait for credits.'],
       credits: null,
     });
     expect(resendSaysOf(check, withWa, 1500).waits).toEqual([]);
+  });
+
+  it('tells by WhatsApp alone whoever it reaches', () => {
+    const m = startOf('resendLeftOut', false);
+
+    for (const waOnly of [
+      { email: true, sms: false, wa: true },
+      { email: false, sms: false, wa: true },
+    ]) {
+      const check = resendOf(m, 'parking', waOnly);
+
+      expect(check).toMatchObject({ n: 7, count: 1, still: 6, texts: 0, whatsApps: 1 });
+      expect(resendSaysOf(check, waOnly, 0)).toMatchObject({
+        head: 'Sending to 1 person cannot be undone.',
+        ticks: waOnly,
+        waits: ['1 WhatsApp message will wait for credits.'],
+        go: 'Send to 1 person',
+      });
+    }
+  });
+
+  it('counts the credits of every text, and of WhatsApp in place of a text', () => {
+    const m = startOf('reasons', false);
+    const sms = { email: true, sms: true, wa: false };
+    const withWa = { ...sms, wa: true };
+
+    expect(resendOf(m, 'parking', sms)).toMatchObject({ texts: 5, credits: 151 });
+    expect(resendSaysOf(resendOf(m, 'parking', sms), sms, 1500).credits).toBe(
+      'Texts use 151 credits. Credits after sending: 1,349.',
+    );
+    expect(resendOf(m, 'parking', withWa)).toMatchObject({
+      texts: 4,
+      whatsApps: 1,
+      credits: 143,
+      whatsAppCredits: 2,
+    });
+    expect(resendSaysOf(resendOf(m, 'parking', withWa), withWa, 1500).credits).toBe(
+      'Texts and WhatsApp messages use 143 credits. Credits after sending: 1,357.',
+    );
   });
 
   it('words the left-out lines for one guest and for more', () => {

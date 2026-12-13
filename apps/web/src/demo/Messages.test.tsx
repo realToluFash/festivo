@@ -980,8 +980,35 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
       expect(within(check()).getByRole('button', { name: 'Send to 3 people' })).toBeDefined();
 
       fireEvent.click(tick('WhatsApp'));
-      expect(within(check()).getByText('3 SMS messages will wait for credits.')).toBeDefined();
+      expect(within(check()).getByText('2 SMS messages will wait for credits.')).toBeDefined();
       expect(within(check()).getByText('1 WhatsApp message will wait for credits.')).toBeDefined();
+
+      fireEvent.click(tick('SMS'));
+      expect(within(check()).getByText('Sending to 1 person cannot be undone.')).toBeDefined();
+      expect(within(check()).getByText('Still can’t be told · 6')).toBeDefined();
+      expect(within(check()).queryByText(/SMS messages? will wait/u)).toBeNull();
+      expect(within(check()).getByText('1 WhatsApp message will wait for credits.')).toBeDefined();
+      expect(within(check()).getByRole('button', { name: 'Send to 1 person' })).toBeDefined();
+    },
+  );
+
+  it(
+    'counts the resend’s credits for every text, and for WhatsApp in place of a text',
+    SLOW,
+    async () => {
+      await messages('reasons');
+      fireEvent.click(screen.getByRole('button', { name: 'Resend to the 9 not reached' }));
+      const check = screen.getByRole('alertdialog', { name: 'Check it before it goes' });
+
+      expect(
+        within(check).getByText('Texts use 151 credits. Credits after sending: 1,349.'),
+      ).toBeDefined();
+      fireEvent.click(within(check).getByRole('checkbox', { name: 'WhatsApp' }));
+      expect(
+        within(check).getByText(
+          'Texts and WhatsApp messages use 143 credits. Credits after sending: 1,357.',
+        ),
+      ).toBeDefined();
     },
   );
 

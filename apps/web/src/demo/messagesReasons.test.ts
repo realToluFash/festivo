@@ -249,8 +249,33 @@ describe('Who it reached, every reason and Try SMS instead (sc-3966)', () => {
       whatsApps: 0,
     });
     expect(check({ email: false })).toMatchObject({ count: 3, still: 4, texts: 3 });
-    expect(check({ whatsApp: true })).toMatchObject({ count: 3, texts: 3, whatsApps: 1 });
-    expect(check({ sms: false, whatsApp: true })).toMatchObject({ count: 0, whatsApps: 0 });
+    expect(check({ whatsApp: true })).toMatchObject({ count: 3, texts: 2, whatsApps: 1 });
+    expect(check({ sms: false, whatsApp: true })).toMatchObject({
+      count: 1,
+      still: 6,
+      texts: 0,
+      whatsApps: 1,
+    });
+    expect(check({ email: false, sms: false, whatsApp: true })).toMatchObject({
+      count: 1,
+      still: 6,
+      texts: 0,
+      whatsApps: 1,
+    });
+  });
+
+  it('counts the credits of every text and WhatsApp message the resend sends', () => {
+    const reasons = seedOf('reasons');
+    const check = (ticks: Partial<typeof TICKS>) =>
+      resendOf(reasons, 'parking', { ...TICKS, ...ticks }, GROUPS);
+
+    expect(check({})).toMatchObject({ texts: 5, credits: 151, whatsAppCredits: 0 });
+    expect(check({ whatsApp: true })).toMatchObject({
+      texts: 4,
+      whatsApps: 1,
+      credits: 143,
+      whatsAppCredits: 2,
+    });
   });
 
   it('decides what Send by SMS does from the credits and their time', () => {
