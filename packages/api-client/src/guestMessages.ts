@@ -140,6 +140,15 @@ export interface GuestMessageDetails extends GuestMessageSummary {
   told: Record<string, { by: string; at: string }>;
   /** The guests Try SMS instead is offered to (sc-3966); none for a member without messages.manage. */
   textable: string[];
+  /** Updated · not sent yet (sc-3966): by guest id, each address changed or added since the message's last delivery to them on that channel. */
+  updated: Record<string, ('emailChanged' | 'emailAdded' | 'phoneAdded')[]>;
+}
+
+/** Resend to the {n} not reached's check (sc-3966): the send check, with who it left out and how many it includes whose delivery was not confirmed. */
+export interface ResendCheck extends GuestMessageCheck {
+  leftOutInProgress: number;
+  leftOutHeld: number;
+  notConfirmed: number;
 }
 
 /** Try SMS instead's check (sc-3966): the send check for one text, with the guest's own text counted. */

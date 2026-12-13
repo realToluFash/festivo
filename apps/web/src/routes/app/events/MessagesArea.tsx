@@ -79,6 +79,9 @@ import {
   type Show,
   type WhoItReached,
   showAfter,
+  addressFixesOf,
+  againChannelsOf,
+  type AddressFix,
   showItems,
   shownGroups,
   whoItReached,
@@ -135,6 +138,8 @@ import { Bones, ListBones } from './MessagesBones.tsx';
 import { MessagesFrame } from './MessagesFrame.tsx';
 import { AskOwner } from './MessagesWaysPast.tsx';
 import { TrySmsCard } from './MessagesTrySms.tsx';
+import { AgainOffer, FixForm, UpdatedLine } from './MessagesFix.tsx';
+import { ResendCard } from './MessagesResend.tsx';
 import {
   type Asking,
   type CardLoad,
@@ -251,6 +256,8 @@ type Pane =
       greets?: string | null;
       sent?: string;
       known?: GuestMessageDetails | undefined;
+      /** Resend to the {n} not reached's check, for this message, in place of the composer (sc-3966). */
+      resend?: { id: string; channels: GuestMessageChannel[] };
     }
   | { kind: 'reached'; id: string; of: string }
   | { kind: 'sent'; row: AutomaticSendRow }
@@ -896,6 +903,31 @@ export function MessagesArea({
               follow={
                 pane.kind === 'compose' ? (end, onCover) => composer(pane, end, onCover) : undefined
               }
+              resend={
+                pane.kind === 'message' && pane.resend != null ? (
+                  <ResendCard
+                    eventId={event.id}
+                    messageId={pane.resend.id}
+                    ticked={pane.resend.channels}
+                    whyOff={desk.whyOff}
+                    focus={focus}
+                    onBack={() => {
+                      setPane({
+                        kind: 'reached',
+                        id: pane.resend?.id ?? conversation,
+                        of: conversation,
+                      });
+                      focus('resend');
+                    }}
+                    onSent={(people) => {
+                      setPane({ kind: 'message', id: conversation });
+                      say(t('eventMessages.queued', { count: people }));
+                      again();
+                      focus('heading');
+                    }}
+                  />
+                ) : undefined
+              }
             />
           ) : pane.kind === 'sent' ? (
             <AutomaticSentPane key={pane.row.id} event={event} row={pane.row} ask={ask} />
@@ -914,6 +946,10 @@ export function MessagesArea({
               onBack={() => {
                 setPane({ kind: 'message', id: pane.of });
                 focus('heading');
+              }}
+              onResend={(channels) => {
+                setPane({ kind: 'message', id: pane.of, resend: { id: pane.id, channels } });
+                focus('check');
               }}
             />
           ) : list.kind === 'loading' ? (
@@ -3548,6 +3584,7 @@ function MessagePane({
   onCancelled,
   onFollow,
   follow,
+  resend,
 }: {
   desk: Desk;
   ids: readonly string[];
@@ -3560,6 +3597,7 @@ function MessagePane({
   /** The follow-up being written, at the foot in place of Write a follow-up, its check at the end of the conversation (sc-131925). */
   follow?:
     ((end: HTMLElement | null, onCover: (covered: boolean) => void) => ReactNode) | undefined;
+  resend?: ReactNode;
 }) {
   const { t } = useTranslation();
   const [over, setOver] = useState(0);
@@ -3842,7 +3880,8 @@ function MessagePane({
         />
       )}
       {follow?.(end, setCover)}
-      {follow == null && !unsent(message.state) && (
+      {resend}
+      {follow == null && resend == null && !unsent(message.state) && (
         <MiniComposer
           desk={desk}
           chip={audienceWords(message, t)}
@@ -4395,11 +4434,14 @@ function ReachedPane({
   id,
   ask,
   onBack,
+  onResend,
 }: {
   desk: Desk;
   id: string;
   ask: number;
   onBack: () => void;
+  /** Resend to the {n} not reached: its check opens in the conversation, as the send check does (sc-3963). */
+  onResend: (channels: GuestMessageChannel[]) => void;
 }) {
   const { t } = useTranslation();
   const [again, setAgain] = useState(0);
@@ -4409,6 +4451,9 @@ function ReachedPane({
   const [status, setStatus] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [trying, setTrying] = useState<string | null>(null);
+  const [fixing, setFixing] = useState<{ guestId: string; fix: AddressFix } | null>(null);
+  const [offered, setOffered] = useState<{ guestId: string; fix: AddressFix } | null>(null);
+  const [againRefused, setAgainRefused] = useState(false);
   const now = useServerNow();
   const who =
     message == null || message === 'failed'
@@ -4441,6 +4486,41 @@ function ReachedPane({
           count: items.find((item) => item.key === 'notReached')?.count ?? 0,
         })
       : `${showWord(shown, t)} · ${count.format(items.find((item) => item.key === shown)?.count ?? 0)}`;
+
+  const resendable = notReachedGroups
+    .filter(({ group }) => group !== 'inProgress' && group !== 'held')
+    .reduce((sum, { guests }) => sum + guests.length, 0);
+
+  /** A fix saved: the row reads Updated · not sent yet from the guest as they now are, and a member who can send is offered Send to {name} again. */
+  function fixed(guestId: string, fix: AddressFix): void {
+    setFixing(null);
+    setAgain((was) => was + 1);
+    if (desk.manage) {
+      setOffered({ guestId, fix });
+      setAgainRefused(false);
+      desk.focus('again');
+    } else desk.focus(`person:${guestId}`);
+  }
+
+  /** Send to {name} again, on the channel the fix was for, at the prices its check gives. */
+  function sendAgain(guestId: string, name: string, channels: GuestMessageChannel[]): void {
+    if (busy != null) return;
+    setBusy(guestId);
+    setAgainRefused(false);
+    api
+      .resendCheck(desk.event.id, id, channels, guestId)
+      .then((check) => api.resend(desk.event.id, id, channels, guestId, check.rates))
+      .then(
+        () => {
+          setOffered(null);
+          setStatus(t('eventMessages.who.sentToSaid', { name }));
+          setAgain((was) => was + 1);
+          desk.focus('not-reached');
+        },
+        () => setAgainRefused(true),
+      )
+      .finally(() => setBusy(null));
+  }
 
   /** The host's own action: the status line says what was done, focus goes to the list's heading, and the Filter stays unless its group is left with nobody. */
   function mark(guestId: string, name: string, told: boolean): void {
@@ -4557,6 +4637,15 @@ function ReachedPane({
                   if (first == null) return null;
                   const name = first.name ?? '';
                   const told = message.told?.[first.guestId];
+                  const updated = message.updated?.[first.guestId] ?? [];
+                  const fixes =
+                    desk.addresses && group !== 'reached' && group !== 'told'
+                      ? addressFixesOf(lines, updated)
+                      : [];
+                  const email = lines.find((line) => line.channel === 'email');
+                  const fixingHere = fixing?.guestId === first.guestId ? fixing : null;
+                  const offeredHere =
+                    desk.manage && offered?.guestId === first.guestId ? offered : null;
 
                   return (
                     <li key={first.guestId} className="mg-person">
@@ -4564,7 +4653,13 @@ function ReachedPane({
                         {initials(name)}
                       </span>
                       <div className="mg-person-words">
-                        <p className="mg-person-name">{name}</p>
+                        <p
+                          className="mg-person-name"
+                          tabIndex={-1}
+                          data-focus={`person:${first.guestId}`}
+                        >
+                          {name}
+                        </p>
                         <ul className="mg-person-lines">
                           {lines.map((delivery) => (
                             <ReachedLine
@@ -4588,6 +4683,46 @@ function ReachedPane({
                             </li>
                           )}
                         </ul>
+                        {group !== 'reached' && updated.length > 0 && fixingHere == null && (
+                          <UpdatedLine updated={updated} />
+                        )}
+                        {fixingHere != null && (
+                          <FixForm
+                            eventId={desk.event.id}
+                            guestId={first.guestId}
+                            name={name}
+                            fix={fixingHere.fix}
+                            was={
+                              email?.address == null
+                                ? null
+                                : { address: email.address, bounced: email.state === 'bounced' }
+                            }
+                            onSaved={() => fixed(first.guestId, fixingHere.fix)}
+                            onCancel={() => {
+                              setFixing(null);
+                              desk.focus(`fix:${first.guestId}:${fixingHere.fix}`);
+                            }}
+                          />
+                        )}
+                        {fixingHere == null && offeredHere != null && (
+                          <AgainOffer
+                            name={name}
+                            whyOff={desk.whyOff}
+                            sending={busy === first.guestId}
+                            refused={againRefused}
+                            onAgain={() =>
+                              sendAgain(
+                                first.guestId,
+                                name,
+                                againChannelsOf(offeredHere.fix, lines),
+                              )
+                            }
+                            onNotNow={() => {
+                              setOffered(null);
+                              desk.focus(`person:${first.guestId}`);
+                            }}
+                          />
+                        )}
                         {desk.manage && trying === first.guestId && group !== 'told' && (
                           <TrySmsCard
                             event={desk.event}
@@ -4608,35 +4743,55 @@ function ReachedPane({
                             }}
                           />
                         )}
-                        {desk.manage && group !== 'reached' && trying !== first.guestId && (
-                          <div className="mg-acts">
-                            {group !== 'told' &&
-                              message.textable?.includes(first.guestId) === true && (
+                        {(desk.manage || fixes.length > 0) &&
+                          group !== 'reached' &&
+                          trying !== first.guestId &&
+                          fixingHere == null &&
+                          offeredHere == null && (
+                            <div className="mg-acts">
+                              {group !== 'told' &&
+                                message.textable?.includes(first.guestId) === true && (
+                                  <button
+                                    type="button"
+                                    className="desk-text"
+                                    data-focus={`try-sms:${first.guestId}`}
+                                    aria-describedby={desk.whyOff}
+                                    {...offButton(desk.whyOff != null || busy != null)}
+                                    onClick={() => setTrying(first.guestId)}
+                                  >
+                                    {t('eventMessages.who.trySms')}
+                                  </button>
+                                )}
+                              {fixes.map((fix) => (
+                                <button
+                                  key={fix}
+                                  type="button"
+                                  className="desk-text"
+                                  data-focus={`fix:${first.guestId}:${fix}`}
+                                  onClick={() => {
+                                    setOffered(null);
+                                    setFixing({ guestId: first.guestId, fix });
+                                  }}
+                                >
+                                  {t(`eventMessages.who.${fix}`)}
+                                </button>
+                              ))}
+                              {desk.manage && (
                                 <button
                                   type="button"
                                   className="desk-text"
-                                  data-focus={`try-sms:${first.guestId}`}
-                                  aria-describedby={desk.whyOff}
-                                  {...offButton(desk.whyOff != null || busy != null)}
-                                  onClick={() => setTrying(first.guestId)}
+                                  {...offButton(busy != null)}
+                                  onClick={() => mark(first.guestId, name, group !== 'told')}
                                 >
-                                  {t('eventMessages.who.trySms')}
+                                  {t(
+                                    group === 'told'
+                                      ? 'eventMessages.who.undo'
+                                      : 'eventMessages.who.toldInPerson',
+                                  )}
                                 </button>
                               )}
-                            <button
-                              type="button"
-                              className="desk-text"
-                              {...offButton(busy != null)}
-                              onClick={() => mark(first.guestId, name, group !== 'told')}
-                            >
-                              {t(
-                                group === 'told'
-                                  ? 'eventMessages.who.undo'
-                                  : 'eventMessages.who.toldInPerson',
-                              )}
-                            </button>
-                          </div>
-                        )}
+                            </div>
+                          )}
                       </div>
                     </li>
                   );
@@ -4646,6 +4801,18 @@ function ReachedPane({
           );
         })}
       </div>
+      {desk.manage && resendable > 0 && (
+        <button
+          type="button"
+          className="button button-primary mg-resend"
+          data-focus="resend"
+          aria-describedby={desk.whyOff}
+          {...offButton(desk.whyOff != null)}
+          onClick={() => onResend(message.channels)}
+        >
+          {t('eventMessages.who.resend', { count: resendable })}
+        </button>
+      )}
     </div>
   );
 }

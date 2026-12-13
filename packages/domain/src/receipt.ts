@@ -1,4 +1,7 @@
-import type { DeliveryState, NotSentReason } from '@soirely/api-client';
+import type { DeliveryState, GuestDetails, GuestEdit, NotSentReason } from '@soirely/api-client';
+
+import { emailProblem } from './forms.ts';
+import { phoneFields } from './phone.ts';
 
 /** A group of Who it reached (sc-3966), in its order: the guests still to settle first, Reached last. A not-reached guest counts in the first that any of their channels is in. */
 export type ReceiptGroup =
@@ -227,4 +230,83 @@ export function shownGroups<T>(
         (show === 'reached' && (one.group === 'reached' || one.group === 'told')) ||
         one.group === show),
   );
+}
+
+/** A fix to the guest's address that Who it reached offers on a row (sc-3966); each needs guests.manage. */
+export type AddressFix = 'fixEmail' | 'addEmail' | 'addPhone';
+
+/** What the API says changed since a guest's last delivery of the message, so nothing has gone to it yet. */
+export type AddressUpdate = 'emailChanged' | 'emailAdded' | 'phoneAdded';
+
+export const UPDATE_OF_FIX = {
+  fixEmail: 'emailChanged',
+  addEmail: 'emailAdded',
+  addPhone: 'phoneAdded',
+} as const satisfies Record<AddressFix, AddressUpdate>;
+
+const NOT_SENT_FIXABLE: readonly (NotSentReason | null)[] = [
+  'failed',
+  'provider_blocked',
+  'bouncing',
+];
+
+/** The fixes a not-reached row offers, from its latest lines: Fix email address on a Bounced or Failed email or one skipped because the address is bouncing, Add an email address or Add a phone number where its line reads No email address or No phone number. A fix already made and not sent yet is not offered again. */
+export function addressFixesOf(
+  lines: readonly (Delivered & { channel: string })[],
+  updated: readonly AddressUpdate[] = [],
+): AddressFix[] {
+  const email = lines.find((line) => line.channel === 'email');
+  const phones = lines.filter((line) => line.channel !== 'email');
+  const fixes: AddressFix[] = [];
+
+  if (
+    email != null &&
+    (email.state === 'bounced' ||
+      (email.state === 'not_sent' && NOT_SENT_FIXABLE.includes(email.reason)))
+  )
+    fixes.push('fixEmail');
+  if (email?.state === 'not_sent' && email.reason === 'no_address') fixes.push('addEmail');
+  if (phones.some((line) => line.state === 'not_sent' && line.reason === 'no_address'))
+    fixes.push('addPhone');
+
+  return fixes.filter((fix) => !updated.includes(UPDATE_OF_FIX[fix]));
+}
+
+/** The channels Send to {name} again goes on after a fix: email for an email address, and for a phone number each text channel that found none. */
+export function againChannelsOf(
+  fix: AddressFix,
+  lines: readonly (Delivered & { channel: string })[],
+): ('email' | 'sms' | 'whatsapp')[] {
+  if (fix !== 'addPhone') return ['email'];
+
+  const phones = lines
+    .filter((line) => line.channel !== 'email' && line.reason === 'no_address')
+    .map((line) => line.channel as 'sms' | 'whatsapp');
+
+  return phones.length > 0 ? phones : ['sms'];
+}
+
+/** What a fix saves: the guest as they are, with only the address typed changed. Null when the address typed does not parse, for the field to say so. Companions go by id so each stays; a guest already on the list under that address is the same guest, so no duplicate is asked about. */
+export function fixedGuestOf(
+  guest: GuestDetails,
+  fix: AddressFix,
+  typed: string,
+): GuestEdit | null {
+  const address = typed.trim();
+  const current = guest.mobile == null ? null : phoneFields(guest.mobile);
+  const keep = {
+    fullName: guest.fullName,
+    email: guest.email,
+    mobile: current == null ? null : { countryCode: current.country, number: current.number },
+    companions: guest.companions.map((one) => ({ id: one.id, fullName: one.fullName })),
+    allowDuplicate: true,
+  };
+
+  if (fix !== 'addPhone') return emailProblem(address) == null ? { ...keep, email: address } : null;
+
+  const phone = address.startsWith('+') ? phoneFields(`+${address.replaceAll(/\D/gu, '')}`) : null;
+
+  return phone == null
+    ? null
+    : { ...keep, mobile: { countryCode: phone.country, number: phone.number } };
 }

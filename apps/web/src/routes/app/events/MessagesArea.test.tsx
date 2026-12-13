@@ -6184,6 +6184,226 @@ describe('Who it reached, per person (sc-3966)', () => {
     expect(asked).toBe(2);
   });
 
+  const OLU = {
+    id: 'g_olu',
+    fullName: 'Olu Bello',
+    email: 'olu@gmial.com',
+    mobile: null,
+    reply: 'noReply',
+    invitation: null,
+    companions: [{ id: 'c_1', fullName: 'Kemi Bello', state: 'coming', coming: true }],
+    added: { at: '2026-10-01T10:00:00+00:00', by: null },
+  };
+  const withAddress = (updated: Record<string, string[]> = {}) => ({
+    ...sentWith({}),
+    deliveries: sentWith({}).deliveries.map((one) =>
+      one.guestId === 'g_olu' ? { ...one, address: 'olu@gmial.com' } : { ...one, address: null },
+    ),
+    updated,
+  });
+
+  it('fixes a bounced email in the row, then reads Updated · not sent yet after Not now', async () => {
+    let updated: Record<string, string[]> = {};
+    const sent = await openWho({
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: withAddress(updated) }),
+      'GET /api/events/ev_1/guests/g_olu': () => json({ guest: OLU }),
+      'PUT /api/events/ev_1/guests/g_olu': () => {
+        updated = { g_olu: ['emailChanged'] };
+        return json({ guest: { ...OLU, email: 'olu@gmail.com' } });
+      },
+    });
+    const olu = screen.getByText('Olu Bello').closest('li') as HTMLElement;
+    fireEvent.click(within(olu).getByRole('button', { name: 'Fix email address' }));
+
+    const field = within(olu).getByRole('textbox', { name: 'Email address' }) as HTMLInputElement;
+    expect(field.value).toBe('olu@gmial.com');
+    expect(olu.textContent).toContain('Was olu@gmial.com, which bounced.');
+    fireEvent.change(field, { target: { value: 'olu@gmail.com' } });
+    fireEvent.click(within(olu).getByRole('button', { name: 'Save' }));
+
+    const again = await within(olu).findByRole('button', { name: 'Send to Olu Bello again' });
+    const put = sent.find((one) => one.line === 'PUT /api/events/ev_1/guests/g_olu');
+    expect(put?.body).toEqual({
+      fullName: 'Olu Bello',
+      email: 'olu@gmail.com',
+      mobile: null,
+      companions: [{ id: 'c_1', fullName: 'Kemi Bello' }],
+      allowDuplicate: true,
+    });
+    expect(put?.ifMatch).toBe('"1"');
+    await waitFor(() => expect(document.activeElement).toBe(again));
+    expect(sent.some((one) => one.line.includes('/resend'))).toBe(false);
+
+    fireEvent.click(within(olu).getByRole('button', { name: 'Not now' }));
+    expect(within(olu).queryByRole('button', { name: 'Send to Olu Bello again' })).toBeNull();
+    expect(olu.textContent).toContain('Updated · not sent yet');
+    expect(olu.textContent).toContain(
+      'Their email address has changed since. Nothing has been sent to it yet.',
+    );
+    expect(olu.textContent).toContain('Bounced · ');
+    expect(within(olu).queryByRole('button', { name: 'Fix email address' })).toBeNull();
+    expect(within(olu).getByRole('button', { name: 'Mark as told in person' })).toBeTruthy();
+  });
+
+  it('sends to a fixed guest again by email alone, keeping the Filter', async () => {
+    const sent = await openWho({
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: withAddress() }),
+      'GET /api/events/ev_1/guests/g_olu': () => json({ guest: OLU }),
+      'PUT /api/events/ev_1/guests/g_olu': () => json({ guest: OLU }),
+      'POST /api/events/ev_1/messages/m_1/resend/check': () =>
+        json({ ...trySmsCheck({ credits: null, rates: 'sealed' }), leftOutInProgress: 0 }),
+      'POST /api/events/ev_1/messages/m_1/resend': () =>
+        json({ id: 'm_1', queued: { email: 1 }, notSent: {} }, 202),
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /^Bounced/ }));
+    const olu = screen.getByText('Olu Bello').closest('li') as HTMLElement;
+    fireEvent.click(within(olu).getByRole('button', { name: 'Fix email address' }));
+    fireEvent.change(within(olu).getByRole('textbox', { name: 'Email address' }), {
+      target: { value: 'olu@gmail.com' },
+    });
+    fireEvent.click(within(olu).getByRole('button', { name: 'Save' }));
+    fireEvent.click(await within(olu).findByRole('button', { name: 'Send to Olu Bello again' }));
+
+    expect(await screen.findByText('Sent to Olu Bello.')).toBeTruthy();
+    const resend = sent.find((one) => one.line === 'POST /api/events/ev_1/messages/m_1/resend');
+    expect(resend?.body).toEqual({ channels: ['email'], guestId: 'g_olu', rates: 'sealed' });
+    expect(screen.getByRole('heading', { name: 'Bounced · 1', level: 3 })).toBeTruthy();
+  });
+
+  it('refuses an address that does not parse, and adds a phone number', async () => {
+    const sent = await openWho({
+      'GET /api/events/ev_1/messages/m_1': () =>
+        json({
+          message: {
+            ...withAddress(),
+            deliveries: [
+              ...withAddress().deliveries,
+              { ...line('g_tomas', 'Tomás Ferreira', 'not_sent', 'no_address'), channel: 'sms' },
+            ],
+          },
+        }),
+      'GET /api/events/ev_1/guests/g_tomas': () =>
+        json({
+          guest: { ...OLU, id: 'g_tomas', fullName: 'Tomás Ferreira', email: null, companions: [] },
+        }),
+      'PUT /api/events/ev_1/guests/g_tomas': () => json({ guest: OLU }),
+    });
+    const tomas = screen.getByText('Tomás Ferreira').closest('li') as HTMLElement;
+    expect(within(tomas).getByRole('button', { name: 'Add an email address' })).toBeTruthy();
+    fireEvent.click(within(tomas).getByRole('button', { name: 'Add a phone number' }));
+
+    const phone = within(tomas).getByRole('textbox', { name: 'Mobile number' });
+    fireEvent.change(phone, { target: { value: '0803' } });
+    fireEvent.click(within(tomas).getByRole('button', { name: 'Save' }));
+    expect(
+      await within(tomas).findByText(
+        'That does not look like a phone number. Start with + and the country code.',
+      ),
+    ).toBeTruthy();
+    expect(sent.some((one) => one.line === 'PUT /api/events/ev_1/guests/g_tomas')).toBe(false);
+
+    fireEvent.change(phone, { target: { value: '+234 803 555 0142' } });
+    fireEvent.click(within(tomas).getByRole('button', { name: 'Save' }));
+    await within(tomas).findByRole('button', { name: 'Send to Tomás Ferreira again' });
+    expect(
+      (
+        sent.find((one) => one.line === 'PUT /api/events/ev_1/guests/g_tomas')?.body as {
+          mobile: unknown;
+        }
+      ).mobile,
+    ).toEqual({ countryCode: 'NG', number: '0803 555 0142' });
+  });
+
+  it('gives a member with guests.manage but not messages.manage the fixes and Updated, with no Send again', async () => {
+    let updated: Record<string, string[]> = {};
+    signedInTo = membership({
+      id: 'org_1',
+      name: 'Ìrè Events',
+      permissions: ['messages.read', 'guests.manage'],
+    });
+    await openWho(
+      {
+        'GET /api/events/ev_1/messages/m_1': () => json({ message: withAddress(updated) }),
+        'GET /api/events/ev_1/guests/g_olu': () => json({ guest: OLU }),
+        'PUT /api/events/ev_1/guests/g_olu': () => {
+          updated = { g_olu: ['emailChanged'] };
+          return json({ guest: OLU });
+        },
+      },
+      { permissions: ['messages.read', 'guests.manage'] },
+    );
+    const olu = screen.getByText('Olu Bello').closest('li') as HTMLElement;
+    expect(within(olu).queryByRole('button', { name: 'Mark as told in person' })).toBeNull();
+    fireEvent.click(within(olu).getByRole('button', { name: 'Fix email address' }));
+    fireEvent.change(within(olu).getByRole('textbox', { name: 'Email address' }), {
+      target: { value: 'olu@gmail.com' },
+    });
+    fireEvent.click(within(olu).getByRole('button', { name: 'Save' }));
+
+    await within(olu).findByText('Updated · not sent yet');
+    expect(within(olu).queryByRole('button', { name: /again/ })).toBeNull();
+    expect(within(olu).queryByRole('button', { name: 'Not now' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Resend/ })).toBeNull();
+  });
+
+  const resendCheck = (over: Record<string, unknown> = {}) => ({
+    ...trySmsCheck({ people: 2, toldByEmail: 2, toldByTexts: 0, credits: null }),
+    leftOutInProgress: 0,
+    leftOutHeld: 0,
+    notConfirmed: 0,
+    ...over,
+  });
+
+  it('opens Resend to the not reached’s check in the conversation, says who may already have it, and sends', async () => {
+    let checks = 0;
+    const sent = await openWho({
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: sentWith({}) }),
+      'POST /api/events/ev_1/messages/m_1/resend/check': () =>
+        json(resendCheck({ notConfirmed: (checks += 1) === 1 ? 1 : 2 })),
+      'POST /api/events/ev_1/messages/m_1/resend': () =>
+        json({ id: 'm_1', queued: { email: 2 }, notSent: {} }, 202),
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Resend to the 2 not reached' }));
+
+    const check = await screen.findByRole('alertdialog');
+    expect(within(check).getByText('Sending to 2 people cannot be undone.')).toBeTruthy();
+    expect(
+      within(check).getByText('The message is already on their page. Soirely tells them again by:'),
+    ).toBeTruthy();
+    expect(
+      within(check).getByText(
+        'Includes one guest whose delivery was not confirmed. They may already have this message.',
+      ),
+    ).toBeTruthy();
+    expect(sent.some((one) => one.line === 'POST /api/events/ev_1/messages/m_1/resend')).toBe(
+      false,
+    );
+
+    fireEvent.click(within(check).getByRole('button', { name: 'Send to 2 people' }));
+
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(
+      sent.find((one) => one.line === 'POST /api/events/ev_1/messages/m_1/resend')?.body,
+    ).toEqual({ channels: ['email'], guestId: null, rates: 'sealed' });
+  });
+
+  it('shows no Not confirmed line when nobody is, and Change it goes back to Who it reached', async () => {
+    await openWho({
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: sentWith({}) }),
+      'POST /api/events/ev_1/messages/m_1/resend/check': () => json(resendCheck()),
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Resend to the 2 not reached' }));
+    const check = await screen.findByRole('alertdialog');
+    expect(check.textContent).not.toContain('not confirmed');
+
+    fireEvent.click(within(check).getByRole('button', { name: 'Change it' }));
+    expect(await screen.findByRole('button', { name: 'Resend to the 2 not reached' })).toBeTruthy();
+  });
+
   it('turns Try SMS instead off on an event that can’t send, the reason read out, while Mark as told still works', async () => {
     await openWho(
       {

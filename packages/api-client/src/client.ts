@@ -169,6 +169,7 @@ import type {
   GuestMessageList,
   GuestMessageSent,
   TrySmsCheck,
+  ResendCheck,
   HeldMessage,
   PickableGuest,
 } from './guestMessages.ts';
@@ -5828,6 +5829,38 @@ export class ApiClient {
     return this.post<GuestMessageSent>(this.trySmsPath(eventId, messageId, guestId), {
       rates: rates ?? null,
     });
+  }
+
+  /** Resend to the {n} not reached's check, or Send to {name} again's with a `guestId` (sc-3966); 409 when nobody is left to send to, or the event can't send. */
+  resendCheck(
+    eventId: string,
+    messageId: string,
+    channels: GuestMessageChannel[],
+    guestId: string | null = null,
+  ): Promise<ResendCheck> {
+    return this.post<ResendCheck>(`${this.resendPath(eventId, messageId)}/check`, {
+      channels,
+      guestId,
+    });
+  }
+
+  /** Soirely's notice again to whoever the message has not reached, or to one guest, on the channels picked; each delivery is a new one for the meter. */
+  resend(
+    eventId: string,
+    messageId: string,
+    channels: GuestMessageChannel[],
+    guestId: string | null,
+    rates: string | null | undefined,
+  ): Promise<GuestMessageSent> {
+    return this.post<GuestMessageSent>(this.resendPath(eventId, messageId), {
+      channels,
+      guestId,
+      rates: rates ?? null,
+    });
+  }
+
+  private resendPath(eventId: string, messageId: string): string {
+    return `${this.messagesPath(eventId)}/${encodeURIComponent(messageId)}/resend`;
   }
 
   private trySmsPath(eventId: string, messageId: string, guestId: string): string {

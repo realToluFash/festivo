@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { NotSentReason } from '@soirely/api-client';
 import {
+  addressFixesOf,
+  againChannelsOf,
+  fixedGuestOf,
   guestGroupOf,
   legendOrder,
   receiptGroupOf,
@@ -234,5 +237,71 @@ describe('whoItReached', () => {
     const everyone = whoItReached(deliveries.slice(0, 1), { now });
 
     expect(showAfter(everyone, 'bounced')).toBe('everyone');
+  });
+});
+
+describe('the fixes Who it reached offers on a row (sc-3966)', () => {
+  const email = (
+    state: 'bounced' | 'not_sent' | 'delivered',
+    reason: NotSentReason | null = null,
+  ) => ({
+    channel: 'email',
+    state,
+    reason,
+  });
+  const sms = (reason: NotSentReason) => ({ channel: 'sms', state: 'not_sent' as const, reason });
+
+  it('offers Fix email address on a bounced, failed or bouncing email, and adds where a line found no address', () => {
+    expect(addressFixesOf([email('bounced')])).toEqual(['fixEmail']);
+    expect(addressFixesOf([email('not_sent', 'failed')])).toEqual(['fixEmail']);
+    expect(addressFixesOf([email('not_sent', 'provider_blocked')])).toEqual(['fixEmail']);
+    expect(addressFixesOf([email('not_sent', 'bouncing')])).toEqual(['fixEmail']);
+    expect(addressFixesOf([email('not_sent', 'complained')])).toEqual([]);
+    expect(addressFixesOf([email('not_sent', 'unsubscribed')])).toEqual([]);
+    expect(addressFixesOf([email('not_sent', 'no_address'), sms('no_address')])).toEqual([
+      'addEmail',
+      'addPhone',
+    ]);
+    expect(addressFixesOf([email('bounced'), sms('opted_out')])).toEqual(['fixEmail']);
+  });
+
+  it('does not offer a fix again once its address is updated and not sent yet', () => {
+    expect(addressFixesOf([email('bounced'), sms('no_address')], ['emailChanged'])).toEqual([
+      'addPhone',
+    ]);
+  });
+
+  it('sends again by email after an email fix, and on each text channel that found no number', () => {
+    expect(againChannelsOf('fixEmail', [email('bounced')])).toEqual(['email']);
+    expect(againChannelsOf('addPhone', [email('bounced'), sms('no_address')])).toEqual(['sms']);
+    expect(
+      againChannelsOf('addPhone', [
+        { channel: 'whatsapp', state: 'not_sent', reason: 'no_address' },
+      ]),
+    ).toEqual(['whatsapp']);
+  });
+
+  it('saves the guest as they are with only the address changed, and nothing that does not parse', () => {
+    const guest = {
+      id: 'g_1',
+      fullName: 'Olu Bello',
+      email: 'olu@gmial.com',
+      mobile: '+2348035550142',
+      companions: [{ id: 'c_1', fullName: null }],
+    } as unknown as Parameters<typeof fixedGuestOf>[0];
+
+    expect(fixedGuestOf(guest, 'fixEmail', ' olu@gmail.com ')).toEqual({
+      fullName: 'Olu Bello',
+      email: 'olu@gmail.com',
+      mobile: { countryCode: 'NG', number: '0803 555 0142' },
+      companions: [{ id: 'c_1', fullName: null }],
+      allowDuplicate: true,
+    });
+    expect(fixedGuestOf(guest, 'fixEmail', 'olu@')).toBeNull();
+    expect(fixedGuestOf(guest, 'addPhone', '07700 900123')).toBeNull();
+    expect(fixedGuestOf(guest, 'addPhone', '+44 7400 123456')?.mobile).toEqual({
+      countryCode: 'GB',
+      number: '07400 123456',
+    });
   });
 });

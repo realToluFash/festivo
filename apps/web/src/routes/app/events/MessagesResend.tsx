@@ -1,0 +1,185 @@
+import { ApiError, type GuestMessageChannel, type ResendCheck } from '@soirely/api-client';
+import { untoldKeys } from '@soirely/domain';
+import { useEffect, useId, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+
+import { api } from '../../../api.ts';
+import { Glyph } from '../../../components/Glyph.tsx';
+import { offButton } from '../../../offButton.ts';
+import { LetThemKnowBy, SendCredits, SmsWait } from './MessagesChannels.tsx';
+
+const STILL_SHOWN = 2;
+
+/** Resend to the {n} not reached (sc-3966): the message is already on their page, so only Soirely's notice goes again, on the channels picked. The check leaves out anyone reached, marked as told, in progress or held. */
+export function ResendCard({
+  eventId,
+  messageId,
+  ticked,
+  whyOff,
+  focus,
+  onBack,
+  onSent,
+}: {
+  eventId: string;
+  messageId: string;
+  /** The channels the message went on, ticked to start with. */
+  ticked: readonly GuestMessageChannel[];
+  whyOff: string | undefined;
+  focus: (key: string) => void;
+  onBack: () => void;
+  onSent: (people: number) => void;
+}) {
+  const { t } = useTranslation();
+  const sentenceId = useId();
+  const [channels, setChannels] = useState<GuestMessageChannel[]>(() =>
+    ticked.length > 0 ? [...ticked] : ['email'],
+  );
+  const [check, setCheck] = useState<ResendCheck | 'none' | 'failed' | null>(null);
+  const [sending, setSending] = useState(false);
+  const [refused, setRefused] = useState(false);
+
+  useEffect(() => {
+    let current = true;
+
+    api.resendCheck(eventId, messageId, channels).then(
+      (found) => {
+        if (!current) return;
+        setCheck(found);
+        focus('check');
+      },
+      (error: unknown) => {
+        if (!current) return;
+        setCheck(error instanceof ApiError && error.status === 409 ? 'none' : 'failed');
+        focus('check');
+      },
+    );
+
+    return () => {
+      current = false;
+    };
+  }, [eventId, messageId, channels, focus]);
+
+  useEffect(() => {
+    const keys = (key: globalThis.KeyboardEvent) => {
+      if (key.key !== 'Escape' || key.defaultPrevented || sending) return;
+      key.preventDefault();
+      onBack();
+    };
+
+    document.addEventListener('keydown', keys);
+
+    return () => document.removeEventListener('keydown', keys);
+  }, [sending, onBack]);
+
+  if (check == null)
+    return (
+      <div className="mg-check" role="status" aria-busy="true">
+        <p className="mg-check-sentence" tabIndex={-1} data-focus="check">
+          {t('eventMessages.loadingNumbers')}
+        </p>
+      </div>
+    );
+
+  const none = check === 'none' || (check !== 'failed' && check.people === 0);
+  const found = check === 'none' || check === 'failed' ? null : check;
+  const still = found?.cantBeTold ?? [];
+  const email = channels.includes('email');
+  const sms = channels.includes('sms');
+  const whatsApp = channels.includes('whatsapp');
+
+  function send(ready: ResendCheck): void {
+    if (sending) return;
+    setSending(true);
+    setRefused(false);
+    api
+      .resend(eventId, messageId, channels, null, ready.rates)
+      .then(
+        () => onSent(ready.people),
+        () => setRefused(true),
+      )
+      .finally(() => setSending(false));
+  }
+
+  return (
+    <div
+      className="mg-check"
+      role="alertdialog"
+      aria-label={t('eventMessages.checkName')}
+      aria-describedby={sentenceId}
+    >
+      <p id={sentenceId} className="mg-check-sentence" tabIndex={-1} data-focus="check">
+        {check === 'failed'
+          ? t('eventMessages.failRefused')
+          : none
+            ? t('eventMessages.who.noneTellable', { count: still.length })
+            : t('eventMessages.cannotUndo', { count: found?.people ?? 0 })}
+      </p>
+      {check !== 'failed' && (
+        <p className="mg-check-line">
+          {none ? t('eventMessages.who.addFirst') : t('eventMessages.who.alreadyOnPage')}
+        </p>
+      )}
+      {found != null && (
+        <LetThemKnowBy channels={channels} onChange={setChannels} disabled={sending} />
+      )}
+      {found != null && !none && found.notConfirmed > 0 && (
+        <p className="mg-check-ink">
+          {t('eventMessages.who.notConfirmedIncluded', { count: found.notConfirmed })}
+        </p>
+      )}
+      {still.length > 0 && (
+        <div className="mg-cant">
+          <p className="mg-cant-head">
+            {t('eventMessages.who.stillCant', { count: still.length })}
+          </p>
+          {still.slice(0, STILL_SHOWN).map((one) => (
+            <p key={one.guestId}>
+              {[one.name, ...untoldKeys(one).map((key) => t(`eventMessages.${key}`))].join(' · ')}
+            </p>
+          ))}
+        </div>
+      )}
+      {found != null && !none && (
+        <SendCredits
+          check={found}
+          email={email}
+          sms={sms}
+          whatsApp={whatsApp}
+          wait={<SmsWait check={found} sms={sms} whatsApp={whatsApp} />}
+        />
+      )}
+      <div role="alert">
+        {refused && (
+          <p className="desk-error">
+            <Glyph name="alert" size={15} weight={2.3} />
+            {t('eventMessages.failRefused')}
+          </p>
+        )}
+      </div>
+      <div className="mg-check-acts">
+        {found == null || none ? (
+          <button type="button" className="desk-text" onClick={onBack}>
+            {t('eventMessages.who.backToWho')}
+          </button>
+        ) : (
+          <>
+            <button
+              type="button"
+              className="button button-primary mg-go"
+              data-focus="go"
+              aria-describedby={whyOff}
+              aria-busy={sending}
+              {...offButton(whyOff != null || sending)}
+              onClick={() => send(found)}
+            >
+              {t('eventMessages.sendTo', { count: found.people })}
+            </button>
+            <button type="button" className="desk-text" {...offButton(sending)} onClick={onBack}>
+              {t('eventMessages.changeIt')}
+            </button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
