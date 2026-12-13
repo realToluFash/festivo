@@ -301,3 +301,35 @@ describe('the answer as it is written (sc-160678)', () => {
     expect(parts).not.toMatch(/usage|credit/iu);
   });
 });
+
+describe('a title row on its side that counts Assistant (sc-3983, Decided 13 Dec)', () => {
+  const guests = read('../GuestsHeading.tsx');
+  const messages = read('../messages/EventMessages.tsx');
+
+  it('hands a title row the pane’s Assistant and its bell apart, only on its side with the assistant on', () => {
+    const pane = block(bell, 'usePaneAssistant');
+    expect(pane).toMatch(
+      /if \(!inPane \|\| fromNone != null \|\| assistant == null \|\| assistant\.off\) return null;/u,
+    );
+    expect(pane).toMatch(/\{ assistant: <AssistantButton \/>, bell: <OpensBell \/> \}/u);
+  });
+
+  it('counts Assistant beside the bell in Guests’ fit, and sends it under the title last, the bell staying at the row’s end', () => {
+    expect(guests).toMatch(/: tokens\.sizeHit \+ tokens\.spaceSm \+ assistantWidth;/u);
+    expect(guests).toMatch(/bell: ends,/u);
+    expect(guests).toMatch(
+      /\{heading\}\s*\{pane == null \? <PaneBell \/> : pane\.bell\}\s*<\/View>\s*<View[^>]*testID="guests\.actionsRow"\s*>\s*\{actions\}\s*\{assistant\}/u,
+    );
+  });
+
+  it('counts Assistant in Messages’ fit, sending the + and Assistant under the title, and fits without the bell while Now working in holds it', () => {
+    expect(messages).toMatch(
+      /bell: bellInRow \? tokens\.sizeHit \+ tokens\.spaceSm \+ assistantWidth : assistantWidth,/u,
+    );
+    expect(messages).toMatch(/const bellInRow = !besideBell;/u);
+    expect(messages).toMatch(
+      /\{titleSlot\}\s*\{bellInRow && pane\.bell\}\s*<\/View>\s*<View[^>]*testID="messages\.actionsRow"\s*>\s*\{newAction\}\s*\{assistant\}/u,
+    );
+    expect(messages).toMatch(/\{pane == null \? <PaneBell \/> : pane\.bell\}/u);
+  });
+});

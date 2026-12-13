@@ -79,6 +79,16 @@ function OpensBell() {
 /** On an iPad on its side, where the frame draws no title and so no bell, the pane's own title row ends with the bell (sc-68052). */
 export const BellInPane = createContext(false);
 
+/** On an iPad on its side with the assistant on, the pane's Assistant and its bell apart, for a title row that counts Assistant in its fit and may send it under the title (sc-3983, Decided 13 Dec); null elsewhere, where PaneBell is all the row ends with. */
+export function usePaneAssistant(): { assistant: ReactNode; bell: ReactNode } | null {
+  const inPane = useContext(BellInPane);
+  const assistant = useEventAssistant();
+  const fromNone = useWayBackToNone();
+  if (!inPane || fromNone != null || assistant == null || assistant.off) return null;
+
+  return { assistant: <AssistantButton />, bell: <OpensBell /> };
+}
+
 /** The bell that ends an area's own title row in the pane, on an iPad on its side; elsewhere the frame's top has it. */
 export function PaneBell() {
   return useContext(BellInPane) ? <BellButton /> : null;
