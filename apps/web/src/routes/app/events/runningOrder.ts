@@ -226,7 +226,6 @@ export function cardDay(card: RunCard): string | null {
   return first?.slice(0, 10) ?? null;
 }
 
-/** A start on another day than the card's carries its weekday, as the Schedule writes one after midnight. */
 export function whenOn(wall: string, day: string | null, reader: Reader, t: TFunction): string {
   if (day == null || wall.slice(0, 10) === day) return timeOf(wall, reader);
   const weekday = new Intl.DateTimeFormat(reader.locale, {
