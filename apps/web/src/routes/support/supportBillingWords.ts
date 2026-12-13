@@ -33,7 +33,7 @@ export function meterCell(
 
   return t('support.billing.usage.of', {
     used: amount(kind, used, locale),
-    limit: amount(kind, limit, locale),
+    allowance: amount(kind, limit, locale),
   });
 }
 

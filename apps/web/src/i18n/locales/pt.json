@@ -10291,7 +10291,7 @@
         "meter": "Meter",
         "now": "This period, from {{date}}",
         "last": "Last period, {{start}} to {{end}}",
-        "of": "{{used}} of {{limit}}",
+        "of": "{{used}} of {{allowance}}",
         "notMeasured": "Not measured",
         "storageLine": "Storage is the last measurement taken in each period.",
         "noLimitLine": "SMS and WhatsApp have no plan limit: each is paid in credits.",
@@ -10306,7 +10306,8 @@
       "credits": {
         "balance": "Balance",
         "count_one": "{{count, number}} credit",
-        "count_other": "{{count, number}} credits"
+        "count_other": "{{count, number}} credits",
+        "count_many": "{{count, number}} credits"
       },
       "held": {
         "channel": {
@@ -10314,7 +10315,8 @@
           "whatsapp": "WhatsApp"
         },
         "count_one": "{{count, number}} message",
-        "count_other": "{{count, number}} messages"
+        "count_other": "{{count, number}} messages",
+        "count_many": "{{count, number}} messages"
       }
     }
   },

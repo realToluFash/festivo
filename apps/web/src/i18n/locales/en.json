@@ -9669,7 +9669,7 @@
         "meter": "Meter",
         "now": "This period, from {{date}}",
         "last": "Last period, {{start}} to {{end}}",
-        "of": "{{used}} of {{limit}}",
+        "of": "{{used}} of {{allowance}}",
         "notMeasured": "Not measured",
         "storageLine": "Storage is the last measurement taken in each period.",
         "noLimitLine": "SMS and WhatsApp have no plan limit: each is paid in credits.",
