@@ -326,7 +326,8 @@ def demo_prs(db, now):
     seen = {pr["story_id"] for pr in stored if pr.get("story_id")}
     found, kept = store.get_meta(db, "demo_prs") or {}, {}
     for story in store.stories(db):
-        if roles.DEMO_ONLY not in story["labels"] or story["state"] not in work.DEMO_WAITING \
+        if roles.DEMO_ONLY not in story["labels"] \
+                or story["state"] not in (*work.DEMO_WAITING, *work.DEMO_AFTER_MOVE) \
                 or story["done"] or story.get("archived") or story["id"] in seen:
             continue
         key, entry = str(story["id"]), found.get(str(story["id"]))

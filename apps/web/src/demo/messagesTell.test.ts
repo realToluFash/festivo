@@ -162,7 +162,7 @@ describe('Tell guests, every kind (sc-4330)', () => {
 
     expect(row).toMatchObject({
       title: 'Change · New start time',
-      line: '2 people didn’t get it',
+      line: 'To all guests · Folake Adeyemi · Email, SMS and WhatsApp · Reached 128 of 130',
       when: '09:41',
       tag: { word: 'Not reached · 2' },
     });
@@ -172,7 +172,7 @@ describe('Tell guests, every kind (sc-4330)', () => {
 
     expect(done).toMatchObject({
       title: 'Change · Menu choices to make again',
-      line: 'Reached 6 of 6',
+      line: 'To all guests · Folake Adeyemi · Email · Reached 6 of 6',
     });
     expect(
       sectionsOf(changed(seedOf('changeRow'), { kind: 'open', id: 'change' }), GROUPS).needs[0]?.id,

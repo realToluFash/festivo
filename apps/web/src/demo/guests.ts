@@ -1801,7 +1801,11 @@ function fromLinks(list: readonly Guest[]): Guest[] {
 
 type ReceiptStateKey =
   | 'receiptSending'
+  | 'receiptSent'
   | 'receiptDelivered'
+  | 'receiptRead'
+  | 'receiptSpam'
+  | 'receiptSpamFr'
   | 'receiptBounced'
   | 'receiptFailed'
   | 'receiptOptedOut'
@@ -1835,8 +1839,19 @@ function receiptStart(start: GuestsStart, state: ReceiptStateKey): GuestsStart {
   switch (state) {
     case 'receiptSending':
       return open('kwame', kwame({ receipts: [went({ state: 'sending' }, '09:41')] }));
+    case 'receiptSent':
+      return open('kwame', kwame({ receipts: [went({ state: 'sent' })] }));
     case 'receiptDelivered':
       return open('kwame', kwame({ receipts: [went({ state: 'delivered' })] }));
+    case 'receiptRead':
+      return open('kwame', kwame({ receipts: [went({ state: 'read' }, '09:38')] }));
+    case 'receiptSpam':
+      return open('kwame', kwame({ receipts: [went({ state: 'reportedSpam' }, '09:39')] }));
+    case 'receiptSpamFr':
+      return open(
+        'kwame',
+        kwame({ receiptLang: 'fr', receipts: [went({ state: 'reportedSpam' }, '09:39')] }),
+      );
     case 'receiptBounced':
       return open('kwame', kwame({ receipts: [went({ state: 'bounced', why: 'doesntExist' })] }));
     case 'receiptFailed':
@@ -1946,7 +1961,11 @@ export const GUESTS_STATES = [
     name: 'Where a reply came from: the email link, or the page itself (sc-1291)',
   },
   { key: 'receiptSending', name: 'Reply received: Sending… (sc-4328)' },
+  { key: 'receiptSent', name: 'Reply received: Sent, accepted with no report yet' },
   { key: 'receiptDelivered', name: 'Reply received: Delivered · Nov 3, 09:36' },
+  { key: 'receiptRead', name: 'Reply received: Read, the provider’s report' },
+  { key: 'receiptSpam', name: 'Reply received: Reported as spam, the provider’s report' },
+  { key: 'receiptSpamFr', name: 'Reply received in French: Signalé comme spam, as it wraps' },
   { key: 'receiptBounced', name: 'Reply received: Bounced, the provider’s reason under it' },
   { key: 'receiptFailed', name: 'Reply received: Failed' },
   {
@@ -2442,7 +2461,11 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
     case 'replyFromLink':
       return column(guestPane('sophie'), { choice: 'all', list: fromLinks(start.list) });
     case 'receiptSending':
+    case 'receiptSent':
     case 'receiptDelivered':
+    case 'receiptRead':
+    case 'receiptSpam':
+    case 'receiptSpamFr':
     case 'receiptBounced':
     case 'receiptFailed':
     case 'receiptOptedOut':
@@ -3298,7 +3321,11 @@ export const GUESTS_PAGES: readonly { name: string; states: readonly DemoLink[] 
   ]),
   group('A reply’s receipt, under the answer row (sc-4328)', [
     'receiptSending',
+    'receiptSent',
     'receiptDelivered',
+    'receiptRead',
+    'receiptSpam',
+    'receiptSpamFr',
     'receiptBounced',
     'receiptFailed',
     'receiptOptedOut',

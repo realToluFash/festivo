@@ -441,6 +441,10 @@ export const ASSISTANT_STATES = [
   'questionsOnlyAsk',
   'questionsOnlyAsked',
   'off',
+  'titleGuests',
+  'titleGuestsPt',
+  'titleMessages',
+  'titleMessagesPt',
   'budget',
   'onComputer',
   'costAnswered',
@@ -480,6 +484,8 @@ export interface Start {
   budget: null | { seesBudget: boolean; lines: readonly Line[] };
   /** sc-147479: what Overview's questions read, for the person's access; null where the demo has no Overview answers. */
   overview: null | Overview;
+  /** sc-3983, Decided 13 Dec: the language of the title row the demo compares, Assistant's word with it. */
+  titleIn: 'en' | 'pt';
 }
 
 const CLOSED: Start = {
@@ -498,6 +504,7 @@ const CLOSED: Start = {
   area: 'guests',
   budget: null,
   overview: null,
+  titleIn: 'en',
 };
 
 export function turnOf(question: string, reply: BudgetReply): Turn {
@@ -579,6 +586,14 @@ export function startOf(state: AssistantState): Start {
       return { ...open, questionsOnly: { canBuy: false, asked: true } };
     case 'off':
       return { ...CLOSED, off: true };
+    case 'titleGuests':
+      return CLOSED;
+    case 'titleGuestsPt':
+      return { ...CLOSED, titleIn: 'pt' };
+    case 'titleMessages':
+      return { ...CLOSED, area: 'messages' };
+    case 'titleMessagesPt':
+      return { ...CLOSED, area: 'messages', titleIn: 'pt' };
     case 'budget':
       return inBudget(LINES, null);
     case 'onComputer':

@@ -140,7 +140,11 @@ export const GUEST_STATES = [
   'askAgainWont',
   'replyFromLink',
   'receiptSending',
+  'receiptSent',
   'receiptDelivered',
+  'receiptRead',
+  'receiptSpam',
+  'receiptSpamFr',
   'receiptBounced',
   'receiptFailed',
   'receiptOptedOut',
@@ -1335,7 +1339,11 @@ export const KWAME_SAVED = needsOf({
 
 type ReceiptOnKwame =
   | 'receiptSending'
+  | 'receiptSent'
   | 'receiptDelivered'
+  | 'receiptRead'
+  | 'receiptSpam'
+  | 'receiptSpamFr'
   | 'receiptBounced'
   | 'receiptFailed'
   | 'receiptOptedOut'
@@ -1357,8 +1365,16 @@ function receiptGuest(g: SampleGuest, state: ReceiptOnKwame): SampleGuest {
   switch (state) {
     case 'receiptSending':
       return { ...today, receipts: [went({ state: 'sending' }, '09:41')] };
+    case 'receiptSent':
+      return { ...today, receipts: [went({ state: 'sent' })] };
     case 'receiptDelivered':
       return { ...today, receipts: [went({ state: 'delivered' })] };
+    case 'receiptRead':
+      return { ...today, receipts: [went({ state: 'read' }, '09:38')] };
+    case 'receiptSpam':
+      return { ...today, receipts: [went({ state: 'reportedSpam' }, '09:39')] };
+    case 'receiptSpamFr':
+      return { ...today, receiptLang: 'fr', receipts: [went({ state: 'reportedSpam' }, '09:39')] };
     case 'receiptBounced':
       return { ...today, receipts: [went({ state: 'bounced', why: 'doesntExist' })] };
     case 'receiptFailed':
@@ -1457,7 +1473,11 @@ export function guestsAt(state: GuestsState | null): SampleGuest[] {
     case 'replyFromLink':
       return swap('sophie', (g) => ({ ...g, via: 'emailLink' }));
     case 'receiptSending':
+    case 'receiptSent':
     case 'receiptDelivered':
+    case 'receiptRead':
+    case 'receiptSpam':
+    case 'receiptSpamFr':
     case 'receiptBounced':
     case 'receiptFailed':
     case 'receiptOptedOut':

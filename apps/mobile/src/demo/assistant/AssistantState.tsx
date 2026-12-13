@@ -49,6 +49,8 @@ import { overviewTurnOf } from './overviewAsk.ts';
 
 export interface Assistant {
   open: boolean;
+  /** The title rows' language in the demo's compared states, and so Assistant's word (sc-3983). */
+  titleIn: 'en' | 'pt';
   off: boolean;
   unavailable: boolean;
   turns: readonly Turn[];
@@ -223,6 +225,7 @@ export function AssistantProvider({ start, children }: { start: Start; children:
 
     return {
       open,
+      titleIn: start.titleIn,
       off: start.off,
       unavailable,
       turns,
@@ -293,6 +296,7 @@ export function AssistantProvider({ start, children }: { start: Start; children:
     };
   }, [
     open,
+    start.titleIn,
     start.off,
     start.questionsOnly,
     start.budget,

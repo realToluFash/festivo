@@ -376,6 +376,12 @@ class DemoPullRequests(unittest.TestCase):
         self.assertEqual(self.run_at(NOW + sync.DEMO_SEARCH_SECONDS,
                                      github.GitHubError("rate")), [41])
 
+    def test_one_drawn_or_failed_is_searched_too_so_its_designer_is_still_told(self):
+        self.story(1, state="Needs Design")
+        self.story(2, state="Failed QA")
+        self.assertEqual(self.run_at(NOW), [41, 42])
+        self.assertEqual(self.asked, [1, 2])
+
     def test_only_a_demo_only_story_waiting_on_its_build_is_searched(self):
         self.story(1, labels=())
         self.story(2, state="Ready For QA")
