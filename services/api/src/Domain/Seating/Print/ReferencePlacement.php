@@ -36,6 +36,8 @@ final readonly class ReferencePlacement
 
     private const int RETRIES = 24;
 
+    private const float REACH = 8.0;
+
     /**
      * @param list<PlanItem>        $items
      * @param array<string, string> $refs
@@ -70,22 +72,21 @@ final readonly class ReferencePlacement
      * @param list<Chip> $chips
      * @param int        $misses how many may miss a line before the placement gives up, as one that can no longer be the best
      *
-     * @return list<Ref> each table's reference on its top where the top holds it; every other off its item, the most hemmed-in first, at the nearest spot its line allows. Then, sc-158577, the later of two that share a line closer than half the reference size is placed again with every other held where it is, so the rule costs no grid the 1 pt gap allowed: one that misses goes first next time, and the held ones it sat too near move with it. Where that still misses, every reference is placed again keeping the gap as it goes
+     * @return list<Ref> each table's reference on its top where the top holds it; every other off its item, the most hemmed-in first, at the nearest spot its line allows. Then, sc-158577, the later of two that share a line closer than half the reference size is placed again with every other held where it is, so the rule costs no grid the 1 pt gap allowed: one that misses goes first next time, and the references round where it was, on their tops or off them, move with it to make room. Where that still misses, every reference is placed again keeping the gap as it goes
      */
     public function place(Frame $fit, array $chips, int $misses): array
     {
         $px = $this->refSize($fit);
         $inside = $this->onTops($fit, $px, $this->within);
         $parts = $this->partsOf($fit);
-        $order = $this->outsideIn($fit, $parts, $inside);
-        $placed = $this->offTops($fit, $chips, $misses, $px, $parts, $inside, $order, false);
+        $placed = $this->offTops($fit, $chips, $misses, $px, $parts, $inside, $this->outsideIn($fit, $parts, $inside), false);
+        $out = [...$inside, ...$placed];
         if (Iter\any($placed, static fn (Ref $ref): bool => !$ref->fits)) {
-            return [...$inside, ...$placed];
+            return $out;
         }
-        $loose = Dict\from_entries(Vec\map($placed, static fn (Ref $ref): array => [$ref->id, $ref]));
-        $held = $inside;
+        $held = [];
         $moving = [];
-        foreach ($placed as $ref) {
+        foreach ($out as $ref) {
             if (Iter\any($held, static fn (Ref $other): bool => self::tooNear($ref->box, $other->box, $px))) {
                 $moving[$ref->id] = true;
             } else {
@@ -93,23 +94,33 @@ final readonly class ReferencePlacement
             }
         }
         if ([] === $moving) {
-            return [...$inside, ...$placed];
+            return $out;
         }
-        $first = [];
+        $was = Dict\from_entries(Vec\map($out, static fn (Ref $ref): array => [$ref->id, $ref->box]));
+        $order = $this->outsideIn($fit, $parts, []);
         $byId = Dict\from_entries(Vec\map($order, static fn (PlanItem $item): array => [$item->id, $item]));
-        foreach (Vec\range(0, self::RETRIES) as $_) {
-            $kept = [...$inside, ...Vec\filter($placed, static fn (Ref $ref): bool => !isset($moving[$ref->id]))];
+        $first = [];
+        $reach = [];
+        foreach (Vec\range(1, self::RETRIES) as $_) {
+            $kept = Vec\filter($out, static fn (Ref $ref): bool => !isset($moving[$ref->id]));
+            $movers = [...Vec\map(Vec\keys($first), static fn (string $id): PlanItem => $byId[$id]), ...Vec\filter($order, static fn (PlanItem $item): bool => isset($moving[$item->id]) && !isset($first[$item->id]))];
             $moved = Dict\from_entries(Vec\map(
-                $this->offTops($fit, $chips, $misses, $px, $parts, $kept, [...Vec\map(Vec\keys($first), static fn (string $id): PlanItem => $byId[$id]), ...Vec\filter($order, static fn (PlanItem $item): bool => isset($moving[$item->id]) && !isset($first[$item->id]))], true),
+                $this->offTops($fit, $chips, $misses, $px, $parts, $kept, $movers, true),
                 static fn (Ref $ref): array => [$ref->id, $ref],
             ));
-            $out = [...$inside, ...Vec\map($placed, static fn (Ref $ref): Ref => isset($moving[$ref->id]) ? $moved[$ref->id] ?? new Ref($ref->id, $ref->text, $px, $ref->box, false, false, $ref->leader) : $ref)];
-            $missed = Iter\search($out, static fn (Ref $ref): bool => !$ref->fits);
+            $again = Vec\map($out, static fn (Ref $ref): Ref => isset($moving[$ref->id]) ? $moved[$ref->id] ?? new Ref($ref->id, $ref->text, $px, $ref->box, false, false, $ref->leader) : $ref);
+            $missed = Iter\search($again, static fn (Ref $ref): bool => !$ref->fits);
             if (null === $missed) {
-                return $out;
+                return $again;
             }
-            $near = Vec\filter($kept, static fn (Ref $other): bool => self::tooNear($loose[$missed->id]->box, $other->box, $px));
-            if ((isset($first[$missed->id]) && [] === $near) || Iter\any($near, static fn (Ref $other): bool => $other->inside)) {
+            $round = $was[$missed->id];
+            $near = isset($first[$missed->id]) ? [] : Vec\filter($kept, static fn (Ref $other): bool => self::tooNear($round, $other->box, $px));
+            while ([] === $near && ($reach[$missed->id] ?? 0.0) < self::REACH * $px) {
+                $reach[$missed->id] = ($reach[$missed->id] ?? 0.0) + 2 * $px;
+                $area = $round->grown($reach[$missed->id]);
+                $near = Vec\filter($kept, static fn (Ref $other): bool => $other->box->crosses($area));
+            }
+            if ([] === $near) {
                 break;
             }
             $first = [$missed->id => true, ...Dict\filter_keys($first, static fn (string $id): bool => $id !== $missed->id)];
@@ -118,7 +129,7 @@ final readonly class ReferencePlacement
             }
         }
 
-        return [...$inside, ...$this->offTops($fit, $chips, $misses, $px, $parts, $inside, $order, true)];
+        return [...$inside, ...$this->offTops($fit, $chips, $misses, $px, $parts, $inside, $this->outsideIn($fit, $parts, $inside), true)];
     }
 
     /**
