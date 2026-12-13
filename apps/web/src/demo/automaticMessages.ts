@@ -520,8 +520,13 @@ function remindersFigure(s: AutoState): string | null {
   return credits > 0 ? creditsWords(credits) : null;
 }
 
+/** Switched off, the difference switching it on makes: its texts, less the eve reminders Reminders to answer would then stop counting. */
 function paidOf(s: AutoState): PaidView {
-  const credits = paidCredits(s.plan, s.paid);
+  const about = cardAbout(s.plan);
+  const overlap = s.paid
+    ? 0
+    : remindersCredits(s.plan, about, false) - remindersCredits(s.plan, about, true);
+  const credits = paidCredits(s.plan, s.paid) - overlap;
 
   return {
     name: AW.paid,

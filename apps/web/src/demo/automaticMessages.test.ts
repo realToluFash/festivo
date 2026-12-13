@@ -4,9 +4,11 @@ import {
   AUTO_STATES,
   AW,
   type AutoState,
+  type Guest,
   type Plan,
   beforeSms,
   cardAbout,
+  creditsWords,
   confirmOff,
   confirmWords,
   draftLine,
@@ -344,6 +346,25 @@ describe('Reminders to answer’s own figure (sc-5937)', () => {
     expect(rowOf(paidOnly, 'reminders').credits).toBe(`About ${one} credits`);
     expect(rowOf({ ...paidOnly, on: { ...live.on, before: false } }, 'reminders').credits).toBe(
       `About ${2 * one} credits`,
+    );
+
+    expect(rowOf({ ...paidOnly, paid: false }, 'before').paid?.credits).toBeNull();
+
+    const tayo: Guest = {
+      id: 2,
+      answer: 'coming',
+      namesOwed: false,
+      mealsOwed: false,
+      greeting: 'Tayo',
+      phone: { country: 'GB', by: 'whatsApp' },
+    };
+    const two: Plan = { ...plan, guests: [...plan.guests, tayo] };
+    const offTotal = remindersCredits(two, cardAbout(two), false);
+    const onTotal = remindersCredits(two, cardAbout(two), true) + paidCredits(two, true);
+    expect(onTotal - offTotal).toBeGreaterThan(0);
+    expect(onTotal - offTotal).toBeLessThan(paidCredits(two, true));
+    expect(rowOf({ ...paidOnly, plan: two, paid: false }, 'before').paid?.credits).toBe(
+      creditsWords(onTotal - offTotal),
     );
   });
 
