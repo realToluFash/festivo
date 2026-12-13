@@ -48,7 +48,13 @@ describe('a household on the app’s host screens (sc-164526)', () => {
 
   it('refuses Remove in the Chief case under Remove, with nothing saved', () => {
     expect(form).toMatch(
-      /editing != null &&\s*householdRefused\(editing\.guest, \{ household: true, companions: after \}\)\s*\) \{\s*setKept\(at\);/,
+      /stored != null &&\s*householdRefused\(stored, \{ household: true, companions: after \}\)\s*\) \{\s*setKept\(at\);/,
+    );
+  });
+
+  it('judges Remove against their record after Use theirs', () => {
+    expect(form).toMatch(
+      /setValues\(valuesOf\(theirs, startCountry\)\);\s*setStored\(theirs\);\s*setKept\(null\);/,
     );
   });
 
