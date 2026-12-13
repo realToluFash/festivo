@@ -13,8 +13,8 @@ use Psl\Vec;
 /** An invented event as the API would read it: what the organiser is looking at, each tool's answer, its guests and its own links (sc-3986). No real guest is ever one. */
 final readonly class Fixture
 {
-    /** The fields a person types: an event's or a table's name, a venue, a guest's group. Never one whose values Soirely defines, such as `status`: the assistant translates those. */
-    private const array TYPED = ['name', 'venueName', 'venueCity', 'group'];
+    /** The fields a person types: an event's or a table's name, a venue, a guest's group, a schedule item's title, place and owner. Never one whose values Soirely defines, such as `status`: the assistant translates those. */
+    private const array TYPED = ['name', 'venueName', 'venueCity', 'group', 'title', 'place', 'ownerName', 'ownerRole'];
 
     /**
      * @param array<string, mixed> $resources   what each URI reads, by URI, guests already under their references
