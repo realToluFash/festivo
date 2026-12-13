@@ -62,7 +62,7 @@ export interface ServiceFreshness {
   /** Any message on the service topic; a `phase` message carries the phase it changed to, and turns the switch on or off at once. */
   message(kind: 'heartbeat' | 'data' | 'phase', phase?: ServicePhase): void;
   read(phase: ServicePhase): void;
-  /** A view's own read went unanswered or failed on the server's side: No connection while service is on, until a read answers. */
+  /** A view's own read went unanswered or failed on the server's side: No connection while service is on, until a read or a send answers. */
   readFailed(): void;
   /** The device says it has no network: only deviceOnline undoes it, since a stream the browser keeps open past that proves nothing. */
   deviceOffline(): void;
@@ -260,6 +260,7 @@ export function createServiceFreshness(deps: ServiceFreshnessDeps): ServiceFresh
       else if (kind === 'heartbeat' && phase !== 'on') enter('on');
       if (phase === 'on') listen();
       else schedule(SERVICE_OFF_READ_MS);
+      if (unread && refetch == null) schedule(refetchDelay(attempt));
       tell();
     },
     read(answered) {
@@ -312,6 +313,7 @@ export function createServiceFreshness(deps: ServiceFreshnessDeps): ServiceFresh
       clearSendOut();
       if (!running) return;
       unanswered = !answered;
+      if (answered) unread = false;
       tell();
     },
     waiting(count) {
