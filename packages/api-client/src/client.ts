@@ -134,7 +134,17 @@ import {
   type GuestDataRetentionPage,
   asGuestDataRetentionPage,
 } from './guestDataRetention.ts';
-import { type AssistantAnswer, type AssistantAsk, asAssistantAnswer } from './assistantChat.ts';
+import {
+  type AssistantAnswer,
+  type AssistantAsk,
+  type AssistantDrafting,
+  type AssistantToolCall,
+  type ProposedEvent,
+  asAssistantAnswer,
+  asAssistantDrafting,
+  asAssistantToolCall,
+  asProposedEvent,
+} from './assistantChat.ts';
 import { type AssistantSwitch, asAssistantSwitch } from './assistantSwitch.ts';
 import { type OrganisationExportPage, asOrganisationExportPage } from './organisationExport.ts';
 import { type TheirDataPage, type TheirStart, asTheirDataPage } from './theirData.ts';
@@ -2880,15 +2890,18 @@ export class ApiClient {
   }
 
   /** New event's fields and refusals, with `lead` the Member to give the role Lead. Refused `enquiry_not_open` (409), with nothing created, once it is Won or Lost (sc-31232). */
+  /** With `assistantCallId`, the draft a saved field came from: the event is audited as the assistant's proposal (sc-31233). */
   async createEventFromEnquiry(
     organisationId: string,
     enquiryId: string,
     event: NewEvent,
     lead: string | null,
+    assistantCallId: string | null = null,
   ): Promise<{ event: OrganisationEvent; enquiry: Enquiry }> {
     const body = await this.post<{ event?: unknown; enquiry: Enquiry }>(
       this.enquiriesPath(organisationId, enquiryId, 'event'),
       { ...event, lead },
+      assistantCallId == null ? undefined : { headers: { 'Assistant-Call-Id': assistantCallId } },
     );
 
     return { event: this.organisationEvent(body), enquiry: body.enquiry };
@@ -3450,6 +3463,61 @@ export class ApiClient {
     }
 
     return answer;
+  }
+
+  /** sc-3989's numbers for a draft in the organisation's `context`, read fresh on every call. */
+  async assistantDrafting(organisationId: string, context: string): Promise<AssistantDrafting> {
+    const drafting = asAssistantDrafting(
+      await this.get<unknown>(
+        `/api/assistant/organisations/${encodeURIComponent(organisationId)}/tools`,
+        {
+          query: { context },
+        },
+      ),
+    );
+    if (drafting == null)
+      throw new Error(
+        'The API answered /api/assistant/organisations/{id}/tools in a shape this client does not know. Check AssistantToolController in services/api.',
+      );
+
+    return drafting;
+  }
+
+  /** A turn in the organisation's conversation that asks for a tool: null when it answered in words. Refused as askAssistant is, and `drafting_off` (403) in a context whose every turn is a draft. */
+  async askAssistantForCall(
+    organisationId: string,
+    ask: AssistantAsk,
+    signal?: AbortSignal,
+  ): Promise<AssistantToolCall | null> {
+    return asAssistantToolCall(
+      await this.post<unknown>(
+        `/api/assistant/organisations/${encodeURIComponent(organisationId)}/chat`,
+        ask,
+        signal == null ? undefined : { signal },
+      ),
+    );
+  }
+
+  /** Runs `propose_event` for the call the chat asked for (sc-31233): the parts New event takes, each checked. */
+  async proposeEvent(
+    organisationId: string,
+    sessionId: string,
+    call: AssistantToolCall,
+    signal?: AbortSignal,
+  ): Promise<ProposedEvent> {
+    const proposed = asProposedEvent(
+      await this.post<unknown>(
+        `/api/assistant/organisations/${encodeURIComponent(organisationId)}/tools/call`,
+        { sessionId, callId: call.callId, name: call.name, args: call.args },
+        signal == null ? undefined : { signal },
+      ),
+    );
+    if (proposed == null)
+      throw new Error(
+        'The API answered /api/assistant/organisations/{id}/tools/call in a shape this client does not know. Check EnquiryDraft in services/api.',
+      );
+
+    return proposed;
   }
 
   /** Data and control › Assistant (sc-3991): any member reads it. */
