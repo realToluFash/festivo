@@ -164,12 +164,20 @@ export function whoItReached<T extends Delivered & { guestId: string; channel: s
   deliveries: readonly T[],
   { now, told = {} }: { now?: number | undefined; told?: Readonly<Record<string, unknown>> } = {},
 ): WhoItReached<T> {
-  const guests = byGuest(deliveries).map(latestLines);
+  const all = byGuest(deliveries);
+  const arrived = new Set(
+    all
+      .filter((lines) => lines.some((line) => receiptGroupOf(line, now) === 'reached'))
+      .map((lines) => lines[0]?.guestId),
+  );
+  const guests = all.map(latestLines);
   const sectionOf = (lines: T[]): WhoGroup => {
-    const group = guestGroupOf(lines, { now });
+    const guestId = lines[0]?.guestId;
 
+    if (arrived.has(guestId)) return 'reached';
+    const group = guestGroupOf(lines, { now });
     if (group === 'reached') return 'reached';
-    return lines[0] != null && lines[0].guestId in told ? 'told' : group;
+    return guestId != null && guestId in told ? 'told' : group;
   };
   const groups = WHO_ORDER.map((group) => ({
     group,

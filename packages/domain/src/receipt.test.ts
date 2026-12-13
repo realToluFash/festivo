@@ -204,6 +204,19 @@ describe('whoItReached', () => {
     expect([who.reached, who.of]).toEqual([2, 5]);
   });
 
+  it('counts a person reached when an earlier round arrived, whatever the latest one on that channel reads', () => {
+    const who = whoItReached(
+      [
+        { guestId: 'olu', channel: 'email', state: 'delivered', reason: null },
+        { guestId: 'olu', channel: 'email', state: 'bounced', reason: null },
+      ],
+      { now },
+    );
+
+    expect(who.groups.find(({ group }) => group === 'reached')?.guests).toHaveLength(1);
+    expect([who.reached, who.of]).toEqual([1, 1]);
+  });
+
   it('offers the Filter each group with anyone in it, and Reached counts the marked as told', () => {
     const who = whoItReached(deliveries, { now, told: { zara: { by: 'Funmi', at: '' } } });
 
