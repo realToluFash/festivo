@@ -16,6 +16,7 @@ import { useTranslation } from 'react-i18next';
 
 import { api } from '../api.ts';
 import { dateLocale } from '../i18n/index.ts';
+import { holderStartsComing, isHousehold, nobodyTicked } from '../kit/guestHousehold.ts';
 import { markOf } from '../kit/guestRows.ts';
 import { tokens } from '../theme/tokens.ts';
 import { AlertLine } from './AlertLine.tsx';
@@ -58,6 +59,8 @@ export function GuestRecord({
   const [answer, setAnswer] = useState<GuestAnswer | null>(null);
   const [how, setHow] = useState<GuestReplyHow | null>(message == null ? null : 'message');
   const [ticked, setTicked] = useState(() => startTicks(given));
+  const [holder, setHolder] = useState(() => holderStartsComing(given));
+  const [nobody, setNobody] = useState(false);
   const [all, setAll] = useState(false);
   const [tried, setTried] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -67,6 +70,7 @@ export function GuestRecord({
   const firstHow = useRef<ViewInstance>(null);
   const replace = useRef<TextHandle>(null);
   const names = guest.companions.map((one) => one.fullName);
+  const household = isHousehold(guest);
   const noAnswer = tried && answer == null;
   const noHow = tried && how == null;
 
@@ -85,12 +89,18 @@ export function GuestRecord({
             chosen === 'coming'
               ? guest.companions.map((one) => ({ id: one.id, coming: ticked.has(one.id) }))
               : [],
+          ...(household && chosen === 'coming' ? { coming: holder } : {}),
           replace: confirmed,
         }),
       );
     } catch (error) {
       if (error instanceof ApiUnreachableError) setRefusal('offline');
       else if (error instanceof ApiError && error.status === 404) onGone();
+      else if (
+        error instanceof ApiError &&
+        (error.problem.violations ?? []).some((one) => one.propertyPath === 'companions')
+      )
+        setNobody(true);
       else if (error instanceof ApiError && error.is('reply_is_theirs')) {
         try {
           setGuest((await api.guest(eventId, guest.id)).guest);
@@ -109,6 +119,10 @@ export function GuestRecord({
     setTried(true);
     if (answer == null || how == null) {
       focus(answer == null ? firstAnswer : firstHow);
+      return;
+    }
+    if (household && nobodyTicked(answer, holder, ticked.size)) {
+      setNobody(true);
       return;
     }
     if (repliedThemselves(guest)) {
@@ -254,7 +268,53 @@ export function GuestRecord({
         </View>
         {noHow && <AlertLine text={t('guestList.chooseHow')} />}
       </View>
-      {answer === 'coming' && guest.companions.length > 0 && (
+      {answer === 'coming' && household && (
+        <View style={styles.tight} testID="guest.record.household">
+          <Legend text={t('guestList.householdWhoComing')} />
+          <Text size={14} weight="medium" style={[styles.secondary, styles.lines]}>
+            {t('guestList.householdRecordPlaces', {
+              count: ticked.size + (holder ? 1 : 0),
+              people: guest.companions.length + 1,
+            })}
+          </Text>
+          <CheckRow
+            label={guest.fullName}
+            line={t('guestList.invitationHolderLine', {
+              reply: t(REPLY_KEY[holder ? 'coming' : 'notComing']),
+            })}
+            on={holder}
+            onPress={() => {
+              setNobody(false);
+              setHolder(!holder);
+            }}
+            testID="guest.record.holder"
+          />
+          {guest.companions.map((one, at) => {
+            const on = ticked.has(one.id);
+
+            return (
+              <CheckRow
+                key={one.id}
+                label={companionShown(t, guest.fullName, names, at)}
+                line={t(REPLY_KEY[on ? 'coming' : 'notComing'])}
+                on={on}
+                onPress={() => {
+                  setNobody(false);
+                  setTicked((was) => {
+                    const next = new Set(was);
+                    if (on) next.delete(one.id);
+                    else next.add(one.id);
+                    return next;
+                  });
+                }}
+                testID={`guest.record.companion.${at}`}
+              />
+            );
+          })}
+          {nobody && <AlertLine text={t('guestList.householdTickWho')} />}
+        </View>
+      )}
+      {answer === 'coming' && !household && guest.companions.length > 0 && (
         <View style={styles.tight}>
           <Legend text={t('guestList.whoComing')} />
           <Text size={14} weight="medium" style={[styles.secondary, styles.lines]}>
@@ -301,6 +361,43 @@ export function GuestRecord({
         </Text>
       )}
     </FocusedScreen>
+  );
+}
+
+function CheckRow({
+  label,
+  line,
+  on,
+  onPress,
+  testID,
+}: {
+  label: string;
+  line: string;
+  on: boolean;
+  onPress: () => void;
+  testID: string;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => [styles.check, pressed && styles.pressed]}
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked: on }}
+      accessibilityLabel={`${label}, ${line}`}
+      testID={testID}
+    >
+      <View style={[styles.box, on && styles.boxOn]}>
+        {on && <Glyph name="tick" size={15} ink={tokens.colorInkOnDark} weight={3} />}
+      </View>
+      <View style={styles.grow}>
+        <Text size={16} weight="semibold" accessible={false}>
+          {label}
+        </Text>
+        <Text size={14} weight="medium" accessible={false} style={styles.secondary}>
+          {line}
+        </Text>
+      </View>
+    </Pressable>
   );
 }
 

@@ -16,6 +16,7 @@ import { useTranslation } from 'react-i18next';
 import { dateLocale } from '../i18n/index.ts';
 import { type GuestReplies, guestRepliedLine, guestReplyBy } from '../kit/replyBy.ts';
 import type { Shown } from '../kit/eventsList.ts';
+import { answeredAsHousehold, householdCount, householdRows } from '../kit/guestHousehold.ts';
 import { markOf } from '../kit/guestRows.ts';
 import { receiptLinesOf } from '../kit/receiptLines.ts';
 import {
@@ -173,6 +174,7 @@ export function GuestDetails({
   const shown = shownReply(guest);
   const word = t(REPLY_KEY[shown]);
   const names = guest.companions.map((one) => one.fullName);
+  const household = answeredAsHousehold(guest);
   const language = ownLanguageName(guest.language);
   const organisationLanguage = guest.organisationLanguage ?? 'en';
   const fallback = t(`languageNamesInSentence.${organisationLanguage}`, {
@@ -313,7 +315,7 @@ export function GuestDetails({
           },
         ]
       : []),
-    ...guest.companions.map((one, at) => ({
+    ...(household ? [] : guest.companions).map((one, at) => ({
       key: one.id,
       inset: 40,
       row: (
@@ -452,6 +454,21 @@ export function GuestDetails({
                   />
                 ),
               },
+              ...(household
+                ? [
+                    {
+                      key: 'household',
+                      inset: 40,
+                      row: (
+                        <Row
+                          title={t('guestList.answeredAsHousehold')}
+                          lead={<LineIcon name="house" />}
+                          testID="guest.answeredAsHousehold"
+                        />
+                      ),
+                    },
+                  ]
+                : []),
               ...receiptItems(receiptLinesOf(guest.replyReceipts, manages, timeZone, locale, t), t),
             ]}
           />
@@ -465,6 +482,7 @@ export function GuestDetails({
           )}
         </View>
       )}
+      {household && <HouseholdBlock guest={guest} />}
       <View>
         <BlockHead
           title={t('guestList.details')}
@@ -572,6 +590,48 @@ function SavedLine({ words }: { words?: string }) {
       <Text size={15} weight="semibold" style={styles.savedWords}>
         {said}
       </Text>
+    </View>
+  );
+}
+
+/** Companions as Household (sc-164526): the named guest first, each person's state as its mark and word. */
+function HouseholdBlock({ guest }: { guest: Details }) {
+  const { t } = useTranslation();
+  const { coming, people } = householdCount(guest);
+  const names = guest.companions.map((one) => one.fullName);
+
+  return (
+    <View testID="guest.household">
+      <BlockHead
+        title={t('guestList.householdTitle')}
+        right={
+          <Text size={15} weight="semibold" style={[styles.secondary, styles.figures]}>
+            {t('guestList.householdComing', { count: coming, people })}
+          </Text>
+        }
+      />
+      <RowList
+        items={householdRows(guest).map((person, at) => ({
+          key: `h${at}`,
+          inset: 40,
+          row: (
+            <Row
+              title={
+                person.holder ? guest.fullName : companionShown(t, guest.fullName, names, at - 1)
+              }
+              line={
+                person.holder
+                  ? t('guestList.invitationHolderLine', { reply: t(REPLY_KEY[person.state]) })
+                  : person.state === 'held'
+                    ? t('guestList.heldCompanion')
+                    : t('guestList.companionLine', { reply: t(REPLY_KEY[person.state]) })
+              }
+              lead={<MarkSlot kind={markOf(person.state)} />}
+              testID={`guest.household.${at}`}
+            />
+          ),
+        }))}
+      />
     </View>
   );
 }
@@ -716,6 +776,7 @@ function GuestLoading() {
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   secondary: { color: tokens.colorInkSecondary },
+  figures: { fontVariant: ['tabular-nums'] },
   lines: { lineHeight: 15 * 1.45 },
   wrongPerson: {
     gap: tokens.spaceSm,

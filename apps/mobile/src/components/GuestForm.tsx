@@ -40,6 +40,7 @@ import { StyleSheet, View, type TextInputInstance, type ViewInstance } from 'rea
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../api.ts';
+import { removeRefused } from '../kit/guestHousehold.ts';
 import { phoneProblemMessage } from '../phoneProblem.ts';
 import type { ScreenReaderTarget } from './screenReaderFocus.ts';
 import { tokens } from '../theme/tokens.ts';
@@ -121,6 +122,7 @@ export function GuestForm({
   const [needsProblems, setNeedsProblems] = useState<Record<string, NeedsProblems>>({});
   const [tried, setTried] = useState(false);
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
+  const [kept, setKept] = useState<number | null>(null);
   const groupField = useRef<ViewInstance>(null);
   const needsRefs = useNeedsRefs();
   const wide = useShellLayout() === 'landscape';
@@ -317,6 +319,10 @@ export function GuestForm({
         }
       } else if (error instanceof ApiError && error.code === 'validation_failed') {
         const violations = error.problem.violations ?? [];
+        const household = violations.find(
+          (one) => one.propertyPath === 'companions' || one.propertyPath === 'invitedAsHousehold',
+        );
+        if (household != null) setRefusal({ said: household.message });
         const group = violations.find((one) => one.propertyPath.startsWith('group.'));
         if (group != null) {
           const pick = values.group;
@@ -669,7 +675,19 @@ export function GuestForm({
                     <TextAction
                       label={t('guestList.remove')}
                       onPress={() => {
-                        set({ companions: values.companions.filter((_, here) => here !== at) });
+                        const after = values.companions.filter((_, here) => here !== at);
+                        if (editing != null && removeRefused(editing.guest, after)) {
+                          setKept(at);
+                          readOut(
+                            t('guestList.householdComingWithout', {
+                              name: editing.guest.fullName,
+                            }),
+                            { interrupts: true },
+                          );
+                          return;
+                        }
+                        setKept(null);
+                        set({ companions: after });
                         setNeedsProblems({});
                         setOpened((was) => new Set([...was].filter((who) => !who.startsWith('c'))));
                       }}
@@ -678,6 +696,11 @@ export function GuestForm({
                   )}
                 </View>
               </Field>
+              {kept === at && editing != null && (
+                <AlertLine
+                  text={t('guestList.householdComingWithout', { name: editing.guest.fullName })}
+                />
+              )}
               {arrived && (
                 <DoneLine
                   text={t('guestList.companionStays', {
