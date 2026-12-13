@@ -1521,11 +1521,18 @@ export function realPushKeys({
   home = homedir(),
   read = readFileSync,
   exists = existsSync,
+  asked = true,
 } = {}) {
   const pushFile = lanPushFile(env, home);
   const firebase = firebaseFile(env, home);
   const push = savedLanPush(pushFile, read);
   const missing = realPushMissing({ pushFile, push, firebase, hasFirebase: exists(firebase) });
+  if (missing.length && !asked) {
+    throw new Error(
+      `This stack is on real push for this checkout, and it lacks ${missing.join(', and ')}. ` +
+        'Run `checkout <target>` without --real-push to go back to the mock.',
+    );
+  }
   if (missing.length) {
     throw new Error(
       `--real-push needs ${missing.join(', and ')}, which this machine lacks. ` +
@@ -1533,6 +1540,11 @@ export function realPushKeys({
     );
   }
   return { push, firebaseFile: firebase };
+}
+
+// A plain checkout is how a stack leaves real push, so it must start without the keys.
+export function startupOptions(command) {
+  return command === 'checkout' ? { realPush: null } : {};
 }
 
 export function configFor(tester, root = null, read = readFileSync, { realPush } = {}) {
@@ -1550,7 +1562,7 @@ export function configFor(tester, root = null, read = readFileSync, { realPush }
     } catch {
       marked = false;
     }
-    keys = marked ? realPushKeys({ read }) : null;
+    keys = marked ? realPushKeys({ read, asked: false }) : null;
   }
   return browserHost || keys ? qaConfig(tester, undefined, { browserHost, realPush: keys }) : plain;
 }
@@ -6790,7 +6802,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     CONFIG = qaConfig(asked);
     argv.splice(flag, 2);
   }
-  CONFIG = configFor(CONFIG.tester);
+  CONFIG = configFor(CONFIG.tester, null, readFileSync, startupOptions(argv[0]));
   // Node reads extra CAs only at start, so the lan harness reaches its https API as a child.
   const ca = join(lanCaDir(), 'ca.crt');
   if (!CONFIG.simulated && existsSync(ca) && process.env.NODE_EXTRA_CA_CERTS !== ca) {

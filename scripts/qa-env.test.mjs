@@ -221,6 +221,7 @@ import {
   defaultBrowserHost,
   savedBrowserHost,
   configFor,
+  startupOptions,
   BROWSER_HOST_FILE,
   qrPng,
   APP_SERVICES,
@@ -6967,6 +6968,34 @@ describe('real push, for one checkout (sc-147507)', () => {
       vi.stubEnv('SOIRELY_GOOGLE_SERVICES_JSON', '/nowhere/google-services.json');
       try {
         expect(() => configFor(2, '/qa2', withMarker(true))).toThrow(/Firebase file/);
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
+
+    it('words that refusal for a stack on real push, naming the way back', () => {
+      vi.stubEnv('SOIRELY_GOOGLE_SERVICES_JSON', '/nowhere/google-services.json');
+      try {
+        expect(() => configFor(2, '/qa2', withMarker(true))).toThrow(
+          /on real push for this checkout.*checkout <target>/s,
+        );
+        expect(() => configFor(2, '/qa2', withMarker(true))).not.toThrow(/Nothing was checked out/);
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
+
+    it('lets a plain checkout start, back to the mock, with a key gone', () => {
+      vi.stubEnv('SOIRELY_GOOGLE_SERVICES_JSON', '/nowhere/google-services.json');
+      try {
+        expect(() =>
+          configFor(2, '/qa2', withMarker(true), startupOptions('checkout')),
+        ).not.toThrow();
+        expect(configFor(2, '/qa2', withMarker(true), startupOptions('checkout')).realPush).toBe(
+          false,
+        );
+        expect(() => configFor(2, '/qa2', withMarker(true), startupOptions('status'))).toThrow();
+        expect(() => configFor(2, '/qa2', withMarker(true), startupOptions('release'))).toThrow();
       } finally {
         vi.unstubAllEnvs();
       }
