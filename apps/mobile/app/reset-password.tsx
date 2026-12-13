@@ -12,6 +12,7 @@ import { PrimaryButton } from '../src/components/Buttons.tsx';
 import { focusChecked, keysStayDown } from '../src/components/Field.tsx';
 import { sayOnLanding } from '../src/components/LandingToast.tsx';
 import { Pending } from '../src/components/Pending.tsx';
+import { useSendingWords } from '../src/components/ReadOut.tsx';
 import { SecondFactorStep } from '../src/components/SecondFactorStep.tsx';
 import { ruleRefusal, signInRoute } from '../src/kit/signInRules.ts';
 import { deadFrom, readFailure } from '../src/resetLink.ts';
@@ -43,6 +44,13 @@ export default function ResetPassword() {
   const [short, setShort] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
   const typed = useRef('');
+  useSendingWords(
+    status.kind === 'saving'
+      ? t('recovery.saving')
+      : status.kind === 'unread' && status.trying
+        ? t('session.retrying')
+        : undefined,
+  );
   const passwordInput = useRef<TextInputInstance>(null);
 
   useEffect(() => {
@@ -139,7 +147,8 @@ export default function ResetPassword() {
         nav={<NavBar left="close" onLeft={closeReset} testID="recovery" />}
         foot={
           <PrimaryButton
-            label={status.trying ? t('session.retrying') : t('status.retry')}
+            label={t('status.retry')}
+            busyLabel={t('session.retrying')}
             onPress={readAgain}
             busy={status.trying}
             testID="recovery.tryAgain"
@@ -214,7 +223,8 @@ export default function ResetPassword() {
       nav={<NavBar left="close" onLeft={closeReset} testID="recovery" />}
       foot={
         <PrimaryButton
-          label={saving ? t('recovery.saving') : t('recovery.save')}
+          label={t('recovery.save')}
+          busyLabel={t('recovery.saving')}
           onPress={() => void submit()}
           busy={saving}
           testID="recovery.save"

@@ -6,6 +6,7 @@ namespace App\Domain\Menu;
 
 use App\Audit\Auditor;
 use App\Domain\Menu\Model\DishDetails;
+use App\Domain\Menu\Model\LastPrice;
 use App\Entity\Dish;
 use App\Entity\DishVariant;
 use App\Entity\Organisation;
@@ -110,7 +111,40 @@ final readonly class DishLibrary
         });
     }
 
-    /** @param list<array{name: string, for: 'everyone'|'children', allergens?: list<string>, containsNone?: bool, diets?: list<string>, cost?: ?string, lastPrice?: ?array{amount: string, currency: string}}> $sent */
+    /** Still in the library, unarchived, and priced as a dish rather than by its variants. */
+    public function takesLastPrice(Dish $dish): bool
+    {
+        return [] !== $this->lastPriceTakers([$dish]);
+    }
+
+    /**
+     * @param list<Dish> $dishes
+     *
+     * @return array<string, true> keyed by the id of each of these dishes that takes a Last price, in one read
+     */
+    public function lastPriceTakers(array $dishes): array
+    {
+        $priced = Vec\filter($dishes, static fn (Dish $dish): bool => null === $dish->getArchivedAt());
+        $withVariants = $this->dishVariantRepository->dishesWithVariants($priced);
+        $takers = [];
+        foreach ($priced as $dish) {
+            $id = $dish->getId()->toRfc4122();
+            if (!isset($withVariants[$id])) {
+                $takers[$id] = true;
+            }
+        }
+
+        return $takers;
+    }
+
+    /** An event's Cost per cover made the library's Last price, by the host's choice (sc-100); other events keep their own. */
+    public function takeLastPrice(Dish $dish, LastPrice $price, User $by): void
+    {
+        $dish->setLastPrice($price->minor, $price->currency);
+        $this->audit(self::EDITED, $dish, $by);
+    }
+
+    /** @param list<array{name: string, for: 'everyone'|'children', allergens?: list<string>, containsNone?: bool, diets?: list<string>, cost?: string|array{amount: string, currency?: ?string}|null, lastPrice?: ?array{amount: string, currency: string}}> $sent */
     public function addVariants(Dish $dish, array $sent, User $by): void
     {
         $this->entityManager->wrapInTransaction(function () use ($dish, $sent, $by): void {
@@ -133,7 +167,7 @@ final readonly class DishLibrary
         });
     }
 
-    /** @param array{name: string, for: 'everyone'|'children', allergens?: list<string>, containsNone?: bool, diets?: list<string>, cost?: ?string, lastPrice?: ?array{amount: string, currency: string}} $sent */
+    /** @param array{name: string, for: 'everyone'|'children', allergens?: list<string>, containsNone?: bool, diets?: list<string>, cost?: string|array{amount: string, currency?: ?string}|null, lastPrice?: ?array{amount: string, currency: string}} $sent */
     public function editVariant(DishVariant $variant, array $sent, bool $withPrice, User $by): DishVariant
     {
         return $this->entityManager->wrapInTransaction(function () use ($variant, $sent, $withPrice, $by): DishVariant {

@@ -47,7 +47,7 @@ import { CountryPicker } from './CountryPicker.tsx';
 import { Field, focusChecked, TextField } from './Field.tsx';
 import { Notice } from './Notice.tsx';
 import { noteSheetSucceeded } from '../openSheets.ts';
-import { readOut } from './ReadOut.tsx';
+import { readOut, useSendingWords } from './ReadOut.tsx';
 import { SETTLED_MS } from './Screen.tsx';
 import { Sheet, SheetActions, SheetScrollView } from './Sheet.tsx';
 import { Skeleton } from './Skeleton.tsx';
@@ -837,6 +837,7 @@ function DoorForm({
   const chosenJob = read.jobs.find((job) => job.id === draft.job) ?? null;
   const edit = (patch: Partial<DoorDraft>) =>
     set({ ...open, draft: { ...draft, ...patch }, failed: false, refusedFields: {} });
+  useSendingWords(open.busy ? t('whosHere.adding') : undefined);
 
   function add(): void {
     if (open.busy) return;
@@ -1021,7 +1022,8 @@ function DoorForm({
       ) : (
         <SheetActions>
           <PrimaryButton
-            label={doorLabel(t, draft, open.busy)}
+            label={doorLabel(t, draft)}
+            busyLabel={t('whosHere.adding')}
             busy={open.busy}
             onPress={add}
             paired={!phone}

@@ -80,8 +80,14 @@ export interface MenuDish {
   offered: boolean;
   /** What a plate of it holds, in order: none, or 2 to 6. None is the dish as one item. */
   items: MenuItem[];
-  /** Taken from the variant it folded back from; undefined without budget.read, and on the hub. */
+  /** Cost per cover in the event's currency (sc-100), on a dish without variants; undefined without budget.read, and on the hub. */
   cost?: DishPrice | null;
+  /** The library's currency when its Last price was in another, so the cost was left for the host to set. */
+  pricedIn?: string | null;
+  /** The cost is the library's Last price, filled when the dish was added. */
+  costFilled?: boolean;
+  /** The library dish whose Last price Edit dish may set; null when it is gone, archived or priced by its variants. */
+  library?: { lastPrice: DishPrice | null } | null;
 }
 
 export type MenuAnswer = 'choose' | 'same';
@@ -317,9 +323,19 @@ function asMenuDish(raw: unknown): MenuDish | null {
     const cost = priceOf(raw.cost);
     if (cost === undefined) return null;
     dish.cost = cost;
+    dish.pricedIn = typeof raw.pricedIn === 'string' ? raw.pricedIn : null;
+    dish.costFilled = raw.costFilled === true;
+    dish.library = libraryOf(raw.library);
   }
 
   return dish;
+}
+
+function libraryOf(raw: unknown): { lastPrice: DishPrice | null } | null {
+  if (!isRecord(raw)) return null;
+  const lastPrice = priceOf(raw.lastPrice);
+
+  return lastPrice === undefined ? null : { lastPrice };
 }
 
 function asMenuCourse(raw: unknown): MenuCourse | null {

@@ -39,6 +39,7 @@ import {
   useFocusBackToOpener,
   useFocusOnAnswer,
 } from '../src/components/Screen.tsx';
+import { useSendingWords } from '../src/components/ReadOut.tsx';
 import type { ScreenReaderTarget } from '../src/components/screenReaderFocus.ts';
 import { TermsLine } from '../src/components/TermsLine.tsx';
 import { TermsRefused } from '../src/components/TermsRefused.tsx';
@@ -271,6 +272,7 @@ function FoundOrganisation() {
   );
   const [errors, setErrors] = useState<Errors>({});
   const [saving, setSaving] = useState(false);
+  useSendingWords(saving ? t('completeProfile.saving') : undefined);
   const [failed, setFailed] = useState<object | null>(null);
   const nameInput = useRef<TextInputInstance>(null);
   const countryPicker = useRef<ViewInstance>(null);
@@ -397,7 +399,8 @@ function FoundOrganisation() {
         {termsTold != null && <TermsRefused answer={termsTold} gap="xs" />}
         {terms != null && <TermsLine name={null} testID="completeProfile.terms" />}
         <PrimaryButton
-          label={saving ? t('completeProfile.saving') : t('completeProfile.save')}
+          label={t('completeProfile.save')}
+          busyLabel={t('completeProfile.saving')}
           onPress={() => void found()}
           busy={saving}
           testID="completeProfile.save"
@@ -632,7 +635,8 @@ function Details({
 
   const continueButton = (
     <PrimaryButton
-      label={saving ? t('completeProfile.saving') : t('steps.continue')}
+      label={t('steps.continue')}
+      busyLabel={t('completeProfile.saving')}
       onPress={() => void save()}
       busy={saving}
       off={answering}
@@ -674,6 +678,11 @@ function Details({
       </>
     );
   } else if (invited || showOffers) foot = undefined;
+  useSendingWords(
+    saving && !invited && singleOffer == null && !showOffers
+      ? t('completeProfile.saving')
+      : undefined,
+  );
 
   // Organisation name focuses as it mounts, so a step that turns out to list invitations must not mount it first: Android's keys stay bound to it once gone, and swallow Tab (sc-41296).
   if (!loaded.read || !offersRead) {

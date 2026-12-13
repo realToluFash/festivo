@@ -10,6 +10,7 @@ import { PrimaryButton, QuietButton } from '../../src/components/Buttons.tsx';
 import { AboveKeyboardView, AnswerInView } from '../../src/components/Screen.tsx';
 import { focusChecked, focusRefused, keysStayDown } from '../../src/components/Field.tsx';
 import { ProviderButtons } from '../../src/components/ProviderSignIn.tsx';
+import { useSendingWords } from '../../src/components/ReadOut.tsx';
 import { Text } from '../../src/components/Text.tsx';
 import { tap } from '../../src/steps/haptics.ts';
 import { InsideField } from '../../src/steps/InsideField.tsx';
@@ -89,6 +90,7 @@ export default function SignIn() {
   const sso = found[typedDomain] ?? null;
   const handoff = anotherWay ? null : sso;
   const throughProvider = required ?? handoff;
+  useSendingWords(busy && throughProvider == null ? t('signIn.submitting') : undefined);
 
   const asked = useRef(new Set<string>());
   /** Asked once for each domain typed: one with single sign-on goes to its provider instead of a password. */
@@ -217,13 +219,8 @@ export default function SignIn() {
           />
         ) : (
           <PrimaryButton
-            label={
-              locked
-                ? t('signIn.lockedUntil', { time: status.retryAt })
-                : busy
-                  ? t('signIn.submitting')
-                  : t('signIn.submit')
-            }
+            label={locked ? t('signIn.lockedUntil', { time: status.retryAt }) : t('signIn.submit')}
+            busyLabel={t('signIn.submitting')}
             onPress={submit}
             busy={busy}
             off={locked}
