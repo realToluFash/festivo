@@ -18,7 +18,7 @@ import {
   overviewStateOf,
 } from './overviewAsk.ts';
 
-/** /demo/assistant: sc-3983's assistant over Guests, by ?state=; every area of the event has the button, and the title* states open Guests or Messages closed, in English or Portuguese, for the title row (Decided 13 Dec); titleMessagesLinked opens Messages as its link from another organisation does, with Now working in. With ?draft=, sc-3994's draft over Messages or Overview; with ?overview=, sc-147479's questions on Overview. */
+/** /demo/assistant: sc-3983's assistant over Guests, by ?state=; every area of the event has the button, and the title* states open Guests or Messages closed, in English or Portuguese, for the title row (Decided 13 Dec); titleMessagesLinked opens Messages as its link from another organisation does, with Now working in; titleSeating and titleBudget open Seating, a colleague on the plan, and Budget, Live showing, with the assistant open. With ?draft=, sc-3994's draft over Messages or Overview; with ?overview=, sc-147479's questions on Overview. */
 export function AssistantRoute() {
   const params = useLocalSearchParams<{ state?: string; draft?: string; overview?: string }>();
   const drafting = draftStateOf(params.draft);
@@ -40,6 +40,8 @@ export function AssistantRoute() {
               state={null}
               area={start.area}
               guests={state === 'titleGuestsPt' ? 'exportPt' : 'inUse'}
+              seating={state === 'titleSeating' ? 'presenceOne' : null}
+              budget={state === 'titleBudget' ? 'live_update' : null}
             />
           )}
         </AssistantProvider>
