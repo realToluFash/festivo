@@ -57,11 +57,12 @@ final readonly class PlanEnquiries
             $organisation = $subscription->getOrganisation();
 
             $country = $subscription->getBillingAccount()->getCountryCode();
+            $trialEnd = $subscription->getPeriodEnd();
 
             if (!$this->countryTable->of($country)->sold) {
                 $this->planEnquiryMailer->aboutCountry($organisation, $by, $plan, $country);
-            } elseif ($this->contracts->isTrial($subscription) && null !== $subscription->getPeriodEnd()) {
-                $this->planEnquiryMailer->aboutTrial($organisation, $by, $subscription->getPlan(), $subscription->getPeriodEnd());
+            } elseif ($this->contracts->isTrial($subscription) && null !== $trialEnd) {
+                $this->planEnquiryMailer->aboutTrial($organisation, $by, $subscription->getPlan(), $trialEnd);
             } elseif ($this->contracts->covers($subscription)) {
                 $plan = $subscription->getPlan();
                 $this->planEnquiryMailer->aboutContract($organisation, $by, $plan, $subscription->getPeriodEnd());

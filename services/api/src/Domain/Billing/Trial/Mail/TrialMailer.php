@@ -38,7 +38,7 @@ final readonly class TrialMailer
 
         foreach ($this->ownerAddresses->of($organisation) as [$owner, $address]) {
             $locale = $this->userMailer->localeFor($owner);
-            $named = ['organisation' => $organisation->getName(), 'endDate' => $this->userMailer->day($trial->getEndsAt(), $owner, $locale, year: true), 'days' => self::ENDING_NOTICE_DAYS];
+            $named = ['organisation' => $organisation->getName(), 'endDate' => $this->userMailer->day($trial->getEndsAt(), $owner, $locale, year: true), 'days' => (string) self::ENDING_NOTICE_DAYS];
 
             $this->userMailer->send($mail, $address, $locale, $key . '.subject', [
                 $this->userMailer->line($key . '.line', $locale, $named),

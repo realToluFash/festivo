@@ -110,11 +110,11 @@ final class TrialTest extends ApiTestCase
         self::assertSame(['state' => 'on', 'endsAt' => '2027-01-24T10:42:00+00:00', 'extendedDays' => 14, 'canExtend' => false, 'days' => 30, 'extensionDays' => 30], $this->trialFact());
         self::assertSame(1, self::connection()->fetchOne("SELECT count(*) FROM audit_entries WHERE action = 'organisation.trial_extended' AND actor_type = 'agent'"));
 
-        $this->run('2027-01-08T10:42:00Z');
+        $this->runTrialsAt('2027-01-08T10:42:00Z');
         self::assertSame([], $this->mails('mail.trial_ending'), '3 days before the first end is not 3 days before the new one');
 
-        $this->run('2027-01-21T10:42:00Z');
-        $this->run('2027-01-21T11:42:00Z');
+        $this->runTrialsAt('2027-01-21T10:42:00Z');
+        $this->runTrialsAt('2027-01-21T11:42:00Z');
         self::assertSame([['owner@casalumen.test', 'Casa Lumen’s Enterprise trial ends on Sunday 24 Jan 2027']], $this->mails('mail.trial_ending'));
     }
 
@@ -151,7 +151,7 @@ final class TrialTest extends ApiTestCase
     public function aSecondTrialAndOneOnAPaidPlanAreRefused(): void
     {
         $this->started();
-        $this->run('2027-01-10T10:42:00Z');
+        $this->runTrialsAt('2027-01-10T10:42:00Z');
 
         $body = $this->as($this->staff, 'POST', $this->trialPath(), ['reason' => 'Again?']);
 
@@ -175,10 +175,10 @@ final class TrialTest extends ApiTestCase
     {
         $this->started();
 
-        $this->run('2027-01-10T10:41:00Z');
+        $this->runTrialsAt('2027-01-10T10:41:00Z');
         self::assertSame(Plan::Enterprise, $this->subscription()->getPlan());
 
-        $this->run('2027-01-10T10:42:00Z');
+        $this->runTrialsAt('2027-01-10T10:42:00Z');
         $subscription = $this->subscription();
         self::assertSame([Plan::Free, null], [$subscription->getPlan(), $subscription->getPeriodEnd()]);
         self::assertNotNull(self::connection()->fetchOne('SELECT ended_at FROM trials'));
@@ -215,8 +215,8 @@ final class TrialTest extends ApiTestCase
         self::service(ContractTerms::class)->start($contract);
         self::em()->clear();
 
-        $this->run('2027-01-07T10:42:00Z');
-        $this->run('2027-01-10T10:42:00Z');
+        $this->runTrialsAt('2027-01-07T10:42:00Z');
+        $this->runTrialsAt('2027-01-10T10:42:00Z');
 
         $subscription = $this->subscription();
         self::assertSame([Plan::Enterprise, SubscriptionSource::Invoice], [$subscription->getPlan(), $subscription->getSource()]);
@@ -285,7 +285,7 @@ final class TrialTest extends ApiTestCase
         return Type\dict(Type\string(), Type\mixed())->coerce($card['trial'] ?? null);
     }
 
-    private function run(string $moment): void
+    private function runTrialsAt(string $moment): void
     {
         self::mockTime(new DateTimeImmutable($moment));
         $command = self::service(RunTrialsCommand::class);
