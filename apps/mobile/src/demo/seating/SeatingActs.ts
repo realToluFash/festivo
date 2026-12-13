@@ -197,7 +197,6 @@ const planMoved = (m: Seating, next: Seating): boolean =>
   next.room !== m.room ||
   next.sections !== m.sections;
 
-/** A deep link holds its moment (Saving…, Preparing…) until the first thing the person does; Undo lasts until the next thing they do. */
 /** The card's Accept and Undo reach the plan as a colleague's seat does, so they land offline only if the card let them, which it does not (sc-147449). */
 function assisted(m: Seating, a: AssistAction): Seating {
   if (a.type === 'assistMarks') {
@@ -211,6 +210,7 @@ function assisted(m: Seating, a: AssistAction): Seating {
   return { ...m, items: plan.items, tray: plan.tray };
 }
 
+/** A deep link holds its moment (Saving…, Preparing…) until the first thing the person does; Undo lasts until the next thing they do. */
 export function reduce(m: Seating, a: Action): Seating {
   if (a.type === 'assistMarks' || a.type === 'assistSeat' || a.type === 'assistUnseat')
     return assisted(m, a);

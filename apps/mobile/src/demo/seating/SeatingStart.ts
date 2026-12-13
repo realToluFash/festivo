@@ -998,7 +998,6 @@ function phone(state: SeatingState, b: Seating): Seating {
   }
 }
 
-/** The model a deep link opens on: the iPad's planning sample, or the iPhone's on the day (seating-a-spec §6). */
 /** The planning sample on every layout, the phone's too, under the assistant's proposal (sc-147449): the web's chairs, so both demos propose the same seats. */
 export function planningOf(state: SeatingState | null, layout: Layout): Seating {
   const b = { ...blank(layout), day: false, items: sampleItems(false), tray: sampleTray(false) };
@@ -1006,6 +1005,7 @@ export function planningOf(state: SeatingState | null, layout: Layout): Seating 
   return { ...(layout === 'phone' ? phone(state, b) : tablet(state, b)), held: true };
 }
 
+/** The model a deep link opens on: the iPad's planning sample, or the iPhone's on the day (seating-a-spec §6). */
 export function startOf(state: SeatingState | null, layout: Layout): Seating {
   const b = blank(layout);
   if (state == null || state === 'plan') return b;

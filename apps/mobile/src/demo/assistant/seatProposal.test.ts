@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
 import { chairWord } from '../seating/SeatingModel.ts';
@@ -189,5 +192,24 @@ describe('the demo’s states', () => {
     const phone = planningOf('plan', 'phone');
     expect(phone.tray.map((party) => party.id)).toEqual(sampleTray(false).map((p) => p.id));
     expect(planningOf('everyoneSeated', 'phone').tray).toEqual([]);
+  });
+});
+
+describe('the phone’s room card draws no proposed chair (sc-147449, sc-4027)', () => {
+  const room = readFileSync(join('src', 'demo', 'seating', 'SeatingRoom.tsx'), 'utf8');
+  const card = room.slice(room.indexOf('export function RoomCard('));
+
+  it('hands its drawing the tables with every proposal taken off', () => {
+    expect(card).toMatch(
+      /const unproposed = useMemo\(\(\) => markedOn\(m\.items, \[\]\), \[m\.items\]\);/u,
+    );
+    expect(card).toMatch(/<RoomDrawing[^>]*items=\{unproposed\}/u);
+    expect(card).not.toMatch(/items=\{m\.items\}/u);
+  });
+
+  it('leaves no table ringed once the proposal is taken off', () => {
+    const marked = markedOn(plan().items, pendingMarks(plan(), proposalFor(plan(), 'everyone')));
+    expect(marked.some((it) => proposedIn(it) > 0)).toBe(true);
+    expect(markedOn(marked, []).every((it) => proposedIn(it) === 0)).toBe(true);
   });
 });

@@ -1,5 +1,5 @@
 import { initials } from '@soirely/domain';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import {
   type GestureResponderEvent,
   PanResponder,
@@ -79,7 +79,7 @@ import {
 import { NO_SECTION_EDGE, type Item } from './SeatingSample.ts';
 import { EMPTY_EDGE, OFF_EDGE, OFF_FILL, SUNK, TAKEN_FILL } from './SeatingParts.tsx';
 import { PROPOSED } from './SeatingTokens.ts';
-import { SP, isProposed, proposedIn } from '../assistant/seatProposal.ts';
+import { SP, isProposed, markedOn, proposedIn } from '../assistant/seatProposal.ts';
 import { say } from './SeatingWords.ts';
 
 const hidden = {
@@ -1394,6 +1394,7 @@ export function RoomCard({ m, lit }: { m: Seating; lit: readonly string[] }) {
   const looks: Record<string, Look> = {};
   lit.forEach((id) => (looks[id] = { lit: true }));
   const freeTables = m.items.filter((it) => lit.includes(it.id)).map((it) => it.name);
+  const unproposed = useMemo(() => markedOn(m.items, []), [m.items]);
   return (
     <View
       accessible
@@ -1408,7 +1409,7 @@ export function RoomCard({ m, lit }: { m: Seating; lit: readonly string[] }) {
           v={{ s, ox: 6, oy: 6 }}
           width={inner}
           height={height}
-          items={m.items}
+          items={unproposed}
           looks={looks}
           grid={false}
           names={cardNames(m.items, { s, ox: 6, oy: 6 }, m.room)}
