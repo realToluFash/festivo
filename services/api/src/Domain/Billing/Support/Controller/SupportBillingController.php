@@ -204,7 +204,7 @@ final readonly class SupportBillingController
         $subscription = $this->subscriptionOf($organisationId);
         $body = Input::body($request, Type\shape(['how' => Type\union(Type\literal_scalar('full'), Type\literal_scalar('part')), 'amount' => Type\optional(Type\string()), 'reason' => Type\string()]));
 
-        $sent = '' === Str\trim($request->headers->get('Idempotency-Key') ?? '') ? null : IdempotencyKey::sent($request, \PHP_INT_MAX, 'refund.idempotency_key_required');
+        $sent = '' === Str\trim($request->headers->get('Idempotency-Key') ?? '') ? null : IdempotencyKey::sent($request, PaymentRefund::ASK_KEY_MAXIMUM, 'refund.idempotency_key_long');
 
         return self::refunded($this->paymentRefunds->ask($subscription->getOrganisation(), $subscription->getBillingAccount(), $this->staff(), $invoiceId, 'full' === $body['how'], $body['amount'] ?? '', $body['reason'], $sent));
     }
