@@ -31,6 +31,32 @@ final class DishVariantRepository extends ServiceEntityRepository
         return $this->findBy(['dish' => $dish], ['position' => 'ASC', 'id' => 'ASC']);
     }
 
+    /**
+     * @param list<Dish> $dishes
+     *
+     * @return array<string, true> keyed by the id of each of these dishes that has a variant, in one read
+     */
+    public function dishesWithVariants(array $dishes): array
+    {
+        if ([] === $dishes) {
+            return [];
+        }
+
+        $ids = $this->createQueryBuilder('variant')
+            ->select('DISTINCT IDENTITY(variant.dish) AS dish')
+            ->where('variant.dish IN (:dishes)')
+            ->setParameter('dishes', $dishes)
+            ->getQuery()
+            ->getSingleColumnResult();
+
+        $found = [];
+        foreach ($ids as $id) {
+            $found[Uuid::fromString(Type\string()->coerce($id))->toRfc4122()] = true;
+        }
+
+        return $found;
+    }
+
     /** @return list<DishVariant> every variant in the organisation's library, each dish's in order */
     public function findInOrganisation(Organisation $organisation): array
     {
