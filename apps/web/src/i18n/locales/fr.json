@@ -10294,7 +10294,7 @@
         "of": "{{used}} sur {{allowance}}",
         "notMeasured": "Non mesuré",
         "storageLine": "Le stockage correspond à la dernière mesure prise sur chaque période.",
-        "noLimitLine": "Les SMS et WhatsApp n’ont pas de limite dans l’offre : chacun se paie en crédits.",
+        "noLimitLine": "Les SMS et WhatsApp n’ont pas de limite dans l’offre : chacun se paie en crédits.",
         "kinds": {
           "email": "E-mails",
           "sms": "Segments de SMS",
