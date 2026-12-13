@@ -6126,6 +6126,7 @@
     "assistantOn": "Ativado",
     "assistantOff": "Desativado",
     "assistantOwnerOnly": "Só alguém com a função Proprietário pode alterar esta definição.",
+    "assistantNotOffered": "O assistente não é oferecido a organizações deste país ({{country}}), porque a Anthropic, o fornecedor de IA em que funciona, não presta serviço lá.",
     "assistantFailedOn": "Não foi guardado, por isso o assistente continua ativado. Verifique a sua ligação e tente novamente.",
     "assistantFailedOff": "Não foi guardado, por isso o assistente continua desativado. Verifique a sua ligação e tente novamente.",
     "guestRequestLine": "Exportar ou apagar tudo o que se guarda sobre um convidado",

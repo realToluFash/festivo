@@ -132,7 +132,7 @@ export function retryAfterMs(error: unknown, now = Date.now()): number {
 /** A 429 is Busy held until Retry-After (RFC 6585 §4); a 500 or any error the AC does not name is Could not answer. */
 export function refusalOf(error: unknown, now = Date.now()): Refusal {
   if (!isRefusal(error)) return { kind: 'notice', notice: 'failed', holdMs: 0 };
-  if (error.is('assistant_off')) return { kind: 'off' };
+  if (error.is('assistant_not_offered') || error.is('assistant_off')) return { kind: 'off' };
   if (error.is('assistant_unavailable')) return { kind: 'unavailable' };
   if (error.status === 429)
     return { kind: 'notice', notice: 'busy429', holdMs: retryAfterMs(error, now) };

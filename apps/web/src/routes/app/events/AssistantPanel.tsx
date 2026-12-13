@@ -96,7 +96,7 @@ export function AssistantProvider({
     const check = () =>
       api.assistantSwitch(organisationId).then(
         (now) => {
-          if (current) setOff(!now.on);
+          if (current) setOff(!now.on || now.notOfferedIn != null);
         },
         () => undefined,
       );

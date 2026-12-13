@@ -3437,7 +3437,7 @@ export class ApiClient {
     );
   }
 
-  /** One turn about an event (sc-3982): refused `assistant_off` (403), `assistant_unavailable` or `assistant_busy` (503), `assistant_refused` (422), 429 with Retry-After, or 500 when it could not answer. */
+  /** One turn about an event (sc-3982): refused `assistant_not_offered` or `assistant_off` (403), `assistant_unavailable` or `assistant_busy` (503), `assistant_refused` (422), 429 with Retry-After, or 500 when it could not answer. */
   async askAssistant(eventId: string, ask: AssistantAsk): Promise<AssistantAnswer> {
     const answer = asAssistantAnswer(
       await this.post<unknown>(`/api/assistant/events/${encodeURIComponent(eventId)}/chat`, ask),

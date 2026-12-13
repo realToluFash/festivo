@@ -141,8 +141,9 @@ describe('what the assistant cannot do', () => {
     expect(offersTryAgain('failed')).toBe(true);
   });
 
-  it('reads assistant_off as Off and assistant_unavailable as Unavailable', () => {
+  it('reads assistant_off and assistant_not_offered (sc-159250) as Off and assistant_unavailable as Unavailable', () => {
     expect(refusalOf(refused(403, 'assistant_off'))).toEqual({ kind: 'off' });
+    expect(refusalOf(refused(403, 'assistant_not_offered'))).toEqual({ kind: 'off' });
     expect(refusalOf(refused(503, 'assistant_unavailable'))).toEqual({ kind: 'unavailable' });
   });
 
