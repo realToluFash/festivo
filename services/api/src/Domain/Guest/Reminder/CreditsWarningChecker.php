@@ -75,7 +75,6 @@ final readonly class CreditsWarningChecker
         ));
     }
 
-    /** One check per organisation at a time, so two never raise the same send's warning; a busy one is left to the next run. */
     public function check(Uuid $organisationId): void
     {
         $hold = 'credits-warnings:' . $organisationId->toRfc4122();
@@ -212,9 +211,7 @@ final readonly class CreditsWarningChecker
     }
 
     /**
-     * A send this check cannot see, switched off or paused, has not gone when its time passes, so its warning stays to follow it when it comes back.
-     *
-     * @param list<Warning>       $standing
+     * @param list<Warning>       $standing a send this check cannot see, switched off or paused, has not gone when its time passes, so its warning stays to follow it back
      * @param array<int, Warning> $matched
      */
     private function markMissing(array $standing, array $matched, DateTimeImmutable $now): void
