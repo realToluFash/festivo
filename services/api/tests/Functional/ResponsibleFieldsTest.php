@@ -43,6 +43,7 @@ use App\Entity\Passkey;
 use App\Entity\PasskeyChallenge;
 use App\Entity\PasswordResetToken;
 use App\Entity\PasswordSetCode;
+use App\Entity\PaymentRefund;
 use App\Entity\PhoneNumber;
 use App\Entity\PlateChange;
 use App\Entity\PlatesPerTrip;
@@ -119,6 +120,8 @@ final class ResponsibleFieldsTest extends FunctionalTestCase
         CreditCorrection::class . '::askedBy' => self::REQUEST,
         CreditCorrection::class . '::decidedBy' => self::HISTORY,
         CreditPackPurchase::class . '::openedBy' => self::HISTORY,
+        PaymentRefund::class . '::askedBy' => self::REQUEST,
+        PaymentRefund::class . '::decidedBy' => self::HISTORY,
         DoorCode::class . '::madeBy' => self::HISTORY,
         DoorCodeRedemption::class . '::user' => self::WHO_JOINED,
         EmailAddress::class . '::user' => self::ACCOUNT,
