@@ -9,6 +9,7 @@ use App\Entity\AuditExport;
 use App\Entity\BudgetShareLink;
 use App\Entity\CalendarFeed;
 use App\Entity\Consultation;
+use App\Entity\CreditCorrection;
 use App\Entity\CreditPackPurchase;
 use App\Entity\DoorCode;
 use App\Entity\DoorCodeRedemption;
@@ -115,6 +116,8 @@ final class ResponsibleFieldsTest extends FunctionalTestCase
         CalendarFeed::class . '::user' => self::ACCOUNT,
         Consultation::class . '::bookedBy' => self::HISTORY,
         Consultation::class . '::ledBy' => self::UNLED,
+        CreditCorrection::class . '::askedBy' => self::REQUEST,
+        CreditCorrection::class . '::decidedBy' => self::HISTORY,
         CreditPackPurchase::class . '::openedBy' => self::HISTORY,
         DoorCode::class . '::madeBy' => self::HISTORY,
         DoorCodeRedemption::class . '::user' => self::WHO_JOINED,

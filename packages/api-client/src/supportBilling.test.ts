@@ -59,7 +59,22 @@ describe('support billing (sc-3952)', () => {
     });
     expect(asSupportCredits(cards.credits)).toMatchObject({
       balance: 96,
-      lines: [{ kind: 'used', channel: 'whatsapp', units: 312 }],
+      approvalAbove: 10_000,
+      lines: [
+        {
+          kind: 'used',
+          channel: 'whatsapp',
+          units: 312,
+          creditBack: { used: 624, returned: 100, left: 524 },
+          corrects: null,
+        },
+        {
+          kind: 'refunded',
+          creditBack: null,
+          corrects: { channel: 'whatsapp', date: '2026-12-09', units: 312 },
+        },
+      ],
+      awaiting: [{ kind: 'credit_back', credits: 15_000, askedBy: 'Ada Okafor', mine: false }],
     });
     expect(asSupportHeld(cards.held)[0]).toMatchObject({ channel: 'whatsapp', count: 14 });
   });
