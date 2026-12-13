@@ -75,8 +75,8 @@ describe('Messages’ + New by the title on a tablet (sc-107762)', () => {
     expect(messages).toMatch(
       /<View style=\{styles\.grow\} onLayout=\{newLabel\.onSlot\}>\s+\{newLabel\.measure\}/u,
     );
-    expect(messages).toMatch(/\{!phone && manages && newLabel\.wide && \(\s+<Pill/u);
-    expect(messages).toMatch(/\{!phone && manages && !newLabel\.wide && \(\s+<TopPrimary/u);
+    expect(messages).toMatch(/\{!phone && manages && newWide && \(\s+<Pill/u);
+    expect(messages).toMatch(/\{!phone && manages && !newWide && \(\s+<TopPrimary/u);
   });
 
   it('draws the round + off on a closed event, named with the reason', () => {

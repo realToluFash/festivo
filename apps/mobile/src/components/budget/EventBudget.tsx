@@ -60,7 +60,7 @@ import type { Shown } from '../../kit/eventsList.ts';
 import type { LayoutKind } from '../../layout/classify.ts';
 import { useAccessibilitySizes } from '../../layout/useLayout.ts';
 import { tokens } from '../../theme/tokens.ts';
-import { PaneBell } from '../BellButton.tsx';
+import { PaneTitleRow } from '../PaneTitleRow.tsx';
 import { bodyEdges } from '../bodyEdges.ts';
 import { CardBackdrop } from '../EventCard.tsx';
 import { OverTabs } from '../FrameOverlay.tsx';
@@ -388,27 +388,38 @@ export function EventBudget({
     if (dueAsked) openDue();
   }, [dueAsked]);
 
+  const pageTitleWords =
+    page.kind === 'tab'
+      ? t('eventNav.budget')
+      : page.kind === 'payers'
+        ? t('eventBudget.payers.title')
+        : (openPayer?.name ?? page.name);
   const heading = (
     <View style={[styles.heading, !phone && styles.tabletHeading]}>
-      <View style={styles.titleRow}>
-        <BodyTitle
-          size={PAGE_TITLE}
-          line={1.12}
-          accessibilityRole="header"
-          ref={titleRef}
-          style={[pageTitle, styles.grow]}
-        >
-          {page.kind === 'tab'
-            ? t('eventNav.budget')
-            : page.kind === 'payers'
-              ? t('eventBudget.payers.title')
-              : (openPayer?.name ?? page.name)}
-        </BodyTitle>
-        {seen.kind === 'shown' && seen.live && seen.liveMark === true && (
-          <LiveMark word={t('eventBudget.liveMark')} />
-        )}
-        <PaneBell />
-      </View>
+      <PaneTitleRow
+        title={
+          <BodyTitle
+            size={PAGE_TITLE}
+            line={1.12}
+            accessibilityRole="header"
+            ref={titleRef}
+            style={[pageTitle, styles.grow]}
+          >
+            {pageTitleWords}
+          </BodyTitle>
+        }
+        words={pageTitleWords}
+        size={PAGE_TITLE}
+        titleStyle={pageTitle}
+        beside={
+          seen.kind === 'shown' &&
+          seen.live &&
+          seen.liveMark === true && <LiveMark word={t('eventBudget.liveMark')} />
+        }
+        gap={tokens.spaceMd}
+        rowStyle={styles.titleRow}
+        testID="budget.titleRow"
+      />
       {phone && onTab && (
         <Text size={15} weight="medium" style={styles.secondary}>
           {event.name}
