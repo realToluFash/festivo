@@ -919,10 +919,10 @@
     "copyright": "© {{year}} Soirely"
   },
   "legal": {
-    "terms": "Terms",
-    "privacy": "Privacy",
-    "termsUnpublished": "Soirely’s Terms are not published yet.",
-    "privacyUnpublished": "Soirely’s Privacy notice is not published yet.",
+    "terms": "Conditions",
+    "privacy": "Confidentialité",
+    "termsUnpublished": "Les Conditions de Soirely ne sont pas encore publiées.",
+    "privacyUnpublished": "L’avis de confidentialité de Soirely n’est pas encore publié.",
     "footerLinks": "Legal and language",
     "termsNewTab": "Conditions, s’ouvre dans un nouvel onglet",
     "privacyNewTab": "Confidentialité, s’ouvre dans un nouvel onglet"
