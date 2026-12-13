@@ -35,11 +35,19 @@ enum AssistantContext: string
     /** @return list<PromptSection> the sections a turn in this context may add, in the order they are sent */
     public function sections(): array
     {
-        return match (true) {
+        $sections = match (true) {
             [] === $this->resourceTemplates() => [PromptSection::Today, PromptSection::Language],
             $this->saysWhatItCannotSee() => [PromptSection::Today, PromptSection::Language, PromptSection::LookingAt, PromptSection::NotShown],
             default => [PromptSection::Today, PromptSection::Language, PromptSection::LookingAt],
         };
+
+        return $this->costsChanges() ? [...$sections, PromptSection::CostWithoutBudget] : $sections;
+    }
+
+    /** Whether this context's area answers a cost question, so a person who may not read the budget is told it cannot be seen (sc-108); an enquiry has no budget. */
+    public function costsChanges(): bool
+    {
+        return self::EnquiryEvent !== $this;
     }
 
     /** Whether a turn tells the model which of this context's resources, and which of their fields, the person's access left out, so an answer says so rather than guessing (sc-3992, Decided, 19 Oct). */

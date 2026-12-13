@@ -21,6 +21,8 @@ use Symfony\Component\Uid\Uuid;
 /** The Budget area's resources and tools (sc-108), each loading its event through the asking person's grants. */
 final readonly class BudgetLookup
 {
+    public const string COST_CHANGE = 'cost_change';
+
     public function __construct(
         private ToolReach $toolReach,
         private BudgetAssistant $budgetAssistant,
@@ -47,7 +49,7 @@ final readonly class BudgetLookup
      */
     #[ToolContext(AssistantContext::Organiser, AssistantContext::Overview, AssistantContext::Seating, AssistantContext::Messages, AssistantContext::Schedule, AssistantContext::Budget)]
     #[AssistantTool(
-        name: 'cost_change',
+        name: self::COST_CHANGE,
         description: 'What a change would cost, from the event’s budget: guests added, tables, staff hours or days, each as a whole number added (negative to take away). Any other change is costed by setting other to true, and is answered as one that cannot be costed.',
         access: ToolAccess::Read,
         permission: Permission::BudgetRead,

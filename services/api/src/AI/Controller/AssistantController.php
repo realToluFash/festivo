@@ -35,6 +35,7 @@ use App\AI\SystemPrompt;
 use App\AI\Tool\Tool;
 use App\AI\Tool\ToolRunner;
 use App\AI\Tool\ToolScope;
+use App\Domain\Budget\Assistant\CostWithoutBudget;
 use App\Domain\User\Device\DeviceIdentity;
 use App\Entity\User;
 use App\Enum\AssistantContext;
@@ -53,6 +54,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use Psl\Iter;
 use Psl\Json;
 use Psl\Regex;
+use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
 use Psr\Clock\ClockInterface;
@@ -98,6 +100,7 @@ final class AssistantController
         private readonly AskerConnectionInterface $connection,
         private readonly ProblemRenderer $problemRenderer,
         private readonly ClockInterface $clock,
+        private readonly CostWithoutBudget $costWithoutBudget,
     ) {
     }
 
@@ -413,16 +416,19 @@ final class AssistantController
         $names = new NameSwap($readable, $references);
         $read = $this->resourceReader->read($scope, $context, $body['resources'] ?? [], new Reading($references, $context->readsNeedCodes(), $request->getLocale()), $names, $request->getLocale());
 
+        $offered = $this->offered($scope, $context, DeviceIdentity::clientOf($request));
+        $costs = null === $eventId ? null : $this->costWithoutBudget->section($context, $offered, $request->getLocale());
+
         return [new Ask(
             context: $context,
             conversation: \array_map(fn (array $message): Turn => $this->turn($message, $names), $body['messages']),
-            tools: Vec\map($this->offered($scope, $context, DeviceIdentity::clientOf($request)), static fn (Tool $tool): ToolDefinition => new ToolDefinition(
+            tools: Vec\map($offered, static fn (Tool $tool): ToolDefinition => new ToolDefinition(
                 name: $tool->name(),
                 description: $tool->declaration->description,
                 inputSchema: $tool->inputSchema(),
             )),
             locale: $request->getLocale(),
-            resourceContext: $read->section,
+            resourceContext: null === $costs ? $read->section : Str\join(Vec\filter_nulls([$read->section, $costs]), "\n\n"),
             sessionId: $sessionId,
             organisationId: $organisationId,
             eventId: $eventId,

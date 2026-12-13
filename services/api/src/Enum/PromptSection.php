@@ -14,6 +14,7 @@ enum PromptSection: string
     case Language = 'language';
     case LookingAt = 'looking-at';
     case NotShown = 'not-shown';
+    case CostWithoutBudget = 'cost-without-budget';
 
     /** @return non-empty-string */
     public function path(): string

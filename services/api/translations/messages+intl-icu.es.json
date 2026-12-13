@@ -35,6 +35,7 @@
     "assistant.too_many_resources": "Se pueden nombrar como máximo {most, number, ::group-auto} recursos; esta petición nombra {count, number, ::group-auto}.",
     "assistant.resource_context_removed": "El asistente lee por sí mismo lo que necesita. Quite «resourceContext» y nombre lo que hay en pantalla en «resources».",
     "assistant.tools_removed": "El servidor elige las herramientas del asistente. Quite «tools» de la petición.",
+    "assistant.cost_no_read": "I cannot see this event’s budget.",
     "assistant.looked_at.budget": "el presupuesto",
     "assistant.looked_at.budget_history": "{count, plural, =0 {ningún presupuesto anterior} one {{count, number, ::group-auto} presupuesto anterior} many {{count, number, ::group-auto} de presupuestos anteriores} other {{count, number, ::group-auto} presupuestos anteriores}}",
     "assistant.looked_at.budget_totals": "los totales del presupuesto",
