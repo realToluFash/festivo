@@ -699,9 +699,11 @@ permit = [
 # A host's send to guests is in the audit log (sc-3942). A guest text is priced and held against the
 # usage meter, and the send's check forecasts it, the meter being the one place credits are counted (sc-3946).
 # An organisation that has not paid messages no guest of an event that is not live (sc-3937).
+# The assistant's draft of a message is declared and checked through the assistant's (sc-3994).
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\Messaging\\"
 permit = [
+    "@layer:ai",
     "App\\Domain\\Billing\\Interfaces\\BillingReadOnlyInterface",
     "App\\Domain\\Billing\\Meter\\**",
     "@layer:audit",

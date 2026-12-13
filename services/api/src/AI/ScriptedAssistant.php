@@ -38,7 +38,7 @@ final readonly class ScriptedAssistant implements AssistantInterface
         return Availability::STAND_IN;
     }
 
-    /** `!busy-primary` fails the primary; `!slow-primary` runs it out of time, then the fallback answers a second short of its own (sc-3987). `!seat` proposes seats from what Seating's resources read, a party to the first table it fits (sc-3993). */
+    /** `!busy-primary` fails the primary; `!slow-primary` runs it out of time, then the fallback answers a second short of its own (sc-3987). `!seat` proposes seats from what Seating's resources read, a party to the first table it fits (sc-3993). `!draft` proposes a message for the event it reads, with the JSON after it as the call's arguments, or a reminder to those who have not replied (sc-3994). */
     public function chat(Ask $ask, Setting $setting): Answer
     {
         $message = Str\trim($ask->lastUserMessage() ?? '');
@@ -53,6 +53,7 @@ final readonly class ScriptedAssistant implements AssistantInterface
             '!fail' === $directive => throw new AssistantFailed('A scripted failure.'),
             '!tool' === $directive => $this->toolCall($ask, $argument),
             '!seat' === $directive => $this->seat($ask),
+            '!draft' === $directive => $this->draft($ask, $argument),
             default => Answer::text($this->reply($ask, $setting, $message)),
         };
     }
@@ -174,6 +175,21 @@ final readonly class ScriptedAssistant implements AssistantInterface
             ],
             callId: 'scripted_call_1',
         ));
+    }
+
+    private function draft(Ask $ask, ?string $argument): Answer
+    {
+        $event = Regex\first_match($ask->resourceContext ?? '', '#^soirely://events/(?<event>[0-9a-f-]{36})$#m', Regex\capture_groups(['event']));
+
+        if (null === $event) {
+            throw new AssistantFailed('No event to draft for: name the event\'s resource.');
+        }
+
+        $args = null === $argument
+            ? ['conditions' => [['type' => 'notReplied']], 'subject' => 'A reminder', 'message' => "{greeting}, we would love to know if you can come to {event} on {date}.\n\n{hosts}"]
+            : Type\dict(Type\string(), Type\mixed())->coerce(Json\decode($argument));
+
+        return Answer::call(new ToolCall(name: 'propose_message', args: ['eventId' => $event['event'], ...$args], callId: 'scripted_call_1'));
     }
 
     private function reply(Ask $ask, Setting $setting, string $message): string

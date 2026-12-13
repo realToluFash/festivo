@@ -42,7 +42,11 @@ A **propose** tool returns a `Proposal`, and declares the shape of its parts in
 or behind a permission, all alike). The answer is
 `{parts: [...kept], leftOut: [{part, reason}]}`, the reasons worded in the request's
 language; a proposal with every part taken out is answered, not refused. Each flow adds
-its own area's rules in its own story, reported the same way.
+its own area's rules in its own story, reported the same way. A drafted message
+(`propose_message`, sc-3994) is one part or nothing: an audience the composer does not
+offer, a placeholder other than Insert's four tokens, a guest's reference, or a text over
+the composer's limits leaves it out whole as incomplete, and a group not in the event
+leaves it out as out of reach. Its `count` is the server's, never the model's.
 
 ## Which tools a context offers
 
@@ -145,10 +149,11 @@ descriptions stay on each tool's `#[AssistantTool]`, and its contexts on its
 the server resolves for each context with every permission held, and
 `AssistantToolContextsTest` fails when they differ.
 
-| Context     | Prompt file                                           | Sections it sends                          | Model                                                                        | Resources                                                                                                                       | Tools       | May propose     |
-| ----------- | ----------------------------------------------------- | ------------------------------------------ | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | ----------- | --------------- |
-| `organiser` | `services/api/src/Enum/AssistantContext/organiser.md` | `today.md`, `language.md`, `looking-at.md` | `claude-haiku-5-5` (medium), falling back to `claude-sonnet-5-5` (low), 20 s | `soirely://events/{eventId}`, `soirely://events/{eventId}/guests`                                                               | `get_event` | nothing         |
-| `seating`   | `services/api/src/Enum/AssistantContext/seating.md`   | `today.md`, `language.md`, `looking-at.md` | `claude-opus-5-5` (medium), falling back to `claude-sonnet-5-5` (high), 90 s | `soirely://events/{eventId}`, `soirely://events/{eventId}/seating-plan`, `soirely://events/{eventId}/seating-plan/without-seat` | `get_event` | `propose_seats` |
+| Context     | Prompt file                                           | Sections it sends                          | Model                                                                        | Resources                                                                                                                       | Tools       | May propose       |
+| ----------- | ----------------------------------------------------- | ------------------------------------------ | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------------- |
+| `organiser` | `services/api/src/Enum/AssistantContext/organiser.md` | `today.md`, `language.md`, `looking-at.md` | `claude-haiku-5-5` (medium), falling back to `claude-sonnet-5-5` (low), 20 s | `soirely://events/{eventId}`, `soirely://events/{eventId}/guests`                                                               | `get_event` | nothing           |
+| `seating`   | `services/api/src/Enum/AssistantContext/seating.md`   | `today.md`, `language.md`, `looking-at.md` | `claude-opus-5-5` (medium), falling back to `claude-sonnet-5-5` (high), 90 s | `soirely://events/{eventId}`, `soirely://events/{eventId}/seating-plan`, `soirely://events/{eventId}/seating-plan/without-seat` | `get_event` | `propose_seats`   |
+| `messages`  | `services/api/src/Enum/AssistantContext/messages.md`  | `today.md`, `language.md`, `looking-at.md` | `claude-sonnet-5-5` (medium), falling back to `claude-opus-5-5` (low), 30 s  | `soirely://events/{eventId}`                                                                                                    | `get_event` | `propose_message` |
 
 **Models.** Each context names its own model and effort, a fallback on another tier, and a
 timeout per attempt, in `AssistantContext::models()` (sc-3987); no environment variable and no
