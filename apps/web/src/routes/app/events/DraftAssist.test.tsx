@@ -65,6 +65,8 @@ const DRAFTING = {
 };
 
 const REMINDER = 'Draft a reminder to those who haven’t replied';
+const SUMMARISE = 'Summarise where we stand';
+const WHATS_LATE = 'What’s late?';
 
 const PROPOSE: AssistantAnswer = {
   text: '',
@@ -291,6 +293,30 @@ describe('drafting a message (sc-3994)', () => {
 
     expect(await screen.findByText(/Drafting is off until/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: REMINDER })).toBeNull();
+  });
+
+  it('on Overview, offers sc-3992’s two questions first and the reminder third, with its cost line', async () => {
+    spies();
+    open('overview');
+
+    await screen.findByRole('button', { name: REMINDER });
+    expect(
+      [...document.querySelectorAll('.ap button')]
+        .map((one) => one.textContent)
+        .filter((words) => [SUMMARISE, WHATS_LATE, REMINDER].includes(words ?? '')),
+    ).toEqual([SUMMARISE, WHATS_LATE, REMINDER]);
+    expect(screen.getAllByText('12 of 100 included drafts left this month')).toHaveLength(1);
+  });
+
+  it('on Overview with drafting off, keeps sc-3992’s two questions and offers no draft', async () => {
+    spies({ tools: [], drafting: { ...DRAFTING, on: false, backOn: '2099-12-01' } });
+    open('overview');
+
+    expect(await screen.findByText(/Drafting is off until/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: SUMMARISE })).toBeTruthy();
+    expect(screen.getByRole('button', { name: WHATS_LATE })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: REMINDER })).toBeNull();
+    expect(screen.queryByText(/included drafts left|credits left/)).toBeNull();
   });
 
   it('drafts nothing for someone without messages.manage', async () => {
