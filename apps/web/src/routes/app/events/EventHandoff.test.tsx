@@ -60,10 +60,19 @@ function event(id: string, rest: Record<string, unknown> = {}) {
   };
 }
 
-/** The events by id; a missing one answers 404, and every other request waits. */
-function serving(events: Record<string, object>) {
+/** The events by id, and Service's room when given; a missing event answers 404, and every other request waits. */
+function serving(events: Record<string, object>, room?: object) {
   return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-    const id = /^\/api\/events\/([^/]+)$/u.exec(new URL(String(input)).pathname)?.[1];
+    const path = new URL(String(input)).pathname;
+
+    if (room != null && /^\/api\/events\/[^/]+\/service$/u.test(path)) {
+      return new Response(JSON.stringify({ room }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+
+    const id = /^\/api\/events\/([^/]+)$/u.exec(path)?.[1];
 
     if (id == null) return new Promise<Response>(() => {});
 
@@ -254,6 +263,37 @@ describe('an event’s page at a phone’s width hands over to the app (sc-55397
     expect(document.querySelector('.ho-area')?.textContent).toBe('Service');
     expect(within(screen.getByRole('main')).getAllByRole('button')).toEqual([anyway()]);
   });
+
+  it.each([
+    ['not started', 'notStarted', null, null],
+    ['running', 'on', '2099-11-14T19:00:00+01:00', null],
+    ['ended', 'ended', '2099-11-14T19:00:00+01:00', '2099-11-14T23:00:00+01:00'],
+  ])(
+    'Service hands over the same whether service has %s (sc-164065)',
+    async (_, phase, startedAt, endedAt) => {
+      serving(
+        { ev_1: event('ev_1', { permissions: [...OWNER_PERMISSIONS, 'service.work'] }) },
+        {
+          phase,
+          startedAt,
+          endedAt,
+          course: null,
+          courses: [],
+          tables: [],
+          sections: [],
+          suggestion: null,
+          prompt: null,
+        },
+      );
+      const router = open('/app/events/ev_1/service');
+
+      await screen.findByRole('heading', { level: 1, name: NAME });
+
+      expect(router.state.location.pathname).toBe('/app/events/ev_1/service');
+      expect(document.querySelector('.ho-area')?.textContent).toBe('Service');
+      expect(within(screen.getByRole('main')).getAllByRole('button')).toEqual([anyway()]);
+    },
+  );
 
   it('Service shows what it shows on main to whoever cannot open it (sc-164065)', async () => {
     serving({ ev_1: event('ev_1') });
