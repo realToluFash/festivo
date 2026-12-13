@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { NotSentReason } from '@soirely/api-client';
 import { guestGroupOf, legendOrder, receiptGroupOf, receiptGroups } from './receipt.ts';
 
 describe('receiptGroups', () => {
@@ -18,11 +19,12 @@ describe('receiptGroups', () => {
         guests.map((lines) => lines[0]?.name),
       ]),
     ).toEqual([
+      ['inProgress', ['Zainab Bello']],
       ['bounced', ['Tomás Ferreira']],
-      ['notSent', ['Kemi Bello']],
       ['optedOut', ['Lars Johansson']],
+      ['skipped', ['Kemi Bello']],
       ['cant', ['Joaquín Ruiz']],
-      ['reached', ['Abena Mensah', 'Zainab Bello']],
+      ['reached', ['Abena Mensah']],
     ]);
   });
 
@@ -58,7 +60,7 @@ describe('receiptGroups', () => {
     expect(guestGroupOf([{ state: 'queued', reason: null, held: 'credits' }])).toBe('held');
     expect(guestGroupOf([{ state: 'not_sent', reason: 'failed' }])).toBe('failed');
     expect(guestGroupOf([{ channel: 'sms', state: 'bounced', reason: null }])).toBe('failed');
-    expect(guestGroupOf([{ state: 'not_sent', reason: 'too_late' }])).toBe('notSent');
+    expect(guestGroupOf([{ state: 'not_sent', reason: 'too_late' }])).toBe('tooLate');
   });
 
   it('counts a delivery still going as in progress and one out of retries as failed', () => {
@@ -69,7 +71,7 @@ describe('receiptGroups', () => {
 
   it('leads the legend with who it reached, then the rest in their order', () => {
     const groups = [
-      { group: 'notSent' },
+      { group: 'tooLate' },
       { group: 'optedOut' },
       { group: 'cant' },
       { group: 'reached' },
@@ -77,9 +79,85 @@ describe('receiptGroups', () => {
 
     expect(legendOrder(groups).map((one) => one.group)).toEqual([
       'reached',
-      'notSent',
+      'tooLate',
       'optedOut',
       'cant',
     ]);
+  });
+});
+
+describe('Who it reached (sc-3966)', () => {
+  const now = Date.parse('2026-12-13T12:00:00Z');
+
+  it('keeps a channel Sent less than 24 hours ago in progress, and reads one Sent 24 hours ago or more Not confirmed', () => {
+    const sent = (at: string) => ({ state: 'sent', reason: null, at }) as const;
+
+    expect(receiptGroupOf(sent('2026-12-12T12:00:01Z'), now)).toBe('inProgress');
+    expect(receiptGroupOf(sent('2026-12-12T12:00:00Z'), now)).toBe('notConfirmed');
+    expect(receiptGroupOf(sent('2026-12-12T12:00:00Z'))).toBe('inProgress');
+  });
+
+  it('counts a delivery waiting for 09:00 their time in progress, a text or a WhatsApp notice alike', () => {
+    for (const channel of ['sms', 'whatsapp'])
+      expect(guestGroupOf([{ channel, state: 'queued', reason: null, held: null }], { now })).toBe(
+        'inProgress',
+      );
+  });
+
+  it('reads each reason into its group: provider_blocked Failed, the two skips Skipped, Has not agreed to WhatsApp opted out', () => {
+    const notSent = (reason: NotSentReason) => receiptGroupOf({ state: 'not_sent', reason });
+
+    expect(
+      (
+        [
+          'provider_blocked',
+          'failed',
+          'bouncing',
+          'complained',
+          'unsubscribed',
+          'opted_out',
+          'no_whatsapp_consent',
+          'too_late',
+          'no_address',
+        ] as const
+      ).map(notSent),
+    ).toEqual([
+      'failed',
+      'failed',
+      'skipped',
+      'skipped',
+      'optedOut',
+      'optedOut',
+      'optedOut',
+      'tooLate',
+      'cant',
+    ]);
+  });
+
+  it('counts Reported as spam, Delivered and Read as reached, and a person failing on two channels once', () => {
+    expect(receiptGroupOf({ state: 'reported_as_spam', reason: null })).toBe('reached');
+    expect(receiptGroupOf({ state: 'read', reason: null })).toBe('reached');
+    expect(
+      receiptGroups([
+        { guestId: 'olu', channel: 'email', state: 'bounced', reason: null },
+        { guestId: 'olu', channel: 'sms', state: 'not_sent', reason: 'failed' },
+      ]).map(({ group, guests }) => [group, guests.length]),
+    ).toEqual([['bounced', 1]]);
+  });
+
+  it('counts a person marked as told as reached whatever their channels read, and their groups add up to the audience', () => {
+    const deliveries = [
+      { guestId: 'olu', channel: 'email', state: 'bounced', reason: null },
+      { guestId: 'ada', channel: 'email', state: 'sent', reason: null, at: '2026-12-11T09:00:00Z' },
+      { guestId: 'tomas', channel: 'email', state: 'not_sent', reason: 'no_address' },
+    ] as const;
+    const groups = receiptGroups(deliveries, { now, told: { olu: { by: 'Funmi', at: '' } } });
+
+    expect(groups.map(({ group, guests }) => [group, guests.length])).toEqual([
+      ['notConfirmed', 1],
+      ['cant', 1],
+      ['reached', 1],
+    ]);
+    expect(groups.reduce((sum, one) => sum + one.guests.length, 0)).toBe(3);
   });
 });

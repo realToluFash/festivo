@@ -136,6 +136,8 @@ export interface GuestMessageDetails extends GuestMessageSummary {
   /** The guests it was written to, when `audience` is `chosen`; kept from the moment it was written, so a Scheduled message has them before it goes. */
   guestIds: string[];
   deliveries: GuestMessageDelivery[];
+  /** The guests the hosts marked as told about it, by guest id: who marked them and when (sc-3966). */
+  told: Record<string, { by: string; at: string }>;
 }
 
 /** What a host ticks under Let them know by (sc-3946, WhatsApp sc-110578). */

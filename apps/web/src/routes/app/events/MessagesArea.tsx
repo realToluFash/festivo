@@ -4309,8 +4309,10 @@ const BAR: Record<ReceiptGroup, string> = {
   held: 'in-progress',
   bounced: 'bounced',
   failed: 'bounced',
-  notSent: 'not-sent',
+  notConfirmed: 'not-confirmed',
+  tooLate: 'not-sent',
   optedOut: 'opted-out',
+  skipped: 'not-sent',
   cant: 'none',
   reached: 'reached',
 };
@@ -4577,8 +4579,10 @@ const RECEIPT_MARK: Record<ReceiptGroup, Mark> = {
   held: 'held',
   bounced: 'bounced',
   failed: 'bounced',
-  notSent: 'notsent',
+  notConfirmed: 'unconfirmed',
+  tooLate: 'notsent',
   optedOut: 'optout',
+  skipped: 'notsent',
   cant: 'none',
   reached: 'delivered',
 };

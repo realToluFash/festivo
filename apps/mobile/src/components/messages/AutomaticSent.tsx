@@ -35,8 +35,10 @@ const RECEIPT_MARK: Record<ReceiptGroup, MarkKey> = {
   held: 'sending',
   bounced: 'bounced',
   failed: 'bounced',
-  notSent: 'notsent',
+  notConfirmed: 'unconfirmed',
+  tooLate: 'notsent',
   optedOut: 'optout',
+  skipped: 'notsent',
   cant: 'none',
   reached: 'delivered',
 };

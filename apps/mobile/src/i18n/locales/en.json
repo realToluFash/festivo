@@ -5453,8 +5453,10 @@
       "held": "Held",
       "bounced": "Bounced",
       "failed": "Failed",
-      "notSent": "Not sent",
+      "notConfirmed": "Not confirmed",
+      "tooLate": "Not sent: too late",
       "optedOut": "Opted out",
+      "skipped": "Skipped",
       "cantBeTold": "Can’t be told",
       "reached": "Reached"
     },

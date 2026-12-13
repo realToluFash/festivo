@@ -520,6 +520,10 @@
   fill: var(--colorBroken);
 }
 
+.mg-bar-not-confirmed {
+  fill: var(--colorInkTertiary);
+}
+
 .mg-bar-opted-out {
   fill: var(--colorMarkEmpty);
 }

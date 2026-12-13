@@ -5781,8 +5781,10 @@
       "held": "Retenido",
       "bounced": "Rebotado",
       "failed": "Fallido",
-      "notSent": "No enviado",
+      "notConfirmed": "Not confirmed",
+      "tooLate": "Not sent: too late",
       "optedOut": "Se dio de baja",
+      "skipped": "Skipped",
       "cantBeTold": "No se puede avisar",
       "reached": "Ha llegado"
     },
