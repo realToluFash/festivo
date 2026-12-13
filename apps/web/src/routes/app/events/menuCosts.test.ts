@@ -140,4 +140,14 @@ describe('Costs (sc-164045)', () => {
     });
     expect(afterChange(before, after, {}, 'en', 'NGN')).toEqual({ typed: {}, left: [] });
   });
+
+  it('drops what was typed back to what is saved, so another member’s Cost fills the field', () => {
+    const before = allRows(costCourses(MENU));
+    const typed = { d_asun: '', d_soup: '9500', 'd_rice/v_kids': '40' };
+
+    expect(afterChange(before, before, typed, 'en', 'NGN')).toEqual({
+      typed: { 'd_rice/v_kids': '40' },
+      left: [],
+    });
+  });
 });

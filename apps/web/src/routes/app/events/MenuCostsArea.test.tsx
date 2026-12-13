@@ -460,6 +460,63 @@ describe('Costs (sc-164045)', () => {
     expect(field('Pepper soup').value).toBe('10000');
   });
 
+  it('fills a field typed in and put back with another member’s Cost, and then sends nothing', async () => {
+    let menu: unknown = MENU;
+    const sent = open({ 'GET /api/events/ev_1/menu': () => json({ menu }) });
+    await screen.findByText('2 of 4 not priced yet');
+    fireEvent.change(field('Asun'), { target: { value: '4' } });
+    fireEvent.change(field('Asun'), { target: { value: '' } });
+
+    menu = priced({ asun: ngn('35.00') });
+    menuChangedElsewhere();
+
+    expect(await screen.findByText('1 of 4 not priced yet')).toBeTruthy();
+    await waitFor(() => expect(field('Asun').value).toBe('35.00'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save costs' }));
+    expect(await screen.findByText('No costs changed.')).toBeTruthy();
+    expect(sent.some((one) => one.line.startsWith('PUT'))).toBe(false);
+  });
+
+  it('keeps an untouched row priced by someone else in view while Show unpriced only is on, until Save costs', async () => {
+    let menu: unknown = MENU;
+    open({
+      'GET /api/events/ev_1/menu': () => json({ menu }),
+      'PUT /api/events/ev_1/menu/costs': () =>
+        json({ menu: priced({ kids: ngn('5000.00'), asun: ngn('40.00') }) }),
+    });
+    await screen.findByText('2 of 4 not priced yet');
+    fireEvent.click(screen.getByRole('switch', { name: 'Show unpriced only' }));
+
+    menu = priced({ kids: ngn('5000.00') });
+    menuChangedElsewhere();
+
+    expect(await screen.findByText('1 of 4 not priced yet')).toBeTruthy();
+    expect(names()).toEqual(['Jollof rice, Children’s portion', 'Asun']);
+    expect(field('Jollof rice, Children’s portion').value).toBe('5,000.00');
+
+    fireEvent.change(field('Asun'), { target: { value: '40' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save costs' }));
+    expect(
+      await screen.findByText('Everything on the menu is priced.', { selector: '.mcost-none' }),
+    ).toBeTruthy();
+  });
+
+  it('shows an untouched field’s Cost with the currency it was saved in', async () => {
+    let menu: unknown = MENU;
+    open({ 'GET /api/events/ev_1/menu': () => json({ menu }) });
+    await screen.findByText('2 of 4 not priced yet');
+    fireEvent.change(field('Jollof rice, Children’s portion'), { target: { value: '10' } });
+
+    menu = priced({ asun: { amount: '40.00', currency: 'GBP' } });
+    menuChangedElsewhere();
+
+    expect(await screen.findByText('1 of 4 not priced yet')).toBeTruthy();
+    const code = (key: string) => document.getElementById(`mcost-${key}-code`)?.textContent;
+    expect(code('d_asun')).toBe('GBP');
+    expect(code('d_soup')).toBe('NGN');
+    expect(code('d_rice-v_kids')).toBe('NGN');
+  });
+
   it('names a typed row taken off the menu elsewhere, and then lets the host leave without asking', async () => {
     let menu: unknown = MENU;
     open({ 'GET /api/events/ev_1/menu': () => json({ menu }) });
@@ -494,6 +551,50 @@ describe('Costs (sc-164045)', () => {
     expect(screen.queryByRole('alertdialog', { name: 'Leave without saving?' })).toBeNull();
   });
 
+  it('leaves without asking when Back was pressed during a save that left nothing unsaved', async () => {
+    let answer: () => void = () => undefined;
+    const answered = new Promise<void>((done) => {
+      answer = done;
+    });
+    open({
+      'PUT /api/events/ev_1/menu/costs': async () => {
+        await answered;
+
+        return json({ menu: priced({ asun: ngn('40.00') }) });
+      },
+    });
+    await screen.findByText('2 of 4 not priced yet');
+    fireEvent.change(field('Asun'), { target: { value: '40' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save costs' }));
+    fireEvent.click(screen.getByRole('link', { name: 'Back to the menu' }));
+    answer();
+
+    expect(await screen.findByRole('link', { name: 'Price the menu' })).toBeTruthy();
+    expect(screen.queryByRole('alertdialog', { name: 'Leave without saving?' })).toBeNull();
+  });
+
+  it('asks before leaving when Back was pressed during a save that was refused', async () => {
+    let answer: () => void = () => undefined;
+    const answered = new Promise<void>((done) => {
+      answer = done;
+    });
+    open({
+      'PUT /api/events/ev_1/menu/costs': async () => {
+        await answered;
+
+        return problem(409, { type: 'https://soirely.com/errors/menu_event_over' });
+      },
+    });
+    await screen.findByText('2 of 4 not priced yet');
+    fireEvent.change(field('Asun'), { target: { value: '40' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save costs' }));
+    fireEvent.click(screen.getByRole('link', { name: 'Back to the menu' }));
+    answer();
+
+    expect(await screen.findByRole('alertdialog', { name: 'Leave without saving?' })).toBeTruthy();
+    expect(field('Asun').value).toBe('40');
+  });
+
   it('keeps the page and what was typed when a reload behind it fails', async () => {
     let fails = false;
     open({
@@ -513,6 +614,21 @@ describe('Costs (sc-164045)', () => {
     );
     await new Promise((later) => setTimeout(later, 50));
     expect(field('Asun').value).toBe('40');
+  });
+
+  it('says the menu has no dishes yet, with the way back to it', async () => {
+    open({
+      'GET /api/events/ev_1/menu': () => json({ menu: { courses: [course('c3', 'Drinks', [])] } }),
+    });
+
+    expect(await screen.findByText('No dishes on this menu yet.')).toBeTruthy();
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Save costs' })).toBeNull();
+    const back = screen.getAllByRole('link', { name: 'Back to the menu' });
+    expect(back.map((one) => one.getAttribute('href'))).toEqual([
+      '/app/events/ev_1/menu',
+      '/app/events/ev_1/menu',
+    ]);
   });
 
   it('is a page that does not exist without budget.read', async () => {
@@ -539,6 +655,18 @@ describe('Price the menu on the Menu (sc-164045)', () => {
 
     const link = await screen.findByRole('link', { name: 'Price the menu' });
     expect(link.getAttribute('href')).toBe('/app/events/ev_1/menu/costs');
+  });
+
+  it('is not there while the menu has no dishes', async () => {
+    open(
+      {
+        'GET /api/events/ev_1/menu': () =>
+          json({ menu: { courses: [course('c3', 'Drinks', [])] } }),
+      },
+      { at: '/app/events/ev_1/menu' },
+    );
+    await screen.findByText('Drinks');
+    expect(screen.queryByRole('link', { name: 'Price the menu' })).toBeNull();
   });
 
   it.each(['budget.read', 'menu.manage'])('is not there without %s', async (withheld) => {
