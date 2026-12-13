@@ -1,4 +1,4 @@
-import { ApiError, type Membership } from '@soirely/api-client';
+import { ApiError, type Enquiry, type Membership } from '@soirely/api-client';
 import {
   COVER_DESCRIPTION_MAXIMUM,
   COVER_MIDDLE,
@@ -29,7 +29,7 @@ import {
 } from '@soirely/domain';
 import { type FormEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 
 import { api } from '../../../api.ts';
 import { type CoverSent, useCoverSending } from '../../../coverPick.ts';
@@ -52,8 +52,10 @@ import { focusWhereSent, offField } from '../../../offField.ts';
 import { can, useSession } from '../../../session.ts';
 import { currencyChoices } from '../../../zoneAndCurrencyChoices.ts';
 import { Forbidden } from '../Forbidden.tsx';
+import { enquiryPath } from '../enquiries/enquiryWords.ts';
 import { discardCoverUpload, refusalOf } from './coverPhoto.ts';
 import { HostFields, VenueFields } from './EventFormFields.tsx';
+import { FilledNotice, LeadBlock, filledFrom } from './FromEnquiry.tsx';
 import { EventCrumb } from './EventOverview.tsx';
 import { type Errors, FIELDS, type Field, hostInputId, inputFor } from './eventFieldOrder.ts';
 import { typeChoices } from './eventTypes.ts';
@@ -73,6 +75,7 @@ export function NewEvent() {
 function NewEventPage({ organisation }: { organisation: Membership }) {
   const { t } = useTranslation();
   const { layers, covered, setHost } = useDeskLayers();
+  const enquiryId = useSearchParams()[0].get('enquiry');
 
   return (
     <LayersContext value={layers}>
@@ -80,11 +83,58 @@ function NewEventPage({ organisation }: { organisation: Membership }) {
         <div className="event-form-page" inert={covered}>
           <EventCrumb name={null} />
           <TitleRow title={t('eventForm.title')} compact />
-          <EventForm organisation={organisation} />
+          {enquiryId == null ? (
+            <EventForm organisation={organisation} from={null} />
+          ) : (
+            <FilledForm key={enquiryId} organisation={organisation} enquiryId={enquiryId} />
+          )}
         </div>
         <div ref={setHost} className="desk-layers" />
       </div>
     </LayersContext>
+  );
+}
+
+type Load = { kind: 'loading' } | { kind: 'failed' } | { kind: 'loaded'; enquiry: Enquiry };
+
+/** New event opened from an enquiry's Create event (sc-31232): filled from the enquiry once it has loaded. */
+function FilledForm({ organisation, enquiryId }: { organisation: Membership; enquiryId: string }) {
+  const { t } = useTranslation();
+  const [load, setLoad] = useState<Load>({ kind: 'loading' });
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    let current = true;
+    api.enquiry(organisation.id, enquiryId).then(
+      (enquiry) => current && setLoad({ kind: 'loaded', enquiry }),
+      () => current && setLoad({ kind: 'failed' }),
+    );
+
+    return () => {
+      current = false;
+    };
+  }, [organisation.id, enquiryId, attempt]);
+
+  if (load.kind === 'loading') return null;
+  if (load.kind === 'loaded') return <EventForm organisation={organisation} from={load.enquiry} />;
+
+  return (
+    <Broken
+      action={
+        <button
+          type="button"
+          className="button button-primary"
+          onClick={() => {
+            setLoad({ kind: 'loading' });
+            setAttempt((n) => n + 1);
+          }}
+        >
+          {t('enquiries.tryAgain')}
+        </button>
+      }
+    >
+      {t('enquiries.page.loadFailed')}
+    </Broken>
   );
 }
 
@@ -100,25 +150,34 @@ type Status = 'editing' | 'creating' | 'failed' | 'created';
 const OPENING_MS = 1600;
 
 /** New event (sc-48607): the event's own parts in today's order, in headed blocks, and Create event's answer right above it. */
-function EventForm({ organisation }: { organisation: Membership }) {
+function EventForm({ organisation, from }: { organisation: Membership; from: Enquiry | null }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const locale = currentLocale();
+  const organisationCurrency = CURRENCY_CODES.includes(organisation.currency)
+    ? organisation.currency
+    : '';
+  const [filled] = useState(() =>
+    from == null ? null : filledFrom(from, organisationCurrency, t),
+  );
   const [draft, setDraft] = useState<EventDraft>({
-    name: '',
-    type: '',
-    startDate: '',
+    name: filled?.name ?? '',
+    type: filled?.type ?? '',
+    startDate: filled?.date ?? '',
     startTime: '',
-    endDate: '',
+    endDate: filled?.date ?? '',
     endTime: '',
   });
   const [endChosen, setEndChosen] = useState(false);
-  const [venue, setVenue] = useState<VenueDraft>(() => venueDraftOf(null));
+  const [venue, setVenue] = useState<VenueDraft>(() => ({
+    ...venueDraftOf(null),
+    name: filled?.venueName ?? '',
+  }));
   const [timeZone, setTimeZone] = useState(organisation.timezone);
-  const [currency, setCurrency] = useState(
-    CURRENCY_CODES.includes(organisation.currency) ? organisation.currency : '',
-  );
-  const [hosts, setHosts] = useState<HostRow[]>([{ key: 0, name: '' }]);
+  const [currency, setCurrency] = useState(filled?.currency ?? organisationCurrency);
+  const [hosts, setHosts] = useState<HostRow[]>([{ key: 0, name: filled?.host ?? '' }]);
+  const [lead, setLead] = useState(filled?.lead?.membershipId ?? null);
+  const [forbidden, setForbidden] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
   const [hostErrors, setHostErrors] = useState<HostErrors>({});
   const [hostsChecked, setHostsChecked] = useState(false);
@@ -356,7 +415,7 @@ function EventForm({ organisation }: { organisation: Membership }) {
     const sentNote = arrivalNoteSent(venue.note);
 
     try {
-      const created = await api.createEvent(organisation.id, {
+      const sent = {
         name: eventNameOf(draft.name),
         type,
         startsAt: localDateTime(draft.startDate, draft.startTime) ?? '',
@@ -366,7 +425,11 @@ function EventForm({ organisation }: { organisation: Membership }) {
         ...(sentVenue == null ? {} : { venue: sentVenue }),
         ...(sentNote == null ? {} : { arrivalNote: sentNote }),
         hosts: hostsSent(sentHosts.map((row) => row.name)),
-      });
+      };
+      const created =
+        from == null
+          ? await api.createEvent(organisation.id, sent)
+          : (await api.createEventFromEnquiry(organisation.id, from.id, sent, lead)).event;
 
       const coverRefused =
         copy == null ? await coverOf(created.id, chosen) : await waited(created.id, copy);
@@ -384,6 +447,14 @@ function EventForm({ organisation }: { organisation: Membership }) {
         setStatus('editing');
         return;
       }
+
+      if (from != null && error instanceof ApiError && error.is('enquiry_not_open')) {
+        leave.release();
+        void navigate(enquiryPath(from.id), { replace: true, state: { refused: 'notOpen' } });
+        return;
+      }
+
+      setForbidden(from != null && error instanceof ApiError && error.status === 403);
 
       const refused = error instanceof ApiError && error.status === 422 ? error.fieldErrors() : {};
       const fromServer: Errors = {};
@@ -444,6 +515,7 @@ function EventForm({ organisation }: { organisation: Membership }) {
       aria-busy={busy}
       onSubmit={(submit) => void create(submit)}
     >
+      {from != null && <FilledNotice client={from.clientName ?? ''} />}
       <FormBlock title={t('eventForm.aboutHeading')}>
         <EditText
           id="event-name"
@@ -477,6 +549,15 @@ function EventForm({ organisation }: { organisation: Membership }) {
           onLeave={leaveHost}
         />
       </FormBlock>
+
+      {filled?.lead != null && (
+        <LeadBlock
+          organisationId={organisation.id}
+          proposed={filled.lead}
+          off={busy}
+          onLead={setLead}
+        />
+      )}
 
       <FormBlock title={t('eventForm.coverHeading')}>
         <div className="ev-new-frame">
@@ -663,7 +744,11 @@ function EventForm({ organisation }: { organisation: Membership }) {
             value={currency}
             choices={currencies.map((one) => [one.value, one.label] as const)}
             error={errors.currency}
-            help={t('eventForm.defaultsHint', { name: organisation.name })}
+            help={
+              filled?.currencyFrom === 'budget'
+                ? t('enquiryEvent.fromBudget')
+                : t('eventForm.defaultsHint', { name: organisation.name })
+            }
             off={busy}
             onChange={(value) => {
               setCurrency(value);
@@ -675,7 +760,9 @@ function EventForm({ organisation }: { organisation: Membership }) {
       </FormBlock>
 
       <div className="ev-new-foot">
-        {status === 'failed' && <Broken>{t('eventForm.notCreated')}</Broken>}
+        {status === 'failed' && (
+          <Broken>{forbidden ? t('enquiryEvent.forbidden') : t('eventForm.notCreated')}</Broken>
+        )}
         {unsent > 0 && (
           <p className="desk-error" role="alert">
             <Glyph name="alert" size={15} weight={2.2} />

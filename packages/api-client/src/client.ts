@@ -14,6 +14,7 @@ import type {
   EnquiryList,
   EnquiryLostReason,
   EnquiryPerson,
+  EventEnquiry,
   EnquirySearchResults,
   EnquiryStatus,
   NewEnquiryInput,
@@ -133,7 +134,16 @@ import {
   type GuestDataRetentionPage,
   asGuestDataRetentionPage,
 } from './guestDataRetention.ts';
-import { type AssistantAnswer, type AssistantAsk, asAssistantAnswer } from './assistantChat.ts';
+import {
+  type AssistantAnswer,
+  type AssistantAsk,
+  type AssistantSeatsTable,
+  type AssistantToolRun,
+  type AssistantTools,
+  type ProposalOutcome,
+  asAssistantAnswer,
+  asAssistantTools,
+} from './assistantChat.ts';
 import { type AssistantSwitch, asAssistantSwitch } from './assistantSwitch.ts';
 import { type OrganisationExportPage, asOrganisationExportPage } from './organisationExport.ts';
 import { type TheirDataPage, type TheirStart, asTheirDataPage } from './theirData.ts';
@@ -1209,6 +1219,8 @@ export type EventChanges = Partial<NewEvent>;
 export interface TaggedEvent {
   event: OrganisationEvent;
   tag: string;
+  /** The enquiry the event was made from, or null: none, not one the caller sees, or the organisation off Enterprise (sc-31232). */
+  fromEnquiry?: EventEnquiry | null;
 }
 
 /** The event's version in its tag (`EntityTag::of`), with the coding Caddy suffixes a strong tag with (`"2-zstd"`) left off. */
@@ -2867,6 +2879,30 @@ export class ApiClient {
     });
   }
 
+  /** Who Create event may make the event's Lead: the organisation's active Members (sc-31232). */
+  async enquiryLeads(organisationId: string): Promise<EnquiryPerson[]> {
+    const body = await this.get<{ leads: EnquiryPerson[] }>(
+      this.enquiriesPath(organisationId, 'leads'),
+    );
+
+    return body.leads;
+  }
+
+  /** New event's fields and refusals, with `lead` the Member to give the role Lead. Refused `enquiry_not_open` (409), with nothing created, once it is Won or Lost (sc-31232). */
+  async createEventFromEnquiry(
+    organisationId: string,
+    enquiryId: string,
+    event: NewEvent,
+    lead: string | null,
+  ): Promise<{ event: OrganisationEvent; enquiry: Enquiry }> {
+    const body = await this.post<{ event?: unknown; enquiry: Enquiry }>(
+      this.enquiriesPath(organisationId, enquiryId, 'event'),
+      { ...event, lead },
+    );
+
+    return { event: this.organisationEvent(body), enquiry: body.enquiry };
+  }
+
   async reopenEnquiry(organisationId: string, enquiryId: string): Promise<Enquiry> {
     return this.post<Enquiry>(this.enquiriesPath(organisationId, enquiryId, 'reopen'));
   }
@@ -3425,6 +3461,56 @@ export class ApiClient {
     return answer;
   }
 
+  /** The tools a turn in this context is offered, and the drafting meter (sc-79, sc-3989). */
+  async assistantTools(eventId: string, context: string): Promise<AssistantTools> {
+    const tools = asAssistantTools(
+      await this.get<unknown>(`/api/assistant/events/${encodeURIComponent(eventId)}/tools`, {
+        query: { context },
+      }),
+    );
+
+    if (tools == null) {
+      throw new Error(
+        'The API answered /api/assistant/events/{id}/tools in a shape this client does not know. Check AssistantToolController in services/api.',
+      );
+    }
+
+    return tools;
+  }
+
+  /** Runs the tool a chat answer asked for: `drafting_off` when a propose call finds no draft left. */
+  async callAssistantTool(eventId: string, run: AssistantToolRun): Promise<unknown> {
+    const body = await this.post<{ data?: { result?: unknown } }>(
+      `/api/assistant/events/${encodeURIComponent(eventId)}/tools/call`,
+      run,
+    );
+
+    return body.data?.result ?? null;
+  }
+
+  /** The assistant's seats, table by table, all or none each (sc-3993): `seating_proposal_changed` when the one table named changed. */
+  async acceptAssistantSeats(
+    eventId: string,
+    callId: string,
+    tables: readonly AssistantSeatsTable[],
+  ): Promise<ProposalAccepted> {
+    return this.movedOf(
+      await this.post(
+        `${this.seatingPath(eventId)}/assistant/accept`,
+        { tables },
+        { headers: { 'Assistant-Call-Id': callId } },
+      ),
+      asProposalAccepted,
+    );
+  }
+
+  async recordProposalOutcome(interactionId: string, outcome: ProposalOutcome): Promise<void> {
+    await this.put<unknown>(
+      `/api/assistant/interactions/${encodeURIComponent(interactionId)}/outcome`,
+      { outcome },
+    );
+  }
+
   /** Data and control › Assistant (sc-3991): any member reads it. */
   async assistantSwitch(organisationId: string): Promise<AssistantSwitch> {
     return this.readAssistantSwitch(
@@ -3858,6 +3944,15 @@ export class ApiClient {
     return this.organisationEvent(
       await this.get<{ event?: unknown }>(`/api/events/${encodeURIComponent(eventId)}`),
     );
+  }
+
+  /** The enquiry the event was made from, or null: none, not one the caller sees, or the organisation off Enterprise (sc-31232). */
+  async eventEnquiry(eventId: string): Promise<EventEnquiry | null> {
+    const body = await this.get<{ fromEnquiry?: EventEnquiry | null }>(
+      `/api/events/${encodeURIComponent(eventId)}`,
+    );
+
+    return body.fromEnquiry ?? null;
   }
 
   /** Everyone with a role on the event (sc-29912), read by everyone on it and by Owners and Admins, with its Owners' and Admins' names, each under their role. */
@@ -8137,7 +8232,7 @@ export class ApiClient {
     body,
     response,
   }: {
-    body: { event?: unknown } | null | undefined;
+    body: { event?: unknown; fromEnquiry?: unknown } | null | undefined;
     response: Response;
   }): TaggedEvent {
     const tag = response.headers.get('ETag');
@@ -8148,7 +8243,11 @@ export class ApiClient {
       );
     }
 
-    return { event: this.organisationEvent(body), tag };
+    return {
+      event: this.organisationEvent(body),
+      tag,
+      fromEnquiry: asEventEnquiry(body?.fromEnquiry),
+    };
   }
 
   private organisationEvent(body: { event?: unknown } | null | undefined): OrganisationEvent {
@@ -9736,6 +9835,16 @@ export function asEventGuestFigures(raw: unknown): EventGuestFigures | undefined
 
 function isCount(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0;
+}
+
+function asEventEnquiry(raw: unknown): EventEnquiry | null {
+  if (typeof raw !== 'object' || raw == null) return null;
+
+  const { id, clientName } = raw as Record<string, unknown>;
+
+  return typeof id === 'string'
+    ? { id, clientName: typeof clientName === 'string' ? clientName : null }
+    : null;
 }
 
 function asOrganisationEvent(raw: unknown): OrganisationEvent | null {

@@ -3467,12 +3467,36 @@ describe('events (sc-1486)', () => {
       },
     });
 
-    expect(await api.taggedEvent(EVENT.id)).toEqual({ event: EVENT, tag: '"2"' });
+    expect(await api.taggedEvent(EVENT.id)).toEqual({
+      event: EVENT,
+      tag: '"2"',
+      fromEnquiry: null,
+    });
     expect(await api.updateEvent(EVENT.id, { name: 'Renamed' }, '"2"')).toEqual({
       event: EVENT,
       tag: '"2"',
+      fromEnquiry: null,
     });
     expect(headers).toEqual([null, '"2"']);
+  });
+
+  test('a tagged event carries the enquiry it was made from, and anything else reads as none (sc-31232)', async () => {
+    const tagged = (fromEnquiry: unknown) =>
+      new ApiClient({
+        baseUrl: () => 'http://api.test',
+        fetch: async () =>
+          new Response(JSON.stringify({ event: EVENT, fromEnquiry }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json', ETag: '"2"' },
+          }),
+      }).taggedEvent(EVENT.id);
+
+    expect((await tagged({ id: 'q1', clientName: 'Ada' })).fromEnquiry).toEqual({
+      id: 'q1',
+      clientName: 'Ada',
+    });
+    expect((await tagged({ id: 'q1' })).fromEnquiry).toEqual({ id: 'q1', clientName: null });
+    expect((await tagged({ clientName: 'Ada' })).fromEnquiry).toBeNull();
   });
 
   test('making it live posts nothing and answers the live event with its tag', async () => {
@@ -3493,7 +3517,7 @@ describe('events (sc-1486)', () => {
       },
     });
 
-    expect(await api.makeLive(EVENT.id)).toEqual({ event: live, tag: '"3"' });
+    expect(await api.makeLive(EVENT.id)).toEqual({ event: live, tag: '"3"', fromEnquiry: null });
     expect(sent).toEqual([{ line: `POST /api/events/${EVENT.id}/make-live`, body: null }]);
   });
 
@@ -3520,7 +3544,7 @@ describe('events (sc-1486)', () => {
       },
     });
 
-    expect(await api.endEvent(EVENT.id)).toEqual({ event: ended, tag: '"4"' });
+    expect(await api.endEvent(EVENT.id)).toEqual({ event: ended, tag: '"4"', fromEnquiry: null });
     expect(sent).toEqual([{ line: `POST /api/events/${EVENT.id}/end`, body: null }]);
   });
 
@@ -3551,6 +3575,7 @@ describe('events (sc-1486)', () => {
     expect(await api.endEvent(EVENT.id, 'Thank you for coming.')).toEqual({
       event: thanked,
       tag: '"5"',
+      fromEnquiry: null,
     });
     await api.endEvent(EVENT.id, '   ');
     await api.setThankYou(EVENT.id, '');
@@ -3651,7 +3676,7 @@ describe('events (sc-1486)', () => {
       },
     });
 
-    expect(await api[method](EVENT.id)).toEqual({ event: moved, tag: '"5"' });
+    expect(await api[method](EVENT.id)).toEqual({ event: moved, tag: '"5"', fromEnquiry: null });
     expect(sent).toEqual([`POST /api/events/${EVENT.id}/${path}`]);
   });
 

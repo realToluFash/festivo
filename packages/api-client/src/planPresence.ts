@@ -38,6 +38,8 @@ export interface PresenceState {
   heard: Record<string, number>;
   /** People the hub still lists but who have not been heard for {@link QUIET_MS}. */
   quiet: string[];
+  /** People shown when the connection was lost whom the first listing after it left out, until when their return is no arrival; a later listing that shows them again ends it (sc-157931). */
+  returning: Record<string, number>;
 }
 
 export const NOBODY_ELSE: PresenceState = {
@@ -49,6 +51,7 @@ export const NOBODY_ELSE: PresenceState = {
   spoken: '',
   heard: {},
   quiet: [],
+  returning: {},
 };
 
 function arrive(state: PresenceState, userId: string): string[] {
@@ -87,8 +90,25 @@ export function listed(
   const quiet = state.quiet.filter((userId) => hereNow(tabs, userId) != null);
   const heard = { ...state.heard };
   for (const tab of list) if (!quiet.includes(tab.userId)) heard[tab.userId] = now;
+  const returning: Record<string, number> = {};
+  if (state.connection === 'lost') {
+    for (const userId of Object.values(state.tabs).map((tab) => tab.userId))
+      if (present(state.tabs, state.quiet, userId) && hereNow(tabs, userId) == null)
+        returning[userId] = now + QUIET_MS;
+  } else
+    for (const [userId, until] of Object.entries(state.returning))
+      if (hereNow(tabs, userId) == null) returning[userId] = until;
 
-  return { ...state, tabs, arrived, quiet, heard, leaving, connection: 'open' };
+  return {
+    ...state,
+    tabs,
+    arrived,
+    quiet,
+    heard,
+    leaving,
+    returning,
+    connection: 'open',
+  };
 }
 
 /** Whether someone saying they are here is missing from the page, so the hub should be asked again who is. */
@@ -125,8 +145,12 @@ export function changed(
     quiet = quiet.filter((userId) => userId !== tab.userId);
     heard = { ...heard, [tab.userId]: now };
   }
+  const returned = tab.active && (state.returning[tab.userId] ?? Number.NEGATIVE_INFINITY) >= now;
+  const next = without({ ...state, tabs, leaving, quiet, heard, chosen }, tab, me, say, state);
+  if (!returned) return next;
+  const { [tab.userId]: _, ...returning } = state.returning;
 
-  return without({ ...state, tabs, leaving, quiet, heard, chosen }, tab, me, say, state);
+  return { ...next, returning, spoken: state.spoken };
 }
 
 /** Someone saying they still have the plan open: one who had gone quiet is back. */

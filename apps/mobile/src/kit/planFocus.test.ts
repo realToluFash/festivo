@@ -9,6 +9,7 @@ import {
   focusChain,
   intoPlan,
   listOrder,
+  lastPlanStop,
   pastPlanEnd,
   planEndOpen,
   planStops,
@@ -576,6 +577,12 @@ describe('Tab on Plan with a hardware keyboard (sc-146603)', () => {
     expect(pastPlanEnd(stops, 'a')).toBe('b');
     expect(pastPlanEnd(['a', PLAN_END], 'a')).toBeNull();
     expect(pastPlanEnd([PLAN_END, 'exit'], null)).toBeNull();
+  });
+
+  it('names the plan’s last drawn stop, where Shift-Tab from the docked panel’s Close goes back to', () => {
+    expect(lastPlanStop(['a', 'b', PLAN_END, PANEL_CLOSE])).toBe('b');
+    expect(lastPlanStop([PLAN_END, PANEL_CLOSE])).toBeNull();
+    expect(lastPlanStop(['a', 'b'])).toBeNull();
   });
 });
 

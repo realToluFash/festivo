@@ -1,6 +1,20 @@
-import { type Conversation, readConversation } from '@soirely/domain';
+import {
+  type AssistantTurn as TalkTurn,
+  type Conversation as TalkConversation,
+  readConversation,
+} from '@soirely/domain';
+import type { SeatCard } from './seatAssist.ts';
 
 const PREFIX = 'soirely:assistant:';
+
+export interface AssistantTurn extends TalkTurn {
+  /** A seating proposal the turn delivered (sc-3993), kept with the conversation on this device. */
+  seats?: SeatCard;
+}
+
+export interface Conversation extends TalkConversation {
+  turns: readonly AssistantTurn[];
+}
 
 function storage(): Storage | null {
   try {
