@@ -2310,7 +2310,7 @@ describe('says a message is queued only once Soirely sends it (sc-144027)', () =
     await waitFor(() => expect(heard.filter((words) => QUEUED.test(words))).toEqual([QUEUED_1]));
 
     await waitFor(() => expect(queuedLine()).toBeNull(), { timeout: 4_000 });
-    expect(screen.getByText('Reached 1 of 1')).toBeTruthy();
+    expect(document.querySelector('.mg-receipt-words')?.textContent).toBe('Reached 1 of 1');
     await waitFor(
       () => expect(heard.filter((words) => REACHED.test(words))).toEqual(['Reached 1 of 1']),
       {
@@ -2322,6 +2322,96 @@ describe('says a message is queued only once Soirely sends it (sc-144027)', () =
       'Reached 1 of 1',
     ]);
   });
+
+  /** A new message sent to one person, read from the API as `held` says after its ten seconds end. */
+  async function sendHeld(held: () => Record<string, unknown>) {
+    const sendsAt = new Date(Date.now() + 1_500).toISOString();
+    const at = Date.parse(sendsAt);
+    const MESSAGE = {
+      ...SENT,
+      deliveries: [SENT.deliveries[0]],
+      people: 1,
+      sendsAt,
+      countdownShownAt: new Date(at - 10_000).toISOString(),
+    };
+    let posted = false;
+    onMessages({
+      'POST /api/events/ev_1/messages/check': () =>
+        json({ people: 1, toldByEmail: 1, cantBeTold: [] }),
+      'POST /api/events/ev_1/messages': () => {
+        posted = true;
+
+        return json({ id: 'm_1', queued: {}, notSent: {}, goesAt: null }, 202);
+      },
+      'GET /api/events/ev_1/messages/m_1': () =>
+        json({
+          message: !posted
+            ? null
+            : Date.now() < at
+              ? { ...MESSAGE, state: 'countdown', reached: 0, deliveries: [] }
+              : { ...MESSAGE, ...held() },
+        }),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'New' }));
+    writeMessage(screen.getByRole('textbox', { name: 'Message' }), 'Dinner starts at seven');
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', {
+        name: 'Send to 1 person',
+      }),
+    );
+    await screen.findByRole('button', { name: 'Cancel' });
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull(), {
+      timeout: 4_000,
+    });
+  }
+
+  it('reads Sending… with no queued line while Soirely has yet to send it after its 0, then draws and says the line together (sc-165308)', async () => {
+    const heard = hearing();
+    let releasing = false;
+    const drawnUnsaid: string[] = [];
+    new MutationObserver(() => {
+      const line = queuedLine()?.textContent;
+      if (line != null && !heard.includes(line)) drawnUnsaid.push(line);
+    }).observe(document.body, { childList: true, characterData: true, subtree: true });
+
+    await sendHeld(() =>
+      releasing
+        ? { state: 'sent', sending: true, reached: 0, deliveries: [] }
+        : { state: 'countdown', reached: 0, deliveries: [] },
+    );
+    await waitFor(() =>
+      expect(document.querySelector('.mg-sending')?.textContent).toBe('Sending…'),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 2_000));
+    expect(queuedLine()).toBeNull();
+    expect(heard.filter((words) => QUEUED.test(words))).toEqual([]);
+
+    releasing = true;
+    await waitFor(() => expect(queuedLine()?.textContent).toBe(QUEUED_1), { timeout: 8_000 });
+    expect(heard.filter((words) => QUEUED.test(words))).toEqual([QUEUED_1]);
+    expect(drawnUnsaid).toEqual([]);
+    expect(queuedLine()?.querySelector('svg')).not.toBeNull();
+  }, 20_000);
+
+  it('never draws or says the queued line for a message Soirely records as never going after its 0 (sc-165308)', async () => {
+    const heard = hearing();
+    let held = true;
+    await sendHeld(() =>
+      held
+        ? { state: 'countdown', reached: 0, deliveries: [] }
+        : { state: 'nobody_matched', reached: 0, deliveries: [] },
+    );
+    expect(queuedLine()).toBeNull();
+    held = false;
+    await waitFor(() => expect(document.querySelector('.mg-sending')).toBeNull(), {
+      timeout: 8_000,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(queuedLine()).toBeNull();
+    expect(heard.filter((words) => QUEUED.test(words))).toEqual([]);
+  }, 20_000);
 
   it('keeps the conversation’s stream from announcing what is added to it or changed in it', async () => {
     const { message: _body, deliveries, ...summary } = { ...SENT, follows: null };
