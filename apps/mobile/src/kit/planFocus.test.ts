@@ -126,7 +126,7 @@ function press(
   else {
     const open = [...page, ...outside].filter((stop) => stop === from || !closed.has(stop));
     const ordinal = new Map(open.map((stop, at) => [stop, at]));
-    // UserSpecifiedFocusComparator keeps a named next only when it comes later in the first order, and sorts a chain where its head sits.
+    // Fitted to qa6's docked walk on the device (#164156), not to AOSP: there UserSpecifiedFocusComparator keeps every link, backward ones too, and merges chains that meet under the head it set first. The device is the proof; this filter only reproduces it.
     const link = new Map(
       [...next].filter(
         ([stop, to]) => ordinal.has(stop) && (ordinal.get(to) ?? -1) > ordinal.get(stop)!,
