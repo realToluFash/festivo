@@ -67,6 +67,7 @@ import {
   newItem,
   overlap,
   peopleIn,
+  restOf,
   percentOf,
   percentWritten,
   planSummary,
@@ -972,7 +973,7 @@ function Seating({
 
         if (party == null || item == null) return now;
         const lead: Party = { ...party, companions: [] };
-        const rest: Party = { ...party, behind: true };
+        const rest = restOf(party);
 
         return {
           ...now,
