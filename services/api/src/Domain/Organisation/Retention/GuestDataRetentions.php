@@ -24,6 +24,7 @@ use App\Locale\VisibleText;
 use App\Repository\GuestDataHoldRepository;
 use App\Repository\GuestDataRetentionRepository;
 use App\Repository\SubscriptionRepository;
+use App\Repository\TrialRepository;
 use DateInterval;
 use DateTimeImmutable;
 use Doctrine\DBAL\LockMode;
@@ -35,7 +36,7 @@ use Psr\Clock\ClockInterface;
 use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-/** Delete guest data after an event (sc-30194): each run erases exactly the events its notice named, less any held since. Until an organisation is first on Enterprise its runs erase at the fixed period, and nothing can be held (sc-150569). */
+/** Delete guest data after an event (sc-30194): each run erases exactly the events its notice named, less any held since. Until an organisation is first on Enterprise its runs erase at the fixed period, and nothing can be held (sc-150569); a staff trial is not being on Enterprise (sc-165328). */
 final readonly class GuestDataRetentions implements EnterpriseSettingInterface
 {
     public const string SUBJECT = 'Organisation';
@@ -57,6 +58,7 @@ final readonly class GuestDataRetentions implements EnterpriseSettingInterface
         private OwnerCheck $ownerCheck,
         private Entitlements $entitlements,
         private SubscriptionRepository $subscriptionRepository,
+        private TrialRepository $trialRepository,
         private Catalogue $catalogue,
         private Auditor $auditor,
         private EntityManagerInterface $entityManager,
@@ -99,7 +101,7 @@ final readonly class GuestDataRetentions implements EnterpriseSettingInterface
         return $this->retentionOf($organisation)?->hasFixedPeriod() ?? !$this->onEnterprise($organisation);
     }
 
-    /** The plan change that puts it on Enterprise: the fixed period ends for good, and its next run is cancelled. */
+    /** The plan change or contract that puts it on Enterprise, never a trial: the fixed period ends for good, and its next run is cancelled. */
     public function joinedEnterprise(Organisation $organisation): void
     {
         $this->retentionFor($organisation)->joinedEnterprise();
@@ -373,12 +375,13 @@ final readonly class GuestDataRetentions implements EnterpriseSettingInterface
         return $retention;
     }
 
-    /** The subscription's own plan, which a support override does not change. */
+    /** The subscription's own plan, which a support override does not change, and not by a trial (sc-165328). */
     private function onEnterprise(Organisation $organisation): bool
     {
         $subscription = $this->subscriptionRepository->findCurrentOf($organisation->getId());
 
-        return $this->catalogue->soldTo($subscription)->plan($subscription->getPlan())->unlocks(PlanFeature::GuestDataDeletion);
+        return $this->catalogue->soldTo($subscription)->plan($subscription->getPlan())->unlocks(PlanFeature::GuestDataDeletion)
+            && null === $this->trialRepository->findRunningOf($organisation->getId());
     }
 
     /** While its period is fixed, a support override lifting the setting still changes nothing (sc-150569). */

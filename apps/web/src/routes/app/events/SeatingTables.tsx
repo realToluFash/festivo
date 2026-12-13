@@ -23,6 +23,7 @@ import {
   TABLE_MAXIMUM_CM,
   TABLE_MINIMUM_CM,
   visibleLength,
+  isAssistantsProposal,
 } from '@soirely/domain';
 import {
   type KeyboardEvent,
@@ -67,7 +68,6 @@ import { ColleagueNote, ColleagueOutline, StackPills } from './SeatingPresence.t
 import { chairKey } from './seatingPills.ts';
 import { sayChosen, usePills, useRings } from './seatingRings.ts';
 import { placementOf } from './seatingItems.ts';
-import { isAssistants } from './seatAssist.ts';
 import { hasProposed, proposedAt } from './autoSeat.ts';
 import { nameWidth } from './seatingCaption.ts';
 import { type ChairState, chairStateOf, freeAt, initialsOf, takenAt } from './seatingGuests.ts';
@@ -588,9 +588,12 @@ export function TableDrawing({
     count: usableSeats(table),
   });
   const name = proposed
-    ? t(isAssistants(plan.proposal) ? 'seatAssist.tableProposed' : 'autoSeat.tableProposed', {
-        name: named,
-      })
+    ? t(
+        isAssistantsProposal(plan.proposal) ? 'seatAssist.tableProposed' : 'autoSeat.tableProposed',
+        {
+          name: named,
+        },
+      )
     : named;
 
   return (

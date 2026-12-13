@@ -46,7 +46,10 @@ import { sideWords } from '../../kit/seatingWords.ts';
 import type { LayoutKind } from '../../layout/useLayout.ts';
 import { atAccessibilitySizes } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
 import { PaneBell } from '../BellButton.tsx';
+import { SeatBanner, SeatBar, useSeatBarRoom } from '../assistant/SeatCard.tsx';
 import { Field, TextField, UnitField } from '../Field.tsx';
 import { Glyph } from '../Glyph.tsx';
 import { putKeysAway, useKeyboardTop } from '../keyboardWatch.ts';
@@ -166,6 +169,9 @@ export function SeatingTablet({
   card: Shown | null;
 }) {
   const { t } = useTranslation();
+  const insets = useSafeAreaInsets();
+  const seatBar = useSeatBarRoom();
+  const barRoom = seatBar.room;
   const out = atAccessibilitySizes(useWindowDimensions().fontScale);
   const plan = seating.plan;
   const offline = offlineAt != null;
@@ -555,6 +561,7 @@ export function SeatingTablet({
       <View style={styles.grow}>
         {head}
         {summary}
+        <SeatBanner />
         <View style={styles.side}>
           {roomArea(styles.grow)}
           {!cardOnly && (
@@ -601,10 +608,13 @@ export function SeatingTablet({
           <ScrollView
             ref={panelScroll}
             style={styles.grow}
-            contentContainerStyle={styles.uprightPanel}
+            contentContainerStyle={[
+              styles.uprightPanel,
+              { paddingBottom: UPRIGHT_PANEL_END + barRoom },
+            ]}
             keyboardShouldPersistTaps="handled"
             automaticallyAdjustKeyboardInsets
-            onContentSizeChange={(_, h) => setPanelNeed(h - UPRIGHT_PANEL_END)}
+            onContentSizeChange={(_, h) => setPanelNeed(h - UPRIGHT_PANEL_END - barRoom)}
           >
             {panel}
           </ScrollView>
@@ -612,6 +622,11 @@ export function SeatingTablet({
       )}
       {deleteAsk}
       {sheets(presence.rings)}
+      <SeatBar
+        bottom={Math.max(insets.bottom, tokens.spaceLg)}
+        side={tokens.space5xl}
+        measured={seatBar.measured}
+      />
     </View>
   );
 }

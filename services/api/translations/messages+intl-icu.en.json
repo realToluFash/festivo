@@ -1177,7 +1177,7 @@
     "audit.what.organisation.credits_grant_approved": "Approved a grant of credits to {target}",
     "audit.what.organisation.credits_grant_declined": "Declined a grant of credits to {target}",
     "audit.what.organisation.credits_grant_withdrawn": "Withdrew a grant of credits to {target}",
-    "audit.what.organisation.credits_credited_back": "Credited back credits to {target} for failed messages",
+    "audit.what.organisation.credits_credited_back": "Gave {target} credits back for failed messages",
     "audit.what.organisation.credits_credit_back_asked": "Asked for a credit back to {target} for failed messages, awaiting approval",
     "audit.what.organisation.credits_credit_back_approved": "Approved a credit back to {target} for failed messages",
     "audit.what.organisation.credits_credit_back_declined": "Declined a credit back to {target} for failed messages",

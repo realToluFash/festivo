@@ -5,16 +5,16 @@ import { useTranslation } from 'react-i18next';
 import { Glyph } from '../../../components/Glyph.tsx';
 import { currentLocale } from '../../../i18n/index.ts';
 import {
-  type NamedOut,
-  type Offer,
+  type SeatOut,
+  type SeatOffer,
   type SeatCard,
   type SeatRow,
-  isAssistants,
-  namesAt,
-  outNames,
-  planLine,
-  shownRows,
-} from './seatAssist.ts';
+  isAssistantsProposal,
+  seatNamesAt,
+  seatOutNames,
+  seatPlanLine,
+  shownSeatRows,
+} from '@soirely/domain';
 import './seatAssist.css';
 
 export interface SeatCardActs {
@@ -115,7 +115,7 @@ function OutList({
   left = false,
 }: {
   plan: SeatingPlan | null;
-  outs: readonly NamedOut[];
+  outs: readonly SeatOut[];
   label: string;
   line: string;
   glyph: 'warn' | 'alert';
@@ -131,7 +131,7 @@ function OutList({
       <ul>
         {outs.map((one, at) => (
           <li key={at}>
-            <span className="sa-who">{outNames(t, locale, plan, one)}</span>
+            <span className="sa-who">{seatOutNames(t, locale, plan, one)}</span>
             <span className="sa-reason">
               <Glyph name={glyph} size={16} weight={2.2} />
               <span>
@@ -158,7 +158,7 @@ export function SeatCardView({
   const { t } = useTranslation();
   const locale = currentLocale();
   const titleId = useId();
-  const rows = shownRows(card, plan);
+  const rows = shownSeatRows(card, plan);
   const open = rows.filter((row) => row.at === 'pending' || row.at === 'stale');
   const guests = rows
     .filter((row) => row.at === 'pending')
@@ -180,7 +180,7 @@ export function SeatCardView({
     <section className="sa-card" aria-labelledby={titleId}>
       <div className="sa-top">
         <h3 id={titleId} className="sa-first" tabIndex={-1}>
-          {planLine(t, card)}
+          {seatPlanLine(t, card)}
         </h3>
         {card.over && <p className="sa-rest">{t('seatAssist.askRest')}</p>}
       </div>
@@ -190,7 +190,7 @@ export function SeatCardView({
             key={row.tableId}
             row={row}
             name={tableName(row)}
-            names={namesAt(t, locale, plan, card, row)}
+            names={seatNamesAt(t, locale, plan, card, row)}
             acts={acts}
           />
         ))}
@@ -246,7 +246,7 @@ export function SeatCardView({
 export function AssistBanner({ plan }: { plan: SeatingPlan }) {
   const { t } = useTranslation();
 
-  if (!isAssistants(plan.proposal)) return null;
+  if (!isAssistantsProposal(plan.proposal)) return null;
   return (
     <p className="sa-banner">
       <span className="sa-dash" aria-hidden="true" />
@@ -255,7 +255,7 @@ export function AssistBanner({ plan }: { plan: SeatingPlan }) {
   );
 }
 
-export function SeatInstead({ offer }: { offer: Offer }) {
+export function SeatInstead({ offer }: { offer: SeatOffer }) {
   const { t } = useTranslation();
 
   if (offer !== 'nobody' && offer !== 'autoHas') return null;
