@@ -471,6 +471,7 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
   const onMarginFace = marginFace && margin != null;
 
   const budget = load.kind === 'loaded' ? load.budget : null;
+  const empty = budget != null && budget.lines.length === 0 && draft.pending.length === 0;
   const home = budgetPath(event.id);
   const vendorAt = (vendorId: string) => vendorPagePath(event.id, vendorId);
   const writes = quotes != null && quotes.entitled && canOn(event, 'budget.manage');
@@ -842,8 +843,8 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
                   onDiscard={lent.draftActs.discard}
                 />
               )}
-              {budget.lines.length === 0 && undoBar}
-              {budget.lines.length === 0 ? (
+              {empty && undoBar}
+              {empty ? (
                 <>
                   <FirstCard
                     event={event}
@@ -881,7 +882,7 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
                   }}
                 />
               )}
-              {budget.lines.length > 0 && onMarginFace && (
+              {!empty && onMarginFace && (
                 <div className="ev-columns">
                   <div className="ev-left">
                     <MarginCosts
@@ -904,7 +905,7 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
                   </div>
                 </div>
               )}
-              {(budget.lines.length > 0 || draft.pending.length > 0) && !onMarginFace && (
+              {!empty && !onMarginFace && (
                 <div className="ev-columns">
                   <div className="ev-left">
                     <Costs
