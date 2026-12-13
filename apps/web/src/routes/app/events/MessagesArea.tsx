@@ -3857,7 +3857,7 @@ function MessagePane({
 /** "To all guests · 96 · on their page · told by Email": who it went to, how many, and how they were told; one that has not gone says only where it stands, with no count, even where the API counts who matches now (sc-117928). */
 function headWords(message: GuestMessageDetails, t: TFunction): string {
   const to = audienceWords(message, t);
-  const status = statusWord(message.state, t);
+  const status = statusWord(message, t);
 
   if (status != null) return `${to} · ${status}`;
   if (message.people == null) return to;
@@ -3876,12 +3876,14 @@ function headWords(message: GuestMessageDetails, t: TFunction): string {
   return `${to} · ${count} · ${page}`;
 }
 
-function statusWord(state: GuestMessageState, t: TFunction): string | null {
-  switch (state) {
+function statusWord(message: GuestMessageDetails, t: TFunction): string | null {
+  switch (message.state) {
     case 'scheduled':
       return t('eventMessages.scheduled');
     case 'cancelled':
-      return t('eventMessages.cancelledTag');
+      return message.reason === 'messages_stopped'
+        ? t('messagesStopped.rowStatus')
+        : t('eventMessages.cancelledTag');
     case 'too_late':
       return t('eventMessages.notSentTooLate');
     default:
