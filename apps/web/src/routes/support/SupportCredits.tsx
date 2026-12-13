@@ -14,7 +14,6 @@ import { api } from '../../api.ts';
 import { Glyph } from '../../components/Glyph.tsx';
 import { Ask, Dialog, Field } from '../../components/SettingsParts.tsx';
 import { dateLocale } from '../../i18n/index.ts';
-import { LayersContext, useDeskLayers } from '../../layers.ts';
 import { lineWords, signedCredits } from '../app/settings/creditLines.ts';
 import { CardOf } from './supportBillingCards.tsx';
 import { useCard } from './supportBillingRead.ts';
@@ -111,7 +110,6 @@ export function CreditsCard({
 }) {
   const { t } = useTranslation();
   const read = useCard(useCallback(() => api.supportCredits(organisationId), [organisationId]));
-  const { layers, setHost } = useDeskLayers();
   const [acting, setActing] = useState<Action | null>(null);
   const [deciding, setDeciding] = useState<Deciding | null>(null);
   const [told, setTold] = useState<string | null>(null);
@@ -126,57 +124,52 @@ export function CreditsCard({
   );
 
   return (
-    <LayersContext value={layers}>
-      <CardOf
-        card="credits"
-        read={read}
-        action={
-          <button type="button" className="button" onClick={() => setActing({ kind: 'grant' })}>
-            {t(k('grant'))}
-          </button>
-        }
-      >
-        {(value) => (
-          <>
-            <Credits
+    <CardOf
+      card="credits"
+      read={read}
+      renderActions={() => (
+        <button type="button" className="button" onClick={() => setActing({ kind: 'grant' })}>
+          {t(k('grant'))}
+        </button>
+      )}
+    >
+      {(value) => (
+        <>
+          <Credits
+            credits={value}
+            told={told}
+            onCreditBack={(line) => setActing({ kind: 'creditBack', line })}
+            onDecide={(request, how) => setDeciding({ request, how, refused: null })}
+          />
+          {acting != null && (
+            <CreditDialog
+              organisationId={organisationId}
               credits={value}
-              told={told}
-              onCreditBack={(line) => setActing({ kind: 'creditBack', line })}
-              onDecide={(request, how) => setDeciding({ request, how, refused: null })}
+              action={acting}
+              onDismiss={() => setActing(null)}
+              onDone={(answer) => {
+                setActing(null);
+                done(toldOf(answer, false, value.approvalAbove, t));
+              }}
             />
-            {acting != null && (
-              <CreditDialog
-                organisationId={organisationId}
-                credits={value}
-                action={acting}
-                onDismiss={() => setActing(null)}
-                onDone={(answer) => {
-                  setActing(null);
-                  done(toldOf(answer, false, value.approvalAbove, t));
-                }}
-              />
-            )}
-            {deciding != null && (
-              <DecideAsk
-                organisationId={organisationId}
-                organisation={organisation}
-                credits={value}
-                deciding={deciding}
-                onRefused={(refused) => setDeciding({ ...deciding, refused })}
-                onKeep={() => setDeciding(null)}
-                onDone={(answer) => {
-                  setDeciding(null);
-                  done(toldOf(answer, deciding.how === 'approve', value.approvalAbove, t));
-                }}
-              />
-            )}
-          </>
-        )}
-      </CardOf>
-      <div className="desk">
-        <div ref={setHost} className="desk-layers" />
-      </div>
-    </LayersContext>
+          )}
+          {deciding != null && (
+            <DecideAsk
+              organisationId={organisationId}
+              organisation={organisation}
+              credits={value}
+              deciding={deciding}
+              onRefused={(refused) => setDeciding({ ...deciding, refused })}
+              onKeep={() => setDeciding(null)}
+              onDone={(answer) => {
+                setDeciding(null);
+                done(toldOf(answer, deciding.how === 'approve', value.approvalAbove, t));
+              }}
+            />
+          )}
+        </>
+      )}
+    </CardOf>
   );
 }
 

@@ -19,6 +19,13 @@ describe('every close of the picker card keeps the value it shows (sc-22146)', (
     expect(layer.match(/accessibilityLabel=\{t\('eventForm\.pickerDone'\)\}/)).not.toBeNull();
   });
 
+  it('the modal holds the dimmed area as well as the card, so VoiceOver can read and activate it', () => {
+    const modal = layer.indexOf('accessibilityViewIsModal');
+    expect(modal).toBeGreaterThan(-1);
+    expect(modal).toBeLessThan(layer.indexOf('<Pressable'));
+    expect(layer.match(/accessibilityViewIsModal/g)).toHaveLength(1);
+  });
+
   it('focus goes back to the button that opened the card', () => {
     expect(layer).toContain('moveScreenReaderFocus(back?.current ?? null)');
   });

@@ -43,6 +43,8 @@ import { type WhatsAppRow, whatsAppRowOf } from './WhatsAppConsent.ts';
 import { receiptItems } from './ReplyReceiptRows.tsx';
 import { receiptShown, receiptWaitingLine } from './ReplyReceipt.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
+import { isHousehold } from './Household.ts';
+import { HouseholdBlock, answeredAsHouseholdItem } from './HouseholdParts.tsx';
 
 const REOPENED_ON = '2026-11-05';
 const TRIANGLE = [
@@ -178,6 +180,7 @@ export function GuestPage({
   );
   const kind = g.kind === 'walkin' ? 'walkin' : g.kind;
   const replied = g.kind === 'coming' || g.kind === 'maybe' || g.kind === 'notcoming';
+  const household = isHousehold(g);
   const { word, detail } = replyParts(g, locale, replyBy);
   const whatsApp = whatsAppRowOf(g.whatsApp, { mobile: g.phone != null, edits: owner }, (day) =>
     dayWords(day, locale),
@@ -235,6 +238,7 @@ export function GuestPage({
                   />
                 ),
               },
+              ...(household ? [answeredAsHouseholdItem()] : []),
               ...(receipt.receipts != null ? receiptItems(receipt.receipts, g.receiptLang) : []),
             ]}
           />
@@ -251,6 +255,7 @@ export function GuestPage({
           )}
         </View>
       )}
+      {household && <HouseholdBlock g={g} />}
       <View>
         <BlockHead
           title={W.details}
@@ -318,7 +323,7 @@ export function GuestPage({
                   { key: 'language', inset: 40, row: <LanguageRow g={g} /> },
                 ]
               : []),
-            ...g.companions.map((c, index) => ({
+            ...(household ? [] : g.companions).map((c, index) => ({
               key: `c${index}`,
               inset: 40,
               row: (

@@ -6,11 +6,11 @@ import type { Card, CardRead } from './supportBillingRead.ts';
 
 export function Section({
   card,
-  action,
+  actions,
   children,
 }: {
   card: Card | 'overrides';
-  action?: ReactNode;
+  actions?: ReactNode;
   children: ReactNode;
 }) {
   const { t } = useTranslation();
@@ -21,7 +21,7 @@ export function Section({
         <h2 id={`sb-${card}`} className="sb-title">
           {t(`support.billing.sections.${card}`)}
         </h2>
-        {action}
+        {actions != null && <div className="sb-actions">{actions}</div>}
       </div>
       {children}
     </section>
@@ -31,19 +31,22 @@ export function Section({
 export function CardOf<T>({
   card,
   read: { state, retry },
-  action,
+  renderActions,
   children,
 }: {
   card: Card;
   read: CardRead<T>;
   /** In the card's head once it has loaded, as Credits' Grant credits… is. */
-  action?: ReactNode;
+  renderActions?: (value: T) => ReactNode;
   children: (value: T) => ReactNode;
 }) {
   const { t } = useTranslation();
 
   return (
-    <Section card={card} action={state.kind === 'loaded' ? action : undefined}>
+    <Section
+      card={card}
+      actions={state.kind === 'loaded' ? renderActions?.(state.value) : undefined}
+    >
       {state.kind === 'loading' ? (
         <p className="sb-none" role="status">
           {t(`support.billing.loading.${card}`)}

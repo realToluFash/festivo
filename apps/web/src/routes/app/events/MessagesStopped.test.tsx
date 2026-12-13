@@ -253,6 +253,8 @@ describe('Messages while Soirely has stopped the organisation’s messages (sc-1
       ),
     ).toBeTruthy();
     expect(screen.getByText('The credits set aside for it are back in your balance.')).toBeTruthy();
+    expect(screen.getByText(/ · Not sent · Messages stopped$/u)).toBeTruthy();
+    expect(screen.queryByText(/ · Cancelled$/u)).toBeNull();
   });
 
   it('turns a refused Send now into the refusal under the message, and the notice from then on', async () => {

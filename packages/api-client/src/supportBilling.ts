@@ -419,3 +419,22 @@ export function asSupportHeld(raw: unknown): SupportHeld[] {
       : [{ eventId, event: text(held.event) ?? '', channel, count: count(held.count) ?? 0 }];
   });
 }
+
+/** sc-147458: one published plans version as the Change plans version dialog lists it, newest first. */
+export interface SupportPlansVersion {
+  name: string;
+  publishedAt: string;
+  inForce: boolean;
+  /** The version this subscription is on. */
+  on: boolean;
+}
+
+export function asSupportPlansVersions(raw: unknown): SupportPlansVersion[] {
+  return list(record(raw).versions).flatMap((version): SupportPlansVersion[] => {
+    const name = text(version.name);
+    const publishedAt = text(version.publishedAt);
+    if (name == null || publishedAt == null) return [];
+
+    return [{ name, publishedAt, inForce: version.inForce === true, on: version.on === true }];
+  });
+}

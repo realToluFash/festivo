@@ -61,6 +61,8 @@ export interface Problem {
   providerEmail?: string;
   /** On `oauth_only`, `session_timed_out`, `provider_kept_by_rule` or `two_factor_kept_by_rule`: the organisation whose rule it is (sc-69, sc-609). */
   organisation?: string;
+  /** On a support plans version move (sc-147458): `withdrawn` for a version gone since the list loaded, `already_on` for the one the subscription is on. */
+  plansVersion?: 'withdrawn' | 'already_on';
   /** On `domain_managed` (sc-563), with `organisation` naming the home organisation: the managed address's domain. */
   domain?: string;
   /** On `oauth_only`: the providers this account may sign in with instead. */

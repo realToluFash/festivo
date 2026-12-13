@@ -307,3 +307,18 @@
   color: var(--colorBrokenText);
   font: var(--typeBody);
 }
+
+/* sc-147458: Change plans version on the Subscription card. */
+
+.spv-versions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceXs);
+}
+
+.spv-line {
+  margin: 0;
+  color: var(--colorInkSecondary);
+  font: 500 13.5px/1.4 var(--fontFamily);
+  overflow-wrap: anywhere;
+}
