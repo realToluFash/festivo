@@ -26,4 +26,10 @@ describe("Android's Back over a sheet drawn on a page closes only the sheet (sc-
       "<SheetLayer onClose={closeWalkIn} label={t('checkIn.close')}>",
     );
   });
+
+  it('closes an open Time zone list over Book a consultation before the sheet', () => {
+    expect(read('EnquiryConsultations.tsx')).toContain(
+      'useSystemBack(zonesOpen, () => setZonesOpen(false));',
+    );
+  });
 });

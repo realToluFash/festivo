@@ -43,6 +43,7 @@ import { MomentBox, PickerLayer, type Picking, pick } from './MomentPick.tsx';
 import { useBroughtIntoViewOn } from './Screen.tsx';
 import { Text } from './Text.tsx';
 import { ZoneChoices } from './ZoneLists.tsx';
+import { useSystemBack } from './useSystemBack.ts';
 
 const HOW_GLYPH: Record<ConsultationHow, 'pin' | 'device' | 'phone'> = {
   in_person: 'pin',
@@ -360,6 +361,7 @@ export function ConsultationForm({
   const [picking, setPicking] = useState<Picking | null>(null);
   const [zonesOpen, setZonesOpen] = useState(false);
   const [people, setPeople] = useState<EnquiryPerson[]>([]);
+  useSystemBack(zonesOpen, () => setZonesOpen(false));
   const local: Problems = pressed
     ? wordsOf(consultationProblems(draft, touched, now, chooses))
     : {};
