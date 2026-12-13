@@ -35,6 +35,8 @@ final readonly class BudgetAssistant
 {
     public const string ALREADY_IN_BUDGET = 'assistant.left_out.already_in_budget';
 
+    public const string STAFF_RATES = 'assistant.left_out.staff_rates';
+
     public const string HISTORY = 'history';
 
     public const string GUESS = 'guess';
@@ -190,7 +192,11 @@ final readonly class BudgetAssistant
         $category = \is_array($line) && \is_string($line['category'] ?? null) ? CostCategory::tryFrom($line['category']) : null;
         $basis = \is_array($line) && \is_string($line['basis'] ?? null) ? CostBasis::tryFrom($line['basis']) : null;
 
-        if ('' === $name || null === $category || null === $basis || !$basis->isPriced()) {
+        if (null !== $basis && !$basis->isPriced()) {
+            return [[], self::STAFF_RATES, ''];
+        }
+
+        if ('' === $name || null === $category || null === $basis) {
             return [[], ProposalChecker::INCOMPLETE, ''];
         }
 

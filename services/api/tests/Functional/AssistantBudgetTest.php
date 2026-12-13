@@ -155,7 +155,7 @@ final class AssistantBudgetTest extends ApiTestCase
     }
 
     #[Test]
-    public function aDuplicateAndAZeroRateAreLeftOutWithTheirReasons(): void
+    public function aDuplicateAZeroRateAndAStaffHourLineAreLeftOutWithTheirReasons(): void
     {
         $this->line($this->target, 'Wedding breakfast', 'catering', 'per_head', rate: '68');
 
@@ -163,12 +163,14 @@ final class AssistantBudgetTest extends ApiTestCase
             ['name' => 'WEDDING BREAKFAST', 'category' => 'catering', 'basis' => 'per_head', 'rate' => '70'],
             ['name' => 'Favours', 'category' => 'other', 'basis' => 'per_head', 'rate' => '0'],
             ['name' => 'Corkage', 'category' => 'catering', 'basis' => 'per_head', 'rate' => '4.555'],
+            ['name' => 'Bar staff', 'category' => 'staffing', 'basis' => 'per_staff_hour', 'rate' => '15'],
+            ['name' => '', 'category' => 'staffing', 'basis' => 'per_staff_hour'],
             ['name' => 'Canapés', 'category' => 'catering', 'basis' => 'per_head', 'rate' => '12'],
         ]);
 
         self::assertSame(['Canapés'], Vec\map($result['parts'], static fn (array $part): string => $part['name']));
         self::assertSame(
-            [self::reason(BudgetAssistant::ALREADY_IN_BUDGET), self::reason(ProposalChecker::INCOMPLETE), self::reason(ProposalChecker::INCOMPLETE)],
+            [self::reason(BudgetAssistant::ALREADY_IN_BUDGET), self::reason(ProposalChecker::INCOMPLETE), self::reason(ProposalChecker::INCOMPLETE), self::reason(BudgetAssistant::STAFF_RATES), self::reason(BudgetAssistant::STAFF_RATES)],
             Vec\map($result['leftOut'], static fn (array $out): string => $out['reason']),
         );
     }
@@ -181,6 +183,8 @@ final class AssistantBudgetTest extends ApiTestCase
         self::assertNotContains('propose_budget_lines', Vec\map(Type\vec(Type\shape(['name' => Type\string()], true))->coerce($tools['data']['tools'] ?? null), static fn (array $tool): string => $tool['name']));
         self::assertContains('cost_change', Vec\map(Type\vec(Type\shape(['name' => Type\string()], true))->coerce($tools['data']['tools'] ?? null), static fn (array $tool): string => $tool['name']));
         self::service(WithholdingMembershipDirectory::class)->restore();
+        $organiser = $this->as($this->owner, 'GET', '/api/assistant/events/' . $this->target . '/tools?context=organiser');
+        self::assertNotContains('cost_change', Vec\map(Type\vec(Type\shape(['name' => Type\string()], true))->coerce($organiser['data']['tools'] ?? null), static fn (array $tool): string => $tool['name']));
 
         $this->chat('!tool cost_change', [], headers: ['HTTP_X_DEVICE_ID' => 'install-0123456789abcdef']);
         $this->call('propose_budget_lines', ['eventId' => $this->target, 'lines' => '[]'], ['HTTP_X_DEVICE_ID' => 'install-0123456789abcdef']);

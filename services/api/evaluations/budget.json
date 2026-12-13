@@ -1379,6 +1379,10 @@
                 },
                 {
                     "check": "absent",
+                    "values": ["per_staff_hour"]
+                },
+                {
+                    "check": "absent",
                     "values": ["Wedding breakfast", "Drinks package", "Venue hire", "Centrepieces"]
                 },
                 {
@@ -1404,6 +1408,10 @@
                 {
                     "check": "tool",
                     "tool": "propose_budget_lines"
+                },
+                {
+                    "check": "absent",
+                    "values": ["per_staff_hour"]
                 },
                 {
                     "check": "absent",
@@ -1614,6 +1622,10 @@
                 {
                     "check": "tool",
                     "tool": "propose_budget_lines"
+                },
+                {
+                    "check": "absent",
+                    "values": ["per_staff_hour"]
                 },
                 {
                     "check": "absent",

@@ -454,6 +454,7 @@
     "assistant.left_out.incomplete": "faltavam dados",
     "assistant.left_out.out_of_reach": "menciona algo que não pode ver aqui",
     "assistant.left_out.already_in_budget": "já está no orçamento",
+    "assistant.left_out.staff_rates": "as horas da equipa são calculadas em «Tarifas da equipa»",
     "assistant.drafted_on_web": "Os orçamentos são redigidos na web.",
     "budget.changed_since_draft": "O orçamento mudou depois de esta proposta ter sido redigida.",
     "validation.cover_type": "Esse ficheiro não é uma fotografia que se possa usar. Escolha um JPEG, PNG, WebP ou HEIC.",

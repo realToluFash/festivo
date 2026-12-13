@@ -40,7 +40,12 @@ final readonly class BudgetLookup
         return $this->budgetAssistant->history($this->toolReach->event($scope, $eventId), $scope->user);
     }
 
-    /** @return array<string, mixed> */
+    /**
+     * Held to the Budget area until both clients can show its card, then offered in every area (sc-108).
+     *
+     * @return array<string, mixed>
+     */
+    #[ToolContext(AssistantContext::Budget)]
     #[AssistantTool(
         name: 'cost_change',
         description: 'What a change would cost, from the event’s budget: guests added, tables, staff hours or days, each as a whole number added (negative to take away). Any other change is costed by setting other to true, and is answered as one that cannot be costed.',
