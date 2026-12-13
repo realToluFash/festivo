@@ -70,7 +70,7 @@ final readonly class ReferencePlacement
      * @param list<Chip> $chips
      * @param int        $misses how many may miss a line before the placement gives up, as one that can no longer be the best
      *
-     * @return list<Ref> each table's reference on its top where the top holds it; every other off its item, the most hemmed-in first, at the nearest spot its line allows. Then, sc-158577, the later of two that share a line closer than half the reference size is placed again with every other held where it is, so the rule costs no grid the 1 pt gap allowed: one that misses goes first next time, and the held ones it sat too near move with it
+     * @return list<Ref> each table's reference on its top where the top holds it; every other off its item, the most hemmed-in first, at the nearest spot its line allows. Then, sc-158577, the later of two that share a line closer than half the reference size is placed again with every other held where it is, so the rule costs no grid the 1 pt gap allowed: one that misses goes first next time, and the held ones it sat too near move with it. Where that still misses, every reference is placed again keeping the gap as it goes
      */
     public function place(Frame $fit, array $chips, int $misses): array
     {
@@ -97,7 +97,6 @@ final readonly class ReferencePlacement
         }
         $first = [];
         $byId = Dict\from_entries(Vec\map($order, static fn (PlanItem $item): array => [$item->id, $item]));
-        $out = [];
         foreach (Vec\range(0, self::RETRIES) as $_) {
             $kept = [...$inside, ...Vec\filter($placed, static fn (Ref $ref): bool => !isset($moving[$ref->id]))];
             $moved = Dict\from_entries(Vec\map(
@@ -111,7 +110,7 @@ final readonly class ReferencePlacement
             }
             $near = Vec\filter($kept, static fn (Ref $other): bool => self::tooNear($loose[$missed->id]->box, $other->box, $px));
             if ((isset($first[$missed->id]) && [] === $near) || Iter\any($near, static fn (Ref $other): bool => $other->inside)) {
-                return $out;
+                break;
             }
             $first = [$missed->id => true, ...Dict\filter_keys($first, static fn (string $id): bool => $id !== $missed->id)];
             foreach ($near as $other) {
@@ -119,7 +118,7 @@ final readonly class ReferencePlacement
             }
         }
 
-        return $out;
+        return [...$inside, ...$this->offTops($fit, $chips, $misses, $px, $parts, $inside, $order, true)];
     }
 
     /**
