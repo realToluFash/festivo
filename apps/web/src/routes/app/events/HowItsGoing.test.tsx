@@ -149,6 +149,8 @@ describe('How it’s going (sc-34107)', () => {
     show();
 
     expect(screen.getByText('Section C · Nobody on it')).toBeTruthy();
+    expect(screen.getByText('Nobody on it', { selector: '.hg-chip' })).toBeTruthy();
+    expect(screen.getAllByText('C', { selector: '.hg-tile' })).toHaveLength(1);
     expect(screen.getByText('Section A · 2 people')).toBeTruthy();
     expect(screen.getByText('1 left each')).toBeTruthy();
     expect(screen.getByText('Kunle Ajayi · Table 9 · 2 plates · Checked')).toBeTruthy();

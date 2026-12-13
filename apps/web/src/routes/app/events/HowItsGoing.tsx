@@ -359,7 +359,7 @@ function SectionRow({
   return (
     <li className="hg-section" data-selected={selected === true || undefined}>
       <span className="hg-tile" data-nobody={nobody || undefined} aria-hidden="true">
-        {nobody ? <Glyph name="userX" size={18} /> : section.name.slice(-1)}
+        {section.name.slice(-1)}
       </span>
       <div className="hg-section-body">
         <div className="hg-section-head">
@@ -382,6 +382,12 @@ function SectionRow({
                 <span className="hg-chip hg-selected">
                   <Glyph name="tick" size={12} />
                   {t('service.queue.selected')}
+                </span>
+              )}
+              {nobody && (
+                <span className="hg-chip">
+                  <Glyph name="userX" size={12} />
+                  {t('service.going.nobodyOnIt')}
                 </span>
               )}
               {section.behind && (

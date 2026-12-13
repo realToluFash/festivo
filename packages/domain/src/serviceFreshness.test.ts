@@ -429,10 +429,39 @@ describe("a kept tap's send with no answer (sc-106642)", () => {
   it('turns back to Connected on the first message after the line dropped', () => {
     const { freshness } = device();
     freshness.start('on');
-    freshness.deviceOffline();
+    freshness.streamDropped();
 
     freshness.message('heartbeat');
 
+    expect(freshness.state().state).toBe('connected');
+  });
+
+  it('stays No connection while the device says it is offline, heartbeats arriving, until it is back', async () => {
+    const { freshness } = device(['on']);
+    freshness.start('on');
+    freshness.deviceOffline();
+
+    freshness.message('heartbeat');
+    freshness.message('data');
+    expect(freshness.state().state).toBe('noConnection');
+
+    freshness.deviceOnline();
+    await after(0);
+    freshness.message('heartbeat');
+    expect(freshness.state().state).toBe('connected');
+  });
+
+  it('is No connection after a failed read while service is on, heartbeats arriving, until a read answers', async () => {
+    const { freshness, read } = device(['on']);
+    freshness.start('on');
+    freshness.message('heartbeat');
+
+    freshness.readFailed();
+    freshness.message('heartbeat');
+    expect(freshness.state().state).toBe('noConnection');
+
+    await after(refetchDelay(1));
+    expect(read).toHaveBeenCalledTimes(1);
     expect(freshness.state().state).toBe('connected');
   });
 });
