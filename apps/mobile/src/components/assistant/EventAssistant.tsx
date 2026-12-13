@@ -192,6 +192,11 @@ export interface SeatCards {
   plan: SeatingPlan | null;
   off: boolean;
   acts: (card: HeldSeatCard) => SeatCardActs;
+  people: number;
+  /** Review on the bar: the sheet opens scrolled to the card. */
+  review: () => void;
+  toCard: boolean;
+  atCard: () => void;
 }
 
 export interface ScheduleAssist {
@@ -278,6 +283,7 @@ export function EventAssistant({
   const { t } = useTranslation();
   const { kind } = useLayout();
   const [open, setOpen] = useState(false);
+  const [toCard, setToCard] = useState(false);
   const [off, setOff] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
   const [questionsOnly, setQuestionsOnly] = useState<QuestionsOnlyState | null>(null);
@@ -733,7 +739,18 @@ export function EventAssistant({
     schedule,
     costChips: on && inBudget,
     seating: seat.assist,
-    seats: { plan: seat.plan, off: seat.off, acts: seat.acts },
+    seats: {
+      plan: seat.plan,
+      off: seat.off,
+      acts: seat.acts,
+      people: seat.people,
+      review: () => {
+        setToCard(true);
+        setOpen(true);
+      },
+      toCard,
+      atCard: () => setToCard(false),
+    },
   };
 
   return (

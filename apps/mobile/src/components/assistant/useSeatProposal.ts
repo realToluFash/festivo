@@ -82,6 +82,8 @@ export interface SeatProposal {
   acts: (card: HeldSeatCard) => SeatCardActs;
   plan: SeatingPlan | null;
   off: boolean;
+  /** The guests in the pending rows, while their chairs are drawn: the bar's count. */
+  people: number;
   questionsOnly: QuestionsOnlyState | null;
   /** The card a `propose_seats` call lands as, or null for any other call. */
   follow: (
@@ -376,11 +378,19 @@ export function useSeatProposal({
       ? { back: backOnDate(tools.drafting.backOn, new Date()), billing }
       : null;
 
+  const people =
+    on && card != null && !card.ended && plan?.proposal == null
+      ? pendingSeatRows(card, plan)
+          .filter((row) => row.at === 'pending')
+          .reduce((sum, row) => sum + row.people, 0)
+      : 0;
+
   return {
     assist,
     acts,
     plan,
     off,
+    people,
     questionsOnly,
     follow: (answer, call, sessionId) => {
       if (!offers || call.name !== SEATS_TOOL) return null;

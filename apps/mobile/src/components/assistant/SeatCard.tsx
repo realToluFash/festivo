@@ -18,6 +18,7 @@ import { ChairMark } from '../seating/SeatingMarks.tsx';
 import { Pill } from '../SettingsParts.tsx';
 import { TextAction } from '../SummaryRows.tsx';
 import { Text } from '../Text.tsx';
+import { useEventAssistant } from './EventAssistant.tsx';
 import type { SeatingAssist, HeldSeatCard, SeatCardActs } from './useSeatProposal.ts';
 
 const SMALL = 14.5;
@@ -386,6 +387,65 @@ export function SeatInstead({ seating }: { seating: SeatingAssist }) {
   );
 }
 
+/** The bar's height and the gap above it, which the List and the room scroll clear of. */
+export const SEAT_BAR_ROOM = 96;
+
+/** On a phone and an upright tablet, with the sheet closed and a row pending: the bar above the tab bar, with Review. */
+export function useSeatBar(): boolean {
+  const assistant = useEventAssistant();
+
+  return (
+    assistant != null &&
+    assistant.area === 'seating' &&
+    assistant.form === 'sheet' &&
+    !assistant.open &&
+    assistant.seats.people > 0
+  );
+}
+
+export function SeatBar({ bottom, side }: { bottom: number; side: number }) {
+  const { t } = useTranslation();
+  const assistant = useEventAssistant();
+  const shown = useSeatBar();
+  if (!shown || assistant == null) return null;
+
+  return (
+    <View style={[styles.bar, { bottom, left: side, right: side }]} testID="seat.bar">
+      <Glyph name="sparkle" size={18} ink={tokens.colorAccentText} weight={2} />
+      <View style={styles.grow}>
+        <Text size={15} weight="semibold" style={styles.ink}>
+          {t('seatAssist.bar', { count: assistant.seats.people })}
+        </Text>
+        <Small muted>{t('seatAssist.barLine')}</Small>
+      </View>
+      <Pill
+        label={t('seatAssist.review')}
+        kind="secondary"
+        full={false}
+        height={tokens.sizeHit}
+        onPress={assistant.seats.review}
+        testID="seat.review"
+      />
+    </View>
+  );
+}
+
+/** On a tablet on its side, while a row is pending: sc-3993's banner over the Floor plan, Tables or List. */
+export function SeatBanner() {
+  const { t } = useTranslation();
+  const assistant = useEventAssistant();
+  if (assistant?.form !== 'panel' || assistant.seats.people === 0) return null;
+
+  return (
+    <View style={styles.banner} testID="seat.banner">
+      <ChairMark state="proposed" side={18} />
+      <Text size={14.5} weight="semibold" style={[styles.small, styles.ink, styles.grow]}>
+        {t('seatAssist.banner')}
+      </Text>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   ink: { color: tokens.colorInk },
@@ -454,4 +514,33 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorInset,
   },
   chips: { gap: tokens.spaceXxs, alignItems: 'flex-start' },
+  bar: {
+    position: 'absolute',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.spaceMd,
+    paddingVertical: tokens.spaceSm,
+    paddingLeft: tokens.spaceXl,
+    paddingRight: tokens.spaceSm,
+    borderRadius: tokens.radiusRow,
+    borderWidth: 1,
+    borderColor: tokens.colorBorder,
+    backgroundColor: tokens.colorCard,
+    ...tokens.elevationNative.raised.ios,
+    elevation: tokens.elevationNative.raised.android.elevation,
+  },
+  banner: {
+    marginHorizontal: tokens.space3xl,
+    marginBottom: tokens.spaceSm,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.spaceSm,
+    paddingHorizontal: tokens.spaceLg,
+    paddingVertical: tokens.spaceSm,
+    borderRadius: tokens.radiusRow,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: tokens.colorAttention,
+    backgroundColor: tokens.colorAttentionWash,
+  },
 });

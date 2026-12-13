@@ -67,21 +67,21 @@ export function AssistantButton() {
   const assistant = useEventAssistant();
   const opener = useAssistantOpener();
   if (assistant == null || assistant.off) return null;
+  const label =
+    assistant.area === 'seating' && assistant.form === 'panel' && assistant.seats.people > 0
+      ? t('seatAssist.withProposal')
+      : t('assistant.title');
 
   return (
     <Pill
       ref={opener}
-      label={t('assistant.title')}
+      label={label}
       glyph="sparkle"
       kind={assistant.unavailable ? 'off' : 'secondary'}
       full={false}
       height={tokens.sizeHit}
       onPress={() => assistant.setOpen(!assistant.open)}
-      accessibilityLabel={
-        assistant.unavailable
-          ? `${t('assistant.title')}. ${t('assistant.unavailable')}`
-          : t('assistant.title')
-      }
+      accessibilityLabel={assistant.unavailable ? `${label}. ${t('assistant.unavailable')}` : label}
       testID="assistant.button"
     />
   );
@@ -376,6 +376,18 @@ export function AssistantBody({
     }
     scroll.current?.scrollToEnd({ animated: true });
   }, [turns.length, talk.pending, notice, written]);
+
+  const { toCard, atCard } = assistant.seats;
+  useEffect(() => {
+    if (!toCard) return undefined;
+    const later = setTimeout(
+      () => scroll.current?.scrollToEnd({ animated: false }),
+      FOCUS_AFTER_MS,
+    );
+    atCard();
+
+    return () => clearTimeout(later);
+  }, [toCard, atCard]);
 
   const stop = () => {
     stopHeld.current = false;

@@ -18,7 +18,9 @@ describe('opening the assistant (sc-3983)', () => {
   it('puts Assistant, the sparkle and the word, before the bell in every area’s header', () => {
     expect(block(bell, 'BellButton')).toMatch(/<AssistantBeforeBell>\s*<OpensBell \/>/u);
     expect(block(bell, 'AssistantBeforeBell')).toMatch(/<AssistantButton \/>\s*\{children\}/u);
-    expect(block(parts, 'AssistantButton')).toMatch(/label=\{t\('assistant\.title'\)\}/u);
+    expect(block(parts, 'AssistantButton')).toMatch(
+      /\? t\('seatAssist\.withProposal'\)\s*: t\('assistant\.title'\);[\s\S]*?label=\{label\}/u,
+    );
     expect(block(parts, 'AssistantButton')).toMatch(/glyph="sparkle"/u);
   });
 
@@ -88,7 +90,8 @@ describe('the sheet and the panel', () => {
     expect(body).toMatch(
       /useEffect\(\(\) => \{\s*if \(opening\.current\) \{\s*opening\.current = false;\s*return;\s*\}\s*scroll\.current\?\.scrollToEnd\(/u,
     );
-    expect(body.match(/scrollToEnd\(/gu)).toHaveLength(1);
+    expect(body.match(/scrollToEnd\(\{ animated: true \}\)/gu)).toHaveLength(1);
+    expect(body).toMatch(/if \(!toCard\) return undefined;/u);
   });
 
   it('starts a new line on Return and sends only with Ask', () => {
