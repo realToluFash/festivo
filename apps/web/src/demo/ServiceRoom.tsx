@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 
-import { Glyph } from './HowItsGoing.tsx';
+import { Glyph, ServiceNotStarted } from './HowItsGoing.tsx';
 import {
   BAN_GLYPH,
   BEHIND_GLYPH,
@@ -175,7 +175,7 @@ function ServiceRoom({ name }: { name: RoomStateName }) {
                 <span>{stripLine(r.strip)}</span>
               </div>
             </div>
-            {!r.started && <NotStarted manage={r.manage} offline={offline} />}
+            {!r.started && <ServiceNotStarted manage={r.manage} online={!offline} />}
           </header>
           <div className="hig-views" role="group" aria-label="Show">
             {(['going', 'plan', 'list'] as const).map((v) => (
@@ -309,38 +309,6 @@ function Loading() {
         <div className="sr-skeleton sr-skeleton-plan" />
       </div>
       <div className="sr-skeleton sr-skeleton-side" />
-    </div>
-  );
-}
-
-function NotStarted({ manage, offline }: { manage: boolean; offline: boolean }) {
-  const [note, setNote] = useState('');
-  const offProps = offline ? { 'aria-disabled': true, 'data-off': true } : {};
-  return (
-    <div className="sf-bar">
-      <div className="sf-bar-row">
-        <p className="sf-line" data-phase="notStarted">
-          <span className="sf-phase" data-phase="notStarted" aria-hidden="true" />
-          <span>Service hasn’t started</span>
-        </p>
-        {manage && (
-          <div className="sf-controls">
-            <button
-              type="button"
-              className="button button-primary sf-control"
-              {...offProps}
-              onClick={() => setNote('Starting service and firing are sc-4009’s.')}
-            >
-              Start service
-            </button>
-          </div>
-        )}
-      </div>
-      {note !== '' && (
-        <p className="hig-note" role="status">
-          {note}
-        </p>
-      )}
     </div>
   );
 }
