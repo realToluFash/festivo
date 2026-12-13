@@ -298,6 +298,32 @@ describe('A refund whose answer is lost (sc-166197)', () => {
     },
   );
 
+  it.each(['refundSoirelySilent', 'refundInFlight'])(
+    'keeps the 409 on %s after Cancel: a new ask is not saved, whatever its amount',
+    async (state) => {
+      await open(state);
+
+      const dialog = await screen.findByRole('dialog', { name: 'Refund invoice 2026-10-0291' });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+      fireEvent.click(payments().getByRole('button', { name: 'Refund invoice 2026-10-0291…' }));
+      const again = await screen.findByRole('dialog', { name: 'Refund invoice 2026-10-0291' });
+      fireEvent.click(within(again).getByRole('radio', { name: /^Part/u }));
+      fireEvent.change(within(again).getByLabelText('Amount, in US dollars'), {
+        target: { value: '50' },
+      });
+      fireEvent.change(within(again).getByLabelText('Reason'), {
+        target: { value: 'Second double charge, ticket 4290' },
+      });
+      fireEvent.click(within(again).getByRole('button', { name: 'Refund' }));
+
+      const still = screen.getByRole('dialog', { name: 'Refund invoice 2026-10-0291' });
+      expect(within(still).getByRole('alert').textContent).toContain(
+        'A refund of invoice 2026-10-0291 is already asked for and not yet settled, so this one was not saved.',
+      );
+      expect(payments().queryByText(/^Refund requested/u)).toBeNull();
+    },
+  );
+
   it('keeps Approve’s confirm open when Soirely’s answer is lost', async () => {
     await open('refundApproveSoirelySilent');
 
