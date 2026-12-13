@@ -129,8 +129,19 @@ export const DUE_NOW_STATES = [
   'due_failed',
 ] as const;
 
+/** sc-164881: the Staff line opened in place, removed, put back or refused, and Add a cost after. */
+export const STAFF_LINE_STATES = [
+  'staff_opened',
+  'staff_removed',
+  'staff_removed_taken',
+  'staff_undo_refused',
+  'staff_add_cost',
+  'staff_add_cost_picked',
+] as const;
+
 export const HOME_STATES: readonly string[] = [
   ...WEB_STATES,
+  ...STAFF_LINE_STATES,
   ...CEILING_STATES,
   ...MARGIN_STATES,
   ...HOME_TEMPLATE_STATES,
@@ -234,7 +245,7 @@ export function linesOf(state: string): CostLine[] {
   )
     return [];
   if (state === 'add_cost_added') return [...lines, { ...WELCOME_DRINKS }];
-  if (state === 'staff_line') return [...lines, { ...STAFF_LINE }];
+  if (state === 'staff_line' || state === 'staff_opened') return [...lines, { ...STAFF_LINE }];
 
   return lines;
 }
@@ -417,13 +428,23 @@ export const LAST_REMOVED: readonly string[] = [
   'undo_refused_expired',
 ];
 
-export type UndoRefusal = 'currency' | 'expired';
+export type UndoRefusal = 'currency' | 'expired' | 'staff';
 
 /** Why Undo cannot put a removed line back (sc-85, decided 19 Nov, #72349 and #72668). */
 export const UNDO_REFUSED: Readonly<Record<UndoRefusal, string>> = {
   currency: 'Not put back. The event’s currency has changed since it was removed.',
   expired: 'Not put back. It was removed more than a day ago.',
+  staff: 'Not put back. The budget already has a staff-time cost.',
 };
+
+/** The states where the Staff line has just been removed; in staff_removed_taken one was added since in another tab. */
+export const STAFF_REMOVED: readonly string[] = [
+  'staff_removed',
+  'staff_removed_taken',
+  'staff_undo_refused',
+  'staff_add_cost',
+  'staff_add_cost_picked',
+];
 
 export function undoRefusalOf(state: string): UndoRefusal | null {
   if (state.endsWith('_currency') && LAST_REMOVED.includes(state)) return 'currency';
@@ -498,6 +519,27 @@ export const BUDGET_PAGES: readonly DemoGroup[] = [
       },
       { to: at('undo_refused_currency'), name: 'Undo refused: the currency has changed' },
       { to: at('undo_refused_expired'), name: 'Undo refused: removed more than a day ago' },
+    ],
+  },
+  {
+    name: 'The Staff line, opened and removed (sc-164881)',
+    states: [
+      {
+        to: at('staff_line'),
+        name: 'The Staff line: its name opens it, Staff rates is its own link',
+      },
+      { to: at('staff_opened'), name: 'Opened in place: Cancel and Remove, no rate' },
+      { to: at('staff_removed'), name: 'Removed: the range down by Staff rates’ total, with Undo' },
+      {
+        to: at('staff_removed_taken'),
+        name: 'Removed, a staff-time cost since added in another tab: press Undo',
+      },
+      { to: at('staff_undo_refused'), name: 'Undo refused: the budget already has one' },
+      { to: at('staff_add_cost'), name: 'Add a cost after the removal: Per staff hour offered' },
+      {
+        to: at('staff_add_cost_picked'),
+        name: 'Add a cost after the removal: Per staff hour picked',
+      },
     ],
   },
   {
