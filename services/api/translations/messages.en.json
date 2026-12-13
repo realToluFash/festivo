@@ -321,6 +321,7 @@
     "validation.guest_ask_again_unoffered": "Not saved. The choices have changed since you opened this page. Choose again.",
     "validation.guest_reply_choose": "Choose their reply.",
     "validation.guest_how_choose": "Choose how they told you.",
+    "validation.guest_household_tick_who": "Tick who is coming, or choose Not coming.",
     "validation.whatsapp_consent_how_choose": "Choose how they agreed.",
     "validation.whatsapp_consent_no_mobile": "There is no mobile number to agree to WhatsApp on.",
     "validation.whatsapp_consent_words": "Send the words the guest agreed to, as shown.",

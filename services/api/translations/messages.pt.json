@@ -321,6 +321,7 @@
     "validation.guest_ask_again_unoffered": "Não foi guardado. As opções mudaram desde que abriu esta página. Escolha novamente.",
     "validation.guest_reply_choose": "Escolha a resposta.",
     "validation.guest_how_choose": "Escolha como recebeu a resposta.",
+    "validation.guest_household_tick_who": "Tick who is coming, or choose Not coming.",
     "validation.whatsapp_consent_how_choose": "Escolha como a pessoa aceitou.",
     "validation.whatsapp_consent_no_mobile": "Não há nenhum número de telemóvel para aceitar o WhatsApp.",
     "validation.whatsapp_consent_words": "Envie as palavras que a pessoa convidada aceitou, tal como foram mostradas.",
