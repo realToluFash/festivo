@@ -1,0 +1,16 @@
+# sc-157591 regression: on a phone, Service opens a table and closes it with Back, and Floor still draws. Vars: METRO_URL, EV.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: 'service.tab.service' }, timeout: 40000 }
+- takeScreenshot: phone-floor
+- tapOn: { id: 'service.tab.service' }
+- extendedWaitUntil: { visible: 'Sections', timeout: 30000 }
+- takeScreenshot: phone-service
+- scrollUntilVisible: { element: 'Table 22.*', direction: DOWN, timeout: 30000 }
+- tapOn: 'Table 22.*'
+- extendedWaitUntil: { visible: 'Seat 1.*', timeout: 15000 }
+- takeScreenshot: phone-service-table-open
+- back
+- extendedWaitUntil: { notVisible: 'Seat 1.*', timeout: 15000 }
+- takeScreenshot: phone-service-table-closed
