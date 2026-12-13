@@ -99,6 +99,7 @@ import { Pair, Pill } from './SettingsParts.tsx';
 import { LoadingBlock, PageToast, TextAction } from './Summary.tsx';
 import { Text, type TextHandle } from './Text.tsx';
 import { phoneTabBarClearance } from './TodayCover.tsx';
+import { useSystemBack } from './useSystemBack.ts';
 
 type Telling =
   { kind: 'tell'; id: string } | { kind: 'offer'; id: string; saved: ConsultationTold };
@@ -395,6 +396,18 @@ function EnquiryLoaded({
     <DeleteFoot erased={erased} onPress={() => setAsking('confirm')} />
   );
 
+  const told =
+    telling == null ? null : (enquiry.consultations.find((one) => one.id === telling.id) ?? null);
+  const closePanel =
+    booking != null
+      ? () => setBooking(null)
+      : telling != null && told != null
+        ? () => setTelling(null)
+        : closing
+          ? () => setClosing(false)
+          : null;
+  useSystemBack(docked && closePanel != null, () => closePanel?.());
+
   if (erased)
     return (
       <ErasedEnquiry
@@ -491,8 +504,6 @@ function EnquiryLoaded({
     ],
   ];
 
-  const told =
-    telling == null ? null : (enquiry.consultations.find((one) => one.id === telling.id) ?? null);
   /** After a save, the offer to tell the client in place of the toast, while there is something to tell. */
   const offer = (next: Enquiry, id: string | undefined, saved: ConsultationTold, said: string) => {
     onEnquiry(next);
@@ -508,7 +519,6 @@ function EnquiryLoaded({
         organisationId={organisation.id}
         enquiry={enquiry}
         change={booking.change}
-        docked={docked}
         onClose={() => setBooking(null)}
         onDone={(next) => {
           offer(
