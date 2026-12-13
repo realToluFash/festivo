@@ -418,6 +418,7 @@ function Courses({
   const location = useLocation();
   const navigate = useNavigate();
   const backFromPreview = (location.state as { told?: string } | null)?.told === 'preview';
+  const costOf = (location.state as { costOf?: string } | null)?.costOf ?? null;
   const [said, setSaid] = useState<Told | null>(() =>
     backFromPreview ? { words: t('eventMenu.previewNothingSaved'), more: null } : null,
   );
@@ -810,6 +811,17 @@ function Courses({
     });
     focusAfter.current = 'mc-panel-title';
   }
+
+  // Budget's Set its cost (sc-163895) arrives with the dish whose cost is missing, and opens it once.
+  const costOpened = useRef(false);
+  useEffect(() => {
+    if (costOf == null || costOpened.current) return;
+    const course = courses.find((one) => one.dishes.some((dish) => dish.id === costOf));
+    const dish = course?.dishes.find((one) => one.id === costOf);
+    if (course == null || dish == null) return;
+    costOpened.current = true;
+    openEditDish(course, dish);
+  });
 
   function openEditDish(course: MenuCourse, dish: MenuDish) {
     settle();

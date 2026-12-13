@@ -5841,7 +5841,8 @@
       "no_seating_plan": "No seating plan yet",
       "no_tables": "No tables in the seating plan yet",
       "no_staff_hours": "No staff hours scheduled yet",
-      "none": "Nothing to count yet"
+      "none": "Nothing to count yet",
+      "no_menu": "No menu yet"
     },
     "quantityLine": "{{rate}} × {{quantity}} · {{source}}",
     "staffLine_one": "{{hours}} staff hour · from Staff rates",
@@ -5967,7 +5968,9 @@
       "sublineAcross_one": "From the reminder sent {{day}} · {{count, number}} payment across {{events, number}} events",
       "sublineAcross_other": "From the reminder sent {{day}} · {{count, number}} payments across {{events, number}} events"
     },
-    "nobodyYes": "Nobody has said yes"
+    "nobodyYes": "Nobody has said yes",
+    "menuLine_one": "From the menu · {{shown}} coming",
+    "menuLine_other": "From the menu · {{shown}} coming"
   },
   "sso": {
     "title": "Single sign-on",

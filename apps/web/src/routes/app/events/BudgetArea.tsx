@@ -141,6 +141,8 @@ import {
 import { ShareArea } from './ShareArea.tsx';
 import { sharePath } from './shareArea.ts';
 import { StaffLine, StaffRatesArea } from './StaffRatesArea.tsx';
+import { MenuCostLine } from './MenuCostLine.tsx';
+import { menuPath, perHeadHint } from './menuCostLine.ts';
 import { useHubTopics } from './useHubTopics.ts';
 import { MovedHere } from './MovedHere.tsx';
 import { shareBudget, shareBudgetBridge, useAssistantShared } from './assistantShared.ts';
@@ -443,6 +445,7 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
       realtimeTopic('EventHeadcount', event.id),
       realtimeTopic('EventQuotes', event.id),
       realtimeTopic('EventCheckIn', event.id),
+      realtimeTopic('EventMenu', event.id),
     ],
     [event.id],
   );
@@ -648,15 +651,17 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
     } catch (error) {
       const lapsed = error instanceof ApiError && error.status === 404;
       const currencyChanged = error instanceof ApiError && error.is('budget_line_currency_changed');
-      const staff = error instanceof ApiError && error.fieldErrors()['basis'] != null;
-      const gone = lapsed || currencyChanged || staff;
+      const taken = error instanceof ApiError && error.fieldErrors()['basis'] != null;
+      const gone = lapsed || currencyChanged || taken;
       const words = t(
         currencyChanged
           ? 'budget.notBackCurrency'
           : lapsed
             ? 'budget.notBackGone'
-            : staff
-              ? 'budget.notBackStaff'
+            : taken
+              ? removed.line.basis === 'from_menu'
+                ? 'budget.notBackMenu'
+                : 'budget.notBackStaff'
               : 'budget.notBack',
       );
       setRemoved({ line: removed.line, words, gone });
@@ -911,6 +916,7 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
                   <div className="ev-left">
                     <Costs
                       eventId={event.id}
+                      canSetCost={canOn(event, 'menu.manage')}
                       budget={budget}
                       draft={draft}
                       opened={opened}
@@ -1319,6 +1325,7 @@ function draftShownOf(
 
 function Costs({
   eventId,
+  canSetCost,
   budget,
   draft,
   opened,
@@ -1332,6 +1339,7 @@ function Costs({
   onRemove,
 }: {
   eventId: string;
+  canSetCost: boolean;
   budget: EventBudget;
   draft: DraftShown;
   opened: string | null;
@@ -1371,6 +1379,16 @@ function Costs({
                       onSave={onSave}
                       onSaveFailed={onSaveFailed}
                       onRemove={() => onRemove(one)}
+                    />
+                  ) : one.basis === 'from_menu' ? (
+                    <MenuCostLine
+                      eventId={eventId}
+                      line={one}
+                      menu={budget.menu}
+                      currency={budget.currency}
+                      lit={lit === one.id}
+                      canSet={canSetCost}
+                      onOpen={() => onOpen(one.id)}
                     />
                   ) : one.basis === 'per_staff_hour' ? (
                     <StaffLine
@@ -1545,7 +1563,7 @@ function OpenedCost({
   const state = lineState(line);
   const price = linePrice(line);
   const fixed = line.basis === 'fixed';
-  const staff = line.basis === 'per_staff_hour';
+  const staff = line.basis === 'per_staff_hour' || line.basis === 'from_menu';
   const [typed, setTyped] = useState(() =>
     state === 'notPriced' || price == null ? '' : typedAmount(price, language, line.currency),
   );
@@ -1634,9 +1652,11 @@ function OpenedCost({
           })
         : fixed
           ? t('budget.openedNote.fixed')
-          : staff
-            ? t('budgetTemplates.fallback.staff_time')
-            : rowLine(budgetWords(t), line, locale);
+          : line.basis === 'from_menu'
+            ? t('budgetMenu.opened')
+            : staff
+              ? t('budgetTemplates.fallback.staff_time')
+              : rowLine(budgetWords(t), line, locale);
 
   return (
     <div className="bt-opened">
@@ -1729,8 +1749,10 @@ function AddCostDialog({
   const rateRef = useRef<HTMLInputElement>(null);
   const id = useId();
   const taken = budget.lines.some((one) => one.basis === 'per_staff_hour');
+  const menuLine = budget.lines.find((one) => one.basis === 'from_menu') ?? null;
+  const hint = perHeadHint(t, budget.lines, locale);
   const fixed = basis === 'fixed';
-  const priced = basis != null && basis !== 'per_staff_hour';
+  const priced = basis != null && basis !== 'per_staff_hour' && basis !== 'from_menu';
   const rateFound = priced ? priceProblem(rate, language, currency) : null;
   const problems: Record<FormField, string | null> = {
     what:
@@ -1875,7 +1897,18 @@ function AddCostDialog({
           <legend className="desk-label">{t('budget.form.basis')}</legend>
           <ul className="desk-rows">
             {COST_BASES.map((one, index) => {
-              const off = taken && one === 'per_staff_hour';
+              const menu = one === 'from_menu';
+              const off = menu ? menuLine != null : taken && one === 'per_staff_hour';
+              const said = menu
+                ? menuLine != null
+                  ? t('budgetMenu.taken', { name: menuLine.label })
+                  : t('budgetMenu.picksIn', {
+                      answered: numberFormat(locale).format(budget.menu.answered),
+                      room: numberFormat(locale).format(budget.menu.room),
+                    })
+                : off
+                  ? t('budget.form.staffTaken')
+                  : basisLine(t, budget, one, locale);
 
               return (
                 <li key={one}>
@@ -1890,15 +1923,33 @@ function AddCostDialog({
                       onChange={() => {
                         setBasis(one);
                         setServer(({ basis: _basis, rate: _rate, ...rest }) => rest);
+                        if (menu && category === '') setCategory('catering');
                       }}
                     />
                     <RowWords
                       title={t(`budget.basis.${one}`)}
-                      lines={[
-                        off ? t('budget.form.staffTaken') : basisLine(t, budget, one, locale),
-                      ]}
+                      tag={
+                        menu && off ? (
+                          <span className="bt-tag">
+                            <Glyph name="tick" size={13} weight={2.6} />
+                            {t('budgetMenu.onBudget')}
+                          </span>
+                        ) : undefined
+                      }
+                      lines={[said]}
                     />
+                    {menu && !off && (
+                      <span className="bt-amount">
+                        {minorMoney(budget.menu.confirmed, currency, locale)}
+                      </span>
+                    )}
                   </label>
+                  {menu && !off && hint != null && (
+                    <p className="mcl-left-out mcl-hint">
+                      <Glyph name="alert" size={16} weight={2.3} />
+                      <span>{hint}</span>
+                    </p>
+                  )}
                 </li>
               );
             })}
@@ -1918,6 +1969,15 @@ function AddCostDialog({
               <p className="desk-note">{t('staffRates.staffNote')}</p>
               <Link className="desk-text" to={staffRatesPath(eventId)}>
                 {t('staffRates.openStaffRates')}
+                <Glyph name="chevron" size={16} weight={2.4} />
+              </Link>
+            </div>
+          )}
+          {basis === 'from_menu' && (
+            <div className="bt-staff-note">
+              <p className="desk-note">{t('budgetMenu.picked')}</p>
+              <Link className="desk-text" to={menuPath(eventId)}>
+                {t('budgetMenu.openMenu')}
                 <Glyph name="chevron" size={16} weight={2.4} />
               </Link>
             </div>

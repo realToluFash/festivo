@@ -6940,7 +6940,8 @@
       "no_seating_plan": "Aún no hay plano de mesas",
       "no_tables": "Aún no hay mesas en el plano",
       "no_staff_hours": "Aún no hay horas del personal programadas",
-      "none": "Aún no hay nada que contar"
+      "none": "Aún no hay nada que contar",
+      "no_menu": "No menu yet"
     },
     "noCosts": "Aún no hay costes",
     "knows": "{{facts}}. Cada coste que añada toma su cantidad de estos datos, así que nadie tiene que escribir un recuento.",
@@ -7037,14 +7038,16 @@
       "fieldsWrong_other": "Hay {{count, number}} campos que corregir, así que no se ha enviado nada.",
       "fieldsWrong_many": "Hay {{count, number}} de campos que corregir, así que no se ha enviado nada.",
       "failed": "No se ha guardado. Compruebe su conexión y vuelva a intentarlo. Lo que ha escrito sigue aquí.",
-      "staffTaken": "El presupuesto ya tiene un coste de horas del personal."
+      "staffTaken": "El presupuesto ya tiene un coste de horas del personal.",
+      "menuTaken": "The budget already has a cost from the menu."
     },
     "basis": {
       "per_head": "Por persona",
       "per_table": "Por mesa",
       "per_staff_hour": "Por hora del personal",
       "per_day": "Por día",
-      "fixed": "Importe fijo"
+      "fixed": "Importe fijo",
+      "from_menu": "From the menu"
     },
     "basisLine": {
       "per_head": "{{quantity}} con un sí ahora, hasta {{ifAll}} si vienen todos · de la lista de invitados",
@@ -7055,7 +7058,8 @@
       "per_day_other": "{{shown}} días, según las fechas del evento",
       "per_day_many": "{{shown}} de días, según las fechas del evento",
       "per_staff_hour": "Su coste viene de «Tarifas del personal», así que aquí no lleva tarifa",
-      "fixed": "Se cuenta una vez"
+      "fixed": "Se cuenta una vez",
+      "from_menu": "Its cost comes from the menu, so it takes no rate here"
     },
     "margin": {
       "see": "Ver margen",
@@ -7189,7 +7193,10 @@
         "changed": "Se han cambiado los topes en otra pestaña.",
         "cleared": "Se han quitado los topes en otra pestaña."
       }
-    }
+    },
+    "menuLine_one": "From the menu · {{shown}} coming",
+    "menuLine_other": "From the menu · {{shown}} coming",
+    "notBackMenu": "Not put back. The budget already has a cost from the menu."
   },
   "payers": {
     "title": "Quién paga",
@@ -11275,7 +11282,8 @@
       "no_quote": "Con su tarifa prevista: no tenía cotización.",
       "never_priced": "Con su tarifa prevista: nunca tuvo precio.",
       "no_quantity": "Con su tarifa prevista: su cantidad es 0.",
-      "staff_time": "Su coste viene de «Tarifas del personal», así que aquí no lleva tarifa."
+      "staff_time": "Su coste viene de «Tarifas del personal», así que aquí no lleva tarifa.",
+      "from_menu": "Its cost comes from the menu, so it takes no rate here."
     },
     "otherCurrency": "En {{source}} tenía precio en {{currency}}. Escriba un precio en {{own}}.",
     "basis": {
@@ -11283,7 +11291,8 @@
       "per_table": "Por mesa",
       "per_staff_hour": "Por hora del personal",
       "per_day": "Por día",
-      "fixed": "Importe fijo"
+      "fixed": "Importe fijo",
+      "from_menu": "From the menu"
     },
     "chargedAt": "Se cobra {{price}} · recargo del {{percent}} %",
     "chargedPrice": "Se cobra {{price}}",
@@ -12287,5 +12296,65 @@
   "reportsCosts": {
     "title": "Lo que cuesta",
     "plannedOnly": "Solo previsto"
+  },
+  "budgetMenu": {
+    "basis": "From the menu",
+    "rate": "From the menu · each dish’s cost per cover",
+    "rateLine_one": "From the menu · each dish’s cost per cover × {{shown}} coming",
+    "rateLine_other": "From the menu · each dish’s cost per cover × {{shown}} coming",
+    "coming_one": "{{shown}} coming",
+    "coming_other": "{{shown}} coming",
+    "openMenu": "Open the menu",
+    "howCosted": "How it is costed",
+    "noMenu": "No menu yet",
+    "dish": "Dish",
+    "guests": "Guests",
+    "cost": "Cost",
+    "subtotal": "Subtotal",
+    "skipped": "Skipped",
+    "noCost": "No cost",
+    "theAverage": "the course’s average",
+    "noCostYet": "No cost yet · not counted",
+    "noAverage": "No average yet · not counted",
+    "setCost": "Set its cost",
+    "atAverage": "Costed at the course’s average",
+    "notChosen": "Not chosen",
+    "needsHost": "Needs the host",
+    "menuChanged": "Menu changed",
+    "notNamed": "Not yet named",
+    "subtotalFor": "Subtotal for {{course}}",
+    "opened": "Its cost comes from the menu, so it takes no rate here.",
+    "averageSentence": "Costed at the course’s average: {{parts}}.",
+    "partNotChosen_one": "{{count}} hasn’t chosen",
+    "partNotChosen_other": "{{count}} haven’t chosen",
+    "partNeedsHost_one": "{{count}} waiting on you to choose",
+    "partNeedsHost_other": "{{count}} waiting on you to choose",
+    "partMenuChanged_one": "{{count}} whose dish changed",
+    "partMenuChanged_other": "{{count}} whose dish changed",
+    "partNotNamed_one": "{{count}} not yet named",
+    "partNotNamed_other": "{{count}} not yet named",
+    "leftOutSentence": "Not counted yet: {{parts}}.",
+    "leftOutDish_one": "{{count}} on {{name}} (no cost yet)",
+    "leftOutDish_other": "{{count}} on {{name}} (no cost yet)",
+    "leftOutCourse_one": "{{count}} on {{name}} (no average yet: a dish has no cost)",
+    "leftOutCourse_other": "{{count}} on {{name}} (no average yet: a dish has no cost)",
+    "leftOutCourseDishes_one": "{{count}} on {{name}} (no average yet: {{dishes}} dishes have no cost)",
+    "leftOutCourseDishes_other": "{{count}} on {{name}} (no average yet: {{dishes}} dishes have no cost)",
+    "leftOutChildren_one": "{{count}} on {{name}} (no average yet: no dish is for everyone)",
+    "leftOutChildren_other": "{{count}} on {{name}} (no average yet: no dish is for everyone)",
+    "leftOutWaiting_one": "{{count}} companion waiting on their guest’s answer (in the upper figure)",
+    "leftOutWaiting_other": "{{count}} companions waiting on their guest’s answer (in the upper figure)",
+    "captionMissing_one": "No average yet: {{dishes}} has no cost.",
+    "captionMissing_other": "No average yet: {{dishes}} have no cost.",
+    "captionChildren": "No average yet: no dish on {{course}} is for everyone.",
+    "waitingLine_one": "{{count}} companion waiting on their guest’s answer: not in this figure, counted in the upper one at each course’s average.",
+    "waitingLine_other": "{{count}} companions waiting on their guest’s answer: not in this figure, counted in the upper one at each course’s average.",
+    "picksIn": "Each dish’s cost per cover, from the menu: {{answered}} of {{room}} picks in.",
+    "picked": "No rate on this line. It adds up each dish’s cost from the menu, so there is one place to change a price.",
+    "onBudget": "On the budget",
+    "taken": "Already on the budget as {{name}}. One line holds the menu, so no cover is counted twice.",
+    "perHeadNamed": "{{name}}, {{rate}} a head",
+    "perHeadHint_one": "{{lines}} is also on the budget, so the same guests may be counted twice.",
+    "perHeadHint_other": "{{lines}} are also on the budget, so the same guests may be counted twice."
   }
 }

@@ -781,6 +781,7 @@ describe('the Budget while others change it (sc-85)', () => {
       realtimeTopic('EventHeadcount', 'ev_1'),
       realtimeTopic('EventQuotes', 'ev_1'),
       realtimeTopic('EventCheckIn', 'ev_1'),
+      realtimeTopic('EventMenu', 'ev_1'),
     ]);
 
     return one;
