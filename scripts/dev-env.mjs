@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 // A stack for each role that raises pull requests. How to use it: CONTRIBUTING.md.
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, readFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   composeServices,
   keptSecretSource,
   renderQaEnv,
+  writeSecretEnv,
   servicesAfterMigrations,
   servicesToWait,
   stackConfig,
@@ -43,6 +44,9 @@ export function devConfig(developer) {
   return roleConfig(`dev${developer}`);
 }
 
+// Developers get the client secret only; the test account's password stays with the owner and QA stacks.
+const DEV_KEPT_SECRETS = ['OAUTH_GOOGLE_WEB_CLIENT_SECRET'];
+
 export function renderDevEnv(example, config, previous = '') {
   return renderQaEnv(
     example,
@@ -53,6 +57,7 @@ export function renderDevEnv(example, config, previous = '') {
       `# The ${config.role} stack: compose project ${config.project}, with ports of its own.`,
     ],
     previous,
+    DEV_KEPT_SECRETS,
   );
 }
 
@@ -104,7 +109,7 @@ function worktree(config) {
 export function writeEnv(root, config) {
   const previous = keptSecretSource(root);
   const rendered = renderDevEnv(readFileSync(join(root, '.env.example'), 'utf8'), config, previous);
-  writeFileSync(join(root, '.env'), rendered);
+  writeSecretEnv(join(root, '.env'), rendered);
   console.log(`  .env for compose project ${config.project}`);
 }
 

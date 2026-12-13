@@ -498,6 +498,11 @@ export function keptSecretSource(root, home = homedir()) {
   return `${own}\n${existsSync(file) ? readFileSync(file, 'utf8') : ''}`;
 }
 
+export function writeSecretEnv(path, content) {
+  writeFileSync(path, content, { mode: 0o600 });
+  chmodSync(path, 0o600);
+}
+
 export function renderQaEnv(
   example,
   overrides = QA_OVERRIDES,
@@ -507,9 +512,10 @@ export function renderQaEnv(
     `# A QA stack: compose project ${project}, with ports of its own.`,
   ],
   previous = '',
+  keptKeys = KEPT_SECRETS,
 ) {
   const remaining = new Map(Object.entries(overrides));
-  for (const key of KEPT_SECRETS) {
+  for (const key of keptKeys) {
     const line = previous.split('\n').find((l) => l.startsWith(`${key}=`));
     if (line !== undefined && !remaining.has(key)) remaining.set(key, line.slice(key.length + 1));
   }
@@ -1527,7 +1533,7 @@ function browserHost([asked]) {
   }
   CONFIG = configFor(CONFIG.tester);
   step('The environment');
-  writeFileSync(
+  writeSecretEnv(
     join(root, '.env'),
     renderQaEnv(
       readFileSync(join(root, '.env.example'), 'utf8'),
@@ -1891,7 +1897,7 @@ function checkout(args) {
   clearApiCache(root);
 
   step('The environment');
-  writeFileSync(
+  writeSecretEnv(
     join(root, '.env'),
     renderQaEnv(
       readFileSync(join(root, '.env.example'), 'utf8'),
