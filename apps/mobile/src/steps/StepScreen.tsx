@@ -68,7 +68,7 @@ export function useStepsInSheet(): boolean {
   return Platform.OS === 'ios' && kind !== 'phone';
 }
 
-/** react-native-screens sizes the first scroll view it finds directly in a sheet to the whole sheet, and keeps resizing it there: this one is found first, so a step's own is never held over Back (sc-155979). */
+/** react-native-screens sizes the first scroll view it finds in a sheet's content to the whole sheet, and keeps resizing it there: this one is found first, so a step's own is never held over Back. Each screen pushed in the sheet becomes its content in turn, so the sheet's layout and every step in the sheet carry one; neither is a duplicate of the other (sc-155979). */
 export function SheetsScrollView({ on }: { on: boolean }) {
   if (!on) return null;
 
@@ -389,7 +389,7 @@ export function StepScreen({
 
   return (
     <>
-      {/* Every screen pushed inside the sheet hands react-native-screens its own content as the sheet's, and its search finds this before the step's scroll view (sc-155979). */}
+      {/* react-native-screens takes each screen pushed in the sheet as the sheet's content and sizes the first scroll view it finds there to the sheet, so this one goes first (sc-155979). */}
       <SheetsScrollView on={inSheet} />
       <View
         ref={page}
