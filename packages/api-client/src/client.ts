@@ -405,6 +405,13 @@ import {
   asSupportUsage,
 } from './supportBilling.ts';
 import {
+  type SupportOverride,
+  type SupportOverrideAdd,
+  type SupportOverrides,
+  asSupportOverride,
+  asSupportOverrides,
+} from './supportOverrides.ts';
+import {
   type PlanComparison,
   type PlanEnquiryAnswer,
   type PublicPricing,
@@ -2793,6 +2800,37 @@ export class ApiClient {
 
   async supportHeld(organisationId: string): Promise<SupportHeld[]> {
     return asSupportHeld(await this.get<unknown>(this.supportBillingPath(organisationId, '/held')));
+  }
+
+  /** The Overrides card (sc-147454): what the plan can lift, and the active and ended overrides. */
+  async supportOverrides(organisationId: string): Promise<SupportOverrides> {
+    return asSupportOverrides(
+      await this.get<unknown>(this.supportBillingPath(organisationId, '/overrides')),
+    );
+  }
+
+  /** A field's refusal is a 422 under `what`, `value`, `endsOn` or `reason`. */
+  async addSupportOverride(
+    organisationId: string,
+    override: SupportOverrideAdd,
+  ): Promise<SupportOverride> {
+    return asSupportOverride(
+      await this.post<unknown>(this.supportBillingPath(organisationId, '/overrides'), override),
+    );
+  }
+
+  /** A missing reason is a 422 under `reason`; one already ended a 409. */
+  async endSupportOverride(
+    organisationId: string,
+    overrideId: string,
+    reason: string,
+  ): Promise<SupportOverride> {
+    return asSupportOverride(
+      await this.post<unknown>(
+        this.supportBillingPath(organisationId, `/overrides/${encodeURIComponent(overrideId)}/end`),
+        { reason },
+      ),
+    );
   }
 
   /** Every published plans version, newest first, marking the one in force and the one this subscription is on (sc-147458). */

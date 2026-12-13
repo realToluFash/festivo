@@ -23,6 +23,7 @@ import { lineWords, signedCredits } from '../app/settings/creditLines.ts';
 import { money } from '../app/settings/planAndBilling.ts';
 import { NotFound } from '../public/NotFound.tsx';
 import { ChangePlansVersion } from './ChangePlansVersion.tsx';
+import { OverridesCard } from './SupportOverrides.tsx';
 import { changeValue, lastCell, meterCell, supportDay } from './supportBillingWords.ts';
 import '../../components/SettingsParts.css';
 import '../../components/desk.css';
@@ -30,8 +31,8 @@ import '../app/settings/contract.css';
 import './staffContract.css';
 import './supportBilling.css';
 
-/** The cards that read; Overrides has nothing to read yet. */
-type Card = 'subscription' | 'account' | 'rail' | 'invoices' | 'usage' | 'credits' | 'held';
+type Card =
+  'subscription' | 'account' | 'rail' | 'invoices' | 'usage' | 'credits' | 'held' | 'overrides';
 
 type Read<T> = { kind: 'loading' } | { kind: 'failed' } | { kind: 'loaded'; value: T };
 
@@ -180,6 +181,9 @@ function BillingPage({
   const usage = useCard(useCallback(() => api.supportUsage(organisationId), [organisationId]));
   const credits = useCard(useCallback(() => api.supportCredits(organisationId), [organisationId]));
   const held = useCard(useCallback(() => api.supportHeld(organisationId), [organisationId]));
+  const overrides = useCard(
+    useCallback(() => api.supportOverrides(organisationId), [organisationId]),
+  );
 
   return (
     <main className="sb-page" id="content" inert={covered}>
@@ -206,9 +210,12 @@ function BillingPage({
       <CardOf card="held" read={held}>
         {(value) => <HeldList held={value} />}
       </CardOf>
-      <Section card="overrides">
-        <p className="sb-none">{t('support.billing.none.overrides')}</p>
-      </Section>
+      <OverridesCard
+        organisationId={organisationId}
+        organisation={name}
+        overrides={overrides[0].kind === 'loaded' ? overrides[0].value : null}
+        fallback={<CardState card="overrides" read={overrides} />}
+      />
     </main>
   );
 }
@@ -218,7 +225,7 @@ function Section({
   actions,
   children,
 }: {
-  card: Card | 'overrides';
+  card: Card;
   actions?: ReactNode;
   children: ReactNode;
 }) {
@@ -248,13 +255,33 @@ function CardOf<T>({
   renderActions?: (value: T) => ReactNode;
   children: (value: T) => ReactNode;
 }) {
-  const { t } = useTranslation();
-
   return (
     <Section
       card={card}
       actions={state.kind === 'loaded' ? renderActions?.(state.value) : undefined}
     >
+      {state.kind === 'loaded' ? (
+        children(state.value)
+      ) : (
+        <CardState card={card} read={[state, retry]} />
+      )}
+    </Section>
+  );
+}
+
+/** A card's read while it loads, or once it failed with Try again; nothing once it has loaded. */
+function CardState<T>({
+  card,
+  read: [state, retry],
+}: {
+  card: Card;
+  read: readonly [Read<T>, () => void, ...unknown[]];
+}) {
+  const { t } = useTranslation();
+  if (state.kind === 'loaded') return null;
+
+  return (
+    <>
       {state.kind === 'loading' ? (
         <p className="sb-none" role="status">
           {t(`support.billing.loading.${card}`)}
@@ -269,10 +296,8 @@ function CardOf<T>({
             {t('planAndBilling.tryAgain')}
           </button>
         </div>
-      ) : (
-        children(state.value)
-      )}
-    </Section>
+      ) : null}
+    </>
   );
 }
 

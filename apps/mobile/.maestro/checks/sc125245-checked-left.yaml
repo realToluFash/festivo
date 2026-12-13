@@ -32,7 +32,7 @@ appId: host.exp.Exponent
     direction: DOWN
 - waitForAnimationToEnd
 - extendedWaitUntil:
-    visible: '.*(Still to settle|Por ver|À régler).*'
+    visible: '.*{{t:service.next.stillToSettle}}.*'
     timeout: 20000
 - assertVisible:
     id: 'service.tab.next'

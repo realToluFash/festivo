@@ -28,9 +28,9 @@ export function isHousehold(g: SampleGuest): boolean {
   return g.invitedAsHousehold === true && g.companions.length > 0;
 }
 
-/** The named guest's own state: their stored Coming or Not coming only while the household is Coming. */
+/** The named guest's own state: Not coming only while the household is Coming and they marked it. */
 export function ownState(g: SampleGuest): ReplyKind {
-  if (g.kind === 'coming') return g.ownReply ?? 'coming';
+  if (g.kind === 'coming') return g.notComingByGuest === true ? 'notcoming' : 'coming';
   if (g.kind === 'walkin') return 'coming';
   return g.kind;
 }
@@ -51,7 +51,7 @@ export function householdCount(g: SampleGuest): { coming: number; people: number
 export function householdTicks(g: SampleGuest): boolean[] {
   const coming = g.kind === 'coming';
   return [
-    coming ? g.ownReply !== 'notcoming' : true,
+    coming ? g.notComingByGuest !== true : true,
     ...g.companions.map((c) => (coming ? c.kind !== 'notcoming' : c.chose !== 'notcoming')),
   ];
 }
@@ -68,10 +68,11 @@ export function asHouseholdReply(
   ticks: readonly boolean[] = [],
 ): SampleGuest {
   const tick = (at: number) => ticks[at] !== false;
+  const { notComingByGuest: _, ...rest } = g;
   return {
-    ...g,
+    ...rest,
+    ...(answer === 'coming' && !tick(0) ? { notComingByGuest: true } : {}),
     kind: answer,
-    ownReply: answer === 'coming' ? (tick(0) ? 'coming' : 'notcoming') : null,
     companions: g.companions.map((c, at) => {
       if (answer === 'coming') {
         const chose = tick(at + 1) ? ('coming' as const) : ('notcoming' as const);

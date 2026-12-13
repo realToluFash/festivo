@@ -17,6 +17,14 @@ export const OFF_CHECK_MS = 45_000;
 /** Every area is Explains only until its flow lands (sc-147449 and the rest). */
 export const ASSISTANT_CONTEXT = 'organiser';
 
+/** Where an answer's action may go: an area the navigation shows, or the event's All dates, a page rather than an area that counts as a place for the link rule (sc-147479, as sc-3992 on the web). */
+export type AnswerPlace = EventPlace | 'dates';
+
+/** Overview's two questions, before sc-3994's drafting chip while the conversation is empty, and in no other area (sc-3992, sc-147479). */
+export function questionChips(area: EventPlace, empty: boolean): readonly string[] {
+  return area === 'overview' && empty ? ['assistant.summarise', 'assistant.whatsLate'] : [];
+}
+
 export function noticeKey(notice: Notice | null, online: boolean): string | null {
   if (!online) return 'assistant.offline';
   if (notice === 'busy' || notice === 'busy429') return 'assistant.busy';
@@ -34,13 +42,13 @@ export function lookedAtLabels(lookedAt: readonly string[], nothing: string): re
   return lookedAt.length === 0 ? [nothing] : lookedAt;
 }
 
-/** One action per area in a paragraph or list item, in the order first named; the parser has already left an area the navigation does not show as plain words. */
-export function areaActions(parts: readonly AnswerPart<EventPlace>[]): EventPlace[] {
+/** One action per place in a paragraph or list item, in the order first named; the parser has already left an area the navigation does not show as plain words. */
+export function areaActions(parts: readonly AnswerPart<AnswerPlace>[]): AnswerPlace[] {
   return [...new Set(parts.flatMap((part) => (part.kind === 'area' ? [part.area] : [])))];
 }
 
 export function partsWords(
-  parts: readonly AnswerPart<EventPlace>[],
+  parts: readonly AnswerPart<AnswerPlace>[],
   names: Readonly<Record<string, string>>,
   unseen: string,
 ): string {
@@ -51,7 +59,7 @@ export function partsWords(
 
 export function spokenAnswer(
   turn: AssistantTurn,
-  scope: AnswerLinkScope<EventPlace>,
+  scope: AnswerLinkScope<AnswerPlace>,
   words: { unseen: string; lookedAt: string; nothing: string },
 ): string {
   const said = answerSpokenText(answerBlocks(turn.answer, scope), turn.names, words.unseen);

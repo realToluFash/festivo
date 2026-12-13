@@ -312,6 +312,8 @@ enum AuditType: string
         'organisation.restored' => self::Organisation,
         'organisation.messages_stopped' => self::Organisation,
         'organisation.messages_resumed' => self::Organisation,
+        'organisation.override_added' => self::Organisation,
+        'organisation.override_ended' => self::Organisation,
         'organisation.purged' => self::Organisation,
         'organisation.export_asked' => self::Organisation,
         'organisation.export_downloaded' => self::Organisation,

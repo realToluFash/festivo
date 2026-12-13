@@ -151,6 +151,7 @@ function Sheet({ assistant }: { assistant: EventAssistantShared }) {
     room,
   );
   const onArea = (area: EventPlace) => close(() => assistant.onArea(area));
+  const onDates = () => close(assistant.onDates);
 
   return (
     <Modal
@@ -191,7 +192,7 @@ function Sheet({ assistant }: { assistant: EventAssistantShared }) {
           testID="assistant.sheet"
         >
           <AssistantBody
-            assistant={{ ...assistant, onArea }}
+            assistant={{ ...assistant, onArea, onDates }}
             onClose={() => close()}
             title={title}
             grabber={
@@ -240,7 +241,13 @@ function Panel({ assistant }: { assistant: EventAssistantShared }) {
       testID="assistant.panel"
     >
       <AssistantBody
-        assistant={assistant}
+        assistant={{
+          ...assistant,
+          onDates: () => {
+            putKeysAway();
+            assistant.onDates();
+          },
+        }}
         onClose={() => {
           putKeysAway();
           setOpen(false);

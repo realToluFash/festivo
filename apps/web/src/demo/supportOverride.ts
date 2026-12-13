@@ -73,7 +73,10 @@ export function planValueOf(plan: PlanKey, target: Target): Value | 'unlimited' 
   return target.kind === 'limit' ? terms.limits[target.key] : terms.features.includes(target.key);
 }
 
-export const LIMIT_TARGETS: readonly Target[] = LIMIT_ORDER.map((key) => ({ kind: 'limit', key }));
+/** Credits each month is a grant into a balance, not a cap, so it is not overridden (sc-147454, #164337). */
+export const LIMIT_TARGETS: readonly Target[] = LIMIT_ORDER.filter((key) => key !== 'credits').map(
+  (key) => ({ kind: 'limit', key }),
+);
 export const FEATURE_TARGETS: readonly Target[] = FEATURE_ORDER.map((key) => ({
   kind: 'feature',
   key,

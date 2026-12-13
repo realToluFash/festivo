@@ -10250,7 +10250,8 @@
         "invoices": "Los pagos y facturas no se cargaron.",
         "usage": "El uso no se cargó.",
         "credits": "Los créditos no se cargaron.",
-        "held": "Los mensajes retenidos no se cargaron."
+        "held": "Los mensajes retenidos no se cargaron.",
+        "overrides": "Overrides did not load."
       },
       "loading": {
         "subscription": "Cargando la suscripción…",
@@ -10259,7 +10260,8 @@
         "invoices": "Cargando pagos y facturas…",
         "usage": "Cargando el uso…",
         "credits": "Cargando los créditos…",
-        "held": "Cargando los mensajes retenidos…"
+        "held": "Cargando los mensajes retenidos…",
+        "overrides": "Loading overrides…"
       },
       "none": {
         "history": "Aún no hay cambios.",
@@ -10368,6 +10370,56 @@
         "count_one": "{{count, number}} mensaje",
         "count_other": "{{count, number}} mensajes",
         "count_many": "{{count, number}} de mensajes"
+      },
+      "overrides": {
+        "add": "Add override…",
+        "title": "Add override",
+        "verb": "Add",
+        "what": "What",
+        "pick": "Pick a limit or a feature",
+        "limits": "Limits",
+        "features": "Features",
+        "newValue": "New value",
+        "wholeHelp": "A whole number more than the plan’s {{plan}}.",
+        "wholeHelpBare": "A whole number more than the plan’s value.",
+        "on": "On",
+        "off": "Off",
+        "onFoot": "The plan has it Off. An override only turns a feature on.",
+        "ends": "Ends",
+        "endsHelp": "From {{first}} to {{last}}. It ends at 23:59 UTC on that date.",
+        "reason": "Reason",
+        "reasonHelp": "Kept with your name for Soirely staff. The organisation’s Audit log shows Soirely support.",
+        "emailed": "{{organisation}}’s owners are emailed when it starts, 3 days before it ends, and if it is ended early.",
+        "active": "Active",
+        "ended": "Ended",
+        "noActive": "No active override.",
+        "values": "Plan’s value {{plan}} · New value {{given}}",
+        "endsLine": "Ends {{at}}",
+        "dayEnd": "{{day}}, 23:59 UTC",
+        "dayAt": "{{day}}, {{time}} UTC",
+        "by": "By {{agent}} · Reason: {{reason}}",
+        "endedBy": "Ended by {{agent}} · {{at}} · Reason: {{reason}}",
+        "onItsDate": "On its date · {{at}}",
+        "endNow": "End now…",
+        "endNowName": "End now: {{name}}…",
+        "endTitle": "End the {{name}} override now?",
+        "endLine": "{{organisation}} goes back to the plan’s {{plan}} within a minute. What was made under the override stays; making more is refused. The owners are emailed that it has ended.",
+        "endKeep": "Keep it running",
+        "endGo": "End it now",
+        "added": "Override added. It applies within a minute.",
+        "endedNotice": "Override ended. The plan’s value applies again within a minute.",
+        "failed": "Something went wrong on the way. Try again in a moment.",
+        "refused": {
+          "target": "Pick what to override.",
+          "amount": "Enter the new value.",
+          "whole": "Enter a whole number.",
+          "more": "Enter more than the plan’s {{plan}}.",
+          "ends": "Enter the date it ends.",
+          "taken": "End the active override first.",
+          "reason": "Enter the reason.",
+          "early": "Pick a date from tomorrow, {{first}}.",
+          "late": "Pick a date up to {{last}}, {{days, number}} days from today."
+        }
       },
       "plansVersion": {
         "action": "Cambiar la versión de los planes…",

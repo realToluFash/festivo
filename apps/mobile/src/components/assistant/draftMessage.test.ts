@@ -87,7 +87,7 @@ describe('drafting wired into the app’s assistant (sc-3994)', () => {
   });
 
   it('shows the chips only in the empty conversation, with the cost line under them', () => {
-    expect(parts).toMatch(/turns\.length === 0 &&\s*talk\.pending == null[\s\S]*?<DraftChips/u);
+    expect(parts).toMatch(/const empty = turns\.length === 0 && !going;[\s\S]*?<OpeningChips/u);
     expect(card).toMatch(/testID="draft\.cost"/u);
   });
 
