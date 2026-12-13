@@ -74,7 +74,7 @@ import {
   HouseholdLines,
   WhoComing,
 } from './GuestHousehold.tsx';
-import { asksWho, householdReply } from './guestHousehold.ts';
+import { asksWho, householdReply } from './guestHouseholdAnswer.ts';
 import { type PartyActions, partyActions, withPartyBack } from './guestPartyActions.ts';
 import { DayAnswer, DayWaiting, WhereBlock, YourCode } from './GuestDay.tsx';
 import { Programme } from './GuestProgramme.tsx';

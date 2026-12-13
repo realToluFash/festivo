@@ -15,7 +15,7 @@ import type { GuestNote } from './arrivalNote.ts';
 import { guestNoteStarts, isGuestNoteState } from './guestNote.ts';
 import { type ChangeLine, guestChangeStarts, isGuestChangeState } from './guestChange.ts';
 import { NO_PLACES, type Party, guestPartyStarts, isGuestPartyState } from './guestCompanions.ts';
-import { guestHouseholdStarts, isGuestHouseholdState } from './guestHousehold.ts';
+import { guestHouseholdStarts, isGuestHouseholdState } from './guestHouseholdAnswer.ts';
 import {
   type Day,
   type WhereShown,

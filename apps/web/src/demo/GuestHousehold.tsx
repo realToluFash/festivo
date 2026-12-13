@@ -8,10 +8,10 @@ import {
   householdReply,
   householdWords,
   ownToggled,
-} from './guestHousehold.ts';
+} from './guestHouseholdAnswer.ts';
 import { Filled, Mark, Notice, TextAction } from './GuestParts.tsx';
 import type { PartyActions } from './guestPartyActions.ts';
-import './guestHousehold.css';
+import './guestHouseholdAnswer.css';
 
 const H = householdWords();
 

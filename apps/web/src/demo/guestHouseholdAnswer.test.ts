@@ -12,7 +12,7 @@ import {
   householdNames,
   householdReply,
   ownToggled,
-} from './guestHousehold.ts';
+} from './guestHouseholdAnswer.ts';
 
 const nobody = toggled(toggled(toggled(CHIEF_CASE, 'ifeoma'), 'kamsi'), 'place-3');
 
