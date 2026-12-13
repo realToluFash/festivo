@@ -45,7 +45,11 @@ import {
   MESSAGE_MAXIMUM,
   RECEIPT_GROUP_KEY,
   type MessageConversation,
+  type BeforeLineKind,
   type ReceiptGroup,
+  beforeInsetOf,
+  beforeLineOf,
+  beforeLines,
   SUBJECT_MAXIMUM,
   bounceKey,
   byGuest,
@@ -4664,7 +4668,7 @@ function SentReceipt({
 }) {
   const { t } = useTranslation();
   const groups = receiptGroups(send.deliveries);
-  const inset = before ? beforeInset(send.deliveries) : null;
+  const inset = before ? beforeInsetOf(send.deliveries) : null;
   const of = groups.reduce((sum, one) => sum + one.guests.length, 0);
   const count = numberFormat(currentLocale());
 
@@ -4767,7 +4771,7 @@ function SentLine({
 }) {
   const { t } = useTranslation();
   const caught = caughtOf(delivery, t);
-  const own = before ? beforeLineOf(delivery, t) : null;
+  const own = before ? beforeWordsOf(delivery, t) : null;
   const channel = t(`eventMessages.${CHANNEL_KEY[delivery.channel]}`);
   const queued = delivery.state === 'queued';
   const morning = queued && delivery.waitsForMorning === true;
@@ -4833,71 +4837,42 @@ function SentLine({
 
 type BeforeLine = { mark: Mark; word: string; why: string | null; under: string | null };
 
-/** Before you come's own lines, as its demo draws them (sc-4329): a text held for credits, or dropped at the start for want of them, says why under its status, and a guest it could not email reads Not reached. */
-function beforeLineOf(delivery: GuestMessageDelivery, t: TFunction): BeforeLine | null {
+const BEFORE_MARK = {
+  held: 'held',
+  tooLate: 'notsent',
+  notReached: 'none',
+} as const satisfies Record<BeforeLineKind, Mark>;
+
+/** Before you come's line in its demo's words: the kind `beforeLineOf` decides, and the line under it. */
+function beforeWordsOf(delivery: GuestMessageDelivery, t: TFunction): BeforeLine | null {
+  const own = beforeLineOf(delivery);
+
+  if (own == null) return null;
+
   const channel = t(`eventMessages.${CHANNEL_KEY[delivery.channel]}`);
 
-  if (delivery.state === 'queued' && delivery.held === 'credits') {
-    return {
-      mark: 'held',
-      word: `${channel} · ${t('eventMessages.receipt.held')}`,
-      why: null,
-      under: t('eventMessages.automatic.heldNoCredits'),
-    };
-  }
-
-  if (delivery.state === 'not_sent' && delivery.reason === 'too_late') {
-    return {
-      mark: 'notsent',
-      word: `${channel} · ${t('eventMessages.notSentTooLate')}`,
-      why: null,
-      under: delivery.held === 'credits' ? t('eventMessages.automatic.tooLateNoCredits') : null,
-    };
-  }
-
-  if (
-    delivery.state === 'not_sent' &&
-    delivery.reason === 'no_address' &&
-    delivery.channel === 'email'
-  ) {
-    return {
-      mark: 'none',
-      word: t('eventMessages.automatic.notReached'),
-      why: notSentWords(delivery.channel, delivery.reason, t),
-      under: null,
-    };
-  }
-
-  return null;
+  return {
+    mark: BEFORE_MARK[own.kind],
+    word:
+      own.kind === 'held'
+        ? `${channel} · ${t('eventMessages.receipt.held')}`
+        : own.kind === 'tooLate'
+          ? `${channel} · ${t('eventMessages.notSentTooLate')}`
+          : t('eventMessages.automatic.notReached'),
+    why: own.kind === 'notReached' ? notSentWords(delivery.channel, delivery.reason, t) : null,
+    under: own.under == null ? null : t(`eventMessages.automatic.${own.under}`),
+  };
 }
 
-const noEmailOf = (delivery: GuestMessageDelivery): boolean =>
-  delivery.channel === 'email' && delivery.state === 'not_sent' && delivery.reason === 'no_address';
-
-/** A guest it texted reads by their texts alone; the email it had no address for shows only when nothing else went. */
-function beforeLines(lines: readonly GuestMessageDelivery[]): readonly GuestMessageDelivery[] {
-  const others = lines.filter((delivery) => !noEmailOf(delivery));
-
-  return others.length > 0 ? others : lines;
-}
-
-/** Above the list while its texts wait for credits, or once the credits ran out at the start. */
-function beforeInset(deliveries: readonly GuestMessageDelivery[]): 'held' | 'tooLate' | null {
-  if (deliveries.some((one) => one.state === 'queued' && one.held === 'credits')) return 'held';
-  if (
-    deliveries.some(
-      (one) => one.state === 'not_sent' && one.reason === 'too_late' && one.held === 'credits',
-    )
-  ) {
-    return 'tooLate';
-  }
-
-  return null;
-}
-
-function BeforeInset({ inset, adds }: { inset: 'held' | 'tooLate'; adds: boolean }) {
+function BeforeInset({
+  inset,
+  adds,
+}: {
+  inset: NonNullable<ReturnType<typeof beforeInsetOf>>;
+  adds: boolean;
+}) {
   const { t } = useTranslation();
-  const held = inset === 'held';
+  const held = inset.kind === 'held';
 
   return (
     <div className="am-inset am-sent-held">
@@ -4907,11 +4882,7 @@ function BeforeInset({ inset, adds }: { inset: 'held' | 'tooLate'; adds: boolean
           <strong>
             {held ? t('eventMessages.receipt.held') : t('eventMessages.notSentTooLate')}
           </strong>
-          <span className="am-sent-held-line">
-            {held
-              ? t('eventMessages.automatic.heldNoCredits')
-              : t('eventMessages.automatic.tooLateNoCredits')}
-          </span>
+          <span className="am-sent-held-line">{t(`eventMessages.automatic.${inset.line}`)}</span>
         </span>
       </p>
       {held && adds && (

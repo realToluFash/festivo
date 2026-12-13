@@ -8,6 +8,9 @@ import {
   DELIVERY_STATE_KEY,
   RECEIPT_GROUP_KEY,
   type ReceiptGroup,
+  beforeInsetOf,
+  beforeLineOf,
+  beforeLines,
   initials,
   legendOrder,
   listFormat,
@@ -23,7 +26,6 @@ import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
 
 import { currentLocale } from '../../i18n/index.ts';
-import { beforeInsetOf, beforeLineOf, beforeLines } from '../../kit/beforeYouCome.ts';
 import { MARKS, providerWords, smsFailureWords } from '../../kit/guestMessages.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { DeliveryMark, type MarkKey } from '../MessageMarks.tsx';
@@ -216,7 +218,7 @@ function SentTo({
 }) {
   const { t } = useTranslation();
   const name = lines[0]?.name ?? '';
-  const own = lines.map((delivery) => (before ? beforeLineOf(t, delivery) : null));
+  const own = lines.map((delivery) => (before ? beforeWordsOf(t, delivery) : null));
   const words = lines.map((delivery, index) => own[index]?.word ?? lineOf(t, delivery, timeZone));
   const unders = own.map((one) => one?.under ?? null);
   const letters = initials(name);
@@ -250,6 +252,32 @@ function SentTo({
       </View>
     </View>
   );
+}
+
+/** Before you come's line in its demo's words: the kind `beforeLineOf` decides, and the line under it. */
+function beforeWordsOf(
+  t: TFunction,
+  delivery: GuestMessageDelivery,
+): { word: string; under: string | null } | null {
+  const own = beforeLineOf(delivery);
+
+  if (own == null) return null;
+
+  const channel = t(`eventMessages.${CHANNEL_KEY[delivery.channel]}`);
+  const word =
+    own.kind === 'held'
+      ? [channel, t('eventMessages.receipt.held')]
+      : own.kind === 'tooLate'
+        ? [channel, t('eventMessages.notSentTooLate')]
+        : [
+            t('eventMessages.automatic.notReached'),
+            t(`eventMessages.${notSentOnKey(delivery.channel, delivery.reason)}`),
+          ];
+
+  return {
+    word: word.join(' · '),
+    under: own.under == null ? null : t(`eventMessages.automatic.${own.under}`),
+  };
 }
 
 /** A text waiting for the morning or held for credits is still going; a failed one is the bounced cross, a stopped one the optout slash, as the demo draws them. */
@@ -303,12 +331,13 @@ function lineOf(t: TFunction, delivery: GuestMessageDelivery, eventZone: string)
 /** The app sells no credits (sc-3948). */
 function BeforeInset({ deliveries }: { deliveries: readonly GuestMessageDelivery[] }) {
   const { t } = useTranslation();
-  const inset = beforeInsetOf(t, deliveries);
+  const inset = beforeInsetOf(deliveries);
 
   if (inset == null) return null;
 
   const held = inset.kind === 'held';
-  const { word, line } = inset;
+  const word = held ? t('eventMessages.receipt.held') : t('eventMessages.notSentTooLate');
+  const line = t(`eventMessages.automatic.${inset.line}`);
   const notInApp = held ? t('eventMessages.creditsNotInApp') : null;
 
   return (
