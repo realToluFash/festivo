@@ -549,7 +549,6 @@ function Courses({
       : t('eventMenu.failedSave', { button });
   }
 
-  /** A course or dish another page removed: the menu as it now stands, and the panel closed. */
   /** sc-100: a Cost refused because the event's currency changed after the form opened; the event's currency now, or null. */
   function staleCurrency(
     error: unknown,
@@ -563,6 +562,7 @@ function Courses({
     return onField && typeof now === 'string' && now !== sent ? now : null;
   }
 
+  /** A course or dish another page removed: the menu as it now stands, and the panel closed. */
   function gone(error: unknown): boolean {
     if (!(error instanceof ApiError) || error.status !== 404) return false;
     setOpen(null);
