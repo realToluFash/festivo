@@ -116,7 +116,10 @@ export function WhoReachedPane({
     now: now.getTime(),
     can: { manages, addresses },
     when: (at) => whenWords(at, event.timeZone),
+    locale: currentLocale(),
   });
+
+  if (view.show !== picked) setPicked(view.show);
 
   const refFor = (key: string) => (node: ScreenReaderTarget | null) => {
     refs.current[key] = node;

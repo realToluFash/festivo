@@ -1,8 +1,9 @@
 import type { GuestMessageDelivery, GuestMessageDetails, TrySmsCheck } from '@soirely/api-client';
+import type { Show } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 import { describe, expect, it } from 'vitest';
 
-import { type WhoCan, showHead, sumLine, trySmsWords, whoView } from './whoReached.ts';
+import { EMPTY_SHOW, type WhoCan, showHead, sumLine, trySmsWords, whoView } from './whoReached.ts';
 
 const t = ((key: string, values: Record<string, unknown> = {}) =>
   [key, ...Object.values(values).filter((value) => value != null)].join(
@@ -46,7 +47,7 @@ const message = (
 
 const NOW = Date.parse('2026-12-01T10:00:00Z');
 const viewOf = (can: WhoCan, more: Parameters<typeof message>[0] = {}) =>
-  whoView(t, message(more), { picked: 'everyone', now: NOW, can, when: String });
+  whoView(t, message(more), { picked: 'everyone', now: NOW, can, when: String, locale: 'en' });
 const actionsOf = (can: WhoCan, more: Parameters<typeof message>[0] = {}) =>
   Object.fromEntries(
     viewOf(can, more).sections.flatMap(({ people }) =>
@@ -134,6 +135,7 @@ describe('Who it reached: the sum, the Filter and Resend to the {n} not reached 
       now: NOW,
       can: EVERYTHING,
       when: String,
+      locale: 'en',
     });
 
     expect(opened.show).toBe('notReached');
@@ -145,7 +147,7 @@ describe('Who it reached: the sum, the Filter and Resend to the {n} not reached 
     const all = whoView(
       t,
       { ...message(), deliveries: [line('dee', 'Dee Ola')] },
-      { picked: null, now: NOW, can: EVERYTHING, when: String },
+      { picked: null, now: NOW, can: EVERYTHING, when: String, locale: 'en' },
     );
 
     expect(all.show).toBe('everyone');
@@ -154,6 +156,118 @@ describe('Who it reached: the sum, the Filter and Resend to the {n} not reached 
   it('counts each not-reached group under the sum', () => {
     expect(sumLine(t, viewOf(EVERYTHING))).toContain('eventMessages.who.bouncedCount 1');
   });
+});
+
+describe('Who it reached: the Filter moves only when the host moves it (sc-3966)', () => {
+  const ADA = line('ada', 'Ada Obi');
+  const BEN_BOUNCED = line('ben', 'Ben Eze', { state: 'bounced' });
+
+  function opened() {
+    let kept: Show | null = null;
+
+    return {
+      pick: (show: Show) => {
+        kept = show;
+      },
+      see: (deliveries: GuestMessageDelivery[], told: GuestMessageDetails['told'] = {}) => {
+        const view = whoView(
+          t,
+          { deliveries, told, textable: [], updated: {} },
+          { picked: kept, now: NOW, can: EVERYTHING, when: String, locale: 'en' },
+        );
+        kept = view.show;
+
+        return view;
+      },
+    };
+  }
+
+  it('stays on Not reached when the one not reached is marked as told, and after Undo', () => {
+    const pane = opened();
+    const marked = { ben: { by: 'Tolu', at: '2026-12-01T09:50:00Z' } };
+
+    expect(pane.see([ADA, BEN_BOUNCED]).show).toBe('notReached');
+
+    const told = pane.see([ADA, BEN_BOUNCED], marked);
+    expect(told.show).toBe('notReached');
+    expect(told.sections).toEqual([]);
+    expect(EMPTY_SHOW[told.show]).toBe('eventMessages.who.nobodyLeft');
+
+    expect(pane.see([ADA, BEN_BOUNCED]).show).toBe('notReached');
+  });
+
+  it('gives Bounced way to Not reached once its only guest is resent, and keeps it when a bounce comes back', () => {
+    const pane = opened();
+    const resent = line('ben', 'Ben Eze', { state: 'sent' });
+
+    pane.see([ADA, BEN_BOUNCED]);
+    pane.pick('bounced');
+    expect(pane.see([ADA, BEN_BOUNCED]).show).toBe('bounced');
+    expect(pane.see([ADA, resent]).show).toBe('notReached');
+
+    const bouncedAgain = pane.see([ADA, BEN_BOUNCED]);
+    expect(bouncedAgain.show).toBe('notReached');
+    expect(bouncedAgain.items.map(({ key }) => key)).toContain('bounced');
+  });
+
+  it('gives a group left with nobody way to Everyone once nobody is left not reached', () => {
+    const pane = opened();
+
+    pane.see([ADA, BEN_BOUNCED]);
+    pane.pick('bounced');
+    expect(pane.see([ADA, line('ben', 'Ben Eze')]).show).toBe('everyone');
+  });
+});
+
+describe('Who it reached: a text waiting out the night, and one not confirmed (sc-3966)', () => {
+  const HOUR = 60 * 60 * 1000;
+  const linesOf = (delivery: Partial<GuestMessageDelivery>) =>
+    whoView(
+      t,
+      {
+        deliveries: [
+          line('ada', 'Ada Obi', { state: 'bounced' }),
+          line('ada', 'Ada Obi', delivery),
+        ],
+        told: {},
+        textable: [],
+        updated: {},
+      },
+      { picked: 'everyone', now: NOW, can: EVERYTHING, when: String, locale: 'en' },
+    )
+      .sections.flatMap(({ people }) => people)
+      .flatMap(({ lines }) => lines.slice(1))
+      .map(({ mark, word, details }) => [mark, word, ...details]);
+
+  it.each([
+    ['sms', 'eventMessages.sms'],
+    ['whatsapp', 'eventMessages.whatsApp'],
+  ] as const)(
+    'reads a %s waiting for 09:00 as Waiting until 09:00, their time, with the clock mark',
+    (channel, word) => {
+      expect(linesOf({ channel, state: 'queued', waitsForMorning: true, at: null })).toEqual([
+        ['sending', word, 'eventMessages.waitingUntil 09:00'],
+      ]);
+    },
+  );
+
+  it.each([
+    ['sms', 'eventMessages.sms'],
+    ['whatsapp', 'eventMessages.whatsApp'],
+  ] as const)(
+    'reads a %s Sent a day ago or more as Delivery not confirmed, with its mark',
+    (channel, word) => {
+      const at = (ago: number) => new Date(NOW - ago).toISOString();
+
+      expect(linesOf({ channel, state: 'sent', at: at(24 * HOUR) })).toEqual([
+        ['unconfirmed', `${word} · eventMessages.stateSent`, 'eventMessages.deliveryNotConfirmed'],
+      ]);
+      expect(linesOf({ channel, state: 'sent', at: at(30 * HOUR) })[0]?.[0]).toBe('unconfirmed');
+      expect(linesOf({ channel, state: 'sent', at: at(23 * HOUR) })).toEqual([
+        ['sent', `${word} · eventMessages.stateSent`, at(23 * HOUR)],
+      ]);
+    },
+  );
 });
 
 describe('Try SMS instead, checked before it sends (sc-3966)', () => {

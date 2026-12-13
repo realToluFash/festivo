@@ -16,7 +16,7 @@ import {
 import type { TFunction } from 'i18next';
 
 import type { MarkKey } from '../components/MessageMarks.tsx';
-import { type ReachLine, namesChannels, reachLinesOf } from './guestMessages.ts';
+import { type ReachLine, morningTime, namesChannels, reachLinesOf } from './guestMessages.ts';
 
 /** What a member may do on Who it reached (sc-3966): messages.manage sends and marks, guests.manage fixes an address; messages.read alone reads every row and acts on none. */
 export interface WhoCan {
@@ -84,7 +84,7 @@ export function firstShow<T>(who: WhoItReached<T>): Show {
   return who.reached < who.of ? 'notReached' : 'everyone';
 }
 
-/** The Filter as shown: the one picked, unless its group is left with nobody, when it gives way as the domain says. */
+/** The Filter as shown: the one kept, unless its group is left with nobody, when it gives way as the domain says; the pane keeps what this gives, so it never moves back by itself. */
 export function showOf<T>(who: WhoItReached<T>, picked: Show | null): Show {
   return showAfter(who, picked ?? firstShow(who));
 }
@@ -115,7 +115,14 @@ export function whoView(
     now,
     can,
     when,
-  }: { picked: Show | null; now: number; can: WhoCan; when: (at: string) => string },
+    locale,
+  }: {
+    picked: Show | null;
+    now: number;
+    can: WhoCan;
+    when: (at: string) => string;
+    locale: string;
+  },
 ): WhoView {
   const who = whoItReached(message.deliveries, { now, told: message.told });
   const show = showOf(who, picked);
@@ -128,7 +135,7 @@ export function whoView(
     return {
       guestId,
       name: lines[0]?.name ?? '',
-      lines: reachLinesOf(t, lines, when, named),
+      lines: reachLinesOf(t, lines, when, named, { now, locale }),
       deliveries: lines,
       updated,
       actions: actionsOf(message, group, guestId, lines, updated, can),
@@ -237,12 +244,6 @@ export interface TrySmsWords {
 export function trySmsWords(t: TFunction, check: TrySmsCheck, locale: string): TrySmsWords {
   const held = check.textsHeld > 0;
   const uses = t('eventMessages.who.textUses', { count: check.credits?.used ?? 0 });
-  const morning = new Intl.DateTimeFormat(locale, {
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-    timeZone: 'UTC',
-  }).format(Date.UTC(2000, 0, 1, 9, 0));
 
   return {
     count:
@@ -258,7 +259,10 @@ export function trySmsWords(t: TFunction, check: TrySmsCheck, locale: string): T
       held || check.credits == null
         ? uses
         : `${uses} ${t('eventMessages.creditsAfter', { count: check.credits.after })}`,
-    quiet: check.textsWaiting > 0 ? t('eventMessages.who.textWaitsUntil', { time: morning }) : null,
+    quiet:
+      check.textsWaiting > 0
+        ? t('eventMessages.who.textWaitsUntil', { time: morningTime(locale) })
+        : null,
     waits: held ? t('eventMessages.smsHeld', { count: check.textsHeld }) : null,
   };
 }

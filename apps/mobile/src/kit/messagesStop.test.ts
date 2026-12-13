@@ -109,6 +109,7 @@ describe('a delivery and a message the stop caught', () => {
         },
       ],
       () => '',
+      { locale: 'en' },
     );
 
     expect(person?.lines[0]).toMatchObject({

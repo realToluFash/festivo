@@ -46,6 +46,8 @@ const t = ((key: string, values: Record<string, unknown> = {}) =>
     ' ',
   )) as unknown as TFunction;
 
+const EN = { locale: 'en' };
+
 const refusal = (status: number, violations: { propertyPath: string; code?: string }[] = []) =>
   new ApiError({
     type: 'about:blank',
@@ -415,8 +417,8 @@ describe('a sent message in the list (sc-32077)', () => {
       at: null,
     };
 
-    expect(deliveryLines(t, delivery, String)).toEqual(['eventMessages.doesntExist (5.1.1)']);
-    expect(deliveryLines(t, { ...delivery, address: 'kofi@example.com' }, String)).toContain(
+    expect(deliveryLines(t, delivery, String, EN)).toEqual(['eventMessages.doesntExist (5.1.1)']);
+    expect(deliveryLines(t, { ...delivery, address: 'kofi@example.com' }, String, EN)).toContain(
       'kofi@example.com',
     );
   });
@@ -434,12 +436,14 @@ describe('Who it reached, by email and by text (sc-105367)', () => {
   };
   const text = { ...email, channel: 'sms' as const };
   const linesOf = (deliveries: GuestMessageDelivery[]) =>
-    reachPeople(t, deliveries, String).map((person) => [
+    reachPeople(t, deliveries, String, EN).map((person) => [
       person.name,
       ...person.lines.map((line) => [line.word, ...line.details]),
     ]);
   const marksOf = (deliveries: GuestMessageDelivery[]) =>
-    reachPeople(t, deliveries, String).flatMap((person) => person.lines.map((line) => line.mark));
+    reachPeople(t, deliveries, String, EN).flatMap((person) =>
+      person.lines.map((line) => line.mark),
+    );
 
   it('leaves an email-only message as it was: no channel named, one line a person', () => {
     expect(linesOf([email, { ...email, guestId: 'g2', name: 'Ana' }])).toEqual([
@@ -629,7 +633,7 @@ describe('Who it reached, by WhatsApp with no text (sc-129828)', () => {
     address: '+44 7700 900123',
   };
   const linesOf = (deliveries: GuestMessageDelivery[]) =>
-    reachPeople(t, deliveries, String).flatMap((person) =>
+    reachPeople(t, deliveries, String, EN).flatMap((person) =>
       person.lines.map((line) => [line.mark, line.word, ...line.details]),
     );
 

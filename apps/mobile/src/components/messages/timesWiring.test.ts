@@ -28,6 +28,6 @@ describe('every time in Messages is in the event’s zone, as its day lines are 
 
   it('dates each guest’s line under an automatic send in the event’s zone, the morning wait in the guest’s', () => {
     expect(automatic).toContain('time(delivery.at, eventZone)');
-    expect(automatic).toContain("time(MORNING, 'UTC')");
+    expect(automatic).toContain('waitingWords(t, currentLocale())');
   });
 });

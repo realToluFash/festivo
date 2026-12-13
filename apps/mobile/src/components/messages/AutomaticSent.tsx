@@ -26,7 +26,7 @@ import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
 
 import { currentLocale } from '../../i18n/index.ts';
-import { MARKS, providerWords, smsFailureWords } from '../../kit/guestMessages.ts';
+import { MARKS, providerWords, smsFailureWords, waitingWords } from '../../kit/guestMessages.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { DeliveryMark, type MarkKey } from '../MessageMarks.tsx';
 import { Avatar } from '../SettingsParts.tsx';
@@ -47,9 +47,6 @@ const RECEIPT_MARK: Record<ReceiptGroup, MarkKey> = {
 };
 
 const CHANNEL_KEY = { email: 'email', sms: 'sms', whatsapp: 'whatsApp' } as const;
-
-/** 09:00, when a text waiting out the guest's night goes. */
-const MORNING = '2000-01-01T09:00:00Z';
 
 /** "Email and SMS", the channels an automatic send went by, as a manual send's head names them (sc-112821). */
 export function sentChannels(t: TFunction, channels: readonly GuestMessageChannel[]): string {
@@ -303,7 +300,7 @@ function lineOf(t: TFunction, delivery: GuestMessageDelivery, eventZone: string)
     }).format(new Date(at));
 
   if (delivery.state === 'queued' && delivery.waitsForMorning === true)
-    return [channel, t('eventMessages.waitingUntil', { time: time(MORNING, 'UTC') })].join(' · ');
+    return [channel, waitingWords(t, currentLocale())].join(' · ');
   if (delivery.state === 'queued' && delivery.held === 'credits')
     return [channel, t('eventMessages.heldForCredits')].join(' · ');
   if (delivery.state === 'not_sent' && delivery.reason === 'too_late')

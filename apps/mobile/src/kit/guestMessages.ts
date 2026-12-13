@@ -20,6 +20,7 @@ import {
   neverReached,
   notSentOnKey,
   overLimits,
+  receiptGroupOf,
   shortTitle,
   smsFailed,
   smsFailureLine,
@@ -435,6 +436,36 @@ function caughtByStop(delivery: GuestMessageDelivery): boolean {
   return delivery.state === 'not_sent' && delivery.reason === 'messages_stopped';
 }
 
+const MORNING = Date.UTC(2000, 0, 1, 9, 0);
+
+/** 09:00, when a text or WhatsApp message waiting out the guest's night goes. */
+export function morningTime(locale: string): string {
+  return new Intl.DateTimeFormat(locale, {
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+    timeZone: 'UTC',
+  }).format(MORNING);
+}
+
+export function waitingWords(t: TFunction, locale: string): string {
+  return t('eventMessages.waitingUntil', { time: morningTime(locale) });
+}
+
+function waitsForMorning(delivery: GuestMessageDelivery): boolean {
+  return delivery.state === 'queued' && delivery.waitsForMorning === true;
+}
+
+function unconfirmed(delivery: GuestMessageDelivery, now: number | undefined): boolean {
+  return delivery.state === 'sent' && receiptGroupOf(delivery, now) === 'notConfirmed';
+}
+
+/** `now` makes a channel Sent a day ago Not confirmed; `locale` writes its 09:00. */
+export interface ReadAt {
+  now?: number | undefined;
+  locale: string;
+}
+
 function stateWords(t: TFunction, delivery: GuestMessageDelivery): string {
   if (caughtByStop(delivery)) return t('messagesStop.caughtState');
   if (delivery.state === 'queued' && delivery.held === 'credits')
@@ -467,8 +498,9 @@ export const MARKS: Record<DeliveryState, MarkKey> = {
 };
 
 /** The mark beside a line follows its words: a failed text is the bounced cross, a stopped one the optout slash, as the demo draws them. */
-function markOf(delivery: GuestMessageDelivery): MarkKey {
+function markOf(delivery: GuestMessageDelivery, now: number | undefined): MarkKey {
   if (caughtByStop(delivery)) return 'notsent';
+  if (unconfirmed(delivery, now)) return 'unconfirmed';
   if (noPhone(delivery)) return 'none';
   if (smsFailed(delivery) || whatsAppFailed(delivery)) return 'bounced';
   if (delivery.state === 'not_sent' && delivery.reason === 'opted_out') return 'optout';
@@ -506,15 +538,25 @@ function addressWords(t: TFunction, delivery: GuestMessageDelivery): string | nu
     : t('eventMessages.noEmail');
 }
 
-/** Under a person's state: why, when, and their address, which the API gives only with guests.manage. */
+/** Under a person's state: why, when, and their address, which the API gives only with guests.manage; a text waiting for the morning, or a channel not confirmed, says so in place of a time. */
 export function deliveryLines(
   t: TFunction,
   delivery: GuestMessageDelivery,
   when: (at: string) => string,
+  { now, locale }: ReadAt,
 ): string[] {
+  const waits = waitsForMorning(delivery);
+  const notConfirmed = unconfirmed(delivery, now);
+
   return [
-    whyWords(t, delivery),
+    waits
+      ? waitingWords(t, locale)
+      : notConfirmed
+        ? t('eventMessages.deliveryNotConfirmed')
+        : whyWords(t, delivery),
     delivery.at == null ||
+    waits ||
+    notConfirmed ||
     noPhone(delivery) ||
     whatsAppUntimed(delivery) ||
     delivery.reason === 'stopped_after_24h'
@@ -550,6 +592,7 @@ export function reachLinesOf(
   told: readonly GuestMessageDelivery[],
   when: (at: string) => string,
   named: boolean,
+  at: ReadAt,
 ): ReachLine[] {
   return told.map((delivery) => {
     const channel = t(CHANNEL_WORD[delivery.channel]);
@@ -557,14 +600,15 @@ export function reachLinesOf(
 
     return {
       channel: delivery.channel,
-      mark: markOf(delivery),
+      mark: markOf(delivery, at.now),
       held: delivery.state === 'queued' && delivery.held === 'credits',
-      word: noPhone(delivery)
-        ? channel
-        : named || delivery.channel === 'whatsapp'
-          ? `${channel} · ${state}`
-          : state,
-      details: deliveryLines(t, delivery, when),
+      word:
+        noPhone(delivery) || waitsForMorning(delivery)
+          ? channel
+          : named || delivery.channel === 'whatsapp'
+            ? `${channel} · ${state}`
+            : state,
+      details: deliveryLines(t, delivery, when, at),
     };
   });
 }
@@ -574,13 +618,14 @@ export function reachPeople(
   t: TFunction,
   deliveries: readonly GuestMessageDelivery[],
   when: (at: string) => string,
+  at: ReadAt,
 ): ReachPerson[] {
   const named = namesChannels(deliveries);
 
   return byGuest(deliveries).map((told) => ({
     guestId: told[0]?.guestId ?? '',
     name: told[0]?.name ?? '',
-    lines: reachLinesOf(t, told, when, named),
+    lines: reachLinesOf(t, told, when, named, at),
   }));
 }
 

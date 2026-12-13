@@ -5556,6 +5556,7 @@
     "notSentTooLate": "Not sent: too late",
     "notSentStoppedAfterADay": "Not sent: stopped after 24 hours",
     "waitingUntil": "Waiting until {{time}}, their time",
+    "deliveryNotConfirmed": "Delivery not confirmed",
     "stoppedTexts": "Stopped texts",
     "smsNumberNotInUse": "Number not in use ({{code}})",
     "smsNoCountryPrice": "Texts cannot be sent to this country",

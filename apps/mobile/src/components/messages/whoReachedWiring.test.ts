@@ -18,6 +18,10 @@ describe('Who it reached, wired as the demo has it (sc-3966)', () => {
     expect(pane).toContain('can: { manages, addresses },');
   });
 
+  it('keeps where the Filter landed, so it moves only when the host moves it', () => {
+    expect(pane).toContain('if (view.show !== picked) setPicked(view.show);');
+  });
+
   it('saves a fix against the guest as read, with its tag, then offers Send to {name} again', () => {
     expect(pane).toContain('.guest(event.id, guestId)');
     expect(pane).toContain('const edit = fixedGuestOf(guest, fix, typed);');
@@ -51,10 +55,10 @@ describe('Who it reached, wired as the demo has it (sc-3966)', () => {
     );
     expect(page.match(/resendOf\((one|shown)\) \?\?/g)).toHaveLength(2);
     expect(resend).toContain('.resendCheck(eventId, messageId, channels)');
-    expect(resend).toContain('.resend(eventId, messageId, [...channels], null, found.rates)');
+    expect(resend).toContain('.resend(eventId, messageId, [...channels], null, check.rates)');
     expect(resend).toContain('error instanceof ApiError && error.status === 409');
     expect(resend).toMatch(
-      /resend=\{\{\s+inProgress: found\.leftOutInProgress,\s+held: found\.leftOutHeld,\s+notConfirmed: found\.notConfirmed,\s+\}\}/,
+      /resend=\{\{\s+inProgress: check\.leftOutInProgress,\s+held: check\.leftOutHeld,\s+notConfirmed: check\.notConfirmed,\s+\}\}/,
     );
     expect(thread).toContain("t('eventMessages.who.notConfirmedIncluded'");
   });
@@ -65,18 +69,17 @@ describe('Who it reached, wired as the demo has it (sc-3966)', () => {
     expect(thread.indexOf('<LeftOut inProgress={resend.inProgress}')).toBeLessThan(
       thread.indexOf("t('eventMessages.who.notConfirmedIncluded'"),
     );
-    expect(resend).toContain(
-      '<LeftOut inProgress={found.leftOutInProgress} held={found.leftOutHeld} />',
-    );
+    expect(resend).toContain('<LeftOut inProgress={leftOut.inProgress} held={leftOut.held} />');
     expect(resend.indexOf('<LeftOut')).toBeLessThan(
       resend.indexOf("t('eventMessages.who.stillCant'"),
     );
   });
 
-  it('keeps the channel ticks in the check nobody can be told, where the Send check has them, opening on the message’s channels or Email', () => {
+  it('draws the check nobody can be told as resendShown has it, its ticks where the Send check has them, opening on the message’s channels or Email', () => {
+    expect(resend).toContain('const shown = resendShown(t, found);');
     const none = resend.slice(resend.indexOf('testID="messages.resend.none"'));
     expect(none).toContain(
-      '<ChannelTicks channels={channels} onChange={setChannels} at="check" />',
+      '{shown.ticks && <ChannelTicks channels={channels} onChange={setChannels} at="check" />}',
     );
     expect(none.indexOf('<ChannelTicks')).toBeGreaterThan(
       none.indexOf("t('eventMessages.who.addFirst')"),

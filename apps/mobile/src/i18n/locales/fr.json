@@ -5903,6 +5903,7 @@
     "notSentTooLate": "Non envoyé : trop tard",
     "notSentStoppedAfterADay": "Non envoyé : arrêté après 24 heures",
     "waitingUntil": "En attente jusqu’à {{time}}, heure locale de la personne",
+    "deliveryNotConfirmed": "Delivery not confirmed",
     "stoppedTexts": "A arrêté les SMS",
     "smsNumberNotInUse": "Numéro non attribué ({{code}})",
     "smsNoCountryPrice": "Impossible d’envoyer des SMS vers ce pays",

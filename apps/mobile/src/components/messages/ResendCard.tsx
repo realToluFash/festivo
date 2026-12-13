@@ -1,10 +1,11 @@
-import { ApiError, type GuestMessageChannel, type ResendCheck } from '@soirely/api-client';
+import { ApiError, type GuestMessageChannel } from '@soirely/api-client';
 import { type RefObject, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
 
 import { api } from '../../api.ts';
-import { WAITING, type Going, cantBeTold } from '../../kit/guestMessages.ts';
+import { WAITING, type Going } from '../../kit/guestMessages.ts';
+import { type ResendFound, resendShown } from '../../kit/resendCheck.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { ReadOutAlertLine } from '../AlertLine.tsx';
 import { refusedByStop, useStopRefusal } from '../MessagesStop.tsx';
@@ -16,8 +17,6 @@ import { CheckCard, CheckFrame, LeftOut, SendingLine } from './Thread.tsx';
 
 const STILL_SHOWN = 2;
 const SETTLED_MS = 350;
-
-type Found = ResendCheck | 'none' | 'failed' | null;
 
 /** Resend to the {n} not reached's check, in the conversation in place of the receipt (sc-3966): only Soirely's notice goes again, on the channels ticked, to whoever is not reached and not in progress, held or marked as told. */
 export function ResendCard({
@@ -47,7 +46,7 @@ export function ResendCard({
   );
   const [counted, setCounted] = useState<{
     channels: readonly GuestMessageChannel[];
-    found: Found;
+    found: ResendFound;
   }>({ channels, found: null });
   const [going, setGoing] = useState<Going | undefined>(undefined);
   const [all, setAll] = useState(false);
@@ -72,6 +71,7 @@ export function ResendCard({
 
   const { found } = counted;
   const asked = found != null && found !== 'failed';
+  const shown = resendShown(t, found);
 
   useEffect(() => {
     if (!asked) return undefined;
@@ -80,9 +80,9 @@ export function ResendCard({
     return () => clearTimeout(later);
   }, [asked, headRef]);
 
-  if (found == null) return <SendingLine words={t('eventMessages.counting')} />;
+  if (shown.kind === 'counting') return <SendingLine words={t('eventMessages.counting')} />;
 
-  if (found === 'failed')
+  if (shown.kind === 'failed')
     return (
       <CheckFrame testID="messages.resend.failed">
         <ReadOutAlertLine text={t('eventMessages.failRefused')} testID="messages.resend.failLine" />
@@ -94,21 +94,19 @@ export function ResendCard({
       </CheckFrame>
     );
 
-  if (found === 'none' || found.people === 0) {
-    const names = found === 'none' ? [] : cantBeTold(found, t);
+  if (shown.kind === 'none') {
+    const { names, leftOut } = shown;
 
     return (
       <CheckFrame testID="messages.resend.none">
         <Text ref={headRef} size={18} weight="bold" accessibilityRole="header">
-          {t('eventMessages.who.noneTellable', { count: names.length })}
+          {shown.head}
         </Text>
         <Text size={14} weight="medium" style={styles.secondary}>
           {t('eventMessages.who.addFirst')}
         </Text>
-        {found !== 'none' && <ChannelTicks channels={channels} onChange={setChannels} at="check" />}
-        {found !== 'none' && (
-          <LeftOut inProgress={found.leftOutInProgress} held={found.leftOutHeld} />
-        )}
+        {shown.ticks && <ChannelTicks channels={channels} onChange={setChannels} at="check" />}
+        {leftOut != null && <LeftOut inProgress={leftOut.inProgress} held={leftOut.held} />}
         {names.length > 0 && (
           <View style={styles.cant}>
             <Text size={14} weight="semibold" style={styles.figures}>
@@ -137,11 +135,12 @@ export function ResendCard({
     );
   }
 
+  const { check } = shown;
   const send = () => {
     if (going?.notSent === null || counted.channels !== channels) return;
     setGoing(WAITING);
-    api.resend(eventId, messageId, [...channels], null, found.rates).then(
-      () => onSent(found.people),
+    api.resend(eventId, messageId, [...channels], null, check.rates).then(
+      () => onSent(check.people),
       (error: unknown) =>
         setGoing({
           notSent: refusedByStop(error) ? stopWords.words : t('eventMessages.failRefused'),
@@ -151,7 +150,7 @@ export function ResendCard({
 
   return (
     <CheckCard
-      check={found}
+      check={check}
       channels={counted.channels}
       ticked={channels}
       onChannels={(next) => {
@@ -163,9 +162,9 @@ export function ResendCard({
       headRef={headRef}
       instead={t('eventMessages.who.alreadyOnPage')}
       resend={{
-        inProgress: found.leftOutInProgress,
-        held: found.leftOutHeld,
-        notConfirmed: found.notConfirmed,
+        inProgress: check.leftOutInProgress,
+        held: check.leftOutHeld,
+        notConfirmed: check.notConfirmed,
       }}
       onGo={send}
       onChange={onChange}
