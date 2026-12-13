@@ -63,6 +63,28 @@ describe('Draft with the assistant on New event from an enquiry (sc-31233)', () 
     ]);
   });
 
+  it('carries the end with a proposed start past it, as New event does, rather than dropping the start', () => {
+    const later = [part('startsAt', '2027-06-19', 'n7', 'moved it to the 19th')];
+    const timed: DraftValues = {
+      ...FILLED,
+      start: { date: '2027-06-12', time: '14:00' },
+      end: { date: '2027-06-12', time: '18:00' },
+    };
+
+    expect(proposalsOf(later, FILLED, ZONES).map(({ field, value }) => [field, value])).toEqual([
+      ['start', { date: '2027-06-19', time: '' }],
+      ['end', { date: '2027-06-19', time: '' }],
+    ]);
+    expect(
+      proposalsOf([part('startsAt', '2027-06-12T20:00', 'n8', 'starts at 8')], timed, ZONES).map(
+        ({ field, value }) => [field, value],
+      ),
+    ).toEqual([
+      ['start', { date: '2027-06-12', time: '20:00' }],
+      ['end', { date: '2027-06-13', time: '00:00' }],
+    ]);
+  });
+
   it('fills each proposed field and marks it, with where it came from', () => {
     const { state, values } = drafted();
 

@@ -1,4 +1,4 @@
-import { isEventType } from './events.ts';
+import { isEventType, startMoved } from './events.ts';
 
 /** What Draft with the assistant may propose, in New event's order (sc-31233). */
 export const DRAFT_FIELDS = [
@@ -152,11 +152,43 @@ function backward(start: DraftWall, end: DraftWall): boolean {
 }
 
 function withoutBackwardEnd(kept: FieldProposal[], now: DraftValues): FieldProposal[] {
-  const start = (kept.find((one) => one.field === 'start')?.value ?? now.start) as DraftWall;
+  const start = kept.find((one) => one.field === 'start');
   const end = kept.find((one) => one.field === 'end')?.value as DraftWall | undefined;
-  if (!backward(start, end ?? now.end)) return kept;
+  const startWall = (start?.value ?? now.start) as DraftWall;
+  if (!backward(startWall, end ?? now.end)) return kept;
+  if (end != null) return kept.filter((one) => one.field !== 'end');
 
-  return kept.filter((one) => one.field !== (end == null ? 'start' : 'end'));
+  const carried = carriedEnd(startWall, now, kept);
+  if (start == null || backward(startWall, carried)) return kept.filter((one) => one !== start);
+
+  const withEnd: FieldProposal[] = [
+    ...kept,
+    { field: 'end', value: carried, source: start.source },
+  ];
+
+  return withEnd.sort(
+    (one, other) => DRAFT_FIELDS.indexOf(one.field) - DRAFT_FIELDS.indexOf(other.field),
+  );
+}
+
+/** A proposed start carries the end with it, as New event's moveStart does. */
+function carriedEnd(start: DraftWall, now: DraftValues, kept: FieldProposal[]): DraftWall {
+  const zone = kept.find((one) => one.field === 'timeZone')?.value ?? now.timeZone;
+  const moved = startMoved(
+    {
+      name: '',
+      type: '',
+      startDate: now.start.date,
+      startTime: now.start.time,
+      endDate: now.end.date,
+      endTime: now.end.time,
+    },
+    { startDate: start.date, startTime: start.time },
+    false,
+    zone as string,
+  );
+
+  return { date: moved.endDate, time: moved.endTime };
 }
 
 export function draftFor(before: DraftValues): DraftState {
