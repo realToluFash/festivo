@@ -68,7 +68,7 @@ export function useStepsInSheet(): boolean {
   return Platform.OS === 'ios' && kind !== 'phone';
 }
 
-/** react-native-screens sizes the first scroll view it finds directly in a sheet to the whole sheet, and keeps resizing it there: this one is found first, so a step's own is never held over Back (sc-155979). */
+/** react-native-screens sizes the first scroll view it finds in a sheet's content to the whole sheet, and keeps resizing it there: this one is found first, so a step's own is never held over Back. Each screen pushed in the sheet becomes its content in turn, so the sheet's layout and every step in the sheet carry one; neither is a duplicate of the other (sc-155979). */
 export function SheetsScrollView({ on }: { on: boolean }) {
   if (!on) return null;
 
@@ -388,64 +388,58 @@ export function StepScreen({
   );
 
   return (
-    <View
-      ref={page}
-      testID="step.page"
-      style={[styles.page, { paddingTop: top }, measured && { paddingBottom: cover }]}
-      onLayout={measured ? measureCover : undefined}
-    >
-      {inSheet && (
-        // react-native-screens sets the first scroll view down a sheet's first-subview chain to the sheet's top, through a stack inside it: on iPadOS 27 that drew this step's under Back (sc-155979).
-        <View
-          collapsable={false}
-          pointerEvents="none"
-          style={styles.offstage}
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-        />
-      )}
-      <KeyboardAvoidingView
-        testID="step.avoid"
-        style={styles.grow}
-        behavior="padding"
-        enabled={avoids}
+    <>
+      {/* react-native-screens takes each screen pushed in the sheet as the sheet's content and sizes the first scroll view it finds there to the sheet, so this one goes first (sc-155979). */}
+      <SheetsScrollView on={inSheet} />
+      <View
+        ref={page}
+        testID="step.page"
+        style={[styles.page, { paddingTop: top }, measured && { paddingBottom: cover }]}
+        onLayout={measured ? measureCover : undefined}
       >
-        {nav != null && (
-          <View style={[styles.edge, { paddingHorizontal: side }]}>
-            <View style={styles.column}>{nav}</View>
-          </View>
-        )}
-        <ScrollView
-          {...scrollProps}
-          testID="step.scroll"
-          onLayout={(event) => {
-            scrollProps.onLayout(event);
-            measuredAs('shown')(event);
-          }}
+        <KeyboardAvoidingView
+          testID="step.avoid"
           style={styles.grow}
-          contentContainerStyle={[
-            styles.content,
-            { paddingHorizontal: side },
-            centred && styles.centred,
-          ]}
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="interactive"
-          onContentSizeChange={(_, height) => setContentHeight(height)}
-          // Android makes a scrolling ScrollView focusable, so TalkBack stops on it and reads the hidden text under it; out of the tree, TalkBack cannot scroll to a field below the fold, so it stays in while the form overflows (sc-35415).
-          importantForAccessibility={
-            Platform.OS === 'android' && contentHeight <= sizes.shown ? 'no' : 'auto'
-          }
+          behavior="padding"
+          enabled={avoids}
         >
-          <ScreenScroll.Provider value={screenScroll}>
-            <View ref={columnRef} style={styles.column} onLayout={placeStep}>
-              {children}
+          {nav != null && (
+            <View style={[styles.edge, { paddingHorizontal: side }]}>
+              <View style={styles.column}>{nav}</View>
             </View>
-            {inline && footView}
-          </ScreenScroll.Provider>
-        </ScrollView>
-        {foot != null && !inline && footView}
-      </KeyboardAvoidingView>
-    </View>
+          )}
+          <ScrollView
+            {...scrollProps}
+            testID="step.scroll"
+            onLayout={(event) => {
+              scrollProps.onLayout(event);
+              measuredAs('shown')(event);
+            }}
+            style={styles.grow}
+            contentContainerStyle={[
+              styles.content,
+              { paddingHorizontal: side },
+              centred && styles.centred,
+            ]}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="interactive"
+            onContentSizeChange={(_, height) => setContentHeight(height)}
+            // Android makes a scrolling ScrollView focusable, so TalkBack stops on it and reads the hidden text under it; out of the tree, TalkBack cannot scroll to a field below the fold, so it stays in while the form overflows (sc-35415).
+            importantForAccessibility={
+              Platform.OS === 'android' && contentHeight <= sizes.shown ? 'no' : 'auto'
+            }
+          >
+            <ScreenScroll.Provider value={screenScroll}>
+              <View ref={columnRef} style={styles.column} onLayout={placeStep}>
+                {children}
+              </View>
+              {inline && footView}
+            </ScreenScroll.Provider>
+          </ScrollView>
+          {foot != null && !inline && footView}
+        </KeyboardAvoidingView>
+      </View>
+    </>
   );
 }
 
