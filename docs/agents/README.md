@@ -186,7 +186,19 @@ against a misreading rather than an attack.
   later carrying an ended run's folder is a leak: every tick names it (pid, worker, item,
   age) in the journal, notifies the owner once per item, and stops it, and `sq status`
   warns of any still up. A task-output file past 1 GB is a warning in `sq status` too.
-  The mark is read from `/proc/<pid>/environ` on Linux and `ps -E` on the Mac.
+  On Linux the mark is read from `/proc/<pid>/environ`. On the Mac, `ps -E` shows it for
+  node, python, java and Homebrew tools, but no reader is shown an Apple program's
+  environment (`/bin/sleep`, `/bin/zsh`, `/bin/bash`, `tail`, `caffeinate`) (sc-161330). So
+  there a run also starts with `ZDOTDIR` and `BASH_ENV` pointing at sq's own startup files
+  (`<home>/shell`), which read the owner's own and first write the shell's pid to the run's
+  record, `scratch/<worker>-<item>.shells`. A process is the run's if it is one of those
+  shells, or is in a session or process group one of them led, and started between the
+  run's start and its end. Claude starts every Bash command in a zsh of a session of its
+  own, so whatever a command leaves behind is found this way. A process no run's shell
+  led is never stopped, whatever its name. The Mac still cannot see an Apple program
+  that a non-shell started in a session of its own (a node or python script that calls
+  `setsid` and then runs `sleep`), one a `/bin/sh` script started there, or anything
+  started under a shell that was run with `-f` or reset `ZDOTDIR` itself.
 - **Spending.** A per-run ceiling (`--max-budget-usd`) can be set per role in
   `agents.json`. No role has one until the owner picks a number.
 - **No token, no tick.** The Shortcut token is read from `~/.config/soirely/env` (mode 600,

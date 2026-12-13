@@ -671,6 +671,90 @@ final class AssistantTest extends ApiTestCase
         self::assertSame(ErrorCode::AssistantOff->type(), $body['type']);
     }
 
+    /** sc-159250: an organisation in a country Anthropic does not serve is refused on both routes before anything reaches the provider, kept as refused for the country with no text or model, and charged nothing. */
+    #[Test]
+    #[DataProvider('chatRoutes')]
+    public function anOrganisationInACountryNotServedIsRefusedAndNothingReachesTheProvider(bool $aboutAnEvent): void
+    {
+        $this->providerThatMustNotBeAsked(enabled: true);
+        $event = $aboutAnEvent ? $this->anEvent($this->organisation) : null;
+        $this->moveTo('CN');
+
+        $body = $this->chat(['context' => 'organiser', 'messages' => [
+            ['role' => 'user', 'content' => 'Who said yes to Ada’s wedding?'],
+        ]], path: null === $event ? null : self::eventChat($event));
+
+        self::assertResponseStatusCodeSame(403);
+        self::assertSame(ErrorCode::AssistantNotOffered->type(), $body['type']);
+        $recorded = $this->lastInteraction();
+        self::assertSame(InteractionRecorder::NOT_OFFERED, $recorded->getOutcome());
+        self::assertEquals($event?->getId(), $recorded->getEventId());
+        self::assertSame([null, null, null, null, null], [$recorded->getUserPrompt(), $recorded->getSystemPrompt(), $recorded->getResourceContext(), $recorded->getModel(), $recorded->getProvider()]);
+        self::assertSame([0, 0, null], [$recorded->getInputTokens(), $recorded->getOutputTokens(), $recorded->getUsageRecordId()]);
+        self::assertSame(0, (int) $this->em->getRepository(UsageRecord::class)->count(['organisation' => $this->organisation->getId()]), 'nothing reported to the meter');
+    }
+
+    #[Test]
+    public function aCountryTheListHasNeverSeenIsNotServed(): void
+    {
+        $this->providerThatMustNotBeAsked(enabled: true);
+        $this->moveTo('XK');
+
+        $body = $this->chat(['context' => 'organiser', 'messages' => [['role' => 'user', 'content' => 'hello']]]);
+
+        self::assertResponseStatusCodeSame(403);
+        self::assertSame(ErrorCode::AssistantNotOffered->type(), $body['type']);
+    }
+
+    /** sc-159250: the country is answered ahead of the owner's switch and the installation's, alone or together. */
+    #[Test]
+    #[DataProvider('switchesOff')]
+    public function theCountryIsAnsweredAheadOfEitherSwitch(bool $ownersOff, bool $installationOn): void
+    {
+        $this->providerThatMustNotBeAsked(enabled: $installationOn);
+        $this->moveTo('HK');
+
+        if ($ownersOff) {
+            $this->turnAssistantOff();
+        }
+
+        $body = $this->chat(['context' => 'organiser', 'messages' => [['role' => 'user', 'content' => 'hello']]]);
+
+        self::assertResponseStatusCodeSame(403);
+        self::assertSame(ErrorCode::AssistantNotOffered->type(), $body['type']);
+    }
+
+    /** @return iterable<string, array{bool, bool}> */
+    public static function switchesOff(): iterable
+    {
+        yield 'the owner\'s switch off' => [true, true];
+        yield 'the installation\'s switch off' => [false, false];
+        yield 'both off' => [true, false];
+    }
+
+    /** sc-159250's regression: an organisation in a served country keeps the assistant as its owner set it. */
+    #[Test]
+    #[DataProvider('servedCountries')]
+    public function anOrganisationInAServedCountryIsAnsweredAsBefore(string $countryCode): void
+    {
+        $this->moveTo($countryCode);
+
+        $this->chat(['context' => 'organiser', 'messages' => [['role' => 'user', 'content' => 'how many guests have replied?']]]);
+        self::assertResponseIsSuccessful();
+
+        $this->turnAssistantOff();
+        $body = $this->chat(['context' => 'organiser', 'messages' => [['role' => 'user', 'content' => 'hello']]]);
+        self::assertSame(ErrorCode::AssistantOff->type(), $body['type']);
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function servedCountries(): iterable
+    {
+        yield 'the United Kingdom' => ['GB'];
+        yield 'Nigeria' => ['NG'];
+        yield 'Ukraine' => ['UA'];
+    }
+
     /** sc-80876: no retry works at the spend limit until it is raised, so the host is told the assistant is off. */
     #[Test]
     #[DataProvider('spendLimitRefusals')]
@@ -864,6 +948,13 @@ final class AssistantTest extends ApiTestCase
             (string) $this->client->getResponse()->getContent(),
             \Psl\Type\dict(\Psl\Type\string(), \Psl\Type\mixed()),
         );
+    }
+
+    private function moveTo(string $countryCode): void
+    {
+        $organisation = $this->em->find(Organisation::class, $this->organisation->getId()) ?? self::fail('no organisation');
+        $organisation->setCountryCode($countryCode);
+        $this->em->flush();
     }
 
     private function turnAssistantOff(): void

@@ -118,6 +118,13 @@ final class AssistantController
     {
         $this->limit($request);
 
+        if (null !== $this->assistantSwitch->notOfferedIn($organisationId)) {
+            $this->interactions->off($this->user(), $organisationId, $eventId, $this->context($request), $request->getLocale(), InteractionRecorder::NOT_OFFERED);
+            $this->entityManager->flush();
+
+            throw new ApiException(ErrorCode::AssistantNotOffered, 'assistant.not_offered');
+        }
+
         if (!$this->assistantSwitch->isOn($organisationId)) {
             $this->interactions->off($this->user(), $organisationId, $eventId, $this->context($request), $request->getLocale());
             $this->entityManager->flush();

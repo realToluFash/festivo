@@ -53,10 +53,16 @@ describe('the assistant drafts a budget (sc-108)', () => {
       screen.getByText('6 proposed costs are not counted until you accept them.'),
     ).toBeDefined();
     expect(screen.getAllByText('Not counted').length).toBeGreaterThan(0);
-    expect(within(panel()).getAllByText('From your 3 past weddings')).toHaveLength(2);
+    expect(within(panel()).getAllByText('From your 3 past weddings')).toHaveLength(1);
     expect(
       within(panel()).getByText('Left out: Photographer, because it is already in the budget.'),
     ).toBeDefined();
+    expect(
+      within(panel()).getByText(
+        'Left out: Bar staff, because staff hours are costed from Staff rates.',
+      ),
+    ).toBeDefined();
+    expect(within(panel()).getByRole('button', { name: 'Accept Security' })).toBeDefined();
     expect(within(panel()).queryByRole('button', { name: /Draft a budget/u })).toBeNull();
 
     fireEvent.click(within(panel()).getByRole('button', { name: 'Accept Main course' }));

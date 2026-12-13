@@ -135,7 +135,7 @@ export function AssistantProvider({
     const check = () =>
       api.assistantSwitch(organisationId).then(
         (now) => {
-          if (current) setOff(!now.on);
+          if (current) setOff(!now.on || now.notOfferedIn != null);
         },
         () => undefined,
       );
@@ -224,7 +224,7 @@ function AssistantButton({
         </span>
         <button type="button" className="ap-button" disabled aria-describedby={lineId}>
           <AssistantMark />
-          {t('assistant.title')}
+          <span className="ap-button-word">{t('assistant.title')}</span>
         </button>
       </span>
     );
@@ -239,7 +239,7 @@ function AssistantButton({
       onClick={() => setOpen(!open)}
     >
       <AssistantMark />
-      {t('assistant.title')}
+      <span className="ap-button-word">{t('assistant.title')}</span>
     </button>
   );
 }
