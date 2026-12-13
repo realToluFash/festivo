@@ -9,13 +9,7 @@ import {
 import { categoryUnpriced, numberFormat, quoteUnpriced, rowLine } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
-import { budgetWords, wholeMoney } from './budgetArea.ts';
-
-export interface Pair {
-  label: string;
-  figure: string;
-  sub: string;
-}
+import { type Pair, budgetWords, wholeMoney } from './budgetArea.ts';
 
 export type Fact = { words: string; notKnown?: boolean };
 

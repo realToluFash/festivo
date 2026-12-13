@@ -13,9 +13,9 @@ import { Glyph } from '../../../components/Glyph.tsx';
 import { CardStep, OnCard, Says, TextAction } from '../../../components/SettingsParts.tsx';
 import { dateLocale } from '../../../i18n/index.ts';
 import { useAnsweredAgain } from '../../../tabKept.ts';
-import { type Pair } from './againstPlan.ts';
 import { Loading } from './BudgetArea.tsx';
 import { wholeMoney } from './budgetArea.ts';
+import { Pairs } from './BudgetParts.tsx';
 import { CoverCard } from './QuoteParts.tsx';
 import { budgetPath } from './quotesArea.ts';
 import { type CostRow, type CostsTable, costsCard } from './reportsCosts.ts';
@@ -149,7 +149,7 @@ export function ReportsCosts({ event }: { event: OrganisationEvent }) {
           )}
           <p className="bt-figure">{card.range.figure}</p>
           <OnCard>{card.range.line}</OnCard>
-          <CardPairs pairs={card.range.pairs} />
+          <Pairs pairs={card.range.pairs} />
         </CoverCard>
       </div>
       {card.table != null && (
@@ -157,20 +157,6 @@ export function ReportsCosts({ event }: { event: OrganisationEvent }) {
       )}
       {open}
     </section>
-  );
-}
-
-function CardPairs({ pairs }: { pairs: readonly Pair[] }) {
-  return (
-    <dl className="bt-pairs">
-      {pairs.map((one) => (
-        <div key={one.label} className="bt-pair">
-          <dt>{one.label}</dt>
-          <dd className="bt-pair-figure">{one.figure}</dd>
-          <dd className="bt-pair-sub">{one.sub}</dd>
-        </div>
-      ))}
-    </dl>
   );
 }
 

@@ -31,7 +31,6 @@ import {
   type AcrossRow,
   type CategoryRow,
   type Fact,
-  type Pair,
   type QuoteRow,
   acrossRows,
   afterPairs,
@@ -40,6 +39,7 @@ import {
   printedLine,
 } from './againstPlan.ts';
 import { CostEnd, Loading, NotLive } from './BudgetArea.tsx';
+import { Pairs } from './BudgetParts.tsx';
 import { BudgetWithheld } from './BudgetWithheld.tsx';
 import { wholeMoney } from './budgetArea.ts';
 import { Amount, Block, BudgetRow, CoverCard, Rows } from './QuoteParts.tsx';
@@ -307,20 +307,6 @@ function OnPaper({ children }: { children: ReactNode }) {
       {children}
     </div>,
     document.body,
-  );
-}
-
-function Pairs({ pairs }: { pairs: readonly Pair[] }) {
-  return (
-    <dl className="bt-pairs">
-      {pairs.map((one) => (
-        <div key={one.label} className="bt-pair">
-          <dt>{one.label}</dt>
-          <dd className="bt-pair-figure">{one.figure}</dd>
-          {one.sub !== '' && <dd className="bt-pair-sub">{one.sub}</dd>}
-        </div>
-      ))}
-    </dl>
   );
 }
 

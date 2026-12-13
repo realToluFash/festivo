@@ -2,8 +2,8 @@ import { type AgainstPlan, type EventBudget } from '@soirely/api-client';
 import { categoryUnpriced, quoteUnpriced } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
-import { type Pair, afterPairs } from './againstPlan.ts';
-import { cardFigure, wholeMoney } from './budgetArea.ts';
+import { afterPairs } from './againstPlan.ts';
+import { type Pair, cardFigure, perHeadPairs } from './budgetArea.ts';
 import { againstPlanPath, vendorPagePath } from './quotesArea.ts';
 
 /** One row of What it costs, each figure as Budget returned it: a missing one is never drawn as 0. */
@@ -43,11 +43,6 @@ export function costsCard(
 ): CostsCard | null {
   if (budget.lines.length === 0) return null;
 
-  const money = (amount: string) => wholeMoney(amount, budget.currency, locale);
-  const perHead = (label: string, figure: EventBudget['perHead']['confirmed']): Pair =>
-    figure.amount == null
-      ? { label, figure: t('budget.noFigure'), sub: t('budget.nobodyYes') }
-      : { label, figure: money(figure.amount), sub: t('budget.coming', { count: figure.heads }) };
   const shown = cardFigure(t, budget, locale);
 
   return {
@@ -55,10 +50,7 @@ export function costsCard(
       figure: shown.figure,
       line: shown.line,
       notPriced: budget.notPriced,
-      pairs: [
-        perHead(t('budget.perHeadSettled'), budget.perHead.confirmed),
-        perHead(t('budget.perHeadIfAll'), budget.perHead.potential),
-      ],
+      pairs: perHeadPairs(t, budget, locale),
     },
     after:
       plan.entitled && plan.after != null
