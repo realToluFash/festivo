@@ -712,6 +712,7 @@
 
 .mg-to-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--spaceMd);
 }
@@ -726,6 +727,69 @@
 
 .mg-to-at {
   position: relative;
+}
+
+/* sc-162660: where the To row cannot hold everything at full width it gives way in this order: Assistant shows its sparkle alone, then the pill's words wrap inside the pill. The bell keeps the row's end. */
+.mg-to-row > .mg-to-at {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.mg-to-row .mg-to-chip {
+  max-width: 100%;
+  height: auto;
+  min-height: var(--sizeHit);
+  padding-block: 10px;
+  line-height: 1.3;
+  white-space: normal;
+  text-align: start;
+}
+
+.mg-to-chip > svg {
+  flex: none;
+}
+
+.mg-to-row > .ap-top,
+.mg-to-row .ap-button-row {
+  display: contents;
+}
+
+/* Unavailable: its line takes a line of its own under the row, ending under Assistant and the bell. */
+.mg-to-row .ap-button-line {
+  flex-basis: 100%;
+  order: 1;
+  text-align: end;
+}
+
+.mg-to-row.is-tight:not(.is-measuring) .ap-button {
+  position: relative;
+  justify-content: center;
+  width: var(--sizeHit);
+  padding: 0;
+  overflow: hidden;
+}
+
+.mg-to-row.is-tight:not(.is-measuring) .ap-button-word {
+  position: absolute;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.mg-to-row.is-measuring {
+  flex-wrap: nowrap;
+}
+
+.mg-to-row.is-measuring > .mg-to-at {
+  flex: none;
+}
+
+.mg-to-row.is-measuring .mg-to-chip {
+  max-width: none;
+  white-space: nowrap;
+}
+
+.mg-to-row.is-measuring .ap-button-line {
+  display: none;
 }
 
 .mg-compose-body {
