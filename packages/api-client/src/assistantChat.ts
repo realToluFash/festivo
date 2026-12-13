@@ -219,6 +219,7 @@ export async function readAssistantStream(
 ): Promise<AssistantAnswer> {
   let written = '';
   let lookedAt: unknown = [];
+  let toolCall: unknown = null;
   for await (const event of eventsOf(body)) {
     if (event.name === 'text' && typeof event.data.text === 'string') {
       const { text, references } = event.data;
@@ -227,13 +228,15 @@ export async function readAssistantStream(
         text,
         (typeof references === 'object' && references != null ? guestsOf(references) : null) ?? {},
       );
+    } else if (event.name === 'proposal') {
+      toolCall = event.data.toolCall;
     } else if (event.name === 'looked_at') {
       lookedAt = event.data.lookedAt;
     } else if (event.name === 'error') {
       throw failed(event.data);
     } else if (event.name === 'done') {
       const answer = asAssistantAnswer({
-        data: { ...event.data, text: event.data.text ?? written, lookedAt },
+        data: { ...event.data, text: event.data.text ?? written, lookedAt, toolCall },
       });
       if (answer == null) {
         throw new Error(
