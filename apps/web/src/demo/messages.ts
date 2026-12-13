@@ -3944,16 +3944,25 @@ export function outReach(
   };
 }
 
-export function outLine(out: Out, groups: readonly Group[]): string {
+/** A sending or sent row names its audience (the conversation's first message), who sent it and how, then its status (pm, 13 Dec, on sc-144027). */
+export function outLine(out: Out, groups: readonly Group[], to: Audience = out.to): string {
   const reach = outReach(out, groups);
+  const channels = out.change?.channels ?? CHANNELS.filter((channel) => out.ticks[channel]);
+  const about = (status: string) =>
+    [
+      toLine(to, groups),
+      READER,
+      ...(channels.length === 0 ? [] : [listed(channels.map(channelWord))]),
+      status,
+    ].join(' · ');
 
   switch (out.stage) {
     case 'countdown':
       return filled(MW.sendingIn, { count: out.left });
     case 'sending':
-      return filled(MW.reachedSoFar, { count: reach.soFar, total: reach.count });
+      return about(filled(MW.reachedSoFar, { count: reach.soFar, total: reach.count }));
     case 'sent':
-      return filled(MW.reached, { count: reach.reached, total: reach.count });
+      return about(filled(MW.reached, { count: reach.reached, total: reach.count }));
     default:
       return MW.nothingWasSent;
   }
@@ -4073,7 +4082,7 @@ export function rowOf(inbox: Inbox, id: ConvoId, groups: readonly Group[]): Row 
       id,
       PARKING.subject,
       last != null && busy(last)
-        ? outLine(last, groups)
+        ? outLine(last, groups, { kind: 'all' })
         : `${MW.toAll} · ${many('didntGetIt', inbox.unreached.length)}`,
       last == null ? PARKING.row : last.at,
       inbox.unreached.length === 0
@@ -4093,7 +4102,7 @@ export function rowOf(inbox: Inbox, id: ConvoId, groups: readonly Group[]): Row 
       id,
       MW.invitation,
       last != null && busy(last)
-        ? outLine(last, groups)
+        ? outLine(last, groups, { kind: 'all' })
         : `${MW.toAll} · ${filled(MW.reached, { count: INVITE_REACH.reached, total: INVITE_REACH.of })}`,
       last == null ? INVITE.row : last.at,
       null,
@@ -4135,8 +4144,8 @@ function threadRow(inbox: Inbox, id: ConvoId, groups: readonly Group[]): Row {
 
   const line =
     outs.length > 1 && busy(last)
-      ? `${MW.followUp} · ${outLine(last, groups)}`
-      : outLine(last, groups);
+      ? `${MW.followUp} · ${outLine(last, groups, first.to)}`
+      : outLine(last, groups, first.to);
 
   return manyRow(
     id,

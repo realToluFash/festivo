@@ -314,7 +314,7 @@ describe('Messaging B · Conversations, the rules (sc-31371)', () => {
     ).toBe('Bring a coat.');
     expect(rowsInOrder(sectionsOf(seedOf('followUp'), GROUPS))[0]).toMatchObject({
       title: 'Parking and the dress code',
-      line: 'Follow-up · Reached 20 of 96 so far',
+      line: 'Follow-up · To Guests who… Is coming · Folake Adeyemi · Email and SMS · Reached 20 of 96 so far',
       when: '10:05',
     });
 
