@@ -862,6 +862,8 @@ function Plan({
   const [keyboard, setKeyboard] = useState(false);
   const [heard, setHeard] = useState('');
   const unsaved = useRef<UnsavedStep | null>(null);
+  const queued = useRef<Record<string, Placement>>({});
+  const sentFor = useRef<Set<string> | null>(null);
   const [histShown, setHistShown] = useState<{ of: string | null; h: History }>({
     of: null,
     h: NO_HISTORY,
@@ -1471,14 +1473,21 @@ function Plan({
     refusal?: (error: ApiError) => string | null,
   ): Promise<{ answer: A } | { refused: string | null }> => {
     try {
-      const answer = await change();
+      sentFor.current = new Set();
+      const sent = change();
+      const read = [...sentFor.current];
+
+      sentFor.current = null;
+      const answer = await sent;
       const now = seatingOf(answer);
 
       newest.current = now.plan;
       onSeating(now);
+      setHist(saw(histNow(), read, now.plan));
       setNotice(null);
       return { answer };
     } catch (error) {
+      sentFor.current = null;
       if (error instanceof ApiError && error.status === 412) {
         const name = error.problem.changedBy;
 
@@ -1546,15 +1555,19 @@ function Plan({
     T extends SeatingPlan | SeatingSection | SeatingTable | SeatingRow | SingleSeat | RoomFeature,
   >(
     item: T,
-  ) =>
-    [
-      ...(newest.current == null ? [] : [newest.current]),
-      ...(newest.current?.sections ?? []),
-      ...(newest.current?.tables ?? []),
-      ...(newest.current?.rows ?? []),
-      ...(newest.current?.singleSeats ?? []),
-      ...(newest.current?.features ?? []),
-    ].find((one): one is T => one.id === item.id) ?? item;
+  ) => {
+    sentFor.current?.add(item.id);
+    return (
+      [
+        ...(newest.current == null ? [] : [newest.current]),
+        ...(newest.current?.sections ?? []),
+        ...(newest.current?.tables ?? []),
+        ...(newest.current?.rows ?? []),
+        ...(newest.current?.singleSeats ?? []),
+        ...(newest.current?.features ?? []),
+      ].find((one): one is T => one.id === item.id) ?? item
+    );
+  };
 
   const nameById = (id: string): string => {
     const item = itemOf(id, newest.current);
@@ -1577,13 +1590,15 @@ function Plan({
   const lengths = (cm: number, display: 'short' | 'long' = 'short') =>
     lengthWords(t, locale, cm, system, { display });
 
-  const settle = (items: Placement[]) =>
+  const settle = (items: Placement[]) => {
+    for (const item of items) if (queued.current[item.id] === item) delete queued.current[item.id];
     setPlacements((was) => {
       const next = { ...was };
 
       for (const item of items) if (next[item.id] === item) delete next[item.id];
       return next;
     });
+  };
 
   const baseOf = (item: Placement): number => {
     let version = item.version;
@@ -1697,10 +1712,14 @@ function Plan({
     tool = false,
     onSaved?: () => void,
     ofUndo = undoing.current,
-    step: RoomStep | null = placeStep(newest.current, items, nameById),
+    given: RoomStep | null | undefined = undefined,
     token = stepToken(),
   ) => {
     if (items.length === 0) return queue.current;
+    const onScreen = newest.current == null ? null : withPlacements(newest.current, queued.current);
+    const step = given === undefined ? placeStep(onScreen, items, nameById) : given;
+
+    for (const item of items) queued.current[item.id] = item;
     setPlacements((was) => ({ ...was, ...Object.fromEntries(items.map((one) => [one.id, one])) }));
     unsaved.current = null;
     setSave('saving');
