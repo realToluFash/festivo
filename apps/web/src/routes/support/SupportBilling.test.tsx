@@ -752,7 +752,7 @@ describe('Refunds in the support console (sc-147456)', () => {
       ),
     ).toBeTruthy();
     expect(sent).toEqual([
-      { how: 'part', amount: '60', reason: 'Charged twice on 14 Oct, ticket 4262' },
+      { how: 'part', amount: '60.00', reason: 'Charged twice on 14 Oct, ticket 4262' },
     ]);
     expect(screen.queryByRole('dialog')).toBeNull();
     await waitFor(() =>
