@@ -240,6 +240,18 @@ describe('Every other button’s sending words heard once (sc-166076)', () => {
     );
   });
 
+  it('Kitchen sheet keeps its name while it shows Downloading', () => {
+    const pill = source('MenuPicksParts.tsx');
+
+    expect(sendingWordsCalls(pill)).toEqual([
+      "downloading ? t('menuPicks.downloading') : undefined",
+    ]);
+    expect(pill.match(NAMED)).toHaveLength(1);
+    expect(pill.match(SHOWN)).toHaveLength(1);
+    expect(pill).toContain("const label = t('menuPicks.kitchenSheet');");
+    expect(pill).not.toMatch(/label = downloading \?/u);
+  });
+
   it('Who’s here keeps Add’s name, its words no longer the label', () => {
     const screen = source('WhosHereScreen.tsx');
 
@@ -270,6 +282,9 @@ describe('Every other button’s sending words heard once (sc-166076)', () => {
       "accessibilityLabel={sendingName(Platform.OS, t('fromContacts.add', { count }), t('fromContacts.adding', { count }))}",
     );
     expect(sendingWordsCalls(erased)).toEqual(["busy ? t('eventDelete.deleting') : undefined"]);
+    expect(squeezed(erased)).toContain(
+      "accessibilityLabel={sendingName(Platform.OS, t('eventDelete.delete'), t('eventDelete.deleting'))}",
+    );
   });
 
   it('Create shows Creating… only while it sends, not once the event is made', () => {

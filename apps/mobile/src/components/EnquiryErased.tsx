@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 
 import type { DeleteAsking } from '../kit/enquiries.ts';
+import { sendingName } from '../kit/readOut.ts';
 import { tokens } from '../theme/tokens.ts';
 import { SheetLayer } from './FormLayers.tsx';
 import { Glyph } from './Glyph.tsx';
@@ -170,9 +171,20 @@ export function DeleteSheet({
             dismiss={keep}
             confirm={
               busy ? (
-                <View style={[styles.busy, phone && styles.busyFull]} testID="enquiry.delete.busy">
+                <View
+                  style={[styles.busy, phone && styles.busyFull]}
+                  accessible
+                  accessibilityRole="button"
+                  accessibilityState={{ busy: true, disabled: true }}
+                  accessibilityLabel={sendingName(
+                    Platform.OS,
+                    t('eventDelete.delete'),
+                    t('eventDelete.deleting'),
+                  )}
+                  testID="enquiry.delete.busy"
+                >
                   <TurningMark side={14} />
-                  <Text size={16} weight="semibold" style={styles.secondary}>
+                  <Text size={16} weight="semibold" accessible={false} style={styles.secondary}>
                     {t('eventDelete.deleting')}
                   </Text>
                 </View>
