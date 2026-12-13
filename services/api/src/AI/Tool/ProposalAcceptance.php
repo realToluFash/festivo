@@ -26,6 +26,8 @@ final readonly class ProposalAcceptance
 {
     public const string HEADER = 'Assistant-Call-Id';
 
+    public const string PROPOSED_AT = '_assistant_proposed_at';
+
     public function __construct(
         private ProposedCalls $proposedCalls,
         private EventDirectoryInterface $eventDirectory,
@@ -60,6 +62,7 @@ final readonly class ProposalAcceptance
 
         $accepted ??= throw new ApiException(ErrorCode::BadRequest, 'assistant.call_unknown', parameters: ['{callId}' => $callId]);
         $request->attributes->set(Auditor::PROPOSED_IN, $accepted->interactionId);
+        $request->attributes->set(self::PROPOSED_AT, $accepted->proposedAt);
     }
 
     /** @return array{?Uuid, ?Uuid} the organisation and event the route's access resolved */
