@@ -136,12 +136,12 @@ final class AssistantScheduleResourceTest extends ApiTestCase
         yield 'en, none' => ['en', 0, 'no schedule items'];
         yield 'en, one' => ['en', 1, '1 schedule item'];
         yield 'en, many' => ['en', 1200, '1,200 schedule items'];
-        yield 'fr, none' => ['fr', 0, 'no schedule items'];
-        yield 'fr, one' => ['fr', 1, '1 schedule item'];
-        yield 'fr, many' => ['fr', 1200, "1\u{202F}200 schedule items"];
+        yield 'fr, none' => ['fr', 0, 'aucun élément du programme'];
+        yield 'fr, one' => ['fr', 1, '1 élément du programme'];
+        yield 'fr, many' => ['fr', 1200, "1\u{202F}200 éléments du programme"];
     }
 
-    /** fr reads the English until [l10n] words it; its number is grouped as fr groups numbers. */
+    /** The number is grouped as the locale groups numbers. */
     #[Test]
     #[DataProvider('labels')]
     public function lookedAtCountsTheItemsAsTheLocaleGroupsNumbers(string $locale, int $count, string $label): void
