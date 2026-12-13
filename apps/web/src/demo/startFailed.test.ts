@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { EN, PT_LENGTH, offered, openingOf, startLanguage } from './startFailed.ts';
+import { EN, WORDS, offered, openingOf, startLanguage } from './startFailed.ts';
 
 const open = (path: string, search = '', chosen: string | null = null, browser: string[] = []) =>
   startLanguage({ path, search, chosen, browser });
@@ -42,16 +42,20 @@ describe('the states the board draws', () => {
 
   it('holds Try again busy, with focus where the press left it', () => {
     expect(openingOf('trying')).toMatchObject({ trying: true, focused: true });
-    expect(openingOf('pt-trying')).toMatchObject({ trying: true, words: PT_LENGTH, lang: 'pt' });
+    expect(openingOf('es-trying')).toMatchObject({ trying: true, words: WORDS.es, lang: 'es' });
   });
 
-  it('draws the length check in Portuguese, longer than the English line', () => {
-    expect(PT_LENGTH.line.length).toBeGreaterThan(EN.line.length);
-    expect(openingOf('pt').lang).toBe('pt');
+  it('has a state for each language, Spanish the longest line', () => {
+    for (const lang of ['es', 'fr', 'pt'] as const) {
+      expect(openingOf(lang)).toMatchObject({ words: WORDS[lang], lang });
+    }
+
+    const longest = Object.values(WORDS).reduce((a, b) => (b.line.length > a.line.length ? b : a));
+    expect(longest).toBe(WORDS.es);
   });
 
   it('writes no em dash', () => {
-    for (const words of [EN, PT_LENGTH]) {
+    for (const words of Object.values(WORDS)) {
       expect(Object.values(words).join(' ')).not.toContain('—');
     }
   });

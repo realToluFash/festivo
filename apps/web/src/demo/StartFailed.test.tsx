@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
-import { EN, PT_LENGTH, TRY_MS } from './startFailed.ts';
+import { EN, TRY_MS, WORDS, openingOf } from './startFailed.ts';
 
 const tested = config();
 
@@ -20,7 +20,7 @@ async function open(state: string) {
     initialEntries: [`/demo/start-failed?state=${state}`],
   });
   render(<RouterProvider router={router} />);
-  await screen.findByText(state.startsWith('pt') ? PT_LENGTH.line : EN.line);
+  await screen.findByText(openingOf(state).words.line);
 
   return router;
 }
@@ -95,11 +95,18 @@ describe('the web’s start-up failure in the design demo (sc-162066)', () => {
     expect(router.state.location.pathname).toBe('/demo/privacy');
   });
 
-  it('draws the longest language with the page in it', async () => {
-    await open('pt');
+  it('draws Spanish, the longest line, with the page in it', async () => {
+    await open('es');
 
-    expect(document.querySelector('.stf')?.getAttribute('lang')).toBe('pt');
-    expect(pill().textContent).toBe(PT_LENGTH.tryAgain);
+    expect(document.querySelector('.stf')?.getAttribute('lang')).toBe('es');
+    expect(pill().textContent).toBe(WORDS.es.tryAgain);
+  });
+
+  it('says Trying again in the page’s language', async () => {
+    await open('es-trying');
+
+    expect(pill().textContent).toBe(WORDS.es.trying);
+    expect(status().textContent).toBe(WORDS.es.trying);
   });
 
   it('wears Garden, the palette this browser last showed, light as everywhere', async () => {
