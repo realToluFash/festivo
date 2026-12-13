@@ -3088,13 +3088,13 @@ export interface Inbox {
 
 export const TICKS: Ticks = { email: true, sms: true, whatsApp: false };
 
-/** The channels a conversation's message went on: its first send's, or Parking's sample. */
+/** The channels a conversation's message went on: a sample's own, never its follow-up's, or the first send's. */
 export function wentOnOf(inbox: Inbox, thread: ConvoId): Ticks {
   if (thread === 'receipts') return RECEIPTS.ticks;
-  const first = outsIn(inbox, thread)[0];
-  if (first != null) return first.ticks;
+  if (thread === 'parking' && inbox.reasons === true) return EMAIL_ONLY;
+  if (isFixedThread(thread)) return TICKS;
 
-  return thread === 'parking' && inbox.reasons === true ? EMAIL_ONLY : TICKS;
+  return outsIn(inbox, thread)[0]?.ticks ?? TICKS;
 }
 
 /** Pressing Resend opens on the message's own channels, or Email when it went on none (pm, 13 Dec, on ux's #167374). */

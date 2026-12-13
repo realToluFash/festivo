@@ -16,6 +16,7 @@ import {
   textedPerson,
   trySmsOf,
   trySmsOffered,
+  wentOnOf,
   whoOf,
 } from './messages.ts';
 import { GROUPS } from './messagesTo.ts';
@@ -230,6 +231,21 @@ describe('Who it reached, every reason and Try SMS instead (sc-3966)', () => {
     expect(
       resendTicksOf({ ...sent, outs: sent.outs.map((out) => ({ ...out, ticks: none })) }, 'new'),
     ).toEqual(emailOnly);
+  });
+
+  it('keeps a sample’s own channels after a follow-up on other channels', () => {
+    const emailOnly = { email: true, sms: false, whatsApp: false };
+    const follow = seedOf('followUp').outs[1];
+    if (follow == null) throw new Error('followUp has no follow-up');
+    const after = (inbox: Inbox, ticks: typeof TICKS): Inbox => ({
+      ...inbox,
+      outs: [{ ...follow, thread: 'parking', ticks }],
+    });
+
+    expect(wentOnOf(after(seedOf('reasons'), TICKS), 'parking')).toEqual(emailOnly);
+    expect(resendTicksOf(after(seedOf('reasons'), TICKS), 'parking')).toEqual(emailOnly);
+    expect(wentOnOf(after(seedOf('reached'), emailOnly), 'parking')).toEqual(TICKS);
+    expect(resendTicksOf(after(seedOf('reached'), emailOnly), 'parking')).toEqual(TICKS);
   });
 
   it('words the Not confirmed line for one guest as the AC does', () => {
