@@ -118,7 +118,10 @@ final readonly class GuestMessagesController
         $event = $this->event($eventId);
         $message = $this->guestMessageRepository->findOneOn($event, $messageId) ?? throw ApiException::notFound('access.not_found');
 
-        return new JsonResponse(['message' => $this->guestMessageSerialiser->details($message, $this->managesGuests($event))]);
+        return new JsonResponse(['message' => [
+            ...$this->guestMessageSerialiser->details($message, $this->managesGuests($event)),
+            'textable' => $this->holds($event, Permission::MessagesManage) ? $this->notReached->textable($message) : [],
+        ]]);
     }
 
     /** Mark as told in person (sc-3966): it records something on the message, so it needs messages.manage, and it sends nothing, so it works on an event that can't send. */
@@ -532,7 +535,12 @@ final readonly class GuestMessagesController
 
     private function managesGuests(Event $event): bool
     {
-        return $this->membershipDirectory->grantsOnEvent($this->user(), $event->getOrganisation()->getId(), $event->getId())?->holds(Permission::GuestsManage) ?? false;
+        return $this->holds($event, Permission::GuestsManage);
+    }
+
+    private function holds(Event $event, Permission $permission): bool
+    {
+        return $this->membershipDirectory->grantsOnEvent($this->user(), $event->getOrganisation()->getId(), $event->getId())?->holds($permission) ?? false;
     }
 
     private function guestOn(Event $event, string $guestId): Guest

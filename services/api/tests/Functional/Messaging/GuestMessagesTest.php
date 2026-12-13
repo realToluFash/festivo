@@ -988,6 +988,7 @@ final class GuestMessagesTest extends ApiTestCase
         $this->work();
         self::service(MailWebhook::class)->receive(['RecordType' => 'Bounce', 'Type' => 'HardBounce', 'Email' => 'emeka@example.test', 'Metadata' => ['delivery' => $this->deliveryOf($id)]]);
         $before = $this->creditsFree();
+        self::assertSame([$emeka], $this->shown($id)['textable'], 'Offered Try SMS instead beside the bounced email.');
 
         $check = $this->as($this->owner, 'POST', $this->messages() . '/' . $id . '/try-sms/' . $emeka . '/check');
         self::assertSame([200, 1, 0], [$this->statusCode(), $check['toldByTexts'], $check['toldByEmail']], Json\encode($check));
@@ -996,6 +997,7 @@ final class GuestMessagesTest extends ApiTestCase
         $this->work();
 
         self::assertSame([['Emeka Nwosu', 'bounced', null], ['Emeka Nwosu', 'sent', null]], $this->states($id));
+        self::assertSame([], $this->shown($id)['textable'], 'Texted once for this message, so not offered again.');
         self::assertSame(Type\shape(['used' => Type\int()], true)->coerce($check['credits'])['used'], $before - $this->creditsFree());
         $recovered = self::service(Connection::class)->fetchAllAssociative(
             <<<'SQL'
@@ -1018,8 +1020,26 @@ final class GuestMessagesTest extends ApiTestCase
         $this->changeMobile($emeka, '+2348031234567');
         $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Hello'])['id']);
 
+        self::assertSame([], $this->shown($id)['textable']);
         $this->as($this->owner, 'POST', $this->messages() . '/' . $id . '/try-sms/' . $emeka . '/check');
         self::assertSame(409, $this->statusCode());
+    }
+
+    #[Test]
+    public function trySmsInsteadIsOfferedOnlyToANumberThatTakesTextsAndOnlyToThoseWhoManageMessages(): void
+    {
+        $emeka = $this->add('Emeka Nwosu', 'emeka@example.test');
+        $this->changeMobile($emeka, '+2348031234567');
+        $this->add('Tomás Ferreira', 'tomas@example.test');
+        $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Hello'])['id']);
+        $this->work();
+        foreach (['emeka@example.test', 'tomas@example.test'] as $email) {
+            self::service(MailWebhook::class)->receive(['RecordType' => 'Bounce', 'Type' => 'HardBounce', 'Email' => $email, 'Metadata' => ['delivery' => $this->deliveryOf($id, $email)]]);
+        }
+
+        self::assertSame([$emeka], $this->shown($id)['textable'], 'Tomás has no mobile number.');
+        $viewer = $this->member('viewer@ire.events', EventRole::CanView);
+        self::assertSame([], Type\shape(['message' => Type\shape(['textable' => Type\mixed()], true)], true)->coerce($this->as($viewer, 'GET', $this->messages() . '/' . $id))['message']['textable']);
     }
 
     #[Test]
@@ -1601,9 +1621,11 @@ final class GuestMessagesTest extends ApiTestCase
         return Type\int()->coerce(self::service(Connection::class)->fetchOne('SELECT attempts FROM notification_deliveries WHERE source_id = :id', ['id' => $messageId]));
     }
 
-    private function deliveryOf(string $messageId): string
+    private function deliveryOf(string $messageId, ?string $to = null): string
     {
-        return Type\string()->coerce(self::service(Connection::class)->fetchOne('SELECT id FROM notification_deliveries WHERE source_id = :id', ['id' => $messageId]));
+        return Type\string()->coerce(null === $to
+            ? self::service(Connection::class)->fetchOne('SELECT id FROM notification_deliveries WHERE source_id = :id', ['id' => $messageId])
+            : self::service(Connection::class)->fetchOne('SELECT id FROM notification_deliveries WHERE source_id = :id AND address = :to', ['id' => $messageId, 'to' => $to]));
     }
 
     /** Hands the message over, then the mail provider reports Emeka's email delivered. */

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Messaging\GuestMessages;
 
+use App\Domain\Messaging\Model\PlannedDelivery;
 use App\Entity\GuestMessage;
 use App\Enum\DeliveryNotSentReason;
 use App\Enum\GuestChannel;
@@ -17,6 +18,7 @@ use Psl\Iter;
 use Psl\Type;
 use Psl\Vec;
 use Psr\Clock\ClockInterface;
+use Symfony\Component\Uid\Uuid;
 
 /** Who a message has not reached, and which of them a recovery send may go to (sc-3966), grouped as Who it reached groups them: each channel by its latest delivery. */
 final readonly class NotReached
@@ -40,6 +42,7 @@ final readonly class NotReached
         private GuestMessageSerialiser $guestMessageSerialiser,
         private GuestMessageTolds $guestMessageTolds,
         private ClockInterface $clock,
+        private GuestReach $guestReach,
     ) {
     }
 
@@ -73,9 +76,37 @@ final readonly class NotReached
     {
         $guest = $this->groups($message)[$guestId] ?? null;
 
-        if (null === $guest || self::REACHED === $guest['group'] || $guest['texted'] || [] !== Vec\filter($guest['lines'], static fn (string $group): bool => Iter\contains([self::IN_PROGRESS, self::HELD, self::TOO_LATE], $group))) {
+        if (null === $guest || !self::offersText($guest)) {
             throw ApiException::conflict('guest_message.not_resendable');
         }
+    }
+
+    /** @param array{group: string, lines: list<string>, texted: bool} $guest */
+    private static function offersText(array $guest): bool
+    {
+        return self::REACHED !== $guest['group'] && !$guest['texted'] && [] === Vec\filter($guest['lines'], static fn (string $group): bool => Iter\contains([self::IN_PROGRESS, self::HELD, self::TOO_LATE], $group));
+    }
+
+    /**
+     * The guests Try SMS instead is offered to: as assertTextable has them, with a mobile number that has not stopped texts (sc-3946).
+     *
+     * @return list<string>
+     */
+    public function textable(GuestMessage $message): array
+    {
+        $candidates = Vec\keys(Dict\filter($this->groups($message), self::offersText(...)));
+
+        if ([] === $candidates) {
+            return [];
+        }
+
+        $event = $message->getEvent();
+        $texts = $this->guestReach->texts($event, $this->guestReach->deliveries($event->getOrganisation()->getId(), Vec\map($candidates, Uuid::fromString(...))));
+
+        return Vec\map(
+            Vec\filter($texts, static fn (PlannedDelivery $text): bool => null === $text->notSent && null !== $text->address),
+            static fn (PlannedDelivery $text): string => $text->recipientId->toRfc4122(),
+        );
     }
 
     /** @return array<string, array{group: string, lines: list<string>, texted: bool}> each guest of the message, by id */
