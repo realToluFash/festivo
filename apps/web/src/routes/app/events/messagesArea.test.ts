@@ -1,4 +1,8 @@
-import type { GuestMessageDetails, GuestMessageRow } from '@soirely/api-client';
+import type {
+  GuestMessageDetails,
+  GuestMessageRow,
+  GuestMessageSummary,
+} from '@soirely/api-client';
 import { describe, expect, it } from 'vitest';
 
 import { firstRefused, refusalsOf, withCounting } from './messagesArea.ts';
@@ -32,7 +36,7 @@ describe('refusalsOf', () => {
 });
 
 describe('withCounting (qa2 #166521 on sc-134137)', () => {
-  const summary = {
+  const summary: Omit<GuestMessageSummary, 'id' | 'follows'> = {
     subject: null,
     firstLine: 'Doors at six',
     audience: 'all',
@@ -56,7 +60,7 @@ describe('withCounting (qa2 #166521 on sc-134137)', () => {
     endedAt: null,
     version: 1,
     kind: 'message',
-  } as const;
+  };
   const first: GuestMessageRow = {
     ...summary,
     id: 'first',
