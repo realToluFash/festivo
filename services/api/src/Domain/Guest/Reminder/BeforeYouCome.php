@@ -234,7 +234,7 @@ final readonly class BeforeYouCome implements NotificationTypeInterface, GuestCh
 
         $words = [
             'event' => $event->getName(),
-            'date' => $this->day($event, $locale, 'EEEEdMMMMy'),
+            'date' => $this->day($event, $locale, 'EEEEMMMd'),
             'time' => $this->time($event, $locale),
             'venue' => $event->getVenueName() ?? '',
         ];
@@ -354,7 +354,7 @@ final readonly class BeforeYouCome implements NotificationTypeInterface, GuestCh
             'hosts' => PlainPunctuation::of($this->hosts($event, $locale)),
             'event' => PlainPunctuation::of($event->getName()),
             'date' => $this->day($event, $locale, 'yMMMMd'),
-            'time' => $this->time($event, $locale),
+            'time' => PlainPunctuation::of($this->time($event, $locale)),
             'venue' => PlainPunctuation::of($event->getVenueName() ?? ''),
             'link' => $link,
         ], $locale);
@@ -434,11 +434,13 @@ final readonly class BeforeYouCome implements NotificationTypeInterface, GuestCh
         return $formatter?->format($at) ?: $at->format('j F Y');
     }
 
+    /** 24-hour in every language, as every other guest message has it. */
     private function time(Event $event, string $locale): string
     {
-        $formatter = IntlDateFormatter::create($locale, IntlDateFormatter::NONE, IntlDateFormatter::SHORT, new DateTimeZone($event->getTimeZone()));
+        $pattern = IntlDatePatternGenerator::create($locale)?->getBestPattern('Hm') ?: 'HH:mm';
+        $formatter = IntlDateFormatter::create($locale, IntlDateFormatter::NONE, IntlDateFormatter::NONE, new DateTimeZone($event->getTimeZone()), null, $pattern);
 
-        return $formatter?->format($event->getStartsAt()) ?: $event->getStartsAt()->format('H:i');
+        return $formatter?->format($event->getStartsAt()) ?: $event->getStartsAt()->setTimezone(new DateTimeZone($event->getTimeZone()))->format('H:i');
     }
 
     private function labelled(string $label, string $url, string $locale): string

@@ -136,9 +136,9 @@ final class BeforeYouComeTest extends ApiTestCase
         self::assertSame(['ada@example.test'], $this->emailed());
         self::assertSame([], $this->texted());
         $email = $this->emailTo('ada@example.test');
-        self::assertSame("Amara and Tobi's wedding on Saturday, December 19, 2026: before you come", $email->subject);
+        self::assertSame("Amara and Tobi's wedding on Saturday, Dec 19: before you come", $email->subject);
         self::assertStringContainsString('Dear Ada Obi,', $email->body);
-        self::assertStringContainsString("Saturday, December 19, 2026 at 4:00\u{202F}PM", $email->body);
+        self::assertStringContainsString('Saturday, Dec 19 at 16:00', $email->body);
         self::assertStringContainsString("Where\nThe Grand Ballroom", $email->body);
         self::assertStringContainsString('Show my check-in code: https://app.soirely.test/i/' . $this->token($ada), $email->body);
         self::assertStringContainsString('My page: https://app.soirely.test/i/' . $this->token($ada), $email->body);
@@ -168,9 +168,10 @@ final class BeforeYouComeTest extends ApiTestCase
 
         self::assertSame(['+447700900001', '+447700900004'], $this->texted());
         self::assertStringStartsWith(
-            "Funmi Adeyemi: Amara and Tobi's wedding is on December 19, 2026, 4:00\u{202F}PM at The Grand Ballroom. Your details and check-in code: https://app.soirely.test/i/" . $this->token($ada),
+            "Funmi Adeyemi: Amara and Tobi's wedding is on December 19, 2026, 16:00 at The Grand Ballroom. Your details and check-in code: https://app.soirely.test/i/" . $this->token($ada),
             $this->textTo('+447700900001'),
         );
+        self::assertFalse(SmsSegmentCounter::count($this->textTo('+447700900001'))->unicode, 'Intl\'s time carries no narrow space into the text');
         self::assertStringContainsString('Amara and Tobi’s wedding', $this->emailTo('ada@example.test')->subject);
     }
 
@@ -192,7 +193,7 @@ final class BeforeYouComeTest extends ApiTestCase
         self::assertCount(1, $sent);
         self::assertSame('+447700900001', $sent[0]['to']);
         self::assertSame(
-            ['soirely_before_you_come', 'en', ['Funmi Adeyemi', 'Amara and Tobi’s wedding', 'December 19, 2026', '4:00 PM', 'The Grand Ballroom'], $this->token($ada)],
+            ['soirely_before_you_come', 'en', ['Funmi Adeyemi', 'Amara and Tobi’s wedding', 'December 19, 2026', '16:00', 'The Grand Ballroom'], $this->token($ada)],
             [$sent[0]['message']->name, $sent[0]['message']->language, $sent[0]['message']->body, $sent[0]['message']->button],
         );
         self::assertSame(['+447700900004'], $this->texted());
@@ -413,10 +414,10 @@ final class BeforeYouComeTest extends ApiTestCase
         self::assertSame(Str\join([
             'Dear Ada Obi,',
             '',
-            "Amara and Tobi's wedding is on Saturday, December 19, 2026. Here is everything you need on the day.",
+            "Amara and Tobi's wedding is on Saturday, Dec 19. Here is everything you need on the day.",
             '',
             'When',
-            "Saturday, December 19, 2026 at 4:00\u{202F}PM",
+            'Saturday, Dec 19 at 16:00',
             '',
             'Where',
             'The Grand Ballroom',
