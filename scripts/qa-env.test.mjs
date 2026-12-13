@@ -369,7 +369,9 @@ describe('the QA .env against compose.yaml', () => {
     const print = scheduler.indexOf("grep -E '^[[:space:]]*[^#[:space:]]' /app/config/crontab;");
     expect(print).toBeGreaterThan(-1);
     expect(print).toBeLessThan(scheduler.indexOf('exec supercronic'));
-    expect(scheduler.replaceAll('${SCHEDULER_DELAY_SECONDS:-0}', '').replaceAll('$$', '')).not.toContain('$');
+    expect(
+      scheduler.replaceAll('${SCHEDULER_DELAY_SECONDS:-0}', '').replaceAll('$$', ''),
+    ).not.toContain('$');
   });
 
   it("starts no two stacks' jobs in the same second, and a stack with no delay reads the file itself", () => {
