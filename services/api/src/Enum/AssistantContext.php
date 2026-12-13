@@ -14,6 +14,7 @@ enum AssistantContext: string
     case Organiser = 'organiser';
     case Overview = 'overview';
     case Seating = 'seating';
+    case Messages = 'messages';
     case Schedule = 'schedule';
 
     public const string DIRECTORY = __DIR__ . '/AssistantContext';
@@ -43,7 +44,7 @@ enum AssistantContext: string
     public function saysWhatItCannotSee(): bool
     {
         return match ($this) {
-            self::Organiser, self::Seating, self::Schedule => false,
+            self::Organiser, self::Seating, self::Messages, self::Schedule => false,
             self::Overview => true,
         };
     }
@@ -71,16 +72,17 @@ enum AssistantContext: string
                 'soirely://events/{eventId}/budget/totals',
             ],
             self::Seating => ['soirely://events/{eventId}', 'soirely://events/{eventId}/seating-plan', 'soirely://events/{eventId}/seating-plan/without-seat'],
+            self::Messages => ['soirely://events/{eventId}'],
             self::Schedule => ['soirely://events/{eventId}', 'soirely://events/{eventId}/schedule'],
         };
     }
 
-    /** Whether guests reach the model in this context with sc-3777's need codes: only where they do a job, such as counts for catering (sc-3984, GDPR Art. 9). Seating sends none of them: its own resource sends the two access codes the room can answer (sc-3993), and Schedule reads no guests at all (sc-3995). */
+    /** Whether guests reach the model in this context with sc-3777's need codes: only where they do a job, such as counts for catering (sc-3984, GDPR Art. 9). Seating sends none of them: its own resource sends the two access codes the room can answer (sc-3993), and Schedule reads no guests at all (sc-3995). A draft needs none, and reads no guest (sc-3994). */
     public function readsNeedCodes(): bool
     {
         return match ($this) {
             self::Organiser, self::Overview => true,
-            self::Seating, self::Schedule => false,
+            self::Seating, self::Messages, self::Schedule => false,
         };
     }
 
@@ -98,6 +100,8 @@ enum AssistantContext: string
             self::Overview => ['primary' => ['claude-haiku-5-5', Effort::Medium], 'fallback' => ['claude-sonnet-5-5', Effort::Low], 'timeoutSeconds' => 20],
             // sc-3987's table, "Decided, 21 Oct".
             self::Seating => ['primary' => ['claude-opus-5-5', Effort::Medium], 'fallback' => ['claude-sonnet-5-5', Effort::High], 'timeoutSeconds' => 90],
+            // sc-3987's table, "Decided, 21 Oct".
+            self::Messages => ['primary' => ['claude-sonnet-5-5', Effort::Medium], 'fallback' => ['claude-opus-5-5', Effort::Low], 'timeoutSeconds' => 30],
             // sc-3987's table, "Decided, 21 Oct": Run of show.
             self::Schedule => ['primary' => ['claude-opus-5-5', Effort::Medium], 'fallback' => ['claude-sonnet-5-5', Effort::High], 'timeoutSeconds' => 60],
         };
@@ -115,6 +119,7 @@ enum AssistantContext: string
             self::Organiser => 'assistant.organiser',
             self::Overview => 'assistant.overview',
             self::Seating => 'assistant.seating',
+            self::Messages => 'assistant.messages',
             self::Schedule => 'assistant.schedule',
         };
     }

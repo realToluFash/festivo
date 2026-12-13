@@ -117,7 +117,7 @@ describe('the assistant in the app’s shell (sc-3982)', () => {
       key: 'Escape',
     });
     expect(panel()).toBeNull();
-    expect(document.activeElement).toBe(button);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Assistant' }));
   });
 
   it('opens from the band above an area in a phone’s window', async () => {

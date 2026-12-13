@@ -3747,6 +3747,24 @@
     "plusUnnamed_one": "{{names}} + {{count, number}}",
     "plusUnnamed_other": "{{names}} + {{count, number}}"
   },
+  "draftAssist": {
+    "reminder": "Draft a reminder to those who haven’t replied",
+    "thanks": "Draft a thank-you after the event",
+    "draftFor": "Draft for",
+    "useIt": "Use it in Messages",
+    "discard": "Discard",
+    "discarded": "Discarded. Nothing was sent.",
+    "useThis": "Use this draft",
+    "keepMine": "Keep mine",
+    "undo": "Undo",
+    "beside": "New message already has your words. Use this draft in their place, or keep yours.",
+    "replaced": "Used in New message: To, Subject and Message replaced.",
+    "putBack": "Your To, Subject and Message are back.",
+    "kept": "Kept yours. The draft is gone, and nothing was sent.",
+    "opened": "In New message. Nothing is sent until you send it.",
+    "leftOut": "Left out:",
+    "incomplete": "it was incomplete"
+  },
   "onboarding": {
     "step": "Step {{step, number}} of 2",
     "back": "Back",

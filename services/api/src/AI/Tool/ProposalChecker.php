@@ -82,6 +82,7 @@ final readonly class ProposalChecker
             ProposalField::Text => \is_string($value),
             ProposalField::Number => \is_int($value),
             ProposalField::Flag => \is_bool($value),
+            ProposalField::Conditions => \is_array($value) && \array_is_list($value) && Iter\all($value, static fn (mixed $condition): bool => \is_array($condition) && \is_string($condition['type'] ?? null)),
         };
     }
 

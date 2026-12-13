@@ -38,6 +38,8 @@ const DRAG_CLOSES = 120;
 const FLICK_CLOSES = 1;
 /** How much of the window the sheet takes: nearly all of a phone, most of an upright tablet. */
 const SHEET_SHARE = { phone: 0.9, tabletPortrait: 0.72 } as const;
+/** Over New message (sc-3994), the sheet stops at half height, so the person's words and the draft both show. */
+const OVER_COMPOSER = 0.5;
 
 /** The keys' height while they are up, so the input and Ask sit directly above them. */
 function useKeysHeight(): number {
@@ -142,7 +144,10 @@ function Sheet({ assistant }: { assistant: EventAssistantShared }) {
 
   const room = windowHeight - keys - insets.top - tokens.spaceSm;
   const height = Math.min(
-    windowHeight * SHEET_SHARE[kind === 'phone' ? 'phone' : 'tabletPortrait'],
+    windowHeight *
+      (assistant.drafts?.composing === true
+        ? OVER_COMPOSER
+        : SHEET_SHARE[kind === 'phone' ? 'phone' : 'tabletPortrait']),
     room,
   );
   const onArea = (area: EventPlace) => close(() => assistant.onArea(area));
