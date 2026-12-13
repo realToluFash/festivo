@@ -186,6 +186,7 @@ export function AddDishPanel({
   onTab,
   onFind,
   onAdd,
+  onSetCost,
   onStartNew,
   onPatch,
   onOnlyEvent,
@@ -203,6 +204,7 @@ export function AddDishPanel({
   onTab: (tab: 'library' | 'new') => void;
   onFind: (q: string) => void;
   onAdd: (libraryId: string) => void;
+  onSetCost: () => void;
   onStartNew: (name: string) => void;
   onPatch: (next: Partial<DishForm>) => void;
   onOnlyEvent: (onlyEvent: boolean) => void;
@@ -286,6 +288,15 @@ export function AddDishPanel({
                 </>
               )}
             </p>
+            {open.costDish != null && (
+              <button
+                type="button"
+                className="gs-pill is-secondary mc-set-cost"
+                onClick={onSetCost}
+              >
+                {CW.setTheCost}
+              </button>
+            )}
             {loading ? (
               <div className="lib-loading" aria-busy="true">
                 {[0, 1, 2].map((one) => (

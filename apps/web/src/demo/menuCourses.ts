@@ -194,6 +194,7 @@ export const CW = {
   addAria: (name: string) => `Add ${name}`,
   onCourse: 'On this course',
   addedTo: (dish: string, course: string) => `${dish} added to ${course}.`,
+  setTheCost: 'Set the cost',
   addedSaved: (dish: string, course: string) =>
     `${dish} added to ${course}. Also saved to the menu library.`,
   onlyEvent: 'Only for this event',
@@ -392,6 +393,14 @@ export function copyOf(dish: LibDish, id?: string, currency: string = EVENT_CURR
       : { variants: copiedVariants(dish.variants, currency, copyId) }),
   };
 }
+
+/** sc-100: a dish that takes variants loses its Cost, and each variant starts blank. */
+export const withoutCost = (dish: EvDish): EvDish => ({
+  ...dish,
+  cost: null,
+  pricedIn: null,
+  filled: false,
+});
 
 /** sc-100: a Last price in the event's currency becomes the copy's Cost; one in another is never converted, and leaves it blank. */
 export function costFromLibrary(
@@ -2801,7 +2810,7 @@ const STATES = {
   costAddLibrary: () =>
     start({
       name: 'Add dish, from a library priced in EUR and GBP',
-      note: 'Add Beef suya skewers and its Cost is filled; add Jollof rice and the line under Added says it was last priced in GBP. Edit dish shows either.',
+      note: 'Add Beef suya skewers and its Cost is filled; add Jollof rice and the line under Added says it was last priced in GBP, with Set the cost, which opens Edit dish on it at Cost per cover. Edit dish shows either.',
       courses: costCourses(),
       library: costLibrary(),
       opened: { kind: 'addDish', courseId: 'k3', tab: 'library' },

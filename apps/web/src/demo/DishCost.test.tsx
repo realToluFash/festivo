@@ -29,6 +29,8 @@ async function menu(state: CoursesStateName, more = '') {
 const panel = (): HTMLElement => screen.getByRole('complementary');
 const said = (): string => document.getElementById('mc-said')?.textContent ?? '';
 const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+const pressLast = (name: string) =>
+  fireEvent.click(screen.getAllByRole('button', { name }).at(-1) as HTMLElement);
 const field = (id: string) => document.getElementById(id) as HTMLInputElement;
 const type = (id: string, value: string) => fireEvent.change(field(id), { target: { value } });
 
@@ -133,8 +135,33 @@ describe('a dish’s cost on the event Menu (sc-100)', () => {
   it('adds a library dish priced in another currency unpriced, and says so', SLOW, async () => {
     await menu('costAddLibrary');
 
+    press(CW.addAria('Beef suya skewers'));
+    expect(within(panel()).queryByRole('button', { name: CW.setTheCost })).toBeNull();
     press(CW.addAria('Jollof rice'));
     expect(within(panel()).getByText(/Last priced in GBP\. Set this event’s cost\./)).toBeTruthy();
+    press(CW.setTheCost);
+    expect(within(panel()).getByRole('heading', { name: CW.editDish })).toBeTruthy();
+    expect(field('lib-amount').value).toBe('');
+    expect(within(panel()).getByText(VW.pricedIn('GBP'))).toBeTruthy();
+    expect(document.activeElement?.id).toBe('lib-amount');
+  });
+
+  it('drops a dish’s cost once it takes variants', SLOW, async () => {
+    await menu('costOther');
+
+    press(CW.cancel);
+    pressLast('Add variant to Coconut rice');
+    type('vb0-name', 'Chicken');
+    fireEvent.click(field('vb0-none'));
+    type('vb1-name', 'Fish');
+    fireEvent.click(field('vb1-has-fish'));
+    press(VW.addVariants);
+    press('Remove Fish…');
+    press(VW.makeSingle);
+    pressLast(CW.editAria('Coconut rice'));
+    expect(field('lib-amount').value).toBe('');
+    expect(within(panel()).queryByText(VW.pricedIn('GBP'))).toBeNull();
+    expect(within(panel()).queryByText(CW.costFilled)).toBeNull();
   });
 
   it('has no Cost section without budget.read', SLOW, async () => {

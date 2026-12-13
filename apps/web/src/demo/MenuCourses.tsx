@@ -134,6 +134,7 @@ import {
   offersLibrary,
   servedTime,
   withDishes,
+  withoutCost,
   type FiredCourse,
 } from './menuCourses.ts';
 import {
@@ -438,6 +439,8 @@ export type Open =
       pressed: boolean;
       failed: string | null;
       added: string;
+      /** sc-100: the copy just added unpriced, whose Set the cost opens Edit dish. */
+      costDish: string | null;
     }
   | {
       kind: 'editDish';
@@ -582,6 +585,7 @@ function openOf(first: CoursesStart, lang: Lang): Open | null {
       pressed: o.press === true,
       failed: null,
       added: '',
+      costDish: null,
     };
   const dish = dishIn(first.courses, o.dishId) as EvDish;
   if (o.kind === 'choice') return choiceOpen(o, dish);
@@ -956,6 +960,7 @@ function Courses({
       pressed: false,
       failed: null,
       added: '',
+      costDish: null,
     });
     focusAfter.current = 'mc-panel-title';
   }
@@ -1091,7 +1096,19 @@ function Courses({
       budget && copy.pricedIn != null ? VW.pricedIn(copy.pricedIn) : null,
       also,
     ];
-    setOpen({ ...open, added: lines.filter((one) => one != null).join(' ') });
+    setOpen({
+      ...open,
+      added: lines.filter((one) => one != null).join(' '),
+      costDish: budget && copy.pricedIn != null ? copy.id : null,
+    });
+  }
+
+  function setCostOfAdded() {
+    if (open?.kind !== 'addDish' || openCourse == null) return;
+    const dish = openCourse.dishes.find((one) => one.id === open.costDish);
+    if (dish == null) return;
+    openEditDish(openCourse, dish);
+    focusAfter.current = 'lib-amount';
   }
 
   function saveNewDish() {
@@ -1300,7 +1317,8 @@ function Courses({
       focusAfter.current = 'mc-failed';
       return;
     }
-    const saved = withSavedVariants(dish, open.mode, open.variantId, open.forms, how);
+    const from = open.mode === 'addFirst' ? withoutCost(dish) : dish;
+    const saved = withSavedVariants(from, open.mode, open.variantId, open.forms, how);
     if (first.asksAgain === true) {
       const change: MenuChange | null =
         open.mode === 'addFirst'
@@ -1901,8 +1919,15 @@ function Courses({
                   onTab={(tab) => setOpen({ ...open, tab, pressed: false, failed: null })}
                   onFind={(q) => setOpen({ ...open, q })}
                   onAdd={(libraryId) => addFromLibrary(openCourse, libraryId)}
+                  onSetCost={setCostOfAdded}
                   onStartNew={(name) => {
-                    setOpen({ ...open, tab: 'new', form: { ...open.form, name }, added: '' });
+                    setOpen({
+                      ...open,
+                      tab: 'new',
+                      form: { ...open.form, name },
+                      added: '',
+                      costDish: null,
+                    });
                     focusAfter.current = 'lib-name';
                   }}
                   onPatch={(next) => setOpen({ ...open, form: { ...open.form, ...next } })}
