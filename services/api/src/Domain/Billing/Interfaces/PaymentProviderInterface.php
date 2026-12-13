@@ -8,9 +8,11 @@ use App\Domain\Billing\Catalogue\Model\CreditPack;
 use App\Domain\Billing\Catalogue\Model\Price;
 use App\Domain\Billing\Model\SubscriptionState;
 use App\Domain\Billing\PlanChange\Exception\PaymentRefused;
+use App\Domain\Billing\Refund\Exception\RefundRefused;
 use App\Domain\Billing\Tax\Exception\TaxIdRejected;
 use App\Domain\Billing\Tax\Exception\TaxIdUnchecked;
 use App\Entity\BillingAccount;
+use App\Entity\Invoice;
 use App\Entity\Subscription;
 use App\Enum\BillingInterval;
 use App\Enum\Plan;
@@ -80,6 +82,15 @@ interface PaymentProviderInterface
     public function removeTaxId(Subscription $subscription): void;
 
     public function invoicePdf(string $invoiceRef): string;
+
+    /**
+     * Asks the provider to refund the payment: all of it when `$amount` is null, else that much, in the currency's minor unit, tax included. Nothing is refunded until its webhook says so (sc-147456).
+     *
+     * @return string the provider's reference for the refund, which its webhook names
+     *
+     * @throws RefundRefused when the provider turns it down, in its own words
+     */
+    public function refund(Invoice $invoice, ?int $amount, string $reason): string;
 
     /**
      * @param list<int> $amounts in the currency's minor unit, before tax

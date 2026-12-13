@@ -33,6 +33,11 @@ it is the only thing waiting. A story with no developer label, outside `Ready Fo
 labels and is developer 1's. Sign every comment with your signature, and never touch another
 developer's checkout, stack or branches.
 
+**A story you cannot build, you give back** rather than leave In Progress under your label:
+`sq dev unclaim sc-N --text "<why>"` returns it to `Ready For Dev` without your label, once
+any pull request of yours on it is closed. Add `--mac` when it needs an iOS simulator this
+machine lacks: it is labelled `needs xcode`, so only the developer on tolu-mac claims it.
+
 **Tools.** Read and write Shortcut and GitHub only through `sq <your role>` — `sq dev` for
 developer 1, `sq devN` for developer N; the examples below say `sq dev`. `sq dev help` lists
 what you may run. Never call the Shortcut tools or `gh` yourself. Git, npm, `just` and

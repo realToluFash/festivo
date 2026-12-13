@@ -215,7 +215,12 @@ describe('pressing the switch (sc-3974)', () => {
 describe('Before you come’s row (sc-4329)', () => {
   it('shows its texts switch, and the next send with whom it can reach, while it is on', () => {
     const view = beforeView(t, BEFORE, 'en', true);
-    expect(view.texts).toEqual({ name: 'Also by SMS and WhatsApp', on: false });
+    expect(view.texts).toEqual({
+      name: 'Also by SMS and WhatsApp',
+      on: false,
+      credits: null,
+      hint: null,
+    });
     expect(view.next).toBe('Next on Friday, Dec 18, to 9 guests as things stand.');
     expect(view.gone).toBeNull();
   });
@@ -234,5 +239,32 @@ describe('Before you come’s row (sc-4329)', () => {
   it('hides its texts switch while it is off, and cannot be pressed in a draft', () => {
     expect(beforeView(t, { ...BEFORE, on: false }, 'en', true).texts).toBeNull();
     expect(beforeView(t, { ...BEFORE, available: false }, 'en', true).disabled).toBe(true);
+  });
+});
+
+describe('what the automatic messages will take (sc-5937)', () => {
+  it('puts Reminders to answer’s figure last in its description, and in its switch’s hint', () => {
+    const view = rowView(t, { ...ROW, credits: 18 }, 'en', true);
+    expect(view.credits).toBe('About 18 credits');
+    expect(view.hint.endsWith(' About 18 credits')).toBe(true);
+    expect(rowView(t, { ...ROW, credits: 1 }, 'en', true).credits).toBe('About 1 credit');
+  });
+
+  it('shows no figure at none, when the card gives none, or while off', () => {
+    expect(rowView(t, { ...ROW, credits: 0 }, 'en', true).credits).toBeNull();
+    expect(rowView(t, ROW, 'en', true).credits).toBeNull();
+    const off = rowView(t, { ...ROW, on: false, credits: 18 }, 'en', true);
+    expect(off.credits).toBeNull();
+    expect(off.hint).not.toContain('credit');
+  });
+
+  it('puts Before you come’s figure beside its texts switch, and in that switch’s hint', () => {
+    const texts = beforeView(t, { ...BEFORE, textsCredits: 6 }, 'en', true).texts;
+    expect(texts?.credits).toBe('About 6 credits');
+    expect(texts?.hint).toBe('About 6 credits');
+    const viewOnly = beforeView(t, { ...BEFORE, textsCredits: 6 }, 'en', false).texts;
+    expect(viewOnly?.credits).toBe('About 6 credits');
+    expect(viewOnly?.hint?.endsWith(' About 6 credits')).toBe(true);
+    expect(beforeView(t, { ...BEFORE, textsCredits: 0 }, 'en', true).texts?.credits).toBeNull();
   });
 });

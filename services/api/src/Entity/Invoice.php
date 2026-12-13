@@ -68,6 +68,10 @@ class Invoice
     #[ORM\Column(type: Types::STRING, length: 3)]
     private string $currency;
 
+    /** What Paddle has refunded of it, in the same minor unit, read from its adjusted total (sc-147456). */
+    #[ORM\Column(type: Types::BIGINT, options: ['default' => 0])]
+    private int $refunded = 0;
+
     /** Null once the provider moves it to a status none of the four is: it is then not listed, and nothing chases it (sc-118532). */
     #[ORM\Column(type: Types::STRING, length: 10, nullable: true, enumType: InvoiceStatus::class)]
     private ?InvoiceStatus $status;
@@ -194,6 +198,16 @@ class Invoice
     public function setCurrency(string $currency): void
     {
         $this->currency = $currency;
+    }
+
+    public function getRefunded(): int
+    {
+        return $this->refunded;
+    }
+
+    public function setRefunded(int $refunded): void
+    {
+        $this->refunded = $refunded;
     }
 
     public function getStatus(): ?InvoiceStatus

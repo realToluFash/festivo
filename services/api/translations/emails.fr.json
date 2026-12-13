@@ -274,5 +274,5 @@
     "retentionNotice.hold": "Pour garder un événement hors de cette exécution, mettez-le en attente avant le {instant}. Un propriétaire ou un administrateur peut le faire dans Paramètres > Données et contrôle > Supprimer les données des invités après un événement, en indiquant un motif. L’événement reste hors de toutes les exécutions jusqu’à ce qu’un propriétaire ou un administrateur le libère :",
     "retentionNotice.export": "Nobody can hold an event back on your plan. To keep an event’s guest list first, open its Guests page and choose Export. Each event is exported on its own.",
     "retentionNotice.footer": "Vous recevez ce message parce que vous êtes propriétaire ou administrateur de l’organisation {organisation}.",
-    "planEnquiry.trialEnds": "The organisation is on an Enterprise trial until {day}."
+    "planEnquiry.trialEnds": "L’organisation est en essai Enterprise jusqu’au {day}."
 }

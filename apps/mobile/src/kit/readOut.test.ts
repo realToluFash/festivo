@@ -7,8 +7,8 @@ import {
   KEYBOARD_HIDDEN_SAID_MS,
   lastSayMs,
   newWords,
-  readsSendingWords,
   saidInFullMs,
+  sendingName,
   spokenMs,
   settleMs,
   shownAtMount,
@@ -385,17 +385,17 @@ describe('words that cut nothing off, as TalkBack has no queue (sc-110091)', () 
   });
 });
 
-describe('a button’s sending words, heard once (sc-162335)', () => {
-  it('are left to TalkBack when they replace the label of the button just pressed', () => {
-    expect(readsSendingWords('android', true)).toBe(false);
+describe('a button’s name while it sends, its words read out instead (sc-162335)', () => {
+  it('stays as it was on Android, so TalkBack has no new name to say', () => {
+    expect(sendingName('android', 'Add', 'Adding…')).toBe('Add');
   });
 
-  it('are read out on Android when the send came from the keys or the button was replaced', () => {
-    expect(readsSendingWords('android', false)).toBe(true);
+  it('becomes the sending words on iOS', () => {
+    expect(sendingName('ios', 'Add', 'Adding…')).toBe('Adding…');
   });
 
-  it('are always read out by VoiceOver, which does not say a focused label that changes', () => {
-    expect(readsSendingWords('ios', true)).toBe(true);
-    expect(readsSendingWords('ios', false)).toBe(true);
+  it('is the name itself while nothing is sending', () => {
+    expect(sendingName('android', 'Add', undefined)).toBe('Add');
+    expect(sendingName('ios', 'Add', undefined)).toBe('Add');
   });
 });

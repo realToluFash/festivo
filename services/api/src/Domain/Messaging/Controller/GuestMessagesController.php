@@ -21,6 +21,7 @@ use App\Domain\Messaging\GuestMessages\NotReached;
 use App\Domain\Messaging\GuestMessages\ScheduledGuestMessages;
 use App\Domain\Messaging\GuestMessages\WhatsAppConsents;
 use App\Domain\Messaging\Interfaces\AutomaticSendsInterface;
+use App\Domain\Messaging\Interfaces\InvitationRemindersInterface;
 use App\Domain\Messaging\Model\PlannedDelivery;
 use App\Entity\Event;
 use App\Entity\Guest;
@@ -76,6 +77,7 @@ final readonly class GuestMessagesController
         private CheckedRateSealer $checkedRateSealer,
         private GuestMessageTolds $guestMessageTolds,
         private NotReached $notReached,
+        private InvitationRemindersInterface $invitationReminders,
     ) {
     }
 
@@ -238,9 +240,10 @@ final readonly class GuestMessagesController
             'again' => Type\optional(Type\bool()),
         ]));
         $event = $this->event($eventId);
-        $plan = $this->guestMessageSender->check($event, $body['audience'], $body['guestIds'] ?? [], $body['follows'] ?? null, $this->guestConditions->read($event, $body['conditions'] ?? []), $this->guestMessageChannels->read($body['channels'] ?? null), GuestMessageKind::from($body['kind'] ?? GuestMessageKind::Message->value), $body['again'] ?? false);
+        $kind = GuestMessageKind::from($body['kind'] ?? GuestMessageKind::Message->value);
+        $plan = $this->guestMessageSender->check($event, $body['audience'], $body['guestIds'] ?? [], $body['follows'] ?? null, $this->guestConditions->read($event, $body['conditions'] ?? []), $this->guestMessageChannels->read($body['channels'] ?? null), $kind, $body['again'] ?? false);
 
-        return new JsonResponse($this->checkJson($event, $plan));
+        return new JsonResponse($this->checkJson($event, $plan, $kind));
     }
 
     /** Resend to the {n} not reached's check (sc-3966), or Send to {name} again's with one `guestId`: the send check, with how many in progress or held it left out and how many it includes whose delivery was not confirmed. 409 when nobody is left to send to, or the event can't send. */
@@ -252,7 +255,7 @@ final readonly class GuestMessagesController
         [$guestIds, $channels, $leftOut] = $this->resendOf($request, $message);
 
         return new JsonResponse([
-            ...$this->checkJson($event, $this->guestMessageSender->recoveryCheck($message, $guestIds, $channels)),
+            ...$this->checkJson($event, $this->guestMessageSender->recoveryCheck($message, $guestIds, $channels), null),
             ...$leftOut,
         ]);
     }
@@ -280,7 +283,7 @@ final readonly class GuestMessagesController
         $sms = $this->guestMessageNotice->smsPreview($event, $guest, GuestLanguage::forMessage($guest), GuestMessageKind::Invitation === $message->getKind());
 
         return new JsonResponse([
-            ...$this->checkJson($event, $this->guestMessageSender->recoveryCheck($message, [$guestId], [GuestChannel::Texts])),
+            ...$this->checkJson($event, $this->guestMessageSender->recoveryCheck($message, [$guestId], [GuestChannel::Texts]), null),
             'sms' => null === $sms ? null : ['parts' => $sms->count->parts, 'unicode' => $sms->count->unicode, 'characters' => $sms->count->characters],
         ]);
     }
@@ -305,7 +308,7 @@ final readonly class GuestMessagesController
         [$event, $message] = $this->eventAndMessage($eventId, $messageId);
         $this->scheduledGuestMessages->assertScheduled($event, $message);
 
-        return new JsonResponse($this->checkJson($event, $this->guestMessageSender->checkOn($event, $message)));
+        return new JsonResponse($this->checkJson($event, $this->guestMessageSender->checkOn($event, $message), $message->getKind()));
     }
 
     /** 202 with how many email deliveries were queued and how many can't be told, even when none can: the message is on their pages all the same. `follows` names a message of this event whose conversation it continues. An `Idempotency-Key` the sender already sent on this event answers as that send, so a retry after a lost answer sends nothing twice. `kind: invitation` sends Soirely's invitation with the hosts' optional `note` in place of `message` (sc-3971), refused 422 with an `invitation_unreachable` violation when no ticked channel reaches anybody. */
@@ -426,8 +429,8 @@ final readonly class GuestMessagesController
         return new Response(null, Response::HTTP_NO_CONTENT);
     }
 
-    /** @return array<string, mixed> */
-    private function checkJson(Event $event, GuestMessagePlan $plan): array
+    /** @return array<string, mixed> an invitation's with `reminders`, what Reminders to answer would then take for the guests it texts if none of them answers (sc-5937); null on any other message */
+    private function checkJson(Event $event, GuestMessagePlan $plan, ?GuestMessageKind $kind): array
     {
         return [
             'people' => Iter\count($plan->deliveries),
@@ -452,6 +455,7 @@ final readonly class GuestMessagesController
             'whatsAppHeld' => $plan->whatsAppHeld(),
             'peopleWaiting' => $plan->peopleWaiting(),
             'credits' => $plan->credits(),
+            'reminders' => GuestMessageKind::Invitation === $kind ? $this->invitationReminders->credits($event, $plan->texts()) : null,
             'alreadyInvited' => $plan->alreadyInvited,
             'alreadyInvitedChoice' => $plan->choice,
             'rates' => $this->checkedRateSealer->seal($event->getId(), $plan->rates),

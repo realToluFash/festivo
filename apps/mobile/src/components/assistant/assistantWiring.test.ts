@@ -88,7 +88,7 @@ describe('the sheet and the panel', () => {
     const body = block(parts, 'AssistantBody');
     expect(body).toMatch(/const opening = useRef\(true\);/u);
     expect(body).toMatch(
-      /useEffect\(\(\) => \{\s*if \(opening\.current\) \{\s*opening\.current = false;\s*return;\s*\}\s*scroll\.current\?\.scrollToEnd\(/u,
+      /useEffect\(\(\) => \{\s*if \(opening\.current\) \{\s*opening\.current = false;\s*return;\s*\}\s*acted\.current = null;\s*scroll\.current\?\.scrollToEnd\(/u,
     );
     expect(body.match(/scrollToEnd\(\{ animated: true \}\)/gu)).toHaveLength(1);
     expect(body).toMatch(/if \(!toCard\) return undefined;/u);
@@ -274,7 +274,18 @@ describe('the answer as it is written (sc-160678)', () => {
     expect(turn).toMatch(/turn\.end == null && \(\s*<View style=\{styles\.looked\}/u);
     expect(turn).toMatch(/`\$\{t\('assistant\.tryAgain'\)\}\. \$\{t\('assistant\.offline'\)\}`/u);
     expect(body).toMatch(/againAt\(turns, at, talk\.pending, talk\.full\)/u);
-    expect(body).toMatch(/held: !talk\.online/u);
+    expect(body).toMatch(/held: !talk\.online \|\| talk\.held,\s*offline: !talk\.online/u);
+    expect(turn).toMatch(/again\.offline\s*\? `/u);
+  });
+
+  it('gives a notice raised by a cut-off turn’s Try again none of its own, and holds the turn’s after a 429 (sc-165763)', () => {
+    expect(block(parts, 'Notice')).toMatch(
+      /talk\.online && noticeOffersTryAgain\(talk\.notice, talk\.again\)/u,
+    );
+    expect(state).toMatch(/const \{ asking, typed, notice, again, held \} = talkNow;/u);
+    expect(state).toMatch(
+      /askAgain: \(question\) => \{\s*if \(online && !held && pending == null && !full\) ask\(question, true\);/u,
+    );
   });
 
   it('announces the finished answer, Stopped and Cut off once each, never a fragment', () => {

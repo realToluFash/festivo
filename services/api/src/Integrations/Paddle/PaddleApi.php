@@ -15,10 +15,12 @@ use App\Domain\Billing\Contract\Model\ProviderInvoiceState;
 use App\Domain\Billing\Interfaces\PaymentProviderInterface;
 use App\Domain\Billing\Model\SubscriptionState;
 use App\Domain\Billing\PlanChange\Exception\PaymentRefused;
+use App\Domain\Billing\Refund\Exception\RefundRefused;
 use App\Domain\Billing\Tax\Exception\TaxIdRejected;
 use App\Domain\Billing\Tax\Exception\TaxIdUnchecked;
 use App\Entity\BillingAccount;
 use App\Entity\Contract;
+use App\Entity\Invoice;
 use App\Entity\Subscription;
 use App\Enum\BillingInterval;
 use App\Enum\Plan;
@@ -26,6 +28,7 @@ use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use Exception;
 use Psl\Iter;
+use Psl\Math;
 use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
@@ -426,6 +429,26 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
         )['url'];
     }
 
+    /** A partial refund names the transaction's items, each up to its own total, in their order (Adjustments, `items`). */
+    public function refund(Invoice $invoice, ?int $amount, string $reason): string
+    {
+        $transaction = $invoice->getProviderRef();
+        $body = ['action' => 'refund', 'transaction_id' => $transaction, 'reason' => $reason, 'type' => 'full'];
+
+        if (null !== $amount) {
+            $body['type'] = 'partial';
+            $body['items'] = $this->refundItems($transaction, $amount);
+        }
+
+        try {
+            $adjustment = $this->call('POST', '/adjustments', $body, refusable: true);
+        } catch (InvoiceRefused $refused) {
+            throw new RefundRefused($refused->getMessage(), previous: $refused);
+        }
+
+        return Type\shape(['id' => Type\non_empty_string()], true)->coerce($adjustment)['id'];
+    }
+
     /** One preview of each amount as a one-off item, taxed for the account's country as the checkout would tax it. */
     public function withTax(string $countryCode, string $currency, array $amounts, ?float $within = null): array
     {
@@ -454,6 +477,35 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
         }
 
         return Vec\map($lines, static fn (array $line): int => (int) $line['totals']['total']);
+    }
+
+    /** @return list<array{item_id: string, type: string, amount: string}> */
+    private function refundItems(string $transaction, int $amount): array
+    {
+        $lines = Type\shape(['details' => Type\shape(['line_items' => Type\vec(Type\shape([
+            'id' => Type\string(),
+            'totals' => Type\shape(['total' => Type\numeric_string()], true),
+        ], true))], true)], true)->coerce($this->transaction($transaction))['details']['line_items'];
+        $items = [];
+        $left = $amount;
+
+        foreach ($lines as $line) {
+            $total = (int) $line['totals']['total'];
+
+            if ($left <= 0 || $total <= 0) {
+                continue;
+            }
+
+            $taken = Math\minva($left, $total);
+            $items[] = ['item_id' => $line['id'], 'type' => $taken === $total ? 'full' : 'partial', 'amount' => (string) $taken];
+            $left -= $taken;
+        }
+
+        if ([] === $items) {
+            throw new RefundRefused('Paddle holds no item on transaction ' . $transaction . ' to refund.');
+        }
+
+        return $items;
     }
 
     /** Paddle's transaction statuses (developer.paddle.com, Transaction entity): only a paid one is past cancelling. */

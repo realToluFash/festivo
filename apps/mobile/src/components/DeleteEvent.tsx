@@ -185,7 +185,6 @@ function NamedDelete({
 }) {
   const { t } = useTranslation();
   const [name, setName] = useState(named);
-  const [pressed, setPressed] = useState(false);
   const input = useRef<TextInputInstance>(null);
   const [typed, setTyped] = useState('');
   const [left, setLeft] = useState(false);
@@ -195,12 +194,11 @@ function NamedDelete({
   const mismatch = refused || (left && typed !== '' && !matches);
   const gap = useShellLayout() === 'phone' ? tokens.spaceXl : tokens.spaceLg;
 
-  async function submit(byPress: boolean): Promise<void> {
+  async function submit(): Promise<void> {
     if (pending) return;
 
     const sends = matches;
     if (sends) {
-      setPressed(byPress);
       onPending(true);
       setRefused(false);
       setFailed(null);
@@ -236,9 +234,8 @@ function NamedDelete({
       verb={{
         label: t('eventDelete.delete'),
         busyLabel: t('eventDelete.deleting'),
-        pressed,
         on: matches && !pending,
-        onPress: () => void submit(true),
+        onPress: () => void submit(),
         removes: true,
         busy: pending,
         testID: 'events.deleteGo',
@@ -286,7 +283,7 @@ function NamedDelete({
           autoComplete="off"
           autoCorrect={false}
           returnKeyType="done"
-          onSubmitEditing={() => void submit(false)}
+          onSubmitEditing={() => void submit()}
           onChangeText={(value) => {
             setTyped(value);
             setRefused(false);
