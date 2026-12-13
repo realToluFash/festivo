@@ -124,8 +124,12 @@ export function SelectBar({
         <strong>{words.selected(count)}</strong>
         {companions > 0 && <span>{words.withCompanions(companions)}</span>}
       </p>
-      {count > MOST_AT_ONCE && <p className="desk-line gm-narrow">{MW.narrowing}</p>}
-      {pretend != null && <p className="desk-note gm-pretend">{MW.pretend(pretend)}</p>}
+      {count > MOST_AT_ONCE && <p className="desk-line gm-narrow">{words.narrowing}</p>}
+      {pretend != null && (
+        <p className="desk-note gm-pretend" lang="en">
+          {MW.pretend(pretend)}
+        </p>
+      )}
       <div className="gm-actions">
         {onMark != null && (
           <button type="button" className="gs-pill is-primary" data-focus="mark" onClick={onMark}>

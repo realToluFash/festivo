@@ -1,6 +1,5 @@
 import type { Guest } from './guests.ts';
 import { pickableOf } from './guestsRemindOpen.ts';
-import { oneGuestOf } from './inviteSms.ts';
 import { MESSAGES_AT, changed, freshId, inviteDraftOf, keepInbox, keptInbox } from './messages.ts';
 import { adopt, choseAudience, idOf } from './messagesChoose.ts';
 import { adoptInvitees } from './messagesInvite.ts';
@@ -11,7 +10,7 @@ export function openInvitation(
   step: 'write' | 'check' = 'write',
 ): string {
   adopt(chosen.map(pickableOf));
-  adoptInvitees(chosen.map(oneGuestOf));
+  adoptInvitees(chosen);
   const to = choseAudience(chosen.map((guest) => idOf(guest.name)));
   const inbox = keptInbox();
   const draft = inviteDraftOf(to, freshId(inbox));

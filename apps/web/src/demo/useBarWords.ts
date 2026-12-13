@@ -2,7 +2,7 @@ import { narrowLocale } from '@soirely/domain';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 
-import { MW } from './guestsMark.ts';
+import { MOST_AT_ONCE, MW } from './guestsMark.ts';
 import { RDW } from './guestsRemind.ts';
 import { GW } from './guestsWords.ts';
 
@@ -11,6 +11,7 @@ export interface BarWords {
   bar: string;
   selected: (count: number) => string;
   withCompanions: (count: number) => string;
+  narrowing: string;
   markAsInvited: string;
   sendInvitations: string;
   sendReminder: string;
@@ -25,6 +26,7 @@ const ENGLISH: BarWords = {
   bar: MW.bar,
   selected: MW.selected,
   withCompanions: MW.withCompanions,
+  narrowing: MW.narrowing,
   markAsInvited: MW.markAsInvited,
   sendInvitations: GW.sendInvitations,
   sendReminder: RDW.sendReminder,
@@ -49,6 +51,7 @@ export function useBarWords(): BarWords {
     bar: t('guestSelect.bar', { lng }),
     selected: (count) => t('guestSelect.selected', { lng, count }),
     withCompanions: (count) => t('guestSelect.withCompanions', { lng, count }),
+    narrowing: t('guestSelect.narrowing', { lng, most: MOST_AT_ONCE }),
     markAsInvited: t('guestSelect.markAsInvited', { lng }),
     sendInvitations: t('guestList.sendInvitations', { lng }),
     sendReminder: t('guestSelect.sendReminder', { lng }),

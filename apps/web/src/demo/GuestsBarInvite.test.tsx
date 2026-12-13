@@ -165,4 +165,53 @@ describe('Send invitations from the selection bar (sc-166734)', () => {
     expect(within(card()).queryByRole('radiogroup')).toBeNull();
     expect(within(card()).getByRole('button', { name: 'Send to 2 people' })).toBeDefined();
   });
+
+  it(
+    'counts a guest Choose guests adds by their own Invitation, and texts their mobile',
+    SLOW,
+    async () => {
+      at('/demo/guests/many?state=inviteOpen');
+      await screen.findByRole('list', { name: 'Chosen guests' }, WAIT);
+
+      fireEvent.click(screen.getByRole('button', { name: /^Choose guests/u }));
+      fireEvent.click(screen.getByRole('button', { name: '4 chosen · Change' }));
+      const picker = screen.getByRole('dialog', { name: 'Choose guests' });
+      fireEvent.click(within(picker).getByRole('checkbox', { name: /^Abena Mensah/u }));
+      fireEvent.click(within(picker).getByRole('button', { name: 'Done' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+      const choice = await screen.findByRole(
+        'radiogroup',
+        { name: '3 already have their invitation' },
+        WAIT,
+      );
+
+      expect(within(card()).getByRole('button', { name: 'Send to 2 people' })).toBeDefined();
+      fireEvent.click(within(choice).getByRole('radio', { name: 'Send again' }));
+      expect(within(card()).getByRole('button', { name: 'Send to 5 people' })).toBeDefined();
+    },
+  );
+
+  it.each(['fr', 'es', 'pt'])(
+    'says the over-2,000 line in the bar’s own language, ?locale=%s',
+    SLOW,
+    async (locale) => {
+      await guests(`/demo/guests/many?state=over&locale=${locale}`);
+      const line = document.querySelector('.gm-bar .gm-narrow')?.textContent ?? '';
+
+      expect(line).toContain('2');
+      expect(line).not.toContain('You can act on');
+    },
+  );
+
+  it('does nothing over 2,000 selected', SLOW, async () => {
+    const router = await guests('/demo/guests/many?state=over');
+    const before = router.state.location;
+
+    fireEvent.click(within(bar()).getByRole('button', { name: 'Send invitations' }));
+
+    expect(router.state.location).toBe(before);
+    expect(screen.getByRole('heading', { level: 1, name: 'Guests' })).toBeDefined();
+    expect(bar()).toBeDefined();
+  });
 });
