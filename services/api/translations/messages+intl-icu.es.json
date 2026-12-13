@@ -1163,5 +1163,7 @@
     "before_you_come.sms": "{hosts}: {event} es el {date}, a las {time}, en {venue}. Sus datos y su código de acceso: {link}",
     "before_you_come.whatsapp": "{hosts}: {event} es el {date}, a las {time}, en {venue}. Pulse Mi página para ver sus datos y su código de acceso.",
     "audit.what.organisation.trial_started": "Started an Enterprise trial for {target}",
-    "audit.what.organisation.trial_extended": "Extended the Enterprise trial of {target}"
+    "audit.what.organisation.trial_extended": "Extended the Enterprise trial of {target}",
+    "validation.trial_days_blank": "Enter the number of days, from 1 to {most, number, ::group-auto}.",
+    "validation.trial_days_range": "Enter a whole number of days from 1 to {most, number, ::group-auto}."
 }

@@ -835,7 +835,5 @@
     "billing.trial_not_free": "Only an organisation on Free can start a trial.",
     "billing.trial_extended_once": "This trial has been extended once already.",
     "billing.trial_none": "This organisation is not on a trial.",
-    "validation.trial_days_blank": "Enter the number of days, from 1 to {most}.",
-    "validation.trial_days_range": "Enter a whole number of days from 1 to {most}.",
     "validation.trial_reason_blank": "Enter a reason."
 }

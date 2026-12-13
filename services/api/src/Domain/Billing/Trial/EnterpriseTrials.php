@@ -51,7 +51,6 @@ final readonly class EnterpriseTrials
     ) {
     }
 
-    /** The terms a trial started now is given: the catalogue in force's. */
     public function terms(): TrialTerms
     {
         return $this->catalogue->inForce()->plan(Plan::Enterprise)->trial
@@ -64,7 +63,6 @@ final readonly class EnterpriseTrials
         return $this->catalogue->soldTo($subscription)->plan(Plan::Enterprise)->trial ?? $this->terms();
     }
 
-    /** @return ?string the refusal of a new trial, null when one may start */
     public function refusalToStart(Subscription $subscription): ?string
     {
         if ($this->trialRepository->countOf($subscription->getOrganisation()->getId()) >= $this->terms()->perOrganisation) {
@@ -74,7 +72,6 @@ final readonly class EnterpriseTrials
         return Plan::Free === $subscription->getPlan() ? null : 'billing.trial_not_free';
     }
 
-    /** @return ?string the refusal of an extension, null when one may be given */
     public function refusalToExtend(Subscription $subscription, ?Trial $trial): ?string
     {
         if (null === $trial) {
@@ -84,11 +81,7 @@ final readonly class EnterpriseTrials
         return $trial->getExtensions() >= $this->termsOf($subscription)->extensions ? 'billing.trial_extended_once' : null;
     }
 
-    /**
-     * Where the organisation stands, for the support console's Trial fact.
-     *
-     * @return array{state: 'never'|'on'|'had'|'paid', endsAt: ?string, extendedDays: int, canExtend: bool, days: int, extensionDays: int}
-     */
+    /** @return array{state: 'never'|'on'|'had'|'paid', endsAt: ?string, extendedDays: int, canExtend: bool, days: int, extensionDays: int} */
     public function standing(Subscription $subscription): array
     {
         $trial = $this->trialRepository->findRunningOf($subscription->getOrganisation()->getId());
