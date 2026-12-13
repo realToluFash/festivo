@@ -30,7 +30,7 @@ import { Notice } from '../src/components/Notice.tsx';
 import { leaveTimedOutSignIn } from '../src/steps/leaveTimedOutSignIn.ts';
 import { signInOver } from '../src/steps/signInOver.ts';
 import { Pending } from '../src/components/Pending.tsx';
-import { readOut } from '../src/components/ReadOut.tsx';
+import { readOut, useSendingWords } from '../src/components/ReadOut.tsx';
 import { AboveKeyboardView, AnswerInView, useFocusOnAnswer } from '../src/components/Screen.tsx';
 import { type MarkTone } from '../src/components/StatusMark.tsx';
 import { SupportReference } from '../src/components/SupportReference.tsx';
@@ -318,6 +318,8 @@ function Start({
   const { t } = useTranslation();
   const tapped = useContext(Tapped);
   const emailOnly = opening.phone == null;
+  const sendingWords = t(emailOnly ? 'lostTwoFactor.sendingEmailOnly' : 'lostTwoFactor.sending');
+  useSendingWords(sending ? sendingWords : undefined);
   const steps = [
     opening.phone == null
       ? t('lostTwoFactor.step1EmailOnly', { email: opening.email })
@@ -333,11 +335,8 @@ function Start({
       nav={<BackToCode step={[1, 3]} />}
       foot={
         <PrimaryButton
-          label={
-            emailOnly
-              ? t(sending ? 'lostTwoFactor.sendingEmailOnly' : 'lostTwoFactor.sendEmailOnly')
-              : t(sending ? 'lostTwoFactor.sending' : 'lostTwoFactor.send')
-          }
+          label={t(emailOnly ? 'lostTwoFactor.sendEmailOnly' : 'lostTwoFactor.send')}
+          busyLabel={sendingWords}
           onPress={onSend}
           busy={sending}
           off={limitedUntil != null}
@@ -702,6 +701,7 @@ function Codes({
   // The first wrong code's line, new with each refusal: with the keys up its AboveKeyboardView brings it, and that moves nothing with them down.
   const [refused, setRefused] = useState<{ field: RecoveryField } | null>(null);
   const [asking, setAsking] = useState(false);
+  useSendingWords(asking ? t('lostTwoFactor.asking') : undefined);
   // New with each tap that fails, or that finds the codes spent, so the same words are read out again.
   const [failed, setFailed] = useState<object | null>(null);
   const [foundSpent, setFoundSpent] = useState<object | null>(null);
@@ -903,7 +903,8 @@ function Codes({
           />
         ) : (
           <PrimaryButton
-            label={asking ? t('lostTwoFactor.asking') : t('lostTwoFactor.ask')}
+            label={t('lostTwoFactor.ask')}
+            busyLabel={t('lostTwoFactor.asking')}
             onPress={() => void submit()}
             busy={asking}
             testID="lostTwoFactor.ask"
