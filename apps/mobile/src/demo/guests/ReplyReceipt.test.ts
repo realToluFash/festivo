@@ -1,3 +1,4 @@
+import { formattingLocale } from '@soirely/domain';
 import { describe, expect, it } from 'vitest';
 
 import { areaStart, guestOf, guestsAt, roleOf } from './GuestsModel.ts';
@@ -21,6 +22,15 @@ describe('Reply received under the answer row (sc-4328)', () => {
       ['Bounced · Nov 3, 09:36', 'This address doesn’t exist (5.1.1)'],
     ]);
     expect(lines('receiptFailed')).toEqual([['Failed · Nov 3, 09:36', null]]);
+  });
+
+  it('writes the day as the phone’s region writes it, as the app does (sc-8421)', () => {
+    const kwame = at('receiptDelivered', 'kwame');
+    const on = (tag: string) =>
+      receiptLines(kwame.receipts ?? [], 'en', formattingLocale('en', tag)).map((one) => one.line);
+
+    expect(on('en-NG')).toEqual(['Delivered · 3 Nov, 09:36']);
+    expect(on('en-US')).toEqual(['Delivered · Nov 3, 09:36']);
   });
 
   it('words the provider’s reports with Who it reached’s shapes', () => {

@@ -90,7 +90,7 @@ import { focusChecked } from './Field.tsx';
 import { useFromEnquiry } from './FromEnquiryParts.tsx';
 import { DoneLine, Legend, SheetBody, SheetLayer } from './FormLayers.tsx';
 import { BoxField, type Picking, pick } from './MomentPick.tsx';
-import { ReadOut, useReadOut } from './ReadOut.tsx';
+import { ReadOut, useReadOut, useSendingWords } from './ReadOut.tsx';
 import { endLandingSoon, landingAfter } from './landing.ts';
 import { type FormSection, keysGoDownFor, sectionQuiet, typedIn } from './refusedField.ts';
 import {
@@ -280,6 +280,7 @@ export function NewEventScreen({
 
   useReadOut(said);
   useReadOut(moved);
+  useSendingWords(status === 'sending' ? t('eventForm.creating') : undefined);
 
   useEffect(() => () => lookup.stop(), [lookup]);
 
@@ -1027,7 +1028,8 @@ export function NewEventScreen({
         )}
         {status === 'created' && <DoneLine text={t('eventForm.created')} size={14.5} />}
         <Pill
-          label={status === 'sending' ? t('eventForm.creating') : t('eventForm.create')}
+          label={t('eventForm.create')}
+          busyLabel={status === 'sending' ? t('eventForm.creating') : undefined}
           busy={busy}
           onPress={() => void send()}
           testID="eventForm.send"

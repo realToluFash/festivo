@@ -50,6 +50,7 @@ describe('select many guests (sc-3776)', () => {
 
     expect(names).toEqual([
       'Mark as invited',
+      'Send invitations',
       'Send reminder',
       'Add to group',
       'Remove from the list',

@@ -11,7 +11,9 @@ import {
   chairStateOf,
   groupOf,
   initialsOf,
+  partyTitle,
   peopleIn,
+  seatingName,
   shownParties,
   takenAt,
   unseatedComing,
@@ -67,7 +69,7 @@ export function SeatTray({
           : groupRank(b) === ''
             ? -1
             : groupRank(a).localeCompare(groupRank(b))) ||
-        (a.lead.fullName ?? '').localeCompare(b.lead.fullName ?? ''),
+        seatingName(t, a.lead).localeCompare(seatingName(t, b.lead)),
     );
   const inProposal = matching.length - shown.length;
   const searching = filter.search.trim() !== '' || filter.groups.length > 0;
@@ -90,13 +92,7 @@ export function SeatTray({
     }))
     .sort((a, b) => (a.group === '' ? 1 : b.group === '' ? -1 : a.group.localeCompare(b.group)));
 
-  const title = (party: WaitingParty) =>
-    party.companions.length > 0
-      ? t('seating.partyTitle', {
-          name: party.lead.fullName ?? '',
-          count: party.companions.length,
-        })
-      : (party.lead.fullName ?? '');
+  const title = (party: WaitingParty) => partyTitle(t, party);
 
   return (
     <div className="st-stack is-tray">
@@ -220,7 +216,7 @@ export function SeatTray({
                       onClick={() => onPick(on ? null : party.lead.id)}
                     >
                       <span className="st-avatar" aria-hidden="true">
-                        {initialsOf(party.lead.fullName ?? '')}
+                        {initialsOf(seatingName(t, party.lead))}
                       </span>
                       <span className="st-row-words">
                         <span className="st-row-name">{title(party)}</span>

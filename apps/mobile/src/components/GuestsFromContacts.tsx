@@ -39,6 +39,7 @@ import { api } from '../api.ts';
 import { contactNumberLabel } from '../contactNumberLabel.ts';
 import { currentLocale } from '../i18n/index.ts';
 import { matches } from '../kit/orgSwitcher.ts';
+import { sendingName } from '../kit/readOut.ts';
 import { tokens } from '../theme/tokens.ts';
 import { AlertLine } from './AlertLine.tsx';
 import { Amber, AmberLine } from './Amber.tsx';
@@ -50,7 +51,7 @@ import { LineIcon } from './AccountCard.tsx';
 import { PhoneEntry } from './PhoneEntry.tsx';
 import { blurOnPurpose } from './keyboardWatch.ts';
 import { RadioMark } from './RadioMark.tsx';
-import { sayThenMove, useReadOut } from './ReadOut.tsx';
+import { sayThenMove, useReadOut, useSendingWords } from './ReadOut.tsx';
 import {
   moveScreenReaderFocus,
   type ScreenReaderTarget,
@@ -480,6 +481,7 @@ export function ContactsReview({
   const readerOn = useScreenReaderOn();
   const fixSaid = useRef(() => {});
   const count = rows.length;
+  useSendingWords(adding ? t('fromContacts.adding', { count }) : undefined);
   const problems = reviewCounts(rows, listedNames);
   const companions = rows.reduce((sum, row) => sum + row.places, 0);
   const plan = room == null ? null : planRoom(room, peopleIn(rows));
@@ -646,7 +648,11 @@ export function ContactsReview({
             accessible
             accessibilityRole="button"
             accessibilityState={{ busy: true, disabled: true }}
-            accessibilityLabel={t('fromContacts.adding', { count })}
+            accessibilityLabel={sendingName(
+              Platform.OS,
+              t('fromContacts.add', { count }),
+              t('fromContacts.adding', { count }),
+            )}
           >
             <TurningMark side={18} />
             <Text size={16} weight="semibold" accessible={false} style={styles.white}>

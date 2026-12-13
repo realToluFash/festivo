@@ -27,6 +27,7 @@ import type { LayoutKind } from '../layout/useLayout.ts';
 import { tokens } from '../theme/tokens.ts';
 import { AlertLine } from './AlertLine.tsx';
 import { RadioMark } from './RadioMark.tsx';
+import { useSendingWords } from './ReadOut.tsx';
 import { moveScreenReaderFocus, type ScreenReaderTarget } from './screenReaderFocus.ts';
 import { Pill } from './SettingsParts.tsx';
 import { CappedWholeWords, MeasuredWords, Title } from './Title.tsx';
@@ -130,6 +131,7 @@ function useExport(props: ExportProps, live: boolean) {
   const scope = exportScope(asked, props.inView.length);
   const file = exportFileName(t, props.event, props.now, format);
   const busy = making === 'preparing';
+  useSendingWords(busy ? t('guestExport.preparing') : undefined);
   const round = useRef(0);
 
   useEffect(() => {
@@ -235,7 +237,8 @@ function useExport(props: ExportProps, live: boolean) {
         {t('guestExport.safety')}
       </Text>
       <Pill
-        label={busy ? t('guestExport.preparing') : t('guestExport.share')}
+        label={t('guestExport.share')}
+        busyLabel={t('guestExport.preparing')}
         busy={busy}
         onPress={() => void share()}
         testID="guests.export.share"

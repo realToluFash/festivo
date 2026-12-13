@@ -322,9 +322,11 @@ import { type AgainstPlan, asAgainstPlan } from './againstPlan.ts';
 import {
   type BudgetSourceKind,
   type BudgetSources,
+  type SavedTemplates,
   type Calibration,
   type SourcePreview,
   asBudgetSources,
+  asSavedTemplates,
   asCalibration,
   asSourcePreview,
 } from './budgetSources.ts';
@@ -6573,10 +6575,11 @@ export class ApiClient {
     return asServiceRead(body.service);
   }
 
-  /** A lead's Pause the tray (sc-34107): sent at once and never kept, as it needs a connection. */
+  /** A lead's Pause the tray (sc-34107): `waiter` is the user the lead saw on the tray; sent at once and never kept, as it needs a connection. */
   async leadPauseTray(
     eventId: string,
     trayId: string,
+    waiter: string,
     expected: TapExpected,
     key: string,
   ): Promise<void> {
@@ -6584,7 +6587,7 @@ export class ApiClient {
       `${this.servicePath(eventId)}/trays/${encodeURIComponent(trayId)}/pause`,
       {
         method: 'POST',
-        body: { expected },
+        body: { expected, waiter },
         headers: { 'Idempotency-Key': key },
       },
     );
@@ -7644,6 +7647,24 @@ export class ApiClient {
     await this.post<unknown>(`${this.budgetPath(eventId)}/templates`, { name });
   }
 
+  /** The organisation's templates most recent first (sc-2016). 403 without budget.manage. */
+  async budgetTemplates(eventId: string): Promise<SavedTemplates> {
+    return asSavedTemplates(await this.get<unknown>(`${this.budgetPath(eventId)}/templates`));
+  }
+
+  /** `name` refused as Save as template's; 403 `permission_required` for a template the caller may not change; 404 for one already deleted. */
+  async renameBudgetTemplate(eventId: string, templateId: string, name: string): Promise<void> {
+    await this.patch<unknown>(
+      `${this.budgetPath(eventId)}/templates/${encodeURIComponent(templateId)}`,
+      { name },
+    );
+  }
+
+  /** Permanent; refused as a rename is. */
+  async deleteBudgetTemplate(eventId: string, templateId: string): Promise<void> {
+    await this.delete(`${this.budgetPath(eventId)}/templates/${encodeURIComponent(templateId)}`);
+  }
+
   /** Concluded events' planned against paid, one set per currency; 403 `plan_required` without `vendors`. */
   async calibration(eventId: string): Promise<Calibration> {
     return asCalibration(await this.get<unknown>(`${this.budgetPath(eventId)}/calibration`));
@@ -8150,7 +8171,7 @@ export class ApiClient {
     );
   }
 
-  /** Records the guest's answer, and with Coming each place by its id, named (sc-3779) or left unnamed, Coming or Not coming (sc-48740), with the needs of the guest and each person (sc-3778), `emailLink` for one confirmed from an email answer link (sc-1291), and `whatsApp` for Send me updates on WhatsApp ticked, with its words as shown (sc-3950), and answers the page as it now stands (sc-1439). Refused 422 for an answer the page does not offer, a place that is not the guest's or one sent as unnamed that the reply names, a need the API does not know, 409 `event_paused` or `event_concluded` by the event's phase, 409 `replies_closed` from the start, and `not_found` as the page is. */
+  /** Records the guest's answer, and with Coming each place by its id, named (sc-3779) or left unnamed, Coming or Not coming (sc-48740), with the needs of the guest and each person (sc-3778), `emailLink` for one confirmed from an email answer link (sc-1291), `whatsApp` for Send me updates on WhatsApp ticked, with its words as shown (sc-3950), and `coming` for a household's named guest's own toggle (sc-5223), and answers the page as it now stands (sc-1439). Refused 422 for an answer the page does not offer, a place that is not the guest's or one sent as unnamed that the reply names, a need the API does not know, 422 `guest_not_household` for `coming` false from a guest who isn't a household, 409 `event_paused` or `event_concluded` by the event's phase, 409 `replies_closed` from the start, and `not_found` as the page is. */
   async sendGuestAnswer(
     token: string,
     answer: GuestAnswer,
@@ -8159,6 +8180,7 @@ export class ApiClient {
     unnamed: readonly PlaceChoice[] = [],
     emailLink = false,
     whatsApp: WhatsAppShown | null = null,
+    coming: boolean | null = null,
   ): Promise<GuestPage> {
     return this.guestPageOf(
       await this.post<unknown>(
@@ -8166,6 +8188,7 @@ export class ApiClient {
         {
           token,
           answer,
+          ...(coming == null ? {} : { coming }),
           ...(companions.length === 0 ? {} : { companions }),
           ...(needs == null ? {} : { needs }),
           ...(unnamed.length === 0 ? {} : { unnamed }),
@@ -10450,6 +10473,8 @@ function asGuestPage(raw: unknown): GuestPage | null {
       places: who.places,
       unnamed: unnamed.filter((one) => one != null),
       companions: companions.filter((one) => one != null),
+      household: who.household === true,
+      coming: who.coming !== false,
     },
     language: {
       chosen: typeof languages.chosen === 'string' ? languages.chosen : null,

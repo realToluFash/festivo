@@ -95,3 +95,247 @@ describe('Sending words heard once with TalkBack (sc-162335)', () => {
     );
   });
 });
+
+const app = (...path: string[]) => readFileSync(join('app', ...path), 'utf8');
+
+describe('Every other button’s sending words heard once (sc-166076)', () => {
+  it('the pill keeps its name while it shows its words', () => {
+    const parts = source('SettingsParts.tsx');
+
+    expect(parts.match(NAMED)).toHaveLength(1);
+    expect(parts).toContain('const sending = busy ? busyLabel : undefined;');
+    expect(parts).toContain('{shown}');
+  });
+
+  it.each([
+    [
+      'ShiftClockCard.tsx',
+      source('ShiftClockCard.tsx'),
+      [
+        "busy && clock.phase === 'ready' ? t('shiftClock.clockingIn') : busy && clock.phase === 'on' ? t('shiftClock.clockingOut') : undefined",
+      ],
+      ["t('shiftClock.clockingIn')", "t('shiftClock.clockingOut')"],
+    ],
+    [
+      'GuestExport.tsx',
+      source('GuestExport.tsx'),
+      ["busy ? t('guestExport.preparing') : undefined"],
+      ["t('guestExport.preparing')"],
+    ],
+    [
+      'CoverField.tsx',
+      source('CoverField.tsx'),
+      ["pending ? t('eventCover.saving') : undefined"],
+      ["t('eventCover.saving')"],
+    ],
+    [
+      'CodeForm.tsx',
+      source('CodeForm.tsx'),
+      ['verifying ? t(`${copy}.submitting`) : undefined'],
+      ['t(`${copy}.submitting`)'],
+    ],
+    [
+      'StaffHoursScreen.tsx',
+      source('StaffHoursScreen.tsx'),
+      ["saving ? t('staffHours.saving') : undefined"],
+      ["t('staffHours.saving')"],
+    ],
+    [
+      'EnquiryFormScreen.tsx',
+      source('EnquiryFormScreen.tsx'),
+      ["busy ? t('enquiries.form.saving') : undefined"],
+      ["t('enquiries.form.saving')"],
+    ],
+    [
+      'EnquiryConsultations.tsx',
+      source('EnquiryConsultations.tsx'),
+      ['saving ? sendingWords : undefined'],
+      ['sendingWords'],
+    ],
+    [
+      'WhosHereScreen.tsx',
+      source('WhosHereScreen.tsx'),
+      ["open.busy ? t('whosHere.adding') : undefined"],
+      ["t('whosHere.adding')"],
+    ],
+    [
+      'PayerSend.tsx',
+      source('budget', 'PayerSend.tsx'),
+      ["busy && sends.offer(payer) === 'first' ? t('eventBudget.payers.sending') : undefined"],
+      ["t('eventBudget.payers.sending')"],
+    ],
+    [
+      'phone.tsx',
+      app('phone.tsx'),
+      ["sending ? t('verifyPhone.sending') : undefined"],
+      ["t('verifyPhone.sending')"],
+    ],
+    [
+      'reset-password.tsx',
+      app('reset-password.tsx'),
+      [
+        "status.kind === 'saving' ? t('recovery.saving') : status.kind === 'unread' && status.trying ? t('session.retrying') : undefined",
+      ],
+      ["t('recovery.saving')", "t('session.retrying')"],
+    ],
+    [
+      'forgot-password.tsx',
+      app('(sign-in)', 'forgot-password.tsx'),
+      ["status.kind === 'sending' ? t('recovery.sending') : undefined"],
+      ["t('recovery.sending')"],
+    ],
+    [
+      'sign-in.tsx',
+      app('(sign-in)', 'sign-in.tsx'),
+      ["busy && throughProvider == null ? t('signIn.submitting') : undefined"],
+      ["t('signIn.submitting')"],
+    ],
+    [
+      'register.tsx',
+      app('register.tsx'),
+      ["busy ? t('register.submitting') : undefined"],
+      ["t('register.submitting')"],
+    ],
+    [
+      'complete-profile.tsx',
+      app('complete-profile.tsx'),
+      [
+        "saving ? t('completeProfile.saving') : undefined",
+        "saving && !invited && singleOffer == null && !showOffers ? t('completeProfile.saving') : undefined",
+      ],
+      ["t('completeProfile.saving')"],
+    ],
+    [
+      'lost-two-factor.tsx',
+      app('lost-two-factor.tsx'),
+      ['sending ? sendingWords : undefined', "asking ? t('lostTwoFactor.asking') : undefined"],
+      ['sendingWords', "t('lostTwoFactor.asking')"],
+    ],
+    [
+      'join/[token].tsx',
+      app('join', '[token].tsx'),
+      ["busy ? t('requestToJoin.asking') : undefined"],
+      ["t('requestToJoin.asking')"],
+    ],
+    [
+      'unreachable.tsx',
+      app('unreachable.tsx'),
+      ["retrying ? t('session.retrying') : undefined"],
+      ["t('session.retrying')"],
+    ],
+  ])('%s shows its words as busyLabel and reads out those words', (_, screen, said, shown) => {
+    expect(sendingWordsCalls(screen)).toEqual(said);
+    for (const words of shown) {
+      expect(screen).toContain(`busyLabel={${words}}`);
+      expect(screen).not.toMatch(new RegExp(`label=\\{\\w[\\w.]* \\? ${escape(words)} :`, 'u'));
+    }
+  });
+
+  it('the words kept in one place are the ones each step sends with', () => {
+    expect(squeezed(app('lost-two-factor.tsx'))).toContain(
+      "const sendingWords = t(emailOnly ? 'lostTwoFactor.sendingEmailOnly' : 'lostTwoFactor.sending');",
+    );
+    expect(squeezed(source('EnquiryConsultations.tsx'))).toContain(
+      "const sendingWords = change == null ? t('enquiries.consultations.booking') : t('enquiries.consultations.saving');",
+    );
+  });
+
+  it('Kitchen sheet keeps its name while it shows Downloading', () => {
+    const pill = source('MenuPicksParts.tsx');
+
+    expect(sendingWordsCalls(pill)).toEqual(['sending']);
+    expect(pill).toContain("const sending = downloading ? t('menuPicks.downloading') : undefined;");
+    expect(pill.match(NAMED)).toHaveLength(1);
+    expect(pill.match(SHOWN)).toHaveLength(1);
+    expect(pill).toContain("const label = t('menuPicks.kitchenSheet');");
+    expect(pill).not.toMatch(/label = downloading \?/u);
+  });
+
+  it('Who’s here keeps Add’s name, its words no longer the label', () => {
+    const screen = source('WhosHereScreen.tsx');
+
+    expect(screen).toMatch(
+      /label=\{doorLabel\(t, draft\)\}\s*busyLabel=\{t\('whosHere\.adding'\)\}/u,
+    );
+    expect(source('..', 'kit', 'whosHere.ts')).not.toContain("t('whosHere.adding')");
+  });
+
+  it('Organisation details’ Save reads out its words, with no turning mark', () => {
+    expect(source('OrganisationDetails.tsx')).toMatch(
+      /label: t\('orgGeneral\.saveVerb'\),\s*busy: saving,\s*busyLabel: t\('orgGeneral\.saving'\),\s*marked: false,/u,
+    );
+    expect(source('FocusNav.tsx')).toContain(
+      'const turning = verb?.busy === true && verb.marked !== false;',
+    );
+    expect(source('FocusNav.tsx')).toContain('{turning && <TurningMark side={BUSY_MARK} />}');
+  });
+
+  it('a button swapped for its sending words reads them out once', () => {
+    const contacts = source('GuestsFromContacts.tsx');
+    const erased = source('EnquiryErased.tsx');
+
+    expect(sendingWordsCalls(contacts)).toEqual([
+      "adding ? t('fromContacts.adding', { count }) : undefined",
+    ]);
+    expect(squeezed(contacts)).toContain(
+      "accessibilityLabel={sendingName(Platform.OS, t('fromContacts.add', { count }), t('fromContacts.adding', { count }))}",
+    );
+    expect(sendingWordsCalls(erased)).toEqual(["busy ? t('eventDelete.deleting') : undefined"]);
+    expect(squeezed(erased)).toContain(
+      "accessibilityLabel={sendingName(Platform.OS, t('eventDelete.delete'), t('eventDelete.deleting'))}",
+    );
+  });
+
+  it('Create shows Creating… only while it sends, not once the event is made', () => {
+    const form = source('NewEvent.tsx');
+
+    expect(form).toContain(
+      "busyLabel={status === 'sending' ? t('eventForm.creating') : undefined}",
+    );
+    expect(form).toContain(
+      "useSendingWords(status === 'sending' ? t('eventForm.creating') : undefined);",
+    );
+  });
+
+  it.each([
+    ['EventEdits.tsx', "t('eventEdit.saving')"],
+    ['ThankYou.tsx', "t('eventEdit.saving')"],
+    ['ColoursScreen.tsx', "t('personalisation.saving')"],
+    ['EmailDomainsScreens.tsx', "t('emailDomains.record.verifying')"],
+    ['MakeDoorCode.tsx', "t('doorCodes.making')"],
+  ])('%s hands the header its words, which reads them out', (file, said) => {
+    expect(source(file)).toContain(`busyLabel: ${said},`);
+  });
+
+  it('the invitations without an organisation keep their names, with the words they show', () => {
+    const rows = source('NoOrgInvitations.tsx');
+
+    expect(rows).toContain('useSendingWords(pressed == null ? undefined : t(pressed.busyLabel));');
+    expect(rows.match(/busyLabel=\{t\(row\.(?:accept|decline)\.busyLabel\)\}/gu)).toHaveLength(2);
+  });
+});
+
+function squeezed(code: string): string {
+  return code.replace(/\s+/gu, ' ').replace(/\( /gu, '(').replace(/,? \)/gu, ')');
+}
+
+function sendingWordsCalls(code: string): string[] {
+  const calls: string[] = [];
+  const opening = 'useSendingWords(';
+
+  for (let at = code.indexOf(opening); at !== -1; at = code.indexOf(opening, at + 1)) {
+    let depth = 1;
+    let end = at + opening.length;
+    while (depth > 0) {
+      if (code[end] === '(') depth += 1;
+      if (code[end] === ')') depth -= 1;
+      end += 1;
+    }
+    calls.push(squeezed(`(${code.slice(at + opening.length, end)}`).slice(1, -1));
+  }
+  return calls;
+}
+
+function escape(words: string): string {
+  return words.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+}

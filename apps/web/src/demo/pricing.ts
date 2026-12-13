@@ -1,4 +1,4 @@
-import { COUNTRY_CODES, countryChoices, pluralLocale } from '@soirely/domain';
+import { COUNTRY_CODES, countryChoices, narrowLocale, pluralLocale } from '@soirely/domain';
 
 import { type Currency, money } from './billing.ts';
 import {
@@ -79,8 +79,9 @@ export function startCountry(languages: readonly string[]): string {
   return region != null && COUNTRY_CODES.includes(region) ? region : 'US';
 }
 
+/** The language Automatic gives a browser, as the header's picker does: its own where Soirely speaks it, else English. */
 export function pageLangOf(tag: string): PricingLang {
-  const language = tag.split('-')[0]?.toLowerCase();
+  const language = narrowLocale(tag);
 
   return PAGE_LANGS.find((one) => one === language) ?? 'en';
 }
@@ -119,6 +120,11 @@ export const OFFER = {
 
 export function offerShows(country: string, now: number): boolean {
   return rowOf(country).sold && now < OFFER.endsBefore;
+}
+
+/** The front page's founding-offer line (sc-166422), which names no country: until the offer ends, then gone with nothing in its place. */
+export function foundingLineShows(now: number): boolean {
+  return now < OFFER.endsBefore;
 }
 
 export const SUPPORT = 'support@soirely.com';
