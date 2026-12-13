@@ -42,6 +42,12 @@ final readonly class PlanEnquiryMailer
         ]);
     }
 
+    /** An organisation on a staff-given trial asks as a contract one does, with the trial's end in place of the contract's (sc-147457). */
+    public function aboutTrial(Organisation $organisation, User $by, Plan $plan, DateTimeImmutable $endsAt): void
+    {
+        $this->send($organisation, $by, $plan, [$this->line('planEnquiry.trialEnds', ['{day}' => $endsAt->format('j F Y')])]);
+    }
+
     /** Where plans are not sold, the billing account's country stands where what changes would (sc-3940). */
     public function aboutCountry(Organisation $organisation, User $by, Plan $plan, string $countryCode): void
     {
