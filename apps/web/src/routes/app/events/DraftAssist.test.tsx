@@ -8,7 +8,7 @@ import type { NavArea } from '../../../components/eventSideAreas.ts';
 import { __setSessionState, type Session } from '../../../session.ts';
 import { membership } from '../../../test-memberships.ts';
 import { AssistantPanel, AssistantProvider, AssistantTop } from './AssistantPanel.tsx';
-import type { Composed } from './draftAssist.ts';
+import type { Composed } from '@soirely/api-client';
 import { useShowEvent } from './EventNav.tsx';
 import {
   type ComposerLink,

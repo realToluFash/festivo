@@ -3,7 +3,7 @@ import {
   type Conversation as TalkConversation,
   readConversation,
 } from '@soirely/domain';
-import type { MessageCard } from './draftAssist.ts';
+import type { MessageCard } from '@soirely/api-client';
 import type { SeatCard } from './seatAssist.ts';
 
 const PREFIX = 'soirely:assistant:';

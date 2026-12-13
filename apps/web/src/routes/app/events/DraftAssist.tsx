@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 
 import { AssistantMark } from '../../../components/AssistantMark.tsx';
 import { Glyph } from '../../../components/Glyph.tsx';
-import type { CardAt, DraftChip, MessageCard } from './draftAssist.ts';
+import type { CardAt, DraftChip, MessageCard } from '@soirely/api-client';
 import { chipWords, draftToWords } from './draftWords.ts';
 import { tokenName, tokenWord } from './messageWords.ts';
 import './draftAssist.css';

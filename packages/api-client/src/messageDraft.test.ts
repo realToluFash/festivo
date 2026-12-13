@@ -5,12 +5,12 @@ import {
   type Composed,
   type MessageCard,
   draftChips,
-  eventDays,
+  firstAndLastDay,
   outcomeOf,
   typedIn,
   undoStep,
   whoOf,
-} from './draftAssist.ts';
+} from './messageDraft.ts';
 
 const SAID: ChipsIn = {
   manage: true,
@@ -41,10 +41,10 @@ describe('draftChips', () => {
   });
 });
 
-describe('eventDays', () => {
+describe('firstAndLastDay', () => {
   it('reads the days where the event happens, an end at midnight keeping the day before', () => {
     expect(
-      eventDays({
+      firstAndLastDay({
         startsAt: '2026-11-05T15:00:00Z',
         endsAt: '2026-11-07T23:00:00Z',
         timeZone: 'Africa/Lagos',

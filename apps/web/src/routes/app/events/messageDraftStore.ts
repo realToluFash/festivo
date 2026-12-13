@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import type { Composed } from './draftAssist.ts';
+import type { Composed } from '@soirely/api-client';
 
 /** What Messages lends the assistant's draft card (sc-3994): New message's words while it is open, and the way to fill it. */
 export interface ComposerLink {

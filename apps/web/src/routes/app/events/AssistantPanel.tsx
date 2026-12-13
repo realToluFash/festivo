@@ -64,12 +64,12 @@ import {
   composedOf,
   dayIn,
   draftChips,
-  eventDays,
+  firstAndLastDay,
   messageCardOf,
   outcomeOf,
   typedIn,
   undoStep,
-} from './draftAssist.ts';
+} from '@soirely/api-client';
 import { sharedDraftNow, useMessageDraftShared, waitInMessages } from './messageDraftStore.ts';
 import { useAudienceMatch } from './MessagesTo.tsx';
 import {
@@ -874,7 +874,7 @@ function Panel({
           draftingOn: draftTools.drafting.on,
           closed: drafting.closed,
           today,
-          ...eventDays(drafting),
+          ...firstAndLastDay(drafting),
           notReplied: notReplied.match?.count ?? 0,
         });
   const statusLine = !online

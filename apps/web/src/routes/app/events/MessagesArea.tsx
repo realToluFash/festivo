@@ -187,7 +187,7 @@ import { type Editing, type Held, EditBox, NotSentLine, Unsent } from './Message
 import { InvitationCard, InviteCard, InviteInset, NoteBox } from './MessagesInvite.tsx';
 import { WholeWords } from './WholeWords.tsx';
 import { INVITE_CHANNELS, type InviteStep, unreachableOf } from './messagesInvite.ts';
-import type { Composed } from './draftAssist.ts';
+import type { Composed } from '@soirely/api-client';
 import {
   shareComposer,
   takeWaiting,

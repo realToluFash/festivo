@@ -1,11 +1,12 @@
+import { type Who, QUICKS, asCondition } from '@soirely/domain';
+
 import {
   type AssistantAnswer,
   type MessageProposal,
   type ProposalOutcome,
-  type ShownCondition,
   asMessageProposal,
-} from '@soirely/api-client';
-import { type Who, QUICKS, asCondition } from '@soirely/domain';
+} from './assistantChat.ts';
+import type { ShownCondition } from './guestMessages.ts';
 
 export type DraftChip = 'reminder' | 'thanks';
 
@@ -48,7 +49,7 @@ export function dayIn(at: Date, timeZone: string): string {
 }
 
 /** The event's first and last days where it happens; an end at midnight does not touch the new date (sc-98). */
-export function eventDays(event: { startsAt: string; endsAt: string; timeZone: string }): {
+export function firstAndLastDay(event: { startsAt: string; endsAt: string; timeZone: string }): {
   firstDay: string;
   lastDay: string;
 } {

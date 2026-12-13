@@ -3,7 +3,7 @@ import { numberFormat } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
 import { currentLocale } from '../../../i18n/index.ts';
-import { type DraftChip, whoOf } from './draftAssist.ts';
+import { type DraftChip, whoOf } from '@soirely/api-client';
 import { countWords } from './MessagesTo.tsx';
 
 export function chipWords(t: TFunction, chip: DraftChip): string {
