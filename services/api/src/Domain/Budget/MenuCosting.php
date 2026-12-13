@@ -67,12 +67,10 @@ final readonly class MenuCosting
         );
     }
 
-    /**
-     * @param list<Course>                       $courses      See picks' courses; one with no dish yet is offered to nobody and is not on the line
+    /** @param list<Course>                       $courses      See picks' courses; one with no dish yet is offered to nobody and is not on the line
      * @param array<string, array<string, Spot>> $spots        by course, then person
      * @param array<string, ?int>                $dishCosts    each dish's Cost per cover
-     * @param array<string, ?int>                $variantCosts each variant's Cost
-     */
+     * @param array<string, ?int>                $variantCosts each variant's Cost */
     public static function costed(array $courses, array $spots, array $dishCosts, array $variantCosts, int $notNamed, int $waiting): MenuCost
     {
         $costed = Vec\map(Vec\filter($courses, static fn (array $course): bool => [] !== $course['dishes']), static fn (array $course): MenuCourseCost => self::course($course, $spots[$course['id']] ?? [], $dishCosts, $variantCosts, $notNamed));
@@ -105,12 +103,10 @@ final readonly class MenuCosting
         return new MenuCost($costed, $atAverage, $waiting, $answered, $room);
     }
 
-    /**
-     * @param Course              $course
+    /** @param Course              $course
      * @param array<string, Spot> $spots
      * @param array<string, ?int> $dishCosts
-     * @param array<string, ?int> $variantCosts
-     */
+     * @param array<string, ?int> $variantCosts */
     private static function course(array $course, array $spots, array $dishCosts, array $variantCosts, int $notNamed): MenuCourseCost
     {
         /** @param Closure(Spot): bool $test */

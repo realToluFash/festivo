@@ -123,30 +123,22 @@ final class MenuCostingTest extends TestCase
         self::assertSame(['0', '0'], [(string) $menu->confirmedMinor(), (string) $menu->potentialMinor(10)]);
     }
 
-    /**
-     * @param list<Course>                       $courses
-     * @param array<string, array<string, Spot>> $spots
-     */
+    /** @param list<Course>                       $courses
+     * @param array<string, array<string, Spot>> $spots */
     private function costed(array $courses, array $spots, int $notNamed = 0, int $waiting = 0): MenuCost
     {
         return MenuCosting::costed($courses, $spots, $this->dishCosts, $this->variantCosts, $notNamed, $waiting);
     }
 
-    /**
-     * @param list<Dish> $dishes
-     *
-     * @return Course
-     */
+    /** @param list<Dish> $dishes
+     * @return Course */
     private static function course(string $id, array $dishes): array
     {
         return ['id' => $id, 'name' => $id, 'answer' => 'each', 'skippable' => true, 'picksClose' => null, 'default' => null, 'dishes' => $dishes];
     }
 
-    /**
-     * @param list<Variant> $variants
-     *
-     * @return Dish
-     */
+    /** @param list<Variant> $variants
+     * @return Dish */
     private function dish(string $id, ?int $cost, array $variants = []): array
     {
         $this->dishCosts[$id] = $cost;

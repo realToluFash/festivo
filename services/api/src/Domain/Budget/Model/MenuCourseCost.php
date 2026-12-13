@@ -16,10 +16,8 @@ final readonly class MenuCourseCost
     /** Digits kept while dividing, past any minor unit, so a third rounds as a third does. */
     public const int SCALE = 12;
 
-    /**
-     * @param list<MenuCostRow> $rows
-     * @param list<string>      $missing the dishes, or a dish's Everyone variants, whose missing cost leaves the average unpriced
-     */
+    /** @param list<MenuCostRow> $rows
+     * @param list<string>      $missing the dishes, or a dish's Everyone variants, whose missing cost leaves the average unpriced */
     public function __construct(
         public string $id,
         public string $name,
