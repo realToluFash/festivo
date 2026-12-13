@@ -34,6 +34,7 @@ use DateTimeImmutable;
 use DateTimeZone;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
 use Symfony\Component\Translation\TranslatorBagInterface;
@@ -145,10 +146,13 @@ final class AssistantScheduleResourceTest extends ApiTestCase
         self::assertSame($label, $this->lookedAt('en', $count));
     }
 
-    /** The words are [l10n]'s to change, so only the grouping is pinned here. */
+    /** The words are [l10n]'s to change, so only the branches and the grouping are pinned here. */
     #[Test]
-    public function lookedAtGroupsTheCountAsFrenchGroupsNumbers(): void
+    public function lookedAtCountsTheItemsInFrench(): void
     {
+        self::assertDoesNotMatchRegularExpression('/\d/', $this->lookedAt('fr', 0));
+        self::assertStringStartsWith('1 ', $this->lookedAt('fr', 1));
+        self::assertNotSame(Str\after($this->lookedAt('fr', 1), ' '), Str\after($this->lookedAt('fr', 2), ' '));
         self::assertStringStartsWith("1\u{202F}200 ", $this->lookedAt('fr', 1200));
     }
 
