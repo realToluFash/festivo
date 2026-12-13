@@ -188,7 +188,7 @@ function BillingPage({
       <CardOf
         card="subscription"
         read={subscription}
-        actions={(value) => <TrialAction trial={value.trial} onAsk={setAsking} />}
+        renderActions={(value) => <TrialAction trial={value.trial} onAsk={setAsking} />}
       >
         {(value) => (
           <>
@@ -267,12 +267,12 @@ function Section({
 function CardOf<T>({
   card,
   read: [state, retry],
-  actions,
+  renderActions,
   children,
 }: {
   card: Card;
   read: [Read<T>, () => void, () => void];
-  actions?: (value: T) => ReactNode;
+  renderActions?: (value: T) => ReactNode;
   children: (value: T) => ReactNode;
 }) {
   const { t } = useTranslation();
@@ -280,7 +280,9 @@ function CardOf<T>({
   return (
     <Section
       card={card}
-      actions={state.kind === 'loaded' && actions != null ? actions(state.value) : undefined}
+      actions={
+        state.kind === 'loaded' && renderActions != null ? renderActions(state.value) : undefined
+      }
     >
       {state.kind === 'loading' ? (
         <p className="sb-none" role="status">

@@ -168,6 +168,9 @@ function answering(answers: Answers = {}) {
     'credit-packs': () => json({ checkout: { transactionId: 'txn_02' } }, 201),
     'credit-pack': () => json({ transactionId: 'txn_02', credits: 1000, status: 'waiting' }),
     'message-rates': () => json(RATES),
+    enquiry: () => {
+      throw new TypeError('Failed to fetch');
+    },
     'account/organisations': () =>
       json({
         currency: 'USD',
