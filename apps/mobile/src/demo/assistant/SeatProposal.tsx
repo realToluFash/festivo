@@ -324,6 +324,24 @@ function Small({
   );
 }
 
+function Labelled({ label, words, testID }: { label: string; words: string; testID?: string }) {
+  return (
+    <View
+      style={styles.labelled}
+      accessible
+      accessibilityLabel={`${label} ${words}`}
+      testID={testID}
+    >
+      <Text size={SMALL} weight="bold" style={[styles.small, styles.ink]}>
+        {label}
+      </Text>
+      <Text size={SMALL} weight="medium" style={[styles.small, styles.ink, styles.grow]}>
+        {words}
+      </Text>
+    </View>
+  );
+}
+
 function Line({
   glyph,
   words,
@@ -391,12 +409,7 @@ function RowView({ row, seat, off }: { row: Row; seat: SeatAssist; off: boolean 
           <Small strong>{SP.proposed}</Small>
         </View>
       )}
-      <Text size={SMALL} weight="medium" style={[styles.small, styles.ink]}>
-        <Text size={SMALL} weight="bold" style={styles.ink}>
-          {`${SP.why} `}
-        </Text>
-        {row.why}
-      </Text>
+      <Labelled label={SP.why} words={row.why} />
       {row.at === 'stale' && <Line glyph="alert" words={SP.changed(row.name)} tone="refused" />}
       {(row.at === 'pending' || row.at === 'stale') && (
         <View style={styles.acts}>
@@ -441,12 +454,7 @@ function Out({ card, fr }: { card: Card; fr: boolean }) {
               <Small strong>{partyName(card, one.party)}</Small>
               <View style={styles.reason}>
                 <Glyph name="alert" size={16} ink={tokens.colorAttention} weight={2.2} />
-                <Text size={SMALL} weight="medium" style={[styles.small, styles.ink, styles.grow]}>
-                  <Text size={SMALL} weight="bold" style={styles.ink}>
-                    {`${SP.notPlacedLine} `}
-                  </Text>
-                  {one.why}
-                </Text>
+                <Labelled label={SP.notPlacedLine} words={one.why} />
               </View>
             </View>
           ))}
@@ -469,19 +477,15 @@ function Out({ card, fr }: { card: Card; fr: boolean }) {
               <Small strong>{partyName(card, one.party)}</Small>
               <View style={styles.reason}>
                 <Glyph name="alert" size={16} ink={tokens.colorBroken} weight={2.2} />
-                <Text
-                  size={SMALL}
-                  weight="medium"
-                  style={[styles.small, styles.ink, styles.grow]}
+                <Labelled
+                  label={fr ? LEFT_OUT_FR.label : SP.leftOutLine}
+                  words={
+                    fr && one.reason === 'outOfReach'
+                      ? LEFT_OUT_FR.outOfReach
+                      : LEFT_OUT[one.reason]
+                  }
                   testID={`seat.leftOut.${one.party}`}
-                >
-                  <Text size={SMALL} weight="bold" style={styles.ink}>
-                    {`${fr ? LEFT_OUT_FR.label : SP.leftOutLine} `}
-                  </Text>
-                  {fr && one.reason === 'outOfReach'
-                    ? LEFT_OUT_FR.outOfReach
-                    : LEFT_OUT[one.reason]}
-                </Text>
+                />
               </View>
             </View>
           ))}
@@ -768,6 +772,7 @@ const styles = StyleSheet.create({
     borderTopColor: tokens.colorBorder,
   },
   outLine: { gap: tokens.spaceHair },
+  labelled: { flex: 1, minWidth: 0, flexDirection: 'row', columnGap: tokens.spaceXs },
   reason: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceXs },
   cardActs: { gap: tokens.spaceSm },
   cardActsRow: { flexDirection: 'row', flexWrap: 'wrap' },
