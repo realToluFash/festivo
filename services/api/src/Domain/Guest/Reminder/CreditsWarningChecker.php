@@ -36,8 +36,6 @@ use Psr\Clock\ClockInterface;
 use Symfony\Component\Uid\Uuid;
 
 /**
- * Warns 48 hours ahead of an automatic send the free credits cannot cover with every send due before it, once per send, and clears it once covered, gone or texting nobody (sc-163882).
- *
  * @phpstan-type Warning array{id: string, event_id: string, message: string, sends: non-empty-list<string>, sends_at: string, credits: int, cleared_at: ?string}
  * @phpstan-type Send array{event: Event, row: string, rules: non-empty-list<string>, at: DateTimeImmutable, credits: int}
  */
