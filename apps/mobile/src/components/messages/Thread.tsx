@@ -30,7 +30,7 @@ import { morningWait, toldWords } from '../../kit/channelLines.ts';
 import { creditLines } from '../../kit/checkCredits.ts';
 import { focusSettled, takesFocus, watchFocusAtZero } from '../../kit/focusAtZero.ts';
 import type { NotCancelled } from '../../kit/notCancelled.ts';
-import { queuedHere, sayQueued } from '../../kit/queuedAtZero.ts';
+import { queuedHere, queuedSaid, sayQueued } from '../../kit/queuedAtZero.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { ReadOutAlertLine } from '../AlertLine.tsx';
 import { Glyph } from '../Glyph.tsx';
@@ -243,6 +243,9 @@ const NOT_CANCELLED_KEY = {
 /** The message that took the screen reader's focus at 0 is said first, then its It went (sc-147622). */
 const AFTER_THE_MESSAGE_MS = 1500;
 
+/** Long enough for a screen reader to finish the queued line before the receipt replaces it. */
+const SAID_APART_MS = 1500;
+
 /** What each message's line last said, so the line moving from under the countdown to above the receipt is not said twice. */
 const saidLines = new Map<string, string>();
 
@@ -287,17 +290,39 @@ export function NotCancelledLine({
   );
 }
 
-/** Message queued, under a message from its 0 until it reads as sent, said once as its ten seconds end (sc-161763). */
-export function QueuedLine({ id, count }: { id: string; count: number }) {
+/** Message queued, under a message Soirely is sending (sc-161763), drawn as it is said, once (sc-165308). */
+export function QueuedLine({
+  id,
+  count,
+  onSaid,
+}: {
+  id: string;
+  count: number;
+  onSaid?: () => void;
+}) {
   const { t } = useTranslation();
   const words = t('eventMessages.queued', { count });
+  const [shown, setShown] = useState(() => queuedSaid(id));
+  const said = useRef(onSaid);
 
   useEffect(() => {
-    if (sayQueued(id))
-      readOut(words, takesFocus(id) ? { afterMs: AFTER_THE_MESSAGE_MS } : undefined);
-  }, [id, words]);
+    said.current = onSaid;
+  });
 
-  return <StatusLine words={words} />;
+  useEffect(() => {
+    if (shown) return undefined;
+
+    return readOut(words, {
+      ...(takesFocus(id) ? { afterMs: AFTER_THE_MESSAGE_MS } : {}),
+      onSaid: () => {
+        sayQueued(id);
+        setShown(true);
+        said.current?.();
+      },
+    });
+  }, [id, words, shown]);
+
+  return shown ? <StatusLine words={words} /> : null;
 }
 
 /** The line under a sent message's words: who sent it, and when. */
@@ -342,7 +367,18 @@ export function SentMessage({
 }) {
   const { t } = useTranslation();
   const counts = { count: message.reached, total: byGuest(message.deliveries).length };
-  const { id, sending } = message;
+  const { id } = message;
+  // One already done as it reads as sent reads as sending, its queued line drawn, while that line is said (sc-165308).
+  const [telling, setTelling] = useState(() => queuedHere(id) && !queuedSaid(id));
+  const [told, setTold] = useState(false);
+  const sending = message.sending || telling;
+
+  useEffect(() => {
+    if (!told) return undefined;
+    const timer = setTimeout(() => setTelling(false), SAID_APART_MS);
+
+    return () => clearTimeout(timer);
+  }, [told]);
 
   useEffect(() => {
     if (!sending) focusSettled(id);
@@ -350,7 +386,7 @@ export function SentMessage({
 
   return (
     <>
-      {message.sending ? (
+      {sending ? (
         <SendingLine
           words={
             message.reached === 0
@@ -361,10 +397,10 @@ export function SentMessage({
       ) : (
         notCancelled
       )}
-      {message.sending && queuedHere(id) && (
-        <QueuedLine id={id} count={message.people ?? counts.total} />
+      {sending && queuedHere(id) && (
+        <QueuedLine id={id} count={message.people ?? counts.total} onSaid={() => setTold(true)} />
       )}
-      {message.sending ? (
+      {sending ? (
         notCancelled
       ) : (
         <View style={styles.right}>
@@ -380,7 +416,7 @@ export function SentMessage({
           <WhoItReached onWho={onWho} />
         </View>
       )}
-      {!message.sending && <HeldSentLine counts={heldCountsOf(message.deliveries)} />}
+      {!sending && <HeldSentLine counts={heldCountsOf(message.deliveries)} />}
     </>
   );
 }

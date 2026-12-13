@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { countdownHere, forgetQueued, queuedHere, sayQueued } from './queuedAtZero.ts';
+import { countdownHere, forgetQueued, queuedHere, queuedSaid, sayQueued } from './queuedAtZero.ts';
 
 describe('the queued line, once per send (sc-161763)', () => {
   beforeEach(forgetQueued);
@@ -13,7 +13,9 @@ describe('the queued line, once per send (sc-161763)', () => {
   });
 
   it('is said once, not again as the so far count changes or it reads as sent', () => {
+    expect(queuedSaid('m1')).toBe(false);
     expect(sayQueued('m1')).toBe(true);
+    expect(queuedSaid('m1')).toBe(true);
     expect(sayQueued('m1')).toBe(false);
     expect(sayQueued('m2')).toBe(true);
   });

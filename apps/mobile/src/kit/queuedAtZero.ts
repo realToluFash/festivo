@@ -12,6 +12,11 @@ export function queuedHere(id: string): boolean {
   return countedHere.has(id);
 }
 
+/** Whether its queued line has been said on this screen. */
+export function queuedSaid(id: string): boolean {
+  return saidHere.has(id);
+}
+
 /** True the first time only. */
 export function sayQueued(id: string): boolean {
   if (saidHere.has(id)) return false;

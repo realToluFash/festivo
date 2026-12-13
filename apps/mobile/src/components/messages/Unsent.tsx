@@ -35,7 +35,7 @@ import { Pill } from '../SettingsParts.tsx';
 import { ShapeMark } from '../StatusMark.tsx';
 import { TextAction } from '../Summary.tsx';
 import { Text } from '../Text.tsx';
-import { Bubble, QueuedLine, SendingLine } from './Thread.tsx';
+import { Bubble, SendingLine } from './Thread.tsx';
 import { gate } from './messagesGate.ts';
 
 const INK2 = tokens.colorInkSecondary;
@@ -58,15 +58,9 @@ export function CountdownLine({
   onCancel,
   onOver,
   cancelRef,
-  people,
-  cancelOut = false,
 }: {
   eventId: string;
   message: Counting;
-  /** Whom it goes to, said as it is queued at 0 (sc-161763). */
-  people: number;
-  /** A Cancel's answer is still out: Sending… alone until it says the message went (sc-161763). */
-  cancelOut?: boolean;
   onCancel: () => void;
   /** Its ten seconds are over on the host's clock (sc-134174). */
   onOver?: (() => void) | undefined;
@@ -170,13 +164,8 @@ export function CountdownLine({
     return () => run.stop();
   }, [seconds, reduced, left]);
 
-  if (counted)
-    return (
-      <>
-        <SendingLine words={t('eventMessages.sending')} />
-        {!cancelOut && <QueuedLine id={id} count={people} />}
-      </>
-    );
+  // Soirely may yet record it as never going: its queued line waits for it to read as sent (sc-165308).
+  if (counted) return <SendingLine words={t('eventMessages.sending')} />;
 
   return (
     <View style={styles.countdown} testID="messages.countdown">
