@@ -43,7 +43,7 @@ enum AssistantContext: string
     public function saysWhatItCannotSee(): bool
     {
         return match ($this) {
-            self::Organiser, self::Seating => false,
+            self::Organiser, self::Seating, self::Schedule => false,
             self::Overview => true,
         };
     }
