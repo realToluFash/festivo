@@ -22,6 +22,7 @@ import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../../../api.ts';
+import { OFF_CHECK_MS } from './assistantParts.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
 import { Ask } from '../../../components/SettingsParts.tsx';
 import { currentLocale } from '../../../i18n/index.ts';
@@ -69,13 +70,16 @@ export function useEnquiryDraft({
   useEffect(() => {
     if (enquiryId == null) return undefined;
     let current = true;
-    void readAllowance().then((read) => current && setAllowance(read));
+    const check = () => readAllowance().then((read) => current && setAllowance(read));
+    void check();
+    const every = setInterval(() => void check(), OFF_CHECK_MS);
 
     return () => {
       current = false;
+      clearInterval(every);
       running.current?.abort();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- read once, when the form opens
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- read when the form opens, then on the areas' beat
   }, [organisationId, enquiryId]);
 
   async function readAllowance(): Promise<DraftAllowance | null> {
@@ -85,7 +89,7 @@ export function useEnquiryDraft({
         api.assistantOrganisationTools(organisationId, DRAFT_CONTEXT),
       ]);
 
-      return assistant.on ? tools.drafting : null;
+      return assistant.on && assistant.notOfferedIn == null ? tools.drafting : null;
     } catch {
       return null;
     }
@@ -128,7 +132,10 @@ export function useEnquiryDraft({
     } catch (error) {
       if (controller.signal.aborted && running.current !== controller) return;
       const gone =
-        error instanceof ApiError && (error.is('assistant_off') || error.is('drafting_off'));
+        error instanceof ApiError &&
+        (error.is('assistant_off') ||
+          error.is('assistant_not_offered') ||
+          error.is('drafting_off'));
       setState((was) => draftFailed(was, gone));
       if (gone) setAllowance(null);
     } finally {

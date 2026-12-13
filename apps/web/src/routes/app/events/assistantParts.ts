@@ -1,6 +1,8 @@
 import type { AssistantDrafting } from '@soirely/api-client';
 import type { TFunction } from 'i18next';
 
+export const OFF_CHECK_MS = 45_000;
+
 export function costWords(t: TFunction, drafting: AssistantDrafting): string | null {
   const { includedLeft, includedTotal } = drafting;
 
