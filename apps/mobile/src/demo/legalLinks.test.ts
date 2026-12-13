@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
 import en from '../i18n/locales/en.json';
@@ -10,6 +13,7 @@ import {
   legalDoc,
   legalStacks,
   legalWord,
+  legalWordRoom,
   linkNote,
 } from './legalLinks.ts';
 
@@ -35,6 +39,14 @@ describe('Terms and Privacy from inside the app (sc-29938)', () => {
     expect(legalStacks(french, 402)).toBe(true);
     expect(legalStacks(french, 432)).toBe(false);
     expect(legalStacks(french, 0)).toBe(false);
+  });
+
+  it('keeps each word whole, stepping it down in the room its link leaves it, never breaking it (sc-74249)', () => {
+    const links = readFileSync(join('src', 'demo', 'LegalLinks.tsx'), 'utf8');
+
+    expect(legalWordRoom(280)).toBe(256);
+    expect(legalWordRoom(0)).toBe(0);
+    expect(links).toMatch(/<CappedWholeWords[^>]*\sroom=\{legalWordRoom\(room\)\}/su);
   });
 
   it('opens Terms unless Privacy is asked for', () => {

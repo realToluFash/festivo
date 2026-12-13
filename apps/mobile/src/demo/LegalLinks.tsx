@@ -11,13 +11,14 @@ import {
 } from 'react-native';
 
 import { Text } from '../components/Text.tsx';
+import { CappedWholeWords } from '../components/Title.tsx';
 import { WEIGHTS, type WeightName } from '../theme/fonts.ts';
 import { tokens } from '../theme/tokens.ts';
-import { type LegalDoc, legalStacks, legalWord } from './legalLinks.ts';
+import { type LegalDoc, legalStacks, legalWord, legalWordRoom } from './legalLinks.ts';
 
 type Part = LegalDoc | 'dot';
 
-/** Terms · Privacy (sc-29938): one centred line of two text links, each 44 high; they leave the app for the in-app browser. Settings passes `appWords` and reads the app's own words; Welcome and Create account stay English, as the rest of them is (sc-74249). Where the line is wider than its room, the links sit one above the other, whole, and the dot goes. */
+/** Terms · Privacy (sc-29938): one centred line of two text links, each 44 high; they leave the app for the in-app browser. Settings passes `appWords` and reads the app's own words; Welcome and Create account stay English, as the rest of them is (sc-74249). Where the line is wider than its room, the links sit one above the other, whole, and the dot goes; a word wider than the line by itself steps down, never below its size, as Sign out does (sc-66900). */
 export function LegalLinks({
   style,
   appWords = false,
@@ -38,7 +39,7 @@ export function LegalLinks({
       style={[styles.line, stacked && styles.stacked, style]}
       onLayout={(event) => setRoom(event.nativeEvent.layout.width)}
     >
-      <LegalLink doc="terms" appWords={appWords} onLayout={measure('terms')} />
+      <LegalLink doc="terms" appWords={appWords} room={room} onLayout={measure('terms')} />
       {stacked ? null : (
         <Text
           size={LINK.size}
@@ -51,7 +52,7 @@ export function LegalLinks({
           ·
         </Text>
       )}
-      <LegalLink doc="privacy" appWords={appWords} onLayout={measure('privacy')} />
+      <LegalLink doc="privacy" appWords={appWords} room={room} onLayout={measure('privacy')} />
     </View>
   );
 }
@@ -64,10 +65,12 @@ const LINK_WEIGHT =
 function LegalLink({
   doc,
   appWords,
+  room,
   onLayout,
 }: {
   doc: LegalDoc;
   appWords: boolean;
+  room: number;
   onLayout: (event: LayoutChangeEvent) => void;
 }) {
   const { t } = useTranslation();
@@ -80,9 +83,14 @@ function LegalLink({
       accessibilityRole="link"
       testID={`demo.legal.${doc}`}
     >
-      <Text size={LINK.size} weight={LINK_WEIGHT} style={styles.secondary}>
+      <CappedWholeWords
+        size={LINK.size}
+        weight={LINK_WEIGHT}
+        room={legalWordRoom(room)}
+        style={styles.secondary}
+      >
         {legalWord(doc, appWords ? t : null)}
-      </Text>
+      </CappedWholeWords>
     </Pressable>
   );
 }
