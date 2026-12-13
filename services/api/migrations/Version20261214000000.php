@@ -27,6 +27,7 @@ final class Version20261214000000 extends AbstractMigration
                 credits          INT NOT NULL,
                 raised_at        TIMESTAMP(0) WITHOUT TIME ZONE NOT NULL,
                 cleared_at       TIMESTAMP(0) WITHOUT TIME ZONE DEFAULT NULL,
+                send_missing     BOOLEAN DEFAULT false NOT NULL,
                 PRIMARY KEY (id)
             )
             SQL);

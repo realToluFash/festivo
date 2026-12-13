@@ -54,6 +54,10 @@ class CreditsWarning
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $clearedAt = null;
 
+    /** The last check could not see the send, switched off or paused, so its time passing does not spend it. */
+    #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
+    private bool $sendMissing = false;
+
     /** @param non-empty-list<string> $sends */
     public function __construct(Uuid $id, Organisation $organisation, Event $event, string $message, array $sends, DateTimeImmutable $sendsAt, int $credits, DateTimeImmutable $raisedAt)
     {
@@ -105,5 +109,10 @@ class CreditsWarning
     public function getClearedAt(): ?DateTimeImmutable
     {
         return $this->clearedAt;
+    }
+
+    public function isSendMissing(): bool
+    {
+        return $this->sendMissing;
     }
 }

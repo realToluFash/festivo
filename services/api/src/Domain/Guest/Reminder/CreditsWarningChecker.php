@@ -26,6 +26,7 @@ use DateInterval;
 use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\ParameterType;
 use Doctrine\ORM\EntityManagerInterface;
 use Psl\Iter;
 use Psl\Json;
@@ -36,7 +37,7 @@ use Psr\Clock\ClockInterface;
 use Symfony\Component\Uid\Uuid;
 
 /**
- * @phpstan-type Warning array{id: string, event_id: string, message: string, sends: non-empty-list<string>, sends_at: string, credits: int, cleared_at: ?string}
+ * @phpstan-type Warning array{id: string, event_id: string, message: string, sends: non-empty-list<string>, sends_at: string, credits: int, cleared_at: ?string, send_missing: bool}
  * @phpstan-type Send array{event: Event, row: string, rules: non-empty-list<string>, at: DateTimeImmutable, credits: int}
  */
 final readonly class CreditsWarningChecker
@@ -138,6 +139,8 @@ final readonly class CreditsWarningChecker
             }
         }
 
+        $this->markMissing($standing, $matched, $now);
+
         foreach ($follows as [$warning, $send]) {
             $this->connection->update('credits_warnings', ['sends_at' => self::utc($send['at']), 'credits' => $send['credits'], 'sends' => Json\encode($send['rules'])], ['id' => $warning['id']]);
         }
@@ -208,13 +211,35 @@ final readonly class CreditsWarningChecker
         return $row['credit_balance'] - $row['credits_held'];
     }
 
+    /**
+     * A send this check cannot see, switched off or paused, has not gone when its time passes, so its warning stays to follow it when it comes back.
+     *
+     * @param list<Warning>       $standing
+     * @param array<int, Warning> $matched
+     */
+    private function markMissing(array $standing, array $matched, DateTimeImmutable $now): void
+    {
+        $seen = Vec\map($matched, static fn (array $warning): string => $warning['id']);
+
+        foreach ($standing as $warning) {
+            $missing = !Iter\contains($seen, $warning['id']) && ($warning['send_missing'] || $warning['sends_at'] > self::utc($now));
+
+            if ($missing !== $warning['send_missing']) {
+                $this->connection->update('credits_warnings', ['send_missing' => $missing], ['id' => $warning['id']], ['send_missing' => ParameterType::BOOLEAN]);
+            }
+        }
+    }
+
     /** @return list<Warning> a cleared warning whose send has gone is spent, so it is left out: a later send under the same rule is a new one */
     private function standing(Uuid $organisationId, DateTimeImmutable $now): array
     {
         $rows = $this->connection->fetchAllAssociative(
             <<<'SQL'
-                SELECT id, event_id, message, sends, sends_at, credits, cleared_at FROM credits_warnings
-                WHERE organisation_id = :organisation AND (cleared_at IS NULL OR sends_at > :now)
+                SELECT id, event_id, message, sends, sends_at, credits, cleared_at, send_missing FROM credits_warnings
+                WHERE organisation_id = :organisation AND (
+                    cleared_at IS NULL OR sends_at > :now
+                    OR (send_missing AND event_id IN (SELECT id FROM events WHERE starts_at_utc > :now AND deleted_at IS NULL))
+                )
                 ORDER BY cleared_at IS NOT NULL, sends_at
                 SQL,
             ['organisation' => $organisationId->toRfc4122(), 'now' => self::utc($now)],
@@ -229,6 +254,7 @@ final readonly class CreditsWarningChecker
                 'sends_at' => Type\string(),
                 'credits' => Type\int(),
                 'cleared_at' => Type\nullable(Type\string()),
+                'send_missing' => Type\bool(),
             ])->coerce($row);
 
             return [...$row, 'sends' => Json\typed($row['sends'], Type\non_empty_vec(Type\string()))];

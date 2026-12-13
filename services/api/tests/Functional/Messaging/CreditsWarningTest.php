@@ -425,6 +425,33 @@ final class CreditsWarningTest extends ApiTestCase
     }
 
     #[Test]
+    public function aClearedWarningWhoseSendWasOffWhenItsTimePassedFollowsItWhenItComesBack(): void
+    {
+        $event = $this->live('2026-12-12');
+        $this->guests($event, 1);
+        $this->setCredits(0);
+        $this->checkAt('2026-12-04T09:00:00Z');
+        self::assertCount(1, $this->warnings($event));
+
+        $this->as('PUT', '/api/events/' . $event . '/automatic-messages/reminders', ['on' => false]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $this->checkAt('2026-12-04T09:05:00Z');
+        self::assertSame([], $this->warnings($event));
+
+        self::connection()->executeStatement('UPDATE events SET reply_by = :replyBy WHERE id = :id', ['replyBy' => '2026-12-14', 'id' => $event]);
+        self::em()->clear();
+        $this->checkAt('2026-12-06T11:00:00Z');
+
+        $this->as('PUT', '/api/events/' . $event . '/automatic-messages/reminders', ['on' => true]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $this->checkAt('2026-12-06T11:05:00Z');
+
+        self::assertSame([], $this->warnings($event), 'the 5 Dec send never went: it is the 7 Dec send, already warned');
+        self::assertSame([], $this->emails());
+        self::assertSame(0, $this->bellItems());
+    }
+
+    #[Test]
     public function aSendScheduledWithin48HoursIsCheckedWhenItIsScheduled(): void
     {
         self::mockTime(new DateTimeImmutable('2026-12-04T09:00:00Z'));
