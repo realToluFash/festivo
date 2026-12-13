@@ -5,6 +5,7 @@ import { useSearchParams } from 'react-router';
 
 import { AuthPage } from '../../components/AuthPage.tsx';
 import { showLanguage } from '../../i18n/index.ts';
+import { restoreSession } from '../../session.ts';
 import './legal.css';
 
 export type LegalDoc = 'terms' | 'privacy';
@@ -15,6 +16,10 @@ export function Legal({ doc }: { doc: LegalDoc }) {
   const [params] = useSearchParams();
   const asked = params.get('lang');
   const shown = isSupported(asked) ? narrowLocale(asked) : undefined;
+
+  useEffect(() => {
+    void restoreSession();
+  }, []);
 
   useEffect(() => {
     if (shown === undefined) return;

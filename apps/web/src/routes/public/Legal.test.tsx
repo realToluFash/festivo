@@ -1,10 +1,10 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import i18next from 'i18next';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
 import { setLanguage } from '../../i18n/index.ts';
-import { __setSessionState, type Session } from '../../session.ts';
+import { __setSessionState, restoreSession, type Session } from '../../session.ts';
 import { routes } from '../index.tsx';
 
 function open(path: string) {
@@ -18,6 +18,7 @@ function footer(): HTMLElement {
 afterEach(async () => {
   await act(() => setLanguage('en'));
   localStorage.clear();
+  vi.restoreAllMocks();
 });
 
 describe('Terms and Privacy before their documents are published (sc-150305)', () => {
@@ -131,5 +132,55 @@ describe('The signed-out footer (sc-150305)', () => {
 
     fireEvent.click(within(footer()).getByRole('link', { name: 'Privacy' }));
     await screen.findByRole('heading', { level: 1, name: 'Privacy' });
+  });
+});
+
+describe('Terms and Privacy opened by a page load (sc-150305)', () => {
+  it('finds the session on a load signed in, and never offers Create an account', async () => {
+    __setSessionState({ status: 'unknown' });
+    let answer: (response: Response) => void = () => {};
+    const account = new Promise<Response>((resolve) => (answer = resolve));
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) =>
+      new URL(String(input)).pathname === '/api/orgs'
+        ? new Response(JSON.stringify({ organisations: [] }), { status: 200 })
+        : account,
+    );
+    const { container } = open('/privacy');
+
+    await screen.findByRole('heading', { level: 1, name: 'Privacy' });
+    expect(screen.queryByRole('link', { name: 'Create an account' })).toBeNull();
+
+    answer(
+      new Response(
+        JSON.stringify({
+          id: 'acc_1',
+          name: 'Ada Okonkwo',
+          locale: null,
+          verified: true,
+          complete: true,
+          userId: 'u1',
+          needsOrganisation: false,
+          hasPassword: true,
+          emailAddresses: [{ id: 'a1', address: 'ada@example.com', verified: true, primary: true }],
+          phoneNumbers: [],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+
+    await act(() => restoreSession());
+
+    expect(container.textContent).not.toMatch('New to Soirely?');
+    expect(screen.getByRole('heading', { level: 1, name: 'Privacy' })).toBeDefined();
+  });
+
+  it('offers Create an account on a load signed out, once the API says so', async () => {
+    __setSessionState({ status: 'unknown' });
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ title: 'No.', status: 401 }), { status: 401 }),
+    );
+    open('/terms');
+
+    expect(await screen.findByRole('link', { name: 'Create an account' })).toBeDefined();
   });
 });
