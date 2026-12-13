@@ -12,6 +12,7 @@ import {
   categoriesOf,
   ceilingSentence,
   ceilingStateWord,
+  formatTimeOfDay,
   lineState,
   liveWords,
   minorMoney,
@@ -36,7 +37,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api } from '../../api.ts';
 
 import { dateLocale } from '../../i18n/index.ts';
-import { ageWords, asOfTime } from '../../kit/budgetAge.ts';
+import { ageWords } from '../../kit/budgetAge.ts';
 import { type Moved, movedOf } from '../../kit/budgetLive.ts';
 import type { BudgetFigures } from '../../kit/budgetStore.ts';
 import {
@@ -481,7 +482,7 @@ export function EventBudget({
           getting={seen.kind === 'shown' && seen.getting}
           failed={notUpdated}
           asOf={t(notUpdated ? 'eventBudget.dueNow.notUpdated' : 'eventBudget.dueNow.asOf', {
-            time: asOfTime(new Date(figures.at), event.timeZone, locale),
+            time: formatTimeOfDay(figures.at, locale),
             age: ageWords(new Date(figures.at), now, locale),
           })}
           currency={currency}
@@ -559,7 +560,7 @@ function Body({
     <>
       <Strip
         words={t(stale.notUpdated ? 'eventBudget.notUpdated' : 'eventBudget.asOf', {
-          time: asOfTime(new Date(figures.at), event.timeZone, locale),
+          time: formatTimeOfDay(figures.at, locale),
           age: ageWords(new Date(figures.at), now, locale),
         })}
       />

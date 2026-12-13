@@ -1,13 +1,4 @@
-/** "Figures as of {time}, {age}.": the time on the 24-hour clock in the event's time zone (sc-30243, sc-98), the age in the reader's language. */
-export function asOfTime(at: Date, timeZone: string, locale: string): string {
-  return new Intl.DateTimeFormat(locale, {
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-    timeZone: timeZone === '' ? undefined : timeZone,
-  }).format(at);
-}
-
+/** "Figures as of {time}, {age}.": the age in the reader's language, counted from the device's now; the time is `formatTimeOfDay`'s, in the device's zone as the Offline band reads it (sc-93, sc-163260). */
 export function ageWords(at: Date, now: Date, locale: string): string {
   const relative = new Intl.RelativeTimeFormat(locale, { numeric: 'always' });
   const minutes = Math.max(1, Math.floor((now.getTime() - at.getTime()) / 60_000));
