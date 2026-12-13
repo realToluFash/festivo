@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Domain\Guest\Assistant\AssistantGuest;
+use App\Domain\Guest\Assistant\GuestRows;
 use App\Domain\Guest\Link\InvitationLinks;
 use App\Domain\Guest\Reply\GuestAnswers;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
+use App\Entity\Event;
 use App\Entity\Guest;
 use App\Entity\Membership;
 use App\Entity\Organisation;
@@ -970,22 +973,24 @@ final class GuestAnswersTest extends ApiTestCase
         self::assertSame(['accepted' => 2, 'maybe' => 0, 'held' => 0, 'declined' => 1], $this->headcount());
     }
 
-    /** @return iterable<string, array{list<?string>, ?bool, string}> */
+    /** @return iterable<string, array{list<?string>, ?bool, string, bool}> */
     public static function refusals(): iterable
     {
-        yield 'the switch off' => [[self::IFEOMA, self::KAMSI, null], false, 'invitedAsHousehold'];
-        yield 'places to 0' => [[], true, 'companions'];
-        yield 'places to 0, from a save without the switch' => [[], null, 'companions'];
-        yield 'Remove on the last companion on Coming' => [[self::KAMSI, null], true, 'companions'];
-        yield 'Remove on the last companion on Coming, from a save without the switch' => [[self::KAMSI, null], null, 'companions'];
+        yield 'the switch off' => [[self::IFEOMA, self::KAMSI, null], false, 'invitedAsHousehold', false];
+        yield 'places to 0' => [[], true, 'companions', false];
+        yield 'places to 0, from a save without the switch' => [[], null, 'companions', false];
+        yield 'fewer places, taking the unnamed place that is the last on Coming' => [[self::IFEOMA, self::KAMSI], true, 'companions', true];
+        yield 'fewer places, taking the last on Coming, from a save without the switch' => [[self::IFEOMA, self::KAMSI], null, 'companions', true];
+        yield 'Remove on the last companion on Coming' => [[self::KAMSI, null], true, 'companions', false];
+        yield 'Remove on the last companion on Coming, from a save without the switch' => [[self::KAMSI, null], null, 'companions', false];
     }
 
     /** @param list<?string> $companions */
     #[Test]
     #[DataProvider('refusals')]
-    public function inTheChiefCaseAChangeThatWouldLeaveNobodyComingIsRefused422AndNothingIsSaved(array $companions, ?bool $household, string $path): void
+    public function inTheChiefCaseAChangeThatWouldLeaveNobodyComingIsRefused422AndNothingIsSaved(array $companions, ?bool $household, string $path, bool $onlyUnnamed): void
     {
-        $guest = $this->chief(everyoneElse: false);
+        $guest = $this->chief(everyoneElse: false, onlyUnnamed: $onlyUnnamed);
         $before = $this->row($guest);
 
         $this->edit($guest, $companions, $household);
@@ -1075,7 +1080,22 @@ final class GuestAnswersTest extends ApiTestCase
         self::assertStringContainsString('Not coming', $adaeze ?? self::fail($csv));
     }
 
-    private function chief(bool $everyoneElse = true): string
+    #[Test]
+    public function inTheChiefCaseTheAssistantReadsTheNamedGuestNotComingAndTheHouseholdComing(): void
+    {
+        $guest = $this->chief();
+        $event = self::em()->find(Event::class, $this->eventId) ?? self::fail('no event');
+
+        $replies = Vec\map(self::service(GuestRows::class)->of($event, false, false), static fn (AssistantGuest $row): array => [$row->id->toRfc4122(), $row->reply]);
+
+        self::assertSame([
+            [$guest, GuestReply::NotComing],
+            ...Vec\map($this->companionsOf($guest), static fn (array $one): array => [$one['id'] ?? null, GuestReply::Coming]),
+        ], $replies);
+    }
+
+    /** @param bool $onlyUnnamed with $everyoneElse off, the unnamed place is the one left on Coming rather than Ifeoma */
+    private function chief(bool $everyoneElse = true, bool $onlyUnnamed = false): string
     {
         $guest = $this->add(self::ADAEZE, [self::IFEOMA, self::KAMSI, null], household: true);
         $token = $this->token($guest);
@@ -1084,8 +1104,8 @@ final class GuestAnswersTest extends ApiTestCase
             'token' => $token,
             'answer' => 'coming',
             'coming' => false,
-            'companions' => Vec\map($this->companionsOn($token), static fn (array $one): array => ['id' => $one['id'] ?? null, 'fullName' => $one['fullName'] ?? null, 'coming' => $everyoneElse || self::IFEOMA === $one['fullName']]),
-            'unnamed' => Vec\map($this->unnamedOn($token), static fn (array $one): array => ['id' => $one['id'] ?? null, 'coming' => $everyoneElse]),
+            'companions' => Vec\map($this->companionsOn($token), static fn (array $one): array => ['id' => $one['id'] ?? null, 'fullName' => $one['fullName'] ?? null, 'coming' => $everyoneElse || !$onlyUnnamed && self::IFEOMA === $one['fullName']]),
+            'unnamed' => Vec\map($this->unnamedOn($token), static fn (array $one): array => ['id' => $one['id'] ?? null, 'coming' => $everyoneElse || $onlyUnnamed]),
         ]);
         self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
 
