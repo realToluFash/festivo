@@ -11,6 +11,7 @@ use App\Domain\Billing\Meter\Model\MeteredUse;
 use App\Domain\Billing\Meter\UsageMeter;
 use App\Domain\Messaging\Backoff;
 use App\Domain\Messaging\Channel\EmailSender;
+use App\Domain\Messaging\GuestMessages\GuestMessageCounts;
 use App\Domain\Messaging\GuestMessages\GuestSuppressions;
 use App\Domain\Messaging\Mail\MemberEmailHtml;
 use App\Domain\Messaging\Model\Recipient;
@@ -21,6 +22,7 @@ use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
 use App\Domain\User\Verification\RecordingTextMessageSender;
 use App\Entity\CreditPackPurchase;
+use App\Entity\Event;
 use App\Entity\Guest;
 use App\Entity\Membership;
 use App\Entity\Organisation;
@@ -984,6 +986,28 @@ final class GuestMessagesTest extends ApiTestCase
                 ['Kemi Bello', 'not_sent', 'opted_out'],
             ],
             Vec\sort($this->states($second)),
+        );
+    }
+
+    #[Test]
+    public function theEventsCountsAgreeWithEachMessagesDeliveriesInOneQuery(): void
+    {
+        $this->add('Kemi Bello', null);
+        $this->changeMobile($this->add('Oliver Grant', null), '+447700900123');
+        $this->answerTextsWith(new MockResponse('Forbidden', ['http_code' => 403]));
+        $first = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'One'])['id']);
+        $second = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Two', 'channels' => ['sms']])['id']);
+        $this->work();
+        $states = Vec\map([...$this->states($first), ...$this->states($second)], static fn (array $delivery): string => $delivery[1]);
+        $event = self::em()->find(Event::class, $this->eventId) ?? self::fail('no event');
+
+        $counts = self::service(GuestMessageCounts::class)->of($event);
+
+        self::assertSame(1, $counts['bounced']);
+        self::assertGreaterThan(0, $counts['notSent']);
+        self::assertSame(
+            [Iter\count(Vec\filter($states, static fn (string $state): bool => 'bounced' === $state)), Iter\count(Vec\filter($states, static fn (string $state): bool => 'not_sent' === $state))],
+            [$counts['bounced'], $counts['notSent']],
         );
     }
 

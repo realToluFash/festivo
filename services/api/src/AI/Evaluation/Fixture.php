@@ -21,12 +21,14 @@ final readonly class Fixture
      * @param array<string, mixed> $toolResults what each tool answers, by tool name
      * @param list<FixtureGuest>   $guests
      * @param list<string>         $links       the event's own links
+     * @param list<string>         $withheld    what the asking person's access leaves out, as a turn names it (sc-3992)
      */
     public function __construct(
         public array $resources,
         public array $toolResults,
         public array $guests,
         public array $links,
+        public array $withheld = [],
     ) {
     }
 

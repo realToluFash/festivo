@@ -541,3 +541,36 @@
 .ap-button:hover:enabled {
   background: var(--colorInset);
 }
+
+/* sc-3992: Overview's two questions while the conversation is empty, as the demo's chips, at least 24 × 24 px (WCAG 2.2 SC 2.5.8). */
+.ap-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spaceXs);
+  margin-bottom: var(--spaceMd);
+}
+
+.ap-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spaceXs);
+  min-height: 32px;
+  padding: var(--spaceXxs) var(--spaceMd);
+  border: 0;
+  border-radius: var(--radiusPill);
+  background: var(--colorCard);
+  box-shadow: inset 0 0 0 1.5px var(--colorControlBorder);
+  color: var(--colorInk);
+  font: var(--typeSmallStrong);
+  text-align: start;
+  cursor: pointer;
+}
+
+.ap-chip:hover {
+  background: var(--colorInset);
+}
+
+.ap-chip > svg {
+  flex: none;
+  color: var(--colorAccent);
+}
