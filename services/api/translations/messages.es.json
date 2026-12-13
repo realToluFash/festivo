@@ -246,6 +246,8 @@
     "validation.variant_name_taken": "Cada variante necesita un nombre distinto.",
     "validation.variant_needs_everyone": "Al menos una variante debe ser para «Todos».",
     "validation.variant_cost_invalid": "Escriba el coste como un número, por ejemplo {example}.",
+    "validation.cost_currency_required": "Send the cost with its currency code.",
+    "validation.cost_currency_changed": "This event’s currency is now {code}. Check the cost and save again.",
     "validation.variants_first_two": "Las primeras variantes de un plato se añaden de dos en dos.",
     "validation.variants_one_more": "Si el plato ya tiene variantes, añádalas de una en una.",
     "validation.budget_label_required": "Escriba en qué consiste el coste.",
@@ -834,9 +836,9 @@
     "guest_data.period_unknown": "Elija Desactivado, 30 días, 90 días, 180 días o 365 días.",
     "guest_data.not_in_next_run": "Ese evento no está en la próxima ejecución.",
     "guest_data.not_held": "Ese evento no está retenido.",
-    "billing.trial_had": "This organisation has had its trial.",
-    "billing.trial_not_free": "Only an organisation on Free can start a trial.",
-    "billing.trial_extended_once": "This trial has been extended once already.",
-    "billing.trial_none": "This organisation is not on a trial.",
-    "validation.trial_reason_blank": "Enter a reason."
+    "billing.trial_had": "Esta organización ya ha tenido su prueba.",
+    "billing.trial_not_free": "Solo una organización con el plan Gratuito puede iniciar una prueba.",
+    "billing.trial_extended_once": "Esta prueba ya se ha prorrogado una vez.",
+    "billing.trial_none": "Esta organización no tiene una prueba en curso.",
+    "validation.trial_reason_blank": "Indique un motivo."
 }

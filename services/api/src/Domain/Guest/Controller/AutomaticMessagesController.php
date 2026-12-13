@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Guest\Controller;
 
 use App\Domain\Guest\Reminder\AnswerReminders;
+use App\Domain\Guest\Reminder\AutomaticCredits;
 use App\Domain\Guest\Reminder\BeforeYouComes;
 use App\Entity\Event;
 use App\Entity\User;
@@ -15,6 +16,7 @@ use App\Http\Exception\ApiException;
 use App\Http\Input;
 use App\Repository\EventRepository;
 use Psl\Type;
+use Psl\Vec;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -28,6 +30,7 @@ final readonly class AutomaticMessagesController
         private EventRepository $eventRepository,
         private AnswerReminders $answerReminders,
         private BeforeYouComes $beforeYouComes,
+        private AutomaticCredits $automaticCredits,
     ) {
     }
 
@@ -71,11 +74,17 @@ final readonly class AutomaticMessagesController
         return $this->card($event);
     }
 
+    /** Each row with what it will spend by SMS and WhatsApp as things stand (sc-5937): Reminders to answer's `credits` while it is on, Before you come's `textsCredits` beside its second switch; null for none to show. */
     private function card(Event $event): JsonResponse
     {
         $card = $this->answerReminders->card($event);
+        $reminders = Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($card['rows']);
+        $credits = $this->answerReminders->isOn($event) ? $this->automaticCredits->reminders($event) : 0;
 
-        return new JsonResponse([...$card, 'rows' => [...Type\vec(Type\mixed())->coerce($card['rows']), $this->beforeYouComes->row($event)]]);
+        return new JsonResponse([...$card, 'rows' => [
+            ...Vec\map($reminders, static fn (array $row): array => [...$row, 'credits' => $credits > 0 ? $credits : null]),
+            [...$this->beforeYouComes->row($event), 'textsCredits' => $this->automaticCredits->beforeYouCome($event)],
+        ]]);
     }
 
     private function on(Request $request): bool

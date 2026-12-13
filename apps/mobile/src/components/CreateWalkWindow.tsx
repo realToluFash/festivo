@@ -210,9 +210,7 @@ export function CreateWalkWindow<Made>({
   useOpenSheet(open, onCancel, creating);
 
   useFocusBack(open || landed, opening.opener ?? nobody);
-  useSendingWords(creating ? t('createOrganisation.creating') : undefined, {
-    pressedInPlace: true,
-  });
+  useSendingWords(creating ? t('createOrganisation.creating') : undefined);
 
   useEffect(() => {
     if (open && !here && !landed) onCancel();
@@ -450,12 +448,7 @@ export function CreateWalkWindow<Made>({
           width: CARD,
           height: frame.panel,
         };
-  const primaryLabel =
-    walk.step === 3
-      ? creating
-        ? t('createOrganisation.creating')
-        : t('createOrganisation.create')
-      : t('steps.continue');
+  const primaryLabel = walk.step === 3 ? t('createOrganisation.create') : t('steps.continue');
   const placed = footPlace({ phone, width, height, keysUp, step: walk.step });
   const lined = walk.step === 3 && (walk.termsNamed ?? terms) != null;
   const told = walk.step === 3 && walk.sent === 'terms';
@@ -487,6 +480,7 @@ export function CreateWalkWindow<Made>({
       <WalkButton
         takesFocus={!talkBack}
         label={primaryLabel}
+        busyLabel={t('createOrganisation.creating')}
         busy={creating}
         reduced={reduced}
         height={look.large ? 64 : tokens.sizeHitPhoneHero}
@@ -754,6 +748,7 @@ export function CreateWalkWindow<Made>({
                         <WalkButton
                           takesFocus={!talkBack}
                           label={primaryLabel}
+                          busyLabel={t('createOrganisation.creating')}
                           busy={creating}
                           reduced={reduced}
                           height={tokens.sizeHitPhonePrimary}

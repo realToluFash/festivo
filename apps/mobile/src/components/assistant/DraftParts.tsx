@@ -1,8 +1,8 @@
 import type { DraftChip, MessageCard } from '@soirely/api-client';
 import { messageSegments } from '@soirely/domain';
-import { type ReactNode, useEffect, useRef } from 'react';
+import { type ReactNode, type RefObject, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { type HostInstance, Pressable, StyleSheet, View } from 'react-native';
 
 import { dateLocale } from '../../i18n/index.ts';
 import { useLayout } from '../../layout/useLayout.ts';
@@ -178,9 +178,11 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 function Actions({
   primary,
   secondary,
+  foot = null,
 }: {
   primary: { label: string; onPress: () => void; testID: string };
   secondary: { label: string; onPress: () => void; testID: string };
+  foot?: RefObject<HostInstance | null> | null;
 }) {
   const phone = useLayout().kind === 'phone';
   const first = (
@@ -207,12 +209,12 @@ function Actions({
   );
 
   return phone ? (
-    <View style={styles.stack}>
+    <View ref={foot} style={styles.stack}>
       {first}
       {second}
     </View>
   ) : (
-    <View style={styles.row}>
+    <View ref={foot} style={styles.row}>
       {second}
       {first}
     </View>
@@ -234,25 +236,52 @@ function useFocusIn(sheet: boolean, now: string) {
   return line;
 }
 
+export type SettleOn = (
+  line: RefObject<HostInstance | null>,
+  foot: RefObject<HostInstance | null>,
+) => void;
+
+/** In the half sheet the conversation ends on the line of the card just acted on, not on whatever turn is last (sc-3994). */
+function useSettleOn(settle: SettleOn | null, at: MessageCard['at']) {
+  const line = useRef<HostInstance>(null);
+  const foot = useRef<HostInstance>(null);
+  const was = useRef(at);
+
+  useEffect(() => {
+    if (at === was.current) return;
+    was.current = at;
+    settle?.(line, foot);
+  }, [at, settle]);
+
+  return { line, foot };
+}
+
 /** sc-3994's card: the draft read-only until used, its audience as the composer's To names it with the server's count. */
 export function DraftCard({
   card,
   typed,
   sheet,
   acts,
+  settle = null,
 }: {
   card: MessageCard;
   typed: boolean;
   sheet: boolean;
   acts: DraftCardActs;
+  settle?: SettleOn | null;
 }) {
   const { t } = useTranslation();
   const { proposal, at } = card;
-  const line = useFocusIn(sheet, `${at}:${String(typed)}`);
+  const lineRef = useFocusIn(sheet, `${at}:${String(typed)}`);
+  const { line: settleRef, foot: settleFoot } = useSettleOn(settle, at);
+  const lineAndSettleRef = (node: TextHandle | null) => {
+    lineRef.current = node;
+    settleRef.current = node;
+  };
 
   if (at === 'discarded' || at === 'kept')
     return (
-      <View testID={`draft.${at}`}>
+      <View ref={at === 'kept' ? settleRef : null} testID={`draft.${at}`}>
         <DoneLine
           text={t(at === 'discarded' ? 'draftAssist.discarded' : 'draftAssist.kept')}
           size={SMALL}
@@ -321,7 +350,12 @@ export function DraftCard({
         </View>
       </Field>
       {at === 'card' && typed && (
-        <Text ref={line} size={SMALL} weight="medium" style={[styles.small, styles.ink]}>
+        <Text
+          ref={lineAndSettleRef}
+          size={SMALL}
+          weight="medium"
+          style={[styles.small, styles.ink]}
+        >
           {t('draftAssist.beside')}
         </Text>
       )}
@@ -338,6 +372,7 @@ export function DraftCard({
               onPress: acts.keepMine,
               testID: 'draft.keepMine',
             }}
+            foot={settleFoot}
           />
         ) : (
           <Actions
@@ -351,7 +386,7 @@ export function DraftCard({
         ))}
       {at === 'opened' && (
         <Text
-          ref={line}
+          ref={lineAndSettleRef}
           size={SMALL}
           weight="semibold"
           style={[styles.small, styles.secondary]}
@@ -361,7 +396,7 @@ export function DraftCard({
         </Text>
       )}
       {at === 'replaced' && (
-        <View style={styles.undo} testID="draft.replaced">
+        <View ref={settleRef} style={styles.undo} testID="draft.replaced">
           <Text size={SMALL} weight="semibold" style={[styles.small, styles.ink, styles.grow]}>
             {t('draftAssist.replaced')}
           </Text>

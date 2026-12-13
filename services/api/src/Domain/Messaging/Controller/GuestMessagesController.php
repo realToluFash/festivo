@@ -18,6 +18,7 @@ use App\Domain\Messaging\GuestMessages\GuestReach;
 use App\Domain\Messaging\GuestMessages\ScheduledGuestMessages;
 use App\Domain\Messaging\GuestMessages\WhatsAppConsents;
 use App\Domain\Messaging\Interfaces\AutomaticSendsInterface;
+use App\Domain\Messaging\Interfaces\InvitationRemindersInterface;
 use App\Domain\Messaging\Model\PlannedDelivery;
 use App\Entity\Event;
 use App\Entity\GuestMessage;
@@ -70,6 +71,7 @@ final readonly class GuestMessagesController
         private ScheduledGuestMessages $scheduledGuestMessages,
         private WaitingForCredits $waitingForCredits,
         private CheckedRateSealer $checkedRateSealer,
+        private InvitationRemindersInterface $invitationReminders,
     ) {
     }
 
@@ -208,9 +210,10 @@ final readonly class GuestMessagesController
             'again' => Type\optional(Type\bool()),
         ]));
         $event = $this->event($eventId);
-        $plan = $this->guestMessageSender->check($event, $body['audience'], $body['guestIds'] ?? [], $body['follows'] ?? null, $this->guestConditions->read($event, $body['conditions'] ?? []), $this->guestMessageChannels->read($body['channels'] ?? null), GuestMessageKind::from($body['kind'] ?? GuestMessageKind::Message->value), $body['again'] ?? false);
+        $kind = GuestMessageKind::from($body['kind'] ?? GuestMessageKind::Message->value);
+        $plan = $this->guestMessageSender->check($event, $body['audience'], $body['guestIds'] ?? [], $body['follows'] ?? null, $this->guestConditions->read($event, $body['conditions'] ?? []), $this->guestMessageChannels->read($body['channels'] ?? null), $kind, $body['again'] ?? false);
 
-        return new JsonResponse($this->checkJson($event, $plan));
+        return new JsonResponse($this->checkJson($event, $plan, $kind));
     }
 
     /** Send now's check (sc-3963): a Scheduled message's own audience and ticks, as they would go now. 409 once it has gone, been cancelled or was too late. */
@@ -221,7 +224,7 @@ final readonly class GuestMessagesController
         [$event, $message] = $this->eventAndMessage($eventId, $messageId);
         $this->scheduledGuestMessages->assertScheduled($event, $message);
 
-        return new JsonResponse($this->checkJson($event, $this->guestMessageSender->checkOn($event, $message)));
+        return new JsonResponse($this->checkJson($event, $this->guestMessageSender->checkOn($event, $message), $message->getKind()));
     }
 
     /** 202 with how many email deliveries were queued and how many can't be told, even when none can: the message is on their pages all the same. `follows` names a message of this event whose conversation it continues. An `Idempotency-Key` the sender already sent on this event answers as that send, so a retry after a lost answer sends nothing twice. `kind: invitation` sends Soirely's invitation with the hosts' optional `note` in place of `message` (sc-3971), refused 422 with an `invitation_unreachable` violation when no ticked channel reaches anybody. */
@@ -342,8 +345,8 @@ final readonly class GuestMessagesController
         return new Response(null, Response::HTTP_NO_CONTENT);
     }
 
-    /** @return array<string, mixed> */
-    private function checkJson(Event $event, GuestMessagePlan $plan): array
+    /** @return array<string, mixed> an invitation's with `reminders`, what Reminders to answer would then take for the guests it texts if none of them answers (sc-5937); null on any other message */
+    private function checkJson(Event $event, GuestMessagePlan $plan, GuestMessageKind $kind): array
     {
         return [
             'people' => Iter\count($plan->deliveries),
@@ -368,6 +371,7 @@ final readonly class GuestMessagesController
             'whatsAppHeld' => $plan->whatsAppHeld(),
             'peopleWaiting' => $plan->peopleWaiting(),
             'credits' => $plan->credits(),
+            'reminders' => GuestMessageKind::Invitation === $kind ? $this->invitationReminders->credits($event, $plan->texts()) : null,
             'alreadyInvited' => $plan->alreadyInvited,
             'alreadyInvitedChoice' => $plan->choice,
             'rates' => $this->checkedRateSealer->seal($event->getId(), $plan->rates),

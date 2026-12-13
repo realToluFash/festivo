@@ -194,6 +194,8 @@ export type View =
       from: StepFrom;
       /** sc-5223: a household's Not coming refused (422) because the hosts changed the invitation. */
       changed?: true;
+      /** sc-5223: Reload the invitation, pressed after the 422, failed for anything but a 404. */
+      reloadFailed?: true;
     }
   | { kind: 'kitchen'; busy?: boolean }
   | { kind: 'recorded'; same: boolean; downAs?: true }

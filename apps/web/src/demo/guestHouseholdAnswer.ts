@@ -8,6 +8,7 @@ import {
   partyOf,
 } from './guestCompanions.ts';
 import { demoWords } from './demoWords.ts';
+import { type GuestSeating, TABLE_4, TABLE_6 } from './guestTable.ts';
 import type { DemoLink } from './settings.ts';
 
 /** sc-5223: Who's coming? replaces the three answers only for a household with places. */
@@ -64,6 +65,7 @@ const ENGLISH = {
   changed:
     'Your answer wasn’t sent. {{hosts}} changed this invitation while you were answering. Reload it to see it as it is now.',
   reload: 'Reload the invitation',
+  reloadFailed: 'The invitation didn’t load. Check your connection and try again.',
   change: 'Change who is coming',
 };
 
@@ -87,6 +89,7 @@ export function householdWords() {
     nobodyLine: ENGLISH.nobodyLine,
     changed: (hosts: string) => filled(ENGLISH.changed, { hosts }),
     reload: ENGLISH.reload,
+    reloadFailed: ENGLISH.reloadFailed,
     change: ENGLISH.change,
   };
 }
@@ -121,6 +124,16 @@ const CHECK = {
   from: 'answer',
 } as const;
 const ON = '2026-10-27';
+
+/** The API's seating for the Chief case once the tables are shared (PR #6691): no seat of the named guest's, each Coming companion's seat, the unnamed place with no name. */
+const CHIEF_SEATED: GuestSeating = {
+  seat: null,
+  elsewhere: [
+    { name: IFEOMA.name, seat: TABLE_4, who: IFEOMA.key },
+    { name: KAMSI.name, seat: TABLE_4, who: KAMSI.key },
+    { name: null, seat: TABLE_6, who: 'place-3' },
+  ],
+};
 
 function recorded(answer: Answer, party: Party): Partial<Visit> {
   return {
@@ -168,6 +181,16 @@ export const GUEST_HOUSEHOLD_STATES = {
       want: 'reload',
     },
   },
+  householdReloadFailed: {
+    name: 'After the 422, Reload the invitation didn’t load: the line, and the button to press again',
+    starts: {
+      view: { ...CHECK, reloadFailed: true },
+      party: CHIEF_CASE,
+      kitchen: { ...firstKitchen(CHIEF_CASE, {}, CHIEF_CASE.own), alert: 'changed', refuses: true },
+      companionsComing: 3,
+      want: 'reload',
+    },
+  },
   householdRefusedNobody: {
     name: 'Nobody coming, and the invitation changed while answering (422): Reload the invitation',
     starts: {
@@ -184,6 +207,21 @@ export const GUEST_HOUSEHOLD_STATES = {
   householdReturning: {
     name: 'Returning, Coming without the named guest: Change my answer reopens the toggles',
     starts: recorded('coming', CHIEF_CASE),
+  },
+  householdChiefSeated: {
+    name: 'Tables shared, Coming without the named guest: where the household sits, under the answer',
+    starts: { ...recorded('coming', CHIEF_CASE), seating: CHIEF_SEATED },
+  },
+  householdChiefSeatedOnTheDay: {
+    name: 'Tables shared, Coming without the named guest, on the day: where the household sits',
+    starts: {
+      ...recorded('coming', CHIEF_CASE),
+      seating: CHIEF_SEATED,
+      programme: 'days',
+      day: 'onTheDay',
+      now: '2026-11-05T09:00:00Z',
+      replyBy: null,
+    },
   },
   householdNotComing: {
     name: 'Returning, Not coming: nobody from the household',

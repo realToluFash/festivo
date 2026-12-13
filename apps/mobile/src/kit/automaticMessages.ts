@@ -69,6 +69,12 @@ export interface RowView {
   hint: string;
   next: string | null;
   unavailable: string | null;
+  /** What its sends still to go would take by SMS (sc-5937), the last line of its description and so of its switch's hint. */
+  credits: string | null;
+}
+
+function creditsOf(t: TFunction, credits: number | null | undefined): string | null {
+  return credits != null && credits > 0 ? t(`${KEY}.credits`, { count: credits }) : null;
 }
 
 export function rowView(
@@ -79,6 +85,8 @@ export function rowView(
 ): RowView {
   const on = shownOn(row);
   const when = t(row.noReplyBy ? `${KEY}.remindersWhenNoDate` : `${KEY}.remindersWhen`);
+  const credits = on ? creditsOf(t, row.credits) : null;
+  const told = credits == null ? when : `${when} ${credits}`;
 
   return {
     name: t(`${KEY}.reminders`),
@@ -87,12 +95,13 @@ export function rowView(
     time: t(`${KEY}.time`, { time: formatWallClock(row.time, locale) }),
     shownOn: on,
     disabled: !manages || !row.available,
-    hint: manages ? when : `${t(`${KEY}.noSwitch`)} ${when}`,
+    hint: manages ? told : `${t(`${KEY}.noSwitch`)} ${told}`,
     next:
       on && row.next != null
         ? t(`${KEY}.next`, { date: nextDay(row.next.date, locale), count: row.next.count })
         : null,
     unavailable: row.unavailable ? t(`${KEY}.unavailable`) : null,
+    credits,
   };
 }
 
@@ -103,8 +112,8 @@ export interface BeforeView {
   shownOn: boolean;
   disabled: boolean;
   hint: string;
-  /** Also by SMS and WhatsApp: shown only while the row is on. */
-  texts: { name: string; on: boolean } | null;
+  /** Also by SMS and WhatsApp: shown only while the row is on, with its figure beside it (sc-5937) and in its hint. */
+  texts: { name: string; on: boolean; credits: string | null; hint: string | null } | null;
   gone: string | null;
   next: string | null;
 }
@@ -125,7 +134,7 @@ export function beforeView(
     shownOn: on,
     disabled: !manages || !row.available,
     hint: manages ? when : `${t(`${KEY}.noSwitch`)} ${when}`,
-    texts: on ? { name: t(`${KEY}.beforeTexts`), on: row.texts } : null,
+    texts: on ? textsView(t, row, manages) : null,
     gone:
       on && row.sent != null
         ? t(`${KEY}.gone`, { date: nextDay(row.sent.date, locale), count: row.sent.count })
@@ -135,6 +144,17 @@ export function beforeView(
         ? t(`${KEY}.next`, { date: nextDay(row.next.date, locale), count: row.next.count })
         : null,
   };
+}
+
+function textsView(
+  t: TFunction,
+  row: BeforeYouComeRow,
+  manages: boolean,
+): NonNullable<BeforeView['texts']> {
+  const credits = creditsOf(t, row.textsCredits);
+  const hint = [manages ? null : t(`${KEY}.noSwitch`), credits].filter(Boolean).join(' ');
+
+  return { name: t(`${KEY}.beforeTexts`), on: row.texts, credits, hint: hint === '' ? null : hint };
 }
 
 export type Press = { kind: 'none' } | { kind: 'confirm' } | { kind: 'switch'; on: boolean };

@@ -14,11 +14,14 @@ use App\Domain\Billing\Meter\Exception\BeforeTheFirstPeriod;
 use App\Domain\Billing\Meter\Model\UsageReading;
 use App\Domain\Billing\Meter\UsageReader;
 use App\Domain\Billing\Model\CreditLine;
+use App\Domain\Billing\Refund\Interfaces\EuroRatesInterface;
+use App\Domain\Billing\Refund\PaymentRefunds;
 use App\Domain\Billing\Trial\EnterpriseTrials;
 use App\Domain\Messaging\Credits\WaitingForCredits;
 use App\Entity\CreditCorrection;
 use App\Entity\Invoice;
 use App\Entity\Organisation;
+use App\Entity\PaymentRefund;
 use App\Entity\Subscription;
 use App\Entity\SubscriptionChange;
 use App\Entity\User;
@@ -32,6 +35,7 @@ use App\Http\Exception\ApiException;
 use App\Http\Input;
 use App\Repository\CreditCorrectionRepository;
 use App\Repository\InvoiceRepository;
+use App\Repository\PaymentRefundRepository;
 use App\Repository\SubscriptionRepository;
 use DateInterval;
 use Doctrine\ORM\EntityManagerInterface;
@@ -46,7 +50,7 @@ use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Uid\Uuid;
 use Throwable;
 
-/** An organisation's billing for support (sc-3952), one read per card so a card fails alone, and the Credits card's grants and credit backs (sc-147455). An unknown organisation is a 404 carrying `organisation: unknown`, which only staff the access layer let through can reach. */
+/** An organisation's billing for support (sc-3952), one read per card so a card fails alone, the Credits card's grants and credit backs (sc-147455), and refunds of a payment (sc-147456). An unknown organisation is a 404 carrying `organisation: unknown`, which only staff the access layer let through can reach. */
 final readonly class SupportBillingController
 {
     private const string PATH = '/api/support/organisations/{organisationId}/billing';
@@ -67,6 +71,9 @@ final readonly class SupportBillingController
         private CreditBackLines $creditBackLines,
         private CreditCorrectionRepository $creditCorrectionRepository,
         private Catalogue $catalogue,
+        private PaymentRefunds $paymentRefunds,
+        private PaymentRefundRepository $paymentRefundRepository,
+        private EuroRatesInterface $euroRates,
         private Security $security,
     ) {
     }
@@ -146,19 +153,84 @@ final readonly class SupportBillingController
     {
         $subscription = $this->subscriptionOf($organisationId);
 
+        $account = $subscription->getBillingAccount();
+        $invoices = $this->invoiceRepository->findPageOf($account, [], 0, self::EVERY_INVOICE);
+        $shown = $this->paymentRefundRepository->findShownOn($account);
+        $staff = $this->staff();
+        $currencies = Vec\unique(Vec\map($invoices, static fn (Invoice $invoice): string => $invoice->getCurrency()));
+
         return new JsonResponse([
             'timeZone' => $subscription->getOrganisation()->getTimezone(),
-            'invoices' => Vec\map(
-                $this->invoiceRepository->findPageOf($subscription->getBillingAccount(), [], 0, self::EVERY_INVOICE),
-                static fn (Invoice $invoice): array => [
+            'invoices' => Vec\map($invoices, static function (Invoice $invoice) use ($shown): array {
+                $refund = $shown[$invoice->getId()->toRfc4122()] ?? null;
+
+                return [
                     'id' => $invoice->getId()->toRfc4122(),
                     'number' => $invoice->getNumber(),
                     'issuedAt' => $invoice->getIssuedAt()->format(\DATE_ATOM),
                     'total' => ['amount' => $invoice->getTotal(), 'currency' => $invoice->getCurrency()],
                     'status' => $invoice->getStatus()?->value,
-                ],
-            ),
+                    'refunded' => $invoice->getRefunded(),
+                    'refund' => null === $refund ? null : ['id' => $refund->getId()->toRfc4122(), 'status' => $refund->getStatus()->value, 'amount' => $refund->getAmount()],
+                ];
+            }),
+            // Above USD 100 a refund waits for a second agent: what each currency listed may be at most and still be asked at once, null when every one waits.
+            'refundAtOnceUpTo' => Vec\map($currencies, fn (string $currency): array => ['currency' => $currency, 'amount' => $this->paymentRefunds->atOnceUpTo($currency)]),
+            'refundApprovalAboveUsd' => $this->paymentRefunds->approvalAboveUsdCents(),
+            'refundRateDay' => $this->euroRates->latest()?->day->format('Y-m-d'),
+            'awaitingRefunds' => Vec\map($this->paymentRefundRepository->findAwaitingOn($account), static fn (PaymentRefund $refund): array => [
+                'id' => $refund->getId()->toRfc4122(),
+                'invoiceId' => $refund->getInvoice()->getId()->toRfc4122(),
+                'number' => $refund->getInvoice()->getNumber(),
+                'amount' => $refund->getAmount(),
+                'currency' => $refund->getCurrency(),
+                'usdCents' => 'USD' === $refund->getCurrency() ? null : $refund->getUsdCents(),
+                'rateDay' => $refund->getRateDay()?->format('Y-m-d'),
+                'askedBy' => $refund->getAskedByName(),
+                'askedAt' => $refund->getAskedAt()->format(\DATE_ATOM),
+                'reason' => $refund->getReason(),
+                'mine' => $refund->isAskedBy($staff),
+            ]),
         ]);
+    }
+
+    /** Asked of Paddle at once, or saved to await a second agent above the catalogue's USD 100 (sc-147456). */
+    #[Route(self::PATH . '/invoices/{invoiceId}/refunds', name: 'support_billing_refund', methods: ['POST'])]
+    #[SupportStaff(SupportPermission::Billing)]
+    public function refund(Request $request, string $organisationId, string $invoiceId): JsonResponse
+    {
+        $subscription = $this->subscriptionOf($organisationId);
+        $body = Input::body($request, Type\shape(['how' => Type\union(Type\literal_scalar('full'), Type\literal_scalar('part')), 'amount' => Type\optional(Type\string()), 'reason' => Type\string()]));
+
+        return self::refunded($this->paymentRefunds->ask($subscription->getOrganisation(), $subscription->getBillingAccount(), $this->staff(), $invoiceId, 'full' === $body['how'], $body['amount'] ?? '', $body['reason']));
+    }
+
+    #[Route(self::PATH . '/refunds/{refundId}/approve', name: 'support_billing_refund_approve', methods: ['POST'])]
+    #[SupportStaff(SupportPermission::Billing)]
+    public function approveRefund(string $organisationId, string $refundId): JsonResponse
+    {
+        $subscription = $this->subscriptionOf($organisationId);
+
+        return self::refunded($this->paymentRefunds->approve($subscription->getOrganisation(), $subscription->getBillingAccount(), $this->staff(), $refundId));
+    }
+
+    #[Route(self::PATH . '/refunds/{refundId}/decline', name: 'support_billing_refund_decline', methods: ['POST'])]
+    #[SupportStaff(SupportPermission::Billing)]
+    public function declineRefund(Request $request, string $organisationId, string $refundId): JsonResponse
+    {
+        $subscription = $this->subscriptionOf($organisationId);
+        $body = Input::body($request, Type\shape(['reason' => Type\string()]));
+
+        return self::refunded($this->paymentRefunds->decline($subscription->getOrganisation(), $subscription->getBillingAccount(), $this->staff(), $refundId, $body['reason']));
+    }
+
+    #[Route(self::PATH . '/refunds/{refundId}/withdraw', name: 'support_billing_refund_withdraw', methods: ['POST'])]
+    #[SupportStaff(SupportPermission::Billing)]
+    public function withdrawRefund(string $organisationId, string $refundId): JsonResponse
+    {
+        $subscription = $this->subscriptionOf($organisationId);
+
+        return self::refunded($this->paymentRefunds->withdraw($subscription->getOrganisation(), $subscription->getBillingAccount(), $this->staff(), $refundId));
     }
 
     #[Route(self::PATH . '/invoices/{invoiceId}/pdf', name: 'support_billing_invoice_pdf', methods: ['GET'])]
@@ -352,6 +424,17 @@ final readonly class SupportBillingController
             'status' => $correction->getStatus()->value,
             'credits' => $correction->getCredits(),
             'balance' => Math\maxva(0, $account->getCreditBalance()),
+        ]);
+    }
+
+    private static function refunded(PaymentRefund $refund): JsonResponse
+    {
+        return new JsonResponse([
+            'id' => $refund->getId()->toRfc4122(),
+            'status' => $refund->getStatus()->value,
+            'amount' => $refund->getAmount(),
+            'currency' => $refund->getCurrency(),
+            'number' => $refund->getInvoice()->getNumber(),
         ]);
     }
 

@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -122,6 +122,20 @@ describe('Reply received in a guest’s Reply block (sc-4328)', () => {
     expect(rows[1]?.textContent).not.toContain('Coming');
     expect(within(rows[1] as HTMLElement).queryByRole('button')).toBeNull();
     expect(within(rows[1] as HTMLElement).queryByRole('link')).toBeNull();
+  });
+
+  it('shows Sent, Read and Reported as spam, the provider’s reports', SLOW, async () => {
+    for (const [state, words] of [
+      ['receiptSent', 'Sent · Nov 3, 09:36'],
+      ['receiptRead', 'Read · Nov 3, 09:38'],
+      ['receiptSpam', 'Reported as spam · Nov 3, 09:39'],
+      ['receiptSpamFr', 'Signalé comme spam · 3 nov., 09:39'],
+    ] as const) {
+      const column = await guests(state);
+      const reply = within(column).getByRole('region', { name: 'Reply' });
+      expect(within(reply).getByText(words)).toBeTruthy();
+      cleanup();
+    }
   });
 
   it('shows Not sent with Unsubscribed, beside the opted-out row in Details', SLOW, async () => {

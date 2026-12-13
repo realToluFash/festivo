@@ -26,6 +26,8 @@ import {
   reshaped,
   samplePlan,
   sampleTray,
+  CHIEF_HOUSEHOLD,
+  restOf,
   say,
   tableSizeRefusal,
   seatAt,
@@ -1239,6 +1241,20 @@ export function seedOf(state: SeatingState | null): Ui {
       return { ...ui, chosen: ['t4'], colleague: { id: 't9', at: [1700, 1180] } };
     case 'seat':
       return { ...ui, tab: 'seat' };
+    case 'householdWithout':
+      return { ...ui, tab: 'seat', tray: [CHIEF_HOUSEHOLD, ...ui.tray] };
+    case 'householdPlaceLeft': {
+      const { unnamed: _unnamed, ...named } = CHIEF_HOUSEHOLD;
+      const both: Party = { ...named, companions: named.companions.slice(0, 1) };
+      const next = seated(plan, [both, ...ui.tray], both.id, 't9');
+
+      return {
+        ...ui,
+        tab: 'seat',
+        plan: next.plan,
+        tray: [restOf(restOf(CHIEF_HOUSEHOLD)), ...next.tray],
+      };
+    }
     case 'picked':
       return {
         ...ui,

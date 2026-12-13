@@ -15,6 +15,7 @@ import {
 } from '@soirely/api-client';
 import type { TFunction } from 'i18next';
 import {
+  amountExample,
   defaultedOn,
   type DishForm,
   type DishProblems,
@@ -41,13 +42,15 @@ import { ActionGlyph, ContainsMark, DishFields } from '../menu/DishParts.tsx';
 import { Wrong } from '../menu/MenuFields.tsx';
 import {
   AddVariantButton,
+  CostField,
   NameDescFields,
   RowLine,
   type ShownVariant,
   type VariantAsk,
   VariantInsets,
 } from '../menu/VariantParts.tsx';
-import { shownVariants } from '../menu/variants.ts';
+import { moneyLine, shownVariants } from '../menu/variants.ts';
+import { costNotes, offersLibrary, typedCost } from './dishCost.ts';
 import { AddChoiceButton, type ChoiceAsk, ChoiceInsets, NotOffered } from './ChoiceParts.tsx';
 import { dayWords, pickWords } from './courseDefault.ts';
 import { CourseWarnings } from './DietaryNeeds.tsx';
@@ -939,6 +942,8 @@ export function AddDishPanel({
   onTab,
   onFind,
   onAdd,
+  costDish = null,
+  onSetCost,
   onStartNew,
   onPatch,
   onOnlyEvent,
@@ -960,6 +965,9 @@ export function AddDishPanel({
   onTab: (tab: 'library' | 'new') => void;
   onFind: (query: string) => void;
   onAdd: (dish: Dish) => void;
+  /** sc-100: the copy just added unpriced, its library priced in another currency; Set the cost opens Edit dish on it. */
+  costDish?: string | null;
+  onSetCost?: () => void;
   onStartNew: (name: string) => void;
   onPatch: (next: Partial<DishForm>) => void;
   onOnlyEvent: (onlyEvent: boolean) => void;
@@ -1044,6 +1052,15 @@ export function AddDishPanel({
                 </>
               )}
             </p>
+            {costDish != null && onSetCost != null && (
+              <button
+                type="button"
+                className="gs-pill is-secondary mc-set-cost"
+                onClick={onSetCost}
+              >
+                {t('dishCost.setTheCost')}
+              </button>
+            )}
             {loading ? (
               <div className="lib-loading" aria-busy="true">
                 {[0, 1, 2].map((one) => (
@@ -1147,6 +1164,14 @@ export function AddDishPanel({
   );
 }
 
+/** sc-100: Edit dish's Cost section, for a member with budget.read; null without it. */
+export interface DishCostProps {
+  toLibrary: boolean;
+  /** The event's currency now, once the Cost was refused for the one the form was opened in. */
+  stale: string | null;
+  onToLibrary: (toLibrary: boolean) => void;
+}
+
 export function EditDishFields({
   form,
   dish,
@@ -1155,6 +1180,7 @@ export function EditDishFields({
   items,
   itemProblems,
   firedLock = null,
+  cost = null,
   onItems,
   onPatch,
 }: {
@@ -1166,11 +1192,13 @@ export function EditDishFields({
   itemProblems: ItemProblems | null;
   /** sc-4009: the fired line, once the dish's course is fired and its items read only. */
   firedLock?: string | null;
+  cost?: DishCostProps | null;
   onItems: (rows: ItemRow[]) => void;
   onPatch: (next: Partial<DishForm>) => void;
 }) {
   const { t } = useTranslation();
   const nameLock = dish != null && dish.items.length === 0 ? firedLock : null;
+  const priced = cost != null && dish != null && dish.variants.length === 0;
 
   return (
     <>
@@ -1195,9 +1223,84 @@ export function EditDishFields({
         ) : (
           <FiredDishItems dish={dish} lock={firedLock} />
         ))}
+      {priced && (
+        <DishCostSection
+          form={form}
+          dish={dish}
+          language={language}
+          wrong={problems?.amount != null}
+          cost={cost}
+          onPatch={onPatch}
+        />
+      )}
       <p className="lib-own-copy">
         {dish?.libraryDishId == null ? t('eventMenu.eventOnly') : t('eventMenu.copyOnly')}
       </p>
     </>
+  );
+}
+
+/** sc-100: Cost per cover after Suitable for, in the event's currency; its library checkbox only while ticking it would change the library's Last price. */
+function DishCostSection({
+  form,
+  dish,
+  language,
+  wrong,
+  cost,
+  onPatch,
+}: {
+  form: DishForm;
+  dish: MenuDish;
+  language: MoneyLanguage;
+  wrong: boolean;
+  cost: DishCostProps;
+  onPatch: (next: Partial<DishForm>) => void;
+}) {
+  const { t } = useTranslation();
+  const typed = typedCost(form, language);
+  const was = dish.library?.lastPrice ?? null;
+
+  return (
+    <fieldset className="lib-set mc-cost">
+      <legend className="desk-label gs-label">{t('dishCost.section')}</legend>
+      <CostField
+        id="lib-amount"
+        label={t('dishCost.perCover')}
+        currency={form.currency}
+        amount={form.amount}
+        language={language}
+        error={
+          wrong
+            ? t('dishVariants.costWrong', { example: amountExample(language, form.currency) })
+            : cost.stale != null && form.amount.trim() !== ''
+              ? t('dishVariants.staleCurrency', { code: cost.stale })
+              : null
+        }
+        notes={costNotes(t, dish, form, language)}
+        help={t('dishCost.lock')}
+        placeholder={t('dishCost.noCostYet')}
+        onChange={(amount) => onPatch({ amount })}
+      />
+      {offersLibrary(typed, dish) && (
+        <div className="desk-field">
+          <label className="gs-tick lib-tick">
+            <input
+              id="mc-to-library"
+              type="checkbox"
+              className="gs-box"
+              checked={cost.toLibrary}
+              aria-describedby="mc-to-library-help"
+              onChange={() => cost.onToLibrary(!cost.toLibrary)}
+            />
+            {t('dishCost.toLibrary')}
+          </label>
+          <p id="mc-to-library-help" className="desk-help">
+            {was == null
+              ? t('dishCost.toLibraryNone')
+              : t('dishCost.toLibraryReplaces', { money: moneyLine(was, language) })}
+          </p>
+        </div>
+      )}
+    </fieldset>
   );
 }

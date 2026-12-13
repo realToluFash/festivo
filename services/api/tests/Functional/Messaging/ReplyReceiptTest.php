@@ -78,7 +78,9 @@ final class ReplyReceiptTest extends MessagingTestCase
         self::assertStringContainsString('Dear Kwame Mensah,', $sent[0]->body);
         self::assertStringContainsString('You are coming.', $sent[0]->body);
         self::assertStringNotContainsString('recorded your answer', $sent[0]->body);
-        self::assertStringContainsString('Change my answer' . "\n" . 'http', $sent[0]->body);
+        self::assertStringContainsString("When\nSaturday, Dec 19 at 16:00\n", $sent[0]->body);
+        self::assertStringContainsString('Change my answer: http', $sent[0]->body);
+        self::assertMatchesRegularExpression('/^Stop emails from .+: http\S+$/m', $sent[0]->body);
         self::assertStringContainsString(Guest::PAGE_PATH . ($kwame->getLinkToken() ?? self::fail('No link.')), $sent[0]->body);
         self::assertNotNull($sent[0]->unsubscribe, 'It carries the one-click unsubscribe (RFC 8058).');
         self::assertNotNull($sent[0]->html);
@@ -364,7 +366,10 @@ final class ReplyReceiptTest extends MessagingTestCase
         self::at('2026-11-02 10:05');
         self::runUntilIdle();
 
-        self::assertSame(self::service(TranslatorInterface::class)->trans('guest_message.notice.dear', ['greeting' => 'Kwame Mensah'], 'messages', 'fr'), Str\split($this->receipts()[0]->body, "\n")[0]);
+        $body = $this->receipts()[0]->body;
+        self::assertSame(self::service(TranslatorInterface::class)->trans('guest_message.notice.dear', ['greeting' => 'Kwame Mensah'], 'messages', 'fr'), Str\split($body, "\n")[0]);
+        self::assertStringContainsString("Modifier ma réponse\u{a0}: http", $body, 'French puts a no-break space before the colon.');
+        self::assertStringContainsString('samedi 19 déc. à 16:00', $body);
     }
 
     private function guest(string $name, ?string $email = 'kwame@example.test'): Guest

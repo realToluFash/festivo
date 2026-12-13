@@ -40,3 +40,14 @@ export function creditLines(
 
   return lines;
 }
+
+/** What Reminders to answer would then take for the guests an invitation texts, if nobody answers (sc-5937): the last of the credit lines, so only with them, and never at 0. */
+export function remindersFigure(
+  check: Pick<GuestMessageCheck, 'reminders'>,
+  lines: readonly CreditLine[],
+): number | null {
+  const reminders = check.reminders ?? 0;
+  const shown = lines.some((line) => line.kind === 'uses' || line.kind === 'waits');
+
+  return shown && reminders > 0 ? reminders : null;
+}

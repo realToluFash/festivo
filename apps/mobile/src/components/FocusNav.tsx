@@ -1,6 +1,6 @@
 import { type ReactNode, type RefObject, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import {
   BACK_GLYPH,
@@ -14,6 +14,7 @@ import {
   headerForm,
   titleOnItsRow,
 } from '../layout/focusedHeader.ts';
+import { sendingName } from '../kit/readOut.ts';
 import { useBoldText } from '../theme/boldText.ts';
 import { tokens } from '../theme/tokens.ts';
 import { Glyph } from './Glyph.tsx';
@@ -31,8 +32,6 @@ export interface FocusVerb {
   busy?: boolean;
   /** Its words while busy, read out once as the press is sent (sc-149967). */
   busyLabel?: string | undefined;
-  /** Busy from a press on it rather than from the keys: TalkBack, its focus on it, says busyLabel itself (sc-162335). */
-  pressed?: boolean;
   testID?: string;
 }
 
@@ -66,9 +65,7 @@ export function FocusNav({
   const { t } = useTranslation();
   const { fontScale } = useWindowDimensions();
   const verbLabel = verb?.busy === true ? (verb.busyLabel ?? verb.label) : verb?.label;
-  useSendingWords(verb?.busy === true ? verb.busyLabel : undefined, {
-    pressedInPlace: verb?.pressed === true,
-  });
+  useSendingWords(verb?.busy === true ? verb.busyLabel : undefined);
   const size = HEADER_TEXT * fontScale;
   const bold = useBoldText();
   const keyOf = (kind: string, text: string) => `${kind}|${size}|${bold}|${text}`;
@@ -164,7 +161,11 @@ export function FocusNav({
           pressed && styles.pressed,
         ]}
         accessibilityRole="button"
-        accessibilityLabel={verbLabel}
+        accessibilityLabel={sendingName(
+          Platform.OS,
+          verb.label,
+          verb.busy === true ? verb.busyLabel : undefined,
+        )}
         accessibilityState={{ disabled: !verb.on, busy: verb.busy === true }}
         testID={verb.testID}
       >

@@ -26,6 +26,9 @@ BUDGET_SECONDS = 25
 # A demo-only story's demo that merged before the sync's window of 15 merges is found by
 # search, and searched for again this often while the story waits on it.
 DEMO_SEARCH_SECONDS = 24 * 60 * 60
+# A story waiting on its hand-over whose merge left the window is searched for this often
+# while the search finds nothing, and once a day once it has found it.
+MERGE_SEARCH_SECONDS = 60 * 60
 # Bumped when `shortcut.slim` keeps new fields, so stories stored before are fetched again.
 SLIM_VERSION = 3
 
@@ -318,33 +321,72 @@ def sync_github(db):
     store.set_meta(db, "main_run", runs[0] if runs else None)
 
 
-def demo_prs(db, now):
-    """The merged pull requests of each demo-only story waiting on its build that the sync's
-    window no longer holds, stored beside it, so the product manager is still told to move
-    the story on. Each story is searched once a day; a failed search keeps what it found."""
+def searched_merges(db, now, key, wanted, every, keep):
+    """Merged pull requests the sync's window of 15 merges no longer holds, searched for each
+    story `wanted(story, its stored pull requests)` picks and stored beside the window, with
+    the searches cached under the meta `key`. A search stands `every(entry)` seconds, and
+    `keep(story, found)` is what it keeps of the merges found. A failed search keeps what the
+    last one found."""
     stored = store.prs(db)
-    seen = {pr["story_id"] for pr in stored if pr.get("story_id")}
-    found, kept = store.get_meta(db, "demo_prs") or {}, {}
+    by_story = {}
+    for pr in stored:
+        by_story.setdefault(pr.get("story_id"), []).append(pr)
+    found, kept = store.get_meta(db, key) or {}, {}
     for story in store.stories(db):
-        if roles.DEMO_ONLY not in story["labels"] or story["state"] not in work.DEMO_WAITING \
-                or story["done"] or story.get("archived") or story["id"] in seen:
+        if story["done"] or story.get("archived") \
+                or not wanted(story, by_story.get(story["id"], [])):
             continue
-        key, entry = str(story["id"]), found.get(str(story["id"]))
-        if not entry or now - entry["at"] >= DEMO_SEARCH_SECONDS:
+        entry = found.get(str(story["id"]))
+        if not entry or now - entry["at"] >= every(entry):
             try:
-                entry = {"at": now, "prs": github.merged_for_story(story["id"])}
+                entry = {"at": now, "prs": keep(story, github.merged_for_story(story["id"]))}
             except github.OutOfTime:
                 raise
             except github.GitHubError:
                 pass
         if entry:
-            kept[key] = entry
-    store.set_meta(db, "demo_prs", kept)
+            kept[str(story["id"])] = entry
+    store.set_meta(db, key, kept)
     numbers = {pr["number"] for pr in stored}
     extra = {pr["number"]: pr for entry in kept.values() for pr in entry["prs"]
              if pr["number"] not in numbers}
     if extra:
         store.put_prs(db, stored + list(extra.values()))
+
+
+def demo_prs(db, now):
+    """The merged pull requests of each demo-only story waiting on its build, so the role
+    that moves it on, the designer or the product manager, is still told. Each story is
+    searched once a day."""
+    searched_merges(
+        db, now, "demo_prs",
+        lambda story, theirs: roles.DEMO_ONLY in story["labels"]
+        and story["state"] in (*work.DEMO_WAITING, *work.DEMO_AFTER_MOVE) and not theirs,
+        lambda entry: DEMO_SEARCH_SECONDS, lambda story, found: found)
+
+
+def merged_prs(db, now):
+    """The last merged pull request of each story in Passed Code Review that has none of its
+    own in the window, so its builder is still told to move it on. A merge leaves the window
+    within hours on a busy day, and its `to-qa` went with it. A pull request ops or a
+    developer opened on another role's story is not its own. In Review is left out: a story
+    there with no pull request of its own open is between a QA failure and its rework, and
+    its last passed merge is the one QA failed."""
+    def wanted(story, theirs):
+        return story["state"] == "Passed Code Review" and roles.DEMO_ONLY not in story["labels"] \
+            and not work.linguists(story) and not any(own_pr(story, pr) for pr in theirs)
+
+    def last_own(story, found):
+        own = [pr for pr in found if own_pr(story, pr)]
+        return [max(own, key=lambda pr: pr.get("merged_at") or "")] if own else []
+
+    searched_merges(db, now, "merged_prs", wanted,
+                    lambda entry: DEMO_SEARCH_SECONDS if entry["prs"] else MERGE_SEARCH_SECONDS,
+                    last_own)
+
+
+def own_pr(story, pr):
+    return not work.design_pr(pr) and not work.side_pr(story, pr)
 
 
 def sync(db, now=None, force=False, full=False, budget=BUDGET_SECONDS, clock=time.monotonic,
@@ -380,6 +422,7 @@ def sync(db, now=None, force=False, full=False, budget=BUDGET_SECONDS, clock=tim
         part("github", lambda: sync_github(db))
         if "github" not in cut and not errors:
             part("demo prs", lambda: demo_prs(db, now))
+            part("merged prs", lambda: merged_prs(db, now))
     if not errors and not cut:
         part("pr stories", lambda: pr_stories(db, shortcut, now))
     store.set_meta(db, "sync_errors", errors)

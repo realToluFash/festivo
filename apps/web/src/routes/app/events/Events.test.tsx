@@ -7237,6 +7237,53 @@ describe("Make live's offer to send the invitations (sc-3971)", () => {
     expect(within(offer).queryByText(/Credits after sending/u)).toBeNull();
   });
 
+  it('says what Reminders to answer would then take, as the credit lines’ last (sc-5937)', async () => {
+    signedIn();
+    await madeLive(json(figures({ reminders: 12 })));
+
+    const offer = await screen.findByRole('alertdialog', {
+      name: 'Send invitations to 11 guests now?',
+    });
+    expect(within(offer).getByTestId('make-live-reminders').textContent).toBe(
+      'Reminders to answer then go out too. Their texts use up to about 12 credits if nobody answers.',
+    );
+    expect(within(offer).getByTestId('make-live-cost').lastElementChild?.textContent).toMatch(
+      /^Reminders to answer/u,
+    );
+  });
+
+  it('words one credit, and says nothing of reminders at none or with no credit lines (sc-5937)', async () => {
+    signedIn();
+    await madeLive(json(figures({ reminders: 1 })));
+    expect((await screen.findByTestId('make-live-reminders')).textContent).toBe(
+      'Reminders to answer then go out too. Their texts use up to about 1 credit if nobody answers.',
+    );
+    cleanup();
+    vi.restoreAllMocks();
+
+    signedIn();
+    await madeLive(json(figures({ reminders: 0 })));
+    await screen.findByRole('alertdialog', { name: 'Send invitations to 11 guests now?' });
+    expect(screen.queryByTestId('make-live-reminders')).toBeNull();
+    cleanup();
+    vi.restoreAllMocks();
+
+    signedIn();
+    await madeLive(
+      json(
+        figures({
+          people: 1,
+          toldByTexts: 0,
+          cantBeTold: [],
+          credits: { used: 0, after: 250 },
+          reminders: 4,
+        }),
+      ),
+    );
+    await screen.findByRole('alertdialog', { name: 'Send the invitation to 1 guest now?' });
+    expect(screen.queryByTestId('make-live-reminders')).toBeNull();
+  });
+
   it('sends at once with no note, and the toast counts only the guests a channel reaches, its Messages opening the conversation', async () => {
     signedIn();
     const { keys, lines } = await madeLive(json(figures()), [sent()]);
