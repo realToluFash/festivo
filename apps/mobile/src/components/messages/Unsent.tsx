@@ -1,4 +1,4 @@
-import { ApiError, CANCEL_ANSWER_MS, type GuestMessageDetails } from '@soirely/api-client';
+import { ApiError, CANCEL_LAST_WAIT_MS, type GuestMessageDetails } from '@soirely/api-client';
 import {
   type Counting,
   countdownNow,
@@ -225,7 +225,7 @@ export function CountdownLine({
         label={t('eventMessages.cancel')}
         renderMark={(ink) => <MessageGlyph name="undo" size={17} ink={ink} weight={2.3} />}
         onPress={() => {
-          holdCountdown(message, shown, CANCEL_ANSWER_MS);
+          holdCountdown(message, shown, CANCEL_LAST_WAIT_MS);
           onCancel();
         }}
         testID="messages.countdown.cancel"

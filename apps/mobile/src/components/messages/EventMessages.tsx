@@ -34,6 +34,7 @@ import {
   roleHolds,
   serverClock,
   countdownDeadline,
+  countdownRunOut,
   type CountdownNow,
   readFewAtATime,
   type Who,
@@ -1267,7 +1268,10 @@ export function EventMessages({
 
     let stop = true;
 
-    cancelAnswered(gate.write(() => api.stopGuestMessageCountdown(event.id, id)))
+    cancelAnswered(
+      gate.write(() => api.stopGuestMessageCountdown(event.id, id)),
+      () => countdownRunOut(counting),
+    )
       .then(
         () => stopped(message, id),
         (error: unknown) => {

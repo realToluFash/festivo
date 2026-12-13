@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { CANCEL_ANSWER_MS, cancelAnswered, cancelRefusal } from './cancelRefusal.ts';
+import {
+  CANCEL_ANSWER_MS,
+  CANCEL_LAST_WAIT_MS,
+  cancelAnswered,
+  cancelRefusal,
+} from './cancelRefusal.ts';
 import { ApiError, ApiUnreachableError } from './problem.ts';
 
 const problem = (status: number, state?: 'sent' | 'cancelled') =>
@@ -53,7 +58,7 @@ describe('a Cancel Soirely never answers (sc-134174, qa #138171)', () => {
 
   it('ends as one that did not reach Soirely once its time is up', async () => {
     const clock = timers();
-    const answer = cancelAnswered(new Promise<void>(() => undefined), clock);
+    const answer = cancelAnswered(new Promise<void>(() => undefined), () => false, clock);
     expect(clock.due.map((d) => d.ms)).toEqual([CANCEL_ANSWER_MS]);
 
     clock.due[0]!.run();
@@ -66,9 +71,44 @@ describe('a Cancel Soirely never answers (sc-134174, qa #138171)', () => {
     expect(CANCEL_ANSWER_MS).toBeLessThan(10_000);
   });
 
+  it('waits on for Soirely once its countdown has run out, and stops the message if Soirely says so (qa2 #166521)', async () => {
+    const clock = timers();
+    let answer = (): void => undefined;
+    const cancel = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    const waiting = cancelAnswered(cancel, () => true, clock);
+
+    clock.due[0]!.run();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(clock.due.map((d) => d.ms)).toEqual([
+      CANCEL_ANSWER_MS,
+      CANCEL_LAST_WAIT_MS - CANCEL_ANSWER_MS,
+    ]);
+    answer();
+
+    await expect(waiting).resolves.toBeUndefined();
+  });
+
+  it('says it went once that longer wait also ends unanswered', async () => {
+    const clock = timers();
+    const waiting = cancelAnswered(new Promise<void>(() => undefined), () => true, clock);
+
+    clock.due[0]!.run();
+    await Promise.resolve();
+    await Promise.resolve();
+    clock.due[1]!.run();
+
+    const error = await waiting.catch((e: unknown) => e);
+    expect(cancelRefusal(error, true)).toBe('went');
+  });
+
   it('passes on an answer that comes in time', async () => {
-    await expect(cancelAnswered(Promise.resolve(), timers())).resolves.toBeUndefined();
+    await expect(cancelAnswered(Promise.resolve(), () => false, timers())).resolves.toBeUndefined();
     const refused = new ApiError({ type: 'about:blank', title: '', status: 409, state: 'sent' });
-    await expect(cancelAnswered(Promise.reject(refused), timers())).rejects.toBe(refused);
+    await expect(cancelAnswered(Promise.reject(refused), () => false, timers())).rejects.toBe(
+      refused,
+    );
   });
 });
