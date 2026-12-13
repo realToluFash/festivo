@@ -4833,7 +4833,7 @@ function SentLine({
 
 type BeforeLine = { mark: Mark; word: string; why: string | null; under: string | null };
 
-/** Before you come's own lines, as its demo draws them (sc-4329): a text held for credits or dropped at the start says why under its status, and a guest it could not email reads Not reached. */
+/** Before you come's own lines, as its demo draws them (sc-4329): a text held for credits, or dropped at the start for want of them, says why under its status, and a guest it could not email reads Not reached. */
 function beforeLineOf(delivery: GuestMessageDelivery, t: TFunction): BeforeLine | null {
   const channel = t(`eventMessages.${CHANNEL_KEY[delivery.channel]}`);
 
@@ -4851,7 +4851,7 @@ function beforeLineOf(delivery: GuestMessageDelivery, t: TFunction): BeforeLine 
       mark: 'notsent',
       word: `${channel} · ${t('eventMessages.notSentTooLate')}`,
       why: null,
-      under: t('eventMessages.automatic.tooLateNoCredits'),
+      under: delivery.held === 'credits' ? t('eventMessages.automatic.tooLateNoCredits') : null,
     };
   }
 
@@ -4881,10 +4881,14 @@ function beforeLines(lines: readonly GuestMessageDelivery[]): readonly GuestMess
   return others.length > 0 ? others : lines;
 }
 
-/** Above the list while its texts wait for credits, or once they were dropped at the start. */
+/** Above the list while its texts wait for credits, or once the credits ran out at the start. */
 function beforeInset(deliveries: readonly GuestMessageDelivery[]): 'held' | 'tooLate' | null {
   if (deliveries.some((one) => one.state === 'queued' && one.held === 'credits')) return 'held';
-  if (deliveries.some((one) => one.state === 'not_sent' && one.reason === 'too_late')) {
+  if (
+    deliveries.some(
+      (one) => one.state === 'not_sent' && one.reason === 'too_late' && one.held === 'credits',
+    )
+  ) {
     return 'tooLate';
   }
 

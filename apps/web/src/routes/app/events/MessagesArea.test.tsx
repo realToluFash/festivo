@@ -4769,7 +4769,7 @@ describe('An automatic send in Messages (sc-3974)', () => {
     cleanup();
     await open([
       line('g_ada', 'Ada Obi', 'email', 'delivered'),
-      line('g_ada', 'Ada Obi', 'sms', 'not_sent', 'too_late'),
+      line('g_ada', 'Ada Obi', 'sms', 'not_sent', 'too_late', { held: 'credits' }),
     ]);
 
     expect(linesOf('Ada Obi')[1]).toBe(
@@ -4777,6 +4777,15 @@ describe('An automatic send in Messages (sc-3974)', () => {
     );
     expect(document.querySelector('.am-sent-held strong')?.textContent).toBe('Not sent: too late');
     expect(document.querySelector('.am-sent-held a')).toBeNull();
+
+    cleanup();
+    await open([
+      line('g_ada', 'Ada Obi', 'email', 'delivered'),
+      line('g_ada', 'Ada Obi', 'sms', 'not_sent', 'too_late'),
+    ]);
+
+    expect(linesOf('Ada Obi')[1]).toBe('SMS · Not sent: too late');
+    expect(document.querySelector('.am-sent-held')).toBeNull();
   });
 
   it('keeps the first-time empty state only while there is neither a message nor a send', async () => {

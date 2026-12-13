@@ -23,6 +23,7 @@ import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
 
 import { currentLocale } from '../../i18n/index.ts';
+import { beforeInsetOf, beforeLineOf, beforeLines } from '../../kit/beforeYouCome.ts';
 import { MARKS, providerWords, smsFailureWords } from '../../kit/guestMessages.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { DeliveryMark, type MarkKey } from '../MessageMarks.tsx';
@@ -299,57 +300,15 @@ function lineOf(t: TFunction, delivery: GuestMessageDelivery, eventZone: string)
     .join(' · ');
 }
 
-/** Before you come's own lines, as its demo draws them (sc-4329): a text held for credits or dropped at the start says why under its status, and a guest it could not email reads Not reached. */
-function beforeLineOf(
-  t: TFunction,
-  delivery: GuestMessageDelivery,
-): { word: string; under: string | null } | null {
-  const channel = t(`eventMessages.${CHANNEL_KEY[delivery.channel]}`);
-
-  if (delivery.state === 'queued' && delivery.held === 'credits')
-    return {
-      word: [channel, t('eventMessages.receipt.held')].join(' · '),
-      under: t('eventMessages.automatic.heldNoCredits'),
-    };
-  if (delivery.state === 'not_sent' && delivery.reason === 'too_late')
-    return {
-      word: [channel, t('eventMessages.notSentTooLate')].join(' · '),
-      under: t('eventMessages.automatic.tooLateNoCredits'),
-    };
-  if (noEmailOf(delivery))
-    return {
-      word: [
-        t('eventMessages.automatic.notReached'),
-        t(`eventMessages.${notSentOnKey(delivery.channel, delivery.reason)}`),
-      ].join(' · '),
-      under: null,
-    };
-
-  return null;
-}
-
-const noEmailOf = (delivery: GuestMessageDelivery): boolean =>
-  delivery.channel === 'email' && delivery.state === 'not_sent' && delivery.reason === 'no_address';
-
-/** A guest it texted reads by their texts alone; the email it had no address for shows only when nothing else went. */
-function beforeLines(lines: readonly GuestMessageDelivery[]): readonly GuestMessageDelivery[] {
-  const others = lines.filter((delivery) => !noEmailOf(delivery));
-
-  return others.length > 0 ? others : lines;
-}
-
-/** Over the list while its texts wait for credits, or once they were dropped at the start; the app sells no credits (sc-3948). */
+/** The app sells no credits (sc-3948). */
 function BeforeInset({ deliveries }: { deliveries: readonly GuestMessageDelivery[] }) {
   const { t } = useTranslation();
-  const held = deliveries.some((one) => one.state === 'queued' && one.held === 'credits');
-  const tooLate = deliveries.some((one) => one.state === 'not_sent' && one.reason === 'too_late');
+  const inset = beforeInsetOf(t, deliveries);
 
-  if (!held && !tooLate) return null;
+  if (inset == null) return null;
 
-  const word = held ? t('eventMessages.receipt.held') : t('eventMessages.notSentTooLate');
-  const line = held
-    ? t('eventMessages.automatic.heldNoCredits')
-    : t('eventMessages.automatic.tooLateNoCredits');
+  const held = inset.kind === 'held';
+  const { word, line } = inset;
   const notInApp = held ? t('eventMessages.creditsNotInApp') : null;
 
   return (
