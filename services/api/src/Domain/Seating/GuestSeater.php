@@ -76,7 +76,7 @@ final readonly class GuestSeater
                 return new Moved([], false);
             }
 
-            $party = null === $current && null === $guest->getHost() && !$justGuest ? $this->unseatedCompanions($guest) : [];
+            $party = null === $current && !$justGuest ? $this->unseatedPartyOf($guest) : [];
             $seats = $this->chairsFor($place, $samePlace ? null : $guest, $chair, $guest, Iter\count($party) + 1);
 
             $moves = [];
@@ -173,7 +173,7 @@ final readonly class GuestSeater
                     continue;
                 }
 
-                $party = [$lead, ...Vec\filter($this->guestRepository->findCompanionsOf($lead), static fn (Guest $one): bool => null === $one->getRemovedAt())];
+                $party = [$lead, ...Vec\filter($this->guestRepository->findCompanionsOf(self::householdOf($lead) ?? $lead), static fn (Guest $one): bool => null === $one->getRemovedAt() && $one !== $lead)];
                 $going = Vec\filter($party, self::mayBeSeated(...));
 
                 if ([] === $going) {
@@ -411,6 +411,26 @@ final readonly class GuestSeater
         if (!self::mayBeSeated($guest)) {
             throw new ApiException(ErrorCode::SeatingGuestNotWaiting, 'seating.guest_not_waiting', parameters: ['{name}' => $this->nameOf($guest)]);
         }
+    }
+
+    /** The named guest of a household coming without them, whose companions are seated as one party led by whichever of them is picked (sc-5223). */
+    public static function householdOf(Guest $guest): ?Guest
+    {
+        $host = $guest->getHost();
+
+        return null !== $host && $host->isComingWithoutHolder() ? $host : null;
+    }
+
+    /** @return list<Guest> */
+    private function unseatedPartyOf(Guest $guest): array
+    {
+        if (null === $guest->getHost()) {
+            return $this->unseatedCompanions($guest);
+        }
+
+        $household = self::householdOf($guest);
+
+        return null === $household ? [] : Vec\filter($this->unseatedCompanions($household), static fn (Guest $one): bool => $one !== $guest);
     }
 
     /** @return list<Guest> */

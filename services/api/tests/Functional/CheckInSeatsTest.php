@@ -198,6 +198,49 @@ final class CheckInSeatsTest extends ApiTestCase
     }
 
     #[Test]
+    public function aHouseholdComingWithoutItsNamedGuestIsWaitingOnThePlanAndSeatedTogetherFromAnyOfIt(): void
+    {
+        $this->startPlan();
+        $table = $this->addTable();
+        $ada = $this->guest(self::ADAEZE, ['Obi Okonkwo', null], household: true);
+        $this->namedGuestNotComing($ada);
+        $companions = Vec\map($this->companions($ada), static fn (array $one): string => Type\string()->coerce($one['id']));
+
+        self::assertSame(
+            Vec\map($companions, static fn (string $id): array => ['id' => $id, 'leadId' => $ada, 'reply' => 'coming', 'seat' => null]),
+            Vec\map($this->planList('guests'), static fn (array $one): array => ['id' => $one['id'], 'leadId' => $one['leadId'], 'reply' => $one['reply'], 'seat' => $one['seat']]),
+            'the companions wait without their named guest, who is not on the plan',
+        );
+
+        $this->as($this->owner, 'POST', $this->plan() . '/guests/seat', ['guestId' => $companions[0], 'kind' => 'table', 'placeId' => $table, 'seat' => null, 'justGuest' => false]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+
+        self::assertSame(
+            [$table, $table],
+            Vec\map($this->planList('guests'), static fn (array $one): mixed => Type\shape(['id' => Type\string()], true)->coerce($one['seat'])['id']),
+            'picking one of the household seats the rest of it with them',
+        );
+    }
+
+    #[Test]
+    public function aHouseholdComingWithoutItsNamedGuestIsGivenATableFromAnyOfIt(): void
+    {
+        $this->startPlan();
+        $table = $this->addTable();
+        $ada = $this->guest(self::ADAEZE, ['Obi Okonkwo', null], household: true);
+        $this->namedGuestNotComing($ada);
+        $obi = Type\string()->coerce($this->companions($ada)[0]['id']);
+
+        $this->as($this->owner, 'POST', $this->plan() . '/guests/assign-table', ['guestIds' => [$obi], 'tableId' => $table]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+
+        self::assertSame(
+            [$table, $table],
+            Vec\map($this->planList('guests'), static fn (array $one): mixed => Type\shape(['id' => Type\string()], true)->coerce($one['seat'])['id']),
+        );
+    }
+
+    #[Test]
     public function aWalkInHasNoSeatOnceSomebodyIs(): void
     {
         $this->startPlan();
