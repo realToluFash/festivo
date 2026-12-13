@@ -176,16 +176,20 @@ final readonly class AssistantToolController
     }
 
     /**
-     * The apps do not draft (sc-108, after sc-93): a propose call from one is refused before anything is held or charged.
+     * Budgets are drafted on the web (sc-108, after sc-93): a propose call from the app in Budget is refused before anything is held or charged.
      *
      * @param array{sessionId: string, callId: string, name: string, ...} $body
      * @param array<string, mixed>                                        $args
      */
     private function refuseDraftFromApp(Request $request, ToolScope $scope, AssistantContext $context, array $body, array $args): void
     {
+        if (AssistantContext::Budget !== $context || ClientKind::App !== DeviceIdentity::clientOf($request)) {
+            return;
+        }
+
         $tool = $this->toolRunner->available($scope, $context)[$body['name']] ?? null;
 
-        if (null === $tool || ToolAccess::Propose !== $tool->declaration->access || ClientKind::App !== DeviceIdentity::clientOf($request)) {
+        if (null === $tool || ToolAccess::Propose !== $tool->declaration->access) {
             return;
         }
 

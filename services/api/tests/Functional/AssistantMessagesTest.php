@@ -186,6 +186,17 @@ final class AssistantMessagesTest extends ApiTestCase
     }
 
     #[Test]
+    public function theAppStillDraftsAMessageSinceOnlyBudgetsAreDraftedOnTheWeb(): void
+    {
+        $this->invited($this->guest('Ada Obi'));
+        $this->client->setServerParameter('HTTP_X_DEVICE_ID', 'install-0123456789abcdef');
+
+        $result = $this->propose(['conditions' => [['type' => 'notReplied']], 'message' => '{greeting}, please reply']);
+
+        self::assertSame(1, \count($result['parts']));
+    }
+
+    #[Test]
     public function aProposeCallFromSomeoneWithoutMessagesManageIsRefusedWithNothingCharged(): void
     {
         $viewer = $this->member('viewer@ire.events', SeededRole::Member, EventRole::CanView);
