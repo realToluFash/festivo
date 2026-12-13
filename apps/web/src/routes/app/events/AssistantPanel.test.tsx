@@ -581,4 +581,26 @@ describe('answers that appear as they are written (sc-3988)', () => {
     expect((input() as HTMLTextAreaElement).value).toBe('Write me a poem');
     expect(screen.queryByRole('listitem')).toBeNull();
   });
+
+  it('takes away the text already shown when an error event follows it', async () => {
+    const stream = streaming();
+    answering({ [CHAT]: () => stream.response });
+    open();
+    fireEvent.click(button());
+    send('Write me a poem');
+    stream.write('text', { text: 'Roses are ', references: {} });
+    await screen.findByText(/Roses are/);
+
+    stream.write('error', {
+      type: 'https://soirely.com/errors/assistant_refused',
+      title: 'assistant_refused',
+      status: 422,
+    });
+    stream.end();
+
+    await screen.findByText('The assistant cannot answer that.');
+    expect(screen.queryByText(/Roses are/)).toBeNull();
+    expect((input() as HTMLTextAreaElement).value).toBe('Write me a poem');
+    expect(screen.queryByRole('listitem')).toBeNull();
+  });
 });
