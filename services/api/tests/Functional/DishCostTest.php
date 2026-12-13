@@ -4,13 +4,20 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Domain\Menu\MenuEditor;
+use App\Domain\Menu\Model\DishCost;
+use App\Domain\Menu\Model\DishDetails;
+use App\Domain\Menu\Model\LastPrice;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
 use App\Entity\Dish;
+use App\Entity\Event;
+use App\Entity\MenuDish;
 use App\Entity\Organisation;
 use App\Entity\User;
 use App\Enum\ErrorCode;
 use App\Enum\Permission;
+use App\Http\Exception\ApiException;
 use App\Tests\ApiTestCase;
 use App\Tests\Double\WithholdingMembershipDirectory;
 use App\Tests\Traits\OnboardsAccounts;
@@ -19,6 +26,7 @@ use PHPUnit\Framework\Attributes\Test;
 use Psl\Json;
 use Psl\Type;
 use Psl\Vec;
+use Symfony\Component\Uid\Uuid;
 
 /** A dish's Cost per cover on an event's menu (sc-100): held per event in its currency, filled from a same-currency Last price, and given to the library only when asked. */
 final class DishCostTest extends ApiTestCase
@@ -110,6 +118,27 @@ final class DishCostTest extends ApiTestCase
 
         self::assertNull($this->dishNamed('Jollof rice')['cost']);
         self::assertSame(200, $this->changeCurrency('EUR'), 'nothing was stored to hold it');
+    }
+
+    #[Test]
+    public function aCostCheckedBeforeTheEventsCurrencyChangedIsRefusedUnderTheLock(): void
+    {
+        $dishId = $this->onlyHere('Jollof rice');
+        self::assertSame(200, $this->changeCurrency('EUR'));
+        $event = self::em()->find(Event::class, Uuid::fromString($this->eventId)) ?? self::fail('no event');
+        $dish = self::em()->find(MenuDish::class, Uuid::fromString($dishId)) ?? self::fail('no dish');
+        $owner = self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no user');
+
+        try {
+            self::service(MenuEditor::class)->changeDish($event, $dish, new DishDetails('Jollof rice', null, [], [], null), null, $owner, cost: new DishCost(new LastPrice(1600, 'GBP'), false, 'GBP'));
+            self::fail('a Cost checked in GBP was stored on an event now in EUR');
+        } catch (ApiException $refused) {
+            self::assertSame(422, $refused->getCode());
+            self::assertSame('EUR', $refused->members['currency'] ?? null);
+            self::assertSame('cost', $refused->violations[0]['propertyPath'] ?? null);
+        }
+
+        self::assertNull($this->dish()['cost']);
     }
 
     #[Test]

@@ -70,6 +70,14 @@ final readonly class CostRules
             : [new LastPrice($minor, $eventCurrency), []];
     }
 
+    /** A Cost checked before the event's row lock is refused when the event's currency changed while it waited (sc-100). */
+    public function refuseStale(string $checkedIn, string $eventCurrency, string $path): void
+    {
+        if ($checkedIn !== $eventCurrency) {
+            throw self::refusedIn([$this->violation($path, 'validation.cost_currency_changed', ['{code}' => $eventCurrency])], $eventCurrency);
+        }
+    }
+
     /** @param list<Violation> $violations */
     public static function refusedIn(array $violations, string $eventCurrency): ApiException
     {

@@ -221,7 +221,7 @@ final readonly class MenuController
                 throw CostRules::refusedIn($refused, $event->getCurrency());
             }
 
-            $cost = new DishCost($price, $toLibrary);
+            $cost = new DishCost($price, $toLibrary, $event->getCurrency());
         }
         $items = Iter\contains_key($body, 'items')
             ? $this->itemRules->dishItems($body['items'], $dish, Vec\map($this->menuDishVariantRepository->findOnDish($dish), static fn (MenuDishVariant $one): string => $one->getName()), ...$this->menuDishChoiceRepository->findOnDish($dish))

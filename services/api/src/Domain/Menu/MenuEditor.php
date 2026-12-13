@@ -96,6 +96,7 @@ final readonly class MenuEditor
         private ChoiceRules $choiceRules,
         private DishVariantRepository $dishVariantRepository,
         private VariantRules $variantRules,
+        private CostRules $costRules,
         private MenuReasks $menuReasks,
         private MenuPublisher $menuPublisher,
         private DishLibrary $dishLibrary,
@@ -337,7 +338,11 @@ final readonly class MenuEditor
     /** `$cost` is the Cost per cover of a dish without variants, left as it was when null; ticked `toLibrary` it becomes the library dish's Last price too (sc-100). */
     public function changeDish(Event $event, MenuDish $dish, DishDetails $details, ?DishItems $items, User $by, bool $askAgain = false, ?DishCost $cost = null): void
     {
-        $this->locked($event, function () use ($dish, $details, $items, $by, $askAgain, $cost): void {
+        $this->locked($event, function () use ($event, $dish, $details, $items, $by, $askAgain, $cost): void {
+            if (null !== $cost) {
+                $this->costRules->refuseStale($cost->checkedIn, $event->getCurrency(), 'cost');
+            }
+
             $this->entityManager->refresh($dish);
             $before = self::recordedDish($dish);
 
