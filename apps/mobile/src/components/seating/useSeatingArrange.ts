@@ -1,5 +1,4 @@
 import type {
-  ApiError,
   OrganisationEvent,
   Seating,
   SeatingArrangement,
@@ -15,7 +14,9 @@ import {
   type SaveLine,
   arranged,
   chairChosen,
+  floorItemName,
   itemChosen,
+  refusedStepWords,
   savingListener,
   snapper,
 } from '../../kit/seatingArrange.ts';
@@ -84,14 +85,6 @@ export function useSeatingArrange({
       return rest;
     });
 
-  const changedWords = (error: ApiError, item: FloorItem | null) => {
-    const name = error.problem.changedBy;
-    if (name == null) return t('seating.notSaved');
-    if (item?.kind === 'row') return t('seating.changedRow', { name });
-    if (item?.kind === 'seat') return t('seating.changedSeat', { name });
-    return t('seating.changedTable', { name });
-  };
-
   const [writer] = useState(() => seatingWriter(quiet));
   useEffect(
     () =>
@@ -99,7 +92,7 @@ export function useSeatingArrange({
         adopt,
         saveLine: savingListener(setSave, onSaving),
         changed: (error, item) => {
-          tell({ tone: 'amber', words: changedWords(error, item) });
+          tell({ tone: 'amber', words: refusedStepWords(t, error.problem.changedBy, item) });
           reload();
         },
         refused: (error, field) => {
@@ -111,7 +104,7 @@ export function useSeatingArrange({
           if (field != null) clearRefusal(field);
         },
       }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+
     [writer, adopt, reload, tell, onSaving, t],
   );
   useEffect(() => writer.seen(seating), [writer, seating]);
@@ -121,7 +114,7 @@ export function useSeatingArrange({
     const placement: SeatingArrangement | null = arranged(plan, item, change);
 
     if (placement == null) {
-      const words = t('seating.outside', { name: itemName(item) });
+      const words = t('seating.outside', { name: floorItemName(t, item) });
       if (field != null) refuse(field, words);
       else tell({ tone: 'amber', words });
       return;
@@ -138,9 +131,6 @@ export function useSeatingArrange({
       { field, item },
     );
   };
-
-  const itemName = (item: FloorItem) =>
-    item.kind === 'row' ? t('seating.rowName', { label: item.one.label }) : item.one.name;
 
   const add = (kind: 'row' | 'seat' | { shape: TableShape }, at: [number, number] | null) => {
     const made = async (): Promise<{ seating: Seating; id: string }> => {
@@ -163,7 +153,7 @@ export function useSeatingArrange({
       onAdded();
       if (added == null) return null;
       if (at == null || now.plan == null) {
-        tell({ tone: 'done', words: t('seating.addedNearest', { name: itemName(added) }) });
+        tell({ tone: 'done', words: t('seating.addedNearest', { name: floorItemName(t, added) }) });
         return null;
       }
       const placement = arranged(now.plan, added, { xCm: snap(at[0]), yCm: snap(at[1]) });

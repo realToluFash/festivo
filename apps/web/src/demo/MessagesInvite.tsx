@@ -627,6 +627,7 @@ function InviteCard({
           <ReachLines whatsApp={result.whatsApp} instead={result.instead} />
           {result.credits != null && <p className="mg-credits">{result.credits}</p>}
           {result.waits != null && <WaitBlock waits={result.waits} onGo={onGo} />}
+          {result.reminders != null && <p className="mg-credits">{result.reminders}</p>}
         </>
       )}
       <div className="mg-check-acts">

@@ -8,6 +8,10 @@ import {
   ApiError,
   MESSAGE_TOOL,
   AssistantCutOff,
+  type CostCard,
+  BUDGET_CONTEXT,
+  COST_TOOL,
+  costCardOf,
 } from '@soirely/api-client';
 import {
   type AnswerBlock,
@@ -32,6 +36,26 @@ import {
   showsWorking,
   turnOf,
   workingWords,
+  type SeatCard,
+  SEATING_RESOURCES,
+  SEATS_TOOL,
+  acceptableSeatRows,
+  acceptedTables,
+  autoProposalOn,
+  clearedSeatRows,
+  discardedSeatRow,
+  seatCardHandled,
+  seatCardOf,
+  seatChangedLine,
+  seatChipWords,
+  seatChipsOf,
+  seatGroupChip,
+  seatOfferOf,
+  pendingSeatRows,
+  seatPlanLine,
+  settledSeatOutcome,
+  settledSeatRows,
+  undoneSeatRows,
 } from '@soirely/domain';
 import {
   type ReactNode,
@@ -82,7 +106,7 @@ import {
 import { sharedDraftNow, useMessageDraftShared, waitInMessages } from './messageDraftStore.ts';
 import { useAudienceMatch } from './MessagesTo.tsx';
 import { AssistChips, QuestionsOnly } from './AssistantParts.tsx';
-import { costWords } from './assistantParts.ts';
+import { OFF_CHECK_MS, costWords } from './assistantParts.ts';
 import { type RunCardActs, RunCardView } from './RunningOrder.tsx';
 import {
   type RunCard,
@@ -108,23 +132,6 @@ import {
 import { type Reader, detailsOfItem } from './scheduleArea.ts';
 import { type SeatCardActs, SeatCardView, SeatInstead } from './SeatAssist.tsx';
 import {
-  type SeatCard,
-  SEATING_RESOURCES,
-  SEATS_TOOL,
-  acceptedTables,
-  autoProposalOn,
-  cardOf,
-  changedLine,
-  chipWords,
-  chipsOf,
-  groupChip,
-  offerOf,
-  pendingRows,
-  planLine,
-  settledOutcome,
-  withRows,
-} from './seatAssist.ts';
-import {
   shareBudgetCard,
   shareCard,
   shareDraftActs,
@@ -134,14 +141,10 @@ import {
 import { type BudgetCardActs, BudgetCardView, BudgetChips, CostCardView } from './BudgetAssist.tsx';
 import {
   type BudgetCard,
-  type CostCard,
   type DraftLine,
-  BUDGET_CONTEXT,
   BUDGET_TOOL,
-  COST_TOOL,
   budgetCardOf,
   budgetResources,
-  costCardOf,
   draftOfferOf,
   everyDiscarded,
   pendingOf,
@@ -154,9 +157,6 @@ import {
 } from './budgetAssist.ts';
 import { unseatedComing } from './seatingGuests.ts';
 import './assistantPanel.css';
-
-/** sc-3991's switch is read again this often, so Off hides the button within a minute without a reload. */
-const OFF_CHECK_MS = 45_000;
 
 /** Every area but Seating, Schedule, Messages and Budget is Explains only until its flow lands (sc-3996); Overview asks in its own context (sc-3992). */
 const CONTEXT = 'organiser';
@@ -534,12 +534,12 @@ function Panel({
       ? `${toolContext}:${seating ? `${String(waiting)}:${String(autoOn)}` : ''}:${toolsAgain}`
       : null;
   const offer = seating
-    ? offerOf({ manage, tools, plan })
+    ? seatOfferOf({ manage, tools, plan })
     : schedule
       ? runOfferOf({ manage, tools })
       : null;
   const card = [...turns].reverse().find((turn) => turn.seats != null)?.seats ?? null;
-  const outcome = card == null ? null : settledOutcome(card, plan);
+  const outcome = card == null ? null : settledSeatOutcome(card, plan);
   const runCard = [...turns].reverse().find((turn) => turn.run != null)?.run ?? null;
   const runOutcome = runCard == null ? null : settledRunOutcome(runCard);
   const [runToast, setRunToast] = useState<{
@@ -664,7 +664,7 @@ function Panel({
     }));
   }, []);
 
-  if (card != null && autoOn && pendingRows(card, plan).length > 0) {
+  if (card != null && autoOn && pendingSeatRows(card, plan).length > 0) {
     updateCard(card.callId, (now) => ({ ...now, ended: true }));
     setSpoken(t('seatAssist.autoEnded'));
   }
@@ -856,7 +856,7 @@ function Panel({
             );
             setSpoken(
               cards.seats != null
-                ? planLine(t, cards.seats)
+                ? seatPlanLine(t, cards.seats)
                 : cards.run != null
                   ? runLine(cards.run)
                   : cards.message != null
@@ -946,7 +946,7 @@ function Panel({
                 if (!live.current || asked.signal.aborted || session.current !== sessionId) return;
                 land(
                   seating
-                    ? { seats: cardOf(answer, call, result, sharedNow(eventId).plan) }
+                    ? { seats: seatCardOf(answer, call, result, sharedNow(eventId).plan) }
                     : budget != null
                       ? { budget: budgetCardOf(answer, call.callId, result, budget.currency) }
                       : { run: runCardOf(answer, call, result) },
@@ -1031,22 +1031,12 @@ function Panel({
 
   const actsOn = (shown: SeatCard): SeatCardActs => ({
     onAccept: (tableIds) => {
-      const rows = pendingRows(shown, sharedNow(eventId).plan).filter(
-        (row) => row.at === 'pending' && (tableIds == null || tableIds.includes(row.tableId)),
-      );
+      const rows = acceptableSeatRows(shown, sharedNow(eventId).plan, tableIds);
       if (rows.length === 0) return;
       const names = (ids: readonly string[]) =>
         ids.map((id) => tableNameOf(id, rows.find((row) => row.tableId === id)?.name ?? ''));
       const settle = (accepted: readonly string[], refused: readonly string[]) =>
-        updateCard(shown.callId, (now) =>
-          withRows(now, (row) => {
-            const sent = rows.find((one) => one.tableId === row.tableId);
-            if (sent == null || row.at !== 'pending') return row;
-            if (accepted.includes(row.tableId))
-              return { ...row, at: 'accepted', seats: sent.seats, people: sent.people };
-            return refused.includes(row.tableId) ? { ...row, at: 'stale', refused: true } : row;
-          }),
-        );
+        updateCard(shown.callId, (now) => settledSeatRows(now, rows, accepted, refused));
       const focusAfter = () =>
         handOver(
           tableIds?.length === 1
@@ -1062,7 +1052,7 @@ function Panel({
           settle(done.accepted, done.refused);
           focusAfter();
           const refusal =
-            done.refused.length > 0 ? changedLine(t, locale, names(done.refused)) : null;
+            done.refused.length > 0 ? seatChangedLine(t, locale, names(done.refused)) : null;
           if (done.accepted.length === 0) return setSpoken(refusal ?? '');
           const words =
             tableIds != null && done.accepted.length === 1 && refusal == null
@@ -1080,14 +1070,7 @@ function Panel({
                   .filter((line) => line != null)
                   .join(' ');
           const accepted = done.accepted;
-          const undone = () =>
-            updateCard(shown.callId, (now) =>
-              withRows(now, (row) =>
-                accepted.includes(row.tableId) && row.at === 'accepted'
-                  ? { ...row, at: 'pending' }
-                  : row,
-              ),
-            );
+          const undone = () => updateCard(shown.callId, (now) => undoneSeatRows(now, accepted));
 
           if (bridge == null) setSpoken(words);
           else bridge.seated(words, done.moves, undone);
@@ -1099,13 +1082,13 @@ function Panel({
               rows.map((row) => row.tableId),
             );
             focusAfter();
-            setSpoken(changedLine(t, locale, names(rows.map((row) => row.tableId))));
+            setSpoken(seatChangedLine(t, locale, names(rows.map((row) => row.tableId))));
           } else setSpoken(t('seating.notSaved'));
         },
       );
     },
     onDiscard: (tableId) => {
-      const open = pendingRows(shown, sharedNow(eventId).plan);
+      const open = pendingSeatRows(shown, sharedNow(eventId).plan);
       sharedNow(eventId).bridge?.clear();
       if (tableId != null) {
         const row = open.find((one) => one.tableId === tableId);
@@ -1114,32 +1097,17 @@ function Panel({
           table: tableNameOf(row.tableId, row.name),
           count: row.people,
         });
-        updateCard(shown.callId, (now) =>
-          withRows(now, (one) =>
-            one.tableId === tableId ? { ...one, at: 'discarded', people: row.people } : one,
-          ),
-        );
+        updateCard(shown.callId, (now) => discardedSeatRow(now, row));
         setSpoken(words);
         handOver(rowAt(shown.callId, tableId));
         return;
       }
       const people = open.reduce((sum, row) => sum + row.people, 0);
-      const handled = shown.rows.some((row) => row.at === 'accepted' || row.at === 'discarded');
-      const words = t(handled ? 'seatAssist.discardedRest' : 'seatAssist.discardedCard', {
-        count: people,
-      });
-      updateCard(shown.callId, (now) => ({
-        ...withRows(now, (one) =>
-          one.at === 'pending' || one.at === 'stale'
-            ? {
-                ...one,
-                at: 'cleared',
-                people: open.find((row) => row.tableId === one.tableId)?.people ?? 0,
-              }
-            : one,
-        ),
-        said: words,
-      }));
+      const words = t(
+        seatCardHandled(shown) ? 'seatAssist.discardedRest' : 'seatAssist.discardedCard',
+        { count: people },
+      );
+      updateCard(shown.callId, (now) => clearedSeatRows(now, open, words));
       setSpoken(words);
       handOver(() =>
         document.querySelector<HTMLElement>(`[data-card="${shown.callId}"] [data-said="card"]`),
@@ -1793,8 +1761,8 @@ function Panel({
             )}
             {empty && offer === 'chips' && tools != null && seating && plan != null && (
               <AssistChips
-                chips={chipsOf(groupChip(plan.guests, locale)).map((chip) =>
-                  chipWords(t, chip, groupChip(plan.guests, locale)),
+                chips={seatChipsOf(seatGroupChip(plan.guests, locale)).map((chip) =>
+                  seatChipWords(t, chip, seatGroupChip(plan.guests, locale)),
                 )}
                 cost={costWords(t, tools.drafting)}
                 onAsk={(words) => {

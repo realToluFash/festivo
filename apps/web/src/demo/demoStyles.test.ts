@@ -95,7 +95,7 @@ const SHARED: readonly Family[] = [
       'shareTables.css',
       'singleSignOn.css',
       'stations.css',
-      'supportOverride.css',
+      'switchToMenu.css',
       'thankYou.css',
       WIDE,
       'zonePicker.css',
@@ -265,11 +265,6 @@ const SHARED: readonly Family[] = [
     prefix: 'rs',
     sheets: ['briefing.css', 'roster.css', WIDE],
     part: 'the Roster (Roster) from 961 to 1279 px',
-  },
-  {
-    prefix: 'sb',
-    sheets: ['supportOverride.css'],
-    part: 'the Billing page (routes/support/supportBilling.css) that Overrides sits on',
   },
   {
     prefix: 'sn',

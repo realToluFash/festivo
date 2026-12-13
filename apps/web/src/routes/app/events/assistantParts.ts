@@ -1,6 +1,9 @@
 import type { AssistantDrafting } from '@soirely/api-client';
 import type { TFunction } from 'i18next';
 
+/** The assistant's switch and country are read again this often, so a change shows within a minute without a reload (sc-3991, sc-159250). */
+export const OFF_CHECK_MS = 45_000;
+
 export function costWords(t: TFunction, drafting: AssistantDrafting): string | null {
   const { includedLeft, includedTotal } = drafting;
 

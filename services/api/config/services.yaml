@@ -317,6 +317,9 @@ services:
     App\Domain\Organisation\SignInRules\SignInRulesMailer:
         arguments:
             $webOrigin: '%env(CORS_WEB_ORIGIN)%'
+    App\Domain\Billing\Support\Mail\SupportOverrideNotice:
+        arguments:
+            $webOrigin: '%env(CORS_WEB_ORIGIN)%'
     App\Domain\User\TwoFactor\Recovery\NotMeLink:
         arguments:
             $secret: '%kernel.secret%'
@@ -363,6 +366,7 @@ services:
     App\AI\Interfaces\ReachedEventLoaderInterface: '@App\Domain\Event\Assistant\ReachedEventLoader'
     App\AI\Interfaces\GuestNamesInterface: '@App\Domain\Guest\Assistant\GuestNames'
     App\AI\Interfaces\DraftMeterInterface: '@App\Domain\Billing\Meter\AssistantDraftMeter'
+    App\AI\Interfaces\CostWithoutBudgetInterface: '@App\Domain\Budget\Assistant\CostWithoutBudget'
     App\AI\Interfaces\AssistantSwitchInterface: '@App\Domain\Organisation\Assistant\AssistantSwitch'
     App\AI\Interfaces\AskerConnectionInterface:
         class: App\AI\Stream\PhpConnection

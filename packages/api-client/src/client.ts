@@ -386,14 +386,17 @@ import {
 import {
   type SupportBillingAccount,
   type SupportBillingOrganisation,
+  type SupportCorrected,
   type SupportCredits,
   type SupportHeld,
   type SupportInvoices,
   type SupportPaymentRail,
   type SupportPlansVersion,
   type SupportSubscription,
+  type SupportTrialAnswer,
   type SupportUsage,
   asSupportBillingAccount,
+  asSupportCorrected,
   asSupportCredits,
   asSupportHeld,
   asSupportInvoices,
@@ -401,8 +404,16 @@ import {
   asSupportPaymentRail,
   asSupportPlansVersions,
   asSupportSubscription,
+  asSupportTrialAnswer,
   asSupportUsage,
 } from './supportBilling.ts';
+import {
+  type SupportOverride,
+  type SupportOverrideAdd,
+  type SupportOverrides,
+  asSupportOverride,
+  asSupportOverrides,
+} from './supportOverrides.ts';
 import {
   type PlanComparison,
   type PlanEnquiryAnswer,
@@ -2790,8 +2801,94 @@ export class ApiClient {
     );
   }
 
+  /** Support's grant (sc-147455): applied at once, or above the catalogue's amount saved as awaiting a second agent. A field's refusal is a 422. */
+  async supportGrantCredits(
+    organisationId: string,
+    grant: { credits: string; reason: string },
+  ): Promise<SupportCorrected> {
+    return asSupportCorrected(
+      await this.post<unknown>(this.supportBillingPath(organisationId, '/credits/grants'), grant),
+    );
+  }
+
+  /** A credit back against one WhatsApp or SMS use line, named by its key; more than is left on it is a 422. */
+  async supportCreditBack(
+    organisationId: string,
+    creditBack: { line: string; credits: string; reason: string },
+  ): Promise<SupportCorrected> {
+    return asSupportCorrected(
+      await this.post<unknown>(
+        this.supportBillingPath(organisationId, '/credits/credit-backs'),
+        creditBack,
+      ),
+    );
+  }
+
+  /** Another agent approves a waiting correction: a 409 with `left` when earlier credit backs left its line too little, and it still waits. */
+  async supportApproveCredits(organisationId: string, id: string): Promise<SupportCorrected> {
+    return asSupportCorrected(
+      await this.post<unknown>(this.supportCorrectionPath(organisationId, id, 'approve'), {}),
+    );
+  }
+
+  async supportDeclineCredits(
+    organisationId: string,
+    id: string,
+    reason: string,
+  ): Promise<SupportCorrected> {
+    return asSupportCorrected(
+      await this.post<unknown>(this.supportCorrectionPath(organisationId, id, 'decline'), {
+        reason,
+      }),
+    );
+  }
+
+  async supportWithdrawCredits(organisationId: string, id: string): Promise<SupportCorrected> {
+    return asSupportCorrected(
+      await this.post<unknown>(this.supportCorrectionPath(organisationId, id, 'withdraw'), {}),
+    );
+  }
+
+  private supportCorrectionPath(organisationId: string, id: string, how: string): string {
+    return this.supportBillingPath(
+      organisationId,
+      `/credits/corrections/${encodeURIComponent(id)}/${how}`,
+    );
+  }
+
   async supportHeld(organisationId: string): Promise<SupportHeld[]> {
     return asSupportHeld(await this.get<unknown>(this.supportBillingPath(organisationId, '/held')));
+  }
+
+  /** The Overrides card (sc-147454): what the plan can lift, and the active and ended overrides. */
+  async supportOverrides(organisationId: string): Promise<SupportOverrides> {
+    return asSupportOverrides(
+      await this.get<unknown>(this.supportBillingPath(organisationId, '/overrides')),
+    );
+  }
+
+  /** A field's refusal is a 422 under `what`, `value`, `endsOn` or `reason`. */
+  async addSupportOverride(
+    organisationId: string,
+    override: SupportOverrideAdd,
+  ): Promise<SupportOverride> {
+    return asSupportOverride(
+      await this.post<unknown>(this.supportBillingPath(organisationId, '/overrides'), override),
+    );
+  }
+
+  /** A missing reason is a 422 under `reason`; one already ended a 409. */
+  async endSupportOverride(
+    organisationId: string,
+    overrideId: string,
+    reason: string,
+  ): Promise<SupportOverride> {
+    return asSupportOverride(
+      await this.post<unknown>(
+        this.supportBillingPath(organisationId, `/overrides/${encodeURIComponent(overrideId)}/end`),
+        { reason },
+      ),
+    );
   }
 
   /** Every published plans version, newest first, marking the one in force and the one this subscription is on (sc-147458). */
@@ -2819,6 +2916,30 @@ export class ApiClient {
       `/api/support/organisations/${encodeURIComponent(organisationId)}/contracts`,
       contract,
       { headers: { 'Idempotency-Key': key } },
+    );
+  }
+
+  /** sc-147457: starts the organisation's Enterprise trial; a refusal is a 409 whose detail says why, a missing reason a 422 on `reason`. */
+  async startSupportTrial(organisationId: string, reason: string): Promise<SupportTrialAnswer> {
+    return asSupportTrialAnswer(
+      await this.post<unknown>(
+        `/api/support/organisations/${encodeURIComponent(organisationId)}/trial`,
+        { reason },
+      ),
+    );
+  }
+
+  /** sc-147457: extends the running trial by `days`; a second extension is a 409, days or a reason the API refuses a 422 on the field. */
+  async extendSupportTrial(
+    organisationId: string,
+    days: number,
+    reason: string,
+  ): Promise<SupportTrialAnswer> {
+    return asSupportTrialAnswer(
+      await this.post<unknown>(
+        `/api/support/organisations/${encodeURIComponent(organisationId)}/trial/extension`,
+        { days, reason },
+      ),
     );
   }
 

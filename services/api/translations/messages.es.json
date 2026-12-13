@@ -462,11 +462,11 @@
     "assistant.left_out.seating.over_capacity": "la mesa no tiene asientos libres suficientes para su grupo",
     "assistant.left_out.seating.party_split": "separaría a su grupo en varias mesas",
     "assistant.left_out.seating.partly_seated": "sentaría solo a una parte de su grupo",
-    "assistant.left_out.seating.apart": "los sentaría con alguien de quien deben estar separados",
-    "assistant.left_out.seating.near_exit": "necesitan estar cerca de una salida y la mesa no lo está",
+    "assistant.left_out.seating.apart": "incumpliría una separación pedida",
+    "assistant.left_out.seating.near_exit": "se necesita un sitio cerca de una salida y la mesa no lo está",
     "assistant.left_out.seating.wheelchair": "la mesa no tiene ningún espacio libre para silla de ruedas",
-    "assistant.left_out.seating.already_seated": "ya tienen asiento",
-    "assistant.left_out.seating.not_coming": "no vienen",
+    "assistant.left_out.seating.already_seated": "asiento ya asignado",
+    "assistant.left_out.seating.not_coming": "asistencia declinada",
     "assistant.left_out.schedule.outside": "empieza fuera del horario del evento",
     "assistant.left_out.schedule.limits": "incumple los límites del programa",
     "assistant.left_out.schedule.fixed": "mueve un elemento con hora fija",
@@ -833,5 +833,10 @@
     "guest_data.owner_required": "Solo un propietario puede cambiar esto.",
     "guest_data.period_unknown": "Elija Desactivado, 30 días, 90 días, 180 días o 365 días.",
     "guest_data.not_in_next_run": "Ese evento no está en la próxima ejecución.",
-    "guest_data.not_held": "Ese evento no está retenido."
+    "guest_data.not_held": "Ese evento no está retenido.",
+    "billing.trial_had": "This organisation has had its trial.",
+    "billing.trial_not_free": "Only an organisation on Free can start a trial.",
+    "billing.trial_extended_once": "This trial has been extended once already.",
+    "billing.trial_none": "This organisation is not on a trial.",
+    "validation.trial_reason_blank": "Enter a reason."
 }

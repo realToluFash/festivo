@@ -146,7 +146,8 @@
     "web:support.billing.held.channel.whatsapp",
     "web:support.billing.facts.plan",
     "web:support.billing.source.manual",
-    "web:support.billing.change.plan"
+    "web:support.billing.change.plan",
+    "web:support.billing.credits.atLine"
   ],
   "fr": [
     "mobile:assistant.title",
@@ -507,7 +508,8 @@
     "mobile:eventMessages.invite.title",
     "mobile:seating.layouts.tables_one",
     "mobile:seating.layouts.tables_other",
-    "messagesCounts:guest.programme"
+    "messagesCounts:guest.programme",
+    "web:support.billing.credits.atLine"
   ],
   "pt": [
     "messagesCounts:invitation.email.from",
@@ -659,6 +661,7 @@
     "web:support.billing.source.google",
     "web:support.billing.held.channel.sms",
     "web:support.billing.held.channel.whatsapp",
-    "web:support.billing.source.manual"
+    "web:support.billing.source.manual",
+    "web:support.billing.credits.atLine"
   ]
 }

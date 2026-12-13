@@ -79,7 +79,7 @@ export interface PlanApi {
     change: () => Promise<Placed>,
   ) => Promise<{ id: string; name: string; seats: number } | null>;
   /** True once deleted; otherwise the notice says why, on the panel the ask was opened from. */
-  remove: (change: () => Promise<Seating>) => Promise<boolean>;
+  remove: (change: () => Promise<Seating>, id?: string) => Promise<boolean>;
   adopt: (seating: Seating) => void;
   /** Counts the 412s: a form keyed on it reloads what a colleague saved. */
   reloads: number;

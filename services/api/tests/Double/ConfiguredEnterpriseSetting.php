@@ -26,4 +26,9 @@ final class ConfiguredEnterpriseSetting implements EnterpriseSettingInterface
     {
         return null !== $this->value;
     }
+
+    public function canBeOverridden(Organisation $organisation): bool
+    {
+        return true;
+    }
 }

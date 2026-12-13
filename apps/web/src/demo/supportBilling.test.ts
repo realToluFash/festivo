@@ -5,6 +5,7 @@ import {
   lastCell,
   limitOf,
   meterCell,
+  neverOnEnterprise,
   paddleLink,
   sampleFor,
   signedCredits,
@@ -15,6 +16,28 @@ describe('Billing in the support console (sc-3952)', () => {
   it('falls back to every section filled for an unknown state', () => {
     expect(supportBillingStateOf('nope')).toBe('filled');
     expect(supportBillingStateOf('notFound')).toBe('notFound');
+  });
+
+  it('knows an organisation never on Enterprise from its plan changes (sc-150569)', () => {
+    const free = sampleFor('free', null);
+    if (free == null) throw new Error('no Free sample');
+    expect(neverOnEnterprise(free)).toBe(true);
+    const left = {
+      ...free,
+      history: [
+        ...free.history,
+        {
+          id: 'x',
+          at: '2026-11-01T00:00:00Z',
+          kind: 'plan' as const,
+          from: 'enterprise',
+          to: 'free',
+          agent: null,
+        },
+      ],
+    };
+    expect(neverOnEnterprise(left)).toBe(false);
+    expect(neverOnEnterprise({ ...free, plan: 'enterprise' })).toBe(false);
   });
 
   it('has no organisation when it is not found', () => {

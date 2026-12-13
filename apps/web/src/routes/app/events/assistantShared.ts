@@ -1,7 +1,7 @@
 import type { EventBudget, Schedule, Seating, SeatingMove, SeatingPlan } from '@soirely/api-client';
 import { useSyncExternalStore } from 'react';
 import type { BudgetCard } from './budgetAssist.ts';
-import type { SeatCard } from './seatAssist.ts';
+import type { SeatCard } from '@soirely/domain';
 
 /** What Seating lends the assistant's card: its plan to take an answer, and sc-4013's message with Undo. */
 export interface SeatingBridge {

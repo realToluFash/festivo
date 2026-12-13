@@ -55,6 +55,7 @@ vi.mock('expo-crypto', () => ({
 }));
 
 const { signInWithProvider: signIn, confirmWithProvider } = await import('./providerSignIn.ts');
+const { isAwaitedReturn } = await import('./providerReturn.ts');
 
 const chooser =
   vi.fn<(serverClientId: string, nonceHash: string) => Promise<GoogleCredentialResult>>();
@@ -208,6 +209,30 @@ describe("Confirm it's you with Google on Android, answered at the API's return 
 
     await expect(confirmWithProvider('google', true)).rejects.toBeInstanceOf(ProviderFailed);
   });
+
+  it.each([
+    ['comes back', () => ({ type: 'success', url: 'soirely://oauth/google/app?handle=abc123' })],
+    [
+      'fails',
+      () => {
+        throw new Error('the Custom Tab failed');
+      },
+    ],
+  ])(
+    'holds its App Link from the router while the Custom Tab is open, and lets go once it %s',
+    async (_ending, settle) => {
+      const awaitedWhileOpen: boolean[] = [];
+      openAuthSessionAsync.mockImplementation(async () => {
+        awaitedWhileOpen.push(isAwaitedReturn('soirely://oauth/google/app?handle=x'));
+        return settle();
+      });
+
+      await confirmWithProvider('google', true).catch(() => undefined);
+
+      expect(awaitedWhileOpen).toEqual([true]);
+      expect(isAwaitedReturn('soirely://oauth/google/app?handle=x')).toBe(false);
+    },
+  );
 
   it('keeps the browser and the sandbox when no web client is configured', async () => {
     google.serverClientId = undefined;
