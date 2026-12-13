@@ -12352,7 +12352,6 @@
     "rateLine_one": "Del menú · coste por cubierto de cada plato × {{shown}} viene",
     "rateLine_other": "Del menú · coste por cubierto de cada plato × {{shown}} vienen",
     "rateLine_many": "Del menú · coste por cubierto de cada plato × {{shown}} vienen",
-    "coming_many": "{{shown}} vienen",
     "openMenu": "Abrir el menú",
     "howCosted": "Cómo se calcula el coste",
     "noMenu": "Aún no hay menú",

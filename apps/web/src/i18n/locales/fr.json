@@ -12352,7 +12352,6 @@
     "rateLine_one": "D’après le menu · coût par couvert de chaque plat × {{shown}} vient",
     "rateLine_other": "D’après le menu · coût par couvert de chaque plat × {{shown}} viennent",
     "rateLine_many": "D’après le menu · coût par couvert de chaque plat × {{shown}} viennent",
-    "coming_many": "{{shown}} viennent",
     "openMenu": "Ouvrir le menu",
     "howCosted": "Comment le coût est chiffré",
     "noMenu": "Pas encore de menu",

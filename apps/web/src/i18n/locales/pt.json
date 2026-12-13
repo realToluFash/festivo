@@ -12352,7 +12352,6 @@
     "rateLine_one": "Do menu · custo por pessoa de cada prato × {{shown}} vem",
     "rateLine_other": "Do menu · custo por pessoa de cada prato × {{shown}} vêm",
     "rateLine_many": "Do menu · custo por pessoa de cada prato × {{shown}} vêm",
-    "coming_many": "{{shown}} vêm",
     "openMenu": "Abrir o menu",
     "howCosted": "Como o custo é calculado",
     "noMenu": "Ainda sem menu",
