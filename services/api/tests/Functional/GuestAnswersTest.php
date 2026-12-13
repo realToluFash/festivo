@@ -973,6 +973,40 @@ final class GuestAnswersTest extends ApiTestCase
         self::assertSame(['accepted' => 2, 'maybe' => 0, 'held' => 0, 'declined' => 1], $this->headcount());
     }
 
+    /** @return iterable<string, array{?string}> */
+    public static function unsettledReplies(): iterable
+    {
+        yield 'Not sure yet' => ['maybe'];
+        yield 'No reply' => [null];
+    }
+
+    #[Test]
+    #[DataProvider('unsettledReplies')]
+    public function turningItOnAndOffOverAnUnsettledReplyKeepsTheReplyAndTheCompanionsHeld(?string $answer): void
+    {
+        $guest = $this->add(self::ADAEZE, [self::IFEOMA, null]);
+        $this->as($this->owner, 'PUT', $this->guests() . '/' . $guest . '/invitation', ['how' => 'inPerson']);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        if (null !== $answer) {
+            $this->send($this->token($guest), $answer, null, true, true);
+        }
+        $headcount = $this->headcount();
+
+        $this->edit($guest, [self::IFEOMA, null], household: true);
+
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame([$answer ?? 'noReply', true], [$this->row($guest)['reply'] ?? null, $this->row($guest)['invitedAsHousehold'] ?? null]);
+        self::assertSame(['held', 'held'], $this->states($guest));
+        self::assertSame($headcount, $this->headcount());
+
+        $this->edit($guest, [self::IFEOMA, null], household: false);
+
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame([$answer ?? 'noReply', false], [$this->row($guest)['reply'] ?? null, $this->row($guest)['invitedAsHousehold'] ?? null]);
+        self::assertSame(['held', 'held'], $this->states($guest));
+        self::assertSame($headcount, $this->headcount());
+    }
+
     /** @return iterable<string, array{list<?string>, ?bool, string, bool}> */
     public static function refusals(): iterable
     {
