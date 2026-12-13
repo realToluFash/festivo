@@ -114,6 +114,7 @@ final class MenuCostsTest extends ApiTestCase
         $this->save([self::row($soup, null, '9.50'), self::row($rice, null, '16.00')]);
         self::assertSame(422, $this->statusCode());
         self::assertNotNull($this->violation('costs.1.cost'));
+        self::assertSame(['not_found'], Vec\map(Type\vec(Type\shape(['code' => Type\string()], true))->coerce($this->last()['violations'] ?? []), static fn (array $one): string => $one['code']));
 
         $this->save([self::row($soup, $this->variantOf('Jollof rice', 0), '9.50')]);
         self::assertSame(422, $this->statusCode(), 'a variant of another dish');

@@ -77,7 +77,7 @@ final readonly class CostRules
      */
     public function gone(string $path): array
     {
-        return $this->violation($path, 'validation.cost_row_gone');
+        return [...$this->violation($path, 'validation.cost_row_gone'), 'code' => ErrorCode::NotFound->value];
     }
 
     public function refuseStale(string $checkedIn, string $eventCurrency, string $path): void

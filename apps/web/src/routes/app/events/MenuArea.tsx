@@ -1922,6 +1922,16 @@ function Courses({
           </Link>
         )}
         <KitchenSheetLink />
+        {manage && prices && courses.some((one) => one.dishes.length > 0) && (
+          <Link
+            id="mc-price"
+            className="gs-pill is-secondary mc-preview"
+            to={`/app/events/${encodeURIComponent(event.id)}/menu/costs`}
+          >
+            <Glyph name="wallet" size={16} weight={2.4} />
+            {t('menuCosts.priceTheMenu')}
+          </Link>
+        )}
         {manage && courses.length > 0 && (
           <div className="mc-add-wrap">
             <button
