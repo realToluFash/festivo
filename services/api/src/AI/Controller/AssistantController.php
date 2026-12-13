@@ -407,7 +407,7 @@ final class AssistantController
         $references = $this->guestReferences->open($this->user(), $organisationId, $sessionId);
         $readable = $this->readableGuests->in($scope);
         $names = new NameSwap($readable, $references);
-        $read = $this->resourceReader->read($scope, $context, $body['resources'] ?? [], new Reading($references, $context->readsNeedCodes()), $names, $request->getLocale());
+        $read = $this->resourceReader->read($scope, $context, $body['resources'] ?? [], new Reading($references, $context->readsNeedCodes(), $request->getLocale()), $names, $request->getLocale());
 
         return [new Ask(
             context: $context,

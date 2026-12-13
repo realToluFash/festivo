@@ -103,7 +103,7 @@ export function when(at: Date, timeZone: string, now: Date): string {
 
 export const RW = {
   title: 'Imports so far',
-  line: 'Each import, newest first. One can be reversed for 30 days, or until the event starts.',
+  line: 'Each import, newest first. One can be reversed for 30 days or until the event starts, whichever comes first.',
   counts: (run: Run) =>
     [
       plural(run.read, 'row read', 'rows read'),

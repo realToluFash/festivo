@@ -13,6 +13,7 @@ use App\Domain\Guest\Headcount\HeadcountCalculator;
 use App\Enum\GuestReply;
 use App\Enum\NeedKind;
 use App\Enum\Permission;
+use App\Locale\NeedWords;
 use Psl\Dict;
 use Psl\Iter;
 use Psl\Vec;
@@ -25,6 +26,7 @@ final readonly class GuestLookup
         private GuestRows $guestRows,
         private GuestMapper $guestMapper,
         private HeadcountCalculator $headcountCalculator,
+        private NeedWords $needWords,
     ) {
     }
 
@@ -45,7 +47,7 @@ final readonly class GuestLookup
         return new ResourceContent(['counts' => self::counts($guests, self::replies($guests), $seating, $needs)], 'assistant.looked_at.guests_counted', $count);
     }
 
-    /** The guests resource's counts at any number of guests and never a row, for an area that needs only numbers (sc-3992), with the replies Overview's Guests card shows: the headcount's, a companion held behind their host counted as Held and never as No reply (Decided, 12 Dec). Seated and unseated go with seating.read, need codes with guests.manage, and the fields left out are named as not shown. */
+    /** The guests resource's counts at any number of guests and never a row, for an area that needs only numbers (sc-3992), with the replies Overview's Guests card shows: the headcount's, a companion held behind their host counted as Held and never as No reply (Decided, 12 Dec). Seated and unseated go with seating.read, need codes with guests.manage and each beside its words in the turn's language (sc-161862), and the fields left out are named as not shown. */
     #[AssistantResource(uriTemplate: 'soirely://events/{eventId}/guests/counts', permission: Permission::GuestsRead, lookedAt: 'assistant.looked_at.guests_counted')]
     public function readGuestCounts(ToolScope $scope, Reading $reading, Uuid $eventId): ResourceContent
     {
@@ -65,8 +67,10 @@ final readonly class GuestLookup
             'notYetInvited' => $headcount['notYetInvited'],
         ];
 
+        $counts = self::counts($guests, $replies, $seating, $needs);
+
         return new ResourceContent(
-            ['counts' => self::counts($guests, $replies, $seating, $needs)],
+            ['counts' => $needs ? [...$counts, 'needWords' => $this->needWords->forCounts($counts, $reading->locale)] : $counts],
             null,
             ['count' => Iter\count($guests)],
             [...$seating ? [] : ['seated', 'unseated'], ...$needs || !$reading->readsNeedCodes ? [] : Vec\map(NeedKind::cases(), static fn (NeedKind $kind): string => $kind->field())],
