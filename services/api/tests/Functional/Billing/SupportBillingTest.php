@@ -4,21 +4,27 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Billing;
 
+use App\Domain\Billing\Credits\CreditLedger;
 use App\Domain\Billing\Model\ChangedBy;
 use App\Domain\Billing\SubscriptionChanger;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
+use App\Entity\Event;
 use App\Entity\Invoice;
 use App\Entity\Organisation;
 use App\Entity\Subscription;
 use App\Entity\SupportGrant;
 use App\Entity\User;
+use App\Enum\CreditLedgerKind;
+use App\Enum\EventType;
 use App\Enum\InvoiceStatus;
 use App\Enum\Plan;
 use App\Enum\SubscriptionSource;
 use App\Enum\SupportPermission;
+use App\Integrations\Paddle\PaddleApi;
 use App\Repository\SubscriptionRepository;
 use App\Tests\ApiTestCase;
+use App\Tests\Double\ScriptedPaymentProvider;
 use App\Tests\Traits\OnboardsAccounts;
 use DateTimeImmutable;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
@@ -44,11 +50,14 @@ final class SupportBillingTest extends ApiTestCase
     private User $owner;
     private User $staff;
     private Organisation $organisation;
+    private ScriptedPaymentProvider $provider;
 
     protected function setUp(): void
     {
         parent::setUp();
         $this->client->disableReboot();
+        $this->provider = new ScriptedPaymentProvider();
+        self::getContainer()->set(PaddleApi::class, $this->provider);
         self::mockTime(new DateTimeImmutable('2026-10-01T12:00:00Z'));
         $this->owner = $this->account('owner@ire.events', 'Funmi Adeyemi');
         self::onboard($this->owner, withOrganisation: false);
@@ -67,8 +76,8 @@ final class SupportBillingTest extends ApiTestCase
         self::em()->getConnection()->executeStatement("UPDATE subscriptions SET external_ref = 'sub_01' WHERE id = ?", [$subscription->getId()->toRfc4122()]);
         $account = $subscription->getBillingAccount();
         $account->setProviderCustomerRef('ctm_01');
-        self::em()->persist(new Invoice($account, 'txn_1', '2026-10-0291', new DateTimeImmutable('2026-10-14T00:00:00Z'), 24900, 'USD', InvoiceStatus::Paid, new DateTimeImmutable('2026-10-14T00:00:00Z')));
-        self::em()->flush();
+        $invoice = $this->invoice($subscription);
+        self::service(CreditLedger::class)->write($account->getId(), $this->organisation->getId(), CreditLedgerKind::Bought, 5000, 'bought/pack-1', new DateTimeImmutable('2026-11-10T10:00:00Z'));
         $this->total('2026-10-01 12:00:00', 'storage_bytes', 17_100_000_000);
         $this->total('2026-10-01 12:00:00', 'email', 18_902);
         $this->total('2026-11-01 12:00:00', 'storage_bytes', 18_400_000_000);
@@ -98,12 +107,20 @@ final class SupportBillingTest extends ApiTestCase
         $invoices = Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($this->read('/invoices')['invoices']);
         self::assertSame(['2026-10-0291', ['amount' => 24900, 'currency' => 'USD'], 'paid'], [$invoices[0]['number'], $invoices[0]['total'], $invoices[0]['status']]);
 
+        $this->client->request('GET', $this->path('/invoices/' . $invoice . '/pdf'));
+        self::assertResponseIsSuccessful();
+        self::assertSame(['url' => 'https://paddle.test/invoices/inv.pdf'], $this->body());
+        self::assertContains('invoicePdf txn_1', $this->provider->asked);
+
         $usage = $this->read('/usage');
         self::assertSame(['start' => '2026-10-01T12:00:00+00:00', 'end' => '2026-11-01T12:00:00+00:00'], $usage['last']);
         $kinds = $this->kinds($usage);
         self::assertSame([12_480, 18_902], [$kinds['email']['now'], $kinds['email']['last']]);
         self::assertSame([18_400_000_000, 17_100_000_000], [$kinds['storage_bytes']['now'], $kinds['storage_bytes']['last']], 'storage\'s last period is the last measurement taken in it');
         self::assertSame([null, null], [$kinds['sms']['nowLimit'], $kinds['whatsapp']['lastLimit']], 'paid in credits');
+
+        $credits = $this->read('/credits');
+        self::assertSame([['key' => Type\string()->coerce(Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($credits['lines'])[0]['key']), 'kind' => 'bought', 'credits' => 5000, 'at' => '2026-11-10T10:00:00+00:00', 'channel' => null, 'units' => null]], $credits['lines']);
 
         self::assertSame(['held' => []], $this->read('/held'));
         self::assertSame($audited, $this->audited(), 'reading the page adds nothing to the Audit log');
@@ -133,6 +150,39 @@ final class SupportBillingTest extends ApiTestCase
     }
 
     #[Test]
+    public function heldMessagesAreThisOrganisationsTextsAndWhatsAppMessagesStillWaitingForCreditsCountedByEventAndChannel(): void
+    {
+        $party = $this->event($this->organisation, 'End of year party');
+        $this->delivery($party, 'whatsapp', 'pending', 'credits', '2026-10-01 08:00:00');
+        $this->delivery($party, 'whatsapp', 'pending', 'credits', '2026-10-01 08:01:00');
+        $this->delivery($party, 'sms', 'pending', 'credits', '2026-10-01 08:02:00');
+        $this->delivery($party, 'sms', 'sent', 'credits', '2026-10-01 07:00:00');
+        $this->delivery($party, 'sms', 'pending', 'quiet_hours', '2026-10-01 07:00:00');
+        $this->delivery($party, 'email', 'pending', 'credits', '2026-10-01 07:00:00');
+        $this->delivery($this->event($this->otherOrganisation(), 'Someone else’s wedding'), 'whatsapp', 'pending', 'credits', '2026-10-01 06:00:00');
+        $this->signIn($this->staff);
+
+        self::assertSame(['held' => [
+            ['eventId' => $party, 'event' => 'End of year party', 'channel' => 'whatsapp', 'count' => 2],
+            ['eventId' => $party, 'event' => 'End of year party', 'channel' => 'sms', 'count' => 1],
+        ]], $this->read('/held'), 'not what was sent, held for another reason, an email, or another organisation\'s');
+    }
+
+    #[Test]
+    public function anInvoiceOfAnotherOrganisationsAccountIsNotFoundOnThisOnesPage(): void
+    {
+        $theirs = $this->invoice(self::service(SubscriptionRepository::class)->findCurrentOf($this->otherOrganisation()->getId()));
+        $this->signIn($this->staff);
+
+        foreach ([$theirs, Uuid::v4()->toRfc4122(), 'not-an-id'] as $invoice) {
+            $this->client->request('GET', $this->path('/invoices/' . $invoice . '/pdf'));
+            self::assertResponseStatusCodeSame(404);
+        }
+
+        self::assertNotContains('invoicePdf txn_1', $this->provider->asked);
+    }
+
+    #[Test]
     public function anIdNamingNoOrganisationIsNotFoundForStaff(): void
     {
         $this->signIn($this->staff);
@@ -149,11 +199,12 @@ final class SupportBillingTest extends ApiTestCase
     {
         $other = $this->account('kemi@soirely.test', 'Kemi Bello');
         self::onboard($other, withOrganisation: false);
+        $invoice = $this->invoice($this->subscription());
 
         foreach ([$this->owner, $other] as $who) {
             $this->signIn($who);
 
-            foreach (['', '/subscription', '/account', '/rail', '/invoices', '/usage', '/credits', '/held'] as $card) {
+            foreach (['', '/subscription', '/account', '/rail', '/invoices', '/usage', '/credits', '/held', '/invoices/' . $invoice . '/pdf'] as $card) {
                 $this->client->request('GET', $this->path($card));
                 self::assertResponseStatusCodeSame(404);
                 self::assertArrayNotHasKey('organisation', $this->body(), 'nothing says the organisation exists');
@@ -174,6 +225,51 @@ final class SupportBillingTest extends ApiTestCase
         self::em()->getConnection()->executeStatement(
             'INSERT INTO usage_totals (organisation_id, period_start, kind, used, included_used, included_held, credits_taken) VALUES (?, ?, ?, ?, 0, 0, 0)',
             [$this->organisationId(), $periodStart, $kind, $used],
+        );
+    }
+
+    private function invoice(Subscription $subscription): string
+    {
+        $invoice = new Invoice($subscription->getBillingAccount(), 'txn_1', '2026-10-0291', new DateTimeImmutable('2026-10-14T00:00:00Z'), 24900, 'USD', InvoiceStatus::Paid, new DateTimeImmutable('2026-10-14T00:00:00Z'));
+        self::em()->persist($invoice);
+        self::em()->flush();
+
+        return $invoice->getId()->toRfc4122();
+    }
+
+    private function otherOrganisation(): Organisation
+    {
+        $owner = $this->account('tunde@lagos.events', 'Tunde Bakare');
+        self::onboard($owner, withOrganisation: false);
+
+        $organisation = self::service(OrganisationFounder::class)->found($owner, 'Lagos Events', 'NG', 'Africa/Lagos');
+        self::em()->flush();
+
+        return $organisation;
+    }
+
+    private function event(Organisation $organisation, string $name): string
+    {
+        $event = new Event($organisation, $name, EventType::Wedding, new DateTimeImmutable('2026-12-19 14:00:00'), new DateTimeImmutable('2026-12-19 22:00:00'), 'USD');
+        self::em()->persist($event);
+        self::em()->flush();
+
+        return $event->getId()->toRfc4122();
+    }
+
+    private function delivery(string $event, string $channel, string $status, string $held, string $at): void
+    {
+        self::em()->getConnection()->executeStatement(
+            <<<'SQL'
+                WITH s AS (
+                    INSERT INTO scheduled_notifications (id, type, cancellation_key, source_id, trigger, due_at, audience, payload, priority, status, created_at)
+                    VALUES (gen_random_uuid(), 'guest.message', :source, :source, '{}', :at, '{}', '{}', 0, 'fanned_out', :at)
+                    RETURNING id
+                )
+                INSERT INTO notification_deliveries (id, scheduled_notification_id, event_id, type, source_id, recipient_kind, recipient_id, channel, priority, status, held, due_at, next_attempt_at, attempts, created_at)
+                SELECT gen_random_uuid(), s.id, :event, 'guest.message', :source, 'guest', gen_random_uuid(), :channel, 0, :status, :held, :at, :at, 0, :at FROM s
+                SQL,
+            ['source' => Uuid::v7()->toRfc4122(), 'event' => $event, 'channel' => $channel, 'status' => $status, 'held' => $held, 'at' => $at],
         );
     }
 
