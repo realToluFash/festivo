@@ -1,0 +1,133 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Billing\Refund;
+
+use App\Domain\Billing\Interfaces\PaymentProviderInterface;
+use App\Domain\Billing\Refund\Model\ProviderRefund;
+use App\Entity\PaymentRefund;
+use App\Enum\InvoiceStatus;
+use App\Locale\Money;
+use App\Repository\PaymentRefundRepository;
+use App\Repository\SubscriptionRepository;
+use DateTimeImmutable;
+use DateTimeZone;
+use Doctrine\ORM\EntityManagerInterface;
+use Exception;
+use Psl\Iter;
+use Psl\Math;
+use Psl\Str;
+use Psl\Vec;
+use Psr\Log\LoggerInterface;
+
+/** A refund kept in the last 5 minutes may still be being asked of Paddle, so it is left alone (sc-166197). */
+final readonly class UnheardRefunds
+{
+    public const int IN_PROGRESS_MINUTES = 5;
+
+    public function __construct(
+        private EntityManagerInterface $entityManager,
+        private PaymentRefundRepository $paymentRefundRepository,
+        private SubscriptionRepository $subscriptionRepository,
+        private PaymentProviderInterface $paymentProvider,
+        private LoggerInterface $logger,
+    ) {
+    }
+
+    /** @return int how many it settled */
+    public function settle(DateTimeImmutable $runBegan): int
+    {
+        $settled = 0;
+
+        foreach ($this->paymentRefundRepository->findUnheardBy($runBegan->modify(Str\format('-%d minutes', self::IN_PROGRESS_MINUTES))) as $refund) {
+            $invoice = $refund->getInvoice();
+
+            try {
+                $held = $this->paymentProvider->refundsOf($invoice);
+            } catch (Exception $exception) {
+                $this->logger->warning(Str\format('Billing: the refunds run could not read Paddle\'s refunds of invoice %s; the next run tries again.', $invoice->getNumber()), ['exception' => $exception, 'refund' => $refund->getId()->toRfc4122()]);
+
+                continue;
+            }
+
+            try {
+                $settled += $this->settleOne($refund, $held, $runBegan) ? 1 : 0;
+            } catch (Exception $exception) {
+                $this->logger->error(Str\format('Billing: the refunds run could not settle a refund of invoice %s; the next run tries again.', $invoice->getNumber()), ['exception' => $exception, 'refund' => $refund->getId()->toRfc4122()]);
+            }
+        }
+
+        return $settled;
+    }
+
+    /** @param list<ProviderRefund> $held */
+    private function settleOne(PaymentRefund $refund, array $held, DateTimeImmutable $at): bool
+    {
+        return $this->entityManager->wrapInTransaction(function () use ($refund, $held, $at): bool {
+            $invoice = $refund->getInvoice();
+            // In the order Paddle's webhook and an ask take them, so none of the three reads the refund while another holds it.
+            $this->entityManager->getConnection()->executeQuery('SELECT pg_advisory_xact_lock(hashtext(:ref))', ['ref' => $invoice->getProviderRef()]);
+            $this->entityManager->getConnection()->executeQuery('SELECT id FROM invoices WHERE id = :id FOR UPDATE', ['id' => $invoice->getId()->toRfc4122()]);
+            $this->entityManager->refresh($invoice);
+            $this->entityManager->refresh($refund);
+
+            if (!$refund->isUnheard()) {
+                return false;
+            }
+
+            $made = $this->made($refund, $held);
+            $now = $at->setTimezone(new DateTimeZone('UTC'));
+
+            if (null === $made) {
+                $refund->unmade($now);
+                $this->logger->warning(Str\format(
+                    'Billing: Paddle holds no refund of %s on invoice %s of %s, asked while its answer was lost; it shows Refund not made.',
+                    Money::written($refund->getAmount(), $refund->getCurrency()) . ' ' . $refund->getCurrency(),
+                    $invoice->getNumber(),
+                    $this->organisationName($refund),
+                ), ['refund' => $refund->getId()->toRfc4122(), 'invoice' => $invoice->getId()->toRfc4122(), 'organisation' => $refund->getOrganisationId()?->toRfc4122()]);
+            } else {
+                $refund->heard($made->ref);
+
+                if (null !== $made->refunded) {
+                    $refund->settled($made->refunded, $now);
+                }
+            }
+
+            // Every refund Paddle has made of it counts, a dashboard's too, as its transaction's webhook would have it.
+            $refunded = Math\sum(Vec\map(Vec\filter($held, static fn (ProviderRefund $one): bool => true === $one->refunded), static fn (ProviderRefund $one): int => $one->total));
+
+            if ($refunded > $invoice->getRefunded()) {
+                $invoice->setRefunded(Math\minva($refunded, $invoice->getTotal()));
+
+                if (InvoiceStatus::Paid === $invoice->getStatus() && $invoice->getRefunded() >= $invoice->getTotal()) {
+                    $invoice->setStatus(InvoiceStatus::Refunded);
+                }
+            }
+
+            $this->entityManager->flush();
+
+            return true;
+        });
+    }
+
+    /** @param list<ProviderRefund> $held */
+    private function made(PaymentRefund $refund, array $held): ?ProviderRefund
+    {
+        $since = $refund->getRequestedAt();
+
+        return Iter\first(Vec\filter($held, fn (ProviderRefund $one): bool => $one->total === $refund->getAmount()
+            && null !== $since
+            && $one->createdAt >= $since
+            && !$this->paymentRefundRepository->isHeldByAnother($refund, $one->ref)));
+    }
+
+    private function organisationName(PaymentRefund $refund): string
+    {
+        $id = $refund->getOrganisationId();
+        $paying = null === $id ? null : $this->subscriptionRepository->findOneBy(['organisation' => $id, 'billingAccount' => $refund->getBillingAccount()]);
+
+        return $paying?->getOrganisation()->getName() ?? ($id?->toRfc4122() ?? 'an organisation no longer on the account');
+    }
+}

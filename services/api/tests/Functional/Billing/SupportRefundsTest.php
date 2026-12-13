@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Billing;
 
+use App\Domain\Billing\Refund\Command\SettleRefundsCommand;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\Mail\UserMailer;
 use App\Domain\User\UserRegistrar;
@@ -18,10 +19,17 @@ use App\Tests\ApiTestCase;
 use App\Tests\Double\Billing\ScriptedEuroRates;
 use App\Tests\Traits\OnboardsAccounts;
 use DateTimeImmutable;
+use Doctrine\Persistence\ManagerRegistry;
+use Error;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
+use Monolog\Handler\TestHandler;
+use Monolog\Level;
+use Monolog\Logger;
+use Monolog\LogRecord;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\Iter;
 use Psl\Json;
+use Psl\Math;
 use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
@@ -29,6 +37,9 @@ use Psr\Clock\ClockInterface;
 use SensitiveParameter;
 use Symfony\Component\Clock\Clock;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
+use Symfony\Component\Console\Input\ArrayInput;
+use Symfony\Component\Console\Output\BufferedOutput;
+use Symfony\Component\Console\Style\SymfonyStyle;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
 use Symfony\Component\Mime\Email;
@@ -59,6 +70,19 @@ final class SupportRefundsTest extends ApiTestCase
 
     private int $adjustments = 0;
 
+    /** @var list<array<string, mixed>> each refund Paddle holds, as its list of adjustments gives it */
+    private array $held = [];
+
+    /** How Paddle's answer to the next refund it makes is lost after it made it: a 500, or the API stopping (sc-166197) */
+    private ?string $losing = null;
+
+    /** Paddle's status for a refund it makes while its answer is lost */
+    private string $heldAs = 'approved';
+
+    private bool $unreachable = false;
+
+    private TestHandler $logs;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -79,6 +103,8 @@ final class SupportRefundsTest extends ApiTestCase
         self::em()->flush();
         $this->ana = $this->staff('ana@soirely.test', 'Ana Lima');
         $this->ada = $this->staff('ada@soirely.test', 'Ada Okafor');
+        $this->logs = new TestHandler();
+        self::serviceById('logger', Logger::class)->pushHandler($this->logs);
     }
 
     #[Test]
@@ -224,7 +250,9 @@ final class SupportRefundsTest extends ApiTestCase
         self::assertSame(['refund' => [null, '249.00 USD'], 'invoice' => [null, 'SOI-october'], 'reason' => [null, 'October billed after they asked to pause, ticket 4255'], 'askedBy' => [null, 'Ana Lima']], $this->audit('organisation.refund_asked')['changes']);
         $approved = $this->audit('organisation.refund_approved');
         self::assertSame(['Ada Okafor', [null, 'Ada Okafor']], [$approved['actor_label'], $approved['changes']['decidedBy'] ?? null]);
-        $this->decide($asked['id'], 'approve', [], 409);
+        self::assertSame('requested', $this->decide($asked['id'], 'approve', [])['status'], 'approved again by the same agent, it answers as it did (sc-166197)');
+        self::assertCount(2, $this->adjustmentsAsked(), 'November\'s, and October\'s once');
+        $this->decide($asked['id'], 'decline', ['reason' => 'Too late'], 409);
     }
 
     #[Test]
@@ -326,6 +354,203 @@ final class SupportRefundsTest extends ApiTestCase
     }
 
     #[Test]
+    public function aRefundPaddleMadeThoughItsAnswerWasLostIsSettledFromPaddle(): void
+    {
+        $this->paid('october', 24900);
+        $this->signIn($this->ana);
+        $this->losing = 'error';
+
+        $refund = $this->refund('october', ['how' => 'part', 'amount' => '60', 'reason' => 'Charged twice, ticket 4262']);
+        self::assertSame(['requested', 6000, true], [$refund['status'], $refund['amount'], $refund['unheard']]);
+        self::assertSame(['paid', 0, 'requested', 6000], $this->shown('october'), 'the refund is kept, so Refund… is not offered');
+        self::assertSame(['organisation.refund_requested'], $this->organisationLog(), 'its line is written when it is kept');
+
+        $this->refund('october', ['how' => 'part', 'amount' => '60', 'reason' => 'Asked again'], 409);
+        self::assertSame('in_flight', $this->body()['refund'] ?? null);
+        self::assertCount(1, $this->adjustmentsAsked(), 'Paddle is asked once');
+
+        self::assertSame(0, $this->settleRuns('2026-12-11T10:04:59Z'), 'left alone in its first 5 minutes');
+        self::assertSame(['paid', 0, 'requested', 6000], $this->shown('october'));
+
+        self::assertSame(1, $this->settleRuns('2026-12-11T10:05:00Z'));
+        self::assertSame(['paid', 6000, null, null], $this->shown('october'), 'Partly refunded · $60');
+        self::assertSame(['refunded', 'adj_1'], $this->stored());
+        self::assertSame(0, $this->settleRuns('2026-12-11T10:10:00Z'), 'settled once');
+        self::assertSame(['organisation.refund_requested'], $this->organisationLog());
+    }
+
+    #[Test]
+    public function oneStillAwaitingPaddlesApprovalIsSettledByItsWebhook(): void
+    {
+        $this->paid('october', 24900);
+        $this->signIn($this->ana);
+        $this->losing = 'error';
+        $this->heldAs = 'pending_approval';
+        $this->refund('october', ['how' => 'full', 'reason' => 'Paused, ticket 4255']);
+        $this->signIn($this->ada);
+        $this->decide($this->awaitingId(), 'approve', []);
+
+        self::assertSame(1, $this->settleRuns('2026-12-11T10:06:00Z'));
+        self::assertSame(['requested', 'adj_1'], $this->stored(), 'Refund requested until Paddle approves it');
+
+        $this->settle('adj_1', 'october', 'approved', adjusted: 0);
+        $this->signIn($this->ana);
+        self::assertSame(['refunded', 24900, null, null], $this->shown('october'));
+    }
+
+    #[Test]
+    public function aRefundPaddleNeverMadeEndsAsRefundNotMadeAndCanBeAskedAgain(): void
+    {
+        $this->paid('october', 24900);
+        $this->signIn($this->ana);
+        $this->answers['POST /adjustments'][] = new MockResponse('', ['error' => 'Paddle timed out.']);
+
+        self::assertTrue($this->refund('october', ['how' => 'part', 'amount' => '60', 'reason' => 'Charged twice'])['unheard']);
+        self::assertSame(1, $this->settleRuns('2026-12-11T10:06:00Z'));
+        self::assertSame(['paid', 0, 'unmade', 6000], $this->shown('october'), 'Refund not made · $60');
+        self::assertSame(['unmade', null], $this->stored());
+        self::assertTrue(Iter\any($this->logs->getRecords(), static fn (LogRecord $record): bool => Level::Warning === $record->level && 'Billing: Paddle holds no refund of 60.00 USD on invoice SOI-october of Ìrè Events, asked while its answer was lost; it shows Refund not made.' === $record->message));
+        self::assertSame(['organisation.refund_requested'], $this->organisationLog(), 'Refund not made adds no line');
+
+        self::assertSame('awaiting', $this->refund('october', ['how' => 'part', 'amount' => '120', 'reason' => 'Asked again'])['status'], 'refundable again, and above USD 100 it waits again');
+    }
+
+    #[Test]
+    public function aRefundPaddleHoldsOfAnotherAmountIsNotThisOne(): void
+    {
+        $this->paid('october', 24900);
+        $this->signIn($this->ana);
+        $this->answers['POST /adjustments'][] = new MockResponse('', ['http_code' => 502]);
+        $this->held[] = ['id' => 'adj_dashboard', 'action' => 'refund', 'transaction_id' => 'txn_october', 'status' => 'approved', 'created_at' => '2026-12-11T10:00:30.123456Z', 'totals' => ['total' => '1000']];
+
+        $this->refund('october', ['how' => 'part', 'amount' => '60', 'reason' => 'Charged twice']);
+        self::assertSame(1, $this->settleRuns('2026-12-11T10:06:00Z'));
+        self::assertSame(['paid', 1000, 'unmade', 6000], $this->shown('october'), 'the other counts in the figures, and this one was not made');
+    }
+
+    #[Test]
+    public function aRefundMadeBeforeThisOneWasKeptIsNotThisOne(): void
+    {
+        $this->paid('october', 24900);
+        $this->signIn($this->ana);
+        $this->answers['POST /adjustments'][] = new MockResponse('', ['http_code' => 500]);
+        $this->held[] = ['id' => 'adj_earlier', 'action' => 'refund', 'transaction_id' => 'txn_october', 'status' => 'approved', 'created_at' => '2026-12-11T09:59:59Z', 'totals' => ['total' => '6000']];
+
+        $this->refund('october', ['how' => 'part', 'amount' => '60', 'reason' => 'Charged twice']);
+        $this->settleRuns('2026-12-11T10:06:00Z');
+        self::assertSame(['unmade', null], $this->stored());
+    }
+
+    #[Test]
+    public function anApprovalWhoseAnswerWasLostLeavesAwaitingAndIsNotAskedTwice(): void
+    {
+        $this->paid('october', 24900);
+        $this->signIn($this->ana);
+        $this->refund('october', ['how' => 'full', 'reason' => 'Paused, ticket 4255']);
+        $this->signIn($this->ada);
+        $this->losing = 'error';
+
+        $approved = $this->decide($this->awaitingId(), 'approve', []);
+        self::assertSame(['requested', 24900, true], [$approved['status'], $approved['amount'], $approved['unheard']]);
+        self::assertSame([], $this->invoices()['awaitingRefunds']);
+        self::assertSame(['paid', 0, 'requested', 24900], $this->shown('october'));
+        self::assertEqualsCanonicalizing(['organisation.refund_asked', 'organisation.refund_approved'], $this->organisationLog());
+
+        self::assertSame('requested', $this->decide($approved['id'], 'approve', [])['status'], 'Approve it again answers as the first did');
+        $this->decide($approved['id'], 'decline', ['reason' => 'Too late'], 409);
+        self::assertSame('requested', $this->body()['refund'] ?? null, 'Decline finds it approved');
+        self::assertCount(1, $this->adjustmentsAsked());
+
+        self::assertSame(1, $this->settleRuns('2026-12-11T10:06:00Z'));
+        self::assertSame(['refunded', 24900, null, null], $this->shown('october'));
+    }
+
+    #[Test]
+    public function anApprovalPaddleNeverMadeEndsAsRefundNotMade(): void
+    {
+        $this->paid('october', 24900);
+        $this->signIn($this->ana);
+        $this->refund('october', ['how' => 'full', 'reason' => 'Paused, ticket 4255']);
+        $this->signIn($this->ada);
+        $this->answers['POST /adjustments'][] = new MockResponse('', ['error' => 'Paddle could not be reached.']);
+
+        $this->decide($this->awaitingId(), 'approve', []);
+        $this->settleRuns('2026-12-11T10:06:00Z');
+        self::assertSame(['paid', 0, 'unmade', 24900], $this->shown('october'));
+        self::assertSame([], $this->invoices()['awaitingRefunds'], 'it does not come back to Awaiting approval');
+    }
+
+    #[Test]
+    public function theSameAskSentAgainIsAnsweredAsItWasAndNeverReachesPaddleTwice(): void
+    {
+        $this->paid('october', 24900);
+        $this->signIn($this->ana);
+        $this->losing = 'error';
+        $sent = ['how' => 'part', 'amount' => '60', 'reason' => 'Charged twice'];
+
+        $first = $this->refund('october', $sent, 200, 'dialog-1');
+        $again = $this->refund('october', $sent, 200, 'dialog-1');
+        self::assertSame($first, $again);
+        self::assertCount(1, $this->adjustmentsAsked());
+
+        $this->refund('october', [...$sent, 'amount' => '61'], 409, 'dialog-1');
+        self::assertSame('in_flight', $this->body()['refund'] ?? null, 'with a field changed it is a new ask');
+        self::assertCount(1, $this->adjustmentsAsked());
+
+        $this->settleRuns('2026-12-11T10:06:00Z');
+        self::assertSame('refunded', $this->refund('october', $sent, 200, 'dialog-1')['status'], 'answered as it now stands');
+        self::assertCount(1, $this->adjustmentsAsked());
+    }
+
+    #[Test]
+    public function aRefundKeptWhenTheApiStoppedAfterAskingPaddleIsSettledFromPaddle(): void
+    {
+        $this->paid('october', 24900);
+        $this->signIn($this->ana);
+        $this->losing = 'stopped';
+
+        $this->refund('october', ['how' => 'part', 'amount' => '60', 'reason' => 'Charged twice'], 500);
+        self::assertSame(['requested', null], $this->stored(), 'kept before Paddle was asked, and Paddle\'s answer never saved');
+        self::assertSame(['organisation.refund_requested'], $this->organisationLog());
+        self::assertSame(['paid', 0, 'requested', 6000], $this->shown('october'));
+        $this->refund('october', ['how' => 'part', 'amount' => '60', 'reason' => 'Again'], 409);
+
+        self::assertSame(1, $this->settleRuns('2026-12-11T10:06:00Z'));
+        self::assertSame(['refunded', 'adj_1'], $this->stored());
+        self::assertSame(['paid', 6000, null, null], $this->shown('october'));
+    }
+
+    #[Test]
+    public function aRunThatCannotReachPaddleSettlesNothingAndTheNextSettlesIt(): void
+    {
+        $this->paid('october', 24900);
+        $this->signIn($this->ana);
+        $this->losing = 'error';
+        $this->refund('october', ['how' => 'part', 'amount' => '60', 'reason' => 'Charged twice']);
+        $this->unreachable = true;
+
+        self::assertSame(0, $this->settleRuns('2026-12-11T10:06:00Z'));
+        self::assertSame(['requested', null], $this->stored());
+        self::assertTrue(Iter\any($this->logs->getRecords(), static fn (LogRecord $record): bool => Str\starts_with($record->message, 'Billing: the refunds run could not read Paddle\'s refunds of invoice SOI-october')));
+
+        $this->unreachable = false;
+        self::assertSame(1, $this->settleRuns('2026-12-11T10:11:00Z'));
+        self::assertSame(['refunded', 'adj_1'], $this->stored());
+    }
+
+    #[Test]
+    public function aRefundWhoseAnswerArrivedIsNeverTouchedByTheRun(): void
+    {
+        $this->paid('october', 24900);
+        $this->signIn($this->ana);
+        self::assertFalse($this->refund('october', ['how' => 'part', 'amount' => '60', 'reason' => 'Charged twice'])['unheard']);
+
+        self::assertSame(0, $this->settleRuns('2026-12-11T10:30:00Z'));
+        self::assertSame(['requested', 'adj_1'], $this->stored());
+        self::assertSame([], Vec\filter($this->asked, static fn (array $one): bool => Str\starts_with($one[0], 'GET /adjustments')), 'Paddle is not even read');
+    }
+
+    #[Test]
     public function aRefundIsRefusedWithoutTheBillingPermission(): void
     {
         $this->paid('october', 24900);
@@ -356,12 +581,46 @@ final class SupportRefundsTest extends ApiTestCase
      *
      * @return array<string, mixed>
      */
-    private function refund(string $id, array $body, int $status = 200): array
+    private function refund(string $id, array $body, int $status = 200, ?string $key = null): array
     {
-        $this->client->jsonRequest('POST', $this->path('/invoices/' . $this->invoiceId($id) . '/refunds'), $body);
+        $this->client->jsonRequest('POST', $this->path('/invoices/' . $this->invoiceId($id) . '/refunds'), $body, null === $key ? [] : ['HTTP_IDEMPOTENCY_KEY' => $key]);
         self::assertResponseStatusCodeSame($status, (string) $this->client->getResponse()->getContent());
 
         return 200 === $status ? $this->body() : [];
+    }
+
+    /** @return array{?string, int, ?string, ?int} the payment's status and refunded figure, and the refund it shows with its amount */
+    private function shown(string $id): array
+    {
+        $payment = $this->payment($id);
+
+        return [$payment['status'], $payment['refunded'], $payment['refund']['status'] ?? null, $payment['refund']['amount'] ?? null];
+    }
+
+    /** @return array{string, ?string} the last refund's status and adjustment as kept */
+    private function stored(): array
+    {
+        $row = Type\shape(['status' => Type\string(), 'adjustment_ref' => Type\nullable(Type\string())])->coerce(self::em()->getConnection()->fetchAssociative('SELECT status, adjustment_ref FROM payment_refunds ORDER BY asked_at DESC, id DESC LIMIT 1'));
+
+        return [$row['status'], $row['adjustment_ref']];
+    }
+
+    private function awaitingId(): string
+    {
+        return Type\string()->coerce(Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($this->invoices()['awaitingRefunds'])[0]['id'] ?? null);
+    }
+
+    /** @return int how many refunds the run settled, the command's own line read */
+    private function settleRuns(string $at): int
+    {
+        self::mockTime(new DateTimeImmutable($at));
+        // A run has an entity manager of its own; the request refused before it closed the one the test shares.
+        self::serviceById('doctrine', ManagerRegistry::class)->resetManager();
+        $output = new BufferedOutput();
+        self::assertSame(0, self::service(SettleRefundsCommand::class)(new SymfonyStyle(new ArrayInput([]), $output)));
+        self::em()->clear();
+
+        return (int) (Str\before(Str\after($output->fetch(), 'Refunds settled: ') ?? '', '.') ?? '-1');
     }
 
     /**
@@ -462,8 +721,23 @@ final class SupportRefundsTest extends ApiTestCase
 
         if ('POST /adjustments' === $asked) {
             ++$this->adjustments;
+            $made = 'adj_' . $this->adjustments;
 
-            return self::answer(['id' => 'adj_' . $this->adjustments, 'status' => 'pending_approval']);
+            if (null !== $this->losing) {
+                $this->held[] = ['id' => $made, 'action' => 'refund', 'transaction_id' => $body['transaction_id'] ?? null, 'status' => $this->heldAs, 'created_at' => '2026-12-11T10:00:01.123456Z', 'totals' => ['total' => (string) $this->refundTotal($body)]];
+
+                if ('stopped' === $this->losing) {
+                    throw new Error('The API stopped between asking Paddle and saving its answer.');
+                }
+
+                return new MockResponse('', ['http_code' => 500]);
+            }
+
+            return self::answer(['id' => $made, 'status' => 'pending_approval']);
+        }
+
+        if (Str\starts_with($asked, 'GET /adjustments?')) {
+            return $this->unreachable ? new MockResponse('', ['error' => 'Paddle could not be reached.']) : self::answer($this->held);
         }
 
         foreach ($this->transactions as $id => $transaction) {
@@ -473,6 +747,19 @@ final class SupportRefundsTest extends ApiTestCase
         }
 
         self::fail('Paddle was asked ' . $asked . '.');
+    }
+
+    private function refundTotal(mixed $body): int
+    {
+        $asked = Type\shape(['transaction_id' => Type\string(), 'type' => Type\string(), 'items' => Type\optional(Type\vec(Type\shape(['amount' => Type\numeric_string()], true)))], true)->coerce($body);
+
+        if ('full' === $asked['type']) {
+            $transaction = Type\shape(['details' => Type\shape(['totals' => Type\shape(['grand_total' => Type\numeric_string()], true)], true)], true)->coerce($this->transactions[Str\strip_prefix($asked['transaction_id'], 'txn_')]);
+
+            return (int) $transaction['details']['totals']['grand_total'];
+        }
+
+        return Math\sum(Vec\map($asked['items'] ?? [], static fn (array $item): int => (int) $item['amount']));
     }
 
     /** @return list<array<string, mixed>> */

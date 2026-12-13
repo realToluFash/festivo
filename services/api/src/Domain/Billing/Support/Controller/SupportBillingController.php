@@ -32,6 +32,7 @@ use App\Enum\SupportPermission;
 use App\Enum\UsageKind;
 use App\Http\Access\Policy\SupportStaff;
 use App\Http\Exception\ApiException;
+use App\Http\IdempotencyKey;
 use App\Http\Input;
 use App\Repository\CreditCorrectionRepository;
 use App\Repository\InvoiceRepository;
@@ -41,6 +42,7 @@ use DateInterval;
 use Doctrine\ORM\EntityManagerInterface;
 use LogicException;
 use Psl\Math;
+use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
 use Symfony\Bundle\SecurityBundle\Security;
@@ -194,7 +196,7 @@ final readonly class SupportBillingController
         ]);
     }
 
-    /** Asked of Paddle at once, or saved to await a second agent above the catalogue's USD 100 (sc-147456). */
+    /** Asked of Paddle at once, or saved to await a second agent above the catalogue's USD 100 (sc-147456). With an Idempotency-Key, the same ask sent again is answered as it was, and Paddle is not asked twice; `unheard` is true while Paddle's answer is not known (sc-166197). */
     #[Route(self::PATH . '/invoices/{invoiceId}/refunds', name: 'support_billing_refund', methods: ['POST'])]
     #[SupportStaff(SupportPermission::Billing)]
     public function refund(Request $request, string $organisationId, string $invoiceId): JsonResponse
@@ -202,7 +204,9 @@ final readonly class SupportBillingController
         $subscription = $this->subscriptionOf($organisationId);
         $body = Input::body($request, Type\shape(['how' => Type\union(Type\literal_scalar('full'), Type\literal_scalar('part')), 'amount' => Type\optional(Type\string()), 'reason' => Type\string()]));
 
-        return self::refunded($this->paymentRefunds->ask($subscription->getOrganisation(), $subscription->getBillingAccount(), $this->staff(), $invoiceId, 'full' === $body['how'], $body['amount'] ?? '', $body['reason']));
+        $sent = '' === Str\trim($request->headers->get('Idempotency-Key') ?? '') ? null : IdempotencyKey::sent($request, \PHP_INT_MAX, 'refund.idempotency_key_required');
+
+        return self::refunded($this->paymentRefunds->ask($subscription->getOrganisation(), $subscription->getBillingAccount(), $this->staff(), $invoiceId, 'full' === $body['how'], $body['amount'] ?? '', $body['reason'], $sent));
     }
 
     #[Route(self::PATH . '/refunds/{refundId}/approve', name: 'support_billing_refund_approve', methods: ['POST'])]
@@ -435,6 +439,7 @@ final readonly class SupportBillingController
             'amount' => $refund->getAmount(),
             'currency' => $refund->getCurrency(),
             'number' => $refund->getInvoice()->getNumber(),
+            'unheard' => $refund->isUnheard(),
         ]);
     }
 
