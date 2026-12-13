@@ -485,7 +485,8 @@
     "web:seatAssist.tables_one",
     "web:seatAssist.tables_other",
     "mobile:runningOrder.minutes_one",
-    "mobile:runningOrder.minutes_other"
+    "mobile:runningOrder.minutes_other",
+    "web:support.billing.credits.atLine"
   ],
   "pt": [
     "messagesCounts:invitation.email.from",
