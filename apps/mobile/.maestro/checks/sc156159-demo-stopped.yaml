@@ -10,7 +10,7 @@ appId: host.exp.Exponent
 - takeScreenshot: messages-${LAYOUT}-stopped-demo
 - tapOn:
     id: 'messages.send'
-    optional: true
 - waitForAnimationToEnd
-- assertVisible: 'Messages are stopped'
+- assertVisible:
+    id: 'messages.sendRefused'
 - takeScreenshot: messages-${LAYOUT}-refused-demo
