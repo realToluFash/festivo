@@ -31,6 +31,7 @@ import { creditLines } from '../../kit/checkCredits.ts';
 import { focusSettled, takesFocus, watchFocusAtZero } from '../../kit/focusAtZero.ts';
 import type { NotCancelled } from '../../kit/notCancelled.ts';
 import {
+  forgetQueued,
   heldAsSending,
   queuedHere,
   queuedSaid,
@@ -291,6 +292,13 @@ export function NotCancelledLine({
       </View>
     </View>
   );
+}
+
+/** A conversation's messages on the screen: once they leave it, whatever replaced them, none of them claims its queued line (sc-165308). */
+export function ConversationOnScreen({ children }: { children: ReactNode }) {
+  useEffect(() => forgetQueued, []);
+
+  return children;
 }
 
 /** Message queued, under a message Soirely is sending (sc-161763), drawn as it is said, once (sc-165308). */

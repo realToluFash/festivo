@@ -66,9 +66,49 @@ describe('the app says a message is queued once Soirely is sending it (sc-161763
     expect(page).toContain('useEffect(() => forgetQueued, []);');
   });
 
-  it('forgets it when its conversation is left, so opening it again once done shows the receipt', () => {
-    expect(page).toContain("const lit = open?.kind === 'reached' ? open.of : openId;");
-    expect(page).toContain('useEffect(() => forgetQueued, [lit]);');
+  it('forgets it when its conversation’s messages leave the screen, whatever replaced them', () => {
+    expect(between(thread, 'export function ConversationOnScreen', '/** Message queued')).toContain(
+      'useEffect(() => forgetQueued, []);',
+    );
+    expect(page).toMatch(
+      /<FootStream phone=\{phone\}>[\s\S]*?<ConversationOnScreen key=\{openId \?\? ''\}>\{conversation\}<\/ConversationOnScreen>\s*<\/FootStream>/,
+    );
+    expect(page.match(/<ConversationOnScreen/g)).toHaveLength(1);
+    expect(page).not.toContain('[lit]');
+  });
+
+  it('forgets it while Who it reached is open, so the way back shows the receipt and says no queued line', () => {
+    expect(page).toMatch(
+      /page =\s*open\.kind === 'reached' \? \(\s*<ScrollView[\s\S]*?\{conversation\}\s*<\/ScrollView>\s*\) : \(\s*<FootStream[^>]*>[^<]*<DayRule[^>]*\/>\}\s*<ConversationOnScreen/,
+    );
+    expect(page).toMatch(/\) : \(\s*<Reached message=\{shown\}/);
+  });
+
+  it('forgets it while a Scheduled follow-up’s Preview replaces the conversation, so going back to editing says none', () => {
+    const previewed = between(
+      page,
+      'if (editingOpen && previewing != null && people != null)',
+      'else if (editingOpen)',
+    );
+    expect(previewed).toContain('<MessagePreview');
+    expect(
+      between(page, "page =\n      open.kind === 'reached'", 'if (editingOpen && previewing'),
+    ).toContain('<ConversationOnScreen');
+    expect(previewed).not.toContain('{page}');
+    expect(
+      between(
+        page,
+        'else if (followingOpen && draft != null && previewing != null',
+        'else if (foot != null)',
+      ),
+    ).not.toContain('{page}');
+  });
+
+  it('keeps it while New turns into the conversation, so New still says its line', () => {
+    expect(page).toMatch(
+      /const waiting = [\s\S]*?sent\.id === openId && open\?\.kind === 'message' \? \([\s\S]*?<CountingOn/,
+    );
+    expect(page).toMatch(/const conversation =\s*shown == null \? \(\s*waiting/);
   });
 
   it('draws no Who it reached while a message sends: it comes with the receipt once it reads as sent', () => {

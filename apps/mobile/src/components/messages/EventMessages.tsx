@@ -223,6 +223,7 @@ import { InvitationSaid } from './Invitation.tsx';
 import { HeldPage } from './HeldPage.tsx';
 import {
   CheckCard,
+  ConversationOnScreen,
   DayRule,
   forgetSaidLines,
   HostMessage,
@@ -664,10 +665,6 @@ export function EventMessages({
         ? (rows.find((row) => row.id === open.id)?.follows ?? open.id)
         : open.id;
   const followingOpen = open?.kind === 'message' && draft?.follows?.id === openId;
-  const lit = open?.kind === 'reached' ? open.of : openId;
-
-  // A message counted down in a conversation left before its queued line was said shows its receipt when opened again (sc-165308).
-  useEffect(() => forgetQueued, [lit]);
   const openConversation = conversations.find((one) => one.id === openId) ?? null;
   const followIds =
     open?.kind === 'message'
@@ -1805,6 +1802,7 @@ export function EventMessages({
     }, SETTLED_MS);
   };
 
+  const lit = open?.kind === 'reached' ? open.of : openId;
   const lead = <GroupLead eventId={event.id} side={40} />;
   const itemRow = ({
     id,
@@ -2723,7 +2721,7 @@ export function EventMessages({
       ) : (
         <FootStream phone={phone}>
           {shown != null && <DayRule message={shown} now={now} timeZone={event.timeZone} />}
-          {conversation}
+          <ConversationOnScreen key={openId ?? ''}>{conversation}</ConversationOnScreen>
         </FootStream>
       );
     if (editingOpen && previewing != null && people != null)
