@@ -67,13 +67,27 @@ class Checks(unittest.TestCase):
     def test_the_disk_is_read_from_a_df_line_in_an_image_the_stack_holds(self):
         df = ("Filesystem 1024-blocks Used Available Capacity Mounted on\n"
               "overlay 142606336 100000000 5000000 96% /\n")
-        with mock.patch("soirely_queue.local.subprocess.run") as run:
+        image = local.gauge_image()
+        self.assertTrue(image.startswith("postgres:17"))
+        with mock.patch("soirely_queue.local.subprocess.run") as run, \
+                mock.patch("soirely_queue.local.gauge_image", return_value=image):
             run.return_value = mock.Mock(stdout=df)
             self.assertEqual(local.vm_disk_gb(), (5.0, 142.606336))
         argv = run.call_args.args[0]
         self.assertIn("--pull=never", argv)
-        self.assertIn(local.gauge_image(), argv)
-        self.assertTrue(local.gauge_image().startswith("postgres:17"))
+        self.assertIn(image, argv)
+
+    def test_the_gauge_image_is_found_from_the_installed_copy_inside_dot_git(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = pathlib.Path(tmp)
+            installed = repo / ".git" / "soirely-roles" / "sq" / "soirely_queue"
+            git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t"]
+            subprocess.run(git + ["init", "-q"], check=True)
+            (repo / "compose.yaml").write_text("services:\n  db:\n    image: postgres:17.99-alpine\n")
+            subprocess.run(git + ["add", "compose.yaml"], check=True)
+            subprocess.run(git + ["commit", "-qm", "x"], check=True)
+            installed.mkdir(parents=True)
+            self.assertEqual(local.gauge_image(installed), "postgres:17.99-alpine")
 
     def test_a_disk_docker_cannot_read_while_it_answers_says_so(self):
         text = local.docker_disk_finding("m", 15, lambda: None, lambda: {"Images": ("1GB", "0B")},

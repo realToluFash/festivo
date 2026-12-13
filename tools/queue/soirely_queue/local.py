@@ -92,14 +92,18 @@ def docker_df():
 
 
 GAUGE_IMAGE = re.compile(r"^\s*image:\s*(postgres:\S+)", re.M)
-COMPOSE = pathlib.Path(__file__).resolve().parents[3] / "compose.yaml"
+HERE = pathlib.Path(__file__).resolve().parent
 
 
-def gauge_image():
-    """An image the stacks already hold, taken from compose.yaml, to run `df` in."""
+def gauge_image(here=HERE):
+    """An image the stacks already hold, taken from compose.yaml at the repository's HEAD, to run
+    `df` in. Read through git because the installed copy of sq lives inside .git, where no
+    compose.yaml sits beside it."""
     try:
-        return GAUGE_IMAGE.search(COMPOSE.read_text()).group(1)
-    except (OSError, AttributeError):
+        text = subprocess.run(["git", "-C", str(here), "show", "HEAD:compose.yaml"],
+                              capture_output=True, text=True, timeout=DOCKER_SECONDS).stdout
+        return GAUGE_IMAGE.search(text).group(1)
+    except (OSError, subprocess.TimeoutExpired, AttributeError):
         return None
 
 
