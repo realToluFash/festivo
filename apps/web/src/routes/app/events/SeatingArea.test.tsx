@@ -3759,6 +3759,48 @@ describe('Choosing many and the Selection tools (sc-4717)', () => {
     expect(steps).toBe(2);
   });
 
+  it("records Align as one history step: the status line's Undo is the history's, then Redo offers it again (sc-5029)", async () => {
+    signedIn();
+    let version = 1;
+    const sent = await onSeating({
+      'GET /api/events/ev_1/seating-plan': () => seating(withTables(table(), second())),
+      'PATCH /api/events/ev_1/seating-plan/furniture': (body) => {
+        version += 1;
+        const items = (body as { items: { id: string; xCm: number }[] }).items;
+        const at = (id: string, xCm: number) => items.find((one) => one.id === id)?.xCm ?? xCm;
+
+        return seating(
+          withTables(
+            table({ xCm: at('t1', 1200), version }),
+            second({ xCm: at('t2', 600), version }),
+          ),
+        );
+      },
+    });
+    const history = (name: 'Undo' | 'Redo') =>
+      screen
+        .getAllByRole('button', { name })
+        .find((button) => button.closest('.st-history') != null)!
+        .getAttribute('aria-disabled');
+
+    await chooseBoth();
+    fireEvent.click(panel().getByRole('button', { name: 'Left' }));
+    await findLineUndo();
+    expect(history('Undo')).toBe('false');
+
+    fireEvent.click(lineUndo());
+    await waitFor(() => expect(stepLine()).toBe('Undone. Everything is back as it was.'));
+    expect(history('Undo')).toBe('true');
+    expect(history('Redo')).toBe('false');
+
+    fireEvent.keyDown(document.body, { key: 'y', ctrlKey: true });
+    await waitFor(() => expect(furniture(sent)).toHaveLength(3));
+    expect(furniture(sent)[2]).toEqual([
+      { kind: 'table', id: 't1', xCm: 600, yCm: 900, version: 3 },
+    ]);
+    await waitFor(() => expect(history('Undo')).toBe('false'));
+  });
+
   it('hands focus to Try again when an Undo runs out of tries, and the next step keeps focus where it is', async () => {
     signedIn();
     let steps = 0;
