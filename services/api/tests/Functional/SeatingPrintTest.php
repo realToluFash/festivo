@@ -1321,7 +1321,7 @@ final class SeatingPrintTest extends ApiTestCase
         }
     }
 
-    /** sc-158577: on qa2's plan, Tables 81 and 82 against Part A's cut have room for the half-size gap only once neighbours that were in no close pair move, and the plan keeps its 2 × 2 on A4 and US Letter in every language. */
+    /** sc-158577: on qa2's plan, a close pair against Part A's cut has room for the half-size gap only once neighbours that were in no close pair move, and the plan keeps its 2 × 2 on A4 and US Letter in every language. */
     #[Test]
     public function tablesOnTheCutsKeepTheirTwoByTwoGridWhenNeighboursMakeRoomForTheHalfSizeGap(): void
     {
@@ -1332,6 +1332,21 @@ final class SeatingPrintTest extends ApiTestCase
             foreach (['en', 'es', 'fr', 'pt'] as $language) {
                 $html = $this->print('floor-plan', '?paper=' . $paper, $language);
                 self::assertSame(5, $this->assertPartsClear($html, 202), $paper . ' in ' . $language . ': the overview and Parts A to D');
+                $this->assertReferencesApart($html);
+            }
+        }
+    }
+
+    #[Test]
+    public function twoHundredFortyCentimetreTablesInSixtyByFortyMetresKeepTheirTwoByTwoGridWithTheHalfSizeGapOnA4AndLetterInEveryLanguage(): void
+    {
+        $this->startPlan(6000, 4000);
+        $this->addFortyCentimetreTables(200);
+
+        foreach (['a4', 'letter'] as $paper) {
+            foreach (['en', 'es', 'fr', 'pt'] as $language) {
+                $html = $this->print('floor-plan', '?paper=' . $paper, $language);
+                self::assertSame(5, $this->assertPartsClear($html, 200), $paper . ' in ' . $language . ': the overview and Parts A to D');
                 $this->assertReferencesApart($html);
             }
         }
@@ -1367,7 +1382,8 @@ final class SeatingPrintTest extends ApiTestCase
         foreach (['en', 'es', 'fr', 'pt'] as $language) {
             $printed = $this->partsIn($language);
             $html = self::service(ScriptedRenderMaker::class)->html ?? self::fail('no html');
-            $this->assertPartsClear($html, 40);
+            self::assertSame(7, $this->assertPartsClear($html, 40), $language . ': the overview and Parts A to F');
+            $this->assertReferencesApart($html);
             $this->assertMatchNamesClear($html, $language);
             $printed['made'] = '';
             $english ??= $printed;
