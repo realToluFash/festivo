@@ -41,7 +41,9 @@ import {
   NOT_REPLIED,
   SENT_TO,
   countOf,
+  READER,
   isSentTo,
+  sentLine,
   sentToRow,
   toLine,
   toSeedOf,
@@ -492,7 +494,6 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
   },
 ];
 
-export const READER = 'Folake Adeyemi';
 export const NOW = '09:41';
 export const HOST_NAMES: readonly string[] = ['Adaeze Obi', 'Tunde Bakare'];
 export const HOSTS = new Intl.ListFormat('en', { type: 'conjunction' }).format(HOST_NAMES);
@@ -764,6 +765,7 @@ export {
   CONDITIONS,
   COMING,
   NOT_REPLIED,
+  READER,
   audienceWords,
   chipWords,
   conditionWord,
@@ -1100,6 +1102,10 @@ export function insteadOf(audience: Audience, ticks: Ticks): string | null {
 }
 
 export const CHANNELS: readonly Channel[] = ['email', 'sms', 'whatsApp'];
+
+export function channelsOf(ticks: Ticks): readonly Channel[] {
+  return CHANNELS.filter((channel) => ticks[channel]);
+}
 
 export function channelWord(channel: Channel): string {
   return channel === 'email' ? MW.email : channel === 'sms' ? MW.sms : MW.whatsApp;
@@ -3947,14 +3953,8 @@ export function outReach(
 /** A sending or sent row names its audience (the conversation's first message), who sent it and how, then its status (pm, 13 Dec, on sc-144027). */
 export function outLine(out: Out, groups: readonly Group[], to: Audience = out.to): string {
   const reach = outReach(out, groups);
-  const channels = out.change?.channels ?? CHANNELS.filter((channel) => out.ticks[channel]);
-  const about = (status: string) =>
-    [
-      toLine(to, groups),
-      READER,
-      ...(channels.length === 0 ? [] : [listed(channels.map(channelWord))]),
-      status,
-    ].join(' · ');
+  const channels = (out.change?.channels ?? channelsOf(out.ticks)).map(channelWord);
+  const about = (status: string) => sentLine(to, groups, channels, status);
 
   switch (out.stage) {
     case 'countdown':
@@ -4023,6 +4023,10 @@ export function autoSentTitle(): string {
   return filled(MW.automaticRow, { name: AW.reminders });
 }
 
+function schedReached(sched: Sched, groups: readonly Group[]): number {
+  return (countOf(sched.to, groups) ?? 0) - figuresOf(sched.to, sched.ticks).cantTell;
+}
+
 function schedRow(sched: Sched, groups: readonly Group[]): Row {
   if (sched.stopped === true)
     return manyRow(
@@ -4044,7 +4048,15 @@ function schedRow(sched: Sched, groups: readonly Group[]): Row {
     return manyRow(
       sched.id,
       outTitle(sched),
-      `${toLine(sched.to, groups)} · ${toldWords(sched.ticks)}`,
+      sentLine(
+        sched.to,
+        groups,
+        channelsOf(sched.ticks).map(channelWord),
+        filled(MW.reached, {
+          count: schedReached(sched, groups),
+          total: countOf(sched.to, groups) ?? 0,
+        }),
+      ),
       sched.time,
       null,
     );
@@ -4082,7 +4094,7 @@ export function rowOf(inbox: Inbox, id: ConvoId, groups: readonly Group[]): Row 
       id,
       PARKING.subject,
       last != null && busy(last)
-        ? outLine(last, groups, { kind: 'all' })
+        ? `${MW.followUp} · ${outLine(last, groups, { kind: 'all' })}`
         : `${MW.toAll} · ${many('didntGetIt', inbox.unreached.length)}`,
       last == null ? PARKING.row : last.at,
       inbox.unreached.length === 0
@@ -4102,8 +4114,13 @@ export function rowOf(inbox: Inbox, id: ConvoId, groups: readonly Group[]): Row 
       id,
       MW.invitation,
       last != null && busy(last)
-        ? outLine(last, groups, { kind: 'all' })
-        : `${MW.toAll} · ${filled(MW.reached, { count: INVITE_REACH.reached, total: INVITE_REACH.of })}`,
+        ? `${MW.followUp} · ${outLine(last, groups, { kind: 'all' })}`
+        : sentLine(
+            { kind: 'all' },
+            groups,
+            channelsOf(INVITE_TICKS).map(channelWord),
+            filled(MW.reached, { count: INVITE_REACH.reached, total: INVITE_REACH.of }),
+          ),
       last == null ? INVITE.row : last.at,
       null,
     );

@@ -318,6 +318,32 @@ describe('Messaging B · Conversations, the rules (sc-31371)', () => {
       when: '10:05',
     });
 
+    const followUp = seedOf('followUp').outs[1];
+
+    for (const thread of ['parking', 'invite'] as const) {
+      const busy = seedOf('followUp');
+      const under = (stage: 'countdown' | 'sending') =>
+        rowOf(
+          {
+            ...busy,
+            outs:
+              followUp == null
+                ? []
+                : [{ ...followUp, thread, to: { kind: 'all' }, stage, left: 7 }],
+          },
+          thread,
+          GROUPS,
+        ).line;
+
+      expect(under('countdown')).toBe('Follow-up · Sending in 7…');
+      expect(under('sending')).toBe(
+        'Follow-up · To all guests · Folake Adeyemi · Email and SMS · Reached 20 of 142 so far',
+      );
+    }
+    expect(rowOf(seedOf('followUp'), 'invite', GROUPS).line).toBe(
+      'To all guests · Folake Adeyemi · Email and SMS · Reached 140 of 142',
+    );
+
     const sent = changed(seedOf('sent'), {
       kind: 'compose',
       draft: {
