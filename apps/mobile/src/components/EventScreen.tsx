@@ -904,6 +904,8 @@ export function EventScreen({
             }
           : null
       }
+      readsSchedule={event?.permissions.includes('run_of_show.read') === true}
+      managesSchedule={event?.permissions.includes('run_of_show.manage') === true}
       billing={
         organisation != null &&
         organisation.id === event?.organisationId &&

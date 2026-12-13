@@ -37,6 +37,7 @@ final class AssistantContextTest extends TestCase
         'overview' => 'edb60ed4aa3350cb1617a739570a0d5212a0be46a946ecb325483d1cf93498f7',
         'seating' => 'c12478773ffc808b517366651297ec6d09c2a94bf76052686c27da60e5def17b',
         'messages' => 'caf50a3cf123aa9c9bb6acc46778bb4c75d4037221c6941427e68ca73aafb63c',
+        'schedule' => 'f1353e44f214fd7fe7362845776374e9fff930a08f10032bb11b52f02d101610',
     ];
 
     /** sc-3987, "Decided, 12 Dec": the organiser's row is sc-141594's measurement. */
@@ -70,6 +71,17 @@ final class AssistantContextTest extends TestCase
             AssistantContext::Messages->models(),
         );
         self::assertSame(60, AssistantContext::Messages->worstCaseSeconds());
+    }
+
+    /** sc-3987, "Decided, 21 Oct": Run of show's row, whose worst case is 120 s (sc-3995). */
+    #[Test]
+    public function scheduleRunsOnTheRunOfShowRow(): void
+    {
+        self::assertEquals(
+            ['primary' => ['claude-opus-5-5', Effort::Medium], 'fallback' => ['claude-sonnet-5-5', Effort::High], 'timeoutSeconds' => 60],
+            AssistantContext::Schedule->models(),
+        );
+        self::assertSame(120, AssistantContext::Schedule->worstCaseSeconds());
     }
 
     /** One model's overload must not take both attempts down. */

@@ -105,7 +105,17 @@ describe('the sheet and the panel', () => {
   it('shows chips, a cost line and a proposal only where the area drafts (sc-3994)', () => {
     expect(parts).not.toMatch(/Accept/u);
     expect(parts).toMatch(/assistant\.drafts != null &&[\s\S]*?<DraftChips/u);
-    expect(parts).toMatch(/card != null && assistant\.drafts != null && \(\s*<DraftCard/u);
+    expect(parts).toMatch(/draft != null && assistant\.drafts != null && \(\s*<DraftCard/u);
+  });
+
+  it('shows a cost line, chips and a proposal only in Schedule (sc-3995)', () => {
+    expect(parts).toMatch(
+      /\{schedule != null && <RunChips schedule=\{schedule\} onAsk=\{talk\.ask\} \/>\}/u,
+    );
+    expect(block(parts, 'TurnView')).toMatch(
+      /assistant\.schedule != null \? \(turn\.schedule \?\? null\) : null/u,
+    );
+    expect(state).toMatch(/on && inSchedule\s*\?/u);
   });
 });
 
@@ -140,7 +150,7 @@ describe('the conversation on this device', () => {
   });
 
   it('announces a finished answer once, and each notice and Full as it appears', () => {
-    expect(state).toMatch(/readOut\(\s*spokenAnswer\(/u);
+    expect(state).toMatch(/readOut\(\s*cards\.schedule != null[\s\S]*?: spokenAnswer\(/u);
     expect(state).toMatch(/if \(open && words != null\) readOut\(t\(words\)\)/u);
     expect(state).toMatch(/if \(open && full\) readOut\(t\('assistant\.full'\)\)/u);
   });

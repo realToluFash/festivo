@@ -6,7 +6,7 @@ import {
   showsWorking,
   workingWords,
 } from '@soirely/domain';
-import { type ReactNode, type Ref, useEffect, useRef } from 'react';
+import { type ReactNode, type Ref, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Pressable,
@@ -43,6 +43,7 @@ import {
   useEventAssistant,
 } from './EventAssistant.tsx';
 import { QuestionsOnly } from './QuestionsOnly.tsx';
+import { RunCardView, RunChips, RunUndoToast } from './RunningOrderCard.tsx';
 
 const BODY = 16;
 const LINE = Math.ceil(BODY * 1.45);
@@ -169,8 +170,9 @@ function Question({ text }: { text: string }) {
 
 function TurnView({ turn, assistant }: { turn: AssistantTurn; assistant: EventAssistantShared }) {
   const { t } = useTranslation();
-  const card = turn.message;
-  const blocks = card == null ? answerBlocks(turn.answer, assistant.scope) : [];
+  const draft = turn.message;
+  const card = assistant.schedule != null ? (turn.schedule ?? null) : null;
+  const blocks = card == null && draft == null ? answerBlocks(turn.answer, assistant.scope) : [];
   const looked = lookedAtLabels(turn.lookedAt, t('assistant.lookedAtNothing'));
 
   return (
@@ -180,13 +182,16 @@ function TurnView({ turn, assistant }: { turn: AssistantTurn; assistant: EventAs
         {blocks.map((block, at) => (
           <BlockView key={at} block={block} names={turn.names} assistant={assistant} />
         ))}
-        {card != null && assistant.drafts != null && (
+        {draft != null && assistant.drafts != null && (
           <DraftCard
-            card={card}
+            card={draft}
             typed={assistant.drafts.typed}
             sheet={assistant.form === 'sheet'}
-            acts={assistant.drafts.acts(card)}
+            acts={assistant.drafts.acts(draft)}
           />
+        )}
+        {card != null && assistant.schedule != null && (
+          <RunCardView card={card} schedule={assistant.schedule} />
         )}
         <View style={styles.looked} testID="assistant.lookedAt">
           <Text size={14} weight="semibold" style={[styles.small, styles.secondary]}>
@@ -245,13 +250,22 @@ export function AssistantBody({
   const { fontScale } = useWindowDimensions();
   const scroll = useRef<ScrollViewInstance>(null);
   const input = useRef<TextInputInstance>(null);
-  const { talk } = assistant;
+  const [footHeight, setFootHeight] = useState(0);
+  const { talk, schedule } = assistant;
+  const explains = schedule == null || schedule.offer === 'explainsOnly';
   const { turns } = talk.conversation;
   const notice = noticeKey(talk.notice, talk.online);
 
   useEffect(() => {
     scroll.current?.scrollToEnd({ animated: true });
   }, [turns.length, talk.pending, notice]);
+
+  useEffect(() => {
+    if (schedule == null) return undefined;
+    schedule.run.inputRef(input.current);
+
+    return () => schedule.run.inputRef(null);
+  }, [schedule]);
 
   const restart = () => {
     talk.restart();
@@ -321,6 +335,7 @@ export function AssistantBody({
           </Text>
         </View>
         {assistant.questionsOnly == null ? (
+          explains &&
           assistant.drafts == null && (
             <Text size={14.5} weight="medium" style={[styles.small, styles.secondary]}>
               {t('assistant.explainsOnly')}
@@ -351,7 +366,13 @@ export function AssistantBody({
           </View>
         )}
       </ScrollView>
-      <View style={styles.foot}>
+      {schedule != null && (
+        <RunUndoToast schedule={schedule} bottom={footHeight + tokens.spaceMd} />
+      )}
+      <View
+        style={styles.foot}
+        onLayout={(event) => setFootHeight(event.nativeEvent.layout.height)}
+      >
         {talk.full ? (
           <View style={styles.notice} testID="assistant.full">
             <Text size={14.5} weight="semibold" style={[styles.small, styles.ink]}>
@@ -380,6 +401,7 @@ export function AssistantBody({
                 />
               )}
             {notice != null && <Notice assistant={assistant} words={t(notice)} />}
+            {schedule != null && <RunChips schedule={schedule} onAsk={talk.ask} />}
             <View style={styles.form}>
               <TextField
                 ref={input}
