@@ -345,6 +345,15 @@ describe('formatReceiptMoment (sc-4328)', () => {
       'Nov 3, 09:36',
     );
   });
+
+  it('joins the day and the time with a comma in every region, as the demo does', () => {
+    expect(formatReceiptMoment('2026-12-13T22:16:00Z', 'UTC', 'en-NG')).toBe('13 Dec, 22:16');
+    expect(formatReceiptMoment('2026-11-03T08:39:00Z', 'UTC', 'fr-FR')).toBe('3 nov., 08:39');
+  });
+
+  it('keeps the comma where an engine joins the day and time its own way (sv stands in)', () => {
+    expect(formatReceiptMoment('2026-12-13T22:16:00Z', 'UTC', 'sv')).toBe('13 dec., 22:16');
+  });
 });
 
 describe('invitationGuest (sc-152467)', () => {
