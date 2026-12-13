@@ -1,4 +1,4 @@
-# sc-4718: a plan made from a layout, on a tablet, shows as any plan (sc-5033): the room, then the Tables view. Vars: METRO_URL, EV, ORIENT.
+# sc-4718: a plan made from a layout, on a tablet, shows as any plan (sc-5033): the room. Vars: METRO_URL, EV, ORIENT.
 appId: host.exp.Exponent
 ---
 - setOrientation: ${ORIENT}
