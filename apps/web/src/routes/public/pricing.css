@@ -126,7 +126,6 @@
   cursor: pointer;
 }
 
-.pr-combo-option:hover,
 .pr-combo-option.is-active {
   background: var(--colorNeutralFill);
 }
