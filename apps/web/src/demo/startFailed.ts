@@ -1,38 +1,16 @@
-import { LOCALE_CODES, type LocaleCode } from '@soirely/domain';
+import type { LocaleCode } from '@soirely/domain';
 
 import type { Scheme } from '../scheme.ts';
+import { type StartWords, startWords } from '../startLanguage.ts';
 
 import type { DemoLink } from './settings.ts';
 
-/** The words, bundled: they show with no connection, so nothing about them is fetched (sc-162066). */
-export interface StartWords {
-  line: string;
-  tryAgain: string;
-  trying: string;
-}
-
-/** [l10n]'s words (#162399, #162400), the catalogue's `startFailed` block; the buttons are its `tryAgain` and `tryingAgain`. */
+/** [l10n]'s words (#162399, #162400), the catalogues' `startFailed` block, as the product shows them. */
 export const WORDS: Record<'en' | 'es' | 'fr' | 'pt', StartWords> = {
-  en: {
-    line: 'Soirely could not open. Check your connection, then try again.',
-    tryAgain: 'Try again',
-    trying: 'Trying again…',
-  },
-  es: {
-    line: 'Soirely no se ha podido abrir. Compruebe su conexión y vuelva a intentarlo.',
-    tryAgain: 'Reintentar',
-    trying: 'Intentándolo de nuevo…',
-  },
-  fr: {
-    line: 'Soirely n’a pas pu s’ouvrir. Vérifiez votre connexion, puis réessayez.',
-    tryAgain: 'Réessayer',
-    trying: 'Nouvelle tentative…',
-  },
-  pt: {
-    line: 'Não foi possível abrir a Soirely. Verifique a ligação e tente novamente.',
-    tryAgain: 'Tentar novamente',
-    trying: 'A tentar novamente…',
-  },
+  en: startWords('en'),
+  es: startWords('es'),
+  fr: startWords('fr'),
+  pt: startWords('pt'),
 };
 
 export const EN = WORDS.en;
@@ -95,32 +73,6 @@ export function openingOf(key: string | null): Opening {
     default:
       return base;
   }
-}
-
-/** A tag Soirely offers, by its language: `pt-BR` is Portuguese; `de` is none. */
-export function offered(tag: string | null | undefined): LocaleCode | null {
-  const language = tag?.trim().toLowerCase().split(/[-_]/)[0] ?? '';
-
-  return LOCALE_CODES.find((code) => code === language) ?? null;
-}
-
-/** The AC's order: `lang` in the address on /terms and /privacy, Soirely's own choice on this browser, the browser's, then English. */
-export function startLanguage({
-  path,
-  search,
-  chosen,
-  browser,
-}: {
-  path: string;
-  search: string;
-  chosen: string | null;
-  browser: readonly string[];
-}): LocaleCode {
-  const legal = /^\/(terms|privacy)\/?$/.test(path);
-  const fromAddress = legal ? offered(new URLSearchParams(search).get('lang')) : null;
-  const fromBrowser = browser.map(offered).find((code) => code != null) ?? null;
-
-  return fromAddress ?? offered(chosen) ?? fromBrowser ?? 'en';
 }
 
 const NAMES: Record<StateKey, string> = {

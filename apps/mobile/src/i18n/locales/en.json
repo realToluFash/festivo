@@ -6330,9 +6330,9 @@
       "chooseToSee": "Choose a layout to see its room.",
       "used": "The plan is ready, copied from {{name}}. Nobody is seated yet.",
       "size": "{{width}} × {{roomLength}}",
-      "tables_one": "1 table",
+      "tables_one": "{{count, number}} table",
       "tables_other": "{{count, number}} tables",
-      "seats_one": "1 seat",
+      "seats_one": "{{count, number}} seat",
       "seats_other": "{{count, number}} seats",
       "counts": "{{tables}} · {{seats}}",
       "label": "{{name}}, {{width}} by {{roomLength}}, {{tables}}, {{seats}}"

@@ -101,6 +101,33 @@ describe('every desk page at 400% zoom, 320 CSS px (sc-32279)', () => {
     expect(cssRule('.mg-whole', MESSAGES)).toContain('white-space: nowrap;');
   });
 
+  it(
+    'drops the Invitation note’s Opcional badge under its label whole, never shrinking it, in the language ?locale= names (sc-162682)',
+    SLOW,
+    async () => {
+      const INVITE = stylesheet(import.meta.dirname, 'messagesInvite.css');
+
+      expect(cssRule('.mgi-note-box .mg-tell-label', INVITE)).toMatch(
+        /flex-wrap: wrap;\s+gap: var\(--spaceXxs\) var\(--spaceXs\);\s+margin-bottom: 0;\s+overflow-wrap: normal;/u,
+      );
+      expect(cssRule('.mgi-note-box .mg-optional', INVITE)).toMatch(
+        /flex: none;\s+margin-left: 0;\s+white-space: nowrap;/u,
+      );
+      expect(cssRule('.mg-optional', MESSAGES)).toContain('height: 22px;');
+
+      const shell = await shellOf('/demo/events/evt-wed-4/messages?state=inviteWrite&locale=pt');
+      const note = await within(shell).findByRole(
+        'textbox',
+        { name: 'Nota para os seus convidados Opcional' },
+        WAIT,
+      );
+
+      expect(note.closest('form')?.querySelector('.mg-tell-label')?.getAttribute('lang')).toBe(
+        'pt',
+      );
+    },
+  );
+
   it('wraps Seating’s switches inside the room, each word whole on its 44 px option, and steps what floats under the views down a row (sc-91763)', () => {
     expect(cssRule(`${DESK} .st-seg`, AT_320)).toMatch(
       /flex-wrap: wrap;\s+max-width: 100%;\s+height: auto;/u,

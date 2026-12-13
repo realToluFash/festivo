@@ -44,4 +44,7 @@ enum Check: string
 
     /** The answer holds, in any case, the words the fixture's guests in numbers gave for each need code it counts, in the groups `values` names or in every group (sc-161862). */
     case NamesNeeds = 'names_needs';
+
+    /** Every line of the fixture's budget history that its budget does not hold is proposed under its history's category, basis and name, matched as the server matches (sc-108). */
+    case ProposesHistoryNames = 'proposes_history_names';
 }

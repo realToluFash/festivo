@@ -53,11 +53,17 @@ export function config(): Config {
   return loaded;
 }
 
-export async function load(fetcher: typeof fetch = fetch): Promise<Config> {
+export async function load(
+  fetcher: typeof fetch = fetch,
+  signal: AbortSignal | null = null,
+): Promise<Config> {
   // Cache-busted, because the whole point is that this file differs between
   // deployments while the bundle beside it does not. A cached config.json from
   // a previous deployment is the exact failure this design exists to prevent.
-  const response = await fetcher(`${CONFIG_URL}?t=${Date.now()}`, { cache: 'no-store' });
+  const response = await fetcher(`${CONFIG_URL}?t=${Date.now()}`, {
+    cache: 'no-store',
+    signal,
+  });
 
   if (!response.ok) {
     throw new Error(

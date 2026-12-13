@@ -44,7 +44,7 @@ class StaffRate
 
     /** In the currency's minor unit: an hour's rate, or the fee for each person. */
     #[ORM\Column(type: Types::BIGINT)]
-    private string $amountMinor;
+    private int $amountMinor;
 
     #[ORM\ManyToOne(targetEntity: User::class)]
     #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
@@ -60,7 +60,7 @@ class StaffRate
         $this->job = $job;
         $this->person = $person;
         $this->pay = $pay;
-        $this->amountMinor = (string) $amountMinor;
+        $this->amountMinor = $amountMinor;
         $this->setBy = $by;
         $this->setAt = $at;
     }
@@ -102,7 +102,7 @@ class StaffRate
 
     public function getAmountMinor(): int
     {
-        return (int) $this->amountMinor;
+        return $this->amountMinor;
     }
 
     public function getSetBy(): ?User
@@ -118,7 +118,7 @@ class StaffRate
     public function set(StaffPay $pay, int $amountMinor, User $by, DateTimeImmutable $at): void
     {
         $this->pay = $pay;
-        $this->amountMinor = (string) $amountMinor;
+        $this->amountMinor = $amountMinor;
         $this->setBy = $by;
         $this->setAt = $at;
     }

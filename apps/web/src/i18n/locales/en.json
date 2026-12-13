@@ -3,6 +3,11 @@
     "name": "Soirely",
     "skipToContent": "Skip to content"
   },
+  "startFailed": {
+    "line": "Soirely could not open. Check your connection, then try again.",
+    "tryAgain": "Try again",
+    "trying": "Trying again…"
+  },
   "offline": {
     "asOf": "Offline · as of {{time}}",
     "asOfDay": "Offline · as of {{day}} at {{time}}",
@@ -3608,7 +3613,7 @@
     "tableNameNotes": "{{name}}. {{notes}}",
     "layouts": {
       "layouts": "Layouts",
-      "line_one": "1 of {{limit, number}} · shared with everyone in your organisation who manages seating",
+      "line_one": "{{count, number}} of {{limit, number}} · shared with everyone in your organisation who manages seating",
       "line_other": "{{count, number}} of {{limit, number}} · shared with everyone in your organisation who manages seating",
       "noLayouts": "No layouts saved yet.",
       "noLayoutsLine": "Save this room as a layout, and any event’s plan in your organisation can start from it.",
@@ -3640,9 +3645,9 @@
       "showPlan": "Show the plan",
       "chooseHint": "Choose a layout to see its room.",
       "size": "{{width}} × {{roomLength}}",
-      "tables_one": "1 table",
+      "tables_one": "{{count, number}} table",
       "tables_other": "{{count, number}} tables",
-      "seats_one": "1 seat",
+      "seats_one": "{{count, number}} seat",
       "seats_other": "{{count, number}} seats",
       "counts": "{{tables}} · {{seats}}",
       "alt": "Room {{width}} by {{roomLength}}, {{tables}}, {{seats}}",

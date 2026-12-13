@@ -3,6 +3,11 @@
     "name": "Soirely",
     "skipToContent": "Ir para o conteúdo"
   },
+  "startFailed": {
+    "line": "Não foi possível abrir a Soirely. Verifique a ligação e tente novamente.",
+    "tryAgain": "Tentar novamente",
+    "trying": "A tentar novamente…"
+  },
   "offline": {
     "asOf": "Sem ligação · atualizado: {{time}}",
     "asOfDay": "Sem ligação · atualizado: {{day}}, {{time}}",
@@ -3776,9 +3781,9 @@
     "tableNameNotes": "{{name}}. {{notes}}",
     "layouts": {
       "layouts": "Disposições",
-      "line_one": "1 de {{limit, number}} · partilhada com todas as pessoas da sua organização que gerem as mesas",
+      "line_one": "{{count, number}} de {{limit, number}} · partilhada com todas as pessoas da sua organização que gerem as mesas",
       "line_other": "{{count, number}} de {{limit, number}} · partilhadas com todas as pessoas da sua organização que gerem as mesas",
-      "line_many": "{{count, number}} of {{limit, number}} · shared with everyone in your organisation who manages seating",
+      "line_many": "{{count, number}} de {{limit, number}} · partilhadas com todas as pessoas da sua organização que gerem as mesas",
       "noLayouts": "Ainda não há disposições guardadas.",
       "noLayoutsLine": "Guarde esta sala como disposição e o plano de qualquer evento da sua organização poderá partir dela.",
       "saveAs": "Guardar como disposição",
@@ -3809,12 +3814,12 @@
       "showPlan": "Ver o plano",
       "chooseHint": "Escolha uma disposição para ver a sua sala.",
       "size": "{{width}} × {{roomLength}}",
-      "tables_one": "1 mesa",
+      "tables_one": "{{count, number}} mesa",
       "tables_other": "{{count, number}} mesas",
-      "tables_many": "{{count, number}} tables",
-      "seats_one": "1 lugar",
+      "tables_many": "{{count, number}} de mesas",
+      "seats_one": "{{count, number}} lugar",
       "seats_other": "{{count, number}} lugares",
-      "seats_many": "{{count, number}} seats",
+      "seats_many": "{{count, number}} de lugares",
       "counts": "{{tables}} · {{seats}}",
       "alt": "Sala de {{width}} por {{roomLength}}, {{tables}}, {{seats}}",
       "rename": "Alterar nome",
