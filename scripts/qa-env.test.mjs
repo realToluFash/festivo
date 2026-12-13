@@ -98,6 +98,7 @@ import {
   codeStep,
   databaseCommands,
   databaseStepName,
+  stepFailure,
   dependencySteps,
   vendorHasLockedPackages,
   composeBatch,
@@ -5232,6 +5233,18 @@ describe('the database, from a checkout', () => {
       'doctrine:database:create (test)',
     );
     expect(databaseStepName(['compose', 'stop', 'w'])).toBe('docker compose stop');
+  });
+
+  it('fails an overrunning step with its name, and says it may still be running', () => {
+    const overrun = { status: null, error: { code: 'ETIMEDOUT' } };
+    const context = { command: 'docker', args: ['compose', 'exec'], timeout: 300_000 };
+    expect(stepFailure(overrun, { ...context, name: 'doctrine:database:drop' }).message).toMatch(
+      /^doctrine:database:drop ran past 300 s; .*wait for it to end/,
+    );
+    expect(stepFailure(overrun, context).message).toMatch(/^docker compose exec ran past 300 s/);
+    expect(stepFailure(overrun, { ...context, optional: true })).toBeNull();
+    expect(stepFailure({ status: 1 }, context).message).toBe('docker compose exec exited 1');
+    expect(stepFailure({ status: 0 }, context)).toBeNull();
   });
 
   it('empties Redis with the database it drops, and never when keeping the data', () => {

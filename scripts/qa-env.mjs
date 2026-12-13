@@ -1530,13 +1530,21 @@ function run(command, args, { cwd, env, optional = false, timeout, name } = {}) 
     env: { ...process.env, ...env },
     timeout,
   });
-  if (result.error?.code === 'ETIMEDOUT' && !optional) {
-    throw new Error(`${name ?? `${command} ${args.join(' ')}`} ran past ${timeout / 1000} s`);
-  }
-  if (result.status !== 0 && !optional) {
-    throw new Error(`${command} ${args.join(' ')} exited ${result.status}`);
-  }
+  const failure = stepFailure(result, { command, args, optional, timeout, name });
+  if (failure) throw failure;
   return result.status === 0;
+}
+
+// Killing the docker client leaves the command it exec'd running in the container.
+export function stepFailure(result, { command, args, optional = false, timeout, name }) {
+  if (optional) return null;
+  if (result.error?.code === 'ETIMEDOUT') {
+    return new Error(
+      `${name ?? `${command} ${args.join(' ')}`} ran past ${timeout / 1000} s; it may still be running in the container, so wait for it to end before rerunning`,
+    );
+  }
+  if (result.status !== 0) return new Error(`${command} ${args.join(' ')} exited ${result.status}`);
+  return null;
 }
 
 function capture(command, args, options = {}) {
