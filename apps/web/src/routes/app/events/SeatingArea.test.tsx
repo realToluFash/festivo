@@ -11722,4 +11722,234 @@ describe('The room’s other changes through Undo and Redo (sc-5029)', () => {
     );
     expect(furniture(sent)).toHaveLength(1);
   });
+
+  describe('a room feature', () => {
+    const STAGE = {
+      id: 'f_stage',
+      kind: 'stage',
+      name: null,
+      shape: 'rectangle',
+      widthCm: 600,
+      lengthCm: 300,
+      rotation: 0,
+      xCm: 1200,
+      yCm: 900,
+      version: 1,
+      changedBy: null,
+    };
+
+    function featureRoom() {
+      let features: (typeof STAGE)[] = [STAGE];
+      const now = () => seating({ ...withTables(table()), features });
+
+      return {
+        get: now,
+        patch: (body: unknown) => {
+          const items = (body as { items: ({ id: string } & Record<string, unknown>)[] }).items;
+
+          features = features.map((one) => {
+            const to = items.find((item) => item.id === one.id);
+
+            if (to == null) return one;
+            const { kind: _kind, version: _version, ...spot } = to;
+
+            return { ...one, ...spot, version: one.version + 1 };
+          });
+          return now();
+        },
+        remove: () => {
+          features = [];
+          return now();
+        },
+      };
+    }
+
+    async function chooseStage(): Promise<HTMLElement> {
+      const stage = await screen.findByRole('button', { name: /^Stage, Stage/u });
+
+      fireEvent.keyDown(stage, { key: 'Enter' });
+      await screen.findByRole('heading', { level: 2, name: 'Stage' });
+      return stage;
+    }
+
+    it('undoes and redoes its move, turn and resize from the buttons', async () => {
+      signedIn();
+      const live = featureRoom();
+      const sent = await onSeating({
+        'GET /api/events/ev_1/seating-plan': live.get,
+        'PATCH /api/events/ev_1/seating-plan/furniture': live.patch,
+      });
+      const stage = await chooseStage();
+
+      fireEvent.keyDown(stage, { key: 'ArrowLeft' });
+      await waitFor(() => expect(furniture(sent)).toHaveLength(1));
+      const body = document.querySelector('[data-feature="f_stage"] .rf-shape')!;
+      const scale = Number(body.getAttribute('width')) / 600;
+      const handle = document.querySelector<SVGRectElement>('.rf-handle')!;
+      const corner = (side: 'x' | 'y', size: 'width' | 'height') =>
+        Number(handle.getAttribute(side)) + Number(handle.getAttribute(size)) / 2;
+      const at = { pointerId: 2, button: 0 };
+      const to = {
+        clientX: corner('x', 'width') + 100 * scale,
+        clientY: corner('y', 'height') + 50 * scale,
+      };
+
+      Object.assign(handle, { setPointerCapture: () => {} });
+      fireEvent.pointerDown(handle, {
+        ...at,
+        clientX: corner('x', 'width'),
+        clientY: corner('y', 'height'),
+      });
+      fireEvent.pointerMove(handle, { ...at, ...to });
+      fireEvent.pointerUp(handle, { ...at, ...to });
+      await waitFor(() => expect(furniture(sent)).toHaveLength(2));
+      expect(furniture(sent)[1]).toEqual([
+        expect.objectContaining({ kind: 'feature', id: 'f_stage', widthCm: 800, lengthCm: 400 }),
+      ]);
+      fireEvent.keyDown(stage, { key: 'r' });
+      await waitFor(() => expect(furniture(sent)).toHaveLength(3));
+
+      fireEvent.click(historyButton('Undo'));
+      await waitFor(() => expect(furniture(sent)).toHaveLength(4));
+      expect(furniture(sent)[3]).toEqual([
+        expect.objectContaining({ kind: 'feature', id: 'f_stage', rotation: 0, version: 4 }),
+      ]);
+      await screen.findByText('Undone. Everything is back as it was.');
+      fireEvent.click(historyButton('Undo'));
+      await waitFor(() => expect(furniture(sent)).toHaveLength(5));
+      expect(furniture(sent)[4]).toEqual([
+        expect.objectContaining({ id: 'f_stage', widthCm: 600, lengthCm: 300, version: 5 }),
+      ]);
+      fireEvent.click(historyButton('Undo'));
+      await waitFor(() => expect(furniture(sent)).toHaveLength(6));
+      expect(furniture(sent)[5]).toEqual([
+        expect.objectContaining({ kind: 'feature', id: 'f_stage', xCm: 1200, version: 6 }),
+      ]);
+      await waitFor(() => expect(disabled('Undo')).toBe('true'));
+
+      fireEvent.click(historyButton('Redo'));
+      await waitFor(() => expect(furniture(sent)).toHaveLength(7));
+      expect(furniture(sent)[6]).toEqual([
+        expect.objectContaining({ kind: 'feature', id: 'f_stage', xCm: 1190, version: 7 }),
+      ]);
+      await screen.findByText('Redone.');
+      fireEvent.click(historyButton('Redo'));
+      await waitFor(() => expect(furniture(sent)).toHaveLength(8));
+      expect(furniture(sent)[7]).toEqual([
+        expect.objectContaining({ id: 'f_stage', widthCm: 800, lengthCm: 400, version: 8 }),
+      ]);
+      fireEvent.click(historyButton('Redo'));
+      await waitFor(() => expect(furniture(sent)).toHaveLength(9));
+      expect(furniture(sent)[8]).toEqual([
+        expect.objectContaining({ kind: 'feature', id: 'f_stage', rotation: 15, version: 9 }),
+      ]);
+      await waitFor(() => expect(disabled('Redo')).toBe('true'));
+    });
+
+    it("presses its add's Undo by Ctrl+Z before the room's history, and never redoes the add", async () => {
+      signedIn();
+      const live = room([table()]);
+      const sent = await onSeating({
+        'GET /api/events/ev_1/seating-plan': live.get,
+        'PATCH /api/events/ev_1/seating-plan/furniture': live.patch,
+        'POST /api/events/ev_1/seating-plan/features': () =>
+          json(
+            {
+              seating: {
+                measurementSystem: 'metric',
+                plan: { ...withTables(table({ xCm: 1210, version: 2 })), features: [STAGE] },
+              },
+              featureId: 'f_stage',
+              atCentre: true,
+            },
+            201,
+          ),
+        'DELETE /api/events/ev_1/seating-plan/features/f_stage': () =>
+          seating(withTables(table({ xCm: 1210, version: 2 }))),
+      });
+
+      await chooseTable('Table 1, round, 0 of 10 seats taken');
+      fireEvent.keyDown(document.querySelector('[data-table="t1"]')!, { key: 'ArrowRight' });
+      await waitFor(() => expect(disabled('Undo')).toBe('false'));
+      fireEvent.keyDown(document.querySelector('[data-table="t1"]')!, { key: 'Escape' });
+
+      fireEvent.click(screen.getByRole('button', { name: 'Add to the room' }));
+      fireEvent.click(screen.getByRole('menuitem', { name: /^Stage/u }));
+      await screen.findByText('Stage added at the centre of the room.');
+
+      fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true });
+      await waitFor(() =>
+        expect(sent.filter((one) => one.line.startsWith('DELETE'))).toHaveLength(1),
+      );
+      await screen.findByText('Undone. Everything is back as it was.');
+      expect(furniture(sent)).toHaveLength(1);
+      expect(disabled('Redo')).toBe('true');
+
+      fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true });
+      await waitFor(() => expect(furniture(sent)).toHaveLength(2));
+      expect(furniture(sent)[1]).toEqual([
+        expect.objectContaining({ id: 't1', xCm: 1200, version: 2 }),
+      ]);
+      await waitFor(() => expect(disabled('Redo')).toBe('false'));
+
+      fireEvent.click(historyButton('Redo'));
+      await waitFor(() => expect(furniture(sent)).toHaveLength(3));
+      expect(furniture(sent)[2]).toEqual([expect.objectContaining({ id: 't1', xCm: 1210 })]);
+      await waitFor(() => expect(disabled('Redo')).toBe('true'));
+      expect(
+        sent.filter((one) => one.line === 'POST /api/events/ev_1/seating-plan/features'),
+      ).toHaveLength(1);
+    });
+
+    it('leaves no step when it is deleted', async () => {
+      signedIn();
+      const live = featureRoom();
+      const sent = await onSeating({
+        'GET /api/events/ev_1/seating-plan': live.get,
+        'DELETE /api/events/ev_1/seating-plan/features/f_stage': live.remove,
+      });
+
+      await chooseStage();
+      fireEvent.click(await screen.findByRole('button', { name: 'Delete…' }));
+      fireEvent.click(
+        within(screen.getByRole('alertdialog', { name: 'Delete the Stage?' })).getByRole('button', {
+          name: 'Delete the Stage',
+        }),
+      );
+      await screen.findByText(/^Stage deleted\./u);
+
+      expect(disabled('Undo')).toBe('true');
+      expect(disabled('Redo')).toBe('true');
+      fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true });
+      expect(sent.filter((one) => one.line.startsWith('POST'))).toEqual([]);
+      expect(furniture(sent)).toEqual([]);
+    });
+
+    it('skips a move of one deleted since, and the step leaves the history', async () => {
+      signedIn();
+      const live = featureRoom();
+      const sent = await onSeating({
+        'GET /api/events/ev_1/seating-plan': live.get,
+        'PATCH /api/events/ev_1/seating-plan/furniture': live.patch,
+        'DELETE /api/events/ev_1/seating-plan/features/f_stage': live.remove,
+      });
+      const stage = await chooseStage();
+
+      fireEvent.keyDown(stage, { key: 'ArrowLeft' });
+      await waitFor(() => expect(disabled('Undo')).toBe('false'));
+      fireEvent.click(await screen.findByRole('button', { name: 'Delete…' }));
+      fireEvent.click(
+        within(screen.getByRole('alertdialog', { name: 'Delete the Stage?' })).getByRole('button', {
+          name: 'Delete the Stage',
+        }),
+      );
+      await screen.findByText(/^Stage deleted\./u);
+
+      fireEvent.click(historyButton('Undo'));
+      await screen.findByText('Stage was deleted since. Undo skipped it.');
+      expect(furniture(sent)).toHaveLength(1);
+      expect(disabled('Undo')).toBe('true');
+      expect(disabled('Redo')).toBe('true');
+    });
+  });
 });
