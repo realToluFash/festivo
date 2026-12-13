@@ -583,6 +583,7 @@ export function SeatingArea({ event }: { event: OrganisationEvent }) {
   const desk = useDeskTop();
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
+  const [fromLayout, setFromLayout] = useState(false);
   const answeredAgain = useAnsweredAgain();
   /** Counted where each seating arrives, not when it renders: a held move's answer can land before a push's render (sc-122138). */
   const arrived = useRef(0);
@@ -713,7 +714,7 @@ export function SeatingArea({ event }: { event: OrganisationEvent }) {
 
   return (
     <div className="desk st">
-      {load.seating.plan != null ? (
+      {load.seating.plan != null && !fromLayout ? (
         <>
           {band(<SummaryLine numbers={numbers} />)}
           <MovedHere />
@@ -731,6 +732,7 @@ export function SeatingArea({ event }: { event: OrganisationEvent }) {
         onChosen={presence.tell}
         notes={notes}
         onNotes={setNotes}
+        onFromLayout={setFromLayout}
       />
     </div>
   );
@@ -746,6 +748,7 @@ function Plan({
   onChosen,
   notes: book,
   onNotes,
+  onFromLayout,
 }: {
   event: OrganisationEvent;
   seating: Seating;
@@ -756,6 +759,7 @@ function Plan({
   onChosen: (chosen: OwnChoice | null) => void;
   notes: SeatingNotes | null;
   onNotes: (notes: SeatingNotes) => void;
+  onFromLayout: (open: boolean) => void;
 }) {
   const { t } = useTranslation();
   /** The plan as Move everyone to… found it, drawn until its answer or the person's own next change: the live push lands first and would take its opener away before Undo is there to take focus (sc-109521). */
@@ -781,7 +785,9 @@ function Plan({
   const [outside, setOutside] = useState<Outside | null>(null);
   const [placeCanvas, size] = useCanvasSize();
   const [start, setStart] = useState({ name: '', width: '', length: '' });
-  const plan = panel?.kind === 'fromLayout' ? null : seating.plan;
+  const fromLayout = panel?.kind === 'fromLayout';
+  const plan = fromLayout ? null : seating.plan;
+  useEffect(() => onFromLayout(fromLayout), [fromLayout, onFromLayout]);
   const system = seating.measurementSystem;
   const readOnly = !canOn(event, 'seating.manage');
   const fromOutside = outsideOn(useSession(), event.id) != null;

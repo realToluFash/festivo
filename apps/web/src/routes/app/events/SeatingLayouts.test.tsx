@@ -97,6 +97,26 @@ const LAWN = {
   room: room(1600, 2000),
 };
 
+const LAWN_ALT = 'Room 16\u00a0m by 20\u00a0m, 0 tables, 96 seats';
+
+const NUMBERS = {
+  reason: null,
+  plan: {
+    tables: 12,
+    tablesByShape: {},
+    rows: 0,
+    singleSeats: 0,
+    seats: 104,
+    taken: 0,
+    heldForCompanion: 0,
+    unusable: 0,
+    free: 104,
+  },
+  sections: [],
+  noSection: {},
+  people: { coming: 3, comingAndSeated: 0, withoutSeat: 3 },
+};
+
 const ELSEWHERE = membership({ id: 'org_2', name: 'Lagos Lights' });
 
 /** From outside, a member of another organisation who is Can edit on this event (sc-71). */
@@ -285,6 +305,7 @@ describe('Start from a layout (sc-4718)', () => {
     let started = false;
     await onSeating({
       'GET /api/events/ev_1/seating-plan': () => (started ? WITH_PLAN() : NO_PLAN()),
+      'GET /api/events/ev_1/seating-numbers': () => json(NUMBERS),
       'GET /api/orgs/org_1/seating-layouts': LAYOUTS(),
       'POST /api/events/ev_1/seating-plan/subscriptions': () =>
         json({ token: 'tok', expiresAt: new Date(Date.now() + 3_600_000).toISOString() }),
@@ -313,10 +334,13 @@ describe('Start from a layout (sc-4718)', () => {
           data: JSON.stringify({ measurementSystem: 'metric', plan: PLAN }),
         }),
       );
-    expect(screen.getByRole('figure')).toBeDefined();
+    expect(screen.getAllByRole('img', { name: LAWN_ALT })).toHaveLength(2);
+    expect(screen.getAllByRole('img', { name: GARDEN_ALT })).toHaveLength(1);
+    expect(screen.queryByText(/seats free/)).toBeNull();
     expect(screen.queryByText('Add your first table, row or seat from the bar below.')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Show the plan' }));
     expect(await screen.findAllByText('Garden room · 18 m × 24 m')).not.toHaveLength(0);
+    expect(screen.getByText(/104 seats free/)).toBeDefined();
   });
 
   it('offers neither start without seating.manage', async () => {
