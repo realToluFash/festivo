@@ -446,7 +446,7 @@ export function AssistantAside({
 
   useEffect(() => {
     talk.current?.lastElementChild?.scrollIntoView?.({ block: 'end' });
-  }, [turns, pending, notice, writing]);
+  }, [open, turns, pending, notice, writing]);
 
   /** The turn is over and Stop goes: if it held focus, the input takes it rather than the page. */
   const settle = () => {
