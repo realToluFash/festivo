@@ -4,7 +4,7 @@ A driver that sends hardware key chords (`tab`, `shift+tab`, `space`, the arrows
 booted iOS simulator, and a UI test that turns Full Keyboard Access on.
 Pinned to **Xcode 27.2 (27B52)**. What is known (sc-144449):
 
-- Every key lands. At this branch's head, on a freshly booted iPhone 17 simulator (iOS 27.2,
+- Every key lands. At fafa34f (2026-12-13), on a freshly booted iPhone 17 simulator (iOS 27.2,
   Simulator.app not open, Full Keyboard Access on through `testEnableFullKeyboardAccess`, a text
   field focused), `tab shift+tab space up down left right` landed in turn, from one `qa-env press`
   and from seven, a picture after each.
