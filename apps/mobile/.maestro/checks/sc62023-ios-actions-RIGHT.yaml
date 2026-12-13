@@ -14,7 +14,7 @@ appId: host.exp.Exponent
 - scroll
 - extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 1000, optional: true }
 - takeScreenshot: scrolled
-- tapOn: 'Back to .*'
+- tapOn: '{{t:frame.backTo}}'
 - extendedWaitUntil: { visible: { id: 'frame.bell' }, timeout: 10000 }
 - takeScreenshot: after-back
 - tapOn: { id: 'frame.bell' }

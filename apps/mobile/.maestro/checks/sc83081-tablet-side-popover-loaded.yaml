@@ -8,7 +8,7 @@ appId: host.exp.Exponent
       ASK: /landscape # the harness turns it (sc-50565)
 - waitForAnimationToEnd
 - openLink: ${METRO_URL}/--/
-- tapOn: { text: '(Today|Hoy)' }
+- tapOn: { text: '{{t:todayScreen.tab.today}}' }
 - extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 8000, optional: true }
 - waitForAnimationToEnd
 - tapOn: { text: '(Notificaciones|Notifications).*', index: 0 }
