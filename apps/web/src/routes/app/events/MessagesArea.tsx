@@ -163,6 +163,7 @@ import {
   useFocusLater,
 } from './MessagesTo.tsx';
 import { useDeskFocus } from './useDeskFocus.ts';
+import { useAtMostEvery } from './useAtMostEvery.ts';
 import { useHubTopics } from './useHubTopics.ts';
 import {
   type FieldHandle,
@@ -421,7 +422,8 @@ export function MessagesArea({
     setList({ kind: 'loading' });
     again();
   }, [again]);
-  useHubTopics(topics, () => api.guestMessagesSubscription(event.id), again, again);
+  const hubbed = useAtMostEvery(again, HUB_READS_APART);
+  useHubTopics(topics, () => api.guestMessagesSubscription(event.id), hubbed, hubbed);
 
   const say = useCallback((words: string) => {
     setSaid('');
@@ -3301,6 +3303,9 @@ function useMessage(
   return message;
 }
 
+/** A large send's deliveries each reach the hub, and a read started on every one cancels the last before it lands, so nothing shows until they stop (sc-144027). */
+const HUB_READS_APART = 2_000;
+
 /** How long to wait before each read of a message the server has yet to send; the hub re-reads it when it goes, so after these it waits for the hub alone. */
 const READS_WHILE_SENDING = [1500, 3000, 6000, 12000, 24000];
 
@@ -3872,7 +3877,7 @@ function InvitationSaid({
           </p>
         )}
         {countdown}
-        {!counting && message.sending && <SendingReceipt message={message} onWho={onWho} />}
+        {!counting && message.sending && <SendingReceipt message={message} />}
         <NotCancelledLine missed={missed} />
         {!counting && !message.sending && (
           <div className="mg-receipt">
@@ -3932,8 +3937,8 @@ function NotCancelledLine({ missed }: { missed: Missed | null }) {
   );
 }
 
-/** A message the server is sending: Sending…, and who it has reached once it has deliveries to count; none before, as its ten seconds end (sc-131925). */
-function SendingReceipt({ message, onWho }: { message: GuestMessageDetails; onWho: () => void }) {
+/** A message the server is sending: Sending…, and how many it has reached once it has deliveries to count; none before, as its ten seconds end (sc-131925). Who it reached waits until it is sent, as the demo's sending state has it (sc-144027). */
+function SendingReceipt({ message }: { message: GuestMessageDetails }) {
   const { t } = useTranslation();
   const { reached, of } = reachedOf(message);
 
@@ -3954,10 +3959,6 @@ function SendingReceipt({ message, onWho }: { message: GuestMessageDetails; onWh
         {t('eventMessages.sending')} ·{' '}
         {t('eventMessages.reachedSoFar', { count: reached, total: of })}
       </p>
-      <button type="button" className="desk-text mg-who" onClick={onWho}>
-        {t('eventMessages.whoItReached')}
-        <Glyph name="chevron" size={15} weight={2.4} />
-      </button>
     </div>
   );
 }
@@ -4028,7 +4029,7 @@ function Said({
             })}
           </p>
         )}
-        {message.sending && <SendingReceipt message={message} onWho={onWho} />}
+        {message.sending && <SendingReceipt message={message} />}
         <NotCancelledLine key="notCancelled" missed={missed} />
         {!message.sending && (
           <div className="mg-receipt">
