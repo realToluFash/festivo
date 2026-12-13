@@ -1305,6 +1305,22 @@ final class SeatingPrintTest extends ApiTestCase
         self::assertSame(4 * (726 + 726 + 162), \substr_count(self::readable($html), '<circle class="chair empty"'));
     }
 
+    /** sc-158577: the half-size gap costs no grid, so the 1.9 m plan prints on 3 × 3 on A4 and 3 × 2 on US Letter as before the rule, in every language. */
+    #[Test]
+    public function tablesOneMetreNinetyApartKeepTheirGridOnA4AndLetterWithReferencesOnOneLineHalfTheirSizeApart(): void
+    {
+        $this->startPlan(6000, 4000);
+        $this->tablesOnAGrid(190);
+
+        foreach (['a4' => 10, 'letter' => 7] as $paper => $sheets) {
+            foreach (['en', 'es', 'fr', 'pt'] as $language) {
+                $html = $this->print('floor-plan', '?paper=' . $paper, $language);
+                self::assertSame($sheets, \substr_count($html, '<section class="sheet"'), $paper . ' in ' . $language . ': the overview and its parts');
+                $this->assertReferencesApart($html);
+            }
+        }
+    }
+
     #[Test]
     public function aPillarInTheMiddlePartOfNineIsNamedBelowItsPlanAsTheDesignDrawsIt(): void
     {
