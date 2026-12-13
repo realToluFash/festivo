@@ -153,6 +153,8 @@ import {
   API30_EMULATOR,
   emulatorGpu,
   emulatorHostOf,
+  lenderTester,
+  assertLenderIdle,
   agentsFile,
   testerRole,
   testerOffset,
@@ -2479,6 +2481,37 @@ describe('the QA testers', () => {
   });
 });
 
+describe('borrowing a lender host', () => {
+  const host = { name: 'laptop', ssh: 'me@laptop' };
+  const answer = (stdout, status = 0) => vi.fn(() => ({ stdout, status }));
+
+  it("asks about the lender's emulator port, not the borrower's", () => {
+    const ask = answer('0\n');
+    assertLenderIdle(host, 'qa4', ask, 5);
+    expect(ask).toHaveBeenCalledWith(host, remoteEmulatorScript(qaConfig(4).emulatorPort));
+    expect(remoteEmulatorScript(qaConfig(4).emulatorPort)).not.toBe(
+      remoteEmulatorScript(qaConfig(5).emulatorPort),
+    );
+  });
+
+  it('refuses while the lender has emulators running, and names android --stop', () => {
+    expect(() => assertLenderIdle(host, 'qa4', answer('2\n'), 5)).toThrow(
+      /qa4 has 2.*android --stop/s,
+    );
+  });
+
+  it('refuses when the host cannot be asked', () => {
+    expect(() => assertLenderIdle(host, 'qa4', answer('', 255), 5)).toThrow(/could not be asked/);
+    expect(() => assertLenderIdle(host, 'qa4', answer('oops', 0), 5)).toThrow(/could not be asked/);
+  });
+
+  it('asks nothing when borrowing from yourself', () => {
+    const ask = answer('9');
+    assertLenderIdle(host, 'qa4', ask, 4);
+    expect(ask).not.toHaveBeenCalled();
+  });
+});
+
 describe('an emulator on another computer', () => {
   it("is unset unless the tester's role names one, so the emulator starts here", () => {
     expect(emulatorHostOf(null, 4)).toBeNull();
@@ -2501,6 +2534,20 @@ describe('an emulator on another computer', () => {
     expect(() => emulatorHostOf({ roles: { qa4: { emulatorHost: { name: 'x' } } } }, 4)).toThrow(
       /emulatorHost of qa4/,
     );
+  });
+
+  it("borrows another role's host without the borrower's own entry, and refuses a host-less lender", () => {
+    const agents = { roles: { qa4: { emulatorHost: 'me@laptop' }, qa5: { emulatorHost: 'x@y' } } };
+    expect(emulatorHostOf(agents, 6, 'qa4')?.ssh).toBe('me@laptop');
+    expect(emulatorHostOf(agents, 5, 'qa4')?.ssh).toBe('me@laptop');
+    expect(() => emulatorHostOf(agents, 6, 'qa7')).toThrow(/qa7 has no emulatorHost/);
+  });
+
+  it('names the lender as a tester number, and only a tester role', () => {
+    expect(lenderTester('qa')).toBe(1);
+    expect(lenderTester('qa4')).toBe(4);
+    expect(() => lenderTester('dev')).toThrow(/tester role/);
+    expect(() => lenderTester(undefined)).toThrow(/tester role/);
   });
 
   it('is found in the soirely config folder', () => {
