@@ -245,7 +245,7 @@ function CostChips({ assistant }: { assistant: Assistant }) {
           full={false}
           grows
           height={tokens.sizeHit}
-          onPress={() => assistant.ask(chip)}
+          onPress={() => assistant.ask(chip, 'budget')}
           testID={`assistant.costChip.${at}`}
         />
       ))}
@@ -335,7 +335,7 @@ function TurnView({
   );
 }
 
-function Notice({ assistant, line }: { assistant: Assistant; line: string }) {
+function Notice({ assistant, line, area }: { assistant: Assistant; line: string; area: AreaKey }) {
   return (
     <View style={styles.notice} testID="assistant.notice">
       <View style={styles.noticeLine}>
@@ -355,7 +355,7 @@ function Notice({ assistant, line }: { assistant: Assistant; line: string }) {
           kind={assistant.retryFor > 0 ? 'off' : 'secondary'}
           full={false}
           height={tokens.sizeHit}
-          onPress={assistant.retry}
+          onPress={() => assistant.retry(area)}
           testID="assistant.tryAgain"
         />
       )}
@@ -479,7 +479,7 @@ export function AssistantBody({
 
   const send = () => {
     if (run?.typedAsk(assistant.typed) === true) assistant.type('');
-    else assistant.send();
+    else assistant.send(area);
   };
 
   useEffect(() => {
@@ -499,7 +499,7 @@ export function AssistantBody({
   };
 
   const askAgain = (question: string) => {
-    assistant.askAgain(question);
+    assistant.askAgain(question, area);
     toInput();
   };
 
@@ -665,7 +665,7 @@ export function AssistantBody({
                 offline={assistant.offline}
               />
             )}
-            {line != null && <Notice assistant={assistant} line={line} />}
+            {line != null && <Notice assistant={assistant} line={line} area={area} />}
             {assistant.costChips && area === 'budget' && <CostChips assistant={assistant} />}
             {run != null && <RunChips run={run} />}
             <View style={styles.form}>

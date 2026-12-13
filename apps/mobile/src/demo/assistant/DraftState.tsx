@@ -176,7 +176,7 @@ export function DraftProvider({
       ask: (chip) => {
         if (chip === 'summarise' || chip === 'late') {
           if (assistant == null) onChip(DM.ownChip);
-          else assistant.ask(DM[chip]);
+          else assistant.ask(DM[chip], start.area);
           return;
         }
         setProposed(proposedFor(chip, next));

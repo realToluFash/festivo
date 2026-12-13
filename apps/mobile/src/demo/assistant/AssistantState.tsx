@@ -12,6 +12,8 @@ import {
 } from 'react';
 import type { ViewInstance } from 'react-native';
 
+import type { AreaKey } from '../events/EventsSample.ts';
+
 import { readOut } from '../../components/ReadOut.tsx';
 import type { Ask } from '../messages/CheckWaits.ts';
 import { useOwnerAsk } from '../messages/useOwnerAsk.ts';
@@ -69,11 +71,12 @@ export interface Assistant {
   againAt: (at: number) => boolean;
   setOpen: (open: boolean) => void;
   type: (text: string) => void;
-  send: () => void;
-  ask: (question: string) => void;
-  retry: () => void;
+  /** Each question carries the area it is asked in, so an area's own answers (Overview's, sc-147479) never reach another; none is asked off the areas, as on New event. */
+  send: (area: AreaKey) => void;
+  ask: (question: string, area?: AreaKey) => void;
+  retry: (area: AreaKey) => void;
   stop: () => void;
-  askAgain: (question: string) => void;
+  askAgain: (question: string, area: AreaKey) => void;
   restart: () => void;
   askOwner: () => void;
   setOffline: (offline: boolean) => void;
@@ -106,6 +109,7 @@ export function AssistantProvider({ start, children }: { start: Start; children:
   const [turns, setTurns] = useState(start.turns);
   const [typed, setTyped] = useState(start.typed);
   const [pending, setPending] = useState(start.pending);
+  const [askedIn, setAskedIn] = useState<AreaKey | null>(start.area);
   const [elapsed, setElapsed] = useState(start.working ?? 0);
   const [writing, setWriting] = useState(start.writing);
   const [source, setSource] = useState<Turn | null>(
@@ -137,7 +141,9 @@ export function AssistantProvider({ start, children }: { start: Start; children:
 
   const resolve = useEffectEvent((question: string) => {
     const turn =
-      budgetTurnOf(question, start) ?? overviewTurnOf(question, start.overview) ?? TURN_OF[outcome];
+      budgetTurnOf(question, start) ??
+      overviewTurnOf(question, start.overview, askedIn) ??
+      TURN_OF[outcome];
     if (turn != null) {
       setSource({ ...turn, question });
       setWriting(FRAGMENT_WORDS);
@@ -204,7 +210,8 @@ export function AssistantProvider({ start, children }: { start: Start; children:
   }, [said]);
 
   const value = useMemo<Assistant>(() => {
-    const begin = (question: string) => {
+    const begin = (question: string, area: AreaKey | null) => {
+      setAskedIn(area);
       setFrozen(false);
       setNotice(null);
       setPending(question);
@@ -240,18 +247,18 @@ export function AssistantProvider({ start, children }: { start: Start; children:
         setTyped(text);
         if (notice === 'refused') setNotice(null);
       },
-      send: () => {
+      send: (area) => {
         if (!askable({ typed, offline, pending, notice, full })) return;
-        begin(typed.trim());
+        begin(typed.trim(), area);
         setTyped('');
       },
-      ask: (question) => {
+      ask: (question, area) => {
         if (!askable({ typed: question, offline, pending, notice, full })) return;
-        begin(question);
+        begin(question, area ?? null);
       },
-      retry: () => {
+      retry: (area) => {
         if (retryFor > 0 || offline || !offersTryAgain(notice, offline)) return;
-        begin(typed.trim());
+        begin(typed.trim(), area);
         setTyped('');
       },
       stop: () => {
@@ -264,9 +271,9 @@ export function AssistantProvider({ start, children }: { start: Start; children:
           ),
         );
       },
-      askAgain: (question) => {
+      askAgain: (question, area) => {
         if (offline || full || pending != null) return;
-        begin(question);
+        begin(question, area);
       },
       restart: () => {
         setFrozen(false);

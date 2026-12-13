@@ -108,10 +108,18 @@ describe('What’s late? on the app’s Overview', () => {
 
 describe('Overview’s chips and states', () => {
   it('answers each chip’s words, and leaves any other question to the assistant', () => {
-    expect(overviewTurnOf(DM.summarise, owner)?.lookedAt).toHaveLength(6);
-    expect(overviewTurnOf(DM.late, owner)?.question).toBe(DM.late);
-    expect(overviewTurnOf('Who hasn’t replied yet?', owner)).toBeNull();
-    expect(overviewTurnOf(DM.summarise, null)).toBeNull();
+    expect(overviewTurnOf(DM.summarise, owner, 'overview')?.lookedAt).toHaveLength(6);
+    expect(overviewTurnOf(DM.late, owner, 'overview')?.question).toBe(DM.late);
+    expect(overviewTurnOf('Who hasn’t replied yet?', owner, 'overview')).toBeNull();
+    expect(overviewTurnOf('Where is Ngozi seated?', owner, 'overview')).toBeNull();
+    expect(overviewTurnOf(DM.summarise, null, 'overview')).toBeNull();
+  });
+
+  it('answers only on Overview: the same question in another area, or off the areas, is the assistant’s', () => {
+    for (const askedIn of ['guests', 'budget', 'messages', null] as const) {
+      expect(overviewTurnOf(DM.summarise, owner, askedIn)).toBeNull();
+      expect(overviewTurnOf(DM.late, owner, askedIn)).toBeNull();
+    }
   });
 
   it('shows both question chips first, in Explains only and Questions only, with no drafting chip', () => {

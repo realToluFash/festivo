@@ -405,11 +405,15 @@ export function lateOf({ fixture, access }: Overview): Turn {
   };
 }
 
-/** A question typed on Overview, or one of its chips, as sc-3992's demo reads it; anything else answers as sc-3983's assistant does. */
-export function overviewTurnOf(question: string, overview: Overview | null): Turn | null {
-  if (overview == null) return null;
+/** A question asked on Overview, typed or one of its chips, as sc-3992's demo reads it. Asked in any other area, or not about where the event stands ("Where is Ngozi seated?"), it answers as sc-3983's assistant does. */
+export function overviewTurnOf(
+  question: string,
+  overview: Overview | null,
+  askedIn: AreaKey | null,
+): Turn | null {
+  if (overview == null || askedIn !== 'overview') return null;
   if (/\b(late|overdue)\b/iu.test(question)) return { ...lateOf(overview), question };
-  if (/\b(stand|summar\w*|where)\b/iu.test(question)) return { ...summaryOf(overview), question };
+  if (/\b(stand|summar\w*)\b/iu.test(question)) return { ...summaryOf(overview), question };
 
   return null;
 }
@@ -465,7 +469,6 @@ export function overviewStartOf(state: OverviewState): OverviewStart {
       return {
         ...OWNER,
         overview: { fixture: WEDDING_FIXTURE, access: NO_BUDGET_ACCESS },
-        manage: false,
         asked: 'summarise',
       };
     case 'late':
