@@ -471,6 +471,7 @@ describe('the resend', () => {
   it.each([
     ['added', 'joaquin'],
     ['fixed', 'tomas'],
+    ['notNow', 'tomas'],
   ] as const)('keeps the email of someone %s when a phone is added after it', (state, key) => {
     const before = run(startOf(state, false), { type: 'notNowFor', key });
     const after = run(
