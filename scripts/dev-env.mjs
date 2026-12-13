@@ -6,6 +6,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   composeServices,
+  keptSecretSource,
   renderQaEnv,
   servicesAfterMigrations,
   servicesToWait,
@@ -101,7 +102,7 @@ function worktree(config) {
 }
 
 export function writeEnv(root, config) {
-  const previous = existsSync(join(root, '.env')) ? readFileSync(join(root, '.env'), 'utf8') : '';
+  const previous = keptSecretSource(root);
   const rendered = renderDevEnv(readFileSync(join(root, '.env.example'), 'utf8'), config, previous);
   writeFileSync(join(root, '.env'), rendered);
   console.log(`  .env for compose project ${config.project}`);

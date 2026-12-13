@@ -253,6 +253,7 @@ import {
   iosBuildEnv,
   iosReleaseBuildArgs,
   xcodeWorkspace,
+  keptSecretSource,
   renderQaEnv,
   reversedPorts,
   unreversed,
@@ -343,6 +344,20 @@ describe('the QA .env', () => {
     expect(out).toMatch(/^GOOGLE_TEST_ACCOUNT_EMAIL=a@b$/m);
     expect(out).toMatch(/^GOOGLE_TEST_ACCOUNT_PASSWORD=p=q$/m);
     expect(renderQaEnv('API_PORT=8080\n', { API_PORT: 2 })).not.toMatch(/GOOGLE/);
+  });
+
+  it('takes a missing key from the owner testing file, the stack own .env first', () => {
+    const root = mkdtempSync(join(tmpdir(), 'kept-'));
+    const home = mkdtempSync(join(tmpdir(), 'home-'));
+    mkdirSync(join(home, '.config/soirely'), { recursive: true });
+    writeFileSync(join(root, '.env'), 'GOOGLE_TEST_ACCOUNT_EMAIL=own\n');
+    writeFileSync(
+      join(home, '.config/soirely/google-testing.env'),
+      'GOOGLE_TEST_ACCOUNT_EMAIL=file\nOAUTH_GOOGLE_WEB_CLIENT_SECRET=s\n',
+    );
+    const out = renderQaEnv('A=1\n', {}, 'p', undefined, keptSecretSource(root, home));
+    expect(out).toMatch(/^GOOGLE_TEST_ACCOUNT_EMAIL=own$/m);
+    expect(out).toMatch(/^OAUTH_GOOGLE_WEB_CLIENT_SECRET=s$/m);
   });
 
   it('carries every override', () => {

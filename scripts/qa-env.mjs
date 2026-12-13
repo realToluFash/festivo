@@ -491,6 +491,13 @@ export const KEPT_SECRETS = [
   'GOOGLE_TEST_ACCOUNT_PASSWORD',
 ];
 
+// The stack's own .env first, then the owner's testing file where that machine has one (sc-135116).
+export function keptSecretSource(root, home = homedir()) {
+  const own = existsSync(join(root, '.env')) ? readFileSync(join(root, '.env'), 'utf8') : '';
+  const file = join(home, '.config/soirely/google-testing.env');
+  return `${own}\n${existsSync(file) ? readFileSync(file, 'utf8') : ''}`;
+}
+
 export function renderQaEnv(
   example,
   overrides = QA_OVERRIDES,
@@ -1527,7 +1534,7 @@ function browserHost([asked]) {
       CONFIG.overrides,
       CONFIG.project,
       undefined,
-      readIf(join(root, '.env')) ?? '',
+      keptSecretSource(root),
     ),
   );
   assertQaStack(root);
@@ -1891,7 +1898,7 @@ function checkout(args) {
       CONFIG.overrides,
       CONFIG.project,
       undefined,
-      readIf(join(root, '.env')) ?? '',
+      keptSecretSource(root),
     ),
   );
   assertQaStack(root);
