@@ -308,6 +308,22 @@ describe('Messaging B · Conversations, the rules (sc-31371)', () => {
     expect(changed(ticked, { kind: 'tick' }).outs[0]?.stage).toBe('sending');
   });
 
+  it('puts a sent scheduled message that missed people in Needs you, tagged Not reached', () => {
+    const seed = seedOf('editSent');
+    const sent = {
+      ...seed,
+      scheds: seed.scheds.map((one) => ({ ...one, outcome: 'sent' as const })),
+    };
+    const sections = sectionsOf(sent, GROUPS);
+    const row = sections.needs.find((one) => one.id === 'sched');
+
+    expect(row).toMatchObject({
+      line: 'To Guests who… Is coming · Folake Adeyemi · Email and SMS · Reached 94 of 96',
+      tag: { kind: 'waiting', word: 'Not reached · 2' },
+    });
+    expect(ids(sections.done)).not.toContain('sched');
+  });
+
   it('names a message with no Subject by its first line, shortened, and keeps a follow-up after the sent one', () => {
     expect(outTitle({ subject: '', body: NEW_MESSAGE.body })).toBe(
       'Greeting, a few things before Thursday…',

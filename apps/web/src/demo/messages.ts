@@ -4028,6 +4028,10 @@ function schedReached(sched: Sched, groups: readonly Group[]): number {
   return (countOf(sched.to, groups) ?? 0) - figuresOf(sched.to, sched.ticks).cantTell;
 }
 
+function missedBy(sched: Sched): number {
+  return figuresOf(sched.to, sched.ticks).cantTell;
+}
+
 function schedRow(sched: Sched, groups: readonly Group[]): Row {
   if (sched.stopped === true)
     return manyRow(
@@ -4059,7 +4063,9 @@ function schedRow(sched: Sched, groups: readonly Group[]): Row {
         }),
       ),
       sched.time,
-      null,
+      missedBy(sched) > 0
+        ? { kind: 'waiting', word: filled(MW.notReached, { count: missedBy(sched) }) }
+        : null,
     );
   if (sched.outcome === 'tooLate')
     return manyRow(
@@ -4264,11 +4270,12 @@ export function sectionsOf(inbox: Inbox, groups: readonly Group[]): Sections {
     (one) => (one.id !== 'sched' || here('sched')) && outsIn(inbox, one.id).length === 0,
   );
 
-  done.push(
-    ...scheds
-      .filter((one) => one.cancelledAt != null || one.outcome != null)
-      .map((one) => schedRow(one, groups)),
-  );
+  const ended = scheds
+    .filter((one) => one.cancelledAt != null || one.outcome != null)
+    .map((one) => schedRow(one, groups));
+
+  needs.push(...ended.filter((row) => row.tag?.kind === 'waiting'));
+  done.push(...ended.filter((row) => row.tag?.kind !== 'waiting'));
   done.push(...inbox.done.filter(here).map((id) => rowOf(inbox, id, groups)));
   done.push(
     ...SENT_TO.filter((id) => here(id) && outsIn(inbox, id).length === 0).map((id) =>
