@@ -67,3 +67,4 @@ export * from './serviceRead.ts';
 export * from './serviceRoom.ts';
 export * from './fileName.ts';
 export * from './messageDraft.ts';
+export * from './costAnswer.ts';

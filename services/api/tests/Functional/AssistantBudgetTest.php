@@ -237,7 +237,7 @@ final class AssistantBudgetTest extends ApiTestCase
         self::assertContains('cost_change', Vec\map(Type\vec(Type\shape(['name' => Type\string()], true))->coerce($tools['data']['tools'] ?? null), static fn (array $tool): string => $tool['name']));
         self::service(WithholdingMembershipDirectory::class)->restore();
         $organiser = $this->as($this->owner, 'GET', '/api/assistant/events/' . $this->target . '/tools?context=organiser');
-        self::assertNotContains('cost_change', Vec\map(Type\vec(Type\shape(['name' => Type\string()], true))->coerce($organiser['data']['tools'] ?? null), static fn (array $tool): string => $tool['name']));
+        self::assertContains('cost_change', Vec\map(Type\vec(Type\shape(['name' => Type\string()], true))->coerce($organiser['data']['tools'] ?? null), static fn (array $tool): string => $tool['name']));
 
         $this->chat('!tool cost_change', [], headers: ['HTTP_X_DEVICE_ID' => 'install-0123456789abcdef']);
         $this->call('propose_budget_lines', ['eventId' => $this->target, 'lines' => '[]'], ['HTTP_X_DEVICE_ID' => 'install-0123456789abcdef']);

@@ -1,5 +1,6 @@
 import {
   type AssistantTools,
+  COST_TOOL,
   type DraftChip,
   type GuestCondition,
   type MessageCard,
@@ -69,6 +70,13 @@ import {
 import { useLayout } from '../../layout/useLayout.ts';
 import { readOut } from '../ReadOut.tsx';
 import { useAudienceMatch } from '../messages/useAudienceMatch.ts';
+import {
+  BUDGET_CONTEXT,
+  type CostTurn,
+  budgetResources,
+  costTurnOf,
+  costTurnWords,
+} from './costAnswer.ts';
 import { chipWords, cardWords, costWords } from './draftWords.ts';
 import { sharedDraftNow, useMessageDraftShared, waitInMessages } from './messageDraftStore.ts';
 import type { QuestionsOnlyState } from './QuestionsOnly.tsx';
@@ -78,6 +86,8 @@ import { type RunningOrder, useRunningOrder } from './useRunningOrder.ts';
 export interface AssistantTurn extends RunTurn {
   /** A drafted message (sc-3994), kept with the conversation on this device. */
   message?: MessageCard;
+  /** sc-86's answer to a cost question (sc-108), as it came back, with the rates of the lines it moved. */
+  cost?: CostTurn;
 }
 
 export interface Conversation extends RunConversation {
@@ -158,6 +168,8 @@ export interface EventAssistantShared {
   talk: AssistantTalk;
   /** In Schedule only (sc-3995). */
   schedule: ScheduleAssist | null;
+  /** In Budget, for a person who holds budget.read (sc-108): the two cost questions over the input. Budgets are drafted on the web (sc-93). */
+  costChips: boolean;
 }
 
 export interface ScheduleAssist {
@@ -215,6 +227,7 @@ export function EventAssistant({
   drafting,
   readsSchedule,
   managesSchedule,
+  readsBudget,
   billing,
   children,
 }: {
@@ -232,6 +245,7 @@ export function EventAssistant({
   drafting: DraftingEvent | null;
   readsSchedule: boolean;
   managesSchedule: boolean;
+  readsBudget: boolean;
   /** billing.manage in the event's organisation. */
   billing: boolean;
   children: ReactNode;
@@ -267,6 +281,7 @@ export function EventAssistant({
   const draftOutcome = draft == null ? null : outcomeOf(draft.at);
   const draftRecording = useRef<string | null>(null);
   const inSchedule = area === 'schedule';
+  const inBudget = area === 'budget' && readsBudget;
   const [tools, setTools] = useState<AssistantTools | null>(null);
   const [toolsAgain, setToolsAgain] = useState(0);
   const setConversation = useCallback(
@@ -413,13 +428,15 @@ export function EventAssistant({
           readOut(
             turn.schedule != null
               ? landedWords(t, turn.schedule)
-              : turn.message != null
-                ? cardWords(t, turn.message, dateLocale())
-                : spokenAnswer(turn, scope, {
-                    unseen: t('assistant.unseen'),
-                    lookedAt: t('assistant.lookedAt'),
-                    nothing: t('assistant.lookedAtNothing'),
-                  }),
+              : turn.cost != null
+                ? costTurnWords(t, turn.cost, dateLocale())
+                : turn.message != null
+                  ? cardWords(t, turn.message, dateLocale())
+                  : spokenAnswer(turn, scope, {
+                      unseen: t('assistant.unseen'),
+                      lookedAt: t('assistant.lookedAt'),
+                      nothing: t('assistant.lookedAtNothing'),
+                    }),
           );
         } else if (end.kind === 'stopped') {
           readOut(t('assistant.stopped'));
@@ -441,9 +458,11 @@ export function EventAssistant({
     keepTyped = false,
     asked: string = inSchedule
       ? SCHEDULE_CONTEXT
-      : drafts && area === 'messages'
-        ? MESSAGES
-        : ASSISTANT_CONTEXT,
+      : inBudget
+        ? BUDGET_CONTEXT
+        : drafts && area === 'messages'
+          ? MESSAGES
+          : ASSISTANT_CONTEXT,
   ) => {
     const runs = inSchedule && managesSchedule;
     talks.ask(
@@ -460,10 +479,12 @@ export function EventAssistant({
                 ? [`soirely://events/${eventId}`]
                 : asked === SCHEDULE_CONTEXT
                   ? scheduleResources(eventId, readsSchedule)
-                  : [
-                      `soirely://events/${eventId}`,
-                      ...(readsGuests ? [`soirely://events/${eventId}/guests`] : []),
-                    ],
+                  : asked === BUDGET_CONTEXT
+                    ? budgetResources(eventId)
+                    : [
+                        `soirely://events/${eventId}`,
+                        ...(readsGuests ? [`soirely://events/${eventId}/guests`] : []),
+                      ],
             sessionId,
           },
           onText,
@@ -473,6 +494,24 @@ export function EventAssistant({
         keepTyped,
         follow: (answer, sessionId) => {
           const call = answer.toolCall;
+          if (call?.name === COST_TOOL) {
+            const costed = api.callAssistantTool(eventId, {
+              sessionId,
+              callId: call.callId,
+              name: call.name,
+              args: call.args,
+            });
+            const lines = readsBudget
+              ? api.budget(eventId).then(
+                  (budget) => budget.lines,
+                  () => [],
+                )
+              : Promise.resolve([]);
+
+            return Promise.all([costed, lines]).then(([result, read]) => ({
+              cost: costTurnOf(result, read),
+            }));
+          }
           const message = drafts && call?.name === MESSAGE_TOOL;
           if (!message && !runs) return null;
           if (!message && call?.name !== RUN_TOOL) {
@@ -629,6 +668,7 @@ export function EventAssistant({
       : null,
     talk,
     schedule,
+    costChips: on && inBudget,
   };
 
   return (
