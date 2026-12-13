@@ -94,19 +94,21 @@ export function MessageRates({
           </div>
         )}
         {load === 'loaded' && (
-          <ul className="mr-rates" aria-live="polite">
-            {ratesOf(start.world, country).map((rate) => (
-              <RateRow
-                key={rate.key}
-                rate={rate}
-                name={w.rate[rate.key](countryName(country, lang))}
-                lang={lang}
-                locale={locale}
-              />
-            ))}
-          </ul>
+          <>
+            <ul className="mr-rates" aria-live="polite">
+              {ratesOf(start.world, country).map((rate) => (
+                <RateRow
+                  key={rate.key}
+                  rate={rate}
+                  name={w.rate[rate.key](countryName(country, lang))}
+                  lang={lang}
+                  locale={locale}
+                />
+              ))}
+            </ul>
+            <RulePara lang={lang} locale={locale} twilioRef={twilio} />
+          </>
         )}
-        <RulePara lang={lang} locale={locale} twilioRef={twilio} />
       </div>
       {start.load === 'loading' && load === 'loading' && (
         <div className="bl-demo-only mr-demo-only">
