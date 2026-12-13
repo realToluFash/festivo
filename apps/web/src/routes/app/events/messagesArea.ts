@@ -199,7 +199,7 @@ export function listSection(
 /** A message as one read found it, and when that read started, so of two reads of it the one started later wins. */
 export type MessageRead = { message: GuestMessageDetails; at: number };
 
-/** The list as its read started at `readAt` found it, each message a conversation has read since standing in for its row, and one the list has yet to hold above the rest: a row counts down, goes back to Scheduled or out of the list with its stream, however long the list's own read waits (lead's review of #6741 on sc-134137). */
+/** The list as its read started at `readAt` found it, each message a conversation has read since standing in for its row, and one the list has yet to hold above the rest, newest first, of two sent in the same second the one heard later: a row counts down, goes back to Scheduled or out of the list with its stream, however long the list's own read waits (lead's review of #6741 on sc-134137). */
 export function withStream(
   rows: readonly GuestMessageRow[],
   readAt: number,
@@ -217,6 +217,7 @@ export function withStream(
 
   return [
     ...[...newer.values()]
+      .reverse()
       .filter((row) => !listed.has(row.id))
       .sort((one, other) => Date.parse(other.sentAt) - Date.parse(one.sentAt)),
     ...rows.map((row) => newer.get(row.id) ?? row),
