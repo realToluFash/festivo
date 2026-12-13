@@ -866,7 +866,7 @@ span {
 
   .shell-sidebar .org-switcher {
     flex: 1;
-    min-width: 0;
+    min-width: var(--sizeHit);
   }
 
   .shell-menu-button {
