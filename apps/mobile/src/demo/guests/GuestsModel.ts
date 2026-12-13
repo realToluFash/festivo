@@ -7,6 +7,7 @@ import {
 import { folded } from '../events/EventsModel.ts';
 import {
   ARRIVALS,
+  CHIEF,
   CLOCKS,
   COLLEAGUE,
   COUNTS,
@@ -31,6 +32,7 @@ import {
   replyByOf,
 } from './GuestsSample.ts';
 import { type Change, changeLabel, changeWhen } from './ChangedSince.ts';
+import { asHouseholdReply } from './Household.ts';
 import { REPLY_WORD, type ReplyKind, W, say } from './GuestsWords.ts';
 import { hasAllergy, needsOf } from './GuestNeeds.ts';
 import { EXPORT_STATES } from './GuestExportModel.ts';
@@ -154,6 +156,9 @@ export const GUEST_STATES = [
   'remindPaused',
   'remindFinished',
   'remindLongFinished',
+  'household',
+  'householdNotComing',
+  'householdNotSure',
 ] as const;
 
 export const EDIT_STATES = [
@@ -185,6 +190,8 @@ export const EDIT_STATES = [
   'otherTooLong',
   'noteTooLong',
   'companionNeeds',
+  'editHousehold',
+  'editHouseholdRefused',
 ] as const;
 
 export const RECORD_STATES = [
@@ -194,6 +201,9 @@ export const RECORD_STATES = [
   'recordReplace',
   'recordNotSaved',
   'recordNotYet',
+  'recordHousehold',
+  'recordHouseholdRefused',
+  'recordHouseholdOffline',
 ] as const;
 
 /** sc-3950: the change that records the guest agreed to WhatsApp, open. */
@@ -280,6 +290,18 @@ export const OVERVIEW_STATES = [
   'overviewFailed',
   'overviewNone',
   'overviewViewer',
+] as const;
+
+/** sc-5223: the states on the Chief's household. */
+export const HOUSEHOLD_STATES = [
+  'household',
+  'householdNotComing',
+  'householdNotSure',
+  'editHousehold',
+  'editHouseholdRefused',
+  'recordHousehold',
+  'recordHouseholdRefused',
+  'recordHouseholdOffline',
 ] as const;
 
 export const GUESTS_STATES = [
@@ -1363,10 +1385,25 @@ function receiptGuest(g: SampleGuest, state: ReceiptOnKwame): SampleGuest {
   }
 }
 
+/** sc-5223: the Chief case opens each household state but these, a household as each reply leaves it. */
+function chiefAt(state: GuestsState): SampleGuest {
+  switch (state) {
+    case 'householdNotComing':
+      return asHouseholdReply(CHIEF, 'notcoming');
+    case 'householdNotSure':
+      return asHouseholdReply(CHIEF, 'maybe');
+    case 'editHouseholdRefused':
+      return asHouseholdReply(CHIEF, 'coming', [false, true, false, false]);
+    default:
+      return CHIEF;
+  }
+}
+
 export function guestsAt(state: GuestsState | null): SampleGuest[] {
   const swap = (key: string, change: (g: SampleGuest) => SampleGuest) =>
     GUESTS.map((g) => (g.key === key ? change(g) : g));
   if (isIn(EMPTY_PHASE_STATES, state)) return [];
+  if (isIn(HOUSEHOLD_STATES, state)) return [...GUESTS, chiefAt(state)];
   switch (state) {
     case 'first':
       return [];
@@ -1574,6 +1611,7 @@ export function guestPageShows(
 }
 
 export function guestOf(state: GuestsState | null): string | null {
+  if (isIn(HOUSEHOLD_STATES, state)) return CHIEF.key;
   switch (state) {
     case 'guest':
     case 'recorded':
@@ -1698,7 +1736,8 @@ export function areaStart(state: GuestsState | null): AreaStart {
   const base = { ...QUIET, open };
 
   if (state != null && isIn(EDIT_STATES, state)) return { ...base, overlay: 'edit' };
-  if (state != null && isIn(RECORD_STATES, state)) return { ...base, overlay: 'record' };
+  if (state != null && isIn(RECORD_STATES, state))
+    return { ...base, overlay: 'record', offline: state === 'recordHouseholdOffline' };
   if (state != null && isIn(AGREE_STATES, state)) return { ...base, overlay: 'whatsApp' };
   if (state === 'picker') return { ...base, overlay: 'picker' };
   if (state === 'androidPick' || state === 'androidNone') return { ...base, overlay: 'android' };
