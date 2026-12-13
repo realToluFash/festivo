@@ -30,7 +30,13 @@ import { morningWait, toldWords } from '../../kit/channelLines.ts';
 import { creditLines } from '../../kit/checkCredits.ts';
 import { focusSettled, takesFocus, watchFocusAtZero } from '../../kit/focusAtZero.ts';
 import type { NotCancelled } from '../../kit/notCancelled.ts';
-import { queuedHere, queuedSaid, sayQueued } from '../../kit/queuedAtZero.ts';
+import {
+  heldAsSending,
+  queuedHere,
+  queuedSaid,
+  releaseOnceSaid,
+  sayQueued,
+} from '../../kit/queuedAtZero.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { ReadOutAlertLine } from '../AlertLine.tsx';
 import { Glyph } from '../Glyph.tsx';
@@ -243,9 +249,6 @@ const NOT_CANCELLED_KEY = {
 /** The message that took the screen reader's focus at 0 is said first, then its It went (sc-147622). */
 const AFTER_THE_MESSAGE_MS = 1500;
 
-/** Long enough for a screen reader to finish the queued line before the receipt replaces it. */
-const SAID_APART_MS = 1500;
-
 /** What each message's line last said, so the line moving from under the countdown to above the receipt is not said twice. */
 const saidLines = new Map<string, string>();
 
@@ -369,15 +372,14 @@ export function SentMessage({
   const counts = { count: message.reached, total: byGuest(message.deliveries).length };
   const { id } = message;
   // One already done as it reads as sent reads as sending, its queued line drawn, while that line is said (sc-165308).
-  const [telling, setTelling] = useState(() => queuedHere(id) && !queuedSaid(id));
+  const [telling, setTelling] = useState(() => heldAsSending(id));
   const [told, setTold] = useState(false);
   const sending = message.sending || telling;
 
   useEffect(() => {
     if (!told) return undefined;
-    const timer = setTimeout(() => setTelling(false), SAID_APART_MS);
 
-    return () => clearTimeout(timer);
+    return releaseOnceSaid(() => setTelling(false));
   }, [told]);
 
   useEffect(() => {

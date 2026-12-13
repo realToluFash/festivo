@@ -29,3 +29,18 @@ export function forgetQueued(): void {
   countedHere.clear();
   saidHere.clear();
 }
+
+/** Long enough for a screen reader to finish the queued line before the receipt replaces it. */
+export const SAID_APART_MS = 1500;
+
+/** Whether a message already done as it reads as sent still reads as sending: its countdown ran here and its queued line is not yet said (sc-165308). */
+export function heldAsSending(id: string): boolean {
+  return countedHere.has(id) && !saidHere.has(id);
+}
+
+/** Lets a held message read as sent once its queued line has had time to be said; returns what stops that. */
+export function releaseOnceSaid(release: () => void): () => void {
+  const timer = setTimeout(release, SAID_APART_MS);
+
+  return () => clearTimeout(timer);
+}

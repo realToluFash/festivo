@@ -55,11 +55,11 @@ describe('the app says a message is queued once Soirely is sending it (sc-161763
 
   it('holds a message already done as it reads as sent as sending, its line drawn, until that line is said', () => {
     expect(sentMessage).toContain(
-      'const [telling, setTelling] = useState(() => queuedHere(id) && !queuedSaid(id));',
+      'const [telling, setTelling] = useState(() => heldAsSending(id));',
     );
     expect(sentMessage).toContain('const sending = message.sending || telling;');
     expect(sentMessage).toContain('onSaid={() => setTold(true)}');
-    expect(sentMessage).toMatch(/setTimeout\(\(\) => setTelling\(false\), SAID_APART_MS\)/);
+    expect(sentMessage).toContain('return releaseOnceSaid(() => setTelling(false));');
   });
 
   it('forgets it when Messages is left, so coming back says none', () => {
