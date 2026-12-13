@@ -18,6 +18,24 @@ export interface AssistantAnswer {
   lookedAt: readonly string[];
   references: Readonly<Record<string, { guestId: string; name: string }>>;
   interactionId: string;
+  /** A tool the model asked for: the client runs it on the tools route, never the chat (sc-79). */
+  toolCall: AssistantToolCall | null;
+}
+
+export interface AssistantToolCall {
+  name: string;
+  args: Readonly<Record<string, unknown>>;
+  callId: string;
+}
+
+function asToolCall(raw: unknown): AssistantToolCall | null | undefined {
+  if (raw == null) return null;
+  if (typeof raw !== 'object') return undefined;
+  const { name, args, callId } = raw as Record<string, unknown>;
+  if (typeof name !== 'string' || typeof callId !== 'string') return undefined;
+  if (args != null && typeof args !== 'object') return undefined;
+
+  return { name, args: (args ?? {}) as Record<string, unknown>, callId };
 }
 
 type Guests = Record<string, { guestId: string; name: string }>;
@@ -39,6 +57,7 @@ export function asAssistantAnswer(raw: unknown): AssistantAnswer | null {
   const data = (raw as Record<string, unknown>).data;
   if (typeof data !== 'object' || data == null) return null;
   const { text, lookedAt, references, interactionId } = data as Record<string, unknown>;
+  const toolCall = asToolCall((data as Record<string, unknown>).toolCall);
 
   if (
     !(typeof text === 'string' || text == null) ||
@@ -46,7 +65,8 @@ export function asAssistantAnswer(raw: unknown): AssistantAnswer | null {
     !lookedAt.every((label) => typeof label === 'string') ||
     typeof references !== 'object' ||
     references == null ||
-    typeof interactionId !== 'string'
+    typeof interactionId !== 'string' ||
+    toolCall === undefined
   ) {
     return null;
   }
@@ -54,7 +74,85 @@ export function asAssistantAnswer(raw: unknown): AssistantAnswer | null {
   const named = guestsOf(references);
   if (named == null) return null;
 
-  return { text: text ?? '', lookedAt: lookedAt as string[], references: named, interactionId };
+  return {
+    text: text ?? '',
+    lookedAt: lookedAt as string[],
+    references: named,
+    interactionId,
+    toolCall,
+  };
+}
+
+/** The meter's `written()` (Drafting in services/api): `unlimited` where the plan has no cap; `backOn` only while drafting is off. */
+export interface AssistantDrafting {
+  on: boolean;
+  includedLeft: number | 'unlimited';
+  includedTotal: number | 'unlimited';
+  creditsPerDraft: number;
+  creditsLeft: number;
+  backOn: string | null;
+}
+
+export interface AssistantTools {
+  tools: readonly string[];
+  drafting: AssistantDrafting;
+}
+
+const countOr = (raw: unknown): number | 'unlimited' | null =>
+  raw === 'unlimited' || typeof raw === 'number' ? raw : null;
+
+export function asAssistantTools(raw: unknown): AssistantTools | null {
+  if (typeof raw !== 'object' || raw == null) return null;
+  const data = (raw as Record<string, unknown>).data;
+  if (typeof data !== 'object' || data == null) return null;
+  const { tools, drafting } = data as Record<string, unknown>;
+  if (!Array.isArray(tools) || typeof drafting !== 'object' || drafting == null) return null;
+  const meter = drafting as Record<string, unknown>;
+  const includedLeft = countOr(meter.includedLeft);
+  const includedTotal = countOr(meter.includedTotal);
+  if (
+    typeof meter.on !== 'boolean' ||
+    includedLeft == null ||
+    includedTotal == null ||
+    typeof meter.creditsPerDraft !== 'number' ||
+    typeof meter.creditsLeft !== 'number'
+  )
+    return null;
+
+  return {
+    tools: tools.flatMap((tool: unknown) =>
+      typeof tool === 'object' &&
+      tool != null &&
+      typeof (tool as { name?: unknown }).name === 'string'
+        ? [(tool as { name: string }).name]
+        : [],
+    ),
+    drafting: {
+      on: meter.on,
+      includedLeft,
+      includedTotal,
+      creditsPerDraft: meter.creditsPerDraft,
+      creditsLeft: meter.creditsLeft,
+      backOn: typeof meter.backOn === 'string' ? meter.backOn : null,
+    },
+  };
+}
+
+export interface AssistantToolRun {
+  sessionId: string;
+  callId: string;
+  name: string;
+  args: Readonly<Record<string, unknown>>;
+}
+
+/** sc-3985's outcomes for a delivered proposal. */
+export type ProposalOutcome = 'accepted' | 'partly_accepted' | 'discarded' | 'stale_refused';
+
+/** Seats the assistant proposed at one table, sent back with the table's stamp from the proposal. */
+export interface AssistantSeatsTable {
+  tableId: string;
+  stamp: string;
+  seats: readonly { guestId: string; seat: number }[];
 }
 
 /** The stream ended without `done`: a dropped connection, never resumed half-way (sc-3988). */

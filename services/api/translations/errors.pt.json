@@ -26,6 +26,7 @@
     "event_host_required": "O evento precisa de pelo menos um anfitrião.",
     "event_call_off_first": "Este evento só pode ser eliminado depois de terminar.",
     "enquiry_has_event": "Este pedido tornou-se um evento, por isso não pode ser eliminado enquanto o evento existir.",
+    "enquiry_not_open": "Este pedido já não está aberto, por isso não foi criado nenhum evento a partir dele.",
     "budget_line_currency_changed": "A moeda do evento mudou desde que este custo foi removido.",
     "budget_has_costs": "Este orçamento já tem custos, por isso nada foi copiado. Um orçamento só pode partir de um anterior enquanto não tiver nenhum.",
     "budget_has_no_costs": "Este orçamento ainda não tem custos, por isso não há nada para guardar como modelo.",

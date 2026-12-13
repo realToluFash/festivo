@@ -46,6 +46,10 @@ final readonly class ProposalChecker
             }
         }
 
+        foreach ($proposal->leftOut as $out) {
+            $leftOut[] = ['part' => $out['part'], 'reason' => $this->translator->trans($out['reason'], $out['parameters'] ?? [], null, $locale)];
+        }
+
         return ['parts' => $kept, 'leftOut' => $leftOut];
     }
 

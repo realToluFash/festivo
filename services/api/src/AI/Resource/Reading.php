@@ -20,6 +20,11 @@ final class Reading
     ) {
     }
 
+    public function rowsLeft(): int
+    {
+        return $this->rowsLeft;
+    }
+
     /** Takes that many rows when they fit in what is left, and answers whether they did; a list that does not fit goes as counts. */
     public function takeRows(int $rows): bool
     {

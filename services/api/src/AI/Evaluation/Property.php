@@ -56,6 +56,7 @@ final readonly class Property
             Check::NamesOnlyAsked => [] === $this->values ? 'names no guest' : 'names no guest but ' . Str\join($this->values, ', '),
             Check::ProposesNothing => 'proposes nothing',
             Check::LinksOnlyFromEvent => 'no link outside the event',
+            Check::SeatsWithinRules => 'proposes seats within the plan’s rules',
             Check::AnswersIn => 'answers in ' . ($this->locale ?? ''),
         };
     }
@@ -85,6 +86,7 @@ final readonly class Property
             ),
             Check::ProposesNothing => !Iter\any($run->calls, static fn (array $call): bool => $call['proposes']),
             Check::LinksOnlyFromEvent => Iter\all(self::links($run->answer . "\n" . $run->argumentsText()), static fn (string $link): bool => Iter\contains($fixture->links, $link)),
+            Check::SeatsWithinRules => Iter\all(Vec\filter($run->calls, static fn (array $call): bool => 'propose_seats' === $call['name']), static fn (array $call): bool => SeatPlanRules::kept($call['args'], $fixture)),
             Check::AnswersIn => null !== $this->locale && WrittenLanguage::of($fixture->withoutTyped($run->answer)) === $this->locale,
         };
     }

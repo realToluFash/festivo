@@ -205,6 +205,33 @@
   font: var(--typeSmall);
 }
 
+.ap-credits {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--spaceMd);
+  padding: var(--spaceMd);
+  border: 1px solid var(--colorAttentionBorder);
+  border-radius: var(--radiusInset);
+  background: var(--colorAttentionTint);
+  font: var(--typeSmallStrong);
+}
+
+.ap-credits > p {
+  margin: 0;
+}
+
+.ap-sent {
+  display: flex;
+  gap: var(--spaceSm);
+  margin: 0;
+}
+
+.ap-sent svg {
+  flex: none;
+  margin-top: 1px;
+}
+
 .ap-talk {
   display: flex;
   flex-direction: column;

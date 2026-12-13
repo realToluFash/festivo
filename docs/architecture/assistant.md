@@ -145,9 +145,10 @@ descriptions stay on each tool's `#[AssistantTool]`, and its contexts on its
 the server resolves for each context with every permission held, and
 `AssistantToolContextsTest` fails when they differ.
 
-| Context     | Prompt file                                           | Sections it sends                          | Model                                                                        | Resources                                                         | Tools       | May propose |
-| ----------- | ----------------------------------------------------- | ------------------------------------------ | ---------------------------------------------------------------------------- | ----------------------------------------------------------------- | ----------- | ----------- |
-| `organiser` | `services/api/src/Enum/AssistantContext/organiser.md` | `today.md`, `language.md`, `looking-at.md` | `claude-haiku-5-5` (medium), falling back to `claude-sonnet-5-5` (low), 20 s | `soirely://events/{eventId}`, `soirely://events/{eventId}/guests` | `get_event` | nothing     |
+| Context     | Prompt file                                           | Sections it sends                          | Model                                                                        | Resources                                                                                                                       | Tools       | May propose     |
+| ----------- | ----------------------------------------------------- | ------------------------------------------ | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | ----------- | --------------- |
+| `organiser` | `services/api/src/Enum/AssistantContext/organiser.md` | `today.md`, `language.md`, `looking-at.md` | `claude-haiku-5-5` (medium), falling back to `claude-sonnet-5-5` (low), 20 s | `soirely://events/{eventId}`, `soirely://events/{eventId}/guests`                                                               | `get_event` | nothing         |
+| `seating`   | `services/api/src/Enum/AssistantContext/seating.md`   | `today.md`, `language.md`, `looking-at.md` | `claude-opus-5-5` (medium), falling back to `claude-sonnet-5-5` (high), 90 s | `soirely://events/{eventId}`, `soirely://events/{eventId}/seating-plan`, `soirely://events/{eventId}/seating-plan/without-seat` | `get_event` | `propose_seats` |
 
 **Models.** Each context names its own model and effort, a fallback on another tier, and a
 timeout per attempt, in `AssistantContext::models()` (sc-3987); no environment variable and no
