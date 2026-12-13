@@ -72,4 +72,16 @@ describe('Who it reached, wired as the demo has it (sc-3966)', () => {
       resend.indexOf("t('eventMessages.who.stillCant'"),
     );
   });
+
+  it('keeps the channel ticks in the check nobody can be told, where the Send check has them, opening on the message’s channels or Email', () => {
+    const none = resend.slice(resend.indexOf('testID="messages.resend.none"'));
+    expect(none).toContain(
+      '<ChannelTicks channels={channels} onChange={setChannels} at="check" />',
+    );
+    expect(none.indexOf('<ChannelTicks')).toBeGreaterThan(
+      none.indexOf("t('eventMessages.who.addFirst')"),
+    );
+    expect(none.indexOf('<ChannelTicks')).toBeLessThan(none.indexOf('<LeftOut'));
+    expect(resend).toContain("ticked.length > 0 ? [...ticked] : ['email']");
+  });
 });

@@ -11,6 +11,7 @@ import { refusedByStop, useStopRefusal } from '../MessagesStop.tsx';
 import { moveScreenReaderFocus } from '../screenReaderFocus.ts';
 import { TextAction } from '../Summary.tsx';
 import { Text, type TextHandle } from '../Text.tsx';
+import { ChannelTicks } from './LetThemKnowBy.tsx';
 import { CheckCard, CheckFrame, LeftOut, SendingLine } from './Thread.tsx';
 
 const STILL_SHOWN = 2;
@@ -104,6 +105,7 @@ export function ResendCard({
         <Text size={14} weight="medium" style={styles.secondary}>
           {t('eventMessages.who.addFirst')}
         </Text>
+        {found !== 'none' && <ChannelTicks channels={channels} onChange={setChannels} at="check" />}
         {found !== 'none' && (
           <LeftOut inProgress={found.leftOutInProgress} held={found.leftOutHeld} />
         )}
