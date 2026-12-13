@@ -42,7 +42,7 @@ final class PlanCatalogueTest extends FunctionalTestCase
     private const string PASSWORD = 'a decent passphrase';
 
     /** The plans version a new subscription is sold on: the one Version20261208210000 published. */
-    private const string IN_FORCE = '2026-12-08 enquiries';
+    private const string IN_FORCE = '2026-12-13 support overrides';
 
     private Catalogue $catalogue;
     private CatalogueKeeper $keeper;
@@ -467,7 +467,7 @@ final class PlanCatalogueTest extends FunctionalTestCase
             INSERT INTO catalogue_versions (id, part, name, terms, note, published_by, published_at, effective_from)
             SELECT gen_random_uuid(), part, 'behind its back', terms, note, published_by, published_at + INTERVAL '1 second', effective_from + INTERVAL '1 second'
             FROM   catalogue_versions
-            WHERE  part = 'plans' AND name = '2026-12-08 enquiries'
+            WHERE  part = 'plans' AND name = '2026-12-13 support overrides'
             SQL);
 
         self::assertSame(self::IN_FORCE, $this->catalogue->inForce()->name, 'read again without the database');
