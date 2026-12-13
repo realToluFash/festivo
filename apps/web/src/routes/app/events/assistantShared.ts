@@ -1,4 +1,4 @@
-import type { Seating, SeatingMove, SeatingPlan } from '@soirely/api-client';
+import type { Schedule, Seating, SeatingMove, SeatingPlan } from '@soirely/api-client';
 import { useSyncExternalStore } from 'react';
 import type { SeatCard } from './seatAssist.ts';
 
@@ -9,14 +9,28 @@ export interface SeatingBridge {
   clear: () => void;
 }
 
-export interface SeatAssistShared {
+/** What Schedule lends the assistant's card: the schedule an Accept or an Undo answered with, shown on the page at once. */
+export interface ScheduleBridge {
+  take: (schedule: Schedule) => void;
+}
+
+/** What an event's area shares with the assistant's panel beside it. */
+export interface AssistantShared {
   card: SeatCard | null;
   plan: SeatingPlan | null;
   bridge: SeatingBridge | null;
+  schedule: Schedule | null;
+  scheduleBridge: ScheduleBridge | null;
 }
 
-const NONE: SeatAssistShared = { card: null, plan: null, bridge: null };
-const shared = new Map<string, SeatAssistShared>();
+const NONE: AssistantShared = {
+  card: null,
+  plan: null,
+  bridge: null,
+  schedule: null,
+  scheduleBridge: null,
+};
+const shared = new Map<string, AssistantShared>();
 const listeners = new Set<() => void>();
 
 function subscribe(listener: () => void): () => void {
@@ -25,9 +39,9 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
-function change(eventId: string, next: Partial<SeatAssistShared>): void {
+function change(eventId: string, next: Partial<AssistantShared>): void {
   const now = shared.get(eventId) ?? NONE;
-  if (Object.entries(next).every(([key, value]) => now[key as keyof SeatAssistShared] === value))
+  if (Object.entries(next).every(([key, value]) => now[key as keyof AssistantShared] === value))
     return;
   shared.set(eventId, { ...now, ...next });
   for (const listener of listeners) listener();
@@ -45,11 +59,19 @@ export function shareBridge(eventId: string, bridge: SeatingBridge | null): void
   change(eventId, { bridge });
 }
 
-export function sharedNow(eventId: string): SeatAssistShared {
+export function shareSchedule(eventId: string, schedule: Schedule | null): void {
+  change(eventId, { schedule });
+}
+
+export function shareScheduleBridge(eventId: string, scheduleBridge: ScheduleBridge | null): void {
+  change(eventId, { scheduleBridge });
+}
+
+export function sharedNow(eventId: string): AssistantShared {
   return shared.get(eventId) ?? NONE;
 }
 
-export function useSeatAssistShared(eventId: string | null | undefined): SeatAssistShared {
+export function useAssistantShared(eventId: string | null | undefined): AssistantShared {
   return useSyncExternalStore(
     subscribe,
     () => (eventId == null ? NONE : sharedNow(eventId)),

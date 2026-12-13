@@ -43,6 +43,7 @@
     "assistant.looked_at.guests": "{count, plural, one {{count, number, ::group-auto} convidado} many {{count, number, ::group-auto} de convidados} other {{count, number, ::group-auto} convidados}}",
     "assistant.looked_at.guests_counted": "apenas totais: {count, plural, one {{count, number, ::group-auto} convidado} many {{count, number, ::group-auto} de convidados} other {{count, number, ::group-auto} convidados}}",
     "assistant.looked_at.message_counts": "as contagens de mensagens",
+    "assistant.looked_at.schedule": "{count, plural, =0 {no schedule items} one {{count, number, ::group-auto} schedule item} other {{count, number, ::group-auto} schedule items}}",
     "assistant.looked_at.seating_numbers": "a sala em números",
     "assistant.looked_at.seating_plan": "o plano de mesas: {count, plural, one {{count, number, ::group-auto} mesa} many {{count, number, ::group-auto} de mesas} other {{count, number, ::group-auto} mesas}}",
     "assistant.looked_at.timeline": "{count, plural, =0 {nenhuma data} one {{count, number, ::group-auto} data} many {{count, number, ::group-auto} de datas} other {{count, number, ::group-auto} datas}}",

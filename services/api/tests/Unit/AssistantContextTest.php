@@ -36,6 +36,7 @@ final class AssistantContextTest extends TestCase
         'organiser' => '6044fc97e165cef42d50cadc612b8a972397cfb669154c70382ca2f535c9a9d3',
         'overview' => 'edb60ed4aa3350cb1617a739570a0d5212a0be46a946ecb325483d1cf93498f7',
         'seating' => 'c12478773ffc808b517366651297ec6d09c2a94bf76052686c27da60e5def17b',
+        'schedule' => 'f1353e44f214fd7fe7362845776374e9fff930a08f10032bb11b52f02d101610',
         'budget' => '28eebafd27148b9b4855dd14a4b54abd3cae42922fb78969f890a7383f70a444',
     ];
 
@@ -59,6 +60,17 @@ final class AssistantContextTest extends TestCase
             AssistantContext::Seating->models(),
         );
         self::assertSame(180, AssistantContext::Seating->worstCaseSeconds());
+    }
+
+    /** sc-3987, "Decided, 21 Oct": Run of show's row, whose worst case is 120 s (sc-3995). */
+    #[Test]
+    public function scheduleRunsOnTheRunOfShowRow(): void
+    {
+        self::assertEquals(
+            ['primary' => ['claude-opus-5-5', Effort::Medium], 'fallback' => ['claude-sonnet-5-5', Effort::High], 'timeoutSeconds' => 60],
+            AssistantContext::Schedule->models(),
+        );
+        self::assertSame(120, AssistantContext::Schedule->worstCaseSeconds());
     }
 
     /** sc-108: sc-3987's table, its Decided 21 Oct; a turn's worst case is a minute. */

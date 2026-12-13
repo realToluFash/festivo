@@ -62,6 +62,7 @@ import { EDGE_SWIPE_WIDTH, headerDrawsBack, stackSwipes } from '../kit/systemBac
 import { type EventPlace, MORE_PLACES } from '../kit/eventNav.ts';
 import { AssistantBeside } from './assistant/AssistantFrame.tsx';
 import { AssistantUnavailableLine } from './assistant/AssistantParts.tsx';
+import { AssistantBar } from './assistant/RunningOrderCard.tsx';
 import { useServerNow } from '../kit/serverNow.ts';
 import {
   chosenHref,
@@ -874,6 +875,7 @@ export function AppFrame({
                   )}
                   {eventTabs && inEvent != null && <TabBar inEvent={inEvent} />}
                   <FrameOverlayHost store={float} />
+                  {inEvent != null && <AssistantBar />}
                 </View>
                 {sideCard && <AssistantBeside />}
               </View>
