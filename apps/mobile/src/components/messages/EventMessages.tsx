@@ -2211,8 +2211,8 @@ export function EventMessages({
         ) : (
           <CountingOn
             message={sent}
-            cancelOut={cancelOut === sent.id}
             missed={missed}
+            cancelOut={cancelOut === sent.id}
             eventId={event.id}
             cancelRef={cancelRef}
             onCancel={() => stopCountdown(null, sent)}
@@ -2484,8 +2484,8 @@ export function EventMessages({
                   {countingDown(one) ? (
                     <CountingOn
                       message={one}
-                      cancelOut={cancelOut === one.id}
                       missed={missed}
+                      cancelOut={cancelOut === one.id}
                       eventId={event.id}
                       cancelRef={cancelRef}
                       onCancel={() => stopCountdown(one, one)}
@@ -2526,8 +2526,8 @@ export function EventMessages({
                 ) : (
                   <CountingOn
                     message={pendingFollow}
-                    cancelOut={cancelOut === pendingFollow.id}
                     missed={missed}
+                    cancelOut={cancelOut === pendingFollow.id}
                     eventId={event.id}
                     cancelRef={cancelRef}
                     onCancel={() => stopCountdown(null, pendingFollow)}
@@ -2645,8 +2645,8 @@ export function EventMessages({
       shown == null ? null : countingDown(shown) ? (
         <CountingOn
           message={shown}
-          cancelOut={cancelOut === shown.id}
           missed={missed}
+          cancelOut={cancelOut === shown.id}
           eventId={event.id}
           cancelRef={cancelRef}
           onCancel={() => stopCountdown(shown, shown)}
