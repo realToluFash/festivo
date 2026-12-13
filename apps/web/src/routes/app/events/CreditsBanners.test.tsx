@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { realtimeTopic } from '@soirely/api-client';
 
 import { __setConfig, config } from '../../../config.ts';
 import { __setSessionState, type Session } from '../../../session.ts';
@@ -272,7 +273,9 @@ describe('The credits warning on Messages (sc-163882)', () => {
         const hub = () =>
           [...StubSource.made]
             .reverse()
-            .find((one) => decodeURIComponent(String(one.url)).includes('events/ev_1/messages'));
+            .find((one) =>
+              decodeURIComponent(String(one.url)).includes(realtimeTopic('EventMessages', 'ev_1')),
+            );
         await waitFor(() => expect(hub()).toBeDefined());
 
         now = [];
