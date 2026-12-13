@@ -10388,6 +10388,7 @@
         "requested": "Reembolso solicitado",
         "awaiting": "Pendiente de aprobación",
         "declined": "Reembolso rechazado",
+        "unmade": "Refund not made",
         "download": "Descargar",
         "downloadName": "Descargar la factura {{number}}"
       },
@@ -10556,7 +10557,15 @@
         "amountLike": "Introduzca un importe como 49,50.",
         "amountMore": "Introduzca un importe superior a 0.",
         "amountLeft": "Introduzca {{remaining}} o menos: es lo que queda sin reembolsar.",
-        "reasonBlank": "Introduzca el motivo."
+        "reasonBlank": "Introduzca el motivo.",
+        "paddleSilent": "Paddle did not answer, so Soirely cannot yet tell whether it refunded {{amount}} of invoice {{number}}.",
+        "paddleSilentUntil": "The payment shows Refund requested until Soirely has checked with Paddle.",
+        "paddleSilentThen": "Then it shows as refunded if Paddle made the refund, or as Refund not made if it did not.",
+        "paddleSilentMeanwhile": "Do not refund this payment in Paddle’s dashboard meanwhile.",
+        "soirelySilent": "Soirely did not answer, so it cannot tell whether the refund was asked.",
+        "soirelySilentApprove": "Soirely did not answer, so it cannot tell whether the refund was approved and asked of Paddle.",
+        "reload": "Reload the page to see where it stands.",
+        "declineApproved": "This refund was already approved, so it was not declined."
       },
       "held": {
         "channel": {

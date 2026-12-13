@@ -12,6 +12,7 @@ import { useTranslation } from 'react-i18next';
 
 import { api } from '../../api.ts';
 import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
+import { Notice, type NoticeKind } from '../../components/Notice.tsx';
 import { Ask, AskAlert, Choices, Dialog, Field } from '../../components/SettingsParts.tsx';
 import { dateLocale } from '../../i18n/index.ts';
 import { money } from '../app/settings/planAndBilling.ts';
@@ -25,13 +26,26 @@ import './supportCredits.css';
 import './supportRefund.css';
 
 type Look =
-  'paid' | 'due' | 'failed' | 'refunded' | 'partly' | 'requested' | 'awaiting' | 'declined';
+  | 'paid'
+  | 'due'
+  | 'failed'
+  | 'refunded'
+  | 'partly'
+  | 'requested'
+  | 'awaiting'
+  | 'declined'
+  | 'unmade';
 
 type How = 'full' | 'part';
 
 type Decision = 'approve' | 'decline' | 'withdraw';
 
 type Deciding = { request: SupportRefundRequest; how: Decision; refused: string | null };
+
+interface Told {
+  kind: NoticeKind;
+  words: string;
+}
 
 interface RefundForm {
   how: How;
@@ -52,6 +66,7 @@ const LOOK_GLYPHS: Readonly<Record<Look, GlyphName | null>> = {
   requested: 'clock',
   awaiting: 'hourglass',
   declined: 'warn',
+  unmade: 'slash',
 };
 
 const CURRENCY_NAMES = ['USD', 'EUR', 'GBP'];
@@ -74,6 +89,8 @@ function lookOf(invoice: SupportInvoice): Look {
       return invoice.refund.status;
     case 'rejected':
       return 'declined';
+    case 'unmade':
+      return 'unmade';
   }
   if (invoice.refunded >= invoice.total.amount) return 'refunded';
 
@@ -82,7 +99,12 @@ function lookOf(invoice: SupportInvoice): Look {
 
 function canRefund(invoice: SupportInvoice): boolean {
   if (invoice.status !== 'paid' && invoice.status !== 'refunded') return false;
-  if (invoice.refund != null && invoice.refund.status !== 'rejected') return false;
+  if (
+    invoice.refund != null &&
+    invoice.refund.status !== 'rejected' &&
+    invoice.refund.status !== 'unmade'
+  )
+    return false;
 
   return leftOf(invoice) > 0;
 }
@@ -158,6 +180,21 @@ function inFlight(error: unknown): boolean {
   return error instanceof ApiError && error.status === 409 && error.problem.refund === 'in_flight';
 }
 
+/** sc-166197: no answer from Soirely, or a 5xx, so whether the refund was kept and asked is not known. */
+function unanswered(error: unknown): boolean {
+  return !(error instanceof ApiError) || error.status >= 500;
+}
+
+/** A Decline refused because the request was approved meanwhile, by this agent's Approve whose answer was lost. */
+function approvedMeanwhile(error: unknown): boolean {
+  return (
+    error instanceof ApiError &&
+    error.status === 409 &&
+    typeof error.problem.refund === 'string' &&
+    ['requested', 'refunded', 'rejected', 'unmade'].includes(error.problem.refund)
+  );
+}
+
 /** sc-147456: Payments and invoices, with Refund… on each paid payment and Awaiting approval above USD 100. */
 export function PaymentsCard({
   organisationId,
@@ -170,11 +207,11 @@ export function PaymentsCard({
   const locale = dateLocale();
   const [acting, setActing] = useState<string | null>(null);
   const [deciding, setDeciding] = useState<Deciding | null>(null);
-  const [told, setTold] = useState<string | null>(null);
+  const [told, setTold] = useState<Told | null>(null);
   const { readAgain } = read;
 
   const done = useCallback(
-    (words: string) => {
+    (words: Told) => {
       setTold(words);
       readAgain();
     },
@@ -242,8 +279,31 @@ function toldOf(
   above: number | null,
   locale: string,
   t: TFunction,
-): string {
+): Told {
   const amount = money(answer.amount, answer.currency, locale);
+  if (answer.unheard)
+    return {
+      kind: 'attention',
+      words: [
+        t(k('paddleSilent'), { amount, number: answer.number }),
+        t(k('paddleSilentUntil')),
+        t(k('paddleSilentThen')),
+        t(k('paddleSilentMeanwhile')),
+      ].join(' '),
+    };
+
+  return { kind: 'done', words: doneWords(answer, how, upTo, above, amount, locale, t) };
+}
+
+function doneWords(
+  answer: SupportRefunded,
+  how: Decision | null,
+  upTo: number | null,
+  above: number | null,
+  amount: string,
+  locale: string,
+  t: TFunction,
+): string {
   switch (answer.status) {
     case 'awaiting':
       if (upTo != null) {
@@ -276,7 +336,7 @@ function Payments({
 }: {
   organisationId: string;
   invoices: SupportInvoices;
-  told: string | null;
+  told: Told | null;
   onRefund: (invoice: SupportInvoice) => void;
   onDecide: (request: SupportRefundRequest, how: Decision) => void;
 }) {
@@ -312,14 +372,7 @@ function Payments({
 
   return (
     <>
-      {told != null && (
-        <div className="sw-notice is-done" role="status">
-          <span className="sw-notice-mark" aria-hidden="true">
-            <Glyph name="tick" size={15} weight={3} />
-          </span>
-          <p className="sw-notice-words">{told}</p>
-        </div>
-      )}
+      {told != null && <Notice kind={told.kind}>{told.words}</Notice>}
       {invoices.awaitingRefunds.length > 0 && (
         <>
           <h3 className="sb-sub">{t(k('awaiting'))}</h3>
@@ -374,7 +427,7 @@ function PaymentRow({
   const shown =
     look === 'partly'
       ? money(invoice.refunded, currency, locale)
-      : (look === 'requested' || look === 'awaiting' || look === 'declined') &&
+      : (look === 'requested' || look === 'awaiting' || look === 'declined' || look === 'unmade') &&
           invoice.refund != null
         ? money(invoice.refund.amount, currency, locale)
         : null;
@@ -506,6 +559,7 @@ function RefundDialog({
   const currency = invoice.total.currency;
   const left = leftOf(invoice);
   const [form, setForm] = useState<RefundForm>(BLANK);
+  const [key, setKey] = useState(() => crypto.randomUUID());
   const [pressed, setPressed] = useState(false);
   const [errors, setErrors] = useState<RefundErrors>({});
   const [refused, setRefused] = useState<string | null>(null);
@@ -521,6 +575,7 @@ function RefundDialog({
 
   const change = (next: RefundForm) => {
     setForm(next);
+    setKey(crypto.randomUUID());
     setRefused(null);
     if (!pressed) return;
     const now = checkRefund(next, invoice, locale, t);
@@ -547,11 +602,16 @@ function RefundDialog({
     }
     setSending(true);
     api
-      .supportRefund(organisationId, invoice.id, {
-        how: form.how,
-        amount: form.how === 'part' ? amountSent(form.amount, invoice, locale) : '',
-        reason: form.reason.trim(),
-      })
+      .supportRefund(
+        organisationId,
+        invoice.id,
+        {
+          how: form.how,
+          amount: form.how === 'part' ? amountSent(form.amount, invoice, locale) : '',
+          reason: form.reason.trim(),
+        },
+        key,
+      )
       .then(onDone, (error: unknown) => {
         setSending(false);
         const paddle = paddleOf(error);
@@ -572,7 +632,11 @@ function RefundDialog({
           setFocusFirst((n) => n + 1);
           return;
         }
-        setRefused(t('support.billing.credits.failed'));
+        setRefused(
+          unanswered(error)
+            ? `${t(k('soirelySilent'))} ${t(k('reload'))}`
+            : t('support.billing.credits.failed'),
+        );
       });
   };
 
@@ -682,7 +746,7 @@ function DecideAsk({
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [pressed, setPressed] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const { request, how, refused } = deciding;
@@ -692,7 +756,7 @@ function DecideAsk({
   const go = () => {
     if (sending) return;
     setPressed(true);
-    setFailed(false);
+    setFailed(null);
     if (needsReason && reason.trim() === '') {
       setError(t(k('reasonBlank')));
       input.current?.focus();
@@ -717,7 +781,15 @@ function DecideAsk({
         input.current?.focus();
         return;
       }
-      setFailed(true);
+      if (how === 'approve' && unanswered(problem)) {
+        setFailed(`${t(k('soirelySilentApprove'))} ${t(k('reload'))}`);
+        return;
+      }
+      if (how === 'decline' && approvedMeanwhile(problem)) {
+        setFailed(`${t(k('declineApproved'))} ${t(k('reload'))}`);
+        return;
+      }
+      setFailed(t('support.billing.credits.failed'));
     });
   };
 
@@ -725,7 +797,7 @@ function DecideAsk({
     how === 'approve'
       ? t(k('approveLine'), { number: request.number })
       : t(k(how === 'decline' ? 'declineLine' : 'withdrawLine'));
-  const refusal = refused ?? (failed ? t('support.billing.credits.failed') : undefined);
+  const refusal = refused ?? failed ?? undefined;
 
   return (
     <Ask

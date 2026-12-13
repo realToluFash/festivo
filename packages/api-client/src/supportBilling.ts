@@ -75,7 +75,7 @@ export interface SupportPaymentRail {
 }
 
 export type SupportRefundStatus =
-  'awaiting' | 'requested' | 'refunded' | 'rejected' | 'declined' | 'withdrawn';
+  'awaiting' | 'requested' | 'refunded' | 'rejected' | 'declined' | 'withdrawn' | 'unmade';
 
 export interface SupportInvoice {
   id: string;
@@ -85,7 +85,7 @@ export interface SupportInvoice {
   status: InvoiceStatus | null;
   /** In the currency's minor unit: what Paddle has refunded of it, by its webhook (sc-147456). */
   refunded: number;
-  /** The refund in flight, or the last one Paddle rejected; null when neither. */
+  /** The refund in flight, or the last one Paddle rejected or never made; null when neither. */
   refund: { id: string; status: SupportRefundStatus; amount: number } | null;
 }
 
@@ -111,6 +111,8 @@ export interface SupportRefunded {
   amount: number;
   currency: string;
   number: string;
+  /** Kept and asked of Paddle, and Paddle's answer lost: it shows Refund requested until Soirely has checked with Paddle (sc-166197). */
+  unheard: boolean;
 }
 
 export interface SupportMeterRow {
@@ -361,6 +363,7 @@ const REFUND_STATUSES: readonly SupportRefundStatus[] = [
   'rejected',
   'declined',
   'withdrawn',
+  'unmade',
 ];
 
 function refundOf(raw: unknown): SupportInvoice['refund'] {
@@ -442,7 +445,14 @@ export function asSupportRefunded(raw: unknown): SupportRefunded {
   if (id == null || status == null || amount == null || currency == null)
     throw shapeError('invoices');
 
-  return { id, status, amount, currency, number: text(body.number) ?? '' };
+  return {
+    id,
+    status,
+    amount,
+    currency,
+    number: text(body.number) ?? '',
+    unheard: body.unheard === true,
+  };
 }
 
 function periodOf(raw: unknown): { start: string; end: string } | null {
