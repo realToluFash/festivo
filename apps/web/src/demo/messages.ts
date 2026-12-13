@@ -2054,6 +2054,22 @@ export const SO_FAR = {
   ],
 };
 
+/** A scheduled message that went (sc-166191): seen by as many as one sent from New is (`outOf`), and one reached guest drawn, delivered at its time. */
+export const SCHED_SEEN = 3;
+
+function schedReached(sched: Sched): readonly Unreached[] {
+  return [
+    person(
+      'ines',
+      'Inês Duarte',
+      'none',
+      [{ mark: 'delivered', word: `${MW.email} · ${MW.delivered}`, why: sched.time }],
+      [],
+      { mark: 'delivered', word: MW.theirPage, why: filled(MW.seen, { time: '09:14' }) },
+    ),
+  ];
+}
+
 export const PARKING_REACHED: readonly Unreached[] = [
   person(
     'ines',
@@ -2223,8 +2239,16 @@ export function isFixedThread(thread: ConvoId): thread is 'parking' | 'invite' |
   return thread === 'parking' || thread === 'invite' || thread === 'receipts';
 }
 
-export function reachedOfThread(thread: ConvoId, inbox?: Pick<Inbox, 'reasons'>): ReachedOf {
+export function reachedOfThread(
+  thread: ConvoId,
+  inbox?: Pick<Inbox, 'reasons' | 'outs' | 'scheds'>,
+): ReachedOf {
   if (thread === 'parking' && inbox?.reasons === true) return 'reasons';
+  if (
+    inbox?.scheds.some((one) => one.id === thread && one.outcome === 'sent') === true &&
+    inbox.outs.every((out) => out.thread !== thread)
+  )
+    return 'sched';
 
   return isFixedThread(thread) ? thread : 'new';
 }
@@ -2606,6 +2630,52 @@ export function whoOf(inbox: Inbox, of: ReachedOf, thread: ConvoId, groups: read
     more: 0,
   };
   const waiting = people.filter((one) => one.kind !== 'inProgress' && one.kind !== 'held');
+  const sched = of === 'sched' ? inbox.scheds.find((one) => one.id === thread) : undefined;
+
+  if (sched != null) {
+    const { reached, of: total } = schedReach(sched, groups, marked.length);
+    const progress = people.filter((one) => one.kind === 'inProgress');
+    const reach: Reach = {
+      reached,
+      of: total,
+      seen: SCHED_SEEN,
+      parts: [
+        { kind: 'reached', count: reached },
+        ...(progress.length > 0 ? [{ kind: 'inProgress' as const, count: progress.length }] : []),
+        ...(waiting.length > 0 ? [{ kind: 'cant' as const, count: waiting.length }] : []),
+      ],
+    };
+    const delivered = reached - marked.length;
+    const drawn = schedReached(sched);
+
+    return {
+      reach,
+      line: [
+        ...(progress.length > 0 ? [many('inProgressCount', progress.length)] : []),
+        ...(waiting.length > 0 ? [many('cantBeToldCount', waiting.length)] : []),
+        filled(MW.seenBy, { count: reach.seen }),
+      ].join(' · '),
+      groups: [
+        {
+          key: 'inProgress',
+          name: MW.legendInProgress,
+          people: progress,
+          count: progress.length,
+          more: 0,
+        },
+        { key: 'cant', name: MW.legendCantBeTold, people: waiting, count: waiting.length, more: 0 },
+        told,
+        {
+          key: 'reached',
+          name: MW.legendReached,
+          people: drawn,
+          count: delivered,
+          more: delivered - drawn.length,
+        },
+      ],
+      waiting,
+    };
+  }
 
   if (of === 'new') {
     const reachedDone = inbox.smsFailed === true ? [...SMS_FAILED, ...SO_FAR.done] : SO_FAR.done;
@@ -2916,7 +2986,7 @@ export interface Answer {
 }
 
 export type ReachedOf =
-  'parking' | 'reasons' | 'invite' | 'receipts' | 'new' | 'stopped' | WhatsAppInviteOf;
+  'parking' | 'reasons' | 'invite' | 'receipts' | 'new' | 'sched' | 'stopped' | WhatsAppInviteOf;
 
 export type Pane =
   | { kind: 'idle' }
@@ -4024,15 +4094,19 @@ export function autoSentTitle(): string {
   return filled(MW.automaticRow, { name: AW.reminders });
 }
 
-function schedReached(sched: Sched, groups: readonly Group[]): number {
-  return (countOf(sched.to, groups) ?? 0) - figuresOf(sched.to, sched.ticks).cantTell;
+/** A scheduled message that went, counted as its check counted it, less whoever Who it reached marked as told (sc-166191). */
+export function schedReach(
+  sched: Sched,
+  groups: readonly Group[],
+  told = 0,
+): { reached: number; of: number; missed: number } {
+  const of = countOf(sched.to, groups) ?? 0;
+  const missed = Math.max(0, figuresOf(sched.to, sched.ticks).cantTell - told);
+
+  return { reached: of - missed, of, missed };
 }
 
-function missedBy(sched: Sched): number {
-  return figuresOf(sched.to, sched.ticks).cantTell;
-}
-
-function schedRow(sched: Sched, groups: readonly Group[]): Row {
+function schedRow(sched: Sched, groups: readonly Group[], told = 0): Row {
   if (sched.stopped === true)
     return manyRow(
       sched.id,
@@ -4049,7 +4123,9 @@ function schedRow(sched: Sched, groups: readonly Group[]): Row {
       sched.cancelledAt,
       { kind: 'ended', word: MW.cancelledTag },
     );
-  if (sched.outcome === 'sent')
+  if (sched.outcome === 'sent') {
+    const reach = schedReach(sched, groups, told);
+
     return manyRow(
       sched.id,
       outTitle(sched),
@@ -4057,16 +4133,14 @@ function schedRow(sched: Sched, groups: readonly Group[]): Row {
         sched.to,
         groups,
         channelsOf(sched.ticks).map(channelWord),
-        filled(MW.reached, {
-          count: schedReached(sched, groups),
-          total: countOf(sched.to, groups) ?? 0,
-        }),
+        filled(MW.reached, { count: reach.reached, total: reach.of }),
       ),
       sched.time,
-      missedBy(sched) > 0
-        ? { kind: 'waiting', word: filled(MW.notReached, { count: missedBy(sched) }) }
+      reach.missed > 0
+        ? { kind: 'waiting', word: filled(MW.notReached, { count: reach.missed }) }
         : null,
     );
+  }
   if (sched.outcome === 'tooLate')
     return manyRow(
       sched.id,
@@ -4093,7 +4167,7 @@ export function rowOf(inbox: Inbox, id: ConvoId, groups: readonly Group[]): Row 
   const last = outsIn(inbox, id).at(-1);
   const sched = inbox.scheds.find((one) => one.id === id);
 
-  if (sched != null && last == null) return schedRow(sched, groups);
+  if (sched != null && last == null) return schedRow(sched, groups, inbox.marked[id]?.length ?? 0);
 
   const own = ownRow(inbox, id, groups);
 
@@ -4258,7 +4332,10 @@ export function sectionsOf(inbox: Inbox, groups: readonly Group[]): Sections {
   );
   const ended = scheds
     .filter((one) => one.cancelledAt != null || one.outcome != null)
-    .map((one) => ({ row: schedRow(one, groups), at: stampOf(NW.today, one.time) }));
+    .map((one) => ({
+      row: schedRow(one, groups, inbox.marked[one.id]?.length ?? 0),
+      at: stampOf(NW.today, one.time),
+    }));
 
   const arrived = inbox.arrived;
   const waiting = [
