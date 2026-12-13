@@ -1,0 +1,105 @@
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { RouterProvider, createMemoryRouter } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { __setConfig, config } from '../config.ts';
+import { routes } from '../routes/index.tsx';
+
+const tested = config();
+
+async function guest(state: string) {
+  render(
+    <RouterProvider
+      router={createMemoryRouter(routes, { initialEntries: [`/demo/guest?state=${state}`] })}
+    />,
+  );
+  await screen.findByRole('banner', undefined, { timeout: 15000 });
+}
+
+const step = () => screen.getByRole('heading', { name: 'Who’s coming?' }).closest('section')!;
+const button = (name: string | RegExp) => screen.getByRole('button', { name });
+
+let fetching: ReturnType<typeof vi.spyOn>;
+
+beforeEach(() => {
+  __setConfig({ ...tested, environment: 'development' });
+  Element.prototype.scrollIntoView = vi.fn();
+  fetching = vi.spyOn(globalThis, 'fetch');
+});
+
+afterEach(() => {
+  expect(fetching).not.toHaveBeenCalled();
+  fetching.mockRestore();
+  __setConfig(tested);
+  vi.useRealTimers();
+});
+
+describe('Who’s coming? for a household (sc-5223)', { timeout: 20000 }, () => {
+  it('asks it first, with a toggle on every row, the named guest’s included', async () => {
+    await guest('household');
+
+    expect(screen.queryByRole('heading', { name: 'Your answer' })).toBeNull();
+    expect(within(step()).getByText('Invitation holder')).toBeDefined();
+    expect(within(step()).queryByText('That’s you')).toBeNull();
+    expect(within(step()).queryByText('Named on your invitation', { exact: true })).not.toBeNull();
+    expect(button('Your guest 4 is coming').getAttribute('aria-pressed')).toBe('true');
+    expect(within(step()).getByText('4 of 4 coming')).toBeDefined();
+
+    const own = button('Maria Fernanda Albuquerque Santos is coming');
+    fireEvent.click(own);
+    expect(own.getAttribute('aria-pressed')).toBe('false');
+    expect(within(step()).getByText('3 of 4 coming')).toBeDefined();
+  });
+
+  it('takes the Chief case through the kitchen step to Check and send', async () => {
+    await guest('householdCheckChief');
+
+    const check = screen.getByRole('heading', { name: 'Check and send' }).closest('section')!;
+    expect(
+      within(check).getByText(
+        'Coming: Ifeoma Okonkwo-Williams, Kamsi Okonkwo-Williams, and Your guest 4',
+      ),
+    ).toBeDefined();
+    expect(within(check).getByText('Not coming: Maria Fernanda Albuquerque Santos')).toBeDefined();
+  });
+
+  it('skips the kitchen with nobody coming, and sends Not coming', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await guest('householdNobody');
+
+    fireEvent.click(button('Continue'));
+    expect(screen.getByText('Nobody from your household is coming')).toBeDefined();
+    expect(screen.getByText('Your reply will be Not coming.')).toBeDefined();
+    fireEvent.click(button('Send my answer'));
+    await act(() => vi.advanceTimersByTimeAsync(3000));
+    expect(screen.getByRole('heading', { name: /We’ll miss you/ })).toBeDefined();
+  });
+
+  it('sends Not sure yet at once', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await guest('household');
+
+    fireEvent.click(button('I’m not sure yet'));
+    await act(() => vi.advanceTimersByTimeAsync(3000));
+    expect(screen.queryByRole('heading', { name: 'Who’s coming?' })).toBeNull();
+  });
+
+  it('reopens the saved toggles from Change my answer', async () => {
+    await guest('householdReturning');
+
+    expect(screen.getByText('Not coming: Maria Fernanda Albuquerque Santos')).toBeDefined();
+    fireEvent.click(button('Change my answer'));
+    expect(button('Maria Fernanda Albuquerque Santos is coming').getAttribute('aria-pressed')).toBe(
+      'false',
+    );
+    expect(within(step()).getByText('3 of 4 coming')).toBeDefined();
+  });
+
+  it('offers Reload the invitation after the 422, and no Send my answer', async () => {
+    await guest('householdRefused');
+
+    expect(screen.queryByRole('button', { name: 'Send my answer' })).toBeNull();
+    fireEvent.click(button('Reload the invitation'));
+    expect(screen.getByRole('heading', { name: 'Who’s coming?' })).toBeDefined();
+  });
+});

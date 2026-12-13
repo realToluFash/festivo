@@ -15,6 +15,7 @@ import type { GuestNote } from './arrivalNote.ts';
 import { guestNoteStarts, isGuestNoteState } from './guestNote.ts';
 import { type ChangeLine, guestChangeStarts, isGuestChangeState } from './guestChange.ts';
 import { NO_PLACES, type Party, guestPartyStarts, isGuestPartyState } from './guestCompanions.ts';
+import { guestHouseholdStarts, isGuestHouseholdState } from './guestHousehold.ts';
 import {
   type Day,
   type WhereShown,
@@ -837,6 +838,7 @@ function startsOf(
   if (isGuestLinkState(value)) return guestLinkStarts(value);
   if (isGuestChangeState(value)) return guestChangeStarts(value);
   if (isGuestPartyState(value)) return guestPartyStarts(value);
+  if (isGuestHouseholdState(value)) return guestHouseholdStarts(value);
   if (isGuestDayState(value)) return guestDayStarts(value);
   if (isGuestProgrammeState(value)) return guestProgrammeStarts(value);
   const table = guestTableStateOf(value);

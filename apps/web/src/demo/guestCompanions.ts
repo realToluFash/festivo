@@ -19,6 +19,10 @@ export interface Party {
   tried: boolean;
   renaming: string | null;
   draft: string;
+  /** sc-5223: the host invited this guest as a household, so the named guest has a toggle of their own. */
+  household: boolean;
+  /** The named guest's own toggle, read only for a household. */
+  own: boolean;
 }
 
 export const NO_PLACES: Party = {
@@ -27,6 +31,8 @@ export const NO_PLACES: Party = {
   tried: false,
   renaming: null,
   draft: '',
+  household: false,
+  own: true,
 };
 
 const CHIDI: Companion = {
@@ -61,8 +67,10 @@ export function hasStep(party: Party): boolean {
   return party.places > 0;
 }
 
-/** 0 for "Your guest" (one place in all), else the place's position, named first; fixed for the visit, so naming or declining one renumbers none of the others. */
+/** 0 for "Your guest" (one place in all), else the place's position, named first; fixed for the visit, so naming or declining one renumbers none of the others. A household counts the named guest as its first (sc-5223). */
 export function placeOf(party: Party, one: Companion): number {
+  if (party.household) return party.people.indexOf(one) + 2;
+
   return party.places === 1 ? 0 : party.people.indexOf(one) + 1;
 }
 
