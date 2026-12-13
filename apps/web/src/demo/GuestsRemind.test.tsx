@@ -130,8 +130,9 @@ describe('Send reminder from the bar (sc-3981)', () => {
       const router = await at(`/demo/guests/many?state=${state}&locale=fr`);
 
       if (state === 'some') {
-        await screen.findByRole('region', { name: 'Selected guests' }, WAIT);
-        fireEvent.click(within(bar()).getByRole('button', { name: 'Send reminder' }));
+        const frenchBar = await screen.findByRole('region', { name: 'Invités sélectionnés' }, WAIT);
+
+        fireEvent.click(within(frenchBar).getByRole('button', { name: 'Envoyer un rappel' }));
       }
       await waitFor(() => expect(router.state.location.pathname).toBe(MESSAGES), WAIT);
 
