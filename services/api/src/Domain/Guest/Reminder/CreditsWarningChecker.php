@@ -27,7 +27,6 @@ use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
-use Psl\Dict;
 use Psl\Iter;
 use Psl\Json;
 use Psl\Str;
@@ -36,7 +35,12 @@ use Psl\Vec;
 use Psr\Clock\ClockInterface;
 use Symfony\Component\Uid\Uuid;
 
-/** Warns 48 hours ahead of an automatic send the free credits cannot cover with every send due before it, once per send, and clears it once covered, gone or texting nobody (sc-163882). */
+/**
+ * Warns 48 hours ahead of an automatic send the free credits cannot cover with every send due before it, once per send, and clears it once covered, gone or texting nobody (sc-163882).
+ *
+ * @phpstan-type Warning array{id: string, event_id: string, message: string, sends: non-empty-list<string>, sends_at: string, credits: int, cleared_at: ?string}
+ * @phpstan-type Send array{event: Event, row: string, rules: non-empty-list<string>, at: DateTimeImmutable, credits: int}
+ */
 final readonly class CreditsWarningChecker
 {
     public const string AHEAD = 'PT48H';
@@ -68,7 +72,7 @@ final readonly class CreditsWarningChecker
                 UNION
                 SELECT organisation_id FROM credits_warnings WHERE cleared_at IS NULL
                 SQL,
-            ['live' => EventStatus::Live->value, 'now' => $this->clock->now()->setTimezone(new DateTimeZone('UTC'))->format(self::DATETIME)],
+            ['live' => EventStatus::Live->value, 'now' => self::utc($this->clock->now())],
         ));
     }
 
@@ -78,57 +82,59 @@ final readonly class CreditsWarningChecker
         $until = $now->add(new DateInterval(self::AHEAD));
         $free = $this->free($organisationId);
         $standing = $this->standing($organisationId);
-        $seen = [];
+        $sends = Vec\filter($this->sends($organisationId, $now), static fn (array $send): bool => $send['credits'] > 0);
+        $matched = self::matching($standing, $sends);
+        $kept = [];
+        $updates = [];
+        $raises = [];
         $taken = 0;
 
-        foreach ($this->sends($organisationId, $now) as $send) {
+        foreach ($sends as $i => $send) {
             $taken += $send['credits'];
-            $key = self::matching($standing, $send['event']->getId()->toRfc4122(), $send['row'], $send['rules']);
-            $short = $send['credits'] > 0 && $free < $taken;
-            $warning = $standing[$key] ?? null;
-
-            if (0 === $send['credits']) {
-                continue;
-            }
-
-            $seen[$key] = true;
+            $short = $free < $taken;
+            $warning = $matched[$i] ?? null;
 
             if (null === $warning) {
                 if ($short && $send['at'] <= $until) {
-                    $this->raise($send['event'], $send['row'], $send['rules'][0], $send['at'], $send['credits'], $now);
+                    $raises[] = $send;
                 }
 
                 continue;
             }
 
-            if (null !== $warning['cleared_at']) {
+            if (null !== $warning['cleared_at'] || !$short) {
                 continue;
             }
 
-            if (!$short) {
-                $this->clear($warning, $now);
+            $kept[$warning['id']] = true;
 
-                continue;
-            }
-
-            if ($warning['sends_at'] !== $send['at']->setTimezone(new DateTimeZone('UTC'))->format(self::DATETIME) || $warning['credits'] !== $send['credits']) {
-                $this->update($warning, $send['at'], $send['credits']);
+            if ($warning['sends_at'] !== self::utc($send['at']) || $warning['credits'] !== $send['credits'] || Json\encode($warning['sends']) !== Json\encode($send['rules'])) {
+                $updates[] = [$warning, $send];
             }
         }
 
-        foreach ($standing as $key => $warning) {
-            if (null === $warning['cleared_at'] && !isset($seen[$key])) {
+        // Clearing first frees the send's time for a warning moving onto it.
+        foreach ($standing as $warning) {
+            if (null === $warning['cleared_at'] && !isset($kept[$warning['id']])) {
                 $this->clear($warning, $now);
             }
+        }
+
+        foreach ($updates as [$warning, $send]) {
+            $this->update($warning, $send['at'], $send['credits'], Json\encode($send['rules']));
+        }
+
+        foreach ($raises as $send) {
+            $this->raise($send['event'], $send['row'], Json\encode($send['rules']), $send['at'], $send['credits'], $now);
         }
     }
 
-    /** @return list<array{event: Event, row: string, rules: non-empty-list<string>, at: DateTimeImmutable, credits: int}> in the order they go */
+    /** @return list<Send> in the order they go */
     private function sends(Uuid $organisationId, DateTimeImmutable $now): array
     {
         $ids = Type\vec(Type\string())->coerce($this->connection->fetchFirstColumn(
             'SELECT id FROM events WHERE organisation_id = :organisation AND status = :live AND deleted_at IS NULL AND starts_at_utc > :now',
-            ['organisation' => $organisationId->toRfc4122(), 'live' => EventStatus::Live->value, 'now' => $now->setTimezone(new DateTimeZone('UTC'))->format(self::DATETIME)],
+            ['organisation' => $organisationId->toRfc4122(), 'live' => EventStatus::Live->value, 'now' => self::utc($now)],
         ));
         $sends = [];
 
@@ -174,34 +180,38 @@ final readonly class CreditsWarningChecker
         return $row['credit_balance'] - $row['credits_held'];
     }
 
-    /** @return array<string, array{id: string, event_id: string, sends_at: string, credits: int, cleared_at: ?string}> */
+    /** @return list<Warning> a warning cleared once its send had gone is spent, so it is left out: a later send under the same rule is a new one */
     private function standing(Uuid $organisationId): array
     {
         $rows = $this->connection->fetchAllAssociative(
-            'SELECT id, event_id, message, send, sends_at, credits, cleared_at FROM credits_warnings WHERE organisation_id = :organisation',
+            <<<'SQL'
+                SELECT id, event_id, message, sends, sends_at, credits, cleared_at FROM credits_warnings
+                WHERE organisation_id = :organisation AND (cleared_at IS NULL OR cleared_at < sends_at)
+                ORDER BY cleared_at IS NOT NULL, sends_at
+                SQL,
             ['organisation' => $organisationId->toRfc4122()],
         );
 
-        return Dict\from_entries(Vec\map($rows, static function (array $row): array {
+        return Vec\map($rows, static function (array $row): array {
             $row = Type\shape([
                 'id' => Type\string(),
                 'event_id' => Type\string(),
                 'message' => Type\string(),
-                'send' => Type\string(),
+                'sends' => Type\string(),
                 'sends_at' => Type\string(),
                 'credits' => Type\int(),
                 'cleared_at' => Type\nullable(Type\string()),
             ])->coerce($row);
 
-            return [self::key($row['event_id'], $row['message'], $row['send']), Dict\select_keys($row, ['id', 'event_id', 'sends_at', 'credits', 'cleared_at'])];
-        }));
+            return [...$row, 'sends' => Json\typed($row['sends'], Type\non_empty_vec(Type\string()))];
+        });
     }
 
-    private function raise(Event $event, string $message, string $send, DateTimeImmutable $at, int $credits, DateTimeImmutable $now): void
+    private function raise(Event $event, string $message, string $rules, DateTimeImmutable $at, int $credits, DateTimeImmutable $now): void
     {
         $id = Uuid::v7();
         $organisationId = $event->getOrganisation()->getId();
-        $raised = $this->connection->transactional(fn (): bool => $this->raiseIn($id, $event, $message, $send, $at, $credits, $now));
+        $raised = $this->connection->transactional(fn (): bool => $this->raiseIn($id, $event, $message, $rules, $at, $credits, $now));
 
         if ($raised) {
             $this->realtimePublisher->publish(RealtimeTopic::EventMessages, $event->getId()->toRfc4122(), []);
@@ -209,24 +219,24 @@ final readonly class CreditsWarningChecker
     }
 
     /** The row and the notices it causes commit together, so a failure between them leaves no warning that tells nobody. */
-    private function raiseIn(Uuid $id, Event $event, string $message, string $send, DateTimeImmutable $at, int $credits, DateTimeImmutable $now): bool
+    private function raiseIn(Uuid $id, Event $event, string $message, string $rules, DateTimeImmutable $at, int $credits, DateTimeImmutable $now): bool
     {
         $organisationId = $event->getOrganisation()->getId();
         $raised = $this->connection->executeStatement(
             <<<'SQL'
-                INSERT INTO credits_warnings (id, organisation_id, event_id, message, send, sends_at, credits, raised_at)
-                VALUES (:id, :organisation, :event, :row, :send, :sends_at, :credits, :now)
-                ON CONFLICT (event_id, message, send) DO NOTHING
+                INSERT INTO credits_warnings (id, organisation_id, event_id, message, sends, sends_at, credits, raised_at)
+                VALUES (:id, :organisation, :event, :row, :sends, :sends_at, :credits, :now)
+                ON CONFLICT (event_id, message, sends_at) WHERE cleared_at IS NULL DO NOTHING
                 SQL,
             [
                 'id' => $id->toRfc4122(),
                 'organisation' => $organisationId->toRfc4122(),
                 'event' => $event->getId()->toRfc4122(),
                 'row' => $message,
-                'send' => $send,
-                'sends_at' => $at->setTimezone(new DateTimeZone('UTC'))->format(self::DATETIME),
+                'sends' => $rules,
+                'sends_at' => self::utc($at),
                 'credits' => $credits,
-                'now' => $now->setTimezone(new DateTimeZone('UTC'))->format(self::DATETIME),
+                'now' => self::utc($now),
             ],
         );
 
@@ -262,7 +272,7 @@ final readonly class CreditsWarningChecker
         return true;
     }
 
-    /** @param array{id: string, event_id: string, sends_at: string, credits: int, cleared_at: ?string} $warning */
+    /** @param Warning $warning */
     private function clear(array $warning, DateTimeImmutable $now): void
     {
         $removed = $this->connection->transactional(fn (): array => $this->clearIn($warning['id'], $now));
@@ -283,7 +293,7 @@ final readonly class CreditsWarningChecker
     {
         $this->connection->executeStatement(
             'UPDATE credits_warnings SET cleared_at = :now WHERE id = :id AND cleared_at IS NULL',
-            ['now' => $now->setTimezone(new DateTimeZone('UTC'))->format(self::DATETIME), 'id' => $warningId],
+            ['now' => self::utc($now), 'id' => $warningId],
         );
 
         foreach ([CreditsWarningNotice::BILLING, CreditsWarningNotice::MADE_LIVE] as $reader) {
@@ -302,11 +312,11 @@ final readonly class CreditsWarningChecker
         return Vec\map($removed, static fn (array $row): array => Type\shape(['id' => Type\string(), 'user_id' => Type\string()])->coerce($row));
     }
 
-    /** @param array{id: string, event_id: string, sends_at: string, credits: int, cleared_at: ?string} $warning */
-    private function update(array $warning, DateTimeImmutable $at, int $credits): void
+    /** @param Warning $warning */
+    private function update(array $warning, DateTimeImmutable $at, int $credits, string $rules): void
     {
-        $rewritten = $this->connection->transactional(function () use ($warning, $at, $credits): array {
-            $this->connection->update('credits_warnings', ['sends_at' => $at->setTimezone(new DateTimeZone('UTC'))->format(self::DATETIME), 'credits' => $credits], ['id' => $warning['id']]);
+        $rewritten = $this->connection->transactional(function () use ($warning, $at, $credits, $rules): array {
+            $this->connection->update('credits_warnings', ['sends_at' => self::utc($at), 'credits' => $credits, 'sends' => $rules], ['id' => $warning['id']]);
             $row = $this->entityManager->find(CreditsWarning::class, Uuid::fromString($warning['id']));
 
             if (null === $row) {
@@ -358,23 +368,49 @@ final readonly class CreditsWarningChecker
     }
 
     /**
-     * A day planned by several rules is one send, so its warning is the one standing under any of them, still standing before cleared; with none, its first rule's (sc-163882).
+     * A warning is a send's while they share a rule, the send still on the warned day first (sc-163882).
      *
-     * @param array<string, array{cleared_at: ?string, ...}> $standing
-     * @param non-empty-list<string> $rules
+     * @param list<Warning>    $standing
+     * @param array<int, Send> $sends
+     *
+     * @return array<int, Warning> by the send's index
      */
-    private static function matching(array $standing, string $eventId, string $message, array $rules): string
+    private static function matching(array $standing, array $sends): array
     {
-        $keys = Vec\map($rules, static fn (string $rule): string => self::key($eventId, $message, $rule));
+        $matched = [];
+        $taken = [];
 
-        return Iter\search($keys, static fn (string $key): bool => isset($standing[$key]) && null === $standing[$key]['cleared_at'])
-            ?? Iter\search($keys, static fn (string $key): bool => isset($standing[$key]))
-            ?? $keys[0];
+        foreach ([true, false] as $sameDay) {
+            foreach ($sends as $i => $send) {
+                if (isset($matched[$i])) {
+                    continue;
+                }
+
+                foreach ($standing as $j => $warning) {
+                    if (
+                        isset($taken[$j])
+                        || $warning['event_id'] !== $send['event']->getId()->toRfc4122()
+                        || $warning['message'] !== $send['row']
+                        || ($sameDay && $warning['sends_at'] !== self::utc($send['at']))
+                        || [] === Vec\filter($warning['sends'], static fn (string $rule): bool => Iter\contains($send['rules'], $rule))
+                    ) {
+                        continue;
+                    }
+
+                    $matched[$i] = $warning;
+                    $taken[$j] = true;
+
+                    break;
+                }
+            }
+        }
+
+        return $matched;
     }
 
-    private static function key(string $eventId, string $message, string $send): string
+    private static function utc(DateTimeImmutable $at): string
     {
-        return Str\join([$eventId, $message, $send], '|');
+        return $at->setTimezone(new DateTimeZone('UTC'))->format(self::DATETIME);
     }
 
     private static function noticeKey(string $warningId, string $reader): string

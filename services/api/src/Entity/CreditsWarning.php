@@ -12,7 +12,7 @@ use Symfony\Component\Uid\Uuid;
 /** One scheduled automatic send the organisation's free credits could not cover, warned about once (sc-163882). Written by `CreditsWarningChecker` alone. */
 #[ORM\Entity(readOnly: true)]
 #[ORM\Table(name: 'credits_warnings')]
-#[ORM\UniqueConstraint(name: 'uniq_credits_warning_send', columns: ['event_id', 'message', 'send'])]
+#[ORM\UniqueConstraint(name: 'uniq_credits_warning_send', columns: ['event_id', 'message', 'sends_at'], options: ['where' => '(cleared_at IS NULL)'])]
 #[ORM\Index(name: 'idx_credits_warning_organisation', columns: ['organisation_id'])]
 #[ORM\Index(name: 'idx_credits_warning_event', columns: ['event_id'])]
 #[ORM\Index(name: 'idx_credits_warning_open', columns: ['organisation_id'], options: ['where' => '(cleared_at IS NULL)'])]
@@ -34,9 +34,13 @@ class CreditsWarning
     #[ORM\Column(type: Types::STRING, length: 20)]
     private string $message;
 
-    /** Which of the message's sends, kept when the send moves to another time. */
-    #[ORM\Column(type: Types::STRING, length: 60)]
-    private string $send;
+    /**
+     * Every rule planning the send's day, so a moved date or a rule leaving the day keeps it.
+     *
+     * @var non-empty-list<string>
+     */
+    #[ORM\Column(type: Types::JSON, options: ['jsonb' => true])]
+    private array $sends;
 
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE)]
     private DateTimeImmutable $sendsAt;
@@ -50,13 +54,14 @@ class CreditsWarning
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $clearedAt = null;
 
-    public function __construct(Uuid $id, Organisation $organisation, Event $event, string $message, string $send, DateTimeImmutable $sendsAt, int $credits, DateTimeImmutable $raisedAt)
+    /** @param non-empty-list<string> $sends */
+    public function __construct(Uuid $id, Organisation $organisation, Event $event, string $message, array $sends, DateTimeImmutable $sendsAt, int $credits, DateTimeImmutable $raisedAt)
     {
         $this->id = $id;
         $this->organisation = $organisation;
         $this->event = $event;
         $this->message = $message;
-        $this->send = $send;
+        $this->sends = $sends;
         $this->sendsAt = $sendsAt;
         $this->credits = $credits;
         $this->raisedAt = $raisedAt;
@@ -80,11 +85,6 @@ class CreditsWarning
     public function getAutomaticMessage(): string
     {
         return $this->message;
-    }
-
-    public function getSend(): string
-    {
-        return $this->send;
     }
 
     public function getSendsAt(): DateTimeImmutable

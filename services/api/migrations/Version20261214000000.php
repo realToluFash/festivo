@@ -22,7 +22,7 @@ final class Version20261214000000 extends AbstractMigration
                 organisation_id  UUID NOT NULL,
                 event_id         UUID NOT NULL,
                 message          VARCHAR(20) NOT NULL,
-                send             VARCHAR(60) NOT NULL,
+                sends            JSONB NOT NULL,
                 sends_at         TIMESTAMP(0) WITHOUT TIME ZONE NOT NULL,
                 credits          INT NOT NULL,
                 raised_at        TIMESTAMP(0) WITHOUT TIME ZONE NOT NULL,
@@ -30,7 +30,7 @@ final class Version20261214000000 extends AbstractMigration
                 PRIMARY KEY (id)
             )
             SQL);
-        $this->addSql('CREATE UNIQUE INDEX uniq_credits_warning_send ON credits_warnings (event_id, message, send)');
+        $this->addSql('CREATE UNIQUE INDEX uniq_credits_warning_send ON credits_warnings (event_id, message, sends_at) WHERE cleared_at IS NULL');
         $this->addSql('CREATE INDEX idx_credits_warning_organisation ON credits_warnings (organisation_id)');
         $this->addSql('CREATE INDEX idx_credits_warning_event ON credits_warnings (event_id)');
         $this->addSql('CREATE INDEX idx_credits_warning_open ON credits_warnings (organisation_id) WHERE cleared_at IS NULL');

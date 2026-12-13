@@ -269,6 +269,78 @@ final class CreditsWarningTest extends ApiTestCase
     }
 
     #[Test]
+    public function theFirstOfTwoCoursesStoppingAskingKeepsTheirSendsWarning(): void
+    {
+        self::mockTime(new DateTimeImmutable('2026-12-02T09:00:00Z'));
+        $event = $this->live('2026-12-01');
+        $starter = $this->choosing($event, '2026-12-13');
+        $this->choosing($event, '2026-12-13', 'Main');
+        [$guest] = $this->guests($event, 1);
+        $this->coming($guest);
+        $this->setCredits(0);
+        $this->checkAt('2026-12-04T11:00:00Z');
+        $id = $this->warnings($event)[0]['id'] ?? self::fail('not warned');
+
+        $this->as('DELETE', '/api/events/' . $event . '/menu/courses/' . $starter);
+        self::assertLessThan(300, $this->statusCode(), Json\encode($this->last()));
+        self::em()->clear();
+        $this->checkAt('2026-12-04T11:05:00Z');
+
+        $warnings = $this->warnings($event);
+        self::assertSame([$id], Vec\map($warnings, static fn (array $warning): mixed => $warning['id']), 'the 6 Dec send still goes for Main');
+        self::assertSame('2026-12-06T10:00:00+00:00', $warnings[0]['sendsAt']);
+        self::assertSame([], $this->emails());
+        self::assertSame(1, $this->bellItems());
+    }
+
+    #[Test]
+    public function theFirstOfTwoCoursesMovingADayLaterLeavesTheWarningOnTheSendThatStayed(): void
+    {
+        self::mockTime(new DateTimeImmutable('2026-12-02T09:00:00Z'));
+        $event = $this->live('2026-12-01');
+        $starter = $this->choosing($event, '2026-12-13');
+        $this->choosing($event, '2026-12-13', 'Main');
+        [$guest] = $this->guests($event, 1);
+        $this->coming($guest);
+        $this->setCredits(0);
+        $this->checkAt('2026-12-04T11:00:00Z');
+        $id = $this->warnings($event)[0]['id'] ?? self::fail('not warned');
+
+        $this->chooseBy($event, $starter, '2026-12-14');
+        $this->checkAt('2026-12-04T11:05:00Z');
+
+        $warnings = $this->warnings($event);
+        self::assertSame($id, $warnings[0]['id'] ?? null, 'the 6 Dec send still goes for Main, and keeps its warning');
+        self::assertSame('2026-12-06T10:00:00+00:00', $warnings[0]['sendsAt']);
+        self::assertCount(1, $warnings, "Starter's 7 Dec send is more than 48 hours away");
+        self::assertSame([], $this->emails());
+        self::assertSame(1, $this->bellItems());
+    }
+
+    #[Test]
+    public function aReplyByExtendedAfterAWarnedSendHasGoneWarnsTheNewSend(): void
+    {
+        $event = $this->live('2026-12-12');
+        $this->guests($event, 1);
+        $this->setCredits(0);
+        $this->checkAt('2026-12-04T09:00:00Z');
+        $id = $this->warnings($event)[0]['id'] ?? self::fail('not warned');
+
+        $this->checkAt('2026-12-05T10:30:00Z');
+        self::assertSame([], $this->warnings($event), 'the 5 Dec send has gone');
+
+        self::connection()->executeStatement('UPDATE events SET reply_by = :replyBy WHERE id = :id', ['replyBy' => '2026-12-20', 'id' => $event]);
+        self::em()->clear();
+        $this->checkAt('2026-12-11T11:00:00Z');
+
+        $warnings = $this->warnings($event);
+        self::assertCount(1, $warnings, 'the 13 Dec send is a new send');
+        self::assertNotSame($id, $warnings[0]['id']);
+        self::assertSame('2026-12-13T10:00:00+00:00', $warnings[0]['sendsAt']);
+        self::assertCount(1, $this->emails());
+    }
+
+    #[Test]
     public function aSendScheduledWithin48HoursIsCheckedWhenItIsScheduled(): void
     {
         self::mockTime(new DateTimeImmutable('2026-12-04T09:00:00Z'));
@@ -517,9 +589,9 @@ final class CreditsWarningTest extends ApiTestCase
     }
 
     /** @return string the id of a course whose guests choose, its picks closing on the day given */
-    private function choosing(string $eventId, string $chooseBy): string
+    private function choosing(string $eventId, string $chooseBy, string $name = 'Starter'): string
     {
-        $course = $this->as('POST', '/api/events/' . $eventId . '/menu/courses', ['name' => 'Starter', 'servedAt' => null]);
+        $course = $this->as('POST', '/api/events/' . $eventId . '/menu/courses', ['name' => $name, 'servedAt' => null]);
         self::assertSame(201, $this->statusCode(), Json\encode($course));
         $id = Type\string()->coerce($course['courseId'] ?? null);
 
@@ -536,7 +608,8 @@ final class CreditsWarningTest extends ApiTestCase
     private function chooseBy(string $eventId, string $courseId, string $day): void
     {
         $dish = Type\string()->coerce(self::connection()->fetchOne('SELECT id FROM menu_dishes WHERE course_id = ? ORDER BY position LIMIT 1', [$courseId]));
-        $this->as('PUT', '/api/events/' . $eventId . '/menu/courses/' . $courseId, ['name' => 'Starter', 'answer' => 'choose', 'skippable' => false, 'default' => ['dish' => $dish, 'chooseBy' => $day]]);
+        $name = Type\string()->coerce(self::connection()->fetchOne('SELECT name FROM menu_courses WHERE id = ?', [$courseId]));
+        $this->as('PUT', '/api/events/' . $eventId . '/menu/courses/' . $courseId, ['name' => $name, 'answer' => 'choose', 'skippable' => false, 'default' => ['dish' => $dish, 'chooseBy' => $day]]);
         self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
         self::em()->clear();
     }
