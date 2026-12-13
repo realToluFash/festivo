@@ -80,6 +80,12 @@ describe('Overrides on Billing in the support console (sc-147454)', () => {
     expect(checkOverride(branding, 'enterprise', TODAY, []).target).toBe(R.target);
   });
 
+  it('refuses an override of Credits each month and saves nothing', () => {
+    const credits = { ...ADD_FORM, target: 'limit:credits', amount: '500' };
+    expect(checkOverride(credits, 'free', TODAY, []).target).toBe(R.target);
+    expect(overrideOf(credits, 'free', 'o5')).toBeNull();
+  });
+
   it('turns a feature On with nothing to choose', () => {
     const form = { ...ADD_FORM, target: 'feature:branding', amount: '' };
     expect(checkOverride(form, 'free', TODAY, [])).toEqual({});
