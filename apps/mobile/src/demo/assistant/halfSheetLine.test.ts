@@ -29,10 +29,11 @@ describe("the half sheet ends on the draft card's line (sc-3994)", () => {
     expect(parts).toContain(
       'const after = assistant.turns.length > 0 || assistant.pending != null;',
     );
-    expect(parts).toContain('y + height + tokens.spaceLg - inSight.current');
+    expect(parts).toContain('y: Math.max(0, end + tokens.spaceLg - inSight.current),');
+    expect(parts).toContain('settle(y + height);');
     expect(parts).toContain('if (halfSheet) onLine();');
     expect(parts).toContain('if (halfSheet && onLine()) return;');
-    expect(parts).toContain('<DraftTurn draft={draft} line={cardLine} />');
+    expect(parts).toContain('<DraftTurn draft={draft} line={cardLine} foot={cardFoot} />');
     expect(parts).not.toContain('draft?.overComposer === true) scroll.current?.scrollToEnd');
   });
 
@@ -40,6 +41,15 @@ describe("the half sheet ends on the draft card's line (sc-3994)", () => {
     expect(onLine).toContain('scroll.current?.scrollTo({');
     expect(onLine).toContain('animated: true,');
     expect(onLine).not.toMatch(/animated(?!: true,)/u);
+  });
+
+  it("beside New message's words, settles under Use this draft and Keep mine when the line still shows above them", () => {
+    expect(onLine).toContain('under.measureLayout(content,');
+    expect(onLine).toContain(
+      'settle(end - y + tokens.spaceLg <= inSight.current ? end : y + height);',
+    );
+    expect(card).toContain('foot={foot}');
+    expect(draft.match(/<View ref=\{foot\} style=\{styles\.(?:stack|row)\}>/gu)).toHaveLength(2);
   });
 
   it('marks the line after Use it, Use this draft, Undo and Keep mine', () => {

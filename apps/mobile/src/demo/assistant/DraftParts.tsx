@@ -108,9 +108,11 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 function Actions({
   primary,
   secondary,
+  foot,
 }: {
   primary: { label: string; onPress: () => void; testID: string };
   secondary: { label: string; onPress: () => void; testID: string };
+  foot?: RefObject<HostInstance | null> | undefined;
 }) {
   const phone = useShell().layout === 'phone';
   const first = (
@@ -137,12 +139,12 @@ function Actions({
   );
 
   return phone ? (
-    <View style={styles.stack}>
+    <View ref={foot} style={styles.stack}>
       {first}
       {second}
     </View>
   ) : (
-    <View style={styles.row}>
+    <View ref={foot} style={styles.row}>
       {second}
       {first}
     </View>
@@ -169,9 +171,11 @@ function Gone({
 export function DraftCard({
   draft,
   line,
+  foot,
 }: {
   draft: DraftMessage;
   line?: RefObject<HostInstance | null> | undefined;
+  foot?: RefObject<HostInstance | null> | undefined;
 }) {
   const { proposed, card, lineWaiting } = draft;
   const lineUnder = useRef<TextHandle>(null);
@@ -259,6 +263,7 @@ export function DraftCard({
           <Actions
             primary={{ label: DM.useThis, onPress: draft.useThis, testID: 'draft.useThis' }}
             secondary={{ label: DM.keepMine, onPress: draft.keepMine, testID: 'draft.keepMine' }}
+            foot={foot}
           />
         ) : (
           <Actions
@@ -293,9 +298,11 @@ export function DraftCard({
 export function DraftTurn({
   draft,
   line,
+  foot,
 }: {
   draft: DraftMessage;
   line?: RefObject<HostInstance | null> | undefined;
+  foot?: RefObject<HostInstance | null> | undefined;
 }) {
   if (draft.asked == null) return null;
   const question = DM[draft.asked];
@@ -319,7 +326,7 @@ export function DraftTurn({
       )}
       {draft.card !== 'none' && (
         <View style={styles.answer}>
-          <DraftCard draft={draft} line={line} />
+          <DraftCard draft={draft} line={line} foot={foot} />
           <Text size={14} weight="semibold" style={[styles.small, styles.secondary]}>
             {`${AA.lookedAt} ${DM.lookedAt}`}
           </Text>
