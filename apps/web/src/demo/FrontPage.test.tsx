@@ -109,6 +109,54 @@ describe('the front page (sc-166422)', () => {
     expect(order()).toEqual(['H1', 'H2', 'H2', 'H2', 'ask', 'H2', 'second']);
   });
 
+  it('keeps watching the ask on the page after it moves up, so a later change in its height is still measured', async () => {
+    const watched = new Set<Element>();
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        private readonly mine = new Set<Element>();
+        observe(part: Element) {
+          this.mine.add(part);
+          watched.add(part);
+        }
+        unobserve(part: Element) {
+          this.mine.delete(part);
+          watched.delete(part);
+        }
+        disconnect() {
+          for (const part of this.mine) watched.delete(part);
+          this.mine.clear();
+        }
+      },
+    );
+    const heights: Record<string, { bottom: number; height: number }> = {
+      'fp-lead': { bottom: 380, height: 220 },
+      'fp-supports': { bottom: 0, height: 220 },
+      'fp-ask': { bottom: 0, height: 44 },
+    };
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      const part = Object.keys(heights).find((one) => this.classList.contains(one));
+      return { ...(part == null ? { bottom: 0, height: 0 } : heights[part]) } as DOMRect;
+    });
+    windowOf(800);
+    try {
+      await open('en');
+      expect(watched.has(document.querySelector('.fp-ask')!)).toBe(true);
+
+      windowOf(600);
+      act(() => {
+        window.dispatchEvent(new Event('resize'));
+      });
+
+      expect(order()).toEqual(['H1', 'ask', 'H2', 'H2', 'H2', 'H2', 'second']);
+      expect(watched.has(document.querySelector('.fp-ask')!)).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('has one primary, Get started to register, and Pricing beside it as a secondary', async () => {
     await open('en');
     const main = within(document.getElementById('content')!);

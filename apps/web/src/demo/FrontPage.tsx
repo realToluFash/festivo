@@ -26,14 +26,16 @@ export function FrontPage() {
   return <FrontPageBoard key={`${state.key}:${browser}`} state={state} browser={browser} />;
 }
 
-/** Whether the ask, laid after the supports, would still end inside the window. Measured from the parts' heights, so it reads the same whichever order is shown, and again whenever a part's height changes, as when the web font swaps in. */
-function useSupportsFit(
+/** Whether the ask goes above the supports: when `forced`, or when, laid after them, it would end below the window. Measured from the parts' heights, so it reads the same whichever order is shown, and again whenever a part's height changes, as when the web font swaps in. */
+function useAskFirst(
   lead: RefObject<HTMLElement | null>,
   supports: RefObject<HTMLElement | null>,
   ask: RefObject<HTMLElement | null>,
   lang: FrontLang,
+  forced: boolean,
 ): boolean {
   const [fits, setFits] = useState(true);
+  const askFirst = forced || !fits;
 
   useLayoutEffect(() => {
     const measure = () => {
@@ -59,9 +61,9 @@ function useSupportsFit(
       window.removeEventListener('resize', measure);
       observer?.disconnect();
     };
-  }, [lead, supports, ask, lang]);
+  }, [lead, supports, ask, lang, askFirst]);
 
-  return fits;
+  return askFirst;
 }
 
 function FrontPageBoard({ state, browser }: { state: FrontState; browser: string }) {
@@ -71,12 +73,11 @@ function FrontPageBoard({ state, browser }: { state: FrontState; browser: string
   const lead = useRef<HTMLDivElement>(null);
   const supports = useRef<HTMLDivElement>(null);
   const askRef = useRef<HTMLDivElement>(null);
-  const fits = useSupportsFit(lead, supports, askRef, lang);
+  const askFirst = useAskFirst(lead, supports, askRef, lang, phone || state.askUp === true);
   const w = FRONT_WORDS[lang];
   usePageTitle('Soirely');
 
   const working = lang === 'en' ? '' : ' fp-working';
-  const askFirst = phone || state.askUp === true || !fits;
   const ask = (
     <Ask
       w={w}
