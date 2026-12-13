@@ -68,15 +68,20 @@ final class AutomaticCreditsTest extends ApiTestCase
         $this->add('Ada Obi', 'ada@example.test', '+2348031234567');
         $this->add('Bisi Bello', null, '+12025550123');
         $this->add('Chidi Eze', 'chidi@example.test');
+        $dayo = $this->add('Dayo Ade', 'dayo@example.test', '+447700900004');
+        self::service(WhatsAppConsents::class)->byHost(self::em()->find(Guest::class, $dayo) ?? self::fail('no guest'), self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no owner'), WhatsAppConsentHow::InPerson);
+        self::em()->clear();
 
         self::assertSame(0, $this->check(['email'])['reminders'], 'email alone texts nobody');
         $reminders = Type\positive_int()->coerce($this->check(['email', 'sms'])['reminders']);
+        self::assertSame($reminders, $this->check(['email', 'sms', 'whatsapp'])['reminders'], 'a guest invited by WhatsApp is reminded by email');
 
-        $this->invite(['email', 'sms']);
+        $this->invite(['email', 'sms', 'whatsapp']);
         $spent = $this->spent();
 
         foreach (self::REPLY_DAYS as $day) {
             $this->sendAt($day);
+            self::assertSame([], self::service(RecordingWhatsAppSender::class)->templates, 'no reminder goes by WhatsApp');
         }
 
         self::assertSame(['+12025550123', '+2348031234567'], $this->texted());
