@@ -385,7 +385,7 @@ describe("iPad Sign in's scroll view stays out of the sheet's reach (sc-67589)",
     expect(source(join(APP, '_layout.tsx'))).toMatch(/<Stack\.Screen\s+name="\(sign-in\)"/u);
     expect(readdirSync(APP)).not.toContain('sign-in.tsx');
     expect(source(join(APP, '(sign-in)', '_layout.tsx'))).toMatch(
-      /return \(\s*<SignInOver value=\{[^}]+\}>\s*<InSheet value=\{[^}]+\}>\s*<Stack\b/u,
+      /return \(\s*<SignInOver value=\{[^}]+\}>\s*<InSheet value=\{[^}]+\}>\s*<SheetsScrollView on=\{[^}]+\} \/>\s*<Stack\b/u,
     );
   });
 });
