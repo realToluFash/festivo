@@ -3,11 +3,13 @@ import { describe, expect, it } from 'vitest';
 import { DATA_CONTROL_PAGES } from './dataControlPages.ts';
 import {
   DATA_STATES,
+  LEFT_ENTERPRISE_AT,
   LONG_HOLD,
   PAST_EVENTS,
   PERIODS,
   REASON_MOST,
   SAMPLE_HOLD,
+  YEAR_OLD_EVENTS,
   TOO_LONG_REASON,
   cardOf,
   dataStart,
@@ -18,6 +20,8 @@ import {
   heldBack,
   instantWords,
   isBlank,
+  isFixed,
+  keptOnLeaving,
   nextRunLine,
   questionOf,
   reasonFault,
@@ -212,7 +216,24 @@ describe('retention’s rules (sc-30194)', () => {
         line: 'Switched off on Sunday, Oct 18, when Ire Events left Enterprise. The period and the held events are kept as they were, and retention comes back on with Enterprise.',
         step: null,
       });
-    expect(page('rt_locked')).toMatchObject({ leftEnterpriseAt: null, period: 'Off', held: [] });
+    expect(keptOnLeaving(left)).toBe(true);
+  });
+
+  it('reads Off and Available on Enterprise once it has left Enterprise with it Off and nothing held', () => {
+    const offLeft = page('rt_locked');
+
+    expect(offLeft).toMatchObject({
+      plan: 'free',
+      leftEnterpriseAt: LEFT_ENTERPRISE_AT,
+      period: 'Off',
+      held: [],
+    });
+    expect(keptOnLeaving(offLeft)).toBe(false);
+    for (const viewer of [VIEWERS.folake, VIEWERS.julien])
+      expect(cardOf(offLeft, viewer, LONDON, LOCALE)).toMatchObject({
+        says: 'Available on Enterprise',
+        step: 'contact',
+      });
   });
 
   it('does not put a released event in the run its notice did not name, but in the one after', () => {
@@ -260,5 +281,40 @@ describe('retention’s rules (sc-30194)', () => {
 
     for (const state of DATA_STATES)
       expect(linked.some((to) => to.includes(`state=${state}`))).toBe(true);
+  });
+});
+
+describe('never on Enterprise, 365 days (sc-150569)', () => {
+  it('runs at 365 days on the weekly instant, taking only events a year past their end', () => {
+    const fixed = page('rt_fixed');
+
+    expect(fixed).toMatchObject({ plan: 'free', leftEnterpriseAt: null, period: '365 days' });
+    expect(fixed.runAt).toBe(runAfter(NOTICE));
+    expect(fixed.run).toEqual(YEAR_OLD_EVENTS);
+    expect(fixed.held).toEqual([]);
+    expect(isFixed(fixed)).toBe(true);
+    expect(page('rt_fixed_empty').run).toEqual([]);
+  });
+
+  it('tells an organisation that left Enterprise apart from one never on it', () => {
+    expect(isFixed(page('rt_locked'))).toBe(false);
+    expect(isFixed(page('rt_downgraded'))).toBe(false);
+    expect(isFixed(page('rt_on'))).toBe(false);
+  });
+
+  it('says the period and the week’s notice on the card, the same to an owner and an admin', () => {
+    for (const viewer of [VIEWERS.folake, VIEWERS.julien])
+      expect(cardOf(page('rt_fixed'), viewer, LONDON, LOCALE)).toEqual({
+        says: 'Guests’ details are erased 365 days after an event ends',
+        line: 'Owners and admins are emailed 7 days before any run with events in it.',
+        step: null,
+      });
+  });
+
+  it('dates each event in the run with its year', () => {
+    expect(page('rt_fixed').run.map((event) => endedWords(event, 'Europe/Paris', LOCALE))).toEqual([
+      'Ended Saturday, Oct 18, 2025',
+      'Ended Wednesday, Oct 22, 2025',
+    ]);
   });
 });
