@@ -124,7 +124,7 @@ export function LifecycleSheet({
   const sending = confirm?.pending === true ? confirm.sending : undefined;
   const label = sending ?? confirm?.label ?? '';
 
-  useSendingWords(sending);
+  useSendingWords(sending, { pressedInPlace: true });
 
   const go =
     confirm == null ? null : confirm.ends === true ? (

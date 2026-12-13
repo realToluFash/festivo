@@ -34,6 +34,7 @@ use DateTimeImmutable;
 use DateTimeZone;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
 use Symfony\Component\Translation\TranslatorBagInterface;
@@ -130,23 +131,34 @@ final class AssistantScheduleResourceTest extends ApiTestCase
         self::assertSame(['count' => 1], $this->read($viewer)->parameters);
     }
 
-    /** @return iterable<string, array{string, int, string}> */
-    public static function labels(): iterable
+    /** @return iterable<string, array{int, string}> */
+    public static function englishLabels(): iterable
     {
-        yield 'en, none' => ['en', 0, 'no schedule items'];
-        yield 'en, one' => ['en', 1, '1 schedule item'];
-        yield 'en, many' => ['en', 1200, '1,200 schedule items'];
-        yield 'fr, none' => ['fr', 0, 'aucun élément du programme'];
-        yield 'fr, one' => ['fr', 1, '1 élément du programme'];
-        yield 'fr, many' => ['fr', 1200, "1\u{202F}200 éléments du programme"];
+        yield 'none' => [0, 'no schedule items'];
+        yield 'one' => [1, '1 schedule item'];
+        yield 'many' => [1200, '1,200 schedule items'];
     }
 
-    /** The number is grouped as the locale groups numbers. */
     #[Test]
-    #[DataProvider('labels')]
-    public function lookedAtCountsTheItemsAsTheLocaleGroupsNumbers(string $locale, int $count, string $label): void
+    #[DataProvider('englishLabels')]
+    public function lookedAtCountsTheItemsInEnglish(int $count, string $label): void
     {
-        self::assertSame($label, self::service(TranslatorInterface::class)->trans('assistant.looked_at.schedule', ['count' => $count], null, $locale));
+        self::assertSame($label, $this->lookedAt('en', $count));
+    }
+
+    /** The words are [l10n]'s to change, so only the branches and the grouping are pinned here. */
+    #[Test]
+    public function lookedAtCountsTheItemsInFrench(): void
+    {
+        self::assertDoesNotMatchRegularExpression('/\d/', $this->lookedAt('fr', 0));
+        self::assertStringStartsWith('1 ', $this->lookedAt('fr', 1));
+        self::assertNotSame(Str\after($this->lookedAt('fr', 1), ' '), Str\after($this->lookedAt('fr', 2), ' '));
+        self::assertStringStartsWith("1\u{202F}200 ", $this->lookedAt('fr', 1200));
+    }
+
+    private function lookedAt(string $locale, int $count): string
+    {
+        return self::service(TranslatorInterface::class)->trans('assistant.looked_at.schedule', ['count' => $count], null, $locale);
     }
 
     #[Test]
@@ -168,7 +180,7 @@ final class AssistantScheduleResourceTest extends ApiTestCase
         $scope = new ToolScope($user, $this->organisation->getId(), $this->event->getId());
         $references = self::service(GuestReferences::class)->open($user, $this->organisation->getId(), null);
 
-        return $resolver->read($scope, new Reading($references, readsNeedCodes: false), ['eventId' => $this->event->getId()]);
+        return $resolver->read($scope, new Reading($references, readsNeedCodes: false, locale: 'en'), ['eventId' => $this->event->getId()]);
     }
 
     /** @return array{ErrorCode, string} what it was refused as, and the key */
@@ -178,7 +190,7 @@ final class AssistantScheduleResourceTest extends ApiTestCase
         $references = self::service(GuestReferences::class)->open($user, $this->organisation->getId(), null);
 
         try {
-            $this->resolver()->read($scope, new Reading($references, readsNeedCodes: false), ['eventId' => $eventId]);
+            $this->resolver()->read($scope, new Reading($references, readsNeedCodes: false, locale: 'en'), ['eventId' => $eventId]);
         } catch (ApiException $e) {
             return [$e->errorCode, $e->getMessage()];
         }

@@ -2,6 +2,7 @@ import {
   type AudienceBook,
   type AutomaticSendDetails,
   type AutomaticSendRow,
+  type Composed,
   type GuestMessageChannel,
   type GuestMessageCheck,
   type GuestMessageDetails,
@@ -114,6 +115,7 @@ import {
   unloadedOf,
 } from '../../kit/guestMessages.ts';
 import { forgetFocusAtZero } from '../../kit/focusAtZero.ts';
+import { forgetQueued } from '../../kit/queuedAtZero.ts';
 import { refusesAtOnce } from '../../kit/messagesStop.ts';
 import {
   type Reminder,
@@ -225,6 +227,7 @@ import {
   forgetSaidLines,
   HostMessage,
   NotCancelledLine,
+  QueuedLine,
   Reached,
   SendingLine,
   SentMessage,
@@ -245,6 +248,13 @@ import { CountedRow } from './CountedRow.tsx';
 import { gate } from './messagesGate.ts';
 import { WhenItGoes } from './WhenItGoes.tsx';
 import { InsertMenu, MessagePreview, PreviewBar } from './WriteItOnce.tsx';
+import { useEventAssistant } from '../assistant/EventAssistant.tsx';
+import {
+  shareComposer,
+  takeWaiting,
+  useMessageDraftShared,
+  waitInMessages,
+} from '../assistant/messageDraftStore.ts';
 
 const READ_EVERY_MS = 30_000;
 /** After the new message's heading has taken focus, which would cut the words off. */
@@ -334,8 +344,14 @@ function CountingOn({
   cancelRef,
   onCancel,
   onOver,
+  people,
+  cancelOut,
 }: {
   message: Counting;
+  /** Whom it goes to: its check's count (sc-161763). */
+  people: number;
+  /** A Cancel's answer is still out, or it stopped the message and its row may still count: no queued line (sc-161763). */
+  cancelOut: boolean;
   missed: Missed | null;
   eventId: string;
   cancelRef: RefObject<ViewInstance | null>;
@@ -348,7 +364,10 @@ function CountingOn({
   return (
     <>
       {mine?.line === 'went' ? (
-        <SendingLine words={t('eventMessages.sending')} />
+        <>
+          <SendingLine words={t('eventMessages.sending')} />
+          <QueuedLine id={message.id} count={people} />
+        </>
       ) : (
         <CountdownLine
           key={message.id}
@@ -357,6 +376,8 @@ function CountingOn({
           cancelRef={cancelRef}
           onCancel={onCancel}
           onOver={mine == null ? undefined : onOver}
+          people={people}
+          cancelOut={cancelOut}
         />
       )}
       {mine != null && <NotCancelledLine id={message.id} line={mine.line} tries={mine.tries} />}
@@ -459,6 +480,8 @@ export function EventMessages({
     sendsAt: string | null;
     countdownShownAt?: string | null;
     follows: string | null;
+    /** Its check's count, said at 0 (sc-161763). */
+    people: number;
   } | null>(null);
   /** The Cancel that did not stop a message, said with it until the next send (sc-134174); `tries` says a repeat again. */
   const [missed, setMissed] = useState<Missed | null>(null);
@@ -471,6 +494,7 @@ export function EventMessages({
 
   useEffect(() => forgetSaidLines, []);
   useEffect(() => forgetFocusAtZero, []);
+  useEffect(() => forgetQueued, []);
 
   /** A New message begun before a follow-up was opened, back in the box once New is. */
   const [parked, setParked] = useState<Draft | null>(null);
@@ -502,6 +526,7 @@ export function EventMessages({
   const cancelRef = useRef<ViewInstance>(null);
   const alertRef = useRef<ViewInstance>(null);
   const stopping = useRef(false);
+  const [cancelOut, setCancelOut] = useState<string | null>(null);
   const key = useRef<SendKey | null>(null);
   const headRef = useRef<TextHandle>(null);
   const checkRef = useRef<TextHandle>(null);
@@ -1179,6 +1204,7 @@ export function EventMessages({
   const send = (written: Written, without: GuestMessageChannel[] = []) => {
     if (draft == null || waits(draft.step)) return;
     const follows = draft.follows?.id ?? null;
+    const people = draft.step.kind === 'check' ? draft.step.check.people : 0;
 
     key.current = sendKey(key.current, written, randomUUID, null, follows);
     setMissed(null);
@@ -1204,7 +1230,7 @@ export function EventMessages({
     ).then(
       (answer) => {
         key.current = null;
-        setSent({ id: answer.id, written, sendsAt: answer.goesAt, follows });
+        setSent({ id: answer.id, written, sendsAt: answer.goesAt, follows, people });
         setDraft(follows == null ? null : unpark());
         if (follows == null) setReminder((was) => reminderWent(was, answer.id));
         setOpen((was) => (was?.kind === 'new' ? { kind: 'message', id: answer.id } : was));
@@ -1233,19 +1259,24 @@ export function EventMessages({
     const { id } = counting;
     if (stopping.current) return;
     stopping.current = true;
+    setCancelOut(id);
     const was = missed;
     setMissed(null);
+
+    let stop = true;
 
     cancelAnswered(gate.write(() => api.stopGuestMessageCountdown(event.id, id)))
       .then(
         () => stopped(message, id),
         (error: unknown) => {
           const after = afterRefusal(was, counting, error);
+          stop = after.stopped;
           if (after.stopped) stopped(message, id);
           else setMissed(after.missed);
         },
       )
       .finally(() => {
+        if (!stop) setCancelOut(null);
         stopping.current = false;
         again();
       });
@@ -1346,6 +1377,7 @@ export function EventMessages({
       () => new NotReached(),
     ).then(
       () => {
+        setCancelOut((was) => (was === id ? null : was));
         setSendNow(null);
         again();
         setTimeout(() => moveScreenReaderFocus(cancelRef.current), SETTLED_MS);
@@ -1589,6 +1621,74 @@ export function EventMessages({
     focusBody.current = !choosing && (begun == null || begun.step.kind === 'write');
     setOpen({ kind: 'new' });
   };
+
+  const before = useRef<Draft | null>(null);
+  const draftWaiting = useMessageDraftShared(event.id).waiting;
+  /** Beside the tablet's panel New message takes focus; under the sheet the card's own line does (sc-3994). */
+  const beside = useEventAssistant()?.form === 'panel';
+
+  /** The assistant's draft in New message (sc-3994): its To, Subject and Message, the rest as New message had it. */
+  const fill = (filled: Composed, keep: Draft | null) => {
+    if (!writes) return;
+    park();
+    setPicks(false);
+    setDraft({
+      ...NEW_DRAFT,
+      written: {
+        ...BLANK,
+        ...(keep == null ? {} : { channels: keep.written.channels }),
+        to: filled.who,
+        subject: filled.subject,
+        message: filled.message,
+      },
+    });
+    setOpen({ kind: 'new' });
+    if (beside) setTimeout(() => subjectRef.current?.focus(), SETTLED_MS);
+  };
+  const fillFrom = useEffectEvent(fill);
+
+  const newOpen = open?.kind === 'new' && draft != null && draft.follows == null;
+  const heldNow = newOpen && !waits(draft.step) ? draft : null;
+  const link = useMemo(
+    () => ({
+      held:
+        heldNow == null
+          ? null
+          : {
+              who: heldNow.written.to,
+              subject: heldNow.written.subject,
+              message: heldNow.written.message,
+            },
+      open: (filled: Composed) => {
+        before.current = null;
+        waitInMessages(event.id, filled);
+      },
+      replace: (filled: Composed) => {
+        before.current = heldNow;
+        waitInMessages(event.id, filled);
+      },
+      undo: () => {
+        const back = before.current;
+        if (back == null) return;
+        before.current = null;
+        setDraft(back);
+        setOpen({ kind: 'new' });
+        if (beside) setTimeout(() => subjectRef.current?.focus(), SETTLED_MS);
+      },
+    }),
+    [event.id, heldNow, beside],
+  );
+
+  useEffect(() => {
+    if (writes) shareComposer(event.id, link);
+  }, [event.id, link, writes]);
+  useEffect(() => () => shareComposer(event.id, null), [event.id]);
+
+  useEffect(() => {
+    if (draftWaiting == null) return;
+    const filled = takeWaiting(event.id);
+    if (filled != null) fillFrom(filled, before.current);
+  }, [event.id, draftWaiting]);
 
   /** Write a follow-up: the box opens under the conversation, To locked to whom its first message went. */
   const startFollow = () => {
@@ -2123,6 +2223,8 @@ export function EventMessages({
         ) : (
           <CountingOn
             message={sent}
+            people={sent.people}
+            cancelOut={cancelOut === sent.id}
             missed={missed}
             eventId={event.id}
             cancelRef={cancelRef}
@@ -2395,6 +2497,8 @@ export function EventMessages({
                   {countingDown(one) ? (
                     <CountingOn
                       message={one}
+                      people={one.people ?? followPeople}
+                      cancelOut={cancelOut === one.id}
                       missed={missed}
                       eventId={event.id}
                       cancelRef={cancelRef}
@@ -2436,6 +2540,8 @@ export function EventMessages({
                 ) : (
                   <CountingOn
                     message={pendingFollow}
+                    people={pendingFollow.people}
+                    cancelOut={cancelOut === pendingFollow.id}
                     missed={missed}
                     eventId={event.id}
                     cancelRef={cancelRef}
@@ -2554,6 +2660,8 @@ export function EventMessages({
       shown == null ? null : countingDown(shown) ? (
         <CountingOn
           message={shown}
+          people={shown.people ?? byGuest(shown.deliveries).length}
+          cancelOut={cancelOut === shown.id}
           missed={missed}
           eventId={event.id}
           cancelRef={cancelRef}

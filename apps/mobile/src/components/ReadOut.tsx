@@ -5,6 +5,7 @@ import { PICK_FOCUS_STALE_MS, pickFocusBackMs } from '../kit/focusBack.ts';
 import {
   handOverMs,
   howToReadOutOnFrame,
+  readsSendingWords,
   settleMs,
   shownAtMount,
   shownBeforeAnswer,
@@ -171,11 +172,14 @@ export function sayThenMove(words: string, move: () => void): () => void {
   };
 }
 
-/** A button's sending words, said as they replace its label: a screen reader does not say a focused label that changes (WCAG 2.2, 4.1.3). */
-export function useSendingWords(sending: string | undefined): void {
+/** A button's sending words, said as they replace its label: VoiceOver does not say a focused label that changes (WCAG 2.2, 4.1.3). `pressedInPlace` is a send from a press on the button whose label they replace, which TalkBack says itself (sc-162335). */
+export function useSendingWords(
+  sending: string | undefined,
+  { pressedInPlace = false }: { pressedInPlace?: boolean } = {},
+): void {
   useEffect(() => {
-    if (sending != null) readOut(sending);
-  }, [sending]);
+    if (sending != null && readsSendingWords(Platform.OS, pressedInPlace)) readOut(sending);
+  }, [sending, pressedInPlace]);
 }
 
 export interface ReadOutOptions {

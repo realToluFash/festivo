@@ -34,13 +34,13 @@ final class AssistantEvalCommandTest extends ApiTestCase
     #[Test]
     public function noContextIsRefusedNamingTheContextsThatExist(): void
     {
-        self::assertRefused('No context named "". The contexts are: organiser, overview, seating, schedule.', ['context' => '']);
+        self::assertRefused('No context named "". The contexts are: organiser, overview, seating, messages, schedule, enquiry_event.', ['context' => '']);
     }
 
     #[Test]
     public function anUnknownContextIsRefusedNamingTheContextsThatExist(): void
     {
-        self::assertRefused('No context named "planner". The contexts are: organiser, overview, seating, schedule.', ['context' => 'planner'], 'sk-a-key');
+        self::assertRefused('No context named "planner". The contexts are: organiser, overview, seating, messages, schedule, enquiry_event.', ['context' => 'planner'], 'sk-a-key');
     }
 
     #[Test]

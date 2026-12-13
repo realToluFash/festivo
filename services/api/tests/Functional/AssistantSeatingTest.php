@@ -141,7 +141,7 @@ final class AssistantSeatingTest extends ApiTestCase
         $this->guest('Bola Ade', ['Tunde Ade'], reply: 'coming');
         $this->guest('Kemi Ade', ['Femi Ade'], reply: 'coming');
         $scope = new ToolScope($this->owner, $this->organisation->getId(), Uuid::fromString($this->eventId));
-        $reading = new Reading(self::service(GuestReferences::class)->open($this->owner, $this->organisation->getId(), null), false);
+        $reading = new Reading(self::service(GuestReferences::class)->open($this->owner, $this->organisation->getId(), null), false, 'en');
         $reading->takeRows(Reading::ROWS - 4);
 
         $content = $this->resolver('soirely://events/{eventId}/seating-plan/without-seat')->read($scope, $reading, ['eventId' => Uuid::fromString($this->eventId)]);
@@ -495,7 +495,7 @@ final class AssistantSeatingTest extends ApiTestCase
         $scope = new ToolScope($who, $this->organisation->getId(), Uuid::fromString($this->eventId));
         $references = self::service(GuestReferences::class)->open($who, $this->organisation->getId(), null);
         $names = new NameSwap(self::service(ReadableGuests::class)->in($scope), $references);
-        $read = self::service(ResourceReader::class)->read($scope, $context, $uris, new Reading($references, $context->readsNeedCodes()), $names, $locale);
+        $read = self::service(ResourceReader::class)->read($scope, $context, $uris, new Reading($references, $context->readsNeedCodes(), $locale), $names, $locale);
         $chunks = Vec\filter(Str\split($read->section ?? '', "\n\n"), static fn (string $chunk): bool => Str\starts_with($chunk, 'soirely://'));
 
         return ['lookedAt' => $read->lookedAt, 'data' => Vec\map($chunks, static fn (string $chunk): mixed => Json\decode(Str\split($chunk, "\n", 2)[1] ?? 'null'))];

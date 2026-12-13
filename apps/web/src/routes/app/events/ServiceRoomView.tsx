@@ -481,6 +481,7 @@ function Room({
             onGiveOpened={() => setGiveFirst(null)}
             onChoose={openRunOut}
             changed={changed}
+            onUnanswered={floor.retry}
             onGoToTable={(alert) => {
               choose(hasPlan ? 'plan' : 'list');
               openPanel(alert.table, alert.kind === 'request' ? alert.request : null);
