@@ -258,6 +258,12 @@ function RemindersRow({
         <p className="am-line">
           {t('eventMessages.automatic.time', { time: formatWallClock(row.time, dateLocale()) })}
         </p>
+        {on && row.credits != null && row.credits > 0 && (
+          <p className="am-line am-row-credits" data-testid="am-reminders-credits">
+            <Glyph name="coin" size={16} weight={2.2} />
+            {t('eventMessages.automatic.credits', { count: row.credits })}
+          </p>
+        )}
       </div>
       {on && row.next != null && (
         <p className="am-inset am-next">
@@ -299,6 +305,10 @@ function BeforeRow({
   const texts = t('eventMessages.automatic.beforeTexts');
   const on = shownOn(row);
   const off = !row.available || !manage;
+  const credits = row.textsCredits != null && row.textsCredits > 0 ? row.textsCredits : null;
+  const told = [manage ? null : whyId, credits == null ? null : 'am-paid-credits']
+    .filter(Boolean)
+    .join(' ');
 
   return (
     <li className="am-row">
@@ -337,7 +347,7 @@ function BeforeRow({
             role="switch"
             className="general-switch am-switch am-paid-switch"
             aria-checked={row.texts}
-            aria-describedby={manage ? undefined : whyId}
+            aria-describedby={told === '' ? undefined : told}
             data-focus="switch:beforeYouComeTexts"
             data-dim={off || undefined}
             {...offButton(off, { dim: false })}
@@ -353,6 +363,12 @@ function BeforeRow({
               </span>
             </span>
           </button>
+          {credits != null && (
+            <span id="am-paid-credits" className="am-paid-credits">
+              <Glyph name="coin" size={16} weight={2.2} />
+              {t('eventMessages.automatic.credits', { count: credits })}
+            </span>
+          )}
         </div>
       )}
       {on && row.sent != null && (

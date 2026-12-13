@@ -88,7 +88,7 @@ describe('the sheet and the panel', () => {
     const body = block(parts, 'AssistantBody');
     expect(body).toMatch(/const opening = useRef\(true\);/u);
     expect(body).toMatch(
-      /useEffect\(\(\) => \{\s*if \(opening\.current\) \{\s*opening\.current = false;\s*return;\s*\}\s*scroll\.current\?\.scrollToEnd\(/u,
+      /useEffect\(\(\) => \{\s*if \(opening\.current\) \{\s*opening\.current = false;\s*return;\s*\}\s*acted\.current = null;\s*scroll\.current\?\.scrollToEnd\(/u,
     );
     expect(body.match(/scrollToEnd\(\{ animated: true \}\)/gu)).toHaveLength(1);
     expect(body).toMatch(/if \(!toCard\) return undefined;/u);

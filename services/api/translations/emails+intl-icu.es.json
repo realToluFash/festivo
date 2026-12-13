@@ -82,6 +82,8 @@
     "creditApproval.linkLabel": "Facturación en la consola de soporte",
     "creditApproval.link": "{label}: {url}",
     "creditApproval.footer": "Recibe este mensaje porque tiene el permiso de facturación en la consola de soporte de Soirely.",
+    "refundApproval.subject": "Un reembolso a {organisation} espera su aprobación",
+    "refundApproval.body": "{agent} ha solicitado reembolsar {amount} {currency} de la factura {invoice} a {organisation}. Motivo: {reason}. Supera lo que un agente puede pedir por sí solo, así que otro agente con el permiso de facturación debe aprobarlo o rechazarlo. No se pide nada a Paddle hasta entonces.",
     "supportOverride.on": "On",
     "supportOverride.amount": "{amount, number, ::group-auto}",
     "supportOverride.started.subject": "Soirely support changed {what} for {organisation}",

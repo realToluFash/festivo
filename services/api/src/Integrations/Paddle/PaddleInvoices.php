@@ -14,6 +14,7 @@ use App\Repository\InvoiceRepository;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use Psl\Iter;
+use Psl\Math;
 use Psl\Str;
 use Psl\Type;
 use Psr\Log\LoggerInterface;
@@ -128,6 +129,7 @@ final readonly class PaddleInvoices
         $invoice->setIssuedAt(new DateTimeImmutable($billedAt));
         $invoice->setTotal($total);
         $invoice->setCurrency($currency);
+        $invoice->setRefunded(null === $adjusted ? 0 : Math\maxva(0, $total - (int) $adjusted));
         $invoice->setStatus($status);
         $this->name($invoice, $contract, $transaction['items'] ?? [], $details['line_items'] ?? []);
         $invoice->setProviderUpdatedAt($updatedAt);

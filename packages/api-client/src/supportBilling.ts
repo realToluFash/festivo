@@ -74,12 +74,43 @@ export interface SupportPaymentRail {
   paddleUrl: string | null;
 }
 
+export type SupportRefundStatus =
+  'awaiting' | 'requested' | 'refunded' | 'rejected' | 'declined' | 'withdrawn';
+
 export interface SupportInvoice {
   id: string;
   number: string;
   issuedAt: string;
   total: { amount: number; currency: string };
   status: InvoiceStatus | null;
+  /** In the currency's minor unit: what Paddle has refunded of it, by its webhook (sc-147456). */
+  refunded: number;
+  /** The refund in flight, or the last one Paddle rejected; null when neither. */
+  refund: { id: string; status: SupportRefundStatus; amount: number } | null;
+}
+
+/** A refund above USD 100, waiting for a second agent; `mine` when the signed-in agent asked it. */
+export interface SupportRefundRequest {
+  id: string;
+  invoiceId: string;
+  number: string;
+  amount: number;
+  currency: string;
+  /** Null for US dollars. */
+  usdCents: number | null;
+  rateDay: string | null;
+  askedBy: string;
+  askedAt: string;
+  reason: string;
+  mine: boolean;
+}
+
+export interface SupportRefunded {
+  id: string;
+  status: SupportRefundStatus;
+  amount: number;
+  currency: string;
+  number: string;
 }
 
 export interface SupportMeterRow {
@@ -315,6 +346,30 @@ export function asSupportPaymentRail(raw: unknown): SupportPaymentRail {
 export interface SupportInvoices {
   timeZone: string;
   invoices: SupportInvoice[];
+  /** Per currency listed, the most a refund is asked of Paddle at once; null when every one in it waits. */
+  refundAtOnceUpTo: { currency: string; amount: number | null }[];
+  /** The catalogue's line in US cents; null when it names none. */
+  refundApprovalAboveUsd: number | null;
+  refundRateDay: string | null;
+  awaitingRefunds: SupportRefundRequest[];
+}
+
+const REFUND_STATUSES: readonly SupportRefundStatus[] = [
+  'awaiting',
+  'requested',
+  'refunded',
+  'rejected',
+  'declined',
+  'withdrawn',
+];
+
+function refundOf(raw: unknown): SupportInvoice['refund'] {
+  const refund = record(raw);
+  const id = text(refund.id);
+  const status = oneOf(REFUND_STATUSES, refund.status);
+  const amount = count(refund.amount);
+
+  return id == null || status == null || amount == null ? null : { id, status, amount };
 }
 
 export function asSupportInvoices(raw: unknown): SupportInvoices {
@@ -336,11 +391,58 @@ export function asSupportInvoices(raw: unknown): SupportInvoices {
         issuedAt: text(invoice.issuedAt) ?? '',
         total: { amount, currency },
         status: oneOf(INVOICE_STATUSES, invoice.status),
+        refunded: count(invoice.refunded) ?? 0,
+        refund: refundOf(invoice.refund),
       },
     ];
   });
 
-  return { timeZone, invoices };
+  return {
+    timeZone,
+    invoices,
+    refundAtOnceUpTo: list(body.refundAtOnceUpTo).flatMap((one) => {
+      const currency = text(one.currency);
+
+      return currency == null ? [] : [{ currency, amount: count(one.amount) }];
+    }),
+    refundApprovalAboveUsd: count(body.refundApprovalAboveUsd),
+    refundRateDay: text(body.refundRateDay),
+    awaitingRefunds: list(body.awaitingRefunds).flatMap((one): SupportRefundRequest[] => {
+      const id = text(one.id);
+      const invoiceId = text(one.invoiceId);
+      const amount = count(one.amount);
+      const currency = text(one.currency);
+      if (id == null || invoiceId == null || amount == null || currency == null) return [];
+
+      return [
+        {
+          id,
+          invoiceId,
+          number: text(one.number) ?? '',
+          amount,
+          currency,
+          usdCents: count(one.usdCents),
+          rateDay: text(one.rateDay),
+          askedBy: text(one.askedBy) ?? '',
+          askedAt: text(one.askedAt) ?? '',
+          reason: text(one.reason) ?? '',
+          mine: one.mine === true,
+        },
+      ];
+    }),
+  };
+}
+
+export function asSupportRefunded(raw: unknown): SupportRefunded {
+  const body = record(raw);
+  const id = text(body.id);
+  const status = oneOf(REFUND_STATUSES, body.status);
+  const amount = count(body.amount);
+  const currency = text(body.currency);
+  if (id == null || status == null || amount == null || currency == null)
+    throw shapeError('invoices');
+
+  return { id, status, amount, currency, number: text(body.number) ?? '' };
 }
 
 function periodOf(raw: unknown): { start: string; end: string } | null {

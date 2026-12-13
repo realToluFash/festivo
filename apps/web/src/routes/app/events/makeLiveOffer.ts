@@ -35,3 +35,13 @@ export function offerCostOf(
 
   return { kind: 'covered', used, after: check.credits.after };
 }
+
+/** What Reminders to answer would then take for the guests a send texts, if nobody answers (sc-5937): shown only under the check's own credit lines, and never at 0. */
+export function remindersFigure(
+  check: Pick<GuestMessageCheck, 'reminders'>,
+  creditsShown: boolean,
+): number | null {
+  const reminders = check.reminders ?? 0;
+
+  return creditsShown && reminders > 0 ? reminders : null;
+}
