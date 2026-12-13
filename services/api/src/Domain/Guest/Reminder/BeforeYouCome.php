@@ -185,7 +185,7 @@ final readonly class BeforeYouCome implements NotificationTypeInterface, GuestCh
     {
         $event = $this->event($payload);
 
-        if (null === $event || !$event->sendsBeforeYouCome() || $this->clock->now() >= $event->getStartsAt()) {
+        if (null === $event || !$event->sendsBeforeYouCome() || $this->clock->now() > $event->getStartsAt()) {
             return false;
         }
 
@@ -207,7 +207,7 @@ final readonly class BeforeYouCome implements NotificationTypeInterface, GuestCh
             return (null === $guest->getEmail() || '' === $guest->getEmail()) && !$this->wentTo($event, $recipient, self::sourceOf($payload), [NotificationChannel::Sms, NotificationChannel::WhatsApp]);
         }
 
-        return !$this->wentTo($event, $recipient, self::sourceOf($payload), [NotificationChannel::Email, NotificationChannel::Sms, NotificationChannel::WhatsApp]);
+        return !$this->wentTo($event, $recipient, self::sourceOf($payload), [NotificationChannel::Email, NotificationChannel::Sms, NotificationChannel::WhatsApp], $event->getId()->toRfc4122() . ':' . self::TEXTS);
     }
 
     public function thread(array $payload): ?string
@@ -379,8 +379,12 @@ final readonly class BeforeYouCome implements NotificationTypeInterface, GuestCh
         return new RenderedNotification('', $this->trans('before_you_come.whatsapp', $words, $locale), whatsApp: $template);
     }
 
-    /** @param list<NotificationChannel> $channels */
-    private function wentTo(Event $event, Uuid $recipient, string $notSource, array $channels): bool
+    /**
+     * A send waiting on another's is one of two, each of which would give way to the other, so the catch-up's waiting text never holds a guest's own send back (qa6 #163923).
+     *
+     * @param list<NotificationChannel> $channels
+     */
+    private function wentTo(Event $event, Uuid $recipient, string $notSource, array $channels, ?string $notWaitingOn = null): bool
     {
         return false !== $this->connection->fetchOne(
             <<<'SQL'
@@ -391,7 +395,7 @@ final readonly class BeforeYouCome implements NotificationTypeInterface, GuestCh
                   AND recipient_kind = :kind
                   AND recipient_id = :recipient
                   AND channel IN (:channels)
-                  AND status IN (:went)
+                  AND (status = :sent OR (status = :pending AND source_id <> :waiting))
                   AND source_id <> :source
                 LIMIT 1
                 SQL,
@@ -401,10 +405,12 @@ final readonly class BeforeYouCome implements NotificationTypeInterface, GuestCh
                 'kind' => NotificationAudienceKind::Guest->value,
                 'recipient' => $recipient->toRfc4122(),
                 'channels' => Vec\map($channels, static fn (NotificationChannel $channel): string => $channel->value),
-                'went' => [NotificationDeliveryStatus::Sent->value, NotificationDeliveryStatus::Pending->value],
+                'sent' => NotificationDeliveryStatus::Sent->value,
+                'pending' => NotificationDeliveryStatus::Pending->value,
+                'waiting' => $notWaitingOn ?? $notSource,
                 'source' => $notSource,
             ],
-            ['channels' => ArrayParameterType::STRING, 'went' => ArrayParameterType::STRING],
+            ['channels' => ArrayParameterType::STRING],
         );
     }
 

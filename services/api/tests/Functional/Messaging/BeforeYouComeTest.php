@@ -256,6 +256,27 @@ final class BeforeYouComeTest extends ApiTestCase
     }
 
     #[Test]
+    public function aGuestWhoSaysComingAsItsTextsAreSwitchedOnStillGetsItOnce(): void
+    {
+        $this->publish();
+        $this->add('Ada Obi', 'ada@example.test', null, GuestReply::Coming);
+        $yaw = $this->add('Yaw Boateng', 'yaw@example.test', '+447700900002');
+        $kofi = $this->add('Kofi Asante', null, '+447700900003');
+        $this->sendAt(self::DUE);
+
+        $this->sendAt('2026-12-18T10:13:00Z', function () use ($yaw, $kofi): void {
+            $this->answer($yaw, GuestReply::Coming);
+            $this->answer($kofi, GuestReply::Coming);
+            $this->as('PUT', $this->switchPath() . '/texts', ['on' => true]);
+            self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        });
+
+        self::assertSame(['yaw@example.test'], $this->emailed());
+        self::assertSame(['+447700900003'], Vec\filter($this->texted(), static fn (string $number): bool => '+447700900003' === $number), 'Kofi gets one text, not one from each send');
+        self::assertCount(1, Vec\filter($this->deliveriesOf($kofi), static fn (array $delivery): bool => 'sent' === $delivery[1]));
+    }
+
+    #[Test]
     public function atNoCreditsTheEmailGoesAndTheTextIsDroppedUnchargedAtTheStart(): void
     {
         $this->publish();
@@ -268,9 +289,9 @@ final class BeforeYouComeTest extends ApiTestCase
         self::assertSame([], $this->texted());
         self::assertSame([['email', 'sent', null], ['sms', 'pending', null]], $this->deliveriesOf($ada));
 
-        $this->sendAt('2026-12-19T16:01:00Z');
+        $this->sendAt('2026-12-19T16:00:00Z');
         self::assertSame([], $this->texted());
-        self::assertSame('too_late', $this->deliveriesOf($ada)[1][1] ?? null);
+        self::assertSame('too_late', $this->deliveriesOf($ada)[1][1] ?? null, 'held for credits to the minute it starts, it is too late, not no longer due');
         self::assertSame(0, self::connection()->fetchOne("SELECT COUNT(*) FROM usage_records WHERE kind = 'sms'"));
     }
 
