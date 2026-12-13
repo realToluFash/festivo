@@ -70,7 +70,6 @@ final readonly class CostRules
             : [new LastPrice($minor, $eventCurrency), []];
     }
 
-    /** A Cost checked before the event's row lock is refused when the event's currency changed while it waited (sc-100). */
     public function refuseStale(string $checkedIn, string $eventCurrency, string $path): void
     {
         if ($checkedIn !== $eventCurrency) {

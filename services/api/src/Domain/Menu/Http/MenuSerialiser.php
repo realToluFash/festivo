@@ -52,12 +52,13 @@ final readonly class MenuSerialiser
     /** @return array{courses: list<array<string, mixed>>} */
     public function menu(Event $event, bool $withPrice = false): array
     {
-        $dishes = Dict\group_by($this->menuDishRepository->findOnEvent($event), static fn (MenuDish $dish): string => $dish->getCourse()->getId()->toRfc4122());
+        $onMenu = $this->menuDishRepository->findOnEvent($event);
+        $dishes = Dict\group_by($onMenu, static fn (MenuDish $dish): string => $dish->getCourse()->getId()->toRfc4122());
         $variants = Dict\group_by($this->menuDishVariantRepository->findOnEvent($event), static fn (MenuDishVariant $variant): string => $variant->getDish()->getId()->toRfc4122());
         $choices = Dict\group_by($this->menuDishChoiceRepository->findOnEvent($event), static fn (MenuDishChoice $choice): string => $choice->getDish()->getId()->toRfc4122());
         $options = Dict\group_by($this->menuChoiceOptionRepository->findOnEvent($event), static fn (MenuChoiceOption $option): string => $option->getChoice()->getId()->toRfc4122());
         $currency = $event->getCurrency();
-        $takers = $withPrice ? $this->dishLibrary->lastPriceTakers(Vec\filter_nulls(Vec\map(Vec\flatten($dishes), static fn (MenuDish $dish): ?Dish => $dish->getLibraryDish()))) : [];
+        $takers = $withPrice ? $this->dishLibrary->lastPriceTakers(Vec\filter_nulls(Vec\map($onMenu, static fn (MenuDish $dish): ?Dish => $dish->getLibraryDish()))) : [];
         $linked = $this->courseItems->linkedTo($event);
         $firedAt = Dict\map($this->serviceFiringRepository->firstFiredOn($event), static fn (DateTimeImmutable $at): string => $at->format(\DATE_RFC3339_EXTENDED));
 
