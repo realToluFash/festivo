@@ -141,6 +141,17 @@ describe('Costs (sc-164045)', () => {
     expect(afterChange(before, after, {}, 'en', 'NGN')).toEqual({ typed: {}, left: [] });
   });
 
+  it('counts typed rows that left together rather than naming each', () => {
+    const before = allRows(costCourses(MENU));
+    const after = allRows(costCourses(menuOf({ id: 'c3', name: 'Drinks', dishes: [] })));
+    const typed = { d_soup: '10000', d_asun: '4000' };
+
+    expect(afterChange(before, after, typed, 'en', 'NGN')).toEqual({
+      typed: {},
+      left: [{ kind: 'removedMany', count: 2 }],
+    });
+  });
+
   it('drops what was typed back to what is saved, so another member’s Cost fills the field', () => {
     const before = allRows(costCourses(MENU));
     const typed = { d_asun: '', d_soup: '9500', 'd_rice/v_kids': '40' };

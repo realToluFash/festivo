@@ -294,7 +294,7 @@ describe('Costs (sc-164045)', () => {
     await waitFor(() => expect(document.activeElement).toBe(field('Asun')));
   });
 
-  it('after the event’s currency changed, says so above the list and shows the new code on each field', async () => {
+  it('after the event’s currency changed, says so above the list, shows the new code on each field and focuses the first changed', async () => {
     open({
       'PUT /api/events/ev_1/menu/costs': () =>
         problem(422, {
@@ -305,6 +305,7 @@ describe('Costs (sc-164045)', () => {
     await screen.findByText('2 of 4 not priced yet');
 
     fireEvent.change(field('Asun'), { target: { value: '40' } });
+    fireEvent.change(field('Pepper soup'), { target: { value: '12' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save costs' }));
 
     expect(
@@ -312,6 +313,7 @@ describe('Costs (sc-164045)', () => {
     ).toBeTruthy();
     expect(screen.getAllByText('GBP')).toHaveLength(4);
     expect(field('Asun').value).toBe('40');
+    await waitFor(() => expect(document.activeElement).toBe(field('Pepper soup')));
   });
 
   it('shows only unpriced rows with Show unpriced only', async () => {
