@@ -114,6 +114,7 @@ import {
   unloadedOf,
 } from '../../kit/guestMessages.ts';
 import { forgetFocusAtZero } from '../../kit/focusAtZero.ts';
+import { forgetQueued } from '../../kit/queuedAtZero.ts';
 import { refusesAtOnce } from '../../kit/messagesStop.ts';
 import {
   type Reminder,
@@ -225,6 +226,7 @@ import {
   forgetSaidLines,
   HostMessage,
   NotCancelledLine,
+  QueuedLine,
   Reached,
   SendingLine,
   SentMessage,
@@ -334,8 +336,14 @@ function CountingOn({
   cancelRef,
   onCancel,
   onOver,
+  people,
+  cancelOut,
 }: {
   message: Counting;
+  /** Whom it goes to: its check's count (sc-161763). */
+  people: number;
+  /** A Cancel's answer is still out, or it stopped the message and its row may still count: no queued line (sc-161763). */
+  cancelOut: boolean;
   missed: Missed | null;
   eventId: string;
   cancelRef: RefObject<ViewInstance | null>;
@@ -348,7 +356,10 @@ function CountingOn({
   return (
     <>
       {mine?.line === 'went' ? (
-        <SendingLine words={t('eventMessages.sending')} />
+        <>
+          <SendingLine words={t('eventMessages.sending')} />
+          <QueuedLine id={message.id} count={people} />
+        </>
       ) : (
         <CountdownLine
           key={message.id}
@@ -357,6 +368,8 @@ function CountingOn({
           cancelRef={cancelRef}
           onCancel={onCancel}
           onOver={mine == null ? undefined : onOver}
+          people={people}
+          cancelOut={cancelOut}
         />
       )}
       {mine != null && <NotCancelledLine id={message.id} line={mine.line} tries={mine.tries} />}
@@ -459,6 +472,8 @@ export function EventMessages({
     sendsAt: string | null;
     countdownShownAt?: string | null;
     follows: string | null;
+    /** Its check's count, said at 0 (sc-161763). */
+    people: number;
   } | null>(null);
   /** The Cancel that did not stop a message, said with it until the next send (sc-134174); `tries` says a repeat again. */
   const [missed, setMissed] = useState<Missed | null>(null);
@@ -471,6 +486,7 @@ export function EventMessages({
 
   useEffect(() => forgetSaidLines, []);
   useEffect(() => forgetFocusAtZero, []);
+  useEffect(() => forgetQueued, []);
 
   /** A New message begun before a follow-up was opened, back in the box once New is. */
   const [parked, setParked] = useState<Draft | null>(null);
@@ -502,6 +518,7 @@ export function EventMessages({
   const cancelRef = useRef<ViewInstance>(null);
   const alertRef = useRef<ViewInstance>(null);
   const stopping = useRef(false);
+  const [cancelOut, setCancelOut] = useState<string | null>(null);
   const key = useRef<SendKey | null>(null);
   const headRef = useRef<TextHandle>(null);
   const checkRef = useRef<TextHandle>(null);
@@ -1179,6 +1196,7 @@ export function EventMessages({
   const send = (written: Written, without: GuestMessageChannel[] = []) => {
     if (draft == null || waits(draft.step)) return;
     const follows = draft.follows?.id ?? null;
+    const people = draft.step.kind === 'check' ? draft.step.check.people : 0;
 
     key.current = sendKey(key.current, written, randomUUID, null, follows);
     setMissed(null);
@@ -1204,7 +1222,7 @@ export function EventMessages({
     ).then(
       (answer) => {
         key.current = null;
-        setSent({ id: answer.id, written, sendsAt: answer.goesAt, follows });
+        setSent({ id: answer.id, written, sendsAt: answer.goesAt, follows, people });
         setDraft(follows == null ? null : unpark());
         if (follows == null) setReminder((was) => reminderWent(was, answer.id));
         setOpen((was) => (was?.kind === 'new' ? { kind: 'message', id: answer.id } : was));
@@ -1233,19 +1251,24 @@ export function EventMessages({
     const { id } = counting;
     if (stopping.current) return;
     stopping.current = true;
+    setCancelOut(id);
     const was = missed;
     setMissed(null);
+
+    let stop = true;
 
     cancelAnswered(gate.write(() => api.stopGuestMessageCountdown(event.id, id)))
       .then(
         () => stopped(message, id),
         (error: unknown) => {
           const after = afterRefusal(was, counting, error);
+          stop = after.stopped;
           if (after.stopped) stopped(message, id);
           else setMissed(after.missed);
         },
       )
       .finally(() => {
+        if (!stop) setCancelOut(null);
         stopping.current = false;
         again();
       });
@@ -1346,6 +1369,7 @@ export function EventMessages({
       () => new NotReached(),
     ).then(
       () => {
+        setCancelOut((was) => (was === id ? null : was));
         setSendNow(null);
         again();
         setTimeout(() => moveScreenReaderFocus(cancelRef.current), SETTLED_MS);
@@ -2123,6 +2147,8 @@ export function EventMessages({
         ) : (
           <CountingOn
             message={sent}
+            people={sent.people}
+            cancelOut={cancelOut === sent.id}
             missed={missed}
             eventId={event.id}
             cancelRef={cancelRef}
@@ -2395,6 +2421,8 @@ export function EventMessages({
                   {countingDown(one) ? (
                     <CountingOn
                       message={one}
+                      people={one.people ?? followPeople}
+                      cancelOut={cancelOut === one.id}
                       missed={missed}
                       eventId={event.id}
                       cancelRef={cancelRef}
@@ -2436,6 +2464,8 @@ export function EventMessages({
                 ) : (
                   <CountingOn
                     message={pendingFollow}
+                    people={pendingFollow.people}
+                    cancelOut={cancelOut === pendingFollow.id}
                     missed={missed}
                     eventId={event.id}
                     cancelRef={cancelRef}
@@ -2554,6 +2584,8 @@ export function EventMessages({
       shown == null ? null : countingDown(shown) ? (
         <CountingOn
           message={shown}
+          people={shown.people ?? byGuest(shown.deliveries).length}
+          cancelOut={cancelOut === shown.id}
           missed={missed}
           eventId={event.id}
           cancelRef={cancelRef}
