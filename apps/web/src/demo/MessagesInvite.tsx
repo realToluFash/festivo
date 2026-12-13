@@ -46,6 +46,7 @@ import type { OneGuest } from './messagesTo.ts';
 import { chipWords } from './messagesTo.ts';
 import { OnEscape, TickChip } from './MessagesCompose.tsx';
 import { WhatsAppReach, WhereGlyph } from './MessagesParts.tsx';
+import { PreviewBar } from './MessagesPreviewBar.tsx';
 import { useFooterWords } from './useFooterWords.ts';
 import { useToRowTight } from './toRowRoom.ts';
 import { WholeWords } from './WholeWords.tsx';
@@ -210,20 +211,7 @@ export function InviteCompose() {
           <div className="mg-compose-body is-top">
             <InvitePreview draft={draft} invite={invite} />
           </div>
-          <div className="mg-preview-bar">
-            <button type="button" className="desk-text" data-focus="preview-edit" onClick={edit}>
-              <Glyph name="pen" size={17} weight={2.2} />
-              {MW.edit}
-            </button>
-            <button type="button" className="desk-text" aria-pressed="true" onClick={edit}>
-              <Glyph name="eye" size={17} weight={2.2} />
-              {MW.previewOn}
-            </button>
-            <span className="today-grow" />
-            <button type="button" className="mg-send" aria-label={MW.send} onClick={send}>
-              <Glyph name="send" size={20} weight={2.4} />
-            </button>
-          </div>
+          <PreviewBar onEdit={edit} onSend={send} />
         </>
       ) : (
         <>
