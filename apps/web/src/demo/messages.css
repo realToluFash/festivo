@@ -1750,10 +1750,12 @@
   box-shadow: var(--mgFloat);
 }
 
-/* sc-166736: a label too long to share the row moves down whole, breaking only between words, and send keeps the right edge. */
+/* sc-166736: a label too long to share the row moves down whole, and one wider than the bar breaks only between words; send keeps the right edge. */
 .mg-preview-bar > .desk-text {
+  max-width: 100%;
   overflow-wrap: normal;
   text-align: start;
+  white-space: normal;
 }
 
 .mg-preview-bar > .mg-send {

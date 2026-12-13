@@ -143,7 +143,9 @@ describe('every desk page at 400% zoom, 320 CSS px (sc-32279)', () => {
       expect(cssRule('.mg-preview-bar', MESSAGES)).toMatch(
         /flex-wrap: wrap;\s+align-items: center;\s+gap: var\(--spaceXs\) var\(--spaceXl\);/u,
       );
-      expect(cssRule('.mg-preview-bar > .desk-text', MESSAGES)).toContain('overflow-wrap: normal;');
+      expect(cssRule('.mg-preview-bar > .desk-text', MESSAGES)).toMatch(
+        /max-width: 100%;\s+overflow-wrap: normal;\s+text-align: start;\s+white-space: normal;/u,
+      );
       expect(cssRule('.mg-preview-bar > .mg-send', MESSAGES)).toContain('margin-left: auto;');
 
       const shell = await shellOf(
