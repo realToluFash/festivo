@@ -39,5 +39,5 @@ export function longDay(iso: string, locale: string, timeZone: string): string {
 /** The addresses the Terms' clause 6.4(c) names (sc-28982). */
 export const PROVIDER_PAGES = {
   twilio: 'https://www.twilio.com/en-us/sms/pricing/us',
-  meta: 'https://developers.facebook.com/docs/whatsapp/pricing',
+  meta: 'https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing',
 } as const;
