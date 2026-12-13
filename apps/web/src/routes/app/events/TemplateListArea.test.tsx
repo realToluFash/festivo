@@ -1,3 +1,4 @@
+import { ApiError } from '@soirely/api-client';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -295,39 +296,181 @@ describe('Templates: rename or delete a saved template (sc-2016)', () => {
     expect(screen.getByRole('button', { name: 'Rename Summer party' })).toBeTruthy();
   });
 
+  it('hands the focus to the Templates heading once a delete takes its row away', async () => {
+    serve({
+      'DELETE /api/events/ev_1/budget/templates/london': () => new Response(null, { status: 204 }),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete Wedding, London' }));
+    const ask = await screen.findByRole('alertdialog', { name: 'Delete template' });
+    fireEvent.click(within(ask).getByRole('button', { name: 'Delete template' }));
+
+    await screen.findByText('“Wedding, London” was deleted.');
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole('heading', { level: 1, name: 'Templates' }),
+      ),
+    );
+  });
+
+  it('hands the focus to the Templates heading after a template already deleted', async () => {
+    serve({
+      'DELETE /api/events/ev_1/budget/templates/summer': () => problem(404, 'not_found'),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete Summer party' }));
+    const ask = await screen.findByRole('alertdialog', { name: 'Delete template' });
+    fireEvent.click(within(ask).getByRole('button', { name: 'Delete template' }));
+
+    await screen.findByText('That template was already deleted.');
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole('heading', { level: 1, name: 'Templates' }),
+      ),
+    );
+  });
+
+  it.each([
+    ['no answer', () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['a 5xx', () => problem(503, 'internal_error')],
+  ])(
+    'claims no deletion when the list read again gets %s, and keeps the dialog',
+    async (_, reread: () => Response | Promise<Response>) => {
+      let reads = 0;
+      serve({
+        'GET /api/events/ev_1/budget/templates': () => {
+          reads += 1;
+
+          return reads === 1 ? json({ administers: true, templates: [LONDON, SUMMER] }) : reread();
+        },
+        'DELETE /api/events/ev_1/budget/templates/summer': () => problem(404, 'not_found'),
+      });
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Delete Summer party' }));
+      const ask = await screen.findByRole('alertdialog', { name: 'Delete template' });
+      fireEvent.click(within(ask).getByRole('button', { name: 'Delete template' }));
+
+      expect(
+        await within(ask).findByText(
+          'The template was not deleted. Check your connection and try again.',
+        ),
+      ).toBeTruthy();
+      expect(screen.queryByText('That template was already deleted.')).toBeNull();
+      expect(screen.getByRole('button', { name: 'Delete Summer party' })).toBeTruthy();
+    },
+  );
+
+  it('keeps the delete dialog open when the delete gets no answer', async () => {
+    serve({
+      'DELETE /api/events/ev_1/budget/templates/london': () =>
+        Promise.reject(new TypeError('Failed to fetch')),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete Wedding, London' }));
+    const ask = await screen.findByRole('alertdialog', { name: 'Delete template' });
+    fireEvent.click(within(ask).getByRole('button', { name: 'Delete template' }));
+
+    expect(
+      await within(ask).findByText(
+        'The template was not deleted. Check your connection and try again.',
+      ),
+    ).toBeTruthy();
+    expect(screen.getByRole('alertdialog', { name: 'Delete template' })).toBe(ask);
+  });
+
+  it('shows any other refusal in the API’s own words, the dialog kept open', async () => {
+    serve({
+      'DELETE /api/events/ev_1/budget/templates/london': () =>
+        problem(403, 'plan_required', { detail: 'Your plan has lapsed. Renew it to go on.' }),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete Wedding, London' }));
+    const ask = await screen.findByRole('alertdialog', { name: 'Delete template' });
+    fireEvent.click(within(ask).getByRole('button', { name: 'Delete template' }));
+
+    expect(await within(ask).findByText('Your plan has lapsed. Renew it to go on.')).toBeTruthy();
+    expect(screen.queryByText(/Check your connection/u)).toBeNull();
+  });
+
   it('reads each refusal as the AC sorts them', () => {
+    const refusal = (status: number, code: string, detail?: string) =>
+      refusalOf(
+        new ApiError({
+          type: `https://soirely.com/errors/${code}`,
+          title: code,
+          status,
+          ...(detail == null ? {} : { detail }),
+        }),
+      );
+
     expect(refusalOf(new TypeError('Failed to fetch'))).toEqual({ kind: 'offline' });
+    expect(refusal(503, 'internal_error')).toEqual({ kind: 'offline' });
+    expect(refusal(404, 'not_found')).toEqual({ kind: 'gone' });
+    expect(refusal(403, 'permission_required')).toEqual({ kind: 'forbidden' });
+    expect(refusal(403, 'plan_required', 'Your plan has lapsed.')).toEqual({
+      kind: 'refused',
+      words: 'Your plan has lapsed.',
+    });
     expect(renameCheck(' Wedding ', 'Wedding')).toBe('unchanged');
     expect(renameCheck('wedding', 'Wedding')).toBeNull();
     expect(renameCheck('', 'Wedding')).toBe('blank');
   });
 });
 
+const EMPTY_BUDGET = {
+  currency: 'GBP',
+  confirmed: '0.00',
+  potential: '0.00',
+  perHead: null,
+  notPriced: 0,
+  quantities: {},
+  lines: [],
+};
+
+const TEMPLATE_SOURCE = {
+  kind: 'template',
+  id: 'london',
+  name: 'Wedding, London',
+  type: 'wedding',
+  startsOn: null,
+  city: null,
+  costs: 9,
+  currency: 'GBP',
+};
+
 describe('Start from an earlier budget, its template deleted elsewhere (sc-2016)', () => {
+  it('brings nothing across when the template goes after its preview loaded', async () => {
+    let groups = [{ kind: 'same_type', sources: [TEMPLATE_SOURCE] }];
+    serve(
+      {
+        'GET /api/events/ev_1/budget': () => json(EMPTY_BUDGET),
+        'GET /api/events/ev_1/budget/sources': () => json({ typed: true, groups }),
+        'GET /api/events/ev_1/budget/sources/template/london': () =>
+          json({ source: TEMPLATE_SOURCE, concluded: false, lines: [] }),
+        'POST /api/events/ev_1/budget/sources/template/london/start': () => {
+          groups = [];
+
+          return problem(404, 'not_found');
+        },
+      },
+      '/app/events/ev_1/budget/start',
+    );
+
+    const pane = await screen.findByRole('region', { name: 'Wedding, London' });
+    fireEvent.click(await within(pane).findByRole('button', { name: /^Start from/u }));
+
+    expect(
+      await screen.findByText('That template was deleted, so nothing was brought across.'),
+    ).toBeTruthy();
+    await waitFor(() => expect(screen.queryByText('Wedding, London')).toBeNull());
+  });
+
   it('brings nothing across, says so and lists the sources again without it', async () => {
-    const template = {
-      kind: 'template',
-      id: 'london',
-      name: 'Wedding, London',
-      type: 'wedding',
-      startsOn: null,
-      city: null,
-      costs: 9,
-      currency: 'GBP',
-    };
+    const template = TEMPLATE_SOURCE;
     let groups = [{ kind: 'same_type', sources: [template] }];
     serve(
       {
-        'GET /api/events/ev_1/budget': () =>
-          json({
-            currency: 'GBP',
-            confirmed: '0.00',
-            potential: '0.00',
-            perHead: null,
-            notPriced: 0,
-            quantities: {},
-            lines: [],
-          }),
+        'GET /api/events/ev_1/budget': () => json(EMPTY_BUDGET),
         'GET /api/events/ev_1/budget/sources': () => json({ typed: true, groups }),
         'GET /api/events/ev_1/budget/sources/template/london': () => {
           groups = [];

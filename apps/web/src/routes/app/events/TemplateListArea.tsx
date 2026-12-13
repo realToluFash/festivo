@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next';
 
 import { api } from '../../../api.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
+import { focusWhenFree } from '../../../layers.ts';
 import { Ask, Dialog, RowWords } from '../../../components/SettingsParts.tsx';
 import { useAnsweredAgain } from '../../../tabKept.ts';
 import { Loading } from './BudgetArea.tsx';
@@ -80,35 +81,41 @@ export function TemplateListArea({ event }: { event: OrganisationEvent }) {
     );
   }
 
-  /** A 404 is the template deleted, or the caller no longer on the event (sc-29912): the list read again says which, and the page never claims a deletion it cannot see. */
-  async function refused(refusal: Refusal, id: string): Promise<void> {
-    if (refusal.kind === 'forbidden') {
-      setOpened(null);
-      setLost((now) => [...now, id]);
-      setTold({ kind: 'forbidden' });
+  function closed(next: Told): void {
+    setOpened(null);
+    setTold(next);
+    focusWhenFree(() => title.current);
+  }
 
-      return;
+  /** A 404 is the template deleted, or the caller no longer on the event (sc-29912): the list read again says which, and the page never claims a deletion it cannot see. False when the read again had no answer, so nothing is known and the dialog stays open. */
+  async function refused(refusal: Refusal, id: string): Promise<boolean> {
+    if (refusal.kind === 'forbidden') {
+      setLost((now) => [...now, id]);
+      closed({ kind: 'forbidden' });
+
+      return true;
     }
     let again: SavedTemplates | null = null;
     try {
       again = await api.budgetTemplates(event.id);
     } catch (error) {
-      if (error instanceof ApiError && error.status === 404) {
-        setOpened(null);
+      if (!(error instanceof ApiError) || error.status === 0 || error.status >= 500) return false;
+      if (error.status === 404) {
         setEventGone(true);
-        setTold({ kind: 'eventGone' });
+        closed({ kind: 'eventGone' });
 
-        return;
+        return true;
       }
     }
-    setOpened(null);
     if (again == null) listed((now) => now.filter((one) => one.id !== id));
     else
       setLoad({
         kind: 'loaded',
         read: { ...again, templates: again.templates.filter((one) => one.id !== id) },
       });
-    setTold({ kind: 'gone' });
+    closed({ kind: 'gone' });
+
+    return true;
   }
 
   return (
@@ -174,7 +181,7 @@ export function TemplateListArea({ event }: { event: OrganisationEvent }) {
             listed((now) => now.map((one) => (one.id === target.id ? { ...one, name } : one)));
             setOpened(null);
           }}
-          onRefused={(refusal) => void refused(refusal, target.id)}
+          onRefused={(refusal) => refused(refusal, target.id)}
         />
       )}
       {opened?.kind === 'delete' && target != null && (
@@ -184,10 +191,9 @@ export function TemplateListArea({ event }: { event: OrganisationEvent }) {
           onDismiss={() => setOpened(null)}
           onDeleted={() => {
             listed((now) => now.filter((one) => one.id !== target.id));
-            setTold({ kind: 'deleted', name: target.name });
-            setOpened(null);
+            closed({ kind: 'deleted', name: target.name });
           }}
-          onRefused={(refusal) => void refused(refusal, target.id)}
+          onRefused={(refusal) => refused(refusal, target.id)}
         />
       )}
     </Page>
@@ -253,7 +259,7 @@ function RenameDialog({
   template: SavedTemplate;
   onDismiss: () => void;
   onRenamed: (name: string) => void;
-  onRefused: (refusal: Refusal) => void;
+  onRefused: (refusal: Refusal) => Promise<boolean>;
 }) {
   const { t } = useTranslation();
   const id = useId();
@@ -284,15 +290,18 @@ function RenameDialog({
     try {
       await api.renameBudgetTemplate(eventId, template.id, typed);
     } catch (error) {
-      setBusy(false);
       const refusal = refusalOf(error);
+      if (refusal.kind !== 'gone' && refusal.kind !== 'forbidden') setBusy(false);
       if (refusal.kind === 'taken') {
         setTaken(refusal.words);
         setProblem('taken');
         field.current?.focus();
       } else if (refusal.kind === 'offline') setFailed(t('budgetTemplates.save.failed'));
       else if (refusal.kind === 'refused') setFailed(refusal.words);
-      else onRefused(refusal);
+      else if (!(await onRefused(refusal))) {
+        setBusy(false);
+        setFailed(t('budgetTemplates.save.failed'));
+      }
 
       return;
     }
@@ -386,7 +395,7 @@ function DeleteDialog({
   template: SavedTemplate;
   onDismiss: () => void;
   onDeleted: () => void;
-  onRefused: (refusal: Refusal) => void;
+  onRefused: (refusal: Refusal) => Promise<boolean>;
 }) {
   const { t } = useTranslation();
   const [failed, setFailed] = useState<string | null>(null);
@@ -399,11 +408,14 @@ function DeleteDialog({
     try {
       await api.deleteBudgetTemplate(eventId, template.id);
     } catch (error) {
-      setBusy(false);
       const refusal = refusalOf(error);
+      if (refusal.kind !== 'gone' && refusal.kind !== 'forbidden') setBusy(false);
       if (refusal.kind === 'offline') setFailed(t('budgetTemplates.list.notDeleted'));
       else if (refusal.kind === 'refused' || refusal.kind === 'taken') setFailed(refusal.words);
-      else onRefused(refusal);
+      else if (!(await onRefused(refusal))) {
+        setBusy(false);
+        setFailed(t('budgetTemplates.list.notDeleted'));
+      }
 
       return;
     }
