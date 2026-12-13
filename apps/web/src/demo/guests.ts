@@ -1148,7 +1148,6 @@ export interface Values {
   companions: readonly { id: string | null; name: string; needs?: Needs }[];
   /** sc-3775's Group field: a group chosen, or a new name made on save. */
   group?: GroupPick;
-  /** sc-5223's Invited as a household. */
   household: boolean;
 }
 
