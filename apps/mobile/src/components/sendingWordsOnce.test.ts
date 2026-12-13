@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 const source = (...path: string[]) => readFileSync(join('src', 'components', ...path), 'utf8');
 const NAMED =
   /accessibilityLabel=\{(?:accessibilityLabel \?\? )?sendingName\(Platform\.OS, label, sending\)\}/gu;
+const SHOWN = /\{sending \?\? label\}/gu;
 
 describe('Sending words heard once with TalkBack (sc-162335)', () => {
   it('the buttons keep their name while they show the words', () => {
@@ -15,6 +16,36 @@ describe('Sending words heard once with TalkBack (sc-162335)', () => {
     expect(source('FocusNav.tsx')).toMatch(
       /accessibilityLabel=\{sendingName\(\s*Platform\.OS,\s*verb\.label,\s*verb\.busy === true \? verb\.busyLabel : undefined,\s*\)\}/u,
     );
+  });
+
+  it('the buttons show the words while they send', () => {
+    expect(source('Buttons.tsx').match(SHOWN)).toHaveLength(2);
+    expect(source('Summary.tsx').match(SHOWN)).toHaveLength(2);
+    expect(source('CreateWalkParts.tsx').match(SHOWN)).toHaveLength(1);
+    expect(
+      source('CreateWalkWindow.tsx').match(
+        /label=\{primaryLabel\}\s*busyLabel=\{t\('createOrganisation\.creating'\)\}/gu,
+      ),
+    ).toHaveLength(2);
+  });
+
+  it('the invitation pills keep their name, with the words they show', () => {
+    const pills = source('OrgDropDown.tsx');
+
+    for (const [busy, idle, label, words] of [
+      ['accept', 'accept', 'acceptLabel', 'joining'],
+      ['decline', 'decline', 'declineLabel', 'declining'],
+    ]) {
+      expect(pills).toMatch(
+        new RegExp(
+          `label=\\{busy === '${busy}' \\? words\\.${words} : words\\.${idle}\\}\\s*` +
+            `accessibilityLabel=\\{sendingName\\(\\s*Platform\\.OS,\\s*` +
+            `t\\('invitations\\.${label}', \\{ organisation \\}\\),\\s*` +
+            `busy === '${busy}' \\? words\\.${words} : undefined,\\s*\\)\\}`,
+          'u',
+        ),
+      );
+    }
   });
 
   it('Delete hands the header its words, read out from the keys’ Done as from a press', () => {
