@@ -304,6 +304,19 @@ class Writes(Base):
         self.assertEqual(self.fake.comments[-1], (1, "Given back unbuilt by dev3: no simulator here"))
         self.assertIn("for a developer on the Mac", said)
 
+    def test_developer_1_gives_back_an_unlabelled_story_it_was_woken_for(self):
+        self.fake.add(1, "In Progress", ["needs ios"])
+        actions.unclaim(self.as_("dev"), args(story="sc-1", text="no simulator", mac=True))
+        self.assertEqual(self.state(1), "Ready For Dev")
+        self.assertEqual(self.labels(1), {"needs ios", "needs xcode"})
+
+    def test_a_give_back_whose_move_fails_keeps_the_developer_s_label(self):
+        self.fake.add(1, "In Progress", ["dev3"])
+        with mock.patch.object(actions, "set_state", side_effect=actions.Refused("Shortcut")), \
+                self.assertRaises(actions.Refused):
+            actions.unclaim(self.as_("dev3"), args(story="sc-1", text="why", mac=False))
+        self.assertEqual(self.labels(1), {"dev3"})
+
     def test_a_developer_gives_back_only_a_story_it_holds_with_no_open_pull_request(self):
         self.fake.add(1, "In Progress", ["dev2"])
         with self.assertRaisesRegex(actions.Refused, "not under your claim"):

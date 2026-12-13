@@ -543,8 +543,9 @@ def unhold(c, a):
 
 
 def unclaim(c, a):
-    """A tester that cannot test a story it holds gives it back to Ready For QA, so it never
-    sits in In QA under a claim nobody is working on."""
+    """A tester that cannot test a story it holds gives it back to Ready For QA, and a
+    developer that cannot build one gives it back to Ready For Dev, so it never sits under a
+    claim nobody is working on."""
     guard(c, "unclaim")
     story = c.story(a.story)
     if c.role in R.DEVS:
@@ -564,10 +565,9 @@ def give_back(c, a, story):
     """A developer that cannot build a story it holds gives it back to Ready For Dev without
     its label, so another developer can claim it. One that needs a simulator this machine
     lacks is labelled needs xcode with `--mac`, so only a developer on the Mac claims it
-    next. sc-149666 and sc-155560 sat In Progress under Linux developers for days, because
-    the move back was refused and their label kept them."""
+    next. A story is held as its wake routes it, so developer 1 holds an unlabelled one."""
     mine = R.DEVELOPERS[c.role]
-    if story["state"] != "In Progress" or mine not in story["labels"]:
+    if story["state"] != "In Progress" or R.developer_of(story["labels"]) != c.role:
         raise Refused(f"sc-{story['id']} is {story['state']} and not under your claim")
     if not a.text.strip():
         raise Refused("say why you give it back, with --text")
@@ -577,9 +577,10 @@ def give_back(c, a, story):
         raise Refused(f"sc-{story['id']} has open pull requests "
                       f"({', '.join(f'#{n}' for n in open_)}): close them first, saying "
                       "what is in them, or carry on building it")
-    set_labels(c, story["id"], add={R.NEEDS_XCODE} if a.mac else set(), remove={mine},
-               granted={R.NEEDS_XCODE})
+    # The state first: a story left In Progress without its label would be developer 1's.
     set_state(c, story, "Ready For Dev", check=False)
+    set_labels(c, story["id"], add={R.NEEDS_XCODE} if a.mac else set(),
+               remove={mine} & set(story["labels"]), granted={R.NEEDS_XCODE})
     c.shortcut.comment(story["id"], f"Given back unbuilt by {c.role}: {a.text.strip()}")
     c.refresh(story["id"])
     return (f"sc-{story['id']} is back in Ready For Dev for "
