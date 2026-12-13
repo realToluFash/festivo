@@ -1,4 +1,18 @@
-import type { AssistantTools } from '@soirely/api-client';
+import {
+  type AssistantTools,
+  type DraftChip,
+  type GuestCondition,
+  type MessageCard,
+  MESSAGE_TOOL,
+  composedOf,
+  dayIn,
+  draftChips,
+  firstAndLastDay,
+  messageCardOf,
+  outcomeOf,
+  typedIn,
+  undoStep,
+} from '@soirely/api-client';
 import {
   type AnswerLinkScope,
   type Notice,
@@ -15,6 +29,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
@@ -25,6 +40,7 @@ import type { ViewInstance } from 'react-native';
 
 import { api } from '../../api.ts';
 import { config } from '../../config.ts';
+import { dateLocale } from '../../i18n/index.ts';
 import { keptConversation, talks } from '../../kit/assistantStore.ts';
 import {
   ASSISTANT_CONTEXT,
@@ -40,10 +56,11 @@ import type { EventPlace } from '../../kit/eventNav.ts';
 import {
   type Offer,
   type RunConversation,
+  type RunTurn,
   RUN_TOOL,
   SCHEDULE_CONTEXT,
   backOnDate,
-  costWords,
+  costWords as runCostWords,
   landedWords,
   offerOf,
   runCardOf,
@@ -51,12 +68,51 @@ import {
 } from '../../kit/runningOrderDraft.ts';
 import { useLayout } from '../../layout/useLayout.ts';
 import { readOut } from '../ReadOut.tsx';
+import { useAudienceMatch } from '../messages/useAudienceMatch.ts';
+import { chipWords, cardWords, costWords } from './draftWords.ts';
+import { sharedDraftNow, useMessageDraftShared, waitInMessages } from './messageDraftStore.ts';
 import type { QuestionsOnlyState } from './QuestionsOnly.tsx';
 import { moveScreenReaderFocus } from '../screenReaderFocus.ts';
 import { type RunningOrder, useRunningOrder } from './useRunningOrder.ts';
 
+export interface AssistantTurn extends RunTurn {
+  /** A drafted message (sc-3994), kept with the conversation on this device. */
+  message?: MessageCard;
+}
+
+export interface Conversation extends RunConversation {
+  turns: readonly AssistantTurn[];
+}
+
+export interface DraftingEvent {
+  startsAt: string;
+  endsAt: string;
+  timeZone: string;
+  closed: boolean;
+}
+
+export interface DraftCardActs {
+  useIt: () => void;
+  useThis: () => void;
+  keepMine: () => void;
+  discard: () => void;
+  undo: () => void;
+}
+
+/** Messages and Overview, for a person who holds messages.manage (sc-3994): the chips, and what a draft's card does. */
+export interface AssistantDrafts {
+  chips: readonly DraftChip[];
+  cost: string | null;
+  ask: (chip: DraftChip) => void;
+  /** New message holds the person's words, so a card offers Use this draft and Keep mine. */
+  typed: boolean;
+  /** New message is open, so the sheet stops at half height and both show. */
+  composing: boolean;
+  acts: (card: MessageCard) => DraftCardActs;
+}
+
 export interface AssistantTalk {
-  conversation: RunConversation;
+  conversation: Conversation;
   typed: string;
   /** The turn in progress, Working or writing. */
   asking: Asking | null;
@@ -98,6 +154,7 @@ export interface EventAssistantShared {
   /** Set by an area's flow when drafting is refused for want of credits (sc-3989); no area drafts yet. */
   questionsOnly: QuestionsOnlyState | null;
   setQuestionsOnly: (only: QuestionsOnlyState | null) => void;
+  drafts: AssistantDrafts | null;
   talk: AssistantTalk;
   /** In Schedule only (sc-3995). */
   schedule: ScheduleAssist | null;
@@ -117,6 +174,11 @@ export const FOCUS_AFTER_MS = 250;
 export function backToOpener(opener: RefObject<ViewInstance | null> | null): void {
   setTimeout(() => moveScreenReaderFocus(opener?.current ?? null), FOCUS_AFTER_MS);
 }
+
+/** Messages' context drafts a message (sc-3994); Overview asks it only through its drafting chips. */
+const MESSAGES = 'messages';
+
+const NOT_REPLIED: readonly GuestCondition[] = [{ type: 'notReplied' }];
 
 const EventAssistantContext = createContext<EventAssistantShared | null>(null);
 
@@ -150,6 +212,7 @@ export function EventAssistant({
   shown,
   onArea,
   readsGuests,
+  drafting,
   readsSchedule,
   managesSchedule,
   billing,
@@ -165,6 +228,8 @@ export function EventAssistant({
   shown: readonly EventPlace[];
   onArea: (area: EventPlace) => void;
   readsGuests: boolean;
+  /** On Messages and Overview for a person who holds messages.manage; null elsewhere. */
+  drafting: DraftingEvent | null;
   readsSchedule: boolean;
   managesSchedule: boolean;
   /** billing.manage in the event's organisation. */
@@ -183,7 +248,8 @@ export function EventAssistant({
     useCallback((listener: () => void) => talks.subscribe(key, listener), [key]),
     () => talks.talk(key),
   );
-  const { conversation, asking, typed, notice } = talkNow;
+  const { asking, typed, notice } = talkNow;
+  const conversation: Conversation = talkNow.conversation;
   const pending = asking?.question ?? null;
   const [elapsed, setElapsed] = useState(0);
   const [heldNow, setHeldNow] = useState(Date.now);
@@ -192,6 +258,14 @@ export function EventAssistant({
   const full = isFull(turns);
   const held = talkNow.heldUntil > heldNow;
   const loaded = talks.loaded(key);
+  const drafts = on && drafting != null;
+  const [draftTools, setDraftTools] = useState<AssistantTools | null>(null);
+  const notReplied = useAudienceMatch(eventId, drafts && open ? NOT_REPLIED : null, online);
+  const composer = useMessageDraftShared(drafts ? eventId : null).composer;
+  const composed = composer?.held ?? null;
+  const draft = [...turns].reverse().find((turn) => turn.message != null)?.message ?? null;
+  const draftOutcome = draft == null ? null : outcomeOf(draft.at);
+  const draftRecording = useRef<string | null>(null);
   const inSchedule = area === 'schedule';
   const [tools, setTools] = useState<AssistantTools | null>(null);
   const [toolsAgain, setToolsAgain] = useState(0);
@@ -267,6 +341,57 @@ export function EventAssistant({
     return () => clearTimeout(lift);
   }, [talkNow.heldUntil]);
 
+  useEffect(() => {
+    if (!drafts) return undefined;
+    let current = true;
+    api.assistantTools(eventId, MESSAGES).then(
+      (now) => {
+        if (current) setDraftTools(now);
+      },
+      () => undefined,
+    );
+
+    return () => {
+      current = false;
+    };
+  }, [eventId, drafts, toolsAgain]);
+
+  const updateDraft = useCallback(
+    (callId: string, change: (now: MessageCard) => MessageCard) =>
+      talks.update(key, (now: Conversation) => ({
+        ...now,
+        turns: now.turns.map((turn) =>
+          turn.message?.callId === callId ? { ...turn, message: change(turn.message) } : turn,
+        ),
+      })),
+    [key],
+  );
+
+  const stepped = draft == null ? null : undoStep(draft, composed);
+  useEffect(() => {
+    if (draft != null && stepped != null && stepped !== draft)
+      updateDraft(draft.callId, () => stepped);
+  }, [draft, stepped, updateDraft]);
+
+  const recordDraft = useEffectEvent(
+    (settled: MessageCard, now: NonNullable<typeof draftOutcome>) => {
+      const recording = `${settled.callId}:${now}`;
+      if (draftRecording.current === recording) return;
+      draftRecording.current = recording;
+      api.recordProposalOutcome(settled.interactionId, now).then(
+        () => updateDraft(settled.callId, (was) => ({ ...was, recorded: now })),
+        () => {
+          draftRecording.current = null;
+        },
+      );
+    },
+  );
+
+  useEffect(() => {
+    if (draft != null && draftOutcome != null && draftOutcome !== draft.recorded)
+      recordDraft(draft, draftOutcome);
+  }, [draft, draftOutcome]);
+
   const words = noticeKey(notice, online);
   useEffect(() => {
     if (open && words != null) readOut(t(words));
@@ -284,14 +409,17 @@ export function EventAssistant({
     () =>
       talks.watch(key, (end) => {
         if (end.kind === 'answered') {
+          const turn: AssistantTurn = end.turn;
           readOut(
-            end.turn.schedule == null
-              ? spokenAnswer(end.turn, scope, {
-                  unseen: t('assistant.unseen'),
-                  lookedAt: t('assistant.lookedAt'),
-                  nothing: t('assistant.lookedAtNothing'),
-                })
-              : landedWords(t, end.turn.schedule),
+            turn.schedule != null
+              ? landedWords(t, turn.schedule)
+              : turn.message != null
+                ? cardWords(t, turn.message, dateLocale())
+                : spokenAnswer(turn, scope, {
+                    unseen: t('assistant.unseen'),
+                    lookedAt: t('assistant.lookedAt'),
+                    nothing: t('assistant.lookedAtNothing'),
+                  }),
           );
         } else if (end.kind === 'stopped') {
           readOut(t('assistant.stopped'));
@@ -308,8 +436,16 @@ export function EventAssistant({
     [key, scope, t],
   );
 
-  const ask = (question: string, keepTyped = false) => {
-    const drafts = inSchedule && managesSchedule;
+  const ask = (
+    question: string,
+    keepTyped = false,
+    asked: string = inSchedule
+      ? SCHEDULE_CONTEXT
+      : drafts && area === 'messages'
+        ? MESSAGES
+        : ASSISTANT_CONTEXT,
+  ) => {
+    const runs = inSchedule && managesSchedule;
     talks.ask(
       key,
       question,
@@ -317,14 +453,17 @@ export function EventAssistant({
         api.streamAssistant(
           eventId,
           {
-            context: inSchedule ? SCHEDULE_CONTEXT : ASSISTANT_CONTEXT,
+            context: asked,
             messages,
-            resources: inSchedule
-              ? scheduleResources(eventId, readsSchedule)
-              : [
-                  `soirely://events/${eventId}`,
-                  ...(readsGuests ? [`soirely://events/${eventId}/guests`] : []),
-                ],
+            resources:
+              asked === MESSAGES
+                ? [`soirely://events/${eventId}`]
+                : asked === SCHEDULE_CONTEXT
+                  ? scheduleResources(eventId, readsSchedule)
+                  : [
+                      `soirely://events/${eventId}`,
+                      ...(readsGuests ? [`soirely://events/${eventId}/guests`] : []),
+                    ],
             sessionId,
           },
           onText,
@@ -334,11 +473,13 @@ export function EventAssistant({
         keepTyped,
         follow: (answer, sessionId) => {
           const call = answer.toolCall;
-          if (!drafts) return null;
-          if (call?.name !== RUN_TOOL) {
+          const message = drafts && call?.name === MESSAGE_TOOL;
+          if (!message && !runs) return null;
+          if (!message && call?.name !== RUN_TOOL) {
             setToolsAgain((n) => n + 1);
             return null;
           }
+          if (call == null) return null;
           const proposed = api.callAssistantTool(eventId, {
             sessionId,
             callId: call.callId,
@@ -347,9 +488,11 @@ export function EventAssistant({
           });
           void proposed.finally(() => setToolsAgain((n) => n + 1)).catch(() => undefined);
 
-          return proposed.then((result) => ({
-            schedule: runCardOf(answer, call.callId, result),
-          }));
+          return proposed.then((result) =>
+            message
+              ? { message: messageCardOf(answer, call.callId, result) }
+              : { schedule: runCardOf(answer, call.callId, result) },
+          );
         },
       },
     );
@@ -394,7 +537,7 @@ export function EventAssistant({
       ? {
           offer,
           chips: empty && offer === 'chips',
-          cost: offer === 'chips' && tools != null ? costWords(t, tools.drafting) : null,
+          cost: offer === 'chips' && tools != null ? runCostWords(t, tools.drafting) : null,
           run,
         }
       : null;
@@ -402,6 +545,56 @@ export function EventAssistant({
     schedule?.offer === 'questionsOnly' && tools != null
       ? { back: backOnDate(tools.drafting.backOn, new Date()), billing }
       : null;
+
+  const settle = (
+    callId: string,
+    at: MessageCard['at'],
+    spoken: string,
+    used: MessageCard['used'] = null,
+  ) => {
+    updateDraft(callId, (now) => ({ ...now, at, used, armed: false }));
+    readOut(spoken);
+  };
+
+  const acts = (card: MessageCard): DraftCardActs => ({
+    useIt: () => {
+      const filled = composedOf(card.proposal);
+      if (filled == null) return;
+      const link = sharedDraftNow(eventId).composer;
+      settle(card.callId, 'opened', t('draftAssist.opened'));
+      if (link != null) return link.open(filled);
+      waitInMessages(eventId, filled);
+      onArea('messages');
+    },
+    useThis: () => {
+      const filled = composedOf(card.proposal);
+      const link = sharedDraftNow(eventId).composer;
+      if (filled == null || link == null) return;
+      link.replace(filled);
+      settle(card.callId, 'replaced', t('draftAssist.replaced'), filled);
+    },
+    keepMine: () => settle(card.callId, 'kept', t('draftAssist.kept')),
+    discard: () => settle(card.callId, 'discarded', t('draftAssist.discarded')),
+    undo: () => {
+      const link = sharedDraftNow(eventId).composer;
+      if (link == null || card.at !== 'replaced') return;
+      link.undo();
+      settle(card.callId, 'card', t('draftAssist.putBack'));
+    },
+  });
+
+  const chips =
+    drafting == null || draftTools == null || !draftTools.tools.includes(MESSAGE_TOOL)
+      ? []
+      : draftChips({
+          manage: true,
+          draftingOn: draftTools.drafting.on,
+          closed: drafting.closed,
+          today: dayIn(new Date(), drafting.timeZone),
+          ...firstAndLastDay(drafting),
+          notReplied: notReplied.match?.count ?? 0,
+        });
+  const backOn = drafts && draftTools?.drafting.on === false ? draftTools.drafting.backOn : null;
 
   const shared: EventAssistantShared = {
     eventId,
@@ -416,8 +609,24 @@ export function EventAssistant({
     setOpen,
     off,
     unavailable,
-    questionsOnly: inSchedule ? scheduleOnly : questionsOnly,
+    questionsOnly: inSchedule
+      ? scheduleOnly
+      : backOn == null
+        ? questionsOnly
+        : { back: new Date(backOn), billing },
     setQuestionsOnly,
+    drafts: drafts
+      ? {
+          chips,
+          cost: draftTools == null ? null : costWords(t, draftTools.drafting),
+          ask: (chip) => {
+            if (loaded && online && pending == null) ask(chipWords(t, chip), false, MESSAGES);
+          },
+          typed: typedIn(composed),
+          composing: composed != null,
+          acts,
+        }
+      : null,
     talk,
     schedule,
   };

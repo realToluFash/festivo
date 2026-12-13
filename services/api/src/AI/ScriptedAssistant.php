@@ -27,6 +27,12 @@ use Psl\Vec;
 
 final readonly class ScriptedAssistant implements AssistantInterface
 {
+    private const array REMINDER = [
+        'conditions' => [['type' => 'notReplied']],
+        'subject' => 'A reminder',
+        'message' => "{greeting}, we would love to know if you can come to {event} on {date}.\n\n{hosts}",
+    ];
+
     /** Ten sentences written a word at a time at this pace take about thirty seconds, time to press Stop part way (sc-3988). */
     private const string LONG_SENTENCE = 'This is a long scripted answer, written slowly so that it can be stopped part way. ';
     private const int LONG_SENTENCES = 10;
@@ -46,7 +52,7 @@ final readonly class ScriptedAssistant implements AssistantInterface
         return Availability::STAND_IN;
     }
 
-    /** `!busy-primary` fails the primary; `!slow-primary` runs it out of time, then the fallback answers a second short of its own (sc-3987); `!long` streams slowly enough to Stop (sc-3988). `!seat` proposes seats from what Seating's resources read, a party to the first table it fits (sc-3993). `!draft` puts a 30-minute speech before the schedule's dinner, or says there is none to place it before; `!draft {…}` proposes the running order its JSON gives (sc-3995). */
+    /** `!busy-primary` fails the primary; `!slow-primary` runs it out of time, then the fallback answers a second short of its own (sc-3987); `!long` streams slowly enough to Stop (sc-3988). `!seat` proposes seats from what Seating's resources read, a party to the first table it fits (sc-3993). `!draft` in Schedule puts a 30-minute speech before the schedule's dinner, or says there is none to place it before; `!draft {…}` proposes the running order its JSON gives (sc-3995). Anywhere else `!draft` proposes a message for the event it reads, with the JSON after it as the call's arguments, or a reminder to those who have not replied (sc-3994). */
     public function chat(Ask $ask, Setting $setting, ?FragmentWriterInterface $writer = null): Answer
     {
         $message = Str\trim($ask->lastUserMessage() ?? '');
@@ -197,6 +203,28 @@ final readonly class ScriptedAssistant implements AssistantInterface
     }
 
     private function draft(Ask $ask, ?string $argument, ?FragmentWriterInterface $writer): Answer
+    {
+        return AssistantContext::Schedule === $ask->context
+            ? $this->draftRunningOrder($ask, $argument, $writer)
+            : $this->draftMessage($ask, $argument);
+    }
+
+    private function draftMessage(Ask $ask, ?string $argument): Answer
+    {
+        $event = Regex\first_match($ask->resourceContext ?? '', '#^soirely://events/(?<event>[0-9a-f-]{36})$#m', Regex\capture_groups(['event']));
+
+        if (null === $event) {
+            throw new AssistantFailed('No event to draft for: name the event\'s resource.');
+        }
+
+        $args = null === $argument
+            ? self::REMINDER
+            : Type\dict(Type\string(), Type\mixed())->coerce(Json\decode($argument));
+
+        return Answer::call(new ToolCall(name: 'propose_message', args: ['eventId' => $event['event'], ...$args], callId: 'scripted_call_1'));
+    }
+
+    private function draftRunningOrder(Ask $ask, ?string $argument, ?FragmentWriterInterface $writer): Answer
     {
         $schedule = null;
         $eventId = '';

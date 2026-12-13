@@ -3,6 +3,7 @@ import {
   type Conversation as TalkConversation,
   readConversation,
 } from '@soirely/domain';
+import type { MessageCard } from '@soirely/api-client';
 import type { RunCard } from './runningOrder.ts';
 import type { SeatCard } from './seatAssist.ts';
 
@@ -11,6 +12,8 @@ const PREFIX = 'soirely:assistant:';
 export interface AssistantTurn extends TalkTurn {
   /** A seating proposal the turn delivered (sc-3993), kept with the conversation on this device. */
   seats?: SeatCard;
+  /** A drafted message (sc-3994), kept with the conversation on this device. */
+  message?: MessageCard;
   /** A running order the turn delivered (sc-3995), kept the same way. */
   run?: RunCard;
 }
