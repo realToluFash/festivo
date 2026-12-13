@@ -48,7 +48,7 @@ final readonly class SupportOverrideController
     {
         $organisation = $this->organisationOf($organisationId);
         $terms = $this->supportOverrides->planTermsOf($organisation);
-        $offered = SupportOverrides::offered($terms);
+        $offered = $this->supportOverrides->offered($organisation, $terms);
         $window = $this->supportOverrides->window($terms);
         $all = $this->supportOverrideRepository->findOf($organisation->getId());
         $active = Vec\filter($all, $this->supportOverrides->isActive(...));

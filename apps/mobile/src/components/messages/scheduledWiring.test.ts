@@ -85,9 +85,9 @@ describe('the ten seconds on the message (qa4, #129149)', () => {
   });
 
   it('says Cancel put the message back on screen on a phone, not only aloud', () => {
-    expect(page).toContain("if (phone) setTold(t('eventMessages.cancelledBack'));");
+    expect(page).toContain("if (phone) tell(t('eventMessages.cancelledBack'));");
     expect(page).toMatch(
-      /<Toast key=\{told\} words=\{told\} onClose=\{\(\) => setTold\(null\)\} \/>/,
+      /<Toast key=\{told\.n\} words=\{told\.words\} onClose=\{\(\) => setTold\(null\)\} \/>/,
     );
   });
 

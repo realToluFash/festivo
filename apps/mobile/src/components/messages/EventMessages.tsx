@@ -470,7 +470,9 @@ export function EventMessages({
   }
   const [tallies, setCounts] = useState<Counts>(NO_COUNTS);
   const [detail, setDetail] = useState<GuestMessageDetails | null>(null);
-  const [told, setTold] = useState<string | null>(null);
+  // Counted so a second Cancel in the same words draws the banner afresh and is read out again (sc-161764).
+  const [told, setTold] = useState<{ words: string; n: number } | null>(null);
+  const tell = (words: string) => setTold((was) => ({ words, n: (was?.n ?? 0) + 1 }));
   const insets = useSafeAreaInsets();
   const inFront = useContext(ReadsAloud);
   const [failedId, setFailedId] = useState<string | null>(null);
@@ -1303,14 +1305,14 @@ export function EventMessages({
         cancelled: !phone,
       });
       setTimeout(() => focusField(bodyRef.current), SETTLED_MS);
-      if (phone) setTold(t('eventMessages.cancelledBack'));
+      if (phone) tell(t('eventMessages.cancelledBack'));
       else readOut(t('eventMessages.cancelledBack'));
     } else {
       setDraft({ ...NEW_DRAFT, written, cancelled: !phone });
       setReminder((was) => reminderCancelled(was, id));
       focusBody.current = true;
       setOpen({ kind: 'new' });
-      if (phone) setTold(t('eventMessages.cancelledBack'));
+      if (phone) tell(t('eventMessages.cancelledBack'));
       else readOut(t('eventMessages.cancelledBack'), { afterMs: SAID_AFTER_FOCUS_MS });
     }
   };
@@ -2964,7 +2966,7 @@ export function EventMessages({
         style={[styles.topToast, { top: insets.top + tokens.spaceXxs }]}
         pointerEvents="box-none"
       >
-        <Toast key={told} words={told} onClose={() => setTold(null)} />
+        <Toast key={told.n} words={told.words} onClose={() => setTold(null)} />
       </View>
     ) : null;
   const pushed = pushedOpen ? (
