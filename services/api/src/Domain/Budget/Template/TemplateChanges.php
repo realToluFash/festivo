@@ -36,11 +36,7 @@ final readonly class TemplateChanges
         return null !== $grants && null === $grants->eventRole();
     }
 
-    /**
-     * The caller's grants read once, for deciding a whole list of templates.
-     *
-     * @return Closure(BudgetTemplate): bool
-     */
+    /** @return Closure(BudgetTemplate): bool */
     public function mayChange(Event $event, User $caller): Closure
     {
         $grants = $this->managing($event, $caller);
