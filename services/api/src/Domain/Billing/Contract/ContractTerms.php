@@ -29,7 +29,7 @@ final readonly class ContractTerms
     ) {
     }
 
-    /** Written with the name and reason of the staff who set it up, whenever its first day comes, replacing a trial at once (sc-147457). A term changed while it runs ends there, so one term at a time is followed and reminded, and a reminder already sent for the same last day is not sent again. */
+    /** Written with the name and reason of the staff who set it up, whenever its first day comes, replacing a trial still running (sc-147457). A term changed while it runs ends there, so one term at a time is followed and reminded, and a reminder already sent for the same last day is not sent again. */
     public function start(Contract $contract): void
     {
         $organisation = $contract->getOrganisation();
