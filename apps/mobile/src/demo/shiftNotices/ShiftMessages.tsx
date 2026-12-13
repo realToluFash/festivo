@@ -251,7 +251,7 @@ function PushCard({
   const { kind: layout } = useLayout();
   const [open, setOpen] = useState(expanded);
   const android = system === 'android';
-  const spoken = [urgent ? TIME_SENSITIVE : null, message.title, ...message.lines]
+  const spoken = [urgent && !android ? TIME_SENSITIVE : null, message.title, ...message.lines]
     .filter(Boolean)
     .join('. ');
   const landing = cant == null ? null : pushLanding(cant, layout !== 'phone');

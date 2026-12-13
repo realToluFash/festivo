@@ -335,7 +335,7 @@ describe('the end-of-shift reminder on the card (sc-12923)', () => {
   });
 
   it('counts each shift: two shifts by SMS are two, and two people on one shift are two', () => {
-    expect(ceilingOf([on('Saturday 15:00 to 23:00', { more: 1 })])).toBe(2);
+    expect(ceilingOf([on('Saturday 15:00 to 23:00', { more: ['Sunday 12:00 to 18:00'] })])).toBe(2);
     expect(ceilingOf([on('17:00 to 23:00'), on('17:00 to 23:00', { id: 'other' })])).toBe(2);
   });
 
@@ -355,6 +355,12 @@ describe('the end-of-shift reminder on the card (sc-12923)', () => {
     expect(ceilingOf(late, 23 * 60 + 14)).toBe(2);
     expect(ceilingOf(late, 23 * 60 + 15)).toBe(1);
     expect(ceilingOf(late, 24 * 60 + 20)).toBe(0);
+  });
+
+  it('checks each later shift against its own reminder time, as the web does', () => {
+    const two = [on('Saturday 15:00 to 23:00', { more: ['Sunday 12:00 to 18:00'] })];
+    expect(ceilingOf(two, 23 * 60 + 20)).toBe(1);
+    expect(ceilingOf(two, 24 * 60 + 18 * 60 + 20)).toBe(0);
   });
 
   it('shows the line under the cost line, the shortfall, the Sent line and Nobody to remind yet, for staff.read too', () => {

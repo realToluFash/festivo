@@ -312,16 +312,12 @@ export function endBySms(one: Pick<Person, 'reach' | 'mobile' | 'stopped'>): boo
   return one.reach !== 'push' && one.mobile != null && one.stopped !== true;
 }
 
-/** The ceiling line's {count}: one per shift whose reminder is still to come, for each person it would reach by SMS, briefed or not. Their other shifts start later (sc-3908 orders by start), so each counts as still to come. */
+/** The ceiling line's {count}: one per shift whose reminder is still to come, for each person it would reach by SMS, briefed or not. */
 export function ceilingOf(people: readonly Person[], now: number | null = null): number {
   return people
-    .filter((one) => one.shift != null && endBySms(one))
-    .reduce((count, one) => {
-      const at = endReminderAt(one.shift ?? '');
-      const first = now == null || at == null || at > now ? 1 : 0;
-
-      return count + first + (one.more ?? 0);
-    }, 0);
+    .filter(endBySms)
+    .flatMap((one) => (one.shift == null ? [] : [one.shift, ...(one.more ?? [])]))
+    .filter((shift) => now == null || (endReminderAt(shift) ?? Infinity) > now).length;
 }
 
 export function cardOf(input: CardInput): CardView {
@@ -547,14 +543,14 @@ const waiting = (was: 'read' | 'sent', changes: readonly Change[]) => ({
 const SEVERAL: Record<string, Edit> = {
   dayo: {
     shift: 'Saturday 15:00 to 23:00',
-    more: 1,
+    more: ['Sunday 12:00 to 18:00'],
     ...waiting('read', [
       { field: 'shiftRetimed', now: 'Saturday 15:00–23:00', was: '17:00–23:00' },
     ]),
   },
   grace: {
     shift: 'Saturday 16:00 to 23:00',
-    more: 1,
+    more: ['Sunday 12:00 to 18:00'],
     ...waiting('sent', [{ field: 'shiftAdded', shift: 'Sunday 12:00–18:00' }]),
   },
   yusuf: {
