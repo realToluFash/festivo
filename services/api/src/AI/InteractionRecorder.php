@@ -30,6 +30,7 @@ final readonly class InteractionRecorder
     public const UNAVAILABLE = 'unavailable';
     public const FAILED = 'failed';
     public const OFF = 'off';
+    public const STOPPED = 'stopped';
     public const NOT_OFFERED = 'not_offered';
 
     private const RESPONSE_LIMIT = 2000;

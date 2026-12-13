@@ -115,7 +115,7 @@ function spies(
     outcome: vi.fn().mockResolvedValue(undefined),
   };
   vi.spyOn(api, 'assistantTools').mockImplementation(made.tools as never);
-  vi.spyOn(api, 'askAssistant').mockImplementation(made.chat as never);
+  vi.spyOn(api, 'streamAssistant').mockImplementation(made.chat as never);
   vi.spyOn(api, 'callAssistantTool').mockImplementation(made.call as never);
   vi.spyOn(api, 'recordProposalOutcome').mockImplementation(made.outcome as never);
 
