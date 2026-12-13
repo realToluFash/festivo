@@ -517,6 +517,8 @@ export interface ResendView {
   unconfirmed: number;
   still: number;
   names: readonly string[];
+  /** Those it can tell only by a text, which wait while there are no credits. */
+  texts: number;
 }
 
 function whyNot(person: NotReached): string {
@@ -549,6 +551,10 @@ export function resendOf(m: Messages, of: ReachedOf): ResendView {
       of === 'parking' && m.sample == null && sample.length === 2
         ? RESEND.names
         : cant.slice(0, 2).map(whyNot),
+    texts: people.filter(
+      (person) =>
+        person.tellable === true && person.mobile != null && person.mobile.stopped !== true,
+    ).length,
   };
 }
 

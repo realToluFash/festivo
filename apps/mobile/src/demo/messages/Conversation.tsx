@@ -585,6 +585,7 @@ function Resend({ talk, of }: { talk: Talk; of: ReachedOf }) {
   return (
     <ResendCheck
       check={check}
+      balance={talk.m.balance}
       headRef={talk.checkRef}
       onGo={talk.onResent}
       onChange={() => talk.dispatch({ type: 'resending', open: false })}

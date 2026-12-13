@@ -968,7 +968,10 @@ export function ResendCard() {
           )}
         </div>
       )}
-      {!none && check.credits > 0 && (
+      {!none && inbox.balance === 0 && check.texts > 0 && (
+        <p className="mg-check-ink">{many('smsWaits', check.texts)}</p>
+      )}
+      {!none && inbox.balance > 0 && check.credits > 0 && (
         <p className="mg-credits">
           {many('textsUse', check.credits)}{' '}
           {filled(MW.creditsAfter, { count: inbox.balance - check.credits })}

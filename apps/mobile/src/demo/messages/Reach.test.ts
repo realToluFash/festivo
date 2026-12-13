@@ -276,14 +276,42 @@ describe('the resend', () => {
         'Joaquín Ruiz · No email address · No phone number',
         'Sophie Laurent · Unsubscribed · Stopped texts',
       ],
+      texts: 0,
     });
   });
 
-  it('says how many in progress and held it left out', () => {
+  it('says how many in progress and held it left out, and tells by text those it cannot email', () => {
     const m = startOf('resendLeftOut', false);
 
-    expect(m).toMatchObject({ open: { kind: 'many', key: 'parking' }, resending: true });
-    expect(resendOf(m, 'parking')).toMatchObject({ inProgress: 1, held: 1 });
+    expect(m).toMatchObject({
+      open: { kind: 'many', key: 'parking' },
+      resending: true,
+      balance: 0,
+    });
+    expect(resendOf(m, 'parking')).toEqual({
+      n: 7,
+      count: 3,
+      inProgress: 1,
+      held: 1,
+      unconfirmed: 0,
+      still: 4,
+      names: [
+        'Tomás Ferreira · This address doesn’t exist (5.1.1)',
+        'Diego Herrera · Reported an earlier email as spam',
+      ],
+      texts: 3,
+    });
+  });
+
+  it('words the left-out lines for one guest and for more', () => {
+    expect(say.leftOutInProgress(1)).toBe(
+      'Leaves out one guest whose delivery is still in progress.',
+    );
+    expect(say.leftOutInProgress(2)).toBe(
+      'Leaves out 2 guests whose delivery is still in progress.',
+    );
+    expect(say.leftOutHeld(1)).toBe('Leaves out one guest whose delivery is held for credits.');
+    expect(say.leftOutHeld(2)).toBe('Leaves out 2 guests whose delivery is held for credits.');
   });
 
   it('from an invitation and from a message just sent has nobody to tell until an address is added', () => {

@@ -311,6 +311,7 @@ export function CancelAsk({
 /** Resend to those not reached: the message is on their page already, so only Soirely's notice goes again. */
 export function ResendCheck({
   check,
+  balance = BALANCE,
   headRef,
   onGo,
   onChange,
@@ -318,6 +319,7 @@ export function ResendCheck({
   onBack,
 }: {
   check: ResendView;
+  balance?: number;
   headRef?: Ref<TextHandle>;
   onGo: () => void;
   onChange: () => void;
@@ -419,9 +421,14 @@ export function ResendCheck({
         </Text>
       )}
       {check.still > 0 && stillCant}
-      {credits > 0 && (
+      {balance === 0 && ticks.sms && check.texts > 0 && (
+        <Text size={14} weight="medium" style={styles.line}>
+          {say.waits('sms', check.texts)}
+        </Text>
+      )}
+      {balance > 0 && credits > 0 && (
         <Text size={13.5} weight="medium" style={[styles.small, styles.figures]}>
-          {say.credits(credits, formatCount(BALANCE - credits), false)}
+          {say.credits(credits, formatCount(balance - credits), false)}
         </Text>
       )}
       <View style={styles.actions}>

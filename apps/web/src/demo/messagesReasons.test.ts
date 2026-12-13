@@ -218,7 +218,16 @@ describe('Who it reached, every reason and Try SMS instead (sc-3966)', () => {
 
     expect(personIn(leftOut, 'chidi')?.kind).toBe('inProgress');
     expect(personIn(leftOut, 'olumide')?.kind).toBe('held');
-    expect(resendOf(leftOut, 'parking', TICKS, GROUPS)).toMatchObject({ inProgress: 1, held: 1 });
+    expect(leftOut.resend).toEqual({ thread: 'parking', ticks: TICKS });
+    expect(leftOut.balance).toBe(0);
+    expect(resendOf(leftOut, 'parking', TICKS, GROUPS)).toMatchObject({
+      waiting: 7,
+      count: 3,
+      still: 4,
+      inProgress: 1,
+      held: 1,
+      texts: 3,
+    });
     expect(resendOf(seedOf('reasons'), 'parking', TICKS, GROUPS)).toMatchObject({
       inProgress: 0,
       held: 0,

@@ -634,6 +634,7 @@ describe('Who it reached, its fixes, the filter and a resend (sc-3966)', () => {
         'Sophie Laurent · Unsubscribed · Stopped texts',
       ],
       credits: 2,
+      texts: 2,
     });
     expect(resendOf(later, 'parking', TICKS, GROUPS)).toMatchObject({ count: 4, still: 7 });
   });
@@ -714,6 +715,7 @@ describe('Who it reached, its fixes, the filter and a resend (sc-3966)', () => {
         'Mei Lin Chen · No email address · No phone number',
       ],
       credits: 0,
+      texts: 0,
     });
     expect(resendOf(seedOf('resendSent'), 'new', TICKS, GROUPS)).toMatchObject({
       waiting: 2,

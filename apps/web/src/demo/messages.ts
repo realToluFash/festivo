@@ -2857,6 +2857,7 @@ export interface ResendCheck {
   still: number;
   cant: readonly string[];
   credits: number;
+  texts: number;
 }
 
 /** A resend's check, from Who it reached as it is now: who can be told again, and who still can't. */
@@ -2870,10 +2871,12 @@ export function resendOf(
   const { waiting, groups: listed } = whoOf(inbox, of, thread, groups);
   const countIn = (key: ReachGroup['key']) => listed.find((group) => group.key === key)?.count ?? 0;
   const unsent = (id: string) => savedOn(inbox, id, thread).filter((one) => !one.sent);
+  const byPhone = (one: (typeof waiting)[number]) =>
+    of === 'reasons' && one.phone != null && one.phone.stopped !== true;
   const tellable = waiting.filter(
     (one) =>
       (of === 'parking' && TELLABLE_NOW.includes(one.id)) ||
-      (of === 'reasons' && one.phone != null && one.phone.stopped !== true) ||
+      byPhone(one) ||
       unsent(one.id).length > 0,
   );
   const still = waiting.filter((one) => !tellable.includes(one));
@@ -2902,6 +2905,7 @@ export function resendOf(
     credits:
       (ticks.sms ? phones : 0) +
       (ticks.whatsApp ? whatsAppCreditsFor(tellable.map((one) => one.id)) : 0),
+    texts: ticks.sms ? phones + tellable.filter(byPhone).length : 0,
   };
 }
 
@@ -3666,7 +3670,7 @@ function stateSeedOf(state: MessagesState | null): Inbox {
           { kind: 'textSms', id: 'olumide' },
         ),
         pane: open('parking'),
-        resend: { thread: 'parking', ticks: { ...TICKS, sms: false } },
+        resend: { thread: 'parking', ticks: TICKS },
       };
     case 'closedReached':
       return {

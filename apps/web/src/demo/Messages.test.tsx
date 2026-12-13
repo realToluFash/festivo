@@ -930,6 +930,27 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
     expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 
+  it(
+    'checks a resend that left some out with the ticks it opens on, its texts waiting for credits',
+    SLOW,
+    async () => {
+      await messages('resendLeftOut');
+      const check = screen.getByRole('alertdialog', { name: 'Check it before it goes' });
+
+      expect(within(check).getByText('Sending to 3 people cannot be undone.')).toBeDefined();
+      expect(
+        within(check).getByRole('checkbox', { name: 'Email' }).getAttribute('aria-checked'),
+      ).toBe('true');
+      expect(
+        within(check).getByRole('checkbox', { name: 'SMS' }).getAttribute('aria-checked'),
+      ).toBe('true');
+      expect(within(check).getByText('Still can’t be told · 4')).toBeDefined();
+      expect(within(check).getByText('3 SMS messages will wait for credits.')).toBeDefined();
+      expect(within(check).queryByText(/^Credits after sending/u)).toBeNull();
+      expect(within(check).getByRole('button', { name: 'Send to 3 people' })).toBeDefined();
+    },
+  );
+
   it('opens each of Who it reached’s states as it is named', SLOW, async () => {
     const opens: [string, () => HTMLElement][] = [
       ['addedPhone', () => screen.getByRole('button', { name: 'Send to Lars Johansson again' })],
