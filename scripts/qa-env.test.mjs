@@ -171,6 +171,7 @@ import {
   pressRequest,
   PRESS_USAGE,
   pressShotName,
+  PRESS_SETTLE_SECONDS,
   pressUnchangedNote,
   KEYS_USAGE,
   usesDeviceHub,
@@ -6216,6 +6217,7 @@ describe('pressUnchangedNote', () => {
   it('names the chords that changed nothing and the exit code', () => {
     const note = pressUnchangedNote(['space', 'up']);
     expect(note).toContain('space up');
+    expect(note).toContain(`even ${PRESS_SETTLE_SECONDS} s later`);
     expect(note).toContain('Exit 3');
   });
 });

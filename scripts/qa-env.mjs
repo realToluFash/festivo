@@ -2193,8 +2193,11 @@ export function pressRequest(args, own) {
 export const pressShotName = (index, chord) =>
   `${String(index + 1).padStart(2, '0')}-${chord.replaceAll('+', '-')}.png`;
 
+// The first chord after a boot lands only once iOS has attached the hardware keyboard, seconds later.
+export const PRESS_SETTLE_SECONDS = 3;
+
 export const pressUnchangedNote = (chords) =>
-  `No visible change after: ${chords.join(' ')}. The picture is byte-identical to the one before, so the key may not have arrived (the driver cannot tell whether a chord landed; sc-144449, #158679). Exit 3.`;
+  `No visible change after: ${chords.join(' ')}, even ${PRESS_SETTLE_SECONDS} s later. The picture is byte-identical to the one before, so the key may not have arrived, or it changed nothing on screen (the driver cannot tell whether a chord landed; sc-144449). Exit 3.`;
 
 function press(args) {
   const asked = pressRequest(args, ownSimulators());
@@ -2222,7 +2225,11 @@ function press(args) {
   chords.forEach((chord, index) => {
     run(binary, [device.udid, chord], { env: { DEVELOPER_DIR: developer } });
     spawnSync('sleep', ['0.6']);
-    const current = shoot(pressShotName(index, chord));
+    let current = shoot(pressShotName(index, chord));
+    if (current === previous) {
+      spawnSync('sleep', [String(PRESS_SETTLE_SECONDS)]);
+      current = shoot(pressShotName(index, chord));
+    }
     if (current === previous) unchanged.push(chord);
     previous = current;
   });

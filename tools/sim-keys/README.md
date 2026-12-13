@@ -12,6 +12,8 @@ Pinned to **Xcode 27.2 (27B52)**. What is known (sc-144449):
   event aimed at the keyboard target (0x64) without an error; it lands when aimed at the main
   display (0x32). What looked like a first key landing was iOS attaching the hardware keyboard,
   which hides the on-screen keyboard and lets Full Keyboard Access draw its ring.
+- The first key after a boot lands only once iOS has attached the hardware keyboard, a few
+  seconds later, so `press` looks again before it calls a key unchanged.
 - A focused text field takes `tab` and `shift+tab` as text (a tab character each) and the arrows
   as caret moves. With no field focused, in Contacts, `down` moved Full Keyboard Access focus from
   row to row and `shift+tab` moved it off the list, while `tab` showed no change. Whether `tab`

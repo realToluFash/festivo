@@ -180,9 +180,10 @@ Xcode on a Mac and a commit that has `tools/sim-keys`. Turn Full Keyboard Access
 -only-testing:SimKeysUITests/KeyScriptTests/testEnableFullKeyboardAccess`. Read the result from the
 pictures: a chord that exits 0 can still leave focus where it was. `press` exits 3 when a chord's picture is identical to the one before, which means "no visible change", not proof either way. The comparison covers the whole screen, status-bar clock and a focused field's blinking caret included, so with a field focused a silent chord can still exit 0: exit 0 proves nothing there. Judge from the pictures.
 
-Harness notes from qa6's run (#157514): a release build; Simulator.app need not be open; focus a
-field first, since a simulator with nothing focused shows no movement; a `tab` after `shift+tab`
-left the ring on the same element, so read the hierarchy or send an arrow next before relying on it.
+Harness notes (sc-144449): a release build; Simulator.app need not be open; the first chord after
+a boot lands only once iOS has attached the hardware keyboard, so `press` looks again 3 s later
+before calling it unchanged; a focused text field takes `tab` and `shift+tab` as text and the arrows
+as caret moves, so to move Full Keyboard Access focus start with no field focused.
 On the iPad, `hideKeyboard` presses Return, so a flow that dismisses the keyboard there also submits. Tap the keyboard's dismiss key instead. Sign-up and
 reset have limits that a retest runs into, and a fresh account per run is what hits them: about six sign-ups an hour on one
 stack ("Too many sign-ups from this network") and about three resets per address. Reuse one signed-in account across the run.
