@@ -12095,7 +12095,7 @@
     "saved": "Enregistré",
     "changedSince": "Modifié depuis la proposition",
     "deletedSince": "Supprimé depuis la proposition",
-    "refusedLine": "{{title}}: {{words}}",
+    "refusedLine": "{{title}} : {{words}}",
     "notBack": "Impossible de remettre en place « {{title}} ».",
     "discarded": "Écarté : « {{title}} ».",
     "savedAll_one": "{{count, number}} modification enregistrée.",
@@ -12105,7 +12105,7 @@
     "undoneAll_other": "{{count, number}} modifications annulées.",
     "undoneAll_many": "{{count, number}} de modifications annulées.",
     "leftOut": "Laissés de côté",
-    "leftOutLine": "Laissés de côté :",
+    "leftOutLine": "Hors proposition :",
     "leftWhat": "{{when}} · {{title}}"
   },
   "budgetAssist": {
