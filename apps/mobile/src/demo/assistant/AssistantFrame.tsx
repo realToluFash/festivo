@@ -188,6 +188,7 @@ export function AssistantSheet({
             areas={{
               shown: areas.shown,
               onArea: (chosen) => close(() => areas.onArea(chosen)),
+              onDates: () => close(() => areas.onDates()),
             }}
             onClose={() => close()}
             title={title}
@@ -244,7 +245,14 @@ export function AssistantPanel({
         assistant={assistant}
         eventName={eventName}
         area={area}
-        areas={areas}
+        areas={{
+          ...areas,
+          onDates: () => {
+            Keyboard.dismiss();
+            setOpen(false);
+            areas.onDates();
+          },
+        }}
         onClose={() => {
           Keyboard.dismiss();
           setOpen(false);
