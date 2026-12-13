@@ -474,8 +474,8 @@ export function NextScreen({
       </Text>
       <WhoLine read={read} />
       <Strip freshness={floor.freshness} />
-      <Offline line={answering.offline} testID="next.answerOffline" />
       {moved != null && <Moved line={moved} testID="next.moved" />}
+      <Offline line={answering.offline} testID="next.answerOffline" />
       {refused != null && (
         <View accessibilityRole="alert" style={styles.notice} testID="next.refused">
           <Glyph name="wifiOff" ink={tokens.colorInk} />
