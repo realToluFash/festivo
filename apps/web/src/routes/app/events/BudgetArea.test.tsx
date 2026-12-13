@@ -2,13 +2,15 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { realtimeTopic } from '@soirely/api-client';
 import { connection } from '@soirely/domain';
 import { RouterProvider, createMemoryRouter } from 'react-router';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { __setConfig, config } from '../../../config.ts';
 import { __setSessionState, type Session } from '../../../session.ts';
 import { OWNER_PERMISSIONS, membership } from '../../../test-memberships.ts';
 import { routes } from '../../index.tsx';
 import { cssRule, stylesheet } from '../../../test-styles.ts';
+import { shareBudgetCard } from './assistantShared.ts';
+import { budgetCardOf } from './budgetAssist.ts';
 import { todayIn } from './quotesArea.ts';
 
 const BUDGET_CSS = stylesheet(import.meta.dirname, 'budget.css');
@@ -302,6 +304,33 @@ describe('reading an event’s Budget (sc-85)', () => {
     expect(screen.getByRole('button', { name: 'Add the first cost' })).toBeTruthy();
     expect(screen.queryByText(/£0 to £0/u)).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Costs' })).toBeNull();
+  });
+
+  it('with no costs and a draft pending, shows the draft in one grid and no empty-budget card (sc-108)', async () => {
+    onTestFinished(() => shareBudgetCard('ev_1', null));
+    signedIn();
+    serve({
+      'GET /api/events/ev_1/budget': () =>
+        json(budget({ lines: [], confirmed: '0.00', potential: '0.00', notPriced: 0 })),
+    });
+    await screen.findByText('No costs yet');
+
+    const canapes = { name: 'Canapés', category: 'catering', basis: 'per_head', rate: '13.00' };
+    act(() =>
+      shareBudgetCard(
+        'ev_1',
+        budgetCardOf(
+          { interactionId: 'i1' },
+          'c1',
+          { parts: [{ ...canapes, source: 'guess' }], leftOut: [] },
+          'GBP',
+        ),
+      ),
+    );
+
+    expect(await screen.findByText('Canapés')).toBeTruthy();
+    expect(screen.queryByText('No costs yet')).toBeNull();
+    expect(document.querySelectorAll('.ev-columns')).toHaveLength(1);
   });
 });
 
