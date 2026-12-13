@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it } from 'vitest';
 
@@ -121,6 +121,22 @@ describe('Send reminder from the bar (sc-3981)', () => {
     await screen.findByText(words, {}, WAIT);
     expect(document.querySelector('.mgc-left-words')?.textContent).toBe(words);
   });
+
+  it.each(['remindBoth', 'some'])(
+    'keeps ?locale= on the way from %s to New message',
+    SLOW,
+    async (state) => {
+      const router = await at(`/demo/guests/many?state=${state}&locale=fr`);
+
+      if (state === 'some') {
+        await screen.findByRole('region', { name: 'Selected guests' }, WAIT);
+        fireEvent.click(within(bar()).getByRole('button', { name: 'Send reminder' }));
+      }
+      await waitFor(() => expect(router.state.location.pathname).toBe(MESSAGES), WAIT);
+
+      expect(router.state.location.search).toBe('?locale=fr');
+    },
+  );
 
   it('shows no line when nobody was left out', SLOW, async () => {
     await at('/demo/guests/many?state=remindAll');
