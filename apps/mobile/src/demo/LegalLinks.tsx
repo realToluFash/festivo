@@ -47,7 +47,7 @@ export function LegalLinks({
           weight={LINK_WEIGHT}
           accessible={false}
           importantForAccessibility="no"
-          style={styles.secondary}
+          style={[styles.secondary, styles.dot]}
           onLayout={measure('dot')}
         >
           ·
@@ -107,4 +107,5 @@ const styles = StyleSheet.create({
   },
   pressed: { opacity: tokens.opacityPressed },
   secondary: { color: tokens.colorInkSecondary, textAlign: 'center' },
+  dot: { flexShrink: 0 },
 });
