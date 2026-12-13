@@ -136,6 +136,12 @@ import {
 } from './Held.ts';
 import { TAP_STATES, type TapCase, isTapState, tapStart } from './TapStates.ts';
 import {
+  CREDITS_BELL_STATES,
+  CREDITS_STATES,
+  type CreditsState,
+  isCreditsState,
+} from './CreditsWarning.ts';
+import {
   REASON_STATES,
   type ReachSample,
   type Texted,
@@ -280,6 +286,7 @@ export const MESSAGES_STATES = [
   'invitedNote',
   'invitedPlain',
   'invitedLoading',
+  ...CREDITS_STATES,
 ] as const;
 
 export type MessagesState = (typeof MESSAGES_STATES)[number];
@@ -513,6 +520,8 @@ export interface Messages {
   autoBefore?: BeforeCase;
   /** sc-3932: what waits for credits, and the WhatsApp messages the send just held. */
   held?: HeldState;
+  /** sc-163882: the warnings of automatic sends the credits can't cover, at the top of Messages. */
+  credits?: CreditsState;
   heldAfterSend?: HeldAfterSend | undefined;
   /** sc-31556: the event's saved audiences and groups, and how To opens. */
   book?: Book;
@@ -929,6 +938,10 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
       autoBefore: BEFORE_CASE[state],
       open: { kind: 'many', key: 'auto' },
     };
+  if (isCreditsState(state))
+    return CREDITS_BELL_STATES.includes(state)
+      ? { ...BASE, credits: state, bell: true, open: wide ? { kind: 'guest', key: 'ines' } : null }
+      : { ...BASE, credits: state };
   if (isHeldState(state))
     return {
       ...(heldAfterSendOf(state) == null ? BASE : startOf('sent', wide)),
