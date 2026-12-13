@@ -2,7 +2,7 @@
 
 import { THEIR_LINK, asSent, smsDateOf, smsParts } from './inviteSms.ts';
 import { plain } from './plainPunctuation.ts';
-import { textCredits } from './smsCredits.ts';
+import { CREDITS_A_PART, textCredits } from './smsCredits.ts';
 
 export const AUTO_STATES = [
   'live',
@@ -66,7 +66,7 @@ export const WHATSAPP_CREDITS = { US: 1, GB: 5, FR: 5, ES: 4, PT: 3, BR: 2, NG: 
 
 export type Country = keyof typeof WHATSAPP_CREDITS;
 
-export type Phone = { country: Country; by: 'sms' | 'whatsApp' };
+export type Phone = { by: 'sms'; country: string } | { by: 'whatsApp'; country: Country };
 
 export type Guest = {
   id: number;
@@ -332,12 +332,7 @@ export function goneLine(plan: Plan, paid: boolean): string | null {
 
 /** The SMS a guest gets, as rendered: the date always stated, never "tomorrow" (sc-4329, Decided, 21 Oct), with no weekday (epic 36, Decided, 30 Nov). */
 export function beforeSms(plan: Plan): string {
-  const date = new Intl.DateTimeFormat('en-US', {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-    timeZone: 'UTC',
-  }).format(new Date(`${plan.eventDay}T00:00:00Z`));
+  const date = smsDateOf(new Date(`${plan.eventDay}T00:00:00Z`));
 
   return fill(AW.sms, {
     hosts: plain(HOSTS),
@@ -434,18 +429,20 @@ export function invitedGuest(
   country: string | undefined,
   by: Phone['by'],
 ): Guest[] {
-  if (country == null || !(country in WHATSAPP_CREDITS)) return [];
+  const phone = ratedPhone(country, by);
+  if (phone == null) return [];
 
-  return [
-    {
-      id: at + 1,
-      answer: 'none',
-      namesOwed: false,
-      mealsOwed: false,
-      greeting,
-      phone: { country: country as Country, by },
-    },
-  ];
+  return [{ id: at + 1, answer: 'none', namesOwed: false, mealsOwed: false, greeting, phone }];
+}
+
+/** A number with a rate for the channel that reaches it: an SMS guest in a country with no WhatsApp rate is still texted, and counted. */
+function ratedPhone(country: string | undefined, by: Phone['by']): Phone | null {
+  if (by === 'whatsApp')
+    return country != null && country in WHATSAPP_CREDITS
+      ? { by, country: country as Country }
+      : null;
+
+  return country != null && country in CREDITS_A_PART ? { by, country } : null;
 }
 
 export function remindersLine(count: number, on = true): string | null {

@@ -45,6 +45,7 @@ import { Sheet } from './Sheet.tsx';
 import { PageToast, Row, RowList, TextAction } from './Summary.tsx';
 import { Text } from './Text.tsx';
 import { MeasuredWords } from './Title.tsx';
+import { useSystemBack } from './useSystemBack.ts';
 
 /** The door's list is read again this often while the live channel is quiet, as the night's is. */
 const READ_AGAIN_MS = 10_000;
@@ -137,6 +138,7 @@ export function CheckInView({
   const search = useRef<TextInputInstance>(null);
   const opener = useRef<ViewInstance>(null);
   const loaded = door.load.kind === 'loaded';
+  useSystemBack(kind === 'tabletLandscape' && walkIn != null, () => setWalkIn(null));
 
   useEffect(() => {
     if (searchAsk == null || !loaded) return;

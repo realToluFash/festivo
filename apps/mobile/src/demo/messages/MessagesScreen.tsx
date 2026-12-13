@@ -119,6 +119,8 @@ import { SHARED_NUMBER, readsOnly } from './NoticeStates.ts';
 import { NoManageCard } from './NoticeParts.tsx';
 import { StopActions, StopAsk } from './StopWritingParts.tsx';
 import { HoldTop } from './HoldTop.tsx';
+import { useCreditsBanners } from './CreditsBanners.tsx';
+import { CreditsMarks } from './CreditsWarning.ts';
 import { markLooked } from '../guests/ChangedSince.ts';
 import { measuredUnder } from '../measuredUnder.ts';
 import { openOnceSettled, useSheetSettles } from '../menuSettles.ts';
@@ -315,6 +317,8 @@ export function MessagesScreen({
     setTimeout(() => moveScreenReaderFocus(refs.current['row.automatic'] ?? null), 350);
   };
   const heldList = heldOf(m.held);
+  const credits = useCreditsBanners(m.credits);
+  const banners = credits?.banners ?? null;
   const [heldOpen, setHeldOpen] = useState(() => auto == null && heldOpens(m.held));
   const [movedOn, setMovedOn] = useState(false);
   if (linked && !movedOn && (m.open != null || autoOpen || heldOpen)) setMovedOn(true);
@@ -733,7 +737,16 @@ export function MessagesScreen({
             }
       }
       onLoadAgain={() => dispatch({ type: 'loadAgain' })}
-      said={shell.layout === 'portrait' ? null : notice}
+      said={
+        shell.layout === 'portrait' ? null : phone && banners != null ? (
+          <View style={styles.under}>
+            {notice}
+            {banners}
+          </View>
+        ) : (
+          notice
+        )
+      }
     />
   );
   const autoSentOpen = m.open?.kind === 'many' && m.open.key === 'auto';
@@ -752,14 +765,16 @@ export function MessagesScreen({
   const pushedPage =
     heldPage ||
     (autoOpen && shell.layout !== 'landscape' && (
-      <AutomaticCard
-        s={automatic}
-        onChange={setAutomatic}
-        manage={!reading}
-        wide={false}
-        pushed
-        headRef={headRef}
-      />
+      <CreditsMarks value={credits?.marks ?? {}}>
+        <AutomaticCard
+          s={automatic}
+          onChange={setAutomatic}
+          manage={!reading}
+          wide={false}
+          pushed
+          headRef={headRef}
+        />
+      </CreditsMarks>
     ));
   const messagesBack = heldOpen
     ? { label: AW.title, onPress: closeHeld }
@@ -932,9 +947,12 @@ export function MessagesScreen({
         }}
         onClose={() => dispatch({ type: 'bell', open: false })}
         onSettings={() => shell.openSection('notifications')}
+        warned={credits?.warned ?? []}
         onItem={(key) => {
           dispatch({ type: 'bell', open: false });
-          if (key === 'missed')
+          if (key.startsWith('credits.')) {
+            if (phone) dispatch({ type: 'open', open: null });
+          } else if (key === 'missed')
             dispatch({ type: 'open', open: { kind: 'reached', of: 'parking' } });
           else if (key === 'security') shell.openSection('security');
           else if (key !== 'replies') onArea('overview');
@@ -1089,7 +1107,11 @@ export function MessagesScreen({
   else if (heldOpen && landscape)
     pane = <HeldPage list={heldList} state={m.held} phone={false} headRef={headRef} />;
   else if (autoOpen && landscape)
-    pane = <AutomaticCard s={automatic} onChange={setAutomatic} manage={!reading} wide />;
+    pane = (
+      <CreditsMarks value={credits?.marks ?? {}}>
+        <AutomaticCard s={automatic} onChange={setAutomatic} manage={!reading} wide />
+      </CreditsMarks>
+    );
   else if (m.open == null)
     pane = (
       <View style={styles.fill}>
@@ -1160,6 +1182,7 @@ export function MessagesScreen({
         <>
           {band}
           {!landscape && notice != null && <View style={styles.across}>{notice}</View>}
+          {banners != null && <View style={styles.across}>{banners}</View>}
           <View style={[styles.panes, !landscape && styles.panesUp]}>
             <ScrollView
               style={[styles.listPane, { width: landscape ? 330 : 320 }]}
@@ -1701,6 +1724,7 @@ const styles = StyleSheet.create({
   reachedTitle: { gap: tokens.spaceXxs },
   panes: { flex: 1, flexDirection: 'row' },
   across: { paddingHorizontal: tokens.spaceXxl, paddingTop: tokens.spaceLg },
+  under: { gap: tokens.spaceMd },
   panesUp: { borderTopWidth: 1, borderTopColor: tokens.colorBorder, marginTop: tokens.spaceSm },
   listPane: { flexGrow: 0, borderRightWidth: 1, borderRightColor: tokens.colorBorder },
   listBody: { paddingTop: 22, paddingHorizontal: tokens.spaceXxl, paddingBottom: 14 },
