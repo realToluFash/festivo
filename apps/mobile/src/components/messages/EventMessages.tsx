@@ -2717,20 +2717,36 @@ export function EventMessages({
     page =
       open.kind === 'reached' ? (
         <ScrollView
-          style={styles.fill}
-          contentContainerStyle={phone ? styles.phonePage : styles.page}
+          style={[styles.fill, phone && { marginTop: insets.top }]}
+          contentContainerStyle={
+            phone
+              ? [
+                  styles.phonePage,
+                  { paddingBottom: Math.max(insets.bottom, tokens.spaceLg) + tokens.space3xl },
+                ]
+              : styles.page
+          }
           keyboardShouldPersistTaps="handled"
         >
           {phone ? (
             <View>
-              <Text ref={headRef} size={26} weight="bold" accessibilityRole="header">
-                {title}
-              </Text>
-              {line != null && (
-                <Text size={14} weight="medium" style={styles.secondary}>
-                  {line}
+              <View style={styles.reachedTop}>
+                <Back
+                  label={backLabel}
+                  onPress={() => latestBack.current?.()}
+                  testID="messages.reached.back"
+                />
+              </View>
+              <View style={styles.reachedTitle}>
+                <Text ref={headRef} size={26} weight="bold" accessibilityRole="header">
+                  {title}
                 </Text>
-              )}
+                {line != null && (
+                  <Text size={15} weight="medium" style={styles.secondary}>
+                    {line}
+                  </Text>
+                )}
+              </View>
             </View>
           ) : (
             <View style={styles.start}>
@@ -2952,10 +2968,9 @@ export function EventMessages({
     />
   );
 
-  // An opened message is pushed over the list, which stays where it was left under it (sc-125896): over the whole frame, its header and tab bar as they were, as the demo's EventFrame overlay.
+  // An opened message and Who it reached are pushed over the list, which stays where it was left under it (sc-125896, sc-3966): over the whole frame, its header and tab bar as they were, as the demo's EventFrame overlay.
   const pushedOpen =
     phone && page != null && (open?.kind === 'message' || open?.kind === 'reached');
-  const overFrame = pushedOpen && open?.kind === 'message';
   const toast =
     told != null ? (
       <View
@@ -2990,7 +3005,7 @@ export function EventMessages({
             <View style={styles.phoneFoot}>{mini}</View>
           </View>
         )}
-        {overFrame ? (
+        {pushedOpen ? (
           <OverFrame>
             {pushed}
             {toast}
@@ -3665,6 +3680,8 @@ const styles = StyleSheet.create({
   sentHead: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceMd },
   gap: { gap: tokens.spaceMd },
   start: { alignSelf: 'flex-start' },
+  reachedTop: { minHeight: 48, flexDirection: 'row', alignItems: 'center' },
+  reachedTitle: { gap: tokens.spaceXxs },
   secondary: { color: tokens.colorInkSecondary },
   middle: { textAlign: 'center' },
   bare: { padding: 0, gap: 0 },
