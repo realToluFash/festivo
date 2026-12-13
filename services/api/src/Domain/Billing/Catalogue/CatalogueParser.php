@@ -99,6 +99,7 @@ final readonly class CatalogueParser
                     'retry_days' => Type\positive_int(),
                     'read_only_days' => Type\positive_int(),
                 ])),
+                'support_override_days' => Type\optional(Type\positive_int()),
                 'trial' => Type\optional(Type\shape([
                     'days' => Type\positive_int(),
                     'per_organisation' => Type\positive_int(),
@@ -160,6 +161,7 @@ final readonly class CatalogueParser
                 Vec\values(Dict\unique_by($plan['features'], static fn (PlanFeature $feature): string => $feature->value)),
                 $plan['list_price_published'] ?? true,
                 null === ($plan['non_payment'] ?? null) ? null : new NonPayment($plan['non_payment']['retry_days'], $plan['non_payment']['read_only_days']),
+                $plan['support_override_days'] ?? null,
                 null === ($plan['trial'] ?? null) ? null : new TrialTerms($plan['trial']['days'], $plan['trial']['per_organisation'], $plan['trial']['extensions'], $plan['trial']['extension_days']),
             );
         }

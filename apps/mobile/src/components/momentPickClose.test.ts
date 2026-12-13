@@ -11,7 +11,10 @@ describe('every close of the picker card keeps the value it shows (sc-22146)', (
   it('a tap on the dimmed area and the escape gesture take the held value, as Done does', () => {
     expect(layer).toContain('onPress={done}');
     expect(layer).toContain('onAccessibilityEscape={done}');
-    expect(layer).not.toMatch(/onPress=\{onClose\}|onAccessibilityEscape=\{onClose\}/);
+    expect(layer).toContain('onAccessibilityTap={done}');
+    expect(layer).not.toMatch(
+      /onPress=\{onClose\}|onAccessibilityEscape=\{onClose\}|onAccessibilityTap=\{onClose\}/,
+    );
   });
 
   it('the dimmed area is read as the Done words, never Cancel', () => {

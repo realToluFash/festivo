@@ -16,10 +16,12 @@ import {
 import {
   type AnswerLinkScope,
   type Notice,
+  OVERVIEW_CONTEXT,
   askable,
   canAsk,
   connection,
   isFull,
+  overviewResources,
   retryable,
 } from '@soirely/domain';
 import {
@@ -44,6 +46,7 @@ import { dateLocale } from '../../i18n/index.ts';
 import { keptConversation, talks } from '../../kit/assistantStore.ts';
 import {
   ASSISTANT_CONTEXT,
+  type AnswerPlace,
   type AssistantForm,
   OFF_CHECK_MS,
   conversationKey,
@@ -144,8 +147,10 @@ export interface EventAssistantShared {
   /** The areas this person's navigation shows: only these take an area link. */
   shown: readonly EventPlace[];
   /** Where an answer's links may go (OWASP LLM05). */
-  scope: AnswerLinkScope<EventPlace>;
+  scope: AnswerLinkScope<AnswerPlace>;
   onArea: (area: EventPlace) => void;
+  /** All dates is not an area and has no assistant, so going there closes the sheet or the panel; the conversation is kept (sc-147479). */
+  onDates: () => void;
   form: AssistantForm;
   open: boolean;
   setOpen: (open: boolean) => void;
@@ -211,7 +216,8 @@ export function EventAssistant({
   area,
   shown,
   onArea,
-  readsGuests,
+  onDates,
+  permissions,
   drafting,
   readsSchedule,
   managesSchedule,
@@ -227,7 +233,9 @@ export function EventAssistant({
   area: EventPlace;
   shown: readonly EventPlace[];
   onArea: (area: EventPlace) => void;
-  readsGuests: boolean;
+  onDates: () => void;
+  /** The person's permissions on the event: Overview reads each resource only with its own (sc-3992). */
+  permissions: readonly string[];
   /** On Messages and Overview for a person who holds messages.manage; null elsewhere. */
   drafting: DraftingEvent | null;
   readsSchedule: boolean;
@@ -401,7 +409,11 @@ export function EventAssistant({
   }, [open, full, t]);
 
   const scope = useMemo(
-    (): AnswerLinkScope<EventPlace> => ({ eventId, areas: shown, origin: config.webBaseUrl }),
+    (): AnswerLinkScope<AnswerPlace> => ({
+      eventId,
+      areas: [...shown, 'dates'],
+      origin: config.webBaseUrl,
+    }),
     [eventId, shown],
   );
 
@@ -443,7 +455,9 @@ export function EventAssistant({
       ? SCHEDULE_CONTEXT
       : drafts && area === 'messages'
         ? MESSAGES
-        : ASSISTANT_CONTEXT,
+        : area === 'overview'
+          ? OVERVIEW_CONTEXT
+          : ASSISTANT_CONTEXT,
   ) => {
     const runs = inSchedule && managesSchedule;
     talks.ask(
@@ -460,10 +474,14 @@ export function EventAssistant({
                 ? [`soirely://events/${eventId}`]
                 : asked === SCHEDULE_CONTEXT
                   ? scheduleResources(eventId, readsSchedule)
-                  : [
-                      `soirely://events/${eventId}`,
-                      ...(readsGuests ? [`soirely://events/${eventId}/guests`] : []),
-                    ],
+                  : asked === OVERVIEW_CONTEXT
+                    ? overviewResources(eventId, permissions)
+                    : [
+                        `soirely://events/${eventId}`,
+                        ...(permissions.includes('guests.read')
+                          ? [`soirely://events/${eventId}/guests`]
+                          : []),
+                      ],
             sessionId,
           },
           onText,
@@ -604,6 +622,10 @@ export function EventAssistant({
     shown,
     scope,
     onArea,
+    onDates: () => {
+      setOpen(false);
+      onDates();
+    },
     form: formOf(kind),
     open: open && !off && !unavailable,
     setOpen,

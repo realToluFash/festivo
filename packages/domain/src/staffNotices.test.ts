@@ -40,6 +40,10 @@ const EN: Record<string, string> = {
   'notices.reason.phone_off': 'phone off or out of signal ({{code}})',
   'notices.cost_one': '1 by text or WhatsApp, using {{credits}} of your credits.',
   'notices.cost_other': '{{count}} by text or WhatsApp, using {{credits}} of your credits.',
+  'notices.ceiling_one':
+    'Up to 1 reminder by text or WhatsApp at the end of a shift, only if the person is still clocked in.',
+  'notices.ceiling_other':
+    'Up to {{count}} reminders by text or WhatsApp at the end of shifts, only to people still clocked in.',
 };
 
 const t: Translate = (key: string, values?: Record<string, string | number>) => {
@@ -367,6 +371,7 @@ describe('the Reminder the day before card (sc-4333)', () => {
     sent: null,
     concluded: null,
     texts: null,
+    clockOutTexts: 0,
   };
 
   it('says when the next goes, to how many, and who is left out', () => {
@@ -375,6 +380,7 @@ describe('the Reminder the day before card (sc-4333)', () => {
       top: 'Next on Friday, Oct 16, to 3 people as things stand.',
       cost: null,
       short: 0,
+      ceiling: null,
       left: [
         '1 person has not had their briefing, so will not be reminded.',
         '2 people can’t be reached.',
@@ -387,6 +393,7 @@ describe('the Reminder the day before card (sc-4333)', () => {
       top: 'Nobody to remind yet.',
       cost: null,
       short: 0,
+      ceiling: null,
       left: [],
     });
   });
@@ -408,6 +415,7 @@ describe('the Reminder the day before card (sc-4333)', () => {
       top: null,
       cost: null,
       short: 0,
+      ceiling: null,
       left: [],
     });
     expect(reminderLines({ ...card, sent: { date: '2026-10-16', count: 1 } }, 'en-US', t)).toEqual({
@@ -415,7 +423,33 @@ describe('the Reminder the day before card (sc-4333)', () => {
       top: 'Sent on Friday, Oct 16, to 1 person.',
       cost: null,
       short: 0,
+      ceiling: null,
       left: [],
+    });
+  });
+
+  it('counts the end-of-shift texts still to come under any line while on, never off or once Finished (sc-12923)', () => {
+    const lines = (more: Partial<StaffReminder>) =>
+      reminderLines({ ...card, clockOutTexts: 2, ...more }, 'en-US', t);
+    const other =
+      'Up to 2 reminders by text or WhatsApp at the end of shifts, only to people still clocked in.';
+
+    expect(lines({ clockOutTexts: 1 })).toMatchObject({
+      ceiling:
+        'Up to 1 reminder by text or WhatsApp at the end of a shift, only if the person is still clocked in.',
+    });
+    expect(lines({})).toMatchObject({ ceiling: other });
+    expect(lines({ sent: { date: '2026-10-16', count: 1 } })).toMatchObject({ ceiling: other });
+    expect(lines({ next: null })).toMatchObject({ top: 'Nobody to remind yet.', ceiling: other });
+    expect(lines({ texts: { count: 2, credits: 62, short: 1 } })).toMatchObject({
+      short: 1,
+      ceiling: other,
+    });
+    expect(lines({ clockOutTexts: 0 })).toMatchObject({ ceiling: null });
+    expect(lines({ on: false })).toMatchObject({ ceiling: null });
+    expect(lines({ concluded: 'ended' })).toEqual({
+      kind: 'finished',
+      line: 'No reminder will be sent: the event has ended.',
     });
   });
 

@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 import type { SampleEvent } from './events.ts';
 import { Glyph } from '../components/Glyph.tsx';
 import {
+  type Companion,
   type Guest,
   type GuestNote,
   type Invite,
@@ -51,6 +52,13 @@ import { CardStep, Chevron, Head, RowWords, TextAction } from '../components/Set
 import { ReceiptRows } from './ReplyReceiptRows.tsx';
 import { DemoOnly } from './SingleSignOnParts.tsx';
 import { receiptWaitingLine } from './replyReceiptRows.ts';
+import {
+  HW,
+  answeredAsHousehold,
+  householdCount,
+  isHousehold,
+  ownStateOf,
+} from './guestHousehold.ts';
 
 export interface GuestActions {
   onRecord: () => void;
@@ -182,6 +190,12 @@ export function GuestView({
               <MarkLead reply={guest.reply} />
               <RowWords title={REPLY_WORDS[guest.reply]} lines={[replyTail(guest, replyBy)]} />
             </li>
+            {answeredAsHousehold(guest) && (
+              <li className="desk-row">
+                <HouseLead />
+                <RowWords title={HW.answeredAsHousehold} />
+              </li>
+            )}
             {manages && guest.receipts != null && (
               <ReceiptRows receipts={guest.receipts} lang={guest.receiptLang} />
             )}
@@ -203,6 +217,7 @@ export function GuestView({
           )}
         </section>
       )}
+      {isHousehold(guest) && <HouseholdBlock guest={guest} heading={heading} />}
       <Details
         guest={guest}
         manages={manages}
@@ -353,7 +368,7 @@ function Details({
             </li>
           </>
         )}
-        {guest.companions.length > 0 && (
+        {guest.companions.length > 0 && !isHousehold(guest) && (
           <li className="desk-row">
             <IconLead name="users" />
             <RowWords
@@ -362,31 +377,10 @@ function Details({
             />
           </li>
         )}
-        {guest.companions.map((companion) => (
-          <li
-            key={companion.id}
-            className="desk-row"
-            {...(companion.arrived != null && guest.arrived == null
-              ? { tabIndex: -1, 'data-focus': 'arrival' }
-              : {})}
-          >
-            <MarkLead reply={companion.reply} />
-            <div className="gs-row-words">
-              <RowWords
-                title={companionName(guest, companion)}
-                lines={[
-                  companion.reply === 'held'
-                    ? GW.heldCompanion
-                    : GW.companion(REPLY_WORDS[companion.reply]),
-                  ...(companion.arrived == null ? [] : [RMW.arrived]),
-                ]}
-              />
-              {companion.namedBy === 'guest' && (
-                <span className="gs-named-by">{GW.namedByGuest}</span>
-              )}
-            </div>
-          </li>
-        ))}
+        {!isHousehold(guest) &&
+          guest.companions.map((companion) => (
+            <CompanionRow key={companion.id} guest={guest} companion={companion} />
+          ))}
         {guest.arrived != null && (
           <li className="desk-row" tabIndex={-1} data-focus="arrival">
             <IconLead name="tick" />
@@ -423,6 +417,83 @@ function Details({
           )}
         </div>
       )}
+    </section>
+  );
+}
+
+function CompanionRow({ guest, companion }: { guest: Guest; companion: Companion }) {
+  return (
+    <li
+      className="desk-row"
+      {...(companion.arrived != null && guest.arrived == null
+        ? { tabIndex: -1, 'data-focus': 'arrival' }
+        : {})}
+    >
+      <MarkLead reply={companion.reply} />
+      <div className="gs-row-words">
+        <RowWords
+          title={companionName(guest, companion)}
+          lines={[
+            companion.reply === 'held'
+              ? GW.heldCompanion
+              : GW.companion(REPLY_WORDS[companion.reply]),
+            ...(companion.arrived == null ? [] : [RMW.arrived]),
+          ]}
+        />
+        {companion.namedBy === 'guest' && <span className="gs-named-by">{GW.namedByGuest}</span>}
+      </div>
+    </li>
+  );
+}
+
+/** sc-5223: the house the Answered as a household row leads with; the web's glyphs have none yet. */
+function HouseLead() {
+  return (
+    <span className="gs-lead is-icon" aria-hidden="true">
+      <svg
+        width={20}
+        height={20}
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+        focusable="false"
+      >
+        <path d="M3 10a2 2 0 0 1 .7-1.53l7-6a2 2 0 0 1 2.6 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+        <path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" />
+      </svg>
+    </span>
+  );
+}
+
+/** sc-5223: Companions become the household, headed by how many are coming; the named guest first, with their own state. */
+function HouseholdBlock({ guest, heading }: { guest: Guest; heading: string }) {
+  const { coming, people } = householdCount(guest);
+  const own = ownStateOf(guest) ?? guest.reply;
+
+  return (
+    <section className="desk-block" aria-labelledby={`${heading}-household`}>
+      <Head
+        level={3}
+        title={
+          <span id={`${heading}-household`}>
+            {HW.household}
+            <span className="gs-group-count"> · {HW.comingOf(coming, people)}</span>
+          </span>
+        }
+      />
+      <ul className="desk-rows gs-rows">
+        <li className="desk-row">
+          <MarkLead reply={own} />
+          <RowWords title={guest.name} lines={[HW.holderLine(REPLY_WORDS[own])]} />
+        </li>
+        {guest.companions.map((companion) => (
+          <CompanionRow key={companion.id} guest={guest} companion={companion} />
+        ))}
+      </ul>
     </section>
   );
 }

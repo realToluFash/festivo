@@ -60,7 +60,7 @@ export function ReminderCard({
         ) : (
           <>
             <p id="sv-does" className="mn-sub">
-              {NW.does(REMINDER_AT)}
+              {NW.does(REMINDER_AT)} {NW.doesAtEnd}
             </p>
             {notSaved && (
               <p className="rs-missed" role="alert">
@@ -68,7 +68,7 @@ export function ReminderCard({
                 {NW.notSaved(on)}
               </p>
             )}
-            {(card.top != null || card.left.length > 0) && (
+            {(card.top != null || card.ceiling != null || card.left.length > 0) && (
               <div className="sv-lines">
                 {card.top != null && <p className="sv-next">{card.top}</p>}
                 {card.cost != null && <p className="sv-line">{card.cost}</p>}
@@ -87,6 +87,7 @@ export function ReminderCard({
                     )}
                   </div>
                 )}
+                {card.ceiling != null && <p className="sv-line">{card.ceiling}</p>}
                 {card.left.map((line) => (
                   <p key={line} className="sv-line">
                     {line}

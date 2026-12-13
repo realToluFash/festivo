@@ -333,6 +333,46 @@ describe('Pricing (sc-131639)', () => {
       type(field, 'al');
       expect(scrolled).toHaveLength(5);
     });
+
+    it('shade only the active country, which a pointer makes active by moving onto it and not by resting under a scroll (sc-163970)', () => {
+      const field = picker();
+      type(field, 'a');
+      const options = () => screen.getAllByRole('option');
+      const shaded = () => options().filter((option) => option.classList.contains('is-active'));
+      const third = options()[2];
+      if (third == null) throw new Error('fewer than three countries match a');
+
+      fireEvent.mouseMove(third, { clientX: 40, clientY: 90 });
+      expect(shaded()).toEqual([third]);
+      expect(field.getAttribute('aria-activedescendant')).toBe(third.id);
+
+      for (let step = 0; step < 20; step += 1) {
+        press(field, 'ArrowDown');
+        fireEvent.mouseMove(options()[step + 2] ?? third, { clientX: 40, clientY: 90 });
+        expect(shaded()).toHaveLength(1);
+        expect(shaded()[0]?.id).toBe(field.getAttribute('aria-activedescendant'));
+        expect(shaded()[0]).toBe(options()[step + 3]);
+      }
+
+      const chosen = shaded()[0]?.textContent;
+      fireEvent.mouseLeave(screen.getByRole('listbox'));
+      expect(shaded()[0]?.textContent).toBe(chosen);
+      press(field, 'Enter');
+      expectClosedOn(field, chosen ?? '');
+    });
+
+    it('make the row a moving pointer reaches the one Enter takes (sc-163970)', () => {
+      const field = picker();
+      type(field, 'a');
+      press(field, 'ArrowDown');
+      const fifth = screen.getAllByRole('option')[4];
+      if (fifth == null) throw new Error('fewer than five countries match a');
+
+      fireEvent.mouseMove(fifth, { clientX: 40, clientY: 200 });
+      expect(field.getAttribute('aria-activedescendant')).toBe(fifth.id);
+      press(field, 'Enter');
+      expectClosedOn(field, fifth.textContent ?? '');
+    });
   });
 
   it('shows the refusal in place of the prices and buttons where the plans are not sold, and keeps the rows', async () => {

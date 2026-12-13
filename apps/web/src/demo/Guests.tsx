@@ -160,8 +160,10 @@ function firstFocus(start: GuestsStart): string[] {
     if (pane.start.duplicate === true) return ['duplicate'];
     return [pane.start.at ?? 'name'];
   }
-  if (pane.kind === 'record')
-    return pane.start.replace === true ? ['replace-heading'] : ['answer-coming'];
+  if (pane.kind === 'record') {
+    if (pane.start.replace === true) return ['replace-heading'];
+    return pane.start.householdRefused === true ? [`tick-${pane.id}`] : ['answer-coming'];
+  }
   if (pane.kind === 'add')
     return pane.start.duplicate === true ? ['duplicate'] : [pane.start.at ?? 'name'];
   if (pane.kind === 'whatsApp') return ['agree-0'];

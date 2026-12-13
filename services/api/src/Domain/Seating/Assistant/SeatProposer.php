@@ -27,7 +27,7 @@ use Psl\Type;
 use Psl\Vec;
 use Symfony\Component\Uid\Uuid;
 
-/** The assistant's seat proposal (sc-3993). The model names a table and the guests for it; the server picks their chairs and takes out every party a rule Auto-seat never breaks would break (sc-4019), whole, each with its reason. Together notes and groups are the model's to try. */
+/** The assistant's seat proposal (sc-3993). The model names a table and the guests for it; the server picks their chairs and takes out every party a rule Auto-seat never breaks would break (sc-4019), whole, each with its reason. Together notes and groups are the model's to try. Every guest a part or a left-out party names is in `about.guests` by its reference, companions the model never named included, so the client can seat a whole party. */
 #[ToolContext(AssistantContext::Seating)]
 final readonly class SeatProposer
 {
@@ -172,7 +172,15 @@ final readonly class SeatProposer
             }
         }
 
-        $ref = static fn (Guest $guest): string => $refOf[$guest->getId()->toRfc4122()] ?? $references->of($guest->getId(), $eventId);
+        /** @var array<string, array{guestId: string, name: string}> $guests */
+        $guests = [];
+        $ref = static function (Guest $guest) use ($refOf, &$guests, $references, $eventId): string {
+            $id = $guest->getId()->toRfc4122();
+            $reference = $refOf[$id] ?? $references->of($guest->getId(), $eventId);
+            $guests[$reference] = ['guestId' => $id, 'name' => $guest->getFullName() ?? ''];
+
+            return $reference;
+        };
         /** @var array<string, list<list<Guest>>> $placing table id => its parties, in the order the plan named them */
         $placing = [];
 
@@ -182,7 +190,7 @@ final readonly class SeatProposer
 
             if (Iter\count($where) > 1) {
                 foreach ($where as $tableId => $ids) {
-                    $out(Vec\map($ids, static fn (string $id): string => $refOf[$id]), $tableId, self::PARTY_SPLIT);
+                    $out(Vec\map($ids, static fn (string $id): string => $ref($guestById[$id])), $tableId, self::PARTY_SPLIT);
                 }
 
                 continue;
@@ -244,7 +252,7 @@ final readonly class SeatProposer
             }
         }
 
-        return new Proposal($parts, $leftOut);
+        return new Proposal($parts, $leftOut, ['guests' => $guests]);
     }
 
     /**

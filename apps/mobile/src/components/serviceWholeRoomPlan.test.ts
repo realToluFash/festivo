@@ -132,7 +132,7 @@ describe("Service's whole room on the tablet (sc-4026)", () => {
     );
   });
 
-  it('on its side, takes Shift-Tab from the docked panel’s Close back to the plan’s last table, through a stop inside the panel that names Close as its next, and sits before Close so Tab from Close goes on into the panel (qa, #160561; lead, PR #6520)', () => {
+  it('on its side, takes Shift-Tab from the docked panel’s Close back to the plan’s last table, through a stop inside the panel that names Close as its next, and sits between the heading and Close so Tab from Close goes on into the panel (qa, #160561; lead, PR #6520; qa6, #164156)', () => {
     const panel = source.slice(source.indexOf('function Panel('));
 
     expect(source).toMatch(
@@ -150,10 +150,22 @@ describe("Service's whole room on the tablet (sc-4026)", () => {
     expect(panel).toMatch(
       /\{beforeClose\}\s*<SecondaryButton\s*ref=\{closeRef\}[\s\S]*?\{\.\.\.closeHeard\}/u,
     );
+    expect(panel).toMatch(/<\/View>\s*\{beforeClose\}\s*<SecondaryButton/u);
     expect(source).toMatch(
-      /panelBack: \{ position: 'absolute', top: 0, start: 0, width: 1, height: 1 \}/u,
+      /panelBack: \{ width: 1, height: 1, marginStart: -\(tokens\.spaceMd \+ 1\) \}/u,
     );
+    expect(source).not.toMatch(/panelBack: \{ position: 'absolute'/u);
     expect(source).toMatch(/panelHead: \{ flexDirection: 'row', alignItems: 'flex-start',/u);
+  });
+
+  it('opens the plan end for the table that keeps focus when docking its panel takes Alerts out of the run (qa6, #164156)', () => {
+    expect(source).toMatch(
+      /const runKey = stops\.join\(' '\);\s*useEffect\(\(\) => \{\s*if \(focusedStop\.current != null\)\s*gate\(PLAN_END, planEndOpen\(drawnStops\(\), focusedStop\.current\)\);[\s\S]{0,80}?\}, \[runKey\]\);/u,
+    );
+    expect(source).toMatch(
+      /focusedStop\.current = key;\s*gate\(PLAN_END, planEndOpen\(drawnStops\(\), key\)\);/u,
+    );
+    expect(source).toMatch(/shutSoon\(PLAN_END\);\s*focusedStop\.current = null;/u);
   });
 
   it('gives a table the keyboard’s focus back once its panel closes on its side, and the card hands it back upright (sc-146603)', () => {

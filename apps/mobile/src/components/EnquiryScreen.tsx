@@ -626,7 +626,7 @@ function EnquiryLoaded({
       {lost != null && (
         <View style={styles.banner} testID="enquiry.lost">
           <View style={styles.bannerHead}>
-            <StatusShape lost />
+            <StatusShape status="lost" />
             <Text size={17} weight="bold" accessibilityRole="header" style={styles.grow}>
               {status}
             </Text>
@@ -813,7 +813,7 @@ function EnquiryLoaded({
       titleRef={titleRef}
       offline={stale}
       back={{ ...back, overTop: true }}
-      underTitle={<StatusLine lost={enquiry.status === 'lost'} words={status} />}
+      underTitle={<StatusLine status={enquiry.status} words={status} />}
       listUnderTabs
     >
       {docked && panel !== false ? (
@@ -1031,7 +1031,7 @@ function ErasedEnquiry({
       titleRef={titleRef}
       offline={stale}
       back={{ ...back, overTop: true }}
-      underTitle={<StatusLine lost words={status} />}
+      underTitle={<StatusLine status="lost" words={status} />}
       listUnderTabs
     >
       <ListAndPage
