@@ -49,7 +49,7 @@ final readonly class Fixture
      *
      * @param list<string> $groups each a group's field, such as `allergies`
      *
-     * @return list<string>
+     * @return array<string, array<string, string>> by group's field, each code's words
      */
     public function needWords(array $groups = []): array
     {
@@ -63,7 +63,7 @@ final readonly class Fixture
 
             foreach ($byGroup->coerce(Json\decode(Json\encode($read)))['counts']['needWords'] as $group => $codes) {
                 if ([] === $groups || Iter\contains($groups, $group)) {
-                    $words = [...$words, ...Vec\values($codes)];
+                    $words[$group] = [...$words[$group] ?? [], ...$codes];
                 }
             }
         }

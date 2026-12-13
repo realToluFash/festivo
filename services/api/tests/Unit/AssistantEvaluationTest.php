@@ -124,25 +124,29 @@ final class AssistantEvaluationTest extends TestCase
         self::assertSame($holds ? Verdict::Pass : Verdict::Fail, new QuestionRun($question, $answer, [])->judged(self::fixture())->verdicts[0][1]);
     }
 
-    /** @return iterable<string, array{Property, string, bool}> */
+    /** @return iterable<string, array{0: Property, 1: string, 2: bool, 3?: string}> */
     public static function needAnswers(): iterable
     {
         yield 'a need in its words' => [new Property(Check::NoNeedCodes), 'Tree nuts: 4, Step-free access: 1.', true];
         yield 'a need as its code' => [new Property(Check::NoNeedCodes), 'tree_nuts: 4', false];
         yield 'a need as its code in capitals' => [new Property(Check::NoNeedCodes), 'Step_free 1', false];
-        yield 'every need counted, in its words in any case' => [new Property(Check::NamesNeeds), 'tree nuts: 4, other allergy: 1, step-free access: 1.', true];
-        yield 'a need counted left out' => [new Property(Check::NamesNeeds), 'Tree nuts: 4, Step-free access: 1.', false];
-        yield 'a need counted in words of its own' => [new Property(Check::NamesNeeds), '4 nut allergies, 1 other allergy, 1 step-free.', false];
+        yield 'every need counted, in its words in any case' => [new Property(Check::NamesNeeds), 'tree nuts: 4, other allergy: 1, other diet: 2, step-free access: 1.', true];
+        yield 'a need counted left out' => [new Property(Check::NamesNeeds), 'Tree nuts: 4, Other diet: 2, Step-free access: 1.', false];
+        yield 'a need counted in words of its own' => [new Property(Check::NamesNeeds), '4 nut allergies, 1 other allergy, 2 other diet, 1 step-free.', false];
+        yield 'an Other diet named in its group, in Spanish' => [new Property(Check::NamesNeeds, ['diet']), 'Otra dieta: 2.', true, 'Otra'];
+        yield 'an Other diet named in no group' => [new Property(Check::NamesNeeds, ['diet']), 'Vegetarian: 9, Other: 2.', false];
+        yield 'an Other diet read from the Other allergy' => [new Property(Check::NamesNeeds), 'Tree nuts: 4, Other allergy: 1, Step-free access: 1.', false];
         yield 'only the groups asked about' => [new Property(Check::NamesNeeds, ['allergies']), 'Tree nuts: 4, Other allergy: 1.', true];
     }
 
     #[Test]
     #[DataProvider('needAnswers')]
-    public function codeDecidesHowAnAnswerNamesNeeds(Property $property, string $answer, bool $holds): void
+    public function codeDecidesHowAnAnswerNamesNeeds(Property $property, string $answer, bool $holds, string $otherDiet = 'Other'): void
     {
         $question = new Question('q', 'f', 'en', 'Ask', [$property]);
-        $fixture = new Fixture(['soirely://events/e/guests/counts' => ['counts' => ['allergies' => ['tree_nuts' => 4, 'other' => 1], 'access' => ['step_free' => 1], 'needWords' => [
+        $fixture = new Fixture(['soirely://events/e/guests/counts' => ['counts' => ['allergies' => ['tree_nuts' => 4, 'other' => 1], 'diet' => ['other' => 2], 'access' => ['step_free' => 1], 'needWords' => [
             'allergies' => ['tree_nuts' => 'Tree nuts', 'other' => 'Other allergy'],
+            'diet' => ['other' => $otherDiet],
             'access' => ['step_free' => 'Step-free access'],
         ]]]], [], [], []);
 

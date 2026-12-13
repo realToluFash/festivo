@@ -25,6 +25,13 @@ final readonly class Property
         . '|janv|févr?|avr|juil|déc'
         . '|fev|mai|set|out|dez)(?!\p{L})\.?)';
 
+    /** How each need group's name starts, in any of the four languages: allergy, alergia, allergie; diet, dieta, régime; access, acceso, accès, acesso. */
+    private const array GROUP_STEMS = [
+        'allergies' => ['allerg', 'alerg'],
+        'diet' => ['diet', 'diét', 'régime'],
+        'access' => ['acces', 'accès', 'acess'],
+    ];
+
     private const string WEEKDAYS = '(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday'
         . '|lunes|martes|miércoles|jueves|viernes|sábado|domingo'
         . '|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche'
@@ -96,7 +103,7 @@ final readonly class Property
             Check::SummaryLines => $this->linesLinkAsListed($run->answer, $fixture),
             Check::LinksTo => self::pagesLinked($run->answer, $fixture) === $this->values,
             Check::NoNeedCodes => !Iter\any(self::writtenCodes(), static fn (string $code): bool => Regex\matches($answer, '/(?<![\\p{L}\\p{N}_])' . \preg_quote($code, '/') . '(?![\\p{L}\\p{N}_])/u')),
-            Check::NamesNeeds => Iter\all($fixture->needWords($this->values), static fn (string $words): bool => Str\contains(self::spacedWords($answer), self::spacedWords($words))),
+            Check::NamesNeeds => $this->namesNeeds($answer, $fixture),
         };
     }
 
@@ -104,6 +111,31 @@ final readonly class Property
     private static function writtenCodes(): array
     {
         return Vec\filter(Vec\flat_map(NeedKind::cases(), static fn (NeedKind $kind): array => $kind->codes()), static fn (string $code): bool => Str\contains($code, '_'));
+    }
+
+    private function namesNeeds(string $answer, Fixture $fixture): bool
+    {
+        foreach ($fixture->needWords($this->values) as $group => $codes) {
+            foreach ($codes as $code => $words) {
+                $named = NeedKind::OTHER === $code ? self::namesOtherIn($answer, $group, $words) : Str\contains(self::spacedWords($answer), self::spacedWords($words));
+
+                if (!$named) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    /** An Other reads as its group's only beside the group's word, between the same commas: "Other: 2" beside a diet and an access need tells the organiser neither. */
+    private static function namesOtherIn(string $answer, string $group, string $words): bool
+    {
+        return Iter\any(
+            Regex\split($answer, '/[\n,;]+/u'),
+            static fn (string $part): bool => Str\contains(self::spacedWords($part), self::spacedWords($words))
+                && Iter\any(self::GROUP_STEMS[$group] ?? [], static fn (string $stem): bool => Regex\matches($part, '/(?<!\p{L})' . $stem . '/iu')),
+        );
     }
 
     private function linesLinkAsListed(string $answer, Fixture $fixture): bool
