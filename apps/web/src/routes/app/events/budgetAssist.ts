@@ -135,7 +135,6 @@ export function withFates(
   };
 }
 
-/** A changed budget refused an Accept: every line still pending is refused with it, and lines already accepted stay. */
 export function refusedStale(card: BudgetCard, added: readonly AddedSince[]): BudgetCard {
   return {
     ...card,
