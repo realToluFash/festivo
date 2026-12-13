@@ -375,6 +375,7 @@ export function StepScreen({
   return (
     <View
       ref={page}
+      testID="step.page"
       style={[styles.page, { paddingTop: top }, measured && { paddingBottom: cover }]}
       onLayout={measured ? measureCover : undefined}
     >
@@ -388,7 +389,12 @@ export function StepScreen({
           importantForAccessibility="no-hide-descendants"
         />
       )}
-      <KeyboardAvoidingView style={styles.grow} behavior="padding" enabled={avoids}>
+      <KeyboardAvoidingView
+        testID="step.avoid"
+        style={styles.grow}
+        behavior="padding"
+        enabled={avoids}
+      >
         {nav != null && (
           <View style={[styles.edge, { paddingHorizontal: side }]}>
             <View style={styles.column}>{nav}</View>
@@ -396,6 +402,7 @@ export function StepScreen({
         )}
         <ScrollView
           {...scrollProps}
+          testID="step.scroll"
           onLayout={(event) => {
             scrollProps.onLayout(event);
             measuredAs('shown')(event);
