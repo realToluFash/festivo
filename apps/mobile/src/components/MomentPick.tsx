@@ -94,6 +94,7 @@ export function PickerLayer({
       <Pressable
         style={StyleSheet.absoluteFill}
         onPress={done}
+        onAccessibilityTap={done}
         accessibilityRole="button"
         accessibilityLabel={t('eventForm.pickerDone')}
       />
