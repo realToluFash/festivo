@@ -7,6 +7,7 @@ import { tokens } from '../theme/tokens.ts';
 import { SheetLayer } from './FormLayers.tsx';
 import { Glyph } from './Glyph.tsx';
 import { useShellLayout } from './settingsShell.ts';
+import { useSendingWords } from './ReadOut.tsx';
 import { Pair, Pill } from './SettingsParts.tsx';
 import { TextAction, TurningMark } from './Summary.tsx';
 import { Text } from './Text.tsx';
@@ -118,6 +119,7 @@ export function DeleteSheet({
   const phone = useShellLayout() === 'phone';
   const busy = asking === 'deleting';
   const race = asking === 'race';
+  useSendingWords(busy ? t('eventDelete.deleting') : undefined);
   const refused =
     asking === 'failed'
       ? t('enquiries.delete.notDeleted')
