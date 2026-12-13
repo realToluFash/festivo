@@ -178,7 +178,7 @@ export function browserHostOf(text) {
 export function qaConfig(
   tester = 1,
   address = undefined,
-  { browserHost = null, push = null } = {},
+  { browserHost = null, push = null, realPush = null } = {},
 ) {
   const lan = tester === LAN;
   if (!lan && !TESTERS.includes(tester)) {
@@ -203,6 +203,12 @@ export function qaConfig(
     if (push.EXPO_PUSH_API_BASE) overrides.EXPO_PUSH_API_BASE = push.EXPO_PUSH_API_BASE;
     if (push.EXPO_ACCESS_TOKEN) overrides.EXPO_ACCESS_TOKEN = push.EXPO_ACCESS_TOKEN;
     if (push.EAS_PROJECT_ID) app.EAS_PROJECT_ID = push.EAS_PROJECT_ID;
+  }
+  if (realPush && !lan) {
+    overrides.EXPO_PUSH_API_BASE = realPush.push.EXPO_PUSH_API_BASE ?? 'https://exp.host';
+    if (realPush.push.EXPO_ACCESS_TOKEN)
+      overrides.EXPO_ACCESS_TOKEN = realPush.push.EXPO_ACCESS_TOKEN;
+    app.EAS_PROJECT_ID = realPush.push.EAS_PROJECT_ID;
   }
   if (lan) overrides.COMPOSE_FILE = `compose.yaml:${LAN_PROXY_COMPOSE}`;
   // No scheduler profile: `qa-env scheduler on` starts it for a story that needs a timed job.
@@ -235,7 +241,13 @@ export function qaConfig(
   return {
     tester,
     simulated: !lan,
-    nativeApp: lan ? {} : { EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: TESTING_GOOGLE_WEB_CLIENT_ID },
+    nativeApp: lan
+      ? {}
+      : {
+          EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: TESTING_GOOGLE_WEB_CLIENT_ID,
+          ...(realPush ? { GOOGLE_SERVICES_JSON: realPush.firebaseFile } : {}),
+        },
+    realPush: Boolean(realPush),
     project,
     ports,
     urls,
@@ -818,12 +830,13 @@ export function androidPackage(appConfig) {
   return id;
 }
 
-export function releaseApk(root, sha) {
-  return join(root, '.qa/release', `soirely-${sha.slice(0, 12)}.apk`);
+// A build that carries the Firebase file is kept apart, so a build without it is never reused for real push.
+export function releaseApk(root, sha, realPush = false) {
+  return join(root, '.qa/release', `soirely-${sha.slice(0, 12)}${realPush ? '-push' : ''}.apk`);
 }
 
-export function releaseBuildLog(root, sha) {
-  return join(root, '.qa/release', `build-${sha.slice(0, 12)}.log`);
+export function releaseBuildLog(root, sha, realPush = false) {
+  return join(root, '.qa/release', `build-${sha.slice(0, 12)}${realPush ? '-push' : ''}.log`);
 }
 
 export function releaseBuildUnit(project, sha) {
@@ -832,7 +845,7 @@ export function releaseBuildUnit(project, sha) {
 
 // A unit starts with the user manager's environment, not the caller's.
 const BUILD_ENV =
-  /^(PATH|HOME|LANG|NODE_OPTIONS|EAS_PROJECT_ID|(ANDROID|JAVA|GRADLE|SOIRELY|EXPO_PUBLIC)_\w+)$/;
+  /^(PATH|HOME|LANG|NODE_OPTIONS|EAS_PROJECT_ID|GOOGLE_SERVICES_JSON|(ANDROID|JAVA|GRADLE|SOIRELY|EXPO_PUBLIC)_\w+)$/;
 
 export function releaseUnitArgs({ unit, log, root, sha, env, node, script, tester }) {
   return [
@@ -992,7 +1005,7 @@ export function staleBuilds(names, build) {
   const kind = extname(build);
   return names.filter(
     (name) =>
-      /^soirely-[0-9a-f]{12}\.(apk|app)$/.test(name) &&
+      /^soirely-[0-9a-f]{12}(-push)?\.(apk|app)$/.test(name) &&
       extname(name) === kind &&
       name !== basename(build),
   );
@@ -1524,13 +1537,72 @@ export function savedLanPush(file = lanPushFile(), read = readFileSync) {
   }
 }
 
-export function configFor(tester, root = null, read = readFileSync) {
+// Real push for one checkout (sc-147507): the marker is written by a `checkout --real-push` and
+// removed by the next checkout. It holds no key; the keys are read from their files each time.
+export const REAL_PUSH_FILE = '.qa/real-push';
+
+export function firebaseFile(env = process.env, home = homedir()) {
+  return env.SOIRELY_GOOGLE_SERVICES_JSON ?? join(home, '.config/soirely/google-services.json');
+}
+
+// Names what is missing, so the tester knows what to put on this machine; never a key's value.
+export function realPushMissing({ pushFile, push, firebase, hasFirebase }) {
+  const missing = [];
+  if (!push) missing.push(`the push file ${pushFile}`);
+  else if (!push.EAS_PROJECT_ID) missing.push(`EAS_PROJECT_ID in ${pushFile}`);
+  if (!hasFirebase) missing.push(`the Firebase file ${firebase}`);
+  return missing;
+}
+
+export function realPushKeys({
+  env = process.env,
+  home = homedir(),
+  read = readFileSync,
+  exists = existsSync,
+  asked = true,
+} = {}) {
+  const pushFile = lanPushFile(env, home);
+  const firebase = firebaseFile(env, home);
+  const push = savedLanPush(pushFile, read);
+  const missing = realPushMissing({ pushFile, push, firebase, hasFirebase: exists(firebase) });
+  if (missing.length && !asked) {
+    throw new Error(
+      `This stack is on real push for this checkout, and it lacks ${missing.join(', and ')}. ` +
+        'Run `checkout <target>` without --real-push to go back to the mock.',
+    );
+  }
+  if (missing.length) {
+    throw new Error(
+      `--real-push needs ${missing.join(', and ')}, which this machine lacks. ` +
+        'Nothing was checked out, and the stack is as it was.',
+    );
+  }
+  return { push, firebaseFile: firebase };
+}
+
+// A plain checkout is how a stack leaves real push, so it must start without the keys.
+export function startupOptions(command) {
+  return command === 'checkout' ? { realPush: null } : {};
+}
+
+export function configFor(tester, root = null, read = readFileSync, { realPush } = {}) {
   const plain = qaConfig(tester);
   if (!plain.simulated) {
     return qaConfig(tester, undefined, { push: savedLanPush(lanPushFile(), read) });
   }
-  const browserHost = savedBrowserHost(root ?? qaWorktree(plain.project), read);
-  return browserHost ? qaConfig(tester, undefined, { browserHost }) : plain;
+  const worktree = root ?? qaWorktree(plain.project);
+  const browserHost = savedBrowserHost(worktree, read);
+  let keys = realPush ?? null;
+  if (realPush === undefined) {
+    let marked = true;
+    try {
+      read(join(worktree, REAL_PUSH_FILE), 'utf8');
+    } catch {
+      marked = false;
+    }
+    keys = marked ? realPushKeys({ read, asked: false }) : null;
+  }
+  return browserHost || keys ? qaConfig(tester, undefined, { browserHost, realPush: keys }) : plain;
 }
 
 function browserHost([asked]) {
@@ -1873,6 +1945,10 @@ function raiseAvdRam(dir, avd) {
 function checkout(args) {
   const root = qaWorktree();
   const keepData = args.includes('--keep-data');
+  // Before anything is touched: a tester who asked for real push never lands on the mock.
+  const realPush = args.includes('--real-push') ? realPushKeys() : null;
+  if (realPush && !CONFIG.simulated) throw new Error('the lan stack has real push already');
+  if (CONFIG.simulated) CONFIG = configFor(CONFIG.tester, root, readFileSync, { realPush });
   const target = parseTarget(args.find((a) => !a.startsWith('--')));
 
   if (!existsSync(join(root, '.git'))) {
@@ -1934,6 +2010,16 @@ function checkout(args) {
   );
   assertQaStack(root);
   console.log(`  .env for compose project ${CONFIG.project}`);
+  if (CONFIG.simulated) {
+    const marker = join(root, REAL_PUSH_FILE);
+    if (realPush) {
+      mkdirSync(dirname(marker), { recursive: true });
+      writeFileSync(marker, 'real push, for this checkout\n');
+      console.log('  push through Expo, for this checkout only');
+    } else {
+      rmSync(marker, { force: true });
+    }
+  }
   if (!CONFIG.simulated) writeLanProxy(root);
 
   const statePath = join(root, '.qa/state.json');
@@ -2081,12 +2167,12 @@ QA environment, tester ${CONFIG.tester} — ${root}
   Mailpit      ${CONFIG.urls.mailpit}
   Smocker      ${CONFIG.urls.smocker}
   Postgres     docker compose exec postgres psql -U soirely -d soirely   (from the worktree)`);
+  const stackEnv = existsSync(join(root, '.env')) ? readFileSync(join(root, '.env'), 'utf8') : '';
+  const pushBase = stackEnv.match(/^EXPO_PUSH_API_BASE=(.+)$/m)?.[1].trim();
+  console.log(
+    `  Push         ${pushBase && !pushBase.includes('smocker') ? pushBase : 'the mock, Smocker'}`,
+  );
   if (!CONFIG.simulated) {
-    const stackEnv = existsSync(join(root, '.env')) ? readFileSync(join(root, '.env'), 'utf8') : '';
-    const pushBase = stackEnv.match(/^EXPO_PUSH_API_BASE=(.+)$/m)?.[1].trim();
-    console.log(
-      `  Push         ${pushBase && !pushBase.includes('smocker') ? pushBase : 'the mock, Smocker'}`,
-    );
     console.log(
       `  CA           ${ca}   (each phone and Mac trusts it once: qa-tester skill, A plan for a person)`,
     );
@@ -3715,7 +3801,7 @@ function unitRunning(unit) {
 // Its own unit, so the worker run that started it can end without ending the build.
 function startReleaseUnit(tools, root, sha) {
   const unit = releaseBuildUnit(CONFIG.project, sha);
-  const log = releaseBuildLog(root, sha);
+  const log = releaseBuildLog(root, sha, CONFIG.realPush);
   mkdirSync(dirname(log), { recursive: true });
   writeFileSync(log, '');
   run(
@@ -3734,7 +3820,7 @@ function startReleaseUnit(tools, root, sha) {
 }
 
 async function releaseBuildInUnit([sha, root]) {
-  buildRelease(androidTools(), root, releaseApk(root, sha), { inUnit: true });
+  buildRelease(androidTools(), root, releaseApk(root, sha, CONFIG.realPush), { inUnit: true });
 }
 
 async function buildReleaseApk(tools, root, sha, apk, rebuild) {
@@ -3743,7 +3829,7 @@ async function buildReleaseApk(tools, root, sha, apk, rebuild) {
     return;
   }
   const unit = releaseBuildUnit(CONFIG.project, sha);
-  const log = releaseBuildLog(root, sha);
+  const log = releaseBuildLog(root, sha, CONFIG.realPush);
   const decision = releaseDecision({
     apk: existsSync(apk),
     rebuild,
@@ -3892,7 +3978,7 @@ async function releaseAndroid(args) {
   const { open } = emulatorFor(args);
   const offline = args.includes('--offline');
 
-  const apk = releaseApk(root, sha);
+  const apk = releaseApk(root, sha, CONFIG.realPush);
   startAppServices(root);
   if (!usesSystemd() && existsSync(apk) && !args.includes('--rebuild')) {
     console.log(`  already built: ${apk}`);
@@ -7079,7 +7165,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     BORROW = argv[borrow + 1];
     argv.splice(borrow, 2);
   }
-  CONFIG = configFor(CONFIG.tester);
+  CONFIG = configFor(CONFIG.tester, null, readFileSync, startupOptions(argv[0]));
   // Node reads extra CAs only at start, so the lan harness reaches its https API as a child.
   const ca = join(lanCaDir(), 'ca.crt');
   if (!CONFIG.simulated && existsSync(ca) && process.env.NODE_EXTRA_CA_CERTS !== ca) {
