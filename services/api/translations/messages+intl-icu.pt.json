@@ -942,7 +942,7 @@
     "reply_receipt.subject.not_coming": "{event}: não vai comparecer",
     "reply_receipt.subject.not_sure": "{event}: ainda não sabe",
     "reply_receipt.preview": "A sua resposta e a ligação para voltar.",
-    "reply_receipt.opening": "Esta é a resposta que recebemos de si para {event}.",
+    "reply_receipt.opening": "Esta é a resposta que temos registada para {event}.",
     "reply_receipt.answer.coming": "Vai comparecer.",
     "reply_receipt.answer.not_coming": "Não vai comparecer.",
     "reply_receipt.answer.not_sure": "Ainda não sabe.",
