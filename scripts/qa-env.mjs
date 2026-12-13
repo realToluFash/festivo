@@ -1544,12 +1544,13 @@ export function configFor(tester, root = null, read = readFileSync, { realPush }
   const browserHost = savedBrowserHost(worktree, read);
   let keys = realPush ?? null;
   if (realPush === undefined) {
+    let marked = true;
     try {
       read(join(worktree, REAL_PUSH_FILE), 'utf8');
-      keys = realPushKeys({ read });
     } catch {
-      keys = null;
+      marked = false;
     }
+    keys = marked ? realPushKeys({ read }) : null;
   }
   return browserHost || keys ? qaConfig(tester, undefined, { browserHost, realPush: keys }) : plain;
 }

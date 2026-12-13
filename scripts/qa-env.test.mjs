@@ -6917,11 +6917,11 @@ describe('real push, for one checkout (sc-147507)', () => {
   });
 
   it('never prints a key in a refusal', () => {
-    try {
+    expect.assertions(2);
+    const refuse = () =>
       keys({ [`${home}/.soirely/qa-lan-push.env`]: 'EXPO_ACCESS_TOKEN=secret-token' });
-    } catch (error) {
-      expect(error.message).not.toContain('secret-token');
-    }
+    expect(refuse).toThrow();
+    expect(() => refuse()).not.toThrow(/secret-token/);
   });
 
   it('keeps a real-push build apart from one without the Firebase file', () => {
@@ -6940,6 +6940,37 @@ describe('real push, for one checkout (sc-147507)', () => {
     };
     expect(configFor(2, '/qa2', read, { realPush: null }).realPush).toBe(false);
     expect(firebaseFile({ SOIRELY_GOOGLE_SERVICES_JSON: '/x.json' }, home)).toBe('/x.json');
+  });
+
+  describe('a checkout whose marker is read by status and release', () => {
+    const withMarker = (marker) => (path) => {
+      if (path.endsWith(REAL_PUSH_FILE)) {
+        if (marker) return 'real push';
+      } else if (path.endsWith('qa-lan-push.env')) return file;
+      throw Object.assign(new Error('no'), { code: 'ENOENT' });
+    };
+
+    it('is real push when the marker and the keys are there', () => {
+      vi.stubEnv('SOIRELY_GOOGLE_SERVICES_JSON', process.execPath);
+      try {
+        expect(configFor(2, '/qa2', withMarker(true)).realPush).toBe(true);
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
+
+    it('is plain without the marker', () => {
+      expect(configFor(2, '/qa2', withMarker(false)).realPush).toBe(false);
+    });
+
+    it('refuses, never falls back, when the marker is there and a key is gone', () => {
+      vi.stubEnv('SOIRELY_GOOGLE_SERVICES_JSON', '/nowhere/google-services.json');
+      try {
+        expect(() => configFor(2, '/qa2', withMarker(true))).toThrow(/Firebase file/);
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
   });
 });
 
