@@ -9,6 +9,7 @@ use App\Domain\Organisation\Retention\GuestDataRetentions;
 use App\Domain\Organisation\Retention\Model\RunEvent;
 use App\Domain\User\Mail\UserMailer;
 use App\Entity\GuestDataHold;
+use App\Entity\GuestDataRetention;
 use App\Entity\Organisation;
 use App\Entity\User;
 use App\Enum\ErrorCode;
@@ -22,12 +23,13 @@ use DateTimeImmutable;
 use Psl\Dict;
 use Psl\Type;
 use Psl\Vec;
+use Psr\Clock\ClockInterface;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Attribute\Route;
 
-/** Settings › Data and control › Delete guest data after an event (sc-30194), for an Owner or an Admin; a Member is refused, and off Enterprise every change is refused `plan_required` by the access layer. */
+/** Settings › Data and control › Delete guest data after an event (sc-30194), for an Owner or an Admin; a Member is refused, and off Enterprise every change is refused `plan_required` by the access layer. Never on Enterprise, it reads the fixed period and its next run (sc-150569). */
 #[InOrganisation(Permission::OrganisationManage, feature: PlanFeature::GuestDataDeletion)]
 final readonly class GuestDataRetentionController
 {
@@ -37,6 +39,7 @@ final readonly class GuestDataRetentionController
         private GuestDataRetentions $guestDataRetentions,
         private OwnerCheck $ownerCheck,
         private UserMailer $userMailer,
+        private ClockInterface $clock,
     ) {
     }
 
@@ -81,8 +84,13 @@ final readonly class GuestDataRetentionController
     {
         $user = $this->user();
         $retention = $this->guestDataRetentions->retentionOf($organisation);
-        $unlocked = $this->guestDataRetentions->unlocked($organisation);
-        $runAt = $unlocked ? $retention?->getRunAt() : null;
+        $fixed = $this->guestDataRetentions->hasFixedPeriod($organisation);
+        $unlocked = !$fixed && $this->guestDataRetentions->unlocked($organisation);
+        $runAt = match (true) {
+            $fixed => $retention?->getRunAt() ?? $this->guestDataRetentions->runAfter(null === $retention ? $organisation->getCreatedAt() : $this->clock->now()),
+            $unlocked => $retention?->getRunAt(),
+            default => null,
+        };
         [$firstRunAt, $firstRuns] = $this->guestDataRetentions->firstRuns($organisation);
         $event = fn (RunEvent $event): array => [
             'id' => $event->id,
@@ -99,11 +107,11 @@ final readonly class GuestDataRetentionController
             },
             ...$this->instant('leftEnterpriseAt', 'leftEnterprise', $unlocked ? null : $retention?->getLeftEnterpriseAt(), $user),
             'ownerChanges' => $this->ownerCheck->holds($organisation, $user),
-            'periodDays' => $retention?->getPeriodDays(),
-            'nextRun' => null === $runAt || null === $retention ? null : [
+            'periodDays' => $fixed ? GuestDataRetention::FIXED_DAYS : $retention?->getPeriodDays(),
+            'nextRun' => null === $runAt ? null : [
                 ...$this->instant('at', 'written', $runAt, $user),
                 ...$this->instant('followingAt', 'following', $this->guestDataRetentions->runAfter($runAt), $user),
-                'events' => Vec\map($this->guestDataRetentions->nextRunEvents($retention), $event),
+                'events' => null === $retention ? [] : Vec\map($this->guestDataRetentions->nextRunEvents($retention), $event),
             ],
             'firstRun' => $unlocked ? [
                 ...$this->instant('at', 'written', $firstRunAt, $user),
