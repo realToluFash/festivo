@@ -3,8 +3,8 @@ import {
   type Conversation as TalkConversation,
   readConversation,
 } from '@soirely/domain';
-import type { MessageCard } from '@soirely/api-client';
-import type { BudgetCard, CostCard } from './budgetAssist.ts';
+import { type MessageCard, type CostCard } from '@soirely/api-client';
+import type { BudgetCard } from './budgetAssist.ts';
 import type { RunCard } from './runningOrder.ts';
 import type { SeatCard } from './seatAssist.ts';
 
