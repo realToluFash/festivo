@@ -17,7 +17,7 @@ import {
 import { A_WORDS } from './planBillingA.ts';
 import { countryName } from './pricing.ts';
 import '../routes/app/settings/planAndBilling.css';
-import './messageRates.css';
+import '../routes/app/settings/messageRates.css';
 
 const LOAD_MS = 900;
 

@@ -123,6 +123,25 @@ export interface BillingCredits {
   /** The last 10, read with the balance so the two always agree (sc-99054). */
   lines: CreditLine[];
   more: boolean;
+  /** The earliest day a loaded WhatsApp rate card raises a rate a send would be charged (sc-149077). */
+  whatsAppRise: string | null;
+}
+
+export type MessageRateKey = 'sms' | 'utility' | 'marketing';
+
+/** One rate in Message rates (sc-149077): `credits` null where the rule prices it; each coming change, earliest first. */
+export interface MessageRate {
+  credits: number | null;
+  changes: { from: string; credits: number | null }[];
+}
+
+/** Message rates (sc-149077): every country's three rates, opening on the organisation's country. */
+export interface MessageRates {
+  country: string;
+  timeZone: string;
+  providerMicroDollarsPerCredit: number;
+  rates: Record<string, Record<MessageRateKey, MessageRate>>;
+  whatsAppRise: string | null;
 }
 
 export type PaymentMethodKind = 'card' | 'paypal' | 'apple_pay' | 'google_pay' | string;
@@ -281,6 +300,7 @@ export function asBillingCredits(raw: unknown): BillingCredits {
     timeZone: typeof body.timeZone === 'string' ? body.timeZone : 'UTC',
     lines: creditLinesOf(body.lines),
     more: body.more === true,
+    whatsAppRise: textOrNull(body.whatsAppRise),
     rise:
       typeof rise.effectiveFrom === 'string'
         ? {
@@ -566,5 +586,50 @@ export function asCreditLinePage(raw: unknown): CreditLinePage {
     timeZone: typeof body.timeZone === 'string' ? body.timeZone : 'UTC',
     lines: creditLinesOf(body.lines),
     next: typeof body.next === 'string' ? body.next : null,
+  };
+}
+
+const RATE_KEYS: readonly MessageRateKey[] = ['sms', 'utility', 'marketing'];
+
+const creditsOrNull = (raw: unknown): number | null => (typeof raw === 'number' ? raw : null);
+
+function asMessageRate(raw: unknown): MessageRate {
+  const rate = record(raw);
+  const changes = Array.isArray(rate.changes) ? rate.changes.map(record) : [];
+
+  return {
+    credits: creditsOrNull(rate.credits),
+    changes: changes.flatMap((change) =>
+      typeof change.from === 'string'
+        ? [{ from: change.from, credits: creditsOrNull(change.credits) }]
+        : [],
+    ),
+  };
+}
+
+export function asMessageRates(raw: unknown): MessageRates {
+  const body = record(raw);
+  if (typeof body.country !== 'string' || typeof body.providerMicroDollarsPerCredit !== 'number')
+    throw shapeError('/api/orgs/{id}/billing/message-rates', 'PlanAndBillingController');
+  const rates = record(body.rates);
+
+  return {
+    country: body.country,
+    timeZone: typeof body.timeZone === 'string' ? body.timeZone : 'UTC',
+    providerMicroDollarsPerCredit: body.providerMicroDollarsPerCredit,
+    rates: Object.fromEntries(
+      Object.entries(rates).map(([country, raw]) => {
+        const three = record(raw);
+
+        return [
+          country,
+          Object.fromEntries(RATE_KEYS.map((key) => [key, asMessageRate(three[key])])) as Record<
+            MessageRateKey,
+            MessageRate
+          >,
+        ];
+      }),
+    ),
+    whatsAppRise: textOrNull(body.whatsAppRise),
   };
 }
