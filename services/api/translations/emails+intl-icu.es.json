@@ -68,5 +68,12 @@
     "billingAccount.link": "{label}: {url}",
     "billingAccount.footer": "Recibe este mensaje porque es propietario de {organisation}.",
     "retentionNotice.when": "{organisation} elimina los datos de los invitados {days, number, ::group-auto} días después de que termine un evento. La próxima ejecución es el {instant}.",
-    "retentionNotice.eventsMany": "Los invitados de estos {count, number, ::group-auto} eventos están en la ejecución:"
+    "retentionNotice.eventsMany": "Los invitados de estos {count, number, ::group-auto} eventos están en la ejecución:",
+    "creditApproval.grant.subject": "A grant of credits to {organisation} waits for your approval",
+    "creditApproval.grant.body": "{agent} asked to grant {organisation} {credits, number} credits. Reason: {reason}. It is above what one agent applies alone, so another agent with the billing permission approves or declines it. The balance stays as it is until then.",
+    "creditApproval.credit_back.subject": "A credit back to {organisation} waits for your approval",
+    "creditApproval.credit_back.body": "{agent} asked to credit back {credits, number} credits to {organisation} for failed messages. Reason: {reason}. It is above what one agent applies alone, so another agent with the billing permission approves or declines it. The balance stays as it is until then.",
+    "creditApproval.linkLabel": "Billing in the support console",
+    "creditApproval.link": "{label}: {url}",
+    "creditApproval.footer": "You're getting this because you hold the billing permission in Soirely's support console."
 }
