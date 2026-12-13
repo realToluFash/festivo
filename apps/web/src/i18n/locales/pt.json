@@ -3936,6 +3936,24 @@
     "plusUnnamed_other": "{{names}} + {{count, number}}",
     "plusUnnamed_many": "{{names}} + {{count, number}}"
   },
+  "draftAssist": {
+    "reminder": "Redigir um lembrete para quem não respondeu",
+    "thanks": "Redigir um agradecimento depois do evento",
+    "draftFor": "Rascunho para",
+    "useIt": "Usar em Mensagens",
+    "discard": "Descartar",
+    "discarded": "Descartado. Nada foi enviado.",
+    "useThis": "Usar este rascunho",
+    "keepMine": "Manter o meu",
+    "undo": "Anular",
+    "beside": "Nova mensagem já tem o seu texto. Use este rascunho no lugar dele, ou mantenha o seu.",
+    "replaced": "Usado em Nova mensagem: Para, Assunto e Mensagem substituídos.",
+    "putBack": "O seu Para, Assunto e Mensagem estão de volta.",
+    "kept": "O seu foi mantido. O rascunho desapareceu e nada foi enviado.",
+    "opened": "Em Nova mensagem. Nada é enviado até que o envie.",
+    "leftOut": "Deixado de fora:",
+    "incomplete": "faltavam dados"
+  },
   "onboarding": {
     "step": "Passo {{step, number}} de 2",
     "back": "Voltar",

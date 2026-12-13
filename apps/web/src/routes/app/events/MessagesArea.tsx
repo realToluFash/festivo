@@ -187,6 +187,13 @@ import { type Editing, type Held, EditBox, NotSentLine, Unsent } from './Message
 import { InvitationCard, InviteCard, InviteInset, NoteBox } from './MessagesInvite.tsx';
 import { WholeWords } from './WholeWords.tsx';
 import { INVITE_CHANNELS, type InviteStep, unreachableOf } from './messagesInvite.ts';
+import type { Composed } from './draftAssist.ts';
+import {
+  shareComposer,
+  takeWaiting,
+  useMessageDraftShared,
+  waitInMessages,
+} from './messageDraftStore.ts';
 import './messages.css';
 
 const CHIPS_SHOWN = 6;
@@ -206,6 +213,8 @@ type Draft = {
   invite?: boolean;
   /** Who Send reminder left out of the guests it chose (sc-3981), said while To still holds exactly them. */
   leftOut?: LeftOut & { ids: readonly string[] };
+  /** A new New message each time the assistant's draft fills it or Undo puts it back (sc-3994). */
+  seed?: number;
 };
 
 /** What was in the box when Send was pressed, which Cancel in the ten seconds puts back. */
@@ -530,6 +539,73 @@ export function MessagesArea({
     switchRow('beforeYouComeTexts', !row.texts);
   }
 
+  const [words, setWords] = useState<(Composed & { sending: boolean }) | null>(null);
+  const seed = useRef(0);
+  const before = useRef<Pane | null>(null);
+  const waiting = useMessageDraftShared(event.id).waiting;
+
+  /** The assistant's draft in New message: its To, Subject and Message, the rest as New message had it. */
+  function fill(filled: Composed, keep: Pane | null): void {
+    if (closed != null || !manage) return;
+    seed.current += 1;
+    remember('new');
+    leaveCard();
+    setPane({
+      kind: 'compose',
+      who: filled.who,
+      openTo: false,
+      body: filled.message,
+      subject: filled.subject,
+      follows: null,
+      ...(keep?.kind === 'compose' && keep.channels != null ? { channels: keep.channels } : {}),
+      seed: seed.current,
+    });
+    focus('subject');
+  }
+
+  const fillFrom = useEffectEvent(fill);
+  const heldNow = pane.kind === 'compose' && words != null && !words.sending ? words : null;
+  const link = useMemo(
+    () => ({
+      held:
+        heldNow == null
+          ? null
+          : { who: heldNow.who, subject: heldNow.subject, message: heldNow.message },
+      open: (filled: Composed) => {
+        before.current = null;
+        waitInMessages(event.id, filled);
+      },
+      replace: (filled: Composed) => {
+        before.current =
+          pane.kind === 'compose' && words != null
+            ? { ...pane, who: words.who, subject: words.subject, body: words.message }
+            : null;
+        waitInMessages(event.id, filled);
+      },
+      undo: () => {
+        const back = before.current;
+        if (back?.kind !== 'compose') return;
+        before.current = null;
+        seed.current += 1;
+        setPane({ ...back, seed: seed.current });
+        focus('subject');
+      },
+    }),
+    [event.id, focus, heldNow, pane, words],
+  );
+
+  useEffect(() => {
+    if (!manage || closed != null) return;
+    shareComposer(event.id, link);
+  }, [event.id, link, manage, closed]);
+  useEffect(() => () => shareComposer(event.id, null), [event.id]);
+
+  useEffect(() => {
+    if (waiting == null) return;
+    const filled = takeWaiting(event.id);
+    if (filled != null) fillFrom(filled, before.current);
+  }, [event.id, waiting]);
+
   function startNew(): void {
     if (closed != null || !manage) return;
     remember('new');
@@ -580,9 +656,10 @@ export function MessagesArea({
 
     return (
       <ComposePane
-        key="compose"
+        key={`compose${first.seed ?? ''}`}
         desk={desk}
         first={first}
+        onWords={setWords}
         end={end}
         onCover={onCover}
         onWho={setDraftTo}
@@ -1354,6 +1431,7 @@ function ComposePane({
   onBook,
   onSent,
   onScheduled,
+  onWords,
 }: {
   desk: Desk;
   first: Draft;
@@ -1364,6 +1442,7 @@ function ComposePane({
   onBook: (book: AudienceBook) => void;
   onSent: (sent: Sent) => void;
   onScheduled: (id: string, at: string, known: GuestMessageDetails | undefined) => void;
+  onWords?: ((words: (Composed & { sending: boolean }) | null) => void) | undefined;
 }) {
   const { t } = useTranslation();
   const readOnly = useReadOnlyRefusal('message', () => desk.focus('send'));
@@ -1400,6 +1479,12 @@ function ComposePane({
   const ids = useId();
   const off = desk.whyOff != null;
   const now = useServerNow();
+  const sending = step.kind === 'sending';
+
+  useEffect(() => {
+    onWords?.({ who, subject, message, sending });
+  }, [onWords, who, subject, message, sending]);
+  useEffect(() => () => onWords?.(null), [onWords]);
 
   useEffect(() => {
     let current = true;

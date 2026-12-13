@@ -8,6 +8,7 @@ import { __setSessionState, type Session } from '../../../session.ts';
 import { OWNER_PERMISSIONS, membership } from '../../../test-memberships.ts';
 import { routes } from '../../index.tsx';
 import { ONE_PANE } from '../../../phoneWidth.ts';
+import { sharedDraftNow, takeWaiting, waitInMessages } from './messageDraftStore.ts';
 
 const IRE = membership({ id: 'org_1', name: 'Ìrè Events' });
 let signedInTo = IRE;
@@ -5708,5 +5709,57 @@ describe('New message opened by Send reminder (sc-3981)', () => {
     );
 
     await waitFor(() => expect(leftOut()).toBe(''));
+  });
+});
+
+describe('New message filled by the assistant’s draft (sc-3994)', () => {
+  const DRAFTED = {
+    who: {
+      kind: 'conditions' as const,
+      conditions: [{ type: 'notReplied' as const }],
+      pick: 'notReplied' as const,
+    },
+    subject: 'Can you still make it?',
+    message: 'greeting, would you let us know?',
+  };
+
+  afterEach(() => {
+    takeWaiting('ev_1');
+  });
+
+  it('opens a draft used from Overview in New message, focus on Subject', async () => {
+    waitInMessages('ev_1', DRAFTED);
+    onMessages();
+
+    const subject = (await screen.findByRole('textbox', { name: 'Subject' })) as HTMLInputElement;
+    await waitFor(() => expect(subject.value).toBe('Can you still make it?'));
+    expect(screen.getByRole('textbox', { name: 'Message' }).textContent).toBe(
+      'Greeting, would you let us know?',
+    );
+    await waitFor(() => expect(document.activeElement).toBe(subject));
+    expect(sharedDraftNow('ev_1').waiting).toBeNull();
+  });
+
+  it('lends the assistant New message’s words, replaces them, and Undo puts them back', async () => {
+    onMessages();
+    fireEvent.click(await screen.findByRole('button', { name: 'New' }));
+    const subject = (await screen.findByRole('textbox', { name: 'Subject' })) as HTMLInputElement;
+    fireEvent.change(subject, { target: { value: 'Mine' } });
+    await waitFor(() => expect(sharedDraftNow('ev_1').composer?.held?.subject).toBe('Mine'));
+
+    act(() => sharedDraftNow('ev_1').composer?.replace(DRAFTED));
+    await waitFor(() =>
+      expect((screen.getByRole('textbox', { name: 'Subject' }) as HTMLInputElement).value).toBe(
+        'Can you still make it?',
+      ),
+    );
+    await waitFor(() => expect(sharedDraftNow('ev_1').composer?.held?.who).toEqual(DRAFTED.who));
+
+    act(() => sharedDraftNow('ev_1').composer?.undo());
+    await waitFor(() =>
+      expect((screen.getByRole('textbox', { name: 'Subject' }) as HTMLInputElement).value).toBe(
+        'Mine',
+      ),
+    );
   });
 });

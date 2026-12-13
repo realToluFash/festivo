@@ -1,4 +1,10 @@
-import { type AssistantTools, type SeatingPlan, ApiError } from '@soirely/api-client';
+import {
+  type AssistantTools,
+  type GuestCondition,
+  type SeatingPlan,
+  ApiError,
+  MESSAGE_TOOL,
+} from '@soirely/api-client';
 import {
   type AnswerBlock,
   type AnswerLinkScope,
@@ -8,6 +14,7 @@ import {
   answerGuestName,
   answerSpokenText,
   askable as canSend,
+  closedOf,
   isFull,
   messagesOf,
   noticeAfterTyping,
@@ -33,7 +40,7 @@ import {
 } from 'react';
 import { flushSync } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 
 import { api } from '../../../api.ts';
 import { AssistantMark } from '../../../components/AssistantMark.tsx';
@@ -50,6 +57,21 @@ import {
   keptConversation,
 } from './assistantConversation.ts';
 import { eventAreaPath, shownAreas, useShownEvent } from './EventNav.tsx';
+import { type DraftCardActs, DraftCardView, DraftChips } from './DraftAssist.tsx';
+import { draftToWords, leftOutWords } from './draftWords.ts';
+import {
+  type MessageCard,
+  composedOf,
+  dayIn,
+  draftChips,
+  eventDays,
+  messageCardOf,
+  outcomeOf,
+  typedIn,
+  undoStep,
+} from './draftAssist.ts';
+import { sharedDraftNow, useMessageDraftShared, waitInMessages } from './messageDraftStore.ts';
+import { useAudienceMatch } from './MessagesTo.tsx';
 import {
   type SeatCardActs,
   QuestionsOnly,
@@ -81,8 +103,21 @@ import './assistantPanel.css';
 /** sc-3991's switch is read again this often, so Off hides the button within a minute without a reload. */
 const OFF_CHECK_MS = 45_000;
 
-/** Every area but Seating is Explains only until its flow lands (sc-3992, sc-3994 to sc-3996, sc-108). */
+/** Every area but Seating, Messages and Overview is Explains only until its flow lands (sc-3992, sc-3995, sc-3996, sc-108). */
 const CONTEXT = 'organiser';
+
+/** Messages' context drafts a message (sc-3994); Overview asks it only through its drafting chips. */
+const MESSAGES = 'messages';
+
+const NOT_REPLIED: readonly GuestCondition[] = [{ type: 'notReplied' }];
+
+/** What the drafting chips are read from: the event's days where it happens, and whether Messages is closed. */
+interface DraftingEvent {
+  startsAt: string;
+  endsAt: string;
+  timeZone: string;
+  closed: boolean;
+}
 
 interface Shared {
   eventId: string;
@@ -264,6 +299,7 @@ export function AssistantPanel({ area }: { area: NavArea }) {
 
   if (shared == null || event == null) return null;
   const seating = area === 'seating';
+  const drafts = (area === 'messages' || area === 'overview') && canOn(event, 'messages.manage');
 
   return (
     <Panel
@@ -277,7 +313,7 @@ export function AssistantPanel({ area }: { area: NavArea }) {
         areas: shownAreas(event),
         origin: window.location.origin,
       }}
-      context={seating ? 'seating' : CONTEXT}
+      context={seating ? 'seating' : drafts && area === 'messages' ? MESSAGES : CONTEXT}
       resources={
         seating
           ? SEATING_RESOURCES(shared.eventId)
@@ -288,6 +324,16 @@ export function AssistantPanel({ area }: { area: NavArea }) {
       }
       seating={seating}
       manage={seating && canOn(event, 'seating.manage')}
+      drafting={
+        drafts
+          ? {
+              startsAt: event.startsAt,
+              endsAt: event.endsAt,
+              timeZone: event.timeZone,
+              closed: closedOf(event, new Date()) != null,
+            }
+          : null
+      }
       organisationId={event.organisationId}
       canBuy={session.organisation?.id === event.organisationId && can(session, 'billing.manage')}
     />
@@ -304,6 +350,7 @@ function Panel({
   resources,
   seating,
   manage,
+  drafting,
   organisationId,
   canBuy,
 }: {
@@ -316,6 +363,7 @@ function Panel({
   resources: readonly string[];
   seating: boolean;
   manage: boolean;
+  drafting: DraftingEvent | null;
   organisationId: string;
   canBuy: boolean;
 }) {
@@ -354,6 +402,61 @@ function Panel({
   const card = [...turns].reverse().find((turn) => turn.seats != null)?.seats ?? null;
   const outcome = card == null ? null : settledOutcome(card, plan);
   const recording = useRef<string | null>(null);
+  const navigate = useNavigate();
+  const drafts = drafting != null;
+  const [draftTools, setDraftTools] = useState<AssistantTools | null>(null);
+  const notReplied = useAudienceMatch(eventId, drafts && open ? NOT_REPLIED : null);
+  const held = useMessageDraftShared(eventId).composer?.held ?? null;
+  const draft = [...turns].reverse().find((turn) => turn.message != null)?.message ?? null;
+  const draftOutcome = draft == null ? null : outcomeOf(draft.at);
+  const draftRecording = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!drafts) return;
+    let current = true;
+    api.assistantTools(eventId, MESSAGES).then(
+      (now) => {
+        if (current) setDraftTools(now);
+      },
+      () => undefined,
+    );
+
+    return () => {
+      current = false;
+    };
+  }, [eventId, drafts, toolsAgain]);
+
+  const updateDraft = useCallback((callId: string, change: (now: MessageCard) => MessageCard) => {
+    setConversation((now) => ({
+      ...now,
+      turns: now.turns.map((turn) =>
+        turn.message?.callId === callId ? { ...turn, message: change(turn.message) } : turn,
+      ),
+    }));
+  }, []);
+
+  const stepped = draft == null ? null : undoStep(draft, held);
+  if (draft != null && stepped != null && stepped !== draft)
+    updateDraft(draft.callId, () => stepped);
+
+  const recordDraft = useEffectEvent(
+    (settled: MessageCard, now: NonNullable<typeof draftOutcome>) => {
+      const key = `${settled.callId}:${now}`;
+      if (draftRecording.current === key) return;
+      draftRecording.current = key;
+      api.recordProposalOutcome(settled.interactionId, now).then(
+        () => updateDraft(settled.callId, (was) => ({ ...was, recorded: now })),
+        () => {
+          draftRecording.current = null;
+        },
+      );
+    },
+  );
+
+  useEffect(() => {
+    if (draft != null && draftOutcome != null && draftOutcome !== draft.recorded)
+      recordDraft(draft, draftOutcome);
+  }, [draft, draftOutcome]);
 
   useEffect(() => {
     if (toolsKey == null) return;
@@ -468,7 +571,7 @@ function Panel({
     if (refusal.notice === 'busy429') setHeldFor(refusal.holdMs);
   };
 
-  const ask = (question: string) => {
+  const ask = (question: string, asked: string = context) => {
     const { sessionId } = conversation;
     setPending(question);
     setTyped('');
@@ -477,27 +580,56 @@ function Panel({
     setSpoken('');
     api
       .askAssistant(eventId, {
-        context,
+        context: asked,
         messages: messagesOf(turns, question),
-        resources,
+        resources: asked === MESSAGES ? [`soirely://events/${eventId}`] : resources,
         sessionId,
       })
       .then(
         (answer) => {
           if (!live.current || session.current !== sessionId) return;
-          const land = (seats?: SeatCard) => {
+          const land = (seats?: SeatCard, message?: MessageCard) => {
             const turn: AssistantTurn = {
               ...turnOf(question, answer),
               ...(seats == null ? {} : { seats }),
+              ...(message == null ? {} : { message }),
             };
             setConversation((now) =>
               now.sessionId === sessionId ? { ...now, turns: [...now.turns, turn] } : now,
             );
-            setSpoken(seats == null ? spokenTurn(turn) : planLine(t, seats));
+            setSpoken(
+              seats != null
+                ? planLine(t, seats)
+                : message != null
+                  ? draftLine(message)
+                  : spokenTurn(turn),
+            );
             setPending(null);
             setElapsed(0);
           };
           const call = answer.toolCall;
+
+          if (drafts && call?.name === MESSAGE_TOOL) {
+            api
+              .callAssistantTool(eventId, {
+                sessionId,
+                callId: call.callId,
+                name: call.name,
+                args: call.args,
+              })
+              .then(
+                (result) => {
+                  setToolsAgain((n) => n + 1);
+                  if (!live.current || session.current !== sessionId) return;
+                  land(undefined, messageCardOf(answer, call.callId, result));
+                },
+                (error: unknown) => {
+                  setToolsAgain((n) => n + 1);
+                  refusedWith(error, question, sessionId);
+                },
+              );
+            return;
+          }
 
           if (!manage || call?.name !== SEATS_TOOL) return land();
           api
@@ -521,6 +653,55 @@ function Panel({
         },
         (error: unknown) => refusedWith(error, question, sessionId),
       );
+  };
+
+  function draftLine(card: MessageCard): string {
+    return card.proposal.kind === 'draft'
+      ? `${t('draftAssist.draftFor')} ${draftToWords(t, card.proposal.draft)}`
+      : leftOutWords(t, card.proposal.reason);
+  }
+
+  const saidAt = (callId: string) => () =>
+    document.querySelector<HTMLElement>(`[data-card="${callId}"] [data-said="card"]`);
+
+  const draftActs = (shown: MessageCard): DraftCardActs => {
+    const settle = (at: MessageCard['at'], words: string, used: MessageCard['used'] = null) => {
+      updateDraft(shown.callId, (now) => ({ ...now, at, used, armed: false }));
+      setSpoken(words);
+    };
+
+    return {
+      onUse: () => {
+        const filled = composedOf(shown.proposal);
+        if (filled == null) return;
+        const composer = sharedDraftNow(eventId).composer;
+        settle('opened', t('draftAssist.opened'));
+        if (composer != null) return composer.open(filled);
+        waitInMessages(eventId, filled);
+        void navigate(eventAreaPath(eventId, 'messages'));
+      },
+      onUseThis: () => {
+        const filled = composedOf(shown.proposal);
+        const composer = sharedDraftNow(eventId).composer;
+        if (filled == null || composer == null) return;
+        composer.replace(filled);
+        settle('replaced', t('draftAssist.replaced'), filled);
+      },
+      onKeep: () => {
+        settle('kept', t('draftAssist.kept'));
+        handOver(saidAt(shown.callId));
+      },
+      onDiscard: () => {
+        settle('discarded', t('draftAssist.discarded'));
+        handOver(saidAt(shown.callId));
+      },
+      onUndo: () => {
+        const composer = sharedDraftNow(eventId).composer;
+        if (composer == null || shown.at !== 'replaced') return;
+        composer.undo();
+        settle('card', t('draftAssist.putBack'));
+      },
+    };
   };
 
   const tableNameOf = (tableId: string, fallback: string) =>
@@ -679,6 +860,18 @@ function Panel({
   }
 
   const empty = turns.length === 0 && pending == null;
+  const today = drafting == null ? '' : dayIn(new Date(), drafting.timeZone);
+  const chips =
+    drafting == null || draftTools == null || !draftTools.tools.includes(MESSAGE_TOOL)
+      ? []
+      : draftChips({
+          manage: true,
+          draftingOn: draftTools.drafting.on,
+          closed: drafting.closed,
+          today,
+          ...eventDays(drafting),
+          notReplied: notReplied.match?.count ?? 0,
+        });
   const statusLine = !online
     ? t('assistant.offline')
     : notice === 'busy' || notice === 'busy429'
@@ -726,12 +919,19 @@ function Panel({
           <Glyph name="info" size={18} weight={2.2} />
           <span>{t('assistant.aiLine')}</span>
         </p>
-        {(offer == null || offer === 'explainsOnly') && (
+        {!drafts && (offer == null || offer === 'explainsOnly') && (
           <p className="ap-explains">{t('assistant.explainsOnly')}</p>
         )}
         {offer === 'questionsOnly' && tools != null && (
           <QuestionsOnly
             drafting={tools.drafting}
+            event={{ id: eventId, organisationId }}
+            canBuy={canBuy}
+          />
+        )}
+        {draftTools != null && !draftTools.drafting.on && (
+          <QuestionsOnly
+            drafting={draftTools.drafting}
             event={{ id: eventId, organisationId }}
             canBuy={canBuy}
           />
@@ -748,6 +948,11 @@ function Panel({
                 seating && turn.seats != null
                   ? { card: turn.seats, plan, acts: actsOn(turn.seats) }
                   : null
+              }
+              message={
+                turn.message == null
+                  ? null
+                  : { card: turn.message, typed: typedIn(held), acts: draftActs(turn.message) }
               }
             />
           ))}
@@ -807,6 +1012,15 @@ function Panel({
                 }}
               />
             )}
+            {empty && chips.length > 0 && draftTools != null && (
+              <DraftChips
+                chips={chips}
+                cost={costWords(t, draftTools.drafting)}
+                onAsk={(words) => {
+                  if (online && pending == null) ask(words, MESSAGES);
+                }}
+              />
+            )}
             <form
               className="ap-form"
               onSubmit={(submitted) => {
@@ -860,14 +1074,16 @@ function TurnView({
   scope,
   unseen,
   seats,
+  message,
 }: {
   turn: AssistantTurn;
   scope: AnswerLinkScope<NavArea>;
   unseen: string;
   seats: { card: SeatCard; plan: SeatingPlan | null; acts: SeatCardActs } | null;
+  message: { card: MessageCard; typed: boolean; acts: DraftCardActs } | null;
 }) {
   const { t } = useTranslation();
-  const blocks = seats == null ? answerBlocks(turn.answer, scope) : [];
+  const blocks = seats == null && message == null ? answerBlocks(turn.answer, scope) : [];
   const looked = turn.lookedAt.length === 0 ? [t('assistant.lookedAtNothing')] : turn.lookedAt;
 
   return (
@@ -881,6 +1097,16 @@ function TurnView({
         {seats != null && (
           <div data-card={seats.card.callId}>
             <SeatCardView card={seats.card} plan={seats.plan} acts={seats.acts} />
+          </div>
+        )}
+        {message != null && (
+          <div data-card={message.card.callId}>
+            <DraftCardView
+              card={message.card}
+              at={message.card.at}
+              typed={message.typed}
+              acts={message.acts}
+            />
           </div>
         )}
         <p className="ap-looked">

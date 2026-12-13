@@ -3936,6 +3936,24 @@
     "plusUnnamed_other": "{{names}} + {{count, number}}",
     "plusUnnamed_many": "{{names}} + {{count, number}}"
   },
+  "draftAssist": {
+    "reminder": "Rédiger un rappel pour ceux qui n’ont pas répondu",
+    "thanks": "Rédiger un remerciement après l’événement",
+    "draftFor": "Brouillon pour",
+    "useIt": "L’utiliser dans Messages",
+    "discard": "Écarter",
+    "discarded": "Écarté. Rien n’a été envoyé.",
+    "useThis": "Utiliser ce brouillon",
+    "keepMine": "Garder le mien",
+    "undo": "Annuler",
+    "beside": "Nouveau message contient déjà votre texte. Utilisez ce brouillon à sa place, ou gardez le vôtre.",
+    "replaced": "Utilisé dans Nouveau message : À, Objet et Message remplacés.",
+    "putBack": "Vos À, Objet et Message sont revenus.",
+    "kept": "Le vôtre est gardé. Le brouillon a disparu, et rien n’a été envoyé.",
+    "opened": "Dans Nouveau message. Rien n’est envoyé tant que vous ne l’envoyez pas.",
+    "leftOut": "Écarté :",
+    "incomplete": "informations incomplètes"
+  },
   "onboarding": {
     "step": "Étape {{step, number}} sur 2",
     "back": "Retour",
