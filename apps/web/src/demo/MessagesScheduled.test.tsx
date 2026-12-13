@@ -294,6 +294,41 @@ describe('A scheduled message that went opens onto who it reached (sc-166191)', 
     expect(row(94, 'Not reached · 2')).toBeDefined();
   });
 
+  it('keeps a guest sent again under In progress, still not reached', SLOW, async () => {
+    await whoItReached();
+
+    fireEvent.click(person('Tomás Ferreira').getByRole('button', { name: 'Fix email address' }));
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Email address' }), {
+      target: { value: 'tomas.ferreira@gmail.com' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Send to Tomás Ferreira again' }));
+
+    const progress = await screen.findByRole('region', { name: 'In progress · 1' });
+
+    expect(within(progress).getByText('Tomás Ferreira')).toBeDefined();
+    expect(within(progress).getByRole('button', { name: 'Mark as told in person' })).toBeDefined();
+    expect(
+      within(screen.getByRole('region', { name: 'Can’t be told · 1' })).getByText('Joaquín Ruiz'),
+    ).toBeDefined();
+    expect(screen.getByRole('heading', { level: 2, name: 'Reached 94 of 96' })).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
+    expect(
+      within(screen.getByRole('menu', { name: 'Filter' }))
+        .getAllByRole('menuitemradio')
+        .map((item) => item.getAttribute('aria-label')),
+    ).toEqual([
+      'Everyone · 96',
+      'Not reached · 2',
+      'In progress · 1',
+      'Can’t be told · 1',
+      'Reached · 94',
+      'Marked as told · 0',
+    ]);
+    expect(row(94, 'Not reached · 2')).toBeDefined();
+  });
+
   it('keeps the row and the receipt agreeing through a mark and its Undo', SLOW, async () => {
     await whoItReached();
 

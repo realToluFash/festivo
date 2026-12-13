@@ -2633,14 +2633,16 @@ export function whoOf(inbox: Inbox, of: ReachedOf, thread: ConvoId, groups: read
   const sched = of === 'sched' ? inbox.scheds.find((one) => one.id === thread) : undefined;
 
   if (sched != null) {
-    const { reached, of: total, missed } = schedReach(sched, groups, marked.length);
+    const { reached, of: total } = schedReach(sched, groups, marked.length);
+    const progress = people.filter((one) => one.kind === 'inProgress');
     const reach: Reach = {
       reached,
       of: total,
       seen: SCHED_SEEN,
       parts: [
         { kind: 'reached', count: reached },
-        ...(missed > 0 ? [{ kind: 'cant' as const, count: missed }] : []),
+        ...(progress.length > 0 ? [{ kind: 'inProgress' as const, count: progress.length }] : []),
+        ...(waiting.length > 0 ? [{ kind: 'cant' as const, count: waiting.length }] : []),
       ],
     };
     const delivered = reached - marked.length;
@@ -2649,10 +2651,18 @@ export function whoOf(inbox: Inbox, of: ReachedOf, thread: ConvoId, groups: read
     return {
       reach,
       line: [
+        ...(progress.length > 0 ? [many('inProgressCount', progress.length)] : []),
         ...(waiting.length > 0 ? [many('cantBeToldCount', waiting.length)] : []),
         filled(MW.seenBy, { count: reach.seen }),
       ].join(' · '),
       groups: [
+        {
+          key: 'inProgress',
+          name: MW.legendInProgress,
+          people: progress,
+          count: progress.length,
+          more: 0,
+        },
         { key: 'cant', name: MW.legendCantBeTold, people: waiting, count: waiting.length, more: 0 },
         told,
         {
