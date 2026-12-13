@@ -11,6 +11,13 @@ export const SUPPORT_CREDITS_STATES = [
   'approve',
   'approveRefused',
   'ownRequest',
+  'grantSending',
+  'grantFailed',
+  'creditBackFailed',
+  'approveSending',
+  'approveFailed',
+  'declineFailed',
+  'withdrawFailed',
   'creditsNoBilling',
 ] as const;
 
@@ -26,6 +33,41 @@ export const APPROVAL_ABOVE = 10_000;
 export const AGENT = 'Ana Lima';
 export const OTHER_AGENT = 'Ada Okafor';
 export const NOW = '2026-12-11T10:42:00Z';
+export const SAMPLE_DECLINE = 'Not agreed with the account manager';
+
+/** How long a send is out before its answer lands, as the demos' other sends are. */
+export const SEND_MS = 900;
+
+/** A dialog or confirm the state opens on: its verb held on its busy words, or showing that the last press did not go through. */
+export type SendPhase = 'idle' | 'busy' | 'held' | 'failed';
+
+export function phaseAt(state: SupportCreditsState | null): SendPhase {
+  if (state === 'grantSending' || state === 'approveSending') return 'held';
+  if (
+    state === 'grantFailed' ||
+    state === 'creditBackFailed' ||
+    state === 'approveFailed' ||
+    state === 'declineFailed' ||
+    state === 'withdrawFailed'
+  )
+    return 'failed';
+
+  return 'idle';
+}
+
+export function dialogAt(state: SupportCreditsState | null): 'grant' | 'creditBack' | null {
+  if (
+    state === 'grant' ||
+    state === 'grantInvalid' ||
+    state === 'grantSending' ||
+    state === 'grantFailed'
+  )
+    return 'grant';
+  if (state === 'creditBack' || state === 'creditInvalid' || state === 'creditBackFailed')
+    return 'creditBack';
+
+  return null;
+}
 
 export function waitsForApproval(credits: number): boolean {
   return credits > APPROVAL_ABOVE;
@@ -240,6 +282,12 @@ export const CREDITS_SUPPORT_WORDS = {
     `${creditsWord(credits)} saved as awaiting approval: above ${whole(APPROVAL_ABOVE)}, another agent approves it. The balance stays as it is until then.`,
   approved: (credits: number, balance: number) =>
     `Approved. ${creditsWord(credits)} added; the balance is ${creditsWord(balance)}.`,
+  granting: 'Granting…',
+  creditingBack: 'Crediting back…',
+  approving: 'Approving…',
+  declining: 'Declining…',
+  withdrawing: 'Withdrawing…',
+  sendFailed: 'That did not go through. Nothing changed. Try again in a moment.',
   declined: 'Declined. Nothing changed.',
   withdrawn: 'Withdrawn. Nothing changed.',
   auditStandIn: 'Stand-in, in the demo only: the line this adds to the organisation’s Audit log.',
@@ -309,7 +357,12 @@ export function sampleAsked(state: SupportCreditsState, whatsapp: Sent | null): 
       return [mine, big];
     case 'approve':
     case 'approveRefused':
+    case 'approveSending':
+    case 'approveFailed':
+    case 'declineFailed':
       return [big, ...back];
+    case 'withdrawFailed':
+      return [mine, big];
     case 'ownRequest':
       return [mine];
     default:
@@ -320,10 +373,13 @@ export function sampleAsked(state: SupportCreditsState, whatsapp: Sent | null): 
 export function formFor(state: SupportCreditsState): CreditForm {
   switch (state) {
     case 'grant':
+    case 'grantSending':
+    case 'grantFailed':
       return { amount: '500', reason: 'Goodwill for the 3 Dec delivery delay, ticket 4244' };
     case 'grantInvalid':
       return { amount: '2.5', reason: '' };
     case 'creditBack':
+    case 'creditBackFailed':
       return {
         amount: '400',
         reason: '200 messages failed with WhatsApp error 131026 on 9 Dec, ticket 4260',
@@ -348,6 +404,14 @@ const NAMES: Record<SupportCreditsState, string> = {
   approve: 'Another agent’s requests: Approve, and Decline with a reason',
   approveRefused: 'Approve refused: 400 asked, only 124 left on the line since, the request stays',
   ownRequest: 'Your own request: no Approve, Withdraw',
+  grantSending: 'Grant credits sending: Granting… on the verb, the fields kept',
+  grantFailed: 'Grant credits did not go through: the alert in the dialog, Grant tries again',
+  creditBackFailed:
+    'Credit back did not go through: the alert in the dialog, Credit back tries again',
+  approveSending: 'Approve sending: Approving… on the verb, Keep it waiting waits',
+  approveFailed: 'Approve did not go through: the alert in the confirm, the request still waits',
+  declineFailed: 'Decline did not go through: the reason kept, Decline it tries again',
+  withdrawFailed: 'Withdraw did not go through: the request still yours under Awaiting approval',
   creditsNoBilling: 'Staff without the billing permission: the web’s not-found page',
 };
 
