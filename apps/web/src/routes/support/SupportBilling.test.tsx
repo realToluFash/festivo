@@ -306,6 +306,7 @@ describe('the Enterprise trial on the Subscription card (sc-147457)', () => {
       ),
     );
     open();
+    await screen.findByRole('heading', { level: 1, name: 'Billing' });
 
     const subscription = card('Subscription');
     expect(
@@ -364,6 +365,7 @@ describe('the Enterprise trial on the Subscription card (sc-147457)', () => {
       }),
     );
     open();
+    await screen.findByRole('heading', { level: 1, name: 'Billing' });
 
     fireEvent.click(
       await within(card('Subscription')).findByRole('button', { name: 'Extend trial…' }),
@@ -413,6 +415,7 @@ describe('the Enterprise trial on the Subscription card (sc-147457)', () => {
       json({}),
     );
     open();
+    await screen.findByRole('heading', { level: 1, name: 'Billing' });
 
     const subscription = card('Subscription');
     expect(
@@ -436,6 +439,7 @@ describe('the Enterprise trial on the Subscription card (sc-147457)', () => {
       ),
     );
     open();
+    await screen.findByRole('heading', { level: 1, name: 'Billing' });
 
     fireEvent.click(
       await within(card('Subscription')).findByRole('button', { name: 'Start Enterprise trial…' }),
