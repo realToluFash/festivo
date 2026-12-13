@@ -366,6 +366,13 @@ describe('Reminders to answer’s own figure (sc-5937)', () => {
     expect(rowOf({ ...paidOnly, plan: two, paid: false }, 'before').paid?.credits).toBe(
       creditsWords(onTotal - offTotal),
     );
+
+    const remindersOff: AutoState = {
+      ...paidOnly,
+      paid: false,
+      on: { reminders: false, before: true },
+    };
+    expect(rowOf(remindersOff, 'before').paid?.credits).toBe(creditsWords(paidCredits(plan, true)));
   });
 
   it('words the invitation’s line in the plural family, and leaves it out at 0 or with the message off', () => {
