@@ -2760,10 +2760,10 @@ function remoteHost() {
 }
 
 // The lender's own emulators keep their ports on that host, so a borrower waits until they are stopped.
-function assertLenderIdle(host, role) {
+export function assertLenderIdle(host, role, ask = onHost, tester = CONFIG.tester) {
   const lender = lenderTester(role);
-  if (lender === CONFIG.tester) return;
-  const answer = onHost(host, remoteEmulatorScript(qaConfig(lender).emulatorPort));
+  if (lender === tester) return;
+  const answer = ask(host, remoteEmulatorScript(qaConfig(lender).emulatorPort));
   const count = Number(answer.stdout?.trim());
   if (answer.status !== 0 || !Number.isFinite(count)) {
     throw new Error(`${host.name} could not be asked whether ${role} has emulators running on it`);
@@ -2963,8 +2963,9 @@ async function bootEmulator(tools, name) {
     const borrowed = borrowedRole();
     if (borrowed) {
       assertLenderIdle(host, borrowed);
-      mkdirSync(join(qaWorktree(), '.qa'), { recursive: true });
-      writeFileSync(join(qaWorktree(), BORROW_FILE), `${borrowed}\n`);
+      if (!BORROW) {
+        console.log(`  borrowing ${borrowed}'s host, \`android --stop\` ends it`);
+      }
     }
     capture('systemctl', ['--user', 'stop', unit]);
     remoteEmulators(host, true);
@@ -3034,6 +3035,10 @@ async function bootEmulator(tools, name) {
         : null,
   });
   console.log(`  ${name}: booted on ${emulatorSerial()}`);
+  if (host && BORROW) {
+    mkdirSync(join(qaWorktree(), '.qa'), { recursive: true });
+    writeFileSync(join(qaWorktree(), BORROW_FILE), `${BORROW}\n`);
+  }
 }
 
 export function emulatorJournalArgs(unit, since) {

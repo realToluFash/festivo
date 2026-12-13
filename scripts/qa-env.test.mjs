@@ -150,6 +150,7 @@ import {
   emulatorGpu,
   emulatorHostOf,
   lenderTester,
+  assertLenderIdle,
   agentsFile,
   testerRole,
   testerOffset,
@@ -2445,6 +2446,37 @@ describe('the QA testers', () => {
     expect(qaConfig(8).simulators.phone.name).toBe('Soirely QA8 iPhone');
     expect(testerOf('/Users/x/Projects/soirely-qa8')).toBe(8);
     expect(testerRole(8)).toBe('qa8');
+  });
+});
+
+describe('borrowing a lender host', () => {
+  const host = { name: 'laptop', ssh: 'me@laptop' };
+  const answer = (stdout, status = 0) => vi.fn(() => ({ stdout, status }));
+
+  it("asks about the lender's emulator port, not the borrower's", () => {
+    const ask = answer('0\n');
+    assertLenderIdle(host, 'qa4', ask, 5);
+    expect(ask).toHaveBeenCalledWith(host, remoteEmulatorScript(qaConfig(4).emulatorPort));
+    expect(remoteEmulatorScript(qaConfig(4).emulatorPort)).not.toBe(
+      remoteEmulatorScript(qaConfig(5).emulatorPort),
+    );
+  });
+
+  it('refuses while the lender has emulators running, and names android --stop', () => {
+    expect(() => assertLenderIdle(host, 'qa4', answer('2\n'), 5)).toThrow(
+      /qa4 has 2.*android --stop/s,
+    );
+  });
+
+  it('refuses when the host cannot be asked', () => {
+    expect(() => assertLenderIdle(host, 'qa4', answer('', 255), 5)).toThrow(/could not be asked/);
+    expect(() => assertLenderIdle(host, 'qa4', answer('oops', 0), 5)).toThrow(/could not be asked/);
+  });
+
+  it('asks nothing when borrowing from yourself', () => {
+    const ask = answer('9');
+    assertLenderIdle(host, 'qa4', ask, 4);
+    expect(ask).not.toHaveBeenCalled();
   });
 });
 
