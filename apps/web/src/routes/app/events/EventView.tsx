@@ -62,6 +62,7 @@ import { AllDates, type Beside } from './Timeline.tsx';
 import { EventCrumb, Overview, PhaseChange } from './EventOverview.tsx';
 import { MovedHere, MovedNotice } from './MovedHere.tsx';
 import { OutsideOverview } from './OutsideOverview.tsx';
+import { ReportsCosts } from './ReportsCosts.tsx';
 import { OutsideGone } from '../OutsideShell.tsx';
 import { useGoneEvent, useShowEvent, useShownEvent } from './EventNav.tsx';
 import { Arrived, Skeleton } from '../../../components/Skeleton.tsx';
@@ -621,7 +622,12 @@ function EventOf({
               {isPlaceholderEventArea(page) &&
                 page !== 'menu' &&
                 page !== 'seating' &&
-                page !== 'schedule' && <AreaComing event={load.event} area={page} />}
+                page !== 'schedule' &&
+                (page === 'reports' && canOn(load.event, 'budget.read') ? (
+                  <ReportsPage event={load.event} />
+                ) : (
+                  <AreaComing event={load.event} area={page} />
+                ))}
             </Arrived>
           )}
         </div>
@@ -748,6 +754,15 @@ function PeoplePage({ event }: { event: OrganisationEvent }) {
   usePageTitle(pageTitle(t, [t('eventPeople.title'), event.name]));
 
   return <EventPeople event={event} />;
+}
+
+/** Reports for anyone with budget.read: What it costs in place of the coming panel (sc-106). */
+function ReportsPage({ event }: { event: OrganisationEvent }) {
+  const { t } = useTranslation();
+
+  usePageTitle(pageTitle(t, [t('eventNav.reports'), event.name]));
+
+  return <ReportsCosts event={event} />;
 }
 
 function AreaComing({ event, area }: { event: OrganisationEvent; area: PlaceholderEventArea }) {
