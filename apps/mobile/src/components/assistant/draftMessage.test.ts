@@ -105,4 +105,20 @@ describe('drafting wired into the app’s assistant (sc-3994)', () => {
   it('stops the sheet at half height over New message', () => {
     expect(frame).toMatch(/assistant\.drafts\?\.composing === true\s*\?\s*OVER_COMPOSER/u);
   });
+
+  it('settles the half sheet on the line of the card acted on, and never the landscape panel', () => {
+    expect(parts).toContain(
+      "const halfSheet = assistant.form === 'sheet' && assistant.drafts?.composing === true;",
+    );
+    expect(parts).toMatch(/settle: SettleOn \| null =\s*assistant\.form === 'sheet'/u);
+    expect(parts).toContain('if (halfSheet) onLine();');
+    expect(parts).toContain('line.measureLayout(content,');
+    expect(parts).toContain('y + height + tokens.spaceLg - inSight.current');
+    expect(parts).toContain('settle={settle}');
+    expect(parts).not.toMatch(/composing === true\)\s*scroll\.current\?\.scrollToEnd/u);
+    expect(card).toContain('const settleRef = useSettleOn(settle, at);');
+    expect(card).toContain("<View ref={at === 'kept' ? settleRef : null}");
+    expect(card).toContain('<View ref={settleRef} style={styles.undo} testID="draft.replaced">');
+    expect(card.match(/ref=\{lineAndSettleRef\}/gu)).toHaveLength(2);
+  });
 });
