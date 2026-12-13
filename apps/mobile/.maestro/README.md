@@ -44,6 +44,8 @@ tell where TalkBack's focus is and never moves it off a control that goes, such 
 countdown's Cancel at 0. Check where focus goes on a release build
 (`node .qa/bin/qa-env.mjs release`, with `--android` on the Mac).
 
+After Go, TalkBack already holds focus on the countdown's Cancel, so a plain `talkback double-tap` presses it; a `talkback touch` can land on another row if the list has scrolled.
+
 Maestro waits for animations to settle around a tap, so a tap during a running animation (the
 send countdown's ring) always lands after it ends. Bring the flow up to the tap that starts the
 animation, with `waitToSettleTimeoutMs: 0` on that tap and no step after it, and tap with
