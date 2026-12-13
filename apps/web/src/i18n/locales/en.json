@@ -6689,8 +6689,7 @@
       "fieldsWrong_one": "One field needs fixing, so nothing was sent.",
       "fieldsWrong_other": "{{count, number}} fields need fixing, so nothing was sent.",
       "failed": "Not saved. Check your connection and try again. What you typed is still here.",
-      "staffTaken": "The budget already has a staff-time cost.",
-      "menuTaken": "The budget already has a cost from the menu."
+      "staffTaken": "The budget already has a staff-time cost."
     },
     "basis": {
       "per_head": "Per head",
@@ -11565,11 +11564,8 @@
   },
   "budgetMenu": {
     "basis": "From the menu",
-    "rate": "From the menu · each dish’s cost per cover",
     "rateLine_one": "From the menu · each dish’s cost per cover × {{shown}} coming",
     "rateLine_other": "From the menu · each dish’s cost per cover × {{shown}} coming",
-    "coming_one": "{{shown}} coming",
-    "coming_other": "{{shown}} coming",
     "openMenu": "Open the menu",
     "howCosted": "How it is costed",
     "noMenu": "No menu yet",

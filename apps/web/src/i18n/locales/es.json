@@ -7062,8 +7062,7 @@
       "fieldsWrong_other": "Hay {{count, number}} campos que corregir, así que no se ha enviado nada.",
       "fieldsWrong_many": "Hay {{count, number}} de campos que corregir, así que no se ha enviado nada.",
       "failed": "No se ha guardado. Compruebe su conexión y vuelva a intentarlo. Lo que ha escrito sigue aquí.",
-      "staffTaken": "El presupuesto ya tiene un coste de horas del personal.",
-      "menuTaken": "El presupuesto ya tiene un coste del menú."
+      "staffTaken": "El presupuesto ya tiene un coste de horas del personal."
     },
     "basis": {
       "per_head": "Por persona",
@@ -12350,12 +12349,9 @@
   },
   "budgetMenu": {
     "basis": "Del menú",
-    "rate": "Del menú · coste por cubierto de cada plato",
     "rateLine_one": "Del menú · coste por cubierto de cada plato × {{shown}} viene",
     "rateLine_other": "Del menú · coste por cubierto de cada plato × {{shown}} vienen",
     "rateLine_many": "Del menú · coste por cubierto de cada plato × {{shown}} vienen",
-    "coming_one": "{{shown}} viene",
-    "coming_other": "{{shown}} vienen",
     "coming_many": "{{shown}} vienen",
     "openMenu": "Abrir el menú",
     "howCosted": "Cómo se calcula el coste",

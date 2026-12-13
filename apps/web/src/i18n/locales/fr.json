@@ -7062,8 +7062,7 @@
       "fieldsWrong_other": "{{count, number}} champs sont à corriger : rien n’a été envoyé.",
       "fieldsWrong_many": "{{count, number}} de champs sont à corriger : rien n’a été envoyé.",
       "failed": "Non enregistré. Vérifiez votre connexion et réessayez. Votre saisie est conservée.",
-      "staffTaken": "Le budget a déjà un coût d’heures du personnel.",
-      "menuTaken": "Le budget a déjà un coût d’après le menu."
+      "staffTaken": "Le budget a déjà un coût d’heures du personnel."
     },
     "basis": {
       "per_head": "Par personne",
@@ -12350,12 +12349,9 @@
   },
   "budgetMenu": {
     "basis": "D’après le menu",
-    "rate": "D’après le menu · coût par couvert de chaque plat",
     "rateLine_one": "D’après le menu · coût par couvert de chaque plat × {{shown}} vient",
     "rateLine_other": "D’après le menu · coût par couvert de chaque plat × {{shown}} viennent",
     "rateLine_many": "D’après le menu · coût par couvert de chaque plat × {{shown}} viennent",
-    "coming_one": "{{shown}} vient",
-    "coming_other": "{{shown}} viennent",
     "coming_many": "{{shown}} viennent",
     "openMenu": "Ouvrir le menu",
     "howCosted": "Comment le coût est chiffré",
