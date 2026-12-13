@@ -244,7 +244,6 @@ export const TEMPLATE_LIST_PAGES: readonly DemoGroup[] = [
       at('gone_elsewhere', 'Save on a template deleted elsewhere'),
       at('no_longer_yours', 'Delete after losing the right: 403'),
       at('event_gone', 'Save once no longer on the event: 404'),
-      at('start_deleted', 'Start from, its template deleted elsewhere'),
     ],
   },
 ];

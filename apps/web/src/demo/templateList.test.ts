@@ -88,7 +88,6 @@ describe('the states', () => {
     );
 
     for (const state of TEMPLATE_LIST_STATES) expect(linked).toContain(state);
-    expect(linked).toContain('start_deleted');
   });
 
   it('opens each dialog on Wedding, London, and the deleted ones without it', () => {
