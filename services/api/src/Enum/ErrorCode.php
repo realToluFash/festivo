@@ -147,6 +147,7 @@ enum ErrorCode: string
     case RepliesOpen = 'replies_open';
     case GuestReplied = 'guest_replied';
     case ReplyIsTheirs = 'reply_is_theirs';
+    case GuestNotHousehold = 'guest_not_household';
     case ReplyChanged = 'reply_changed';
     case WhatsAppOptedOut = 'whatsapp_opted_out';
     case GuestNotMarkedByHand = 'guest_not_marked_by_hand';
@@ -308,6 +309,7 @@ enum ErrorCode: string
             self::ContactRequired, self::ContactInvalid => 422,
             self::GuestErased, self::CoveredRecordsChanged => 409,
             self::LevelNotAllowedForCode, self::StationNotWorked => 422,
+            self::GuestNotHousehold => 422,
             self::PlateStageInvalid, self::PlateEmpty, self::TableNothingToServe, self::TrayCheckIncomplete, self::UndoExpired, self::ServiceChanged, self::RequestNotTaken, self::RequestNotClosed, self::DishNotForGuest, self::ItemRunOut, self::ItemNotRunOut, self::ItemNotForGuest => 409,
             self::EventNotHappening, self::ServiceNotStarted, self::ServiceEnded, self::ServiceNotEnded, self::ServiceNoMenu, self::ServiceLastCourse, self::CourseFired => 409,
             self::SsoUntested, self::SsoNotOn, self::SsoRequiredOn, self::SsoDomainUnproved => 409,

@@ -104,6 +104,12 @@ person (`Actor::User`), with `assistantProposedIn` set to the interaction whose 
 asked for the call. The audit log answers it as `assistantProposedIn` and the export as
 the `assistant_proposed_in` column; both are empty for a change by hand.
 
+Only the entry whose change came from the proposal names the interaction. A request that
+accepts a proposal can also record what the person chose in it, as creating an event
+from an enquiry's draft records the enquiry as won: those entries are written inside
+`Auditor::byHand()`, so they carry no `assistantProposedIn` and the assistant is not
+credited with the person's own choice (sc-166062).
+
 ## What a draft costs
 
 A delivered proposal is the one chargeable unit, metered as one `ai_request` on the

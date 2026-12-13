@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../src/api.ts';
 import { PrimaryButton } from '../src/components/Buttons.tsx';
 import { LanguageChoice } from '../src/components/LanguageChoice.tsx';
+import { useSendingWords } from '../src/components/ReadOut.tsx';
 import { OnBrand, WelcomeBrand, WelcomeFrame } from '../src/components/Welcome.tsx';
 import { useLayout } from '../src/layout/useLayout.ts';
 import { tokens } from '../src/theme/tokens.ts';
@@ -20,6 +21,7 @@ export default function Unreachable() {
   const { kind } = useLayout();
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
   const [retrying, setRetrying] = useState(false);
+  useSendingWords(retrying ? t('session.retrying') : undefined);
   const tries = useRef<Retry | null>(null);
 
   useEffect(() => {
@@ -75,7 +77,8 @@ export default function Unreachable() {
       }
       choices={
         <PrimaryButton
-          label={retrying ? t('session.retrying') : t('status.retry')}
+          label={t('status.retry')}
+          busyLabel={t('session.retrying')}
           onPress={() => tries.current?.tap()}
           busy={retrying}
           testID="unreachable.retry"

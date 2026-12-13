@@ -1,7 +1,7 @@
 import type { LeftOverReason, SeatProposal, SeatingGuest, SeatingPlan } from '@soirely/api-client';
 import { formatWallClock, listFormat } from '@soirely/domain';
 import type { TFunction } from 'i18next';
-import { type WaitingParty, peopleIn, waitingParties } from './seatingGuests.ts';
+import { type WaitingParty, peopleIn, seatingName, waitingParties } from './seatingGuests.ts';
 
 /** The tray's own line when nobody is left to seat, which describes the disabled Auto-seat button. */
 export const TRAY_SAID = 'st-tray-said';
@@ -85,7 +85,7 @@ export function replacesLine(t: TFunction, proposal: SeatProposal, locale: strin
 
 export function reasonWords(t: TFunction, reason: LeftOverReason, party: WaitingParty): string {
   if (reason === 'together')
-    return t('autoSeat.together', { count: peopleIn(party), name: party.lead.fullName ?? '' });
+    return t('autoSeat.together', { count: peopleIn(party), name: seatingName(t, party.lead) });
   return t(`autoSeat.${reason}`);
 }
 

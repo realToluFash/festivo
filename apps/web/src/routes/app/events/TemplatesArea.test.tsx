@@ -442,3 +442,29 @@ describe('Calibration (sc-96)', () => {
     ).toBeTruthy();
   });
 });
+
+describe('Other events on Budget reaches Templates (sc-2016)', () => {
+  it('links Templates to its page for someone who manages the budget', async () => {
+    signedIn();
+    serve({}, { lines: [DINNER] });
+
+    await screen.findByRole('button', { name: /Save as template/ });
+    expect(screen.getByRole('link', { name: /^Templates/u }).getAttribute('href')).toBe(
+      '/app/events/ev_1/budget/templates',
+    );
+  });
+
+  it('leaves Templates out for someone who may not manage the budget', async () => {
+    signedIn();
+    serve(
+      {},
+      {
+        lines: [DINNER],
+        permissions: OWNER_PERMISSIONS.filter((one) => one !== 'budget.manage'),
+      },
+    );
+
+    expect(await screen.findByText('Dinner')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: /^Templates/u })).toBeNull();
+  });
+});

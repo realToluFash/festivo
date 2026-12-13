@@ -154,6 +154,7 @@ import {
   peopleIn,
   pickedParty,
   seatedAt,
+  seatingName,
   unseatedComing,
 } from './seatingGuests.ts';
 import { type SeatingView, TablesView, ViewSwitch } from './SeatingCards.tsx';
@@ -2332,7 +2333,7 @@ function Plan({
       barTakesFocus.current = false;
       return;
     }
-    const name = party.lead.fullName ?? '';
+    const name = seatingName(t, party.lead);
     const place = itemName(t, item);
 
     setBar(null);
@@ -2393,7 +2394,7 @@ function Plan({
 
     choiceFrom.current = null;
     const lead = party.lead;
-    const name = lead.fullName ?? '';
+    const name = seatingName(t, lead);
     const place = itemName(t, item);
     const kind: SeatingPlaceKind = item.kind;
     const there = seat == null ? null : seatedAt(plan, item.one.id, seat);
@@ -3246,9 +3247,9 @@ function Plan({
             tone: 'pick',
             words:
               party.companions.length === 0
-                ? t('seating.pickOne', { name: party.lead.fullName ?? '' })
+                ? t('seating.pickOne', { name: seatingName(t, party.lead) })
                 : t('seating.pickParty', {
-                    name: party.lead.fullName ?? '',
+                    name: seatingName(t, party.lead),
                     count: party.companions.length,
                   }),
             acts: [{ label: t('seating.cancel'), run: cancelPick }],

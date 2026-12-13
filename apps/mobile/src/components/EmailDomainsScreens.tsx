@@ -78,7 +78,8 @@ export function RecordScreen({
       title={t('emailDomains.record.title', { domain: name })}
       cancelLabel={t('emailDomains.record.close')}
       verb={{
-        label: checking ? t('emailDomains.record.verifying') : t('emailDomains.record.verify'),
+        label: t('emailDomains.record.verify'),
+        busyLabel: t('emailDomains.record.verifying'),
         on: !checking && !removing,
         busy: checking,
         onPress: onVerify,

@@ -561,12 +561,18 @@ export function KitchenCheck({
   onSend,
   preview = false,
   box,
+  household,
+  changed,
   children,
 }: {
   kitchen: Kitchen;
   busy: boolean;
   alert: string | null;
   party: { line: string } | null;
+  /** sc-5223: a household's Who's coming lines, in place of `party`. */
+  household?: ReactNode;
+  /** sc-5223: shown in place of Send my answer once a household's answer is refused (422). */
+  changed?: ReactNode;
   onBack: () => void;
   onAnswer: () => void;
   onParty: () => void;
@@ -616,15 +622,30 @@ export function KitchenCheck({
             </RowChange>
           </div>
         )}
+        {household != null && (
+          <div className="gk-row">
+            <div className="gk-row-words">
+              <p className="gk-label">{t('guestHousehold.row')}</p>
+              {household}
+            </div>
+            <RowChange label={t('guestHousehold.change')} off={busy} onClick={onParty}>
+              {t('guest.changeShort')}
+            </RowChange>
+          </div>
+        )}
         <KitchenRow kitchen={kitchen} busy={busy} pending={false} onKitchen={onKitchen} />
       </div>
       {children}
-      {box}
-      {alert != null && <Notice kind="broken">{alert}</Notice>}
-      <Filled busy={busy} focus="send" onClick={onSend}>
-        {preview ? t('guestMeal.closePreview') : t('guest.send')}
-      </Filled>
-      {!preview && <p className="gk-text is-quiet">{t('guest.nothingSent')}</p>}
+      {changed ?? (
+        <>
+          {box}
+          {alert != null && <Notice kind="broken">{alert}</Notice>}
+          <Filled busy={busy} focus="send" onClick={onSend}>
+            {preview ? t('guestMeal.closePreview') : t('guest.send')}
+          </Filled>
+          {!preview && <p className="gk-text is-quiet">{t('guest.nothingSent')}</p>}
+        </>
+      )}
     </section>
   );
 }

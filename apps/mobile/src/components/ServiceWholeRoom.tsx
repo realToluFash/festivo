@@ -411,12 +411,15 @@ function Room({
   const openTable = tables.find((one) => one.key === open?.key) ?? null;
   const online = floor.freshness.state !== 'noConnection';
   const [queueChosen, setQueueChosen] = useState<string | null>(null);
-  const [runOutRefused, setRunOutRefused] = useState('');
+  const [runOutRefused, setRunOutRefused] = useState<{ line: string; offline: boolean } | null>(
+    null,
+  );
+  if (online && runOutRefused?.offline === true) setRunOutRefused(null);
   const choice = useRunOutChoice({
     eventId,
     freshness: floor.freshness,
-    onRefused: (line) => {
-      setRunOutRefused(line);
+    onRefused: (line, offline) => {
+      setRunOutRefused({ line, offline });
       announce(line);
     },
     onSaid: announce,
@@ -659,7 +662,7 @@ function Room({
   );
   const views = (
     <>
-      {view !== 'going' && <Refusal words={runOutRefused} offline={!online} />}
+      {view !== 'going' && <Refusal words={runOutRefused?.line ?? ''} offline={!online} />}
       <Views view={view} manage={read.manage} shape={shape} onChoose={choose} stopRef={tileRef} />
     </>
   );
@@ -772,7 +775,7 @@ function Room({
       }}
       onTeam={onTeam}
       onChoose={(alert, from) => {
-        setRunOutRefused('');
+        setRunOutRefused(null);
         void choice.open(
           alert.course.id,
           { key: alert.item.key, name: itemName(t, alert.item.name) },
