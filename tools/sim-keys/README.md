@@ -4,21 +4,18 @@ A driver that sends hardware key chords (`tab`, `shift+tab`, `space`, the arrows
 booted iOS simulator, and a UI test that turns Full Keyboard Access on.
 Pinned to **Xcode 27.2 (27B52)**. What is known (sc-144449):
 
-- The spike saw no Full Keyboard Access focus movement from the key sender on a throwaway
-  simulator, Xcode 27.2, no Simulator.app (#146928).
-- One Shift+Tab through the same HID route, from a sender outside this repository, moved focus
-  on Soirely QA6 iPhone, from Organisation name to Sign out (sc-41330, #146881).
-- This branch's `sim-hid-keys` at c89d877 did the same on Soirely QA6 iPhone (iOS 27.2, release
-  build, Simulator.app not open, Full Keyboard Access on through `testEnableFullKeyboardAccess`):
-  `shift+tab` exited 0 and the focus ring moved from Organisation name to Sign out (#157514). The
-  spike's simulator had nothing focused, which is the likely difference.
-- A following `tab` exited 0 and the caret left Organisation name, but where focus went is not
-  readable from the picture.
-- qa6's seven-key run at 7ff4553 (#158679): `tab` moved focus; `shift+tab`, `space` and the four
-  arrows exited 0 and moved nothing, in four runs, from one process or several. After the first
-  chord following a boot, the HID route goes silent. **Not fixed**: a fresh seven-key run on a
-  Mac is still owed. `qa-env press` now exits 3 when a picture is byte-identical to the one
-  before; it still cannot tell whether a chord landed when the screen was meant not to change.
+- Every key lands. At this branch's head, on a freshly booted iPhone 17 simulator (iOS 27.2,
+  Simulator.app not open, Full Keyboard Access on through `testEnableFullKeyboardAccess`, a text
+  field focused), `tab shift+tab space up down left right` landed in turn, from one `qa-env press`
+  and from seven, a picture after each.
+- Before that fix no key landed, not even the first (#158679). Xcode 27.2's simulator drops a key
+  event aimed at the keyboard target (0x64) without an error; it lands when aimed at the main
+  display (0x32). What looked like a first key landing was iOS attaching the hardware keyboard,
+  which hides the on-screen keyboard and lets Full Keyboard Access draw its ring.
+- A focused text field takes `tab` and `shift+tab` as text (a tab character each) and the arrows
+  as caret moves. With no field focused, in Contacts, `down` moved Full Keyboard Access focus from
+  row to row and `shift+tab` moved it off the list, while `tab` showed no change. Whether `tab`
+  moves focus depends on the app, so read each picture.
 
 Use `qa-env press` (CONTRIBUTING.md, "Hardware keys") rather than calling the driver by hand.
 

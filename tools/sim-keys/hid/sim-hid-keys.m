@@ -13,6 +13,24 @@ static NSDictionary<NSString *, NSNumber *> *Modifiers(void) {
   return @{@"shift": @0xE1, @"ctrl": @0xE0, @"alt": @0xE2, @"cmd": @0xE3};
 }
 
+// Xcode 27.2's simulator drops key events aimed at the keyboard target (0x64) without an error;
+// they land only when aimed at the main display (0x32). Offsets are IndigoHIDMessageStruct's.
+static const size_t SourceOffset = 0x30, TargetOffset = 0x38;
+static const uint32_t KeyboardSource = 0x2710, KeyboardTarget = 0x64, MainDisplayTarget = 0x32;
+
+static void *KeyMessage(IndigoKeyFn indigoKey, uint32_t usage, uint32_t direction) {
+  uint8_t *message = indigoKey(usage, direction);
+  uint32_t source, target;
+  memcpy(&source, message + SourceOffset, sizeof source);
+  memcpy(&target, message + TargetOffset, sizeof target);
+  if (source != KeyboardSource || target != KeyboardTarget) {
+    fprintf(stderr, "IndigoHIDMessageForKeyboardArbitrary built source 0x%x target 0x%x, not 0x%x 0x%x: this Xcode changed the message, so recheck the driver\n", source, target, KeyboardSource, KeyboardTarget);
+    exit(1);
+  }
+  memcpy(message + TargetOffset, &MainDisplayTarget, sizeof MainDisplayTarget);
+  return message;
+}
+
 int main(int argc, const char *argv[]) {
   @autoreleasepool {
     if (argc < 3) {
@@ -58,7 +76,7 @@ int main(int argc, const char *argv[]) {
     __block BOOL sendFailed = NO;
     void (^send)(uint32_t, uint32_t) = ^(uint32_t usage, uint32_t direction) {
       dispatch_semaphore_t done = dispatch_semaphore_create(0);
-      ((void (*)(id, SEL, void *, BOOL, dispatch_queue_t, void (^)(NSError *)))objc_msgSend)(client, sendSel, indigoKey(usage, direction), YES, queue, ^(NSError *sendError) {
+      ((void (*)(id, SEL, void *, BOOL, dispatch_queue_t, void (^)(NSError *)))objc_msgSend)(client, sendSel, KeyMessage(indigoKey, usage, direction), YES, queue, ^(NSError *sendError) {
         if (sendError) {
           sendFailed = YES;
           fprintf(stderr, "send: %s\n", sendError.localizedDescription.UTF8String);
