@@ -345,13 +345,19 @@ final readonly class BeforeYouCome implements NotificationTypeInterface, GuestCh
         ])];
     }
 
-    /** Its date carries no weekday, every name goes with plain punctuation, and it never says "tomorrow", since a late Coming gets it the same day. */
     private function text(Event $event, Guest $guest, Recipient $recipient, string $link): RenderedNotification
     {
         $number = $recipient->emailAddress ?? throw new LogicException('A text needs a number.');
-        $locale = $recipient->locale;
+        $first = $this->firstTexts->isFirst($event->getOrganisation()->getId(), $number);
+
+        return new RenderedNotification('', $this->smsText($event, $guest, $number, $recipient->locale, $first, $link), senderName: $this->smsSenders->to($number)->sender);
+    }
+
+    /** The text as it goes to that number, which sc-5937's figure counts the parts of. Its date carries no weekday, every name goes with plain punctuation, and it never says "tomorrow", since a late Coming gets it the same day. */
+    public function smsText(Event $event, Guest $guest, string $number, string $locale, bool $first, ?string $link = null): string
+    {
         $organisation = $event->getOrganisation();
-        $from = $this->smsSenders->to($number);
+        $link ??= Str\trim_right($this->webOrigin, '/') . Guest::PAGE_PATH . ($guest->getLinkToken() ?? throw new LogicException('Before you come needs the guest\'s page.'));
         $text = $this->trans('before_you_come.sms', [
             'hosts' => PlainPunctuation::of($this->hosts($event, $locale)),
             'event' => PlainPunctuation::of($event->getName()),
@@ -360,10 +366,9 @@ final readonly class BeforeYouCome implements NotificationTypeInterface, GuestCh
             'venue' => PlainPunctuation::of($event->getVenueName() ?? ''),
             'link' => $link,
         ], $locale);
-        $first = $this->firstTexts->isFirst($organisation->getId(), $number);
         $stopLink = Str\trim_right($this->webOrigin, '/') . GuestEmailUnsubscribe::TEXTS_PAGE . $this->guestEmailUnsubscribe->token($guest->getId(), $organisation->getId(), GuestChannel::Texts);
 
-        return new RenderedNotification('', $this->smsNoticeText->ended($text, $locale, $from, $first, $stopLink), senderName: $from->sender);
+        return $this->smsNoticeText->ended($text, $locale, $this->smsSenders->to($number), $first, $stopLink);
     }
 
     /** Its own approved template, never the notice's: no link in the body, the guest's page at its My page button. */

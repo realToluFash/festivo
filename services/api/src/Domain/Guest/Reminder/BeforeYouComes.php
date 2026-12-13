@@ -217,7 +217,7 @@ final readonly class BeforeYouComes implements EventDatesMovedInterface
     }
 
     /** @return list<string> Coming guests with no email address on file */
-    private function noEmail(Event $event): array
+    public function noEmail(Event $event): array
     {
         return Type\vec(Type\string())->coerce($this->connection->fetchFirstColumn(
             <<<'SQL'
@@ -259,7 +259,8 @@ final readonly class BeforeYouComes implements EventDatesMovedInterface
         ];
     }
 
-    private function dayWent(Event $event): bool
+    /** Whether the day's send has gone, or is going. */
+    public function dayWent(Event $event): bool
     {
         return false !== $this->connection->fetchOne(
             'SELECT 1 FROM scheduled_notifications WHERE cancellation_key = :key AND status IN (:went) LIMIT 1',

@@ -298,11 +298,22 @@ final readonly class AnswerReminder implements NotificationTypeInterface, Closes
         };
     }
 
-    /** @param list<AnswerDue> $owed its dates carry no weekday, so a Saturday's text stays GSM-7 (sc-112821) */
+    /** @param list<AnswerDue> $owed */
     private function text(Event $event, Guest $guest, array $owed, Recipient $recipient): RenderedNotification
     {
         $number = $recipient->emailAddress ?? throw new LogicException('A text needs a number.');
-        $locale = $recipient->locale;
+        $from = $this->smsSenders->to($number);
+
+        return new RenderedNotification('', $this->smsText($event, $guest, $owed, $number, $recipient->locale, $this->firstTexts->isFirst($event->getOrganisation()->getId(), $number)), senderName: $from->sender);
+    }
+
+    /**
+     * The text as it goes to that number, which sc-5937's figures count the parts of. Its dates carry no weekday, so a Saturday's text stays GSM-7 (sc-112821).
+     *
+     * @param list<AnswerDue> $owed
+     */
+    public function smsText(Event $event, Guest $guest, array $owed, string $number, string $locale, bool $first): string
+    {
         $organisation = $event->getOrganisation();
         $from = $this->smsSenders->to($number);
         $origin = Str\trim_right($this->webOrigin, '/');
@@ -328,10 +339,9 @@ final readonly class AnswerReminder implements NotificationTypeInterface, Closes
                 ),
             ], $locale),
         };
-        $first = $this->firstTexts->isFirst($organisation->getId(), $number);
         $stopLink = $origin . GuestEmailUnsubscribe::TEXTS_PAGE . $this->guestEmailUnsubscribe->token($guest->getId(), $organisation->getId(), GuestChannel::Texts);
 
-        return new RenderedNotification('', $this->smsNoticeText->ended($text, $locale, $from, $first, $stopLink), senderName: $from->sender);
+        return $this->smsNoticeText->ended($text, $locale, $from, $first, $stopLink);
     }
 
     /** @param array<string, mixed> $payload */
