@@ -288,6 +288,7 @@ import {
   type MenuAnswer,
   type MenuAskedAgain,
   type MenuChange,
+  type MenuCostSent,
   type MenuCourseDetails,
   type MenuItem,
   type SentCourseDefault,
@@ -5664,6 +5665,11 @@ export class ApiClient {
     return this.menuOf(
       await this.delete<unknown>(asking(this.menuVariantPath(eventId, variantId), askAgain)),
     );
+  }
+
+  /** Costs (sc-164045): every Cost sent saved together, or none. Refused 422 with a violation on `costs.N.cost` and the event's `currency`; 403 without budget.read. */
+  async changeMenuCosts(eventId: string, costs: MenuCostSent[]): Promise<MenuChange> {
+    return this.menuOf(await this.put<unknown>(`${this.menuPath(eventId)}/costs`, { costs }));
   }
 
   private menuVariantPath(eventId: string, variantId: string): string {
