@@ -71,6 +71,7 @@ appId: host.exp.Exponent
 - takeScreenshot: check-change-tapped-keys-up
 - tapOn:
     id: messages.body
+- waitForAnimationToEnd
 - tapOn:
     id: messages.send
 - extendedWaitUntil:
