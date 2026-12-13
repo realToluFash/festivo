@@ -248,6 +248,7 @@
     "validation.variant_cost_invalid": "Saisissez le coût sous forme de nombre, par exemple {example}.",
     "validation.cost_currency_required": "Send the cost with its currency code.",
     "validation.cost_currency_changed": "This event’s currency is now {code}. Check the cost and save again.",
+    "validation.cost_row_gone": "This dish or variant is not on the menu to take a cost of its own.",
     "validation.variants_first_two": "Les premières variantes d’un plat s’ajoutent deux à la fois.",
     "validation.variants_one_more": "Ajoutez les variantes une par une à un plat qui en a déjà.",
     "validation.budget_label_required": "Saisissez la nature de ce coût.",

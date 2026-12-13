@@ -56,6 +56,7 @@ use Symfony\Component\Uid\Uuid;
  *
  * @phpstan-import-type SentDefault from DefaultRules
  * @phpstan-import-type Asked from MenuReasks
+ * @phpstan-import-type SentCost from CostRules
  */
 final readonly class MenuEditor
 {
@@ -671,6 +672,74 @@ final readonly class MenuEditor
     private static function oneWay(iterable $ways): bool
     {
         return Iter\count(Vec\filter($ways, static fn (MenuDishVariant|VariantDetails $one): bool => !($one instanceof MenuDishVariant ? $one->isForChildren() : $one->forChildren))) < 2;
+    }
+
+    /**
+     * Costs (sc-164045): every Cost sent saved together under the lock, or none. A dish takes one only without variants; nothing reaches the library's Last price. Refused 422 on `costs.N.cost`, naming the event's `currency`.
+     *
+     * @param list<array{dish: string, variant?: ?string, cost: SentCost}> $sent
+     */
+    public function priceMenu(Event $event, array $sent, User $by): void
+    {
+        $this->locked($event, function () use ($event, $sent, $by): void {
+            $currency = $event->getCurrency();
+            $dishes = Dict\reindex($this->menuDishRepository->findOnEvent($event), static fn (MenuDish $dish): string => $dish->getId()->toRfc4122());
+            $variants = Dict\reindex($this->menuDishVariantRepository->findOnEvent($event), static fn (MenuDishVariant $variant): string => $variant->getId()->toRfc4122());
+            $withVariants = Dict\group_by($variants, static fn (MenuDishVariant $variant): string => $variant->getDish()->getId()->toRfc4122());
+            $refused = [];
+            $prices = [];
+            $seen = [];
+
+            foreach ($sent as $at => $one) {
+                $path = 'costs.' . $at . '.cost';
+                $variantId = $one['variant'] ?? null;
+                $dish = $dishes[$one['dish']] ?? null;
+                $variant = null === $variantId ? null : $variants[$variantId] ?? null;
+                $key = $one['dish'] . '/' . ($variantId ?? '');
+                $fits = null !== $dish && !isset($seen[$key]) && (null === $variantId
+                    ? !isset($withVariants[$one['dish']])
+                    : null !== $variant && $variant->getDish() === $dish);
+                $seen[$key] = true;
+
+                if (!$fits) {
+                    $refused[] = $this->costRules->gone($path);
+
+                    continue;
+                }
+
+                [$price, $wrong] = $this->costRules->cost($one['cost'], $currency, $path);
+                $refused = [...$refused, ...$wrong];
+                $prices[] = [$variant ?? $dish, $price];
+            }
+
+            if ([] !== $refused) {
+                throw CostRules::refusedIn($refused, $currency);
+            }
+
+            foreach ($prices as [$row, $price]) {
+                if ($row instanceof MenuDishVariant) {
+                    $before = self::recordedVariant($row);
+                    $row->setCostMinor($price?->minor);
+                    $changes = Auditor::diff($before, self::recordedVariant($row));
+
+                    if ([] !== $changes) {
+                        $this->audit(self::VARIANT_CHANGED, 'MenuDishVariant', $row->getId(), $by, $changes);
+                    }
+
+                    continue;
+                }
+
+                $before = self::recordedDish($row);
+                $row->setCostMinor($price?->minor);
+                $changes = Auditor::diff($before, self::recordedDish($row));
+
+                if ([] !== $changes) {
+                    $this->audit(self::DISH_CHANGED, 'MenuDish', $row->getId(), $by, $changes);
+                }
+            }
+        });
+
+        $this->menuPublisher->published($event);
     }
 
     /** The library takes the Cost only while it would change its Last price, and only for a dish still there, unarchived and without variants. */

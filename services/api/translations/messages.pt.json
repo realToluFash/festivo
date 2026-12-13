@@ -248,6 +248,7 @@
     "validation.variant_cost_invalid": "Introduza o custo como um número, por exemplo {example}.",
     "validation.cost_currency_required": "Send the cost with its currency code.",
     "validation.cost_currency_changed": "This event’s currency is now {code}. Check the cost and save again.",
+    "validation.cost_row_gone": "This dish or variant is not on the menu to take a cost of its own.",
     "validation.variants_first_two": "As primeiras variantes de um prato são adicionadas duas de cada vez.",
     "validation.variants_one_more": "Num prato que já tem variantes, adicione uma de cada vez.",
     "validation.budget_label_required": "Introduza a que se refere este custo.",
