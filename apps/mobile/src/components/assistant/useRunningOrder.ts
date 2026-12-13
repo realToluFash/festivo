@@ -197,6 +197,10 @@ export function useRunningOrder({
         if (line == null || !isOpen(line)) return;
         const done = await saveLine(callId, line);
         if (done === 'failed') {
+          update(callId, (now) => ({
+            ...now,
+            lines: now.lines.map((one) => (one.key === key ? { ...one, notSaved: true } : one)),
+          }));
           readOut(t('runningOrder.notSaved'));
           return;
         }
@@ -224,8 +228,10 @@ export function useRunningOrder({
         let failed = false;
         for (const line of open) {
           const one = await saveLine(callId, line);
-          if (one === 'failed') failed = true;
-          else done.push(one);
+          if (one === 'failed') {
+            failed = true;
+            done.push({ ...line, notSaved: true });
+          } else done.push(one);
         }
         update(callId, (now) => ({
           ...now,
@@ -239,7 +245,7 @@ export function useRunningOrder({
             words: t('runningOrder.savedAll', { count: saved.length }),
           });
         const said = [
-          ...done.filter((one) => !isDone(one)).map(refusal),
+          ...done.filter((one) => !isDone(one) && !one.notSaved).map(refusal),
           ...(failed ? [t('runningOrder.notSaved')] : []),
         ];
         if (said.length > 0) readOut(said.join(' '));

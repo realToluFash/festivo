@@ -116,6 +116,8 @@ function Status({ line }: { line: RunLine }) {
       </>
     );
 
+  if (line.notSaved) return <Alert words={t('runningOrder.notSaved')} />;
+
   return words == null ? null : <Alert words={words} />;
 }
 

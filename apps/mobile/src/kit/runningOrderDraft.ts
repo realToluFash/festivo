@@ -59,6 +59,8 @@ export interface RunLine {
   /** On a change, the item as it was before the save, for Undo to put back. */
   before: ScheduleItemDetails | null;
   notBack: boolean;
+  /** An open line whose last Accept failed with a network error or a 422. */
+  notSaved: boolean;
 }
 
 export interface RunLeftOut {
@@ -125,6 +127,7 @@ function lineOf(raw: unknown, key: string): RunLine | null {
     savedVersion: null,
     before: null,
     notBack: false,
+    notSaved: false,
   };
 }
 
@@ -226,7 +229,7 @@ export function refusedAt(error: unknown): Refused | null {
 }
 
 export function refused(line: RunLine, at: Refused): RunLine {
-  return { ...line, at, refused: true };
+  return { ...line, at, refused: true, notSaved: false };
 }
 
 /** A schedule item's start as the form sends it: RFC 3339 in the event zone's offset, cut to its wall clock. */
@@ -281,6 +284,7 @@ export function savedLine(
     savedVersion: saved.version,
     before,
     notBack: false,
+    notSaved: false,
   };
 }
 
@@ -293,6 +297,7 @@ export function undoneLine(line: RunLine, version: number | null): RunLine {
     savedVersion: null,
     before: null,
     notBack: false,
+    notSaved: false,
   };
 }
 

@@ -369,3 +369,14 @@ describe('Undo', () => {
     expect(t('runningOrder.notBack', { title: kept.title })).toBe('Photos was not put back.');
   });
 });
+
+describe('a failed save', () => {
+  it('is cleared once the line saves or is refused', () => {
+    const failed = { ...lineAt(drafted(), '1'), notSaved: true };
+
+    expect(lineAt(drafted(), '1').notSaved).toBe(false);
+    expect(savedLine(failed, { itemId: 'photos', version: 4 }, null).notSaved).toBe(false);
+    expect(refused(failed, 'changed').notSaved).toBe(false);
+    expect(t('runningOrder.notSaved')).toBe('Not saved. Nothing was changed. Try again.');
+  });
+});
