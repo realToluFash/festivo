@@ -254,6 +254,33 @@ describe('The invitation in New message (sc-3971)', () => {
     );
   });
 
+  it('says under the credit lines what Reminders to answer would then take (sc-5937)', async () => {
+    inviting({ 'POST /api/events/ev_1/messages/check': () => json({ ...CHECK, reminders: 8 }) });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Send' }));
+
+    const check = await screen.findByRole('alertdialog');
+    expect(within(check).getByTestId('invite-reminders').textContent).toBe(
+      'Reminders to answer then go the same way, using up to about 8 credits if nobody answers.',
+    );
+  });
+
+  it('says nothing of reminders when they would take none, or while the credit lines are not shown (sc-5937)', async () => {
+    inviting({ 'POST /api/events/ev_1/messages/check': () => json({ ...CHECK, reminders: 0 }) });
+    fireEvent.click(await screen.findByRole('button', { name: 'Send' }));
+    await screen.findByRole('alertdialog');
+    expect(screen.queryByTestId('invite-reminders')).toBeNull();
+    cleanup();
+    vi.restoreAllMocks();
+
+    inviting({
+      'POST /api/events/ev_1/messages/check': () => json({ ...CHECK, credits: null, reminders: 8 }),
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Send' }));
+    await screen.findByRole('alertdialog');
+    expect(screen.queryByTestId('invite-reminders')).toBeNull();
+  });
+
   it('sends a note of 10,000 characters, and refuses one more with no check, focus on the note and the text kept', async () => {
     const sent = inviting();
 

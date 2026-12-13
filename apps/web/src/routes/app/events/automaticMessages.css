@@ -213,3 +213,28 @@
   display: block;
   color: var(--colorInkSecondary);
 }
+
+.am-paid-credits,
+.am-row-credits {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spaceXs);
+  max-width: 100%;
+  color: var(--colorInk);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.am-paid-credits {
+  flex: none;
+}
+
+.am-row-credits {
+  display: flex;
+}
+
+.am-paid-credits svg,
+.am-row-credits svg {
+  flex: none;
+  color: var(--colorInkSecondary);
+}
