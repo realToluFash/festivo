@@ -432,8 +432,9 @@ permit = [
 # change goes to the audit trail and out on the plan's topic. A duplicated event
 # copies its plan through this scope (EventDuplicator). Share by adds its milestone to
 # the event's timeline (sc-4022). It reads the headcount's Coming for the room in
-# numbers (sc-103); Budget reads those numbers. Its assistant resources and its seat
-# proposal are declared and loaded through the assistant's (sc-3993).
+# numbers (sc-103); Budget reads those numbers. Its assistant resources, the room in
+# numbers among them (sc-3992), and its seat proposal are declared and loaded through
+# the assistant's (sc-3993).
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\Seating\\"
 permit = [
@@ -449,6 +450,7 @@ permit = [
     "@layer:realtime",
     "@layer:locale",
     "@layer:pdf",
+    "@layer:ai",
 ]
 
 # Guests: an event's list and adding to it (sc-1468). A mobile number is checked by the
@@ -578,6 +580,7 @@ permit = [
 # asked of billing's one entitlement answer (sc-92). A payment falling due is a message
 # scheduled and sent through messaging (sc-95). Staff rates price the scheduled hours
 # of Staffing's shifts, read on the event's clock through Staff's ShiftClock (sc-101).
+# Its totals are an assistant resource, declared and loaded through the assistant's (sc-3992).
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\Budget\\"
 permit = [
@@ -597,6 +600,7 @@ permit = [
     "@layer:audit",
     "@layer:realtime",
     "@layer:locale",
+    "@layer:ai",
 ]
 
 # A budget share (sc-94) never reaches MarginSerialiser, the one way internal cost and
@@ -700,6 +704,7 @@ permit = [
 # A host's send to guests is in the audit log (sc-3942). A guest text is priced and held against the
 # usage meter, and the send's check forecasts it, the meter being the one place credits are counted (sc-3946).
 # An organisation that has not paid messages no guest of an event that is not live (sc-3937).
+# Its counts are an assistant resource, declared and loaded through the assistant's (sc-3992).
 # The assistant's draft of a message is declared and checked through the assistant's (sc-3994).
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\Messaging\\"
@@ -716,6 +721,7 @@ permit = [
     "@layer:repository",
     "@layer:realtime",
     "@layer:locale",
+    "@layer:ai",
 ]
 
 # ── Integrations ────────────────────────────────────────────────────────────────

@@ -20,6 +20,12 @@ const EVENT = {
   permissions: ['events.read', 'guests.read'],
 } as unknown as OrganisationEvent;
 
+let shownEvent = EVENT;
+
+function holding(permissions: string[]): void {
+  shownEvent = { ...EVENT, permissions } as unknown as OrganisationEvent;
+}
+
 function signedIn(): void {
   const organisation = membership();
   const session: Session = {
@@ -89,7 +95,7 @@ function answering(answers: Record<string, (body: unknown) => Response>) {
 }
 
 function Area({ area }: { area: NavArea }) {
-  useShowEvent('e1', EVENT);
+  useShowEvent('e1', shownEvent);
 
   return (
     <>
@@ -142,6 +148,7 @@ function send(question: string): void {
 
 beforeEach(() => {
   localStorage.clear();
+  shownEvent = EVENT;
   signedIn();
 });
 
@@ -383,5 +390,105 @@ describe('the assistant panel beside an event area (sc-3982)', () => {
 
     fireEvent.click(startAgain as HTMLElement);
     expect(document.activeElement).toBe(input());
+  });
+});
+
+describe('Overview asks where the event stands (sc-3992)', () => {
+  const OWNER = [
+    'events.read',
+    'guests.read',
+    'guests.manage',
+    'seating.read',
+    'messages.read',
+    'budget.read',
+  ];
+  const chip = (name: string) => screen.queryByRole('button', { name });
+
+  it('offers its two questions to a member with only events.read, and sends one when tapped', async () => {
+    holding(['events.read']);
+    const sent = answering({ [CHAT]: () => answer('Nothing is late.', ['no dates']) });
+    open('overview');
+    fireEvent.click(button());
+
+    expect(chip('Summarise where we stand')).not.toBeNull();
+    expect(chip('What’s late?')).not.toBeNull();
+    fireEvent.click(chip('What’s late?') as HTMLElement);
+
+    await screen.findByText('Nothing is late.');
+    const body = sent.find((one) => one.line === CHAT)?.body as Record<string, unknown>;
+    expect(body.context).toBe('overview');
+    expect(body.messages).toEqual([{ role: 'user', content: 'What’s late?' }]);
+    expect(body.resources).toEqual(['soirely://events/e1', 'soirely://events/e1/timeline']);
+    expect(chip('Summarise where we stand')).toBeNull();
+  });
+
+  it('names each of the six resources only when the person holds its permission', async () => {
+    holding(OWNER);
+    const owner = answering({ [CHAT]: () => answer('Fine.') });
+    const view = open('overview');
+    fireEvent.click(button());
+    fireEvent.click(chip('Summarise where we stand') as HTMLElement);
+    await screen.findByText('Fine.');
+
+    expect(
+      (owner.find((one) => one.line === CHAT)?.body as { resources: string[] }).resources,
+    ).toEqual([
+      'soirely://events/e1',
+      'soirely://events/e1/guests/counts',
+      'soirely://events/e1/seating-numbers',
+      'soirely://events/e1/timeline',
+      'soirely://events/e1/messages/counts',
+      'soirely://events/e1/budget/totals',
+    ]);
+    view.unmount();
+    vi.restoreAllMocks();
+    localStorage.clear();
+
+    holding(['events.read', 'guests.read']);
+    const member = answering({ [CHAT]: () => answer('Fine.') });
+    open('overview');
+    fireEvent.click(button());
+    fireEvent.click(chip('Summarise where we stand') as HTMLElement);
+    await screen.findByText('Fine.');
+
+    expect(
+      (member.find((one) => one.line === CHAT)?.body as { resources: string[] }).resources,
+    ).toEqual([
+      'soirely://events/e1',
+      'soirely://events/e1/guests/counts',
+      'soirely://events/e1/timeline',
+    ]);
+  });
+
+  it('shows no chip in any other area, which asks as before', async () => {
+    holding(OWNER);
+    const sent = answering({ [CHAT]: () => answer('Fine.') });
+    open('guests');
+    fireEvent.click(button());
+
+    expect(chip('Summarise where we stand')).toBeNull();
+    send('How many?');
+    await screen.findByText('Fine.');
+    const body = sent.find((one) => one.line === CHAT)?.body as Record<string, unknown>;
+    expect(body.context).toBe('organiser');
+    expect(body.resources).toEqual(['soirely://events/e1', 'soirely://events/e1/guests']);
+  });
+
+  it('renders a link to All dates and to Guests as links', async () => {
+    answering({
+      [CHAT]: () =>
+        answer(
+          '- Dates: 2 overdue, in [All dates](/app/events/e1/dates).\n- Replies: 71 coming, in [Guests](/app/events/e1/guests).',
+        ),
+    });
+    open('overview');
+    fireEvent.click(button());
+    send('Where do we stand?');
+
+    const dates = await screen.findByRole('link', { name: 'All dates' });
+    expect(dates.getAttribute('href')).toBe('/app/events/e1/dates');
+    expect(screen.getByRole('link', { name: 'Guests' }).getAttribute('href')).toBe(
+      '/app/events/e1/guests',
+    );
   });
 });
