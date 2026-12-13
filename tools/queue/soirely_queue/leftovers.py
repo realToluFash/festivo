@@ -84,7 +84,11 @@ def run_env(run_dir, platform=sys.platform, environ=None, now=time.time):
                         f"source ${{SQ_ZDOTDIR:-$HOME}}/{name}; fi\n" for name in ZSH_FILES})
     for name, text in files.items():
         if not (shell / name).exists() or (shell / name).read_text() != text:
-            (shell / name).write_text(text)
+            # Runs starting together on the Mac read these while another writes them.
+            fd, temp = tempfile.mkstemp(dir=shell, prefix=f".{name}.")
+            with os.fdopen(fd, "w") as out:
+                out.write(text)
+            os.replace(temp, shell / name)
     path = record(run_dir)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(f"start {int(now())}\n")

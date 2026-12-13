@@ -393,6 +393,22 @@ class ShellRecord(unittest.TestCase):
         self.assertEqual(leftovers.run_env("/h/scratch/qa-5", "linux"),
                          {leftovers.MARK: "/h/scratch/qa-5"})
 
+    def test_a_shell_file_changed_by_an_update_is_swapped_in_whole(self):
+        with tempfile.TemporaryDirectory() as folder:
+            shell = pathlib.Path(folder) / "shell"
+            shell.mkdir()
+            (shell / ".zshenv").write_text("old\n")
+            replaced = []
+            real = os.replace
+            with mock.patch.object(leftovers.os, "replace",
+                                   lambda src, dst: (replaced.append(pathlib.Path(dst).name),
+                                                     real(src, dst))):
+                leftovers.run_env(pathlib.Path(folder) / "scratch" / "qa-5", "darwin", {})
+            self.assertIn(".zshenv", replaced)
+            self.assertEqual((shell / ".zshenv").read_text(), leftovers.ZSHENV)
+            self.assertEqual(sorted(path.name for path in shell.iterdir()),
+                             sorted([".zshenv", "bash_env", *leftovers.ZSH_FILES]))
+
     def test_a_process_started_outside_the_runs_time_is_not_the_runs(self):
         with tempfile.TemporaryDirectory() as folder:
             record = pathlib.Path(folder) / "qa-5.shells"
