@@ -14,6 +14,7 @@ use App\Domain\Billing\Support\SupportOverrides;
 use App\Domain\Messaging\Model\Recipient;
 use App\Domain\Organisation\AuditLog\AuditEntryView;
 use App\Domain\Organisation\OrganisationFounder;
+use App\Domain\Organisation\Plan\PlanChanger;
 use App\Domain\User\UserRegistrar;
 use App\Entity\AuditEntry;
 use App\Entity\Organisation;
@@ -227,6 +228,33 @@ final class SupportOverrideTest extends ApiTestCase
     }
 
     #[Test]
+    public function guestDataDeletionIsNeverOfferedToAnOrganisationNeverOnEnterpriseSinceItsPlanAlreadyErasesItsGuests(): void
+    {
+        self::assertNotContains('guest_data_deletion', $this->offeredFeatures());
+
+        $refused = $this->as($this->staff, 'POST', $this->path(), ['feature' => 'guest_data_deletion', 'endsOn' => '2026-12-18', 'reason' => 'A claim on Saturday']);
+        self::assertResponseStatusCodeSame(422);
+        self::assertSame(['what' => 'Pick what to override.'], $this->violations($refused));
+        self::assertSame(0, $this->audited('organisation.override_added'));
+        self::assertSame(0, Type\int()->coerce(self::em()->getConnection()->fetchOne('SELECT COUNT(*) FROM support_overrides')));
+        self::assertSame([], $this->notices());
+    }
+
+    #[Test]
+    public function anOrganisationThatHasLeftEnterpriseIsStillOfferedGuestDataDeletion(): void
+    {
+        foreach ([Plan::Enterprise, Plan::Free] as $plan) {
+            self::service(PlanChanger::class)->change($this->organisation, $plan, 'Ada Okafor', 'Signed, then ended');
+        }
+
+        self::assertContains('guest_data_deletion', $this->offeredFeatures());
+
+        $row = $this->as($this->staff, 'POST', $this->path(), ['feature' => 'guest_data_deletion', 'endsOn' => '2026-12-18', 'reason' => 'A claim on Saturday']);
+        self::assertResponseStatusCodeSame(201);
+        self::assertSame(['feature', 'guest_data_deletion'], [$row['kind'], $row['key']]);
+    }
+
+    #[Test]
     public function anUpgradeDuringAnOverrideGetsTheNewPlansHigherValue(): void
     {
         $free = $this->planValue(CatalogueLimit::Email);
@@ -271,6 +299,15 @@ final class SupportOverrideTest extends ApiTestCase
         $plan = $this->planValue(CatalogueLimit::LiveEvents);
 
         return [...['limit' => 'live_events', 'value' => (string) ($plan + 2), 'endsOn' => '2026-12-18', 'reason' => 'Wedding on Saturday'], ...$changes];
+    }
+
+    /** @return list<string> */
+    private function offeredFeatures(): array
+    {
+        $form = $this->as($this->staff, 'GET', $this->path());
+        self::assertResponseIsSuccessful();
+
+        return Type\vec(Type\string())->coerce(Type\dict(Type\string(), Type\mixed())->coerce($form['offered'])['features']);
     }
 
     private function planValue(CatalogueLimit $limit): int
