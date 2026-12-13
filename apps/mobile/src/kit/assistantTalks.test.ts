@@ -25,10 +25,19 @@ function harness() {
   const ends: TalkEnd[] = [];
   let clock = 1_000;
   let n = 0;
+  let timers: { at: number; then: () => void }[] = [];
   const talks = assistantTalks({
     keep: (_, one) => kept.push(one),
     fresh: () => `s${++n}`,
     now: () => clock,
+    after: (ms, then) => {
+      const timer = { at: clock + ms, then };
+      timers.push(timer);
+
+      return () => {
+        timers = timers.filter((one) => one !== timer);
+      };
+    },
   });
   talks.load(KEY, null);
   talks.watch(KEY, (end) => ends.push(end));
@@ -53,7 +62,12 @@ function harness() {
     stream,
     settle,
     refused,
-    tick: (ms: number) => (clock += ms),
+    tick: (ms: number) => {
+      clock += ms;
+      const due = timers.filter((timer) => timer.at <= clock);
+      timers = timers.filter((timer) => timer.at > clock);
+      for (const timer of due) timer.then();
+    },
     now: () => talks.talk(KEY),
     ask: (question: string, again = false) => talks.ask(KEY, question, stream, { again }),
   };
@@ -206,13 +220,13 @@ describe('a request with no stream, or an error part way', () => {
     h.ask('Who?');
     h.calls[0]!.fail(h.refused(503, 'assistant_busy'));
     await h.settle();
-    expect(h.now().heldUntil).toBe(0);
+    expect(h.now().held).toBe(false);
 
     h.ask('Who?');
     h.calls[1]!.fail(new Error('500'));
     await h.settle();
     expect(h.now().notice).toBe('failed');
-    expect(h.now().heldUntil).toBe(0);
+    expect(h.now().held).toBe(false);
   });
 
   it('removes the partial text of an error part way, and shows its notice', async () => {
@@ -239,7 +253,11 @@ describe('a request with no stream, or an error part way', () => {
     await h.settle();
 
     expect(h.now().notice).toBe('busy429');
-    expect(h.now().heldUntil).toBe(1_000 + 30_000);
+    expect(h.now().held).toBe(true);
+    h.tick(29_999);
+    expect(h.now().held).toBe(true);
+    h.tick(1);
+    expect(h.now().held).toBe(false);
   });
 
   it('tells the assistant of Off and Unavailable without a notice', async () => {
@@ -297,7 +315,26 @@ describe('Try again on a cut-off turn that gets no stream (sc-165763)', () => {
 
     expect(h.now().typed).toBe('');
     expect(h.now().notice).toBe('busy429');
-    expect(h.now().heldUntil).toBe(1_000 + 30_000);
+    expect(h.now().held).toBe(true);
+    h.tick(30_000);
+    expect(h.now().held).toBe(false);
+  });
+
+  it('lets Busy after a 429 end the hold at once, as on the web', async () => {
+    const h = harness();
+    await cutOff(h);
+    h.ask('Who?', true);
+    h.calls[1]!.fail({ status: 429, is: () => false, response: { headers: { get: () => '30' } } });
+    await h.settle();
+    h.talks.type(KEY, 'Anyone else?');
+    h.ask('Anyone else?');
+    h.calls[2]!.fail(h.refused(503, 'assistant_busy'));
+    await h.settle();
+
+    expect(h.now().notice).toBe('busy');
+    expect(h.now().held).toBe(false);
+    h.tick(30_000);
+    expect(h.now().held).toBe(false);
   });
 
   it('ends qa3’s sequence with an empty input and exactly one new turn', async () => {

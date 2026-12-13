@@ -634,6 +634,20 @@ describe('answers that appear as they are written (sc-3988)', () => {
       });
     });
 
+    it('lets Busy after a 429 end the hold at once, both Try agains enabled', async () => {
+      await cutOff([
+        () => problem('too_many_attempts', 429, { 'Retry-After': '30' }),
+        () => problem('assistant_busy', 503),
+      ]);
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+      await screen.findByText('The assistant is busy right now. Your question has been kept.');
+      expect((tryAgains()[0] as HTMLButtonElement).disabled).toBe(true);
+
+      send('Anyone else?');
+      await waitFor(() => expect(tryAgains()).toHaveLength(2));
+      for (const one of tryAgains()) expect((one as HTMLButtonElement).disabled).toBe(false);
+    });
+
     it('ends qa3’s sequence with an empty input and exactly one new turn', async () => {
       const sent = await cutOff([
         () => {

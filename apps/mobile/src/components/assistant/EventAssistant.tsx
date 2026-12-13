@@ -295,15 +295,13 @@ export function EventAssistant({
     useCallback((listener: () => void) => talks.subscribe(key, listener), [key]),
     () => talks.talk(key),
   );
-  const { asking, typed, notice, again } = talkNow;
+  const { asking, typed, notice, again, held } = talkNow;
   const conversation: Conversation = talkNow.conversation;
   const pending = asking?.question ?? null;
   const [elapsed, setElapsed] = useState(0);
-  const [heldNow, setHeldNow] = useState(Date.now);
   const online = useOnline();
   const turns = conversation.turns;
   const full = isFull(turns);
-  const held = talkNow.heldUntil > heldNow;
   const loaded = talks.loaded(key);
   const drafts = on && drafting != null;
   const [draftTools, setDraftTools] = useState<AssistantTools | null>(null);
@@ -393,14 +391,6 @@ export function EventAssistant({
 
     return () => clearInterval(tick);
   }, [startedAt]);
-
-  useEffect(() => {
-    const wait = talkNow.heldUntil - Date.now();
-    if (wait <= 0) return undefined;
-    const lift = setTimeout(() => setHeldNow(Date.now()), wait);
-
-    return () => clearTimeout(lift);
-  }, [talkNow.heldUntil]);
 
   useEffect(() => {
     if (!drafts) return undefined;

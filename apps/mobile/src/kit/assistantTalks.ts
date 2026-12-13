@@ -28,7 +28,8 @@ export interface Talk {
   notice: Notice | null;
   /** The notice answers a cut-off turn's Try again, so it offers none of its own (sc-165763). */
   again: boolean;
-  heldUntil: number;
+  /** Try again waits out a 429's Retry-After; the store lifts it when that time has passed. */
+  held: boolean;
 }
 
 export type TalkEnd =
@@ -105,6 +106,13 @@ interface Held {
   asked: AbortController | null;
   listeners: Set<() => void>;
   watchers: Set<(end: TalkEnd) => void>;
+  lift: (() => void) | null;
+}
+
+function later(ms: number, then: () => void): () => void {
+  const timer = setTimeout(then, ms);
+
+  return () => clearTimeout(timer);
 }
 
 /** Every event's conversation, held above the screens (sc-160678): an answer goes on being written while its sheet is closed or its event left, and ends only with Stop, Start again or sign-out. */
@@ -112,10 +120,12 @@ export function assistantTalks({
   keep,
   fresh,
   now = Date.now,
+  after = later,
 }: {
   keep: (key: string, kept: Kept) => void;
   fresh: () => string;
   now?: () => number;
+  after?: (ms: number, then: () => void) => () => void;
 }) {
   const held = new Map<string, Held>();
 
@@ -129,12 +139,13 @@ export function assistantTalks({
           typed: '',
           notice: null,
           again: false,
-          heldUntil: 0,
+          held: false,
         },
         loaded: false,
         asked: null,
         listeners: new Set(),
         watchers: new Set(),
+        lift: null,
       };
       held.set(key, one);
     }
@@ -163,6 +174,18 @@ export function assistantTalks({
       );
     }
     for (const listener of one.listeners) listener();
+  };
+
+  const hold = (key: string, ms: number) => {
+    const one = heldAt(key);
+    one.lift?.();
+    one.lift =
+      ms > 0
+        ? after(ms, () => {
+            one.lift = null;
+            set(key, (talk) => ({ ...talk, held: false }), false);
+          })
+        : null;
   };
 
   const tell = (key: string, end: TalkEnd) => {
@@ -259,10 +282,11 @@ export function assistantTalks({
                 typed: again ? talk.typed : question,
                 notice: refusal.notice,
                 again,
-                heldUntil: refusal.holdMs > 0 ? now() + refusal.holdMs : 0,
+                held: refusal.holdMs > 0,
               }
             : { ...talk, asking: null },
         );
+        if (refusal.kind === 'notice') hold(key, refusal.holdMs);
         tell(key, { kind: 'refused', refusal });
         return undefined;
       };
@@ -320,19 +344,23 @@ export function assistantTalks({
       const one = heldAt(key);
       one.asked?.abort();
       one.asked = null;
+      hold(key, 0);
       set(key, () => ({
         conversation: { sessionId: fresh(), turns: [] },
         asking: null,
         typed: '',
         notice: null,
         again: false,
-        heldUntil: 0,
+        held: false,
       }));
     },
 
     /** Sign-out: every answer still arriving ends, and its conversation goes with it. */
     forget: () => {
-      for (const one of held.values()) one.asked?.abort();
+      for (const one of held.values()) {
+        one.asked?.abort();
+        one.lift?.();
+      }
       held.clear();
     },
   };

@@ -791,7 +791,7 @@ function Panel({
     if (!again) setTyped(question);
     setNotice(refusal.notice);
     setNoticeAgain(again);
-    if (refusal.notice === 'busy429') setHeldFor(refusal.holdMs);
+    setHeldFor(refusal.holdMs);
   };
 
   const ask = (

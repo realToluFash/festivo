@@ -282,6 +282,7 @@ describe('the answer as it is written (sc-160678)', () => {
     expect(block(parts, 'Notice')).toMatch(
       /talk\.online && noticeOffersTryAgain\(talk\.notice, talk\.again\)/u,
     );
+    expect(state).toMatch(/const \{ asking, typed, notice, again, held \} = talkNow;/u);
     expect(state).toMatch(
       /askAgain: \(question\) => \{\s*if \(online && !held && pending == null && !full\) ask\(question, true\);/u,
     );
