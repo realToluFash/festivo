@@ -49,7 +49,14 @@ import {
   PhoneField,
   PlacesStepper,
 } from './GuestFields.tsx';
-import { type HouseholdRefusal, householdRefusalOf, householdRefused } from './guestHousehold.ts';
+import {
+  type HouseholdRefusal,
+  answeredAsHousehold,
+  householdCount,
+  householdRefusalOf,
+  householdRefused,
+  ownState,
+} from './guestHousehold.ts';
 import { GroupField } from './GuestGroups.tsx';
 import { ReceiptRows } from './GuestReceipts.tsx';
 import { RecordForm } from './GuestRecord.tsx';
@@ -805,6 +812,33 @@ function GuestView({
     day: 'numeric',
   }).format(new Date(guest.added.at));
   const names = guest.companions.map((one) => one.fullName);
+  const household = answeredAsHousehold(guest);
+  const companionRows = guest.companions.map((companion, at) => (
+    <li
+      key={companion.id}
+      className="desk-row"
+      {...(companion.arrival != null && guest.arrival == null
+        ? { tabIndex: -1, 'data-focus': `arrival-${companion.id}` }
+        : {})}
+    >
+      <MarkLead reply={companion.state} />
+      <div className="gs-row-words">
+        <RowWords
+          title={companionShown(t, guest.fullName, names, at)}
+          lines={[
+            companion.state === 'held'
+              ? t('guestList.heldCompanion')
+              : t('guestList.companionLine', { reply: t(REPLY_KEY[companion.state]) }),
+            ...(companion.arrival == null ? [] : [t('guestList.arrived')]),
+            ...(companionSeat == null ? [] : [companionSeat(companion.id)]),
+          ]}
+        />
+        {companion.namedByGuest && (
+          <span className="gs-named-by">{t('guestList.namedByGuest')}</span>
+        )}
+      </div>
+    </li>
+  ));
   const optOuts = optOutLines(guest);
   const dayOf = (at: string) => replyDate(at, timeZone, dateLocale());
   const whatsApp = optOuts.whatsApp == null ? whatsAppRowOf(t, guest, dayOf) : null;
@@ -982,6 +1016,12 @@ function GuestView({
                 ]}
               />
             </li>
+            {household && (
+              <li className="desk-row">
+                <IconLead name="house" />
+                <RowWords title={t('guestList.answeredAsHousehold')} />
+              </li>
+            )}
             {manages && guest.replyReceipts != null && (
               <ReceiptRows receipts={guest.replyReceipts} timeZone={timeZone} />
             )}
@@ -991,6 +1031,32 @@ function GuestView({
               {t('guestList.recordReply')}
             </button>
           )}
+        </section>
+      )}
+      {household && (
+        <section className="desk-block" aria-labelledby={`${heading}-household`}>
+          <Head
+            level={3}
+            title={
+              <span id={`${heading}-household`}>
+                {t('guestList.householdHeading')}
+                <span className="gs-group-count">
+                  {' · '}
+                  {t('guestList.householdComing', householdCount(guest))}
+                </span>
+              </span>
+            }
+          />
+          <ul className="desk-rows gs-rows">
+            <li className="desk-row">
+              <MarkLead reply={ownState(guest)} />
+              <RowWords
+                title={guest.fullName}
+                lines={[t('guestList.holderLine', { reply: t(REPLY_KEY[ownState(guest)]) })]}
+              />
+            </li>
+            {companionRows}
+          </ul>
         </section>
       )}
       {seatSection}
@@ -1086,44 +1152,23 @@ function GuestView({
               </li>
             </>
           )}
-          {guest.companions.length > 0 && (
-            <li className="desk-row">
-              <IconLead name="users" />
-              <RowWords
-                title={t('guestList.companionsNamed', {
-                  count: guest.companions.length,
-                  named: namedCount(names),
-                })}
-                lines={[t('guestList.placesFor')]}
-              />
-            </li>
+          {!household && (
+            <>
+              {guest.companions.length > 0 && (
+                <li className="desk-row">
+                  <IconLead name="users" />
+                  <RowWords
+                    title={t('guestList.companionsNamed', {
+                      count: guest.companions.length,
+                      named: namedCount(names),
+                    })}
+                    lines={[t('guestList.placesFor')]}
+                  />
+                </li>
+              )}
+              {companionRows}
+            </>
           )}
-          {guest.companions.map((companion, at) => (
-            <li
-              key={companion.id}
-              className="desk-row"
-              {...(companion.arrival != null && guest.arrival == null
-                ? { tabIndex: -1, 'data-focus': `arrival-${companion.id}` }
-                : {})}
-            >
-              <MarkLead reply={companion.state} />
-              <div className="gs-row-words">
-                <RowWords
-                  title={companionShown(t, guest.fullName, names, at)}
-                  lines={[
-                    companion.state === 'held'
-                      ? t('guestList.heldCompanion')
-                      : t('guestList.companionLine', { reply: t(REPLY_KEY[companion.state]) }),
-                    ...(companion.arrival == null ? [] : [t('guestList.arrived')]),
-                    ...(companionSeat == null ? [] : [companionSeat(companion.id)]),
-                  ]}
-                />
-                {companion.namedByGuest && (
-                  <span className="gs-named-by">{t('guestList.namedByGuest')}</span>
-                )}
-              </div>
-            </li>
-          ))}
           {guest.arrival != null && (
             <li className="desk-row">
               <IconLead name="tick" />

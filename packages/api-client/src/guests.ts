@@ -252,6 +252,8 @@ export interface RecordedReplyInput {
   answer: GuestAnswer;
   how: GuestReplyHow;
   companions: { id: string; coming: boolean }[];
+  /** A household's named guest's own toggle (sc-164526); left out for any other guest. */
+  coming?: boolean;
   replace: boolean;
 }
 
