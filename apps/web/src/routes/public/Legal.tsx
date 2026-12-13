@@ -1,11 +1,11 @@
 import { isSupported, narrowLocale } from '@soirely/domain';
-import { useEffect } from 'react';
+import { useEffect, useLayoutEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 
 import { AuthPage } from '../../components/AuthPage.tsx';
 import { showLanguage } from '../../i18n/index.ts';
-import { restoreSession } from '../../session.ts';
+import { restoreSession, useSessionState } from '../../session.ts';
 import './legal.css';
 
 export type LegalDoc = 'terms' | 'privacy';
@@ -16,8 +16,9 @@ export function Legal({ doc }: { doc: LegalDoc }) {
   const [params] = useSearchParams();
   const asked = params.get('lang');
   const shown = isSupported(asked) ? narrowLocale(asked) : undefined;
+  const signedIn = useSessionState().status === 'signedIn';
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     void restoreSession();
   }, []);
 
@@ -27,6 +28,10 @@ export function Legal({ doc }: { doc: LegalDoc }) {
 
     return () => void showLanguage(null);
   }, [shown]);
+
+  useEffect(() => {
+    if (shown !== undefined && signedIn) void showLanguage(shown);
+  }, [shown, signedIn]);
 
   return (
     <AuthPage bare lang={shown}>

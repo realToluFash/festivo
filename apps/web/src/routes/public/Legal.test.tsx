@@ -147,6 +147,7 @@ describe('Terms and Privacy opened by a page load (sc-150305)', () => {
     );
     const { container } = open('/privacy');
 
+    expect(container.textContent).not.toMatch('New to Soirely?');
     await screen.findByRole('heading', { level: 1, name: 'Privacy' });
     expect(screen.queryByRole('link', { name: 'Create an account' })).toBeNull();
 
@@ -182,5 +183,34 @@ describe('Terms and Privacy opened by a page load (sc-150305)', () => {
     open('/terms');
 
     expect(await screen.findByRole('link', { name: 'Create an account' })).toBeDefined();
+  });
+  it('keeps the lang in the address once a signed-in session lands in another language', async () => {
+    __setSessionState({ status: 'unknown' });
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) =>
+      new URL(String(input)).pathname === '/api/orgs'
+        ? new Response(JSON.stringify({ organisations: [] }), { status: 200 })
+        : new Response(
+            JSON.stringify({
+              id: 'acc_1',
+              name: 'Ada Okonkwo',
+              locale: 'es',
+              verified: true,
+              complete: true,
+              userId: 'u1',
+              needsOrganisation: false,
+              hasPassword: true,
+              emailAddresses: [
+                { id: 'a1', address: 'ada@example.com', verified: true, primary: true },
+              ],
+              phoneNumbers: [],
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          ),
+    );
+    open('/terms?lang=fr');
+
+    await act(() => restoreSession());
+
+    await waitFor(() => expect(i18next.resolvedLanguage).toBe('fr'));
   });
 });
