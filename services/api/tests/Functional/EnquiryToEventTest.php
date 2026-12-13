@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Domain\Enquiry\EnquiryEventMaker;
+use App\Domain\Enquiry\EnquiryRelinker;
 use App\Domain\Organisation\Members\MembershipMachine;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\Organisation\Plan\PlanChanger;
@@ -14,6 +15,7 @@ use App\Entity\Membership;
 use App\Entity\Organisation;
 use App\Entity\Role;
 use App\Entity\User;
+use App\Enum\Actor;
 use App\Enum\ErrorCode;
 use App\Enum\MembershipChannel;
 use App\Enum\MembershipStatus;
@@ -26,6 +28,7 @@ use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\Test;
+use Psl\Dict;
 use Psl\Json;
 use Psl\Regex;
 use Psl\Str;
@@ -35,7 +38,7 @@ use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\Console\Tester\CommandTester;
 
-/** sc-31232: an Open enquiry becomes a Draft event, turns Won and links to it, and goes back to Open when that event is deleted. */
+/** sc-31232: an Open enquiry becomes a Draft event, turns Won and links to it, and goes back to Open when that event is deleted; sc-161250: restoring that event links it again, unless a person moved it on. */
 final class EnquiryToEventTest extends ApiTestCase
 {
     use ClockSensitiveTrait;
@@ -45,6 +48,8 @@ final class EnquiryToEventTest extends ApiTestCase
     private const string PASSWORD = 'a decent passphrase';
 
     private const string START = '2027-01-10T09:00:00Z';
+
+    private const string AGENT = 'Adaeze from support';
 
     private const array EVENT = [
         'name' => 'Bisi Adeyemi · Wedding',
@@ -280,6 +285,132 @@ final class EnquiryToEventTest extends ApiTestCase
         $this->at('2029-06-11T03:54:00Z');
         self::assertSame(1, $this->runTheJob());
         self::assertNull($this->show($enquiry['id'])['clientName']);
+    }
+
+    #[Test]
+    public function restoringTheEventLinksItsOpenEnquiryAgainAsWonByTheRestore(): void
+    {
+        $kemi = $this->joined('kemi@ire.events', 'Kemi Bello', SeededRole::Member);
+        $enquiry = $this->enquiry(['assignedTo' => $this->membershipOf($kemi)->getId()->toRfc4122()]);
+        $eventId = $this->eventIdOf($this->make($enquiry['id'], ['lead' => $this->membershipOf($kemi)->getId()->toRfc4122()]));
+        $this->send('POST', $this->path() . '/' . $enquiry['id'] . '/notes', ['text' => 'Wants Ikoyi.']);
+        $this->send('DELETE', '/api/events/' . $eventId);
+        self::assertResponseIsSuccessful();
+        $before = $this->show($enquiry['id']);
+
+        self::assertSame([0, 'Restored Bisi Adeyemi · Wedding. Its enquiry is Won again.'], $this->restore($eventId));
+
+        $won = $this->show($enquiry['id']);
+        self::assertSame(['won', ['id' => $eventId, 'name' => 'Bisi Adeyemi · Wedding'], false], [$won['status'], $won['event'], $won['eventDeleted']]);
+        self::assertSame(['createEvent' => false, 'delete' => false], Dict\select_keys(Type\dict(Type\string(), Type\mixed())->coerce($won['may']), ['createEvent', 'delete']));
+        self::assertSame([$before['assignedTo'], $before['clientName'], $before['email']], [$won['assignedTo'], $won['clientName'], $won['email']]);
+        self::assertSame(1, $this->counted('SELECT COUNT(*) FROM enquiry_notes'));
+        foreach ([['POST', '/close', ['reason' => 'budget']], ['POST', '/reopen', null]] as [$method, $tail, $body]) {
+            $refused = $this->send($method, $this->path() . '/' . $enquiry['id'] . $tail, $body);
+            self::assertResponseStatusCodeSame(409, $tail);
+            self::assertSame(ErrorCode::EnquiryHasEvent->type(), $refused['type'], $tail);
+        }
+
+        self::assertSame(['id' => $enquiry['id'], 'clientName' => 'Bisi Adeyemi'], $this->overview($eventId)['fromEnquiry']);
+        $this->signIn($kemi);
+        self::assertSame($enquiry['id'], Type\shape(['id' => Type\string()], true)->coerce($this->overview($eventId)['fromEnquiry'])['id']);
+        $this->signIn($this->owner);
+        $this->moveTo(Plan::Free);
+        self::assertNull($this->overview($eventId)['fromEnquiry']);
+
+        $audited = $this->audited(EnquiryRelinker::EVENT_RESTORED, 'Enquiry', $enquiry['id']);
+        self::assertSame([Actor::Agent, self::AGENT], [$audited->getActorType(), $audited->getActorLabel()]);
+        self::assertSame(['status' => ['open', 'won'], 'event' => [null, $eventId]], $audited->getChanges());
+    }
+
+    #[Test]
+    public function theReLinkedEnquiryIsNotErasedTwelveMonthsAfterTheDeletionWhileItsEventExists(): void
+    {
+        $enquiry = $this->enquiry();
+        $eventId = $this->eventIdOf($this->make($enquiry['id']));
+        $this->send('DELETE', '/api/events/' . $eventId);
+        $this->at('2027-01-20T09:00:00Z');
+        self::assertSame(0, $this->restore($eventId)[0]);
+
+        $this->at('2028-01-11T03:54:00Z');
+        self::assertNull($this->show($enquiry['id'])['erasesOn']);
+        self::assertSame(0, $this->runTheJob());
+        $kept = $this->show($enquiry['id']);
+        self::assertSame(['won', 'Bisi Adeyemi'], [$kept['status'], $kept['clientName']]);
+    }
+
+    #[Test]
+    public function anEnquiryMovedOnSinceTheDeletionIsLeftAsItIsAndTheEventRestoredWithoutTheLine(): void
+    {
+        $cases = [
+            ['Its enquiry was not linked again: it is Lost.', fn (string $id): array => $this->send('POST', $this->path() . '/' . $id . '/close', ['reason' => 'budget'])],
+            ['Its enquiry was not linked again: it became another event.', fn (string $id): array => $this->make($id, ['name' => 'Bisi Adeyemi · Second'])],
+            ['Its enquiry was not linked again: it became another event.', fn (string $id): array => $this->send('DELETE', '/api/events/' . $this->eventIdOf($this->make($id, ['name' => 'Bisi Adeyemi · Second'])))],
+            ['Its enquiry was not linked again: it was deleted.', fn (string $id): array => $this->send('DELETE', $this->path() . '/' . $id)],
+        ];
+
+        foreach ($cases as [$line, $moveOn]) {
+            $enquiry = $this->enquiry();
+            $eventId = $this->eventIdOf($this->make($enquiry['id']));
+            $this->send('DELETE', '/api/events/' . $eventId);
+            $moveOn($enquiry['id']);
+            self::assertResponseIsSuccessful($line);
+            $before = self::service(EntityManagerInterface::class)->getConnection()->fetchAssociative('SELECT * FROM enquiries WHERE id = ?', [$enquiry['id']]);
+
+            self::assertSame([0, 'Restored Bisi Adeyemi · Wedding. ' . $line], $this->restore($eventId), $line);
+
+            self::assertSame($before, self::service(EntityManagerInterface::class)->getConnection()->fetchAssociative('SELECT * FROM enquiries WHERE id = ?', [$enquiry['id']]), $line);
+            self::assertNull($this->overview($eventId)['fromEnquiry'], $line);
+            self::assertSame(0, $this->counted(Str\format("SELECT COUNT(*) FROM audit_entries WHERE action = '%s'", EnquiryRelinker::EVENT_RESTORED)), $line);
+        }
+    }
+
+    #[Test]
+    public function anEnquiryClosedAsLostAndReopenedSinceTheDeletionIsLinkedAgain(): void
+    {
+        $enquiry = $this->enquiry();
+        $eventId = $this->eventIdOf($this->make($enquiry['id']));
+        $this->send('DELETE', '/api/events/' . $eventId);
+        $this->send('POST', $this->path() . '/' . $enquiry['id'] . '/close', ['reason' => 'budget']);
+        $this->send('POST', $this->path() . '/' . $enquiry['id'] . '/reopen');
+        self::assertResponseIsSuccessful();
+
+        self::assertSame([0, 'Restored Bisi Adeyemi · Wedding. Its enquiry is Won again.'], $this->restore($eventId));
+        self::assertSame('won', $this->show($enquiry['id'])['status']);
+    }
+
+    #[Test]
+    public function aRestoreRefusedLeavesTheEnquiryOpen(): void
+    {
+        $enquiry = $this->enquiry();
+        $eventId = $this->eventIdOf($this->make($enquiry['id']));
+        $this->send('DELETE', '/api/events/' . $eventId);
+        $this->at('2027-03-10T09:00:00Z');
+
+        self::assertSame(1, $this->restore($eventId)[0]);
+        $open = $this->show($enquiry['id']);
+        self::assertSame(['open', null, true], [$open['status'], $open['event'], $open['eventDeleted']]);
+    }
+
+    #[Test]
+    public function restoringAnEventNotMadeFromAnEnquiryPrintsNoEnquiryLine(): void
+    {
+        $eventId = $this->eventIdOf($this->send('POST', Str\format('/api/orgs/%s/events', $this->organisation->getId()->toRfc4122()), self::EVENT));
+        $this->send('DELETE', '/api/events/' . $eventId);
+        self::assertResponseIsSuccessful();
+
+        self::assertSame([0, 'Restored Bisi Adeyemi · Wedding.'], $this->restore($eventId));
+    }
+
+    /** @return array{0: int, 1: string} the exit code, and what it printed on one line */
+    private function restore(string $eventId): array
+    {
+        $tester = new CommandTester(new Application(self::$kernel ?? self::bootKernel())->find('app:restore-event'));
+        $code = $tester->execute(['event' => $eventId, '--agent' => self::AGENT]);
+        self::service(EntityManagerInterface::class)->clear();
+        $this->signIn($this->owner);
+
+        return [$code, Str\trim(Regex\replace(Str\replace($tester->getDisplay(), '[OK]', ''), '/\s+/', ' '))];
     }
 
     /** @param array<string, mixed> $fields

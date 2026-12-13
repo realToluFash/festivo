@@ -142,6 +142,8 @@ describe('Draft with the assistant on New event from an enquiry (sc-31233)', () 
       credits: 13,
       left: 240,
     });
-    expect(draftCost({ ...allowance, includedLeft: null, includedTotal: null })).toBeNull();
+    expect(
+      draftCost({ ...allowance, includedLeft: 'unlimited', includedTotal: 'unlimited' }),
+    ).toBeNull();
   });
 });

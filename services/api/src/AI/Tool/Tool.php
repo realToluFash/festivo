@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\AI\Tool;
 
+use App\AI\Reference\ReferenceBook;
 use App\Enum\AssistantContext;
 use App\Enum\ErrorCode;
 use App\Http\Exception\ApiException;
@@ -46,6 +47,14 @@ final readonly class Tool
         return $this->declaration->name;
     }
 
+    /** Whether the tool is offered to this person now, by its `offeredWhen` method on the same service; a tool naming none always is. */
+    public function isOffered(ToolScope $scope): bool
+    {
+        $when = $this->declaration->offeredWhen;
+
+        return null === $when || true === new ReflectionMethod($this->service, $when)->invoke($this->service, $scope);
+    }
+
     /** @return array{type: 'object', properties: array<string, array<string, mixed>>, required: list<string>} */
     public function inputSchema(): array
     {
@@ -64,19 +73,27 @@ final readonly class Tool
      *
      * @return mixed what the method returned: a read tool's answer, a propose tool's `Proposal`
      */
-    public function call(ToolScope $scope, array $args): mixed
+    public function call(ToolScope $scope, array $args, ?ReferenceBook $references = null): mixed
     {
-        $values = Vec\map($this->method->getParameters(), fn (ReflectionParameter $parameter): mixed => ToolScope::class === self::typeOf($parameter)
-            ? $scope
-            : $this->argument($parameter, $args));
+        $values = Vec\map($this->method->getParameters(), fn (ReflectionParameter $parameter): mixed => match (self::typeOf($parameter)) {
+            ToolScope::class => $scope,
+            ReferenceBook::class => $references ?? throw new LogicException(Str\format('Tool "%s" reads references, and none were opened for its call.', $this->name())),
+            default => $this->argument($parameter, $args),
+        });
 
         return $this->method->invokeArgs($this->service, $values);
     }
 
-    /** @return list<ReflectionParameter> the parameters the model fills, the scope left out */
+    /** Whether its call needs the conversation's references to read the guests the model names. */
+    public function readsReferences(): bool
+    {
+        return Iter\any($this->method->getParameters(), static fn (ReflectionParameter $parameter): bool => ReferenceBook::class === self::typeOf($parameter));
+    }
+
+    /** @return list<ReflectionParameter> the parameters the model fills, the scope and the references left out */
     private function arguments(): array
     {
-        return Vec\filter($this->method->getParameters(), static fn (ReflectionParameter $parameter): bool => ToolScope::class !== self::typeOf($parameter));
+        return Vec\filter($this->method->getParameters(), static fn (ReflectionParameter $parameter): bool => !Iter\contains([ToolScope::class, ReferenceBook::class], self::typeOf($parameter)));
     }
 
     /** @param array<string, mixed> $args */
@@ -95,7 +112,7 @@ final readonly class Tool
             'string' => \is_string($value) ? $value : throw self::invalid($name),
             'int' => \is_int($value) ? $value : throw self::invalid($name),
             'bool' => \is_bool($value) ? $value : throw self::invalid($name),
-            'array' => \is_array($value) && \array_is_list($value) && [] !== self::itemsOf($parameter) ? $value : throw self::invalid($name),
+            'array' => \is_array($value) && \array_is_list($value) ? $value : throw self::invalid($name),
             default => throw $this->unsupported($parameter),
         };
     }
@@ -103,24 +120,18 @@ final readonly class Tool
     /** @return array<string, mixed> */
     private function schemaOf(ReflectionParameter $parameter): array
     {
+        $described = $parameter->getAttributes(ToolArgument::class)[0] ?? null;
+        $argument = $described?->newInstance();
         $schema = match (self::typeOf($parameter)) {
             Uuid::class => ['type' => 'string', 'format' => 'uuid'],
             'string' => ['type' => 'string'],
             'int' => ['type' => 'integer'],
             'bool' => ['type' => 'boolean'],
-            'array' => [] === self::itemsOf($parameter) ? throw $this->unsupported($parameter) : ['type' => 'array', 'items' => self::itemsOf($parameter)],
+            'array' => ['type' => 'array', 'items' => $argument?->items ?? throw $this->unsupported($parameter)],
             default => throw $this->unsupported($parameter),
         };
 
-        $described = $parameter->getAttributes(ToolArgument::class)[0] ?? null;
-
-        return null === $described ? $schema : [...$schema, 'description' => $described->newInstance()->description];
-    }
-
-    /** @return array<string, mixed> an `array` parameter's items, as its `ToolArgument` declares them */
-    private static function itemsOf(ReflectionParameter $parameter): array
-    {
-        return ($parameter->getAttributes(ToolArgument::class)[0] ?? null)?->newInstance()->schema ?? [];
+        return null === $argument ? $schema : [...$schema, 'description' => $argument->description];
     }
 
     private static function typeOf(ReflectionParameter $parameter): string

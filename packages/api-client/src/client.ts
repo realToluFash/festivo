@@ -137,13 +137,16 @@ import {
 import {
   type AssistantAnswer,
   type AssistantAsk,
-  type AssistantDrafting,
+  type AssistantSeatsTable,
   type AssistantToolCall,
+  type AssistantToolRun,
+  type AssistantTools,
+  type ProposalOutcome,
   type ProposedEvent,
   asAssistantAnswer,
-  asAssistantDrafting,
-  asAssistantToolCall,
+  asAssistantTools,
   asProposedEvent,
+  readAssistantStream,
 } from './assistantChat.ts';
 import { type AssistantSwitch, asAssistantSwitch } from './assistantSwitch.ts';
 import { type OrganisationExportPage, asOrganisationExportPage } from './organisationExport.ts';
@@ -3450,7 +3453,7 @@ export class ApiClient {
     );
   }
 
-  /** One turn about an event (sc-3982): refused `assistant_off` (403), `assistant_unavailable` or `assistant_busy` (503), `assistant_refused` (422), 429 with Retry-After, or 500 when it could not answer. */
+  /** One turn about an event (sc-3982): refused `assistant_not_offered` or `assistant_off` (403), `assistant_unavailable` or `assistant_busy` (503), `assistant_refused` (422), 429 with Retry-After, or 500 when it could not answer. */
   async askAssistant(eventId: string, ask: AssistantAsk): Promise<AssistantAnswer> {
     const answer = asAssistantAnswer(
       await this.post<unknown>(`/api/assistant/events/${encodeURIComponent(eventId)}/chat`, ask),
@@ -3465,22 +3468,96 @@ export class ApiClient {
     return answer;
   }
 
-  /** sc-3989's numbers for a draft in the organisation's `context`, read fresh on every call. */
-  async assistantDrafting(organisationId: string, context: string): Promise<AssistantDrafting> {
-    const drafting = asAssistantDrafting(
+  /** The tools a turn in this context is offered, and the drafting meter (sc-79, sc-3989). */
+  async assistantTools(eventId: string, context: string): Promise<AssistantTools> {
+    const tools = asAssistantTools(
+      await this.get<unknown>(`/api/assistant/events/${encodeURIComponent(eventId)}/tools`, {
+        query: { context },
+      }),
+    );
+
+    if (tools == null) {
+      throw new Error(
+        'The API answered /api/assistant/events/{id}/tools in a shape this client does not know. Check AssistantToolController in services/api.',
+      );
+    }
+
+    return tools;
+  }
+
+  /** Runs the tool a chat answer asked for: `drafting_off` when a propose call finds no draft left. */
+  async callAssistantTool(eventId: string, run: AssistantToolRun): Promise<unknown> {
+    const body = await this.post<{ data?: { result?: unknown } }>(
+      `/api/assistant/events/${encodeURIComponent(eventId)}/tools/call`,
+      run,
+    );
+
+    return body.data?.result ?? null;
+  }
+
+  /** The assistant's seats, table by table, all or none each (sc-3993): `seating_proposal_changed` when the one table named changed. */
+  async acceptAssistantSeats(
+    eventId: string,
+    callId: string,
+    tables: readonly AssistantSeatsTable[],
+  ): Promise<ProposalAccepted> {
+    return this.movedOf(
+      await this.post(
+        `${this.seatingPath(eventId)}/assistant/accept`,
+        { tables },
+        { headers: { 'Assistant-Call-Id': callId } },
+      ),
+      asProposalAccepted,
+    );
+  }
+
+  async recordProposalOutcome(interactionId: string, outcome: ProposalOutcome): Promise<void> {
+    await this.put<unknown>(
+      `/api/assistant/interactions/${encodeURIComponent(interactionId)}/outcome`,
+      { outcome },
+    );
+  }
+
+  /** The same turn as it is written (sc-3988): refused before it starts as askAssistant is; once started, an `error` event throws the same ApiError, a dropped stream AssistantCutOff, and aborting `signal` is Stop. */
+  async streamAssistant(
+    eventId: string,
+    ask: AssistantAsk,
+    onText: (fragment: string, references: AssistantAnswer['references']) => void,
+    signal: AbortSignal,
+  ): Promise<AssistantAnswer> {
+    const response = await this.answered(
+      `/api/assistant/events/${encodeURIComponent(eventId)}/chat`,
+      { method: 'POST', body: ask, headers: { Accept: 'text/event-stream' }, signal },
+    );
+
+    if (response.body == null) {
+      throw new Error('The API streamed /api/assistant/events/{id}/chat with no body.');
+    }
+
+    return readAssistantStream(
+      response.body,
+      onText,
+      (problem) => new ApiError(problem as unknown as Problem, response),
+    );
+  }
+
+  /** The tools a turn in the organisation's `context` is offered, and the drafting meter, read fresh on every call (sc-3989). */
+  async assistantOrganisationTools(
+    organisationId: string,
+    context: string,
+  ): Promise<AssistantTools> {
+    const tools = asAssistantTools(
       await this.get<unknown>(
         `/api/assistant/organisations/${encodeURIComponent(organisationId)}/tools`,
-        {
-          query: { context },
-        },
+        { query: { context } },
       ),
     );
-    if (drafting == null)
+    if (tools == null)
       throw new Error(
         'The API answered /api/assistant/organisations/{id}/tools in a shape this client does not know. Check AssistantToolController in services/api.',
       );
 
-    return drafting;
+    return tools;
   }
 
   /** A turn in the organisation's conversation that asks for a tool: null when it answered in words. Refused as askAssistant is, and `drafting_off` (403) in a context whose every turn is a draft. */
@@ -3489,13 +3566,19 @@ export class ApiClient {
     ask: AssistantAsk,
     signal?: AbortSignal,
   ): Promise<AssistantToolCall | null> {
-    return asAssistantToolCall(
+    const answer = asAssistantAnswer(
       await this.post<unknown>(
         `/api/assistant/organisations/${encodeURIComponent(organisationId)}/chat`,
         ask,
         signal == null ? undefined : { signal },
       ),
     );
+    if (answer == null)
+      throw new Error(
+        'The API answered /api/assistant/organisations/{id}/chat in a shape this client does not know. Check AssistantController in services/api.',
+      );
+
+    return answer.toolCall;
   }
 
   /** Runs `propose_event` for the call the chat asked for (sc-31233): the parts New event takes, each checked. */

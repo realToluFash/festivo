@@ -148,6 +148,10 @@ function serving({
       (() =>
         json({
           data: {
+            text: '',
+            lookedAt: ['the enquiry and its notes'],
+            references: {},
+            interactionId: 'turn-1',
             toolCall: { name: 'propose_event', args: { enquiryId: 'e7' }, callId: 'call-1' },
           },
         })),

@@ -364,7 +364,9 @@ span {
     grid-template-rows: 1fr;
   }
 
+  /* Positioned, so the page's hidden live regions stay inside the card's scroll and the window never scrolls beside it (sc-157847). */
   .shell-content.is-card {
+    position: relative;
     box-sizing: border-box;
     height: calc(100vh - 2 * var(--spaceMd));
     margin: var(--spaceMd) var(--spaceMd) var(--spaceMd) 0;
@@ -864,7 +866,7 @@ span {
 
   .shell-sidebar .org-switcher {
     flex: 1;
-    min-width: 0;
+    min-width: var(--sizeHit);
   }
 
   .shell-menu-button {

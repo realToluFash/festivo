@@ -53,8 +53,8 @@ export interface DeliveredDraft {
 
 export interface DraftAllowance {
   on: boolean;
-  includedLeft: number | null;
-  includedTotal: number | null;
+  includedLeft: number | 'unlimited';
+  includedTotal: number | 'unlimited';
   creditsPerDraft: number;
   creditsLeft: number;
 }
@@ -65,9 +65,9 @@ export type DraftCost =
   | null;
 
 export function draftCost(allowance: DraftAllowance): DraftCost {
-  if (allowance.includedTotal == null) return null;
-  if ((allowance.includedLeft ?? 0) > 0)
-    return { kind: 'included', left: allowance.includedLeft ?? 0, total: allowance.includedTotal };
+  const { includedLeft, includedTotal } = allowance;
+  if (includedTotal === 'unlimited' || includedLeft === 'unlimited') return null;
+  if (includedLeft > 0) return { kind: 'included', left: includedLeft, total: includedTotal };
 
   return { kind: 'credits', credits: allowance.creditsPerDraft, left: allowance.creditsLeft };
 }

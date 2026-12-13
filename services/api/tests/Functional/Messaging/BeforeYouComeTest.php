@@ -10,7 +10,9 @@ use App\Domain\Guest\Reminder\AnswerReminder;
 use App\Domain\Guest\Reminder\AnswerReminderDates;
 use App\Domain\Guest\Reminder\BeforeYouCome;
 use App\Domain\Messaging\Audience\GuestAudienceResolver;
+use App\Domain\Messaging\Channel\EmailSender;
 use App\Domain\Messaging\GuestMessages\WhatsAppConsents;
+use App\Domain\Messaging\Mail\MemberEmailHtml;
 use App\Domain\Messaging\Model\Recipient;
 use App\Domain\Messaging\Model\RenderedNotification;
 use App\Domain\Messaging\NotificationScheduler;
@@ -30,6 +32,7 @@ use App\Enum\ErrorCode;
 use App\Enum\GuestReply;
 use App\Enum\GuestReplySource;
 use App\Enum\NotificationAudienceKind;
+use App\Enum\NotificationCategory;
 use App\Enum\NotificationChannel;
 use App\Enum\UsageLine;
 use App\Enum\WhatsAppConsentHow;
@@ -42,10 +45,16 @@ use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\Iter;
 use Psl\Json;
+use Psl\Regex;
+use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
+use Symfony\Component\Mailer\MailerInterface;
+use Symfony\Component\Mime\Email;
+use Symfony\Component\Mime\RawMessage;
 use Symfony\Component\Uid\Uuid;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 /** sc-4329: Before you come goes once to each Coming guest the day before at 10:00 the event's time, by email, and by text too while its second switch is on. */
 final class BeforeYouComeTest extends ApiTestCase
@@ -383,8 +392,113 @@ final class BeforeYouComeTest extends ApiTestCase
         self::assertStringContainsString('before you come', $email->subject);
         self::assertStringContainsString("Coming with you\nKemi Obi\n1 more, not yet named", $email->body);
         self::assertMatchesRegularExpression('~Here is everything you need on the day\.\n\nYour hosts still need:\n- The names of the people coming with you\nAdd their names: \S+/i/' . \preg_quote($this->token($ada), '~') . '\n\nWhen\n~', $email->body);
+        $html = Type\string()->coerce($email->html);
+        $this->assertShowsEveryLine($email->body, $html);
+        self::assertMatchesRegularExpression('~border:1px solid #E4E4EC;border-radius:12px;">.*Your hosts still need:.*<ul[^>]*><li[^>]*>The names of the people coming with you</li></ul>.*>Add their names</a>.*When~s', $html);
         self::assertSame(1, $this->send()['reached']);
         self::assertSame(1, self::connection()->fetchOne("SELECT COUNT(*) FROM notification_deliveries WHERE recipient_id = :guest AND channel = 'email' AND status = 'sent' AND collapsed_into IS NOT NULL", ['guest' => $ada]));
+    }
+
+    #[Test]
+    public function itsEmailGoesAsItsPlainTextThenItsHtmlWhichShowsEveryLineAndLoadsNothing(): void
+    {
+        $this->publish();
+        self::connection()->executeStatement('UPDATE events SET venue_address = :address WHERE id = :id', ['address' => '222 Marylebone Road, London', 'id' => $this->eventId]);
+        $ada = $this->add('Ada Obi', 'ada@example.test', null, GuestReply::Coming);
+
+        $this->sendAt(self::DUE);
+
+        $notification = $this->emailTo('ada@example.test');
+        $page = 'https://app.soirely.test/i/' . $this->token($ada);
+        self::assertSame(Str\join([
+            'Dear Ada Obi,',
+            '',
+            "Amara and Tobi's wedding is on Saturday, December 19, 2026. Here is everything you need on the day.",
+            '',
+            'When',
+            "Saturday, December 19, 2026 at 4:00\u{202F}PM",
+            '',
+            'Where',
+            'The Grand Ballroom',
+            '222 Marylebone Road, London',
+            'Open in maps: https://www.google.com/maps/search/?api=1&query=222%20Marylebone%20Road%2C%20London',
+            '',
+            'Your check-in code',
+            'Have it ready on your phone at the door.',
+            'Show my check-in code: ' . $page,
+            '',
+            'My page: ' . $page,
+            'Your page always shows the latest details. If you can no longer come, you can change your answer there.',
+            '',
+            'These links are yours alone, so please do not forward this email.',
+            '',
+            'To answer Funmi Adeyemi, reply on your page. This email cannot take replies.',
+            '',
+            'Stop emails from Ìrè Events: ' . Type\string()->coerce($notification->unsubscribe),
+        ], "\n"), $notification->body, 'its plain-text part is sc-4329\'s, word for word');
+
+        $sent = $this->mailed($notification);
+        self::assertSame($notification->body, $sent->getTextBody());
+        $mime = $sent->toString();
+        self::assertStringContainsString('Content-Type: multipart/alternative', $mime);
+        self::assertLessThan(Str\search($mime, 'Content-Type: text/html') ?? self::fail('no HTML part'), Str\search($mime, 'Content-Type: text/plain') ?? self::fail('no text part'));
+
+        $html = Type\string()->coerce($notification->html);
+        $this->assertShowsEveryLine($notification->body, $html);
+        self::assertStringNotContainsString('Your hosts still need', $html);
+
+        foreach (['<img', '<link', '<style', '@font-face', 'url(', 'prefers-color-scheme'] as $loads) {
+            self::assertStringNotContainsString($loads, $html);
+        }
+
+        self::assertStringContainsString('<meta name="color-scheme" content="light">', $html);
+        self::assertSame(\substr_count($html, '<table'), \substr_count($html, '<table role="presentation"'));
+        self::assertStringNotContainsString('font-family:', Str\replace($html, 'font-family:Arial, Helvetica, sans-serif;', ''));
+    }
+
+    #[Test]
+    public function itsTwoButtonsOpenTheGuestsPageAndItsOtherLinksStayUnderlinedAndTall(): void
+    {
+        $this->publish();
+        self::connection()->executeStatement('UPDATE events SET venue_address = :address WHERE id = :id', ['address' => '222 Marylebone Road, London', 'id' => $this->eventId]);
+        $ada = $this->add('Ada Obi', 'ada@example.test', null, GuestReply::Coming);
+
+        $this->sendAt(self::DUE);
+
+        $html = Type\string()->coerce($this->emailTo('ada@example.test')->html);
+        $page = \htmlspecialchars('https://app.soirely.test/i/' . $this->token($ada), \ENT_QUOTES | \ENT_HTML5);
+        $buttons = Regex\every_match($html, '~<a href="([^"]+)" style="display:block;[^"]*text-decoration:none;">([^<]+)</a>~') ?? [];
+        self::assertSame([[$page, 'Show my check-in code'], [$page, 'My page']], Vec\map($buttons, static fn (array $match): array => [$match[1], $match[2]]));
+
+        $links = Regex\every_match($html, '~<a href="[^"]+" style="([^"]+)">([^<]+)</a>~') ?? [];
+        $underlined = Vec\filter($links, static fn (array $match): bool => Str\contains($match[1], 'text-decoration:underline;'));
+        self::assertSame(['Open in maps', 'Stop emails from Ìrè Events'], Vec\map($underlined, static fn (array $match): string => $match[2]));
+
+        foreach ($underlined as $link) {
+            self::assertStringContainsString('line-height:48px;', $link[1], $link[2] . ' is at least 44 tall');
+        }
+    }
+
+    #[Test]
+    public function itsInboxPreviewIsHiddenAndInTheGuestsLanguage(): void
+    {
+        $this->publish();
+        $guests = [];
+
+        foreach (['en', 'es', 'fr', 'pt'] as $locale) {
+            $guests[$locale] = $this->add('Ada ' . $locale, $locale . '@example.test', null, GuestReply::Coming);
+            self::connection()->executeStatement('UPDATE guests SET language = :language WHERE id = :id', ['language' => $locale, 'id' => $guests[$locale]]);
+        }
+
+        $this->sendAt(self::DUE);
+
+        foreach (['en', 'es', 'fr', 'pt'] as $locale) {
+            $html = Type\string()->coerce($this->emailTo($locale . '@example.test')->html);
+            $preview = self::service(TranslatorInterface::class)->trans('before_you_come.email.preview', [], 'messages', $locale);
+            self::assertStringContainsString('<html lang="' . $locale . '">', $html);
+            self::assertStringContainsString('<div aria-hidden="true" style="display:none;max-height:0;overflow:hidden;mso-hide:all;">' . \htmlspecialchars($preview, \ENT_QUOTES | \ENT_HTML5), $html);
+            self::assertSame(1, \substr_count($html, \htmlspecialchars($preview, \ENT_QUOTES | \ENT_HTML5)), 'shown nowhere else');
+        }
     }
 
     #[Test]
@@ -503,6 +617,41 @@ final class BeforeYouComeTest extends ApiTestCase
             Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($card['rows'] ?? []),
             static fn (array $row): bool => 'beforeYouCome' === $row['key'],
         )) ?? self::fail('no Before you come row');
+    }
+
+    /** Every line of the plain-text part, a link by its words, in the HTML part in the same order. */
+    private function assertShowsEveryLine(string $body, string $html): void
+    {
+        $text = \html_entity_decode(Regex\replace($html, '~<[^>]+>~', "\n"), \ENT_QUOTES | \ENT_HTML5);
+        $at = 0;
+
+        foreach (Str\split($body, "\n") as $line) {
+            if ('' === $line) {
+                continue;
+            }
+
+            $words = Regex\first_match($line, '~^(.+): https?://\S+$~')[1] ?? Str\strip_prefix($line, '- ');
+            $found = Str\search($text, $words, $at);
+            self::assertNotNull($found, 'the HTML part shows "' . $words . '" after the line before it');
+            $at = $found + Str\length($words);
+        }
+    }
+
+    private function mailed(RenderedNotification $notification): Email
+    {
+        $sent = null;
+        $mailer = $this->createStub(MailerInterface::class);
+        $mailer->method('send')->willReturnCallback(static function (RawMessage $message) use (&$sent): void {
+            $sent = $message;
+        });
+        new EmailSender($mailer, 'hello@soirely.com', self::service(MemberEmailHtml::class))->send(
+            Uuid::v7(),
+            new Recipient(NotificationAudienceKind::Guest, Uuid::v7(), 'Ada', 'en', 'ada@example.test'),
+            NotificationCategory::Messages,
+            $notification,
+        );
+
+        return Type\instance_of(Email::class)->coerce($sent);
     }
 
     /** @return array<string, mixed> */

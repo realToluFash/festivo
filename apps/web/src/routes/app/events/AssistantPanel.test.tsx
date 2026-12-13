@@ -20,6 +20,12 @@ const EVENT = {
   permissions: ['events.read', 'guests.read'],
 } as unknown as OrganisationEvent;
 
+let shownEvent = EVENT;
+
+function holding(permissions: string[]): void {
+  shownEvent = { ...EVENT, permissions } as unknown as OrganisationEvent;
+}
+
 function signedIn(): void {
   const organisation = membership();
   const session: Session = {
@@ -56,28 +62,55 @@ function problem(code: string, status: number, headers: Record<string, string> =
   );
 }
 
-function answer(text: string, lookedAt: string[] = [], references = {}): Response {
-  return json({
-    success: true,
-    data: {
-      text,
-      toolCall: null,
-      usage: { inputTokens: 1, outputTokens: 1 },
-      resources: [],
-      lookedAt,
-      references,
-      interactionId: 'i1',
+function frame(name: string, data: unknown): string {
+  return `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`;
+}
+
+/** A stream the test writes to as it goes, as AssistantController sends one (sc-3988). */
+function streaming() {
+  const encoder = new TextEncoder();
+  let into: ReadableStreamDefaultController<Uint8Array> | null = null;
+  let cancelled = false;
+  const body = new ReadableStream<Uint8Array>({
+    start: (controller) => {
+      into = controller;
+    },
+    cancel: () => {
+      cancelled = true;
     },
   });
+
+  return {
+    response: new Response(body, { headers: { 'Content-Type': 'text/event-stream' } }),
+    write: (name: string, data: unknown) =>
+      act(() => into?.enqueue(encoder.encode(frame(name, data)))),
+    end: () => act(() => into?.close()),
+    cancelled: () => cancelled,
+  };
+}
+
+function answer(text: string, lookedAt: string[] = [], references = {}): Response {
+  const words = text.match(/\S+\s*/g) ?? [];
+
+  return new Response(
+    [
+      ...words.map((word) => frame('text', { text: word, references: {} })),
+      frame('looked_at', { lookedAt, resources: [] }),
+      frame('usage', { inputTokens: 1, outputTokens: 1 }),
+      frame('done', { text, references, interactionId: 'i1' }),
+    ].join(''),
+    { headers: { 'Content-Type': 'text/event-stream' } },
+  );
 }
 
 function answering(answers: Record<string, (body: unknown) => Response>) {
-  const sent: { line: string; body: unknown }[] = [];
+  const sent: { line: string; body: unknown; accept: string; signal: AbortSignal | null }[] = [];
 
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const line = `${init?.method ?? 'GET'} ${new URL(String(input)).pathname}`;
     const body = typeof init?.body === 'string' ? JSON.parse(init.body) : null;
-    sent.push({ line, body });
+    const accept = new Headers(init?.headers).get('Accept') ?? '';
+    sent.push({ line, body, accept, signal: init?.signal ?? null });
     const reply =
       answers[line] ?? (line === SWITCH ? () => json({ on: true, ownerChanges: true }) : null);
     if (reply == null) throw new TypeError('Failed to fetch');
@@ -89,7 +122,7 @@ function answering(answers: Record<string, (body: unknown) => Response>) {
 }
 
 function Area({ area }: { area: NavArea }) {
-  useShowEvent('e1', EVENT);
+  useShowEvent('e1', shownEvent);
 
   return (
     <>
@@ -130,6 +163,8 @@ const button = () => screen.getByRole('button', { name: 'Assistant' });
 const panel = () => screen.queryByRole('complementary', { name: 'Assistant' });
 const input = () => screen.getByRole('textbox', { name: 'Ask about this event' });
 const ask = () => screen.getByRole('button', { name: 'Ask' });
+const stop = () => screen.getByRole('button', { name: 'Stop' });
+const spoken = () => screen.getByRole('status', { hidden: true }).textContent;
 
 function type(question: string): void {
   fireEvent.change(input(), { target: { value: question } });
@@ -142,6 +177,7 @@ function send(question: string): void {
 
 beforeEach(() => {
   localStorage.clear();
+  shownEvent = EVENT;
   signedIn();
 });
 
@@ -341,8 +377,10 @@ describe('the assistant panel beside an event area (sc-3982)', () => {
   });
 
   it('hides the button when an answer says the assistant is off', async () => {
-    answering({ [CHAT]: () => problem('assistant_off', 403) });
+    const sent = answering({ [CHAT]: () => problem('assistant_off', 403) });
     open();
+    await waitFor(() => expect(sent.some((one) => one.line === SWITCH)).toBe(true));
+    await act(() => Promise.resolve());
     fireEvent.click(button());
     send('Who is late?');
 
@@ -383,5 +421,293 @@ describe('the assistant panel beside an event area (sc-3982)', () => {
 
     fireEvent.click(startAgain as HTMLElement);
     expect(document.activeElement).toBe(input());
+  });
+});
+
+describe('answers that appear as they are written (sc-3988)', () => {
+  it('asks for a stream, writes the answer as it arrives with Stop in Ask’s place, and announces it once, on done', async () => {
+    const stream = streaming();
+    const sent = answering({ [CHAT]: () => stream.response });
+    open();
+    fireEvent.click(button());
+    send('Who still needs a seat?');
+
+    expect(stop()).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Ask' })).toBeNull();
+    await waitFor(() =>
+      expect(sent.find((one) => one.line === CHAT)?.accept).toBe('text/event-stream'),
+    );
+
+    stream.write('text', { text: 'Three tables ', references: {} });
+    stream.write('text', {
+      text: 'and g7 ',
+      references: { g7: { guestId: 'x', name: 'Lucas Moreau' } },
+    });
+    const writing = await screen.findByText(/Three tables/);
+    expect(writing.closest('[aria-busy]')?.getAttribute('aria-busy')).toBe('true');
+    expect(screen.getByText('Lucas Moreau').className).toBe('ap-guest');
+    expect(screen.queryByText('Looked at:')).toBeNull();
+    expect(spoken()).toBe('');
+
+    stop().focus();
+    stream.write('text', { text: 'have room.', references: {} });
+    stream.write('looked_at', { lookedAt: ['3 tables with space'], resources: [] });
+    stream.write('usage', { inputTokens: 1, outputTokens: 1 });
+    stream.write('done', {
+      text: 'Three tables and g7 have room.',
+      references: { g7: { guestId: 'x', name: 'Lucas Moreau' } },
+      interactionId: 'i1',
+    });
+    stream.end();
+
+    await screen.findByText('Looked at:');
+    expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull();
+    expect(ask()).toBeTruthy();
+    expect(document.activeElement).toBe(input());
+    expect(document.querySelector('[aria-busy]')).toBeNull();
+    expect(spoken()).toBe(
+      'Three tables and Lucas Moreau have room. Looked at: 3 tables with space',
+    );
+  });
+
+  it('Stop closes the stream, keeps what was shown marked Stopped, and gives focus to the input', async () => {
+    const stream = streaming();
+    const sent = answering({ [CHAT]: () => stream.response });
+    open();
+    fireEvent.click(button());
+    send('Who still needs a seat?');
+    stream.write('text', { text: 'Three tables ', references: {} });
+    await screen.findByText(/Three tables/);
+
+    stop().focus();
+    fireEvent.click(stop());
+
+    expect(sent.find((one) => one.line === CHAT)?.signal?.aborted).toBe(true);
+    expect(screen.getByText('Three tables')).toBeTruthy();
+    expect(screen.getByText('Stopped', { selector: '.ap-ended' })).toBeTruthy();
+    expect(screen.queryByText('Looked at:')).toBeNull();
+    expect(document.activeElement).toBe(input());
+    expect(ask()).toBeTruthy();
+    expect(spoken()).toBe('Stopped');
+  });
+
+  it('keeps a question stopped before any text, marked Stopped, and sends no empty answer back', async () => {
+    const replies = [streaming().response, answer('Yes.')];
+    const sent = answering({ [CHAT]: () => replies.shift() as Response });
+    open();
+    fireEvent.click(button());
+    send('Who still needs a seat?');
+    fireEvent.click(stop());
+
+    expect(screen.getByText('Who still needs a seat?')).toBeTruthy();
+    expect(screen.getByText('Stopped', { selector: '.ap-ended' })).toBeTruthy();
+    expect((input() as HTMLTextAreaElement).value).toBe('');
+
+    send('Is it on?');
+    await screen.findByText('Yes.');
+    expect(
+      (sent.filter((one) => one.line === CHAT).at(-1)?.body as { messages: unknown }).messages,
+    ).toEqual([
+      { role: 'user', content: 'Who still needs a seat?' },
+      { role: 'user', content: 'Is it on?' },
+    ]);
+  });
+
+  it('says a stream that drops was cut off, keeps its text, and Try again asks the same question as a new turn', async () => {
+    const stream = streaming();
+    const replies = [stream.response, answer('Three tables have room.')];
+    const sent = answering({ [CHAT]: () => replies.shift() as Response });
+    open();
+    fireEvent.click(button());
+    send('Who still needs a seat?');
+    stream.write('text', { text: 'Three tables ', references: {} });
+    stream.end();
+
+    await screen.findByText('The answer was cut off.', { selector: '.ap-cut > p' });
+    expect(screen.getByText('Three tables')).toBeTruthy();
+    expect(spoken()).toBe('The answer was cut off.');
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+    await screen.findByText('Three tables have room.');
+    expect(screen.getAllByText('Who still needs a seat?')).toHaveLength(2);
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    expect(
+      (sent.filter((one) => one.line === CHAT).at(-1)?.body as { messages: unknown[] }).messages.at(
+        -1,
+      ),
+    ).toEqual({
+      role: 'user',
+      content: 'Who still needs a seat?',
+    });
+  });
+
+  it('holds Try again offline, described by the offline line, and gives it back with the connection', async () => {
+    const stream = streaming();
+    answering({ [CHAT]: () => stream.response });
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+    open();
+    fireEvent.click(button());
+    send('Who still needs a seat?');
+    stream.end();
+    await screen.findByText('The answer was cut off.', { selector: '.ap-cut > p' });
+
+    online.mockReturnValue(false);
+    act(() => {
+      window.dispatchEvent(new Event('offline'));
+    });
+    const again = screen.getByRole('button', { name: 'Try again' }) as HTMLButtonElement;
+    expect(again.disabled).toBe(true);
+    expect(document.getElementById(again.getAttribute('aria-describedby') ?? '')?.textContent).toBe(
+      'You are offline. Your question has been kept.',
+    );
+
+    online.mockReturnValue(true);
+    act(() => {
+      window.dispatchEvent(new Event('online'));
+    });
+    expect((screen.getByRole('button', { name: 'Try again' }) as HTMLButtonElement).disabled).toBe(
+      false,
+    );
+    online.mockRestore();
+  });
+
+  it('treats an error event as the refusal it carries', async () => {
+    const stream = streaming();
+    answering({ [CHAT]: () => stream.response });
+    open();
+    fireEvent.click(button());
+    send('Write me a poem');
+    stream.write('error', {
+      type: 'https://soirely.com/errors/assistant_refused',
+      title: 'assistant_refused',
+      status: 422,
+    });
+    stream.end();
+
+    await screen.findByText('The assistant cannot answer that.');
+    expect((input() as HTMLTextAreaElement).value).toBe('Write me a poem');
+    expect(screen.queryByRole('listitem')).toBeNull();
+  });
+
+  it('takes away the text already shown when an error event follows it', async () => {
+    const stream = streaming();
+    answering({ [CHAT]: () => stream.response });
+    open();
+    fireEvent.click(button());
+    send('Write me a poem');
+    stream.write('text', { text: 'Roses are ', references: {} });
+    await screen.findByText(/Roses are/);
+
+    stream.write('error', {
+      type: 'https://soirely.com/errors/assistant_refused',
+      title: 'assistant_refused',
+      status: 422,
+    });
+    stream.end();
+
+    await screen.findByText('The assistant cannot answer that.');
+    expect(screen.queryByText(/Roses are/)).toBeNull();
+    expect((input() as HTMLTextAreaElement).value).toBe('Write me a poem');
+    expect(screen.queryByRole('listitem')).toBeNull();
+  });
+});
+
+describe('Overview asks where the event stands (sc-3992)', () => {
+  const OWNER = [
+    'events.read',
+    'guests.read',
+    'guests.manage',
+    'seating.read',
+    'messages.read',
+    'budget.read',
+  ];
+  const chip = (name: string) => screen.queryByRole('button', { name });
+
+  it('offers its two questions to a member with only events.read, and sends one when tapped', async () => {
+    holding(['events.read']);
+    const sent = answering({ [CHAT]: () => answer('Nothing is late.', ['no dates']) });
+    open('overview');
+    fireEvent.click(button());
+
+    expect(chip('Summarise where we stand')).not.toBeNull();
+    expect(chip('What’s late?')).not.toBeNull();
+    fireEvent.click(chip('What’s late?') as HTMLElement);
+
+    await screen.findByText('Nothing is late.');
+    const body = sent.find((one) => one.line === CHAT)?.body as Record<string, unknown>;
+    expect(body.context).toBe('overview');
+    expect(body.messages).toEqual([{ role: 'user', content: 'What’s late?' }]);
+    expect(body.resources).toEqual(['soirely://events/e1', 'soirely://events/e1/timeline']);
+    expect(chip('Summarise where we stand')).toBeNull();
+  });
+
+  it('names each of the six resources only when the person holds its permission', async () => {
+    holding(OWNER);
+    const owner = answering({ [CHAT]: () => answer('Fine.') });
+    const view = open('overview');
+    fireEvent.click(button());
+    fireEvent.click(chip('Summarise where we stand') as HTMLElement);
+    await screen.findByText('Fine.');
+
+    expect(
+      (owner.find((one) => one.line === CHAT)?.body as { resources: string[] }).resources,
+    ).toEqual([
+      'soirely://events/e1',
+      'soirely://events/e1/guests/counts',
+      'soirely://events/e1/seating-numbers',
+      'soirely://events/e1/timeline',
+      'soirely://events/e1/messages/counts',
+      'soirely://events/e1/budget/totals',
+    ]);
+    view.unmount();
+    vi.restoreAllMocks();
+    localStorage.clear();
+
+    holding(['events.read', 'guests.read']);
+    const member = answering({ [CHAT]: () => answer('Fine.') });
+    open('overview');
+    fireEvent.click(button());
+    fireEvent.click(chip('Summarise where we stand') as HTMLElement);
+    await screen.findByText('Fine.');
+
+    expect(
+      (member.find((one) => one.line === CHAT)?.body as { resources: string[] }).resources,
+    ).toEqual([
+      'soirely://events/e1',
+      'soirely://events/e1/guests/counts',
+      'soirely://events/e1/timeline',
+    ]);
+  });
+
+  it('shows no chip in any other area, which asks as before', async () => {
+    holding(OWNER);
+    const sent = answering({ [CHAT]: () => answer('Fine.') });
+    open('guests');
+    fireEvent.click(button());
+
+    expect(chip('Summarise where we stand')).toBeNull();
+    send('How many?');
+    await screen.findByText('Fine.');
+    const body = sent.find((one) => one.line === CHAT)?.body as Record<string, unknown>;
+    expect(body.context).toBe('organiser');
+    expect(body.resources).toEqual(['soirely://events/e1', 'soirely://events/e1/guests']);
+  });
+
+  it('renders a link to All dates and to Guests as links', async () => {
+    answering({
+      [CHAT]: () =>
+        answer(
+          '- Dates: 2 overdue, in [All dates](/app/events/e1/dates).\n- Replies: 71 coming, in [Guests](/app/events/e1/guests).',
+        ),
+    });
+    open('overview');
+    fireEvent.click(button());
+    send('Where do we stand?');
+
+    const dates = await screen.findByRole('link', { name: 'All dates' });
+    expect(dates.getAttribute('href')).toBe('/app/events/e1/dates');
+    expect(screen.getByRole('link', { name: 'Guests' }).getAttribute('href')).toBe(
+      '/app/events/e1/guests',
+    );
   });
 });

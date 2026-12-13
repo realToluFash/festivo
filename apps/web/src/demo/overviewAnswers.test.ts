@@ -37,7 +37,7 @@ function fixtureNumbers(fixture: Fixture): Set<string> {
           .filter((one): one is number => one != null)
           .map((one) => whole(one, fixture.event.currency))),
     String(fixture.dates.length),
-    String(fixture.dates.filter((one) => one.mark === 'overdue').length),
+    String(fixture.dates.filter((one) => one.standing === 'overdue').length),
   ];
 
   return new Set(said.flatMap(numbers));
@@ -70,9 +70,15 @@ describe('Summarise where we stand (sc-3992)', () => {
     expect(linksIn(answer)).toEqual(['guests', 'seating', 'guests', 'dates', 'messages', 'budget']);
   });
 
-  it('names overdue dates first and then Next up', () => {
+  it('names the overdue dates and no later one, since the first of them is Next up', () => {
     expect(wordsOf(answer)).toContain(
-      'Dates: 2 overdue, Agree the toasts and Confirm the cake. Next up: Adaeze & Tunde’s wedding starts, Thursday, Nov 5, 18:00, in All dates.',
+      'Dates: 2 overdue, Agree the toasts and Confirm the cake, in All dates.',
+    );
+  });
+
+  it('names Next up with its day and time only when nothing is overdue', () => {
+    expect(wordsOf(summaryOf(NOTHING_LATE, OWNER_ACCESS))).toContain(
+      'Dates: Next up: Adaeze & Tunde’s wedding starts, Thursday, Nov 5, 18:00, in All dates.',
     );
   });
 

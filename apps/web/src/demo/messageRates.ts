@@ -228,7 +228,7 @@ export function ruleFigures(lang: Lang, locale: string) {
 }
 
 export const PROVIDER_PAGES = {
-  twilio: 'https://www.twilio.com/en-us/sms/pricing',
+  twilio: 'https://www.twilio.com/en-us/sms/pricing/us',
   meta: 'https://developers.facebook.com/docs/whatsapp/pricing',
 } as const;
 

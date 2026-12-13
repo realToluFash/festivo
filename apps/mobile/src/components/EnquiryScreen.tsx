@@ -508,6 +508,7 @@ function EnquiryLoaded({
         organisationId={organisation.id}
         enquiry={enquiry}
         change={booking.change}
+        docked={docked}
         onClose={() => setBooking(null)}
         onDone={(next) => {
           offer(

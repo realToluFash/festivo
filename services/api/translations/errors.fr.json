@@ -97,6 +97,7 @@
     "assistant_busy": "L’assistant est occupé. Veuillez réessayer dans un instant.",
     "assistant_refused": "L’assistant n’a pas voulu répondre à cela.",
     "assistant_off": "Votre organisation a désactivé l’assistant.",
+    "assistant_not_offered": "L’assistant n’est pas proposé dans le pays de votre organisation, car Anthropic, le fournisseur d’IA sur lequel il repose, n’y est pas disponible.",
     "two_factor_challenge_invalid": "Reconnectez-vous.",
     "two_factor_code_invalid": "Ce code n’a pas fonctionné.",
     "recovery_code_used": "Ce code de récupération a déjà été utilisé.",

@@ -34,6 +34,8 @@ final class AssistantContextTest extends TestCase
     /** A prompt file changed is a change to every organisation's cached prefix: pin the new hash in the same commit once it is meant (sc-3986). */
     private const array PINNED = [
         'organiser' => '6044fc97e165cef42d50cadc612b8a972397cfb669154c70382ca2f535c9a9d3',
+        'overview' => 'edb60ed4aa3350cb1617a739570a0d5212a0be46a946ecb325483d1cf93498f7',
+        'seating' => 'c12478773ffc808b517366651297ec6d09c2a94bf76052686c27da60e5def17b',
         'enquiry_event' => 'c8613b18e408e5794ae2d881cc6999380a29bd3cba358b9220682a8e51b854f7',
     ];
 
@@ -46,6 +48,17 @@ final class AssistantContextTest extends TestCase
             AssistantContext::Organiser->models(),
         );
         self::assertSame(40, AssistantContext::Organiser->worstCaseSeconds());
+    }
+
+    /** sc-3987, "Decided, 21 Oct": Seating's row, whose worst case is 180 s. */
+    #[Test]
+    public function seatingRunsOnItsDeclaredRow(): void
+    {
+        self::assertEquals(
+            ['primary' => ['claude-opus-5-5', Effort::Medium], 'fallback' => ['claude-sonnet-5-5', Effort::High], 'timeoutSeconds' => 90],
+            AssistantContext::Seating->models(),
+        );
+        self::assertSame(180, AssistantContext::Seating->worstCaseSeconds());
     }
 
     /** One model's overload must not take both attempts down. */

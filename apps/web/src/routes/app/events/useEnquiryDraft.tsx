@@ -80,12 +80,12 @@ export function useEnquiryDraft({
 
   async function readAllowance(): Promise<DraftAllowance | null> {
     try {
-      const [assistant, drafting] = await Promise.all([
+      const [assistant, tools] = await Promise.all([
         api.assistantSwitch(organisationId),
-        api.assistantDrafting(organisationId, DRAFT_CONTEXT),
+        api.assistantOrganisationTools(organisationId, DRAFT_CONTEXT),
       ]);
 
-      return assistant.on ? drafting : null;
+      return assistant.on ? tools.drafting : null;
     } catch {
       return null;
     }

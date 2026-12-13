@@ -349,8 +349,8 @@ permit = [
 # notification registry (sc-31228); the calendar feed reads who sees which.
 # Create event makes the Draft through New event's own creator, gives its Lead
 # through the event's People, answers with the event as Events does, and is told
-# when that event is deleted (sc-31232). Draft with the assistant declares its
-# resource and propose tool through the assistant's (sc-31233).
+# when that event is deleted (sc-31232) or restored (sc-161250). Draft with the
+# assistant declares its resource and propose tool through the assistant's (sc-31233).
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\Enquiry\\"
 permit = [
@@ -359,6 +359,7 @@ permit = [
     "App\\Domain\\Event\\EventCreator",
     "App\\Domain\\Event\\People\\EventPeople",
     "App\\Domain\\Event\\Interfaces\\EventDeletedInterface",
+    "App\\Domain\\Event\\Interfaces\\EventRestoredInterface",
     "App\\Domain\\Event\\Http\\EventSerialiser",
     "@layer:domain_messaging",
     "@layer:native",
@@ -433,10 +434,13 @@ permit = [
 # change goes to the audit trail and out on the plan's topic. A duplicated event
 # copies its plan through this scope (EventDuplicator). Share by adds its milestone to
 # the event's timeline (sc-4022). It reads the headcount's Coming for the room in
-# numbers (sc-103); Budget reads those numbers.
+# numbers (sc-103); Budget reads those numbers. Its assistant resources, the room in
+# numbers among them (sc-3992), and its seat proposal are declared and loaded through
+# the assistant's (sc-3993).
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\Seating\\"
 permit = [
+    "@layer:ai",
     "@layer:native",
     "@layer:external",
     "@layer:shared",
@@ -448,6 +452,7 @@ permit = [
     "@layer:realtime",
     "@layer:locale",
     "@layer:pdf",
+    "@layer:ai",
 ]
 
 # Guests: an event's list and adding to it (sc-1468). A mobile number is checked by the
@@ -577,6 +582,7 @@ permit = [
 # asked of billing's one entitlement answer (sc-92). A payment falling due is a message
 # scheduled and sent through messaging (sc-95). Staff rates price the scheduled hours
 # of Staffing's shifts, read on the event's clock through Staff's ShiftClock (sc-101).
+# Its totals are an assistant resource, declared and loaded through the assistant's (sc-3992).
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\Budget\\"
 permit = [
@@ -596,6 +602,7 @@ permit = [
     "@layer:audit",
     "@layer:realtime",
     "@layer:locale",
+    "@layer:ai",
 ]
 
 # A budget share (sc-94) never reaches MarginSerialiser, the one way internal cost and
@@ -699,6 +706,7 @@ permit = [
 # A host's send to guests is in the audit log (sc-3942). A guest text is priced and held against the
 # usage meter, and the send's check forecasts it, the meter being the one place credits are counted (sc-3946).
 # An organisation that has not paid messages no guest of an event that is not live (sc-3937).
+# Its counts are an assistant resource, declared and loaded through the assistant's (sc-3992).
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\Messaging\\"
 permit = [
@@ -713,6 +721,7 @@ permit = [
     "@layer:repository",
     "@layer:realtime",
     "@layer:locale",
+    "@layer:ai",
 ]
 
 # ── Integrations ────────────────────────────────────────────────────────────────

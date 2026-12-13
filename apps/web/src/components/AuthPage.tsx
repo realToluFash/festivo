@@ -37,6 +37,7 @@ export function AuthPage({
         {end !== undefined
           ? end
           : !signedIn &&
+            status !== 'checking' &&
             status !== 'unreachable' &&
             (pathname === '/register' ? (
               <HaveAccount />

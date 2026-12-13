@@ -12,6 +12,8 @@ use Psl\Vec;
 enum AssistantContext: string
 {
     case Organiser = 'organiser';
+    case Overview = 'overview';
+    case Seating = 'seating';
     case EnquiryEvent = 'enquiry_event';
 
     public const string DIRECTORY = __DIR__ . '/AssistantContext';
@@ -30,9 +32,20 @@ enum AssistantContext: string
     /** @return list<PromptSection> the sections a turn in this context may add, in the order they are sent */
     public function sections(): array
     {
-        return [] === $this->resourceTemplates()
-            ? [PromptSection::Today, PromptSection::Language]
-            : [PromptSection::Today, PromptSection::Language, PromptSection::LookingAt];
+        return match (true) {
+            [] === $this->resourceTemplates() => [PromptSection::Today, PromptSection::Language],
+            $this->saysWhatItCannotSee() => [PromptSection::Today, PromptSection::Language, PromptSection::LookingAt, PromptSection::NotShown],
+            default => [PromptSection::Today, PromptSection::Language, PromptSection::LookingAt],
+        };
+    }
+
+    /** Whether a turn tells the model which of this context's resources, and which of their fields, the person's access left out, so an answer says so rather than guessing (sc-3992, Decided, 19 Oct). */
+    public function saysWhatItCannotSee(): bool
+    {
+        return match ($this) {
+            self::Organiser, self::Seating, self::EnquiryEvent => false,
+            self::Overview => true,
+        };
     }
 
     /** SHA-256 over this context's file and its sections' files, in that order, as they sit before any placeholder is filled (sc-3986). */
@@ -49,16 +62,25 @@ enum AssistantContext: string
     {
         return match ($this) {
             self::Organiser => ['soirely://events/{eventId}', 'soirely://events/{eventId}/guests'],
+            self::Overview => [
+                'soirely://events/{eventId}',
+                'soirely://events/{eventId}/guests/counts',
+                'soirely://events/{eventId}/seating-numbers',
+                'soirely://events/{eventId}/timeline',
+                'soirely://events/{eventId}/messages/counts',
+                'soirely://events/{eventId}/budget/totals',
+            ],
+            self::Seating => ['soirely://events/{eventId}', 'soirely://events/{eventId}/seating-plan', 'soirely://events/{eventId}/seating-plan/without-seat'],
             self::EnquiryEvent => ['soirely://enquiries/{enquiryId}'],
         };
     }
 
-    /** Whether guests reach the model in this context with sc-3777's need codes: only where they do a job, such as seating or counts for catering (sc-3984, GDPR Art. 9). */
+    /** Whether guests reach the model in this context with sc-3777's need codes: only where they do a job, such as counts for catering (sc-3984, GDPR Art. 9). Seating sends none of them: its own resource sends the two access codes the room can answer (sc-3993). */
     public function readsNeedCodes(): bool
     {
         return match ($this) {
-            self::Organiser => true,
-            self::EnquiryEvent => false,
+            self::Organiser, self::Overview => true,
+            self::Seating, self::EnquiryEvent => false,
         };
     }
 
@@ -66,7 +88,7 @@ enum AssistantContext: string
     public function onlyDrafts(): bool
     {
         return match ($this) {
-            self::Organiser => false,
+            self::Organiser, self::Overview, self::Seating => false,
             self::EnquiryEvent => true,
         };
     }
@@ -81,6 +103,10 @@ enum AssistantContext: string
         return match ($this) {
             // sc-141594's report: #153143, recomputed in #154324 (sc-3987, "Decided, 12 Dec").
             self::Organiser => ['primary' => ['claude-haiku-5-5', Effort::Medium], 'fallback' => ['claude-sonnet-5-5', Effort::Low], 'timeoutSeconds' => 20],
+            // sc-3992's report, in its pull request.
+            self::Overview => ['primary' => ['claude-haiku-5-5', Effort::Medium], 'fallback' => ['claude-sonnet-5-5', Effort::Low], 'timeoutSeconds' => 20],
+            // sc-3987's table, "Decided, 21 Oct".
+            self::Seating => ['primary' => ['claude-opus-5-5', Effort::Medium], 'fallback' => ['claude-sonnet-5-5', Effort::High], 'timeoutSeconds' => 90],
             // The organiser's row until sc-31233's evaluation report measures this one; two attempts fit the 30 seconds a draft may take.
             self::EnquiryEvent => ['primary' => ['claude-haiku-5-5', Effort::Medium], 'fallback' => ['claude-sonnet-5-5', Effort::Low], 'timeoutSeconds' => 15],
         };
@@ -96,6 +122,8 @@ enum AssistantContext: string
     {
         return match ($this) {
             self::Organiser => 'assistant.organiser',
+            self::Overview => 'assistant.overview',
+            self::Seating => 'assistant.seating',
             self::EnquiryEvent => 'assistant.enquiry_event',
         };
     }
