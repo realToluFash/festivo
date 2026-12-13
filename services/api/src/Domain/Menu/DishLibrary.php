@@ -114,7 +114,27 @@ final readonly class DishLibrary
     /** Still in the library, unarchived, and priced as a dish rather than by its variants. */
     public function takesLastPrice(Dish $dish): bool
     {
-        return null === $dish->getArchivedAt() && [] === $this->dishVariantRepository->findOnDish($dish);
+        return [] !== $this->lastPriceTakers([$dish]);
+    }
+
+    /**
+     * @param list<Dish> $dishes
+     *
+     * @return array<string, true> keyed by the id of each of these dishes that takes a Last price, in one read
+     */
+    public function lastPriceTakers(array $dishes): array
+    {
+        $priced = Vec\filter($dishes, static fn (Dish $dish): bool => null === $dish->getArchivedAt());
+        $withVariants = $this->dishVariantRepository->dishesWithVariants($priced);
+        $takers = [];
+        foreach ($priced as $dish) {
+            $id = $dish->getId()->toRfc4122();
+            if (!isset($withVariants[$id])) {
+                $takers[$id] = true;
+            }
+        }
+
+        return $takers;
     }
 
     /** An event's Cost per cover made the library's Last price, by the host's choice (sc-100); other events keep their own. */

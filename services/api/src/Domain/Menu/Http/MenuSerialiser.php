@@ -10,6 +10,7 @@ use App\Domain\Menu\DishLibrary;
 use App\Domain\Menu\Interfaces\CourseItemsInterface;
 use App\Domain\Menu\Interfaces\MenuPicksInterface;
 use App\Domain\Menu\Model\PicksClose;
+use App\Entity\Dish;
 use App\Entity\Event;
 use App\Entity\MenuChoiceOption;
 use App\Entity\MenuCourse;
@@ -56,6 +57,7 @@ final readonly class MenuSerialiser
         $choices = Dict\group_by($this->menuDishChoiceRepository->findOnEvent($event), static fn (MenuDishChoice $choice): string => $choice->getDish()->getId()->toRfc4122());
         $options = Dict\group_by($this->menuChoiceOptionRepository->findOnEvent($event), static fn (MenuChoiceOption $option): string => $option->getChoice()->getId()->toRfc4122());
         $currency = $event->getCurrency();
+        $takers = $withPrice ? $this->dishLibrary->lastPriceTakers(Vec\filter_nulls(Vec\map(Vec\flatten($dishes), static fn (MenuDish $dish): ?Dish => $dish->getLibraryDish()))) : [];
         $linked = $this->courseItems->linkedTo($event);
         $firedAt = Dict\map($this->serviceFiringRepository->firstFiredOn($event), static fn (DateTimeImmutable $at): string => $at->format(\DATE_RFC3339_EXTENDED));
 
@@ -75,6 +77,7 @@ final readonly class MenuSerialiser
                     $variants[$dish->getId()->toRfc4122()] ?? [],
                     Vec\map($choices[$dish->getId()->toRfc4122()] ?? [], fn (MenuDishChoice $choice): array => $this->choice($choice, $options[$choice->getId()->toRfc4122()] ?? [])),
                     $withPrice ? $currency : null,
+                    $takers,
                 )),
                 'default' => self::defaultOf($course),
             ], $this->close($event, $course))),
@@ -133,10 +136,11 @@ final readonly class MenuSerialiser
     /**
      * @param list<MenuDishVariant>      $variants
      * @param list<array<string, mixed>> $choices
+     * @param array<string, true>        $takers   the library dishes that take a Last price
      *
      * @return array<string, mixed> `allergens` null is never stated, empty is none of the 14; `offered` is false while a draft choice hides it from guests
      */
-    private function dish(MenuDish $dish, array $variants, array $choices, ?string $currency): array
+    private function dish(MenuDish $dish, array $variants, array $choices, ?string $currency, array $takers): array
     {
         return [
             'id' => $dish->getId()->toRfc4122(),
@@ -150,12 +154,16 @@ final readonly class MenuSerialiser
             'choices' => $choices,
             'items' => $dish->getItems(),
             'offered' => Iter\all($choices, static fn (array $choice): bool => false === $choice['draft']),
-            ...(null === $currency ? [] : $this->dishCost($dish, $currency)),
+            ...(null === $currency ? [] : self::dishCost($dish, $currency, $takers)),
         ];
     }
 
-    /** @return array{cost: ?array{amount: string, currency: string}, pricedIn: ?string, costFilled: bool, library: ?array{lastPrice: ?array{amount: string, currency: string}}} `library` is null unless Edit dish may offer the Cost to its Last price (sc-100) */
-    private function dishCost(MenuDish $dish, string $currency): array
+    /**
+     * @param array<string, true> $takers
+     *
+     * @return array{cost: ?array{amount: string, currency: string}, pricedIn: ?string, costFilled: bool, library: ?array{lastPrice: ?array{amount: string, currency: string}}} `library` is null unless Edit dish may offer the Cost to its Last price (sc-100)
+     */
+    private static function dishCost(MenuDish $dish, string $currency, array $takers): array
     {
         $library = $dish->getLibraryDish();
         $lastPrice = $library?->getLastPriceMinor();
@@ -165,7 +173,7 @@ final readonly class MenuSerialiser
             'cost' => self::money($dish->getCostMinor(), $currency),
             'pricedIn' => $dish->getPricedIn(),
             'costFilled' => $dish->isCostFilled(),
-            'library' => null === $library || !$this->dishLibrary->takesLastPrice($library)
+            'library' => null === $library || !isset($takers[$library->getId()->toRfc4122()])
                 ? null
                 : ['lastPrice' => null === $lastPrice || null === $lastCurrency ? null : self::money($lastPrice, $lastCurrency)],
         ];
