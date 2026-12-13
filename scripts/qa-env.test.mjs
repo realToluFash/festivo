@@ -97,6 +97,8 @@ import {
   checkId,
   codeStep,
   databaseCommands,
+  databaseStepName,
+  stepFailure,
   dependencySteps,
   composeBatch,
   localise,
@@ -109,6 +111,7 @@ import {
   inviteAndAccept,
   secondOwner,
   REBUILD,
+  SCHEDULER_OFF,
   rerunHints,
   runId,
   runAsync,
@@ -153,6 +156,8 @@ import {
   API30_EMULATOR,
   emulatorGpu,
   emulatorHostOf,
+  lenderTester,
+  assertLenderIdle,
   agentsFile,
   testerRole,
   testerOffset,
@@ -214,6 +219,9 @@ import {
   lanCaDir,
   lanPushValues,
   savedLanPush,
+  realPushKeys,
+  firebaseFile,
+  REAL_PUSH_FILE,
   lanProxy,
   lanAddress,
   qaConfig,
@@ -221,6 +229,7 @@ import {
   defaultBrowserHost,
   savedBrowserHost,
   configFor,
+  startupOptions,
   BROWSER_HOST_FILE,
   qrPng,
   APP_SERVICES,
@@ -387,9 +396,9 @@ describe('the QA .env against compose.yaml', () => {
     }
   });
 
-  it('runs the scheduler on every QA stack, and only through its profile', () => {
+  it('leaves the scheduler off on every QA stack, and reachable only through its profile', () => {
     for (const tester of [...TESTERS, LAN]) {
-      expect(qaConfig(tester, '192.168.1.40').overrides.COMPOSE_PROFILES).toBe('scheduler');
+      expect(qaConfig(tester, '192.168.1.40').overrides.COMPOSE_PROFILES).toBeUndefined();
     }
     const scheduler = /\n {2}scheduler:\n([\s\S]*?)\n\n/.exec(compose)?.[1] ?? '';
     expect(scheduler).toContain('profiles: [scheduler]');
@@ -2479,6 +2488,37 @@ describe('the QA testers', () => {
   });
 });
 
+describe('borrowing a lender host', () => {
+  const host = { name: 'laptop', ssh: 'me@laptop' };
+  const answer = (stdout, status = 0) => vi.fn(() => ({ stdout, status }));
+
+  it("asks about the lender's emulator port, not the borrower's", () => {
+    const ask = answer('0\n');
+    assertLenderIdle(host, 'qa4', ask, 5);
+    expect(ask).toHaveBeenCalledWith(host, remoteEmulatorScript(qaConfig(4).emulatorPort));
+    expect(remoteEmulatorScript(qaConfig(4).emulatorPort)).not.toBe(
+      remoteEmulatorScript(qaConfig(5).emulatorPort),
+    );
+  });
+
+  it('refuses while the lender has emulators running, and names android --stop', () => {
+    expect(() => assertLenderIdle(host, 'qa4', answer('2\n'), 5)).toThrow(
+      /qa4 has 2.*android --stop/s,
+    );
+  });
+
+  it('refuses when the host cannot be asked', () => {
+    expect(() => assertLenderIdle(host, 'qa4', answer('', 255), 5)).toThrow(/could not be asked/);
+    expect(() => assertLenderIdle(host, 'qa4', answer('oops', 0), 5)).toThrow(/could not be asked/);
+  });
+
+  it('asks nothing when borrowing from yourself', () => {
+    const ask = answer('9');
+    assertLenderIdle(host, 'qa4', ask, 4);
+    expect(ask).not.toHaveBeenCalled();
+  });
+});
+
 describe('an emulator on another computer', () => {
   it("is unset unless the tester's role names one, so the emulator starts here", () => {
     expect(emulatorHostOf(null, 4)).toBeNull();
@@ -2501,6 +2541,20 @@ describe('an emulator on another computer', () => {
     expect(() => emulatorHostOf({ roles: { qa4: { emulatorHost: { name: 'x' } } } }, 4)).toThrow(
       /emulatorHost of qa4/,
     );
+  });
+
+  it("borrows another role's host without the borrower's own entry, and refuses a host-less lender", () => {
+    const agents = { roles: { qa4: { emulatorHost: 'me@laptop' }, qa5: { emulatorHost: 'x@y' } } };
+    expect(emulatorHostOf(agents, 6, 'qa4')?.ssh).toBe('me@laptop');
+    expect(emulatorHostOf(agents, 5, 'qa4')?.ssh).toBe('me@laptop');
+    expect(() => emulatorHostOf(agents, 6, 'qa7')).toThrow(/qa7 has no emulatorHost/);
+  });
+
+  it('names the lender as a tester number, and only a tester role', () => {
+    expect(lenderTester('qa')).toBe(1);
+    expect(lenderTester('qa4')).toBe(4);
+    expect(() => lenderTester('dev')).toThrow(/tester role/);
+    expect(() => lenderTester(undefined)).toThrow(/tester role/);
   });
 
   it('is found in the soirely config folder', () => {
@@ -5362,6 +5416,10 @@ describe('the harness in .qa/bin', () => {
   it('removes a worker the checked-out compose.yaml no longer names', () => {
     expect(REBUILD).toContain('--remove-orphans');
   });
+
+  it('removes a scheduler an earlier story left running', () => {
+    expect(SCHEDULER_OFF).toEqual(['compose', '--profile', 'scheduler', 'rm', '-sf', 'scheduler']);
+  });
 });
 
 describe('the dependencies, from a checkout', () => {
@@ -5402,6 +5460,7 @@ describe('the database, from a checkout', () => {
 
   it('keeps the data, and still recreates the worker after migrating', () => {
     expect(verbs(databaseCommands(console_, ['notification-worker'], true))).toEqual([
+      'console doctrine:database:create',
       'console doctrine:migrations:migrate',
       'compose up',
       ...testDatabase,
@@ -5412,6 +5471,42 @@ describe('the database, from a checkout', () => {
     const commands = databaseCommands(console_, [], false);
     expect(commands.filter(([first]) => first === 'compose')).toEqual([]);
     expect(commands).toHaveLength(6);
+  });
+
+  it('recovers a checkout stopped after the drop: a rerun creates, migrates and restarts the workers', () => {
+    for (const keepData of [false, true]) {
+      const rerun = databaseCommands(console_, ['notification-worker'], keepData);
+      const at = (verb) => rerun.findIndex((args) => args.includes(verb));
+      expect(at('doctrine:database:create')).toBeGreaterThan(-1);
+      expect(at('doctrine:database:create')).toBeLessThan(at('doctrine:migrations:migrate'));
+      expect(rerun.findIndex((args) => args[1] === 'up')).toBeGreaterThan(
+        at('doctrine:migrations:migrate'),
+      );
+    }
+    const keeping = databaseCommands(console_, [], true)[0];
+    expect(keeping).toContain('--if-not-exists');
+  });
+
+  it('names a step that overruns its bound', () => {
+    expect(databaseStepName([...console_, 'doctrine:database:drop', '--force'])).toBe(
+      'doctrine:database:drop',
+    );
+    expect(databaseStepName([...console_, 'doctrine:database:create', '--env=test'])).toBe(
+      'doctrine:database:create (test)',
+    );
+    expect(databaseStepName(['compose', 'stop', 'w'])).toBe('docker compose stop');
+  });
+
+  it('fails an overrunning step with its name, and says it may still be running', () => {
+    const overrun = { status: null, error: { code: 'ETIMEDOUT' } };
+    const context = { command: 'docker', args: ['compose', 'exec'], timeout: 300_000 };
+    expect(stepFailure(overrun, { ...context, name: 'doctrine:database:drop' }).message).toMatch(
+      /^doctrine:database:drop ran past 300 s; .*wait for it to end/,
+    );
+    expect(stepFailure(overrun, context).message).toMatch(/^docker compose exec ran past 300 s/);
+    expect(stepFailure(overrun, { ...context, optional: true })).toBeNull();
+    expect(stepFailure({ status: 1 }, context).message).toBe('docker compose exec exited 1');
+    expect(stepFailure({ status: 0 }, context)).toBeNull();
   });
 
   it('empties Redis with the database it drops, and never when keeping the data', () => {
@@ -6897,6 +6992,138 @@ describe('the lan stack push file', () => {
       throw Object.assign(new Error('missing'), { code: 'ENOENT' });
     };
     expect(configFor(2, '/qa2', missing).overrides).not.toHaveProperty('EXPO_PUSH_API_BASE');
+  });
+});
+
+describe('real push, for one checkout (sc-147507)', () => {
+  const file =
+    'EXPO_PUSH_API_BASE=https://exp.host\nEXPO_ACCESS_TOKEN=secret-token\nEAS_PROJECT_ID=proj-1\n';
+  const home = '/home/t';
+  const keys = (files, firebase = true) =>
+    realPushKeys({
+      env: {},
+      home,
+      read: (path) => {
+        if (path in files) return files[path];
+        throw Object.assign(new Error('no'), { code: 'ENOENT' });
+      },
+      exists: () => firebase,
+    });
+
+  it('sends a tester stack to Expo and hands the build the project id and the Firebase file', () => {
+    const real = keys({ [`${home}/.soirely/qa-lan-push.env`]: file });
+    const config = qaConfig(2, undefined, { realPush: real });
+    expect(config.overrides.EXPO_PUSH_API_BASE).toBe('https://exp.host');
+    expect(config.overrides.EXPO_ACCESS_TOKEN).toBe('secret-token');
+    expect(config.app.EAS_PROJECT_ID).toBe('proj-1');
+    expect(config.nativeApp.GOOGLE_SERVICES_JSON).toBe(
+      `${home}/.config/soirely/google-services.json`,
+    );
+    expect(config.realPush).toBe(true);
+  });
+
+  it('leaves a stack on Smocker without the opt-in', () => {
+    const config = qaConfig(2);
+    expect(config.overrides).not.toHaveProperty('EXPO_ACCESS_TOKEN');
+    expect(config.overrides).not.toHaveProperty('EXPO_PUSH_API_BASE');
+    expect(config.nativeApp).not.toHaveProperty('GOOGLE_SERVICES_JSON');
+    expect(config.app).not.toHaveProperty('EAS_PROJECT_ID');
+    expect(config.realPush).toBe(false);
+  });
+
+  it('refuses with no push file, no project id, or no Firebase file, and names which', () => {
+    expect(() => keys({})).toThrow(/push file \/home\/t\/\.soirely\/qa-lan-push\.env/);
+    expect(() =>
+      keys({ [`${home}/.soirely/qa-lan-push.env`]: 'EXPO_PUSH_API_BASE=https://exp.host' }),
+    ).toThrow(/EAS_PROJECT_ID in/);
+    expect(() => keys({ [`${home}/.soirely/qa-lan-push.env`]: file }, false)).toThrow(
+      /Firebase file \/home\/t\/\.config\/soirely\/google-services\.json/,
+    );
+  });
+
+  it('never prints a key in a refusal', () => {
+    expect.assertions(2);
+    const refuse = () =>
+      keys({ [`${home}/.soirely/qa-lan-push.env`]: 'EXPO_ACCESS_TOKEN=secret-token' });
+    expect(refuse).toThrow();
+    expect(() => refuse()).not.toThrow(/secret-token/);
+  });
+
+  it('keeps a real-push build apart from one without the Firebase file', () => {
+    const sha = 'c8646738ce1413ea1e718dce85ff4973f0f9b22c';
+    expect(releaseApk('/qa', sha, true)).toBe('/qa/.qa/release/soirely-c8646738ce14-push.apk');
+    expect(staleBuilds(['soirely-c8646738ce14-push.apk'], releaseApk('/qa', sha))).toEqual([
+      'soirely-c8646738ce14-push.apk',
+    ]);
+  });
+
+  it('takes the marker only from the checkout that asked for it', () => {
+    const read = (path) => {
+      if (path.endsWith(REAL_PUSH_FILE)) return 'real push';
+      if (path.endsWith('qa-lan-push.env')) return file;
+      throw Object.assign(new Error('no'), { code: 'ENOENT' });
+    };
+    expect(configFor(2, '/qa2', read, { realPush: null }).realPush).toBe(false);
+    expect(firebaseFile({ SOIRELY_GOOGLE_SERVICES_JSON: '/x.json' }, home)).toBe('/x.json');
+  });
+
+  describe('a checkout whose marker is read by status and release', () => {
+    const withMarker = (marker) => (path) => {
+      if (path.endsWith(REAL_PUSH_FILE)) {
+        if (marker) return 'real push';
+      } else if (path.endsWith('qa-lan-push.env')) return file;
+      throw Object.assign(new Error('no'), { code: 'ENOENT' });
+    };
+
+    it('is real push when the marker and the keys are there', () => {
+      vi.stubEnv('SOIRELY_GOOGLE_SERVICES_JSON', process.execPath);
+      try {
+        expect(configFor(2, '/qa2', withMarker(true)).realPush).toBe(true);
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
+
+    it('is plain without the marker', () => {
+      expect(configFor(2, '/qa2', withMarker(false)).realPush).toBe(false);
+    });
+
+    it('refuses, never falls back, when the marker is there and a key is gone', () => {
+      vi.stubEnv('SOIRELY_GOOGLE_SERVICES_JSON', '/nowhere/google-services.json');
+      try {
+        expect(() => configFor(2, '/qa2', withMarker(true))).toThrow(/Firebase file/);
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
+
+    it('words that refusal for a stack on real push, naming the way back', () => {
+      vi.stubEnv('SOIRELY_GOOGLE_SERVICES_JSON', '/nowhere/google-services.json');
+      try {
+        expect(() => configFor(2, '/qa2', withMarker(true))).toThrow(
+          /on real push for this checkout.*checkout <target>/s,
+        );
+        expect(() => configFor(2, '/qa2', withMarker(true))).not.toThrow(/Nothing was checked out/);
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
+
+    it('lets a plain checkout start, back to the mock, with a key gone', () => {
+      vi.stubEnv('SOIRELY_GOOGLE_SERVICES_JSON', '/nowhere/google-services.json');
+      try {
+        expect(() =>
+          configFor(2, '/qa2', withMarker(true), startupOptions('checkout')),
+        ).not.toThrow();
+        expect(configFor(2, '/qa2', withMarker(true), startupOptions('checkout')).realPush).toBe(
+          false,
+        );
+        expect(() => configFor(2, '/qa2', withMarker(true), startupOptions('status'))).toThrow();
+        expect(() => configFor(2, '/qa2', withMarker(true), startupOptions('release'))).toThrow();
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
   });
 });
 

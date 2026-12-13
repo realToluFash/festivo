@@ -172,8 +172,22 @@
   margin-top: var(--spaceSm);
 }
 
+.lay-head {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+
+.lay-head h2 {
+  flex: none;
+}
+
+.lay-head :where(h2, button, span) {
+  overflow-wrap: normal;
+}
+
 .lay-head-acts {
   display: flex;
+  flex: 1 1 auto;
   flex-wrap: wrap;
   justify-content: flex-end;
   column-gap: var(--spaceLg);

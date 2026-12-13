@@ -35,6 +35,8 @@
     "assistant.too_many_resources": "At most {most, number, ::group-auto} resources may be named; this request names {count, number, ::group-auto}.",
     "assistant.resource_context_removed": "The assistant reads what it needs itself. Remove \"resourceContext\" and name what is on the screen in \"resources\".",
     "assistant.tools_removed": "The server chooses the assistant’s tools. Remove \"tools\" from the request.",
+    "assistant.looked_at.budget": "the budget",
+    "assistant.looked_at.budget_history": "{count, plural, =0 {no past budgets} one {{count, number, ::group-auto} past budget} other {{count, number, ::group-auto} past budgets}}",
     "assistant.looked_at.budget_totals": "the budget’s totals",
     "assistant.looked_at.enquiry": "the enquiry and its notes",
     "assistant.looked_at.event": "the event’s details",

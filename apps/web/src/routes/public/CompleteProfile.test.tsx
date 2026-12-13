@@ -197,8 +197,10 @@ describe('a few details', () => {
     const country = screen.getByLabelText<HTMLSelectElement>('Country');
     const line = document.getElementById('country-error');
     expect(country.value).toBe('VE');
-    expect(line?.textContent).toBe('✕Soirely isn’t available in this country.');
+    expect(line?.textContent).toBe('Soirely isn’t available in this country.');
+    expect(line?.querySelector('svg')).not.toBeNull();
     expect(line?.getAttribute('role')).toBeNull();
+    expect(country.closest('.field')?.className).toBe('field field-wrong');
     expect(country.getAttribute('aria-describedby')).toBe('country-error');
     expect(country.getAttribute('aria-invalid')).toBe('true');
 
@@ -219,10 +221,11 @@ describe('a few details', () => {
 
     expect(document.getElementById('country-error')).toBeNull();
     fireEvent.change(screen.getByLabelText('Country'), { target: { value: 'CU' } });
-    expect(screen.getByRole('alert').textContent).toBe('✕Soirely isn’t available in this country.');
+    expect(screen.getByRole('alert').textContent).toBe('Soirely isn’t available in this country.');
 
     fireEvent.change(screen.getByLabelText('Country'), { target: { value: 'NG' } });
     expect(document.getElementById('country-error')).toBeNull();
+    expect(screen.getByLabelText('Country').closest('.field')?.className).toBe('field');
   });
 
   it('does not ask an invited account for an organisation', () => {

@@ -178,7 +178,7 @@ export function browserHostOf(text) {
 export function qaConfig(
   tester = 1,
   address = undefined,
-  { browserHost = null, push = null } = {},
+  { browserHost = null, push = null, realPush = null } = {},
 ) {
   const lan = tester === LAN;
   if (!lan && !TESTERS.includes(tester)) {
@@ -204,10 +204,15 @@ export function qaConfig(
     if (push.EXPO_ACCESS_TOKEN) overrides.EXPO_ACCESS_TOKEN = push.EXPO_ACCESS_TOKEN;
     if (push.EAS_PROJECT_ID) app.EAS_PROJECT_ID = push.EAS_PROJECT_ID;
   }
+  if (realPush && !lan) {
+    overrides.EXPO_PUSH_API_BASE = realPush.push.EXPO_PUSH_API_BASE ?? 'https://exp.host';
+    if (realPush.push.EXPO_ACCESS_TOKEN)
+      overrides.EXPO_ACCESS_TOKEN = realPush.push.EXPO_ACCESS_TOKEN;
+    app.EAS_PROJECT_ID = realPush.push.EAS_PROJECT_ID;
+  }
   if (lan) overrides.COMPOSE_FILE = `compose.yaml:${LAN_PROXY_COMPOSE}`;
-  // QA runs the crontab production runs, so nothing scheduled waits on a hand-run (sc-135112).
-  overrides.COMPOSE_PROFILES = 'scheduler';
-  // Ten jobs start each minute, and stacks on one machine must not start theirs together.
+  // No scheduler profile: `qa-env scheduler on` starts it for a story that needs a timed job.
+  // Its jobs start every minute, and stacks on one machine must not start theirs together.
   overrides.SCHEDULER_DELAY_SECONDS = String((slot - 1) * 6);
   // Two test owners signing in with Google must be two accounts, not the sandbox's one user.
   overrides.OIDC_CONFIG = 'interactive.json';
@@ -236,7 +241,13 @@ export function qaConfig(
   return {
     tester,
     simulated: !lan,
-    nativeApp: lan ? {} : { EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: TESTING_GOOGLE_WEB_CLIENT_ID },
+    nativeApp: lan
+      ? {}
+      : {
+          EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: TESTING_GOOGLE_WEB_CLIENT_ID,
+          ...(realPush ? { GOOGLE_SERVICES_JSON: realPush.firebaseFile } : {}),
+        },
+    realPush: Boolean(realPush),
     project,
     ports,
     urls,
@@ -690,13 +701,18 @@ export function agentsFile(env = process.env, home = homedir()) {
 const WINDOWS_SDK = '%LOCALAPPDATA%\\Android\\Sdk';
 
 // `emulatorHost` (docs/agents/machines.md): a Windows computer, over ssh. Unset, it runs here.
-export function emulatorHostOf(agents, tester) {
-  const value = agents?.roles?.[testerRole(tester)]?.emulatorHost;
-  if (value === undefined || value === null) return null;
+// With `borrow`, the host is the one of that role instead, for a window and without a change to the file.
+export function emulatorHostOf(agents, tester, borrow = null) {
+  const role = borrow ?? testerRole(tester);
+  const value = agents?.roles?.[role]?.emulatorHost;
+  if (value === undefined || value === null) {
+    if (borrow) throw new Error(`${borrow} has no emulatorHost in agents.json to borrow`);
+    return null;
+  }
   const entry = typeof value === 'string' ? { ssh: value } : value;
   if (typeof entry !== 'object' || typeof entry.ssh !== 'string' || !entry.ssh.trim()) {
     throw new Error(
-      `emulatorHost of ${testerRole(tester)} in agents.json is not an ssh destination such as "me@laptop"`,
+      `emulatorHost of ${role} in agents.json is not an ssh destination such as "me@laptop"`,
     );
   }
   return {
@@ -705,6 +721,14 @@ export function emulatorHostOf(agents, tester) {
     sdk: entry.sdk ?? WINDOWS_SDK,
     gpu: entry.gpu ?? 'host',
   };
+}
+
+export const BORROW_FILE = '.qa/emulator-borrow';
+
+export function lenderTester(role) {
+  const match = /^qa(\d*)$/.exec(role ?? '');
+  if (!match) throw new Error(`--borrow takes a tester role such as qa4, not ${role}`);
+  return match[1] ? Number(match[1]) : 1;
 }
 
 // ConnectTimeout covers the handshake too, and a host on Wi-Fi can take over 10 s for it.
@@ -806,12 +830,13 @@ export function androidPackage(appConfig) {
   return id;
 }
 
-export function releaseApk(root, sha) {
-  return join(root, '.qa/release', `soirely-${sha.slice(0, 12)}.apk`);
+// A build that carries the Firebase file is kept apart, so a build without it is never reused for real push.
+export function releaseApk(root, sha, realPush = false) {
+  return join(root, '.qa/release', `soirely-${sha.slice(0, 12)}${realPush ? '-push' : ''}.apk`);
 }
 
-export function releaseBuildLog(root, sha) {
-  return join(root, '.qa/release', `build-${sha.slice(0, 12)}.log`);
+export function releaseBuildLog(root, sha, realPush = false) {
+  return join(root, '.qa/release', `build-${sha.slice(0, 12)}${realPush ? '-push' : ''}.log`);
 }
 
 export function releaseBuildUnit(project, sha) {
@@ -820,7 +845,7 @@ export function releaseBuildUnit(project, sha) {
 
 // A unit starts with the user manager's environment, not the caller's.
 const BUILD_ENV =
-  /^(PATH|HOME|LANG|NODE_OPTIONS|EAS_PROJECT_ID|(ANDROID|JAVA|GRADLE|SOIRELY|EXPO_PUBLIC)_\w+)$/;
+  /^(PATH|HOME|LANG|NODE_OPTIONS|EAS_PROJECT_ID|GOOGLE_SERVICES_JSON|(ANDROID|JAVA|GRADLE|SOIRELY|EXPO_PUBLIC)_\w+)$/;
 
 export function releaseUnitArgs({ unit, log, root, sha, env, node, script, tester }) {
   return [
@@ -980,7 +1005,7 @@ export function staleBuilds(names, build) {
   const kind = extname(build);
   return names.filter(
     (name) =>
-      /^soirely-[0-9a-f]{12}\.(apk|app)$/.test(name) &&
+      /^soirely-[0-9a-f]{12}(-push)?\.(apk|app)$/.test(name) &&
       extname(name) === kind &&
       name !== basename(build),
   );
@@ -1446,6 +1471,7 @@ export function composeServices(cwd) {
 
 // An older commit's compose.yaml may not name the worker, and compose leaves its container
 // running, connected to the database the checkout drops.
+export const SCHEDULER_OFF = ['compose', '--profile', 'scheduler', 'rm', '-sf', 'scheduler'];
 export const REBUILD = ['compose', 'up', '-d', '--build', '--remove-orphans'];
 
 export function testerOf(worktree) {
@@ -1511,13 +1537,72 @@ export function savedLanPush(file = lanPushFile(), read = readFileSync) {
   }
 }
 
-export function configFor(tester, root = null, read = readFileSync) {
+// Real push for one checkout (sc-147507): the marker is written by a `checkout --real-push` and
+// removed by the next checkout. It holds no key; the keys are read from their files each time.
+export const REAL_PUSH_FILE = '.qa/real-push';
+
+export function firebaseFile(env = process.env, home = homedir()) {
+  return env.SOIRELY_GOOGLE_SERVICES_JSON ?? join(home, '.config/soirely/google-services.json');
+}
+
+// Names what is missing, so the tester knows what to put on this machine; never a key's value.
+export function realPushMissing({ pushFile, push, firebase, hasFirebase }) {
+  const missing = [];
+  if (!push) missing.push(`the push file ${pushFile}`);
+  else if (!push.EAS_PROJECT_ID) missing.push(`EAS_PROJECT_ID in ${pushFile}`);
+  if (!hasFirebase) missing.push(`the Firebase file ${firebase}`);
+  return missing;
+}
+
+export function realPushKeys({
+  env = process.env,
+  home = homedir(),
+  read = readFileSync,
+  exists = existsSync,
+  asked = true,
+} = {}) {
+  const pushFile = lanPushFile(env, home);
+  const firebase = firebaseFile(env, home);
+  const push = savedLanPush(pushFile, read);
+  const missing = realPushMissing({ pushFile, push, firebase, hasFirebase: exists(firebase) });
+  if (missing.length && !asked) {
+    throw new Error(
+      `This stack is on real push for this checkout, and it lacks ${missing.join(', and ')}. ` +
+        'Run `checkout <target>` without --real-push to go back to the mock.',
+    );
+  }
+  if (missing.length) {
+    throw new Error(
+      `--real-push needs ${missing.join(', and ')}, which this machine lacks. ` +
+        'Nothing was checked out, and the stack is as it was.',
+    );
+  }
+  return { push, firebaseFile: firebase };
+}
+
+// A plain checkout is how a stack leaves real push, so it must start without the keys.
+export function startupOptions(command) {
+  return command === 'checkout' ? { realPush: null } : {};
+}
+
+export function configFor(tester, root = null, read = readFileSync, { realPush } = {}) {
   const plain = qaConfig(tester);
   if (!plain.simulated) {
     return qaConfig(tester, undefined, { push: savedLanPush(lanPushFile(), read) });
   }
-  const browserHost = savedBrowserHost(root ?? qaWorktree(plain.project), read);
-  return browserHost ? qaConfig(tester, undefined, { browserHost }) : plain;
+  const worktree = root ?? qaWorktree(plain.project);
+  const browserHost = savedBrowserHost(worktree, read);
+  let keys = realPush ?? null;
+  if (realPush === undefined) {
+    let marked = true;
+    try {
+      read(join(worktree, REAL_PUSH_FILE), 'utf8');
+    } catch {
+      marked = false;
+    }
+    keys = marked ? realPushKeys({ read, asked: false }) : null;
+  }
+  return browserHost || keys ? qaConfig(tester, undefined, { browserHost, realPush: keys }) : plain;
 }
 
 function browserHost([asked]) {
@@ -1554,16 +1639,28 @@ function step(label) {
   process.stdout.write(`\n▸ ${label}\n`);
 }
 
-function run(command, args, { cwd, env, optional = false } = {}) {
+function run(command, args, { cwd, env, optional = false, timeout, name } = {}) {
   const result = spawnSync(command, args, {
     cwd,
     stdio: 'inherit',
     env: { ...process.env, ...env },
+    timeout,
   });
-  if (result.status !== 0 && !optional) {
-    throw new Error(`${command} ${args.join(' ')} exited ${result.status}`);
-  }
+  const failure = stepFailure(result, { command, args, optional, timeout, name });
+  if (failure) throw failure;
   return result.status === 0;
+}
+
+// Killing the docker client leaves the command it exec'd running in the container.
+export function stepFailure(result, { command, args, optional = false, timeout, name }) {
+  if (optional) return null;
+  if (result.error?.code === 'ETIMEDOUT') {
+    return new Error(
+      `${name ?? `${command} ${args.join(' ')}`} ran past ${timeout / 1000} s; it may still be running in the container, so wait for it to end before rerunning`,
+    );
+  }
+  if (result.status !== 0) return new Error(`${command} ${args.join(' ')} exited ${result.status}`);
+  return null;
 }
 
 function capture(command, args, options = {}) {
@@ -1848,6 +1945,10 @@ function raiseAvdRam(dir, avd) {
 function checkout(args) {
   const root = qaWorktree();
   const keepData = args.includes('--keep-data');
+  // Before anything is touched: a tester who asked for real push never lands on the mock.
+  const realPush = args.includes('--real-push') ? realPushKeys() : null;
+  if (realPush && !CONFIG.simulated) throw new Error('the lan stack has real push already');
+  if (CONFIG.simulated) CONFIG = configFor(CONFIG.tester, root, readFileSync, { realPush });
   const target = parseTarget(args.find((a) => !a.startsWith('--')));
 
   if (!existsSync(join(root, '.git'))) {
@@ -1909,6 +2010,16 @@ function checkout(args) {
   );
   assertQaStack(root);
   console.log(`  .env for compose project ${CONFIG.project}`);
+  if (CONFIG.simulated) {
+    const marker = join(root, REAL_PUSH_FILE);
+    if (realPush) {
+      mkdirSync(dirname(marker), { recursive: true });
+      writeFileSync(marker, 'real push, for this checkout\n');
+      console.log('  push through Expo, for this checkout only');
+    } else {
+      rmSync(marker, { force: true });
+    }
+  }
   if (!CONFIG.simulated) writeLanProxy(root);
 
   const statePath = join(root, '.qa/state.json');
@@ -1932,6 +2043,8 @@ function checkout(args) {
   writeFileSync(statePath, JSON.stringify({ npmLock, composerLock, head, label }, null, 2));
 
   step('The stack, rebuilt from this commit');
+  // A scheduler left up by an earlier story stays up through a rebuild; each story turns it on itself.
+  run('docker', SCHEDULER_OFF, { cwd: root });
   run('docker', REBUILD, { cwd: root });
   run(
     'docker',
@@ -1948,7 +2061,7 @@ function checkout(args) {
   const services = composeServices(root);
   const afterMigrations = servicesAfterMigrations(services);
   for (const args of databaseCommands(console_, afterMigrations, keepData, 'redis' in services)) {
-    run('docker', args, { cwd: root });
+    run('docker', args, { cwd: root, timeout: DATABASE_STEP_MS, name: databaseStepName(args) });
   }
   sellPlansSelfServe(root, console_);
 
@@ -1990,6 +2103,15 @@ export function dependencySteps(npmUnchanged, composerUnchanged) {
   ];
 }
 
+// A step that overruns fails by name; the checkout is recovered by running it again (sc-119717).
+export const DATABASE_STEP_MS = 300_000;
+
+export function databaseStepName(args) {
+  const command = args.find((arg) => /^doctrine:/.test(arg));
+  if (command) return `${command}${args.includes('--env=test') ? ' (test)' : ''}`;
+  return `docker ${args.slice(0, 2).join(' ')}`;
+}
+
 // With no names, compose stop and up act on the whole stack, so an old commit with no
 // worker skips both. Redis is emptied with the database: a cached row, such as the catalogue
 // versions, names ids the new database no longer has, and the API answers 500 (sc-46032).
@@ -2006,6 +2128,8 @@ export function databaseCommands(console_, afterMigrations, keepData, redis = fa
           [...console_, 'doctrine:database:create'],
           ...(redis ? [['compose', 'exec', '-T', 'redis', 'redis-cli', 'FLUSHALL']] : []),
         ]),
+    // A checkout stopped after the drop leaves no database; a rerun keeping the data makes one.
+    ...(keepData ? [[...console_, 'doctrine:database:create', '--if-not-exists']] : []),
     [...console_, 'doctrine:migrations:migrate', '-n', '--allow-no-migration'],
     // Recreated, so a health check failed while waiting for the schema does not end --wait at once.
     ...(waiting ? [['compose', 'up', '-d', '--wait', '--force-recreate', ...afterMigrations]] : []),
@@ -2043,12 +2167,12 @@ QA environment, tester ${CONFIG.tester} — ${root}
   Mailpit      ${CONFIG.urls.mailpit}
   Smocker      ${CONFIG.urls.smocker}
   Postgres     docker compose exec postgres psql -U soirely -d soirely   (from the worktree)`);
+  const stackEnv = existsSync(join(root, '.env')) ? readFileSync(join(root, '.env'), 'utf8') : '';
+  const pushBase = stackEnv.match(/^EXPO_PUSH_API_BASE=(.+)$/m)?.[1].trim();
+  console.log(
+    `  Push         ${pushBase && !pushBase.includes('smocker') ? pushBase : 'the mock, Smocker'}`,
+  );
   if (!CONFIG.simulated) {
-    const stackEnv = existsSync(join(root, '.env')) ? readFileSync(join(root, '.env'), 'utf8') : '';
-    const pushBase = stackEnv.match(/^EXPO_PUSH_API_BASE=(.+)$/m)?.[1].trim();
-    console.log(
-      `  Push         ${pushBase && !pushBase.includes('smocker') ? pushBase : 'the mock, Smocker'}`,
-    );
     console.log(
       `  CA           ${ca}   (each phone and Mac trusts it once: qa-tester skill, A plan for a person)`,
     );
@@ -2765,14 +2889,44 @@ async function serveBundler(root, npx, env, port, suffix) {
 const LAUNCH_RECORDING = '/sdcard/soirely-launch.mp4';
 
 let REMOTE;
+let BORROW = null;
+function savedBorrow() {
+  const file = join(qaWorktree(), BORROW_FILE);
+  return existsSync(file) ? readFileSync(file, 'utf8').trim() || null : null;
+}
+
+function borrowedRole() {
+  return BORROW ?? savedBorrow();
+}
+
 function remoteHost() {
   if (REMOTE === undefined) {
     const file = agentsFile();
+    const borrow = borrowedRole();
+    if (borrow) lenderTester(borrow);
     REMOTE = existsSync(file)
-      ? emulatorHostOf(JSON.parse(readFileSync(file, 'utf8')), CONFIG.tester)
+      ? emulatorHostOf(JSON.parse(readFileSync(file, 'utf8')), CONFIG.tester, borrow)
       : null;
+    if (!REMOTE && borrow)
+      throw new Error(`${borrow} has no emulatorHost in agents.json to borrow`);
   }
   return REMOTE;
+}
+
+// The lender's own emulators keep their ports on that host, so a borrower waits until they are stopped.
+export function assertLenderIdle(host, role, ask = onHost, tester = CONFIG.tester) {
+  const lender = lenderTester(role);
+  if (lender === tester) return;
+  const answer = ask(host, remoteEmulatorScript(qaConfig(lender).emulatorPort));
+  const count = Number(answer.stdout?.trim());
+  if (answer.status !== 0 || !Number.isFinite(count)) {
+    throw new Error(`${host.name} could not be asked whether ${role} has emulators running on it`);
+  }
+  if (count > 0) {
+    throw new Error(
+      `${role} has ${count} emulator process(es) running on ${host.name}: ask them to stop them (\`android --stop\`), then borrow it`,
+    );
+  }
 }
 
 function onHost(host, command, { input, timeout = 60000 } = {}) {
@@ -2960,6 +3114,13 @@ async function bootEmulator(tools, name) {
   if (host) {
     if (!usesSystemd()) throw new Error('an emulator on another computer needs systemd here');
     reachHost(host);
+    const borrowed = borrowedRole();
+    if (borrowed) {
+      assertLenderIdle(host, borrowed);
+      if (!BORROW) {
+        console.log(`  borrowing ${borrowed}'s host, \`android --stop\` ends it`);
+      }
+    }
     capture('systemctl', ['--user', 'stop', unit]);
     remoteEmulators(host, true);
     const since = Math.floor(Date.now() / 1000);
@@ -3028,6 +3189,10 @@ async function bootEmulator(tools, name) {
         : null,
   });
   console.log(`  ${name}: booted on ${emulatorSerial()}`);
+  if (host && BORROW) {
+    mkdirSync(join(qaWorktree(), '.qa'), { recursive: true });
+    writeFileSync(join(qaWorktree(), BORROW_FILE), `${BORROW}\n`);
+  }
 }
 
 export function emulatorJournalArgs(unit, since) {
@@ -3394,6 +3559,7 @@ async function android(args) {
   }
   if (args.includes('--stop')) {
     await stopEmulator(tools);
+    rmSync(join(qaWorktree(), BORROW_FILE), { force: true });
     console.log(`Stopped the emulator on ${emulatorSerial()}${host ? `, on ${host.name}` : ''}.`);
     return;
   }
@@ -3635,7 +3801,7 @@ function unitRunning(unit) {
 // Its own unit, so the worker run that started it can end without ending the build.
 function startReleaseUnit(tools, root, sha) {
   const unit = releaseBuildUnit(CONFIG.project, sha);
-  const log = releaseBuildLog(root, sha);
+  const log = releaseBuildLog(root, sha, CONFIG.realPush);
   mkdirSync(dirname(log), { recursive: true });
   writeFileSync(log, '');
   run(
@@ -3654,7 +3820,7 @@ function startReleaseUnit(tools, root, sha) {
 }
 
 async function releaseBuildInUnit([sha, root]) {
-  buildRelease(androidTools(), root, releaseApk(root, sha), { inUnit: true });
+  buildRelease(androidTools(), root, releaseApk(root, sha, CONFIG.realPush), { inUnit: true });
 }
 
 async function buildReleaseApk(tools, root, sha, apk, rebuild) {
@@ -3663,7 +3829,7 @@ async function buildReleaseApk(tools, root, sha, apk, rebuild) {
     return;
   }
   const unit = releaseBuildUnit(CONFIG.project, sha);
-  const log = releaseBuildLog(root, sha);
+  const log = releaseBuildLog(root, sha, CONFIG.realPush);
   const decision = releaseDecision({
     apk: existsSync(apk),
     rebuild,
@@ -3812,7 +3978,7 @@ async function releaseAndroid(args) {
   const { open } = emulatorFor(args);
   const offline = args.includes('--offline');
 
-  const apk = releaseApk(root, sha);
+  const apk = releaseApk(root, sha, CONFIG.realPush);
   startAppServices(root);
   if (!usesSystemd() && existsSync(apk) && !args.includes('--rebuild')) {
     console.log(`  already built: ${apk}`);
@@ -6478,7 +6644,6 @@ export function paddleEvent(
   const ends = new Date(now);
   if (interval === 'year') ends.setUTCFullYear(ends.getUTCFullYear() + 1);
   else ends.setUTCMonth(ends.getUTCMonth() + 1);
-  const at = (date) => date.toISOString().replace(/\.\d{3}Z$/, 'Z');
   const customData = { organisation_id: organisationId, plan };
   const canceled = event === 'subscription.canceled';
   const data = event.startsWith('subscription.')
@@ -6489,9 +6654,11 @@ export function paddleEvent(
         currency_code: currency,
         custom_data: customData,
         billing_cycle: { interval, frequency: 1 },
-        current_billing_period: canceled ? null : { starts_at: at(now), ends_at: at(ends) },
+        current_billing_period: canceled
+          ? null
+          : { starts_at: paddleTime(now), ends_at: paddleTime(ends) },
         scheduled_change: null,
-        canceled_at: canceled ? at(now) : null,
+        canceled_at: canceled ? paddleTime(now) : null,
       }
     : {
         id: `txn_qa_${randomBytes(8).toString('hex')}`,
@@ -6502,9 +6669,9 @@ export function paddleEvent(
         currency_code: currency,
         custom_data: customData,
         invoice_number: `QA-${now.getTime()}`,
-        billed_at: at(now),
-        updated_at: at(now),
-        billing_period: { starts_at: at(now), ends_at: at(ends) },
+        billed_at: paddleTime(now),
+        updated_at: paddleTime(now),
+        billing_period: { starts_at: paddleTime(now), ends_at: paddleTime(ends) },
         items: [
           {
             price: {
@@ -6531,7 +6698,18 @@ export function paddleEvent(
           },
         ],
       };
-  return { event_id: eventId, event_type: event, occurred_at: at(now), data };
+  return paddleEnvelope(event, data, now, eventId);
+}
+
+const paddleTime = (date) => date.toISOString().replace(/\.\d{3}Z$/, 'Z');
+
+function paddleEnvelope(
+  eventType,
+  data,
+  now,
+  eventId = `evt_qa_${randomBytes(12).toString('hex')}`,
+) {
+  return { event_id: eventId, event_type: eventType, occurred_at: paddleTime(now), data };
 }
 
 function organisationIdOf(root, asked) {
@@ -6616,6 +6794,124 @@ async function paddle(args) {
   console.log(
     `${payload.event_type} ${payload.event_id} taken: ${asked.plan} ${asked.interval}, ${priced.amount} ${priced.currency}, subscription ${paddleSubscriptionId(organisationId, asked.declined)}`,
   );
+}
+
+// The stub of Paddle.js a QA stack's web loads instead of Paddle's CDN (sc-135113). Paying in it
+// posts the signed transaction.completed to the API, as Paddle would, so the credits arrive the
+// way they do for real. No Paddle token is involved: the client token is a made-up one.
+export const PADDLE_STUB_TOKEN = 'test_qa_stub';
+
+export function paddleStubPort(ports) {
+  return ports.AGENT_GATEWAY_PORT + 2;
+}
+
+export function paddleStubScript(origin) {
+  return `(() => {
+  let callback = () => {};
+  window.Paddle = {
+    Environment: { set() {} },
+    Initialize(options) { callback = options.eventCallback ?? callback; },
+    Checkout: {
+      async open({ transactionId }) {
+        const event = (name) => callback({ name });
+        const answer = await fetch(${JSON.stringify(origin)} + '/complete', {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain' },
+          body: transactionId,
+        });
+        if (answer.ok) event('checkout.completed');
+        else console.error('QA Paddle stub:', await answer.text());
+        event('checkout.closed');
+      },
+    },
+  };
+})();
+`;
+}
+
+export function packTransactionEvent(transactionId, organisationId, credits, now = new Date()) {
+  return paddleEnvelope(
+    'transaction.completed',
+    {
+      id: transactionId,
+      status: 'completed',
+      custom_data: { organisation_id: organisationId, credits },
+    },
+    now,
+  );
+}
+
+async function paddleStub() {
+  if (!CONFIG.simulated) {
+    throw new Error(
+      'paddle-stub is not for the lan stack: the web is served over https and the stub is http on this machine, which a phone or another laptop cannot reach. Use a numbered QA stack.',
+    );
+  }
+  const root = qaWorktree();
+  const port = paddleStubPort(CONFIG.ports);
+  const origin = `http://127.0.0.1:${port}`;
+  const secret = capture(
+    'docker',
+    ['compose', 'exec', '-T', 'api', 'printenv', 'PADDLE_WEBHOOK_SECRET'],
+    { cwd: root },
+  );
+  if (!secret) throw new Error('the api container has no PADDLE_WEBHOOK_SECRET');
+  const cors = {
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Headers': 'Content-Type',
+    'Access-Control-Allow-Methods': 'POST, GET',
+  };
+  const server = createServer(async (request, response) => {
+    const send = (status, type, text) => {
+      response.writeHead(status, { ...cors, 'Content-Type': type });
+      response.end(text);
+    };
+    try {
+      const path = new URL(request.url, origin).pathname;
+      if (request.method === 'OPTIONS') return send(204, 'text/plain', '');
+      if (request.method === 'GET' && path === '/paddle.js') {
+        return send(200, 'text/javascript', paddleStubScript(origin));
+      }
+      if (request.method === 'POST' && path === '/complete') {
+        let body = '';
+        for await (const chunk of request) body += chunk;
+        const id = body.trim();
+        if (!/^[\w-]{1,64}$/.test(id)) return send(400, 'text/plain', 'not a transaction id');
+        const rows = stackSql(
+          root,
+          `SELECT organisation_id || ' ' || credits FROM credit_pack_purchases WHERE transaction_ref = '${id}'`,
+        );
+        if (!rows) return send(404, 'text/plain', `no credit pack purchase ${id} on this stack`);
+        const [organisationId, credits] = rows.split(' ');
+        const payload = JSON.stringify(packTransactionEvent(id, organisationId, Number(credits)));
+        const taken = await fetch(`${CONFIG.urls.api}/api/webhooks/paddle`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Paddle-Signature': paddleSignature(secret, payload, Math.floor(Date.now() / 1000)),
+          },
+          body: payload,
+        });
+        console.log(`${id}: ${credits} credits, the API answered ${taken.status}`);
+        return taken.ok
+          ? send(200, 'text/plain', 'paid')
+          : send(502, 'text/plain', `API ${taken.status}`);
+      }
+      return send(404, 'text/plain', 'not found');
+    } catch (error) {
+      return send(500, 'text/plain', error instanceof Error ? error.message : String(error));
+    }
+  });
+  await new Promise((done, fail) => server.once('error', fail).listen(port, '127.0.0.1', done));
+  step('The web, on the stub');
+  run('docker', ['compose', 'up', '-d', 'web'], {
+    cwd: root,
+    env: { PADDLE_CLIENT_TOKEN: PADDLE_STUB_TOKEN, PADDLE_SCRIPT_URL: `${origin}/paddle.js` },
+  });
+  console.log(
+    `\nAdd credits on ${CONFIG.urls.web} now pays in the stub (${origin}). Ctrl-C ends it; \`docker compose up -d web\` puts the web back without it.`,
+  );
+  await new Promise(() => {});
 }
 
 export const GOOGLE_ACCOUNT_VARIABLES = [
@@ -6807,7 +7103,23 @@ function googleLeaks() {
   if (found.length) process.exitCode = 1;
 }
 
+// The crontab's jobs, on this stack, for a story that needs a timed job to run (sc-145329).
+function scheduler([state = 'status']) {
+  const root = qaWorktree();
+  const scheduler = ['--profile', 'scheduler'];
+  if (state === 'on') {
+    run('docker', ['compose', ...scheduler, 'up', '-d', 'scheduler'], { cwd: root });
+  } else if (state === 'off') {
+    run('docker', SCHEDULER_OFF, { cwd: root });
+  } else if (state === 'status') {
+    run('docker', ['compose', ...scheduler, 'ps', '-a', 'scheduler'], { cwd: root });
+  } else {
+    throw new Error(`scheduler ${state}: one of on, off, status`);
+  }
+}
+
 const COMMANDS = {
+  scheduler,
   setup,
   'browser-host': browserHost,
   checkout,
@@ -6832,6 +7144,7 @@ const COMMANDS = {
   'whatsapp-delivered': whatsappDelivered,
   chrome,
   paddle,
+  'paddle-stub': paddleStub,
   plans,
 };
 
@@ -6847,7 +7160,12 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     CONFIG = qaConfig(asked);
     argv.splice(flag, 2);
   }
-  CONFIG = configFor(CONFIG.tester);
+  const borrow = argv.indexOf('--borrow');
+  if (borrow !== -1) {
+    BORROW = argv[borrow + 1];
+    argv.splice(borrow, 2);
+  }
+  CONFIG = configFor(CONFIG.tester, null, readFileSync, startupOptions(argv[0]));
   // Node reads extra CAs only at start, so the lan harness reaches its https API as a child.
   const ca = join(lanCaDir(), 'ca.crt');
   if (!CONFIG.simulated && existsSync(ca) && process.env.NODE_EXTRA_CA_CERTS !== ca) {

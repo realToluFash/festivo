@@ -565,6 +565,59 @@ class Held(unittest.TestCase):
         self.assertIsNone(work.retester(back, now.timestamp()))
 
 
+class HeldBuilds(unittest.TestCase):
+    def held(self, stories, prs=(), moves=None, now=0, ios=True):
+        return work.held_items(stories, list(prs), moves, now, ios)
+
+    def test_a_dev1_story_in_progress_with_no_pr_is_held_for_dev(self):
+        items = self.held([story(state="In Progress", labels=["dev1"])])
+        self.assertEqual([(i["kind"], i["roles"], i["priority"]) for i in items],
+                         [("held", ["dev"], work.QUEUE - 1)])
+        self.assertEqual(items[0]["reason"],
+                         "sc-1 is In Progress under your claim with no pull request")
+
+    def test_an_open_pr_makes_none(self):
+        self.assertEqual(self.held([story(state="In Progress")], [pr(story_id=1)]), [])
+
+    def test_a_translation_story_makes_none(self):
+        self.assertEqual(self.held([story(state="In Progress", labels=["translation"])]), [])
+
+    def test_an_ops_story_is_held_for_ops(self):
+        items = self.held([story(state="In Progress", labels=["ops"])])
+        self.assertEqual([i["roles"] for i in items], [["ops"]])
+
+    def test_it_comes_back_the_next_day_and_not_the_same_day(self):
+        s = story(state="In Progress")
+        first, same = self.held([s], now=100), self.held([s], now=200)
+        later = self.held([s], now=100 + work.DAY)
+        self.assertEqual(first[0]["fingerprint"], same[0]["fingerprint"])
+        self.assertNotEqual(first[0]["fingerprint"], later[0]["fingerprint"])
+
+    def test_a_move_ends_it(self):
+        self.assertEqual(self.held([story(state="In Review")]), [])
+
+    def test_the_day_the_owner_moved_it_the_queue_item_wakes_the_builder_not_this(self):
+        s = story(state="In Progress", moved_at="2026-10-18T10:00:00Z")
+        moved = work.T.epoch(s["moved_at"])
+        self.assertEqual(self.held([s], now=moved + 60), [])
+        self.assertEqual(len(self.held([s], now=moved + work.DAY)), 1)
+
+    def test_the_day_the_builder_moved_it_itself_this_wakes_it(self):
+        s = story(state="In Progress", moved_at="2026-10-18T10:00:00Z")
+        moved = work.T.epoch(s["moved_at"])
+        self.assertEqual(len(self.held([s], moves={(1, "In Progress", s["moved_at"]): "dev"},
+                                       now=moved + 60)), 1)
+
+    def test_a_story_the_role_cannot_take_makes_none(self):
+        s = story(state="In Progress")
+        with mock.patch.object(roles, "can_take", return_value=False):
+            self.assertEqual(self.held([s]), [])
+
+    def test_a_merge_with_tasks_left_makes_no_second_item(self):
+        s = story(state="In Progress", labels=["dev2"], moved_at="t1")
+        self.assertEqual(self.held([s], moves={(1, work.HELD_AT_MERGE, "t1"): "dev2"}), [])
+
+
 class EveryWakeStillHappens(unittest.TestCase):
     """Each wake from before a role's own moves stopped waking it, with such a move on record."""
 
@@ -1501,6 +1554,27 @@ class HeldByBlockers(unittest.TestCase):
         for state in work.MERGED:
             stories = [self.held(blocks(7, 1)), self.blocker(state, done=state == "Done")]
             self.assertIn(1, self.offered(stories), state)
+
+    def test_stories_that_block_each_other_in_a_circle_wake_the_product_manager_once(self):
+        stories = [dict(story(3966, "Ready For Dev"), links=[blocks(3978, 3966)]),
+                   dict(story(3978, "Ready For Dev"), links=[blocks(3976, 3978)]),
+                   dict(story(3976, "Ready For Dev"), links=[blocks(3966, 3976)]),
+                   dict(story(4330, "Ready For Dev"), links=[blocks(3966, 4330)])]
+        self.assertEqual([[s["id"] for s in loop] for loop in work.blocking_loops(stories)],
+                         [[3966, 3976, 3978]])
+        found = [i for i in work.derive(stories, []) if i["kind"] == "loop"]
+        self.assertEqual([(i["roles"], i["story_id"], i["fingerprint"]) for i in found],
+                         [(["pm"], 3966, "pm:loop:3966-3976-3978")])
+        self.assertIn("sc-3966, sc-3976, sc-3978 block each other", found[0]["reason"])
+
+    def test_a_chain_or_a_loop_one_of_whose_stories_is_claimed_is_no_loop(self):
+        chain = [dict(story(1, "Ready For Dev"), links=[blocks(2, 1)]),
+                 dict(story(2, "Ready For Dev"), links=[blocks(3, 2)]),
+                 story(3, "Ready For Dev")]
+        self.assertEqual(work.blocking_loops(chain), [])
+        claimed = [dict(story(1, "Ready For Dev"), links=[blocks(2, 1)]),
+                   dict(story(2, "In Progress"), links=[blocks(1, 2)])]
+        self.assertEqual(work.blocking_loops(claimed), [])
 
     def test_an_archived_blocker_holds_nothing(self):
         stories = [self.held(blocks(7, 1)), self.blocker("To Do", archived=True, done=True)]

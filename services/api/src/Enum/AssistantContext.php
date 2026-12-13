@@ -16,6 +16,7 @@ enum AssistantContext: string
     case Seating = 'seating';
     case Messages = 'messages';
     case Schedule = 'schedule';
+    case Budget = 'budget';
     case EnquiryEvent = 'enquiry_event';
 
     public const string DIRECTORY = __DIR__ . '/AssistantContext';
@@ -45,7 +46,7 @@ enum AssistantContext: string
     public function saysWhatItCannotSee(): bool
     {
         return match ($this) {
-            self::Organiser, self::Seating, self::Messages, self::Schedule, self::EnquiryEvent => false,
+            self::Organiser, self::Seating, self::Messages, self::Schedule, self::Budget, self::EnquiryEvent => false,
             self::Overview => true,
         };
     }
@@ -75,6 +76,7 @@ enum AssistantContext: string
             self::Seating => ['soirely://events/{eventId}', 'soirely://events/{eventId}/seating-plan', 'soirely://events/{eventId}/seating-plan/without-seat'],
             self::Messages => ['soirely://events/{eventId}'],
             self::Schedule => ['soirely://events/{eventId}', 'soirely://events/{eventId}/schedule'],
+            self::Budget => ['soirely://events/{eventId}', 'soirely://events/{eventId}/budget', 'soirely://events/{eventId}/budget/history'],
             self::EnquiryEvent => ['soirely://enquiries/{enquiryId}'],
         };
     }
@@ -84,7 +86,7 @@ enum AssistantContext: string
     {
         return match ($this) {
             self::Organiser, self::Overview => true,
-            self::Seating, self::Messages, self::Schedule, self::EnquiryEvent => false,
+            self::Seating, self::Messages, self::Schedule, self::Budget, self::EnquiryEvent => false,
         };
     }
 
@@ -92,7 +94,7 @@ enum AssistantContext: string
     public function onlyDrafts(): bool
     {
         return match ($this) {
-            self::Organiser, self::Overview, self::Seating, self::Messages, self::Schedule => false,
+            self::Organiser, self::Overview, self::Seating, self::Messages, self::Schedule, self::Budget => false,
             self::EnquiryEvent => true,
         };
     }
@@ -115,6 +117,8 @@ enum AssistantContext: string
             self::Messages => ['primary' => ['claude-sonnet-5-5', Effort::Medium], 'fallback' => ['claude-opus-5-5', Effort::Low], 'timeoutSeconds' => 30],
             // sc-3987's table, "Decided, 21 Oct": Run of show.
             self::Schedule => ['primary' => ['claude-opus-5-5', Effort::Medium], 'fallback' => ['claude-sonnet-5-5', Effort::High], 'timeoutSeconds' => 60],
+            // sc-3987's table, its Decided 21 Oct (sc-108).
+            self::Budget => ['primary' => ['claude-sonnet-5-5', Effort::Medium], 'fallback' => ['claude-opus-5-5', Effort::Low], 'timeoutSeconds' => 30],
             // The organiser's row until sc-31233's evaluation report measures this one; two attempts fit the 30 seconds a draft may take.
             self::EnquiryEvent => ['primary' => ['claude-haiku-5-5', Effort::Medium], 'fallback' => ['claude-sonnet-5-5', Effort::Low], 'timeoutSeconds' => 15],
         };
@@ -134,6 +138,7 @@ enum AssistantContext: string
             self::Seating => 'assistant.seating',
             self::Messages => 'assistant.messages',
             self::Schedule => 'assistant.schedule',
+            self::Budget => 'assistant.budget',
             self::EnquiryEvent => 'assistant.enquiry_event',
         };
     }

@@ -24,6 +24,7 @@ use DateTimeImmutable;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use Psl\Iter;
 use Psl\Json;
 use Psl\Str;
 use Psl\Type;
@@ -183,6 +184,17 @@ final class AssistantMessagesTest extends ApiTestCase
 
         self::assertNotSame($drafts, $this->draftsLeft());
         self::assertSame($told, $this->toldSoFar());
+    }
+
+    #[Test]
+    public function theAppStillDraftsAMessageSinceOnlyBudgetsAreDraftedOnTheWeb(): void
+    {
+        $this->invited($this->guest('Ada Obi'));
+        $this->client->setServerParameter('HTTP_X_DEVICE_ID', 'install-0123456789abcdef');
+
+        $result = $this->propose(['conditions' => [['type' => 'notReplied']], 'message' => '{greeting}, please reply']);
+
+        self::assertSame(1, Iter\count($result['parts']));
     }
 
     #[Test]

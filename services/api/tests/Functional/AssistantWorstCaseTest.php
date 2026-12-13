@@ -74,6 +74,7 @@ final class AssistantWorstCaseTest extends ApiTestCase
         yield 'organiser' => [AssistantContext::Organiser];
         yield 'seating, beside an event (sc-3993)' => [AssistantContext::Seating];
         yield 'messages, beside an event (sc-3994)' => [AssistantContext::Messages];
+        yield 'budget' => [AssistantContext::Budget];
     }
 
     #[Test]

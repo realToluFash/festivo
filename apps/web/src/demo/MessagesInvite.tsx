@@ -47,6 +47,7 @@ import { chipWords } from './messagesTo.ts';
 import { OnEscape, TickChip } from './MessagesCompose.tsx';
 import { WhatsAppReach, WhereGlyph } from './MessagesParts.tsx';
 import { useFooterWords } from './useFooterWords.ts';
+import { useToRowTight } from './toRowRoom.ts';
 import { WholeWords } from './WholeWords.tsx';
 import { counterOf, firstTextLine } from './messagesSms.ts';
 import './messagesSms.css';
@@ -92,8 +93,11 @@ export function InviteCompose() {
   const [refused, setRefused] = useState<string | null>(null);
   const stop = useSendingStopped('invitations', 'invite');
   const chip = useRef<HTMLButtonElement>(null);
+  const toRow = useRef<HTMLDivElement>(null);
   const byId = useId();
   const { viewed } = event;
+  const pill = draft == null ? '' : chipWords(draft.to, event.book, INVITE_WORLD);
+  const tight = useToRowTight(toRow, `${pill} ${draft?.step ?? ''}`);
 
   useEffect(() => viewed(), [viewed]);
 
@@ -157,7 +161,7 @@ export function InviteCompose() {
       {draft.step === 'preview' && <BellRow />}
       {draft.step !== 'preview' && (
         <header className="mg-to-head">
-          <div className="mg-to-row">
+          <div ref={toRow} className={tight ? 'mg-to-row is-tight' : 'mg-to-row'}>
             <span className="mg-to-label">{MW.to}</span>
             <div className="mg-to-at">
               <button
@@ -169,7 +173,7 @@ export function InviteCompose() {
                 data-focus="to-chip"
                 onClick={() => setToOpen((open) => !open)}
               >
-                {chipWords(draft.to, event.book, INVITE_WORLD)}
+                <span className="mg-to-words">{pill}</span>
                 <Glyph name="chevdown" size={14} weight={2.6} />
               </button>
               {toOpen && (
@@ -335,9 +339,9 @@ function NoteBox({
         onSend();
       }}
     >
-      <label htmlFor={noteId} className="mg-tell-label">
-        {MW.noteForGuests}
-        <span className="mg-optional">{MW.optional}</span>
+      <label htmlFor={noteId} className="mg-tell-label" lang={words.lang}>
+        {words.noteForGuests}
+        <span className="mg-optional">{words.optional}</span>
       </label>
       <textarea
         id={noteId}

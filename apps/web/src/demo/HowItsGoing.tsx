@@ -34,8 +34,10 @@ import {
   waiterLine,
   waitersOn,
 } from './howItsGoing.ts';
+import { OFFLINE_BEFORE_LINE } from './serviceFire.ts';
 import { SHOW_WORDS, showLangOf, showViews, type ShowLang, type ShowView } from './serviceShow.ts';
 import './howItsGoing.css';
+import './serviceFire.css';
 import { QueueBody } from './Queue.tsx';
 import { goOnline, type QueueState, select as selectQueue } from './queue.ts';
 import { AskCount, RunOutPanel } from './RunOutPanel.tsx';
@@ -185,6 +187,13 @@ function HowItsGoing({ name, lang }: { name: ServiceStateName; lang: ShowLang })
               )}
             </div>
           </header>
+          {!state.started && (
+            <ServiceNotStarted
+              manage={state.manage}
+              online={state.online}
+              className="hig-service-line"
+            />
+          )}
           <div className="hig-views" role="group" aria-label={words.show}>
             {views.map((v) => (
               <button
@@ -233,10 +242,7 @@ function HowItsGoing({ name, lang }: { name: ServiceStateName; lang: ShowLang })
                 </section>
               )
             ) : !state.started ? (
-              <>
-                <NotStarted note={note} setNote={setNote} />
-                {queue != null && <QueueBody state={queue} onChange={setQueue} withList />}
-              </>
+              queue != null && <QueueBody state={queue} onChange={setQueue} withList />
             ) : (
               <Going
                 state={state}
@@ -370,25 +376,50 @@ function HowItsGoing({ name, lang }: { name: ServiceStateName; lang: ShowLang })
   );
 }
 
-function NotStarted({ note, setNote }: { note: string; setNote: (n: string) => void }) {
+/** The service line before Start service, as the product's Service page draws it: How it's going and the room both use this one. */
+export function ServiceNotStarted({
+  manage,
+  online,
+  className,
+}: {
+  manage: boolean;
+  online: boolean;
+  className?: string;
+}) {
+  const [pressed, setPressed] = useState<'online' | 'offline' | null>(null);
+  const offProps = online ? {} : { 'aria-disabled': true, 'data-off': true };
   return (
-    <section className="hig-card hig-not-started" aria-labelledby="hig-not-started">
-      <h2 id="hig-not-started" className="hig-card-title">
-        Service hasn’t started
-      </h2>
-      <button
-        className="button button-primary hig-start"
-        type="button"
-        onClick={() => setNote('Starting service and firing are sc-4009’s.')}
-      >
-        Start service
-      </button>
-      {note !== '' && (
-        <p className="hig-note" role="status">
-          {note}
+    <div className={className == null ? 'sf-bar' : `sf-bar ${className}`}>
+      <div className="sf-bar-row">
+        <p className="sf-line" data-phase="notStarted">
+          <span className="sf-phase" data-phase="notStarted" aria-hidden="true" />
+          <span>Service hasn’t started</span>
+        </p>
+        {manage && (
+          <div className="sf-controls">
+            <button
+              type="button"
+              className="button button-primary sf-control"
+              {...offProps}
+              onClick={() => setPressed(online ? 'online' : 'offline')}
+            >
+              Start service
+            </button>
+          </div>
+        )}
+      </div>
+      {manage && !online && (
+        <p className="sf-offline" data-tried={pressed === 'offline' || undefined}>
+          <Glyph paths={OFFLINE_GLYPH} size={16} />
+          <span>{OFFLINE_BEFORE_LINE}</span>
         </p>
       )}
-    </section>
+      {pressed === 'online' && online && (
+        <p className="hig-note" role="status">
+          Starting service and firing are sc-4009’s.
+        </p>
+      )}
+    </div>
   );
 }
 

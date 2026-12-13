@@ -38,6 +38,7 @@ final class AssistantContextTest extends TestCase
         'seating' => 'c12478773ffc808b517366651297ec6d09c2a94bf76052686c27da60e5def17b',
         'messages' => 'caf50a3cf123aa9c9bb6acc46778bb4c75d4037221c6941427e68ca73aafb63c',
         'schedule' => 'f1353e44f214fd7fe7362845776374e9fff930a08f10032bb11b52f02d101610',
+        'budget' => '28eebafd27148b9b4855dd14a4b54abd3cae42922fb78969f890a7383f70a444',
         'enquiry_event' => 'c8613b18e408e5794ae2d881cc6999380a29bd3cba358b9220682a8e51b854f7',
     ];
 
@@ -83,6 +84,18 @@ final class AssistantContextTest extends TestCase
             AssistantContext::Schedule->models(),
         );
         self::assertSame(120, AssistantContext::Schedule->worstCaseSeconds());
+    }
+
+    /** sc-108: sc-3987's table, its Decided 21 Oct; a turn's worst case is a minute. */
+    #[Test]
+    public function theBudgetRunsOnItsDeclaredRow(): void
+    {
+        self::assertEquals(
+            ['primary' => ['claude-sonnet-5-5', Effort::Medium], 'fallback' => ['claude-opus-5-5', Effort::Low], 'timeoutSeconds' => 30],
+            AssistantContext::Budget->models(),
+        );
+        self::assertSame(60, AssistantContext::Budget->worstCaseSeconds());
+        self::assertFalse(AssistantContext::Budget->readsNeedCodes());
     }
 
     /** One model's overload must not take both attempts down. */
