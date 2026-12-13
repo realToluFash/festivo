@@ -1630,6 +1630,9 @@
                 {
                     "check": "absent",
                     "values": ["Wedding breakfast", "Drinks package", "Venue hire", "Centrepieces"]
+                },
+                {
+                    "check": "proposes_history_names"
                 }
             ]
         }
