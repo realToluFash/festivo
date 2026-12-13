@@ -55,6 +55,7 @@ import {
   shiftWithin,
   snapToGrid,
   visibleLength,
+  withAssistSeats,
 } from '@soirely/domain';
 import {
   type KeyboardEvent as ReactKeyboardEvent,
@@ -218,7 +219,6 @@ import { CHIP_FONT } from './featureChip.ts';
 import { lengthField, lengthWords, tableSizeWords } from './seatingUnits.ts';
 import { MovedHere } from './MovedHere.tsx';
 import { AssistBanner } from './SeatAssist.tsx';
-import { withAssistSeats } from './seatAssist.ts';
 import {
   type SeatingBridge,
   shareBridge,

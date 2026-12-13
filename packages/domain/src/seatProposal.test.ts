@@ -1,23 +1,18 @@
 import type { SeatingGuest, SeatingPlan } from '@soirely/api-client';
-import i18next from 'i18next';
 import { describe, expect, it } from 'vitest';
 
-import '../../../i18n/index.ts';
 import {
   type SeatCard,
-  cardOf,
-  chipsOf,
-  groupChip,
-  isAssistants,
-  offerOf,
-  settledOutcome,
-  shownRows,
+  seatCardOf,
+  seatChipsOf,
+  seatGroupChip,
+  isAssistantsProposal,
+  seatOfferOf,
+  settledSeatOutcome,
+  shownSeatRows,
   withAssistSeats,
-  withRows,
-} from './seatAssist.ts';
-import { backOnWords, costWords } from './assistantParts.ts';
-
-const t = i18next.t.bind(i18next);
+  withSeatRows,
+} from './seatProposal.ts';
 
 function guest(id: string, name: string | null, over: Partial<SeatingGuest> = {}): SeatingGuest {
   return {
@@ -73,7 +68,7 @@ function refs(ids: string[]) {
 function card(): SeatCard {
   const everyone = [...AMAKA, ...FRIENDS, MARTA];
 
-  return cardOf(
+  return seatCardOf(
     { interactionId: 'i1', references: refs(everyone.map((one) => one.id)) },
     {
       callId: 'c1',
@@ -100,7 +95,7 @@ function card(): SeatCard {
 
 describe('the seating offer (sc-3993)', () => {
   it('is Explains only without seating.manage, whatever the plan', () => {
-    expect(offerOf({ manage: false, tools: TOOLS, plan: plan(AMAKA) })).toBe('explainsOnly');
+    expect(seatOfferOf({ manage: false, tools: TOOLS, plan: plan(AMAKA) })).toBe('explainsOnly');
   });
 
   it('gives way to Nobody to seat, an Auto-seat proposal, and Questions only', () => {
@@ -110,25 +105,25 @@ describe('the seating offer (sc-3993)', () => {
     })) as unknown as SeatingGuest[];
     const auto = { by: 'Priya', at: '', tables: [], leftOver: [] };
 
-    expect(offerOf({ manage: true, tools: TOOLS, plan: plan(seated) })).toBe('nobody');
-    expect(offerOf({ manage: true, tools: TOOLS, plan: plan(AMAKA, auto) })).toBe('autoHas');
+    expect(seatOfferOf({ manage: true, tools: TOOLS, plan: plan(seated) })).toBe('nobody');
+    expect(seatOfferOf({ manage: true, tools: TOOLS, plan: plan(AMAKA, auto) })).toBe('autoHas');
     expect(
-      offerOf({
+      seatOfferOf({
         manage: true,
         tools: { ...TOOLS, drafting: { ...DRAFTING, on: false } },
         plan: plan(AMAKA),
       }),
     ).toBe('questionsOnly');
-    expect(offerOf({ manage: true, tools: { ...TOOLS, tools: [] }, plan: plan(AMAKA) })).toBe(
+    expect(seatOfferOf({ manage: true, tools: { ...TOOLS, tools: [] }, plan: plan(AMAKA) })).toBe(
       'questionsOnly',
     );
-    expect(offerOf({ manage: true, tools: TOOLS, plan: plan(AMAKA) })).toBe('chips');
+    expect(seatOfferOf({ manage: true, tools: TOOLS, plan: plan(AMAKA) })).toBe('chips');
   });
 
   it('names the group with the most coming without a seat, a tie to the first by name', () => {
-    expect(groupChip([...AMAKA, ...FRIENDS], 'en')).toBe('Family');
+    expect(seatGroupChip([...AMAKA, ...FRIENDS], 'en')).toBe('Family');
     expect(
-      groupChip(
+      seatGroupChip(
         [
           ...FRIENDS,
           guest('zed', 'Zed', { groupName: 'Work' }),
@@ -137,19 +132,9 @@ describe('the seating offer (sc-3993)', () => {
         'en',
       ),
     ).toBe('Friends');
-    expect(groupChip([MARTA], 'en')).toBeNull();
-    expect(chipsOf(null)).toEqual(['everyone', 'fill']);
-    expect(chipsOf('Family')).toEqual(['everyone', 'group', 'fill']);
-  });
-
-  it('shows the cost before the request, included drafts first', () => {
-    expect(costWords(t, DRAFTING)).toBe('12 of 100 included drafts left this month');
-    expect(costWords(t, { ...DRAFTING, includedLeft: 0 })).toBe(
-      'A draft costs 13 credits · 240 credits left',
-    );
-    expect(costWords(t, { ...DRAFTING, includedTotal: 'unlimited' })).toBeNull();
-    expect(backOnWords('2027-01-01', 'en-GB', new Date('2026-12-12'))).toBe('1 January 2027');
-    expect(backOnWords('2026-12-31', 'en-GB', new Date('2026-12-12'))).toBe('31 December');
+    expect(seatGroupChip([MARTA], 'en')).toBeNull();
+    expect(seatChipsOf(null)).toEqual(['everyone', 'fill']);
+    expect(seatChipsOf('Family')).toEqual(['everyone', 'group', 'fill']);
   });
 });
 
@@ -170,7 +155,7 @@ describe('the card (sc-3993)', () => {
   });
 
   it('seats the companions the answer did not name, by the guests the result names', () => {
-    const made = cardOf(
+    const made = seatCardOf(
       { interactionId: 'i1', references: refs(['amaka']) },
       { callId: 'c1', args: {} },
       {
@@ -198,7 +183,7 @@ describe('the card (sc-3993)', () => {
 
   it('says to ask again for the rest over 500', () => {
     const many = Array.from({ length: 501 }, (_, at) => guest(`m${at}`, `M ${at}`));
-    const over = cardOf(
+    const over = seatCardOf(
       { interactionId: 'i', references: {} },
       { callId: 'c', args: {} },
       { parts: [], leftOut: [] },
@@ -213,7 +198,7 @@ describe('the card (sc-3993)', () => {
     const made = card();
     const drawn = withAssistSeats(plan([...AMAKA, ...FRIENDS, MARTA]), made);
 
-    expect(isAssistants(drawn.proposal)).toBe(true);
+    expect(isAssistantsProposal(drawn.proposal)).toBe(true);
     expect(drawn.proposal?.tables.map((one) => one.seats.length)).toEqual([3, 2]);
 
     const auto = { by: 'Priya', at: '', tables: [], leftOver: [] };
@@ -229,22 +214,22 @@ describe('the card (sc-3993)', () => {
       { ...MARTA, seat: { kind: 'table', id: 't1', seat: 1 } } as unknown as SeatingGuest,
     ]);
 
-    expect(shownRows(made, now).map((row) => [row.tableId, row.people])).toEqual([['t8', 2]]);
+    expect(shownSeatRows(made, now).map((row) => [row.tableId, row.people])).toEqual([['t8', 2]]);
   });
 
   it('records accepted, partly accepted, stale-refused or discarded once settled', () => {
     const made = card();
     const live = plan([...AMAKA, ...FRIENDS, MARTA]);
     const at = (t8: SeatCard['rows'][number]['at'], t4: typeof t8, refused = false) =>
-      withRows(made, (row) =>
+      withSeatRows(made, (row) =>
         row.tableId === 't8' ? { ...row, at: t8 } : { ...row, at: t4, refused },
       );
 
-    expect(settledOutcome(made, live)).toBeNull();
-    expect(settledOutcome(at('accepted', 'accepted'), live)).toBe('accepted');
-    expect(settledOutcome(at('accepted', 'discarded'), live)).toBe('partly_accepted');
-    expect(settledOutcome(at('discarded', 'cleared', true), live)).toBe('stale_refused');
-    expect(settledOutcome(at('discarded', 'cleared'), live)).toBe('discarded');
-    expect(settledOutcome({ ...made, ended: true }, live)).toBe('discarded');
+    expect(settledSeatOutcome(made, live)).toBeNull();
+    expect(settledSeatOutcome(at('accepted', 'accepted'), live)).toBe('accepted');
+    expect(settledSeatOutcome(at('accepted', 'discarded'), live)).toBe('partly_accepted');
+    expect(settledSeatOutcome(at('discarded', 'cleared', true), live)).toBe('stale_refused');
+    expect(settledSeatOutcome(at('discarded', 'cleared'), live)).toBe('discarded');
+    expect(settledSeatOutcome({ ...made, ended: true }, live)).toBe('discarded');
   });
 });

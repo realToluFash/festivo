@@ -2,11 +2,11 @@ import {
   type AssistantTurn as TalkTurn,
   type Conversation as TalkConversation,
   readConversation,
+  type SeatCard,
 } from '@soirely/domain';
 import { type MessageCard, type CostCard } from '@soirely/api-client';
 import type { BudgetCard } from './budgetAssist.ts';
 import type { RunCard } from './runningOrder.ts';
-import type { SeatCard } from './seatAssist.ts';
 
 const PREFIX = 'soirely:assistant:';
 
