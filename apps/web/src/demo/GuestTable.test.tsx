@@ -173,4 +173,17 @@ describe('a household Coming without its named guest (sc-5223)', () => {
         .map((one) => one.textContent),
     ).toEqual(SEATS);
   });
+
+  it(
+    'answers in the household’s two lines on the event’s day, the named guest not counted',
+    SLOW,
+    async () => {
+      await guest('householdChiefSeatedOnTheDay');
+      const answer = card('Your answer');
+
+      expect(within(answer).getByText(/^Coming: Ifeoma Okonkwo-Williams/u)).toBeDefined();
+      expect(within(answer).getByText(/^Not coming: /u)).toBeDefined();
+      expect(within(answer).queryByText(/people$/u)).toBeNull();
+    },
+  );
 });
