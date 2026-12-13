@@ -150,6 +150,7 @@ final class SupportRefundsTest extends ApiTestCase
             self::assertSame($words, $this->violations()[$field] ?? null, $sent['amount']);
         }
 
+        $this->refund('october', ['how' => 'partial', 'amount' => '10', 'reason' => 'x'], 422);
         $this->refund('october', ['how' => 'full', 'reason' => ''], 422);
         self::assertSame(['reason'], Vec\keys($this->violations()));
         self::assertSame([], $this->adjustmentsAsked());
@@ -251,6 +252,19 @@ final class SupportRefundsTest extends ApiTestCase
 
         $waiting = Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($this->invoices()['awaitingRefunds']);
         self::assertSame([10001, '2026-12-11'], [$waiting[0]['usdCents'], $waiting[0]['rateDay']]);
+    }
+
+    #[Test]
+    public function aPoundRefundJustOverTheLineWaitsThoughItRoundsToUsd100(): void
+    {
+        $this->paid('harbour', 20000, 'GBP');
+        $this->signIn($this->ana);
+
+        self::assertSame([['currency' => 'GBP', 'amount' => 7720]], $this->invoices()['refundAtOnceUpTo']);
+        self::assertSame('requested', $this->refund('harbour', ['how' => 'part', 'amount' => '77.20', 'reason' => 'Up to the line'])['status']);
+        $this->settle('adj_1', 'harbour', 'rejected');
+        $this->signIn($this->ana);
+        self::assertSame('awaiting', $this->refund('harbour', ['how' => 'part', 'amount' => '77.21', 'reason' => 'USD 100.0013'])['status']);
     }
 
     #[Test]

@@ -200,9 +200,9 @@ final readonly class SupportBillingController
     public function refund(Request $request, string $organisationId, string $invoiceId): JsonResponse
     {
         $subscription = $this->subscriptionOf($organisationId);
-        $body = Input::body($request, Type\shape(['how' => Type\string(), 'amount' => Type\optional(Type\string()), 'reason' => Type\string()]));
+        $body = Input::body($request, Type\shape(['how' => Type\union(Type\literal_scalar('full'), Type\literal_scalar('part')), 'amount' => Type\optional(Type\string()), 'reason' => Type\string()]));
 
-        return self::refunded($this->paymentRefunds->ask($subscription->getOrganisation(), $subscription->getBillingAccount(), $this->staff(), $invoiceId, $body['how'], $body['amount'] ?? '', $body['reason']));
+        return self::refunded($this->paymentRefunds->ask($subscription->getOrganisation(), $subscription->getBillingAccount(), $this->staff(), $invoiceId, 'full' === $body['how'], $body['amount'] ?? '', $body['reason']));
     }
 
     #[Route(self::PATH . '/refunds/{refundId}/approve', name: 'support_billing_refund_approve', methods: ['POST'])]

@@ -10,6 +10,7 @@ use App\Domain\Billing\Interfaces\PaymentProviderInterface;
 use App\Domain\Billing\Refund\Exception\RefundRefused;
 use App\Domain\Billing\Refund\Interfaces\EuroRatesInterface;
 use App\Domain\Billing\Refund\Mail\RefundApprovalMailer;
+use App\Domain\Billing\Refund\Model\EuroRates;
 use App\Entity\BillingAccount;
 use App\Entity\Invoice;
 use App\Entity\Organisation;
@@ -65,12 +66,7 @@ final readonly class PaymentRefunds
     /** In the currency's minor unit; null when every refund in it waits, for want of a threshold or a rate. */
     public function atOnceUpTo(string $currency): ?int
     {
-        $above = $this->catalogue->unitCosts()->refundApprovalAboveUsdCents;
-
-        return match (true) {
-            null === $above, 'USD' === $currency => $above,
-            default => $this->euroRates->latest()?->upTo($above, $currency),
-        };
+        return $this->limitIn($currency, 'USD' === $currency ? null : $this->euroRates->latest());
     }
 
     public function approvalAboveUsdCents(): ?int
@@ -78,11 +74,10 @@ final readonly class PaymentRefunds
         return $this->catalogue->unitCosts()->refundApprovalAboveUsdCents;
     }
 
-    public function ask(Organisation $organisation, BillingAccount $account, User $staff, string $invoiceId, string $how, string $amount, string $reason): PaymentRefund
+    public function ask(Organisation $organisation, BillingAccount $account, User $staff, string $invoiceId, bool $full, string $amount, string $reason): PaymentRefund
     {
         $reason = Str\trim($reason);
         $typed = Str\trim($amount);
-        $full = 'part' !== $how;
         $plain = Str\trim_right(Str\starts_with($typed, '.') ? '0' . $typed : $typed, '.');
 
         try {
@@ -124,11 +119,11 @@ final readonly class PaymentRefunds
                 $dollars = 'USD' === $invoice->getCurrency();
                 $rates = $dollars ? null : $this->euroRates->latest();
                 $usd = $dollars ? $cents : $rates?->usdCents($cents, $invoice->getCurrency());
-                $above = $this->catalogue->unitCosts()->refundApprovalAboveUsdCents;
+                $limit = $this->limitIn($invoice->getCurrency(), $rates);
                 $now = $this->now();
                 $refund = new PaymentRefund($account, $invoice, $organisation->getId(), $cents, $invoice->getCurrency(), $cents === $left, $usd, $rates?->day, $reason, $staff, $staff->getName(), $now);
 
-                if (null === $above || null === $usd || $usd > $above) {
+                if (null === $limit || $cents > $limit) {
                     $this->entityManager->persist($refund);
                     $this->audit($organisation, $refund, self::ASKED, $staff);
                     $this->entityManager->flush();
@@ -233,6 +228,17 @@ final readonly class PaymentRefunds
 
             return $refund;
         });
+    }
+
+    /** The most refunded at once, in the currency's minor unit: the USD line itself, or the most a day's rates keep within it, unrounded. */
+    private function limitIn(string $currency, ?EuroRates $rates): ?int
+    {
+        $above = $this->catalogue->unitCosts()->refundApprovalAboveUsdCents;
+
+        return match (true) {
+            null === $above, 'USD' === $currency => $above,
+            default => $rates?->upTo($above, $currency),
+        };
     }
 
     private static function asWhole(PaymentRefund $refund, Invoice $invoice): ?int
