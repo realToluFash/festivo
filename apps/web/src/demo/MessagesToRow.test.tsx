@@ -8,6 +8,7 @@ import { resetSample } from './events.ts';
 import { resetInbox } from './messages.ts';
 import { LONGEST_NAME } from './messagesTo.ts';
 import { rowIsTight } from './toRowRoom.ts';
+import { carriedTo } from './guestsRemindOpen.ts';
 
 const tested = config();
 const SLOW = { timeout: 20000 };
@@ -33,6 +34,15 @@ describe('the To row measured at full width (sc-162660)', () => {
   it('is tight only where the row runs past its own edge', () => {
     expect(rowIsTight({ scrollWidth: 420, clientWidth: 420 })).toBe(false);
     expect(rowIsTight({ scrollWidth: 421, clientWidth: 420 })).toBe(true);
+  });
+});
+
+describe('New message opened from Guests (sc-162660)', () => {
+  it('carries ?assistant= and ?locale= and nothing else', () => {
+    const from = new URLSearchParams('state=remind&assistant=closed&locale=pt');
+
+    expect(carriedTo(AT, from)).toBe(`${AT}?assistant=closed&locale=pt`);
+    expect(carriedTo(AT, new URLSearchParams('state=remind'))).toBe(AT);
   });
 });
 
@@ -111,5 +121,26 @@ describe('New message’s To row with Assistant before the bell (sc-162660)', ()
     const row = await toRow(`${AT}?state=toRowAll`);
 
     expect(within(row).queryByRole('button', { name: 'Assistant' })).toBeNull();
+  });
+
+  it(
+    'opens from Guests’ Send reminder with Assistant and in the language asked',
+    SLOW,
+    async () => {
+      const row = await toRow('/demo/guests/many?state=remindAll&assistant=closed&locale=pt');
+
+      expect(row.getAttribute('lang')).toBe('pt');
+      expect(within(row).getByText('Para')).toBeDefined();
+      expect(within(row).getByRole('button', { name: 'Assistente' })).toBeDefined();
+    },
+  );
+
+  it('measures the invitation’s To row the same way', SLOW, async () => {
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(1200);
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(420);
+    const row = await toRow(`${AT}?state=inviteWrite&assistant=closed`);
+
+    expect(row.classList.contains('is-tight')).toBe(true);
+    expect(within(row).getByRole('button', { name: 'Assistant' })).toBeDefined();
   });
 });
