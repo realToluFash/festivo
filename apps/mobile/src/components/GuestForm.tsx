@@ -34,13 +34,13 @@ import {
   shownProblem,
   typedProblem,
   violationProblems,
+  householdRefused,
 } from '@soirely/domain';
 import { type RefObject, useRef, useState } from 'react';
 import { StyleSheet, View, type TextInputInstance, type ViewInstance } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../api.ts';
-import { removeRefused } from '../kit/guestHousehold.ts';
 import { phoneProblemMessage } from '../phoneProblem.ts';
 import type { ScreenReaderTarget } from './screenReaderFocus.ts';
 import { tokens } from '../theme/tokens.ts';
@@ -141,6 +141,7 @@ export function GuestForm({
     setValues((was) => ({ ...was, ...next }));
     setProblems({});
     setRefusal(null);
+    setKept(null);
   }
 
   const needsOf = (who: string): NeedsTyped =>
@@ -676,7 +677,10 @@ export function GuestForm({
                       label={t('guestList.remove')}
                       onPress={() => {
                         const after = values.companions.filter((_, here) => here !== at);
-                        if (editing != null && removeRefused(editing.guest, after)) {
+                        if (
+                          editing != null &&
+                          householdRefused(editing.guest, { household: true, companions: after })
+                        ) {
                           setKept(at);
                           readOut(
                             t('guestList.householdComingWithout', {
@@ -686,7 +690,6 @@ export function GuestForm({
                           );
                           return;
                         }
-                        setKept(null);
                         set({ companions: after });
                         setNeedsProblems({});
                         setOpened((was) => new Set([...was].filter((who) => !who.startsWith('c'))));

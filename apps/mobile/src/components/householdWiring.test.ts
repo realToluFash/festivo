@@ -32,15 +32,29 @@ describe('a household on the app’s host screens (sc-164526)', () => {
       record.indexOf('return (\n    <FocusedScreen'),
     );
 
-    expect(save.indexOf('nobodyTicked(answer, holder, ticked.size)')).toBeLessThan(
+    expect(save.indexOf('nobodyTicked(answer, ticked.size + (holder ? 1 : 0))')).toBeLessThan(
       save.indexOf('void send('),
     );
-    expect(record.match(/setNobody\(false\);/g)).toHaveLength(2);
+    expect(record.match(/setNobody\(false\);/g)).toHaveLength(3);
+  });
+
+  it('reads the refusal out, from Save and from the API’s 422 alike', () => {
+    expect(record).toMatch(
+      /function tickWho\(\) \{\s*setNobody\(true\);\s*readOut\(t\('guestList\.householdTickWho'\), \{ interrupts: true \}\);/,
+    );
+    expect(record.match(/tickWho\(\);/g)).toHaveLength(2);
+    expect(record).not.toContain('setNobody(true);\n      return;');
   });
 
   it('refuses Remove in the Chief case under Remove, with nothing saved', () => {
     expect(form).toMatch(
-      /if \(editing != null && removeRefused\(editing\.guest, after\)\) \{\s*setKept\(at\);/,
+      /editing != null &&\s*householdRefused\(editing\.guest, \{ household: true, companions: after \}\)\s*\) \{\s*setKept\(at\);/,
     );
+  });
+
+  it('lets the refusal under Remove go on any change to the form', () => {
+    const set = form.slice(form.indexOf('function set(next: Partial<Values>)'));
+
+    expect(set.slice(0, set.indexOf('\n  }\n'))).toContain('setKept(null);');
   });
 });

@@ -9,14 +9,21 @@ import {
   type TaggedGuest,
   repliedThemselves,
 } from '@soirely/api-client';
-import { REPLY_KEY, companionShown, replyDate, startTicks } from '@soirely/domain';
+import {
+  REPLY_KEY,
+  companionShown,
+  holderStartsComing,
+  isHousehold,
+  nobodyTicked,
+  replyDate,
+  startTicks,
+} from '@soirely/domain';
 import { type RefObject, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../api.ts';
 import { dateLocale } from '../i18n/index.ts';
-import { holderStartsComing, isHousehold, nobodyTicked } from '../kit/guestHousehold.ts';
 import { markOf } from '../kit/guestRows.ts';
 import { tokens } from '../theme/tokens.ts';
 import { AlertLine } from './AlertLine.tsx';
@@ -26,6 +33,7 @@ import { RadioMark } from './RadioMark.tsx';
 import { ReplyMark } from './ReplyMark.tsx';
 import { type ScreenReaderTarget, moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { Quote } from './PasteReply.tsx';
+import { readOut } from './ReadOut.tsx';
 import { FocusedScreen } from './SummaryOverlays.tsx';
 import { Text, type TextHandle } from './Text.tsx';
 
@@ -77,6 +85,11 @@ export function GuestRecord({
   const focus = (ref: RefObject<ScreenReaderTarget | null>) =>
     setTimeout(() => moveScreenReaderFocus(ref.current), 300);
 
+  function tickWho() {
+    setNobody(true);
+    readOut(t('guestList.householdTickWho'), { interrupts: true });
+  }
+
   async function send(chosen: GuestAnswer, told: GuestReplyHow, confirmed: boolean) {
     setRefusal(null);
     setSending(true);
@@ -100,7 +113,7 @@ export function GuestRecord({
         error instanceof ApiError &&
         (error.problem.violations ?? []).some((one) => one.propertyPath === 'companions')
       )
-        setNobody(true);
+        tickWho();
       else if (error instanceof ApiError && error.is('reply_is_theirs')) {
         try {
           setGuest((await api.guest(eventId, guest.id)).guest);
@@ -121,8 +134,8 @@ export function GuestRecord({
       focus(answer == null ? firstAnswer : firstHow);
       return;
     }
-    if (household && nobodyTicked(answer, holder, ticked.size)) {
-      setNobody(true);
+    if (household && nobodyTicked(answer, ticked.size + (holder ? 1 : 0))) {
+      tickWho();
       return;
     }
     if (repliedThemselves(guest)) {
@@ -201,7 +214,10 @@ export function GuestRecord({
           <Pressable
             key={one}
             ref={at === 0 ? firstAnswer : undefined}
-            onPress={() => setAnswer(one)}
+            onPress={() => {
+              setNobody(false);
+              setAnswer(one);
+            }}
             style={({ pressed }) => [
               styles.answer,
               answer === one && styles.lit,
@@ -324,12 +340,13 @@ export function GuestRecord({
             })}
           </Text>
           {guest.companions.map((one, at) => {
-            const label = companionShown(t, guest.fullName, names, at);
             const on = ticked.has(one.id);
 
             return (
-              <Pressable
+              <CheckRow
                 key={one.id}
+                label={companionShown(t, guest.fullName, names, at)}
+                on={on}
                 onPress={() =>
                   setTicked((was) => {
                     const next = new Set(was);
@@ -338,19 +355,8 @@ export function GuestRecord({
                     return next;
                   })
                 }
-                style={({ pressed }) => [styles.check, pressed && styles.pressed]}
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked: on }}
-                accessibilityLabel={label}
                 testID={`guest.record.companion.${at}`}
-              >
-                <View style={[styles.box, on && styles.boxOn]}>
-                  {on && <Glyph name="tick" size={15} ink={tokens.colorInkOnDark} weight={3} />}
-                </View>
-                <Text size={16} weight="semibold" accessible={false} style={styles.grow}>
-                  {label}
-                </Text>
-              </Pressable>
+              />
             );
           })}
         </View>
@@ -372,7 +378,7 @@ function CheckRow({
   testID,
 }: {
   label: string;
-  line: string;
+  line?: string;
   on: boolean;
   onPress: () => void;
   testID: string;
@@ -383,7 +389,7 @@ function CheckRow({
       style={({ pressed }) => [styles.check, pressed && styles.pressed]}
       accessibilityRole="checkbox"
       accessibilityState={{ checked: on }}
-      accessibilityLabel={`${label}, ${line}`}
+      accessibilityLabel={line == null ? label : `${label}, ${line}`}
       testID={testID}
     >
       <View style={[styles.box, on && styles.boxOn]}>
@@ -393,9 +399,11 @@ function CheckRow({
         <Text size={16} weight="semibold" accessible={false}>
           {label}
         </Text>
-        <Text size={14} weight="medium" accessible={false} style={styles.secondary}>
-          {line}
-        </Text>
+        {line != null && (
+          <Text size={14} weight="medium" accessible={false} style={styles.secondary}>
+            {line}
+          </Text>
+        )}
       </View>
     </Pressable>
   );
