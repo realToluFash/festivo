@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { type Href, router } from 'expo-router';
 import {
   type ReactNode,
   type Ref,
@@ -186,7 +186,11 @@ export function EventFrame({
   const phone = shell.layout === 'phone';
   const assistant = useAssistant();
   const form = assistant == null ? null : formOf(shell.layout);
-  const areas = { shown: AREAS.filter((one) => one !== without), onArea };
+  const areas = {
+    shown: AREAS.filter((one) => one !== without),
+    onArea,
+    onDates: () => router.push(`/demo/all-dates?event=${event.id}` as Href),
+  };
   const titleCap = useTitleCap(`${shell.layout}|${area}`, PAGE_TITLE);
   // As the product's frame: an area is capped only once its body's title says the size it drew at (sc-67338, sc-67659).
   const capped = (node: ReactNode) => (

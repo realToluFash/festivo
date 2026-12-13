@@ -43,6 +43,7 @@ import {
   spokenAtEnd,
   wordsIn,
 } from './assistantModel.ts';
+import { overviewTurnOf } from './overviewAsk.ts';
 
 export interface Assistant {
   open: boolean;
@@ -135,7 +136,8 @@ export function AssistantProvider({ start, children }: { start: Start; children:
   }, []);
 
   const resolve = useEffectEvent((question: string) => {
-    const turn = budgetTurnOf(question, start) ?? TURN_OF[outcome];
+    const turn =
+      budgetTurnOf(question, start) ?? overviewTurnOf(question, start.overview) ?? TURN_OF[outcome];
     if (turn != null) {
       setSource({ ...turn, question });
       setWriting(FRAGMENT_WORDS);

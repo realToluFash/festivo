@@ -60,10 +60,11 @@ export const FOCUS_AFTER_MS = 250;
 /** How often the screen reader's focus is read while Stop shows, so a turn that ends by itself knows whether Stop held it. */
 const HOLDS_EVERY_MS = 250;
 
-/** Where an answer's area actions go, and which areas the person's navigation shows. */
+/** Where an answer's area actions go, and which areas the person's navigation shows. All dates is a page, not an area, so it has its own way there. */
 export interface Areas {
   shown: readonly AreaKey[];
   onArea: (area: AreaKey) => void;
+  onDates: () => void;
 }
 
 export function AssistantButton({ assistant }: { assistant: Assistant }) {
@@ -113,7 +114,7 @@ function Prose({ parts, areas }: { parts: readonly Part[]; areas: Areas }) {
               key={link.area}
               label={link.label}
               after="arrow"
-              onPress={() => areas.onArea(link.area)}
+              onPress={() => (link.area === 'dates' ? areas.onDates() : areas.onArea(link.area))}
               testID={`assistant.link.${link.area}`}
             />
           ))}
@@ -661,6 +662,7 @@ export function AssistantBody({
               <DraftChips
                 draft={draft}
                 talked={assistant.turns.length > 0 || assistant.pending != null}
+                offline={assistant.offline}
               />
             )}
             {line != null && <Notice assistant={assistant} line={line} />}

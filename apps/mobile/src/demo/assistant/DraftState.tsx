@@ -10,6 +10,7 @@ import {
 } from 'react';
 
 import { readOut } from '../../components/ReadOut.tsx';
+import { useAssistant } from './AssistantState.tsx';
 import { workingLine } from './assistantModel.ts';
 import {
   type CardAt,
@@ -105,6 +106,7 @@ export function DraftProvider({
   const [link, setLink] = useState<ComposerLink | null>(null);
   const [armed, setArmed] = useState(false);
   const seeded = useRef(start.composer == null);
+  const assistant = useAssistant();
   const [lineAsked, setLineAsked] = useState(0);
   const [lineDone, setLineDone] = useState(0);
 
@@ -173,7 +175,8 @@ export function DraftProvider({
       next,
       ask: (chip) => {
         if (chip === 'summarise' || chip === 'late') {
-          onChip(DM.ownChip);
+          if (assistant == null) onChip(DM.ownChip);
+          else assistant.ask(DM[chip]);
           return;
         }
         setProposed(proposedFor(chip, next));
@@ -252,6 +255,7 @@ export function DraftProvider({
     lineAsked,
     lineDone,
     onChip,
+    assistant,
   ]);
 
   return <DraftAt.Provider value={value}>{children}</DraftAt.Provider>;
