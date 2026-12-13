@@ -345,10 +345,40 @@ describe('choosing many (sc-4717)', () => {
     expect(item(/^Table 21, round, 10 of 10 seats taken, Stage side$/u)).toBeDefined();
   });
 
+  it('undoes and redoes a renumber as one step (sc-5029)', SLOW, async () => {
+    await seating('renumberClash');
+    fireEvent.change(within(panel()).getByLabelText('Start at'), { target: { value: '21' } });
+    apply();
+    fireEvent.click(screen.getByRole('button', { name: 'Undo', description: '' }));
+    expect(said()).toContain('Undone. Everything is back as it was.');
+    expect(within(room()).queryAllByRole('button', { name: /^Table 21,/u })).toHaveLength(0);
+    expect(item(/^Table 1, round,/u)).toBeDefined();
+    fireEvent.click(
+      within(screen.getByRole('group', { name: 'Undo and Redo' })).getByRole('button', {
+        name: 'Redo',
+      }),
+    );
+    expect(item(/^Table 21, round,/u)).toBeDefined();
+  });
+
   it('sets one section for every chosen table', SLOW, async () => {
     await seating('sectionOpen');
     apply();
     expect(said()).toContain('5 tables now in Stage side.');
+    expect(item(/^Table 9,.*Stage side$/u)).toBeDefined();
+  });
+
+  it('undoes and redoes a section as one step (sc-5029)', SLOW, async () => {
+    await seating('sectionOpen');
+    apply();
+    fireEvent.click(screen.getByRole('button', { name: 'Undo', description: '' }));
+    expect(said()).toContain('Undone. Everything is back as it was.');
+    expect(item(/^Table 9,.*Garden side$/u)).toBeDefined();
+    fireEvent.click(
+      within(screen.getByRole('group', { name: 'Undo and Redo' })).getByRole('button', {
+        name: 'Redo',
+      }),
+    );
     expect(item(/^Table 9,.*Stage side$/u)).toBeDefined();
   });
 

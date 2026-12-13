@@ -8,7 +8,7 @@ import {
 } from 'react';
 
 import { Icon, type IconName } from './SeatingGlyph.tsx';
-import { logged } from './floorHistory.ts';
+import { TOOL_KEYS, logged } from './floorHistory.ts';
 import { type Item, type Plan, SW, YOU, isTable, many, say } from './seating.ts';
 import { useSeating } from './seatingContext.ts';
 import type { Ui } from './seatingSeed.ts';
@@ -58,6 +58,8 @@ function stepped(now: Ui, plan: Plan, words: string, chosen: string[] = now.chos
       notice: null,
     },
     YOU.name,
+    now.plan.items,
+    TOOL_KEYS,
   );
 }
 

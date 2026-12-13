@@ -7,7 +7,10 @@ export const KEEP_MS = 7 * 24 * 60 * 60 * 1000;
 /** A step is where an item is, its turn and its size; a name, seats, ends, shape or unusable chairs never are. */
 export const PLACE_KEYS = ['x', 'y', 'rot', 'd', 'w', 'l'] as const;
 
-type PlaceKey = (typeof PLACE_KEYS)[number];
+/** sc-4717's tools are each one step, and Renumber and Section change an item's name and section as well as where it is. */
+export const TOOL_KEYS = [...PLACE_KEYS, 'name', 'sec'] as const;
+
+export type StepKey = (typeof TOOL_KEYS)[number];
 
 export type Side = Readonly<Record<string, Item | null>>;
 
@@ -15,6 +18,7 @@ export interface Step {
   id: number;
   before: Side;
   after: Side;
+  keys: readonly StepKey[];
   /** Guests a deletion moved to Without a seat: its Undo seats them back (sc-57680). */
   freed: readonly Party[];
 }
@@ -54,11 +58,16 @@ export function isPlaceEdit(change: Partial<Item>): boolean {
   return keys.length > 0 && keys.every((key) => (PLACE_KEYS as readonly string[]).includes(key));
 }
 
-function moved(a: Item, b: Item): PlaceKey[] {
-  return PLACE_KEYS.filter((key) => a[key] !== b[key]);
+function moved(a: Item, b: Item, keys: readonly StepKey[]): StepKey[] {
+  return keys.filter((key) => a[key] !== b[key]);
 }
 
-export function stepOf(was: readonly Item[], now: readonly Item[], id: number): Step | null {
+export function stepOf(
+  was: readonly Item[],
+  now: readonly Item[],
+  id: number,
+  keys: readonly StepKey[] = PLACE_KEYS,
+): Step | null {
   const before: Record<string, Item | null> = {};
   const after: Record<string, Item | null> = {};
   const then = new Map(was.map((item) => [item.id, item]));
@@ -67,7 +76,7 @@ export function stepOf(was: readonly Item[], now: readonly Item[], id: number): 
   for (const [key, item] of then) {
     const next = later.get(key);
 
-    if (next == null || moved(item, next).length > 0) {
+    if (next == null || moved(item, next, keys).length > 0) {
       before[key] = item;
       after[key] = next ?? null;
     }
@@ -83,7 +92,7 @@ export function stepOf(was: readonly Item[], now: readonly Item[], id: number): 
     .map(([key]) => then.get(key))
     .filter((item) => item != null);
 
-  return { id, before, after, freed: freedFrom(gone) };
+  return { id, before, after, keys, freed: freedFrom(gone) };
 }
 
 function written(item: Item, by: string): Item {
@@ -111,8 +120,9 @@ export function logged<T extends { plan: Plan; hist: History }>(
   next: T,
   by: string,
   was: readonly Item[] = now.plan.items,
+  keys: readonly StepKey[] = PLACE_KEYS,
 ): T {
-  const step = stepOf(was, next.plan.items, next.hist.next);
+  const step = stepOf(was, next.plan.items, next.hist.next, keys);
 
   if (step == null) return next;
   const touched = new Set(Object.keys(step.after));
@@ -146,6 +156,7 @@ function applied(
   items: readonly Item[],
   expect: Side,
   target: Side,
+  keys: readonly StepKey[],
   by: string,
   seen: History['seen'] = {},
 ): { items: Item[]; wrote: Item[]; back: string[]; done: string[]; skipped: Skip[] } {
@@ -172,11 +183,11 @@ function applied(
       list = list.filter((item) => item.id !== key);
       continue;
     }
-    const keys = want == null ? null : moved(want, goal);
+    const changes = want == null ? null : moved(want, goal, keys);
     const made =
-      now == null || keys == null
+      now == null || changes == null
         ? written(goal, by)
-        : written({ ...now, ...Object.fromEntries(keys.map((one) => [one, goal[one]])) }, by);
+        : written({ ...now, ...Object.fromEntries(changes.map((one) => [one, goal[one]])) }, by);
 
     list = now == null ? [...list, made] : list.map((item) => (item.id === key ? made : item));
     wrote.push(made);
@@ -218,7 +229,7 @@ export function undone(
     goes.some((key) => seated(items.find((item) => item.id === key)) > 0);
 
   if (lost) return { kind: 'seatsChanged', history: rest };
-  const out = applied(items, step.after, step.before, by, history.seen);
+  const out = applied(items, step.after, step.before, step.keys, by, history.seen);
 
   if (out.done.length === 0) return { kind: 'skippedAll', skipped: out.skipped, history: rest };
   const freed = new Set(comesBack ? step.freed.map((party) => party.id) : []);
@@ -244,7 +255,7 @@ export function redone(
 
   if (step == null) return { kind: 'none' };
   const rest = { ...history, future: history.future.slice(0, -1) };
-  const out = applied(items, step.before, step.after, by, history.seen);
+  const out = applied(items, step.before, step.after, step.keys, by, history.seen);
 
   if (out.done.length === 0) return { kind: 'skippedAll', skipped: out.skipped, history: rest };
   const gone = items.filter((item) => out.done.includes(item.id) && step.after[item.id] == null);
@@ -294,7 +305,9 @@ function stillFits(step: Step, items: readonly Item[], room: Room): boolean {
         ? goal
         : {
             ...now,
-            ...Object.fromEntries(moved(want ?? goal, goal).map((one) => [one, goal[one]])),
+            ...Object.fromEntries(
+              moved(want ?? goal, goal, step.keys).map((one) => [one, goal[one]]),
+            ),
           };
 
     return inside(at, room);
@@ -313,11 +326,11 @@ export function restored<T extends { plan: Plan; hist: History }>(
 
   for (const step of steps) {
     if (room == null || !stillFits(step, items, room)) continue;
-    items = applied(items, step.before, step.after, by).items;
+    items = applied(items, step.before, step.after, step.keys, by).items;
     saved += 1;
   }
   const after = { ...now, plan: { ...now.plan, items } };
-  const step = stepOf(now.plan.items, items, now.hist.next);
+  const step = stepOf(now.plan.items, items, now.hist.next, TOOL_KEYS);
 
   return {
     ...after,

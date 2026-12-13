@@ -4,6 +4,8 @@ import {
   HISTORY_CAP,
   KEEP_MS,
   NO_HISTORY,
+  PLACE_KEYS,
+  TOOL_KEYS,
   type History,
   type Kept,
   type Step,
@@ -172,6 +174,27 @@ describe('Undo and Redo', () => {
     expect(out.items.find((each) => each.id === 't4')).toMatchObject({ x: 1590, y: 620 });
   });
 
+  it('undoes and redoes a renumber and a section, which a tool makes one step', () => {
+    for (const change of [{ name: 'Table 21' }, { sec: 'garden' }]) {
+      const one = page();
+      const next = logged(one, changed(one, 't4', change), ME, one.plan.items, TOOL_KEYS);
+      const out = undone(next.hist, next.plan.items, [], ME);
+
+      expect(out.kind).toBe('done');
+      if (out.kind !== 'done') return;
+      expect(out.items.find((each) => each.id === 't4')).toMatchObject({
+        name: item(one, 't4').name,
+        sec: item(one, 't4').sec,
+      });
+      const back = apply(next, out);
+      const again = redone(back.hist, back.plan.items, [], ME);
+
+      expect(again.kind === 'done' && again.items.find((each) => each.id === 't4')).toMatchObject(
+        change,
+      );
+    }
+  });
+
   it('turns back only what the step changed, keeping a later rename', () => {
     let one = moveOf(page(), 't4', 1700, 700);
 
@@ -325,7 +348,7 @@ describe('kept on this device', () => {
     event: 'evt-wed-4',
     person: 'me',
     last: 0,
-    steps: [{ id: 1, before: {}, after: {}, freed: [] }],
+    steps: [{ id: 1, before: {}, after: {}, keys: PLACE_KEYS, freed: [] }],
   };
 
   it('is kept per event and person', () => {
