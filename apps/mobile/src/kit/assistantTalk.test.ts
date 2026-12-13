@@ -2,7 +2,6 @@ import { type AssistantTurn, answerBlocks } from '@soirely/domain';
 import { describe, expect, it } from 'vitest';
 
 import {
-  againAt,
   areaActions,
   conversationKey,
   formOf,
@@ -125,21 +124,5 @@ describe('the layout', () => {
     expect(formOf('phone')).toBe('sheet');
     expect(formOf('tabletPortrait')).toBe('sheet');
     expect(formOf('tabletLandscape')).toBe('panel');
-  });
-});
-
-describe('Try again on a cut-off turn (sc-160678)', () => {
-  const cut = (question: string): AssistantTurn => ({ ...turn(question), end: 'cutOff' });
-
-  it('shows only on the latest turn, when it is cut off', () => {
-    const turns = [cut('One?'), cut('Two?')];
-    expect(againAt(turns, 1, null, false)).toBe(true);
-    expect(againAt(turns, 0, null, false)).toBe(false);
-    expect(againAt([turn('One?')], 0, null, false)).toBe(false);
-  });
-
-  it('is not shown while another turn is in progress, nor once the conversation is full', () => {
-    expect(againAt([cut('One?')], 0, 'Two?', false)).toBe(false);
-    expect(againAt([cut('One?')], 0, null, true)).toBe(false);
   });
 });

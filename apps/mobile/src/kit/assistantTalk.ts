@@ -30,16 +30,6 @@ export function showsStartAgain(turns: readonly AssistantTurn[], pending: string
   return turns.length > 0 || pending != null;
 }
 
-/** Only the latest turn, when it is cut off, offers Try again, and not while another is in progress or once the conversation is full (sc-160678). */
-export function againAt(
-  turns: readonly AssistantTurn[],
-  at: number,
-  pending: string | null,
-  full: boolean,
-): boolean {
-  return at === turns.length - 1 && turns[at]?.end === 'cutOff' && pending == null && !full;
-}
-
 export function lookedAtLabels(lookedAt: readonly string[], nothing: string): readonly string[] {
   return lookedAt.length === 0 ? [nothing] : lookedAt;
 }
