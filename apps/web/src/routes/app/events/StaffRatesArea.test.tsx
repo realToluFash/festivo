@@ -630,6 +630,48 @@ describe('Budget / Staff rates (sc-101)', () => {
     expect(sent).toEqual(['remove', 'undo']);
   });
 
+  it('offers Undo no more once a staff-time cost was added since the Staff line went (sc-164881)', async () => {
+    signedIn();
+    let lines = [STAFF_LINE];
+    serve(
+      {
+        'GET /api/events/ev_1/budget': () => json(budgetWith(lines)),
+        'DELETE /api/events/ev_1/budget/lines/staff': () => {
+          lines = [];
+          return new Response(null, { status: 204 });
+        },
+        'DELETE /api/events/ev_1/budget/lines/staff/removal': () =>
+          new Response(
+            JSON.stringify({
+              type: 'https://soirely.com/errors/validation_failed',
+              title: 'validation_failed',
+              status: 422,
+              violations: [
+                { propertyPath: 'basis', message: 'The budget already has a staff-time cost.' },
+              ],
+            }),
+            { status: 422, headers: { 'Content-Type': 'application/problem+json' } },
+          ),
+      },
+      { at: '/app/events/ev_1/budget' },
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Staff' }));
+    fireEvent.click(
+      within(await screen.findByRole('group', { name: 'Staff' })).getByRole('button', {
+        name: 'Remove',
+      }),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+
+    const words = await screen.findByText(
+      'Not put back. The budget already has a staff-time cost.',
+      { selector: '.bt-undo-words' },
+    );
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(words.parentElement));
+  });
+
   it('offers Per staff hour again in Add a cost once the Staff line is removed (sc-164881)', async () => {
     signedIn();
     serve(

@@ -648,8 +648,8 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
     } catch (error) {
       const lapsed = error instanceof ApiError && error.status === 404;
       const currencyChanged = error instanceof ApiError && error.is('budget_line_currency_changed');
-      const gone = lapsed || currencyChanged;
       const staff = error instanceof ApiError && error.fieldErrors()['basis'] != null;
+      const gone = lapsed || currencyChanged || staff;
       const words = t(
         currencyChanged
           ? 'budget.notBackCurrency'
