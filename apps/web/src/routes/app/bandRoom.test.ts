@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
+import { cssRule, stylesheet } from '../../test-styles.ts';
 import { type BandParts, bandIsTight } from './bandRoom.ts';
+
+const PANEL = stylesheet(`${import.meta.dirname}/events`, 'assistantPanel.css');
 
 function parts({
   room,
@@ -39,5 +42,22 @@ describe('bandIsTight', () => {
 
   it('measures a longer word as needing more room', () => {
     expect(bandIsTight(parts({ room: 44 + 84, word: 74 }), true, 58)).toBe(true);
+  });
+});
+
+describe('the tight band’s styles (sc-3982)', () => {
+  it('shrinks Assistant to the sparkle’s square, its word clipped rather than hidden so it is still named Assistant', () => {
+    const pill = cssRule('.shell-band.is-tight .ap-button', PANEL);
+    const word = cssRule('.shell-band.is-tight .ap-button-word', PANEL);
+
+    expect(pill).toContain('width: var(--sizeHit);');
+    expect(pill).toContain('overflow: hidden;');
+    expect(word).toContain('clip-path: inset(50%);');
+    expect(word).not.toContain('display: none');
+    expect(word).not.toContain('visibility: hidden');
+  });
+
+  it('keeps the phone’s switcher at least a square wide beside it', () => {
+    expect(cssRule('.shell-sidebar .org-switcher')).toContain('min-width: var(--sizeHit);');
   });
 });
