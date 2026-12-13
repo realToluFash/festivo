@@ -1,0 +1,20 @@
+# sc-161827 (qa3): the Left out card alone on ${EV}, for the narrowest phone (iPhone SE) in the batch's language.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil: { visible: { id: assistant.button }, timeout: 30000 }
+- runFlow: ../developer-menu-close.yaml
+- tapOn: { id: assistant.button }
+- extendedWaitUntil: { visible: { id: assistant.input }, timeout: 10000 }
+- runFlow:
+    when: { visible: { id: assistant.startAgain } }
+    commands:
+      - tapOn: { id: assistant.startAgain }
+- tapOn: { id: assistant.input }
+- inputText: '!draft {"message":""}'
+- tapOn: { id: assistant.ask }
+- extendedWaitUntil: { visible: { id: draft.leftOut }, timeout: 30000 }
+- hideKeyboard
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: draft.leftOut }, timeout: 10000 }
+- takeScreenshot: leftOutIncomplete
