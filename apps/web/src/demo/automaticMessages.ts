@@ -515,7 +515,7 @@ export function rowOf(s: AutoState, key: AutoKey): RowView {
 }
 
 function remindersFigure(s: AutoState): string | null {
-  const credits = remindersCredits(s.plan, cardAbout(s.plan), s.paid);
+  const credits = remindersCredits(s.plan, cardAbout(s.plan), s.on.before && s.paid);
 
   return credits > 0 ? creditsWords(credits) : null;
 }

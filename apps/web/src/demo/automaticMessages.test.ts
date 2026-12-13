@@ -320,7 +320,7 @@ describe('Reminders to answer’s own figure (sc-5937)', () => {
     expect(rowOf(seed('noReplyBy'), 'reminders').credits).toBe('About 2 credits');
   });
 
-  it('counts a text sent once once: under Before you come with its texts on, under Reminders to answer with them off', () => {
+  it('counts a text sent once once: under Before you come while it and its texts are on, under Reminders to answer otherwise', () => {
     const plan: Plan = {
       ...live.plan,
       replyBy: live.plan.eventDay,
@@ -339,6 +339,12 @@ describe('Reminders to answer’s own figure (sc-5937)', () => {
 
     expect(remindersCredits(plan, cardAbout(plan), false)).toBe(2 * one);
     expect(remindersCredits(plan, cardAbout(plan), true)).toBe(one);
+
+    const paidOnly: AutoState = { ...live, plan, paid: true };
+    expect(rowOf(paidOnly, 'reminders').credits).toBe(`About ${one} credits`);
+    expect(rowOf({ ...paidOnly, on: { ...live.on, before: false } }, 'reminders').credits).toBe(
+      `About ${2 * one} credits`,
+    );
   });
 
   it('words the invitation’s line in the plural family, and leaves it out at 0 or with the message off', () => {
