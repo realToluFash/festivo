@@ -5,7 +5,6 @@ import { api } from '../../../api.ts';
 import '../../../i18n/index.ts';
 import { LayersContext } from '../../../layers.ts';
 import { MessageRates } from './MessageRates.tsx';
-import { PROVIDER_PAGES } from './messageRates.ts';
 
 function open() {
   const host = document.createElement('div');
@@ -17,9 +16,8 @@ function open() {
   );
 }
 
-function expectProviderLinks() {
-  const hrefs = screen.getAllByRole('link').map((link) => link.getAttribute('href'));
-  expect(hrefs).toEqual([PROVIDER_PAGES.twilio, PROVIDER_PAGES.meta]);
+function expectNoProviderLinks() {
+  expect(screen.queryAllByRole('link')).toEqual([]);
 }
 
 describe('Message rates', () => {
@@ -27,19 +25,19 @@ describe('Message rates', () => {
     vi.restoreAllMocks();
   });
 
-  it('links both providers while the rates are still loading', () => {
+  it('shows no provider link while the rates are still loading', () => {
     vi.spyOn(api, 'messageRates').mockReturnValue(new Promise(() => {}));
     open();
 
     expect(screen.getByRole('status')).toBeTruthy();
-    expectProviderLinks();
+    expectNoProviderLinks();
   });
 
-  it('links both providers when the rates fail to load', async () => {
+  it('shows no provider link when the rates fail to load', async () => {
     vi.spyOn(api, 'messageRates').mockRejectedValue(new Error('down'));
     open();
 
     expect(await screen.findByRole('alert')).toBeTruthy();
-    expectProviderLinks();
+    expectNoProviderLinks();
   });
 });
