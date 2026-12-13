@@ -35,6 +35,7 @@ import {
   roleHolds,
   serverClock,
   countdownDeadline,
+  countdownRunOut,
   type CountdownNow,
   readFewAtATime,
   type Who,
@@ -347,8 +348,11 @@ function CountingOn({
   cancelRef,
   onCancel,
   onOver,
+  cancelOut,
 }: {
   message: Counting;
+  /** A Cancel's answer is still out (sc-166073). */
+  cancelOut: boolean;
   missed: Missed | null;
   eventId: string;
   cancelRef: RefObject<ViewInstance | null>;
@@ -370,6 +374,7 @@ function CountingOn({
           cancelRef={cancelRef}
           onCancel={onCancel}
           onOver={mine == null ? undefined : onOver}
+          cancelOut={cancelOut}
         />
       )}
       {mine != null && <NotCancelledLine id={message.id} line={mine.line} tries={mine.tries} />}
@@ -525,6 +530,7 @@ export function EventMessages({
   const cancelRef = useRef<ViewInstance>(null);
   const alertRef = useRef<ViewInstance>(null);
   const stopping = useRef(false);
+  const [cancelOut, setCancelOut] = useState<string | null>(null);
   const key = useRef<SendKey | null>(null);
   const headRef = useRef<TextHandle>(null);
   const checkRef = useRef<TextHandle>(null);
@@ -1256,10 +1262,14 @@ export function EventMessages({
     const { id } = counting;
     if (stopping.current) return;
     stopping.current = true;
+    setCancelOut(id);
     const was = missed;
     setMissed(null);
 
-    cancelAnswered(gate.write(() => api.stopGuestMessageCountdown(event.id, id)))
+    cancelAnswered(
+      gate.write(() => api.stopGuestMessageCountdown(event.id, id)),
+      () => countdownRunOut(counting),
+    )
       .then(
         () => stopped(message, id),
         (error: unknown) => {
@@ -1269,6 +1279,7 @@ export function EventMessages({
         },
       )
       .finally(() => {
+        setCancelOut(null);
         stopping.current = false;
         again();
       });
@@ -2223,6 +2234,7 @@ export function EventMessages({
           <CountingOn
             message={sent}
             missed={missed}
+            cancelOut={cancelOut === sent.id}
             eventId={event.id}
             cancelRef={cancelRef}
             onCancel={() => stopCountdown(null, sent)}
@@ -2495,6 +2507,7 @@ export function EventMessages({
                     <CountingOn
                       message={one}
                       missed={missed}
+                      cancelOut={cancelOut === one.id}
                       eventId={event.id}
                       cancelRef={cancelRef}
                       onCancel={() => stopCountdown(one, one)}
@@ -2536,6 +2549,7 @@ export function EventMessages({
                   <CountingOn
                     message={pendingFollow}
                     missed={missed}
+                    cancelOut={cancelOut === pendingFollow.id}
                     eventId={event.id}
                     cancelRef={cancelRef}
                     onCancel={() => stopCountdown(null, pendingFollow)}
@@ -2654,6 +2668,7 @@ export function EventMessages({
         <CountingOn
           message={shown}
           missed={missed}
+          cancelOut={cancelOut === shown.id}
           eventId={event.id}
           cancelRef={cancelRef}
           onCancel={() => stopCountdown(shown, shown)}

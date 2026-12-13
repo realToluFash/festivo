@@ -33,7 +33,7 @@ describe('a Cancel at Sending in 1… on a long conversation, in the app (qa4 #1
     expect(countdown).toContain("import { gate } from './messagesGate.ts';");
     expect(countdown).toContain('gate.write(() => api.startGuestMessageCountdown(eventId, id))');
     expect(page).toContain(
-      'cancelAnswered(gate.write(() => api.stopGuestMessageCountdown(event.id, id)))',
+      'gate.write(() => api.stopGuestMessageCountdown(event.id, id)),\n      () => countdownRunOut(counting),',
     );
   });
 });
