@@ -1,5 +1,10 @@
-import type { AutomaticSendRow, GuestMessageState } from '@soirely/api-client';
-import { type Who, overLimits } from '@soirely/domain';
+import type {
+  AutomaticSendRow,
+  GuestMessageDetails,
+  GuestMessageRow,
+  GuestMessageState,
+} from '@soirely/api-client';
+import { type Who, byGuest, overLimits } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
 export const NOT_REPLIED: Who = {
@@ -189,4 +194,32 @@ export function listSection(
   if (message.state === 'countdown' || message.sending) return 'sending';
 
   return 'done';
+}
+
+/** A message as one read found it, and when that read started, so of two reads of it the one started later wins. */
+export type MessageRead = { message: GuestMessageDetails; at: number };
+
+/** The list as its read started at `readAt` found it, each message a conversation has read since standing in for its row, and one the list has yet to hold above the rest, newest first, of two sent in the same second the one heard later: a row counts down, goes back to Scheduled or out of the list with its stream, however long the list's own read waits (lead's review of #6741 on sc-134137). */
+export function withStream(
+  rows: readonly GuestMessageRow[],
+  readAt: number,
+  stream: ReadonlyMap<string, MessageRead>,
+): GuestMessageRow[] {
+  const newer = new Map<string, GuestMessageRow>();
+
+  for (const { message, at } of stream.values())
+    if (at > readAt) {
+      const { message: _message, guestIds: _guestIds, deliveries, ...summary } = message;
+      newer.set(message.id, { ...summary, deliveries: byGuest(deliveries).length });
+    }
+
+  const listed = new Set(rows.map((row) => row.id));
+
+  return [
+    ...[...newer.values()]
+      .reverse()
+      .filter((row) => !listed.has(row.id))
+      .sort((one, other) => Date.parse(other.sentAt) - Date.parse(one.sentAt)),
+    ...rows.map((row) => newer.get(row.id) ?? row),
+  ];
 }
