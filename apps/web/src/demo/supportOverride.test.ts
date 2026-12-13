@@ -72,6 +72,24 @@ describe('Overrides on Billing in the support console (sc-147454)', () => {
     }
   });
 
+  it('leaves Guest data deletion out for an organisation never on Enterprise (sc-150569)', () => {
+    const features = (neverEnterprise: boolean) =>
+      liftable('free', neverEnterprise).features.map(targetId);
+    expect(features(true)).toEqual([
+      'feature:email_domains',
+      'feature:audit_log',
+      'feature:margin',
+      'feature:branding',
+      'feature:api',
+      'feature:enquiries',
+    ]);
+    expect(features(false)).toContain('feature:guest_data_deletion');
+    const deletion = { ...ADD_FORM, target: 'feature:guest_data_deletion', amount: '' };
+    expect(checkOverride(deletion, 'free', TODAY, [], true).target).toBe(R.target);
+    expect(overrideOf(deletion, 'free', 'o5', true)).toBeNull();
+    expect(checkOverride(deletion, 'free', TODAY, [], false).target).toBeUndefined();
+  });
+
   it('refuses a limit the plan leaves unlimited and a feature it has On', () => {
     const seats = { ...ADD_FORM, target: 'limit:seats', amount: '5' };
     expect(checkOverride(seats, 'enterprise', TODAY, []).target).toBe(R.target);
