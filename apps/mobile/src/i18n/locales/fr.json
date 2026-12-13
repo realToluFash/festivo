@@ -7544,16 +7544,16 @@
     "plusUnnamed_one": "{{names}} + {{count, number}}",
     "plusUnnamed_other": "{{names}} + {{count, number}}",
     "plusUnnamed_many": "{{names}} + {{count, number}}",
-    "bar_one": "Assistant has a plan for {{count, number}} person",
-    "bar_many": "Assistant has a plan for {{count, number}} people",
-    "bar_other": "Assistant has a plan for {{count, number}} people",
-    "barLine": "Dashed seats are proposed, not seated.",
-    "review": "Review",
-    "withProposal": "Assistant · proposal",
-    "proposedChair": "Proposed: {{name}}",
-    "chairProposed": "{{table}}, Seat {{seat, number}}, Proposed: {{name}}",
-    "tableProposedCount_one": "{{name}}, {{count, number}} proposed",
-    "tableProposedCount_many": "{{name}}, {{count, number}} proposed",
-    "tableProposedCount_other": "{{name}}, {{count, number}} proposed"
+    "bar_one": "L’assistant a un plan pour {{count, number}} personne",
+    "bar_many": "L’assistant a un plan pour {{count, number}} de personnes",
+    "bar_other": "L’assistant a un plan pour {{count, number}} personnes",
+    "barLine": "Les places en pointillés sont proposées, pas attribuées.",
+    "review": "Examiner",
+    "withProposal": "Assistant · proposition",
+    "proposedChair": "Proposé : {{name}}",
+    "chairProposed": "{{table}}, place {{seat, number}}, proposé : {{name}}",
+    "tableProposedCount_one": "{{name}}, {{count, number}} proposé",
+    "tableProposedCount_many": "{{name}}, {{count, number}} proposés",
+    "tableProposedCount_other": "{{name}}, {{count, number}} proposés"
   }
 }
