@@ -97,14 +97,15 @@ export function ServiceGoing({
   const [give, setGive] = useState<PausedAlert | null>(null);
   const opener = useRef<ViewInstance | null>(null);
   const heard = useRef<Set<string> | null>(null);
-  const [runOutRefused, setRunOutRefused] = useState('');
+  const [runOutRefused, setRunOutRefused] = useState<Refused | null>(null);
   const online = freshness.state !== 'noConnection';
   if (online && refused?.offline === true) setRefused(null);
+  if (online && runOutRefused?.offline === true) setRunOutRefused(null);
   const choice = useRunOutChoice({
     eventId,
     freshness,
-    onRefused: (line) => {
-      setRunOutRefused(line);
+    onRefused: (line, offline) => {
+      setRunOutRefused({ line, offline });
       announce(line);
     },
     onSaid: announce,
@@ -189,7 +190,7 @@ export function ServiceGoing({
     course: string,
     from: ViewInstance | null,
   ) {
-    setRunOutRefused('');
+    setRunOutRefused(null);
     void choice.open(course, { key: item.key, name: itemName(t, item.name) }, from);
   }
 
@@ -302,7 +303,7 @@ export function ServiceGoing({
           </Text>
         </View>
       )}
-      <Refusal words={runOutRefused} offline={!online} />
+      <Refusal words={runOutRefused?.line ?? ''} offline={!online} />
       {wide ? (
         <>
           {parts.course}
