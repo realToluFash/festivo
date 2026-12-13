@@ -7,6 +7,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 
+import { ReadsAloud } from '../../components/ReadOut.tsx';
 import { actionsUnder } from '../../layout/titleFit.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { PaneBell, usePaneAssistant } from './EventFrame.tsx';
@@ -17,7 +18,7 @@ const hidden = {
   importantForAccessibility: 'no-hide-descendants',
 } as const;
 
-/** An area's title row the pane's bell ends, on an iPad on its side. With the assistant on, where the title, what sits beside it, Assistant and the bell cannot share one line, the bell stays beside the title and the rest goes to the row under it in the same order, Assistant last (sc-3983, Decided 13 Dec). */
+/** An area's title row the pane's bell ends, on an iPad on its side. With the assistant on, where the title, what sits beside it, Assistant and the bell cannot share one line, the bell stays beside the title and the rest goes to the row under it in the same order, Assistant last (sc-3983, Decided 13 Dec). What goes `beside` is drawn here more than once and moves between the two rows, so it is never said: the caller keeps its one ReadOut outside the row (WCAG 2.2 §4.1.3). */
 export function PaneTitleRow({
   title,
   beside,
@@ -35,6 +36,7 @@ export function PaneTitleRow({
   testID: string;
 }) {
   const pane = usePaneAssistant();
+  const drawn = <ReadsAloud.Provider value={false}>{beside}</ReadsAloud.Provider>;
   const [room, setRoom] = useState(0);
   const [titleWidth, setTitleWidth] = useState(0);
   const [besideWidth, setBesideWidth] = useState(0);
@@ -46,7 +48,7 @@ export function PaneTitleRow({
     return (
       <View style={[style, rowStyle]} testID={testID}>
         {title}
-        {beside}
+        {drawn}
         <PaneBell />
       </View>
     );
@@ -68,7 +70,7 @@ export function PaneTitleRow({
           {title}
         </View>
         <View style={[rowStyle, styles.natural]} onLayout={widthOf(setBesideWidth)}>
-          {beside}
+          {drawn}
         </View>
       </View>
       {under ? (
@@ -78,14 +80,14 @@ export function PaneTitleRow({
             {pane.bell}
           </View>
           <View style={[rowStyle, styles.wrap]} testID={`${testID}.under`}>
-            {beside}
+            {drawn}
             {assistant}
           </View>
         </View>
       ) : (
         <View style={rowStyle}>
           {title}
-          {beside}
+          {drawn}
           <View style={styles.ends}>
             {assistant}
             {pane.bell}

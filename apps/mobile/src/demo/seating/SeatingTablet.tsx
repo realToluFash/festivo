@@ -70,6 +70,7 @@ import {
   Face,
   MessageBar,
   Presence,
+  SAVE_WORD,
   SaveLineView,
   SeatIcon,
   Segments,
@@ -796,18 +797,25 @@ function HeadParts({ m, go }: { m: Seating; go: Go }) {
   );
 }
 
+/** Whether the head draws who is on the plan and the save line. */
+function headHasLines(m: Seating): boolean {
+  return (
+    !m.offline &&
+    m.load !== 'noPlan' &&
+    m.load !== 'loading' &&
+    m.load !== 'failed' &&
+    m.load !== 'start' &&
+    m.load !== 'layouts'
+  );
+}
+
 /** Who is on the plan and the save line, or Offline in their place, beside the title (sc-5034). */
 function HeadBeside({ m, go }: { m: Seating; go: Go }) {
-  const quiet =
-    m.load === 'noPlan' ||
-    m.load === 'loading' ||
-    m.load === 'failed' ||
-    m.load === 'start' ||
-    m.load === 'layouts';
+  const lines = headHasLines(m);
   return (
     <>
       {m.offline && <OfflinePill at={OFFLINE_AT} />}
-      {!m.offline && !quiet && (
+      {lines && (
         <Presence
           people={m.people}
           reconnecting={m.presence === 'reconnecting'}
@@ -815,9 +823,7 @@ function HeadBeside({ m, go }: { m: Seating; go: Go }) {
           line={say.onPlan}
         />
       )}
-      {!m.offline && !quiet && (
-        <SaveLineView save={m.save} onTryAgain={() => go({ type: 'tryAgain' })} />
-      )}
+      {lines && <SaveLineView save={m.save} onTryAgain={() => go({ type: 'tryAgain' })} />}
     </>
   );
 }
@@ -1014,6 +1020,7 @@ export function SeatingTablet({
                   rowStyle={styles.headRow}
                   testID="seating.titleRow"
                 />
+                {headHasLines(m) && <ReadOut words={SAVE_WORD[m.save]} />}
                 {m.spoken != null && <ReadOut words={m.spoken} />}
               </>
             )}

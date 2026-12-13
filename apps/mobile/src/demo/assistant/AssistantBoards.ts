@@ -72,7 +72,7 @@ export const ASSISTANT_BOARDS: readonly AssistantBoard[] = [
   at(
     'titleBudget',
     'Budget · title row, assistant open',
-    'Budget whole; Live and Assistant under it where the row is short, the bell stays',
+    'Budget whole; in English at the default text size, Live, Assistant and the bell stay beside the title on one line, on the 11-inch iPad and the mini alike',
   ),
 ];
 

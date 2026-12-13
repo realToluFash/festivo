@@ -51,7 +51,18 @@ describe('Assistant counts in the title row’s fit on an iPad on its side (sc-3
 
   it('keeps the bell beside the title and puts the rest, then Assistant, under it', () => {
     expect(paneRow).toMatch(
-      /\{under \? \(\s*<View style=\{styles\.stack\}>\s*<View style=\{rowStyle\}>\s*\{title\}\s*\{pane\.bell\}\s*<\/View>\s*<View[^>]*>\s*\{beside\}\s*\{assistant\}/u,
+      /\{under \? \(\s*<View style=\{styles\.stack\}>\s*<View style=\{rowStyle\}>\s*\{title\}\s*\{pane\.bell\}\s*<\/View>\s*<View[^>]*>\s*\{drawn\}\s*\{assistant\}/u,
+    );
+  });
+
+  it('says nothing passed beside the title: every copy is drawn silent, and Seating says its save word once, outside the row', () => {
+    expect(paneRow).toMatch(
+      /const drawn = <ReadsAloud\.Provider value=\{false\}>\{beside\}<\/ReadsAloud\.Provider>;/u,
+    );
+    expect(paneRow.match(/\{beside\}/gu)).toHaveLength(1);
+    expect(paneRow.match(/\{drawn\}/gu)).toHaveLength(4);
+    expect(seating).toMatch(
+      /testID="seating\.titleRow"\s*\/>\s*\{headHasLines\(m\) && <ReadOut words=\{SAVE_WORD\[m\.save\]\} \/>\}/u,
     );
   });
 });
