@@ -33,6 +33,14 @@ appId: host.exp.Exponent
 - openLink: ${METRO_URL}/--/demo/enquiries/enq-ada-event?new=accepted-dismissed
 - tapOn: { id: 'eventForm.leave.go', optional: true }
 - extendedWaitUntil: { visible: { id: 'events.new.assist.name' }, timeout: 30000 }
+- scrollUntilVisible:
+    {
+      element: { id: 'events.new.assist.end' },
+      direction: DOWN,
+      timeout: 20000,
+      centerElement: true,
+    }
+- assertVisible: { id: 'events.new.assist.end' }
 - assertNotVisible: { id: 'events.new.assist.start' }
 - waitForAnimationToEnd: { timeout: 4000 }
 - takeScreenshot: draft-accepted-dismissed-demo
@@ -55,6 +63,7 @@ appId: host.exp.Exponent
       timeout: 20000,
       centerElement: true,
     }
+- assertVisible: { id: 'events.new.assist.timeZone' }
 - waitForAnimationToEnd: { timeout: 4000 }
 - takeScreenshot: draft-no-notes-demo
 - openLink: ${METRO_URL}/--/demo/enquiries/enq-ada-event?new=failed
