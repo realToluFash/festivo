@@ -165,6 +165,11 @@ export const SLOW_ANSWER_STATES = [
   { key: 'cancelHeld', name: 'Cancel on its way: the countdown holds' },
 ] as const;
 
+const TO_ROW_STATES = [
+  { key: 'toRowAll', name: 'The To row: All guests, Assistant and the bell (sc-162660)' },
+  { key: 'toRowSaved', name: 'The To row: a saved audience named in 60 characters (sc-162660)' },
+] as const;
+
 export const MESSAGE_STATES = [
   { key: 'first', name: 'Messages, first time' },
   { key: 'loading', name: 'Loading' },
@@ -242,8 +247,6 @@ export const MESSAGE_STATES = [
   { key: 'saveFull', name: 'The 21st' },
   { key: 'saved', name: 'Saved' },
   { key: 'savedChanged', name: 'A saved audience, changed' },
-  { key: 'toRowAll', name: 'The To row: All guests, Assistant and the bell (sc-162660)' },
-  { key: 'toRowSaved', name: 'The To row: a saved audience named in 60 characters (sc-162660)' },
   { key: 'audienceMenu', name: 'More actions' },
   { key: 'rename', name: 'Rename' },
   { key: 'renamed', name: 'Renamed, accents only' },
@@ -311,6 +314,7 @@ export const MESSAGE_STATES = [
   ...NOT_CANCELLED_STATES,
   ...BEFORE_SENT_STATES,
   ...STOPPED_STATES,
+  ...TO_ROW_STATES,
 ] as const;
 
 export type MessagesState = (typeof MESSAGE_STATES)[number]['key'];
@@ -362,7 +366,8 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
         !isHeldState(one.key) &&
         !SLOW_ANSWER_STATES.some((slow) => slow.key === one.key) &&
         !isNotCancelledState(one.key) &&
-        !isStoppedState(one.key),
+        !isStoppedState(one.key) &&
+        !TO_ROW_STATES.some((row) => row.key === one.key),
     ).map((one) => ({ to: `${MESSAGES_AT}?state=${one.key}`, name: one.name })),
   },
   {
@@ -460,6 +465,10 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
       to: `${MESSAGES_AT}?state=${one.key}`,
       name: one.name,
     })),
+  },
+  {
+    name: 'The To row at 1024 px (sc-162660)',
+    states: TO_ROW_STATES.map((one) => ({ to: `${MESSAGES_AT}?state=${one.key}`, name: one.name })),
   },
 ];
 

@@ -63,7 +63,7 @@ export function MessagesBell({
   assistant,
 }: {
   top?: boolean;
-  assistant?: AssistantWords;
+  assistant?: AssistantWords | undefined;
 }) {
   const { onePane } = useInbox();
   const shared = useAssistantShared();
@@ -73,7 +73,7 @@ export function MessagesBell({
 
   return (
     <div className="ap-top">
-      <AssistantButton words={assistant} />
+      {assistant == null ? <AssistantButton /> : <AssistantButton words={assistant} />}
       <Bell />
     </div>
   );
