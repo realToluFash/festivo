@@ -208,6 +208,8 @@ export function AssistantProvider({
   const session = useSession();
   const event = useShownEvent(eventId ?? undefined);
   const organisationId = event?.organisationId ?? session.organisation?.id ?? null;
+  // The switch is read by its members; someone holding the event from outside learns Off from the chat's refusal.
+  const member = session.organisations.some((one) => one.id === organisationId);
 
   if (forEvent !== eventId) {
     setForEvent(eventId);
@@ -216,7 +218,7 @@ export function AssistantProvider({
   }
 
   useEffect(() => {
-    if (eventId == null || organisationId == null) return;
+    if (eventId == null || organisationId == null || !member) return;
     let current = true;
     const check = () =>
       api.assistantSwitch(organisationId).then(
@@ -232,7 +234,7 @@ export function AssistantProvider({
       current = false;
       clearInterval(every);
     };
-  }, [eventId, organisationId]);
+  }, [eventId, organisationId, member]);
 
   const returnTo = useCallback((element: HTMLElement | null) => {
     back.current = element;

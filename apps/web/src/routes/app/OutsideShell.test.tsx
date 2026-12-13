@@ -227,6 +227,22 @@ describe('an account with no organisation, inside an event it holds (sc-71)', ()
     },
   );
 
+  it('has Assistant in the area’s header, which opens the panel beside it, and reads no switch it is not a member of (sc-3982)', async () => {
+    outside([WEDDING]);
+    answering();
+    app('/app/events/ev_1/guests');
+
+    await waitFor(() => {
+      const assistant = screen.getByRole('button', { name: 'Assistant' });
+      if (assistant.getAttribute('aria-expanded') !== 'true') fireEvent.click(assistant);
+      expect(assistant.getAttribute('aria-expanded')).toBe('true');
+    });
+
+    expect(await screen.findByRole('complementary', { name: 'Assistant' })).toBeDefined();
+    const asked = vi.mocked(globalThis.fetch).mock.calls.map(([input]) => String(input));
+    expect(asked.some((url) => url.includes('/assistant'))).toBe(false);
+  });
+
   it('sends an area its level does not open to the event’s Overview', async () => {
     outside([WEDDING, LAUNCH]);
     answering();
@@ -425,6 +441,14 @@ describe('a member inside another organisation’s event it holds from outside (
     for (const name of ['Today', 'Events', 'Calendar', 'Settings'])
       expect(screen.queryByRole('link', { name })).toBeNull();
     expect(screen.queryByRole('button', { name: /Organisation: /u })).toBeNull();
+  });
+
+  it('has Assistant in the area’s header (sc-3982)', async () => {
+    outside([WEDDING, LAUNCH], [LIGHTS, OKAFOR]);
+    answering();
+    app('/app/events/ev_1/guests');
+
+    expect(await screen.findByRole('button', { name: 'Assistant' })).toBeDefined();
   });
 
   it('lists Your organisations and, with two or more grants, Your events above Your account and Sign out', async () => {
