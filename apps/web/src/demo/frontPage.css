@@ -76,13 +76,24 @@
 }
 
 .fp-second {
+  max-width: 46rem;
+  padding-top: var(--space3xl);
+  border-top: 1px solid var(--colorBorder);
+}
+
+.fp-second h2 {
+  margin: 0 0 var(--spaceLg);
+  font-size: 20px;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+}
+
+.fp-second ul {
   display: flex;
   flex-direction: column;
   gap: var(--spaceSm);
-  max-width: 46rem;
   margin: 0;
-  padding: var(--space3xl) 0 0 var(--spaceXxl);
-  border-top: 1px solid var(--colorBorder);
+  padding-left: var(--spaceXxl);
   font-size: 16px;
   line-height: 1.5;
 }
@@ -150,7 +161,11 @@
     flex: none;
   }
 
-  .fp-second {
+  .fp-second h2 {
+    font-size: 18px;
+  }
+
+  .fp-second ul {
     font-size: 15px;
   }
 }

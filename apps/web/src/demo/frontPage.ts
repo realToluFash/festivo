@@ -21,7 +21,8 @@ export interface FrontWords {
   supports: readonly [FrontSupport, FrontSupport, FrontSupport];
   getStarted: string;
   pricing: string;
-  founding: (until: string) => string;
+  founding: (date: string) => string;
+  secondHeading: string;
   secondOrder: readonly [string, string, string];
   signIn: string;
   status: string;
@@ -31,31 +32,32 @@ export interface FrontWords {
 /** Working copy, not the Words section: replaced word for word once sc-166422 has one. */
 export const FRONT_WORDS: Readonly<Record<FrontLang, FrontWords>> = {
   en: {
-    headline: 'Your guest list keeps up until the day.',
-    line: 'Answers, plus-ones and allergies change until the very last week. Guests give theirs on their own page, and the list, the seating plan and the kitchen sheet change with them, without being retyped.',
+    headline: 'The guest list that keeps up',
+    line: 'Until the day, a change shows on your guest list, your seating plan, your kitchen sheet and your door check-in. Guests answer on their own page, so you don’t retype their replies.',
     supports: [
       {
         heading: 'The answers come to you',
         proof:
-          'Bring in the spreadsheet you already have and fix its problem rows before anything is created, then open each invitation in your own WhatsApp, already written. Guests answer on their own page with no account, can change their mind, and name who fills the places you saved for them.',
+          'Bring in the spreadsheet you already have, and fix problem rows before anything is created. One press opens your own WhatsApp on the guest’s chat, with the invitation already written. Guests answer on their own page, with no account, and can change their mind. You save places, and the guest names who fills them.',
       },
       {
-        heading: 'The room and the kitchen keep up',
+        heading: 'The seating plan and the kitchen sheet keep up',
         proof:
-          'Auto-seat by group, accept it table by table, and see it checked for guests who need a seat near an exit or space for a wheelchair. The allergies guests give you sit at the top of the kitchen sheet, and Soirely reminds you when final numbers are due and lists every change since.',
+          'Auto-seat by group and accept it table by table, checked against two of the access needs guests give: a seat near an exit, and space for a wheelchair. Allergies that guests or you enter go to the top of the kitchen sheet, and the sheet holds what was entered. Soirely reminds you when final numbers are due, keeps the copy you gave the kitchen, and lists every change since.',
       },
       {
         heading: 'The night runs from the same list',
         proof:
-          'Scan each guest’s code at the door, and print door lists and table cards. Whoever is on the microphone sees only their own cues, and each waiter knows what to do next.',
+          'Scan a guest’s code at the door. Print door lists and table cards. The person on the microphone sees only their own cues, and a waiter knows what to do next.',
       },
     ],
     getStarted: 'Get started',
     pricing: 'Pricing',
-    founding: (until) => `A founding offer for the first planners, until ${until}.`,
+    founding: (date) => `Founding offer for planners whose contract starts on or before ${date}.`,
+    secondHeading: 'Around the guest list',
     secondOrder: [
       'The budget shows the margin left after what the vendors actually cost.',
-      'A returning client’s enquiry opens with what they told you last time.',
+      'A returning client’s enquiry opens with what they said last time.',
       'Soirely is in English, Spanish, French and Portuguese, for you and for each guest.',
     ],
     signIn: 'Sign in',
@@ -63,32 +65,33 @@ export const FRONT_WORDS: Readonly<Record<FrontLang, FrontWords>> = {
     language: 'Language',
   },
   es: {
-    headline: 'Su lista de invitados se mantiene al día, hasta el gran día.',
-    line: 'Las respuestas, los acompañantes y las alergias cambian hasta la última semana. Cada invitado responde en su propia página, y la lista, la distribución de mesas y la hoja de cocina cambian con él, sin volver a escribir nada.',
+    headline: 'La lista de invitados que se mantiene al día',
+    line: 'Hasta el gran día, cada cambio aparece en su lista de invitados, su distribución de mesas, su hoja de cocina y su control de entrada. Los invitados responden en su propia página, así que usted no vuelve a escribir sus respuestas.',
     supports: [
       {
         heading: 'Las respuestas llegan a usted',
         proof:
-          'Importe la hoja de cálculo que ya tiene y corrija las filas con problemas antes de crear nada; después abra cada invitación, ya redactada, en su propio WhatsApp. Los invitados responden en su propia página, sin cuenta, pueden cambiar de opinión e indican quién ocupa los lugares que les reservó.',
+          'Importe la hoja de cálculo que ya tiene y corrija las filas con problemas antes de crear nada. Una pulsación abre su propio WhatsApp en el chat del invitado, con la invitación ya redactada. Los invitados responden en su propia página, sin cuenta, y pueden cambiar de opinión. Usted reserva lugares y el invitado indica quién los ocupa.',
       },
       {
-        heading: 'La sala y la cocina se mantienen al día',
+        heading: 'La distribución de mesas y la hoja de cocina se mantienen al día',
         proof:
-          'Asigne asientos automáticamente por grupo, acéptelos mesa por mesa y compruebe el plano para quien necesita un asiento cerca de una salida o espacio para una silla de ruedas. Las alergias que le indican los invitados encabezan la hoja de cocina, y Soirely le recuerda cuándo vencen las cifras finales y enumera cada cambio desde entonces.',
+          'Asigne asientos automáticamente por grupo y acéptelos mesa por mesa, comprobados según dos de las necesidades de accesibilidad que indican los invitados: un asiento cerca de una salida y espacio para una silla de ruedas. Las alergias que introducen los invitados o usted encabezan la hoja de cocina, y la hoja recoge lo que se introdujo. Soirely le recuerda cuándo vencen las cifras finales, guarda la copia que entregó a la cocina y enumera cada cambio desde entonces.',
       },
       {
         heading: 'La noche funciona con la misma lista',
         proof:
-          'Escanee el código de cada invitado en la puerta e imprima las listas de entrada y las tarjetas de mesa. Quien está al micrófono solo ve sus propias señales, y cada camarero sabe qué hacer a continuación.',
+          'Escanee el código de un invitado en la puerta. Imprima las listas de entrada y las tarjetas de mesa. Quien está al micrófono solo ve sus propias señales, y un camarero sabe qué hacer a continuación.',
       },
     ],
     getStarted: 'Comenzar',
     pricing: 'Precios',
-    founding: (until) =>
-      `Una oferta fundacional para los primeros organizadores, hasta el ${until}.`,
+    founding: (date) =>
+      `Oferta fundacional para organizadores cuyo contrato empiece el ${date} o antes.`,
+    secondHeading: 'En torno a la lista de invitados',
     secondOrder: [
       'El presupuesto muestra el margen que queda tras lo que cuestan de verdad los proveedores.',
-      'La consulta de un cliente que vuelve se abre con lo que le dijo la última vez.',
+      'La consulta de un cliente que vuelve se abre con lo que dijo la última vez.',
       'Soirely está en inglés, español, francés y portugués, para usted y para cada invitado.',
     ],
     signIn: 'Iniciar sesión',
@@ -96,63 +99,67 @@ export const FRONT_WORDS: Readonly<Record<FrontLang, FrontWords>> = {
     language: 'Idioma',
   },
   fr: {
-    headline: 'Votre liste d’invités suit le mouvement, jusqu’au jour J.',
-    line: 'Les réponses, les accompagnants et les allergies changent jusqu’à la toute dernière semaine. Chaque invité répond sur sa propre page, et la liste, le plan de table et la fiche cuisine changent avec lui, sans que vous ayez à ressaisir quoi que ce soit.',
+    headline: 'La liste d’invités qui suit le mouvement',
+    line: 'Jusqu’au jour J, chaque changement apparaît sur votre liste d’invités, votre plan de table, votre fiche cuisine et votre contrôle des entrées. Les invités répondent sur leur propre page, vous n’avez donc pas à ressaisir leurs réponses.',
     supports: [
       {
         heading: 'Les réponses viennent à vous',
         proof:
-          'Importez le tableur que vous avez déjà et corrigez les lignes à problème avant que quoi que ce soit ne soit créé, puis ouvrez chaque invitation, déjà rédigée, dans votre propre WhatsApp. Les invités répondent sur leur propre page, sans compte, peuvent changer d’avis et indiquent qui occupe les places que vous leur avez réservées.',
+          'Importez le tableur que vous avez déjà, et corrigez les lignes à problème avant que quoi que ce soit ne soit créé. Une pression ouvre votre propre WhatsApp sur la conversation de l’invité, avec l’invitation déjà rédigée. Les invités répondent sur leur propre page, sans compte, et peuvent changer d’avis. Vous réservez des places, et l’invité indique qui les occupe.',
       },
       {
-        heading: 'La salle et la cuisine suivent',
+        heading: 'Le plan de table et la fiche cuisine suivent',
         proof:
-          'Placez les invités automatiquement par groupe, validez table par table et vérifiez le plan pour ceux qui ont besoin d’une place près d’une sortie ou d’un espace pour un fauteuil roulant. Les allergies que les invités vous indiquent figurent en tête de la fiche cuisine, et Soirely vous rappelle quand les chiffres définitifs sont attendus et liste chaque changement depuis.',
+          'Placez les invités automatiquement par groupe et validez table par table, en tenant compte de deux des besoins d’accessibilité que les invités indiquent : une place près d’une sortie et un espace pour fauteuil roulant. Les allergies saisies par les invités ou par vous figurent en tête de la fiche cuisine, et la fiche reprend ce qui a été saisi. Soirely vous rappelle quand les chiffres définitifs sont attendus, conserve la copie remise à la cuisine et liste chaque changement depuis.',
       },
       {
         heading: 'La soirée se déroule à partir de la même liste',
         proof:
-          'Scannez le code de chaque invité à l’entrée, et imprimez les listes d’entrée et les cartons de table. La personne au micro ne voit que ses propres repères, et chaque serveur sait quoi faire ensuite.',
+          'Scannez le code d’un invité à l’entrée. Imprimez les listes d’entrée et les cartons de table. La personne au micro ne voit que ses propres repères, et un serveur sait quoi faire ensuite.',
       },
     ],
     getStarted: 'Commencer',
     pricing: 'Tarifs',
-    founding: (until) => `Une offre fondateurs pour les premiers organisateurs, jusqu’au ${until}.`,
+    founding: (date) =>
+      `Offre fondateurs pour les organisateurs dont le contrat commence au plus tard le ${date}.`,
+    secondHeading: 'Autour de la liste d’invités',
     secondOrder: [
       'Le budget montre la marge qui reste après ce que coûtent réellement les prestataires.',
       'La demande d’un client qui revient s’ouvre sur ce qu’il vous avait dit la dernière fois.',
-      'Soirely parle anglais, espagnol, français et portugais, pour vous et pour chaque invité.',
+      'Soirely est en anglais, espagnol, français et portugais, pour vous et pour chaque invité.',
     ],
     signIn: 'Se connecter',
     status: 'État du service',
     language: 'Langue',
   },
   pt: {
-    headline: 'A sua lista de convidados acompanha tudo, até ao grande dia.',
-    line: 'As respostas, os acompanhantes e as alergias mudam até à última semana. Cada convidado responde na sua própria página, e a lista, a disposição das mesas e a ficha da cozinha mudam com ele, sem voltar a escrever nada.',
+    headline: 'A lista de convidados que acompanha tudo',
+    line: 'Até ao grande dia, cada alteração aparece na sua lista de convidados, na disposição das mesas, na ficha da cozinha e no controlo de entradas. Os convidados respondem na sua própria página, por isso não volta a escrever as respostas deles.',
     supports: [
       {
         heading: 'As respostas vêm até si',
         proof:
-          'Importe a folha de cálculo que já tem e corrija as linhas com problemas antes de criar o que quer que seja; depois abra cada convite, já escrito, no seu próprio WhatsApp. Os convidados respondem na sua própria página, sem conta, podem mudar de ideias e indicam quem ocupa os lugares que lhes reservou.',
+          'Importe a folha de cálculo que já tem e corrija as linhas com problemas antes de criar o que quer que seja. Um toque abre o seu próprio WhatsApp na conversa do convidado, com o convite já escrito. Os convidados respondem na sua própria página, sem conta, e podem mudar de ideias. Reserva lugares, e o convidado indica quem os ocupa.',
       },
       {
-        heading: 'A sala e a cozinha acompanham',
+        heading: 'A disposição das mesas e a ficha da cozinha acompanham',
         proof:
-          'Distribua os lugares automaticamente por grupo, aceite mesa a mesa e verifique a planta para quem precisa de um lugar perto de uma saída ou de espaço para uma cadeira de rodas. As alergias que os convidados lhe indicam ficam no topo da ficha da cozinha, e a Soirely lembra-o quando os números finais são devidos e lista cada alteração desde então.',
+          'Distribua os lugares automaticamente por grupo e aceite mesa a mesa, verificando duas das necessidades de acessibilidade que os convidados indicam: um lugar perto de uma saída e espaço para uma cadeira de rodas. As alergias introduzidas pelos convidados ou por si ficam no topo da ficha da cozinha, e a ficha mostra o que foi introduzido. A Soirely lembra-o quando os números finais são devidos, guarda a cópia que entregou à cozinha e lista cada alteração desde então.',
       },
       {
         heading: 'A noite corre a partir da mesma lista',
         proof:
-          'Leia o código de cada convidado à entrada e imprima as listas de entrada e os cartões de mesa. Quem está ao microfone vê apenas as suas próprias deixas, e cada empregado de mesa sabe o que fazer a seguir.',
+          'Leia o código de um convidado à entrada. Imprima as listas de entrada e os cartões de mesa. Quem está ao microfone vê apenas as suas próprias deixas, e um empregado de mesa sabe o que fazer a seguir.',
       },
     ],
     getStarted: 'Começar',
     pricing: 'Preços',
-    founding: (until) => `Uma oferta de fundador para os primeiros organizadores, até ${until}.`,
+    founding: (date) =>
+      `Oferta de fundador para organizadores cujo contrato comece até ${date}, inclusive.`,
+    secondHeading: 'À volta da lista de convidados',
     secondOrder: [
       'O orçamento mostra a margem que resta depois do que os fornecedores custam de facto.',
-      'O pedido de um cliente que regressa abre com o que lhe disse da última vez.',
+      'O pedido de um cliente que regressa abre com o que disse da última vez.',
       'A Soirely está em inglês, espanhol, francês e português, para si e para cada convidado.',
     ],
     signIn: 'Iniciar sessão',
@@ -161,9 +168,16 @@ export const FRONT_WORDS: Readonly<Record<FrontLang, FrontWords>> = {
   },
 };
 
-/** The founding offer's last day, in the page's language and in UTC: the offer itself ends as Pricing's does. */
-export function foundingUntil(lang: FrontLang): string {
-  return new Intl.DateTimeFormat(lang, { dateStyle: 'long', timeZone: 'UTC' }).format(
+const DATE_LOCALES: Readonly<Record<FrontLang, string>> = {
+  en: 'en-GB',
+  es: 'es',
+  fr: 'fr',
+  pt: 'pt',
+};
+
+/** The last day a founding contract may start, as Pricing's offer terms write it: 31 March 2027 in English. */
+export function foundingDate(lang: FrontLang): string {
+  return new Intl.DateTimeFormat(DATE_LOCALES[lang], { dateStyle: 'long', timeZone: 'UTC' }).format(
     FOUNDING_LINE_ENDS - 1,
   );
 }
@@ -182,7 +196,7 @@ export interface FrontState {
 export const FRONT_STATES: readonly FrontState[] = [
   {
     key: 'en',
-    name: 'English: at 1280 × 800 the supports sit above the ask; narrow the window to 390 or 320 and the ask moves under the line',
+    name: 'English: at 1280 × 800 the supports sit above the ask; at 390 and 320 the ask sits under the line',
     lang: 'en',
     today: FRONT_TODAY,
   },
@@ -201,8 +215,8 @@ export const FRONT_STATES: readonly FrontState[] = [
     today: FOUNDING_LINE_ENDS,
   },
   {
-    key: 'ask-up',
-    name: 'ux’s proposal in #166432, not yet answered by pm: where the supports do not fit, the ask sits under the line at any width',
+    key: 'no-room',
+    name: 'Where the supports do not fit above the ask, at any width (pm, #166522): the ask under the line, the supports after it. Also by itself in any window too short for the supports',
     lang: 'fr',
     today: FRONT_TODAY,
     askUp: true,

@@ -426,3 +426,16 @@ export const FOUNDING_LINE_ENDS = Date.UTC(2027, 3, 1);
 export function foundingLineShows(now: number): boolean {
   return now < FOUNDING_LINE_ENDS;
 }
+
+export interface FoldParts {
+  leadBottom: number;
+  supports: number;
+  ask: number;
+  gap: number;
+  window: number;
+}
+
+/** sc-166422 (pm, #166522): the supports sit above the ask only where the ask, after them, still ends before the first scroll. */
+export function supportsFitAboveAsk(parts: FoldParts): boolean {
+  return parts.leadBottom + parts.gap + parts.supports + parts.gap + parts.ask <= parts.window;
+}

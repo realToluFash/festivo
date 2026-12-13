@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { foundingLineShows } from './rules.ts';
+import { foundingLineShows, supportsFitAboveAsk } from './rules.ts';
 
 describe('the front page’s founding-offer line (sc-166422)', () => {
   it('shows through the last second of 31 Mar 2027 in UTC', () => {
@@ -12,5 +12,19 @@ describe('the front page’s founding-offer line (sc-166422)', () => {
     expect(foundingLineShows(Date.UTC(2027, 3, 1))).toBe(false);
     expect(foundingLineShows(Date.UTC(2027, 3, 1, 0, 0, 1))).toBe(false);
     expect(foundingLineShows(Date.UTC(2028, 0, 1))).toBe(false);
+  });
+});
+
+describe('the front page’s fold (sc-166422, #166522)', () => {
+  const parts = { leadBottom: 380, supports: 220, ask: 44, gap: 32, window: 800 };
+
+  it('keeps the supports above the ask while the ask still ends inside the window', () => {
+    expect(supportsFitAboveAsk(parts)).toBe(true);
+    expect(supportsFitAboveAsk({ ...parts, window: 708 })).toBe(true);
+  });
+
+  it('moves the ask up as soon as it would end past the window', () => {
+    expect(supportsFitAboveAsk({ ...parts, window: 707 })).toBe(false);
+    expect(supportsFitAboveAsk({ ...parts, supports: 420 })).toBe(false);
   });
 });

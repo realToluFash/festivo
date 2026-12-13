@@ -40,20 +40,21 @@ function order(): string[] {
 }
 
 describe('the front page (sc-166422)', () => {
-  it('has one h1, three h2 supports in order, and the tab reads Soirely alone', async () => {
+  it('has one h1, the three supports and the second order as h2 in order, and the tab reads Soirely alone', async () => {
     await open('en');
 
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
-    expect(screen.getAllByRole('heading', { level: 2 }).map((one) => one.textContent)).toEqual(
-      FRONT_WORDS.en.supports.map((one) => one.heading),
-    );
+    expect(screen.getAllByRole('heading', { level: 2 }).map((one) => one.textContent)).toEqual([
+      ...FRONT_WORDS.en.supports.map((one) => one.heading),
+      FRONT_WORDS.en.secondHeading,
+    ]);
     expect(document.title).toBe('Soirely');
   });
 
   it('on a desk puts the supports above the ask, and the second order under it', async () => {
     await open('en');
 
-    expect(order()).toEqual(['H1', 'H2', 'H2', 'H2', 'ask', 'second']);
+    expect(order()).toEqual(['H1', 'H2', 'H2', 'H2', 'ask', 'H2', 'second']);
   });
 
   it('at a phone’s width moves the ask under the line, the supports after it', async () => {
@@ -61,13 +62,13 @@ describe('the front page (sc-166422)', () => {
     atPhoneWidth();
     await open('en');
 
-    expect(order()).toEqual(['H1', 'ask', 'H2', 'H2', 'H2', 'second']);
+    expect(order()).toEqual(['H1', 'ask', 'H2', 'H2', 'H2', 'H2', 'second']);
   });
 
-  it('draws ux’s #166432 proposal: the ask under the line at a desk’s width', async () => {
-    await open('ask-up', FRONT_WORDS.fr.headline);
+  it('moves the ask up at a desk’s width where the supports do not fit (#166522)', async () => {
+    await open('no-room', FRONT_WORDS.fr.headline);
 
-    expect(order()).toEqual(['H1', 'ask', 'H2', 'H2', 'H2', 'second']);
+    expect(order()).toEqual(['H1', 'ask', 'H2', 'H2', 'H2', 'H2', 'second']);
   });
 
   it('has one primary, Get started to register, and Pricing beside it as a secondary', async () => {
@@ -83,16 +84,18 @@ describe('the front page (sc-166422)', () => {
     expect(pricing.getAttribute('href')).toBe('/demo/pricing');
   });
 
-  it('says the founding offer in plain text until 31 Mar 2027, and nothing from 1 Apr', async () => {
+  it('names the founding offer’s last start date in plain text, and is gone from 1 Apr 2027', async () => {
     await open('en');
-    const line = screen.getByText(/A founding offer for the first planners/u);
+    const line = screen.getByText(
+      /Founding offer for planners whose contract starts on or before/u,
+    );
     expect(line.tagName).toBe('P');
     expect(line.closest('a')).toBeNull();
-    expect(line.textContent).toContain('2027');
+    expect(line.textContent).toContain('31 March 2027');
     cleanup();
 
     await open('after-offer');
-    expect(screen.queryByText(/founding offer/u)).toBeNull();
+    expect(screen.queryByText(/Founding offer/u)).toBeNull();
     expect(screen.getByRole('link', { name: 'Get started' })).toBeTruthy();
     expect(screen.getAllByRole('link', { name: 'Pricing' })).toHaveLength(2);
   });
@@ -119,7 +122,9 @@ describe('the front page (sc-166422)', () => {
     );
     for (const w of Object.values(FRONT_WORDS))
       expect(w.headline.split(/\s+/u).length, w.headline).toBeLessThanOrEqual(12);
-    expect(FRONT_WORDS.en.headline.split(/\s+/u)).toHaveLength(8);
+    expect(FRONT_WORDS.en.headline.split(/\s+/u).length).toBeLessThanOrEqual(8);
+    expect(said).not.toMatch(/first|premiers|primeros|primeiros|\btap|\bclick|two presses/iu);
+    expect(JSON.stringify(FRONT_WORDS.en).match(/press/gu)).toHaveLength(1);
     expect(FRONT_WORDS.en.line.split(/(?<=\.)\s/u)).toHaveLength(2);
   });
 });

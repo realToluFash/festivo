@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { type RefObject, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 
 import { Brand } from '../components/Brand.tsx';
@@ -10,11 +10,11 @@ import {
   type FrontLang,
   type FrontState,
   type FrontWords,
-  foundingUntil,
+  foundingDate,
   frontStateOf,
 } from './frontPage.ts';
 import { PRICING_PATH } from './pricing.ts';
-import { foundingLineShows } from './rules.ts';
+import { foundingLineShows, supportsFitAboveAsk } from './rules.ts';
 import './frontPage.css';
 
 /** / as sc-166422 draws it: the guest list that keeps up, three supports, the ask, the second order. Signed in it is the same page. */
@@ -25,14 +25,50 @@ export function FrontPage() {
   return <FrontPageBoard key={state.key} state={state} />;
 }
 
+/** Whether the ask, laid after the supports, would still end inside the window. Measured from the parts' heights, so it reads the same whichever order is shown. */
+function useSupportsFit(
+  lead: RefObject<HTMLElement | null>,
+  supports: RefObject<HTMLElement | null>,
+  ask: RefObject<HTMLElement | null>,
+  lang: FrontLang,
+): boolean {
+  const [fits, setFits] = useState(true);
+
+  useLayoutEffect(() => {
+    const measure = () => {
+      if (lead.current == null || supports.current == null || ask.current == null) return;
+      const gap = parseFloat(getComputedStyle(lead.current.parentElement!).rowGap) || 0;
+      setFits(
+        supportsFitAboveAsk({
+          leadBottom: lead.current.getBoundingClientRect().bottom + window.scrollY,
+          supports: supports.current.getBoundingClientRect().height,
+          ask: ask.current.getBoundingClientRect().height,
+          gap,
+          window: window.innerHeight,
+        }),
+      );
+    };
+    measure();
+    window.addEventListener('resize', measure);
+
+    return () => window.removeEventListener('resize', measure);
+  }, [lead, supports, ask, lang]);
+
+  return fits;
+}
+
 function FrontPageBoard({ state }: { state: FrontState }) {
   const [lang, setLang] = useState<FrontLang>(state.lang);
   const phone = usePhoneWidth();
+  const lead = useRef<HTMLDivElement>(null);
+  const supports = useRef<HTMLDivElement>(null);
+  const askRef = useRef<HTMLDivElement>(null);
+  const fits = useSupportsFit(lead, supports, askRef, lang);
   const w = FRONT_WORDS[lang];
   usePageTitle('Soirely');
 
-  const askFirst = phone || state.askUp === true;
-  const ask = <Ask w={w} lang={lang} today={state.today} />;
+  const askFirst = phone || state.askUp === true || !fits;
+  const ask = <Ask w={w} lang={lang} today={state.today} at={askRef} />;
 
   return (
     <div className="front fp" lang={lang}>
@@ -73,12 +109,12 @@ function FrontPageBoard({ state }: { state: FrontState }) {
         </Link>
       </header>
       <main id="content" className="fp-main">
-        <div className="fp-lead fp-working">
+        <div ref={lead} className="fp-lead fp-working">
           <h1 className="fp-headline">{w.headline}</h1>
           <p className="fp-line">{w.line}</p>
         </div>
         {askFirst && ask}
-        <div className="fp-supports fp-working">
+        <div ref={supports} className="fp-supports fp-working">
           {w.supports.map((one) => (
             <section key={one.heading} className="fp-support">
               <h2>{one.heading}</h2>
@@ -87,11 +123,14 @@ function FrontPageBoard({ state }: { state: FrontState }) {
           ))}
         </div>
         {!askFirst && ask}
-        <ul className="fp-second fp-working">
-          {w.secondOrder.map((one) => (
-            <li key={one}>{one}</li>
-          ))}
-        </ul>
+        <section className="fp-second fp-working">
+          <h2>{w.secondHeading}</h2>
+          <ul>
+            {w.secondOrder.map((one) => (
+              <li key={one}>{one}</li>
+            ))}
+          </ul>
+        </section>
       </main>
       <footer className="front-footer">
         <Link className="link-button link-button-quiet" to="/status">
@@ -100,8 +139,8 @@ function FrontPageBoard({ state }: { state: FrontState }) {
       </footer>
       <div className="fp-demo-only">
         <p>
-          Demo only. Every dashed block is working copy, not the Words section: l10n writes the
-          English from mkt’s #166400, legal reads it, and pm records it on sc-166422.
+          Demo only. Every dashed block is working copy, not the Words section: l10n’s English
+          (#166486, #166547) with legal’s #166572, and Spanish, French and Portuguese from it.
         </p>
         <Link className="link-button" to="/demo">
           All states in the demo
@@ -111,9 +150,19 @@ function FrontPageBoard({ state }: { state: FrontState }) {
   );
 }
 
-function Ask({ w, lang, today }: { w: FrontWords; lang: FrontLang; today: number }) {
+function Ask({
+  w,
+  lang,
+  today,
+  at,
+}: {
+  w: FrontWords;
+  lang: FrontLang;
+  today: number;
+  at: RefObject<HTMLDivElement | null>;
+}) {
   return (
-    <div className="fp-ask">
+    <div ref={at} className="fp-ask">
       <div className="fp-ask-buttons">
         <Link className="button button-primary fp-ask-button" to="/demo/create-account">
           {w.getStarted}
@@ -123,7 +172,7 @@ function Ask({ w, lang, today }: { w: FrontWords; lang: FrontLang; today: number
         </Link>
       </div>
       {foundingLineShows(today) && (
-        <p className="fp-founding fp-working">{w.founding(foundingUntil(lang))}</p>
+        <p className="fp-founding fp-working">{w.founding(foundingDate(lang))}</p>
       )}
     </div>
   );
