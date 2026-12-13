@@ -4028,6 +4028,10 @@ function schedReached(sched: Sched, groups: readonly Group[]): number {
   return (countOf(sched.to, groups) ?? 0) - figuresOf(sched.to, sched.ticks).cantTell;
 }
 
+function missedBy(sched: Sched): number {
+  return figuresOf(sched.to, sched.ticks).cantTell;
+}
+
 function schedRow(sched: Sched, groups: readonly Group[]): Row {
   if (sched.stopped === true)
     return manyRow(
@@ -4059,7 +4063,9 @@ function schedRow(sched: Sched, groups: readonly Group[]): Row {
         }),
       ),
       sched.time,
-      null,
+      missedBy(sched) > 0
+        ? { kind: 'waiting', word: filled(MW.notReached, { count: missedBy(sched) }) }
+        : null,
     );
   if (sched.outcome === 'tooLate')
     return manyRow(
@@ -4108,7 +4114,15 @@ function ownRow(inbox: Inbox, id: ConvoId, groups: readonly Group[]): Row | null
     return manyRow(
       id,
       PARKING.subject,
-      `${MW.toAll} · ${many('didntGetIt', inbox.unreached.length)}`,
+      sentLine(
+        { kind: 'all' },
+        groups,
+        channelsOf(TICKS).map(channelWord),
+        filled(MW.reached, {
+          count: reachFrom(PARKING_OF, PARKING_SEEN, inbox.unreached).reached,
+          total: PARKING_OF,
+        }),
+      ),
       last == null ? PARKING.row : last.at,
       inbox.unreached.length === 0
         ? null
@@ -4118,7 +4132,12 @@ function ownRow(inbox: Inbox, id: ConvoId, groups: readonly Group[]): Row | null
     return manyRow(
       id,
       PARKING.subject,
-      `${MW.toAll} · ${many('didntGetIt', RECEIPTS.cant)}`,
+      sentLine(
+        { kind: 'all' },
+        groups,
+        channelsOf(RECEIPTS.ticks).map(channelWord),
+        filled(MW.reached, { count: RECEIPTS_REACH.reached, total: RECEIPTS_REACH.of }),
+      ),
       PARKING.row,
       { kind: 'waiting', word: filled(MW.notReached, { count: RECEIPTS.cant }) },
     );
@@ -4157,18 +4176,10 @@ function threadRow(inbox: Inbox, id: ConvoId, groups: readonly Group[]): Row {
     reach == null ? figuresOf(last.to, last.ticks).cantTell : reach.count - reach.reached;
 
   if (last.stage === 'sent' && (litOf(inbox) !== id || last.change != null) && missed > 0)
-    return manyRow(
-      id,
-      title,
-      last.change == null
-        ? `${toLine(last.to, groups)} · ${many('didntGetIt', missed)}`
-        : many('didntGetIt', missed),
-      last.at,
-      {
-        kind: 'waiting',
-        word: filled(MW.notReached, { count: missed }),
-      },
-    );
+    return manyRow(id, title, outLine(last, groups, first.to), last.at, {
+      kind: 'waiting',
+      word: filled(MW.notReached, { count: missed }),
+    });
 
   const line =
     outs.length > 1 && busy(last)
@@ -4242,28 +4253,29 @@ export function sectionsOf(inbox: Inbox, groups: readonly Group[]): Sections {
   needs.unshift(...changes.filter((row) => row.tag != null));
   done.unshift(...changes.filter((row) => row.tag == null));
 
-  const arrived = inbox.arrived;
-  const waiting = [
-    ...(['ines', 'lucia', 'valentina', 'kwame', 'unknown'] as const).filter(
-      (id) => id !== arrived && here(id) && !inbox.done.includes(id),
-    ),
-    ...(here('parking') && inbox.unreached.length > 0 ? (['parking'] as const) : []),
-    ...(here('receipts') ? (['receipts'] as const) : []),
-  ].sort((one, two) => askedAt(inbox, two).localeCompare(askedAt(inbox, one)));
-
-  if (arrived != null && here(arrived) && !inbox.done.includes(arrived))
-    needs.push(rowOf(inbox, arrived, groups));
-  for (const id of waiting) needs.push(rowOf(inbox, id, groups));
-
   const scheds = inbox.scheds.filter(
     (one) => (one.id !== 'sched' || here('sched')) && outsIn(inbox, one.id).length === 0,
   );
+  const ended = scheds
+    .filter((one) => one.cancelledAt != null || one.outcome != null)
+    .map((one) => ({ row: schedRow(one, groups), at: stampOf(NW.today, one.time) }));
 
-  done.push(
-    ...scheds
-      .filter((one) => one.cancelledAt != null || one.outcome != null)
-      .map((one) => schedRow(one, groups)),
-  );
+  const arrived = inbox.arrived;
+  const waiting = [
+    ...[
+      ...(['ines', 'lucia', 'valentina', 'kwame', 'unknown'] as const).filter(
+        (id) => id !== arrived && here(id) && !inbox.done.includes(id),
+      ),
+      ...(here('parking') && inbox.unreached.length > 0 ? (['parking'] as const) : []),
+      ...(here('receipts') ? (['receipts'] as const) : []),
+    ].map((id) => ({ row: rowOf(inbox, id, groups), at: askedAt(inbox, id) })),
+    ...ended.filter((one) => one.row.tag?.kind === 'waiting'),
+  ].sort((one, two) => two.at.localeCompare(one.at));
+
+  if (arrived != null && here(arrived) && !inbox.done.includes(arrived))
+    needs.push(rowOf(inbox, arrived, groups));
+  needs.push(...waiting.map((one) => one.row));
+  done.push(...ended.filter((one) => one.row.tag?.kind !== 'waiting').map((one) => one.row));
   done.push(...inbox.done.filter(here).map((id) => rowOf(inbox, id, groups)));
   done.push(
     ...SENT_TO.filter((id) => here(id) && outsIn(inbox, id).length === 0).map((id) =>

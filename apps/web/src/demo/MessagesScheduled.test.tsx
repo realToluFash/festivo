@@ -96,7 +96,7 @@ describe('A scheduled message’s refused save (sc-3963)', () => {
     expect(within(list()).queryByRole('heading', { name: /^Scheduled/u })).toBeNull();
     expect(
       within(list()).getByRole('link', {
-        name: `${SUBJECT}, To Guests who… Is coming · Folake Adeyemi · Email and SMS · Reached 94 of 96, 09:00`,
+        name: `${SUBJECT}, To Guests who… Is coming · Folake Adeyemi · Email and SMS · Reached 94 of 96, 09:00, Not reached · 2`,
       }),
     ).toBeDefined();
   });

@@ -181,7 +181,9 @@ describe('Messaging B · Conversations, the rules (sc-31371)', () => {
       title: 'm.dubois@orange.fr',
       tag: { word: 'Not matched' },
     });
-    expect(sections.needs[4]?.line).toBe('To all guests · 11 people didn’t get it');
+    expect(sections.needs[4]?.line).toBe(
+      'To all guests · Folake Adeyemi · Email and SMS · Reached 131 of 142',
+    );
     expect(sections.done[0]?.line).toBe(
       'On their page · Thank you, see you Thursday! · Done by Folake Adeyemi',
     );
@@ -304,6 +306,23 @@ describe('Messaging B · Conversations, the rules (sc-31371)', () => {
     expect(back.draft?.subject).toBe(NEW_MESSAGE.subject);
     expect(back.draft?.body).toEqual(NEW_MESSAGE.body);
     expect(changed(ticked, { kind: 'tick' }).outs[0]?.stage).toBe('sending');
+  });
+
+  it('puts a sent scheduled message that missed people in Needs you, tagged Not reached', () => {
+    const seed = seedOf('editSent');
+    const sent = {
+      ...seed,
+      scheds: seed.scheds.map((one) => ({ ...one, outcome: 'sent' as const })),
+    };
+    const sections = sectionsOf(sent, GROUPS);
+    const row = sections.needs.find((one) => one.id === 'sched');
+
+    expect(row).toMatchObject({
+      line: 'To Guests who… Is coming · Folake Adeyemi · Email and SMS · Reached 94 of 96',
+      tag: { kind: 'waiting', word: 'Not reached · 2' },
+    });
+    expect(ids(sections.needs)).toEqual(['sched', 'ines', 'lucia', 'kwame', 'unknown', 'parking']);
+    expect(ids(sections.done)).not.toContain('sched');
   });
 
   it('names a message with no Subject by its first line, shortened, and keeps a follow-up after the sent one', () => {
@@ -960,6 +979,7 @@ describe('Messaging B · WhatsApp only to guests who agreed (sc-3950)', () => {
     expect(read.present).not.toContain('parking');
     expect(rowOf(read, 'receipts', GROUPS)).toMatchObject({
       title: 'Parking at The Landmark',
+      line: 'To all guests · Folake Adeyemi · Email and WhatsApp · Reached 124 of 142',
       tag: { word: 'Not reached · 18' },
     });
   });
