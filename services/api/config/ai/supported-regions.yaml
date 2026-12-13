@@ -6,6 +6,10 @@
 #   read_on     the day it was last read, ISO 8601 (YYYY-MM-DD); every re-read moves it, list
 #               changed or not, and [ops]'s sweep re-reads the page once it is three months old
 #   countries   ISO 3166-1 alpha-2 codes, as the page lists them
+#   territories the page's "territories and dependencies of a listed country", under the code of
+#               the country each belongs to; served only while that country is in `countries`.
+#               HK and MO (China's), AQ, EH, CK and NU belong to no listed country and are not
+#               served. This table changes when ISO 3166-1 does, not when the page does.
 #
 # Ukraine's excluded regions (Crimea, Donetsk, Kherson, Luhansk, Zaporizhzhia) are not modelled:
 # an organisation records a country, not a region.
@@ -201,3 +205,14 @@ countries:
         ZM,
         ZW,
     ]
+
+territories:
+    US: [AS, GU, MP, PR, UM, VI]
+    GB: [AI, BM, FK, GG, GI, GS, IM, IO, JE, KY, MS, PN, SH, TC, VG]
+    FR: [BL, GF, GP, MF, MQ, NC, PF, PM, RE, TF, WF, YT]
+    NL: [AW, BQ, CW, SX]
+    AU: [CC, CX, HM, NF]
+    DK: [FO, GL]
+    NO: [BV, SJ]
+    FI: [AX]
+    NZ: [TK]

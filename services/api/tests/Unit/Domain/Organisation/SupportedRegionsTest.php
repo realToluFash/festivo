@@ -22,7 +22,11 @@ final class SupportedRegionsTest extends TestCase
         yield 'Ukraine, served though five of its regions are not' => ['UA', true];
         yield 'the United States' => ['US', true];
         yield 'China' => ['CN', false];
-        yield 'Hong Kong' => ['HK', false];
+        yield 'Puerto Rico, a territory of the United States' => ['PR', true];
+        yield 'Réunion, of France' => ['RE', true];
+        yield 'Guernsey, a dependency of the United Kingdom' => ['GG', true];
+        yield 'Hong Kong, of China' => ['HK', false];
+        yield 'the Cook Islands, in free association with New Zealand' => ['CK', false];
         yield 'Russia' => ['RU', false];
         yield 'Kosovo, a code the list has never seen' => ['XK', false];
         yield 'not a code at all' => ['', false];
@@ -36,11 +40,29 @@ final class SupportedRegionsTest extends TestCase
     }
 
     #[Test]
-    public function aCodeThatIsNotACountryStopsTheListLoading(): void
+    public function aTerritoryIsNotServedOnceItsCountryLeavesTheList(): void
+    {
+        $regions = new SupportedRegions(self::listing("read_on: '2026-12-13'\ncountries: [GB]\nterritories: {US: [PR], GB: [GG]}"));
+
+        self::assertFalse($regions->serves('PR'));
+        self::assertTrue($regions->serves('GG'));
+    }
+
+    #[Test]
+    #[DataProvider('notCountries')]
+    public function aCodeThatIsNotACountryStopsTheListLoading(string $rest): void
     {
         $this->expectException(UnexpectedValueException::class);
 
-        new SupportedRegions(self::listing("read_on: '2026-12-13'\ncountries: [GB, UK]"));
+        new SupportedRegions(self::listing("read_on: '2026-12-13'\n" . $rest));
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function notCountries(): iterable
+    {
+        yield 'among the countries' => ["countries: [GB, UK]\nterritories: {}"];
+        yield 'as a territory' => ["countries: [GB]\nterritories: {GB: [GG, XX]}"];
+        yield 'as the country a territory belongs to' => ["countries: [GB]\nterritories: {UK: [GG]}"];
     }
 
     #[Test]
@@ -49,7 +71,7 @@ final class SupportedRegionsTest extends TestCase
     {
         $this->expectException(UnexpectedValueException::class);
 
-        new SupportedRegions(self::listing("read_on: '" . $readOn . "'\ncountries: [GB]"));
+        new SupportedRegions(self::listing("read_on: '" . $readOn . "'\ncountries: [GB]\nterritories: {}"));
     }
 
     /** @return iterable<string, array{string}> */
