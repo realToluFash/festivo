@@ -2529,6 +2529,7 @@
     "repliedOnFromEmailLink": "replied {{date}} · from the email link",
     "repliedFromEmailLink": "{{reply}} · replied {{date}} · from the email link",
     "replyHeading": "Reply",
+    "replyReceived": "Reply received",
     "recordReply": "Record a reply",
     "sendReminder": "Send reminder",
     "recordFor": "For {{name}}. It counts as their reply, marked as recorded by you.",

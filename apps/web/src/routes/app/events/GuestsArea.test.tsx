@@ -2198,6 +2198,55 @@ describe('A guest’s details, and correcting them (sc-3773)', () => {
   });
 });
 
+describe('A guest’s reply receipts in the Reply block (sc-4328)', () => {
+  const REPLIED = { ...DETAILS, repliedAt: '2026-11-03T08:20:00+00:00' };
+  const RECEIPTS = [
+    { id: 'r_2', state: 'bounced', reason: null, code: '5.1.1', at: '2026-11-03T09:36:00+00:00' },
+    {
+      id: 'r_1',
+      state: 'not_sent',
+      reason: 'unsubscribed',
+      code: null,
+      at: '2026-11-02T17:05:00+00:00',
+    },
+    { id: 'r_0', state: 'not_sent', reason: 'failed', code: null, at: '2026-11-01T08:00:00+00:00' },
+  ];
+
+  function receiptLines(): string[][] {
+    return [...column().querySelectorAll('.desk-row')]
+      .filter((row) => row.querySelector('.desk-row-name')?.textContent === 'Reply received')
+      .map((row) =>
+        [...row.querySelectorAll('.desk-row-line')].map((line) => line.textContent ?? ''),
+      );
+  }
+
+  it('shows one row per receipt under the answer, newest first, each with its state and why', async () => {
+    await openNgozi({
+      'GET /api/events/ev_1/guests/g_1': () =>
+        tagged({ ...REPLIED, replyReceipts: RECEIPTS }, '"1"'),
+    });
+
+    expect(receiptLines()).toEqual([
+      ['Bounced · Nov 3, 10:36', 'This address doesn’t exist (5.1.1)'],
+      ['Not sent · Nov 2, 18:05', 'Unsubscribed'],
+      ['Failed · Nov 1, 09:00'],
+    ]);
+    expect(column().querySelector('.gs-receipt-state .mg-mark.is-bounced')).not.toBeNull();
+  });
+
+  it('has no receipt row for a reader without guests.manage', async () => {
+    await openNgozi(
+      {
+        'GET /api/events/ev_1/guests/g_1': () =>
+          tagged({ ...REPLIED, replyReceipts: RECEIPTS }, '"1"'),
+      },
+      ['guests.read'],
+    );
+
+    expect(receiptLines()).toEqual([]);
+  });
+});
+
 describe('A guest’s opt-outs in their details (sc-3969)', () => {
   const ON = '2026-11-01T10:00:00+00:00';
 

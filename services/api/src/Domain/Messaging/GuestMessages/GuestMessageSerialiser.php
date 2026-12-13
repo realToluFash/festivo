@@ -396,7 +396,7 @@ final readonly class GuestMessageSerialiser
      *
      * @return array{0: string, 1: ?string}
      */
-    private static function state(array $row): array
+    public static function state(array $row): array
     {
         $status = NotificationDeliveryStatus::from(Type\string()->coerce($row['status']));
         $report = Type\nullable(Type\string())->coerce($row['provider_report']);
@@ -428,7 +428,7 @@ final readonly class GuestMessageSerialiser
             : [self::NOT_SENT, $notSent ?? DeliveryNotSentReason::Failed->value];
     }
 
-    private static function moment(mixed $value): ?string
+    public static function moment(mixed $value): ?string
     {
         return null === $value ? null : new DateTimeImmutable(Type\string()->coerce($value))->format(DateTimeInterface::ATOM);
     }

@@ -49,6 +49,7 @@ import {
   PlacesStepper,
 } from './GuestFields.tsx';
 import { GroupField } from './GuestGroups.tsx';
+import { ReceiptRows } from './GuestReceipts.tsx';
 import { RecordForm } from './GuestRecord.tsx';
 import { AgreeForm } from './GuestWhatsApp.tsx';
 import { whatsAppRowOf } from './whatsAppConsent.ts';
@@ -979,6 +980,9 @@ function GuestView({
                 ]}
               />
             </li>
+            {manages && guest.replyReceipts != null && (
+              <ReceiptRows receipts={guest.replyReceipts} timeZone={timeZone} />
+            )}
           </ul>
           {records && (
             <button type="button" className="desk-text" data-focus="record" onClick={onRecord}>

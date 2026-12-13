@@ -2629,6 +2629,7 @@
     "repliedOnFromEmailLink": "respondeu no dia {{date}} · pela ligação do e-mail",
     "repliedFromEmailLink": "{{reply}} · respondeu no dia {{date}} · pela ligação do e-mail",
     "replyHeading": "Resposta",
+    "replyReceived": "Reply received",
     "recordReply": "Registar resposta",
     "sendReminder": "Enviar lembrete",
     "recordFor": "Para {{name}}. Conta como resposta desta pessoa e fica indicado que foi registada por si.",
