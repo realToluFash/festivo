@@ -122,7 +122,7 @@ final readonly class EnterpriseTrials
                 ?? throw new LogicException('The plans version in force is not stored.');
             $trial = new Trial($organisation, $now, $endsAt, $staff->getName(), $reason);
             $by = ChangedBy::staff($staff->getName(), $reason);
-            [, $effects] = $this->planChangeEffects->of($subscription, Plan::Enterprise, $by);
+            [, $effects] = $this->planChangeEffects->of($subscription, Plan::Enterprise, $by, trial: true);
             $before = ['plan' => $subscription->getPlan()->value, 'endsAt' => self::instant($subscription->getPeriodEnd())];
 
             $this->subscriptionChanger->moveOntoTerm($subscription, Plan::Enterprise, SubscriptionSource::Manual, $version, $now, $endsAt, $by, function () use ($trial, $effects, $organisation, $staff, $before, $endsAt, $reason): void {
@@ -227,10 +227,12 @@ final readonly class EnterpriseTrials
         }
     }
 
+    /** Replaced by a contract: the organisation is on Enterprise from now, which ends the fixed guest data period whatever the term's first day (sc-165328). */
     private function retire(Trial $trial): void
     {
         $trial->setEndedAt($this->clock->now());
         $this->trialMailer->cancelEndingSoon($trial);
+        $this->planChangeEffects->contractReplacedTrial($trial->getOrganisation());
     }
 
     private function locked(Organisation $organisation): Subscription
