@@ -4102,7 +4102,7 @@ function RoomHead({ ctx, plan }: { ctx: PlanApi; plan: SeatingPlan }) {
 
   return (
     <div className="st-block">
-      <div className="st-head">
+      <div className="st-head lay-head">
         <h2>{t('seating.room')}</h2>
         {!ctx.readOnly && (
           <span className="lay-head-acts">
