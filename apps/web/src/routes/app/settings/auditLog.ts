@@ -141,12 +141,16 @@ export function onLink(on: AuditOn): string | null {
 /** An entry's detail: what it records, and only what it records. */
 export function factsOf(t: TFunction, entry: AuditEntry): Fact[] {
   const who = whoWord(t, entry.who);
+  const whoValue =
+    entry.who.email == null ? who : t('auditLog.whoEmail', { who, email: entry.who.email });
   const facts: Fact[] = [
     { label: t('auditLog.when'), value: entry.when },
     {
       label: t('auditLog.who'),
       value:
-        entry.who.email == null ? who : t('auditLog.whoEmail', { who, email: entry.who.email }),
+        entry.assistantProposedIn == null
+          ? whoValue
+          : [whoValue, t('auditLog.proposedByAssistant')],
     },
     { label: t('auditLog.what'), value: entry.what },
   ];

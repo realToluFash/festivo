@@ -349,7 +349,8 @@ permit = [
 # notification registry (sc-31228); the calendar feed reads who sees which.
 # Create event makes the Draft through New event's own creator, gives its Lead
 # through the event's People, answers with the event as Events does, and is told
-# when that event is deleted (sc-31232) or restored (sc-161250).
+# when that event is deleted (sc-31232) or restored (sc-161250). Draft with the
+# assistant declares its resource and propose tool through the assistant's (sc-31233).
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\Enquiry\\"
 permit = [
@@ -370,6 +371,7 @@ permit = [
     "@layer:audit",
     "@layer:deletion",
     "@layer:locale",
+    "@layer:ai",
 ]
 
 # Plans & billing (sc-3927): the subscription, who pays for it, and the one

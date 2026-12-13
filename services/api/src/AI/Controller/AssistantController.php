@@ -46,12 +46,14 @@ use App\Http\Access\Policy\InOrganisation;
 use App\Http\Exception\ApiException;
 use App\Http\Input;
 use App\Http\ProblemRenderer;
+use App\Locale\DayAndMonth;
 use Doctrine\ORM\EntityManagerInterface;
 use Psl\Iter;
 use Psl\Json;
 use Psl\Regex;
 use Psl\Type;
 use Psl\Vec;
+use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -93,6 +95,7 @@ final class AssistantController
         private readonly AssistantSwitchInterface $assistantSwitch,
         private readonly AskerConnectionInterface $connection,
         private readonly ProblemRenderer $problemRenderer,
+        private readonly ClockInterface $clock,
     ) {
     }
 
@@ -143,6 +146,7 @@ final class AssistantController
             );
         }
 
+        $this->refuseWithNoDraftLeft($request, $organisationId);
         [$ask, $lookedAt, $references, $readable] = $this->ask($request, $organisationId, $eventId);
         $this->allowWorstCase($ask);
         $prompt = $this->systemPrompt->build($ask);
@@ -439,6 +443,29 @@ final class AssistantController
         }
 
         return Vec\filter($tools, static fn (Tool $tool): bool => !$proposes($tool));
+    }
+
+    /** A context whose every turn is a draft is refused before anything is sent while none can be paid for (sc-31233), worded as the tool call words it (sc-3989). */
+    private function refuseWithNoDraftLeft(Request $request, Uuid $organisationId): void
+    {
+        if (!$this->context($request)->onlyDrafts()) {
+            return;
+        }
+
+        $drafting = $this->draftMeter->drafting($organisationId);
+
+        if ($drafting->on) {
+            return;
+        }
+
+        $backOn = $drafting->backOn();
+
+        throw new ApiException(
+            ErrorCode::DraftingOff,
+            'assistant.drafting_off',
+            members: ['backOn' => $backOn->format('Y-m-d')],
+            parameters: ['{date}' => DayAndMonth::words($backOn, $backOn->getTimezone()->getName(), $request->getLocale(), $this->clock->now())],
+        );
     }
 
     private function context(Request $request): AssistantContext

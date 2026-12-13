@@ -5,7 +5,7 @@ import { useSearchParams } from 'react-router';
 import { type LeftOut, leftOutLine } from './guestsRemind.ts';
 import { CHW } from './messagesChoose.ts';
 
-/** The composer's footer row, and the reminder's left-out line above it, in the product's own words when `?locale=` names a language (the footer in the product's English otherwise, the line in the demo's), so they can be checked at 320 px in every language (sc-159620). */
+/** The composer's footer row, the Invitation note's header and the reminder's left-out line above the footer, in the product's own words when `?locale=` names a language (the footer and header in the product's English otherwise, the line in the demo's), so they can be checked at 320 px in every language (sc-159620, sc-162682). */
 export function useFooterWords() {
   const [params] = useSearchParams();
   const { t } = useTranslation();
@@ -18,6 +18,8 @@ export function useFooterWords() {
     preview: t('eventMessages.preview', { lng }),
     goesOnTheirPage: t('eventMessages.goesOnTheirPage', { lng }),
     noteHint: t('eventMessages.invite.noteHint', { lng }),
+    noteForGuests: t('eventMessages.invite.noteForGuests', { lng }),
+    optional: t('eventMessages.optional', { lng }),
     leftOutChange: asked == null ? CHW.change : t('eventMessages.leftOutChange', { lng }),
     leftOut: ({ replied, notInvited }: LeftOut): string | null => {
       if (asked == null) return leftOutLine({ replied, notInvited });

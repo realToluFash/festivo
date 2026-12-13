@@ -38,6 +38,7 @@ final class AssistantContextTest extends TestCase
         'seating' => 'c12478773ffc808b517366651297ec6d09c2a94bf76052686c27da60e5def17b',
         'messages' => 'caf50a3cf123aa9c9bb6acc46778bb4c75d4037221c6941427e68ca73aafb63c',
         'schedule' => 'f1353e44f214fd7fe7362845776374e9fff930a08f10032bb11b52f02d101610',
+        'enquiry_event' => 'c8613b18e408e5794ae2d881cc6999380a29bd3cba358b9220682a8e51b854f7',
     ];
 
     /** sc-3987, "Decided, 12 Dec": the organiser's row is sc-141594's measurement. */
