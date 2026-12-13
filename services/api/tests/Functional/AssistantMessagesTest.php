@@ -24,6 +24,7 @@ use DateTimeImmutable;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use Psl\Iter;
 use Psl\Json;
 use Psl\Str;
 use Psl\Type;
@@ -193,7 +194,7 @@ final class AssistantMessagesTest extends ApiTestCase
 
         $result = $this->propose(['conditions' => [['type' => 'notReplied']], 'message' => '{greeting}, please reply']);
 
-        self::assertSame(1, \count($result['parts']));
+        self::assertSame(1, Iter\count($result['parts']));
     }
 
     #[Test]
