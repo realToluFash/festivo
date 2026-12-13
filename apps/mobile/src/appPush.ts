@@ -28,14 +28,15 @@ function mayHoldPushToken(): boolean {
 
 /** Run on every signed-in load: a push target ends with the session it was registered under (sc-3980). */
 export async function registerAppPush(): Promise<void> {
-  if (!mayHoldPushToken()) return;
+  const projectId = config.easProjectId;
+  if (projectId == null || !mayHoldPushToken()) return;
 
   const { granted } = await Notifications.getPermissionsAsync();
   if (!granted) return;
 
   await nameThePushes();
 
-  const { data } = await Notifications.getExpoPushTokenAsync({ projectId: config.easProjectId });
+  const { data } = await Notifications.getExpoPushTokenAsync({ projectId });
 
   await api.registerPushTarget({ kind: 'expo', address: data });
 }
