@@ -1,10 +1,28 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
 import { __setSessionState, type Session } from '../../../session.ts';
 import { OWNER_PERMISSIONS, membership } from '../../../test-memberships.ts';
 import { routes } from '../../index.tsx';
+
+const hub = vi.hoisted(() => ({ heard: new Map<string, (data: unknown) => void>() }));
+
+vi.mock('./useHubTopics.ts', () => ({
+  useHubTopics: (
+    topics: readonly string[],
+    _subscribe: unknown,
+    onMessage: (data: unknown) => void,
+  ) => {
+    hub.heard.set(topics.join(' '), onMessage);
+  },
+}));
+
+function menuChangedElsewhere(): void {
+  act(() => {
+    for (const heard of hub.heard.values()) heard({});
+  });
+}
 
 const IRE = membership({ id: 'org_1', name: 'Ìrè Events' });
 
@@ -130,7 +148,7 @@ const MENU = {
   ],
 };
 
-type Answer = (body: unknown) => Response;
+type Answer = (body: unknown) => Response | Promise<Response>;
 
 function open(
   answers: Record<string, Answer>,
@@ -161,6 +179,25 @@ const field = (name: string) => screen.getByRole('textbox', { name }) as HTMLInp
 
 afterEach(() => {
   vi.restoreAllMocks();
+  hub.heard.clear();
+});
+
+const names = () => screen.getAllByRole('textbox').map((one) => one.getAttribute('aria-label'));
+
+const priced = (dishes: { soup?: unknown; kids?: unknown; asun?: unknown; fish?: unknown }) => ({
+  courses: [
+    course('c1', 'Starter', [{ ...SOUP, cost: dishes.soup ?? SOUP.cost }]),
+    course('c2', 'Main', [
+      {
+        ...RICE,
+        variants: [
+          { ...FISH, cost: dishes.fish ?? FISH.cost },
+          { ...KIDS, cost: dishes.kids ?? null },
+        ],
+      },
+      { ...ASUN, cost: dishes.asun ?? null },
+    ]),
+  ],
 });
 
 describe('Costs (sc-164045)', () => {
@@ -289,6 +326,195 @@ describe('Costs (sc-164045)', () => {
     ]);
   });
 
+  it('keeps a row priced by someone else in view and focused while Show unpriced only is on, with what was typed in it', async () => {
+    let menu: unknown = MENU;
+    const sent = open({
+      'GET /api/events/ev_1/menu': () => json({ menu }),
+      'PUT /api/events/ev_1/menu/costs': () => json({ menu: priced({ asun: ngn('40.00') }) }),
+    });
+    await screen.findByText('2 of 4 not priced yet');
+    fireEvent.click(screen.getByRole('switch', { name: 'Show unpriced only' }));
+    field('Asun').focus();
+    fireEvent.change(field('Asun'), { target: { value: '40' } });
+
+    menu = priced({ asun: ngn('35.00') });
+    menuChangedElsewhere();
+
+    expect(await screen.findByText('1 of 4 not priced yet')).toBeTruthy();
+    expect(field('Asun').value).toBe('40');
+    expect(document.activeElement).toBe(field('Asun'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save costs' }));
+    expect(await screen.findByText('Saved 1 cost.')).toBeTruthy();
+    expect(sent.find((one) => one.line.startsWith('PUT'))?.body).toEqual({
+      costs: [{ dish: 'd_asun', variant: null, cost: { amount: '40.00', currency: 'NGN' } }],
+    });
+  });
+
+  it('keeps a refused priced row in view while it is retyped with Show unpriced only on', async () => {
+    const sent = open({
+      'PUT /api/events/ev_1/menu/costs': () => json({ menu: priced({ soup: ngn('18.50') }) }),
+    });
+    await screen.findByText('2 of 4 not priced yet');
+    fireEvent.change(field('Pepper soup'), { target: { value: 'abc' } });
+    fireEvent.click(screen.getByRole('switch', { name: 'Show unpriced only' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save costs' }));
+    expect(await screen.findByText('Nothing saved. 1 cost needs a number.')).toBeTruthy();
+
+    fireEvent.change(field('Pepper soup'), { target: { value: '1' } });
+    expect(field('Pepper soup').value).toBe('1');
+    fireEvent.change(field('Pepper soup'), { target: { value: '18.50' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save costs' }));
+
+    expect(await screen.findByText('Saved 1 cost.')).toBeTruthy();
+    expect(sent.find((one) => one.line.startsWith('PUT'))?.body).toEqual({
+      costs: [{ dish: 'd_soup', variant: null, cost: { amount: '18.50', currency: 'NGN' } }],
+    });
+    expect(names()).toEqual(['Jollof rice, Children’s portion', 'Asun']);
+  });
+
+  it('keeps a cost typed while the save is on its way, and asks before leaving with it', async () => {
+    let answer: () => void = () => undefined;
+    const answered = new Promise<void>((done) => {
+      answer = done;
+    });
+    open({
+      'PUT /api/events/ev_1/menu/costs': async () => {
+        await answered;
+
+        return json({ menu: priced({ soup: ngn('10.00') }) });
+      },
+    });
+    await screen.findByText('2 of 4 not priced yet');
+    fireEvent.change(field('Pepper soup'), { target: { value: '10' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save costs' }));
+    fireEvent.change(field('Asun'), { target: { value: '40' } });
+    answer();
+
+    expect(await screen.findByText('Saved 1 cost.')).toBeTruthy();
+    expect(field('Asun').value).toBe('40');
+    expect(field('Pepper soup').value).toBe('10.00');
+    fireEvent.click(screen.getByRole('link', { name: 'Back to the menu' }));
+    expect(await screen.findByRole('alertdialog', { name: 'Leave without saving?' })).toBeTruthy();
+  });
+
+  it('says the menu cannot change once the event is over, not that the connection failed', async () => {
+    open({
+      'PUT /api/events/ev_1/menu/costs': () =>
+        problem(409, { type: 'https://soirely.com/errors/menu_event_over' }),
+    });
+    await screen.findByText('2 of 4 not priced yet');
+    fireEvent.change(field('Asun'), { target: { value: '40' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save costs' }));
+
+    expect(await screen.findByText(/Its menu cannot change after the date/u)).toBeTruthy();
+    expect(screen.queryByText(/Check your connection/u)).toBeNull();
+    expect(field('Asun').value).toBe('40');
+  });
+
+  it('says the role no longer allows it when the save is refused with a 403', async () => {
+    open({
+      'PUT /api/events/ev_1/menu/costs': () =>
+        problem(403, { type: 'https://soirely.com/errors/forbidden' }),
+    });
+    await screen.findByText('2 of 4 not priced yet');
+    fireEvent.change(field('Asun'), { target: { value: '40' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save costs' }));
+
+    expect(
+      await screen.findByText(
+        'Nothing was changed. Your role does not include the permission this needs.',
+      ),
+    ).toBeTruthy();
+  });
+
+  it('says to check the connection when the save never reached Soirely', async () => {
+    open({
+      'PUT /api/events/ev_1/menu/costs': () => {
+        throw new TypeError('Failed to fetch');
+      },
+    });
+    await screen.findByText('2 of 4 not priced yet');
+    fireEvent.change(field('Asun'), { target: { value: '40' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save costs' }));
+
+    expect(
+      await screen.findByText(
+        'Nothing was saved. Check your connection, then press Save costs again.',
+      ),
+    ).toBeTruthy();
+  });
+
+  it('fills an untouched field with another member’s Cost and keeps a changed one as typed', async () => {
+    let menu: unknown = MENU;
+    open({ 'GET /api/events/ev_1/menu': () => json({ menu }) });
+    await screen.findByText('2 of 4 not priced yet');
+    fireEvent.change(field('Pepper soup'), { target: { value: '10000' } });
+
+    menu = priced({ soup: ngn('9000.00'), fish: ngn('20000.00'), kids: ngn('5000.00') });
+    menuChangedElsewhere();
+
+    expect(await screen.findByText('1 of 4 not priced yet')).toBeTruthy();
+    expect(field('Jollof rice, Fish').value).toBe('20,000.00');
+    expect(field('Jollof rice, Children’s portion').value).toBe('5,000.00');
+    expect(field('Pepper soup').value).toBe('10000');
+  });
+
+  it('names a typed row taken off the menu elsewhere, and then lets the host leave without asking', async () => {
+    let menu: unknown = MENU;
+    open({ 'GET /api/events/ev_1/menu': () => json({ menu }) });
+    await screen.findByText('2 of 4 not priced yet');
+    fireEvent.change(field('Asun'), { target: { value: '40' } });
+
+    menu = { courses: [MENU.courses[0], course('c2', 'Main', [RICE])] };
+    menuChangedElsewhere();
+
+    expect(
+      await screen.findByText(
+        'Asun was taken off the menu meanwhile, with the cost you typed for it.',
+      ),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole('link', { name: 'Back to the menu' }));
+    expect(await screen.findByRole('link', { name: 'Price the menu' })).toBeTruthy();
+    expect(screen.queryByRole('alertdialog', { name: 'Leave without saving?' })).toBeNull();
+  });
+
+  it('asks before leaving with a changed field, and not when nothing changed', async () => {
+    open({});
+    await screen.findByText('2 of 4 not priced yet');
+    fireEvent.change(field('Asun'), { target: { value: '40' } });
+    fireEvent.click(screen.getByRole('link', { name: 'Back to the menu' }));
+    expect(await screen.findByRole('alertdialog', { name: 'Leave without saving?' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep editing' }));
+    expect(field('Asun').value).toBe('40');
+
+    fireEvent.change(field('Asun'), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('link', { name: 'Back to the menu' }));
+    expect(await screen.findByRole('link', { name: 'Price the menu' })).toBeTruthy();
+    expect(screen.queryByRole('alertdialog', { name: 'Leave without saving?' })).toBeNull();
+  });
+
+  it('keeps the page and what was typed when a reload behind it fails', async () => {
+    let fails = false;
+    open({
+      'GET /api/events/ev_1/menu': () =>
+        fails
+          ? problem(500, { type: 'https://soirely.com/errors/internal' })
+          : json({ menu: MENU }),
+    });
+    await screen.findByText('2 of 4 not priced yet');
+    fireEvent.change(field('Asun'), { target: { value: '40' } });
+
+    fails = true;
+    menuChangedElsewhere();
+
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Save costs' })).not.toBeNull(),
+    );
+    await new Promise((later) => setTimeout(later, 50));
+    expect(field('Asun').value).toBe('40');
+  });
+
   it('is a page that does not exist without budget.read', async () => {
     open({}, { permissions: OWNER_PERMISSIONS.filter((one) => one !== 'budget.read') });
     expect(
@@ -315,12 +541,12 @@ describe('Price the menu on the Menu (sc-164045)', () => {
     expect(link.getAttribute('href')).toBe('/app/events/ev_1/menu/costs');
   });
 
-  it('is not there without budget.read, nor without menu.manage', async () => {
+  it.each(['budget.read', 'menu.manage'])('is not there without %s', async (withheld) => {
     open(
       {},
       {
         at: '/app/events/ev_1/menu',
-        permissions: OWNER_PERMISSIONS.filter((one) => one !== 'budget.read'),
+        permissions: OWNER_PERMISSIONS.filter((one) => one !== withheld),
       },
     );
     await screen.findByText('Pepper soup');
