@@ -147,7 +147,9 @@
     "web:support.billing.facts.plan",
     "web:support.billing.source.manual",
     "web:support.billing.change.plan",
-    "web:support.billing.credits.atLine"
+    "web:support.billing.credits.atLine",
+    "web:support.billing.trial.plan",
+    "web:support.billing.trial.at"
   ],
   "fr": [
     "mobile:assistant.title",
@@ -509,7 +511,9 @@
     "mobile:seating.layouts.tables_one",
     "mobile:seating.layouts.tables_other",
     "messagesCounts:guest.programme",
-    "web:support.billing.credits.atLine"
+    "web:support.billing.credits.atLine",
+    "web:support.billing.trial.organisation",
+    "web:support.billing.trial.at"
   ],
   "pt": [
     "messagesCounts:invitation.email.from",
@@ -662,6 +666,7 @@
     "web:support.billing.held.channel.sms",
     "web:support.billing.held.channel.whatsapp",
     "web:support.billing.source.manual",
-    "web:support.billing.credits.atLine"
+    "web:support.billing.credits.atLine",
+    "web:support.billing.trial.at"
   ]
 }
