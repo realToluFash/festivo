@@ -31,16 +31,13 @@ final readonly class GuestMessageCounts
         $listed = $this->guestMessageSerialiser->list($messages);
         $scheduled = Vec\filter($listed, static fn (array $message): bool => Iter\contains([GuestMessageSerialiser::SCHEDULED, GuestMessageSerialiser::COUNTDOWN], $message['state']));
         $goes = Vec\sort(Vec\filter_nulls(Vec\map($scheduled, static fn (array $message): ?string => Type\nullable(Type\string())->coerce($message['sendsAt'] ?? $message['goesAt'] ?? null))), static fn (string $one, string $other): int => new DateTimeImmutable($one) <=> new DateTimeImmutable($other));
-        $states = Vec\flat_map($messages, fn ($message): array => Vec\map(
-            $this->guestMessageSerialiser->deliveries(GuestMessageNotice::NAME, $message->getId()->toRfc4122(), false, NotificationDeliveryStatus::cases()),
-            static fn (array $delivery): mixed => $delivery['state'],
-        ));
+        $states = $this->guestMessageSerialiser->states(GuestMessageNotice::NAME, Vec\map($messages, static fn ($message): string => $message->getId()->toRfc4122()), NotificationDeliveryStatus::cases());
 
         return [
             'scheduled' => Iter\count($scheduled),
             'nextGoesAt' => null === ($goes[0] ?? null) ? null : new DateTimeImmutable($goes[0])->setTimezone(new DateTimeZone($event->getTimeZone()))->format(\DATE_ATOM),
-            'bounced' => Iter\count(Vec\filter($states, static fn (mixed $state): bool => GuestMessageSerialiser::BOUNCED === $state)),
-            'notSent' => Iter\count(Vec\filter($states, static fn (mixed $state): bool => GuestMessageSerialiser::NOT_SENT === $state)),
+            'bounced' => $states[GuestMessageSerialiser::BOUNCED] ?? 0,
+            'notSent' => $states[GuestMessageSerialiser::NOT_SENT] ?? 0,
             'heldForCredits' => $this->waitingForCredits->toGuestsOn($event),
         ];
     }
