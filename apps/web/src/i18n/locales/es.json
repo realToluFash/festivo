@@ -10395,6 +10395,28 @@
           "early": "Pick a date from tomorrow, {{first}}.",
           "late": "Pick a date up to {{last}}, {{days, number}} days from today."
         }
+      },
+      "plansVersion": {
+        "action": "Cambiar la versión de los planes…",
+        "title": "Cambiar la versión de los planes",
+        "verb": "Mover",
+        "moving": "Moviendo…",
+        "organisation": "Organización",
+        "legend": "Versión de los planes",
+        "published": "Publicada el {{date}}",
+        "inForce": "En vigor",
+        "onIt": "Esta suscripción ya está en ella",
+        "reason": "Motivo",
+        "reasonHelp": "Se guarda con su nombre para el personal de Soirely. El registro de auditoría de la organización muestra Soporte de Soirely.",
+        "lineNone": "Solo {{organisation}} pasa, de inmediato, a las condiciones de la versión que elija. Su plan y el periodo actual no cambian.",
+        "line": "Solo {{organisation}} pasa, de inmediato, de {{from}} a {{to}}. Su plan y el periodo actual no cambian.",
+        "chooseOne": "Elija una versión de los planes.",
+        "alreadyOn": "Esta suscripción ya está en {{name}}. Elija otra versión.",
+        "enterReason": "Escriba un motivo.",
+        "withdrawn": "{{name}} se retiró después de cargar esta lista, así que no cambió nada. Elija otra versión.",
+        "failed": "El cambio no se completó, así que no cambió nada. Vuelva a intentarlo.",
+        "listFailed": "No se cargaron las versiones de los planes. Cierre esto y vuelva a intentarlo.",
+        "moved": "{{organisation}} ahora está en la versión de los planes {{name}}."
       }
     }
   },

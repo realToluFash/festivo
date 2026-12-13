@@ -12,9 +12,20 @@
   color: var(--colorInk);
 }
 
+/* The shell is not a .desk page, so the panel resets its own buttons as :where(.desk) button does for the demo's. */
+:where(.ap, .ap-top) button {
+  margin: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
 @media (width > 40rem) {
   .shell.is-bandless:has(> .ap) {
-    grid-template-columns: var(--todaySide) minmax(0, 1fr) 420px;
+    grid-template-columns: var(--todaySide) minmax(0, 1fr) calc(420px + var(--spaceMd));
   }
 
   .shell > .ap {
@@ -519,6 +530,7 @@
 
 .ap-button-line {
   margin: 0;
+  outline: none;
   color: var(--colorInkSecondary);
   font: var(--typeSmall);
 }

@@ -11,19 +11,22 @@ import {
   type SupportSubscriptionChange,
   type SupportUsage,
 } from '@soirely/api-client';
-import { type ReactNode, useCallback, useEffect, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router';
 
 import { api } from '../../api.ts';
 import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
 import { dateLocale } from '../../i18n/index.ts';
-import { LayersContext, useDeskLayers } from '../../layers.ts';
+import { LayersContext, focusWhenFree, useDeskLayers } from '../../layers.ts';
 import { lineWords, signedCredits } from '../app/settings/creditLines.ts';
 import { money } from '../app/settings/planAndBilling.ts';
 import { NotFound } from '../public/NotFound.tsx';
+import { ChangePlansVersion } from './ChangePlansVersion.tsx';
 import { OverridesCard } from './SupportOverrides.tsx';
 import { changeValue, lastCell, meterCell, supportDay } from './supportBillingWords.ts';
+import '../../components/SettingsParts.css';
+import '../../components/desk.css';
 import '../app/settings/contract.css';
 import './staffContract.css';
 import './supportBilling.css';
@@ -48,7 +51,7 @@ function isUnknownOrganisation(error: unknown): boolean {
 }
 
 /** One card's read: it loads and fails on its own, so one card down leaves the others showing. */
-function useCard<T>(read: () => Promise<T>): [Read<T>, () => void] {
+function useCard<T>(read: () => Promise<T>): [Read<T>, () => void, () => void] {
   const [state, setState] = useState<Read<T>>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
 
@@ -73,15 +76,16 @@ function useCard<T>(read: () => Promise<T>): [Read<T>, () => void] {
     setAttempt((n) => n + 1);
   }, []);
 
-  return [state, retry];
+  /** Reads again keeping what shows, as after a change made on the card. */
+  const refresh = useCallback(() => setAttempt((n) => n + 1), []);
+
+  return [state, retry, refresh];
 }
 
-/** sc-3952: an organisation's billing for staff with the billing permission, read only. */
+/** sc-3952: an organisation's billing for staff with the billing permission; its one change is the plans version (sc-147458). */
 export function SupportBilling() {
   const { organisationId = '' } = useParams();
-  const { t } = useTranslation();
   const [page, setPage] = useState<Page>({ kind: 'loading' });
-  const { layers, covered, setHost } = useDeskLayers();
 
   useEffect(() => {
     let live = true;
@@ -104,6 +108,19 @@ export function SupportBilling() {
 
   if (page.kind === 'refused') return <NotFound />;
   if (page.kind === 'loading') return <div className="ct-staff-page" aria-busy="true" />;
+
+  return <Staffed page={page} organisationId={organisationId} />;
+}
+
+function Staffed({
+  page,
+  organisationId,
+}: {
+  page: Exclude<Page, { kind: 'loading' } | { kind: 'refused' }>;
+  organisationId: string;
+}) {
+  const { t } = useTranslation();
+  const { layers, covered, setHost } = useDeskLayers();
 
   return (
     <LayersContext value={layers}>
@@ -174,9 +191,7 @@ function BillingPage({
         <p className="sb-org">{name}</p>
         <h1 className="ct-staff-title">{t('support.billing.title')}</h1>
       </div>
-      <CardOf card="subscription" read={subscription}>
-        {(value) => <Subscription subscription={value} />}
-      </CardOf>
+      <SubscriptionCard organisationId={organisationId} name={name} read={subscription} />
       <CardOf card="account" read={account}>
         {(value) => <Account account={value} organisationId={organisationId} />}
       </CardOf>
@@ -205,7 +220,15 @@ function BillingPage({
   );
 }
 
-function Section({ card, children }: { card: Card; children: ReactNode }) {
+function Section({
+  card,
+  actions,
+  children,
+}: {
+  card: Card;
+  actions?: ReactNode;
+  children: ReactNode;
+}) {
   const { t } = useTranslation();
 
   return (
@@ -214,6 +237,7 @@ function Section({ card, children }: { card: Card; children: ReactNode }) {
         <h2 id={`sb-${card}`} className="sb-title">
           {t(`support.billing.sections.${card}`)}
         </h2>
+        {actions != null && <div className="sb-actions">{actions}</div>}
       </div>
       {children}
     </section>
@@ -223,14 +247,19 @@ function Section({ card, children }: { card: Card; children: ReactNode }) {
 function CardOf<T>({
   card,
   read: [state, retry],
+  renderActions,
   children,
 }: {
   card: Card;
-  read: [Read<T>, () => void];
+  read: [Read<T>, () => void, () => void];
+  renderActions?: (value: T) => ReactNode;
   children: (value: T) => ReactNode;
 }) {
   return (
-    <Section card={card}>
+    <Section
+      card={card}
+      actions={state.kind === 'loaded' ? renderActions?.(state.value) : undefined}
+    >
       {state.kind === 'loaded' ? (
         children(state.value)
       ) : (
@@ -241,7 +270,13 @@ function CardOf<T>({
 }
 
 /** A card's read while it loads, or once it failed with Try again; nothing once it has loaded. */
-function CardState<T>({ card, read: [state, retry] }: { card: Card; read: [Read<T>, () => void] }) {
+function CardState<T>({
+  card,
+  read: [state, retry],
+}: {
+  card: Card;
+  read: readonly [Read<T>, () => void, ...unknown[]];
+}) {
   const { t } = useTranslation();
   if (state.kind === 'loaded') return null;
 
@@ -263,6 +298,56 @@ function CardState<T>({ card, read: [state, retry] }: { card: Card; read: [Read<
         </div>
       ) : null}
     </>
+  );
+}
+
+/** The Subscription card, with Change plans version… in its header and the notice a move leaves (sc-147458). */
+function SubscriptionCard({
+  organisationId,
+  name,
+  read,
+}: {
+  organisationId: string;
+  name: string;
+  read: [Read<SupportSubscription>, () => void, () => void];
+}) {
+  const { t } = useTranslation();
+  const [told, setTold] = useState<string | null>(null);
+  const notice = useRef<HTMLDivElement>(null);
+  const refresh = read[2];
+
+  return (
+    <CardOf
+      card="subscription"
+      read={read}
+      renderActions={(value) => (
+        <ChangePlansVersion
+          organisationId={organisationId}
+          organisation={name}
+          on={value.plansVersion.name}
+          timeZone={value.timeZone}
+          onMoved={(to) => {
+            setTold(t('support.billing.plansVersion.moved', { organisation: name, name: to }));
+            refresh();
+            focusWhenFree(() => notice.current);
+          }}
+        />
+      )}
+    >
+      {(value) => (
+        <>
+          {told != null && (
+            <div ref={notice} className="sw-notice is-done" role="status" tabIndex={-1}>
+              <span className="sw-notice-mark" aria-hidden="true">
+                <Glyph name="tick" size={15} weight={3} />
+              </span>
+              <p className="sw-notice-words">{told}</p>
+            </div>
+          )}
+          <Subscription subscription={value} />
+        </>
+      )}
+    </CardOf>
   );
 }
 
