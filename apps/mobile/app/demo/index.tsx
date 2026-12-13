@@ -43,6 +43,7 @@ import {
   ASSISTANT_BOARDS,
   BUDGET_ASSISTANT_BOARDS,
   DRAFT_BOARDS,
+  OVERVIEW_BOARDS,
 } from '../../src/demo/assistant/AssistantBoards.ts';
 import { RUN_STATE_NAMES, runHref, runStart } from '../../src/demo/assistant/runningOrder.ts';
 import { FOCUSED_HEADER_BOARDS } from '../../src/demo/focusedHeader/FocusedHeaderBoards.ts';
@@ -202,6 +203,10 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: '38 · AI assistance · The assistant drafts a message, used in Messages (sc-3994)',
     boards: DRAFT_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
+  },
+  {
+    page: '38 · AI assistance · Where the event stands, asked on Overview (sc-147479)',
+    boards: OVERVIEW_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
   },
   {
     page: '38 · AI assistance · The assistant costs a question in the app, over Budget (sc-108)',
