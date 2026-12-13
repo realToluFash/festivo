@@ -7234,6 +7234,8 @@
     "offline": "Vous êtes hors ligne. Votre question a été conservée.",
     "full": "Cette conversation est pleine. Recommencez pour poser d’autres questions.",
     "startAgain": "Recommencer",
+    "summarise": "Résumer où nous en sommes",
+    "whatsLate": "Qu’est-ce qui est en retard ?",
     "draftingOff": "La rédaction est désactivée jusqu’au {{date}}, ou plus tôt si des crédits sont ajoutés.",
     "draftsLeft_one": "{{left, number}} sur {{count, number}} brouillon de l’assistant inclus restant ce mois-ci",
     "draftsLeft_other": "{{left, number}} sur {{count, number}} brouillons de l’assistant inclus restants ce mois-ci",
