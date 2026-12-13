@@ -268,9 +268,12 @@ final class AssistantBudgetTest extends ApiTestCase
         return Type\string()->coerce($answer['line']['id'] ?? '');
     }
 
-    /** @param list<string>          $resources
-     *  @param array<string, string> $headers
-     *  @return array<string, mixed> */
+    /**
+     * @param list<string>          $resources
+     * @param array<string, string> $headers
+     *
+     * @return array<string, mixed>
+     */
     private function chat(string $question, array $resources, string $session = self::SESSION, array $headers = [], ?string $event = null): array
     {
         return $this->as($this->owner, 'POST', '/api/assistant/events/' . ($event ?? $this->target) . '/chat', [
@@ -281,9 +284,12 @@ final class AssistantBudgetTest extends ApiTestCase
         ], $headers);
     }
 
-    /** @param array<string, mixed>  $args
-     *  @param array<string, string> $headers
-     *  @return array<string, mixed> */
+    /**
+     * @param array<string, mixed>  $args
+     * @param array<string, string> $headers
+     *
+     * @return array<string, mixed>
+     */
     private function call(string $tool, array $args, array $headers = [], string $session = self::SESSION): array
     {
         return $this->as($this->owner, 'POST', '/api/assistant/events/' . $this->target . '/tools/call', [
