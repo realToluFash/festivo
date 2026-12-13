@@ -130,6 +130,10 @@ export function AutomaticCard({
             Before you come and its SMS and WhatsApp setting are AC, not yet built: the API’s
             automatic messages have Reminders to answer only (sc-4329, sc-5937).
           </Text>
+          <Text size={14} style={styles.secondary}>
+            Reminders to answer’s figure is AC, not yet built (sc-5937): what its sends still to go
+            would take by SMS and WhatsApp, as things stand.
+          </Text>
           {!manage && (
             <Text size={14} style={styles.secondary}>
               {`Without messages.manage, under the heading: “${NO_SWITCH}”`}
@@ -274,7 +278,7 @@ function Row({
             on={row.shownOn}
             words={{ on: AW.on, off: AW.off }}
             label={row.name}
-            hint={manage ? row.when : `${NO_SWITCH} ${row.when}`}
+            hint={[manage ? null : NO_SWITCH, row.when, row.credits].filter(Boolean).join(' ')}
             disabled={!row.live || !manage}
             onChange={() => {
               const next = press(s, k);
@@ -295,6 +299,14 @@ function Row({
       <Text size={14} style={styles.secondary}>
         {row.time}
       </Text>
+      {row.credits != null && (
+        <View style={styles.coinLine} testID={`auto.credits.${k}`}>
+          <Glyph paths={COIN} ink={tokens.colorInkSecondary} side={16} />
+          <Text size={14} weight="semibold" style={styles.figures}>
+            {row.credits}
+          </Text>
+        </View>
+      )}
       {row.paid != null && (
         <PaidInset s={s} apply={apply} manage={manage} switchRef={switches.paid} />
       )}

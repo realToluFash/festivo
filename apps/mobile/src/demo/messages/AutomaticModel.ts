@@ -1,6 +1,6 @@
 /** The Messages page's Automatic messages card (sc-3974, sc-4329's row): its rules and samples, shared word for word by the web's and the app's demos. */
 
-import { PART_CREDITS, plain, smsParts } from '../events/MakeLive.ts';
+import { LINK_CHARS, PART_CREDITS, plain, smsParts } from '../events/MakeLive.ts';
 
 export const AUTO_STATES = [
   'live',
@@ -73,6 +73,7 @@ export type Guest = {
   mealsOwed: boolean;
   noEmail?: boolean;
   phone?: Phone;
+  greeting?: string;
 };
 
 export type Plan = {
@@ -138,6 +139,10 @@ export const AW = {
   turnOff: 'Turn off',
   keepOn: 'Keep it on',
   paid: 'Also by SMS and WhatsApp',
+  remindersLine_one:
+    'Reminders to answer then go the same way, using up to about {count} credit if nobody answers.',
+  remindersLine_other:
+    'Reminders to answer then go the same way, using up to about {count} credits if nobody answers.',
   credits_one: 'About {count} credit',
   credits_other: 'About {count} credits',
   gone_one: 'Sent on {date}, to 1 guest.',
@@ -156,6 +161,22 @@ export const SAID_WORDS = {
 export const SENT_WORDS = {
   what: 'A reminder to each guest of what they still owed that day.',
 } as const;
+
+/** A reminder's text as the API words it (`answer_reminder.sms.*`, AnswerReminder::text), as the web's demo has it. */
+export const REMINDER_SMS = {
+  reply:
+    '{hosts}: {greeting}, can you come to {event} on {date}? Please reply by {replyBy} at {link}',
+  notSure:
+    '{hosts}: {greeting}, you were not sure yet about {event} on {date}. If you know now, please reply by {replyBy} at {link}',
+  notSureNoDate:
+    '{hosts}: {greeting}, you were not sure yet about {event} on {date}. If you know now, please reply at {link}',
+  many: '{hosts}: {greeting}, {event} on {date}: we still need {list}. {link}',
+  reply_item: 'your reply',
+  names_item: 'the names of the people coming with you',
+  meals_item: 'your meal choices',
+} as const;
+
+export const THEIR_LINK = '[their own link]';
 
 /** The card's own view-only reason (pm, 29 Nov, #107780), in [en]'s words (#107785). */
 export const NO_SWITCH = 'Only someone who can change Messages can turn these on or off.';
@@ -347,6 +368,119 @@ export function paidCredits(plan: Plan, paid = false): number {
     }, 0);
 }
 
+export type ReminderAbout = { hosts: string; event: string; date: string; replyBy: string | null };
+
+/** One guest's reminder for what they owe that day, as AnswerReminder::text words it: one ask on its own, several in one list. */
+export function reminderSms(owed: readonly Due[], greeting: string, about: ReminderAbout): string {
+  const values = { ...about, greeting, link: THEIR_LINK, replyBy: about.replyBy ?? '' };
+  if (owed.length === 1 && owed[0] === 'reply' && about.replyBy != null)
+    return fill(REMINDER_SMS.reply, values);
+  if (owed.length === 1 && owed[0] === 'notSure')
+    return fill(about.replyBy == null ? REMINDER_SMS.notSureNoDate : REMINDER_SMS.notSure, values);
+  const items = [...new Set(owed.map((due) => (due === 'notSure' ? 'reply' : due)))].map(
+    (due) => REMINDER_SMS[`${due}_item`],
+  );
+  const list =
+    items.length < 2
+      ? items.join('')
+      : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1] ?? ''}`;
+
+  return fill(REMINDER_SMS.many, { ...values, list });
+}
+
+export function reminderParts(words: string): number {
+  return smsParts(plain(words).replace(THEIR_LINK, 'x'.repeat(LINK_CHARS)));
+}
+
+/** One reminder to one guest: an SMS's own parts at its number's country's rate, or a WhatsApp message at its country's. */
+export function reminderCredits(guest: Guest, owed: readonly Due[], about: ReminderAbout): number {
+  if (guest.phone == null) return 0;
+  if (guest.phone.by === 'whatsApp') return WHATSAPP_CREDITS[guest.phone.country];
+
+  return (
+    reminderParts(reminderSms(owed, guest.greeting ?? '', about)) *
+    PART_CREDITS[guest.phone.country]
+  );
+}
+
+/** sc-5937's Reminders to answer figure: every send still to go, to every guest who owes something now, as if they still owe it then, within sc-3974's caps. A day Before you come texts a coming guest is counted under Before you come while its SMS and WhatsApp are on, as that guest gets one text. */
+export function remindersCredits(plan: Plan, about: ReminderAbout, paid = false): number {
+  const byId = new Map(plan.guests.map((one) => [one.id, one]));
+  const bycDay = shifted(plan.eventDay, -1);
+
+  return waiting(plan, 'reminders').reduce((sum, send) => {
+    const guest = byId.get(send.guest);
+    if (guest == null) return sum;
+    if (paid && send.day === bycDay && guest.answer === 'coming' && guest.phone != null) return sum;
+
+    return sum + reminderCredits(guest, send.owed, about);
+  }, 0);
+}
+
+export function invitedPlan(
+  clock: Date,
+  eventDay: string,
+  replyBy: string | null,
+  guests: readonly Guest[],
+): Plan {
+  return {
+    today: clock.toISOString().slice(0, 10),
+    pastTen: clock.getUTCHours() >= 10,
+    eventDay,
+    replyBy,
+    picksClose: null,
+    published: true,
+    guests,
+  };
+}
+
+export function invitedGuest(
+  at: number,
+  greeting: string,
+  country: string | undefined,
+  by: Phone['by'],
+): Guest[] {
+  if (country == null || !(country in WHATSAPP_CREDITS)) return [];
+
+  return [
+    {
+      id: at + 1,
+      answer: 'none',
+      namesOwed: false,
+      mealsOwed: false,
+      greeting,
+      phone: { country: country as Country, by },
+    },
+  ];
+}
+
+/** The line under Make live's and an invitation's credit lines (sc-5937): left out at 0 or with Reminders to answer off. */
+export function remindersLine(count: number, on = true): string | null {
+  if (!on || count <= 0) return null;
+
+  return fill(count === 1 ? AW.remindersLine_one : AW.remindersLine_other, { count });
+}
+
+export function smsDateOf(at: Date, timeZone = 'UTC'): string {
+  return new Intl.DateTimeFormat('en-US', {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+    timeZone,
+  }).format(at);
+}
+
+export function cardAbout(plan: Plan): ReminderAbout {
+  const day = (iso: string) => smsDateOf(new Date(`${iso}T12:00:00Z`));
+
+  return {
+    hosts: plain(HOSTS),
+    event: plain(EVENT),
+    date: day(plan.eventDay),
+    replyBy: plan.replyBy == null ? null : day(plan.replyBy),
+  };
+}
+
 export function creditsWords(count: number): string {
   return count === 1 ? fill(AW.credits_one, { count }) : fill(AW.credits_other, { count });
 }
@@ -364,6 +498,8 @@ export type RowView = {
   next: string | null;
   gone: string | null;
   unavailable: string | null;
+  /** Reminders to answer's own figure under its description (sc-5937); Before you come's sits beside its second switch instead. */
+  credits: string | null;
   paid: PaidView | null;
 };
 
@@ -388,12 +524,25 @@ export function rowOf(s: AutoState, key: AutoKey): RowView {
     next: shownOn ? nextLine(plan, key, key === 'before' && s.paid) : null,
     gone: shownOn && key === 'before' ? goneLine(plan, s.paid) : null,
     unavailable: gone ? AW.unavailable : null,
+    credits: shownOn && key === 'reminders' ? remindersFigure(s) : null,
     paid: shownOn && key === 'before' ? paidOf(s) : null,
   };
 }
 
+function remindersFigure(s: AutoState): string | null {
+  const credits = remindersCredits(s.plan, cardAbout(s.plan), s.on.before && s.paid);
+
+  return credits > 0 ? creditsWords(credits) : null;
+}
+
+/** Switched off, the difference switching it on makes: its texts, less the eve reminders a working Reminders to answer would then stop counting. */
 function paidOf(s: AutoState): PaidView {
-  const credits = paidCredits(s.plan, s.paid);
+  const about = cardAbout(s.plan);
+  const overlap =
+    s.paid || !s.on.reminders || unavailable(s.plan, 'reminders')
+      ? 0
+      : remindersCredits(s.plan, about, false) - remindersCredits(s.plan, about, true);
+  const credits = paidCredits(s.plan, s.paid) - overlap;
 
   return {
     name: AW.paid,
@@ -503,8 +652,18 @@ const COMING: readonly [Guest['answer'], number, Partial<Guest>?][] = [
   ['coming', 1, { noEmail: true, phone: { country: 'US', by: 'sms' } }],
 ];
 
+/** Of those still to answer, Kemi, Oliver and Ana were invited by text or WhatsApp too, and so is Femi, Not sure yet: Reminders to answer's figure counts them. */
+const TEXTED: readonly [Guest['answer'], number, Partial<Guest>?][] = [
+  ['none', 1, { greeting: 'Kemi', phone: { country: 'NG', by: 'sms' } }],
+  ['none', 1, { greeting: 'Oliver', phone: { country: 'GB', by: 'whatsApp' } }],
+  ['none', 1, { greeting: 'Ana', phone: { country: 'US', by: 'sms' } }],
+  ['none', 58],
+  ['notSure', 1, { greeting: 'Femi', phone: { country: 'NG', by: 'whatsApp' } }],
+  ['notSure', 2],
+];
+
 /** 80 invited: 61 still to reply, 3 Not sure yet, 4 not coming, 12 coming, 2 of whom still owe their party's names. */
-const GUESTS = guests([['none', 61], ['notSure', 3], ['notComing', 4], ...COMING]);
+const GUESTS = guests([...TEXTED, ['notComing', 4], ...COMING]);
 
 const PLAN: Plan = {
   today: '2026-11-28',
