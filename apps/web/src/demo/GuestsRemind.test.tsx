@@ -59,6 +59,7 @@ describe('Send reminder from the bar (sc-3981)', () => {
         .map((one) => one.textContent),
     ).toEqual([
       'Mark as invited',
+      'Send invitations',
       'Send reminder',
       'Add to group',
       'Remove from the list',

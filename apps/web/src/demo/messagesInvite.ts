@@ -33,6 +33,7 @@ import {
   type World,
   whoMatches,
 } from './messagesTo.ts';
+import { type Pickable, chosenIds, pickedOf } from './messagesChoose.ts';
 import { MW } from './messagesWords.ts';
 import {
   type SmsAbout,
@@ -190,6 +191,11 @@ export function previewPeople(
   if (audience.kind === 'all')
     return [oneGuestOf(WEDDING_GUESTS[0] as Guest), ...overlaid(FOURTEEN, wa)];
   if (onlyNotInvited(audience.conditions)) return overlaid(FOURTEEN, wa);
+  if (audience.pick === 'chosen') {
+    const members = membersOf(audience, groups, wa);
+
+    return members.fresh.length > 0 ? members.fresh : members.invited;
+  }
 
   return whoMatches(audience.conditions, groups).slice(0, 5).map(sampleOne);
 }
@@ -262,7 +268,38 @@ function membersOf(audience: Audience, groups: readonly Group[], wa?: Category):
     : { ...members, fresh: overlaid(members.fresh, wa), invited: overlaid(members.invited, wa) };
 }
 
+let invitees: ReadonlyMap<string, OneGuest> = new Map();
+
+/** sc-166734: the guests the bar's Send invitations chose, by name, with what their Invitation says; Choose guests holds only names and addresses. */
+export function adoptInvitees(guests: readonly OneGuest[]): void {
+  invitees = new Map([...invitees, ...guests.map((guest) => [guest.name, guest] as const)]);
+}
+
+function inviteeOf(picked: Pickable): OneGuest {
+  return (
+    invitees.get(picked.name) ?? {
+      id: picked.id,
+      name: picked.name,
+      greetAs: null,
+      email: picked.email != null && picked.flag == null,
+      mobile: picked.mobile,
+      invited: null,
+    }
+  );
+}
+
 function ownMembers(audience: Audience, groups: readonly Group[]): Members {
+  if (audience.kind === 'who' && audience.pick === 'chosen') {
+    const people = pickedOf(chosenIds(audience)).map(inviteeOf);
+    const invited = people.filter((guest) => guest.invited != null);
+
+    return {
+      fresh: people.filter((guest) => guest.invited == null),
+      already: invited.length,
+      invited,
+      counted: false,
+    };
+  }
   if (audience.kind === 'guest') {
     const invited = audience.guest.invited != null;
 

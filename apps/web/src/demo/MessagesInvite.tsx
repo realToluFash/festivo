@@ -22,6 +22,7 @@ import {
   refusalOf,
 } from './messages.ts';
 import { BellRow, MessagesBell } from './MessagesBell.tsx';
+import { ChosenChips } from './MessagesChoose.tsx';
 import { useInbox } from './messagesContext.ts';
 import {
   type InviteDraft,
@@ -90,6 +91,7 @@ export function InviteCompose() {
   const { inbox, act, focus, to: event } = useInbox();
   const draft = inbox.draft;
   const [toOpen, setToOpen] = useState(draft?.openTo === true);
+  const [toChoosing, setToChoosing] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
   const stop = useSendingStopped('invitations', 'invite');
   const chip = useRef<HTMLButtonElement>(null);
@@ -171,7 +173,10 @@ export function InviteCompose() {
                 aria-haspopup="dialog"
                 aria-expanded={toOpen}
                 data-focus="to-chip"
-                onClick={() => setToOpen((open) => !open)}
+                onClick={() => {
+                  setToChoosing(false);
+                  setToOpen((open) => !open);
+                }}
               >
                 <span className="mg-to-words">{pill}</span>
                 <Glyph name="chevdown" size={14} weight={2.6} />
@@ -189,11 +194,20 @@ export function InviteCompose() {
                     setToOpen(false);
                     if (back) focus('to-chip');
                   }}
+                  choosingFirst={toChoosing}
                 />
               )}
             </div>
             <MessagesBell />
           </div>
+          <ChosenChips
+            to={draft.to}
+            onPick={(to) => act({ kind: 'draft', draft: { to } })}
+            onMore={() => {
+              setToChoosing(true);
+              setToOpen(true);
+            }}
+          />
           <div className="mg-by-row" role="group" aria-labelledby={byId}>
             <span id={byId} className="mg-by-label">
               {MW.letThemKnowBy}
