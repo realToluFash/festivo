@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Billing\Credits;
 
 use App\Domain\Billing\Credits\Model\CreditBackLine;
+use App\Domain\Billing\Meter\CreditLineReader;
 use App\Enum\CreditCorrectionKind;
 use App\Enum\CreditCorrectionStatus;
 use App\Enum\UsageKind;
@@ -24,6 +25,7 @@ final readonly class CreditBackLines
 
     public function __construct(
         private Connection $connection,
+        private CreditLineReader $creditLineReader,
     ) {
     }
 
@@ -49,22 +51,13 @@ final readonly class CreditBackLines
     /** null when the account sent nothing on that channel that day */
     public function line(Uuid $accountId, UsageKind $channel, DateTimeImmutable $date, string $timeZone): ?CreditBackLine
     {
-        $row = Type\shape(['used' => Type\nullable(Type\int()), 'units' => Type\nullable(Type\int())])->coerce($this->connection->fetchAssociative(
-            <<<'SQL'
-                SELECT (-SUM(e.credits))::int AS used, SUM(u.quantity - u.included_quantity)::int AS units
-                FROM credit_ledger_entries e
-                JOIN usage_records u ON e.reference = 'usage/' || u.id::text
-                WHERE e.billing_account_id = :account AND e.kind = 'used' AND u.kind = :channel
-                  AND ((e.occurred_at AT TIME ZONE 'UTC') AT TIME ZONE :zone)::date = CAST(:day AS date)
-                SQL,
-            ['account' => $accountId->toRfc4122(), 'channel' => $channel->value, 'zone' => $timeZone, 'day' => $date->format('Y-m-d')],
-        ));
+        $used = $this->creditLineReader->usedOn($accountId, $channel, $date, $timeZone);
 
-        if (null === $row['used'] || $row['used'] <= 0) {
+        if (null === $used) {
             return null;
         }
 
-        return new CreditBackLine($channel, $date, $row['units'] ?? 0, $row['used'], $this->returned($accountId)[self::keyOf($channel, $date)] ?? 0);
+        return new CreditBackLine($channel, $date, $used['units'], $used['credits'], $this->returned($accountId)[self::keyOf($channel, $date)] ?? 0);
     }
 
     /** @return array<string, int> what applied credit backs returned, by the key of the line they correct */

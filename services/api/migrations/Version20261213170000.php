@@ -55,7 +55,7 @@ final class Version20261213170000 extends AbstractMigration
             )
             SQL);
 
-        // The owner's 10,000 (19 Oct, on bm's memo #4131), on the unit costs now in force and from the same moment, since nothing else in it changes.
+        // The owner's 10,000 (19 Oct, on bm's memo #4131), on the unit costs now in force and from the same moment, since nothing else in it changes. Published a second after them: run with sc-3932's in one transaction, NOW() would tie the two and leave the id to choose.
         $this->addSql(<<<'SQL'
             INSERT INTO catalogue_versions (id, part, name, terms, note, published_by, published_at, effective_from)
             SELECT gen_random_uuid(),
@@ -64,7 +64,7 @@ final class Version20261213170000 extends AbstractMigration
                    terms || '{"support_approval_above": 10000}'::jsonb,
                    'A grant or credit back by support of more than 10,000 credits waits for a second agent (sc-147455). Every unit cost is as in ' || name || '.',
                    'sc-147455',
-                   NOW(),
+                   GREATEST(NOW(), published_at + INTERVAL '1 second'),
                    effective_from
             FROM catalogue_versions
             WHERE part = 'unit_costs' AND effective_from <= NOW()
