@@ -127,9 +127,9 @@ const ON = '2026-10-27';
 const CHIEF_SEATED: GuestSeating = {
   seat: null,
   elsewhere: [
-    { name: IFEOMA.name, seat: TABLE_4 },
-    { name: KAMSI.name, seat: TABLE_4 },
-    { name: null, seat: TABLE_6 },
+    { name: IFEOMA.name, seat: TABLE_4, who: IFEOMA.key },
+    { name: KAMSI.name, seat: TABLE_4, who: KAMSI.key },
+    { name: null, seat: TABLE_6, who: 'place-3' },
   ],
 };
 

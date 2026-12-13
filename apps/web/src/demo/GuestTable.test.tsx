@@ -1,9 +1,10 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
+import { CHIEF_CASE } from './guestHouseholdAnswer.ts';
 import { companionLine, guestTableStateOf, placeOf, shownSeat } from './guestTable.ts';
 
 const SLOW = { timeout: 15000 };
@@ -150,6 +151,48 @@ describe('a household Coming without its named guest (sc-5223)', () => {
       shownSeat({ seating: { seat: null, elsewhere: [{ name: null, seat }] }, recorded: coming }),
     ).not.toBeNull();
     expect(shownSeat({ seating: { seat: null, elsewhere: [] }, recorded: coming })).toBeNull();
+  });
+
+  it('follows the household’s answer: a companion Not coming leaves, the named guest Coming ends it', () => {
+    const coming = { answer: 'coming', on: '2026-10-27' } as const;
+    const seat = { kind: 'table', table: 'Table 4', section: null } as const;
+    const seating = {
+      seat: null,
+      elsewhere: [
+        { name: 'Ifeoma Okonkwo-Williams', seat, who: 'ifeoma' },
+        { name: null, seat, who: 'place-3' },
+      ],
+    };
+    const without = (key: string) => ({
+      ...CHIEF_CASE,
+      people: CHIEF_CASE.people.map((one) => (one.key === key ? { ...one, coming: false } : one)),
+    });
+
+    expect(
+      shownSeat({ seating, recorded: coming, party: without('ifeoma') })?.elsewhere.map(
+        (one) => one.who,
+      ),
+    ).toEqual(['place-3']);
+    expect(
+      shownSeat({ seating, recorded: coming, party: { ...CHIEF_CASE, own: true } }),
+    ).toBeNull();
+  });
+
+  it('drops a companion the guest has just marked Not coming', { timeout: 30000 }, async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await guest('householdChiefSeated');
+    fireEvent.click(screen.getByRole('button', { name: 'Change my answer' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ifeoma Okonkwo-Williams is coming' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    while (screen.queryByRole('button', { name: 'Send my answer' }) == null) {
+      fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Send my answer' }));
+    await act(() => vi.advanceTimersByTimeAsync(3000));
+    vi.useRealTimers();
+    const lines = card(HOUSEHOLD).querySelectorAll('li');
+
+    expect([...lines].map((one) => one.textContent)).toEqual(SEATS.slice(1));
   });
 
   it('lists where each of them sits, under the answer', SLOW, async () => {
