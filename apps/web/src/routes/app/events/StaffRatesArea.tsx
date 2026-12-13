@@ -71,36 +71,52 @@ const BLANK: Draft = { kind: 'hourly', typed: '', who: '' };
 const RULES = ['ruleHourly', 'ruleFlat', 'ruleOpen', 'ruleUnrated'] as const;
 const AFTER_RULES = ['afterScheduled', 'afterWorked', 'afterFlat', 'ruleUnrated'] as const;
 
-/** The Budget's one staff-time line (sc-101): no rate of its own, Staff rates' headline as its amount, and a way there. */
+/** The Budget's one staff-time line (sc-101): no rate of its own, Staff rates' headline as its amount. Its name opens it (sc-164881); Staff rates is its own link. */
 export function StaffLine({
   name,
   staff,
   currency,
   to,
+  lit,
+  onOpen,
 }: {
   name: string;
   staff: StaffHeadline;
   currency: string;
   to: string;
+  lit: boolean;
+  onOpen: () => void;
 }) {
   const { t } = useTranslation();
   const locale = dateLocale();
   const unrated = unratedLine(t, staff.unrated, locale);
 
   return (
-    <BudgetRow
-      title={name}
-      lines={[
-        t('staffRates.staffHours', {
-          counted: hoursWords(t, staff.countedMinutes),
-          scheduled: hoursWords(t, staff.scheduledMinutes),
-        }),
-        ...(unrated == null ? [] : [unrated]),
-      ]}
-      end={<Amount value={minorMoney(staff.total, currency, locale)} />}
-      to={to}
-      label={t('staffRates.staffLineLabel', { name })}
-    />
+    <div className={lit ? 'bt-named is-on' : 'bt-named'}>
+      <div className="desk-row bt-row bt-named-row">
+        <span className="desk-row-words">
+          <span className="desk-row-title">
+            <button type="button" className="bt-named-name" aria-expanded={false} onClick={onOpen}>
+              {name}
+            </button>
+          </span>
+          <span className="desk-row-line">
+            {t('staffRates.staffHours', {
+              counted: hoursWords(t, staff.countedMinutes),
+              scheduled: hoursWords(t, staff.scheduledMinutes),
+            })}
+          </span>
+          {unrated != null && <span className="desk-row-line">{unrated}</span>}
+        </span>
+        <Amount value={minorMoney(staff.total, currency, locale)} />
+      </div>
+      <div className="bt-named-actions">
+        <Link className="desk-text bt-named-action" to={to}>
+          {t('staffRates.title')}
+          <Glyph name="chevron" size={16} weight={2.4} />
+        </Link>
+      </div>
+    </div>
   );
 }
 

@@ -1042,12 +1042,6 @@ describe('the Budget while others change it (sc-85)', () => {
 describe('a failed Undo (sc-85)', () => {
   it.each([
     [new TypeError('Failed to fetch'), 'Not put back. Check your connection and try again.'],
-    [
-      problem(422, 'validation_failed', [
-        { propertyPath: 'basis', message: 'The budget already has a staff-time cost.' },
-      ]),
-      'Not put back. The budget already has a staff-time cost.',
-    ],
   ])('says the line is not back, and keeps Undo', async (failure, words) => {
     signedIn();
     removeDinner(failure);
@@ -1067,6 +1061,12 @@ describe('a failed Undo (sc-85)', () => {
     [
       problem(410, 'budget_line_currency_changed'),
       'Not put back. The event’s currency has changed since it was removed.',
+    ],
+    [
+      problem(422, 'validation_failed', [
+        { propertyPath: 'basis', message: 'The budget already has a staff-time cost.' },
+      ]),
+      'Not put back. The budget already has a staff-time cost.',
     ],
   ])(
     'says why a line past its Undo is not put back, and offers Undo no more (decided 19 Nov)',

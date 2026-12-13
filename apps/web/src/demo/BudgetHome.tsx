@@ -155,6 +155,7 @@ import { PLAN_WORDS } from './planWords.ts';
 import { type SampleEvent } from './events.ts';
 import { typedAmount } from './quotes.ts';
 import { coursesAt } from './menuCourses.ts';
+import { TEMPLATE_LIST_WORDS as TLW } from './templateListWords.ts';
 import { SaveTemplateDialog } from './Templates.tsx';
 import { type Category, LONGEST_EVENT_NAME, ONE_WORD_EVENT_NAME } from './vendors.ts';
 import { CATEGORY_WORDS } from './vendorsWords.ts';
@@ -1816,6 +1817,9 @@ function WhoIsPaying() {
 }
 
 function FromOtherEvents({ onSave }: { onSave: () => void }) {
+  const [params] = useSearchParams();
+  const as = params.get('as');
+
   return (
     <Block title="Other events">
       <Rows>
@@ -1824,6 +1828,13 @@ function FromOtherEvents({ onSave }: { onSave: () => void }) {
             title="Save as template"
             lines={['This budget’s rates, for the next event like it']}
             onOpen={onSave}
+          />
+        </li>
+        <li>
+          <BudgetRow
+            title={TLW.title}
+            lines={[TLW.caption]}
+            to={budgetAt('templates', as == null ? {} : { as })}
           />
         </li>
         <li>
