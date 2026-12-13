@@ -96,6 +96,7 @@ import { LockLine } from './LockLine.tsx';
 import { KeptArea, KeptHere } from './KeptOffline.tsx';
 import { clockWords } from './tabKept.ts';
 import { EventsShell } from './EventParts.tsx';
+import { CSW, costsAt } from './menuCosts.ts';
 import { EventSidebar } from './EventSidebar.tsx';
 import { JOINED } from './noOrg.ts';
 import { OutsideSide } from './NoOrgEvent.tsx';
@@ -1690,6 +1691,12 @@ function Courses({
           <Link className="gs-pill is-secondary mc-preview" to={sheetAt()}>
             <Glyph name="page" size={16} weight={2.4} />
             {KSW.title}
+          </Link>
+        )}
+        {manage && budget && courses.some((one) => one.dishes.length > 0) && (
+          <Link id="mc-price" className="gs-pill is-secondary mc-preview" to={costsAt('costs')}>
+            <Glyph name="wallet" size={16} weight={2.4} />
+            {CSW.priceTheMenu}
           </Link>
         )}
         {manage && courses.length > 0 && (
