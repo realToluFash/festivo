@@ -28,13 +28,19 @@ function screen(send: () => Promise<number>) {
   const root = createRoot(host);
   const focus = vi.fn();
   let state: CreditsBannersState | null = null;
-  const Screen = ({ loaded }: { loaded: readonly CreditsWarning[] | null }) => {
-    state = useCreditsBanners(loaded, send, focus);
+  const Screen = ({
+    loaded,
+    onScreen,
+  }: {
+    loaded: readonly CreditsWarning[] | null;
+    onScreen: boolean;
+  }) => {
+    state = useCreditsBanners(loaded, send, focus, onScreen);
 
     return null;
   };
-  const show = (loaded: readonly CreditsWarning[] | null) =>
-    act(() => root.render(createElement(Screen, { loaded })));
+  const show = (loaded: readonly CreditsWarning[] | null, onScreen = true) =>
+    act(() => root.render(createElement(Screen, { loaded, onScreen })));
 
   return {
     show,
@@ -114,6 +120,30 @@ describe("The app's credits banners (sc-163882)", () => {
     ]);
 
     act(() => page.now().onLeft(REMINDERS.id));
+    expect(page.now().shown).toEqual([{ warning: BEFORE, leaving: false }]);
+  });
+
+  it('drops a banner that clears while a pushed page covers the stack, so going back draws nothing to fade', () => {
+    const page = screen(() => Promise.resolve(1));
+    open = page;
+    page.show([REMINDERS, BEFORE]);
+
+    page.show([BEFORE], false);
+    expect(page.now().shown).toEqual([{ warning: BEFORE, leaving: false }]);
+
+    page.show([BEFORE]);
+    expect(page.now().shown).toEqual([{ warning: BEFORE, leaving: false }]);
+  });
+
+  it('drops a banner still fading when a pushed page covers the stack', () => {
+    const page = screen(() => Promise.resolve(1));
+    open = page;
+    page.show([REMINDERS, BEFORE]);
+    page.show([BEFORE]);
+    expect(page.now().shown.map((one) => one.leaving)).toEqual([true, false]);
+
+    page.show([BEFORE], false);
+    page.show([BEFORE]);
     expect(page.now().shown).toEqual([{ warning: BEFORE, leaving: false }]);
   });
 });

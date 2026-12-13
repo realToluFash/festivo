@@ -212,7 +212,7 @@ describe('The credits warning on Messages (sc-163882)', () => {
     const said = 'The owners have been sent the link to Plan and billing.';
     expect(banners().map((one) => one.textContent?.includes(said))).toEqual([true, true]);
     expect(screen.getAllByRole('status').filter((one) => one.textContent === said)).toHaveLength(1);
-    expect(document.activeElement?.closest('section')).toBe(banners()[1]);
+    await waitFor(() => expect(document.activeElement?.closest('section')).toBe(banners()[1]));
     expect(sent.filter((one) => one.line === ASK_PATH)).toEqual([
       { line: ASK_PATH, body: { eventId: 'ev_1' } },
     ]);

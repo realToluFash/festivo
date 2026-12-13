@@ -31,6 +31,8 @@ export function useCreditsBanners(
   loaded: readonly CreditsWarning[] | null,
   send: () => Promise<number>,
   focus: (target: ViewInstance | null) => void,
+  /** False while a pushed page covers the stack: what clears then is dropped rather than drawn and faded on the way back. */
+  onScreen = true,
 ): CreditsBannersState {
   const [ask, setAsk] = useState<Ask>({ now: { now: 'ready' }, pressed: null });
   const [press] = useState(() => askPress((now) => setAsk((was) => ({ ...was, now }))));
@@ -45,11 +47,12 @@ export function useCreditsBanners(
   if (was !== warnings) {
     const still = new Set(warnings.map((one) => one.id));
     setWas(warnings);
-    setGone([
-      ...gone.filter((one) => !still.has(one.id)),
-      ...was.filter((one) => !still.has(one.id)),
-    ]);
-  }
+    setGone(
+      onScreen
+        ? [...gone.filter((one) => !still.has(one.id)), ...was.filter((one) => !still.has(one.id))]
+        : [],
+    );
+  } else if (!onScreen && gone.length > 0) setGone([]);
 
   useEffect(() => {
     latest.current = { send, focus };

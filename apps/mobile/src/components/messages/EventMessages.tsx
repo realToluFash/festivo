@@ -382,8 +382,9 @@ function CountingOn({
   );
 }
 
-/** An event's Messages in the app, as its demo draws them: one pane at a time on a phone, the list and the pane side by side on an iPad. */
 const NO_WARNINGS: readonly CreditsWarning[] = [];
+
+/** An event's Messages in the app, as its demo draws them: one pane at a time on a phone, the list and the pane side by side on an iPad. */
 
 export function EventMessages({
   event,
@@ -430,15 +431,16 @@ export function EventMessages({
   const [list, setList] = useState<ListLoad>({ kind: 'loading' });
   const [held, setHeld] = useState<HeldMessage[]>([]);
   const [auto, setAuto] = useState<AutomaticLoad>({ kind: 'loading' });
-  const credits = useCreditsBanners(
-    auto.kind === 'loaded' ? (auto.card.creditsWarnings ?? NO_WARNINGS) : null,
-    () => api.askOwnersForCredits(event.organisationId, event.id),
-    moveScreenReaderFocus,
-  );
   const autoRowRef = useRef<ViewInstance>(null);
   const [ask, setAsk] = useState(0);
   const [open, setOpen] = useState<Open | null>(() =>
     opens == null ? null : { kind: 'message', id: opens },
+  );
+  const credits = useCreditsBanners(
+    auto.kind === 'loaded' ? (auto.card.creditsWarnings ?? NO_WARNINGS) : null,
+    () => api.askOwnersForCredits(event.organisationId, event.id),
+    moveScreenReaderFocus,
+    open == null || !(phone || (kind === 'tabletPortrait' && open.kind === 'automatic')),
   );
   const showing =
     open == null ? 'list' : open.kind === 'message' ? `message:${open.id}` : open.kind;
