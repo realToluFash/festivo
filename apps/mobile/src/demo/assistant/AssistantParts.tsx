@@ -1,6 +1,7 @@
-import { type ReactNode, type Ref, useEffect, useRef, useState } from 'react';
+import { type ReactNode, type Ref, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  type HostInstance,
   Pressable,
   ScrollView,
   type ScrollViewInstance,
@@ -462,6 +463,7 @@ export function AssistantBody({
   onClose,
   title,
   grabber = null,
+  halfSheet = false,
 }: {
   assistant: Assistant;
   eventName: string;
@@ -470,9 +472,14 @@ export function AssistantBody({
   onClose: () => void;
   title: Ref<TextHandle>;
   grabber?: ReactNode;
+  /** The sheet at half height over New message (sc-3994): the conversation ends on the card's line, not on the demo's box under it. */
+  halfSheet?: boolean;
 }) {
   const { fontScale } = useWindowDimensions();
   const scroll = useRef<ScrollViewInstance>(null);
+  const cardLine = useRef<HostInstance>(null);
+  const cardFoot = useRef<HostInstance>(null);
+  const inSight = useRef(0);
   const line = noticeLine(assistant.notice, assistant.offline);
   const input = useRef<TextInputInstance>(null);
   const shared = useDraftMessage();
@@ -548,8 +555,37 @@ export function AssistantBody({
       ? null
       : workingLine(assistant.elapsed, LOCALE);
 
-  useEffect(() => {
+  const onLine = () => {
+    const content = scroll.current?.getInnerViewRef();
+    const at = cardLine.current;
+    const after = assistant.turns.length > 0 || assistant.pending != null;
+    if (content == null || at == null || after || inSight.current === 0) return false;
+    const settle = (end: number) =>
+      scroll.current?.scrollTo({
+        y: Math.max(0, end + tokens.spaceLg - inSight.current),
+        animated: true,
+      });
+    at.measureLayout(content, (_x, y, _width, height) => {
+      const under = cardFoot.current;
+      if (under == null) {
+        settle(y + height);
+        return;
+      }
+      under.measureLayout(content, (_ux, underY, _underWidth, underHeight) => {
+        const end = underY + underHeight;
+        settle(end - y + tokens.spaceLg <= inSight.current ? end : y + height);
+      });
+    });
+    return true;
+  };
+
+  const toEnd = useEffectEvent(() => {
+    if (halfSheet && onLine()) return;
     scroll.current?.scrollToEnd({ animated: true });
+  });
+
+  useEffect(() => {
+    toEnd();
   }, [
     assistant.turns.length,
     assistant.pending,
@@ -605,6 +641,10 @@ export function AssistantBody({
       <ScrollView
         ref={scroll}
         style={styles.grow}
+        onLayout={(event) => {
+          inSight.current = event.nativeEvent.layout.height;
+          if (halfSheet) onLine();
+        }}
         contentContainerStyle={styles.talk}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
@@ -619,7 +659,7 @@ export function AssistantBody({
         {!(draft?.manage === true && draft.draftingOn) && <QuestionsOnly assistant={assistant} />}
         {run != null && <RunTalk run={run} />}
         {seat != null && <SeatTalk seat={seat} />}
-        {draft != null && <DraftTurn draft={draft} />}
+        {draft != null && <DraftTurn draft={draft} line={cardLine} foot={cardFoot} />}
         {assistant.turns.map((turn, at) => (
           <TurnView
             key={at}
