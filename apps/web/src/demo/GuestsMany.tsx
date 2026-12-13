@@ -64,7 +64,7 @@ import {
   undoMany,
 } from './guestsMany.ts';
 import { eventSends, reminderOf } from './guestsRemind.ts';
-import { openReminder } from './guestsRemindOpen.ts';
+import { carriedTo, openReminder } from './guestsRemindOpen.ts';
 import { GW, REPLY_WORDS, figure } from './guestsWords.ts';
 import './guests.css';
 import './guestGroups.css';
@@ -108,8 +108,7 @@ export function GuestsMany() {
   const opened = remindOpenOf(raw);
   const state = manyStateOf(raw);
 
-  if (opened != null)
-    return <RemindOpened selection={remindSelection(opened)} locale={params.get('locale')} />;
+  if (opened != null) return <RemindOpened selection={remindSelection(opened)} params={params} />;
 
   return <ManyAt key={state} state={state} />;
 }
@@ -117,21 +116,23 @@ export function GuestsMany() {
 /** A New message state: the bar's Send reminder pressed on a sample selection, then Messages. */
 function RemindOpened({
   selection,
-  locale,
+  params,
 }: {
   selection: readonly string[];
-  locale: string | null;
+  params: URLSearchParams;
 }) {
   const [to] = useState(() => {
     const list = manyStart('none').list;
     const selected = new Set(selection);
     const reminder = reminderOf(list, selected);
 
-    return openReminder(
-      reminder.chosen,
-      list.filter((one) => selected.has(one.id) && !reminder.chosen.includes(one)),
-      reminder,
-      locale,
+    return carriedTo(
+      openReminder(
+        reminder.chosen,
+        list.filter((one) => selected.has(one.id) && !reminder.chosen.includes(one)),
+        reminder,
+      ),
+      params,
     );
   });
 
@@ -305,11 +306,13 @@ function ManyPage({ event, start, tell }: { event: SampleEvent; start: ManyStart
       return;
     }
     void navigate(
-      openReminder(
-        reminder.chosen,
-        list.filter((one) => selected.has(one.id) && !reminder.chosen.includes(one)),
-        reminder,
-        params.get('locale'),
+      carriedTo(
+        openReminder(
+          reminder.chosen,
+          list.filter((one) => selected.has(one.id) && !reminder.chosen.includes(one)),
+          reminder,
+        ),
+        params,
       ),
     );
   }
