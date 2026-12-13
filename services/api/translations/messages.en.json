@@ -249,6 +249,7 @@
     "validation.variant_cost_invalid": "Enter the cost as a number, like {example}.",
     "validation.cost_currency_required": "Send the cost with its currency code.",
     "validation.cost_currency_changed": "This event’s currency is now {code}. Check the cost and save again.",
+    "validation.cost_row_gone": "This dish or variant is not on the menu to take a cost of its own.",
     "validation.variants_first_two": "A dish’s first variants are added two at once.",
     "validation.variants_one_more": "Add one variant at a time to a dish that already has variants.",
     "validation.budget_label_required": "Enter what the cost is.",

@@ -136,6 +136,7 @@ import {
 } from './courseDefault.ts';
 import { DefaultFields, MoveDialog } from './MenuDefault.tsx';
 import { MovedHere } from './MovedHere.tsx';
+import { menuRefusedLine, pastDateLine } from './menuRefusal.ts';
 import '../../../components/SettingsParts.css';
 import '../../../components/eventsDesk.css';
 import '../../../components/eventPage.css';
@@ -521,9 +522,7 @@ function Courses({
 
   /** A refusal shows on the item's own Remove? line, or on the page's note when that line is not open. */
   function keepAsking(id: string, error: unknown, words: string) {
-    const failed =
-      pastDate(error) ??
-      (error instanceof ApiError && error.status === 403 ? t('eventMenu.forbidden') : words);
+    const failed = menuRefusedLine(t, event, error) ?? words;
     if (asking?.id !== id) {
       tellFailed(failed);
       return;
@@ -532,21 +531,14 @@ function Courses({
     focusAfter.current = `mc-ask-failed-${id}`;
   }
 
-  /** sc-3913: once the event's date has passed, every menu edit is refused with this line. */
-  function pastDate(error: unknown): string | null {
-    return error instanceof ApiError && error.is('menu_event_over')
-      ? t('menuChange.pastDate', { event: event.name, day: closeWords(event.startsAt) })
-      : null;
-  }
+  const pastDate = (error: unknown): string | null => pastDateLine(t, event, error);
 
   function failedLine(error: unknown, button: string): string {
     const over = pastDate(error);
     if (over != null) return over;
     if (error instanceof ApiError && error.is('menu_change_asks')) return error.problem.title;
 
-    return error instanceof ApiError && error.status === 403
-      ? t('eventMenu.forbidden')
-      : t('eventMenu.failedSave', { button });
+    return menuRefusedLine(t, event, error) ?? t('eventMenu.failedSave', { button });
   }
 
   /** sc-100: a Cost refused because the event's currency changed after the form opened; the event's currency now, or null. */
@@ -1922,6 +1914,16 @@ function Courses({
           </Link>
         )}
         <KitchenSheetLink />
+        {manage && prices && courses.some((one) => one.dishes.length > 0) && (
+          <Link
+            id="mc-price"
+            className="gs-pill is-secondary mc-preview"
+            to={`/app/events/${encodeURIComponent(event.id)}/menu/costs`}
+          >
+            <Glyph name="wallet" size={16} weight={2.4} />
+            {t('menuCosts.priceTheMenu')}
+          </Link>
+        )}
         {manage && courses.length > 0 && (
           <div className="mc-add-wrap">
             <button

@@ -231,6 +231,27 @@ final readonly class MenuController
         return $this->menu($event, Response::HTTP_OK, ['dishId' => $dish->getId()->toRfc4122()]);
     }
 
+    /** Costs (sc-164045): `costs` lists a `dish`, a `variant` for one priced by its variants, and its `cost` sent as Edit dish sends one, null to leave it unpriced. Saved all together or none, never the library's Last price; menu.manage and budget.read both. */
+    #[Route('/api/events/{eventId}/menu/costs', name: 'menu_costs_change', methods: ['PUT'])]
+    #[InEvent(Permission::MenuManage)]
+    public function changeCosts(Request $request, string $eventId): JsonResponse
+    {
+        $event = $this->event($eventId);
+
+        if (!$this->seesPrices($event)) {
+            throw ApiException::permissionRequired(Permission::BudgetRead);
+        }
+
+        $body = Input::body($request, Type\shape(['costs' => Type\vec(Type\shape([
+            'dish' => Type\string(),
+            'variant' => Type\optional(Type\nullable(Type\string())),
+            'cost' => CostRules::sent(),
+        ]))]));
+        $this->menuEditor->priceMenu($event, $body['costs'], $this->user());
+
+        return $this->menu($event);
+    }
+
     #[Route('/api/events/{eventId}/menu/dishes/{dishId}', name: 'menu_dishes_remove', methods: ['DELETE'])]
     #[InEvent(Permission::MenuManage)]
     public function removeDish(Request $request, string $eventId, #[InThisEvent('dishId')] MenuDish $dish): JsonResponse
