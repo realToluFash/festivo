@@ -343,12 +343,13 @@ final class EnquiryToEventTest extends ApiTestCase
     public function anEnquiryMovedOnSinceTheDeletionIsLeftAsItIsAndTheEventRestoredWithoutTheLine(): void
     {
         $cases = [
-            'Its enquiry was not linked again: it is Lost.' => fn (string $id): array => $this->send('POST', $this->path() . '/' . $id . '/close', ['reason' => 'budget']),
-            'Its enquiry was not linked again: it became another event.' => fn (string $id): array => $this->make($id, ['name' => 'Bisi Adeyemi · Second']),
-            'Its enquiry was not linked again: it was deleted.' => fn (string $id): array => $this->send('DELETE', $this->path() . '/' . $id),
+            ['Its enquiry was not linked again: it is Lost.', fn (string $id): array => $this->send('POST', $this->path() . '/' . $id . '/close', ['reason' => 'budget'])],
+            ['Its enquiry was not linked again: it became another event.', fn (string $id): array => $this->make($id, ['name' => 'Bisi Adeyemi · Second'])],
+            ['Its enquiry was not linked again: it became another event.', fn (string $id): array => $this->send('DELETE', '/api/events/' . $this->eventIdOf($this->make($id, ['name' => 'Bisi Adeyemi · Second'])))],
+            ['Its enquiry was not linked again: it was deleted.', fn (string $id): array => $this->send('DELETE', $this->path() . '/' . $id)],
         ];
 
-        foreach ($cases as $line => $moveOn) {
+        foreach ($cases as [$line, $moveOn]) {
             $enquiry = $this->enquiry();
             $eventId = $this->eventIdOf($this->make($enquiry['id']));
             $this->send('DELETE', '/api/events/' . $eventId);
