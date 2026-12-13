@@ -154,7 +154,7 @@ final readonly class PaymentRefunds
         }
 
         if (null !== $refused) {
-            $this->refused($refund, $staff, false, $refused);
+            $this->turnedDown($refund, $staff, false, $refused);
         }
 
         return $refund;
@@ -185,7 +185,7 @@ final readonly class PaymentRefunds
         });
 
         if (null !== $refused) {
-            $this->refused($refund, $staff, true, $refused);
+            $this->turnedDown($refund, $staff, true, $refused);
         }
 
         return $refund;
@@ -306,7 +306,7 @@ final readonly class PaymentRefunds
         ]);
     }
 
-    private function refused(PaymentRefund $refund, User $agent, bool $approving, string $words): never
+    private function turnedDown(PaymentRefund $refund, User $agent, bool $approving, string $words): never
     {
         $this->auditor->record(self::REFUSED, 'Invoice', $refund->getInvoice()->getId(), Actor::Agent, $agent->getId(), $agent->getName(), [
             'refund' => [null, self::written($refund)],
