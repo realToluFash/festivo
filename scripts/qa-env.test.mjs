@@ -109,6 +109,7 @@ import {
   inviteAndAccept,
   secondOwner,
   REBUILD,
+  SCHEDULER_OFF,
   rerunHints,
   runId,
   runAsync,
@@ -5361,6 +5362,10 @@ describe('the harness in .qa/bin', () => {
 
   it('removes a worker the checked-out compose.yaml no longer names', () => {
     expect(REBUILD).toContain('--remove-orphans');
+  });
+
+  it('removes a scheduler an earlier story left running', () => {
+    expect(SCHEDULER_OFF).toEqual(['compose', '--profile', 'scheduler', 'rm', '-sf', 'scheduler']);
   });
 });
 

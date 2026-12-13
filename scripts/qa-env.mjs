@@ -206,7 +206,7 @@ export function qaConfig(
   }
   if (lan) overrides.COMPOSE_FILE = `compose.yaml:${LAN_PROXY_COMPOSE}`;
   // No scheduler profile: `qa-env scheduler on` starts it for a story that needs a timed job.
-  // Ten jobs start each minute, and stacks on one machine must not start theirs together.
+  // Its jobs start every minute, and stacks on one machine must not start theirs together.
   overrides.SCHEDULER_DELAY_SECONDS = String((slot - 1) * 6);
   // Two test owners signing in with Google must be two accounts, not the sandbox's one user.
   overrides.OIDC_CONFIG = 'interactive.json';
@@ -1445,6 +1445,7 @@ export function composeServices(cwd) {
 
 // An older commit's compose.yaml may not name the worker, and compose leaves its container
 // running, connected to the database the checkout drops.
+export const SCHEDULER_OFF = ['compose', '--profile', 'scheduler', 'rm', '-sf', 'scheduler'];
 export const REBUILD = ['compose', 'up', '-d', '--build', '--remove-orphans'];
 
 export function testerOf(worktree) {
@@ -1931,6 +1932,8 @@ function checkout(args) {
   writeFileSync(statePath, JSON.stringify({ npmLock, composerLock, head, label }, null, 2));
 
   step('The stack, rebuilt from this commit');
+  // A scheduler left up by an earlier story stays up through a rebuild; each story turns it on itself.
+  run('docker', SCHEDULER_OFF, { cwd: root });
   run('docker', REBUILD, { cwd: root });
   run(
     'docker',
@@ -6813,7 +6816,7 @@ function scheduler([state = 'status']) {
   if (state === 'on') {
     run('docker', ['compose', ...scheduler, 'up', '-d', 'scheduler'], { cwd: root });
   } else if (state === 'off') {
-    run('docker', ['compose', ...scheduler, 'rm', '-sf', 'scheduler'], { cwd: root });
+    run('docker', SCHEDULER_OFF, { cwd: root });
   } else if (state === 'status') {
     run('docker', ['compose', ...scheduler, 'ps', '-a', 'scheduler'], { cwd: root });
   } else {
