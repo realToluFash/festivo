@@ -11,13 +11,15 @@ use Doctrine\ORM\Mapping as ORM;
 use LogicException;
 use Symfony\Component\Uid\Uuid;
 
-/** A refund support asked of a payment Paddle took (sc-147456). Soirely never moves the money: Paddle refunds it, and only Paddle's webhook settles it. */
+/** A refund support asked of a payment Paddle took (sc-147456). Soirely never moves the money: Paddle refunds it, and Paddle's webhook settles it, or the settling run when Paddle's answer was lost (sc-166197). */
 #[ORM\Entity]
 #[ORM\Table(name: 'payment_refunds')]
 #[ORM\Index(name: 'idx_payment_refund_account', columns: ['billing_account_id', 'status'])]
 #[ORM\Index(name: 'idx_payment_refund_invoice', columns: ['invoice_id', 'asked_at'])]
 class PaymentRefund
 {
+    public const int ASK_KEY_MAXIMUM = 255;
+
     #[ORM\Id]
     #[ORM\Column(type: 'uuid')]
     private Uuid $id;

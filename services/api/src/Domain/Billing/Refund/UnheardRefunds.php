@@ -41,24 +41,48 @@ final readonly class UnheardRefunds
         $settled = 0;
 
         foreach ($this->paymentRefundRepository->findUnheardBy($runBegan->modify(Str\format('-%d minutes', self::IN_PROGRESS_MINUTES))) as $refund) {
-            $invoice = $refund->getInvoice();
-
-            try {
-                $held = $this->paymentProvider->refundsOf($invoice);
-            } catch (Exception $exception) {
-                $this->logger->warning(Str\format('Billing: the refunds run could not read Paddle\'s refunds of invoice %s; the next run tries again.', $invoice->getNumber()), ['exception' => $exception, 'refund' => $refund->getId()->toRfc4122()]);
-
-                continue;
-            }
-
-            try {
-                $settled += $this->settleOne($refund, $held, $runBegan) ? 1 : 0;
-            } catch (Exception $exception) {
-                $this->logger->error(Str\format('Billing: the refunds run could not settle a refund of invoice %s; the next run tries again.', $invoice->getNumber()), ['exception' => $exception, 'refund' => $refund->getId()->toRfc4122()]);
-            }
+            $settled += $this->holdingPayment($refund->getInvoice()->getProviderRef(), fn (): bool => $this->readAndSettle($refund, $runBegan)) ? 1 : 0;
         }
 
         return $settled;
+    }
+
+    /**
+     * Paddle is read under the lock its webhook takes, so a webhook landing between the read and the save waits for the save and then finds the refund (sc-166197).
+     *
+     * @param callable(): bool $work
+     */
+    private function holdingPayment(string $transactionRef, callable $work): bool
+    {
+        $connection = $this->entityManager->getConnection();
+        $connection->executeQuery('SELECT pg_advisory_lock(hashtext(:ref))', ['ref' => $transactionRef]);
+
+        try {
+            return $work();
+        } finally {
+            $connection->executeQuery('SELECT pg_advisory_unlock(hashtext(:ref))', ['ref' => $transactionRef]);
+        }
+    }
+
+    private function readAndSettle(PaymentRefund $refund, DateTimeImmutable $runBegan): bool
+    {
+        $invoice = $refund->getInvoice();
+
+        try {
+            $held = $this->paymentProvider->refundsOf($invoice);
+        } catch (Exception $exception) {
+            $this->logger->warning(Str\format('Billing: the refunds run could not read Paddle\'s refunds of invoice %s; the next run tries again.', $invoice->getNumber()), ['exception' => $exception, 'refund' => $refund->getId()->toRfc4122()]);
+
+            return false;
+        }
+
+        try {
+            return $this->settleOne($refund, $held, $runBegan);
+        } catch (Exception $exception) {
+            $this->logger->error(Str\format('Billing: the refunds run could not settle a refund of invoice %s; the next run tries again.', $invoice->getNumber()), ['exception' => $exception, 'refund' => $refund->getId()->toRfc4122()]);
+
+            return false;
+        }
     }
 
     /** @param list<ProviderRefund> $held */
@@ -66,8 +90,6 @@ final readonly class UnheardRefunds
     {
         return $this->entityManager->wrapInTransaction(function () use ($refund, $held, $at): bool {
             $invoice = $refund->getInvoice();
-            // In the order Paddle's webhook and an ask take them, so none of the three reads the refund while another holds it.
-            $this->entityManager->getConnection()->executeQuery('SELECT pg_advisory_xact_lock(hashtext(:ref))', ['ref' => $invoice->getProviderRef()]);
             $this->entityManager->getConnection()->executeQuery('SELECT id FROM invoices WHERE id = :id FOR UPDATE', ['id' => $invoice->getId()->toRfc4122()]);
             $this->entityManager->refresh($invoice);
             $this->entityManager->refresh($refund);

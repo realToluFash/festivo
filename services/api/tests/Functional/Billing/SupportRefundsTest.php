@@ -81,6 +81,9 @@ final class SupportRefundsTest extends ApiTestCase
 
     private bool $unreachable = false;
 
+    /** @var list<bool> whether each payment was held by the run while Paddle's refunds of it were read */
+    private array $heldWhileRead = [];
+
     private TestHandler $logs;
 
     protected function setUp(): void
@@ -380,6 +383,23 @@ final class SupportRefundsTest extends ApiTestCase
     }
 
     #[Test]
+    public function paddleIsReadWhileThePaymentIsHeldSoAWebhookArrivingMeanwhileWaitsForTheSave(): void
+    {
+        $this->paid('october', 24900);
+        $this->signIn($this->ana);
+        $this->losing = 'error';
+        $this->heldAs = 'pending_approval';
+        $this->refund('october', ['how' => 'part', 'amount' => '60', 'reason' => 'Charged twice']);
+
+        self::assertSame(1, $this->settleRuns('2026-12-11T10:06:00Z'));
+        self::assertSame([true], $this->heldWhileRead, 'Paddle\'s webhook could not have settled it between the read and the save');
+        self::assertSame(['requested', 'adj_1'], $this->stored());
+
+        $this->settle('adj_1', 'october', 'approved', adjusted: 18900);
+        self::assertSame(['refunded', 'adj_1'], $this->stored(), 'the webhook that waited finds it');
+    }
+
+    #[Test]
     public function oneStillAwaitingPaddlesApprovalIsSettledByItsWebhook(): void
     {
         $this->paid('october', 24900);
@@ -500,6 +520,20 @@ final class SupportRefundsTest extends ApiTestCase
         $this->settleRuns('2026-12-11T10:06:00Z');
         self::assertSame('refunded', $this->refund('october', $sent, 200, 'dialog-1')['status'], 'answered as it now stands');
         self::assertCount(1, $this->adjustmentsAsked());
+    }
+
+    #[Test]
+    public function aKeyLongerThan255CharactersIsRefusedAndNothingIsAsked(): void
+    {
+        $this->paid('october', 24900);
+        $this->signIn($this->ana);
+        $sent = ['how' => 'part', 'amount' => '60', 'reason' => 'Charged twice'];
+
+        $this->refund('october', $sent, 400, Str\repeat('k', 256));
+        self::assertSame(['idempotency_key_required', 'The Idempotency-Key is longer than 255 characters. Nothing was refunded.'], [Str\after_last(Type\string()->coerce($this->body()['type'] ?? ''), '/'), $this->body()['detail'] ?? null]);
+        self::assertSame([], $this->adjustmentsAsked());
+
+        self::assertSame('requested', $this->refund('october', $sent, 200, Str\repeat('k', 255))['status']);
     }
 
     #[Test]
@@ -737,6 +771,8 @@ final class SupportRefundsTest extends ApiTestCase
         }
 
         if (Str\starts_with($asked, 'GET /adjustments?')) {
+            $this->heldWhileRead[] = $this->paymentHeld($path);
+
             return $this->unreachable ? new MockResponse('', ['error' => 'Paddle could not be reached.']) : self::answer($this->held);
         }
 
@@ -747,6 +783,21 @@ final class SupportRefundsTest extends ApiTestCase
         }
 
         self::fail('Paddle was asked ' . $asked . '.');
+    }
+
+    /** The test's transaction holds every payment's transaction-level lock, so only the run's own session lock tells: unlocking succeeds only on that, and it is taken again. */
+    private function paymentHeld(string $path): bool
+    {
+        $transaction = Str\before(Str\after($path, 'transaction_id=') ?? '', '&') ?? '';
+        $connection = self::em()->getConnection();
+
+        if (true !== $connection->fetchOne('SELECT pg_advisory_unlock(hashtext(:ref))', ['ref' => $transaction])) {
+            return false;
+        }
+
+        $connection->executeQuery('SELECT pg_advisory_lock(hashtext(:ref))', ['ref' => $transaction]);
+
+        return true;
     }
 
     private function refundTotal(mixed $body): int
