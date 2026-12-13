@@ -33,7 +33,7 @@ export type PanelShows =
 
 export interface Said {
   words: string;
-  tone: 'done' | 'amber';
+  tone: 'done' | 'amber' | 'tint';
   mark?: 'tick';
 }
 

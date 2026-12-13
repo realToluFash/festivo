@@ -248,7 +248,7 @@ export function SeatingTablet({
     onStarted: (now, name) => {
       adopt(now);
       setPicking(false);
-      tell({ tone: 'done', mark: 'tick', words: t('seating.layouts.used', { name }) });
+      tell({ tone: 'tint', mark: 'tick', words: t('seating.layouts.used', { name }) });
     },
     onConflict: () => {
       setPicking(false);
