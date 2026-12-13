@@ -13,7 +13,7 @@ import { ChannelTick } from './Composers.tsx';
 import { MessageGlyph } from './MessageMarks.tsx';
 import { type Draft, dayWords, shownCheckOf } from './MessagesModel.ts';
 import { BALANCE, MOBILES } from './MessagesSample.ts';
-import { RESEND_TICKS, type ResendTicks, type ResendView, resendSaysOf } from './Reach.ts';
+import { type ResendTicks, type ResendView, resendSaysOf } from './Reach.ts';
 import { QuietLine } from '../../components/messages/QuietLine.tsx';
 import { quietLineOf } from './Sms.ts';
 import { ChannelReach, InsteadLine } from './WhatsAppParts.tsx';
@@ -310,6 +310,7 @@ export function CancelAsk({
 
 /** Resend to those not reached: the message is on their page already, so only Soirely's notice goes again. */
 export function ResendCheck({
+  opensWith,
   checkOf,
   balance = BALANCE,
   headRef,
@@ -318,6 +319,7 @@ export function ResendCheck({
   onSeeAll,
   onBack,
 }: {
+  opensWith: ResendTicks;
   /** Counted again on every tick: who can be told follows the channels ticked. */
   checkOf: (ticks: ResendTicks) => ResendView;
   balance?: number;
@@ -327,7 +329,7 @@ export function ResendCheck({
   onSeeAll: (still: number) => void;
   onBack: () => void;
 }) {
-  const [ticks, setTicks] = useState<ResendTicks>(RESEND_TICKS);
+  const [ticks, setTicks] = useState<ResendTicks>(opensWith);
   const check = checkOf(ticks);
   const says = resendSaysOf(check, ticks, balance);
 

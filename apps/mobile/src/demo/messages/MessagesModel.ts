@@ -506,6 +506,8 @@ export interface Messages {
   tap?: TapCase;
   /** sc-3966: Parking told by Email only, or the just-sent message with a text waiting for the morning. */
   sample?: ReachSample;
+  /** The resend check's ticks as the host chose them, set by a state; pressing Resend opens on the message's own. */
+  resendTicks?: Readonly<Record<ChannelKey, boolean>> | undefined;
   /** The person whose Try SMS instead is open, and what Send by SMS did, by message. */
   trying?: string | null;
   texted?: Partial<Record<string, Texted>>;
@@ -1198,6 +1200,7 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
         said: null,
         filter: null,
         resending: true,
+        resendTicks: { email: true, sms: true, wa: false },
       };
     }
     case 'closedReached':
@@ -1836,13 +1839,22 @@ export function reduce(m: Messages, action: Action): Messages {
     case 'resending': {
       const refused = action.open ? stopRefused(m, 'resend', onSendPress) : null;
       if (refused != null) return refused;
-      return { ...m, resending: action.open && m.closed == null && !readsOnly(m) };
+      return {
+        ...m,
+        resending: action.open && m.closed == null && !readsOnly(m),
+        resendTicks: undefined,
+      };
     }
     case 'resent': {
       const refused = stopRefused(m, 'resend');
       if (refused != null)
-        return { ...refused, resending: false, open: { kind: 'reached', of: reachedOf(m) } };
-      return { ...m, resending: false };
+        return {
+          ...refused,
+          resending: false,
+          resendTicks: undefined,
+          open: { kind: 'reached', of: reachedOf(m) },
+        };
+      return { ...m, resending: false, resendTicks: undefined };
     }
     case 'bell':
       return { ...m, bell: action.open };

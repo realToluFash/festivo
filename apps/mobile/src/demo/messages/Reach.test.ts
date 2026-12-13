@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { type Action, type Messages, startOf } from './MessagesModel.ts';
+import { type Action, type Messages, reduce, startOf } from './MessagesModel.ts';
 import type { PersonKey } from './MessagesSample.ts';
 import { say } from './MessagesWords.ts';
 import {
@@ -12,6 +12,7 @@ import {
   reduceReach,
   resendOf,
   resendSaysOf,
+  resendTicksOf,
 } from './Reach.ts';
 import { REASON_GROUPS } from './ReasonsSample.ts';
 
@@ -308,6 +309,56 @@ describe('the resend', () => {
       credits: 27,
       whatsAppCredits: 0,
     });
+  });
+
+  it('opens on the channels the message went on, and on the host’s choice only where the state sets it', () => {
+    const emailOnly = { email: true, sms: false, wa: false };
+    const reasons = reduce(startOf('reasons', false), { type: 'resending', open: true });
+    const opened = resendTicksOf(reasons, 'parking');
+
+    expect(opened).toEqual(emailOnly);
+    expect(resendSaysOf(resendOf(reasons, 'parking'), opened, 1500)).toMatchObject({
+      head: 'None of the 9 can be told yet',
+      ticks: emailOnly,
+      credits: null,
+      go: null,
+    });
+    const smsToo = { ...emailOnly, sms: true };
+    expect(resendSaysOf(resendOf(reasons, 'parking', smsToo), smsToo, 1500)).toMatchObject({
+      head: 'Sending to 5 people cannot be undone.',
+      go: 'Send to 5 people',
+    });
+
+    expect(resendTicksOf(startOf('resend', false), 'parking')).toEqual({ ...emailOnly, sms: true });
+    expect(resendTicksOf(startOf('resendLeftOut', false), 'parking')).toEqual({
+      ...emailOnly,
+      sms: true,
+    });
+    const again = [
+      { type: 'resending', open: false },
+      { type: 'resending', open: true },
+    ] as const;
+    expect(resendTicksOf(again.reduce(reduce, startOf('resendLeftOut', false)), 'parking')).toEqual(
+      emailOnly,
+    );
+  });
+
+  it('opens a message just sent on its own channels, and on Email when it went on none', () => {
+    const m = startOf('resendSent', false);
+    const draft = m.draft;
+    if (draft == null) throw new Error('resendSent has its message');
+
+    expect(resendTicksOf(m, 'draft')).toEqual(draft.channels);
+    const byEmail = { email: true, sms: false, wa: false };
+    expect(resendTicksOf({ ...m, draft: { ...draft, channels: byEmail } }, 'draft')).toEqual(
+      byEmail,
+    );
+    expect(
+      resendTicksOf(
+        { ...m, draft: { ...draft, channels: { email: false, sms: false, wa: false } } },
+        'draft',
+      ),
+    ).toEqual(byEmail);
   });
 
   it('keeps its ticks when only an unticked channel would reach them, and counts again on a tick', () => {

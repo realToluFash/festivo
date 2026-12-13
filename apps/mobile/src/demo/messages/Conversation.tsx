@@ -35,7 +35,7 @@ import {
   draftChip,
   toChip,
 } from './MessagesModel.ts';
-import { resendOf } from './Reach.ts';
+import { resendOf, resendTicksOf } from './Reach.ts';
 import { parkingReachOf } from './ReasonsSample.ts';
 import {
   GUESTS,
@@ -582,6 +582,7 @@ function othersOf(key: GuestKey, kase: NoticeCase): readonly ChannelKey[] {
 function Resend({ talk, of }: { talk: Talk; of: ReachedOf }) {
   return (
     <ResendCheck
+      opensWith={resendTicksOf(talk.m, of)}
       checkOf={(ticks) => resendOf(talk.m, of, ticks)}
       balance={talk.m.balance}
       headRef={talk.checkRef}

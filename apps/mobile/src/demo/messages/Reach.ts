@@ -530,8 +530,23 @@ export interface ResendView {
 
 export type ResendTicks = Readonly<Record<ChannelKey, boolean>>;
 
-/** The channels the parking message went on, which the check opens with. */
-export const RESEND_TICKS: ResendTicks = { email: true, sms: true, wa: false };
+const CHANNELS = ['email', 'sms', 'wa'] as const;
+
+/** The channels the message went on (Email when it went on none), unless the state set the host's choice. */
+export function resendTicksOf(m: Messages, of: ReachedOf): ResendTicks {
+  if (m.resendTicks != null) return m.resendTicks;
+  const went: readonly ChannelKey[] =
+    of === 'receipts'
+      ? ['email', 'wa']
+      : of === 'draft'
+        ? CHANNELS.filter((key) => m.draft?.channels[key] === true)
+        : m.sample === 'reasons'
+          ? ['email']
+          : ['email', 'sms'];
+  const on = went.length === 0 ? (['email'] as const) : went;
+
+  return { email: on.includes('email'), sms: on.includes('sms'), wa: on.includes('wa') };
+}
 
 /** Every channel a resend could tell them on: a fix's own, their mobile unless it stopped texts, else the text not confirmed or email, and WhatsApp for whoever agreed to it. */
 function channelsOf(m: Messages, group: GroupKey, person: NotReached): readonly ChannelKey[] {
@@ -566,7 +581,7 @@ function whyNot(person: NotReached): string {
 export function resendOf(
   m: Messages,
   of: ReachedOf,
-  ticks: ResendTicks = RESEND_TICKS,
+  ticks: ResendTicks = resendTicksOf(m, of),
 ): ResendView {
   const c = counted(m, of);
   const by = c.notReached
