@@ -6,6 +6,7 @@ namespace App\Tests\Functional;
 
 use App\Domain\Budget\QuantityResolver;
 use App\Domain\Organisation\OrganisationFounder;
+use App\Domain\Organisation\Plan\PlanChanger;
 use App\Domain\User\UserRegistrar;
 use App\Entity\Event;
 use App\Entity\MenuCourse;
@@ -14,7 +15,10 @@ use App\Entity\MenuDishVariant;
 use App\Entity\Organisation;
 use App\Entity\User;
 use App\Enum\Permission;
+use App\Enum\Plan;
+use App\Enum\RealtimeTopic;
 use App\Tests\ApiTestCase;
+use App\Tests\Double\Messaging\RecordingHub;
 use App\Tests\Double\WithholdingMembershipDirectory;
 use App\Tests\Traits\OnboardsAccounts;
 use DateTimeImmutable;
@@ -46,6 +50,8 @@ final class BudgetMenuLineTest extends ApiTestCase
 
     private string $eventId;
 
+    private Organisation $organisation;
+
     private MenuCourse $main;
 
     private MenuDish $jollof;
@@ -56,9 +62,9 @@ final class BudgetMenuLineTest extends ApiTestCase
         $this->client->disableReboot();
         self::mockTime(new DateTimeImmutable('2026-10-03T09:00:00+00:00'));
         $this->owner = $this->account('owner@ire.events');
-        $organisation = self::service(OrganisationFounder::class)->found($this->owner, 'Ìrè Events', 'NG', 'Africa/Lagos');
+        $this->organisation = self::service(OrganisationFounder::class)->found($this->owner, 'Ìrè Events', 'NG', 'Africa/Lagos');
         self::em()->flush();
-        $this->eventId = $this->live($organisation);
+        $this->eventId = $this->live($this->organisation);
     }
 
     #[Test]
@@ -104,6 +110,45 @@ final class BudgetMenuLineTest extends ApiTestCase
             [['Jollof rice', 1, '42.00'], ['Pounded yam and egusi', 0, '48.00'], ['Rice and stew', null, null], ['Plate', 0, '50.00'], ['Large', 0, '60.00'], ['Kids plate', 0, '20.00']],
             Vec\map(Type\vec(Type\mixed_dict())->coerce($main['rows']), static fn (array $row): array => [$row['name'], $row['guests'], $row['cost']]),
         );
+    }
+
+    #[Test]
+    public function aGuestsPickAndAHostsPickEachPublishTheBudget(): void
+    {
+        $this->menu();
+        $token = $this->coming([['fullName' => 'Chidi Okonkwo']]);
+        $this->add(self::MENU_LINE);
+        $hub = self::service(RecordingHub::class);
+        $topic = RealtimeTopic::EventBudget->for($this->eventId);
+        $added = $hub->lastOn($topic) ?? self::fail('nothing published');
+
+        $this->anonymous('/api/guest-links/meals', ['token' => $token, 'picks' => [
+            ['person' => $this->personId('Bisi Adewale'), 'course' => $this->main->getId()->toRfc4122(), 'answer' => 'chosen', 'dish' => $this->jollof->getId()->toRfc4122()],
+        ]]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $guestPicked = $hub->lastOn($topic) ?? self::fail('nothing published');
+        self::assertNotSame($added, $guestPicked);
+
+        $this->as('PUT', '/api/events/' . $this->eventId . '/menu/picks/people/' . $this->personId('Chidi Okonkwo') . '/courses/' . $this->main->getId()->toRfc4122(), ['answer' => 'chosen', 'dish' => $this->jollof->getId()->toRfc4122()]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        self::assertNotSame($guestPicked, $hub->lastOn($topic));
+    }
+
+    #[Test]
+    public function theMarginCountsTheMenuLineAtWhatItCostsConfirmed(): void
+    {
+        $this->menu();
+        $this->coming([['fullName' => 'Chidi Okonkwo']]);
+        $this->add(self::MENU_LINE);
+        $organisation = self::em()->find(Organisation::class, $this->organisation->getId()) ?? self::fail('no organisation');
+        self::service(PlanChanger::class)->change($organisation, Plan::Enterprise, 'Ada at Soirely', 'A test moves the plan.');
+        self::em()->flush();
+
+        $this->as('GET', '/api/events/' . $this->eventId . '/budget/margin');
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $lines = Type\vec(Type\shape(['basis' => Type\string(), 'cost' => Type\shape(['confirmed' => Type\string()], true)], true))->coerce($this->last()['lines'] ?? null);
+
+        self::assertSame([['from_menu', '116.67']], Vec\map($lines, static fn (array $line): array => [$line['basis'], $line['cost']['confirmed']]));
     }
 
     #[Test]

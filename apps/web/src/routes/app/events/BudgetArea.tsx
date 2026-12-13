@@ -447,7 +447,6 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
       realtimeTopic('EventHeadcount', event.id),
       realtimeTopic('EventQuotes', event.id),
       realtimeTopic('EventCheckIn', event.id),
-      realtimeTopic('EventMenu', event.id),
     ],
     [event.id],
   );
