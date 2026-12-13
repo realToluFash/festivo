@@ -38,6 +38,7 @@
     "assistant.looked_at.budget": "the budget",
     "assistant.looked_at.budget_history": "{count, plural, =0 {no past budgets} one {{count, number, ::group-auto} past budget} other {{count, number, ::group-auto} past budgets}}",
     "assistant.looked_at.budget_totals": "the budget’s totals",
+    "assistant.looked_at.enquiry": "the enquiry and its notes",
     "assistant.looked_at.event": "the event’s details",
     "assistant.looked_at.event_named": "details of {name}",
     "assistant.looked_at.guests": "{count, plural, one {{count, number, ::group-auto} guest} other {{count, number, ::group-auto} guests}}",

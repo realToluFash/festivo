@@ -68,6 +68,7 @@ final readonly class ScriptedAssistant implements AssistantInterface
             '!tool' === $directive => $this->toolCall($ask, $argument),
             '!long' === $directive => $this->written(Str\trim(Str\repeat(self::LONG_SENTENCE, self::LONG_SENTENCES)), $writer, self::LONG_PACE_MS),
             '!seat' === $directive => $this->seat($ask),
+            AssistantContext::EnquiryEvent === $ask->context => ScriptedEnquiryDraft::answer($ask),
             '!draft' === $directive => $this->draft($ask, $argument, $writer),
             default => $this->written($this->reply($ask, $setting, $message), $writer, 0),
         };

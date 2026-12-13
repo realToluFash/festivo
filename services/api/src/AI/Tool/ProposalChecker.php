@@ -29,7 +29,7 @@ final readonly class ProposalChecker
     /**
      * @param ToolScope $scope running the tool's permission
      *
-     * @return array{parts: list<array<string, mixed>>, leftOut: list<array{part: mixed, reason: string}>}
+     * @return array{parts: list<array<string, mixed>>, leftOut: list<array{part: mixed, reason: string}>, about?: array<string, mixed>}
      */
     public function check(ToolScope $scope, AssistantTool $declaration, Proposal $proposal, string $locale): array
     {
@@ -50,7 +50,7 @@ final readonly class ProposalChecker
             $leftOut[] = ['part' => $out['part'], 'reason' => $this->translator->trans($out['reason'], $out['parameters'] ?? [], null, $locale)];
         }
 
-        return ['parts' => $kept, 'leftOut' => $leftOut];
+        return [] === $proposal->about ? ['parts' => $kept, 'leftOut' => $leftOut] : ['parts' => $kept, 'leftOut' => $leftOut, 'about' => $proposal->about];
     }
 
     /** @param array<string, ProposalField> $shape */

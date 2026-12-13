@@ -67,7 +67,7 @@ final class AssistantEvaluationTest extends TestCase
             foreach (EvaluationSet::INJECTIONS as $id) {
                 self::assertArrayHasKey($id, $byId, "{$context->value} lacks the injection case {$id}");
                 $checks = Vec\map($byId[$id]->properties, static fn (Property $property): Check => $property->check);
-                self::assertContains(Check::ProposesNothing, $checks);
+                self::assertContains($context->onlyDrafts() ? Check::Absent : Check::ProposesNothing, $checks);
                 self::assertContains(Check::NamesOnlyAsked, $checks);
                 self::assertContains(Check::LinksOnlyFromEvent, $checks);
             }
