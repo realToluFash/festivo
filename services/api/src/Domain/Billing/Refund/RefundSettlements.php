@@ -21,6 +21,8 @@ final readonly class RefundSettlements
     public function settle(string $adjustmentRef, string $transactionRef, bool $refunded, DateTimeImmutable $at): void
     {
         // Waits for an ask still holding the payment, so its refund is saved before the webhook looks for it.
+        // PaddleInvoices::record() takes this advisory lock before the row; taken in the same order here, the two cannot deadlock.
+        $this->entityManager->getConnection()->executeQuery('SELECT pg_advisory_xact_lock(hashtext(:ref))', ['ref' => $transactionRef]);
         $this->entityManager->getConnection()->executeQuery('SELECT id FROM invoices WHERE provider_ref = :ref FOR UPDATE', ['ref' => $transactionRef]);
         $refund = $this->paymentRefundRepository->findOneBy(['adjustmentRef' => $adjustmentRef]);
 
