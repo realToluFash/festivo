@@ -6979,7 +6979,6 @@
     "openStaff": "Open Jobs and shifts",
     "rowLabel": "{{name}}, {{rate}}",
     "staffHours": "{{counted}} of {{scheduled}} scheduled · from Staff rates",
-    "staffLineLabel": "{{name}}, Staff rates",
     "staffNote": "No rate on this line. It adds up each job’s rate, or flat fee, from Staff rates, so there is one place to change a rate.",
     "openStaffRates": "Open Staff rates",
     "saved": "{{name}}’s rate saved.",

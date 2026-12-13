@@ -7372,7 +7372,6 @@
     "openStaff": "Abrir Puestos y turnos",
     "rowLabel": "{{name}}, {{rate}}",
     "staffHours": "{{counted}} de {{scheduled}} programadas · de «Tarifas del personal»",
-    "staffLineLabel": "{{name}}, Tarifas del personal",
     "staffNote": "Esta línea no lleva tarifa. Suma la tarifa, o el importe fijo, de cada puesto en «Tarifas del personal», para que cada tarifa se cambie en un solo sitio.",
     "openStaffRates": "Abrir Tarifas del personal",
     "saved": "Se ha guardado la tarifa de {{name}}.",
