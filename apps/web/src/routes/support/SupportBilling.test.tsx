@@ -958,6 +958,82 @@ describe('Refunds in the support console (sc-147456)', () => {
     expect(keys[1]).toBe(keys[0]);
   });
 
+  it.each(['unmade', 'rejected', 'refunded'] as const)(
+    'closes with no notice when a refund asked again is answered as %s, so the row says what happened',
+    async (status) => {
+      let calls = 0;
+      await payments({
+        ...only([PAID!]),
+        [`invoices/${OCTOBER}/refunds`]: () => {
+          calls += 1;
+          if (calls === 1) throw new TypeError('Failed to fetch');
+
+          return json({
+            id: 'r1',
+            status,
+            amount: 24900,
+            currency: 'USD',
+            number: '2026-10-0291',
+            unheard: false,
+          });
+        },
+      });
+
+      const dialog = await refundDialog();
+      fireEvent.change(within(dialog).getByLabelText('Reason'), { target: { value: 'Goodwill' } });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Refund' }));
+      await within(dialog).findByText(/^Soirely did not answer/u);
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Refund' }));
+
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      const list = card('Payments and invoices');
+      expect(within(list).queryByText(/Paddle was asked/u)).toBeNull();
+      expect(list.querySelector('.sw-notice')).toBeNull();
+    },
+  );
+
+  it.each(['unmade', 'rejected', 'refunded'] as const)(
+    'closes with no notice when an approval sent again is answered as %s',
+    async (status) => {
+      let calls = 0;
+      await payments({
+        ...only(
+          [{ ...PAID, refund: { id: ASKED, status: 'awaiting', amount: 24900 } }],
+          [{ ...WAITING, mine: false, askedBy: 'Ada Okafor' }],
+        ),
+        [`refunds/${ASKED}/approve`]: () => {
+          calls += 1;
+          if (calls === 1) return json({ status: 500 }, 500);
+
+          return json({
+            id: ASKED,
+            status,
+            amount: 24900,
+            currency: 'USD',
+            number: '2026-10-0291',
+            unheard: false,
+          });
+        },
+      });
+      const list = card('Payments and invoices');
+      fireEvent.click(
+        within(list).getByRole('button', {
+          name: 'Approve: Refund · $249 · invoice 2026-10-0291…',
+        }),
+      );
+      const ask = await screen.findByRole('alertdialog', { name: 'Approve a refund of $249?' });
+      fireEvent.click(within(ask).getByRole('button', { name: 'Approve it' }));
+      await within(ask).findByText(/^Soirely did not answer/u);
+      fireEvent.click(within(ask).getByRole('button', { name: 'Approve it' }));
+
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+      expect(
+        within(card('Payments and invoices')).queryByText(/Approved\. Paddle was asked/u),
+      ).toBeNull();
+      expect(card('Payments and invoices').querySelector('.sw-notice')).toBeNull();
+    },
+  );
+
   it('sends a new key once a field changes, and clears the line', async () => {
     const keys: (string | null)[] = [];
     await payments({

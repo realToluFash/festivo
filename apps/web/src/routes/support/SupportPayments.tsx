@@ -211,7 +211,7 @@ export function PaymentsCard({
   const { readAgain } = read;
 
   const done = useCallback(
-    (words: Told) => {
+    (words: Told | null) => {
       setTold(words);
       readAgain();
     },
@@ -279,7 +279,10 @@ function toldOf(
   above: number | null,
   locale: string,
   t: TFunction,
-): Told {
+): Told | null {
+  // A retry answered after Paddle settled it: the payment's row already says what happened.
+  if (answer.status === 'refunded' || answer.status === 'unmade' || answer.status === 'rejected')
+    return null;
   const amount = money(answer.amount, answer.currency, locale);
   if (answer.unheard)
     return {
