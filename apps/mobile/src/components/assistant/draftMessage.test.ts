@@ -121,4 +121,14 @@ describe('drafting wired into the app’s assistant (sc-3994)', () => {
     expect(card).toContain('<View ref={settleRef} style={styles.undo} testID="draft.replaced">');
     expect(card.match(/ref=\{lineAndSettleRef\}/gu)).toHaveLength(2);
   });
+
+  it('marks the card acted on, and scrolls the half sheet to its line with animation', () => {
+    expect(card).toMatch(
+      /if \(at === was\.current\) return;\s*was\.current = at;\s*settle\?\.\(line\);/u,
+    );
+    expect(parts).toMatch(/\(line\) => \{\s*acted\.current = line;\s*onLine\(\);\s*\}/u);
+    expect(parts).toMatch(
+      /scroll\.current\?\.scrollTo\(\{\s*y: Math\.max\(0, y \+ height \+ tokens\.spaceLg - inSight\.current\),\s*animated: true,\s*\}\)/u,
+    );
+  });
 });
