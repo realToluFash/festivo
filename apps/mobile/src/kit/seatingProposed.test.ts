@@ -81,6 +81,29 @@ describe('the assistant’s proposed chairs in Seating (sc-147449)', () => {
     expect(proposedAt(seats, 't4', 2)).toBeNull();
   });
 
+  it('names an unnamed place of a household coming without its named guest as theirs (sc-5223)', () => {
+    const household = guest('place', null, {
+      leadId: 'chief',
+      household: 'Chief Okonkwo-Williams',
+    });
+    const withHousehold = { ...plan(), guests: [...GUESTS, household] } as SeatingPlan;
+    const proposed = seatCardOf(
+      {
+        interactionId: 'i1',
+        references: { gplace: { guestId: 'place', name: '' } },
+      },
+      { callId: 'c1', args: {} },
+      {
+        parts: [{ tableId: 't4', seat: 3, guest: 'gplace', why: 'Together.', stamp: 's4' }],
+        leftOut: [],
+      },
+      withHousehold,
+    );
+    const seats = proposedSeatsOf(t, proposed, withHousehold);
+
+    expect(proposedAt(seats, 't4', 3)).toBe('guestList.guestOf:Chief Okonkwo-Williams');
+  });
+
   it('lists a place’s proposed chairs in seat order', () => {
     const seats = proposedSeatsOf(t, card(), plan());
 

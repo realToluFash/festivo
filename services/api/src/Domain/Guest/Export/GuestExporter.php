@@ -120,7 +120,7 @@ final readonly class GuestExporter
             $person->getFullName() ?? '',
             $companion ? $host->getFullName() ?? '' : '',
             $host->getGroup()?->getName() ?? '',
-            $this->translator->trans('guest_export.reply.' . self::replyKey(GuestStanding::of($reply, $companion, $host->isInvited(), $person->isNotComingByGuest()))),
+            $this->translator->trans('guest_export.reply.' . self::replyKey(GuestStanding::of($reply, $companion, $host->isInvited(), $person->isNotComingByGuest(), $host->isInvitedAsHousehold()))),
             null === $repliedAt ? '' : self::day($repliedAt, $zone),
             $companion ? '' : $host->getEmail() ?? '',
             $companion ? '' : $host->getMobile() ?? '',

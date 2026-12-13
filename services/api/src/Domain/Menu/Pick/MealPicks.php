@@ -64,7 +64,7 @@ final readonly class MealPicks
 
         $event = $guest->getEvent();
         $people = Dict\from_entries(Vec\map(
-            [$guest, ...Vec\filter($this->guestRepository->findCompanionsOf($guest), static fn (Guest $companion): bool => null !== $companion->getFullName() && !$companion->isNotComingByGuest())],
+            [...$guest->isComingWithoutHolder() ? [] : [$guest], ...Vec\filter($this->guestRepository->findCompanionsOf($guest), static fn (Guest $companion): bool => null !== $companion->getFullName() && !$companion->isNotComingByGuest())],
             static fn (Guest $person): array => [$person->getId()->toRfc4122(), $person],
         ));
         $needs = $this->guestNeedsRecord->of(Vec\values($people));

@@ -40,6 +40,7 @@ import { Field, FieldError, TextField } from './Field.tsx';
 import { SheetBody } from './FormLayers.tsx';
 import { Glyph } from './Glyph.tsx';
 import { MomentBox, PickerLayer, type Picking, pick } from './MomentPick.tsx';
+import { useSendingWords } from './ReadOut.tsx';
 import { useBroughtIntoViewOn } from './Screen.tsx';
 import { Text } from './Text.tsx';
 import { ZoneChoices } from './ZoneLists.tsx';
@@ -357,6 +358,9 @@ export function ConsultationForm({
   const [pressed, setPressed] = useState(false);
   const [refused, setRefused] = useState<Problems>({});
   const [saving, setSaving] = useState(false);
+  const sendingWords =
+    change == null ? t('enquiries.consultations.booking') : t('enquiries.consultations.saving');
+  useSendingWords(saving ? sendingWords : undefined);
   const [failed, setFailed] = useState(false);
   const [picking, setPicking] = useState<Picking | null>(null);
   const [zonesOpen, setZonesOpen] = useState(false);
@@ -630,16 +634,13 @@ export function ConsultationForm({
         )}
         <PrimaryButton
           label={
-            saving
-              ? change == null
-                ? t('enquiries.consultations.booking')
-                : t('enquiries.consultations.saving')
-              : failed
-                ? t('enquiries.consultations.tryAgain')
-                : change == null
-                  ? t('enquiries.consultations.bookIt')
-                  : t('enquiries.consultations.saveChanges')
+            failed
+              ? t('enquiries.consultations.tryAgain')
+              : change == null
+                ? t('enquiries.consultations.bookIt')
+                : t('enquiries.consultations.saveChanges')
           }
+          busyLabel={sendingWords}
           busy={saving}
           onPress={press}
           testID="consultations.form.go"

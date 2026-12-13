@@ -30,7 +30,7 @@ describe('a Cancel that stops a follow-up shows it was cancelled, as New’s doe
 
   it('shows it only once Soirely has answered the Cancel', () => {
     expect(page).toMatch(
-      /cancelAnswered\(gate\.write\(\(\) => api\.stopGuestMessageCountdown\(event\.id, id\)\)\)\s*\.then\(\s*\(\) => stopped\(message, id\),/,
+      /cancelAnswered\(\s*gate\.write\(\(\) => api\.stopGuestMessageCountdown\(event\.id, id\)\),\s*\(\) => countdownRunOut\(counting\),\s*\)\s*\.then\(\s*\(\) => stopped\(message, id\),/,
     );
     expect(page).toContain('onCancel={() => stopCountdown(null, pendingFollow)}');
   });

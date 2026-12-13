@@ -33,6 +33,8 @@ import {
   type World,
   whoMatches,
 } from './messagesTo.ts';
+import { type Pickable, chosenIds, pickable, pickedOf } from './messagesChoose.ts';
+import { POPULATION } from './messagesPopulation.ts';
 import { MW } from './messagesWords.ts';
 import {
   type SmsAbout,
@@ -190,6 +192,11 @@ export function previewPeople(
   if (audience.kind === 'all')
     return [oneGuestOf(WEDDING_GUESTS[0] as Guest), ...overlaid(FOURTEEN, wa)];
   if (onlyNotInvited(audience.conditions)) return overlaid(FOURTEEN, wa);
+  if (audience.pick === 'chosen') {
+    const members = membersOf(audience, groups, wa);
+
+    return members.fresh.length > 0 ? members.fresh : members.invited;
+  }
 
   return whoMatches(audience.conditions, groups).slice(0, 5).map(sampleOne);
 }
@@ -212,7 +219,9 @@ function sampleOne(guest: SampleGuest): OneGuest {
 function countryOf(guest: OneGuest, wa: Category | undefined): string | undefined {
   return (
     waSampleOf(guest, wa)?.country ??
-    WEDDING_GUESTS.find((one) => one.id === guest.id)?.phone?.country
+    numbers.get(guest.id) ??
+    WEDDING_GUESTS.find((one) => one.id === guest.id)?.phone?.country ??
+    pickedCountryOf(guest.id)
   );
 }
 
@@ -262,7 +271,64 @@ function membersOf(audience: Audience, groups: readonly Group[], wa?: Category):
     : { ...members, fresh: overlaid(members.fresh, wa), invited: overlaid(members.invited, wa) };
 }
 
+let invitees: ReadonlyMap<string, OneGuest> = new Map();
+let numbers: ReadonlyMap<string, string> = new Map();
+
+/** sc-166734: the guests the bar's Send invitations chose, by name, with what their Invitation says and their number's country; Choose guests holds only names and addresses. */
+export function adoptInvitees(guests: readonly Guest[]): void {
+  invitees = new Map([
+    ...invitees,
+    ...guests.map((guest) => [guest.name, oneGuestOf(guest)] as const),
+  ]);
+  numbers = new Map([
+    ...numbers,
+    ...guests.flatMap((guest) =>
+      guest.phone == null ? [] : [[guest.id, guest.phone.country] as const],
+    ),
+  ]);
+}
+
+const PICKED_COUNTRIES = ['NG', 'NG', 'GB'] as const;
+
+/** A mobile number on a guest Choose guests added: Nigerian or British, as the wedding's own guests' are, the same each time. */
+function pickedCountryOf(id: string): string | undefined {
+  const picked = pickable().find((guest) => guest.id === id);
+  if (picked == null || !picked.mobile) return undefined;
+  const sum = [...picked.name].reduce((total, one) => total + (one.codePointAt(0) ?? 0), 0);
+
+  return PICKED_COUNTRIES[sum % PICKED_COUNTRIES.length];
+}
+
+/** A guest Choose guests added who did not come from the bar: their Invitation as the guest list, or else the sample, has it. */
+function inviteeOf(picked: Pickable): OneGuest {
+  const sample = POPULATION.find((guest) => guest.name === picked.name);
+  const listed = WEDDING_GUESTS.find((guest) => guest.name === picked.name);
+
+  return (
+    invitees.get(picked.name) ??
+    (listed == null ? null : oneGuestOf(listed)) ?? {
+      id: picked.id,
+      name: picked.name,
+      greetAs: null,
+      email: picked.email != null && picked.flag == null,
+      mobile: picked.mobile,
+      invited: sample?.invited === true ? GW.invitedByMessage(dayOf(ALREADY_SENT_ON)) : null,
+    }
+  );
+}
+
 function ownMembers(audience: Audience, groups: readonly Group[]): Members {
+  if (audience.kind === 'who' && audience.pick === 'chosen') {
+    const people = pickedOf(chosenIds(audience)).map(inviteeOf);
+    const invited = people.filter((guest) => guest.invited != null);
+
+    return {
+      fresh: people.filter((guest) => guest.invited == null),
+      already: invited.length,
+      invited,
+      counted: false,
+    };
+  }
   if (audience.kind === 'guest') {
     const invited = audience.guest.invited != null;
 

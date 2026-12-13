@@ -128,6 +128,40 @@ describe('every desk page at 400% zoom, 320 CSS px (sc-32279)', () => {
     },
   );
 
+  it(
+    'stacks the Preview’s guest page above what Soirely sends wherever the two would squeeze the event’s name, and wraps its footer in whole words, send at the right edge, in the language ?locale= names (sc-166736)',
+    SLOW,
+    async () => {
+      const PREVIEW_NARROW = MESSAGES.slice(
+        MESSAGES.indexOf('@container mg-preview (width < 30rem)'),
+      );
+
+      expect(cssRule('.mg-preview', MESSAGES)).toContain('container: mg-preview / inline-size;');
+      expect(cssRule('.mg-preview-cols', PREVIEW_NARROW)).toContain(
+        'grid-template-columns: minmax(0, 1fr);',
+      );
+      expect(cssRule('.mg-preview-bar', MESSAGES)).toMatch(
+        /flex-wrap: wrap;\s+align-items: center;\s+gap: var\(--spaceXs\) var\(--spaceXl\);/u,
+      );
+      expect(cssRule('.mg-preview-bar > .desk-text', MESSAGES)).toMatch(
+        /max-width: 100%;\s+overflow-wrap: normal;\s+text-align: start;\s+white-space: normal;/u,
+      );
+      expect(cssRule('.mg-preview-bar > .mg-send', MESSAGES)).toContain('margin-left: auto;');
+
+      const shell = await shellOf(
+        '/demo/events/evt-wed-4/messages?state=invitePreviewNote&locale=pt',
+      );
+      const toggle = await within(shell).findByRole(
+        'button',
+        { name: 'Pré-visualização ativada', pressed: true },
+        WAIT,
+      );
+
+      expect(toggle.closest('.mg-preview-bar')?.getAttribute('lang')).toBe('pt');
+      expect(within(shell).getByRole('button', { name: 'Editar' })).toBeDefined();
+    },
+  );
+
   it('wraps Seating’s switches inside the room, each word whole on its 44 px option, and steps what floats under the views down a row (sc-91763)', () => {
     expect(cssRule(`${DESK} .st-seg`, AT_320)).toMatch(
       /flex-wrap: wrap;\s+max-width: 100%;\s+height: auto;/u,
