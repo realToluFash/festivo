@@ -9,7 +9,7 @@ appId: host.exp.Exponent
 - waitForAnimationToEnd
 - tapOn: '.*Scheduled for Send now race.*'
 - extendedWaitUntil:
-    visible: '(?:Cancelled by Soirely at.*It will not go later|Cancelado por Soirely a las.*No se enviará más tarde|Annulé par Soirely à.*Il ne partira pas plus tard|Cancelada pela Soirely às.*Não será enviada mais tarde).*'
+    visible: 'Cancelled by Soirely at.*It will not go later.*'
     timeout: 15000
 - waitForAnimationToEnd
 - takeScreenshot: sched-${LAYOUT}-messagesStopped-product

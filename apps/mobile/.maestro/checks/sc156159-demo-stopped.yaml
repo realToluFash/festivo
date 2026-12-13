@@ -4,7 +4,7 @@ appId: host.exp.Exponent
 - setOrientation: ${ORIENT}
 - openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=messagesStopped
 - extendedWaitUntil:
-    visible: '{{t:any:messagesStop.title}}'
+    visible: 'Messages are stopped'
     timeout: 20000
 - waitForAnimationToEnd
 - takeScreenshot: messages-${LAYOUT}-stopped-demo
