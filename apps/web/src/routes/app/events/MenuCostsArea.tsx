@@ -25,7 +25,7 @@ import { Glyph } from '../../../components/Glyph.tsx';
 import { Refreshing } from '../../../components/OfflineBand.tsx';
 import { useDeskTop } from '../../../deskTop.ts';
 import { dateLocale } from '../../../i18n/index.ts';
-import { keepsWhatLoaded, useOffline } from '../../../offline.ts';
+import { useOffline } from '../../../offline.ts';
 import { pageTitle, usePageTitle } from '../../../pageTitle.ts';
 import { outsideOn, useSession } from '../../../session.ts';
 import {
@@ -44,8 +44,10 @@ import {
   refusedRows,
   savedText,
   showsRow,
+  typedAfterSave,
   unpricedCount,
 } from './menuCosts.ts';
+import { menuRefusedLine } from './menuRefusal.ts';
 import { MovedHere } from './MovedHere.tsx';
 import { useHubTopics } from './useHubTopics.ts';
 import { useLeaveGuard } from './useLeaveGuard.tsx';
@@ -83,11 +85,9 @@ export function MenuCostsArea({ event }: { event: OrganisationEvent }) {
       (menu) => {
         if (current) setLoad({ kind: 'loaded', menu });
       },
-      (error: unknown) => {
+      () => {
         if (!current) return;
-        setLoad((was) =>
-          was.kind === 'loaded' && keepsWhatLoaded(error) ? was : { kind: 'failed' },
-        );
+        setLoad((was) => (was.kind === 'loaded' ? was : { kind: 'failed' }));
       },
     );
 
@@ -253,6 +253,7 @@ function Costs({
     currency: event.currency,
   });
   const [unpricedOnly, setUnpricedOnly] = useState(false);
+  const [seen, setSeen] = useState<ReadonlySet<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const focusAfter = useRef<string | null>(null);
   const form = useRef<HTMLFormElement>(null);
@@ -260,7 +261,8 @@ function Costs({
   const courses = useMemo(() => costCourses(menu), [menu]);
   const rows = useMemo(() => allRows(courses), [courses]);
   const before = useRef(rows);
-  const dirty = changedKeys(rows, page.typed, language, page.currency).length > 0;
+  const changed = changedKeys(rows, page.typed, language, page.currency);
+  const dirty = changed.length > 0;
   const guard = useLeaveGuard({ dirty, busy, body: t('menuCosts.leaveBody') });
   const hasBar = rows.length > 0;
 
@@ -330,15 +332,19 @@ function Costs({
 
       return;
     }
+    const sent = page.typed;
     setBusy(true);
     api.changeMenuCosts(event.id, plan.costs).then(
       ({ menu: saved }) => {
         setBusy(false);
         before.current = allRows(costCourses(saved));
+        setSeen(new Set());
         setPage((now) => ({
           ...now,
-          typed: {},
-          refused: {},
+          typed: typedAfterSave(now.typed, sent, plan.keys),
+          refused: Object.fromEntries(
+            Object.entries(now.refused).filter(([key]) => !plan.keys.includes(key)),
+          ),
           stale: null,
           status: t('menuCosts.saved', { count: plan.keys.length }),
         }));
@@ -347,7 +353,8 @@ function Costs({
       (error: unknown) => {
         setBusy(false);
         if (!(error instanceof ApiError) || error.status !== 422) {
-          setPage((now) => ({ ...now, status: t('menuCosts.offline') }));
+          const refused = menuRefusedLine(t, event, error);
+          setPage((now) => ({ ...now, status: refused ?? t('menuCosts.offline') }));
 
           return;
         }
@@ -372,12 +379,17 @@ function Costs({
     );
   }
 
+  const held = new Set([...seen, ...changed, ...Object.keys(page.refused)]);
   const shown = courses
     .map((course) => ({
       ...course,
-      rows: course.rows.filter((row) => showsRow(row, unpricedOnly, page.refused)),
+      rows: course.rows.filter((row) => showsRow(row, unpricedOnly, held)),
     }))
     .filter((course) => course.rows.length > 0);
+  const inView = shown.flatMap((course) => course.rows.map((row) => row.key));
+  const unseen = unpricedOnly && inView.some((key) => !seen.has(key));
+
+  if (unseen) setSeen(new Set([...seen, ...inView]));
   const unpriced = unpricedCount(rows);
   const example = amountExample(language, page.currency);
   const menuAt = `/app/events/${encodeURIComponent(event.id)}/menu`;
@@ -436,7 +448,10 @@ function Costs({
                 on={unpricedOnly}
                 label={t('menuCosts.showUnpriced')}
                 words={{ on: t('menuCosts.on'), off: t('menuCosts.off') }}
-                onChange={setUnpricedOnly}
+                onChange={(on) => {
+                  setSeen(new Set());
+                  setUnpricedOnly(on);
+                }}
               />
             </div>
           </div>

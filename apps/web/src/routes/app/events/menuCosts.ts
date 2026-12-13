@@ -161,11 +161,18 @@ export function refusedRows(
   return refused;
 }
 
-export const showsRow = (
-  row: CostRow,
-  unpricedOnly: boolean,
-  refused: Readonly<Record<string, unknown>>,
-): boolean => !unpricedOnly || row.saved == null || row.key in refused;
+/** With Show unpriced only on, a row held in view (shown since the switch went on or the last save, refused, or changed) stays until the next save. */
+export const showsRow = (row: CostRow, unpricedOnly: boolean, held: ReadonlySet<string>): boolean =>
+  !unpricedOnly || row.saved == null || held.has(row.key);
+
+/** After a save, what was typed for a row it sent is dropped only when the field still holds what was sent. */
+export function typedAfterSave(now: Typed, sent: Typed, keys: readonly string[]): Typed {
+  const done = new Set(keys);
+
+  return Object.fromEntries(
+    Object.entries(now).filter(([key, value]) => !done.has(key) || value !== sent[key]),
+  );
+}
 
 export type Left =
   | { kind: 'removed'; name: string }
