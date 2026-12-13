@@ -5180,7 +5180,8 @@ describe('Who else is on the plan (sc-4719)', () => {
 
   it('keeps one read-out across Reconnecting and back, its words as they were (sc-164116)', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    const { source } = await onPlanWith([ME]);
+    const here = [ME];
+    const { source } = await onPlanWith(here);
     const readOuts = () => document.querySelectorAll('.st-top p.desk-unseen[role="status"]');
     const readOut = readOuts()[0] as HTMLElement;
     readOut.dataset.mark = '1';
@@ -5190,6 +5191,7 @@ describe('Who else is on the plan (sc-4719)', () => {
     };
 
     source.publish(PRIYA);
+    here.push(PRIYA);
     await screen.findByRole('button', { name: 'Priya Shah' });
     same();
     expect(readOut.textContent).toBe('Priya Shah joined the plan.');
@@ -5205,6 +5207,18 @@ describe('Who else is on the plan (sc-4719)', () => {
     await waitFor(() =>
       expect(screen.queryByText('Can’t see who else is here. Reconnecting…')).toBeNull(),
     );
+    same();
+    expect(readOut.textContent).toBe('Priya Shah joined the plan.');
+
+    const live = seatingSources()[1]!;
+    live.publish({ ...PRIYA, active: false });
+    act(() => vi.advanceTimersByTime(1_000));
+    await waitFor(() => expect(readOut.textContent).toBe('Priya Shah left the plan.'));
+    expect(screen.queryByRole('button', { name: 'Priya Shah' })).toBeNull();
+    same();
+
+    live.publish(PRIYA);
+    await screen.findByRole('button', { name: 'Priya Shah' });
     same();
     expect(readOut.textContent).toBe('Priya Shah joined the plan.');
   });
