@@ -293,8 +293,9 @@ function Panel<Made>({
 
   const refusalId = `${id}-refusal`;
   // Under Search countries, so the search and the line stay in view however far the list scrolls.
-  const notAvailable =
-    walk.step === 2 ? (walk.countryRefused ?? notAvailableLine(walk.country, t)) : null;
+  const unavailable = walk.step === 2 ? notAvailableLine(walk.country, t) : null;
+  const notAvailable = walk.step === 2 ? (walk.countryRefused ?? unavailable) : null;
+  const refusedOutright = walk.countryRefused != null && unavailable == null;
   const limited = newOrganisationLimit(walk.lifts, locale, t).body;
   const termsShown = walk.step === 3 && (walk.termsNamed ?? terms) != null;
 
@@ -384,7 +385,11 @@ function Panel<Made>({
                   refusalId={notAvailable == null ? undefined : `${id}-line`}
                   line={
                     notAvailable == null ? null : (
-                      <NotAvailableLine id={`${id}-line`} line={notAvailable} announce={announce} />
+                      <NotAvailableLine
+                        id={`${id}-line`}
+                        line={notAvailable}
+                        announce={announce || refusedOutright}
+                      />
                     )
                   }
                   onQuery={(query) => setWalk((now) => ({ ...now, query }))}
