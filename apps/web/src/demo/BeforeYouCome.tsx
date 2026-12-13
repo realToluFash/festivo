@@ -102,6 +102,13 @@ function Email({ preview }: { preview: BycPreview }) {
             <p>{E.tableIs}</p>
           </Block>
         )}
+        {shows.householdSeats && (
+          <Block title={E.household}>
+            {E.householdSeats.map((one) => (
+              <p key={one}>{one}</p>
+            ))}
+          </Block>
+        )}
         {shows.places && (
           <Block title={E.with}>
             {E.companions.map((one) => (

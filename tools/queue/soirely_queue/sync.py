@@ -355,12 +355,13 @@ def searched_merges(db, now, key, wanted, every, keep):
 
 
 def demo_prs(db, now):
-    """The merged pull requests of each demo-only story waiting on its build, so the product
-    manager is still told to move the story on. Each story is searched once a day."""
+    """The merged pull requests of each demo-only story waiting on its build, so the role
+    that moves it on, the designer or the product manager, is still told. Each story is
+    searched once a day."""
     searched_merges(
         db, now, "demo_prs",
         lambda story, theirs: roles.DEMO_ONLY in story["labels"]
-        and story["state"] in work.DEMO_WAITING and not theirs,
+        and story["state"] in (*work.DEMO_WAITING, *work.DEMO_AFTER_MOVE) and not theirs,
         lambda entry: DEMO_SEARCH_SECONDS, lambda story, found: found)
 
 

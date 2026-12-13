@@ -137,7 +137,10 @@
     "web:howServiceWent.minutes",
     "mobile:howServiceWent.minutes",
     "mobile:runningOrder.minutes_one",
-    "mobile:runningOrder.minutes_other"
+    "mobile:runningOrder.minutes_other",
+    "web:support.billing.credits.atLine",
+    "web:support.billing.trial.plan",
+    "web:support.billing.trial.at"
   ],
   "fr": [
     "mobile:assistant.title",
@@ -484,7 +487,10 @@
     "web:seatAssist.tables_one",
     "web:seatAssist.tables_other",
     "mobile:runningOrder.minutes_one",
-    "mobile:runningOrder.minutes_other"
+    "mobile:runningOrder.minutes_other",
+    "web:support.billing.credits.atLine",
+    "web:support.billing.trial.organisation",
+    "web:support.billing.trial.at"
   ],
   "pt": [
     "messagesCounts:invitation.email.from",
@@ -629,6 +635,8 @@
     "web:howServiceWent.minutes",
     "mobile:howServiceWent.minutes",
     "mobile:runningOrder.minutes_one",
-    "mobile:runningOrder.minutes_other"
+    "mobile:runningOrder.minutes_other",
+    "web:support.billing.credits.atLine",
+    "web:support.billing.trial.at"
   ]
 }

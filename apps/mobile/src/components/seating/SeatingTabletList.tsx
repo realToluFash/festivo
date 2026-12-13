@@ -39,7 +39,9 @@ import { Pill } from '../SettingsParts.tsx';
 import { TextAction } from '../SummaryRows.tsx';
 import { Text } from '../Text.tsx';
 import type { ChairAct } from './SeatingSheets.tsx';
-import { ChairMark, ShapeTile } from './SeatingMarks.tsx';
+import { ChairMark, ProposedLine, ShapeTile } from './SeatingMarks.tsx';
+import { useChairWord, useProposedSeats } from './proposedSeats.ts';
+import { proposedPlaceSaid } from '../../kit/seatingProposed.ts';
 import { SeatingSegments } from './SeatingSegments.tsx';
 import { WhoPill } from './SeatingTables.tsx';
 
@@ -336,11 +338,12 @@ function ListLine({
 }) {
   const { t } = useTranslation();
   const name = placeName(t, row);
+  const heard = proposedPlaceSaid(t, useProposedSeats(), row.id, name);
   const shape = listShapeWords(t, row);
   const section = sectionWords(t, plan, row);
   const count = t('seating.listCount', { taken: row.taken, seats: row.seats });
   const seated = listSeatedWords(t, dateLocale(), row);
-  const said = rings.length === 0 ? name : chosenBy(sayChosen(t), dateLocale(), name, rings);
+  const said = rings.length === 0 ? heard : chosenBy(sayChosen(t), dateLocale(), heard, rings);
 
   return (
     <View ref={line} style={[styles.listRow, open && styles.rowOpen]}>
@@ -371,6 +374,7 @@ function ListLine({
                 </View>
               )}
             </View>
+            <ProposedLine placeId={row.id} />
           </View>
         </View>
         <Text size={14} weight="medium" accessible={false} style={{ flex: COLUMN[1] }}>
@@ -438,15 +442,14 @@ function ChairLine({
   const { t } = useTranslation();
   const offer = chairOffer({ state, guestId: guest?.id ?? null, party, editable, chosen });
   const shown = chosen && offer.choosable;
-  const word =
-    state === 'taken' ? (guest?.fullName ?? t('seating.taken')) : t(`seating.${state}` as const);
+  const { look, word } = useChairWord()(row.id, { seat, state, guest });
   const named = t('seating.seatSaid', { seat, state: word });
   const label = chairChosenBy(sayChosen(t), dateLocale(), named, rings, seat);
   const pills = ringsOnChair(rings, seat);
   const line = useRef<ViewInstance>(null);
   const inside = (
     <>
-      <ChairMark state={state} side={CHAIR_MARK} />
+      <ChairMark state={look} side={CHAIR_MARK} />
       <Text
         size={14}
         weight="semibold"

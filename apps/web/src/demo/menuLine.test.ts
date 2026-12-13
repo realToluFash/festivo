@@ -14,10 +14,12 @@ import {
   leftOutSentence,
   menuLineOf,
   perHeadHint,
+  perHeadNamed,
   roundHalfUp,
   tableOf,
   waitingLine,
 } from './menuLine.ts';
+import { onlyPerHeadCatering } from './switchToMenu.ts';
 
 const NONE = { notChosen: 0, needsHost: 0, menuChanged: 0, notNamed: 0 };
 const mains = (third: MenuCourse['dishes'][number]): MenuCourse => ({
@@ -172,5 +174,12 @@ describe('a catering line from the menu (sc-163895)', () => {
     expect(perHeadHint(linesOf('add_cost_menu_one'))).toBe(
       'Dinner, £68.00 a head, is also on the budget, so the same guests may be counted twice.',
     );
+  });
+
+  it('offers the switch beside the hint only when the hint names one line (sc-164563)', () => {
+    const one = linesOf('add_cost_menu_one');
+    expect(onlyPerHeadCatering(one)).toEqual(perHeadNamed(one)[0]);
+    expect(perHeadNamed(linesOf('add_cost_menu'))).toHaveLength(2);
+    expect(onlyPerHeadCatering(linesOf('add_cost_menu'))).toBeNull();
   });
 });

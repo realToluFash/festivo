@@ -40,8 +40,11 @@ import {
   GROUPS,
   NOT_REPLIED,
   SENT_TO,
+  SENT_TO_MESSAGES,
   countOf,
+  READER,
   isSentTo,
+  sentLine,
   sentToRow,
   toLine,
   toSeedOf,
@@ -117,6 +120,11 @@ import type { DemoLink } from './settings.ts';
 import type { LeftOut } from './guestsRemind.ts';
 import type { Field, TellKind } from './messagesTell.ts';
 import { TELL_GROUP, TELL_STATES, isTellState } from './messagesTellStates.ts';
+import {
+  CREDITS_WARNING_GROUP,
+  CREDITS_WARNING_STATES,
+  isCreditsWarningState,
+} from './creditsWarning.ts';
 import { BELL_GROUP, BELL_STATES, isBellState } from './bellFeed.ts';
 import {
   LEFT_AT_OPEN,
@@ -315,6 +323,7 @@ export const MESSAGE_STATES = [
   ...BEFORE_SENT_STATES,
   ...STOPPED_STATES,
   ...TO_ROW_STATES,
+  ...CREDITS_WARNING_STATES,
 ] as const;
 
 export type MessagesState = (typeof MESSAGE_STATES)[number]['key'];
@@ -367,6 +376,7 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
         !SLOW_ANSWER_STATES.some((slow) => slow.key === one.key) &&
         !isNotCancelledState(one.key) &&
         !isStoppedState(one.key) &&
+        !isCreditsWarningState(one.key) &&
         !TO_ROW_STATES.some((row) => row.key === one.key),
     ).map((one) => ({ to: `${MESSAGES_AT}?state=${one.key}`, name: one.name })),
   },
@@ -470,9 +480,21 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
     name: 'The To row at 1024 px (sc-162660)',
     states: TO_ROW_STATES.map((one) => ({ to: `${MESSAGES_AT}?state=${one.key}`, name: one.name })),
   },
+  {
+    name: CREDITS_WARNING_GROUP,
+    states: [
+      ...CREDITS_WARNING_STATES.map((one) => ({
+        to: `${MESSAGES_AT}?state=${one.key}`,
+        name: one.name,
+      })),
+      {
+        to: `${MESSAGES_AT}/automatic?state=creditsWarningTwo`,
+        name: 'Automatic messages open: the row mark on each warned row',
+      },
+    ],
+  },
 ];
 
-export const READER = 'Folake Adeyemi';
 export const NOW = '09:41';
 export const HOST_NAMES: readonly string[] = ['Adaeze Obi', 'Tunde Bakare'];
 export const HOSTS = new Intl.ListFormat('en', { type: 'conjunction' }).format(HOST_NAMES);
@@ -744,6 +766,7 @@ export {
   CONDITIONS,
   COMING,
   NOT_REPLIED,
+  READER,
   audienceWords,
   chipWords,
   conditionWord,
@@ -1080,6 +1103,10 @@ export function insteadOf(audience: Audience, ticks: Ticks): string | null {
 }
 
 export const CHANNELS: readonly Channel[] = ['email', 'sms', 'whatsApp'];
+
+export function channelsOf(ticks: Ticks): readonly Channel[] {
+  return CHANNELS.filter((channel) => ticks[channel]);
+}
 
 export function channelWord(channel: Channel): string {
   return channel === 'email' ? MW.email : channel === 'sms' ? MW.sms : MW.whatsApp;
@@ -3924,16 +3951,19 @@ export function outReach(
   };
 }
 
-export function outLine(out: Out, groups: readonly Group[]): string {
+/** A sending or sent row names its audience (the conversation's first message), who sent it and how, then its status (pm, 13 Dec, on sc-144027). */
+export function outLine(out: Out, groups: readonly Group[], to: Audience = out.to): string {
   const reach = outReach(out, groups);
+  const channels = (out.change?.channels ?? channelsOf(out.ticks)).map(channelWord);
+  const about = (status: string) => sentLine(to, groups, channels, status);
 
   switch (out.stage) {
     case 'countdown':
       return filled(MW.sendingIn, { count: out.left });
     case 'sending':
-      return filled(MW.reachedSoFar, { count: reach.soFar, total: reach.count });
+      return about(filled(MW.reachedSoFar, { count: reach.soFar, total: reach.count }));
     case 'sent':
-      return filled(MW.reached, { count: reach.reached, total: reach.count });
+      return about(filled(MW.reached, { count: reach.reached, total: reach.count }));
     default:
       return MW.nothingWasSent;
   }
@@ -3994,6 +4024,10 @@ export function autoSentTitle(): string {
   return filled(MW.automaticRow, { name: AW.reminders });
 }
 
+function schedReached(sched: Sched, groups: readonly Group[]): number {
+  return (countOf(sched.to, groups) ?? 0) - figuresOf(sched.to, sched.ticks).cantTell;
+}
+
 function schedRow(sched: Sched, groups: readonly Group[]): Row {
   if (sched.stopped === true)
     return manyRow(
@@ -4015,7 +4049,15 @@ function schedRow(sched: Sched, groups: readonly Group[]): Row {
     return manyRow(
       sched.id,
       outTitle(sched),
-      `${toLine(sched.to, groups)} · ${toldWords(sched.ticks)}`,
+      sentLine(
+        sched.to,
+        groups,
+        channelsOf(sched.ticks).map(channelWord),
+        filled(MW.reached, {
+          count: schedReached(sched, groups),
+          total: countOf(sched.to, groups) ?? 0,
+        }),
+      ),
       sched.time,
       null,
     );
@@ -4040,21 +4082,33 @@ function schedRow(sched: Sched, groups: readonly Group[]): Row {
 export function rowOf(inbox: Inbox, id: ConvoId, groups: readonly Group[]): Row {
   if (isGuest(id)) return guestRow(inbox, id);
   if (id === 'unknown') return unknownRow(inbox);
-  if (isSentTo(id)) return sentToRow(id, groups);
   if (id === 'auto') return autoSentRow(inbox);
 
-  const outs = outsIn(inbox, id);
-  const last = outs.at(-1);
+  const last = outsIn(inbox, id).at(-1);
   const sched = inbox.scheds.find((one) => one.id === id);
 
   if (sched != null && last == null) return schedRow(sched, groups);
+
+  const own = ownRow(inbox, id, groups);
+
+  if (own == null) return threadRow(inbox, id, groups);
+  if (last == null || !busy(last)) return own;
+
+  const to = isSentTo(id) ? SENT_TO_MESSAGES[id].to : { kind: 'all' as const };
+
+  return { ...own, line: `${MW.followUp} · ${outLine(last, groups, to)}`, when: last.at };
+}
+
+/** A conversation whose first message the page starts with, so its row is its own until a follow-up is busy under it. */
+function ownRow(inbox: Inbox, id: ConvoId, groups: readonly Group[]): Row | null {
+  const last = outsIn(inbox, id).at(-1);
+
+  if (isSentTo(id)) return sentToRow(id, groups);
   if (id === 'parking')
     return manyRow(
       id,
       PARKING.subject,
-      last != null && busy(last)
-        ? outLine(last, groups)
-        : `${MW.toAll} · ${many('didntGetIt', inbox.unreached.length)}`,
+      `${MW.toAll} · ${many('didntGetIt', inbox.unreached.length)}`,
       last == null ? PARKING.row : last.at,
       inbox.unreached.length === 0
         ? null
@@ -4072,14 +4126,17 @@ export function rowOf(inbox: Inbox, id: ConvoId, groups: readonly Group[]): Row 
     return manyRow(
       id,
       MW.invitation,
-      last != null && busy(last)
-        ? outLine(last, groups)
-        : `${MW.toAll} · ${filled(MW.reached, { count: INVITE_REACH.reached, total: INVITE_REACH.of })}`,
+      sentLine(
+        { kind: 'all' },
+        groups,
+        channelsOf(INVITE_TICKS).map(channelWord),
+        filled(MW.reached, { count: INVITE_REACH.reached, total: INVITE_REACH.of }),
+      ),
       last == null ? INVITE.row : last.at,
       null,
     );
 
-  return threadRow(inbox, id, groups);
+  return null;
 }
 
 function threadRow(inbox: Inbox, id: ConvoId, groups: readonly Group[]): Row {
@@ -4115,8 +4172,8 @@ function threadRow(inbox: Inbox, id: ConvoId, groups: readonly Group[]): Row {
 
   const line =
     outs.length > 1 && busy(last)
-      ? `${MW.followUp} · ${outLine(last, groups)}`
-      : outLine(last, groups);
+      ? `${MW.followUp} · ${outLine(last, groups, first.to)}`
+      : outLine(last, groups, first.to);
 
   return manyRow(
     id,
@@ -4145,7 +4202,7 @@ function threadsOf(inbox: Inbox): ConvoId[] {
     ...new Set(
       inbox.outs
         .map((out) => out.thread)
-        .filter((id) => id !== 'parking' && id !== 'invite' && !isChange(id)),
+        .filter((id) => id !== 'parking' && id !== 'receipts' && id !== 'invite' && !isChange(id)),
     ),
   ];
   const draft = inbox.draft;

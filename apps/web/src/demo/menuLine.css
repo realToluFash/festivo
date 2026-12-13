@@ -1,31 +1,4 @@
 /* sc-163895: the From the menu line, as BudgetMenuLine.dc.html draws it. */
-.mnl {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spaceXs);
-  padding-bottom: var(--spaceSm);
-}
-
-.mnl.is-on .mnl-row {
-  background: var(--colorAccentTint);
-}
-
-.mnl-name {
-  min-height: 44px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--colorInk);
-  font: inherit;
-  text-align: start;
-  cursor: pointer;
-}
-
-.mnl-name:hover {
-  text-decoration: underline;
-}
-
 .mnl-end {
   display: flex;
   flex: none;
@@ -55,17 +28,6 @@
   flex: none;
   margin-top: 2px;
   color: var(--colorAttentionText);
-}
-
-.mnl-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 var(--spaceLg);
-  margin: 0 16px;
-}
-
-.mnl-action {
-  min-height: 44px;
 }
 
 .mnl-turn {

@@ -1,0 +1,11 @@
+# sc-162335 (qa8): Budget › a payment under Due next › Mark paid, the sheet open, for a TalkBack double-tap on its Mark paid. Vars: EV, PAY.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=budget
+- extendedWaitUntil: { visible: { id: 'budget.card' }, timeout: 40000 }
+- scrollUntilVisible:
+    { element: { id: 'budget.due.${PAY}' }, direction: DOWN, timeout: 15000, centerElement: true }
+- tapOn: { id: 'budget.due.${PAY}' }
+- extendedWaitUntil: { visible: { id: 'budget.mark.send' }, timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: mark-open
