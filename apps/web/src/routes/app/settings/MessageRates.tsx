@@ -101,9 +101,12 @@ export function MessageRates({
             ))}
           </ul>
         )}
-        {load.kind === 'loaded' && (
-          <Rule microDollarsPerCredit={load.rates.providerMicroDollarsPerCredit} locale={locale} />
-        )}
+        <Rule
+          microDollarsPerCredit={
+            load.kind === 'loaded' ? load.rates.providerMicroDollarsPerCredit : null
+          }
+          locale={locale}
+        />
       </div>
     </Dialog>
   );
@@ -183,21 +186,23 @@ function Rule({
   microDollarsPerCredit,
   locale,
 }: {
-  microDollarsPerCredit: number;
+  microDollarsPerCredit: number | null;
   locale: string;
 }) {
   const { t } = useTranslation();
-  const figures = ruleFigures(microDollarsPerCredit, locale);
+  const figures = microDollarsPerCredit == null ? null : ruleFigures(microDollarsPerCredit, locale);
 
   return (
     <div className="mr-rule">
-      <p>
-        {t('planAndBilling.rates.rule', {
-          divisor: figures.divisor,
-          price: figures.price,
-          credits: t('planAndBilling.rates.credits', { count: figures.credits }),
-        })}
-      </p>
+      {figures != null && (
+        <p>
+          {t('planAndBilling.rates.rule', {
+            divisor: figures.divisor,
+            price: figures.price,
+            credits: t('planAndBilling.rates.credits', { count: figures.credits }),
+          })}
+        </p>
+      )}
       <p className="mr-links">
         <a
           className="mr-out"
