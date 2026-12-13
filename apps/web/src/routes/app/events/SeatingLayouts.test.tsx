@@ -1,8 +1,9 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import i18next from 'i18next';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
+import { __setConfig, config } from '../../../config.ts';
 import { __setSessionState, type Session } from '../../../session.ts';
 import { OWNER_PERMISSIONS, membership } from '../../../test-memberships.ts';
 import { routes } from '../../index.tsx';
@@ -190,9 +191,27 @@ const LAYOUTS =
   () =>
     json({ layouts, limit: 50 });
 
+const CONFIG = config();
+
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  __setConfig(CONFIG);
 });
+
+class PushedSource {
+  static made: PushedSource[] = [];
+
+  onopen: (() => void) | null = null;
+  onmessage: ((message: { data: string }) => void) | null = null;
+  onerror: (() => void) | null = null;
+
+  constructor() {
+    PushedSource.made.push(this);
+  }
+
+  close(): void {}
+}
 
 describe('the name a layout is saved under (sc-4718)', () => {
   it('fills with the room and the venue, either alone, the room alone past 80, or blank', () => {
@@ -258,17 +277,23 @@ describe('Start from a layout (sc-4718)', () => {
     expect(await screen.findByText('No seating plan yet')).toBeDefined();
   });
 
-  it('says the 409 with the choices off, and Show the plan shows the plan a colleague started', async () => {
+  it('says the 409 with the choices off, keeps the chosen layout drawn though the colleague’s plan is pushed, and Show the plan shows it', async () => {
+    __setConfig({ ...CONFIG, mercureUrl: 'http://hub.test/.well-known/mercure' });
+    PushedSource.made = [];
+    vi.stubGlobal('EventSource', PushedSource);
     signedIn();
     let started = false;
     await onSeating({
       'GET /api/events/ev_1/seating-plan': () => (started ? WITH_PLAN() : NO_PLAN()),
       'GET /api/orgs/org_1/seating-layouts': LAYOUTS(),
+      'POST /api/events/ev_1/seating-plan/subscriptions': () =>
+        json({ token: 'tok', expiresAt: new Date(Date.now() + 3_600_000).toISOString() }),
       'POST /api/events/ev_1/seating-plan/from-layout': () => {
         started = true;
         return problem('seating_plan_exists', 409);
       },
     });
+    await waitFor(() => expect(PushedSource.made).not.toHaveLength(0));
 
     fireEvent.click(await screen.findByRole('button', { name: 'Start from a layout' }));
     fireEvent.click(await screen.findByRole('radio', { name: 'Ceremony lawn, Ashby Manor' }));
@@ -282,6 +307,14 @@ describe('Start from a layout (sc-4718)', () => {
     expect(screen.getAllByRole('radio').every((one) => (one as HTMLInputElement).disabled)).toBe(
       true,
     );
+    for (const source of PushedSource.made)
+      act(() =>
+        source.onmessage?.({
+          data: JSON.stringify({ measurementSystem: 'metric', plan: PLAN }),
+        }),
+      );
+    expect(screen.getByRole('figure')).toBeDefined();
+    expect(screen.queryByText('Add your first table, row or seat from the bar below.')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Show the plan' }));
     expect(await screen.findAllByText('Garden room · 18 m × 24 m')).not.toHaveLength(0);
   });

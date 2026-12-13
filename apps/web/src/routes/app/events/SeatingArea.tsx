@@ -781,7 +781,7 @@ function Plan({
   const [outside, setOutside] = useState<Outside | null>(null);
   const [placeCanvas, size] = useCanvasSize();
   const [start, setStart] = useState({ name: '', width: '', length: '' });
-  const plan = seating.plan;
+  const plan = panel?.kind === 'fromLayout' ? null : seating.plan;
   const system = seating.measurementSystem;
   const readOnly = !canOn(event, 'seating.manage');
   const fromOutside = outsideOn(useSession(), event.id) != null;
