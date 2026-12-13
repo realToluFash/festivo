@@ -3832,7 +3832,25 @@
       "delete": "Eliminar distribución",
       "deleted": "Distribución eliminada: {{name}}. Los planos creados a partir de ella no cambian.",
       "notLoaded": "Las distribuciones de su organización no se han cargado. Cierre esta ventana e inténtelo de nuevo."
-    }
+    },
+    "redo": "Redo",
+    "history": "Undo and Redo",
+    "nothingToUndo": "Nothing to undo",
+    "nothingToRedo": "Nothing to redo",
+    "keyUndo": "undoes",
+    "redone": "Redone.",
+    "undoSkippedBy": "{{name}} has changed {{table}} since. Undo skipped it.",
+    "undoSkipped": "{{table}} has changed since. Undo skipped it.",
+    "undoSkippedGone": "{{table}} was deleted since. Undo skipped it.",
+    "undoSkippedMany_one": "{{count}} item has changed since. Undo skipped it.",
+    "undoSkippedMany_other": "{{count}} items have changed since. Undo skipped them.",
+    "undoSkippedMany_many": "{{count}} items have changed since. Undo skipped them.",
+    "redoSkippedBy": "{{name}} has changed {{table}} since. Redo skipped it.",
+    "redoSkipped": "{{table}} has changed since. Redo skipped it.",
+    "redoSkippedGone": "{{table}} was deleted since. Redo skipped it.",
+    "redoSkippedMany_one": "{{count}} item has changed since. Redo skipped it.",
+    "redoSkippedMany_other": "{{count}} items have changed since. Redo skipped them.",
+    "redoSkippedMany_many": "{{count}} items have changed since. Redo skipped them."
   },
   "autoSeat": {
     "tableProposed": "{{name}}, asientos propuestos por «Sentar por grupos»",

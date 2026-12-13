@@ -121,8 +121,8 @@ describe('the room’s history', () => {
       {
         act: 'place',
         items: [
-          { id: 't1', kind: 'table', xCm: 100, yCm: 300, rotation: 0, widthCm: 180, lengthCm: 180 },
-          { id: 't2', kind: 'table', xCm: 400, yCm: 300, rotation: 0, widthCm: 180, lengthCm: 180 },
+          { id: 't1', kind: 'table', xCm: 100, yCm: 300 },
+          { id: 't2', kind: 'table', xCm: 400, yCm: 300 },
         ],
       },
     ]);

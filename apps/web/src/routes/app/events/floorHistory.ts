@@ -154,6 +154,14 @@ function unchanged(
   return mine == null || mine === now.version ? null : { name, by: now.changedBy, gone: false };
 }
 
+function changedSpot(from: Spot, to: Spot): Spot {
+  const turned = (['rotation', 'widthCm', 'lengthCm'] as const).filter(
+    (key) => to[key] != null && to[key] !== from[key],
+  );
+
+  return { xCm: to.xCm, yCm: to.yCm, ...Object.fromEntries(turned.map((key) => [key, to[key]])) };
+}
+
 function prepareOne(
   step: RoomStep,
   way: Way,
@@ -185,7 +193,7 @@ function prepareOne(
                   items: changes.map((one) => ({
                     id: one.id,
                     kind: one.kind,
-                    ...(back ? one.before : one.after),
+                    ...changedSpot(back ? one.after : one.before, back ? one.before : one.after),
                   })),
                 },
               ],
@@ -294,12 +302,13 @@ export function stepped(
   done: Extract<Prepared, { kind: 'send' }>,
   plan: SeatingPlan | null,
   renamed: Readonly<Record<string, string>>,
+  remade: Readonly<Record<string, SeatingRestoredItem>> = {},
 ): History {
   const rest =
     done.way === 'undo'
       ? { ...history, past: history.past.slice(0, -1) }
       : { ...history, future: history.future.slice(0, -1) };
-  const step = remapStep(done.step, renamed);
+  const step = remapStep(withRemade(done.step, remade), renamed);
   const moved =
     done.way === 'undo'
       ? { ...rest, future: [...rest.future, step] }
@@ -312,6 +321,24 @@ export function dropped(history: History, way: Way): History {
   return way === 'undo'
     ? { ...history, past: history.past.slice(0, -1) }
     : { ...history, future: history.future.slice(0, -1) };
+}
+
+function withRemade(
+  step: RoomStep,
+  remade: Readonly<Record<string, SeatingRestoredItem>>,
+): RoomStep {
+  switch (step.kind) {
+    case 'add':
+    case 'delete':
+      return {
+        ...step,
+        made: step.made.map((one) => ({ ...one, item: remade[one.id] ?? one.item })),
+      };
+    case 'many':
+      return { ...step, steps: step.steps.map((one) => withRemade(one, remade)) };
+    default:
+      return step;
+  }
 }
 
 function remapId(id: string, renamed: Readonly<Record<string, string>>): string {
@@ -412,4 +439,12 @@ export function placeStep(
   });
 
   return changes.length === 0 ? null : { kind: 'place', changes };
+}
+
+export function madeBack(step: RoomStep): boolean {
+  return (
+    step.kind === 'add' ||
+    step.kind === 'delete' ||
+    (step.kind === 'many' && step.steps.some(madeBack))
+  );
 }

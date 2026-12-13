@@ -3832,7 +3832,25 @@
       "delete": "Eliminar disposição",
       "deleted": "Disposição eliminada: {{name}}. Os planos criados a partir dela não são afetados.",
       "notLoaded": "Não foi possível carregar as disposições da sua organização. Feche esta janela e tente novamente."
-    }
+    },
+    "redo": "Redo",
+    "history": "Undo and Redo",
+    "nothingToUndo": "Nothing to undo",
+    "nothingToRedo": "Nothing to redo",
+    "keyUndo": "undoes",
+    "redone": "Redone.",
+    "undoSkippedBy": "{{name}} has changed {{table}} since. Undo skipped it.",
+    "undoSkipped": "{{table}} has changed since. Undo skipped it.",
+    "undoSkippedGone": "{{table}} was deleted since. Undo skipped it.",
+    "undoSkippedMany_one": "{{count}} item has changed since. Undo skipped it.",
+    "undoSkippedMany_other": "{{count}} items have changed since. Undo skipped them.",
+    "undoSkippedMany_many": "{{count}} items have changed since. Undo skipped them.",
+    "redoSkippedBy": "{{name}} has changed {{table}} since. Redo skipped it.",
+    "redoSkipped": "{{table}} has changed since. Redo skipped it.",
+    "redoSkippedGone": "{{table}} was deleted since. Redo skipped it.",
+    "redoSkippedMany_one": "{{count}} item has changed since. Redo skipped it.",
+    "redoSkippedMany_other": "{{count}} items have changed since. Redo skipped them.",
+    "redoSkippedMany_many": "{{count}} items have changed since. Redo skipped them."
   },
   "autoSeat": {
     "tableProposed": "{{name}}, lugares propostos pelo «Sentar por grupos»",

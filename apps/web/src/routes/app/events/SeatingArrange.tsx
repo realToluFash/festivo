@@ -165,16 +165,85 @@ export function SaveLine({
   );
 }
 
+function onMac(): boolean {
+  return typeof navigator !== 'undefined' && /Mac|iPhone|iPad/u.test(navigator.platform);
+}
+
+/** Undo and Redo beside the save line (sc-5029): aria-disabled, so each stays in the Tab order and its tooltip can say there is nothing to step to. */
+export function HistoryButtons({
+  canUndo,
+  canRedo,
+  onUndo,
+  onRedo,
+}: {
+  canUndo: boolean;
+  canRedo: boolean;
+  onUndo: () => void;
+  onRedo: () => void;
+}) {
+  const { t } = useTranslation();
+  const mac = onMac();
+  const ctrl = t('seating.keyName.ctrl');
+  const buttons = [
+    {
+      key: 'undo',
+      can: canUndo,
+      go: onUndo,
+      word: t('seating.undo'),
+      none: t('seating.nothingToUndo'),
+      keys: mac ? '⌘ Z' : `${ctrl} Z`,
+      shortcuts: 'Meta+Z Control+Z',
+    },
+    {
+      key: 'redo',
+      can: canRedo,
+      go: onRedo,
+      word: t('seating.redo'),
+      none: t('seating.nothingToRedo'),
+      keys: mac ? '⇧ ⌘ Z' : `${ctrl} Y`,
+      shortcuts: 'Shift+Meta+Z Shift+Control+Z Control+Y',
+    },
+  ] as const;
+
+  return (
+    <div className="st-history" role="group" aria-label={t('seating.history')}>
+      {buttons.map((one) => (
+        <span key={one.key} className="st-history-one">
+          <button
+            type="button"
+            className="st-round-button"
+            data-act={`${one.key}Button`}
+            aria-label={one.word}
+            aria-disabled={!one.can}
+            aria-describedby={`st-tip-${one.key}`}
+            aria-keyshortcuts={one.shortcuts}
+            onClick={() => {
+              if (one.can) one.go();
+            }}
+          >
+            <Glyph name={one.key} size={19} weight={2.2} />
+          </button>
+          <span id={`st-tip-${one.key}`} role="tooltip" className="st-tooltip st-history-tip">
+            {one.can ? one.word : one.none}
+            <kbd>{one.keys}</kbd>
+          </span>
+        </span>
+      ))}
+    </div>
+  );
+}
+
 /** While something chosen has the keyboard, a strip shows its keys (WCAG 2.2 2.5.7). */
 export function KeysStrip({ system }: { system: MeasurementSystem }) {
   const { t } = useTranslation();
-  const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/u.test(navigator.platform);
+  const mac = onMac();
   const keys: [string, string][] = [
     ['← ↑ → ↓', t(system === 'us' ? 'seating.keyMoveUs' : 'seating.keyMove')],
     [t('seating.keyName.shift'), t(system === 'us' ? 'seating.keyShiftUs' : 'seating.keyShift')],
     ['R', t('seating.keyTurn')],
     [mac ? '⌘ D' : `${t('seating.keyName.ctrl')} D`, t('seating.keyDuplicate')],
     [t('seating.keyName.delete'), t('seating.keyDelete')],
+    [mac ? '⌘ Z' : `${t('seating.keyName.ctrl')} Z`, t('seating.keyUndo')],
     [t('seating.keyName.esc'), t('seating.keyEsc')],
   ];
 

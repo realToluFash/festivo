@@ -14,6 +14,26 @@ import { deletePlanWords, sectionDeleteWords } from './SeatingArea.tsx';
 import { KeysStrip, Overlaps } from './SeatingArrange.tsx';
 import { pressedHandle } from './seatingItems.ts';
 
+/** The status line's Undo, not the history's Undo button beside the save line (sc-5029). */
+function lineUndoOrNull(): HTMLElement | null {
+  return (
+    screen
+      .queryAllByRole('button', { name: 'Undo' })
+      .find((button) => button.closest('.st-bar') != null) ?? null
+  );
+}
+
+function lineUndo(): HTMLElement {
+  const undo = lineUndoOrNull();
+
+  if (undo == null) throw new Error('No Undo on the status line');
+  return undo;
+}
+
+function findLineUndo(): Promise<HTMLElement> {
+  return waitFor(lineUndo);
+}
+
 const IRE = membership({ id: 'org_1', name: 'Ìrè Events' });
 
 const EVENT = {
@@ -3463,7 +3483,7 @@ describe('The keys strip and the overlap line in the viewer’s language (sc-568
     const { container } = render(<KeysStrip system="metric" />);
     const keys = () => [...container.querySelectorAll('kbd')].map((key) => key.textContent);
 
-    expect(keys()).toEqual(['← ↑ → ↓', 'Shift', 'R', 'Ctrl D', 'Delete', 'Esc']);
+    expect(keys()).toEqual(['← ↑ → ↓', 'Shift', 'R', 'Ctrl D', 'Delete', 'Ctrl Z', 'Esc']);
 
     i18next.addResourceBundle(
       'fr',
@@ -3476,7 +3496,7 @@ describe('The keys strip and the overlap line in the viewer’s language (sc-568
     );
     try {
       await act(() => i18next.changeLanguage('fr'));
-      expect(keys()).toEqual(['← ↑ → ↓', 'Maj', 'R', 'Ctrl D', 'Suppr', 'Échap']);
+      expect(keys()).toEqual(['← ↑ → ↓', 'Maj', 'R', 'Ctrl D', 'Suppr', 'Ctrl Z', 'Échap']);
     } finally {
       i18next.addResourceBundle('fr', 'translation', fr, true, true);
     }
@@ -3717,24 +3737,22 @@ describe('Choosing many and the Selection tools (sc-4717)', () => {
     answer(seating(withTables(table({ xCm: 600, version: 2 }), second({ version: 2 }))));
     await waitFor(() => expect(heard()).toBe('2 tables lined up on their left edges.'));
     expect(stepLine()).toBe('2 tables lined up on their left edges.');
-    expect(
-      screen.getByRole('button', { name: 'Undo' }).closest('.st-bar-body')?.querySelector('p')
-        ?.textContent,
-    ).toBe('2 tables lined up on their left edges.');
+    expect(lineUndo().closest('.st-bar-body')?.querySelector('p')?.textContent).toBe(
+      '2 tables lined up on their left edges.',
+    );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    fireEvent.click(lineUndo());
     await waitFor(() => expect(furniture(sent)).toHaveLength(2));
     expect(furniture(sent)[1]).toEqual([
       { kind: 'table', id: 't1', xCm: 1200, yCm: 900, version: 2 },
-      { kind: 'table', id: 't2', xCm: 600, yCm: 900, version: 2 },
     ]);
     expect(heard()).toBe('2 tables lined up on their left edges.');
     expect(stepLine()).toBe('2 tables lined up on their left edges.');
-    expect(screen.getByRole('button', { name: 'Undo' })).toBeDefined();
+    expect(lineUndo()).toBeDefined();
     answer(seating(withTables(table({ version: 3 }), second({ version: 3 }))));
     await waitFor(() => expect(stepLine()).toBe('Undone. Everything is back as it was.'));
     expect(heard()).toBe('');
-    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    expect(lineUndoOrNull()).toBeNull();
     expect(steps).toBe(2);
   });
 
@@ -3755,7 +3773,7 @@ describe('Choosing many and the Selection tools (sc-4717)', () => {
 
     await chooseBoth();
     fireEvent.click(panel().getByRole('button', { name: 'Left' }));
-    const undo = await screen.findByRole('button', { name: 'Undo' });
+    const undo = await findLineUndo();
 
     undo.focus();
     const watched = watchBody();
@@ -3765,14 +3783,14 @@ describe('Choosing many and the Selection tools (sc-4717)', () => {
 
     await waitFor(() => expect(document.activeElement).toBe(tryAgain));
     expect(watched.sawBody()).toBe(false);
-    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    expect(lineUndoOrNull()).toBeNull();
 
     const right = panel().getByRole('button', { name: 'Right' });
 
     right.focus();
     fireEvent.click(right);
     await waitFor(() => expect(furniture(sent)).toHaveLength(5));
-    await screen.findByRole('button', { name: 'Undo' });
+    await findLineUndo();
     expect(document.activeElement).toBe(right);
   }, 15_000);
 
@@ -3795,7 +3813,7 @@ describe('Choosing many and the Selection tools (sc-4717)', () => {
 
     await chooseBoth();
     fireEvent.click(panel().getByRole('button', { name: 'Left' }));
-    const undo = await screen.findByRole('button', { name: 'Undo' });
+    const undo = await findLineUndo();
 
     undo.focus();
     fireEvent.click(undo);
@@ -3814,7 +3832,7 @@ describe('Choosing many and the Selection tools (sc-4717)', () => {
       expect(document.activeElement?.textContent).toBe('Undone. Everything is back as it was.'),
     );
     expect(document.activeElement?.getAttribute('data-said')).toBe('bar');
-    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    expect(lineUndoOrNull()).toBeNull();
     expect(watched.sawBody()).toBe(false);
   }, 15_000);
 
@@ -3833,7 +3851,7 @@ describe('Choosing many and the Selection tools (sc-4717)', () => {
 
     await chooseBoth();
     fireEvent.click(panel().getByRole('button', { name: 'Left' }));
-    const undo = await screen.findByRole('button', { name: 'Undo' });
+    const undo = await findLineUndo();
 
     undo.focus();
     fireEvent.click(undo);
@@ -3867,7 +3885,7 @@ describe('Choosing many and the Selection tools (sc-4717)', () => {
 
     await chooseBoth();
     fireEvent.click(panel().getByRole('button', { name: 'Left' }));
-    const undo = await screen.findByRole('button', { name: 'Undo' });
+    const undo = await findLineUndo();
 
     undo.focus();
     fireEvent.click(undo);
@@ -3884,7 +3902,7 @@ describe('Choosing many and the Selection tools (sc-4717)', () => {
 
     fireEvent.click(right);
     await waitFor(() => expect(furniture(sent)).toHaveLength(8));
-    await screen.findByRole('button', { name: 'Undo' });
+    await findLineUndo();
     expect(document.activeElement).toBe(right);
   }, 20_000);
 
@@ -3905,11 +3923,11 @@ describe('Choosing many and the Selection tools (sc-4717)', () => {
     fireEvent.click(panel().getByRole('button', { name: 'Left' }));
     const tryAgain = await screen.findByRole('button', { name: 'Try again' }, { timeout: 6000 });
 
-    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    expect(lineUndoOrNull()).toBeNull();
     fireEvent.click(tryAgain);
     await waitFor(() => expect(stepLine()).toBe('2 tables lined up on their left edges.'));
     expect(heard()).toBe('2 tables lined up on their left edges.');
-    expect(screen.getByRole('button', { name: 'Undo' })).toBeDefined();
+    expect(lineUndo()).toBeDefined();
     expect(steps).toBe(4);
   }, 15_000);
 
@@ -3932,11 +3950,11 @@ describe('Choosing many and the Selection tools (sc-4717)', () => {
     await waitFor(() => expect(furniture(sent)).toHaveLength(2));
     expect(heard()).toBe('2 tables lined up on their left edges.');
     expect(stepLine()).toBe('');
-    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    expect(lineUndoOrNull()).toBeNull();
 
     answers[1]!(seating(withTables(table({ version: 3 }), second({ xCm: 1200, version: 3 }))));
     await waitFor(() => expect(stepLine()).toBe('2 tables lined up on their right edges.'));
-    expect(screen.getByRole('button', { name: 'Undo' })).toBeDefined();
+    expect(lineUndo()).toBeDefined();
   });
 
   it('refuses a grid too wide for the room or out of range, beside its fields', async () => {
@@ -4083,7 +4101,7 @@ describe('Choosing many and the Selection tools (sc-4717)', () => {
     ]);
     expect(document.querySelector('[data-table="t3"][aria-pressed="true"]')).not.toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    fireEvent.click(lineUndo());
     await waitFor(() => expect(posted(sent, 'delete')).toHaveLength(1));
     expect(posted(sent, 'delete')[0]).toEqual([
       { kind: 'table', id: 't3', version: 1 },
@@ -4117,7 +4135,7 @@ describe('Choosing many and the Selection tools (sc-4717)', () => {
     await chooseBoth();
     fireEvent.click(panel().getByRole('button', { name: 'Duplicate' }));
     await waitFor(() => expect(stepLine()).toContain('2 copies added'));
-    const undo = screen.getByRole('button', { name: 'Undo' });
+    const undo = lineUndo();
 
     undo.focus();
     fireEvent.click(undo);
@@ -4162,11 +4180,11 @@ describe('Choosing many and the Selection tools (sc-4717)', () => {
 
     fireEvent.click(ask.getByRole('button', { name: 'Delete 4 tables' }));
     await waitFor(() => expect(posted(sent, 'delete')).toHaveLength(1));
-    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    expect(lineUndoOrNull()).toBeNull();
     deleted(moved(withTables(), []));
 
     await waitFor(() => expect(stepLine()).toBe('4 tables deleted.'));
-    expect(screen.getByRole('button', { name: 'Undo' })).toBeDefined();
+    expect(lineUndo()).toBeDefined();
     expect(posted(sent, 'delete')).toHaveLength(1);
   });
 
@@ -4201,11 +4219,11 @@ describe('Choosing many and the Selection tools (sc-4717)', () => {
 
     fireEvent.click(ask.getByRole('button', { name: 'Delete 2 tables' }));
     await waitFor(() => expect(posted(sent, 'delete')).toHaveLength(1));
-    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    expect(lineUndoOrNull()).toBeNull();
     deleted(moved({ ...withTables(), sections: plan(sections).sections }, []));
 
     await waitFor(() => expect(stepLine()).toBe('2 tables deleted.'));
-    expect(screen.getByRole('button', { name: 'Undo' })).toBeDefined();
+    expect(lineUndo()).toBeDefined();
     expect(posted(sent, 'sections')).toHaveLength(1);
   });
 
@@ -4240,7 +4258,7 @@ describe('Choosing many and the Selection tools (sc-4717)', () => {
       { kind: 'table', id: 't2', version: 1 },
     ]);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    fireEvent.click(lineUndo());
     await waitFor(() => expect(posted(sent, 'restore')).toHaveLength(1));
     expect(posted(sent, 'restore')[0]).toEqual([
       expect.objectContaining({ kind: 'table', name: 'Table 1', xCm: 1200, yCm: 900 }),
@@ -4265,7 +4283,7 @@ describe('Choosing many and the Selection tools (sc-4717)', () => {
       ),
     );
     expect(screen.getByRole('heading', { level: 2, name: '2 chosen' })).toBeDefined();
-    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    expect(lineUndoOrNull()).toBeNull();
     for (const live of document.querySelectorAll('[aria-live]'))
       expect(live.textContent).not.toContain('lined up');
   });
@@ -5621,7 +5639,7 @@ describe('Seating a guest at a desk (sc-4013)', () => {
     expect(screen.queryByRole('list', { name: 'Without a seat' })).toBeNull();
     expect(screen.getByText('Everyone who is coming has a seat.')).toBeDefined();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    fireEvent.click(lineUndo());
     await waitFor(() =>
       expect(sent.find((one) => one.line.endsWith('/guests/undo'))?.body).toEqual({ moves }),
     );
@@ -5683,7 +5701,7 @@ describe('Seating a guest at a desk (sc-4013)', () => {
       withGuestId: 'g_ada',
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    fireEvent.click(lineUndo());
     await waitFor(() =>
       expect(sent.find((one) => one.line.endsWith('/guests/undo'))?.body).toEqual({ moves }),
     );
@@ -5704,7 +5722,7 @@ describe('Seating a guest at a desk (sc-4013)', () => {
     await waitFor(() => expect(sent.some((one) => one.line.endsWith('/guests/seat'))).toBe(true));
     expect(await screen.findByRole('button', { name: /Ada Obi/, pressed: true })).toBeDefined();
     expect(screen.queryByText(/are at|is at/)).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    expect(lineUndoOrNull()).toBeNull();
   });
 
   it('says a full table and a short one, keeping the pick, and seats just the guest when asked', async () => {
@@ -5740,7 +5758,7 @@ describe('Seating a guest at a desk (sc-4013)', () => {
         'Table 13 is full. Pick another table, or move someone off it first.',
       ),
     ).toBeDefined();
-    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    expect(lineUndoOrNull()).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: /^Table 1, (?!Seat)/ }));
     expect(
@@ -5767,7 +5785,7 @@ describe('Seating a guest at a desk (sc-4013)', () => {
     expect(
       await screen.findByText('Someone just took that seat. Ada Obi is still without a seat.'),
     ).toBeDefined();
-    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    expect(lineUndoOrNull()).toBeNull();
   });
 
   it.each([
@@ -5787,7 +5805,7 @@ describe('Seating a guest at a desk (sc-4013)', () => {
     expect(
       await screen.findByText(`Someone just took that seat. Ada Obi is now at ${place}.`),
     ).toBeDefined();
-    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    expect(lineUndoOrNull()).toBeNull();
   });
 
   it('says on a refused Swap with where a colleague has seated the picked guest (sc-145506)', async () => {
@@ -5812,7 +5830,7 @@ describe('Seating a guest at a desk (sc-4013)', () => {
     expect(
       await screen.findByText('Someone just took that seat. Funmi Adeyemi is now at Row B.'),
     ).toBeDefined();
-    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    expect(lineUndoOrNull()).toBeNull();
   });
 
   it('drops the pick on Esc and on Cancel', async () => {
@@ -6413,7 +6431,7 @@ describe('A table’s guests in Seat, and the chairs in their states (sc-4013)',
       kind: 'table',
       placeId: 't1',
     });
-    expect(screen.getByRole('button', { name: 'Undo' })).toBeDefined();
+    expect(lineUndo()).toBeDefined();
     expect(
       screen.getByText('Nobody here yet. Pick a guest in Seat, then this table.'),
     ).toBeDefined();
@@ -6652,7 +6670,7 @@ describe('The Tables view (sc-4013)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Table 3, 0 of 10' }));
     expect(await screen.findAllByText('Bo Ade is at Table 3.')).not.toHaveLength(0);
-    expect(screen.getByRole('button', { name: 'Undo' })).toBeDefined();
+    expect(lineUndo()).toBeDefined();
     expect(
       screen.getByRole('button', { name: 'Table 3, 0 of 10' }).closest('.st-card')?.className,
     ).toContain('is-lit');
@@ -6881,11 +6899,9 @@ describe('Deleting many with guests in them (sc-57680)', () => {
       expect(stepLine()).toBe('2 tables deleted. 3 guests moved to Without a seat.'),
     );
     expect(heard()).toBe('2 tables deleted. 3 guests moved to Without a seat.');
-    await waitFor(() =>
-      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Undo' })),
-    );
+    await waitFor(() => expect(document.activeElement).toBe(lineUndo()));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    fireEvent.click(lineUndo());
     await waitFor(() => expect(heard()).toBe('Undone. Everything is back as it was.'));
     await screen.findByRole('heading', { level: 2, name: '2 chosen' });
     await waitFor(() => expect(document.activeElement?.getAttribute('data-table')).toBe('t6'));
@@ -6969,10 +6985,10 @@ describe('Deleting many with guests in them (sc-57680)', () => {
     await waitFor(() =>
       expect(stepLine()).toBe('2 tables deleted. 2 guests moved to Without a seat.'),
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    fireEvent.click(lineUndo());
 
     await waitFor(() => expect(stepLine()).toBe('These seats changed since. Nothing was undone.'));
-    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    expect(lineUndoOrNull()).toBeNull();
     await waitFor(() =>
       expect(document.activeElement).toBe(document.querySelector('.st-under-views .st-bar p')),
     );
@@ -7002,11 +7018,11 @@ describe('Deleting many with guests in them (sc-57680)', () => {
     await chooseTwo(/^Table 2, (?!Seat)/);
     fireEvent.click(panel().getByRole('button', { name: 'Duplicate' }));
     await waitFor(() => expect(stepLine()).toContain('2 copies added'));
-    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    fireEvent.click(lineUndo());
 
     await waitFor(() => expect(stepLine()).toBe('These seats changed since. Nothing was undone.'));
     expect(bodies(sent, 'delete')[0]?.emptyOnly).toBe(true);
-    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    expect(lineUndoOrNull()).toBeNull();
     await waitFor(() =>
       expect(document.activeElement).toBe(document.querySelector('.st-under-views .st-bar p')),
     );
@@ -9166,7 +9182,7 @@ describe('Move everyone to… takes focus, and Undo leaves it on its message (sc
 
       expect(said.getAttribute('data-said')).toBe('bar');
       expect(said.closest('[role="status"]')).not.toBeNull();
-      expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+      expect(lineUndoOrNull()).toBeNull();
       expect(document.querySelector('p.visually-hidden[aria-live]')?.textContent ?? '').toBe('');
     });
 
@@ -9753,7 +9769,7 @@ describe('Room features and access needs (sc-4010)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Add to the room' }));
     fireEvent.click(screen.getByRole('menuitem', { name: /^Stage/u }));
     expect(await screen.findByText('Stage added at the centre of the room.')).toBeDefined();
-    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    fireEvent.click(lineUndo());
     expect(await screen.findByText('Undone. Everything is back as it was.')).toBeDefined();
     expect(screen.queryByText(first)).toBeNull();
 
