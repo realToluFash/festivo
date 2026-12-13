@@ -243,6 +243,21 @@ export function HouseholdLines({ party, fullName }: { party: Party; fullName: st
   );
 }
 
+/** Nobody from the household is coming: heads Check and send, and stays when the send was refused. */
+export function HouseholdNobody() {
+  const { t } = useTranslation();
+
+  return (
+    <div className="gh-nobody">
+      <Mark answer="notComing" />
+      <div>
+        <p className="gh-nobody-head">{t('guestHousehold.nobody')}</p>
+        <p className="gp-sub">{t('guestHousehold.nobodyLine')}</p>
+      </div>
+    </div>
+  );
+}
+
 /** Check and send with every row on Not coming: no kitchen step, and the reply it will record. */
 export function HouseholdCheck({
   party,
@@ -277,13 +292,7 @@ export function HouseholdCheck({
       <h2 id="gp-check-h" className="gp-h2 is-24" tabIndex={-1} data-focus="checkHead">
         {t('guest.check')}
       </h2>
-      <div className="gh-nobody">
-        <Mark answer="notComing" />
-        <div>
-          <p className="gh-nobody-head">{t('guestHousehold.nobody')}</p>
-          <p className="gp-sub">{t('guestHousehold.nobodyLine')}</p>
-        </div>
-      </div>
+      <HouseholdNobody />
       <div className="gk-rows">
         <div className="gk-row">
           <div className="gk-row-words">

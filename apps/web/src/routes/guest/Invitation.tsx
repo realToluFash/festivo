@@ -69,6 +69,7 @@ import {
   HouseholdChanged,
   HouseholdCheck,
   HouseholdLines,
+  HouseholdNobody,
   PartyRow,
   label,
   WhoComing,
@@ -1777,9 +1778,13 @@ function DayAnswer({
       {view.kind === 'recorded' && view.same && (
         <p className="gp-sub is-ink">{t('guest.same', { answer: t(WORD[reply.answer]) })}</p>
       )}
-      {view.kind === 'recorded' && hasStep(party) && (
-        <p className="gp-sub">{partyLine(partyOf(page), t)}</p>
-      )}
+      {view.kind === 'recorded' &&
+        hasStep(party) &&
+        (asksWho(party) ? (
+          <HouseholdLines party={partyOf(page)} fullName={page.guest.fullName} />
+        ) : (
+          <p className="gp-sub">{partyLine(partyOf(page), t)}</p>
+        ))}
       {closed && kitchenSaved && !page.started && <KitchenSaved />}
       {closed && (
         <p className="gp-sub">
@@ -2134,18 +2139,36 @@ function Shown({
           <h2 id="gp-check-h" className="gp-h2 is-24" tabIndex={-1} data-focus="checkHead">
             {t('guest.check')}
           </h2>
-          <div className="gp-row gp-check-row">
-            <span className="gp-lead">
-              <Mark answer="coming" />
-            </span>
-            <span className="gp-answer-words">
-              {t('guest.answerLine', { answer: t(WORD.coming) })}
-            </span>
-            {view.refused !== true && (
-              <TextAction onClick={onBack}>{t('guest.changeShort')}</TextAction>
-            )}
-          </div>
-          {places && (
+          {household && householdReply(party) === 'notComing' && <HouseholdNobody />}
+          {household ? (
+            <div className="gk-rows">
+              <div className="gk-row">
+                <div className="gk-row-words">
+                  <p className="gk-label">{t('guestHousehold.row')}</p>
+                  <HouseholdLines party={party} fullName={fullName} />
+                </div>
+                {view.refused !== true && (
+                  <TextAction off={view.busy} onClick={onBack}>
+                    <span className="visually-hidden">{t('guestHousehold.change')}</span>
+                    <span aria-hidden="true">{t('guest.changeShort')}</span>
+                  </TextAction>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div className="gp-row gp-check-row">
+              <span className="gp-lead">
+                <Mark answer="coming" />
+              </span>
+              <span className="gp-answer-words">
+                {t('guest.answerLine', { answer: t(WORD.coming) })}
+              </span>
+              {view.refused !== true && (
+                <TextAction onClick={onBack}>{t('guest.changeShort')}</TextAction>
+              )}
+            </div>
+          )}
+          {places && !household && (
             <div className="gp-party-row">
               <div className="gp-party-words">
                 <p className="gp-party-label">{t('guest.withYouRow')}</p>

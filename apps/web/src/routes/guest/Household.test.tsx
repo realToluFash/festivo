@@ -383,4 +383,81 @@ describe("a household's Who's coming? (sc-5223)", () => {
     expect(screen.getByText('That’s you')).toBeDefined();
     expect(screen.getByRole('button', { name: 'Add a name for Your guest 3' })).toBeDefined();
   });
+
+  const PAUSED_SEND = {
+    type: 'https://soirely.com/errors/event_paused',
+    title: 'The event is paused.',
+    status: 409,
+  };
+  const REFUSED = 'Answers closed before this was sent. Everything you chose is still here.';
+  const paused = { ...PAGE, phase: 'paused', answersOpen: false };
+
+  it('keeps nobody coming on Check and send when the send is refused 409 event_paused', async () => {
+    api({
+      '/api/guest-links/page': [
+        { status: 200, body: PAGE },
+        { status: 200, body: paused },
+      ],
+      '/api/guest-links/reply': [{ status: 409, body: PAUSED_SEND }],
+    });
+    open();
+
+    for (const name of [ADAEZE, IFEOMA.fullName, KAMSI.fullName, 'Your guest 4'])
+      fireEvent.click(await screen.findByRole('button', { name: `${name} is coming` }));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send my answer' }));
+
+    expect(await screen.findByText(REFUSED)).toBeDefined();
+    expect(screen.getByText('Nobody from your household is coming')).toBeDefined();
+    expect(
+      screen.getByText(
+        `Not coming: ${ADAEZE}, Ifeoma Okonkwo-Williams, Kamsi Okonkwo-Williams and Your guest 4`,
+      ),
+    ).toBeDefined();
+    expect(screen.queryByText('Your answer: Coming')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Send my answer' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Change/ })).toBeNull();
+  });
+
+  it('keeps who is coming and who is not on Check and send when the Chief case is refused 409 event_paused', async () => {
+    api({
+      '/api/guest-links/page': [
+        { status: 200, body: PAGE },
+        { status: 200, body: paused },
+      ],
+      '/api/guest-links/reply': [{ status: 409, body: PAUSED_SEND }],
+    });
+    open();
+
+    await screen.findByRole('heading', { name: 'Who’s coming?' });
+    fireEvent.click(toggle(ADAEZE));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Nothing to add' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send my answer' }));
+
+    expect(await screen.findByText(REFUSED)).toBeDefined();
+    expect(
+      screen.getByText('Coming: Ifeoma Okonkwo-Williams, Kamsi Okonkwo-Williams and Your guest 4'),
+    ).toBeDefined();
+    expect(screen.getByText(`Not coming: ${ADAEZE}`)).toBeDefined();
+    expect(screen.queryByText('Your answer: Coming')).toBeNull();
+    expect(screen.queryByText(/4 people/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Send my answer' })).toBeNull();
+  });
+
+  it('lists who is coming and who is not under Your answer on the event’s day', async () => {
+    api({
+      '/api/guest-links/page': [
+        { status: 200, body: { ...replied('coming', CHIEF), onTheDay: true } },
+      ],
+    });
+    open();
+
+    expect(await screen.findByRole('heading', { name: 'Your answer' })).toBeDefined();
+    expect(
+      screen.getByText('Coming: Ifeoma Okonkwo-Williams, Kamsi Okonkwo-Williams and Your guest 4'),
+    ).toBeDefined();
+    expect(screen.getByText(`Not coming: ${ADAEZE}`)).toBeDefined();
+    expect(screen.queryByText(/4 people/)).toBeNull();
+  });
 });
