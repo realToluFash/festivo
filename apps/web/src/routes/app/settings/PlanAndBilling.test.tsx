@@ -959,7 +959,10 @@ describe('Message rates (sc-149077)', () => {
     ).toHaveProperty('href', 'https://www.twilio.com/en-us/sms/pricing/us');
     expect(
       screen.getByRole('link', { name: 'Meta’s WhatsApp prices (opens in a new tab)' }),
-    ).toHaveProperty('href', 'https://developers.facebook.com/docs/whatsapp/pricing');
+    ).toHaveProperty(
+      'href',
+      'https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing',
+    );
     expect(sent.filter((path) => path.endsWith('/billing/message-rates'))).toHaveLength(1);
     expect(screen.queryByText(/WhatsApp rates for some countries change/u)).toBeNull();
   });
