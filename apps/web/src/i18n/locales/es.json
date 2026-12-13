@@ -3841,10 +3841,10 @@
     "redone": "Rehecho.",
     "undoSkippedBy": "{{name}} ha modificado {{table}} desde entonces. Esta parte no se ha deshecho.",
     "undoSkipped": "{{table}} ha cambiado desde entonces. Esta parte no se ha deshecho.",
-    "undoSkippedGone": "Se eliminó {{table}} desde entonces. Esta parte no se ha deshecho.",
+    "undoSkippedGone": "Se ha eliminado {{table}} desde entonces. Esta parte no se ha deshecho.",
     "redoSkippedBy": "{{name}} ha modificado {{table}} desde entonces. Esta parte no se ha rehecho.",
     "redoSkipped": "{{table}} ha cambiado desde entonces. Esta parte no se ha rehecho.",
-    "redoSkippedGone": "Se eliminó {{table}} desde entonces. Esta parte no se ha rehecho.",
+    "redoSkippedGone": "Se ha eliminado {{table}} desde entonces. Esta parte no se ha rehecho.",
     "restore": "Restaurar",
     "discard": "Descartar",
     "undoSkippedMany_one": "{{count, number}} elemento ha cambiado desde entonces. Se ha omitido al deshacer.",
@@ -3862,9 +3862,9 @@
     "keptDropped_one": "{{count, number}} cambio no se ha guardado: ese elemento ha cambiado desde entonces.",
     "keptDropped_many": "{{count, number}} de cambios no se han guardado: esos elementos han cambiado desde entonces.",
     "keptDropped_other": "{{count, number}} cambios no se han guardado: esos elementos han cambiado desde entonces.",
-    "keptNoneRestored_one": "No se restauró nada. {{count, number}} cambio no se ha guardado: ese elemento ha cambiado desde entonces.",
-    "keptNoneRestored_many": "No se restauró nada. {{count, number}} de cambios no se han guardado: esos elementos han cambiado desde entonces.",
-    "keptNoneRestored_other": "No se restauró nada. {{count, number}} cambios no se han guardado: esos elementos han cambiado desde entonces."
+    "keptNoneRestored_one": "No se ha restaurado nada. {{count, number}} cambio no se ha guardado: ese elemento ha cambiado desde entonces.",
+    "keptNoneRestored_many": "No se ha restaurado nada. {{count, number}} de cambios no se han guardado: esos elementos han cambiado desde entonces.",
+    "keptNoneRestored_other": "No se ha restaurado nada. {{count, number}} cambios no se han guardado: esos elementos han cambiado desde entonces."
   },
   "autoSeat": {
     "tableProposed": "{{name}}, asientos propuestos por «Sentar por grupos»",

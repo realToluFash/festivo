@@ -1095,3 +1095,5 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 - **12 dez. 2026. A contagem de escolhas à mesa** (sc-152733, qa3, `web|mobile:service.going.runOut.askCount_*`). É uma etiqueta com dois pontos que não concorda com o número: «Escolhas à mesa: 1 de 7»; as três formas são iguais.
 
 - **13 Dec 2026. The reply receipt email and its row** (sc-152062 for sc-4328, `messages:reply_receipt.*`, `web|mobile:guestList.replyReceived`). Reply received is Resposta recebida. The email says what the guest answered in the second person with no verb agreeing with `{hosts}`: the host-recorded line is a passive, "registrada/enregistrée/registada por {hosts}".
+
+- **13 dez. 2026. Refazer, Restaurar e a linha do que foi ignorado** (sc-5029, `web:floorPlan.redo|restore|undoSkipped*|redoSkipped*|kept*`). Redo é **Refazer**; Restore, nas alterações não guardadas, é **Restaurar** (na biblioteca de pratos e nos fornecedores continua «Repor»: outra ação, não as alinhe). O que foi ignorado diz-se sem a palavra do botão e sem concordar com mesa, fila, lugar ou funcionalidade: «{{table}} mudou entretanto. Esta parte não foi anulada.»
