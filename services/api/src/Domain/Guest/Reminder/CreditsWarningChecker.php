@@ -302,11 +302,7 @@ final readonly class CreditsWarningChecker
         return Vec\map($removed, static fn (array $row): array => Type\shape(['id' => Type\string(), 'user_id' => Type\string()])->coerce($row));
     }
 
-    /**
-     * A moved send keeps its warning: the row, and each bell item's line, take the new date, and an item stays read or unread as it was (sc-163882).
-     *
-     * @param array{id: string, event_id: string, sends_at: string, credits: int, cleared_at: ?string} $warning
-     */
+    /** @param array{id: string, event_id: string, sends_at: string, credits: int, cleared_at: ?string} $warning */
     private function update(array $warning, DateTimeImmutable $at, int $credits): void
     {
         $rewritten = $this->connection->transactional(function () use ($warning, $at, $credits): array {
