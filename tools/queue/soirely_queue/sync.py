@@ -26,6 +26,9 @@ BUDGET_SECONDS = 25
 # A demo-only story's demo that merged before the sync's window of 15 merges is found by
 # search, and searched for again this often while the story waits on it.
 DEMO_SEARCH_SECONDS = 24 * 60 * 60
+# A story waiting on its hand-over whose merge left the window is searched for this often
+# while the search finds nothing, and once a day once it has found it.
+MERGE_SEARCH_SECONDS = 60 * 60
 # Bumped when `shortcut.slim` keeps new fields, so stories stored before are fetched again.
 SLIM_VERSION = 3
 
@@ -347,6 +350,46 @@ def demo_prs(db, now):
         store.put_prs(db, stored + list(extra.values()))
 
 
+def merged_prs(db, now):
+    """The last merged pull request of each story waiting on its hand-over that has none of
+    its own in the window of 15 merges, stored beside it, so its builder is still told to
+    move it on. A merge leaves the window within hours on a busy day, and its `to-qa` went
+    with it: sc-33177, sc-60684 and sc-126439 sat in Passed Code Review for days. A pull
+    request ops or a developer opened on another role's story is not its own, and a failed
+    search keeps what was found."""
+    stored = store.prs(db)
+    found, kept = store.get_meta(db, "merged_prs") or {}, {}
+    for story in store.stories(db):
+        if story["state"] not in roles.MERGING or story["done"] or story.get("archived") \
+                or roles.DEMO_ONLY in story["labels"] or work.linguists(story) \
+                or any(own_pr(story, pr) for pr in stored if pr.get("story_id") == story["id"]):
+            continue
+        key, entry = str(story["id"]), found.get(str(story["id"]))
+        every = DEMO_SEARCH_SECONDS if entry and entry["prs"] else MERGE_SEARCH_SECONDS
+        if not entry or now - entry["at"] >= every:
+            try:
+                merged = [pr for pr in github.merged_for_story(story["id"])
+                          if own_pr(story, pr)]
+                last = max(merged, key=lambda pr: pr.get("merged_at") or "", default=None)
+                entry = {"at": now, "prs": [last] if last else []}
+            except github.OutOfTime:
+                raise
+            except github.GitHubError:
+                pass
+        if entry:
+            kept[key] = entry
+    store.set_meta(db, "merged_prs", kept)
+    numbers = {pr["number"] for pr in stored}
+    extra = {pr["number"]: pr for entry in kept.values() for pr in entry["prs"]
+             if pr["number"] not in numbers}
+    if extra:
+        store.put_prs(db, stored + list(extra.values()))
+
+
+def own_pr(story, pr):
+    return not work.design_pr(pr) and not work.side_pr(story, pr)
+
+
 def sync(db, now=None, force=False, full=False, budget=BUDGET_SECONDS, clock=time.monotonic,
          client=Shortcut):
     """Syncs unless another tick did within the last minute. Returns the errors, if any.
@@ -380,6 +423,7 @@ def sync(db, now=None, force=False, full=False, budget=BUDGET_SECONDS, clock=tim
         part("github", lambda: sync_github(db))
         if "github" not in cut and not errors:
             part("demo prs", lambda: demo_prs(db, now))
+            part("merged prs", lambda: merged_prs(db, now))
     if not errors and not cut:
         part("pr stories", lambda: pr_stories(db, shortcut, now))
     store.set_meta(db, "sync_errors", errors)

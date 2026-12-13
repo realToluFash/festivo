@@ -387,6 +387,75 @@ class DemoPullRequests(unittest.TestCase):
         self.assertEqual(self.asked, [])
 
 
+class MergedPullRequests(unittest.TestCase):
+    """A story waiting on its hand-over still has its merge once the merge left the window."""
+
+    def setUp(self):
+        self.db, self.asked = store.connect(":memory:"), []
+
+    def story(self, id_, state="Passed Code Review", labels=("dev4",), **extra):
+        store.put_story(self.db, {"id": id_, "name": "built", "state": state,
+                                  "labels": list(labels), "done": False, **extra})
+
+    def merged(self, number, story_id, branch=None, at="2026-12-11T03:33:00Z", state="merged"):
+        return {"number": number, "story_id": story_id, "state": state, "head_sha": "a",
+                "branch": branch or f"feature/sc-{story_id}/x", "merged_at": at}
+
+    def run_at(self, now, found=()):
+        def search(story_id):
+            self.asked.append(story_id)
+            if isinstance(found, Exception):
+                raise found
+            return [pr for pr in found if pr["story_id"] == story_id]
+        with mock.patch.object(github, "merged_for_story", side_effect=search):
+            sync.merged_prs(self.db, now)
+        return sorted(pr["number"] for pr in store.prs(self.db))
+
+    def test_the_last_merge_of_its_own_is_stored_beside_the_window(self):
+        self.story(1)
+        found = [self.merged(30, 1, at="2026-11-26T11:25:00Z"), self.merged(36, 1),
+                 self.merged(60, 1, branch="ops/sc-1-flows", at="2026-12-11T05:30:00Z"),
+                 self.merged(27, 1, branch="ux/sc-1-demo", at="2026-12-12T00:00:00Z")]
+        self.assertEqual(self.run_at(NOW, found), [36])
+
+    def test_a_merge_found_is_kept_a_day_and_nothing_found_is_asked_again_hourly(self):
+        self.story(1)
+        self.story(2)
+        self.run_at(NOW, [self.merged(36, 1)])
+        store.put_prs(self.db, [])
+        self.assertEqual(self.run_at(NOW + sync.MERGE_SEARCH_SECONDS, [self.merged(36, 1)]),
+                         [36])
+        self.assertEqual(self.asked, [1, 2, 2])
+        store.put_prs(self.db, [])
+        self.run_at(NOW + sync.DEMO_SEARCH_SECONDS, [self.merged(36, 1)])
+        self.assertEqual(self.asked.count(1), 2)
+
+    def test_a_failed_search_keeps_what_was_found(self):
+        self.story(1)
+        self.run_at(NOW, [self.merged(36, 1)])
+        store.put_prs(self.db, [])
+        self.assertEqual(self.run_at(NOW + sync.DEMO_SEARCH_SECONDS,
+                                     github.GitHubError("rate")), [36])
+
+    def test_only_a_story_waiting_on_its_hand_over_with_none_of_its_own_stored_is_searched(self):
+        self.story(1, state="Ready For QA")
+        self.story(2, state="In Progress")
+        self.story(3, done=True, state="Done")
+        self.story(4, archived=True)
+        self.story(5, labels=("demo only",))
+        self.story(6, labels=("translation",))
+        self.story(7)
+        self.story(8, state="In Review")
+        store.put_prs(self.db, [self.merged(70, 7), self.merged(80, 8, state="open")])
+        self.run_at(NOW)
+        self.assertEqual(self.asked, [])
+
+    def test_another_role_s_pull_request_in_the_window_does_not_stop_the_search(self):
+        self.story(1)
+        store.put_prs(self.db, [self.merged(60, 1, branch="ops/sc-1-flows")])
+        self.assertEqual(self.run_at(NOW, [self.merged(36, 1)]), [36, 60])
+
+
 class Blockers(unittest.TestCase):
     """A story's blockers are fetched whatever state they are in, so each is judged by it."""
 
@@ -527,7 +596,7 @@ class Budget(unittest.TestCase):
         self.run_sync(github_step=github_takes_four)
         self.assertEqual(store.get_meta(self.db, "sync_report")["took"],
                          {"shortcut": 0.0, "github": 4.0, "demo prs": 0.0,
-                          "pr stories": 0.0})
+                          "merged prs": 0.0, "pr stories": 0.0})
 
     def test_a_manual_sync_has_no_budget(self):
         with mock.patch.object(sync, "sync_github"), mock.patch.object(sync, "pr_stories"):
