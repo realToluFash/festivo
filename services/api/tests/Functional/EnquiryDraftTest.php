@@ -31,6 +31,8 @@ use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\Test;
+use Psl\Dict;
+use Psl\Iter;
 use Psl\Json;
 use Psl\Str;
 use Psl\Type;
@@ -251,6 +253,28 @@ final class EnquiryDraftTest extends ApiTestCase
         self::assertNull($this->audited($byHand)->getAssistantProposedIn());
     }
 
+    #[Test]
+    public function onlyTheEventTheAssistantProposedSaysSoNotTheWonEnquiryOrTheLeadThePersonChose(): void
+    {
+        $lead = $this->membershipOf($this->joined('tunde@ire.events', 'Tunde Bello', SeededRole::Member))->getId()->toRfc4122();
+        $this->signIn($this->owner);
+        $proposed = $this->enquiry();
+        $callId = $this->chat($proposed);
+        $this->send('POST', $this->toolsPath() . '/call', ['sessionId' => self::SESSION, 'callId' => $callId, 'name' => 'propose_event', 'args' => ['enquiryId' => $proposed, 'fields' => [['field' => 'name', 'value' => 'Bisi’s wedding', 'noteId' => '', 'quote' => '']]]]);
+        self::assertResponseIsSuccessful();
+        $assisted = $this->make($proposed, ['HTTP_ASSISTANT_CALL_ID' => $callId], $lead);
+        $interaction = Type\string()->coerce(self::service(EntityManagerInterface::class)->getConnection()->fetchOne('SELECT id FROM assistant_interactions ORDER BY occurred_at DESC LIMIT 1'));
+        $actions = ['event.created', 'event_person.added', 'event.made_from_enquiry', 'enquiry.won'];
+        $assistedSays = ['event.created' => $interaction, 'event_person.added' => null, 'event.made_from_enquiry' => null, 'enquiry.won' => null];
+
+        self::assertSame($assistedSays, $this->ofRequest($this->listed(), $assisted, $actions, 'assistantProposedIn'), 'all four share the reference of the event.created');
+        self::assertSame($assistedSays, $this->ofRequest($this->exportedJsonLines(), $assisted, $actions, 'assistant_proposed_in'));
+        self::assertSame(['event.created' => $interaction, 'event_person.added' => '', 'event.made_from_enquiry' => '', 'enquiry.won' => ''], $this->ofRequest($this->exportedCsv(), $assisted, $actions, 'assistant_proposed_in'));
+
+        $byHand = $this->make($this->enquiry(['clientName' => 'Chidi Okafor', 'email' => 'chidi@example.com']), [], $lead);
+        self::assertSame(\array_fill_keys($actions, null), $this->ofRequest($this->listed(), $byHand, $actions, 'assistantProposedIn'));
+    }
+
     /**
      * @param list<array<string, string>> $fields
      *
@@ -316,13 +340,14 @@ final class EnquiryDraftTest extends ApiTestCase
     }
 
     /** @param array<string, string> $server */
-    private function make(string $enquiryId, array $server): string
+    private function make(string $enquiryId, array $server, ?string $lead = null): string
     {
         $this->client->request('POST', $this->enquiriesPath() . '/' . $enquiryId . '/event', server: ['CONTENT_TYPE' => 'application/json', ...$server], content: Json\encode([
             'name' => 'Bisi’s wedding',
             'type' => 'wedding',
             'startsAt' => '2027-06-14T14:00',
             'endsAt' => '2027-06-14T23:00',
+            'lead' => $lead,
         ]));
         self::assertResponseStatusCodeSame(201, (string) $this->client->getResponse()->getContent());
 
@@ -334,6 +359,71 @@ final class EnquiryDraftTest extends ApiTestCase
         return Type\instance_of(AuditEntry::class)->coerce(
             self::service(EntityManagerInterface::class)->getRepository(AuditEntry::class)->findOneBy(['action' => EventCreator::CREATED, 'subjectType' => 'Event', 'subjectId' => $eventId]),
         );
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function listed(): array
+    {
+        $body = $this->send('GET', Str\format('/api/orgs/%s/audit-log', $this->organisation->getId()->toRfc4122()), []);
+        self::assertResponseIsSuccessful(Json\encode($body));
+
+        return Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($body['entries'] ?? null);
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function exportedJsonLines(): array
+    {
+        $lines = Vec\filter(Str\split(Str\trim($this->exported('jsonl')), "\n"), static fn (string $line): bool => '' !== $line);
+
+        return Vec\map($lines, static fn (string $line): array => Type\dict(Type\string(), Type\mixed())->coerce(Json\decode($line)));
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function exportedCsv(): array
+    {
+        $lines = Str\split(Str\trim(Str\strip_prefix($this->exported('csv'), "\u{FEFF}")), "\r\n");
+        $columns = Type\vec(Type\string())->coerce(\str_getcsv($lines[0], escape: ''));
+
+        return Vec\map(Vec\drop($lines, 1), static fn (string $line): array => Type\dict(Type\string(), Type\mixed())->coerce(Dict\associate($columns, \str_getcsv($line, escape: ''))));
+    }
+
+    private function exported(string $format): string
+    {
+        $this->client->request('POST', Str\format('/api/orgs/%s/audit-log/exports', $this->organisation->getId()->toRfc4122()), server: ['CONTENT_TYPE' => 'application/json'], content: Json\encode(['format' => $format]));
+        self::assertResponseStatusCodeSame(200);
+
+        return (string) $this->client->getResponse()->getContent();
+    }
+
+    /**
+     * @param list<array<string, mixed>> $rows
+     * @param list<string>               $actions
+     *
+     * @return list<array<string, mixed>> the rows of the Create event that made this event, by the reference its event.created carries
+     */
+    private function rowsOf(array $rows, string $eventId, array $actions): array
+    {
+        $created = $this->audited($eventId);
+        $reference = $created->getCorrelationId() ?? $created->getId()->toRfc4122();
+
+        return Vec\filter($rows, static fn (array $row): bool => Iter\contains($actions, $row['action']) && $reference === $row['reference']);
+    }
+
+    /**
+     * @param list<array<string, mixed>> $rows
+     * @param list<string>               $actions
+     *
+     * @return array<string, mixed> action => what the field says
+     */
+    private function ofRequest(array $rows, string $eventId, array $actions, string $field): array
+    {
+        $said = [];
+
+        foreach ($this->rowsOf($rows, $eventId, $actions) as $row) {
+            $said[Type\string()->coerce($row['action'])] = $row[$field];
+        }
+
+        return Dict\merge(\array_fill_keys($actions, 'missing'), $said);
     }
 
     private function charged(): int
