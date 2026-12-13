@@ -1820,7 +1820,6 @@ function ComposePane({
             <Glyph name="eye" size={17} weight={2.2} />
             {t('eventMessages.previewOn')}
           </button>
-          <span className="today-grow" />
           <button
             type="button"
             className="mg-send"
@@ -2396,7 +2395,6 @@ function InviteCompose({
             <Glyph name="eye" size={17} weight={2.2} />
             {t('eventMessages.previewOn')}
           </button>
-          <span className="today-grow" />
           <button
             type="button"
             className="mg-send"

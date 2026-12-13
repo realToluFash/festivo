@@ -32,6 +32,7 @@ import {
   type Guest,
   type Reply,
   type Values,
+  WALK_IN,
   addGuest,
   countsOf,
   guestsCardOf,
@@ -52,6 +53,8 @@ import {
   type Target,
   lineWords,
   manyStart,
+  inviteOpenOf,
+  inviteSelection,
   manyStateOf,
   moveMany,
   onlyCompanions,
@@ -64,6 +67,8 @@ import {
   undoMany,
 } from './guestsMany.ts';
 import { eventSends, reminderOf } from './guestsRemind.ts';
+import { barInvites, inviteesOf } from './guestsBarInvite.ts';
+import { openInvitation } from './guestsInviteOpen.ts';
 import { carriedTo, openReminder } from './guestsRemindOpen.ts';
 import { GW, REPLY_WORDS, figure } from './guestsWords.ts';
 import './guests.css';
@@ -106,9 +111,11 @@ export function GuestsMany() {
   const [params] = useSearchParams();
   const raw = params.get('state');
   const opened = remindOpenOf(raw);
+  const inviting = inviteOpenOf(raw);
   const state = manyStateOf(raw);
 
   if (opened != null) return <RemindOpened selection={remindSelection(opened)} params={params} />;
+  if (inviting != null) return <InviteOpened {...inviteSelection(inviting)} params={params} />;
 
   return <ManyAt key={state} state={state} />;
 }
@@ -139,11 +146,31 @@ function RemindOpened({
   return <Navigate to={to} replace />;
 }
 
+/** An invitation state: the bar's Send invitations pressed on a sample selection, then Messages (sc-166734). */
+function InviteOpened({
+  selection,
+  step,
+  params,
+}: {
+  selection: readonly string[];
+  step: 'write' | 'check';
+  params: URLSearchParams;
+}) {
+  const [to] = useState(() => {
+    const list = [...manyStart('none').list, WALK_IN];
+
+    return carriedTo(openInvitation(inviteesOf(list, new Set(selection)), step), params);
+  });
+
+  return <Navigate to={to} replace />;
+}
+
 function ManyAt({ state }: { state: ManyState }) {
   const [start] = useState(() => manyStart(state));
-  const event = sampleEvent(start.event);
+  const sample = sampleEvent(start.event);
 
-  if (event == null) return null;
+  if (sample == null) return null;
+  const event: SampleEvent = start.status == null ? sample : { ...sample, status: start.status };
 
   return (
     <EventsShell
@@ -315,6 +342,12 @@ function ManyPage({ event, start, tell }: { event: SampleEvent; start: ManyStart
         params,
       ),
     );
+  }
+
+  /** sc-166734: New message with the invitation, Who gets it holding exactly the selected guests but walk-ins; the selection stays until it is sent or closed. */
+  function pressInvite(): void {
+    if (over(count)) return;
+    void navigate(carriedTo(openInvitation(inviteesOf(list, selected)), params));
   }
 
   function pressRemove(): void {
@@ -505,8 +538,14 @@ function ManyPage({ event, start, tell }: { event: SampleEvent; start: ManyStart
                       companions={companions}
                       pretend={pretend}
                       onMark={marks ? () => tell(MMW.markTheirOwn) : null}
+                      onInvite={
+                        barInvites({ messages: start.messages, invites: marks }, list, selected)
+                          ? pressInvite
+                          : null
+                      }
                       onRemind={start.messages && sends ? pressRemind : null}
                       onAdd={pressAdd}
+                      onAssign={start.seats ? () => tell(MMW.assignTheirOwn) : null}
                       onRemove={pressRemove}
                       onClear={() => {
                         select(NONE);
