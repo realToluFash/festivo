@@ -11541,7 +11541,7 @@
     "changes_other": "{{count, number}} modifications pour le programme",
     "changes_many": "{{count, number}} de modifications pour le programme",
     "nothingToAccept": "Rien à accepter",
-    "notCharged": "Toutes les lignes ont été laissées de côté : ce brouillon n’a donc rien coûté.",
+    "notCharged": "Toutes les lignes ont été laissées de côté : ce brouillon n’a donc rien coûté.",
     "allDiscarded": "Toutes les lignes ont été écartées. Rien n’a changé.",
     "restDiscarded": "Le reste de ce brouillon a été écarté.",
     "newItem": "Nouvel élément",
