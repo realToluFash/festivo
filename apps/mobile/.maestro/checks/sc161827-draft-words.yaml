@@ -1,5 +1,5 @@
-# sc-161827 (qa3): the draftAssist strings in Messages' assistant on ${EV}, in the batch's language: the chip and cost line, the card, Discard, Use it, beside, Use this draft, Undo, Keep mine, Left out (incomplete). The thank-you chip needs an ended event and putBack is only spoken, so neither is pictured.
-# Needs ${EV}, ${METRO_URL} and ${ORIENT} (portrait or landscape; pass landscape for the iPad on its side). The event must have invited guests who have not replied (no reminder chip otherwise) and New message empty; the stack must run the scripted assistant (`!draft`, `!draft {"message":""}`).
+# sc-161827 (qa3): the draftAssist strings in Messages' assistant on ${EV}, in the batch's language: the chip and cost line, the card, Discard, Use it, beside, Use this draft, Undo, Keep mine, Left out (incomplete). The thank-you chip needs an ended event and putBack is only spoken, so neither is pictured. The cost line is hidden from accessibility, so the check cannot assert it: read it off the `chips` picture, which waits on the chip that arrives with the same loaded draft tools.
+# Needs ${EV}, ${METRO_URL} and ${ORIENT} (PORTRAIT, or LANDSCAPE_LEFT for the iPad on its side). The event must have invited guests who have not replied (no reminder chip otherwise) and New message empty; the stack must run the scripted assistant (`!draft`, `!draft {"message":""}`).
 # It asks the harness to put the on-screen keys away (`/keys?to=off`) once the app is open, right before it types, and brings them back in `onFlowComplete`, so a failed step does not leave the checks after it without keys. On Android hideKeyboard is used instead.
 appId: host.exp.Exponent
 onFlowComplete:
@@ -21,7 +21,6 @@ onFlowComplete:
 - waitForAnimationToEnd
 - extendedWaitUntil: { visible: { id: assistant.input }, timeout: 10000 }
 - extendedWaitUntil: { visible: { id: draft.chip.reminder }, timeout: 20000 }
-- assertVisible: { id: draft.cost }
 - takeScreenshot: chips
 - tapOn: { id: assistant.input }
 - runScript:
@@ -42,7 +41,7 @@ onFlowComplete:
     while: { notVisible: { id: draft.discard } }
     times: 8
     commands:
-      - swipe: { start: '50%,80%', end: '50%,60%', duration: 500 }
+      - swipe: { start: '85%,80%', end: '85%,60%', duration: 500 }
 - assertVisible: { id: draft.discard }
 - takeScreenshot: card-foot
 - tapOn: { id: draft.discard }
@@ -51,7 +50,7 @@ onFlowComplete:
     while: { notVisible: { id: draft.discarded } }
     times: 8
     commands:
-      - swipe: { start: '50%,80%', end: '50%,60%', duration: 500 }
+      - swipe: { start: '85%,80%', end: '85%,60%', duration: 500 }
 - assertVisible: { id: draft.discarded }
 - takeScreenshot: discarded
 - tapOn: { id: assistant.startAgain }
@@ -67,14 +66,14 @@ onFlowComplete:
     while: { notVisible: { id: draft.useIt } }
     times: 8
     commands:
-      - swipe: { start: '50%,80%', end: '50%,60%', duration: 500 }
+      - swipe: { start: '85%,80%', end: '85%,60%', duration: 500 }
 - tapOn: { id: draft.useIt }
 - waitForAnimationToEnd: { timeout: 4000 }
 - repeat:
     while: { notVisible: { id: draft.opened } }
     times: 8
     commands:
-      - swipe: { start: '50%,80%', end: '50%,60%', duration: 500 }
+      - swipe: { start: '85%,80%', end: '85%,60%', duration: 500 }
 - assertVisible: { id: draft.opened }
 - takeScreenshot: opened
 - tapOn: { id: assistant.startAgain }
@@ -91,7 +90,7 @@ onFlowComplete:
     while: { notVisible: { id: draft.useThis } }
     times: 8
     commands:
-      - swipe: { start: '50%,80%', end: '50%,60%', duration: 500 }
+      - swipe: { start: '85%,80%', end: '85%,60%', duration: 500 }
 - assertVisible: { id: draft.useThis }
 - takeScreenshot: beside
 - tapOn: { id: draft.useThis }
@@ -100,7 +99,7 @@ onFlowComplete:
     while: { notVisible: { id: draft.replaced } }
     times: 8
     commands:
-      - swipe: { start: '50%,80%', end: '50%,60%', duration: 500 }
+      - swipe: { start: '85%,80%', end: '85%,60%', duration: 500 }
 - assertVisible: { id: draft.replaced }
 - takeScreenshot: replaced
 - tapOn: { id: draft.undo }
@@ -109,7 +108,7 @@ onFlowComplete:
     while: { notVisible: { id: draft.useThis } }
     times: 8
     commands:
-      - swipe: { start: '50%,80%', end: '50%,60%', duration: 500 }
+      - swipe: { start: '85%,80%', end: '85%,60%', duration: 500 }
 - assertVisible: { id: draft.useThis }
 - takeScreenshot: putBack
 - tapOn: { id: assistant.startAgain }
@@ -125,14 +124,14 @@ onFlowComplete:
     while: { notVisible: { id: draft.keepMine } }
     times: 8
     commands:
-      - swipe: { start: '50%,80%', end: '50%,60%', duration: 500 }
+      - swipe: { start: '85%,80%', end: '85%,60%', duration: 500 }
 - tapOn: { id: draft.keepMine }
 - waitForAnimationToEnd
 - repeat:
     while: { notVisible: { id: draft.kept } }
     times: 8
     commands:
-      - swipe: { start: '50%,80%', end: '50%,60%', duration: 500 }
+      - swipe: { start: '85%,80%', end: '85%,60%', duration: 500 }
 - assertVisible: { id: draft.kept }
 - takeScreenshot: kept
 - tapOn: { id: assistant.startAgain }
