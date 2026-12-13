@@ -229,8 +229,8 @@ import {
   type SeatingBridge,
   shareBridge,
   sharePlan,
-  useSeatAssistShared,
-} from './seatAssistStore.ts';
+  useAssistantShared,
+} from './assistantShared.ts';
 import '../../../components/SettingsParts.css';
 import './seating.css';
 
@@ -830,7 +830,7 @@ function Plan({
   const ownSteps = useRef(new Map<string, number>());
   const drag = useRef<Drag | null>(null);
   const dragged = useRef(false);
-  const assistCard = useSeatAssistShared(event.id).card;
+  const assistCard = useAssistantShared(event.id).card;
   const assisted = useMemo(
     () => (plan == null ? null : withAssistSeats(plan, assistCard)),
     [plan, assistCard],
