@@ -6,6 +6,7 @@ import {
   rowExtent,
   rowSeatsOf,
   tableExtent,
+  isAssistantsProposal,
 } from '@soirely/domain';
 import { type KeyboardEvent, useContext, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -19,7 +20,6 @@ import { Swatch } from './SeatingParts.tsx';
 import { ChairMore, ColleagueOutline } from './SeatingPresence.tsx';
 import { RingsContext, sayChosen } from './seatingRings.ts';
 import { ChairMark, chairStateWord } from './SeatingTables.tsx';
-import { isAssistants } from './seatAssist.ts';
 import { hasProposed } from './autoSeat.ts';
 
 export type SeatingView = 'plan' | 'tables' | 'list';
@@ -370,7 +370,9 @@ export function TablesView({
           const counted = `${itemName(t, item)}, ${t('seating.takenOf', { taken, seats: seatsOf(item) })}`;
           const name = proposed
             ? t(
-                isAssistants(plan.proposal) ? 'seatAssist.tableProposed' : 'autoSeat.tableProposed',
+                isAssistantsProposal(plan.proposal)
+                  ? 'seatAssist.tableProposed'
+                  : 'autoSeat.tableProposed',
                 {
                   name: counted,
                 },

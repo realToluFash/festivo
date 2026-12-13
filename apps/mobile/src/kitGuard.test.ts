@@ -2286,7 +2286,7 @@ describe('a notice answering a send comes into view (sc-24496)', () => {
       /<TabBar inEvent=\{inEvent\} \/>\}\s*<FrameOverlayHost store=\{float\} \/>/u,
     );
     expect(seating).toMatch(
-      /<OverTabs>\s*<View\s*style=\{\[\s*styles\.bar,[\s\S]{0,80}?bottom:\s*phoneTabBarClearance\(insets\.bottom\)\s*\+\s*tokens\.spaceSm/u,
+      /<OverTabs>\s*(?:\{bar != null && \(\s*)?<View\s*style=\{\[\s*styles\.bar,[\s\S]{0,80}?bottom:\s*phoneTabBarClearance\(insets\.bottom\)\s*\+\s*tokens\.spaceSm/u,
     );
   });
 

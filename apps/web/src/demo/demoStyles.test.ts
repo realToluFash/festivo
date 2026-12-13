@@ -95,6 +95,7 @@ const SHARED: readonly Family[] = [
       'shareTables.css',
       'singleSignOn.css',
       'stations.css',
+      'switchToMenu.css',
       'thankYou.css',
       WIDE,
       'zonePicker.css',
