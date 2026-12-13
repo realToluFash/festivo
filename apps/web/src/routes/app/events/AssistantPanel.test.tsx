@@ -422,6 +422,34 @@ describe('the assistant panel beside an event area (sc-3982)', () => {
     fireEvent.click(startAgain as HTMLElement);
     expect(document.activeElement).toBe(input());
   });
+
+  it('opens a kept conversation on its latest turn, and again after it is closed', () => {
+    const shown: Element[] = [];
+    const before = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      shown.push(this);
+    };
+    try {
+      answering({});
+      const turns = Array.from({ length: 9 }, (_, at) => ({
+        question: `Question ${at + 1}`,
+        answer: 'a',
+        lookedAt: [],
+        names: {},
+      }));
+      localStorage.setItem('soirely:assistant:u1:e1', JSON.stringify({ sessionId: 's1', turns }));
+      open();
+      fireEvent.click(button());
+      expect(shown.at(-1)?.textContent).toContain('Question 9');
+
+      fireEvent.keyDown(input(), { key: 'Escape' });
+      shown.length = 0;
+      fireEvent.click(button());
+      expect(shown.at(-1)?.textContent).toContain('Question 9');
+    } finally {
+      Element.prototype.scrollIntoView = before;
+    }
+  });
 });
 
 describe('answers that appear as they are written (sc-3988)', () => {

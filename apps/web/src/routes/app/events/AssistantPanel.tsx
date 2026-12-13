@@ -196,6 +196,8 @@ interface DraftingEvent {
 
 /** Epic 33's most items on an event, for the limit's words before the Schedule page has answered. */
 const ITEMS_MOST = 200;
+/** How near its end, in px, the conversation still counts as read to its latest turn. */
+const FOLLOW_SLACK = 8;
 
 interface Shared {
   eventId: string;
@@ -504,6 +506,8 @@ function Panel({
   const stopButton = useRef<HTMLButtonElement>(null);
   const asking = useRef<AbortController | null>(null);
   const talk = useRef<HTMLOListElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  const following = useRef(true);
   const titleId = useId();
   const noticeId = useId();
   const live = useRef(true);
@@ -755,9 +759,34 @@ function Panel({
     return () => clearTimeout(lift);
   }, [heldFor]);
 
-  useEffect(() => {
+  const showLatest = useEffectEvent(() => {
     talk.current?.lastElementChild?.scrollIntoView?.({ block: 'end' });
-  }, [turns, pending, notice, written]);
+  });
+
+  useEffect(() => {
+    showLatest();
+  }, [open, turns, pending, notice, written]);
+
+  /** A kept conversation opens on its latest turn (Design, 13 Dec), and stays there while the panel is laid out again, unless the person has scrolled back. */
+  useEffect(() => {
+    const scroller = body.current;
+    if (!open || scroller == null || typeof ResizeObserver === 'undefined') return;
+    following.current = true;
+    const watch = new ResizeObserver(() => {
+      if (following.current) showLatest();
+    });
+    watch.observe(scroller);
+    if (talk.current != null) watch.observe(talk.current);
+
+    return () => watch.disconnect();
+  }, [open]);
+
+  const followed = () => {
+    const scroller = body.current;
+    if (scroller == null) return;
+    following.current =
+      scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < FOLLOW_SLACK;
+  };
 
   /** The turn is over and Ask comes back: if Stop held focus, the input takes it rather than the page. */
   const settle = () => {
@@ -1605,7 +1634,7 @@ function Panel({
           <Glyph name="clear" size={20} weight={2.2} />
         </button>
       </header>
-      <div className="ap-body">
+      <div ref={body} className="ap-body" onScroll={followed}>
         <p className="ap-ai">
           <Glyph name="info" size={18} weight={2.2} />
           <span>{t('assistant.aiLine')}</span>
