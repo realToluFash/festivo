@@ -1395,7 +1395,7 @@
   gap: var(--spaceSm) var(--spaceLg);
 }
 
-.gs-household .general-switch.is-wrong .general-track {
+.gs-household-switch.is-wrong .general-track {
   box-shadow: 0 0 0 2px var(--colorBroken);
 }
 

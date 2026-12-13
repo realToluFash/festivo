@@ -356,7 +356,11 @@ function CompanionFields({
               id={`${id}-household`}
               type="button"
               role="switch"
-              className={refusedAt === 'household' ? 'general-switch is-wrong' : 'general-switch'}
+              className={
+                refusedAt === 'household'
+                  ? 'general-switch gs-household-switch is-wrong'
+                  : 'general-switch gs-household-switch'
+              }
               aria-checked={values.household}
               aria-invalid={refusedAt === 'household'}
               aria-describedby={describedBy(
