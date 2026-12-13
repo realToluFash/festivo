@@ -28,11 +28,11 @@ final readonly class TemplateName
         $name = Str\trim($name ?? '');
 
         if ('' === $name) {
-            throw $this->refusal('validation.budget_template_name_required');
+            throw $this->nameRefusal('validation.budget_template_name_required');
         }
 
         if (VisibleText::tooLong($name, BudgetTemplate::NAME_MAXIMUM)) {
-            throw $this->refusal('validation.budget_template_name_too_long', ['{max}' => (string) BudgetTemplate::NAME_MAXIMUM]);
+            throw $this->nameRefusal('validation.budget_template_name_too_long', ['{max}' => (string) BudgetTemplate::NAME_MAXIMUM]);
         }
 
         return $name;
@@ -48,11 +48,11 @@ final readonly class TemplateName
 
     public function taken(): ApiException
     {
-        return $this->refusal('validation.budget_template_name_taken');
+        return $this->nameRefusal('validation.budget_template_name_taken');
     }
 
     /** @param array<string, string> $parameters */
-    private function refusal(string $key, array $parameters = []): ApiException
+    private function nameRefusal(string $key, array $parameters = []): ApiException
     {
         return ApiException::validation([[
             'propertyPath' => 'name',
