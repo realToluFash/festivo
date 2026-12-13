@@ -10491,7 +10491,7 @@
         },
         "amountHelp": "Más de 0 y hasta {{remaining}}, lo que queda sin reembolsar.",
         "reason": "Motivo",
-        "reasonHelp": "Se conserva con su nombre para el personal de Soirely. El registro de auditoría de la organización muestra al servicio de asistencia de Soirely.",
+        "reasonHelp": "Se conserva con su nombre para el personal de Soirely. El registro de auditoría de la organización muestra Soporte de Soirely.",
         "approvalHelp": "Por encima de {{upTo}}, otro agente debe aprobarlo antes de consultar a Paddle.",
         "approvalHelpRate": "Por encima de {{upTo}} ({{usd}} al tipo de cambio del BCE del {{day}}), otro agente debe aprobarlo antes de consultar a Paddle.",
         "approvalHelpAlways": "Otro agente debe aprobarlo antes de consultar a Paddle.",

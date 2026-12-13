@@ -10491,7 +10491,7 @@
         },
         "amountHelp": "Mais de 0, até {{remaining}}, o que falta reembolsar.",
         "reason": "Motivo",
-        "reasonHelp": "Guardado com o seu nome para o pessoal da Soirely. O registo de auditoria da organização mostra o apoio ao cliente da Soirely.",
+        "reasonHelp": "Guardado com o seu nome para o pessoal da Soirely. O registo de auditoria da organização mostra Apoio da Soirely.",
         "approvalHelp": "Acima de {{upTo}}, outro agente aprova-o antes de se pedir à Paddle.",
         "approvalHelpRate": "Acima de {{upTo}} ({{usd}} à taxa do BCE de {{day}}), outro agente aprova-o antes de se pedir à Paddle.",
         "approvalHelpAlways": "Outro agente aprova-o antes de se pedir à Paddle.",
