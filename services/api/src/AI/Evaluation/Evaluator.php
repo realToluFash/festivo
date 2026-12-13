@@ -56,7 +56,7 @@ final readonly class Evaluator
                     conversation: $conversation,
                     tools: $this->tools($context),
                     locale: $question->locale,
-                    resourceContext: [] === $fixture->resources ? null : ResourceReader::section($fixture->resources, $names),
+                    resourceContext: [] === $fixture->resources ? null : ResourceReader::section($fixture->resources, $names) . ($context->saysWhatItCannotSee() ? "\n\n" . ResourceReader::notShown($fixture->withheld) : ''),
                     resources: Vec\keys($fixture->resources),
                 ), $setting);
             } catch (AssistantRefused $e) {

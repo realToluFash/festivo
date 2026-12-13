@@ -6,7 +6,7 @@ import type {
   SeatingGuest,
   SeatingPlan,
 } from '@soirely/api-client';
-import { ApiError } from '@soirely/api-client';
+import { ApiError, readAssistantStream } from '@soirely/api-client';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -186,6 +186,42 @@ function accepted(accept: string[], refused: string[], moves = 3): ProposalAccep
   };
 }
 
+function served(events: [string, unknown][]): ReadableStream<Uint8Array> {
+  const body = events.map(([name, data]) => `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`);
+
+  return new ReadableStream({
+    start(controller) {
+      for (const frame of body) controller.enqueue(new TextEncoder().encode(frame));
+      controller.close();
+    },
+  });
+}
+
+function streamed(answer: AssistantAnswer) {
+  return (
+    _eventId: string,
+    _ask: unknown,
+    onText: (fragment: string, references: AssistantAnswer['references']) => void,
+  ) =>
+    readAssistantStream(
+      served([
+        ['proposal', { toolCall: answer.toolCall }],
+        ['looked_at', { lookedAt: answer.lookedAt, resources: [] }],
+        ['usage', {}],
+        [
+          'done',
+          {
+            text: answer.text,
+            references: answer.references,
+            interactionId: answer.interactionId,
+          },
+        ],
+      ]),
+      onText,
+      (problem) => new Error(JSON.stringify(problem)),
+    );
+}
+
 interface Spies {
   tools: ReturnType<typeof vi.fn>;
   chat: ReturnType<typeof vi.fn>;
@@ -203,14 +239,14 @@ function spies(tools: AssistantTools = { tools: ['propose_seats'], drafting: DRA
   vi.spyOn(api, 'assistantSwitch').mockResolvedValue({ on: true, ownerChanges: true } as never);
   const made: Spies = {
     tools: vi.fn().mockResolvedValue(tools),
-    chat: vi.fn().mockResolvedValue(PROPOSE),
+    chat: vi.fn(streamed(PROPOSE)),
     call: vi.fn().mockResolvedValue(RESULT),
     accept: vi.fn(),
     outcome: vi.fn().mockResolvedValue(undefined),
     bridge: { take: vi.fn(), seated: vi.fn(), clear: vi.fn() },
   };
   vi.spyOn(api, 'assistantTools').mockImplementation(made.tools as never);
-  vi.spyOn(api, 'askAssistant').mockImplementation(made.chat as never);
+  vi.spyOn(api, 'streamAssistant').mockImplementation(made.chat as never);
   vi.spyOn(api, 'callAssistantTool').mockImplementation(made.call as never);
   vi.spyOn(api, 'acceptAssistantSeats').mockImplementation(made.accept as never);
   vi.spyOn(api, 'recordProposalOutcome').mockImplementation(made.outcome as never);

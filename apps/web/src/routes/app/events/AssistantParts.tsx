@@ -23,7 +23,7 @@ export function AssistChips({
   const costId = useId();
 
   return (
-    <div className="ap-chips">
+    <div className="ap-draft-chips">
       <div className="ap-chip-row">
         {chips.map((words) => (
           <button

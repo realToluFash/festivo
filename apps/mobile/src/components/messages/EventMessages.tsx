@@ -1265,9 +1265,15 @@ export function EventMessages({
       setTimeout(() => moveScreenReaderFocus(headRef.current), SETTLED_MS);
     } else if (follows != null) {
       park();
-      setDraft({ ...NEW_DRAFT, written, follows: { id: follows, people: followPeople } });
+      setDraft({
+        ...NEW_DRAFT,
+        written,
+        follows: { id: follows, people: followPeople },
+        cancelled: !phone,
+      });
       setTimeout(() => focusField(bodyRef.current), SETTLED_MS);
-      readOut(t('eventMessages.cancelledBack'));
+      if (phone) setTold(t('eventMessages.cancelledBack'));
+      else readOut(t('eventMessages.cancelledBack'));
     } else {
       setDraft({ ...NEW_DRAFT, written, cancelled: !phone });
       setReminder((was) => reminderCancelled(was, id));
@@ -2444,6 +2450,9 @@ export function EventMessages({
         {followingOpen && draft != null && (
           <>
             <FollowLine count={draft.follows?.people ?? followPeople} />
+            {draft.cancelled === true && draft.step.kind === 'write' && (
+              <StatusLine words={t('eventMessages.cancelledBack')} />
+            )}
             {draft.step.kind === 'check' && (
               <CheckCard
                 check={draft.step.check}

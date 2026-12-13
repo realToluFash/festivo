@@ -5,7 +5,7 @@ import type {
   Schedule,
   ScheduleItem,
 } from '@soirely/api-client';
-import { ApiError } from '@soirely/api-client';
+import { ApiError, readAssistantStream } from '@soirely/api-client';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -204,6 +204,42 @@ function problem(status: number, code: string): ApiError {
   );
 }
 
+function served(events: [string, unknown][]): ReadableStream<Uint8Array> {
+  const body = events.map(([name, data]) => `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`);
+
+  return new ReadableStream({
+    start(controller) {
+      for (const frame of body) controller.enqueue(new TextEncoder().encode(frame));
+      controller.close();
+    },
+  });
+}
+
+function streamed(answer: AssistantAnswer) {
+  return (
+    _eventId: string,
+    _ask: unknown,
+    onText: (fragment: string, references: AssistantAnswer['references']) => void,
+  ) =>
+    readAssistantStream(
+      served([
+        ['proposal', { toolCall: answer.toolCall }],
+        ['looked_at', { lookedAt: answer.lookedAt, resources: [] }],
+        ['usage', {}],
+        [
+          'done',
+          {
+            text: answer.text,
+            references: answer.references,
+            interactionId: answer.interactionId,
+          },
+        ],
+      ]),
+      onText,
+      (problem) => new Error(JSON.stringify(problem)),
+    );
+}
+
 interface Spies {
   tools: ReturnType<typeof vi.fn>;
   chat: ReturnType<typeof vi.fn>;
@@ -228,7 +264,7 @@ function spies(tools: AssistantTools = { tools: ['propose_running_order'], draft
   vi.spyOn(api, 'assistantSwitch').mockResolvedValue({ on: true, ownerChanges: true } as never);
   const spied: Spies = {
     tools: vi.fn().mockResolvedValue(tools),
-    chat: vi.fn().mockResolvedValue(PROPOSE),
+    chat: vi.fn(streamed(PROPOSE)),
     call: vi.fn().mockResolvedValue(RESULT),
     add: vi.fn((_: string, details: { title: string; startsAt: string }) => {
       made += 1;
@@ -259,7 +295,7 @@ function spies(tools: AssistantTools = { tools: ['propose_running_order'], draft
     take: vi.fn(),
   };
   vi.spyOn(api, 'assistantTools').mockImplementation(spied.tools as never);
-  vi.spyOn(api, 'askAssistant').mockImplementation(spied.chat as never);
+  vi.spyOn(api, 'streamAssistant').mockImplementation(spied.chat as never);
   vi.spyOn(api, 'callAssistantTool').mockImplementation(spied.call as never);
   vi.spyOn(api, 'addScheduleItem').mockImplementation(spied.add as never);
   vi.spyOn(api, 'changeScheduleItem').mockImplementation(spied.change as never);
@@ -394,11 +430,13 @@ describe('asking from Schedule (sc-3995)', () => {
 
   it('answers in words with no card when there is nothing to place', async () => {
     const spied = spies();
-    spied.chat.mockResolvedValue({
-      ...PROPOSE,
-      text: 'This schedule has no dinner, so there is nothing to fit the speech before.',
-      toolCall: null,
-    });
+    spied.chat.mockImplementation(
+      streamed({
+        ...PROPOSE,
+        text: 'This schedule has no dinner, so there is nothing to fit the speech before.',
+        toolCall: null,
+      }),
+    );
     open();
 
     fireEvent.click(await screen.findByRole('button', { name: SPEECH }));

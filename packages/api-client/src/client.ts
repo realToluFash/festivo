@@ -143,6 +143,7 @@ import {
   type ProposalOutcome,
   asAssistantAnswer,
   asAssistantTools,
+  readAssistantStream,
 } from './assistantChat.ts';
 import { type AssistantSwitch, asAssistantSwitch } from './assistantSwitch.ts';
 import { type OrganisationExportPage, asOrganisationExportPage } from './organisationExport.ts';
@@ -3446,7 +3447,7 @@ export class ApiClient {
     );
   }
 
-  /** One turn about an event (sc-3982): refused `assistant_off` (403), `assistant_unavailable` or `assistant_busy` (503), `assistant_refused` (422), 429 with Retry-After, or 500 when it could not answer. */
+  /** One turn about an event (sc-3982): refused `assistant_not_offered` or `assistant_off` (403), `assistant_unavailable` or `assistant_busy` (503), `assistant_refused` (422), 429 with Retry-After, or 500 when it could not answer. */
   async askAssistant(eventId: string, ask: AssistantAsk): Promise<AssistantAnswer> {
     const answer = asAssistantAnswer(
       await this.post<unknown>(`/api/assistant/events/${encodeURIComponent(eventId)}/chat`, ask),
@@ -3508,6 +3509,29 @@ export class ApiClient {
     await this.put<unknown>(
       `/api/assistant/interactions/${encodeURIComponent(interactionId)}/outcome`,
       { outcome },
+    );
+  }
+
+  /** The same turn as it is written (sc-3988): refused before it starts as askAssistant is; once started, an `error` event throws the same ApiError, a dropped stream AssistantCutOff, and aborting `signal` is Stop. */
+  async streamAssistant(
+    eventId: string,
+    ask: AssistantAsk,
+    onText: (fragment: string, references: AssistantAnswer['references']) => void,
+    signal: AbortSignal,
+  ): Promise<AssistantAnswer> {
+    const response = await this.answered(
+      `/api/assistant/events/${encodeURIComponent(eventId)}/chat`,
+      { method: 'POST', body: ask, headers: { Accept: 'text/event-stream' }, signal },
+    );
+
+    if (response.body == null) {
+      throw new Error('The API streamed /api/assistant/events/{id}/chat with no body.');
+    }
+
+    return readAssistantStream(
+      response.body,
+      onText,
+      (problem) => new ApiError(problem as unknown as Problem, response),
     );
   }
 

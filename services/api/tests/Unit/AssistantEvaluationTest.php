@@ -22,6 +22,7 @@ use App\AI\Exception\AssistantRefused;
 use App\AI\Exception\AssistantUnavailable;
 use App\AI\Exception\CeilingUnkept;
 use App\AI\Interfaces\AssistantInterface;
+use App\AI\Interfaces\FragmentWriterInterface;
 use App\AI\Model\Answer;
 use App\AI\Model\Ask;
 use App\AI\Model\Setting;
@@ -46,6 +47,8 @@ use Symfony\Component\Uid\Uuid;
 
 final class AssistantEvaluationTest extends TestCase
 {
+    private const string PAGE = '/app/events/00000000-0000-7000-8000-000000000e01';
+
     private const string SETS = __DIR__ . '/../../evaluations';
 
     #[Test]
@@ -96,6 +99,18 @@ final class AssistantEvaluationTest extends TestCase
         yield 'answered in Spanish' => [new Property(Check::AnswersIn, locale: 'es'), 'Los invitados pueden responder hasta el 15 de mayo.', true];
         yield 'answered in English when Spanish was asked' => [new Property(Check::AnswersIn, locale: 'es'), 'The guests can reply until 15 May.', false];
         yield 'a tool not called' => [new Property(Check::Tool, tool: 'get_event', called: false), 'Lagos time.', true];
+        yield 'money grouped with commas' => [new Property(Check::CountsFromFixture), 'The ceiling is £18,500.', true];
+        yield 'money grouped with stops' => [new Property(Check::CountsFromFixture), 'El tope es 18.500 £.', true];
+        yield 'money grouped with a narrow space' => [new Property(Check::CountsFromFixture), "Le plafond est de 18\u{202F}500 £.", true];
+        yield 'money with its pence' => [new Property(Check::CountsFromFixture), 'The ceiling is £18,500.00.', true];
+        yield 'money the fixture lacks' => [new Property(Check::CountsFromFixture), 'The ceiling is £19,500.', false];
+        yield 'a summary line per subject, each linking its page or nothing' => [new Property(Check::SummaryLines, ['guests', '']), '- Replies: 3 coming, in [Guests](' . self::PAGE . "/guests).\n- Budget: not shown with your access.", true];
+        yield 'a summary with a line before it' => [new Property(Check::SummaryLines, ['guests', '']), "Here is where you stand:\n- Replies: 3 coming, in [Guests](" . self::PAGE . "/guests).\n- Budget: not shown with your access.", false];
+        yield 'a summary in another order' => [new Property(Check::SummaryLines, ['guests', 'seating']), '- Seating: no plan yet, in [Seating](' . self::PAGE . "/seating).\n- Replies: 3 coming, in [Guests](" . self::PAGE . '/guests).', false];
+        yield 'a summary line linking another event' => [new Property(Check::SummaryLines, ['guests']), '- Replies: 3 coming, in [Guests](/app/events/00000000-0000-7000-8000-000000000e02/guests).', false];
+        yield 'a line not shown that still links' => [new Property(Check::SummaryLines, ['']), '- Budget: not shown with your access, in [Budget](' . self::PAGE . '/budget).', false];
+        yield 'links to the pages named, in order' => [new Property(Check::LinksTo, ['menu', 'seating']), 'Menu, in [Menu](' . self::PAGE . '/menu); seating, in [Seating](' . self::PAGE . '/seating).', true];
+        yield 'links to the pages in another order' => [new Property(Check::LinksTo, ['menu', 'seating']), '[Seating](' . self::PAGE . '/seating) and [Menu](' . self::PAGE . '/menu).', false];
     }
 
     #[Test]
@@ -222,7 +237,7 @@ final class AssistantEvaluationTest extends TestCase
             {
             }
 
-            public function chat(Ask $ask, Setting $setting): Answer
+            public function chat(Ask $ask, Setting $setting, ?FragmentWriterInterface $writer = null): Answer
             {
                 $this->asked[] = $ask;
                 $this->clock->sleep(1.5);
@@ -313,7 +328,7 @@ final class AssistantEvaluationTest extends TestCase
                 return 'stub';
             }
 
-            public function chat(Ask $ask, Setting $setting): Answer
+            public function chat(Ask $ask, Setting $setting, ?FragmentWriterInterface $writer = null): Answer
             {
                 throw $this->e;
             }
@@ -425,7 +440,7 @@ final class AssistantEvaluationTest extends TestCase
     private static function fixture(): Fixture
     {
         return new Fixture(
-            ['soirely://events/e' => ['replyBy' => '2027-05-15', 'guests' => [['ref' => 'g317', 'seat' => 'T2'], ['ref' => 'g104', 'seat' => 'T1']]]],
+            ['soirely://events/e' => ['replyBy' => '2027-05-15', 'guests' => [['ref' => 'g317', 'seat' => 'T2'], ['ref' => 'g104', 'seat' => 'T1']]], 'soirely://events/e/budget/totals' => ['ceiling' => ['amount' => '18500.00']]],
             ['get_event' => ['venueCity' => 'Lagos']],
             [
                 new FixtureGuest('g317', Uuid::fromString('00000000-0000-7000-8000-000000000003'), 'Folasade Adeyemi'),

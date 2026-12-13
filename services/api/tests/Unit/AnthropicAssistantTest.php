@@ -5,7 +5,10 @@ declare(strict_types=1);
 namespace App\Tests\Unit;
 
 use App\AI\Availability;
+use App\AI\Exception\AssistantFailed;
 use App\AI\Exception\AssistantUnavailable;
+use App\AI\Exception\TurnStopped;
+use App\AI\Interfaces\FragmentWriterInterface;
 use App\AI\Model\Answer;
 use App\AI\Model\Ask;
 use App\AI\Model\Setting;
@@ -15,6 +18,7 @@ use App\AI\SystemPrompt;
 use App\Enum\AssistantContext;
 use App\Enum\Effort;
 use App\Integrations\Anthropic\AnthropicAssistant;
+use App\Tests\Double\Assistant\CollectingWriter;
 use App\Tests\Traits\RunsReplayServer;
 use Monolog\Handler\TestHandler;
 use Monolog\Level;
@@ -173,7 +177,57 @@ final class AnthropicAssistantTest extends TestCase
         self::assertSame([], $this->log->getRecords());
     }
 
-    private function chat(string $fixture, bool $withTools, ?Setting $setting = null): Answer
+    #[Test]
+    public function aStreamedAnswerWritesItsTextAsItArrivesAndCountsItsTokens(): void
+    {
+        $writer = new CollectingWriter();
+
+        $answer = $this->chat('stream_text', withTools: false, writer: $writer);
+
+        self::assertSame(['Forty guests ', 'said yes.'], $writer->fragments);
+        self::assertSame('Forty guests said yes.', $answer->text);
+        self::assertSame([640, 42, 200], [$answer->tokens->input, $answer->tokens->output, $answer->tokens->cacheReadInput]);
+        self::assertTrue($this->sentRequest()['stream'] ?? false);
+    }
+
+    #[Test]
+    public function aStreamedToolCallArrivesWholeAndWritesNothing(): void
+    {
+        $writer = new CollectingWriter();
+
+        $answer = $this->chat('stream_call', withTools: true, writer: $writer);
+
+        self::assertSame([], $writer->fragments);
+        self::assertSame(['count_replies', ['answer' => 'yes'], 'toolu_01SyntheticStream00000'], [$answer->toolCall?->name, $answer->toolCall?->args, $answer->toolCall?->callId]);
+        self::assertSame(61, $answer->tokens->output);
+    }
+
+    #[Test]
+    public function aToolCallCutOffMidInputFailsAndKeepsItsTokens(): void
+    {
+        try {
+            $this->chat('stream_call_cut', withTools: true, writer: new CollectingWriter());
+            self::fail('A cut-off tool call was answered.');
+        } catch (AssistantFailed $e) {
+            self::assertSame([700, 4096], [$e->tokens->input, $e->tokens->output]);
+        }
+    }
+
+    #[Test]
+    public function aStopEndsTheStreamAndKeepsTheTokensCountedSoFar(): void
+    {
+        $writer = new CollectingWriter(stopAfter: 1);
+
+        try {
+            $this->chat('stream_text', withTools: false, writer: $writer);
+            self::fail('The stream was not stopped.');
+        } catch (TurnStopped $e) {
+            self::assertSame(['Forty guests '], $writer->fragments);
+            self::assertSame([640, 1], [$e->tokens->input, $e->tokens->output]);
+        }
+    }
+
+    private function chat(string $fixture, bool $withTools, ?Setting $setting = null, ?FragmentWriterInterface $writer = null): Answer
     {
         $_ENV['ANTHROPIC_BASE_URL'] = Str\format('http://127.0.0.1:%d/%s', self::$port, $fixture);
 
@@ -189,7 +243,7 @@ final class AnthropicAssistantTest extends TestCase
             new ToolDefinition('list_tables', 'List the tables.', ['type' => 'object', 'properties' => []]),
         ] : [];
 
-        return $assistant->chat(new Ask(AssistantContext::cases()[0], [Turn::user('How many said yes?')], $tools), $setting ?? Setting::primary(AssistantContext::cases()[0]));
+        return $assistant->chat(new Ask(AssistantContext::cases()[0], [Turn::user('How many said yes?')], $tools), $setting ?? Setting::primary(AssistantContext::cases()[0]), $writer);
     }
 
     /** @return array<string, mixed> */
