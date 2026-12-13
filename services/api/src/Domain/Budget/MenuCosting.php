@@ -134,7 +134,7 @@ final readonly class MenuCosting
 
             $rows[] = new MenuCostRow($dish['id'], MenuCostRow::DISH, $dish['name'], null, $dish['id'], null, null);
             $everyone = [];
-            $unpriced = [];
+            $unpriced = false;
 
             foreach ($dish['variants'] as $variant) {
                 $cost = $variantCosts[$variant['id']] ?? null;
@@ -145,14 +145,14 @@ final readonly class MenuCosting
                 }
 
                 if (null === $cost) {
-                    $unpriced[] = $dish['name'] . ' · ' . $variant['name'];
+                    $unpriced = true;
                 } else {
                     $everyone[] = $cost;
                 }
             }
 
-            if ([] !== $unpriced) {
-                $missing = [...$missing, ...$unpriced];
+            if ($unpriced) {
+                $missing[] = $dish['name'];
             } elseif ([] !== $everyone) {
                 $entries[] = [Iter\reduce($everyone, static fn (int $sum, int $cost): int => $sum + $cost, 0), Iter\count($everyone)];
             }

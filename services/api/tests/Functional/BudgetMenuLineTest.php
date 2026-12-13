@@ -163,10 +163,17 @@ final class BudgetMenuLineTest extends ApiTestCase
         $menu = Type\mixed_dict()->coerce($this->budget()['menu']);
         $main = Type\vec(Type\mixed_dict())->coerce($menu['courses'])[1];
 
-        self::assertSame([null, ['Rice and stew · Large']], [$main['average'], $main['missing']]);
+        self::assertSame([null, ['Rice and stew']], [$main['average'], $main['missing']]);
         self::assertSame(['guests' => 2, 'subtotal' => null], $main['notChosen']);
         self::assertSame([['id' => $main['id'], 'name' => 'Main', 'guests' => 2, 'noneForEveryone' => false]], Type\mixed_dict()->coerce($menu['notCounted'])['courses']);
         self::assertSame('20.00', $menu['confirmed']);
+
+        $plate = self::em()->getRepository(MenuDishVariant::class)->findOneBy(['name' => 'Plate']) ?? self::fail('no variant');
+        $plate->setCostMinor(null);
+        self::em()->flush();
+
+        $main = Type\vec(Type\mixed_dict())->coerce(Type\mixed_dict()->coerce($this->budget()['menu'])['courses'])[1];
+        self::assertSame(['Rice and stew'], $main['missing']);
     }
 
     #[Test]
