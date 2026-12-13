@@ -52,9 +52,10 @@ final class ContactScrub
     private static function when(): string
     {
         $date = '(?:' . self::DAY . '[.\/\-]' . self::MONTH . '[.\/\-](?:\d{4}|\d{2})|\d{4}-' . self::MONTH . '-' . self::DAY . '|\d{4}\/' . self::MONTH . '\/' . self::DAY . '|' . self::DAY . '\/' . self::MONTH . ')';
-        $point = '(?:' . $date . '(?:,?\s+' . self::TIME . ')?|' . self::TIME . ')';
-        $span = '(?:' . self::DAY . '(?:[.\/]' . self::MONTH . ')?\s*[\-–]\s*' . $date . '|' . $point . '(?:\s*[\-–]\s*' . $point . ')?|' . self::TIME . '\/' . self::TIME . ')';
+        $time = self::TIME . '(?:\/' . self::TIME . ')?';
+        $point = '(?:' . $date . '(?:,?\s+' . $time . ')?|' . $time . ')';
+        $span = '(?:' . self::DAY . '(?:[.\/]' . self::MONTH . ')?\s*[\-–]\s*' . $date . '|' . $point . '(?:\s*[\-–]\s*' . $point . ')?)';
 
-        return '(?<![\p{L}\p{N}+(.\-\/])\(?(?<!\d\h)' . $span . '(?![\p{L}\p{N}]|(?!\h+\/\h)[\h.\-\/]+\d)';
+        return '(?<![\p{L}\p{N}+(.\-\/])\(?(?<!\d\h)' . $span . '(?![\p{L}\p{N}]|(?!\h+\d{1,3}(?![\d\h.\-\/]*\d))(?!\h+\/\h)[\h.\-\/]+\d)';
     }
 }
