@@ -24,6 +24,8 @@ import {
   publish,
   rowOf,
 } from './automaticMessages.ts';
+import { RowMark } from './CreditsWarning.tsx';
+import { useRowMarked } from './creditsWarningState.ts';
 import { MESSAGES_AT } from './messages.ts';
 import { BellRow } from './MessagesBell.tsx';
 import { AutoRowBones } from './MessagesBones.tsx';
@@ -211,8 +213,10 @@ function Row({
             {row.credits}
           </p>
         )}
+        {k === 'reminders' && <RowMark k={k} id="am-reminders-short" />}
       </div>
       {row.paid != null && <Paid s={s} paid={row.paid} act={act} manage={manage} />}
+      {row.paid != null && <RowMark k={k} id="am-before-short" />}
       {row.gone != null && (
         <p className="am-inset am-next">
           <Glyph name="tick" size={16} weight={2.4} />
@@ -248,7 +252,12 @@ function Paid({
   manage: boolean;
 }) {
   const off = !paid.live || !manage;
-  const told = [manage ? null : 'am-why', paid.credits == null ? null : 'am-paid-credits']
+  const short = useRowMarked('before');
+  const told = [
+    manage ? null : 'am-why',
+    paid.credits == null ? null : 'am-paid-credits',
+    short ? 'am-before-short' : null,
+  ]
     .filter(Boolean)
     .join(' ');
 

@@ -312,10 +312,12 @@ MOVES = {
     "l10n": {"In Progress": ("To Do", "Ready For Dev", "Failed QA", "Failed Code Review",
                              *MERGING),
              "Ready For QA": ("In Progress", *MERGING)},
-    # Only on a story labelled ops. Ready For QA and Done come with the merge.
+    # Only on a story labelled ops. Ready For QA and Done come with the merge. Ops claims
+    # nothing, so a story it built may still be where it was filed when its PR opens.
     "ops": {"In Progress": ("Backlog", "To Do", "Ready For Dev", "Failed QA",
                             "Failed Code Review", "In Review"),
-            "In Review": ("In Progress", "Failed Code Review", "Passed Code Review"),
+            "In Review": ("Backlog", "To Do", "Ready For Dev", "In Progress",
+                          "Failed Code Review", "Passed Code Review"),
             WAITING: ("In Progress", "Ready For Dev")},
 }
 for _developer in DEVS:

@@ -77,6 +77,7 @@ export const BASIS_NAMES: Record<Basis, string> = {
   perStaffHour: 'Per staff hour',
   perDay: 'Per day',
   fixed: 'Fixed',
+  fromMenu: 'From the menu',
 };
 
 export const BASIS_UNITS: Record<Basis, string> = {
@@ -85,6 +86,7 @@ export const BASIS_UNITS: Record<Basis, string> = {
   perStaffHour: 'an hour',
   perDay: 'a day',
   fixed: '',
+  fromMenu: '',
 };
 
 const TYPE_PLURALS: Partial<Record<EventType, string>> = {
