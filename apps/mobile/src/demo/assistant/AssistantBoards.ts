@@ -39,6 +39,26 @@ export const ASSISTANT_BOARDS: readonly AssistantBoard[] = [
   at('questionsOnlyAsk', 'Questions only · anyone else', 'Ask an owner'),
   at('questionsOnlyAsked', 'Questions only · asked', 'The owner has been sent the link'),
   at('off', 'Off', 'No Assistant button in any area'),
+  at(
+    'titleGuests',
+    'Guests · title row, on its side',
+    'Guests whole; Export, the + and Assistant go under it where the row is short, the bell stays',
+  ),
+  at(
+    'titleGuestsPt',
+    'Convidados · title row, on its side',
+    'Convidados whole; Exportar, the + and Assistente under it, the bell at the row’s end',
+  ),
+  at(
+    'titleMessages',
+    'Messages · title row, on its side',
+    'Messages whole; + New goes round first, then the + and Assistant under it',
+  ),
+  at(
+    'titleMessagesPt',
+    'Mensagens · title row, on its side',
+    'Mensagens whole; the + and Assistente under it, the bell at the row’s end',
+  ),
 ];
 
 const drafted = (state: DraftState, title: string, what: string): AssistantBoard => ({

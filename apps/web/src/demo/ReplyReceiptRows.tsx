@@ -1,11 +1,8 @@
 import { RowWords } from '../components/SettingsParts.tsx';
 import { DeliveryMark } from './DeliveryMark.tsx';
-import { NotBuilt } from './EventParts.tsx';
 import { IconLead } from './GuestsParts.tsx';
 import { RECEIPT_WORDS, type Receipt, type RowLang, receiptLines } from './replyReceiptRows.ts';
 import './replyReceiptRows.css';
-
-export const RECEIPT_NOT_BUILT = 'AC, not yet built · sc-4328';
 
 /** sc-4328: one "Reply received" row per receipt, newest first, under the answer row. No action, no answer, no credits. */
 export function ReceiptRows({
@@ -31,7 +28,6 @@ export function ReceiptRows({
             ...(one.why == null ? [] : [one.why]),
           ]}
         />
-        <NotBuilt words={RECEIPT_NOT_BUILT} />
       </span>
     </li>
   ));

@@ -16,7 +16,7 @@ import {
   overviewStateOf,
 } from './overviewAsk.ts';
 
-/** /demo/assistant: sc-3983's assistant over Guests, by ?state=; every area of the event has the button. With ?draft=, sc-3994's draft over Messages or Overview; with ?overview=, sc-147479's questions on Overview. */
+/** /demo/assistant: sc-3983's assistant over Guests, by ?state=; every area of the event has the button, and the title* states open Guests or Messages closed, in English or Portuguese, for the title row (Decided 13 Dec). With ?draft=, sc-3994's draft over Messages or Overview; with ?overview=, sc-147479's questions on Overview. */
 export function AssistantRoute() {
   const params = useLocalSearchParams<{ state?: string; draft?: string; overview?: string }>();
   const drafting = draftStateOf(params.draft);
@@ -30,7 +30,12 @@ export function AssistantRoute() {
         <OnOverview key={onOverview} state={onOverview} />
       ) : drafting == null ? (
         <AssistantProvider key={state} start={start}>
-          <EventScreen id={eventOf(null)} state={null} area={start.area} guests="inUse" />
+          <EventScreen
+            id={eventOf(null)}
+            state={null}
+            area={start.area}
+            guests={state === 'titleGuestsPt' ? 'exportPt' : 'inUse'}
+          />
         </AssistantProvider>
       ) : (
         <Drafting key={drafting} state={drafting} />

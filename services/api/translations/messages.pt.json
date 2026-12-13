@@ -834,9 +834,9 @@
     "guest_data.period_unknown": "Escolha Desativado, 30 dias, 90 dias, 180 dias ou 365 dias.",
     "guest_data.not_in_next_run": "Esse evento não está na próxima execução.",
     "guest_data.not_held": "Esse evento não está retido.",
-    "billing.trial_had": "This organisation has had its trial.",
-    "billing.trial_not_free": "Only an organisation on Free can start a trial.",
-    "billing.trial_extended_once": "This trial has been extended once already.",
-    "billing.trial_none": "This organisation is not on a trial.",
-    "validation.trial_reason_blank": "Enter a reason."
+    "billing.trial_had": "Esta organização já teve o seu teste.",
+    "billing.trial_not_free": "Só uma organização com o plano Gratuito pode iniciar um teste.",
+    "billing.trial_extended_once": "Este teste já foi prolongado uma vez.",
+    "billing.trial_none": "Esta organização não tem um teste em curso.",
+    "validation.trial_reason_blank": "Indique um motivo."
 }

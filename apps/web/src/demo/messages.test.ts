@@ -57,6 +57,7 @@ import {
   waitingLine,
 } from './messages.ts';
 import { STOPPED_STATES } from './sendingStopped.ts';
+import { SENT_TO_MESSAGES } from './messagesTo.ts';
 import { CREDITS_WARNING_STATES } from './creditsWarning.ts';
 import { REFUSAL_STATES } from './messagesRefusals.ts';
 import { BOOK, GROUPS } from './messagesTo.ts';
@@ -314,9 +315,43 @@ describe('Messaging B · Conversations, the rules (sc-31371)', () => {
     ).toBe('Bring a coat.');
     expect(rowsInOrder(sectionsOf(seedOf('followUp'), GROUPS))[0]).toMatchObject({
       title: 'Parking and the dress code',
-      line: 'Follow-up · Reached 20 of 96 so far',
+      line: 'Follow-up · To Guests who… Is coming · Folake Adeyemi · Email and SMS · Reached 20 of 96 so far',
       when: '10:05',
     });
+
+    const followUp = seedOf('followUp').outs[1];
+
+    const underEach = [
+      ['parking', 'To all guests', 142],
+      ['invite', 'To all guests', 142],
+      ['receipts', 'To all guests', 142],
+      ['replyBy', 'To Guests who… Hasn’t replied · Is in group: Family', 6],
+    ] as const;
+
+    for (const [thread, audience, count] of underEach) {
+      const busy = seedOf('followUp');
+      const to = thread === 'replyBy' ? SENT_TO_MESSAGES.replyBy.to : ({ kind: 'all' } as const);
+      const under = (stage: 'countdown' | 'sending') =>
+        rowOf(
+          {
+            ...busy,
+            outs: followUp == null ? [] : [{ ...followUp, thread, to, stage, left: 7, soFar: 2 }],
+          },
+          thread,
+          GROUPS,
+        );
+
+      expect(under('countdown')).toMatchObject({
+        line: 'Follow-up · Sending in 7…',
+        when: followUp?.at,
+      });
+      expect(under('sending').line).toBe(
+        `Follow-up · ${audience} · Folake Adeyemi · Email and SMS · Reached 2 of ${count} so far`,
+      );
+    }
+    expect(rowOf(seedOf('followUp'), 'invite', GROUPS).line).toBe(
+      'To all guests · Folake Adeyemi · Email and SMS · Reached 140 of 142',
+    );
 
     const sent = changed(seedOf('sent'), {
       kind: 'compose',

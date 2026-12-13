@@ -151,11 +151,18 @@ class Prepare(unittest.TestCase):
             _, note = checkout.prepare(self.role, "lead")
         self.assertEqual(note, "no composer")
 
-    def test_the_install_runs_the_script_only_for_a_role_with_a_stack(self):
+    def scripts(self):
+        """The checkout's install script, and a stack table that gives lead a stack."""
         script = self.role / "scripts"
         script.mkdir()
         (script / "php-packages.mjs").write_text("")
-        with mock.patch.object(checkout.subprocess, "Popen") as popen:
+        (script / "dev-env.mjs").write_text("export const STACKS = {\n  lead: {},\n}\n")
+
+    def test_the_install_runs_the_script_only_for_a_role_with_a_stack(self):
+        self.scripts()
+        # The installed sq lives under .git, so the stacks are read from the checkout.
+        with mock.patch.object(checkout.subprocess, "Popen") as popen, \
+                mock.patch("soirely_queue.agents.REPO", self.role / ".git"):
             self.assertIsNone(checkout.install_packages(self.role, "pm"))
             popen.assert_not_called()
             child = popen.return_value
@@ -164,17 +171,22 @@ class Prepare(unittest.TestCase):
             self.assertIsNone(checkout.install_packages(self.role, "lead"))
         popen.assert_called_once()
 
-    def test_an_install_that_cannot_run_or_hangs_is_a_note_not_a_crash(self):
+    def test_a_checkout_with_no_stack_table_installs_nothing_and_does_not_crash(self):
         script = self.role / "scripts"
         script.mkdir()
         (script / "php-packages.mjs").write_text("")
+        with mock.patch.object(checkout.subprocess, "Popen") as popen, \
+                mock.patch("soirely_queue.agents.REPO", self.role / ".git"):
+            self.assertIsNone(checkout.install_packages(self.role, "lead"))
+        popen.assert_not_called()
+
+    def test_an_install_that_cannot_run_or_hangs_is_a_note_not_a_crash(self):
+        self.scripts()
         with mock.patch.object(checkout.subprocess, "Popen", side_effect=FileNotFoundError("node")):
             self.assertIn("could not be installed", checkout.install_packages(self.role, "lead"))
 
     def test_a_hung_install_is_killed_with_everything_it_started(self):
-        script = self.role / "scripts"
-        script.mkdir()
-        (script / "php-packages.mjs").write_text("")
+        self.scripts()
         child = mock.MagicMock(pid=4242)
         child.communicate.side_effect = [subprocess.TimeoutExpired("node", 1), ("", "")]
         with mock.patch.object(checkout.subprocess, "Popen", return_value=child) as popen, \
@@ -185,9 +197,7 @@ class Prepare(unittest.TestCase):
         self.assertIn("did not finish", note)
 
     def test_an_install_nothing_can_stop_is_left_behind_not_waited_on(self):
-        script = self.role / "scripts"
-        script.mkdir()
-        (script / "php-packages.mjs").write_text("")
+        self.scripts()
         child = mock.MagicMock(pid=4242)
         child.communicate.side_effect = subprocess.TimeoutExpired("node", 1)
         with mock.patch.object(checkout.subprocess, "Popen", return_value=child), \
