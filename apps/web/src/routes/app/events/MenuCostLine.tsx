@@ -231,7 +231,10 @@ function CourseTable({
                     <Link
                       className="desk-text bt-named-action"
                       to={menuPath(eventId)}
-                      state={{ costOf: row.dishId }}
+                      state={{
+                        costOf: row.dishId,
+                        variantOf: row.kind === 'variant' ? row.id : undefined,
+                      }}
                     >
                       {t('budgetMenu.setCost')}
                     </Link>
