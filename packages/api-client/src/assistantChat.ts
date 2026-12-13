@@ -1,3 +1,5 @@
+import type { ShownCondition } from './guestMessages.ts';
+
 /** One message of a conversation as the chat takes it back: the person's question, or the assistant's answer as it was written, guest references and all (sc-3984). */
 export interface AssistantMessage {
   role: 'user' | 'assistant';
@@ -144,4 +146,69 @@ export interface AssistantSeatsTable {
   tableId: string;
   stamp: string;
   seats: readonly { guestId: string; seat: number }[];
+}
+
+/** The tool that drafts a message for Messages (sc-3994): nothing is sent, scheduled or saved by it. */
+export const MESSAGE_TOOL = 'propose_message';
+
+/** A drafted message as the server checked it: the composer's audience, counted by the server, and a Subject and Message holding only Insert's tokens. */
+export interface DraftedMessage {
+  conditions: ShownCondition[];
+  count: number;
+  subject: string;
+  message: string;
+}
+
+/** What `propose_message` answers: the draft, or the reason it was left out whole, worded in the request's language. */
+export type MessageProposal =
+  { kind: 'draft'; draft: DraftedMessage } | { kind: 'leftOut'; reason: string };
+
+function shownCondition(raw: unknown): ShownCondition | null {
+  if (typeof raw !== 'object' || raw == null) return null;
+  const { type, groupId, group } = raw as Record<string, unknown>;
+  if (typeof type !== 'string') return null;
+  if (type !== 'inGroup') return { type } as ShownCondition;
+  if (!(groupId == null || typeof groupId === 'string')) return null;
+  const named =
+    typeof group === 'object' &&
+    group != null &&
+    typeof (group as { name?: unknown }).name === 'string'
+      ? {
+          name: (group as { name: string }).name,
+          deleted: (group as { deleted?: unknown }).deleted === true,
+        }
+      : null;
+
+  return { type: 'inGroup', groupId: groupId ?? null, group: named };
+}
+
+/** A `propose_message` result; a shape this client does not know reads as left out, so nothing unchecked reaches New message. */
+export function asMessageProposal(raw: unknown): MessageProposal {
+  const result = typeof raw === 'object' && raw != null ? (raw as Record<string, unknown>) : {};
+  const part = Array.isArray(result.parts) ? (result.parts[0] as unknown) : undefined;
+  const out = Array.isArray(result.leftOut) ? (result.leftOut[0] as unknown) : undefined;
+  const reason =
+    typeof out === 'object' &&
+    out != null &&
+    typeof (out as { reason?: unknown }).reason === 'string'
+      ? (out as { reason: string }).reason
+      : '';
+
+  if (typeof part !== 'object' || part == null) return { kind: 'leftOut', reason };
+  const { conditions, count, subject, message } = part as Record<string, unknown>;
+  const shown = Array.isArray(conditions) ? conditions.map(shownCondition) : null;
+
+  if (
+    shown == null ||
+    shown.some((one) => one == null) ||
+    typeof count !== 'number' ||
+    typeof subject !== 'string' ||
+    typeof message !== 'string'
+  )
+    return { kind: 'leftOut', reason };
+
+  return {
+    kind: 'draft',
+    draft: { conditions: shown as ShownCondition[], count, subject, message },
+  };
 }
