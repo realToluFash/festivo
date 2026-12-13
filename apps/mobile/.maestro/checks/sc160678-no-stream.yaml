@@ -10,6 +10,9 @@ onFlowComplete:
 - tapOn:
     id: assistant.input
 - inputText: 'Who is coming?'
+- assertVisible:
+    id: assistant.input
+    text: 'Who is coming?'
 - takeScreenshot: nostream-typed
 - runScript:
     file: ../batch/helper.js
