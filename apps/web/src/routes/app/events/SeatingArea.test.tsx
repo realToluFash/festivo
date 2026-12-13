@@ -11318,7 +11318,9 @@ describe('Changes not saved, kept on this device (sc-5029)', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Restore' }));
     expect(
-      await screen.findByText('0 changes restored. 1 was not saved: that item changed since.'),
+      await screen.findByText(
+        'Nothing was restored. 1 change was not saved: that item changed since.',
+      ),
     ).toBeDefined();
     expect(furniture(sent)).toHaveLength(1);
     expect(lineUndoOrNull()).toBeNull();

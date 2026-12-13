@@ -3685,7 +3685,9 @@
     "keptRestored_one": "{{count, number}} change restored.",
     "keptRestored_other": "{{count, number}} changes restored.",
     "keptDropped_one": "{{count, number}} was not saved: that item changed since.",
-    "keptDropped_other": "{{count, number}} were not saved: those items changed since."
+    "keptDropped_other": "{{count, number}} were not saved: those items changed since.",
+    "keptNoneRestored_one": "Nothing was restored. {{count, number}} change was not saved: that item changed since.",
+    "keptNoneRestored_other": "Nothing was restored. {{count, number}} changes were not saved: those items changed since."
   },
   "autoSeat": {
     "tableProposed": "{{name}}, seats proposed by Auto-seat",

@@ -3861,7 +3861,10 @@
     "keptRestored_many": "{{count, number}} changes restored.",
     "keptDropped_one": "{{count, number}} was not saved: that item changed since.",
     "keptDropped_other": "{{count, number}} were not saved: those items changed since.",
-    "keptDropped_many": "{{count, number}} were not saved: those items changed since."
+    "keptDropped_many": "{{count, number}} were not saved: those items changed since.",
+    "keptNoneRestored_one": "Nothing was restored. {{count, number}} change was not saved: that item changed since.",
+    "keptNoneRestored_other": "Nothing was restored. {{count, number}} changes were not saved: those items changed since.",
+    "keptNoneRestored_many": "Nothing was restored. {{count, number}} changes were not saved: those items changed since."
   },
   "autoSeat": {
     "tableProposed": "{{name}}, places proposées par le placement par groupes",

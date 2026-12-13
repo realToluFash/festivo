@@ -2061,7 +2061,9 @@ function Plan({
       const words =
         lost === 0
           ? t('seating.keptRestored', { count: saved })
-          : `${t('seating.keptRestored', { count: saved })} ${t('seating.keptDropped', { count: lost })}`;
+          : saved === 0
+            ? t('seating.keptNoneRestored', { count: lost })
+            : `${t('seating.keptRestored', { count: saved })} ${t('seating.keptDropped', { count: lost })}`;
 
       barTakesFocus.current = false;
       pick([...new Set(ids)]);
