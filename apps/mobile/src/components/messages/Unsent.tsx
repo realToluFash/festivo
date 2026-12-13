@@ -59,6 +59,7 @@ export function CountdownLine({
   onCancel,
   onOver,
   cancelRef,
+  cancelOut = false,
 }: {
   eventId: string;
   message: Counting;
@@ -66,6 +67,8 @@ export function CountdownLine({
   /** Its ten seconds are over on the host's clock (sc-134174). */
   onOver?: (() => void) | undefined;
   cancelRef?: RefObject<ViewInstance | null> | undefined;
+  /** A Cancel's answer is still out: "Sending in 5…" is not said meanwhile (sc-166073). */
+  cancelOut?: boolean;
 }) {
   const { t } = useTranslation();
   const reduced = useReducedMotion();
