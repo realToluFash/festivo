@@ -7,8 +7,8 @@ export interface OnRoster {
   station: string | null;
   /** Their first shift's times; the product sorts on sc-3908's full start. */
   shift: string | null;
-  /** sc-3908: their other shifts, read as "+{n} more" after the first. */
-  more?: number;
+  /** sc-3908: their other shifts, each with its weekday, read as "+{n} more" after the first. */
+  more?: readonly string[];
   mobile: string | null;
   status: LinkStatus;
   trail: Trail | null;
@@ -145,8 +145,8 @@ export function rosterOrder(people: readonly OnRoster[]): OnRoster[] {
 export function shiftWithMore(person: Pick<OnRoster, 'shift' | 'more'>): string | null {
   if (person.shift == null) return null;
 
-  return person.more != null && person.more > 0
-    ? `${person.shift} ${RW.more(person.more)}`
+  return person.more != null && person.more.length > 0
+    ? `${person.shift} ${RW.more(person.more.length)}`
     : person.shift;
 }
 
