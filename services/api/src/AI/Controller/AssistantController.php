@@ -35,8 +35,10 @@ use App\AI\SystemPrompt;
 use App\AI\Tool\Tool;
 use App\AI\Tool\ToolRunner;
 use App\AI\Tool\ToolScope;
+use App\Domain\User\Device\DeviceIdentity;
 use App\Entity\User;
 use App\Enum\AssistantContext;
+use App\Enum\ClientKind;
 use App\Enum\ErrorCode;
 use App\Enum\Permission;
 use App\Enum\ToolAccess;
@@ -46,12 +48,14 @@ use App\Http\Access\Policy\InOrganisation;
 use App\Http\Exception\ApiException;
 use App\Http\Input;
 use App\Http\ProblemRenderer;
+use App\Locale\DayAndMonth;
 use Doctrine\ORM\EntityManagerInterface;
 use Psl\Iter;
 use Psl\Json;
 use Psl\Regex;
 use Psl\Type;
 use Psl\Vec;
+use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -93,6 +97,7 @@ final class AssistantController
         private readonly AssistantSwitchInterface $assistantSwitch,
         private readonly AskerConnectionInterface $connection,
         private readonly ProblemRenderer $problemRenderer,
+        private readonly ClockInterface $clock,
     ) {
     }
 
@@ -143,6 +148,7 @@ final class AssistantController
             );
         }
 
+        $this->refuseWithNoDraftLeft($request, $organisationId);
         [$ask, $lookedAt, $references, $readable] = $this->ask($request, $organisationId, $eventId);
         $this->allowWorstCase($ask);
         $prompt = $this->systemPrompt->build($ask);
@@ -410,7 +416,7 @@ final class AssistantController
         return [new Ask(
             context: $context,
             conversation: \array_map(fn (array $message): Turn => $this->turn($message, $names), $body['messages']),
-            tools: Vec\map($this->offered($scope, $context), static fn (Tool $tool): ToolDefinition => new ToolDefinition(
+            tools: Vec\map($this->offered($scope, $context, DeviceIdentity::clientOf($request)), static fn (Tool $tool): ToolDefinition => new ToolDefinition(
                 name: $tool->name(),
                 description: $tool->declaration->description,
                 inputSchema: $tool->inputSchema(),
@@ -425,20 +431,45 @@ final class AssistantController
     }
 
     /**
-     * What the tools list answers for this person and context (sc-77); with no included draft left and too few credits for one, its read tools only, and questions still answer (sc-3989).
+     * What the tools list answers for this person and context (sc-77); with no included draft left and too few credits for one, its read tools only, and questions still answer (sc-3989). Budgets are drafted on the web, so the apps are offered read tools only in Budget (sc-108).
      *
      * @return list<Tool>
      */
-    private function offered(ToolScope $scope, AssistantContext $context): array
+    private function offered(ToolScope $scope, AssistantContext $context, ClientKind $client): array
     {
         $tools = Vec\values($this->toolRunner->available($scope, $context));
         $proposes = static fn (Tool $tool): bool => ToolAccess::Propose === $tool->declaration->access;
 
-        if (!Iter\any($tools, $proposes) || $this->draftMeter->drafting($scope->organisationId)->on) {
+        $budgetOnApp = AssistantContext::Budget === $context && ClientKind::App === $client;
+
+        if (!Iter\any($tools, $proposes) || (!$budgetOnApp && $this->draftMeter->drafting($scope->organisationId)->on)) {
             return $tools;
         }
 
         return Vec\filter($tools, static fn (Tool $tool): bool => !$proposes($tool));
+    }
+
+    /** A context whose every turn is a draft is refused before anything is sent while none can be paid for (sc-31233), worded as the tool call words it (sc-3989). */
+    private function refuseWithNoDraftLeft(Request $request, Uuid $organisationId): void
+    {
+        if (!$this->context($request)->onlyDrafts()) {
+            return;
+        }
+
+        $drafting = $this->draftMeter->drafting($organisationId);
+
+        if ($drafting->on) {
+            return;
+        }
+
+        $backOn = $drafting->backOn();
+
+        throw new ApiException(
+            ErrorCode::DraftingOff,
+            'assistant.drafting_off',
+            members: ['backOn' => $backOn->format('Y-m-d')],
+            parameters: ['{date}' => DayAndMonth::words($backOn, $backOn->getTimezone()->getName(), $request->getLocale(), $this->clock->now())],
+        );
     }
 
     private function context(Request $request): AssistantContext

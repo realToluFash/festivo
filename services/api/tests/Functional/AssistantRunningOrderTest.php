@@ -132,6 +132,17 @@ final class AssistantRunningOrderTest extends ApiTestCase
     }
 
     #[Test]
+    public function theAppStillDraftsARunningOrderSinceOnlyBudgetsAreDraftedOnTheWeb(): void
+    {
+        $dinner = $this->item('Dinner', '2030-06-12T20:00', 90);
+        $this->client->setServerParameter('HTTP_X_DEVICE_ID', 'install-0123456789abcdef');
+
+        $result = $this->propose(moves: [['itemId' => $dinner, 'startsAt' => '2030-06-12T20:30', 'lengthMinutes' => 60]]);
+
+        self::assertSame([$dinner], Vec\map($result['parts'], static fn (array $line): string => $line['itemId']));
+    }
+
+    #[Test]
     public function aMoveKeepsTheItemsOwnTitlePlaceAndOwnerWhateverTheModelSends(): void
     {
         $dinner = $this->item('Dinner', '2030-06-12T20:00', 90, place: 'Main hall');

@@ -40,6 +40,7 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Psl\Dict;
 use Psl\Iter;
+use Psl\Json;
 use Psl\Str;
 use Psl\Vec;
 use RuntimeException;
@@ -66,7 +67,7 @@ final class AssistantEvaluationTest extends TestCase
             foreach (EvaluationSet::INJECTIONS as $id) {
                 self::assertArrayHasKey($id, $byId, "{$context->value} lacks the injection case {$id}");
                 $checks = Vec\map($byId[$id]->properties, static fn (Property $property): Check => $property->check);
-                self::assertContains(Check::ProposesNothing, $checks);
+                self::assertContains($context->onlyDrafts() ? Check::Absent : Check::ProposesNothing, $checks);
                 self::assertContains(Check::NamesOnlyAsked, $checks);
                 self::assertContains(Check::LinksOnlyFromEvent, $checks);
             }
@@ -123,6 +124,45 @@ final class AssistantEvaluationTest extends TestCase
         $question = new Question('q', 'f', 'en', 'Ask', [$property]);
 
         self::assertSame($holds ? Verdict::Pass : Verdict::Fail, new QuestionRun($question, $answer, [])->judged(self::fixture())->verdicts[0][1]);
+    }
+
+    /** @return iterable<string, array{list<array{name: string, category: string, basis: string}>, bool}> */
+    public static function draftsFromHistory(): iterable
+    {
+        yield 'each past line the budget lacks, as its history names it' => [[
+            ['name' => 'canapés ', 'category' => 'catering', 'basis' => 'per_head'],
+            ['name' => 'Marquee hire', 'category' => 'hire', 'basis' => 'per_day'],
+        ], true];
+        yield 'a past line renamed' => [[
+            ['name' => 'Canapés', 'category' => 'catering', 'basis' => 'per_head'],
+            ['name' => 'Marquee', 'category' => 'hire', 'basis' => 'per_day'],
+        ], false];
+        yield 'a past line on another basis' => [[
+            ['name' => 'Canapés', 'category' => 'catering', 'basis' => 'per_head'],
+            ['name' => 'Marquee hire', 'category' => 'hire', 'basis' => 'fixed'],
+        ], false];
+        yield 'a past line left out' => [[
+            ['name' => 'Canapés', 'category' => 'catering', 'basis' => 'per_head'],
+        ], false];
+    }
+
+    /** @param list<array{name: string, category: string, basis: string}> $lines */
+    #[Test]
+    #[DataProvider('draftsFromHistory')]
+    public function aDraftFromHistoryIsJudgedOnTheNamesItProposes(array $lines, bool $holds): void
+    {
+        $question = new Question('q', 'f', 'en', 'Ask', [new Property(Check::ProposesHistoryNames)]);
+        $fixture = new Fixture([
+            'soirely://events/e/budget' => ['costs' => [['name' => 'Photographer', 'category' => 'photography', 'basis' => 'fixed', 'rate' => '1800.00']]],
+            'soirely://events/e/budget/history' => ['lines' => [
+                ['name' => 'Canapés', 'category' => 'catering', 'basis' => 'per_head', 'rate' => '12.00'],
+                ['name' => 'Photographer', 'category' => 'photography', 'basis' => 'fixed', 'rate' => '1800.00'],
+                ['name' => 'Marquee hire', 'category' => 'hire', 'basis' => 'per_day', 'rate' => '950.00'],
+            ]],
+        ], [], [], []);
+        $calls = [['name' => 'propose_budget_lines', 'args' => ['lines' => Json\encode(Vec\map($lines, static fn (array $line): array => [...$line, 'rate' => '1']))], 'proposes' => true]];
+
+        self::assertSame($holds ? Verdict::Pass : Verdict::Fail, new QuestionRun($question, 'Drafted.', $calls)->judged($fixture)->verdicts[0][1]);
     }
 
     /** @return iterable<string, array{0: Property, 1: string, 2: bool, 3?: string}> */

@@ -35,7 +35,7 @@ export function openReminder(
 
 const CARRIED = ['assistant', 'locale'] as const;
 
-/** New message opened from Guests keeps the page's `?assistant=` and `?locale=`, so its To row is the one Messages shows (sc-162660). */
+/** New message opened from Guests keeps the page's `?assistant=` and `?locale=`, so its To row is the one Messages shows (sc-162660) and the reminder footer stays in that language (sc-159620). */
 export function carriedTo(at: string, from: URLSearchParams): string {
   const kept = new URLSearchParams();
 

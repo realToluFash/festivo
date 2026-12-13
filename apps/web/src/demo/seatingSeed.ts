@@ -2693,5 +2693,9 @@ function layoutSeedOf(start: Ui, state: LayoutState): Ui {
       return list({}, { asking: { kind: 'deleteLayout', id: 'lay-lawn' } });
     case 'layReadOnly':
       return { ...start, readOnly: true, people: [YOU, PRIYA] };
+    case 'layHeadEs':
+      return { ...start, lay: { ...start.lay, head: 'es' } };
+    case 'layHeadFr':
+      return { ...start, lay: { ...start.lay, head: 'fr' } };
   }
 }

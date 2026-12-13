@@ -339,9 +339,9 @@ function NoteBox({
         onSend();
       }}
     >
-      <label htmlFor={noteId} className="mg-tell-label">
-        {MW.noteForGuests}
-        <span className="mg-optional">{MW.optional}</span>
+      <label htmlFor={noteId} className="mg-tell-label" lang={words.lang}>
+        {words.noteForGuests}
+        <span className="mg-optional">{words.optional}</span>
       </label>
       <textarea
         id={noteId}

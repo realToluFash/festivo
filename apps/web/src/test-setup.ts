@@ -30,6 +30,7 @@ __setConfig({
   scheme: 'violet',
   supportAddress: 'support@soirely.test',
   paddleClientToken: 'test_token',
+  paddleScriptUrl: null,
 });
 
 await initI18n();

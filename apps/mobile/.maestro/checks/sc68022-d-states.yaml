@@ -5,7 +5,7 @@ appId: host.exp.Exponent
 - extendedWaitUntil: { visible: '(Back to|Voltar a|Volver a|Retour à) Overview', timeout: 30000 }
 - waitForAnimationToEnd: { timeout: 5000 }
 - takeScreenshot: d-direct
-- tapOn: '(Back to|Voltar a|Volver a|Retour à) Overview'
+- tapOn: '{{t:frame.backTo}}'
 - waitForAnimationToEnd: { timeout: 6000 }
 - assertNotVisible: '(Back to|Voltar a|Volver a|Retour à) Overview'
 - takeScreenshot: d-direct-back

@@ -58,6 +58,7 @@ describe('Start from a layout', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Start from a layout' }));
     const radios = within(panel()).getAllByRole('radio');
 
+    expect(screen.queryByRole('tab', { name: 'Seat' })).toBeNull();
     expect(radios).toHaveLength(3);
     expect(
       within(panel()).getByRole('img', { name: 'Room 18 m by 24 m, 12 tables, 104 seats' }),
@@ -73,6 +74,7 @@ describe('Start from a layout', () => {
       ),
     ).toBeTruthy();
     expect(screen.queryByText('No seating plan yet')).toBeNull();
+    expect(screen.getByRole('tab', { name: 'Seat' })).toBeTruthy();
   });
 
   it('says none is saved yet and offers only Close', SLOW, async () => {
@@ -134,5 +136,27 @@ describe('Layouts beside Room settings', () => {
     const ask = await screen.findByRole('alertdialog', {}, WAIT);
 
     expect(within(ask).getByText('Plans made from it are unaffected.')).toBeTruthy();
+  });
+});
+
+describe('the Room heading in Spanish and French (sc-159808)', () => {
+  it('draws the Room heading in French, its links still opening their panels', SLOW, async () => {
+    await seating('layHeadFr');
+    const heading = within(panel()).getByRole('heading', { level: 2, name: 'Salle' });
+    const head = heading.parentElement!;
+
+    expect(head.getAttribute('lang')).toBe('fr');
+    fireEvent.click(within(head).getByRole('button', { name: 'Dispositions' }));
+    expect(
+      await within(panel()).findByRole('button', { name: 'Save as a layout' }, WAIT),
+    ).toBeTruthy();
+  });
+
+  it('says Sala, Configuración de la sala and Distribuciones', SLOW, async () => {
+    await seating('layHeadEs');
+    const head = within(panel()).getByRole('heading', { level: 2, name: 'Sala' }).parentElement!;
+
+    expect(within(head).getByRole('button', { name: 'Configuración de la sala' })).toBeTruthy();
+    expect(within(head).getByRole('button', { name: 'Distribuciones' })).toBeTruthy();
   });
 });

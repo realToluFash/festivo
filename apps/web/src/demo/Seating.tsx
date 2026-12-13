@@ -2237,6 +2237,7 @@ function Seating({
                     set((now) => ({
                       ...now,
                       panel: { kind: 'start' },
+                      tab: 'arrange',
                       start: { name: 'Main hall', width: '', length: '', errors: {} },
                     }))
                   }
