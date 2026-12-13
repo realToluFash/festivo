@@ -335,6 +335,16 @@ describe('the QA .env', () => {
     );
   });
 
+  it('carries the Google secret and test account from the previous .env across a rewrite', () => {
+    const previous =
+      'API_PORT=1\nOAUTH_GOOGLE_WEB_CLIENT_SECRET=s\nGOOGLE_TEST_ACCOUNT_EMAIL=a@b\nGOOGLE_TEST_ACCOUNT_PASSWORD=p=q\n';
+    const out = renderQaEnv('API_PORT=8080\n', { API_PORT: 2 }, 'p', undefined, previous);
+    expect(out).toMatch(/^OAUTH_GOOGLE_WEB_CLIENT_SECRET=s$/m);
+    expect(out).toMatch(/^GOOGLE_TEST_ACCOUNT_EMAIL=a@b$/m);
+    expect(out).toMatch(/^GOOGLE_TEST_ACCOUNT_PASSWORD=p=q$/m);
+    expect(renderQaEnv('API_PORT=8080\n', { API_PORT: 2 })).not.toMatch(/GOOGLE/);
+  });
+
   it('carries every override', () => {
     for (const [key, value] of Object.entries(QA_OVERRIDES)) {
       expect(values[key], key).toBe(String(value));
