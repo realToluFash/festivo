@@ -1,12 +1,6 @@
 import { hostsLine } from '@soirely/domain';
 
-import {
-  type Country,
-  type Guest as Reminded,
-  WHATSAPP_CREDITS,
-  remindersCredits,
-  remindersLine,
-} from './automaticMessages.ts';
+import { invitedGuest, invitedPlan, remindersCredits, remindersLine } from './automaticMessages.ts';
 import { demoWords } from './demoWords.ts';
 import { CLOCKS, type SampleEvent } from './events.ts';
 import { DRAFT, type Guest, notYetInvited, replyByOf, sampleGuests } from './guests.ts';
@@ -214,22 +208,13 @@ export function offerOf(event: SampleEvent, state: MakeLiveState | null): Offer 
     wa.agreed.includes(one.id) &&
     !(wa.category === 'marketing' && one.phone.country === 'US');
   const sentWhatsApp = guests.filter(byWhatsApp);
-  const reminded = guests.flatMap((one, at): Reminded[] =>
-    one.phone == null || !(one.phone.country in WHATSAPP_CREDITS)
-      ? []
-      : [
-          {
-            id: at + 1,
-            answer: 'none',
-            namesOwed: false,
-            mealsOwed: false,
-            greeting: greetingOf(oneGuestOf(one)),
-            phone: {
-              country: one.phone.country as Country,
-              by: byWhatsApp(one) ? 'whatsApp' : 'sms',
-            },
-          },
-        ],
+  const reminded = guests.flatMap((one, at) =>
+    invitedGuest(
+      at,
+      greetingOf(oneGuestOf(one)),
+      one.phone?.country,
+      byWhatsApp(one) ? 'whatsApp' : 'sms',
+    ),
   );
 
   return {
@@ -256,15 +241,7 @@ export function offerOf(event: SampleEvent, state: MakeLiveState | null): Offer 
             0,
           ),
     reminders: remindersCredits(
-      {
-        today: CLOCKS.rest.toISOString().slice(0, 10),
-        pastTen: CLOCKS.rest.getUTCHours() >= 10,
-        eventDay: event.startsAt.slice(0, 10),
-        replyBy: replyByIn(event),
-        picksClose: null,
-        published: true,
-        guests: reminded,
-      },
+      invitedPlan(CLOCKS.rest, event.startsAt.slice(0, 10), replyByIn(event), reminded),
       about,
     ),
   };

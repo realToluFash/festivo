@@ -410,6 +410,45 @@ export function remindersCredits(plan: Plan, about: ReminderAbout, paid = false)
   }, 0);
 }
 
+/** The guests a send invites, as Reminders to answer would then find them: nobody has answered yet. */
+export function invitedPlan(
+  clock: Date,
+  eventDay: string,
+  replyBy: string | null,
+  guests: readonly Guest[],
+): Plan {
+  return {
+    today: clock.toISOString().slice(0, 10),
+    pastTen: clock.getUTCHours() >= 10,
+    eventDay,
+    replyBy,
+    picksClose: null,
+    published: true,
+    guests,
+  };
+}
+
+/** A phone the invitation reaches, as a guest Reminders to answer would text. */
+export function invitedGuest(
+  at: number,
+  greeting: string,
+  country: string | undefined,
+  by: Phone['by'],
+): Guest[] {
+  if (country == null || !(country in WHATSAPP_CREDITS)) return [];
+
+  return [
+    {
+      id: at + 1,
+      answer: 'none',
+      namesOwed: false,
+      mealsOwed: false,
+      greeting,
+      phone: { country: country as Country, by },
+    },
+  ];
+}
+
 export function remindersLine(count: number, on = true): string | null {
   if (!on || count <= 0) return null;
 
