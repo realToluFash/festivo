@@ -452,6 +452,60 @@ final class CreditsWarningTest extends ApiTestCase
     }
 
     #[Test]
+    public function aWarnedSendThatWentByEmailOnlyIsSpentSoTheNextSendIsWarned(): void
+    {
+        $event = $this->live('2026-12-12');
+        [$guest] = $this->guests($event, 1);
+        $this->setCredits(0);
+        $this->checkAt('2026-12-04T09:00:00Z');
+        $id = $this->warnings($event)[0]['id'] ?? self::fail('not warned');
+
+        self::connection()->executeStatement('UPDATE guests SET mobile = NULL WHERE id = ?', [$guest]);
+        self::em()->clear();
+        $this->checkAt('2026-12-04T09:05:00Z');
+        self::assertSame([], $this->warnings($event), 'email only, the send needs no credits');
+        $this->checkAt('2026-12-05T10:30:00Z');
+
+        self::connection()->executeStatement("UPDATE guests SET mobile = '+2348031234501' WHERE id = ?", [$guest]);
+        self::connection()->executeStatement('UPDATE events SET reply_by = :replyBy WHERE id = :id', ['replyBy' => '2026-12-20', 'id' => $event]);
+        self::em()->clear();
+        $this->checkAt('2026-12-11T11:00:00Z');
+
+        $warnings = $this->warnings($event);
+        self::assertCount(1, $warnings, 'the 5 Dec send went by email, so the 13 Dec send is a new one');
+        self::assertNotSame($id, $warnings[0]['id']);
+        self::assertSame('2026-12-13T10:00:00+00:00', $warnings[0]['sendsAt']);
+    }
+
+    #[Test]
+    public function aClearedWarningWhoseEventWasPausedWhenItsTimePassedFollowsItWhenItIsResumed(): void
+    {
+        $event = $this->live('2026-12-12');
+        $this->guests($event, 1);
+        $this->setCredits(0);
+        $this->checkAt('2026-12-04T09:00:00Z');
+        $this->setCredits(100000);
+        $this->checkAt('2026-12-04T09:05:00Z');
+        self::assertSame([], $this->warnings($event));
+
+        $this->as('POST', '/api/events/' . $event . '/pause');
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $this->checkAt('2026-12-04T09:10:00Z');
+        self::connection()->executeStatement('UPDATE events SET reply_by = :replyBy WHERE id = :id', ['replyBy' => '2026-12-14', 'id' => $event]);
+        self::em()->clear();
+        $this->setCredits(0);
+        $this->checkAt('2026-12-06T11:00:00Z');
+
+        $this->as('POST', '/api/events/' . $event . '/resume');
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $this->checkAt('2026-12-06T11:05:00Z');
+
+        self::assertSame([], $this->warnings($event), 'the 5 Dec send never went: it is the 7 Dec send, already warned and cleared');
+        self::assertSame([], $this->emails());
+        self::assertSame(0, $this->bellItems());
+    }
+
+    #[Test]
     public function aSendScheduledWithin48HoursIsCheckedWhenItIsScheduled(): void
     {
         self::mockTime(new DateTimeImmutable('2026-12-04T09:00:00Z'));

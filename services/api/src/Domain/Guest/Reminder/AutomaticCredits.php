@@ -113,7 +113,7 @@ final readonly class AutomaticCredits implements InvitationRemindersInterface
     }
 
     /**
-     * Each scheduled send still to go, with what its texts and WhatsApp messages would take, each counted as `reminders()` and `beforeYouCome()` count them (sc-163882). A send that goes at once is not among them.
+     * Each scheduled send still to go, email only at 0, with what its texts and WhatsApp messages would take, each counted as `reminders()` and `beforeYouCome()` count them (sc-163882). A send that goes at once is not among them.
      *
      * @return list<array{row: string, rules: list<string>, day: string, credits: int}>
      */
@@ -124,8 +124,9 @@ final readonly class AutomaticCredits implements InvitationRemindersInterface
             static fn (array $send): array => ['row' => AnswerReminders::REMINDERS, 'rules' => $send['rules'], 'day' => $send['day'], 'credits' => $send['credits']],
         );
 
-        if ($this->beforeYouComeTexts($event)) {
-            $sends[] = ['row' => BeforeYouComes::ROW, 'rules' => ['day'], 'day' => BeforeYouComes::day($event), 'credits' => $this->beforeYouComeCredits($event, false)];
+        if ($event->sendsBeforeYouCome() && !$this->beforeYouComes->dayWent($event)) {
+            $credits = $this->beforeYouComeTexts($event) ? $this->beforeYouComeCredits($event, false) : 0;
+            $sends[] = ['row' => BeforeYouComes::ROW, 'rules' => ['day'], 'day' => BeforeYouComes::day($event), 'credits' => $credits];
         }
 
         return $sends;

@@ -69,7 +69,9 @@ final readonly class CreditsWarningChecker
                 SELECT organisation_id FROM events
                 WHERE status = :live AND deleted_at IS NULL AND starts_at_utc > :now
                 UNION
-                SELECT organisation_id FROM credits_warnings WHERE cleared_at IS NULL
+                SELECT organisation_id FROM credits_warnings
+                WHERE cleared_at IS NULL OR sends_at > :now
+                    OR (send_missing AND event_id IN (SELECT id FROM events WHERE starts_at_utc > :now AND deleted_at IS NULL))
                 SQL,
             ['live' => EventStatus::Live->value, 'now' => self::utc($this->clock->now())],
         ));
@@ -96,7 +98,7 @@ final readonly class CreditsWarningChecker
         $until = $now->add(new DateInterval(self::AHEAD));
         $free = $this->free($organisationId);
         $standing = $this->standing($organisationId, $now);
-        $sends = Vec\filter($this->sends($organisationId, $now), static fn (array $send): bool => $send['credits'] > 0);
+        $sends = $this->sends($organisationId, $now);
         $matched = self::matching($standing, $sends);
         $kept = [];
         $updates = [];
@@ -106,7 +108,7 @@ final readonly class CreditsWarningChecker
 
         foreach ($sends as $i => $send) {
             $taken += $send['credits'];
-            $short = $free < $taken;
+            $short = $send['credits'] > 0 && $free < $taken;
             $warning = $matched[$i] ?? null;
 
             if (null === $warning) {
@@ -211,7 +213,7 @@ final readonly class CreditsWarningChecker
     }
 
     /**
-     * @param list<Warning>       $standing a send this check cannot see, switched off or paused, has not gone when its time passes, so its warning stays to follow it back
+     * @param list<Warning>       $standing a send this check cannot see, switched off or paused, has not gone (one that costs no credits is seen) when its time passes, so its warning stays to follow it back
      * @param array<int, Warning> $matched
      */
     private function markMissing(array $standing, array $matched, DateTimeImmutable $now): void
