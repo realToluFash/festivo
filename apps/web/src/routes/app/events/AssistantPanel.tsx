@@ -218,7 +218,7 @@ function AssistantButton({
         </span>
         <button type="button" className="ap-button" disabled aria-describedby={lineId}>
           <AssistantMark />
-          {t('assistant.title')}
+          <span className="ap-button-word">{t('assistant.title')}</span>
         </button>
       </span>
     );
@@ -233,7 +233,7 @@ function AssistantButton({
       onClick={() => setOpen(!open)}
     >
       <AssistantMark />
-      {t('assistant.title')}
+      <span className="ap-button-word">{t('assistant.title')}</span>
     </button>
   );
 }
