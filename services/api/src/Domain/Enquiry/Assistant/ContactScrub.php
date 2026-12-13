@@ -51,6 +51,6 @@ final class ContactScrub
         $point = '(?:' . $date . '(?:,?\s+' . self::TIME . ')?|' . self::TIME . ')';
         $span = '(?:' . self::DAY . '(?:[.\/]' . self::MONTH . ')?\s*[\-–]\s*' . $date . '|' . $point . '(?:\s*[\-–]\s*' . $point . ')?)';
 
-        return '(?<![\p{L}\p{N}+(.\-\/])(?<!\d\s)' . $span . '(?![\p{L}\p{N}]|[\s.\-\/]+\d)';
+        return '(?<![\p{L}\p{N}+(.\-\/])\(?(?<!\d\h)' . $span . '(?![\p{L}\p{N}]|[\h.\-\/]+\d)';
     }
 }
