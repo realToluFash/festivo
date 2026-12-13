@@ -46,6 +46,7 @@ import {
   seatInDetails,
 } from '../kit/eventNav.ts';
 import { markDeleted, takeCoverRefused } from '../kit/eventSaved.ts';
+import { reportsShowsCosts } from '../kit/reportsCosts.ts';
 import {
   chosenHref,
   heldOverScreen,
@@ -522,7 +523,7 @@ export function EventScreen({
             tell={(words) => setToast(words == null ? null : { eventId, area, words })}
           />
         </View>
-      ) : area === 'reports' && kind === 'tabletLandscape' && !noBudget ? (
+      ) : reportsShowsCosts(area, kind, event.permissions) ? (
         <View style={styles.stack} testID="events.area.reports">
           <EventStrip event={event} phase={phase ?? event.phase} now={now} />
           <ReportsCosts
@@ -530,6 +531,7 @@ export function EventScreen({
             event={event}
             phase={phase}
             onBudget={() => navigation.setParams({ [EVENT_AREA]: 'budget' })}
+            onEventStale={reload}
           />
         </View>
       ) : (

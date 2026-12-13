@@ -10,7 +10,7 @@ import { createInstance } from 'i18next';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import en from '../i18n/locales/en.json';
-import { costsCard } from './reportsCosts.ts';
+import { costsCard, reportsShowsCosts } from './reportsCosts.ts';
 
 const i18n = createInstance();
 const t = i18n.t.bind(i18n);
@@ -202,5 +202,26 @@ describe('Reports’ What it costs in the app (sc-106)', () => {
       line: 'for the 8 who came',
       value: '£150.00',
     });
+  });
+});
+
+describe('reportsShowsCosts', () => {
+  const reads = ['event.read', 'budget.read'];
+
+  it('shows the costs on Reports, on tablet landscape, to a member who reads Budget', () => {
+    expect(reportsShowsCosts('reports', 'tabletLandscape', reads)).toBe(true);
+  });
+
+  it('keeps the coming panel without budget.read', () => {
+    expect(reportsShowsCosts('reports', 'tabletLandscape', ['event.read'])).toBe(false);
+  });
+
+  it('keeps the coming panel off tablet landscape', () => {
+    expect(reportsShowsCosts('reports', 'tabletPortrait', reads)).toBe(false);
+    expect(reportsShowsCosts('reports', 'phone', reads)).toBe(false);
+  });
+
+  it('draws nothing of it outside Reports', () => {
+    expect(reportsShowsCosts('budget', 'tabletLandscape', reads)).toBe(false);
   });
 });

@@ -2,7 +2,18 @@ import { type AgainstPlan, type AgainstPlanAfter, type EventBudget } from '@soir
 import { categoryUnpriced, minorMoney, quoteUnpriced, wholeMoney } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
+import type { LayoutKind } from '../layout/classify.ts';
 import { figureLine, rangeWords } from './budgetView.ts';
+import type { EventPlace } from './eventNav.ts';
+
+/** Reports draws What it costs only on tablet landscape and only for a member who may read Budget; everyone else keeps the coming panel (sc-106). */
+export function reportsShowsCosts(
+  area: EventPlace,
+  kind: LayoutKind,
+  permissions: readonly string[],
+): boolean {
+  return area === 'reports' && kind === 'tabletLandscape' && permissions.includes('budget.read');
+}
 
 export interface CostPair {
   key: string;
