@@ -60,7 +60,7 @@ export interface SeatProposal {
   acts: (card: HeldSeatCard) => SeatCardActs;
   plan: SeatingPlan | null;
   off: boolean;
-  /** The guests in the pending rows, while their chairs are drawn: the bar's count. */
+  /** The guests in the open rows, pending or refused, while their chairs are drawn: the bar's count. */
   people: number;
   questionsOnly: QuestionsOnlyState | null;
   /** The card a `propose_seats` call lands as, or null for any other call. */
@@ -234,9 +234,7 @@ export function useSeatProposal({
 
   const people =
     on && card != null && !card.ended && plan?.proposal == null
-      ? pendingSeatRows(card, plan)
-          .filter((row) => row.at === 'pending')
-          .reduce((sum, row) => sum + row.people, 0)
+      ? pendingSeatRows(card, plan).reduce((sum, row) => sum + row.people, 0)
       : 0;
 
   return {

@@ -4,10 +4,15 @@ import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Svg, { Circle, Path, Rect, Text as SvgText } from 'react-native-svg';
 
+import { useTranslation } from 'react-i18next';
+
+import { dateLocale } from '../../i18n/index.ts';
 import { hexOf, mixed, rgbOf } from '../../kit/scrim.ts';
+import { proposedLine } from '../../kit/seatingProposed.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Glyph, type GlyphName } from '../Glyph.tsx';
 import { Text } from '../Text.tsx';
+import { useProposedSeats } from './proposedSeats.ts';
 
 /** A chair's state as a shape, beside its words. */
 export const CHAIR_SIDE = tokens.sizePill;
@@ -284,7 +289,25 @@ export function CountBadge({ n }: { n: number }) {
   );
 }
 
+/** A table's dashed seats in words, under its name on a Tables card and a List row (sc-147449). Seating's label says them its own way. */
+export function ProposedLine({ placeId }: { placeId: string }) {
+  const { t } = useTranslation();
+  const line = proposedLine(t, dateLocale(), useProposedSeats(), placeId);
+  if (line == null) return null;
+
+  return (
+    <View style={styles.proposedLine} testID={`seating.proposed.${placeId}`}>
+      <ChairMark state="proposed" side={16} />
+      <Text size={13} weight="semibold" accessible={false} style={styles.proposedWords}>
+        {line}
+      </Text>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  proposedLine: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  proposedWords: { flex: 1 },
   tile: {
     width: TILE_SIDE,
     height: TILE_SIDE,

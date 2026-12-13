@@ -50,8 +50,8 @@ import {
 import { BAR_HEIGHT, BAR_WIDTH, type ShapeLabel, roomWords } from '../../kit/seatingRoomWords.ts';
 import {
   type ProposedSeats,
-  proposedAt,
-  proposedAtPlace,
+  proposedChairWord,
+  proposedPlaceSaid,
   proposedSeatsAt,
 } from '../../kit/seatingProposed.ts';
 import { placeName } from '../../kit/seatingWords.ts';
@@ -320,16 +320,9 @@ function chairWords(
     row.item.kind === 'seat' ? row.item.one.unusable : row.item.one.unusableSeats.includes(seat);
   const { state, guest } = chairStateOf(plan, row.id, seat, unusable);
   const name = guest?.fullName ?? '';
-  const proposal = state === 'empty' ? proposedAt(proposed, row.id, seat) : null;
+  const proposal = proposedChairWord(t, proposed, row.id, seat, state);
   if (proposal != null)
-    return {
-      said: t('seating.seatSaid', {
-        seat,
-        state: t('seatAssist.proposedChair', { name: proposal }),
-      }),
-      drawn: '?',
-      dark: false,
-    };
+    return { said: t('seating.seatSaid', { seat, state: proposal }), drawn: '?', dark: false };
   const word =
     state === 'taken'
       ? name
@@ -750,11 +743,10 @@ export function SeatingRoomSurface({
       </View>
       {rows.map((row) => {
         const at = itemTarget(row.item, v);
-        const count = detail === 'near' ? 0 : proposedAtPlace(proposed, row.id).length;
         const name =
-          count === 0
+          detail === 'near'
             ? placeName(t, row)
-            : t('seatAssist.tableProposedCount', { name: placeName(t, row), count });
+            : proposedPlaceSaid(t, proposed, row.id, placeName(t, row));
 
         return (
           <Pressable

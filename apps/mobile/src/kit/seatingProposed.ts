@@ -1,5 +1,11 @@
 import type { SeatingPlan } from '@soirely/api-client';
-import { type SeatCard, guestFirstName, pendingSeatRows } from '@soirely/domain';
+import {
+  type ChairState,
+  type SeatCard,
+  guestFirstName,
+  listFormat,
+  pendingSeatRows,
+} from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
 /** The assistant's proposed chairs, by place and seat, each with the name it reads (sc-147449). */
@@ -16,7 +22,7 @@ export function proposedSeatsOf(
   plan: SeatingPlan | null,
 ): ProposedSeats {
   if (plan == null || plan.proposal != null) return NO_PROPOSED;
-  const rows = pendingSeatRows(card, plan).filter((row) => row.at === 'pending');
+  const rows = pendingSeatRows(card, plan);
   if (rows.length === 0) return NO_PROPOSED;
   const byId = new Map(plan.guests.map((guest) => [guest.id, guest]));
   const seats = new Map<string, string>();
@@ -57,4 +63,44 @@ export function proposedAtPlace(seats: ProposedSeats, placeId: string): string[]
 
 export function proposedSeatsAt(seats: ProposedSeats, placeId: string): number[] {
   return proposedOf(seats, placeId).map((one) => one.seat);
+}
+
+/** A table's proposed chairs in words, under its name on a Tables card and a List row: "Proposed: Sophie, Marc". */
+export function proposedLine(
+  t: TFunction,
+  locale: string,
+  seats: ProposedSeats,
+  placeId: string,
+): string | null {
+  const names = proposedAtPlace(seats, placeId);
+  if (names.length === 0) return null;
+
+  return t('seatAssist.proposedChair', {
+    name: listFormat(locale, { type: 'unit', style: 'short' }).format(names),
+  });
+}
+
+/** A free chair the assistant proposed reads "Proposed: {first name}"; any other chair reads as it is (null). */
+export function proposedChairWord(
+  t: TFunction,
+  seats: ProposedSeats,
+  placeId: string,
+  seat: number,
+  state: ChairState,
+): string | null {
+  const name = state === 'empty' ? proposedAt(seats, placeId, seat) : null;
+
+  return name == null ? null : t('seatAssist.proposedChair', { name });
+}
+
+/** A place's name as it is heard while chairs are proposed at it: "Table 4, 2 proposed". It is seen plain. */
+export function proposedPlaceSaid(
+  t: TFunction,
+  seats: ProposedSeats,
+  placeId: string,
+  name: string,
+): string {
+  const count = proposedAtPlace(seats, placeId).length;
+
+  return count === 0 ? name : t('seatAssist.tableProposedCount', { name, count });
 }

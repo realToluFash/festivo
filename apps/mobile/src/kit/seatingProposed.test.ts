@@ -1,5 +1,5 @@
 import type { SeatingGuest, SeatingPlan } from '@soirely/api-client';
-import { type SeatCard, seatCardOf } from '@soirely/domain';
+import { type SeatCard, seatCardOf, withSeatRows } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 import { describe, expect, it } from 'vitest';
 
@@ -7,12 +7,15 @@ import {
   NO_PROPOSED,
   proposedAt,
   proposedAtPlace,
+  proposedChairWord,
+  proposedLine,
+  proposedPlaceSaid,
   proposedSeatsAt,
   proposedSeatsOf,
 } from './seatingProposed.ts';
 
 const t = ((key: string, values?: Record<string, unknown>) =>
-  `${key}:${String(values?.host ?? '')}`) as unknown as TFunction;
+  `${key}:${String(values?.host ?? values?.name ?? '')}${values?.count == null ? '' : `:${String(values.count)}`}`) as unknown as TFunction;
 
 function guest(id: string, name: string | null, over: Partial<SeatingGuest> = {}): SeatingGuest {
   return {
@@ -96,5 +99,36 @@ describe('the assistant’s proposed chairs in Seating (sc-147449)', () => {
     expect(proposedSeatsOf(t, { ...card(), ended: true }, plan())).toBe(NO_PROPOSED);
     expect(proposedSeatsOf(t, null, plan())).toBe(NO_PROPOSED);
     expect(proposedSeatsOf(t, card(), null)).toBe(NO_PROPOSED);
+  });
+
+  it('still draws a row the server refused as changed, which stays on the card with its Discard', () => {
+    const refused = withSeatRows(card(), (row) =>
+      row.tableId === 't8' ? { ...row, at: 'stale', refused: true } : { ...row, at: 'accepted' },
+    );
+    const seats = proposedSeatsOf(t, refused, plan());
+
+    expect(proposedSeatsAt(seats, 't8')).toEqual([5, 6]);
+    expect(proposedSeatsAt(seats, 't4')).toEqual([]);
+  });
+
+  it('writes a table’s proposed chairs as one line under its name, and none without', () => {
+    const seats = proposedSeatsOf(t, card(), plan());
+
+    expect(proposedLine(t, 'en', seats, 't8')).toBe(
+      'seatAssist.proposedChair:Amaka, guestList.guestOf:Amaka Eze',
+    );
+    expect(proposedLine(t, 'en', seats, 't1')).toBeNull();
+  });
+
+  it('names a proposed chair and counts a table’s proposed chairs in what is heard', () => {
+    const seats = proposedSeatsOf(t, card(), plan());
+
+    expect(proposedChairWord(t, seats, 't4', 1, 'empty')).toBe('seatAssist.proposedChair:Inês');
+    expect(proposedChairWord(t, seats, 't4', 1, 'taken')).toBeNull();
+    expect(proposedChairWord(t, seats, 't4', 2, 'empty')).toBeNull();
+    expect(proposedPlaceSaid(t, seats, 't8', 'Table 8')).toBe(
+      'seatAssist.tableProposedCount:Table 8:2',
+    );
+    expect(proposedPlaceSaid(t, seats, 't1', 'Table 1')).toBe('Table 1');
   });
 });

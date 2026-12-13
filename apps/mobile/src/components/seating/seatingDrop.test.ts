@@ -193,6 +193,7 @@ vi.mock('./SeatingMarks.tsx', () => ({
   ChairMark: nothing,
   CountBadge: nothing,
   GlyphTile: nothing,
+  ProposedLine: nothing,
   SeatIcon: nothing,
   ShapeTile: nothing,
 }));

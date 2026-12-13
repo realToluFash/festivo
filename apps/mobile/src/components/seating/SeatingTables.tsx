@@ -29,7 +29,7 @@ import { proposedAt, proposedSeatsAt } from '../../kit/seatingProposed.ts';
 import { placeName, sectionWords } from '../../kit/seatingWords.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Text } from '../Text.tsx';
-import { SECTION_INK, presenceInk } from './SeatingMarks.tsx';
+import { ProposedLine, SECTION_INK, presenceInk } from './SeatingMarks.tsx';
 import { hidden, placeShape } from './SeatingShapes.tsx';
 import { useProposedSeats } from './proposedSeats.ts';
 import type { ShapeLabel } from '../../kit/seatingRoomWords.ts';
@@ -229,6 +229,7 @@ function TableCard({
             {sectionWords(t, plan, row)}
           </Text>
         </View>
+        <ProposedLine placeId={row.id} />
         <View
           style={styles.drawing}
           {...hidden}
