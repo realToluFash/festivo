@@ -16,6 +16,7 @@ use App\Entity\Invoice;
 use App\Entity\Organisation;
 use App\Entity\Subscription;
 use App\Entity\SubscriptionChange;
+use App\Entity\User;
 use App\Enum\Actor;
 use App\Enum\ErrorCode;
 use App\Enum\SubscriptionSource;
@@ -29,6 +30,7 @@ use DateInterval;
 use Doctrine\ORM\EntityManagerInterface;
 use Psl\Math;
 use Psl\Vec;
+use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Uid\Uuid;
@@ -50,6 +52,7 @@ final readonly class SupportBillingController
         private CreditLineReader $creditLineReader,
         private WaitingForCredits $waitingForCredits,
         private ProviderDashboardInterface $providerDashboard,
+        private Security $security,
     ) {
     }
 
@@ -59,7 +62,12 @@ final readonly class SupportBillingController
     {
         $organisation = $this->organisationOf($organisationId);
 
-        return new JsonResponse(['organisation' => ['id' => $organisation->getId()->toRfc4122(), 'name' => $organisation->getName()]]);
+        $staff = $this->security->getUser();
+
+        return new JsonResponse([
+            'organisation' => ['id' => $organisation->getId()->toRfc4122(), 'name' => $organisation->getName()],
+            'staff' => $staff instanceof User ? $staff->getName() : '',
+        ]);
     }
 
     #[Route(self::PATH . '/subscription', name: 'support_billing_subscription', methods: ['GET'])]

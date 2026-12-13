@@ -382,9 +382,10 @@ import {
 } from './planAndBilling.ts';
 import {
   type SupportBillingAccount,
+  type SupportBillingOrganisation,
   type SupportCredits,
   type SupportHeld,
-  type SupportInvoice,
+  type SupportInvoices,
   type SupportPaymentRail,
   type SupportSubscription,
   type SupportUsage,
@@ -2732,7 +2733,7 @@ export class ApiClient {
   }
 
   /** Support's Billing page (sc-3952): the organisation it is about. Staff with the billing permission only; anybody else is answered 404, and an id naming no organisation a 404 with `organisation: 'unknown'`. */
-  async supportBillingOrganisation(organisationId: string): Promise<{ id: string; name: string }> {
+  async supportBillingOrganisation(organisationId: string): Promise<SupportBillingOrganisation> {
     return asSupportOrganisation(
       await this.get<unknown>(this.supportBillingPath(organisationId, '')),
     );
@@ -2756,7 +2757,7 @@ export class ApiClient {
     );
   }
 
-  async supportInvoices(organisationId: string): Promise<SupportInvoice[]> {
+  async supportInvoices(organisationId: string): Promise<SupportInvoices> {
     return asSupportInvoices(
       await this.get<unknown>(this.supportBillingPath(organisationId, '/invoices')),
     );

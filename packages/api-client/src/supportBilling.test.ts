@@ -22,7 +22,10 @@ const cards = JSON.parse(
 
 describe('support billing (sc-3952)', () => {
   it('reads the organisation, the subscription and its history', () => {
-    expect(asSupportOrganisation(cards.organisation).name).toBe('Ìrè Events');
+    expect(asSupportOrganisation(cards.organisation)).toMatchObject({
+      organisation: { name: 'Ìrè Events' },
+      staff: 'Ana Lima',
+    });
     const subscription = asSupportSubscription(cards.subscription);
     expect([subscription.plan, subscription.source, subscription.plansVersion.name]).toEqual([
       'enterprise',
@@ -39,7 +42,7 @@ describe('support billing (sc-3952)', () => {
   it('reads the account, the rail and the invoices', () => {
     expect(asSupportBillingAccount(cards.account).organisations).toHaveLength(1);
     expect(asSupportPaymentRail(cards.rail).paddleUrl).toMatch(/sub_01jd8w5t/);
-    expect(asSupportInvoices(cards.invoices)[0]).toMatchObject({
+    expect(asSupportInvoices(cards.invoices).invoices[0]).toMatchObject({
       number: '2026-10-0291',
       total: { amount: 24900, currency: 'USD' },
       status: 'paid',

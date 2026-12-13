@@ -134,12 +134,22 @@ const INVOICE_STATUSES: readonly InvoiceStatus[] = ['due', 'failed', 'paid', 're
 const METERS: readonly MeterKind[] = ['email', 'sms', 'whatsapp', 'ai_request', 'storage_bytes'];
 const CHANNELS: readonly HeldChannel[] = ['sms', 'whatsapp'];
 
-export function asSupportOrganisation(raw: unknown): { id: string; name: string } {
-  const organisation = record(record(raw).organisation);
+/** The page's first read: the organisation it is about, and the staff member reading it for the header. */
+export interface SupportBillingOrganisation {
+  organisation: { id: string; name: string };
+  staff: string;
+}
+
+export function asSupportOrganisation(raw: unknown): SupportBillingOrganisation {
+  const body = record(raw);
+  const organisation = record(body.organisation);
   const id = text(organisation.id);
   if (id == null) throw shapeError('organisation');
 
-  return { id, name: text(organisation.name) ?? '' };
+  return {
+    organisation: { id, name: text(organisation.name) ?? '' },
+    staff: text(body.staff) ?? '',
+  };
 }
 
 export function asSupportSubscription(raw: unknown): SupportSubscription {
@@ -215,11 +225,18 @@ export function asSupportPaymentRail(raw: unknown): SupportPaymentRail {
   };
 }
 
-export function asSupportInvoices(raw: unknown): SupportInvoice[] {
-  const body = record(raw);
-  if (!Array.isArray(body.invoices)) throw shapeError('invoices');
+/** Every invoice, newest first, with the zone its dates are read in. */
+export interface SupportInvoices {
+  timeZone: string;
+  invoices: SupportInvoice[];
+}
 
-  return list(body.invoices).flatMap((invoice): SupportInvoice[] => {
+export function asSupportInvoices(raw: unknown): SupportInvoices {
+  const body = record(raw);
+  const timeZone = text(body.timeZone);
+  if (!Array.isArray(body.invoices) || timeZone == null) throw shapeError('invoices');
+
+  const invoices = list(body.invoices).flatMap((invoice): SupportInvoice[] => {
     const id = text(invoice.id);
     const total = record(invoice.total);
     const amount = count(total.amount);
@@ -236,6 +253,8 @@ export function asSupportInvoices(raw: unknown): SupportInvoice[] {
       },
     ];
   });
+
+  return { timeZone, invoices };
 }
 
 function periodOf(raw: unknown): { start: string; end: string } | null {

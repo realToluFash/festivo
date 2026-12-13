@@ -77,7 +77,7 @@ final class SupportBillingTest extends ApiTestCase
         $audited = $this->audited();
         $this->signIn($this->staff);
 
-        self::assertSame(['organisation' => ['id' => $this->organisationId(), 'name' => 'Ìrè Events']], $this->read(''));
+        self::assertSame(['organisation' => ['id' => $this->organisationId(), 'name' => 'Ìrè Events'], 'staff' => 'Ana Lima'], $this->read(''));
 
         $card = $this->read('/subscription');
         self::assertSame('enterprise', $card['plan']);

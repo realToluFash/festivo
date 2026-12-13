@@ -1,11 +1,18 @@
 {
     "organisation": {
-        "organisation": { "id": "019a0f3e-7c2b-7d41-9a55-2f8e6b1c4d70", "name": "Ìrè Events" }
+        "organisation": {
+            "id": "019a0f3e-7c2b-7d41-9a55-2f8e6b1c4d70",
+            "name": "Ìrè Events"
+        },
+        "staff": "Ana Lima"
     },
     "subscription": {
         "plan": "enterprise",
         "status": "active",
-        "plansVersion": { "name": "2026-10-19", "effectiveFrom": "2026-10-19T00:00:00+00:00" },
+        "plansVersion": {
+            "name": "2026-10-19",
+            "effectiveFrom": "2026-10-19T00:00:00+00:00"
+        },
         "interval": "month",
         "periodStart": "2026-11-14T00:00:00+00:00",
         "periodEnd": "2026-12-14T00:00:00+00:00",
@@ -28,7 +35,12 @@
     "account": {
         "currency": "USD",
         "contactEmail": "finance@ire.events",
-        "organisations": [{ "id": "019a0f3e-7c2b-7d41-9a55-2f8e6b1c4d70", "name": "Ìrè Events" }]
+        "organisations": [
+            {
+                "id": "019a0f3e-7c2b-7d41-9a55-2f8e6b1c4d70",
+                "name": "Ìrè Events"
+            }
+        ]
     },
     "rail": {
         "source": "paddle",
@@ -43,15 +55,24 @@
                 "id": "019a4c2e-1d3f-7a80-b6c4-8e2f0a9d7b31",
                 "number": "2026-10-0291",
                 "issuedAt": "2026-10-14T00:00:00+00:00",
-                "total": { "amount": 24900, "currency": "USD" },
+                "total": {
+                    "amount": 24900,
+                    "currency": "USD"
+                },
                 "status": "paid"
             }
         ]
     },
     "usage": {
         "timeZone": "Africa/Lagos",
-        "current": { "start": "2026-11-14T00:00:00+00:00", "end": "2026-12-14T00:00:00+00:00" },
-        "last": { "start": "2026-10-14T00:00:00+00:00", "end": "2026-11-14T00:00:00+00:00" },
+        "current": {
+            "start": "2026-11-14T00:00:00+00:00",
+            "end": "2026-12-14T00:00:00+00:00"
+        },
+        "last": {
+            "start": "2026-10-14T00:00:00+00:00",
+            "end": "2026-11-14T00:00:00+00:00"
+        },
         "kinds": [
             {
                 "kind": "storage_bytes",

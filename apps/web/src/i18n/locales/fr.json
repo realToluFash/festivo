@@ -10177,6 +10177,145 @@
       "cancelled": "Un problème est survenu dans Soirely et le contrat n’a pas été enregistré. Paddle avait déjà envoyé la facture à l’organisation {{organisation}} : cette facture a donc été annulée et rien n’est dû à ce titre. Prévenez l’organisation avant d’enregistrer à nouveau.",
       "refused": "Paddle a refusé la facture : {{reason}}. Rien n’a été enregistré.",
       "saved": "{{organisation}} est sur Enterprise à partir du {{date}}. Paddle a bien la facture."
+    },
+    "billing": {
+      "title": "Billing",
+      "notFound": "Organisation not found",
+      "failedLine": "This page did not load.",
+      "sections": {
+        "subscription": "Subscription",
+        "account": "Billing account",
+        "rail": "Payment rail",
+        "invoices": "Payments and invoices",
+        "usage": "Usage",
+        "credits": "Credits",
+        "held": "Held messages",
+        "overrides": "Overrides"
+      },
+      "didNotLoad": {
+        "subscription": "Subscription did not load.",
+        "account": "Billing account did not load.",
+        "rail": "Payment rail did not load.",
+        "invoices": "Payments and invoices did not load.",
+        "usage": "Usage did not load.",
+        "credits": "Credits did not load.",
+        "held": "Held messages did not load."
+      },
+      "loading": {
+        "subscription": "Loading subscription…",
+        "account": "Loading billing account…",
+        "rail": "Loading payment rail…",
+        "invoices": "Loading payments and invoices…",
+        "usage": "Loading usage…",
+        "credits": "Loading credits…",
+        "held": "Loading held messages…"
+      },
+      "none": {
+        "history": "No changes yet.",
+        "rail": "No payment provider. This subscription is manual.",
+        "invoices": "No invoices yet.",
+        "usage": "Nothing used this period or last.",
+        "credits": "No credit entries yet.",
+        "held": "No messages held.",
+        "overrides": "None"
+      },
+      "facts": {
+        "plan": "Plan",
+        "status": "Status",
+        "plansVersion": "Plans version",
+        "plansVersionLine": "{{name}}, in force from {{date}}",
+        "interval": "Billing interval",
+        "period": "Current period",
+        "periodLine": "{{start}} to {{end}}",
+        "periodOpen": "From {{start}}, no end date",
+        "source": "Source",
+        "history": "History"
+      },
+      "status": {
+        "active": "Active",
+        "past_due": "Past due",
+        "read_only": "Read-only",
+        "cancelled": "Cancelled"
+      },
+      "source": {
+        "paddle": "Paddle",
+        "stripe": "Stripe",
+        "apple": "App Store",
+        "google": "Google Play",
+        "invoice": "Invoice, issued by Paddle",
+        "manual": "Manual"
+      },
+      "interval": {
+        "month": "Monthly",
+        "year": "Yearly",
+        "none": "None"
+      },
+      "change": {
+        "plan": "Plan",
+        "period_end": "Period ends",
+        "period_start": "Period starts",
+        "status": "Status",
+        "catalogue_version": "Plans version",
+        "billing_interval": "Billing interval",
+        "scheduled_plan": "Plan from the next period",
+        "billing_account": "Billing account"
+      },
+      "changeNone": "None",
+      "changeTo": "to",
+      "agentLine": "By {{name}} · Reason: {{reason}}",
+      "account": {
+        "currency": "Currency",
+        "currencyLine": "{{name}} ({{code}})",
+        "contact": "Billing contact",
+        "organisations": "Organisations on it",
+        "thisOne": "This organisation",
+        "otherBilling": "{{name}}, Billing"
+      },
+      "rail": {
+        "provider": "Provider",
+        "manual": "None, the subscription is manual",
+        "customer": "Paddle customer",
+        "subscription": "Subscription reference",
+        "open": "Open in Paddle",
+        "newTab": "opens in a new tab"
+      },
+      "invoice": {
+        "paid": "Paid",
+        "due": "Due",
+        "failed": "Payment failed",
+        "refunded": "Refunded",
+        "download": "Download",
+        "downloadName": "Download invoice {{number}}"
+      },
+      "usage": {
+        "meter": "Meter",
+        "now": "This period, from {{date}}",
+        "last": "Last period, {{start}} to {{end}}",
+        "of": "{{used}} of {{limit}}",
+        "notMeasured": "Not measured",
+        "storageLine": "Storage is the last measurement taken in each period.",
+        "noLimitLine": "SMS and WhatsApp have no plan limit: each is paid in credits.",
+        "kinds": {
+          "email": "Emails",
+          "sms": "SMS parts",
+          "whatsapp": "WhatsApp messages",
+          "ai_request": "Assistant drafts",
+          "storage_bytes": "Storage"
+        }
+      },
+      "credits": {
+        "balance": "Balance",
+        "count_one": "{{count, number}} credit",
+        "count_other": "{{count, number}} credits"
+      },
+      "held": {
+        "channel": {
+          "sms": "SMS",
+          "whatsapp": "WhatsApp"
+        },
+        "count_one": "{{count, number}} message",
+        "count_other": "{{count, number}} messages"
+      }
     }
   },
   "cueLinks": {
