@@ -12,5 +12,5 @@ appId: host.exp.Exponent
     id: 'messages.send'
 - waitForAnimationToEnd
 - assertVisible:
-    id: 'messages.sendRefused'
+    id: 'messages.soirelyStop.refused'
 - takeScreenshot: messages-${LAYOUT}-refused-demo
