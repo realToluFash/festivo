@@ -114,8 +114,10 @@ final readonly class ScriptedAssistant implements AssistantInterface
         return [$words[0], $words[1] ?? null];
     }
 
-    private function toolCall(Ask $ask, ?string $name): Answer
+    /** `!tool name {"arg": …}` calls that tool with those arguments, so a scripted turn can propose (sc-108). */
+    private function toolCall(Ask $ask, ?string $argument): Answer
     {
+        [$name, $json] = null === $argument ? [null, null] : [...Str\split($argument, ' ', 2), null];
         $tool = null;
 
         foreach ($ask->tools as $offered) {
@@ -134,7 +136,10 @@ final readonly class ScriptedAssistant implements AssistantInterface
 
         return Answer::call(new ToolCall(
             name: $tool->name,
-            args: [],
+            args: [
+                ...null !== $ask->eventId && isset($tool->inputSchema['properties']['eventId']) ? ['eventId' => $ask->eventId->toRfc4122()] : [],
+                ...null === $json ? [] : Type\dict(Type\string(), Type\mixed())->coerce(Json\decode($json)),
+            ],
             callId: 'scripted_call_1',
         ));
     }
