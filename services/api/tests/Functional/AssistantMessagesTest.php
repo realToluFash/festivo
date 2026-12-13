@@ -199,6 +199,20 @@ final class AssistantMessagesTest extends ApiTestCase
     }
 
     #[Test]
+    public function aProposeCallAfterTheEventClosedIsRefusedWithNothingCharged(): void
+    {
+        $this->chat($this->owner, '!tool propose_message');
+        $drafts = $this->draftsLeft();
+        $this->setEvent("status = 'draft'");
+
+        $this->callTool($this->owner, ['eventId' => $this->eventId, 'message' => 'Hello']);
+
+        self::assertSame(400, $this->statusCode(), Json\encode($this->last()));
+        $this->setEvent("status = 'live'");
+        self::assertSame($drafts, $this->draftsLeft());
+    }
+
+    #[Test]
     public function theChipsTurnReadsOnlyTheEventAndRecordsNoGuestsNameNorNeedCode(): void
     {
         $this->invited($this->guest('Ada Obi'));

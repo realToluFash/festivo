@@ -18,14 +18,12 @@ use App\Entity\Event;
 use App\Entity\GuestMessage;
 use App\Enum\AssistantContext;
 use App\Enum\ErrorCode;
-use App\Enum\EventPhase;
 use App\Enum\GuestConditionType;
 use App\Enum\Permission;
 use App\Enum\ProposalField;
 use App\Enum\ToolAccess;
 use App\Http\Exception\ApiException;
 use App\Locale\VisibleText;
-use DateInterval;
 use Psl\Iter;
 use Psl\Regex;
 use Psl\Str;
@@ -65,7 +63,7 @@ final readonly class MessageProposer
             return false;
         }
 
-        return $this->writable($event);
+        return null === EventGate::hostMessagesClosed($event, $this->clock->now());
     }
 
     /** @param list<mixed> $conditions */
@@ -127,17 +125,6 @@ final readonly class MessageProposer
             'subject' => $subject,
             'message' => $body,
         ]]);
-    }
-
-    private function writable(Event $event): bool
-    {
-        $now = $this->clock->now();
-
-        return match (EventPhase::of($event->getStatus(), $event->getStartsAt(), $event->getEndsAt(), $now)) {
-            EventPhase::Draft => false,
-            EventPhase::Finished => $now < ($event->getEndedAt() ?? $event->getEndsAt())->add(new DateInterval(EventGate::HOST_MESSAGES_AFTER_END)),
-            default => true,
-        };
     }
 
     /**

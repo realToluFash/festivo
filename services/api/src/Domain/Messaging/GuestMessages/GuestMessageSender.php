@@ -811,7 +811,7 @@ final readonly class GuestMessageSender
         return Vec\values(Vec\filter($guestIds, Uuid::isValid(...)));
     }
 
-    /** A Draft can't send yet, and a finished event only for 30 days after it ended; a paused one can, so the host can say why. An invitation goes only while the event's phase allows invite (sc-3788). */
+    /** An invitation goes only while the event's phase allows invite (sc-3788). */
     private function assertCanSend(Event $event, GuestMessageKind $kind = GuestMessageKind::Message): void
     {
         if (GuestMessageKind::Invitation === $kind) {
@@ -819,15 +819,10 @@ final readonly class GuestMessageSender
         }
 
         $now = $this->clock->now();
-        $phase = EventPhase::of($event->getStatus(), $event->getStartsAt(), $event->getEndsAt(), $now);
-        $key = match (true) {
-            EventPhase::Draft === $phase => 'guest_message.event_draft',
-            EventPhase::Finished === $phase && $now >= ($event->getEndedAt() ?? $event->getEndsAt())->add(new DateInterval(EventGate::HOST_MESSAGES_AFTER_END)) => 'guest_message.event_ended',
-            default => null,
-        };
+        $key = EventGate::hostMessagesClosed($event, $now);
 
         if (null !== $key) {
-            throw new ApiException(ErrorCode::EventStateInvalid, $this->translator->trans($key), members: ['phase' => $phase->value]);
+            throw new ApiException(ErrorCode::EventStateInvalid, $this->translator->trans($key), members: ['phase' => EventPhase::of($event->getStatus(), $event->getStartsAt(), $event->getEndsAt(), $now)->value]);
         }
     }
 
