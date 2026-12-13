@@ -456,6 +456,25 @@ class MergedPullRequests(unittest.TestCase):
         self.run_at(NOW)
         self.assertEqual(self.asked, [])
 
+    def test_a_search_cut_short_keeps_the_searches_it_finished(self):
+        for id_ in (1, 2, 3):
+            self.story(id_)
+
+        def search(story_id):
+            self.asked.append(story_id)
+            if story_id == 3:
+                raise github.OutOfTime("out of time in gh api graphql")
+            return [self.merged(30 + story_id, story_id)] if story_id == 1 else []
+        with mock.patch.object(github, "merged_for_story", side_effect=search), \
+                self.assertRaises(github.OutOfTime):
+            sync.merged_prs(self.db, NOW)
+        self.assertEqual(sorted(store.get_meta(self.db, "merged_prs")), ["1", "2"])
+        self.assertEqual(sorted(pr["number"] for pr in store.prs(self.db)), [31])
+        store.put_prs(self.db, [])
+        self.asked.clear()
+        self.run_at(NOW + 60)
+        self.assertEqual(self.asked, [3])
+
     def test_another_role_s_pull_request_in_the_window_does_not_stop_the_search(self):
         self.story(1)
         store.put_prs(self.db, [self.merged(60, 1, branch="ops/sc-1-flows")])

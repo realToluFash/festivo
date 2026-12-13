@@ -326,26 +326,35 @@ def searched_merges(db, now, key, wanted, every, keep):
     story `wanted(story, its stored pull requests)` picks and stored beside the window, with
     the searches cached under the meta `key`. A search stands `every(entry)` seconds, and
     `keep(story, found)` is what it keeps of the merges found. A failed search keeps what the
-    last one found."""
+    last one found. A search cut short by the sync's budget keeps the searches it finished, so
+    the next tick carries on from there rather than starting again."""
     stored = store.prs(db)
     by_story = {}
     for pr in stored:
         by_story.setdefault(pr.get("story_id"), []).append(pr)
     found, kept = store.get_meta(db, key) or {}, {}
-    for story in store.stories(db):
-        if story["done"] or story.get("archived") \
-                or not wanted(story, by_story.get(story["id"], [])):
-            continue
-        entry = found.get(str(story["id"]))
-        if not entry or now - entry["at"] >= every(entry):
-            try:
-                entry = {"at": now, "prs": keep(story, github.merged_for_story(story["id"]))}
-            except github.OutOfTime:
-                raise
-            except github.GitHubError:
-                pass
-        if entry:
-            kept[str(story["id"])] = entry
+    try:
+        for story in store.stories(db):
+            if story["done"] or story.get("archived") \
+                    or not wanted(story, by_story.get(story["id"], [])):
+                continue
+            entry = found.get(str(story["id"]))
+            if not entry or now - entry["at"] >= every(entry):
+                try:
+                    entry = {"at": now, "prs": keep(story, github.merged_for_story(story["id"]))}
+                except github.OutOfTime:
+                    raise
+                except github.GitHubError:
+                    pass
+            if entry:
+                kept[str(story["id"])] = entry
+    except github.OutOfTime:
+        _store_searches(db, key, {**found, **kept}, stored)
+        raise
+    _store_searches(db, key, kept, stored)
+
+
+def _store_searches(db, key, kept, stored):
     store.set_meta(db, key, kept)
     numbers = {pr["number"] for pr in stored}
     extra = {pr["number"]: pr for entry in kept.values() for pr in entry["prs"]
