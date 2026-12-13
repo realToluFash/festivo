@@ -750,7 +750,7 @@ export function SeatingRoomSurface({
       </View>
       {rows.map((row) => {
         const at = itemTarget(row.item, v);
-        const count = proposedAtPlace(proposed, row.id).length;
+        const count = detail === 'near' ? 0 : proposedAtPlace(proposed, row.id).length;
         const name =
           count === 0
             ? placeName(t, row)

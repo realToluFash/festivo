@@ -7094,9 +7094,7 @@
     "withProposal": "Assistant · proposal",
     "proposedChair": "Proposed: {{name}}",
     "chairProposed": "{{table}}, Seat {{seat, number}}, Proposed: {{name}}",
-    "seatProposed": "Seat {{seat, number}}, Proposed: {{name}}",
     "tableProposedCount_one": "{{name}}, {{count, number}} proposed",
-    "tableProposedCount_other": "{{name}}, {{count, number}} proposed",
-    "proposedLine": "Proposed: {{names}}"
+    "tableProposedCount_other": "{{name}}, {{count, number}} proposed"
   }
 }
