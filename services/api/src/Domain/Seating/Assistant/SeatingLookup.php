@@ -10,6 +10,7 @@ use App\AI\Resource\ResourceContent;
 use App\AI\Tool\ToolReach;
 use App\AI\Tool\ToolScope;
 use App\Domain\Seating\Model\OpenTable;
+use App\Domain\Seating\Numbers\SeatingNumbers;
 use App\Entity\Guest;
 use App\Entity\SeatingNote;
 use App\Enum\Permission;
@@ -18,13 +19,25 @@ use Psl\Iter;
 use Psl\Vec;
 use Symfony\Component\Uid\Uuid;
 
-/** What the assistant reads of a seating plan in Seating's context (sc-3993): guests as references only, and of their needs only the two the room answers, to a person who may seat them. */
+/** What the assistant reads of a seating plan in Seating's context (sc-3993): guests as references only, and of their needs only the two the room answers, to a person who may seat them; and the room in numbers for Overview's (sc-3992). */
 final readonly class SeatingLookup
 {
     public function __construct(
         private ToolReach $toolReach,
         private SeatingRoster $seatingRoster,
+        private SeatingNumbers $seatingNumbers,
     ) {
+    }
+
+    /**
+     * The room in numbers as its route answers it (sc-103), with its reason when there is no plan (sc-3992).
+     *
+     * @return array<string, mixed>
+     */
+    #[AssistantResource(uriTemplate: 'soirely://events/{eventId}/seating-numbers', permission: Permission::SeatingRead, lookedAt: 'assistant.looked_at.seating_numbers')]
+    public function readSeatingNumbers(ToolScope $scope, Uuid $eventId): array
+    {
+        return $this->seatingNumbers->of($this->toolReach->event($scope, $eventId));
     }
 
     /** Together and Apart notes go only with seating.manage, as the seating notes route shows them (sc-1364). */

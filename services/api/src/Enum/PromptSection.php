@@ -13,6 +13,7 @@ enum PromptSection: string
     case Today = 'today';
     case Language = 'language';
     case LookingAt = 'looking-at';
+    case NotShown = 'not-shown';
 
     /** @return non-empty-string */
     public function path(): string
