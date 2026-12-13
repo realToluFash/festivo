@@ -10179,135 +10179,135 @@
       "saved": "{{organisation}} est sur Enterprise à partir du {{date}}. Paddle a bien la facture."
     },
     "billing": {
-      "title": "Billing",
-      "notFound": "Organisation not found",
-      "failedLine": "This page did not load.",
+      "title": "Facturation",
+      "notFound": "Organisation introuvable",
+      "failedLine": "Cette page n’a pas pu être chargée.",
       "sections": {
-        "subscription": "Subscription",
-        "account": "Billing account",
-        "rail": "Payment rail",
-        "invoices": "Payments and invoices",
-        "usage": "Usage",
-        "credits": "Credits",
-        "held": "Held messages",
-        "overrides": "Overrides"
+        "subscription": "Abonnement",
+        "account": "Compte de facturation",
+        "rail": "Circuit de paiement",
+        "invoices": "Paiements et factures",
+        "usage": "Utilisation",
+        "credits": "Crédits",
+        "held": "Messages retenus",
+        "overrides": "Dérogations"
       },
       "didNotLoad": {
-        "subscription": "Subscription did not load.",
-        "account": "Billing account did not load.",
-        "rail": "Payment rail did not load.",
-        "invoices": "Payments and invoices did not load.",
-        "usage": "Usage did not load.",
-        "credits": "Credits did not load.",
-        "held": "Held messages did not load."
+        "subscription": "L’abonnement n’a pas pu être chargé.",
+        "account": "Le compte de facturation n’a pas pu être chargé.",
+        "rail": "Le circuit de paiement n’a pas pu être chargé.",
+        "invoices": "Les paiements et factures n’ont pas pu être chargés.",
+        "usage": "L’utilisation n’a pas pu être chargée.",
+        "credits": "Les crédits n’ont pas pu être chargés.",
+        "held": "Les messages retenus n’ont pas pu être chargés."
       },
       "loading": {
-        "subscription": "Loading subscription…",
-        "account": "Loading billing account…",
-        "rail": "Loading payment rail…",
-        "invoices": "Loading payments and invoices…",
-        "usage": "Loading usage…",
-        "credits": "Loading credits…",
-        "held": "Loading held messages…"
+        "subscription": "Chargement de l’abonnement…",
+        "account": "Chargement du compte de facturation…",
+        "rail": "Chargement du circuit de paiement…",
+        "invoices": "Chargement des paiements et factures…",
+        "usage": "Chargement de l’utilisation…",
+        "credits": "Chargement des crédits…",
+        "held": "Chargement des messages retenus…"
       },
       "none": {
-        "history": "No changes yet.",
-        "rail": "No payment provider. This subscription is manual.",
-        "invoices": "No invoices yet.",
-        "usage": "Nothing used this period or last.",
-        "credits": "No credit entries yet.",
-        "held": "No messages held.",
-        "overrides": "None"
+        "history": "Aucun changement pour le moment.",
+        "rail": "Aucun prestataire de paiement. Cet abonnement est manuel.",
+        "invoices": "Aucune facture pour le moment.",
+        "usage": "Rien d’utilisé sur cette période ni sur la précédente.",
+        "credits": "Aucun mouvement de crédits pour le moment.",
+        "held": "Aucun message retenu.",
+        "overrides": "Aucune"
       },
       "facts": {
-        "plan": "Plan",
-        "status": "Status",
-        "plansVersion": "Plans version",
-        "plansVersionLine": "{{name}}, in force from {{date}}",
-        "interval": "Billing interval",
-        "period": "Current period",
-        "periodLine": "{{start}} to {{end}}",
-        "periodOpen": "From {{start}}, no end date",
-        "source": "Source",
-        "history": "History"
+        "plan": "Offre",
+        "status": "Statut",
+        "plansVersion": "Version des offres",
+        "plansVersionLine": "{{name}}, en vigueur depuis le {{date}}",
+        "interval": "Périodicité de facturation",
+        "period": "Période en cours",
+        "periodLine": "Du {{start}} au {{end}}",
+        "periodOpen": "Depuis le {{start}}, sans date de fin",
+        "source": "Origine",
+        "history": "Historique"
       },
       "status": {
-        "active": "Active",
-        "past_due": "Past due",
-        "read_only": "Read-only",
-        "cancelled": "Cancelled"
+        "active": "Actif",
+        "past_due": "Paiement en retard",
+        "read_only": "Lecture seule",
+        "cancelled": "Résilié"
       },
       "source": {
         "paddle": "Paddle",
         "stripe": "Stripe",
         "apple": "App Store",
         "google": "Google Play",
-        "invoice": "Invoice, issued by Paddle",
-        "manual": "Manual"
+        "invoice": "Facture, émise par Paddle",
+        "manual": "Manuel"
       },
       "interval": {
-        "month": "Monthly",
-        "year": "Yearly",
-        "none": "None"
+        "month": "Mensuelle",
+        "year": "Annuelle",
+        "none": "Aucune"
       },
       "change": {
-        "plan": "Plan",
-        "period_end": "Period ends",
-        "period_start": "Period starts",
-        "status": "Status",
-        "catalogue_version": "Plans version",
-        "billing_interval": "Billing interval",
-        "scheduled_plan": "Plan from the next period",
-        "billing_account": "Billing account"
+        "plan": "Offre",
+        "period_end": "Fin de la période",
+        "period_start": "Début de la période",
+        "status": "Statut",
+        "catalogue_version": "Version des offres",
+        "billing_interval": "Périodicité de facturation",
+        "scheduled_plan": "Offre à partir de la prochaine période",
+        "billing_account": "Compte de facturation"
       },
-      "changeNone": "None",
-      "changeTo": "to",
-      "agentLine": "By {{name}} · Reason: {{reason}}",
+      "changeNone": "Aucun",
+      "changeTo": "→",
+      "agentLine": "Par {{name}} · Motif : {{reason}}",
       "account": {
-        "currency": "Currency",
+        "currency": "Devise",
         "currencyLine": "{{name}} ({{code}})",
-        "contact": "Billing contact",
-        "organisations": "Organisations on it",
-        "thisOne": "This organisation",
-        "otherBilling": "{{name}}, Billing"
+        "contact": "Contact de facturation",
+        "organisations": "Organisations rattachées",
+        "thisOne": "Cette organisation",
+        "otherBilling": "{{name}}, Facturation"
       },
       "rail": {
-        "provider": "Provider",
-        "manual": "None, the subscription is manual",
-        "customer": "Paddle customer",
-        "subscription": "Subscription reference",
-        "open": "Open in Paddle",
-        "newTab": "opens in a new tab"
+        "provider": "Prestataire",
+        "manual": "Aucun, l’abonnement est manuel",
+        "customer": "Client Paddle",
+        "subscription": "Référence de l’abonnement",
+        "open": "Ouvrir dans Paddle",
+        "newTab": "s’ouvre dans un nouvel onglet"
       },
       "invoice": {
-        "paid": "Paid",
-        "due": "Due",
-        "failed": "Payment failed",
-        "refunded": "Refunded",
-        "download": "Download",
-        "downloadName": "Download invoice {{number}}"
+        "paid": "Payée",
+        "due": "À régler",
+        "failed": "Paiement échoué",
+        "refunded": "Remboursée",
+        "download": "Télécharger",
+        "downloadName": "Télécharger la facture {{number}}"
       },
       "usage": {
-        "meter": "Meter",
-        "now": "This period, from {{date}}",
-        "last": "Last period, {{start}} to {{end}}",
-        "of": "{{used}} of {{allowance}}",
-        "notMeasured": "Not measured",
-        "storageLine": "Storage is the last measurement taken in each period.",
-        "noLimitLine": "SMS and WhatsApp have no plan limit: each is paid in credits.",
+        "meter": "Compteur",
+        "now": "Cette période, depuis le {{date}}",
+        "last": "Période précédente, du {{start}} au {{end}}",
+        "of": "{{used}} sur {{allowance}}",
+        "notMeasured": "Non mesuré",
+        "storageLine": "Le stockage correspond à la dernière mesure prise sur chaque période.",
+        "noLimitLine": "Les SMS et WhatsApp n’ont pas de limite dans l’offre : chacun se paie en crédits.",
         "kinds": {
-          "email": "Emails",
-          "sms": "SMS parts",
-          "whatsapp": "WhatsApp messages",
-          "ai_request": "Assistant drafts",
-          "storage_bytes": "Storage"
+          "email": "E-mails",
+          "sms": "Segments de SMS",
+          "whatsapp": "Messages WhatsApp",
+          "ai_request": "Brouillons de l’assistant",
+          "storage_bytes": "Stockage"
         }
       },
       "credits": {
-        "balance": "Balance",
-        "count_one": "{{count, number}} credit",
-        "count_other": "{{count, number}} credits",
-        "count_many": "{{count, number}} credits"
+        "balance": "Solde",
+        "count_one": "{{count, number}} crédit",
+        "count_other": "{{count, number}} crédits",
+        "count_many": "{{count, number}} de crédits"
       },
       "held": {
         "channel": {
@@ -10316,7 +10316,7 @@
         },
         "count_one": "{{count, number}} message",
         "count_other": "{{count, number}} messages",
-        "count_many": "{{count, number}} messages"
+        "count_many": "{{count, number}} de messages"
       }
     }
   },
