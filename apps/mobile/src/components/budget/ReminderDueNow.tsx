@@ -1,11 +1,10 @@
-import { formatTimeOfDay } from '@soirely/domain';
 import { type Href, router } from 'expo-router';
 import { type RefObject, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet } from 'react-native';
 
 import { dateLocale } from '../../i18n/index.ts';
-import { ageWords } from '../../kit/budgetAge.ts';
+import { budgetAsOf } from '../../kit/budgetAge.ts';
 import { monthDay } from '../../kit/dueNow.ts';
 import { EVENT_AREA, OPENS_DUE } from '../../kit/eventNav.ts';
 import { type ReminderDueSeen, reminderRows, withPaid } from '../../kit/reminderDue.ts';
@@ -52,10 +51,7 @@ export function ReminderDueNow({
         asOf:
           shown == null
             ? ''
-            : t(shown.failed ? 'eventBudget.dueNow.notUpdated' : 'eventBudget.dueNow.asOf', {
-                time: formatTimeOfDay(shown.at, locale),
-                age: ageWords(shown.at, now, locale),
-              }),
+            : budgetAsOf(t, shown.at, now, locale, { notUpdated: shown.failed, of: 'payments' }),
         overdueWord: t('eventBudget.reminder.overdueLast'),
         settledWords: t('eventBudget.reminder.settled'),
         above: sheet != null && (
