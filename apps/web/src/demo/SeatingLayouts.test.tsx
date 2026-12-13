@@ -136,3 +136,25 @@ describe('Layouts beside Room settings', () => {
     expect(within(ask).getByText('Plans made from it are unaffected.')).toBeTruthy();
   });
 });
+
+describe('the Room heading in Spanish and French (sc-159808)', () => {
+  it('draws the Room heading in French, its links still opening their panels', SLOW, async () => {
+    await seating('layHeadFr');
+    const heading = within(panel()).getByRole('heading', { level: 2, name: 'Salle' });
+    const head = heading.parentElement!;
+
+    expect(head.getAttribute('lang')).toBe('fr');
+    fireEvent.click(within(head).getByRole('button', { name: 'Dispositions' }));
+    expect(
+      await within(panel()).findByRole('button', { name: 'Save as a layout' }, WAIT),
+    ).toBeTruthy();
+  });
+
+  it('says Sala, Configuración de la sala and Distribuciones', SLOW, async () => {
+    await seating('layHeadEs');
+    const head = within(panel()).getByRole('heading', { level: 2, name: 'Sala' }).parentElement!;
+
+    expect(within(head).getByRole('button', { name: 'Configuración de la sala' })).toBeTruthy();
+    expect(within(head).getByRole('button', { name: 'Distribuciones' })).toBeTruthy();
+  });
+});

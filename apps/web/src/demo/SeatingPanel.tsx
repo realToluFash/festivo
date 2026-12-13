@@ -56,7 +56,7 @@ import { GuestNotes, NotesButton, NotesList, TraySwitch } from './SeatingNotes.t
 import { TRAY_SAID } from './autoSeat.ts';
 import { FeaturePanel } from './RoomFeatures.tsx';
 import { FromLayoutPanel, LayoutsPanel } from './SeatingLayouts.tsx';
-import { LW } from './seatingLayouts.ts';
+import { HEAD_WORDS, LW } from './seatingLayouts.ts';
 import { FW, brokenNeeds, chosenOf, toggledSpace } from './roomFeatures.ts';
 import { outsideProposal } from './autoSeatUi.ts';
 import { assistPending } from './seatAssist.ts';
@@ -362,15 +362,19 @@ function Actions({ item }: { item: Item }) {
 function RoomHead({ readOnly }: { readOnly: boolean }) {
   const { ui, open } = useSeating();
   const room = ui.plan.room;
+  const words =
+    ui.lay.head === 'en'
+      ? { room: SW.room, settings: SW.roomSettings, layouts: LW.layouts }
+      : HEAD_WORDS[ui.lay.head];
 
   return (
     <div className="st-block">
-      <div className="st-head">
-        <h2>{SW.room}</h2>
+      <div className="st-head lay-head" lang={ui.lay.head === 'en' ? undefined : ui.lay.head}>
+        <h2>{words.room}</h2>
         {!readOnly && (
           <span className="lay-head-acts">
-            <TextAction label={SW.roomSettings} onClick={() => open({ kind: 'room' })} />
-            <TextAction label={LW.layouts} onClick={() => open({ kind: 'layouts' })} />
+            <TextAction label={words.settings} onClick={() => open({ kind: 'room' })} />
+            <TextAction label={words.layouts} onClick={() => open({ kind: 'layouts' })} />
           </span>
         )}
       </div>
