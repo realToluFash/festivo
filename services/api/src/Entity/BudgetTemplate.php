@@ -39,13 +39,19 @@ class BudgetTemplate
     #[ORM\Column(type: Types::STRING, length: 3)]
     private string $currency;
 
-    public function __construct(Organisation $organisation, string $name, EventType $type, string $currency)
+    /** Recorded from sc-2016 on; null for one saved before, so only an Owner or Admin may change it. */
+    #[ORM\ManyToOne(targetEntity: User::class)]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
+    private ?User $savedBy;
+
+    public function __construct(Organisation $organisation, string $name, EventType $type, string $currency, ?User $savedBy)
     {
         $this->id = Uuid::v7();
         $this->organisation = $organisation;
         $this->name = $name;
         $this->type = $type;
         $this->currency = $currency;
+        $this->savedBy = $savedBy;
     }
 
     public function getId(): Uuid
@@ -61,6 +67,16 @@ class BudgetTemplate
     public function getName(): string
     {
         return $this->name;
+    }
+
+    public function rename(string $name): void
+    {
+        $this->name = $name;
+    }
+
+    public function wasSavedBy(User $user): bool
+    {
+        return null !== $this->savedBy && $this->savedBy->getId()->equals($user->getId());
     }
 
     public function getType(): EventType
