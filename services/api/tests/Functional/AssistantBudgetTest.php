@@ -5,19 +5,29 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\AI\Tool\ProposalChecker;
+use App\Domain\Billing\Catalogue\CatalogueKeeper;
 use App\Domain\Budget\Assistant\BudgetAssistant;
 use App\Domain\Organisation\OrganisationFounder;
+use App\Domain\Organisation\Plan\PlanChanger;
 use App\Domain\User\UserRegistrar;
 use App\Entity\AssistantInteraction;
 use App\Entity\AuditEntry;
 use App\Entity\Event;
+use App\Entity\Membership;
 use App\Entity\Organisation;
+use App\Entity\Role;
 use App\Entity\User;
 use App\Enum\Actor;
+use App\Enum\CataloguePart;
 use App\Enum\ErrorCode;
+use App\Enum\EventRole;
 use App\Enum\EventType;
+use App\Enum\MembershipStatus;
 use App\Enum\Permission;
+use App\Enum\Plan;
 use App\Enum\ProposalOutcome;
+use App\Enum\SeededRole;
+use App\Repository\CatalogueVersionRepository;
 use App\Tests\ApiTestCase;
 use App\Tests\Double\WithholdingMembershipDirectory;
 use App\Tests\Traits\OnboardsAccounts;
@@ -48,6 +58,8 @@ final class AssistantBudgetTest extends ApiTestCase
 
     private User $owner;
 
+    private User $asker;
+
     private Organisation $organisation;
 
     private string $target;
@@ -58,6 +70,7 @@ final class AssistantBudgetTest extends ApiTestCase
         $this->client->disableReboot();
         self::mockTime(new DateTimeImmutable('2027-03-01T10:00:00Z'));
         $this->owner = $this->account('owner@bloom.events', 'Harriet Cole');
+        $this->asker = $this->owner;
         $this->organisation = self::service(OrganisationFounder::class)->found($this->owner, 'Bloom Events', 'GB', 'Europe/London');
         self::em()->flush();
         $this->target = $this->newEvent('Autumn wedding', 'wedding', '2027-10-09');
@@ -82,17 +95,23 @@ final class AssistantBudgetTest extends ApiTestCase
         $section = $this->lastPrompt();
         self::assertStringContainsString('"name": "Wedding breakfast"', $section);
         self::assertStringContainsString('"guestsInvited": 0', $section);
-        self::assertStringNotContainsString('clientPrice', $section, 'margin only with budget.margin');
+        self::assertStringNotContainsString('clientPrice', $section, 'no margin on a plan without margin');
     }
 
     #[Test]
     public function marginReachesThePromptOnlyWithBudgetMargin(): void
     {
+        $this->plan(Plan::Enterprise);
         $this->line($this->target, 'Wedding breakfast', 'catering', 'per_head', rate: '68');
-        self::service(WithholdingMembershipDirectory::class)->withhold(Permission::BudgetMargin);
 
         $this->chat('What is in the budget?', [$this->uri('/budget')]);
+        self::assertSame(200, $this->statusCode());
+        self::assertStringContainsString('"markupPercent"', $this->lastPrompt());
+        self::assertStringContainsString('"clientPrice"', $this->lastPrompt());
 
+        self::service(WithholdingMembershipDirectory::class)->withhold(Permission::BudgetMargin);
+        self::mockTime(new DateTimeImmutable('2027-03-01T10:05:00Z'));
+        $this->chat('What is in the budget?', [$this->uri('/budget')], 'session-108-withheld');
         self::assertSame(200, $this->statusCode());
         self::assertStringNotContainsString('markupPercent', $this->lastPrompt());
         self::assertStringNotContainsString('clientPrice', $this->lastPrompt());
@@ -127,6 +146,41 @@ final class AssistantBudgetTest extends ApiTestCase
 
         $other = $this->newEvent('A gathering', 'other', '2027-11-01');
         self::assertSame(['2 past budgets'], $this->chat('Read it', ['soirely://events/' . $other . '/budget/history'], event: $other)['data']['lookedAt']);
+    }
+
+    #[Test]
+    public function aLeadsHistoryCountsOnlyTheEventsTheyLead(): void
+    {
+        $led = $this->concluded('Led wedding', 'wedding', '2026-05-09', ['Photographer' => '1800']);
+        $this->concluded('Bello wedding', 'wedding', '2026-06-13', ['Photographer' => '900', 'Cake' => '300']);
+        $lead = $this->member('lead@bloom.events', 'Lee Ade');
+        self::onEvent($lead, $this->target, EventRole::Lead);
+        self::onEvent($lead, $led, EventRole::Lead);
+        $this->asker = $lead;
+
+        self::assertSame(['1 past budget'], $this->chat('Read it', [$this->uri('/budget/history')])['data']['lookedAt']);
+        $parts = $this->draft([
+            ['name' => 'Photographer', 'category' => 'photography', 'basis' => 'fixed', 'rate' => '1'],
+            ['name' => 'Cake', 'category' => 'catering', 'basis' => 'fixed', 'rate' => '250'],
+        ])['parts'];
+
+        self::assertSame(
+            [['1800.00', BudgetAssistant::HISTORY, 1, 'Led wedding'], ['250.00', BudgetAssistant::GUESS, 0, '']],
+            Vec\map($parts, static fn (array $part): array => [$part['rate'], $part['source'], $part['events'], $part['fromEvent']]),
+        );
+    }
+
+    #[Test]
+    public function withoutVendorsThereIsNoHistoryAndEveryLineIsAGuess(): void
+    {
+        $this->concluded('Spring wedding', 'wedding', '2026-04-11', ['Photographer' => '1800']);
+        self::assertSame(['1 past budget'], $this->chat('Read it', [$this->uri('/budget/history')])['data']['lookedAt']);
+
+        $this->dropVendorsFromThePlan();
+
+        self::assertSame(['no past budgets'], $this->chat('Read it', [$this->uri('/budget/history')], 'session-108-no-vendors')['data']['lookedAt']);
+        $parts = $this->draft([['name' => 'Photographer', 'category' => 'photography', 'basis' => 'fixed', 'rate' => '1500']], 'session-108-no-vendors-draft')['parts'];
+        self::assertSame([['1500.00', BudgetAssistant::GUESS, 0]], Vec\map($parts, static fn (array $part): array => [$part['rate'], $part['source'], $part['events']]));
     }
 
     #[Test]
@@ -219,6 +273,23 @@ final class AssistantBudgetTest extends ApiTestCase
     }
 
     #[Test]
+    public function undoingAnAcceptThroughTheDraftDoesNotStaleIt(): void
+    {
+        $this->draft([
+            ['name' => 'Canapés', 'category' => 'catering', 'basis' => 'per_head', 'rate' => '12'],
+            ['name' => 'Generator', 'category' => 'hire', 'basis' => 'per_day', 'rate' => '180'],
+        ]);
+        $canapes = $this->accept(['label' => 'Canapés', 'category' => 'catering', 'basis' => 'per_head', 'rate' => '12', 'currency' => 'GBP']);
+        self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
+
+        $this->as($this->owner, 'DELETE', '/api/events/' . $this->target . '/budget/lines/' . $canapes, headers: ['HTTP_ASSISTANT_CALL_ID' => 'scripted_call_1']);
+        self::assertLessThan(300, $this->statusCode(), Json\encode($this->last()));
+
+        $this->accept(['label' => 'Generator', 'category' => 'hire', 'basis' => 'per_day', 'rate' => '180', 'currency' => 'GBP']);
+        self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
+    }
+
+    #[Test]
     public function aCostQuestionIsSc86sAnswerWithWhatWasAsked(): void
     {
         $this->line($this->target, 'Wedding breakfast', 'catering', 'per_head', rate: '68');
@@ -263,7 +334,7 @@ final class AssistantBudgetTest extends ApiTestCase
     /** @param array<string, string> $line */
     private function accept(array $line): string
     {
-        $answer = $this->as($this->owner, 'POST', '/api/events/' . $this->target . '/budget/lines', $line, ['HTTP_ASSISTANT_CALL_ID' => 'scripted_call_1']);
+        $answer = $this->as($this->asker, 'POST', '/api/events/' . $this->target . '/budget/lines', $line, ['HTTP_ASSISTANT_CALL_ID' => 'scripted_call_1']);
 
         return Type\string()->coerce($answer['line']['id'] ?? '');
     }
@@ -276,7 +347,7 @@ final class AssistantBudgetTest extends ApiTestCase
      */
     private function chat(string $question, array $resources, string $session = self::SESSION, array $headers = [], ?string $event = null): array
     {
-        return $this->as($this->owner, 'POST', '/api/assistant/events/' . ($event ?? $this->target) . '/chat', [
+        return $this->as($this->asker, 'POST', '/api/assistant/events/' . ($event ?? $this->target) . '/chat', [
             'context' => 'budget',
             'sessionId' => $session,
             'messages' => [['role' => 'user', 'content' => $question]],
@@ -292,7 +363,7 @@ final class AssistantBudgetTest extends ApiTestCase
      */
     private function call(string $tool, array $args, array $headers = [], string $session = self::SESSION): array
     {
-        return $this->as($this->owner, 'POST', '/api/assistant/events/' . $this->target . '/tools/call', [
+        return $this->as($this->asker, 'POST', '/api/assistant/events/' . $this->target . '/tools/call', [
             'sessionId' => $session,
             'callId' => 'scripted_call_1',
             'name' => $tool,
@@ -314,7 +385,7 @@ final class AssistantBudgetTest extends ApiTestCase
     }
 
     /** @param array<string, string> $fixed a cost's name and what was paid for it, one paid quote each */
-    private function concluded(string $name, string $type, string $on, array $fixed, string $currency = 'GBP'): void
+    private function concluded(string $name, string $type, string $on, array $fixed, string $currency = 'GBP'): string
     {
         $eventId = $this->newEvent($name, $type, $on, $currency);
 
@@ -328,6 +399,37 @@ final class AssistantBudgetTest extends ApiTestCase
         $event = self::em()->find(Event::class, $eventId) ?? self::fail('no event');
         $event->end($event->getEndsAt());
         self::em()->flush();
+
+        return $eventId;
+    }
+
+    private function plan(Plan $plan): void
+    {
+        $organisation = self::em()->find(Organisation::class, $this->organisation->getId()) ?? self::fail('no organisation');
+        self::service(PlanChanger::class)->change($organisation, $plan, 'Ada at Soirely', 'A test moves the plan.');
+        self::em()->flush();
+    }
+
+    private function dropVendorsFromThePlan(): void
+    {
+        $first = self::service(CatalogueVersionRepository::class)->findOneByName(CataloguePart::Plans, '2026-10-19') ?? self::fail('no catalogue');
+        $terms = Type\dict(Type\string(), Type\dict(Type\string(), Type\mixed()))->coerce($first->getTerms());
+        $terms['free']['features'] = Vec\values(Vec\filter(Type\vec(Type\string())->coerce($terms['free']['features']), static fn (string $feature): bool => 'vendors' !== $feature));
+        $keeper = self::service(CatalogueKeeper::class);
+        $version = $keeper->publish(CataloguePart::Plans, '2027-03-01', $terms, 'Vendors off Free, for a test', 'Ada at Soirely');
+        $keeper->moveSubscribers($version, null, 'A downgrade, for a test', 'Ada at Soirely');
+        self::em()->clear();
+    }
+
+    private function member(string $address, string $name): User
+    {
+        $user = $this->account($address, $name);
+        $role = self::em()->getRepository(Role::class)->findOneBy(['organisation' => $this->organisation, 'seededAs' => SeededRole::Member]);
+        $organisation = self::em()->find(Organisation::class, $this->organisation->getId()) ?? self::fail('no organisation');
+        self::em()->persist(new Membership($organisation, $user, Type\instance_of(Role::class)->coerce($role), MembershipStatus::Active, new DateTimeImmutable()));
+        self::em()->flush();
+
+        return $user;
     }
 
     private function theirGala(): string
