@@ -6184,6 +6184,7 @@
     "assistantOn": "Activé",
     "assistantOff": "Désactivé",
     "assistantOwnerOnly": "Seule une personne ayant le rôle Propriétaire peut modifier ce réglage.",
+    "assistantNotOffered": "L’assistant n’est pas proposé aux organisations de ce pays ({{country}}), car Anthropic, le fournisseur d’IA sur lequel il repose, n’y est pas disponible.",
     "assistantFailedOn": "Non enregistré : l’assistant reste activé. Vérifiez votre connexion et réessayez.",
     "assistantFailedOff": "Non enregistré : l’assistant reste désactivé. Vérifiez votre connexion et réessayez.",
     "guestRequestLine": "Exporter ou effacer tout ce qui est détenu sur un invité",

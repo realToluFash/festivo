@@ -449,6 +449,7 @@
     "assistant.tool_unknown": "Il n’y a ici aucun outil appelé \"{tool}\".",
     "assistant.call_unknown": "Aucune réponse de cette conversation n’a demandé l’appel \"{callId}\".",
     "assistant.off": "Votre organisation a désactivé l’assistant.",
+    "assistant.not_offered": "L’assistant n’est pas proposé dans le pays de votre organisation, car Anthropic, le fournisseur d’IA sur lequel il repose, n’y est pas disponible.",
     "assistant.owner_required": "Seule une personne ayant le rôle Propriétaire peut activer ou désactiver l’assistant.",
     "assistant.drafting_off": "Les brouillons de l’assistant sont désactivés jusqu’au {date}, ou plus tôt si des crédits sont ajoutés.",
     "assistant.left_out.incomplete": "informations incomplètes",
