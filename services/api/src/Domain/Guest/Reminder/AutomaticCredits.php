@@ -113,7 +113,7 @@ final readonly class AutomaticCredits implements InvitationRemindersInterface
     }
 
     /**
-     * Each scheduled send still to go that has texts or WhatsApp messages to make, with what that one send would take, each counted as `reminders()` and `beforeYouCome()` count them (sc-163882). A send that goes at once is not among them.
+     * Each scheduled send still to go, with what its texts and WhatsApp messages would take, each counted as `reminders()` and `beforeYouCome()` count them (sc-163882). A send that goes at once is not among them.
      *
      * @return list<array{message: string, day: string, credits: int}>
      */
@@ -128,7 +128,7 @@ final readonly class AutomaticCredits implements InvitationRemindersInterface
             $sends[] = ['message' => BeforeYouComes::ROW, 'day' => BeforeYouComes::day($event), 'credits' => $this->beforeYouComeCredits($event, false)];
         }
 
-        return Vec\filter($sends, static fn (array $send): bool => $send['credits'] > 0);
+        return $sends;
     }
 
     private function remindersWith(Event $event, bool $beforeYouComeTexts): int

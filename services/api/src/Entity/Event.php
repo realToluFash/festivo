@@ -24,6 +24,7 @@ use Symfony\Component\Uid\Uuid;
 #[ORM\Index(name: 'idx_event_organisation_closes', columns: ['organisation_id', 'closes_at'])]
 #[ORM\Index(name: 'idx_event_deleted', columns: ['deleted_at'])]
 #[ORM\Index(name: 'idx_event_made_from_enquiry', columns: ['made_from_enquiry_id'])]
+#[ORM\Index(name: 'idx_event_made_live_by', columns: ['made_live_by_id'])]
 class Event implements SoftDeletableInterface
 {
     use SoftDeletable;

@@ -31,6 +31,8 @@ final class Version20261213220000 extends AbstractMigration
             )
             SQL);
         $this->addSql('CREATE UNIQUE INDEX uniq_credits_warning_send ON credits_warnings (event_id, message, send)');
+        $this->addSql('CREATE INDEX idx_credits_warning_organisation ON credits_warnings (organisation_id)');
+        $this->addSql('CREATE INDEX idx_credits_warning_event ON credits_warnings (event_id)');
         $this->addSql('CREATE INDEX idx_credits_warning_open ON credits_warnings (organisation_id) WHERE cleared_at IS NULL');
         $this->addSql('ALTER TABLE credits_warnings ADD CONSTRAINT fk_credits_warning_organisation FOREIGN KEY (organisation_id) REFERENCES organisations (id) ON DELETE CASCADE NOT DEFERRABLE');
         $this->addSql('ALTER TABLE credits_warnings ADD CONSTRAINT fk_credits_warning_event FOREIGN KEY (event_id) REFERENCES events (id) ON DELETE CASCADE NOT DEFERRABLE');

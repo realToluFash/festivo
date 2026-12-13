@@ -13,6 +13,8 @@ use Symfony\Component\Uid\Uuid;
 #[ORM\Entity(readOnly: true)]
 #[ORM\Table(name: 'credits_warnings')]
 #[ORM\UniqueConstraint(name: 'uniq_credits_warning_send', columns: ['event_id', 'message', 'send'])]
+#[ORM\Index(name: 'idx_credits_warning_organisation', columns: ['organisation_id'])]
+#[ORM\Index(name: 'idx_credits_warning_event', columns: ['event_id'])]
 #[ORM\Index(name: 'idx_credits_warning_open', columns: ['organisation_id'], options: ['where' => '(cleared_at IS NULL)'])]
 class CreditsWarning
 {
