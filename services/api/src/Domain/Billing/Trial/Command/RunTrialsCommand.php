@@ -14,8 +14,8 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Style\SymfonyStyle;
 use Throwable;
 
-/** Every minute, so a trial ends at the moment it was given until (sc-147457): one that has ended returns its organisation to Free, and one ending within 3 days emails its owners once for that end. */
-#[AsCommand(name: 'app:billing:trials', description: 'End Enterprise trials that have run out and email the owners of those ending soon')]
+/** Every minute, so a trial ends at the moment it was given until (sc-147457): one that has ended returns its organisation to Free. Its ending-soon email is on the one clock, not here. */
+#[AsCommand(name: 'app:billing:trials', description: 'End Enterprise trials that have run out')]
 final readonly class RunTrialsCommand
 {
     public function __construct(
@@ -32,8 +32,6 @@ final readonly class RunTrialsCommand
             try {
                 if ($trial->getEndsAt() <= $this->clock->now()) {
                     $this->enterpriseTrials->end($trial);
-                } else {
-                    $this->enterpriseTrials->remindIfDue($trial);
                 }
             } catch (Throwable $exception) {
                 $this->logger->error(Str\format('Billing: the trials run failed on trial %s; the next run tries again.', $trial->getId()->toRfc4122()), ['exception' => $exception]);

@@ -26,7 +26,6 @@ final class Version20261213160000 extends AbstractMigration
                 reason               VARCHAR(2000) NOT NULL,
                 extensions           INT NOT NULL,
                 extended_days        INT NOT NULL,
-                ending_reminded_for  TIMESTAMP(0) WITHOUT TIME ZONE DEFAULT NULL,
                 ended_at             TIMESTAMP(0) WITHOUT TIME ZONE DEFAULT NULL,
                 created_at           TIMESTAMP(0) WITHOUT TIME ZONE NOT NULL,
                 updated_at           TIMESTAMP(0) WITHOUT TIME ZONE NOT NULL,

@@ -7,12 +7,14 @@ namespace App\Domain\Billing\Trial;
 use App\Audit\Auditor;
 use App\Domain\Billing\Catalogue\Catalogue;
 use App\Domain\Billing\Catalogue\Model\TrialTerms;
+use App\Domain\Billing\Contract\ContractCalendar;
 use App\Domain\Billing\Model\ChangedBy;
 use App\Domain\Billing\SubscriptionChanger;
 use App\Domain\Billing\Trial\Mail\TrialMailer;
 use App\Domain\Organisation\Plan\PlanChangeEffects;
 use App\Domain\Organisation\Plan\PlanChanger;
 use App\Entity\CatalogueVersion;
+use App\Entity\Contract;
 use App\Entity\Organisation;
 use App\Entity\Subscription;
 use App\Entity\Trial;
@@ -132,6 +134,7 @@ final readonly class EnterpriseTrials
                     'reason' => [null, $reason],
                 ]);
                 $this->trialMailer->started($trial);
+                $this->trialMailer->scheduleEndingSoon($trial);
             });
 
             return $trial;
@@ -157,6 +160,7 @@ final readonly class EnterpriseTrials
                 $trial->setEndsAt($endsAt);
                 $trial->setExtensions($trial->getExtensions() + 1);
                 $trial->setExtendedDays($trial->getExtendedDays() + $days);
+                $this->trialMailer->scheduleEndingSoon($trial);
                 $this->audit(self::EXTENDED, $organisation, $staff, [
                     'plan' => [Plan::Enterprise->value, Plan::Enterprise->value],
                     'endsAt' => [self::instant($was), self::instant($endsAt)],
@@ -169,42 +173,64 @@ final readonly class EnterpriseTrials
         });
     }
 
-    /** At its end the organisation returns to Free, with sc-581's switch-off and its email; nothing is deleted. */
+    /** At its end the organisation returns to Free, with sc-581's switch-off and its email; nothing is deleted. A trial extended or replaced since it was read is left as it now is. */
     public function end(Trial $trial): void
     {
-        $organisation = $trial->getOrganisation();
-        $subscription = $this->subscriptionRepository->findCurrentOf($organisation->getId());
-        $by = ChangedBy::system(
-            Str\format('app:billing:trials:%s:end', $trial->getId()->toRfc4122()),
-            'The Enterprise trial ended.',
-        );
-        [, $effects] = $this->planChangeEffects->of($subscription, Plan::Free, $by);
+        $this->entityManager->wrapInTransaction(function () use ($trial): void {
+            $subscription = $this->locked($trial->getOrganisation());
+            $this->entityManager->refresh($trial);
 
-        $this->subscriptionChanger->moveOntoTerm($subscription, Plan::Free, SubscriptionSource::Manual, $subscription->getCatalogueVersion(), $trial->getEndsAt(), null, $by, function () use ($trial, $effects): void {
-            $trial->setEndedAt($this->clock->now());
-            $effects();
+            if (null !== $trial->getEndedAt() || $trial->getEndsAt() > $this->clock->now()) {
+                return;
+            }
+
+            $by = ChangedBy::system(
+                Str\format('app:billing:trials:%s:end', $trial->getId()->toRfc4122()),
+                'The Enterprise trial ended.',
+            );
+            [, $effects] = $this->planChangeEffects->of($subscription, Plan::Free, $by);
+
+            $this->subscriptionChanger->moveOntoTerm($subscription, Plan::Free, SubscriptionSource::Manual, $subscription->getCatalogueVersion(), $trial->getEndsAt(), null, $by, function () use ($trial, $effects): void {
+                $trial->setEndedAt($this->clock->now());
+                $this->trialMailer->cancelEndingSoon($trial);
+                $effects();
+            });
         });
     }
 
-    /** A contract's term starting replaces the trial at once: no email about its end follows, and the organisation does not return to Free. Call inside the term's transaction. */
-    public function replace(Organisation $organisation): void
+    /** A contract set up during the trial replaces it at once (sc-147457): no email about its end follows, and the organisation keeps Enterprise until the term's first day, when the term takes over. Call inside the contract's own transaction. */
+    public function replaceBy(Contract $contract): void
     {
-        $this->trialRepository->findRunningOf($organisation->getId())?->setEndedAt($this->clock->now());
-    }
+        $organisation = $contract->getOrganisation();
+        $trial = $this->trialRepository->findRunningOf($organisation->getId());
 
-    /** The ending-soon email, once for each end the trial has had. */
-    public function remindIfDue(Trial $trial): void
-    {
-        $endsAt = $trial->getEndsAt();
-
-        if (self::same($trial->getEndingRemindedFor(), $endsAt) || $this->clock->now() < $endsAt->modify(Str\format('-%d days', TrialMailer::ENDING_NOTICE_DAYS))) {
+        if (null === $trial) {
             return;
         }
 
-        $this->entityManager->wrapInTransaction(function () use ($trial, $endsAt): void {
-            $this->trialMailer->endingSoon($trial);
-            $trial->setEndingRemindedFor($endsAt);
+        $subscription = $this->locked($organisation);
+        $termStartsAt = ContractCalendar::startOf($contract->getStartsOn(), $organisation->getTimezone());
+        $by = ChangedBy::staff($contract->getAgentName(), $contract->getReason());
+
+        $this->subscriptionChanger->moveOntoTerm($subscription, Plan::Enterprise, SubscriptionSource::Manual, $subscription->getCatalogueVersion(), $subscription->getPeriodStart(), $termStartsAt, $by, function () use ($trial): void {
+            $this->retire($trial);
         });
+    }
+
+    /** A contract's term starting replaces a trial still running: no email about its end follows, and the organisation does not return to Free. Call inside the term's transaction. */
+    public function replace(Organisation $organisation): void
+    {
+        $trial = $this->trialRepository->findRunningOf($organisation->getId());
+
+        if (null !== $trial) {
+            $this->retire($trial);
+        }
+    }
+
+    private function retire(Trial $trial): void
+    {
+        $trial->setEndedAt($this->clock->now());
+        $this->trialMailer->cancelEndingSoon($trial);
     }
 
     private function locked(Organisation $organisation): Subscription
@@ -224,10 +250,5 @@ final readonly class EnterpriseTrials
     private static function instant(?DateTimeImmutable $at): ?string
     {
         return $at?->format(DateTimeInterface::ATOM);
-    }
-
-    private static function same(?DateTimeImmutable $one, DateTimeImmutable $other): bool
-    {
-        return null !== $one && $one->getTimestamp() === $other->getTimestamp();
     }
 }

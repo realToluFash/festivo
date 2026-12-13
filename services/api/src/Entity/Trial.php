@@ -48,10 +48,6 @@ class Trial
     #[ORM\Column(type: Types::INTEGER)]
     private int $extendedDays = 0;
 
-    /** For the end it was sent about: an extension that moves the end sends it again for the new one. */
-    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
-    private ?DateTimeImmutable $endingRemindedFor = null;
-
     /** When it returned the organisation to Free, or a contract replaced it. */
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $endedAt = null;
@@ -124,16 +120,6 @@ class Trial
     public function setExtendedDays(int $extendedDays): void
     {
         $this->extendedDays = $extendedDays;
-    }
-
-    public function getEndingRemindedFor(): ?DateTimeImmutable
-    {
-        return $this->endingRemindedFor;
-    }
-
-    public function setEndingRemindedFor(DateTimeImmutable $endingRemindedFor): void
-    {
-        $this->endingRemindedFor = $endingRemindedFor;
     }
 
     public function getEndedAt(): ?DateTimeImmutable

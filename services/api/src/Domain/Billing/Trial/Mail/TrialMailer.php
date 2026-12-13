@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Billing\Trial\Mail;
 
 use App\Domain\Billing\PlanAsk\OwnerAddresses;
+use App\Domain\User\Mail\MailTiming;
 use App\Domain\User\Mail\UserMailer;
 use App\Entity\Trial;
 use App\Enum\AccountMail;
@@ -26,13 +27,27 @@ final readonly class TrialMailer
         $this->toOwners($trial, AccountMail::TrialStarted, 'trial.started', Str\format('trial-started:%s', $trial->getId()->toRfc4122()));
     }
 
-    /** Once for each end: an extension that moves it sends it again, keyed to the new end. */
-    public function endingSoon(Trial $trial): void
+    /** On the one clock, due 3 days before the end and too late at it; scheduled again when an extension moves the end, keyed to the new one. */
+    public function scheduleEndingSoon(Trial $trial): void
     {
-        $this->toOwners($trial, AccountMail::TrialEnding, 'trial.ending', Str\format('trial-ending:%s:%d', $trial->getId()->toRfc4122(), $trial->getEndsAt()->getTimestamp()));
+        $this->cancelEndingSoon($trial);
+        $endsAt = $trial->getEndsAt();
+        $timing = new MailTiming($endsAt->modify(Str\format('-%d days', self::ENDING_NOTICE_DAYS)), self::endingKey($trial), $endsAt);
+
+        $this->toOwners($trial, AccountMail::TrialEnding, 'trial.ending', Str\format('trial-ending:%s:%d', $trial->getId()->toRfc4122(), $endsAt->getTimestamp()), $timing);
     }
 
-    private function toOwners(Trial $trial, AccountMail $mail, string $key, string $source): void
+    public function cancelEndingSoon(Trial $trial): void
+    {
+        $this->userMailer->cancel(self::endingKey($trial));
+    }
+
+    private static function endingKey(Trial $trial): string
+    {
+        return Str\format('trial-ending:%s', $trial->getId()->toRfc4122());
+    }
+
+    private function toOwners(Trial $trial, AccountMail $mail, string $key, string $source, ?MailTiming $timing = null): void
     {
         $organisation = $trial->getOrganisation();
 
@@ -44,7 +59,7 @@ final readonly class TrialMailer
                 $this->userMailer->line($key . '.line', $locale, $named),
                 $this->userMailer->line('trial.afterwards', $locale, $named),
                 $this->userMailer->line('trial.keep', $locale),
-            ], $named, source: Str\format('%s:%s', $source, Str\lowercase($address)));
+            ], $named, source: Str\format('%s:%s', $source, Str\lowercase($address)), timing: $timing);
         }
     }
 }
