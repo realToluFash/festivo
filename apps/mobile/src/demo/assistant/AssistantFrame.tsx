@@ -192,6 +192,7 @@ export function AssistantSheet({
             }}
             onClose={() => close()}
             title={title}
+            halfSheet={overComposer}
             grabber={
               <View style={styles.grip} {...drag.panHandlers}>
                 <View style={styles.grabber} />
