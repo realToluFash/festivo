@@ -35,7 +35,6 @@ use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-/** The Budget area's assistant (sc-108): what it reads, a draft whose rates the server sets, and cost questions sc-86 answers. */
 final class AssistantBudgetTest extends ApiTestCase
 {
     use ClockSensitiveTrait;
@@ -70,7 +69,6 @@ final class AssistantBudgetTest extends ApiTestCase
         parent::tearDown();
     }
 
-    /** The walking test: both resources are registered in the budget context, and each reads only what its bases use. */
     #[Test]
     public function theBudgetCarriesCostsAndCountsAndNoVendorPaymentOrGuest(): void
     {
@@ -242,11 +240,8 @@ final class AssistantBudgetTest extends ApiTestCase
         self::assertSame(['costed' => false, 'reason' => 'below_zero', 'change' => 'days', 'count' => 1], $this->ask('cost_change', ['eventId' => $this->target, 'days' => -2]));
     }
 
-    /**
-     * @param list<array<string, string>> $lines
-     *
-     * @return array{parts: list<array<string, mixed>>, leftOut: list<array{part: mixed, reason: string}>}
-     */
+    /** @param list<array<string, string>> $lines
+     *  @return array{parts: list<array<string, mixed>>, leftOut: list<array{part: mixed, reason: string}>} */
     private function draft(array $lines, string $session = self::SESSION): array
     {
         $result = $this->ask('propose_budget_lines', ['eventId' => $this->target, 'lines' => Json\encode($lines)], $session);
@@ -254,11 +249,8 @@ final class AssistantBudgetTest extends ApiTestCase
         return Type\shape(['parts' => Type\vec(Type\dict(Type\string(), Type\mixed())), 'leftOut' => Type\vec(Type\shape(['part' => Type\mixed(), 'reason' => Type\string()]))])->coerce($result);
     }
 
-    /**
-     * @param array<string, mixed> $args
-     *
-     * @return array<string, mixed>
-     */
+    /** @param array<string, mixed> $args
+     *  @return array<string, mixed> */
     private function ask(string $tool, array $args, string $session = self::SESSION): array
     {
         $this->chat('!tool ' . $tool, [], $session);
@@ -276,12 +268,9 @@ final class AssistantBudgetTest extends ApiTestCase
         return Type\string()->coerce($answer['line']['id'] ?? '');
     }
 
-    /**
-     * @param list<string>          $resources
-     * @param array<string, string> $headers
-     *
-     * @return array<string, mixed>
-     */
+    /** @param list<string>          $resources
+     *  @param array<string, string> $headers
+     *  @return array<string, mixed> */
     private function chat(string $question, array $resources, string $session = self::SESSION, array $headers = [], ?string $event = null): array
     {
         return $this->as($this->owner, 'POST', '/api/assistant/events/' . ($event ?? $this->target) . '/chat', [
@@ -292,12 +281,9 @@ final class AssistantBudgetTest extends ApiTestCase
         ], $headers);
     }
 
-    /**
-     * @param array<string, mixed>  $args
-     * @param array<string, string> $headers
-     *
-     * @return array<string, mixed>
-     */
+    /** @param array<string, mixed>  $args
+     *  @param array<string, string> $headers
+     *  @return array<string, mixed> */
     private function call(string $tool, array $args, array $headers = [], string $session = self::SESSION): array
     {
         return $this->as($this->owner, 'POST', '/api/assistant/events/' . $this->target . '/tools/call', [
@@ -413,11 +399,8 @@ final class AssistantBudgetTest extends ApiTestCase
         return $user;
     }
 
-    /**
-     * @param array<string, string> $headers
-     *
-     * @return array<string, mixed>
-     */
+    /** @param array<string, string> $headers
+     *  @return array<string, mixed> */
     private function as(User $user, string $method, string $path, mixed $body = null, array $headers = []): array
     {
         self::em()->clear();
