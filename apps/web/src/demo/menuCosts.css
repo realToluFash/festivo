@@ -1,10 +1,8 @@
 /* sc-164045's Costs (board MenuCosts, page e32): a white card per course, a field per row, and Save costs in a bar held at the window's foot. */
 
-:root:has(.mcost-form) {
-  scroll-padding-bottom: calc(var(--sizeHit) + var(--spaceXl) * 2);
-}
-
 .mcost-form {
+  --mcostBar: calc(var(--sizeHit) + var(--spaceMd) * 2 + 1px);
+
   display: flex;
   flex-direction: column;
   gap: var(--spaceLg);
@@ -165,8 +163,9 @@
   width: 100%;
 }
 
+.mcost-field,
 .mcost-field input {
-  scroll-margin-bottom: calc(var(--sizeHit) + var(--spaceXl) * 2);
+  scroll-margin-bottom: calc(var(--mcostBar) + var(--spaceSm));
 }
 
 .mcost-caption {
@@ -220,6 +219,10 @@
 }
 
 @media (width <= 40rem) {
+  .mcost-form {
+    --mcostBar: calc(48px + var(--spaceSm) + 14px * 1.45 * 2 + var(--spaceMd) * 2 + 1px);
+  }
+
   .mcost-row {
     flex-direction: column;
     gap: var(--spaceSm);

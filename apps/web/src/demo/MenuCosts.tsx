@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { type FormEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router';
 
 import { Glyph } from '../components/Glyph.tsx';
@@ -32,6 +32,7 @@ import {
   saveCosts,
   savedText,
   showsRow,
+  withSavedCosts,
 } from './menuCosts.ts';
 import { type Lang, LANGS } from './menuLibrary.ts';
 import { MENU_EVENT } from './menuServed.ts';
@@ -237,7 +238,7 @@ function pressed(page: Page, lang: Lang): { page: Page; focus: string | null } {
   return {
     page: {
       ...next,
-      courses: withSaved(page.courses, outcome.costs),
+      courses: withSavedCosts(page.courses, outcome.costs),
       typed: {},
       errors: {},
       stale: null,
@@ -245,30 +246,6 @@ function pressed(page: Page, lang: Lang): { page: Page; focus: string | null } {
     },
     focus: null,
   };
-}
-
-/** The saved Costs written back onto the menu, by row key. */
-function withSaved(
-  courses: readonly EvCourse[],
-  costs: Readonly<Record<string, CostRow['saved']>>,
-): EvCourse[] {
-  return courses.map((course) => ({
-    ...course,
-    dishes: course.dishes.map((dish) =>
-      dish.variants == null || dish.variants.length === 0
-        ? dish.id in costs
-          ? { ...dish, cost: costs[dish.id] ?? null }
-          : dish
-        : {
-            ...dish,
-            variants: dish.variants.map((one) => {
-              const key = `${dish.id}/${one.id}`;
-
-              return key in costs ? { ...one, price: costs[key] ?? null } : one;
-            }),
-          },
-    ),
-  }));
 }
 
 /** The page as the state opens it: some states open as though Save costs had been pressed once. */
@@ -300,11 +277,36 @@ function Costs({ event, first, lang }: { event: SampleEvent; first: CostsStart; 
   const dirty = changedKeys(rows, page.typed, lang).length > 0;
   const away = useLeaveAsk(dirty);
 
+  const form = useRef<HTMLFormElement>(null);
+  const bar = useRef<HTMLDivElement>(null);
+  const hasBar = rows.length > 0;
+
+  useLayoutEffect(() => {
+    const held = bar.current;
+    const room = form.current;
+    if (held == null || room == null) return undefined;
+    const measure = () => room.style.setProperty('--mcostBar', `${held.offsetHeight}px`);
+    measure();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const watch = new ResizeObserver(measure);
+    watch.observe(held);
+
+    return () => watch.disconnect();
+  }, [hasBar]);
+
   useEffect(() => {
     const at = focusAfter.current;
     if (at == null) return;
     focusAfter.current = null;
-    document.getElementById(at)?.focus();
+    const target = document.getElementById(at);
+    const field = target?.closest('.mcost-field');
+    if (target == null || field == null) {
+      target?.focus();
+
+      return;
+    }
+    target.focus({ preventScroll: true });
+    field.scrollIntoView?.({ block: 'nearest' });
   });
 
   useEffect(() => {
@@ -363,7 +365,7 @@ function Costs({ event, first, lang }: { event: SampleEvent; first: CostsStart; 
     .filter((course) => course.rows.length > 0);
 
   return (
-    <form className="mcost-form" noValidate onSubmit={save}>
+    <form ref={form} className="mcost-form" noValidate onSubmit={save}>
       <DemoOffline on={first.system === 'offline'} />
       <Link id="mcost-back" className="mcost-back" to={MENU_AT}>
         <Glyph name="back" size={16} weight={2.4} />
@@ -444,8 +446,8 @@ function Costs({ event, first, lang }: { event: SampleEvent; first: CostsStart; 
           )}
         </>
       )}
-      {rows.length > 0 && (
-        <div className="mcost-bar">
+      {hasBar && (
+        <div ref={bar} className="mcost-bar">
           <p id="mcost-said" className="mcost-said" role="status" aria-live="polite">
             {page.status}
           </p>

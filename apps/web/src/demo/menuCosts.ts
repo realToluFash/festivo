@@ -106,6 +106,33 @@ function rowsOf(dish: EvDish): CostRow[] {
   }));
 }
 
+/** The saved Costs written back onto the menu, by the same row keys `rowsOf` gives. */
+export function withSavedCosts(
+  courses: readonly EvCourse[],
+  costs: Readonly<Record<string, CostRow['saved']>>,
+): EvCourse[] {
+  return courses.map((course) => ({
+    ...course,
+    dishes: course.dishes.map((dish) => {
+      const variants = dish.variants ?? [];
+      if (variants.length === 0) {
+        const key = rowKey(dish.id, null);
+
+        return key in costs ? { ...dish, cost: costs[key] ?? null } : dish;
+      }
+
+      return {
+        ...dish,
+        variants: variants.map((one) => {
+          const key = rowKey(dish.id, one.id);
+
+          return key in costs ? { ...one, price: costs[key] ?? null } : one;
+        }),
+      };
+    }),
+  }));
+}
+
 export const allRows = (courses: readonly CostCourse[]): CostRow[] =>
   courses.flatMap((one) => one.rows);
 

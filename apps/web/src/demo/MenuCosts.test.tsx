@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
@@ -17,6 +17,7 @@ import {
   fieldId,
   readCost,
   saveCosts,
+  withSavedCosts,
 } from './menuCosts.ts';
 
 const tested = config();
@@ -89,6 +90,21 @@ describe('Costs (sc-164045)', () => {
     });
   });
 
+  it('writes saved costs back onto the rows they came from, plain and variant', () => {
+    const all = rows();
+    const variant = all.find((one) => one.variant != null);
+    expect(variant).toBeDefined();
+    if (variant == null) return;
+    const how = { lang: 'en' as const, currency: 'EUR', answer: { kind: 'ok' } as const };
+    const outcome = saveCosts(all, { 'c-chinchin': '4.25', [variant.key]: '12' }, how);
+    expect(outcome.kind).toBe('saved');
+    if (outcome.kind !== 'saved') return;
+    const after = allRows(costCourses(withSavedCosts(costSample(), outcome.costs)));
+    const saved = (key: string) => after.find((one) => one.key === key)?.saved;
+    expect(saved('c-chinchin')).toEqual({ minor: 425, currency: 'EUR' });
+    expect(saved(variant.key)).toEqual({ minor: 1200, currency: 'EUR' });
+  });
+
   it('names rows that left with a cost typed, and says nothing for untouched ones', () => {
     const before = rows();
     const typed = { 'c-chinchin': '4.50', 'c-jollof/v-fish': '21.00' };
@@ -140,9 +156,12 @@ describe('Costs (sc-164045)', () => {
   });
 
   it('refuses a cost that is not a number before sending, focus on the first', SLOW, async () => {
+    const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView');
     await open('costsInvalid');
     expect(said()).toBe(CSW.needNumber(2));
     expect(document.activeElement?.id).toBe(fieldId('c-moimoi'));
+    expect(scrolled.mock.contexts).toContain(field('c-moimoi').closest('.mcost-field'));
+    scrolled.mockRestore();
     expect(field('c-moimoi').getAttribute('aria-invalid')).toBe('true');
     type('c-moimoi', '6.00');
     expect(field('c-moimoi').getAttribute('aria-invalid')).toBe('false');
