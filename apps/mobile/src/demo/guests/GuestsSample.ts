@@ -435,7 +435,7 @@ export const CONTACTS = [
 
 export const PICKED_COUNT = 23;
 
-/** sc-5223's Chief case, shared with the web's demos: the named guest Not coming, the three with him Coming. */
+/** sc-5223's Chief case: the named guest Not coming, the three with him Coming. */
 export const CHIEF = guest('chief', 'Chief Okonkwo-Williams', 'coming', {
   when: '2026-10-21',
   email: 'chief.okonkwo-williams@gmail.com',
