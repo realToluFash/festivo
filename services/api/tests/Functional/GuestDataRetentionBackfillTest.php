@@ -21,7 +21,7 @@ final class GuestDataRetentionBackfillTest extends FunctionalTestCase
     /** @mago-expect lint:no-literal-password */
     private const string PASSWORD = 'a decent passphrase';
 
-    private const string MIGRATION = 'DoctrineMigrations\Version20261213180000';
+    private const string MIGRATION = 'DoctrineMigrations\Version20261213190000';
 
     #[Test]
     public function onlyAnOrganisationNeverOnEnterpriseGetsTheFixedPeriod(): void

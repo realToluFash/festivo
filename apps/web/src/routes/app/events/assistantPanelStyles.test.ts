@@ -22,4 +22,14 @@ describe('the assistant panel’s sheet, as its demo draws it (sc-3982)', () => 
   it('draws no ring round Unavailable’s line when focus lands on it', () => {
     expect(cssRule('.ap-button-line', PANEL)).toContain('outline: none;');
   });
+
+  it('wraps Start again under a whole title at a phone’s width, after the base rules so flex: 1 cannot undo it (sc-164655)', () => {
+    const phone = PANEL.lastIndexOf('@media (width <= 40rem) {');
+    const header = mediaBlock('(width <= 40rem)', PANEL.slice(phone));
+
+    expect(phone).toBeGreaterThan(PANEL.indexOf('\n.ap-titles {'));
+    expect(cssRule('.ap-head', header)).toContain('flex-wrap: wrap;');
+    expect(cssRule('.ap-titles', header)).toContain('flex-basis: 8rem;');
+    expect(cssRule('.ap-head > .ap-text', header)).toContain('order: 1;');
+  });
 });

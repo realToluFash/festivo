@@ -9,6 +9,8 @@ export interface Chair {
   who: string | null;
   /** A seated guest who has not said Coming keeps their reply, so the counts leave them out (sc-5033). */
   reply?: 'Not sure yet' | 'No reply';
+  /** Who the assistant's proposal puts here, on a chair still free (sc-147449); never Auto-seat's, which the app draws as free. */
+  proposed?: string | undefined;
 }
 
 export interface Item {

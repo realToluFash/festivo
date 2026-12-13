@@ -2,7 +2,6 @@ import {
   ApiError,
   type SupportBillingAccount,
   type SupportBillingOrganisation,
-  type SupportCredits,
   type SupportHeld,
   type SupportInvoice,
   type SupportInvoices,
@@ -18,23 +17,21 @@ import { Link, useParams } from 'react-router';
 import { api } from '../../api.ts';
 import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
 import { dateLocale } from '../../i18n/index.ts';
-import { LayersContext, focusWhenFree, useDeskLayers } from '../../layers.ts';
-import { lineWords, signedCredits } from '../app/settings/creditLines.ts';
+import { focusWhenFree, LayersContext, useDeskLayers } from '../../layers.ts';
 import { money } from '../app/settings/planAndBilling.ts';
 import { NotFound } from '../public/NotFound.tsx';
 import { ChangePlansVersion } from './ChangePlansVersion.tsx';
+import { CreditsCard } from './SupportCredits.tsx';
 import { OverridesCard } from './SupportOverrides.tsx';
+import { TrialAction, TrialDialog, TrialFact } from './SupportTrial.tsx';
+import { CardOf, CardState } from './supportBillingCards.tsx';
+import { type CardRead, useCard } from './supportBillingRead.ts';
 import { changeValue, lastCell, meterCell, supportDay } from './supportBillingWords.ts';
 import '../../components/SettingsParts.css';
 import '../../components/desk.css';
 import '../app/settings/contract.css';
 import './staffContract.css';
 import './supportBilling.css';
-
-type Card =
-  'subscription' | 'account' | 'rail' | 'invoices' | 'usage' | 'credits' | 'held' | 'overrides';
-
-type Read<T> = { kind: 'loading' } | { kind: 'failed' } | { kind: 'loaded'; value: T };
 
 type Page =
   | { kind: 'loading' }
@@ -48,38 +45,6 @@ function isUnknownOrganisation(error: unknown): boolean {
   return (
     error instanceof ApiError && error.status === 404 && error.problem.organisation === 'unknown'
   );
-}
-
-/** One card's read: it loads and fails on its own, so one card down leaves the others showing. */
-function useCard<T>(read: () => Promise<T>): [Read<T>, () => void, () => void] {
-  const [state, setState] = useState<Read<T>>({ kind: 'loading' });
-  const [attempt, setAttempt] = useState(0);
-
-  useEffect(() => {
-    let live = true;
-    read().then(
-      (value) => {
-        if (live) setState({ kind: 'loaded', value });
-      },
-      () => {
-        if (live) setState({ kind: 'failed' });
-      },
-    );
-
-    return () => {
-      live = false;
-    };
-  }, [read, attempt]);
-
-  const retry = useCallback(() => {
-    setState({ kind: 'loading' });
-    setAttempt((n) => n + 1);
-  }, []);
-
-  /** Reads again keeping what shows, as after a change made on the card. */
-  const refresh = useCallback(() => setAttempt((n) => n + 1), []);
-
-  return [state, retry, refresh];
 }
 
 /** sc-3952: an organisation's billing for staff with the billing permission; its one change is the plans version (sc-147458). */
@@ -179,7 +144,6 @@ function BillingPage({
     useCallback(() => api.supportInvoices(organisationId), [organisationId]),
   );
   const usage = useCard(useCallback(() => api.supportUsage(organisationId), [organisationId]));
-  const credits = useCard(useCallback(() => api.supportCredits(organisationId), [organisationId]));
   const held = useCard(useCallback(() => api.supportHeld(organisationId), [organisationId]));
   const overrides = useCard(
     useCallback(() => api.supportOverrides(organisationId), [organisationId]),
@@ -204,104 +168,21 @@ function BillingPage({
       <CardOf card="usage" read={usage}>
         {(value) => <Usage usage={value} />}
       </CardOf>
-      <CardOf card="credits" read={credits}>
-        {(value) => <Credits credits={value} />}
-      </CardOf>
+      <CreditsCard organisationId={organisationId} organisation={name} />
       <CardOf card="held" read={held}>
         {(value) => <HeldList held={value} />}
       </CardOf>
       <OverridesCard
         organisationId={organisationId}
         organisation={name}
-        overrides={overrides[0].kind === 'loaded' ? overrides[0].value : null}
+        overrides={overrides.state.kind === 'loaded' ? overrides.state.value : null}
         fallback={<CardState card="overrides" read={overrides} />}
       />
     </main>
   );
 }
 
-function Section({
-  card,
-  actions,
-  children,
-}: {
-  card: Card;
-  actions?: ReactNode;
-  children: ReactNode;
-}) {
-  const { t } = useTranslation();
-
-  return (
-    <section className="sb-card" aria-labelledby={`sb-${card}`}>
-      <div className="sb-head">
-        <h2 id={`sb-${card}`} className="sb-title">
-          {t(`support.billing.sections.${card}`)}
-        </h2>
-        {actions != null && <div className="sb-actions">{actions}</div>}
-      </div>
-      {children}
-    </section>
-  );
-}
-
-function CardOf<T>({
-  card,
-  read: [state, retry],
-  renderActions,
-  children,
-}: {
-  card: Card;
-  read: [Read<T>, () => void, () => void];
-  renderActions?: (value: T) => ReactNode;
-  children: (value: T) => ReactNode;
-}) {
-  return (
-    <Section
-      card={card}
-      actions={state.kind === 'loaded' ? renderActions?.(state.value) : undefined}
-    >
-      {state.kind === 'loaded' ? (
-        children(state.value)
-      ) : (
-        <CardState card={card} read={[state, retry]} />
-      )}
-    </Section>
-  );
-}
-
-/** A card's read while it loads, or once it failed with Try again; nothing once it has loaded. */
-function CardState<T>({
-  card,
-  read: [state, retry],
-}: {
-  card: Card;
-  read: readonly [Read<T>, () => void, ...unknown[]];
-}) {
-  const { t } = useTranslation();
-  if (state.kind === 'loaded') return null;
-
-  return (
-    <>
-      {state.kind === 'loading' ? (
-        <p className="sb-none" role="status">
-          {t(`support.billing.loading.${card}`)}
-        </p>
-      ) : state.kind === 'failed' ? (
-        <div className="sb-failed" role="alert">
-          <p className="sb-failed-line">
-            <Glyph name="alert" size={18} weight={2.2} />
-            {t(`support.billing.didNotLoad.${card}`)}
-          </p>
-          <button type="button" className="button" onClick={retry}>
-            {t('planAndBilling.tryAgain')}
-          </button>
-        </div>
-      ) : null}
-    </>
-  );
-}
-
-/** The Subscription card, with Change plans version… in its header and the notice a move leaves (sc-147458). */
+/** The Subscription card: the trial (sc-147457) and Change plans version… (sc-147458) in its header, and the notice either leaves. */
 function SubscriptionCard({
   organisationId,
   name,
@@ -309,29 +190,38 @@ function SubscriptionCard({
 }: {
   organisationId: string;
   name: string;
-  read: [Read<SupportSubscription>, () => void, () => void];
+  read: CardRead<SupportSubscription>;
 }) {
   const { t } = useTranslation();
+  const [asking, setAsking] = useState<'start' | 'extend' | null>(null);
   const [told, setTold] = useState<string | null>(null);
   const notice = useRef<HTMLDivElement>(null);
-  const refresh = read[2];
+  const { readAgain } = read;
+
+  const changed = (words: string) => {
+    setAsking(null);
+    setTold(words);
+    readAgain();
+    focusWhenFree(() => notice.current);
+  };
 
   return (
     <CardOf
       card="subscription"
       read={read}
       renderActions={(value) => (
-        <ChangePlansVersion
-          organisationId={organisationId}
-          organisation={name}
-          on={value.plansVersion.name}
-          timeZone={value.timeZone}
-          onMoved={(to) => {
-            setTold(t('support.billing.plansVersion.moved', { organisation: name, name: to }));
-            refresh();
-            focusWhenFree(() => notice.current);
-          }}
-        />
+        <>
+          <TrialAction trial={value.trial} onAsk={setAsking} />
+          <ChangePlansVersion
+            organisationId={organisationId}
+            organisation={name}
+            on={value.plansVersion.name}
+            timeZone={value.timeZone}
+            onMoved={(to) =>
+              changed(t('support.billing.plansVersion.moved', { organisation: name, name: to }))
+            }
+          />
+        </>
       )}
     >
       {(value) => (
@@ -345,6 +235,17 @@ function SubscriptionCard({
             </div>
           )}
           <Subscription subscription={value} />
+          {asking != null && (
+            <TrialDialog
+              asking={asking}
+              organisationId={organisationId}
+              organisation={name}
+              timeZone={value.timeZone}
+              trial={value.trial}
+              onDismiss={() => setAsking(null)}
+              onDone={changed}
+            />
+          )}
         </>
       )}
     </CardOf>
@@ -403,6 +304,9 @@ function Subscription({ subscription }: { subscription: SupportSubscription }) {
         <Fact name={t('support.billing.facts.period')}>{period}</Fact>
         <Fact name={t('support.billing.facts.source')}>
           {t(`support.billing.source.${subscription.source}`)}
+        </Fact>
+        <Fact name={t('support.billing.facts.trial')}>
+          <TrialFact trial={subscription.trial} />
         </Fact>
       </dl>
       <h3 className="sb-sub">{t('support.billing.facts.history')}</h3>
@@ -655,35 +559,6 @@ function Usage({ usage }: { usage: SupportUsage }) {
       </table>
       <p className="ct-on">{t('support.billing.usage.storageLine')}</p>
       <p className="ct-on">{t('support.billing.usage.noLimitLine')}</p>
-    </>
-  );
-}
-
-function Credits({ credits }: { credits: SupportCredits }) {
-  const { t } = useTranslation();
-  const locale = dateLocale();
-
-  return (
-    <>
-      <p className="sb-balance">
-        <span className="ct-on">{t('support.billing.credits.balance')}</span>
-        <span className="sb-balance-n">
-          {t('support.billing.credits.count', { count: credits.balance })}
-        </span>
-      </p>
-      {credits.lines.length === 0 ? (
-        <p className="sb-none">{t('support.billing.none.credits')}</p>
-      ) : (
-        <ul className="sb-rows">
-          {credits.lines.map((line) => (
-            <li key={line.key} className="sb-row sb-ledger">
-              <span className="sb-when">{supportDay(line.at, locale, credits.timeZone)}</span>
-              <span>{lineWords(line, t)}</span>
-              <span className="sb-amount sb-credits">{signedCredits(line.credits, locale)}</span>
-            </li>
-          ))}
-        </ul>
-      )}
     </>
   );
 }

@@ -46,6 +46,7 @@ import {
   seatInDetails,
 } from '../kit/eventNav.ts';
 import { markDeleted, takeCoverRefused } from '../kit/eventSaved.ts';
+import { reportsShowsCosts } from '../kit/reportsCosts.ts';
 import {
   chosenHref,
   heldOverScreen,
@@ -88,6 +89,7 @@ import { GuestsHeading } from './GuestsHeading.tsx';
 import { EventPeople } from './EventPeople.tsx';
 import { EventMenu } from './EventMenu.tsx';
 import { type BudgetBack, EventBudget } from './budget/EventBudget.tsx';
+import { ReportsCosts } from './reports/ReportsCosts.tsx';
 import type { SeatingOpens } from '../kit/seatingTap.ts';
 import { EventSeating } from './seating/EventSeating.tsx';
 import { EventMessages, type PageBack } from './messages/EventMessages.tsx';
@@ -521,6 +523,17 @@ export function EventScreen({
             tell={(words) => setToast(words == null ? null : { eventId, area, words })}
           />
         </View>
+      ) : reportsShowsCosts(area, kind, event.permissions) ? (
+        <View style={styles.stack} testID="events.area.reports">
+          <EventStrip event={event} phase={phase ?? event.phase} now={now} />
+          <ReportsCosts
+            key={event.id}
+            event={event}
+            phase={phase}
+            onBudget={() => navigation.setParams({ [EVENT_AREA]: 'budget' })}
+            onEventStale={reload}
+          />
+        </View>
       ) : (
         <PlaceholderArea
           area={area}
@@ -907,6 +920,7 @@ export function EventScreen({
       }
       readsSchedule={event?.permissions.includes('run_of_show.read') === true}
       managesSchedule={event?.permissions.includes('run_of_show.manage') === true}
+      readsBudget={event?.permissions.includes('budget.read') === true}
       billing={
         organisation != null &&
         organisation.id === event?.organisationId &&

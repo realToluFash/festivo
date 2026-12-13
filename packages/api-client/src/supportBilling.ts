@@ -40,6 +40,24 @@ export interface SupportSubscription {
   source: SubscriptionSourceName;
   timeZone: string;
   history: SupportSubscriptionChange[];
+  trial: SupportTrial;
+}
+
+/** sc-147457: where the organisation stands on its one Enterprise trial; the days are the catalogue's. */
+export interface SupportTrial {
+  state: 'never' | 'on' | 'had' | 'paid';
+  endsAt: string | null;
+  extendedDays: number;
+  canExtend: boolean;
+  days: number;
+  extensionDays: number;
+}
+
+/** A trial started or extended (StaffTrialController). */
+export interface SupportTrialAnswer {
+  startedAt: string;
+  endsAt: string;
+  extendedDays: number;
 }
 
 export interface SupportBillingAccount {
@@ -80,10 +98,49 @@ export interface SupportUsage {
   kinds: SupportMeterRow[];
 }
 
+/** The use line a credit back corrects (sc-147455): one channel's sends on one day, in the organisation's time zone. */
+export interface SupportCreditLineFacts {
+  channel: HeldChannel;
+  date: string;
+  units: number;
+}
+
+/** A ledger line as support sees it: a WhatsApp or SMS use line says what is left to credit back, and a credit back names its line. */
+export type SupportCreditLine = CreditLine & {
+  creditBack: { used: number; returned: number; left: number } | null;
+  corrects: SupportCreditLineFacts | null;
+};
+
+export type SupportCorrectionKind = 'grant' | 'credit_back';
+
+/** A grant or credit back above the catalogue's amount, waiting for a second agent; `mine` when the signed-in agent asked it. */
+export interface SupportCreditRequest {
+  id: string;
+  kind: SupportCorrectionKind;
+  credits: number;
+  line: SupportCreditLineFacts | null;
+  askedBy: string;
+  askedAt: string;
+  reason: string;
+  mine: boolean;
+}
+
 export interface SupportCredits {
   balance: number;
   timeZone: string;
-  lines: CreditLine[];
+  /** Above this a correction waits for a second agent; null when the catalogue in force names none, and every one waits. */
+  approvalAbove: number | null;
+  lines: SupportCreditLine[];
+  awaiting: SupportCreditRequest[];
+}
+
+export type SupportCorrectionStatus = 'applied' | 'awaiting' | 'declined' | 'withdrawn';
+
+export interface SupportCorrected {
+  id: string;
+  status: SupportCorrectionStatus;
+  credits: number;
+  balance: number;
 }
 
 export interface SupportHeld {
@@ -130,6 +187,34 @@ const CHANGES: readonly SubscriptionChangeKind[] = [
   'scheduled_plan',
   'billing_account',
 ];
+const TRIAL_STATES: readonly SupportTrial['state'][] = ['never', 'on', 'had', 'paid'];
+
+function asSupportTrial(raw: unknown): SupportTrial {
+  const body = record(raw);
+  const state = oneOf(TRIAL_STATES, body.state);
+  const days = count(body.days);
+  const extensionDays = count(body.extensionDays);
+  if (state == null || days == null || extensionDays == null) throw shapeError('subscription');
+
+  return {
+    state,
+    endsAt: text(body.endsAt),
+    extendedDays: count(body.extendedDays) ?? 0,
+    canExtend: body.canExtend === true,
+    days,
+    extensionDays,
+  };
+}
+
+export function asSupportTrialAnswer(raw: unknown): SupportTrialAnswer {
+  const body = record(raw);
+  const startedAt = text(body.startedAt);
+  const endsAt = text(body.endsAt);
+  if (startedAt == null || endsAt == null) throw shapeError('subscription');
+
+  return { startedAt, endsAt, extendedDays: count(body.extendedDays) ?? 0 };
+}
+
 const INVOICE_STATUSES: readonly InvoiceStatus[] = ['due', 'failed', 'paid', 'refunded'];
 const METERS: readonly MeterKind[] = ['email', 'sms', 'whatsapp', 'ai_request', 'storage_bytes'];
 const CHANNELS: readonly HeldChannel[] = ['sms', 'whatsapp'];
@@ -193,6 +278,7 @@ export function asSupportSubscription(raw: unknown): SupportSubscription {
         },
       ];
     }),
+    trial: asSupportTrial(body.trial),
   };
 }
 
@@ -293,12 +379,78 @@ export function asSupportUsage(raw: unknown): SupportUsage {
   };
 }
 
+function lineFactsOf(raw: unknown): SupportCreditLineFacts | null {
+  const facts = record(raw);
+  const channel = oneOf(CHANNELS, facts.channel);
+  const date = text(facts.date);
+
+  return channel == null || date == null ? null : { channel, date, units: count(facts.units) ?? 0 };
+}
+
 export function asSupportCredits(raw: unknown): SupportCredits {
   const body = record(raw);
   const balance = count(body.balance);
   if (balance == null || !Array.isArray(body.lines)) throw shapeError('credits');
+  const extras = new Map(list(body.lines).map((line) => [text(line.key) ?? '', line]));
 
-  return { balance, timeZone: text(body.timeZone) ?? 'UTC', lines: creditLinesOf(body.lines) };
+  return {
+    balance,
+    timeZone: text(body.timeZone) ?? 'UTC',
+    approvalAbove: count(body.approvalAbove),
+    lines: creditLinesOf(body.lines).map((line): SupportCreditLine => {
+      const extra = extras.get(line.key) ?? {};
+      const back = record(extra.creditBack);
+      const used = count(back.used);
+      const left = count(back.left);
+
+      return {
+        ...line,
+        creditBack:
+          used == null || left == null ? null : { used, returned: count(back.returned) ?? 0, left },
+        corrects: lineFactsOf(extra.corrects),
+      };
+    }),
+    awaiting: list(body.awaiting).flatMap((one): SupportCreditRequest[] => {
+      const id = text(one.id);
+      const kind = oneOf(CORRECTIONS, one.kind);
+      const credits = count(one.credits);
+
+      return id == null || kind == null || credits == null
+        ? []
+        : [
+            {
+              id,
+              kind,
+              credits,
+              line: lineFactsOf(one.line),
+              askedBy: text(one.askedBy) ?? '',
+              askedAt: text(one.askedAt) ?? '',
+              reason: text(one.reason) ?? '',
+              mine: one.mine === true,
+            },
+          ];
+    }),
+  };
+}
+
+const CORRECTIONS: readonly SupportCorrectionKind[] = ['grant', 'credit_back'];
+const CORRECTED: readonly SupportCorrectionStatus[] = [
+  'applied',
+  'awaiting',
+  'declined',
+  'withdrawn',
+];
+
+export function asSupportCorrected(raw: unknown): SupportCorrected {
+  const body = record(raw);
+  const id = text(body.id);
+  const status = oneOf(CORRECTED, body.status);
+  const credits = count(body.credits);
+  const balance = count(body.balance);
+  if (id == null || status == null || credits == null || balance == null)
+    throw shapeError('credits');
+
+  return { id, status, credits, balance };
 }
 
 export function asSupportHeld(raw: unknown): SupportHeld[] {

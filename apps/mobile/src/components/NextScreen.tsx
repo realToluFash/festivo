@@ -607,6 +607,7 @@ export function NextScreen({
             </Text>
           </Pressable>
           <Strip freshness={floor.freshness} />
+          <Offline line={answering.offline} testID="next.askOffline" />
           {askPane}
         </ScrollView>
       </View>

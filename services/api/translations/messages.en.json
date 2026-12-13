@@ -833,5 +833,10 @@
     "guest_data.owner_required": "Only an owner can change this.",
     "guest_data.period_unknown": "Choose Off, 30 days, 90 days, 180 days or 365 days.",
     "guest_data.not_in_next_run": "That event is not in the next run.",
-    "guest_data.not_held": "That event is not held back."
+    "guest_data.not_held": "That event is not held back.",
+    "billing.trial_had": "This organisation has had its trial.",
+    "billing.trial_not_free": "Only an organisation on Free can start a trial.",
+    "billing.trial_extended_once": "This trial has been extended once already.",
+    "billing.trial_none": "This organisation is not on a trial.",
+    "validation.trial_reason_blank": "Enter a reason."
 }

@@ -8,6 +8,10 @@ import {
   ApiError,
   MESSAGE_TOOL,
   AssistantCutOff,
+  type CostCard,
+  BUDGET_CONTEXT,
+  COST_TOOL,
+  costCardOf,
 } from '@soirely/api-client';
 import {
   type AnswerBlock,
@@ -82,7 +86,7 @@ import {
 import { sharedDraftNow, useMessageDraftShared, waitInMessages } from './messageDraftStore.ts';
 import { useAudienceMatch } from './MessagesTo.tsx';
 import { AssistChips, QuestionsOnly } from './AssistantParts.tsx';
-import { costWords } from './assistantParts.ts';
+import { OFF_CHECK_MS, costWords } from './assistantParts.ts';
 import { type RunCardActs, RunCardView } from './RunningOrder.tsx';
 import {
   type RunCard,
@@ -134,14 +138,10 @@ import {
 import { type BudgetCardActs, BudgetCardView, BudgetChips, CostCardView } from './BudgetAssist.tsx';
 import {
   type BudgetCard,
-  type CostCard,
   type DraftLine,
-  BUDGET_CONTEXT,
   BUDGET_TOOL,
-  COST_TOOL,
   budgetCardOf,
   budgetResources,
-  costCardOf,
   draftOfferOf,
   everyDiscarded,
   pendingOf,
@@ -154,9 +154,6 @@ import {
 } from './budgetAssist.ts';
 import { unseatedComing } from './seatingGuests.ts';
 import './assistantPanel.css';
-
-/** sc-3991's switch is read again this often, so Off hides the button within a minute without a reload. */
-const OFF_CHECK_MS = 45_000;
 
 /** Every area but Seating, Schedule, Messages and Budget is Explains only until its flow lands (sc-3996); Overview asks in its own context (sc-3992). */
 const CONTEXT = 'organiser';

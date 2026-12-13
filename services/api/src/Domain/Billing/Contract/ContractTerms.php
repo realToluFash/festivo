@@ -6,6 +6,7 @@ namespace App\Domain\Billing\Contract;
 
 use App\Domain\Billing\Model\ChangedBy;
 use App\Domain\Billing\SubscriptionChanger;
+use App\Domain\Billing\Trial\EnterpriseTrials;
 use App\Domain\Organisation\Plan\PlanChangeEffects;
 use App\Entity\Contract;
 use App\Enum\Plan;
@@ -23,11 +24,12 @@ final readonly class ContractTerms
         private ContractRepository $contractRepository,
         private SubscriptionChanger $subscriptionChanger,
         private PlanChangeEffects $planChangeEffects,
+        private EnterpriseTrials $enterpriseTrials,
         private ClockInterface $clock,
     ) {
     }
 
-    /** Written with the name and reason of the staff who set it up, whenever its first day comes. A term changed while it runs ends there, so one term at a time is followed and reminded, and a reminder already sent for the same last day is not sent again. */
+    /** Written with the name and reason of the staff who set it up, whenever its first day comes, replacing a trial still running (sc-147457). A term changed while it runs ends there, so one term at a time is followed and reminded, and a reminder already sent for the same last day is not sent again. */
     public function start(Contract $contract): void
     {
         $organisation = $contract->getOrganisation();
@@ -45,9 +47,10 @@ final readonly class ContractTerms
             ContractCalendar::startOf($contract->getStartsOn(), $timezone),
             ContractCalendar::startOf($contract->getEndsOn()->modify('+1 day'), $timezone),
             $by,
-            function () use ($contract, $replaced, $effects): void {
+            function () use ($contract, $replaced, $effects, $organisation): void {
                 $now = $this->clock->now();
                 $contract->setStartedAt($now);
+                $this->enterpriseTrials->replace($organisation);
 
                 if (null !== $replaced && !$replaced->getId()->equals($contract->getId())) {
                     $replaced->setEndedAt($now);

@@ -13,6 +13,10 @@ export interface BillingPlan {
   timeZone: string;
   /** Changed only by talking to Soirely: invoiced, or put by hand on a plan sold by contract (sc-3935). */
   onContract: boolean;
+  /** A staff-given Enterprise trial, ending at `periodEnd` (sc-147457); it also reads as `onContract`. */
+  trial: boolean;
+  /** On Enterprise under a contract set up during a trial, until the contract's first day (sc-147457): paid by invoice, with no end date shown. */
+  awaitsTerm: boolean;
   /** A paid plan the provider bills and the catalogue sells through its checkout. */
   selfServe: boolean;
   /** False where the provider cannot sell plans (sc-3940): Free there reads so, with Talk to us in place of Change plan. */
@@ -195,6 +199,8 @@ export function asBillingPlan(raw: unknown): BillingPlan {
     periodEnd: textOrNull(body.periodEnd),
     timeZone: textOrNull(body.timeZone) ?? 'UTC',
     onContract: body.onContract === true,
+    trial: body.trial === true,
+    awaitsTerm: body.awaitsTerm === true,
     selfServe: body.selfServe === true,
     sold: body.sold !== false,
     scheduled: asScheduled(body.scheduled),
