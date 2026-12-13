@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import { GUESTS_BOARDS } from './GuestsBoards.ts';
+import { HOUSEHOLD_STATES, areaStart, guestOf, guestsAt } from './GuestsModel.ts';
 import { CHIEF, GUESTS, TODAY } from './GuestsSample.ts';
 import {
   HW,
@@ -120,5 +122,34 @@ describe('Remove on a household companion, in Edit', () => {
     expect(removeRefusal(holderComing, kinds(holderComing), 0)).toBeNull();
     expect(removeRefusal(asHouseholdReply(CHIEF, 'notcoming'), ['notcoming'], 0)).toBeNull();
     expect(removeRefusal({ ...oneLeft, invitedAsHousehold: false }, kinds(oneLeft), 0)).toBeNull();
+  });
+});
+
+describe('the household states in the demo', () => {
+  const chief = (state: (typeof HOUSEHOLD_STATES)[number]) => {
+    const g = guestsAt(state).find((one) => one.key === guestOf(state));
+    if (g == null) throw new Error(state);
+    return g;
+  };
+
+  it('opens each on the Chief, from its own link in the list', () => {
+    for (const state of HOUSEHOLD_STATES) {
+      expect(chief(state).name).toBe('Chief Okonkwo-Williams');
+      expect(GUESTS_BOARDS.map((board) => board.href)).toContain(`/demo/guests?state=${state}`);
+    }
+  });
+
+  it('draws each reply the state names', () => {
+    expect(householdCount(chief('household'))).toEqual({ coming: 3, people: 4 });
+    expect(chief('householdNotComing').kind).toBe('notcoming');
+    expect(ownState(chief('householdNotSure'))).toBe('maybe');
+    expect(householdCount(chief('editHouseholdRefused'))).toEqual({ coming: 1, people: 4 });
+  });
+
+  it('opens Record a reply and Edit over the details, offline only where it says so', () => {
+    expect(areaStart('recordHousehold')).toMatchObject({ overlay: 'record', offline: false });
+    expect(areaStart('recordHouseholdOffline')).toMatchObject({ overlay: 'record', offline: true });
+    expect(areaStart('editHouseholdRefused').overlay).toBe('edit');
+    expect(areaStart('household').overlay).toBeNull();
   });
 });
