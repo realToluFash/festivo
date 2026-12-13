@@ -2845,7 +2845,8 @@ export function shownOf(
   return { heading, groups, empty };
 }
 
-const TELLABLE_NOW: readonly string[] = ['yuki', 'amaka', 'priyanka'];
+const EMAIL_NOW: readonly string[] = ['yuki'];
+const TEXT_NOW: readonly string[] = ['amaka', 'priyanka'];
 const STILL_FIRST: readonly string[] = ['joaquin', 'sophie'];
 
 export interface ResendCheck {
@@ -2858,6 +2859,8 @@ export interface ResendCheck {
   cant: readonly string[];
   credits: number;
   texts: number;
+  /** Those it tells by WhatsApp, which wait while there are no credits. */
+  whatsApps: number;
 }
 
 /** A resend's check, from Who it reached as it is now: who can be told again, and who still can't. */
@@ -2873,11 +2876,15 @@ export function resendOf(
   const unsent = (id: string) => savedOn(inbox, id, thread).filter((one) => !one.sent);
   const byPhone = (one: (typeof waiting)[number]) =>
     of === 'reasons' && one.phone != null && one.phone.stopped !== true;
+  const byEmail = (one: (typeof waiting)[number]) =>
+    (of === 'parking' && EMAIL_NOW.includes(one.id)) ||
+    unsent(one.id).some((update) => update.fix !== 'addPhone');
+  const byText = (one: (typeof waiting)[number]) =>
+    (of === 'parking' && TEXT_NOW.includes(one.id)) ||
+    byPhone(one) ||
+    unsent(one.id).some((update) => update.fix === 'addPhone');
   const tellable = waiting.filter(
-    (one) =>
-      (of === 'parking' && TELLABLE_NOW.includes(one.id)) ||
-      byPhone(one) ||
-      unsent(one.id).length > 0,
+    (one) => (ticks.email && byEmail(one)) || (ticks.sms && byText(one)),
   );
   const still = waiting.filter((one) => !tellable.includes(one));
   const shown =
@@ -2906,6 +2913,9 @@ export function resendOf(
       (ticks.sms ? phones : 0) +
       (ticks.whatsApp ? whatsAppCreditsFor(tellable.map((one) => one.id)) : 0),
     texts: ticks.sms ? phones + tellable.filter(byPhone).length : 0,
+    whatsApps: ticks.whatsApp
+      ? tellable.filter((one) => WHATSAPP_NUMBERS[one.id] != null).length
+      : 0,
   };
 }
 

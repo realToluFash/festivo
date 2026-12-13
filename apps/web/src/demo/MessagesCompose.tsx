@@ -925,23 +925,21 @@ export function ResendCard() {
         {none ? many('noneTellable', check.waiting) : many('cannotUndo', check.count)}
       </p>
       <p className="mg-check-line">{none ? MW.addFirst : MW.alreadyOnPage}</p>
-      {!none && (
-        <div className="mg-ticks">
-          {CHANNELS.map((channel) => (
-            <TickChip
-              key={channel}
-              word={channelWord(channel)}
-              on={ticks[channel]}
-              onToggle={() =>
-                act({
-                  kind: 'resend',
-                  resend: { ...ticks, [channel]: !ticks[channel] },
-                })
-              }
-            />
-          ))}
-        </div>
-      )}
+      <div className="mg-ticks">
+        {CHANNELS.map((channel) => (
+          <TickChip
+            key={channel}
+            word={channelWord(channel)}
+            on={ticks[channel]}
+            onToggle={() =>
+              act({
+                kind: 'resend',
+                resend: { ...ticks, [channel]: !ticks[channel] },
+              })
+            }
+          />
+        ))}
+      </div>
       {check.inProgress > 0 && (
         <p className="mg-check-ink">{many('leftOutInProgress', check.inProgress)}</p>
       )}
@@ -970,6 +968,9 @@ export function ResendCard() {
       )}
       {!none && inbox.balance === 0 && check.texts > 0 && (
         <p className="mg-check-ink">{many('smsWaits', check.texts)}</p>
+      )}
+      {!none && inbox.balance === 0 && check.whatsApps > 0 && (
+        <p className="mg-check-ink">{many('whatsAppWaits', check.whatsApps)}</p>
       )}
       {!none && inbox.balance > 0 && check.credits > 0 && (
         <p className="mg-credits">

@@ -234,6 +234,25 @@ describe('Who it reached, every reason and Try SMS instead (sc-3966)', () => {
     });
   });
 
+  it('counts who the resend can tell by the ticks, and says WhatsApp messages wait for credits', () => {
+    const leftOut = seedOf('resendLeftOut');
+    const check = (ticks: Partial<typeof TICKS>) =>
+      resendOf(leftOut, 'parking', { ...TICKS, ...ticks }, GROUPS);
+
+    expect(check({ sms: false })).toMatchObject({
+      waiting: 7,
+      count: 0,
+      still: 7,
+      inProgress: 1,
+      held: 1,
+      texts: 0,
+      whatsApps: 0,
+    });
+    expect(check({ email: false })).toMatchObject({ count: 3, still: 4, texts: 3 });
+    expect(check({ whatsApp: true })).toMatchObject({ count: 3, texts: 3, whatsApps: 1 });
+    expect(check({ sms: false, whatsApp: true })).toMatchObject({ count: 0, whatsApps: 0 });
+  });
+
   it('decides what Send by SMS does from the credits and their time', () => {
     expect(textedOf({ perPart: 62, theirTime: '10:41' }, 1500)).toBe('sent');
     expect(textedOf({ perPart: 10, theirTime: '06:41' }, 1500)).toBe('waiting');

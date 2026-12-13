@@ -951,6 +951,56 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
     },
   );
 
+  it(
+    'keeps the resend check’s ticks when only an unticked channel would reach them, and counts again',
+    SLOW,
+    async () => {
+      await messages('resendLeftOut');
+      const check = () => screen.getByRole('alertdialog', { name: 'Check it before it goes' });
+      const tick = (name: string) => within(check()).getByRole('checkbox', { name });
+
+      fireEvent.click(tick('SMS'));
+      expect(within(check()).getByText('None of the 7 can be told yet')).toBeDefined();
+      expect(
+        within(check()).getByText(
+          'Add an email address or a phone number first, or mark them as told in person.',
+        ),
+      ).toBeDefined();
+      expect(tick('Email').getAttribute('aria-checked')).toBe('true');
+      expect(tick('SMS').getAttribute('aria-checked')).toBe('false');
+      expect(
+        within(check()).getByText('Leaves out one guest whose delivery is still in progress.'),
+      ).toBeDefined();
+      expect(within(check()).getByText('Still can’t be told · 7')).toBeDefined();
+      expect(within(check()).queryByRole('button', { name: /^Send to/u })).toBeNull();
+      expect(within(check()).queryByText(/will wait for credits/u)).toBeNull();
+      expect(within(check()).getByRole('button', { name: 'Back to Who it reached' })).toBeDefined();
+
+      fireEvent.click(tick('SMS'));
+      expect(within(check()).getByRole('button', { name: 'Send to 3 people' })).toBeDefined();
+
+      fireEvent.click(tick('WhatsApp'));
+      expect(within(check()).getByText('3 SMS messages will wait for credits.')).toBeDefined();
+      expect(within(check()).getByText('1 WhatsApp message will wait for credits.')).toBeDefined();
+    },
+  );
+
+  it('keeps the resend check’s ticks when no channel would reach them', SLOW, async () => {
+    await messages('resendSent');
+    const check = screen.getByRole('alertdialog', { name: 'Check it before it goes' });
+
+    expect(within(check).getByText('None of the 2 can be told yet')).toBeDefined();
+    expect(
+      within(check).getByRole('checkbox', { name: 'Email' }).getAttribute('aria-checked'),
+    ).toBe('true');
+    expect(within(check).getByRole('checkbox', { name: 'SMS' }).getAttribute('aria-checked')).toBe(
+      'true',
+    );
+    fireEvent.click(within(check).getByRole('checkbox', { name: 'WhatsApp' }));
+    expect(within(check).getByText('None of the 2 can be told yet')).toBeDefined();
+    expect(within(check).queryByRole('button', { name: /^Send to/u })).toBeNull();
+  });
+
   it('opens each of Who it reached’s states as it is named', SLOW, async () => {
     const opens: [string, () => HTMLElement][] = [
       ['addedPhone', () => screen.getByRole('button', { name: 'Send to Lars Johansson again' })],
