@@ -137,7 +137,7 @@ export const hasProblem = (problems: readonly VariantProblems[]): boolean =>
       one.amount != null,
   );
 
-/** What the API takes. Without budget.read no money is sent, so an edit keeps it; a cleared amount clears it. */
+/** What the API takes. Without budget.read no money is sent, so an edit keeps it; a cleared amount clears it. Every amount goes with its currency's code (sc-100). */
 export function variantDetailsOf(
   form: VariantForm,
   where: VariantWhere,
@@ -149,7 +149,7 @@ export function variantDetailsOf(
   const money = !prices
     ? {}
     : where === 'event'
-      ? { cost: amount }
+      ? { cost: amount == null ? null : { amount, currency: form.currency } }
       : { lastPrice: amount == null ? null : { amount, currency: form.currency } };
 
   return {

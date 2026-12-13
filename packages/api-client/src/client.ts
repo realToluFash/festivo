@@ -276,6 +276,7 @@ import {
 import {
   type Dish,
   type DishDetails,
+  type DishPrice,
   type DishLibrary,
   type VariantDetails,
   asDish,
@@ -5437,11 +5438,15 @@ export class ApiClient {
     );
   }
 
-  /** The event's copy only. Without `askAgain`, a change that asks guests to pick again (sc-3913) is refused 409 `menu_change_asks`, as every change below is. */
+  /** The event's copy only. Without `askAgain`, a change that asks guests to pick again (sc-3913) is refused 409 `menu_change_asks`, as every change below is. Without `cost` the Cost per cover stays as it was; one in another currency is refused 422 naming the event's `currency` (sc-100). */
   async changeMenuDish(
     eventId: string,
     dishId: string,
-    details: Omit<DishDetails, 'lastPrice' | 'allowShared'> & { items?: MenuItem[] },
+    details: Omit<DishDetails, 'lastPrice' | 'allowShared'> & {
+      items?: MenuItem[];
+      cost?: DishPrice | null;
+      toLibrary?: boolean;
+    },
     askAgain = false,
   ): Promise<MenuChange> {
     return this.menuOf(

@@ -5599,6 +5599,7 @@
     "cost": "Cost",
     "costHelp": "Only people who can see Budget see this.",
     "pricedIn": "Last priced in {{code}}. Set this event’s cost.",
+    "staleCurrency": "This event’s currency is now {{code}}. Check the cost and save again.",
     "editAria": "Edit {{variant}}",
     "removeAria": "Remove {{variant}}…",
     "actionsFor": "Actions for {{variant}}",
@@ -5638,6 +5639,23 @@
     "failedChange_one": "Nothing was changed: {{dish}} still comes {{count, number}} way. Check your connection, then try again.",
     "failedChange_other": "Nothing was changed: {{dish}} still comes {{count, number}} ways. Check your connection, then try again.",
     "guestsPickTheWay": "Everyone gets {{dish}}. Guests pick the way."
+  },
+  "dishCost": {
+    "section": "Cost",
+    "perCover": "Cost per cover",
+    "noCostYet": "No cost yet",
+    "blank": "Blank means no cost yet, not 0. A typed 0 is a real cost of nothing.",
+    "filled": "Filled from the library’s last price. Change it if this caterer quoted differently.",
+    "pricedInTyped": "Last priced in {{code}}. Nothing is converted.",
+    "lock": "Only people who can see budgets see costs. Guests never do.",
+    "toLibrary": "Also make this the library’s last price",
+    "toLibraryReplaces": "Replaces {{money}}. Events already using this dish keep their own cost.",
+    "toLibraryNone": "The library has no last price for it yet. Events already using it keep their own cost.",
+    "saved": "{{dish}} now costs {{money}} a cover at this event.",
+    "savedLibraryStays": "{{dish}} now costs {{money}} a cover at this event. Its last price in the library stays {{was}}.",
+    "savedToLibrary": "{{dish}} now costs {{money}} a cover at this event, and that is its last price in the library.",
+    "cleared": "{{dish}} has no cost at this event now.",
+    "setTheCost": "Set the cost"
   },
   "eventMenu": {
     "title": "Menu",
