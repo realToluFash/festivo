@@ -9,7 +9,7 @@ import { Text } from '../../components/Text.tsx';
 import { Title } from '../../components/Title.tsx';
 import { atAccessibilitySizes } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
-import { PaneBell } from '../events/EventFrame.tsx';
+import { PaneTitleRow } from '../events/PaneTitleRow.tsx';
 import { type BudgetModel, type CeilingState, staleOf } from './BudgetModel.ts';
 import { W, say } from './BudgetWords.ts';
 
@@ -411,13 +411,17 @@ export function PageTitle({
 }) {
   return (
     <View style={styles.title}>
-      <View style={styles.headRow}>
-        <Title size={30} line={1.12} accessibilityRole="header" style={[styles.grow, styles.big]}>
-          {title}
-        </Title>
-        {right}
-        <PaneBell />
-      </View>
+      <PaneTitleRow
+        title={
+          <Title size={30} line={1.12} accessibilityRole="header" style={[styles.grow, styles.big]}>
+            {title}
+          </Title>
+        }
+        beside={right}
+        gap={tokens.spaceMd}
+        rowStyle={styles.headRow}
+        testID="budget.titleRow"
+      />
       {line != null && (
         <Text size={15} weight="medium" style={styles.secondary}>
           {line}

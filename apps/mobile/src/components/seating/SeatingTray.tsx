@@ -4,7 +4,9 @@ import {
   type WaitingParty,
   groupOf,
   initialsOf,
+  partyTitle,
   peopleInParty,
+  seatingName,
   shownParties,
   unseatedComing,
 } from '@soirely/domain';
@@ -46,13 +48,7 @@ export function SeatingTray({
   const { t } = useTranslation();
   const { parties, undecided } = withoutSeat(plan.guests);
   const count = unseatedComing(plan.guests).length;
-  const title = (party: WaitingParty) =>
-    party.companions.length === 0
-      ? (party.lead.fullName ?? '')
-      : t('seating.partyTitle', {
-          name: party.lead.fullName ?? '',
-          count: party.companions.length,
-        });
+  const title = (party: WaitingParty) => partyTitle(t, party);
   const listed = parties.filter((party) => filter.unsure || party.lead.reply === 'coming');
   const shown = shownParties(parties, filter);
   const empty = count === 0 && !(filter.unsure && undecided > 0);
@@ -228,7 +224,7 @@ export function SeatingTray({
                   line={line}
                   lead={
                     <Avatar
-                      initials={initialsOf(party.lead.fullName ?? '')}
+                      initials={initialsOf(seatingName(t, party.lead))}
                       side={tokens.sizeAvatar}
                     />
                   }

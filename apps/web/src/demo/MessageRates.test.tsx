@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -186,7 +186,47 @@ describe('Message rates in the web demo (sc-149077)', { timeout: 60_000 }, () =>
     await billing('?state=packs');
 
     expect(screen.getByText(/What a message costs depends on the country\.$/)).toBeDefined();
-    fireEvent.click(screen.getByRole('button', { name: 'Message rates' }));
+    const [onCard, inPacks] = within(credits()).getAllByRole('button', { name: 'Message rates' });
+    fireEvent.click(inPacks as HTMLElement);
     expect(view()).toBeDefined();
+    expect(onCard).toBeDefined();
+  });
+
+  it('keeps Message rates on the Credits card before Add credits while the packs are open', async () => {
+    await billing('?state=packs');
+
+    const [onCard] = within(credits()).getAllByRole('button', { name: 'Message rates' });
+    const add = within(credits()).getByRole('button', { name: 'Add credits' });
+    expect(
+      (onCard as HTMLElement).compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it('returns focus to the packs’ Message rates when the view started open closes', async () => {
+    await billing('?state=packs_rates');
+
+    fireEvent.click(within(view()).getByRole('button', { name: 'Close' }));
+
+    const [, inPacks] = within(credits()).getAllByRole('button', { name: 'Message rates' });
+    await waitFor(() => expect(document.activeElement).toBe(inPacks));
+  });
+
+  it('returns focus to the card’s Message rates after opening from it', async () => {
+    await billing('?state=packs');
+    const [onCard] = within(credits()).getAllByRole('button', { name: 'Message rates' });
+
+    fireEvent.click(onCard as HTMLElement);
+    fireEvent.click(within(view()).getByRole('button', { name: 'Close' }));
+
+    await waitFor(() => expect(document.activeElement).toBe(onCard));
+  });
+
+  it('names the card’s Message rates in the page’s language', async () => {
+    await billing('?state=none&lang=fr', 'Forfait et facturation');
+
+    const crédits = screen
+      .getByRole('heading', { level: 2, name: 'Crédits' })
+      .closest('section') as HTMLElement;
+    expect(within(crédits).getByRole('button', { name: 'Tarifs des messages' })).toBeDefined();
   });
 });

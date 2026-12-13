@@ -256,7 +256,7 @@ describe('asking each guest at their table (sc-59426)', () => {
     expect(guest(r, 'tb').asked).toBe(true);
     expect(r.confirm).toBeNull();
     expect(r.stands).toBeNull();
-    expect(countLine(r)).toBe('0 of 1 guest has chosen at the table');
+    expect(countLine(r)).toBe('Choices at the table: 0 of 1');
   });
 
   it('confirms for guests still to come when everyone waiting is already asked', () => {
@@ -283,15 +283,15 @@ describe('asking each guest at their table (sc-59426)', () => {
 
   it('counts the answers, leaving out a guest the lead chose for', () => {
     const asking = confirmed(panel(), ASK);
-    expect(countLine(asking)).toBe('0 of 9 guests have chosen at the table');
+    expect(countLine(asking)).toBe('Choices at the table: 0 of 9');
     const r = answer(answer(asking, 'tb', 'Beef'), 'eo', 'Grilled fish');
-    expect(countLine(r)).toBe('2 of 9 guests have chosen at the table');
+    expect(countLine(r)).toBe('Choices at the table: 2 of 9');
     expect(nowLine(guest(r, 'tb'))).toBe('Now Beef');
     expect(firstNames(changed(r))).toContain('Tunde');
     const led = pick(openChoose(r, LEAD, 'fa'), LEAD, '');
     expect(guest(led, 'fa').asked).toBe(false);
-    expect(countLine(led)).toBe('2 of 8 guests have chosen at the table');
-    expect(alertOf(r)?.count).toBe('2 of 9 guests have chosen at the table');
+    expect(countLine(led)).toBe('Choices at the table: 2 of 8');
+    expect(alertOf(r)?.count).toBe('Choices at the table: 2 of 9');
   });
 
   it('refuses a conflicting answer and changes nothing', () => {

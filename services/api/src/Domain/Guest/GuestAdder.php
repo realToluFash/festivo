@@ -119,6 +119,7 @@ final readonly class GuestAdder
         $guest = Guest::listed($event, $new->fullName, $new->nameKey, $new->email, $new->mobile, $by, InvitationLinks::token(), InvitationLinks::token());
         $guest->setLanguage($new->language);
         $guest->setGreetAs($new->greetAs);
+        $guest->inviteAsHousehold(true === $new->household && [] !== $new->companions);
         $guest->setGroup($group);
         $this->entityManager->persist($guest);
         self::recordAdded($this->auditor, $guest, $by, $source);

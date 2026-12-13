@@ -9,6 +9,7 @@ import { type SendOffer, sendGoesOut, sendOffer } from '../../kit/payerSends.ts'
 import { payersWords } from '../../kit/payersView.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { PrimaryButton, SecondaryButton } from '../Buttons.tsx';
+import { useSendingWords } from '../ReadOut.tsx';
 import { ShapeMark } from '../Summary.tsx';
 import { Text } from '../Text.tsx';
 import { AlertBox, InfoLine } from './BudgetParts.tsx';
@@ -160,19 +161,18 @@ function SendButton({
 }) {
   const { t } = useTranslation();
   const busy = sends.busy(payer);
+  useSendingWords(
+    busy && sends.offer(payer) === 'first' ? t('eventBudget.payers.sending') : undefined,
+  );
   const testID = `budget.send.${payer.id}`;
 
   if (sends.offer(payer) === 'first') {
-    const label = busy
-      ? t('eventBudget.payers.sending')
-      : t('eventBudget.payers.sendTo', { name: payer.name });
-
     return (
       <PrimaryButton
-        label={label}
+        label={t('eventBudget.payers.sendTo', { name: payer.name })}
+        busyLabel={t('eventBudget.payers.sending')}
         busy={busy}
         onPress={() => sends.send(payer)}
-        accessibilityLabel={label}
         testID={testID}
       />
     );

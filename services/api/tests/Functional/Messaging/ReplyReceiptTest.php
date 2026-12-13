@@ -296,6 +296,23 @@ final class ReplyReceiptTest extends MessagingTestCase
     }
 
     #[Test]
+    public function aHouseholdComingWithoutItsNamedGuestGetsItsReceiptListingThemNotComing(): void
+    {
+        $kwame = $this->guest('Kwame Mensah');
+        self::em()->persist(Guest::companionOf($kwame, 'Esi Mensah', 'esi mensah', 1, null));
+        $kwame->inviteAsHousehold(true);
+        self::em()->flush();
+
+        self::service(GuestAnswers::class)->answer($kwame, GuestReply::Coming, new PageReply([], null, [], false));
+        self::at('2026-11-02 10:05');
+        self::runUntilIdle();
+
+        self::assertCount(1, $this->receipts(), 'it still goes to the named guest, whose link it is');
+        $body = $this->receipts()[0]->body;
+        self::assertStringContainsString("Kwame Mensah · Not coming\nEsi Mensah · Coming", $body);
+    }
+
+    #[Test]
     public function aGuestWhoOptsOutWhileAReceiptWaitsGetsNothingAndTheRowSaysWhy(): void
     {
         $kwame = $this->guest('Kwame Mensah');

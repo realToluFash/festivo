@@ -314,12 +314,12 @@ describe('/demo/how-its-going with guests asked at the table (sc-59426)', () => 
     expect(within(panel()).getAllByText('Asking at the table')).toHaveLength(9);
     expect(within(panel()).queryByRole('button', { name: /^Ask / })).toBeNull();
     expect(within(panel()).getByRole('button', { name: 'Choose for Tunde Bakare' })).toBeTruthy();
-    const line = within(panel()).getByText('0 of 9 guests have chosen at the table');
+    const line = within(panel()).getByText('Choices at the table: 0 of 9');
     expect(line.parentElement?.textContent).toContain('AC, not yet built');
     const stands = within(panel()).getByText('Ask each guest');
     expect(stands.closest('button')).toBeNull();
     expect(stands.closest('.rout-stands')?.textContent).toContain('AC, not yet built');
-    expect(within(alerts()).getByText('0 of 9 guests have chosen at the table')).toBeTruthy();
+    expect(within(alerts()).getByText('Choices at the table: 0 of 9')).toBeTruthy();
   });
 
   it('records an answer from the board switch: 1 of 9, and the guest in Already changed', async () => {
@@ -329,7 +329,7 @@ describe('/demo/how-its-going with guests asked at the table (sc-59426)', () => 
         name: 'Board only: Tunde Bakare answers Beef at table 9',
       }),
     );
-    expect(within(panel()).getByText('1 of 9 guests have chosen at the table')).toBeTruthy();
+    expect(within(panel()).getByText('Choices at the table: 1 of 9')).toBeTruthy();
     const done = within(panel()).getByRole('region', { name: 'Already changed' });
     expect(within(done).getByText('Tunde Bakare')).toBeTruthy();
     expect(within(panel()).getAllByText('Asking at the table')).toHaveLength(8);
@@ -339,7 +339,7 @@ describe('/demo/how-its-going with guests asked at the table (sc-59426)', () => 
     await open('runOutPanel');
     fireEvent.click(within(panel()).getByRole('button', { name: 'Ask Tunde Bakare' }));
     expect(within(panel()).getAllByText('Asking at the table')).toHaveLength(1);
-    expect(within(panel()).getByText('0 of 1 guest has chosen at the table')).toBeTruthy();
+    expect(within(panel()).getByText('Choices at the table: 0 of 1')).toBeTruthy();
     expect(document.activeElement?.getAttribute('data-choose-for')).toBe('tb');
     expect(within(panel()).queryByText('Applies to guests still to come')).toBeNull();
   });
@@ -347,7 +347,7 @@ describe('/demo/how-its-going with guests asked at the table (sc-59426)', () => 
   it('asks a late arrival at once under a standing Ask', async () => {
     await open('runOutAskStands');
     expect(within(panel()).getAllByText('Asking at the table')).toHaveLength(10);
-    expect(within(panel()).getByText('0 of 10 guests have chosen at the table')).toBeTruthy();
+    expect(within(panel()).getByText('Choices at the table: 0 of 10')).toBeTruthy();
   });
 
   it('confirms Ask each guest for guests still to come once everyone is asked', async () => {
@@ -377,7 +377,7 @@ describe('/demo/how-its-going with guests asked at the table (sc-59426)', () => 
     await open('runOutAskAnswered');
     fireEvent.click(within(panel()).getByRole('button', { name: 'Mark available again' }));
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(screen.queryByText(/guests have chosen at the table/)).toBeNull();
+    expect(screen.queryByText(/Choices at the table/)).toBeNull();
   });
 });
 

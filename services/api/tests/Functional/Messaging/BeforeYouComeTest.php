@@ -406,6 +406,37 @@ final class BeforeYouComeTest extends ApiTestCase
     }
 
     #[Test]
+    public function aHouseholdComingWithoutItsNamedGuestIsStillSentItWithOnlyThoseComingAndNoSeatOfTheirs(): void
+    {
+        $this->publish();
+        $ada = $this->add('Ada Obi', 'ada@example.test', null, GuestReply::Coming);
+        $guest = self::em()->find(Guest::class, $ada) ?? self::fail('no guest');
+        self::em()->persist(Guest::companionOf($guest, 'Obi Okonkwo', 'obi okonkwo', 1, null));
+        $guest->inviteAsHousehold(true);
+        self::em()->flush();
+        self::em()->clear();
+        $plan = '/api/events/' . $this->eventId . '/seating-plan';
+        $this->as('POST', $plan, ['roomName' => 'Main hall', 'widthCm' => 2400, 'lengthCm' => 1800]);
+        self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
+        $table = Type\string()->coerce($this->as('POST', $plan . '/tables', ['shape' => 'round'])['tableId'] ?? self::fail(Json\encode($this->last())));
+        $this->as('POST', $plan . '/guests/seat', ['guestId' => $ada, 'kind' => 'table', 'placeId' => $table, 'seat' => null, 'justGuest' => true]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $this->as('PATCH', $plan . '/sharing', ['shared' => true]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+
+        $guest = self::em()->find(Guest::class, $ada) ?? self::fail('no guest');
+        $guest->markComingByGuest(false);
+        self::em()->flush();
+        self::em()->clear();
+        $this->sendAt(self::DUE);
+
+        self::assertSame(['ada@example.test'], $this->emailed());
+        $body = $this->emailTo('ada@example.test')->body;
+        self::assertStringContainsString("Coming with you\nObi Okonkwo\n", $body);
+        self::assertStringNotContainsString('Your table', $body, 'the named guest\'s seat was freed with their Not coming');
+    }
+
+    #[Test]
     public function aTextHeldAtNoCreditsGoesOnceATopUpCoversIt(): void
     {
         $this->publish();

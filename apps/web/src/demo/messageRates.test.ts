@@ -286,7 +286,7 @@ describe('Message rates: the picker and the words', () => {
   it('links the two price lists the Terms’ clause 6.4(c) names', () => {
     expect(PROVIDER_PAGES).toEqual({
       twilio: 'https://www.twilio.com/en-us/sms/pricing/us',
-      meta: 'https://developers.facebook.com/docs/whatsapp/pricing',
+      meta: 'https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing',
     });
   });
 });

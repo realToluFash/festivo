@@ -470,7 +470,7 @@ function Strip({ freshness }: { freshness: Freshness }) {
   );
 }
 
-/** "{chosen} of {asked} guests have chosen at the table" while anyone on the item is asked (sc-59426). */
+/** "Choices at the table: {chosen} of {asked}" while anyone on the item is asked (sc-59426). */
 export function AskCountLine({ asking }: { asking: AskCount | null | undefined }) {
   const { t } = useTranslation();
   if (asking == null) return null;
