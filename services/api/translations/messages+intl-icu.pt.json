@@ -1180,6 +1180,7 @@
     "validation.credit_amount_blank": "Enter the amount.",
     "validation.credit_amount_whole": "Enter a whole number from 1.",
     "validation.credit_amount_left": "Enter {left, number, ::group-auto} or less: that is what is left on this line.",
+    "validation.credit_amount_none_left": "No credits are left on this line.",
     "validation.credit_reason_blank": "Enter the reason.",
     "credits.only_left": "{left, plural, =0 {No credits are left on this line.} one {Only {left, number, ::group-auto} credit is left on this line.} other {Only {left, number, ::group-auto} credits are left on this line.}}",
     "credits.own_request": "This request is yours: another agent with the billing permission approves or declines it.",

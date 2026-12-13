@@ -98,7 +98,7 @@ final readonly class CreditCorrections
             $correction->applied($staff, $now);
             $this->entityManager->flush();
             $this->creditLedger->write($account->getId(), $correction->getOrganisationId(), $correction->getKind()->ledgerKind(), $correction->getCredits(), $correction->reference(), $now);
-            $this->audit($organisation, $correction, 'approved', $staff, $balance, $balance + $correction->getCredits(), [
+            $this->audit($this->madeFrom($correction, $organisation), $correction, 'approved', $staff, $balance, $balance + $correction->getCredits(), [
                 'reason' => [null, $correction->getReason()],
                 'decidedBy' => [null, $staff->getName()],
             ]);
@@ -126,7 +126,7 @@ final readonly class CreditCorrections
             }
 
             $correction->declined($staff, $because, $this->now());
-            $this->audit($organisation, $correction, 'declined', $staff, $balance, $balance, [
+            $this->audit($this->madeFrom($correction, $organisation), $correction, 'declined', $staff, $balance, $balance, [
                 'reason' => [null, $correction->getReason()],
                 'declinedBecause' => [null, $because],
                 'decidedBy' => [null, $staff->getName()],
@@ -148,7 +148,7 @@ final readonly class CreditCorrections
             }
 
             $correction->withdrawn($this->now());
-            $this->audit($organisation, $correction, 'withdrawn', $staff, $balance, $balance, ['reason' => [null, $correction->getReason()]]);
+            $this->audit($this->madeFrom($correction, $organisation), $correction, 'withdrawn', $staff, $balance, $balance, ['reason' => [null, $correction->getReason()]]);
             $this->entityManager->flush();
 
             return $correction;
@@ -165,9 +165,15 @@ final readonly class CreditCorrections
             return null;
         }
 
-        $madeFrom = null === $correction->getOrganisationId() ? null : $this->entityManager->find(Organisation::class, $correction->getOrganisationId());
+        return $this->creditBackLines->line($account->getId(), $channel, $date, $this->madeFrom($correction, $fallback)->getTimezone());
+    }
 
-        return $this->creditBackLines->line($account->getId(), $channel, $date, ($madeFrom ?? $fallback)->getTimezone());
+    /** The organisation the correction was asked from, or the page's own once that one has left the account. */
+    private function madeFrom(CreditCorrection $correction, Organisation $fallback): Organisation
+    {
+        $id = $correction->getOrganisationId();
+
+        return (null === $id ? null : $this->entityManager->find(Organisation::class, $id)) ?? $fallback;
     }
 
     /** @param ?array{0: UsageKind, 1: DateTimeImmutable} $named */
@@ -191,6 +197,8 @@ final readonly class CreditCorrections
                 $violations[] = self::violation('credits', 'validation.credit_amount_blank');
             } elseif (null === $amount || $amount < 1) {
                 $violations[] = self::violation('credits', 'validation.credit_amount_whole');
+            } elseif (null !== $line && 0 === $line->left()) {
+                $violations[] = self::violation('credits', 'validation.credit_amount_none_left');
             } elseif (null !== $line && $amount > $line->left()) {
                 $violations[] = self::violation('credits', 'validation.credit_amount_left', $line->left());
             }

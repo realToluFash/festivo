@@ -140,6 +140,21 @@ final class SupportCreditsTest extends ApiTestCase
         $this->client->request('POST', $theirs . '/credit-backs', content: Json\encode(['line' => 'used:whatsapp:2026-12-09', 'credits' => '51', 'reason' => 'From the other page']));
         self::assertResponseStatusCodeSame(422);
         self::assertStringContainsString('Enter 50 or less', (string) $this->client->getResponse()->getContent());
+        $this->post('/credit-backs', ['line' => 'used:whatsapp:2026-12-09', 'credits' => '50', 'reason' => 'The rest']);
+        $this->post('/credit-backs', ['line' => 'used:whatsapp:2026-12-09', 'credits' => '1', 'reason' => 'Nothing left']);
+        self::assertResponseStatusCodeSame(422);
+        self::assertStringContainsString('No credits are left on this line.', (string) $this->client->getResponse()->getContent());
+
+        $this->used('whatsapp', 10_000, 20_000, '2026-12-08T12:00:00Z');
+        $id = Type\string()->coerce($this->post('/credit-backs', ['line' => 'used:whatsapp:2026-12-08', 'credits' => '12000', 'reason' => 'A broadcast failed'])['id']);
+        $this->signIn($this->ada);
+        $this->client->request('POST', $theirs . '/corrections/' . $id . '/approve', content: Json\encode([]));
+        self::assertResponseIsSuccessful();
+        self::assertSame(
+            [$this->organisation->getId()->toRfc4122()],
+            Vec\map(self::em()->getConnection()->fetchFirstColumn("SELECT organisation_id FROM audit_entries WHERE action = 'organisation.credits_credit_back_approved'"), static fn (mixed $organisation): string => Type\string()->coerce($organisation)),
+            'audited where it was asked, not on the page it was approved from',
+        );
     }
 
     #[Test]

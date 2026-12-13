@@ -83,6 +83,7 @@ function checkCredits(form: CreditForm, left: number | null, t: TFunction): Cred
   const amount = form.amount.trim();
   if (amount === '') errors.amount = t(k('amountBlank'));
   else if (!/^\d+$/u.test(amount) || Number(amount) < 1) errors.amount = t(k('amountWhole'));
+  else if (left === 0) errors.amount = t(k('noneLeft'));
   else if (left != null && Number(amount) > left) errors.amount = t(k('amountLeft'), { left });
   if (form.reason.trim() === '') errors.reason = t(k('reasonBlank'));
 
