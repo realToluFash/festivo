@@ -73,6 +73,7 @@ final class AssistantWorstCaseTest extends ApiTestCase
     {
         yield 'organiser' => [AssistantContext::Organiser];
         yield 'seating, beside an event (sc-3993)' => [AssistantContext::Seating];
+        yield 'messages, beside an event (sc-3994)' => [AssistantContext::Messages];
         yield 'budget' => [AssistantContext::Budget];
     }
 
@@ -82,7 +83,7 @@ final class AssistantWorstCaseTest extends ApiTestCase
     {
         $token = $this->committedAccount();
         $organisation = $this->organisationId ?? self::fail('no organisation');
-        $path = AssistantContext::Seating === $context
+        $path = AssistantContext::Organiser !== $context
             ? '/api/assistant/events/' . $this->committedEvent($organisation)->toRfc4122() . '/chat'
             : '/api/assistant/organisations/' . $organisation->toRfc4122() . '/chat';
         $port = $this->serve();

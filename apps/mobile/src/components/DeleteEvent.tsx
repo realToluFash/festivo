@@ -11,7 +11,7 @@ import { tokens } from '../theme/tokens.ts';
 import { Field, focusChecked, focusRefused } from './Field.tsx';
 import { BoxField } from './MomentPick.tsx';
 import { Notice } from './Notice.tsx';
-import { ReadOut, useSendingWords } from './ReadOut.tsx';
+import { ReadOut } from './ReadOut.tsx';
 import { type ScreenReaderTarget } from './screenReaderFocus.ts';
 import { useShellLayout } from './settingsShell.ts';
 import { Ask, ASK_WIDTH, FocusedScreen } from './Summary.tsx';
@@ -185,7 +185,7 @@ function NamedDelete({
 }) {
   const { t } = useTranslation();
   const [name, setName] = useState(named);
-  useSendingWords(pending ? t('eventDelete.deleting') : undefined);
+  const [pressed, setPressed] = useState(false);
   const input = useRef<TextInputInstance>(null);
   const [typed, setTyped] = useState('');
   const [left, setLeft] = useState(false);
@@ -195,11 +195,12 @@ function NamedDelete({
   const mismatch = refused || (left && typed !== '' && !matches);
   const gap = useShellLayout() === 'phone' ? tokens.spaceXl : tokens.spaceLg;
 
-  async function submit(): Promise<void> {
+  async function submit(byPress: boolean): Promise<void> {
     if (pending) return;
 
     const sends = matches;
     if (sends) {
+      setPressed(byPress);
       onPending(true);
       setRefused(false);
       setFailed(null);
@@ -233,9 +234,11 @@ function NamedDelete({
       open={open}
       title={t('eventDelete.screen')}
       verb={{
-        label: pending ? t('eventDelete.deleting') : t('eventDelete.delete'),
+        label: t('eventDelete.delete'),
+        busyLabel: t('eventDelete.deleting'),
+        pressed,
         on: matches && !pending,
-        onPress: () => void submit(),
+        onPress: () => void submit(true),
         removes: true,
         busy: pending,
         testID: 'events.deleteGo',
@@ -283,7 +286,7 @@ function NamedDelete({
           autoComplete="off"
           autoCorrect={false}
           returnKeyType="done"
-          onSubmitEditing={() => void submit()}
+          onSubmitEditing={() => void submit(false)}
           onChangeText={(value) => {
             setTyped(value);
             setRefused(false);

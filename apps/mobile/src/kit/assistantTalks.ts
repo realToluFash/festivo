@@ -48,11 +48,14 @@ export type Streamer<A extends Answer = Answer> = (
   signal: AbortSignal,
 ) => Promise<A>;
 
-/** What a written answer still needs before its turn lands, such as the running order its tool call proposes; null lands it as it is. */
+/** What a written answer still needs before its turn lands, such as the running order or the message its tool call proposes; null lands it as it is. */
 export type FollowUp<A extends Answer> = (
   answer: A,
   sessionId: string,
-) => Promise<Pick<RunTurn, 'schedule'>> | null;
+) => Promise<TurnCards> | null;
+
+/** A card a turn carries beside its answer: Schedule's running order, or an area's own, such as Messages' draft. */
+export type TurnCards = Pick<RunTurn, 'schedule'> & Readonly<Record<string, unknown>>;
 
 /** What is kept on the device: the conversation, and a turn in progress, which reads back as cut off once the app that was writing it has gone. */
 export interface Kept extends Conversation {
@@ -279,7 +282,7 @@ export function assistantTalks({
         asked.signal,
       ).then((answer) => {
         if (!mine()) return;
-        const land = (more: Pick<RunTurn, 'schedule'> = {}) => {
+        const land = (more: TurnCards = {}) => {
           if (!mine()) return;
           one.asked = null;
           const turn: RunTurn = { ...turnOf(question, answer), ...more };

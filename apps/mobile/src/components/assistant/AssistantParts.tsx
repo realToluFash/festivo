@@ -29,7 +29,6 @@ import {
   showsStartAgain,
 } from '../../kit/assistantTalk.ts';
 import type { EventPlace } from '../../kit/eventNav.ts';
-import type { RunTurn } from '../../kit/runningOrderDraft.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { TextField } from '../Field.tsx';
 import { Glyph } from '../Glyph.tsx';
@@ -41,7 +40,9 @@ import {
   screenReaderHolds,
   useScreenReaderOn,
 } from '../screenReaderFocus.ts';
+import { DraftCard, DraftChips } from './DraftParts.tsx';
 import {
+  type AssistantTurn,
   type EventAssistantShared,
   FOCUS_AFTER_MS,
   useAssistantOpener,
@@ -206,13 +207,14 @@ function TurnView({
   assistant,
   again,
 }: {
-  turn: RunTurn;
+  turn: AssistantTurn;
   assistant: EventAssistantShared;
   again: null | { onPress: () => void; held: boolean };
 }) {
   const { t } = useTranslation();
+  const draft = turn.message;
   const card = assistant.schedule != null ? (turn.schedule ?? null) : null;
-  const blocks = card == null ? answerBlocks(turn.answer, assistant.scope) : [];
+  const blocks = card == null && draft == null ? answerBlocks(turn.answer, assistant.scope) : [];
   const looked = lookedAtLabels(turn.lookedAt, t('assistant.lookedAtNothing'));
 
   return (
@@ -222,6 +224,14 @@ function TurnView({
         {blocks.map((block, at) => (
           <BlockView key={at} block={block} names={turn.names} assistant={assistant} />
         ))}
+        {draft != null && assistant.drafts != null && (
+          <DraftCard
+            card={draft}
+            typed={assistant.drafts.typed}
+            sheet={assistant.form === 'sheet'}
+            acts={assistant.drafts.acts(draft)}
+          />
+        )}
         {card != null && assistant.schedule != null && (
           <RunCardView card={card} schedule={assistant.schedule} />
         )}
@@ -437,7 +447,8 @@ export function AssistantBody({
           </Text>
         </View>
         {assistant.questionsOnly == null ? (
-          explains && (
+          explains &&
+          assistant.drafts == null && (
             <Text size={14.5} weight="medium" style={[styles.small, styles.secondary]}>
               {t('assistant.explainsOnly')}
             </Text>
@@ -521,6 +532,17 @@ export function AssistantBody({
           </View>
         ) : (
           <>
+            {turns.length === 0 &&
+              talk.pending == null &&
+              assistant.drafts != null &&
+              assistant.questionsOnly == null &&
+              assistant.drafts.chips.length > 0 && (
+                <DraftChips
+                  chips={assistant.drafts.chips}
+                  cost={assistant.drafts.cost}
+                  onAsk={assistant.drafts.ask}
+                />
+              )}
             {notice != null && <Notice assistant={assistant} words={t(notice)} />}
             {schedule != null && <RunChips schedule={schedule} onAsk={talk.ask} />}
             <View style={styles.form}>

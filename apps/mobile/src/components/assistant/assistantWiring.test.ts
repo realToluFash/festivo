@@ -102,6 +102,12 @@ describe('the sheet and the panel', () => {
     expect(block(frame, 'Panel')).not.toMatch(/onArea/u);
   });
 
+  it('shows chips, a cost line and a proposal only where the area drafts (sc-3994)', () => {
+    expect(parts).not.toMatch(/Accept/u);
+    expect(parts).toMatch(/assistant\.drafts != null &&[\s\S]*?<DraftChips/u);
+    expect(parts).toMatch(/draft != null && assistant\.drafts != null && \(\s*<DraftCard/u);
+  });
+
   it('shows a cost line, chips and a proposal only in Schedule (sc-3995)', () => {
     expect(parts).toMatch(
       /\{schedule != null && <RunChips schedule=\{schedule\} onAsk=\{talk\.ask\} \/>\}/u,
@@ -147,7 +153,7 @@ describe('the conversation on this device', () => {
   });
 
   it('announces a finished answer once, and each notice and Full as it appears', () => {
-    expect(state).toMatch(/readOut\(\s*end\.turn\.schedule == null\s*\? spokenAnswer\(/u);
+    expect(state).toMatch(/readOut\(\s*turn\.schedule != null[\s\S]*?: spokenAnswer\(/u);
     expect(state).toMatch(/if \(open && words != null\) readOut\(t\(words\)\)/u);
     expect(state).toMatch(/if \(open && full\) readOut\(t\('assistant\.full'\)\)/u);
   });
@@ -194,7 +200,7 @@ describe('the answer as it is written (sc-160678)', () => {
 
   it('announces the finished answer, Stopped and Cut off once each, never a fragment', () => {
     expect(state).toMatch(
-      /end\.kind === 'answered'\) \{\s*readOut\(\s*end\.turn\.schedule == null\s*\? spokenAnswer\(end\.turn/u,
+      /end\.kind === 'answered'\) \{\s*const turn: AssistantTurn = end\.turn;\s*readOut\([\s\S]*?: spokenAnswer\(turn/u,
     );
     expect(state).toMatch(/readOut\(t\('assistant\.stopped'\)\)/u);
     expect(state).toMatch(/readOut\(t\('assistant\.cutOff'\)\)/u);

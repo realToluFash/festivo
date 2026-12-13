@@ -31,6 +31,8 @@ export interface FocusVerb {
   busy?: boolean;
   /** Its words while busy, read out once as the press is sent (sc-149967). */
   busyLabel?: string | undefined;
+  /** Busy from a press on it rather than from the keys: TalkBack, its focus on it, says busyLabel itself (sc-162335). */
+  pressed?: boolean;
   testID?: string;
 }
 
@@ -64,7 +66,9 @@ export function FocusNav({
   const { t } = useTranslation();
   const { fontScale } = useWindowDimensions();
   const verbLabel = verb?.busy === true ? (verb.busyLabel ?? verb.label) : verb?.label;
-  useSendingWords(verb?.busy === true ? verb.busyLabel : undefined);
+  useSendingWords(verb?.busy === true ? verb.busyLabel : undefined, {
+    pressedInPlace: verb?.pressed === true,
+  });
   const size = HEADER_TEXT * fontScale;
   const bold = useBoldText();
   const keyOf = (kind: string, text: string) => `${kind}|${size}|${bold}|${text}`;
