@@ -12,6 +12,7 @@ import {
   messagesOf,
   noticeAfterTyping,
   offersTryAgain,
+  overviewResources,
   readConversation,
   refusalOf,
   retryAfterMs,
@@ -210,5 +211,39 @@ describe('Try again on a cut-off turn (sc-160678)', () => {
   it('is not shown while another turn is in progress, nor once the conversation is full', () => {
     expect(againAt([cut('One?')], 0, 'Two?', false)).toBe(false);
     expect(againAt([cut('One?')], 0, null, true)).toBe(false);
+  });
+});
+
+describe('what Overview reads (sc-3992, sc-147479)', () => {
+  const at = 'soirely://events/e1';
+
+  it('reads the six resources for an Owner', () => {
+    const owner = ['events.read', 'guests.read', 'seating.read', 'messages.read', 'budget.read'];
+
+    expect(overviewResources('e1', owner)).toEqual([
+      at,
+      `${at}/guests/counts`,
+      `${at}/seating-numbers`,
+      `${at}/timeline`,
+      `${at}/messages/counts`,
+      `${at}/budget/totals`,
+    ]);
+  });
+
+  it('reads each resource only with its permission', () => {
+    expect(
+      overviewResources('e1', ['events.read', 'guests.read', 'seating.read', 'messages.read']),
+    ).not.toContain(`${at}/budget/totals`);
+    expect(overviewResources('e1', ['events.read', 'guests.read'])).toEqual([
+      at,
+      `${at}/guests/counts`,
+      `${at}/timeline`,
+    ]);
+  });
+
+  it('never reads the guest list', () => {
+    const everything = ['events.read', 'guests.read', 'guests.manage', 'budget.read'];
+
+    expect(overviewResources('e1', everything)).not.toContain(`${at}/guests`);
   });
 });

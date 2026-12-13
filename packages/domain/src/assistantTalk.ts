@@ -210,3 +210,21 @@ function isTurn(value: unknown): value is AssistantTurn {
     turn.names != null
   );
 }
+
+/** Overview asks in its own context (sc-3992). */
+export const OVERVIEW_CONTEXT = 'overview';
+
+/** What Overview's chat reads: the event in numbers, each resource only for whoever holds its permission, and never the guest list (sc-3992, sc-147479). */
+export function overviewResources(eventId: string, permissions: readonly string[]): string[] {
+  const at = `soirely://events/${eventId}`;
+  const holds = (permission: string) => permissions.includes(permission);
+
+  return [
+    at,
+    ...(holds('guests.read') ? [`${at}/guests/counts`] : []),
+    ...(holds('seating.read') ? [`${at}/seating-numbers`] : []),
+    `${at}/timeline`,
+    ...(holds('messages.read') ? [`${at}/messages/counts`] : []),
+    ...(holds('budget.read') ? [`${at}/budget/totals`] : []),
+  ];
+}

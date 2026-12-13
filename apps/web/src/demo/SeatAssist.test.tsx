@@ -95,7 +95,7 @@ describe('the assistant proposes seats (sc-3993)', () => {
     fireEvent.click(within(card()).getByRole('button', { name: 'Accept Table 8' }));
 
     expect(said()).toContain('3 seated at Table 8. Guests aren’t told until you message them.');
-    expect(screen.getByRole('button', { name: 'Undo' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Undo', description: '' })).toBeTruthy();
     expect(within(card()).queryByRole('button', { name: 'Accept Table 8' })).toBeNull();
   });
 

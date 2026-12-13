@@ -1,4 +1,4 @@
-import { type KeyboardEvent, useState } from 'react';
+import { type KeyboardEvent, type MouseEvent, useRef, useState } from 'react';
 
 /** Focus stays in the input and `aria-activedescendant` names the active option, so the options themselves never hear a key. */
 export function useComboboxKeys({
@@ -14,6 +14,17 @@ export function useComboboxKeys({
 }) {
   const [active, setActive] = useState(-1);
   const picking = active >= 0 && active < count;
+  const pointer = useRef<{ x: number; y: number } | null>(null);
+
+  /** sc-163970: a row the list scrolls under a still pointer stays as it was; only a pointer that moves onto it makes it active. */
+  function pointAt(index: number) {
+    return (event: MouseEvent) => {
+      const last = pointer.current;
+      if (last?.x === event.clientX && last.y === event.clientY) return;
+      pointer.current = { x: event.clientX, y: event.clientY };
+      setActive(index);
+    };
+  }
 
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>): void {
     if (event.key === 'ArrowDown' && count > 0) {
@@ -32,5 +43,5 @@ export function useComboboxKeys({
     }
   }
 
-  return { active: picking ? active : -1, setActive, onKeyDown };
+  return { active: picking ? active : -1, setActive, onKeyDown, pointAt };
 }

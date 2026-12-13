@@ -4715,6 +4715,79 @@ describe('An automatic send in Messages (sc-3974)', () => {
     expect(lineIn('Not sent · 1', 'SMS · Not sent: too late')).toBe('SMS · Not sent: too late');
   });
 
+  it('reads Before you come’s held and dropped texts with why, and a guest it could not email as Not reached (sc-4329)', async () => {
+    const before = {
+      ...DAY,
+      id: 'before-you-come',
+      name: 'beforeYouCome',
+      channels: ['email', 'sms', 'whatsapp'],
+    };
+    const line = (
+      guestId: string,
+      name: string,
+      channel: 'email' | 'sms' | 'whatsapp',
+      state: string,
+      reason: string | null = null,
+      more: Record<string, unknown> = {},
+    ) => ({ ...delivery(guestId, name, state, reason), channel, ...more });
+    const open = async (deliveries: unknown[]) => {
+      onMessages({
+        'GET /api/events/ev_1/messages': () =>
+          json({ messages: [], automatic: [{ ...before, deliveries: 3 }] }),
+        'GET /api/events/ev_1/messages/automatic/before-you-come': () =>
+          json({ send: { ...before, deliveries } }),
+      });
+      fireEvent.click(
+        await screen.findByRole('button', { name: /^Automatic · Before you come, / }),
+      );
+      await screen.findByRole('heading', { level: 2, name: 'Automatic · Before you come' });
+    };
+    const linesOf = (name: string) =>
+      [
+        ...(screen.getByText(name).closest('li')?.querySelectorAll('.mg-person-lines > li') ?? []),
+      ].map((one) => one.textContent);
+
+    await open([
+      line('g_ada', 'Ada Obi', 'email', 'delivered'),
+      line('g_ada', 'Ada Obi', 'sms', 'queued', null, { held: 'credits' }),
+      line('g_kofi', 'Kofi Asante', 'email', 'not_sent', 'no_address'),
+      line('g_kofi', 'Kofi Asante', 'whatsapp', 'queued', null, { held: 'credits' }),
+      line('g_nana', 'Nana Owusu', 'email', 'not_sent', 'no_address'),
+    ]);
+
+    expect(linesOf('Ada Obi')[1]).toBe(
+      'SMS · HeldNo credits left. It goes once you add credits, if that is before the event starts.',
+    );
+    expect(linesOf('Kofi Asante')).toEqual([
+      'WhatsApp · HeldNo credits left. It goes once you add credits, if that is before the event starts.',
+    ]);
+    expect(linesOf('Nana Owusu')).toEqual(['Not reached · No email address']);
+    const inset = document.querySelector('.am-sent-held');
+    expect(inset?.querySelector('strong')?.textContent).toBe('Held');
+    expect(within(inset as HTMLElement).getByRole('link', { name: 'Add credits' })).toBeTruthy();
+
+    cleanup();
+    await open([
+      line('g_ada', 'Ada Obi', 'email', 'delivered'),
+      line('g_ada', 'Ada Obi', 'sms', 'not_sent', 'too_late', { held: 'credits' }),
+    ]);
+
+    expect(linesOf('Ada Obi')[1]).toBe(
+      'SMS · Not sent: too lateNo credits left when the event started. It was not charged.',
+    );
+    expect(document.querySelector('.am-sent-held strong')?.textContent).toBe('Not sent: too late');
+    expect(document.querySelector('.am-sent-held a')).toBeNull();
+
+    cleanup();
+    await open([
+      line('g_ada', 'Ada Obi', 'email', 'delivered'),
+      line('g_ada', 'Ada Obi', 'sms', 'not_sent', 'too_late'),
+    ]);
+
+    expect(linesOf('Ada Obi')[1]).toBe('SMS · Not sent: too late');
+    expect(document.querySelector('.am-sent-held')).toBeNull();
+  });
+
   it('keeps the first-time empty state only while there is neither a message nor a send', async () => {
     onMessages({
       'GET /api/events/ev_1/messages': () =>

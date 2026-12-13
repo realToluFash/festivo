@@ -28,7 +28,7 @@ final readonly class EnquiryRelinker implements EventRestoredInterface
     ) {
     }
 
-    /** Inside the restore's transaction: Won and linked again while it is Open and has made no other event; otherwise left as it is. */
+    /** Inside the restore's transaction: Won and linked again while it is Open, whatever events it made and lost since (sc-164327); otherwise left as it is. */
     public function restored(Event $event, string $agent): ?string
     {
         return $this->relink($event, $agent)->line();
@@ -52,7 +52,7 @@ final readonly class EnquiryRelinker implements EventRestoredInterface
             return RestoredEnquiry::Lost;
         }
 
-        if (EnquiryStatus::Open !== $enquiry->getStatus() || $this->madeAnotherEvent($enquiry, $event)) {
+        if (EnquiryStatus::Open !== $enquiry->getStatus()) {
             return RestoredEnquiry::OtherEvent;
         }
 
@@ -69,14 +69,5 @@ final readonly class EnquiryRelinker implements EventRestoredInterface
         $this->entityManager->flush();
 
         return RestoredEnquiry::Linked;
-    }
-
-    /** Deleted ones too: each may yet be restored, and one enquiry makes at most one event. */
-    private function madeAnotherEvent(Enquiry $enquiry, Event $event): bool
-    {
-        return false !== $this->entityManager->getConnection()->fetchOne(
-            'SELECT 1 FROM events WHERE made_from_enquiry_id = ? AND id <> ?',
-            [$enquiry->getId()->toRfc4122(), $event->getId()->toRfc4122()],
-        );
     }
 }

@@ -45,7 +45,11 @@ import {
   MESSAGE_MAXIMUM,
   RECEIPT_GROUP_KEY,
   type MessageConversation,
+  type BeforeLineKind,
   type ReceiptGroup,
+  beforeInsetOf,
+  beforeLineOf,
+  beforeLines,
   SUBJECT_MAXIMUM,
   bounceKey,
   byGuest,
@@ -199,6 +203,7 @@ import {
 import { gate } from './messagesGate.ts';
 import { ToRow } from './MessagesToRow.tsx';
 import './messages.css';
+import './automaticMessages.css';
 
 const CHIPS_SHOWN = 6;
 const NO_BOOK: AudienceBook = { audiences: [], groups: [] };
@@ -4590,6 +4595,12 @@ function AutomaticSentPane({
 }) {
   const { t } = useTranslation();
   const [send, setSend] = useState<AutomaticSendDetails | null | 'failed'>(null);
+  const state = useSessionState();
+  const session = state.status === 'signedIn' ? state.session : null;
+  const adds =
+    session != null &&
+    session.organisation?.id === event.organisationId &&
+    can(session, 'billing.manage');
 
   useEffect(() => {
     let current = true;
@@ -4634,16 +4645,32 @@ function AutomaticSentPane({
             {t('eventMessages.loadFailed')}
           </p>
         ) : (
-          <SentReceipt send={send} timeZone={event.timeZone} />
+          <SentReceipt
+            send={send}
+            timeZone={event.timeZone}
+            before={row.name === 'beforeYouCome'}
+            adds={adds}
+          />
         )}
       </div>
     </div>
   );
 }
 
-function SentReceipt({ send, timeZone }: { send: AutomaticSendDetails; timeZone: string }) {
+function SentReceipt({
+  send,
+  timeZone,
+  before,
+  adds,
+}: {
+  send: AutomaticSendDetails;
+  timeZone: string;
+  before: boolean;
+  adds: boolean;
+}) {
   const { t } = useTranslation();
   const groups = receiptGroups(send.deliveries);
+  const inset = before ? beforeInsetOf(send.deliveries) : null;
   const of = groups.reduce((sum, one) => sum + one.guests.length, 0);
   const count = numberFormat(currentLocale());
 
@@ -4672,6 +4699,7 @@ function SentReceipt({ send, timeZone }: { send: AutomaticSendDetails; timeZone:
           </li>
         ))}
       </ul>
+      {inset != null && <BeforeInset inset={inset} adds={adds} />}
       {groups.map(({ group, guests }) => {
         const word = t(`eventMessages.receipt.${RECEIPT_GROUP_KEY[group]}`);
         const people = count.format(guests.length);
@@ -4684,7 +4712,12 @@ function SentReceipt({ send, timeZone }: { send: AutomaticSendDetails; timeZone:
             </h4>
             <ul className="mg-people">
               {guests.map((lines) => (
-                <SentTo key={lines[0]?.guestId} lines={lines} timeZone={timeZone} />
+                <SentTo
+                  key={lines[0]?.guestId}
+                  lines={before ? beforeLines(lines) : lines}
+                  timeZone={timeZone}
+                  before={before}
+                />
               ))}
             </ul>
           </section>
@@ -4695,7 +4728,15 @@ function SentReceipt({ send, timeZone }: { send: AutomaticSendDetails; timeZone:
 }
 
 /** One guest: a line for each way the send went to them, in the order it went (sc-112821). */
-function SentTo({ lines, timeZone }: { lines: readonly GuestMessageDelivery[]; timeZone: string }) {
+function SentTo({
+  lines,
+  timeZone,
+  before,
+}: {
+  lines: readonly GuestMessageDelivery[];
+  timeZone: string;
+  before: boolean;
+}) {
   const name = lines[0]?.name ?? '';
 
   return (
@@ -4707,7 +4748,12 @@ function SentTo({ lines, timeZone }: { lines: readonly GuestMessageDelivery[]; t
         <p className="mg-person-name">{name}</p>
         <ul className="mg-person-lines">
           {lines.map((delivery) => (
-            <SentLine key={delivery.channel} delivery={delivery} timeZone={timeZone} />
+            <SentLine
+              key={delivery.channel}
+              delivery={delivery}
+              timeZone={timeZone}
+              before={before}
+            />
           ))}
         </ul>
       </div>
@@ -4716,9 +4762,18 @@ function SentTo({ lines, timeZone }: { lines: readonly GuestMessageDelivery[]; t
 }
 
 /** A channel's line: its state and why, or when it reached them; a text waiting for the morning, held for credits or too late says so as a manual text does (sc-3946). */
-function SentLine({ delivery, timeZone }: { delivery: GuestMessageDelivery; timeZone: string }) {
+function SentLine({
+  delivery,
+  timeZone,
+  before,
+}: {
+  delivery: GuestMessageDelivery;
+  timeZone: string;
+  before: boolean;
+}) {
   const { t } = useTranslation();
   const caught = caughtOf(delivery, t);
+  const own = before ? beforeWordsOf(delivery, t) : null;
   const channel = t(`eventMessages.${CHANNEL_KEY[delivery.channel]}`);
   const queued = delivery.state === 'queued';
   const morning = queued && delivery.waitsForMorning === true;
@@ -4758,6 +4813,19 @@ function SentLine({ delivery, timeZone }: { delivery: GuestMessageDelivery; time
 
   if (caught != null) return <CaughtLine caught={caught} />;
 
+  if (own != null) {
+    return (
+      <li>
+        <DeliveryMark kind={own.mark} />
+        <span>
+          <strong>{own.word}</strong>
+          {own.why != null && ` · ${own.why}`}
+          {own.under != null && <span className="am-sent-under">{own.under}</span>}
+        </span>
+      </li>
+    );
+  }
+
   return (
     <li>
       <DeliveryMark kind={mark} />
@@ -4766,6 +4834,65 @@ function SentLine({ delivery, timeZone }: { delivery: GuestMessageDelivery; time
         {why != null && why !== '' && ` · ${why}`}
       </span>
     </li>
+  );
+}
+
+type BeforeLine = { mark: Mark; word: string; why: string | null; under: string | null };
+
+const BEFORE_MARK = {
+  held: 'held',
+  tooLate: 'notsent',
+  notReached: 'none',
+} as const satisfies Record<BeforeLineKind, Mark>;
+
+/** Before you come's line in its demo's words: the kind `beforeLineOf` decides, and the line under it. */
+function beforeWordsOf(delivery: GuestMessageDelivery, t: TFunction): BeforeLine | null {
+  const own = beforeLineOf(delivery);
+
+  if (own == null) return null;
+
+  const channel = t(`eventMessages.${CHANNEL_KEY[delivery.channel]}`);
+
+  return {
+    mark: BEFORE_MARK[own.kind],
+    word:
+      own.kind === 'held'
+        ? `${channel} · ${t('eventMessages.receipt.held')}`
+        : own.kind === 'tooLate'
+          ? `${channel} · ${t('eventMessages.notSentTooLate')}`
+          : t('eventMessages.automatic.notReached'),
+    why: own.kind === 'notReached' ? notSentWords(delivery.channel, delivery.reason, t) : null,
+    under: own.under == null ? null : t(`eventMessages.automatic.${own.under}`),
+  };
+}
+
+function BeforeInset({
+  inset,
+  adds,
+}: {
+  inset: NonNullable<ReturnType<typeof beforeInsetOf>>;
+  adds: boolean;
+}) {
+  const { t } = useTranslation();
+  const held = inset.kind === 'held';
+
+  return (
+    <div className="am-inset am-sent-held">
+      <p className="am-sent-held-words">
+        <DeliveryMark kind={held ? 'held' : 'notsent'} />
+        <span>
+          <strong>
+            {held ? t('eventMessages.receipt.held') : t('eventMessages.notSentTooLate')}
+          </strong>
+          <span className="am-sent-held-line">{t(`eventMessages.automatic.${inset.line}`)}</span>
+        </span>
+      </p>
+      {held && adds && (
+        <Link className="button am-sent-add" to="/app/settings/plan-and-billing">
+          {t('eventMessages.addCredits')}
+        </Link>
+      )}
+    </div>
   );
 }
 

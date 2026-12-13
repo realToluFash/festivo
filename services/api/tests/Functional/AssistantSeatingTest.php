@@ -373,6 +373,26 @@ final class AssistantSeatingTest extends ApiTestCase
     }
 
     #[Test]
+    public function everyGuestAPartNamesComesBackWithItsIdUnnamedCompanionsIncluded(): void
+    {
+        $table = $this->addTable(4);
+        $amaka = $this->guest('Amaka Bello', [null, null], reply: 'coming');
+        $companions = Vec\map(
+            Vec\filter(Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($this->planNow()['guests']), static fn (array $guest): bool => $amaka === ($guest['leadId'] ?? null)),
+            static fn (array $guest): string => Type\string()->coerce($guest['id']),
+        );
+        self::assertCount(2, $companions);
+
+        $result = $this->propose([['tableId' => $table, 'why' => 'w', 'guests' => Vec\map([$amaka, ...$companions], $this->ref(...))]]);
+
+        self::assertSame([], $result['leftOut']);
+        self::assertSame(
+            [[$amaka, 'Amaka Bello'], [$companions[0], ''], [$companions[1], '']],
+            Vec\map($result['parts'], static fn (array $part): array => [$result['about']['guests'][$part['guest']]['guestId'] ?? null, $result['about']['guests'][$part['guest']]['name'] ?? null]),
+        );
+    }
+
+    #[Test]
     public function anAcceptWithoutItsProposeCallIsRefused(): void
     {
         $table = $this->addTable(4);
@@ -387,7 +407,7 @@ final class AssistantSeatingTest extends ApiTestCase
     }
 
     /** @param list<array<string, mixed>> $tables
-     * @return array{parts: list<array{tableId: string, seat: int, guest: string, why: string, stamp: string, eventId: string}>, leftOut: list<array{part: array<string, mixed>, reason: string}>}
+     * @return array{parts: list<array{tableId: string, seat: int, guest: string, why: string, stamp: string, eventId: string}>, leftOut: list<array{part: array<string, mixed>, reason: string}>, about: array{guests: array<string, array{guestId: string, name: string}>}}
      */
     private function propose(array $tables, ?User $by = null): array
     {
@@ -399,6 +419,7 @@ final class AssistantSeatingTest extends ApiTestCase
         return Type\shape([
             'parts' => Type\vec(Type\shape(['tableId' => Type\string(), 'seat' => Type\int(), 'guest' => Type\string(), 'why' => Type\string(), 'stamp' => Type\string(), 'eventId' => Type\string()])),
             'leftOut' => Type\vec(Type\shape(['part' => Type\dict(Type\string(), Type\mixed()), 'reason' => Type\string()])),
+            'about' => Type\shape(['guests' => Type\dict(Type\string(), Type\shape(['guestId' => Type\string(), 'name' => Type\string()]))]),
         ])->coerce(Type\shape(['data' => Type\shape(['result' => Type\mixed()], true)], true)->coerce($body)['data']['result']);
     }
 

@@ -143,13 +143,26 @@ function partOf(raw: unknown): Part | null {
     : null;
 }
 
+/** The server names every guest its parts seat, unnamed companions the answer's references leave out among them. */
+function guestsIn(raw: unknown): Record<string, { guestId: string; name: string }> {
+  return Object.fromEntries(
+    Object.entries(record(raw)).flatMap(([ref, one]) => {
+      const { guestId, name } = record(one);
+
+      return typeof guestId === 'string'
+        ? [[ref, { guestId, name: typeof name === 'string' ? name : '' }]]
+        : [];
+    }),
+  );
+}
+
 export function cardOf(
   answer: Pick<AssistantAnswer, 'interactionId' | 'references'>,
   call: { callId: string; args: Readonly<Record<string, unknown>> },
   result: unknown,
   plan: SeatingPlan | null,
 ): SeatCard {
-  const refs = answer.references;
+  const refs = { ...answer.references, ...guestsIn(record(record(result).about).guests) };
   const guestOf = (ref: string) => refs[ref]?.guestId ?? null;
   const parts = list(record(result).parts).flatMap((raw) => partOf(raw) ?? []);
   const rows: SeatRow[] = [];

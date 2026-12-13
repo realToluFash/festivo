@@ -60,10 +60,11 @@ export const FOCUS_AFTER_MS = 250;
 /** How often the screen reader's focus is read while Stop shows, so a turn that ends by itself knows whether Stop held it. */
 const HOLDS_EVERY_MS = 250;
 
-/** Where an answer's area actions go, and which areas the person's navigation shows. */
+/** Where an answer's area actions go, and which areas the person's navigation shows. All dates is a page, not an area, so it has its own way there. */
 export interface Areas {
   shown: readonly AreaKey[];
   onArea: (area: AreaKey) => void;
+  onDates: () => void;
 }
 
 export function AssistantButton({ assistant }: { assistant: Assistant }) {
@@ -113,7 +114,7 @@ function Prose({ parts, areas }: { parts: readonly Part[]; areas: Areas }) {
               key={link.area}
               label={link.label}
               after="arrow"
-              onPress={() => areas.onArea(link.area)}
+              onPress={() => (link.area === 'dates' ? areas.onDates() : areas.onArea(link.area))}
               testID={`assistant.link.${link.area}`}
             />
           ))}
@@ -244,7 +245,7 @@ function CostChips({ assistant }: { assistant: Assistant }) {
           full={false}
           grows
           height={tokens.sizeHit}
-          onPress={() => assistant.ask(chip)}
+          onPress={() => assistant.ask(chip, 'budget')}
           testID={`assistant.costChip.${at}`}
         />
       ))}
@@ -334,7 +335,7 @@ function TurnView({
   );
 }
 
-function Notice({ assistant, line }: { assistant: Assistant; line: string }) {
+function Notice({ assistant, line, area }: { assistant: Assistant; line: string; area: AreaKey }) {
   return (
     <View style={styles.notice} testID="assistant.notice">
       <View style={styles.noticeLine}>
@@ -354,7 +355,7 @@ function Notice({ assistant, line }: { assistant: Assistant; line: string }) {
           kind={assistant.retryFor > 0 ? 'off' : 'secondary'}
           full={false}
           height={tokens.sizeHit}
-          onPress={assistant.retry}
+          onPress={() => assistant.retry(area)}
           testID="assistant.tryAgain"
         />
       )}
@@ -478,7 +479,7 @@ export function AssistantBody({
 
   const send = () => {
     if (run?.typedAsk(assistant.typed) === true) assistant.type('');
-    else assistant.send();
+    else assistant.send(area);
   };
 
   useEffect(() => {
@@ -498,7 +499,7 @@ export function AssistantBody({
   };
 
   const askAgain = (question: string) => {
-    assistant.askAgain(question);
+    assistant.askAgain(question, area);
     toInput();
   };
 
@@ -661,9 +662,10 @@ export function AssistantBody({
               <DraftChips
                 draft={draft}
                 talked={assistant.turns.length > 0 || assistant.pending != null}
+                offline={assistant.offline}
               />
             )}
-            {line != null && <Notice assistant={assistant} line={line} />}
+            {line != null && <Notice assistant={assistant} line={line} area={area} />}
             {assistant.costChips && area === 'budget' && <CostChips assistant={assistant} />}
             {run != null && <RunChips run={run} />}
             <View style={styles.form}>

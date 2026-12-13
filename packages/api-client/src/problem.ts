@@ -121,6 +121,8 @@ export interface Problem {
   page?: unknown;
   /** On `terms_not_accepted` (sc-158263): the effective date of the Terms in force, YYYY-MM-DD, which a press accepts by sending it back. */
   termsInForce?: string;
+  /** On `budget_changed_since_draft` (sc-108): each cost added after the draft was made, `at` an ISO 8601 instant. */
+  added?: { lineId: string; label: string; at: string }[];
   /** On `payer_covers_costs` (sc-91): the costs the payer covers, in the budget's order, and how many. */
   lineIds?: string[];
   /** And on `menu_change_asks` (sc-3913): how many people the change asks again, for `course`, `whom` they are, and on `allergen` the added allergens they have recorded. */
