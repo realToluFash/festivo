@@ -537,7 +537,7 @@ export interface ContractSetUp {
 const LINE_KINDS = ['bought', 'included', 'lapsed', 'refunded', 'granted', 'moved'] as const;
 const CHANNELS: readonly CreditChannel[] = ['whatsapp', 'sms', 'ai_request'];
 
-function creditLinesOf(raw: unknown): CreditLine[] {
+export function creditLinesOf(raw: unknown): CreditLine[] {
   return (Array.isArray(raw) ? raw.map(record) : []).flatMap((line): CreditLine[] => {
     if (
       typeof line.key !== 'string' ||

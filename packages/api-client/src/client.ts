@@ -381,6 +381,23 @@ import {
   asStaffContractForm,
 } from './planAndBilling.ts';
 import {
+  type SupportBillingAccount,
+  type SupportCredits,
+  type SupportHeld,
+  type SupportInvoice,
+  type SupportPaymentRail,
+  type SupportSubscription,
+  type SupportUsage,
+  asSupportBillingAccount,
+  asSupportCredits,
+  asSupportHeld,
+  asSupportInvoices,
+  asSupportOrganisation,
+  asSupportPaymentRail,
+  asSupportSubscription,
+  asSupportUsage,
+} from './supportBilling.ts';
+import {
   type PlanComparison,
   type PlanEnquiryAnswer,
   type PublicPricing,
@@ -2712,6 +2729,67 @@ export class ApiClient {
         `/api/support/organisations/${encodeURIComponent(organisationId)}/contract`,
       ),
     );
+  }
+
+  /** Support's Billing page (sc-3952): the organisation it is about. Staff with the billing permission only; anybody else is answered 404, and an id naming no organisation a 404 with `organisation: 'unknown'`. */
+  async supportBillingOrganisation(organisationId: string): Promise<{ id: string; name: string }> {
+    return asSupportOrganisation(
+      await this.get<unknown>(this.supportBillingPath(organisationId, '')),
+    );
+  }
+
+  async supportBillingSubscription(organisationId: string): Promise<SupportSubscription> {
+    return asSupportSubscription(
+      await this.get<unknown>(this.supportBillingPath(organisationId, '/subscription')),
+    );
+  }
+
+  async supportBillingAccount(organisationId: string): Promise<SupportBillingAccount> {
+    return asSupportBillingAccount(
+      await this.get<unknown>(this.supportBillingPath(organisationId, '/account')),
+    );
+  }
+
+  async supportPaymentRail(organisationId: string): Promise<SupportPaymentRail> {
+    return asSupportPaymentRail(
+      await this.get<unknown>(this.supportBillingPath(organisationId, '/rail')),
+    );
+  }
+
+  async supportInvoices(organisationId: string): Promise<SupportInvoice[]> {
+    return asSupportInvoices(
+      await this.get<unknown>(this.supportBillingPath(organisationId, '/invoices')),
+    );
+  }
+
+  async supportInvoicePdf(organisationId: string, invoiceId: string): Promise<string> {
+    const body = await this.get<{ url?: unknown }>(
+      this.supportBillingPath(organisationId, `/invoices/${encodeURIComponent(invoiceId)}/pdf`),
+    );
+    if (typeof body.url !== 'string' || body.url === '')
+      throw new Error('The invoice came back with no PDF.');
+
+    return body.url;
+  }
+
+  async supportUsage(organisationId: string): Promise<SupportUsage> {
+    return asSupportUsage(
+      await this.get<unknown>(this.supportBillingPath(organisationId, '/usage')),
+    );
+  }
+
+  async supportCredits(organisationId: string): Promise<SupportCredits> {
+    return asSupportCredits(
+      await this.get<unknown>(this.supportBillingPath(organisationId, '/credits')),
+    );
+  }
+
+  async supportHeld(organisationId: string): Promise<SupportHeld[]> {
+    return asSupportHeld(await this.get<unknown>(this.supportBillingPath(organisationId, '/held')));
+  }
+
+  private supportBillingPath(organisationId: string, card: string): string {
+    return `/api/support/organisations/${encodeURIComponent(organisationId)}/billing${card}`;
   }
 
   /** Saves a contract once the provider has issued its invoice: a refusal is a 409 whose `reason` is the provider's, a field's problem a 422, and a 500 with `invoice: 'cancelled'` a save that failed after the invoice was issued, which was then cancelled. The same `key` again after a save that finished answers as that save did, with no second invoice (sc-121133). */
