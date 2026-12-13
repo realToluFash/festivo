@@ -1,5 +1,12 @@
-# sc-161827 (qa3): every draftAssist string in Messages' assistant on ${EV}, in the batch's language: the chip and cost line, the card, Discard, Use it, beside, Use this draft, Undo, Keep mine, and Left out (incomplete).
+# sc-161827 (qa3): the draftAssist strings in Messages' assistant on ${EV}, in the batch's language: the chip and cost line, the card, Discard, Use it, beside, Use this draft, Undo, Keep mine, Left out (incomplete). The thank-you chip needs an ended event and putBack is only spoken, so neither is pictured.
+# Needs ${EV}, ${METRO_URL} and ${ORIENT} (portrait or landscape; pass landscape for the iPad on its side). The event must have invited guests who have not replied (no reminder chip otherwise) and New message empty; the stack must run the scripted assistant (`!draft`, `!draft {"message":""}`).
+# It asks the harness to put the on-screen keys away (`/keys?to=off`) once the app is open, right before it types, and brings them back in `onFlowComplete`, so a failed step does not leave the checks after it without keys. On Android hideKeyboard is used instead.
 appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /keys?to=on
 ---
 - setOrientation: ${ORIENT}
 - openLink: ${METRO_URL}/--/events/${EV}?area=messages
@@ -13,12 +20,21 @@ appId: host.exp.Exponent
       - tapOn: { id: assistant.startAgain }
 - waitForAnimationToEnd
 - extendedWaitUntil: { visible: { id: assistant.input }, timeout: 10000 }
+- extendedWaitUntil: { visible: { id: draft.chip.reminder }, timeout: 20000 }
+- assertVisible: { id: draft.cost }
 - takeScreenshot: chips
 - tapOn: { id: assistant.input }
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /keys?to=off
 - inputText: '!draft'
 - tapOn: { id: assistant.ask }
 - extendedWaitUntil: { visible: { id: draft.card }, timeout: 20000 }
-- hideKeyboard
+- runFlow:
+    when: { platform: Android }
+    commands:
+      - hideKeyboard
 - waitForAnimationToEnd
 - extendedWaitUntil: { visible: { id: draft.card }, timeout: 10000 }
 - takeScreenshot: card
@@ -43,7 +59,10 @@ appId: host.exp.Exponent
 - inputText: '!draft'
 - tapOn: { id: assistant.ask }
 - extendedWaitUntil: { visible: { id: draft.card }, timeout: 20000 }
-- hideKeyboard
+- runFlow:
+    when: { platform: Android }
+    commands:
+      - hideKeyboard
 - repeat:
     while: { notVisible: { id: draft.useIt } }
     times: 8
@@ -63,7 +82,10 @@ appId: host.exp.Exponent
 - inputText: '!draft'
 - tapOn: { id: assistant.ask }
 - extendedWaitUntil: { visible: { id: draft.card }, timeout: 20000 }
-- hideKeyboard
+- runFlow:
+    when: { platform: Android }
+    commands:
+      - hideKeyboard
 - waitForAnimationToEnd
 - repeat:
     while: { notVisible: { id: draft.useThis } }
@@ -83,14 +105,22 @@ appId: host.exp.Exponent
 - takeScreenshot: replaced
 - tapOn: { id: draft.undo }
 - waitForAnimationToEnd
-- extendedWaitUntil: { visible: { id: draft.useThis }, timeout: 10000 }
+- repeat:
+    while: { notVisible: { id: draft.useThis } }
+    times: 8
+    commands:
+      - swipe: { start: '50%,80%', end: '50%,60%', duration: 500 }
+- assertVisible: { id: draft.useThis }
 - takeScreenshot: putBack
 - tapOn: { id: assistant.startAgain }
 - tapOn: { id: assistant.input }
 - inputText: '!draft'
 - tapOn: { id: assistant.ask }
 - extendedWaitUntil: { visible: { id: draft.card }, timeout: 20000 }
-- hideKeyboard
+- runFlow:
+    when: { platform: Android }
+    commands:
+      - hideKeyboard
 - repeat:
     while: { notVisible: { id: draft.keepMine } }
     times: 8
@@ -110,7 +140,10 @@ appId: host.exp.Exponent
 - inputText: '!draft {"message":""}'
 - tapOn: { id: assistant.ask }
 - extendedWaitUntil: { visible: { id: draft.leftOut }, timeout: 20000 }
-- hideKeyboard
+- runFlow:
+    when: { platform: Android }
+    commands:
+      - hideKeyboard
 - waitForAnimationToEnd
 - extendedWaitUntil: { visible: { id: draft.leftOut }, timeout: 10000 }
 - takeScreenshot: leftOutIncomplete
