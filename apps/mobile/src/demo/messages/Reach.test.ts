@@ -452,6 +452,22 @@ describe('the resend', () => {
     });
   });
 
+  it('tells someone given both an email address and a phone number on each, by the ticks', () => {
+    const m = run(
+      startOf('reasons', false),
+      { type: 'fixed', key: 'joaquin', address: 'joaquin.ruiz@gmail.com', how: 'addEmail' },
+      { type: 'notNowFor', key: 'joaquin' },
+      { type: 'fixed', key: 'joaquin', address: '+34 612 345 678', how: 'addPhone' },
+      { type: 'notNowFor', key: 'joaquin' },
+    );
+    const check = (ticks: { email: boolean; sms: boolean }) =>
+      resendOf(m, 'parking', { ...ticks, wa: false });
+
+    expect(check({ email: true, sms: false })).toMatchObject({ count: 1, still: 8 });
+    expect(check({ email: false, sms: true })).toMatchObject({ count: 6, still: 3 });
+    expect(check({ email: true, sms: true })).toMatchObject({ count: 6, still: 3 });
+  });
+
   it('counts the credits of every text, and of WhatsApp in place of a text', () => {
     const m = startOf('reasons', false);
     const sms = { email: true, sms: true, wa: false };

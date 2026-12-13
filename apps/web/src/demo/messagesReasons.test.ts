@@ -248,6 +248,18 @@ describe('Who it reached, every reason and Try SMS instead (sc-3966)', () => {
     expect(resendTicksOf(after(seedOf('reached'), emailOnly), 'parking')).toEqual(TICKS);
   });
 
+  it('opens a sent scheduled message’s resend on the channels it was scheduled with', () => {
+    const emailOnly = { email: true, sms: false, whatsApp: false };
+    const base = seedOf('editSent');
+    const sent: Inbox = {
+      ...base,
+      scheds: base.scheds.map((one) => ({ ...one, ticks: emailOnly, outcome: 'sent' as const })),
+    };
+
+    expect(wentOnOf(sent, 'sched')).toEqual(emailOnly);
+    expect(resendTicksOf(sent, 'sched')).toEqual(emailOnly);
+  });
+
   it('words the Not confirmed line for one guest as the AC does', () => {
     expect(many('notConfirmedIncluded', 1)).toBe(
       'Includes one guest whose delivery was not confirmed. They may already have this message.',
@@ -306,6 +318,28 @@ describe('Who it reached, every reason and Try SMS instead (sc-3966)', () => {
       texts: 0,
       whatsApps: 1,
     });
+  });
+
+  it('tells someone given both an email address and a phone number on each, by the ticks', () => {
+    const both = [
+      { fix: 'addEmail', address: 'joaquin.ruiz@gmail.com' },
+      { fix: 'addPhone', address: '+34 612 345 678' },
+    ] as const;
+    const added = both.reduce(
+      (inbox: Inbox, add) =>
+        changed(changed(inbox, { kind: 'fixed', id: 'joaquin', thread: 'parking', ...add }), {
+          kind: 'notNow',
+          id: 'joaquin',
+          thread: 'parking',
+        }),
+      seedOf('reasons'),
+    );
+    const check = (ticks: Partial<typeof TICKS>) =>
+      resendOf(added, 'parking', { ...TICKS, ...ticks }, GROUPS);
+
+    expect(check({ sms: false })).toMatchObject({ count: 1, still: 8 });
+    expect(check({ email: false })).toMatchObject({ count: 6, still: 3 });
+    expect(check({})).toMatchObject({ count: 6, still: 3 });
   });
 
   it('counts the credits of every text and WhatsApp message the resend sends', () => {

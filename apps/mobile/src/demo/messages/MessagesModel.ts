@@ -472,6 +472,8 @@ export interface Messages {
   fixing: boolean;
   fixed: Partial<Record<PersonKey, string>>;
   how: Partial<Record<PersonKey, FixKind>>;
+  /** Every fix and add made for a person, so a resend can tell them on each channel they were given. */
+  hows: Partial<Record<PersonKey, readonly FixKind[]>>;
   again: Partial<Record<string, string>>;
   waiting: readonly string[];
   toldIn: Partial<Record<string, string>>;
@@ -684,6 +686,7 @@ const BASE: Messages = {
   fixing: false,
   fixed: {},
   how: {},
+  hows: {},
   again: {},
   waiting: [],
   toldIn: {},
@@ -1782,6 +1785,10 @@ export function reduce(m: Messages, action: Action): Messages {
         fixing: false,
         fixed: { ...m.fixed, [action.key]: action.address },
         how: { ...m.how, [action.key]: action.how ?? 'fixEmail' },
+        hows: {
+          ...m.hows,
+          [action.key]: [...(m.hows[action.key] ?? []), action.how ?? 'fixEmail'],
+        },
         waiting: m.waiting.filter((at) => at !== personAt(reachedOf(m), action.key)),
         told: W.saved,
       };

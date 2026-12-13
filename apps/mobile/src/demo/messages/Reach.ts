@@ -548,15 +548,20 @@ export function resendTicksOf(m: Messages, of: ReachedOf): ResendTicks {
   return { email: on.includes('email'), sms: on.includes('sms'), wa: on.includes('wa') };
 }
 
-/** Every channel a resend could tell them on: a fix's own, their mobile unless it stopped texts, else the text not confirmed or email, and WhatsApp for whoever agreed to it. */
+/** Every channel a resend could tell them on: each fix's and add's own, their mobile unless it stopped texts, else the text not confirmed or email, and WhatsApp for whoever agreed to it. */
 function channelsOf(m: Messages, group: GroupKey, person: NotReached): readonly ChannelKey[] {
   const wa: ChannelKey[] = WHATSAPP_NUMBERS[person.key] != null ? ['wa'] : [];
   if (person.tellable !== true) return wa;
   const texts = person.mobile != null && person.mobile.stopped !== true;
   if (m.fixed[person.key] != null) {
-    const fix: ChannelKey = m.how[person.key] === 'addPhone' ? 'sms' : 'email';
+    const hows = [...(m.hows[person.key] ?? []), m.how[person.key] ?? 'fixEmail'];
+    const given = CHANNELS.filter((key) =>
+      key === 'sms'
+        ? texts || hows.includes('addPhone')
+        : key === 'email' && hows.some((how) => how !== 'addPhone'),
+    );
 
-    return [...wa, fix, ...(texts && fix !== 'sms' ? (['sms'] as const) : [])];
+    return [...wa, ...given];
   }
   if (person.mobile != null) return texts ? [...wa, 'sms'] : wa;
 
