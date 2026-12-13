@@ -23,12 +23,12 @@ describe('Add reads Adding… while its request is out (sc-149967)', () => {
   const nav = readFileSync(join('src', 'components', 'FocusNav.tsx'), 'utf8');
 
   it('hands the header its busy words', () => {
-    expect(add).toMatch(/busy: sending,\s*busyLabel: t\('contacts\.adding'\),/u);
+    expect(add).toMatch(/busy: sending,\s*busyLabel: t\('contacts\.adding'\),\s*pressed,/u);
   });
 
   it('shows and names the verb by them while busy, and reads them out once', () => {
     expect(nav).toContain('verb?.busy === true ? (verb.busyLabel ?? verb.label) : verb?.label');
-    expect(nav).toContain('useSendingWords(verb?.busy === true ? verb.busyLabel : undefined)');
+    expect(nav).toContain('useSendingWords(verb?.busy === true ? verb.busyLabel : undefined, {');
     expect(nav).toContain('accessibilityLabel={verbLabel}');
   });
 
@@ -39,5 +39,16 @@ describe('Add reads Adding… while its request is out (sc-149967)', () => {
       ) as { contacts: Record<string, string> };
       expect(contacts.adding).toMatch(/^[^…]*[^.…]…$/u);
     }
+  });
+});
+
+describe('Adding… heard once with TalkBack (sc-162335)', () => {
+  const nav = readFileSync(join('src', 'components', 'FocusNav.tsx'), 'utf8');
+
+  it('leaves the words to TalkBack after a press on Add, and reads them after the keys’ Done', () => {
+    expect(add).toContain('onPress: () => void add(true),');
+    expect(add).toContain('onSubmitEditing={() => void add(false)}');
+    expect(add).toContain('onSubmit={() => void add(false)}');
+    expect(nav).toContain('pressedInPlace: verb?.pressed === true,');
   });
 });
