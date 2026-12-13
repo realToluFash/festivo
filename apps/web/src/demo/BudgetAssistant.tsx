@@ -169,7 +169,7 @@ export const BUDGET_ASSIST_STATES = {
   credits: 'Ready, past the included drafts: A draft costs 13 credits · 240 credits left',
   drafting: 'Drafting: Working… with its duration',
   cold_start: 'Cold start: an empty budget, no past budgets, every rate A guess',
-  mixed: 'Drafted: history and guesses beside a budget with 2 costs, 2 left out',
+  mixed: 'Drafted: history and guesses beside a budget with 2 costs, 3 left out',
   partly_accepted: 'Partly accepted: Main course added, the Undo toast up',
   all_discarded: 'All discarded: Discarded. Nothing was added to the budget.',
   all_left_out: 'Every line left out: only the list, no Accept',
