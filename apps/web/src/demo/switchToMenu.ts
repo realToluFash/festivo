@@ -1,6 +1,6 @@
 import { type CostLine, CURRENCY, LOCALE } from './budget.ts';
 import { type DemoGroup, budgetAt } from './budgetSample.ts';
-import { menuLineOf } from './menuLine.ts';
+import { menuLineOf, perHeadNamed } from './menuLine.ts';
 
 export type SwitchRefusal = 'gone' | 'currency' | 'failed';
 
@@ -31,11 +31,9 @@ export function switchedOf(line: CostLine): CostLine {
   return { ...line, basis: 'fromMenu', rate: 0, menu: 'average' };
 }
 
-/** Add a cost offers the switch only beside exactly one priced Per head line in Catering. */
+/** Add a cost offers the switch only when the hint names exactly one line. */
 export function onlyPerHeadCatering(lines: readonly CostLine[]): CostLine | null {
-  const named = lines.filter(
-    (one) => one.category === 'catering' && one.basis === 'perHead' && one.rate != null,
-  );
+  const named = perHeadNamed(lines);
 
   return named.length === 1 ? (named[0] ?? null) : null;
 }
