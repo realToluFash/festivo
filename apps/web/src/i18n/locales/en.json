@@ -5873,6 +5873,7 @@
     "assistantOn": "On",
     "assistantOff": "Off",
     "assistantOwnerOnly": "Only an owner can change this.",
+    "assistantNotOffered": "The assistant isn’t offered to organisations in {{country}}, because Anthropic, the AI provider it runs on, doesn’t serve it there.",
     "assistantFailedOn": "Not saved, so the assistant is still on. Check your connection and try again.",
     "assistantFailedOff": "Not saved, so the assistant is still off. Check your connection and try again.",
     "guestRequestLine": "Export or erase everything held on one guest",

@@ -488,6 +488,21 @@
   font: var(--typeSmall);
 }
 
+/* Where the phone's bar cannot hold the switcher, Menu, Assistant and the bell at full width, the sparkle alone, still named Assistant. */
+.shell-band.is-tight .ap-button {
+  position: relative;
+  justify-content: center;
+  width: var(--sizeHit);
+  padding: 0;
+  overflow: hidden;
+}
+
+.shell-band.is-tight .ap-button-word {
+  position: absolute;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .ap-button:hover:enabled {
   background: var(--colorInset);
 }

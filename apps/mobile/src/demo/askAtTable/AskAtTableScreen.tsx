@@ -1,11 +1,12 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { SecondaryButton } from '../../components/Buttons.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { Text } from '../../components/Text.tsx';
+import { undoDocks } from '../../layout/undoBand.ts';
 import { useLayout } from '../../layout/useLayout.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
@@ -154,6 +155,7 @@ function AskAtTable({ start }: { start: AskStateName }) {
 
 function Head({ title, p }: { title: string; p: P }) {
   const { s, z } = p;
+  const docked = undoDocks(useWindowDimensions().fontScale);
   return (
     <View style={styles.head}>
       <Pressable
@@ -173,6 +175,14 @@ function Head({ title, p }: { title: string; p: P }) {
         {`${WAITER} · ${SECTION}`}
       </Text>
       <Strip online={s.online} refused={s.online ? '' : s.refused} />
+      {docked ? null : (
+        <View
+          style={styles.undoSlot}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          testID="ask.undo.slot"
+        />
+      )}
     </View>
   );
 }
@@ -669,6 +679,7 @@ const styles = StyleSheet.create({
   bodyPhone: { paddingHorizontal: tokens.spaceXl },
   back: { alignSelf: 'flex-start', justifyContent: 'center' },
   head: { gap: tokens.spaceXs },
+  undoSlot: { minHeight: 72 },
   list: { gap: tokens.spaceLg },
   section: { gap: tokens.spaceSm },
   inline: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: tokens.spaceXs },

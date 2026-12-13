@@ -23,7 +23,7 @@ export const BD = {
   draftIntro: (n: number) =>
     n === 1 ? 'Here is 1 cost to start from.' : `Here are ${n} costs to start from.`,
   noTotal:
-    'No total is given: these are rates. Once accepted, the budget counts each from your guests, tables and shifts.',
+    'No total is given: these are rates. Once accepted, the budget counts each from your guests, tables and days.',
   guess: 'A guess',
   accept: 'Accept',
   discard: 'Discard',

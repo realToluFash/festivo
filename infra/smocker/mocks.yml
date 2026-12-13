@@ -497,7 +497,10 @@
       return { status = 200, headers = { ["Content-Type"] = "application/json" },
                body = { data = { currency_code = b.currency_code, details = details }, meta = { request_id = "development" } } }
 
-# The invoice PDF: Paddle answers with a short-lived URL, which the API then fetches.
+# The invoice PDF: Paddle answers with a short-lived URL, which the API fetches for an email and which Download
+# hands to the browser. The host is `smocker.localhost`, which a browser on this machine resolves to itself and the
+# API's containers resolve to the host (`extra_hosts`), both on Smocker's published port. The loaders put the stack's
+# port in place of SMOCKER_MOCK_PORT (sc-118997).
 - request:
     method: GET
     path:
@@ -508,7 +511,7 @@
     headers:
       Content-Type: [application/json]
     body: >
-      {"data": {"url": "http://smocker:8080/paddle/invoices/development.pdf"}, "meta": {"request_id": "development"}}
+      {"data": {"url": "http://smocker.localhost:SMOCKER_MOCK_PORT/paddle/invoices/development.pdf"}, "meta": {"request_id": "development"}}
 
 - request:
     method: GET
@@ -517,7 +520,19 @@
     status: 200
     headers:
       Content-Type: [application/pdf]
-    body: "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[]/Count 0>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n"
+    body: "%PDF-1.4\n1 0 obj\n<</Type/Catalog/Pages 2 0 R>>\nendobj\n2 0 obj\n<</Type/Pages/Kids[3 0 R]/Count 1>>\nendobj\n3 0 obj\n<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]>>\nendobj\nxref\n0 4\n0000000000 65535 f \n0000000009 00000 n \n0000000054 00000 n \n0000000105 00000 n \ntrailer\n<</Size 4/Root 1 0 R>>\nstartxref\n170\n%%EOF\n"
+
+# Paddle's notifications, which the nightly run lists with status=failed to report webhooks that were never
+# delivered (`PaddleApi::undeliveredEvents()`). None failed, in Paddle's paginated shape, so the run answers on every stack.
+- request:
+    method: GET
+    path: /paddle/notifications
+  response:
+    status: 200
+    headers:
+      Content-Type: [application/json]
+    body: >
+      {"data": [], "meta": {"request_id": "development", "pagination": {"per_page": 200, "next": null, "has_more": false, "estimated_total": 0}}}
 
 # Listing a customer's transactions: the hourly contracts run looks for the invoices of contract saves that did
 # not finish (sc-121152). None by default, so the run on every stack has an answer; QA serves its own to test it.

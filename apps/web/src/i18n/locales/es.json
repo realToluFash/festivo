@@ -6202,6 +6202,7 @@
     "assistantOn": "Activado",
     "assistantOff": "Desactivado",
     "assistantOwnerOnly": "Solo alguien con el rol Propietario puede cambiarlo.",
+    "assistantNotOffered": "El asistente no se ofrece a organizaciones en {{country}}, porque Anthropic, el proveedor de IA con el que funciona, no da servicio allí.",
     "assistantFailedOn": "No se ha guardado, así que el asistente sigue activado. Compruebe su conexión e inténtelo de nuevo.",
     "assistantFailedOff": "No se ha guardado, así que el asistente sigue desactivado. Compruebe su conexión e inténtelo de nuevo.",
     "guestRequestLine": "Exportar o borrar todo lo que se guarda de un invitado",
