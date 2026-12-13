@@ -7550,8 +7550,8 @@
     "barLine": "Les places en pointillés sont proposées, pas attribuées.",
     "review": "Examiner",
     "withProposal": "Assistant · proposition",
-    "proposedChair": "Proposé : {{name}}",
-    "chairProposed": "{{table}}, place {{seat, number}}, proposé : {{name}}",
+    "proposedChair": "Proposé : {{name}}",
+    "chairProposed": "{{table}}, place {{seat, number}}, proposé : {{name}}",
     "tableProposedCount_one": "{{name}}, {{count, number}} proposé",
     "tableProposedCount_many": "{{name}}, {{count, number}} proposés",
     "tableProposedCount_other": "{{name}}, {{count, number}} proposés"
