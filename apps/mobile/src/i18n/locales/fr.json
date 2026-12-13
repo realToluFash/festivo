@@ -6204,7 +6204,7 @@
       "no_tables": "Pas encore de table dans le plan de table",
       "no_staff_hours": "Aucune heure du personnel planifiée pour l’instant",
       "none": "Rien à compter pour l’instant",
-      "no_menu": "No menu yet"
+      "no_menu": "Pas encore de menu"
     },
     "quantityLine": "{{rate}} × {{quantity}} · {{source}}",
     "staffLine_one": "{{hours}} heure du personnel · d’après « Tarifs du personnel »",
@@ -6342,8 +6342,9 @@
       "sublineAcross_many": "Rappel du {{day}} · {{count, number}} de paiements sur {{events, number}} événements"
     },
     "nobodyYes": "Personne n’a dit oui",
-    "menuLine_one": "From the menu · {{shown}} coming",
-    "menuLine_other": "From the menu · {{shown}} coming"
+    "menuLine_one": "D’après le menu · {{shown}} vient",
+    "menuLine_other": "D’après le menu · {{shown}} viennent",
+    "menuLine_many": "D’après le menu · {{shown}} viennent"
   },
   "sso": {
     "title": "Authentification unique",
