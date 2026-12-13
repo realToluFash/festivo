@@ -214,6 +214,11 @@ export function AssistantProvider({
   return <AssistantContext value={shared}>{children}</AssistantContext>;
 }
 
+/** Whether the panel is showing beside the area, as Messages reads it to take its one pane (sc-3994). */
+export function useAssistantOpen(): boolean {
+  return useContext(AssistantContext)?.open === true;
+}
+
 /** The area header's end: **Assistant**, then the bell. Outside an event, the bell alone. */
 export function AssistantTop({ bell }: { bell: ReactNode }) {
   const shared = useContext(AssistantContext);

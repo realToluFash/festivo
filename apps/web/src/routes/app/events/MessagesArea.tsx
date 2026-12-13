@@ -116,7 +116,7 @@ import { meshFor } from '../../../mesh.ts';
 import { newestMarkedInView } from '../../../newestInView.ts';
 import { offButton } from '../../../offButton.ts';
 import { pageTitle, usePageTitle } from '../../../pageTitle.ts';
-import { ONE_PANE, useMatches } from '../../../phoneWidth.ts';
+import { useOnePane } from './messagesOnePane.ts';
 import { useServerNow } from '../../../serverNow.ts';
 import { can, canOn, useSessionState } from '../../../session.ts';
 import { AutomaticCard, AutomaticRow } from './AutomaticMessages.tsx';
@@ -345,7 +345,7 @@ export function MessagesArea({
   const [asking, setAsking] = useState<Asking | null>(null);
   const switching = useRef(false);
   const sent = useRef<Sent | null>(null);
-  const onePane = useMatches(ONE_PANE);
+  const onePane = useOnePane();
   const open = automatic || pane.kind !== 'idle';
   const showing = automatic ? 'automatic' : pane.kind;
   const [landedOn] = useState(showing);
