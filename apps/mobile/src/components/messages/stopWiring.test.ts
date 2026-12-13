@@ -67,7 +67,7 @@ describe('Send while Soirely has stopped the organisation’s messages (sc-15615
   });
 
   it('keeps the list pane at its own width beside a refusal, so Messages and + New never squeeze', () => {
-    expect(page).toMatch(/listPane: \{ flexGrow: 0, flexShrink: 0,/);
+    expect(page).toMatch(/listPane: \{\s*flexGrow: 0,\s*flexShrink: 0,/);
   });
 
   it('keeps the refusal on the page it was pressed on', () => {
