@@ -455,6 +455,7 @@
     "assistant.left_out.incomplete": "it was incomplete",
     "assistant.left_out.out_of_reach": "it names something you can’t see here",
     "assistant.left_out.already_in_budget": "it is already in the budget",
+    "assistant.left_out.already_in_draft": "it is already in this draft",
     "assistant.left_out.staff_rates": "staff hours are costed from Staff rates",
     "assistant.drafted_on_web": "Budgets are drafted on the web.",
     "budget.changed_since_draft": "The budget changed after this was drafted.",

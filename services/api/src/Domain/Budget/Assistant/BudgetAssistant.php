@@ -35,6 +35,8 @@ final readonly class BudgetAssistant
 {
     public const string ALREADY_IN_BUDGET = 'assistant.left_out.already_in_budget';
 
+    public const string ALREADY_IN_DRAFT = 'assistant.left_out.already_in_draft';
+
     public const string STAFF_RATES = 'assistant.left_out.staff_rates';
 
     public const string HISTORY = 'history';
@@ -161,7 +163,7 @@ final readonly class BudgetAssistant
             ]]);
         }
 
-        $held = Dict\from_keys(Vec\map($this->budgetLineRepository->findOnEvent($event), static fn (BudgetLine $line): string => PastRates::key($line->getCategory(), $line->getBasis(), $line->getLabel())), static fn (): bool => true);
+        $held = Dict\from_keys(Vec\map($this->budgetLineRepository->findOnEvent($event), static fn (BudgetLine $line): string => PastRates::key($line->getCategory(), $line->getBasis(), $line->getLabel())), static fn (): string => self::ALREADY_IN_BUDGET);
         $history = $this->pastRates->of($this->pastRates->events($event, $asker));
         $parts = [];
         $leftOut = [];
@@ -171,7 +173,7 @@ final readonly class BudgetAssistant
 
             if (null === $reason) {
                 $parts[] = $part;
-                $held[$key] = true;
+                $held[$key] = self::ALREADY_IN_DRAFT;
             } else {
                 $leftOut[] = ['part' => $line, 'reason' => $reason];
             }
@@ -181,7 +183,7 @@ final readonly class BudgetAssistant
     }
 
     /**
-     * @param array<string, true>                                                                          $held
+     * @param array<string, string>                                                                        $held
      * @param array<string, array{category: CostCategory, basis: CostBasis, name: string, rate: PastRate}> $history
      *
      * @return array{array<string, int|string>, ?string, string} the part, or why it was left out, and the line's key
@@ -203,7 +205,7 @@ final readonly class BudgetAssistant
         $key = PastRates::key($category, $basis, $name);
 
         if (isset($held[$key])) {
-            return [[], self::ALREADY_IN_BUDGET, $key];
+            return [[], $held[$key], $key];
         }
 
         $currency = $event->getCurrency();

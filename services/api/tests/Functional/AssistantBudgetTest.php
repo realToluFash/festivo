@@ -207,7 +207,7 @@ final class AssistantBudgetTest extends ApiTestCase
     }
 
     #[Test]
-    public function aDuplicateAZeroRateAndAStaffHourLineAreLeftOutWithTheirReasons(): void
+    public function aDuplicateALineSentTwiceAZeroRateAndAStaffHourLineAreLeftOutWithTheirReasons(): void
     {
         $this->line($this->target, 'Wedding breakfast', 'catering', 'per_head', rate: '68');
 
@@ -218,11 +218,12 @@ final class AssistantBudgetTest extends ApiTestCase
             ['name' => 'Bar staff', 'category' => 'staffing', 'basis' => 'per_staff_hour', 'rate' => '15'],
             ['name' => '', 'category' => 'staffing', 'basis' => 'per_staff_hour'],
             ['name' => 'Canapés', 'category' => 'catering', 'basis' => 'per_head', 'rate' => '12'],
+            ['name' => ' canapés', 'category' => 'catering', 'basis' => 'per_head', 'rate' => '14'],
         ]);
 
-        self::assertSame(['Canapés'], Vec\map($result['parts'], static fn (array $part): string => $part['name']));
+        self::assertSame([['Canapés', '12.00']], Vec\map($result['parts'], static fn (array $part): array => [$part['name'], $part['rate']]));
         self::assertSame(
-            [self::reason(BudgetAssistant::ALREADY_IN_BUDGET), self::reason(ProposalChecker::INCOMPLETE), self::reason(ProposalChecker::INCOMPLETE), self::reason(BudgetAssistant::STAFF_RATES), self::reason(BudgetAssistant::STAFF_RATES)],
+            [self::reason(BudgetAssistant::ALREADY_IN_BUDGET), self::reason(ProposalChecker::INCOMPLETE), self::reason(ProposalChecker::INCOMPLETE), self::reason(BudgetAssistant::STAFF_RATES), self::reason(BudgetAssistant::STAFF_RATES), self::reason(BudgetAssistant::ALREADY_IN_DRAFT)],
             Vec\map($result['leftOut'], static fn (array $out): string => $out['reason']),
         );
     }
