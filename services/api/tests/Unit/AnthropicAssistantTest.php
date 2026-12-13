@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit;
 
 use App\AI\Availability;
+use App\AI\Exception\AssistantFailed;
 use App\AI\Exception\AssistantUnavailable;
 use App\AI\Exception\TurnStopped;
 use App\AI\Interfaces\FragmentWriterInterface;
@@ -199,6 +200,17 @@ final class AnthropicAssistantTest extends TestCase
         self::assertSame([], $writer->fragments);
         self::assertSame(['count_replies', ['answer' => 'yes'], 'toolu_01SyntheticStream00000'], [$answer->toolCall?->name, $answer->toolCall?->args, $answer->toolCall?->callId]);
         self::assertSame(61, $answer->tokens->output);
+    }
+
+    #[Test]
+    public function aToolCallCutOffMidInputFailsAndKeepsItsTokens(): void
+    {
+        try {
+            $this->chat('stream_call_cut', withTools: true, writer: new CollectingWriter());
+            self::fail('A cut-off tool call was answered.');
+        } catch (AssistantFailed $e) {
+            self::assertSame([700, 4096], [$e->tokens->input, $e->tokens->output]);
+        }
     }
 
     #[Test]

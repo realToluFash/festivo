@@ -185,12 +185,20 @@ final readonly class AnthropicAssistant implements AssistantInterface
 
         return $this->answer($stopReason, Vec\values($texts), Vec\map(
             Vec\values($calls),
-            static fn (array $call): ToolCall => new ToolCall(
-                name: $call['name'],
-                args: Type\dict(Type\string(), Type\mixed())->coerce('' === $call['input'] ? [] : Json\decode($call['input'])),
-                callId: $call['id'],
-            ),
+            static fn (array $call): ToolCall => self::wholeCall($call, $tokens),
         ), $tokens);
+    }
+
+    /** @param array{id: string, name: string, input: string} $call */
+    private static function wholeCall(array $call, Tokens $tokens): ToolCall
+    {
+        try {
+            $args = Type\dict(Type\string(), Type\mixed())->coerce('' === $call['input'] ? [] : Json\decode($call['input']));
+        } catch (Json\Exception\DecodeException|Type\Exception\CoercionException $e) {
+            throw new AssistantFailed(Str\format('The assistant\'s call to %s ended before its input was whole.', $call['name']), 0, $e, $tokens);
+        }
+
+        return new ToolCall(name: $call['name'], args: $args, callId: $call['id']);
     }
 
     private static function tokensOf(Usage $usage): Tokens
@@ -286,7 +294,7 @@ final readonly class AnthropicAssistant implements AssistantInterface
             return Answer::text($texts[0], $tokens);
         }
 
-        throw new AssistantFailed(\sprintf(
+        throw new AssistantFailed(Str\format(
             'The assistant returned nothing usable (stop reason: %s).',
             $stopReason ?? 'unknown',
         ), tokens: $tokens);
