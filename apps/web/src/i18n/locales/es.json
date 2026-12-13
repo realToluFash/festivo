@@ -11969,6 +11969,7 @@
     "whatItUsed": "Lo que ha usado",
     "unmovedAbsent": "No se muestran los costes que no han cambiado.",
     "noChange": "Sin cambios",
+    "nothingPerGuest": "Nada en este presupuesto se calcula por invitado.",
     "nothingPerDay": "Nada en este presupuesto se calcula por día.",
     "ifAllCome": "Si vienen todos",
     "both": "Confirmado y si vienen todos",

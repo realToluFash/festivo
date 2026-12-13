@@ -67,6 +67,11 @@ describe('Make live, then the offer to send invitations, at a desk (sc-3971)', (
       expect(
         within(offer).getByText('Texts use 146 credits. Credits after sending: 104.'),
       ).toBeDefined();
+      expect(
+        within(offer).getByText(
+          'Reminders to answer then go the same way, using up to about 292 credits if nobody answers.',
+        ),
+      ).toBeDefined();
       expect(buttons(offer)).toEqual(['Not yet', 'Send them']);
       fireEvent.click(within(offer).getByRole('button', { name: 'Send them' }));
       expect(within(offer).getByRole('button', { name: 'Sending…' })).toBeDefined();
@@ -131,6 +136,7 @@ describe('Make live, then the offer to send invitations, at a desk (sc-3971)', (
       expect(within(offer).getByText('Bisi & Kola’s engagement is live.')).toBeDefined();
       expect(within(offer).queryByText(/^Texts use/u)).toBeNull();
       expect(within(offer).queryByText('Email goes either way.')).toBeNull();
+      expect(within(offer).queryByText(/^Reminders to answer/u)).toBeNull();
       expect(buttons(offer)).toEqual(['Not yet', 'Send them']);
       fireEvent.click(within(offer).getByRole('button', { name: 'Send them' }));
 

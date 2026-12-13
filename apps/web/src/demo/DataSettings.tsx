@@ -41,6 +41,8 @@ import {
   heldBack,
   heldLine,
   isBlank,
+  isFixed,
+  keptOnLeaving,
   nextRunLine,
   questionOf,
   reasonFault,
@@ -102,10 +104,12 @@ export function DataSettings({
       </Page>
     );
 
-  const locked = page.plan !== 'enterprise';
-  const kept = locked && page.leftEnterpriseAt != null;
+  const fixed = isFixed(page);
+  const enterprise = page.plan === 'enterprise';
+  const locked = !enterprise && !fixed;
+  const kept = keptOnLeaving(page);
   const card = cardOf(page, viewer, zone, locale);
-  const changes = viewer.owns && !locked;
+  const changes = viewer.owns && enterprise;
   const toSaid = () =>
     focusWhenFree(() => document.querySelector<HTMLElement>('.desk-main .desk-said-lines'));
   const backToPeriod = () => focusWhenFree(() => period.current);
@@ -152,7 +156,8 @@ export function DataSettings({
         </Head>
         <p className="desk-foot">{W.counted}</p>
         {kept && <p className="desk-foot">{W.keptFoot}</p>}
-        {!changes && !locked && <p className="desk-foot">{W.ownerOnly}</p>}
+        {!changes && enterprise && <p className="desk-foot">{W.ownerOnly}</p>}
+        {fixed && <p className="desk-foot">{W.fixedFoot}</p>}
       </section>
       {!locked && page.runAt != null && (
         <section className="desk-block">
@@ -161,12 +166,16 @@ export function DataSettings({
             run={page.run}
             zone={zone}
             locale={locale}
-            onHold={(event) => {
-              setRefused(null);
-              setHolding(event);
-            }}
+            onHold={
+              fixed
+                ? null
+                : (event) => {
+                    setRefused(null);
+                    setHolding(event);
+                  }
+            }
           />
-          {page.run.length > 0 && <p className="desk-foot">{W.holdFoot}</p>}
+          {page.run.length > 0 && <p className="desk-foot">{fixed ? W.exportFirst : W.holdFoot}</p>}
         </section>
       )}
       {(!locked || kept) && page.held.length > 0 && (
@@ -351,7 +360,8 @@ function NextRun({
   run: readonly PastEvent[];
   zone: ReaderZone;
   locale: string;
-  onHold: (event: PastEvent) => void;
+  /** Null off Enterprise: nobody can hold an event back there. */
+  onHold: ((event: PastEvent) => void) | null;
 }) {
   if (run.length === 0)
     return (
@@ -367,14 +377,16 @@ function NextRun({
       {run.map((event) => (
         <li key={event.id} className="desk-row">
           <RowWords title={event.name} lines={[endedWords(event, zone, locale)]} />
-          <button
-            type="button"
-            className="desk-text"
-            aria-label={`${W.holdBack} ${event.name}`}
-            onClick={() => onHold(event)}
-          >
-            {W.holdBack}
-          </button>
+          {onHold != null && (
+            <button
+              type="button"
+              className="desk-text"
+              aria-label={`${W.holdBack} ${event.name}`}
+              onClick={() => onHold(event)}
+            >
+              {W.holdBack}
+            </button>
+          )}
         </li>
       ))}
     </ul>

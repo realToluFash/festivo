@@ -83,9 +83,11 @@ import {
 } from '../kit/serviceUpright.ts';
 import {
   NO_PANEL,
+  type OpenedFocus,
   type RoomPanel,
   closedPanel,
   focusAfterTurn,
+  focusOnOpen,
   keysLeft,
   keysOn,
   openedPanel,
@@ -399,7 +401,7 @@ function Room({
   const [said, setSaid] = useState(0);
   const tiles = useRef(new Map<string, ViewInstance | null>());
   const heading = useRef<ViewInstance | null>(null);
-  const focusTo = useRef<'panel' | string | null>(null);
+  const focusTo = useRef<OpenedFocus | string | null>(null);
   const heard = useRef<Set<string> | null>(null);
   const kept = useRef(tablePanel);
   const cardBack = useRef<ViewInstance | null>(null);
@@ -432,8 +434,10 @@ function Room({
     const to = focusTo.current;
     if (to == null) return;
     focusTo.current = null;
-    if (to === 'panel') moveScreenReaderFocus(heading.current);
-    else moveKeysBack(tiles.current.get(to) ?? null);
+    if (to === 'panel' || to === 'panelKeys') {
+      moveScreenReaderFocus(heading.current);
+      if (to === 'panelKeys') moveKeys(tiles.current.get(PANEL_CLOSE) ?? null);
+    } else moveKeysBack(tiles.current.get(to) ?? null);
   });
 
   useEffect(() => {
@@ -480,10 +484,15 @@ function Room({
     setSaid((n) => n + 1);
   }
 
-  function openPanel(key: string, top: string | null = null, from: string = key): void {
+  function openPanel(
+    key: string,
+    top: string | null = null,
+    focus: OpenedFocus = 'panel',
+    from: string = key,
+  ): void {
     setPanel(openedPanel(key, top, from));
     setRefusedInCard(false);
-    focusTo.current = 'panel';
+    focusTo.current = focus;
   }
 
   function closePanel(): void {
@@ -750,7 +759,12 @@ function Room({
       onFocus={tileFocused}
       onBlur={tileBlurred}
       onGo={(alert) =>
-        openPanel(alert.table, alert.kind === 'request' ? alert.request : null, `go.${alert.id}`)
+        openPanel(
+          alert.table,
+          alert.kind === 'request' ? alert.request : null,
+          focusOnOpen(true, column),
+          `go.${alert.id}`,
+        )
       }
       onGive={(alert) => {
         setGiveFirst(alert.id);

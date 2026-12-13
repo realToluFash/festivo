@@ -118,7 +118,8 @@ export const ASSISTANT_WORDS = {
   failedOff: 'Not saved, so the assistant is still off. Check your connection and try again.',
 } as const;
 
-export type HubPlan = 'enterprise' | 'free' | 'left';
+/** `free` is never on Enterprise before sc-150569; `fixed` the same organisation under its 365-day rule. */
+export type HubPlan = 'enterprise' | 'free' | 'fixed' | 'left';
 export type HubSetup = 'live' | 'quiet' | 'new';
 export type Exported = 'ready' | 'used' | 'none';
 
@@ -143,6 +144,8 @@ export const HUB_STATES = [
   'new',
   'locked',
   'locked_ready',
+  'fixed',
+  'fixed_run',
   'downgraded',
   'run_empty',
   'loading',
@@ -287,6 +290,17 @@ export function hubStart(state: string): { load: 'loaded' | 'loading' | 'failed'
       return { load: 'loaded', view: { ...live, plan: 'free', setup: 'new', exported: 'none' } };
     case 'locked_ready':
       return { load: 'loaded', view: { ...live, plan: 'free', setup: 'new', exported: 'ready' } };
+    case 'fixed':
+    case 'fixed_run':
+      return {
+        load: 'loaded',
+        view: {
+          plan: 'fixed',
+          setup: 'new',
+          exported: 'none',
+          runEvents: state === 'fixed' ? 0 : RUN_COUNT,
+        },
+      };
     case 'downgraded':
       return { load: 'loaded', view: { ...live, plan: 'left', exported: 'none' } };
     case 'run_empty':
@@ -307,6 +321,10 @@ interface Ask {
   at: string;
   mayAct: (viewer: Pick<Viewer, 'key' | 'manages'>) => boolean;
   card: (locale: string, zone: ReaderZone) => HubCard;
+}
+
+function runs(view: HubView): boolean {
+  return view.plan === 'fixed' || (view.plan === 'enterprise' && view.setup === 'live');
 }
 
 /** What asks something of somebody now, each at the instant it stops waiting. */
@@ -342,7 +360,7 @@ export function asksOf(view: HubView): Ask[] {
   return [
     ...(view.exported === 'ready' ? [download] : []),
     ...(view.plan === 'enterprise' && view.setup === 'live' ? [record] : []),
-    ...(view.plan === 'enterprise' && view.setup === 'live' && view.runEvents > 0 ? [run] : []),
+    ...(runs(view) && view.runEvents > 0 ? [run] : []),
   ];
 }
 
@@ -370,6 +388,12 @@ export function hubCard(
     return {
       says: 'These come with Enterprise',
       line: 'Email domains, the audit log and deleting guest data after an event. Export all data, a guest’s request and the assistant are on every plan.',
+      step: 'contact',
+    };
+  if (view.plan === 'fixed')
+    return {
+      says: 'Email domains and the audit log come with Enterprise',
+      line: 'Email domains and the audit log. Guests’ details are erased 365 days after an event on every plan, and on Enterprise an owner chooses how long. Export all data, a guest’s request and the assistant are on every plan.',
       step: 'contact',
     };
   if (view.plan === 'left')
@@ -405,6 +429,7 @@ const LOCKABLE: ReadonlySet<HubRow['page']> = new Set([
   'auditLog',
   'deleteGuestData',
 ]);
+const FIXED_LOCKABLE: ReadonlySet<HubRow['page']> = new Set(['emailDomains', 'auditLog']);
 
 function exportRow(view: HubView, viewer: Pick<Viewer, 'key' | 'owns'>, locale: string) {
   const asker = viewer.key === ASKER.key;
@@ -434,6 +459,7 @@ export function hubRows(
   locale: string,
 ): { control: HubRow[]; data: HubRow[] } {
   const locked = view.plan !== 'enterprise';
+  const lockable = view.plan === 'fixed' ? FIXED_LOCKABLE : LOCKABLE;
   const left = view.plan === 'left';
   const quiet = view.setup !== 'live';
   const row = (
@@ -446,7 +472,7 @@ export function hubRows(
     title: HUB_WORDS[page],
     line,
     state,
-    tag: locked && LOCKABLE.has(page) ? 'locked' : tag,
+    tag: locked && lockable.has(page) ? 'locked' : tag,
   });
   const exported = exportRow(view, viewer, locale);
   const domains = left
@@ -466,23 +492,28 @@ export function hubRows(
               `${PROVED_DOMAIN} proved · ${WAITING_DOMAIN} waiting for the record`,
               undefined,
             );
+  const next = when(RUN_AT, locale, zoneFor(viewer));
   const guestData = left
     ? row('deleteGuestData', '90 days and 1 held event, kept as they were', 'rt_downgraded')
-    : locked
-      ? row('deleteGuestData', 'Erase guests’ details on time after each event', 'rt_locked')
-      : quiet
-        ? row('deleteGuestData', 'Off', 'rt_off')
-        : view.runEvents === 0
-          ? row(
-              'deleteGuestData',
-              `After 90 days · next run ${when(RUN_AT, locale, zoneFor(viewer))}, no events`,
-              'rt_on_empty',
-            )
-          : row(
-              'deleteGuestData',
-              `After 90 days · next run ${when(RUN_AT, locale, zoneFor(viewer))}, ${view.runEvents} events`,
-              'rt_held',
-            );
+    : view.plan === 'fixed'
+      ? view.runEvents === 0
+        ? row('deleteGuestData', `After 365 days · next run ${next}, no events`, 'rt_fixed_empty')
+        : row(
+            'deleteGuestData',
+            `After 365 days · next run ${next}, ${view.runEvents} events`,
+            'rt_fixed',
+          )
+      : locked
+        ? row('deleteGuestData', 'Erase guests’ details on time after each event', 'rt_locked')
+        : quiet
+          ? row('deleteGuestData', 'Off', 'rt_off')
+          : view.runEvents === 0
+            ? row('deleteGuestData', `After 90 days · next run ${next}, no events`, 'rt_on_empty')
+            : row(
+                'deleteGuestData',
+                `After 90 days · next run ${next}, ${view.runEvents} events`,
+                'rt_held',
+              );
 
   return {
     control: [
