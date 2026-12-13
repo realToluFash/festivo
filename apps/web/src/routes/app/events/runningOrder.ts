@@ -51,7 +51,6 @@ export interface RunLeftOut {
   reason: string;
 }
 
-/** The asker's own draft, kept in their conversation on this device, never the event's. */
 export interface RunCard {
   interactionId: string;
   callId: string;
@@ -166,7 +165,6 @@ export const isRefused = (line: RunLine): boolean =>
 
 export const isSaved = (line: RunLine): boolean => line.at === 'added' || line.at === 'saved';
 
-/** The lines the card still draws: none its own Discard or the card's took off. */
 export function shownLines(card: RunCard): RunLine[] {
   return inTimeOrder(card.lines.filter((line) => line.at !== 'discarded' && line.at !== 'cleared'));
 }
@@ -270,7 +268,6 @@ export function refusedWords(line: RunLine, t: TFunction, itemsMaximum: number):
   return '';
 }
 
-/** After Accept or Discard: the next open line after this one, wrapping to the first. */
 export function nextOpen(lines: readonly RunLine[], key: string): RunLine | null {
   const order = inTimeOrder(lines);
   const at = order.findIndex((one) => one.key === key);
