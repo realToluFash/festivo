@@ -279,6 +279,68 @@ export function withSeatRows(card: SeatCard, change: (row: SeatRow) => SeatRow):
   return { ...card, rows: card.rows.map(change) };
 }
 
+/** What an Accept sends: the pending rows as the plan has them now, one table's or, with null, every one (Accept all). A refused row is not sent again. */
+export function acceptableSeatRows(
+  card: SeatCard,
+  plan: SeatingPlan | null,
+  tableIds: readonly string[] | null,
+): SeatRow[] {
+  return pendingSeatRows(card, plan).filter(
+    (row) => row.at === 'pending' && (tableIds == null || tableIds.includes(row.tableId)),
+  );
+}
+
+/** The server's answer to an Accept: an accepted row keeps the seats it was sent with, a refused one turns stale and stays on the card with its Discard. */
+export function settledSeatRows(
+  card: SeatCard,
+  sent: readonly SeatRow[],
+  accepted: readonly string[],
+  refused: readonly string[],
+): SeatCard {
+  return withSeatRows(card, (row) => {
+    const one = sent.find((each) => each.tableId === row.tableId);
+    if (one == null || row.at !== 'pending') return row;
+    if (accepted.includes(row.tableId))
+      return { ...row, at: 'accepted', seats: one.seats, people: one.people };
+    return refused.includes(row.tableId) ? { ...row, at: 'stale', refused: true } : row;
+  });
+}
+
+/** A row's own Discard, keeping the count it was shown with. */
+export function discardedSeatRow(card: SeatCard, shown: SeatRow): SeatCard {
+  return withSeatRows(card, (row) =>
+    row.tableId === shown.tableId ? { ...row, at: 'discarded', people: shown.people } : row,
+  );
+}
+
+/** The card's Discard: every pending or refused row leaves the card, and its one line takes their place. */
+export function clearedSeatRows(card: SeatCard, shown: readonly SeatRow[], said: string): SeatCard {
+  return {
+    ...withSeatRows(card, (row) =>
+      open(row)
+        ? {
+            ...row,
+            at: 'cleared',
+            people: shown.find((one) => one.tableId === row.tableId)?.people ?? 0,
+          }
+        : row,
+    ),
+    said,
+  };
+}
+
+/** Whether the card's Discard clears the rest of a card that was partly handled, or the whole card. */
+export function seatCardHandled(card: SeatCard): boolean {
+  return card.rows.some((row) => row.at === 'accepted' || row.at === 'discarded');
+}
+
+/** Undo after an Accept: the tables it seated are pending again. */
+export function undoneSeatRows(card: SeatCard, tables: readonly string[]): SeatCard {
+  return withSeatRows(card, (row) =>
+    tables.includes(row.tableId) && row.at === 'accepted' ? { ...row, at: 'pending' } : row,
+  );
+}
+
 export function settledSeatOutcome(
   card: SeatCard,
   plan: SeatingPlan | null,

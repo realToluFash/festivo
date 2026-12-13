@@ -3,13 +3,20 @@ import { describe, expect, it } from 'vitest';
 
 import {
   type SeatCard,
+  acceptableSeatRows,
+  clearedSeatRows,
+  discardedSeatRow,
+  pendingSeatRows,
+  seatCardHandled,
   seatCardOf,
   seatChipsOf,
   seatGroupChip,
   isAssistantsProposal,
   seatOfferOf,
   settledSeatOutcome,
+  settledSeatRows,
   shownSeatRows,
+  undoneSeatRows,
   withAssistSeats,
   withSeatRows,
 } from './seatProposal.ts';
@@ -231,5 +238,99 @@ describe('the card (sc-3993)', () => {
     expect(settledSeatOutcome(at('discarded', 'cleared', true), live)).toBe('stale_refused');
     expect(settledSeatOutcome(at('discarded', 'cleared'), live)).toBe('discarded');
     expect(settledSeatOutcome({ ...made, ended: true }, live)).toBe('discarded');
+  });
+});
+
+describe('Accept, Discard and Undo on the card (sc-3993, sc-147449)', () => {
+  const live = plan([...AMAKA, ...FRIENDS, MARTA]);
+  const ats = (now: SeatCard) => now.rows.map((row) => [row.tableId, row.at, row.refused ?? false]);
+
+  it('sends one table’s pending row, or every pending row for Accept all, never a refused one', () => {
+    const made = card();
+    const refused = withSeatRows(made, (row) =>
+      row.tableId === 't4' ? { ...row, at: 'stale', refused: true } : row,
+    );
+
+    expect(acceptableSeatRows(made, live, ['t4']).map((row) => row.tableId)).toEqual(['t4']);
+    expect(acceptableSeatRows(made, live, null).map((row) => row.tableId)).toEqual(['t8', 't4']);
+    expect(acceptableSeatRows(refused, live, null).map((row) => row.tableId)).toEqual(['t8']);
+    expect(acceptableSeatRows({ ...made, ended: true }, live, null)).toEqual([]);
+  });
+
+  it('accepts a row with the seats it was sent, and leaves a refused row on the card as stale', () => {
+    const made = card();
+    const sent = acceptableSeatRows(made, live, null);
+    const settled = settledSeatRows(made, sent, ['t4'], ['t8']);
+
+    expect(ats(settled)).toEqual([
+      ['t8', 'stale', true],
+      ['t4', 'accepted', false],
+    ]);
+    expect(settled.rows[1]?.seats).toEqual(sent[1]?.seats);
+    expect(pendingSeatRows(settled, live).map((row) => row.tableId)).toEqual(['t8']);
+  });
+
+  it('accepts with the seats as sent, not a guest who left the row since the card was made', () => {
+    const made = card();
+    const now = plan([...AMAKA.slice(0, 2), ...FRIENDS, MARTA]);
+    const sent = acceptableSeatRows(made, now, ['t8']);
+    const settled = settledSeatRows(made, sent, ['t8'], []);
+
+    expect(settled.rows[0]?.people).toBe(2);
+    expect(settled.rows[0]?.seats.map((one) => one.guestId)).toEqual(['amaka', 'amaka2']);
+  });
+
+  it('leaves a row it did not send, or one no longer pending, as it was', () => {
+    const made = card();
+    const sent = acceptableSeatRows(made, live, ['t4']);
+    const discarded = discardedSeatRow(made, sent[0] as SeatCard['rows'][number]);
+
+    expect(ats(settledSeatRows(made, sent, ['t8'], []))).toEqual(ats(made));
+    expect(ats(settledSeatRows(discarded, sent, ['t4'], []))).toEqual(ats(discarded));
+  });
+
+  it('discards one row with the count it showed, and the card’s Discard clears every pending or refused row', () => {
+    const made = card();
+    const sent = acceptableSeatRows(made, live, null);
+    const settled = settledSeatRows(made, sent, ['t4'], []);
+    const one = discardedSeatRow(made, { ...(sent[0] as SeatCard['rows'][number]), people: 2 });
+
+    expect(ats(one)).toEqual([
+      ['t8', 'discarded', false],
+      ['t4', 'pending', false],
+    ]);
+    expect(one.rows[0]?.people).toBe(2);
+    expect(seatCardHandled(made)).toBe(false);
+    expect(seatCardHandled(one)).toBe(true);
+
+    const refused = settledSeatRows(made, sent, [], ['t8']);
+    const cleared = clearedSeatRows(refused, pendingSeatRows(refused, live), 'Discarded.');
+    expect(ats(cleared)).toEqual([
+      ['t8', 'cleared', true],
+      ['t4', 'cleared', false],
+    ]);
+    expect(cleared.said).toBe('Discarded.');
+    expect(ats(clearedSeatRows(settled, [], 'Rest.'))).toEqual([
+      ['t8', 'cleared', false],
+      ['t4', 'accepted', false],
+    ]);
+  });
+
+  it('puts the tables an Accept seated back to pending on Undo, and nothing else', () => {
+    const made = card();
+    const sent = acceptableSeatRows(made, live, null);
+    const settled = settledSeatRows(made, sent, ['t4', 't8'], []);
+    const undone = undoneSeatRows(settled, ['t4']);
+
+    expect(ats(undone)).toEqual([
+      ['t8', 'accepted', false],
+      ['t4', 'pending', false],
+    ]);
+    expect(
+      ats(undoneSeatRows(discardedSeatRow(made, sent[1] as SeatCard['rows'][number]), ['t4'])),
+    ).toEqual([
+      ['t8', 'pending', false],
+      ['t4', 'discarded', false],
+    ]);
   });
 });

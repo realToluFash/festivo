@@ -39,8 +39,12 @@ import {
   type SeatCard,
   SEATING_RESOURCES,
   SEATS_TOOL,
+  acceptableSeatRows,
   acceptedTables,
   autoProposalOn,
+  clearedSeatRows,
+  discardedSeatRow,
+  seatCardHandled,
   seatCardOf,
   seatChangedLine,
   seatChipWords,
@@ -50,7 +54,8 @@ import {
   pendingSeatRows,
   seatPlanLine,
   settledSeatOutcome,
-  withSeatRows,
+  settledSeatRows,
+  undoneSeatRows,
 } from '@soirely/domain';
 import {
   type ReactNode,
@@ -1026,22 +1031,12 @@ function Panel({
 
   const actsOn = (shown: SeatCard): SeatCardActs => ({
     onAccept: (tableIds) => {
-      const rows = pendingSeatRows(shown, sharedNow(eventId).plan).filter(
-        (row) => row.at === 'pending' && (tableIds == null || tableIds.includes(row.tableId)),
-      );
+      const rows = acceptableSeatRows(shown, sharedNow(eventId).plan, tableIds);
       if (rows.length === 0) return;
       const names = (ids: readonly string[]) =>
         ids.map((id) => tableNameOf(id, rows.find((row) => row.tableId === id)?.name ?? ''));
       const settle = (accepted: readonly string[], refused: readonly string[]) =>
-        updateCard(shown.callId, (now) =>
-          withSeatRows(now, (row) => {
-            const sent = rows.find((one) => one.tableId === row.tableId);
-            if (sent == null || row.at !== 'pending') return row;
-            if (accepted.includes(row.tableId))
-              return { ...row, at: 'accepted', seats: sent.seats, people: sent.people };
-            return refused.includes(row.tableId) ? { ...row, at: 'stale', refused: true } : row;
-          }),
-        );
+        updateCard(shown.callId, (now) => settledSeatRows(now, rows, accepted, refused));
       const focusAfter = () =>
         handOver(
           tableIds?.length === 1
@@ -1075,14 +1070,7 @@ function Panel({
                   .filter((line) => line != null)
                   .join(' ');
           const accepted = done.accepted;
-          const undone = () =>
-            updateCard(shown.callId, (now) =>
-              withSeatRows(now, (row) =>
-                accepted.includes(row.tableId) && row.at === 'accepted'
-                  ? { ...row, at: 'pending' }
-                  : row,
-              ),
-            );
+          const undone = () => updateCard(shown.callId, (now) => undoneSeatRows(now, accepted));
 
           if (bridge == null) setSpoken(words);
           else bridge.seated(words, done.moves, undone);
@@ -1109,32 +1097,17 @@ function Panel({
           table: tableNameOf(row.tableId, row.name),
           count: row.people,
         });
-        updateCard(shown.callId, (now) =>
-          withSeatRows(now, (one) =>
-            one.tableId === tableId ? { ...one, at: 'discarded', people: row.people } : one,
-          ),
-        );
+        updateCard(shown.callId, (now) => discardedSeatRow(now, row));
         setSpoken(words);
         handOver(rowAt(shown.callId, tableId));
         return;
       }
       const people = open.reduce((sum, row) => sum + row.people, 0);
-      const handled = shown.rows.some((row) => row.at === 'accepted' || row.at === 'discarded');
-      const words = t(handled ? 'seatAssist.discardedRest' : 'seatAssist.discardedCard', {
-        count: people,
-      });
-      updateCard(shown.callId, (now) => ({
-        ...withSeatRows(now, (one) =>
-          one.at === 'pending' || one.at === 'stale'
-            ? {
-                ...one,
-                at: 'cleared',
-                people: open.find((row) => row.tableId === one.tableId)?.people ?? 0,
-              }
-            : one,
-        ),
-        said: words,
-      }));
+      const words = t(
+        seatCardHandled(shown) ? 'seatAssist.discardedRest' : 'seatAssist.discardedCard',
+        { count: people },
+      );
+      updateCard(shown.callId, (now) => clearedSeatRows(now, open, words));
       setSpoken(words);
       handOver(() =>
         document.querySelector<HTMLElement>(`[data-card="${shown.callId}"] [data-said="card"]`),
