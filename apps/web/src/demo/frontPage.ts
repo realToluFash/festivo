@@ -1,14 +1,14 @@
-import { FOUNDING_LINE_ENDS } from './rules.ts';
+import { narrowLocale } from '@soirely/domain';
+
+import { OFFER } from './pricing.ts';
 import type { DemoLink } from './settings.ts';
 
 export type FrontLang = 'en' | 'es' | 'fr' | 'pt';
 
-export const FRONT_LANGS: readonly { code: FrontLang; name: string }[] = [
-  { code: 'en', name: 'English' },
-  { code: 'es', name: 'Español' },
-  { code: 'fr', name: 'Français' },
-  { code: 'pt', name: 'Português' },
-];
+/** The language Automatic gives a browser, as the header's picker does: its own where Soirely speaks it, else English. */
+export function automaticLang(browser: string): FrontLang {
+  return narrowLocale(browser) as FrontLang;
+}
 
 export interface FrontSupport {
   heading: string;
@@ -27,6 +27,7 @@ export interface FrontWords {
   signIn: string;
   status: string;
   language: string;
+  automatic: string;
 }
 
 /** English: sc-166422’s Words section. es, fr and pt: the demo’s own until l10n’s translation ticket. */
@@ -63,6 +64,7 @@ export const FRONT_WORDS: Readonly<Record<FrontLang, FrontWords>> = {
     signIn: 'Sign in',
     status: 'Service status',
     language: 'Language',
+    automatic: 'Automatic',
   },
   es: {
     headline: 'La lista de invitados que se mantiene al día',
@@ -97,6 +99,7 @@ export const FRONT_WORDS: Readonly<Record<FrontLang, FrontWords>> = {
     signIn: 'Iniciar sesión',
     status: 'Estado del servicio',
     language: 'Idioma',
+    automatic: 'Automático',
   },
   fr: {
     headline: 'La liste d’invités qui suit le mouvement',
@@ -131,6 +134,7 @@ export const FRONT_WORDS: Readonly<Record<FrontLang, FrontWords>> = {
     signIn: 'Se connecter',
     status: 'État du service',
     language: 'Langue',
+    automatic: 'Automatique',
   },
   pt: {
     headline: 'A lista de convidados que acompanha tudo',
@@ -165,22 +169,9 @@ export const FRONT_WORDS: Readonly<Record<FrontLang, FrontWords>> = {
     signIn: 'Iniciar sessão',
     status: 'Estado do serviço',
     language: 'Idioma',
+    automatic: 'Automático',
   },
 };
-
-const DATE_LOCALES: Readonly<Record<FrontLang, string>> = {
-  en: 'en-GB',
-  es: 'es',
-  fr: 'fr',
-  pt: 'pt',
-};
-
-/** The last day a founding contract may start, as Pricing's offer terms write it: 31 March 2027 in English. */
-export function foundingDate(lang: FrontLang): string {
-  return new Intl.DateTimeFormat(DATE_LOCALES[lang], { dateStyle: 'long', timeZone: 'UTC' }).format(
-    FOUNDING_LINE_ENDS - 1,
-  );
-}
 
 /** 13 Dec 2026 at noon UTC, the day the story was drawn. */
 export const FRONT_TODAY = Date.UTC(2026, 11, 13, 12);
@@ -188,7 +179,8 @@ export const FRONT_TODAY = Date.UTC(2026, 11, 13, 12);
 export interface FrontState {
   key: string;
   name: string;
-  lang: FrontLang;
+  /** The sample browser's language, which Automatic follows and Pricing's dates are written for; `?browser=` overrides it. */
+  browser: string;
   today: number;
   askUp?: boolean;
 }
@@ -197,34 +189,44 @@ export const FRONT_STATES: readonly FrontState[] = [
   {
     key: 'en',
     name: 'English: at 1280 × 800 the supports sit above the ask; at 390 and 320 the ask sits under the line',
-    lang: 'en',
+    browser: 'en-GB',
     today: FRONT_TODAY,
   },
   {
     key: 'fr',
     name: 'French, about 30% longer: the fold at 1280 × 800, 390 and 320',
-    lang: 'fr',
+    browser: 'fr-FR',
     today: FRONT_TODAY,
   },
-  { key: 'es', name: 'Spanish, as the language pill gives it', lang: 'es', today: FRONT_TODAY },
-  { key: 'pt', name: 'Portuguese, as the language pill gives it', lang: 'pt', today: FRONT_TODAY },
+  {
+    key: 'es',
+    name: 'Spanish, as Automatic gives an es-ES browser',
+    browser: 'es-ES',
+    today: FRONT_TODAY,
+  },
+  {
+    key: 'pt',
+    name: 'Portuguese, as Automatic gives a pt-PT browser',
+    browser: 'pt-PT',
+    today: FRONT_TODAY,
+  },
   {
     key: 'after-offer',
     name: 'From 1 Apr 2027 (UTC): the founding line gone, nothing in its place, the ask unchanged',
-    lang: 'en',
-    today: FOUNDING_LINE_ENDS,
+    browser: 'en-GB',
+    today: OFFER.endsBefore,
   },
   {
     key: 'no-room',
     name: 'Where the supports do not fit above the ask, at any width (the AC’s rule): the ask under the line, the supports after it. The demo does this by itself in any window too short for them',
-    lang: 'fr',
+    browser: 'fr-FR',
     today: FRONT_TODAY,
     askUp: true,
   },
   {
     key: 'signed-in',
     name: 'Signed in: the same page, as / does not read the session',
-    lang: 'en',
+    browser: 'en-GB',
     today: FRONT_TODAY,
   },
 ];

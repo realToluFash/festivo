@@ -1,4 +1,5 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { LOCALES } from '@soirely/domain';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -6,8 +7,14 @@ import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
 import { atPhoneWidth, atWideWidth } from '../test-widths.ts';
 import { FRONT_WORDS } from './frontPage.ts';
+import { OFFER, foundingLineShows, lastStartDate } from './pricing.ts';
 
 const tested = config();
+const windowHeight = window.innerHeight;
+
+function windowOf(height: number): void {
+  Object.defineProperty(window, 'innerHeight', { configurable: true, value: height });
+}
 
 beforeEach(() => {
   __setConfig({ ...tested, environment: 'development' });
@@ -17,6 +24,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  windowOf(windowHeight);
   __setConfig(tested);
 });
 
@@ -71,6 +79,36 @@ describe('the front page (sc-166422)', () => {
     expect(order()).toEqual(['H1', 'ask', 'H2', 'H2', 'H2', 'H2', 'second']);
   });
 
+  it('moves the ask up by itself once the window is too short for the supports above it, and back when it is tall enough', async () => {
+    const heights: Record<string, { bottom: number; height: number }> = {
+      'fp-lead': { bottom: 380, height: 220 },
+      'fp-supports': { bottom: 0, height: 220 },
+      'fp-ask': { bottom: 0, height: 44 },
+    };
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      const part = Object.keys(heights).find((one) => this.classList.contains(one));
+      return { ...(part == null ? { bottom: 0, height: 0 } : heights[part]) } as DOMRect;
+    });
+    windowOf(800);
+    await open('en');
+
+    expect(order()).toEqual(['H1', 'H2', 'H2', 'H2', 'ask', 'H2', 'second']);
+
+    windowOf(600);
+    act(() => {
+      window.dispatchEvent(new Event('resize'));
+    });
+    expect(order()).toEqual(['H1', 'ask', 'H2', 'H2', 'H2', 'H2', 'second']);
+
+    windowOf(800);
+    act(() => {
+      window.dispatchEvent(new Event('resize'));
+    });
+    expect(order()).toEqual(['H1', 'H2', 'H2', 'H2', 'ask', 'H2', 'second']);
+  });
+
   it('has one primary, Get started to register, and Pricing beside it as a secondary', async () => {
     await open('en');
     const main = within(document.getElementById('content')!);
@@ -98,6 +136,40 @@ describe('the front page (sc-166422)', () => {
     expect(screen.queryByText(/Founding offer/u)).toBeNull();
     expect(screen.getByRole('link', { name: 'Get started' })).toBeTruthy();
     expect(screen.getAllByRole('link', { name: 'Pricing' })).toHaveLength(2);
+  });
+
+  it('writes the last start date as Pricing does for the browser, and drops it with Pricing’s offer', async () => {
+    await open('en&browser=en-US');
+
+    expect(screen.getByText(/Founding offer/u).textContent).toBe(
+      FRONT_WORDS.en.founding(lastStartDate('en-US')),
+    );
+    expect(screen.getByText(/Founding offer/u).textContent).toContain('March 31, 2027');
+    cleanup();
+
+    await open('fr', FRONT_WORDS.fr.headline);
+    expect(screen.getByText(/Offre fondateurs/u).textContent).toContain('31 mars 2027');
+    expect(foundingLineShows(OFFER.endsBefore - 1)).toBe(true);
+    expect(foundingLineShows(OFFER.endsBefore)).toBe(false);
+  });
+
+  it('opens on Automatic, in the browser’s language, and comes back to it from a chosen one', async () => {
+    await open('fr', FRONT_WORDS.fr.headline);
+    const pill = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Langue' });
+
+    expect(pill.value).toBe('');
+    expect([...pill.options].map((one) => one.textContent)).toEqual([
+      'Automatique (fr)',
+      ...LOCALES.map((one) => one.nativeName),
+    ]);
+
+    fireEvent.change(pill, { target: { value: 'en' } });
+    expect(screen.getByRole('heading', { level: 1, name: FRONT_WORDS.en.headline })).toBeTruthy();
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'Language' }), {
+      target: { value: '' },
+    });
+    expect(screen.getByRole('heading', { level: 1, name: FRONT_WORDS.fr.headline })).toBeTruthy();
   });
 
   it('switches its words through the language pill', async () => {

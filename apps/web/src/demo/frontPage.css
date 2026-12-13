@@ -124,6 +124,14 @@
   color: var(--colorInkSecondary);
 }
 
+@media (width < 60rem) {
+  .fp-supports {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space3xl);
+    max-width: 40rem;
+  }
+}
+
 @media (width <= 40rem) {
   .fp-main {
     gap: var(--space3xl);
@@ -136,11 +144,6 @@
 
   .fp-line {
     font-size: 16px;
-  }
-
-  .fp-supports {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space3xl);
   }
 
   .fp-support h2 {

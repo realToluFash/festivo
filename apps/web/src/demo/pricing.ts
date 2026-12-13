@@ -121,6 +121,11 @@ export function offerShows(country: string, now: number): boolean {
   return rowOf(country).sold && now < OFFER.endsBefore;
 }
 
+/** The front page's founding-offer line (sc-166422), which names no country: until the offer ends, then gone with nothing in its place. */
+export function foundingLineShows(now: number): boolean {
+  return now < OFFER.endsBefore;
+}
+
 export const SUPPORT = 'support@soirely.com';
 
 export function talkHref(offer: boolean, lang: PricingLang, country: string): string {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { foundingLineShows, supportsFitAboveAsk } from './rules.ts';
+import { foundingLineShows } from './pricing.ts';
+import { supportsFitAboveAsk } from './rules.ts';
 
 describe('the front page’s founding-offer line (sc-166422)', () => {
   it('shows through the last second of 31 Mar 2027 in UTC', () => {

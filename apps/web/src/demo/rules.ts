@@ -420,13 +420,6 @@ export const WAYS_IN_PAGES: { name: string; states: { name: string; to: string }
   },
 ];
 
-/** The front page's founding-offer line (sc-166422): shown while today in UTC is 31 Mar 2027 or earlier, gone from 1 Apr 2027 with nothing in its place. */
-export const FOUNDING_LINE_ENDS = Date.UTC(2027, 3, 1);
-
-export function foundingLineShows(now: number): boolean {
-  return now < FOUNDING_LINE_ENDS;
-}
-
 export interface FoldParts {
   leadBottom: number;
   supports: number;

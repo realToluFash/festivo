@@ -1,3 +1,4 @@
+import { LOCALES, formattingLocale } from '@soirely/domain';
 import { type RefObject, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 
@@ -5,27 +6,27 @@ import { Brand } from '../components/Brand.tsx';
 import { usePageTitle } from '../pageTitle.ts';
 import { usePhoneWidth } from '../phoneWidth.ts';
 import {
-  FRONT_LANGS,
   FRONT_WORDS,
   type FrontLang,
   type FrontState,
   type FrontWords,
-  foundingDate,
+  automaticLang,
   frontStateOf,
 } from './frontPage.ts';
-import { PRICING_PATH } from './pricing.ts';
-import { foundingLineShows, supportsFitAboveAsk } from './rules.ts';
+import { PRICING_PATH, foundingLineShows, lastStartDate } from './pricing.ts';
+import { supportsFitAboveAsk } from './rules.ts';
 import './frontPage.css';
 
 /** / as sc-166422 draws it: the guest list that keeps up, three supports, the ask, the second order. Signed in it is the same page. */
 export function FrontPage() {
   const [params] = useSearchParams();
   const state = frontStateOf(params.get('state'));
+  const browser = params.get('browser') ?? state.browser;
 
-  return <FrontPageBoard key={state.key} state={state} />;
+  return <FrontPageBoard key={`${state.key}:${browser}`} state={state} browser={browser} />;
 }
 
-/** Whether the ask, laid after the supports, would still end inside the window. Measured from the parts' heights, so it reads the same whichever order is shown. */
+/** Whether the ask, laid after the supports, would still end inside the window. Measured from the parts' heights, so it reads the same whichever order is shown, and again whenever a part's height changes, as when the web font swaps in. */
 function useSupportsFit(
   lead: RefObject<HTMLElement | null>,
   supports: RefObject<HTMLElement | null>,
@@ -50,15 +51,22 @@ function useSupportsFit(
     };
     measure();
     window.addEventListener('resize', measure);
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    for (const part of [lead.current, supports.current, ask.current])
+      if (part != null) observer?.observe(part);
 
-    return () => window.removeEventListener('resize', measure);
+    return () => {
+      window.removeEventListener('resize', measure);
+      observer?.disconnect();
+    };
   }, [lead, supports, ask, lang]);
 
   return fits;
 }
 
-function FrontPageBoard({ state }: { state: FrontState }) {
-  const [lang, setLang] = useState<FrontLang>(state.lang);
+function FrontPageBoard({ state, browser }: { state: FrontState; browser: string }) {
+  const [chosen, setChosen] = useState<FrontLang | null>(null);
+  const lang = chosen ?? automaticLang(browser);
   const phone = usePhoneWidth();
   const lead = useRef<HTMLDivElement>(null);
   const supports = useRef<HTMLDivElement>(null);
@@ -69,7 +77,15 @@ function FrontPageBoard({ state }: { state: FrontState }) {
 
   const working = lang === 'en' ? '' : ' fp-working';
   const askFirst = phone || state.askUp === true || !fits;
-  const ask = <Ask w={w} lang={lang} today={state.today} at={askRef} />;
+  const ask = (
+    <Ask
+      w={w}
+      lang={lang}
+      date={lastStartDate(formattingLocale(lang, browser))}
+      today={state.today}
+      at={askRef}
+    />
+  );
 
   return (
     <div className="front fp" lang={lang}>
@@ -83,7 +99,7 @@ function FrontPageBoard({ state }: { state: FrontState }) {
               <path d="M1.75 8h12.5M8 1.75c1.75 1.9 2.5 4 2.5 6.25S9.75 12.35 8 14.25C6.25 12.35 5.5 10.25 5.5 8S6.25 3.65 8 1.75Z" />
             </svg>
             <span className="language-pill-name">
-              {FRONT_LANGS.find((one) => one.code === lang)?.name}
+              {LOCALES.find((one) => one.code === lang)?.nativeName}
             </span>
             <span className="language-pill-code">{lang.toUpperCase()}</span>
             <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor">
@@ -91,13 +107,18 @@ function FrontPageBoard({ state }: { state: FrontState }) {
             </svg>
           </span>
           <select
-            value={lang}
-            onChange={(e) => setLang(e.target.value as FrontLang)}
+            value={chosen ?? ''}
+            onChange={(e) =>
+              setChosen(e.target.value === '' ? null : (e.target.value as FrontLang))
+            }
             aria-label={w.language}
           >
-            {FRONT_LANGS.map((one) => (
+            <option value="">
+              {w.automatic} ({lang})
+            </option>
+            {LOCALES.map((one) => (
               <option key={one.code} value={one.code} lang={one.code}>
-                {one.name}
+                {one.nativeName}
               </option>
             ))}
           </select>
@@ -141,7 +162,11 @@ function FrontPageBoard({ state }: { state: FrontState }) {
       <div className="fp-demo-only">
         <p>
           Demo only. The English is sc-166422’s Words section, word for word. Spanish, French and
-          Portuguese are the demo’s own, outlined dashed, until l10n’s translation ticket.
+          Portuguese are the demo’s own, outlined dashed, until l10n’s translation ticket. The
+          language pill is drawn here so each state can hold its own language; the product keeps the
+          header’s LanguagePicker pill as it is, Automatic first. Automatic follows the sample
+          browser ({browser}), and the founding date is written as Pricing writes it for that
+          browser.
         </p>
         <Link className="link-button" to="/demo">
           All states in the demo
@@ -154,11 +179,13 @@ function FrontPageBoard({ state }: { state: FrontState }) {
 function Ask({
   w,
   lang,
+  date,
   today,
   at,
 }: {
   w: FrontWords;
   lang: FrontLang;
+  date: string;
   today: number;
   at: RefObject<HTMLDivElement | null>;
 }) {
@@ -173,9 +200,7 @@ function Ask({
         </Link>
       </div>
       {foundingLineShows(today) && (
-        <p className={`fp-founding${lang === 'en' ? '' : ' fp-working'}`}>
-          {w.founding(foundingDate(lang))}
-        </p>
+        <p className={`fp-founding${lang === 'en' ? '' : ' fp-working'}`}>{w.founding(date)}</p>
       )}
     </div>
   );
