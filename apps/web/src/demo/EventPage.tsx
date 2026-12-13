@@ -92,6 +92,8 @@ import { MW, menuAt } from './menuServed.ts';
 import { Glyph } from '../components/Glyph.tsx';
 import { BUDGET_EVENT } from './budget.ts';
 import { BudgetEntry } from './BudgetRoutes.tsx';
+import { WhatItCosts } from './WhatItCosts.tsx';
+import { costsViewOf, showsCard } from './whatItCosts.ts';
 import {
   type NumbersState,
   guestsAt,
@@ -852,6 +854,13 @@ function EventView({
                   now={now}
                   name={AREAS.find((one) => one.area === area)?.name ?? ''}
                   line={COMING[area]}
+                  panel={
+                    area === 'reports' &&
+                    event.id === BUDGET_EVENT &&
+                    showsCard(params.get('as')) ? (
+                      <WhatItCosts event={event} view={costsViewOf(params.get('state'))} />
+                    ) : null
+                  }
                 />
                 {area === 'menu' && event.id === KITCHEN_EVENT && (
                   <>
@@ -1394,11 +1403,13 @@ function AreaPage({
   now,
   name,
   line,
+  panel = null,
 }: {
   event: SampleEvent;
   now: Date;
   name: string;
   line: string;
+  panel?: ReactNode;
 }) {
   return (
     <>
@@ -1409,10 +1420,12 @@ function AreaPage({
         <Thumb event={event} size={40} />
         <RowWords title={event.name} lines={[lineOf(event, now)]} />
       </div>
-      <div className="ev-coming">
-        <h2>{name}</h2>
-        <p className="desk-line">{line}</p>
-      </div>
+      {panel ?? (
+        <div className="ev-coming">
+          <h2>{name}</h2>
+          <p className="desk-line">{line}</p>
+        </div>
+      )}
     </>
   );
 }

@@ -25,8 +25,9 @@ const SHARED: readonly Family[] = [
       'payers.css',
       'payments.css',
       'plan.css',
+      'whatItCosts.css',
     ],
-    part: 'the Budget (BudgetParts) on its home, Plan, Payers, Payments and Decide',
+    part: 'the Budget (BudgetParts) on its home, Plan, Payers, Payments, Decide and What it costs',
   },
   {
     prefix: 'button',
