@@ -24,6 +24,8 @@ export const LAYOUT_KEYS = [
   'layRenameTaken',
   'layDeleteAsk',
   'layReadOnly',
+  'layHeadEs',
+  'layHeadFr',
 ] as const;
 
 export type LayoutState = (typeof LAYOUT_KEYS)[number];
@@ -60,4 +62,6 @@ export const LAYOUT_STATES: Readonly<Record<LayoutState, string>> = {
   layRenameTaken: 'Layouts: a rename to a taken name, refused',
   layDeleteAsk: 'Layouts: Delete asks first',
   layReadOnly: 'A plan, without Manage seating: no Layouts',
+  layHeadEs: 'The Room heading in Spanish: its links on a line below it',
+  layHeadFr: 'The Room heading in French: its links on a line below it',
 };

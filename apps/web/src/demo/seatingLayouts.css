@@ -172,8 +172,23 @@
   margin-top: var(--spaceSm);
 }
 
+/* sc-159808: the heading stays whole; links that do not fit beside it move to the line below, still at the right. */
+.lay-head {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+
+.lay-head h2 {
+  flex: none;
+}
+
+.lay-head :where(h2, button, span) {
+  overflow-wrap: normal;
+}
+
 .lay-head-acts {
   display: flex;
+  flex: 1 1 auto;
   flex-wrap: wrap;
   justify-content: flex-end;
   column-gap: var(--spaceLg);
