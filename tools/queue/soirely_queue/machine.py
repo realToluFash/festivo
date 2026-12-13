@@ -181,12 +181,17 @@ def node_behind(config, node):
             f"nvm install {wanted} && nvm alias default {wanted}")
 
 
+DOCKER_APP_BIN = "/Applications/Docker.app/Contents/Resources/bin"
+
+
 def tool_folders():
     """What a worker's PATH carries ahead of the tools found by name: nvm's default node,
     first so that no other node shadows it, Maestro, which only a shell profile adds, and
-    Docker.app's CLI, which only its installer's shell profile line adds."""
+    Docker.app's CLI, which only its installer's shell profile line adds, from either
+    the user's folder or the app bundle."""
     found = [nvm_node(), pathlib.Path("~/.maestro/bin").expanduser(),
-             pathlib.Path("~/.docker/bin").expanduser()]
+             pathlib.Path("~/.docker/bin").expanduser(),
+             pathlib.Path(DOCKER_APP_BIN)]
     return [str(folder) for folder in found if folder and folder.is_dir()]
 
 

@@ -306,6 +306,9 @@ class WorkerTools(unittest.TestCase):
                                                  "HOME": self.folder.name})
         environ.start()
         self.addCleanup(environ.stop)
+        app = mock.patch.object(machine, "DOCKER_APP_BIN", str(pathlib.Path(self.folder.name) / "Docker.app"))
+        app.start()
+        self.addCleanup(app.stop)
 
     def install(self, *versions):
         for version in versions:
@@ -358,6 +361,11 @@ class WorkerTools(unittest.TestCase):
         docker = pathlib.Path(self.folder.name) / ".docker" / "bin"
         docker.mkdir(parents=True)
         self.assertEqual(machine.tool_folders(), [str(docker)])
+
+    def test_docker_apps_bundled_cli_is_added_only_when_it_is_there(self):
+        bundle = pathlib.Path(machine.DOCKER_APP_BIN)
+        bundle.mkdir(parents=True)
+        self.assertEqual(machine.tool_folders(), [str(bundle)])
 
     def test_node_then_maestro_then_docker_when_all_three_are_there(self):
         self.install("v22.18.0")
