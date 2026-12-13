@@ -111,6 +111,19 @@ describe('Who’s coming? for a household (sc-5223)', { timeout: 20000 }, () => 
     expect(screen.getByRole('heading', { name: 'Who’s coming?' })).toBeDefined();
   });
 
+  it('says a failed Reload the invitation didn’t load, and lets it be pressed again', async () => {
+    await guest('householdReloadFailed');
+
+    expect(screen.getByText(/changed this invitation while you were answering/)).toBeDefined();
+    expect(screen.getByRole('alert').textContent).toBe(
+      'The invitation didn’t load. Check your connection and try again.',
+    );
+    expect(screen.queryByRole('button', { name: 'Send my answer' })).toBeNull();
+    fireEvent.click(button('Reload the invitation'));
+    expect(screen.getByRole('heading', { name: 'Who’s coming?' })).toBeDefined();
+    expect(screen.queryByText(/didn’t load/)).toBeNull();
+  });
+
   it('offers Reload the invitation after the 422, and no Send my answer', async () => {
     await guest('householdRefused');
 
