@@ -10343,6 +10343,28 @@
         "count_one": "{{count, number}} message",
         "count_other": "{{count, number}} messages",
         "count_many": "{{count, number}} de messages"
+      },
+      "plansVersion": {
+        "action": "Changer la version des offres…",
+        "title": "Changer la version des offres",
+        "verb": "Basculer",
+        "moving": "Bascule en cours…",
+        "organisation": "Organisation",
+        "legend": "Version des offres",
+        "published": "Publiée le {{date}}",
+        "inForce": "En vigueur",
+        "onIt": "Cet abonnement y est déjà",
+        "reason": "Motif",
+        "reasonHelp": "Conservé avec votre nom pour l’équipe Soirely. Le journal d’audit de l’organisation affiche Soirely support.",
+        "lineNone": "Seule {{organisation}} bascule, immédiatement, vers les conditions de la version que vous choisissez. Son offre et sa période en cours ne changent pas.",
+        "line": "Seule {{organisation}} bascule, immédiatement, de {{from}} à {{to}}. Son offre et sa période en cours ne changent pas.",
+        "chooseOne": "Choisissez une version des offres.",
+        "alreadyOn": "Cet abonnement est déjà sur {{name}}. Choisissez une autre version.",
+        "enterReason": "Saisissez un motif.",
+        "withdrawn": "{{name}} a été retirée depuis le chargement de cette liste, donc rien n’a changé. Choisissez une autre version.",
+        "failed": "Le changement n’a pas abouti, donc rien n’a changé. Réessayez.",
+        "listFailed": "Les versions des offres n’ont pas pu être chargées. Fermez cette fenêtre et réessayez.",
+        "moved": "{{organisation}} est maintenant sur la version des offres {{name}}."
       }
     }
   },

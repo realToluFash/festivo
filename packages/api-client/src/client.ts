@@ -389,6 +389,7 @@ import {
   type SupportHeld,
   type SupportInvoices,
   type SupportPaymentRail,
+  type SupportPlansVersion,
   type SupportSubscription,
   type SupportUsage,
   asSupportBillingAccount,
@@ -397,6 +398,7 @@ import {
   asSupportInvoices,
   asSupportOrganisation,
   asSupportPaymentRail,
+  asSupportPlansVersions,
   asSupportSubscription,
   asSupportUsage,
 } from './supportBilling.ts';
@@ -2789,6 +2791,21 @@ export class ApiClient {
 
   async supportHeld(organisationId: string): Promise<SupportHeld[]> {
     return asSupportHeld(await this.get<unknown>(this.supportBillingPath(organisationId, '/held')));
+  }
+
+  /** Every published plans version, newest first, marking the one in force and the one this subscription is on (sc-147458). */
+  async supportPlansVersions(organisationId: string): Promise<SupportPlansVersion[]> {
+    return asSupportPlansVersions(
+      await this.get<unknown>(this.supportBillingPath(organisationId, '/plans-versions')),
+    );
+  }
+
+  /** Moves this subscription alone onto `to` at once. A 409 with `plansVersion: 'withdrawn'` is a version withdrawn since the list loaded, `plansVersion: 'already_on'` the one it is on; a missing reason a 422. Nothing changes on any of them. */
+  async moveSupportPlansVersion(organisationId: string, to: string, reason: string): Promise<void> {
+    await this.post<unknown>(this.supportBillingPath(organisationId, '/plans-version'), {
+      to,
+      reason,
+    });
   }
 
   private supportBillingPath(organisationId: string, card: string): string {
