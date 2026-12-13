@@ -317,6 +317,48 @@ final class SignInMethodsTest extends ApiTestCase
         self::assertArrayNotHasKey('proof', $body);
     }
 
+    /** sc-164865: an account with a password confirms with it, as every screen asks, whatever the provider says. */
+    #[Test]
+    #[TestWith(['google', false])]
+    #[TestWith(['apple', false])]
+    #[TestWith(['google', true])]
+    #[TestWith(['apple', true])]
+    public function anAccountWithAPasswordIsNotConfirmedByAProvider(string $provider, bool $twoFactor): void
+    {
+        $linked = IdentityProvider::from($provider);
+        self::em()->persist(new ProviderIdentity($this->user, $linked, 'x-folake', 'folake@example.com'));
+        self::em()->flush();
+        if ($twoFactor) {
+            $this->twoFactorFor($this->user);
+        }
+
+        $token = IdentityProvider::Google === $linked ? $this->googleToken('x-folake', 'folake@example.com') : $this->appleToken('x-folake', 'folake@example.com');
+        $body = $this->call('POST', '/api/auth/proof', ['provider' => $provider, 'providerSignIn' => ['idToken' => $token], 'code' => $twoFactor ? $this->codeNow() : null]);
+
+        self::assertSame(401, $this->statusCode(), Json\encode($body));
+        self::assertSame(ErrorCode::InvalidCredentials->type(), $body['type']);
+        self::assertSame('Sign in again to confirm it is you.', $body['detail']);
+        self::assertArrayNotHasKey('proof', $body);
+        self::assertArrayNotHasKey('pendingProof', $body, 'no code step follows');
+    }
+
+    /** sc-164865: Google ignores `prompt=login`, so its `auth_time` is the last sign-in at Google and is not read. */
+    #[Test]
+    public function theFiveMinutesCountFromTheTokenNotFromAuthTime(): void
+    {
+        $user = $this->providerOnly([IdentityProvider::Google]);
+        $daysOld = new Clock()->now()->modify('-3 days')->getTimestamp();
+
+        $body = $this->call('POST', '/api/auth/proof', ['provider' => 'google', 'providerSignIn' => ['idToken' => $this->googleToken('g-kemi', 'kemi@gmail.com', '-1 minute', extra: ['auth_time' => $daysOld])]], $user);
+        self::assertSame(200, $this->statusCode(), Json\encode($body));
+        self::assertSame('2026-10-17T12:04:00+00:00', $body['expiresAt'], 'five minutes from the token\'s iat');
+
+        $now = new Clock()->now()->getTimestamp();
+        $body = $this->call('POST', '/api/auth/proof', ['provider' => 'google', 'providerSignIn' => ['idToken' => $this->googleToken('g-kemi', 'kemi@gmail.com', '-6 minutes', extra: ['auth_time' => $now])]], $user);
+        self::assertSame(401, $this->statusCode(), 'a recent auth_time does not make an old token new');
+        self::assertArrayNotHasKey('proof', $body);
+    }
+
     #[Test]
     public function withTwoFactorOnTheCodeIsAskedForToo(): void
     {
@@ -562,10 +604,13 @@ final class SignInMethodsTest extends ApiTestCase
         return TOTP::createFromSecret(self::SECRET)->at(Type\uint()->coerce(new Clock()->now()->getTimestamp()));
     }
 
-    /** @param bool|null $verified the `email_verified` claim, left out when null */
-    private function googleToken(string $subject, ?string $email, string $signedIn = '-1 minute', ?bool $verified = true): string
+    /**
+     * @param bool|null            $verified the `email_verified` claim, left out when null
+     * @param array<string, mixed> $extra
+     */
+    private function googleToken(string $subject, ?string $email, string $signedIn = '-1 minute', ?bool $verified = true, array $extra = []): string
     {
-        return $this->signed('GOOGLE', $subject, $email, $signedIn, $verified);
+        return $this->signed('GOOGLE', $subject, $email, $signedIn, $verified, $extra);
     }
 
     private function appleToken(string $subject, string $email): string
@@ -573,7 +618,8 @@ final class SignInMethodsTest extends ApiTestCase
         return $this->signed('APPLE', $subject, $email);
     }
 
-    private function signed(string $provider, string $subject, ?string $email, string $signedIn = '-1 minute', ?bool $verified = true): string
+    /** @param array<string, mixed> $extra */
+    private function signed(string $provider, string $subject, ?string $email, string $signedIn = '-1 minute', ?bool $verified = true, array $extra = []): string
     {
         $configured = static fn (string $name): string => Str\trim(Str\split(Type\string()->coerce($_SERVER[$name] ?? $_ENV[$name] ?? ''), ',')[0] ?? '');
 
@@ -585,6 +631,7 @@ final class SignInMethodsTest extends ApiTestCase
             'sub' => $subject,
             ...null === $email ? [] : ['email' => $email],
             ...null === $verified ? [] : ['email_verified' => $verified],
+            ...$extra,
         ]);
     }
 
