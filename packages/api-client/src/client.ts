@@ -168,6 +168,7 @@ import type {
   GuestMessageEdit,
   GuestMessageList,
   GuestMessageSent,
+  TrySmsCheck,
   HeldMessage,
   PickableGuest,
 } from './guestMessages.ts';
@@ -5764,6 +5765,27 @@ export class ApiClient {
 
   async undoGuestMessageTold(eventId: string, messageId: string, guestId: string): Promise<void> {
     await this.delete<unknown>(this.toldPath(eventId, messageId, guestId));
+  }
+
+  /** Try SMS instead's cost before anything goes (sc-3966); 409 once it is no longer offered, or the event can't send. */
+  trySmsCheck(eventId: string, messageId: string, guestId: string): Promise<TrySmsCheck> {
+    return this.post<TrySmsCheck>(`${this.trySmsPath(eventId, messageId, guestId)}/check`, {});
+  }
+
+  /** Send by SMS: Soirely's notice by text to that one guest, at the prices its check showed. */
+  trySms(
+    eventId: string,
+    messageId: string,
+    guestId: string,
+    rates: string | null | undefined,
+  ): Promise<GuestMessageSent> {
+    return this.post<GuestMessageSent>(this.trySmsPath(eventId, messageId, guestId), {
+      rates: rates ?? null,
+    });
+  }
+
+  private trySmsPath(eventId: string, messageId: string, guestId: string): string {
+    return `${this.messagesPath(eventId)}/${encodeURIComponent(messageId)}/try-sms/${encodeURIComponent(guestId)}`;
   }
 
   private toldPath(eventId: string, messageId: string, guestId: string): string {

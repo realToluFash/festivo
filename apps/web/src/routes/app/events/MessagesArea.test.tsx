@@ -6078,5 +6078,109 @@ describe('Who it reached, per person (sc-3966)', () => {
 
     expect(screen.getByText('Olu Bello').closest('li')?.textContent).toContain('Bounced');
     expect(screen.queryByRole('button', { name: 'Mark as told in person' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Try SMS instead' })).toBeNull();
+  });
+
+  const trySmsCheck = (over: Record<string, unknown> = {}) => ({
+    people: 1,
+    toldByEmail: 0,
+    toldByTexts: 1,
+    cantBeTold: [],
+    cantBeToldByTexts: [],
+    textsWaiting: 0,
+    textsHeld: 0,
+    toldByWhatsApp: 0,
+    insteadOfTexts: 0,
+    cantBeToldByWhatsApp: [],
+    whatsAppWaiting: 0,
+    whatsAppHeld: 0,
+    peopleWaiting: 0,
+    credits: { used: 62, after: 1438 },
+    rates: 'sealed',
+    sms: { parts: 1, unicode: false, characters: 154 },
+    ...over,
+  });
+
+  it('offers Try SMS instead to whom the API names, shows the text’s cost, and sends nothing before Send by SMS', async () => {
+    let texted = false;
+    const sent = await openWho({
+      'GET /api/events/ev_1/messages/m_1': () =>
+        json({ message: { ...sentWith({}), textable: texted ? [] : ['g_olu'] } }),
+      'POST /api/events/ev_1/messages/m_1/try-sms/g_olu/check': () => json(trySmsCheck()),
+      'POST /api/events/ev_1/messages/m_1/try-sms/g_olu': () => {
+        texted = true;
+        return json({ id: 'm_1', queued: { sms: 1 }, notSent: {} }, 202);
+      },
+    });
+
+    expect(
+      within(screen.getByText('Tomás Ferreira').closest('li') as HTMLElement).queryByRole(
+        'button',
+        { name: 'Try SMS instead' },
+      ),
+    ).toBeNull();
+    const olu = screen.getByText('Olu Bello').closest('li') as HTMLElement;
+    fireEvent.click(within(olu).getByRole('button', { name: 'Try SMS instead' }));
+
+    await within(olu).findByText('SMS · 1 part · GSM-7 · 154 characters');
+    expect(olu.textContent).toContain('This text uses 62 credits. Credits after sending: 1,438.');
+    expect(within(olu).queryByRole('button', { name: 'Mark as told in person' })).toBeNull();
+    expect(
+      sent.some((one) => one.line === 'POST /api/events/ev_1/messages/m_1/try-sms/g_olu'),
+    ).toBe(false);
+
+    fireEvent.click(within(olu).getByRole('button', { name: 'Send by SMS' }));
+
+    expect(await screen.findByText('Sent to Olu Bello.')).toBeTruthy();
+    const send = sent.find(
+      (one) => one.line === 'POST /api/events/ev_1/messages/m_1/try-sms/g_olu',
+    );
+    expect(send?.body).toEqual({ rates: 'sealed' });
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Try SMS instead' })).toBeNull(),
+    );
+  });
+
+  it('says a text waits for the morning, or for credits with its way past, and Cancel sends nothing', async () => {
+    const sent = await openWho({
+      'GET /api/events/ev_1/messages/m_1': () =>
+        json({ message: { ...sentWith({}), textable: ['g_olu'] } }),
+      'POST /api/events/ev_1/messages/m_1/try-sms/g_olu/check': () =>
+        json(trySmsCheck({ textsWaiting: 1, textsHeld: 1, credits: { used: 62, after: 0 } })),
+    });
+    const olu = screen.getByText('Olu Bello').closest('li') as HTMLElement;
+    fireEvent.click(within(olu).getByRole('button', { name: 'Try SMS instead' }));
+
+    expect(
+      await within(olu).findByText(/^This text waits until \d\d:00, their time\.$/),
+    ).toBeTruthy();
+    expect(within(olu).getByText('1 SMS message will wait for credits.')).toBeTruthy();
+    expect(olu.textContent).not.toContain('Credits after sending');
+
+    fireEvent.click(within(olu).getByRole('button', { name: 'Cancel' }));
+    expect(within(olu).getByRole('button', { name: 'Try SMS instead' })).toBeTruthy();
+    expect(
+      sent.some((one) => one.line === 'POST /api/events/ev_1/messages/m_1/try-sms/g_olu'),
+    ).toBe(false);
+  });
+
+  it('turns Try SMS instead off on an event that can’t send, the reason read out, while Mark as told still works', async () => {
+    await openWho(
+      {
+        'GET /api/events/ev_1/messages/m_1': () =>
+          json({ message: { ...sentWith({}), textable: ['g_olu'] } }),
+      },
+      { phase: 'draft', status: 'draft' },
+    );
+    const olu = screen.getByText('Olu Bello').closest('li') as HTMLElement;
+    const trySms = within(olu).getByRole('button', { name: 'Try SMS instead' });
+
+    expect(trySms.getAttribute('aria-disabled')).toBe('true');
+    expect(trySms.getAttribute('aria-describedby')).toBeTruthy();
+    expect(
+      within(olu)
+        .getByRole('button', { name: 'Mark as told in person' })
+        .getAttribute('aria-disabled'),
+    ).toBe('false');
   });
 });

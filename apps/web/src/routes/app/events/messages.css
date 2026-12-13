@@ -2535,3 +2535,76 @@ textarea.mg-field::placeholder {
   color: var(--colorInkSecondary);
   font: 500 14px/1.45 var(--fontFamily);
 }
+
+/* Try SMS instead, pressed (sc-3966): as the web demo's TrySmsCard draws it. */
+.mg-try-sms {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceSm);
+}
+
+.mg .mg-person-updated {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin-top: var(--spaceSm);
+  color: var(--colorInkSecondary);
+  font: 500 14px/1.4 var(--fontFamily);
+}
+
+.mg-person-updated .mg-mark {
+  margin-top: 3px;
+}
+
+.mg-person-updated-words {
+  display: flex;
+  flex-direction: column;
+}
+
+.mg-person-updated strong {
+  color: var(--colorInk);
+  font-weight: 600;
+}
+
+.mg .mg-try-sms-wait {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  color: var(--colorInk);
+  font: 600 14px/1.4 var(--fontFamily);
+}
+
+.mg-answer-wait {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceXs) var(--spaceLg);
+  padding: var(--spaceMd) 14px;
+  border-radius: var(--radiusInset);
+  background: var(--colorAttentionTint);
+}
+
+.mg-answer-waits {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceXs);
+  margin: 0;
+  color: var(--colorAttentionText);
+  font: 600 14px/1.4 var(--fontFamily);
+}
+
+.mg .mg-again {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spaceSm);
+  min-height: var(--sizeHit);
+  border-radius: var(--radiusPill);
+  font: 600 16px/1 var(--fontFamily);
+}
+
+.mg .mg-again.is-inline {
+  width: auto;
+  margin-top: 0;
+  padding: 0 22px;
+}

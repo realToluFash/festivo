@@ -134,6 +134,7 @@ import { BellRow, PaneBell } from './MessagesBellRow.tsx';
 import { Bones, ListBones } from './MessagesBones.tsx';
 import { MessagesFrame } from './MessagesFrame.tsx';
 import { AskOwner } from './MessagesWaysPast.tsx';
+import { TrySmsCard } from './MessagesTrySms.tsx';
 import {
   type Asking,
   type CardLoad,
@@ -4407,6 +4408,7 @@ function ReachedPane({
   const [menu, setMenu] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [trying, setTrying] = useState<string | null>(null);
   const now = useServerNow();
   const who =
     message == null || message === 'failed'
@@ -4586,8 +4588,41 @@ function ReachedPane({
                             </li>
                           )}
                         </ul>
-                        {desk.manage && group !== 'reached' && (
+                        {desk.manage && trying === first.guestId && group !== 'told' && (
+                          <TrySmsCard
+                            event={desk.event}
+                            messageId={id}
+                            guestId={first.guestId}
+                            name={name}
+                            whyOff={desk.whyOff}
+                            focus={desk.focus}
+                            onSent={() => {
+                              setTrying(null);
+                              setStatus(t('eventMessages.who.sentToSaid', { name }));
+                              setAgain((was) => was + 1);
+                              desk.focus('not-reached');
+                            }}
+                            onCancel={() => {
+                              setTrying(null);
+                              desk.focus(`try-sms:${first.guestId}`);
+                            }}
+                          />
+                        )}
+                        {desk.manage && group !== 'reached' && trying !== first.guestId && (
                           <div className="mg-acts">
+                            {group !== 'told' &&
+                              message.textable?.includes(first.guestId) === true && (
+                                <button
+                                  type="button"
+                                  className="desk-text"
+                                  data-focus={`try-sms:${first.guestId}`}
+                                  aria-describedby={desk.whyOff}
+                                  {...offButton(desk.whyOff != null || busy != null)}
+                                  onClick={() => setTrying(first.guestId)}
+                                >
+                                  {t('eventMessages.who.trySms')}
+                                </button>
+                              )}
                             <button
                               type="button"
                               className="desk-text"

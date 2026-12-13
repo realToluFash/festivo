@@ -138,6 +138,13 @@ export interface GuestMessageDetails extends GuestMessageSummary {
   deliveries: GuestMessageDelivery[];
   /** The guests the hosts marked as told about it, by guest id: who marked them and when (sc-3966). */
   told: Record<string, { by: string; at: string }>;
+  /** The guests Try SMS instead is offered to (sc-3966); none for a member without messages.manage. */
+  textable: string[];
+}
+
+/** Try SMS instead's check (sc-3966): the send check for one text, with the guest's own text counted. */
+export interface TrySmsCheck extends GuestMessageCheck {
+  sms: { parts: number; unicode: boolean; characters: number } | null;
 }
 
 /** What a host ticks under Let them know by (sc-3946, WhatsApp sc-110578). */
