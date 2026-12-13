@@ -261,6 +261,25 @@ final class AutomaticCreditsTest extends ApiTestCase
     }
 
     #[Test]
+    public function beforeYouComeLeavesOutAGuestWithNoEmailItsCatchUpAlreadyTexted(): void
+    {
+        $this->reply($this->add('Funke Ade', null, '+2348031234568'), 'coming');
+
+        $this->sendAt(self::BEFORE_DAY);
+        self::assertSame([], $this->texted());
+        Type\positive_int()->coerce($this->row('beforeYouCome')['textsCredits']);
+
+        $this->as('PUT', $this->beforePath() . '/texts', ['on' => true]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $this->work();
+        self::assertSame(['+2348031234568'], $this->texted(), 'the catch-up texts Funke');
+
+        $this->as('PUT', $this->beforePath() . '/texts', ['on' => false]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        self::assertNull($this->row('beforeYouCome')['textsCredits'], 'switching back on would send nothing');
+    }
+
+    #[Test]
     public function aGuestDueBothOnTheDayBeforeIsCountedOnceUnderBeforeYouComeWithItsTextsOnAndUnderRemindersWithThemOff(): void
     {
         $course = $this->as('POST', '/api/events/' . $this->eventId . '/menu/courses', ['name' => 'Main', 'servedAt' => null]);

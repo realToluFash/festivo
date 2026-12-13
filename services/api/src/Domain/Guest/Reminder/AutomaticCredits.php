@@ -182,7 +182,7 @@ final readonly class AutomaticCredits implements InvitationRemindersInterface
     {
         $coming = GuestAudienceResolver::audience($event->getId(), GuestMessage::CONDITIONS, [], [['type' => GuestConditionType::Coming->value]]);
         $ids = Vec\map($this->guestReach->plan($event, $coming), static fn (PlannedDelivery $email): Uuid => $email->recipientId);
-        $only = $noEmail ? Vec\values(Dict\diff($this->beforeYouComes->noEmail($event), $this->beforeYouCome->textedBeforeCatchUp($event))) : null;
+        $only = $noEmail ? Vec\values(Dict\diff($this->beforeYouComes->noEmail($event), $this->beforeYouCome->texted($event))) : null;
         $ids = null === $only ? $ids : Vec\filter($ids, static fn (Uuid $id): bool => Iter\contains($only, $id->toRfc4122()));
 
         return Vec\filter(

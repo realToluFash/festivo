@@ -386,10 +386,10 @@ final readonly class BeforeYouCome implements NotificationTypeInterface, GuestCh
         return new RenderedNotification('', $this->trans('before_you_come.whatsapp', $words, $locale), whatsApp: $template);
     }
 
-    /** @return list<string> the guests the texts' catch-up passes over for a text or WhatsApp message of the day's send already gone or going to them, read as `isStillDue` reads it */
-    public function textedBeforeCatchUp(Event $event): array
+    /** @return list<string> the guests a text or WhatsApp message of it has reached, from either send, or is going to from the day's; switching its texts on again reaches none of them */
+    public function texted(Event $event): array
     {
-        return $this->went($event, null, $event->getId()->toRfc4122() . ':' . self::TEXTS, [NotificationChannel::Sms, NotificationChannel::WhatsApp]);
+        return $this->went($event, null, null, [NotificationChannel::Sms, NotificationChannel::WhatsApp], $event->getId()->toRfc4122() . ':' . self::TEXTS);
     }
 
     /**
@@ -407,7 +407,7 @@ final readonly class BeforeYouCome implements NotificationTypeInterface, GuestCh
      *
      * @return list<string>
      */
-    private function went(Event $event, ?Uuid $recipient, string $notSource, array $channels, ?string $notWaitingOn = null): array
+    private function went(Event $event, ?Uuid $recipient, ?string $notSource, array $channels, ?string $notWaitingOn = null): array
     {
         return Type\vec(Type\string())->coerce($this->connection->fetchFirstColumn(
             <<<'SQL'
@@ -419,7 +419,7 @@ final readonly class BeforeYouCome implements NotificationTypeInterface, GuestCh
                   AND (CAST(:recipient AS uuid) IS NULL OR recipient_id = CAST(:recipient AS uuid))
                   AND channel IN (:channels)
                   AND (status = :sent OR (status = :pending AND source_id <> :waiting))
-                  AND source_id <> :source
+                  AND (CAST(:source AS VARCHAR) IS NULL OR source_id <> :source)
                 SQL,
             [
                 'type' => self::NAME,
