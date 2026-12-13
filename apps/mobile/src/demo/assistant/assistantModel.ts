@@ -445,6 +445,7 @@ export const ASSISTANT_STATES = [
   'titleGuestsPt',
   'titleMessages',
   'titleMessagesPt',
+  'titleMessagesLinked',
   'budget',
   'onComputer',
   'costAnswered',
@@ -594,6 +595,8 @@ export function startOf(state: AssistantState): Start {
       return { ...CLOSED, area: 'messages' };
     case 'titleMessagesPt':
       return { ...CLOSED, area: 'messages', titleIn: 'pt' };
+    case 'titleMessagesLinked':
+      return { ...CLOSED, area: 'messages' };
     case 'budget':
       return inBudget(LINES, null);
     case 'onComputer':

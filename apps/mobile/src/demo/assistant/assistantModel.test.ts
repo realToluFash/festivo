@@ -207,6 +207,7 @@ describe('the demo’s states', () => {
       'titleGuestsPt',
       'titleMessages',
       'titleMessagesPt',
+      'titleMessagesLinked',
     ]);
   });
 
@@ -215,6 +216,7 @@ describe('the demo’s states', () => {
     expect(startOf('titleGuestsPt')).toMatchObject({ area: 'guests', titleIn: 'pt' });
     expect(startOf('titleMessages')).toMatchObject({ area: 'messages', titleIn: 'en' });
     expect(startOf('titleMessagesPt')).toMatchObject({ area: 'messages', titleIn: 'pt' });
+    expect(startOf('titleMessagesLinked')).toMatchObject({ area: 'messages', titleIn: 'en' });
   });
 
   it('falls back to Closed for an unknown state', () => {
