@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
+import { cssRule, stylesheet } from '../test-styles.ts';
 import { resetSample } from './events.ts';
 
 const tested = config();
@@ -66,6 +67,13 @@ describe('the assistant proposes seats (sc-3993)', () => {
       ]),
     );
     expect(panel().textContent).toContain('12 of 100 included drafts left this month');
+  });
+
+  it('draws each chip as a bordered pill, as the product does', () => {
+    const chip = cssRule('.sa-chip', stylesheet(import.meta.dirname, 'seatAssist.css'));
+
+    expect(chip).toContain('border-radius: var(--radiusPill)');
+    expect(chip).toContain('box-shadow: inset 0 0 0 1.5px var(--colorControlBorder)');
   });
 
   it('accepts a table at a time, tab order Accept then Discard', SLOW, async () => {
