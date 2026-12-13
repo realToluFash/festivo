@@ -3892,10 +3892,11 @@ describe('Choosing many and the Selection tools (sc-4717)', () => {
       fireEvent.change(panel().getByLabelText('Gap (m)'), { target: { value: '1' } });
       fireEvent.click(panel().getByRole('button', { name: 'Apply' }));
       await waitFor(() => expect(sentTo(sent, '')).toHaveLength(1));
-      const arranged = sentTo(sent, '')[0] as { id: string }[];
+      type Sent = { id: string; version?: number } & Record<string, unknown>;
+      const arranged = sentTo(sent, '')[0] as Sent[];
 
       await undoThenRedo();
-      const [, back, again] = sentTo(sent, '') as { id: string }[][];
+      const [, back, again] = sentTo(sent, '') as Sent[][];
       const moved = arranged.map((one) => one.id);
 
       expect(back!.map((one) => one.id).sort()).toEqual([...moved].sort());
@@ -3906,7 +3907,7 @@ describe('Choosing many and the Selection tools (sc-4717)', () => {
         ]),
       );
       expect(again!.map(({ version: _version, ...one }) => one)).toEqual(
-        arranged.map(({ version: _version, ...one }: Record<string, unknown>) => one),
+        arranged.map(({ version: _version, ...one }) => one),
       );
     });
 
