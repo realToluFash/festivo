@@ -61,7 +61,9 @@ import { AssistantButton, UnavailableLine } from '../assistant/AssistantParts.ts
 import { AssistantPanel, AssistantSheet } from '../assistant/AssistantFrame.tsx';
 import { useAssistant } from '../assistant/AssistantState.tsx';
 import { RunBar } from '../assistant/RunningOrder.tsx';
-import { formOf } from '../assistant/assistantModel.ts';
+import { useSeatAssist } from '../assistant/SeatProposal.tsx';
+import { SP } from '../assistant/seatProposal.ts';
+import { AA, formOf } from '../assistant/assistantModel.ts';
 
 const PANE_SIDE = 30;
 
@@ -185,6 +187,7 @@ export function EventFrame({
   const bellPlace = ownBell ? null : lent?.place;
   const phone = shell.layout === 'phone';
   const assistant = useAssistant();
+  const seatPending = (useSeatAssist()?.people ?? 0) > 0;
   const form = assistant == null ? null : formOf(shell.layout);
   const areas = {
     shown: AREAS.filter((one) => one !== without),
@@ -263,7 +266,10 @@ export function EventFrame({
                 <Bell tell={shell.tell} onPress={bellPress} ref={bellAt} />
               ) : (
                 <View style={styles.ends}>
-                  <AssistantButton assistant={assistant} />
+                  <AssistantButton
+                    assistant={assistant}
+                    label={area === 'seating' && seatPending ? SP.withProposal : AA.assistant}
+                  />
                   <Bell tell={shell.tell} onPress={bellPress} ref={bellAt} />
                 </View>
               ),

@@ -79,6 +79,7 @@ import {
 import { NO_SECTION_EDGE, type Item } from './SeatingSample.ts';
 import { EMPTY_EDGE, OFF_EDGE, OFF_FILL, SUNK, TAKEN_FILL } from './SeatingParts.tsx';
 import { PROPOSED } from './SeatingTokens.ts';
+import { SP, isProposed, proposedIn } from '../assistant/seatProposal.ts';
 import { say } from './SeatingWords.ts';
 
 const hidden = {
@@ -277,25 +278,59 @@ function itemShape({
           x={x}
           y={y}
           r={r}
-          state={chair.state}
+          state={isProposed(chair) ? 'proposed' : chair.state}
           square={it.kind === 'cocktail'}
           near={detail === 'near'}
         />,
       );
       if (detail === 'near' && chair.state !== 'held' && chair.state !== 'unusable') {
         const taken = chair.state === 'taken' && chair.who != null;
+        const proposed = isProposed(chair);
         labels.push({
           key: `${it.id}.${i}`,
           x,
           y,
-          words: taken ? initials(chair.who ?? '') : String(i + 1),
+          words: taken ? initials(chair.who ?? '') : proposed ? '?' : String(i + 1),
           size: 13,
-          bold: taken,
-          ink: taken ? tokens.colorInkOnDark : tokens.colorInkSecondary,
+          bold: taken || proposed,
+          ink: taken
+            ? tokens.colorInkOnDark
+            : proposed
+              ? tokens.colorAttentionText
+              : tokens.colorInkSecondary,
         });
       }
     });
   }
+  if (proposedIn(it) > 0 && it.kind !== 'single')
+    out.push(
+      circle ? (
+        <Circle
+          key="proposed"
+          cx={cx}
+          cy={cy}
+          r={e.x * s + 4}
+          fill="none"
+          stroke={AMBER}
+          strokeWidth={1.6}
+          strokeDasharray="5 4"
+        />
+      ) : (
+        <Rect
+          key="proposed"
+          x={-e.x * s - 4}
+          y={-e.y * s - 4}
+          width={2 * e.x * s + 8}
+          height={2 * e.y * s + 8}
+          rx={8}
+          fill="none"
+          stroke={AMBER}
+          strokeWidth={1.6}
+          strokeDasharray="5 4"
+          transform={`translate(${cx} ${cy}) rotate(${it.rot})`}
+        />
+      ),
+    );
   out.push(
     <G key="body" opacity={look.faint === true ? 0.45 : 1}>
       {body}
@@ -520,6 +555,30 @@ function ChairShape({
       <Circle cx={x} cy={y} r={r} fill={fill} stroke={stroke} strokeWidth={sw} />
     );
   if (state === 'taken') return shape(TAKEN_FILL, TAKEN_FILL);
+  if (state === 'proposed')
+    return square ? (
+      <Rect
+        x={x - r}
+        y={y - r}
+        width={2 * r}
+        height={2 * r}
+        rx={r * 0.35}
+        fill={tokens.colorAttentionWash}
+        stroke={AMBER}
+        strokeWidth={sw}
+        strokeDasharray="3 2"
+      />
+    ) : (
+      <Circle
+        cx={x}
+        cy={y}
+        r={r}
+        fill={tokens.colorAttentionWash}
+        stroke={AMBER}
+        strokeWidth={sw}
+        strokeDasharray="3 2"
+      />
+    );
   if (state === 'held')
     return (
       <>
@@ -1188,7 +1247,10 @@ export function RoomSurface({
               ]}
               accessibilityRole="button"
               accessibilityState={{ selected: m.chosen === it.id }}
-              accessibilityLabel={accName(m, it)}
+              accessibilityLabel={
+                accName(m, it) +
+                (detail === 'near' || proposedIn(it) === 0 ? '' : SP.tableProposed(proposedIn(it)))
+              }
               testID={`seating.item.${it.id}`}
             />
           );

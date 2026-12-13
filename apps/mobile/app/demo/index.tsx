@@ -47,6 +47,7 @@ import {
   OVERVIEW_BOARDS,
 } from '../../src/demo/assistant/AssistantBoards.ts';
 import { RUN_STATE_NAMES, runHref, runStart } from '../../src/demo/assistant/runningOrder.ts';
+import { SEAT_STATE_NAMES, seatHref, seatStart } from '../../src/demo/assistant/seatProposal.ts';
 import { FOCUSED_HEADER_BOARDS } from '../../src/demo/focusedHeader/FocusedHeaderBoards.ts';
 import { SIGN_OUT_SIZE_BOARDS } from '../../src/demo/signOutSize/SignOutSizeBoards.ts';
 import { SIDEBAR_SIZE_BOARDS } from '../../src/demo/sidebarSize/SidebarSizeBoards.ts';
@@ -223,6 +224,14 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
       title: state,
       what: runStart(state).name,
       href: runHref(state) as Href,
+    })),
+  },
+  {
+    page: '38 · AI assistance · The assistant’s seating proposal in the app, over Seating (sc-147449)',
+    boards: SEAT_STATE_NAMES.map((state) => ({
+      title: state,
+      what: seatStart(state).name,
+      href: seatHref(state) as Href,
     })),
   },
   {
