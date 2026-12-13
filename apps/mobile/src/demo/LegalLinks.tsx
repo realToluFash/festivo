@@ -1,16 +1,23 @@
 import { router } from 'expo-router';
+import { useTranslation } from 'react-i18next';
 import { Pressable, type StyleProp, StyleSheet, View, type ViewStyle } from 'react-native';
 
 import { Text } from '../components/Text.tsx';
 import { WEIGHTS, type WeightName } from '../theme/fonts.ts';
 import { tokens } from '../theme/tokens.ts';
-import { type LegalDoc, LEGAL_WORDS } from './legalLinks.ts';
+import { type LegalDoc, legalWord } from './legalLinks.ts';
 
-/** Terms · Privacy (sc-29938): one centred line of two text links, each 44 high; they leave the app for the in-app browser. */
-export function LegalLinks({ style }: { style?: StyleProp<ViewStyle> }) {
+/** Terms · Privacy (sc-29938): one centred line of two text links, each 44 high; they leave the app for the in-app browser. Settings passes `appWords` and reads the app's own words; Welcome and Create account stay English, as the rest of them is (sc-74249). */
+export function LegalLinks({
+  style,
+  appWords = false,
+}: {
+  style?: StyleProp<ViewStyle>;
+  appWords?: boolean;
+}) {
   return (
     <View style={[styles.line, style]}>
-      <LegalLink doc="terms" />
+      <LegalLink doc="terms" appWords={appWords} />
       <Text
         size={LINK.size}
         weight={LINK_WEIGHT}
@@ -20,7 +27,7 @@ export function LegalLinks({ style }: { style?: StyleProp<ViewStyle> }) {
       >
         ·
       </Text>
-      <LegalLink doc="privacy" />
+      <LegalLink doc="privacy" appWords={appWords} />
     </View>
   );
 }
@@ -30,7 +37,9 @@ const LINK_WEIGHT =
   (Object.keys(WEIGHTS) as WeightName[]).find((name) => WEIGHTS[name] === String(LINK.weight)) ??
   'medium';
 
-function LegalLink({ doc }: { doc: LegalDoc }) {
+function LegalLink({ doc, appWords }: { doc: LegalDoc; appWords: boolean }) {
+  const { t } = useTranslation();
+
   return (
     <Pressable
       onPress={() => router.push({ pathname: '/demo/legal-link', params: { doc } })}
@@ -39,7 +48,7 @@ function LegalLink({ doc }: { doc: LegalDoc }) {
       testID={`demo.legal.${doc}`}
     >
       <Text size={LINK.size} weight={LINK_WEIGHT} style={styles.secondary}>
-        {LEGAL_WORDS[doc]}
+        {legalWord(doc, appWords ? t : null)}
       </Text>
     </Pressable>
   );
