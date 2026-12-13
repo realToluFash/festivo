@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Organisation\AuditLog;
 
 use App\Domain\Billing\StatusChangeEffects;
+use App\Domain\Billing\Support\SupportOverrides;
 use App\Domain\Guest\Reply\GuestAskAgain;
 use App\Domain\Guest\TheirData\GuestErasures;
 use App\Domain\Guest\TheirData\TheirDataExports;
@@ -44,6 +45,8 @@ final readonly class AuditEntryView
     private const array RECORDED = [
         AuditType::EXPORTED => ['format', 'filters', 'rows'],
         PlanChanger::CHANGED => ['reason'],
+        SupportOverrides::ADDED => ['endsOn', 'reason'],
+        SupportOverrides::ENDED => ['reason'],
         TheirDataExports::EXPORTED => ['guestRecords', 'eventsCovered'],
         TheirDataExports::DOWNLOADED => ['guestRecords'],
         GuestErasures::ERASED => ['guestRecords', 'eventsCovered'],
@@ -311,6 +314,7 @@ final readonly class AuditEntryView
                 'rows', 'guestRecords', 'eventsCovered' => \is_int($value) ? $this->translator->trans('audit.entries', ['count' => $value], 'messages', $locale) : null,
                 'eventCount', 'guestCount' => \is_int($value) ? $this->localeNumbers->decimal($value, locale: $locale) : null,
                 'table' => $this->servingPlaceNames->named($value, $locale),
+                'endsOn' => \is_string($value) && Regex\matches($value, self::DAY) ? $this->day($value, $locale, 'yMMMd') : null,
                 default => \is_string($value) && '' !== Str\trim($value) ? $value : null,
             };
 
