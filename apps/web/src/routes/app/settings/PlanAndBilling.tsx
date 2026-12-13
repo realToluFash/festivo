@@ -364,6 +364,7 @@ function BillingDesk({
                     <CreditsCard
                       organisationId={organisation.id}
                       organisation={organisation.name}
+                      country={organisation.countryCode}
                       sharedBy={onAccount ?? cards.credits.value.organisations}
                       credits={cards.credits.value}
                       manages={manages}

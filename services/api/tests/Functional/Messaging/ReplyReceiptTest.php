@@ -11,6 +11,7 @@ use App\Domain\Guest\Model\GuestNeeds;
 use App\Domain\Guest\Model\PageReply;
 use App\Domain\Guest\Model\RecordedReply;
 use App\Domain\Guest\Reply\GuestAnswers;
+use App\Domain\Guest\Reply\ReplyReceipt;
 use App\Domain\Messaging\GuestMessages\GuestSuppressions;
 use App\Domain\Messaging\Model\RenderedNotification;
 use App\Entity\Event;
@@ -28,6 +29,7 @@ use App\Repository\GuestRepository;
 use DateTimeImmutable;
 use DateTimeZone;
 use PHPUnit\Framework\Attributes\Test;
+use Psl\Iter;
 use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
@@ -402,8 +404,13 @@ final class ReplyReceiptTest extends MessagingTestCase
     /** @return list<RenderedNotification> */
     private function receipts(): array
     {
+        $receipts = Vec\map(
+            self::connection()->fetchFirstColumn('SELECT id FROM notification_deliveries WHERE type = :type', ['type' => ReplyReceipt::NAME]),
+            static fn (mixed $id): string => Type\string()->coerce($id),
+        );
+
         return Vec\values(Vec\map(
-            Vec\filter(self::sender()->sent, static fn (array $sent): bool => Str\contains($sent['notification']->subject, ': you’re')),
+            Vec\filter(self::sender()->sent, static fn (array $sent): bool => Iter\contains($receipts, $sent['delivery'])),
             static fn (array $sent): RenderedNotification => $sent['notification'],
         ));
     }

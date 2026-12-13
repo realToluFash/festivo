@@ -1,6 +1,6 @@
 import { config } from './config.ts';
 
-const SCRIPT = 'https://cdn.paddle.com/paddle/v2/paddle.js';
+const CDN_SCRIPT = 'https://cdn.paddle.com/paddle/v2/paddle.js';
 
 interface PaddleEvent {
   name?: string;
@@ -22,10 +22,10 @@ let ready: Promise<PaddleJs> | null = null;
 let closed: (() => void) | null = null;
 let completed: (() => void) | null = null;
 
-function loaded(token: string): Promise<PaddleJs> {
+function loaded(token: string, source: string): Promise<PaddleJs> {
   ready ??= new Promise<PaddleJs>((resolve, reject) => {
     const script = document.createElement('script');
-    script.src = SCRIPT;
+    script.src = source;
     script.async = true;
     script.onload = () => {
       const paddle = window.Paddle;
@@ -69,7 +69,7 @@ export async function openHostedCheckout(
   const token = config().paddleClientToken;
   if (token == null) throw new Error('No Paddle client token is configured.');
 
-  const paddle = await loaded(token);
+  const paddle = await loaded(token, config().paddleScriptUrl ?? CDN_SCRIPT);
   closed = onClosed;
   completed = onCompleted ?? null;
   paddle.Checkout.open({ transactionId });

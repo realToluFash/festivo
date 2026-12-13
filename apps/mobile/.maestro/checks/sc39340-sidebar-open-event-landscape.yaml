@@ -12,13 +12,13 @@ appId: host.exp.Exponent
     text: '${EVENT}'
     index: 0
 - extendedWaitUntil:
-    visible: 'Overview'
+    visible: '{{t:eventNav.overview}}'
     timeout: 20000
 - waitForAnimationToEnd
 - takeScreenshot: event-page
 - assertNotVisible: '{{t:todayScreen.yourEvents}}'
 - tapOn:
-    text: '.*Events.*'
+    text: '{{t:eventsScreen.backToEvents}}'
     index: 0
 - extendedWaitUntil:
     visible:

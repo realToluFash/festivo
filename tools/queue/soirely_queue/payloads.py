@@ -1,6 +1,7 @@
 """The payload for each kind of work: what the role needs to act, and the commands to act
 with, filled in. Anything more is one `sq <role> <read>` away."""
 
+import subprocess
 import time
 
 from . import github, store
@@ -32,6 +33,17 @@ def next_lines(p, *commands):
     p.add("", "Next:")
     for command in commands:
         p.add(f"  {command}")
+
+
+def story_branch(story_id):
+    """The story's branch on origin, as last fetched, or None."""
+    try:
+        out = subprocess.run(["git", "branch", "-r", "--list", f"origin/*sc-{story_id}/*"],
+                             capture_output=True, text=True, timeout=10).stdout.split()
+    except (OSError, subprocess.SubprocessError):
+        return None
+    names = [name.removeprefix("origin/") for name in out]
+    return next((name for name in names if not name.startswith("ux/")), names[0] if names else None)
 
 
 def story_for(p, db, story, kind_role):
@@ -202,6 +214,27 @@ def close(p, pr, story, row):
                f"{SQ} {p.role} done {row['id']} --note \"<one line>\"")
 
 
+def loop(p, db, row):
+    found = next((each for each in W.blocking_loops(store.stories(db))
+                  if row["story_id"] in {s["id"] for s in each}), None)
+    if not found:
+        p.add("The loop is broken already: nothing to do.")
+        return next_lines(p, f"{SQ} {p.role} done {row['id']} --note \"already broken\"")
+    ids = {s["id"] for s in found}
+    p.add("These stories block each other, so none of them is ever offered to a builder:")
+    for story in found:
+        inside = [b for b in W.blockers(story) if b in ids]
+        p.add(f"  sc-{story['id']} [{story['state']}] {story['name']} · blocked by "
+              + ", ".join(f"sc-{b}" for b in inside))
+    p.add("", "Read each one, decide which is really built first, and remove the link that "
+              "says otherwise. Move any AC that depended on it to the story that now comes after.")
+    first = found[0]
+    other = next(b for b in W.blockers(first) if b in ids)
+    return next_lines(p, f"{SQ} {p.role} story sc-{first['id']}",
+                      f"{SQ} {p.role} relate sc-{other} sc-{first['id']} --verb blocks --remove",
+                      f"{SQ} {p.role} done {row['id']} --note \"<the order you chose>\"")
+
+
 def stranded(p, db, row):
     found = W.stranded(store.stories(db), store.prs(db), time.time())
     p.add(f"Open pull requests with no story, or untouched for a day ({len(found)}):")
@@ -351,8 +384,21 @@ def render(p, db, row, cache):
         return close(p, pr, story, row)
     if kind == "stranded":
         return stranded(p, db, row)
+    if kind == "loop":
+        return loop(p, db, row)
     if kind in ("pick", "sweep"):
         return digests.render(p, db, row)
+    if kind == "held" and p.role not in R.TESTERS:
+        story_for(p, db, story, p.role)
+        branch = story_branch(story["id"])
+        p.add("", f"sc-{story['id']} is In Progress under your claim with no pull request. "
+                  + (f"Its branch: {branch}." if branch else "No branch of it is on origin."),
+              "Carry on building it and open the pull request, or give it back (a note saying why, then move it to "
+              "Ready For Dev).")
+        return next_lines(p, f"{SQ} {p.role} pr-create --head <branch> --title \"…\"",
+                          f"{SQ} {p.role} note sc-{story['id']} --text \"<why you gave it back>\"",
+                          f"{SQ} {p.role} move sc-{story['id']} \"Ready For Dev\"",
+                          f"{SQ} {p.role} done {row['id']} --note \"<one line>\"")
     if kind == "held":
         story_for(p, db, story, p.role)
         p.add("", "You claimed this and no report followed. Test it now if your stack answers; "

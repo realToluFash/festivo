@@ -2,10 +2,15 @@ import { narrowLocale } from '@soirely/domain';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 
-/** The composer's footer row in the product's own words, in English unless `?locale=` names another language, so the row and the Invitation note's header can be checked at 320 px in every language (sc-159620, sc-162682). */
+import { leftOutWords } from '../routes/app/events/messagesArea.ts';
+
+import { type LeftOut, leftOutLine } from './guestsRemind.ts';
+import { CHW } from './messagesChoose.ts';
+
+/** The composer's footer row, the Invitation note's header and the reminder's left-out line above the footer, in the product's own words when `?locale=` names a language (the footer and header in the product's English otherwise, the line in the demo's), so they can be checked at 320 px in every language (sc-159620, sc-162682). */
 export function useFooterWords() {
   const [params] = useSearchParams();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const asked = params.get('locale');
   const lng = asked == null ? 'en' : narrowLocale(asked);
 
@@ -17,5 +22,11 @@ export function useFooterWords() {
     noteHint: t('eventMessages.invite.noteHint', { lng }),
     noteForGuests: t('eventMessages.invite.noteForGuests', { lng }),
     optional: t('eventMessages.optional', { lng }),
+    leftOutChange: asked == null ? CHW.change : t('eventMessages.leftOutChange', { lng }),
+    leftOut: ({ replied, notInvited }: LeftOut): string | null => {
+      if (asked == null) return leftOutLine({ replied, notInvited });
+
+      return leftOutWords(i18n.getFixedT(lng), { replied, notInvited });
+    },
   };
 }

@@ -12,6 +12,11 @@ const REFLOW = 'deskReflow.css';
 const SHARED: readonly Family[] = [
   { prefix: 'is', sheets: 'all', part: 'a state on any part (is-open, is-side)' },
   {
+    prefix: 'ap',
+    sheets: ['assistantPanel.css', 'messages.css'],
+    part: 'the Assistant button (AssistantButton), which New message’s To row lets give way at 1024 px',
+  },
+  {
     prefix: 'bud',
     sheets: [
       'budget.css',
@@ -72,7 +77,6 @@ const SHARED: readonly Family[] = [
       'menu.css',
       'menuCourses.css',
       'menuLibrary.css',
-      'messageRates.css',
       'messages.css',
       'messagesChoose.css',
       'messagesStop.css',
@@ -262,8 +266,8 @@ const SHARED: readonly Family[] = [
   },
   {
     prefix: 'sb',
-    sheets: ['supportBilling.css', 'supportOverride.css'],
-    part: 'the Billing page (SupportBilling) that Overrides sits on',
+    sheets: ['supportOverride.css'],
+    part: 'the Billing page (routes/support/supportBilling.css) that Overrides sits on',
   },
   {
     prefix: 'sn',

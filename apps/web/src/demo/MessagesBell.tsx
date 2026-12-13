@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router';
 import type { NotificationCategory } from '@soirely/api-client';
 
 import { BellMute, BellPanel } from '../components/BellPanel.tsx';
+import { type AssistantWords, AssistantButton, useAssistantShared } from './AssistantPanel.tsx';
 import { Glyph } from '../components/Glyph.tsx';
 import { StaleBand } from '../components/OfflineBand.tsx';
 import {
@@ -56,11 +57,26 @@ export function BellRow({ children }: { children?: ReactNode }) {
   );
 }
 
-/** Under 1024 px only the one pane's top row has the bell, whatever the pane shows (sc-131250). */
-export function MessagesBell({ top = false }: { top?: boolean }) {
+/** Under 1024 px only the one pane's top row has the bell, whatever the pane shows (sc-131250). Inside the assistant's provider **Assistant** sits just before it, as the product's `AssistantTop` puts it (sc-162660). */
+export function MessagesBell({
+  top = false,
+  assistant,
+}: {
+  top?: boolean;
+  assistant?: AssistantWords | undefined;
+}) {
   const { onePane } = useInbox();
+  const shared = useAssistantShared();
 
-  return onePane && !top ? null : <Bell />;
+  if (onePane && !top) return null;
+  if (shared == null || shared.off) return <Bell />;
+
+  return (
+    <div className="ap-top">
+      {assistant == null ? <AssistantButton /> : <AssistantButton words={assistant} />}
+      <Bell />
+    </div>
+  );
 }
 
 /** The bell at a desk (sc-83081): each item with its category's mark, and every state the product has, in the B frame. */

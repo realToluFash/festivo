@@ -3529,6 +3529,9 @@ function NewPage({
         style={styles.fill}
         contentContainerStyle={sideways ? styles.wholePage : styles.fill}
         scrollEnabled={sideways}
+        // Upright, a drag on the conversation inside would make this page, which never scrolls, the responder, and
+        // React Native blurs the composer when a responder lets go without having scrolled itself (sc-137714).
+        disableScrollViewPanResponder={!sideways}
         keyboardShouldPersistTaps="handled"
         onScrollBeginDrag={() => {
           hold.current = holdAfter(hold.current, { kind: 'drag', kept: true });

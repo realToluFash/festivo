@@ -79,15 +79,9 @@ import { keptKeys, keptLoad, useAnsweredAgain, useKeptAsShown } from '../../../t
 import { useDeskTop } from '../../../deskTop.ts';
 import { config } from '../../../config.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
-import {
-  Ask,
-  Card,
-  CardStep,
-  OnCard,
-  Says,
-  TextAction,
-} from '../../../components/SettingsParts.tsx';
+import { Ask, CardStep, OnCard, Says, TextAction } from '../../../components/SettingsParts.tsx';
 import { currentLocale } from '../../../i18n/index.ts';
+import { meshFor } from '../../../mesh.ts';
 import {
   LayersContext,
   focusLost,
@@ -232,11 +226,13 @@ import {
   useAssistantShared,
 } from './assistantShared.ts';
 import '../../../components/SettingsParts.css';
+import '../../../components/desk.css';
 import './seating.css';
 
 type Load = { kind: 'loading' } | { kind: 'failed' } | { kind: 'loaded'; seating: Seating };
 
 const PLAN_FONTS = [CAPTION_FONT, CHIP_FONT];
+const PIECES = [1, 2, 3, 4, 5, 6];
 const RETRY_MS = 5_000;
 const RENEW_BEFORE_MS = 60_000;
 const PAN_FROM_PX = 4;
@@ -3302,28 +3298,40 @@ function Plan({
     return (
       <div className="st-main is-none">
         <div className="st-no-plan lay-no-plan">
-          <Card size="column">
-            <Says>{t('seating.noPlan')}</Says>
-            <OnCard>{t('seating.noPlanLine')}</OnCard>
-            {!readOnly && (
-              <CardStep
-                label={t('seating.startPlan')}
-                onClick={() => {
-                  setStart({ name: '', width: '', length: '' });
-                  open({ kind: 'start' });
-                }}
-              />
-            )}
-            {layouts && (
-              <CardStep
-                label={t('seating.layouts.startFrom')}
-                onClick={() => {
-                  setPicked(null);
-                  open({ kind: 'fromLayout' });
-                }}
-              />
-            )}
-          </Card>
+          <section className="desk-card st-plan-card">
+            <span
+              className={`st-card-mesh today-cover is-${meshFor(event.id)}`}
+              aria-hidden="true"
+            />
+            <span className="st-card-scrim" aria-hidden="true" />
+            {PIECES.map((piece) => (
+              <span key={piece} className={`desk-piece p${piece}`} aria-hidden="true" />
+            ))}
+            <div className="desk-card-inner">
+              <Says>{t('seating.noPlan')}</Says>
+              <OnCard>{t('seating.noPlanLine')}</OnCard>
+              {!readOnly && (
+                <CardStep
+                  label={t('seating.startPlan')}
+                  onClick={() => {
+                    setStart({ name: '', width: '', length: '' });
+                    setTab('arrange');
+                    open({ kind: 'start' });
+                  }}
+                />
+              )}
+              {layouts && (
+                <CardStep
+                  label={t('seating.layouts.startFrom')}
+                  onClick={() => {
+                    setPicked(null);
+                    setTab('arrange');
+                    open({ kind: 'fromLayout' });
+                  }}
+                />
+              )}
+            </div>
+          </section>
         </div>
       </div>
     );
@@ -4102,7 +4110,7 @@ function RoomHead({ ctx, plan }: { ctx: PlanApi; plan: SeatingPlan }) {
 
   return (
     <div className="st-block">
-      <div className="st-head">
+      <div className="st-head lay-head">
         <h2>{t('seating.room')}</h2>
         {!ctx.readOnly && (
           <span className="lay-head-acts">

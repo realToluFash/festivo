@@ -199,7 +199,11 @@ services:
         arguments:
             $apiBase: '%env(PADDLE_API_BASE)%'
             $apiKey: '%env(PADDLE_API_KEY)%'
+    App\Integrations\Paddle\PaddleDashboard:
+        arguments:
+            $apiBase: '%env(PADDLE_API_BASE)%'
     App\Domain\Billing\Interfaces\PaymentProviderInterface: '@App\Integrations\Paddle\PaddleApi'
+    App\Domain\Billing\Interfaces\ProviderDashboardInterface: '@App\Integrations\Paddle\PaddleDashboard'
     App\Domain\Billing\Contract\Interfaces\InvoiceProviderInterface: '@App\Integrations\Paddle\PaddleApi'
     App\Integrations\Paddle\PaddleWebhookController:
         arguments:

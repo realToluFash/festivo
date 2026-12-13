@@ -8,14 +8,14 @@ appId: host.exp.Exponent
     visible:
       id: 'frame.search'
     timeout: 30000
-- tapOn: '^Today$'
+- tapOn: '{{t:todayScreen.tab.today}}'
 - extendedWaitUntil:
     visible:
       id: 'today.search'
     timeout: 30000
 - waitForAnimationToEnd
 - takeScreenshot: today
-- tapOn: '^Events$'
+- tapOn: '{{t:todayScreen.tab.events}}'
 - extendedWaitUntil:
     visible:
       id: 'events.tab.upcoming'
@@ -24,7 +24,7 @@ appId: host.exp.Exponent
     id: 'frame.search'
 - waitForAnimationToEnd
 - takeScreenshot: events
-- tapOn: '^Calendar$'
+- tapOn: '{{t:todayScreen.tab.calendar}}'
 - extendedWaitUntil:
     visible:
       id: 'calendar.grid'
@@ -33,7 +33,7 @@ appId: host.exp.Exponent
     id: 'frame.search'
 - waitForAnimationToEnd
 - takeScreenshot: calendar
-- tapOn: '^Settings$'
+- tapOn: '{{t:todayScreen.tab.settings}}'
 - extendedWaitUntil:
     visible: 'Choose a section|Security'
     timeout: 30000

@@ -197,6 +197,64 @@ describe('Seating at a desk (sc-3998)', () => {
     ).toBe(true);
   });
 
+  it('shows no plan as the house card in the event’s confetti, with no Arrange | Seat (sc-163038)', async () => {
+    signedIn();
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': () =>
+        json({ seating: { measurementSystem: 'metric', plan: null } }),
+    });
+
+    const card = (await screen.findByText('No seating plan yet')).closest('.desk-card');
+    expect(card?.classList.contains('st-plan-card')).toBe(true);
+    expect(card?.classList.contains('is-column')).toBe(false);
+    expect(card?.querySelector('.st-card-mesh.today-cover')).not.toBeNull();
+    expect(screen.queryByRole('tablist')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Start the plan' }));
+    expect(screen.queryByRole('tablist')).toBeNull();
+  });
+
+  it('opens on Arrange once the plan starts, even when the page came to seat a guest (sc-163038)', async () => {
+    signedIn();
+    window.history.replaceState(null, '', '?guest=g_ada');
+    try {
+      await onSeating({
+        'GET /api/events/ev_1/seating-plan': () =>
+          json({ seating: { measurementSystem: 'metric', plan: null } }),
+        'POST /api/events/ev_1/seating-plan': () =>
+          json({ seating: { measurementSystem: 'metric', plan: plan() } }, 201),
+      });
+    } finally {
+      window.history.replaceState(null, '', window.location.pathname);
+    }
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Start the plan' }));
+    fireEvent.change(screen.getByLabelText('Width'), { target: { value: '24' } });
+    fireEvent.change(screen.getByLabelText('Length'), { target: { value: '18' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Start the plan' }));
+
+    expect(
+      (await screen.findByRole('tab', { name: 'Arrange' })).getAttribute('aria-selected'),
+    ).toBe('true');
+  });
+
+  it('shows no plan without seating.manage as the same card with neither start (sc-163038)', async () => {
+    signedIn();
+    await onSeating(
+      {
+        'GET /api/events/ev_1/seating-plan': () =>
+          json({ seating: { measurementSystem: 'metric', plan: null } }),
+      },
+      ['events.read', 'seating.read'],
+    );
+
+    const card = (await screen.findByText('No seating plan yet')).closest('.desk-card');
+    expect(card?.classList.contains('st-plan-card')).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Start the plan' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Start from a layout' })).toBeNull();
+    expect(screen.queryByRole('tablist')).toBeNull();
+  });
+
   it("puts the first-table banner in the frame's middle, 12 px in from each side when it is narrow", () => {
     const SHEET = stylesheet(import.meta.dirname, 'seating.css');
     const floor = cssRule('.st-bar.is-floor', SHEET);

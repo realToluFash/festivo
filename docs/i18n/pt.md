@@ -1093,3 +1093,5 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 - **12 dez. 2026. A contagem da fila à espera de escolha** (sc-153688 para sc-148469, `web:service.queue.line.choice*`, `mobile:service.queue.choice*`). Como em sc-147767: **{{count}} à espera de escolha**, nas três categorias, sem «de» porque não há nome.
 
 - **12 dez. 2026. A contagem de escolhas à mesa** (sc-152733, qa3, `web|mobile:service.going.runOut.askCount_*`). É uma etiqueta com dois pontos que não concorda com o número: «Escolhas à mesa: 1 de 7»; as três formas são iguais.
+
+- **13 Dec 2026. The reply receipt email and its row** (sc-152062 for sc-4328, `messages:reply_receipt.*`, `web|mobile:guestList.replyReceived`). Reply received is Resposta recebida. The email says what the guest answered in the second person with no verb agreeing with `{hosts}`: the host-recorded line is a passive, "registrada/enregistrée/registada por {hosts}".
