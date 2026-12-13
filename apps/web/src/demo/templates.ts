@@ -16,6 +16,7 @@ export const TEMPLATES_STATES: readonly string[] = [
   'calibration_failed',
   'start_no_type',
   'start_margin',
+  'start_deleted',
 ];
 
 export const TEMPLATES_PAGES: readonly DemoGroup[] = [
