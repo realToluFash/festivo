@@ -1805,6 +1805,7 @@ type ReceiptStateKey =
   | 'receiptDelivered'
   | 'receiptRead'
   | 'receiptSpam'
+  | 'receiptSpamFr'
   | 'receiptBounced'
   | 'receiptFailed'
   | 'receiptOptedOut'
@@ -1846,6 +1847,11 @@ function receiptStart(start: GuestsStart, state: ReceiptStateKey): GuestsStart {
       return open('kwame', kwame({ receipts: [went({ state: 'read' }, '09:38')] }));
     case 'receiptSpam':
       return open('kwame', kwame({ receipts: [went({ state: 'reportedSpam' }, '09:39')] }));
+    case 'receiptSpamFr':
+      return open(
+        'kwame',
+        kwame({ receiptLang: 'fr', receipts: [went({ state: 'reportedSpam' }, '09:39')] }),
+      );
     case 'receiptBounced':
       return open('kwame', kwame({ receipts: [went({ state: 'bounced', why: 'doesntExist' })] }));
     case 'receiptFailed':
@@ -1959,6 +1965,7 @@ export const GUESTS_STATES = [
   { key: 'receiptDelivered', name: 'Reply received: Delivered · Nov 3, 09:36' },
   { key: 'receiptRead', name: 'Reply received: Read, the provider’s report' },
   { key: 'receiptSpam', name: 'Reply received: Reported as spam, the provider’s report' },
+  { key: 'receiptSpamFr', name: 'Reply received in French: Signalé comme spam, as it wraps' },
   { key: 'receiptBounced', name: 'Reply received: Bounced, the provider’s reason under it' },
   { key: 'receiptFailed', name: 'Reply received: Failed' },
   {
@@ -2458,6 +2465,7 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
     case 'receiptDelivered':
     case 'receiptRead':
     case 'receiptSpam':
+    case 'receiptSpamFr':
     case 'receiptBounced':
     case 'receiptFailed':
     case 'receiptOptedOut':
@@ -3317,6 +3325,7 @@ export const GUESTS_PAGES: readonly { name: string; states: readonly DemoLink[] 
     'receiptDelivered',
     'receiptRead',
     'receiptSpam',
+    'receiptSpamFr',
     'receiptBounced',
     'receiptFailed',
     'receiptOptedOut',

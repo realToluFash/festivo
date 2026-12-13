@@ -144,6 +144,7 @@ export const GUEST_STATES = [
   'receiptDelivered',
   'receiptRead',
   'receiptSpam',
+  'receiptSpamFr',
   'receiptBounced',
   'receiptFailed',
   'receiptOptedOut',
@@ -1342,6 +1343,7 @@ type ReceiptOnKwame =
   | 'receiptDelivered'
   | 'receiptRead'
   | 'receiptSpam'
+  | 'receiptSpamFr'
   | 'receiptBounced'
   | 'receiptFailed'
   | 'receiptOptedOut'
@@ -1371,6 +1373,8 @@ function receiptGuest(g: SampleGuest, state: ReceiptOnKwame): SampleGuest {
       return { ...today, receipts: [went({ state: 'read' }, '09:38')] };
     case 'receiptSpam':
       return { ...today, receipts: [went({ state: 'reportedSpam' }, '09:39')] };
+    case 'receiptSpamFr':
+      return { ...today, receiptLang: 'fr', receipts: [went({ state: 'reportedSpam' }, '09:39')] };
     case 'receiptBounced':
       return { ...today, receipts: [went({ state: 'bounced', why: 'doesntExist' })] };
     case 'receiptFailed':
@@ -1473,6 +1477,7 @@ export function guestsAt(state: GuestsState | null): SampleGuest[] {
     case 'receiptDelivered':
     case 'receiptRead':
     case 'receiptSpam':
+    case 'receiptSpamFr':
     case 'receiptBounced':
     case 'receiptFailed':
     case 'receiptOptedOut':

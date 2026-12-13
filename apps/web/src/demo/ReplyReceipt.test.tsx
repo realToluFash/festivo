@@ -129,6 +129,7 @@ describe('Reply received in a guest’s Reply block (sc-4328)', () => {
       ['receiptSent', 'Sent · Nov 3, 09:36'],
       ['receiptRead', 'Read · Nov 3, 09:38'],
       ['receiptSpam', 'Reported as spam · Nov 3, 09:39'],
+      ['receiptSpamFr', 'Signalé comme spam · 3 nov., 09:39'],
     ] as const) {
       const column = await guests(state);
       const reply = within(column).getByRole('region', { name: 'Reply' });

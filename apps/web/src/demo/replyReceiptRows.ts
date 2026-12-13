@@ -1,4 +1,4 @@
-/** sc-4328: the "Reply received" rows under a guest's answer row, one per receipt that fell due, newest first. Their state and time are sc-3942's delivery record, which this story's AC adds: AC, not yet built. */
+/** sc-4328: the "Reply received" rows under a guest's answer row, one per receipt that fell due, newest first. Their state and time are sc-3942's delivery record; on main since #6495. */
 
 export type ReceiptState =
   'sending' | 'sent' | 'delivered' | 'read' | 'reportedSpam' | 'bounced' | 'failed' | 'notSent';

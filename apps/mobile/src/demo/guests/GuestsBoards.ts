@@ -182,6 +182,10 @@ const GUESTS: Record<GuestsState, Board> = {
     'Reply received: Reported as spam',
     'sc-4328: Reported as spam, the provider’s report, Delivered’s shape',
   ],
+  receiptSpamFr: [
+    'Reply received in French: Signalé comme spam',
+    'sc-4328: the longest state line, Signalé comme spam · 3 nov., 09:39, as it wraps',
+  ],
   receiptBounced: [
     'Reply received: Bounced',
     'sc-4328: Bounced, the provider’s reason under it, as Who it reached shows it',
