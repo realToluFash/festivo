@@ -227,7 +227,9 @@ describe('the conversation on this device', () => {
   });
 
   it('announces a finished answer once, and each notice and Full as it appears', () => {
-    expect(state).toMatch(/readOut\(\s*turn\.schedule != null[\s\S]*?: spokenAnswer\(/u);
+    expect(state).toMatch(
+      /readOut\(\s*turn\.seats != null[\s\S]*?turn\.schedule != null[\s\S]*?: spokenAnswer\(/u,
+    );
     expect(state).toMatch(/if \(open && words != null\) readOut\(t\(words\)\)/u);
     expect(state).toMatch(/if \(open && full\) readOut\(t\('assistant\.full'\)\)/u);
   });

@@ -52,6 +52,7 @@ import {
 } from './EventAssistant.tsx';
 import { QuestionsOnly } from './QuestionsOnly.tsx';
 import { RunCardView, RunChips, RunUndoToast } from './RunningOrderCard.tsx';
+import { SeatCardView, SeatInstead, SeatOffer } from './SeatCard.tsx';
 
 const BODY = 16;
 const LINE = Math.ceil(BODY * 1.45);
@@ -221,8 +222,11 @@ function TurnView({
   const draft = turn.message;
   const card = assistant.schedule != null ? (turn.schedule ?? null) : null;
   const cost = turn.cost ?? null;
+  const seats = turn.seats ?? null;
   const blocks =
-    card == null && draft == null && cost == null ? answerBlocks(turn.answer, assistant.scope) : [];
+    card == null && draft == null && cost == null && seats == null
+      ? answerBlocks(turn.answer, assistant.scope)
+      : [];
   const looked = lookedAtLabels(turn.lookedAt, t('assistant.lookedAtNothing'));
 
   return (
@@ -244,6 +248,14 @@ function TurnView({
           <RunCardView card={card} schedule={assistant.schedule} />
         )}
         {cost != null && turn.end == null && <CostAnswer cost={cost} />}
+        {seats != null && (
+          <SeatCardView
+            card={seats}
+            plan={assistant.seats.plan}
+            off={assistant.seats.off}
+            acts={assistant.seats.acts(seats)}
+          />
+        )}
         {turn.end === 'stopped' && (
           <View style={styles.ended} testID="assistant.stopped">
             <StopSquare filled={false} />
@@ -337,8 +349,10 @@ export function AssistantBody({
   const scroll = useRef<ScrollViewInstance>(null);
   const input = useRef<TextInputInstance>(null);
   const [footHeight, setFootHeight] = useState(0);
-  const { talk, schedule } = assistant;
-  const explains = schedule == null || schedule.offer === 'explainsOnly';
+  const { talk, schedule, seating } = assistant;
+  const explains =
+    (schedule == null || schedule.offer === 'explainsOnly') &&
+    (seating == null || seating.offer === 'explainsOnly');
   const { turns } = talk.conversation;
   const notice = noticeKey(talk.notice, talk.online);
   const written = talk.asking?.written ?? '';
@@ -467,12 +481,14 @@ export function AssistantBody({
           </Text>
         </View>
         {assistant.questionsOnly == null ? (
-          explains &&
-          assistant.drafts == null && (
-            <Text size={14.5} weight="medium" style={[styles.small, styles.secondary]}>
-              {t('assistant.explainsOnly')}
-            </Text>
-          )
+          <>
+            {explains && assistant.drafts == null && (
+              <Text size={14.5} weight="medium" style={[styles.small, styles.secondary]}>
+                {t('assistant.explainsOnly')}
+              </Text>
+            )}
+            {seating != null && <SeatInstead seating={seating} />}
+          </>
         ) : (
           <QuestionsOnly
             only={assistant.questionsOnly}
@@ -564,6 +580,13 @@ export function AssistantBody({
             )}
             {notice != null && <Notice assistant={assistant} words={t(notice)} />}
             {schedule != null && <RunChips schedule={schedule} onAsk={talk.ask} />}
+            {seating != null && (
+              <SeatOffer
+                seating={seating}
+                onAsk={talk.ask}
+                askable={talk.online && talk.pending == null && !talk.full}
+              />
+            )}
             {assistant.costChips && (
               <CostChips
                 askable={talk.online && talk.pending == null && !talk.full}

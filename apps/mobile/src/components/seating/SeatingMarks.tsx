@@ -2,7 +2,7 @@ import type { SectionColour, SeatingPlan, TableShape } from '@soirely/api-client
 import type { ChairState, FloorItem } from '@soirely/domain';
 import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Svg, { Circle, Path, Rect } from 'react-native-svg';
+import Svg, { Circle, Path, Rect, Text as SvgText } from 'react-native-svg';
 
 import { hexOf, mixed, rgbOf } from '../../kit/scrim.ts';
 import { tokens } from '../../theme/tokens.ts';
@@ -13,7 +13,10 @@ import { Text } from '../Text.tsx';
 export const CHAIR_SIDE = tokens.sizePill;
 export const TILE_SIDE = tokens.space6xl;
 
-export function ChairMark({ state, side = CHAIR_SIDE }: { state: ChairState; side?: number }) {
+/** sc-4019's Proposed look, for the assistant's proposal only (sc-147449): a dashed amber outline and a "?", never colour alone. */
+export type ChairLook = ChairState | 'proposed';
+
+export function ChairMark({ state, side = CHAIR_SIDE }: { state: ChairLook; side?: number }) {
   const r = side / 2 - 1.5;
   const c = side / 2;
   const k = r * 0.45;
@@ -25,6 +28,29 @@ export function ChairMark({ state, side = CHAIR_SIDE }: { state: ChairState; sid
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
+      {state === 'proposed' && (
+        <>
+          <Circle
+            cx={c}
+            cy={c}
+            r={r}
+            fill={tokens.colorAttentionWash}
+            stroke={tokens.colorAttention}
+            strokeWidth={2}
+            strokeDasharray="3 2"
+          />
+          <SvgText
+            x={c}
+            y={c + side * 0.2}
+            fontSize={Math.max(12, side * 0.6)}
+            fontWeight="700"
+            fill={tokens.colorAttentionText}
+            textAnchor="middle"
+          >
+            ?
+          </SvgText>
+        </>
+      )}
       {state === 'taken' && <Circle cx={c} cy={c} r={r} fill={tokens.seatTaken} />}
       {state === 'held' && (
         <>

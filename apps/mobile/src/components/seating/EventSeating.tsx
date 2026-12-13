@@ -9,7 +9,15 @@ import type {
 } from '@soirely/api-client';
 import { ApiError } from '@soirely/api-client';
 import { type EventPhase, type TrayFilter, pickedParty, seatedAt } from '@soirely/domain';
-import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, RefreshControl, StyleSheet, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -61,6 +69,7 @@ import { EventsFailed } from '../Events.tsx';
 import { OverTabs } from '../FrameOverlay.tsx';
 import { sidebarCardOf } from '../../kit/eventTop.ts';
 import { useOfflineAsOf } from '../useOfflineAsOf.ts';
+import { shareSeating } from '../assistant/seatProposalStore.ts';
 import { Glyph } from '../Glyph.tsx';
 import { ReadOut } from '../ReadOut.tsx';
 import { Screen } from '../Screen.tsx';
@@ -244,6 +253,18 @@ export function EventSeating({
   };
 
   const plan: SeatingPlan | null = load.kind === 'loaded' ? load.seating.plan : null;
+
+  /** The assistant's seat card reads the plan on screen, and an Accept or Undo shows its own plan here (sc-147449). */
+  const adopting = useRef(adopt);
+  useEffect(() => {
+    adopting.current = adopt;
+  });
+  const lent = useMemo(
+    () => ({ plan, offline, adopt: (seating: Seating) => adopting.current(seating) }),
+    [plan, offline],
+  );
+  useEffect(() => shareSeating(event.id, lent), [event.id, lent]);
+  useEffect(() => () => shareSeating(event.id, null), [event.id]);
   const rows = plan == null ? [] : listRows(plan);
   const party = plan == null || !manages ? null : pickedParty(plan, picked);
   const rowOf = (id: string) => rows.find((row) => row.id === id);
