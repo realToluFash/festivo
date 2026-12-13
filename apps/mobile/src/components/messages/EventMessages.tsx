@@ -1261,13 +1261,11 @@ export function EventMessages({
         (error: unknown) => {
           const after = afterRefusal(was, counting, error);
           if (after.stopped) stopped(message, id);
-          else {
-            setCancelOut(null);
-            setMissed(after.missed);
-          }
+          else setMissed(after.missed);
         },
       )
       .finally(() => {
+        setCancelOut(null);
         stopping.current = false;
         again();
       });

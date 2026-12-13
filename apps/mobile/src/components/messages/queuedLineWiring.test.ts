@@ -45,7 +45,7 @@ describe('once its ten seconds end, the app says a message is queued (sc-161763)
 
   it('holds it back while a Cancel’s answer is out, so a slow Cancel that stops the message has said none', () => {
     expect(page).toMatch(/stopping\.current = true;\s*setCancelOut\(id\);/);
-    expect(page).toMatch(/else \{\s*setCancelOut\(null\);\s*setMissed\(after\.missed\);/);
+    expect(page).toMatch(/\.finally\(\(\) => \{\s*setCancelOut\(null\);/);
     expect(page.match(/cancelOut=\{cancelOut === (\w+)\.id\}/g)).toHaveLength(4);
     expect(countingOn).toContain('cancelOut={cancelOut}');
   });
