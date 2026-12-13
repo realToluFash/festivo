@@ -3877,7 +3877,7 @@ function InvitationSaid({
           </p>
         )}
         {countdown}
-        {!counting && message.sending && <SendingReceipt message={message} onWho={onWho} />}
+        {!counting && message.sending && <SendingReceipt message={message} />}
         <NotCancelledLine missed={missed} />
         {!counting && !message.sending && (
           <div className="mg-receipt">
@@ -3937,8 +3937,8 @@ function NotCancelledLine({ missed }: { missed: Missed | null }) {
   );
 }
 
-/** A message the server is sending: Sending…, and who it has reached once it has deliveries to count; none before, as its ten seconds end (sc-131925). */
-function SendingReceipt({ message, onWho }: { message: GuestMessageDetails; onWho: () => void }) {
+/** A message the server is sending: Sending…, and how many it has reached once it has deliveries to count; none before, as its ten seconds end (sc-131925). Who it reached waits until it is sent, as the demo's sending state has it (sc-144027). */
+function SendingReceipt({ message }: { message: GuestMessageDetails }) {
   const { t } = useTranslation();
   const { reached, of } = reachedOf(message);
 
@@ -3959,10 +3959,6 @@ function SendingReceipt({ message, onWho }: { message: GuestMessageDetails; onWh
         {t('eventMessages.sending')} ·{' '}
         {t('eventMessages.reachedSoFar', { count: reached, total: of })}
       </p>
-      <button type="button" className="desk-text mg-who" onClick={onWho}>
-        {t('eventMessages.whoItReached')}
-        <Glyph name="chevron" size={15} weight={2.4} />
-      </button>
     </div>
   );
 }
@@ -4033,7 +4029,7 @@ function Said({
             })}
           </p>
         )}
-        {message.sending && <SendingReceipt message={message} onWho={onWho} />}
+        {message.sending && <SendingReceipt message={message} />}
         <NotCancelledLine key="notCancelled" missed={missed} />
         {!message.sending && (
           <div className="mg-receipt">

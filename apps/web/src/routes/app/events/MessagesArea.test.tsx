@@ -2523,6 +2523,7 @@ describe('says a message is queued only once Soirely sends it (sc-144027)', () =
     fireEvent.click(open);
     await waitFor(() => expect(document.querySelector('.mg-sending')?.textContent).toBe(stream));
     expect(queuedLine()?.textContent).toBe(QUEUED_1);
+    expect(screen.queryByRole('button', { name: /Who it reached/ })).toBeNull();
     await new Promise((resolve) => setTimeout(resolve, 200));
     expect(heard.filter((words) => QUEUED.test(words) || /so far/u.test(words))).toEqual([]);
   });
