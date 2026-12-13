@@ -476,14 +476,7 @@ export function NextScreen({
       <Strip freshness={floor.freshness} />
       {moved != null && <Moved line={moved} testID="next.moved" />}
       <Offline line={answering.offline} testID="next.answerOffline" />
-      {refused != null && (
-        <View accessibilityRole="alert" style={styles.notice} testID="next.refused">
-          <Glyph name="wifiOff" ink={tokens.colorInk} />
-          <Text size={15} weight="semibold" style={styles.grow}>
-            {refused}
-          </Text>
-        </View>
-      )}
+      <Offline line={refused} testID="next.refused" />
       <NotSent refusals={floor.notSent} read={read} onDismiss={floor.dismissNotSent} />
       {!docked && (
         <UndoLine

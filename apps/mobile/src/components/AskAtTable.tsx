@@ -48,9 +48,11 @@ export function useAnswer(
   const [refused, setRefused] = useState<string | null>(null);
   const [offline, setOffline] = useState<string | null>(null);
   const announce = useAnnounce();
+  const connected = typeof tapNow('answer', freshness) !== 'object';
+  if (connected && offline != null) setOffline(null);
   const answer = (press: AnswerPress) => {
     setRefused(null);
-    if (typeof tapNow('answer', freshness) === 'object') {
+    if (!connected) {
       setOffline(t(NEEDS_CONNECTION_KEYS.answer ?? ''));
       return;
     }
@@ -215,7 +217,7 @@ export function AskOpen({
   );
 }
 
-/** An answer tapped with no connection, drawn under the connection line as the demo's askOffline. */
+/** A tap refused for want of a connection, drawn under the connection line as the demo's askOffline. */
 export function Offline({ line, testID }: { line: string | null; testID?: string }) {
   if (line == null) return null;
 
