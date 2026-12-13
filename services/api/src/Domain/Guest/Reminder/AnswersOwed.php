@@ -106,7 +106,7 @@ final readonly class AnswersOwed implements AnswersOwedInterface
         return $by;
     }
 
-    /** @return list<string> each day a course that asks closes, in the event's zone; a course closing only at the event's start has no date of its own */
+    /** @return array<string, string> by course id, the day each course that asks closes, in the event's zone; a course closing only at the event's start has no date of its own */
     public function picksClose(Event $event): array
     {
         $zone = new DateTimeZone($event->getTimeZone());
@@ -114,11 +114,11 @@ final readonly class AnswersOwed implements AnswersOwedInterface
 
         foreach ($this->guestMenu->menu($event) as $course) {
             if (PicksCloseSource::Start->value !== $course['picksClose']['source']) {
-                $days[] = new DateTimeImmutable($course['picksClose']['at'])->setTimezone($zone)->format('Y-m-d');
+                $days[$course['id']] = new DateTimeImmutable($course['picksClose']['at'])->setTimezone($zone)->format('Y-m-d');
             }
         }
 
-        return Vec\sort(Vec\unique($days));
+        return $days;
     }
 
     /**

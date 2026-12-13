@@ -28,6 +28,7 @@ use DateTimeZone;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Psl\Dict;
+use Psl\Iter;
 use Psl\Json;
 use Psl\Str;
 use Psl\Type;
@@ -82,7 +83,7 @@ final readonly class CreditsWarningChecker
 
         foreach ($this->sends($organisationId, $now) as $send) {
             $taken += $send['credits'];
-            $key = self::key($send['event']->getId()->toRfc4122(), $send['row'], $send['send']);
+            $key = self::matching($standing, $send['event']->getId()->toRfc4122(), $send['row'], $send['rules']);
             $short = $send['credits'] > 0 && $free < $taken;
             $warning = $standing[$key] ?? null;
 
@@ -94,7 +95,7 @@ final readonly class CreditsWarningChecker
 
             if (null === $warning) {
                 if ($short && $send['at'] <= $until) {
-                    $this->raise($send['event'], $send['row'], $send['send'], $send['at'], $send['credits'], $now);
+                    $this->raise($send['event'], $send['row'], $send['rules'][0], $send['at'], $send['credits'], $now);
                 }
 
                 continue;
@@ -122,7 +123,7 @@ final readonly class CreditsWarningChecker
         }
     }
 
-    /** @return list<array{event: Event, row: string, send: string, at: DateTimeImmutable, credits: int}> in the order they go */
+    /** @return list<array{event: Event, row: string, rules: non-empty-list<string>, at: DateTimeImmutable, credits: int}> in the order they go */
     private function sends(Uuid $organisationId, DateTimeImmutable $now): array
     {
         $ids = Type\vec(Type\string())->coerce($this->connection->fetchFirstColumn(
@@ -149,7 +150,13 @@ final readonly class CreditsWarningChecker
                     continue;
                 }
 
-                $sends[] = ['event' => $event, 'row' => $send['row'], 'send' => $send['rule'], 'at' => $at, 'credits' => $send['credits']];
+                $rules = $send['rules'];
+
+                if ([] === $rules) {
+                    continue;
+                }
+
+                $sends[] = ['event' => $event, 'row' => $send['row'], 'rules' => $rules, 'at' => $at, 'credits' => $send['credits']];
             }
         }
 
@@ -352,6 +359,21 @@ final readonly class CreditsWarningChecker
         }
 
         $this->realtimePublisher->publish(RealtimeTopic::EventMessages, $warning['event_id'], []);
+    }
+
+    /**
+     * A day planned by several rules is one send, so its warning is the one standing under any of them, still standing before cleared; with none, its first rule's (sc-163882).
+     *
+     * @param array<string, array{cleared_at: ?string, ...}> $standing
+     * @param non-empty-list<string> $rules
+     */
+    private static function matching(array $standing, string $eventId, string $message, array $rules): string
+    {
+        $keys = Vec\map($rules, static fn (string $rule): string => self::key($eventId, $message, $rule));
+
+        return Iter\search($keys, static fn (string $key): bool => isset($standing[$key]) && null === $standing[$key]['cleared_at'])
+            ?? Iter\search($keys, static fn (string $key): bool => isset($standing[$key]))
+            ?? $keys[0];
     }
 
     private static function key(string $eventId, string $message, string $send): string

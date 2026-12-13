@@ -78,7 +78,7 @@ final readonly class AnswerReminders implements EventDatesMovedInterface
 
             foreach ($this->askDays($event) as $day) {
                 if (AnswerReminderDates::isAhead($event, $day, $now)) {
-                    $planned[] = ['day' => $day, 'dues' => [AnswerDue::AskAgain], 'rule' => 'ask-again'];
+                    $planned[] = ['day' => $day, 'dues' => [AnswerDue::AskAgain], 'rules' => ['ask-again']];
                 }
             }
 
@@ -171,7 +171,7 @@ final readonly class AnswerReminders implements EventDatesMovedInterface
     /**
      * Each send still to go while the switch is on, and what it would ask each guest as things stand, after one a day and four an event.
      *
-     * @return list<array{day: string, rule: string, owed: array<string, list<AnswerDue>>}>
+     * @return list<array{day: string, rules: list<string>, owed: array<string, list<AnswerDue>>}>
      */
     public function ahead(Event $event): array
     {
@@ -198,7 +198,7 @@ final readonly class AnswerReminders implements EventDatesMovedInterface
                 $asked[$guest] = $today;
             }
 
-            $sends[] = ['day' => $planned['day'], 'rule' => $planned['rule'], 'owed' => $asked];
+            $sends[] = ['day' => $planned['day'], 'rules' => $planned['rules'], 'owed' => $asked];
         }
 
         return $sends;

@@ -22,7 +22,7 @@ final class Version20261214000000 extends AbstractMigration
                 organisation_id  UUID NOT NULL,
                 event_id         UUID NOT NULL,
                 message          VARCHAR(20) NOT NULL,
-                send             VARCHAR(40) NOT NULL,
+                send             VARCHAR(60) NOT NULL,
                 sends_at         TIMESTAMP(0) WITHOUT TIME ZONE NOT NULL,
                 credits          INT NOT NULL,
                 raised_at        TIMESTAMP(0) WITHOUT TIME ZONE NOT NULL,

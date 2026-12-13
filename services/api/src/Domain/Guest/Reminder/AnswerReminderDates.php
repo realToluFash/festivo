@@ -21,9 +21,9 @@ final readonly class AnswerReminderDates
     public const int NOT_SURE_DAYS_BEFORE_START = 14;
 
     /**
-     * @param list<string> $picksClose each day a course's picks close, in the event's zone
+     * @param array<string, string> $picksClose by course id, the day its picks close, in the event's zone
      *
-     * @return list<array{day: string, dues: list<AnswerDue>, rule: string}> by day, each named by the first rule that plans it, which a moved date keeps and other days coming or going leave alone
+     * @return list<array{day: string, dues: list<AnswerDue>, rules: list<string>}> by day, with every rule that plans it, each named for what a moved date keeps: the course, not its date
      */
     public static function ahead(Event $event, array $picksClose, DateTimeImmutable $now): array
     {
@@ -41,9 +41,9 @@ final readonly class AnswerReminderDates
             $planned[] = [self::askDay($event), AnswerDue::NotSure, 'start-' . self::NOT_SURE_DAYS_BEFORE_START];
         }
 
-        foreach (Vec\unique($picksClose) as $close) {
+        foreach ($picksClose as $course => $close) {
             foreach ([7, 1] as $before) {
-                $planned[] = [self::shifted($close, -$before), AnswerDue::Meals, 'picks-close-' . $close . '-' . $before];
+                $planned[] = [self::shifted($close, -$before), AnswerDue::Meals, 'picks-close-' . $course . '-' . $before];
             }
         }
 
@@ -54,14 +54,14 @@ final readonly class AnswerReminderDates
 
         return Vec\map(
             Vec\sort(Vec\keys($byDay)),
-            static fn (string $day): array => ['day' => $day, 'dues' => AnswerDue::ordered(Vec\map($byDay[$day], static fn (array $one): AnswerDue => $one[1])), 'rule' => $byDay[$day][0][2]],
+            static fn (string $day): array => ['day' => $day, 'dues' => AnswerDue::ordered(Vec\map($byDay[$day], static fn (array $one): AnswerDue => $one[1])), 'rules' => Vec\unique(Vec\map($byDay[$day], static fn (array $one): string => $one[2]))],
         );
     }
 
     /**
      * Only with no reply-by date, no picks close, and the Not sure yet ask's day passed: never from what guests have answered (pm, 28 Nov).
      *
-     * @param list<string> $picksClose
+     * @param array<string, string> $picksClose
      */
     public static function unavailable(Event $event, array $picksClose, DateTimeImmutable $now): bool
     {

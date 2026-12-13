@@ -222,6 +222,53 @@ final class CreditsWarningTest extends ApiTestCase
     }
 
     #[Test]
+    public function aMovedChooseByKeepsItsSendsWarningAndIsNotWarnedAgain(): void
+    {
+        self::mockTime(new DateTimeImmutable('2026-12-02T09:00:00Z'));
+        $event = $this->live('2026-12-01');
+        $course = $this->choosing($event, '2026-12-13');
+        [$guest] = $this->guests($event, 1);
+        $this->coming($guest);
+        $this->setCredits(0);
+        $this->checkAt('2026-12-04T11:00:00Z');
+        $warnings = $this->warnings($event);
+        self::assertSame(['2026-12-06T10:00:00+00:00'], Vec\map($warnings, static fn (array $warning): mixed => $warning['sendsAt']));
+        $id = $warnings[0]['id'];
+
+        $this->chooseBy($event, $course, '2026-12-14');
+        $this->checkAt('2026-12-04T11:05:00Z');
+
+        $warnings = $this->warnings($event);
+        self::assertSame([$id], Vec\map($warnings, static fn (array $warning): mixed => $warning['id']));
+        self::assertSame('2026-12-07T10:00:00+00:00', $warnings[0]['sendsAt']);
+        self::assertSame([], $this->emails(), 'the same send is not warned about twice');
+        self::assertSame(1, $this->bellItems());
+    }
+
+    #[Test]
+    public function aReplyByMovedOntoAWarnedChooseBySendKeepsItsWarning(): void
+    {
+        self::mockTime(new DateTimeImmutable('2026-12-02T09:00:00Z'));
+        $event = $this->live('2026-12-01');
+        $this->choosing($event, '2026-12-13');
+        [$guest] = $this->guests($event, 1);
+        $this->coming($guest);
+        $this->setCredits(0);
+        $this->checkAt('2026-12-04T11:00:00Z');
+        $id = $this->warnings($event)[0]['id'] ?? self::fail('not warned');
+
+        self::connection()->executeStatement('UPDATE events SET reply_by = :replyBy WHERE id = :id', ['replyBy' => '2026-12-13', 'id' => $event]);
+        self::em()->clear();
+        $this->checkAt('2026-12-04T11:05:00Z');
+
+        $warnings = $this->warnings($event);
+        self::assertSame([$id], Vec\map($warnings, static fn (array $warning): mixed => $warning['id']), 'the 6 Dec send is the same send, now planned by Reply by too');
+        self::assertSame('2026-12-06T10:00:00+00:00', $warnings[0]['sendsAt']);
+        self::assertSame([], $this->emails());
+        self::assertSame(1, $this->bellItems());
+    }
+
+    #[Test]
     public function aSendScheduledWithin48HoursIsCheckedWhenItIsScheduled(): void
     {
         self::mockTime(new DateTimeImmutable('2026-12-04T09:00:00Z'));
@@ -467,6 +514,31 @@ final class CreditsWarningTest extends ApiTestCase
         self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
         $this->as('PUT', $path . '/before-you-come/texts', ['on' => true]);
         self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+    }
+
+    /** @return string the id of a course whose guests choose, its picks closing on the day given */
+    private function choosing(string $eventId, string $chooseBy): string
+    {
+        $course = $this->as('POST', '/api/events/' . $eventId . '/menu/courses', ['name' => 'Starter', 'servedAt' => null]);
+        self::assertSame(201, $this->statusCode(), Json\encode($course));
+        $id = Type\string()->coerce($course['courseId'] ?? null);
+
+        foreach (['Pepper soup', 'Asun'] as $name) {
+            $this->as('POST', '/api/events/' . $eventId . '/menu/courses/' . $id . '/dishes', ['name' => $name, 'containsNone' => true, 'onlyForEvent' => true]);
+            self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
+        }
+
+        $this->chooseBy($eventId, $id, $chooseBy);
+
+        return $id;
+    }
+
+    private function chooseBy(string $eventId, string $courseId, string $day): void
+    {
+        $dish = Type\string()->coerce(self::connection()->fetchOne('SELECT id FROM menu_dishes WHERE course_id = ? ORDER BY position LIMIT 1', [$courseId]));
+        $this->as('PUT', '/api/events/' . $eventId . '/menu/courses/' . $courseId, ['name' => 'Starter', 'answer' => 'choose', 'skippable' => false, 'default' => ['dish' => $dish, 'chooseBy' => $day]]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        self::em()->clear();
     }
 
     private function coming(string $guestId): void

@@ -115,17 +115,17 @@ final readonly class AutomaticCredits implements InvitationRemindersInterface
     /**
      * Each scheduled send still to go, with what its texts and WhatsApp messages would take, each counted as `reminders()` and `beforeYouCome()` count them (sc-163882). A send that goes at once is not among them.
      *
-     * @return list<array{row: string, rule: string, day: string, credits: int}>
+     * @return list<array{row: string, rules: list<string>, day: string, credits: int}>
      */
     public function sends(Event $event): array
     {
         $sends = Vec\map(
             $this->remindersBySend($event, $this->beforeYouComeTexts($event)),
-            static fn (array $send): array => ['row' => AnswerReminders::REMINDERS, 'rule' => $send['rule'], 'day' => $send['day'], 'credits' => $send['credits']],
+            static fn (array $send): array => ['row' => AnswerReminders::REMINDERS, 'rules' => $send['rules'], 'day' => $send['day'], 'credits' => $send['credits']],
         );
 
         if ($this->beforeYouComeTexts($event)) {
-            $sends[] = ['row' => BeforeYouComes::ROW, 'rule' => 'day', 'day' => BeforeYouComes::day($event), 'credits' => $this->beforeYouComeCredits($event, false)];
+            $sends[] = ['row' => BeforeYouComes::ROW, 'rules' => ['day'], 'day' => BeforeYouComes::day($event), 'credits' => $this->beforeYouComeCredits($event, false)];
         }
 
         return $sends;
@@ -136,7 +136,7 @@ final readonly class AutomaticCredits implements InvitationRemindersInterface
         return Iter\reduce($this->remindersBySend($event, $beforeYouComeTexts), static fn (int $sum, array $send): int => $sum + $send['credits'], 0);
     }
 
-    /** @return list<array{day: string, rule: string, credits: int}> */
+    /** @return list<array{day: string, rules: list<string>, credits: int}> */
     private function remindersBySend(Event $event, bool $beforeYouComeTexts): array
     {
         $sends = $this->answerReminders->ahead($event);
@@ -174,7 +174,7 @@ final readonly class AutomaticCredits implements InvitationRemindersInterface
                 $messages[] = $this->reminderText($event, $guest, $owed, $number);
             }
 
-            $bySend[] = ['day' => $send['day'], 'rule' => $send['rule'], 'credits' => $this->textsEstimate->credits($messages)];
+            $bySend[] = ['day' => $send['day'], 'rules' => $send['rules'], 'credits' => $this->textsEstimate->credits($messages)];
         }
 
         return $bySend;

@@ -35,7 +35,7 @@ class CreditsWarning
     private string $message;
 
     /** Which of the message's sends, kept when the send moves to another time. */
-    #[ORM\Column(type: Types::STRING, length: 40)]
+    #[ORM\Column(type: Types::STRING, length: 60)]
     private string $send;
 
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE)]
