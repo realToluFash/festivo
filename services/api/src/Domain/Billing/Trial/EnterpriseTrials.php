@@ -110,7 +110,7 @@ final readonly class EnterpriseTrials
             $refusal = $this->refusalToStart($subscription);
 
             if (null !== $refusal) {
-                throw new ApiException(ErrorCode::Conflict, $refusal, members: ['trial' => Str\after($refusal, 'billing.trial_') ?? $refusal]);
+                throw new ApiException(ErrorCode::Conflict, $refusal, members: ['trial' => Str\after($refusal, 'trial_') ?? $refusal]);
             }
 
             $terms = $this->terms();
@@ -146,7 +146,7 @@ final readonly class EnterpriseTrials
             $refusal = $this->refusalToExtend($subscription, $trial);
 
             if (null !== $refusal || null === $trial) {
-                throw new ApiException(ErrorCode::Conflict, $refusal ?? 'billing.trial_none', members: ['trial' => Str\after($refusal ?? 'billing.trial_none', 'billing.trial_') ?? 'none']);
+                throw new ApiException(ErrorCode::Conflict, $refusal ?? 'billing.trial_none', members: ['trial' => Str\after($refusal ?? 'billing.trial_none', 'trial_') ?? 'none']);
             }
 
             $was = $trial->getEndsAt();
