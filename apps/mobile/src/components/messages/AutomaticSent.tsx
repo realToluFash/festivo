@@ -45,6 +45,10 @@ const RECEIPT_MARK: Record<ReceiptGroup, MarkKey> = {
   reached: 'delivered',
 };
 
+/** Before you come's demo draws too late as the grey ring with a bar; Reminders to answer keeps the red dash. */
+const groupMark = (group: ReceiptGroup, before: boolean): MarkKey =>
+  before && group === 'notSent' ? 'none' : RECEIPT_MARK[group];
+
 const CHANNEL_KEY = { email: 'email', sms: 'sms', whatsapp: 'whatsApp' } as const;
 
 /** 09:00, when a text waiting out the guest's night goes. */
@@ -164,7 +168,7 @@ function Receipt({
       <ReachBar
         parts={legendOrder(groups).map(({ group, guests }) => ({
           key: group,
-          mark: RECEIPT_MARK[group],
+          mark: groupMark(group, before),
           count: guests.length,
         }))}
         of={of}
@@ -178,7 +182,7 @@ function Receipt({
             accessible
             accessibilityLabel={`${count.format(guests.length)} ${t(`eventMessages.receipt.${RECEIPT_GROUP_KEY[group]}`)}`}
           >
-            <ReachMark group={group} side={14} />
+            <ReachMark group={group} mark={groupMark(group, before)} side={14} />
             <Text size={13.5} weight="semibold" accessible={false} style={styles.figures}>
               {count.format(guests.length)}
             </Text>
@@ -239,7 +243,7 @@ function SentTo({
     >
       <Avatar initials={letters} side={40} tone={4} />
       <View style={styles.grow}>
-        <Text size={16} weight="semibold" accessible={false}>
+        <Text size={16} weight="semibold" accessible={false} wholeLines={1.3}>
           {name}
         </Text>
         <View style={styles.lines}>
@@ -249,7 +253,11 @@ function SentTo({
             return (
               <View key={delivery.channel} style={styles.line}>
                 <View style={styles.markAt}>
-                  <ReachMark group={receiptGroupOf(delivery)} mark={markOf(delivery)} side={15} />
+                  <ReachMark
+                    group={receiptGroupOf(delivery)}
+                    mark={markOf(delivery, before)}
+                    side={15}
+                  />
                 </View>
                 <View style={styles.words}>
                   <Text
@@ -327,11 +335,11 @@ function ReachMark({ group, mark, side }: { group: ReceiptGroup; mark?: MarkKey;
 }
 
 /** A text waiting for the morning is still going; a failed one is the bounced cross, a stopped one the optout slash, as the demo draws them. */
-function markOf(delivery: GuestMessageDelivery): MarkKey {
+function markOf(delivery: GuestMessageDelivery, before: boolean): MarkKey {
   if (smsFailed(delivery)) return 'bounced';
 
   return delivery.state === 'not_sent'
-    ? RECEIPT_MARK[receiptGroupOf(delivery)]
+    ? groupMark(receiptGroupOf(delivery), before)
     : MARKS[delivery.state];
 }
 
@@ -399,7 +407,7 @@ function BeforeInset({ deliveries }: { deliveries: readonly GuestMessageDelivery
       testID={`messages.autoSent.${held ? 'held' : 'tooLate'}`}
     >
       <View style={styles.insetTop}>
-        <ReachMark group={held ? 'held' : 'notSent'} side={15} />
+        <ReachMark group={held ? 'held' : 'notSent'} mark="none" side={15} />
         <Text size={15} weight="bold" accessible={false}>
           {word}
         </Text>
