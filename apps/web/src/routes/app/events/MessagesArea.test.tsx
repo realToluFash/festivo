@@ -6655,6 +6655,26 @@ describe('Who it reached, per person (sc-3966)', () => {
     );
   });
 
+  it('keeps Undo on a row marked as told by somebody else while Try SMS was open on it', async () => {
+    let marked: Record<string, unknown> = {};
+    await openWho({
+      'GET /api/events/ev_1/messages/m_1': () =>
+        json({ message: { ...sentWith(marked), textable: ['g_olu'] } }),
+      'POST /api/events/ev_1/messages/m_1/try-sms/g_olu/check': () => json(trySmsCheck()),
+    });
+    const olu = () => screen.getByText('Olu Bello').closest('li') as HTMLElement;
+    fireEvent.click(within(olu()).getByRole('button', { name: 'Try SMS instead' }));
+    await within(olu()).findByRole('button', { name: 'Send by SMS' });
+
+    marked = { g_olu: { by: 'Folake Adeyemi', at: '2026-10-26T16:00:00+00:00' } };
+    act(() => hub.heard.get(realtimeTopic('EventMessages', 'ev_1'))?.({ type: 'told' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: /^Marked as told/ }));
+
+    await waitFor(() => expect(within(olu()).getByRole('button', { name: 'Undo' })).toBeTruthy());
+    expect(within(olu()).queryByRole('button', { name: 'Send by SMS' })).toBeNull();
+  });
+
   it('says a text waits for the morning, or for credits with its way past, and Cancel sends nothing', async () => {
     const sent = await openWho({
       'GET /api/events/ev_1/messages/m_1': () =>

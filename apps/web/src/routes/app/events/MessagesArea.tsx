@@ -4855,6 +4855,7 @@ function ReachedPane({
                     desk.manage && notReached && offered?.guestId === first.guestId
                       ? offered
                       : null;
+                  const tryingHere = desk.manage && notReached && trying === first.guestId;
 
                   return (
                     <li key={first.guestId} className="mg-person">
@@ -4943,7 +4944,7 @@ function ReachedPane({
                             })}
                           </p>
                         )}
-                        {desk.manage && trying === first.guestId && notReached && (
+                        {tryingHere && (
                           <TrySmsCard
                             event={desk.event}
                             messageId={id}
@@ -4967,7 +4968,7 @@ function ReachedPane({
                         )}
                         {(desk.manage || fixes.length > 0) &&
                           group !== 'reached' &&
-                          trying !== first.guestId &&
+                          !tryingHere &&
                           fixingHere == null &&
                           offeredHere == null && (
                             <div className="mg-acts">
