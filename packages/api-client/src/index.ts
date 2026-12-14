@@ -23,6 +23,7 @@ export * from './seatingPresence.ts';
 export * from './planPresence.ts';
 export * from './presenceController.ts';
 export * from './guests.ts';
+export * from './conversations.ts';
 export * from './guestMessages.ts';
 export * from './vendors.ts';
 export * from './againstPlan.ts';

@@ -153,6 +153,13 @@ import { type OrganisationExportPage, asOrganisationExportPage } from './organis
 import { type TheirDataPage, type TheirStart, asTheirDataPage } from './theirData.ts';
 import { downloadName } from './fileName.ts';
 import type {
+  AnswerCheck,
+  AnswerSent,
+  Conversation,
+  ConversationCounts,
+  ConversationList,
+} from './conversations.ts';
+import type {
   AudienceBook,
   AudienceMatch,
   GuestCondition,
@@ -6093,6 +6100,97 @@ export class ApiClient {
       token: typeof body.token === 'string' ? body.token : '',
       expiresAt: typeof body.expiresAt === 'string' ? body.expiresAt : '',
     };
+  }
+
+  conversations(
+    eventId: string,
+    { signal }: { signal?: AbortSignal | undefined } = {},
+  ): Promise<ConversationList> {
+    return this.get<ConversationList>(
+      this.conversationsPath(eventId),
+      signal == null ? undefined : { signal },
+    );
+  }
+
+  /** The Messages count: guests waiting, and senders not matched beside it. */
+  conversationCounts(
+    eventId: string,
+    { signal }: { signal?: AbortSignal | undefined } = {},
+  ): Promise<ConversationCounts> {
+    return this.get<ConversationCounts>(
+      `${this.conversationsPath(eventId)}/counts`,
+      signal == null ? undefined : { signal },
+    );
+  }
+
+  /** A guest's (`guest:{id}`) or a sender not matched's (`sender:{id}`) conversation. */
+  conversation(
+    eventId: string,
+    key: string,
+    { signal }: { signal?: AbortSignal | undefined } = {},
+  ): Promise<Conversation> {
+    return this.get<Conversation>(
+      `${this.conversationsPath(eventId)}/${encodeURIComponent(key)}`,
+      signal == null ? undefined : { signal },
+    );
+  }
+
+  /** Mark as done, and with `false` Mark as waiting; 403 without messages.manage. */
+  async markConversationDone(eventId: string, key: string, done = true): Promise<void> {
+    const path = `${this.conversationsPath(eventId)}/${encodeURIComponent(key)}/done`;
+
+    await (done ? this.put<unknown>(path) : this.delete<unknown>(path));
+  }
+
+  /** Choose the guest on a sender not matched: This is {guest}. */
+  async chooseConversationGuest(eventId: string, senderId: string, guestId: string): Promise<void> {
+    await this.put<unknown>(
+      `${this.conversationsPath(eventId)}/sender:${encodeURIComponent(senderId)}/guest`,
+      { guestId },
+    );
+  }
+
+  /** Change guest: the sender's messages on `fromGuestId`, and their later ones, go to `toGuestId`. */
+  async changeConversationGuest(
+    eventId: string,
+    fromGuestId: string,
+    senderId: string,
+    toGuestId: string,
+  ): Promise<void> {
+    await this.put<unknown>(
+      `${this.conversationsPath(eventId)}/guest:${encodeURIComponent(fromGuestId)}/senders/${encodeURIComponent(senderId)}`,
+      { guestId: toGuestId },
+    );
+  }
+
+  /** The answer's notice check, on `channels` the host chose after a refusal, else on the conversation's own; 409 on an event that can't send. */
+  answerCheck(
+    eventId: string,
+    guestId: string,
+    channels: GuestMessageChannel[] | null = null,
+  ): Promise<AnswerCheck> {
+    return this.post<AnswerCheck>(
+      `${this.conversationsPath(eventId)}/guest:${encodeURIComponent(guestId)}/answer/check`,
+      channels == null ? {} : { channels },
+    );
+  }
+
+  /** Reply: on the guest's page at once, with Soirely's notice; the same `key` again sends nothing twice. */
+  answerGuest(
+    eventId: string,
+    guestId: string,
+    input: { message: string; channels?: GuestMessageChannel[]; rates?: string | null },
+    key: string,
+  ): Promise<AnswerSent> {
+    return this.post<AnswerSent>(
+      `${this.conversationsPath(eventId)}/guest:${encodeURIComponent(guestId)}/answer`,
+      input,
+      { headers: { 'Idempotency-Key': key } },
+    );
+  }
+
+  private conversationsPath(eventId: string): string {
+    return `/api/events/${encodeURIComponent(eventId)}/conversations`;
   }
 
   private messagesPath(eventId: string): string {
