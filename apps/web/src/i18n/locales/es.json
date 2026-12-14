@@ -660,6 +660,7 @@
     "noAccountNeeded": "No necesita una cuenta para responder.",
     "doorTitle": "Muéstrelo en la entrada",
     "doorLine": "Con este código pueden entrar usted y quien le acompañe. También sirve una captura de pantalla.",
+    "doorLineHousehold": "Con este código entra su hogar. También sirve una captura de pantalla.",
     "doorLineAlone": "También sirve una captura de pantalla.",
     "doorCode": "Su código para la entrada. No contiene ningún nombre.",
     "calendarTitle": "Añadir a su calendario",
