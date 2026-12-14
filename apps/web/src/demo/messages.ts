@@ -1507,17 +1507,17 @@ export const REASONS_UNREACHED: readonly Unreached[] = [
   person('mei', 'Mei Lin Chen', 'none', NOTHING, ['addEmail', 'addPhone', 'toldInPerson']),
 ];
 
-/** sc-156159: a text the stop cancelled while it waited. The stop overwrites what it waited for (credits, the morning, a retry), so every one reads the same, with no line under it (14 Dec, dev3's #172867). */
-const caughtText: Line = {
+/** sc-156159: a message the stop cancelled while it waited. The stop overwrites what it waited for (credits, the morning, a retry), so every one reads the same on its own channel, with no line under it (14 Dec, dev3's #172867 and #172923). */
+const caught = (channel: string): Line => ({
   mark: 'notsent',
-  word: `${MW.sms} · ${HW.caughtGroup}`,
-};
+  word: `${channel} · ${HW.caughtGroup}`,
+});
 
-/** Ngozi's text waited for credits and Liam's for his morning: the page cannot tell them apart. */
+/** Ngozi's text waited for credits and Liam's WhatsApp for his morning: the page cannot tell them apart. */
 export const STOPPED_UNREACHED: readonly Unreached[] = [
   ...PARKING_UNREACHED,
-  person('ngozi', 'Ngozi Umeh', 'stopped', [caughtText, NO_EMAIL], ['toldInPerson']),
-  person('liam', 'Liam Walsh', 'stopped', [caughtText, NO_EMAIL], ['toldInPerson']),
+  person('ngozi', 'Ngozi Umeh', 'stopped', [caught(MW.sms), NO_EMAIL], ['toldInPerson']),
+  person('liam', 'Liam Walsh', 'stopped', [caught(MW.whatsApp), NO_EMAIL], ['toldInPerson']),
 ];
 
 const REASONS_REACHED: readonly Unreached[] = [

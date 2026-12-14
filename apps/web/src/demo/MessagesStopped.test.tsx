@@ -104,13 +104,14 @@ describe('Messages while Soirely has stopped the organisation’s messages (sc-1
   });
 
   it(
-    'counts the texts it cancelled as not reached, in their own group, each read the same whatever it waited for',
+    'counts the messages it cancelled as not reached, in their own group, each read the same on its channel whatever it waited for',
     SLOW,
     async () => {
       await messages('stoppedCaught');
 
       expect(await screen.findByText(/Reached 129 of 142/u, {}, WAIT)).toBeDefined();
-      expect(screen.getAllByText('SMS · Not sent: messages stopped')).toHaveLength(2);
+      expect(screen.getByText('SMS · Not sent: messages stopped')).toBeDefined();
+      expect(screen.getByText('WhatsApp · Not sent: messages stopped')).toBeDefined();
       expect(screen.queryByText(/waited until/u)).toBeNull();
     },
   );

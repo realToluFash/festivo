@@ -191,24 +191,32 @@ export const NIGHT_TEXT: NotReached = {
   fixes: [W.toldInPerson],
 };
 
-const caughtText = (key: PersonKey, initials: string, name: string): NotReached => ({
+const caughtText = (
+  key: PersonKey,
+  initials: string,
+  name: string,
+  channel: 'sms' | 'wa',
+): NotReached => ({
   key,
   initials,
   name,
   lines: [
-    { mark: 'notsent', word: say.where(CHANNEL_WORD.sms, STW.group) },
+    { mark: 'notsent', word: say.where(CHANNEL_WORD[channel], STW.group) },
     { mark: 'none', word: CHANNEL_WORD.email, reason: W.noEmail },
     PAGE_LINE,
   ],
   fixes: [W.toldInPerson],
 });
 
-/** `messagesStoppedCaught`: Hana's text waited for credits and Mateo's for his morning when the stop ran. The stop overwrites what a text waited for, so both read the same, with no line under (14 Dec, dev3's #172867). */
+/** `messagesStoppedCaught`: Hana's text waited for credits and Mateo's WhatsApp for his morning when the stop ran. The stop overwrites what a message waited for, so both read the same on their channel, with no line under (14 Dec, dev3's #172867 and #172923). */
 export const STOP_CAUGHT_GROUP: ReachGroup = {
   key: 'stopped',
   mark: 'notsent',
   word: STW.group,
-  people: [caughtText('hana', 'HS', 'Hana Sato'), caughtText('mateo', 'MG', 'Mateo García')],
+  people: [
+    caughtText('hana', 'HS', 'Hana Sato', 'sms'),
+    caughtText('mateo', 'MG', 'Mateo García', 'wa'),
+  ],
 };
 
 export function reasonPerson(key: PersonKey): NotReached | null {
