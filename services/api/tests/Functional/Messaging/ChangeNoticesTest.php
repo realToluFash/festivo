@@ -27,6 +27,7 @@ use Doctrine\DBAL\Connection;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\Json;
+use Psl\Math;
 use Psl\SecureRandom;
 use Psl\Type;
 use Psl\Vec;
@@ -147,6 +148,32 @@ final class ChangeNoticesTest extends ApiTestCase
 
         self::assertSame('Called off: Amara’s wedding', self::to($this->emails(), 'ada@example.test')->subject);
         self::assertStringContainsString("Amara's wedding has been called off. It won't go ahead.", $this->textTo('+447700900123'));
+    }
+
+    #[Test]
+    public function aCallOffTheBalanceCoversInPartTextsWhomItCoversAndTheRestOnceCreditsArriveEvenAtNight(): void
+    {
+        self::mockTime(new DateTimeImmutable('2026-11-21T23:30:00+00:00'));
+        $this->invited('Ada', 'ada@example.test', '+447700900123');
+        $this->invited('Bayo', 'bayo@example.test', '+447700900456');
+        $this->act('end');
+        $both = Type\shape(['used' => Type\int()], true)->coerce($this->check()['credits'] ?? null)['used'];
+        $this->setCredits(Math\div($both, 2));
+
+        $check = $this->check();
+        self::assertSame([1, 0], [$check['textsHeld'] ?? null, $check['textsWaiting'] ?? null], Json\encode($check));
+        $this->tell(null);
+        $this->work();
+
+        self::assertCount(2, $this->emails(), 'every email goes');
+        self::assertCount(1, [...$this->textsTo('+447700900123'), ...$this->textsTo('+447700900456')], 'the balance covers one text, and the other waits rather than going below 0');
+
+        $this->setCredits(100000);
+        self::mockTime(new DateTimeImmutable('2026-11-21T23:31:00+00:00'));
+        $this->work();
+
+        self::assertStringContainsString("Amara's wedding has been called off. It won't go ahead.", $this->textTo('+447700900123'));
+        self::assertStringContainsString("Amara's wedding has been called off. It won't go ahead.", $this->textTo('+447700900456'));
     }
 
     #[Test]
