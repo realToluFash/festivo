@@ -387,10 +387,9 @@ export function reminderParts(words: string): number {
   return smsParts(plain(words).replace(THEIR_LINK, 'x'.repeat(LINK_CHARS)));
 }
 
-/** One reminder to one guest: an SMS's own parts at its number's country's rate, or a WhatsApp message at its country's. */
+/** One reminder to one guest: an SMS's own parts at its number's country's rate. A guest invited by WhatsApp is reminded by email, so costs nothing (sc-5937, #165564). */
 export function reminderCredits(guest: Guest, owed: readonly Due[], about: ReminderAbout): number {
-  if (guest.phone == null) return 0;
-  if (guest.phone.by === 'whatsApp') return WHATSAPP_CREDITS[guest.phone.country];
+  if (guest.phone == null || guest.phone.by === 'whatsApp') return 0;
 
   return (
     reminderParts(reminderSms(owed, guest.greeting ?? '', about)) *

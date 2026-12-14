@@ -28,9 +28,13 @@ describe('Make live’s offer says what Reminders to answer will then take (sc-5
     expect(lineIn('makeLiveOffer')).toBe(LINE(292));
   });
 
-  it('counts WhatsApp reminders at each country’s rate and the US guest by text: 2 × (2 + 5) + 2 × 4', () => {
-    expect(offerRemindersOf('makeLiveOfferWhatsApp', eventIn('makeLiveOfferWhatsApp'))).toBe(22);
-    expect(lineIn('makeLiveOfferWhatsAppOnly')).toBe(LINE(16));
+  it('counts the US guest’s texts alone, as guests invited by WhatsApp are reminded by email: 2 × 4', () => {
+    expect(offerRemindersOf('makeLiveOfferWhatsApp', eventIn('makeLiveOfferWhatsApp'))).toBe(8);
+    expect(lineIn('makeLiveOfferWhatsApp')).toBe(LINE(8));
+    expect(
+      offerRemindersOf('makeLiveOfferWhatsAppOnly', eventIn('makeLiveOfferWhatsAppOnly')),
+    ).toBe(0);
+    expect(lineIn('makeLiveOfferWhatsAppOnly')).toBeNull();
   });
 
   it('stays under the wait lines when credits are short', () => {

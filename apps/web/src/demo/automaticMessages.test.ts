@@ -292,15 +292,15 @@ describe('Before you come (sc-4329)', () => {
 });
 
 describe('Reminders to answer’s own figure (sc-5937)', () => {
-  it('counts every send still to go to everyone who owes one now: Kemi’s two 2-part texts to Nigeria, Oliver’s two WhatsApp to the UK, Ana’s two texts to the US, Femi’s one Not sure yet ask', () => {
+  it('counts every text still to go to everyone who owes one now: Kemi’s two 2-part texts to Nigeria and Ana’s two texts to the US, and nothing for Oliver and Femi, invited by WhatsApp and reminded by email', () => {
     const text = asSent(reminderSms(['reply'], 'Kemi', cardAbout(live.plan)));
 
     expect(text.text).toBe(
       "Adaeze and Tobi: Kemi, can you come to Adaeze and Tobi's wedding on December 19, 2026? Please reply by December 11, 2026 at [their own link]",
     );
     expect(text.parts).toBe(2);
-    expect(remindersCredits(live.plan, cardAbout(live.plan))).toBe(2 * 124 + 2 * 5 + 2 * 4 + 2);
-    expect(rowOf(live, 'reminders').credits).toBe('About 268 credits');
+    expect(remindersCredits(live.plan, cardAbout(live.plan))).toBe(2 * 124 + 2 * 4);
+    expect(rowOf(live, 'reminders').credits).toBe('About 256 credits');
   });
 
   it('shows no figure switched off, with nothing paid to send, or while it cannot go', () => {
@@ -315,13 +315,13 @@ describe('Reminders to answer’s own figure (sc-5937)', () => {
     expect(rowOf(live, 'before').paid?.credits).toBe('About 56 credits');
   });
 
-  it('changes as a guest answers, and asks Not sure yet only once with no reply-by', () => {
+  it('changes as a guest answers, and has no figure with no reply-by when only Femi, reminded by email, is left to ask', () => {
     const [kemi, ...rest] = live.plan.guests;
     if (kemi == null) throw new Error('no Kemi');
     const coming = withGuests(live.plan, [{ ...kemi, answer: 'coming' }, ...rest]);
 
-    expect(remindersCredits(coming, cardAbout(coming))).toBe(268 - 2 * 124);
-    expect(rowOf(seed('noReplyBy'), 'reminders').credits).toBe('About 2 credits');
+    expect(remindersCredits(coming, cardAbout(coming))).toBe(256 - 2 * 124);
+    expect(rowOf(seed('noReplyBy'), 'reminders').credits).toBeNull();
   });
 
   it('counts an invitee texted in a country with no WhatsApp rate, at its SMS rate', () => {
