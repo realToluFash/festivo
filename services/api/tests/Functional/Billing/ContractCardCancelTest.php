@@ -5,7 +5,10 @@ declare(strict_types=1);
 namespace App\Tests\Functional\Billing;
 
 use App\Domain\Billing\Contract\Command\RunContractsCommand;
+use App\Domain\Billing\Model\ChangedBy;
+use App\Domain\Billing\Refund\Command\SettleRefundsCommand;
 use App\Domain\Billing\Refund\RefundSettlements;
+use App\Domain\Billing\SubscriptionChanger;
 use App\Domain\Billing\Trial\EnterpriseTrials;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
@@ -26,6 +29,7 @@ use App\Tests\ApiTestCase;
 use App\Tests\Traits\OffersEnterpriseTrials;
 use App\Tests\Traits\OnboardsAccounts;
 use DateTimeImmutable;
+use Doctrine\Persistence\ManagerRegistry;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\Iter;
@@ -70,6 +74,9 @@ final class ContractCardCancelTest extends ApiTestCase
     private array $asked = [];
 
     private int $adjustments = 0;
+
+    /** @var list<array<string, mixed>> the refunds Paddle holds when the settling run reads them */
+    private array $held = [];
 
     protected function setUp(): void
     {
@@ -269,6 +276,49 @@ final class ContractCardCancelTest extends ApiTestCase
     }
 
     #[Test]
+    public function aRefundWhoseAnswerWasLostAndPaddleRejectedIsEmailedToStaffOnceBySettlingRun(): void
+    {
+        $this->onCard(BillingInterval::Month);
+        $this->paid('jan', 24900, self::JANUARY);
+        $this->saveContract('2027-01-21');
+        $this->answers['POST /adjustments'] = [new MockResponse('', ['http_code' => 500])];
+        $this->at('2027-01-21T05:00:00Z');
+        self::assertSame([['txn_jan', 8300, 'requested']], $this->refunds());
+        $this->held[] = ['id' => 'adj_lost', 'action' => 'refund', 'transaction_id' => 'txn_jan', 'status' => 'rejected', 'created_at' => '2027-01-21T05:00:01Z', 'totals' => ['total' => '8300']];
+
+        $this->settleRuns('2027-01-21T05:06:00Z');
+        $this->settleRuns('2027-01-21T05:11:00Z');
+
+        self::assertSame([['txn_jan', 8300, 'rejected']], $this->refunds());
+        self::assertCount(1, $this->staffMails());
+        self::assertSame('Refund Ìrè Events’s card payment by hand', $this->staffMails()[0][0]);
+        self::assertStringContainsString('83.00 USD of payment SOI-jan', $this->staffMails()[0][1]);
+        self::assertStringContainsString(RefundSettlements::REJECTED_UNHEARD, $this->staffMails()[0][1]);
+        $this->at('2027-01-21T06:00:00Z');
+        self::assertCount(1, $this->refundsAsked(), 'not asked again');
+    }
+
+    #[Test]
+    public function aRefundWhoseAnswerWasLostAndPaddleNeverMadeIsEmailedToStaffOnceBySettlingRun(): void
+    {
+        $this->onCard(BillingInterval::Month);
+        $this->paid('jan', 24900, self::JANUARY);
+        $this->saveContract('2027-01-21');
+        $this->answers['POST /adjustments'] = [new MockResponse('', ['http_code' => 500])];
+        $this->at('2027-01-21T05:00:00Z');
+
+        $this->settleRuns('2027-01-21T05:06:00Z');
+        $this->settleRuns('2027-01-21T05:11:00Z');
+
+        self::assertSame([['txn_jan', 8300, 'unmade']], $this->refunds());
+        self::assertCount(1, $this->staffMails());
+        self::assertSame('Refund Ìrè Events’s card payment by hand', $this->staffMails()[0][0]);
+        self::assertStringContainsString(RefundSettlements::NOT_HELD, $this->staffMails()[0][1]);
+        $this->at('2027-01-21T06:00:00Z');
+        self::assertCount(1, $this->refundsAsked(), 'not asked again');
+    }
+
+    #[Test]
     public function whatAnEarlierRefundLeftIsSharedAndAPaymentRefundedInFullIsNotAskedAgain(): void
     {
         $this->onCard(BillingInterval::Month);
@@ -295,12 +345,17 @@ final class ContractCardCancelTest extends ApiTestCase
     }
 
     #[Test]
-    public function aContractForAnOrganisationOnATrialCancelsNothing(): void
+    public function aContractForAnOrganisationOnATrialOverACardCancelledBackToFreeCancelsNothing(): void
     {
+        $subscription = $this->subscription();
+        $subscription->linkToProvider(SubscriptionSource::Paddle, 'sub_1');
+        self::service(SubscriptionChanger::class)->changeStatus($subscription, SubscriptionStatus::Cancelled, ChangedBy::system('paddle:canceled', 'Cancelled at Paddle.'));
+        self::em()->flush();
         self::offerEnterpriseTrialsNow();
         $staff = self::em()->find(User::class, $this->staff->getId()) ?? self::fail('no staff');
         self::service(EnterpriseTrials::class)->start(self::em()->find(Organisation::class, $this->organisation->getId()) ?? self::fail('no organisation'), $staff, 'Evaluating before signing.');
         self::em()->clear();
+        self::assertSame([SubscriptionSource::Manual, 'sub_1'], [$this->subscription()->getSource(), $this->subscription()->getExternalRef()], 'the trial keeps the old card\'s ref');
         $this->saveContract('2027-01-21');
 
         $this->at('2027-01-21T05:00:00Z');
@@ -355,6 +410,23 @@ final class ContractCardCancelTest extends ApiTestCase
         self::assertSame(2, self::em()->getConnection()->fetchOne('SELECT count(*) FROM contracts WHERE started_at IS NOT NULL'));
         self::assertSame([], $this->cancelsAsked());
         self::assertSame(0, self::em()->getConnection()->fetchOne('SELECT count(*) FROM contract_card_cancels'));
+    }
+
+    #[Test]
+    public function aRenewalTermAfterAContractThatTookOverACardCancelsNothing(): void
+    {
+        $this->onCard(BillingInterval::Month);
+        $this->paid('jan', 24900, self::JANUARY);
+        $this->saveContract('2027-01-21', '2027-01-30');
+        $this->at('2027-01-21T05:00:00Z');
+        self::assertSame([SubscriptionSource::Invoice, 'sub_1'], [$this->subscription()->getSource(), $this->subscription()->getExternalRef()], 'the term keeps the card\'s ref');
+        $this->saveContract('2027-01-31', '2027-12-31', 'txn_c2');
+
+        $this->at('2027-01-31T05:00:00Z');
+
+        self::assertSame(2, self::em()->getConnection()->fetchOne('SELECT count(*) FROM contracts WHERE started_at IS NOT NULL'));
+        self::assertCount(1, $this->cancelsAsked());
+        self::assertSame(1, self::em()->getConnection()->fetchOne('SELECT count(*) FROM contract_card_cancels'));
     }
 
     private function onCard(BillingInterval $interval): void
@@ -423,6 +495,14 @@ final class ContractCardCancelTest extends ApiTestCase
         self::em()->clear();
     }
 
+    private function settleRuns(string $moment): void
+    {
+        self::mockTime(new DateTimeImmutable($moment));
+        self::serviceById('doctrine', ManagerRegistry::class)->resetManager();
+        self::assertSame(0, self::service(SettleRefundsCommand::class)(new SymfonyStyle(new ArrayInput([]), new BufferedOutput())));
+        self::em()->clear();
+    }
+
     /** @param array<string, mixed> $event */
     private function deliver(array $event): void
     {
@@ -452,6 +532,7 @@ final class ContractCardCancelTest extends ApiTestCase
             'GET /subscriptions/sub_1' === $asked => self::answer(self::subscriptionData('active')),
             Str\starts_with($asked, 'GET /transactions/txn_') => self::answer(['details' => ['line_items' => [['id' => 'txnitm_1', 'totals' => ['total' => '1000000']]]]]),
             'POST /adjustments' === $asked => self::answer(['id' => 'adj_' . ++$this->adjustments, 'status' => 'pending_approval']),
+            Str\starts_with($asked, 'GET /adjustments?') => self::answer($this->held),
             default => self::fail('Paddle was asked ' . $asked . '.'),
         };
     }
