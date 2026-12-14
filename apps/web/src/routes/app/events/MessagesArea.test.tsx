@@ -1006,12 +1006,14 @@ describe('Messages at a desk (sc-3942)', () => {
   );
 
   it.each([
-    ['before', 'send'],
-    ['after', 'send'],
-    ['before', 'schedule'],
+    ['before', 'send', false],
+    ['after', 'send', false],
+    ['before', 'schedule', false],
+    ['before', 'send', true],
+    ['before', 'schedule', true],
   ] as const)(
-    'keeps the cancelled words when Cancel lands %s the %s answer',
-    async (order, action) => {
+    'keeps the cancelled words when Cancel lands %s the %s answer (failure: %s)',
+    async (order, action, fails) => {
       let answerSend: ((response: Response) => void) | undefined;
       let answerCancel: (() => void) | undefined;
       const counting = (id: string, words: string, inMs: number) => ({
@@ -1131,8 +1133,47 @@ describe('Messages at a desk (sc-3942)', () => {
       expect(screen.getByRole('textbox', { name: 'Message' }).textContent).toBe(
         'Gates open at six',
       );
+      if (fails) {
+        const original = answerSend;
+        original?.(json({ title: 'Refused' }, 500));
+        const failure =
+          action === 'send'
+            ? 'Not sent. Try again in a moment.'
+            : /^Not scheduled for .+ at .+\. Try again in a moment\.$/;
+        await within(conversation).findByText(failure);
+        const retry = within(conversation).getByRole('button', { name: 'Try again' });
+        retry.focus();
+        fireEvent.click(retry);
+        fireEvent.click(retry);
+        await waitFor(() => expect(answerSend).not.toBe(original));
+        expect(retry.getAttribute('aria-disabled')).toBe('true');
+        expect(document.activeElement).toBe(retry);
+        expect(within(conversation).queryByText(failure)).toBeNull();
+        const sends = sent.filter(({ line }) => line === 'POST /api/events/ev_1/messages');
+        expect(sends).toHaveLength(2);
+        expect(sends[1]?.idempotencyKey).toBe(sends[0]?.idempotencyKey);
+        const payload = ({ pressedAt: _pressedAt, ...body }: Record<string, unknown>) => body;
+        expect(payload(sends[1]?.body as Record<string, unknown>)).toEqual(
+          payload(sends[0]?.body as Record<string, unknown>),
+        );
+        const retried = answerSend;
+        retried?.(json({ title: 'Refused again' }, 500));
+        await within(conversation).findByText(failure);
+        expect(within(conversation).getByRole('button', { name: 'Try again' })).toBe(retry);
+        fireEvent.click(retry);
+        await waitFor(() => expect(answerSend).not.toBe(retried));
+      }
       if (order === 'before') answer();
-      await within(conversation).findByText('Parking is round the back');
+      if (fails) {
+        await waitFor(() =>
+          expect(within(conversation).queryByRole('button', { name: 'Try again' })).toBeNull(),
+        );
+      }
+      if (fails && action === 'schedule') {
+        await screen.findByText(/^Scheduled for .+ at .+\.$/);
+      } else {
+        await within(conversation).findByText('Parking is round the back');
+      }
       expect(
         screen.getByText('Cancelled. Nothing was sent; your message is back in the box.'),
       ).toBeTruthy();
@@ -1140,10 +1181,93 @@ describe('Messages at a desk (sc-3942)', () => {
       expect(within(open).queryAllByRole('button', { name: 'Cancel' })).toHaveLength(
         action === 'send' ? 1 : 0,
       );
-      expect(within(open).getByText('Parking is round the back')).toBeTruthy();
+      if (!(fails && action === 'schedule'))
+        expect(within(open).getByText('Parking is round the back')).toBeTruthy();
       expect(screen.getByRole('textbox', { name: 'Message' }).textContent).toBe(
         'Gates open at six',
       );
+    },
+  );
+
+  it.each(['send', 'retry', 'schedule'] as const)(
+    'keeps New across navigation and settles its own row (%s)',
+    async (action) => {
+      const refused = action !== 'send';
+      let answerNew: ((response: Response) => void) | undefined;
+      const { message: _body, deliveries, ...row } = { ...SENT, follows: null };
+      const reply = { ...SENT, id: 'new_message', follows: null, message: 'Shuttle leaves at six' };
+      const scheduled = { ...SCHEDULED, id: reply.id, follows: null, message: reply.message };
+      const sent = onMessages({
+        'GET /api/events/ev_1/messages': () =>
+          json({ messages: [{ ...row, deliveries: deliveries.length }] }),
+        'GET /api/events/ev_1/messages/m_1': () => json({ message: { ...SENT, follows: null } }),
+        'GET /api/events/ev_1/messages/new_message': () => json({ message: scheduled }),
+        'POST /api/events/ev_1/messages/check': () =>
+          json({ people: 3, toldByEmail: 2, cantBeTold: [] }),
+        'POST /api/events/ev_1/messages': () =>
+          new Promise<Response>((resolve) => {
+            answerNew = resolve;
+          }),
+      });
+
+      fireEvent.click(await screen.findByRole('button', { name: 'New' }));
+      writeMessage(await screen.findByRole('textbox', { name: 'Message' }), reply.message);
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      fireEvent.click(
+        within(await screen.findByRole('alertdialog')).getByRole('button', {
+          name: 'Send to 3 people',
+        }),
+      );
+      await waitFor(() => expect(answerNew).toBeDefined());
+      const dinner = await screen.findByRole('button', { name: /Dinner starts at seven/ });
+      fireEvent.click(dinner);
+      expect(dinner.getAttribute('aria-current')).toBe('true');
+      expect(screen.getByRole('button', { name: /^New message, / })).toBeTruthy();
+
+      const original = answerNew;
+      original?.(
+        refused
+          ? json({ title: 'Refused' }, 500)
+          : json({ id: reply.id, message: reply, queued: {}, notSent: {} }, 202),
+      );
+      await screen.findByRole('log', { name: 'Dinner starts at seven' });
+      if (refused) {
+        const kept = await screen.findByRole('button', { name: /^New message, .+Not sent$/ });
+        expect(screen.getByRole('log', { name: 'Dinner starts at seven' })).toBeTruthy();
+        fireEvent.click(kept);
+        const check = await screen.findByRole('alertdialog');
+        const line = within(check).getByText('Not sent. Try again in a moment.');
+        await waitFor(() => expect(document.activeElement).toBe(line));
+        if (action === 'schedule') {
+          fireEvent.click(within(check).getByRole('button', { name: 'Later…' }));
+          const dialog = await screen.findByRole('dialog', { name: 'When it goes' });
+          fireEvent.change(within(dialog).getByLabelText('Date'), {
+            target: { value: '2030-11-15' },
+          });
+          fireEvent.change(within(dialog).getByLabelText('Time'), { target: { value: '20:00' } });
+          fireEvent.click(within(dialog).getByRole('button', { name: 'Schedule' }));
+          await waitFor(() => expect(answerNew).not.toBe(original));
+          answerNew?.(
+            json({ id: scheduled.id, queued: {}, notSent: {}, goesAt: scheduled.goesAt }, 202),
+          );
+          await screen.findByText(/^Scheduled for .+ at .+\.$/);
+          expect(screen.queryByRole('button', { name: /^New message, / })).toBeNull();
+
+          fireEvent.click(screen.getByRole('button', { name: 'New' }));
+          expect((await screen.findByRole('textbox', { name: 'Message' })).textContent).toBe('');
+          expect(screen.queryByRole('alertdialog')).toBeNull();
+        } else {
+          fireEvent.click(within(check).getByRole('button', { name: 'Send to 3 people' }));
+          await waitFor(() => expect(answerNew).not.toBe(original));
+          const attempts = sent.filter(({ line: url }) => url === 'POST /api/events/ev_1/messages');
+          expect(attempts[1]?.idempotencyKey).toBe(attempts[0]?.idempotencyKey);
+        }
+      } else {
+        await waitFor(() =>
+          expect(screen.queryByRole('button', { name: /^New message, / })).toBeNull(),
+        );
+        expect(screen.getByRole('log', { name: 'Dinner starts at seven' })).toBeTruthy();
+      }
     },
   );
 

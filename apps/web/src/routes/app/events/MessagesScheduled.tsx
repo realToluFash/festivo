@@ -392,7 +392,7 @@ function RefusedSave({ refusal, onReload }: { refusal: SaveRefusal; onReload: ()
 /** A Send to {count} people that did not go: its line under the check's buttons, read out over whatever was being said (sc-134137). */
 export function NotSentLine({ words }: { words: string }) {
   return (
-    <p className="desk-error mg-not-sent" role="alert">
+    <p className="desk-error mg-not-sent" role="alert" tabIndex={-1} data-focus="check-not-sent">
       <Glyph name="alert" size={15} weight={2.2} />
       {words}
     </p>
