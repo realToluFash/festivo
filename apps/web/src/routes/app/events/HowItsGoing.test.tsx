@@ -427,6 +427,56 @@ describe('How it’s going (sc-34107)', () => {
 
     expect(screen.getByText('Choices at the table: 1 of 9')).toBeTruthy();
   });
+
+  it('names the guest beside the table under an allergy concern, and their flag', () => {
+    const now = going();
+    now.alerts = [
+      {
+        kind: 'allergy',
+        id: 'allergy:p1',
+        table: 'table:9',
+        plate: 'p1',
+        guest: {
+          id: 'g1',
+          name: 'Adaora Eze',
+          seat: '3',
+          flags: { allergens: ['peanuts'], allergenOther: null, diet: [], dietOther: null },
+        },
+        since: SINCE,
+      },
+    ];
+    read.now = now;
+    show();
+
+    const alert = within(screen.getByRole('region', { name: 'Alerts' })).getByRole('listitem');
+    expect(within(alert).getByText('Table 9 · Adaora Eze')).toBeTruthy();
+    expect(within(alert).getByText('Peanut allergy')).toBeTruthy();
+  });
+
+  it('names an unnamed guest by their seat under an allergy concern, and words an other allergy as the app does', () => {
+    const now = going();
+    now.alerts = [
+      {
+        kind: 'allergy',
+        id: 'allergy:p2',
+        table: 'table:9',
+        plate: 'p2',
+        guest: {
+          id: 'g2',
+          name: null,
+          seat: '3',
+          flags: { allergens: ['other'], allergenOther: 'Kiwi', diet: [], dietOther: null },
+        },
+        since: SINCE,
+      },
+    ];
+    read.now = now;
+    show();
+
+    const alert = within(screen.getByRole('region', { name: 'Alerts' })).getByRole('listitem');
+    expect(within(alert).getByText('Table 9 · Seat 3')).toBeTruthy();
+    expect(within(alert).getByText('Other allergy · Kiwi')).toBeTruthy();
+  });
 });
 
 describe('How it’s going in a narrow desk window (sc-156471)', () => {
