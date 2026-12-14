@@ -4905,6 +4905,10 @@ button.members-row {
   justify-self: start;
 }
 
+.timeline-row > .desk-text.is-wraps.timeline-action {
+  display: inline-flex;
+}
+
 .timeline-marks {
   display: flex;
   flex-wrap: wrap;

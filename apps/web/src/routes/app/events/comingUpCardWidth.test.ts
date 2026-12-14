@@ -27,4 +27,10 @@ describe('Coming up beside the assistant panel (sc-169714)', () => {
     );
     expect(cssRule('.timeline-row', PHONE)).toContain('grid-template-columns: minmax(0, 1fr);');
   });
+
+  it('keeps the arrow beside a wrapping action, centred and spaced', () => {
+    expect(cssRule('.timeline-row > .desk-text.is-wraps.timeline-action')).toContain(
+      'display: inline-flex;',
+    );
+  });
 });
