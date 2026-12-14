@@ -38,6 +38,8 @@ export const NOTICE_STATES = [
   'readOnly',
   'noChannel',
   'unnamedGuest',
+  'unnamedNoChannel',
+  'unnamedRefused',
 ] as const;
 
 export type NoticeState = (typeof NOTICE_STATES)[number];
@@ -191,6 +193,26 @@ export function noticeCaseOf(state: string | null): NoticeCase | null {
       return { key: 'marta', turn: { head: '' }, others: [], noChannel: true, typed: true };
     case 'unnamedGuest':
       return { key: 'valentina', turn: { name: '', initials: '' } };
+    case 'unnamedNoChannel':
+      return {
+        key: 'marta',
+        turn: { name: '', initials: '', head: '' },
+        others: [],
+        noChannel: true,
+        typed: true,
+      };
+    case 'unnamedRefused':
+      return {
+        key: 'valentina',
+        turn: {
+          name: '',
+          initials: '',
+          head: '+57 310 555 0142 · valentina.r@gmail.com · Spanish',
+        },
+        others: ['email'],
+        blocks: { wa: 'notAgreed' },
+        typed: true,
+      };
     default:
       return null;
   }

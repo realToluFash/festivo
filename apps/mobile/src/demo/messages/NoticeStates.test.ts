@@ -58,6 +58,8 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
       'ines',
       'marta',
       'valentina',
+      'marta',
+      'valentina',
     ]);
     expect(startOf('noticeNoConsent', false).typed.kwame).toBe(
       'Formal: suits and long dresses are welcome.',
@@ -265,6 +267,36 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
       'Your answer goes on their page. Soirely tells them by WhatsApp.',
     );
     expect(nameOf(guestOf(startOf(null, false), 'valentina'))).toBe('Valentina Restrepo');
+  });
+
+  it('tells a guest with no name and no channel that only their page holds it, with no notice or Seen line', () => {
+    const m = startOf('unnamedNoChannel', false);
+    const sent = reduce(m, { type: 'answer', key: 'marta', text: m.typed.marta ?? '' });
+
+    expect(nameOf(guestOf(m, 'marta'))).toBe('Unnamed guest');
+    expect(headLineOf(m, 'marta')).toBe('');
+    expect(tellNowBy(m, 'marta')).toEqual([]);
+    expect(`${sayNotice.goesOnTheirPage} ${NW.noChannel}`).toBe(
+      'Your answer goes on their page. No channel can tell them. They see your answer when they next open their page.',
+    );
+    expect(sent.answers.marta?.untold).toBe(true);
+    expect(sent.balance).toBe(m.balance);
+  });
+
+  it('refuses the notice to a guest with no name in the their-page form, and offers email', () => {
+    const m = startOf('unnamedRefused', false);
+
+    expect(nameOf(guestOf(m, 'valentina'))).toBe('Unnamed guest');
+    expect(refusalOf('wa', { wa: 'notAgreed' }, ['email'], 'Spanish')?.others).toEqual(['email']);
+    expect(sayNotice.cannotTell(NW.unnamedGuest, 'WhatsApp')).toBe(
+      'Your answer goes on their page. Soirely cannot tell them by WhatsApp.',
+    );
+    expect(sayNotice.cannotTell('Kwame Mensah', 'WhatsApp')).toBe(
+      'Your answer goes on Kwame Mensah’s page. Soirely cannot tell them by WhatsApp.',
+    );
+    const told = reduce(m, { type: 'tellBy', key: 'valentina', channel: 'email' });
+
+    expect(tellingBy(told, 'valentina')).toBe('email');
   });
 
   it('leaves out a part of the badge that is 0, and shows no badge at 0', () => {

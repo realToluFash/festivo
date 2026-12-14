@@ -265,6 +265,10 @@ const GUESTS: Record<GuestsState, Board> = {
     'their conversation, an answer told on two channels',
     'sc-3976: Lucía Ortega, 2 messages; the answer · Email and WhatsApp · Delivered',
   ],
+  conversationMixed: [
+    'their conversation, an answer: email bounced, WhatsApp delivered',
+    'sc-3976: Lucía Ortega, 2 messages; the answer · WhatsApp · Delivered, the bounced email not named',
+  ],
   edit: ['Edit guest', 'sc-1468’s fields filled in, the keys up'],
   editErrors: ['Edit refused', 'A blank name and an email, under each field'],
   editDuplicate: ['Edit, a name on the list', 'Save anyway or Change the name'],

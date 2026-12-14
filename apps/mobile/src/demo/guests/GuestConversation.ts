@@ -55,10 +55,12 @@ export function conversationRow(items: readonly Item[]): ConversationRow {
     (far, one) => (FURTHEST.indexOf(one.got) > FURTHEST.indexOf(far) ? one.got : far),
     'notSent',
   );
+  const through = latest.told.filter((one) => one.got !== 'notSent');
+  const named = through.length === 0 ? latest.told : through;
 
   return {
     title,
-    line: [first, channels.format(latest.told.map((one) => WHERE[one.by])), GOT[got]].join(' · '),
+    line: [first, channels.format(named.map((one) => WHERE[one.by])), GOT[got]].join(' · '),
   };
 }
 
@@ -95,6 +97,17 @@ const SAMPLE: Partial<Record<GuestsState, readonly Item[]>> = {
       text: 'Yes: free parking under the hotel, entrance on Calle Mayor.',
       told: [
         { by: 'email', got: 'sent' },
+        { by: 'whatsApp', got: 'delivered' },
+      ],
+    },
+  ],
+  conversationMixed: [
+    { kind: 'theirs', text: 'Is there parking at The Landmark?', where: 'page' },
+    {
+      kind: 'ours',
+      text: 'Yes: free parking under the hotel, entrance on Calle Mayor.',
+      told: [
+        { by: 'email', got: 'notSent' },
         { by: 'whatsApp', got: 'delivered' },
       ],
     },

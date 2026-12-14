@@ -35,6 +35,26 @@ describe('Their conversation’s row on a guest’s page (sc-3976)', () => {
     expect(guestOf('conversationTold')).toBe('lucia');
   });
 
+  it('names only the channels that got through when one failed and another delivered (#172995)', () => {
+    expect(conversationRowOf('conversationMixed')).toEqual({
+      title: '2 messages',
+      line: 'Yes: free parking under the hotel, entrance on Calle Mayor. · WhatsApp · Delivered',
+    });
+    expect(guestOf('conversationMixed')).toBe('lucia');
+    expect(
+      conversationRow([
+        {
+          kind: 'ours',
+          text: 'Yes.',
+          told: [
+            { by: 'email', got: 'notSent' },
+            { by: 'sms', got: 'notSent' },
+          ],
+        },
+      ]).line,
+    ).toBe('Yes. · Email and SMS · Not sent');
+  });
+
   it('reads Done once marked done, On their page with no channel, and 1 message alone', () => {
     expect(
       conversationRow([{ kind: 'theirs', text: 'Thank you!', where: 'email', done: true }]),

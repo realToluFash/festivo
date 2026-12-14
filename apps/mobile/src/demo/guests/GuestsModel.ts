@@ -166,6 +166,7 @@ export const GUEST_STATES = [
   'conversationWaiting',
   'conversationStopped',
   'conversationTold',
+  'conversationMixed',
 ] as const;
 
 export const EDIT_STATES = [
@@ -1753,6 +1754,7 @@ export function guestOf(state: GuestsState | null): string | null {
       return 'sophie';
     case 'receiptNoEmail':
     case 'conversationTold':
+    case 'conversationMixed':
       return 'lucia';
     case 'conversationWaiting':
       return 'ines';

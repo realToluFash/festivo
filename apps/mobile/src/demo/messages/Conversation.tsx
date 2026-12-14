@@ -430,8 +430,12 @@ function guestParts(talk: Talk, key: GuestKey): Parts {
           bits={[
             { word: W.onTheirPage, where: 'page' },
             { word: say.byAt(reader, answer.time) },
-            ...(answer.untold === true ? [] : [noticeBit(answer)]),
-            { word: answer.seen == null ? W.notSeenYet : say.seenAt(answer.seen) },
+            ...(answer.untold === true
+              ? []
+              : [
+                  noticeBit(answer),
+                  { word: answer.seen == null ? W.notSeenYet : say.seenAt(answer.seen) },
+                ]),
           ]}
         />
       )}
@@ -587,7 +591,10 @@ function noticeOf(talk: Talk, key: GuestKey, kase: NoticeCase) {
 }
 
 function lineOf(name: string, kase: NoticeCase, by: ChannelKey): { line?: string } {
-  if (kase.noChannel === true) return { line: `${sayNotice.goesOnPage(name)} ${NW.noChannel}` };
+  if (kase.noChannel === true)
+    return {
+      line: `${kase.turn?.name === '' ? sayNotice.goesOnTheirPage : sayNotice.goesOnPage(name)} ${NW.noChannel}`,
+    };
   if (kase.turn?.name === '') return { line: sayNotice.answerLineNoName(CHANNEL_IN_LINE[by]) };
 
   return {};
