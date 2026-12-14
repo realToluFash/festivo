@@ -7,6 +7,7 @@ namespace App\Repository;
 use App\Entity\SupportOverride;
 use DateTimeImmutable;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\DBAL\LockMode;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\Persistence\ManagerRegistry;
 use Symfony\Component\Uid\Uuid;
@@ -51,6 +52,25 @@ final class SupportOverrideRepository extends ServiceEntityRepository
             ->setParameter('organisation', $organisationId, 'uuid')
             ->orderBy('o.addedAt', 'DESC')
             ->getQuery()
+            ->getResult();
+    }
+
+    /**
+     * Past its date at `$at` without staff ending it, and not yet in the Audit log, locked until the transaction ends.
+     *
+     * @return list<SupportOverride>
+     */
+    public function findLapsedUnrecordedForUpdate(DateTimeImmutable $at): array
+    {
+        /** @var list<SupportOverride> */
+        return $this->createQueryBuilder('o')
+            ->andWhere('o.endedAt IS NULL')
+            ->andWhere('o.endsAt <= :at')
+            ->andWhere('o.lapseRecorded = false')
+            ->setParameter('at', $at, Types::DATETIME_IMMUTABLE)
+            ->orderBy('o.endsAt')
+            ->getQuery()
+            ->setLockMode(LockMode::PESSIMISTIC_WRITE)
             ->getResult();
     }
 

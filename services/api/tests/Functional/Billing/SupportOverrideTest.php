@@ -36,6 +36,7 @@ use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\Dict;
 use Psl\Json;
+use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
@@ -125,6 +126,42 @@ final class SupportOverrideTest extends ApiTestCase
         self::assertSame([], $form['active']);
         $ended = Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($form['ended']);
         self::assertSame(['by' => null, 'at' => '2026-12-13T00:00:00+00:00', 'reason' => null], $ended[0]['ended']);
+    }
+
+    #[Test]
+    public function anOverrideEndingOnItsDateIsRecordedOnceBySystemAtTheEndOfTheDay(): void
+    {
+        $plan = $this->planValue(CatalogueLimit::LiveEvents);
+        $this->as($this->staff, 'POST', $this->path(), $this->form(['endsOn' => '2026-12-12']));
+        $overrides = self::service(SupportOverrides::class);
+
+        self::mockTime(new DateTimeImmutable('2026-12-12T23:59:59Z'));
+        self::assertSame(0, $overrides->recordLapsed(), 'it runs to the end of its last day');
+
+        self::mockTime(new DateTimeImmutable('2026-12-13T00:01:00Z'));
+        self::assertSame(1, $overrides->recordLapsed());
+        self::assertSame(0, $overrides->recordLapsed(), 'a second run records nothing more');
+        self::assertSame(1, $this->audited(SupportOverrides::LAPSED));
+
+        $entry = self::em()->getRepository(AuditEntry::class)->findOneBy(['action' => SupportOverrides::LAPSED]) ?? self::fail('not audited');
+        self::assertSame('2026-12-12T23:59:59+00:00', $entry->getOccurredAt()->format(\DATE_ATOM));
+        $shown = self::service(AuditEntryView::class)->shown($this->owner, 'en', $entry)[0];
+        self::assertSame('An override for Casa Lumen ended', $shown['what']);
+        self::assertSame('system', Type\dict(Type\string(), Type\mixed())->coerce($shown['who'])['kind']);
+        self::assertSame([Str\format('Live events: %d → %d', $plan + 2, $plan)], $shown['changes'], 'no reason and no ends row');
+    }
+
+    #[Test]
+    public function anOverrideEndedEarlyGetsNoSecondEntryOnItsDate(): void
+    {
+        $row = $this->as($this->staff, 'POST', $this->path(), $this->form(['endsOn' => '2026-12-12']));
+        $this->as($this->staff, 'POST', $this->path() . '/' . Type\string()->coerce($row['id']) . '/end', ['reason' => 'Event is over']);
+        self::assertResponseIsSuccessful();
+
+        self::mockTime(new DateTimeImmutable('2026-12-13T00:01:00Z'));
+        self::assertSame(0, self::service(SupportOverrides::class)->recordLapsed());
+        self::assertSame(0, $this->audited(SupportOverrides::LAPSED));
+        self::assertSame(1, $this->audited(SupportOverrides::ENDED));
     }
 
     #[Test]

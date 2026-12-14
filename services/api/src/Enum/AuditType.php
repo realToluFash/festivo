@@ -331,6 +331,7 @@ enum AuditType: string
         'organisation.refund_withdrawn' => self::Organisation,
         'organisation.override_added' => self::Organisation,
         'organisation.override_ended' => self::Organisation,
+        'organisation.override_lapsed' => self::Organisation,
         'organisation.purged' => self::Organisation,
         'organisation.export_asked' => self::Organisation,
         'organisation.export_downloaded' => self::Organisation,
