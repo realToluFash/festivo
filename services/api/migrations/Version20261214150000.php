@@ -41,7 +41,7 @@ final class Version20261214150000 extends AbstractMigration
         $this->addSql(<<<'SQL'
             ALTER TABLE credit_corrections ADD CONSTRAINT credit_correction_line CHECK (
                 (kind = 'grant' AND channel IS NULL AND line_date IS NULL AND line_units IS NULL AND covers_from IS NULL AND covers_until IS NULL)
-                OR (kind = 'credit_back' AND channel IN ('whatsapp', 'sms') AND line_date IS NOT NULL AND line_units IS NOT NULL AND covers_from < covers_until)
+                OR (kind = 'credit_back' AND channel IN ('whatsapp', 'sms') AND line_date IS NOT NULL AND line_units IS NOT NULL AND covers_from IS NOT NULL AND covers_until IS NOT NULL AND covers_from < covers_until)
             )
             SQL);
         $this->addSql('CREATE INDEX idx_credit_correction_stretch ON credit_corrections (billing_account_id, channel, covers_from)');
