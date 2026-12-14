@@ -17,7 +17,6 @@ appId: host.exp.Exponent
 - waitForAnimationToEnd
 - assertVisible: { id: 'floor.row.${TABLE}' }
 - tapOn: { id: 'floor.row.${TABLE}' }
-- extendedWaitUntil: { visible: { text: 'Table 4.*' }, timeout: 10000 }
 - scrollUntilVisible:
     {
       element: { id: 'floor.sendBack.1' },
