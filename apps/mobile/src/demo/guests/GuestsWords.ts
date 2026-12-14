@@ -95,7 +95,6 @@ export const W = {
   companions: 'Companions',
   addCompanion: 'Add a companion',
   remove: 'Remove',
-  companionName: 'Companion’s full name',
   contactKept: 'Changing the email address or mobile number keeps their invitation link as it is.',
   nameBlank: 'Enter their full name.',
   nameLong: 'Shorten the name to 200 characters or fewer.',
