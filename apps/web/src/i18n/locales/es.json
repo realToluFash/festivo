@@ -4368,7 +4368,7 @@
     "householdPeople_one": "{{count, number}} persona · asistencia: {{coming, number}}. Desmarque a quien no venga. Las plazas se cambian con Editar.",
     "householdPeople_other": "{{count, number}} personas · asistencia: {{coming, number}}. Desmarque a quien no venga. Las plazas se cambian con Editar.",
     "householdPeople_many": "{{count, number}} de personas · asistencia: {{coming, number}}. Desmarque a quien no venga. Las plazas se cambian con Editar.",
-    "tickWhoComing": "Tick who is coming, or choose Not coming.",
+    "tickWhoComing": "Marque quién viene o elija «No viene».",
     "fewerPlaces": "Menos plazas",
     "morePlaces": "Más plazas",
     "namedOf": "{{named, number}} de {{places, number}} con nombre",
