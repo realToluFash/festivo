@@ -2659,7 +2659,7 @@
     "householdRecordPlaces_one": "Présence : {{count, number}} sur {{people, number}}. Décochez les personnes qui ne viennent pas.",
     "householdRecordPlaces_other": "Présence : {{count, number}} sur {{people, number}}. Décochez les personnes qui ne viennent pas.",
     "householdRecordPlaces_many": "Présence : {{count, number}} sur {{people, number}}. Décochez les personnes qui ne viennent pas.",
-    "householdTickWho": "Cochez les personnes qui viennent, ou choisissez « Je ne viens pas ».",
+    "householdTickWho": "Cochez les personnes qui viennent, ou choisissez « Ne vient pas ».",
     "householdComingWithout": "Le foyer de {{name}} vient sans la personne invitée. Modifiez d’abord la réponse.",
     "recordPlaces_one": "{{count, number}} place · présences : {{coming, number}}. Décochez les personnes qui ne viennent pas. Pour changer les places, utilisez Modifier.",
     "recordPlaces_other": "{{count, number}} places · présences : {{coming, number}}. Décochez les personnes qui ne viennent pas. Pour changer les places, utilisez Modifier.",
