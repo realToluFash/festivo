@@ -1,5 +1,6 @@
 import type {
   GuestMessageChannel,
+  AutomaticSendDetails,
   GuestMessageDetails,
   OrganisationEvent,
 } from '@soirely/api-client';
@@ -84,7 +85,11 @@ export function WhoReachedPane({
   onResend,
 }: {
   event: OrganisationEvent;
-  message: GuestMessageDetails;
+  message: Pick<
+    GuestMessageDetails,
+    'id' | 'channels' | 'deliveries' | 'told' | 'updated' | 'textable' | 'untold'
+  > &
+    Pick<AutomaticSendDetails, 'noEmailGuests' | 'recoveryGuests'>;
   phone: boolean;
   manages: boolean;
   addresses: boolean;
@@ -102,7 +107,9 @@ export function WhoReachedPane({
   onResend: (channels: GuestMessageChannel[]) => void;
 }) {
   const { t } = useTranslation();
-  const now = useServerNow();
+  const now = useServerNow(
+    message.id === 'before-you-come' ? Date.parse(event.startsAt) : undefined,
+  );
   const stop = useMessagesStop();
   const refusal = useStopRefusal(null);
   const [picked, setPicked] = useState<Show | null>(null);
@@ -127,8 +134,14 @@ export function WhoReachedPane({
   const refs = useRef<Record<string, ScreenReaderTarget | null>>({});
   const filterRef = useRef<ViewInstance>(null);
   const opener = useRef<ScreenReaderTarget | null>(null);
+  const before = message.id === 'before-you-come';
+  const sends = !before || now.getTime() < Date.parse(event.startsAt);
+  const canSendAgain = (guestId: string) =>
+    sends && manages && message.recoveryGuests?.includes(guestId) !== false;
   const view = whoView(t, message, {
     picked,
+    before,
+    sends,
     now: now.getTime(),
     can: { manages, addresses },
     when: (at) => whenWords(at, event.timeZone),
@@ -159,9 +172,9 @@ export function WhoReachedPane({
 
   const rows = (guestId: string, group: WhoGroup): RowState => ({
     ...IDLE_ROW,
-    offered: manages && notReached(group) && offered?.guestId === guestId,
+    offered: canSendAgain(guestId) && notReached(group) && offered?.guestId === guestId,
     checking: checking === guestId,
-    trying: notReached(group) && trying?.guestId === guestId ? trying.words : null,
+    trying: sends && notReached(group) && trying?.guestId === guestId ? trying.words : null,
     busy: busy != null,
     alert: fixOpen && fixing?.guestId === guestId ? null : (alerts[guestId] ?? null),
   });
@@ -329,7 +342,7 @@ export function WhoReachedPane({
           setRefix((was) => (was === guestId ? null : was));
           alert(guestId, null);
           onChanged();
-          if (manages) {
+          if (canSendAgain(guestId)) {
             setOffered({ guestId, fix, address: typed.trim() });
             setTimeout(() => focus(`${guestId}.again`), SETTLED_MS);
           } else focus(`person.${guestId}`);

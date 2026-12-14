@@ -27,7 +27,7 @@ describe('Who it reached, wired as the demo has it (sc-3966)', () => {
     expect(pane).toContain('const edit = fixedGuestOf(guest, fix, typed);');
     expect(pane).toContain('api.updateGuest(event.id, guestId, edit, tag)');
     expect(pane).toMatch(
-      /onChanged\(\);\s+if \(manages\) \{\s+setOffered\(\{ guestId, fix, address: typed\.trim\(\) \}\);/,
+      /onChanged\(\);\s+if \(canSendAgain\(guestId\)\) \{\s+setOffered\(\{ guestId, fix, address: typed\.trim\(\) \}\);/,
     );
   });
 
@@ -43,10 +43,10 @@ describe('Who it reached, wired as the demo has it (sc-3966)', () => {
 
   it('offers Send to {name} again and Try SMS instead only on a row still not reached', () => {
     expect(pane).toContain(
-      'offered: manages && notReached(group) && offered?.guestId === guestId,',
+      'offered: canSendAgain(guestId) && notReached(group) && offered?.guestId === guestId,',
     );
     expect(pane).toContain(
-      'trying: notReached(group) && trying?.guestId === guestId ? trying.words : null,',
+      'trying: sends && notReached(group) && trying?.guestId === guestId ? trying.words : null,',
     );
     expect(screen).toContain('state={rows(person.guestId, section.group)}');
   });

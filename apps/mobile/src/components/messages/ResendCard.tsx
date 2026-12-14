@@ -43,6 +43,7 @@ export function ResendCard({
   onBack: () => void;
 }) {
   const { t } = useTranslation();
+  const initiallyShown = messageId === 'before-you-come' ? 3 : STILL_SHOWN;
   const stopWords = useStopRefusal(null);
   const [channels, setChannels] = useState<GuestMessageChannel[]>(() =>
     ticked.length > 0 ? [...ticked] : ['email'],
@@ -150,12 +151,12 @@ export function ResendCard({
             <Text size={14} weight="semibold" style={styles.figures}>
               {t('eventMessages.who.stillCant', { count: still })}
             </Text>
-            {(all ? names : names.slice(0, STILL_SHOWN)).map((name, at) => (
+            {(all ? names : names.slice(0, initiallyShown)).map((name, at) => (
               <Text key={at} size={13.5} weight="medium" style={styles.secondary}>
                 {name}
               </Text>
             ))}
-            {!all && names.length > STILL_SHOWN && (
+            {!all && names.length > initiallyShown && (
               <TextAction
                 label={t('eventMessages.seeAll', { count: still })}
                 onPress={() => setAll(true)}

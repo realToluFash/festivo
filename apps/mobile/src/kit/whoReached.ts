@@ -1,4 +1,9 @@
-import type { GuestMessageDelivery, GuestMessageDetails, TrySmsCheck } from '@soirely/api-client';
+import type {
+  AutomaticSendDetails,
+  GuestMessageDelivery,
+  GuestMessageDetails,
+  TrySmsCheck,
+} from '@soirely/api-client';
 import {
   type AddressFix,
   type AddressUpdate,
@@ -8,6 +13,10 @@ import {
   type WhoItReached,
   type WhoRow,
   addressFixesOf,
+  beforeAddressFixesAllowed,
+  beforeLineOf,
+  beforeLines,
+  notSentOnKey,
   numberFormat,
   showAfter,
   showItems,
@@ -114,9 +123,12 @@ function actionsOf(
 
 export function whoView(
   t: TFunction,
-  message: Pick<GuestMessageDetails, 'deliveries' | 'told' | 'textable' | 'updated' | 'untold'>,
+  message: Pick<GuestMessageDetails, 'deliveries' | 'told' | 'textable' | 'updated' | 'untold'> &
+    Pick<AutomaticSendDetails, 'noEmailGuests' | 'recoveryGuests'>,
   {
     picked,
+    before = false,
+    sends = true,
     now,
     can,
     when,
@@ -124,6 +136,8 @@ export function whoView(
     refix = null,
   }: {
     picked: Show | null;
+    before?: boolean;
+    sends?: boolean;
     now: number;
     can: WhoCan;
     when: (at: string) => string;
@@ -135,9 +149,10 @@ export function whoView(
   const who = whoItReached(message.deliveries, {
     now,
     told: message.told,
+    noEmail: message.noEmailGuests,
     untold: message.untold,
   });
-  const show = showOf(who, picked);
+  const show = showOf(who, picked ?? (before ? 'everyone' : null));
   const named = namesChannels(message.deliveries);
   const personOf = (
     group: WhoGroup,
@@ -146,16 +161,60 @@ export function whoView(
     const updated = notReached(group) ? (message.updated[guestId] ?? []) : [];
     const email = lines.find((line) => line.channel === 'email');
 
+    const shown = before ? beforeLines(lines) : lines;
+    const deliveryLines = reachLinesOf(t, shown, when, named, { now, locale });
+    const actions = actionsOf(
+      message,
+      group,
+      guestId,
+      lines,
+      updated,
+      { ...can, addresses: can.addresses && (!before || beforeAddressFixesAllowed(group)) },
+      refix === guestId,
+    );
     return {
       guestId,
       name: name ?? '',
       lines:
         group === 'pageOnly'
           ? [pageOnlyLine(t)]
-          : reachLinesOf(t, lines, when, named, { now, locale }),
+          : deliveryLines.map((line, index) => {
+              const delivery = shown[index];
+              const own = before && delivery ? beforeLineOf(delivery) : null;
+              if (!own || !delivery) return line;
+              if (own.kind === 'notReached' && lines.some((delivery) => delivery.recovery))
+                return {
+                  ...line,
+                  mark: 'none',
+                  word: t(`eventMessages.${notSentOnKey(delivery.channel, delivery.reason)}`),
+                  details: [],
+                };
+              const channel = t(
+                delivery.channel === 'whatsapp'
+                  ? 'eventMessages.whatsApp'
+                  : `eventMessages.${delivery.channel}`,
+              );
+              const word =
+                own.kind === 'held'
+                  ? `${channel} · ${t('eventMessages.receipt.held')}`
+                  : own.kind === 'tooLate'
+                    ? `${channel} · ${t('eventMessages.notSentTooLate')}`
+                    : t('eventMessages.automatic.notReached');
+              return {
+                ...line,
+                mark: own.kind === 'held' ? line.mark : 'none',
+                word,
+                details: [
+                  ...(own.kind === 'notReached'
+                    ? [t(`eventMessages.${notSentOnKey(delivery.channel, delivery.reason)}`)]
+                    : []),
+                  ...(own.under ? [t(`eventMessages.automatic.${own.under}`)] : []),
+                ],
+              };
+            }),
       deliveries: lines,
       updated,
-      actions: actionsOf(message, group, guestId, lines, updated, can, refix === guestId),
+      actions: sends ? actions : actions.filter((action) => action !== 'trySms'),
       email:
         email?.address == null
           ? null
@@ -170,7 +229,7 @@ export function whoView(
     of: who.of,
     parts: groups.map(({ group, guests }) => ({
       key: group,
-      mark: MARK[group],
+      mark: before && group === 'tooLate' ? 'none' : MARK[group],
       held: group === 'held',
       count: guests.length,
     })),
@@ -180,11 +239,18 @@ export function whoView(
       group,
       people: guests.map((row) => personOf(group, row)),
     })),
-    resend: can.manages
-      ? groups
-          .filter(({ group }) => !ON_THEIR_WAY.includes(group))
-          .reduce((sum, { guests }) => sum + guests.length, 0)
-      : 0,
+    resend:
+      sends && can.manages
+        ? groups
+            .filter(({ group }) => !ON_THEIR_WAY.includes(group))
+            .reduce(
+              (sum, { guests }) =>
+                sum +
+                guests.filter(({ guestId }) => message.recoveryGuests?.includes(guestId) !== false)
+                  .length,
+              0,
+            )
+        : 0,
   };
 }
 
@@ -225,9 +291,11 @@ export function showHead(t: TFunction, view: WhoView, locale: string): string {
 export function sumLine(t: TFunction, view: WhoView): string {
   return view.parts
     .map((part) =>
-      t(`eventMessages.who.${part.key as Exclude<WhoGroup, 'told' | 'reached'>}Count`, {
-        count: part.count,
-      }),
+      part.key === 'noEmail'
+        ? t('eventMessages.withNoEmail', { count: part.count })
+        : t(`eventMessages.who.${part.key as Exclude<WhoGroup, 'told' | 'reached'>}Count`, {
+            count: part.count,
+          }),
     )
     .join(' · ');
 }

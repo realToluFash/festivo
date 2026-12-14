@@ -5253,6 +5253,44 @@ describe('An automatic send in Messages (sc-3974)', () => {
     expect(document.querySelector('.am-sent-held')).toBeNull();
   });
 
+  it('uses the same receipt age in Before you come’s legend and guest rows', async () => {
+    const before = { ...DAY, id: 'before-you-come', name: 'beforeYouCome', channels: ['email'] };
+    const sent = (id: string, name: string, hoursAgo: number, address: string) => ({
+      ...delivery(id, name, 'sent', null),
+      at: new Date(Date.now() - hoursAgo * 3_600_000).toISOString(),
+      address,
+    });
+    onMessages({
+      'GET /api/events/ev_1/messages': () =>
+        json({ messages: [], automatic: [{ ...before, deliveries: 2 }] }),
+      'GET /api/events/ev_1/messages/automatic/before-you-come': () =>
+        json({
+          send: {
+            ...before,
+            deliveries: [
+              sent('g_ada', 'Ada Obi', 25, 'ada@example.com'),
+              sent('g_ben', 'Ben Obi', 1, 'ben@example.com'),
+            ],
+          },
+        }),
+    });
+    fireEvent.click(await screen.findByRole('button', { name: /^Automatic · Before you come, / }));
+
+    const late = await screen.findByRole('region', { name: 'Not confirmed · 1' });
+    const legend = document.querySelector('.mg-legend') as HTMLElement;
+    expect(within(legend).getByText(/Not confirmed/u).textContent).toBe('1 Not confirmed');
+    expect(within(legend).getByText(/In progress/u).textContent).toBe('1 In progress');
+    const line = within(late).getByText('Email · Sent').closest('li');
+    expect(line?.textContent).toMatch(
+      /^Email · Sent · Delivery not confirmed · \d\d:\d\d · ada@example.com$/u,
+    );
+    expect(line?.querySelector('.mg-mark.is-unconfirmed')).not.toBeNull();
+    const progress = screen.getByRole('region', { name: 'In progress · 1' });
+    expect(within(progress).getByText('Email · Sent').closest('li')?.textContent).toMatch(
+      /^Email · Sent · \d\d:\d\d · ben@example.com$/u,
+    );
+  });
+
   it('heads Before you come’s guests with no email address and a mobile number as their own group, before No email or phone (sc-159881)', async () => {
     const before = { ...DAY, id: 'before-you-come', name: 'beforeYouCome', channels: ['email'] };
     const noAddress = (guestId: string, name: string) => ({
@@ -5297,6 +5335,131 @@ describe('An automatic send in Messages (sc-3974)', () => {
         .filter(Boolean),
     ).toEqual(['Dayo Ade', 'Efe Ola']);
   });
+
+  it.each([false, true])(
+    'Before you come opens on Everyone and keeps only the permitted actions after start=%s',
+    async (started) => {
+      const before = { ...DAY, id: 'before-you-come', name: 'beforeYouCome', channels: ['email'] };
+      const missing = ['Ada', 'Ben', 'Chi'].map((name) =>
+        delivery(name, name, 'not_sent', 'no_address'),
+      );
+      const arrived = Array.from({ length: 9 }, (_, i) =>
+        delivery(String(i), String(i), 'delivered', null),
+      );
+      const path = '/api/events/ev_1/messages/before-you-come';
+      let updated = false;
+      const adaGuest = {
+        id: 'Ada',
+        fullName: 'Ada',
+        mobile: '+447700900001',
+        email: null,
+        reply: 'coming',
+        invitation: null,
+        added: { at: '2026-10-01T10:00:00Z', by: null },
+        companions: [],
+      };
+      const calls = onMessages(
+        {
+          'GET /api/events/ev_1/guests/Ada': () => json({ guest: adaGuest }),
+          'PUT /api/events/ev_1/guests/Ada': () => {
+            updated = true;
+            return json({ guest: { ...adaGuest, email: 'ada@example.org' } });
+          },
+          'GET /api/events/ev_1/messages': () =>
+            json({ messages: [], automatic: [{ ...before, deliveries: 12, reached: 9 }] }),
+          'GET /api/events/ev_1/messages/automatic/before-you-come': () =>
+            json({
+              send: {
+                ...before,
+                deliveries: [...arrived, ...missing],
+                noEmailGuests: missing.map((one) => one.guestId),
+                noEmail: 3,
+                reached: 9,
+                textable: ['Ada', 'Ben', 'Chi'],
+                updated: updated ? { Ada: ['emailAdded'] } : {},
+              },
+            }),
+          [`POST ${path}/resend/check`]: (body) => {
+            const sms = (body as { channels: string[] }).channels.includes('sms');
+            return json({
+              people: sms ? 3 : 0,
+              of: 3,
+              toldByEmail: 0,
+              toldByTexts: sms ? 3 : 0,
+              toldByWhatsApp: 0,
+              textsWaiting: 0,
+              textsHeld: 0,
+              whatsAppHeld: 0,
+              peopleWaiting: 0,
+              insteadOfTexts: 0,
+              notConfirmed: 0,
+              leftOutInProgress: 0,
+              leftOutHeld: 0,
+              cantBeTold: (sms ? [] : missing).map((one) => ({
+                ...one,
+                reasons: [{ channel: 'email', reason: 'no_address' }],
+                smsOff: false,
+              })),
+              credits: null,
+              rates: null,
+            });
+          },
+        },
+        started ? { startsAt: '2020-01-01T12:00:00Z' } : {},
+      );
+      fireEvent.click(
+        await screen.findByRole('button', { name: /^Automatic · Before you come, / }),
+      );
+      await screen.findByRole('heading', { name: 'Everyone · 12' });
+      fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
+      expect(
+        screen
+          .getAllByRole('menuitemradio')
+          .map((item) =>
+            [
+              item.querySelector('.today-grow')?.textContent,
+              item.lastElementChild?.textContent,
+            ].join(' · '),
+          ),
+      ).toEqual([
+        'Everyone · 12',
+        'Not reached · 3',
+        'No email address · 3',
+        'Reached · 9',
+        'Marked as told · 0',
+      ]);
+      fireEvent.click(screen.getByRole('menuitemradio', { name: /^No email address/ }));
+      expect(screen.queryByRole('region', { name: 'Reached · 9' })).toBeNull();
+      const ada = within(screen.getByText('Ada').closest('.mg-person') as HTMLElement);
+      expect(ada.getByRole('button', { name: 'Add an email address' })).toBeTruthy();
+      expect(ada.getByRole('button', { name: 'Mark as told in person' })).toBeTruthy();
+      expect(ada.queryByRole('button', { name: 'Add a phone number' })).toBeNull();
+      expect(Boolean(ada.queryByRole('button', { name: 'Try SMS instead' }))).toBe(!started);
+      const chi = within(screen.getByText('Chi').closest('.mg-person') as HTMLElement);
+      expect(Boolean(chi.queryByRole('button', { name: 'Try SMS instead' }))).toBe(!started);
+      if (started) {
+        expect(screen.queryByRole('button', { name: /^Resend/ })).toBeNull();
+        fireEvent.click(ada.getByRole('button', { name: 'Add an email address' }));
+        fireEvent.change(await ada.findByRole('textbox', { name: 'Email address' }), {
+          target: { value: 'ada@example.org' },
+        });
+        fireEvent.click(ada.getByRole('button', { name: 'Save' }));
+        await waitFor(() => expect(screen.getByText(/Updated · not sent yet/)).toBeTruthy());
+        expect(ada.queryByRole('button', { name: 'Send to Ada again' })).toBeNull();
+        expect(ada.queryByRole('button', { name: 'Not now' })).toBeNull();
+        return;
+      }
+      fireEvent.click(screen.getByRole('button', { name: 'Resend to the 3 not reached' }));
+      await screen.findByText('None of the 3 can be told yet');
+      expect(calls.find((call) => call.line === `POST ${path}/resend/check`)?.body).toMatchObject({
+        channels: ['email'],
+      });
+      for (const { name } of missing)
+        expect(screen.getByText(`${name} · No email address`)).toBeTruthy();
+      fireEvent.click(screen.getByRole('checkbox', { name: 'SMS' }));
+      expect(await screen.findByRole('button', { name: 'Send to 3 people' })).toBeTruthy();
+    },
+  );
 
   it('keeps the first-time empty state only while there is neither a message nor a send', async () => {
     onMessages({

@@ -35,6 +35,7 @@ export function ResendCard({
   onStopped: () => void;
 }) {
   const { t } = useTranslation();
+  const initiallyShown = messageId === 'before-you-come' ? 3 : STILL_SHOWN;
   const halt = useMessagesStop();
   const sentenceId = useId();
   const lineId = useId();
@@ -208,14 +209,14 @@ export function ResendCard({
               <p className="mg-cant-head">
                 {t('eventMessages.who.stillCant', { count: stillCount })}
               </p>
-              {still.slice(0, STILL_SHOWN).map((one) => (
+              {still.slice(0, initiallyShown).map((one) => (
                 <p key={one.guestId}>
                   {[one.name, ...untoldKeys(one).map((key) => t(`eventMessages.${key}`))].join(
                     ' · ',
                   )}
                 </p>
               ))}
-              {still.length > STILL_SHOWN && (
+              {still.length > initiallyShown && (
                 <button
                   type="button"
                   className="desk-text"

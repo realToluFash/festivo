@@ -1,5 +1,4 @@
 import type {
-  OrganisationEvent,
   AutomaticSendDetails,
   AutomaticSendRow,
   GuestMessageChannel,
@@ -9,15 +8,10 @@ import {
   DELIVERY_STATE_KEY,
   RECEIPT_GROUP_KEY,
   type ReceiptGroup,
-  type Show,
-  showAfter,
-  showItems,
-  shownGroups,
-  whoItReached,
   beforeInsetOf,
-  beforeLineOf,
-  beforeLines,
+  byGuest,
   initials,
+  latestLines,
   legendOrder,
   listFormat,
   notSentOnKey,
@@ -27,11 +21,10 @@ import {
   smsFailed,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
-import { type ReactNode, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, View, type ViewInstance } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
-import { api } from '../../api.ts';
 import { currentLocale } from '../../i18n/index.ts';
 import { MARKS, providerWords, smsFailureWords, waitingWords } from '../../kit/guestMessages.ts';
 import { tokens } from '../../theme/tokens.ts';
@@ -39,9 +32,6 @@ import { DeliveryMark, type MarkKey } from '../MessageMarks.tsx';
 import { ShapeMark } from '../StatusMark.tsx';
 import { Avatar } from '../SettingsParts.tsx';
 import { Text } from '../Text.tsx';
-import { FilterPicker } from './WhoReached.tsx';
-import { showWord } from '../../kit/whoReached.ts';
-import { TextAction, type Anchor, anchorUnder } from '../Summary.tsx';
 import { ReachBar } from './Thread.tsx';
 
 const RECEIPT_MARK: Record<ReceiptGroup, MarkKey> = {
@@ -58,10 +48,6 @@ const RECEIPT_MARK: Record<ReceiptGroup, MarkKey> = {
   pageOnly: 'none',
   reached: 'delivered',
 };
-
-/** Before you come's demo draws too late as the grey ring with a bar; Reminders to answer keeps the red dash. */
-const groupMark = (group: ReceiptGroup, before: boolean): MarkKey =>
-  before && group === 'tooLate' ? 'none' : RECEIPT_MARK[group];
 
 const CHANNEL_KEY = { email: 'email', sms: 'sms', whatsapp: 'whatsApp' } as const;
 
@@ -100,19 +86,13 @@ export function sentWhen(at: string, timeZone: string): string {
 /** A day's Reminders to answer (sc-3974) or Before you come (sc-4329), opened: the line saying what it was, then its receipt once the deliveries load, quiet shapes until then, every guest by name within their group. */
 export function AutomaticSent({
   name,
-  event,
-  onChanged,
   send,
   timeZone,
   failed,
-  phone,
 }: {
-  event: OrganisationEvent;
-  onChanged: () => void;
   name: AutomaticSendRow['name'];
   send: AutomaticSendDetails | null;
   timeZone: string;
-  phone: boolean;
   failed: ReactNode | null;
 }) {
   const { t } = useTranslation();
@@ -127,20 +107,13 @@ export function AutomaticSent({
         )}
       </Text>
       {failed == null && send != null && name === 'beforeYouCome' && (
-        <BeforeInset deliveries={send.deliveries} />
+        <BeforeInset deliveries={byGuest(send.deliveries).flatMap(latestLines)} />
       )}
       {failed ??
         (send == null ? (
           <Shapes />
-        ) : (
-          <Receipt
-            event={event}
-            onChanged={onChanged}
-            phone={phone}
-            send={send}
-            timeZone={timeZone}
-            before={name === 'beforeYouCome'}
-          />
+        ) : name === 'beforeYouCome' ? null : (
+          <Receipt send={send} timeZone={timeZone} />
         ))}
     </View>
   );
@@ -166,71 +139,13 @@ function Shapes() {
   );
 }
 
-function Receipt({
-  send,
-  event,
-  onChanged,
-  timeZone,
-  phone,
-  before,
-}: {
-  event: OrganisationEvent;
-  onChanged: () => void;
-  send: AutomaticSendDetails;
-  timeZone: string;
-  phone: boolean;
-  before: boolean;
-}) {
+function Receipt({ send, timeZone }: { send: AutomaticSendDetails; timeZone: string }) {
   const { t } = useTranslation();
-  const groups = receiptGroups(send.deliveries, { noEmail: send.noEmailGuests, told: send.told });
-  const [picked, setPicked] = useState<Show>('everyone');
-  const [filtering, setFiltering] = useState(false);
-  const [at, setAt] = useState<Anchor | null>(null);
-  const opener = useRef<ViewInstance>(null);
-  const who = whoItReached(send.deliveries, { noEmail: send.noEmailGuests, told: send.told });
-  const show = showAfter(who, picked);
-  if (show !== picked) setPicked(show);
-  const items = showItems(who);
-  const sections = before
-    ? shownGroups(who, show).map(({ group, guests }) => ({
-        group,
-        guests: guests.map((guest) => guest.lines),
-      }))
-    : groups;
-  const [busy, setBusy] = useState(false);
-  const [status, setStatus] = useState('');
-  async function mark(guest: GuestMessageDelivery, undo: boolean) {
-    if (busy) return;
-    setBusy(true);
-    try {
-      if (undo) await api.undoGuestMessageTold(event.id, send.id, guest.guestId);
-      else await api.markGuestMessageTold(event.id, send.id, guest.guestId);
-      setStatus(
-        t(undo ? 'eventMessages.who.unmarkedSaid' : 'eventMessages.who.markedSaid', {
-          name: guest.name,
-        }),
-      );
-      onChanged();
-    } catch {
-      setStatus(
-        t(undo ? 'eventMessages.who.undoNotSaved' : 'eventMessages.who.markNotSaved', {
-          name: guest.name,
-        }),
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
+  const groups = receiptGroups(send.deliveries);
   const of = groups.reduce((sum, one) => sum + one.guests.length, 0);
-  const sum = [
-    t('eventMessages.reached', { count: send.reached, total: of }),
-    ...(send.noEmail ? [t('eventMessages.withNoEmail', { count: send.noEmail })] : []),
-  ].join(' · ');
+  const sum = t('eventMessages.reached', { count: send.reached, total: of });
   const count = numberFormat(currentLocale());
-  const groupWord = (group: ReceiptGroup) =>
-    before && group === 'cant'
-      ? t('eventMessages.who.noEmailOrPhone')
-      : t(`eventMessages.receipt.${RECEIPT_GROUP_KEY[group]}`);
+  const groupWord = (group: ReceiptGroup) => t(`eventMessages.receipt.${RECEIPT_GROUP_KEY[group]}`);
 
   return (
     <>
@@ -240,7 +155,7 @@ function Receipt({
       <ReachBar
         parts={legendOrder(groups).map(({ group, guests }) => ({
           key: group,
-          mark: groupMark(group, before),
+          mark: RECEIPT_MARK[group],
           count: guests.length,
         }))}
         of={of}
@@ -254,7 +169,7 @@ function Receipt({
             accessible
             accessibilityLabel={`${count.format(guests.length)} ${groupWord(group)}`}
           >
-            <ReachMark group={group} mark={groupMark(group, before)} side={14} />
+            <ReachMark group={group} mark={RECEIPT_MARK[group]} side={14} />
             <Text size={13.5} weight="semibold" accessible={false} style={styles.figures}>
               {count.format(guests.length)}
             </Text>
@@ -264,72 +179,16 @@ function Receipt({
           </View>
         ))}
       </View>
-      {before && (
-        <>
-          <View style={styles.filterHead}>
-            <Text size={18} weight="bold" accessibilityRole="header" style={styles.grow}>
-              {showWord(t, show)} ·{' '}
-              {count.format(items.find((item) => item.key === show)?.count ?? 0)}
-            </Text>
-            <TextAction
-              ref={opener}
-              label={t('eventMessages.who.filter')}
-              after="down"
-              onPress={() => {
-                if (phone) setFiltering(true);
-                else
-                  anchorUnder(opener, (anchor) => {
-                    setAt(anchor);
-                    setFiltering(true);
-                  });
-              }}
-            />
-          </View>
-          <FilterPicker
-            open={filtering}
-            items={items}
-            on={show}
-            phone={phone}
-            at={at}
-            opener={opener}
-            onChoose={(choice) => {
-              setPicked(choice);
-              setFiltering(false);
-            }}
-            onClose={() => setFiltering(false)}
-          />
-        </>
-      )}
-      {status !== '' && <Text accessibilityLiveRegion="polite">{status}</Text>}
-      {sections.map(({ group, guests }) => (
+      {groups.map(({ group, guests }) => (
         <View key={group} style={styles.group}>
           <Text size={14} weight="bold" accessibilityRole="header">
-            {`${group === 'told' ? showWord(t, group) : groupWord(group)} · ${count.format(guests.length)}`}
+            {`${groupWord(group)} · ${count.format(guests.length)}`}
           </Text>
           <View>
             {guests.map((lines, index) => (
               <View key={lines[0]?.guestId}>
                 {index > 0 && <View style={styles.hairline} />}
-                <SentTo
-                  lines={before ? beforeLines(lines) : lines}
-                  timeZone={timeZone}
-                  before={before}
-                />
-                {before &&
-                  group !== 'reached' &&
-                  event.permissions.includes('messages.manage') &&
-                  lines[0] && (
-                    <TextAction
-                      label={t(
-                        group === 'told'
-                          ? 'eventMessages.who.undo'
-                          : 'eventMessages.who.toldInPerson',
-                      )}
-                      onPress={() => {
-                        if (lines[0]) void mark(lines[0], group === 'told');
-                      }}
-                    />
-                  )}
+                <SentTo lines={lines} timeZone={timeZone} />
               </View>
             ))}
           </View>
@@ -340,31 +199,15 @@ function Receipt({
 }
 
 /** One guest: a line for each way the send went to them, in the order it went (sc-112821). */
-function SentTo({
-  lines,
-  timeZone,
-  before,
-}: {
-  lines: readonly GuestMessageDelivery[];
-  timeZone: string;
-  before: boolean;
-}) {
+function SentTo({ lines, timeZone }: { lines: readonly GuestMessageDelivery[]; timeZone: string }) {
   const { t } = useTranslation();
   const name = lines[0]?.name ?? '';
-  const own = lines.map((delivery) => (before ? beforeWordsOf(t, delivery) : null));
-  const parts = lines.map((delivery, index) => own[index]?.line ?? lineOf(t, delivery, timeZone));
+  const parts = lines.map((delivery) => lineOf(t, delivery, timeZone));
   const words = parts.map(({ word, reason }) => [word, reason].filter(Boolean).join(' · '));
-  const unders = own.map((one) => one?.under ?? null);
   const letters = initials(name);
 
   return (
-    <View
-      style={styles.person}
-      accessible
-      accessibilityLabel={[name, ...words.flatMap((word, index) => [word, unders[index]])]
-        .filter(Boolean)
-        .join(', ')}
-    >
+    <View style={styles.person} accessible accessibilityLabel={[name, ...words].join(', ')}>
       <Avatar initials={letters} side={40} tone={4} />
       <View style={styles.grow}>
         <Text size={16} weight="semibold" accessible={false} wholeLines={1.3}>
@@ -377,11 +220,7 @@ function SentTo({
             return (
               <View key={delivery.channel} style={styles.line}>
                 <View style={styles.markAt}>
-                  <ReachMark
-                    group={receiptGroupOf(delivery)}
-                    mark={markOf(delivery, before)}
-                    side={15}
-                  />
+                  <ReachMark group={receiptGroupOf(delivery)} mark={markOf(delivery)} side={15} />
                 </View>
                 <View style={styles.words}>
                   <Text
@@ -404,17 +243,6 @@ function SentTo({
                       {`· ${reason}`}
                     </Text>
                   )}
-                  {unders[index] != null && (
-                    <Text
-                      size={14}
-                      weight="medium"
-                      accessible={false}
-                      wholeLines={1.4}
-                      style={[styles.secondary, styles.under]}
-                    >
-                      {unders[index]}
-                    </Text>
-                  )}
                 </View>
               </View>
             );
@@ -425,32 +253,6 @@ function SentTo({
   );
 }
 
-/** Before you come's line in its demo's words: the kind `beforeLineOf` decides, and the line under it. */
-function beforeWordsOf(
-  t: TFunction,
-  delivery: GuestMessageDelivery,
-): { line: ReachWords; under: string | null } | null {
-  const own = beforeLineOf(delivery);
-
-  if (own == null) return null;
-
-  const channel = t(`eventMessages.${CHANNEL_KEY[delivery.channel]}`);
-  const line: ReachWords =
-    own.kind === 'held'
-      ? { word: both(channel, t('eventMessages.receipt.held')), reason: null }
-      : own.kind === 'tooLate'
-        ? { word: both(channel, t('eventMessages.notSentTooLate')), reason: null }
-        : {
-            word: t('eventMessages.automatic.notReached'),
-            reason: t(`eventMessages.${notSentOnKey(delivery.channel, delivery.reason)}`),
-          };
-
-  return {
-    line,
-    under: own.under == null ? null : t(`eventMessages.automatic.${own.under}`),
-  };
-}
-
 /** Held draws sc-3966's amber bars, as its demo does; every other group its delivery mark. */
 function ReachMark({ group, mark, side }: { group: ReceiptGroup; mark?: MarkKey; side: number }) {
   if (group === 'held') return <ShapeMark kind="paused" side={side} ink={tokens.colorAttention} />;
@@ -459,11 +261,11 @@ function ReachMark({ group, mark, side }: { group: ReceiptGroup; mark?: MarkKey;
 }
 
 /** A text waiting for the morning is still going; a failed one is the bounced cross, a stopped one the optout slash, as the demo draws them. */
-function markOf(delivery: GuestMessageDelivery, before: boolean): MarkKey {
+function markOf(delivery: GuestMessageDelivery): MarkKey {
   if (smsFailed(delivery)) return 'bounced';
 
   return delivery.state === 'not_sent'
-    ? groupMark(receiptGroupOf(delivery), before)
+    ? RECEIPT_MARK[receiptGroupOf(delivery)]
     : MARKS[delivery.state];
 }
 
@@ -554,7 +356,6 @@ const styles = StyleSheet.create({
   figures: { fontVariant: ['tabular-nums'] },
   legend: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 14, rowGap: tokens.spaceXs },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXs },
-  filterHead: { flexDirection: 'row', alignItems: 'center' },
   group: { gap: tokens.spaceSm, marginTop: tokens.spaceSm },
   person: {
     flexDirection: 'row',
