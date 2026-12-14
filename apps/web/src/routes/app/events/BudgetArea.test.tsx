@@ -1257,19 +1257,25 @@ describe('a failed Undo (sc-85)', () => {
 });
 
 describe('costing a Per head line from the menu instead (sc-164563)', () => {
-  const SWITCHED = { ...DINNER, basis: 'from_menu', rate: null };
+  const NOTED = { ...DINNER, note: 'Two vegan' };
+  const SWITCHED = { ...NOTED, basis: 'from_menu', rate: null };
 
-  function switchable(back: () => Response = () => json({ line: DINNER })) {
-    let lines: unknown[] = [DINNER, ARCH, CENTRE];
+  function switchable(
+    back: () => Response = () => json({ line: NOTED }),
+    menu: () => Response | null = () => null,
+  ) {
+    let lines: unknown[] = [NOTED, ARCH, CENTRE];
     const sent = serve({
       'GET /api/events/ev_1/budget': () => json(budget({ lines, menu: MENU })),
+      'GET /api/events/ev_1/budget/margin': () => json(margin()),
       'PUT /api/events/ev_1/budget/lines/dinner': (body) => {
-        const menu = (body as { basis: string }).basis === 'from_menu';
-        if (!menu) {
+        if ((body as { basis: string }).basis !== 'from_menu') {
           const answer = back();
-          if (answer.ok) lines = [DINNER, ARCH, CENTRE];
+          if (answer.ok) lines = [NOTED, ARCH, CENTRE];
           return answer;
         }
+        const refused = menu();
+        if (refused != null) return refused;
         lines = [SWITCHED, ARCH, CENTRE];
         return json({ line: SWITCHED });
       },
@@ -1298,7 +1304,7 @@ describe('costing a Per head line from the menu instead (sc-164563)', () => {
     );
     expect(
       sent.find((one) => one.line === 'PUT /api/events/ev_1/budget/lines/dinner')?.body,
-    ).toEqual({ label: 'Dinner', category: 'catering', basis: 'from_menu' });
+    ).toEqual({ label: 'Dinner', category: 'catering', basis: 'from_menu', note: 'Two vegan' });
 
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
 
@@ -1312,7 +1318,61 @@ describe('costing a Per head line from the menu instead (sc-164563)', () => {
       basis: 'per_head',
       rate: '68.00',
       currency: 'GBP',
+      note: 'Two vegan',
     });
+  });
+
+  it.each([
+    [
+      () =>
+        problem(422, 'validation_failed', [
+          { propertyPath: 'basis', message: 'The budget already has a cost from the menu.' },
+        ]),
+      'The budget already has a cost from the menu.',
+    ],
+    [() => problem(500, 'internal_error'), 'Not changed. Check your connection and try again.'],
+  ])('shows a refused switch under the action and leaves the line open', async (refuse, words) => {
+    signedIn();
+    switchable(undefined, refuse);
+
+    fireEvent.click(await screen.findByRole('button', { name: /^Dinner\./u }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cost it from the menu instead' }));
+
+    expect((await screen.findByRole('alert')).textContent).toBe(words);
+    expect(screen.getByRole('textbox', { name: 'Rate for Dinner' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+  });
+
+  it('turns back to the budget’s face when Add a cost switches the line from See margin', async () => {
+    signedIn();
+    switchable();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'See margin' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Add a cost' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Add a cost' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cost it from the menu instead' }));
+
+    await screen.findByText('Dinner is costed from the menu now. Its rate of £68 a head is gone.', {
+      selector: '.bt-undo-words',
+    });
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Undo' })),
+    );
+    expect(screen.getByRole('button', { name: 'See margin' })).toBeTruthy();
+  });
+
+  it('shows a switch refused after Add a cost has closed under the row', async () => {
+    signedIn();
+    switchable(undefined, () => problem(500, 'internal_error'));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Add a cost' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Add a cost' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cost it from the menu instead' }));
+
+    expect(
+      await screen.findByText('Not changed. Check your connection and try again.'),
+    ).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
   });
 
   it.each([

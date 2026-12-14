@@ -1155,6 +1155,7 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
               ? {
                   onSwitch: (line: BudgetLine) => {
                     setAdding(false);
+                    setMarginFace(false);
                     void switchLine(line).then((refused) => {
                       if (refused == null) return;
                       setSaid({ id: line.id, words: refused, ok: false });
