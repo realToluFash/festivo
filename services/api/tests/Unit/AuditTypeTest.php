@@ -153,6 +153,7 @@ final class AuditTypeTest extends TestCase
         'scheduled_payment.cancelled',
         'organisation.override_added',
         'organisation.override_ended',
+        'organisation.override_lapsed',
     ];
 
     #[Test]

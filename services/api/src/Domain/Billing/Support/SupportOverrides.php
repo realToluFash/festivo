@@ -47,6 +47,8 @@ final readonly class SupportOverrides
 
     public const string ENDED = 'organisation.override_ended';
 
+    public const string LAPSED = 'organisation.override_lapsed';
+
     public const int REMINDER_DAYS = 3;
 
     public const int REASON_MAXIMUM = 2000;
@@ -231,6 +233,24 @@ final readonly class SupportOverrides
             $this->entitlements->forget($organisation->getId());
 
             return $override;
+        });
+    }
+
+    /** @return int how many overrides that reached their date were put in the Audit log, by System at the last second of their day (sc-169216) */
+    public function recordLapsed(): int
+    {
+        return $this->entityManager->wrapInTransaction(function (): int {
+            $lapsed = $this->supportOverrideRepository->findLapsedUnrecordedForUpdate($this->clock->now());
+
+            foreach ($lapsed as $override) {
+                $organisation = $override->getOrganisation();
+                $this->auditor->record(self::LAPSED, 'Organisation', $organisation->getId(), Actor::System, changes: self::changeOf($this->planTermsOf($organisation), $override, false), occurredAt: $override->getEndsAt()->modify('-1 second'));
+                $override->markLapseRecorded();
+            }
+
+            $this->entityManager->flush();
+
+            return Iter\count($lapsed);
         });
     }
 
