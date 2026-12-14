@@ -1763,9 +1763,6 @@ function Panel({
                 )}
               </div>
             )}
-            {empty && area === 'overview' && !draftsShown && (
-              <div className="ap-chips">{overviewChips}</div>
-            )}
             {empty && offer === 'chips' && tools != null && seating && plan != null && (
               <AssistChips
                 chips={seatChipsOf(seatGroupChip(plan.guests, locale)).map((chip) =>
@@ -1777,11 +1774,11 @@ function Panel({
                 }}
               />
             )}
-            {draftsShown && draftTools != null && (
+            {((empty && area === 'overview') || (draftsShown && draftTools != null)) && (
               <DraftChips
-                chips={chips}
+                chips={draftsShown ? chips : []}
                 lead={area === 'overview' ? overviewChips : null}
-                cost={costWords(t, draftTools.drafting)}
+                cost={draftsShown && draftTools != null ? costWords(t, draftTools.drafting) : null}
                 onAsk={(words) => {
                   if (online && pending == null) ask(words, false, MESSAGES);
                 }}

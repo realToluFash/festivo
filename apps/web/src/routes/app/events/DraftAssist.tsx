@@ -163,6 +163,7 @@ export function DraftChips({
   lead?: ReactNode;
 }) {
   const { t } = useTranslation();
+  const costId = useId();
 
   return (
     <div className="dm-chips">
@@ -173,6 +174,7 @@ export function DraftChips({
             key={chip}
             type="button"
             className="dm-chip"
+            aria-describedby={cost != null ? costId : undefined}
             onClick={() => onAsk(chipWords(t, chip))}
           >
             <AssistantMark size={14} />
@@ -180,7 +182,11 @@ export function DraftChips({
           </button>
         ))}
       </div>
-      {cost != null && <p className="dm-cost">{cost}</p>}
+      {cost != null && (
+        <p id={costId} className="dm-cost">
+          {cost}
+        </p>
+      )}
     </div>
   );
 }
