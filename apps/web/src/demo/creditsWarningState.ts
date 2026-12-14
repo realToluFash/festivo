@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 
-import { SAMPLE_RETRY_AFTER, askLiftsAt, limitEndsAt, stillLimited } from './askLimited.ts';
+import { SAMPLE_RETRY_AFTER, askAnswer, askLiftsAt, limitEndsAt } from './askLimited.ts';
 import type { AutoKey } from './automaticMessages.ts';
 import {
   type AskState,
@@ -94,11 +94,9 @@ export function useCreditsWarningState(state: string | null): CreditsWarnings | 
       setLiftsAt(null);
       window.clearTimeout(timer.current);
       timer.current = window.setTimeout(() => {
-        const now = Date.now();
-        const retryAfter = limit == null ? null : stillLimited(limit, now);
-        const sent = retryAfter == null && navigator.onLine;
+        const { sent, liftsAt: at } = askAnswer(navigator.onLine, limit, Date.now());
 
-        if (retryAfter != null) setLiftsAt(askLiftsAt(retryAfter, now));
+        setLiftsAt(at);
         setAsk((was) => answerAsk(was, sent));
         if (sent) focusSoon(`[data-cwn-asked="${key}"]`);
       }, ASKING_MS);

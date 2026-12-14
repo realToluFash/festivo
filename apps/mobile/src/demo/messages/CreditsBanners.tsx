@@ -25,7 +25,7 @@ import {
   rowMarks,
 } from './CreditsWarning.ts';
 import { ASK_MS } from './CheckWaits.ts';
-import { SAMPLE_RETRY_AFTER, askLiftsAt, limitEndsAt, stillLimited } from '../askLimited.ts';
+import { SAMPLE_RETRY_AFTER, askAnswer, askLiftsAt, limitEndsAt } from '../askLimited.ts';
 import { W } from './MessagesWords.ts';
 import type { Warned } from './BellPlace.tsx';
 
@@ -76,18 +76,13 @@ export function useCreditsBanners(state: CreditsState | undefined): CreditsBanne
     setAsk(next);
     setLiftsAt(null);
     later(ASK_MS, () => {
-      const at = Date.now();
-      const retryAfter = limit == null ? null : stillLimited(limit, at);
-      if (retryAfter != null) {
-        setLiftsAt(askLiftsAt(retryAfter, at));
-        setAsk((now) => answerAsk(now, false));
-        return;
-      }
       void getNetworkStateAsync()
         .then((network) => network.isConnected !== false)
         .catch(() => true)
-        .then((sent) => {
+        .then((online) => {
           if (!mounted.current) return;
+          const { sent, liftsAt: at } = askAnswer(online, limit, Date.now());
+          setLiftsAt(at);
           setAsk((now) => answerAsk(now, sent));
           if (sent) later(350, () => moveScreenReaderFocus(sentRef.current));
         });

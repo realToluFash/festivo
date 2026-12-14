@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   SAMPLE_RETRY_AFTER,
+  askAnswer,
   askLiftsAt,
   limitEndsAt,
   liftsAtWords,
@@ -56,5 +57,20 @@ describe('Ask an owner past its hourly limit (sc-171229)', () => {
       expect(askLiftsAt(stillLimited(until, now), now)).toBe(first);
     }
     expect(stillLimited(until, until)).toBeNull();
+  });
+
+  it('says Not sent with no minute while offline, even past the limit, as no answer came back', () => {
+    const opened = Date.parse('2026-12-14T10:07:59.500Z');
+    const until = limitEndsAt(opened);
+    const now = opened + 60_000;
+
+    expect(askAnswer(false, until, now)).toEqual({ sent: false, liftsAt: null });
+    expect(askAnswer(false, null, now)).toEqual({ sent: false, liftsAt: null });
+    expect(askAnswer(true, until, now)).toEqual({
+      sent: false,
+      liftsAt: askLiftsAt(SAMPLE_RETRY_AFTER, opened),
+    });
+    expect(askAnswer(true, until, until)).toEqual({ sent: true, liftsAt: null });
+    expect(askAnswer(true, null, now)).toEqual({ sent: true, liftsAt: null });
   });
 });

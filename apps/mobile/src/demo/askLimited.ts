@@ -31,6 +31,20 @@ export function stillLimited(until: number, now: number): string | null {
   return seconds > 0 ? String(seconds) : null;
 }
 
+/** What a press hears back (sc-171229 AC): offline, no answer and no minute; past the limit, the minute its 429 names; otherwise sent. */
+export function askAnswer(
+  online: boolean,
+  until: number | null,
+  now: number,
+): { sent: boolean; liftsAt: number | null } {
+  if (!online) return { sent: false, liftsAt: null };
+  const retryAfter = until == null ? null : stillLimited(until, now);
+
+  return retryAfter == null
+    ? { sent: true, liftsAt: null }
+    : { sent: false, liftsAt: askLiftsAt(retryAfter, now) };
+}
+
 /** The minute on the reader's own clock, in 24 hours. */
 export function liftsAtWords(at: number, locale = 'en-GB', timeZone?: string): string {
   return formatTimeOfDay(new Date(at), locale, timeZone);
