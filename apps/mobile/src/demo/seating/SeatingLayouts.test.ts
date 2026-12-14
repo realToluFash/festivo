@@ -79,7 +79,7 @@ describe('Start from a layout on the tablet (sc-158852)', () => {
     expect(m.room).toEqual(garden.room);
     expect(m.items.map((it) => it.name)).toEqual(garden.items.map((it) => it.name));
     expect(m.items.every((it) => it.chairs.every((c) => c.state === 'empty'))).toBe(true);
-    expect(m.bar?.words).toBe(layoutSay.copied(garden.name));
+    expect(m.bar).toEqual({ kind: 'tint', glyph: 'tick', words: layoutSay.copied(garden.name) });
   });
 
   it('meets the 409 with the plan that exists and sc-4718’s words', () => {

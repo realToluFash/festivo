@@ -727,6 +727,7 @@
     "table": {
       "yourTable": "Your table",
       "yourSeat": "Your seat",
+      "household": "Where your household sits",
       "yourGuest": "Your guest",
       "row": "Row {{row}}, seat {{seat}}",
       "placed": "{{place}} · {{section}}",
@@ -3719,6 +3720,7 @@
     "changedMany": "{{tables}} have changed since this was proposed. Run Auto-seat again.",
     "runAgain": "Run Auto-seat again",
     "chairProposed": "Proposed: {{name}}",
+    "chairProposedHeld": "Proposed: held for a companion",
     "guests_one": "{{count, number}} guest",
     "guests_other": "{{count, number}} guests",
     "atTables_one": "at {{count, number}} table",
@@ -3776,7 +3778,9 @@
     "banner": "Dashed seats are proposed, not seated. Nobody is messaged until you accept.",
     "tableProposed": "{{name}}, seats proposed by the assistant",
     "plusUnnamed_one": "{{names}} + {{count, number}}",
-    "plusUnnamed_other": "{{names}} + {{count, number}}"
+    "plusUnnamed_other": "{{names}} + {{count, number}}",
+    "guestsOf_one": "{{count, number}} guest of {{name}}",
+    "guestsOf_other": "{{count, number}} guests of {{name}}"
   },
   "draftAssist": {
     "reminder": "Draft a reminder to those who haven’t replied",
@@ -4142,6 +4146,15 @@
     "householdOff": "Off",
     "householdHelp": "They answer together, and the household can come even if the guest can’t.",
     "householdWithout": "{{name}}’s household is coming without them. Change the reply first.",
+    "answeredAsHousehold": "Answered as a household",
+    "householdHeading": "Household",
+    "householdComing": "{{coming, number}} of {{people, number}} coming",
+    "holderLine": "Invitation holder · {{reply}}",
+    "invitationHolder": "Invitation holder",
+    "householdWhoComing": "Who’s coming",
+    "householdPeople_one": "{{count, number}} person · {{coming, number}} coming. Untick anyone who isn’t coming. Places change with Edit.",
+    "householdPeople_other": "{{count, number}} people · {{coming, number}} coming. Untick anyone who isn’t coming. Places change with Edit.",
+    "tickWhoComing": "Tick who is coming, or choose Not coming.",
     "fewerPlaces": "Fewer places",
     "morePlaces": "More places",
     "namedOf": "{{named, number}} of {{places, number}} named",
@@ -5707,6 +5720,47 @@
     "cleared": "{{dish}} has no cost at this event now.",
     "setTheCost": "Set the cost"
   },
+  "menuCosts": {
+    "title": "Costs",
+    "priceTheMenu": "Price the menu",
+    "backToMenu": "Back to the menu",
+    "crumb": "Breadcrumb",
+    "events": "Events",
+    "menu": "Menu",
+    "eventLine": "{{event}} · {{day}} · costs in {{code}}",
+    "lock": "Only people who can see budgets see costs. Guests never do.",
+    "notPriced_one": "{{count, number}} of {{all, number}} not priced yet",
+    "notPriced_other": "{{count, number}} of {{all, number}} not priced yet",
+    "allPriced": "Everything on the menu is priced.",
+    "showUnpriced": "Show unpriced only",
+    "on": "On",
+    "off": "Off",
+    "costPerCover": "Cost per cover",
+    "cost": "Cost",
+    "noCostYet": "No cost yet",
+    "childrenOnly": "Children only",
+    "saveCosts": "Save costs",
+    "empty": "No dishes on this menu yet.",
+    "loading": "Loading the menu…",
+    "cannotReach": "Cannot reach Soirely",
+    "cannotReachBody": "Check your connection. Nothing you saved is lost.",
+    "tryAgain": "Try again",
+    "saved_one": "Saved {{count, number}} cost.",
+    "saved_other": "Saved {{count, number}} costs.",
+    "noChange": "No costs changed.",
+    "needNumber_one": "Nothing saved. {{count, number}} cost needs a number.",
+    "needNumber_other": "Nothing saved. {{count, number}} costs need a number.",
+    "kept": "Nothing saved. What you typed is still here.",
+    "offline": "Nothing was saved. Check your connection, then press Save costs again.",
+    "wrong": "Enter the cost as a number, like {{example}}.",
+    "notSaved": "This cost was not saved. Check it and save again.",
+    "currencyNow": "This event’s currency is now {{code}}. Check the costs and save again.",
+    "removedOne": "{{name}} was taken off the menu meanwhile, with the cost you typed for it.",
+    "removedMany_one": "{{count, number}} cost you typed was for a dish or variant taken off the menu meanwhile.",
+    "removedMany_other": "{{count, number}} costs you typed were for dishes or variants taken off the menu meanwhile.",
+    "changedShape": "{{dish}} changed on the menu meanwhile, so the cost you typed for it was not kept.",
+    "leaveBody": "Your changes to these costs will be lost."
+  },
   "eventMenu": {
     "title": "Menu",
     "crumb": "Breadcrumb",
@@ -6599,7 +6653,8 @@
       "no_seating_plan": "No seating plan yet",
       "no_tables": "No tables in the seating plan yet",
       "no_staff_hours": "No staff hours scheduled yet",
-      "none": "Nothing to count yet"
+      "none": "Nothing to count yet",
+      "no_menu": "No menu yet"
     },
     "noCosts": "No costs yet",
     "knows": "{{facts}}. Each cost you add takes its quantity from these, so nobody types a count in.",
@@ -6695,7 +6750,8 @@
       "per_table": "Per table",
       "per_staff_hour": "Per staff hour",
       "per_day": "Per day",
-      "fixed": "A fixed amount"
+      "fixed": "A fixed amount",
+      "from_menu": "From the menu"
     },
     "basisLine": {
       "per_head": "{{quantity}} said yes now, up to {{ifAll}} if all come · from the guest list",
@@ -6704,7 +6760,8 @@
       "per_day_one": "{{shown}} day, from the event’s dates",
       "per_day_other": "{{shown}} days, from the event’s dates",
       "per_staff_hour": "Its cost comes from Staff rates, so it takes no rate here",
-      "fixed": "Counted once"
+      "fixed": "Counted once",
+      "from_menu": "Its cost comes from the menu, so it takes no rate here"
     },
     "margin": {
       "see": "See margin",
@@ -6836,7 +6893,10 @@
         "changed": "The ceilings were changed in another tab.",
         "cleared": "The ceilings were cleared in another tab."
       }
-    }
+    },
+    "menuLine_one": "From the menu · {{shown}} coming",
+    "menuLine_other": "From the menu · {{shown}} coming",
+    "notBackMenu": "Not put back. The budget already has a cost from the menu."
   },
   "payers": {
     "title": "Who is paying",
@@ -8840,8 +8900,8 @@
         "confirmAsk_one": "Ask {{count, number}} guest at their table?",
         "confirmAsk_other": "Ask {{count, number}} guests at their tables?",
         "confirmAskLater": "Ask guests still to come at their tables?",
-        "askCount_one": "{{chosen, number}} of {{count, number}} guest has chosen at the table",
-        "askCount_other": "{{chosen, number}} of {{count, number}} guests have chosen at the table",
+        "askCount_one": "Choices at the table: {{chosen, number}} of {{count, number}}",
+        "askCount_other": "Choices at the table: {{chosen, number}} of {{count, number}}",
         "staysAsked": "Guests already asked at their tables stay asked",
         "saidAsk_one": "Ask each guest: {{count, number}} guest asked. Applies to guests still to come.",
         "saidAsk_other": "Ask each guest: {{count, number}} guests asked. Applies to guests still to come.",
@@ -9857,6 +9917,7 @@
         "requested": "Refund requested",
         "awaiting": "Awaiting approval",
         "declined": "Refund declined",
+        "unmade": "Refund not made",
         "download": "Download",
         "downloadName": "Download invoice {{number}}"
       },
@@ -10017,7 +10078,15 @@
         "amountLike": "Enter an amount like 49.50.",
         "amountMore": "Enter more than 0.",
         "amountLeft": "Enter {{remaining}} or less: that is what is left unrefunded.",
-        "reasonBlank": "Enter the reason."
+        "reasonBlank": "Enter the reason.",
+        "paddleSilent": "Paddle did not answer, so Soirely cannot yet tell whether it refunded {{amount}} of invoice {{number}}.",
+        "paddleSilentUntil": "The payment shows Refund requested until Soirely has checked with Paddle.",
+        "paddleSilentThen": "Then it shows as refunded if Paddle made the refund, or as Refund not made if it did not.",
+        "paddleSilentMeanwhile": "Do not refund this payment in Paddle’s dashboard meanwhile.",
+        "soirelySilent": "Soirely did not answer, so it cannot tell whether the refund was asked.",
+        "soirelySilentApprove": "Soirely did not answer, so it cannot tell whether the refund was approved and asked of Paddle.",
+        "reload": "Reload the page to see where it stands.",
+        "declineApproved": "This refund was already approved, so it was not declined."
       },
       "held": {
         "channel": {
@@ -10665,7 +10734,8 @@
       "no_quote": "At its planned rate: it had no quote.",
       "never_priced": "At its planned rate: it was never priced.",
       "no_quantity": "At its planned rate: its count is 0.",
-      "staff_time": "Its cost comes from Staff rates, so it takes no rate here."
+      "staff_time": "Its cost comes from Staff rates, so it takes no rate here.",
+      "from_menu": "Its cost comes from the menu, so it takes no rate here."
     },
     "otherCurrency": "Priced in {{currency}} on {{source}}. Enter a price in {{own}}.",
     "basis": {
@@ -10673,7 +10743,8 @@
       "per_table": "Per table",
       "per_staff_hour": "Per staff hour",
       "per_day": "Per day",
-      "fixed": "A fixed amount"
+      "fixed": "A fixed amount",
+      "from_menu": "From the menu"
     },
     "chargedAt": "Charged at {{price}} · {{percent}}% markup",
     "chargedPrice": "Charged at {{price}}",
@@ -11552,8 +11623,8 @@
     "middle": "{{range}}, {{middle}} in the middle.",
     "accept": "Accept",
     "discard": "Discard",
-    "acceptAll_one": "Accept all {{count, number}}",
-    "acceptAll_other": "Accept all {{count, number}}",
+    "acceptAll_one": "Accept all ({{count, number}} cost)",
+    "acceptAll_other": "Accept all ({{count, number}} costs)",
     "added": "Added to the budget",
     "undo": "Undo",
     "discarded": "Discarded",
@@ -11630,5 +11701,72 @@
   "reportsCosts": {
     "title": "What it costs",
     "plannedOnly": "Planned only"
+  },
+  "budgetMenu": {
+    "basis": "From the menu",
+    "rateLine_one": "From the menu · each dish’s cost per cover × {{shown}} coming",
+    "rateLine_other": "From the menu · each dish’s cost per cover × {{shown}} coming",
+    "openMenu": "Open the menu",
+    "howCosted": "How it is costed",
+    "noMenu": "No menu yet",
+    "dish": "Dish",
+    "guests": "Guests",
+    "cost": "Cost",
+    "subtotal": "Subtotal",
+    "skipped": "Skipped",
+    "noCost": "No cost",
+    "theAverage": "the course’s average",
+    "noCostYet": "No cost yet · not counted",
+    "noAverage": "No average yet · not counted",
+    "setCost": "Set its cost",
+    "atAverage": "Costed at the course’s average",
+    "notChosen": "Not chosen",
+    "needsHost": "Needs the host",
+    "menuChanged": "Menu changed",
+    "notNamed": "Not yet named",
+    "subtotalFor": "Subtotal for {{course}}",
+    "opened": "Its cost comes from the menu, so it takes no rate here.",
+    "averageSentence": "Costed at the course’s average: {{parts}}.",
+    "partNotChosen_one": "{{count, number}} hasn’t chosen",
+    "partNotChosen_other": "{{count, number}} haven’t chosen",
+    "partNeedsHost_one": "{{count, number}} waiting on you to choose",
+    "partNeedsHost_other": "{{count, number}} waiting on you to choose",
+    "partMenuChanged_one": "{{count, number}} whose dish changed",
+    "partMenuChanged_other": "{{count, number}} whose dish changed",
+    "partNotNamed_one": "{{count, number}} not yet named",
+    "partNotNamed_other": "{{count, number}} not yet named",
+    "leftOutSentence": "Not counted yet: {{parts}}.",
+    "leftOutDish_one": "{{count, number}} on {{name}} (no cost yet)",
+    "leftOutDish_other": "{{count, number}} on {{name}} (no cost yet)",
+    "leftOutCourse_one": "{{count, number}} on {{name}} (no average yet: a dish has no cost)",
+    "leftOutCourse_other": "{{count, number}} on {{name}} (no average yet: a dish has no cost)",
+    "leftOutCourseDishes_one": "{{count, number}} on {{name}} (no average yet: {{dishes}} dishes have no cost)",
+    "leftOutCourseDishes_other": "{{count, number}} on {{name}} (no average yet: {{dishes}} dishes have no cost)",
+    "leftOutChildren_one": "{{count, number}} on {{name}} (no average yet: no dish is for everyone)",
+    "leftOutChildren_other": "{{count, number}} on {{name}} (no average yet: no dish is for everyone)",
+    "leftOutWaiting_one": "{{count, number}} companion waiting on their guest’s answer (in the upper figure)",
+    "leftOutWaiting_other": "{{count, number}} companions waiting on their guest’s answer (in the upper figure)",
+    "captionMissing_one": "No average yet: {{dishes}} has no cost.",
+    "captionMissing_other": "No average yet: {{dishes}} have no cost.",
+    "captionChildren": "No average yet: no dish on {{course}} is for everyone.",
+    "waitingLine_one": "{{count, number}} companion waiting on their guest’s answer: not in this figure, counted in the upper one at each course’s average.",
+    "waitingLine_other": "{{count, number}} companions waiting on their guest’s answer: not in this figure, counted in the upper one at each course’s average.",
+    "picksIn": "Each dish’s cost per cover, from the menu: {{answered}} of {{room}} picks in.",
+    "picked": "No rate on this line. It adds up each dish’s cost from the menu, so there is one place to change a price.",
+    "onBudget": "On the budget",
+    "taken": "Already on the budget as {{name}}. One line holds the menu, so no cover is counted twice.",
+    "perHeadNamed": "{{name}}, {{rate}} a head",
+    "perHeadHint_one": "{{lines}} is also on the budget, so the same guests may be counted twice.",
+    "perHeadHint_other": "{{lines}} are also on the budget, so the same guests may be counted twice.",
+    "switch": {
+      "failed": "Not changed. Check your connection and try again.",
+      "action": "Cost it from the menu instead",
+      "done": "{{name}} is costed from the menu now. Its rate of {{rate}} a head is gone.",
+      "doneNoRate": "{{name}} is costed from the menu now.",
+      "back": "{{name}} is back at {{rate}} a head.",
+      "notBackGone": "Not put back. {{name}} is no longer on the budget.",
+      "notBackCurrency": "Not put back. The event’s currency has changed since.",
+      "taken": "The budget already has a cost from the menu."
+    }
   }
 }

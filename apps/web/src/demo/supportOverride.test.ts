@@ -52,6 +52,12 @@ describe('Overrides on Billing in the support console (sc-147454)', () => {
     expect(value('2.5')).toBe(R.whole);
     expect(value('-1')).toBe(R.whole);
     expect(value('four')).toBe(R.whole);
+    expect(value('4,000')).toBeUndefined();
+    expect(value('4 000')).toBeUndefined();
+    expect(value('2,500')).toBe(R.more('2,500'));
+    expect(value('4.000')).toBe(R.whole);
+    expect(value('40,00')).toBe(R.whole);
+    expect(value('4k')).toBe(R.whole);
   });
 
   it('offers only what the plan caps or has Off', () => {

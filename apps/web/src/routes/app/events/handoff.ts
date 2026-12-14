@@ -14,7 +14,7 @@ export type HandoffPage =
 export type Handoff =
   | { kind: 'none' }
   | { kind: 'loading' }
-  | { kind: 'shown'; page: HandoffPage; name: string | null };
+  | { kind: 'shown'; page: HandoffPage; name: string | null; permissions: readonly string[] };
 
 /** What each event page needs before EventView shows it; a page missing here needs only the event. */
 export const PAGE_NEEDS = {
@@ -149,7 +149,8 @@ export function useHandoff(
   }, []);
 
   if (!wanted || page == null) return { handoff: { kind: 'none' }, showAnyway };
-  if (page.kind === 'new') return { handoff: { kind: 'shown', page, name: null }, showAnyway };
+  if (page.kind === 'new')
+    return { handoff: { kind: 'shown', page, name: null, permissions: [] }, showAnyway };
   if (organisationId == null) return { handoff: { kind: 'none' }, showAnyway };
   if (read == null || read.key !== key || read.kind === 'loading')
     return { handoff: { kind: 'loading' }, showAnyway };
@@ -157,5 +158,8 @@ export function useHandoff(
   if (page.needs != null && !canOn(read, page.needs))
     return { handoff: { kind: 'none' }, showAnyway };
 
-  return { handoff: { kind: 'shown', page, name: read.name }, showAnyway };
+  return {
+    handoff: { kind: 'shown', page, name: read.name, permissions: read.permissions },
+    showAnyway,
+  };
 }

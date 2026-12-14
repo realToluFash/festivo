@@ -126,7 +126,12 @@ final readonly class BeforeYouCome implements NotificationTypeInterface, GuestCh
     /** A second before the start, so a text held to the start minute lapses there rather than going on the minute's tick. */
     public function tooLateAt(DateTimeImmutable $dueAt, ?EventTimes $event): ?DateTimeImmutable
     {
-        return $event?->startsAt->sub(new DateInterval('PT1S'));
+        return null === $event ? null : self::lapsesAt($event->startsAt);
+    }
+
+    public static function lapsesAt(DateTimeImmutable $startsAt): DateTimeImmutable
+    {
+        return $startsAt->sub(new DateInterval('PT1S'));
     }
 
     public function carriesCode(): bool
@@ -241,7 +246,8 @@ final readonly class BeforeYouCome implements NotificationTypeInterface, GuestCh
             'venue' => $event->getVenueName() ?? '',
         ];
         $address = $event->getVenueAddress();
-        $seat = $this->sharedSeats->of($guest)['seat'] ?? null;
+        $seating = $this->sharedSeats->of($guest);
+        $seat = $seating['seat'] ?? null;
         $programme = $this->guestProgramme->of($event, GuestPagePhase::Live);
         $blocks = [
             BeforeYouComeBlock::line(BeforeYouComeRow::text($this->trans('guest_message.notice.dear', ['greeting' => $guest->greeting()], $locale))),
@@ -257,6 +263,7 @@ final readonly class BeforeYouCome implements NotificationTypeInterface, GuestCh
                 ...null === $address || '' === $address ? [] : [BeforeYouComeRow::link($this->trans('before_you_come.email.maps', [], $locale), 'https://www.google.com/maps/search/?api=1&query=' . \rawurlencode($address))],
             ]),
             ...null === $seat ? [] : [BeforeYouComeBlock::of([BeforeYouComeRow::heading($this->trans('before_you_come.email.table', [], $locale)), BeforeYouComeRow::text(Type\string()->coerce($seat['name'] ?? ''))])],
+            ...null === $seating || null !== $seat ? [] : [$this->householdSeats($seating['elsewhere'], $locale)],
             ...$this->comingWithYou($guest, $locale),
             BeforeYouComeBlock::of([
                 BeforeYouComeRow::heading($this->trans('before_you_come.email.code', [], $locale)),
@@ -321,6 +328,22 @@ final readonly class BeforeYouCome implements NotificationTypeInterface, GuestCh
             BeforeYouComeRowKind::Link, BeforeYouComeRowKind::Button, BeforeYouComeRowKind::StrongButton => $this->labelled($row->text, $row->url ?? '', $locale),
             BeforeYouComeRowKind::Heading, BeforeYouComeRowKind::Text, BeforeYouComeRowKind::Quiet => $row->text,
         };
+    }
+
+    /**
+     * sc-166645: a household Coming without its named guest has no table of its own, so each seated companion's table stands in for it.
+     *
+     * @param list<array{name: ?string, seat: array<string, mixed>}> $seats
+     */
+    private function householdSeats(array $seats, string $locale): BeforeYouComeBlock
+    {
+        return BeforeYouComeBlock::of([
+            BeforeYouComeRow::heading($this->trans('before_you_come.email.household', [], $locale)),
+            ...Vec\map($seats, fn (array $one): BeforeYouComeRow => BeforeYouComeRow::text($this->trans('before_you_come.email.household_seat', [
+                'name' => $one['name'] ?? $this->trans('before_you_come.email.your_guest', [], $locale),
+                'place' => Type\string()->coerce($one['seat']['name'] ?? ''),
+            ], $locale))),
+        ]);
     }
 
     /** @return list<BeforeYouComeBlock> */

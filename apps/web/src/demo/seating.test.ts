@@ -299,6 +299,13 @@ describe('the room to scale (sc-4007)', () => {
     expect(chairSaid({ state: 'empty' })).toBe(chairWord({ state: 'empty' }));
   });
 
+  it('says a proposed chair for a companion with no name is held for them, not whose guest they are', () => {
+    expect(chairWord({ state: 'empty', proposed: 'Guest of Amaka Eze' })).toBe(
+      'Proposed: held for a companion',
+    );
+    expect(chairWord({ state: 'empty', proposed: 'Amaka Eze' })).toBe('Proposed: Amaka Eze');
+  });
+
   it('gives a chair the pointer only once it is a 44 target, table by table', () => {
     expect(chairsTakePointer(byId('t1'), 0.5)).toBe(false);
     expect(chairsTakePointer(byId('t1'), 0.75)).toBe(true);

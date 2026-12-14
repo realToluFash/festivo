@@ -138,7 +138,7 @@ vi.mock('../Screen.tsx', () => ({ Screen: host(), SETTLED_MS: 0 }));
 vi.mock('../screenReaderFocus.ts', () => ({ moveScreenReaderFocus: () => undefined }));
 vi.mock('../Skeleton.tsx', () => ({ Skeleton: nothing }));
 vi.mock('../TodayCover.tsx', () => ({ phoneTabBarClearance: () => 0 }));
-vi.mock('../BellButton.tsx', () => ({ PaneBell: nothing }));
+vi.mock('../BellButton.tsx', () => ({ PaneBell: nothing, usePaneAssistant: () => null }));
 vi.mock('../assistant/SeatCard.tsx', () => ({
   SeatBar: nothing,
   SeatBanner: nothing,
@@ -322,6 +322,9 @@ const call = async (id: string, name: string, ...given: unknown[]) => {
 const shown = (id: string) => box.querySelector(`[data-testid="${id}"]`);
 const inkOf = (id: string) =>
   Object.assign({}, ...[drawn.get(id)?.style].flat(3).filter(Boolean)).color as string | undefined;
+const fillOf = (id: string) =>
+  Object.assign({}, ...[drawn.get(id)?.style].flat(3).filter(Boolean)).backgroundColor as
+    string | undefined;
 const ringOf = (id: string) =>
   Object.assign({}, ...[drawn.get(id)?.style].flat(3).filter(Boolean)).borderColor as
     string | undefined;
@@ -363,6 +366,25 @@ describe('no plan yet on a tablet, as the demo draws it (qa3’s #163345)', () =
 
     await call('seating.startPlan', 'onPress');
     expect(shown('seating.roomArea')).not.toBeNull();
+  });
+});
+
+describe('a member who cannot manage seating, on a tablet (#168042)', () => {
+  afterEach(() => {
+    event.permissions = ['seating.manage'];
+  });
+
+  const lines = () => (box.textContent ?? '').split('seating.readOnly').length - 1;
+
+  it.each([
+    ['tabletLandscape', 'no plan', 0, null],
+    ['tabletPortrait', 'no plan', 0, null],
+    ['tabletLandscape', 'a plan', 1, plan],
+    ['tabletPortrait', 'a plan', 1, plan],
+  ] as const)('%s with %s says the read-only line %i times', async (kind, _, count, one) => {
+    event.permissions = [];
+    await open(kind, one);
+    expect(lines()).toBe(count);
   });
 });
 
@@ -826,12 +848,14 @@ describe('Start from a layout on a tablet (sc-158852)', () => {
     await openList();
     await call('seating.layout.lay-garden', 'onPress');
     expect(drawn.get('seating.layout.lay-garden')?.accessibilityState).toEqual({ checked: true });
+    expect(shown('seating.layouts.preview.name')?.textContent).toBe('Garden room, Hotel Lumière');
     await call('seating.layouts.use', 'onPress');
     expect(seen.fromLayout).toHaveBeenCalledWith('e1', 'lay-garden');
     expect(shown('seating.layouts')).toBeNull();
     expect(shown('seating.bar')?.textContent).toBe(
       'seating.layouts.used Garden room, Hotel Lumière',
     );
+    expect(fillOf('seating.bar')).toBe(tokens.colorAccentTint);
   });
 
   it('a plan started meanwhile shows that plan with sc-4718’s words', async () => {

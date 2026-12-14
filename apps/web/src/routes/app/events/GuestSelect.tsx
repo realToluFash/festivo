@@ -49,11 +49,12 @@ const LINE_TONE: Record<Line['kind'], 'done' | 'quiet' | 'held'> = {
   failed: 'held',
 };
 
-/** The bar sc-3776 builds and later epics add to: the count with its companions, Mark as invited while the phase invites (sc-46880), Add to group, Remove from the list, Clear. */
+/** The bar sc-3776 builds and later epics add to: the count with its companions, Mark as invited while the phase invites (sc-46880), Send invitations (sc-166734), Add to group, Remove from the list, Clear. */
 export function SelectBar({
   count,
   companions,
   onMark,
+  onInvite,
   onRemind,
   onAdd,
   onAssign,
@@ -63,6 +64,8 @@ export function SelectBar({
   count: number;
   companions: number;
   onMark: (() => void) | null;
+  /** Send invitations (sc-166734), or null without messages.manage, while the phase cannot invite, or with only walk-ins selected. */
+  onInvite: (() => void) | null;
   /** Send reminder (sc-3981), or null without messages.manage or while the event cannot send. */
   onRemind: (() => void) | null;
   onAdd: () => void;
@@ -93,6 +96,16 @@ export function SelectBar({
             onClick={onMark}
           >
             {t('guestSelect.markAsInvited')}
+          </button>
+        )}
+        {onInvite != null && (
+          <button
+            type="button"
+            className="gs-pill is-secondary"
+            data-focus="many-invite"
+            onClick={onInvite}
+          >
+            {t('guestList.sendInvitations')}
           </button>
         )}
         {onRemind != null && (

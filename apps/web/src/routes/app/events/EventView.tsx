@@ -44,6 +44,7 @@ import { BudgetArea } from './BudgetArea.tsx';
 import { BudgetWithheld } from './BudgetWithheld.tsx';
 import { MenuArea } from './MenuArea.tsx';
 import { SeePicksArea } from './SeePicksArea.tsx';
+import { MenuCostsArea } from './MenuCostsArea.tsx';
 import { KitchenSheetArea, KitchenSheetRefused } from './KitchenSheetArea.tsx';
 import { ScheduleOrNight } from './NightArea.tsx';
 import { SeatingArea } from './SeatingArea.tsx';
@@ -89,6 +90,7 @@ type Page =
   | 'staffStations'
   | 'staffHours'
   | 'menuPicks'
+  | 'menuCosts'
   | 'kitchenSheet'
   | 'service'
   | 'howServiceWent'
@@ -138,6 +140,11 @@ export function EventHoursWorked() {
 
 export function EventMenuPicks() {
   return <ForEvent page="menuPicks" />;
+}
+
+/** Costs (sc-164045), behind Price the menu on the Menu. */
+export function EventMenuCosts() {
+  return <ForEvent page="menuCosts" />;
 }
 
 /** The kitchen sheet (sc-3911), behind Kitchen sheet on the Menu. */
@@ -417,6 +424,15 @@ function EventOf({
   if (page === 'menuPicks' && load.kind === 'loaded')
     return shown(
       canOn(load.event, PAGE_NEEDS.menu) ? <SeePicksArea event={load.event} /> : <Withheld />,
+    );
+
+  if (page === 'menuCosts' && load.kind === 'loaded')
+    return shown(
+      canOn(load.event, 'menu.manage') && canOn(load.event, 'budget.read') ? (
+        <MenuCostsArea event={load.event} />
+      ) : (
+        <Withheld />
+      ),
     );
 
   if (page === 'kitchenSheet' && load.kind === 'loaded')
@@ -782,7 +798,7 @@ function OutsideTop({ refreshing }: { refreshing: boolean }) {
   const { bell } = useDeskTop();
 
   return (
-    <div className="ev-crumb-row">
+    <div className="ev-crumb-row outside-top">
       {refreshing && <Refreshing />}
       {bell}
     </div>

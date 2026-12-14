@@ -71,7 +71,7 @@ final readonly class NotificationScheduler
                 'organisation_id' => $audience->organisationId?->toRfc4122(),
                 'trigger' => Json\encode($trigger->toArray()),
                 'due_at' => $dueAt,
-                'send_by' => $sendBy?->setTimezone(new DateTimeZone('UTC')) ?? $definition->tooLateAt($dueAt, $times),
+                'send_by' => ($sendBy ?? $definition->tooLateAt($dueAt, $times))?->setTimezone(new DateTimeZone('UTC')),
                 'audience' => Json\encode($audience->toArray()),
                 'payload' => Json\encode([] === $payload ? new stdClass() : $payload),
                 'priority' => ($urgent ? NotificationPriority::Urgent : $definition->priority())->value,

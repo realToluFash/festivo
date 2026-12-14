@@ -264,7 +264,7 @@ export function countLine(r: RunOut): string {
   const asked = r.guests.filter((g) => g.everAsked && g.by !== 'lead');
   const chosen = asked.filter((g) => g.by === 'guest').length;
   const n = asked.length;
-  return `${chosen} of ${n} ${guests(n, 'guest has', 'guests have')} chosen at the table`;
+  return `Choices at the table: ${chosen} of ${n}`;
 }
 
 export interface Conflict {
@@ -598,7 +598,7 @@ export const RUN_OUT_WHAT: Record<RunOutStateName, string> = {
   runOutAskOne:
     'Ask Tunde Bakare and Ask Yemi Alabi: their rows read Asking at the table; 0 of 2 have chosen',
   runOutAsking:
-    'Ask each guest stands: a line, “Applies to guests still to come”; 0 of 9 have chosen at the table',
+    'Ask each guest stands: a line, “Applies to guests still to come”; Choices at the table: 0 of 9',
   runOutAskAnswered:
     'Tunde Bakare chose Beef and Emeka Obi Grilled fish at their tables: 2 of 9, both in Already changed',
   runOutAskLeadChose:

@@ -28,6 +28,7 @@ import {
   EventHowServiceWent,
   EventKitchenSheet,
   EventMessages,
+  EventMenuCosts,
   EventMenuPicks,
   EventView,
 } from './app/events/EventView.tsx';
@@ -112,6 +113,7 @@ const appPages: RouteObject[] = [
   { path: 'events/:eventId/run', element: <EventRun /> },
   { path: 'events/:eventId/menu/picks', element: <EventMenuPicks /> },
   { path: 'events/:eventId/menu/kitchen', element: <EventKitchenSheet /> },
+  { path: 'events/:eventId/menu/costs', element: <EventMenuCosts /> },
   { path: 'events/:eventId/messages', element: <EventMessages /> },
   { path: 'events/:eventId/messages/automatic', element: <EventMessages /> },
   { path: 'events/:eventId/service', element: <EventService /> },

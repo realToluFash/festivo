@@ -587,9 +587,15 @@ permit = [
 # of Staffing's shifts, read on the event's clock through Staff's ShiftClock (sc-101).
 # Its totals (sc-3992) and its other assistant resources and tools (sc-108) are declared
 # and loaded through the assistant's, and an accepted draft is refused once the budget changed.
+# A menu line costs See picks' states with each dish's cost, read through the menu's
+# PicksMenu and PickSpots, so the two cannot count a course differently (sc-163895), and
+# is published again when the menu changes, told through MenuChangedInterface.
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\Budget\\"
 permit = [
+    "App\\Domain\\Menu\\Interfaces\\MenuChangedInterface",
+    "App\\Domain\\Menu\\Pick\\PicksMenu",
+    "App\\Domain\\Menu\\Pick\\PickSpots",
     "@layer:native",
     "@layer:ai",
     "@layer:external",

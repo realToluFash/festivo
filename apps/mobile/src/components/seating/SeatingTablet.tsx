@@ -17,6 +17,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import {
   Pressable,
@@ -48,7 +49,8 @@ import { atAccessibilitySizes } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { PaneBell } from '../BellButton.tsx';
+import { PaneBell, usePaneAssistant } from '../BellButton.tsx';
+import { PaneTitleRow } from '../PaneTitleRow.tsx';
 import { SeatBanner, SeatBar, useSeatBarRoom } from '../assistant/SeatCard.tsx';
 import { Field, TextField, UnitField } from '../Field.tsx';
 import { Glyph } from '../Glyph.tsx';
@@ -78,7 +80,7 @@ import { type PlanLive, usePlanPresence } from './usePlanPresence.ts';
 import { type Said, useSeatingArrange } from './useSeatingArrange.ts';
 
 const PANEL_WIDTH = 300;
-const LAYOUT_CAPTION = 60;
+const LAYOUT_CAPTION = 120;
 const UPRIGHT_ROOM = 560;
 const UPRIGHT_ROOM_LEAST = 160;
 const UPRIGHT_PANEL_END = tokens.space6xl * 3;
@@ -169,6 +171,7 @@ export function SeatingTablet({
   card: Shown | null;
 }) {
   const { t } = useTranslation();
+  const paneAssistant = usePaneAssistant();
   const insets = useSafeAreaInsets();
   const seatBar = useSeatBarRoom();
   const barRoom = seatBar.room;
@@ -245,7 +248,7 @@ export function SeatingTablet({
     onStarted: (now, name) => {
       adopt(now);
       setPicking(false);
-      tell({ tone: 'done', mark: 'tick', words: t('seating.layouts.used', { name }) });
+      tell({ tone: 'tint', mark: 'tick', words: t('seating.layouts.used', { name }) });
     },
     onConflict: () => {
       setPicking(false);
@@ -506,16 +509,18 @@ export function SeatingTablet({
     </View>
   );
 
-  const head = (
-    <View style={styles.head}>
-      <BodyTitle
-        size={kind === 'tabletLandscape' ? 24 : 30}
-        accessibilityRole="header"
-        ref={titleRef}
-        style={styles.grow}
-      >
-        {t('eventNav.seating')}
-      </BodyTitle>
+  const headTitle = (
+    <BodyTitle
+      size={kind === 'tabletLandscape' ? 24 : 30}
+      accessibilityRole="header"
+      ref={titleRef}
+      style={styles.grow}
+    >
+      {t('eventNav.seating')}
+    </BodyTitle>
+  );
+  const headBeside = (
+    <>
       {offlineAt != null && <OfflinePill words={offlineAt} />}
       {plan != null && offlineAt == null && (
         <SeatingPresence
@@ -525,9 +530,30 @@ export function SeatingTablet({
         />
       )}
       {plan != null && editable && <SaveLineView arrange={arrange} />}
-      <PaneBell />
-    </View>
+    </>
   );
+  const head =
+    paneAssistant == null ? (
+      <View style={styles.head}>
+        {headTitle}
+        {headBeside}
+        <PaneBell />
+      </View>
+    ) : (
+      <View style={styles.head}>
+        <PaneTitleRow
+          title={headTitle}
+          words={t('eventNav.seating')}
+          size={24}
+          beside={headBeside}
+          gap={14}
+          style={styles.grow}
+          rowStyle={styles.headRow}
+          testID="seating.titleRow"
+        />
+        {plan != null && editable && <ReadOut words={saveWords(t, arrange.save)} />}
+      </View>
+    );
 
   const deleteAsk = (
     <Sheet
@@ -985,17 +1011,20 @@ function PlacingBar({
   );
 }
 
+function saveWords(t: TFunction, save: ReturnType<typeof useSeatingArrange>['save']): string {
+  return save === 'saving'
+    ? t('seating.saving')
+    : save === 'retrying'
+      ? t('seating.retrying')
+      : save === 'notSaved'
+        ? t('seating.notSaved')
+        : t('seating.saved');
+}
+
 function SaveLineView({ arrange }: { arrange: ReturnType<typeof useSeatingArrange> }) {
   const { t } = useTranslation();
   const { save } = arrange;
-  const words =
-    save === 'saving'
-      ? t('seating.saving')
-      : save === 'retrying'
-        ? t('seating.retrying')
-        : save === 'notSaved'
-          ? t('seating.notSaved')
-          : t('seating.saved');
+  const words = saveWords(t, save);
   const ink =
     save === 'retrying'
       ? tokens.colorAttention
@@ -1067,7 +1096,7 @@ function NoPlan({
             backdrop={card == null ? undefined : <CardBackdrop event={card} />}
           >
             <CardSays text={t('seating.noPlan')} heading />
-            <OnCard text={t(manages ? 'seating.noPlanLine' : 'seating.readOnly')} />
+            {manages && <OnCard text={t('seating.noPlanLine')} />}
             {manages && offline && (
               <ReadOut words={t('seating.changesNeedConnection')} testID="seating.noPlan.offline">
                 <OnCard text={t('seating.changesNeedConnection')} strong />
@@ -1278,6 +1307,7 @@ const styles = StyleSheet.create({
   figures: { fontVariant: ['tabular-nums'] },
   pressed: { opacity: tokens.opacityPressed },
   pressedFill: { backgroundColor: tokens.colorInset },
+  headRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   head: {
     minHeight: 64,
     flexDirection: 'row',

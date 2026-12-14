@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Menu\Pick;
 
 use App\Domain\Guest\GuestNeedsRecord;
+use App\Domain\Menu\MenuPublisher;
 use App\Entity\Guest;
 use App\Entity\MealAnswer;
 use App\Enum\ErrorCode;
@@ -39,6 +40,7 @@ final readonly class MealPicks
         private GuestRepository $guestRepository,
         private EntityManagerInterface $entityManager,
         private TranslatorInterface $translator,
+        private MenuPublisher $menuPublisher,
     ) {
     }
 
@@ -129,6 +131,7 @@ final readonly class MealPicks
         }
 
         $this->entityManager->flush();
+        $this->menuPublisher->published($guest->getEvent());
 
         if ([] !== $closed) {
             throw new ApiException(ErrorCode::MealPicksClosed, 'menu.picks_closed', members: ['courses' => Vec\unique($closed)]);

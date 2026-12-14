@@ -89,7 +89,7 @@ export function ReportsCosts({ event }: { event: OrganisationEvent }) {
 
   if (load.kind === 'loading')
     return (
-      <section className="rc" aria-labelledby="rc-title">
+      <section className="desk bt rc" aria-labelledby="rc-title">
         {heading}
         <Loading />
       </section>
@@ -97,7 +97,7 @@ export function ReportsCosts({ event }: { event: OrganisationEvent }) {
 
   if (load.kind === 'failed')
     return (
-      <section className="rc" aria-labelledby="rc-title">
+      <section className="desk bt rc" aria-labelledby="rc-title">
         {heading}
         <p className="desk-line is-ink">{t('budget.failed')}</p>
         <TextAction label={t('budget.tryAgain')} onClick={() => setAttempt((n) => n + 1)} />
@@ -108,7 +108,7 @@ export function ReportsCosts({ event }: { event: OrganisationEvent }) {
 
   if (card == null)
     return (
-      <section className="rc" aria-labelledby="rc-title">
+      <section className="desk bt rc" aria-labelledby="rc-title">
         {heading}
         <Says>{t('budget.noCosts')}</Says>
         {open}
@@ -116,7 +116,7 @@ export function ReportsCosts({ event }: { event: OrganisationEvent }) {
     );
 
   return (
-    <section className="rc" aria-labelledby="rc-title">
+    <section className="desk bt rc" aria-labelledby="rc-title">
       {heading}
       {card.after != null && (
         <div className="rc-after">

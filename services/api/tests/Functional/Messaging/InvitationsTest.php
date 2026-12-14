@@ -234,6 +234,29 @@ final class InvitationsTest extends ApiTestCase
     }
 
     #[Test]
+    public function chosenGuestsWithSomeAlreadyInvitedAreAskedAboutAndNobodyUnchosenIsInvited(): void
+    {
+        $ada = $this->add('Ada', 'ada@example.test');
+        $bisi = $this->add('Bisi', 'bisi@example.test');
+        $cara = $this->add('Cara', 'cara@example.test');
+        $this->markInvited($ada);
+
+        $leftOut = $this->check(['email'], audience: 'chosen', guestIds: [$ada, $bisi]);
+        $again = $this->check(['email'], audience: 'chosen', guestIds: [$ada, $bisi], again: true);
+
+        self::assertSame([1, true], [$leftOut['people'], $leftOut['alreadyInvitedChoice']], Json\encode($leftOut));
+        self::assertSame(['Ada'], Vec\map(self::rows($leftOut['alreadyInvited']), static fn (array $one): mixed => $one['name']));
+        self::assertSame(2, $again['people']);
+
+        $this->send(['email'], audience: 'chosen', guestIds: [$ada, $bisi]);
+        $this->work();
+
+        self::assertSame(['bisi@example.test'], Vec\map($this->emails(), static fn (array $one): string => (string) $one['recipient']->emailAddress));
+        self::assertTrue($this->guest($bisi)->isInvited());
+        self::assertFalse($this->guest($cara)->isInvited());
+    }
+
+    #[Test]
     public function aSendRetriedWithItsKeyAfterItsAnswerWasLostInvitesNobodyTwice(): void
     {
         $this->add('Ada', 'ada@example.test');

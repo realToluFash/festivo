@@ -34,6 +34,7 @@ import {
   shownProblem,
   typedProblem,
   violationProblems,
+  householdRefused,
 } from '@soirely/domain';
 import { type RefObject, useRef, useState } from 'react';
 import { StyleSheet, View, type TextInputInstance, type ViewInstance } from 'react-native';
@@ -121,6 +122,8 @@ export function GuestForm({
   const [needsProblems, setNeedsProblems] = useState<Record<string, NeedsProblems>>({});
   const [tried, setTried] = useState(false);
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
+  const [kept, setKept] = useState<number | null>(null);
+  const [stored, setStored] = useState(editing?.guest ?? null);
   const groupField = useRef<ViewInstance>(null);
   const needsRefs = useNeedsRefs();
   const wide = useShellLayout() === 'landscape';
@@ -139,6 +142,7 @@ export function GuestForm({
     setValues((was) => ({ ...was, ...next }));
     setProblems({});
     setRefusal(null);
+    setKept(null);
   }
 
   const needsOf = (who: string): NeedsTyped =>
@@ -290,7 +294,7 @@ export function GuestForm({
         const tagged = await api.updateGuest(
           eventId,
           editing.guest.id,
-          editOf(values, allowDuplicate, editing.guest.group),
+          editOf(values, allowDuplicate, stored?.group ?? null),
           over ?? editing.tag,
         );
         leaves.release();
@@ -317,6 +321,10 @@ export function GuestForm({
         }
       } else if (error instanceof ApiError && error.code === 'validation_failed') {
         const violations = error.problem.violations ?? [];
+        const household = violations.find(
+          (one) => one.propertyPath === 'companions' || one.propertyPath === 'invitedAsHousehold',
+        );
+        if (household != null) setRefusal({ said: household.message });
         const group = violations.find((one) => one.propertyPath.startsWith('group.'));
         if (group != null) {
           const pick = values.group;
@@ -496,6 +504,8 @@ export function GuestForm({
               label={t('guestList.useTheirs')}
               onPress={() => {
                 setValues(valuesOf(theirs, startCountry));
+                setStored(theirs);
+                setKept(null);
                 setTheirs(null);
               }}
               testID="guest.form.useTheirs"
@@ -635,8 +645,7 @@ export function GuestForm({
                 : t('guestList.guestOfNth', { host, nth: at + 1 });
           const arrived =
             one.id != null &&
-            (editing?.guest.companions.some((was) => was.id === one.id && was.arrival != null) ??
-              false);
+            (stored?.companions.some((was) => was.id === one.id && was.arrival != null) ?? false);
 
           return (
             <View key={one.id ?? `new-${at}`} style={styles.companionBlock}>
@@ -669,7 +678,21 @@ export function GuestForm({
                     <TextAction
                       label={t('guestList.remove')}
                       onPress={() => {
-                        set({ companions: values.companions.filter((_, here) => here !== at) });
+                        const after = values.companions.filter((_, here) => here !== at);
+                        if (
+                          stored != null &&
+                          householdRefused(stored, { household: true, companions: after })
+                        ) {
+                          setKept(at);
+                          readOut(
+                            t('guestList.householdComingWithout', {
+                              name: stored.fullName,
+                            }),
+                            { interrupts: true },
+                          );
+                          return;
+                        }
+                        set({ companions: after });
                         setNeedsProblems({});
                         setOpened((was) => new Set([...was].filter((who) => !who.startsWith('c'))));
                       }}
@@ -678,6 +701,11 @@ export function GuestForm({
                   )}
                 </View>
               </Field>
+              {kept === at && stored != null && (
+                <AlertLine
+                  text={t('guestList.householdComingWithout', { name: stored.fullName })}
+                />
+              )}
               {arrived && (
                 <DoneLine
                   text={t('guestList.companionStays', {

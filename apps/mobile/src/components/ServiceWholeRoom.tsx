@@ -88,12 +88,13 @@ import {
   closedPanel,
   focusAfterTurn,
   focusOnOpen,
+  keysToClose,
   keysLeft,
   keysOn,
   openedPanel,
 } from '../kit/roomPanel.ts';
 import { wordsIn } from '../layout/textSize.ts';
-import { type RequestClosing, useFloor } from '../kit/useFloor.ts';
+import { type RequestClosing, type RequestTaken, useFloor } from '../kit/useFloor.ts';
 import { tokens } from '../theme/tokens.ts';
 import { PrimaryButton, SecondaryButton } from './Buttons.tsx';
 import { ClosedRequests, RequestsPart } from './FloorRequests.tsx';
@@ -115,6 +116,7 @@ import { useReadOut } from './ReadOut.tsx';
 import { Sheet, SheetScrollView } from './Sheet.tsx';
 import { StatusChip } from './StatusChip.tsx';
 import { moveKeys, moveKeysBack, moveScreenReaderFocus } from './screenReaderFocus.ts';
+import { screenReaderNow } from './screenReaderNow.ts';
 import { Text } from './Text.tsx';
 import { MeasuredWords } from './Title.tsx';
 import { blockName } from '../kit/blockName.ts';
@@ -433,14 +435,26 @@ function Room({
 
   useReadOut(say, { answer: said });
 
+  const panelFocus = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(panelFocus.current), []);
+
   useEffect(() => {
     const to = focusTo.current;
     if (to == null) return;
     focusTo.current = null;
-    if (to === 'panel' || to === 'panelKeys') {
-      moveScreenReaderFocus(heading.current);
-      if (to === 'panelKeys') moveKeys(tiles.current.get(PANEL_CLOSE) ?? null);
-    } else moveKeysBack(tiles.current.get(to) ?? null);
+    if (to !== 'panel' && to !== 'panelKeys') {
+      moveKeysBack(tiles.current.get(to) ?? null);
+      return;
+    }
+    const keys = to === 'panelKeys';
+    if (column) {
+      focusPanel(keys);
+      return;
+    }
+    keysToPanel(keys);
+    // TalkBack drops a move to a docked panel drawn in this same commit (sc-9950), so it waits for the room to settle.
+    clearTimeout(panelFocus.current);
+    panelFocus.current = setTimeout(() => moveScreenReaderFocus(heading.current), SETTLED_MS);
   });
 
   useEffect(() => {
@@ -461,10 +475,8 @@ function Room({
     // A turn draws the room anew and Android hands the keys to the page's first view, so they go back to the stop they were on, or to the Close of the panel that went with it.
     const to = focusAfterTurn(kept.current);
     const focus = setTimeout(() => {
-      if (to === 'panel') {
-        moveScreenReaderFocus(heading.current);
-        moveKeys(tiles.current.get(PANEL_CLOSE) ?? null);
-      } else if (to != null) moveKeysBack(tiles.current.get(to) ?? null);
+      if (to === 'panel') focusPanel(true);
+      else if (to != null) moveKeysBack(tiles.current.get(to) ?? null);
     }, SETTLED_MS);
 
     return () => clearTimeout(focus);
@@ -481,6 +493,15 @@ function Room({
     // Only a change in which alerts are listed is announced.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [alertIds]);
+
+  function focusPanel(keys: boolean): void {
+    moveScreenReaderFocus(heading.current);
+    keysToPanel(keys);
+  }
+
+  function keysToPanel(keys: boolean): void {
+    if (keys && keysToClose(screenReaderNow())) moveKeys(tiles.current.get(PANEL_CLOSE) ?? null);
+  }
 
   function announce(words: string): void {
     setSay(words);
@@ -829,6 +850,7 @@ function Room({
       read={read}
       inCard={column}
       closeRef={tileRef(PANEL_CLOSE)}
+      keysToClose={() => moveKeys(tiles.current.get(PANEL_CLOSE) ?? null)}
       beforeClose={panelBack}
       closeHeard={{
         onFocus: () => gate(PANEL_BACK, true),
@@ -841,18 +863,22 @@ function Room({
       lines={lines}
       heading={heading}
       onClose={closePanel}
-      onTake={(request) => {
-        void floor.takeRequest(request.id).then((answer) => {
+      onTake={(request) =>
+        floor.takeRequest(request.id).then((answer) => {
           if (answer === 'offline') refusedOffline();
           else lineFor(request.id, answer === 'taken' ? null : answer);
           if (answer === 'taken') announce(t('service.room.said.taken', { words: request.words }));
-        });
-      }}
-      onDone={(request) => {
-        void floor
-          .finishRequest(request.id)
-          .then((answer) => closed(request, answer, 'service.room.said.done'));
-      }}
+
+          return answer;
+        })
+      }
+      onDone={(request) =>
+        floor.finishRequest(request.id).then((answer) => {
+          closed(request, answer, 'service.room.said.done');
+
+          return answer;
+        })
+      }
       onDecline={async (request, reason) => {
         const answer = await floor.declineRequest(request.id, reason);
         closed(request, answer, 'service.room.said.declined');
@@ -1513,6 +1539,7 @@ function Panel({
   read,
   inCard,
   closeRef,
+  keysToClose,
   beforeClose,
   closeHeard,
   cardLine,
@@ -1531,6 +1558,7 @@ function Panel({
   /** Upright, in the app's sheet: its head stays put over the part that scrolls, with the offline line under it. */
   inCard: boolean;
   closeRef: (node: ViewInstance | null) => void;
+  keysToClose: () => void;
   beforeClose: ReactNode;
   closeHeard: { onFocus: () => void; onBlur: () => void };
   cardLine: ReactNode;
@@ -1540,8 +1568,8 @@ function Panel({
   lines: Readonly<Record<string, RequestLine>>;
   heading: React.RefObject<ViewInstance | null>;
   onClose: () => void;
-  onTake: (request: GuestRequestRead) => void;
-  onDone: (request: GuestRequestRead) => void;
+  onTake: (request: GuestRequestRead) => Promise<RequestTaken>;
+  onDone: (request: GuestRequestRead) => Promise<RequestClosing>;
   onDecline: (request: GuestRequestRead, reason: string) => Promise<RequestClosing>;
   onRefused: (request: GuestRequestRead, line: RequestLine) => void;
 }) {
@@ -1615,7 +1643,7 @@ function Panel({
         freshness={floor.freshness}
         phone={false}
         lines={lines}
-        room={{ top, manage: read.manage }}
+        room={{ top, manage: read.manage, keysToClose }}
         onTake={onTake}
         onDone={onDone}
         onDecline={onDecline}

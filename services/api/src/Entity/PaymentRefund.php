@@ -11,13 +11,15 @@ use Doctrine\ORM\Mapping as ORM;
 use LogicException;
 use Symfony\Component\Uid\Uuid;
 
-/** A refund support asked of a payment Paddle took (sc-147456). Soirely never moves the money: Paddle refunds it, and only Paddle's webhook settles it. */
+/** A refund support asked of a payment Paddle took (sc-147456). Soirely never moves the money: Paddle refunds it, and Paddle's webhook settles it, or the settling run when Paddle's answer was lost (sc-166197). */
 #[ORM\Entity]
 #[ORM\Table(name: 'payment_refunds')]
 #[ORM\Index(name: 'idx_payment_refund_account', columns: ['billing_account_id', 'status'])]
 #[ORM\Index(name: 'idx_payment_refund_invoice', columns: ['invoice_id', 'asked_at'])]
 class PaymentRefund
 {
+    public const int ASK_KEY_MAXIMUM = 255;
+
     #[ORM\Id]
     #[ORM\Column(type: 'uuid')]
     private Uuid $id;
@@ -44,6 +46,17 @@ class PaymentRefund
 
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $settledAt = null;
+
+    /** When it was kept to be asked of Paddle, at once or on approval: a refund Paddle holds that was made before it is not this one (sc-166197). */
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?DateTimeImmutable $requestedAt = null;
+
+    /** The asker's Idempotency-Key, hashed, so the same ask sent again is answered as it was rather than asked of Paddle twice (sc-166197). */
+    #[ORM\Column(type: Types::STRING, length: 64, nullable: true)]
+    private ?string $askKey = null;
+
+    #[ORM\Column(type: Types::STRING, length: 64, nullable: true)]
+    private ?string $askFingerprint = null;
 
     public function __construct(
         #[ORM\ManyToOne(targetEntity: BillingAccount::class)]
@@ -156,6 +169,33 @@ class PaymentRefund
         return $this->askedAt;
     }
 
+    public function isDecidedBy(User $user): bool
+    {
+        return $this->decidedBy?->getId()->equals($user->getId()) ?? false;
+    }
+
+    public function getRequestedAt(): ?DateTimeImmutable
+    {
+        return $this->requestedAt;
+    }
+
+    /** Kept for Paddle, and Paddle's answer not heard: not taken, nor refused, by Paddle as far as Soirely knows (sc-166197). */
+    public function isUnheard(): bool
+    {
+        return PaymentRefundStatus::Requested === $this->status && null === $this->adjustmentRef;
+    }
+
+    public function isAskedWith(string $key, string $fingerprint): bool
+    {
+        return $key === $this->askKey && $fingerprint === $this->askFingerprint;
+    }
+
+    public function setAskedWith(string $key, string $fingerprint): void
+    {
+        $this->askKey = $key;
+        $this->askFingerprint = $fingerprint;
+    }
+
     public function getDecidedByName(): ?string
     {
         return $this->decidedByName;
@@ -166,19 +206,54 @@ class PaymentRefund
         return $this->declinedBecause;
     }
 
-    /** Paddle took it, asked at once or on another agent's approval. */
-    public function requested(string $adjustmentRef, ?User $approver, DateTimeImmutable $at): void
+    /** Kept as asked before Paddle is asked, at once or on another agent's approval, so an answer lost leaves a refund in flight (sc-166197). */
+    public function requested(?User $approver, DateTimeImmutable $at): void
     {
         if (PaymentRefundStatus::Awaiting !== $this->status) {
             throw new LogicException('Only a refund not yet asked of Paddle is asked.');
         }
 
         $this->status = PaymentRefundStatus::Requested;
-        $this->adjustmentRef = $adjustmentRef;
+        $this->requestedAt = $at;
 
         if (null !== $approver) {
             $this->decided($approver, $at);
         }
+    }
+
+    /** Paddle took it: its answer, or the adjustment Soirely found it holds once the answer was lost. */
+    public function heard(string $adjustmentRef): void
+    {
+        if (!$this->isUnheard()) {
+            throw new LogicException('Only a refund asked of Paddle and not yet heard of is heard.');
+        }
+
+        $this->adjustmentRef = $adjustmentRef;
+    }
+
+    /** Paddle refused an approval when asked: it awaits approval again, as though nobody had approved it. */
+    public function awaitingAgain(): void
+    {
+        if (!$this->isUnheard()) {
+            throw new LogicException('Only a refund asked of Paddle and not yet heard of goes back to awaiting.');
+        }
+
+        $this->status = PaymentRefundStatus::Awaiting;
+        $this->requestedAt = null;
+        $this->decidedBy = null;
+        $this->decidedByName = null;
+        $this->decidedAt = null;
+    }
+
+    /** Paddle holds no refund that is this one: Refund not made. */
+    public function unmade(DateTimeImmutable $at): void
+    {
+        if (!$this->isUnheard()) {
+            throw new LogicException('Only a refund not yet heard of is found unmade.');
+        }
+
+        $this->status = PaymentRefundStatus::Unmade;
+        $this->settledAt = $at;
     }
 
     public function declined(User $by, string $because, DateTimeImmutable $at): void

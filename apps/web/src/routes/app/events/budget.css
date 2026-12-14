@@ -308,6 +308,35 @@
   margin-inline: 0;
 }
 
+/* sc-164563: Cost it from the menu instead, as BudgetSwitchToMenu.dc.html draws it. */
+.bt-switch {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.bt-switch .desk-text {
+  min-height: 44px;
+  margin-inline: 0;
+  font-size: 15px;
+}
+
+.bt-switch-add {
+  margin: 0 16px;
+}
+
+.bt-switch-refused {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--btRed);
+  font: 600 14px/1.4 var(--fontFamily);
+}
+
+.bt-switch-refused svg {
+  flex: none;
+}
+
 .bt-staff-note {
   display: flex;
   flex-direction: column;

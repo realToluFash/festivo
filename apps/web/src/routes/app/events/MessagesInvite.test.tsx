@@ -420,6 +420,76 @@ describe('The invitation in New message (sc-3971)', () => {
     expect(within(check).getByRole('button', { name: 'Send to 1 person' })).toBeTruthy();
   });
 
+  it('reads Choose guests · {n} with the chosen as chips when the bar opens it, one guest or many, and checks exactly them (sc-166734)', async () => {
+    const sent = inviting({}, { invite: 'chosen', ids: ['g_ada'] });
+
+    expect(await screen.findByRole('button', { name: 'Choose guests · 1' })).toBeTruthy();
+    expect(
+      within(screen.getByRole('list', { name: 'Chosen guests' })).getByText('Ada Obi'),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    await waitFor(() =>
+      expect(checks(sent).at(-1)?.body).toMatchObject({
+        audience: 'chosen',
+        guestIds: ['g_ada'],
+        kind: 'invitation',
+      }),
+    );
+    cleanup();
+
+    inviting({}, { invite: 'chosen', ids: ['g_ada', 'g_kwame'] });
+    expect(await screen.findByRole('button', { name: 'Choose guests · 2' })).toBeTruthy();
+  });
+
+  it.each([
+    ['the bar', { invite: 'chosen', ids: ['g_ada'] }, 'Choose guests · 1'],
+    ['a guest’s details', { invite: 'g_ada' }, 'Ada Obi'],
+  ])(
+    'comes back from Cancel on one guest as %s opened it (sc-166734)',
+    async (_, arriving, who) => {
+      const sendsAt = new Date(Date.now() + 10_000).toISOString();
+      inviting(
+        {
+          'POST /api/events/ev_1/messages': () =>
+            json({ id: 'm_9', goesAt: sendsAt, queued: {}, notSent: {} }, 202),
+          'GET /api/events/ev_1/messages/m_9': () =>
+            json({
+              message: {
+                ...INVITED,
+                id: 'm_9',
+                audience: 'chosen',
+                guestIds: ['g_ada'],
+                people: 1,
+                state: 'countdown',
+                goes: 'countdown',
+                sendsAt,
+                wentAt: null,
+                reached: 0,
+                deliveries: [],
+              },
+            }),
+          'DELETE /api/events/ev_1/messages/m_9/countdown': () =>
+            new Response(null, { status: 204 }),
+        },
+        arriving,
+      );
+
+      expect(await screen.findByRole('button', { name: who })).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      fireEvent.click(
+        within(await screen.findByRole('alertdialog')).getByRole('button', {
+          name: /^Send to \d+ (person|people)$/u,
+        }),
+      );
+      fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+
+      expect(await screen.findByRole('textbox', { name: /^Note for your guests/u })).toBeTruthy();
+      expect(screen.getByRole('button', { name: who })).toBeTruthy();
+      expect(screen.queryByRole('list', { name: 'Chosen guests' }) != null).toBe(who !== 'Ada Obi');
+    },
+  );
+
   it('counts only who it goes to in the check, leaving out a guest no channel reaches', async () => {
     inviting({
       'POST /api/events/ev_1/messages/check': () =>

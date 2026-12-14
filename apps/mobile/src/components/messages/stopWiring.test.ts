@@ -81,4 +81,10 @@ describe('Send while Soirely has stopped the organisation’s messages (sc-15615
     expect(unsent).toContain("cancelled && message.reason === 'messages_stopped'");
     expect(unsent).toContain('caughtWholeLines(t, message, organisation');
   });
+
+  it('writes the cancelled line in the device’s region, as the notice beside it', () => {
+    expect(unsent).toContain(
+      'caughtWholeLines(t, message, organisation, dateLocale(), held.timeZone)',
+    );
+  });
 });

@@ -32,4 +32,25 @@ export const LIMIT_BOARDS: readonly LimitBoard[] = [
   at('acceptSent', 'An invitation accepted · sent', 'The owners sent the link'),
   at('ceilingGuest', 'The ceiling · a guest added', 'Remove a guest only, any role'),
   at('ceilingImport', 'The ceiling · an import', 'Remove a guest only, no plan named'),
+  at(
+    'liveRaised',
+    'Live events · raised by Soirely support',
+    'Raised to 4 until Friday 18 Dec, the Free plan’s 2 after',
+  ),
+  at(
+    'liveRaisedOutlasts',
+    'Live events · raised, the first to end outlasts it',
+    'Winter ball ends 20 Dec, after the raise: no go-live line',
+  ),
+  at(
+    'liveRaiseEnded',
+    'Live events · the raise has ended over the plan',
+    '4 of 2 live, Ask an owner, no go-live line',
+  ),
+  at(
+    'guestRaised',
+    'A guest added · raised by Soirely support',
+    'Raised to 150, Ask an owner as before',
+  ),
+  at('importRaised', 'An import · raised by Soirely support', 'The room left counted against 150'),
 ];
