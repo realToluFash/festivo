@@ -20,6 +20,7 @@ use DateTimeInterface;
 use DateTimeZone;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\ParameterType;
 use Psl\Dict;
 use Psl\Iter;
 use Psl\Str;
@@ -72,14 +73,17 @@ final readonly class GuestMessageSerialiser
         }
 
         $ids = Vec\map($messages, static fn (GuestMessage $message): string => $message->getId()->toRfc4122());
-        $counts = $this->counts(GuestMessageNotice::NAME, $ids, NotificationDeliveryStatus::cases(), $this->guestMessageTolds->guestsOn($ids));
+        $tolds = $this->guestMessageTolds->guestsOn($ids);
+        $present = Dict\flip($this->notRemoved(Vec\unique([...Vec\flat_map($messages, static fn (GuestMessage $message): array => $message->getWentTo() ?? []), ...Vec\flatten(Vec\values($tolds))])));
+        $isPresent = static fn (string $guestId): bool => isset($present[$guestId]);
+        $counts = $this->counts(GuestMessageNotice::NAME, $ids, NotificationDeliveryStatus::cases(), Dict\map($tolds, static fn (array $guests): array => Vec\filter($guests, $isPresent)), true);
 
         $shown = $this->guestConditions->shownEach($messages[0]->getEvent(), Vec\map($messages, static fn (GuestMessage $message): array => $message->getConditions() ?? []));
         $dues = $this->dues(Vec\map($messages, static fn (GuestMessage $message): string => $message->getId()->toRfc4122()));
 
         $channels = $this->channels(Vec\map($messages, static fn (GuestMessage $message): string => $message->getId()->toRfc4122()));
 
-        return Vec\map(Vec\zip($messages, $shown), function (array $pair) use ($counts, $channels, $dues): array {
+        return Vec\map(Vec\zip($messages, $shown), function (array $pair) use ($counts, $channels, $dues, $isPresent): array {
             [$message, $conditions] = $pair;
             $id = $message->getId()->toRfc4122();
 
@@ -89,7 +93,7 @@ final readonly class GuestMessageSerialiser
             return [
                 ...$this->summary($message, $conditions, $channels[$id] ?? [], $dues[$id] ?? null),
                 ...$count,
-                'deliveries' => null === $wentTo ? $count['deliveries'] : Iter\count($wentTo),
+                'deliveries' => null === $wentTo ? $count['deliveries'] : Iter\count(Vec\filter($wentTo, $isPresent)),
             ];
         });
     }
@@ -98,8 +102,9 @@ final readonly class GuestMessageSerialiser
     public function details(GuestMessage $message, bool $addresses): array
     {
         $id = $message->getId()->toRfc4122();
-        $deliveries = $this->deliveries(GuestMessageNotice::NAME, $id, $addresses, NotificationDeliveryStatus::cases());
+        $deliveries = $this->presentDeliveries($message, $addresses);
         $told = $this->guestMessageTolds->on($id);
+        $told = Dict\select_keys($told, $this->notRemoved(Vec\keys($told)));
         $summary = $this->summary($message, $this->guestConditions->shown($message->getEvent(), $message->getConditions() ?? []), $this->channels([$id])[$id] ?? [], $this->dues([$id])[$id] ?? null);
 
         return [
@@ -118,6 +123,19 @@ final readonly class GuestMessageSerialiser
             'updated' => $this->updated($id) ?: new stdClass(),
             'sending' => self::sending($deliveries),
         ];
+    }
+
+    /**
+     * The message's deliveries to guests still on the event: one removed, or erased once the undo ran out, is none of its people (sc-3966).
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function presentDeliveries(GuestMessage $message, bool $addresses): array
+    {
+        $deliveries = $this->deliveries(GuestMessageNotice::NAME, $message->getId()->toRfc4122(), $addresses, NotificationDeliveryStatus::cases());
+        $present = Dict\flip($this->notRemoved(Vec\unique(Vec\map($deliveries, static fn (array $delivery): string => Type\string()->coerce($delivery['guestId'])))));
+
+        return Vec\filter($deliveries, static fn (array $delivery): bool => isset($present[$delivery['guestId']]));
     }
 
     /**
@@ -284,10 +302,11 @@ final readonly class GuestMessageSerialiser
      * @param list<string>                     $sourceIds
      * @param list<NotificationDeliveryStatus> $only
      * @param array<string, list<string>>      $told      each message's guests marked as told, by message id
+     * @param bool                             $present   only guests still on the event
      *
      * @return array<string, array{reached: int, deliveries: int, sending: bool}>
      */
-    public function counts(string $type, array $sourceIds, array $only, array $told = []): array
+    public function counts(string $type, array $sourceIds, array $only, array $told = [], bool $present = false): array
     {
         if ([] === $sourceIds) {
             return [];
@@ -301,6 +320,7 @@ final readonly class GuestMessageSerialiser
                        COUNT(*) FILTER (WHERE status = :pending AND held IS DISTINCT FROM :credits AND NOT (channel <> :email AND held IS NULL AND last_error IS NULL AND next_attempt_at > :now)) AS queued
                 FROM notification_deliveries
                 WHERE type = :type AND source_id IN (:ids) AND status IN (:only)
+                  AND (NOT :present OR recipient_id IN (SELECT id FROM guests WHERE removed_at IS NULL))
                 GROUP BY source_id
                 SQL,
             [
@@ -313,8 +333,9 @@ final readonly class GuestMessageSerialiser
                 'type' => $type,
                 'ids' => $sourceIds,
                 'only' => Vec\map($only, static fn (NotificationDeliveryStatus $status): string => $status->value),
+                'present' => $present,
             ],
-            ['ids' => ArrayParameterType::STRING, 'only' => ArrayParameterType::STRING, 'arrived' => ArrayParameterType::STRING],
+            ['ids' => ArrayParameterType::STRING, 'only' => ArrayParameterType::STRING, 'arrived' => ArrayParameterType::STRING, 'present' => ParameterType::BOOLEAN],
         );
 
         $counts = Dict\from_entries(Vec\map($rows, static fn (array $row): array => [

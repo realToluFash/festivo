@@ -1120,6 +1120,101 @@ final class GuestMessagesTest extends ApiTestCase
     }
 
     #[Test]
+    public function aGuestRemovedOrErasedAfterTheirEmailBouncedLeavesTheRowsTheButtonAndTheCheckAlike(): void
+    {
+        $kemi = $this->add('Kemi Bello', 'kemi@example.test');
+        $tunde = $this->add('Tunde Ade', 'tunde@example.test');
+        $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Hello'])['id']);
+        $this->work();
+        foreach (['kemi@example.test', 'tunde@example.test'] as $email) {
+            self::service(MailWebhook::class)->receive(['RecordType' => 'Bounce', 'Type' => 'HardBounce', 'Email' => $email, 'Metadata' => ['delivery' => $this->deliveryOf($id, $email)]]);
+        }
+        $this->changeEmail($kemi, 'kemi.bello@example.test');
+        $connection = self::service(Connection::class);
+
+        $connection->executeStatement('UPDATE guests SET removed_at = NOW() WHERE id = :id', ['id' => $tunde]);
+        self::assertSame([['Kemi Bello', 'bounced', null]], $this->states($id));
+        self::assertSame(1, $this->listed()['deliveries']);
+        $check = $this->as($this->owner, 'POST', $this->messages() . '/' . $id . '/resend/check', ['channels' => ['email']]);
+        self::assertSame([200, 1, 1], [$this->statusCode(), $check['people'], $check['of']], Json\encode($check));
+        $this->as($this->owner, 'POST', $this->messages() . '/' . $id . '/resend/check', ['channels' => ['email'], 'guestId' => $tunde]);
+        self::assertSame(409, $this->statusCode(), 'Removed, so not sent to again.');
+
+        $connection->executeStatement('DELETE FROM guests WHERE id = :id', ['id' => $tunde]);
+        self::assertSame([['Kemi Bello', 'bounced', null]], $this->states($id), 'Erased once the undo ran out: no row with no name.');
+        self::assertSame(1, $this->listed()['deliveries']);
+        $this->as($this->owner, 'POST', $this->messages() . '/' . $id . '/resend/check', ['channels' => ['email']]);
+        self::assertSame(200, $this->statusCode());
+
+        $connection->executeStatement('UPDATE guests SET removed_at = NOW() WHERE id = :id', ['id' => $kemi]);
+        self::assertSame([[], 0, 0], [$this->states($id), $this->shown($id)['reached'], $this->listed()['deliveries']]);
+        $this->as($this->owner, 'POST', $this->messages() . '/' . $id . '/resend/check', ['channels' => ['email']]);
+        self::assertSame(409, $this->statusCode(), 'Nobody left to send to, not a refused choice.');
+    }
+
+    #[Test]
+    public function aResendBySmsIncludingANotConfirmedTextTakesTheCreditsItsCheckShowedUnderAUsageRecordOfItsOwn(): void
+    {
+        $emeka = $this->add('Emeka Nwosu', null);
+        $this->changeMobile($emeka, '+2348031234567');
+        $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Dinner starts at seven.', 'channels' => ['sms']])['id']);
+        $this->work();
+        self::mockTime(new DateTimeImmutable('2026-11-22T14:30:00+00:00'));
+        $before = $this->creditsFree();
+
+        $check = $this->as($this->owner, 'POST', $this->messages() . '/' . $id . '/resend/check', ['channels' => ['sms']]);
+        self::assertSame([200, 1, 1], [$this->statusCode(), $check['people'], $check['notConfirmed']], Json\encode($check));
+        $used = Type\shape(['used' => Type\int()], true)->coerce($check['credits'])['used'];
+        self::assertSame($this->textCost($emeka, 62), $used);
+
+        $sent = $this->as($this->owner, 'POST', $this->messages() . '/' . $id . '/resend', ['channels' => ['sms'], 'rates' => $check['rates']]);
+        self::assertSame([202, ['sms' => 1]], [$this->statusCode(), $sent['queued']], Json\encode($sent));
+        $this->work();
+
+        self::assertCount(2, self::service(RecordingTextMessageSender::class)->sent);
+        self::assertSame($used, $before - $this->creditsFree(), 'The resend is charged, never free under the first text\'s key.');
+        $records = self::service(Connection::class)->fetchAllAssociative(
+            <<<'SQL'
+                SELECT d.source_id, d.round > 0 AS again
+                FROM usage_records r
+                JOIN notification_deliveries d ON d.id::text = r.idempotency_key
+                ORDER BY d.round
+                SQL,
+        );
+        self::assertSame([['source_id' => $id, 'again' => false], ['source_id' => $id, 'again' => true]], $records);
+    }
+
+    #[Test]
+    public function trySmsInsteadWithTooFewCreditsEndsHeldAndTheResendLeavesThemOut(): void
+    {
+        $emeka = $this->add('Emeka Nwosu', 'emeka@example.test');
+        $this->changeMobile($emeka, '+2348031234567');
+        $kemi = $this->add('Kemi Bello', 'kemi@example.test');
+        $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Dinner starts at seven.'])['id']);
+        $this->work();
+        foreach (['emeka@example.test', 'kemi@example.test'] as $email) {
+            self::service(MailWebhook::class)->receive(['RecordType' => 'Bounce', 'Type' => 'HardBounce', 'Email' => $email, 'Metadata' => ['delivery' => $this->deliveryOf($id, $email)]]);
+        }
+        $this->changeEmail($kemi, 'kemi.bello@example.test');
+        $this->setCredits(0);
+
+        $check = $this->as($this->owner, 'POST', $this->messages() . '/' . $id . '/try-sms/' . $emeka . '/check');
+        self::assertSame([200, 1], [$this->statusCode(), $check['textsHeld']], Json\encode($check));
+        $this->as($this->owner, 'POST', $this->messages() . '/' . $id . '/try-sms/' . $emeka, ['rates' => $check['rates']]);
+        self::assertSame(202, $this->statusCode());
+        $this->work();
+
+        self::assertCount(0, self::service(RecordingTextMessageSender::class)->sent);
+        self::assertSame([['Emeka Nwosu', 'bounced', null], ['Emeka Nwosu', 'queued', null], ['Kemi Bello', 'bounced', null]], $this->states($id));
+        self::assertSame([['Emeka Nwosu', 'sms', $id]], Vec\map($this->waiting(), static fn (array $row): array => [$row[0], $row[1], $row[2]]));
+
+        $resend = $this->as($this->owner, 'POST', $this->messages() . '/' . $id . '/resend/check', ['channels' => ['email']]);
+        self::assertSame([200, 1, 1, 0], [$this->statusCode(), $resend['people'], $resend['leftOutHeld'], $resend['leftOutInProgress']], Json\encode($resend));
+        $this->as($this->owner, 'POST', $this->messages() . '/' . $id . '/resend/check', ['channels' => ['email'], 'guestId' => $emeka]);
+        self::assertSame(409, $this->statusCode(), 'Held for credits, so not sent to again.');
+    }
+
+    #[Test]
     public function aGuestMarkedAsToldOnAMessageSentWithNoChannelTickedCountsAsReachedInTheList(): void
     {
         $emeka = $this->add('Emeka Nwosu', 'emeka@example.test');

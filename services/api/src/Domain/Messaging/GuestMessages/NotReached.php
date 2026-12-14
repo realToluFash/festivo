@@ -9,7 +9,6 @@ use App\Entity\GuestMessage;
 use App\Enum\DeliveryNotSentReason;
 use App\Enum\GuestChannel;
 use App\Enum\NotificationChannel;
-use App\Enum\NotificationDeliveryStatus;
 use App\Enum\NotificationHold;
 use App\Http\Exception\ApiException;
 use DateTimeImmutable;
@@ -123,7 +122,7 @@ final readonly class NotReached
         $latest = Dict\from_keys($this->guestMessageSerialiser->notRemoved($message->getWentTo() ?? []), static fn (): array => []);
         $arrived = [];
 
-        foreach ($this->guestMessageSerialiser->deliveries(GuestMessageNotice::NAME, $id, false, NotificationDeliveryStatus::cases()) as $delivery) {
+        foreach ($this->guestMessageSerialiser->presentDeliveries($message, false) as $delivery) {
             $guestId = Type\string()->coerce($delivery['guestId']);
             $latest[$guestId][Type\string()->coerce($delivery['channel'])] = $delivery;
 
