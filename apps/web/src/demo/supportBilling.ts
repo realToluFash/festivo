@@ -410,6 +410,29 @@ export function whole(n: number): string {
   return numberFormat(LOCALE, {}).format(n);
 }
 
+const SPACES = [' ', '\u00A0', '\u202F'];
+const GROUPS: Partial<Record<string, readonly string[]>> = {
+  en: [',', ...SPACES],
+  es: ['.', ...SPACES],
+  pt: ['.', ...SPACES],
+  fr: SPACES,
+};
+
+/** sc-169217: a whole number as the console writes one, in its language's grouping (CLDR `group`) or with spaces, one separator throughout and only between groups of three. */
+export function wholeIn(raw: string, locale: string = LOCALE): number | null {
+  const text = raw.trim();
+  if (/^\d+$/u.test(text)) return Number(text);
+  const separators = GROUPS[locale.slice(0, 2)] ?? [',', ...SPACES];
+  const separator = separators.find((one) => text.includes(one));
+  if (separator == null) return null;
+  const groups = text.split(separator);
+  const [first, ...rest] = groups;
+  const grouped =
+    rest.length > 0 && /^\d{1,3}$/u.test(first ?? '') && rest.every((one) => /^\d{3}$/u.test(one));
+
+  return grouped ? Number(groups.join('')) : null;
+}
+
 export function changeValue(kind: ChangeKind, raw: string | null): string {
   if (raw == null) return 'None';
   switch (kind) {
