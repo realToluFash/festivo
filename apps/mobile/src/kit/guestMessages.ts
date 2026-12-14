@@ -24,7 +24,6 @@ import {
   shortTitle,
   smsFailed,
   smsFailureLine,
-  byGuest,
   conditionKey,
   untoldKeys,
   type Who,
@@ -575,12 +574,6 @@ export interface ReachLine {
   details: string[];
 }
 
-export interface ReachPerson {
-  guestId: string;
-  name: string;
-  lines: ReachLine[];
-}
-
 /** A message that went by text names each line's channel. */
 export function namesChannels(deliveries: readonly GuestMessageDelivery[]): boolean {
   return deliveries.some((delivery) => delivery.channel === 'sms');
@@ -611,22 +604,6 @@ export function reachLinesOf(
       details: deliveryLines(t, delivery, when, at),
     };
   });
-}
-
-/** Who it reached, a person to a row and a line to each way they were told (sc-105367, sc-129828). */
-export function reachPeople(
-  t: TFunction,
-  deliveries: readonly GuestMessageDelivery[],
-  when: (at: string) => string,
-  at: ReadAt,
-): ReachPerson[] {
-  const named = namesChannels(deliveries);
-
-  return byGuest(deliveries).map((told) => ({
-    guestId: told[0]?.guestId ?? '',
-    name: told[0]?.name ?? '',
-    lines: reachLinesOf(t, told, when, named, at),
-  }));
 }
 
 export function cantBeTold(check: GuestMessageCheck, t: TFunction): string[] {

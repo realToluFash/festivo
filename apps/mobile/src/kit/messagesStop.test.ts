@@ -3,7 +3,7 @@ import i18next, { type TFunction } from 'i18next';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import en from '../i18n/locales/en.json';
-import { headLine, reachPeople } from './guestMessages.ts';
+import { headLine, reachLinesOf } from './guestMessages.ts';
 import {
   caughtWholeLines,
   refusesAtOnce,
@@ -95,7 +95,7 @@ describe('the stop’s words', () => {
 
 describe('a delivery and a message the stop caught', () => {
   it('reads a caught text as Not sent: messages stopped, its not-sent mark and no reason', () => {
-    const [person] = reachPeople(
+    const lines = reachLinesOf(
       t,
       [
         {
@@ -109,10 +109,11 @@ describe('a delivery and a message the stop caught', () => {
         },
       ],
       () => '',
+      true,
       { locale: 'en' },
     );
 
-    expect(person?.lines[0]).toMatchObject({
+    expect(lines[0]).toMatchObject({
       mark: 'notsent',
       word: 'SMS · Not sent: messages stopped',
       details: [],

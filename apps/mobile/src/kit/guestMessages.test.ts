@@ -5,7 +5,7 @@ import {
   type GuestMessageDelivery,
   type GuestMessageRow,
 } from '@soirely/api-client';
-import { NotReached, TOKEN_CLOSE, TOKEN_OPEN } from '@soirely/domain';
+import { NotReached, TOKEN_CLOSE, TOKEN_OPEN, byGuest } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 import { describe, expect, it } from 'vitest';
 
@@ -29,7 +29,8 @@ import {
   latestAsks,
   messageTitle,
   missedBy,
-  reachPeople,
+  namesChannels,
+  reachLinesOf,
   rowLine,
   sendFailed,
   sendKey,
@@ -59,6 +60,12 @@ const refusal = (status: number, violations: { propertyPath: string; code?: stri
       message: `about ${propertyPath}`,
     })),
   });
+
+const reachPeopleOf = (deliveries: readonly GuestMessageDelivery[]) =>
+  byGuest(deliveries).map((told) => ({
+    name: told[0]?.name ?? '',
+    lines: reachLinesOf(t, told, String, namesChannels(deliveries), EN),
+  }));
 
 describe('what To sends (sc-32077)', () => {
   it('sends All guests, and each other choice as the web’s condition', () => {
@@ -436,14 +443,12 @@ describe('Who it reached, by email and by text (sc-105367)', () => {
   };
   const text = { ...email, channel: 'sms' as const };
   const linesOf = (deliveries: GuestMessageDelivery[]) =>
-    reachPeople(t, deliveries, String, EN).map((person) => [
+    reachPeopleOf(deliveries).map((person) => [
       person.name,
       ...person.lines.map((line) => [line.word, ...line.details]),
     ]);
   const marksOf = (deliveries: GuestMessageDelivery[]) =>
-    reachPeople(t, deliveries, String, EN).flatMap((person) =>
-      person.lines.map((line) => line.mark),
-    );
+    reachPeopleOf(deliveries).flatMap((person) => person.lines.map((line) => line.mark));
 
   it('leaves an email-only message as it was: no channel named, one line a person', () => {
     expect(linesOf([email, { ...email, guestId: 'g2', name: 'Ana' }])).toEqual([
@@ -633,7 +638,7 @@ describe('Who it reached, by WhatsApp with no text (sc-129828)', () => {
     address: '+44 7700 900123',
   };
   const linesOf = (deliveries: GuestMessageDelivery[]) =>
-    reachPeople(t, deliveries, String, EN).flatMap((person) =>
+    reachPeopleOf(deliveries).flatMap((person) =>
       person.lines.map((line) => [line.mark, line.word, ...line.details]),
     );
 
