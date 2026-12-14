@@ -11,6 +11,7 @@ import {
   type BudgetModel,
   amountOf,
   canSend,
+  heldSend,
   coverPart,
   linkWords,
   money,
@@ -301,9 +302,15 @@ export function PayerPage({ m, event, locale, keyOf, onRetry }: PayersProps & { 
       />
       <PayerFigures m={m} keyOf={keyOf} locale={locale} />
       <LinkLine link={m.links[keyOf]} locale={locale} passphrase={m.passphrase.includes(keyOf)} />
-      {!canSend(m) && <InfoLine text={W.sendNeedsConnection} />}
+      <HeldSend m={m} />
     </>
   );
+}
+
+/** In place of Send while the view is not current, a line naming the strip's cause (sc-168874). */
+function HeldSend({ m }: { m: BudgetModel }) {
+  const held = heldSend(m);
+  return held == null ? null : <InfoLine text={held} />;
 }
 
 /** The bottom action on the phone's payer page, above the tab bar; a long name wraps in full (sc-1300). */
@@ -487,7 +494,7 @@ function PadCard({
         {m.failed === keyOf && <AlertBox text={W.notCreated} />}
         <LinkLine link={link} locale={locale} passphrase={m.passphrase.includes(keyOf)} />
         {!canSend(m) ? (
-          <InfoLine text={W.sendNeedsConnection} />
+          <HeldSend m={m} />
         ) : first || busy ? (
           <PrimaryButton
             label={busy ? W.sending : label}

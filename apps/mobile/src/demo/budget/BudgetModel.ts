@@ -80,6 +80,7 @@ export const PAYERS_STATES = [
   'no_costs',
   'payer_removed',
   'offline',
+  'payer_not_updated',
   'send_failed',
   'long_name',
   'payers_loading',
@@ -969,6 +970,8 @@ export function startOf(state: BudgetState | null, removed: string): BudgetModel
       return { ...base, view: { page: 'payers' }, removed };
     case 'offline':
       return { ...base, view: { page: 'payer', key: 'couple' }, link: 'offline' };
+    case 'payer_not_updated':
+      return { ...base, view: { page: 'payer', key: 'couple' }, link: 'failed' };
     case 'send_failed':
       return { ...base, view: { page: 'payer', key: 'couple' }, failed: 'couple' };
     case 'due_now':
@@ -1164,6 +1167,12 @@ export function staleOf(link: BudgetModel['link'], of: 'figures' | 'payments'): 
 /** Send comes back only once the view is current again, as the product's: never a link it could not check is still live (sc-1300). */
 export function canSend(m: BudgetModel): boolean {
   return m.link === 'live';
+}
+
+/** The line in place of Send names the strip's cause: a server error waits for the figures, no connection for one (sc-168874). */
+export function heldSend(m: BudgetModel): string | null {
+  if (canSend(m)) return null;
+  return m.link === 'failed' || m.link === 'retrying' ? W.sendWhenCurrent : W.sendNeedsConnection;
 }
 
 /** Where Back goes: one back from Who is paying is the Budget tab at every layout, and only the phone has a payer's own page to come back from (sc-30200). */
