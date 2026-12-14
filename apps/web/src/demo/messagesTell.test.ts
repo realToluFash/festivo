@@ -6,6 +6,7 @@ import { NEW_PLACE, STARTS_LATER, changed, rowsInOrder, sectionsOf, seedOf } fro
 import {
   READY,
   byName,
+  creditsWords,
   dayStillToCome,
   failed,
   figuresArrive,
@@ -47,6 +48,18 @@ describe('Tell guests, every kind (sc-4330)', () => {
     expect(sheetOf([toldOfKind('resume')]).who).toBe('Everyone who was told it was paused.');
     expect(sheetOf([toldOfKind('tables')]).hints).toContain(
       'Each guest’s own table is added under your message.',
+    );
+  });
+
+  it('names only the paid channels the audience gets in the credits line (sc-171830)', () => {
+    expect(creditsWords(sheetOf([toldOfKind('link')]).figures)).toBe(
+      'WhatsApp messages use 5 credits.',
+    );
+    const menuOne = tellSeedOf('tellMenuOne')?.figures;
+
+    expect(menuOne && creditsWords(menuOne)).toBe('WhatsApp messages use 4 credits.');
+    expect(creditsWords(sheetOf([toldOfKind('callOff')]).figures)).toBe(
+      'Texts and WhatsApp messages use 48 credits.',
     );
   });
 

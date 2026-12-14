@@ -356,7 +356,7 @@ export function TellGuests({
         figures.credits != null && (
           <View>
             <Text size={14} weight="medium" style={[styles.line14, styles.figures]}>
-              {say.tellCredits(figures.credits)}
+              {say.tellCredits(figures.credits, figures.sms > 0, figures.wa > 0)}
             </Text>
             <Text size={14} weight="medium" style={[styles.line14, styles.figures]}>
               {say.balanceAfter(formatCount(figures.balance - figures.credits))}

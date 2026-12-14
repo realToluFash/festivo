@@ -243,6 +243,18 @@ export function titleOf(figures: Figures | null): string {
     : filled(MW.tellName, { name: figures.name });
 }
 
+export function creditsWords(figures: Figures): string {
+  const reaches = (channel: Pill['channel']) =>
+    figures.pills.some((pill) => pill.channel === channel && pill.count > 0);
+  const uses = !reaches('whatsApp')
+    ? 'textsUse'
+    : reaches('sms')
+      ? 'textsAndWhatsAppUse'
+      : 'whatsAppUse';
+
+  return many(uses, figures.credits);
+}
+
 export function sentWords(figures: Figures): string {
   return figures.name == null
     ? many('sendingTo', figures.count)

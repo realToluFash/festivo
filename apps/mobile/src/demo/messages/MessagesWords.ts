@@ -359,7 +359,12 @@ export const say = {
   seeAll: (count: number) => `See all ${count}`,
   tell: (count: number) => `Tell ${count} guests?`,
   cannotBeReached: (count: number) => `${count} guests cannot be reached.`,
-  tellCredits: (count: number) => `Texts and WhatsApp messages use ${count} credits.`,
+  tellCredits: (count: number, texts: boolean, whatsApp: boolean) => {
+    if (!whatsApp) return `Texts use ${count} credits.`;
+    return texts
+      ? `Texts and WhatsApp messages use ${count} credits.`
+      : `WhatsApp messages use ${count} credits.`;
+  },
   balanceAfter: (after: string) => `Balance after sending: ${after} credits.`,
   startMoved: (now: string, was: string) => `The start time is now ${now} (was ${was}).`,
   dateMoved: (now: string, was: string) => `The date is now ${now} (was ${was}).`,

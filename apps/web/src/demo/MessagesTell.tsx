@@ -13,6 +13,7 @@ import {
   READY,
   byName,
   changeFor,
+  creditsWords,
   figuresArrive,
   lineWords,
   pressSend,
@@ -209,7 +210,7 @@ export function TellDialog({
           ) : (
             of.credits > 0 && (
               <p className="mg-tell-credits">
-                {many('textsAndWhatsAppUse', of.credits)}
+                {creditsWords(of)}
                 <br />
                 {many('balanceAfter', after)}
               </p>

@@ -6,7 +6,7 @@ import en from '../../i18n/locales/en.json';
 import { sampleEvent } from '../events/EventsSample.ts';
 import { MESSAGES_BOARDS } from './MessagesBoards.ts';
 import { reduce, sectionsOf, startOf } from './MessagesModel.ts';
-import { W } from './MessagesWords.ts';
+import { W, say } from './MessagesWords.ts';
 import { tellChange } from './TellChange.ts';
 import {
   RUN,
@@ -114,6 +114,17 @@ describe('sc-4330: tell guests about a change', () => {
     const mixed = sheet('tellMixed');
     expect(mixed.parts?.map((part) => part.item)).toEqual([W.newVenue, W.tablesShared]);
     expect(mixed.who).toBeNull();
+  });
+
+  it('the credits line names only the paid channels the audience gets (sc-171830)', () => {
+    const credits = (state: (typeof TELL_KINDS)[number]) => {
+      const figures = sheet(state).figures;
+      if (figures?.credits == null) throw new Error(`${state} has a cost.`);
+      return say.tellCredits(figures.credits, figures.sms > 0, figures.wa > 0);
+    };
+    expect(credits('tellLink')).toBe('WhatsApp messages use 5 credits.');
+    expect(credits('tellMenuOne')).toBe('WhatsApp messages use 4 credits.');
+    expect(credits('tellCallOff')).toBe('Texts and WhatsApp messages use 48 credits.');
   });
 
   it('Send says who it is sending to', () => {
