@@ -208,9 +208,7 @@ describe('Import guests from a spreadsheet, in the web’s demo (sc-3781)', () =
 
     fireEvent.click(screen.getByRole('button', { name: 'Choose a different file' }));
     fireEvent.click(screen.getByRole('button', { name: 'Discard them and choose a file' }));
-    expect(
-      screen.getByRole('heading', { level: 1, name: 'Import guests from a spreadsheet' }),
-    ).toBeDefined();
+    expect(screen.getByRole('heading', { level: 1, name: 'Import guests' })).toBeDefined();
     expect(screen.getByRole('button', { name: /Drop the file here/u })).toBeDefined();
   });
 
