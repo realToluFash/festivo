@@ -48,6 +48,12 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **15 dez. 2026. Faturação na consola de apoio** (sc-174458). O cabeçalho interno
+  é «Apoio da Soirely». Na consola, use «Periodicidade da faturação» tanto na
+  subscrição como no histórico. «Fornecedor de pagamentos» pode ficar «Fornecedor»
+  na ficha do meio de pagamento. A indicação para o leitor de ecrã é
+  «abre num novo separador».
+
 - **14 dez. 2026. Importar uma lista colada** (sc-172642 para sc-171854). A **lista colada** é a origem. A **lista de convidados** é a do evento. O limite da lista colada conta linhas. Os limites do evento contam pessoas, incluindo os acompanhantes.
 
 - **14 dez. 2026. A linha da nota do rascunho e as exceções da equipa da Soirely** (sc-164136, QA #172181, `enquiryDraft.fromNote`, `web:support.billing.overrides.*`, `audit.what.organisation.override_*`, `audit.field.override.*`). `{{date}}` chega já como tempo relativo («há 8 minutos», «ontem»), por isso a linha diz «Da nota escrita {{date}}», nunca «de» antes da data. Override é **exceção** (feminino): «Adicionar exceção», «Terminar agora», «Terminada por»; as funcionalidades concordam («Ativada», «Desativada»). Os nomes dos limites e das funcionalidades são os de Comparar planos.
