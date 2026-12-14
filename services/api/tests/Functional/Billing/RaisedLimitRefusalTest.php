@@ -88,12 +88,13 @@ final class RaisedLimitRefusalTest extends ApiTestCase
     #[Test]
     public function onceTheRaiseHasEndedTheRefusalIsThePlansAndNamesNoEventWhileMoreAreLiveThanItAllows(): void
     {
-        $override = $this->raise(CatalogueLimit::LiveEvents, 4);
+        $this->raise(CatalogueLimit::LiveEvents, 4);
         $this->live('2026-12-12T23:00');
         $this->live('2026-12-24T23:00');
         $this->live('2026-12-25T23:00');
         $this->live('2026-12-26T23:00');
-        $override->setEndedAt(new DateTimeImmutable('2026-12-11T11:00:00Z'));
+        $override = self::em()->getRepository(SupportOverride::class)->findOneBy([]) ?? self::fail('no override');
+        $override->setEndedAt(new DateTimeImmutable('2026-12-11T10:30:00Z'));
         self::em()->flush();
         self::service(Entitlements::class)->forget($this->organisation->getId());
 
@@ -145,14 +146,12 @@ final class RaisedLimitRefusalTest extends ApiTestCase
         self::assertSame(['planAllowed' => 3, 'endsAt' => self::ENDS_AT, 'until' => 'Friday 18 Dec at 23:59 GMT'], $this->last()['raised'] ?? null);
     }
 
-    private function raise(CatalogueLimit $limit, int $value): SupportOverride
+    private function raise(CatalogueLimit $limit, int $value): void
     {
         $override = new SupportOverride($this->organisation, $limit, null, $value, new DateTimeImmutable(self::ENDS_AT), $this->owner, 'A wedding on Saturday', new DateTimeImmutable('2026-12-11T10:00:00Z'));
         self::em()->persist($override);
         self::em()->flush();
         self::service(Entitlements::class)->forget($this->organisation->getId());
-
-        return $override;
     }
 
     private function event(string $endsAt): string
