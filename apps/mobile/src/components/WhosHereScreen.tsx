@@ -837,7 +837,7 @@ function DoorForm({
   const chosenJob = read.jobs.find((job) => job.id === draft.job) ?? null;
   const edit = (patch: Partial<DoorDraft>) =>
     set({ ...open, draft: { ...draft, ...patch }, failed: false, refusedFields: {} });
-  useSendingWords(open.busy ? t('whosHere.adding') : undefined);
+  const sendingSaid = useSendingWords(open.busy ? t('whosHere.adding') : undefined);
 
   function add(): void {
     if (open.busy) return;
@@ -867,9 +867,10 @@ function DoorForm({
         station: fixed != null ? null : draft.station,
       })
       .then(
-        (added) => {
+        async (added) => {
           reread();
           noteSheetSucceeded();
+          await sendingSaid();
           if (added.url == null || added.phone == null) {
             set({ kind: 'noLink', id: added.staff.id, name: added.staff.name });
             return;

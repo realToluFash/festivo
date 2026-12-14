@@ -43,7 +43,9 @@ export default function ForgotPassword() {
   // What the field remounts with after Check your email, as it was typed; at first, the address sign-in carried.
   const [kept, setKept] = useState(carried ?? '');
   const emailInput = useRef<TextInputInstance>(null);
-  useSendingWords(status.kind === 'sending' ? t('recovery.sending') : undefined);
+  const sendingSaid = useSendingWords(
+    status.kind === 'sending' ? t('recovery.sending') : undefined,
+  );
   const checks = useFormChecks(
     ['email'] as const,
     (_field, value) => emailMessage(value, t),
@@ -66,6 +68,7 @@ export default function ForgotPassword() {
 
     try {
       await api.forgotPassword(email);
+      await sendingSaid();
       setStatus({ kind: 'sent', email, again });
       if (again) setCooldown(RESEND_SECONDS);
     } catch (error) {

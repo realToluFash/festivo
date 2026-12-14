@@ -52,16 +52,17 @@ export function KitchenSheetPill({
   onPress,
 }: {
   downloading: boolean;
-  onPress: () => void;
+  /** `sendingSaid` is awaited before the phone's share sheet takes the screen (sc-166076). */
+  onPress: (sendingSaid: () => Promise<void>) => void;
 }) {
   const { t } = useTranslation();
   const label = t('menuPicks.kitchenSheet');
   const sending = downloading ? t('menuPicks.downloading') : undefined;
-  useSendingWords(sending);
+  const sendingSaid = useSendingWords(sending);
 
   return (
     <Pressable
-      onPress={downloading ? undefined : onPress}
+      onPress={downloading ? undefined : () => onPress(sendingSaid)}
       accessibilityRole="button"
       accessibilityLabel={sendingName(Platform.OS, label, sending)}
       accessibilityState={{ busy: downloading, disabled: downloading }}

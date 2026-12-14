@@ -10,7 +10,7 @@ import { ConfettiSwitch } from './ConfettiSwitch.tsx';
 import { FailureLine } from './FailureLine.tsx';
 import { Field, focusChecked, focusRefused, keysStayDown, TextField } from './Field.tsx';
 import { Glyph } from './Glyph.tsx';
-import { readOut } from './ReadOut.tsx';
+import { onceSendingSaid, readOut } from './ReadOut.tsx';
 import type { ScreenReaderTarget } from './screenReaderFocus.ts';
 import {
   Ask,
@@ -139,7 +139,9 @@ export function DomainsSection({
     setNotRemoved(null);
 
     try {
-      setList(await calls.removeCompanyDomain(organisation.id, domain));
+      const next = await calls.removeCompanyDomain(organisation.id, domain);
+      await onceSendingSaid(t('companyDomains.confirmRemove'));
+      setList(next);
       if (added === domain) setAdded(null);
       setRemoving(null);
       onToast(t('companyDomains.removed', { domain }));
@@ -471,7 +473,9 @@ export function RequestsSection({
     setNotReplaced(null);
 
     try {
-      setLink(await calls.replaceRequestLink(organisation.id));
+      const next = await calls.replaceRequestLink(organisation.id);
+      await onceSendingSaid(t('requestLink.replaceConfirm'));
+      setLink(next);
       setReplacing(false);
       setReplaced(true);
       readOut(t('requestLink.flash.replaced'));

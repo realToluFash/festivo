@@ -16,6 +16,7 @@ export function MessagesFrame({
   actions,
   notice,
   moved = null,
+  banners,
   list,
   pane,
   children,
@@ -29,6 +30,8 @@ export function MessagesFrame({
   notice?: ReactNode;
   /** Now working in ‹name›. across both panes, or under the title where one pane shows (sc-133431). */
   moved?: ReactNode;
+  /** The credits warnings, first in the card and above both panes (sc-163882). */
+  banners?: ReactNode;
   list: ReactNode;
   pane: ReactNode;
   children?: ReactNode;
@@ -42,6 +45,7 @@ export function MessagesFrame({
     <LayersContext value={layers}>
       <div ref={root} className="desk ev desk-page ev-msgs">
         {moved != null && !onePane && <div className="mg-moved">{moved}</div>}
+        {banners}
         <div
           className={onePane ? (open ? 'mg is-one is-open' : 'mg is-one') : 'mg'}
           inert={covered}

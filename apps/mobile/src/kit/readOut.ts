@@ -32,6 +32,9 @@ export function saidInFullMs(os: string, words: string, keyboardClosing = false)
   return TALKBACK_SETTLE_MS + afterKeyboard + spokenMs(words);
 }
 
+/** What TalkBack says from the press of a button going busy, "disabled" and then "<name>, busy", or as the text changes under the keyboard's Send, is still being said as its sending words are handed over a settle later, and they wait behind it about this long; errs slow, as a French name runs long (sc-166076). */
+export const TALKBACK_BUSY_AHEAD_MS = 2500;
+
 /** What VoiceOver says as the control it was on goes or is pressed, said before words queued behind it; errs slow. */
 export const VOICEOVER_AHEAD_MS = 1500;
 

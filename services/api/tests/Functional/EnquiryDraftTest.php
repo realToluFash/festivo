@@ -135,6 +135,16 @@ final class EnquiryDraftTest extends ApiTestCase
     }
 
     #[Test]
+    public function anEnquiryWithABudgetReadBackFromTheDatabaseIsDrafted(): void
+    {
+        $enquiry = $this->enquiry(['budgetAmount' => '5000000', 'budgetCurrency' => 'NGN']);
+        self::service(EntityManagerInterface::class)->clear();
+        $drafted = $this->draft($enquiry, [['field' => 'timeZone', 'value' => 'Africa/Lagos', 'noteId' => '', 'quote' => '']]);
+
+        self::assertSame([['field' => 'timeZone', 'value' => 'Africa/Lagos', 'noteId' => '', 'writtenAt' => '', 'quote' => '']], $drafted['parts']);
+    }
+
+    #[Test]
     public function whatNewEventWouldRefuseIsLeftOutAndTooLongIsCutAtAWholeCharacter(): void
     {
         $enquiry = $this->enquiry();
