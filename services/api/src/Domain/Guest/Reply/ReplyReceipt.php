@@ -144,7 +144,7 @@ final readonly class ReplyReceipt implements NotificationTypeInterface
         $event = $this->event($payload) ?? throw new LogicException('Its event went after it was found still due.');
         $guest = $this->guest($event, $payload) ?? throw new LogicException('Its guest went after they were found still due.');
         $locale = $recipient->locale;
-        $answer = self::ANSWER_KEYS[($guest->getReply() ?? GuestReply::NoReply)->value] ?? throw new LogicException('A receipt is for an answer.');
+        $answer = $guest->isComingWithoutHolder() ? 'household' : self::ANSWER_KEYS[($guest->getReply() ?? GuestReply::NoReply)->value] ?? throw new LogicException('A receipt is for an answer.');
         $organisation = $event->getOrganisation()->getName();
         $hosts = [] === $event->getHosts() ? $organisation : $this->guestReplyWording->names(Vec\values($event->getHosts()), $locale);
         $words = ['event' => $event->getName(), 'hosts' => $hosts, 'organisation' => $organisation, 'greeting' => $guest->greeting()];
@@ -163,7 +163,7 @@ final readonly class ReplyReceipt implements NotificationTypeInterface
             'opening' => $this->trans('reply_receipt.opening', $words, $locale),
             'answer' => $this->trans('reply_receipt.answer.' . $answer, $words, $locale),
             'recorded' => Type\bool()->coerce($payload['byHost'] ?? false) ? $this->trans('reply_receipt.recorded', $words, $locale) : null,
-            'withTitle' => [] === $companions ? null : $this->trans('reply_receipt.with', $words, $locale),
+            'withTitle' => [] === $companions ? null : $this->trans($guest->isComingWithoutHolder() ? 'reply_receipt.who' : 'reply_receipt.with', $words, $locale),
             'with' => [
                 ...$guest->isComingWithoutHolder() ? [$this->trans('reply_receipt.companion.not_coming', ['name' => $guest->getFullName() ?? ''], $locale)] : [],
                 ...Vec\map($companions, fn (Guest $place): string => null === $place->getFullName()

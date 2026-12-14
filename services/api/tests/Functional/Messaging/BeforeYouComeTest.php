@@ -42,6 +42,7 @@ use App\Tests\Traits\OnboardsAccounts;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\Iter;
 use Psl\Json;
@@ -493,9 +494,41 @@ final class BeforeYouComeTest extends ApiTestCase
         $this->sendAt(self::DUE);
 
         self::assertSame(['ada@example.test'], $this->emailed());
-        $body = $this->emailTo('ada@example.test')->body;
-        self::assertStringContainsString("Coming with you\nObi Okonkwo\n", $body);
+        $email = $this->emailTo('ada@example.test');
+        $body = $email->body;
+        self::assertStringContainsString("Who’s coming\nObi Okonkwo\n", $body, 'its reader is not coming, so the list is not who comes with them');
+        self::assertStringContainsString('Who’s coming', $email->html ?? '');
+        self::assertStringNotContainsString('Coming with you', $email->html ?? '');
         self::assertStringNotContainsString('Your table', $body, 'the named guest\'s seat was freed with their Not coming');
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function whoIsComingWords(): iterable
+    {
+        yield 'es' => ['es', 'Quién asistirá'];
+        yield 'fr' => ['fr', 'Qui vient'];
+        yield 'pt' => ['pt', 'Quem vai comparecer'];
+    }
+
+    #[Test]
+    #[DataProvider('whoIsComingWords')]
+    public function aHouseholdComingWithoutItsNamedGuestIsToldWhoIsComingInTheirLanguage(string $locale, string $heading): void
+    {
+        $this->publish();
+        $ada = $this->add('Ada Obi', 'ada@example.test', null, GuestReply::Coming);
+        $guest = self::em()->find(Guest::class, $ada) ?? self::fail('no guest');
+        self::em()->persist(Guest::companionOf($guest, 'Obi Okonkwo', 'obi okonkwo', 1, null));
+        $guest->inviteAsHousehold(true);
+        $guest->markComingByGuest(false);
+        $guest->setLanguage($locale);
+        self::em()->flush();
+        self::em()->clear();
+
+        $this->sendAt(self::DUE);
+
+        $email = $this->emailTo('ada@example.test');
+        self::assertStringContainsString($heading . "\nObi Okonkwo\n", $email->body);
+        self::assertStringContainsString($heading, $email->html ?? '');
     }
 
     #[Test]
@@ -538,7 +571,7 @@ final class BeforeYouComeTest extends ApiTestCase
         $this->sendAt(self::DUE);
 
         $body = $this->emailTo('ada@example.test')->body;
-        self::assertStringContainsString("Where your household sits\nEsi Mensah: Table 1\nYour guest: Table 2\n\nComing with you\n", $body, 'Kofi is not seated, so he has no line; Esi shares the freed seat\'s table and still has hers');
+        self::assertStringContainsString("Where your household sits\nEsi Mensah: Table 1\nYour guest: Table 2\n\nWho’s coming\n", $body, 'Kofi is not seated, so he has no line; Esi shares the freed seat\'s table and still has hers');
         self::assertStringNotContainsString('Your table', $body);
     }
 
@@ -573,6 +606,25 @@ final class BeforeYouComeTest extends ApiTestCase
         $body = $this->emailTo('ada@example.test')->body;
         self::assertStringNotContainsString('Where your household sits', $body);
         self::assertStringNotContainsString('Table 1', $body);
+        self::assertStringContainsString("Who’s coming\nEsi Mensah\n", $body);
+    }
+
+    #[Test]
+    public function aHouseholdWhoseNamedGuestIsComingIsStillToldWhoComesWithThem(): void
+    {
+        $this->publish();
+        $ada = $this->add('Ada Obi', 'ada@example.test', null, GuestReply::Coming);
+        $guest = self::em()->find(Guest::class, $ada) ?? self::fail('no guest');
+        self::em()->persist(Guest::companionOf($guest, 'Esi Mensah', 'esi mensah', 1, null));
+        $guest->inviteAsHousehold(true);
+        self::em()->flush();
+        self::em()->clear();
+
+        $this->sendAt(self::DUE);
+
+        $body = $this->emailTo('ada@example.test')->body;
+        self::assertStringContainsString("Coming with you\nEsi Mensah\n", $body);
+        self::assertStringNotContainsString('Who’s coming', $body);
     }
 
     #[Test]
