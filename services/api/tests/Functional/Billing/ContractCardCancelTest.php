@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Tests\Functional\Billing;
 
 use App\Domain\Billing\Contract\Command\RunContractsCommand;
+use App\Domain\Billing\Refund\RefundSettlements;
+use App\Domain\Billing\Trial\EnterpriseTrials;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
 use App\Entity\Organisation;
@@ -21,6 +23,7 @@ use App\Integrations\Paddle\PaddleInvoices;
 use App\Integrations\Paddle\PaddleSubscriptions;
 use App\Repository\SubscriptionRepository;
 use App\Tests\ApiTestCase;
+use App\Tests\Traits\OffersEnterpriseTrials;
 use App\Tests\Traits\OnboardsAccounts;
 use DateTimeImmutable;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
@@ -44,6 +47,7 @@ use Symfony\Component\Uid\Uuid;
 final class ContractCardCancelTest extends ApiTestCase
 {
     use ClockSensitiveTrait;
+    use OffersEnterpriseTrials;
     use OnboardsAccounts;
 
     /** @mago-expect lint:no-literal-password */
@@ -211,6 +215,7 @@ final class ContractCardCancelTest extends ApiTestCase
         self::assertCount(1, $this->staffMails(), 'once, 24 hours after the term started');
         self::assertSame('Cancel Ìrè Events’s card subscription in Paddle', $this->staffMails()[0][0]);
         self::assertStringContainsString('sub_1', $this->staffMails()[0][1]);
+        self::assertStringContainsString('Subscription is locked.', $this->staffMails()[0][1], 'Paddle\'s own reason');
 
         $this->at('2027-01-22T07:00:00Z');
         self::assertCount(5, $this->cancelsAsked());
@@ -236,6 +241,107 @@ final class ContractCardCancelTest extends ApiTestCase
         self::assertStringContainsString('83.00 USD of payment SOI-jan', $this->staffMails()[0][1]);
         self::assertStringContainsString(self::REFUSAL, $this->staffMails()[0][1]);
         self::assertStringContainsString('sub_1', $this->staffMails()[0][1]);
+        self::assertSame(['organisation.card_cancelled'], Vec\map($this->audits(), static fn (array $one): string => $one[0]), 'no refund line in the organisation\'s log');
+        self::assertSame([['Invoice', 'Ana Lima', self::REFUSAL]], $this->refusedAudits());
+    }
+
+    #[Test]
+    public function aRefundPaddleRejectsByWebhookIsEmailedToStaffOnceSayingNoReasonWasGiven(): void
+    {
+        $this->onCard(BillingInterval::Month);
+        $this->paid('jan', 24900, self::JANUARY);
+        $this->saveContract('2027-01-21');
+        $this->at('2027-01-21T05:00:00Z');
+        self::assertSame([], $this->staffMails());
+
+        self::mockTime(new DateTimeImmutable('2027-01-22T09:00:00Z'));
+        $rejected = ['id' => 'adj_1', 'action' => 'refund', 'status' => 'rejected', 'transaction_id' => 'txn_jan', 'subscription_id' => 'sub_1'];
+        $this->deliver(['event_id' => 'evt_rejected', 'event_type' => 'adjustment.updated', 'occurred_at' => '2027-01-22T09:00:00Z', 'data' => $rejected]);
+        $this->deliver(['event_id' => 'evt_rejected_again', 'event_type' => 'adjustment.updated', 'occurred_at' => '2027-01-22T09:05:00Z', 'data' => $rejected]);
+
+        self::assertSame([['txn_jan', 8300, 'rejected']], $this->refunds());
+        self::assertCount(1, $this->staffMails());
+        self::assertSame('Refund Ìrè Events’s card payment by hand', $this->staffMails()[0][0]);
+        self::assertStringContainsString('83.00 USD of payment SOI-jan', $this->staffMails()[0][1]);
+        self::assertStringContainsString(RefundSettlements::NO_REASON, $this->staffMails()[0][1]);
+        $this->at('2027-01-22T10:00:00Z');
+        self::assertCount(1, $this->refundsAsked(), 'not asked again');
+    }
+
+    #[Test]
+    public function whatAnEarlierRefundLeftIsSharedAndAPaymentRefundedInFullIsNotAskedAgain(): void
+    {
+        $this->onCard(BillingInterval::Month);
+        $this->paid('jan', 24900, self::JANUARY, adjusted: 12450);
+        $this->paid('up', 5000, ['2027-01-11T05:00:00Z', '2027-01-31T05:00:00Z'], adjusted: 0);
+        $this->saveContract('2027-01-21');
+
+        $this->at('2027-01-21T05:00:00Z');
+
+        self::assertSame([['txn_jan', 'partial', '4150']], $this->refundsAsked(), '10 of 30 days of the US$124.50 left');
+    }
+
+    #[Test]
+    public function aRenewalAndAProRataUpgradeChargeAreEachRefundedTheShareOfTheirOwnDays(): void
+    {
+        $this->onCard(BillingInterval::Month);
+        $this->paid('jan', 24900, self::JANUARY);
+        $this->paid('up', 5000, ['2027-01-11T05:00:00Z', '2027-01-31T05:00:00Z'], at: '2027-01-11T05:00:00Z');
+        $this->saveContract('2027-01-21');
+
+        $this->at('2027-01-21T05:00:00Z');
+
+        self::assertEqualsCanonicalizing([['txn_jan', 'partial', '8300'], ['txn_up', 'partial', '2500']], $this->refundsAsked(), '10 of 30 days, and 10 of the upgrade\'s 20');
+    }
+
+    #[Test]
+    public function aContractForAnOrganisationOnATrialCancelsNothing(): void
+    {
+        self::offerEnterpriseTrialsNow();
+        $staff = self::em()->find(User::class, $this->staff->getId()) ?? self::fail('no staff');
+        self::service(EnterpriseTrials::class)->start(self::em()->find(Organisation::class, $this->organisation->getId()) ?? self::fail('no organisation'), $staff, 'Evaluating before signing.');
+        self::em()->clear();
+        $this->saveContract('2027-01-21');
+
+        $this->at('2027-01-21T05:00:00Z');
+
+        self::assertSame(1, self::em()->getConnection()->fetchOne('SELECT count(*) FROM contracts WHERE started_at IS NOT NULL'));
+        self::assertSame([], $this->cancelsAsked());
+        self::assertSame(0, self::em()->getConnection()->fetchOne('SELECT count(*) FROM contract_card_cancels'));
+    }
+
+    #[Test]
+    public function aCancelStillUnconfirmedWhenTheOrganisationPaysByAnotherCardStopsNothing(): void
+    {
+        $this->onCard(BillingInterval::Month);
+        $this->saveContract('2027-01-21');
+        $this->answers['POST /subscriptions/sub_1/cancel'] = [self::refused(400, ['type' => 'request_error', 'code' => 'subscription_locked_pending_changes', 'detail' => 'Subscription is locked.'])];
+        $this->at('2027-01-21T05:00:00Z');
+        $subscription = $this->subscription();
+        $subscription->linkToProvider(SubscriptionSource::Paddle, 'sub_2');
+        self::em()->flush();
+
+        $this->at('2027-01-21T06:00:00Z');
+
+        self::assertCount(1, $this->cancelsAsked());
+        self::assertSame([], Vec\filter($this->asked, static fn (array $one): bool => Str\contains($one[0], 'sub_2')), 'the new subscription is never touched');
+        self::assertStringContainsString('sub_2', Type\string()->coerce(self::em()->getConnection()->fetchOne('SELECT refusal FROM contract_card_cancels')));
+    }
+
+    #[Test]
+    public function aRenewalListedSoonAfterACancelConfirmedLateIsStillRefunded(): void
+    {
+        $this->onCard(BillingInterval::Month);
+        $this->saveContract('2027-01-21');
+        $this->answers['POST /subscriptions/sub_1/cancel'] = [self::refused(400, ['type' => 'request_error', 'code' => 'subscription_locked_pending_changes', 'detail' => 'Subscription is locked.'])];
+        $this->at('2027-01-21T05:00:00Z');
+        $this->at('2027-03-03T05:00:00Z');
+        self::assertCount(2, $this->cancelsAsked(), 'confirmed 41 days after the term started');
+
+        $this->paid('mar', 24900, ['2027-02-28T05:00:00Z', '2027-03-31T04:00:00Z'], at: '2027-03-03T06:00:00Z');
+        $this->at('2027-03-03T07:00:00Z');
+
+        self::assertSame([['txn_mar', 'full', null]], $this->refundsAsked());
     }
 
     #[Test]
@@ -262,7 +368,7 @@ final class ContractCardCancelTest extends ApiTestCase
     }
 
     /** @param array{string, string} $period */
-    private function paid(string $id, int $total, array $period, string $interval = 'month', string $status = 'completed', string $at = '2027-01-01T05:00:00Z'): void
+    private function paid(string $id, int $total, array $period, string $interval = 'month', string $status = 'completed', string $at = '2027-01-01T05:00:00Z', ?int $adjusted = null): void
     {
         $transaction = [
             'id' => 'txn_' . $id,
@@ -279,7 +385,7 @@ final class ContractCardCancelTest extends ApiTestCase
             'details' => [
                 'totals' => ['grand_total' => (string) $total],
                 'line_items' => [['id' => 'txnitm_' . $id, 'totals' => ['total' => (string) $total], 'product' => ['name' => 'Soirely Enterprise']]],
-                'adjusted_totals' => null,
+                'adjusted_totals' => null === $adjusted ? null : ['grand_total' => (string) $adjusted],
             ],
         ];
         $this->deliver(['event_id' => 'evt_' . $id, 'event_type' => 'completed' === $status ? 'transaction.completed' : 'transaction.past_due', 'occurred_at' => $at, 'data' => $transaction]);
@@ -399,6 +505,19 @@ final class ContractCardCancelTest extends ApiTestCase
         return Vec\map(
             self::em()->getConnection()->fetchAllAssociative("SELECT action, actor_label, changes::text AS changes FROM audit_entries WHERE action IN ('organisation.card_cancelled', 'organisation.refund_requested') ORDER BY occurred_at, id"),
             static fn (array $row): array => [Type\string()->coerce($row['action']), Type\nullable(Type\string())->coerce($row['actor_label']), Type\dict(Type\string(), Type\mixed())->coerce(Json\decode(Type\string()->coerce($row['changes'])))],
+        );
+    }
+
+    /** @return list<array{string, ?string, string}> each refusal audited: its subject, who asked, and Paddle's reason */
+    private function refusedAudits(): array
+    {
+        return Vec\map(
+            self::em()->getConnection()->fetchAllAssociative("SELECT subject_type, actor_label, changes::text AS changes FROM audit_entries WHERE action = 'support.refund_refused' ORDER BY occurred_at, id"),
+            static fn (array $row): array => [
+                Type\string()->coerce($row['subject_type']),
+                Type\nullable(Type\string())->coerce($row['actor_label']),
+                Type\string()->coerce(Type\shape(['paddleReason' => Type\vec(Type\mixed())], true)->coerce(Json\decode(Type\string()->coerce($row['changes'])))['paddleReason'][1]),
+            ],
         );
     }
 
