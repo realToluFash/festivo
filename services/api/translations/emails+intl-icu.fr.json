@@ -98,7 +98,7 @@
     "supportOverride.ended.body": "L’assistance Soirely a mis fin à sa modification de {what} pour {organisation} (c’était {value}). La valeur de votre forfait s’applique de nouveau d’ici une minute.",
     "supportOverride.ended.after": "Tout ce qui a été créé pendant ce temps est conservé. Il ne sera plus possible d’en créer tant que votre forfait ne le permet pas.",
     "supportOverride.ended.after.feature": "Tout ce qui a été créé pendant ce temps est conservé. L’utilisation est refusée tant que votre forfait n’inclut pas cette fonction.",
-    "supportOverride.see": "Voir votre forfait : {link}",
+    "supportOverride.see": "Voir votre forfait : {link}",
     "supportOverride.footer": "Vous recevez ce message parce que vous êtes propriétaire de {organisation}.",
     "supportOverride.what.limit.live_events": "Événements publiés",
     "supportOverride.what.limit.guests_per_event": "Personnes par événement",
