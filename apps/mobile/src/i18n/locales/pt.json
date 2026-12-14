@@ -6336,6 +6336,7 @@
       "asksPassphrase": "{{line}} Pede uma frase-passe.",
       "notCreated": "A ligação não foi criada, por isso nada foi enviado. Tente novamente.",
       "needsConnection": "Para enviar uma ligação é preciso Internet.",
+      "whenCurrent": "Pode voltar a enviar uma ligação quando os valores estiverem atualizados.",
       "message": "A sua parte em {{event}}, sempre atualizada."
     },
     "reminder": {
