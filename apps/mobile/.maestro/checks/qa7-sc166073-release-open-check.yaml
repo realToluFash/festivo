@@ -1,0 +1,39 @@
+# sc-166073: on the release build (com.soirely.app), opens EV's conversation FIRST (or New when FIRST is "new"), writes TAG, hides the keyboard and stops on the check with Send to {{count}} people showing, for a TalkBack pass to press it.
+appId: com.soirely.app
+---
+- openLink: soirely://events/${EV}?area=messages&message=${FIRST}
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+    timeout: 60000
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      notVisible:
+        id: messages.body
+    commands:
+      - tapOn:
+          id: messages.mini
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 10000
+- tapOn:
+    id: messages.body
+- eraseText: 120
+- inputText: ${TAG}
+- hideKeyboard
+- waitForAnimationToEnd
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: messages.check.go
+    timeout: 10000
+- assertVisible:
+    id: messages.check.go
+- takeScreenshot: talkback-check-release
