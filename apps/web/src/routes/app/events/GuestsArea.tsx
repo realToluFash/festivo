@@ -48,6 +48,7 @@ import {
   withGuest as listedWith,
   withGuestAt,
   withoutGuest,
+  companionFieldWords,
   companionShown,
   listFormat,
   NO_NEEDS,
@@ -2646,13 +2647,14 @@ function CompanionFields({
 }) {
   const { t } = useTranslation();
   const count = companions.length;
+  const names = companions.map((one) => one.name);
 
   return (
     <fieldset className="gs-fieldset gs-companions">
       <legend className="gs-legend">{t('guestList.companionsTitle')}</legend>
       <PlacesStepper
         host={host}
-        names={companions.map((one) => one.name)}
+        names={names}
         onStep={(kept, added) =>
           onChange([
             ...kept.flatMap((at) => companions[at] ?? []),
@@ -2662,13 +2664,8 @@ function CompanionFields({
       />
       {count > 0 && <HouseholdSwitch on={household} onPress={() => onHousehold(!household)} />}
       {companions.map(({ name, needs: theirs }, at) => {
-        const placeholder =
-          host === ''
-            ? ''
-            : at === 0
-              ? t('guestList.guestOf', { host })
-              : t('guestList.guestOfNth', { host, nth: at + 1 });
         const label = t('guestList.companionName', { nth: at + 1, total: count });
+        const { placeholder, removeLabel } = companionFieldWords(t, host, names, at, label);
         const error = words(`companion-${at}`);
 
         return (
@@ -2676,9 +2673,9 @@ function CompanionFields({
             <CompanionField
               at={at}
               name={name}
-              host={host}
               label={label}
               placeholder={placeholder}
+              removeLabel={removeLabel}
               error={error}
               onChange={(typed) =>
                 onChange(
