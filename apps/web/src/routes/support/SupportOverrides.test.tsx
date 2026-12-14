@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import i18next from 'i18next';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -126,8 +127,9 @@ beforeEach(() => {
   signedIn();
 });
 
-afterEach(() => {
+afterEach(async () => {
   vi.restoreAllMocks();
+  await i18next.changeLanguage('en');
 });
 
 describe('Overrides on Billing in the support console (sc-147454)', () => {
@@ -223,6 +225,40 @@ describe('Overrides on Billing in the support console (sc-147454)', () => {
     ]);
     expect(within(card).getAllByRole('listitem')[0]?.textContent).toContain(
       'By Ana Lima · Reason: Christmas newsletter, ticket 4252',
+    );
+  });
+
+  it('reads New value with es grouping in es, and refuses en grouping there (sc-169217)', async () => {
+    await i18next.changeLanguage('es');
+    const sent = answering(() =>
+      json({ ...LIVE_EVENTS, id: 'o5', key: 'email', value: 4000 }, 201),
+    );
+    render(
+      <RouterProvider
+        router={createMemoryRouter(routes, {
+          initialEntries: [`/support/organisations/${ORG}/billing`],
+        })}
+      />,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Add override…' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Add override' });
+    fireEvent.change(within(dialog).getByRole('combobox', { name: 'What' }), {
+      target: { value: 'limit:email' },
+    });
+    fireEvent.change(within(dialog).getByLabelText('Ends'), { target: { value: '2026-12-24' } });
+    fireEvent.change(within(dialog).getByLabelText('Reason'), {
+      target: { value: 'Christmas newsletter, ticket 4252' },
+    });
+
+    fireEvent.change(within(dialog).getByLabelText('New value'), { target: { value: '4,000' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Add' }));
+    expect(within(dialog).getByText('Enter a whole number.')).toBeTruthy();
+    expect(sent).toEqual([]);
+
+    fireEvent.change(within(dialog).getByLabelText('New value'), { target: { value: '4.000' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Add' }));
+    await waitFor(() =>
+      expect(sent.map((one) => (one.body as { value: string }).value)).toEqual(['4000']),
     );
   });
 

@@ -159,6 +159,15 @@ final class SupportOverrideTest extends ApiTestCase
     }
 
     #[Test]
+    public function aValueGroupedInSpanishIsReadInSpanish(): void
+    {
+        self::assertSame(['value'], Vec\keys($this->violations($this->as($this->staff, 'POST', $this->path(), $this->form(['value' => '4,000']), 'es'))));
+        $row = $this->as($this->staff, 'POST', $this->path(), $this->form(['value' => '4.000']), 'es');
+        self::assertResponseStatusCodeSame(201);
+        self::assertSame(4000, $row['value']);
+    }
+
+    #[Test]
     public function aSecondOverrideForTheSameThingIsRefusedUntilTheFirstEnds(): void
     {
         $this->as($this->staff, 'POST', $this->path(), $this->form([]));
@@ -372,12 +381,12 @@ final class SupportOverrideTest extends ApiTestCase
     }
 
     /** @return array<string, mixed> */
-    private function as(User $user, string $method, string $path, mixed $body = null): array
+    private function as(User $user, string $method, string $path, mixed $body = null, string $language = 'en'): array
     {
         $who = self::em()->find(User::class, $user->getId()) ?? self::fail('no user');
         $this->client->request($method, $path, server: [
             'CONTENT_TYPE' => 'application/json',
-            'HTTP_ACCEPT_LANGUAGE' => 'en',
+            'HTTP_ACCEPT_LANGUAGE' => $language,
             'HTTP_AUTHORIZATION' => 'Bearer ' . self::service(JWTTokenManagerInterface::class)->create($who),
         ], content: null === $body ? null : Json\encode($body));
         $content = $this->client->getResponse()->getContent();
