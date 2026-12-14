@@ -30,6 +30,7 @@ use App\Enum\EventPhase;
 use App\Enum\GuestChannel;
 use App\Enum\GuestMessageKind;
 use App\Enum\GuestReply;
+use App\Enum\InboundChannel;
 use App\Enum\NotificationAudienceKind;
 use App\Enum\NotificationChannel;
 use App\Enum\NotificationHold;
@@ -40,6 +41,7 @@ use App\Locale\VisibleText;
 use App\Repository\EventRepository;
 use App\Repository\GuestMessageRepository;
 use App\Repository\GuestRepository;
+use App\Repository\InboundMessageRepository;
 use Closure;
 use DateInterval;
 use DateTimeImmutable;
@@ -78,6 +80,7 @@ final readonly class GuestMessageSender
 
     public function __construct(
         private GuestReach $guestReach,
+        private InboundMessageRepository $inboundMessageRepository,
         private GuestMessageRepository $guestMessageRepository,
         private EventRepository $eventRepository,
         private NotificationScheduler $notificationScheduler,
@@ -651,7 +654,10 @@ final readonly class GuestMessageSender
      */
     private function planOf(Event $event, string $choice, array $guestIds, array $conditions, array $channels, array $dropped = [], GuestMessageKind $kind = GuestMessageKind::Message, bool $again = false, array $rates = []): ?GuestMessagePlan
     {
-        $deliveries = $this->guestReach->plan($event, GuestAudienceResolver::audience($event->getId(), $choice, $guestIds, $conditions));
+        $reply = GuestMessageKind::Answer === $kind && isset($guestIds[0]) ? $this->inboundMessageRepository->latestQuestion($event, Uuid::fromString($guestIds[0])) : null;
+        $replyAddress = null === $reply ? [] : [$guestIds[0] => $reply->getSender()];
+        $replyChannel = $reply?->getChannel();
+        $deliveries = $this->guestReach->plan($event, GuestAudienceResolver::audience($event->getId(), $choice, $guestIds, $conditions), InboundChannel::Email === $replyChannel ? $replyAddress : []);
 
         if ([] === $deliveries) {
             return null;
@@ -660,9 +666,9 @@ final readonly class GuestMessageSender
         $invitation = GuestMessageKind::Invitation === $kind;
         [$deliveries, $alreadyInvited, $choiceOffered] = $invitation ? $this->leftOut($event, $deliveries, $again) : [$deliveries, [], false];
 
-        $texts = Iter\contains($channels, GuestChannel::Texts) ? $this->guestReach->texts($event, $deliveries) : [];
+        $texts = Iter\contains($channels, GuestChannel::Texts) ? $this->guestReach->texts($event, $deliveries, InboundChannel::Texts === $replyChannel ? $replyAddress : []) : [];
         $whatsAppDropped = Iter\contains($dropped, GuestChannel::WhatsApp);
-        $whatsApp = Iter\contains($channels, GuestChannel::WhatsApp) || $whatsAppDropped ? $this->withPrice($this->guestReach->whatsApp($event, $deliveries)) : [];
+        $whatsApp = Iter\contains($channels, GuestChannel::WhatsApp) || $whatsAppDropped ? $this->withPrice($this->guestReach->whatsApp($event, $deliveries, InboundChannel::WhatsApp === $replyChannel ? $replyAddress : [])) : [];
         [$texts, $instead] = self::whatsAppInsteadOfTexts($texts, $whatsApp);
         $whatsApp = $whatsAppDropped ? [] : $whatsApp;
         $instead = $whatsAppDropped ? 0 : $instead;

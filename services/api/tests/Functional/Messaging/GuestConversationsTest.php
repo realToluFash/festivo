@@ -121,6 +121,13 @@ final class GuestConversationsTest extends ApiTestCase
         self::assertSame('kemi@example.test', $this->guestEmail($kemi));
         self::assertSame([['matched' => 'byHand', 'address' => 'kemi.work@example.test']], Vec\map($this->senders($kemi), static fn (array $one): array => Dict\select_keys($one, ['matched', 'address'])));
         self::assertSame(['waiting' => 1, 'notMatched' => 0], $this->as($this->owner, 'GET', $this->conversations() . '/counts'));
+
+        $sent = $this->as($this->owner, 'POST', $this->conversations() . '/guest:' . $kemi . '/answer', ['message' => 'Yes, there is parking.'], 'answer-to-work');
+        self::assertSame(202, $this->statusCode(), Json\encode($sent));
+        $this->work();
+        $notices = Vec\filter(self::service(RecordingEmailSender::class)->sent, static fn (array $one): bool => NotificationAudienceKind::Guest === $one['recipient']->kind);
+        self::assertSame(['kemi.work@example.test'], Vec\map($notices, static fn (array $one): ?string => $one['recipient']->emailAddress));
+        self::assertSame('kemi@example.test', $this->guestEmail($kemi));
     }
 
     #[Test]
