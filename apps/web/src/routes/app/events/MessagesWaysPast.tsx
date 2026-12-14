@@ -1,11 +1,12 @@
 import type { GuestMessageChannel, GuestMessageCheck } from '@soirely/api-client';
-import { askPress, type OwnerAsk, sendWithoutOf } from '@soirely/domain';
+import { askNotSentLine, askPress, type OwnerAsk, sendWithoutOf } from '@soirely/domain';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 
 import { api } from '../../../api.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
+import { dateLocale } from '../../../i18n/index.ts';
 import { offButton } from '../../../offButton.ts';
 import { can, useSessionState } from '../../../session.ts';
 
@@ -120,7 +121,7 @@ export function AskOwner({
         {ask.now === 'notSent' && (
           <p className={pill ? 'rs-missed' : 'desk-error'}>
             <Glyph name="alert" size={15} weight={pill ? 2.2 : 2.3} />
-            {t('eventMessages.askNotSent')}
+            {askNotSentLine(ask, t, 'eventMessages', dateLocale())}
           </p>
         )}
       </div>
