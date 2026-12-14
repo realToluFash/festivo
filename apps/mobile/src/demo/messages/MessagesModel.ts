@@ -1600,7 +1600,6 @@ function uncancelled(m: Messages): Messages {
 }
 
 function sendPressed(m: Messages, draft: Draft): Messages {
-  if (!canSend(draft)) return m;
   if (m.soirelyStop != null && onSendPress(m.soirelyStop) === 'refuse')
     return refusedBy(
       { ...stepped(m, ['preview'], 'write'), picking: false },
@@ -1720,8 +1719,9 @@ export function reduce(m: Messages, action: Action): Messages {
       return { ...back, preview: kept };
     }
     case 'send': {
-      if (m.closed != null || readsOnly(m) || m.draft == null) return m;
-      return sendPressed(uncancelled(m), m.draft);
+      const draft = m.draft;
+      if (m.closed != null || readsOnly(m) || draft == null || !canSend(draft)) return m;
+      return sendPressed(uncancelled(m), draft);
     }
     case 'changeIt':
       return withDraft(m, (draft) =>

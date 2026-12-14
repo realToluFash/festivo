@@ -76,6 +76,22 @@ describe('The next Send takes the phone’s Cancelled banner down (sc-170623)', 
     expect(refused.draft).toEqual(nobody.draft);
   });
 
+  it('stays up when Send is pressed on a blank body', () => {
+    const blank = run(startOf('cancelled', false), { type: 'body', text: '  ' }, { type: 'send' });
+
+    expect(blank.told).toBe(W.cancelled);
+    expect(blank.draft?.step).toBe('write');
+  });
+
+  it('on a Send refused by Soirely’s stop, with the refusal kept', () => {
+    const stopped = startOf('messagesStopped', false);
+    const refused = reduce({ ...stopped, told: W.cancelled }, { type: 'send' });
+
+    expect(refused.told).toBeNull();
+    expect(refused.draft?.step).toBe('write');
+    expect(refused.stopRefusedIn).toBe('composer');
+  });
+
   it('stays up while the host types', () => {
     const typed = run(
       startOf('cancelled', false),
