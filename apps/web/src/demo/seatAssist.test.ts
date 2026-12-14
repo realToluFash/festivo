@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { PROPOSED_AT } from './autoSeat.ts';
-import { PRIYA, type Party } from './seating.ts';
+import { PROPOSED_AT, tidied } from './autoSeat.ts';
+import { CHIEF_HOUSEHOLD, PRIYA, type Party, restOf } from './seating.ts';
 import {
   acceptSeats,
   assistPending,
@@ -9,6 +9,7 @@ import {
   discardSeats,
   endedByAuto,
   groupChip,
+  liveRow,
   lookedAtSeats,
   namesOf,
   offerOf,
@@ -118,9 +119,63 @@ describe('the proposal', () => {
     expect(namesOf([party('Amaka', null, ['Guest of Amaka', 'Guest of Amaka'])])).toBe('Amaka + 2');
     expect(namesOf([party('Sophie', null, ['Marc Laurent'])])).toBe('Sophie and Marc');
   });
+
+  it('counts each party’s unnamed companions after the guest they came with, not after the last name', () => {
+    const amaka = party('Amaka', null, ['Guest of Amaka', 'Guest of Amaka']);
+
+    expect(namesOf([amaka, party('Imran', null)])).toBe('Amaka + 2 and Imran');
+    expect(namesOf([party('Imran', null), amaka])).toBe('Imran and Amaka + 2');
+    expect(namesOf([amaka, party('Chidi', null, ['Ngozi Okeke', 'Guest of Chidi'])])).toBe(
+      'Amaka + 2, Chidi + 1 and Ngozi',
+    );
+  });
+  it('with the guest they came with seated elsewhere, counts their companions as that guest’s, by full name', () => {
+    const amakaAlone = (ui: Ui): Ui => ({
+      ...ui,
+      tray: ui.tray.map((one) => (one.id === 'amaka' ? restOf(one) : one)),
+    });
+    const tableEight = (asked: 'fill' | 'everyone') => {
+      const ui = proposedOn(amakaAlone({ ...freshUi(), tab: 'seat' }), asked);
+      const ids = ui.assist?.rows.find((row) => row.table === 't8')?.parties ?? [];
+
+      return namesOf(
+        ids.map((id) => ui.tray.find((one) => one.id === id)).filter((one) => one != null),
+      );
+    };
+
+    expect(tableEight('fill')).toBe('2 guests of Amaka Eze, Lucía and Tomás');
+    expect(tableEight('everyone')).toBe('2 guests of Amaka Eze');
+  });
+
+  it('counts a household’s unnamed places as its named guest’s when that guest is not coming (sc-5223)', () => {
+    expect(namesOf([CHIEF_HOUSEHOLD])).toBe('Ifeoma, Kamsi and 1 guest of Chief Okonkwo-Williams');
+    expect(namesOf([restOf(CHIEF_HOUSEHOLD)])).toBe('Kamsi and 1 guest of Chief Okonkwo-Williams');
+    expect(namesOf([restOf(restOf(CHIEF_HOUSEHOLD))])).toBe('1 guest of Chief Okonkwo-Williams');
+  });
+
+  it('names a waiting companion and counts the unnamed one as their host’s', () => {
+    const chidi = party('Chidi', null, ['Ngozi Okeke', 'Guest of Chidi']);
+
+    expect(namesOf([{ ...chidi, behind: true }])).toBe('Ngozi and 1 guest of Chidi Person');
+  });
 });
 
 describe('accepting', () => {
+  it('drops the chair of a guest seated alone after the proposal, and Accept seats only who still waits', () => {
+    const was = proposed();
+    const tray = was.tray.map((one) => (one.id === 'amaka' ? restOf(one) : one));
+    const ui = { ...was, tray, ...tidied(was.plan, tray, was.auto) };
+    const t8 = ui.plan.items.find((item) => item.id === 't8');
+    const row = ui.assist?.rows.find((one) => one.table === 't8');
+
+    expect(t8?.chairs.some((chair) => chair.proposed === 'Amaka Eze')).toBe(false);
+    expect(row == null ? null : liveRow(ui.plan, row).people).toBe(2);
+    expect(namesOf(ui.tray.filter((one) => one.id === 'amaka'))).toBe('2 guests of Amaka Eze');
+    expect(acceptSeats(ui, ['t8']).bar?.words).toBe(
+      '2 seated at Table 8. Guests aren’t told until you message them.',
+    );
+  });
+
   it('seats exactly one table, with the lasting message and Undo', () => {
     const ui = acceptSeats(proposed(), ['t8']);
     const t8 = ui.plan.items.find((item) => item.id === 't8');

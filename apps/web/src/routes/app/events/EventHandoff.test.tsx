@@ -186,6 +186,57 @@ describe('an event’s page at a phone’s width hands over to the app (sc-55397
     expect(menu.querySelector('[aria-current="page"]')).toBeNull();
   });
 
+  it.each(['/app/events/ev_1', '/app/events/ev_1/run', '/app/events/ev_1/guests'])(
+    '%s: Menu lists the owner’s sidebar, Service, Messages and Budget included (sc-168606)',
+    async (path) => {
+      serving({ ev_1: event('ev_1', { permissions: [...OWNER_PERMISSIONS, 'service.work'] }) });
+      open(path);
+
+      await screen.findByRole('heading', { level: 1, name: NAME });
+      fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+      const nav = within(screen.getByRole('dialog', { name: 'Menu' })).getByRole('navigation');
+
+      expect(
+        within(nav)
+          .getAllByRole('link')
+          .map((link) => link.textContent),
+      ).toEqual([
+        'Events',
+        'Overview',
+        'Guests',
+        'Menu',
+        'Service',
+        'Seating',
+        'Messages',
+        'Schedule',
+        'Staff',
+        'People',
+        'Budget',
+        'Reports',
+      ]);
+      expect(nav.querySelector('.ev-side-card')).toBeNull();
+    },
+  );
+
+  it('Menu over the handoff lists no area a viewer’s sidebar does not show (sc-168606)', async () => {
+    serving({
+      ev_1: event('ev_1', {
+        permissions: OWNER_PERMISSIONS.filter(
+          (one) => one !== 'messages.read' && one !== 'budget.read',
+        ),
+      }),
+    });
+    open('/app/events/ev_1');
+
+    await screen.findByRole('heading', { level: 1, name: NAME });
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    const menu = screen.getByRole('dialog', { name: 'Menu' });
+
+    for (const area of ['Service', 'Messages', 'Budget'])
+      expect(within(menu).queryByRole('link', { name: area })).toBeNull();
+    expect(within(menu).getByRole('link', { name: 'Seating' })).toBeTruthy();
+  });
+
   it('on New event says New event, with no event', async () => {
     serving({});
     open('/app/events/new');
