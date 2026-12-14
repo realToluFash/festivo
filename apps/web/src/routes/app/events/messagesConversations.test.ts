@@ -1,8 +1,9 @@
-import type { ConversationItem, ConversationRow } from '@soirely/api-client';
+import type { ConversationItem, ConversationRow, GuestMessageDelivery } from '@soirely/api-client';
 import type { TFunction } from 'i18next';
 import { describe, expect, it } from 'vitest';
 import {
   countWords,
+  guestConversationSummary,
   movedSenderLine,
   notReachedOf,
   personRowWords,
@@ -18,6 +19,13 @@ const WORDS: Record<string, string> = {
   'eventMessages.email': 'Email',
   'eventMessages.notMatched': 'Not matched',
   'eventMessages.unknownSender': 'Unknown sender',
+  'eventMessages.whatsApp': 'WhatsApp',
+  'eventMessages.done': 'Done',
+  'eventMessages.onTheirPage': 'On their page',
+  'eventMessages.stateDelivered': 'Delivered',
+  'eventMessages.stateNotSent': 'Not sent',
+  'guestList.conversationTheirPage': 'Their page',
+  'guestList.conversationWaiting': 'Waiting',
 };
 
 const t = ((key: string, options?: { count?: number }) => {
@@ -46,6 +54,69 @@ const press = (key: string, extra: Partial<KeyboardEvent> = {}) => ({
   altKey: false,
   target: null,
   ...extra,
+});
+
+describe('the guest record conversation summary', () => {
+  const question = {
+    id: 'question',
+    type: 'theirs',
+    kind: 'message',
+    channel: 'page',
+    text: 'Can we bring our son?\nOur sitter cancelled.',
+    at: '2026-12-14T17:15:00Z',
+    attachmentsDropped: 0,
+  } satisfies ConversationItem;
+
+  const answer = {
+    id: 'answer',
+    type: 'answer',
+    text: 'Yes, free parking.\nUse the second entrance.',
+    sentBy: 'Host',
+    at: '2026-12-14T17:35:00Z',
+    deliveries: [],
+  } satisfies ConversationItem;
+
+  function delivery(
+    channel: GuestMessageDelivery['channel'],
+    state: GuestMessageDelivery['state'],
+  ): GuestMessageDelivery {
+    return { guestId: 'guest', name: null, channel, state, reason: null, code: null, at: null };
+  }
+
+  it('keeps the latest question and count when the guest sends a STOP', () => {
+    const items = [
+      question,
+      { ...question, id: 'stop', kind: 'stopped', channel: 'sms' },
+    ] satisfies ConversationItem[];
+    expect(guestConversationSummary({ items, done: null }, 'en', t)).toEqual({
+      count: 1,
+      line: 'Can we bring our son? · Their page · Waiting',
+    });
+    expect(
+      guestConversationSummary({ items, done: { by: 'Host', at: answer.at } }, 'en', t)?.line,
+    ).toBe('Can we bring our son? · Their page · Done');
+  });
+
+  it('counts one answer across channels and shows the furthest delivery', () => {
+    const deliveries = [delivery('email', 'sent'), delivery('whatsapp', 'delivered')];
+    expect(
+      guestConversationSummary(
+        { items: [question, { ...answer, deliveries }], done: null },
+        'en',
+        t,
+      ),
+    ).toEqual({ count: 2, line: 'Yes, free parking. · Email and WhatsApp · Delivered' });
+  });
+
+  it('distinguishes a failed notice from an answer that only went on the page', () => {
+    const deliveries = [delivery('email', 'bounced'), delivery('whatsapp', 'not_sent')];
+    expect(
+      guestConversationSummary({ items: [{ ...answer, deliveries }], done: null }, 'en', t)?.line,
+    ).toBe('Yes, free parking. · Email and WhatsApp · Not sent');
+    expect(guestConversationSummary({ items: [answer], done: null }, 'en', t)?.line).toBe(
+      'Yes, free parking. · On their page',
+    );
+  });
 });
 
 describe('the Messages count', () => {

@@ -1,42 +1,33 @@
-import type { ConversationItem } from '@soirely/api-client';
-import { DELIVERY_STATE_KEY } from '@soirely/domain';
+import type { Conversation } from '@soirely/api-client';
 import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { api } from '../../../api.ts';
 import { Chevron, Head, RowWords } from '../../../components/SettingsParts.tsx';
+import { currentLocale } from '../../../i18n/index.ts';
 import { IconLead } from './GuestInvitation.tsx';
-import { channelWord } from './messagesConversations.ts';
+import { guestConversationSummary } from './messagesConversations.ts';
 
 export function GuestConversationRow({ eventId, guestId }: { eventId: string; guestId: string }) {
   const { t } = useTranslation();
   const heading = useId();
-  const [items, setItems] = useState<ConversationItem[]>([]);
+  const [conversation, setConversation] = useState<Conversation | null>(null);
   useEffect(() => {
     const read = new AbortController();
     api.conversation(eventId, `guest:${guestId}`, { signal: read.signal }).then(
       (conversation) => {
-        if (!read.signal.aborted) setItems(conversation.items);
+        if (!read.signal.aborted) setConversation(conversation);
       },
       () => undefined,
     );
     return () => read.abort();
   }, [eventId, guestId]);
 
-  const messages = items.filter((item) => item.type === 'answer' || item.kind === 'message');
-  const latest = messages.at(-1);
-  if (!latest) return null;
-  const delivery =
-    latest.type === 'answer' && latest.deliveries.length === 1 ? latest.deliveries[0] : null;
-  const lines = delivery
-    ? [
-        [
-          latest.text.split('\n')[0],
-          channelWord(delivery.channel, t),
-          t(`eventMessages.${DELIVERY_STATE_KEY[delivery.state]}`),
-        ].join(' · '),
-      ]
-    : [];
+  const summary =
+    conversation?.key === `guest:${guestId}`
+      ? guestConversationSummary(conversation, currentLocale(), t)
+      : null;
+  if (!summary) return null;
   return (
     <section className="desk-block" aria-labelledby={heading}>
       <Head level={3} title={<span id={heading}>{t('guestList.theirConversation')}</span>} />
@@ -48,8 +39,8 @@ export function GuestConversationRow({ eventId, guestId }: { eventId: string; gu
           >
             <IconLead name="messages" />
             <RowWords
-              title={t('guestList.conversationMessages', { count: messages.length })}
-              lines={lines}
+              title={t('guestList.conversationMessages', { count: summary.count })}
+              lines={[summary.line]}
             />
             <Chevron />
           </Link>

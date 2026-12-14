@@ -1,11 +1,14 @@
 import type {
+  Conversation,
   ConversationCounts,
   ConversationItem,
   ConversationRow,
   ConversationSender,
+  DeliveryState,
   GuestMessageChannel,
   InboundChannel,
 } from '@soirely/api-client';
+import { listFormat } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
 export function isPersonKey(key: string): boolean {
@@ -40,6 +43,61 @@ export function channelWord(channel: InboundChannel | null, t: TFunction): strin
     default:
       return null;
   }
+}
+
+const DELIVERY_PROGRESS = {
+  not_sent: 0,
+  bounced: 0,
+  reported_as_spam: 0,
+  queued: 1,
+  sent: 2,
+  delivered: 3,
+  read: 4,
+} satisfies Record<DeliveryState, number>;
+
+const PROGRESS_WORDS = [
+  'eventMessages.stateNotSent',
+  'guestList.conversationSending',
+  'eventMessages.stateSent',
+  'eventMessages.stateDelivered',
+  'eventMessages.stateRead',
+] as const;
+
+export function guestConversationSummary(
+  conversation: Pick<Conversation, 'items' | 'done'>,
+  locale: string,
+  t: TFunction,
+): { count: number; line: string } | null {
+  const messages = conversation.items.filter(
+    (item) => item.type === 'answer' || item.kind === 'message',
+  );
+  const latest = messages.at(-1);
+  if (!latest) return null;
+
+  const firstLine = latest.text.split(/\r?\n/u)[0] ?? '';
+  let details: (string | null)[];
+  if (latest.type === 'theirs') {
+    details = [
+      latest.channel === 'page'
+        ? t('guestList.conversationTheirPage')
+        : channelWord(latest.channel, t),
+      t(conversation.done ? 'eventMessages.done' : 'guestList.conversationWaiting'),
+    ];
+  } else if (latest.deliveries.length === 0) {
+    details = [t('eventMessages.onTheirPage')];
+  } else {
+    const channels = [...new Set(latest.deliveries.map((delivery) => delivery.channel))];
+    const reached = Math.max(
+      ...latest.deliveries.map((delivery) => DELIVERY_PROGRESS[delivery.state]),
+    );
+    details = [
+      listFormat(locale, { style: 'long', type: 'conjunction' }).format(
+        channels.map((channel) => channelWord(channel, t) ?? ''),
+      ),
+      t(PROGRESS_WORDS[reached] ?? PROGRESS_WORDS[0]),
+    ];
+  }
+  return { count: messages.length, line: [firstLine, ...details].filter(Boolean).join(' · ') };
 }
 
 export function answerChannelWord(channel: GuestMessageChannel, t: TFunction): string {
