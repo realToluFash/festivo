@@ -16,7 +16,9 @@ const send = newEvent.slice(
 
 describe("an enquiry's Create event (sc-31232)", () => {
   it('shows Create event only where it may, and the Member’s line in its place', () => {
-    expect(enquiry).toMatch(/\{parts\.creates && \(\s*<Pill\s+ref=\{createOpener\}/u);
+    expect(enquiry).toMatch(/const createButton = \(\s*<Pill\s+ref=\{createOpener\}/u);
+    expect(enquiry).toContain('{parts.creates && !docked && createButton}');
+    expect(enquiry).toContain('besideTitle={parts.creates && docked ? createButton : undefined}');
     expect(enquiry).toMatch(
       /\{parts\.memberLine && \([\s\S]*?t\('enquiries\.event\.memberLine'\)/u,
     );
