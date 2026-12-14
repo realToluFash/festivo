@@ -446,7 +446,7 @@ export const CHIEF = guest('chief', 'Chief Okonkwo-Williams', 'coming', {
   companions: [
     { name: 'Mrs Adaeze Okonkwo-Williams', kind: 'coming', chose: 'coming' },
     { name: 'Kamsi Okonkwo-Williams', kind: 'coming', chose: 'coming' },
-    { name: 'Your guest 4', kind: 'coming' },
+    { name: 'Guest of Chief Okonkwo-Williams', kind: 'coming' },
   ],
 });
 
