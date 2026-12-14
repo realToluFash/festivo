@@ -1,0 +1,171 @@
+# sc-147449: the app's design demo, each seating-proposal state, for side-by-side pairs. Pass LAYOUT.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/assistant-seating?state=seatEmpty
+- waitForAnimationToEnd:
+    timeout: 4000
+- extendedWaitUntil:
+    visible:
+      text: '(?s).*Assistant.*'
+    timeout: 20000
+- takeScreenshot: demo-seatEmpty-${LAYOUT}
+- openLink: ${METRO_URL}/--/demo/assistant-seating?state=seatEmptyCredits
+- waitForAnimationToEnd:
+    timeout: 4000
+- extendedWaitUntil:
+    visible:
+      text: '(?s).*Assistant.*'
+    timeout: 20000
+- takeScreenshot: demo-seatEmptyCredits-${LAYOUT}
+- openLink: ${METRO_URL}/--/demo/assistant-seating?state=seatTyped
+- waitForAnimationToEnd:
+    timeout: 4000
+- extendedWaitUntil:
+    visible:
+      text: '(?s).*Assistant.*'
+    timeout: 20000
+- takeScreenshot: demo-seatTyped-${LAYOUT}
+- openLink: ${METRO_URL}/--/demo/assistant-seating?state=seatProposed
+- waitForAnimationToEnd:
+    timeout: 4000
+- extendedWaitUntil:
+    visible:
+      text: '(?s).*Assistant.*'
+    timeout: 20000
+- takeScreenshot: demo-seatProposed-${LAYOUT}
+- openLink: ${METRO_URL}/--/demo/assistant-seating?state=seatAccepted
+- waitForAnimationToEnd:
+    timeout: 4000
+- extendedWaitUntil:
+    visible:
+      text: '(?s).*Assistant.*'
+    timeout: 20000
+- takeScreenshot: demo-seatAccepted-${LAYOUT}
+- openLink: ${METRO_URL}/--/demo/assistant-seating?state=seatStale
+- waitForAnimationToEnd:
+    timeout: 4000
+- extendedWaitUntil:
+    visible:
+      text: '(?s).*Assistant.*'
+    timeout: 20000
+- takeScreenshot: demo-seatStale-${LAYOUT}
+- openLink: ${METRO_URL}/--/demo/assistant-seating?state=seatAllOneRefused
+- waitForAnimationToEnd:
+    timeout: 4000
+- extendedWaitUntil:
+    visible:
+      text: '(?s).*Assistant.*'
+    timeout: 20000
+- takeScreenshot: demo-seatAllOneRefused-${LAYOUT}
+- openLink: ${METRO_URL}/--/demo/assistant-seating?state=seatRowDiscarded
+- waitForAnimationToEnd:
+    timeout: 4000
+- extendedWaitUntil:
+    visible:
+      text: '(?s).*Assistant.*'
+    timeout: 20000
+- takeScreenshot: demo-seatRowDiscarded-${LAYOUT}
+- openLink: ${METRO_URL}/--/demo/assistant-seating?state=seatCardDiscarded
+- waitForAnimationToEnd:
+    timeout: 4000
+- extendedWaitUntil:
+    visible:
+      text: '(?s).*Assistant.*'
+    timeout: 20000
+- takeScreenshot: demo-seatCardDiscarded-${LAYOUT}
+- openLink: ${METRO_URL}/--/demo/assistant-seating?state=seatCardDiscardedRest
+- waitForAnimationToEnd:
+    timeout: 4000
+- extendedWaitUntil:
+    visible:
+      text: '(?s).*Assistant.*'
+    timeout: 20000
+- takeScreenshot: demo-seatCardDiscardedRest-${LAYOUT}
+- openLink: ${METRO_URL}/--/demo/assistant-seating?state=seatLeftLive
+- waitForAnimationToEnd:
+    timeout: 4000
+- extendedWaitUntil:
+    visible:
+      text: '(?s).*Assistant.*'
+    timeout: 20000
+- takeScreenshot: demo-seatLeftLive-${LAYOUT}
+- openLink: ${METRO_URL}/--/demo/assistant-seating?state=seatAutoEnded
+- waitForAnimationToEnd:
+    timeout: 4000
+- extendedWaitUntil:
+    visible:
+      text: '(?s).*Assistant.*'
+    timeout: 20000
+- takeScreenshot: demo-seatAutoEnded-${LAYOUT}
+- openLink: ${METRO_URL}/--/demo/assistant-seating?state=seatNobody
+- waitForAnimationToEnd:
+    timeout: 4000
+- extendedWaitUntil:
+    visible:
+      text: '(?s).*Assistant.*'
+    timeout: 20000
+- takeScreenshot: demo-seatNobody-${LAYOUT}
+- openLink: ${METRO_URL}/--/demo/assistant-seating?state=seatAutoHas
+- waitForAnimationToEnd:
+    timeout: 4000
+- extendedWaitUntil:
+    visible:
+      text: '(?s).*Assistant.*'
+    timeout: 20000
+- takeScreenshot: demo-seatAutoHas-${LAYOUT}
+- openLink: ${METRO_URL}/--/demo/assistant-seating?state=seatQuestionsOnly
+- waitForAnimationToEnd:
+    timeout: 4000
+- extendedWaitUntil:
+    visible:
+      text: '(?s).*Assistant.*'
+    timeout: 20000
+- takeScreenshot: demo-seatQuestionsOnly-${LAYOUT}
+- openLink: ${METRO_URL}/--/demo/assistant-seating?state=seatQuestionsOnlyAsk
+- waitForAnimationToEnd:
+    timeout: 4000
+- extendedWaitUntil:
+    visible:
+      text: '(?s).*Assistant.*'
+    timeout: 20000
+- takeScreenshot: demo-seatQuestionsOnlyAsk-${LAYOUT}
+- openLink: ${METRO_URL}/--/demo/assistant-seating?state=seatExplainsOnly
+- waitForAnimationToEnd:
+    timeout: 4000
+- extendedWaitUntil:
+    visible:
+      text: '(?s).*Assistant.*'
+    timeout: 20000
+- takeScreenshot: demo-seatExplainsOnly-${LAYOUT}
+- openLink: ${METRO_URL}/--/demo/assistant-seating?state=seatOver500
+- waitForAnimationToEnd:
+    timeout: 4000
+- extendedWaitUntil:
+    visible:
+      text: '(?s).*Assistant.*'
+    timeout: 20000
+- takeScreenshot: demo-seatOver500-${LAYOUT}
+- openLink: ${METRO_URL}/--/demo/assistant-seating?state=seatOffline
+- waitForAnimationToEnd:
+    timeout: 4000
+- extendedWaitUntil:
+    visible:
+      text: '(?s).*Assistant.*'
+    timeout: 20000
+- takeScreenshot: demo-seatOffline-${LAYOUT}
+- openLink: ${METRO_URL}/--/demo/assistant-seating?state=seatClosed
+- waitForAnimationToEnd:
+    timeout: 4000
+- extendedWaitUntil:
+    visible:
+      text: '(?s).*Assistant.*'
+    timeout: 20000
+- takeScreenshot: demo-seatClosed-${LAYOUT}
+- openLink: ${METRO_URL}/--/demo/assistant-seating?state=seatLeftOutFr
+- waitForAnimationToEnd:
+    timeout: 4000
+- extendedWaitUntil:
+    visible:
+      text: '(?s).*Assistant.*'
+    timeout: 20000
+- takeScreenshot: demo-seatLeftOutFr-${LAYOUT}
