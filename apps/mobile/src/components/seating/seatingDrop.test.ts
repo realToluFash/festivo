@@ -322,6 +322,9 @@ const call = async (id: string, name: string, ...given: unknown[]) => {
 const shown = (id: string) => box.querySelector(`[data-testid="${id}"]`);
 const inkOf = (id: string) =>
   Object.assign({}, ...[drawn.get(id)?.style].flat(3).filter(Boolean)).color as string | undefined;
+const fillOf = (id: string) =>
+  Object.assign({}, ...[drawn.get(id)?.style].flat(3).filter(Boolean)).backgroundColor as
+    string | undefined;
 const ringOf = (id: string) =>
   Object.assign({}, ...[drawn.get(id)?.style].flat(3).filter(Boolean)).borderColor as
     string | undefined;
@@ -826,12 +829,14 @@ describe('Start from a layout on a tablet (sc-158852)', () => {
     await openList();
     await call('seating.layout.lay-garden', 'onPress');
     expect(drawn.get('seating.layout.lay-garden')?.accessibilityState).toEqual({ checked: true });
+    expect(shown('seating.layouts.preview.name')?.textContent).toBe('Garden room, Hotel Lumière');
     await call('seating.layouts.use', 'onPress');
     expect(seen.fromLayout).toHaveBeenCalledWith('e1', 'lay-garden');
     expect(shown('seating.layouts')).toBeNull();
     expect(shown('seating.bar')?.textContent).toBe(
       'seating.layouts.used Garden room, Hotel Lumière',
     );
+    expect(fillOf('seating.bar')).toBe(tokens.colorAccentTint);
   });
 
   it('a plan started meanwhile shows that plan with sc-4718’s words', async () => {
