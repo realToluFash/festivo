@@ -60,6 +60,7 @@ describe('Make live and the offer to send invitations (sc-3971)', () => {
       'makeLiveOfferPart',
       'makeLiveOfferWhatsApp',
       'makeLiveOfferWhatsAppOnly',
+      'makeLiveOfferWhatsAppWaits',
       'makeLiveOfferSending',
       'makeLiveOfferSent',
       'makeLiveOfferNotYet',
@@ -82,7 +83,7 @@ describe('Make live and the offer to send invitations (sc-3971)', () => {
         key,
       ).toHaveLength(1);
     }
-    expect(MAKE_LIVE_STATES).toHaveLength(26);
+    expect(MAKE_LIVE_STATES).toHaveLength(27);
     expect(isMakeLive('makeLiveOfferRefused')).toBe(true);
     expect(isMakeLive('draft')).toBe(false);
   });
@@ -168,14 +169,14 @@ describe('Make live and the offer to send invitations (sc-3971)', () => {
     expect(costOf(offered('makeLiveOfferPart'))).toEqual({
       credits: 'Texts use 22 credits.',
       either: 'Email goes either way.',
-      waits: '1 SMS message will wait for credits.',
+      waits: ['1 SMS message will wait for credits.'],
       reminders:
         'Reminders to answer then go out too. Their texts use up to about 292 credits if nobody answers.',
     });
     expect(costOf(offered('makeLiveOfferWaits'))).toEqual({
       credits: null,
       either: 'Email goes either way.',
-      waits: '3 SMS messages will wait for credits.',
+      waits: ['3 SMS messages will wait for credits.'],
       reminders:
         'Reminders to answer then go out too. Their texts use up to about 292 credits if nobody answers.',
     });
@@ -275,10 +276,10 @@ describe('Make live sends WhatsApp in place of the text (sc-45251)', () => {
   });
 
   it('holds the WhatsApp invitations in sc-3963’s lines when credits are short, email going either way', () => {
-    expect(costOf({ ...offered('makeLiveOfferWhatsApp'), balance: 0 })).toEqual({
+    expect(costOf(offered('makeLiveOfferWhatsAppWaits'))).toEqual({
       credits: null,
       either: 'Email goes either way.',
-      waits: '2 WhatsApp messages will wait for credits. 1 SMS message will wait for credits.',
+      waits: ['2 WhatsApp messages will wait for credits.', '1 SMS message will wait for credits.'],
       reminders:
         'Reminders to answer then go out too. Their texts use up to about 8 credits if nobody answers.',
     });
