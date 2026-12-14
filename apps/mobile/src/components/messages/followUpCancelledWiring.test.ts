@@ -63,3 +63,11 @@ describe('a Cancel that stops a follow-up shows it was cancelled, as New’s doe
     expect(stopped.match(/cancelled: !phone/g)).toHaveLength(2);
   });
 });
+
+describe('a Cancel into a follow-up box already holding words keeps both (Decided, 14 Dec, on lead’s #172096 on sc-134137)', () => {
+  it('puts the cancelled words first, then what this conversation’s box held, read when the Cancel lands', () => {
+    expect(followUp).toMatch(
+      /setDraft\(\(was\) => \(\{\s*\.\.\.NEW_DRAFT,\s*written: \{\s*\.\.\.written,\s*message: backInTheBox\(\s*written\.message,\s*was\?\.follows\?\.id === follows \? was\.written\.message : '',\s*\),/,
+    );
+  });
+});

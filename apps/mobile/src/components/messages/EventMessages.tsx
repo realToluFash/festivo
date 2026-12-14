@@ -40,6 +40,7 @@ import {
   readFewAtATime,
   type Who,
   audienceRefusal,
+  backInTheBox,
   deletedGroups,
   groupsOf,
   rowWhen,
@@ -1331,12 +1332,18 @@ export function EventMessages({
       setTimeout(() => moveScreenReaderFocus(headRef.current), SETTLED_MS);
     } else if (follows != null) {
       park();
-      setDraft({
+      setDraft((was) => ({
         ...NEW_DRAFT,
-        written,
+        written: {
+          ...written,
+          message: backInTheBox(
+            written.message,
+            was?.follows?.id === follows ? was.written.message : '',
+          ),
+        },
         follows: { id: follows, people: followPeople },
         cancelled: !phone,
-      });
+      }));
       setTimeout(() => focusField(bodyRef.current), SETTLED_MS);
       if (phone) tell(t('eventMessages.cancelledBack'));
       else readOut(t('eventMessages.cancelledBack'));

@@ -33,8 +33,12 @@ describe('at 0, the screen reader’s focus on Cancel goes to the message, in th
   });
 
   it('puts the keys and the screen reader’s focus in the field with the words when a Cancel stops a follow-up', () => {
-    expect(page).toMatch(
-      /setDraft\(\{\s*\.\.\.NEW_DRAFT,\s*written,\s*follows: [^;]*\);\s*setTimeout\(\(\) => focusField\(bodyRef\.current\), SETTLED_MS\);/,
+    const followUp = page
+      .split('const stopped =')[1]
+      ?.split('} else if (follows != null) {')[1]
+      ?.split('} else {')[0];
+    expect(followUp).toMatch(
+      /setDraft\([^;]*message: backInTheBox\([^;]*follows: \{ id: follows,[^;]*\);\s*setTimeout\(\(\) => focusField\(bodyRef\.current\), SETTLED_MS\);/,
     );
   });
 
