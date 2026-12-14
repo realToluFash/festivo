@@ -341,6 +341,7 @@ export function BudgetHomeContent({
   payments = PAYMENTS,
   onMark,
   readOnly: readOnlyPlan,
+  guard = false,
   noCosts = false,
   quotesBeside = false,
   onCosts,
@@ -354,6 +355,7 @@ export function BudgetHomeContent({
   payments?: readonly Payment[];
   onMark?: ((payment: Payment) => void) | undefined;
   readOnly?: boolean;
+  guard?: boolean;
   noCosts?: boolean;
   quotesBeside?: boolean;
   onCosts?: (has: boolean) => void;
@@ -553,7 +555,8 @@ export function BudgetHomeContent({
           onTry={() => void navigate(budgetAt('populated'))}
         />
       )}
-      {readOnly && (!empty || quotesBeside) && <ReadOnlyLine />}
+      {readOnly && !guard && (!empty || quotesBeside) && <ReadOnlyLine />}
+      {guard && <p className="desk-note">{SWM.guard}</p>}
       {empty && removed != null && (
         <UndoBar
           words={removed.words}

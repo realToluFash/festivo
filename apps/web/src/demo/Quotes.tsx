@@ -362,6 +362,7 @@ function QuotesBody({
               payments={budget.payments}
               onMark={readOnly ? undefined : markPaid}
               readOnly={readOnly}
+              guard={start.guard}
               noCosts={!hasCosts}
               quotesBeside={quotesFailed || !readOnly || budget.quotes.length > 0}
               onCosts={setHasCosts}

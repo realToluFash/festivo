@@ -14,6 +14,8 @@ export const SWM = {
     currency: () => 'Not put back. The event’s currency has changed since.',
     failed: () => 'Not put back. Check your connection and try again.',
   },
+  guard:
+    'Demo only: a viewer without budget.manage. No role on main reaches this today, so it is a guard: the lines keep no action if a role ever holds budget.read alone.',
 } as const;
 
 /** A rate as the locale writes it, with no minor unit when it has none (CLDR). */
@@ -104,7 +106,10 @@ export const SWITCH_PAGES: DemoGroup = {
       name: 'Dinner already from the menu: press the action, refused',
     },
     { to: at('switch_per_table'), name: 'An opened Per table line: no action' },
-    { to: at('switch_read_only'), name: 'Without budget.manage: the opened line has no action' },
+    {
+      to: at('switch_read_only'),
+      name: 'Without budget.manage (a guard no role reaches): the opened line has no action, no plan line',
+    },
     {
       to: at('add_cost_menu_one'),
       name: 'Add a cost: one Per head Catering line, the action under the hint',

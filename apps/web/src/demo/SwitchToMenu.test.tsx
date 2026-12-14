@@ -105,6 +105,8 @@ describe('a Per head line costed from the menu instead (sc-164563)', () => {
     await open('switch_read_only');
     expect(within(main()).getByRole('group', { name: 'Catering' })).toBeTruthy();
     expect(within(main()).queryByRole('button', { name: SWM.action })).toBeNull();
+    expect(main().textContent).toContain(SWM.guard);
+    expect(main().textContent).not.toContain('plan no longer includes them');
   });
 
   it(
