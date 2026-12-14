@@ -121,8 +121,6 @@ final readonly class GuestMessageSerialiser
     }
 
     /**
-     * The guests a message went to that the hosts have not since removed.
-     *
      * @param list<string> $ids
      *
      * @return list<string>
@@ -161,9 +159,7 @@ final readonly class GuestMessageSerialiser
         ));
     }
 
-    /**
-     * @return array<string, non-empty-list<string>> by guest id
-     */
+    /** @return array<string, non-empty-list<string>> by guest id */
     private function updated(string $messageId): array
     {
         $rows = $this->connection->fetchAllAssociative(
@@ -285,8 +281,6 @@ final readonly class GuestMessageSerialiser
     }
 
     /**
-     * Each person once (sc-3966): reached when Delivered, Read or Reported as spam on a channel, or marked as told; sending while a delivery is still being handed over, not while it waits for credits or for 09:00 their time.
-     *
      * @param list<string>                     $sourceIds
      * @param list<NotificationDeliveryStatus> $only
      * @param array<string, list<string>>      $told      each message's guests marked as told, by message id
@@ -462,7 +456,7 @@ final readonly class GuestMessageSerialiser
     /**
      * @param list<string> $messageIds
      *
-     * @return array<string, list<string>> the channels each message first went by, email first: a recovery send's are not the message's (sc-3966)
+     * @return array<string, list<string>> the channels each message went by, email first
      */
     private function channels(array $messageIds): array
     {
