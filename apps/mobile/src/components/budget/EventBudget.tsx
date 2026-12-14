@@ -290,6 +290,7 @@ export function EventBudget({
     eventId: event.id,
     eventName: event.name,
     live: seen.kind === 'shown' && seen.live,
+    notUpdated,
     timeZone,
     locale,
     retry,
