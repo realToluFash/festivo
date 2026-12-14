@@ -470,6 +470,7 @@ export function CheckCard({
   going,
   waysPast,
   resend,
+  tickRef,
 }: {
   check: GuestMessageCheck;
   /** What it goes by: what is ticked, or the channels a Scheduled message was written with. */
@@ -494,6 +495,8 @@ export function CheckCard({
   laterRef?: Ref<ViewInstance> | undefined;
   /** Resend to the {n} not reached's check (sc-3966): ticks without counts, who still can't be told, and those whose delivery was not confirmed. */
   resend?: { inProgress: number; held: number; notConfirmed: number } | undefined;
+  /** Each chip, as `ChannelTicks` takes it. */
+  tickRef?: ((channel: GuestMessageChannel) => Ref<ViewInstance>) | undefined;
   /** The ways past too few credits, under the wait lines (sc-114844). */
   waysPast?:
     | {
@@ -526,7 +529,13 @@ export function CheckCard({
         {instead ?? `${t('eventMessages.goesOnPage')} ${toldWords(channels, t, currentLocale())}`}
       </Text>
       {onChannels != null && (
-        <ChannelTicks channels={ticked} onChange={onChannels} at="check" off={waiting} />
+        <ChannelTicks
+          channels={ticked}
+          onChange={onChannels}
+          at="check"
+          off={waiting}
+          tickRef={tickRef}
+        />
       )}
       {resend != null && <LeftOut inProgress={resend.inProgress} held={resend.held} />}
       {resend != null && resend.notConfirmed > 0 && (

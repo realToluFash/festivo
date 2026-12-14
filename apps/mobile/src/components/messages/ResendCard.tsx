@@ -1,7 +1,7 @@
 import { ApiError, type GuestMessageChannel } from '@soirely/api-client';
-import { type RefObject, useEffect, useState } from 'react';
+import { type RefObject, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { api } from '../../api.ts';
 import { WAITING, type Going } from '../../kit/guestMessages.ts';
@@ -53,6 +53,18 @@ export function ResendCard({
   }>({ channels, found: null });
   const [going, setGoing] = useState<Going | undefined>(undefined);
   const [all, setAll] = useState(false);
+  const ticks = useRef<Partial<Record<GuestMessageChannel, ViewInstance | null>>>({});
+  const pressed = useRef<GuestMessageChannel | null>(null);
+  const tickRef = (channel: GuestMessageChannel) => (node: ViewInstance | null) => {
+    ticks.current[channel] = node;
+  };
+  const tick = (next: GuestMessageChannel[]) => {
+    pressed.current =
+      next.find((one) => !channels.includes(one)) ??
+      channels.find((one) => !next.includes(one)) ??
+      null;
+    setChannels(next);
+  };
 
   useEffect(() => {
     let current = true;
@@ -83,6 +95,18 @@ export function ResendCard({
     return () => clearTimeout(later);
   }, [asked, headRef]);
 
+  // A tick that moves the check between None of the {n} and Send to {n} draws its chips again, so a screen reader is put back on the one pressed.
+  useEffect(() => {
+    const channel = pressed.current;
+    if (channel == null) return undefined;
+    const later = setTimeout(
+      () => moveScreenReaderFocus(ticks.current[channel] ?? null),
+      SETTLED_MS,
+    );
+
+    return () => clearTimeout(later);
+  }, [shown.kind]);
+
   if (shown.kind === 'counting') return <SendingLine words={t('eventMessages.counting')} />;
 
   if (shown.kind === 'failed')
@@ -108,7 +132,9 @@ export function ResendCard({
         <Text size={14} weight="medium" style={styles.secondary}>
           {t('eventMessages.who.addFirst')}
         </Text>
-        {shown.ticks && <ChannelTicks channels={channels} onChange={setChannels} at="check" />}
+        {shown.ticks && (
+          <ChannelTicks channels={channels} onChange={tick} at="check" tickRef={tickRef} />
+        )}
         {leftOut != null && <LeftOut inProgress={leftOut.inProgress} held={leftOut.held} />}
         {still > 0 && (
           <View style={styles.cant}>
@@ -158,8 +184,9 @@ export function ResendCard({
       ticked={channels}
       onChannels={(next) => {
         setGoing(undefined);
-        setChannels(next);
+        tick(next);
       }}
+      tickRef={tickRef}
       busy={counted.channels !== channels}
       going={going}
       headRef={headRef}

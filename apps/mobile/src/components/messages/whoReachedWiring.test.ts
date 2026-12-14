@@ -26,13 +26,15 @@ describe('Who it reached, wired as the demo has it (sc-3966)', () => {
     expect(pane).toContain('.guest(event.id, guestId)');
     expect(pane).toContain('const edit = fixedGuestOf(guest, fix, typed);');
     expect(pane).toContain('api.updateGuest(event.id, guestId, edit, tag)');
-    expect(pane).toMatch(/onChanged\(\);\s+if \(manages\) \{\s+setOffered\(\{ guestId, fix \}\);/);
+    expect(pane).toMatch(
+      /onChanged\(\);\s+if \(manages\) \{\s+setOffered\(\{ guestId, fix, address: typed\.trim\(\) \}\);/,
+    );
   });
 
   it('sends again on the fix’s channels, checked first, and nothing when the check finds nobody to send to, and Not now only drops the offer', () => {
     expect(pane).toContain('const channels = againChannelsOf(offered.fix, person.deliveries);');
     expect(pane).toMatch(
-      /\.resendCheck\(event\.id, message\.id, channels, person\.guestId\)\s+\.then\(\(check\) => \{\s+if \(check\.people === 0\) throw new Error\('nobody to send to'\);\s+return api\.resend\(event\.id, message\.id, channels, person\.guestId, check\.rates\);/,
+      /if \(check\.people === 0\) throw new Error\('nobody to send to'\);\s+return api\.resend\(event\.id, message\.id, channels, person\.guestId, check\.rates\);/,
     );
     expect(pane).toMatch(/onNotNow: \(person\) => \{\s+setOffered\(null\);/);
     expect(screen).toContain('testID={`messages.again.${person.guestId}`}');
@@ -42,6 +44,25 @@ describe('Who it reached, wired as the demo has it (sc-3966)', () => {
   it('says Not sent, never Sent, when sending again sent nothing', () => {
     expect(pane).toMatch(
       /refusedByStop\(error\)\s+\? refused\(person\.guestId\)\s+: alert\(person\.guestId, t\('eventMessages\.who\.textNotSent', \{ name: person\.name \}\)\)/,
+    );
+  });
+
+  it('puts a screen reader back on the tick pressed when the resend check redraws around it', () => {
+    expect(resend).toMatch(
+      /const channel = pressed\.current;\s+if \(channel == null\) return undefined;\s+const later = setTimeout\(\s*\(\) => moveScreenReaderFocus\(ticks\.current\[channel\] \?\? null\),/,
+    );
+    expect(resend).toMatch(/\}, \[shown\.kind\]\);/);
+    expect(resend.match(/tickRef=\{tickRef\}/g)).toHaveLength(2);
+  });
+
+  it('says why and offers Fix email address again when Soirely can’t email the fixed address', () => {
+    expect(pane).toMatch(
+      /const reason = suppressedOf\(check, person\.guestId\);\s+if \(check\.people === 0 && reason != null && channels\.includes\('email'\)\) \{\s+setOffered\(null\);\s+setRefix\(person\.guestId\);/,
+    );
+    expect(pane).toContain("t('eventMessages.who.textSuppressed', {");
+    expect(pane).toContain('focus(`${person.guestId}.fixEmail`);');
+    expect(screen).toContain(
+      'const rowActions = state.refix ? withFixEmail(person.actions) : person.actions;',
     );
   });
 
@@ -110,8 +131,8 @@ describe('Who it reached, wired as the demo has it (sc-3966)', () => {
   it('draws the check nobody can be told as resendShown has it, its ticks where the Send check has them, opening on the message’s channels or Email', () => {
     expect(resend).toContain('const shown = resendShown(t, found);');
     const none = resend.slice(resend.indexOf('testID="messages.resend.none"'));
-    expect(none).toContain(
-      '{shown.ticks && <ChannelTicks channels={channels} onChange={setChannels} at="check" />}',
+    expect(none).toMatch(
+      /\{shown\.ticks && \(\s+<ChannelTicks channels=\{channels\} onChange=\{tick\} at="check" tickRef=\{tickRef\} \/>/,
     );
     expect(none.indexOf('<ChannelTicks')).toBeGreaterThan(
       none.indexOf("t('eventMessages.who.addFirst')"),

@@ -1,6 +1,6 @@
 import { ApiError, type GuestMessageChannel, type ResendCheck } from '@soirely/api-client';
 import { untoldKeys } from '@soirely/domain';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../../../api.ts';
@@ -41,22 +41,28 @@ export function ResendCard({
   const [sending, setSending] = useState(false);
   const [refused, setRefused] = useState(false);
   const [listing, setListing] = useState(false);
+  const loaded = useRef(false);
 
   useEffect(() => {
     let current = true;
+    const shown = () => {
+      if (loaded.current) return;
+      loaded.current = true;
+      focus('check');
+    };
 
     api.resendCheck(event.id, messageId, channels).then(
       (found) => {
         if (!current) return;
         setCheck(found);
         setCheckedFor(channels);
-        focus('check');
+        shown();
       },
       (error: unknown) => {
         if (!current) return;
         setCheck(error instanceof ApiError && error.status === 409 ? 'none' : 'failed');
         setCheckedFor(channels);
-        focus('check');
+        shown();
       },
     );
 

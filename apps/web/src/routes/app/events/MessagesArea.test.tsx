@@ -6819,6 +6819,54 @@ describe('Who it reached, per person (sc-3966)', () => {
     );
   });
 
+  it('says why and offers Fix email address again when Soirely cannot email the fixed address', async () => {
+    const sent = await openWho({
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: withAddress() }),
+      'GET /api/events/ev_1/guests/g_olu': () => json({ guest: OLU }),
+      'PUT /api/events/ev_1/guests/g_olu': () => json({ guest: OLU }),
+      'POST /api/events/ev_1/messages/m_1/resend/check': () =>
+        json({
+          ...trySmsCheck({
+            people: 0,
+            toldByEmail: 0,
+            credits: null,
+            rates: 'sealed',
+            cantBeTold: [
+              {
+                guestId: 'g_olu',
+                name: 'Olu Bello',
+                reason: 'unsubscribed',
+                reasons: [{ channel: 'email', reason: 'unsubscribed' }],
+                smsOff: false,
+              },
+            ],
+          }),
+          leftOutInProgress: 0,
+        }),
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /^Bounced/ }));
+    const olu = screen.getByText('Olu Bello').closest('li') as HTMLElement;
+    fireEvent.click(within(olu).getByRole('button', { name: 'Fix email address' }));
+    fireEvent.change(within(olu).getByRole('textbox', { name: 'Email address' }), {
+      target: { value: 'olu@gmail.com' },
+    });
+    fireEvent.click(within(olu).getByRole('button', { name: 'Save' }));
+    fireEvent.click(await within(olu).findByRole('button', { name: 'Send to Olu Bello again' }));
+
+    expect(
+      await within(olu).findByText("Not sent. Soirely can't email olu@gmail.com. Unsubscribed."),
+    ).toBeTruthy();
+    expect(within(olu).queryByText(/Try again/)).toBeNull();
+    expect(within(olu).queryByRole('button', { name: 'Send to Olu Bello again' })).toBeNull();
+    const fix = within(olu).getByRole('button', { name: 'Fix email address' });
+    await waitFor(() => expect(document.activeElement).toBe(fix));
+    expect(sent.some((one) => one.line === 'POST /api/events/ev_1/messages/m_1/resend')).toBe(
+      false,
+    );
+  });
+
   it('refuses an address that does not parse, and adds a phone number', async () => {
     const sent = await openWho({
       'GET /api/events/ev_1/messages/m_1': () =>
@@ -6977,6 +7025,65 @@ describe('Who it reached, per person (sc-3966)', () => {
       expect(
         sent.find((one) => one.line === 'POST /api/events/ev_1/messages/m_1/resend')?.body,
       ).toMatchObject({ channels: ['email', 'sms'] }),
+    );
+  });
+
+  it('offers a member without billing.manage Ask an owner on a resend short of credits, and no Add credits', async () => {
+    signedInTo = membership({
+      id: 'org_1',
+      name: 'Ìrè Events',
+      permissions: ['messages.read', 'messages.manage', 'guests.read', 'guests.manage'],
+    });
+    await openWho({
+      'GET /api/events/ev_1/messages/m_1': () =>
+        json({ message: { ...sentWith({}), channels: ['email', 'sms'] } }),
+      'POST /api/events/ev_1/messages/m_1/resend/check': () =>
+        json(resendCheck({ textsHeld: 2, credits: { used: 0, after: 0 } })),
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Resend to the 2 not reached' }));
+    const check = await screen.findByRole('alertdialog');
+    await within(check).findByText('2 SMS messages will wait for credits.');
+
+    expect(within(check).getByRole('button', { name: 'Ask an owner' })).toBeTruthy();
+    expect(within(check).queryByRole('link', { name: 'Add credits' })).toBeNull();
+    expect(within(check).queryByRole('button', { name: /^Send (without|by email)/ })).toBeNull();
+  });
+
+  it('counts a resend short of credits again when SMS is unticked, sending nothing and keeping focus on the tick', async () => {
+    const sent = await openWho({
+      'GET /api/events/ev_1/messages/m_1': () =>
+        json({ message: { ...sentWith({}), channels: ['email', 'sms'] } }),
+      'POST /api/events/ev_1/messages/m_1/resend/check': (body) =>
+        json(
+          (body as { channels: string[] }).channels.includes('sms')
+            ? resendCheck({ textsHeld: 2, credits: { used: 0, after: 0 } })
+            : resendCheck(),
+        ),
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Resend to the 2 not reached' }));
+    const check = await screen.findByRole('alertdialog');
+    await within(check).findByText('2 SMS messages will wait for credits.');
+
+    const sms = within(check).getByRole('checkbox', { name: /SMS/ });
+    sms.focus();
+    fireEvent.click(sms);
+
+    await waitFor(() =>
+      expect(
+        within(check).getByRole('button', { name: 'Send to 2 people' }).getAttribute('aria-busy'),
+      ).toBe('false'),
+    );
+    expect(within(check).queryByText('2 SMS messages will wait for credits.')).toBeNull();
+    expect(within(check).queryByRole('link', { name: 'Add credits' })).toBeNull();
+    expect(document.activeElement).toBe(within(check).getByRole('checkbox', { name: /SMS/ }));
+    const checks = sent.filter(
+      (one) => one.line === 'POST /api/events/ev_1/messages/m_1/resend/check',
+    );
+    expect(checks.at(-1)?.body).toMatchObject({ channels: ['email'] });
+    expect(sent.some((one) => one.line === 'POST /api/events/ev_1/messages/m_1/resend')).toBe(
+      false,
     );
   });
 
