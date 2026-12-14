@@ -48,6 +48,7 @@ export interface SavedTemplates {
 export type SourceFallback =
   | 'not_over'
   | 'staff_time'
+  | 'from_menu'
   | 'no_quote'
   | 'shared_quote'
   | 'never_priced'
@@ -117,6 +118,7 @@ export interface Calibration {
 const FALLBACKS: readonly SourceFallback[] = [
   'not_over',
   'staff_time',
+  'from_menu',
   'no_quote',
   'shared_quote',
   'never_priced',

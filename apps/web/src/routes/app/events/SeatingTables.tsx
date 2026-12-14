@@ -68,7 +68,7 @@ import { ColleagueNote, ColleagueOutline, StackPills } from './SeatingPresence.t
 import { chairKey } from './seatingPills.ts';
 import { sayChosen, usePills, useRings } from './seatingRings.ts';
 import { placementOf } from './seatingItems.ts';
-import { hasProposed, proposedAt } from './autoSeat.ts';
+import { hasProposed, proposedAt, proposedChairWord } from './autoSeat.ts';
 import { nameWidth } from './seatingCaption.ts';
 import { type ChairState, chairStateOf, freeAt, initialsOf, takenAt } from './seatingGuests.ts';
 import { NoteTag, NotesButton, namedWithNotes, useBrokenAt, useNotes } from './SeatingNotes.tsx';
@@ -484,10 +484,7 @@ export function TableDrawing({
       );
       const seated = ringsOnChair(rings, chair.seat);
       const proposed = state === 'empty' ? proposedAt(plan, table.id, chair.seat) : null;
-      const said =
-        proposed == null
-          ? chairSaid(t, state, guest)
-          : t('autoSeat.chairProposed', { name: proposed.fullName ?? '' });
+      const said = proposed == null ? chairSaid(t, state, guest) : proposedChairWord(t, proposed);
 
       seated.forEach((ring, step) =>
         seatRings.push(

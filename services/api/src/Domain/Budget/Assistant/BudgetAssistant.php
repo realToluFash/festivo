@@ -39,6 +39,8 @@ final readonly class BudgetAssistant
 
     public const string STAFF_RATES = 'assistant.left_out.staff_rates';
 
+    public const string FROM_MENU = 'assistant.left_out.from_menu';
+
     public const string HISTORY = 'history';
 
     public const string GUESS = 'guess';
@@ -194,7 +196,11 @@ final readonly class BudgetAssistant
         $category = \is_array($line) && \is_string($line['category'] ?? null) ? CostCategory::tryFrom($line['category']) : null;
         $basis = \is_array($line) && \is_string($line['basis'] ?? null) ? CostBasis::tryFrom($line['basis']) : null;
 
-        if (null !== $basis && !$basis->isPriced()) {
+        if (CostBasis::FromMenu === $basis) {
+            return [[], self::FROM_MENU, ''];
+        }
+
+        if (CostBasis::PerStaffHour === $basis) {
             return [[], self::STAFF_RATES, ''];
         }
 

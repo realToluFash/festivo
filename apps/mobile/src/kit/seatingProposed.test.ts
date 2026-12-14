@@ -7,6 +7,7 @@ import {
   NO_PROPOSED,
   proposedAt,
   proposedAtPlace,
+  proposedChairSaid,
   proposedChairWord,
   proposedLine,
   proposedPlaceSaid,
@@ -16,6 +17,19 @@ import {
 
 const t = ((key: string, values?: Record<string, unknown>) =>
   `${key}:${String(values?.host ?? values?.name ?? '')}${values?.count == null ? '' : `:${String(values.count)}`}`) as unknown as TFunction;
+
+const say = ((key: string, values?: Record<string, unknown>) => {
+  const count = Number(values?.count);
+  if (key === 'seatAssist.proposedChair') return `Proposed: ${String(values?.name)}`;
+  if (key === 'seatAssist.plusUnnamed') return `${String(values?.names)} + ${count}`;
+  if (key === 'seatAssist.guestsOf')
+    return `${count} guest${count === 1 ? '' : 's'} of ${String(values?.name)}`;
+  if (key === 'seatAssist.proposedLineHeld')
+    return count === 1
+      ? 'Proposed: held for a companion'
+      : `Proposed: held for ${count} companions`;
+  return key;
+}) as unknown as TFunction;
 
 function guest(id: string, name: string | null, over: Partial<SeatingGuest> = {}): SeatingGuest {
   return {
@@ -134,13 +148,48 @@ describe('the assistant’s proposed chairs in Seating (sc-147449)', () => {
     expect(proposedSeatsAt(seats, 't4')).toEqual([]);
   });
 
-  it('writes a table’s proposed chairs as one line under its name, and none without', () => {
-    const seats = proposedSeatsOf(t, card(), plan());
-
-    expect(proposedLine(t, 'en', seats, 't8')).toBe(
-      'seatAssist.proposedChair:Amaka, guestList.guestOf:Amaka Eze',
+  it('writes a table’s proposed chairs as one line, each count right after its guest, and none without', () => {
+    const lucia = guest('lucia', 'Lucía Pérez');
+    const withLucia = { ...plan(), guests: [...GUESTS, lucia] } as SeatingPlan;
+    const proposed = withSeatRows(card(), (row) =>
+      row.tableId === 't8' ? { ...row, seats: [...row.seats, { guestId: 'lucia', seat: 7 }] } : row,
     );
-    expect(proposedLine(t, 'en', seats, 't1')).toBeNull();
+    const seats = proposedSeatsOf(say, proposed, withLucia);
+
+    expect(proposedLine(say, 'en', seats, 't8')).toBe('Proposed: Amaka + 1, Lucía');
+    expect(proposedLine(say, 'en', seats, 't4')).toBe('Proposed: Inês');
+    expect(proposedLine(say, 'en', seats, 't1')).toBeNull();
+  });
+
+  it('counts companions as their guest’s, by full name, with that guest not at the table', () => {
+    const chief = { leadId: 'chief', household: 'Chief Okonkwo-Williams' };
+    const household = {
+      ...plan(),
+      guests: [
+        ...GUESTS,
+        guest('ifeoma', 'Ifeoma Okonkwo', chief),
+        guest('place1', null, chief),
+        guest('place2', null, chief),
+      ],
+    } as SeatingPlan;
+    const at4 = (ids: string[]) =>
+      proposedSeatsOf(
+        say,
+        withSeatRows(card(), (row) =>
+          row.tableId === 't4'
+            ? { ...row, seats: ids.map((guestId, seat) => ({ guestId, seat: seat + 1 })) }
+            : row,
+        ),
+        household,
+      );
+
+    expect(proposedLine(say, 'en', at4(['ifeoma', 'place1', 'ines']), 't4')).toBe(
+      'Proposed: Ifeoma, 1 guest of Chief Okonkwo-Williams, Inês',
+    );
+    expect(proposedLine(say, 'en', at4(['place1']), 't4')).toBe('Proposed: held for a companion');
+    expect(proposedLine(say, 'en', at4(['place1', 'place2']), 't4')).toBe(
+      'Proposed: held for 2 companions',
+    );
   });
 
   it('names a proposed chair and counts a table’s proposed chairs in what is heard', () => {
@@ -149,6 +198,9 @@ describe('the assistant’s proposed chairs in Seating (sc-147449)', () => {
     expect(proposedChairWord(t, seats, 't4', 1, 'empty')).toBe('seatAssist.proposedChair:Inês');
     expect(proposedChairWord(t, seats, 't4', 1, 'taken')).toBeNull();
     expect(proposedChairWord(t, seats, 't4', 2, 'empty')).toBeNull();
+    expect(proposedChairWord(t, seats, 't8', 6, 'empty')).toBe('seatAssist.proposedChairHeld:');
+    expect(proposedChairSaid(t, seats, 't4', 1, 'Table 4')).toBe('seatAssist.chairProposed:Inês');
+    expect(proposedChairSaid(t, seats, 't8', 6, 'Table 8')).toBe('seatAssist.chairProposedHeld:');
     expect(proposedPlaceSaid(t, seats, 't8', 'Table 8')).toBe(
       'seatAssist.tableProposedCount:Table 8:2',
     );

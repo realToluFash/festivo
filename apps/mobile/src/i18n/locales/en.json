@@ -5858,7 +5858,8 @@
       "no_seating_plan": "No seating plan yet",
       "no_tables": "No tables in the seating plan yet",
       "no_staff_hours": "No staff hours scheduled yet",
-      "none": "Nothing to count yet"
+      "none": "Nothing to count yet",
+      "no_menu": "No menu yet"
     },
     "quantityLine": "{{rate}} × {{quantity}} · {{source}}",
     "staffLine_one": "{{hours}} staff hour · from Staff rates",
@@ -5969,6 +5970,7 @@
       "asksPassphrase": "{{line}} Asks for a passphrase.",
       "notCreated": "The link was not created, so nothing has been sent. Try again.",
       "needsConnection": "Sending a link needs a connection.",
+      "whenCurrent": "Sending a link comes back once the figures are up to date.",
       "message": "Your share of {{event}}, kept up to date."
     },
     "reminder": {
@@ -5984,7 +5986,9 @@
       "sublineAcross_one": "From the reminder sent {{day}} · {{count, number}} payment across {{events, number}} events",
       "sublineAcross_other": "From the reminder sent {{day}} · {{count, number}} payments across {{events, number}} events"
     },
-    "nobodyYes": "Nobody has said yes"
+    "nobodyYes": "Nobody has said yes",
+    "menuLine_one": "From the menu · {{shown}} coming",
+    "menuLine_other": "From the menu · {{shown}} coming"
   },
   "sso": {
     "title": "Single sign-on",
@@ -7108,13 +7112,19 @@
     "tableProposed": "{{name}}, seats proposed by the assistant",
     "plusUnnamed_one": "{{names}} + {{count, number}}",
     "plusUnnamed_other": "{{names}} + {{count, number}}",
+    "guestsOf_one": "{{count, number}} guest of {{name}}",
+    "guestsOf_other": "{{count, number}} guests of {{name}}",
+    "proposedLineHeld_one": "Proposed: held for a companion",
+    "proposedLineHeld_other": "Proposed: held for {{count, number}} companions",
     "bar_one": "Assistant has a plan for {{count, number}} person",
     "bar_other": "Assistant has a plan for {{count, number}} people",
     "barLine": "Dashed seats are proposed, not seated.",
     "review": "Review",
     "withProposal": "Assistant · proposal",
     "proposedChair": "Proposed: {{name}}",
+    "proposedChairHeld": "Proposed: held for a companion",
     "chairProposed": "{{table}}, Seat {{seat, number}}, Proposed: {{name}}",
+    "chairProposedHeld": "{{table}}, Seat {{seat, number}}, Proposed: held for a companion",
     "tableProposedCount_one": "{{name}}, {{count, number}} proposed",
     "tableProposedCount_other": "{{name}}, {{count, number}} proposed"
   }

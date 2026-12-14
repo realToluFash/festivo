@@ -84,6 +84,7 @@ export const W = {
   sendAgain: 'Send again',
   sending: 'Sending…',
   sendNeedsConnection: 'Sending a link needs a connection.',
+  sendWhenCurrent: 'Sending a link comes back once the figures are up to date.',
   notCreated: 'The link was not created, so nothing has been sent. Try again.',
   shareSheet: 'Send hands the link to your phone’s share sheet, with its message.',
   wrongCurrency: 'Enter the amount in British Pound, the currency this event uses.',

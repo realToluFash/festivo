@@ -1,6 +1,13 @@
 import { CREDITS_WORDS, type LedgerEntry, orgDay } from './credits.ts';
 import type { DemoLink } from './settings.ts';
-import { CHANNEL_NAMES, type HeldChannel, creditsWord, day, whole } from './supportBilling.ts';
+import {
+  CHANNEL_NAMES,
+  type HeldChannel,
+  creditsWord,
+  day,
+  whole,
+  wholeIn,
+} from './supportBilling.ts';
 
 export const SUPPORT_CREDITS_STATES = [
   'grant',
@@ -157,9 +164,8 @@ export function checkCredits(form: CreditForm, left: number | null): CreditError
   const errors: CreditErrors = {};
   const amount = form.amount.trim();
   if (amount === '') errors.amount = 'Enter the amount.';
-  else if (!/^\d+$/u.test(amount) || Number(amount) < 1)
-    errors.amount = 'Enter a whole number from 1.';
-  else if (left != null && Number(amount) > left)
+  else if ((wholeIn(amount) ?? 0) < 1) errors.amount = 'Enter a whole number from 1.';
+  else if (left != null && (wholeIn(amount) ?? 0) > left)
     errors.amount = `Enter ${whole(left)} or less: that is what is left on this line.`;
   if (form.reason.trim() === '') errors.reason = 'Enter the reason.';
 

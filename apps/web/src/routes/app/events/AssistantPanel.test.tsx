@@ -66,6 +66,51 @@ function frame(name: string, data: unknown): string {
   return `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`;
 }
 
+/** How far the panel's body scrolls in these tests: 2000 px of conversation in a 600 px pane. */
+const FOOT = 1400;
+
+function body(): HTMLElement {
+  return document.querySelector('.ap-body') as HTMLElement;
+}
+
+const settled = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+
+/** jsdom lays nothing out: the panel's body is given a height and a scroll position it keeps. */
+function scrolling(): () => void {
+  const at = new WeakMap<Element, number>();
+  const sized = (element: Element) => element.classList.contains('ap-body');
+  const was = ['scrollTop', 'scrollHeight', 'clientHeight'].map(
+    (name) => [name, Object.getOwnPropertyDescriptor(Element.prototype, name)] as const,
+  );
+
+  Object.defineProperty(Element.prototype, 'scrollHeight', {
+    configurable: true,
+    get(this: Element) {
+      return sized(this) ? 2000 : 0;
+    },
+  });
+  Object.defineProperty(Element.prototype, 'clientHeight', {
+    configurable: true,
+    get(this: Element) {
+      return sized(this) ? 600 : 0;
+    },
+  });
+  Object.defineProperty(Element.prototype, 'scrollTop', {
+    configurable: true,
+    get(this: Element) {
+      return at.get(this) ?? 0;
+    },
+    set(this: Element, to: number) {
+      at.set(this, sized(this) ? Math.min(Math.max(0, to), FOOT) : 0);
+    },
+  });
+
+  return () => {
+    for (const [name, descriptor] of was)
+      if (descriptor != null) Object.defineProperty(Element.prototype, name, descriptor);
+  };
+}
+
 /** A stream the test writes to as it goes, as AssistantController sends one (sc-3988). */
 function streaming() {
   const encoder = new TextEncoder();
@@ -422,9 +467,98 @@ describe('the assistant panel beside an event area (sc-3982)', () => {
     fireEvent.click(startAgain as HTMLElement);
     expect(document.activeElement).toBe(input());
   });
+
+  it('opens a kept conversation on its latest turn, and again after it is closed', () => {
+    const restore = scrolling();
+    try {
+      answering({});
+      const turns = Array.from({ length: 9 }, (_, at) => ({
+        question: `Question ${at + 1}`,
+        answer: 'a',
+        lookedAt: [],
+        names: {},
+      }));
+      localStorage.setItem('soirely:assistant:u1:e1', JSON.stringify({ sessionId: 's1', turns }));
+      open();
+      fireEvent.click(button());
+      expect(body().scrollTop).toBe(FOOT);
+
+      fireEvent.keyDown(input(), { key: 'Escape' });
+      fireEvent.click(button());
+      expect(body().scrollTop).toBe(FOOT);
+    } finally {
+      restore();
+    }
+  });
+
+  it.each([
+    ['scrolled up', 200, 200],
+    ['at the foot', FOOT, FOOT],
+  ])('leaves a reader %s where they are when a question is refused', async (_, at, stays) => {
+    const restore = scrolling();
+    try {
+      let refuse: (reply: Response) => void = () => {};
+      const held = new Promise<Response>((resolve) => {
+        refuse = resolve;
+      });
+      answering({ [CHAT]: () => held as unknown as Response });
+      const turns = Array.from({ length: 9 }, (_, n) => ({
+        question: `Question ${n + 1}`,
+        answer: 'a',
+        lookedAt: [],
+        names: {},
+      }));
+      localStorage.setItem('soirely:assistant:u1:e1', JSON.stringify({ sessionId: 's1', turns }));
+      open();
+      fireEvent.click(button());
+      send('Who still needs a seat?');
+      await settled();
+
+      body().scrollTop = at;
+      fireEvent.scroll(body());
+      refuse(problem('assistant_busy', 503));
+      await waitFor(() => expect(body().textContent).not.toContain('Who still needs a seat?'));
+      await settled();
+
+      expect(body().scrollTop).toBe(stays);
+    } finally {
+      restore();
+    }
+  });
 });
 
 describe('answers that appear as they are written (sc-3988)', () => {
+  it('leaves a person who scrolled up where they are while the answer streams, and moves them for a new question', async () => {
+    const restore = scrolling();
+    try {
+      const streams = [streaming(), streaming()];
+      const replies = streams.map((one) => one.response);
+      answering({ [CHAT]: () => replies.shift() as Response });
+      open();
+      fireEvent.click(button());
+      send('Who still needs a seat?');
+      streams[0]?.write('text', { text: 'Three tables ', references: {} });
+      await screen.findByText(/Three tables/);
+      await settled();
+      expect(body().scrollTop).toBe(FOOT);
+
+      body().scrollTop = 200;
+      fireEvent.scroll(body());
+      streams[0]?.write('text', { text: 'have room.', references: {} });
+      await screen.findByText(/have room/);
+      streams[0]?.end();
+      await waitFor(() => expect(ask()).toBeTruthy());
+      await settled();
+      expect(body().scrollTop).toBe(200);
+
+      send('Is it on?');
+      await settled();
+      expect(body().scrollTop).toBe(FOOT);
+    } finally {
+      restore();
+    }
+  });
+
   it('asks for a stream, writes the answer as it arrives with Stop in Ask’s place, and announces it once, on done', async () => {
     const stream = streaming();
     const sent = answering({ [CHAT]: () => stream.response });

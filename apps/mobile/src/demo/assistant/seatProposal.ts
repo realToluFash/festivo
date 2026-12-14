@@ -53,6 +53,8 @@ export const SP = {
   withProposal: 'Assistant · proposal',
   proposed: 'Proposed',
   proposedChair: (name: string) => `Proposed: ${name}`,
+  proposedHeld: 'Proposed: held for a companion',
+  proposedHeldMany: (n: number) => `Proposed: held for ${n} companions`,
   tableProposed: (k: number) => `, ${k} proposed`,
   undo: 'Undo',
   offline: 'Seating changes need a connection.',
@@ -61,6 +63,8 @@ export const SP = {
   lookedWithout: (n: number) => (n === 1 ? '1 guest without a seat' : `${n} guests without a seat`),
   lookedOver: (sent: number, total: number) => `${sent} of ${total} guests without a seat`,
   plusUnnamed: (names: string, n: number) => `${names} + ${n}`,
+  guestsOf: (n: number, name: string) =>
+    n === 1 ? `1 guest of ${name}` : `${n} guests of ${name}`,
   demoTitle: 'Demo only: what happens meanwhile',
   demoColleague: 'A colleague seats Inês Duarte and Rui at Table 7',
   demoTable8: 'A colleague seats Marta Silva at Table 8',
@@ -251,6 +255,7 @@ export interface Card {
   leftOut: Answer['leftOut'];
   over: { sent: number; total: number } | null;
   sent: number;
+  planned: number;
   stamps: Readonly<Record<string, string>>;
   parties: Readonly<Record<string, Party>>;
   said: string | null;
@@ -301,6 +306,7 @@ export function proposalFor(plan: Plan, asked: Chip, over: Card['over'] = null):
     phase: 'card',
     asked,
     rows: rows.map((row) => ({ ...row, people: row.marks.length })),
+    planned: rows.reduce((sum, row) => sum + row.marks.length, 0),
     notPlaced: answer.notPlaced,
     leftOut: answer.leftOut,
     over,
@@ -326,13 +332,23 @@ export function proposalFor(plan: Plan, asked: Chip, over: Card['over'] = null):
 
 const open = (row: Row): boolean => row.at === 'pending' || row.at === 'stale';
 
-/** A row's chairs that still stand: a guest seated by hand or no longer waiting has left it, and so has a chair someone took (sc-3993, A guest who leaves the proposal). */
+/** The party a tray party was split from: seating part of a party by hand leaves the rest waiting as `<id>-rest-<n>`. */
+const rootOf = (id: string): string => id.replace(/(?:-rest-\d+)+$/u, '');
+
+/** A row's chairs that still stand, each under the tray party that now holds its guest: a guest seated by hand or no longer waiting has left it, their companions stay (sc-3993, A guest seated by hand after the proposal), and a chair someone took has gone. */
 export function liveMarks(plan: Plan, row: Row): Mark[] {
   if (!open(row)) return [];
-  const waiting = new Set(plan.tray.filter(coming).map((party) => party.id));
-  return row.marks.filter((mark) => {
+  const waiting = new Map<string, string[]>();
+  for (const party of plan.tray.filter(coming))
+    for (const who of membersOf(party)) {
+      const key = `${rootOf(party.id)}|${who}`;
+      waiting.set(key, [...(waiting.get(key) ?? []), party.id]);
+    }
+  return row.marks.flatMap((mark) => {
     const chair = plan.items.find((item) => item.id === mark.table)?.chairs[mark.chair];
-    return waiting.has(mark.party) && chair?.state === 'empty';
+    if (chair?.state !== 'empty') return [];
+    const party = waiting.get(`${rootOf(mark.party)}|${mark.who}`)?.shift();
+    return party == null ? [] : [{ ...mark, party }];
   });
 }
 
@@ -352,30 +368,46 @@ export function hasPending(plan: Plan, card: Card | null): boolean {
   return pendingRows(card).some((row) => liveMarks(plan, row).length > 0);
 }
 
-export function planned(plan: Plan, card: Card): number {
-  return card.rows.reduce(
-    (sum, row) => sum + (open(row) ? liveMarks(plan, row).length : row.people),
-    0,
-  );
-}
-
 export function acceptable(plan: Plan, card: Card): number {
   return card.rows
     .filter((row) => row.at === 'pending')
     .reduce((sum, row) => sum + liveMarks(plan, row).length, 0);
 }
 
-export function planLine(plan: Plan, card: Card): string {
-  return SP.planFor(planned(plan, card), card.sent);
+export function planLine(card: Card): string {
+  return SP.planFor(card.planned, card.sent);
+}
+
+const GUEST_OF = 'Guest of ';
+
+export const isUnnamed = (who: string): boolean => who.startsWith(GUEST_OF);
+
+/** Who a row's marks or a table's proposed chairs name, in order: a companion with no name of their own is counted after the guest they came with ("Amaka + 2"), or, with that guest not among them, by the guest's full name, as the tray says it ("2 guests of Amaka Eze"); sc-3993, as the web's card does. */
+export function whoParts(whos: readonly string[]): string[] {
+  const guests = new Set(whos.filter((who) => !isUnnamed(who)));
+  const theirs = new Map<string, number>();
+  for (const who of whos.filter(isUnnamed)) {
+    const guest = who.slice(GUEST_OF.length);
+    theirs.set(guest, (theirs.get(guest) ?? 0) + 1);
+  }
+  const counted = new Set<string>();
+
+  return whos.flatMap((who) => {
+    if (!isUnnamed(who)) {
+      const n = theirs.get(who) ?? 0;
+      return [n === 0 ? firstName(who) : SP.plusUnnamed(firstName(who), n)];
+    }
+    const guest = who.slice(GUEST_OF.length);
+    if (guests.has(guest) || counted.has(guest)) return [];
+    counted.add(guest);
+    return [SP.guestsOf(theirs.get(guest) ?? 0, guest)];
+  });
 }
 
 export function namesOf(marks: readonly Mark[]): string {
-  const named = marks
-    .filter((mark) => !mark.who.startsWith('Guest of '))
-    .map((m) => firstName(m.who));
-  const unnamed = marks.length - named.length;
-  const names = new Intl.ListFormat('en-GB', { type: 'conjunction' }).format(named);
-  return unnamed === 0 ? names : SP.plusUnnamed(names, unnamed);
+  return new Intl.ListFormat('en-GB', { type: 'conjunction' }).format(
+    whoParts(marks.map((mark) => mark.who)),
+  );
 }
 
 export function partyName(card: Card, id: string): string {
@@ -392,7 +424,10 @@ export interface Done {
 export function accept(plan: Plan, card: Card, table: string | null): Done | null {
   if (card.phase !== 'card') return null;
   const asked = card.rows.filter(
-    (row) => row.at === 'pending' && (table == null || row.table === table),
+    (row) =>
+      row.at === 'pending' &&
+      (table == null || row.table === table) &&
+      liveMarks(plan, row).length > 0,
   );
   if (asked.length === 0) return null;
   const changed = asked.filter((row) => {
@@ -406,7 +441,8 @@ export function accept(plan: Plan, card: Card, table: string | null): Done | nul
   const rows = card.rows.map((row) => {
     if (changed.includes(row)) return { ...row, at: 'stale' as const };
     if (!ok.includes(row)) return row;
-    return { ...row, at: 'accepted' as const, people: liveMarks(plan, row).length };
+    const marks = liveMarks(plan, row);
+    return { ...row, at: 'accepted' as const, marks, people: marks.length };
   });
   const words =
     ok.length === 0
@@ -457,8 +493,8 @@ export function undone(card: Card, tables: readonly string[]): Card {
   };
 }
 
-export function endedByAuto(card: Card | null): Card | null {
-  if (card?.phase !== 'card' || pendingRows(card).length === 0) return card;
+export function endedByAuto(plan: Plan, card: Card | null): Card | null {
+  if (card == null || !hasPending(plan, card)) return card;
   return { ...card, phase: 'ended' };
 }
 
@@ -473,8 +509,21 @@ export function lookedAt(plan: Plan, card: Card): string[] {
   ];
 }
 
+/** A proposed chair in words: the guest's first name, or, for a companion with no name of their own, held for them (sc-3993, as Auto-seat's List says it). */
+export function proposedWord(who: string): string {
+  return isUnnamed(who) ? SP.proposedHeld : SP.proposedChair(firstName(who));
+}
+
+/** A table's proposed chairs in one line, each companion counted as `whoParts` says; with only companions, held for them. */
+export function proposedLine(proposed: readonly string[]): string | null {
+  if (proposed.some((who) => !isUnnamed(who)))
+    return SP.proposedChair(whoParts(proposed).join(', '));
+  if (proposed.length === 0) return null;
+  return proposed.length === 1 ? SP.proposedHeld : SP.proposedHeldMany(proposed.length);
+}
+
 export function proposedName(seat: number, who: string, table: string | null): string {
-  const said = `Seat ${seat}, ${SP.proposedChair(firstName(who))}`;
+  const said = `Seat ${seat}, ${proposedWord(who)}`;
   return table == null ? said : `${table}, ${said}`;
 }
 

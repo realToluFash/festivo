@@ -6223,7 +6223,8 @@
       "no_seating_plan": "Ainda não há plano de mesas",
       "no_tables": "Ainda não há mesas no plano",
       "no_staff_hours": "Ainda não há horas da equipa marcadas",
-      "none": "Ainda não há nada para contar"
+      "none": "Ainda não há nada para contar",
+      "no_menu": "Ainda sem menu"
     },
     "quantityLine": "{{rate}} × {{quantity}} · {{source}}",
     "staffLine_one": "{{hours}} hora da equipa · de «Tarifas da equipa»",
@@ -6343,6 +6344,7 @@
       "asksPassphrase": "{{line}} Pede uma frase-passe.",
       "notCreated": "A ligação não foi criada, por isso nada foi enviado. Tente novamente.",
       "needsConnection": "Para enviar uma ligação é preciso Internet.",
+      "whenCurrent": "Pode voltar a enviar uma ligação quando os valores estiverem atualizados.",
       "message": "A sua parte em {{event}}, sempre atualizada."
     },
     "reminder": {
@@ -6360,7 +6362,10 @@
       "sublineAcross_other": "Do lembrete de {{day}} · {{count, number}} pagamentos em {{events, number}} eventos",
       "sublineAcross_many": "Do lembrete de {{day}} · {{count, number}} de pagamentos em {{events, number}} eventos"
     },
-    "nobodyYes": "Ninguém disse que sim"
+    "nobodyYes": "Ninguém disse que sim",
+    "menuLine_one": "Do menu · {{shown}} vem",
+    "menuLine_other": "Do menu · {{shown}} vêm",
+    "menuLine_many": "Do menu · {{shown}} vêm"
   },
   "sso": {
     "title": "Início de sessão único",
@@ -7195,7 +7200,7 @@
       "sentBack": "Nenhum serviço avançou.",
       "kitchen": "Nenhum elemento esteve em preparação.",
       "ranOut": "Nada se esgotou.",
-      "flags": "Nenhum convidado teve alerta.",
+      "flags": "Nenhum convidado com alerta tinha um pedido por servir.",
       "sections": "Este evento não teve mesas.",
       "nobodyOnSection": "Ninguém trabalhou nesta zona.",
       "requests": "Não foi feito nenhum pedido.",
@@ -7564,6 +7569,12 @@
     "plusUnnamed_one": "{{names}} + {{count, number}}",
     "plusUnnamed_other": "{{names}} + {{count, number}}",
     "plusUnnamed_many": "{{names}} + {{count, number}}",
+    "guestsOf_one": "{{count, number}} guest of {{name}}",
+    "guestsOf_other": "{{count, number}} guests of {{name}}",
+    "guestsOf_many": "{{count, number}} guests of {{name}}",
+    "proposedLineHeld_one": "Proposed: held for a companion",
+    "proposedLineHeld_other": "Proposed: held for {{count, number}} companions",
+    "proposedLineHeld_many": "Proposed: held for {{count, number}} companions",
     "bar_one": "O assistente tem um plano para {{count, number}} pessoa",
     "bar_many": "O assistente tem um plano para {{count, number}} de pessoas",
     "bar_other": "O assistente tem um plano para {{count, number}} pessoas",
@@ -7571,7 +7582,9 @@
     "review": "Rever",
     "withProposal": "Assistente · proposta",
     "proposedChair": "Proposto: {{name}}",
+    "proposedChairHeld": "Proposed: held for a companion",
     "chairProposed": "{{table}}, lugar {{seat, number}}, proposto: {{name}}",
+    "chairProposedHeld": "{{table}}, Seat {{seat, number}}, Proposed: held for a companion",
     "tableProposedCount_one": "{{name}}, {{count, number}} proposto",
     "tableProposedCount_many": "{{name}}, {{count, number}} propostos",
     "tableProposedCount_other": "{{name}}, {{count, number}} propostos"

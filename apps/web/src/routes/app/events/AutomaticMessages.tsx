@@ -72,6 +72,8 @@ export function AutomaticRow({
   );
 }
 
+const BONE_ROWS = ['reminders', 'beforeYouCome'] as const;
+
 /** The card while it loads; while the event itself loads, the frame says so instead, and the card says nothing (sc-130910). */
 export function CardBones({ status }: { status: string | null }) {
   const { t } = useTranslation();
@@ -90,11 +92,13 @@ export function CardBones({ status }: { status: string | null }) {
           </p>
         )}
         <ul className="am-rows" aria-hidden="true">
-          <li className="am-row am-bones">
-            <span className="am-bone am-bone-title" />
-            <span className="am-bone am-bone-line" />
-            <span className="am-bone am-bone-inset" />
-          </li>
+          {BONE_ROWS.map((key) => (
+            <li key={key} className="am-row am-bones">
+              <span className="am-bone am-bone-title" />
+              <span className="am-bone am-bone-line" />
+              <span className="am-bone am-bone-inset" />
+            </li>
+          ))}
         </ul>
       </section>
     </div>

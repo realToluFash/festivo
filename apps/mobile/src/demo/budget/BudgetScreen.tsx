@@ -30,6 +30,8 @@ import type { AreaKey } from '../events/EventsSample.ts';
 import {
   type BudgetState,
   LIVE_CHANGE,
+  backOf,
+  canSend,
   days,
   dueItemOf,
   money,
@@ -246,15 +248,16 @@ function BudgetArea({
       />
     );
 
-  const phoneBack =
-    view.page === 'payers'
-      ? { label: W.budget, onPress: toBudget }
-      : view.page === 'payer'
-        ? { label: W.whoIsPaying, onPress: toPayers }
-        : undefined;
+  const to = backOf(view, phone);
+  const back =
+    to === 'payers'
+      ? { label: W.whoIsPaying, onPress: toPayers }
+      : to === 'home'
+        ? { label: W.budget, onPress: toBudget }
+        : null;
   const foot = Math.max(insets.bottom - tokens.spaceXxs, tokens.spaceLg);
   const pinned =
-    phone && view.page === 'payer' && m.link !== 'offline' ? (
+    phone && view.page === 'payer' && canSend(m) ? (
       <View style={[styles.pinned, { bottom: foot + PHONE_TAB_BAR + tokens.spaceMd }]}>
         <SendAction m={m} keyOf={view.key} onSend={onSend} />
       </View>
@@ -270,7 +273,7 @@ function BudgetArea({
       more={more}
       onMore={onMore}
       scrollRef={scroll}
-      phoneBack={phoneBack}
+      back={back}
       toast={toast == null ? null : { words: toast, onClose: () => setToast(null) }}
       overlay={
         <>

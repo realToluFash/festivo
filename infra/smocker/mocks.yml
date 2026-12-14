@@ -546,6 +546,19 @@
     body: >
       {"data": [], "meta": {"request_id": "development", "pagination": {"per_page": 200, "next": null, "has_more": false, "estimated_total": 0}}}
 
+# Listing a payment's refunds: the refunds run reads the adjustments Paddle holds on a payment whose refund's
+# answer was lost (sc-166197). None by default, so the run on every stack has an answer and the refund ends as
+# Refund not made; QA serves its own to test a refund Paddle made.
+- request:
+    method: GET
+    path: /paddle/adjustments
+  response:
+    status: 200
+    headers:
+      Content-Type: [application/json]
+    body: >
+      {"data": [], "meta": {"request_id": "development", "pagination": {"per_page": 50, "next": null, "has_more": false, "estimated_total": 0}}}
+
 # Reading a transaction by id: the contracts run (`app:invoices:list-contract-invoices`) reads each contract invoice
 # again from Paddle (sc-123317). Smocker keeps no state, so this cannot give back what was issued. `updated_at` is
 # older than any invoice a stack issues, so `PaddleInvoices::record()` leaves an invoice already listed as it is

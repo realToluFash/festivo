@@ -60,6 +60,8 @@ export interface SeatOut {
 export interface SeatCard {
   interactionId: string;
   callId: string;
+  /** The guests in the rows as the server returned them: the card's first line keeps it through every change (Decided, 14 Dec). A card saved before it has none. */
+  planned?: number;
   sent: number;
   over: boolean;
   rows: readonly SeatRow[];
@@ -70,6 +72,13 @@ export interface SeatCard {
   recorded: ProposalOutcome | null;
   /** Each proposed guest's name as `data.references` gave it, for a guest the plan no longer lists. */
   names: Readonly<Record<string, string>>;
+  /** Whose party each proposed guest came in as the plan had it, for a guest the plan no longer lists; a card saved before it has none. */
+  parties?: Readonly<Record<string, SeatParty>>;
+}
+
+export interface SeatParty {
+  leadId: string | null;
+  household?: string | null;
 }
 
 const fromAssistant = new WeakSet<SeatProposal>();
@@ -221,6 +230,7 @@ export function seatCardOf(
   return {
     interactionId: answer.interactionId,
     callId: call.callId,
+    planned: placed.size,
     sent: Math.min(without, SEATS_SENT_MAX),
     over: without > SEATS_SENT_MAX,
     rows,
@@ -230,6 +240,11 @@ export function seatCardOf(
     ended: false,
     recorded: null,
     names: Object.fromEntries(Object.values(refs).map((one) => [one.guestId, one.name])),
+    parties: Object.fromEntries(
+      (plan?.guests ?? [])
+        .filter((guest) => placed.has(guest.id))
+        .map((guest) => [guest.id, { leadId: guest.leadId, household: guest.household ?? null }]),
+    ),
   };
 }
 
@@ -237,10 +252,25 @@ function open(row: SeatRow): boolean {
   return row.at === 'pending' || row.at === 'stale';
 }
 
-/** A pending or refused row as the plan has it now: a guest seated since, removed or no longer coming has left it (AC, A guest who leaves the proposal). */
+/** Each guest on their own, as the server's Accept judges them: still listed, without a seat, and coming by their own guest's reply, or their own when that guest is not listed. */
+function waitingForSeat(plan: SeatingPlan): Set<string> {
+  const byId = new Map(plan.guests.map((guest) => [guest.id, guest]));
+
+  return new Set(
+    plan.guests
+      .filter(
+        (guest) =>
+          guest.seat == null &&
+          ((guest.leadId == null ? null : byId.get(guest.leadId)) ?? guest).reply === 'coming',
+      )
+      .map((guest) => guest.id),
+  );
+}
+
+/** A pending or refused row as the plan has it now: a guest seated since, removed or no longer coming has left it, and their companions stay (AC, A guest who leaves the proposal). */
 export function liveSeatRow(plan: SeatingPlan | null, row: SeatRow): SeatRow {
   if (!open(row) || plan == null) return row;
-  const waiting = new Set(unseatedComing(plan.guests).map((guest) => guest.id));
+  const waiting = waitingForSeat(plan);
   const seats = row.seats.filter((one) => waiting.has(one.guestId));
 
   return { ...row, seats, people: seats.length };
@@ -367,6 +397,75 @@ export function guestFirstName(name: string): string {
   return name.trim().split(/\s+/u)[0] ?? name;
 }
 
+/** One name in a proposed table's line: a guest with the unnamed companions they came with, or the unnamed companions of a guest who is not at the table, counted as that guest's by full name. */
+export type SeatNamePart =
+  { kind: 'guest'; name: string; unnamed: number } | { kind: 'theirs'; of: string; count: number };
+
+/** In the order given, each count after the guest it belongs to; companions of a guest not at the table follow the last of their party named there (Design, 14 Dec). */
+export function seatNameParts(
+  plan: SeatingPlan | null,
+  card: Pick<SeatCard, 'names' | 'parties'>,
+  guestIds: readonly string[],
+): SeatNamePart[] {
+  const listed = (id: string) => plan?.guests.find((each) => each.id === id) ?? null;
+  const guestOf = (id: string): SeatParty | null => listed(id) ?? card.parties?.[id] ?? null;
+  const nameOf = (id: string) => {
+    const guest = listed(id);
+
+    return ((guest == null ? card.names[id] : guest.fullName) ?? '').trim();
+  };
+  const here = new Set(guestIds.filter((id) => nameOf(id) !== ''));
+  const parts: { part: SeatNamePart; party: string | null }[] = [];
+  const guests = new Map<string, { kind: 'guest'; name: string; unnamed: number }>();
+  const theirs = new Map<string, { kind: 'theirs'; of: string; count: number }>();
+
+  for (const id of guestIds) {
+    const guest = guestOf(id);
+    const name = nameOf(id);
+    if (name !== '') {
+      const part = { kind: 'guest' as const, name: guestFirstName(name), unnamed: 0 };
+      guests.set(id, part);
+      parts.push({ part, party: guest?.leadId ?? null });
+      continue;
+    }
+    const leadId = guest?.leadId ?? null;
+    if (leadId != null && here.has(leadId)) continue;
+    const of = (leadId == null ? '' : nameOf(leadId)) || (guest?.household ?? '');
+    const party = leadId ?? (of === '' ? '' : id);
+    const known = theirs.get(party);
+    if (known != null) known.count += 1;
+    else {
+      const part = { kind: 'theirs' as const, of, count: 1 };
+      theirs.set(party, part);
+      parts.push({ part, party: null });
+    }
+  }
+  for (const id of guestIds) {
+    const leadId = guestOf(id)?.leadId ?? null;
+    const lead = leadId == null ? undefined : guests.get(leadId);
+    if (nameOf(id) === '' && lead != null) lead.unnamed += 1;
+  }
+  for (const [party, part] of theirs) {
+    const last = parts.map((one) => one.party).lastIndexOf(party);
+    if (last === -1) continue;
+    const from = parts.findIndex((one) => one.part === part);
+    if (from > last) continue;
+    parts.splice(last, 0, ...parts.splice(from, 1));
+  }
+
+  return parts.map((one) => one.part);
+}
+
+export function seatNamePartWords(t: Translate, part: SeatNamePart): string {
+  if (part.kind === 'theirs')
+    return part.of === ''
+      ? t('seatAssist.guests', { count: part.count })
+      : t('seatAssist.guestsOf', { name: part.of, count: part.count });
+  return part.unnamed === 0
+    ? part.name
+    : t('seatAssist.plusUnnamed', { names: part.name, count: part.unnamed });
+}
+
 export function seatNamesAt(
   t: Translate,
   locale: string,
@@ -374,19 +473,15 @@ export function seatNamesAt(
   card: SeatCard,
   row: SeatRow,
 ): string {
-  const named: string[] = [];
-  let unnamed = 0;
+  const parts = seatNameParts(
+    plan,
+    card,
+    row.seats.map((one) => one.guestId),
+  );
 
-  for (const one of row.seats) {
-    const guest = plan?.guests.find((each) => each.id === one.guestId);
-    const name = guest == null ? (card.names[one.guestId] ?? null) : guest.fullName;
-    if (name == null || name.trim() === '') unnamed += 1;
-    else named.push(guestFirstName(name));
-  }
-  const names = listFormat(locale, { type: 'conjunction' }).format(named);
-
-  if (unnamed === 0) return names;
-  return t('seatAssist.plusUnnamed', { names, count: unnamed });
+  return listFormat(locale, { type: 'conjunction' }).format(
+    parts.map((part) => seatNamePartWords(t, part)),
+  );
 }
 
 export function seatOutNames(
@@ -418,7 +513,7 @@ export function seatChangedLine(t: Translate, locale: string, names: readonly st
 }
 
 export function seatPlanLine(t: Translate, card: SeatCard): string {
-  const planned = card.rows.reduce((sum, row) => sum + row.seats.length, 0);
+  const planned = card.planned ?? card.rows.reduce((sum, row) => sum + row.seats.length, 0);
 
   return t('seatAssist.planFor', { n: planned, count: card.sent });
 }

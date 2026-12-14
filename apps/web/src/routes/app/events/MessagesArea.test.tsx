@@ -5666,7 +5666,7 @@ describe('Messages while the event loads (sc-130910)', () => {
     await screen.findByText('Loading the event…');
     const heading = screen.getByRole('heading', { level: 2, name: 'Automatic messages' });
     expect(heading.closest('.mg-bell-row')?.contains(theBell())).toBe(true);
-    expect(document.querySelectorAll('.mg-pane .am-bones')).toHaveLength(1);
+    expect(document.querySelectorAll('.mg-pane .am-bones')).toHaveLength(2);
     expect(document.querySelectorAll('.mg-pane.is-loading')).toHaveLength(0);
     expect(screen.getAllByRole('status').filter((one) => one.textContent !== '')).toHaveLength(1);
   });

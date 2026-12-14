@@ -167,4 +167,9 @@ final class ScriptedPaymentProvider implements PaymentProviderInterface
     {
         throw new LogicException('Nothing here asks for a refund.');
     }
+
+    public function refundsOf(Invoice $invoice): array
+    {
+        throw new LogicException('Nothing here reads refunds.');
+    }
 }

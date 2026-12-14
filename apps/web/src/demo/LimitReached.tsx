@@ -6,12 +6,13 @@ import { Dialog, type Tell, TitleRow } from '../components/SettingsParts.tsx';
 import { EventsShell } from './EventParts.tsx';
 import {
   type Ask,
+  type FirstToEnd,
   type Limit,
   LW,
+  type Override,
   type Owners,
   type Refusal,
   type Role,
-  SAMPLE,
   type Way,
   endOf,
   limitState,
@@ -45,9 +46,23 @@ export function LimitReached() {
   );
 }
 
-function LimitPage({ limit, role, ask, tell }: { limit: Limit; role: Role; ask: Ask; tell: Tell }) {
+function LimitPage({
+  limit,
+  role,
+  ask,
+  override,
+  firstToEnd,
+  tell,
+}: {
+  limit: Limit;
+  role: Role;
+  ask: Ask;
+  override?: Override;
+  firstToEnd?: FirstToEnd;
+  tell: Tell;
+}) {
   const [open, setOpen] = useState(true);
-  const refusal = refusalOf(limit);
+  const refusal = refusalOf(limit, override, firstToEnd);
 
   return (
     <div className="desk-page">
@@ -108,6 +123,7 @@ export function LimitRefusal({
     <Dialog title={refusal.title} verb={null} cancel={false} onDismiss={onBack} onConfirm={onBack}>
       <div className="lr lr-hard-limit">
         {refusal.line != null && <p className="desk-line is-ink">{refusal.line}</p>}
+        {refusal.raised != null && <p className="desk-line is-ink">{refusal.raised}</p>}
         {refusal.figure != null && <p className="lr-figure">{refusal.figure}</p>}
         <p className="lr-safe">
           <Glyph name="shield" size={16} weight={2.2} />
@@ -117,7 +133,7 @@ export function LimitRefusal({
           <ul className="lr-ways">
             {refusal.ways.map((way) => (
               <li key={way}>
-                <WayPast way={way} tell={tell} />
+                <WayPast way={way} firstToEnd={refusal.firstToEnd} tell={tell} />
               </li>
             ))}
           </ul>
@@ -155,14 +171,23 @@ export function LimitRefusal({
   );
 }
 
-function WayPast({ way, tell }: { way: Way; tell: Tell }) {
+function WayPast({
+  way,
+  firstToEnd,
+  tell,
+}: {
+  way: Way;
+  firstToEnd: FirstToEnd | null;
+  tell: Tell;
+}) {
   switch (way) {
     case 'goLive': {
-      const { date, time } = endOf(SAMPLE.firstToEnd.endsAt, SAMPLE.firstToEnd.timeZone);
+      if (firstToEnd == null) return null;
+      const { date, time } = endOf(firstToEnd.endsAt, firstToEnd.timeZone);
       return (
         <p className="lr-inset">
           <Glyph name="clock" size={16} weight={2.2} />
-          {LW.goLive(SAMPLE.firstToEnd.name, date, time)}
+          {LW.goLive(firstToEnd.name, date, time)}
         </p>
       );
     }

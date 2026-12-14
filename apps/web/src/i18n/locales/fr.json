@@ -3900,6 +3900,7 @@
     "changedMany": "{{tables}} ont changé depuis la proposition. Relancez le placement par groupes.",
     "runAgain": "Relancer le placement par groupes",
     "chairProposed": "Proposition : {{name}}",
+    "chairProposedHeld": "Proposed: held for a companion",
     "guests_one": "{{count, number}} invité",
     "guests_other": "{{count, number}} invités",
     "guests_many": "{{count, number}} d’invités",
@@ -3972,7 +3973,10 @@
     "tableProposed": "{{name}}, places proposées par l’assistant",
     "plusUnnamed_one": "{{names}} + {{count, number}}",
     "plusUnnamed_other": "{{names}} + {{count, number}}",
-    "plusUnnamed_many": "{{names}} + {{count, number}}"
+    "plusUnnamed_many": "{{names}} + {{count, number}}",
+    "guestsOf_one": "{{count, number}} guest of {{name}}",
+    "guestsOf_other": "{{count, number}} guests of {{name}}",
+    "guestsOf_many": "{{count, number}} guests of {{name}}"
   },
   "draftAssist": {
     "reminder": "Rédiger un rappel pour ceux qui n’ont pas répondu",
@@ -7020,7 +7024,8 @@
       "no_seating_plan": "Pas encore de plan de table",
       "no_tables": "Pas encore de table dans le plan de table",
       "no_staff_hours": "Aucune heure du personnel planifiée pour l’instant",
-      "none": "Rien à compter pour l’instant"
+      "none": "Rien à compter pour l’instant",
+      "no_menu": "Pas encore de menu"
     },
     "noCosts": "Aucun coût pour l’instant",
     "knows": "{{facts}}. Chaque coût que vous ajoutez en tire sa quantité : personne n’a de nombre à saisir.",
@@ -7124,7 +7129,8 @@
       "per_table": "Par table",
       "per_staff_hour": "Par heure du personnel",
       "per_day": "Par jour",
-      "fixed": "Forfait"
+      "fixed": "Forfait",
+      "from_menu": "D’après le menu"
     },
     "basisLine": {
       "per_head": "{{quantity}} ayant dit oui, jusqu’à {{ifAll}} si tous viennent · d’après la liste des invités",
@@ -7135,7 +7141,8 @@
       "per_day_other": "{{shown}} jours, d’après les dates de l’événement",
       "per_day_many": "{{shown}} de jours, d’après les dates de l’événement",
       "per_staff_hour": "Son coût vient de « Tarifs du personnel » : il ne prend pas de tarif ici",
-      "fixed": "Compté une fois"
+      "fixed": "Compté une fois",
+      "from_menu": "Son coût vient du menu : il ne prend pas de tarif ici"
     },
     "margin": {
       "see": "Voir la marge",
@@ -7269,7 +7276,11 @@
         "changed": "Les plafonds ont été modifiés dans un autre onglet.",
         "cleared": "Les plafonds ont été supprimés dans un autre onglet."
       }
-    }
+    },
+    "menuLine_one": "D’après le menu · {{shown}} vient",
+    "menuLine_other": "D’après le menu · {{shown}} viennent",
+    "menuLine_many": "D’après le menu · {{shown}} viennent",
+    "notBackMenu": "Non remise. Le budget a déjà un coût d’après le menu."
   },
   "payers": {
     "title": "Qui paie",
@@ -10293,7 +10304,7 @@
     },
     "trial": {
       "ends": "Votre essai Enterprise se termine le {{date}}",
-      "after": "Ensuite, l’organisation repasse à Gratuit. Rien n’est supprimé.",
+      "after": "Ensuite, l’organisation repasse au forfait Gratuit. Rien n’est supprimé.",
       "talk": "Pour garder Enterprise après l’essai, contactez-nous.",
       "needsNone": "L’essai ne nécessite aucun moyen de paiement."
     }
@@ -10476,6 +10487,7 @@
         "requested": "Remboursement demandé",
         "awaiting": "En attente d’approbation",
         "declined": "Remboursement refusé",
+        "unmade": "Refund not made",
         "download": "Télécharger",
         "downloadName": "Télécharger la facture {{number}}"
       },
@@ -10644,7 +10656,15 @@
         "amountLike": "Saisissez un montant comme 49,50.",
         "amountMore": "Saisissez un montant supérieur à 0.",
         "amountLeft": "Saisissez {{remaining}} ou moins : c’est ce qui reste à rembourser.",
-        "reasonBlank": "Saisissez le motif."
+        "reasonBlank": "Saisissez le motif.",
+        "paddleSilent": "Paddle did not answer, so Soirely cannot yet tell whether it refunded {{amount}} of invoice {{number}}.",
+        "paddleSilentUntil": "The payment shows Refund requested until Soirely has checked with Paddle.",
+        "paddleSilentThen": "Then it shows as refunded if Paddle made the refund, or as Refund not made if it did not.",
+        "paddleSilentMeanwhile": "Do not refund this payment in Paddle’s dashboard meanwhile.",
+        "soirelySilent": "Soirely did not answer, so it cannot tell whether the refund was asked.",
+        "soirelySilentApprove": "Soirely did not answer, so it cannot tell whether the refund was approved and asked of Paddle.",
+        "reload": "Reload the page to see where it stands.",
+        "declineApproved": "This refund was already approved, so it was not declined."
       },
       "held": {
         "channel": {
@@ -10685,7 +10705,7 @@
         "newEndNone": "Nouvelle fin : affichée dès que les jours sont compris entre 1 et {{most, number}}.",
         "reason": "Motif",
         "reasonHelp": "Conservé avec votre nom, pour l’équipe Soirely. Le journal d’audit de l’organisation indique « Assistance Soirely ».",
-        "startLine": "Les réglages Enterprise se débloquent aussitôt. Les propriétaires de l’organisation {{organisation}} reçoivent un e-mail maintenant, avec la date de fin, puis un autre 3 jours avant la fin. À la fin, elle repasse à Gratuit et rien n’est supprimé.",
+        "startLine": "Les réglages Enterprise se débloquent aussitôt. Les propriétaires de l’organisation {{organisation}} reçoivent un e-mail maintenant, avec la date de fin, puis un autre 3 jours avant la fin. À la fin, elle repasse au forfait Gratuit et rien n’est supprimé.",
         "extendLine": "L’e-mail de 3 jours avant la fin est désormais envoyé 3 jours avant la nouvelle fin.",
         "startedNotice": "L’organisation {{organisation}} est en essai Enterprise jusqu’au {{day}}.",
         "extendedNotice": "L’essai se termine désormais le {{day}}.",
@@ -11363,7 +11383,8 @@
       "no_quote": "Au tarif prévu : ce coût n’avait pas de devis.",
       "never_priced": "Au tarif prévu : ce coût n’a jamais eu de prix.",
       "no_quantity": "Au tarif prévu : sa quantité est de 0.",
-      "staff_time": "Son coût vient de « Tarifs du personnel » : il ne prend pas de tarif ici."
+      "staff_time": "Son coût vient de « Tarifs du personnel » : il ne prend pas de tarif ici.",
+      "from_menu": "Son coût vient du menu : il ne prend pas de tarif ici."
     },
     "otherCurrency": "Chiffré en {{currency}} pour {{source}}. Saisissez un prix en {{own}}.",
     "basis": {
@@ -11371,7 +11392,8 @@
       "per_table": "Par table",
       "per_staff_hour": "Par heure du personnel",
       "per_day": "Par jour",
-      "fixed": "Forfait"
+      "fixed": "Forfait",
+      "from_menu": "D’après le menu"
     },
     "chargedAt": "Facturé {{price}} · majoration de {{percent}} %",
     "chargedPrice": "Facturé {{price}}",
@@ -12029,7 +12051,7 @@
       "sentBack": "Aucun service n’a été envoyé.",
       "kitchen": "Aucun élément n’était en préparation.",
       "ranOut": "Rien n’a été épuisé.",
-      "flags": "Aucun invité n’était signalé.",
+      "flags": "Aucun invité signalé n’avait de commande à servir.",
       "sections": "Cet événement n’avait aucune table.",
       "nobodyOnSection": "Personne n’a travaillé dans cette zone.",
       "requests": "Aucune demande n’a été faite.",
@@ -12401,5 +12423,85 @@
   "reportsCosts": {
     "title": "Ce que ça coûte",
     "plannedOnly": "Prévu seulement"
+  },
+  "budgetMenu": {
+    "basis": "D’après le menu",
+    "rateLine_one": "D’après le menu · coût par couvert de chaque plat × {{shown}} vient",
+    "rateLine_other": "D’après le menu · coût par couvert de chaque plat × {{shown}} viennent",
+    "rateLine_many": "D’après le menu · coût par couvert de chaque plat × {{shown}} viennent",
+    "openMenu": "Ouvrir le menu",
+    "howCosted": "Comment le coût est chiffré",
+    "noMenu": "Pas encore de menu",
+    "dish": "Plat",
+    "guests": "Invités",
+    "cost": "Coût",
+    "subtotal": "Sous-total",
+    "skipped": "Écarté",
+    "noCost": "Sans coût",
+    "theAverage": "la moyenne du service",
+    "noCostYet": "Pas encore de coût · non compté",
+    "noAverage": "Pas encore de moyenne · non compté",
+    "setCost": "Fixer son coût",
+    "atAverage": "Chiffré à la moyenne du service",
+    "notChosen": "Pas choisi",
+    "needsHost": "Attend votre choix",
+    "menuChanged": "Menu modifié",
+    "notNamed": "Pas encore nommé",
+    "subtotalFor": "Sous-total pour {{course}}",
+    "opened": "Son coût vient du menu : il ne prend pas de tarif ici.",
+    "averageSentence": "Chiffré à la moyenne du service : {{parts}}.",
+    "partNotChosen_one": "{{count, number}} n’a pas choisi",
+    "partNotChosen_other": "{{count, number}} n’ont pas choisi",
+    "partNotChosen_many": "{{count, number}} n’ont pas choisi",
+    "partNeedsHost_one": "{{count, number}} attend que vous choisissiez",
+    "partNeedsHost_other": "{{count, number}} attendent que vous choisissiez",
+    "partNeedsHost_many": "{{count, number}} attendent que vous choisissiez",
+    "partMenuChanged_one": "{{count, number}} dont le plat a changé",
+    "partMenuChanged_other": "{{count, number}} dont le plat a changé",
+    "partMenuChanged_many": "{{count, number}} dont le plat a changé",
+    "partNotNamed_one": "{{count, number}} pas encore nommé",
+    "partNotNamed_other": "{{count, number}} pas encore nommés",
+    "partNotNamed_many": "{{count, number}} pas encore nommés",
+    "leftOutSentence": "Pas encore compté : {{parts}}.",
+    "leftOutDish_one": "{{count, number}} sur {{name}} (pas encore de coût)",
+    "leftOutDish_other": "{{count, number}} sur {{name}} (pas encore de coût)",
+    "leftOutDish_many": "{{count, number}} sur {{name}} (pas encore de coût)",
+    "leftOutCourse_one": "{{count, number}} sur {{name}} (pas encore de moyenne : un plat n’a pas de coût)",
+    "leftOutCourse_other": "{{count, number}} sur {{name}} (pas encore de moyenne : un plat n’a pas de coût)",
+    "leftOutCourse_many": "{{count, number}} sur {{name}} (pas encore de moyenne : un plat n’a pas de coût)",
+    "leftOutCourseDishes_one": "{{count, number}} sur {{name}} (pas encore de moyenne : {{dishes}} plats sans coût)",
+    "leftOutCourseDishes_other": "{{count, number}} sur {{name}} (pas encore de moyenne : {{dishes}} plats sans coût)",
+    "leftOutCourseDishes_many": "{{count, number}} sur {{name}} (pas encore de moyenne : {{dishes}} plats sans coût)",
+    "leftOutChildren_one": "{{count, number}} sur {{name}} (pas encore de moyenne : aucun plat n’est pour tous)",
+    "leftOutChildren_other": "{{count, number}} sur {{name}} (pas encore de moyenne : aucun plat n’est pour tous)",
+    "leftOutChildren_many": "{{count, number}} sur {{name}} (pas encore de moyenne : aucun plat n’est pour tous)",
+    "leftOutWaiting_one": "{{count, number}} accompagnant attend la réponse de son invité (dans le chiffre haut)",
+    "leftOutWaiting_other": "{{count, number}} accompagnants attendent la réponse de leur invité (dans le chiffre haut)",
+    "leftOutWaiting_many": "{{count, number}} accompagnants attendent la réponse de leur invité (dans le chiffre haut)",
+    "captionMissing_one": "Pas encore de moyenne : {{dishes}} n’a pas de coût.",
+    "captionMissing_other": "Pas encore de moyenne : {{dishes}} n’ont pas de coût.",
+    "captionMissing_many": "Pas encore de moyenne : {{dishes}} n’ont pas de coût.",
+    "captionChildren": "Pas encore de moyenne : aucun plat de {{course}} n’est pour tous.",
+    "waitingLine_one": "{{count, number}} accompagnant attend la réponse de son invité : absent de ce chiffre, compté dans le chiffre haut à la moyenne de chaque service.",
+    "waitingLine_other": "{{count, number}} accompagnants attendent la réponse de leur invité : absents de ce chiffre, comptés dans le chiffre haut à la moyenne de chaque service.",
+    "waitingLine_many": "{{count, number}} accompagnants attendent la réponse de leur invité : absents de ce chiffre, comptés dans le chiffre haut à la moyenne de chaque service.",
+    "picksIn": "Coût par couvert de chaque plat, d’après le menu : {{answered}} choix reçus sur {{room}}.",
+    "picked": "Cette ligne n’a pas de tarif. Elle additionne le coût de chaque plat du menu : un prix se change à un seul endroit.",
+    "onBudget": "Dans le budget",
+    "taken": "Déjà dans le budget sous le nom {{name}}. Une seule ligne porte le menu : aucun couvert n’est compté deux fois.",
+    "perHeadNamed": "{{name}}, {{rate}} par personne",
+    "perHeadHint_one": "{{lines}} est aussi dans le budget : les mêmes invités risquent d’être comptés deux fois.",
+    "perHeadHint_other": "{{lines}} sont aussi dans le budget : les mêmes invités risquent d’être comptés deux fois.",
+    "perHeadHint_many": "{{lines}} sont aussi dans le budget : les mêmes invités risquent d’être comptés deux fois.",
+    "switch": {
+      "failed": "Non modifié. Vérifiez votre connexion et réessayez.",
+      "action": "Calculer son coût d’après le menu",
+      "done": "Le coût {{name}} est maintenant calculé d’après le menu. Son tarif de {{rate}} par personne est supprimé.",
+      "doneNoRate": "{{name}} is costed from the menu now.",
+      "back": "Coût {{name}} remis à {{rate}} par personne.",
+      "notBackGone": "Coût non remis. Le coût {{name}} n’est plus dans le budget.",
+      "notBackCurrency": "Coût non remis. La devise de l’événement a changé depuis.",
+      "taken": "Le budget a déjà un coût d’après le menu."
+    }
   }
 }

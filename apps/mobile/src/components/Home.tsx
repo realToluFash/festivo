@@ -1,7 +1,7 @@
 import { type Account, type Membership, primaryEmailAddress } from '@soirely/api-client';
 import { roleName } from '@soirely/domain';
 import { Redirect, router } from 'expo-router';
-import { type Ref, type RefObject, useEffect, useMemo, useRef, useState } from 'react';
+import { type Ref, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View, type ViewInstance } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
@@ -72,7 +72,7 @@ function TodayBody({
   organisation: Membership;
   onOffline: (offline: ScreenOffline) => void;
 }) {
-  const { place, onClosed } = useNextAfterClosed();
+  const { place, giveHeading, onClosed } = useNextAfterClosed<ScreenReaderTarget>();
   const { kind } = useLayout();
   const below = (
     <>
@@ -91,6 +91,7 @@ function TodayBody({
       account={account}
       organisation={organisation}
       onOffline={onOffline}
+      firstHeading={giveHeading}
       notices={
         <>
           <FrameBodySwitched />
@@ -169,9 +170,9 @@ function HomeBody() {
 }
 
 /** A notice closed with its own button hands focus to the next notice under it, or to the heading when none is left (sc-11173). */
-function useNextAfterClosed() {
+function useNextAfterClosed<Heading extends ScreenReaderTarget = TextHandle>() {
   const [places] = useState(() => stepOpeners<ViewInstance>());
-  const heading = useRef<TextHandle>(null);
+  const heading = useRef<Heading>(null);
   const [last, setLast] = useState<{ at: NoticePlace } | null>(null);
   const next = useMemo<RefObject<ScreenReaderTarget | null>>(
     () => ({
@@ -185,9 +186,13 @@ function useNextAfterClosed() {
     [last, places],
   );
   useFocusOnAnswer(last ?? undefined, next);
+  const giveHeading = useCallback((view: Heading | null) => {
+    heading.current = view;
+  }, []);
 
   return {
     heading,
+    giveHeading,
     place: (at: NoticePlace): Ref<ViewInstance> => places.ref(at),
     onClosed: (at: NoticePlace) => setLast({ at }),
   };

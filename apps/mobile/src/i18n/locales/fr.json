@@ -6223,7 +6223,8 @@
       "no_seating_plan": "Pas encore de plan de table",
       "no_tables": "Pas encore de table dans le plan de table",
       "no_staff_hours": "Aucune heure du personnel planifiée pour l’instant",
-      "none": "Rien à compter pour l’instant"
+      "none": "Rien à compter pour l’instant",
+      "no_menu": "Pas encore de menu"
     },
     "quantityLine": "{{rate}} × {{quantity}} · {{source}}",
     "staffLine_one": "{{hours}} heure du personnel · d’après « Tarifs du personnel »",
@@ -6343,6 +6344,7 @@
       "asksPassphrase": "{{line}} Demande une phrase secrète.",
       "notCreated": "Le lien n’a pas été créé : rien n’a été envoyé. Réessayez.",
       "needsConnection": "Une connexion est nécessaire pour envoyer un lien.",
+      "whenCurrent": "Vous pourrez de nouveau envoyer un lien une fois les montants à jour.",
       "message": "Votre part pour {{event}}, toujours à jour."
     },
     "reminder": {
@@ -6360,7 +6362,10 @@
       "sublineAcross_other": "Rappel du {{day}} · {{count, number}} paiements sur {{events, number}} événements",
       "sublineAcross_many": "Rappel du {{day}} · {{count, number}} de paiements sur {{events, number}} événements"
     },
-    "nobodyYes": "Personne n’a dit oui"
+    "nobodyYes": "Personne n’a dit oui",
+    "menuLine_one": "D’après le menu · {{shown}} vient",
+    "menuLine_other": "D’après le menu · {{shown}} viennent",
+    "menuLine_many": "D’après le menu · {{shown}} viennent"
   },
   "sso": {
     "title": "Authentification unique",
@@ -7195,7 +7200,7 @@
       "sentBack": "Aucun service n’a été envoyé.",
       "kitchen": "Aucun élément n’était en préparation.",
       "ranOut": "Rien n’a été épuisé.",
-      "flags": "Aucun invité n’était signalé.",
+      "flags": "Aucun invité signalé n’avait de commande à servir.",
       "sections": "Cet événement n’avait aucune table.",
       "nobodyOnSection": "Personne n’a travaillé dans cette zone.",
       "requests": "Aucune demande n’a été faite.",
@@ -7564,6 +7569,12 @@
     "plusUnnamed_one": "{{names}} + {{count, number}}",
     "plusUnnamed_other": "{{names}} + {{count, number}}",
     "plusUnnamed_many": "{{names}} + {{count, number}}",
+    "guestsOf_one": "{{count, number}} guest of {{name}}",
+    "guestsOf_other": "{{count, number}} guests of {{name}}",
+    "guestsOf_many": "{{count, number}} guests of {{name}}",
+    "proposedLineHeld_one": "Proposed: held for a companion",
+    "proposedLineHeld_other": "Proposed: held for {{count, number}} companions",
+    "proposedLineHeld_many": "Proposed: held for {{count, number}} companions",
     "bar_one": "L’assistant a un plan pour {{count, number}} personne",
     "bar_many": "L’assistant a un plan pour {{count, number}} de personnes",
     "bar_other": "L’assistant a un plan pour {{count, number}} personnes",
@@ -7571,7 +7582,9 @@
     "review": "Examiner",
     "withProposal": "Assistant · proposition",
     "proposedChair": "Proposé : {{name}}",
+    "proposedChairHeld": "Proposed: held for a companion",
     "chairProposed": "{{table}}, place {{seat, number}}, proposé : {{name}}",
+    "chairProposedHeld": "{{table}}, Seat {{seat, number}}, Proposed: held for a companion",
     "tableProposedCount_one": "{{name}}, {{count, number}} proposé",
     "tableProposedCount_many": "{{name}}, {{count, number}} proposés",
     "tableProposedCount_other": "{{name}}, {{count, number}} proposés"

@@ -144,6 +144,7 @@ import {
   fieldOfPath,
   firstRefused,
   invitationTo,
+  invitesChosen,
   writesToGuests,
   leftOutOf,
   leftOutWords,
@@ -223,6 +224,8 @@ type Draft = {
   cancelled?: boolean;
   /** Soirely's invitation, `body` being the hosts' note (sc-3971). */
   invite?: boolean;
+  /** Opened from the selection bar (sc-166734): one chosen guest reads "Choose guests · 1" with their chip, as Send reminder's composer does. */
+  listed?: boolean;
   /** Who Send reminder left out of the guests it chose (sc-3981), said while To still holds exactly them. */
   leftOut?: LeftOut & { ids: readonly string[] };
   /** A new New message each time the assistant's draft fills it or Undo puts it back (sc-3994). */
@@ -338,6 +341,7 @@ export function MessagesArea({
         body: '',
         follows: null,
         invite: true,
+        ...(invitesChosen(arriving) ? { listed: true } : {}),
       };
 
     const writing = writesToGuests(arriving);
@@ -914,6 +918,7 @@ export function MessagesArea({
                   follows: draft?.follows ?? null,
                   cancelled: true,
                   invite: draft?.invite ?? message.kind === 'invitation',
+                  ...(draft?.listed === true ? { listed: true } : {}),
                 });
                 again();
                 focus('body');
@@ -2338,6 +2343,7 @@ function InviteCompose({
             channels,
             follows: null,
             invite: true,
+            ...(first.listed === true ? { listed: true } : {}),
             greets: firstGuest?.id ?? null,
             known,
           }),
@@ -2417,7 +2423,7 @@ function InviteCompose({
         ? allGuestsChip(t, desk.guestsFailed ? null : guests)
         : chosen.length === 0
           ? t('eventMessages.chooseGuests')
-          : chosen.length === 1
+          : chosen.length === 1 && first.listed !== true
             ? (guests?.find((one) => one.id === chosen[0])?.name ?? t('eventMessages.chooseGuests'))
             : `${t('eventMessages.chooseGuests')} · ${numberFormat(currentLocale()).format(chosen.length)}`;
 
@@ -2474,7 +2480,7 @@ function InviteCompose({
             />
           )}
         </ToRow>
-        {chosen.length > 1 && (
+        {(chosen.length > 1 || (first.listed === true && chosen.length > 0)) && (
           <ChosenChips
             ids={chosen}
             guests={guests}

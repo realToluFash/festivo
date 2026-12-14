@@ -37,7 +37,8 @@
 .sr-look.is-due,
 .sr-look.is-requested,
 .sr-look.is-awaiting,
-.sr-look.is-declined {
+.sr-look.is-declined,
+.sr-look.is-unmade {
   color: var(--colorAttentionText);
 }
 

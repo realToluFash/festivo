@@ -529,6 +529,7 @@ function Shell({ pages }: { pages: RouteObject[] }) {
               onClose={closeMenu}
               returnFocus={returnFromMenu}
               inside={handoffInside(handoff)}
+              granted={handoff.kind === 'shown' ? handoff.permissions : undefined}
             />
           )}
 
@@ -595,16 +596,18 @@ function placeLook({ isActive }: { isActive: boolean }): string {
 function ShellLinks({
   onFollow,
   shown,
+  granted,
 }: {
   onFollow?: () => void;
   shown?: ShownInside | undefined;
+  granted?: readonly string[] | undefined;
 }) {
   const { t } = useTranslation();
   const session = useSession();
   const routed = useInsideEvent();
   const inside = shown ?? routed;
 
-  if (inside != null) return <EventNav inside={inside} onFollow={onFollow} />;
+  if (inside != null) return <EventNav inside={inside} onFollow={onFollow} granted={granted} />;
 
   return (
     <ul className="today-places">
@@ -678,11 +681,13 @@ function ShellMenu({
   onClose,
   returnFocus,
   inside,
+  granted,
 }: {
   id: string;
   onClose: () => void;
   returnFocus: (opener: HTMLElement | null) => void;
   inside: ShownInside | undefined;
+  granted: readonly string[] | undefined;
 }) {
   const { t } = useTranslation();
   const dialog = useRef<HTMLDivElement>(null);
@@ -726,7 +731,7 @@ function ShellMenu({
           ✕
         </button>
         <Brand />
-        <ShellLinks onFollow={onClose} shown={inside} />
+        <ShellLinks onFollow={onClose} shown={inside} granted={granted} />
         <div className="today-places">
           <ShellFoot onFollow={onClose} />
         </div>

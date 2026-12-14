@@ -1,4 +1,12 @@
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  type RefCallback,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   Animated,
   Dimensions,
@@ -31,11 +39,13 @@ import {
 import { sidePadding } from './bodyEdges.ts';
 import { EventsFailed } from './Events.tsx';
 import { Pending } from './Pending.tsx';
+import type { ScreenReaderTarget } from './screenReaderFocus.ts';
 import { TitleCap } from './Text.tsx';
 import { FirstRun, NeedsYou, ThisWeek, YourEvents } from './TodayParts.tsx';
 import { TodaySidebar } from './TodaySidebar.tsx';
 
 export const TAB_BAR = 64;
+type FirstHeading = RefCallback<ScreenReaderTarget> | undefined;
 const BELOW_HEAD = 28;
 
 /** Today's events still on their way, or refused: only the body waits (sc-87600). On its side the sidebar lists what its own last read listed. */
@@ -50,25 +60,35 @@ export function TodayScreen({
   moment,
   onTab,
   notices,
+  firstHeading,
   waiting,
 }: {
   moment: Moment;
   onTab: (tab: Tab) => void;
   /** The account's and the organisation's notices, at the top of the page. */
   notices?: ReactNode;
+  /** Given the first heading under the notices, where focus goes once the last of them is closed. */
+  firstHeading?: RefCallback<ScreenReaderTarget> | undefined;
   /** In place of the body, under the same cover and tabs, so the notices above it stay mounted when the events land. */
   waiting?: TodayWaiting | undefined;
 }) {
   const { kind } = useLayout();
 
   return kind === 'tabletLandscape' ? (
-    <Landscape moment={moment} onTab={onTab} notices={notices} waiting={waiting} />
+    <Landscape
+      moment={moment}
+      onTab={onTab}
+      notices={notices}
+      firstHeading={firstHeading}
+      waiting={waiting}
+    />
   ) : (
     <Scrolled
       moment={moment}
       onTab={onTab}
       phone={kind === 'phone'}
       notices={notices}
+      firstHeading={firstHeading}
       waiting={waiting}
     />
   );
@@ -84,19 +104,30 @@ function Waiting({ waiting }: { waiting: TodayWaiting }) {
   );
 }
 
-function Body({ moment, wide }: { moment: Moment; wide: boolean }) {
+function Body({
+  moment,
+  wide,
+  firstHeading,
+}: {
+  moment: Moment;
+  wide: boolean;
+  firstHeading: FirstHeading;
+}) {
   const { width } = useWindowDimensions();
 
-  if (moment.kind === 'first') return <FirstRun wide={wide} />;
+  if (moment.kind === 'first') return <FirstRun wide={wide} headingRef={firstHeading} />;
 
   const below = moment.needs == null ? tokens.spaceXxs : BELOW_HEAD;
-  const needs = <NeedsYou moment={moment} wide={wide} top={tokens.spaceXxs} />;
+  const needs = (
+    <NeedsYou moment={moment} wide={wide} top={tokens.spaceXxs} headingRef={firstHeading} />
+  );
+  const weekHeading = moment.needs == null ? firstHeading : undefined;
 
   if (!wide)
     return (
       <>
         {needs}
-        <ThisWeek moment={moment} wide={false} top={below} />
+        <ThisWeek moment={moment} wide={false} top={below} headingRef={weekHeading} />
         <YourEvents moment={moment} layout="carousel" top={BELOW_HEAD} />
       </>
     );
@@ -109,7 +140,7 @@ function Body({ moment, wide }: { moment: Moment; wide: boolean }) {
       {needs}
       <View style={styles.side}>
         <View style={{ width: week }}>
-          <ThisWeek moment={moment} wide top={below} />
+          <ThisWeek moment={moment} wide top={below} headingRef={weekHeading} />
         </View>
         <View style={styles.grow}>
           <YourEvents moment={moment} layout="list" top={below} />
@@ -124,12 +155,14 @@ function Scrolled({
   onTab,
   phone,
   notices,
+  firstHeading,
   waiting,
 }: {
   moment: Moment;
   onTab: (tab: Tab) => void;
   phone: boolean;
   notices: ReactNode;
+  firstHeading: FirstHeading;
   waiting: TodayWaiting | undefined;
 }) {
   const insets = useSafeAreaInsets();
@@ -234,7 +267,7 @@ function Scrolled({
             {waiting != null ? (
               <Waiting waiting={waiting} />
             ) : (
-              <Body moment={moment} wide={!phone} />
+              <Body moment={moment} wide={!phone} firstHeading={firstHeading} />
             )}
           </TitleCap.Provider>
         </View>
@@ -262,11 +295,13 @@ function Landscape({
   moment,
   onTab,
   notices,
+  firstHeading,
   waiting,
 }: {
   moment: Moment;
   onTab: (tab: Tab) => void;
   notices: ReactNode;
+  firstHeading: FirstHeading;
   waiting: TodayWaiting | undefined;
 }) {
   const insets = useSafeAreaInsets();
@@ -294,13 +329,18 @@ function Landscape({
               </View>
             ) : moment.kind === 'first' ? (
               <View style={styles.firstPad}>
-                <FirstRun wide />
+                <FirstRun wide headingRef={firstHeading} />
               </View>
             ) : (
               <View style={styles.columns}>
                 <View style={styles.grow}>
-                  <NeedsYou moment={moment} wide top={0} />
-                  <ThisWeek moment={moment} wide top={below} />
+                  <NeedsYou moment={moment} wide top={0} headingRef={firstHeading} />
+                  <ThisWeek
+                    moment={moment}
+                    wide
+                    top={below}
+                    headingRef={moment.needs == null ? firstHeading : undefined}
+                  />
                 </View>
                 <View style={styles.events}>
                   <YourEvents moment={moment} layout="list" top={0} />

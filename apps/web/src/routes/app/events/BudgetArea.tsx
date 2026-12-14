@@ -79,6 +79,7 @@ import {
   lineState,
   priceProblem,
   priceProblemWords,
+  rateInSentence,
   removedWords,
   sentPrice,
   minorMoney,
@@ -142,6 +143,8 @@ import { TemplateListArea } from './TemplateListArea.tsx';
 import { ShareArea } from './ShareArea.tsx';
 import { sharePath } from './shareArea.ts';
 import { StaffLine, StaffRatesArea } from './StaffRatesArea.tsx';
+import { MenuCostLine } from './MenuCostLine.tsx';
+import { menuPath, perHeadHint, perHeadNamed } from './menuCostLine.ts';
 import { useHubTopics } from './useHubTopics.ts';
 import { MovedHere } from './MovedHere.tsx';
 import { shareBudget, shareBudgetBridge, useAssistantShared } from './assistantShared.ts';
@@ -174,6 +177,8 @@ interface Removed {
   line: BudgetLine;
   words: string;
   gone?: boolean;
+  /** sc-164563: the bar a switch to From the menu leaves, whose Undo puts `line` back as it was. */
+  switched?: boolean;
 }
 
 /** An event's Budget, or Who is paying (sc-91) or Staff rates (sc-101) under it. */
@@ -643,22 +648,109 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
     focusPayment(payment.id);
   };
 
+  const focusUndo = () => {
+    let tries = 20;
+    // From Add a cost, the closing dialog hands focus back to its opener first.
+    const go = () => {
+      const button = undoRef.current;
+      if (button != null && button.closest('[inert]') == null) button.focus();
+      else if (tries-- > 0) window.setTimeout(go, 50);
+    };
+    window.setTimeout(go, 0);
+  };
+
+  /** sc-164563: the whole line sent with the menu's basis and no rate. A change leaves its quote where it is. */
+  const switchLine = async (line: BudgetLine): Promise<string | null> => {
+    try {
+      await api.changeBudgetLine(event.id, line.id, {
+        label: line.label,
+        category: line.category,
+        basis: 'from_menu',
+        ...(line.note == null ? {} : { note: line.note }),
+      });
+    } catch (error) {
+      const refused = error instanceof ApiError ? error.fieldErrors()['basis'] : undefined;
+
+      return refused ?? t('budgetMenu.switch.failed');
+    }
+    const words =
+      line.notPriced || line.rate == null
+        ? t('budgetMenu.switch.doneNoRate', { name: line.label })
+        : t('budgetMenu.switch.done', {
+            name: line.label,
+            rate: rateInSentence(line.rate, line.currency, locale),
+          });
+    setOpened(null);
+    setSaid(null);
+    setLive(null);
+    setRemoved({ line, words, switched: true });
+    await readOwn();
+    setLit(line.id);
+    setWashed((n) => n + 1);
+    focusUndo();
+
+    return null;
+  };
+
+  const undoSwitch = async (back: BudgetLine): Promise<void> => {
+    try {
+      await api.changeBudgetLine(event.id, back.id, {
+        label: back.label,
+        category: back.category,
+        basis: back.basis,
+        ...(back.rate == null ? {} : { rate: back.rate }),
+        currency: back.currency,
+        ...(back.note == null ? {} : { note: back.note }),
+      });
+    } catch (error) {
+      const lapsed = error instanceof ApiError && error.status === 404;
+      const currencyChanged = error instanceof ApiError && error.fieldErrors()['currency'] != null;
+      const words = lapsed
+        ? t('budgetMenu.switch.notBackGone', { name: back.label })
+        : currencyChanged
+          ? t('budgetMenu.switch.notBackCurrency')
+          : t('budget.notBack');
+      setRemoved({ line: back, words, gone: lapsed || currencyChanged, switched: true });
+      setHeard(words);
+      return;
+    }
+    await readOwn();
+    setRemoved(null);
+    setHeard(
+      back.notPriced || back.rate == null
+        ? t('budget.back', { name: back.label })
+        : t('budgetMenu.switch.back', {
+            name: back.label,
+            rate: rateInSentence(back.rate, back.currency, locale),
+          }),
+    );
+    setLit(back.id);
+    setWashed((n) => n + 1);
+    setToRow(back.id);
+  };
+
   const undo = async (): Promise<void> => {
     if (removed == null || removed.gone === true) return;
+    if (removed.switched === true) {
+      await undoSwitch(removed.line);
+      return;
+    }
     try {
       await api.putBackBudgetLine(event.id, removed.line.id);
     } catch (error) {
       const lapsed = error instanceof ApiError && error.status === 404;
       const currencyChanged = error instanceof ApiError && error.is('budget_line_currency_changed');
-      const staff = error instanceof ApiError && error.fieldErrors()['basis'] != null;
-      const gone = lapsed || currencyChanged || staff;
+      const taken = error instanceof ApiError && error.fieldErrors()['basis'] != null;
+      const gone = lapsed || currencyChanged || taken;
       const words = t(
         currencyChanged
           ? 'budget.notBackCurrency'
           : lapsed
             ? 'budget.notBackGone'
-            : staff
-              ? 'budget.notBackStaff'
+            : taken
+              ? removed.line.basis === 'from_menu'
+                ? 'budget.notBackMenu'
+                : 'budget.notBackStaff'
               : 'budget.notBack',
       );
       setRemoved({ line: removed.line, words, gone });
@@ -913,12 +1005,14 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
                   <div className="ev-left">
                     <Costs
                       eventId={event.id}
+                      canSetCost={canOn(event, 'menu.manage')}
                       budget={budget}
                       draft={draft}
                       opened={opened}
                       lit={lit}
                       said={said}
                       bar={undoBar}
+                      {...(manages ? { onSwitch: switchLine } : {})}
                       onOpen={(id) => {
                         setOpened((now) => (now === id ? null : id));
                         setSaid(null);
@@ -1063,6 +1157,20 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
             eventId={event.id}
             budget={budget}
             onDismiss={() => setAdding(false)}
+            {...(manages
+              ? {
+                  onSwitch: (line: BudgetLine) => {
+                    setAdding(false);
+                    setMarginFace(false);
+                    void switchLine(line).then((refused) => {
+                      if (refused == null) return;
+                      setOpened(null);
+                      setSaid({ id: line.id, words: refused, ok: false });
+                      setToRow(line.id);
+                    });
+                  },
+                }
+              : {})}
             onAdded={async () => {
               const was = shown.current;
               const now = await readOwn();
@@ -1321,6 +1429,7 @@ function draftShownOf(
 
 function Costs({
   eventId,
+  canSetCost,
   budget,
   draft,
   opened,
@@ -1332,8 +1441,10 @@ function Costs({
   onSave,
   onSaveFailed,
   onRemove,
+  onSwitch,
 }: {
   eventId: string;
+  canSetCost: boolean;
   budget: EventBudget;
   draft: DraftShown;
   opened: string | null;
@@ -1345,6 +1456,7 @@ function Costs({
   onSave: (line: BudgetLine, typed: BudgetLineTyped) => Promise<void>;
   onSaveFailed: (line: BudgetLine) => void;
   onRemove: (line: BudgetLine) => Promise<void>;
+  onSwitch?: (line: BudgetLine) => Promise<string | null>;
 }) {
   const { t } = useTranslation();
   const id = useId();
@@ -1373,6 +1485,19 @@ function Costs({
                       onSave={onSave}
                       onSaveFailed={onSaveFailed}
                       onRemove={() => onRemove(one)}
+                      {...(onSwitch != null && one.basis === 'per_head'
+                        ? { onSwitch: () => onSwitch(one) }
+                        : {})}
+                    />
+                  ) : one.basis === 'from_menu' ? (
+                    <MenuCostLine
+                      eventId={eventId}
+                      line={one}
+                      menu={budget.menu}
+                      currency={budget.currency}
+                      lit={lit === one.id}
+                      canSet={canSetCost}
+                      onOpen={() => onOpen(one.id)}
                     />
                   ) : one.basis === 'per_staff_hour' ? (
                     <StaffLine
@@ -1431,6 +1556,52 @@ function Costs({
         </div>
       ))}
     </section>
+  );
+}
+
+/** sc-164563: under an opened Per head line's rate. Refused, it says why under itself and the line stays open. */
+function SwitchAction({
+  taken,
+  onSwitch,
+}: {
+  taken: boolean;
+  onSwitch: () => Promise<string | null>;
+}) {
+  const { t } = useTranslation();
+  const [refused, setRefused] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const said = useId();
+
+  const press = async () => {
+    if (busy) return;
+    if (taken) {
+      setRefused(t('budgetMenu.switch.taken'));
+      return;
+    }
+    setBusy(true);
+    const words = await onSwitch();
+    setBusy(false);
+    setRefused(words);
+  };
+
+  return (
+    <div className="bt-switch">
+      <button
+        type="button"
+        className={busy ? 'desk-text is-off' : 'desk-text'}
+        aria-disabled={busy}
+        aria-describedby={refused == null ? undefined : said}
+        onClick={() => void press()}
+      >
+        {t('budgetMenu.switch.action')}
+      </button>
+      {refused != null && (
+        <p id={said} className="bt-switch-refused" role="alert">
+          <Glyph name="clear" size={15} weight={2.6} />
+          {refused}
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -1533,6 +1704,7 @@ function OpenedCost({
   onSave,
   onSaveFailed,
   onRemove,
+  onSwitch,
 }: {
   line: BudgetLine;
   budget: EventBudget;
@@ -1540,6 +1712,7 @@ function OpenedCost({
   onSave: (line: BudgetLine, typed: BudgetLineTyped) => Promise<void>;
   onSaveFailed: (line: BudgetLine) => void;
   onRemove: () => Promise<void>;
+  onSwitch?: () => Promise<string | null>;
 }) {
   const { t, i18n } = useTranslation();
   const language = moneyLanguage(i18n.language);
@@ -1547,7 +1720,7 @@ function OpenedCost({
   const state = lineState(line);
   const price = linePrice(line);
   const fixed = line.basis === 'fixed';
-  const staff = line.basis === 'per_staff_hour';
+  const staff = line.basis === 'per_staff_hour' || line.basis === 'from_menu';
   const [typed, setTyped] = useState(() =>
     state === 'notPriced' || price == null ? '' : typedAmount(price, language, line.currency),
   );
@@ -1636,9 +1809,11 @@ function OpenedCost({
           })
         : fixed
           ? t('budget.openedNote.fixed')
-          : staff
-            ? t('budgetTemplates.fallback.staff_time')
-            : rowLine(budgetWords(t), line, locale);
+          : line.basis === 'from_menu'
+            ? t('budgetMenu.opened')
+            : staff
+              ? t('budgetTemplates.fallback.staff_time')
+              : rowLine(budgetWords(t), line, locale);
 
   return (
     <div className="bt-opened">
@@ -1666,6 +1841,12 @@ function OpenedCost({
           <RateWarning crossing={crossing} rate={typedPrice} currency={line.currency} />
         )}
         <p className="desk-note">{note}</p>
+        {onSwitch != null && (
+          <SwitchAction
+            taken={budget.lines.some((one) => one.basis === 'from_menu')}
+            onSwitch={onSwitch}
+          />
+        )}
         <div className="bt-opened-actions">
           <button ref={first} type="button" className="desk-text" onClick={onCancel}>
             {t('budget.cancel')}
@@ -1705,11 +1886,13 @@ function AddCostDialog({
   budget,
   onDismiss,
   onAdded,
+  onSwitch,
 }: {
   eventId: string;
   budget: EventBudget;
   onDismiss: () => void;
   onAdded: () => Promise<void>;
+  onSwitch?: (line: BudgetLine) => void;
 }) {
   const { t, i18n } = useTranslation();
   const language = moneyLanguage(i18n.language);
@@ -1731,8 +1914,12 @@ function AddCostDialog({
   const rateRef = useRef<HTMLInputElement>(null);
   const id = useId();
   const taken = budget.lines.some((one) => one.basis === 'per_staff_hour');
+  const menuLine = budget.lines.find((one) => one.basis === 'from_menu') ?? null;
+  const hint = perHeadHint(t, budget.lines, locale);
+  const named = perHeadNamed(budget.lines);
+  const onlyNamed = named.length === 1 ? (named[0] ?? null) : null;
   const fixed = basis === 'fixed';
-  const priced = basis != null && basis !== 'per_staff_hour';
+  const priced = basis != null && basis !== 'per_staff_hour' && basis !== 'from_menu';
   const rateFound = priced ? priceProblem(rate, language, currency) : null;
   const problems: Record<FormField, string | null> = {
     what:
@@ -1877,7 +2064,18 @@ function AddCostDialog({
           <legend className="desk-label">{t('budget.form.basis')}</legend>
           <ul className="desk-rows">
             {COST_BASES.map((one, index) => {
-              const off = taken && one === 'per_staff_hour';
+              const menu = one === 'from_menu';
+              const off = menu ? menuLine != null : taken && one === 'per_staff_hour';
+              const said = menu
+                ? menuLine != null
+                  ? t('budgetMenu.taken', { name: menuLine.label })
+                  : t('budgetMenu.picksIn', {
+                      answered: numberFormat(locale).format(budget.menu.answered),
+                      room: numberFormat(locale).format(budget.menu.room),
+                    })
+                : off
+                  ? t('budget.form.staffTaken')
+                  : basisLine(t, budget, one, locale);
 
               return (
                 <li key={one}>
@@ -1892,15 +2090,44 @@ function AddCostDialog({
                       onChange={() => {
                         setBasis(one);
                         setServer(({ basis: _basis, rate: _rate, ...rest }) => rest);
+                        if (menu && category === '') setCategory('catering');
                       }}
                     />
                     <RowWords
                       title={t(`budget.basis.${one}`)}
-                      lines={[
-                        off ? t('budget.form.staffTaken') : basisLine(t, budget, one, locale),
-                      ]}
+                      tag={
+                        menu && off ? (
+                          <span className="bt-tag">
+                            <Glyph name="tick" size={13} weight={2.6} />
+                            {t('budgetMenu.onBudget')}
+                          </span>
+                        ) : undefined
+                      }
+                      lines={[said]}
                     />
+                    {menu && !off && (
+                      <span className="bt-amount">
+                        {minorMoney(budget.menu.confirmed, currency, locale)}
+                      </span>
+                    )}
                   </label>
+                  {menu && !off && hint != null && (
+                    <p className="mcl-left-out mcl-hint">
+                      <Glyph name="alert" size={16} weight={2.3} />
+                      <span>{hint}</span>
+                    </p>
+                  )}
+                  {menu && !off && onlyNamed != null && onSwitch != null && (
+                    <div className="bt-switch bt-switch-add">
+                      <button
+                        type="button"
+                        className="desk-text"
+                        onClick={() => onSwitch(onlyNamed)}
+                      >
+                        {t('budgetMenu.switch.action')}
+                      </button>
+                    </div>
+                  )}
                 </li>
               );
             })}
@@ -1920,6 +2147,15 @@ function AddCostDialog({
               <p className="desk-note">{t('staffRates.staffNote')}</p>
               <Link className="desk-text" to={staffRatesPath(eventId)}>
                 {t('staffRates.openStaffRates')}
+                <Glyph name="chevron" size={16} weight={2.4} />
+              </Link>
+            </div>
+          )}
+          {basis === 'from_menu' && (
+            <div className="bt-staff-note">
+              <p className="desk-note">{t('budgetMenu.picked')}</p>
+              <Link className="desk-text" to={menuPath(eventId)}>
+                {t('budgetMenu.openMenu')}
                 <Glyph name="chevron" size={16} weight={2.4} />
               </Link>
             </div>

@@ -270,15 +270,18 @@ function Loading({ titled, headRef }: { titled: boolean; headRef: RefObject<Text
       <Text size={14} style={styles.secondary}>
         {t(`${KEY}.loading`)}
       </Text>
-      <View
-        style={styles.row}
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-      >
-        <View style={[styles.bone, styles.boneTitle]} />
-        <View style={[styles.bone, styles.boneLine]} />
-        <View style={[styles.bone, styles.boneInset]} />
-      </View>
+      {BONE_ROWS.map((key) => (
+        <View
+          key={key}
+          style={styles.row}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        >
+          <View style={[styles.bone, styles.boneTitle]} />
+          <View style={[styles.bone, styles.boneLine]} />
+          <View style={[styles.bone, styles.boneInset]} />
+        </View>
+      ))}
     </View>
   );
 }
@@ -289,6 +292,8 @@ function warned(
 ): CreditsWarning | null {
   return (card.creditsWarnings ?? []).find((one) => one.message === message) ?? null;
 }
+
+const BONE_ROWS = ['reminders', 'beforeYouCome'] as const;
 
 function Row({
   row,
