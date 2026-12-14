@@ -58,7 +58,7 @@ describe('A drag that lands in the strip and rises, with the keys up (sc-138190)
     expect(drag).toMatch(/rose = false;\s+const from = pageY - frame\.top;/u);
   });
 
-  it('leaves the native scroll free unless the sheet itself is moving', () => {
+  it('leaves the native scroll free on Android unless the sheet itself is moving', () => {
     expect(drag).toMatch(/onShouldBlockNativeResponder: \(\) => touch\?\.dragging === true/u);
   });
 });

@@ -425,7 +425,7 @@ function sheetDrag(first: SheetDragNow) {
     touch != null &&
     !touch.dragging &&
     sheetDragRises({ dx: pageX - touch.x0, dy: pageY - touch.y0 });
-  // Claimed once the drag is the sheet's, so the content under the strip does not also act on it. A finger that landed in the strip and rose is claimed too: the content's scroll was held when it landed, so it never scrolls, and its release would read the drag as a tap on empty space and close the keys (sc-138190). That claim leaves the native scroll free.
+  // Claimed once the drag is the sheet's, so the content under the strip does not also act on it. A finger that landed in the strip and rose is claimed too: the content's scroll was held when it landed, so it never scrolls, and its release would read the drag as a tap on empty space and close the keys (sc-138190). On Android that claim leaves the native scroll free; iOS ignores the flag.
   const { panHandlers } = PanResponder.create({
     onMoveShouldSetPanResponderCapture: ({ nativeEvent }) =>
       touch?.dragging === true || rose || rises(nativeEvent),
