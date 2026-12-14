@@ -9,9 +9,9 @@ import {
   RECEIPT_GROUP_KEY,
   type ReceiptGroup,
   beforeInsetOf,
-  beforeLineOf,
-  beforeLines,
+  byGuest,
   initials,
+  latestLines,
   legendOrder,
   listFormat,
   notSentOnKey,
@@ -41,6 +41,7 @@ const RECEIPT_MARK: Record<ReceiptGroup, MarkKey> = {
   failed: 'bounced',
   notConfirmed: 'unconfirmed',
   tooLate: 'notsent',
+  stopped: 'notsent',
   optedOut: 'optout',
   skipped: 'notsent',
   noEmail: 'none',
@@ -48,10 +49,6 @@ const RECEIPT_MARK: Record<ReceiptGroup, MarkKey> = {
   pageOnly: 'none',
   reached: 'delivered',
 };
-
-/** Before you come's demo draws too late as the grey ring with a bar; Reminders to answer keeps the red dash. */
-const groupMark = (group: ReceiptGroup, before: boolean): MarkKey =>
-  before && group === 'tooLate' ? 'none' : RECEIPT_MARK[group];
 
 const CHANNEL_KEY = { email: 'email', sms: 'sms', whatsapp: 'whatsApp' } as const;
 
@@ -111,13 +108,13 @@ export function AutomaticSent({
         )}
       </Text>
       {failed == null && send != null && name === 'beforeYouCome' && (
-        <BeforeInset deliveries={send.deliveries} />
+        <BeforeInset deliveries={byGuest(send.deliveries).flatMap(latestLines)} />
       )}
       {failed ??
         (send == null ? (
           <Shapes />
-        ) : (
-          <Receipt send={send} timeZone={timeZone} before={name === 'beforeYouCome'} />
+        ) : name === 'beforeYouCome' ? null : (
+          <Receipt send={send} timeZone={timeZone} />
         ))}
     </View>
   );
@@ -143,27 +140,13 @@ function Shapes() {
   );
 }
 
-function Receipt({
-  send,
-  timeZone,
-  before,
-}: {
-  send: AutomaticSendDetails;
-  timeZone: string;
-  before: boolean;
-}) {
+function Receipt({ send, timeZone }: { send: AutomaticSendDetails; timeZone: string }) {
   const { t } = useTranslation();
-  const groups = receiptGroups(send.deliveries, { noEmail: send.noEmailGuests });
+  const groups = receiptGroups(send.deliveries);
   const of = groups.reduce((sum, one) => sum + one.guests.length, 0);
-  const sum = [
-    t('eventMessages.reached', { count: send.reached, total: of }),
-    ...(send.noEmail ? [t('eventMessages.withNoEmail', { count: send.noEmail })] : []),
-  ].join(' · ');
+  const sum = t('eventMessages.reached', { count: send.reached, total: of });
   const count = numberFormat(currentLocale());
-  const groupWord = (group: ReceiptGroup) =>
-    before && group === 'cant'
-      ? t('eventMessages.who.noEmailOrPhone')
-      : t(`eventMessages.receipt.${RECEIPT_GROUP_KEY[group]}`);
+  const groupWord = (group: ReceiptGroup) => t(`eventMessages.receipt.${RECEIPT_GROUP_KEY[group]}`);
 
   return (
     <>
@@ -173,7 +156,7 @@ function Receipt({
       <ReachBar
         parts={legendOrder(groups).map(({ group, guests }) => ({
           key: group,
-          mark: groupMark(group, before),
+          mark: RECEIPT_MARK[group],
           count: guests.length,
         }))}
         of={of}
@@ -187,7 +170,7 @@ function Receipt({
             accessible
             accessibilityLabel={`${count.format(guests.length)} ${groupWord(group)}`}
           >
-            <ReachMark group={group} mark={groupMark(group, before)} side={14} />
+            <ReachMark group={group} mark={RECEIPT_MARK[group]} side={14} />
             <Text size={13.5} weight="semibold" accessible={false} style={styles.figures}>
               {count.format(guests.length)}
             </Text>
@@ -206,11 +189,7 @@ function Receipt({
             {guests.map((lines, index) => (
               <View key={lines[0]?.guestId}>
                 {index > 0 && <View style={styles.hairline} />}
-                <SentTo
-                  lines={before ? beforeLines(lines) : lines}
-                  timeZone={timeZone}
-                  before={before}
-                />
+                <SentTo lines={lines} timeZone={timeZone} />
               </View>
             ))}
           </View>
@@ -221,31 +200,15 @@ function Receipt({
 }
 
 /** One guest: a line for each way the send went to them, in the order it went (sc-112821). */
-function SentTo({
-  lines,
-  timeZone,
-  before,
-}: {
-  lines: readonly GuestMessageDelivery[];
-  timeZone: string;
-  before: boolean;
-}) {
+function SentTo({ lines, timeZone }: { lines: readonly GuestMessageDelivery[]; timeZone: string }) {
   const { t } = useTranslation();
   const name = lines[0]?.name ?? '';
-  const own = lines.map((delivery) => (before ? beforeWordsOf(t, delivery) : null));
-  const parts = lines.map((delivery, index) => own[index]?.line ?? lineOf(t, delivery, timeZone));
+  const parts = lines.map((delivery) => lineOf(t, delivery, timeZone));
   const words = parts.map(({ word, reason }) => [word, reason].filter(Boolean).join(' · '));
-  const unders = own.map((one) => one?.under ?? null);
   const letters = initials(name);
 
   return (
-    <View
-      style={styles.person}
-      accessible
-      accessibilityLabel={[name, ...words.flatMap((word, index) => [word, unders[index]])]
-        .filter(Boolean)
-        .join(', ')}
-    >
+    <View style={styles.person} accessible accessibilityLabel={[name, ...words].join(', ')}>
       <Avatar initials={letters} side={40} tone={4} />
       <View style={styles.grow}>
         <Text size={16} weight="semibold" accessible={false} wholeLines={1.3}>
@@ -258,11 +221,7 @@ function SentTo({
             return (
               <View key={delivery.channel} style={styles.line}>
                 <View style={styles.markAt}>
-                  <ReachMark
-                    group={receiptGroupOf(delivery)}
-                    mark={markOf(delivery, before)}
-                    side={15}
-                  />
+                  <ReachMark group={receiptGroupOf(delivery)} mark={markOf(delivery)} side={15} />
                 </View>
                 <View style={styles.words}>
                   <Text
@@ -285,17 +244,6 @@ function SentTo({
                       {`· ${reason}`}
                     </Text>
                   )}
-                  {unders[index] != null && (
-                    <Text
-                      size={14}
-                      weight="medium"
-                      accessible={false}
-                      wholeLines={1.4}
-                      style={[styles.secondary, styles.under]}
-                    >
-                      {unders[index]}
-                    </Text>
-                  )}
                 </View>
               </View>
             );
@@ -306,32 +254,6 @@ function SentTo({
   );
 }
 
-/** Before you come's line in its demo's words: the kind `beforeLineOf` decides, and the line under it. */
-function beforeWordsOf(
-  t: TFunction,
-  delivery: GuestMessageDelivery,
-): { line: ReachWords; under: string | null } | null {
-  const own = beforeLineOf(delivery);
-
-  if (own == null) return null;
-
-  const channel = t(`eventMessages.${CHANNEL_KEY[delivery.channel]}`);
-  const line: ReachWords =
-    own.kind === 'held'
-      ? { word: both(channel, t('eventMessages.receipt.held')), reason: null }
-      : own.kind === 'tooLate'
-        ? { word: both(channel, t('eventMessages.notSentTooLate')), reason: null }
-        : {
-            word: t('eventMessages.automatic.notReached'),
-            reason: t(`eventMessages.${notSentOnKey(delivery.channel, delivery.reason)}`),
-          };
-
-  return {
-    line,
-    under: own.under == null ? null : t(`eventMessages.automatic.${own.under}`),
-  };
-}
-
 /** Held draws sc-3966's amber bars, as its demo does; every other group its delivery mark. */
 function ReachMark({ group, mark, side }: { group: ReceiptGroup; mark?: MarkKey; side: number }) {
   if (group === 'held') return <ShapeMark kind="paused" side={side} ink={tokens.colorAttention} />;
@@ -340,11 +262,11 @@ function ReachMark({ group, mark, side }: { group: ReceiptGroup; mark?: MarkKey;
 }
 
 /** A text waiting for the morning is still going; a failed one is the bounced cross, a stopped one the optout slash, as the demo draws them. */
-function markOf(delivery: GuestMessageDelivery, before: boolean): MarkKey {
+function markOf(delivery: GuestMessageDelivery): MarkKey {
   if (smsFailed(delivery)) return 'bounced';
 
   return delivery.state === 'not_sent'
-    ? groupMark(receiptGroupOf(delivery), before)
+    ? RECEIPT_MARK[receiptGroupOf(delivery)]
     : MARKS[delivery.state];
 }
 

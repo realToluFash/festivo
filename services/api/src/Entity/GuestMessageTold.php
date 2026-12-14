@@ -13,6 +13,7 @@ use Symfony\Component\Uid\Uuid;
 #[ORM\Entity]
 #[ORM\Table(name: 'guest_message_tolds')]
 #[ORM\UniqueConstraint(name: 'uniq_guest_message_told', columns: ['message_id', 'guest_id'])]
+#[ORM\UniqueConstraint(name: 'uniq_before_told', columns: ['before_event_id', 'guest_id'])]
 class GuestMessageTold
 {
     #[ORM\Id]
@@ -20,8 +21,12 @@ class GuestMessageTold
     private Uuid $id;
 
     #[ORM\ManyToOne(targetEntity: GuestMessage::class)]
-    #[ORM\JoinColumn(nullable: false, onDelete: 'CASCADE')]
-    private GuestMessage $message;
+    #[ORM\JoinColumn(nullable: true, onDelete: 'CASCADE')]
+    private ?GuestMessage $message;
+
+    #[ORM\ManyToOne(targetEntity: Event::class)]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'CASCADE')]
+    private ?Event $beforeEvent = null;
 
     #[ORM\ManyToOne(targetEntity: Guest::class)]
     #[ORM\JoinColumn(nullable: false, onDelete: 'CASCADE')]
@@ -37,10 +42,11 @@ class GuestMessageTold
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE)]
     private DateTimeImmutable $markedAt;
 
-    public function __construct(Uuid $id, GuestMessage $message, Guest $guest, User $markedBy, DateTimeImmutable $markedAt)
+    public function __construct(Uuid $id, GuestMessage|Event $message, Guest $guest, User $markedBy, DateTimeImmutable $markedAt)
     {
         $this->id = $id;
-        $this->message = $message;
+        $this->message = $message instanceof GuestMessage ? $message : null;
+        $this->beforeEvent = $message instanceof Event ? $message : null;
         $this->guest = $guest;
         $this->markedBy = $markedBy;
         $this->markedByName = $markedBy->getName();
@@ -52,9 +58,14 @@ class GuestMessageTold
         return $this->id;
     }
 
-    public function getMessage(): GuestMessage
+    public function getMessage(): ?GuestMessage
     {
         return $this->message;
+    }
+
+    public function getBeforeEvent(): ?Event
+    {
+        return $this->beforeEvent;
     }
 
     public function getGuest(): Guest

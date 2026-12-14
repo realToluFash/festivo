@@ -43,12 +43,14 @@ import {
   ScrollView,
   type StyleProp,
   StyleSheet,
+  type TextInputInstance,
   View,
   type ViewInstance,
   type ViewStyle,
 } from 'react-native';
 import Svg, { Circle, Defs, Text as SvgText } from 'react-native-svg';
 
+import { screenReaderFocusModule } from '../../modules/screen-reader-focus/index.ts';
 import { dateLocale } from '../i18n/index.ts';
 import {
   type RequestLine,
@@ -413,7 +415,7 @@ function Room({
   const [refusedInCard, setRefusedInCard] = useState(false);
   const [say, setSay] = useState<string | null>(null);
   const [said, setSaid] = useState(0);
-  const tiles = useRef(new Map<string, ViewInstance | null>());
+  const tiles = useRef(new Map<string, FocusStop | null>());
   const [panelButtons, setPanelButtons] = useState<readonly string[]>([]);
   const heading = useRef<ViewInstance | null>(null);
   const focusTo = useRef<OpenedFocus | string | null>(null);
@@ -568,7 +570,7 @@ function Room({
     else if (answer !== 'blank') lineFor(request.id, answer);
   }
 
-  const tileRef = (key: string) => (node: ViewInstance | null) => {
+  const tileRef = (key: string) => (node: FocusStop | null) => {
     tiles.current.set(key, node);
   };
   const order = planOrder(sections);
@@ -1116,17 +1118,22 @@ const STRAY_MS = 500;
 
 const tileId = (key: string) => `room.plan.${key}`;
 
+type FocusStop = ViewInstance | TextInputInstance;
+
 /** Android's Tab goes by where views sit on screen, so each stop names the next by its native tag (sc-146603). */
 function useFocusChain(
   runs: readonly (readonly string[])[],
-  nodeOf: (stop: string) => ViewInstance | null,
+  nodeOf: (stop: string) => FocusStop | null,
 ): void {
-  const named = useRef(new Map<ViewInstance, number>());
+  const named = useRef(new Map<FocusStop, number>());
+  const unconfirmed = useRef(new Set<FocusStop>());
 
   // A turn of the tablet draws the tiles again under new tags, so the chain is checked after every render.
   useEffect(() => {
     if (Platform.OS !== 'android') return;
-    const drawn = new Map<string, ViewInstance>();
+    const links = named.current;
+    const unconfirmedInputs = unconfirmed.current;
+    const drawn = new Map<string, FocusStop>();
     const tags = new Map<string, number>();
     for (const stop of runs.flat()) {
       const node = nodeOf(stop);
@@ -1136,13 +1143,48 @@ function useFocusChain(
       tags.set(stop, tag);
     }
     const chain = new Map(runs.flatMap((run) => [...focusChain(run, tags)]));
-    const now = new Map<ViewInstance, number>();
+    const now = new Map<FocusStop, number>();
     for (const [stop, node] of drawn) now.set(node, chain.get(stop) ?? NO_ID);
-    for (const [node] of named.current)
-      if (!now.has(node) && node.isConnected) now.set(node, NO_ID);
-    for (const [node, to] of now)
-      if ((named.current.get(node) ?? NO_ID) !== to) node.setNativeProps({ nextFocusForward: to });
-    named.current = new Map([...now].filter(([, to]) => to !== NO_ID));
+    for (const node of new Set([...links.keys(), ...unconfirmedInputs])) {
+      if (!node.isConnected) {
+        links.delete(node);
+        unconfirmedInputs.delete(node);
+      } else if (!now.has(node)) now.set(node, NO_ID);
+    }
+
+    let current = true;
+    const recordLink = (node: FocusStop, to: number) => {
+      if (to === NO_ID) links.delete(node);
+      else links.set(node, to);
+    };
+    for (const [node, to] of now) {
+      if (!unconfirmedInputs.has(node) && (links.get(node) ?? NO_ID) === to) continue;
+      if ('isFocused' in node) {
+        // React Native's Android TextInput manager does not expose nextFocusForward.
+        const tag = findNodeHandle(node);
+        const nativeFocus = screenReaderFocusModule;
+        if (tag == null || !nativeFocus?.setInputNextFocusForward) continue;
+        unconfirmedInputs.add(node);
+        const installLink = async (retry: boolean) => {
+          if (!current || !node.isConnected) return;
+          const installed = await nativeFocus
+            .setInputNextFocusForward?.(tag, to)
+            .catch(() => false);
+          if (!current || !node.isConnected) return;
+          if (installed === true) {
+            recordLink(node, to);
+            unconfirmedInputs.delete(node);
+          } else if (retry) requestAnimationFrame(() => void installLink(false));
+        };
+        void installLink(true);
+      } else {
+        node.setNativeProps({ nextFocusForward: to });
+        recordLink(node, to);
+      }
+    }
+    return () => {
+      current = false;
+    };
   });
 }
 

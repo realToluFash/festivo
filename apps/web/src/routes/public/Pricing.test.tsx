@@ -329,9 +329,61 @@ describe('Pricing (sc-131639)', () => {
       }
       expect(scrolled).toHaveLength(3);
 
+      const list = screen.getByRole('listbox');
+      const second = screen.getAllByRole('option')[1];
+      if (second == null) throw new Error('fewer than two countries');
+      list.scrollTop = 20;
+      fireEvent.mouseMove(second, { clientX: 30, clientY: 70 });
+      expect(field.getAttribute('aria-activedescendant')).toBe(second.id);
+      expect(scrolled).toHaveLength(3);
+      expect(list.scrollTop).toBe(20);
+
       type(field, 'a');
-      type(field, 'al');
+      const first = screen.getByRole('option', { selected: true });
+      expect(first).toBe(screen.getAllByRole('option')[0]);
+      expect(list.scrollTop).toBe(0);
+
+      list.scrollTop = 200;
+      type(field, 'an');
+      expect(screen.getByRole('option', { selected: true })).toBe(screen.getAllByRole('option')[0]);
+      expect(list.scrollTop).toBe(0);
       expect(scrolled).toHaveLength(5);
+    });
+
+    it('brings the highlighted endpoint back after the list is wheeled away', () => {
+      const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
+      const field = picker();
+      type(field, 'a');
+
+      const list = screen.getByRole('listbox');
+      const options = screen.getAllByRole('option');
+      const first = options[0];
+      const last = options.at(-1);
+      if (first == null || last == null || first === last) {
+        throw new Error('fewer than two countries match a');
+      }
+      expect(field.getAttribute('aria-activedescendant')).toBe(first.id);
+
+      fireEvent.wheel(list, { deltaY: 200 });
+      list.scrollTop = 200;
+      scroll.mockClear();
+      press(field, 'ArrowUp');
+      expect(field.getAttribute('aria-activedescendant')).toBe(first.id);
+      expect(list.scrollTop).toBe(0);
+      expect(scroll.mock.contexts).toEqual([first]);
+
+      for (let index = 1; index < options.length; index += 1) press(field, 'ArrowDown');
+      expect(field.getAttribute('aria-activedescendant')).toBe(last.id);
+
+      fireEvent.wheel(list, { deltaY: -200 });
+      list.scrollTop = 0;
+      scroll.mockClear();
+      press(field, 'ArrowDown');
+      expect(field.getAttribute('aria-activedescendant')).toBe(last.id);
+      expect(scroll.mock.contexts).toEqual([last]);
+      expect(scroll).toHaveBeenCalledWith({ block: 'nearest' });
+      press(field, 'Enter');
+      expectClosedOn(field, last.textContent ?? '');
     });
 
     it('shade only the active country, which a pointer makes active by moving onto it and not by resting under a scroll (sc-163970)', () => {

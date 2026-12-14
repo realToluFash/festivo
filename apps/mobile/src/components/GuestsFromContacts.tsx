@@ -10,7 +10,7 @@ import {
   contactsBody,
   numberFields,
   peopleIn,
-  planNameOf,
+  peopleLimitWords,
   planRoom,
   reviewCounts,
   reviewRowsOf,
@@ -43,6 +43,7 @@ import { sendingName } from '../kit/readOut.ts';
 import { tokens } from '../theme/tokens.ts';
 import { AlertLine } from './AlertLine.tsx';
 import { Amber, AmberLine } from './Amber.tsx';
+import { ContactsRaisedDetails } from './ContactsRaisedDetails.tsx';
 import { SearchField } from './EventsSearch.tsx';
 import { Field, TextField, focusChecked } from './Field.tsx';
 import { DoneLine, SheetBody, SheetLayer } from './FormLayers.tsx';
@@ -478,6 +479,7 @@ export function ContactsReview({
   const emails = useRef(new Map<string, TextInputInstance>());
   const scroll = useRef<ScrollViewInstance>(null);
   const refusal = useRef<ViewInstance>(null);
+  const roomRead = useRef(0);
   const readerOn = useScreenReaderOn();
   const fixSaid = useRef(() => {});
   const count = rows.length;
@@ -491,10 +493,11 @@ export function ContactsReview({
 
   useEffect(() => {
     let live = true;
+    const readId = ++roomRead.current;
     api
       .guestRoom(eventId)
       .then((read) => {
-        if (live) setRoom(read);
+        if (live && roomRead.current === readId) setRoom(read);
       })
       .catch(() => undefined);
     return () => {
@@ -559,13 +562,19 @@ export function ContactsReview({
       await sendingSaid();
       onAdded(added);
     } catch (error) {
-      setAdding(false);
       const failure = contactsAddFailureOf(error, t, organisation?.name ?? '');
       if (failure.kind === 'readOnly') setReadOnly(failure.refusal);
       else if (failure.kind === 'planLimit') {
-        setRoom(await api.guestRoom(eventId).catch(() => room));
-        setRefused(true);
+        roomRead.current += 1;
+        const refusedRoom = failure.room ?? (await api.guestRoom(eventId).catch(() => room));
+        if (refusedRoom == null) {
+          setFailed('failed');
+        } else {
+          setRoom(refusedRoom);
+          setRefused(true);
+        }
       } else setFailed(failure.kind);
+      setAdding(false);
     }
   }
 
@@ -606,14 +615,10 @@ export function ContactsReview({
   ) : room == null || room.organisationId == null || room.onContract ? null : (
     <AskOwner ask={owners.ask} onPress={owners.press} testID="guests.review.ask" />
   );
-  const figure =
-    plan == null
-      ? ''
-      : t('limitReached.figure.people', {
-          count: plan.after,
-          allowed: plan.allowed,
-          plan: planNameOf(room?.plan),
-        });
+  const limit =
+    plan == null || room == null
+      ? null
+      : peopleLimitWords({ ...room, allowed: plan.allowed, count: plan.after }, t);
 
   const foot =
     rows.length === 0 ? null : (
@@ -622,13 +627,11 @@ export function ContactsReview({
           <AlertLine text={t('fromContacts.fixRows', { count: problems.fix })} />
         )}
         {plan != null && !plan.over && <RoomLeft room={plan.room} />}
-        {plan?.over === true && (
-          <Amber
-            title={t('limitReached.title.people', { count: plan.allowed })}
-            testID="guests.review.limit"
-          >
+        {plan?.over === true && limit != null && (
+          <Amber title={limit.title} testID="guests.review.limit">
+            {limit.raised != null && <AmberLine ink text={limit.raised} />}
             <Text size={14} weight="medium" style={[styles.secondary, styles.figures]}>
-              {figure}
+              {limit.figure}
             </Text>
             <AmberLine
               ink
@@ -753,7 +756,7 @@ export function ContactsReview({
                 ),
                 onClose: () => setReadOnly(null),
               }
-            : refused && plan != null
+            : refused && limit != null
               ? {
                   layer: (
                     <SheetLayer
@@ -787,7 +790,7 @@ export function ContactsReview({
                                   }),
                                 })
                           }
-                          figure={figure}
+                          limit={limit}
                           way={way}
                         />
                         <Pill
@@ -1037,17 +1040,26 @@ function RoomLeft({ room }: { room: number }) {
   );
 }
 
-function Refused({ line, figure, way }: { line: string; figure: string; way: ReactNode }) {
+function Refused({
+  line,
+  limit,
+  way,
+}: {
+  line: string;
+  limit: ReturnType<typeof peopleLimitWords>;
+  way: ReactNode;
+}) {
   const { t } = useTranslation();
-  useReadOut(line);
+  useReadOut(limit.raised == null ? line : `${line} ${limit.title}. ${limit.raised}`);
 
   return (
     <View style={styles.tight} accessibilityRole="alert">
       <Text size={16} weight="semibold" style={styles.lines}>
         {line}
       </Text>
+      {limit.raised != null && <ContactsRaisedDetails title={limit.title} line={limit.raised} />}
       <Text size={14} weight="medium" style={[styles.secondary, styles.figures]}>
-        {figure}
+        {limit.figure}
       </Text>
       <DoneLine text={t('fromContacts.listKept')} size={14.5} />
       <AmberLine ink text={`· ${t('fromContacts.removeRows')}`} />

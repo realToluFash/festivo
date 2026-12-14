@@ -53,17 +53,14 @@ export function CountryPicker({
       if (picked != null) choose(picked.code);
     },
     onEscape: close,
+    optionIdPrefix: `${id}-`,
+    filterText: typed,
   });
   const { active, setActive } = keys;
 
   useEffect(() => {
     if (startTyped != null) setActive(0);
   }, [startTyped, setActive]);
-
-  useEffect(() => {
-    if (!open || active < 0) return;
-    document.getElementById(`${id}-${active}`)?.scrollIntoView?.({ block: 'nearest' });
-  }, [id, open, active]);
 
   return (
     <div className={className == null ? 'pr-country' : `pr-country ${className}`}>

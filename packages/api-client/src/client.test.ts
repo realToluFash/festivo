@@ -69,6 +69,32 @@ describe("an event's version (sc-28121)", () => {
   });
 });
 
+describe('people per event room', () => {
+  const raised = {
+    planAllowed: 100,
+    endsAt: '2026-12-19T00:00:00+00:00',
+    until: 'Friday 18 Dec at 23:59 GMT',
+  };
+
+  test.each([
+    [raised, raised],
+    [undefined, null],
+    [{ ...raised, until: undefined }, null],
+  ])('reads the support raise when the response includes all of it', async (member, expected) => {
+    const client = new ApiClient({
+      baseUrl: () => 'http://api.test',
+      fetch: async () => Response.json({ plan: 'free', allowed: 150, people: 149, raised: member }),
+    });
+
+    await expect(client.guestRoom('event-1')).resolves.toMatchObject({
+      plan: 'free',
+      allowed: 150,
+      people: 149,
+      raised: expected,
+    });
+  });
+});
+
 describe('errors arrive as problem documents', () => {
   test('a failure rejects with the code, not just a status', async () => {
     const client = new ApiClient({

@@ -80,9 +80,10 @@ tagged comment, because a line inside a report is not in anybody's inbox.
 
 ## 2. Answering
 
-Reply **in the thread** — `sq <role> comment sc-N --reply-to <id> --text "…"` — never as a
-new top-level comment. The reply goes on the thread's root, and its header addresses the
-asker unless you add `--to`:
+Reply **in the thread** — `sq <role> comment sc-N --reply-to <id> --to <asker> --text "…"`
+— never as a new top-level comment. The reply goes on the thread's root. Every reply
+chooses: `--to <asker>` when it gives them something to do, `--untagged` when it only
+confirms. sq refuses a reply that chooses neither, since a tag wakes the asker for a run:
 
 ```text
 [qa] (from pm)
