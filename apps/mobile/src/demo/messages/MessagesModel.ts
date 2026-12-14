@@ -2240,11 +2240,12 @@ export function resultOf(draft: Draft): {
   seen: number;
 } {
   const check = checkOf(draft);
+  const pageOnly = !draft.channels.email && !draft.channels.sms && !draft.channels.wa;
 
   return {
     count: check.count,
-    reached: check.count - check.cantTell,
-    soFar: draft.soFar ?? Math.round(check.count * 0.4),
+    reached: pageOnly ? 0 : check.count - check.cantTell,
+    soFar: draft.soFar ?? (pageOnly ? 0 : Math.round(check.count * 0.4)),
     seen: draft.seen,
   };
 }

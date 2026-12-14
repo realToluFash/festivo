@@ -35,7 +35,7 @@ import {
   draftChip,
   toChip,
 } from './MessagesModel.ts';
-import { type ResendTicks, resendOf, resendTicksOf } from './Reach.ts';
+import { type ResendTicks, isPageOnly, reachViewOf, resendOf, resendTicksOf } from './Reach.ts';
 import { parkingReachOf } from './ReasonsSample.ts';
 import {
   GUESTS,
@@ -610,11 +610,14 @@ function SentMessage({
   follow?: boolean;
 }) {
   const result = resultOf(draft);
+  const pageOnly = isPageOnly({ draft }, 'draft');
+  const view = pageOnly && last && draft === talk.m.draft ? reachViewOf(talk.m, 'draft') : null;
   const time = draft.step === 'sent' || !last || follow ? say.byAt(READER, draft.time) : draft.time;
+  const reached = say.reached(result.reached, result.count);
   const reach =
     last || draft.step === 'sending'
       ? []
-      : [{ word: `${say.reached(result.reached, result.count)} · ${say.seenBy(result.seen)}` }];
+      : [{ word: pageOnly ? reached : `${reached} · ${say.seenBy(result.seen)}` }];
   const bits: Bit[] =
     draft.step === 'sending' || draft.step === 'sent'
       ? [{ word: W.onTheirPage, where: 'page' }, { word: time }, ...reach]
@@ -647,10 +650,11 @@ function SentMessage({
       )}
       {last && draft.step === 'sent' && (
         <Receipt
-          reached={result.reached}
+          reached={view?.parts[0]?.count ?? result.reached}
           of={result.count}
           seen={result.seen}
           onWho={talk.onWhoSent}
+          {...(view == null ? {} : { line: view.line, bar: view.parts })}
         />
       )}
       {last && draft.step === 'sent' && talk.m.heldAfterSend != null && (

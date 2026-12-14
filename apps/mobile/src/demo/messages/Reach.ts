@@ -46,7 +46,17 @@ import {
 import { STW } from './SoirelyStop.ts';
 import { readsOnly } from './NoticeStates.ts';
 import { failedReason } from './Sms.ts';
-import { type TrySmsView, offersTrySms, textedGroup, textedLines, trySmsOf } from './TrySms.ts';
+import {
+  TEXTED_LINE,
+  type Texted,
+  type TrySmsView,
+  balanceAfterText,
+  offersTrySms,
+  textedGroup,
+  textedLines,
+  textedOf,
+  trySmsOf,
+} from './TrySms.ts';
 import {
   PAGE_ONLY,
   PAGE_ONLY_CAN,
@@ -68,6 +78,8 @@ export function isPhone(text: string): boolean {
 
   return /^\+[\d\s().-]+$/u.test(typed) && typed.replace(/\D/gu, '').length >= 7;
 }
+
+const CHANNELS = ['email', 'sms', 'wa'] as const;
 
 export const FIX_WORD: Record<FixKind, string> = {
   fixEmail: W.fixEmail,
@@ -109,18 +121,18 @@ function isChannel(line: ReachLine, how: FixKind): boolean {
 /** After a fix or an add: the channel lines keep what happened, and the row reads Updated · not sent yet until Send again, then the new channel reads Sent. */
 function shownPerson(m: Messages, of: ReachedOf, person: NotReached): ReachPerson {
   const texted = m.texted?.[personAt(of, person.key)];
-  if (texted != null)
-    return {
-      ...person,
-      lines: textedLines(person.lines, texted),
-      fixes: [W.toldInPerson],
-      offer: false,
-    };
   const resent = m.resentOn?.[personAt(of, person.key)];
   if (resent != null)
     return {
       ...person,
-      lines: resent.map((channel) => SENDING_LINE[channel]),
+      lines: resentLines(resent, texted),
+      fixes: [W.toldInPerson],
+      offer: false,
+    };
+  if (texted != null)
+    return {
+      ...person,
+      lines: textedLines(person.lines, texted),
       fixes: [W.toldInPerson],
       offer: false,
     };
@@ -155,6 +167,16 @@ function shownPerson(m: Messages, of: ReachedOf, person: NotReached): ReachPerso
       : person.lines.map((line, place) => (place === index ? sent : line));
 
   return { ...person, lines, fixes: [W.toldInPerson], offer: false };
+}
+
+function resentLines(
+  resent: readonly ChannelKey[],
+  texted: Texted | undefined,
+): readonly ReachLine[] {
+  return CHANNELS.flatMap((channel) => {
+    if (channel === 'sms') return texted == null ? [] : [TEXTED_LINE[texted]];
+    return resent.includes(channel) ? [SENDING_LINE[channel]] : [];
+  });
 }
 
 function toldPerson({ updated: _updated, ...person }: ReachPerson, time: string): ReachPerson {
@@ -360,7 +382,8 @@ function counted(m: Messages, of: ReachedOf): Counted {
         return [];
       }
       const texted = m.texted?.[at];
-      if (texted != null && group.key !== textedGroup(texted)) {
+      const resentToo = group.key === 'inProgress' && m.resentOn?.[at] != null;
+      if (texted != null && !resentToo && group.key !== textedGroup(texted)) {
         (textedGroup(texted) === 'held' ? held : going).push(shown);
         return [];
       }
@@ -589,8 +612,6 @@ export interface ResendView {
 
 export type ResendTicks = Readonly<Record<ChannelKey, boolean>>;
 
-const CHANNELS = ['email', 'sms', 'wa'] as const;
-
 export function resendTicksOf(m: Messages, of: ReachedOf): ResendTicks {
   if (m.resendTicks != null) return m.resendTicks;
   const went: readonly ChannelKey[] =
@@ -760,13 +781,25 @@ function resentPageOnly(m: Messages, after: Messages, ticks: ResendTicks): Messa
   const of = reachedOf(m);
   if (!isPageOnly(m, of) || after.soirelyStop !== m.soirelyStop) return after;
   const told = resendBy(m, counted(m, of), ticks).filter((one) => one.on.length > 0);
+  const resentOn = { ...after.resentOn };
+  const texted = { ...after.texted };
+  let balance = after.balance;
+
+  for (const { person, on } of told) {
+    const at = personAt(of, person.key);
+    const others = on.filter((channel) => channel !== 'sms');
+    if (others.length > 0) resentOn[at] = others;
+    if (on.includes('sms') && person.mobile != null) {
+      texted[at] = textedOf(person.mobile, balance);
+      balance = balanceAfterText(person.mobile, balance);
+    }
+  }
 
   return {
     ...after,
-    resentOn: {
-      ...after.resentOn,
-      ...Object.fromEntries(told.map((one) => [personAt(of, one.person.key), one.on])),
-    },
+    resentOn,
+    texted,
+    balance,
     resentOut: ticks.email ? PAGE_ONLY.drawnOut : (after.resentOut ?? 0),
   };
 }

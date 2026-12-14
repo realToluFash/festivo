@@ -489,6 +489,15 @@ describe('Who it reached, a message sent on their page only (sc-3966, pm 14 Dec)
     });
   });
 
+  it('tells Kwame by WhatsApp alone, and by WhatsApp in place of a text with SMS too', () => {
+    expect(
+      resendOf(pageOnly, 'new', { email: false, sms: false, whatsApp: true }, GROUPS),
+    ).toMatchObject({ count: 1, texts: 0, whatsApps: 1 });
+    expect(
+      resendOf(pageOnly, 'new', { email: false, sms: true, whatsApp: true }, GROUPS),
+    ).toMatchObject({ count: 1, texts: 0, whatsApps: 1 });
+  });
+
   it('after the resend by email: 94 in progress, 2 still on their page only', () => {
     const resent = changed(pageOnly, { kind: 'resent', thread: 'new', ticks: EMAIL });
     const { reach, line } = whoIn(resent);

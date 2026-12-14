@@ -138,6 +138,7 @@ export function ReachedView({
   const headId = useId();
   const who = whoOf(inbox, of, thread, to.book.groups);
   const { reach } = who;
+  const going = reach.parts.some((part) => part.kind === 'inProgress' && part.count > 0);
   const shown = shownOf(who, show);
   const first = outsIn(inbox, thread)[0] ?? inbox.scheds.find((one) => one.id === thread);
   const back =
@@ -226,7 +227,7 @@ export function ReachedView({
           )}
         </div>
         <h2 className="mg-reached-sum" tabIndex={-1} data-focus="heading">
-          {filled(of === 'new' ? MW.reachedSoFar : MW.reached, {
+          {filled(of === 'new' || (of === 'pageOnly' && going) ? MW.reachedSoFar : MW.reached, {
             count: reach.reached,
             total: reach.of,
           })}

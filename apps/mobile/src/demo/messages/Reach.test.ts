@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { type Action, type Messages, reduce, startOf } from './MessagesModel.ts';
+import {
+  type Action,
+  type Messages,
+  draftLine,
+  reduce,
+  resultOf,
+  startOf,
+} from './MessagesModel.ts';
 import type { PersonKey } from './MessagesSample.ts';
 import { CHANNEL_WORD, W, say } from './MessagesWords.ts';
 import {
@@ -695,6 +702,52 @@ describe('a message sent with no channel ticked (?state=sentPageOnly)', () => {
     expect(resendSaysOf(resendOf(startOf('resend', false), 'parking'), EMAIL, 1500).line).toBe(
       W.alreadyOnPage,
     );
+  });
+
+  it('reads Reached 0 of 96 in its row and its receipt, and 0 so far while it sends', () => {
+    const draft = pageOnly().draft;
+    if (draft == null) throw new Error('no draft');
+
+    expect(draftLine(draft)).toBe(say.reached(0, 96));
+    expect(resultOf(draft)).toMatchObject({ reached: 0, soFar: 0 });
+    expect(draftLine({ ...draft, step: 'sending', soFar: null })).toBe(say.soFar(0, 96));
+  });
+
+  it('tells Kwame by WhatsApp alone, and by WhatsApp in place of a text with SMS too', () => {
+    const m = pageOnly();
+    const wa = resendOf(m, 'draft', { email: false, sms: false, wa: true });
+    const both = resendOf(m, 'draft', { email: false, sms: true, wa: true });
+
+    expect([wa.count, wa.texts, wa.whatsApps]).toEqual([1, 0, 1]);
+    expect([both.count, both.texts, both.whatsApps]).toEqual([1, 0, 1]);
+    expect(wa.names).toEqual([
+      `Marta Silva · ${W.hasNotAgreedWhatsApp}`,
+      `Tomás Ferreira · ${W.hasNotAgreedWhatsApp}`,
+    ]);
+  });
+
+  it('charges a resend by SMS as Send by SMS does, and holds it with no credits', () => {
+    const SMS = { email: false, sms: true, wa: false } as const;
+    const resent = (balance: number) =>
+      run(
+        { ...pageOnly(), balance, open: { kind: 'draft' }, resending: true },
+        { type: 'resent', ticks: SMS },
+        { type: 'open', open: { kind: 'reached', of: 'draft' } },
+      );
+    const credits = resendOf(pageOnly(), 'draft', SMS).credits;
+
+    expect(resent(1500).balance).toBe(1500 - credits);
+    expect(personOf(resent(1500), 'kwame')?.lines.map((line) => line.word)).toEqual([
+      say.where(CHANNEL_WORD.sms, W.sent),
+    ]);
+    expect(resent(0).balance).toBe(0);
+    expect(groupsOf(resent(0))).toEqual([
+      [W.held, 1],
+      [W.pageOnly, 95],
+    ]);
+    expect(personOf(resent(0), 'kwame')?.lines.map((line) => line.word)).toEqual([
+      say.where(CHANNEL_WORD.sms, W.held),
+    ]);
   });
 
   it('after a resend by email, counts 94 in progress by Email · Sending… and leaves 2 on their page only', () => {

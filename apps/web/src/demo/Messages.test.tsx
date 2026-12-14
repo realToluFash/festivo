@@ -1162,6 +1162,11 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
 
       expect(within(check).getByText('Sending to 4 people cannot be undone.')).toBeDefined();
       expect(within(check).getByText('Still can’t be told · 7')).toBeDefined();
+      expect(
+        within(check).getByRole('group', {
+          name: 'The message is already on their page. Soirely tells them again by:',
+        }),
+      ).toBeDefined();
     },
   );
 
@@ -1478,7 +1483,7 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
         await screen.findByText('Reached 0 of 96 · 94 in progress · 2 on their page only'),
       ).toBeDefined();
       fireEvent.click(screen.getByRole('button', { name: 'Who it reached' }));
-      await screen.findByRole('heading', { level: 2, name: 'Reached 0 of 96' });
+      await screen.findByRole('heading', { level: 2, name: 'Reached 0 of 96 so far' });
       expect(screen.getByText('94 in progress · 2 on their page only')).toBeDefined();
       expect(within(region('In progress · 94')).getAllByText('Email')).toHaveLength(2);
       expect(linesOf('Kwame Mensah')).toEqual(['Email · Sending…']);
@@ -1506,6 +1511,11 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
       expect(region('In progress · 94')).toBeDefined();
       expect(region('On their page only · 2')).toBeDefined();
       expect(screen.getByRole('button', { name: 'Resend to the 2 not reached' })).toBeDefined();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Resend to the 2 not reached' }));
+      const check = await screen.findByRole('alertdialog', { name: 'Check it before it goes' });
+
+      expect(within(check).queryByText(/tells them again/u)).toBeNull();
     });
 
     it('texts Kwame by Try SMS instead, and marks Marta as told with an Undo', SLOW, async () => {
