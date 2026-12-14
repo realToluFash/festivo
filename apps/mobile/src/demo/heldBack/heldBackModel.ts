@@ -20,8 +20,16 @@ export const NIGHT_EVENT = 'Adébáyọ̀ at 60';
 /** sc-113614's fit check: 40 characters, whole on ‹'s row or Back. */
 export const LONG_NIGHT_EVENT = 'Adaeze and Tunde’s wedding at Eko Hotels';
 
-/** sc-169463: the assistant on the bare Overview, closed, open empty, open on one of Overview's questions, Off or Unavailable. */
-export const HELD_ASKS = ['closed', 'open', 'summary', 'late', 'off', 'unavailable'] as const;
+/** sc-169463: the assistant on the bare Overview, closed, open empty, open on one of Overview's questions, Off or Unavailable, or on the All dates its Summarise answer opened, the conversation kept. */
+export const HELD_ASKS = [
+  'closed',
+  'open',
+  'summary',
+  'late',
+  'off',
+  'unavailable',
+  'dates',
+] as const;
 export type HeldAsk = (typeof HELD_ASKS)[number];
 
 export interface HeldBoard {
@@ -190,9 +198,34 @@ export const HELD_ASSISTANT_BOARDS: readonly { title: string; what: string; href
     href: heldHref({ over: 'landing', level: 'service', ask: 'summary' }),
   },
   {
+    title: 'What’s late? · Can view',
+    what: 'Agree the toasts links Schedule →, which opens; Confirm the cake links All dates →',
+    href: heldHref({ over: 'night', level: 'view', ask: 'late' }),
+  },
+  {
     title: 'What’s late? · a service level',
-    what: 'Seating plain, All dates → opens All dates with the conversation kept',
+    what: 'Schedule plain, All dates → opens the event’s own All dates with the conversation kept',
     href: heldHref({ over: 'night', level: 'service', ask: 'late' }),
+  },
+  {
+    title: 'All dates · Can view',
+    what: 'All dates → from Summarise: the naming day’s four dates, ‹ Back to event; upright the tabs and on its side the sidebar are Can view’s, with no Messages or Budget',
+    href: heldHref({ over: 'night', level: 'view', ask: 'dates' }),
+  },
+  {
+    title: 'All dates · Can view, French',
+    what: 'The same page in French: the title, the intro and the rows’ marks',
+    href: heldHref({ over: 'night', level: 'view', ask: 'dates', french: true }),
+  },
+  {
+    title: 'All dates · a service level',
+    what: 'The same four dates, and Overview alone in the tabs and the sidebar',
+    href: heldHref({ over: 'night', level: 'service', ask: 'dates' }),
+  },
+  {
+    title: 'All dates · a service level, French',
+    what: 'The service level’s page in French, Overview alone around it',
+    href: heldHref({ over: 'landing', level: 'service', ask: 'dates', french: true }),
   },
   {
     title: 'Unavailable',

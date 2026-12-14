@@ -1,4 +1,4 @@
-import { type Href, router } from 'expo-router';
+import type { MarkedMilestone } from '@soirely/domain';
 import { type ReactNode, type RefObject, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
@@ -10,6 +10,7 @@ import { EventMesh } from '../../components/EventMesh.tsx';
 import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
 import { Sheet } from '../../components/Sheet.tsx';
 import { Text } from '../../components/Text.tsx';
+import { MilestoneRow, OwnerKey } from '../../components/Timeline.tsx';
 import { TabBar } from '../../components/TodayCover.tsx';
 import { meshFor } from '../../kit/today.ts';
 import { useLayout } from '../../layout/useLayout.ts';
@@ -26,6 +27,7 @@ import {
   seesEveryEvent,
 } from '../people/PeopleSample.ts';
 import { LineIcon } from '../../components/AccountCard.tsx';
+import { cardFrame } from '../../components/cardFrame.ts';
 import { Brand } from '../../components/Brand.tsx';
 import { Initials } from '../../components/Initials.tsx';
 import { Back, NameOrBack } from '../../components/SettingsParts.tsx';
@@ -33,6 +35,7 @@ import { showsBehind } from '../heldBack/heldBackModel.ts';
 import { AssistantPanel, AssistantSheet } from '../assistant/AssistantFrame.tsx';
 import { AssistantButton, type Areas, UnavailableLine } from '../assistant/AssistantParts.tsx';
 import { useAssistant } from '../assistant/AssistantState.tsx';
+import { NW } from '../night/nightModel.ts';
 import type { AreaKey } from '../events/EventsSample.ts';
 import { SidebarColumn, SidebarPlace, SidebarPlaces } from '../../components/TodaySidebar.tsx';
 import { EventThumb } from '../../components/EventThumb.tsx';
@@ -124,6 +127,13 @@ export interface HeldBehind {
   onPress: () => void;
 }
 
+/** The event's own All dates (sc-3624), opened by an answer's All dates → over the bare Overview (sc-169463). */
+export interface HeldDates {
+  now: Date;
+  timeZone: string;
+  rows: readonly MarkedMilestone[];
+}
+
 export interface MoreGroup {
   key: string;
   title: string;
@@ -159,6 +169,8 @@ export function InsideEvent({
   band,
   behind,
   asks = [],
+  dates,
+  datesAtStart = false,
   onAt,
   onSignOut,
   onAccount,
@@ -180,6 +192,10 @@ export function InsideEvent({
   behind?: HeldBehind | undefined;
   /** Inside an assistant's provider, Assistant on Overview where the bell is not, and the areas its answers may open (sc-169463). */
   asks?: readonly AreaKey[];
+  /** The event's own All dates, which All dates → opens in this frame, so its navigation is the person's own (sc-169463). */
+  dates?: HeldDates | undefined;
+  /** A board that opens on that All dates, as All dates → left it. */
+  datesAtStart?: boolean;
   who: string;
   onAt: (at: 'overview' | 'people') => void;
   onSignOut: () => void;
@@ -191,7 +207,8 @@ export function InsideEvent({
   const insets = useSafeAreaInsets();
   const { t } = useTranslation();
   const held = useAssistant();
-  const assistant = held != null && !held.off && at === 'overview' ? held : null;
+  const [onDates, setOnDates] = useState(datesAtStart);
+  const assistant = held != null && !held.off && at === 'overview' && !onDates ? held : null;
   const [more, setMore] = useState(moreAtStart);
   const [told, setTold] = useState<string | null>(null);
   const moreOpener = useRef<ViewInstance>(null);
@@ -199,6 +216,7 @@ export function InsideEvent({
   const tell = (words: string) => setTold(words);
   const go = (area: InsideArea) => {
     if (area !== at) held?.setOpen(false);
+    setOnDates(false);
     if (area === 'overview' || area === 'people') onAt(area);
     else tell(area === 'checkIn' ? CHECK_IN_LATER : `${AREA_WORDS[area]} has its own design.`);
   };
@@ -208,7 +226,10 @@ export function InsideEvent({
       held?.setOpen(false);
       go(area as InsideArea);
     },
-    onDates: () => router.push(`/demo/all-dates?event=${shown.id}` as Href),
+    onDates: () => {
+      held?.setOpen(false);
+      if (dates != null) setOnDates(true);
+    },
   };
   const button = assistant != null && (
     <AssistantButton assistant={assistant} label={t('assistant.title')} />
@@ -218,7 +239,9 @@ export function InsideEvent({
     else go(tab === W.overview ? 'overview' : 'guests');
   };
   const page =
-    at === 'overview' ? (
+    onDates && dates != null ? (
+      <DatesIn dates={dates} onBack={() => setOnDates(false)} />
+    ) : at === 'overview' ? (
       <Overview
         shown={shown}
         role={role}
@@ -229,7 +252,7 @@ export function InsideEvent({
         station={station}
         floor={floor}
         went={went}
-        onPeople={() => onAt('people')}
+        onPeople={() => go('people')}
         onSignOut={onSignOut}
         tell={tell}
       />
@@ -319,7 +342,7 @@ export function InsideEvent({
       </View>
     );
 
-  const backRow = behind != null && showsBehind(kind, at, true);
+  const backRow = behind != null && !onDates && showsBehind(kind, at, true);
   const topRow = backRow || assistant != null;
   const top = topRow ? 0 : insets.top;
 
@@ -631,6 +654,41 @@ export function You({ who, onSignOut }: { who: string; onSignOut: () => void }) 
 }
 
 /** People as anyone on the event reads it: the one list, no card, no Add, nothing opens. */
+/** sc-3624's All dates as a member sees it, inside the person's own frame: ‹ Back to event, the title, the event's milestones and the owner key. */
+function DatesIn({ dates, onBack }: { dates: HeldDates; onBack: () => void }) {
+  const { t } = useTranslation();
+  const { kind } = useLayout();
+
+  return (
+    <>
+      <NameOrBack place={null} plain={NW.backToEvent} onPress={onBack} testID="inside.dates.back" />
+      <Text size={28} weight="bold" accessibilityRole="header">
+        {t('timeline.allDates')}
+      </Text>
+      <View style={cardFrame(kind)} testID="inside.dates.page">
+        <View style={styles.dates}>
+          <Text size={tokens.typeBodyPhone.size} muted>
+            {t('timeline.intro', { timeZone: dates.timeZone })}
+          </Text>
+          <View>
+            {dates.rows.map((marked, index) => (
+              <MilestoneRow
+                key={marked.milestone.at + marked.milestone.title}
+                marked={marked}
+                timeZone={dates.timeZone}
+                now={dates.now}
+                distance={false}
+                first={index === 0}
+              />
+            ))}
+          </View>
+          <OwnerKey />
+        </View>
+      </View>
+    </>
+  );
+}
+
 function PeopleIn({ name, onBack }: { name: string; onBack: () => void }) {
   const shown = listed(everyone());
   const tag = outsideTag(ORGANISATION);
@@ -933,6 +991,7 @@ const styles = StyleSheet.create({
   },
   backRow: { flexDirection: 'row', alignItems: 'center', minHeight: tokens.sizeHit },
   apart: { flex: 1, minWidth: tokens.spaceSm },
+  dates: { gap: tokens.spaceLg },
   beside: { flexDirection: 'row' },
   paneTop: { gap: tokens.spaceSm },
   paneEnd: { flexDirection: 'row', justifyContent: 'flex-end' },

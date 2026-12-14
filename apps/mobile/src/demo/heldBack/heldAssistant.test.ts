@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import { chipsIn, overviewChips } from '../assistant/draftMessageModel.ts';
-import { heldAreas, heldStarts } from './heldAssistant.ts';
-import { HELD_ASSISTANT_BOARDS, heldBoardOf } from './heldBackModel.ts';
+import { areasFor } from '../doorCode/RedeemModel.ts';
+import { HELD_EVENT, HELD_FIXTURE, heldAreas, heldDatesOf, heldStarts } from './heldAssistant.ts';
+import { HELD_ASSISTANT_BOARDS, HELD_LEVELS, LEVEL_OF, heldBoardOf } from './heldBackModel.ts';
 
-const linked = (level: 'view' | 'service') => {
-  const turn = heldStarts(level, 'summary').start.turns[0];
+const linked = (level: 'view' | 'service', ask: 'summary' | 'late' = 'summary') => {
+  const turn = heldStarts(level, ask).start.turns[0];
   const parts = (turn?.blocks ?? []).flatMap((block) =>
     block.kind === 'list' ? block.items.flat() : block.kind === 'para' ? block.parts : [],
   );
@@ -42,6 +43,41 @@ describe('Assistant on the bare Overview (sc-169463)', () => {
       expect.arrayContaining(['guests', 'seating', 'dates', 'messages']),
     );
     expect(linked('service')).toEqual(['dates']);
+  });
+
+  it('links Schedule from What’s late? where the level opens it, and plain text where it does not', () => {
+    expect(linked('view', 'late')).toEqual(expect.arrayContaining(['schedule', 'dates']));
+    expect(heldAreas('view')).toContain('schedule');
+    expect(linked('service', 'late')).toEqual(expect.arrayContaining(['schedule', 'dates']));
+    expect(heldAreas('service')).not.toContain('schedule');
+  });
+
+  it('opens All dates on the held event’s own dates, the ones the answer counts', () => {
+    const dates = heldDatesOf(HELD_EVENT.id);
+
+    expect(heldDatesOf('evt-diner')).toBeNull();
+    expect(dates?.rows.map((row) => [row.milestone.title, row.standing, row.nextUp])).toEqual(
+      HELD_FIXTURE.dates.map((date) => [date.title, date.standing, date.nextUp]),
+    );
+    expect(HELD_FIXTURE.dates.filter((date) => date.standing === 'overdue')).toHaveLength(2);
+  });
+
+  it('frames All dates in the level’s own navigation, never Messages or Budget', () => {
+    for (const level of HELD_LEVELS) {
+      const places = areasFor(LEVEL_OF[level]).filter((area) => area !== 'checkIn');
+
+      expect(places).toEqual(heldAreas(level));
+      expect(places).not.toContain('messages');
+      expect(places).not.toContain('budget');
+    }
+    expect(areasFor(LEVEL_OF.service)).toEqual(['overview']);
+  });
+
+  it('keeps the conversation, closed, on a board that opens on All dates', () => {
+    const { start } = heldStarts('view', 'dates');
+
+    expect(start.open).toBe(false);
+    expect(start.turns).toHaveLength(1);
   });
 
   it('shows the two question chips and no drafting chip', () => {
