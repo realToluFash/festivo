@@ -43,6 +43,7 @@ const RECEIPT_MARK: Record<ReceiptGroup, MarkKey> = {
   tooLate: 'notsent',
   optedOut: 'optout',
   skipped: 'notsent',
+  noEmail: 'none',
   cant: 'none',
   pageOnly: 'none',
   reached: 'delivered',
@@ -152,13 +153,17 @@ function Receipt({
   before: boolean;
 }) {
   const { t } = useTranslation();
-  const groups = receiptGroups(send.deliveries);
+  const groups = receiptGroups(send.deliveries, { noEmail: send.noEmailGuests });
   const of = groups.reduce((sum, one) => sum + one.guests.length, 0);
   const sum = [
     t('eventMessages.reached', { count: send.reached, total: of }),
     ...(send.noEmail ? [t('eventMessages.withNoEmail', { count: send.noEmail })] : []),
   ].join(' · ');
   const count = numberFormat(currentLocale());
+  const groupWord = (group: ReceiptGroup) =>
+    before && group === 'cant'
+      ? t('eventMessages.who.noEmailOrPhone')
+      : t(`eventMessages.receipt.${RECEIPT_GROUP_KEY[group]}`);
 
   return (
     <>
@@ -180,14 +185,14 @@ function Receipt({
             key={group}
             style={styles.legendItem}
             accessible
-            accessibilityLabel={`${count.format(guests.length)} ${t(`eventMessages.receipt.${RECEIPT_GROUP_KEY[group]}`)}`}
+            accessibilityLabel={`${count.format(guests.length)} ${groupWord(group)}`}
           >
             <ReachMark group={group} mark={groupMark(group, before)} side={14} />
             <Text size={13.5} weight="semibold" accessible={false} style={styles.figures}>
               {count.format(guests.length)}
             </Text>
             <Text size={13.5} weight="medium" accessible={false} style={styles.secondary}>
-              {t(`eventMessages.receipt.${RECEIPT_GROUP_KEY[group]}`)}
+              {groupWord(group)}
             </Text>
           </View>
         ))}
@@ -195,7 +200,7 @@ function Receipt({
       {groups.map(({ group, guests }) => (
         <View key={group} style={styles.group}>
           <Text size={14} weight="bold" accessibilityRole="header">
-            {`${t(`eventMessages.receipt.${RECEIPT_GROUP_KEY[group]}`)} · ${count.format(guests.length)}`}
+            {`${groupWord(group)} · ${count.format(guests.length)}`}
           </Text>
           <View>
             {guests.map((lines, index) => (

@@ -1,3 +1,5 @@
+import { liveCounted, usesKey } from '../events/EventsWords.ts';
+
 /** Messaging B's English, as board/messaging-b-spec.md §9 lists it with its sources, and pm's 7 Nov calls (Hasn’t replied, Mark as done). */
 export const W = {
   messages: 'Messages',
@@ -262,6 +264,7 @@ function countParts(waiting: number, notMatched: number): string[] {
 }
 
 export const say = {
+  askLimited: (time: string) => `Not sent. Try again at ${time}.`,
   section: (word: string, count: number) => `${word} · ${count}`,
   where: (where: string, text: string) => `${where} · ${text}`,
   automaticRow: (name: string) => `Automatic · ${name}`,
@@ -359,7 +362,8 @@ export const say = {
   seeAll: (count: number) => `See all ${count}`,
   tell: (count: number) => `Tell ${count} guests?`,
   cannotBeReached: (count: number) => `${count} guests cannot be reached.`,
-  tellCredits: (count: number) => `Texts and WhatsApp messages use ${count} credits.`,
+  tellCredits: (count: number, texts: boolean, whatsApp: boolean) =>
+    liveCounted(usesKey(texts, whatsApp), count),
   balanceAfter: (after: string) => `Balance after sending: ${after} credits.`,
   startMoved: (now: string, was: string) => `The start time is now ${now} (was ${was}).`,
   dateMoved: (now: string, was: string) => `The date is now ${now} (was ${was}).`,

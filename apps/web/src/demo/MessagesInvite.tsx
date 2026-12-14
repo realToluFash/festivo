@@ -404,7 +404,7 @@ function NoteBox({
           <button
             type="submit"
             className="mg-send"
-            aria-label={MW.send}
+            aria-label={words.send}
             aria-keyshortcuts="Meta+Enter Control+Enter"
             aria-describedby={refused == null ? undefined : refusedId}
             data-focus="send"

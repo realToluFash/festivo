@@ -339,7 +339,7 @@ final readonly class PaymentRefunds
         });
     }
 
-    /** The most refunded at once, in the currency's minor unit: the USD line itself, or the most a day's rates keep within it, unrounded. */
+    /** The most refunded at once, in the currency's minor unit: the USD line itself, or the most a day's rates keep within it, rounded to the cent. */
     private function limitIn(string $currency, ?EuroRates $rates): ?int
     {
         $above = $this->catalogue->unitCosts()->refundApprovalAboveUsdCents;

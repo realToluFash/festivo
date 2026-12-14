@@ -2,6 +2,7 @@ import { emailProblem } from '@soirely/domain';
 import {
   type FormEvent,
   type KeyboardEvent,
+  type ReactNode,
   type RefObject,
   useEffect,
   useEffectEvent,
@@ -93,6 +94,7 @@ function showFirst(state: MessagesState | null, of: ReachedOf): Show {
   if (state === 'addedPhone') return 'optedOut';
 
   return of === 'new' ||
+    of === 'before' ||
     of === 'pageOnly' ||
     of === 'sched' ||
     of === 'receipts' ||
@@ -102,15 +104,17 @@ function showFirst(state: MessagesState | null, of: ReachedOf): Show {
     : 'notReached';
 }
 
-/** Who it reached, per person and grouped as sc-3966 counts them: a line per channel for Soirely's notice, its fix beside a failure, and their page. */
+/** Who it reached, per person and grouped as sc-3966 counts them: a line per channel for Soirely's notice, its fix beside a failure, and their page; `sent` puts a sent record's own head and summary in place of its back and reach (sc-159881). */
 export function ReachedView({
   of,
   thread,
   state,
+  sent,
 }: {
   of: ReachedOf;
   thread: ConvoId;
   state: MessagesState | null;
+  sent?: { head: ReactNode; summary: ReactNode } | undefined;
 }) {
   const { inbox, act, focus, tell, whyOff, to } = useInbox();
   const [fixing, setFixing] = useState<Fixing | null>(
@@ -201,6 +205,158 @@ export function ReachedView({
     focus('not-reached');
   }
 
+  const said = (
+    <div className="mg-reached-said" role="status">
+      {status != null && (
+        <p className="mg-status">
+          <Glyph name="info" size={15} weight={2.2} />
+          {status}
+        </p>
+      )}
+    </div>
+  );
+  const list = (
+    <>
+      <div className="mg-reached-head">
+        <h3 id={headId} tabIndex={-1} data-focus="not-reached">
+          {shown.heading}
+        </h3>
+        <ShowMenu
+          items={showItems(who)}
+          show={show}
+          open={menu}
+          onOpen={() => setMenu(true)}
+          onClose={() => setMenu(false)}
+          onShow={setShow}
+        />
+      </div>
+      {shown.empty != null && (
+        <div className="mg-told-none">
+          <p>{shown.empty}</p>
+          {show !== 'notReached' && (
+            <button type="button" className="desk-text" onClick={() => onShow('notReached')}>
+              {MW.showNotReached}
+            </button>
+          )}
+        </div>
+      )}
+      {shown.groups
+        .filter((group) => group.count > 0)
+        .map((group) => (
+          <section
+            key={group.key}
+            className="mg-group-of"
+            aria-label={`${group.name} · ${group.count}`}
+          >
+            <h4 className="mg-group-head">
+              {group.name}
+              <span className="mg-section-count"> · {group.count}</span>
+            </h4>
+            <ul className="mg-people">
+              {group.people.map((person) => (
+                <Person
+                  key={person.id}
+                  person={person}
+                  fixing={fixing?.id === person.id ? fixing : null}
+                  trying={trying === person.id}
+                  asked={asked.has(person.id) && group.key !== 'told'}
+                  marked={group.key === 'told'}
+                  onFix={(fix) => onFix(person, fix)}
+                  onSave={(address) => {
+                    if (fixing == null) return;
+                    setFixing(null);
+                    act({ kind: 'fixed', id: person.id, thread, fix: fixing.fix, address });
+                    focus('again');
+                  }}
+                  onCancel={() => {
+                    setFixing(null);
+                    focus(`fix:${person.id}`);
+                  }}
+                  onNotNow={() => {
+                    act({ kind: 'notNow', id: person.id, thread });
+                    focus(`person:${person.id}`);
+                  }}
+                  onAgain={() =>
+                    hostDid(
+                      { kind: 'sendAgain', id: person.id, thread },
+                      filled(MW.sentToSaid, { name: person.name }),
+                    )
+                  }
+                  onUndo={() =>
+                    hostDid(
+                      { kind: 'undoTold', id: person.id, thread },
+                      filled(MW.unmarkedSaid, { name: person.name }),
+                    )
+                  }
+                  onTold={(told) => {
+                    ask(person.id, false);
+                    if (told)
+                      hostDid(
+                        { kind: 'toldInPerson', id: person.id, thread },
+                        filled(MW.markedSaid, { name: person.name }),
+                      );
+                    else focus(`wa:${person.id}`);
+                  }}
+                  onSms={(send) => {
+                    setTrying(null);
+                    if (send)
+                      hostDid(
+                        { kind: 'textSms', id: person.id, thread },
+                        filled(MW.sentToSaid, { name: person.name }),
+                      );
+                    else focus(`fix:${person.id}`);
+                  }}
+                />
+              ))}
+            </ul>
+            {group.more > 0 && (
+              <p className="mg-more">
+                {many(group.key === 'pageOnly' ? 'andMoreHere' : 'andMore', group.more)}
+              </p>
+            )}
+          </section>
+        ))}
+    </>
+  );
+  const resendAt = resend > 0 && to.manage && (
+    <>
+      {closed != null && <WhyNot words={closed} />}
+      <StoppedAbove stop={resendStop} />
+      <StoppedSlot stop={resendStop} />
+      <button
+        type="button"
+        className="button button-primary mg-resend"
+        data-focus="resend"
+        aria-describedby={whyOff}
+        {...offButton(whyOff != null)}
+        onClick={() => {
+          if (resendStop.press()) {
+            focus(STOPPED_FOCUS);
+            return;
+          }
+          act({ kind: 'open', id: thread });
+          act({ kind: 'resend', resend: resendTicksOf(inbox, thread, of), of });
+          focus('check');
+        }}
+      >
+        {many('resend', resend)}
+      </button>
+    </>
+  );
+
+  if (sent != null)
+    return (
+      <div className="mg-in is-reached">
+        {sent.head}
+        <div className="mg-reached-body">
+          {said}
+          {sent.summary}
+          {list}
+        </div>
+        {resendAt}
+      </div>
+    );
+
   return (
     <div className="mg-in is-reached">
       <div className="mg-reached-top">
@@ -219,14 +375,7 @@ export function ReachedView({
         <MessagesBell top />
       </div>
       <div className="mg-reached-body">
-        <div className="mg-reached-said" role="status">
-          {status != null && (
-            <p className="mg-status">
-              <Glyph name="info" size={15} weight={2.2} />
-              {status}
-            </p>
-          )}
-        </div>
+        {said}
         <h2 className="mg-reached-sum" tabIndex={-1} data-focus="heading">
           {filled(of === 'new' || (of === 'pageOnly' && going) ? MW.reachedSoFar : MW.reached, {
             count: reach.reached,
@@ -236,129 +385,9 @@ export function ReachedView({
         <p className="mg-reached-line">{who.line}</p>
         <ReachBar reach={reach} size="big" />
         <Legend reach={reach} />
-        <div className="mg-reached-head">
-          <h3 id={headId} tabIndex={-1} data-focus="not-reached">
-            {shown.heading}
-          </h3>
-          <ShowMenu
-            items={showItems(who)}
-            show={show}
-            open={menu}
-            onOpen={() => setMenu(true)}
-            onClose={() => setMenu(false)}
-            onShow={setShow}
-          />
-        </div>
-        {shown.empty != null && (
-          <div className="mg-told-none">
-            <p>{shown.empty}</p>
-            {show !== 'notReached' && (
-              <button type="button" className="desk-text" onClick={() => onShow('notReached')}>
-                {MW.showNotReached}
-              </button>
-            )}
-          </div>
-        )}
-        {shown.groups
-          .filter((group) => group.count > 0)
-          .map((group) => (
-            <section
-              key={group.key}
-              className="mg-group-of"
-              aria-label={`${group.name} · ${group.count}`}
-            >
-              <h4 className="mg-group-head">
-                {group.name}
-                <span className="mg-section-count"> · {group.count}</span>
-              </h4>
-              <ul className="mg-people">
-                {group.people.map((person) => (
-                  <Person
-                    key={person.id}
-                    person={person}
-                    fixing={fixing?.id === person.id ? fixing : null}
-                    trying={trying === person.id}
-                    asked={asked.has(person.id) && group.key !== 'told'}
-                    marked={group.key === 'told'}
-                    onFix={(fix) => onFix(person, fix)}
-                    onSave={(address) => {
-                      if (fixing == null) return;
-                      setFixing(null);
-                      act({ kind: 'fixed', id: person.id, thread, fix: fixing.fix, address });
-                      focus('again');
-                    }}
-                    onCancel={() => {
-                      setFixing(null);
-                      focus(`fix:${person.id}`);
-                    }}
-                    onNotNow={() => {
-                      act({ kind: 'notNow', id: person.id, thread });
-                      focus(`person:${person.id}`);
-                    }}
-                    onAgain={() =>
-                      hostDid(
-                        { kind: 'sendAgain', id: person.id, thread },
-                        filled(MW.sentToSaid, { name: person.name }),
-                      )
-                    }
-                    onUndo={() =>
-                      hostDid(
-                        { kind: 'undoTold', id: person.id, thread },
-                        filled(MW.unmarkedSaid, { name: person.name }),
-                      )
-                    }
-                    onTold={(told) => {
-                      ask(person.id, false);
-                      if (told)
-                        hostDid(
-                          { kind: 'toldInPerson', id: person.id, thread },
-                          filled(MW.markedSaid, { name: person.name }),
-                        );
-                      else focus(`wa:${person.id}`);
-                    }}
-                    onSms={(send) => {
-                      setTrying(null);
-                      if (send)
-                        hostDid(
-                          { kind: 'textSms', id: person.id, thread },
-                          filled(MW.sentToSaid, { name: person.name }),
-                        );
-                      else focus(`fix:${person.id}`);
-                    }}
-                  />
-                ))}
-              </ul>
-              {group.more > 0 && (
-                <p className="mg-more">
-                  {many(group.key === 'pageOnly' ? 'andMoreHere' : 'andMore', group.more)}
-                </p>
-              )}
-            </section>
-          ))}
+        {list}
       </div>
-      {resend > 0 && to.manage && closed != null && <WhyNot words={closed} />}
-      {resend > 0 && to.manage && <StoppedAbove stop={resendStop} />}
-      {resend > 0 && to.manage && <StoppedSlot stop={resendStop} />}
-      {resend > 0 && to.manage && (
-        <button
-          type="button"
-          className="button button-primary mg-resend"
-          data-focus="resend"
-          aria-describedby={whyOff}
-          {...offButton(whyOff != null)}
-          onClick={() => {
-            if (resendStop.press()) {
-              focus(STOPPED_FOCUS);
-              return;
-            }
-            act({ kind: 'open', id: thread });
-            act({ kind: 'resend', resend: resendTicksOf(inbox, thread, of), of });
-            focus('check');
-          }}
-        >
-          {many('resend', resend)}
-        </button>
-      )}
+      {resendAt}
     </div>
   );
 }
@@ -533,6 +562,7 @@ function Person({
               <span>
                 <strong>{line.word}</strong>
                 {line.why != null && ` · ${line.why}`}
+                {line.under != null && <span className="am-sent-under">{line.under}</span>}
               </span>
             </li>
           ))}

@@ -369,6 +369,7 @@ final readonly class GuestMessagesController
             'queued' => (object) $sent->queued,
             'notSent' => (object) $sent->notSent,
             'goesAt' => $sent->goesAt?->format(\DATE_ATOM),
+            'sentAt' => $sent->sentAt?->format(\DATE_ATOM),
             'held' => $sent->held,
         ], Response::HTTP_ACCEPTED);
     }

@@ -283,6 +283,7 @@ function Thread({
         loading={state === 'automaticSentLoading'}
         both={inbox.autoBoth === true}
         before={inbox.autoBefore}
+        state={state}
       />
     );
   if (isSched(id) && outsIn(inbox, id).length === 0) {

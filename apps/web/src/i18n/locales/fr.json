@@ -660,6 +660,7 @@
     "noAccountNeeded": "Vous n’avez pas besoin de compte pour répondre.",
     "doorTitle": "À présenter à l’entrée",
     "doorLine": "Ce code vous fait entrer, vous et toute personne qui vous accompagne. Une capture d’écran convient aussi.",
+    "doorLineHousehold": "Ce code fait entrer votre foyer. Une capture d’écran convient aussi.",
     "doorLineAlone": "Une capture d’écran convient aussi.",
     "doorCode": "Votre code pour l’entrée. Il ne contient aucun nom.",
     "calendarTitle": "Ajouter à votre agenda",
@@ -8687,6 +8688,7 @@
       "tooLate": "Not sent: too late",
       "optedOut": "Désabonnement",
       "skipped": "Skipped",
+      "noEmailAddress": "Aucune adresse e-mail",
       "cantBeTold": "Impossible de prévenir",
       "pageOnly": "Uniquement sur leur page",
       "reached": "Reçu"

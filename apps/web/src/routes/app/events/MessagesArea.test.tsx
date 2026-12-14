@@ -5254,6 +5254,51 @@ describe('An automatic send in Messages (sc-3974)', () => {
     expect(document.querySelector('.am-sent-held')).toBeNull();
   });
 
+  it('heads Before you come’s guests with no email address and a mobile number as their own group, before No email or phone (sc-159881)', async () => {
+    const before = { ...DAY, id: 'before-you-come', name: 'beforeYouCome', channels: ['email'] };
+    const noAddress = (guestId: string, name: string) => ({
+      ...delivery(guestId, name, 'not_sent', 'no_address'),
+      channel: 'email',
+    });
+    onMessages({
+      'GET /api/events/ev_1/messages': () =>
+        json({ messages: [], automatic: [{ ...before, deliveries: 4 }] }),
+      'GET /api/events/ev_1/messages/automatic/before-you-come': () =>
+        json({
+          send: {
+            ...before,
+            reached: 1,
+            noEmail: 2,
+            noEmailGuests: ['g_dayo', 'g_efe'],
+            deliveries: [
+              { ...delivery('g_ada', 'Ada Obi', 'delivered', null), channel: 'email' },
+              noAddress('g_dayo', 'Dayo Ade'),
+              noAddress('g_efe', 'Efe Ola'),
+              noAddress('g_mei', 'Mei Lin Chen'),
+            ],
+          },
+        }),
+    });
+    fireEvent.click(await screen.findByRole('button', { name: /^Automatic · Before you come, / }));
+
+    expect(
+      await screen.findByRole('heading', {
+        level: 3,
+        name: 'Reached 1 of 4 · 2 with no email address',
+      }),
+    ).toBeTruthy();
+    const groups = [...document.querySelectorAll('.mg-group-of')].map((one) =>
+      one.getAttribute('aria-label'),
+    );
+    expect(groups).toEqual(['No email address · 2', 'No email or phone · 1', 'Reached · 1']);
+    expect(
+      within(screen.getByRole('region', { name: 'No email address · 2' }))
+        .getAllByRole('listitem')
+        .map((one) => one.querySelector('.mg-person-name')?.textContent)
+        .filter(Boolean),
+    ).toEqual(['Dayo Ade', 'Efe Ola']);
+  });
+
   it('keeps the first-time empty state only while there is neither a message nor a send', async () => {
     onMessages({
       'GET /api/events/ev_1/messages': () =>

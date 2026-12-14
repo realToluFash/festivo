@@ -1,5 +1,6 @@
 /** sc-3930: a plan's hard limit, or the ceiling, refused where the work is made, as LimitReached.dc.html draws it. */
 
+import { askLiftsAt, liftsAtWords } from './askLimited.ts';
 import { writtenTime, zoneName } from './clock.ts';
 
 export const LIMITS = [
@@ -18,8 +19,12 @@ export type Role = 'manage' | 'other';
 
 export type Owners = 'one' | 'several';
 
+/** Not sent carries the minute a 429 named, when its Retry-After could say one (sc-171229). */
 export type Ask =
-  { now: 'ready' } | { now: 'sending' } | { now: 'notSent' } | { now: 'sent'; owners: Owners };
+  | { now: 'ready' }
+  | { now: 'sending' }
+  | { now: 'notSent'; liftsAt?: number }
+  | { now: 'sent'; owners: Owners };
 
 export const ORGANISATION = 'Ìrè Events';
 export const PLAN = 'Free';
@@ -192,6 +197,7 @@ export const LW = {
     several: 'The owners have been sent the link to Compare plans.',
   },
   notSent: 'Not sent. Try again in a moment.',
+  limited: (time: string) => `Not sent. Try again at ${time}.`,
   inApp: 'The plan cannot be changed in the app.',
   back: {
     liveEvents: 'Back to the draft',
@@ -350,9 +356,25 @@ export function mayAsk(ask: Ask): boolean {
   return ask.now === 'ready' || ask.now === 'notSent';
 }
 
-/** The answer the demo plays: offline goes Not sent; otherwise the link goes to the sample's owners, never named. */
-export function answerOf(offline: boolean, owners: Owners): Ask {
-  return offline ? { now: 'notSent' } : { now: 'sent', owners };
+/** The answer the demo plays: offline goes Not sent; past the hourly limit, Not sent with the 429's minute; otherwise the link goes to the sample's owners, never named. */
+export function answerOf(
+  offline: boolean,
+  owners: Owners,
+  retryAfter: string | null = null,
+  now = Date.now(),
+): Ask {
+  if (offline) return { now: 'notSent' };
+  if (retryAfter == null) return { now: 'sent', owners };
+  const liftsAt = askLiftsAt(retryAfter, now);
+
+  return liftsAt == null ? { now: 'notSent' } : { now: 'notSent', liftsAt };
+}
+
+/** The alert's line: the minute when a 429 named one, otherwise in a moment. */
+export function notSentLine(ask: Ask): string | null {
+  if (ask.now !== 'notSent') return null;
+
+  return ask.liftsAt == null ? LW.notSent : LW.limited(liftsAtWords(ask.liftsAt));
 }
 
 export function refusedOn(limit: Limit): string {
@@ -378,6 +400,8 @@ export interface LimitState {
   ask: Ask;
   override?: Override;
   firstToEnd?: FirstToEnd;
+  /** The server stand-in starts past the hourly limit (sc-171229). */
+  limited?: boolean;
 }
 
 const STATES = {
@@ -391,6 +415,7 @@ const STATES = {
     ask: { now: 'sent', owners: 'several' },
   },
   liveNotSent: { limit: 'liveEvents', role: 'other', ask: { now: 'notSent' } },
+  liveLimited: { limit: 'liveEvents', role: 'other', ask: { now: 'notSent' }, limited: true },
   guestManage: { limit: 'guestAdded', role: 'manage', ask: { now: 'ready' } },
   guestOther: { limit: 'guestAdded', role: 'other', ask: { now: 'ready' } },
   importManage: { limit: 'guestImport', role: 'manage', ask: { now: 'ready' } },
@@ -443,6 +468,7 @@ export const LIMIT_PAGES: readonly {
       at('liveSentOne', 'Ask an owner, sent to the one owner'),
       at('liveSentSeveral', 'Ask an owner, sent to the owners'),
       at('liveNotSent', 'Ask an owner, not sent'),
+      at('liveLimited', 'Ask an owner, past the hourly limit: Try again at a minute'),
     ],
   },
   {

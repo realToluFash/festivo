@@ -379,6 +379,7 @@ final readonly class GuestMessageSender
         return $this->connection->transactional(function () use ($event, $by, $choice, $guestIds, $conditions, $channels, $dropped, $subject, $message, $id, $conversation, $idempotencyKey, $fingerprint, $kind, $again, $rates, $changeDetails): GuestMessageSent {
             $plan = $this->plan($event, $choice, $guestIds, $conditions, $channels, $dropped, $kind, $again, $rates);
             $this->assertReachable($plan, $kind);
+            $now = $this->clock->now();
             $audience = GuestAudienceResolver::audience($event->getId(), $choice, $guestIds, $conditions);
             $scheduled = $this->notificationScheduler->scheduleFannedOut(GuestMessageNotice::NAME, $id->toRfc4122(), $audience, ['message' => $id->toRfc4122(), ...SmsMeteredUse::payload($rates)], $event, $plan->emails(), $plan->texts(), $plan->whatsApp());
 
@@ -393,14 +394,14 @@ final readonly class GuestMessageSender
                 'created_by_id' => $by->getId()->toRfc4122(),
                 'created_by_name' => $by->getName(),
                 'scheduled_notification_id' => $scheduled->toRfc4122(),
-                'created_at' => $this->clock->now(),
+                'created_at' => $now,
                 'follows_id' => $conversation?->getId()->toRfc4122(),
                 'idempotency_key' => $idempotencyKey,
                 'request_fingerprint' => null === $idempotencyKey ? null : $fingerprint,
                 'channels' => Json\encode(Vec\map($channels, static fn (GuestChannel $channel): string => $channel->value)),
                 'dropped_channels' => Json\encode(Vec\map($dropped, static fn (GuestChannel $channel): string => $channel->value)),
                 'checked_rates' => Json\encode($rates),
-                'went_at' => $this->clock->now(),
+                'went_at' => $now,
                 'went_check' => Json\encode(self::checkOf($plan)),
                 'went_to' => self::wentTo($plan),
                 'kind' => $kind->value,
@@ -416,6 +417,7 @@ final readonly class GuestMessageSender
                 self::perChannel($plan, $plan->toldByEmail(), $plan->toldByTexts(), $plan->toldByWhatsApp()),
                 self::perChannel($plan, Iter\count($plan->cantBeTold()), Iter\count($plan->cantBeToldByTexts()), Iter\count($plan->cantBeToldByWhatsApp())),
                 held: ['sms' => $plan->textsHeld(), 'whatsapp' => $plan->whatsAppHeld(), 'guests' => $plan->guestsHeld()],
+                sentAt: $now,
             );
         });
     }
@@ -467,7 +469,7 @@ final readonly class GuestMessageSender
                 'again' => $again,
             ], ['created_at' => Types::DATETIME_IMMUTABLE, 'goes_at' => Types::DATETIME_IMMUTABLE, 'again' => Types::BOOLEAN]);
 
-            return new GuestMessageSent($id, [], [], $dueAt);
+            return new GuestMessageSent($id, [], [], $dueAt, sentAt: $now);
         });
     }
 
@@ -570,7 +572,7 @@ final readonly class GuestMessageSender
     private function sentWith(Event $event, User $by, string $idempotencyKey, string $fingerprint): ?GuestMessageSent
     {
         $kept = $this->connection->fetchAssociative(
-            'SELECT id, request_fingerprint FROM guest_messages WHERE event_id = :event AND created_by_id = :by AND idempotency_key = :key',
+            'SELECT id, request_fingerprint, created_at FROM guest_messages WHERE event_id = :event AND created_by_id = :by AND idempotency_key = :key',
             ['event' => $event->getId()->toRfc4122(), 'by' => $by->getId()->toRfc4122(), 'key' => $idempotencyKey],
         );
 
@@ -615,7 +617,7 @@ final readonly class GuestMessageSender
             ['type' => GuestMessageNotice::NAME, 'message' => Type\string()->coerce($id), 'credits' => NotificationHold::Credits->value],
         ));
 
-        return new GuestMessageSent(Uuid::fromString(Type\string()->coerce($id)), $queued, $notSent, held: [...$held, 'guests' => $guestsHeld]);
+        return new GuestMessageSent(Uuid::fromString(Type\string()->coerce($id)), $queued, $notSent, held: [...$held, 'guests' => $guestsHeld], sentAt: Type\instance_of(DateTimeImmutable::class)->coerce($this->connection->convertToPHPValue($kept['created_at'], Types::DATETIME_IMMUTABLE)));
     }
 
     /** @return array<string, int> the figure for each channel that was ticked */
