@@ -218,7 +218,7 @@ function ServiceLead({
           <Text size={15} weight="medium" style={shared.secondary}>
             {s.started ? `Mains · ${EVENT}` : EVENT}
           </Text>
-          {upright && shown === 'service' && s.started && s.manage && (
+          {shown === 'service' && s.started && s.manage && (
             <FireControls course="Mains" testPrefix="service" />
           )}
           <Strip online={s.online} refused={s.give == null ? s.refused : ''} />
@@ -226,14 +226,14 @@ function ServiceLead({
             <Refusal words={s.runOut.refused} offline={!s.online} />
           )}
         </View>
-        {upright && shown === 'service' && (
+        {(upright || wide) && shown === 'service' && (
           <ViewButtons
             current="going"
             onPick={(v) => {
               if (v !== 'going')
                 router.push(`/demo/service-room?state=${v === 'list' ? 'list' : 'populated'}`);
             }}
-            upright
+            upright={upright}
             testPrefix="service"
           />
         )}

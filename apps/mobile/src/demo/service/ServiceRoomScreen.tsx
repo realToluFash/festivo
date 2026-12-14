@@ -188,7 +188,7 @@ function ServiceRoom({ start }: { start: ReturnType<typeof roomStateOf> }) {
       <Text size={15} weight="medium" style={shared.secondary}>
         {r.started ? `${COURSE} · ${EVENT}` : EVENT}
       </Text>
-      {upright && r.started && r.manage && <FireControls course={COURSE} testPrefix="room" />}
+      {r.started && r.manage && <FireControls course={COURSE} testPrefix="room" />}
       {!upright && <RoomStrip r={r} />}
       {!r.started && <NotStarted manage={r.manage} online={r.strip !== 'offline'} />}
     </View>

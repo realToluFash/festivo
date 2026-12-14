@@ -11,6 +11,8 @@ import { viewsA11y, viewsFor } from './serviceUprightLayout.ts';
 
 const NOTE = 'Firing and moving the room on are sc-4009’s, in their own demo (/demo/service-fire).';
 
+export const serviceLine = (course: string) => `Service · ${course} · course 3 of 4 since 19:58`;
+
 const VIEW_WORDS: Record<RoomView, string> = {
   going: 'How it’s going',
   plan: 'Plan',
@@ -58,6 +60,12 @@ export function FireControls({ course, testPrefix }: { course: string; testPrefi
   useReadOut(pressed === 0 ? null : NOTE, { answer: pressed });
   return (
     <View style={styles.fire}>
+      <View style={styles.line}>
+        <View style={styles.phase} />
+        <Text size={16} weight="semibold" style={[shared.grow, styles.number]}>
+          {serviceLine(course)}
+        </Text>
+      </View>
       <View style={styles.controls}>
         <PrimaryButton
           label={`Fire ${course}`}
@@ -101,4 +109,7 @@ const styles = StyleSheet.create({
   viewOn: { backgroundColor: tokens.colorCard },
   fire: { gap: tokens.spaceSm, marginTop: tokens.spaceSm },
   controls: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceSm },
+  line: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm, minHeight: 24 },
+  phase: { width: 12, height: 12, borderRadius: 6, backgroundColor: tokens.colorAccent },
+  number: { fontVariant: ['tabular-nums'] },
 });

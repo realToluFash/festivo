@@ -77,7 +77,7 @@ export function lineInCard(place: PanelPlace, open: boolean): boolean {
   return place === 'card' && open;
 }
 
-/** The header's Fire and Next course, the views as pressed buttons and the section cards two to a row: a tablet upright only. */
+/** The views as pressed buttons and the section cards two to a row: a tablet upright only. */
 export function uprightOf(size: WindowSize): boolean {
   return classifyLayout(size) === 'tabletPortrait';
 }

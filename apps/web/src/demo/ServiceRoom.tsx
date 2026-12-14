@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 
-import { Glyph, ServiceNotStarted } from './HowItsGoing.tsx';
+import { Glyph, ServiceNotStarted, ServiceUnderWay } from './HowItsGoing.tsx';
 import {
   BAN_GLYPH,
   BEHIND_GLYPH,
@@ -176,6 +176,7 @@ function ServiceRoom({ name }: { name: RoomStateName }) {
               </div>
             </div>
             {!r.started && <ServiceNotStarted manage={r.manage} online={!offline} />}
+            {r.started && r.manage && <ServiceUnderWay course={COURSE} online={!offline} />}
           </header>
           <div className="hig-views" role="group" aria-label="Show">
             {(['going', 'plan', 'list'] as const).map((v) => (

@@ -67,6 +67,7 @@ import {
   PAUSE_GLYPH,
   DIAMOND_GLYPH,
   HOURGLASS_GLYPH,
+  FLAME_GLYPH,
 } from './serviceGlyphs.ts';
 
 const TICK_GLYPH = ['M20 6 9 17l-5-5'];
@@ -193,6 +194,9 @@ function HowItsGoing({ name, lang }: { name: ServiceStateName; lang: ShowLang })
               online={state.online}
               className="hig-service-line"
             />
+          )}
+          {state.started && state.manage && (
+            <ServiceUnderWay course="Mains" online={state.online} className="hig-service-line" />
           )}
           <div className="hig-views" role="group" aria-label={words.show}>
             {views.map((v) => (
@@ -417,6 +421,53 @@ export function ServiceNotStarted({
       {pressed === 'online' && online && (
         <p className="hig-note" role="status">
           Starting service and firing are sc-4009’s.
+        </p>
+      )}
+    </div>
+  );
+}
+
+export function ServiceUnderWay({
+  course,
+  online,
+  className,
+}: {
+  course: string;
+  online: boolean;
+  className?: string;
+}) {
+  const [pressed, setPressed] = useState(false);
+  const offProps = online ? {} : { 'aria-disabled': true, 'data-off': true };
+  return (
+    <div className={className == null ? 'sf-bar' : `sf-bar ${className}`}>
+      <div className="sf-bar-row">
+        <p className="sf-line" data-phase="on">
+          <span className="sf-phase" data-phase="on" aria-hidden="true" />
+          <span>{`Service · ${course} · course 3 of 4 since 19:58`}</span>
+        </p>
+        <div className="sf-controls">
+          <button
+            type="button"
+            className="button button-primary sf-control"
+            {...offProps}
+            onClick={() => setPressed(true)}
+          >
+            <Glyph paths={FLAME_GLYPH} size={18} />
+            <span>Fire {course}</span>
+          </button>
+          <button
+            type="button"
+            className="button sf-control"
+            {...offProps}
+            onClick={() => setPressed(true)}
+          >
+            Next course
+          </button>
+        </div>
+      </div>
+      {pressed && (
+        <p className="hig-note" role="status">
+          Firing and moving the room on are sc-4009’s, in their own demo (/demo/service-fire).
         </p>
       )}
     </div>
