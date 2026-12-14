@@ -1,3 +1,5 @@
+import { liveCounted, usesKey } from '../events/EventsWords.ts';
+
 /** Messaging B's English, as board/messaging-b-spec.md §9 lists it with its sources, and pm's 7 Nov calls (Hasn’t replied, Mark as done). */
 export const W = {
   messages: 'Messages',
@@ -83,6 +85,7 @@ export const W = {
   save: 'Save',
   saved: 'Saved',
   alreadyOnPage: 'The message is already on their page. Soirely tells them again by:',
+  alreadyOnPageFirst: 'The message is already on their page. Soirely tells them by:',
   filter: 'Filter',
   closeFilter: 'Close Filter',
   back: 'Back',
@@ -200,6 +203,7 @@ export const W = {
   notConfirmed2: 'Not confirmed',
   optedOut: 'Opted out',
   noEmailOrPhone: 'No email or phone',
+  pageOnly: 'On their page only',
   nobodyMatches: 'Nobody matches',
   closedDraft: 'This event is a draft. Make it live to write to your guests.',
   closedEnded:
@@ -260,6 +264,7 @@ function countParts(waiting: number, notMatched: number): string[] {
 }
 
 export const say = {
+  askLimited: (time: string) => `Not sent. Try again at ${time}.`,
   section: (word: string, count: number) => `${word} · ${count}`,
   where: (where: string, text: string) => `${where} · ${text}`,
   automaticRow: (name: string) => `Automatic · ${name}`,
@@ -334,6 +339,14 @@ export const say = {
   resend: (count: number) => `Resend to the ${count} not reached`,
   wasAddress: (address: string, bounced: boolean) =>
     bounced ? `Was ${address}, which bounced.` : `Was ${address}.`,
+  leftOutInProgress: (count: number) =>
+    count === 1
+      ? 'Leaves out one guest whose delivery is still in progress.'
+      : `Leaves out ${count} guests whose delivery is still in progress.`,
+  leftOutHeld: (count: number) =>
+    count === 1
+      ? 'Leaves out one guest whose delivery is held for credits.'
+      : `Leaves out ${count} guests whose delivery is held for credits.`,
   includesUnconfirmed: (count: number) =>
     count === 1
       ? 'Includes one guest whose delivery was not confirmed. They may already have this message.'
@@ -349,7 +362,8 @@ export const say = {
   seeAll: (count: number) => `See all ${count}`,
   tell: (count: number) => `Tell ${count} guests?`,
   cannotBeReached: (count: number) => `${count} guests cannot be reached.`,
-  tellCredits: (count: number) => `Texts and WhatsApp messages use ${count} credits.`,
+  tellCredits: (count: number, texts: boolean, whatsApp: boolean) =>
+    liveCounted(usesKey(texts, whatsApp), count),
   balanceAfter: (after: string) => `Balance after sending: ${after} credits.`,
   startMoved: (now: string, was: string) => `The start time is now ${now} (was ${was}).`,
   dateMoved: (now: string, was: string) => `The date is now ${now} (was ${was}).`,
@@ -433,6 +447,7 @@ export const say = {
   cantBeToldCount: (count: number) => `${count} can’t be told`,
   failedCount: (count: number) => `${count} failed`,
   skippedCount: (count: number) => `${count} skipped`,
+  pageOnlyCount: (count: number) => `${count} on their page only`,
   heldCount: (count: number) => `${count} held`,
   smsCount: (parts: number, encoding: string, chars: number) =>
     `SMS · ${parts} ${parts === 1 ? 'part' : 'parts'} · ${encoding} · ${chars.toLocaleString('en-US')} characters`,

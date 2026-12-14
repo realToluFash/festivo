@@ -54,7 +54,8 @@ export type PersonKey =
   | 'mateo'
   | 'lea'
   | 'joao'
-  | 'ngozi';
+  | 'ngozi'
+  | `before${number}`;
 export type ManyKey = 'parking' | 'invite' | 'receipts' | 'change' | 'auto';
 export type ToGroup = 'all' | 'coming' | 'notReplied';
 export type Token = 'Greeting' | 'Event' | 'Date' | 'Hosts';
@@ -477,6 +478,9 @@ export type GroupKey =
   | 'none'
   | 'cant'
   | 'stopped'
+  | 'pageOnly'
+  | 'noEmail'
+  | 'tooLate'
   | 'reached';
 
 export interface ReachGroup {
@@ -960,17 +964,6 @@ export const PLACE = {
   name: 'Rosewood London',
   address: '252 High Holborn, London WC1V 7EN',
   place: 'Rosewood London, London',
-};
-
-export const RESEND = {
-  count: 3,
-  unconfirmed: 2,
-  stillCant: 8,
-  names: [
-    `Joaquín Ruiz · ${W.noEmail} · ${W.noPhone}`,
-    `Sophie Laurent · ${W.unsubscribed} · ${W.stoppedTexts}`,
-  ],
-  credits: 2,
 };
 
 export const TELL = {

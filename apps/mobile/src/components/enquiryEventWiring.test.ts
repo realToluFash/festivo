@@ -33,7 +33,7 @@ describe("an enquiry's Create event (sc-31232)", () => {
 
   it('closes on enquiry_not_open, and keeps the form with its line on a 403', () => {
     expect(send).toMatch(
-      /enquiryRefused === 'notOpen'\) \{\s*setStatus\('editing'\);\s*onNotOpen\?\.\(\);/u,
+      /enquiryRefused === 'notOpen'\) \{\s*await sendingSaid\(\);\s*setStatus\('editing'\);\s*onNotOpen\?\.\(\);/u,
     );
     expect(send).toContain("enquiryRefused === 'forbidden' ? 'enquiries.event.forbidden'");
     expect(newEvent).toContain("setStatus((was) => (was === 'failed' ? 'editing' : was));");

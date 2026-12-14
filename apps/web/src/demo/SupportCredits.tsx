@@ -1,4 +1,7 @@
+import { narrowLocale } from '@soirely/domain';
+import i18next from 'i18next';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router';
 
 import { Glyph } from '../components/Glyph.tsx';
 import { Ask, AskAlert, Dialog, Field } from '../components/SettingsParts.tsx';
@@ -17,6 +20,7 @@ import {
   type Action,
   type Asked,
   BLANK_FORM,
+  type Behind,
   CREDITS_SUPPORT_WORDS as W,
   type CreditErrors,
   type CreditField,
@@ -35,13 +39,17 @@ import {
   dialogAt,
   formFor,
   leftOn,
+  lineAction,
+  lineAt,
   madeOf,
   onlyLeft,
   phaseAt,
   refusedLeft,
   sampleAsked,
+  sampleBehind,
   sampleMade,
   sampleReturned,
+  sendRefusal,
   sentLines,
   sentName,
   waitsForApproval,
@@ -49,8 +57,6 @@ import {
 import '../components/SettingsParts.css';
 import '../components/desk.css';
 import './supportCredits.css';
-
-const WHATSAPP_9_DEC = 'used-whatsapp:2026-12-09';
 
 interface Told {
   words: string;
@@ -117,19 +123,24 @@ export function CreditsCard({
   fallback: ReactNode;
 }) {
   const card = useRef<HTMLElement>(null);
+  const [params] = useSearchParams();
+  const entriesT = i18next.getFixedT(narrowLocale(params.get('lang')));
   const [returned, setReturned] = useState<Readonly<Record<string, number>>>(
     start == null ? {} : sampleReturned(start),
   );
+  const [behind, setBehind] = useState<Behind | null>(start == null ? null : sampleBehind(start));
   const sent = sentLines(billing.ledger, returned);
+  const truth =
+    behind == null ? sent : sentLines(billing.ledger, { ...returned, ...behind.returned });
   const [made, setMade] = useState<readonly Made[]>(start == null ? [] : sampleMade(start));
   const [balance, setBalance] = useState(billing.balance);
   const [asked, setAsked] = useState<readonly Asked[]>(() =>
-    start == null ? [] : sampleAsked(start, sent.get(WHATSAPP_9_DEC) ?? null),
+    start == null ? [] : sampleAsked(start, sent),
   );
   const [acting, setActing] = useState<Action | null>(() => {
     const opens = dialogAt(start);
     if (opens === 'grant') return { kind: 'grant' };
-    const line = sent.get(WHATSAPP_9_DEC);
+    const line = start == null ? undefined : sent.get(lineAt(start));
     if (opens === 'creditBack' && line != null) return { kind: 'creditBack', sent: line };
 
     return null;
@@ -191,6 +202,23 @@ export function CreditsCard({
       customer: `${day(NOW)} · ${line.words} · ${signedCredits(credits)}`,
       emailed: false,
     });
+  };
+
+  /** What the server says to a credit back when the line has less left than this page read (sc-169426); null when it goes through. */
+  const refuse = (action: Action, credits: number): string | null => {
+    if (action.kind !== 'creditBack') return null;
+    const line = truth.get(action.sent.id);
+
+    return sendRefusal(credits, line == null ? 0 : leftOn(line));
+  };
+
+  /** After a refusal, Cancel reads the card again: what the server had that this page had not. */
+  const readAgain = () => {
+    if (behind == null) return;
+    setReturned((now) => ({ ...now, ...behind.returned }));
+    setMade((now) => [...behind.made, ...now]);
+    setBalance((now) => now + behind.made.reduce((sum, one) => sum + one.credits, 0));
+    setBehind(null);
   };
 
   const send = (action: Action, credits: number, reason: string) => {
@@ -292,9 +320,10 @@ export function CreditsCard({
           {rows.length === 0 ? (
             <p className="sb-none">{NONE_YET.credits}</p>
           ) : (
-            <ul className="sb-rows">
+            <ul className="sb-rows sc-entries">
               {rows.map((row) => {
                 const line = sent.get(row.id);
+                const does = lineAction(line);
 
                 return (
                   <li key={row.id} className="sb-row sc-ledger">
@@ -306,17 +335,21 @@ export function CreditsCard({
                       )}
                     </span>
                     <span className="ct-amount sb-credits">{signedCredits(row.credits)}</span>
-                    {line == null ? (
-                      <span className="sc-no-action" />
-                    ) : (
+                    {line != null && does === 'creditBack' ? (
                       <button
                         type="button"
                         className="desk-text sc-act"
-                        aria-label={W.creditBackName(sentName(line))}
+                        aria-label={entriesT('support.billing.credits.creditBackName', {
+                          line: sentName(line),
+                        })}
                         onClick={() => setActing({ kind: 'creditBack', sent: line })}
                       >
-                        {W.creditBack}
+                        {entriesT('support.billing.credits.creditBack')}
                       </button>
+                    ) : does === 'creditedBackInFull' ? (
+                      <span className="sc-act sc-spent">{W.creditedBackInFull}</span>
+                    ) : (
+                      <span className="sc-no-action" />
                     )}
                   </li>
                 );
@@ -343,9 +376,11 @@ export function CreditsCard({
           action={acting}
           start={start}
           phase={opening}
-          onDismiss={() => {
+          refuse={(credits) => refuse(acting, credits)}
+          onDismiss={(refused) => {
             setOpening('idle');
             setActing(null);
+            if (refused) readAgain();
           }}
           onSend={(credits, reason) => send(acting, credits, reason)}
         />
@@ -416,17 +451,22 @@ function AskedRow({ asked, onDecide }: { asked: Asked; onDecide: (how: Deciding[
 
 const SHOWN_AT_START: readonly (SupportCreditsState | null)[] = ['grantInvalid', 'creditInvalid'];
 
+/** A state that opens on the server's refusal, as the page left open gets it (sc-169426). */
+const REFUSED_AT_START: readonly (SupportCreditsState | null)[] = ['leftOpen'];
+
 function CreditDialog({
   action,
   start,
   phase: opening,
+  refuse,
   onDismiss,
   onSend,
 }: {
   action: Action;
   start: SupportCreditsState | null;
   phase: SendPhase;
-  onDismiss: () => void;
+  refuse: (credits: number) => string | null;
+  onDismiss: (refused: boolean) => void;
   onSend: (credits: number, reason: string) => void;
 }) {
   const fromStart = dialogAt(start) === action.kind;
@@ -435,12 +475,21 @@ function CreditDialog({
   const [form, setForm] = useState<CreditForm>(
     fromStart && start != null ? formFor(start) : BLANK_FORM,
   );
-  const [pressed, setPressed] = useState(fromStart && SHOWN_AT_START.includes(start));
-  const [errors, setErrors] = useState<CreditErrors>(() =>
-    fromStart && SHOWN_AT_START.includes(start) && start != null
-      ? checkCredits(formFor(start), left)
-      : {},
+  const refusedAtStart = fromStart && REFUSED_AT_START.includes(start);
+  const [pressed, setPressed] = useState(
+    fromStart && (SHOWN_AT_START.includes(start) || refusedAtStart),
   );
+  const [refused, setRefused] = useState(refusedAtStart);
+  const [errors, setErrors] = useState<CreditErrors>(() => {
+    if (!fromStart || start == null) return {};
+    if (refusedAtStart) {
+      const said = refuse(wholeIn(formFor(start).amount) ?? 0);
+
+      return said == null ? {} : { amount: said };
+    }
+
+    return SHOWN_AT_START.includes(start) ? checkCredits(formFor(start), left) : {};
+  });
   const [focusFirst, setFocusFirst] = useState(0);
   const first = useRef<HTMLInputElement>(null);
 
@@ -473,7 +522,17 @@ function CreditDialog({
       setFocusFirst((n) => n + 1);
       return;
     }
-    out(() => onSend(wholeIn(form.amount) ?? 0, form.reason.trim()));
+    const credits = wholeIn(form.amount) ?? 0;
+    out(() => {
+      const said = refuse(credits);
+      if (said == null) {
+        onSend(credits, form.reason.trim());
+        return;
+      }
+      setErrors({ amount: said });
+      setRefused(true);
+      setFocusFirst((n) => n + 1);
+    });
   };
 
   const grant = action.kind === 'grant';
@@ -486,7 +545,7 @@ function CreditDialog({
       locked={waits}
       first={first}
       onDismiss={() => {
-        if (!waits) onDismiss();
+        if (!waits) onDismiss(refused);
       }}
       onConfirm={save}
     >
@@ -603,7 +662,6 @@ function DecideAsk({
           : undefined
       }
       failed={refused != null ? onlyLeft(refused) : phase === 'failed' ? W.sendFailed : undefined}
-      keepFirst
       first={needsReason ? input : undefined}
       onKeep={onKeep}
       onGo={go}

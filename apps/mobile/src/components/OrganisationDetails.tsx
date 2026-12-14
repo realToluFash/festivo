@@ -35,7 +35,7 @@ import {
 } from './OrganisationPicker.tsx';
 import { Initials } from './Initials.tsx';
 import { PickerEdge } from './PickerEdge.tsx';
-import { useReadOut } from './ReadOut.tsx';
+import { onceSendingSaid, useReadOut } from './ReadOut.tsx';
 import { SETTLED_MS } from './Screen.tsx';
 import { type ScreenReaderTarget, moveScreenReaderFocus } from './screenReaderFocus.ts';
 import {
@@ -376,6 +376,7 @@ export function DetailsScreen({
     setFailed(null);
 
     const outcome = await onSave(values);
+    if (outcome.kind === 'saved') await onceSendingSaid(t('orgGeneral.saving'));
 
     setSaving(false);
     if (outcome.kind === 'saved') {

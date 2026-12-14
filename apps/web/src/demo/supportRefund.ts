@@ -56,7 +56,7 @@ export function usdCents(cents: number, currency: Currency, rates: EcbRates): nu
 }
 
 export function waitsForApproval(cents: number, currency: Currency, rates: EcbRates): boolean {
-  return usdCents(cents, currency, rates) > APPROVAL_ABOVE_USD * 100;
+  return Math.round(usdCents(cents, currency, rates)) > APPROVAL_ABOVE_USD * 100;
 }
 
 export function atOnceUpTo(currency: Currency, rates: EcbRates): number {

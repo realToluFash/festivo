@@ -67,7 +67,7 @@ export function moveKeysBack(view: ScreenReaderTarget | null): void {
   moveKeys(view);
 }
 
-/** Only the keyboard's focus, on a tablet, for a view whose screen reader focus goes elsewhere, such as a panel's Close beside its heading. */
+/** Only the keyboard's focus, on a tablet. With TalkBack on, Android takes TalkBack's focus along with the keys, so a caller that sent TalkBack elsewhere skips this while a screen reader is on (sc-164578). */
 export function moveKeys(view: ScreenReaderTarget | null): void {
   if (Platform.OS === 'android' && view != null && view.isConnected) takeKeys(view);
 }

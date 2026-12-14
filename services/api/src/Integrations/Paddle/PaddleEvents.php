@@ -13,6 +13,7 @@ use App\Entity\BillingAccount;
 use App\Entity\Subscription;
 use App\Enum\PaymentMethodType;
 use App\Repository\BillingAccountMoveRepository;
+use App\Repository\ContractCardCancelRepository;
 use App\Repository\SubscriptionRepository;
 use Closure;
 use DateTimeImmutable;
@@ -63,6 +64,7 @@ final readonly class PaddleEvents
         private PackPayments $packPayments,
         private BillingAccountMoveRepository $billingAccountMoveRepository,
         private RefundSettlements $refundSettlements,
+        private ContractCardCancelRepository $contractCardCancelRepository,
     ) {
     }
 
@@ -114,7 +116,8 @@ final readonly class PaddleEvents
         $organisationId = self::organisationOf($data);
         $state = $this->paddleSubscriptions->state($data, 'subscription.created' === $type);
 
-        if (null === $organisationId || null === $state) {
+        // A contract's term took over from it, and it no longer says how the organisation pays (sc-170199).
+        if (null === $organisationId || null === $state || $this->contractCardCancelRepository->isCancelled($state->externalRef)) {
             return;
         }
 
@@ -154,7 +157,7 @@ final readonly class PaddleEvents
         $subscriptionRef = $transaction['subscription_id'] ?? null;
         $subscription = null === $subscriptionRef ? null : $this->subscriptionRepository->findOneBy(['externalRef' => $subscriptionRef]);
 
-        if (null === $subscription || 'subscription_payment_method_change' === ($transaction['origin'] ?? null)) {
+        if (null === $subscription || 'subscription_payment_method_change' === ($transaction['origin'] ?? null) || $this->contractCardCancelRepository->isCancelled($subscriptionRef)) {
             return;
         }
 

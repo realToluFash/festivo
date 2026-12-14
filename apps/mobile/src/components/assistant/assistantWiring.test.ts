@@ -212,7 +212,12 @@ describe('Off and Unavailable', () => {
     expect(block(parts, 'AssistantButton')).toMatch(
       /assistant\.unavailable \? 'off' : 'secondary'/u,
     );
-    expect(appFrame).toMatch(/inEvent != null && \([\s\S]{0,200}<AssistantUnavailableLine \/>/u);
+    expect(appFrame).toMatch(
+      /inEvent != null &&\s+inEvent\.bare !== true &&\s+!\(kind === 'tabletPortrait' && framed && !ownTop\) && \([\s\S]{0,200}<AssistantUnavailableLine \/>/u,
+    );
+    expect(appFrame).toMatch(
+      /\{!bare && <AssistantUnavailableLine \/>\}\s*<Pills entries=\{entries\} scrolls \/>/u,
+    );
   });
 
   it('gives the screen reader back to the Assistant button when an answer closes it as Unavailable', () => {

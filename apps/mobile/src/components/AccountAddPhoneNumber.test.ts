@@ -43,8 +43,10 @@ describe('Add reads Adding… while its request is out (sc-149967)', () => {
 
 describe('Adding… heard once with TalkBack (sc-162335)', () => {
   it('reads the words out after a press on Add as after the keys’ Done', () => {
-    expect(add).toContain('onPress: () => void add(),');
-    expect(add).toContain('onSubmitEditing={() => void add()}');
-    expect(add).toContain('onSubmit={() => void add()}');
+    expect(add).toContain('onPress: (sendingSaid) => void add(sendingSaid),');
+    expect(add).toContain(
+      "onSubmitEditing={() => void add(() => onceSendingSaid(t('contacts.adding')))}",
+    );
+    expect(add).toContain("onSubmit={() => void add(() => onceSendingSaid(t('contacts.adding')))}");
   });
 });

@@ -324,6 +324,7 @@
 .mg-page-name,
 .mg-page-when {
   position: relative;
+  z-index: 2;
 }
 
 .mg-page-name {
@@ -487,6 +488,10 @@
 }
 
 .mg-preview-bar > .mg-send {
+  margin-left: auto;
+}
+
+.mg-preview-bar > .mg-save {
   margin-left: auto;
 }
 

@@ -231,14 +231,14 @@ function AddedAddress({ alternative }: { alternative: string }) {
     };
   }, [alternative, setStatus]);
 
-  async function verify(typed: string): Promise<void> {
+  async function verify(typed: string, sendingSaid: () => Promise<void>): Promise<void> {
     // Neither an empty code nor a short one is sent, so neither costs an attempt.
     if (!checks.passes({ code: typed })) return;
 
     keysStayDown();
     setStatus({ kind: 'verifying' });
 
-    const checked = await check.verify(cleanCode(typed));
+    const checked = await check.verify(cleanCode(typed), sendingSaid);
     // Account, under this screen, shows the row verified however it is reached.
     if (checked.verified) void rereadAccount().catch(() => {});
   }
@@ -275,7 +275,7 @@ function AddedAddress({ alternative }: { alternative: string }) {
           onTyped={(code) => checks.edited('code', code)}
           onLeft={(code) => checks.left('code', code)}
           inputRef={codeInput}
-          onVerify={(code) => void verify(code)}
+          onVerify={(code, sendingSaid) => void verify(code, sendingSaid)}
           onResend={() => void check.resend()}
         >
           <RemoveInAccount kind="email" />

@@ -82,6 +82,11 @@
   cursor: default;
 }
 
+.desk-error.cwn-failed {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
 .cwn-ring {
   box-sizing: border-box;
   width: 16px;

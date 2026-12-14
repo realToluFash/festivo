@@ -6,6 +6,7 @@ import type { AutoKey } from './automaticMessages.ts';
 import {
   CW,
   type Warning,
+  askFailedOf,
   askedOf,
   bannerAsk,
   nextShort,
@@ -100,7 +101,7 @@ function AskPart({ warning, credits }: { warning: Warning; credits: CreditsWarni
       {shown.failed && (
         <p className="desk-error cwn-failed" role="alert">
           <Glyph name="alert" size={15} weight={2.3} />
-          {CW.askFailed}
+          {askFailedOf(credits.liftsAt)}
         </p>
       )}
     </div>

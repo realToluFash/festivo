@@ -23,15 +23,15 @@ export function invitationCardOf(preview: GuestMessagePreview): InvitationWords 
   };
 }
 
-/** What the conversation draws around the card: Make live's line, the hosts' note as their own bubble, and the now Invited line once it has gone. */
+/** What the conversation draws around the card: Make live's line, the hosts' note as their own bubble, and the now Invited line from the first guest it reaches. */
 export function invitationAround(
-  message: Pick<GuestMessageDetails, 'goes' | 'message' | 'state' | 'sending'>,
+  message: Pick<GuestMessageDetails, 'goes' | 'message' | 'state' | 'reached'>,
 ): { live: boolean; note: string | null; nowInvited: boolean } {
   const note = message.message.trim();
 
   return {
     live: message.goes === 'now',
     note: note === '' ? null : message.message,
-    nowInvited: message.state !== 'countdown' && !message.sending,
+    nowInvited: message.state !== 'countdown' && message.reached > 0,
   };
 }

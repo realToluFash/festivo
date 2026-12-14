@@ -2,7 +2,15 @@ import { Glyph } from '../../../components/Glyph.tsx';
 import './deliveryMark.css';
 
 export type Mark =
-  'delivered' | 'sent' | 'bounced' | 'notsent' | 'optout' | 'none' | 'sending' | 'held';
+  | 'delivered'
+  | 'sent'
+  | 'bounced'
+  | 'notsent'
+  | 'unconfirmed'
+  | 'optout'
+  | 'none'
+  | 'sending'
+  | 'held';
 
 /** A delivery's shape, always beside its word: never colour alone (sc-3942). */
 export function DeliveryMark({ kind }: { kind: Mark }) {
@@ -16,6 +24,12 @@ export function DeliveryMark({ kind }: { kind: Mark }) {
     return (
       <span className="mg-mark is-bounced" aria-hidden="true">
         <Glyph name="clear" size={8} weight={3.4} />
+      </span>
+    );
+  if (kind === 'unconfirmed')
+    return (
+      <span className="mg-mark is-unconfirmed" aria-hidden="true">
+        <Glyph name="question" size={12} weight={2.6} />
       </span>
     );
   if (kind === 'optout')

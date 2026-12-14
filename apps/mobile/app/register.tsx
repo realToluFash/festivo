@@ -49,7 +49,7 @@ export default function Register() {
   const opensOnEmail = params.email != null && params.timedOut == null;
   const long = meetsPasswordLength(password);
   const busy = status.kind === 'submitting';
-  useSendingWords(busy ? t('register.submitting') : undefined);
+  const sendingSaid = useSendingWords(busy ? t('register.submitting') : undefined);
   const locked = status.kind === 'rateLimited';
   const liftsAt = locked ? status.liftsAt : null;
   const refused = status.kind === 'refused' ? status.fields : {};
@@ -116,6 +116,7 @@ export default function Register() {
     try {
       // Every address gets this same answer, so where it goes next says nothing either.
       await holdRegistration(await api.register(email.trim(), name.trim(), password));
+      await sendingSaid();
       setStatus({ kind: 'ready' });
       router.push('/verify-email');
     } catch (error) {

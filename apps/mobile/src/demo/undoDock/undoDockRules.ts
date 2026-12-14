@@ -12,6 +12,7 @@ export {
   bandTextMax,
   footRoom,
   tabLabelSize,
+  tabPad,
   tabSlot,
   undoDocks,
   wholeSize,

@@ -597,10 +597,11 @@ export function EventGuests({
     setNotReplaced(null);
     setAsking(true);
   };
-  const replace = (guestId: string) => {
+  const replace = (guestId: string, sendingSaid: () => Promise<void>) => {
     setReplacing(true);
     api.replaceGuestLink(eventId, guestId).then(
-      () => {
+      async () => {
+        await sendingSaid();
         // The notice's Replace link… goes with the notice, so focus lands on Invitation's.
         replaceOpener.current = replaceButton.current;
         setReplacing(false);
@@ -608,7 +609,8 @@ export function EventGuests({
         setFlagged((was) => new Set([...was].filter((id) => id !== guestId)));
         setReplacedOn((was) => ({ ...was, [guestId]: new Date().toISOString() }));
       },
-      () => {
+      async () => {
+        await sendingSaid();
         setReplacing(false);
         setAsking(false);
         setNotReplaced(replaceFrom.current);
@@ -974,8 +976,8 @@ export function EventGuests({
           onKeep={() => {
             if (!replacing) setAsking(false);
           }}
-          onConfirm={() => {
-            if (!replacing) replace(open);
+          onConfirm={(sendingSaid) => {
+            if (!replacing) replace(open, sendingSaid);
           }}
         />
       )}

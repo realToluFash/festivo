@@ -9,6 +9,13 @@ describe("a bell item's place in the app (sc-3980)", () => {
     expect(appPlace('/app/account/notifications')).toBe('/settings/notifications');
   });
 
+  it("opens a credits warning on the event's Messages, which the open event takes as its area (sc-163882)", () => {
+    expect(appPlace('/app/events/e1/messages')).toBe('/events/e1?area=messages');
+    expect(sameEventParams('/events/e1?area=messages', '/events/e1')).toMatchObject({
+      area: 'messages',
+    });
+  });
+
   it("opens a run-of-show card's track on the night (sc-66580)", () => {
     expect(appPlace('/app/events/e1/schedule?track=2026-11-20%7CGarden')).toBe(
       '/events/e1/night?track=2026-11-20%7CGarden',

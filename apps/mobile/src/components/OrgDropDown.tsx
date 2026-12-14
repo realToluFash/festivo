@@ -114,7 +114,8 @@ export interface DropDownAnswers {
   onCreate: () => void;
   /** Opens the invitation or offer under its tile, or closes it again. */
   onExpand: (id: string) => void;
-  onAnswer: (invite: Invite, yes: boolean) => void;
+  /** `sendingSaid` is awaited before the answer takes the buttons away (sc-166076). */
+  onAnswer: (invite: Invite, yes: boolean, sendingSaid: () => Promise<void>) => void;
   onAsk: () => void | Promise<void>;
   onNotNow: () => void;
 }
@@ -255,9 +256,9 @@ export function OrgDropDown({
     if (content == null) return;
     panel.current?.measureLayout(content, (_x, y, _width, height) => reveal(y, y + height));
   };
-  const answerWith = (invite: Invite, yes: boolean) => {
+  const answerWith = (invite: Invite, yes: boolean, sendingSaid: () => Promise<void>) => {
     setAnswered({});
-    onAnswer(invite, yes);
+    onAnswer(invite, yes, sendingSaid);
   };
   const ask = () => {
     if (asking) return;
@@ -470,7 +471,9 @@ export function OrgDropDown({
                                 sizes={sizes}
                                 locale={locale}
                                 answered={answered}
-                                onAnswer={(yes) => answerWith(opened.invite, yes)}
+                                onAnswer={(yes, sendingSaid) =>
+                                  answerWith(opened.invite, yes, sendingSaid)
+                                }
                                 onOpen={() => onPick(joinedId(session, opened))}
                               />
                             )}
@@ -899,7 +902,7 @@ function InvitationPanel({
   sizes: Sizes;
   locale: string;
   answered: object | undefined;
-  onAnswer: (yes: boolean) => void;
+  onAnswer: (yes: boolean, sendingSaid: () => Promise<void>) => void;
   onOpen: () => void;
 }) {
   const { t } = useTranslation();
@@ -926,7 +929,7 @@ function InvitationPanel({
   const answer = (pill: ReactNode, width: number) =>
     full ? pill : <View style={stacked ? undefined : { minWidth: width }}>{pill}</View>;
 
-  useSendingWords(
+  const sendingSaid = useSendingWords(
     busy == null
       ? undefined
       : t(busy === 'accept' ? 'invitations.joining' : 'invitations.declining'),
@@ -1035,7 +1038,7 @@ function InvitationPanel({
                 busy={busy === 'accept'}
                 full
                 height={height}
-                onPress={() => onAnswer(true)}
+                onPress={() => onAnswer(true, sendingSaid)}
                 testID={`switcher.invitation.${invite.id}.accept`}
               />,
               acceptWidth,
@@ -1052,7 +1055,7 @@ function InvitationPanel({
                 busy={busy === 'decline'}
                 full
                 height={height}
-                onPress={() => onAnswer(false)}
+                onPress={() => onAnswer(false, sendingSaid)}
                 testID={`switcher.invitation.${invite.id}.decline`}
               />,
               declineWidth,

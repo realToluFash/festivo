@@ -3,6 +3,8 @@ import type { SampleEvent } from '../events/EventsSample.ts';
 import type { TellChange } from './MessagesModel.ts';
 import { BALANCE, EVENT, PLACE, TELL } from './MessagesSample.ts';
 import { W, say } from './MessagesWords.ts';
+import { quietBy } from './Sms.ts';
+import { saySms } from './SmsWords.ts';
 
 /** sc-4330's states beyond `tell`, `untold` and `tellPlace`, as Messaging-B-Tell-Notes numbers them, each a `?state=` in both demos. */
 export const TELL_KINDS = [
@@ -346,6 +348,18 @@ export function sendingWords(change: TellChange): string {
   return change.name != null
     ? say.sendingToName(change.name)
     : say.sendingTo((change.figures ?? STANDARD).count);
+}
+
+/** The quiet-hours line names exactly the paid channels in the audience (sc-171830). */
+export function quietWords(change: TellChange): string | null {
+  if (change.quiet == null) return null;
+  const figures = change.figures ?? STANDARD;
+
+  return saySms.waits(
+    quietBy(figures.sms > 0, figures.wa > 0),
+    change.quiet.count,
+    change.quiet.time,
+  );
 }
 
 export function changeTitle(what: readonly string[]): string {

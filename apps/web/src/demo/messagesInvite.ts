@@ -225,7 +225,7 @@ function countryOf(guest: OneGuest, wa: Category | undefined): string | undefine
   );
 }
 
-/** What Reminders to answer would then take for the guests this send invites, each by the channel it reaches them by (sc-5937). */
+/** What Reminders to answer would then take for the guests this send invites by SMS: one invited by WhatsApp is reminded by email (sc-5937). */
 function remindersOf(fresh: readonly OneGuest[], ticks: Ticks, wa: Category | undefined): number {
   const wedding = sampleEvent(WEDDING);
   if (wedding == null) return 0;

@@ -1561,6 +1561,19 @@ function Panel({
           ...firstAndLastDay(drafting),
           notReplied: notReplied.match?.count ?? 0,
         });
+  const draftsShown = empty && chips.length > 0;
+  const overviewChips = OVERVIEW_CHIPS.map((key) => (
+    <button
+      key={key}
+      type="button"
+      className="ap-chip"
+      disabled={!online}
+      onClick={() => ask(t(key))}
+    >
+      <Sparkle />
+      {t(key)}
+    </button>
+  ));
   const statusLine = !online
     ? t('assistant.offline')
     : notice === 'busy' || notice === 'busy429'
@@ -1750,22 +1763,6 @@ function Panel({
                 )}
               </div>
             )}
-            {empty && area === 'overview' && (
-              <div className="ap-chips">
-                {OVERVIEW_CHIPS.map((key) => (
-                  <button
-                    key={key}
-                    type="button"
-                    className="ap-chip"
-                    disabled={!online}
-                    onClick={() => ask(t(key))}
-                  >
-                    <Sparkle />
-                    {t(key)}
-                  </button>
-                ))}
-              </div>
-            )}
             {empty && offer === 'chips' && tools != null && seating && plan != null && (
               <AssistChips
                 chips={seatChipsOf(seatGroupChip(plan.guests, locale)).map((chip) =>
@@ -1777,10 +1774,11 @@ function Panel({
                 }}
               />
             )}
-            {empty && chips.length > 0 && draftTools != null && (
+            {((empty && area === 'overview') || (draftsShown && draftTools != null)) && (
               <DraftChips
-                chips={chips}
-                cost={costWords(t, draftTools.drafting)}
+                chips={draftsShown ? chips : []}
+                lead={area === 'overview' ? overviewChips : null}
+                cost={draftsShown && draftTools != null ? costWords(t, draftTools.drafting) : null}
                 onAsk={(words) => {
                   if (online && pending == null) ask(words, false, MESSAGES);
                 }}

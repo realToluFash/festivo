@@ -90,7 +90,9 @@ export default function SignIn() {
   const sso = found[typedDomain] ?? null;
   const handoff = anotherWay ? null : sso;
   const throughProvider = required ?? handoff;
-  useSendingWords(busy && throughProvider == null ? t('signIn.submitting') : undefined);
+  const sendingSaid = useSendingWords(
+    busy && throughProvider == null ? t('signIn.submitting') : undefined,
+  );
 
   const asked = useRef(new Set<string>());
   /** Asked once for each domain typed: one with single sign-on goes to its provider instead of a password. */
@@ -170,7 +172,8 @@ export default function SignIn() {
     void api
       .signIn(address, typed)
       .then((outcome) => nextAfterSignIn(outcome, { alone: !below, typed: address }))
-      .then((next) => {
+      .then(async (next) => {
+        await sendingSaid();
         tap.light();
         router.replace(next);
       })

@@ -340,10 +340,10 @@ final class AnswerReminderChannelsTest extends ApiTestCase
         self::assertSame(['ada@example.test', 'bisi@example.test'], $this->emailed());
         self::assertSame(['+447700900001'], $this->texted());
         $row = self::rows($this->as('GET', '/api/events/' . $this->eventId . '/messages')['automatic'] ?? null)[0] ?? self::fail('no send');
-        self::assertSame([['email', 'sms'], 2, 2], [$row['channels'], $row['reached'], $row['deliveries']]);
+        self::assertSame([['email', 'sms'], 0, 2], [$row['channels'], $row['reached'], $row['deliveries']]);
         $send = $this->send('2026-12-05');
         self::assertSame(['email', 'sms'], $send['channels'] ?? null);
-        self::assertSame(2, $send['reached'] ?? null);
+        self::assertSame(0, $send['reached'] ?? null);
         self::assertSame(1, self::connection()->fetchOne('SELECT COUNT(DISTINCT source_id) FROM notification_deliveries WHERE type = :type AND recipient_id = :guest', ['type' => AnswerReminder::NAME, 'guest' => $ada]));
     }
 

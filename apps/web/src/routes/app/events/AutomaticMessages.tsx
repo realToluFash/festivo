@@ -1,4 +1,9 @@
-import type { AutomaticMessageRow, BeforeYouComeRow } from '@soirely/api-client';
+import type {
+  AutomaticMessageRow,
+  AutomaticMessages,
+  BeforeYouComeRow,
+  CreditsWarning,
+} from '@soirely/api-client';
 import { formatWallClock } from '@soirely/domain';
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -11,6 +16,7 @@ import { dateLocale } from '../../../i18n/index.ts';
 import { meshFor } from '../../../mesh.ts';
 import { offButton } from '../../../offButton.ts';
 import { type Asking, type CardLoad, beforeOf, remindersOf, shownOn } from './automaticMessages.ts';
+import { CreditsRowMark } from './CreditsBanners.tsx';
 import { BellRow } from './MessagesBellRow.tsx';
 import '../../../components/GeneralParts.css';
 import './automaticMessages.css';
@@ -66,6 +72,8 @@ export function AutomaticRow({
   );
 }
 
+const BONE_ROWS = ['reminders', 'beforeYouCome'] as const;
+
 /** The card while it loads; while the event itself loads, the frame says so instead, and the card says nothing (sc-130910). */
 export function CardBones({ status }: { status: string | null }) {
   const { t } = useTranslation();
@@ -84,11 +92,13 @@ export function CardBones({ status }: { status: string | null }) {
           </p>
         )}
         <ul className="am-rows" aria-hidden="true">
-          <li className="am-row am-bones">
-            <span className="am-bone am-bone-title" />
-            <span className="am-bone am-bone-line" />
-            <span className="am-bone am-bone-inset" />
-          </li>
+          {BONE_ROWS.map((key) => (
+            <li key={key} className="am-row am-bones">
+              <span className="am-bone am-bone-title" />
+              <span className="am-bone am-bone-line" />
+              <span className="am-bone am-bone-inset" />
+            </li>
+          ))}
         </ul>
       </section>
     </div>
@@ -170,6 +180,7 @@ export function AutomaticCard({
           <RemindersRow
             eventId={eventId}
             row={row}
+            warning={warned(load.card, 'reminders')}
             manage={manage}
             whyId={whyId}
             onPress={onPress}
@@ -177,6 +188,7 @@ export function AutomaticCard({
           {before != null && (
             <BeforeRow
               row={before}
+              warning={warned(load.card, 'beforeYouCome')}
               manage={manage}
               whyId={whyId}
               onPress={onPress}
@@ -206,15 +218,24 @@ export function AutomaticCard({
   );
 }
 
+function warned(
+  card: AutomaticMessages,
+  message: CreditsWarning['message'],
+): CreditsWarning | null {
+  return (card.creditsWarnings ?? []).find((one) => one.message === message) ?? null;
+}
+
 function RemindersRow({
   eventId,
   row,
+  warning,
   manage,
   whyId,
   onPress,
 }: {
   eventId: string;
   row: AutomaticMessageRow;
+  warning: CreditsWarning | null;
   manage: boolean;
   whyId: string;
   onPress: (row: AutomaticMessageRow) => void;
@@ -264,6 +285,7 @@ function RemindersRow({
             {t('eventMessages.automatic.credits', { count: row.credits })}
           </p>
         )}
+        {on && warning != null && <CreditsRowMark warning={warning} id="am-reminders-mark" />}
       </div>
       {on && row.next != null && (
         <p className="am-inset am-next">
@@ -289,12 +311,14 @@ function RemindersRow({
 /** Before you come (sc-4329): its second switch asks nothing either way and shows only while the row is on; it keeps its value while the row is off. */
 function BeforeRow({
   row,
+  warning,
   manage,
   whyId,
   onPress,
   onPressTexts,
 }: {
   row: BeforeYouComeRow;
+  warning: CreditsWarning | null;
   manage: boolean;
   whyId: string;
   onPress: (row: BeforeYouComeRow) => void;
@@ -306,7 +330,12 @@ function BeforeRow({
   const on = shownOn(row);
   const off = !row.available || !manage;
   const credits = row.textsCredits != null && row.textsCredits > 0 ? row.textsCredits : null;
-  const told = [manage ? null : whyId, credits == null ? null : 'am-paid-credits']
+  const marked = on && row.texts && warning != null ? warning : null;
+  const told = [
+    manage ? null : whyId,
+    credits == null ? null : 'am-paid-credits',
+    marked == null ? null : 'am-before-mark',
+  ]
     .filter(Boolean)
     .join(' ');
 
@@ -369,6 +398,7 @@ function BeforeRow({
               {t('eventMessages.automatic.credits', { count: credits })}
             </span>
           )}
+          {marked != null && <CreditsRowMark warning={marked} id="am-before-mark" />}
         </div>
       )}
       {on && row.sent != null && (

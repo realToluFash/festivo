@@ -13,14 +13,18 @@ use App\Domain\Messaging\GuestMessages\GuestMessageNotice;
 use App\Domain\Messaging\GuestMessages\GuestMessagePlan;
 use App\Domain\Messaging\GuestMessages\GuestMessagesChanged;
 use App\Domain\Messaging\GuestMessages\GuestMessageSender;
+use App\Domain\Messaging\GuestMessages\GuestMessageSent;
 use App\Domain\Messaging\GuestMessages\GuestMessageSerialiser;
+use App\Domain\Messaging\GuestMessages\GuestMessageTolds;
 use App\Domain\Messaging\GuestMessages\GuestReach;
+use App\Domain\Messaging\GuestMessages\NotReached;
 use App\Domain\Messaging\GuestMessages\ScheduledGuestMessages;
 use App\Domain\Messaging\GuestMessages\WhatsAppConsents;
 use App\Domain\Messaging\Interfaces\AutomaticSendsInterface;
 use App\Domain\Messaging\Interfaces\InvitationRemindersInterface;
 use App\Domain\Messaging\Model\PlannedDelivery;
 use App\Entity\Event;
+use App\Entity\Guest;
 use App\Entity\GuestMessage;
 use App\Entity\User;
 use App\Enum\ErrorCode;
@@ -71,6 +75,8 @@ final readonly class GuestMessagesController
         private ScheduledGuestMessages $scheduledGuestMessages,
         private WaitingForCredits $waitingForCredits,
         private CheckedRateSealer $checkedRateSealer,
+        private GuestMessageTolds $guestMessageTolds,
+        private NotReached $notReached,
         private InvitationRemindersInterface $invitationReminders,
     ) {
     }
@@ -114,7 +120,32 @@ final readonly class GuestMessagesController
         $event = $this->event($eventId);
         $message = $this->guestMessageRepository->findOneOn($event, $messageId) ?? throw ApiException::notFound('access.not_found');
 
-        return new JsonResponse(['message' => $this->guestMessageSerialiser->details($message, $this->managesGuests($event))]);
+        return new JsonResponse(['message' => [
+            ...$this->guestMessageSerialiser->details($message, $this->managesGuests($event)),
+            'textable' => $this->holds($event, Permission::MessagesManage) ? $this->notReached->textable($message) : [],
+        ]]);
+    }
+
+    /** Mark as told in person (sc-3966): it records something on the message, so it needs messages.manage, and it sends nothing, so it works on an event that can't send. */
+    #[Route('/api/events/{eventId}/messages/{messageId}/told/{guestId}', name: 'guest_messages_told_mark', methods: ['PUT'], requirements: ['messageId' => '[0-9a-f-]{36}', 'guestId' => '[0-9a-f-]{36}'])]
+    #[InEvent(Permission::MessagesManage)]
+    public function markTold(string $eventId, string $messageId, string $guestId): Response
+    {
+        [$event, $message] = $this->eventAndMessage($eventId, $messageId);
+        $this->notReached->assertInAudience($message, $guestId);
+        $this->guestMessageTolds->mark($message, $this->guestOn($event, $guestId), $this->user());
+
+        return new Response(status: Response::HTTP_NO_CONTENT);
+    }
+
+    #[Route('/api/events/{eventId}/messages/{messageId}/told/{guestId}', name: 'guest_messages_told_undo', methods: ['DELETE'], requirements: ['messageId' => '[0-9a-f-]{36}', 'guestId' => '[0-9a-f-]{36}'])]
+    #[InEvent(Permission::MessagesManage)]
+    public function undoTold(string $eventId, string $messageId, string $guestId): Response
+    {
+        [$event, $message] = $this->eventAndMessage($eventId, $messageId);
+        $this->guestMessageTolds->undo($message, $this->guestOn($event, $guestId));
+
+        return new Response(status: Response::HTTP_NO_CONTENT);
     }
 
     /** Choose guests (sc-3942): every guest a message can go to, A to Z, each with why email can't tell them and the language Soirely's words reach them in (sc-3960); the address only for those who manage guests, as sc-3773 rules. */
@@ -216,6 +247,72 @@ final readonly class GuestMessagesController
         return new JsonResponse($this->checkJson($event, $plan, $kind));
     }
 
+    /** Resend to the {n} not reached's check (sc-3966), or Send to {name} again's with one `guestId`: the send check, with how many people it is for (`of`), how many in progress or held it left out and how many it includes whose delivery was not confirmed. 409 when nobody is left to send to, or the event can't send. */
+    #[Route('/api/events/{eventId}/messages/{messageId}/resend/check', name: 'guest_messages_resend_check', methods: ['POST'], requirements: ['messageId' => '[0-9a-f-]{36}'])]
+    #[InEvent(Permission::MessagesManage)]
+    public function resendCheck(Request $request, string $eventId, string $messageId): JsonResponse
+    {
+        [$event, $message] = $this->eventAndMessage($eventId, $messageId);
+        [$guestId, $channels] = $this->resendOf($request);
+        $resendable = $this->notReached->resendable($message);
+        $plan = $this->guestMessageSender->recoveryCheck($message, $this->resendTo($message, $guestId, $channels), $channels);
+        $told = $plan->told();
+
+        return new JsonResponse([
+            ...$this->checkJson($event, $plan, null),
+            'cantBeTold' => self::cantBeTold($plan->untoldOnResend()),
+            'people' => Iter\count($told),
+            'of' => Iter\count($plan->deliveries),
+            'leftOutInProgress' => null === $guestId ? $resendable['inProgress'] : 0,
+            'leftOutHeld' => null === $guestId ? $resendable['held'] : 0,
+            'notConfirmed' => null === $guestId ? Iter\count(Vec\filter($told, static fn (string $id): bool => Iter\contains($resendable['notConfirmed'], $id))) : 0,
+        ]);
+    }
+
+    /** Resend to the {n} not reached, or Send to {name} again with one `guestId` (sc-3966): the notice again on the channels picked, each delivery a new one for the meter. */
+    #[Route('/api/events/{eventId}/messages/{messageId}/resend', name: 'guest_messages_resend', methods: ['POST'], requirements: ['messageId' => '[0-9a-f-]{36}'])]
+    #[InEvent(Permission::MessagesManage)]
+    public function resend(Request $request, string $eventId, string $messageId): JsonResponse
+    {
+        [$event, $message] = $this->eventAndMessage($eventId, $messageId);
+        [$guestId, $channels] = $this->resendOf($request);
+        $rates = Input::body($request, Type\shape(['rates' => Type\optional(Type\nullable(Type\string()))], true))['rates'] ?? null;
+
+        return $this->recovered($eventId, $this->guestMessageSender->recover($message, $this->user(), fn (): array => $this->resendTo($message, $guestId, $channels), $channels, $this->checkedRateSealer->open($event->getId(), $rates)));
+    }
+
+    /** Try SMS instead's preview (sc-3966): the text's count and credits, and whether it waits for the morning or for credits. */
+    #[Route('/api/events/{eventId}/messages/{messageId}/try-sms/{guestId}/check', name: 'guest_messages_try_sms_check', methods: ['POST'], requirements: ['messageId' => '[0-9a-f-]{36}', 'guestId' => '[0-9a-f-]{36}'])]
+    #[InEvent(Permission::MessagesManage)]
+    public function trySmsCheck(string $eventId, string $messageId, string $guestId): JsonResponse
+    {
+        [$event, $message] = $this->eventAndMessage($eventId, $messageId);
+        $this->notReached->assertTextable($message, $guestId);
+        $guest = $this->guestOn($event, $guestId);
+        $sms = $this->guestMessageNotice->smsPreview($event, $guest, GuestLanguage::forMessage($guest), GuestMessageKind::Invitation === $message->getKind());
+
+        return new JsonResponse([
+            ...$this->checkJson($event, $this->guestMessageSender->recoveryCheck($message, [$guestId], [GuestChannel::Texts]), null),
+            'sms' => null === $sms ? null : ['parts' => $sms->count->parts, 'unicode' => $sms->count->unicode, 'characters' => $sms->count->characters],
+        ]);
+    }
+
+    /** Try SMS instead (sc-3966): Soirely's notice by text to one guest the message has not reached, never the message itself. */
+    #[Route('/api/events/{eventId}/messages/{messageId}/try-sms/{guestId}', name: 'guest_messages_try_sms', methods: ['POST'], requirements: ['messageId' => '[0-9a-f-]{36}', 'guestId' => '[0-9a-f-]{36}'])]
+    #[InEvent(Permission::MessagesManage)]
+    public function trySms(Request $request, string $eventId, string $messageId, string $guestId): JsonResponse
+    {
+        [$event, $message] = $this->eventAndMessage($eventId, $messageId);
+        $rates = '' === Str\trim($request->getContent()) ? null : Input::body($request, Type\shape(['rates' => Type\optional(Type\nullable(Type\string()))], true))['rates'] ?? null;
+        $textable = function () use ($message, $guestId): array {
+            $this->notReached->assertTextable($message, $guestId);
+
+            return [$guestId];
+        };
+
+        return $this->recovered($eventId, $this->guestMessageSender->recover($message, $this->user(), $textable, [GuestChannel::Texts], $this->checkedRateSealer->open($event->getId(), $rates)));
+    }
+
     /** Send now's check (sc-3963): a Scheduled message's own audience and ticks, as they would go now. 409 once it has gone, been cancelled or was too late. */
     #[Route('/api/events/{eventId}/messages/{messageId}/check', name: 'guest_messages_check_scheduled', methods: ['POST'], requirements: ['messageId' => '[0-9a-f-]{36}'])]
     #[InEvent(Permission::MessagesManage)]
@@ -270,6 +367,7 @@ final readonly class GuestMessagesController
             'queued' => (object) $sent->queued,
             'notSent' => (object) $sent->notSent,
             'goesAt' => $sent->goesAt?->format(\DATE_ATOM),
+            'sentAt' => $sent->sentAt?->format(\DATE_ATOM),
             'held' => $sent->held,
         ], Response::HTTP_ACCEPTED);
     }
@@ -346,13 +444,13 @@ final readonly class GuestMessagesController
     }
 
     /** @return array<string, mixed> an invitation's with `reminders`, what Reminders to answer would then take for the guests it texts if none of them answers (sc-5937); null on any other message */
-    private function checkJson(Event $event, GuestMessagePlan $plan, GuestMessageKind $kind): array
+    private function checkJson(Event $event, GuestMessagePlan $plan, ?GuestMessageKind $kind): array
     {
         return [
             'people' => Iter\count($plan->deliveries),
             'toldByEmail' => $plan->toldByEmail(),
             'toldByTexts' => $plan->toldByTexts(),
-            'cantBeTold' => Vec\map($plan->untold(), static fn (array $guest): array => $guest + ['reason' => $guest['reasons'][0]['reason']]),
+            'cantBeTold' => self::cantBeTold($plan->untold()),
             'cantBeToldByTexts' => Vec\map($plan->cantBeToldByTexts(), static fn (PlannedDelivery $delivery): array => [
                 'guestId' => $delivery->recipientId->toRfc4122(),
                 'name' => $delivery->name,
@@ -376,6 +474,53 @@ final readonly class GuestMessagesController
             'alreadyInvitedChoice' => $plan->choice,
             'rates' => $this->checkedRateSealer->seal($event->getId(), $plan->rates),
         ];
+    }
+
+    /** @param list<array{guestId: string, name: string, reasons: list<array{channel: string, reason: ?string}>, smsOff: bool}> $untold */
+    private static function cantBeTold(array $untold): array
+    {
+        return Vec\map($untold, static fn (array $guest): array => $guest + ['reason' => $guest['reasons'][0]['reason'] ?? null]);
+    }
+
+    /** @return array{?string, list<GuestChannel>} Send to {name} again's one guest, or null for everyone not reached, and the channels picked */
+    private function resendOf(Request $request): array
+    {
+        $body = Input::body($request, Type\shape([
+            'guestId' => Type\optional(Type\nullable(Type\string())),
+            'channels' => Type\vec(Type\string()),
+        ], true));
+
+        return [$body['guestId'] ?? null, $this->guestMessageChannels->read($body['channels'])];
+    }
+
+    /**
+     * @param list<GuestChannel> $channels
+     *
+     * @return non-empty-list<string>
+     */
+    private function resendTo(GuestMessage $message, ?string $guestId, array $channels): array
+    {
+        if (null !== $guestId) {
+            $this->notReached->assertResendable($message, $guestId, $channels);
+
+            return [$guestId];
+        }
+
+        $guestIds = $this->notReached->resendable($message)['guestIds'];
+
+        return [] === $guestIds ? throw ApiException::conflict('guest_message.not_resendable') : $guestIds;
+    }
+
+    private function recovered(string $eventId, GuestMessageSent $sent): JsonResponse
+    {
+        $this->guestMessagesChanged->onEvent($eventId);
+
+        return new JsonResponse([
+            'id' => $sent->id->toRfc4122(),
+            'queued' => (object) $sent->queued,
+            'notSent' => (object) $sent->notSent,
+            'held' => $sent->held,
+        ], Response::HTTP_ACCEPTED);
     }
 
     /** @return Type\TypeInterface<string> */
@@ -421,7 +566,17 @@ final readonly class GuestMessagesController
 
     private function managesGuests(Event $event): bool
     {
-        return $this->membershipDirectory->grantsOnEvent($this->user(), $event->getOrganisation()->getId(), $event->getId())?->holds(Permission::GuestsManage) ?? false;
+        return $this->holds($event, Permission::GuestsManage);
+    }
+
+    private function holds(Event $event, Permission $permission): bool
+    {
+        return $this->membershipDirectory->grantsOnEvent($this->user(), $event->getOrganisation()->getId(), $event->getId())?->holds($permission) ?? false;
+    }
+
+    private function guestOn(Event $event, string $guestId): Guest
+    {
+        return $this->guestRepository->findOneInEvent($event->getId(), Uuid::fromString($guestId)) ?? throw ApiException::notFound('access.not_found');
     }
 
     private function event(string $id): Event
