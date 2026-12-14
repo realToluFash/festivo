@@ -26,6 +26,8 @@ import {
   type EditState,
   type RecordState,
   companionsAfterEdit,
+  namedBlanks,
+  unnamedCompanion,
   emailCheck,
   nameProblem,
   phoneCheck,
@@ -222,27 +224,8 @@ export function languageOver(
 
 function startCompanions(state: EditState | null, g: SampleGuest): string[] {
   if (state === 'editCompanions') return ['Hauwa Bello'];
-  if (state === 'editMax')
-    return [
-      'Hauwa Bello',
-      ...Array.from({ length: MAX - 1 }, (_, i) => `Guest of ${g.name} · ${i + 2}`),
-    ];
-  return g.companions.map((c) => (unnamed(g, c.name) ? '' : c.name));
-}
-
-/** A place nobody named is a blank field, as the app's form shows it, its name the placeholder. */
-function unnamed(g: SampleGuest, name: string): boolean {
-  return name.trim() === '' || name.startsWith(say.guestOf(g.name));
-}
-
-/** A blank companion is "Guest of <host>", numbered from the second blank one, as the app's details name it. */
-function namedBlanks(names: readonly string[], host: string): string[] {
-  let blanks = 0;
-  return names.map((name) => {
-    if (name.trim() !== '') return name;
-    blanks += 1;
-    return blanks > 1 ? say.guestOfNth(host, blanks) : say.guestOf(host);
-  });
+  if (state === 'editMax') return ['Hauwa Bello', ...Array.from({ length: MAX - 1 }, () => '')];
+  return g.companions.map((c) => (unnamedCompanion(g, c.name) ? '' : c.name));
 }
 
 /** Each field's companion as the guest has them, so a seat or a meal is known; a field added or prefilled here has none. */
@@ -334,7 +317,8 @@ export function EditGuest({
     language !== (g.language ?? null) ||
     group.name !== (g.group ?? null) ||
     JSON.stringify(savedNeeds(needs)) !== JSON.stringify(savedNeeds(g.needs ?? NO_NEEDS)) ||
-    companions.join() !== g.companions.map((c) => (unnamed(g, c.name) ? '' : c.name)).join();
+    companions.join() !==
+      g.companions.map((c) => (unnamedCompanion(g, c.name) ? '' : c.name)).join();
   const lines = needsChecked ? needsLines(needs) : {};
   const companionLines = companionNeeds.map((one) => (needsChecked ? needsLines(one) : {}));
 
