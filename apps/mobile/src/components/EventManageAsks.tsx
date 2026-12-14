@@ -107,7 +107,7 @@ function PauseAsk({
       opener={opener}
       width={ASK_WIDTH}
       onKeep={close}
-      onConfirm={() => go({}, () => api.pauseEvent(event.id))}
+      onConfirm={(sendingSaid) => go({}, () => api.pauseEvent(event.id), sendingSaid)}
       testID="events.pauseSheet"
       {...(asking == null || asking.kind === 'confirm'
         ? {
@@ -170,14 +170,16 @@ function EndAsk({
       opener={opener}
       width={ASK_WIDTH}
       onKeep={close}
-      onConfirm={() => {
+      onConfirm={(sendingSaid) => {
         if (asking?.kind !== 'confirm') return;
         if (thanks && thankYouOver(draft)) {
           onOver();
           return;
         }
-        go({ label: asking.label }, () =>
-          thanks ? api.endEvent(event.id, cleanThankYou(draft)) : api.endEvent(event.id),
+        go(
+          { label: asking.label },
+          () => (thanks ? api.endEvent(event.id, cleanThankYou(draft)) : api.endEvent(event.id)),
+          sendingSaid,
         );
       }}
       testID="events.endSheet"

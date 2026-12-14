@@ -26,7 +26,8 @@ import { MeasuredWords } from './Title.tsx';
 export interface FocusVerb {
   label: string;
   on: boolean;
-  onPress: () => void;
+  /** `sendingSaid` is awaited before the answer closes the screen (sc-166076). */
+  onPress: (sendingSaid: () => Promise<void>) => void;
   removes?: boolean;
   /** While its request is out: the turning mark and its words in Ink 2, off until the answer. */
   busy?: boolean;
@@ -70,7 +71,7 @@ export function FocusNav({
   const { fontScale } = useWindowDimensions();
   const verbLabel = verb?.busy === true ? (verb.busyLabel ?? verb.label) : verb?.label;
   const turning = verb?.busy === true && verb.marked !== false;
-  useSendingWords(verb?.busy === true ? verb.busyLabel : undefined);
+  const sendingSaid = useSendingWords(verb?.busy === true ? verb.busyLabel : undefined);
   useTurningWords(turning, verb?.busyLabel, verb?.busyHeard);
   const size = HEADER_TEXT * fontScale;
   const bold = useBoldText();
@@ -158,7 +159,7 @@ export function FocusNav({
   const verbSide =
     verb == null ? null : (
       <Pressable
-        onPress={verb.on ? verb.onPress : undefined}
+        onPress={verb.on ? () => verb.onPress(sendingSaid) : undefined}
         disabled={!verb.on}
         style={({ pressed }) => [
           styles.button,

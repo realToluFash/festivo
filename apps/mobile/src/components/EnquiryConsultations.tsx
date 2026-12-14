@@ -360,7 +360,7 @@ export function ConsultationForm({
   const [saving, setSaving] = useState(false);
   const sendingWords =
     change == null ? t('enquiries.consultations.booking') : t('enquiries.consultations.saving');
-  useSendingWords(saving ? sendingWords : undefined);
+  const sendingSaid = useSendingWords(saving ? sendingWords : undefined);
   const [failed, setFailed] = useState(false);
   const [picking, setPicking] = useState<Picking | null>(null);
   const [zonesOpen, setZonesOpen] = useState(false);
@@ -418,16 +418,19 @@ export function ConsultationForm({
         ? api.bookConsultation(organisationId, enquiry.id, input)
         : api.changeConsultation(organisationId, enquiry.id, change.id, input);
     send.then(
-      (next) => {
+      async (next) => {
+        await sendingSaid();
         setSaving(false);
         onDone(next);
       },
-      (error: unknown) => {
-        setSaving(false);
+      async (error: unknown) => {
         if (change == null && error instanceof ApiError && error.status === 409) {
+          await sendingSaid();
+          setSaving(false);
           onNotOpen();
           return;
         }
+        setSaving(false);
         const found = violationsOf(error);
         if (found == null) setFailed(true);
         else setRefused(found);
@@ -709,12 +712,13 @@ export function CancelConsultationAsk({
       }}
       failed={failed ? t('enquiries.consultations.notCancelled') : null}
       onKeep={onKeep}
-      onConfirm={() => {
+      onConfirm={(sendingSaid) => {
         if (busy) return;
         setBusy(true);
         setFailed(false);
         api.cancelConsultation(organisationId, enquiry.id, consultation.id).then(
-          (next) => {
+          async (next) => {
+            await sendingSaid();
             setBusy(false);
             onDone(next);
           },

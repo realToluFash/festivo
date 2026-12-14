@@ -10,6 +10,7 @@ import { discardAsk } from './AccountName.tsx';
 import { focusPicker } from './CountryPicker.tsx';
 import { Field, focusChecked, focusRefused, keysStayDown, TextField } from './Field.tsx';
 import { PhoneEntry } from './PhoneEntry.tsx';
+import { onceSendingSaid } from './ReadOut.tsx';
 import type { ScreenReaderTarget } from './screenReaderFocus.ts';
 import { FocusedScreen } from './Summary.tsx';
 import { useLeaveAsk } from './useLeaveAsk.ts';
@@ -34,7 +35,8 @@ export function AddScreen({
   startCountry: string;
   opener: RefObject<ScreenReaderTarget | null>;
   onClose: () => void;
-  onAdd: (adding: Adding) => Promise<string | null>;
+  /** `sendingSaid` is awaited before the added address closes the screen (sc-166076). */
+  onAdd: (adding: Adding, sendingSaid: () => Promise<void>) => Promise<string | null>;
 }) {
   const { t } = useTranslation();
   const keys = KIND_KEYS[kind];
@@ -61,7 +63,7 @@ export function AddScreen({
     return phoneProblemMessage(phoneLengthProblem(typed, country), country, t);
   }
 
-  async function add(): Promise<void> {
+  async function add(sendingSaid: () => Promise<void>): Promise<void> {
     if (sending) return;
     const checked = check();
     if (checked != null) {
@@ -76,7 +78,7 @@ export function AddScreen({
     }
     keysStayDown();
     setSending(true);
-    const refused = await onAdd({ typed: typed.trim(), country });
+    const refused = await onAdd({ typed: typed.trim(), country }, sendingSaid);
     setSending(false);
     if (refused == null) return;
     setError(refused);
@@ -93,7 +95,7 @@ export function AddScreen({
         on: true,
         busy: sending,
         busyLabel: t('contacts.adding'),
-        onPress: () => void add(),
+        onPress: (sendingSaid) => void add(sendingSaid),
         testID: `account.${kind}.add.submit`,
       }}
       waits={sending}
@@ -133,7 +135,7 @@ export function AddScreen({
             spellCheck={false}
             returnKeyType="done"
             onChangeText={typing}
-            onSubmitEditing={() => void add()}
+            onSubmitEditing={() => void add(() => onceSendingSaid(t('contacts.adding')))}
             submitBehavior="submit"
             accessibilityLabel={t(keys.label)}
             testID="account.email.add.field"
@@ -156,7 +158,7 @@ export function AddScreen({
             setError(null);
           }}
           onNumber={typing}
-          onSubmit={() => void add()}
+          onSubmit={() => void add(() => onceSendingSaid(t('contacts.adding')))}
           testID="account.phone.add"
         />
       )}

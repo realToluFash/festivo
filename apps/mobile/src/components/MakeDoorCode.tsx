@@ -33,7 +33,7 @@ import { Glyph } from './Glyph.tsx';
 import { MomentBox, pick, type Picking, PickerLayer } from './MomentPick.tsx';
 import { DoneAction, RoleLayer } from './PeopleParts.tsx';
 import { RadioMark } from './RadioMark.tsx';
-import { useReadOut } from './ReadOut.tsx';
+import { onceSendingSaid, useReadOut } from './ReadOut.tsx';
 import { RoleChoices } from './RoleChoices.tsx';
 import { moveScreenReaderFocus, type ScreenReaderTarget } from './screenReaderFocus.ts';
 import { FocusedScreen, type Layer, Row, RowList, SectionHead, TextAction } from './Summary.tsx';
@@ -96,7 +96,9 @@ export function MakeDoorCode({
     setSending(true);
 
     try {
-      onMade(await api.makeDoorCode(eventId, newCode(form, clock, replaces)));
+      const made = await api.makeDoorCode(eventId, newCode(form, clock, replaces));
+      await onceSendingSaid(t('doorCodes.making'));
+      onMade(made);
     } catch (error) {
       if (error instanceof ApiError && error.is('level_not_allowed_for_code')) setRefused(true);
       else setFailed(refusalSaid(error, t('doorCodes.failMake')));
