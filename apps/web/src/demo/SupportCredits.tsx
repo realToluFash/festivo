@@ -1,3 +1,4 @@
+import { narrowLocale } from '@soirely/domain';
 import i18next from 'i18next';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
@@ -36,7 +37,6 @@ import {
   auditLine,
   checkCredits,
   dialogAt,
-  entriesLangOf,
   formFor,
   leftOn,
   lineAction,
@@ -124,7 +124,7 @@ export function CreditsCard({
 }) {
   const card = useRef<HTMLElement>(null);
   const [params] = useSearchParams();
-  const entriesT = i18next.getFixedT(entriesLangOf(params.get('lang')));
+  const entriesT = i18next.getFixedT(narrowLocale(params.get('lang')));
   const [returned, setReturned] = useState<Readonly<Record<string, number>>>(
     start == null ? {} : sampleReturned(start),
   );

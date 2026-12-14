@@ -86,7 +86,7 @@
 }
 
 @media (width > 40rem) {
-  .sc-entries {
+  .sb-rows.sc-entries {
     display: grid;
     grid-template-columns: 8rem minmax(0, 1fr) minmax(6rem, max-content) max-content;
     column-gap: var(--spaceMd);
