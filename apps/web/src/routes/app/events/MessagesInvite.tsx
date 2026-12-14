@@ -11,7 +11,7 @@ import { useTranslation } from 'react-i18next';
 
 import { api } from '../../../api.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
-import { currentLocale, dateLocale } from '../../../i18n/index.ts';
+import { currentLocale, dateLocale, useShownLanguage } from '../../../i18n/index.ts';
 import { offButton } from '../../../offButton.ts';
 import { LetThemKnowBy, SendCredits, SmsReach, SmsWait } from './MessagesChannels.tsx';
 import { WholeWords } from './WholeWords.tsx';
@@ -49,7 +49,8 @@ function useInvitationEmail(eventId: string, guestId: string | null) {
 
 /** Soirely's invitation in its conversation, filled in for one of the guests it went to: Soirely's card, never the hosts' bubble (Messaging-B-Web, `invited`). */
 export function InvitationCard({ eventId, guestId }: { eventId: string; guestId: string | null }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
+  const shown = useShownLanguage();
   const email = useInvitationEmail(eventId, guestId);
 
   return (
@@ -71,7 +72,7 @@ export function InvitationCard({ eventId, guestId }: { eventId: string; guestId:
         </div>
       </div>
       <p className="mg-meta is-end">
-        <span className="mg-bit is-prose" lang={i18n.resolvedLanguage ?? i18n.language}>
+        <span className="mg-bit is-prose" lang={shown}>
           {t('eventMessages.invite.soirelysOwn')}
         </span>
       </p>

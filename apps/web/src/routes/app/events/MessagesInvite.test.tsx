@@ -1,5 +1,6 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import i18next from 'i18next';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
 import { meshFor } from '../../../mesh.ts';
@@ -689,6 +690,22 @@ describe('The Invitation conversation (sc-3971)', () => {
 
     expect(line.className).toBe('mg-bit is-prose');
     expect(line.getAttribute('lang')).toBe('en');
+  });
+
+  it('names Portuguese on the line under Soirely’s card when the account reads in Portuguese (sc-171684)', async () => {
+    await act(() => i18next.changeLanguage('pt'));
+
+    try {
+      openInvitation({});
+      const line = await screen.findByText(
+        'Palavras da Soirely, no idioma de cada convidado e com a ligação própria',
+      );
+
+      expect(line.className).toBe('mg-bit is-prose');
+      expect(line.getAttribute('lang')).toBe('pt');
+    } finally {
+      await act(() => i18next.changeLanguage('en'));
+    }
   });
 
   it('says who is now Invited from the guests reached so far, while a text waits for their morning', async () => {
