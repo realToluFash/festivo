@@ -183,9 +183,9 @@ describe('Go to table on its side puts the keys on the docked panel’s Close (s
     expect(room).toMatch(/focus: OpenedFocus = 'panel',/u);
   });
 
-  it('waits for a docked panel to be drawn before TalkBack goes to its heading, as TalkBack drops a move to a view not yet in its tree', () => {
+  it('waits for a docked panel to be drawn before TalkBack goes to its heading, as TalkBack drops a move to a view not yet in its tree, but moves the keys at once', () => {
     expect(effect).toMatch(
-      /if \(column\) \{\s*focusPanel\(keys\);\s*return;\s*\}[\s\S]*?panelFocus\.current = setTimeout\(\(\) => focusPanel\(keys\), SETTLED_MS\);/u,
+      /if \(column\) \{\s*focusPanel\(keys\);\s*return;\s*\}\s*keysToPanel\(keys\);[\s\S]*?panelFocus\.current = setTimeout\(\(\) => moveScreenReaderFocus\(heading\.current\), SETTLED_MS\);/u,
     );
   });
 
@@ -194,7 +194,7 @@ describe('Go to table on its side puts the keys on the docked panel’s Close (s
     expect(keysToClose(false)).toBe(true);
     expect(keysToClose(null)).toBe(true);
     expect(room).toMatch(
-      /function focusPanel\(keys: boolean\): void \{\s*moveScreenReaderFocus\(heading\.current\);\s*if \(keys && keysToClose\(screenReaderNow\(\)\)\) moveKeys\(tiles\.current\.get\(PANEL_CLOSE\) \?\? null\);/u,
+      /function keysToPanel\(keys: boolean\): void \{\s*if \(keys && keysToClose\(screenReaderNow\(\)\)\) moveKeys\(tiles\.current\.get\(PANEL_CLOSE\) \?\? null\);/u,
     );
     expect(room.match(/moveKeys\(tiles\.current\.get\(PANEL_CLOSE\)/gu)).toHaveLength(1);
   });

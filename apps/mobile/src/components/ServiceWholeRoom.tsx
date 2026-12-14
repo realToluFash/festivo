@@ -451,9 +451,10 @@ function Room({
       focusPanel(keys);
       return;
     }
+    keysToPanel(keys);
     // TalkBack drops a move to a docked panel drawn in this same commit (sc-9950), so it waits for the room to settle.
     clearTimeout(panelFocus.current);
-    panelFocus.current = setTimeout(() => focusPanel(keys), SETTLED_MS);
+    panelFocus.current = setTimeout(() => moveScreenReaderFocus(heading.current), SETTLED_MS);
   });
 
   useEffect(() => {
@@ -495,6 +496,10 @@ function Room({
 
   function focusPanel(keys: boolean): void {
     moveScreenReaderFocus(heading.current);
+    keysToPanel(keys);
+  }
+
+  function keysToPanel(keys: boolean): void {
     if (keys && keysToClose(screenReaderNow())) moveKeys(tiles.current.get(PANEL_CLOSE) ?? null);
   }
 
