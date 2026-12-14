@@ -63,6 +63,7 @@ import {
   type ReachedOf,
   type RowId,
   anyOnItsWay,
+  holding,
   badgeShown,
   blankDraft,
   channelsWords,
@@ -386,6 +387,17 @@ export function MessagesScreen({
     else readOut(W.cancelled);
     setTimeout(() => focusChecked(bodyRef), 350);
   }, [step, draft?.cancelled, phone, dispatch]);
+  // sc-134137: an earlier message's Cancel, once Soirely answers it, is said and leaves focus in the box, as the box's own does.
+  const earlierHeld = (m.thread?.earlier ?? []).filter(holding).length;
+  const wasHeld = useRef(earlierHeld);
+  useEffect(() => {
+    const was = wasHeld.current;
+    wasHeld.current = earlierHeld;
+    if (earlierHeld >= was || draft?.cancelled !== true) return;
+    if (phone) dispatch({ type: 'told', words: W.cancelled });
+    else readOut(W.cancelled);
+    setTimeout(() => focusChecked(bodyRef), 350);
+  }, [earlierHeld, draft?.cancelled, phone, dispatch]);
   useEffect(() => {
     if (step === 'countdown' && seconds != null) {
       const words = spokenAt(seconds, count);

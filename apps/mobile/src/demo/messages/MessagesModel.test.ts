@@ -446,6 +446,30 @@ describe('the ten seconds', () => {
     const retried = run(pressed, { type: 'answeredEarlier', index: 1 });
     expect(retried.thread?.earlier).toHaveLength(1);
     expect(retried.draft).toMatchObject({ body: GATES, cancelled: true });
+    const scheduled = ownThreads(retried).find((one) => one.draft.body === FOLLOW_UP);
+    expect(scheduled?.draft).toMatchObject({ step: 'scheduled', at: NOT_SCHEDULED_AT });
+    expect(sectionsOf(retried).scheduled).toContainEqual({ kind: 'draft', id: scheduled?.id });
+  });
+
+  it('leave a box already on its way alone when an earlier Cancel comes back, the words in a new follow-up (sc-134137)', () => {
+    const failed = startOf('cancelThenSendFailed', false);
+    const retried = run(run(failed, { type: 'retryEarlier', index: 1 }), {
+      type: 'answeredEarlier',
+      index: 1,
+    });
+    const gatesGoing: Messages = {
+      ...retried,
+      draft:
+        retried.draft == null
+          ? null
+          : { ...retried.draft, step: 'countdown', seconds: 9, cancelled: false },
+    };
+    const asked = run(gatesGoing, { type: 'cancelEarlier', index: 1 });
+    const back = ticks(asked, 2);
+
+    expect(back.thread?.earlier.at(-1)).toMatchObject({ body: GATES, step: 'countdown' });
+    expect(back.thread?.earlier.at(-1)?.cancelled).not.toBe(true);
+    expect(back.draft).toMatchObject({ step: 'write', body: FOLLOW_UP, cancelled: true });
   });
 
   it('bring the line back when a Try again fails too, for its own reason (#172702)', () => {

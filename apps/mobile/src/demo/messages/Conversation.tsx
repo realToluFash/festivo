@@ -1,7 +1,8 @@
-import { type ReactNode, type Ref, type RefObject, useEffect, useEffectEvent } from 'react';
+import { type ReactNode, type Ref, type RefObject, useEffect, useEffectEvent, useRef } from 'react';
 import { StyleSheet, type TextInputInstance, View, type ViewInstance } from 'react-native';
 
 import { readOut } from '../../components/ReadOut.tsx';
+import { focusChecked } from '../../components/Field.tsx';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { Text, type TextHandle } from '../../components/Text.tsx';
@@ -33,6 +34,7 @@ import {
   noticeCreditsOf,
   linesUnder,
   resultOf,
+  spokenAt,
   tellNowBy,
   tellingBy,
   draftChip,
@@ -611,15 +613,28 @@ function notSentWords(notSent: NotSent, locale: string): string {
     : say.notScheduledRefused(day, notSent.at.time);
 }
 
-/** In the demo, Soirely answers a Try again after ANSWER_SECONDS; a Schedule that goes is said only then (#172703). */
-function useRetryAnswer(talk: Talk, draft: Draft, index: number | undefined) {
+/** In the demo, Soirely answers a Try again after ANSWER_SECONDS (#172703). Then focus goes to the countdown's Cancel, back to Try again if it failed again, or to the box once a Schedule goes, said only then. */
+function useRetryAnswer(
+  talk: Talk,
+  draft: Draft,
+  index: number | undefined,
+  refs: { retry: RefObject<ViewInstance | null>; cancel: RefObject<ViewInstance | null> },
+) {
   const notSent = draft.notSent;
   const waiting = notSent?.waiting === true;
   const onAnswer = useEffectEvent(() => {
     if (index == null || notSent == null) return;
     talk.dispatch({ type: 'answeredEarlier', index });
-    if (notSent.again == null && notSent.at != null)
-      readOut(say.scheduledSaid(dayWords(notSent.at.date, talk.locale), notSent.at.time));
+    if (notSent.again != null) {
+      setTimeout(() => moveScreenReaderFocus(refs.retry.current), 350);
+      return;
+    }
+    if (notSent.at == null) {
+      setTimeout(() => moveScreenReaderFocus(refs.cancel.current), 350);
+      return;
+    }
+    readOut(say.scheduledSaid(dayWords(notSent.at.date, talk.locale), notSent.at.time));
+    setTimeout(() => focusChecked(talk.bodyRef), 350);
   });
 
   useEffect(() => {
@@ -628,6 +643,21 @@ function useRetryAnswer(talk: Talk, draft: Draft, index: number | undefined) {
 
     return () => clearTimeout(timer);
   }, [waiting]);
+}
+
+/** An earlier message counting down is said at 10, 5 and 0, as the box's own is (MessagesScreen). */
+function useEarlierSaid(draft: Draft, earlier: boolean) {
+  const step = draft.step;
+  const seconds = draft.seconds;
+  const count = resultOf(draft).count;
+
+  useEffect(() => {
+    if (!earlier) return;
+    if (step === 'countdown') {
+      const words = spokenAt(seconds, count);
+      if (words != null) readOut(words);
+    } else if (step === 'sending' && seconds === 0) readOut(say.queued(count));
+  }, [earlier, step, seconds, count]);
 }
 
 /** A message the hosts sent: their words, then where it went and what happened (the receipt once it is sent). */
@@ -647,7 +677,10 @@ function SentMessage({
 }) {
   const result = resultOf(draft);
   const pageOnly = isPageOnly({ draft }, 'draft');
-  useRetryAnswer(talk, draft, index);
+  const retryRef = useRef<ViewInstance>(null);
+  const cancelRef = useRef<ViewInstance>(null);
+  useRetryAnswer(talk, draft, index, { retry: retryRef, cancel: cancelRef });
+  useEarlierSaid(draft, !last && index != null);
   const view = pageOnly && last && draft === talk.m.draft ? reachViewOf(talk.m, 'draft') : null;
   const time = draft.step === 'sent' || !last || follow ? say.byAt(READER, draft.time) : draft.time;
   const reached = say.reached(result.reached, result.count);
@@ -703,6 +736,7 @@ function SentMessage({
       {!last && index != null && draft.step === 'countdown' && (
         <CountdownLine
           seconds={draft.seconds}
+          cancelRef={cancelRef}
           onCancel={() => talk.dispatch({ type: 'cancelEarlier', index })}
         />
       )}
@@ -710,6 +744,7 @@ function SentMessage({
         <FailedLine
           text={notSentWords(draft.notSent, talk.locale)}
           waiting={draft.notSent.waiting === true}
+          retryRef={retryRef}
           onRetry={() => talk.dispatch({ type: 'retryEarlier', index })}
         />
       )}

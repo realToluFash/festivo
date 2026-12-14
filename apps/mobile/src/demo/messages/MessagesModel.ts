@@ -1537,11 +1537,22 @@ function answeredEarlier(m: Messages, index: number): Messages {
   const { again, waiting: _waiting, ...notSent } = one.notSent;
   if (again != null)
     return earlierAt(m, index, (draft) => ({ ...draft, notSent: { ...notSent, why: again } }));
-  if (notSent.at != null)
+  if (notSent.at != null) {
+    const made = m.made + 1;
+    const scheduled: Kept = {
+      id: `new-${made}`,
+      base: null,
+      earlier: [],
+      draft: { ...answered(one), notSent: undefined, step: 'scheduled', at: notSent.at, time: '' },
+    };
+
     return {
       ...m,
+      made,
       thread: { ...m.thread, earlier: m.thread.earlier.filter((_, at) => at !== index) },
+      kept: [scheduled, ...m.kept],
     };
+  }
 
   return earlierAt(m, index, (draft) => ({
     ...answered(draft),
@@ -1554,16 +1565,32 @@ function answeredEarlier(m: Messages, index: number): Messages {
   }));
 }
 
-/** An earlier message's Cancel, once answered, goes back first in the box, then a blank line, then what the box held (Decided, 14 Dec, on lead's #172096). */
+/** An earlier message's Cancel, once answered, goes back first in the box, then a blank line, then what the box held (Decided, 14 Dec, on lead's #172096). A box already on its way is no box: it stays as it is, and the words go back in a new follow-up after it, as on the web. */
 function backFromEarlier(m: Messages): Messages {
   const back = m.thread?.earlier.find((one) => one.step === 'write' && one.cancelled);
   if (m.thread == null || m.draft == null || back == null) return m;
-  const held = m.draft.body.trim() === '' ? '' : `\n\n${m.draft.body}`;
+  if (answering(m.draft)) return m;
+  const earlier = m.thread.earlier.filter((one) => one !== back);
+  if (m.draft.step === 'write' || m.draft.step === 'check') {
+    const held = m.draft.body.trim() === '' ? '' : `\n\n${m.draft.body}`;
+
+    return {
+      ...m,
+      thread: { ...m.thread, earlier },
+      draft: { ...answered(m.draft), step: 'write', body: `${back.body}${held}`, cancelled: true },
+    };
+  }
 
   return {
-    ...m,
-    thread: { ...m.thread, earlier: m.thread.earlier.filter((one) => one !== back) },
-    draft: { ...m.draft, body: `${back.body}${held}`, cancelled: true },
+    ...anotherDraft(m),
+    thread: { ...m.thread, earlier: [...earlier, m.draft] },
+    draft: {
+      ...blankDraft(),
+      to: back.to,
+      channels: back.channels,
+      body: back.body,
+      cancelled: true,
+    },
   };
 }
 
