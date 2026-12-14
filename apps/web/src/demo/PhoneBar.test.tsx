@@ -10,6 +10,7 @@ import { AW } from './assistantPanel.ts';
 import { DOOR_ORG } from './doorCode.ts';
 import { sampleEvent } from './events.ts';
 import { CW, coursesAt } from './menuCourses.ts';
+import { startSwitcher } from './switcher.ts';
 
 const tested = config();
 const SLOW = { timeout: 20000 };
@@ -55,6 +56,7 @@ function openMenu(shell: HTMLElement): HTMLElement {
 beforeEach(() => __setConfig({ ...tested, environment: 'development' }));
 afterEach(() => {
   __setConfig(tested);
+  startSwitcher(null);
   vi.restoreAllMocks();
 });
 
@@ -301,6 +303,31 @@ describe('from 641 px the sidebar stays beside the page (sc-160238)', () => {
 
       await open('/demo/people');
       expect(screen.getByRole('button', { name: /^Organisation: Ire Events, / })).toBeTruthy();
+    },
+  );
+
+  it(
+    'keeps the switcher on People after switching, its pill naming the pick, and switches back',
+    SLOW,
+    async () => {
+      atWideWidth();
+      await open('/demo/people?switcher=closed');
+      fireEvent.click(screen.getByRole('button', { name: /^Organisation: Ire Events, / }));
+      fireEvent.click(screen.getByRole('option', { name: /^Atelier Céleste/ }));
+
+      const pill = await screen.findByRole(
+        'button',
+        { name: /^Organisation: Atelier Céleste Réceptions et Mariages, / },
+        WAIT,
+      );
+      expect(screen.queryByRole('button', { name: 'Ire Events. Switch organisation' })).toBeNull();
+
+      fireEvent.click(pill);
+      fireEvent.click(screen.getByRole('option', { name: /^Ire Events/ }));
+
+      expect(
+        await screen.findByRole('button', { name: /^Organisation: Ire Events, / }, WAIT),
+      ).toBeTruthy();
     },
   );
 });
