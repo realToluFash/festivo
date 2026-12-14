@@ -7640,7 +7640,7 @@
       "heads": "{{from, number}} → {{to, number}} se vierem todos",
       "tables_one": "{{from, number}} → {{to, number}} mesa",
       "tables_other": "{{from, number}} → {{to, number}} mesas",
-      "tables_many": "{{from, number}} → {{to, number}} tables",
+      "tables_many": "{{from, number}} → {{to, number}} de mesas",
       "staffHours_one": "{{from, number}} → {{to, number}} hora de equipa",
       "staffHours_other": "{{from, number}} → {{to, number}} horas de equipa",
       "staffHours_many": "{{from, number}} → {{to, number}} staff hours",
