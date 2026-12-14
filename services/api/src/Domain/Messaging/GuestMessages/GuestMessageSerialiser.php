@@ -121,6 +121,26 @@ final readonly class GuestMessageSerialiser
     }
 
     /**
+     * The guests a message went to that the hosts have not since removed.
+     *
+     * @param list<string> $ids
+     *
+     * @return list<string>
+     */
+    public function notRemoved(array $ids): array
+    {
+        if ([] === $ids) {
+            return [];
+        }
+
+        return Type\vec(Type\string())->coerce($this->connection->fetchFirstColumn(
+            'SELECT id::text FROM guests WHERE id IN (:ids) AND removed_at IS NULL',
+            ['ids' => $ids],
+            ['ids' => ArrayParameterType::STRING],
+        ));
+    }
+
+    /**
      * @param list<array<string, mixed>> $deliveries
      *
      * @return list<array{guestId: string, name: ?string}>
@@ -135,7 +155,7 @@ final readonly class GuestMessageSerialiser
         }
 
         return Type\vec(Type\shape(['guestId' => Type\string(), 'name' => Type\nullable(Type\string())]))->coerce($this->connection->fetchAllAssociative(
-            'SELECT id::text AS "guestId", full_name AS name FROM guests WHERE id IN (:ids) ORDER BY full_name NULLS LAST, id',
+            'SELECT id::text AS "guestId", full_name AS name FROM guests WHERE id IN (:ids) AND removed_at IS NULL ORDER BY full_name NULLS LAST, id',
             ['ids' => $ids],
             ['ids' => ArrayParameterType::STRING],
         ));

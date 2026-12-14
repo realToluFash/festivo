@@ -189,11 +189,11 @@ export interface GuestMessageList {
 export interface GuestMessageCheck {
   people: number;
   toldByEmail: number;
-  /** Guests no ticked channel reaches, each with why per ticked channel; `reason` is the first of them. */
+  /** Guests no ticked channel reaches, each with why per ticked channel; `reason` is the first of them. A resend check with nothing ticked lists everyone it is for, with no reason. */
   cantBeTold: {
     guestId: string;
     name: string;
-    reason: NotSentReason;
+    reason: NotSentReason | null;
     reasons: { channel: GuestMessageChannel; reason: NotSentReason }[];
     /** SMS is not ticked and a text would have reached them (sc-3954). */
     smsOff: boolean;

@@ -1026,6 +1026,11 @@ final class GuestMessagesTest extends ApiTestCase
 
         $none = $this->as($this->owner, 'POST', $this->messages() . '/' . $id . '/resend/check', ['channels' => []]);
         self::assertSame([0, 3], [$none['people'], $none['of']], Json\encode($none));
+        self::assertSame(
+            [['Emeka Nwosu', [], null], ['Joaquín Ruiz', [], null], ['Tomás Ferreira', [], null]],
+            Vec\sort(Vec\map(Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($none['cantBeTold']), static fn (array $guest): array => [$guest['name'], $guest['reasons'], $guest['reason']])),
+            Json\encode($none),
+        );
 
         $this->as($this->owner, 'POST', $this->messages() . '/' . $id . '/resend/check', ['channels' => ['email'], 'guestId' => $emeka]);
         self::assertSame(200, $this->statusCode());
@@ -1096,6 +1101,22 @@ final class GuestMessagesTest extends ApiTestCase
         self::assertSame(204, $this->statusCode());
 
         self::assertSame([[], 0, 0], [$this->shown($id)['told'], $this->shown($id)['reached'], $this->listed()['reached']]);
+    }
+
+    #[Test]
+    public function aGuestRemovedAfterAMessageSentWithNoChannelTickedIsNeitherNamedNorResentTo(): void
+    {
+        $this->add('Emeka Nwosu', 'emeka@example.test');
+        $this->add('Kemi Bello', 'kemi@example.test');
+        $tunde = $this->add('Tunde Ade', 'tunde@example.test');
+        $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Hello', 'channels' => []])['id']);
+        self::service(Connection::class)->executeStatement('UPDATE guests SET removed_at = NOW() WHERE id = :id', ['id' => $tunde]);
+
+        self::assertSame(['Emeka Nwosu', 'Kemi Bello'], Vec\map(Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($this->shown($id)['untold']), static fn (array $guest): mixed => $guest['name']));
+        $check = $this->as($this->owner, 'POST', $this->messages() . '/' . $id . '/resend/check', ['channels' => ['email']]);
+        self::assertSame([200, 2, 2], [$this->statusCode(), $check['people'], $check['of']], Json\encode($check));
+        $this->as($this->owner, 'POST', $this->messages() . '/' . $id . '/resend/check', ['channels' => ['email'], 'guestId' => $tunde]);
+        self::assertSame(409, $this->statusCode());
     }
 
     #[Test]

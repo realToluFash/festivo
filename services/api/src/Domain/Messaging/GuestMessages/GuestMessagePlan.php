@@ -174,6 +174,20 @@ final readonly class GuestMessagePlan
         return $untold;
     }
 
+    /**
+     * The resend check's Still can't be told: with nothing ticked, everyone it is for, by name with no reason.
+     *
+     * @return list<array{guestId: string, name: string, reasons: list<array{channel: string, reason: ?string}>, smsOff: bool}>
+     */
+    public function untoldOnResend(): array
+    {
+        if ([] !== $this->channels) {
+            return $this->untold();
+        }
+
+        return Vec\map($this->deliveries, static fn (PlannedDelivery $delivery): array => ['guestId' => $delivery->recipientId->toRfc4122(), 'name' => $delivery->name, 'reasons' => [], 'smsOff' => false]);
+    }
+
     /** How many texts wait for quiet hours: each goes at 09:00 their time, so one figure says it. */
     public function textsWaiting(): int
     {

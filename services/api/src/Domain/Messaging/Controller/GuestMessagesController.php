@@ -260,6 +260,7 @@ final readonly class GuestMessagesController
 
         return new JsonResponse([
             ...$this->checkJson($event, $plan, null),
+            'cantBeTold' => self::cantBeTold($plan->untoldOnResend()),
             'people' => Iter\count($told),
             'of' => Iter\count($plan->deliveries),
             'leftOutInProgress' => null === $guestId ? $resendable['inProgress'] : 0,
@@ -448,7 +449,7 @@ final readonly class GuestMessagesController
             'people' => Iter\count($plan->deliveries),
             'toldByEmail' => $plan->toldByEmail(),
             'toldByTexts' => $plan->toldByTexts(),
-            'cantBeTold' => Vec\map($plan->untold(), static fn (array $guest): array => $guest + ['reason' => $guest['reasons'][0]['reason']]),
+            'cantBeTold' => self::cantBeTold($plan->untold()),
             'cantBeToldByTexts' => Vec\map($plan->cantBeToldByTexts(), static fn (PlannedDelivery $delivery): array => [
                 'guestId' => $delivery->recipientId->toRfc4122(),
                 'name' => $delivery->name,
@@ -472,6 +473,16 @@ final readonly class GuestMessagesController
             'alreadyInvitedChoice' => $plan->choice,
             'rates' => $this->checkedRateSealer->seal($event->getId(), $plan->rates),
         ];
+    }
+
+    /**
+     * @param list<array{guestId: string, name: string, reasons: list<array{channel: string, reason: ?string}>, smsOff: bool}> $untold
+     *
+     * @return list<array<string, mixed>>
+     */
+    private static function cantBeTold(array $untold): array
+    {
+        return Vec\map($untold, static fn (array $guest): array => $guest + ['reason' => $guest['reasons'][0]['reason'] ?? null]);
     }
 
     /** @return array{?string, list<GuestChannel>} Send to {name} again's one guest, or null for everyone not reached, and the channels picked */

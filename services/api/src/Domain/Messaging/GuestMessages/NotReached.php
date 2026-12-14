@@ -120,7 +120,7 @@ final readonly class NotReached
         $id = $message->getId()->toRfc4122();
         $told = $this->guestMessageTolds->on($id);
         $now = $this->clock->now();
-        $latest = Dict\from_keys($message->getWentTo() ?? [], static fn (): array => []);
+        $latest = Dict\from_keys($this->guestMessageSerialiser->notRemoved($message->getWentTo() ?? []), static fn (): array => []);
         $arrived = [];
 
         foreach ($this->guestMessageSerialiser->deliveries(GuestMessageNotice::NAME, $id, false, NotificationDeliveryStatus::cases()) as $delivery) {

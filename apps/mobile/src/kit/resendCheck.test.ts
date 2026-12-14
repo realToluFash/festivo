@@ -51,14 +51,31 @@ describe('Resend to the {n} not reached, with nobody on the ticked channels to t
     ]);
   });
 
-  it('with the only channel unticked, still reads None of the {n} and counts them all as still unreachable', () => {
-    const shown = resendShown(t, check({ of: 7, cantBeTold: [] }));
+  it('with the only channel unticked, still reads None of the {n} and names them all, with no reason', () => {
+    const named = (guestId: string, name: string): ResendCheck['cantBeTold'][number] => ({
+      guestId,
+      name,
+      reason: null,
+      reasons: [],
+      smsOff: false,
+    });
+    const shown = resendShown(
+      t,
+      check({
+        of: 3,
+        cantBeTold: [
+          named('ada', 'Ada Obi'),
+          named('ben', 'Ben Eze'),
+          named('tomas', 'Tomás Ferreira'),
+        ],
+      }),
+    );
 
     expect(shown).toMatchObject({
       kind: 'none',
-      head: 'eventMessages.who.noneTellable 7',
-      still: 7,
-      names: [],
+      head: 'eventMessages.who.noneTellable 3',
+      still: 3,
+      names: ['Ada Obi', 'Ben Eze', 'Tomás Ferreira'],
     });
   });
 
