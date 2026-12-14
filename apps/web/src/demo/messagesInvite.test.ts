@@ -112,7 +112,7 @@ describe('send invitations from the composer, the rules (sc-3971)', () => {
     });
   });
 
-  it('counts Reminders to answer for the guests it invites, by the channel it reaches them by, and leaves it out with nothing texted (sc-5937)', () => {
+  it('counts Reminders to answer for the guests it invites by SMS, and leaves it out with nothing texted (sc-5937)', () => {
     const emailOnly = check(NOT_YET_INVITED, false, { email: true, sms: false, whatsApp: false });
     const already = check(ALL);
 
