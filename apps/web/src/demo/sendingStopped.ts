@@ -29,7 +29,7 @@ export const STOPPED_SEND_STATES = [
 export const STOPPED_REACHED_STATES = [
   {
     key: 'stoppedCaught',
-    name: 'Who it reached: texts the stop cancelled, and the row of a scheduled message it caught',
+    name: 'Who it reached: messages the stop cancelled, and the row of a scheduled message it caught',
   },
   { key: 'stoppedWhole', name: 'A scheduled message the stop cancelled, opened' },
 ] as const;

@@ -11,7 +11,7 @@ import {
   type ReachGroup,
   type ReachLine,
 } from './MessagesSample.ts';
-import { CHANNEL_WORD, W, say } from './MessagesWords.ts';
+import { CHANNEL_WORD, type ChannelKey, W, say } from './MessagesWords.ts';
 import { NW } from './NoticeWords.ts';
 import { STW } from './SoirelyStop.ts';
 import { type ReachSample, TEXTED_LINE } from './TrySms.ts';
@@ -221,6 +221,13 @@ export const STOP_CAUGHT_GROUP: ReachGroup = {
 
 export function reasonPerson(key: PersonKey): NotReached | null {
   return REASON_GROUPS.flatMap((group) => group.people).find((one) => one.key === key) ?? null;
+}
+
+/** The channels Parking went on: Email for `reasons`, WhatsApp too for `stopCaught` so Mateo's caught WhatsApp message is one it sent. */
+export function parkingWentOn(sample: ReachSample | undefined): readonly ChannelKey[] {
+  if (sample === 'reasons') return ['email'];
+  if (sample === 'stopCaught') return ['email', 'sms', 'wa'];
+  return ['email', 'sms'];
 }
 
 /** Parking's figures in the list and its conversation, as the open sample has them. */

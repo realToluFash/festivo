@@ -52,6 +52,7 @@ import { type Anchor, useAnchorFollowsTurn } from '../../components/Summary.tsx'
 import { MiniComposer } from './Composers.tsx';
 import { KeysClear } from './KeysClear.tsx';
 import { Resend, type Talk, partsOf } from './Conversation.tsx';
+import { parkingWentOn } from './ReasonsSample.ts';
 import { MessagesList, rowName } from './MessagesList.tsx';
 import { onConfirmPress, onSendPress } from './SoirelyStop.ts';
 import {
@@ -94,7 +95,7 @@ import {
   INVITE_TIME,
   PARKING_TIME,
 } from './MessagesSample.ts';
-import { CHANNEL_WORD, type ChannelKey, W, say, sayStop } from './MessagesWords.ts';
+import { CHANNEL_WORD, W, say, sayStop } from './MessagesWords.ts';
 import { waitsCheckOf } from './CheckWaits.ts';
 import { SW, refusalLine } from './ScheduledSave.ts';
 import { outsideToken, tokenText } from './TokenText.ts';
@@ -136,15 +137,13 @@ import {
   seed as autoSeed,
 } from './AutomaticModel.ts';
 
-const SAMPLE_CHANNELS: readonly ChannelKey[] = ['email', 'sms'];
-
 /** The confirm opens once the actions' window has gone, since iOS shows one window at a time. */
 const ASK_AFTER_MS = 800;
 
 const MENU_AFTER_MS = 300;
 
 function reachedLine(m: Messages, of: ReachedOf, locale: string): string {
-  const told = channelsWords(m.sample === 'reasons' ? ['email'] : SAMPLE_CHANNELS, locale);
+  const told = channelsWords(parkingWentOn(m.sample), locale);
   if (of === 'parking' || of === 'receipts')
     return [
       W.allGuests,

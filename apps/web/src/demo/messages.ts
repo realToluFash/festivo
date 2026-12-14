@@ -3492,6 +3492,8 @@ export interface Inbox {
   tap?: TapCase;
   /** Parking told by Email only, with every reason sc-3942 words (sc-3966's `reasons`). */
   reasons?: boolean;
+  /** sc-156159's `stoppedCaught`: Parking went by WhatsApp as well, so Liam's caught WhatsApp message is one it sent. */
+  stoppedCaught?: boolean;
   texted?: Readonly<Record<string, Texted>>;
   resent?: Readonly<Partial<Record<MarksAt, Resent>>>;
   quietText?: boolean;
@@ -3511,6 +3513,7 @@ export interface Resent {
 }
 
 export const TICKS: Ticks = { email: true, sms: true, whatsApp: false };
+const ALL_TICKED: Ticks = { email: true, sms: true, whatsApp: true };
 
 /** The channels a conversation's message went on: a sample's own, never its follow-up's, the first send's, or a scheduled message's own. */
 export function wentOnOf(inbox: Inbox, thread: ConvoId): Ticks {
@@ -3520,6 +3523,7 @@ export function wentOnOf(inbox: Inbox, thread: ConvoId): Ticks {
       ? EMAIL_ONLY
       : { email: true, sms: true, whatsApp: true };
   if (thread === 'parking' && inbox.reasons === true) return EMAIL_ONLY;
+  if (thread === 'parking' && inbox.stoppedCaught === true) return ALL_TICKED;
   if (isFixedThread(thread)) return TICKS;
 
   return (
@@ -3927,7 +3931,7 @@ function stateSeedOf(state: MessagesState | null): Inbox {
     updates: { [id]: [{ fix, address, sentOn: [], laterOn: [], ...more }] },
   });
 
-  const allTicked: Ticks = { email: true, sms: true, whatsApp: true };
+  const allTicked = ALL_TICKED;
   const reasons: Inbox = {
     ...base,
     reasons: true,
@@ -4056,6 +4060,7 @@ function stateSeedOf(state: MessagesState | null): Inbox {
         ...base,
         pane: { kind: 'reached', of: 'stopped', thread: 'parking' },
         scheds: [STOPPED_SCHED],
+        stoppedCaught: true,
       };
     case 'stoppedWhole':
       return { ...base, pane: open('sched'), scheds: [STOPPED_SCHED] };
@@ -4735,7 +4740,7 @@ function ownRow(inbox: Inbox, id: ConvoId, groups: readonly Group[]): Row | null
       sentLine(
         { kind: 'all' },
         groups,
-        channelsOf(TICKS).map(channelWord),
+        channelsOf(wentOnOf(inbox, id)).map(channelWord),
         filled(MW.reached, {
           count: reachFrom(PARKING_OF, PARKING_SEEN, inbox.unreached).reached,
           total: PARKING_OF,
