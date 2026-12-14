@@ -14,6 +14,7 @@ import {
   CHAIR_RADIUS_CM,
   chairsOf,
   type FloorBox,
+  insideRoom,
   isRoundShape,
   readTableSide,
   holdingName,
@@ -67,7 +68,7 @@ import { Overlaps, PositionFields } from './SeatingArrange.tsx';
 import { ColleagueNote, ColleagueOutline, StackPills } from './SeatingPresence.tsx';
 import { chairKey } from './seatingPills.ts';
 import { sayChosen, usePills, useRings } from './seatingRings.ts';
-import { placementOf } from './seatingItems.ts';
+import { footprintOf, itemName, placementOf } from './seatingItems.ts';
 import { hasProposed, proposedAt, proposedChairWord } from './autoSeat.ts';
 import { nameWidth } from './seatingCaption.ts';
 import { type ChairState, chairStateOf, freeAt, initialsOf, takenAt } from './seatingGuests.ts';
@@ -1080,7 +1081,10 @@ export function TablePanel({
 
     if ('refused' in read) return read.refused;
     const sized = round ? { widthCm: read.cm, lengthCm: read.cm } : { [key]: read.cm };
+    const item = { kind: 'table' as const, one: table };
 
+    if (!insideRoom(footprintOf({ ...item, one: { ...table, ...sized } }), plan))
+      return t('seating.outside', { name: itemName(t, item) });
     return ctx
       .arrange([{ ...placementOf({ kind: 'table', one: table }), ...sized }])
       .then(() => null);
