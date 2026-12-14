@@ -300,7 +300,7 @@
     "audit.what.guest_group.deleted": "Eliminou o grupo {target}",
     "audit.what.guests.exported": "Exportou a lista de convidados",
     "audit.what.guests.imported": "Importou convidados de uma folha de cálculo",
-    "audit.what.guests.imported.pasted": "Imported guests from a pasted list",
+    "audit.what.guests.imported.pasted": "Importou convidados de uma lista colada",
     "audit.what.guests.import_reversed": "Reverteu uma importação de convidados",
     "audit.what.guests.import_reverse_undone": "Anulou a reversão de uma importação de convidados",
     "audit.what.guests.answer_reminders_switched": "Alterou os lembretes de resposta",
