@@ -169,6 +169,10 @@ def checks_red(p, pr, story, row):
         log = github.failed_log(check["link"], tail=40)
         if log:
             p.add(*["    " + line for line in log.splitlines()])
+    entry = (store.get_meta(p.db, "reran_red") or {}).get(str(pr["number"])) or {}
+    if entry.get("head") == pr["head_sha"] and entry.get("state") == "reran":
+        p.add("", "sq already reran these jobs once at this head, and they failed again: read "
+                  "the failure before rerunning it.")
     next_lines(p, f"fix it in your checkout, push; or `{SQ} {p.role} rerun {pr['number']}` "
                   "for a flaky job",
                f"{SQ} {p.role} done {row['id']} --note \"<one line>\"")
