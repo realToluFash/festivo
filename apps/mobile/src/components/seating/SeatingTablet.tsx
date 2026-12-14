@@ -80,7 +80,7 @@ import { type PlanLive, usePlanPresence } from './usePlanPresence.ts';
 import { type Said, useSeatingArrange } from './useSeatingArrange.ts';
 
 const PANEL_WIDTH = 300;
-const LAYOUT_CAPTION = 60;
+const LAYOUT_CAPTION = 120;
 const UPRIGHT_ROOM = 560;
 const UPRIGHT_ROOM_LEAST = 160;
 const UPRIGHT_PANEL_END = tokens.space6xl * 3;
@@ -248,7 +248,7 @@ export function SeatingTablet({
     onStarted: (now, name) => {
       adopt(now);
       setPicking(false);
-      tell({ tone: 'done', mark: 'tick', words: t('seating.layouts.used', { name }) });
+      tell({ tone: 'tint', mark: 'tick', words: t('seating.layouts.used', { name }) });
     },
     onConflict: () => {
       setPicking(false);

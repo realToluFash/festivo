@@ -119,7 +119,7 @@ type Open =
   | { kind: 'swap'; id: string; seat: number };
 
 interface Message {
-  tone: 'amber' | 'done' | 'pick';
+  tone: 'amber' | 'done' | 'tint';
   words: string;
   undo?: SeatingMove[] | undefined;
   lit?: string | undefined;
@@ -130,7 +130,7 @@ interface Message {
 const BAR_MARK = 18;
 const BAR_INK: Record<Message['tone'], string> = {
   amber: tokens.colorAttention,
-  pick: tokens.colorAccent,
+  tint: tokens.colorAccent,
   done: tokens.colorInkSecondary,
 };
 
@@ -789,7 +789,7 @@ export function EventSeating({
     (party == null || !pickBar(open).shown
       ? null
       : {
-          tone: 'pick',
+          tone: 'tint',
           words:
             party.companions.length === 0
               ? t('seating.pickOne', { name: seatingName(t, party.lead) })
@@ -807,7 +807,7 @@ export function EventSeating({
   const barTone = [
     bar?.tone === 'done' && styles.barRaised,
     bar?.tone === 'amber' && styles.barAmber,
-    bar?.tone === 'pick' && styles.barPick,
+    bar?.tone === 'tint' && styles.barTint,
   ];
   const barInside =
     bar == null ? null : (
@@ -816,7 +816,7 @@ export function EventSeating({
           {bar.mark === 'offline' ? (
             <SeatIcon name="cloudoff" size={17} ink={tokens.colorInkSecondary} />
           ) : bar.undo != null || bar.mark === 'tick' ? (
-            <ShapeMark kind="yes" side={16} ink={tokens.colorInkSecondary} />
+            <ShapeMark kind="yes" side={16} ink={BAR_INK[bar.tone]} />
           ) : (
             <Glyph
               name={bar.tone === 'amber' ? 'alert' : 'info'}
@@ -1213,7 +1213,7 @@ const styles = StyleSheet.create({
     elevation: tokens.elevationNative.raised.android.elevation,
   },
   barAmber: { backgroundColor: tokens.colorAttentionTint },
-  barPick: { backgroundColor: tokens.colorAccentTint },
+  barTint: { backgroundColor: tokens.colorAccentTint },
   barMark: { width: BAR_MARK, alignItems: 'center' },
   barWords: { flex: 1, minWidth: BAR_WORDS_WRAP_WIDTH },
 });
