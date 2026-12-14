@@ -3368,7 +3368,7 @@ export interface Out {
   heldAfterSend?: HeldAfterSend;
   /** sc-134174: the Cancel did not stop it; said under its bubble until the next send. */
   notCancelled?: NotCancelled | undefined;
-  /** sc-134137: Cancel pressed and on its way; the countdown holds at its number until Soirely answers. Each hold has its own number, so each gets its own answer (#172889). */
+  /** sc-134137: Cancel pressed and on its way; the countdown holds at its number until Soirely answers. Each hold has its own number, so each gets its own answer. */
   holding?: number;
   setAside?: SetAside;
   /** sc-134137: a Send or Schedule that failed after a Cancel closed its check; said under its own bubble, the box left as it is. */
@@ -3378,9 +3378,7 @@ export interface Out {
 export interface NotSentOut {
   why: 'offline' | 'refused';
   at?: { day: string; time: string };
-  /** Try again pressed and Soirely not yet answered: no line, Try again greyed. */
   waiting?: boolean;
-  /** The demo's next answer to Try again fails for this reason (#172702). */
   again?: 'offline' | 'refused';
 }
 
@@ -3501,7 +3499,7 @@ export interface Inbox {
   matched: string | null;
   pane: Pane;
   draft: Draft | null;
-  /** A New left while Soirely answered its Send, kept as its own row and check (#172719, #172721, #172744). */
+  /** A New left while Soirely answered its Send, kept as its own row and check. */
   aside?: Draft | null;
   /** What Soirely answers the New set aside; with none, it goes. */
   asideFails?: 'offline' | 'refused' | undefined;
@@ -5138,7 +5136,7 @@ function notCancelledSeed(base: Inbox, state: Parameters<typeof notCancelledOf>[
   }
 }
 
-/** A Cancel's words go back first, then a blank line, then what the same conversation's box held (Decided, 14 Dec, on lead's #172096). */
+/** A Cancel's words go back first, then a blank line, then what the same conversation's box held. */
 function backInTheBox(out: Out, draft: Draft | null): readonly Segment[] {
   if (draft == null || draft.thread !== out.thread || blank(draft.body)) return out.body;
 
@@ -5177,14 +5175,12 @@ function cancelThenFailed(base: Inbox, scheduled: boolean, failsAgain: boolean):
   };
 }
 
-/** Try again on a send that failed after a Cancel: its own request again, the box left as it is. The line goes and Try again greys until Soirely answers (#172703). */
 function triedAgain(inbox: Inbox): Inbox {
   return restage(inbox, 'failed', (out) =>
     out.notSent == null ? out : { ...out, notSent: { ...out.notSent, waiting: true } },
   );
 }
 
-/** Soirely's answer to that Try again: a failure brings the line back for its reason (#172702); a Send counts down from 10, a Schedule goes to Scheduled for its time. */
 function answeredAgain(inbox: Inbox): Inbox {
   const at = lastAt(inbox.outs, 'failed');
   const out = inbox.outs[at];
@@ -5232,7 +5228,6 @@ function answeredAgain(inbox: Inbox): Inbox {
 
 export const SHUTTLE = 'Shuttle from the station';
 
-/** #172744: a New whose Send was waiting for Soirely when the host opened the other conversation and cancelled a follow-up there; Soirely then refuses the New. */
 function cancelThenNewFailed(base: Inbox): Inbox {
   return {
     ...base,
@@ -5274,7 +5269,6 @@ function setsAside(inbox: Inbox): boolean {
   );
 }
 
-/** Opening a conversation: the New set aside comes back to its own check, and a waiting New left for another is set aside. */
 function opened(inbox: Inbox, id: ConvoId): Inbox {
   const left = { ...inbox, pane: { kind: 'convo', id } as const };
   const aside = inbox.aside;
@@ -5289,7 +5283,6 @@ function opened(inbox: Inbox, id: ConvoId): Inbox {
   return setsAside(inbox) ? { ...left, draft: null, aside: inbox.draft } : left;
 }
 
-/** Where focus goes when a draft set aside comes back: its failure line, its check while Soirely answers, or its box. */
 export function backTo(aside: Draft | null | undefined, id: ConvoId): string | null {
   if (aside == null || aside.thread !== id) return null;
   if (aside.going === 'waiting') return 'check';
@@ -5297,7 +5290,6 @@ export function backTo(aside: Draft | null | undefined, id: ConvoId): string | n
   return aside.going == null ? 'body' : 'not-sent';
 }
 
-/** Soirely's answer to the New set aside: refused or offline in its own check, the host left where they are; otherwise it counts down in its own conversation. */
 function asideAnswered(inbox: Inbox): Inbox {
   const aside = inbox.aside;
 
