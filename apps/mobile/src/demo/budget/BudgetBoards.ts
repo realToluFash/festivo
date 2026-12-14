@@ -58,6 +58,10 @@ const BOARDS: Record<BudgetState, readonly [string, string]> = {
   no_costs: ['payers, no costs', 'Each payer’s name and note, no zeros'],
   payer_removed: ['a payer removed', 'Removed on the web while the list was open'],
   offline: ['a payer, offline', 'Sending a link needs a connection'],
+  payer_not_updated: [
+    'a payer, not updated',
+    'Figures as of 09:32 with Try again; Send back once current',
+  ],
   send_failed: ['the link not created', 'Nothing has been sent, Try again'],
   long_name: ['a long name (pt)', 'The 100-character name wraps in the action'],
   payers_loading: ['payers, loading', 'The card’s place and the rows as shapes'],

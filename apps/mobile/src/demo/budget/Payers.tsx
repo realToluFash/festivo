@@ -18,6 +18,7 @@ import {
   payerOf,
   payerPaid,
   payersOf,
+  sendHeldBy,
   shareOf,
   stillToCome,
   totalsOf,
@@ -301,8 +302,15 @@ export function PayerPage({ m, event, locale, keyOf, onRetry }: PayersProps & { 
       />
       <PayerFigures m={m} keyOf={keyOf} locale={locale} />
       <LinkLine link={m.links[keyOf]} locale={locale} passphrase={m.passphrase.includes(keyOf)} />
-      {!canSend(m) && <InfoLine text={W.sendNeedsConnection} />}
+      {!canSend(m) && <SendHeld m={m} />}
     </>
+  );
+}
+
+/** The line in Send's place, naming the cause the strip above names (sc-168874). */
+function SendHeld({ m }: { m: BudgetModel }) {
+  return (
+    <InfoLine text={sendHeldBy(m) === 'whenCurrent' ? W.sendWhenCurrent : W.sendNeedsConnection} />
   );
 }
 
@@ -487,7 +495,7 @@ function PadCard({
         {m.failed === keyOf && <AlertBox text={W.notCreated} />}
         <LinkLine link={link} locale={locale} passphrase={m.passphrase.includes(keyOf)} />
         {!canSend(m) ? (
-          <InfoLine text={W.sendNeedsConnection} />
+          <SendHeld m={m} />
         ) : first || busy ? (
           <PrimaryButton
             label={busy ? W.sending : label}

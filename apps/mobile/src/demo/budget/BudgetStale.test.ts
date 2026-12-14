@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { AS_OF, backOf, canSend, staleOf, startOf } from './BudgetModel.ts';
+import { AS_OF, backOf, canSend, sendHeldBy, staleOf, startOf } from './BudgetModel.ts';
 import { REMOVED_PAYER } from './BudgetSample.ts';
 import { W, say } from './BudgetWords.ts';
 
@@ -91,6 +91,30 @@ describe('Send to a payer (sc-1300) after a server error', () => {
     expect(payers).not.toMatch(/link === 'offline'/);
     for (const name of ['PayerPage', 'SendAction', 'PadCard'])
       expect(bodyOf(payers, name), name).toContain('canSend(m)');
+  });
+});
+
+describe('What a payer reads in place of Send (sc-168874)', () => {
+  it('follows the strip: the figures after a server error, the connection without one', () => {
+    expect(sendHeldBy(startOf('populated', REMOVED_PAYER))).toBeNull();
+    for (const state of ['not_updated', 'payer_not_updated'] as const)
+      expect(sendHeldBy(startOf(state, REMOVED_PAYER)), state).toBe('whenCurrent');
+    for (const state of ['not_live', 'offline', 'reconnecting', 'payers_reconnecting'] as const)
+      expect(sendHeldBy(startOf(state, REMOVED_PAYER)), state).toBe('needsConnection');
+  });
+
+  it('keeps the figures line while Try again runs', () => {
+    const failed = startOf('payer_not_updated', REMOVED_PAYER);
+    expect(sendHeldBy({ ...failed, link: 'retrying' })).toBe('whenCurrent');
+    expect(staleOf('retrying', 'figures')?.words).toBe(staleOf('failed', 'figures')?.words);
+  });
+
+  it('reads Mark paid’s shape, and the words come from one place on the phone and the iPad', () => {
+    expect(W.sendWhenCurrent).toBe('Sending a link comes back once the figures are up to date.');
+    expect(W.markingWhenCurrent.replace('Marking paid', 'Sending a link')).toBe(W.sendWhenCurrent);
+    const payers = source('Payers.tsx');
+    expect(payers.match(/W\.sendNeedsConnection/g)).toHaveLength(1);
+    expect(payers.match(/<SendHeld m=\{m\} \/>/g)).toHaveLength(2);
   });
 });
 
