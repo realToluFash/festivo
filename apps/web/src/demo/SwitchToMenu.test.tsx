@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
 import { MW } from './menuLine.ts';
-import { SWM } from './switchToMenu.ts';
+import { EMPTIED_AFTER_MS, SWM } from './switchToMenu.ts';
 
 const tested = config();
 const SLOW = { timeout: 8000 };
@@ -111,6 +111,32 @@ describe('a Per head line costed from the menu instead (sc-164563)', () => {
       expect(document.activeElement).toBe(bar);
     },
   );
+
+  it('leaves focus where the person moved it when Costs empties (sc-173259)', SLOW, async () => {
+    await open('switch_emptying');
+    const undo = within(main()).getByRole('button', { name: 'Undo' });
+    await waitFor(() => expect(document.activeElement).toBe(undo));
+    const elsewhere = within(main())
+      .getAllByRole('button')
+      .find((one) => one !== undo);
+    elsewhere?.focus();
+    expect(document.activeElement).toBe(elsewhere);
+
+    await waitFor(() => expect(document.querySelectorAll('[data-line]')).toHaveLength(0), SLOW);
+    await new Promise((done) => window.setTimeout(done, 200));
+    expect(document.activeElement).not.toBe(within(main()).getByRole('button', { name: 'Undo' }));
+  });
+
+  it('never empties Costs once Undo has put Catering back (sc-173259)', SLOW, async () => {
+    await open('switch_emptying');
+    fireEvent.click(within(main()).getByRole('button', { name: 'Undo' }));
+    await waitFor(() =>
+      expect(document.querySelector('[data-line="dinner"]')?.textContent).toContain('£48.00'),
+    );
+
+    await new Promise((done) => window.setTimeout(done, EMPTIED_AFTER_MS + 300));
+    expect(document.querySelectorAll('[data-line]')).toHaveLength(1);
+  });
 
   it('draws the switch bar above the first card once Costs is empty', SLOW, async () => {
     await open('switch_emptied');

@@ -53,18 +53,19 @@ export const SWITCH_OPENED: Readonly<Record<string, string>> = {
   switch_per_table: 'centre',
 };
 
+/** sc-173259: Catering is the only cost; another session removes it while Undo has focus. */
+export const SWITCH_EMPTYING = 'switch_emptying';
+export const SWITCH_EMPTIED = 'switch_emptied';
+export const EMPTIED_AFTER_MS = 2500;
+
 export const SWITCH_DONE: Readonly<Record<string, SwitchRefusal | null>> = {
   switch_done: null,
   switch_undo_gone: 'gone',
   switch_undo_currency: 'currency',
   switch_undo_failed: 'failed',
-  switch_emptying: null,
-  switch_emptied: null,
+  [SWITCH_EMPTYING]: null,
+  [SWITCH_EMPTIED]: null,
 };
-
-/** sc-173259: Catering is the only cost; another session removes it while Undo has focus. */
-export const SWITCH_EMPTYING = 'switch_emptying';
-export const EMPTIED_AFTER_MS = 2500;
 
 export const SWITCH_STATES: readonly string[] = [
   ...Object.keys(SWITCH_OPENED),
@@ -74,7 +75,7 @@ export const SWITCH_STATES: readonly string[] = [
 export const isSwitchState = (state: string): boolean => SWITCH_STATES.includes(state);
 
 export function switchLinesOf(state: string, lines: readonly CostLine[]): CostLine[] {
-  if (state === 'switch_emptied') return [];
+  if (state === SWITCH_EMPTIED) return [];
   if (state === SWITCH_EMPTYING) return [switchedOf(SWITCH_LINE)];
   const own = lines.map((one) => (one.id === SWITCH_LINE.id ? { ...SWITCH_LINE } : one));
   if (state === 'switch_second_menu') return [...own, menuLineOf('average', 'Dinner')];
@@ -100,11 +101,11 @@ export const SWITCH_PAGES: DemoGroup = {
       name: 'Switched, then removed in another tab: press Undo, refused',
     },
     {
-      to: at('switch_emptying'),
+      to: at(SWITCH_EMPTYING),
       name: 'Switched the only cost, then removed in another tab: Costs empties, Undo keeps focus',
     },
     {
-      to: at('switch_emptied'),
+      to: at(SWITCH_EMPTIED),
       name: 'Switched the only cost, removed in another tab: the bar above the first card, Undo focused',
     },
     {

@@ -419,12 +419,19 @@ export function BudgetHomeContent({
 
     return () => window.clearTimeout(timer);
   }, [toFocus]);
+  const removedNow = useRef(removed);
+  useEffect(() => {
+    removedNow.current = removed;
+  }, [removed]);
   useEffect(() => {
     if (first !== SWITCH_EMPTYING) return;
     // Another session removes the only cost. The bar moves above the first card, and focus goes with it.
     const timer = window.setTimeout(() => {
+      const bar = removedNow.current;
+      // Undo pressed first: the removal never comes, so the row stays and keeps its focus.
+      if (bar?.switched == null) return;
       const held = document.activeElement?.classList.contains('bud-undo-do') === true;
-      setRemoved((now) => (now == null ? now : { ...now, fresh: held }));
+      setRemoved({ ...bar, fresh: held });
       setLines([]);
     }, EMPTIED_AFTER_MS);
 
