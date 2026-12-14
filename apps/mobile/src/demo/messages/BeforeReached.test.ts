@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { WHATSAPP_CREDITS } from './AutomaticModel.ts';
-import { type Action, type Messages, reduce, startOf } from './MessagesModel.ts';
+import { type Action, type Messages, reduce, resendRefusedOff, startOf } from './MessagesModel.ts';
 import type { PersonKey } from './MessagesSample.ts';
 import { W } from './MessagesWords.ts';
 import {
@@ -354,9 +354,12 @@ describe('Before you come switched off after its send sends nothing from Who it 
     expect(sent.texted).toEqual(stale.texted);
     expect(viewOf(sent).resend).toBe(0);
     expect(groupsOf(sent)).toEqual(groupsOf(off()));
+    expect(resendRefusedOff(stale)).toBe(true);
+    expect(sent.told).toBe(stale.told);
   });
 
   it('sends again once switched back on', () => {
     expect(viewOf({ ...off(), beforeOff: false }).resend).toBe(3);
+    expect(resendRefusedOff({ ...off(), beforeOff: false })).toBe(false);
   });
 });

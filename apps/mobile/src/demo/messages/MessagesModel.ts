@@ -1461,6 +1461,11 @@ export function sendsOff(m: Pick<Messages, 'beforeOff'>, of: ReachedOf): boolean
   return of === 'before' && m.beforeOff === true;
 }
 
+/** A resend the API refuses with a 409 sends nothing, so nothing may be announced as queued (sc-172092). */
+export function resendRefusedOff(m: Pick<Messages, 'beforeOff' | 'open'>): boolean {
+  return sendsOff(m, reachedOf(m));
+}
+
 /** The message whose Who it reached is open, or whose conversation is: the draft's for a new message. */
 export function reachedOf(m: Pick<Messages, 'open'>): ReachedOf {
   const open = m.open;
@@ -1998,7 +2003,7 @@ export function reduce(m: Messages, action: Action): Messages {
       };
     }
     case 'resent': {
-      if (sendsOff(m, reachedOf(m)))
+      if (resendRefusedOff(m))
         return {
           ...m,
           resending: false,
