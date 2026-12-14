@@ -658,7 +658,12 @@ function AnswerBox({
 
   function tellBy(channel: Channel): void {
     setBy(channel);
-    say(filled(MW.answerLine, { name, channel: ANSWER_BY[channel] }));
+    say(
+      filled(name === NW.unnamedGuest ? NW.answerLineNoName : MW.answerLine, {
+        name,
+        channel: ANSWER_BY[channel],
+      }),
+    );
     focus('answer');
   }
 
@@ -670,7 +675,7 @@ function AnswerBox({
         <>
           <p className="mg-answer-line">
             <Glyph name="page" size={15} />
-            {filled(NW.answerOnPage, { name })}
+            {name === NW.unnamedGuest ? NW.answerOnPageNoName : filled(NW.answerOnPage, { name })}
           </p>
           <p className="mg-refused-none">{NW.noChannel}</p>
         </>

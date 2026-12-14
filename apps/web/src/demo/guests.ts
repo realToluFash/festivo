@@ -2077,6 +2077,10 @@ export const GUESTS_STATES = [
     key: 'conversationTold',
     name: 'Lucía Ortega: Their conversation, the hosts’ answer told by email and WhatsApp',
   },
+  {
+    key: 'conversationMixed',
+    name: 'Lucía Ortega: Their conversation, the hosts’ answer: email bounced, WhatsApp delivered',
+  },
   { key: 'recorded', name: 'A reply recorded by phone' },
   { key: 'notYetInvited', name: 'Bisi Adewale, not yet invited' },
   { key: 'guestViewer', name: 'Can view: a guest' },
@@ -2475,6 +2479,7 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
         choice: 'all',
       });
     case 'conversationTold':
+    case 'conversationMixed':
       return column(guestPane('lucia', { conversation: THEIR_CONVERSATIONS[state] }), {
         choice: 'all',
       });
@@ -3297,6 +3302,7 @@ export const GUESTS_PAGES: readonly { name: string; states: readonly DemoLink[] 
     'conversationWaiting',
     'conversationStopped',
     'conversationTold',
+    'conversationMixed',
     'recorded',
     'notYetInvited',
     'guestViewer',

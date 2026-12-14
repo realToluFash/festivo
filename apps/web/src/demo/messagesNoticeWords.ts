@@ -30,6 +30,8 @@ export const NW = {
   answerOnPage: 'Your answer goes on {{name}}’s page.',
   noChannel: 'No channel can tell them. They see your answer when they next open their page.',
   answerLineNoName: 'Your answer goes on their page. Soirely tells them by {{channel}}.',
+  answerOnPageNoName: 'Your answer goes on their page.',
+  cannotTellNoName: 'Your answer goes on their page. Soirely cannot tell them by {{channel}}.',
   couldNotMatch: 'Soirely could not match this sender to a guest.',
   today: 'Today',
 } as const;

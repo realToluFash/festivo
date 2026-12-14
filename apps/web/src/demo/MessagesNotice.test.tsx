@@ -327,4 +327,50 @@ describe('a guest’s conversation at a desk (sc-3976)', () => {
     ).toBeDefined();
     expect(screen.queryByText(/Valentina Restrepo/)).toBeNull();
   });
+  it(
+    'tells a guest with no name and no channel that only their page holds the answer',
+    SLOW,
+    async () => {
+      await messages('unnamedNoChannel');
+      const log = screen.getByRole('log', { name: 'Unnamed guest' });
+
+      expect(screen.getByText('Your answer goes on their page.')).toBeDefined();
+      expect(
+        screen.getByText(
+          'No channel can tell them. They see your answer when they next open their page.',
+        ),
+      ).toBeDefined();
+      expect(screen.queryByText(/Marta Silva/)).toBeNull();
+      expect(screen.queryByText('Tell them now by:')).toBeNull();
+
+      send();
+
+      expect(within(log).queryByText(/Told by|Not sent|Not seen yet|Seen/)).toBeNull();
+      await vi.waitFor(() =>
+        expect(said()).toContain('Your answer to Unnamed guest: On their page.'),
+      );
+    },
+  );
+
+  it(
+    'refuses the notice to a guest with no name in the their-page form, then offers email',
+    SLOW,
+    async () => {
+      await messages('unnamedRefused');
+
+      expect(
+        screen.getByText('Your answer goes on their page. Soirely cannot tell them by WhatsApp.'),
+      ).toBeDefined();
+      expect(screen.getByText('Has not agreed to WhatsApp')).toBeDefined();
+      expect(screen.getByText('Tell them now by:')).toBeDefined();
+      expect(screen.queryByText(/Valentina Restrepo/)).toBeNull();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Tell them now by email' }));
+
+      expect(
+        screen.getByText('Your answer goes on their page. Soirely tells them by email.'),
+      ).toBeDefined();
+      expect(screen.queryByText('Has not agreed to WhatsApp')).toBeNull();
+    },
+  );
 });

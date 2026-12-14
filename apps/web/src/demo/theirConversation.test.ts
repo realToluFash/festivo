@@ -40,6 +40,25 @@ describe('Their conversation’s row on a guest (sc-3976, #172495)', () => {
     ).toBe('Thank you! · Email · Done');
   });
 
+  it('names only the channels that got through when one failed and another delivered (#172995)', () => {
+    expect(conversationRowOf(THEIR_CONVERSATIONS.conversationMixed)).toEqual({
+      title: '2 messages',
+      line: 'Yes: free parking under the hotel, entrance on Calle Mayor. · WhatsApp · Delivered',
+    });
+    expect(
+      conversationRowOf({
+        messages: 2,
+        latest: {
+          from: 'hosts',
+          text: 'Yes.',
+          told: ['email', 'sms'],
+          failed: ['email', 'sms'],
+          got: 'notSent',
+        },
+      }).line,
+    ).toBe('Yes. · Email and SMS · Not sent');
+  });
+
   it('says Sending and Not sent, Not sent when every channel failed', () => {
     const answer = (got: 'sending' | 'notSent') =>
       conversationRowOf({
@@ -53,7 +72,12 @@ describe('Their conversation’s row on a guest (sc-3976, #172495)', () => {
 
   it('opens each state on its guest with the row', () => {
     const opened = (
-      ['conversationWaiting', 'conversationStopped', 'conversationTold'] as const
+      [
+        'conversationWaiting',
+        'conversationStopped',
+        'conversationTold',
+        'conversationMixed',
+      ] as const
     ).map((key) => {
       const pane = guestsStart(key, new URLSearchParams()).pane;
 
@@ -63,6 +87,7 @@ describe('Their conversation’s row on a guest (sc-3976, #172495)', () => {
     expect(opened).toEqual([
       ['ines', 3],
       ['kwame', 2],
+      ['lucia', 2],
       ['lucia', 2],
     ]);
   });

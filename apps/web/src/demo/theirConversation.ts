@@ -3,7 +3,8 @@ import { listFormat } from '@soirely/domain';
 import { GW } from './guestsWords.ts';
 import { channelWord } from './messages.ts';
 import { MW } from './messagesWords.ts';
-import type { TheirConversation } from './theirConversationSample.ts';
+import type { Channel } from './messages.ts';
+import type { Latest, TheirConversation } from './theirConversationSample.ts';
 
 export {
   THEIR_CONVERSATIONS,
@@ -18,6 +19,13 @@ const GOT = {
   delivered: MW.delivered,
   read: MW.read,
 } as const;
+
+/** The channels the row names: those that got through, or every one when all failed. */
+function toldOf(latest: Extract<Latest, { from: 'hosts' }>): Channel[] {
+  const through = latest.told.filter((one) => !(latest.failed ?? []).includes(one));
+
+  return through.length === 0 ? [...latest.told] : through;
+}
 
 export function conversationRowOf(conversation: TheirConversation): {
   title: string;
@@ -37,7 +45,7 @@ export function conversationRowOf(conversation: TheirConversation): {
         : [
             first,
             listFormat('en', { style: 'long', type: 'conjunction' }).format(
-              latest.told.map(channelWord),
+              toldOf(latest).map(channelWord),
             ),
             GOT[latest.got],
           ];

@@ -7,6 +7,8 @@ export type Latest =
       from: 'hosts';
       text: string;
       told: readonly Channel[];
+      /** Channels in `told` that failed: named only when every channel failed. */
+      failed?: readonly Channel[];
       got: 'notSent' | 'sending' | 'sent' | 'delivered' | 'read';
     };
 
@@ -36,6 +38,16 @@ export const THEIR_CONVERSATIONS = {
       from: 'hosts',
       text: 'Yes: free parking under the hotel, entrance on Calle Mayor.',
       told: ['email', 'whatsApp'],
+      got: 'delivered',
+    },
+  },
+  conversationMixed: {
+    messages: 2,
+    latest: {
+      from: 'hosts',
+      text: 'Yes: free parking under the hotel, entrance on Calle Mayor.',
+      told: ['email', 'whatsApp'],
+      failed: ['email'],
       got: 'delivered',
     },
   },

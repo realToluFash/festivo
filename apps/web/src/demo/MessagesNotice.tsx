@@ -76,7 +76,10 @@ export function RefusedNotice({
     <>
       <p className="mg-answer-line">
         <Glyph name="page" size={15} />
-        {filled(NW.cannotTell, { name, channel: by })}
+        {filled(name === NW.unnamedGuest ? NW.cannotTellNoName : NW.cannotTell, {
+          name,
+          channel: by,
+        })}
       </p>
       <p className="mg-refused-why">
         <DeliveryMark kind={refusal.mark} />

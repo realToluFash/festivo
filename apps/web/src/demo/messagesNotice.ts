@@ -33,6 +33,8 @@ export const NOTICE_STATES = [
   { key: 'readOnly', name: 'Read-only member' },
   { key: 'noChannel', name: 'A guest no channel can tell' },
   { key: 'unnamedGuest', name: 'A guest with no name' },
+  { key: 'unnamedNoChannel', name: 'A guest with no name no channel can tell' },
+  { key: 'unnamedRefused', name: 'Refused: a guest with no name' },
 ] as const;
 
 export type NoticeState = (typeof NOTICE_STATES)[number]['key'];
@@ -183,6 +185,25 @@ export function noticeCaseOf(state: string | null): NoticeCase | null {
       return { id: 'marta', turn: { contact: '' }, noChannel: true, typed: true };
     case 'unnamedGuest':
       return { id: 'valentina', turn: { name: NW.unnamedGuest, initials: '' } };
+    case 'unnamedNoChannel':
+      return {
+        id: 'marta',
+        turn: { name: NW.unnamedGuest, initials: '', contact: '' },
+        noChannel: true,
+        typed: true,
+      };
+    case 'unnamedRefused':
+      return {
+        id: 'valentina',
+        turn: {
+          name: NW.unnamedGuest,
+          initials: '',
+          contact: '+57 310 555 0142 · valentina.r@gmail.com',
+          canAlso: ['email'],
+        },
+        blocks: { whatsApp: 'notAgreed' },
+        typed: true,
+      };
     default:
       return null;
   }
