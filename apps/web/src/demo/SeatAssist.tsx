@@ -69,9 +69,8 @@ function Row({
   onDiscard: () => void;
 }) {
   const names = namesOf(
-    row.parties
-      .map((id) => partyOf(ui, id) ?? ui.undo?.tray.find((party) => party.id === id))
-      .filter((party): party is Party => party != null),
+    row.seated ??
+      row.parties.map((id) => partyOf(ui, id)).filter((party): party is Party => party != null),
   );
 
   if (row.at === 'discarded')

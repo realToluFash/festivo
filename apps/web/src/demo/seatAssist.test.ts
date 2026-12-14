@@ -193,6 +193,13 @@ describe('accepting', () => {
     expect(ui.tray.some((one) => one.id === 'amaka')).toBe(false);
   });
 
+  it('keeps an accepted row’s guests on the row, past the next accept and a discard', () => {
+    const ui = discardSeats(acceptSeats(acceptSeats(proposed(), ['t8']), ['t4']), null);
+    const row = ui.assist?.rows.find((one) => one.table === 't8');
+
+    expect(namesOf(row?.seated ?? [])).toBe('Amaka + 2');
+  });
+
   it('refuses a changed table whole, seating nobody at it', () => {
     const before = changedEight(proposed());
     const ui = acceptSeats(before, ['t8']);

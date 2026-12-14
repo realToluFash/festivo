@@ -297,6 +297,8 @@ export interface SeatRow {
   at: RowAt;
   parties: readonly string[];
   people: number;
+  /** An accepted row's guests, kept here because accepting takes them out of the tray. */
+  seated?: readonly Party[];
 }
 
 /** The asker's own proposal, in their conversation (Groomed, 10 Dec), never the event's. Its chairs are marked on the plan and stamped as Auto-seat stamps them, so a changed table is refused the same way. */
@@ -434,6 +436,18 @@ function withRows(assist: SeatAssist, change: (row: SeatRow) => SeatRow): SeatAs
   return { ...assist, rows: assist.rows.map(change) };
 }
 
+function seatedRow(now: Ui, row: SeatRow): SeatRow {
+  const live = liveRow(now.plan, row);
+
+  return {
+    ...live,
+    at: 'accepted',
+    seated: live.parties
+      .map((id) => now.tray.find((party) => party.id === id))
+      .filter((party): party is Party => party != null),
+  };
+}
+
 export function acceptSeats(now: Ui, ids: readonly string[] | null): Ui {
   const assist = now.assist;
   if (assist?.phase !== 'card') return now;
@@ -452,11 +466,7 @@ export function acceptSeats(now: Ui, ids: readonly string[] | null): Ui {
   const ok = asked.filter((row) => !changed.includes(row));
   const refusal = changed.map((row) => say(SA.changed, { table: row.name })).join(' ');
   const next = withRows(assist, (row) =>
-    changed.includes(row)
-      ? { ...row, at: 'stale' }
-      : ok.includes(row)
-        ? { ...liveRow(now.plan, row), at: 'accepted' }
-        : row,
+    changed.includes(row) ? { ...row, at: 'stale' } : ok.includes(row) ? seatedRow(now, row) : row,
   );
 
   if (ok.length === 0) return { ...now, assist: next, bar: null, undo: null, spoken: refusal };
