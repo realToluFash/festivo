@@ -252,6 +252,35 @@ describe('what Overview reads (sc-3992, sc-147479)', () => {
     ]);
   });
 
+  it('reads the event, counts, seating, timeline and messages at Can view, held from outside (sc-169463)', () => {
+    const canView = [
+      'events.read',
+      'guests.read',
+      'seating.read',
+      'menu.read',
+      'run_of_show.read',
+      'staff.read',
+      'messages.read',
+      'reports.read',
+      'people.read',
+    ];
+
+    expect(overviewResources('e1', canView)).toEqual([
+      at,
+      `${at}/guests/counts`,
+      `${at}/seating-numbers`,
+      `${at}/timeline`,
+      `${at}/messages/counts`,
+    ]);
+  });
+
+  it('reads the event and its timeline alone at a service level (sc-169463)', () => {
+    expect(overviewResources('e1', ['events.read', 'service.work'])).toEqual([
+      at,
+      `${at}/timeline`,
+    ]);
+  });
+
   it('never reads the guest list', () => {
     const everything = ['events.read', 'guests.read', 'guests.manage', 'budget.read'];
 

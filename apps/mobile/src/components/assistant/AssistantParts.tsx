@@ -104,7 +104,6 @@ export function AssistantUnavailableLine() {
   );
 }
 
-/** Plain text (OWASP LLM05) in one Text; a link follows its paragraph as its own 44 pt action, labelled as the navigation names the area, or All dates. */
 /** On a tablet on its side, the bare Overview's Assistant at the top right of its pane, above the card, with Unavailable's line under it (sc-169463). */
 export function AssistantAtPaneTop() {
   const assistant = useEventAssistant();
@@ -120,6 +119,7 @@ export function AssistantAtPaneTop() {
   );
 }
 
+/** Plain text (OWASP LLM05) in one Text; a link follows its paragraph as its own 44 pt action, labelled as the navigation names the area, or All dates. */
 function Prose({
   parts,
   names,
