@@ -176,6 +176,8 @@ export function RequestsPart({
     )
       return;
     pressed.current = null;
+    // Somebody typing a reason for another request keeps the keys there.
+    if (reasonRef.current?.isFocused() === true) return;
     const to = keysAfterPress(press.before, press.id, withButtons);
     if (to == null) room?.keysToClose();
     else moveKeys(buttonRefs.current.get(to) ?? null);

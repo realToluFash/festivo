@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 type Props = Record<string, unknown> & { children?: ReactNode; ref?: unknown };
 
 const pressable = new Map<string, Props>();
+let focused: string | null = null;
 const seen = vi.hoisted(() => ({
   moveKeys: vi.fn(),
   moveScreenReaderFocus: vi.fn(),
@@ -17,7 +18,11 @@ const seen = vi.hoisted(() => ({
 function Host({ ref, children, ...props }: Props) {
   const id = props.testID as string | undefined;
   if (id != null) pressable.set(id, props);
-  useImperativeHandle(ref as never, () => ({ id, isConnected: true }), [id]);
+  useImperativeHandle(
+    ref as never,
+    () => ({ id, isConnected: true, isFocused: () => focused === id }),
+    [id],
+  );
 
   return createElement('div', { 'data-testid': id }, children);
 }
@@ -127,6 +132,7 @@ describe('where the keys go after a press in a table’s panel (sc-169348)', () 
   afterEach(() => {
     act(() => root.unmount());
     pressable.clear();
+    focused = null;
     vi.clearAllMocks();
     vi.unstubAllGlobals();
   });
@@ -257,5 +263,25 @@ describe('where the keys go after a press in a table’s panel (sc-169348)', () 
 
     expect(seen.moveKeys).not.toHaveBeenCalled();
     expect(keysToClose).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['leaves them in Why it can’t be done while it is still being typed in', true, undefined],
+    [
+      'moves them on from a Done pressed by key while Decline is open',
+      false,
+      'floor.request.take.r3',
+    ],
+  ])('%s', async (_, typing, to) => {
+    const answer = later<string>();
+    onDone.mockReturnValue(answer.promise);
+    draw([request('r1'), request('r2'), request('r3')]);
+    press('floor.request.decline.r2');
+    focused = typing ? 'floor.request.reason.r2' : null;
+    press('floor.request.done.r1');
+    await answer.give('closed');
+    closes('r1');
+
+    expect(keysOn()).toBe(to);
   });
 });
