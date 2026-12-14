@@ -85,7 +85,6 @@ export const PAYERS_STATES = [
   'payers_loading',
   'payers_live',
   'payers_reconnecting',
-  'payer_not_updated',
   'payers_never_loaded',
   'payers_neither',
   'payer_renamed',
@@ -970,8 +969,6 @@ export function startOf(state: BudgetState | null, removed: string): BudgetModel
       return { ...base, view: { page: 'payers' }, removed };
     case 'offline':
       return { ...base, view: { page: 'payer', key: 'couple' }, link: 'offline' };
-    case 'payer_not_updated':
-      return { ...base, view: { page: 'payer', key: 'couple' }, link: 'failed' };
     case 'send_failed':
       return { ...base, view: { page: 'payer', key: 'couple' }, failed: 'couple' };
     case 'due_now':
@@ -1173,12 +1170,6 @@ export function canSend(m: BudgetModel): boolean {
 export function backOf(view: View, phone: boolean): 'home' | 'payers' | null {
   if (view.page === 'home') return null;
   return phone && view.page === 'payer' ? 'payers' : 'home';
-}
-
-/** What a payer reads in place of Send: the cause the strip above names, the connection or figures not yet current (sc-168874). */
-export function sendHeldBy(m: BudgetModel): 'needsConnection' | 'whenCurrent' | null {
-  if (canSend(m)) return null;
-  return m.link === 'failed' || m.link === 'retrying' ? 'whenCurrent' : 'needsConnection';
 }
 
 /** Mark paid shows only with a connection, the figures current and `vendors` on (sc-93). */

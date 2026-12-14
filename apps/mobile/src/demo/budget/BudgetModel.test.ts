@@ -954,8 +954,6 @@ const SPEC_STATES = [
   // sc-93 #136134, 7 Dec: figures on screen, and Soirely answers a refresh with an error.
   'not_updated',
   'due_not_updated',
-  // sc-168874, 14 Dec: a payer after that error reads why Send is held.
-  'payer_not_updated',
   // sc-149071, 11 Dec: the two figures are one amount, so the card prints one.
   'one_figure',
 ] as const;
