@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Billing\Refund;
 
 use App\Domain\Billing\Contract\Mail\ContractMailer;
+use App\Entity\PaymentRefund;
 use App\Repository\ContractCardCancelRepository;
 use App\Repository\PaymentRefundRepository;
 use DateTimeImmutable;
@@ -14,6 +15,8 @@ use Doctrine\ORM\EntityManagerInterface;
 final readonly class RefundSettlements
 {
     public const string NO_REASON = 'it rejected the refund after accepting the request, and its webhook gave no reason';
+    public const string REJECTED_UNHEARD = 'its answer to the request was lost, and it holds the refund as rejected with no reason';
+    public const string NOT_HELD = 'its answer to the request was lost, and it holds no such refund';
 
     public function __construct(
         private EntityManagerInterface $entityManager,
@@ -36,12 +39,20 @@ final readonly class RefundSettlements
             return;
         }
 
-        $cancel = $refunded || !$refund->isForTerm() ? null : $this->contractCardCancelRepository->findOneBy(['subscriptionRef' => $refund->getInvoice()->getSubscriptionRef()]);
-
-        if (null !== $cancel) {
-            $this->contractMailer->cardRefundRefused($cancel, $refund, self::NO_REASON);
+        if (!$refunded) {
+            $this->termRefundRefused($refund, self::NO_REASON);
         }
 
         $this->entityManager->flush();
+    }
+
+    /** Staff make a contract term's refund by hand when Paddle turns it down, however we hear of it; once per refund, by the mail's source. */
+    public function termRefundRefused(PaymentRefund $refund, string $reason): void
+    {
+        $cancel = $refund->isForTerm() ? $this->contractCardCancelRepository->findOneBy(['subscriptionRef' => $refund->getInvoice()->getSubscriptionRef()]) : null;
+
+        if (null !== $cancel) {
+            $this->contractMailer->cardRefundRefused($cancel, $refund, $reason);
+        }
     }
 }
