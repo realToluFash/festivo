@@ -60,6 +60,7 @@ export const SW = {
   held: 'Held for a companion',
   proposed: 'Proposed',
   proposedChair: 'Proposed: {{name}}',
+  proposedHeld: 'Proposed: held for a companion',
   empty: 'Empty',
   unusable: 'Unusable',
   legend: 'What the seats show',
