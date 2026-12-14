@@ -11978,6 +11978,34 @@ describe('Changes not saved, kept on this device (sc-5029)', () => {
     await waitFor(() => expect(keptSteps('ev_1', 'u_folake')).toEqual([]));
   });
 
+  it('forgets a failed deletion once a deletion of more items, taking it in, saves', async () => {
+    signedIn();
+
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': () => seating(withTables(...two())),
+      'DELETE /api/events/ev_1/seating-plan/tables/t1': () => problem('internal', 500),
+      'POST /api/events/ev_1/seating-plan/furniture/delete': () =>
+        json({ seating: { measurementSystem: 'metric', plan: withTables() }, moves: [] }),
+    });
+
+    await chooseTable('Table 1, round, 0 of 10 seats taken');
+    await deleteTable();
+    await waitFor(() => expect(keptSteps('ev_1', 'u_folake')).toHaveLength(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Select all' }));
+    fireEvent.click(
+      within(document.querySelector<HTMLElement>('.st-panel')!).getByRole('button', {
+        name: 'Delete',
+      }),
+    );
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', {
+        name: 'Delete 2 tables',
+      }),
+    );
+    await waitFor(() => expect(document.querySelector('[data-table="t2"]')).toBeNull());
+    await waitFor(() => expect(keptSteps('ev_1', 'u_folake')).toEqual([]));
+  });
+
   it('puts a table Restore moved and deleted back where it was before Restore, and Redo deletes it again', async () => {
     signedIn();
     keepStep('ev_1', 'u_folake', { token: 'a', items: [moved('t1', 1300)] });

@@ -81,6 +81,27 @@ export function forgetStep(eventId: string, userId: string, token: string, now =
   write(eventId, userId, { ...kept, steps: kept.steps.filter((one) => one.token !== token) });
 }
 
+/** A deletion that saved is no longer waiting in any kept step, whichever items that step was made of (sc-5029). */
+export function forgetDeleted(
+  eventId: string,
+  userId: string,
+  ids: readonly string[],
+  now = Date.now(),
+): void {
+  const kept = read(eventId, userId, now);
+
+  if (kept == null) return;
+  const steps = kept.steps
+    .map((one) =>
+      one.deletes == null
+        ? one
+        : { ...one, deletes: one.deletes.filter((ref) => !ids.includes(ref.id)) },
+    )
+    .filter((one) => one.items.length > 0 || (one.deletes?.length ?? 0) > 0);
+
+  write(eventId, userId, { ...kept, steps });
+}
+
 export function forgetKept(eventId: string, userId: string): void {
   try {
     storage()?.removeItem(keyOf(eventId, userId));

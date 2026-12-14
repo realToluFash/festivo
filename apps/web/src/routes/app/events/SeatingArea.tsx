@@ -233,6 +233,7 @@ import {
   type KeptRef,
   type KeptStep,
   forgetKept,
+  forgetDeleted,
   forgetStep,
   keepStep,
   keptSteps,
@@ -1831,6 +1832,11 @@ function Plan({
     return send().then(
       (answer) => {
         forgetStep(event.id, userId, token);
+        forgetDeleted(
+          event.id,
+          userId,
+          refs.map((ref) => ref.id),
+        );
         return answer;
       },
       (error: unknown) => {
