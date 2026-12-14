@@ -214,6 +214,7 @@ import { InvitationCard, InviteCard, InviteInset, NoteBox } from './MessagesInvi
 import { WholeWords } from './WholeWords.tsx';
 import { INVITE_CHANNELS, type InviteStep, unreachableOf } from './messagesInvite.ts';
 import type { Composed } from '@soirely/api-client';
+import { backInTheBox } from '@soirely/domain';
 import {
   shareComposer,
   takeWaiting,
@@ -256,6 +257,8 @@ type Sent = Omit<Draft, 'openTo' | 'cancelled'> & {
   /** The message as it stood once sent, so its conversation and its row show it before the list does (sc-131925). */
   known?: MessageRead | undefined;
 };
+
+type ComposerWords = Composed & { follows: string | null; sending: boolean };
 
 type Pane =
   | { kind: 'idle' }
@@ -619,7 +622,11 @@ export function MessagesArea({
     switchRow('beforeYouComeTexts', !row.texts);
   }
 
-  const [words, setWords] = useState<(Composed & { sending: boolean }) | null>(null);
+  const [words, setWords] = useState<ComposerWords | null>(null);
+  const inTheBox = useRef<ComposerWords | null>(null);
+  useEffect(() => {
+    inTheBox.current = words;
+  }, [words]);
   const seed = useRef(0);
   const before = useRef<Pane | null>(null);
   const waiting = useMessageDraftShared(event.id).waiting;
@@ -934,23 +941,30 @@ export function MessagesArea({
               }}
               onCancelled={(message) => {
                 const draft = sent.current?.id === message.id ? sent.current : null;
+                const follows =
+                  draft?.follows ??
+                  (message.follows == null
+                    ? null
+                    : { id: message.follows, count: reachedOf(message).of });
+                const openWords = inTheBox.current;
                 if (draft != null) sent.current = null;
                 setGone((was) => new Set(was).add(message.id));
+                seed.current += 1;
                 setPane({
                   kind: 'compose',
                   who: draft?.who ?? whoOf(message),
                   openTo: false,
-                  body: draft?.body ?? message.message,
+                  body: backInTheBox(
+                    draft?.body ?? message.message,
+                    follows != null && openWords?.follows === follows.id ? openWords.message : '',
+                  ),
                   subject: draft?.subject ?? message.subject ?? '',
                   channels: draft?.channels ?? message.channels,
-                  follows:
-                    draft?.follows ??
-                    (message.follows == null
-                      ? null
-                      : { id: message.follows, count: reachedOf(message).of }),
+                  follows,
                   cancelled: true,
                   invite: draft?.invite ?? message.kind === 'invitation',
                   ...(draft?.listed === true ? { listed: true } : {}),
+                  seed: seed.current,
                 });
                 again();
                 focus('body');
@@ -1582,7 +1596,7 @@ function ComposePane({
   onBook: (book: AudienceBook) => void;
   onSent: (sent: Sent) => void;
   onScheduled: (id: string, at: string, known: MessageRead | undefined) => void;
-  onWords?: ((words: (Composed & { sending: boolean }) | null) => void) | undefined;
+  onWords?: ((words: ComposerWords | null) => void) | undefined;
 }) {
   const { t } = useTranslation();
   const readOnly = useReadOnlyRefusal('message', () => desk.focus('send'));
@@ -1620,10 +1634,11 @@ function ComposePane({
   const off = desk.whyOff != null;
   const now = useServerNow();
   const sending = step.kind === 'sending';
+  const followsId = first.follows?.id ?? null;
 
   useEffect(() => {
-    onWords?.({ who, subject, message, sending });
-  }, [onWords, who, subject, message, sending]);
+    onWords?.({ who, subject, message, follows: followsId, sending });
+  }, [onWords, who, subject, message, followsId, sending]);
   useEffect(() => () => onWords?.(null), [onWords]);
 
   useEffect(() => {

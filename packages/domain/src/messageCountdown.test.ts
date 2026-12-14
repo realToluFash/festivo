@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  backInTheBox,
   countdownDeadline,
   countdownEdges,
   countdownGone,
@@ -367,5 +368,16 @@ describe('a countdown whose message has already gone (lead’s #171746 on sc-134
     countdownShows(message);
 
     expect(countdownNow(message)).toEqual({ sending: false, count: 10 });
+  });
+});
+
+describe('the box after a Cancel (sc-134137)', () => {
+  it('puts the cancelled words first, then a blank line and what the box held', () => {
+    expect(backInTheBox('Doors at 6', 'Parking\nis free')).toBe('Doors at 6\n\nParking\nis free');
+  });
+
+  it('holds the cancelled words alone when the box held only spaces or blank lines', () => {
+    expect(backInTheBox('Doors at 6', '  \n\n ')).toBe('Doors at 6');
+    expect(backInTheBox('Doors at 6', '')).toBe('Doors at 6');
   });
 });

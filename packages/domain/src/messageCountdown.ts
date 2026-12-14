@@ -141,3 +141,8 @@ export function forgetCountdowns(): void {
   shownHere.clear();
   heldHere.clear();
 }
+
+/** The box after a Cancel in the ten seconds: the cancelled words, then a blank line and what the box already held, which blank counts as nothing (Decided, 14 Dec, on lead's #172096). */
+export function backInTheBox(cancelled: string, held: string): string {
+  return held.trim() === '' ? cancelled : `${cancelled}\n\n${held}`;
+}
