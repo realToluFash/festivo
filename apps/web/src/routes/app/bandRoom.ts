@@ -98,11 +98,41 @@ export function useBandSteps(
   remeasure: string,
 ): BandSteps {
   const [steps, setSteps] = useState<BandSteps>(0);
-  const taken = useRef<{ steps: BandSteps; freed: number[] }>({ steps: 0, freed: [] });
+  const [fontsIn, setFontsIn] = useState(false);
+  const taken = useRef<{ steps: BandSteps; freed: number[]; key: string }>({
+    steps: 0,
+    freed: [],
+    key: '',
+  });
+  const key = `${remeasure} ${fontsIn}`;
 
   useLayoutEffect(() => {
+    let live = true;
+    void document.fonts?.ready.then(() => {
+      if (live) setFontsIn(true);
+    });
+
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    const current = taken.current;
+
     const measure = (): void => {
-      const current = taken.current;
+      // What a taken step freed was measured in the face and language of its time, so a new one starts again from the first step.
+      if (current.key !== key) {
+        current.key = key;
+        current.freed = [];
+
+        if (current.steps !== 0) {
+          current.steps = 0;
+          setSteps(0);
+          return;
+        }
+      }
+
       const now = measureRoom(sidebar.current, band.current, current.steps);
 
       if (now == null) {
@@ -121,22 +151,14 @@ export function useBandSteps(
     };
 
     measure();
-    // A name first measured in the fallback face, with nothing resized when Instrument Sans arrives, is measured again.
-    let live = true;
-    void document.fonts?.ready.then(() => {
-      if (live) measure();
-    });
 
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
 
     for (const element of [sidebar.current, band.current])
       if (element != null) observer?.observe(element);
 
-    return () => {
-      live = false;
-      observer?.disconnect();
-    };
-  }, [sidebar, band, remeasure, steps]);
+    return () => observer?.disconnect();
+  }, [sidebar, band, key, steps]);
 
   return steps;
 }
