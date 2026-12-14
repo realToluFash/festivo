@@ -3,12 +3,14 @@ import { type ReactNode, type RefObject, useEffect, useId, useRef } from 'react'
 import { Glyph } from '../components/Glyph.tsx';
 import { FILTERS, IW, type Filter, type PasteBox, type Pasted } from './guestImport.ts';
 import {
+  CHECKS,
   type Issue,
   type PasteLike,
   type PasteRow,
   PW,
   TWO_NUMBERS,
   WORKED,
+  doneLine,
   dropped,
   issueFix,
   likePasteOffer,
@@ -112,6 +114,7 @@ export function PasteListBox({
             [
               ['The worked example', WORKED],
               ['With Aunty Bisi’s two numbers', TWO_NUMBERS],
+              ['Rows to check', CHECKS],
               ['5,214 rows', longList(5214)],
               ['Only emoji and dashes', '🙏🏾🙏🏾\n-----'],
             ] as const
@@ -272,7 +275,7 @@ function PastedRowItem({
 
   return (
     <li
-      className={open || fine ? 'gi-row gi-pasted' : 'gi-row gi-pasted is-decided'}
+      className={open || (fine && !gone) ? 'gi-row gi-pasted' : 'gi-row gi-pasted is-decided'}
       data-row={row.row}
     >
       <div className="gi-row-head">
@@ -375,7 +378,7 @@ function IssueBlock({
       ) : (
         <div className="gi-done">
           <Glyph name="tick" size={16} weight={2.6} />
-          <span>{done.done}</span>
+          <span>{doneLine(row, issue, done, pasted.decisions)}</span>
           <button
             type="button"
             className="desk-text"

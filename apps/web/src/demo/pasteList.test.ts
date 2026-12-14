@@ -1,16 +1,19 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  CHECKS,
   NIGERIA,
   type Org,
   TWO_NUMBERS,
   WORKED,
   decidePart,
+  doneLine,
   likePaste,
   likePasteOffer,
   longList,
   needsLook,
   pasteImport,
+  pastePeople,
   pasteRows,
   readLines,
   shownPaste,
@@ -129,5 +132,75 @@ describe('Fix rows on a paste', () => {
 
   it('reads 5,214 lines as 5,214 rows', () => {
     expect(readLines(longList(5214))).toHaveLength(5214);
+  });
+});
+
+describe('the rows a paste must not let through (sc-171854, review of PR #6919)', () => {
+  const rows = pasteRows(CHECKS, NIGERIA);
+  const at = (number: number) => {
+    const found = rows.find((row) => row.row === number);
+    if (found == null) throw new Error(`No row ${number}`);
+    return found;
+  };
+  const kinds = (number: number) => at(number).issues.map((issue) => issue.kind);
+  const sentence = (number: number, kind: string) =>
+    at(number).issues.find((issue) => issue.kind === kind)?.sentence;
+
+  it('makes an address that isn’t one a row to fix, and takes a trailing comma off one that is', () => {
+    expect(kinds(1)).toEqual(['email']);
+    expect(sentence(1, 'email')).toBe('“ada@nodot” isn’t an email address.');
+    expect(at(2).email).toBe('kemi.ade@mail.com');
+    expect(pasteRows('Ada ada@x.com, 0803 111 2222', NIGERIA)[0]?.email).toBe('ada@x.com');
+  });
+
+  it('asks Twice in the list for the same person pasted twice, by email or by mobile', () => {
+    expect(kinds(3)).toEqual(['twice']);
+    expect(sentence(3, 'twice')).toBe('Row 3 is the same person as row 2: the same email.');
+    const byMobile = pasteRows('Bayo +234 803 111 2222\nBayo O 0803 111 2222', NIGERIA);
+    expect(byMobile[1]?.issues.map((issue) => issue.sentence)).toContain(
+      'Row 2 is the same person as row 1: the same mobile number.',
+    );
+  });
+
+  it('checks a number written with its code against its own country', () => {
+    expect(kinds(4)).toEqual(['phoneLength']);
+    expect(sentence(4, 'phoneLength')).toBe('This number is too short for the UK.');
+    expect(pasteRows('Claire +44 77009', NIGERIA)[0]?.issues[0]?.sentence).toBe(
+      'This number is too short for the UK.',
+    );
+    expect(pasteRows('Dr & Mrs Bello +44 7911 123456', NIGERIA)[0]?.issues).toEqual([]);
+  });
+
+  it('carries a joined line’s companions into its row', () => {
+    expect(at(5).name).toBe('Tunde Ade');
+    expect(at(5).companions).toBe(2);
+    expect(at(5).lines).toEqual(['Tunde Ade', '+234 803 123 4567 +2']);
+    expect(readLines('Tunde Ade\n0803 123 4567 +2')[0]?.companions).toBe(2);
+  });
+
+  it('offers the phone as the name where the email can’t be used', () => {
+    const name = at(6).issues.find((issue) => issue.kind === 'noName');
+    expect(name?.fixes.map((fix) => fix.key)).toEqual(['usePhone']);
+    expect(kinds(6)).toEqual(['noName', 'noCode', 'email']);
+  });
+
+  it('names a nameless line with two numbers by the number chosen', () => {
+    const row = at(7);
+    const name = row.issues.find((issue) => issue.kind === 'noName');
+    const fix = name?.fixes[0];
+    if (name == null || fix == null) throw new Error('No name fix');
+    const second = decidePart(decidePart({}, 7, 'name', 'usePhone'), 7, 'phone', 'use1');
+
+    expect(doneLine(row, name, fix, {})).toBe('Named “0803 444 5555” for now');
+    expect(doneLine(row, name, fix, second)).toBe('Named “0705 666 7777” for now');
+  });
+});
+
+describe('the people a pasted Create adds (sc-3930’s refusal)', () => {
+  it('counts each created row and its own companions: 5 rows and Tunde Ade’s 2', () => {
+    const rows = pasteRows(WORKED, NIGERIA);
+    const { decisions } = workedApplied(rows);
+
+    expect(pastePeople(rows, decidePart(decisions, 1, 'row', 'drop'))).toBe(7);
   });
 });

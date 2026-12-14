@@ -154,12 +154,57 @@ describe('Or paste a list, on Import in the web’s demo (sc-171854)', () => {
     expect(screen.getByRole('button', { name: /Drop the file here/u })).toBeDefined();
   });
 
-  it('keeps file and spreadsheet out of Create for a paste', async () => {
+  it('keeps file and spreadsheet out of Create for a paste, its two limit refusals included', async () => {
     await opened('pasteCreate');
     const body = document.querySelector('.gi-step-body')?.textContent ?? '';
 
     expect(body).not.toMatch(/file|spreadsheet/iu);
     expect(body).toContain('The list you pasted is never changed.');
+
+    for (const [pill, figure] of [
+      ['Over people per event (sc-3930)', '96 of 100 people'],
+      ['Over the 10,000 ceiling', '9,996 of 10,000 people'],
+    ] as const) {
+      fireEvent.click(screen.getByRole('button', { name: pill }));
+      fireEvent.click(screen.getByRole('button', { name: /^Create the 5 decided rows now/u }));
+      const refusal = await screen.findByRole('dialog', {}, { timeout: 5000 });
+      const words = refusal.textContent ?? '';
+
+      expect(words).not.toMatch(/file|spreadsheet/iu);
+      expect(words).toContain(
+        'Nothing was imported. Your pasted list has 7 people, and this event has room for 4 more.',
+      );
+      expect(words).toContain(figure);
+      expect(words).toContain('companions in your list count as people');
+      expect(words).toContain('The list you pasted is kept as it was. Nothing is lost.');
+      fireEvent.click(within(refusal).getByRole('button', { name: 'Back to the import' }));
+    }
+  });
+
+  it('shows the rows a paste must check: an address, a person twice, a +44 number, a joined line, two numbers', async () => {
+    await opened('pasteChecks');
+
+    expect(within(row(1)).getByText('“ada@nodot” isn’t an email address.')).toBeDefined();
+    expect(within(row(3)).getByText('Twice in the list')).toBeDefined();
+    expect(within(row(4)).getByText('This number is too short for the UK.')).toBeDefined();
+    expect(within(row(5)).getByText('2')).toBeDefined();
+    expect(
+      within(row(6)).getByRole('button', { name: 'Use the phone as the name for now' }),
+    ).toBeDefined();
+    fireEvent.click(within(row(7)).getByRole('button', { name: 'Use +234 705 666 7777' }));
+    fireEvent.click(
+      within(row(7)).getByRole('button', { name: 'Use the phone as the name for now' }),
+    );
+
+    expect(within(row(7)).getByText('Named “0705 666 7777” for now')).toBeDefined();
+    expect(document.querySelector('.gi-step-body')?.textContent).not.toMatch(/file|spreadsheet/iu);
+  });
+
+  it('closes an earlier file refusal when the box opens', async () => {
+    await opened('refusedType');
+    fireEvent.click(screen.getByRole('button', { name: 'Or paste a list' }));
+
+    expect(screen.queryByText(/isn’t a spreadsheet/u)).toBeNull();
   });
 
   it('lists a pasted run as Pasted list, with no quotation marks', async () => {

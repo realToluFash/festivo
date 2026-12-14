@@ -5,6 +5,7 @@ import { figure } from './guestsWords.ts';
 import type { RunsState } from './importRuns.ts';
 import type { DemoLink } from './settings.ts';
 import {
+  CHECKS,
   NIGERIA,
   type Org,
   PW,
@@ -1093,8 +1094,20 @@ export type CreateOutcome = 'ok' | 'fails' | 'plan' | 'ceiling' | Gone | 'severa
 export const PEOPLE_ON = 62;
 export const CEILING_ON = 9_820;
 
-/** sc-3930's refusal, with this import's own people: each guest it creates and the companions in the file. */
-export function limitRefusal(outcome: 'plan' | 'ceiling', people: number): Refusal {
+/** sc-3930's refusal, with this import's own people: each guest it creates and the companions in the file, or in a pasted list. */
+export function limitRefusal(outcome: 'plan' | 'ceiling', people: number, pasted = false): Refusal {
+  if (pasted) {
+    const on = outcome === 'plan' ? PASTE_PEOPLE_ON : PASTE_CEILING_ON;
+    const allowed = outcome === 'plan' ? MOST_PEOPLE : 10_000;
+
+    return {
+      ...refusalOf(outcome === 'plan' ? 'guestImport' : 'ceilingImport'),
+      line: PW.importOver(people, allowed - on),
+      figure:
+        outcome === 'plan' ? PW.importFigure(on, allowed, PLAN) : PW.ceilingFigure(on, allowed),
+      safe: PW.listKept,
+    };
+  }
   if (outcome === 'plan') {
     return {
       ...refusalOf('guestImport'),
@@ -1107,6 +1120,10 @@ export function limitRefusal(outcome: 'plan' | 'ceiling', people: number): Refus
 
   return { ...ceiling, line: LW.importOver(people, 10_000 - CEILING_ON) };
 }
+
+/** A paste is short, so the demo's event for it is nearly full: room for 4 more people. */
+export const PASTE_PEOPLE_ON = 96;
+export const PASTE_CEILING_ON = 9_996;
 
 export const COMPANIONS_IN_FILE = 58;
 
@@ -1236,11 +1253,14 @@ export const IMPORT_STATES = [
   'pasteFix',
   'pasteApplied',
   'pasteTwo',
+  'pasteChecks',
   'pasteBack',
   'pasteCreate',
   'pasteCreated',
   'pasteKept',
   'pasteKeptDiscard',
+  'pasteOverPeople',
+  'pasteOverCeiling',
 ] as const;
 
 export type ImportState = (typeof IMPORT_STATES)[number];
@@ -1530,8 +1550,26 @@ function pasteStart(state: ImportState, base: ImportStart): ImportStart | null {
         pasted: pastedOf(TWO_NUMBERS, NIGERIA),
         focusRow: 8,
       };
+    case 'pasteChecks':
+      return {
+        ...base,
+        step: 'fix',
+        box: { ...open, text: CHECKS },
+        pasted: pastedOf(CHECKS, NIGERIA),
+      };
     case 'pasteBack':
       return { ...base, box: { ...open, text: WORKED }, pasted: appliedOf(NIGERIA) };
+    case 'pasteOverPeople':
+    case 'pasteOverCeiling': {
+      const read = appliedOf(NIGERIA);
+      return {
+        ...base,
+        step: 'create',
+        outcome: state === 'pasteOverPeople' ? 'plan' : 'ceiling',
+        box: { ...open, text: WORKED },
+        pasted: { ...read, decisions: decidePart(read.decisions, 1, 'row', 'drop') },
+      };
+    }
     case 'pasteCreate': {
       const read = appliedOf(NIGERIA);
       return {
@@ -1649,10 +1687,16 @@ export const IMPORT_PAGES: readonly { name: string; states: readonly DemoLink[] 
         'Add +234 on row 2, then Apply to 2 similar rows: row 6 still needs its name',
       ),
       at('pasteTwo', 'Aunty Bisi’s line with two numbers: Use each, the code added'),
+      at(
+        'pasteChecks',
+        'An address that isn’t one, a person twice, a +44 number too short for the UK, a joined line’s companions, a nameless line with two numbers',
+      ),
       at('pasteCreate', 'Create, with the greeting dropped and row 6 still to decide'),
       at('pasteCreated', 'Created, one row kept for later'),
       at('pasteKept', 'The kept rows reopening: Kept from your pasted list'),
       at('pasteKeptDiscard', 'Start a new import: discard the kept rows, or keep them'),
+      at('pasteOverPeople', 'Create refused: over people per event, in a pasted list’s words'),
+      at('pasteOverCeiling', 'Create refused: over the 10,000 ceiling, in a pasted list’s words'),
     ],
   },
   {

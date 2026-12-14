@@ -85,6 +85,7 @@ import {
   forgetPasteRow,
   likePaste,
   pasteImport,
+  pastePeople,
   readLines,
   undoPart,
   undoPasteBulk,
@@ -230,6 +231,8 @@ function ImportPage({
   }
 
   function openBox(): void {
+    window.clearTimeout(timer.current);
+    setFile({ kind: 'drop' });
     setBox({ open: true, text: '', problem: null });
     setFocusBox(true);
   }
@@ -582,7 +585,11 @@ function ImportPage({
       )}
       {refusing && (outcome === 'plan' || outcome === 'ceiling') && (
         <LimitRefusal
-          refusal={limitRefusal(outcome, summary.created + COMPANIONS_IN_FILE)}
+          refusal={
+            listed && pasted != null
+              ? limitRefusal(outcome, pastePeople(pasted.rows, pasted.decisions), true)
+              : limitRefusal(outcome, summary.created + COMPANIONS_IN_FILE)
+          }
           role={role}
           start={{ now: 'ready' }}
           tell={tell}
