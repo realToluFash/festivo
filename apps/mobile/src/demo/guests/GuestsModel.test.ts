@@ -32,6 +32,7 @@ import {
   companionsAfterEdit,
   namedBlanks,
   placeholderOf,
+  removeNameOf,
   unnamedCompanion,
   countsFrom,
   countsOf,
@@ -843,6 +844,25 @@ describe('a companion with a seat and a meal (sc-3773)', () => {
     expect(of(['Adaeze', ''])[1]).toBe(`Guest of ${host}`);
     expect(of(['', ''].map((one, at) => (at === 0 ? 'Adaeze' : one)))[1]).toBe(`Guest of ${host}`);
     expect(placeholderOf(['', ''], ' ', 1)).toBe('');
+  });
+
+  it('names Remove by the placeholder’s count, a named place by its name (sc-172313)', () => {
+    const host = 'Chief Okonkwo-Williams';
+    const of = (names: readonly string[], holder = host) =>
+      names.map((_, at) => removeNameOf(names, holder, at, `Companion’s full name, ${at + 1}`));
+
+    expect(of(['', 'Kamsi', ''])).toEqual([
+      `Remove ${host}’s guest`,
+      'Remove Kamsi',
+      `Remove ${host}’s guest · 2`,
+    ]);
+    expect(of(['Adaeze', 'Kamsi', ''])[2]).toBe(`Remove ${host}’s guest`);
+    expect(of(['', ''])).toEqual([`Remove ${host}’s guest`, `Remove ${host}’s guest · 2`]);
+    expect(of(['Adaeze', ''])).toEqual(['Remove Adaeze', `Remove ${host}’s guest`]);
+    expect(of(['', ''], ' ')).toEqual([
+      'Remove Companion’s full name, 1',
+      'Remove Companion’s full name, 2',
+    ]);
   });
 
   it('reads a place named for its host, or not named at all, as unnamed', () => {

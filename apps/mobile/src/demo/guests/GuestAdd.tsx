@@ -54,7 +54,9 @@ import {
   isIn,
   nameProblem,
   phoneCheck,
+  placeholderOf,
   planRoom,
+  removeNameOf,
   reviewProblems,
   rowProblems,
   rowToFix,
@@ -462,40 +464,62 @@ export function AddGuest({
           line={companions.length === 0 ? say.noneYet(0) : say.ofTen(companions.length)}
         />
         {companions.map((c, index) => (
-          <View key={`${index}`} style={styles.companion}>
-            <View style={styles.grow}>
-              <GuestField
-                label={W.companionName}
-                value={c}
-                onChange={(text) =>
-                  setCompanions(companions.map((one, i) => (i === index ? text : one)))
-                }
-                error={null}
-                testID={`guests.add.companion.${index}`}
-              />
-              <NeedsSection
-                title={NW.theirNeeds}
-                needs={companionNeeds[index] ?? NO_NEEDS}
-                onChange={(next) =>
-                  setCompanionNeeds(
-                    companions.map((_, at) =>
-                      at === index ? next : (companionNeeds[at] ?? NO_NEEDS),
-                    ),
-                  )
-                }
-                open={companionOpen.includes(index)}
-                onToggle={() =>
+          <View key={`${index}`} style={styles.companionBlock}>
+            <View style={styles.companion}>
+              <View style={styles.grow}>
+                <GuestField
+                  label={say.companionNameOf(index + 1, companions.length)}
+                  value={c}
+                  placeholder={placeholderOf(companions, name, index)}
+                  onChange={(text) =>
+                    setCompanions(companions.map((one, i) => (i === index ? text : one)))
+                  }
+                  error={null}
+                  testID={`guests.add.companion.${index}`}
+                />
+              </View>
+              <TextAction
+                label={W.remove}
+                onPress={() => {
+                  setCompanions(companions.filter((_, at) => at !== index));
+                  setCompanionNeeds(companionNeeds.filter((_, at) => at !== index));
                   setCompanionOpen(
-                    companionOpen.includes(index)
-                      ? companionOpen.filter((at) => at !== index)
-                      : [...companionOpen, index],
-                  )
-                }
-                lines={needsChecked ? needsLines(companionNeeds[index] ?? NO_NEEDS) : {}}
-                refs={companionRefs(index)}
-                testID={`guests.add.companion.${index}.needs`}
+                    companionOpen
+                      .filter((at) => at !== index)
+                      .map((at) => (at > index ? at - 1 : at)),
+                  );
+                }}
+                accessibilityLabel={removeNameOf(
+                  companions,
+                  name,
+                  index,
+                  say.companionNameOf(index + 1, companions.length),
+                )}
+                testID={`guests.add.companion.${index}.remove`}
               />
             </View>
+            <NeedsSection
+              title={NW.theirNeeds}
+              needs={companionNeeds[index] ?? NO_NEEDS}
+              onChange={(next) =>
+                setCompanionNeeds(
+                  companions.map((_, at) =>
+                    at === index ? next : (companionNeeds[at] ?? NO_NEEDS),
+                  ),
+                )
+              }
+              open={companionOpen.includes(index)}
+              onToggle={() =>
+                setCompanionOpen(
+                  companionOpen.includes(index)
+                    ? companionOpen.filter((at) => at !== index)
+                    : [...companionOpen, index],
+                )
+              }
+              lines={needsChecked ? needsLines(companionNeeds[index] ?? NO_NEEDS) : {}}
+              refs={companionRefs(index)}
+              testID={`guests.add.companion.${index}.needs`}
+            />
           </View>
         ))}
         {companions.length < 10 && (
@@ -1226,6 +1250,7 @@ const styles = StyleSheet.create({
   rule: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   ruleLine: { flex: 1, height: 1, backgroundColor: tokens.colorBorder },
   companion: { flexDirection: 'row', alignItems: 'flex-end', gap: 10 },
+  companionBlock: { gap: 4 },
   stepper: { minHeight: tokens.sizeHit, flexDirection: 'row', alignItems: 'center', gap: 10 },
   round: {
     width: tokens.sizeHit,

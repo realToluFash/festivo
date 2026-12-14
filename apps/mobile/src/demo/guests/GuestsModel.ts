@@ -508,13 +508,33 @@ export function placeholderOf(names: readonly string[], host: string, at: number
   return host.trim() === '' ? '' : (namedBlanks(names, host.trim())[at] ?? '');
 }
 
+/** Remove's accessible name, numbered by the same count as `placeholderOf`; `label` stands in when nothing names the place. */
+export function removeNameOf(
+  names: readonly string[],
+  host: string,
+  at: number,
+  label: string,
+): string {
+  const name = names[at]?.trim() ?? '';
+
+  if (name !== '') return say.removeNamed(name);
+  if (host.trim() === '') return say.removeNamed(label);
+
+  return namedBlanks(names, host.trim(), say.removeCompanionOf, say.removeCompanionOfNth)[at] ?? '';
+}
+
 /** A blank companion is "Guest of <host>", numbered from the second blank one, as the app's details name it. */
-export function namedBlanks(names: readonly string[], host: string): string[] {
+export function namedBlanks(
+  names: readonly string[],
+  host: string,
+  first: (host: string) => string = say.guestOf,
+  nth: (host: string, nth: number) => string = say.guestOfNth,
+): string[] {
   let blanks = 0;
   return names.map((name) => {
     if (name.trim() !== '') return name;
     blanks += 1;
-    return blanks > 1 ? say.guestOfNth(host, blanks) : say.guestOf(host);
+    return blanks > 1 ? nth(host, blanks) : first(host);
   });
 }
 

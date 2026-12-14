@@ -294,6 +294,9 @@ export const say = {
   moreCompanions: (count: number) => `${count} more companions`,
   removed: (name: string) => `${name} removed. Save to keep the change.`,
   removeTitle: (name: string) => `Remove ${name}?`,
+  removeNamed: (name: string) => `Remove ${name}`,
+  removeCompanionOf: (host: string) => `Remove ${host}’s guest`,
+  removeCompanionOfNth: (host: string, nth: number) => `Remove ${host}’s guest · ${nth}`,
   /** sc-1454: under an arrived companion on Edit guest, in place of Remove; the details' words, [en] owns them. */
   companionStays: (name: string) => `${name} has arrived, so they stay on the list.`,
   /** The AC's line (sc-3773, 21 Oct): full name, what goes, no pronoun; a seat or a meal alone is a proposal for [en]. */
