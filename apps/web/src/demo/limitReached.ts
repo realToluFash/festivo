@@ -25,9 +25,15 @@ export const ORGANISATION = 'Ìrè Events';
 export const PLAN = 'Free';
 export const CEILING = 10_000;
 
+/** Among the events the live-events limit counts, the one whose end comes first, in its own time zone. */
+export interface FirstToEnd {
+  name: string;
+  endsAt: string;
+  timeZone: string;
+}
+
 export const SAMPLE = {
   live: { used: 2, allowed: 2 },
-  /** Among the events the limit counts, the one whose end comes first, in its own time zone. */
   firstToEnd: { name: 'Summer gala', endsAt: '2026-12-12T23:00:00Z', timeZone: 'Europe/London' },
   guestAdded: { on: 100, allowed: 100 },
   guestImport: { on: 62, allowed: 100, inFile: 50 },
@@ -45,7 +51,28 @@ export const RAISED = {
   /** The moment the override ends; the refusal names its last minute in the reader's zone, as the start email does. */
   endsAt: '2026-12-19T00:00:00Z',
   timeZone: 'Europe/London',
+  /** A first event to end that outlasts the override: by its end the plan's 2 apply again. */
+  outlasted: { name: 'Winter ball', endsAt: '2026-12-20T22:00:00Z', timeZone: 'Europe/London' },
 } as const;
+
+/** Support's override for the limit: none, in force, or ended with what was made under it kept (sc-147454). */
+export type Override = 'none' | 'raised' | 'ended';
+
+export function liveUsedOf(override: Override): number {
+  return override === 'none' ? SAMPLE.live.used : RAISED.live.used;
+}
+
+/** The live-events limit in force at a moment: the override's until it ends, the plan's after. */
+export function liveAllowedAt(at: string, override: Override): number {
+  return override === 'raised' && Date.parse(at) < Date.parse(RAISED.endsAt)
+    ? RAISED.live.allowed
+    : SAMPLE.live.allowed;
+}
+
+/** sc-169213, Decided 14 Dec: the go-live line names the first event to end only when its end leaves room under the limit then in force. */
+export function goLiveOf(first: FirstToEnd, used: number, override: Override): FirstToEnd | null {
+  return used - 1 < liveAllowedAt(first.endsAt, override) ? first : null;
+}
 
 const NUMBER = new Intl.NumberFormat('en-GB');
 
@@ -189,6 +216,8 @@ export interface Refusal {
   figure: string | null;
   /** While support's raise is in force: how long it lasts and what the plan allows after it. */
   raised: string | null;
+  /** The event the go-live line names, or null when its end leaves no room and the line is left out. */
+  firstToEnd: FirstToEnd | null;
   safe: string;
   ways: readonly Way[];
   plan: { enterprise: string | null } | null;
@@ -198,9 +227,18 @@ export interface Refusal {
 }
 
 /** Raised only where the override's value is in force; under the ceiling or on an accept nothing names a count of the plan's. */
-export function refusalOf(limit: Limit, raised = false): Refusal {
+export function refusalOf(
+  limit: Limit,
+  override: Override = 'none',
+  first: FirstToEnd = SAMPLE.firstToEnd,
+): Refusal {
+  const raised = override === 'raised';
   const tail = raised ? LW.ofSupport : LW.ofPlan(PLAN);
-  const live = raised ? RAISED.live : SAMPLE.live;
+  const live = {
+    used: liveUsedOf(override),
+    allowed: raised ? RAISED.live.allowed : SAMPLE.live.allowed,
+  };
+  const firstToEnd = goLiveOf(first, live.used, override);
   const guestAdded = raised ? RAISED.guestAdded : SAMPLE.guestAdded;
   const guestImport = raised ? RAISED.guestImport : SAMPLE.guestImport;
   const seats = raised ? RAISED.seats : SAMPLE.seats;
@@ -214,8 +252,9 @@ export function refusalOf(limit: Limit, raised = false): Refusal {
         line: null,
         raised: until(SAMPLE.live.allowed),
         figure: LW.liveFigure(live.used, live.allowed, tail),
+        firstToEnd,
         safe: LW.liveKept,
-        ways: ['goLive'],
+        ways: firstToEnd == null ? [] : ['goLive'],
         plan: { enterprise: LW.enterpriseLive },
         asksAlways: false,
         back: LW.back.liveEvents,
@@ -228,6 +267,7 @@ export function refusalOf(limit: Limit, raised = false): Refusal {
         line: LW.guestFull(guestAdded.on),
         raised: until(SAMPLE.guestAdded.allowed),
         figure: LW.peopleFigure(guestAdded.on, guestAdded.allowed, tail),
+        firstToEnd: null,
         safe: LW.formKept,
         ways: ['removeGuest'],
         plan: { enterprise: LW.enterprisePeople },
@@ -242,6 +282,7 @@ export function refusalOf(limit: Limit, raised = false): Refusal {
         line: LW.importOver(guestImport.inFile, guestImport.allowed - guestImport.on),
         raised: until(SAMPLE.guestImport.allowed),
         figure: LW.importFigure(guestImport.on, guestImport.allowed, tail),
+        firstToEnd: null,
         safe: LW.fileKept,
         ways: ['removeGuest'],
         plan: { enterprise: LW.enterprisePeople },
@@ -254,6 +295,7 @@ export function refusalOf(limit: Limit, raised = false): Refusal {
         line: null,
         raised: until(SAMPLE.seats.allowed),
         figure: LW.seatsFigure(seats.used, seats.allowed, tail),
+        firstToEnd: null,
         safe: LW.inviteKept,
         ways: ['withdraw', 'removeMember'],
         plan: { enterprise: LW.enterpriseSeats },
@@ -266,6 +308,7 @@ export function refusalOf(limit: Limit, raised = false): Refusal {
         line: null,
         raised: null,
         figure: null,
+        firstToEnd: null,
         safe: LW.acceptKept,
         ways: [],
         plan: { enterprise: null },
@@ -278,6 +321,7 @@ export function refusalOf(limit: Limit, raised = false): Refusal {
         line: LW.guestFull(SAMPLE.ceilingGuest.on),
         raised: null,
         figure: LW.ceilingFigure(SAMPLE.ceilingGuest.on, CEILING),
+        firstToEnd: null,
         safe: LW.formKept,
         ways: ['removeGuest'],
         plan: null,
@@ -290,6 +334,7 @@ export function refusalOf(limit: Limit, raised = false): Refusal {
         line: LW.importOver(SAMPLE.ceilingImport.inFile, CEILING - SAMPLE.ceilingImport.on),
         raised: null,
         figure: LW.ceilingImportFigure(SAMPLE.ceilingImport.on, CEILING),
+        firstToEnd: null,
         safe: LW.fileKept,
         ways: ['removeGuest'],
         plan: null,
@@ -336,8 +381,10 @@ export interface LimitState {
   limit: Limit;
   role: Role;
   ask: Ask;
-  /** Soirely support's override is in force for this limit (sc-169213). */
-  raised?: boolean;
+  /** Soirely support's override for this limit (sc-169213); none when absent. */
+  override?: Override;
+  /** The live events' first to end, when the state names another than the sample's. */
+  firstToEnd?: FirstToEnd;
 }
 
 const STATES = {
@@ -361,10 +408,18 @@ const STATES = {
   acceptSent: { limit: 'seatAccept', role: 'other', ask: { now: 'sent', owners: 'several' } },
   ceilingGuest: { limit: 'ceilingGuest', role: 'manage', ask: { now: 'ready' } },
   ceilingImport: { limit: 'ceilingImport', role: 'other', ask: { now: 'ready' } },
-  liveRaised: { limit: 'liveEvents', role: 'manage', ask: { now: 'ready' }, raised: true },
-  guestRaised: { limit: 'guestAdded', role: 'other', ask: { now: 'ready' }, raised: true },
-  importRaised: { limit: 'guestImport', role: 'manage', ask: { now: 'ready' }, raised: true },
-  inviteRaised: { limit: 'seatInvite', role: 'other', ask: { now: 'ready' }, raised: true },
+  liveRaised: { limit: 'liveEvents', role: 'manage', ask: { now: 'ready' }, override: 'raised' },
+  liveRaisedOutlasts: {
+    limit: 'liveEvents',
+    role: 'manage',
+    ask: { now: 'ready' },
+    override: 'raised',
+    firstToEnd: RAISED.outlasted,
+  },
+  liveRaiseEnded: { limit: 'liveEvents', role: 'other', ask: { now: 'ready' }, override: 'ended' },
+  guestRaised: { limit: 'guestAdded', role: 'other', ask: { now: 'ready' }, override: 'raised' },
+  importRaised: { limit: 'guestImport', role: 'manage', ask: { now: 'ready' }, override: 'raised' },
+  inviteRaised: { limit: 'seatInvite', role: 'other', ask: { now: 'ready' }, override: 'raised' },
 } as const satisfies Record<string, LimitState>;
 
 export type LimitStateName = keyof typeof STATES;
@@ -426,6 +481,14 @@ export const LIMIT_PAGES: readonly {
     name: 'Raised by Soirely support, until a date (sc-169213)',
     states: [
       at('liveRaised', 'Live events raised to 4, billing.manage: Change plan'),
+      at(
+        'liveRaisedOutlasts',
+        'Live events raised to 4, the first to end outlasts the raise: no go-live line',
+      ),
+      at(
+        'liveRaiseEnded',
+        'The raise has ended with 4 live on the plan’s 2, anyone else: no go-live line',
+      ),
       at('guestRaised', 'People per event raised to 150, a guest added, anyone else'),
       at('importRaised', 'People per event raised to 150, an import, billing.manage'),
       at('inviteRaised', 'Team seats raised to 5, an invitation sent, anyone else'),

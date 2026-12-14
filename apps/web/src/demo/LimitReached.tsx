@@ -6,12 +6,13 @@ import { Dialog, type Tell, TitleRow } from '../components/SettingsParts.tsx';
 import { EventsShell } from './EventParts.tsx';
 import {
   type Ask,
+  type FirstToEnd,
   type Limit,
   LW,
+  type Override,
   type Owners,
   type Refusal,
   type Role,
-  SAMPLE,
   type Way,
   endOf,
   limitState,
@@ -49,17 +50,19 @@ function LimitPage({
   limit,
   role,
   ask,
-  raised = false,
+  override,
+  firstToEnd,
   tell,
 }: {
   limit: Limit;
   role: Role;
   ask: Ask;
-  raised?: boolean;
+  override?: Override;
+  firstToEnd?: FirstToEnd;
   tell: Tell;
 }) {
   const [open, setOpen] = useState(true);
-  const refusal = refusalOf(limit, raised);
+  const refusal = refusalOf(limit, override, firstToEnd);
 
   return (
     <div className="desk-page">
@@ -130,7 +133,7 @@ export function LimitRefusal({
           <ul className="lr-ways">
             {refusal.ways.map((way) => (
               <li key={way}>
-                <WayPast way={way} tell={tell} />
+                <WayPast way={way} firstToEnd={refusal.firstToEnd} tell={tell} />
               </li>
             ))}
           </ul>
@@ -168,14 +171,23 @@ export function LimitRefusal({
   );
 }
 
-function WayPast({ way, tell }: { way: Way; tell: Tell }) {
+function WayPast({
+  way,
+  firstToEnd,
+  tell,
+}: {
+  way: Way;
+  firstToEnd: FirstToEnd | null;
+  tell: Tell;
+}) {
   switch (way) {
     case 'goLive': {
-      const { date, time } = endOf(SAMPLE.firstToEnd.endsAt, SAMPLE.firstToEnd.timeZone);
+      if (firstToEnd == null) return null;
+      const { date, time } = endOf(firstToEnd.endsAt, firstToEnd.timeZone);
       return (
         <p className="lr-inset">
           <Glyph name="clock" size={16} weight={2.2} />
-          {LW.goLive(SAMPLE.firstToEnd.name, date, time)}
+          {LW.goLive(firstToEnd.name, date, time)}
         </p>
       );
     }

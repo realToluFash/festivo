@@ -49,6 +49,25 @@ describe('the refusal at a limit, on the web (sc-3930)', () => {
     expect(within(dialog).getByRole('button', { name: 'Change plan' })).toBeDefined();
   });
 
+  it('leaves out the go-live line when the first to end outlasts the raise (sc-169213)', async () => {
+    await refused('liveRaisedOutlasts');
+    const dialog = screen.getByRole('dialog', {
+      name: 'Soirely support raised your limit to 4 live events at once',
+    });
+
+    expect(within(dialog).queryByText(/Another event can go live/u)).toBeNull();
+    expect(within(dialog).getByRole('button', { name: 'Change plan' })).toBeDefined();
+  });
+
+  it('leaves out the go-live line once the raise has ended over the plan (sc-169213)', async () => {
+    await refused('liveRaiseEnded');
+    const dialog = screen.getByRole('dialog', { name: 'Your plan allows 2 live events at once' });
+
+    expect(within(dialog).getByText('4 of 2 live events · Free plan')).toBeDefined();
+    expect(within(dialog).queryByText(/Another event can go live/u)).toBeNull();
+    expect(within(dialog).getByRole('button', { name: 'Ask an owner' })).toBeDefined();
+  });
+
   it('asks an owner: sending, then the sent line in the status region', async () => {
     await refused('liveOther');
     vi.useFakeTimers();
