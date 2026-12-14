@@ -1811,3 +1811,35 @@ class DemoNotMerged(unittest.TestCase):
     def test_rework_is_offered_whatever_its_demo_line_says(self):
         stories = [self.drawn("**Demo:** PR #40", state="Failed QA")]
         self.assertEqual(self.offered(stories, [pr(40, state="open")]), [1])
+
+
+class MergedBySq(unittest.TestCase):
+    def merges(self, state="Passed Code Review", labels=("dev2",), branch="feature/sc-1/x",
+               tasks=(), others=()):
+        built = dict(story(state=state, labels=labels), tasks=list(tasks))
+        mine = dict(pr(), branch=branch)
+        return work.merged_by_sq(built, mine, [mine, *others])
+
+    def test_a_storys_only_pull_request_with_nothing_left_is_sqs_to_merge(self):
+        self.assertTrue(self.merges())
+        self.assertTrue(self.merges(tasks=[{"id": 1, "done": True}]))
+        self.assertTrue(self.merges(others=[dict(pr(number=8), branch="ux/sc-1-demo")]))
+
+    def test_a_story_built_in_steps_or_split_is_left_to_its_developer(self):
+        self.assertFalse(self.merges(tasks=[{"id": 1, "done": True}, {"id": 2, "done": False}]))
+        self.assertFalse(self.merges(others=[pr(number=8)]))
+        self.assertTrue(self.merges(others=[pr(number=8, state="merged")]))
+
+    def test_only_a_story_in_passed_code_review_moves_by_sqs_merge(self):
+        self.assertFalse(self.merges(state="In Review"))
+
+    def test_a_merge_that_leaves_its_story_where_it_is_is_sqs(self):
+        self.assertTrue(self.merges(state="In Progress", branch="ux/sc-1-demo"))
+        self.assertTrue(self.merges(state="In QA", branch="ops/sc-1-checks"))
+        self.assertTrue(self.merges(state="Ready For QA"))
+
+    def test_a_translation_ticket_and_a_demo_only_design_stay_with_their_role(self):
+        self.assertFalse(self.merges(state="In Progress", labels=("translation",),
+                                     branch="fix/sc-1/wording"))
+        self.assertFalse(self.merges(state="Needs Design", labels=("demo only",),
+                                     branch="ux/sc-1-demo"))

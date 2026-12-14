@@ -362,6 +362,12 @@ branch that conflicts with `main` is refused: merge `origin/main` into the branc
 never rebase, and merge again once its checks are green. A clean merge carries the pass; a
 conflict resolution does not, so that story goes back to `In Review` for the lead.
 
+**sq merges a plain pass itself**: a story's only open pull request, in Passed Code Review,
+with no task left to tick. You get the `merge` item only when sq could not merge it (a
+conflict, a red check, a thread opened since the pass, GitHub not answering), or when the
+story is built in steps or split over pull requests, where the task and the hand-over are
+your call.
+
 **Once it has merged, it is ready for QA, and handing it over is yours.** `sq dev merge`
 does it: it moves the story to `Ready For QA` and tells `[qa]` the merge commit, so QA
 tests what landed (`--text` adds anything QA should know). For a pull request that merged
