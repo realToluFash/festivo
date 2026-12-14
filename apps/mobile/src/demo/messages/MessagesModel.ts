@@ -1565,13 +1565,13 @@ function answeredEarlier(m: Messages, index: number): Messages {
   }));
 }
 
-/** An earlier message's Cancel, once answered, goes back first in the box, then a blank line, then what the box held (Decided, 14 Dec, on lead's #172096). A box already on its way is no box: it stays as it is, and the words go back in a new follow-up after it, as on the web. */
+/** An earlier message's Cancel, once answered, goes back first in the box, then a blank line, then what the box held (Decided, 14 Dec, on lead's #172096). A box no longer being written is no box: the words go back in a new follow-up, and the box goes into the stream if it is on its way, sent or failed, or to its own Scheduled or ended row if it is neither (#172889). */
 function backFromEarlier(m: Messages): Messages {
   const back = m.thread?.earlier.find((one) => one.step === 'write' && one.cancelled);
   if (m.thread == null || m.draft == null || back == null) return m;
   if (answering(m.draft)) return m;
   const earlier = m.thread.earlier.filter((one) => one !== back);
-  if (m.draft.step === 'write' || m.draft.step === 'check') {
+  if (writing(m.draft)) {
     const held = m.draft.body.trim() === '' ? '' : `\n\n${m.draft.body}`;
 
     return {
@@ -1580,17 +1580,36 @@ function backFromEarlier(m: Messages): Messages {
       draft: { ...answered(m.draft), step: 'write', body: `${back.body}${held}`, cancelled: true },
     };
   }
+  const followUp: Draft = {
+    ...blankDraft(),
+    to: back.to,
+    channels: back.channels,
+    body: back.body,
+    cancelled: true,
+  };
+  if (isScheduled(m.draft) || ended(m.draft)) {
+    const made = m.made + 1;
+    const own: Kept = {
+      id: `new-${made}`,
+      base: null,
+      earlier: [],
+      draft: m.draft,
+      marks: marksOf(m),
+    };
+
+    return {
+      ...anotherDraft(m),
+      made,
+      thread: { ...m.thread, earlier },
+      draft: followUp,
+      kept: [own, ...m.kept],
+    };
+  }
 
   return {
     ...anotherDraft(m),
     thread: { ...m.thread, earlier: [...earlier, m.draft] },
-    draft: {
-      ...blankDraft(),
-      to: back.to,
-      channels: back.channels,
-      body: back.body,
-      cancelled: true,
-    },
+    draft: followUp,
   };
 }
 

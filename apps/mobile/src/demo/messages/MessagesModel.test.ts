@@ -472,6 +472,41 @@ describe('the ten seconds', () => {
     expect(back.draft).toMatchObject({ step: 'write', body: FOLLOW_UP, cancelled: true });
   });
 
+  it('merge an earlier Cancel into a box at Preview, as into one being written (#172889)', () => {
+    const retried = run(startOf('cancelThenSendFailed', false), { type: 'retryEarlier', index: 1 });
+    const counting = run(retried, { type: 'answeredEarlier', index: 1 });
+    const previewing = run(counting, { type: 'cancelEarlier', index: 1 }, { type: 'preview' });
+    expect(previewing.draft?.step).toBe('preview');
+    const back = ticks(previewing, 2);
+
+    expect(back.thread?.earlier).toHaveLength(1);
+    expect(back.draft).toMatchObject({
+      step: 'write',
+      body: `${FOLLOW_UP}\n\n${GATES}`,
+      cancelled: true,
+    });
+  });
+
+  it('keep a box scheduled from its check in its own Scheduled row when an earlier Cancel comes back (#172889)', () => {
+    const retried = run(startOf('cancelThenSendFailed', false), { type: 'retryEarlier', index: 1 });
+    const counting = run(retried, { type: 'answeredEarlier', index: 1 });
+    const scheduled = run(
+      counting,
+      { type: 'cancelEarlier', index: 1 },
+      { type: 'send' },
+      { type: 'schedule', at: NOT_SCHEDULED_AT },
+    );
+    expect(scheduled.draft).toMatchObject({ step: 'scheduled', body: GATES });
+    const back = ticks(scheduled, 2);
+
+    expect(back.thread?.earlier).toHaveLength(1);
+    expect(back.thread?.earlier.some((one) => one.body === GATES)).toBe(false);
+    expect(back.draft).toMatchObject({ step: 'write', body: FOLLOW_UP, cancelled: true });
+    const gates = ownThreads(back).find((one) => one.draft.body === GATES);
+    expect(gates?.draft).toMatchObject({ step: 'scheduled', at: NOT_SCHEDULED_AT });
+    expect(sectionsOf(back).scheduled).toContainEqual({ kind: 'draft', id: gates?.id });
+  });
+
   it('bring the line back when a Try again fails too, for its own reason (#172702)', () => {
     const send = startOf('cancelThenSendFailedAgain', false);
     const once = run(run(send, { type: 'retryEarlier', index: 1 }), {
