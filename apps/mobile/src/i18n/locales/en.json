@@ -6123,6 +6123,7 @@
     "listAndMore_one": "{{names}} and {{count, number}} more",
     "listAndMore_other": "{{names}} and {{count, number}} more",
     "listCount": "{{taken, number}} of {{seats, number}}",
+    "listLine": "{{count}} · {{section}}",
     "listSeated": "Seated",
     "listNobodyYet": "Nobody yet",
     "rowOf_one": "Row of {{count, number}} seat",
