@@ -555,6 +555,8 @@
     "audit.field.assistant": "Assistant",
     "audit.field.administratorsNeedTwoFactor": "Admins need two-factor",
     "audit.field.name": "Name",
+    "audit.field.servedAt": "Served at",
+    "audit.field.chooseBy": "Choose by",
     "audit.field.type": "Type",
     "audit.field.startsAt": "Starts at",
     "audit.field.endsAt": "Ends at",

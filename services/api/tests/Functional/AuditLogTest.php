@@ -556,6 +556,48 @@ final class AuditLogTest extends ApiTestCase
     }
 
     #[Test]
+    public function aCourseEditSaysItsServedAtTimeAndChooseByDateInTheReadersLanguage(): void
+    {
+        [$owner, $organisation] = $this->enterprise('folake@ire.events', 'Ìrè Events');
+        $eventId = Uuid::v7();
+        $this->entry($organisation, 'menu.course_changed', $owner, '-8 hours', $eventId, 'Gala', 'By hand', ['name' => ['By hand', 'By hand'], 'servedAt' => ['19:30', '19:30'], 'answer' => ['choose', 'choose'], 'skippable' => [false, false], 'ownItems' => [[], []], 'default' => [null, null], 'chooseBy' => ['2027-03-15', '2027-03-14']]);
+        $this->entry($organisation, 'menu.course_changed', $owner, '-7 hours', $eventId, 'Gala', 'By a start', ['chooseBy' => ['2027-03-15', '2027-03-14']]);
+        $this->entry($organisation, 'menu.course_changed', $owner, '-6 hours', $eventId, 'Gala', 'Set', ['chooseBy' => [null, '2027-03-15']]);
+        $this->entry($organisation, 'menu.course_changed', $owner, '-5 hours', $eventId, 'Gala', 'Removed', ['chooseBy' => ['2027-03-15', null]]);
+        $this->entry($organisation, 'menu.course_changed', $owner, '-4 hours', $eventId, 'Gala', 'Served later', ['servedAt' => ['19:30', '20:30']]);
+        $this->entry($organisation, 'menu.course_changed', $owner, '-3 hours', $eventId, 'Gala', 'Served from none', ['servedAt' => [null, '19:30']]);
+        $this->entry($organisation, 'menu.course_changed', $owner, '-2 hours', $eventId, 'Gala', 'Served to none', ['servedAt' => ['19:30', null]]);
+        $this->entry($organisation, 'menu.course_changed', $owner, '-90 minutes', $eventId, 'Gala', 'Renamed', ['name' => ['Starter', 'Renamed'], 'servedAt' => ['19:30', '20:30'], 'chooseBy' => ['2027-03-15', '2027-03-14']]);
+        $this->entry($organisation, 'menu.course_changed', $owner, '-1 hour', $eventId, 'Gala', 'Unshown', ['answer' => ['choose', 'same'], 'skippable' => [false, true], 'ownItems' => [[], ['Cake']], 'default' => [null, ['Jollof', null, []]]]);
+
+        $this->signIn($owner);
+        $read = function () use ($organisation): array {
+            $entries = Type\vec(Type\shape(['action' => Type\string(), 'what' => Type\string(), 'changes' => Type\vec(Type\string())], true))->coerce($this->list($organisation, [])['entries']);
+
+            return Dict\pull(Vec\filter($entries, static fn (array $entry): bool => 'menu.course_changed' === $entry['action']), static fn (array $entry): array => $entry['changes'], static fn (array $entry): string => $entry['what']);
+        };
+        $changes = $read();
+
+        self::assertSame(['Choose by: Mar 15, 2027 → Mar 14, 2027'], $changes['Changed the course By hand']);
+        self::assertSame(['Choose by: Mar 15, 2027 → Mar 14, 2027'], $changes['Changed the course By a start'], 'the date a start moved (sc-165832)');
+        self::assertSame(['Choose by: None → Mar 15, 2027'], $changes['Changed the course Set']);
+        self::assertSame(['Choose by: Mar 15, 2027 → None'], $changes['Changed the course Removed']);
+        self::assertSame(['Served at: 19:30 → 20:30'], $changes['Changed the course Served later']);
+        self::assertSame(['Served at: None → 19:30'], $changes['Changed the course Served from none']);
+        self::assertSame(['Served at: 19:30 → None'], $changes['Changed the course Served to none']);
+        self::assertSame(['Name: Starter → Renamed', 'Served at: 19:30 → 20:30', 'Choose by: Mar 15, 2027 → Mar 14, 2027'], $changes['Changed the course Renamed']);
+        self::assertSame([], $changes['Changed the course Unshown'], 'how guests answer, skipping, own items and the default gain no line');
+
+        $rows = Vec\map(Vec\filter(Str\split(Str\trim($this->export($organisation, 'jsonl')), "\n"), static fn (string $line): bool => '' !== $line), static fn (string $line): array => Type\dict(Type\string(), Type\nullable(Type\string()))->coerce(Json\decode($line)));
+        $exported = Dict\pull(Vec\filter($rows, static fn (array $row): bool => 'menu.course_changed' === $row['action']), static fn (array $row): ?string => $row['changes'], static fn (array $row): string => (string) $row['what']);
+        self::assertSame('Name: Starter → Renamed; Served at: 19:30 → 20:30; Choose by: Mar 15, 2027 → Mar 14, 2027', $exported['Changed the course Renamed']);
+
+        $this->client->setServerParameter('HTTP_ACCEPT_LANGUAGE', 'fr');
+        $french = $read();
+        self::assertSame(["Date limite de choix\u{00A0}: 15 mars 2027 → 14 mars 2027"], $french['A modifié le service By a start du menu']);
+    }
+
+    #[Test]
     public function aBillingStatusChangeReadsInTheStatusesWordsInTheLogAndItsExport(): void
     {
         [$owner, $organisation] = $this->enterprise('folake@ire.events', 'Ìrè Events');

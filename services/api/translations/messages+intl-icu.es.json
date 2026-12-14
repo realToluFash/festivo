@@ -555,6 +555,8 @@
     "audit.field.assistant": "Asistente",
     "audit.field.administratorsNeedTwoFactor": "Verificación en dos pasos obligatoria para los administradores",
     "audit.field.name": "Nombre",
+    "audit.field.servedAt": "Hora de servir",
+    "audit.field.chooseBy": "Fecha límite para elegir",
     "audit.field.type": "Tipo",
     "audit.field.startsAt": "Inicio",
     "audit.field.endsAt": "Fin",
