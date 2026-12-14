@@ -23,6 +23,7 @@ import {
   phoneShown,
   placeName,
   placesTo,
+  removePlaceName,
   sameName,
   seatedOf,
   startTicks,
@@ -438,13 +439,12 @@ function CompanionFields({
                   className="desk-text gs-remove"
                   data-focus={`remove-${at}`}
                   aria-describedby={removeRefused ? householdError : undefined}
-                  aria-label={
-                    companion.name.trim() !== '' || host === ''
-                      ? GW.removeNamed(shown)
-                      : at === 0
-                        ? GW.removeCompanionOf(host)
-                        : GW.removeCompanionOfNth(host, at + 1)
-                  }
+                  aria-label={removePlaceName(
+                    host,
+                    values.companions.map((one) => one.name),
+                    at,
+                    shown,
+                  )}
                   onClick={() => {
                     const after = removeCompanion(values, at);
 

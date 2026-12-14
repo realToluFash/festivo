@@ -744,14 +744,34 @@ export interface Person {
   companion: Companion | null;
 }
 
-const PLACE_WORDS: Translate = (key: string, values?: Record<string, string | number>) =>
-  key === 'guestList.guestOfNth'
-    ? GW.guestOfNth(String(values?.host), Number(values?.nth))
-    : GW.guestOf(String(values?.host));
+const placeWords =
+  (first: (host: string) => string, nth: (host: string, nth: number) => string): Translate =>
+  (key: string, values?: Record<string, string | number>) =>
+    key === 'guestList.guestOfNth'
+      ? nth(String(values?.host), Number(values?.nth))
+      : first(String(values?.host));
+
+const PLACE_WORDS = placeWords(GW.guestOf, GW.guestOfNth);
+const REMOVE_WORDS = placeWords(GW.removeCompanionOf, GW.removeCompanionOfNth);
 
 /** The product's rule for a place (sc-172313): its name, or "Guest of {holder}" numbered from the second blank place. */
 export function placeName(host: string, names: readonly (string | null)[], at: number): string {
   return companionShown(PLACE_WORDS, host, names, at);
+}
+
+/** Remove's accessible name, numbered by the same count as `placeName`; `label` stands in when nothing names the place. */
+export function removePlaceName(
+  host: string,
+  names: readonly (string | null)[],
+  at: number,
+  label: string,
+): string {
+  const name = names[at]?.trim() ?? '';
+
+  if (name !== '') return GW.removeNamed(name);
+  if (host.trim() === '') return GW.removeNamed(label);
+
+  return companionShown(REMOVE_WORDS, host, names, at);
 }
 
 export function companionName(host: Guest, companion: Companion): string {

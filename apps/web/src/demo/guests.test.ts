@@ -30,6 +30,7 @@ import {
   placeName,
   placesTo,
   recordReply,
+  removePlaceName,
   startTicks,
   replyByOf,
   sampleGuests,
@@ -56,6 +57,20 @@ describe('an unnamed place, by the product’s rule (sc-172313)', () => {
     expect(names(['Bo', 'Cy', ''])).toEqual(['Bo', 'Cy', 'Guest of Ada']);
     expect(names(['', ' '])).toEqual(['Guest of Ada', 'Guest of Ada · 2']);
     expect(names(['Bo', null])).toEqual(['Bo', 'Guest of Ada']);
+  });
+
+  it('names Remove by the same count, a named place by its name', () => {
+    const removes = (list: readonly (string | null)[], host = 'Ada') =>
+      list.map((_, at) => removePlaceName(host, list, at, `place ${at + 1}`));
+
+    expect(removes([null, 'Bo', null])).toEqual([
+      'Remove Ada’s guest',
+      'Remove Bo',
+      'Remove Ada’s guest · 2',
+    ]);
+    expect(removes(['Bo', 'Cy', ''])).toEqual(['Remove Bo', 'Remove Cy', 'Remove Ada’s guest']);
+    expect(removes(['', ' '])).toEqual(['Remove Ada’s guest', 'Remove Ada’s guest · 2']);
+    expect(removes(['Bo', ''], '')).toEqual(['Remove Bo', 'Remove place 2']);
   });
 });
 

@@ -107,16 +107,36 @@ describe('Guests, Edit in the Chief case (sc-5223)', () => {
           name: `Companion’s full name, ${nth} of 3`,
         }) as HTMLInputElement;
 
+      const removes = () =>
+        screen
+          .getAllByRole('button', { name: /^Remove / })
+          .map((button) => button.getAttribute('aria-label'));
+
       expect(field(3).placeholder).toBe('Guest of Chief Okonkwo-Williams');
+      expect(removes()).toEqual([
+        'Remove Mrs Adaeze Okonkwo-Williams',
+        'Remove Kamsi Okonkwo-Williams',
+        'Remove Chief Okonkwo-Williams’s guest',
+      ]);
 
       fireEvent.change(field(1), { target: { value: '' } });
 
       expect(field(1).placeholder).toBe('Guest of Chief Okonkwo-Williams');
       expect(field(3).placeholder).toBe('Guest of Chief Okonkwo-Williams · 2');
+      expect(removes()).toEqual([
+        'Remove Chief Okonkwo-Williams’s guest',
+        'Remove Kamsi Okonkwo-Williams',
+        'Remove Chief Okonkwo-Williams’s guest · 2',
+      ]);
 
       fireEvent.change(field(1), { target: { value: 'Mrs Adaeze Okonkwo-Williams' } });
 
       expect(field(3).placeholder).toBe('Guest of Chief Okonkwo-Williams');
+      expect(removes()).toEqual([
+        'Remove Mrs Adaeze Okonkwo-Williams',
+        'Remove Kamsi Okonkwo-Williams',
+        'Remove Chief Okonkwo-Williams’s guest',
+      ]);
     },
   );
 
