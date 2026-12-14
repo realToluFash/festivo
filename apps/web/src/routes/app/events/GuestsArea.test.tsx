@@ -5373,7 +5373,7 @@ describe('Mark many guests as invited from the selection bar (sc-46880)', () => 
     return screen.findByRole('dialog', { name });
   }
 
-  it('puts Mark as invited first in the bar, then Send reminder, before Add to group', async () => {
+  it('puts Mark as invited first in the bar, then Send invitations and Send reminder, before Add to group', async () => {
     await selecting();
     fireEvent.click(box('Select Bisi Adewale'));
 
@@ -5383,6 +5383,7 @@ describe('Mark many guests as invited from the selection bar (sc-46880)', () => 
         .map((one) => one.textContent),
     ).toEqual([
       'Mark as invited',
+      'Send invitations',
       'Send reminder',
       'Add to group',
       'Remove from the list',
@@ -7189,6 +7190,138 @@ describe('Send invitations and Send invitation (sc-3971)', () => {
     );
 
     expect(within(column()).queryByRole('button', { name: /^Send invitation/u })).toBeNull();
+  });
+});
+
+describe('Send invitations from the bar (sc-166734)', () => {
+  const TOBI = guest('g_3', 'Tobi Ade', { email: 'tobi@example.com' });
+  const BISI = guest('g_4', 'Bisi Adewale');
+  const TOMI = guest('g_6', 'Tomi Ade', { invitation: INVITED });
+  const WALK_IN = guest('g_7', 'Dayo Walker', { reply: 'coming', walkIn: true });
+  const EVERYONE = [NGOZI, TOBI, BISI, TOMI, WALK_IN];
+  const NO_MESSAGES = OWNER_PERMISSIONS.filter((one) => one !== 'messages.manage');
+
+  async function selecting(
+    permissions: string[] = OWNER_PERMISSIONS,
+    event: Record<string, unknown> = {},
+  ) {
+    signedIn();
+    await onGuests(
+      {
+        'GET /api/events/ev_1': () => json({ event: { ...EVENT, ...event, permissions } }),
+        'GET /api/events/ev_1/guests': () => json(listOf(EVERYONE)),
+      },
+      permissions,
+    );
+    await screen.findByText('Tobi Ade');
+  }
+
+  function pick(...names: string[]): void {
+    for (const name of names)
+      fireEvent.click(screen.getByRole('checkbox', { name: `Select ${name}` }));
+  }
+
+  function bar(): HTMLElement {
+    return screen.getByRole('region', { name: 'Selected guests' });
+  }
+
+  function invite(): HTMLElement | null {
+    return within(bar()).queryByRole('button', { name: 'Send invitations' });
+  }
+
+  it('sits after Mark as invited on a Live event, and opens the invitation to exactly the selected guests but the walk-in', async () => {
+    await selecting();
+    pick('Ngozi Eze', 'Tobi Ade', 'Tomi Ade', 'Dayo Walker');
+
+    expect(
+      within(bar())
+        .getAllByRole('button')
+        .map((one) => one.textContent)
+        .slice(0, 3),
+    ).toEqual(['Mark as invited', 'Send invitations', 'Send reminder']);
+    fireEvent.click(invite() as HTMLElement);
+
+    await waitFor(() =>
+      expect(shownRouter?.state.location.pathname).toBe('/app/events/ev_1/messages'),
+    );
+    expect(shownRouter?.state.location.state).toEqual({
+      invite: 'chosen',
+      ids: ['g_1', 'g_3', 'g_6'],
+    });
+  });
+
+  it('does nothing over 2,000 selected but show the narrowing line', async () => {
+    const many = Array.from({ length: 2001 }, (_, i) =>
+      guest(`g_m${i}`, `Guest ${i}`, { email: `g${i}@example.com` }),
+    );
+    signedIn();
+    await onGuests({ 'GET /api/events/ev_1/guests': () => json(listOf(many)) });
+    fireEvent.change(await screen.findByRole('searchbox', { name: 'Find a guest' }), {
+      target: { value: 'Guest' },
+    });
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Select all 2,001 shown' }));
+
+    expect(
+      within(bar()).getByText(
+        'You can act on up to 2,000 guests at once. Narrow the list with a tab, a search or a filter, then select again.',
+      ),
+    ).toBeTruthy();
+    fireEvent.click(invite() as HTMLElement);
+
+    expect(shownRouter?.state.location.pathname).toBe('/app/events/ev_1/guests');
+  });
+
+  it('is not in the bar with only walk-ins selected, and comes back once another guest is ticked', async () => {
+    await selecting();
+    pick('Dayo Walker');
+    expect(invite()).toBeNull();
+
+    pick('Bisi Adewale');
+    expect(invite()).not.toBeNull();
+  });
+
+  it('is not in the bar with guests.manage alone', async () => {
+    await selecting(NO_MESSAGES);
+    pick('Tobi Ade');
+
+    expect(invite()).toBeNull();
+    expect(within(bar()).getByRole('button', { name: 'Add to group' })).toBeTruthy();
+  });
+
+  it.each([
+    ['a Draft', { status: 'draft', phase: 'draft', madeLiveAt: null }],
+    [
+      'a Paused event',
+      { status: 'paused', phase: 'paused', pausedAt: '2026-11-01T10:00:00+00:00' },
+    ],
+    [
+      'a Finished event',
+      {
+        status: 'ended',
+        phase: 'finished',
+        startsAt: '2026-01-10T16:00:00+01:00',
+        endsAt: '2026-01-11T02:00:00+01:00',
+        concludedAt: '2026-01-11T02:00:00+01:00',
+      },
+    ],
+  ])('is not in the bar on %s', async (_, event) => {
+    await selecting(OWNER_PERMISSIONS, event);
+    pick('Tobi Ade');
+
+    expect(invite()).toBeNull();
+  });
+
+  it('leaves the list’s own Send invitations on Not yet invited with a selection showing', async () => {
+    await selecting();
+    pick('Tobi Ade');
+    const own = screen
+      .getAllByRole('button', { name: 'Send invitations' })
+      .find((one) => !bar().contains(one));
+    fireEvent.click(own as HTMLElement);
+
+    await waitFor(() =>
+      expect(shownRouter?.state.location.state).toEqual({ invite: 'notInvited' }),
+    );
   });
 });
 
