@@ -81,7 +81,7 @@ describe('a one-day event happening now (sc-93858)', () => {
 });
 
 describe('Dîner before it starts, the Coming up of sc-169714', () => {
-  it('holds a Next up Automatic row, a lone Automatic row and the start', () => {
+  it('holds the start as Next up, then a lone Automatic row as picks close with it', () => {
     const now = CLOCKS.rest;
     const dates = timelineOf(DINER, now);
     const shows = comingUpShows(DINER, eventPhase(DINER, now), dates, now, false, 'en-GB');
@@ -90,9 +90,8 @@ describe('Dîner before it starts, the Coming up of sc-169714', () => {
       shows.kind === 'rows' &&
         shows.rows.map(({ milestone, nextUp: next }) => [milestone.title, milestone.owner, next]),
     ).toEqual([
-      ['Picks close', 'automatic', true],
-      ['Replies close', 'automatic', false],
-      ['Dîner en direct starts', 'event', false],
+      ['Dîner en direct starts', 'event', true],
+      ['Picks close', 'automatic', false],
     ]);
   });
 });

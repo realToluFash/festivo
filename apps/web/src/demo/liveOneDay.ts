@@ -53,20 +53,19 @@ export function runOfShowOf(eventId: string): Milestone[] {
   ];
 }
 
-/** sc-169714: Dîner's picks and replies close that morning, both automatic, so before it starts Coming up holds a lone Automatic row under the Next up one. */
+/** sc-169714: Dîner has no Reply by, so its picks close as it starts (`PicksClose::of`), an automatic row read after the start, which holds Next up. */
 export function dinerClosesOf(eventId: string): Milestone[] {
   if (eventId !== DINER_ID) return [];
-  const closes = { note: null, owner: 'automatic' } as const;
 
   return [
     {
-      ...closes,
-      at: '2026-11-03T11:00:00Z',
+      at: '2026-11-03T19:00:00Z',
       title: 'Picks close',
+      note: null,
+      owner: 'automatic',
       area: 'menu',
       action: { label: 'Open the menu', link: `/demo/events/${DINER_ID}/menu` },
     },
-    { ...closes, at: '2026-11-03T12:00:00Z', title: 'Replies close', area: 'guests', action: null },
   ];
 }
 

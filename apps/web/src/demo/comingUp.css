@@ -1,10 +1,16 @@
-/* sc-169714: the card's own width, never the window's, decides a row's shape, so the assistant panel narrowing Overview stacks every row of the card at once, in every language. */
+/* sc-169714: above phone width the card's own width, not the window's, decides a row's shape, so the assistant panel narrowing Overview stacks every row of the card at once, in every language. On a phone every row stays stacked, as in the app. */
 .coming-up {
   container: coming-up / inline-size;
 }
 
 .coming-up .timeline-row {
   grid-template-columns: minmax(0, 1fr) fit-content(50%);
+}
+
+@media (width <= 40rem) {
+  .coming-up .timeline-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* Below 16rem the date and its tags no longer fit side by side: the row stacks as it does on a phone, tags left under the title. */
