@@ -297,6 +297,23 @@ final class BeforeYouComeTest extends ApiTestCase
     }
 
     #[Test]
+    public function aTextHeldForCreditsIsTooLateAtAStartMovedEarlierAfterItWasQueued(): void
+    {
+        $this->publish();
+        $this->as('PUT', $this->switchPath() . '/texts', ['on' => true]);
+        $ada = $this->add('Ada Obi', 'ada@example.test', '+447700900001', GuestReply::Coming);
+        $this->setCredits(0);
+        $this->sendAt(self::DUE);
+
+        $this->patch(['startsAt' => '2026-12-18T12:00', 'endsAt' => '2026-12-18T22:00']);
+        $this->sendAt('2026-12-18T12:00:00Z');
+
+        self::assertSame([], $this->texted());
+        self::assertSame(['sms', 'too_late', 'waited_for_credits'], $this->deliveriesOf($ada)[1] ?? null);
+        self::assertSame([['email', 'sent', null], ['sms', 'not_sent', 'credits']], $this->shownTo($ada));
+    }
+
+    #[Test]
     public function creditsBackAtTheStartMinuteStillDropTheText(): void
     {
         $this->publish();
