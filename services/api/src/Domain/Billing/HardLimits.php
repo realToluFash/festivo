@@ -103,14 +103,14 @@ final readonly class HardLimits implements HardLimitsInterface
 
     public function peopleRoom(Event $event): array
     {
-        [$plan, $allowance] = $this->allowance($event->getOrganisation(), CatalogueLimit::GuestsPerEvent);
-
         $organisation = $event->getOrganisation();
+        [$plan, $allowance] = $this->allowance($organisation, CatalogueLimit::GuestsPerEvent);
 
         return [
             'plan' => $plan->value,
             'allowed' => $allowance->amount,
             'people' => $this->guestRepository->countPeople($event),
+            'raised' => $this->raisedMember($organisation, CatalogueLimit::GuestsPerEvent, $allowance),
             'organisationId' => $organisation->getId()->toRfc4122(),
             'onContract' => $this->onContract($organisation),
         ];
@@ -235,12 +235,7 @@ final readonly class HardLimits implements HardLimitsInterface
     /** @param array<string, mixed> $extra */
     private function reached(Organisation $organisation, CatalogueLimit $limit, Plan $plan, int $used, Allowance $allowance, string $key, array $extra = []): ApiException
     {
-        $raise = $this->raiseOf($organisation, $limit, $allowance);
-        $raised = null === $raise ? null : [
-            'planAllowed' => $raise['planAllowed'],
-            'endsAt' => $raise['override']->getEndsAt()->format(DateTimeInterface::ATOM),
-            'until' => $this->until($raise['override']->getEndsAt()),
-        ];
+        $raised = $this->raisedMember($organisation, $limit, $allowance);
         $parameters = ['plan' => Str\capitalize($plan->value), 'limit' => $allowance->amount ?? 0, 'count' => $extra['adding'] ?? $used];
 
         return new ApiException(
@@ -250,6 +245,23 @@ final readonly class HardLimits implements HardLimitsInterface
                 : $this->translator->trans(self::raisedKey($key), [...$parameters, 'planLimit' => $raised['planAllowed'], 'until' => $raised['until']]),
             members: [...$this->members($organisation, $limit, $plan, $used, $allowance), 'raised' => $raised, ...$extra],
         );
+    }
+
+    /** @return ?array{planAllowed: int, endsAt: string, until: string} */
+    private function raisedMember(Organisation $organisation, CatalogueLimit $limit, Allowance $allowance): ?array
+    {
+        $raise = $this->raiseOf($organisation, $limit, $allowance);
+        if (null === $raise) {
+            return null;
+        }
+
+        $endsAt = $raise['override']->getEndsAt();
+
+        return [
+            'planAllowed' => $raise['planAllowed'],
+            'endsAt' => $endsAt->format(DateTimeInterface::ATOM),
+            'until' => $this->until($endsAt),
+        ];
     }
 
     private static function raisedKey(string $key): string

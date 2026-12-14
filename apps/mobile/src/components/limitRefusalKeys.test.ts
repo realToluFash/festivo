@@ -51,3 +51,25 @@ describe('the seats refusal opens only in the frame whose Accept met it (sc-1001
     },
   );
 });
+
+describe('From contacts under a support raise (sc-169213)', () => {
+  const contacts = source('GuestsFromContacts.tsx');
+
+  it('puts the raised title, deadline and projected figure in the amber panel', () => {
+    expect(contacts).toMatch(
+      /peopleLimitWords\(\{ \.\.\.room, allowed: plan\.allowed, count: plan\.after \}, t\)/u,
+    );
+    expect(contacts).toMatch(
+      /<Amber title=\{limit\.title\} testID="guests\.review\.limit">\s*\{limit\.raised != null && <AmberLine ink text=\{limit\.raised\} \/>\}[\s\S]*?\{limit\.figure\}/u,
+    );
+  });
+
+  it('keeps Not added above its outcome, the raised details and the figure', () => {
+    expect(contacts).toMatch(
+      /title=\{t\('fromContacts\.notAddedTitle'\)\}[\s\S]*?<Refused[\s\S]*?limit=\{limit\}/u,
+    );
+    expect(contacts.slice(contacts.indexOf('function Refused('))).toMatch(
+      /\{line\}[\s\S]*?<ContactsRaisedDetails title=\{limit\.title\} line=\{limit\.raised\} \/>[\s\S]*?\{limit\.figure\}/u,
+    );
+  });
+});

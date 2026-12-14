@@ -163,6 +163,11 @@ final class RaisedLimitRefusalTest extends ApiTestCase
         self::assertSame(403, $this->statusCode());
         self::assertSame('Not added. Soirely support raised your limit to 150 people per event, until Friday 18 Dec at 23:59 GMT. After that, your Free plan allows 100.', $this->last()['detail'] ?? null);
 
+        $raised = $this->last()['raised'] ?? null;
+        $room = $this->as('GET', '/api/events/' . $event . '/guests/room');
+        self::assertSame(200, $this->statusCode());
+        self::assertSame([150, 150, $raised], [$room['allowed'] ?? null, $room['people'] ?? null, $room['raised'] ?? null]);
+
         $role = Type\instance_of(Role::class)->coerce(self::em()->getRepository(Role::class)->findOneBy(['organisation' => $this->organisation, 'seededAs' => SeededRole::Member]));
         foreach (['ada@example.com', 'ben@example.com', 'cleo@example.com', 'dayo@example.com'] as $email) {
             $this->as('POST', '/api/orgs/' . $this->organisation->getId()->toRfc4122() . '/members/invite', ['email' => $email, 'roleId' => $role->getId()->toRfc4122()]);

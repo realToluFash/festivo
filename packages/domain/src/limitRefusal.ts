@@ -192,6 +192,32 @@ export function planNameOf(key: string | undefined): string {
   return plan.charAt(0).toUpperCase() + plan.slice(1);
 }
 
+function raisedLimitLine(raise: Problem['raised'], plan: string, t: Translate): string | null {
+  return raise == null
+    ? null
+    : t('limitReached.raised', { until: raise.until, plan, planAllowed: raise.planAllowed });
+}
+
+export function peopleLimitWords(
+  limit: Pick<Problem, 'plan' | 'raised'> & { allowed: number; count: number },
+  t: Translate,
+): { title: string; raised: string | null; figure: string } {
+  const { allowed, count, raised } = limit;
+  const plan = planNameOf(limit.plan);
+
+  return {
+    title: t(raised == null ? 'limitReached.title.people' : 'limitReached.title.peopleRaised', {
+      count: allowed,
+    }),
+    raised: raisedLimitLine(raised, plan, t),
+    figure: t(raised == null ? 'limitReached.figure.people' : 'limitReached.figure.peopleRaised', {
+      count,
+      allowed,
+      plan,
+    }),
+  };
+}
+
 /** A plan limit tells somebody holding billing.manage that the plan cannot be changed in the app; the ceiling is no plan's limit and says nothing of it. */
 export function sayPlanFixedElsewhere(
   refusal: Pick<LimitRefusal, 'planLimit'>,
@@ -264,13 +290,22 @@ export function limitRefusalOf(
   const used = problem.used ?? 0;
   const allowed = problem.allowed ?? 0;
   const raise = problem.raised ?? null;
+  const planWay = planWayFrom(problem);
+  if (at === 'guestAdded') {
+    return {
+      ...base,
+      ...peopleLimitWords({ allowed, count: used, plan: problem.plan ?? '', raised: raise }, t),
+      line: t('limitReached.guestFull', { count: used }),
+      ways: ['removeGuest'],
+      planLimit: true,
+      planWay,
+    };
+  }
+
   const met = {
     ...base,
-    planWay: planWayFrom(problem),
-    raised:
-      raise == null
-        ? null
-        : t('limitReached.raised', { until: raise.until, plan, planAllowed: raise.planAllowed }),
+    planWay,
+    raised: raisedLimitLine(raise, plan, t),
   };
   /** The title and figure keys, raised by Soirely support or the plan's own. */
   const by = (key: string) => (raise == null ? key : `${key}Raised`);
@@ -329,32 +364,21 @@ export function limitRefusalOf(
     };
   }
 
-  if (at === 'copy') {
-    const adding = problem.adding ?? 0;
-
-    return {
-      ...met,
-      title: t(by('limitReached.title.people'), { count: allowed }),
-      line: t(raise == null ? 'limitReached.copy.overPlan' : 'limitReached.copy.overRaised', {
-        count: adding,
-        limit: allowed,
-      }),
-      figure: t(raise == null ? 'limitReached.copy.figurePlan' : 'limitReached.copy.figureRaised', {
-        count: adding,
-        plan,
-      }),
-      ways: [],
-      untick: t('limitReached.copy.untick'),
-      planLimit: true,
-    };
-  }
+  const adding = problem.adding ?? 0;
 
   return {
     ...met,
     title: t(by('limitReached.title.people'), { count: allowed }),
-    line: t('limitReached.guestFull', { count: used }),
-    figure: t(by('limitReached.figure.people'), { count: used, allowed, plan }),
-    ways: ['removeGuest'],
+    line: t(raise == null ? 'limitReached.copy.overPlan' : 'limitReached.copy.overRaised', {
+      count: adding,
+      limit: allowed,
+    }),
+    figure: t(raise == null ? 'limitReached.copy.figurePlan' : 'limitReached.copy.figureRaised', {
+      count: adding,
+      plan,
+    }),
+    ways: [],
+    untick: t('limitReached.copy.untick'),
     planLimit: true,
   };
 }
