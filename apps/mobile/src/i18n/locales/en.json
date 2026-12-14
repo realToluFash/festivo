@@ -5558,6 +5558,7 @@
       "tooLate": "Not sent: too late",
       "optedOut": "Opted out",
       "skipped": "Skipped",
+      "noEmailAddress": "No email address",
       "cantBeTold": "Can’t be told",
       "pageOnly": "On their page only",
       "reached": "Reached"

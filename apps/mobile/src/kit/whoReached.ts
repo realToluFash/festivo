@@ -70,6 +70,7 @@ const MARK: Record<WhoGroup, MarkKey> = {
   tooLate: 'notsent',
   optedOut: 'optout',
   skipped: 'notsent',
+  noEmail: 'none',
   cant: 'none',
   pageOnly: 'none',
   told: 'delivered',
