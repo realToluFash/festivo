@@ -642,6 +642,7 @@ export function MessagesScreen({
         return;
       }
       if (matchesNobody(draft)) {
+        dispatch({ type: 'send' });
         toHeadRef.current?.();
         readOut(W.nobodyMatches);
         moveScreenReaderFocus(refs.current.to ?? null);
