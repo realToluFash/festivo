@@ -4,18 +4,21 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Messaging;
 
+use App\Domain\Messaging\GuestMessages\WhatsAppConsents;
 use App\Domain\Messaging\Model\Recipient;
 use App\Domain\Messaging\Model\RenderedNotification;
 use App\Domain\Messaging\NotificationWorker;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
 use App\Domain\User\Verification\RecordingTextMessageSender;
+use App\Domain\User\Verification\RecordingWhatsAppSender;
 use App\Entity\Guest;
 use App\Entity\Organisation;
 use App\Entity\User;
 use App\Enum\GuestReply;
 use App\Enum\GuestReplySource;
 use App\Enum\NotificationAudienceKind;
+use App\Enum\WhatsAppConsentHow;
 use App\Tests\ApiTestCase;
 use App\Tests\Double\Messaging\RecordingEmailSender;
 use App\Tests\Traits\OnboardsAccounts;
@@ -83,6 +86,26 @@ final class ChangeNoticesTest extends ApiTestCase
         self::assertStringNotContainsString('umbrella', $text);
         self::assertSame([], $this->untold()['items'], 'told, the banner is gone');
         self::assertSame('change', $this->guestMessageKind($ada));
+    }
+
+    #[Test]
+    public function aGuestWhoAgreedToWhatsAppIsTextedAndSentNoWhatsApp(): void
+    {
+        $ada = $this->invited('Ada', 'ada@example.test', '+447700900123');
+        $guest = self::em()->find(Guest::class, $ada) ?? self::fail('no guest');
+        self::service(WhatsAppConsents::class)->byHost($guest, self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no owner'), WhatsAppConsentHow::InPerson);
+        self::em()->clear();
+        $this->edit(['startsAt' => '2026-12-12T17:30']);
+
+        $check = $this->check();
+        self::assertSame(1, $check['toldByTexts'] ?? null);
+        self::assertSame(0, $check['toldByWhatsApp'] ?? null);
+
+        $this->tell(null);
+        $this->work();
+
+        self::assertStringContainsString('The start time is now 17:30 (was 16:00).', $this->textTo('+447700900123'));
+        self::assertSame([], self::service(RecordingWhatsAppSender::class)->templates, 'WhatsApp waits for its own template (sc-171830)');
     }
 
     #[Test]
