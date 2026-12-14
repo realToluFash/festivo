@@ -222,7 +222,6 @@ import {
   NO_HISTORY,
   dropped,
   madeBack,
-  panelStep,
   placeStep,
   prepared,
   recorded,
@@ -1724,7 +1723,7 @@ function Plan({
           return;
         }
         if (tries >= STEP_TRIES) {
-          unsaved.current = { items, tool, onSaved, ofUndo, step, token };
+          unsaved.current = { items, tool, onSaved, ofUndo, step, token, room };
           if (!undoing.current) barTakesFocus.current = false;
           if (onSaveWords()) {
             handOver(() =>
@@ -1749,6 +1748,7 @@ function Plan({
     ofUndo = undoing.current,
     given: RoomStep | null | undefined = undefined,
     token = stepToken(),
+    room = false,
   ) => {
     if (items.length === 0) return queue.current;
     const onScreen = newest.current == null ? null : withPlacements(newest.current, queued.current);
@@ -1766,7 +1766,7 @@ function Plan({
 
     queue.current = queue.current.then(() => {
       runningStep.current = mine;
-      return sendStep(items, tool, onSaved, ofUndo, step, token);
+      return sendStep(items, tool, onSaved, ofUndo, step, token, room);
     });
     return queue.current;
   };
@@ -1781,7 +1781,7 @@ function Plan({
         focusLost() ? document.querySelector<HTMLElement>('.st-save [data-said="save"]') : null,
       );
     if (step.ofUndo) barTakesFocus.current = true;
-    arrange(step.items, step.tool, step.onSaved, step.ofUndo, step.step, step.token);
+    arrange(step.items, step.tool, step.onSaved, step.ofUndo, step.step, step.token, step.room);
   };
   const saveLine = (print: ReactNode) => (
     <SaveLine state={save} onTryAgain={tryAgain} readOnly={readOnly}>
@@ -3247,8 +3247,6 @@ function Plan({
     ask: setAsking,
     showOutside: setOutside,
     arrange,
-    panelStep: (kind, id, to) => panelStep(newest.current, kind, id, to, nameById),
-    record,
     startPlacing,
   };
   const { addRow, addSeat } = useAddRowAndSeat(ctx);
@@ -4467,6 +4465,7 @@ type UnsavedStep = {
   ofUndo: boolean;
   step: RoomStep | null;
   token: string;
+  room: boolean;
 };
 
 let tokens = 0;

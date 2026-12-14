@@ -42,7 +42,6 @@ import {
   outlineOf,
 } from './roomFeatures.ts';
 import { f, rotations } from './seatingDraw.ts';
-import { type RoomStep } from './floorHistory.ts';
 import { type Placement } from './seatingItems.ts';
 import { Added, Line, type PlanApi } from './SeatingParts.tsx';
 import { centimetreUnit, lengthWords, tableSizeField, tableSideWords } from './seatingUnits.ts';
@@ -894,49 +893,58 @@ export function FeaturePanel({
       return;
     }
     setErrors({});
+    const named = draft.name.trim() === '' ? null : draft.name.trim();
     let refusedFields: DraftErrors = {};
-    let step: RoomStep | null = null;
-    const refused = await ctx.send(
-      () => {
-        const now = ctx.newest(feature);
 
-        step = ctx.panelStep('feature', feature.id, {
+    if (named !== feature.name || draft.shape !== feature.shape) {
+      const refused = await ctx.send(
+        () =>
+          api.changeRoomFeature(
+            ctx.event.id,
+            feature.id,
+            { name: named, shape: draft.shape },
+            ctx.newest(feature).version,
+          ),
+        'name',
+        (error: ApiError) => {
+          if (error.status !== 422) return null;
+          refusedFields = error.fieldErrors() as DraftErrors;
+          return '';
+        },
+      );
+
+      if (refused != null) {
+        setErrors(refusedFields);
+        return;
+      }
+    }
+    if (
+      widthCm === feature.widthCm &&
+      lengthCm === feature.lengthCm &&
+      draft.rotation === feature.rotation
+    ) {
+      setSaid(t('seating.featureSaved'));
+      return;
+    }
+    const now = ctx.newest(feature);
+
+    /** The size and turn are a step, saved and kept on this device as a drag is (sc-5029). */
+    void ctx.arrange(
+      [
+        {
+          kind: 'feature',
+          id: feature.id,
+          version: now.version,
+          xCm: now.xCm,
+          yCm: now.yCm,
           widthCm,
           lengthCm,
           rotation: draft.rotation,
-        });
-
-        return api
-          .changeRoomFeature(
-            ctx.event.id,
-            feature.id,
-            {
-              name: draft.name.trim() === '' ? null : draft.name.trim(),
-              shape: draft.shape,
-              widthCm,
-              lengthCm,
-              rotation: draft.rotation,
-            },
-            now.version,
-          )
-          .then((answer) => {
-            ctx.record(step);
-            return answer;
-          });
-      },
-      'name',
-      (error: ApiError) => {
-        if (error.status !== 422) return null;
-        refusedFields = error.fieldErrors() as DraftErrors;
-        return '';
-      },
+        },
+      ],
+      false,
+      () => setSaid(t('seating.featureSaved')),
     );
-
-    if (refused != null) {
-      setErrors(refusedFields);
-      return;
-    }
-    setSaid(t('seating.featureSaved'));
   }
 
   return (
