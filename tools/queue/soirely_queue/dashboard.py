@@ -98,7 +98,8 @@ def snapshot(db, platform, now, home, load=machine.load):
             "paused": runner.paused(db), "paused_everywhere": None, "machines": [],
             "peers": [], "roles": [],
             "elsewhere": [], "recent": [], "spend": spend(home, 7), "drawings": store.drawings(db),
-            "drawing": drawing_view(db), "logins": []}
+            "drawing": drawing_view(db), "logins": [],
+            "story_runs": runlog.story_runs(home, now)}
     try:
         config = load()
     except machine.ConfigError as error:
@@ -336,7 +337,36 @@ def settle(view, others):
                              if row["held"] or row["waiting"] or row["waiting"] is None]
     if "logins" in view:
         view["peer_logins"] = {name: other.get("logins") or [] for name, other in others.items()}
+    if "warnings" in view:
+        view["warnings"] = view["warnings"] + hot_stories(
+            [view.get("story_runs") or {}] + [other.get("story_runs") or {}
+                                               for other in others.values()])
     return view
+
+
+HOT_RUNS, HOT_DOLLARS = 75, 75
+
+
+def hot_stories(readings):
+    """A story every machine together ran 75 times, or spent $75 on, in a day: the roles are
+    going round in circles on it, and the owner or pm steps in to split, settle or park it."""
+    merged = {}
+    for reading in readings:
+        for story, row in reading.items():
+            into = merged.setdefault(story, {"runs": 0, "cost": 0.0, "roles": {}})
+            into["runs"] += row.get("runs") or 0
+            into["cost"] += row.get("cost") or 0
+            for role, runs in (row.get("roles") or {}).items():
+                into["roles"][role] = into["roles"].get(role, 0) + runs
+    said = []
+    for story, row in sorted(merged.items(), key=lambda found: -found[1]["runs"]):
+        if row["runs"] < HOT_RUNS and row["cost"] < HOT_DOLLARS:
+            continue
+        roles_ = sorted(row["roles"].items(), key=lambda found: -found[1])
+        said.append(f"sc-{story} took {row['runs']} runs (${row['cost']:.0f}) in the last 24 "
+                    f"hours: {', '.join(f'{role} {runs}' for role, runs in roles_)}. Split it, "
+                    "settle what keeps it going round, or park it")
+    return said
 
 
 def relay(answer):
