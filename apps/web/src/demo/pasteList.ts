@@ -220,6 +220,8 @@ export interface Issue {
 
 export interface PasteRow extends PastedRow {
   same: readonly Same[];
+  listed: readonly Listed[];
+  gone?: Issue;
   issues: readonly Issue[];
   phone: string | null;
 }
@@ -379,28 +381,6 @@ function emailIssue(email: string | null): Issue | null {
   };
 }
 
-/** sc-3781's Already on the list: the guest with the row's usable email, or else with the number it will be saved with. */
-function onListIssue(row: PastedRow, org: Org, guests: readonly OnGuest[]): Issue | null {
-  const email = shaped(row.email) ? row.email.toLowerCase() : null;
-  const mine = mobiles(row, org).filter((one): one is string => one != null);
-  const byEmail = guests.find((guest) => email != null && guest.email?.toLowerCase() === email);
-  const byMobile = guests.find(
-    (guest) => guest.mobile != null && mine.includes(guest.mobile.replace(/\D/gu, '')),
-  );
-  const guest = byEmail ?? byMobile;
-  if (guest == null) return null;
-
-  return {
-    part: 'onList',
-    kind: 'onList',
-    sentence: PW.onList(guest.name, byEmail == null ? 'mobile' : 'email'),
-    fixes: [
-      { key: 'skip', label: PW.skip, done: PW.skipped, outcome: 'skip' },
-      { key: 'update', label: PW.update, done: PW.updated, outcome: 'update' },
-    ],
-  };
-}
-
 function nameFixes(email: string | null, number: string | undefined): Fix[] {
   if (shaped(email))
     return [{ key: 'useEmail', label: PW.useEmail, done: PW.namedEmail(email), outcome: 'create' }];
@@ -422,6 +402,49 @@ function mobileAt(row: number, numbers: number, decisions: PasteDecisions): numb
   const chosen = /^use(\d+)$/u.exec(phone ?? '');
 
   return chosen == null ? null : Number(chosen[1]);
+}
+
+type Listed = { guest: OnGuest; same: 'email' } | { guest: OnGuest; same: 'mobile'; mine: number };
+
+/** sc-3781's Already on the list, as read: the guest with the row's usable email, then the guest with each number the row could be saved with. */
+function listedOf(row: PastedRow, org: Org, guests: readonly OnGuest[]): Listed[] {
+  if (guests.length === 0) return [];
+  const email = shaped(row.email) ? row.email.toLowerCase() : null;
+  const byEmail = guests.find((guest) => email != null && guest.email?.toLowerCase() === email);
+
+  return [
+    ...(byEmail == null ? [] : [{ guest: byEmail, same: 'email' as const }]),
+    ...mobiles(row, org).flatMap((number, mine) => {
+      const guest = guests.find(
+        (one) => number != null && one.mobile?.replace(/\D/gu, '') === number,
+      );
+      return guest == null ? [] : [{ guest, same: 'mobile' as const, mine }];
+    }),
+  ];
+}
+
+/** The guest the row meets once decided: its usable email, or else the number it will be saved with; none while that number is unchosen or left empty. */
+function firstListed(row: PasteRow, decisions: PasteDecisions): Listed | null {
+  const mine = mobileAt(row.row, row.numbers.length, decisions);
+
+  return row.listed.find((one) => one.same === 'email' || one.mine === mine) ?? null;
+}
+
+function onListIssue(row: PasteRow, decisions: PasteDecisions): Issue | null {
+  if (row.gone != null) return row.gone;
+  const listed = firstListed(row, decisions);
+
+  return listed == null
+    ? null
+    : {
+        part: 'onList',
+        kind: 'onList',
+        sentence: PW.onList(listed.guest.name, listed.same),
+        fixes: [
+          { key: 'skip', label: PW.skip, done: PW.skipped, outcome: 'skip' },
+          { key: 'update', label: PW.update, done: PW.updated, outcome: 'update' },
+        ],
+      };
 }
 
 type Same =
@@ -524,16 +547,18 @@ export function pasteRows(
         : null;
     const first = row.numbers[0];
     const same = twice.get(row.row) ?? [];
-    const unasked = { ...row, same, issues: [], phone: null };
+    const listed = listedOf(row, org, guests);
+    const unasked = { ...row, same, listed, issues: [], phone: null };
 
     return {
       ...row,
       same,
+      listed,
       issues: [
         name,
         phone,
         emailIssue(row.email),
-        onListIssue(row, org, guests),
+        onListIssue(unasked, {}),
         twiceIssue(row.row, firstSame(unasked, {})),
       ].filter((one): one is Issue => one != null),
       phone: phone == null && first != null ? savedAs(first, org) : null,
@@ -563,10 +588,12 @@ export function dropped(decisions: PasteDecisions, row: number): boolean {
 }
 
 export function issuesOf(row: PasteRow, decisions: PasteDecisions): Issue[] {
+  const onList = onListIssue(row, decisions);
   const twice = twiceIssue(row.row, firstSame(row, decisions));
 
   return [
-    ...row.issues.filter((issue) => issue.part !== 'twice'),
+    ...row.issues.filter((issue) => issue.part !== 'onList' && issue.part !== 'twice'),
+    ...(onList == null ? [] : [onList]),
     ...(twice == null ? [] : [twice]),
   ];
 }
@@ -733,7 +760,7 @@ const UPDATED: Fix = { key: 'updated', label: '', done: '', outcome: 'update' };
 
 /** What the row's Already on the list block decided: a skipped or updated row adds nobody. */
 function onListOutcome(row: PasteRow, decisions: PasteDecisions): 'skip' | 'update' | null {
-  const issue = row.issues.find((one) => one.kind === 'onList');
+  const issue = onListIssue(row, decisions);
   const fix = issue == null ? null : issueFix(row, issue, decisions);
 
   return fix?.outcome === 'skip' || fix?.outcome === 'update' ? fix.outcome : null;
@@ -832,18 +859,23 @@ export function refusePasteGone(
   const hit = rows.find(
     (row) => !dropped(decisions, row.row) && onListOutcome(row, decisions) === 'update',
   );
-  if (hit == null) return null;
+  const guest = hit == null ? null : firstListed(hit, decisions)?.guest;
+  if (hit == null || guest == null) return null;
   const gone: Issue = {
     part: 'onList',
     kind: 'gone',
-    sentence: PW.gone(hit.name ?? hit.email ?? hit.numbers[0] ?? ''),
+    sentence: PW.gone(guest.name),
     fixes: [{ key: 'addNew', label: PW.addNew, done: PW.addedNew, outcome: 'create' }],
   };
 
   return {
     rows: rows.map((row) =>
       row.row === hit.row
-        ? { ...row, issues: row.issues.map((one) => (one.kind === 'onList' ? gone : one)) }
+        ? {
+            ...row,
+            gone,
+            issues: row.issues.map((one) => (one.kind === 'onList' ? gone : one)),
+          }
         : row,
     ),
     decisions: undoPart(decisions, hit.row, 'onList'),

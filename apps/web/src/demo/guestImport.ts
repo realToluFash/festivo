@@ -1519,7 +1519,7 @@ function appliedOf(org: Org): Pasted {
 const TOO_MANY = 5_214;
 
 /** Both rows already on the list decided as Update their details. */
-const ON_LIST_UPDATES: PasteDecisions = { '1:onList': 'update', '2:onList': 'update' };
+export const ON_LIST_UPDATES: PasteDecisions = { '1:onList': 'update', '2:onList': 'update' };
 export const PASTE_KEPT_CREATED = 4;
 
 function pasteStart(state: ImportState, base: ImportStart): ImportStart | null {
