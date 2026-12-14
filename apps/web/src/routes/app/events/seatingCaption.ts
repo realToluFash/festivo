@@ -1,5 +1,3 @@
-import { useEffect, useState } from 'react';
-
 import { textWidth } from '../../../textWidth.ts';
 
 const CAPTION_INSET = 12;
@@ -14,24 +12,6 @@ export const captionWidth = (text: string) =>
 
 export const nameWidth = (text: string) =>
   textWidth(text, NAME_FONT, (shown) => Array.from(shown).length * 6.2);
-
-/** Draws once more as each font arrives, so text measured in the fallback is measured again. */
-export function useFontsArrived(fonts: readonly string[]): void {
-  const [, setArrived] = useState(0);
-
-  useEffect(() => {
-    let live = true;
-    const arrived = () => {
-      if (live) setArrived((n) => n + 1);
-    };
-    void document.fonts?.ready.then(arrived);
-    for (const font of fonts) void document.fonts?.load?.(font).then(arrived);
-
-    return () => {
-      live = false;
-    };
-  }, [fonts]);
-}
 
 export interface CaptionWords {
   line: (name: string | null) => string;
