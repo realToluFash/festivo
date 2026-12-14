@@ -1640,12 +1640,14 @@
         return f.key in draft ? draft[f.key] || null : (f.value ?? null);
       }
 
-      // The value a field takes effect as in the form: a cleared one falls back to defaults.
+      // The value a field takes effect as in the form: a cleared one falls back to defaults,
+      // and a cleared default to sq's floor.
       function formChosen(s, fields, key) {
         const f = fields.find((g) => g.key === key);
         const own = f && formValue(s, f);
         if (own) return own;
-        const base = s.where === 'defaults' ? f : s.data.defaults[key];
+        if (s.where === 'defaults') return f ? (f.floor ?? f.in_force) : null;
+        const base = s.data.defaults[key];
         return base ? base.in_force : null;
       }
 
@@ -1682,7 +1684,11 @@
         s.draft = {};
         for (const f of fields) {
           const input = document.querySelector(`#settings-form [data-field="${f.key}"]`);
-          if (input) s.draft[f.key] = input.value;
+          // The hidden budget clear is made by the form's runtime, and a number the browser
+          // cannot parse is left out, so each falls back to the file's own value.
+          if (!input || input.type === 'hidden') continue;
+          if (input.validity && input.validity.badInput) continue;
+          s.draft[f.key] = input.value;
         }
         if (!d.model_runtimes) return;
         const role = s.where !== 'defaults';
@@ -1695,9 +1701,11 @@
           model = formChosen(s, fields, 'model');
         }
         for (const key of ['effort', 'inboxEffort']) {
-          const held = s.draft[key] || null;
-          if (held && !(d.models[model] || []).includes(held))
-            s.draft[key] = role ? '' : (d.models[model] || [''])[0];
+          const held = formChosen(s, fields, key);
+          const takes = d.models[model] || [];
+          if (!held || takes.includes(held)) continue;
+          const inherited = (d.defaults[key] || {}).in_force;
+          s.draft[key] = role && takes.includes(inherited) ? '' : takes[0] || '';
         }
       }
 
@@ -1746,7 +1754,7 @@
             : role
               ? `From defaults${f.from === 'role' ? '' : ` (${f.in_force ?? 'unset'})`}`
               : f.from === 'built-in'
-                ? `sq's floor (${f.in_force})`
+                ? `sq's floor (${f.floor ?? f.in_force})`
                 : 'Unset';
         const attrs = `data-field="${f.key}" aria-label="${esc(f.label)}"${controlsOn ? '' : ' disabled'}`;
         const shown = formValue(s, f);
@@ -1974,7 +1982,10 @@
 
       document.addEventListener('change', (event) => {
         const key = event.target.dataset && event.target.dataset.field;
-        if (settingsOpen && settingsOpen.data && ['runtime', 'model'].includes(key)) drawSettings();
+        if (!settingsOpen || !settingsOpen.data || !['runtime', 'model'].includes(key)) return;
+        drawSettings();
+        const again = document.querySelector(`#settings-form [data-field="${key}"]`);
+        if (again) again.focus();
       });
 
       // The whole of one role's queue, read from the machine that counts it. `data` is as

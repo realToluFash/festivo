@@ -122,9 +122,11 @@ def read(path=None, known=None, home=None, logged_in=machine.account):
     def default(key):
         value = defaults.get(key)
         if value is not None:
-            return {"value": value, "in_force": value, "from": "defaults"}
+            return {"value": value, "in_force": value, "from": "defaults",
+                    "floor": machine.BUILT_IN.get(key)}
         floor = machine.BUILT_IN.get(key)
-        return {"value": None, "in_force": floor, "from": "built-in" if floor is not None else None}
+        return {"value": None, "in_force": floor, "floor": floor,
+                "from": "built-in" if floor is not None else None}
 
     return {
         "revision": revision(text), "undo": undoable(path, text) is not None,
