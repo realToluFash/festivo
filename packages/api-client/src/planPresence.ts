@@ -33,6 +33,8 @@ export interface PresenceState {
   leaving: string[];
   /** Lost only once a connection has failed, so a page still opening says nothing. */
   connection: 'opening' | 'open' | 'lost';
+  /** Whether a listing has answered since the page started: until one has, the page never knew who was here, so a return from a lost connection reads nobody (sc-168701). */
+  answered: boolean;
   spoken: string;
   /** When each person last said they were here, or arrived. */
   heard: Record<string, number>;
@@ -48,6 +50,7 @@ export const NOBODY_ELSE: PresenceState = {
   chosen: [],
   leaving: [],
   connection: 'opening',
+  answered: false,
   spoken: '',
   heard: {},
   quiet: [],
@@ -96,13 +99,22 @@ export function listed(
   for (const [userId, held] of Object.entries(state.returning))
     if (hereNow(tabs, userId) == null) returning[userId] = held;
   let { spoken } = state;
-  if (state.connection === 'lost') {
+  if (state.connection === 'lost' && state.answered) {
+    for (const [userId, held] of Object.entries(returning))
+      returning[userId] = { ...held, until: now + QUIET_MS };
     for (const tab of Object.values(state.tabs))
-      if (present(state.tabs, state.quiet, tab.userId) && hereNow(tabs, tab.userId) == null)
+      if (
+        tab.userId !== me &&
+        present(state.tabs, state.quiet, tab.userId) &&
+        hereNow(tabs, tab.userId) == null
+      )
         returning[tab.userId] = { until: now + QUIET_MS, name: tab.name };
     const came = [...new Set(all.map((tab) => tab.userId))].filter(
       (userId) =>
-        userId !== me && present(tabs, quiet, userId) && !present(state.tabs, state.quiet, userId),
+        userId !== me &&
+        state.returning[userId] == null &&
+        present(tabs, quiet, userId) &&
+        !present(state.tabs, state.quiet, userId),
     );
     if (say != null && came.length > 0)
       spoken = came.map((userId) => say('joinedPlan', hereNow(tabs, userId)!.name)).join(' ');
@@ -118,6 +130,7 @@ export function listed(
     returning,
     spoken,
     connection: 'open',
+    answered: true,
   };
 }
 
@@ -211,13 +224,19 @@ export function quieted(
   return { ...state, quiet: [...state.quiet, ...gone], returning, spoken };
 }
 
-/** A page held back past a beat, by sleep or a hidden tab, heard nobody while it was held: everyone not already quiet is given {@link QUIET_MS} afresh, as on a listing. */
+/** A page held back past a beat, by sleep or a hidden tab, heard nobody while it was held: everyone not already quiet, and everyone a listing after a lost connection left out, is given {@link QUIET_MS} afresh, as on a listing. */
 export function woke(state: PresenceState, now: number): PresenceState {
   const heard = { ...state.heard };
   for (const tab of Object.values(state.tabs))
     if (!state.quiet.includes(tab.userId)) heard[tab.userId] = now;
+  const returning = Object.fromEntries(
+    Object.entries(state.returning).map(([userId, held]) => [
+      userId,
+      { ...held, until: now + QUIET_MS },
+    ]),
+  );
 
-  return { ...state, heard };
+  return { ...state, heard, returning };
 }
 
 /** A closed tab nobody renewed in time: its person leaves, unless another of their tabs is still here. */
