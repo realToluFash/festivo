@@ -53,6 +53,8 @@ export const SP = {
   withProposal: 'Assistant · proposal',
   proposed: 'Proposed',
   proposedChair: (name: string) => `Proposed: ${name}`,
+  proposedHeld: 'Proposed: held for a companion',
+  proposedHeldMany: (n: number) => `Proposed: held for ${n} companions`,
   tableProposed: (k: number) => `, ${k} proposed`,
   undo: 'Undo',
   offline: 'Seating changes need a connection.',
@@ -473,8 +475,27 @@ export function lookedAt(plan: Plan, card: Card): string[] {
   ];
 }
 
+export const isUnnamed = (who: string): boolean => who.startsWith('Guest of ');
+
+/** A proposed chair in words: the guest's first name, or, for a companion with no name of their own, held for them (sc-3993, as Auto-seat's List says it). */
+export function proposedWord(who: string): string {
+  return isUnnamed(who) ? SP.proposedHeld : SP.proposedChair(firstName(who));
+}
+
+/** A table's proposed chairs in one line: the first names, then the unnamed companions counted. */
+export function proposedLine(proposed: readonly string[]): string | null {
+  const named = proposed.filter((who) => !isUnnamed(who)).map(firstName);
+  const unnamed = proposed.length - named.length;
+  if (named.length > 0)
+    return SP.proposedChair(
+      unnamed === 0 ? named.join(', ') : SP.plusUnnamed(named.join(', '), unnamed),
+    );
+  if (unnamed === 0) return null;
+  return unnamed === 1 ? SP.proposedHeld : SP.proposedHeldMany(unnamed);
+}
+
 export function proposedName(seat: number, who: string, table: string | null): string {
-  const said = `Seat ${seat}, ${SP.proposedChair(firstName(who))}`;
+  const said = `Seat ${seat}, ${proposedWord(who)}`;
   return table == null ? said : `${table}, ${said}`;
 }
 

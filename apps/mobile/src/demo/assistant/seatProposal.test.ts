@@ -27,7 +27,9 @@ import {
   planLine,
   proposalFor,
   proposedIn,
+  proposedLine,
   proposedName,
+  proposedWord,
   seatAsked,
   seatStart,
   seatStateOf,
@@ -106,8 +108,25 @@ describe('the card', () => {
   it('reads a proposed chair with the table where nothing else names it', () => {
     expect(proposedName(1, 'Inês Duarte', 'Table 10')).toBe('Table 10, Seat 1, Proposed: Inês');
     expect(proposedName(2, 'Guest of Amaka Eze', null)).toBe(
-      'Seat 2, Proposed: Guest of Amaka Eze',
+      'Seat 2, Proposed: held for a companion',
     );
+  });
+
+  it('says a proposed chair for an unnamed companion is held for them, as the List does', () => {
+    expect(proposedWord('Guest of Amaka Eze')).toBe('Proposed: held for a companion');
+    expect(proposedWord('Inês Duarte')).toBe('Proposed: Inês');
+  });
+
+  it('counts the unnamed companions after the names on a table’s proposed line', () => {
+    expect(proposedLine(['Inês Duarte', 'Rui Costa'])).toBe('Proposed: Inês, Rui');
+    expect(proposedLine(['Amaka Eze', 'Guest of Amaka Eze', 'Guest of Amaka Eze'])).toBe(
+      'Proposed: Amaka + 2',
+    );
+    expect(proposedLine(['Guest of Amaka Eze'])).toBe('Proposed: held for a companion');
+    expect(proposedLine(['Guest of Amaka Eze', 'Guest of Amaka Eze'])).toBe(
+      'Proposed: held for 2 companions',
+    );
+    expect(proposedLine([])).toBeNull();
   });
 
   it('seats one table and says so, with nobody told', () => {
