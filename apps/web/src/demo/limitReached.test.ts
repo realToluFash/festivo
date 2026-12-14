@@ -87,7 +87,7 @@ describe('the refusal while Soirely support has raised the limit (sc-169213)', (
 
     expect(live.title).toBe('Soirely support raised your limit to 4 live events at once');
     expect(live.raised).toBe(
-      'This lasts until Friday 18 Dec at 23:59 GMT. After that, your Free plan allows 2.',
+      'The raised limit lasts until Friday 18 Dec at 23:59 GMT. After that, your Free plan allows 2.',
     );
     expect(refusalOf('guestAdded', true).title).toBe(
       'Soirely support raised your limit to 150 people per event',
@@ -118,5 +118,6 @@ describe('the refusal while Soirely support has raised the limit (sc-169213)', (
   it('writes the end as the override’s start email does, its last minute in the reader’s zone', () => {
     expect(untilOf('2026-12-19T00:00:00Z', 'Europe/London')).toBe('Friday 18 Dec at 23:59 GMT');
     expect(untilOf('2026-06-30T23:00:00Z', 'Europe/London')).toBe('Tuesday 30 Jun at 23:59 BST');
+    expect(untilOf('2026-12-19T00:00:00Z', 'Africa/Lagos')).toBe('Saturday 19 Dec at 00:59 GMT+1');
   });
 });

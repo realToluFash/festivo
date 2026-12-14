@@ -40,7 +40,7 @@ describe('the refusal at a limit, on the web (sc-3930)', () => {
 
     expect(
       within(dialog).getByText(
-        'This lasts until Friday 18 Dec at 23:59 GMT. After that, your Free plan allows 2.',
+        'The raised limit lasts until Friday 18 Dec at 23:59 GMT. After that, your Free plan allows 2.',
       ),
     ).toBeDefined();
     expect(

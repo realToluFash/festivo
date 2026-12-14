@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   LIMITS,
@@ -83,12 +83,16 @@ describe('the refusal at a limit, in the app (sc-3930)', () => {
 });
 
 describe('the refusal while Soirely support has raised the limit (sc-169213)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it('names the value in force, Soirely support, the end and the plan’s own value', () => {
     const live = refusalOf('liveEvents', true);
 
     expect(live.title).toBe('Soirely support raised your limit to 4 live events at once');
     expect(live.raised).toBe(
-      'This lasts until Friday 18 Dec at 23:59 GMT. After that, your Free plan allows 2.',
+      'The raised limit lasts until Friday 18 Dec at 23:59 GMT. After that, your Free plan allows 2.',
     );
     expect(refusalOf('guestAdded', true).title).toBe(
       'Soirely support raised your limit to 150 people per event',
@@ -118,6 +122,29 @@ describe('the refusal while Soirely support has raised the limit (sc-169213)', (
 
   it('writes the end as the override’s start email does, its last minute in the reader’s zone', () => {
     expect(untilOf('2026-12-19T00:00:00Z', 'Europe/London')).toBe('Friday 18 Dec at 23:59 GMT');
-    expect(untilOf('2026-06-30T23:00:00Z', 'Europe/London')).toBe('Tuesday 30 Jun at 23:59 BST');
+    expect(untilOf('2026-06-30T23:00:00Z', 'Europe/London')).toBe('Tuesday 30 Jun at 23:59 GMT+1');
+    expect(untilOf('2026-12-19T00:00:00Z', 'Africa/Lagos')).toBe('Saturday 19 Dec at 00:59 GMT+1');
+  });
+
+  it("names Lagos and London's summer by their own offset when the engine's zone part reads GMT, as qa3's iPhone did", () => {
+    const Real = Intl.DateTimeFormat;
+    vi.stubGlobal('Intl', {
+      ...Intl,
+      DateTimeFormat: function (language: string, options: Intl.DateTimeFormatOptions) {
+        const real = new Real(language, options);
+        return {
+          format: (at: Date) => real.format(at),
+          formatToParts: (at: Date) =>
+            real
+              .formatToParts(at)
+              .map((part) => (part.type === 'timeZoneName' ? { ...part, value: 'GMT' } : part)),
+          resolvedOptions: () => real.resolvedOptions(),
+        };
+      },
+    });
+
+    expect(untilOf('2026-12-19T00:00:00Z', 'Africa/Lagos')).toBe('Saturday 19 Dec at 00:59 GMT+1');
+    expect(untilOf('2026-06-30T23:00:00Z', 'Europe/London')).toBe('Tuesday 30 Jun at 23:59 GMT+1');
+    expect(untilOf('2026-12-19T00:00:00Z', 'Europe/London')).toBe('Friday 18 Dec at 23:59 GMT');
   });
 });

@@ -1,5 +1,7 @@
 /** sc-3930: a plan's hard limit, or the ceiling, refused where the work is made, as LimitReached.dc.html draws it. */
 
+import { writtenTime, zoneName } from './clock.ts';
+
 export const LIMITS = [
   'liveEvents',
   'guestAdded',
@@ -80,17 +82,8 @@ export function untilOf(endsAt: string, timeZone: string): string {
     month: 'short',
     timeZone,
   }).format(last);
-  const parts = new Intl.DateTimeFormat('en-GB', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-    timeZone,
-    timeZoneName: 'short',
-  }).formatToParts(last);
-  const part = (type: Intl.DateTimeFormatPartTypes) =>
-    parts.find((one) => one.type === type)?.value ?? '';
 
-  return `${date} at ${part('hour')}:${part('minute')} ${part('timeZoneName')}`;
+  return `${date} at ${writtenTime(last, 'en-GB', timeZone)} ${zoneName(last, timeZone)}`;
 }
 
 /** The board's English, from The refusal and its dated sections. Lines no AC words are the drawing's, for [en]. */
@@ -132,7 +125,7 @@ export const LW = {
       `Soirely support raised your limit to ${figure(count)} team seats`,
     ),
   raisedUntil: (until: string, plan: string, planAllows: number) =>
-    `This lasts until ${until}. After that, your ${plan} plan allows ${figure(planAllows)}.`,
+    `The raised limit lasts until ${until}. After that, your ${plan} plan allows ${figure(planAllows)}.`,
   ofPlan: (plan: string) => `${plan} plan`,
   ofSupport: 'raised by Soirely support',
   acceptTitle: (organisation: string) => `Every team seat at ${organisation} is in use`,
