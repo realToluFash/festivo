@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Functional\Messaging;
 
 use App\Domain\Messaging\NotificationWorker;
+use App\Domain\Messaging\Webhook\MailWebhook;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\Mail\UserMailer;
 use App\Domain\User\UserRegistrar;
@@ -141,6 +142,36 @@ final class MessagesStopTest extends ApiTestCase
         self::assertSame(202, $this->statusCode(), Json\encode($again));
         $this->work();
         self::assertCount(1, self::service(RecordingTextMessageSender::class)->sent);
+    }
+
+    /** @return iterable<string, array{string, bool}> */
+    public static function recoverySends(): iterable
+    {
+        yield 'Resend to the {n} not reached' => ['resend', false];
+        yield 'Send to {name} again' => ['resend', true];
+        yield 'Send by SMS' => ['try-sms', true];
+    }
+
+    #[Test]
+    #[DataProvider('recoverySends')]
+    public function aRecoverySendWhileStoppedIsRefusedQueuesNothingAndHoldsNoCredits(string $send, bool $toOne): void
+    {
+        $emeka = $this->add('Emeka Nwosu', 'emeka@example.test');
+        $this->changeMobile($emeka, '+2348031234567');
+        $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Dinner starts at seven.'])['id']);
+        $this->work();
+        self::service(MailWebhook::class)->receive(['RecordType' => 'Bounce', 'Type' => 'HardBounce', 'Email' => 'emeka@example.test', 'Metadata' => ['delivery' => $this->deliveryIds($id)[0]]]);
+        $this->stop();
+        $before = $this->creditsFree();
+
+        $refused = 'try-sms' === $send
+            ? $this->as($this->owner, 'POST', $this->messages() . '/' . $id . '/try-sms/' . $emeka, ['rates' => null])
+            : $this->as($this->owner, 'POST', $this->messages() . '/' . $id . '/resend', ['channels' => ['sms'], ...$toOne ? ['guestId' => $emeka] : []]);
+
+        self::assertSame(409, $this->statusCode(), Json\encode($refused));
+        self::assertSame('https://soirely.com/errors/messages_stopped', $refused['type'] ?? null);
+        self::assertCount(1, $this->deliveryIds($id));
+        self::assertSame($before, $this->creditsFree());
     }
 
     #[Test]
@@ -339,6 +370,12 @@ final class MessagesStopTest extends ApiTestCase
     private function rowsOf(string $sql): int
     {
         return Type\int()->coerce(self::service(Connection::class)->fetchOne($sql));
+    }
+
+    /** @return list<string> */
+    private function deliveryIds(string $messageId): array
+    {
+        return Type\vec(Type\string())->coerce(self::service(Connection::class)->fetchFirstColumn('SELECT id FROM notification_deliveries WHERE source_id = :id', ['id' => $messageId]));
     }
 
     private function work(): void

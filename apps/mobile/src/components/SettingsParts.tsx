@@ -41,6 +41,7 @@ import {
 } from '../layout/textSize.ts';
 import { useWindowFrame } from '../layout/useLayout.ts';
 import { Glyph, type GlyphName } from './Glyph.tsx';
+import { Initials } from './Initials.tsx';
 import type { ShellSection } from './settingsShell.ts';
 import { TurningMark } from './SummaryRows.tsx';
 import { useTurningWords } from './ReadOut.tsx';
@@ -618,11 +619,11 @@ const AVATAR_TONES = [
 /** A person's initials in a soft disc, toned by their place in the list, or a glyph when there are none; always beside their name. */
 export function Avatar({
   initials,
+  name,
   side = 40,
   tone = 0,
   glyph,
-}: {
-  initials: string;
+}: ({ initials: string; name?: never } | { name: string; initials?: never }) & {
   side?: number;
   tone?: number;
   glyph?: GlyphName | undefined;
@@ -639,7 +640,9 @@ export function Avatar({
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
-      {glyph == null ? (
+      {glyph == null && name != null ? (
+        <Initials name={name} size={size} weight="bold" style={{ color: look.ink }} />
+      ) : glyph == null ? (
         <Text
           size={size}
           weight="bold"

@@ -1,8 +1,8 @@
 import type { GuestMessageChannel, GuestMessageCheck } from '@soirely/api-client';
 import { NotReached, type Who, answeredWithin } from '@soirely/domain';
-import { useEffect, useState } from 'react';
+import { type Ref, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { api } from '../../api.ts';
 import { currentLocale } from '../../i18n/index.ts';
@@ -26,18 +26,21 @@ function ChannelTick({
   onPress,
   off,
   testID,
+  ref,
 }: {
   channel: GuestMessageChannel;
   on: boolean;
   onPress: () => void;
   off: boolean;
   testID: string;
+  ref?: Ref<ViewInstance> | undefined;
 }) {
   const { t } = useTranslation();
   const word = t(`eventMessages.${CHIP_KEY[channel]}`);
 
   return (
     <Pressable
+      ref={ref}
       onPress={onPress}
       disabled={off}
       style={({ pressed }) => [
@@ -69,6 +72,7 @@ export function ChannelTicks({
   onChange,
   at,
   off = false,
+  tickRef,
 }: {
   channels: readonly GuestMessageChannel[];
   onChange: (next: GuestMessageChannel[]) => void;
@@ -76,6 +80,8 @@ export function ChannelTicks({
   at: 'channel' | 'check';
   /** Held as they are while Soirely answers Send (sc-134695). */
   off?: boolean;
+  /** Each chip, for a screen reader's focus to come back to when a tick redraws the check around it. */
+  tickRef?: ((channel: GuestMessageChannel) => Ref<ViewInstance>) | undefined;
 }) {
   return (
     <View style={styles.ticks}>
@@ -87,6 +93,7 @@ export function ChannelTicks({
           onPress={() => onChange(toggled(channels, channel))}
           off={off}
           testID={`messages.${at}.${channel}`}
+          ref={tickRef?.(channel)}
         />
       ))}
     </View>

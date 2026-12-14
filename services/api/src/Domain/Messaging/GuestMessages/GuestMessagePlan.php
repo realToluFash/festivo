@@ -58,6 +58,21 @@ final readonly class GuestMessagePlan
         return Iter\count($this->untold()) === Iter\count($this->deliveries);
     }
 
+    /** @return list<string> the guests a ticked channel tells: nobody when nothing is ticked */
+    public function told(): array
+    {
+        if ([] === $this->channels) {
+            return [];
+        }
+
+        $untold = Dict\flip(Vec\map($this->untold(), static fn (array $guest): string => $guest['guestId']));
+
+        return Vec\values(Vec\filter(
+            Vec\map($this->deliveries, static fn (PlannedDelivery $delivery): string => $delivery->recipientId->toRfc4122()),
+            static fn (string $id): bool => !isset($untold[$id]),
+        ));
+    }
+
     public function toldByEmail(): int
     {
         return $this->emailTicked() ? self::queued($this->deliveries) : 0;
@@ -157,6 +172,20 @@ final readonly class GuestMessagePlan
         }
 
         return $untold;
+    }
+
+    /**
+     * The resend check's Still can't be told: with nothing ticked, everyone it is for, by name with no reason.
+     *
+     * @return list<array{guestId: string, name: string, reasons: list<array{channel: string, reason: ?string}>, smsOff: bool}>
+     */
+    public function untoldOnResend(): array
+    {
+        if ([] !== $this->channels) {
+            return $this->untold();
+        }
+
+        return Vec\map($this->deliveries, static fn (PlannedDelivery $delivery): array => ['guestId' => $delivery->recipientId->toRfc4122(), 'name' => $delivery->name, 'reasons' => [], 'smsOff' => false]);
     }
 
     /** How many texts wait for quiet hours: each goes at 09:00 their time, so one figure says it. */
