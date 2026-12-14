@@ -636,7 +636,6 @@ function Filled({
   );
 }
 
-/** The invitation's email as the guest reads it: its lines, the three answers as three alike buttons, the foot, and Stop emails. */
 function PageCover({ event, date }: { event: { id: string; name: string }; date: string }) {
   return (
     <div className={`mg-page-cover today-cover is-${meshFor(event.id)}`}>
@@ -649,6 +648,7 @@ function PageCover({ event, date }: { event: { id: string; name: string }; date:
   );
 }
 
+/** The invitation's email as the guest reads it: its lines, the three answers as three alike buttons, the foot, and Stop emails. */
 function InvitationEmail({ text }: { text: string }) {
   const words = invitationWords(text);
 
