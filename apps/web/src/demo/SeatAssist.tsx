@@ -22,6 +22,7 @@ import {
   chipsOf,
   comingWithout,
   discardSeats,
+  endedByAuto,
   groupChip,
   liveRow,
   lookedAtSeats,
@@ -516,7 +517,9 @@ export function SeatAside({
               <button
                 type="button"
                 className="desk-text"
-                onClick={() => set((now) => proposedUi(now, PRIYA, PROPOSED_AT))}
+                onClick={() =>
+                  set((now) => endedByAuto(proposedUi(now, PRIYA, PROPOSED_AT), now.plan))
+                }
               >
                 Priya runs Auto-seat by group
               </button>

@@ -223,6 +223,13 @@ describe('accepting', () => {
     ]);
   });
 
+  it('the banner and the table words go with the last row that holds a guest', () => {
+    const ui = acceptSeats(emptiedEight(proposed()), null);
+
+    expect(assistPending(ui)).toBe(false);
+    expect(tableProposedWords(ui)).toBe(', seats proposed by Auto-seat');
+  });
+
   it('an accepted row counts its guests as the plan has them now', () => {
     const ui = acceptSeats(oneLeftFour(proposed()), ['t4']);
 

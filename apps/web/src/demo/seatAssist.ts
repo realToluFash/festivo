@@ -416,11 +416,11 @@ export function hasPending(plan: Plan, assist: SeatAssist | null | undefined): b
   return pendingRows(assist).some((row) => liveRow(plan, row).people > 0);
 }
 
-export function assistPending(ui: Pick<Ui, 'assist'>): boolean {
-  return pendingRows(ui.assist).length > 0;
+export function assistPending(ui: Pick<Ui, 'assist' | 'plan'>): boolean {
+  return hasPending(ui.plan, ui.assist);
 }
 
-export function tableProposedWords(ui: Pick<Ui, 'assist' | 'auto'>): string {
+export function tableProposedWords(ui: Pick<Ui, 'assist' | 'auto' | 'plan'>): string {
   return ui.auto.by == null && assistPending(ui) ? SA.tableProposed : SW.tableProposed;
 }
 
