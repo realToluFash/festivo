@@ -1,5 +1,6 @@
 {
   "es": [
+    "web:support.billing.refund.currency.EUR",
     "web:staffRates.hoursMinutes",
     "web:app.name",
     "web:orgGeneral.title",
