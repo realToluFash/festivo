@@ -60,6 +60,6 @@ describe('the composer’s footer wherever the composer is narrow (sc-159620)', 
 
     expect(
       [...container.querySelectorAll('.mg-goes-page > .mg-whole')].map((one) => one.textContent),
-    ).toEqual(['e-mail']);
+    ).toEqual(['e-mail,']);
   });
 });

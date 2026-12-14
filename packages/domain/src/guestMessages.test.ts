@@ -6,6 +6,7 @@ import {
   bounceKey,
   closedOf,
   conversationsOf,
+  creditsUseKey,
   dayLineWords,
   followUpBusy,
   formatReceiptMoment,
@@ -116,6 +117,27 @@ describe('a delivery’s words', () => {
     expect(smsFailed({ channel: 'whatsapp', state: 'bounced', reason: null })).toBe(false);
   });
 
+  it('names the credits line by what the send holds: texts, WhatsApp messages or both (sc-45251)', () => {
+    const holds = (
+      toldByTexts: number,
+      toldByWhatsApp: number,
+      textsHeld = 0,
+      whatsAppHeld = 0,
+    ) => ({ toldByTexts, toldByWhatsApp, textsHeld, whatsAppHeld });
+    const all = ['email', 'sms', 'whatsapp'] as const;
+
+    expect(creditsUseKey(holds(3, 0), all)).toBe('textsUse');
+    expect(creditsUseKey(holds(3, 2), all)).toBe('textsAndWhatsAppUse');
+    expect(creditsUseKey(holds(0, 2), all)).toBe('whatsAppUse');
+    expect(creditsUseKey(holds(3, 0, 0, 1), all)).toBe('textsAndWhatsAppUse');
+    expect(creditsUseKey(holds(3, 2), ['email', 'sms'])).toBe('textsUse');
+    expect(creditsUseKey(holds(3, 2), ['whatsapp'])).toBe('whatsAppUse');
+  });
+
+  it('says Has a US number for a WhatsApp line left out at marketing (sc-45251)', () => {
+    expect(notSentKey('us_number')).toBe('hasUsNumber');
+  });
+
   it('reads a WhatsApp message Soirely chose not to send as not sent, and any other unsent or bounced one as failed (sc-132216)', () => {
     const whatsApp = (state: 'not_sent' | 'bounced', reason: NotSentReason | null) => ({
       channel: 'whatsapp' as const,
@@ -124,6 +146,7 @@ describe('a delivery’s words', () => {
     });
 
     expect(whatsAppFailed(whatsApp('not_sent', 'no_whatsapp_consent'))).toBe(false);
+    expect(whatsAppFailed(whatsApp('not_sent', 'us_number'))).toBe(false);
     expect(whatsAppFailed(whatsApp('not_sent', 'opted_out'))).toBe(false);
     expect(whatsAppFailed(whatsApp('not_sent', 'no_address'))).toBe(false);
     expect(whatsAppFailed(whatsApp('not_sent', 'too_late'))).toBe(false);

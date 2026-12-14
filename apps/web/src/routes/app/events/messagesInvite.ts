@@ -1,6 +1,6 @@
 import { ApiError, type GuestMessageChannel, type GuestMessageCheck } from '@soirely/api-client';
 
-/** What an invitation goes by until sc-45251 words it for WhatsApp. */
+/** What an invitation is ticked to go by on open: WhatsApp is offered unticked (sc-45251). */
 export const INVITE_CHANNELS: readonly GuestMessageChannel[] = ['email', 'sms'];
 
 /** The refusal when no ticked channel reaches anybody the invitation would go to: from the check, or from Send. */

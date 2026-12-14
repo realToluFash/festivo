@@ -2093,6 +2093,10 @@ textarea.mg-field::placeholder {
   padding: var(--spaceMd) 14px;
 }
 
+.mg-wa-bubble p + p {
+  padding-top: 0;
+}
+
 .mg-wa-bubble span {
   display: flex;
   align-items: center;
