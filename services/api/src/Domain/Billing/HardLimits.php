@@ -247,9 +247,22 @@ final readonly class HardLimits implements HardLimitsInterface
             ErrorCode::PlanLimitReached,
             null === $raised
                 ? $this->translator->trans($key, $parameters)
-                : $this->translator->trans($key . '_raised', [...$parameters, 'planLimit' => $raised['planAllowed'], 'until' => $raised['until']]),
+                : $this->translator->trans(self::raisedKey($key), [...$parameters, 'planLimit' => $raised['planAllowed'], 'until' => $raised['until']]),
             members: [...$this->members($organisation, $limit, $plan, $used, $allowance), 'raised' => $raised, ...$extra],
         );
+    }
+
+    private static function raisedKey(string $key): string
+    {
+        return match ($key) {
+            'event.plan_limit' => 'event.plan_limit_raised',
+            'guest.plan_limit' => 'guest.plan_limit_raised',
+            'event.copy_plan_limit' => 'event.copy_plan_limit_raised',
+            'members.plan_limit_seats' => 'members.plan_limit_seats_raised',
+            'members.approve_plan_limit_seats' => 'members.approve_plan_limit_seats_raised',
+            'members.restore_plan_limit_seats' => 'members.restore_plan_limit_seats_raised',
+            default => throw new LogicException('Only a plan limit has a raised refusal.'),
+        };
     }
 
     /**
