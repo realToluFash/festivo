@@ -1073,7 +1073,6 @@ function PreviewPanel({
                 lead={
                   one.id === 'ifeoma' ? null : { name: 'Ifeoma Nduka', phone: null, floor: true }
                 }
-                callable={false}
               />
             </Card>
           </>

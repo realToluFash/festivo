@@ -365,8 +365,7 @@ export function Card({ title, children }: { title: string; children: ReactNode }
   );
 }
 
-/** `callable` false in the organiser's Preview as, where the person's lead is shown but not called (sc-95654). */
-export function YourLead({ lead, callable = true }: { lead: Lead | null; callable?: boolean }) {
+export function YourLead({ lead }: { lead: Lead | null }) {
   if (lead == null) {
     return (
       <Text size={17} style={styles.secondary}>
@@ -390,7 +389,7 @@ export function YourLead({ lead, callable = true }: { lead: Lead | null; callabl
           </View>
         )}
       </View>
-      {callable && lead.phone != null && (
+      {lead.phone != null && (
         <Pressable
           onPress={() => void Linking.openURL(`tel:${lead.phone}`)}
           accessibilityRole="link"
