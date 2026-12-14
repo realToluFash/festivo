@@ -58,11 +58,12 @@ export interface PastedRow {
 const HEADER = /^\[[^\]]*\d[^\]]*\]\s*[^:]*:\s/u;
 const MARKER = /^(?:\d+[.)]|[-–•*·])\s+/u;
 const NUMBER = /(?:\+|00)?\d(?:[\s\-.()]*\d){6,}/gu;
-const EMAIL = /\S+@\S+/u;
+const EMAIL = /[^\s,;:|/<>()[\]]+@[^\s,;:|/<>()[\]]+/u;
+const EMAIL_WRAPPED = /[(<[]?[^\s,;:|/<>()[\]]+@[^\s,;:|/<>()[\]]+[)>\]]?/u;
 const EMAIL_ENDS = /[,;:.!?)\]>]+$/u;
 const SHAPED = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
 const COMPANIONS = /\+\s?(\d+)\s*$/u;
-const ENDS = /^[\s\-–,:/|]+|[\s\-–,:/|]+$/gu;
+const ENDS = /^[\s\-–,;:/|]+|[\s\-–,;:/|]+$/gu;
 const READABLE = /[\p{L}\p{N}]/u;
 
 interface Line {
@@ -79,8 +80,8 @@ function readLine(raw: string): Line {
   const marked = MARKER.test(rest);
   rest = rest.replace(MARKER, '');
   const found = rest.match(EMAIL)?.[0] ?? null;
-  if (found != null) rest = rest.replace(found, ' ');
-  const email = found == null ? null : found.replace(/^[(<[]+/u, '').replace(EMAIL_ENDS, '');
+  if (found != null) rest = rest.replace(EMAIL_WRAPPED, ' ');
+  const email = found == null ? null : found.replace(EMAIL_ENDS, '');
   const numbers = (rest.match(NUMBER) ?? []).map((one) => one.trim());
   rest = rest.replace(NUMBER, ' ');
   rest = rest.replace(ENDS, '');

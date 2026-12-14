@@ -271,6 +271,18 @@ describe('a pasted line read email first (sc-171854, review of PR #6919)', () =>
 
     expect([row?.name, row?.numbers, row?.email]).toEqual(['Ada', [], '08031234567@mail.com']);
   });
+
+  it.each([
+    ['Ada ada@x.com,08031112222', 'Ada', ['08031112222'], 'ada@x.com'],
+    ['Ada 0803 111 2222,ada@x.com', 'Ada', ['0803 111 2222'], 'ada@x.com'],
+    ['Ada,08031112222,ada@x.com', 'Ada', ['08031112222'], 'ada@x.com'],
+    ['Ada;ada@x.com;08031112222', 'Ada', ['08031112222'], 'ada@x.com'],
+    ['Ada <ada@x.com>/08031112222', 'Ada', ['08031112222'], 'ada@x.com'],
+  ])('a separator ends the address in "%s"', (text, name, numbers, email) => {
+    const [row] = readLines(text);
+
+    expect([row?.name, row?.numbers, row?.email]).toEqual([name, numbers, email]);
+  });
 });
 
 describe('Twice in the list by mobile, on a row with two numbers (sc-171854, review of PR #6919)', () => {
