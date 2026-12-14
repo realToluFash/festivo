@@ -550,6 +550,7 @@
     "web:menuCosts.menu"
   ],
   "pt": [
+    "web:support.billing.refund.currency.EUR",
     "messagesCounts:invitation.email.from",
     "web:staffRates.hoursMinutes",
     "web:seating.shapeCocktailShort",
