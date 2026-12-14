@@ -355,6 +355,27 @@ const GUESTS: Record<GuestsState, Board> = {
   contactsDiscard: ['Cancel with people picked', 'Discard 23 picked people?'],
   allRemoved: ['every row removed', 'Nobody added, Pick from contacts'],
   over250: ['more than 250 picked', 'The first 250, and why'],
+  pasteListNothing: [
+    'Add guest, nothing to paste',
+    'sc-171839: Nothing to paste beside Paste a list, read out; nothing opens',
+  ],
+  pasted: [
+    'Pasted list',
+    'sc-171839: the worked example’s seven rows: the greeting, Tunde Ade with 2 places, row 6 to fix, Uncle Segun joined',
+  ],
+  pastedTwo: [
+    'Pasted list, a line with two numbers',
+    'sc-171839: Aunty Bisi’s two numbers, the first kept until another is chosen',
+  ],
+  pastedDiscard: ['Pasted list, Cancel', 'Discard 7 pasted rows?'],
+  pasted250: [
+    'Pasted list, more than 250 lines',
+    'sc-171839: the first 250, ending at Guest 250, and where to paste from next',
+  ],
+  pastedRemoved: [
+    'Pasted list, every row removed',
+    'Nobody was added; no Add button, Cancel goes back to Add guest',
+  ],
   reviewLongName: ['a name past 200 characters', 'Shorten the name to 200 characters or fewer'],
   overview: ['Overview, the counts', 'Six counts, each opening its guests'],
   overviewLoading: ['Overview, counts loading', 'The words stay, the numbers grey'],
