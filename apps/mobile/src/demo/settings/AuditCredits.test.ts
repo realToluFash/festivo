@@ -11,6 +11,7 @@ import {
 } from './AuditCredits.ts';
 import {
   auditStart,
+  CREDIT_RANGE,
   detailRows,
   entryLine,
   entryOf,
@@ -66,6 +67,18 @@ describe('A credits entry in the Audit log (sc-169428)', () => {
     );
     for (const action of ['grant_asked', 'grant_declined', 'grant_withdrawn'] as const)
       expect(balanceWords(record(action))).toBe('Balance 96, unchanged');
+  });
+
+  it('chooses the words by the action, so a grant clamped at 0 still reads as moved', () => {
+    expect(balanceWords({ ...record('granted', 100), balance: [0, 0] })).toBe('Balance 0 → 0');
+    expect(balanceWords({ ...record('grant_asked', 100), balance: [0, 0] })).toBe(
+      'Balance 0, unchanged',
+    );
+  });
+
+  it('opens each credits entry over the credits days', () => {
+    for (const state of ['detail_credits_granted', 'detail_credits_declined_fr'])
+      expect(auditStart(state).filters).toEqual({ ...NO_FILTERS, range: CREDIT_RANGE });
   });
 
   it('gives a decline its two reasons, each a row', () => {

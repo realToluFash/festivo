@@ -149,14 +149,22 @@ export function creditWhat(record: CreditRecord, lang: CreditLang = 'en'): strin
   return WORDS[lang].what[record.action](creditsWords(record.credits, lang));
 }
 
-/** "Balance 96 → 596" where it moved, "Balance 96, unchanged" where it did not. */
+/** The four actions that move the balance; the other six leave it as it was. */
+const MOVES: ReadonlySet<CreditAction> = new Set([
+  'granted',
+  'grant_approved',
+  'credited_back',
+  'credit_back_approved',
+]);
+
+/** Chosen by the action, not by the numbers: the recorded balance is clamped at 0, so a grant to an account below 0 can record [0, 0] and still reads "Balance 0 → 0". */
 export function balanceWords(record: CreditRecord, lang: CreditLang = 'en'): string {
   const [before, after] = record.balance;
   const words = WORDS[lang];
 
-  return before === after
-    ? words.kept(creditNumber(before, lang))
-    : words.moved(creditNumber(before, lang), creditNumber(after, lang));
+  return MOVES.has(record.action)
+    ? words.moved(creditNumber(before, lang), creditNumber(after, lang))
+    : words.kept(creditNumber(before, lang));
 }
 
 /** The asker's reason on every entry, and on a decline a second row with the decline's. */
@@ -176,21 +184,4 @@ export function creditRows(
 
 export function supportWords(lang: CreditLang = 'en'): string {
   return WORDS[lang].support;
-}
-
-/** The export's what and changes columns, in the same words: changes joined with "; ", as the API joins them. */
-export function creditExport(
-  record: CreditRecord,
-  lang: CreditLang = 'en',
-): { what: string; changes: string } {
-  const pair = (label: string, value: string) =>
-    lang === 'fr' ? `${label} : ${value}` : `${label}: ${value}`;
-
-  return {
-    what: creditWhat(record, lang),
-    changes: [
-      balanceWords(record, lang),
-      ...creditRows(record, lang).map((row) => pair(row.label, row.value)),
-    ].join('; '),
-  };
 }

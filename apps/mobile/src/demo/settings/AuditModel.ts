@@ -130,6 +130,10 @@ export function auditStart(state: AuditState): AuditStart {
     lang: 'en',
   };
   const detail = (id: string) => ({ ...base, open: id });
+  const credits = (id: string) => ({
+    ...detail(id),
+    filters: { ...NO_FILTERS, range: CREDIT_RANGE },
+  });
 
   switch (state) {
     case 'list':
@@ -196,21 +200,21 @@ export function auditStart(state: AuditState): AuditStart {
     case 'list_credits_fr':
       return { ...base, filters: { ...NO_FILTERS, range: CREDIT_RANGE }, lang: 'fr' };
     case 'detail_credits_granted':
-      return detail('granted');
+      return credits('granted');
     case 'detail_credits_asked':
-      return detail('grantAsked');
+      return credits('grantAsked');
     case 'detail_credits_declined':
-      return detail('grantDeclined');
+      return credits('grantDeclined');
     case 'detail_credits_declined_fr':
-      return { ...detail('grantDeclined'), lang: 'fr' };
+      return { ...credits('grantDeclined'), lang: 'fr' };
     case 'detail_credits_withdrawn':
-      return detail('grantWithdrawn');
+      return credits('grantWithdrawn');
     case 'detail_credits_back':
-      return detail('creditedBack');
+      return credits('creditedBack');
     case 'detail_credits_back_approved':
-      return detail('creditBackApproved');
+      return credits('creditBackApproved');
     case 'detail_credits_one':
-      return detail('grantedOne');
+      return credits('grantedOne');
     case 'export':
       return { ...base, exporting: { format: 'csv', refused: false } };
     case 'export_small':
