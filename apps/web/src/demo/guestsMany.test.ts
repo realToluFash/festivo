@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { cssRule, stylesheet } from '../test-styles.ts';
 import { WEDDING_GROUPS, groupedWedding } from './guestGroups.ts';
 import { arrivedIn } from './guestRemove.ts';
 import { type Reply, WEDDING, sampleGuests, viewOf } from './guests.ts';
@@ -113,5 +114,14 @@ describe('select many guests (sc-3776)', () => {
     expect(kept.line).toMatchObject({ kind: 'removed', guests: 4 });
     expect(kept.line?.kind === 'removed' && kept.line.stayed).toHaveLength(12);
     expect(kept.undo).toHaveLength(4);
+  });
+});
+
+describe('the docked line keeps to half the window and scrolls within (sc-173674)', () => {
+  it('caps the line and lets it scroll', () => {
+    const said = cssRule('.gb .gm-said', stylesheet(import.meta.dirname, 'guestsMany.css'));
+
+    expect(said).toContain('max-height: 50dvh;');
+    expect(said).toContain('overflow-y: auto;');
   });
 });
