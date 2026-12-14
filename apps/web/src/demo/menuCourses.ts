@@ -463,7 +463,7 @@ export function costSavedLine(
   cost: Price | null,
   { toLibrary, library, lang }: { toLibrary: boolean; library: LibraryPrice; lang: Lang },
 ): string | null {
-  if (samePrice(was, cost)) return null;
+  if (samePrice(was, cost) && !toLibrary) return null;
   if (cost == null) return CW.costCleared(dish);
   const money = moneyLine(cost, lang);
   if (toLibrary) return CW.costToLibrary(dish, money);

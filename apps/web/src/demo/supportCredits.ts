@@ -266,8 +266,6 @@ export const CREDITS_SUPPORT_WORDS = {
   grant: 'Grant credits…',
   grantTitle: 'Grant credits',
   grantVerb: 'Grant',
-  creditBack: 'Credit back…',
-  creditBackName: (line: string) => `Credit back: ${line}…`,
   creditBackTitle: 'Credit back',
   creditBackVerb: 'Credit back',
   creditedBackInFull: 'Credited back in full',

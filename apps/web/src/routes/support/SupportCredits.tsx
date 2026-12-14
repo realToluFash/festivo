@@ -264,7 +264,7 @@ function Credits({
       {card.lines.length === 0 ? (
         <p className="sb-none">{t('support.billing.none.credits')}</p>
       ) : (
-        <ul className="sb-rows">
+        <ul className="sb-rows sc-entries">
           {card.lines.map((line) => (
             <li key={line.key} className="sb-row sc-ledger">
               <span className="sb-when sc-when">{supportDay(line.at, locale, card.timeZone)}</span>

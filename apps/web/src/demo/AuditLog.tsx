@@ -46,6 +46,8 @@ import {
   matching,
   rangeWords,
   timeOf,
+  whatOf,
+  whoOf,
 } from './auditLog.ts';
 import { zoneFor } from './dataControl.ts';
 import { PageFailed, PageLoading, SubPage } from './DataControlParts.tsx';
@@ -206,9 +208,9 @@ export function AuditLog({ viewer, state, tell }: { viewer: Viewer; state: strin
                   >
                     <span className="dc-time">{timeOf(one, locale, zone)}</span>
                     <RowWords
-                      title={one.what}
+                      title={whatOf(one, start.lang)}
                       lines={[
-                        `${one.who} · ${TYPE_WORDS[start.lang][one.type]}`,
+                        `${whoOf(one, start.lang)} · ${TYPE_WORDS[start.lang][one.type]}`,
                         ...(one.assisted === true
                           ? [
                               <span key="assisted" className="dc-assisted">

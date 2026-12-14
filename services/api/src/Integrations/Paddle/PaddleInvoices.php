@@ -17,6 +17,7 @@ use Psl\Iter;
 use Psl\Math;
 use Psl\Str;
 use Psl\Type;
+use Psl\Vec;
 use Psr\Log\LoggerInterface;
 
 /** A Paddle transaction as Tax and invoices lists it (sc-3940): only once Paddle has issued it, under one of four statuses, and never under a guessed one. */
@@ -58,6 +59,9 @@ final readonly class PaddleInvoices
             'billed_at' => Type\optional(Type\nullable(Type\string())),
             'updated_at' => Type\optional(Type\string()),
             'currency_code' => Type\optional(Type\string()),
+            'subscription_id' => Type\optional(Type\nullable(Type\string())),
+            'origin' => Type\optional(Type\nullable(Type\string())),
+            'billing_period' => Type\optional(Type\nullable(Type\shape(['starts_at' => Type\string(), 'ends_at' => Type\string()], true))),
             'custom_data' => Type\optional(Type\nullable(Type\dict(Type\string(), Type\mixed()))),
             'items' => Type\optional(Type\vec(Type\shape([
                 'price' => Type\optional(Type\nullable(Type\shape([
@@ -71,6 +75,9 @@ final readonly class PaddleInvoices
                 'totals' => Type\shape(['grand_total' => Type\numeric_string()], true),
                 'line_items' => Type\optional(Type\vec(Type\shape([
                     'product' => Type\optional(Type\nullable(Type\dict(Type\string(), Type\mixed()))),
+                    'proration' => Type\optional(Type\nullable(Type\shape([
+                        'billing_period' => Type\optional(Type\nullable(Type\shape(['starts_at' => Type\string(), 'ends_at' => Type\string()], true))),
+                    ], true))),
                 ], true))),
                 'adjusted_totals' => Type\optional(Type\nullable(Type\shape([
                     'grand_total' => Type\optional(Type\numeric_string()),
@@ -131,6 +138,21 @@ final readonly class PaddleInvoices
         $invoice->setCurrency($currency);
         $invoice->setRefunded(null === $adjusted ? 0 : Math\maxva(0, $total - (int) $adjusted));
         $invoice->setStatus($status);
+        // A prorated charge, such as an upgrade's, may carry its stretch only on its line (sc-170199).
+        $period = $transaction['billing_period'] ?? Iter\first(Vec\filter_nulls(Vec\map($details['line_items'] ?? [], static fn (array $line): ?array => $line['proration']['billing_period'] ?? null)));
+        $startsAt = null === $period ? null : new DateTimeImmutable($period['starts_at']);
+
+        // An upgrade pays only from the day it was made, whichever start Paddle sends; a renewal can be billed after its period starts.
+        if (null !== $startsAt && 'subscription_update' === ($transaction['origin'] ?? null)) {
+            $upgradedAt = new DateTimeImmutable($billedAt);
+            $startsAt = $upgradedAt > $startsAt ? $upgradedAt : $startsAt;
+        }
+
+        $invoice->paysFor(
+            $transaction['subscription_id'] ?? null,
+            $startsAt,
+            null === $period ? null : new DateTimeImmutable($period['ends_at']),
+        );
         $this->name($invoice, $contract, $transaction['items'] ?? [], $details['line_items'] ?? []);
         $invoice->setProviderUpdatedAt($updatedAt);
 

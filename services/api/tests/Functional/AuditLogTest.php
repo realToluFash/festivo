@@ -699,6 +699,76 @@ final class AuditLogTest extends ApiTestCase
     }
 
     #[Test]
+    public function aCreditsEntrySaysHowManyWithItsBalanceAndReasonsOnScreenAndInTheFile(): void
+    {
+        [$owner, $organisation] = $this->enterprise('folake@ire.events', 'Ìrè Events');
+        $credits = static fn (int $credits, int $before, int $after, ?string $declinedBecause = null): array => [
+            'credits' => [null, $credits],
+            'balance' => [$before, $after],
+            'reason' => [null, 'Goodwill, ticket 4244'],
+            ...(null === $declinedBecause ? [] : ['declinedBecause' => [null, $declinedBecause]]),
+            'askedBy' => [null, 'Ana Lima'],
+            'decidedBy' => [null, 'Ada Okafor'],
+            'creditLine' => [null, 'used:whatsapp:2026-12-09'],
+        ];
+        $this->entry($organisation, 'organisation.credits_granted', $owner, '-20 minutes', changes: $credits(500, 96, 596));
+        $this->entry($organisation, 'organisation.credits_grant_asked', $owner, '-19 minutes', changes: $credits(15_000, 96, 96));
+        $this->entry($organisation, 'organisation.credits_grant_approved', $owner, '-18 minutes', changes: $credits(15_000, 96, 15_096));
+        $this->entry($organisation, 'organisation.credits_grant_declined', $owner, '-17 minutes', changes: $credits(15_000, 96, 96, 'Too many at once'));
+        $this->entry($organisation, 'organisation.credits_grant_withdrawn', $owner, '-16 minutes', changes: $credits(12_000, 96, 96));
+        $this->entry($organisation, 'organisation.credits_credited_back', $owner, '-15 minutes', changes: $credits(400, 96, 496));
+        $this->entry($organisation, 'organisation.credits_credit_back_asked', $owner, '-14 minutes', changes: $credits(15_000, 96, 96));
+        $this->entry($organisation, 'organisation.credits_credit_back_approved', $owner, '-13 minutes', changes: $credits(15_000, 0, 0));
+        $this->entry($organisation, 'organisation.credits_credit_back_declined', $owner, '-12 minutes', changes: $credits(15_000, 96, 96, 'Not failed'));
+        $this->entry($organisation, 'organisation.credits_credit_back_withdrawn', $owner, '-11 minutes', changes: $credits(1, 96, 96));
+
+        $this->signIn($owner);
+        $onlyCredits = static fn (array $entries): array => Vec\values(Vec\filter($entries, static fn (array $entry): bool => Str\starts_with(Type\string()->coerce($entry['action']), 'organisation.credits_')));
+        $read = fn (): array => $onlyCredits(Vec\reverse(Type\vec(Type\shape(['action' => Type\string(), 'what' => Type\string(), 'changes' => Type\vec(Type\string()), 'recorded' => Type\vec(Type\shape(['label' => Type\string(), 'value' => Type\string()]))], true))->coerce($this->send('GET', $this->path($organisation))['entries'])));
+        $entries = $read();
+        $rows = static fn (array $entry): array => Vec\map($entry['recorded'], static fn (array $row): string => $row['label'] . ': ' . $row['value']);
+
+        self::assertSame([
+            'Granted 500 credits',
+            'Asked for a grant of 15,000 credits, awaiting approval',
+            'Approved a grant of 15,000 credits',
+            'Declined a grant of 15,000 credits',
+            'Withdrew a grant of 12,000 credits',
+            'Gave 400 credits back for failed messages',
+            'Asked for a credit back of 15,000 credits for failed messages, awaiting approval',
+            'Approved a credit back of 15,000 credits for failed messages',
+            'Declined a credit back of 15,000 credits for failed messages',
+            'Withdrew a credit back of 1 credit for failed messages',
+        ], Vec\map($entries, static fn (array $entry): string => $entry['what']), 'entries recorded as sc-147455 records them read from their amount, one credit in the singular');
+        self::assertSame([
+            ['Balance 96 → 596'],
+            ['Balance 96, unchanged'],
+            ['Balance 96 → 15,096'],
+            ['Balance 96, unchanged'],
+            ['Balance 96, unchanged'],
+            ['Balance 96 → 496'],
+            ['Balance 96, unchanged'],
+            ['Balance 0 → 0'],
+            ['Balance 96, unchanged'],
+            ['Balance 96, unchanged'],
+        ], Vec\map($entries, static fn (array $entry): array => $entry['changes']), 'moved or unchanged follows the action, never Credits: None →');
+        self::assertSame(['Reason: Goodwill, ticket 4244'], $rows($entries[0]));
+        self::assertSame(['Reason: Goodwill, ticket 4244', 'Declined because: Too many at once'], $rows($entries[3]));
+        self::assertSame(['Reason: Goodwill, ticket 4244', 'Declined because: Not failed'], $rows($entries[8]));
+
+        $jsonl = $onlyCredits(Vec\reverse(Vec\map(Vec\filter(Str\split(Str\trim($this->export($organisation, 'jsonl')), "\n"), static fn (string $line): bool => '' !== $line), static fn (string $line): array => Type\dict(Type\string(), Type\nullable(Type\string()))->coerce(Json\decode($line)))));
+        self::assertSame(['Declined a grant of 15,000 credits', 'Balance 96, unchanged; Reason: Goodwill, ticket 4244; Declined because: Too many at once'], [$jsonl[3]['what'], $jsonl[3]['changes']]);
+        self::assertSame(['Granted 500 credits', 'Balance 96 → 596; Reason: Goodwill, ticket 4244'], [$jsonl[0]['what'], $jsonl[0]['changes']]);
+        self::assertStringNotContainsString('WhatsApp', Json\encode($jsonl), 'a credit back names no line');
+
+        $this->client->setServerParameter('HTTP_ACCEPT_LANGUAGE', 'fr');
+        $french = $read();
+        self::assertSame('A refusé l’octroi de 15' . "\u{202F}" . '000 crédits', $french[3]['what']);
+        self::assertSame(['Solde 96, inchangé'], $french[3]['changes']);
+        self::assertSame('A retiré sa demande de restitution de 1 crédit pour des messages en échec', $french[9]['what']);
+    }
+
+    #[Test]
     public function anExportFilteredByAnotherOrganisationsEventOrPersonIsRefusedAndNamesNothing(): void
     {
         [$owner, $organisation] = $this->enterprise('folake@ire.events', 'Ìrè Events');

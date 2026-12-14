@@ -18,15 +18,7 @@ import {
 import { lastLooked, markLooked, repliesUnread } from './changedSince.ts';
 import { CLOCKS } from './events.ts';
 import { guestsAt } from './guests.ts';
-import {
-  EVENT_NAME,
-  MW,
-  PARKING,
-  SAMPLE_EVENT,
-  filled,
-  many,
-  reachedOfThread,
-} from './messages.ts';
+import { EVENT_NAME, MW, PARKING, SAMPLE_EVENT, filled, many, parkingOf } from './messages.ts';
 import { useInbox } from './messagesContext.ts';
 import { useCreditsWarnings } from './creditsWarningState.ts';
 import { bellLineOf, titleOf } from './creditsWarning.ts';
@@ -256,7 +248,7 @@ function Bell() {
       credits?.onOpen(item.key.slice('credits-'.length) as AutoKey);
     } else if (item.key === 'missed') {
       remember('title');
-      act({ kind: 'reached', of: reachedOfThread('parking', inbox), thread: 'parking' });
+      act({ kind: 'reached', of: parkingOf(inbox), thread: 'parking' });
       focus('heading');
     } else if (item.key === 'replies') {
       const since = lastLooked();

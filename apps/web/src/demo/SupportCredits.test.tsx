@@ -462,3 +462,27 @@ describe('a line with nothing left reads Credited back in full (sc-169426)', () 
     ).toBeDefined();
   });
 });
+
+describe('the Credit back… column grows with its label (sc-170007)', () => {
+  beforeEach(() => __setConfig({ ...tested, environment: 'development' }));
+
+  it('reads Credit back… in the ?lang= locale, every Entries row one subgrid, and opens its own line', async () => {
+    await open('approveToNone&lang=fr');
+
+    const big = 'Restituer des crédits\u00a0: WhatsApp · 6,200 messages, 8 Dec 2026…';
+    const button = credits().getByRole('button', { name: big });
+    expect(button.textContent).toBe('Restituer des crédits…');
+    const entries = button.closest('ul');
+    expect(entries?.classList.contains('sc-entries')).toBe(true);
+    for (const one of Array.from(entries?.children ?? [])) {
+      expect(one.classList.contains('sc-ledger')).toBe(true);
+    }
+    const line = button.closest('li');
+    if (line == null) throw new Error('no WhatsApp row');
+    expect(within(line).getByText('−12,400')).toBeDefined();
+
+    fireEvent.click(button);
+    const dialog = await screen.findByRole('dialog', { name: 'Credit back' });
+    expect(within(dialog).getByText(/6,200 messages/)).toBeDefined();
+  });
+});
