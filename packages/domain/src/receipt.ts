@@ -48,7 +48,6 @@ export const RECEIPT_GROUP_KEY = {
   reached: 'reached',
 } as const satisfies Record<ReceiptGroup, string>;
 
-/** A channel Sent this long ago with no receipt is Not confirmed rather than In progress (sc-3966, Decided 1 Nov, point 2). */
 export const NOT_CONFIRMED_AFTER_MS = 24 * 60 * 60 * 1000;
 
 type Delivered = {

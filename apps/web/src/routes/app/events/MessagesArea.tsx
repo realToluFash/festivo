@@ -4585,10 +4585,8 @@ function ReachedPane({
   desk: Desk;
   id: string;
   ask: number;
-  /** Opened from its Resend's check, which Soirely refused because the organisation's messages are stopped. */
   stopped: boolean;
   onBack: () => void;
-  /** Resend to the {n} not reached: its check opens in the conversation, as the send check does (sc-3963). */
   onResend: (channels: GuestMessageChannel[]) => void;
 }) {
   const { t } = useTranslation();
@@ -5059,7 +5057,6 @@ function firstShow<T>(who: WhoItReached<T>): Show {
   return who.reached < who.of ? 'notReached' : 'everyone';
 }
 
-/** The line under a Filter choice with nobody in it; Everyone needs none. */
 const EMPTY_SHOW: Partial<Record<Show, string>> = {
   notReached: 'nobodyLeft',
   reached: 'nobodyReached',
