@@ -38,6 +38,10 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
     'The owner has been sent the link to Plan and billing.',
   ],
   heldAskFailed: ['Ask an owner, not sent', 'Not sent. Try again in a moment., in an alert'],
+  heldAskLimited: [
+    'Ask an owner, past the hourly limit',
+    'Not sent. Try again at the minute, in an alert',
+  ],
   heldArrived: ['credits arrived, some went', '50 credits: the 18 went, the 124 is still first'],
   heldSent: ['after a send, held', '3 WhatsApp messages are waiting for credits'],
   heldSentOne: ['after a send, one held', '1 WhatsApp message is waiting for credits'],
@@ -315,6 +319,7 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   askSent: ['ask an owner, sent', 'The owners have been sent the link to Plan and billing'],
   askSentOne: ['ask an owner, one owner', 'The owner has been sent the link to Plan and billing'],
   askFailed: ['ask an owner, not sent', 'Not sent. Try again in a moment.'],
+  askLimited: ['ask an owner, past the hourly limit', 'Not sent. Try again at the minute.'],
   sendWithout: ['after Send without SMS', 'The ten seconds, told by Email only'],
   noticeNoConsent: [
     'refused: has not agreed to WhatsApp',
