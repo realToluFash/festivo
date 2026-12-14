@@ -6,6 +6,7 @@ import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
 import { cssRule, mediaBlock, stylesheet } from '../test-styles.ts';
 import { OFFLINE_LINE } from './howItsGoing.ts';
+import { OFFLINE_LINE as SERVICE_OFFLINE_LINE } from './serviceFire.ts';
 
 const tested = config();
 
@@ -147,6 +148,65 @@ describe('/demo/how-its-going (sc-34107)', () => {
     expect(line?.hasAttribute('data-tried')).toBe(false);
     fireEvent.click(button('Start service') as HTMLElement);
     expect(line?.hasAttribute('data-tried')).toBe(true);
+  });
+
+  it('puts the started service line, Fire and Next course above the switch (sc-4009)', async () => {
+    await open('populated');
+    const line = screen.getByText('Service · Mains · course 3 of 4 since 20:12');
+    const views = screen.getByRole('group', { name: 'Show' });
+    expect(line.compareDocumentPosition(views) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(button('Fire mains')).toBeTruthy();
+    expect(button('Next course')).toBeTruthy();
+    expect(screen.queryByText(/^Mains · /)).toBeNull();
+  });
+
+  it('counts the first course under way as course 1', async () => {
+    await open('firstCourse');
+    expect(screen.getByText('Service · Mains · course 1 of 4 since 20:12')).toBeTruthy();
+  });
+
+  it('draws Fire and Next course disabled offline, with the AC’s line marked once pressed', async () => {
+    await open('offline');
+    expect(button('Fire mains')?.getAttribute('aria-disabled')).toBe('true');
+    expect(button('Next course')?.getAttribute('aria-disabled')).toBe('true');
+    const line = screen.getByText(SERVICE_OFFLINE_LINE).closest('.sf-offline');
+    expect(line?.hasAttribute('data-tried')).toBe(false);
+    fireEvent.click(button('Fire mains') as HTMLElement);
+    expect(line?.hasAttribute('data-tried')).toBe(true);
+    expect(screen.queryByText(/are sc-4009’s/)).toBeNull();
+  });
+
+  it('speaks the offline line when Fire is pressed offline', async () => {
+    await open('offline');
+    const live = document.querySelector('.sf-bar [aria-live="polite"]');
+    expect(live?.textContent).toBe('');
+    fireEvent.click(button('Fire mains') as HTMLElement);
+    expect(live?.textContent).toBe(SERVICE_OFFLINE_LINE);
+  });
+
+  it('forgets a press once the connection, service.manage or the demo starts again', async () => {
+    await open('offline');
+    fireEvent.click(button('Fire mains') as HTMLElement);
+    fireEvent.click(button('Back online') as HTMLElement);
+    fireEvent.click(button('Go offline') as HTMLElement);
+    const line = screen.getAllByText(SERVICE_OFFLINE_LINE)[0]?.closest('.sf-offline');
+    expect(line?.hasAttribute('data-tried')).toBe(false);
+    fireEvent.click(button('Back online') as HTMLElement);
+    fireEvent.click(button('Fire mains') as HTMLElement);
+    expect(screen.queryByText(/are sc-4009’s/)).toBeTruthy();
+    fireEvent.click(button('View without service.manage') as HTMLElement);
+    fireEvent.click(button('View with service.manage') as HTMLElement);
+    expect(screen.queryByText(/are sc-4009’s/)).toBeNull();
+    fireEvent.click(button('Fire mains') as HTMLElement);
+    fireEvent.click(button('Start again') as HTMLElement);
+    expect(screen.queryByText(/are sc-4009’s/)).toBeNull();
+  });
+
+  it('keeps the service line without its buttons for a lead without service.manage', async () => {
+    await open('noManage');
+    expect(screen.getByText('Service · Mains · course 3 of 4 since 20:12')).toBeTruthy();
+    expect(button('Fire mains')).toBeNull();
+    expect(button('Next course')).toBeNull();
   });
 
   it('keeps the figures offline and refuses the pause with a line', async () => {

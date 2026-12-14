@@ -6,6 +6,7 @@ export const WAITER = 'Bisi Lawal';
 export const OTHER = 'Grace Udo';
 export const MANAGER = 'Funmi Bakare';
 export const COURSE = 'Mains';
+export const COURSE_NUMBER = 3;
 export const BEHIND_AFTER = 20;
 
 export type Word =
