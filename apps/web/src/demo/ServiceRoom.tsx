@@ -18,6 +18,7 @@ import {
   type Alert,
   type AlertKind,
   COURSE,
+  COURSE_NUMBER,
   DECLINE_BLANK,
   EVENT,
   FLAGGED_KEY,
@@ -166,7 +167,7 @@ function ServiceRoom({ name }: { name: RoomStateName }) {
             <div className="sf-head-row">
               <div>
                 <h1>Service</h1>
-                <p className="hig-meta">{r.started ? `${COURSE} · ${EVENT}` : EVENT}</p>
+                <p className="hig-meta">{EVENT}</p>
               </div>
               <div className="hig-status" role="status" data-offline={!quiet || undefined}>
                 {r.strip === 'connected' && <span className="hig-status-dot" aria-hidden="true" />}
@@ -176,7 +177,14 @@ function ServiceRoom({ name }: { name: RoomStateName }) {
               </div>
             </div>
             {!r.started && <ServiceNotStarted manage={r.manage} online={!offline} />}
-            {r.started && r.manage && <ServiceUnderWay course={COURSE} online={!offline} />}
+            {r.started && (
+              <ServiceUnderWay
+                course={COURSE}
+                number={COURSE_NUMBER}
+                manage={r.manage}
+                online={!offline}
+              />
+            )}
           </header>
           <div className="hig-views" role="group" aria-label="Show">
             {(['going', 'plan', 'list'] as const).map((v) => (

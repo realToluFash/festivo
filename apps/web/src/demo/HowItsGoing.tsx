@@ -34,7 +34,7 @@ import {
   waiterLine,
   waitersOn,
 } from './howItsGoing.ts';
-import { OFFLINE_BEFORE_LINE } from './serviceFire.ts';
+import { COURSES, OFFLINE_BEFORE_LINE, OFFLINE_LINE } from './serviceFire.ts';
 import { SHOW_WORDS, showLangOf, showViews, type ShowLang, type ShowView } from './serviceShow.ts';
 import './howItsGoing.css';
 import './serviceFire.css';
@@ -172,7 +172,7 @@ function HowItsGoing({ name, lang }: { name: ServiceStateName; lang: ShowLang })
           <header className="hig-header">
             <div>
               <h1>Service</h1>
-              <p className="hig-meta">Mains · {EVENT}</p>
+              <p className="hig-meta">{EVENT}</p>
             </div>
             <div className="hig-status" role="status" data-offline={!state.online || undefined}>
               {state.online ? (
@@ -195,8 +195,14 @@ function HowItsGoing({ name, lang }: { name: ServiceStateName; lang: ShowLang })
               className="hig-service-line"
             />
           )}
-          {state.started && state.manage && (
-            <ServiceUnderWay course="Mains" online={state.online} className="hig-service-line" />
+          {state.started && (
+            <ServiceUnderWay
+              course="Mains"
+              number={state.summary.earlier.length + 1}
+              manage={state.manage}
+              online={state.online}
+              className="hig-service-line"
+            />
           )}
           <div className="hig-views" role="group" aria-label={words.show}>
             {views.map((v) => (
@@ -427,45 +433,56 @@ export function ServiceNotStarted({
   );
 }
 
+const MAINS_FIRED_AT = '20:12';
+
+/** The service line once started, as the product's Service page draws it: Fire and Next course for service.manage only, both off offline with the line saying why. */
 export function ServiceUnderWay({
   course,
+  number,
+  manage,
   online,
   className,
 }: {
   course: string;
+  number: number;
+  manage: boolean;
   online: boolean;
   className?: string;
 }) {
-  const [pressed, setPressed] = useState(false);
+  const [pressed, setPressed] = useState<'online' | 'offline' | null>(null);
   const offProps = online ? {} : { 'aria-disabled': true, 'data-off': true };
+  const press = () => setPressed(online ? 'online' : 'offline');
   return (
     <div className={className == null ? 'sf-bar' : `sf-bar ${className}`}>
       <div className="sf-bar-row">
         <p className="sf-line" data-phase="on">
           <span className="sf-phase" data-phase="on" aria-hidden="true" />
-          <span>{`Service · ${course} · course 3 of 4 since 19:58`}</span>
+          <span>{`Service · ${course} · course ${number} of ${COURSES.length} since ${MAINS_FIRED_AT}`}</span>
         </p>
-        <div className="sf-controls">
-          <button
-            type="button"
-            className="button button-primary sf-control"
-            {...offProps}
-            onClick={() => setPressed(true)}
-          >
-            <Glyph paths={FLAME_GLYPH} size={18} />
-            <span>Fire {course}</span>
-          </button>
-          <button
-            type="button"
-            className="button sf-control"
-            {...offProps}
-            onClick={() => setPressed(true)}
-          >
-            Next course
-          </button>
-        </div>
+        {manage && (
+          <div className="sf-controls">
+            <button
+              type="button"
+              className="button button-primary sf-control"
+              {...offProps}
+              onClick={press}
+            >
+              <Glyph paths={FLAME_GLYPH} size={18} />
+              <span>Fire {course}</span>
+            </button>
+            <button type="button" className="button sf-control" {...offProps} onClick={press}>
+              Next course
+            </button>
+          </div>
+        )}
       </div>
-      {pressed && (
+      {manage && !online && (
+        <p className="sf-offline" data-tried={pressed === 'offline' || undefined}>
+          <Glyph paths={OFFLINE_GLYPH} size={16} />
+          <span>{OFFLINE_LINE}</span>
+        </p>
+      )}
+      {pressed === 'online' && online && (
         <p className="hig-note" role="status">
           Firing and moving the room on are sc-4009’s, in their own demo (/demo/service-fire).
         </p>

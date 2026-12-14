@@ -34,6 +34,7 @@ import {
   type Action,
   type Alert,
   COURSE,
+  COURSE_NUMBER,
   EVENT,
   FLAGGED_KEY,
   keyOf,
@@ -186,10 +187,18 @@ function ServiceRoom({ start }: { start: ReturnType<typeof roomStateOf> }) {
         Service
       </Text>
       <Text size={15} weight="medium" style={shared.secondary}>
-        {r.started ? `${COURSE} · ${EVENT}` : EVENT}
+        {EVENT}
       </Text>
-      {r.started && r.manage && <FireControls course={COURSE} testPrefix="room" />}
       {!upright && <RoomStrip r={r} />}
+      {r.started && r.manage && (
+        <FireControls
+          course={COURSE}
+          number={COURSE_NUMBER}
+          online={r.strip !== 'offline'}
+          wide={wide}
+          testPrefix="room"
+        />
+      )}
       {!r.started && <NotStarted manage={r.manage} online={r.strip !== 'offline'} />}
     </View>
   );

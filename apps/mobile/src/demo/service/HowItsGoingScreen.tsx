@@ -194,6 +194,7 @@ function ServiceLead({
     ? ['next', 'floor', 'service', ...(s.teamLanded ? (['team'] as const) : [])]
     : ['next', 'floor'];
   const shown = tabs.includes(tab) ? tab : (tabs[0] ?? 'next');
+  const strip = <Strip online={s.online} refused={s.give == null ? s.refused : ''} />;
 
   return (
     <View style={[styles.page, { paddingTop: insets.top }]}>
@@ -216,12 +217,19 @@ function ServiceLead({
             testID="service.title"
           />
           <Text size={15} weight="medium" style={shared.secondary}>
-            {s.started ? `Mains · ${EVENT}` : EVENT}
+            {EVENT}
           </Text>
+          {!upright && strip}
           {shown === 'service' && s.started && s.manage && (
-            <FireControls course="Mains" testPrefix="service" />
+            <FireControls
+              course="Mains"
+              number={s.summary.earlier.length + 1}
+              online={s.online}
+              wide={wide}
+              testPrefix="service"
+            />
           )}
-          <Strip online={s.online} refused={s.give == null ? s.refused : ''} />
+          {upright && strip}
           {s.runOut != null && !s.runOut.panel && (
             <Refusal words={s.runOut.refused} offline={!s.online} />
           )}
