@@ -7497,7 +7497,7 @@
     "dismiss": "Dispensar",
     "acceptField": "Aceitar {{field}}",
     "dismissField": "Dispensar {{field}}",
-    "fromNote": "Da nota de {{date}}: «{{quote}}»",
+    "fromNote": "Da nota escrita {{date}}: «{{quote}}»",
     "fromEnquiry": "Do pedido",
     "fieldsProposed_one": "{{count, number}} campo proposto.",
     "fieldsProposed_other": "{{count, number}} campos propostos.",
