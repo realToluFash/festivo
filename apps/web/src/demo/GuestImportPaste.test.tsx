@@ -112,13 +112,6 @@ describe('Or paste a list, on Import in the web’s demo (sc-171854)', () => {
     expect(within(row(8)).getByRole('button', { name: 'Use +234 705 333 4444' })).toBeDefined();
   });
 
-  it('offers no Add where the organisation has no country', async () => {
-    await opened('pasteNoCountry');
-
-    expect(within(row(2)).queryByRole('button', { name: /^Add/u })).toBeNull();
-    expect(within(row(2)).getByRole('button', { name: 'Leave empty' })).toBeDefined();
-  });
-
   it('goes Back to the text as pasted, and Read the list on it keeps every decision', async () => {
     await opened('pasteApplied');
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));

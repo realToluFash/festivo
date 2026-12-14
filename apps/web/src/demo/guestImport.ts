@@ -1133,7 +1133,7 @@ export interface ImportStart {
   /** sc-171854: Or paste a list's box, and the list once read. */
   box: PasteBox;
   pasted: Pasted | null;
-  org: Org | null;
+  org: Org;
   /** The row a paste state opens scrolled to. */
   focusRow: number | null;
 }
@@ -1236,7 +1236,6 @@ export const IMPORT_STATES = [
   'pasteFix',
   'pasteApplied',
   'pasteTwo',
-  'pasteNoCountry',
   'pasteBack',
   'pasteCreate',
   'pasteCreated',
@@ -1481,12 +1480,12 @@ export function importStart(state: ImportState): ImportStart {
 }
 
 /** The worked example read, with what each state has decided. */
-export function pastedOf(text: string, org: Org | null, decisions: PasteDecisions = {}): Pasted {
+export function pastedOf(text: string, org: Org, decisions: PasteDecisions = {}): Pasted {
   return { text, rows: pasteRows(text, org), decisions, bulks: {} };
 }
 
 /** The worked example after Add +234 on row 2 and Apply to 2 similar rows. */
-function appliedOf(org: Org | null): Pasted {
+function appliedOf(org: Org): Pasted {
   const read = pastedOf(WORKED, org);
 
   return { ...read, ...workedApplied(read.rows) };
@@ -1514,14 +1513,6 @@ function pasteStart(state: ImportState, base: ImportStart): ImportStart | null {
         step: 'fix',
         box: { ...open, text: WORKED },
         pasted: pastedOf(WORKED, NIGERIA),
-      };
-    case 'pasteNoCountry':
-      return {
-        ...base,
-        step: 'fix',
-        org: null,
-        box: { ...open, text: WORKED },
-        pasted: pastedOf(WORKED, null),
       };
     case 'pasteApplied':
       return {
@@ -1658,7 +1649,6 @@ export const IMPORT_PAGES: readonly { name: string; states: readonly DemoLink[] 
         'Add +234 on row 2, then Apply to 2 similar rows: row 6 still needs its name',
       ),
       at('pasteTwo', 'Aunty Bisi’s line with two numbers: Use each, the code added'),
-      at('pasteNoCountry', 'The organisation has no country: no Add, only Leave empty'),
       at('pasteCreate', 'Create, with the greeting dropped and row 6 still to decide'),
       at('pasteCreated', 'Created, one row kept for later'),
       at('pasteKept', 'The kept rows reopening: Kept from your pasted list'),

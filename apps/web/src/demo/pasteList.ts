@@ -126,8 +126,7 @@ export function coded(written: string): string {
 }
 
 /** The number with the organisation's code, or null where it isn't valid with it. */
-export function withCode(written: string, org: Org | null): string | null {
-  if (org == null) return null;
+export function withCode(written: string, org: Org): string | null {
   const national = written.replace(/\D/gu, '').replace(/^0/u, '');
   if (national.length !== org.digits) return null;
   let at = 0;
@@ -140,7 +139,7 @@ export function withCode(written: string, org: Org | null): string | null {
   return `${org.code} ${parts.join(' ')}`;
 }
 
-function savedAs(written: string, org: Org | null): string | null {
+function savedAs(written: string, org: Org): string | null {
   if (!hasCode(written)) return withCode(written, org);
   const digits = written.replace(/\D/gu, '').length;
 
@@ -183,18 +182,13 @@ export const PW = {
     phoneLength: 'Phone too short or long for its country',
   } satisfies Record<IssueKind, string>,
   noName: 'This row has no name, and every guest needs one.',
-  noCode: (org: Org | null, add: boolean) =>
-    org == null
-      ? 'This number has no country code, and your organisation has no country set.'
-      : add
-        ? `This number has no country code. Your organisation is in ${org.country}, where numbers start ${org.code}.`
-        : `This number has no country code, and it isn’t a ${org.country} number with ${org.code}.`,
+  noCode: (org: Org, add: boolean) =>
+    add
+      ? `This number has no country code. The event’s organisation is in ${org.country}, where numbers start ${org.code}.`
+      : `This number has no country code, and it isn’t a ${org.country} number with ${org.code}.`,
   numbers: (count: number) =>
     `This line holds ${figure(count)} numbers, and a guest has one. Choose the one to keep.`,
-  phoneLength: (org: Org | null) =>
-    org == null
-      ? 'This number is too short or long to be read.'
-      : `This number is too short or long for ${org.country}.`,
+  phoneLength: (org: Org) => `This number is too short or long for ${org.country}.`,
   add: (code: string) => `Add ${code}`,
   use: (number: string) => `Use ${number}`,
   phoneDone: (number: string) => `Phone: ${number}`,
@@ -219,7 +213,7 @@ export const PW = {
   run: 'Pasted list',
 } as const;
 
-function phoneIssue(numbers: readonly string[], org: Org | null): Issue | null {
+function phoneIssue(numbers: readonly string[], org: Org): Issue | null {
   const first = numbers[0];
   if (first == null) return null;
   const leave: Fix = { key: 'empty', label: PW.leaveEmpty, done: PW.leftEmpty, outcome: 'create' };
@@ -248,14 +242,14 @@ function phoneIssue(numbers: readonly string[], org: Org | null): Issue | null {
       ? { part: 'phone', kind: 'phoneLength', sentence: PW.phoneLength(org), fixes: [leave] }
       : null;
   }
-  const added = org == null ? null : withCode(first, org);
+  const added = withCode(first, org);
 
   return {
     part: 'phone',
     kind: 'noCode',
     sentence: PW.noCode(org, added != null),
     fixes: [
-      ...(added == null || org == null
+      ...(added == null
         ? []
         : [
             {
@@ -271,7 +265,7 @@ function phoneIssue(numbers: readonly string[], org: Org | null): Issue | null {
 }
 
 /** The rows of a paste, each with what it needs: a missing name, and a number that is not yet one to save. */
-export function pasteRows(text: string, org: Org | null): PasteRow[] {
+export function pasteRows(text: string, org: Org): PasteRow[] {
   return readLines(text).map((row) => {
     const phone = phoneIssue(row.numbers, org);
     const name: Issue | null =

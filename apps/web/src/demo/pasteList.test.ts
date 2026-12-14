@@ -72,12 +72,6 @@ describe('what a pasted row needs, with the organisation’s code', () => {
     expect(withCode('0803 123 4567', BRITAIN)).toBe('+44 8031 234567');
   });
 
-  it('offers no Add where the organisation has no country, and keeps Leave empty', () => {
-    const rows = pasteRows(WORKED, null);
-
-    expect(rows[1]?.issues[0]?.fixes.map((fix) => fix.label)).toEqual(['Leave empty']);
-  });
-
   it('offers no Add for a number that isn’t valid with the code', () => {
     const rows = pasteRows('Ada Obi 0803 123 45', NIGERIA);
 
