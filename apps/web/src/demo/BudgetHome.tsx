@@ -479,6 +479,10 @@ export function BudgetHomeContent({
   const undoSwitch = (bar: Removed & { switched: { refuse: SwitchRefusal | null } }) => {
     const back = bar.line;
     const refuse = bar.switched.refuse ?? (lines.some((one) => one.id === back.id) ? null : 'gone');
+    if (refuse === 'failed') {
+      setRemoved({ ...bar, words: SWM.refused.failed(), switched: { refuse: null } });
+      return;
+    }
     if (refuse != null) {
       setRemoved({ ...bar, words: SWM.refused[refuse](back.name), refused: true });
       return;

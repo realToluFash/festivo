@@ -52,7 +52,6 @@ describe('a Per head line costed from the menu instead (sc-164563)', () => {
   it.each([
     ['switch_undo_gone', 'Not put back. Catering is no longer on the budget.'],
     ['switch_undo_currency', 'Not put back. The event’s currency has changed since.'],
-    ['switch_undo_failed', 'Not put back. Check your connection and try again.'],
   ])('refuses Undo in %s, keeping the bar with its cross', SLOW, async (state, words) => {
     await open(state);
     fireEvent.click(within(main()).getByRole('button', { name: 'Undo' }));
@@ -64,6 +63,27 @@ describe('a Per head line costed from the menu instead (sc-164563)', () => {
     });
     expect(within(bar).queryByRole('button', { name: 'Undo' })).toBeNull();
     expect(document.activeElement).toBe(bar);
+  });
+
+  it('keeps Undo, focused and with no cross, when Undo fails on the connection', SLOW, async () => {
+    await open('switch_undo_failed');
+    const undo = within(main()).getByRole('button', { name: 'Undo' });
+    fireEvent.click(undo);
+
+    const bar = await waitFor(() => {
+      const found = document.querySelector<HTMLElement>('.bud-undo');
+      expect(found?.textContent).toContain(SWM.refused.failed());
+      return found as HTMLElement;
+    });
+    const again = within(bar).getByRole('button', { name: 'Undo' });
+    expect(document.activeElement).toBe(again);
+    expect(bar.querySelectorAll('svg')).toHaveLength(1);
+    expect(again.querySelector('svg')).not.toBeNull();
+
+    fireEvent.click(again);
+
+    await waitFor(() => expect(within(main()).queryByRole('button', { name: 'Undo' })).toBeNull());
+    expect(document.querySelector('[data-line="dinner"]')?.textContent).toContain('£48.00');
   });
 
   it('is refused while the budget already has a cost from the menu', SLOW, async () => {
