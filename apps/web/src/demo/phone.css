@@ -145,10 +145,14 @@
 @media (width <= 40rem) {
   .dp-bar .today-side > .sw {
     min-width: var(--sizeHit);
+  }
+
+  .dp-bar .today-side > .sw > .sw-opener {
     container: bar-pill / inline-size;
   }
 
-  @container bar-pill (width < 7.5rem) {
+  /* 102 px inside the opener's padding is the 120 px pill this fold was measured on. */
+  @container bar-pill (width < 6.375rem) {
     .sw-opener-words {
       display: none;
     }

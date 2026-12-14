@@ -7,6 +7,7 @@ import { routes } from '../routes/index.tsx';
 import { atPhoneWidth, atWideWidth } from '../test-widths.ts';
 import { areaPath, HW } from './handoff.ts';
 import { AW } from './assistantPanel.ts';
+import { DOOR_ORG } from './doorCode.ts';
 import { sampleEvent } from './events.ts';
 import { CW, coursesAt } from './menuCourses.ts';
 
@@ -100,6 +101,56 @@ describe('every desk page at a phone’s width is headed by the product’s bar 
       ]);
       const main = within(shell).getByRole('main');
       expect(within(main).queryByRole('button', { name: AW.assistant })).toBeNull();
+    },
+  );
+
+  it(
+    'folds Assistant to its sparkle where the bar has no room, still named in the language asked',
+    SLOW,
+    async () => {
+      vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(1200);
+      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(320);
+      const bar = barOf(await open(`${areaPath(WEDDING, 'guests')}?assistant=closed&locale=pt`));
+
+      expect(bar.classList.contains('is-tight')).toBe(true);
+      expect(within(bar).getByRole('button', { name: 'Assistente' })).toBeTruthy();
+    },
+  );
+
+  it('keeps Assistant’s word where the bar has room', SLOW, async () => {
+    const bar = barOf(await open(`${areaPath(WEDDING, 'guests')}?assistant=closed`));
+
+    expect(bar.classList.contains('is-tight')).toBe(false);
+  });
+
+  it(
+    'puts the unavailable line under the bar, describing the disabled Assistant',
+    SLOW,
+    async () => {
+      const bar = barOf(await open(`${areaPath(WEDDING, 'guests')}?assistant=unavailable`));
+      const assistant = within(bar).getByRole('button', { name: AW.assistant });
+      const line = within(bar).getByText(AW.unavailable);
+
+      expect(assistant.hasAttribute('disabled')).toBe(true);
+      expect(assistant.getAttribute('aria-describedby')).toBe(line.id);
+      expect(line.getAttribute('tabindex')).toBe('-1');
+    },
+  );
+
+  it.each(['/demo/people?code=open', '/demo/people?code=failed'])(
+    'names the door code’s own organisation on %s’s pill',
+    SLOW,
+    async (path) => {
+      render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: [path] })} />);
+
+      expect(
+        await screen.findByRole(
+          'button',
+          { name: `${DOOR_ORG}. Switch organisation`, hidden: true },
+          WAIT,
+        ),
+      ).toBeTruthy();
+      expect(screen.queryByRole('button', { name: /Ire Events/u, hidden: true })).toBeNull();
     },
   );
 
@@ -227,4 +278,29 @@ describe('from 641 px the sidebar stays beside the page (sc-160238)', () => {
     expect(shell.classList.contains('dp-bar')).toBe(false);
     expect(shell.querySelector('.dp-menu')).toBeNull();
   });
+
+  it(
+    'names the door code’s own organisation on People’s pill, and the switcher otherwise',
+    SLOW,
+    async () => {
+      atWideWidth();
+      const door = render(
+        <RouterProvider
+          router={createMemoryRouter(routes, { initialEntries: ['/demo/people?code=open'] })}
+        />,
+      );
+
+      expect(
+        await screen.findByRole(
+          'button',
+          { name: `${DOOR_ORG}. Switch organisation`, hidden: true },
+          WAIT,
+        ),
+      ).toBeTruthy();
+      door.unmount();
+
+      await open('/demo/people');
+      expect(screen.getByRole('button', { name: /^Organisation: Ire Events, / })).toBeTruthy();
+    },
+  );
 });

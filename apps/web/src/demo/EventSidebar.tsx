@@ -6,7 +6,7 @@ import { AREAS, type Area, type Card, type SampleEvent, cardOf } from './events.
 import { EventSideCard } from '../components/EventSideCard.tsx';
 import { Glyph, type GlyphName } from '../components/Glyph.tsx';
 import { type NavArea, SIDE_AREA_GLYPHS } from '../components/eventSideAreas.ts';
-import { AREA_NAMES } from './assistantPanel.ts';
+import { AREA_NAMES, AW } from './assistantPanel.ts';
 import { AssistantButton } from './AssistantPanel.tsx';
 import { areaPath } from './handoff.ts';
 import { DemoBell } from './DemoBell.tsx';
@@ -16,6 +16,7 @@ import { useBarTight, usePhoneBar } from './phoneBar.ts';
 import { SAMPLE } from './rules.ts';
 import type { Tell } from '../components/SettingsParts.tsx';
 import { SearchRow } from './Search.tsx';
+import { useToRowWords } from './useToRowWords.ts';
 import '../components/eventSide.css';
 import './narrowDesk.css';
 import './wideDesk.css';
@@ -86,6 +87,7 @@ export function EventSidebar({
   const bar = usePhoneBar();
   const side = useRef<HTMLElement>(null);
   const tight = useBarTight(side, bar);
+  const words = useToRowWords().assistant ?? AW;
   const listed: readonly { area: NavArea; name: string; to: string; glyph: GlyphName }[] =
     places != null
       ? places.areas.map((one) => ({
@@ -137,7 +139,7 @@ export function EventSidebar({
           )}
         </BarMenu>
       )}
-      {bar && <AssistantButton inBar />}
+      {bar && <AssistantButton inBar words={words} />}
       {bar && <DemoBell tell={tell} />}
       <SearchRow />
       <SheetEventHead event={event} now={now} />

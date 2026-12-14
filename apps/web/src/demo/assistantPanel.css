@@ -563,8 +563,25 @@
 
 /* sc-160238: inside an event the phone bar (phone.css) is the switcher, Menu, Assistant and the bell, as the product's. Where the switcher has given way to its tile, Assistant shows its sparkle alone, still named Assistant (`.is-tight`, measured as the product's bandRoom.ts). */
 @media (width <= 40rem) {
-  .dp-bar .today-side.ev-side > :is(.ap-button, .ap-button-row) {
+  .dp-bar .today-side.ev-side > .ap-button {
     display: flex;
+  }
+
+  /* Unavailable: its line takes a row of its own under the bar, ending under Assistant and the bell, as on the To row, so the bar keeps its one line. */
+  .dp-bar .today-side.ev-side:has(> .ap-button-row) {
+    display: grid;
+    grid-template-columns: minmax(var(--sizeHit), 1fr) repeat(3, auto);
+    row-gap: var(--spaceXs);
+  }
+
+  .dp-bar .today-side.ev-side > .ap-button-row {
+    display: contents;
+  }
+
+  .dp-bar .today-side.ev-side .ap-button-line {
+    grid-column: 1 / -1;
+    order: 1;
+    text-align: end;
   }
 
   .dp-bar .today-side.is-tight .ap-button {

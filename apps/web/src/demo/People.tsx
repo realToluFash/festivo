@@ -60,7 +60,9 @@ import '../components/eventsDesk.css';
 import '../routes/app/events/people.css';
 import './people.css';
 import { DeskSearch, SearchRow } from './Search.tsx';
+import { OrgPill } from '../components/OrgPill.tsx';
 import { OrgSwitcher } from './OrgSwitcher.tsx';
+import { currentPlace, useWhere } from './switcher.ts';
 import { BarMenu } from './PhoneBar.tsx';
 import { PhoneBarContext, usePhoneBar, usePhoneShell } from './phoneBar.ts';
 
@@ -437,6 +439,25 @@ function PeopleEventHead({ place, onFollow }: { place: EventPlace; onFollow?: ()
   );
 }
 
+/** The switcher where the page is drawn for the organisation in use; a frame drawn for another, as the door code's Lumen Feiras, names its own on a stand-in pill. */
+function PlacePill({ place, tell }: { place: EventPlace; tell: Tell }) {
+  const where = useWhere();
+
+  if (currentPlace(where).name === place.organisation) return <OrgSwitcher tell={tell} toast />;
+
+  return (
+    <div className="sw">
+      <OrgPill
+        id={place.organisation}
+        name={place.organisation}
+        label={`${place.organisation}. Switch organisation`}
+        open={false}
+        onClick={() => tell('Switching organisation has its own design.')}
+      />
+    </div>
+  );
+}
+
 /** The event's sidebar at a desk (EventView-B): ‹ Events, the event, its areas with People selected, and who is looking. */
 function EventSidebar({
   viewer,
@@ -456,7 +477,7 @@ function EventSidebar({
       <div className="today-logo">
         <Brand lockup />
       </div>
-      <OrgSwitcher tell={tell} toast />
+      <PlacePill place={place} tell={tell} />
       {bar && (
         <BarMenu person={viewer} tell={tell}>
           {(close) => (
