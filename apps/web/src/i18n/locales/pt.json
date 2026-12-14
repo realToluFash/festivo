@@ -10696,7 +10696,7 @@
         "newEnd": "Novo fim: {{at}}",
         "newEndNone": "Novo fim: aparece quando os dias estiverem entre 1 e {{most, number}}.",
         "reason": "Motivo",
-        "reasonHelp": "Fica guardado com o seu nome, para a equipa da Soirely. O registo de auditoria da organização mostra «Suporte Soirely».",
+        "reasonHelp": "Fica guardado com o seu nome, para a equipa da Soirely. O registo de auditoria da organização mostra Apoio da Soirely.",
         "startLine": "As definições do Enterprise ficam ativas de imediato. Os proprietários de {{organisation}} recebem agora um e-mail, com a data de fim, e outro 3 dias antes de terminar. No fim, volta ao plano Gratuito e nada é eliminado.",
         "extendLine": "O e-mail de 3 dias antes passa a ser enviado 3 dias antes do novo fim.",
         "startedNotice": "{{organisation}} está num teste do Enterprise até {{day}}.",
