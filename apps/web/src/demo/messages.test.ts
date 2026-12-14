@@ -740,6 +740,31 @@ describe('Who it reached, its fixes, the filter and a resend (sc-3966)', () => {
     ).toBe(1);
   });
 
+  it('names why each one still can’t be told on the ticked channels only', () => {
+    const cant = (state: 'resendSent' | 'resendLeftOut', email: boolean, sms: boolean) =>
+      resendOf(
+        seedOf(state),
+        state === 'resendSent' ? 'new' : 'parking',
+        { email, sms, whatsApp: false },
+        GROUPS,
+      ).cant;
+
+    expect(cant('resendSent', true, false)).toEqual([
+      'Tomás Ferreira · Address is bouncing',
+      'Joaquín Ruiz · No email address',
+    ]);
+    expect(cant('resendSent', false, true)).toEqual([
+      'Tomás Ferreira · No phone number',
+      'Joaquín Ruiz · No phone number',
+    ]);
+    expect(cant('resendLeftOut', true, true)).toEqual([
+      'Tomás Ferreira · This address doesn’t exist (5.1.1) · No phone number',
+      'Diego Herrera · Reported an earlier email as spam · Stopped texts',
+      'Joaquín Ruiz · No email address · No phone number',
+      'Mei Lin Chen · No email address · No phone number',
+    ]);
+  });
+
   it('counts a person in a resend once a new address is saved, Send again or Not now or neither', () => {
     for (const state of ['fixed', 'notNow', 'added', 'addedPhone'] as const)
       expect(resendOf(seedOf(state), 'parking', TICKS, GROUPS)).toMatchObject({

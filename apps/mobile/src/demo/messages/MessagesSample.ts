@@ -963,16 +963,6 @@ export const PLACE = {
   place: 'Rosewood London, London',
 };
 
-export const RESEND = {
-  count: 3,
-  unconfirmed: 2,
-  stillCant: 8,
-  names: [
-    `Joaquín Ruiz · ${W.noEmail} · ${W.noPhone}`,
-    `Sophie Laurent · ${W.unsubscribed} · ${W.stoppedTexts}`,
-  ],
-};
-
 export const TELL = {
   count: 130,
   email: 128,

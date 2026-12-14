@@ -17,12 +17,12 @@ import {
   INVITE_REACHED,
   type MarkKey,
   type NotReached,
+  type PersonKey,
   PARKING_GROUPS,
   PARKING_REACH,
   PARKING_REACHED,
   NOW,
   READER,
-  RESEND,
   type ReachGroup,
   type ReachLine,
   type ReachPart,
@@ -62,6 +62,7 @@ import {
   PAGE_ONLY_CAN,
   PAGE_ONLY_PEOPLE,
   pageOnlyWhy,
+  whyNotOn,
   SENDING_LINE,
   isPageOnlyRow,
 } from './PageOnlySample.ts';
@@ -654,13 +655,23 @@ function tickedOf(channels: readonly ChannelKey[], ticks: ResendTicks): readonly
   return ticked.includes('wa') ? ticked.filter((channel) => channel !== 'sms') : ticked;
 }
 
+const NOTHING_ON: Partial<Record<ChannelKey, string>> = { email: W.noEmail, sms: W.noPhone };
+
+/** Still can't be told: the reason for each ticked channel only, the row's own where it has one (pm, 14 Dec, on ux's #168691). */
 function whyNot(person: NotReached, ticks: ResendTicks): string {
   if (isPageOnlyRow(person)) return [person.name, ...pageOnlyWhy(person, ticks)].join(' · ');
-  const lines = person.lines.filter(
-    (line) => line.word !== W.theirPage && line.word !== W.theirInvitation,
-  );
+  const why = CHANNELS.filter((channel) => ticks[channel]).map((channel) => {
+    const line = person.lines.find(
+      ({ word }) =>
+        word === CHANNEL_WORD[channel] ||
+        word.startsWith(say.where(CHANNEL_WORD[channel], '')) ||
+        word === NOTHING_ON[channel],
+    );
 
-  return [person.name, ...lines.map((line) => line.reason ?? line.word)].join(' · ');
+    return line == null ? whyNotOn(person, channel) : (line.reason ?? line.word);
+  });
+
+  return [person.name, ...why].join(' · ');
 }
 
 interface ResendOne {
@@ -680,6 +691,8 @@ function resendBy(m: Messages, c: Counted, ticks: ResendTicks): readonly ResendO
       })),
     );
 }
+
+const RESEND_FIRST: readonly PersonKey[] = ['joaquin', 'sophie'];
 
 /** Resend to the {n} not reached: in progress and told left out; those with an address on a ticked channel are told, the rest listed. */
 export function resendOf(
@@ -708,7 +721,9 @@ export function resendOf(
     still: n - count,
     names:
       of === 'parking' && m.sample == null && sample.length === 2
-        ? RESEND.names
+        ? RESEND_FIRST.flatMap((key) => sample.filter((person) => person.key === key)).map(
+            (person) => whyNot(person, ticks),
+          )
         : cant.slice(0, 2).map((person) => whyNot(person, ticks)),
     texts: texted.length,
     whatsApps: whatsApped.length,

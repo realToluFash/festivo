@@ -309,8 +309,8 @@ describe('the resend', () => {
       unconfirmed: 0,
       still: 4,
       names: [
-        'Tomás Ferreira · This address doesn’t exist (5.1.1)',
-        'Diego Herrera · Reported an earlier email as spam',
+        'Tomás Ferreira · This address doesn’t exist (5.1.1) · No phone number',
+        'Diego Herrera · Reported an earlier email as spam · Stopped texts',
       ],
       texts: 3,
       whatsApps: 0,
@@ -549,6 +549,23 @@ describe('the resend', () => {
       { type: 'notNowFor', key: 'joaquin' },
     );
     expect(resendOf(added, 'invite')).toMatchObject({ n: 2, count: 1, still: 1 });
+  });
+
+  it('names why each one still can’t be told on the ticked channels only', () => {
+    const names = (email: boolean, sms: boolean) =>
+      resendOf(startOf('resendSent', false), 'draft', { email, sms, wa: false }).names;
+
+    expect(names(true, false)).toEqual([
+      'Tomás Ferreira · Address is bouncing',
+      'Joaquín Ruiz · No email address',
+    ]);
+    expect(names(false, true)).toEqual([
+      'Tomás Ferreira · No phone number',
+      'Joaquín Ruiz · No phone number',
+    ]);
+    expect(
+      resendOf(startOf('resend', false), 'parking', { email: true, sms: false, wa: false }).names,
+    ).toEqual(['Joaquín Ruiz · No email address', 'Sophie Laurent · Unsubscribed']);
   });
 });
 

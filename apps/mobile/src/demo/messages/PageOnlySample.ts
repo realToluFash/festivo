@@ -53,15 +53,20 @@ export function pageOnlyWhy(
   ticks: Readonly<Record<ChannelKey, boolean>>,
 ): readonly string[] {
   const can = PAGE_ONLY_CAN[person.key] ?? [];
-  const why: Record<ChannelKey, string> = {
-    email: person.bounced != null ? W.addressBouncing : W.noEmail,
-    sms: person.mobile?.stopped === true ? W.stoppedTexts : W.noPhone,
-    wa: W.hasNotAgreedWhatsApp,
-  };
 
   return (['email', 'sms', 'wa'] as const)
     .filter((channel) => ticks[channel] && !can.includes(channel))
-    .map((channel) => why[channel]);
+    .map((channel) => whyNotOn(person, channel));
+}
+
+export function whyNotOn(
+  person: Pick<NotReached, 'bounced' | 'mobile'>,
+  channel: ChannelKey,
+): string {
+  if (channel === 'email') return person.bounced != null ? W.addressBouncing : W.noEmail;
+  if (channel === 'sms') return person.mobile?.stopped === true ? W.stoppedTexts : W.noPhone;
+
+  return W.hasNotAgreedWhatsApp;
 }
 
 export const SENDING_LINE: Record<ChannelKey, ReachLine> = {

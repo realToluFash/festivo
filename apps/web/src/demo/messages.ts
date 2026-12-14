@@ -2127,6 +2127,42 @@ function pageOnlyWhy(one: Unreached, ticks: Ticks): readonly string[] {
   ];
 }
 
+const CHANNEL_WORD: Record<keyof Ticks, string> = {
+  email: MW.email,
+  sms: MW.sms,
+  whatsApp: MW.whatsApp,
+};
+const NOTHING_ON: Partial<Record<keyof Ticks, string>> = { email: MW.noEmail, sms: MW.noPhone };
+
+function derivedWhy(one: Unreached, channel: keyof Ticks): string | null {
+  if (channel === 'email') return one.address == null ? MW.noEmail : null;
+  if (channel === 'whatsApp') {
+    return WHATSAPP_NUMBERS[one.id] == null ? MW.hasNotAgreedWhatsApp : null;
+  }
+  if (one.phone == null) return MW.noPhone;
+
+  return one.phone.stopped === true ? MW.stoppedTexts : null;
+}
+
+/** Still can't be told: the reason for each ticked channel only, the row's own where it has one (pm, 14 Dec, on ux's #168691). */
+function whyOnTicks(one: Unreached, ticks: Ticks): readonly string[] {
+  const lines = one.lines.slice(0, -1);
+
+  return (['email', 'sms', 'whatsApp'] as const)
+    .filter((channel) => ticks[channel])
+    .flatMap((channel) => {
+      const line = lines.find(
+        ({ word }) =>
+          word === CHANNEL_WORD[channel] ||
+          word.startsWith(`${CHANNEL_WORD[channel]} · `) ||
+          word === NOTHING_ON[channel],
+      );
+      const why = line == null ? derivedWhy(one, channel) : (line.why ?? line.word);
+
+      return why == null ? [] : [why];
+    });
+}
+
 const RESENT_LINE: Record<'email' | 'whatsApp', Line> = {
   email: { mark: 'sending', word: MW.email, why: MW.sending },
   whatsApp: { mark: 'sending', word: MW.whatsApp, why: MW.sending },
@@ -3109,9 +3145,7 @@ export function resendOf(
     held: countIn('held'),
     unconfirmed: tellable.filter((one) => one.kind === 'notConfirmed').length,
     still: still.length,
-    cant: shown.map((one) =>
-      [one.name, ...one.lines.slice(0, -1).map((line) => line.why ?? line.word)].join(' · '),
-    ),
+    cant: shown.map((one) => [one.name, ...whyOnTicks(one, ticks)].join(' · ')),
     credits:
       texted.reduce((sum, one) => sum + (byPhone(one) ? (one.phone?.perPart ?? 1) : 1), 0) +
       whatsAppCredits,
