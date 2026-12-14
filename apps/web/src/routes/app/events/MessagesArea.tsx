@@ -1624,6 +1624,7 @@ function ComposePane({
   const halt = useMessagesStop();
   const [stopRefusals, setStopRefusals] = useState(0);
   const checked = useRef(0);
+  const lastRequest = useRef<{ input: string; key: string } | null>(null);
   const guests = desk.guests;
   const [book, setBook] = useState<AudienceBook>(NO_BOOK);
   useEffect(() => onBook(book), [book, onBook]);
@@ -1763,24 +1764,34 @@ function ComposePane({
       .catch((error: unknown) => ask === checked.current && fromApi(error));
   }
 
+  function requestKey({ rates: _rates, ...input }: GuestMessageInput) {
+    const serialized = JSON.stringify(input);
+    const previous = lastRequest.current;
+    const request =
+      previous?.input === serialized ? previous : { input: serialized, key: crypto.randomUUID() };
+    lastRequest.current = request;
+    return request;
+  }
+
   /** Send, or a Send without that leaves `without` out and moves nobody to another channel (sc-114844). */
   function go(check: GuestMessageCheck, without: GuestMessageChannel[] = []): void {
     setStep({ kind: 'sending', check });
     const at = Date.now();
+    const input: GuestMessageInput = {
+      ...audienceOf(who),
+      subject: subject.trim() === '' ? null : subject,
+      message,
+      follows: first.follows?.id ?? null,
+      channels,
+      ...(without.length > 0 ? { without } : {}),
+      ...(check.rates == null ? {} : { rates: check.rates }),
+      goes: 'countdown',
+    };
+    const request = requestKey(input);
     gate
-      .write(() =>
-        api.sendGuestMessage(desk.event.id, {
-          ...audienceOf(who),
-          subject: subject.trim() === '' ? null : subject,
-          message,
-          follows: first.follows?.id ?? null,
-          channels,
-          ...(without.length > 0 ? { without } : {}),
-          ...(check.rates == null ? {} : { rates: check.rates }),
-          goes: 'countdown',
-        }),
-      )
-      .then((sent) =>
+      .write(() => api.sendGuestMessage(desk.event.id, input, request.key))
+      .then((sent) => {
+        if (lastRequest.current === request) lastRequest.current = null;
         onSent({
           id: sent.id,
           who,
@@ -1789,8 +1800,8 @@ function ComposePane({
           channels,
           follows: first.follows,
           known: answered(sent, at),
-        }),
-      )
+        });
+      })
       .catch((error: unknown) => notSent(error, check));
   }
 
@@ -1810,22 +1821,25 @@ function ComposePane({
 
   function schedule(at: string): void {
     setLater({ refused: null, busy: true });
+    const input: GuestMessageInput = {
+      ...audienceOf(who),
+      subject: subject.trim() === '' ? null : subject,
+      message,
+      follows: first.follows?.id ?? null,
+      channels,
+      goes: 'later',
+      at,
+    };
+    const request = requestKey(input);
     api
-      .sendGuestMessage(desk.event.id, {
-        ...audienceOf(who),
-        subject: subject.trim() === '' ? null : subject,
-        message,
-        follows: first.follows?.id ?? null,
-        channels,
-        goes: 'later',
-        at,
-      })
-      .then((sent) =>
-        knownOf(desk.event.id, sent.id).then((known) => {
+      .sendGuestMessage(desk.event.id, input, request.key)
+      .then((sent) => {
+        if (lastRequest.current === request) lastRequest.current = null;
+        return knownOf(desk.event.id, sent.id).then((known) => {
           setLater(null);
           onScheduled(sent.id, sent.goesAt ?? at, known);
-        }),
-      )
+        });
+      })
       .catch((error: unknown) => {
         const said =
           error instanceof ApiError && error.status === 422 ? error.fieldErrors().at : undefined;

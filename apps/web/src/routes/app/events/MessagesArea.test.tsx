@@ -271,13 +271,24 @@ function onMessages(
   event: Record<string, unknown> = {},
   arriving: unknown = null,
   pathname = '/app/events/ev_1/messages',
-): { line: string; body: unknown; ifMatch: string | null }[] {
-  const sent: { line: string; body: unknown; ifMatch: string | null }[] = [];
+) {
+  const sent: {
+    line: string;
+    body: unknown;
+    ifMatch: string | null;
+    idempotencyKey: string | null;
+  }[] = [];
   signedIn();
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const line = `${init?.method ?? 'GET'} ${new URL(String(input)).pathname}`;
     const body: unknown = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
-    sent.push({ line, body, ifMatch: new Headers(init?.headers).get('If-Match') });
+    const headers = new Headers(init?.headers);
+    sent.push({
+      line,
+      body,
+      ifMatch: headers.get('If-Match'),
+      idempotencyKey: headers.get('Idempotency-Key'),
+    });
     const answer = answers[line];
     if (answer != null) return answer(body);
     if (line === 'GET /api/events/ev_1') return json({ event: { ...EVENT, ...event } });
@@ -1085,6 +1096,9 @@ describe('Messages at a desk (sc-3942)', () => {
         fireEvent.click(within(dialog).getByRole('button', { name: 'Schedule' }));
       }
       await waitFor(() => expect(answerSend).toBeDefined());
+      expect(
+        sent.find(({ line }) => line === 'POST /api/events/ev_1/messages')?.idempotencyKey,
+      ).toMatch(/^[\da-f-]{36}$/u);
       const answer = () =>
         answerSend?.(
           json(
@@ -2012,6 +2026,95 @@ describe('Messages at a desk (sc-3942)', () => {
       },
     );
 
+    it('reuses the Send key on retry and gives edited words a new key', async () => {
+      const { press, sent } = sendNew({ 'POST /api/events/ev_1/messages': () => json({}, 500) });
+      const check = await press();
+      const failure = 'Not sent. Try again in a moment.';
+      const keys = () =>
+        sent
+          .filter(({ line }) => line === 'POST /api/events/ev_1/messages')
+          .map(({ idempotencyKey }) => idempotencyKey);
+
+      await within(check).findByText(failure);
+      const [firstKey] = keys();
+      expect(firstKey).toMatch(/^[\da-f-]{36}$/u);
+
+      fireEvent.click(within(check).getByRole('button', { name: 'Send to 1 person' }));
+      await within(check).findByText(failure);
+      expect(keys()).toEqual([firstKey, firstKey]);
+
+      fireEvent.click(within(check).getByRole('button', { name: 'Change it' }));
+      writeMessage(screen.getByRole('textbox', { name: 'Message' }), 'Dinner starts at eight');
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      const editedCheck = await screen.findByRole('alertdialog');
+      fireEvent.click(within(editedCheck).getByRole('button', { name: 'Send to 1 person' }));
+      await within(editedCheck).findByText(failure);
+      const [, , editedKey] = keys();
+      expect(editedKey).toMatch(/^[\da-f-]{36}$/u);
+      expect(editedKey).not.toBe(firstKey);
+    });
+
+    it('reuses the Send key after a fresh check changes the rates', async () => {
+      let checks = 0;
+      const { press, sent } = sendNew({
+        'POST /api/events/ev_1/messages/check': () =>
+          json({ people: 1, toldByEmail: 1, cantBeTold: [], rates: `sealed-${++checks}` }),
+        'POST /api/events/ev_1/messages': () => json({}, 500),
+      });
+      const failure = 'Not sent. Try again in a moment.';
+      const check = await press();
+      await within(check).findByText(failure);
+
+      fireEvent.click(within(check).getByRole('button', { name: 'Change it' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      const freshCheck = await screen.findByRole('alertdialog');
+      fireEvent.click(within(freshCheck).getByRole('button', { name: 'Send to 1 person' }));
+      await within(freshCheck).findByText(failure);
+
+      const sends = sent.filter(({ line }) => line === 'POST /api/events/ev_1/messages');
+      const firstKey = sends[0]?.idempotencyKey;
+      expect(firstKey).toMatch(/^[\da-f-]{36}$/u);
+      expect(sends).toMatchObject([
+        { body: { rates: 'sealed-1' }, idempotencyKey: firstKey },
+        { body: { rates: 'sealed-2' }, idempotencyKey: firstKey },
+      ]);
+    });
+
+    it('reuses the Schedule key on retry and gives a changed time a new key', async () => {
+      const sent = onMessages({
+        'POST /api/events/ev_1/messages/check': () =>
+          json({ people: 1, toldByEmail: 1, cantBeTold: [] }),
+        'POST /api/events/ev_1/messages': () => json({}, 500),
+      });
+
+      fireEvent.click(await screen.findByRole('button', { name: 'New' }));
+      writeMessage(screen.getByRole('textbox', { name: 'Message' }), 'Dinner starts at seven');
+
+      async function schedule(time: string) {
+        fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+        fireEvent.click(
+          within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Later…' }),
+        );
+        const dialog = within(await screen.findByRole('dialog', { name: 'When it goes' }));
+        fireEvent.change(dialog.getByLabelText('Date'), { target: { value: '2030-11-15' } });
+        fireEvent.change(dialog.getByLabelText('Time'), { target: { value: time } });
+        fireEvent.click(dialog.getByRole('button', { name: 'Schedule' }));
+        await screen.findByText('Not sent. Try again in a moment.');
+      }
+
+      await schedule('20:00');
+      await schedule('20:00');
+      await schedule('21:00');
+      const [firstKey, retryKey, changedKey] = sent
+        .filter(({ line }) => line === 'POST /api/events/ev_1/messages')
+        .map(({ idempotencyKey }) => idempotencyKey);
+
+      expect(firstKey).toMatch(/^[\da-f-]{36}$/u);
+      expect(retryKey).toBe(firstKey);
+      expect(changedKey).toMatch(/^[\da-f-]{36}$/u);
+      expect(changedKey).not.toBe(firstKey);
+    });
+
     it('keeps Send now’s check with its line when the press does not reach Soirely', async () => {
       onMessages({
         'GET /api/events/ev_1/messages': () =>
@@ -2668,6 +2771,7 @@ describe('Messages at a desk (sc-3942)', () => {
         line: 'PUT /api/events/ev_1/messages/m_1',
         body: { subject: null, message: 'Dinner starts at eight' },
         ifMatch: '"1"',
+        idempotencyKey: null,
       }),
     );
     expect(await screen.findByRole('button', { name: 'Edit' })).toBeTruthy();
