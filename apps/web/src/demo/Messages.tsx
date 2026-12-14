@@ -54,6 +54,8 @@ import {
   singleKeys,
   waitingLine,
   litOf,
+  asideOf,
+  cancelsAway,
 } from './messages.ts';
 import { ConversationPane } from './MessagesThread.tsx';
 import { answerSaid } from './messagesAnswer.ts';
@@ -147,6 +149,10 @@ function firstFocus(state: MessagesState | null): string | null {
     case 'write':
     case 'cancelled':
     case 'typedBraces':
+    case 'newCancelledInFollowUp':
+    case 'newCancelledInNew':
+    case 'newCancelledOpened':
+    case 'newCancelledAside':
       return 'body';
     case 'previewNobody':
       return 'preview';
@@ -445,10 +451,19 @@ function Messages({
 
   const onCancelled = useEffectEvent(() => {
     const next = cancelledFocus(inbox);
+    const away = cancelsAway(inbox);
 
     act({ kind: 'cancel' });
-    focus(next);
+    if (away) say(MW.cancelledSaid);
+    else focus(next);
   });
+
+  /** ux #172989: these states open as the Cancel is answered, so it is said once, and focus stays in the box. */
+  const answeredAway = state === 'newCancelledInFollowUp' || state === 'newCancelledInNew';
+
+  useEffect(() => {
+    if (answeredAway) say(MW.cancelledSaid);
+  }, [answeredAway, say]);
 
   useEffect(() => {
     if (!holding) return;
@@ -547,6 +562,13 @@ function Messages({
   function openRow(id: ConvoId, toHeading: boolean): void {
     remember(`row:${id}`);
     leaveCard(id);
+    const aside = asideOf(inbox, id);
+
+    if (aside != null) {
+      act({ kind: 'reopen', id });
+      if (toHeading) focus(aside.cancelled ? 'body' : 'subject');
+      return;
+    }
     const drafting = isNew(id) && outsIn(inbox, id).length === 0;
 
     if (drafting) {
