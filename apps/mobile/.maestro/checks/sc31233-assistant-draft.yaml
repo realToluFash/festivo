@@ -50,8 +50,6 @@ appId: host.exp.Exponent
 - tapOn: { id: 'eventForm.assist.venueName.dismiss' }
 - assertNotVisible: { id: 'eventForm.assist.venueName' }
 - takeScreenshot: draft-accepted-dismissed-product
-- scrollUntilVisible:
-    { element: { id: 'eventForm.send' }, direction: DOWN, timeout: 20000, centerElement: true }
 - assertVisible: { id: 'eventForm.send' }
 - tapOn: { id: 'eventForm.send' }
 - extendedWaitUntil: { visible: { id: 'eventForm.assist.check' }, timeout: 15000 }
