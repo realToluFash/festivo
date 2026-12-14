@@ -165,6 +165,22 @@ final class GuestConversationsTest extends ApiTestCase
     }
 
     #[Test]
+    public function stoppingTextsDoesNotChangeWhereAnEmailQuestionIsAnswered(): void
+    {
+        $ada = $this->add('Ada Okafor', 'ada@example.test');
+        $this->changeMobile($ada, self::NUMBER);
+        $this->mail('ada@example.test', 'Where do we park?');
+        self::mockTime(new DateTimeImmutable('2026-11-21T13:30:00+00:00'));
+        $this->text(self::NUMBER, 'STOP', 'SM4');
+
+        $key = 'guest:' . $ada;
+        self::assertSame(['message', 'stopped'], Vec\map($this->items($ada), static fn (array $item): mixed => $item['kind']));
+        self::assertSame('needsYou', $this->row($this->as($this->owner, 'GET', $this->conversations()), $key)['section']);
+        $check = $this->as($this->owner, 'POST', $this->conversations() . '/' . $key . '/answer/check', []);
+        self::assertSame(['email'], $check['channels']);
+    }
+
+    #[Test]
     public function markAsDoneSettlesAConversationUntilTheGuestWritesAgain(): void
     {
         $emeka = $this->add('Emeka Nwosu', 'emeka@example.test');

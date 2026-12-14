@@ -14,6 +14,7 @@ use App\Entity\InboundMessage;
 use App\Enum\GuestChannel;
 use App\Enum\GuestMessageKind;
 use App\Enum\InboundChannel;
+use App\Enum\InboundKind;
 use App\Enum\NotificationDeliveryStatus;
 use App\Repository\GuestMessageRepository;
 use DateTimeInterface;
@@ -83,7 +84,7 @@ final readonly class ConversationReader
      */
     public function noticeChannels(Event $event, Guest $guest): array
     {
-        $latest = $this->entityManager->getRepository(InboundMessage::class)->findOneBy(['event' => $event, 'guest' => $guest], ['receivedAt' => 'DESC', 'id' => 'DESC']);
+        $latest = $this->entityManager->getRepository(InboundMessage::class)->findOneBy(['event' => $event, 'guest' => $guest, 'kind' => InboundKind::Message], ['receivedAt' => 'DESC', 'id' => 'DESC']);
         $channel = $latest?->getChannel()->notice();
 
         if (null !== $channel) {
