@@ -56,8 +56,7 @@ final class SupportOverrideRepository extends ServiceEntityRepository
     }
 
     /**
-     * Past its date at `$at` without staff ending it, and not yet in the Audit log, locked with its organisation until the transaction ends.
-     * The join keeps a soft-deleted organisation's overrides out until it is restored (sc-169216).
+     * The inner join keeps a soft-deleted organisation's overrides out until it is restored.
      *
      * @return list<SupportOverride>
      */
