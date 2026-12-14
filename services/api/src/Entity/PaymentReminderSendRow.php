@@ -37,7 +37,7 @@ class PaymentReminderSendRow
     private string $description;
 
     #[ORM\Column(type: Types::BIGINT)]
-    private string $amountMinor;
+    private int $amountMinor;
 
     public function __construct(PaymentReminderSend $send, int $position, Uuid $paymentId, Event $event, string $vendorName, string $description, int $amountMinor)
     {
@@ -47,7 +47,7 @@ class PaymentReminderSendRow
         $this->event = $event;
         $this->vendorName = $vendorName;
         $this->description = $description;
-        $this->amountMinor = (string) $amountMinor;
+        $this->amountMinor = $amountMinor;
     }
 
     public function getSend(): PaymentReminderSend
@@ -82,6 +82,6 @@ class PaymentReminderSendRow
 
     public function getAmountMinor(): int
     {
-        return (int) $this->amountMinor;
+        return $this->amountMinor;
     }
 }

@@ -45,7 +45,7 @@ class DishVariant
     private array $diets;
 
     #[ORM\Column(type: Types::BIGINT, nullable: true)]
-    private ?string $lastPriceMinor = null;
+    private ?int $lastPriceMinor = null;
 
     #[ORM\Column(type: Types::STRING, length: 3, nullable: true)]
     private ?string $lastPriceCurrency = null;
@@ -114,7 +114,7 @@ class DishVariant
 
     public function getLastPriceMinor(): ?int
     {
-        return null === $this->lastPriceMinor ? null : (int) $this->lastPriceMinor;
+        return $this->lastPriceMinor;
     }
 
     public function getLastPriceCurrency(): ?string
@@ -124,7 +124,7 @@ class DishVariant
 
     public function setLastPrice(?int $minor, ?string $currency): void
     {
-        $this->lastPriceMinor = null === $minor ? null : (string) $minor;
+        $this->lastPriceMinor = $minor;
         $this->lastPriceCurrency = null === $minor ? null : $currency;
     }
 

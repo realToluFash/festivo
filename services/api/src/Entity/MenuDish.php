@@ -56,7 +56,7 @@ class MenuDish
 
     /** Cost per cover in the event's currency's minor unit (sc-100), or the variant's a dish folded back from (sc-3903); null is unpriced, never zero. A dish with variants has none. */
     #[ORM\Column(type: Types::BIGINT, nullable: true)]
-    private ?string $costMinor = null;
+    private ?int $costMinor = null;
 
     /** The library Last price's currency when it was not the event's, so the copy's Cost was left for the host to set. */
     #[ORM\Column(type: Types::STRING, length: 3, nullable: true)]
@@ -100,7 +100,7 @@ class MenuDish
         }
 
         if ($dish->getLastPriceCurrency() === $eventCurrency) {
-            $copy->costMinor = (string) $price;
+            $copy->costMinor = $price;
             $copy->costFilled = true;
         } else {
             $copy->pricedIn = $dish->getLastPriceCurrency();
@@ -160,7 +160,7 @@ class MenuDish
 
     public function getCostMinor(): ?int
     {
-        return null === $this->costMinor ? null : (int) $this->costMinor;
+        return $this->costMinor;
     }
 
     public function getPricedIn(): ?string
@@ -180,7 +180,7 @@ class MenuDish
             $this->costFilled = false;
         }
 
-        $this->costMinor = null === $costMinor ? null : (string) $costMinor;
+        $this->costMinor = $costMinor;
 
         if (null !== $costMinor) {
             $this->pricedIn = null;
@@ -192,7 +192,7 @@ class MenuDish
     {
         $this->allergens = $variant->getAllergens();
         $this->diets = $variant->getDiets();
-        $this->costMinor = null === $variant->getCostMinor() ? null : (string) $variant->getCostMinor();
+        $this->costMinor = $variant->getCostMinor();
         $this->pricedIn = null;
         $this->costFilled = false;
     }
