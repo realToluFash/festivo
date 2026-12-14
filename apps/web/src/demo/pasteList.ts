@@ -25,7 +25,6 @@ export const WORKED = [
 
 export const TWO_NUMBERS = `${WORKED}\nAunty Bisi 0803 111 2222 / 0705 333 4444`;
 
-/** The checks a paste meets beyond the worked example: an address that isn't one, a person twice, a number too short for its own country, a joined line's companions, and a nameless line with two numbers. */
 export const CHECKS = [
   'Ada Obi ada@nodot',
   'Kemi Ade kemi.ade@mail.com, 0803 111 2222',
@@ -137,7 +136,6 @@ export function readLines(text: string): PastedRow[] {
 
 const hasCode = (written: string) => /^(?:\+|00)/u.test(written);
 
-/** The countries the demo knows a number's length for, by its code: the national digits after it. */
 const COUNTRIES: readonly { code: string; country: string; digits: number }[] = [
   { code: '234', country: 'Nigeria', digits: 10 },
   { code: '233', country: 'Ghana', digits: 9 },
@@ -145,7 +143,6 @@ const COUNTRIES: readonly { code: string; country: string; digits: number }[] = 
   { code: '1', country: 'the US and Canada', digits: 10 },
 ];
 
-/** A number written with its code: the country it names, and whether it is too short or long there. */
 export function codedLength(written: string): {
   country: string | null;
   too: 'short' | 'long' | null;
@@ -349,7 +346,6 @@ function emailIssue(email: string | null): Issue | null {
   };
 }
 
-/** sc-3781's No name fixes: a usable email, or with none the number as pasted. */
 function nameFixes(email: string | null, number: string | undefined): Fix[] {
   if (shaped(email))
     return [{ key: 'useEmail', label: PW.useEmail, done: PW.namedEmail(email), outcome: 'create' }];
@@ -394,7 +390,6 @@ function twiceIssues(rows: readonly PastedRow[], org: Org): Map<number, Issue> {
   return found;
 }
 
-/** The rows of a paste, each with what it needs: a missing name, a number that is not yet one to save, an address that isn't one, and a person pasted twice. */
 export function pasteRows(text: string, org: Org): PasteRow[] {
   const read = readLines(text);
   const twice = twiceIssues(read, org);
@@ -429,7 +424,6 @@ export function namedBy(row: PastedRow, decisions: PasteDecisions): string | und
   return row.numbers[Number(chosen?.[1] ?? 0)] ?? row.numbers[0];
 }
 
-/** A decided block's done line; Use the phone as the name follows the number chosen. */
 export function doneLine(row: PasteRow, issue: Issue, fix: Fix, decisions: PasteDecisions): string {
   if (issue.part !== 'name' || fix.key !== 'usePhone') return fix.done;
   const number = namedBy(row, decisions);
@@ -629,7 +623,6 @@ export function pasteImport(
   };
 }
 
-/** The people Create would add from a paste: each row it creates, and that row's companions. */
 export function pastePeople(rows: readonly PasteRow[], decisions: PasteDecisions): number {
   return rows
     .filter(

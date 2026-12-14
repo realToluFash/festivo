@@ -1147,11 +1147,9 @@ export interface ImportStart {
   /** sc-147758: the row just decided that stays under Still to decide while it offers a press. */
   held: number | null;
   bulks: Bulks;
-  /** sc-171854: Or paste a list's box, and the list once read. */
   box: PasteBox;
   pasted: Pasted | null;
   org: Org;
-  /** The row a paste state opens scrolled to. */
   focusRow: number | null;
 }
 
@@ -1499,12 +1497,10 @@ export function importStart(state: ImportState): ImportStart {
   }
 }
 
-/** The worked example read, with what each state has decided. */
 export function pastedOf(text: string, org: Org, decisions: PasteDecisions = {}): Pasted {
   return { text, rows: pasteRows(text, org), decisions, bulks: {} };
 }
 
-/** The worked example after Add +234 on row 2 and Apply to 2 similar rows. */
 function appliedOf(org: Org): Pasted {
   const read = pastedOf(WORKED, org);
 
