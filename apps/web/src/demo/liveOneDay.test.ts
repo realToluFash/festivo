@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { eventPhase, nextUp } from '@soirely/domain';
 
-import { DINER, clockOf, sampleEvent } from './events.ts';
+import { CLOCKS, DINER, clockOf, sampleEvent } from './events.ts';
 import { timelineOf } from './kitchen.ts';
 import {
   DINER_ID,
@@ -36,7 +36,11 @@ describe('a one-day event happening now (sc-93858)', () => {
   });
 
   it('has no end among its dates, as the server serves a one-day event', () => {
-    expect(at('liveOneDay').dates.map((one) => one.at)).toEqual([DINER.startsAt]);
+    expect(
+      at('liveOneDay')
+        .dates.filter((one) => one.owner === 'event')
+        .map((one) => one.at),
+    ).toEqual([DINER.startsAt]);
   });
 
   it('with nothing ahead, its card has no step and Coming up says when it ends', () => {
@@ -73,5 +77,22 @@ describe('a one-day event happening now (sc-93858)', () => {
 
   it('opens each state at its own clock', () => {
     expect(clockOf('liveOneDaySpeeches').toISOString()).toBe('2026-11-03T21:15:00.000Z');
+  });
+});
+
+describe('Dîner before it starts, the Coming up of sc-169714', () => {
+  it('holds a Next up Automatic row, a lone Automatic row and the start', () => {
+    const now = CLOCKS.rest;
+    const dates = timelineOf(DINER, now);
+    const shows = comingUpShows(DINER, eventPhase(DINER, now), dates, now, false, 'en-GB');
+
+    expect(
+      shows.kind === 'rows' &&
+        shows.rows.map(({ milestone, nextUp: next }) => [milestone.title, milestone.owner, next]),
+    ).toEqual([
+      ['Picks close', 'automatic', true],
+      ['Replies close', 'automatic', false],
+      ['Dîner en direct starts', 'event', false],
+    ]);
   });
 });
