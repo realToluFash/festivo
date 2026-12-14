@@ -427,8 +427,10 @@ function Messages({
     if (onePane && !open && list.current != null) list.current.scrollTop = listAt.current;
   }, [onePane, open]);
 
-  const counting = inbox.outs.find((out) => out.stage === 'countdown' && out.holding !== true);
-  const heldAt = inbox.outs.findIndex((out) => out.stage === 'countdown' && out.holding === true);
+  const counting = inbox.outs.find((out) => out.stage === 'countdown' && out.holding == null);
+  const heldKey = inbox.outs
+    .flatMap((out) => (out.stage === 'countdown' && out.holding != null ? [out.holding] : []))
+    .join(' ');
   const sending = inbox.outs.some((out) => out.stage === 'sending');
 
   const onTick = useEffectEvent(() => {
@@ -444,20 +446,39 @@ function Messages({
     return () => window.clearInterval(timer);
   }, [counting]);
 
-  const onCancelled = useEffectEvent(() => {
-    const next = cancelledFocus(inbox, heldAt);
+  const answers = useRef(new Map<number, number>());
 
-    act({ kind: 'cancel', at: heldAt });
+  const onCancelled = useEffectEvent((holding: number) => {
+    answers.current.delete(holding);
+    const at = inbox.outs.findIndex((out) => out.stage === 'countdown' && out.holding === holding);
+
+    if (at < 0) return;
+
+    const next = cancelledFocus(inbox, at);
+
+    act({ kind: 'cancel', at });
     focus(next);
   });
 
   useEffect(() => {
-    if (heldAt < 0) return;
+    const waiting = answers.current;
 
-    const timer = window.setTimeout(() => onCancelled(), ANSWER_MS);
+    for (const holding of heldKey === '' ? [] : heldKey.split(' ').map(Number))
+      if (!waiting.has(holding))
+        waiting.set(
+          holding,
+          window.setTimeout(() => onCancelled(holding), ANSWER_MS),
+        );
+  }, [heldKey]);
 
-    return () => window.clearTimeout(timer);
-  }, [heldAt]);
+  useEffect(() => {
+    const waiting = answers.current;
+
+    return () => {
+      waiting.forEach((timer) => window.clearTimeout(timer));
+      waiting.clear();
+    };
+  }, []);
 
   const waiting = inbox.draft?.going === 'waiting';
 

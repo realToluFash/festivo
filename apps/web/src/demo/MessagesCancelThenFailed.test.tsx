@@ -149,6 +149,35 @@ describe('A Send or Schedule that fails after a Cancel closed its check (sc-1341
     },
   );
 
+  it.each([
+    ['the retried Send first', 0, 1],
+    ['the Send after it first', 1, 0],
+  ] as const)(
+    'answers two Cancels pressed a second apart, %s, each on its own (#172889)',
+    SLOW,
+    async (_order, first, second) => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      await messages('cancelThenSendFailed');
+
+      fireEvent.click(within(failedBubble()).getByRole('button', { name: 'Try again' }));
+      await seconds(3);
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      fireEvent.click(await screen.findByRole('button', { name: /^Send to \d+ people$/ }, WAIT));
+      await seconds(3);
+
+      const cancels = screen.getAllByRole('button', { name: 'Cancel' });
+      expect(cancels).toHaveLength(2);
+      fireEvent.click(cancels[first] as HTMLElement);
+      await seconds(1);
+      fireEvent.click(cancels[second] as HTMLElement);
+      await seconds(4);
+
+      expect(screen.queryByText(/Sending in \d+…/, { selector: '.mg-countdown-words' })).toBeNull();
+      expect(box().textContent).toContain(FOLLOW_UP);
+      expect(box().textContent).toContain(GATES);
+    },
+  );
+
   it(
     'brings the line back when a Send’s Try again fails too, and the next one works',
     SLOW,

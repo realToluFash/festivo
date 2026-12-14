@@ -3368,8 +3368,8 @@ export interface Out {
   heldAfterSend?: HeldAfterSend;
   /** sc-134174: the Cancel did not stop it; said under its bubble until the next send. */
   notCancelled?: NotCancelled | undefined;
-  /** sc-134137: Cancel pressed and on its way; the countdown holds at its number until Soirely answers. */
-  holding?: boolean;
+  /** sc-134137: Cancel pressed and on its way; the countdown holds at its number until Soirely answers. Each hold has its own number, so each gets its own answer (#172889). */
+  holding?: number;
   setAside?: SetAside;
   /** sc-134137: a Send or Schedule that failed after a Cancel closed its check; said under its own bubble, the box left as it is. */
   notSent?: NotSentOut | undefined;
@@ -4122,7 +4122,7 @@ function stateSeedOf(state: MessagesState | null): Inbox {
       return check.draft == null ? check : { ...check, draft: { ...check.draft, going } };
     }
     case 'cancelHeld':
-      return { ...base, pane: open('new'), outs: [outOf('countdown', { left: 1, holding: true })] };
+      return { ...base, pane: open('new'), outs: [outOf('countdown', { left: 1, holding: 1 })] };
     case 'cancelThenSendFailed':
     case 'cancelThenScheduleFailed':
     case 'cancelThenSendFailedAgain':
@@ -5587,7 +5587,7 @@ export function changed(inbox: Inbox, change: Change): Inbox {
       return {
         ...inbox,
         outs: inbox.outs.map((out) =>
-          out.stage !== 'countdown' || out.holding === true
+          out.stage !== 'countdown' || out.holding != null
             ? out
             : out.left <= 1
               ? { ...out, stage: 'sending', left: 0, notCancelled: atZero(out.notCancelled) }
@@ -5596,11 +5596,12 @@ export function changed(inbox: Inbox, change: Change): Inbox {
       };
     case 'hold': {
       const at = countingAt(inbox, change.at);
+      const holding = Math.max(0, ...inbox.outs.map((out) => out.holding ?? 0)) + 1;
 
       return {
         ...inbox,
         outs: inbox.outs.map((out, index) =>
-          index === at ? { ...out, holding: true, notCancelled: undefined } : out,
+          index === at && out.holding == null ? { ...out, holding, notCancelled: undefined } : out,
         ),
       };
     }
