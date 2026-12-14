@@ -3,6 +3,7 @@ import type { TFunction } from 'i18next';
 import { describe, expect, it } from 'vitest';
 import {
   countWords,
+  movedSenderLine,
   notReachedOf,
   personRowWords,
   setSingleKeysOn,
@@ -22,6 +23,8 @@ const WORDS: Record<string, string> = {
 const t = ((key: string, options?: { count?: number }) => {
   if (key === 'eventMessages.waitingCount') return `${options?.count} waiting`;
   if (key === 'eventMessages.notMatchedCount') return `${options?.count} not matched`;
+  if (key === 'eventMessages.sharedBy') return `shared by ${options?.count} guests`;
+  if (key === 'eventMessages.matchedByHand') return 'matched by hand';
 
   return WORDS[key] ?? key;
 }) as unknown as TFunction;
@@ -191,5 +194,19 @@ describe('the single-key shortcuts', () => {
     expect(stepRow(order, 'guest:a', 'next')).toBe('sender:b');
     expect(stepRow(order, 'm1', 'next')).toBeNull();
     expect(stepRow(order, 'guest:a', 'previous')).toBeNull();
+  });
+});
+
+describe('movedSenderLine', () => {
+  const shared = { senderId: 's', channel: 'sms', matched: 'shared', sharedBy: 2 } as const;
+
+  it('names the number and how many guests hold it', () => {
+    expect(movedSenderLine({ ...shared, address: '+44 7700 900412' }, t)).toBe(
+      '+44 7700 900412 · shared by 2 guests',
+    );
+  });
+
+  it('says a sender was matched by hand, and leaves out an address the member may not see', () => {
+    expect(movedSenderLine({ ...shared, matched: 'byHand' }, t)).toBe('matched by hand');
   });
 });

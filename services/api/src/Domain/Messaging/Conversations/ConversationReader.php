@@ -6,6 +6,7 @@ namespace App\Domain\Messaging\Conversations;
 
 use App\Domain\Messaging\GuestMessages\GuestMessageNotice;
 use App\Domain\Messaging\GuestMessages\GuestMessageSerialiser;
+use App\Entity\ConversationSender;
 use App\Entity\Event;
 use App\Entity\Guest;
 use App\Entity\GuestMessage;
@@ -52,6 +53,7 @@ final readonly class ConversationReader
             'name' => $guest->getFullName(),
             ...($addresses ? ['address' => $guest->getEmail() ?? $guest->getMobile()] : []),
             'items' => $items,
+            'senders' => $this->senders($event, $guest, $inbound, $addresses),
             'noticeChannels' => Vec\map($this->noticeChannels($event, $guest), static fn (GuestChannel $channel): string => $channel->value),
             'done' => $this->done($event, $key),
         ];
@@ -105,6 +107,48 @@ final readonly class ConversationReader
         $channels = Vec\filter(GuestChannel::cases(), static fn (GuestChannel $channel): bool => Iter\contains($invited, $channel->value));
 
         return [] === $channels ? [GuestChannel::Email] : $channels;
+    }
+
+    /**
+     * The senders on this guest that Soirely did not match by their own address or number alone: matched by hand, or writing from one several guests hold. Each can be moved with Change guest.
+     *
+     * @param list<InboundMessage> $inbound
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function senders(Event $event, Guest $guest, array $inbound, bool $addresses): array
+    {
+        $byHand = Vec\map(
+            $this->entityManager->getRepository(ConversationSender::class)->findBy(['event' => $event, 'guest' => $guest]),
+            static fn (ConversationSender $sender): string => $sender->getSender(),
+        );
+        $latest = [];
+
+        foreach ($inbound as $message) {
+            if (InboundChannel::Page !== $message->getChannel()) {
+                $latest[$message->getSender()] = $message;
+            }
+        }
+
+        $senders = [];
+
+        foreach ($latest as $sender => $message) {
+            $hand = Iter\contains($byHand, $sender);
+
+            if (!$hand && $message->getSharedBy() < 2) {
+                continue;
+            }
+
+            $senders[] = [
+                'senderId' => $message->getId()->toRfc4122(),
+                'channel' => $message->getChannel()->value,
+                'matched' => $hand ? 'byHand' : 'shared',
+                'sharedBy' => $message->getSharedBy(),
+                ...($addresses ? ['address' => $sender] : []),
+            ];
+        }
+
+        return $senders;
     }
 
     /** @return array<string, mixed> */

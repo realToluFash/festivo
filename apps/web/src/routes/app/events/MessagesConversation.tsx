@@ -25,6 +25,7 @@ import {
   answerChannelWord,
   channelWord,
   initialsOf,
+  movedSenderLine,
   withDayLines,
 } from './messagesConversations.ts';
 
@@ -62,6 +63,7 @@ export function ConversationPane({
   const { t } = useTranslation();
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const [picking, setPicking] = useState(false);
+  const [changing, setChanging] = useState(false);
   const { eventId } = desk;
 
   useEffect(() => {
@@ -102,6 +104,20 @@ export function ConversationPane({
     }, onChanged);
   }
 
+  const moved = sender ? undefined : conversation.senders?.[0];
+  const movedLine = moved == null ? null : movedSenderLine(moved, t);
+  const change =
+    desk.manage && moved != null ? (
+      <button
+        type="button"
+        className="desk-text"
+        data-focus="change"
+        onClick={() => setChanging(true)}
+      >
+        {t('eventMessages.changeGuest')}
+      </button>
+    ) : null;
+
   const action = !desk.manage ? null : done ? (
     <button
       type="button"
@@ -140,8 +156,12 @@ export function ConversationPane({
             {name}
           </h2>
           {sender && <p>{t('eventMessages.notMatched')}</p>}
-          {!sender && conversation.address != null && <p>{conversation.address}</p>}
+          {!sender && movedLine != null && <p>{movedLine}</p>}
+          {!sender && movedLine == null && conversation.address != null && (
+            <p>{conversation.address}</p>
+          )}
         </div>
+        {change}
         {action}
         <PaneBell />
       </header>
@@ -220,6 +240,30 @@ export function ConversationPane({
               desk.say(t('eventMessages.matchedSaid', { name: guest.name }));
               onMatched(`guest:${guest.id}`);
             }, onChanged);
+          }}
+        />
+      )}
+      {changing && moved != null && (
+        <WhoIsThis
+          sender={moved.address ?? name}
+          guests={(desk.guests ?? []).filter((guest) => guest.id !== conversation.guestId)}
+          onCancel={() => {
+            setChanging(false);
+            desk.focus('change');
+          }}
+          onPick={(guest) => {
+            setChanging(false);
+            api
+              .changeConversationGuest(
+                eventId,
+                conversation.guestId ?? '',
+                moved.senderId,
+                guest.id,
+              )
+              .then(() => {
+                desk.say(t('eventMessages.matchedSaid', { name: guest.name }));
+                onMatched(`guest:${guest.id}`);
+              }, onChanged);
           }}
         />
       )}

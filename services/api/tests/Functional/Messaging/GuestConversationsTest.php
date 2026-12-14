@@ -119,6 +119,7 @@ final class GuestConversationsTest extends ApiTestCase
 
         self::assertSame(['Is there parking?', 'Also, a plus one?'], Vec\map($this->items($kemi), static fn (array $item): mixed => $item['text']));
         self::assertSame('kemi@example.test', $this->guestEmail($kemi));
+        self::assertSame([['matched' => 'byHand', 'address' => 'kemi.work@example.test']], Vec\map($this->senders($kemi), static fn (array $one): array => Dict\select_keys($one, ['matched', 'address'])));
         self::assertSame(['waiting' => 1, 'notMatched' => 0], $this->as($this->owner, 'GET', $this->conversations() . '/counts'));
     }
 
@@ -135,6 +136,13 @@ final class GuestConversationsTest extends ApiTestCase
 
         self::assertCount(0, $this->items($first));
         self::assertSame(['We are on our way'], Vec\map($this->items($second), static fn (array $item): mixed => $item['text']));
+        $shared = $this->senders($second)[0] ?? self::fail('no shared sender');
+        self::assertSame(['shared', 2], [$shared['matched'], $shared['sharedBy']]);
+
+        $this->as($this->owner, 'PUT', $this->conversations() . '/guest:' . $second . '/senders/' . Type\string()->coerce($shared['senderId']), ['guestId' => $first]);
+        self::assertSame(204, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame([], $this->items($second));
+        self::assertSame('byHand', ($this->senders($first)[0] ?? self::fail('not moved'))['matched']);
     }
 
     #[Test]
@@ -292,6 +300,14 @@ final class GuestConversationsTest extends ApiTestCase
         $event = self::em()->find(Event::class, $this->eventId) ?? self::fail('no event');
 
         return self::service(EventReplyAddresses::class)->addressOf($event) ?? self::fail('no reply domain');
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function senders(string $guestId): array
+    {
+        $conversation = $this->as($this->owner, 'GET', $this->conversations() . '/guest:' . $guestId);
+
+        return Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($conversation['senders']);
     }
 
     /** @return list<array<string, mixed>> */

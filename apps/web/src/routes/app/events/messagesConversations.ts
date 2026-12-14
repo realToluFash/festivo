@@ -2,6 +2,7 @@ import type {
   ConversationCounts,
   ConversationItem,
   ConversationRow,
+  ConversationSender,
   GuestMessageChannel,
   InboundChannel,
 } from '@soirely/api-client';
@@ -64,6 +65,18 @@ export function personRowWords(
     .join(' · ');
 
   return { title, line, tag: row.kind === 'sender' ? t('eventMessages.notMatched') : null };
+}
+
+/** The line under a guest's name when Soirely did not match their sender by its own address or number alone: the address where the member may see it, and how it came to be on this guest. */
+export function movedSenderLine(sender: ConversationSender, t: TFunction): string {
+  return [
+    sender.address,
+    sender.matched === 'byHand'
+      ? t('eventMessages.matchedByHand')
+      : t('eventMessages.sharedBy', { count: sender.sharedBy }),
+  ]
+    .filter((part) => part != null)
+    .join(' · ');
 }
 
 export function initialsOf(name: string | null): string {
