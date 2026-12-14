@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 
 import { Glyph } from '../components/Glyph.tsx';
 import { offButton } from '../offButton.ts';
@@ -20,8 +20,7 @@ export function WaitBlock({
   /** The check's own Send, so a way past is refused wherever the check's Send is (sc-156159). */
   onGo?: (() => void) | undefined;
 }) {
-  const { act, tell, to } = useInbox();
-  const billing = billingOf(to.state);
+  const { act } = useInbox();
   const way = waits.way;
 
   return (
@@ -38,7 +37,7 @@ export function WaitBlock({
           {line}
         </p>
       ))}
-      <div className="mg-waits-past">
+      <WaysPast>
         {way != null && (
           <button
             type="button"
@@ -53,18 +52,30 @@ export function WaitBlock({
             {way.word}
           </button>
         )}
-        {billing === 'add' ? (
-          <button
-            type="button"
-            className="desk-text"
-            onClick={() => tell(`${MW.addCredits} has its own design.`)}
-          >
-            {MW.addCredits}
-          </button>
-        ) : (
-          <AskOwner start={billing} owners={ownersOf(to.state)} />
-        )}
-      </div>
+      </WaysPast>
+    </div>
+  );
+}
+
+/** sc-114844's ways past for the reader's role, after any Send without: Add credits with billing.manage, Ask an owner without it. */
+export function WaysPast({ children = null }: { children?: ReactNode }) {
+  const { tell, to } = useInbox();
+  const billing = billingOf(to.state);
+
+  return (
+    <div className="mg-waits-past">
+      {children}
+      {billing === 'add' ? (
+        <button
+          type="button"
+          className="desk-text"
+          onClick={() => tell(`${MW.addCredits} has its own design.`)}
+        >
+          {MW.addCredits}
+        </button>
+      ) : (
+        <AskOwner start={billing} owners={ownersOf(to.state)} />
+      )}
     </div>
   );
 }

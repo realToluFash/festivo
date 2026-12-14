@@ -225,7 +225,11 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   resendSent: ['a resend, just sent', 'None of the 2 can be told yet'],
   resendLeftOut: [
     'a resend, one in progress and one held',
-    'Leaves out one guest in progress and one held for credits',
+    'Leaves out one in progress and one held; the wait line, then Credits cannot be added in the app',
+  ],
+  resendShortAsk: [
+    'a resend short of credits, Ask an owner',
+    'Bisi Okafor, Admin: the wait line, then Ask an owner; no Send without',
   ],
   nobody: ['nobody matches', 'Coming · 0: Nobody matches, and Send opens no check'],
   longSubject: ['a subject too long', 'Shorten the subject to 150 characters or fewer'],

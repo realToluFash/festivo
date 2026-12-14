@@ -333,6 +333,7 @@ export const MESSAGE_STATES = [
   ...TO_ROW_STATES,
   ...CREDITS_WARNING_STATES,
   { key: 'resendLeftOut', name: 'A resend, one in progress and one held' },
+  { key: 'resendShortAsk', name: 'A resend short of credits, Ask an owner' },
   ...PAGE_ONLY_STATES,
 ] as const;
 
@@ -388,6 +389,7 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
         !isStoppedState(one.key) &&
         !isCreditsWarningState(one.key) &&
         one.key !== 'resendLeftOut' &&
+        one.key !== 'resendShortAsk' &&
         !PAGE_ONLY_STATES.some((page) => page.key === one.key) &&
         !TO_ROW_STATES.some((row) => row.key === one.key),
     ).map((one) => ({ to: `${MESSAGES_AT}?state=${one.key}`, name: one.name })),
@@ -509,6 +511,10 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
     name: 'Resend: who it left out (sc-3966)',
     states: [
       { to: `${MESSAGES_AT}?state=resendLeftOut`, name: 'A resend, one in progress and one held' },
+      {
+        to: `${MESSAGES_AT}?state=resendShortAsk`,
+        name: 'A resend short of credits, Ask an owner',
+      },
     ],
   },
   {
@@ -4030,6 +4036,7 @@ function stateSeedOf(state: MessagesState | null): Inbox {
     case 'trySmsSent':
       return changed(reasons, { kind: 'textSms', id: 'olumide' });
     case 'resendLeftOut':
+    case 'resendShortAsk':
       return {
         ...changed(
           { ...changed(reasons, { kind: 'textSms', id: 'chidi' }), balance: 0 },

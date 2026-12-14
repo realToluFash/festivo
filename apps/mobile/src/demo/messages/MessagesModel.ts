@@ -52,7 +52,7 @@ import { type Previewing, previewStart } from './PreviewModel.ts';
 import { BRACED_BODY, DATED_BODY, PLAIN_BODY } from './PreviewSample.ts';
 import { type Refusal, TYPED_EDIT, refusalOf, reloaded, sayNobody } from './ScheduledSave.ts';
 import { EDGE } from './TokenText.ts';
-import { WAITS_STARTS, type Waits, type WaitsCheck } from './CheckWaits.ts';
+import { ADMIN, WAITS_STARTS, type Waits, type WaitsCheck } from './CheckWaits.ts';
 import {
   NO_STOPS,
   STOP_STATES,
@@ -267,6 +267,7 @@ export const MESSAGES_STATES = [
   'nobodyDue',
   ...REASON_STATES,
   'resendLeftOut',
+  'resendShortAsk',
   ...TELL_KINDS,
   ...TO_STATES,
   'notLoaded',
@@ -1232,6 +1233,8 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
         resendTicks: { email: true, sms: true, wa: false },
       };
     }
+    case 'resendShortAsk':
+      return { ...startOf('resendLeftOut', wide), waits: ADMIN };
     case 'closedReached':
       return {
         ...BASE,

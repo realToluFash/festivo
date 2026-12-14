@@ -585,6 +585,7 @@ function Resend({ talk, of }: { talk: Talk; of: ReachedOf }) {
       opensWith={resendTicksOf(talk.m, of)}
       checkOf={(ticks) => resendOf(talk.m, of, ticks)}
       balance={talk.m.balance}
+      waits={talk.m.waits}
       headRef={talk.checkRef}
       onGo={talk.onResent}
       onChange={() => talk.dispatch({ type: 'resending', open: false })}

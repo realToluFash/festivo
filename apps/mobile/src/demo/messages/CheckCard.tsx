@@ -18,7 +18,7 @@ import { QuietLine } from '../../components/messages/QuietLine.tsx';
 import { quietLineOf } from './Sms.ts';
 import { ChannelReach, InsteadLine } from './WhatsAppParts.tsx';
 import { CHANNEL_WORD, type ChannelKey, W, say } from './MessagesWords.ts';
-import { WaitBlock } from './WaitBlock.tsx';
+import { WaitBlock, WaysPastFor } from './WaitBlock.tsx';
 
 /** The one filled button in the check: 48 tall, growing with its words. */
 export function BigButton({
@@ -313,6 +313,7 @@ export function ResendCheck({
   opensWith,
   checkOf,
   balance = BALANCE,
+  waits = OWNER,
   headRef,
   onGo,
   onChange,
@@ -323,6 +324,8 @@ export function ResendCheck({
   /** Counted again on every tick: who can be told follows the channels ticked. */
   checkOf: (ticks: ResendTicks) => ResendView;
   balance?: number;
+  /** Who reads it: short of credits, the app's line with billing.manage, Ask an owner without it; no Send without (pm, 14 Dec). */
+  waits?: Waits | undefined;
   headRef?: Ref<TextHandle>;
   onGo: (count: number, ticks: ResendTicks) => void;
   onChange: () => void;
@@ -382,11 +385,16 @@ export function ResendCheck({
           )}
         </View>
       )}
-      {says.waits.map((wait) => (
-        <Text key={wait} size={14} weight="medium" style={styles.line}>
-          {wait}
-        </Text>
-      ))}
+      {says.waits.length > 0 && (
+        <View style={styles.waits} testID="messages.resend.waits">
+          {says.waits.map((wait) => (
+            <Text key={wait} size={14} weight="medium" style={styles.line}>
+              {wait}
+            </Text>
+          ))}
+          <WaysPastFor waits={waits} testID="messages.resend" />
+        </View>
+      )}
       {says.credits != null && (
         <Text size={13.5} weight="medium" style={[styles.small, styles.figures]}>
           {says.credits}
@@ -444,6 +452,7 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorInset,
   },
   cant: { gap: 3 },
+  waits: { gap: tokens.spaceXs },
   ask: {
     width: '100%',
     maxWidth: 520,

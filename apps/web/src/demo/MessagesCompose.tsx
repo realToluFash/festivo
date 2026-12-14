@@ -64,7 +64,7 @@ import { ToPopover } from './MessagesTo.tsx';
 import { ChosenChips, LeftOutLine } from './MessagesChoose.tsx';
 import { SmsClock, SmsReach, SmsWait } from './MessagesSms.tsx';
 import { smsReachLine } from './messagesSms.ts';
-import { WaitBlock } from './MessagesWaits.tsx';
+import { WaitBlock, WaysPast } from './MessagesWaits.tsx';
 import { StoppedAbove, StoppedSlot } from './SendingStopped.tsx';
 import { RESEND_AT, STOPPED_FOCUS, useSendingStopped } from './useSendingStopped.ts';
 import { waitsCheckOf, waitsOf } from './messagesWaits.ts';
@@ -910,6 +910,7 @@ export function ResendCard() {
   const check = resendOf(inbox, thread, ticks, to.book.groups, of);
   const none = check.count === 0;
   const firstTell = of === 'pageOnly';
+  const waits = !none && inbox.balance === 0 && check.texts + check.whatsApps > 0;
 
   function back(): void {
     act({ kind: 'reached', of, thread });
@@ -971,11 +972,14 @@ export function ResendCard() {
           )}
         </div>
       )}
-      {!none && inbox.balance === 0 && check.texts > 0 && (
-        <p className="mg-check-ink">{many('smsWaits', check.texts)}</p>
-      )}
-      {!none && inbox.balance === 0 && check.whatsApps > 0 && (
-        <p className="mg-check-ink">{many('whatsAppWaits', check.whatsApps)}</p>
+      {waits && (
+        <div className="mg-waits">
+          {check.texts > 0 && <p className="mg-check-ink">{many('smsWaits', check.texts)}</p>}
+          {check.whatsApps > 0 && (
+            <p className="mg-check-ink">{many('whatsAppWaits', check.whatsApps)}</p>
+          )}
+          <WaysPast />
+        </div>
       )}
       {!none && inbox.balance > 0 && check.credits > 0 && (
         <p className="mg-credits">

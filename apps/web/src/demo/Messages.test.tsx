@@ -952,6 +952,42 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
   );
 
   it(
+    'offers a resend short of credits the role’s way past and no Send without (pm, 14 Dec)',
+    SLOW,
+    async () => {
+      for (const [state, way, notWay] of [
+        ['resendLeftOut', 'Add credits', 'Ask an owner'],
+        ['resendShortAsk', 'Ask an owner', 'Add credits'],
+      ] as const) {
+        await messages(state);
+        const check = () => screen.getByRole('alertdialog', { name: 'Check it before it goes' });
+        const sms = within(check()).getByRole('checkbox', { name: 'SMS' });
+        const order = [
+          within(check()).getByText('3 SMS messages will wait for credits.'),
+          within(check()).getByRole('button', { name: way }),
+          within(check()).getByRole('button', { name: 'Send to 3 people' }),
+        ];
+
+        for (const [before, after] of [order.slice(0, 2), order.slice(1)]) {
+          expect(before?.compareDocumentPosition(after as Node) ?? 0, state).toBe(
+            Node.DOCUMENT_POSITION_FOLLOWING,
+          );
+        }
+        expect(within(check()).queryByRole('button', { name: notWay }), state).toBeNull();
+        expect(
+          within(check()).queryByRole('button', { name: /^Send (without|by email)/u }),
+        ).toBeNull();
+
+        fireEvent.click(sms);
+        expect(within(check()).queryByText(/will wait for credits/u)).toBeNull();
+        expect(within(check()).queryByRole('button', { name: way })).toBeNull();
+        expect(within(check()).getByRole('checkbox', { name: 'SMS' })).toBe(sms);
+        cleanup();
+      }
+    },
+  );
+
+  it(
     'keeps the resend check’s ticks when only an unticked channel would reach them, and counts again',
     SLOW,
     async () => {
