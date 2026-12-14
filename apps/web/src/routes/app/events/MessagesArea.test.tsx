@@ -6820,10 +6820,14 @@ describe('Who it reached, per person (sc-3966)', () => {
   });
 
   it('says why and offers Fix email address again when Soirely cannot email the fixed address', async () => {
+    let updated: Record<string, string[]> = {};
     const sent = await openWho({
-      'GET /api/events/ev_1/messages/m_1': () => json({ message: withAddress() }),
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: withAddress(updated) }),
       'GET /api/events/ev_1/guests/g_olu': () => json({ guest: OLU }),
-      'PUT /api/events/ev_1/guests/g_olu': () => json({ guest: OLU }),
+      'PUT /api/events/ev_1/guests/g_olu': () => {
+        updated = { g_olu: ['emailChanged'] };
+        return json({ guest: { ...OLU, email: 'olu@gmail.com' } });
+      },
       'POST /api/events/ev_1/messages/m_1/resend/check': () =>
         json({
           ...trySmsCheck({
@@ -6865,6 +6869,16 @@ describe('Who it reached, per person (sc-3966)', () => {
     expect(sent.some((one) => one.line === 'POST /api/events/ev_1/messages/m_1/resend')).toBe(
       false,
     );
+
+    fireEvent.click(fix);
+    expect(within(olu).queryByText(/Soirely can't email/)).toBeNull();
+    fireEvent.click(within(olu).getByRole('button', { name: 'Cancel' }));
+
+    expect(
+      within(olu).getByText("Not sent. Soirely can't email olu@gmail.com. Unsubscribed."),
+    ).toBeTruthy();
+    const again = within(olu).getByRole('button', { name: 'Fix email address' });
+    await waitFor(() => expect(document.activeElement).toBe(again));
   });
 
   const STOP_LEAD =

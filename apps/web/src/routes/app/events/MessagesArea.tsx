@@ -4991,7 +4991,6 @@ function ReachedPane({
                                   }
                                   onClick={() => {
                                     setOffered(null);
-                                    setSuppressed(null);
                                     setFixing({ guestId: first.guestId, fix });
                                   }}
                                 >

@@ -160,7 +160,7 @@ export function WhoReachedPane({
     checking: checking === guestId,
     trying: trying?.guestId === guestId ? trying.words : null,
     busy: busy != null,
-    alert: alerts[guestId] ?? null,
+    alert: fixOpen && fixing?.guestId === guestId ? null : (alerts[guestId] ?? null),
     refix: refix === guestId,
   });
 
@@ -217,8 +217,7 @@ export function WhoReachedPane({
     if (isFix(action)) {
       opener.current = refs.current[`${person.guestId}.${action}`] ?? null;
       setOffered(null);
-      setRefix(null);
-      alert(person.guestId, null);
+      if (refix !== person.guestId) alert(person.guestId, null);
       setFixing({
         guestId: person.guestId,
         name: person.name,
@@ -325,6 +324,8 @@ export function WhoReachedPane({
         }
         return api.updateGuest(event.id, guestId, edit, tag).then(() => {
           setFixOpen(false);
+          setRefix((was) => (was === guestId ? null : was));
+          alert(guestId, null);
           onChanged();
           if (manages) {
             setOffered({ guestId, fix, address: typed.trim() });
