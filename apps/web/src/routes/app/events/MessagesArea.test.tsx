@@ -6939,6 +6939,32 @@ describe('Who it reached, per person (sc-3966)', () => {
     expect(within(olu).getByRole('button', { name: 'Undo' })).toBeTruthy();
   });
 
+  it('drops Send to {name} again once the row is read again as marked as told, and keeps Undo', async () => {
+    let told: Record<string, { by: string; at: string }> = {};
+    await openWho({
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: { ...withAddress(), told } }),
+      'GET /api/events/ev_1/guests/g_olu': () => json({ guest: OLU }),
+      'PUT /api/events/ev_1/guests/g_olu': () => {
+        told = { g_olu: { by: 'Ada Obi', at: '2026-11-05T09:20:00+00:00' } };
+        return json({ guest: { ...OLU, email: 'olu@gmail.com' } });
+      },
+    });
+    let olu = screen.getByText('Olu Bello').closest('li') as HTMLElement;
+    fireEvent.click(within(olu).getByRole('button', { name: 'Fix email address' }));
+    fireEvent.change(within(olu).getByRole('textbox', { name: 'Email address' }), {
+      target: { value: 'olu@gmail.com' },
+    });
+    fireEvent.click(within(olu).getByRole('button', { name: 'Save' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: /^Marked as told/ }));
+    olu = (await screen.findByText(/Marked as told by Ada Obi/)).closest(
+      'li.mg-person',
+    ) as HTMLElement;
+    expect(within(olu).queryByRole('button', { name: 'Send to Olu Bello again' })).toBeNull();
+    expect(within(olu).getByRole('button', { name: 'Undo' })).toBeTruthy();
+  });
+
   it('reads no Updated · not sent yet on a told row whose address has changed', async () => {
     await openWho({
       'GET /api/events/ev_1/messages/m_1': () =>

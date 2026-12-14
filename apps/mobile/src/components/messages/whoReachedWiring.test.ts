@@ -41,6 +41,16 @@ describe('Who it reached, wired as the demo has it (sc-3966)', () => {
     expect(screen).toContain('testID={`messages.notNow.${person.guestId}`}');
   });
 
+  it('offers Send to {name} again and Try SMS instead only on a row still not reached', () => {
+    expect(pane).toContain(
+      'offered: manages && notReached(group) && offered?.guestId === guestId,',
+    );
+    expect(pane).toContain(
+      'trying: notReached(group) && trying?.guestId === guestId ? trying.words : null,',
+    );
+    expect(screen).toContain('state={rows(person.guestId, section.group)}');
+  });
+
   it('says Not sent, never Sent, when sending again sent nothing', () => {
     expect(pane).toMatch(
       /refusedByStop\(error\)\s+\? refused\(person\.guestId\)\s+: alert\(person\.guestId, t\('eventMessages\.who\.textNotSent', \{ name: person\.name \}\)\)/,

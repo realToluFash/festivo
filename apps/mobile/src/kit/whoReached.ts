@@ -76,7 +76,7 @@ const MARK: Record<WhoGroup, MarkKey> = {
 
 const ON_THEIR_WAY: readonly WhoGroup[] = ['inProgress', 'held'];
 
-function notReached(group: WhoGroup): boolean {
+export function notReached(group: WhoGroup): boolean {
   return group !== 'told' && group !== 'reached';
 }
 

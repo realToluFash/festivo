@@ -4852,7 +4852,9 @@ function ReachedPane({
                   const email = lines.find((line) => line.channel === 'email');
                   const fixingHere = fixing?.guestId === first.guestId ? fixing : null;
                   const offeredHere =
-                    desk.manage && offered?.guestId === first.guestId ? offered : null;
+                    desk.manage && notReached && offered?.guestId === first.guestId
+                      ? offered
+                      : null;
 
                   return (
                     <li key={first.guestId} className="mg-person">
@@ -4941,7 +4943,7 @@ function ReachedPane({
                             })}
                           </p>
                         )}
-                        {desk.manage && trying === first.guestId && group !== 'told' && (
+                        {desk.manage && trying === first.guestId && notReached && (
                           <TrySmsCard
                             event={desk.event}
                             messageId={id}

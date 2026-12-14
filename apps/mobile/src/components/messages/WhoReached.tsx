@@ -1,4 +1,4 @@
-import { type AddressFix, type Show, numberFormat } from '@soirely/domain';
+import { type AddressFix, type Show, type WhoGroup, numberFormat } from '@soirely/domain';
 import { type ReactNode, type Ref, type RefObject, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -545,7 +545,7 @@ export function WhoReached({
   headRef: Ref<TextHandle>;
   filterRef: Ref<ViewInstance>;
   status: string | null;
-  rows: (guestId: string) => RowState;
+  rows: (guestId: string, group: WhoGroup) => RowState;
   timeOf: (at: string) => string;
   refFor: RefFor;
   actions: RowActions;
@@ -661,7 +661,7 @@ export function WhoReached({
                   {index > 0 && <View style={styles.hairline} />}
                   <Person
                     person={person}
-                    state={rows(person.guestId)}
+                    state={rows(person.guestId, section.group)}
                     closed={closed}
                     credits={credits}
                     timeOf={timeOf}

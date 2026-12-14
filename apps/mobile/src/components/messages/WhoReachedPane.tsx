@@ -6,6 +6,7 @@ import type {
 import {
   type AddressFix,
   type Show,
+  type WhoGroup,
   againChannelsOf,
   fixedGuestOf,
   notSentKey,
@@ -24,6 +25,7 @@ import {
   type TrySmsWords,
   type WhoPerson,
   isFix,
+  notReached,
   trySmsWords,
   whoView,
 } from '../../kit/whoReached.ts';
@@ -155,11 +157,11 @@ export function WhoReachedPane({
     focusHead();
   };
 
-  const rows = (guestId: string): RowState => ({
+  const rows = (guestId: string, group: WhoGroup): RowState => ({
     ...IDLE_ROW,
-    offered: manages && offered?.guestId === guestId,
+    offered: manages && notReached(group) && offered?.guestId === guestId,
     checking: checking === guestId,
-    trying: trying?.guestId === guestId ? trying.words : null,
+    trying: notReached(group) && trying?.guestId === guestId ? trying.words : null,
     busy: busy != null,
     alert: fixOpen && fixing?.guestId === guestId ? null : (alerts[guestId] ?? null),
   });
