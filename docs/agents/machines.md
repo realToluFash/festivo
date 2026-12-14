@@ -336,6 +336,12 @@ Every minute `sq run` reads them all in one call, writes its heartbeat, and sett
 - **A lease lapses with its machine.** A machine whose heartbeat is 5 minutes old has gone
   quiet, and any machine started with its roles takes them over. A worker it left running
   keeps its claim, below, so the new holder takes other work, never that one.
+- **A role taken over starts from the last hour's comments.** Which comments a role has
+  dealt with is kept in each machine's own queue, so a machine that takes a role from
+  another counts the role's comments older than an hour as read by the old holder. Only the
+  last hour's wake the role, rather than every thank-you it was tagged in since it last held
+  the role. Its journal says how many: `lead: taken over here; 3 comments older than an
+hour count as read by the machine that held it`.
 - **`standby` hands a role back.** A standby machine takes a role only while no live machine
   has started it as a first choice, and gives it back once its own worker is done, never in
   the middle of one.

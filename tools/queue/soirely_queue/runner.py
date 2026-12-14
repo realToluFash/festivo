@@ -15,7 +15,7 @@ import time
 
 from . import (background, checkout, desktop, drawing, harness, leftovers, local, machine, permissions,
                review,
-               roles, runlog, runtimes, sessions, shared, store, sync, update)
+               roles, runlog, runtimes, sessions, shared, store, sync, update, work)
 from .runtimes import codex
 
 VERSION_EVERY_SECONDS = 10 * 60
@@ -149,6 +149,7 @@ def agree(db, config, platform, now, say, remote, ready):
     """Settles with the other machines. Returns `(view, mine, elsewhere)`, or None when
     GitHub cannot be reached: then another machine may be taking this one's roles over, so
     nothing shared starts here, and only this machine's own ops work runs."""
+    held_before = (store.get_meta(db, "shared_view") or {}).get("mine")
     try:
         agreed = shared.reconcile(remote, db, config, started(db) & ready,
                                   lambda role: any_active(platform, config, role),
@@ -159,7 +160,25 @@ def agree(db, config, platform, now, say, remote, ready):
             "this machine's own ops work until it can")
         return None
     store.set_meta(db, "shared_unreachable", None)
+    if held_before is not None:
+        take_over_inbox(db, agreed[1] - set(held_before), now, say)
     return agreed
+
+
+def take_over_inbox(db, roles_, now, say):
+    """A role this machine has just taken from another starts from the comments of the last
+    hour: what is older, the machine that held it has read."""
+    if not roles_:
+        return
+    read = work.read_before_takeover(store.stories(db), sorted(roles_), store.handled(db),
+                                     machine.manual_testers(), now - work.TAKEN_OVER_GRACE)
+    for role in sorted(roles_):
+        store.mark_handled(db, role, read.get(role, []))
+        say(f"{role}: taken over here; {len(read.get(role, []))} comments older than an hour "
+            "count as read by the machine that held it")
+    if read:
+        from .cli import refresh_work
+        refresh_work(db, now)
 
 
 class Phases:
