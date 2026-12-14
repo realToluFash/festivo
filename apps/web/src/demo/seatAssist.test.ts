@@ -207,6 +207,22 @@ describe('accepting', () => {
     expect(assist?.leftOut.map((one) => one.guest?.id)).toEqual(['kwame']);
   });
 
+  it('leaves off a card asked again the guests seated by hand since', () => {
+    const fresh = { ...freshUi(), tab: 'seat' as const };
+    const gone = new Set(['kwame', 'marta', 'amaka']);
+    const assist = proposedOn(
+      { ...fresh, tray: fresh.tray.filter((one) => !gone.has(one.id)) },
+      'everyone',
+    ).assist;
+    const onRows = assist?.rows.flatMap((row) => row.parties) ?? [];
+
+    expect(assist?.notPlaced).toEqual([]);
+    expect(assist?.leftOut).toEqual([]);
+    expect(onRows.filter((id) => gone.has(id))).toEqual([]);
+    expect(assist?.rows.every((row) => row.parties.length > 0)).toBe(true);
+    expect(assist?.planned).toBeLessThanOrEqual(assist?.sent ?? 0);
+  });
+
   it('refuses a changed table whole, seating nobody at it', () => {
     const before = changedEight(proposed());
     const ui = acceptSeats(before, ['t8']);

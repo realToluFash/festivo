@@ -333,8 +333,15 @@ function markedWith(item: Item, party: Party, chairs: readonly number[]): Item {
   };
 }
 
-function noOne(id: string): Party {
-  return { id, name: id, companions: [], group: null, reply: 'coming' };
+function inTray<T extends { party: string }>(
+  ones: readonly T[],
+  parties: ReadonlyMap<string, Party>,
+): (T & { guest: Party })[] {
+  return ones.flatMap((one) => {
+    const guest = parties.get(one.party);
+
+    return guest == null ? [] : [{ ...one, guest }];
+  });
 }
 
 export function proposedOn(ui: Ui, asked: Chip, over: SeatAssist['over'] = null): Ui {
@@ -357,19 +364,25 @@ export function proposedOn(ui: Ui, asked: Chip, over: SeatAssist['over'] = null)
     };
   const rows: SeatRow[] = readingOrder(
     plan.items.filter((item) => proposal.tables.some((one) => one.table === item.id)),
-  ).map((item) => {
-    const one = proposal.tables.find((table) => table.table === item.id);
-    const ids = (one?.seats ?? []).map((seat) => seat.party);
+  )
+    .map((item) => {
+      const one = proposal.tables.find((table) => table.table === item.id);
+      const held = (one?.seats ?? []).flatMap((seat) => {
+        const party = parties.get(seat.party);
 
-    return {
-      table: item.id,
-      name: item.name,
-      why: one?.why ?? '',
-      at: 'pending',
-      parties: ids,
-      people: ids.reduce((sum, id) => sum + peopleIn(parties.get(id) ?? noOne(id)), 0),
-    };
-  });
+        return party == null ? [] : [party];
+      });
+
+      return {
+        table: item.id,
+        name: item.name,
+        why: one?.why ?? '',
+        at: 'pending' as const,
+        parties: held.map((party) => party.id),
+        people: held.reduce((sum, party) => sum + peopleIn(party), 0),
+      };
+    })
+    .filter((row) => row.parties.length > 0);
 
   return {
     ...ui,
@@ -386,8 +399,8 @@ export function proposedOn(ui: Ui, asked: Chip, over: SeatAssist['over'] = null)
       phase: 'card',
       asked,
       rows,
-      notPlaced: proposal.notPlaced.map((one) => ({ ...one, guest: parties.get(one.party) })),
-      leftOut: proposal.leftOut.map((one) => ({ ...one, guest: parties.get(one.party) })),
+      notPlaced: inTray(proposal.notPlaced, parties),
+      leftOut: inTray(proposal.leftOut, parties),
       over,
       sent: over?.sent ?? comingWithout(ui.tray),
       planned: rows.reduce((sum, row) => sum + row.people, 0),
