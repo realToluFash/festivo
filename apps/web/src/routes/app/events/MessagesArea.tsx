@@ -918,7 +918,11 @@ export function MessagesArea({
                 conversations
                   .find((one) => one.id === conversation)
                   ?.messages.map((one) => one.id) ?? [conversation],
-                pane.kind === 'message' ? pane.sent : undefined,
+                pane.kind === 'message'
+                  ? pane.sent
+                  : sent.current?.follows?.id === conversation
+                    ? sent.current.id
+                    : undefined,
               )}
               ask={ask}
               stream={stream}
@@ -930,7 +934,7 @@ export function MessagesArea({
               }}
               onCancelled={(message) => {
                 const draft = sent.current?.id === message.id ? sent.current : null;
-                sent.current = null;
+                if (draft != null) sent.current = null;
                 setGone((was) => new Set(was).add(message.id));
                 setPane({
                   kind: 'compose',
@@ -939,7 +943,11 @@ export function MessagesArea({
                   body: draft?.body ?? message.message,
                   subject: draft?.subject ?? message.subject ?? '',
                   channels: draft?.channels ?? message.channels,
-                  follows: draft?.follows ?? null,
+                  follows:
+                    draft?.follows ??
+                    (message.follows == null
+                      ? null
+                      : { id: message.follows, count: reachedOf(message).of }),
                   cancelled: true,
                   invite: draft?.invite ?? message.kind === 'invitation',
                   ...(draft?.listed === true ? { listed: true } : {}),
@@ -3749,7 +3757,7 @@ function MessagePane({
 
   /** Nothing went: a follow-up or New goes back in the box, and a Send now is Scheduled again with focus on its Send now. */
   function stopped(one: GuestMessageDetails): void {
-    desk.miss(null);
+    if (desk.missed?.id === one.id) desk.miss(null);
     if (one.goes !== 'later') onCancelled(one);
     else {
       setOver((n) => n + 1);
@@ -3762,7 +3770,7 @@ function MessagePane({
     if (stopping.current.has(one.id)) return;
     stopping.current.add(one.id);
     const tries = desk.missed?.id === one.id ? desk.missed.tries : 0;
-    desk.miss(null);
+    if (desk.missed?.id === one.id) desk.miss(null);
     holdCountdown(one, countdownReads(one));
     cancelAnswered(
       gate.write(() => api.stopGuestMessageCountdown(desk.event.id, one.id)),

@@ -297,6 +297,42 @@ describe('The invitation in New message (sc-3971)', () => {
     expect(screen.queryByText('No messages yet')).toBeNull();
   });
 
+  it('shows the invitation’s countdown and reports it from the send’s answer, with no read of it in between (lead’s #171958 on sc-134137)', async () => {
+    const sendsAt = new Date(Date.now() + 20_000).toISOString();
+    const message = {
+      ...INVITED,
+      id: 'm_9',
+      sentAt: new Date().toISOString(),
+      state: 'countdown',
+      goes: 'countdown',
+      sendsAt,
+      countdownShownAt: null,
+      wentAt: null,
+      reached: 0,
+      deliveries: [],
+    };
+    const sent = inviting({
+      'POST /api/events/ev_1/messages': () =>
+        json({ id: 'm_9', goesAt: sendsAt, queued: {}, notSent: {}, message }, 202),
+      'GET /api/events/ev_1/messages/m_9': () => new Promise<Response>(() => undefined),
+      'POST /api/events/ev_1/messages/m_9/countdown': () => json({ sendsAt }),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Send' }));
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', {
+        name: 'Send to 2 people',
+      }),
+    );
+
+    expect(await screen.findByRole('button', { name: 'Cancel' })).toBeTruthy();
+    await waitFor(() =>
+      expect(sent.map(({ line }) => line)).toContain(
+        'POST /api/events/ev_1/messages/m_9/countdown',
+      ),
+    );
+  });
+
   it('says under the credit lines what Reminders to answer would then take (sc-5937)', async () => {
     inviting({ 'POST /api/events/ev_1/messages/check': () => json({ ...CHECK, reminders: 8 }) });
 
