@@ -156,6 +156,34 @@ describe('Change plans version on Billing (sc-147458)', () => {
     expect(sent).toEqual([]);
   });
 
+  it('puts the focus on the first version left when the newest is withdrawn while open', async () => {
+    answering(() =>
+      json(
+        {
+          type: 'https://soirely.com/errors/conflict',
+          title: 'Conflict',
+          status: 409,
+          plansVersion: 'withdrawn',
+        },
+        409,
+      ),
+    );
+    const dialog = await openDialog();
+
+    fireEvent.click((await within(dialog).findAllByRole('radio'))[0] as HTMLElement);
+    fireEvent.change(within(dialog).getByLabelText('Reason'), {
+      target: { value: 'Moved by mistake, ticket 4319' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Move' }));
+
+    await waitFor(() => expect(within(dialog).getAllByRole('radio')).toHaveLength(2));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        within(dialog).getByRole('radio', { name: new RegExp(ON, 'u') }),
+      ),
+    );
+  });
+
   it('says a version withdrawn since the list loaded changed nothing, and lists the rest', async () => {
     const sent = answering(() =>
       json(
@@ -187,6 +215,9 @@ describe('Change plans version on Billing (sc-147458)', () => {
         .getAllByRole('radio')
         .some((one) => (one as HTMLInputElement).checked),
     ).toBe(false);
+    await waitFor(() =>
+      expect(document.activeElement).toBe(within(dialog).getAllByRole('radio')[0]),
+    );
     expect(sent).toHaveLength(1);
   });
 });

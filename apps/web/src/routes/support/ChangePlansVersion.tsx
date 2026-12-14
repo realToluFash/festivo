@@ -123,6 +123,18 @@ function VersionDialog({
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const first = useRef<HTMLInputElement>(null);
+  const staleList = useRef<readonly SupportPlansVersion[] | null>(null);
+
+  useEffect(() => {
+    if (staleList.current == null || versions === staleList.current) return;
+    staleList.current = null;
+    focusWhenFree(() => {
+      const body = first.current?.closest('.desk-dialog-body');
+      if (body != null) body.scrollTop = 0;
+
+      return first.current;
+    });
+  }, [versions]);
 
   const check = (next: { to: string | null; reason: string }): Errors => {
     const found: Errors = {};
@@ -172,8 +184,8 @@ function VersionDialog({
       case 'withdrawn':
         setGone(to);
         setTo(null);
+        staleList.current = versions;
         reload();
-        focusWhenFree(() => first.current);
         return;
       case 'alreadyOn': {
         const shown = { to: t('support.billing.plansVersion.alreadyOn', { name: to }) };
