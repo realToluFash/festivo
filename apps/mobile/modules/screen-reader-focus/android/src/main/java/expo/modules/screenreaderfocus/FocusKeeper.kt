@@ -90,7 +90,6 @@ internal class FocusKeeper {
       return (0 until view.childCount).firstNotNullOfOrNull { focusedIn(view.getChildAt(it)) }
     }
 
-
     private val CHECKS = longArrayOf(300, 800, 1500)
   }
 }

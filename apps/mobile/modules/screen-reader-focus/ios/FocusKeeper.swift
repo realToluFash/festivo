@@ -106,7 +106,13 @@ final class FocusKeeper {
 
   /// On screen, and not hidden from VoiceOver by anything above it.
   private func reachable(_ element: NSObject) -> Bool {
-    var view = element as? UIView ?? (element as? UIAccessibilityElement)?.accessibilityContainer as? UIView
+    var view = element as? UIView
+    if view == nil, let container = (element as? UIAccessibilityElement)?.accessibilityContainer as? UIView {
+      guard (container.accessibilityElements ?? []).contains(where: { ($0 as AnyObject) === element }) else {
+        return false
+      }
+      view = container
+    }
     guard view?.window != nil else { return false }
     while let current = view {
       if current.isHidden || current.accessibilityElementsHidden { return false }

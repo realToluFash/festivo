@@ -4,9 +4,11 @@ import android.content.ComponentCallbacks
 import android.content.Context
 import android.content.res.Configuration
 import android.view.View
+import android.view.ViewTreeObserver
 import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import java.lang.ref.WeakReference
 
 /** React Native moves TalkBack's focus but never reads where it is. */
 class ScreenReaderFocusModule : Module() {
@@ -27,6 +29,26 @@ class ScreenReaderFocusModule : Module() {
     override fun onLowMemory() = Unit
   }
 
+  /** The notification shade takes TalkBack's focus before the app pauses, if it pauses at all. */
+  private val windowFocus = ViewTreeObserver.OnWindowFocusChangeListener { hasFocus ->
+    val activity = appContext.currentActivity ?: return@OnWindowFocusChangeListener
+    if (hasFocus) keeper.restoreSoon(activity) else keeper.keep(activity)
+  }
+  private var watched = WeakReference<View>(null)
+
+  private fun watchWindow() {
+    val decor = appContext.currentActivity?.window?.decorView ?: return
+    if (watched.get() === decor) return
+    unwatchWindow()
+    decor.viewTreeObserver.addOnWindowFocusChangeListener(windowFocus)
+    watched = WeakReference(decor)
+  }
+
+  private fun unwatchWindow() {
+    watched.get()?.viewTreeObserver?.takeIf { it.isAlive }?.removeOnWindowFocusChangeListener(windowFocus)
+    watched = WeakReference(null)
+  }
+
   override fun definition() = ModuleDefinition {
     Name("ScreenReaderFocus")
 
@@ -35,17 +57,25 @@ class ScreenReaderFocusModule : Module() {
       application = context
       fontScale = context.resources.configuration.fontScale
       context.registerComponentCallbacks(changes)
+      watchWindow()
     }
 
     OnDestroy {
       application?.unregisterComponentCallbacks(changes)
       application = null
+      unwatchWindow()
       keeper.stop()
     }
 
-    OnActivityEntersBackground { keeper.keep(appContext.currentActivity) }
+    OnActivityEntersBackground {
+      val activity = appContext.currentActivity
+      if (activity?.hasWindowFocus() == true) keeper.keep(activity)
+    }
 
-    OnActivityEntersForeground { keeper.restoreSoon(appContext.currentActivity) }
+    OnActivityEntersForeground {
+      watchWindow()
+      keeper.restoreSoon(appContext.currentActivity)
+    }
 
     AsyncFunction("holds") { viewTag: Int ->
       val view = appContext.findView<View>(viewTag) ?: return@AsyncFunction false
