@@ -1,0 +1,13 @@
+# sc-31228 (qa7): the app demo's calendarEventsAndMilestones month with the iPad on its side, beside qa7-side-sc31228-calendar.
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- openLink: ${METRO_URL}/--/demo/consultations?state=calendarEventsAndMilestones
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: consultations.month
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: demo-side-month
+- setOrientation: PORTRAIT

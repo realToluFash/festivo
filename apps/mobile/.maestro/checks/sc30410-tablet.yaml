@@ -1,0 +1,39 @@
+# The app's frame on a tablet, upright then on its side: each top-level place opens, the pill at the top. sc-30410.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/
+- setOrientation: PORTRAIT
+- waitForAnimationToEnd:
+    timeout: 5000
+- extendedWaitUntil:
+    visible:
+      id: 'frame.organisation|home.switchOrganisation'
+    timeout: 30000
+- takeScreenshot: portrait-today
+- tapOn:
+    text: '{{t:todayScreen.tab.events}}'
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: portrait-events
+- tapOn:
+    text: '{{t:todayScreen.tab.settings}}'
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: portrait-settings
+- setOrientation: LANDSCAPE_LEFT
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: landscape-settings
+- tapOn:
+    text: '{{t:todayScreen.tab.calendar}}'
+- waitForAnimationToEnd:
+    timeout: 5000
+- assertVisible:
+    id: 'frame.organisation|home.switchOrganisation'
+- takeScreenshot: landscape-calendar
+- tapOn:
+    text: '{{t:todayScreen.tab.today}}'
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: landscape-today
+- setOrientation: PORTRAIT

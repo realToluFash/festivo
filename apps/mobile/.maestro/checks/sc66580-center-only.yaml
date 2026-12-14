@@ -1,0 +1,13 @@
+# sc-66580: pull down Notification Center from the night. Takes EV, TRACK, SHOT.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}/night?track=${TRACK}
+- extendedWaitUntil:
+    visible: { id: 'night\.now' }
+    timeout: 30000
+- runFlow: ../developer-menu-close.yaml
+- swipe: { start: '25%,0%', end: '25%,70%', duration: 600 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: '.*Fri.*|.*ven.*'
+- takeScreenshot: ${SHOT}-center
+- swipe: { start: '50%,99%', end: '50%,30%', duration: 400 }

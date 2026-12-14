@@ -1,0 +1,48 @@
+# sc-129290: the app demo's follow-up states, at ${ORIENT}, screenshots named <state>-${LAYOUT}-demo.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=followUp
+- waitForAnimationToEnd: { timeout: 8000 }
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=followUp
+- extendedWaitUntil:
+    visible: 'zz-settle-never-shown'
+    timeout: 6000
+    optional: true
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: followUp-${LAYOUT}-demo
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=countdown
+- extendedWaitUntil:
+    visible: 'zz-settle-never-shown'
+    timeout: 6000
+    optional: true
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: countdown-${LAYOUT}-demo
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=closedDraft
+- extendedWaitUntil:
+    visible: 'zz-settle-never-shown'
+    timeout: 6000
+    optional: true
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: closedDraft-${LAYOUT}-demo
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=closedEnded
+- extendedWaitUntil:
+    visible: 'zz-settle-never-shown'
+    timeout: 6000
+    optional: true
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: closedEnded-${LAYOUT}-demo
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=noManage
+- extendedWaitUntil:
+    visible: 'zz-settle-never-shown'
+    timeout: 6000
+    optional: true
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: noManage-${LAYOUT}-demo
+- tapOn:
+    text: '.*Parking.*'
+    index: 0
+- waitForAnimationToEnd: { timeout: 4000 }
+- assertVisible:
+    id: 'messages.noManage'
+- takeScreenshot: noManage-sent-${LAYOUT}-demo

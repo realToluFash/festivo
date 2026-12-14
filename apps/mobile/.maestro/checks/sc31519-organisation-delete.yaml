@@ -1,0 +1,11 @@
+# sc-31519: the app's Organisation demo, ?state=delete as the Owner: the restore deadline on the 24-hour clock. Takes TAG.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/settings/organisation?state=delete
+- waitForAnimationToEnd: { timeout: 6000 }
+- runFlow: ../developer-menu-close.yaml
+- extendedWaitUntil: { visible: '.*WAT.*', timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible: '.*\d{2}:\d{2} WAT.*'
+- assertNotVisible: '.*\d\s?(AM|PM|a\.m\.|p\.m\.).*'
+- takeScreenshot: organisation-delete-${TAG}

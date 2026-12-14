@@ -1,0 +1,24 @@
+# sc-126439: Next of ${EV}: Start the tray, then let Undo's 2 minutes end and see the band go. Vars: METRO_URL, EV.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: 'service.tab.next' }, timeout: 40000 }
+- tapOn: { id: 'service.tab.next' }
+- scrollUntilVisible:
+    {
+      element: { id: 'next.start' },
+      direction: DOWN,
+      timeout: 30000,
+      centerElement: true,
+      visibilityPercentage: 100,
+    }
+- waitForAnimationToEnd
+- tapOn: { id: 'next.start' }
+- extendedWaitUntil: { visible: { id: 'floor.undo' }, timeout: 20000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'floor.undo' }
+- takeScreenshot: a-undo
+- extendedWaitUntil: { notVisible: { id: 'floor.undo' }, timeout: 150000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'service.tab.next' }
+- takeScreenshot: b-expired

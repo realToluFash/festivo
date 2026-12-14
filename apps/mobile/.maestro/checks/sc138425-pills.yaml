@@ -1,0 +1,18 @@
+# sc-138425: a colleague (admin) has chosen ${T1}'s chair 2: their pill on the row and, open, on chair 2. Vars: METRO_URL, EV, ORIENT, T1.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.view\.list' }, timeout: 40000 }
+- tapOn: { id: 'seating\.view\.list' }
+- tapOn: { id: 'seating\.tab\.all' }
+- tapOn: { id: 'seating\.row\.${T1}' }
+- extendedWaitUntil: { visible: { id: 'seating\.list\.chair\.${T1}\.2' }, timeout: 10000 }
+- extendedWaitUntil:
+    {
+      visible: { id: 'seating\.list\.chair\.${T1}\.2', text: '.*chosen by.*' },
+      timeout: 30000,
+      optional: true,
+    }
+- waitForAnimationToEnd
+- takeScreenshot: pills

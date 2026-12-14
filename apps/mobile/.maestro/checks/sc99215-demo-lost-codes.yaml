@@ -1,0 +1,21 @@
+# sc-99215: the app demo's /demo/lost-codes on a phone, layout L, in the same order as sc99215-lost-whatsapp-order-keys-down: keys put away by a tap on the title, idle, the phone-number stand-in (nothing), then the Copy code stand-in (pasted).
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/demo/lost-codes
+- extendedWaitUntil: { visible: { id: 'demo.pasteCode.copied.0' }, timeout: 30000 }
+- tapOn: { point: '50%,17%' }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: 'zz-never-on-screen-zz', timeout: 2000, optional: true }
+- takeScreenshot: lost-codes-${L}-idle-demo
+- scrollUntilVisible: { element: { id: 'demo.pasteCode.copied.2' } }
+- tapOn: { id: 'demo.pasteCode.copied.2' }
+- waitForAnimationToEnd
+- scrollUntilVisible: { element: { id: 'demo.pasteCode.nothing' }, direction: UP }
+- assertVisible: { id: 'demo.pasteCode.nothing' }
+- takeScreenshot: lost-codes-${L}-nothing-demo
+- scrollUntilVisible: { element: { id: 'demo.pasteCode.copied.0' } }
+- tapOn: { id: 'demo.pasteCode.copied.0' }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: 'zz-never-on-screen-zz', timeout: 2500, optional: true }
+- takeScreenshot: lost-codes-${L}-pasted-demo
