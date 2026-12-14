@@ -30,7 +30,10 @@ import {
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../../../api.ts';
+import '../../../components/desk.css';
+import '../../../components/SettingsParts.css';
 import { Glyph } from '../../../components/Glyph.tsx';
+import { meshFor } from '../../../mesh.ts';
 import { useSession } from '../../../session.ts';
 import { languageName, languageNameInSentence } from '../settings/organisationDetails.ts';
 import { tokenName, tokenWord } from './messageWords.ts';
@@ -542,7 +545,10 @@ function Filled({
       >
         {invitation == null ? (
           <div className="mg-page" lang={lang}>
-            <div className="mg-page-cover">
+            <div className={`mg-page-cover today-cover is-${meshFor(event.id)}`}>
+              {[1, 2, 4].map((piece) => (
+                <span key={piece} className={`desk-piece p${piece}`} aria-hidden="true" />
+              ))}
               <p className="mg-page-name">{event.name}</p>
               <p className="mg-page-when">{values.date}</p>
             </div>
@@ -559,7 +565,10 @@ function Filled({
               lang={lang}
               aria-label={t('eventMessages.invite.onTheirPage', { name: guest.name })}
             >
-              <div className="mg-page-cover">
+              <div className={`mg-page-cover today-cover is-${meshFor(event.id)}`}>
+                {[1, 2, 4].map((piece) => (
+                  <span key={piece} className={`desk-piece p${piece}`} aria-hidden="true" />
+                ))}
                 <p className="mg-page-name">{event.name}</p>
                 <p className="mg-page-when">{values.date}</p>
               </div>
