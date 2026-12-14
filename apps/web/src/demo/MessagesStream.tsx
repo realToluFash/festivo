@@ -31,6 +31,7 @@ import { heldSentLines } from './messagesHeld.ts';
 import { NCW, type NotCancelled } from './messagesNotCancelled.ts';
 import type { Group } from './messagesTo.ts';
 import { demoWords } from './demoWords.ts';
+import { useFooterWords } from './useFooterWords.ts';
 import { DayRule, HostBubble, ReachBar, SoirelyCard, SystemLine, Words } from './MessagesParts.tsx';
 
 const RING = 2 * Math.PI * 12.5;
@@ -120,9 +121,17 @@ function stageBits(out: Out, compact: boolean, groups: readonly Group[]): Bit[] 
   }
 }
 
+/** The line under Soirely's card: the product's words when `?locale=` names a language, wrapping between words where the thread is narrow (sc-171684). */
+function useOwnWords(): Bit {
+  const words = useFooterWords();
+
+  return { words: words.soirelysOwn, lang: words.lang, prose: true };
+}
+
 /** A message to many as it goes: ten seconds, Sending…, who it reached, or why nothing went; an earlier one keeps its reach in its line. */
 function OutItem({ out, compact }: { out: Out; compact: boolean }) {
   const { inbox, act, focus, to } = useInbox();
+  const ownWords = useOwnWords();
   const reach = outReach(out, to.book.groups);
   const of = reachedOfThread(out.thread, inbox);
   const pageOnly =
@@ -143,14 +152,14 @@ function OutItem({ out, compact }: { out: Out; compact: boolean }) {
             filled(MW.willYou, { replyBy: REPLY_BY }),
             [MW.replyYes, MW.replyNo, MW.replyNotSure].join(' · '),
           ]}
-          bits={[{ words: MW.soirelysOwn }]}
+          bits={[ownWords]}
         />
       )}
       {out.change != null && (
         <SoirelyCard
           title={filled(MW.changedEvent, { event: EVENT_NAME })}
           lines={[...out.change.lines, MW.openYourPage]}
-          bits={[{ words: MW.soirelysOwn }]}
+          bits={[ownWords]}
         />
       )}
       <HostBubble
@@ -252,6 +261,7 @@ function Outs({ thread, follows }: { thread: ConvoId; follows: boolean }) {
 
 export function StreamItems({ thread }: { thread: ConvoId }) {
   const { inbox, act, focus } = useInbox();
+  const ownWords = useOwnWords();
 
   if (thread === 'receipts')
     return (
@@ -318,7 +328,7 @@ export function StreamItems({ thread }: { thread: ConvoId }) {
             filled(MW.willYou, { replyBy: INVITE.by }),
             [MW.replyYes, MW.replyNo, MW.replyNotSure].join(' · '),
           ]}
-          bits={[{ words: MW.soirelysOwn }]}
+          bits={[ownWords]}
         />
         <li className="mg-said is-host">
           <Receipt

@@ -39,7 +39,7 @@ export function Meta({ bits, end = false }: { bits: readonly Bit[]; end?: boolea
       {bits.map((bit, index) => (
         <Fragment key={index}>
           {index > 0 && <span aria-hidden="true">·</span>}
-          <span className="mg-bit">
+          <span className={bit.prose === true ? 'mg-bit is-prose' : 'mg-bit'} lang={bit.lang}>
             {bit.where != null && <WhereGlyph where={bit.where} />}
             {bit.mark != null && <DeliveryMark kind={bit.mark} />}
             {bit.clip === true && <Paperclip />}

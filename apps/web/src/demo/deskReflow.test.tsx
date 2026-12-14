@@ -162,6 +162,27 @@ describe('every desk page at 400% zoom, 320 CSS px (sc-32279)', () => {
     },
   );
 
+  it.each([
+    ['pt', 'Palavras da Soirely, no idioma de cada convidado e com a ligação própria'],
+    ['fr', 'Les mots de Soirely, dans la langue de chaque invité, avec son propre lien'],
+    ['es', 'Las palabras de Soirely, en el idioma de cada invitado y con su propio enlace'],
+  ])(
+    'wraps the line under a sent invitation’s card between words, at the right edge, in %s (sc-171684)',
+    async (locale, line) => {
+      expect(cssRule('.mg-bit', MESSAGES)).toContain('white-space: nowrap;');
+      expect(cssRule('.mg-bit.is-prose', MESSAGES)).toMatch(
+        /display: block;\s+min-width: 0;\s+overflow-wrap: normal;\s+text-align: end;\s+white-space: normal;/u,
+      );
+
+      const shell = await shellOf(`/demo/events/evt-wed-4/messages?state=invited&locale=${locale}`);
+      const bit = await within(shell).findByText(line, {}, WAIT);
+
+      expect(bit.className).toBe('mg-bit is-prose');
+      expect(bit.getAttribute('lang')).toBe(locale);
+    },
+    SLOW.timeout,
+  );
+
   it('wraps Seating’s switches inside the room, each word whole on its 44 px option, and steps what floats under the views down a row (sc-91763)', () => {
     expect(cssRule(`${DESK} .st-seg`, AT_320)).toMatch(
       /flex-wrap: wrap;\s+max-width: 100%;\s+height: auto;/u,
