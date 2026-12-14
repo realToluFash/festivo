@@ -2771,9 +2771,9 @@
     "discardTitle_other": "Discard {{count, number}} pasted rows?",
     "intro_one": "{{count, number}} guest from your pasted list. Nothing is added until you press Add guest.",
     "intro_other": "{{count, number}} guests from your pasted list. Nothing is added until you press Add {{count, number}} guests.",
-    "only250": "Only 250 can be added at a time. These end at {{name}}. Add them, then paste the lines after it.",
+    "only250": "You can add up to 250 guests at a time. This list ends with {{name}}. Add these guests, then paste the remaining lines.",
     "numberInLine": "Number {{index, number}} in the line",
-    "numberOf": "{{index, number}} of {{count, number}} numbers in this line"
+    "numberOf": "Number {{index, number}} of {{count, number}} on this line"
   },
   "fromContacts": {
     "button": "From contacts",
