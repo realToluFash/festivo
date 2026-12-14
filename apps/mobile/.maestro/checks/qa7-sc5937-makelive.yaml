@@ -12,11 +12,11 @@ appId: host.exp.Exponent
     id: 'events.card.step'
 - extendedWaitUntil:
     visible:
-      id: 'events.makeLive.confirm'
+      id: 'events.makeLive.question'
     timeout: 15000
 - waitForAnimationToEnd: { timeout: 4000 }
 - assertVisible:
-    id: 'events.makeLive'
+    id: 'events.makeLive.question'
 - assertNotVisible:
     id: 'events.makeLive.cost'
 - assertNotVisible:
@@ -35,7 +35,7 @@ appId: host.exp.Exponent
 - openLink: ${METRO_URL}/--/demo/events/evt-draft-4?state=makeLive
 - extendedWaitUntil:
     visible:
-      id: 'event.makeLive.confirm'
+      id: 'event.makeLive.question'
     timeout: 60000
 - waitForAnimationToEnd: { timeout: 4000 }
 - assertNotVisible:
