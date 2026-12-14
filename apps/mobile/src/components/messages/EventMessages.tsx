@@ -325,6 +325,7 @@ interface Draft {
   line: string | null;
   /** Back in the box after Cancel in the ten seconds, until its words change. */
   cancelled?: boolean;
+  scheduling?: boolean;
 }
 
 const NEW_DRAFT: Draft = {
@@ -1248,6 +1249,7 @@ export function EventMessages({
 
     const beforeSend = cancellationCount.current;
     key.current = sendKey(key.current, written, randomUUID, null, follows);
+    const requestKey = key.current;
     setMissed(null);
     change((was) =>
       was.step.kind === 'check'
@@ -1265,20 +1267,23 @@ export function EventMessages({
             : {}),
           goes: 'countdown',
         },
-        key.current.key,
+        requestKey.key,
       ),
       () => new NotReached(),
     ).then(
       (answer) => {
-        key.current = null;
+        if (key.current === requestKey) key.current = null;
         setSent({ id: answer.id, written, sentAt: answer.sentAt, sendsAt: answer.goesAt, follows });
-        if (cancellationCount.current === beforeSend) setDraft(follows == null ? null : unpark());
         if (follows == null) setReminder((was) => reminderWent(was, answer.id));
-        setOpen((was) => (was?.kind === 'new' ? { kind: 'message', id: answer.id } : was));
-        setTimeout(() => moveScreenReaderFocus(cancelRefOf(answer.id).current), SETTLED_MS);
+        if (cancellationCount.current === beforeSend) {
+          setDraft(follows == null ? null : unpark());
+          setOpen((was) => (was?.kind === 'new' ? { kind: 'message', id: answer.id } : was));
+          setTimeout(() => moveScreenReaderFocus(cancelRefOf(answer.id).current), SETTLED_MS);
+        }
         again();
       },
       (error: unknown) => {
+        if (cancellationCount.current !== beforeSend) return;
         if (refusedByStop(error)) {
           change((was) => ({ ...was, step: { kind: 'write' }, line: null, cancelled: false }));
           refuseForStop();
@@ -1331,6 +1336,10 @@ export function EventMessages({
 
     setSent((one) => (one?.id === id ? null : one));
     setMissed((one) => (one?.id === id ? null : one));
+    if (written != null && message?.goes !== 'later') {
+      cancellationCount.current += 1;
+      setLater((was) => (was?.for === 'new' ? null : was));
+    }
     if (message?.goes === 'later') {
       readOut(t('eventMessages.cancelledSaid'));
       setNowFocus(id);
@@ -1338,7 +1347,6 @@ export function EventMessages({
       readOut(t('eventMessages.cancelledSaid'));
       setTimeout(() => moveScreenReaderFocus(headRef.current), SETTLED_MS);
     } else if (follows != null) {
-      cancellationCount.current += 1;
       park();
       setDraft((was) => ({
         ...NEW_DRAFT,
@@ -1346,7 +1354,9 @@ export function EventMessages({
           ...written,
           message: backInTheBox(
             written.message,
-            was?.follows?.id === follows && !waits(was.step) ? was.written.message : '',
+            was?.follows?.id === follows && !waits(was.step) && !was.scheduling
+              ? was.written.message
+              : '',
           ),
         },
         follows: { id: follows, people: followPeople },
@@ -1539,22 +1549,27 @@ export function EventMessages({
 
       return;
     }
+    const beforeSend = cancellationCount.current;
     key.current = sendKey(key.current, written, randomUUID, at, follows);
+    const requestKey = key.current;
+    change((was) => ({ ...was, scheduling: true }));
     setMissed(null);
     setLater((was) => (was == null ? was : { ...was, refused: null, busy: true }));
     api
       .sendGuestMessage(
         event.id,
         { ...inputOf(written, follows), goes: 'later', at },
-        key.current.key,
+        requestKey.key,
       )
       .then(
         (answer) => {
-          key.current = null;
-          setLater(null);
-          setDraft(follows == null ? null : unpark());
+          if (key.current === requestKey) key.current = null;
           if (follows == null) setReminder((was) => reminderWent(was, answer.id));
-          setOpen({ kind: 'message', id: follows ?? answer.id });
+          if (cancellationCount.current === beforeSend) {
+            setLater(null);
+            setDraft(follows == null ? null : unpark());
+            setOpen({ kind: 'message', id: follows ?? answer.id });
+          }
           readOut(
             t('eventMessages.scheduledSaid', laterParts(answer.goesAt ?? at, event.timeZone)),
             {
@@ -1564,6 +1579,8 @@ export function EventMessages({
           again();
         },
         (error: unknown) => {
+          if (cancellationCount.current !== beforeSend) return;
+          change((was) => ({ ...was, scheduling: false }));
           if (laterRefused(error)) return;
           setLater(null);
           if (refusedByStop(error)) {

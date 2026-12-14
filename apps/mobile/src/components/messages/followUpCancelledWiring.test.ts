@@ -67,16 +67,30 @@ describe('a Cancel that stops a follow-up shows it was cancelled, as New’s doe
 describe('a Cancel into a follow-up box already holding words keeps both (Decided, 14 Dec, on lead’s #172096 on sc-134137)', () => {
   it('puts the cancelled words first, then what this conversation’s box held, read when the Cancel lands', () => {
     expect(followUp).toMatch(
-      /setDraft\(\(was\) => \(\{\s*\.\.\.NEW_DRAFT,\s*written: \{\s*\.\.\.written,\s*message: backInTheBox\(\s*written\.message,\s*was\?\.follows\?\.id === follows && !waits\(was\.step\) \? was\.written\.message : '',\s*\),/,
+      /setDraft\(\(was\) => \(\{\s*\.\.\.NEW_DRAFT,\s*written: \{\s*\.\.\.written,\s*message: backInTheBox\(\s*written\.message,\s*was\?\.follows\?\.id === follows && !waits\(was\.step\) && !was\.scheduling\s*\? was\.written\.message\s*: '',\s*\),/,
     );
   });
 
   it('keeps the restored draft when the outstanding send starts its countdown', () => {
     const send = between('const send = (written:', 'const stopCountdown =');
-    expect(followUp).toContain('cancellationCount.current += 1');
+    expect(stopped).toMatch(
+      /if \(written != null && message\?\.goes !== 'later'\) \{\s*cancellationCount\.current \+= 1;/,
+    );
     expect(send).toContain('const beforeSend = cancellationCount.current');
     expect(send).toMatch(
-      /setSent\(\{ id: answer\.id,[^;]+;\s*if \(cancellationCount\.current === beforeSend\) setDraft\(/,
+      /if \(cancellationCount\.current === beforeSend\) \{\s*setDraft\([^;]+;\s*setOpen\(/,
     );
+  });
+
+  it('keeps the restored composer open after Schedule and preserves a newer retry key', () => {
+    const schedule = between('const scheduleNew =', 'const editWrite =');
+    expect(schedule).toContain('scheduling: true');
+    expect(schedule).toMatch(
+      /if \(cancellationCount\.current === beforeSend\) \{\s*setLater\(null\);\s*setDraft\([^;]+;\s*setOpen\(/,
+    );
+    for (const handler of [schedule, between('const send = (written:', 'const stopCountdown =')]) {
+      expect(handler).toContain('const requestKey = key.current;');
+      expect(handler).toContain('if (key.current === requestKey) key.current = null;');
+    }
   });
 });

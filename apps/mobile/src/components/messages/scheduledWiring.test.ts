@@ -23,7 +23,7 @@ describe('Send and Later in the app (sc-3963)', () => {
 
   it('keeps one key for a Schedule retried after a lost answer, never a fresh one per press', () => {
     expect(page).toContain('key.current = sendKey(key.current, written, randomUUID, at, follows);');
-    expect(page).toMatch(/goes: 'later', at \},\s*key\.current\.key,?\s*\)/);
+    expect(page).toMatch(/goes: 'later', at \},\s*requestKey\.key,?\s*\)/);
     expect(page).not.toMatch(/sendGuestMessage\([^;]*randomUUID\(\)/);
   });
 
