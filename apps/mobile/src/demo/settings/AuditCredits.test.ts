@@ -77,7 +77,7 @@ describe('A credits entry in the Audit log (sc-169428)', () => {
   });
 
   it('opens each credits entry over the credits days', () => {
-    for (const state of ['detail_credits_granted', 'detail_credits_declined_fr'])
+    for (const state of ['detail_credits_granted', 'detail_credits_declined_fr'] as const)
       expect(auditStart(state).filters).toEqual({ ...NO_FILTERS, range: CREDIT_RANGE });
   });
 
