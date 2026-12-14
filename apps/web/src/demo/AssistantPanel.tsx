@@ -17,6 +17,7 @@ import { Glyph } from '../components/Glyph.tsx';
 import type { Tell } from '../components/SettingsParts.tsx';
 import { DemoOnly } from './SingleSignOnParts.tsx';
 import { areaPath } from './handoff.ts';
+import { usePhoneBar } from './phoneBar.ts';
 import {
   ANSWERED,
   ANSWER_AFTER_S,
@@ -145,11 +146,19 @@ export interface AssistantWords {
 }
 
 /** The area header's Assistant button: in the tab order, never a keyboard shortcut (Decided, 21 Oct). Off shows none; Unavailable shows it disabled with its line. Outside a provider, nothing. Its word is a span of its own so a row without room for it can show the sparkle alone, still named Assistant (sc-162660). */
-export function AssistantButton({ words = AW }: { words?: AssistantWords }) {
+export function AssistantButton({
+  words = AW,
+  inBar = false,
+}: {
+  words?: AssistantWords;
+  /** sc-160238: at 640 px and under the product's phone bar carries Assistant, so the page's own top shows none. */
+  inBar?: boolean;
+}) {
   const shared = useContext(AssistantContext);
   const lineId = useId();
+  const bar = usePhoneBar();
 
-  if (shared == null || shared.off) return null;
+  if (shared == null || shared.off || bar !== inBar) return null;
   const { open, unavailable, panelId, setReturnTo, setOpen } = shared;
 
   if (unavailable)
