@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Organisation\AuditLog;
 
+use App\Domain\Billing\Catalogue\Model\Allowance;
 use App\Domain\Billing\StatusChangeEffects;
 use App\Domain\Billing\Support\SupportOverrides;
 use App\Domain\Guest\Reply\GuestAskAgain;
@@ -398,6 +399,7 @@ final readonly class AuditEntryView
             true === $value => $this->translator->trans('audit.value.on', [], 'messages', $locale),
             false === $value => $this->translator->trans('audit.value.off', [], 'messages', $locale),
             self::STORAGE_FIELD === $field && \is_int($value) => $this->localeNumbers->size($value, $locale),
+            Allowance::UNLIMITED === $value && Str\starts_with($field, 'override.limit.') => $this->translator->trans('audit.value.unlimited', [], 'messages', $locale),
             \is_int($value), \is_float($value) => (string) $value,
             ServiceQueues::BUILT === $action && 'order' === $field && \is_array($value) => Str\join(Vec\map($value, fn (mixed $place): string => $this->servingPlaceNames->named($place, $locale) ?? ''), ', '),
             \is_string($value) && Regex\matches($value, self::UUID) && $isRole => $this->role($roles[$value] ?? null, $locale),

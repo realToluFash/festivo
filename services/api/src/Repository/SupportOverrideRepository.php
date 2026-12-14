@@ -56,7 +56,8 @@ final class SupportOverrideRepository extends ServiceEntityRepository
     }
 
     /**
-     * Past its date at `$at` without staff ending it, and not yet in the Audit log, locked until the transaction ends.
+     * Past its date at `$at` without staff ending it, and not yet in the Audit log, locked with its organisation until the transaction ends.
+     * The join keeps a soft-deleted organisation's overrides out until it is restored (sc-169216).
      *
      * @return list<SupportOverride>
      */
@@ -64,6 +65,8 @@ final class SupportOverrideRepository extends ServiceEntityRepository
     {
         /** @var list<SupportOverride> */
         return $this->createQueryBuilder('o')
+            ->select('o', 'org')
+            ->innerJoin('o.organisation', 'org')
             ->andWhere('o.endedAt IS NULL')
             ->andWhere('o.endsAt <= :at')
             ->andWhere('o.lapseRecorded = false')

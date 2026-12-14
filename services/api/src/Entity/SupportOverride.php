@@ -173,11 +173,6 @@ class SupportOverride
         $this->endReason = $endReason;
     }
 
-    public function isLapseRecorded(): bool
-    {
-        return $this->lapseRecorded;
-    }
-
     public function markLapseRecorded(): void
     {
         $this->lapseRecorded = true;

@@ -152,6 +152,48 @@ final class SupportOverrideTest extends ApiTestCase
     }
 
     #[Test]
+    public function aDeletedOrganisationsOverrideWaitsForItsRestoreAndKeepsNoOtherFromItsEntry(): void
+    {
+        $this->as($this->staff, 'POST', $this->path(), $this->form(['endsOn' => '2026-12-12']));
+        $other = $this->account('owner@casa.ngozi', 'Ngozi Eze');
+        self::onboard($other, withOrganisation: false);
+        $deleted = self::service(OrganisationFounder::class)->found($other, 'Casa Ngozi', 'US', 'UTC');
+        self::em()->flush();
+        self::em()->getConnection()->executeStatement(
+            'UPDATE subscriptions SET catalogue_version_id = (SELECT catalogue_version_id FROM subscriptions WHERE organisation_id = ?) WHERE organisation_id = ?',
+            [$this->organisation->getId()->toRfc4122(), $deleted->getId()->toRfc4122()],
+        );
+        $this->as($this->staff, 'POST', '/api/support/organisations/' . $deleted->getId()->toRfc4122() . '/billing/overrides', $this->form(['endsOn' => '2026-12-12']));
+        self::assertResponseStatusCodeSame(201);
+        $softDelete = static fn (?string $at): int|string => self::em()->getConnection()->executeStatement('UPDATE organisations SET deleted_at = ? WHERE id = ?', [$at, $deleted->getId()->toRfc4122()]);
+        $softDelete('2026-12-11 11:00:00');
+        self::em()->clear();
+
+        self::mockTime(new DateTimeImmutable('2026-12-13T00:01:00Z'));
+        self::assertSame(1, self::service(SupportOverrides::class)->recordLapsed(), 'the live organisation gets its entry');
+
+        $softDelete(null);
+        self::em()->clear();
+        self::assertSame(1, self::service(SupportOverrides::class)->recordLapsed(), 'the restored one gets its entry on the next run');
+        self::assertSame(2, $this->audited(SupportOverrides::LAPSED));
+    }
+
+    #[Test]
+    public function anOverrideLapsingAfterAnUpgradeToUnlimitedReadsUnlimited(): void
+    {
+        $plan = $this->planValue(CatalogueLimit::LiveEvents);
+        $this->as($this->staff, 'POST', $this->path(), $this->form(['endsOn' => '2026-12-12']));
+        self::service(PlanChanger::class)->change($this->organisation, Plan::Enterprise, 'Ada Okafor', 'Signed');
+        self::em()->clear();
+
+        self::mockTime(new DateTimeImmutable('2026-12-13T00:01:00Z'));
+        self::assertSame(1, self::service(SupportOverrides::class)->recordLapsed());
+
+        $entry = self::em()->getRepository(AuditEntry::class)->findOneBy(['action' => SupportOverrides::LAPSED]) ?? self::fail('not audited');
+        self::assertSame([Str\format('Live events: %d → Unlimited', $plan + 2)], self::service(AuditEntryView::class)->shown($this->owner, 'en', $entry)[0]['changes']);
+    }
+
+    #[Test]
     public function anOverrideEndedEarlyGetsNoSecondEntryOnItsDate(): void
     {
         $row = $this->as($this->staff, 'POST', $this->path(), $this->form(['endsOn' => '2026-12-12']));
