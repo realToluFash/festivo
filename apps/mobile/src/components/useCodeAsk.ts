@@ -43,7 +43,11 @@ export function useCodeAsk(
     setAsking((now) => (now == null || now.sending ? now : { ...now, open: false }));
   }
 
-  async function answer(code: DoorCodeCard, kind: CodeAsk['kind']): Promise<void> {
+  async function answer(
+    code: DoorCodeCard,
+    kind: CodeAsk['kind'],
+    sendingSaid: () => Promise<void>,
+  ): Promise<void> {
     if (going.current) return;
     if (kind === 'new' && onOpenForm != null && newOpensForm(code)) {
       setAsking((now) => (now == null ? now : { ...now, open: false }));
@@ -58,6 +62,7 @@ export function useCodeAsk(
         kind === 'stop'
           ? await api.stopDoorCode(eventId, code.id)
           : await api.makeDoorCode(eventId, renewal(code, clock));
+      await sendingSaid();
       setAsking((now) => (now == null ? now : { ...now, sending: false, open: false }));
       onAnswer(code.id, card, kind);
     } catch {
@@ -94,7 +99,7 @@ export function useCodeAsk(
       },
       failed: failed ? t(stop ? 'doorCodes.failStop' : 'doorCodes.failMake') : null,
       onKeep: close,
-      onConfirm: () => void answer(code, asking?.kind ?? 'new'),
+      onConfirm: (sendingSaid) => void answer(code, asking?.kind ?? 'new', sendingSaid),
     };
   }
 

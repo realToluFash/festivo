@@ -212,7 +212,7 @@ export function CreateWalkWindow<Made>({
   useOpenSheet(open, onCancel, creating);
 
   useFocusBack(open || landed, opening.opener ?? nobody);
-  useSendingWords(creating ? t('createOrganisation.creating') : undefined);
+  const sendingSaid = useSendingWords(creating ? t('createOrganisation.creating') : undefined);
 
   useEffect(() => {
     if (open && !here && !landed) onCancel();
@@ -379,9 +379,10 @@ export function CreateWalkWindow<Made>({
   useEffect(() => {
     if (!creating) return;
     let live = true;
-    void create(walk).then((answer) => {
+    void create(walk).then(async (answer) => {
       // Once the server has made it, it is joined even if the walk has gone.
       if (answer.kind === 'created') {
+        await sendingSaid();
         setLanded(true);
         onCreated(answer.made);
         return;

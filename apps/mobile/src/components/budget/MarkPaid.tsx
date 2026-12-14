@@ -61,11 +61,17 @@ export interface MarkCommon {
   today: string;
   locale: string;
   onClose: () => void;
-  onMark: (sent: MarkSent) => void;
+  /** `sendingSaid` is awaited before the answer closes the form (sc-166076). */
+  onMark: (sent: MarkSent, sendingSaid: () => Promise<void>) => void;
 }
 
-export function useMarkForm(payment: DuePayment, { currency, today, locale, onMark }: MarkCommon) {
+export function useMarkForm(
+  payment: DuePayment,
+  { currency, today, locale, onMark }: MarkCommon,
+  sending: boolean,
+) {
   const { t } = useTranslation();
+  const sendingSaid = useSendingWords(sending ? t('eventBudget.mark.marking') : undefined);
   const language = moneyLanguage(locale);
   const [draft, setDraft] = useState<MarkDraft>(() =>
     draftToMark(payment, language, currency, today),
@@ -89,11 +95,14 @@ export function useMarkForm(payment: DuePayment, { currency, today, locale, onMa
     if (found.amount != null) focusChecked(amountRef);
     else if (found.reference != null) focusChecked(referenceRef);
     else if (found.paidOn == null)
-      onMark({
-        amount: sentAmount(draft.amount, language, currency) ?? '',
-        paidOn: draft.paidOn,
-        reference: draft.reference.trim(),
-      });
+      onMark(
+        {
+          amount: sentAmount(draft.amount, language, currency) ?? '',
+          paidOn: draft.paidOn,
+          reference: draft.reference.trim(),
+        },
+        sendingSaid,
+      );
   };
 
   return { draft, problems, set, submit, amountRef, referenceRef, language };
@@ -315,11 +324,10 @@ function OpenForm({
   common: MarkCommon;
 }) {
   const { t } = useTranslation();
-  const hook = useMarkForm(showing.payment, common);
   const sending = open?.phase === 'sending';
+  const hook = useMarkForm(showing.payment, common, sending);
   const refused = showing.phase === 'refused';
   const { onClose } = common;
-  useSendingWords(sending ? t('eventBudget.mark.marking') : undefined);
 
   if (kind === 'phone')
     return (
@@ -429,12 +437,11 @@ export function SheetHead({
 function Docked({ open, common }: { open: MarkOpen; common: MarkCommon }) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
-  const hook = useMarkForm(open.payment, common);
-  const head = useRef<TextHandle>(null);
   const sending = open.phase === 'sending';
+  const hook = useMarkForm(open.payment, common, sending);
+  const head = useRef<TextHandle>(null);
   const refused = open.phase === 'refused';
   const { onClose } = common;
-  useSendingWords(sending ? t('eventBudget.mark.marking') : undefined);
   useEffect(() => {
     const timer = setTimeout(() => moveScreenReaderFocus(head.current), 300);
     return () => clearTimeout(timer);

@@ -12,8 +12,12 @@ export const RR_STATES = [
   'companions',
   'needs',
   'sparse',
+  'household',
+  'householdRecorded',
   'longFr',
   'longPt',
+  'householdFr',
+  'householdPt',
 ] as const;
 
 export type RrState = (typeof RR_STATES)[number];
@@ -27,8 +31,16 @@ export const RR_STATE_WHAT: Record<RrState, string> = {
   companions: 'Coming with you: one coming, one not coming, one place not named yet',
   needs: 'Dietary needs given: the line, and no allergen named',
   sparse: 'Sparse: no companions, no needs, an event with no venue',
+  household:
+    'A household coming without its named guest: “Adaeze and Tobi’s wedding: your household is coming” (sc-171532)',
+  householdRecorded:
+    'That household’s answer, recorded by a host: the same words, and Adaeze and Tobi recorded your answer (sc-171532)',
   longFr: 'French at length: the longest names, every line ([ux]’s length sample)',
   longPt: 'Portuguese at length: the longest names, every line ([ux]’s length sample)',
+  householdFr:
+    'French at length, a household coming without its named guest ([ux]’s length sample, sc-171532)',
+  householdPt:
+    'Portuguese at length, a household coming without its named guest ([ux]’s length sample, sc-171532)',
 };
 
 export const RR_AT = '/demo/reply-receipt';
@@ -51,6 +63,8 @@ export interface ReceiptEmail {
   /** Only when the last change was a host's (sc-3787); the event's hosts as the host wrote them. */
   recordedBy: string | null;
   companions: readonly { name: string | null; state: CompanionState }[];
+  /** sc-171532: set when a household comes without its named guest (sc-5223), the reader. They are listed first, Not coming. */
+  namedNotComing: string | null;
   /** Presence only: the email never names a need (GDPR Art. 9). */
   needs: boolean;
   when: string;
@@ -66,6 +80,8 @@ interface Words {
   recorded: string;
   with: string;
   companion: Record<CompanionState | 'unnamed', string>;
+  /** sc-171532: proposals for [l10n], used only when a household comes without its named guest. */
+  household: { subject: string; answer: string; who: string };
   when: string;
   where: string;
   needs: string;
@@ -96,6 +112,11 @@ const EN: Words = {
   recorded: '{hosts} recorded your answer.',
   with: 'Coming with you',
   companion: { coming: 'Coming', notComing: 'Not coming', unnamed: 'Not named yet' },
+  household: {
+    subject: '{event}: your household is coming',
+    answer: 'Your household is coming. You are not.',
+    who: 'Who’s coming',
+  },
   when: 'When',
   where: 'Where',
   needs: 'You told us about dietary needs.',
@@ -124,6 +145,11 @@ const FR: Words = {
   recorded: '{hosts} ont enregistré votre réponse.',
   with: 'Ils viennent avec vous',
   companion: { coming: 'Vient', notComing: 'Ne vient pas', unnamed: 'Pas encore nommé' },
+  household: {
+    subject: '{event} : votre foyer vient',
+    answer: 'Votre foyer vient. Vous ne venez pas.',
+    who: 'Qui vient',
+  },
   when: 'Quand',
   where: 'Où',
   needs: 'Vous nous avez indiqué des besoins alimentaires.',
@@ -152,6 +178,11 @@ const PT: Words = {
   recorded: '{hosts} registaram a sua resposta.',
   with: 'Vêm consigo',
   companion: { coming: 'Vem', notComing: 'Não vem', unnamed: 'Ainda sem nome' },
+  household: {
+    subject: '{event}: o seu agregado vai estar presente',
+    answer: 'O seu agregado vai estar presente. Você não.',
+    who: 'Quem vem',
+  },
   when: 'Quando',
   where: 'Onde',
   needs: 'Indicou-nos necessidades alimentares.',
@@ -179,9 +210,21 @@ const KWAME: ReceiptEmail = {
   organisation: ORGANISATION,
   recordedBy: null,
   companions: [],
+  namedNotComing: null,
   needs: false,
   when: 'Saturday, Dec 19 at 16:00',
   venue: LANDMARK,
+};
+
+/** sc-171532's Chief case: the household replied Coming, and Kwame, its named guest and the reader, is on Not coming. */
+const MENSAH_HOUSEHOLD: ReceiptEmail = {
+  ...KWAME,
+  namedNotComing: 'Kwame Mensah',
+  companions: [
+    { name: 'Esi Mensah', state: 'coming' },
+    { name: 'Kofi Mensah', state: 'notComing' },
+    { name: null, state: 'coming' },
+  ],
 };
 
 /** [l10n]'s longest-names fixture, with every line the email can carry. */
@@ -197,6 +240,7 @@ const LONG: Omit<ReceiptEmail, 'lang' | 'when'> = {
     { name: 'Babatunde Adebayo-Williams', state: 'notComing' },
     { name: null, state: 'coming' },
   ],
+  namedNotComing: null,
   needs: true,
   venue: { name: 'The Lancaster Ballroom, The Savoy', address: 'Strand, London WC2R 0EZ' },
 };
@@ -220,6 +264,10 @@ export function receiptOf(state: RrState): ReceiptEmail {
           { name: null, state: 'coming' },
         ],
       };
+    case 'household':
+      return MENSAH_HOUSEHOLD;
+    case 'householdRecorded':
+      return { ...MENSAH_HOUSEHOLD, recordedBy: HOSTS };
     case 'needs':
       return { ...KWAME, needs: true };
     case 'sparse':
@@ -228,6 +276,10 @@ export function receiptOf(state: RrState): ReceiptEmail {
       return { ...LONG, lang: 'fr', when: 'samedi 14 novembre 2026 à 17:00' };
     case 'longPt':
       return { ...LONG, lang: 'pt', when: 'sábado, 14 de novembro de 2026 às 17:00' };
+    case 'householdFr':
+      return { ...receiptOf('longFr'), namedNotComing: LONG.to };
+    case 'householdPt':
+      return { ...receiptOf('longPt'), namedNotComing: LONG.to };
   }
 }
 
@@ -250,6 +302,11 @@ export interface ReceiptShown {
 
 export function shownOf(email: ReceiptEmail): ReceiptShown {
   const w = WORDS[email.lang];
+  const chief = email.answer === 'coming' && email.namedNotComing != null;
+  const lines = email.companions.map((one) =>
+    one.name == null ? w.companion.unnamed : `${one.name} · ${w.companion[one.state]}`,
+  );
+  if (chief) lines.unshift(`${email.namedNotComing} · ${w.companion.notComing}`);
   const values = {
     event: email.event,
     hosts: email.recordedBy ?? '',
@@ -258,21 +315,13 @@ export function shownOf(email: ReceiptEmail): ReceiptShown {
   };
 
   return {
-    subject: fill(w.subject[email.answer], values),
+    subject: fill(chief ? w.household.subject : w.subject[email.answer], values),
     preview: w.preview,
     dear: fill(w.dear, values),
     opening: fill(w.opening, values),
-    answer: w.answer[email.answer],
+    answer: chief ? w.household.answer : w.answer[email.answer],
     recorded: email.recordedBy == null ? null : fill(w.recorded, values),
-    with:
-      email.companions.length === 0
-        ? null
-        : {
-            title: w.with,
-            lines: email.companions.map((one) =>
-              one.name == null ? w.companion.unnamed : `${one.name} · ${w.companion[one.state]}`,
-            ),
-          },
+    with: lines.length === 0 ? null : { title: chief ? w.household.who : w.with, lines },
     when: { title: w.when, line: email.when },
     where:
       email.venue == null

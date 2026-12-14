@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
@@ -54,8 +54,10 @@ describe('Sending words heard once with TalkBack (sc-162335)', () => {
     expect(remove).toMatch(
       /label: t\('eventDelete\.delete'\),\s*busyLabel: t\('eventDelete\.deleting'\),/u,
     );
-    expect(remove).toContain('onPress: () => void submit(),');
-    expect(remove).toContain('onSubmitEditing={() => void submit()}');
+    expect(remove).toContain('onPress: (sendingSaid) => void submit(sendingSaid),');
+    expect(remove).toContain(
+      "onSubmitEditing={() => void submit(() => onceSendingSaid(t('eventDelete.deleting')))}",
+    );
     expect(source('FocusNav.tsx')).toContain(
       'useSendingWords(verb?.busy === true ? verb.busyLabel : undefined);',
     );
@@ -66,12 +68,11 @@ describe('Sending words heard once with TalkBack (sc-162335)', () => {
       expect(screen).toMatch(
         /label=\{t\('eventBudget\.markPaid'\)\}\s*busyLabel=\{t\('eventBudget\.mark\.marking'\)\}/u,
       );
-      expect(
-        screen.match(
-          /useSendingWords\(sending \? t\('eventBudget\.mark\.marking'\) : undefined\);/gu,
-        ),
-      ).toHaveLength(2);
+      expect(screen.match(/useMarkForm\([^)]*, sending\);/gu)).toHaveLength(2);
     }
+    expect(source('budget', 'MarkPaid.tsx')).toContain(
+      "useSendingWords(sending ? t('eventBudget.mark.marking') : undefined);",
+    );
   });
 
   it('Resume’s step keeps its name, and its words are read out', () => {
@@ -313,6 +314,65 @@ describe('Every other button’s sending words heard once (sc-166076)', () => {
     expect(rows).toContain('useSendingWords(pressed == null ? undefined : t(pressed.busyLabel));');
     expect(rows.match(/busyLabel=\{t\(row\.(?:accept|decline)\.busyLabel\)\}/gu)).toHaveLength(2);
   });
+
+  it.each([
+    [['..', '..', 'app', '(sign-in)', 'forgot-password.tsx'], 'await api.forgotPassword(email);'],
+    [['..', '..', 'app', 'phone.tsx'], 'await api.setPhone(country, number);'],
+    [['..', '..', 'app', 'register.tsx'], 'password));'],
+    [['..', '..', 'app', 'reset-password.tsx'], 'typed.current));'],
+    [['..', '..', 'app', 'complete-profile.tsx'], 'termsAccepted: terms, });'],
+    [['..', '..', 'app', 'lost-two-factor.tsx'], 'await holdRecovery(started.recovery);'],
+    [
+      ['..', '..', 'app', 'join', '[token].tsx'],
+      'await api.askThroughRequestLink(token, message);',
+    ],
+    [['..', '..', 'app', '(sign-in)', 'sign-in.tsx'], '.then(async (next) => {'],
+    [['CreateWalkWindow.tsx'], "if (answer.kind === 'created') {"],
+    [['..', '..', 'app', 'unreachable.tsx'], 'answered: () => void', 'sendingSaid().then('],
+    [['NewEvent.tsx'], 'await sendingSaid();', "setStatus('created');"],
+    [
+      ['DeleteEvent.tsx'],
+      "if (answered.kind !== 'failed') await sendingSaid();",
+      "setPending(false); if (answered.kind === 'deleted') deleted(event.name);",
+    ],
+    [
+      ['DeleteEvent.tsx'],
+      "answered.kind === 'refused')) await sendingSaid();",
+      "onPending(false); if (answered.kind === 'deleted') { onDeleted(name);",
+    ],
+    [['AccountPage.tsx'], 'await sendingSaid();', 'await onChanged(); const words ='],
+    [
+      ['AccountPage.tsx'],
+      '} catch (refusal) { await sendingSaid();',
+      'const changed = await rereadAfterRefusal(',
+    ],
+    [['AccountPage.tsx'], 'await sendingSaid();', "await onChanged(); done(t('contacts.added'));"],
+    [
+      ['SecurityPage.tsx'],
+      '} catch (refusal) { await sendingSaid();',
+      'if (unlinkProofLapsed(refusal)) {',
+    ],
+    [['budget', 'DueNow.tsx'], 'await sendingSaid();', "setForm({ ...form, phase: 'refused',"],
+    [['budget', 'EventBudget.tsx'], 'await sendingSaid();', 'const name = new Intl.DisplayNames('],
+    [
+      ['PauseEvent.tsx'],
+      "if (latest.status !== 'paused') await sendingSaid();",
+      "setState('idle');",
+    ],
+    [['EnquiryScreen.tsx'], "if (refusal === 'race') await sendingSaid();", 'setAsking(refusal);'],
+    [
+      ['..', '..', 'app', 'join', '[token].tsx'],
+      "if (problem.is('request_link_dead')) { putKeysAway();",
+    ],
+    [['..', '..', 'app', 'join', '[token].tsx'], "if (problem.is('too_many_attempts')) {"],
+    [['..', '..', 'app', 'join', '[token].tsx'], 'if (standing != null) {'],
+    [['..', '..', 'app', 'join', '[token].tsx'], "if (problem.is('domain_managed')) {"],
+  ])(
+    '%s waits for its words to be said before the answer replaces the button (sc-166076)',
+    (path, answered, said = 'await sendingSaid();') => {
+      expect(squeezed(source(...path))).toContain(`${answered} ${said}`);
+    },
+  );
 });
 
 function squeezed(code: string): string {
@@ -339,3 +399,94 @@ function sendingWordsCalls(code: string): string[] {
 function escape(words: string): string {
   return words.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
 }
+
+/** Callers that need not wait, each with why. */
+const SENDING_UNAWAITED: Record<string, string> = {
+  'src/components/LifecycleSheet.tsx':
+    'says words only given `confirm.sending`, and its one caller in the app, Cancel request in lost-two-factor, gives none',
+  'src/components/ShiftClockCard.tsx':
+    'the card stays on My night through the answer, and qa3 heard Clocking in… and Clocking out… 2 of 2 on main',
+};
+
+function sourcesUnder(folder: string): string[] {
+  return readdirSync(folder, { recursive: true, encoding: 'utf8' })
+    .filter((file) => /\.tsx?$/u.test(file) && !/\.test\.tsx?$/u.test(file))
+    .map((file) => join(folder, file));
+}
+
+describe("every button's sending words are awaited before its answer takes it away (sc-166076)", () => {
+  const callers = [
+    ...sourcesUnder('app'),
+    ...sourcesUnder(join('src', 'components')),
+    ...sourcesUnder(join('src', 'steps')),
+  ]
+    .filter((file) => !file.endsWith('ReadOut.tsx'))
+    .filter((file) => readFileSync(file, 'utf8').includes('useSendingWords('));
+
+  it('finds the callers', () => {
+    expect(callers.length).toBeGreaterThan(20);
+  });
+
+  it.each(callers.filter((file) => SENDING_UNAWAITED[file] == null))(
+    '%s keeps the wait each useSendingWords returns, and uses it',
+    (file) => {
+      const code = readFileSync(file, 'utf8');
+      const calls = code.match(/useSendingWords\(/gu)?.length ?? 0;
+      const kept = code.match(/const sendingSaid = useSendingWords\(/gu)?.length ?? 0;
+
+      expect(kept).toBe(calls);
+      expect(code.match(/sendingSaid/gu)?.length ?? 0).toBeGreaterThanOrEqual(kept * 2);
+    },
+  );
+
+  it('names only callers that still exist', () => {
+    for (const file of Object.keys(SENDING_UNAWAITED)) expect(callers).toContain(file);
+  });
+});
+
+/** Asks and header verbs with sending words whose answer leaves them standing, or whose wait is in the screen named. */
+const ASK_UNAWAITED: Record<string, string> = {
+  'src/kit/noOrgInvitations.ts': 'words only: the rows hand their wait to answerInvitation',
+  'src/kit/makeLive.ts': 'words only: MakeLive.tsx waits for them',
+  'src/kit/membersRecovery.ts': 'words only: settings/members.tsx waits for them',
+  'src/components/EventEdits.tsx':
+    'the shell: EventPartEdits.tsx waits on Save, and Show latest closes its ask as it is pressed',
+  'src/components/ColoursScreen.tsx': 'the shell: settings/personalisation.tsx waits on Save',
+  'src/components/EmailDomainsScreens.tsx':
+    'the shell: settings/data-and-control/email-domains.tsx waits on Verify',
+  'src/components/Handover.tsx': 'the shell: MemberHandover.tsx and LeaveHandover.tsx wait',
+  'src/components/AccountAdd.tsx': 'passes the wait to onAdd: AccountPage.tsx waits',
+  'src/components/EventManageAsks.tsx':
+    'passes the wait to go: useLifecycleAction in LifecycleSheet.tsx waits',
+};
+
+describe('every ask and header verb waits for its sending words (sc-166076)', () => {
+  const asking = [...sourcesUnder('app'), ...sourcesUnder('src')]
+    .filter((file) => !/(AskLayer|FocusNav)\.tsx$|[/\\]demo[/\\]/u.test(file))
+    .filter((file) => /busyWords[:,]|busyLabel: /u.test(readFileSync(file, 'utf8')));
+
+  it('finds the screens that use them', () => {
+    expect(asking).toEqual(
+      expect.arrayContaining([
+        'src/components/DeleteEvent.tsx',
+        'src/components/AccountPage.tsx',
+        'src/components/AccountAdd.tsx',
+        'src/components/MakeDoorCode.tsx',
+        'src/components/SecurityPage.tsx',
+      ]),
+    );
+  });
+
+  it.each(asking.filter((file) => ASK_UNAWAITED[file] == null))('%s waits for them', (file) => {
+    expect(readFileSync(file, 'utf8')).toMatch(/await (?:sendingSaid|onceSendingSaid)\(/u);
+  });
+
+  it('names only screens that still use them', () => {
+    for (const file of Object.keys(ASK_UNAWAITED)) expect(asking).toContain(file);
+  });
+
+  it('AskLayer and FocusNav hand their wait to the verb', () => {
+    expect(source('AskLayer.tsx')).toContain('onConfirm?.(sendingSaid);');
+    expect(source('FocusNav.tsx')).toContain('() => verb.onPress(sendingSaid)');
+  });
+});

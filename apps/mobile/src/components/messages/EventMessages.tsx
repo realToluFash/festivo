@@ -3,6 +3,7 @@ import {
   type AutomaticSendDetails,
   type AutomaticSendRow,
   type Composed,
+  type CreditsWarning,
   type GuestMessageChannel,
   type GuestMessageCheck,
   type GuestMessageDetails,
@@ -208,6 +209,8 @@ import {
   useLimitWords,
   useTokenNames,
 } from './Composer.tsx';
+import { CreditsBanners } from './CreditsBanners.tsx';
+import { useCreditsBanners } from './useCreditsBanners.ts';
 import { AutomaticCard, AutomaticTile } from './AutomaticCard.tsx';
 import { ToAudience } from './ToAudience.tsx';
 import { chipWords, refusalLine } from '../../kit/whoWords.ts';
@@ -388,6 +391,8 @@ function CountingOn({
   );
 }
 
+const NO_WARNINGS: readonly CreditsWarning[] = [];
+
 /** An event's Messages in the app, as its demo draws them: one pane at a time on a phone, the list and the pane side by side on an iPad. */
 export function EventMessages({
   event,
@@ -439,6 +444,15 @@ export function EventMessages({
   const [ask, setAsk] = useState(0);
   const [open, setOpen] = useState<Open | null>(() =>
     opens == null ? null : { kind: 'message', id: opens },
+  );
+  // On a phone every page is pushed; in tablet portrait Automatic messages and Waiting for credits are too, as their demos have it.
+  const pushes =
+    phone || (kind === 'tabletPortrait' && (open?.kind === 'automatic' || open?.kind === 'held'));
+  const credits = useCreditsBanners(
+    auto.kind === 'loaded' ? (auto.card.creditsWarnings ?? NO_WARNINGS) : null,
+    () => api.askOwnersForCredits(event.organisationId, event.id),
+    moveScreenReaderFocus,
+    open == null || !pushes,
   );
   const showing =
     open == null ? 'list' : open.kind === 'message' ? `message:${open.id}` : open.kind;
@@ -924,9 +938,6 @@ export function EventMessages({
               : leavesReminder
                 ? onLeaveReminder
                 : () => setOpen(null);
-  // On a phone every page is pushed; in tablet portrait Automatic messages and Waiting for credits are too, as their demos have it.
-  const pushes =
-    phone || (kind === 'tabletPortrait' && (open?.kind === 'automatic' || open?.kind === 'held'));
   // A reminder goes back to its guest from the iPad's panes upright too; on its side the sidebar's Guests does (sc-155983).
   const goesBack = pushes || (kind === 'tabletPortrait' && leavesReminder);
   const backLabel = t(
@@ -2119,6 +2130,13 @@ export function EventMessages({
       {pane.assistant}
     </View>
   );
+  const creditsBanners = (
+    <CreditsBanners
+      state={credits}
+      billing={organisation != null && roleHolds(organisation, 'billing.manage')}
+    />
+  );
+  const bannersAcross = kind === 'tabletLandscape';
   const titleRow =
     pane == null ? (
       <View style={styles.titleRow}>
@@ -2176,6 +2194,7 @@ export function EventMessages({
       ) : (
         titleRow
       )}
+      {!bannersAcross && creditsBanners}
       {!phone && manages && closedWords != null && <WhyNot words={closedWords} />}
       {phone && notice}
       <View style={styles.bleed}>
@@ -3174,6 +3193,9 @@ export function EventMessages({
       {insertMenu}
       {whenItGoes}
       {kind === 'tabletPortrait' && notice != null && <View style={styles.across}>{notice}</View>}
+      {bannersAcross && credits.shown.length > 0 && (
+        <View style={styles.across}>{creditsBanners}</View>
+      )}
       <View style={[styles.panes, !landscape && styles.panesUp]}>
         <ScrollView
           style={[styles.listPane, { width: landscape ? 330 : 320 }]}
