@@ -32,6 +32,8 @@ import {
   companionsAfterEdit,
   companionsChanged,
   namedBlanks,
+  placeholderOf,
+  removeNameOf,
   unnamedCompanion,
   countsFrom,
   countsOf,
@@ -221,7 +223,31 @@ describe('the guest’s Language (sc-3790)', () => {
     });
 
     expect(added).toMatchObject({ name: 'Lucas Moreau', kind: 'notyet', language: 'fr' });
-    expect(added.companions).toEqual([{ name: 'Chloé Moreau', kind: 'notyet' }]);
+    expect(added.companions).toEqual([
+      { name: 'Guest of Lucas Moreau', kind: 'notyet' },
+      { name: 'Chloé Moreau', kind: 'notyet' },
+    ]);
+  });
+
+  it('keeps a blank place before a named one on Add guest, each where its placeholder stood', () => {
+    const typed = ['', ' Bo ', ' ', ''];
+    const added = addedGuest('added-2', {
+      name: 'Ada',
+      email: '',
+      phone: null,
+      language: null,
+      companions: typed,
+    });
+
+    expect(added.companions.map((c) => c.name)).toEqual([
+      'Guest of Ada',
+      'Bo',
+      'Guest of Ada · 2',
+      'Guest of Ada · 3',
+    ]);
+    expect(added.companions.map((c) => c.name)).toEqual(
+      typed.map((c, at) => c.trim() || placeholderOf(typed, 'Ada', at)),
+    );
   });
 
   it('holds the host’s Language and the guest’s own choice on the sample', () => {
@@ -830,6 +856,37 @@ describe('a companion with a seat and a meal (sc-3773)', () => {
       `Guest of ${host}`,
       'Hauwa Bello',
       `Guest of ${host} · 2`,
+    ]);
+  });
+
+  it('gives a blank field the name that place gets once saved (sc-172313)', () => {
+    const host = 'Chief Okonkwo-Williams';
+    const of = (names: readonly string[]) => names.map((_, at) => placeholderOf(names, host, at));
+
+    expect(of(['', 'Kamsi', ''])[2]).toBe(`Guest of ${host} · 2`);
+    expect(of(['Adaeze', 'Kamsi', ''])[2]).toBe(`Guest of ${host}`);
+    expect(of(['', ''])).toEqual([`Guest of ${host}`, `Guest of ${host} · 2`]);
+    expect(of(['Adaeze', ''])[1]).toBe(`Guest of ${host}`);
+    expect(of(['', ''].map((one, at) => (at === 0 ? 'Adaeze' : one)))[1]).toBe(`Guest of ${host}`);
+    expect(placeholderOf(['', ''], ' ', 1)).toBe('');
+  });
+
+  it('names Remove by the placeholder’s count, a named place by its name (sc-172313)', () => {
+    const host = 'Chief Okonkwo-Williams';
+    const of = (names: readonly string[], holder = host) =>
+      names.map((_, at) => removeNameOf(names, holder, at, `Companion’s full name, ${at + 1}`));
+
+    expect(of(['', 'Kamsi', ''])).toEqual([
+      `Remove ${host}’s guest`,
+      'Remove Kamsi',
+      `Remove ${host}’s guest · 2`,
+    ]);
+    expect(of(['Adaeze', 'Kamsi', ''])[2]).toBe(`Remove ${host}’s guest`);
+    expect(of(['', ''])).toEqual([`Remove ${host}’s guest`, `Remove ${host}’s guest · 2`]);
+    expect(of(['Adaeze', ''])).toEqual(['Remove Adaeze', `Remove ${host}’s guest`]);
+    expect(of(['', ''], ' ')).toEqual([
+      'Remove Companion’s full name, 1',
+      'Remove Companion’s full name, 2',
     ]);
   });
 
