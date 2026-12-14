@@ -11,7 +11,7 @@ import time
 import unittest
 from unittest import mock
 
-from soirely_queue import (background, checkout, github, review, roles, runlog, runner,
+from soirely_queue import (actions, background, checkout, github, review, roles, runlog, runner,
                            sessions, shared, store)
 
 from .fakes import FakeRefs
@@ -421,6 +421,58 @@ class Run(unittest.TestCase):
     def machine_work(self, key="disk"):
         return {"fingerprint": f"ops@here:{key}:1", "pool": "ops@here", "roles": ["ops"],
                 "kind": "machine", "reason": f"{key} on here", "priority": 20}
+
+    def merge_item(self, role="dev2", labels=("dev2",), branch="feature/sc-1/x",
+                   state="Passed Code Review"):
+        store.put_story(self.db, {"id": 1, "state": state, "labels": list(labels),
+                                  "comments": []})
+        store.put_pr(self.db, {"number": 9, "story_id": 1, "state": "open", "branch": branch,
+                               "head_sha": "a" * 40, "checks": "green"})
+        store.record(self.db, [dict(work(role, f"{role}:merge:#9"), kind="merge", pr=9,
+                                    story_id=1, reason="PR #9 passed: merge it")], ON_ZERO)
+
+    def test_a_pass_with_nothing_open_is_merged_without_a_worker(self):
+        self.merge_item()
+        with mock.patch("soirely_queue.actions.merge",
+                        return_value="merged PR #9 as m; sc-1 is Ready For QA") as merge:
+            self.run_once()
+        self.assertEqual(merge.call_args.args[0].role, "dev2")
+        self.assertEqual(merge.call_args.args[1].pr, 9)
+        self.assertEqual(self.platform.launched, [])
+        self.assertEqual(self.db.execute("select status, note from work where kind = 'merge'")
+                         .fetchone()[:], ("done", "merged by sq: merged PR #9 as m; sc-1 is "
+                                                  "Ready For QA"))
+        self.assertIn("dev2: merged PR #9 as m; sc-1 is Ready For QA", self.said)
+
+    def test_a_merge_sq_cannot_make_wakes_the_role_as_before(self):
+        self.merge_item()
+        refused = actions.Refused("it conflicts with main. Merge origin/main into the branch")
+        with mock.patch("soirely_queue.actions.merge", side_effect=refused) as merge:
+            self.run_once()
+            self.run_once(ON_ONE)
+        self.assertEqual(merge.call_count, 1)
+        self.assertEqual([r for r, _, _ in self.platform.launched], ["dev2"])
+        self.assertIn("dev2: PR #9 left to dev2 to merge: it conflicts with main. Merge "
+                      "origin/main into the branch", self.said)
+
+    def test_github_still_working_it_out_is_asked_again_a_few_times(self):
+        self.merge_item()
+        unknown = actions.Refused("GitHub says UNKNOWN; try again in a minute")
+        with mock.patch("soirely_queue.actions.merge", side_effect=unknown) as merge, \
+                mock.patch("soirely_queue.runner.wake", return_value=False):
+            for minute in range(5):
+                self.run_once(ON_ZERO + minute * MINUTE)
+        self.assertEqual(merge.call_count, runner.MERGE_TRIES)
+
+    def test_a_linguists_merge_and_a_demo_only_design_merge_stay_the_roles(self):
+        with mock.patch("soirely_queue.actions.merge") as merge, \
+                mock.patch("soirely_queue.runner.wake", return_value=False):
+            self.merge_item(role="ux", labels=("demo only",), branch="ux/sc-1-demo",
+                            state="Needs Design")
+            self.config["roles"]["ux"] = {}
+            runner.set_started(self.db, ["ux"], True)
+            self.run_once()
+        merge.assert_not_called()
 
     def test_a_role_another_machine_runs_does_not_wake_here(self):
         self.remote.beat("tolu-mac", ON_ONE, started={"dev2"})

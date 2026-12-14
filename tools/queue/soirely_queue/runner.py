@@ -145,6 +145,52 @@ def any_active(platform, config, role):
     return any(platform.worker_active(name) for name in machine.worker_names(role, count))
 
 
+MERGE_TRIES = 3
+
+
+def merge_passed(db, home, mine, now, say):
+    """Merges a pull request the lead passed with nothing left open, as `sq <role> merge` would,
+    rather than starting a worker only to run that command. A refusal (a conflict, a red
+    check, a thread opened since the pass) leaves the item to the role, and so does any merge
+    `work.merged_by_sq` keeps for it: a story in steps or split over pull requests, a
+    translation ticket, a demo-only story's design."""
+    import argparse
+
+    from . import actions
+    tried = store.get_meta(db, "merge_tried") or {}
+    rows = db.execute("select * from work where kind = 'merge' and status = 'open'").fetchall()
+    prs = store.prs(db)
+    tried = {key: count for key, count in tried.items() if key in {str(r["id"]) for r in rows}}
+    for row in rows:
+        role = row["roles"].split(",")[0]
+        pr = store.pr(db, row["pr"]) if row["pr"] else None
+        story = store.story(db, row["story_id"]) if row["story_id"] else None
+        if role not in mine or role in roles.LINGUISTS or not pr or not story \
+                or tried.get(str(row["id"]), 0) >= MERGE_TRIES \
+                or not work.merged_by_sq(story, pr, prs):
+            continue
+        taken = db.execute("update work set status = 'claimed', claimed_by = ?, worker = 'sq', "
+                           "lease_until = ? where id = ? and status = 'open'",
+                           (role, now + store.LEASE_MINUTES * 60, row["id"])).rowcount
+        if not taken:
+            continue
+        try:
+            said = actions.merge(actions.Context(db, role, home / "cache"),
+                                 argparse.Namespace(pr=row["pr"], text=None))
+        except Exception as error:  # noqa: BLE001 — Refused, or GitHub or Shortcut failing
+            store.release(db, row["id"])
+            # "Try again in a minute" while GitHub works out whether it merges; anything else
+            # is the role's to act on.
+            again = "try again" in str(error)
+            tried[str(row["id"])] = tried.get(str(row["id"]), 0) + 1 if again else MERGE_TRIES
+            if not again or tried[str(row["id"])] >= MERGE_TRIES:
+                say(f"{role}: PR #{row['pr']} left to {role} to merge: {str(error)[:200]}")
+            continue
+        store.finish(db, row["id"], note=f"merged by sq: {said}")
+        say(f"{role}: {said}")
+    store.set_meta(db, "merge_tried", tried)
+
+
 def agree(db, config, platform, now, say, remote, ready):
     """Settles with the other machines. Returns `(view, mine, elsewhere)`, or None when
     GitHub cannot be reached: then another machine may be taking this one's roles over, so
@@ -307,6 +353,8 @@ def tick(db, home, platform, sq, python, now, dry_run, say, remote, config, read
     if not dry_run:
         desktop.wake_docker(db, now, say)
     phases.mark("update and lease")
+    if not dry_run and not held:
+        merge_passed(db, home, mine, now, say)
     minute = int(now // 60)
     # A dry run previews every ready role, started or not, whatever the minute.
     for role in sorted(set(ready) if dry_run else set(ready) & started(db)):
