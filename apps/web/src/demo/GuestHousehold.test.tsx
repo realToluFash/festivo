@@ -16,6 +16,21 @@ async function guest(state: string) {
   await screen.findByRole('banner', undefined, { timeout: 15000 });
 }
 
+const HOUSEHOLD_DOOR = 'It lets your household in. A screenshot works too.';
+const TODAY_DOOR = 'It lets you and anyone coming with you in. A screenshot works too.';
+
+/** A household with everyone Coming answers from Who's coming? and sends. */
+async function sendEveryone() {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  await guest('household');
+  fireEvent.click(button('Continue'));
+  while (screen.queryByRole('button', { name: 'Send my answer' }) == null) {
+    fireEvent.click(button('Next'));
+  }
+  fireEvent.click(button('Send my answer'));
+  await act(() => vi.advanceTimersByTimeAsync(3000));
+}
+
 const step = () => screen.getByRole('heading', { name: 'Who’s coming?' }).closest('section')!;
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
 
@@ -93,6 +108,114 @@ describe('Who’s coming? for a household (sc-5223)', { timeout: 20000 }, () => 
     expect(screen.getByText('Your companions are on hold until you decide.')).toBeDefined();
     const asked = screen.getByRole('group', { name: 'When should we ask you again?' });
     expect(within(asked).getAllByRole('radio').length).toBe(4);
+  });
+
+  describe('the Chief case’s heading (sc-171838)', () => {
+    const NAMED = 'Maria Fernanda Albuquerque Santos';
+    const greet = () => document.querySelector('.gp-greet')!;
+    const mark = () => greet().querySelector('.gp-mark')!;
+
+    async function sendAgain(toggleOwn: boolean) {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      await guest('householdReturning');
+      fireEvent.click(button('Change my answer'));
+      if (toggleOwn) fireEvent.click(button(`${NAMED} is coming`));
+      fireEvent.click(button('Continue'));
+      while (screen.queryByRole('button', { name: 'Send my answer' }) == null) {
+        fireEvent.click(button('Next'));
+      }
+      fireEvent.click(button('Send my answer'));
+      await act(() => vi.advanceTimersByTimeAsync(3000));
+    }
+
+    it.each(['householdReturning', 'householdChiefSeated'])(
+      'misses the named guest, with Not coming’s mark, in %s',
+      async (state) => {
+        await guest(state);
+
+        expect(screen.getByRole('heading', { name: `We’ll miss you, ${NAMED}.` })).toBeDefined();
+        expect(screen.queryByRole('heading', { name: /See you there/ })).toBeNull();
+        expect(mark().classList.contains('is-not-coming')).toBe(true);
+        expect(screen.getByText(/^You answered Coming on/)).toBeDefined();
+        expect(screen.getByText(`Not coming: ${NAMED}`)).toBeDefined();
+        expect(button('Change my answer')).toBeDefined();
+      },
+    );
+
+    it('keeps it after sending again with the named guest still Not coming', async () => {
+      await sendAgain(false);
+
+      expect(screen.getByRole('heading', { name: `We’ll miss you, ${NAMED}.` })).toBeDefined();
+    });
+
+    it('brings back See you there once the named guest is Coming', async () => {
+      await sendAgain(true);
+
+      expect(screen.getByRole('heading', { name: `See you there, ${NAMED}.` })).toBeDefined();
+      expect(mark().classList.contains('is-coming')).toBe(true);
+    });
+
+    it('keeps the sent heading when the toggles are left without sending', async () => {
+      await guest('householdReturning');
+      fireEvent.click(button('Change my answer'));
+      fireEvent.click(button(`${NAMED} is coming`));
+      fireEvent.click(button('Keep my answer'));
+
+      expect(screen.getByRole('heading', { name: `We’ll miss you, ${NAMED}.` })).toBeDefined();
+      expect(screen.getByText(`Not coming: ${NAMED}`)).toBeDefined();
+      expect(screen.getByText(HOUSEHOLD_DOOR)).toBeDefined();
+    });
+
+    it('greets an everyone-Coming household as Coming after toggles it did not send', async () => {
+      await sendEveryone();
+      fireEvent.click(button('Change my answer'));
+      fireEvent.click(button(`${NAMED} is coming`));
+      fireEvent.click(button('Keep my answer'));
+
+      expect(screen.getByRole('heading', { name: `See you there, ${NAMED}.` })).toBeDefined();
+      expect(screen.getByText(TODAY_DOOR)).toBeDefined();
+    });
+
+    it('leaves the hosts’ recorded reply as Your answer is Coming', async () => {
+      await guest('householdByHost');
+
+      expect(screen.getByRole('heading', { name: 'Your answer is Coming.' })).toBeDefined();
+      expect(mark().classList.contains('is-coming')).toBe(true);
+    });
+  });
+
+  describe('the Chief case’s door line (sc-171838)', () => {
+    const door = () =>
+      screen.getByRole('img', { name: /Your code for the door/ }).closest('section')!;
+
+    it.each([
+      'householdReturning',
+      'householdChiefSeated',
+      'householdChiefSeatedOnTheDay',
+      'householdByHost',
+    ])('says the code lets the household in, in %s', async (state) => {
+      await guest(state);
+
+      expect(within(door()).getByText(HOUSEHOLD_DOOR)).toBeDefined();
+      expect(screen.queryByText(TODAY_DOOR)).toBeNull();
+    });
+
+    it('keeps today’s line for a household with everyone Coming', async () => {
+      await sendEveryone();
+
+      expect(within(door()).getByText(TODAY_DOOR)).toBeDefined();
+      expect(screen.queryByText(HOUSEHOLD_DOOR)).toBeNull();
+    });
+
+    it.each([
+      ['coming', TODAY_DOOR],
+      ['comingAlone', 'A screenshot works too.'],
+    ])('keeps today’s line for a guest who isn’t a household, in %s', async (state, line) => {
+      await guest(state);
+
+      expect(within(door()).getByText(line)).toBeDefined();
+      expect(screen.queryByText(HOUSEHOLD_DOOR)).toBeNull();
+    });
   });
 
   it('reopens the saved toggles from Change my answer', async () => {

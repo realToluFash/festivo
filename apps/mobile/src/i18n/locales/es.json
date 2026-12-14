@@ -5908,6 +5908,7 @@
       "tooLate": "Not sent: too late",
       "optedOut": "Se dio de baja",
       "skipped": "Skipped",
+      "noEmailAddress": "Sin dirección de correo electrónico",
       "cantBeTold": "No se puede avisar",
       "pageOnly": "Solo en su página",
       "reached": "Ha llegado"
