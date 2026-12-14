@@ -146,3 +146,4 @@ export * from './whoGetsIt.ts';
 export * from './howServiceWent.ts';
 export * from './notSold.ts';
 export * from './seatProposal.ts';
+export * from './tellGuests.ts';

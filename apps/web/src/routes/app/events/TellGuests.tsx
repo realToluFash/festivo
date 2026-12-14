@@ -1,5 +1,12 @@
 import type { ChangeNoticeCheck, UntoldChanges } from '@soirely/api-client';
-import { untoldKeys as reasonKeys } from '@soirely/domain';
+import {
+  type TellSendLine,
+  tellItemKey,
+  tellLineAlerts,
+  tellSendFailed,
+  tellSheetParts,
+  untoldKeys as reasonKeys,
+} from '@soirely/domain';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -10,7 +17,6 @@ import { Dialog } from '../../../components/SettingsParts.tsx';
 import { currentLocale } from '../../../i18n/index.ts';
 import { refusalWords, stoppedWhen, useMessagesStop } from '../../../messagesStopped.ts';
 import { SendCredits, SmsWait } from './MessagesChannels.tsx';
-import { type SendLine, failedSend, isAlert, itemKey, sheetParts } from './tellGuests.ts';
 import './tellGuests.css';
 
 type Figures = Extract<ChangeNoticeCheck, { allTold: false }>;
@@ -38,7 +44,7 @@ export function UntoldBanner({
       </h2>
       <ul className="mg-untold-list">
         {untold.items.map((item) => (
-          <li key={item.kind}>{t(itemKey(item.kind))}</li>
+          <li key={item.kind}>{t(tellItemKey(item.kind))}</li>
         ))}
       </ul>
       <div className="mg-acts">
@@ -70,7 +76,7 @@ export function TellSheet({
   const peopleId = useId();
   const [figures, setFigures] = useState<Figures | 'loading' | 'failed'>('loading');
   const [note, setNote] = useState('');
-  const [line, setLine] = useState<{ line: SendLine; presses: number } | null>(null);
+  const [line, setLine] = useState<{ line: TellSendLine; presses: number } | null>(null);
   const pressedEarly = useRef(false);
   const [busy, setBusy] = useState(false);
   const [seeing, setSeeing] = useState(false);
@@ -109,7 +115,7 @@ export function TellSheet({
   }, [fetchFigures]);
 
   const shown = typeof figures === 'object' ? figures : null;
-  const say = (next: SendLine) =>
+  const say = (next: TellSendLine) =>
     setLine((was) => ({ line: next, presses: (was?.presses ?? 0) + 1 }));
 
   const stopRefused = () => {
@@ -150,7 +156,7 @@ export function TellSheet({
       );
     } catch (error) {
       if (halt.learn(error)) stopRefused();
-      else say(failedSend(error, navigator.onLine));
+      else say(tellSendFailed(error, navigator.onLine));
     } finally {
       setBusy(false);
     }
@@ -162,7 +168,7 @@ export function TellSheet({
       : shown.guests === 1 && shown.name != null
         ? t('tellGuests.tellName', { name: shown.name })
         : t('tellGuests.tellTitle', { count: shown.guests });
-  const sheet = shown == null ? null : sheetParts(shown.items);
+  const sheet = shown == null ? null : tellSheetParts(shown.items);
   const unreachable = shown == null ? [] : byName(shown.cantBeTold);
 
   return (
@@ -296,7 +302,7 @@ export function TellSheet({
             </p>
           )}
           {line != null &&
-            (isAlert(line.line) ? (
+            (tellLineAlerts(line.line) ? (
               <p key={line.presses} className="mg-tell-hint is-wrong" role="alert">
                 <Glyph name="alert" size={15} weight={2.2} />
                 {t(`tellGuests.${line.line}`)}

@@ -95,6 +95,7 @@ import {
   shortTitle,
   smsFailed,
   smsFailureLine,
+  tellItemKey,
   sortedGroups,
   untoldKeys,
   whatsAppFailed,
@@ -213,7 +214,6 @@ import { type Editing, type Held, EditBox, NotSentLine, Unsent } from './Message
 import { InvitationCard, InviteCard, InviteInset, NoteBox } from './MessagesInvite.tsx';
 import { TellSheet, UntoldBanner } from './TellGuests.tsx';
 import { useUntold } from './useUntold.ts';
-import { itemKey } from './tellGuests.ts';
 import { WholeWords } from './WholeWords.tsx';
 import { INVITE_CHANNELS, type InviteStep, unreachableOf } from './messagesInvite.ts';
 import type { Composed } from '@soirely/api-client';
@@ -1176,7 +1176,7 @@ function changeTitle(changes: readonly ChangeKind[], t: TFunction): string {
   const [only] = changes;
 
   return changes.length === 1 && only != null
-    ? t('tellGuests.changeOne', { what: t(itemKey(only)) })
+    ? t('tellGuests.changeOne', { what: t(tellItemKey(only)) })
     : t('tellGuests.changeMany', { count: changes.length });
 }
 

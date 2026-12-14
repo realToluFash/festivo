@@ -1,5 +1,6 @@
 import {
   ApiError,
+  type ChangeKind,
   type DeliveryState,
   type GuestCondition,
   type GuestMessageChannel,
@@ -24,6 +25,7 @@ import {
   shortTitle,
   smsFailed,
   smsFailureLine,
+  tellItemKey,
   conditionKey,
   untoldKeys,
   type Who,
@@ -264,17 +266,26 @@ export function plainWords(t: TFunction, wire: string): string {
     .join('');
 }
 
-/** A conversation's name: Invitation for Soirely's invitation, else the subject, else the start of the words. */
+/** A conversation's name: Invitation for Soirely's invitation, Change · {what} for a change told (sc-4330), else the subject, else the start of the words. */
 export function messageTitle(
   t: TFunction,
   message: Pick<GuestMessageSummary, 'subject' | 'firstLine'> &
-    Partial<Pick<GuestMessageSummary, 'kind'>>,
+    Partial<Pick<GuestMessageSummary, 'kind' | 'changes'>>,
 ): string {
   if (message.kind === 'invitation') return t('eventMessages.invite.title');
+  if (message.kind === 'change') return changeTitle(t, message.changes ?? []);
 
   const subject = plainWords(t, message.subject?.trim() ?? '');
 
   return subject === '' ? shortTitle(plainWords(t, message.firstLine)) : subject;
+}
+
+function changeTitle(t: TFunction, changes: readonly ChangeKind[]): string {
+  const [only] = changes;
+
+  return changes.length === 1 && only != null
+    ? t('tellGuests.changeOne', { what: t(tellItemKey(only)) })
+    : t('tellGuests.changeMany', { count: changes.length });
 }
 
 const CONDITION_WORD: Record<Exclude<GuestCondition['type'], 'inGroup'>, string> = {

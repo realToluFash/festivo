@@ -406,8 +406,14 @@ export function EventMessages({
   onLeaveReminder,
   offline = null,
   moved = null,
+  untold = null,
+  toldSends = 0,
 }: {
   event: OrganisationEvent;
+  /** Guests have not been told yet (sc-4330), at the head of the list. */
+  untold?: ReactNode;
+  /** Each Send from Tell guests? reads the list again, for its Change row. */
+  toldSends?: number;
   kind: LayoutKind;
   titleRef: RefObject<TextHandle | null>;
   onBack: (back: PageBack | null) => void;
@@ -641,7 +647,7 @@ export function EventMessages({
     return () => {
       current = false;
     };
-  }, [event.id, reads, ask, failing]);
+  }, [event.id, reads, ask, failing, toldSends]);
 
   const replyBy = event.replyBy ?? null;
 
@@ -2197,6 +2203,7 @@ export function EventMessages({
       {!bannersAcross && creditsBanners}
       {!phone && manages && closedWords != null && <WhyNot words={closedWords} />}
       {phone && notice}
+      {untold}
       <View style={styles.bleed}>
         <RowList
           gutter={10}

@@ -405,6 +405,15 @@ describe('a sent message in the list (sc-32077)', () => {
     expect(messageTitle(t, row)).toBe('eventMessages.token.date {as typed}');
   });
 
+  it('names a change told by what changed, or by how many changes (sc-4330)', () => {
+    expect(messageTitle(t, { ...row, kind: 'change', changes: ['startTime'] })).toBe(
+      'tellGuests.changeOne tellGuests.item.startTime',
+    );
+    expect(messageTitle(t, { ...row, kind: 'change', changes: ['startTime', 'venue'] })).toBe(
+      'tellGuests.changeMany 2',
+    );
+  });
+
   it('says whom it went to, how far it got and how many it missed', () => {
     expect(toWords(t, row)).toBe('eventMessages.toAudience eventMessages.coming');
     expect(rowLine(t, row)).toContain('eventMessages.reached 3 5');

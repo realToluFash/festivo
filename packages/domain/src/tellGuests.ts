@@ -13,33 +13,33 @@ const WHO: Record<ChangeKind, string> = {
   resumed: 'whoPaused',
 };
 
-export function whoKey(kind: ChangeKind): string {
+export function tellWhoKey(kind: ChangeKind): string {
   return `tellGuests.${WHO[kind]}`;
 }
 
-export function itemKey(kind: ChangeKind): string {
+export function tellItemKey(kind: ChangeKind): string {
   return `tellGuests.item.${kind}`;
 }
 
 /** One audience line when every change has the same audience; otherwise each change under its banner item with its own (sc-4330, `tellMixed`). */
-export function sheetParts(items: readonly UntoldChange[]): {
+export function tellSheetParts(items: readonly UntoldChange[]): {
   who: string | null;
   parts: { item: string; line: string; who: string | null }[];
 } {
-  const whos = new Set(items.map((item) => whoKey(item.kind)));
+  const whos = new Set(items.map((item) => tellWhoKey(item.kind)));
   const one = whos.size <= 1;
 
   return {
-    who: one ? (items[0] == null ? null : whoKey(items[0].kind)) : null,
+    who: one ? (items[0] == null ? null : tellWhoKey(items[0].kind)) : null,
     parts: items.map((item) => ({
-      item: itemKey(item.kind),
+      item: tellItemKey(item.kind),
       line: item.line,
-      who: one ? null : whoKey(item.kind),
+      who: one ? null : tellWhoKey(item.kind),
     })),
   };
 }
 
-export type SendLine =
+export type TellSendLine =
   | 'failOffline'
   | 'failUnconfirmed'
   | 'failRole'
@@ -51,7 +51,7 @@ export type SendLine =
   | 'figuresFailed';
 
 /** A failed Send's line, one meaning per case: an answer lost or late never says nothing was sent, since a press again tells nobody twice. */
-export function failedSend(error: unknown, online: boolean): SendLine {
+export function tellSendFailed(error: unknown, online: boolean): TellSendLine {
   if (!(error instanceof ApiError)) return online ? 'failUnconfirmed' : 'failOffline';
   if (error.status >= 500 || error.status === 408) return 'failUnconfirmed';
   if (error.status === 403) return 'failRole';
@@ -65,6 +65,6 @@ export function failedSend(error: unknown, online: boolean): SendLine {
   return 'failRefused';
 }
 
-export function isAlert(line: SendLine): boolean {
+export function tellLineAlerts(line: TellSendLine): boolean {
   return line !== 'pressedEarly';
 }
