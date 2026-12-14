@@ -130,7 +130,6 @@ function useOwnWords(): Bit {
   return { words: words.soirelysOwn, lang: words.lang, prose: true };
 }
 
-/** A message to many as it goes: ten seconds, Sending…, who it reached, or why nothing went; an earlier one keeps its reach in its line. */
 /** sc-134137: a Send or Schedule that failed after a Cancel closed its check, said with the check's own words; a Schedule names its time. */
 function notSentWords(notSent: NotSentOut): string {
   const offline = notSent.why === 'offline';
@@ -143,6 +142,7 @@ function notSentWords(notSent: NotSentOut): string {
   });
 }
 
+/** A message to many as it goes: ten seconds, Sending…, who it reached, or why nothing went; an earlier one keeps its reach in its line. */
 function OutItem({ out, compact }: { out: Out; compact: boolean }) {
   const { inbox, act, focus, to } = useInbox();
   const ownWords = useOwnWords();
@@ -184,7 +184,10 @@ function OutItem({ out, compact }: { out: Out; compact: boolean }) {
         bare={bare}
       >
         {out.stage === 'countdown' && (
-          <Countdown left={out.left} onCancel={() => act({ kind: 'hold' })} />
+          <Countdown
+            left={out.left}
+            onCancel={() => act({ kind: 'hold', at: inbox.outs.indexOf(out) })}
+          />
         )}
         {out.stage === 'sending' && (
           <p className="mg-sending">

@@ -5012,8 +5012,8 @@ export type Change =
   | { kind: 'go' }
   | { kind: 'press' }
   | { kind: 'tick' }
-  | { kind: 'hold' }
-  | { kind: 'cancel' }
+  | { kind: 'hold'; at?: number }
+  | { kind: 'cancel'; at?: number }
   | { kind: 'stage'; from: Stage; to: Stage }
   | { kind: 'tryAgain' }
   | { kind: 'answeredAgain' }
@@ -5043,9 +5043,14 @@ function lastAt(outs: readonly Out[], stage: Stage): number {
   return -1;
 }
 
+/** The counting message a Cancel was pressed on, by its place in `outs`, or the last one counting (⌘ Z). */
+function countingAt(inbox: Inbox, at: number | undefined): number {
+  return at != null && inbox.outs[at]?.stage === 'countdown' ? at : lastAt(inbox.outs, 'countdown');
+}
+
 /** Where a working Cancel leaves focus: a Scheduled row's Send now, back in its row, or the field the words went back to (sc-134174). */
-export function cancelledFocus(inbox: Inbox): 'send-now' | 'body' {
-  const out = inbox.outs[lastAt(inbox.outs, 'countdown')];
+export function cancelledFocus(inbox: Inbox, at?: number): 'send-now' | 'body' {
+  const out = inbox.outs[countingAt(inbox, at)];
 
   return out != null && inbox.scheds.some((one) => one.id === out.thread) ? 'send-now' : 'body';
 }
@@ -5479,21 +5484,28 @@ export function changed(inbox: Inbox, change: Change): Inbox {
         ? inbox
         : { ...inbox, outs: unsaid(inbox.outs), draft: { ...inbox.draft, going: 'waiting' } };
     case 'tick':
-      return restage(inbox, 'countdown', (out) =>
-        out.holding === true
-          ? out
-          : out.left <= 1
-            ? { ...out, stage: 'sending', left: 0, notCancelled: atZero(out.notCancelled) }
-            : { ...out, left: out.left - 1 },
-      );
-    case 'hold':
-      return restage(inbox, 'countdown', (out) => ({
-        ...out,
-        holding: true,
-        notCancelled: undefined,
-      }));
+      return {
+        ...inbox,
+        outs: inbox.outs.map((out) =>
+          out.stage !== 'countdown' || out.holding === true
+            ? out
+            : out.left <= 1
+              ? { ...out, stage: 'sending', left: 0, notCancelled: atZero(out.notCancelled) }
+              : { ...out, left: out.left - 1 },
+        ),
+      };
+    case 'hold': {
+      const at = countingAt(inbox, change.at);
+
+      return {
+        ...inbox,
+        outs: inbox.outs.map((out, index) =>
+          index === at ? { ...out, holding: true, notCancelled: undefined } : out,
+        ),
+      };
+    }
     case 'cancel': {
-      const at = lastAt(inbox.outs, 'countdown');
+      const at = countingAt(inbox, change.at);
       const out = inbox.outs[at];
 
       if (out == null) return inbox;

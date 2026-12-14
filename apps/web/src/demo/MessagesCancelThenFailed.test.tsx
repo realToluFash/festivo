@@ -109,9 +109,39 @@ describe('A Send or Schedule that fails after a Cancel closed its check (sc-1341
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     await seconds(3);
 
-    expect((box().textContent ?? '').indexOf(FOLLOW_UP)).toBe(0);
-    expect(box().textContent).toContain(GATES);
+    expect(box().textContent).toBe(`${FOLLOW_UP}\n\n${GATES}`);
   });
+
+  it(
+    'counts the retried Send and a Send after it each on its own, each with its own Cancel',
+    SLOW,
+    async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      await messages('cancelThenSendFailed');
+
+      fireEvent.click(within(failedBubble()).getByRole('button', { name: 'Try again' }));
+      await seconds(3);
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      fireEvent.click(await screen.findByRole('button', { name: /^Send to \d+ people$/ }, WAIT));
+      await seconds(3);
+
+      const counts = () =>
+        screen
+          .getAllByText(/Sending in \d+…/, { selector: '.mg-countdown-words' })
+          .map((one) => one.textContent);
+      const before = counts();
+      expect(before).toHaveLength(2);
+      await seconds(1);
+      const after = counts();
+      expect(after[0]).not.toBe(before[0]);
+      expect(after[1]).not.toBe(before[1]);
+
+      fireEvent.click(screen.getAllByRole('button', { name: 'Cancel' })[0] as HTMLElement);
+      await seconds(3);
+      expect(box().textContent).toBe(FOLLOW_UP);
+      expect(counts()).toHaveLength(1);
+    },
+  );
 
   it(
     'brings the line back when a Send’s Try again fails too, and the next one works',

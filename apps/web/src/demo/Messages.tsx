@@ -426,7 +426,8 @@ function Messages({
     if (onePane && !open && list.current != null) list.current.scrollTop = listAt.current;
   }, [onePane, open]);
 
-  const counting = inbox.outs.find((out) => out.stage === 'countdown');
+  const counting = inbox.outs.find((out) => out.stage === 'countdown' && out.holding !== true);
+  const heldAt = inbox.outs.findIndex((out) => out.stage === 'countdown' && out.holding === true);
   const sending = inbox.outs.some((out) => out.stage === 'sending');
 
   const onTick = useEffectEvent(() => {
@@ -435,29 +436,27 @@ function Messages({
   });
 
   useEffect(() => {
-    if (counting == null || counting.holding === true) return;
+    if (counting == null) return;
 
     const timer = window.setInterval(() => onTick(), 1000);
 
     return () => window.clearInterval(timer);
   }, [counting]);
 
-  const holding = counting?.holding === true;
-
   const onCancelled = useEffectEvent(() => {
-    const next = cancelledFocus(inbox);
+    const next = cancelledFocus(inbox, heldAt);
 
-    act({ kind: 'cancel' });
+    act({ kind: 'cancel', at: heldAt });
     focus(next);
   });
 
   useEffect(() => {
-    if (!holding) return;
+    if (heldAt < 0) return;
 
     const timer = window.setTimeout(() => onCancelled(), ANSWER_MS);
 
     return () => window.clearTimeout(timer);
-  }, [holding]);
+  }, [heldAt]);
 
   const waiting = inbox.draft?.going === 'waiting';
 
@@ -486,6 +485,7 @@ function Messages({
       focus('cancel');
       return;
     }
+    focus('body');
     say(filled(MW.scheduledSaid, { date: dayWords(retrying.at.day), time: retrying.at.time }));
   });
 
