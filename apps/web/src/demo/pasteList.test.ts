@@ -8,6 +8,7 @@ import {
   WORKED,
   decidePart,
   doneLine,
+  issuesOf,
   likePaste,
   likePasteOffer,
   longList,
@@ -202,5 +203,43 @@ describe('the people a pasted Create adds (sc-3930’s refusal)', () => {
     const { decisions } = workedApplied(rows);
 
     expect(pastePeople(rows, decidePart(decisions, 1, 'row', 'drop'))).toBe(7);
+  });
+});
+
+describe('a row pasted twice, once the first is dropped (sc-171854, review of PR #6919)', () => {
+  const rows = pasteRows('Kemi kemi@x.com\nKemi Ade kemi@x.com', NIGERIA);
+  const later = rows[1];
+  if (later == null) throw new Error('No row 2');
+  const kept = (decisions: Record<string, string>) => pasteImport(rows, decisions).decisions;
+
+  it('drops the question, and the later row stands alone, when Keep one came first', () => {
+    const decisions = decidePart(decidePart({}, 2, 'twice', 'one'), 1, 'row', 'drop');
+
+    expect(issuesOf(later, decisions)).toEqual([]);
+    expect(kept(decisions)).toEqual({ 1: 'drop' });
+    expect(pastePeople(rows, decisions)).toBe(1);
+  });
+
+  it('does the same when the drop came first', () => {
+    const decisions = decidePart({}, 1, 'row', 'drop');
+
+    expect(needsLook(later, decisions)).toBe(false);
+    expect(pastePeople(rows, decisions)).toBe(1);
+  });
+
+  it('asks about the first row still in the list, when three rows are one person', () => {
+    const three = pasteRows('Kemi kemi@x.com\nKemi A kemi@x.com\nKemi Ade kemi@x.com', NIGERIA);
+    const third = three[2];
+    if (third == null) throw new Error('No row 3');
+
+    expect(issuesOf(third, decidePart({}, 1, 'row', 'drop'))[0]?.sentence).toBe(
+      'Row 3 is the same person as row 2: the same email.',
+    );
+  });
+
+  it('keeps the larger companions count when two rows are kept as one', () => {
+    const plus = pasteRows('Ada ada@x.com\nAda ada@x.com +2', NIGERIA);
+
+    expect(pastePeople(plus, decidePart({}, 2, 'twice', 'one'))).toBe(3);
   });
 });

@@ -200,6 +200,7 @@ export interface Issue {
 }
 
 export interface PasteRow extends PastedRow {
+  same: readonly Same[];
   issues: readonly Issue[];
   phone: string | null;
 }
@@ -364,35 +365,46 @@ const mobileOf = (row: PastedRow, org: Org): string | null => {
   return saved == null ? null : saved.replace(/\D/gu, '');
 };
 
-/** sc-3781's Twice in the file, for a paste: a later row with the same usable email, or else the same mobile, as an earlier one. */
-function twiceIssues(rows: readonly PastedRow[], org: Org): Map<number, Issue> {
-  const byEmail = new Map<string, number>();
-  const byMobile = new Map<string, number>();
-  const found = new Map<number, Issue>();
-  for (const row of rows) {
+type Same = { row: number; same: 'email' | 'mobile' };
+
+/** sc-3781's Twice in the file, for a paste: the earlier rows with the same usable email, then those with the same mobile. */
+function sameAs(rows: readonly PastedRow[], org: Org): Map<number, Same[]> {
+  const found = new Map<number, Same[]>();
+  rows.forEach((row, at) => {
     const email = shaped(row.email) ? row.email.toLowerCase() : null;
     const mobile = mobileOf(row, org);
-    const firstByEmail = email == null ? undefined : byEmail.get(email);
-    const firstByMobile = mobile == null ? undefined : byMobile.get(mobile);
-    const first = firstByEmail ?? firstByMobile;
-    if (first != null) {
-      found.set(row.row, {
-        part: 'twice',
-        kind: 'twice',
-        sentence: PW.twice(row.row, first, firstByEmail != null ? 'email' : 'mobile'),
-        fixes: [{ key: 'one', label: PW.keepOne, done: PW.keptOne(first), outcome: 'merge' }],
-      });
-    }
-    if (email != null && !byEmail.has(email)) byEmail.set(email, row.row);
-    if (mobile != null && !byMobile.has(mobile)) byMobile.set(mobile, row.row);
-  }
+    const earlier = rows.slice(0, at);
+    const same: Same[] = [
+      ...earlier
+        .filter((one) => email != null && shaped(one.email) && one.email.toLowerCase() === email)
+        .map((one) => ({ row: one.row, same: 'email' as const })),
+      ...earlier
+        .filter((one) => mobile != null && mobileOf(one, org) === mobile)
+        .map((one) => ({ row: one.row, same: 'mobile' as const })),
+    ];
+    if (same.length > 0) found.set(row.row, same);
+  });
 
   return found;
 }
 
+/** A dropped row is no longer in the list, so a later row asks only about the first one left, and stands alone when none is. */
+function twiceIssue(row: number, same: readonly Same[], decisions: PasteDecisions): Issue | null {
+  const first = same.find((one) => !dropped(decisions, one.row));
+
+  return first == null
+    ? null
+    : {
+        part: 'twice',
+        kind: 'twice',
+        sentence: PW.twice(row, first.row, first.same),
+        fixes: [{ key: 'one', label: PW.keepOne, done: PW.keptOne(first.row), outcome: 'merge' }],
+      };
+}
+
 export function pasteRows(text: string, org: Org): PasteRow[] {
   const read = readLines(text);
-  const twice = twiceIssues(read, org);
+  const twice = sameAs(read, org);
 
   return read.map((row) => {
     const phone = phoneIssue(row.numbers, org);
@@ -406,10 +418,12 @@ export function pasteRows(text: string, org: Org): PasteRow[] {
           }
         : null;
     const first = row.numbers[0];
+    const same = twice.get(row.row) ?? [];
 
     return {
       ...row,
-      issues: [name, phone, emailIssue(row.email), twice.get(row.row) ?? null].filter(
+      same,
+      issues: [name, phone, emailIssue(row.email), twiceIssue(row.row, same, {})].filter(
         (one): one is Issue => one != null,
       ),
       phone: phone == null && first != null ? savedAs(first, org) : null,
@@ -439,6 +453,16 @@ export function dropped(decisions: PasteDecisions, row: number): boolean {
   return decisions[keyOf(row, 'row')] === 'drop';
 }
 
+/** A row's blocks as they stand: its Twice block follows the rows still in the list. */
+export function issuesOf(row: PasteRow, decisions: PasteDecisions): Issue[] {
+  const twice = twiceIssue(row.row, row.same, decisions);
+
+  return [
+    ...row.issues.filter((issue) => issue.part !== 'twice'),
+    ...(twice == null ? [] : [twice]),
+  ];
+}
+
 export function issueFix(row: PasteRow, issue: Issue, decisions: PasteDecisions): Fix | null {
   const key = decisions[keyOf(row.row, issue.part)];
 
@@ -446,7 +470,7 @@ export function issueFix(row: PasteRow, issue: Issue, decisions: PasteDecisions)
 }
 
 export function openIssues(row: PasteRow, decisions: PasteDecisions): Issue[] {
-  return row.issues.filter((issue) => issueFix(row, issue, decisions) == null);
+  return issuesOf(row, decisions).filter((issue) => issueFix(row, issue, decisions) == null);
 }
 
 export function needsLook(row: PasteRow, decisions: PasteDecisions): boolean {
@@ -456,7 +480,7 @@ export function needsLook(row: PasteRow, decisions: PasteDecisions): boolean {
 function isDecided(row: PasteRow, decisions: PasteDecisions): boolean {
   return (
     dropped(decisions, row.row) ||
-    (row.issues.length > 0 && openIssues(row, decisions).length === 0)
+    (issuesOf(row, decisions).length > 0 && openIssues(row, decisions).length === 0)
   );
 }
 
@@ -595,25 +619,40 @@ const KINDS: Record<IssueKind, Kind> = {
 const DECIDED: Fix = { key: 'pasted', label: '', done: '', outcome: 'create' };
 const MERGED: Fix = { key: 'merged', label: '', done: '', outcome: 'merge' };
 
+const mergedInto = (row: PasteRow, decisions: PasteDecisions): number | null => {
+  const twice = issuesOf(row, decisions).find((issue) => issue.part === 'twice');
+  const first = row.same.find((one) => !dropped(decisions, one.row));
+
+  return twice != null && issueFix(row, twice, decisions) != null && first != null
+    ? first.row
+    : null;
+};
+
 /** A paste as Create counts it: a fine row is created, a row that needed a look counts once all of it is decided, a dropped row is dropped. */
 export function pasteImport(
   rows: readonly PasteRow[],
   decisions: PasteDecisions,
 ): { on: Import; decisions: Decisions } {
-  const looked = rows.filter((row) => row.issues.length > 0 || dropped(decisions, row.row));
-  const problems = looked.map((row): Problem => ({
-    row: row.row,
-    name: row.name,
-    kind: KINDS[row.issues[0]?.kind ?? 'noName'],
-    sentence: row.issues[0]?.sentence ?? '',
-    inFile: row.lines.join(' · '),
-    fixes: [DECIDED, MERGED],
-  }));
+  const looked = rows.filter(
+    (row) => issuesOf(row, decisions).length > 0 || dropped(decisions, row.row),
+  );
+  const problems = looked.map((row): Problem => {
+    const first = issuesOf(row, decisions)[0] ?? row.issues[0];
+
+    return {
+      row: row.row,
+      name: row.name,
+      kind: KINDS[first?.kind ?? 'noName'],
+      sentence: first?.sentence ?? '',
+      inFile: row.lines.join(' · '),
+      fixes: [DECIDED, MERGED],
+    };
+  });
   const decided: Record<number, string> = {};
   for (const row of looked) {
     if (dropped(decisions, row.row)) decided[row.row] = 'drop';
     else if (openIssues(row, decisions).length === 0) {
-      decided[row.row] = decisions[keyOf(row.row, 'twice')] == null ? DECIDED.key : MERGED.key;
+      decided[row.row] = mergedInto(row, decisions) == null ? DECIDED.key : MERGED.key;
     }
   }
 
@@ -623,15 +662,25 @@ export function pasteImport(
   };
 }
 
+/** The people Create adds: a row kept as one with an earlier one adds nobody, and its guest keeps the larger companions count, as sc-3781's merge does. */
 export function pastePeople(rows: readonly PasteRow[], decisions: PasteDecisions): number {
-  return rows
-    .filter(
-      (row) =>
-        !dropped(decisions, row.row) &&
-        openIssues(row, decisions).length === 0 &&
-        decisions[keyOf(row.row, 'twice')] == null,
-    )
-    .reduce((people, row) => people + 1 + row.companions, 0);
+  const ready = rows.filter(
+    (row) => !dropped(decisions, row.row) && openIssues(row, decisions).length === 0,
+  );
+  const into = new Map(ready.map((row) => [row.row, mergedInto(row, decisions)]));
+  const rootOf = (row: number): number => {
+    const next = into.get(row);
+    return next == null ? row : rootOf(next);
+  };
+  const companions = new Map<number, number>();
+  for (const row of ready) {
+    const root = rootOf(row.row);
+    companions.set(root, Math.max(companions.get(root) ?? 0, row.companions));
+  }
+
+  return [...companions]
+    .filter(([root]) => into.has(root))
+    .reduce((people, [, extra]) => people + 1 + extra, 0);
 }
 
 export function workedApplied(rows: readonly PasteRow[]): {

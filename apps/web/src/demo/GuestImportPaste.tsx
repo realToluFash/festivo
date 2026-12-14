@@ -13,6 +13,7 @@ import {
   doneLine,
   dropped,
   issueFix,
+  issuesOf,
   likePasteOffer,
   longList,
   needsLook,
@@ -188,7 +189,7 @@ export function PasteFixStep({
   const list = useRef<HTMLUListElement>(null);
   const { rows, decisions, bulks } = pasted;
   const open = rows.filter((row) => needsLook(row, decisions)).length;
-  const looked = rows.filter((row) => row.issues.length > 0).length;
+  const looked = rows.filter((row) => issuesOf(row, decisions).length > 0).length;
   const shown = shownPaste(rows, decisions, filter, held);
 
   useEffect(() => {
@@ -270,7 +271,8 @@ function PastedRowItem({
 }) {
   const { decisions } = pasted;
   const gone = dropped(decisions, row.row);
-  const fine = row.issues.length === 0;
+  const issues = issuesOf(row, decisions);
+  const fine = issues.length === 0;
   const open = needsLook(row, decisions);
 
   return (
@@ -293,7 +295,7 @@ function PastedRowItem({
         </dl>
       )}
       {!gone &&
-        row.issues.map((issue) => (
+        issues.map((issue) => (
           <IssueBlock
             key={issue.part}
             row={row}
