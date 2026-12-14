@@ -5557,6 +5557,7 @@
       "failed": "Failed",
       "notConfirmed": "Not confirmed",
       "tooLate": "Not sent: too late",
+      "stopped": "Not sent: messages stopped",
       "optedOut": "Opted out",
       "skipped": "Skipped",
       "noEmailAddress": "No email address",
@@ -7039,8 +7040,7 @@
     "rowStatus": "Not sent · Messages stopped",
     "caughtWhole": "Cancelled by Soirely at {{time}}, when messages from {{organisation}} were stopped. It will not go later.",
     "timeOnDay": "{{time}} on {{day}}",
-    "creditsBack": "The credits set aside for it are back in your balance.",
-    "caughtState": "Not sent: messages stopped"
+    "creditsBack": "The credits set aside for it are back in your balance."
   },
   "enquiryDraft": {
     "draft": "Draft with the assistant",

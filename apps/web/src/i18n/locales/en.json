@@ -8226,6 +8226,7 @@
       "failed": "Failed",
       "notConfirmed": "Not confirmed",
       "tooLate": "Not sent: too late",
+      "stopped": "Not sent: messages stopped",
       "optedOut": "Opted out",
       "skipped": "Skipped",
       "noEmailAddress": "No email address",
@@ -11521,8 +11522,7 @@
     "rowStatus": "Not sent · Messages stopped",
     "cancelled": "Cancelled by Soirely at {{time}}, when messages from {{organisation}} were stopped. It will not go later.",
     "cancelledAt": "{{time}} on {{day}}",
-    "creditsBack": "The credits set aside for it are back in your balance.",
-    "caughtLine": "Text waited until {{time}}, their time, and was cancelled when messages were stopped."
+    "creditsBack": "The credits set aside for it are back in your balance."
   },
   "assistant": {
     "title": "Assistant",

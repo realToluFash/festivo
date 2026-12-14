@@ -8690,6 +8690,7 @@
       "failed": "Falhou",
       "notConfirmed": "Not confirmed",
       "tooLate": "Not sent: too late",
+      "stopped": "Não enviado: mensagens suspensas",
       "optedOut": "Cancelou a subscrição",
       "skipped": "Skipped",
       "noEmailAddress": "Sem endereço de e-mail",
@@ -12297,8 +12298,7 @@
     "rowStatus": "Não enviado · Mensagens suspensas",
     "cancelled": "Cancelada pela Soirely às {{time}}, quando as mensagens de {{organisation}} foram suspensas. Não será enviada mais tarde.",
     "cancelledAt": "{{time}} ({{day}})",
-    "creditsBack": "Os créditos reservados para ela voltaram ao seu saldo.",
-    "caughtLine": "O SMS aguardava até às {{time}}, hora do convidado, e foi cancelado quando as mensagens foram suspensas."
+    "creditsBack": "Os créditos reservados para ela voltaram ao seu saldo."
   },
   "assistant": {
     "title": "Assistente",

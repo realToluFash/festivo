@@ -5907,6 +5907,7 @@
       "failed": "Fallido",
       "notConfirmed": "Not confirmed",
       "tooLate": "Not sent: too late",
+      "stopped": "No enviado: mensajes suspendidos",
       "optedOut": "Se dio de baja",
       "skipped": "Skipped",
       "noEmailAddress": "Sin dirección de correo electrónico",
@@ -7481,8 +7482,7 @@
     "rowStatus": "No enviado · Mensajes suspendidos",
     "caughtWhole": "Cancelado por Soirely a las {{time}}, cuando se suspendieron los mensajes de {{organisation}}. No se enviará más tarde.",
     "timeOnDay": "{{time}} el {{day}}",
-    "creditsBack": "Los créditos reservados para él han vuelto a su saldo.",
-    "caughtState": "No enviado: mensajes suspendidos"
+    "creditsBack": "Los créditos reservados para él han vuelto a su saldo."
   },
   "enquiryDraft": {
     "draft": "Redactar con el asistente",
