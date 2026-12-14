@@ -361,6 +361,211 @@ describe('Pricing (sc-131639)', () => {
       expectClosedOn(field, chosen ?? '');
     });
 
+    it('keep the country Down reached while the pointer moves off the list across the row it rested on (sc-163970)', () => {
+      const field = picker();
+      type(field, 'a');
+      const options = () => screen.getAllByRole('option');
+      const [, second, third] = options();
+      if (second == null || third == null) throw new Error('fewer than three countries match a');
+
+      fireEvent.mouseMove(second, { clientX: 40, clientY: 60 });
+      press(field, 'ArrowDown');
+      press(field, 'ArrowDown');
+      const reached = options()[3];
+      expect(field.getAttribute('aria-activedescendant')).toBe(reached?.id);
+
+      fireEvent.mouseMove(second, { clientX: 120, clientY: 62 });
+      fireEvent.mouseMove(second, { clientX: 300, clientY: 64 });
+      fireEvent.mouseLeave(second);
+      fireEvent.mouseLeave(screen.getByRole('listbox'));
+      expect(options().filter((option) => option.classList.contains('is-active'))).toEqual([
+        reached,
+      ]);
+      press(field, 'Enter');
+      expectClosedOn(field, reached?.textContent ?? '');
+    });
+
+    it('let the pointer take the active row again once it reaches another row after Down (sc-163970)', () => {
+      const field = picker();
+      type(field, 'a');
+      const options = () => screen.getAllByRole('option');
+      const [, second, third] = options();
+      if (second == null || third == null) throw new Error('fewer than three countries match a');
+
+      fireEvent.mouseMove(second, { clientX: 40, clientY: 60 });
+      press(field, 'ArrowDown');
+      fireEvent.mouseMove(second, { clientX: 80, clientY: 62 });
+      expect(field.getAttribute('aria-activedescendant')).toBe(third.id);
+
+      fireEvent.mouseLeave(second);
+      fireEvent.mouseMove(third, { clientX: 80, clientY: 90 });
+      fireEvent.mouseLeave(third);
+      fireEvent.mouseMove(second, { clientX: 80, clientY: 60 });
+      expect(field.getAttribute('aria-activedescendant')).toBe(second.id);
+    });
+
+    it('keep the country Down reached when its scroll brings another row under a still pointer that then leaves (sc-163970)', () => {
+      const field = picker();
+      type(field, 'a');
+      const options = () => screen.getAllByRole('option');
+      const [, second, third] = options();
+      if (second == null || third == null) throw new Error('fewer than three countries match a');
+
+      fireEvent.mouseMove(second, { clientX: 40, clientY: 60 });
+      press(field, 'ArrowDown');
+      press(field, 'ArrowDown');
+      const reached = options()[3];
+      fireEvent.mouseLeave(second, { clientX: 40, clientY: 60 });
+      fireEvent.mouseEnter(third, { clientX: 40, clientY: 60 });
+      fireEvent.mouseMove(third, { clientX: 300, clientY: 62 });
+      expect(field.getAttribute('aria-activedescendant')).toBe(reached?.id);
+
+      fireEvent.mouseLeave(third, { clientX: 400, clientY: 62 });
+      press(field, 'Enter');
+      expectClosedOn(field, reached?.textContent ?? '');
+    });
+
+    it('keep the country a Down after a scroll reached while the still pointer then moves inside its row (sc-163970)', () => {
+      const field = picker();
+      type(field, 'a');
+      const options = () => screen.getAllByRole('option');
+      const [, second, third] = options();
+      if (second == null || third == null) throw new Error('fewer than three countries match a');
+
+      fireEvent.mouseMove(second, { clientX: 40, clientY: 60 });
+      press(field, 'ArrowDown');
+      press(field, 'ArrowDown');
+      fireEvent.mouseLeave(second, { clientX: 40, clientY: 60 });
+      fireEvent.mouseEnter(third, { clientX: 40, clientY: 60 });
+      press(field, 'ArrowDown');
+      const reached = options()[4];
+      fireEvent.mouseMove(third, { clientX: 300, clientY: 62 });
+      expect(field.getAttribute('aria-activedescendant')).toBe(reached?.id);
+
+      fireEvent.mouseLeave(third, { clientX: 400, clientY: 62 });
+      press(field, 'Enter');
+      expectClosedOn(field, reached?.textContent ?? '');
+    });
+
+    it('keep the country Down reached when its scroll brings a row under a pointer resting on the field (sc-163970)', () => {
+      const field = picker();
+      fireEvent.mouseMove(field, { clientX: 40, clientY: 60 });
+      type(field, 'a');
+      const options = () => screen.getAllByRole('option');
+      press(field, 'ArrowDown');
+      press(field, 'ArrowDown');
+      press(field, 'ArrowDown');
+      const reached = options()[3];
+      const row = options()[1];
+      if (reached == null || row == null) throw new Error('fewer than four countries match a');
+
+      fireEvent.mouseEnter(row, { clientX: 40, clientY: 60 });
+      fireEvent.mouseMove(row, { clientX: 300, clientY: 62 });
+      expect(field.getAttribute('aria-activedescendant')).toBe(reached.id);
+
+      fireEvent.mouseLeave(row, { clientX: 400, clientY: 62 });
+      fireEvent.mouseLeave(screen.getByRole('listbox'));
+      press(field, 'Enter');
+      expectClosedOn(field, reached.textContent ?? '');
+    });
+
+    it('keep the country Down reached when the list opened under a still pointer and then scrolled (sc-163970)', () => {
+      const field = picker();
+      fireEvent.mouseMove(document.body, { clientX: 40, clientY: 60 });
+      fireEvent.focus(field);
+      type(field, 'a');
+      const options = () => screen.getAllByRole('option');
+      const [, second, third] = options();
+      if (second == null || third == null) throw new Error('fewer than three countries match a');
+
+      fireEvent.mouseEnter(second, { clientX: 40, clientY: 60 });
+      press(field, 'ArrowDown');
+      press(field, 'ArrowDown');
+      press(field, 'ArrowDown');
+      const reached = options()[3];
+      fireEvent.mouseLeave(second, { clientX: 40, clientY: 60 });
+      fireEvent.mouseEnter(third, { clientX: 40, clientY: 60 });
+      fireEvent.mouseMove(third, { clientX: 300, clientY: 62 });
+      expect(field.getAttribute('aria-activedescendant')).toBe(reached?.id);
+
+      fireEvent.mouseLeave(third, { clientX: 400, clientY: 62 });
+      press(field, 'Enter');
+      expectClosedOn(field, reached?.textContent ?? '');
+    });
+
+    it('keep the first match typing chose while a resting pointer moves inside its row (sc-163970)', () => {
+      const field = picker();
+      type(field, 'a');
+      const options = () => screen.getAllByRole('option');
+      const third = options()[2];
+      if (third == null) throw new Error('fewer than three countries match a');
+
+      fireEvent.mouseMove(third, { clientX: 40, clientY: 90 });
+      fireEvent.change(field, { target: { value: 'an' } });
+      const first = options()[0];
+      const row = options()[2];
+      if (row == null) throw new Error('fewer than three countries match an');
+      fireEvent.mouseMove(row, { clientX: 300, clientY: 92 });
+      expect(field.getAttribute('aria-activedescendant')).toBe(first?.id);
+
+      fireEvent.mouseLeave(row, { clientX: 400, clientY: 92 });
+      press(field, 'Enter');
+      expectClosedOn(field, first?.textContent ?? '');
+    });
+
+    it('let a pointer reach the row it rested on before typing emptied the list and filled it again (sc-163970)', () => {
+      const field = picker();
+      type(field, 'a');
+      const third = screen.getAllByRole('option')[2];
+      if (third == null) throw new Error('fewer than three countries match a');
+
+      fireEvent.mouseMove(third, { clientX: 40, clientY: 90 });
+      fireEvent.change(field, { target: { value: 'azzzz' } });
+      expect(screen.queryAllByRole('option')).toEqual([]);
+      fireEvent.change(field, { target: { value: 'a' } });
+
+      const row = screen.getAllByRole('option')[2];
+      if (row == null) throw new Error('fewer than three countries match a');
+      fireEvent.mouseEnter(row, { clientX: 400, clientY: 92 });
+      fireEvent.mouseMove(row, { clientX: 400, clientY: 92 });
+      expect(field.getAttribute('aria-activedescendant')).toBe(row.id);
+      press(field, 'Enter');
+      expectClosedOn(field, row.textContent ?? '');
+    });
+
+    it('let a pointer that left the list take the row it rested on again when it comes back to it (sc-163970)', () => {
+      const field = picker();
+      type(field, 'a');
+      const options = () => screen.getAllByRole('option');
+      const [, second] = options();
+      if (second == null) throw new Error('fewer than two countries match a');
+
+      fireEvent.mouseMove(second, { clientX: 40, clientY: 60 });
+      press(field, 'ArrowDown');
+      press(field, 'ArrowDown');
+      fireEvent.mouseLeave(second, { clientX: 400, clientY: 60 });
+      fireEvent.mouseMove(second, { clientX: 80, clientY: 60 });
+      expect(field.getAttribute('aria-activedescendant')).toBe(second.id);
+    });
+
+    it('forget the row a click chose once the list closes, so a pointer reaching it after a reopen takes it (sc-163970)', () => {
+      const field = picker();
+      type(field, 'a');
+      const fourth = screen.getAllByRole('option')[3];
+      if (fourth == null) throw new Error('fewer than four countries match a');
+
+      fireEvent.mouseMove(fourth, { clientX: 40, clientY: 100 });
+      fireEvent.click(fourth);
+      expect(screen.queryByRole('listbox')).toBeNull();
+
+      press(field, 'ArrowDown');
+      press(field, 'ArrowDown');
+      const row = screen.getAllByRole('option')[3];
+      if (row == null) throw new Error('fewer than four countries');
+      fireEvent.mouseMove(row, { clientX: 80, clientY: 100 });
+      expect(field.getAttribute('aria-activedescendant')).toBe(row.id);
+    });
+
     it('make the row a moving pointer reaches the one Enter takes (sc-163970)', () => {
       const field = picker();
       type(field, 'a');

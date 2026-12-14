@@ -18,7 +18,7 @@ import { api } from '../../api.ts';
 import { cancelWent } from '../../kit/focusAtZero.ts';
 import { HEARD_AGAIN_AT, countdownHeard } from '../../kit/countdownHeard.ts';
 import { countdownHere } from '../../kit/queuedAtZero.ts';
-import { currentLocale } from '../../i18n/index.ts';
+import { currentLocale, dateLocale } from '../../i18n/index.ts';
 import { caughtWholeLines } from '../../kit/messagesStop.ts';
 import { REFUSAL_KEY, type SaveRefusal, laterWhen } from '../../kit/scheduledMessages.ts';
 import { useReducedMotion } from '../../reducedMotion.ts';
@@ -592,7 +592,7 @@ export function Unsent({
   const cancelled = message.state === 'cancelled';
   const caught =
     cancelled && message.reason === 'messages_stopped'
-      ? caughtWholeLines(t, message, organisation, currentLocale(), held.timeZone)
+      ? caughtWholeLines(t, message, organisation, dateLocale(), held.timeZone)
       : null;
 
   return (
