@@ -636,7 +636,7 @@ function tickedOf(channels: readonly ChannelKey[], ticks: ResendTicks): readonly
 
 function whyNot(person: NotReached): string {
   const why = isPageOnlyRow(person) ? PAGE_ONLY_WHY[person.key] : undefined;
-  if (why != null) return [person.name, why].join(' · ');
+  if (why != null) return [person.name, ...why].join(' · ');
   const lines = person.lines.filter(
     (line) => line.word !== W.theirPage && line.word !== W.theirInvitation,
   );

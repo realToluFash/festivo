@@ -665,8 +665,8 @@ describe('a message sent with no channel ticked (?state=sentPageOnly)', () => {
     expect(resendTicksOf(m, 'draft')).toEqual(EMAIL);
     expect([check.n, check.count, check.still]).toEqual([96, 94, 2]);
     expect(check.names).toEqual([
-      `Tomás Ferreira · ${W.addressBouncing}`,
-      `Joaquín Ruiz · ${W.noEmailOrPhone}`,
+      `Tomás Ferreira · ${W.addressBouncing} · ${W.noPhone}`,
+      `Joaquín Ruiz · ${W.noEmail} · ${W.noPhone}`,
     ]);
     expect(resendOf(m, 'draft', { email: false, sms: true, wa: false }).count).toBe(1);
     expect(resendOf(m, 'draft', { email: true, sms: true, wa: false }).count).toBe(94);

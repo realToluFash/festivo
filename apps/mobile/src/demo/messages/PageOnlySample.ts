@@ -48,9 +48,9 @@ export const PAGE_ONLY_CAN: Partial<Record<PersonKey, readonly ChannelKey[]>> = 
 };
 
 /** Why the resend's check leaves them out. */
-export const PAGE_ONLY_WHY: Partial<Record<PersonKey, string>> = {
-  tomas: W.addressBouncing,
-  joaquin: W.noEmailOrPhone,
+export const PAGE_ONLY_WHY: Partial<Record<PersonKey, readonly string[]>> = {
+  tomas: [W.addressBouncing, W.noPhone],
+  joaquin: [W.noEmail, W.noPhone],
 };
 
 export const SENDING_LINE: Record<ChannelKey, ReachLine> = {
