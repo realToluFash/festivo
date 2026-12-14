@@ -324,6 +324,7 @@
 .mg-page-name,
 .mg-page-when {
   position: relative;
+  z-index: 2;
 }
 
 .mg-page-name {
