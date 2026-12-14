@@ -366,6 +366,19 @@ final class ContractCardCancelTest extends ApiTestCase
     }
 
     #[Test]
+    public function anUpgradeChargeWhosePeriodPaddleStartsAtThePeriodsStartIsRefundedFromTheUpgradeDay(): void
+    {
+        $this->onCard(BillingInterval::Month);
+        $this->paid('jan', 24900, self::JANUARY);
+        $this->paid('up', 5000, self::JANUARY, at: '2027-01-11T05:00:00Z', origin: 'subscription_update');
+        $this->saveContract('2027-01-21');
+
+        $this->at('2027-01-21T05:00:00Z');
+
+        self::assertEqualsCanonicalizing([['txn_jan', 'partial', '8300'], ['txn_up', 'partial', '2500']], $this->refundsAsked(), '10 of the upgrade\'s 20 days, not 10 of 30');
+    }
+
+    #[Test]
     public function aContractForAnOrganisationOnATrialOverACardCancelledBackToFreeCancelsNothing(): void
     {
         $subscription = $this->subscription();
@@ -461,7 +474,7 @@ final class ContractCardCancelTest extends ApiTestCase
     }
 
     /** @param array{string, string} $period */
-    private function paid(string $id, int $total, array $period, string $interval = 'month', string $status = 'completed', string $at = '2027-01-01T05:00:00Z', ?int $adjusted = null, bool $onLine = false): void
+    private function paid(string $id, int $total, array $period, string $interval = 'month', string $status = 'completed', string $at = '2027-01-01T05:00:00Z', ?int $adjusted = null, bool $onLine = false, string $origin = 'subscription_recurring'): void
     {
         $stretch = ['starts_at' => $period[0], 'ends_at' => $period[1]];
         $transaction = [
@@ -471,7 +484,7 @@ final class ContractCardCancelTest extends ApiTestCase
             'billed_at' => $at,
             'updated_at' => $at,
             'currency_code' => 'USD',
-            'origin' => 'subscription_recurring',
+            'origin' => $origin,
             'subscription_id' => 'sub_1',
             'billing_period' => $onLine ? null : $stretch,
             'custom_data' => ['organisation_id' => $this->organisation->getId()->toRfc4122(), 'plan' => 'enterprise'],

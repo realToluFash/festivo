@@ -60,6 +60,7 @@ final readonly class PaddleInvoices
             'updated_at' => Type\optional(Type\string()),
             'currency_code' => Type\optional(Type\string()),
             'subscription_id' => Type\optional(Type\nullable(Type\string())),
+            'origin' => Type\optional(Type\nullable(Type\string())),
             'billing_period' => Type\optional(Type\nullable(Type\shape(['starts_at' => Type\string(), 'ends_at' => Type\string()], true))),
             'custom_data' => Type\optional(Type\nullable(Type\dict(Type\string(), Type\mixed()))),
             'items' => Type\optional(Type\vec(Type\shape([
@@ -139,9 +140,17 @@ final readonly class PaddleInvoices
         $invoice->setStatus($status);
         // A prorated charge, such as an upgrade's, may carry its stretch only on its line (sc-170199).
         $period = $transaction['billing_period'] ?? Iter\first(Vec\filter_nulls(Vec\map($details['line_items'] ?? [], static fn (array $line): ?array => $line['proration']['billing_period'] ?? null)));
+        $startsAt = null === $period ? null : new DateTimeImmutable($period['starts_at']);
+
+        // An upgrade pays only from the day it was made, whichever start Paddle sends; a renewal can be billed after its period starts.
+        if (null !== $startsAt && 'subscription_update' === ($transaction['origin'] ?? null)) {
+            $upgradedAt = new DateTimeImmutable($billedAt);
+            $startsAt = $upgradedAt > $startsAt ? $upgradedAt : $startsAt;
+        }
+
         $invoice->paysFor(
             $transaction['subscription_id'] ?? null,
-            null === $period ? null : new DateTimeImmutable($period['starts_at']),
+            $startsAt,
             null === $period ? null : new DateTimeImmutable($period['ends_at']),
         );
         $this->name($invoice, $contract, $transaction['items'] ?? [], $details['line_items'] ?? []);
