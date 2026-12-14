@@ -78,11 +78,11 @@ function readLine(raw: string): Line {
   let rest = raw.replace(HEADER, '').trim();
   const marked = MARKER.test(rest);
   rest = rest.replace(MARKER, '');
-  const numbers = (rest.match(NUMBER) ?? []).map((one) => one.trim());
-  rest = rest.replace(NUMBER, ' ');
   const found = rest.match(EMAIL)?.[0] ?? null;
   if (found != null) rest = rest.replace(found, ' ');
   const email = found == null ? null : found.replace(/^[(<[]+/u, '').replace(EMAIL_ENDS, '');
+  const numbers = (rest.match(NUMBER) ?? []).map((one) => one.trim());
+  rest = rest.replace(NUMBER, ' ');
   rest = rest.replace(ENDS, '');
   let companions = 0;
   const plus = rest.match(COMPANIONS);
@@ -357,29 +357,51 @@ function nameFixes(email: string | null, number: string | undefined): Fix[] {
   return [];
 }
 
-const mobileOf = (row: PastedRow, org: Org): string | null => {
-  const first = row.numbers.length === 1 ? row.numbers[0] : undefined;
-  const saved = first == null ? null : savedAs(first, org);
+const mobiles = (row: PastedRow, org: Org): (string | null)[] =>
+  row.numbers.map((one) => savedAs(one, org)?.replace(/\D/gu, '') ?? null);
 
-  return saved == null ? null : saved.replace(/\D/gu, '');
-};
+function mobileAt(row: number, numbers: number, decisions: PasteDecisions): number | null {
+  const phone = decisions[keyOf(row, 'phone')];
+  if (phone === 'empty') return null;
+  if (numbers === 1) return 0;
+  const chosen = /^use(\d+)$/u.exec(phone ?? '');
 
-type Same = { row: number; same: 'email' | 'mobile' };
+  return chosen == null ? null : Number(chosen[1]);
+}
 
-/** sc-3781's Twice in the file, for a paste: the earlier rows with the same usable email, then those with the same mobile. */
+type Same =
+  | { row: number; same: 'email' }
+  | { row: number; same: 'mobile'; mine: number; theirs: number; numbers: number };
+
+/** sc-3781's Twice in the file, for a paste: the earlier rows with the same usable email, then each pair of numbers the two rows could be saved with. */
 function sameAs(rows: readonly PastedRow[], org: Org): Map<number, Same[]> {
   const found = new Map<number, Same[]>();
   rows.forEach((row, at) => {
     const email = shaped(row.email) ? row.email.toLowerCase() : null;
-    const mobile = mobileOf(row, org);
+    const mine = mobiles(row, org);
     const earlier = rows.slice(0, at);
     const same: Same[] = [
       ...earlier
         .filter((one) => email != null && shaped(one.email) && one.email.toLowerCase() === email)
         .map((one) => ({ row: one.row, same: 'email' as const })),
-      ...earlier
-        .filter((one) => mobile != null && mobileOf(one, org) === mobile)
-        .map((one) => ({ row: one.row, same: 'mobile' as const })),
+      ...earlier.flatMap((one) => {
+        const theirs = mobiles(one, org);
+        return mine.flatMap((number, i) =>
+          theirs.flatMap((other, j) =>
+            number != null && number === other
+              ? [
+                  {
+                    row: one.row,
+                    same: 'mobile' as const,
+                    mine: i,
+                    theirs: j,
+                    numbers: theirs.length,
+                  },
+                ]
+              : [],
+          ),
+        );
+      }),
     ];
     if (same.length > 0) found.set(row.row, same);
   });
@@ -388,16 +410,33 @@ function sameAs(rows: readonly PastedRow[], org: Org): Map<number, Same[]> {
 }
 
 /** A dropped row is no longer in the list, so a later row asks only about the first one left, and stands alone when none is. */
-function twiceIssue(row: number, same: readonly Same[], decisions: PasteDecisions): Issue | null {
-  const first = same.find((one) => !dropped(decisions, one.row));
+function firstSame(row: PasteRow, decisions: PasteDecisions): Same | null {
+  return (
+    row.same.find(
+      (one) =>
+        !dropped(decisions, one.row) &&
+        (one.same === 'email' ||
+          (mobileAt(row.row, row.numbers.length, decisions) === one.mine &&
+            mobileAt(one.row, one.numbers, decisions) === one.theirs)),
+    ) ?? null
+  );
+}
 
+function twiceIssue(row: number, first: Same | null): Issue | null {
   return first == null
     ? null
     : {
         part: 'twice',
         kind: 'twice',
         sentence: PW.twice(row, first.row, first.same),
-        fixes: [{ key: 'one', label: PW.keepOne, done: PW.keptOne(first.row), outcome: 'merge' }],
+        fixes: [
+          {
+            key: `one:${first.row}`,
+            label: PW.keepOne,
+            done: PW.keptOne(first.row),
+            outcome: 'merge',
+          },
+        ],
       };
 }
 
@@ -418,13 +457,17 @@ export function pasteRows(text: string, org: Org): PasteRow[] {
         : null;
     const first = row.numbers[0];
     const same = twice.get(row.row) ?? [];
+    const unasked = { ...row, same, issues: [], phone: null };
 
     return {
       ...row,
       same,
-      issues: [name, phone, emailIssue(row.email), twiceIssue(row.row, same, {})].filter(
-        (one): one is Issue => one != null,
-      ),
+      issues: [
+        name,
+        phone,
+        emailIssue(row.email),
+        twiceIssue(row.row, firstSame(unasked, {})),
+      ].filter((one): one is Issue => one != null),
       phone: phone == null && first != null ? savedAs(first, org) : null,
     };
   });
@@ -452,7 +495,7 @@ export function dropped(decisions: PasteDecisions, row: number): boolean {
 }
 
 export function issuesOf(row: PasteRow, decisions: PasteDecisions): Issue[] {
-  const twice = twiceIssue(row.row, row.same, decisions);
+  const twice = twiceIssue(row.row, firstSame(row, decisions));
 
   return [
     ...row.issues.filter((issue) => issue.part !== 'twice'),
@@ -617,10 +660,10 @@ const DECIDED: Fix = { key: 'pasted', label: '', done: '', outcome: 'create' };
 const MERGED: Fix = { key: 'merged', label: '', done: '', outcome: 'merge' };
 
 const mergedInto = (row: PasteRow, decisions: PasteDecisions): number | null => {
-  const twice = issuesOf(row, decisions).find((issue) => issue.part === 'twice');
-  const first = row.same.find((one) => !dropped(decisions, one.row));
+  const first = firstSame(row, decisions);
+  const twice = twiceIssue(row.row, first);
 
-  return twice != null && issueFix(row, twice, decisions) != null && first != null
+  return twice != null && first != null && issueFix(row, twice, decisions) != null
     ? first.row
     : null;
 };

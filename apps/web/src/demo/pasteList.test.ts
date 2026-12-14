@@ -213,7 +213,7 @@ describe('a row pasted twice, once the first is dropped (sc-171854, review of PR
   const kept = (decisions: Record<string, string>) => pasteImport(rows, decisions).decisions;
 
   it('drops the question, and the later row stands alone, when Keep one came first', () => {
-    const decisions = decidePart(decidePart({}, 2, 'twice', 'one'), 1, 'row', 'drop');
+    const decisions = decidePart(decidePart({}, 2, 'twice', 'one:1'), 1, 'row', 'drop');
 
     expect(issuesOf(later, decisions)).toEqual([]);
     expect(kept(decisions)).toEqual({ 1: 'drop' });
@@ -240,6 +240,65 @@ describe('a row pasted twice, once the first is dropped (sc-171854, review of PR
   it('keeps the larger companions count when two rows are kept as one', () => {
     const plus = pasteRows('Ada ada@x.com\nAda ada@x.com +2', NIGERIA);
 
-    expect(pastePeople(plus, decidePart({}, 2, 'twice', 'one'))).toBe(3);
+    expect(pastePeople(plus, decidePart({}, 2, 'twice', 'one:1'))).toBe(3);
+  });
+
+  it('holds Keep one only for the row it was given for, and asks again when that row is dropped', () => {
+    const three = pasteRows(
+      'Kemi kemi@x.com\nBola Ade bola@x.com +234 803 111 2222\nKemi Ade kemi@x.com +234 803 111 2222',
+      NIGERIA,
+    );
+    const third = three[2];
+    if (third == null) throw new Error('No row 3');
+    const keptThenDropped = decidePart(decidePart({}, 3, 'twice', 'one:1'), 1, 'row', 'drop');
+
+    expect(needsLook(third, keptThenDropped)).toBe(true);
+    expect(issuesOf(third, keptThenDropped)[0]?.sentence).toBe(
+      'Row 3 is the same person as row 2: the same mobile number.',
+    );
+    expect(pasteImport(three, keptThenDropped).decisions).toEqual({ 1: 'drop' });
+    expect(pastePeople(three, decidePart(keptThenDropped, 3, 'row', 'drop'))).toBe(1);
+
+    const undone = decidePart({}, 3, 'twice', 'one:1');
+    expect(pasteImport(three, undone).decisions).toEqual({ 3: 'merged' });
+    expect(pastePeople(three, undone)).toBe(2);
+  });
+});
+
+describe('a pasted line read email first (sc-171854, review of PR #6919)', () => {
+  it('keeps an address made from a phone number whole, and finds no number in it', () => {
+    const [row] = readLines('Ada 08031234567@mail.com');
+
+    expect([row?.name, row?.numbers, row?.email]).toEqual(['Ada', [], '08031234567@mail.com']);
+  });
+});
+
+describe('Twice in the list by mobile, on a row with two numbers (sc-171854, review of PR #6919)', () => {
+  const rows = pasteRows('Ada +234 803 111 2222\nBola 0803 111 2222 / 0705 333 4444', NIGERIA);
+  const bola = rows[1];
+  if (bola == null) throw new Error('No row 2');
+  const kinds = (decisions: Record<string, string>) =>
+    issuesOf(bola, decisions).map((issue) => issue.kind);
+
+  it('asks once the number chosen is the earlier row’s, and not before', () => {
+    expect(kinds({})).toEqual(['numbers']);
+    expect(kinds(decidePart({}, 2, 'phone', 'use1'))).toEqual(['numbers']);
+    const chosen = decidePart({}, 2, 'phone', 'use0');
+    expect(kinds(chosen)).toEqual(['numbers', 'twice']);
+    expect(issuesOf(bola, chosen)[1]?.sentence).toBe(
+      'Row 2 is the same person as row 1: the same mobile number.',
+    );
+    expect(pastePeople(rows, decidePart(chosen, 2, 'twice', 'one:1'))).toBe(1);
+  });
+
+  it('does not ask once the phone is left empty', () => {
+    const plain = pasteRows('Ada 0803 111 2222\nAda O 0803 111 2222', NIGERIA);
+    const later = plain[1];
+    if (later == null) throw new Error('No row 2');
+
+    expect(issuesOf(later, {}).map((issue) => issue.kind)).toEqual(['noCode', 'twice']);
+    expect(issuesOf(later, decidePart({}, 2, 'phone', 'empty')).map((issue) => issue.kind)).toEqual(
+      ['noCode'],
+    );
   });
 });
