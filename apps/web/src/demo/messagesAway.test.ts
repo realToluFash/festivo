@@ -47,7 +47,9 @@ describe('a New message’s Cancel answered after the host moved on (ux #172989 
     expect(answered.draft).toEqual(elsewhere.draft);
     expect(answered.pane).toEqual({ kind: 'compose' });
     expect(answered.cancelled).toBe(false);
-    expect(answered.away?.map((one) => [one.thread, one.cancelled])).toEqual([['new', true]]);
+    expect(answered.asides?.map((one) => [one.thread, one.cancelled != null])).toEqual([
+      ['new', true],
+    ]);
     expect(answered.outs).toHaveLength(0);
   });
 
@@ -56,7 +58,7 @@ describe('a New message’s Cancel answered after the host moved on (ux #172989 
 
     expect(answered.pane).toEqual({ kind: 'compose' });
     expect(answered.cancelled).toBe(true);
-    expect(answered.away ?? []).toHaveLength(0);
+    expect(answered.asides ?? []).toHaveLength(0);
   });
 
   it('opens from its row with its words and the cancelled line, and is then the lit New row', () => {
@@ -66,7 +68,7 @@ describe('a New message’s Cancel answered after the host moved on (ux #172989 
     expect(words(inbox)).toEqual([AWAY.band.text]);
     expect(inbox.cancelled).toBe(true);
     expect(litOf(inbox)).toBe('new2');
-    expect(inbox.away ?? []).toHaveLength(0);
+    expect(inbox.asides ?? []).toHaveLength(0);
     expect(rowOf(inbox, 'new2', GROUPS).tag).toBeNull();
   });
 
@@ -89,11 +91,29 @@ describe('a New message’s Cancel answered after the host moved on (ux #172989 
       tag: null,
     });
 
-    const again = changed(inbox, { kind: 'reopen', id: 'new3' });
+    const again = changed(inbox, { kind: 'open', id: 'new3' });
 
     expect(again.draft).toMatchObject({ thread: 'new3', subject: AWAY.reply.subject });
     expect(again.cancelled).toBe(false);
-    expect(again.away?.map((one) => one.thread)).toEqual(['new2']);
+    expect(again.asides?.map((one) => one.thread)).toEqual(['new2']);
+  });
+
+  it('keeps a second New whose Send is being answered waiting for its answer when the host opens the cancelled one', () => {
+    const pressed: Inbox = { ...seedOf('newCancelledInNew'), asideFails: {} };
+    const sending: Inbox = {
+      ...pressed,
+      draft: pressed.draft && { ...pressed.draft, going: 'waiting' },
+    };
+    const opened = changed(sending, { kind: 'open', id: 'new2' });
+
+    expect(opened.asides?.map((one) => [one.thread, one.going])).toEqual([['new3', 'waiting']]);
+
+    const answered = changed(opened, { kind: 'asideAnswered', thread: 'new3' });
+
+    expect(answered.outs.map((out) => out.subject)).toEqual([
+      AWAY.dinner.subject,
+      AWAY.reply.subject,
+    ]);
   });
 
   it('keeps two cancelled New messages as two rows, never merged, the latest sent first', () => {

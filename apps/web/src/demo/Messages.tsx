@@ -59,7 +59,6 @@ import {
   singleKeys,
   waitingLine,
   litOf,
-  awayOf,
   cancelsAway,
 } from './messages.ts';
 import { ConversationPane } from './MessagesThread.tsx';
@@ -669,13 +668,6 @@ function Messages({
   function openRow(id: ConvoId, toHeading: boolean): void {
     remember(`row:${id}`);
     leaveCard(id);
-    const away = awayOf(inbox, id);
-
-    if (away != null) {
-      act({ kind: 'reopen', id });
-      if (toHeading) focus(away.cancelled ? 'body' : 'subject');
-      return;
-    }
     const drafting = isNew(id) && outsIn(inbox, id).length === 0 && asideOf(inbox, id) == null;
 
     if (drafting) {

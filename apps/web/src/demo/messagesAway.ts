@@ -1,5 +1,4 @@
-import type { Audience } from './messagesTo.ts';
-import type { ConvoId, Segment, Ticks } from './messages.ts';
+import type { Segment } from './messages.ts';
 
 /** A New message's Cancel answered after the host moved on: its words wait as their own row (ux #172989 on sc-172489). */
 export const CANCELLED_AWAY_GROUP =
@@ -19,32 +18,11 @@ export function isCancelledAwayState(state: string | null): state is CancelledAw
   return CANCELLED_AWAY_STATES.some((one) => one.key === state);
 }
 
-/** A New message waiting outside the box: cancelled while the host was elsewhere, or set aside to open one that was. */
-export interface Aside {
-  thread: ConvoId;
-  to: Audience;
-  ticks: Ticks;
-  subject: string;
-  body: readonly Segment[];
-  /** When it was sent, or set aside: the rows sort by it, the latest first. */
-  at: string;
-  cancelled: boolean;
-}
-
 export function hasWords(draft: { subject: string; body: readonly Segment[] }): boolean {
   return (
     draft.subject.trim() !== '' ||
     draft.body.some((one) => one.kind !== 'text' || one.text.trim() !== '')
   );
-}
-
-/** Its row's title: a cancelled message's Subject, or New message, the lit New row's own word. */
-export function asideTitle(one: Aside, newMessage: string): string {
-  return one.cancelled && one.subject.trim() !== '' ? one.subject : newMessage;
-}
-
-export function asideInOrder(aside: readonly Aside[]): Aside[] {
-  return [...aside].sort((one, two) => two.at.localeCompare(one.at));
 }
 
 /** The samples the story's AC names: a sent conversation, its follow-up, and two New messages. */
