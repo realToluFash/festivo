@@ -21,6 +21,7 @@ use App\Tests\ApiTestCase;
 use App\Tests\Double\Messaging\RecordingHub;
 use App\Tests\Double\WithholdingMembershipDirectory;
 use App\Tests\Traits\OnboardsAccounts;
+use BcMath\Number;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
@@ -110,6 +111,39 @@ final class BudgetMenuLineTest extends ApiTestCase
             [['Jollof rice', 1, '42.00'], ['Pounded yam and egusi', 0, '48.00'], ['Rice and stew', null, null], ['Plate', 0, '50.00'], ['Large', 0, '60.00'], ['Kids plate', 0, '20.00']],
             Vec\map(Type\vec(Type\mixed_dict())->coerce($main['rows']), static fn (array $row): array => [$row['name'], $row['guests'], $row['cost']]),
         );
+    }
+
+    #[Test]
+    public function aCompanionNotYetNamedIsCostedAtEachCoursesAverageAndOneWaitingOnTheirGuestOnlyInTheUpperFigure(): void
+    {
+        $this->menu();
+        $this->coming([['fullName' => null]]);
+        $this->add(self::MENU_LINE);
+        $before = Type\mixed_dict()->coerce($this->budget()['menu']);
+
+        self::assertSame(['notChosen' => 1, 'needsHost' => 0, 'menuChanged' => 0, 'notNamed' => 1], $before['atAverage']);
+        $columns = Vec\map(Type\vec(Type\mixed_dict())->coerce($before['courses']), static fn (array $course): int => Iter\reduce(
+            Type\vec(Type\shape(['guests' => Type\nullable(Type\int())], true))->coerce($course['rows']),
+            static fn (int $sum, array $row): int => $sum + ($row['guests'] ?? 0),
+            Type\int()->coerce($course['skipped']) + Iter\reduce(
+                ['kitchen', 'notChosen', 'needsHost', 'menuChanged', 'notNamed'],
+                static fn (int $sum, string $part): int => $sum + Type\shape(['guests' => Type\int()], true)->coerce($course[$part])['guests'],
+                0,
+            ),
+        ));
+        self::assertSame([2, 2], $columns);
+        self::assertSame(0, Type\mixed_dict()->coerce($before['notCounted'])['waiting']);
+
+        $this->as('POST', '/api/events/' . $this->eventId . '/guests', ['fullName' => 'Tunde Bakare', 'companions' => [['fullName' => 'Yemi Bakare']]]);
+        self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
+        $tunde = Type\shape(['id' => Type\string()], true)->coerce($this->last()['guest'] ?? null)['id'];
+        $this->as('PUT', '/api/events/' . $this->eventId . '/guests/' . $tunde . '/invitation', ['how' => 'inPerson']);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $after = Type\mixed_dict()->coerce($this->budget()['menu']);
+
+        self::assertSame(1, Type\mixed_dict()->coerce($after['notCounted'])['waiting']);
+        self::assertSame($before['confirmed'], $after['confirmed']);
+        self::assertSame(1, new Number(Type\string()->coerce($after['potential']))->compare(Type\string()->coerce($before['potential'])));
     }
 
     #[Test]
