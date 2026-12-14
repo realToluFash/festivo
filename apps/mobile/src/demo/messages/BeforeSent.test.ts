@@ -142,6 +142,13 @@ describe('Who it reached for Before you come (sc-4329)', () => {
     for (const board of boards) expect(board.what.length).toBeGreaterThan(0);
   });
 
+  it('draws Held in the legend with the amber bars its rows and inset draw', () => {
+    expect(viewOf('beforeSentHeld').parts).toEqual([
+      { mark: 'delivered', word: 'Reached', count: 9 },
+      { mark: 'sending', word: 'Held', count: 3, held: true },
+    ]);
+  });
+
   it('holds the SMS and WhatsApp with no credits left', () => {
     const view = viewOf('beforeSentHeld');
     expect(view.title).toBe('Reached 9 of 12');
