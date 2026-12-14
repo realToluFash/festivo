@@ -113,7 +113,6 @@ import {
   SAMPLE_EVENT,
   STARTS_LATER,
   TELL,
-  changeId,
   keepInbox,
   keptInbox,
   messagesStateOf,
@@ -125,11 +124,11 @@ import {
   type Figures,
   type Flow,
   type TellSeed,
-  changeFor,
   clockOfPage,
   dayStillToCome,
+  keepSent,
+  keepUntoldLater,
   kindOf,
-  mergeUntold,
   pageEvent,
   tellSeedOf,
   toldOfKind,
@@ -623,6 +622,13 @@ function EventView({
     setUntold(next);
   }
 
+  function keepToldAs(toldAs: SampleEvent | null): void {
+    const was = keptInbox();
+
+    keepInbox({ ...was, toldAs });
+    setUntold(was.untold);
+  }
+
   function tellOf(kind: 'pause' | 'callOff' | 'resume' | 'endNow'): void {
     if (event.id === SAMPLE_EVENT) setTelling({ changes: [toldOfKind(kind)] });
   }
@@ -996,21 +1002,16 @@ function EventView({
               before={tellMoved}
               onNotNow={() => {
                 setTelling(null);
-                keepUntold(
-                  mergeUntold(untold, telling.changes),
-                  telling.from ?? keptInbox().toldAs ?? null,
-                );
+                const toldAs = telling.from ?? keptInbox().toldAs ?? null;
+
+                keepUntoldLater(telling.changes);
+                keepToldAs(toldAs);
               }}
               onSent={(sent) => {
                 setTelling(null);
                 if (event.id !== SAMPLE_EVENT) return;
-                keepUntold(
-                  withoutTold(untold, telling.changes),
-                  null,
-                  sent.allTold
-                    ? null
-                    : changeFor(telling.changes, sent.figures, sent.note, changeId(keptInbox())),
-                );
+                keepSent(telling.changes, sent);
+                keepToldAs(null);
               }}
             />
           )}

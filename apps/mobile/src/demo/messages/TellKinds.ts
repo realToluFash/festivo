@@ -181,6 +181,16 @@ export function dayStillToCome(event: SampleEvent, now: Date): boolean {
 
 const one = (line: string, item: string): TellChange => ({ lines: [line], what: [item] });
 
+/** sc-1526: confirming Replace link offers to tell that guest alone. */
+export function linkChange(name: string): TellChange {
+  return {
+    ...one(say.newLinkSent(EVENT), say.newLinkFor(name)),
+    who: null,
+    name,
+    figures: FIGURES.link,
+  };
+}
+
 export function sheetOf(state: TellKind, fields: TellChange | null): TellChange {
   const field = fields ?? { lines: [], what: [] };
   switch (state) {
@@ -219,12 +229,7 @@ export function sheetOf(state: TellKind, fields: TellChange | null): TellChange 
         figures: FIGURES.one,
       };
     case 'tellLink':
-      return {
-        ...one(say.newLinkSent(EVENT), say.newLinkFor('Kwame Mensah')),
-        who: null,
-        name: 'Kwame Mensah',
-        figures: FIGURES.link,
-      };
+      return linkChange('Kwame Mensah');
     case 'tellHeld':
       return { ...field, figures: FIGURES.held, held: 14 };
     case 'tellQuiet':

@@ -34,7 +34,7 @@ import {
   TODAY,
   languageName,
 } from './GuestsSample.ts';
-import { guestPageShows } from './GuestsModel.ts';
+import { guestPageShows, replacedLine } from './GuestsModel.ts';
 import { REPLY_WORD, W, say } from './GuestsWords.ts';
 import { MessageGlyph } from '../messages/MessageMarks.tsx';
 import { type OptOutRow, optOutRowsOf } from './OptOuts.ts';
@@ -118,6 +118,7 @@ export function GuestPage({
   locale,
   replies,
   replaced,
+  replacedSent = false,
   notReplaced,
   flagged,
   copyFailed,
@@ -139,6 +140,8 @@ export function GuestPage({
   locale: string;
   replies: 'closed' | 'reopened' | null;
   replaced: boolean;
+  /** sc-4330: Send was pressed on Tell {name}? after the replace. */
+  replacedSent?: boolean;
   /** sc-55558: the button the failed replace started from; its line goes under that button. */
   notReplaced: 'replace' | 'notice' | null;
   /** sc-55558: someone told us this guest's link reached the wrong person. */
@@ -415,7 +418,7 @@ export function GuestPage({
                       row: (
                         <Row
                           title={say.linkReplaced(dayWords(TODAY, locale))}
-                          line={W.linkReplacedLine}
+                          line={replacedLine(replacedSent)}
                           lead={<LineIcon name="refresh" />}
                         />
                       ),

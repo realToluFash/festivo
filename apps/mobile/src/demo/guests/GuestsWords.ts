@@ -63,6 +63,7 @@ export const W = {
   markLine: 'How you invited them, so they count as invited',
   recordNotYetLine: 'What they told you, so they count as invited',
   linkReplacedLine: 'They still hold the old one until you send the new link.',
+  linkSentLine: 'The old link no longer works.',
   convTheirPage: 'Their page',
   convOnTheirPage: 'On their page',
   convEmail: 'Email',

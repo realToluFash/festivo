@@ -186,6 +186,8 @@ import {
 } from './menuLibrary.ts';
 import { ActionGlyph, ContainsMark } from './MenuLibrary.tsx';
 import { keptInbox, waitingLine } from './messages.ts';
+import { TellDialog } from './MessagesTell.tsx';
+import { keepSent, keepUntoldLater, menuFigures, toldOfKind } from './messagesTell.ts';
 import {
   type Close,
   type PicksDates,
@@ -401,7 +403,7 @@ function Body({
 
   return (
     <MenuPicksProvider value={picks}>
-      <Courses first={first} lang={lang} budget={budget} onReady={onReady} />
+      <Courses first={first} lang={lang} budget={budget} tell={tell} onReady={onReady} />
     </MenuPicksProvider>
   );
 }
@@ -732,15 +734,19 @@ function previewAt(pathname: string, params: URLSearchParams): string {
   return `/demo/guest/meal?state=preview&from=${encodeURIComponent(from)}`;
 }
 
+const MENU_TOLD = [toldOfKind('menu')];
+
 function Courses({
   first,
   lang,
   budget,
+  tell,
   onReady,
 }: {
   first: CoursesStart;
   lang: Lang;
   budget: boolean;
+  tell: Tell;
   onReady: (line: string | null) => void;
 }) {
   const [courses, setCourses] = useState(first.courses);
@@ -752,6 +758,7 @@ function Courses({
     first.changing == null ? null : { change: first.changing, back: first.changingBack ?? null },
   );
   const [changeRefused, setChangeRefused] = useState<string | null>(null);
+  const [telling, setTelling] = useState<{ people: number; back: string } | null>(null);
   const coming = useState(() => samplePicks().people.length)[0];
   const location = useLocation();
   const [params] = useSearchParams();
@@ -908,6 +915,12 @@ function Courses({
     setChanging(null);
     setSaid({ words: asks.done, more: null });
     focusAfter.current = `mc-c-${course.id}`;
+    if (asks.people > 0) setTelling({ people: asks.people, back: `mc-c-${course.id}` });
+  }
+
+  function toldMenu(back: string) {
+    setTelling(null);
+    focusAfter.current = back;
   }
 
   function failsNow(): 'none' | 'network' | 'forbidden' {
@@ -2145,6 +2158,21 @@ function Courses({
           back={changing.back}
           onCancel={cancelChange}
           onGo={makeChange}
+        />
+      )}
+      {telling != null && (
+        <TellDialog
+          tell={tell}
+          changes={MENU_TOLD}
+          figures={menuFigures(telling.people)}
+          onNotNow={() => {
+            keepUntoldLater(MENU_TOLD);
+            toldMenu(telling.back);
+          }}
+          onSent={(sent) => {
+            keepSent(MENU_TOLD, sent);
+            toldMenu(telling.back);
+          }}
         />
       )}
     </>

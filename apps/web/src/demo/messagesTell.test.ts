@@ -2,7 +2,17 @@ import { describe, expect, it } from 'vitest';
 
 import { sampleEvent } from './events.ts';
 import { GROUPS } from './messagesTo.ts';
-import { NEW_PLACE, STARTS_LATER, changed, rowsInOrder, sectionsOf, seedOf } from './messages.ts';
+import {
+  NEW_PLACE,
+  STARTS_LATER,
+  changed,
+  keepInbox,
+  keptInbox,
+  resetInbox,
+  rowsInOrder,
+  sectionsOf,
+  seedOf,
+} from './messages.ts';
 import {
   READY,
   STANDARD,
@@ -11,6 +21,7 @@ import {
   dayStillToCome,
   failed,
   figuresArrive,
+  keepSent,
   mergeUntold,
   pressSend,
   quietWords,
@@ -204,5 +215,19 @@ describe('Tell guests, every kind (sc-4330)', () => {
     expect(
       sectionsOf(changed(seedOf('changeRow'), { kind: 'open', id: 'change' }), GROUPS).needs[0]?.id,
     ).toBe('change');
+  });
+});
+
+describe('Send that finds every change told (sc-4330)', () => {
+  it('takes the told changes off the banner and leaves no new row', () => {
+    resetInbox();
+    const was = seedOf(null);
+    keepInbox({ ...was, untold: [STARTS_LATER, toldOfKind('tables')] });
+
+    keepSent([STARTS_LATER], { allTold: true, note: '', figures: STANDARD });
+
+    expect(keptInbox().untold).toEqual([toldOfKind('tables')]);
+    expect(keptInbox().outs).toEqual(was.outs);
+    resetInbox();
   });
 });
