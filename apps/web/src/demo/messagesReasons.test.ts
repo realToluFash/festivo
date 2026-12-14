@@ -615,6 +615,17 @@ describe('Who it reached, a message sent on their page only (sc-3966, pm 14 Dec)
       expect(reachedOfThread('new', followUp(pageOnly, TICKS))).toBe('new');
     });
 
+    it('a follow-up by Email and SMS under a page-only message resends on Email and SMS', () => {
+      expect(resendTicksOf(followUp(pageOnly, TICKS), 'new')).toEqual(TICKS);
+    });
+
+    it('a follow-up by SMS under a message by Email and SMS resends on SMS only', () => {
+      const SMS = { email: false, sms: true, whatsApp: false };
+
+      expect(outsIn(seedOf('sentReached'), 'new')[0]?.ticks).toEqual(TICKS);
+      expect(resendTicksOf(followUp(seedOf('sentReached'), SMS), 'new')).toEqual(SMS);
+    });
+
     it('cancelling a follow-up puts back the last message’s resend, text and mark', () => {
       const draft = seedOf('channelsNone').draft;
       if (draft == null) throw new Error('no draft');

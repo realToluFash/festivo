@@ -3389,7 +3389,9 @@ export function resendTicksOf(
   thread: ConvoId,
   of: ReachedOf = openOf(inbox, thread),
 ): Ticks {
-  const went = wentOnOf(inbox, thread);
+  const went = isFixedThread(thread)
+    ? wentOnOf(inbox, thread)
+    : (outsIn(inbox, thread).at(-1)?.ticks ?? wentOnOf(inbox, thread));
 
   return channelsOf(went).length === 0 || of === 'pageOnly' ? EMAIL_ONLY : went;
 }

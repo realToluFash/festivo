@@ -119,6 +119,10 @@ function isChannel(line: ReachLine, how: FixKind): boolean {
   return line.word.startsWith(channel) || line.word === none;
 }
 
+function fixedBefore(m: Messages, of: ReachedOf, person: NotReached): boolean {
+  return of === 'draft' && isPageOnlyRow(person) && m.fixedBefore?.includes(person.key) === true;
+}
+
 /** After a fix or an add: the channel lines keep what happened, and the row reads Updated · not sent yet until Send again, then the new channel reads Sent. */
 function shownPerson(m: Messages, of: ReachedOf, person: NotReached): ReachPerson {
   const texted = m.texted?.[personAt(of, person.key)];
@@ -139,7 +143,7 @@ function shownPerson(m: Messages, of: ReachedOf, person: NotReached): ReachPerso
       offer: false,
     };
   const address = m.fixed[person.key];
-  if (address == null) return { ...person, offer: false };
+  if (address == null || fixedBefore(m, of, person)) return { ...person, offer: false };
 
   const how = m.hows[person.key]?.at(-1) ?? 'fixEmail';
   const at = personAt(of, person.key);
@@ -641,9 +645,23 @@ export function resendTicksOf(m: Messages, of: ReachedOf): ResendTicks {
   return { email: on.includes('email'), sms: on.includes('sms'), wa: on.includes('wa') };
 }
 
+function givenBy(m: Messages, person: NotReached): readonly ChannelKey[] {
+  if (m.fixed[person.key] == null) return [];
+  const hows = m.hows[person.key] ?? ['fixEmail'];
+  const can = PAGE_ONLY_CAN[person.key] ?? [];
+
+  return CHANNELS.filter(
+    (key) =>
+      !can.includes(key) &&
+      (key === 'sms'
+        ? hows.includes('addPhone')
+        : key === 'email' && hows.some((how) => how !== 'addPhone')),
+  );
+}
+
 /** Every channel a resend could tell them on: each fix's and add's own, their mobile unless it stopped texts, else the text not confirmed or email, and WhatsApp for whoever agreed to it. */
 function channelsOf(m: Messages, group: GroupKey, person: NotReached): readonly ChannelKey[] {
-  if (isPageOnlyRow(person)) return PAGE_ONLY_CAN[person.key] ?? [];
+  if (isPageOnlyRow(person)) return [...(PAGE_ONLY_CAN[person.key] ?? []), ...givenBy(m, person)];
   const wa: ChannelKey[] = WHATSAPP_NUMBERS[person.key] != null ? ['wa'] : [];
   if (person.tellable !== true) return wa;
   const texts = person.mobile != null && person.mobile.stopped !== true;

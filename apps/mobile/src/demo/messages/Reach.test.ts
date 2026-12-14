@@ -935,6 +935,44 @@ describe('a message sent with no channel ticked (?state=sentPageOnly)', () => {
     });
   });
 
+  describe('an address fixed on another message', () => {
+    const NONE = { email: false, sms: false, wa: false };
+    const pageOnlyAfter = (m: Messages): Messages => {
+      const next = reduceReach(m, { type: 'newMessage' });
+      if (next.draft == null) throw new Error('no draft');
+
+      return {
+        ...next,
+        draft: { ...next.draft, to: 'coming', step: 'sent', channels: NONE },
+        open: { kind: 'reached', of: 'draft' },
+      };
+    };
+
+    it('before a page-only message reads On their page only, and the check tells them by email', () => {
+      const m = pageOnlyAfter(startOf('fixed', false));
+      const tomas = personOf(m, 'tomas');
+      const check = resendOf(m, 'draft');
+
+      expect(tomas?.lines.map((line) => line.word)).toEqual([W.pageOnly]);
+      expect([tomas?.updated, tomas?.offer]).toEqual([undefined, false]);
+      expect([check.count, check.still]).toEqual([95, 1]);
+      expect(check.names).toEqual([`Joaquín Ruiz · ${W.noEmail}`]);
+    });
+
+    it('after a page-only message reads changed since, and the check tells them by email', () => {
+      const m = run(startOf('sentPageOnly', false), {
+        type: 'fixed',
+        key: 'tomas',
+        address: 'tomas.ferreira@gmail.com',
+      });
+      const check = resendOf(m, 'draft');
+
+      expect(personOf(m, 'tomas')?.updated).toBe(W.emailChangedSince);
+      expect([check.count, check.still]).toEqual([95, 1]);
+      expect(check.names).toEqual([`Joaquín Ruiz · ${W.noEmail}`]);
+    });
+  });
+
   it('gives way to Not reached once the filter is on the group and nobody is left in it', () => {
     const m = run(
       { ...startOf('sentPageOnlyResent', false), filter: 'pageOnly' },

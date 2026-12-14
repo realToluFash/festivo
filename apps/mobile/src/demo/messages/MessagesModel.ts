@@ -405,7 +405,14 @@ export interface Kept extends Thread {
 
 type DraftMarks = Pick<
   Messages,
-  'again' | 'toldIn' | 'waiting' | 'texted' | 'resentOn' | 'resentOut' | 'whatsAppHeld'
+  | 'again'
+  | 'toldIn'
+  | 'waiting'
+  | 'texted'
+  | 'resentOn'
+  | 'resentOut'
+  | 'whatsAppHeld'
+  | 'fixedBefore'
 >;
 
 export interface TellPart {
@@ -481,6 +488,7 @@ export interface Messages {
   fixed: Partial<Record<PersonKey, string>>;
   /** Every fix and add made for a person, the latest last, so a resend can tell them on each channel they were given. */
   hows: Partial<Record<PersonKey, readonly FixKind[]>>;
+  fixedBefore?: readonly PersonKey[];
   again: Partial<Record<string, string>>;
   waiting: readonly string[];
   toldIn: Partial<Record<string, string>>;
@@ -1490,6 +1498,7 @@ function marksOf(m: Messages): DraftMarks {
     resentOn: onlyDraft(m.resentOn),
     resentOut: m.resentOut ?? 0,
     whatsAppHeld: (m.whatsAppHeld ?? []).filter((at) => at.startsWith(DRAFT_AT)),
+    fixedBefore: m.fixedBefore ?? [],
   };
 }
 
@@ -1506,6 +1515,7 @@ function withMarks(m: Messages, marks: DraftMarks | undefined): Messages {
     resentOn: { ...m.resentOn, ...marks.resentOn },
     resentOut: marks.resentOut ?? 0,
     whatsAppHeld: [...(m.whatsAppHeld ?? []), ...(marks.whatsAppHeld ?? [])],
+    fixedBefore: marks.fixedBefore ?? [],
   };
 }
 
@@ -1520,6 +1530,7 @@ function anotherDraft(m: Messages): Messages {
     resentOn: notDraft(m.resentOn),
     resentOut: 0,
     whatsAppHeld: (m.whatsAppHeld ?? []).filter((at) => !at.startsWith(DRAFT_AT)),
+    fixedBefore: Object.keys(m.fixed) as PersonKey[],
   };
 }
 
