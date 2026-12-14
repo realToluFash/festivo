@@ -7250,6 +7250,27 @@ describe('Send invitations from the bar (sc-166734)', () => {
     });
   });
 
+  it('does nothing over 2,000 selected but show the narrowing line', async () => {
+    const many = Array.from({ length: 2001 }, (_, i) =>
+      guest(`g_m${i}`, `Guest ${i}`, { email: `g${i}@example.com` }),
+    );
+    signedIn();
+    await onGuests({ 'GET /api/events/ev_1/guests': () => json(listOf(many)) });
+    fireEvent.change(await screen.findByRole('searchbox', { name: 'Find a guest' }), {
+      target: { value: 'Guest' },
+    });
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Select all 2,001 shown' }));
+
+    expect(
+      within(bar()).getByText(
+        'You can act on up to 2,000 guests at once. Narrow the list with a tab, a search or a filter, then select again.',
+      ),
+    ).toBeTruthy();
+    fireEvent.click(invite() as HTMLElement);
+
+    expect(shownRouter?.state.location.pathname).toBe('/app/events/ev_1/guests');
+  });
+
   it('is not in the bar with only walk-ins selected, and comes back once another guest is ticked', async () => {
     await selecting();
     pick('Dayo Walker');
