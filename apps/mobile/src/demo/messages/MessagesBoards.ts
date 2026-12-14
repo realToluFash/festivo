@@ -141,6 +141,26 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
     'Cancel on its way',
     'The countdown holds at 1 until Soirely answers, then cancelled',
   ],
+  cancelThenSendFailed: [
+    'cancelled, then the next Send fails',
+    'Its own bubble says Not sent, with Try again; the cancelled words stay in the box',
+  ],
+  cancelThenScheduleFailed: [
+    'cancelled, then the next Schedule fails',
+    'Its own bubble names its time, with Try again; the cancelled words stay in the box',
+  ],
+  cancelThenSendFailedAgain: [
+    'cancelled, then the next Send and its Try again fail',
+    'The line comes back for the second failure; the next Try again counts down',
+  ],
+  cancelThenScheduleFailedAgain: [
+    'cancelled, then the next Schedule and its Try again fail',
+    'The line names its time again; the next Try again schedules it',
+  ],
+  cancelThenNewFailed: [
+    'cancelled here, while a New failed elsewhere',
+    'The New keeps its own row, Not sent, with its check; this box is untouched',
+  ],
   sending: ['sending', 'Reached 38 of 96 so far'],
   sent: ['sent', 'Reached 94 of 96, seen by 3 on their page'],
   failed: ['a failed send', 'No connection: nothing was sent, Try again'],
