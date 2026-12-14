@@ -81,6 +81,7 @@ import { Toast } from '../../../components/Toast.tsx';
 import type { NavArea } from '../../../components/eventSideAreas.ts';
 import { currentLocale, dateLocale } from '../../../i18n/index.ts';
 import { useHandOver } from '../../../layers.ts';
+import { newestMarkedInView } from '../../../newestInView.ts';
 import { can, canOn, useSession } from '../../../session.ts';
 import {
   type AssistantTurn,
@@ -196,8 +197,6 @@ interface DraftingEvent {
 
 /** Epic 33's most items on an event, for the limit's words before the Schedule page has answered. */
 const ITEMS_MOST = 200;
-/** How near its end, in px, the conversation still counts as read to its latest turn. */
-const FOLLOW_SLACK = 8;
 
 interface Shared {
   eventId: string;
@@ -505,9 +504,6 @@ function Panel({
   const startAgain = useRef<HTMLButtonElement>(null);
   const stopButton = useRef<HTMLButtonElement>(null);
   const asking = useRef<AbortController | null>(null);
-  const talk = useRef<HTMLOListElement>(null);
-  const body = useRef<HTMLDivElement>(null);
-  const following = useRef(true);
   const titleId = useId();
   const noticeId = useId();
   const live = useRef(true);
@@ -758,35 +754,6 @@ function Panel({
 
     return () => clearTimeout(lift);
   }, [heldFor]);
-
-  const showLatest = useEffectEvent(() => {
-    talk.current?.lastElementChild?.scrollIntoView?.({ block: 'end' });
-  });
-
-  useEffect(() => {
-    showLatest();
-  }, [open, turns, pending, notice, written]);
-
-  /** A kept conversation opens on its latest turn (Design, 13 Dec), and stays there while the panel is laid out again, unless the person has scrolled back. */
-  useEffect(() => {
-    const scroller = body.current;
-    if (!open || scroller == null || typeof ResizeObserver === 'undefined') return;
-    following.current = true;
-    const watch = new ResizeObserver(() => {
-      if (following.current) showLatest();
-    });
-    watch.observe(scroller);
-    if (talk.current != null) watch.observe(talk.current);
-
-    return () => watch.disconnect();
-  }, [open]);
-
-  const followed = () => {
-    const scroller = body.current;
-    if (scroller == null) return;
-    following.current =
-      scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < FOLLOW_SLACK;
-  };
 
   /** The turn is over and Ask comes back: if Stop held focus, the input takes it rather than the page. */
   const settle = () => {
@@ -1634,7 +1601,7 @@ function Panel({
           <Glyph name="clear" size={20} weight={2.2} />
         </button>
       </header>
-      <div ref={body} className="ap-body" onScroll={followed}>
+      <div ref={newestMarkedInView} className="ap-body">
         <p className="ap-ai">
           <Glyph name="info" size={18} weight={2.2} />
           <span>{t('assistant.aiLine')}</span>
@@ -1675,10 +1642,12 @@ function Panel({
           />
         )}
         {empty && offer != null && <SeatInstead offer={offer} />}
-        <ol ref={talk} className="ap-talk" aria-label={t('assistant.title')}>
+        <ol className="ap-talk" aria-label={t('assistant.title')}>
           {turns.map((turn, at) => (
             <TurnView
               key={at}
+              at={at}
+              newest={pending == null && at === turns.length - 1}
               turn={turn}
               scope={scope}
               unseen={unseen}
@@ -1721,7 +1690,7 @@ function Panel({
             />
           ))}
           {pending != null && (
-            <li className="ap-turn">
+            <li className="ap-turn" data-newest={turns.length} data-newest-end="">
               <Question text={pending} />
               {working != null && (
                 <p className="ap-working">
@@ -1961,6 +1930,8 @@ function nameOf(
 }
 
 function TurnView({
+  at,
+  newest,
   turn,
   scope,
   unseen,
@@ -1971,6 +1942,8 @@ function TurnView({
   budget,
   cost,
 }: {
+  at: number;
+  newest: boolean;
   turn: AssistantTurn;
   scope: AnswerLinkScope<LinkArea>;
   unseen: string;
@@ -1989,7 +1962,7 @@ function TurnView({
   const looked = turn.lookedAt.length === 0 ? [t('assistant.lookedAtNothing')] : turn.lookedAt;
 
   return (
-    <li className="ap-turn">
+    <li className="ap-turn" data-newest={at} data-newest-end={newest ? '' : undefined}>
       <Question text={turn.question} />
       <div className="ap-answer">
         {blocks.length > 0 && <span className="visually-hidden">{t('assistant.answered')}: </span>}

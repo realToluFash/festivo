@@ -204,6 +204,40 @@ describe('A stream that marks where each new item starts (sc-149332)', () => {
     expect(pane.list.scrollTop).toBe(1000);
   });
 
+  it('keeps a newest item shown at its foot there when the pane is laid out again, after its own scroll', () => {
+    const was = globalThis.ResizeObserver;
+    const watchers: (() => void)[] = [];
+    globalThis.ResizeObserver = class {
+      constructor(changed: () => void) {
+        watchers.push(changed);
+      }
+      observe() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver;
+    try {
+      const pane = marked(
+        [
+          [0, 'm_1'],
+          [2000, 'm_2'],
+        ],
+        3600,
+      );
+      const end = document.createElement('div');
+      end.dataset.newestEnd = '';
+      pane.list.lastElementChild?.append(end);
+
+      newestMarkedInView(pane.list);
+      expect(pane.list.scrollTop).toBe(3000);
+      pane.list.dispatchEvent(new Event('scroll'));
+      pane.grow(4200);
+      watchers.forEach((changed) => changed());
+
+      expect(pane.list.scrollTop).toBe(3600);
+    } finally {
+      globalThis.ResizeObserver = was;
+    }
+  });
+
   it('opens a tall follow-up still counting down at its countdown, at the foot', () => {
     const { list } = marked(
       [
