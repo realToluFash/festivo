@@ -103,4 +103,15 @@ describe('select many guests (sc-3776)', () => {
     expect(manyStart('viewOnly').manages).toBe(false);
     expect(manyStart('removed').undo?.length).toBe(3);
   });
+
+  it('names twelve arrived guests on the tallest lines the dock holds (sc-173674)', () => {
+    const nothing = manyStart('nothingRemovedTwelve');
+    const kept = manyStart('removedTwelveKept');
+
+    expect(nothing.line).toMatchObject({ kind: 'nothingRemoved' });
+    expect(nothing.line?.kind === 'nothingRemoved' && nothing.line.stayed).toHaveLength(12);
+    expect(kept.line).toMatchObject({ kind: 'removed', guests: 4 });
+    expect(kept.line?.kind === 'removed' && kept.line.stayed).toHaveLength(12);
+    expect(kept.undo).toHaveLength(4);
+  });
 });
