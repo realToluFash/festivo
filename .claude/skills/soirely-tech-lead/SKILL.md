@@ -255,9 +255,12 @@ An open thread means a finding still stands, and the developer merges only when 
 open. A thread resolved by somebody other than you is reopened and re-checked.
 
 A reply on one of your findings with no new push (the developer keeping the code as it is,
-or answering a `should` or `nit` after your pass) comes to you as a `threads` item, whatever
-state the story is in. Treat it the same way: resolve what the reply settles, answer what it
-does not, because a pass with an open thread still holds the merge.
+or answering a `should` or `nit` after your pass) comes to you as a `threads` item. While a
+story's own pull request has no pass at its head and the story is In Progress, Failed Code
+Review or In Review, replies wait for the review the developer's hand-back brings, which
+shows every open thread. Treat a `threads` item the same way as a review: resolve what the
+reply settles, answer what it does not, because a pass with an open thread still holds the
+merge.
 
 ```sh
 sq lead pr 61                                                  # open and resolved threads, with comment ids
