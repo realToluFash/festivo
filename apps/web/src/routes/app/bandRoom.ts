@@ -8,7 +8,6 @@ export type BandSteps = 0 | 1 | 2 | 3;
 export interface BandRoom {
   /** The name's room now, less whatever the row overflows by. */
   room: number;
-  /** The whole name, or its first six characters and "…". */
   need: number;
   whole: number;
   /** What the next step not yet taken would free, measured as it shows. */
