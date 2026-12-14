@@ -52,6 +52,7 @@ import { type Anchor, useAnchorFollowsTurn } from '../../components/Summary.tsx'
 import { MiniComposer } from './Composers.tsx';
 import { KeysClear } from './KeysClear.tsx';
 import { Resend, type Talk, partsOf } from './Conversation.tsx';
+import { parkingWentOn } from './ReasonsSample.ts';
 import { MessagesList, rowName } from './MessagesList.tsx';
 import { onConfirmPress, onSendPress } from './SoirelyStop.ts';
 import {
@@ -63,6 +64,7 @@ import {
   type ReachedOf,
   type RowId,
   anyOnItsWay,
+  holding,
   badgeShown,
   blankDraft,
   channelsWords,
@@ -96,7 +98,7 @@ import {
   INVITE_TIME,
   PARKING_TIME,
 } from './MessagesSample.ts';
-import { CHANNEL_WORD, type ChannelKey, W, say, sayStop } from './MessagesWords.ts';
+import { CHANNEL_WORD, W, say, sayStop } from './MessagesWords.ts';
 import { waitsCheckOf } from './CheckWaits.ts';
 import { SW, refusalLine } from './ScheduledSave.ts';
 import { outsideToken, tokenText } from './TokenText.ts';
@@ -138,25 +140,26 @@ import {
   seed as autoSeed,
 } from './AutomaticModel.ts';
 
-const SAMPLE_CHANNELS: readonly ChannelKey[] = ['email', 'sms'];
-
 /** The confirm opens once the actions' window has gone, since iOS shows one window at a time. */
 const ASK_AFTER_MS = 800;
 
 const MENU_AFTER_MS = 300;
 
 function reachedLine(m: Messages, of: ReachedOf, locale: string): string {
-  const told = channelsWords(m.sample === 'reasons' ? ['email'] : SAMPLE_CHANNELS, locale);
   if (of === 'parking' || of === 'receipts')
     return [
       W.allGuests,
-      say.onPageTold(of === 'receipts' ? channelsWords(['email', 'wa'], locale) : told),
+      say.onPageTold(
+        channelsWords(of === 'receipts' ? ['email', 'wa'] : parkingWentOn(m.sample), locale),
+      ),
       say.dayTime(dayWords(DAYS.parking, locale), PARKING_TIME),
     ].join(' · ');
   if (of === 'invite')
-    return [W.toAllGuests, told, say.dayTime(dayWords(DAYS.invite, locale), INVITE_TIME)].join(
-      ' · ',
-    );
+    return [
+      W.toAllGuests,
+      channelsWords(['email', 'sms'], locale),
+      say.dayTime(dayWords(DAYS.invite, locale), INVITE_TIME),
+    ].join(' · ');
   const draft = m.draft ?? blankDraft();
   const ticked = (['email', 'sms', 'wa'] as const).filter((key) => draft.channels[key]);
 
@@ -395,6 +398,17 @@ export function MessagesScreen({
     if (awayCount > awaySaid.current) readOut(W.cancelledSaid);
     awaySaid.current = awayCount;
   }, [awayCount]);
+  // sc-134137: an earlier message's Cancel, once Soirely answers it, is said and leaves focus in the box, as the box's own does.
+  const earlierHeld = (m.thread?.earlier ?? []).filter(holding).length;
+  const wasHeld = useRef(earlierHeld);
+  useEffect(() => {
+    const was = wasHeld.current;
+    wasHeld.current = earlierHeld;
+    if (earlierHeld >= was || draft?.cancelled !== true) return;
+    if (phone) dispatch({ type: 'told', words: W.cancelled });
+    else readOut(W.cancelled);
+    setTimeout(() => focusChecked(bodyRef), 350);
+  }, [earlierHeld, draft?.cancelled, phone, dispatch]);
   useEffect(() => {
     if (step === 'countdown' && seconds != null) {
       const words = spokenAt(seconds, count);

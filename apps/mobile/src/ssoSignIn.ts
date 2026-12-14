@@ -7,10 +7,18 @@ import {
 } from '@soirely/api-client';
 import { CryptoDigestAlgorithm, digest, getRandomBytes } from 'expo-crypto';
 import { openAuthSessionAsync } from 'expo-web-browser';
+import { Platform } from 'react-native';
 
 import { api } from './api.ts';
+import { openReturning } from './openReturning.ts';
 
 const RETURN = 'soirely://sign-in/sso';
+
+export function openSingleSignOnSession(authorizationUrl: string) {
+  return Platform.OS === 'android'
+    ? openReturning(authorizationUrl, RETURN)
+    : openAuthSessionAsync(authorizationUrl, RETURN);
+}
 
 async function attempt(email: string): Promise<[SingleSignOnStart | null, string]> {
   const verifier = base64Url(getRandomBytes(32));
@@ -28,7 +36,7 @@ export async function signInThroughSingleSignOn(email: string): Promise<SignInOu
   const [start, verifier] = await attempt(email);
   if (start == null) throw new ProviderFailed('no single sign-on at this address');
 
-  const result = await openAuthSessionAsync(start.authorizationUrl, RETURN);
+  const result = await openSingleSignOnSession(start.authorizationUrl);
   if (result.type !== 'success') throw new ProviderCancelled();
 
   const handle = /[?&]handle=([^&#]+)/u.exec(result.url)?.[1];

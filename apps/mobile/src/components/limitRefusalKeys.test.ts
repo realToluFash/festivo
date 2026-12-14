@@ -6,6 +6,10 @@ import { describe, expect, it } from 'vitest';
 const source = (name: string) => readFileSync(join('src', 'components', name), 'utf8');
 const refusal = source('LimitRefusal.tsx');
 
+it('renders the line naming when the raise ends and what the plan allows after it', () => {
+  expect(refusal).toMatch(/refusal\.raised != null && <Text[^>]*>\{refusal\.raised\}<\/Text>/u);
+});
+
 describe('Back from a plan-limit refusal gives the keys back to the form as they were (sc-100169, qa3 #131912)', () => {
   it('holds the keys as the ask does, rather than only putting them away', () => {
     expect(refusal).not.toMatch(/putKeysAway/u);
@@ -46,4 +50,26 @@ describe('the seats refusal opens only in the frame whose Accept met it (sc-1001
       expect(source(file)).toMatch(/<SeatsFullSheet\s+outcome=\{answer\}/u);
     },
   );
+});
+
+describe('From contacts under a support raise (sc-169213)', () => {
+  const contacts = source('GuestsFromContacts.tsx');
+
+  it('puts the raised title, deadline and projected figure in the amber panel', () => {
+    expect(contacts).toMatch(
+      /peopleLimitWords\(\{ \.\.\.room, allowed: plan\.allowed, count: plan\.after \}, t\)/u,
+    );
+    expect(contacts).toMatch(
+      /<Amber title=\{limit\.title\} testID="guests\.review\.limit">\s*\{limit\.raised != null && <AmberLine ink text=\{limit\.raised\} \/>\}[\s\S]*?\{limit\.figure\}/u,
+    );
+  });
+
+  it('keeps Not added above its outcome, the raised details and the figure', () => {
+    expect(contacts).toMatch(
+      /title=\{t\('fromContacts\.notAddedTitle'\)\}[\s\S]*?<Refused[\s\S]*?limit=\{limit\}/u,
+    );
+    expect(contacts.slice(contacts.indexOf('function Refused('))).toMatch(
+      /\{line\}[\s\S]*?<ContactsRaisedDetails title=\{limit\.title\} line=\{limit\.raised\} \/>[\s\S]*?\{limit\.figure\}/u,
+    );
+  });
 });

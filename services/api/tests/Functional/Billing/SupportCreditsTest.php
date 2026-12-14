@@ -329,6 +329,39 @@ final class SupportCreditsTest extends ApiTestCase
     }
 
     #[Test]
+    public function overlappingCreditBacksCannotShowMoreReturnedThanTheLineUsed(): void
+    {
+        $lagos = $this->londonAndLagos();
+        $this->signIn($this->ana);
+
+        $this->client->request('POST', $this->pathOf($lagos) . '/credit-backs', content: Json\encode(['line' => 'used:whatsapp:2026-12-07', 'credits' => '60', 'reason' => 'All of Lagos\'s 7 Dec']));
+        self::assertResponseIsSuccessful();
+        $this->post('/credit-backs', ['line' => 'used:whatsapp:2026-12-06', 'credits' => '30', 'reason' => 'The rest of London\'s 6 Dec']);
+        self::assertResponseIsSuccessful();
+
+        self::assertSame(['used' => 60, 'returned' => 60, 'left' => 0], $this->lineOf($this->read($this->pathOf($lagos)), 'used:whatsapp:2026-12-07')['creditBack']);
+        self::assertSame(['used' => 50, 'returned' => 50, 'left' => 0], $this->lineOf($this->credits(), 'used:whatsapp:2026-12-06')['creditBack']);
+    }
+
+    #[Test]
+    public function twoCreditBacksOnTheSameDayInTheSameTimeZoneCountOnBothOrganisationsLines(): void
+    {
+        $lagos = $this->secondOrganisationOnTheAccount();
+        $this->used('whatsapp', 25, 50, '2026-12-06T10:00:00Z');
+        $this->signIn($this->ana);
+        $line = 'used:whatsapp:2026-12-06';
+
+        $this->post('/credit-backs', ['line' => $line, 'credits' => '20', 'reason' => 'From Ìrè Events']);
+        self::assertResponseIsSuccessful();
+        $this->client->request('POST', $this->pathOf($lagos) . '/credit-backs', content: Json\encode(['line' => $line, 'credits' => '10', 'reason' => 'From Ìrè Lagos']));
+        self::assertResponseIsSuccessful();
+
+        $expected = ['used' => 50, 'returned' => 30, 'left' => 20];
+        self::assertSame($expected, $this->lineOf($this->credits(), $line)['creditBack']);
+        self::assertSame($expected, $this->lineOf($this->read($this->pathOf($lagos)), $line)['creditBack']);
+    }
+
+    #[Test]
     public function anApprovalIsRefusedWhenACreditBackOnAnotherOrganisationsLineTookTheSharedSends(): void
     {
         $lagos = $this->londonAndLagos(large: true);

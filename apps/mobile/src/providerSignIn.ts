@@ -19,14 +19,13 @@ import {
   signInAsync as appleSignInAsync,
 } from 'expo-apple-authentication';
 import { CryptoDigestAlgorithm, digest, getRandomBytes } from 'expo-crypto';
-import { openAuthSessionAsync } from 'expo-web-browser';
 import { Platform } from 'react-native';
 
 import { googleCredential } from '../modules/google-credential/index.ts';
 import { api } from './api.ts';
 import { appleSheetClosed } from './appleSheet.ts';
 import { config } from './config.ts';
-import { awaitReturn } from './providerReturn.ts';
+import { openReturning } from './openReturning.ts';
 
 export const PROVIDER_NAMES: Record<Provider, string> = { google: 'Google', apple: 'Apple' };
 
@@ -65,16 +64,6 @@ function browserRedirectUri(provider: Provider): string {
       : null;
 
   return googleIos ?? `soirely://oauth/${provider}`;
-}
-
-/** The browser, its return held from the router so it never also opens as a screen over the step waiting on it (sc-135116, sc-169930). */
-async function openReturning(url: string, returnTo: string) {
-  const release = awaitReturn(returnTo);
-  try {
-    return await openAuthSessionAsync(url, returnTo);
-  } finally {
-    release();
-  }
 }
 
 /** The system browser with the code flow and PKCE, the code redeemed here as a native client may. */

@@ -47,7 +47,7 @@ describe('a New message’s Cancel answered after the host moved on (ux #172989 
     expect(answered.draft).toEqual(elsewhere.draft);
     expect(answered.pane).toEqual({ kind: 'compose' });
     expect(answered.cancelled).toBe(false);
-    expect(answered.aside?.map((one) => [one.thread, one.cancelled])).toEqual([['new', true]]);
+    expect(answered.away?.map((one) => [one.thread, one.cancelled])).toEqual([['new', true]]);
     expect(answered.outs).toHaveLength(0);
   });
 
@@ -56,7 +56,7 @@ describe('a New message’s Cancel answered after the host moved on (ux #172989 
 
     expect(answered.pane).toEqual({ kind: 'compose' });
     expect(answered.cancelled).toBe(true);
-    expect(answered.aside ?? []).toHaveLength(0);
+    expect(answered.away ?? []).toHaveLength(0);
   });
 
   it('opens from its row with its words and the cancelled line, and is then the lit New row', () => {
@@ -66,7 +66,7 @@ describe('a New message’s Cancel answered after the host moved on (ux #172989 
     expect(words(inbox)).toEqual([AWAY.band.text]);
     expect(inbox.cancelled).toBe(true);
     expect(litOf(inbox)).toBe('new2');
-    expect(inbox.aside ?? []).toHaveLength(0);
+    expect(inbox.away ?? []).toHaveLength(0);
     expect(rowOf(inbox, 'new2', GROUPS).tag).toBeNull();
   });
 
@@ -93,7 +93,7 @@ describe('a New message’s Cancel answered after the host moved on (ux #172989 
 
     expect(again.draft).toMatchObject({ thread: 'new3', subject: AWAY.reply.subject });
     expect(again.cancelled).toBe(false);
-    expect(again.aside?.map((one) => one.thread)).toEqual(['new2']);
+    expect(again.away?.map((one) => one.thread)).toEqual(['new2']);
   });
 
   it('keeps two cancelled New messages as two rows, never merged, the latest sent first', () => {

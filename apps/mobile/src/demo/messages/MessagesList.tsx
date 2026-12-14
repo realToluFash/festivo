@@ -183,7 +183,7 @@ function shownRow(m: Messages, id: RowId, locale: string): Shown {
         ? undefined
         : away
           ? { kind: 'ended', word: W.cancelledTag }
-          : draft.step === 'failed'
+          : draft.step === 'failed' || draft.going === 'offline' || draft.going === 'refused'
             ? { kind: 'notyet', word: W.notSent }
             : draft.caught === true
               ? { kind: 'ended', word: STW.rowStatus }

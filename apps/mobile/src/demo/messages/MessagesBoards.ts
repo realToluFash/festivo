@@ -22,7 +22,7 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   ],
   messagesStoppedCaught: [
     'stopped by Soirely, Who it reached',
-    'Not sent: messages stopped · 2, each text cancelled while it waited for 09:00',
+    'Not sent: messages stopped · 2, a text and a WhatsApp message read alike',
   ],
   messagesStoppedWhole: [
     'stopped by Soirely, a scheduled message',
@@ -142,6 +142,26 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   cancelHeld: [
     'Cancel on its way',
     'The countdown holds at 1 until Soirely answers, then cancelled',
+  ],
+  cancelThenSendFailed: [
+    'cancelled, then the next Send fails',
+    'Its own bubble says Not sent, with Try again; the cancelled words stay in the box',
+  ],
+  cancelThenScheduleFailed: [
+    'cancelled, then the next Schedule fails',
+    'Its own bubble names its time, with Try again; the cancelled words stay in the box',
+  ],
+  cancelThenSendFailedAgain: [
+    'cancelled, then the next Send and its Try again fail',
+    'The line comes back for the second failure; the next Try again counts down',
+  ],
+  cancelThenScheduleFailedAgain: [
+    'cancelled, then the next Schedule and its Try again fail',
+    'The line names its time again; the next Try again schedules it',
+  ],
+  cancelThenNewFailed: [
+    'cancelled here, while a New failed elsewhere',
+    'The New keeps its own row, Not sent, with its check; this box is untouched',
   ],
   sending: ['sending', 'Reached 38 of 96 so far'],
   sent: ['sent', 'Reached 94 of 96, seen by 3 on their page'],

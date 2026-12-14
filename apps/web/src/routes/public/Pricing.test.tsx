@@ -329,8 +329,24 @@ describe('Pricing (sc-131639)', () => {
       }
       expect(scrolled).toHaveLength(3);
 
+      const list = screen.getByRole('listbox');
+      const second = screen.getAllByRole('option')[1];
+      if (second == null) throw new Error('fewer than two countries');
+      list.scrollTop = 20;
+      fireEvent.mouseMove(second, { clientX: 30, clientY: 70 });
+      expect(field.getAttribute('aria-activedescendant')).toBe(second.id);
+      expect(scrolled).toHaveLength(3);
+      expect(list.scrollTop).toBe(20);
+
       type(field, 'a');
-      type(field, 'al');
+      const first = screen.getByRole('option', { selected: true });
+      expect(first).toBe(screen.getAllByRole('option')[0]);
+      expect(list.scrollTop).toBe(0);
+
+      list.scrollTop = 200;
+      type(field, 'an');
+      expect(screen.getByRole('option', { selected: true })).toBe(screen.getAllByRole('option')[0]);
+      expect(list.scrollTop).toBe(0);
       expect(scrolled).toHaveLength(5);
     });
 

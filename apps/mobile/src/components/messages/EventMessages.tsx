@@ -62,6 +62,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import {
   AppState,
+  Platform,
   ScrollView,
   type ScrollViewInstance,
   StyleSheet,
@@ -167,6 +168,7 @@ import { useReducedMotion } from '../../reducedMotion.ts';
 import { useSignedIn } from '../../signedIn.ts';
 import type { LayoutKind } from '../../layout/classify.ts';
 import { tokens } from '../../theme/tokens.ts';
+import { afterMount } from '../afterMount.ts';
 import { BellRow, PaneBell, usePaneAssistant } from '../BellButton.tsx';
 import { type Switched, SwitchedNotice } from '../SwitchedNotice.tsx';
 import { bodyEdges } from '../bodyEdges.ts';
@@ -270,6 +272,8 @@ const READ_EVERY_MS = 30_000;
 const SAID_AFTER_FOCUS_MS = 1500;
 /** A menu or sheet has closed and the field can take focus again. */
 const SETTLED_MS = 400;
+/** The check's last row, scrolled to the stream's end: its action, the card's padding under it and the stream's. */
+const CHECK_FOOT = tokens.sizeHitPhonePrimary + tokens.spaceXl + 2 * tokens.spaceLg;
 /** After the ten seconds end, Soirely has waited its three seconds for a Cancel on its way and the worker has handed the message to the sender (sc-134137). */
 const COUNTDOWN_SETTLES_MS = 4500;
 
@@ -291,7 +295,7 @@ type Open =
     }
   /** Who it reached of one message, `of` the conversation it is in. */
   | { kind: 'reached'; id: string; of: string }
-  | { kind: 'sent'; row: AutomaticSendRow }
+  | { kind: 'sent'; row: AutomaticSendRow; resend?: GuestMessageChannel[] }
   /** Waiting for credits (sc-3932). */
   | { kind: 'held' };
 
@@ -433,7 +437,7 @@ export function EventMessages({
   const { t } = useTranslation();
   const { organisation } = useSignedIn();
   const limits = useLimitWords();
-  const now = useServerNow();
+  const now = useServerNow(Date.parse(event.startsAt));
   const phone = kind === 'phone';
   const reads = event.permissions.includes('messages.read');
   const manages = event.permissions.includes('messages.manage');
@@ -930,19 +934,21 @@ export function EventMessages({
               (detail?.id === editing.id || followUps.some((one) => one.id === editing.id)))) &&
           previewing != null
         ? editAgain
-        : open.kind === 'message' && followingOpen && previewing != null
-          ? editAgain
-          : open.kind === 'reached'
-            ? () => setOpen({ kind: 'message', id: open.of })
-            : open.kind === 'automatic' || open.kind === 'held'
-              ? () => {
-                  const row = open.kind === 'automatic' ? autoRowRef : heldRowRef;
-                  setOpen(null);
-                  setTimeout(() => moveScreenReaderFocus(row.current), 350);
-                }
-              : leavesReminder
-                ? onLeaveReminder
-                : () => setOpen(null);
+        : open.kind === 'sent' && open.resend != null
+          ? () => setOpen({ kind: 'sent', row: open.row })
+          : open.kind === 'message' && followingOpen && previewing != null
+            ? editAgain
+            : open.kind === 'reached'
+              ? () => setOpen({ kind: 'message', id: open.of })
+              : open.kind === 'automatic' || open.kind === 'held'
+                ? () => {
+                    const row = open.kind === 'automatic' ? autoRowRef : heldRowRef;
+                    setOpen(null);
+                    setTimeout(() => moveScreenReaderFocus(row.current), 350);
+                  }
+                : leavesReminder
+                  ? onLeaveReminder
+                  : () => setOpen(null);
   // A reminder goes back to its guest from the iPad's panes upright too; on its side the sidebar's Guests does (sc-155983).
   const goesBack = pushes || (kind === 'tabletPortrait' && leavesReminder);
   const backLabel = t(
@@ -2448,12 +2454,9 @@ export function EventMessages({
         />
       </ScrollView>
     );
-  else if (open?.kind === 'sent')
-    page = (
-      <ScrollView
-        style={styles.fill}
-        contentContainerStyle={phone ? styles.phonePage : styles.page}
-      >
+  else if (open?.kind === 'sent') {
+    const header = (
+      <>
         <View style={styles.sentHead}>
           <AutomaticTile eventId={event.id} />
           <View style={styles.grow}>
@@ -2480,9 +2483,69 @@ export function EventMessages({
             ) : null
           }
         />
-      </ScrollView>
+      </>
     );
-  else if (open?.kind === 'new' && draft != null)
+    const before =
+      open.row.name === 'beforeYouCome' &&
+      sentSend?.id === open.row.id &&
+      sentFailed !== open.row.id
+        ? sentSend
+        : null;
+    const billing = organisation != null && roleHolds(organisation, 'billing.manage');
+    const closeResend = () => setOpen({ kind: 'sent', row: open.row });
+    page =
+      before && (!open.resend || now.getTime() >= Date.parse(event.startsAt)) ? (
+        <WhoReachedPane
+          key={open.row.id}
+          event={event}
+          message={{
+            ...before,
+            textable: before.textable ?? [],
+            updated: before.updated ?? {},
+            told: before.told ?? {},
+          }}
+          phone={phone}
+          manages={manages}
+          addresses={roleHolds(event, 'guests.manage')}
+          billing={billing}
+          closed={closedWords}
+          head={header}
+          bottom={phone ? Math.max(insets.bottom, tokens.spaceLg) : tokens.spaceLg}
+          gutter={phone ? tokens.spaceXxl : 0}
+          onChanged={again}
+          onResend={(channels) => setOpen({ ...open, resend: channels })}
+        />
+      ) : (
+        <ScrollView
+          style={styles.fill}
+          contentContainerStyle={phone ? styles.phonePage : styles.page}
+        >
+          {header}
+          {before && open.resend && (
+            <ResendCard
+              event={event}
+              billing={billing}
+              messageId={open.row.id}
+              ticked={open.resend}
+              headRef={checkRef}
+              onChange={closeResend}
+              onBack={closeResend}
+              onConflict={() => {
+                closeResend();
+                again();
+                setTimeout(() => moveScreenReaderFocus(headRef.current), SETTLED_MS);
+              }}
+              onSent={(people) => {
+                closeResend();
+                tell(t('eventMessages.queued', { count: people }));
+                again();
+                setTimeout(() => moveScreenReaderFocus(headRef.current), SETTLED_MS);
+              }}
+            />
+          )}
+        </ScrollView>
+      );
+  } else if (open?.kind === 'new' && draft != null)
     page = (
       <NewPage
         phone={phone}
@@ -2755,6 +2818,9 @@ export function EventMessages({
     const followRefused: FieldWords = { ...draft?.refused };
 
     for (const field of draft?.over ?? []) followRefused[field] = limits[field];
+    // With the keys down a phone may not hold the whole composer; its box gives up height first, so Send stays on
+    // screen and the conversation keeps room for the check's last row (sc-172033).
+    const footShrinks = phone && !keysUp;
     const composerFoot =
       footing === 'none' ? null : footing === 'readOnly' ? (
         <OnlySendCard />
@@ -2765,6 +2831,7 @@ export function EventMessages({
             written={draft.written}
             refused={followRefused}
             tight={phone && keysUp}
+            shrinks={footShrinks}
             busy={draft.step.kind === 'checking'}
             tools={draft.step.kind !== 'check'}
             held={waits(draft.step)}
@@ -2941,7 +3008,17 @@ export function EventMessages({
           )}
         </View>
       ) : (
-        <FootStream phone={phone}>
+        <FootStream
+          phone={phone}
+          least={footShrinks ? CHECK_FOOT : 0}
+          revealCheck={
+            Platform.OS === 'android' &&
+            footShrinks &&
+            followingOpen &&
+            draft?.step.kind === 'check'
+          }
+          going={draft?.step.kind === 'check' ? draft.step.going : undefined}
+        >
           {shown != null && <DayRule message={shown} now={now} timeZone={event.timeZone} />}
           <ConversationOnScreen key={openId ?? ''}>{conversation}</ConversationOnScreen>
         </FootStream>
@@ -3067,7 +3144,9 @@ export function EventMessages({
       page = (
         <KeysClear style={styles.fill}>
           {page}
-          {foot != null && <View style={phone && styles.phonePad}>{foot}</View>}
+          {foot != null && (
+            <View style={[phone && styles.phonePad, footShrinks && styles.shrink]}>{foot}</View>
+          )}
         </KeysClear>
       );
     if (open.kind === 'message' && phone)
@@ -3374,18 +3453,68 @@ function GroupLead({ eventId, side }: { eventId: string; side: number }) {
 }
 
 /** An opened message's stream, held to the foot and opened at its last message, as a chat reads (sc-125896). */
-function FootStream({ phone, children }: { phone: boolean; children: ReactNode }) {
+function FootStream({
+  phone,
+  least = 0,
+  revealCheck,
+  going,
+  children,
+}: {
+  phone: boolean;
+  /** The height a composer that shrinks leaves the stream at the least. */
+  least?: number;
+  revealCheck: boolean;
+  going: Going | undefined;
+  children: ReactNode;
+}) {
   const stream = useRef<ScrollViewInstance>(null);
-  const toEnd = () => stream.current?.scrollToEnd({ animated: false });
+  const pendingScroll = useRef<(() => void) | null>(null);
+  const draggedCheck = useRef(false);
+  const scrollToEnd = useCallback(() => stream.current?.scrollToEnd({ animated: false }), []);
+  const cancelScroll = useCallback(() => {
+    pendingScroll.current?.();
+    pendingScroll.current = null;
+  }, []);
+  const revealAfterMount = useCallback(() => {
+    if (draggedCheck.current || pendingScroll.current != null) return;
+    // Android can dispatch scroll commands before the same frame's native mount items (sc-172033).
+    pendingScroll.current = afterMount(() => {
+      pendingScroll.current = null;
+      scrollToEnd();
+    });
+  }, [scrollToEnd]);
+
+  useLayoutEffect(() => {
+    draggedCheck.current = false;
+    if (revealCheck) revealAfterMount();
+    return cancelScroll;
+  }, [cancelScroll, revealAfterMount, revealCheck]);
+
+  useLayoutEffect(() => {
+    if (!revealCheck || going?.notSent == null) return;
+    draggedCheck.current = false;
+    cancelScroll();
+    revealAfterMount();
+  }, [cancelScroll, going, revealAfterMount, revealCheck]);
+
+  const toEnd = revealCheck ? revealAfterMount : scrollToEnd;
 
   return (
     <ScrollView
       ref={stream}
-      style={styles.fill}
+      style={[styles.fill, { minHeight: least }]}
       contentContainerStyle={[styles.stream, phone ? styles.phoneStream : styles.paneStream]}
       keyboardShouldPersistTaps="handled"
       onLayout={toEnd}
       onContentSizeChange={toEnd}
+      onScrollBeginDrag={
+        revealCheck
+          ? () => {
+              draggedCheck.current = true;
+              cancelScroll();
+            }
+          : undefined
+      }
     >
       {children}
     </ScrollView>
@@ -3708,132 +3837,142 @@ function NewPage({
       </View>,
     );
 
-  return whole(
-    <KeysClear style={[styles.fill, phone && styles.phonePad]}>
+  const compose = (
+    <>
+      {toFolded ? (
+        <View style={styles.phoneHead} testID="messages.check.to">
+          <Text size={14} weight="semibold" style={[styles.secondary, styles.headLine]}>
+            {checkLine(t, miniTo, written.channels, currentLocale())}
+          </Text>
+        </View>
+      ) : (
+        toFixed && <View style={phone ? styles.underBar : styles.toRuled}>{toHead}</View>
+      )}
       <ScrollView
-        ref={page}
-        style={styles.fill}
-        contentContainerStyle={sideways ? styles.wholePage : styles.fill}
-        scrollEnabled={sideways}
-        // Upright, a drag on the conversation inside would make this page, which never scrolls, the responder, and
-        // React Native blurs the composer when a responder lets go without having scrolled itself (sc-137714).
-        disableScrollViewPanResponder={!sideways}
+        ref={stream}
+        style={sideways ? styles.wholeStream : styles.fill}
+        scrollEnabled={!sideways}
+        contentContainerStyle={[
+          styles.stream,
+          underFoot > 0 && { paddingBottom: tokens.spaceLg + underFoot },
+        ]}
         keyboardShouldPersistTaps="handled"
         onScrollBeginDrag={() => {
-          hold.current = holdAfter(hold.current, { kind: 'drag', kept: true });
+          hold.current = holdAfter(hold.current, { kind: 'drag', kept: heldAtTop });
         }}
         onLayout={(event) => {
-          pageView.current.height = event.nativeEvent.layout.height;
+          view.current.height = event.nativeEvent.layout.height;
+          pageView.current.streamAt = event.nativeEvent.layout.y;
           settle();
+          measureFoot();
         }}
         onContentSizeChange={(_, height) => {
-          pageView.current.content = height;
+          view.current.content = height;
           settle();
         }}
       >
-        {toFolded ? (
-          <View style={styles.phoneHead} testID="messages.check.to">
-            <Text size={14} weight="semibold" style={[styles.secondary, styles.headLine]}>
-              {checkLine(t, miniTo, written.channels, currentLocale())}
-            </Text>
-          </View>
-        ) : (
-          toFixed && <View style={phone ? styles.underBar : styles.toRuled}>{toHead}</View>
+        {draft.cancelled === true && step.kind === 'write' && (
+          <StatusLine words={t('eventMessages.cancelledBack')} />
         )}
-        <ScrollView
-          ref={stream}
-          style={sideways ? styles.wholeStream : styles.fill}
-          scrollEnabled={!sideways}
-          contentContainerStyle={[
-            styles.stream,
-            underFoot > 0 && { paddingBottom: tokens.spaceLg + underFoot },
-          ]}
-          keyboardShouldPersistTaps="handled"
-          onScrollBeginDrag={() => {
-            hold.current = holdAfter(hold.current, { kind: 'drag', kept: heldAtTop });
-          }}
-          onLayout={(event) => {
-            view.current.height = event.nativeEvent.layout.height;
-            pageView.current.streamAt = event.nativeEvent.layout.y;
-            settle();
-            measureFoot();
-          }}
-          onContentSizeChange={(_, height) => {
-            view.current.content = height;
-            settle();
-          }}
-        >
-          {draft.cancelled === true && step.kind === 'write' && (
-            <StatusLine words={t('eventMessages.cancelledBack')} />
-          )}
-          {step.kind === 'check' && (
-            <View
-              onLayout={(event) => {
-                view.current.checkAt = event.nativeEvent.layout.y;
-                settle();
+        {step.kind === 'check' && (
+          <View
+            onLayout={(event) => {
+              view.current.checkAt = event.nativeEvent.layout.y;
+              settle();
+            }}
+          >
+            <CheckCard
+              check={step.check}
+              channels={step.channels}
+              ticked={written.channels}
+              onChannels={onChannels}
+              busy={!countedFor(step.channels, written.channels)}
+              going={step.going}
+              waysPast={{
+                event,
+                billing,
+                onWithout: (without) => onGo(without),
               }}
-            >
-              <CheckCard
-                check={step.check}
-                channels={step.channels}
-                ticked={written.channels}
-                onChannels={onChannels}
-                busy={!countedFor(step.channels, written.channels)}
-                going={step.going}
-                waysPast={{
-                  event,
-                  billing,
-                  onWithout: (without) => onGo(without),
-                }}
-                headRef={checkRef}
-                onGo={() => onGo()}
-                onChange={onChangeIt}
-                onLater={onLater}
-                laterRef={laterRef}
-              />
-            </View>
-          )}
-          {stopped}
-          {!toFixed && !toFolded && toHead}
-        </ScrollView>
-        <View
-          onLayout={(event) => {
-            pageView.current.footAt = event.nativeEvent.layout.y;
-            settle();
-          }}
-        >
-          {stop != null && (
-            <View style={styles.stopAbove}>
-              <MessagesStopNotice timeZone={event.timeZone} testID="messages.stop.notice" />
-            </View>
-          )}
-          {draft.line != null && <RefusedLine words={draft.line} />}
-          <View ref={composer} collapsable={false} onLayout={measureFoot}>
-            <NewComposer
-              written={written}
-              refused={refused}
-              tight={phone && keysUp}
-              busy={step.kind === 'checking'}
-              tools={step.kind !== 'check'}
-              held={waits(step)}
-              autoFocus={false}
-              subjectRef={subjectRef}
-              bodyRef={bodyRef}
-              sendRef={sendRef}
-              insertRef={insertRef}
-              previewOff={previewOff}
-              onWrite={onWrite}
-              onCaret={onCaret}
-              onInsert={onInsert}
-              onPreview={onPreview}
-              onSend={() => {
-                hold.current = holdAfter(hold.current, { kind: 'sendPressed' });
-                onSend();
-              }}
+              headRef={checkRef}
+              onGo={() => onGo()}
+              onChange={onChangeIt}
+              onLater={onLater}
+              laterRef={laterRef}
             />
           </View>
-        </View>
+        )}
+        {stopped}
+        {!toFixed && !toFolded && toHead}
       </ScrollView>
+      <View
+        onLayout={(event) => {
+          pageView.current.footAt = event.nativeEvent.layout.y;
+          settle();
+        }}
+      >
+        {stop != null && (
+          <View style={styles.stopAbove}>
+            <MessagesStopNotice timeZone={event.timeZone} testID="messages.stop.notice" />
+          </View>
+        )}
+        {draft.line != null && <RefusedLine words={draft.line} />}
+        <View ref={composer} collapsable={false} onLayout={measureFoot}>
+          <NewComposer
+            written={written}
+            refused={refused}
+            tight={phone && keysUp}
+            busy={step.kind === 'checking'}
+            tools={step.kind !== 'check'}
+            held={waits(step)}
+            autoFocus={false}
+            subjectRef={subjectRef}
+            bodyRef={bodyRef}
+            sendRef={sendRef}
+            insertRef={insertRef}
+            previewOff={previewOff}
+            onWrite={onWrite}
+            onCaret={onCaret}
+            onInsert={onInsert}
+            onPreview={onPreview}
+            onSend={() => {
+              hold.current = holdAfter(hold.current, { kind: 'sendPressed' });
+              onSend();
+            }}
+          />
+        </View>
+      </View>
+    </>
+  );
+
+  return whole(
+    <KeysClear style={[styles.fill, phone && styles.phonePad]}>
+      {phone ? (
+        <ScrollView
+          ref={page}
+          style={styles.fill}
+          contentContainerStyle={sideways ? styles.wholePage : styles.fill}
+          scrollEnabled={sideways}
+          // Upright, a drag on the conversation inside would make this page, which never scrolls, the responder, and
+          // React Native blurs the composer when a responder lets go without having scrolled itself (sc-137714).
+          disableScrollViewPanResponder={!sideways}
+          keyboardShouldPersistTaps="handled"
+          onScrollBeginDrag={() => {
+            hold.current = holdAfter(hold.current, { kind: 'drag', kept: true });
+          }}
+          onLayout={(event) => {
+            pageView.current.height = event.nativeEvent.layout.height;
+            settle();
+          }}
+          onContentSizeChange={(_, height) => {
+            pageView.current.content = height;
+            settle();
+          }}
+        >
+          {compose}
+        </ScrollView>
+      ) : (
+        compose
+      )}
       <ToAudience
         {...to.picker}
         open={picks}
@@ -3863,6 +4002,7 @@ const styles = StyleSheet.create({
     paddingBottom: tokens.spaceXxs,
   },
   fill: { flex: 1 },
+  shrink: { flexShrink: 1 },
   wholePage: { flexGrow: 1 },
   wholeStream: { flexGrow: 1, flexShrink: 0 },
   grow: { flex: 1, minWidth: 0 },
