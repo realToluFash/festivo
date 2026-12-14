@@ -88,7 +88,7 @@ export const LEFT_OUT = {
 export type LeftOutReason = keyof typeof LEFT_OUT;
 
 export const LEFT_OUT_FR = {
-  label: 'Écarté :',
+  label: 'Hors proposition :',
   outOfReach: 'concerne un élément que vous ne voyez pas ici',
 } as const;
 
