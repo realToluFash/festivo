@@ -1,0 +1,15 @@
+# sc-59426: the waiter's Next on ${EVENT_ID} as it stands, its top then scrolled to its foot, tagged ${S}. Read only. Needs ${METRO_URL}, ${EVENT_ID}, ${S}, ${L}, ${ORIENT}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}/floor?tab=service
+- extendedWaitUntil: { visible: { id: 'service.tab.next' }, timeout: 30000 }
+- tapOn: { id: 'service.tab.next' }
+- waitForAnimationToEnd: { timeout: 5000 }
+- extendedWaitUntil: { visible: { id: 'next.list' }, timeout: 10000 }
+- takeScreenshot: next-${L}-${S}-product
+- swipe: { start: '50%, 80%', end: '50%, 15%' }
+- swipe: { start: '50%, 80%', end: '50%, 15%' }
+- waitForAnimationToEnd: { timeout: 2000 }
+- extendedWaitUntil: { visible: { id: 'next.list' }, timeout: 5000 }
+- takeScreenshot: next-${L}-${S}-foot-product
