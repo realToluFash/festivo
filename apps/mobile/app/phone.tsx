@@ -210,7 +210,7 @@ function useSend(
 ) {
   const { t } = useTranslation();
   const [errorOn, setErrorOn] = useState<'country' | 'number'>('number');
-  useSendingWords(sending ? t('verifyPhone.sending') : undefined);
+  const sendingSaid = useSendingWords(sending ? t('verifyPhone.sending') : undefined);
 
   async function send(): Promise<void> {
     if (sending) return;
@@ -233,6 +233,7 @@ function useSend(
 
     try {
       await api.setPhone(country, number);
+      await sendingSaid();
       onTexted();
     } catch (refusal) {
       if (refusal instanceof ApiError && refusal.is('phone_taken')) {

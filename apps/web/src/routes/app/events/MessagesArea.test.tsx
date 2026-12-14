@@ -5,6 +5,7 @@ import i18next from 'i18next';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
+import { meshFor } from '../../../mesh.ts';
 import { __setSessionState, type Session } from '../../../session.ts';
 import { OWNER_PERMISSIONS, membership } from '../../../test-memberships.ts';
 import { routes } from '../../index.tsx';
@@ -3441,6 +3442,9 @@ describe('Write it once (sc-3960)', () => {
     expect(await screen.findByRole('heading', { name: 'As Ada Obi will see it' })).toBeTruthy();
     expect(await screen.findByText('In English, the language you set for them.')).toBeTruthy();
     expect(screen.getByText('Bring a {plus one}', { selector: 'blockquote' })).toBeTruthy();
+    const cover = (): Element | null => document.querySelector('.mg-page-cover');
+    expect(cover()?.className).toBe(`mg-page-cover today-cover is-${meshFor('ev_1')}`);
+    expect(cover()?.querySelectorAll('.desk-piece[aria-hidden="true"]')).toHaveLength(3);
     expect(
       screen.getByText(
         'Anything you type in braces shows exactly as typed. To fill something in for each guest, use Insert.',
@@ -3466,6 +3470,7 @@ describe('Write it once (sc-3960)', () => {
     expect(
       await screen.findByText('In French, the language they chose on their page.'),
     ).toBeTruthy();
+    expect(cover()?.className).toBe(`mg-page-cover today-cover is-${meshFor('ev_1')}`);
     expect(sent.some(({ line }) => line === 'GET /api/events/ev_1/messages/preview/g_kwame')).toBe(
       true,
     );

@@ -272,7 +272,7 @@ function FoundOrganisation() {
   );
   const [errors, setErrors] = useState<Errors>({});
   const [saving, setSaving] = useState(false);
-  useSendingWords(saving ? t('completeProfile.saving') : undefined);
+  const sendingSaid = useSendingWords(saving ? t('completeProfile.saving') : undefined);
   const [failed, setFailed] = useState<object | null>(null);
   const nameInput = useRef<TextInputInstance>(null);
   const countryPicker = useRef<ViewInstance>(null);
@@ -311,6 +311,7 @@ function FoundOrganisation() {
         timezone: getCalendars()[0]?.timeZone ?? 'UTC',
         termsAccepted: terms,
       });
+      await sendingSaid();
       router.replace('/');
     } catch (error) {
       setSaving(false);
@@ -595,6 +596,7 @@ function Details({
 
       const landsIn = joined ?? firstJoined;
       if (landsIn != null) await rememberOrganisation(saved.account.id, landsIn);
+      await sendingSaid();
       // The number is saved on a step of its own, which Skip passes; a request to join waits after it.
       if (saved.account.waitingFor != null || awaiting(saved.account) == null) {
         router.replace('/phone?from=onboarding');
@@ -678,7 +680,7 @@ function Details({
       </>
     );
   } else if (invited || showOffers) foot = undefined;
-  useSendingWords(
+  const sendingSaid = useSendingWords(
     saving && !invited && singleOffer == null && !showOffers
       ? t('completeProfile.saving')
       : undefined,

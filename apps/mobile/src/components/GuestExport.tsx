@@ -131,7 +131,7 @@ function useExport(props: ExportProps, live: boolean) {
   const scope = exportScope(asked, props.inView.length);
   const file = exportFileName(t, props.event, props.now, format);
   const busy = making === 'preparing';
-  useSendingWords(busy ? t('guestExport.preparing') : undefined);
+  const sendingSaid = useSendingWords(busy ? t('guestExport.preparing') : undefined);
   const round = useRef(0);
 
   useEffect(() => {
@@ -172,6 +172,8 @@ function useExport(props: ExportProps, live: boolean) {
       setRefused(shared === 'dropped');
       return;
     }
+    await sendingSaid();
+    if (round.current !== mine) return;
     props.onShare();
     await sheetsGone();
     // The share sheet says nothing back the app can trust, so whatever it does, nothing is shown.

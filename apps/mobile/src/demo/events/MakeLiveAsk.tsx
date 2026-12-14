@@ -76,7 +76,7 @@ export function useMakeLive(
 }
 
 /** sc-3963's lines for these figures: Email goes either way and the texts that wait, with no way past them here. */
-function waitsView(reach: Reach, waiting: number): WaitsCheck {
+function waitsView(reach: Reach, waiting: number, whatsApp: number): WaitsCheck {
   return {
     check: {
       count: reach.guests,
@@ -94,7 +94,10 @@ function waitsView(reach: Reach, waiting: number): WaitsCheck {
     },
     told: '',
     either: true,
-    waiting: [{ key: 'sms', count: waiting }],
+    waiting: [
+      ...(whatsApp > 0 ? [{ key: 'wa' as const, count: whatsApp }] : []),
+      ...(waiting > 0 ? [{ key: 'sms' as const, count: waiting }] : []),
+    ],
     way: null,
   };
 }
@@ -153,10 +156,10 @@ export function MakeLiveAsk({
         {credits.line}
       </Text>
     ),
-    credits != null && credits.waiting > 0 && (
+    credits != null && credits.waiting + (credits.whatsAppWaiting ?? 0) > 0 && (
       <WaitBlock
         key="waits"
-        view={waitsView(reach, credits.waiting)}
+        view={waitsView(reach, credits.waiting, credits.whatsAppWaiting ?? 0)}
         waits={OWNER}
         onWithout={() => {}}
         linesOnly

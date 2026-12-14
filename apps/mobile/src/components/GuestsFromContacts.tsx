@@ -481,7 +481,7 @@ export function ContactsReview({
   const readerOn = useScreenReaderOn();
   const fixSaid = useRef(() => {});
   const count = rows.length;
-  useSendingWords(adding ? t('fromContacts.adding', { count }) : undefined);
+  const sendingSaid = useSendingWords(adding ? t('fromContacts.adding', { count }) : undefined);
   const problems = reviewCounts(rows, listedNames);
   const companions = rows.reduce((sum, row) => sum + row.places, 0);
   const plan = room == null ? null : planRoom(room, peopleIn(rows));
@@ -556,6 +556,7 @@ export function ContactsReview({
     try {
       const added = await api.addGuestsFromContacts(eventId, contactsBody(rows));
       leaves.release();
+      await sendingSaid();
       onAdded(added);
     } catch (error) {
       setAdding(false);

@@ -662,7 +662,9 @@ function AlertRow({
         <strong>{words.title}</strong>
         <span className="hg-meta">{words.line}</span>
         {alert.kind === 'runOut' && <AskCountLine asking={alert.asking} />}
-        {alert.kind === 'leftBehind' && <FlagLine guest={alert.guest} />}
+        {(alert.kind === 'allergy' || alert.kind === 'leftBehind') && (
+          <FlagLine guest={alert.guest} />
+        )}
       </div>
       {alert.kind === 'runOut' ? (
         <ChooseButton className="hg-alert-button" alert={alert} onChoose={onChoose} />

@@ -557,6 +557,14 @@
   white-space: nowrap;
 }
 
+.mg-bit.is-prose {
+  display: block;
+  min-width: 0;
+  overflow-wrap: normal;
+  text-align: end;
+  white-space: normal;
+}
+
 .mg-stub,
 .mg-soirely {
   display: flex;

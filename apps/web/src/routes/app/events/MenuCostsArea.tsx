@@ -395,7 +395,13 @@ function Costs({
   const menuAt = `/app/events/${encodeURIComponent(event.id)}/menu`;
 
   return (
-    <form ref={form} className="mcost-form" noValidate onSubmit={save}>
+    <form
+      ref={form}
+      className="mcost-form"
+      noValidate
+      onSubmit={save}
+      onFocus={(event) => keepClearOfBar(event.target)}
+    >
       <Link id={BACK_ID} className="mcost-back" to={menuAt}>
         <Glyph name="back" size={16} weight={2.4} />
         {t('menuCosts.backToMenu')}
@@ -620,4 +626,8 @@ function CostLine({
       </div>
     </li>
   );
+}
+
+function keepClearOfBar(target: Element) {
+  target.closest('.mcost-field')?.scrollIntoView?.({ block: 'nearest' });
 }

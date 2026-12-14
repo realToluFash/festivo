@@ -202,7 +202,7 @@ function CoverDialog({
   const [descriptionError, setDescriptionError] = useState<string | undefined>();
   const [failure, setFailure] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
-  useSendingWords(pending ? t('eventCover.saving') : undefined);
+  const sendingSaid = useSendingWords(pending ? t('eventCover.saving') : undefined);
   const [frame, setFrame] = useState({ width: 0, height: 0 });
   const [natural, setNatural] = useState(
     photo == null ? { width: 0, height: 0 } : { width: photo.width, height: photo.height },
@@ -275,6 +275,7 @@ function CoverDialog({
         description: trimmed === '' ? null : trimmed,
       });
       kept.current = true;
+      await sendingSaid();
       onClose();
     } catch (error) {
       setPending(false);
