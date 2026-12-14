@@ -21,7 +21,7 @@ export default function Unreachable() {
   const { kind } = useLayout();
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
   const [retrying, setRetrying] = useState(false);
-  useSendingWords(retrying ? t('session.retrying') : undefined);
+  const sendingSaid = useSendingWords(retrying ? t('session.retrying') : undefined);
   const tries = useRef<Retry | null>(null);
 
   useEffect(() => {
@@ -44,7 +44,7 @@ export default function Unreachable() {
       });
     const current = retry(ask, {
       trying: setRetrying,
-      answered: () => router.replace(carryOn(link, to)),
+      answered: () => void sendingSaid().then(() => router.replace(carryOn(link, to))),
     });
     tries.current = current;
     const unsubscribe = connection.subscribe((change) => {
@@ -56,7 +56,7 @@ export default function Unreachable() {
       current.stop();
       if (tries.current === current) tries.current = null;
     };
-  }, [link, to]);
+  }, [link, to, sendingSaid]);
 
   return (
     <WelcomeFrame

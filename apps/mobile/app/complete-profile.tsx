@@ -272,7 +272,7 @@ function FoundOrganisation() {
   );
   const [errors, setErrors] = useState<Errors>({});
   const [saving, setSaving] = useState(false);
-  useSendingWords(saving ? t('completeProfile.saving') : undefined);
+  const sendingSaid = useSendingWords(saving ? t('completeProfile.saving') : undefined);
   const [failed, setFailed] = useState<object | null>(null);
   const nameInput = useRef<TextInputInstance>(null);
   const countryPicker = useRef<ViewInstance>(null);
@@ -311,6 +311,7 @@ function FoundOrganisation() {
         timezone: getCalendars()[0]?.timeZone ?? 'UTC',
         termsAccepted: terms,
       });
+      await sendingSaid();
       router.replace('/');
     } catch (error) {
       setSaving(false);

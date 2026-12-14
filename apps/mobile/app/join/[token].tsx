@@ -358,7 +358,7 @@ function Ask({
   const organisation = preview.organisation.name;
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
-  useSendingWords(busy ? t('requestToJoin.asking') : undefined);
+  const sendingSaid = useSendingWords(busy ? t('requestToJoin.asking') : undefined);
   const [failed, setFailed] = useState<object | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
   const input = useRef<TextInputInstance>(null);
@@ -382,6 +382,7 @@ function Ask({
 
     try {
       await api.askThroughRequestLink(token, message);
+      await sendingSaid();
       onChange({ kind: 'sent', preview });
     } catch (problem) {
       setBusy(false);
