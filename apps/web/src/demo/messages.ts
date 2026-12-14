@@ -173,7 +173,6 @@ export const SLOW_ANSWER_STATES = [
   { key: 'cancelHeld', name: 'Cancel on its way: the countdown holds' },
 ] as const;
 
-/** sc-3966 (pm, 14 Dec): sentReached's message sent with no channel ticked, then resent by email. */
 const PAGE_ONLY_STATES = [
   { key: 'sentPageOnly', name: 'Who it reached, sent on their page only' },
   {
@@ -2706,7 +2705,6 @@ function markedLine(): Line {
   };
 }
 
-/** A message sent with no channel ticked (pm, 14 Dec): nobody reached, each on their page only until something goes to them. */
 function pageOnlyWho(inbox: Inbox, thread: ConvoId, groups: readonly Group[]): Who {
   const of = countOf(outsIn(inbox, thread)[0]?.to ?? COMING, groups) ?? 0;
   const marks = inbox.marked[thread] ?? [];
@@ -3016,11 +3014,9 @@ export interface ResendCheck {
   still: number;
   cant: readonly string[];
   credits: number;
-  /** The part of the credits WhatsApp messages use. */
   whatsAppCredits: number;
   /** Those it texts, which wait while there are no credits; whoever WhatsApp tells is not texted too (sc-3954). */
   texts: number;
-  /** Those it tells by WhatsApp, which wait while there are no credits. */
   whatsApps: number;
 }
 

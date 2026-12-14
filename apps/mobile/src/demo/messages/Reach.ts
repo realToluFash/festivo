@@ -208,7 +208,6 @@ interface Base {
   progress: number;
   /** A group counted beyond the people it draws. */
   counts?: Partial<Record<GroupKey, number>>;
-  /** Those a group holds and does not draw, counted on top of whoever it still draws. */
   beyond?: Partial<Record<GroupKey, number>>;
 }
 
@@ -219,7 +218,6 @@ export function isPageOnly(m: Pick<Messages, 'draft'>, of: ReachedOf): boolean {
   return of === 'draft' && channels != null && !channels.email && !channels.sms && !channels.wa;
 }
 
-/** Nobody reached; whoever a resend told is in progress by that channel, the rest on their page only. */
 function pageOnlyBase(m: Messages): Base {
   const resent = (person: NotReached) => m.resentOn?.[personAt('draft', person.key)] != null;
   const told = PAGE_ONLY_PEOPLE.filter(resent);
@@ -591,7 +589,6 @@ export type ResendTicks = Readonly<Record<ChannelKey, boolean>>;
 
 const CHANNELS = ['email', 'sms', 'wa'] as const;
 
-/** The channels the message went on (Email when it went on none), unless the state set the host's choice. */
 export function resendTicksOf(m: Messages, of: ReachedOf): ResendTicks {
   if (m.resendTicks != null) return m.resendTicks;
   const went: readonly ChannelKey[] =
@@ -704,9 +701,7 @@ export interface ResendSays {
   head: string;
   line: string;
   ticks: ResendTicks;
-  /** The left-out lines, then, while someone can be told, the Not confirmed line. */
   notes: readonly string[];
-  /** At no credits: the texts and WhatsApp messages that will wait. */
   waits: readonly string[];
   credits: string | null;
   go: string | null;
