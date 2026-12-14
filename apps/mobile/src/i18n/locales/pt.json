@@ -5841,6 +5841,8 @@
     "closedEnded": "Este evento terminou há mais de 30 dias, por isso já não pode escrever aos seus convidados.",
     "failRefused": "Não enviado. Tente novamente daqui a pouco.",
     "sendOffline": "Não enviado. Verifique a ligação e tente novamente.",
+    "scheduleOffline": "Mensagem não agendada ({{date}}, {{time}}). Verifique a ligação e tente novamente.",
+    "scheduleRefused": "Mensagem não agendada ({{date}}, {{time}}). Tente novamente daqui a pouco.",
     "failRole": "Nada foi enviado. A sua função não inclui a permissão necessária.",
     "failDeleted": "Nada foi enviado. Este evento não está disponível.",
     "nobodyMatches": "Ninguém cumpre as condições",

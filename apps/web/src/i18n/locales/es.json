@@ -8516,6 +8516,8 @@
     "closedEnded": "Este evento terminó hace más de 30 días, así que ya no puede escribir a sus invitados.",
     "failOffline": "No enviado. Compruebe la conexión e inténtelo de nuevo.",
     "failRefused": "No enviado. Inténtelo de nuevo en un momento.",
+    "scheduleOffline": "No se ha programado el envío ({{date}}, {{time}}). Compruebe la conexión e inténtelo de nuevo.",
+    "scheduleRefused": "No se ha programado el envío ({{date}}, {{time}}). Inténtelo de nuevo en un momento.",
     "failRole": "No se ha enviado nada. Su rol no incluye el permiso necesario.",
     "failDeleted": "No se ha enviado nada. Este evento no está disponible.",
     "backToTo": "Volver al campo Para",
