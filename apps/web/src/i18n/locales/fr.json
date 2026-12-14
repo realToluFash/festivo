@@ -12485,6 +12485,7 @@
       "failed": "Non modifié. Vérifiez votre connexion et réessayez.",
       "action": "Calculer son coût d’après le menu",
       "done": "Le coût {{name}} est maintenant calculé d’après le menu. Son tarif de {{rate}} par personne est supprimé.",
+      "doneNoRate": "{{name}} is costed from the menu now.",
       "back": "Coût {{name}} remis à {{rate}} par personne.",
       "notBackGone": "Coût non remis. Le coût {{name}} n’est plus dans le budget.",
       "notBackCurrency": "Coût non remis. La devise de l’événement a changé depuis.",

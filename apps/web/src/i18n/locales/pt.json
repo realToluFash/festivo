@@ -12485,6 +12485,7 @@
       "failed": "Não foi alterado. Verifique a ligação e tente novamente.",
       "action": "Calcular o custo a partir do menu",
       "done": "O custo {{name}} passa a ser calculado a partir do menu. A tarifa de {{rate}} por pessoa foi removida.",
+      "doneNoRate": "{{name}} is costed from the menu now.",
       "back": "Custo {{name}} reposto a {{rate}} por pessoa.",
       "notBackGone": "Custo não reposto. O custo {{name}} já não está no orçamento.",
       "notBackCurrency": "Custo não reposto. A moeda do evento mudou entretanto.",

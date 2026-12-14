@@ -1294,6 +1294,32 @@ describe('costing a Per head line from the menu instead (sc-164563)', () => {
     );
   }
 
+  it('a line with no rate yet switches without one, and Undo says it is back', async () => {
+    signedIn();
+    const UNPRICED = { ...DINNER, rate: null };
+    let lines: unknown[] = [UNPRICED, ARCH, CENTRE];
+    const sent = serve({
+      'GET /api/events/ev_1/budget': () => json(budget({ lines, menu: MENU })),
+      'GET /api/events/ev_1/budget/margin': () => json(margin()),
+      'PUT /api/events/ev_1/budget/lines/dinner': (body) => {
+        const back = (body as { basis: string }).basis !== 'from_menu';
+        lines = [back ? UNPRICED : { ...UNPRICED, basis: 'from_menu' }, ARCH, CENTRE];
+        return json({ line: lines[0] });
+      },
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: /^Dinner\./u }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cost it from the menu instead' }));
+    await screen.findByText('Dinner is costed from the menu now.', { selector: '.bt-undo-words' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+
+    expect(await screen.findByText('Dinner is back.')).toBeTruthy();
+    expect(
+      sent.filter((one) => one.line === 'PUT /api/events/ev_1/budget/lines/dinner').at(-1)?.body,
+    ).toMatchObject({ basis: 'per_head', rate: '' });
+  });
+
   it('sends the whole line with the menu’s basis and no rate, and Undo sends it back as it was', async () => {
     signedIn();
     const sent = switchable();

@@ -673,10 +673,13 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
 
       return refused ?? t('budgetMenu.switch.failed');
     }
-    const words = t('budgetMenu.switch.done', {
-      name: line.label,
-      rate: rateInSentence(line.rate ?? '0', line.currency, locale),
-    });
+    const words =
+      line.rate == null
+        ? t('budgetMenu.switch.doneNoRate', { name: line.label })
+        : t('budgetMenu.switch.done', {
+            name: line.label,
+            rate: rateInSentence(line.rate, line.currency, locale),
+          });
     setOpened(null);
     setSaid(null);
     setLive(null);
@@ -713,10 +716,12 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
     await readOwn();
     setRemoved(null);
     setHeard(
-      t('budgetMenu.switch.back', {
-        name: back.label,
-        rate: rateInSentence(back.rate ?? '0', back.currency, locale),
-      }),
+      back.rate == null
+        ? t('budget.back', { name: back.label })
+        : t('budgetMenu.switch.back', {
+            name: back.label,
+            rate: rateInSentence(back.rate, back.currency, locale),
+          }),
     );
     setLit(back.id);
     setWashed((n) => n + 1);
