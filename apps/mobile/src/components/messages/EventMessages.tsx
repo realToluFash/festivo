@@ -497,6 +497,7 @@ export function EventMessages({
   const [sent, setSent] = useState<{
     id: string;
     written: Written;
+    sentAt: string;
     sendsAt: string | null;
     countdownShownAt?: string | null;
     follows: string | null;
@@ -1252,7 +1253,7 @@ export function EventMessages({
     ).then(
       (answer) => {
         key.current = null;
-        setSent({ id: answer.id, written, sendsAt: answer.goesAt, follows });
+        setSent({ id: answer.id, written, sentAt: answer.sentAt, sendsAt: answer.goesAt, follows });
         setDraft(follows == null ? null : unpark());
         if (follows == null) setReminder((was) => reminderWent(was, answer.id));
         setOpen((was) => (was?.kind === 'new' ? { kind: 'message', id: answer.id } : was));
@@ -2338,7 +2339,12 @@ export function EventMessages({
     />
   ) : sent != null && sent.id === openId && open?.kind === 'message' ? (
     <>
-      <HostMessage id={sent.id} subject={sent.written.subject} message={sent.written.message}>
+      <HostMessage
+        id={sent.id}
+        subject={sent.written.subject}
+        message={sent.written.message}
+        line={sent.sendsAt == null ? undefined : laterParts(sent.sentAt, event.timeZone).time}
+      >
         {sent.sendsAt == null ? (
           <SendingLine words={t('eventMessages.sending')} />
         ) : (
@@ -2674,6 +2680,11 @@ export function EventMessages({
                 id={pendingFollow.id}
                 subject={pendingFollow.written.subject}
                 message={pendingFollow.written.message}
+                line={
+                  pendingFollow.sendsAt == null
+                    ? undefined
+                    : laterParts(pendingFollow.sentAt, event.timeZone).time
+                }
               >
                 {pendingFollow.sendsAt == null ? (
                   <SendingLine words={t('eventMessages.sending')} />
