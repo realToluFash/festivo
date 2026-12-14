@@ -306,8 +306,9 @@ export interface SeatAssist {
   phase: 'card' | 'ended';
   asked: Chip;
   rows: readonly SeatRow[];
-  notPlaced: Proposal['notPlaced'];
-  leftOut: Proposal['leftOut'];
+  /** Each with its guest, kept because seating them by hand takes them out of the tray. */
+  notPlaced: readonly (Proposal['notPlaced'][number] & { guest?: Party | undefined })[];
+  leftOut: readonly (Proposal['leftOut'][number] & { guest?: Party | undefined })[];
   /** Without a seat over sc-3984's bound: the first `sent` of `total` went as rows. */
   over: { sent: number; total: number } | null;
   /** Everyone sent with the ask, fixed when the card arrives: the m of "A plan for n of m". */
@@ -385,8 +386,8 @@ export function proposedOn(ui: Ui, asked: Chip, over: SeatAssist['over'] = null)
       phase: 'card',
       asked,
       rows,
-      notPlaced: proposal.notPlaced,
-      leftOut: proposal.leftOut,
+      notPlaced: proposal.notPlaced.map((one) => ({ ...one, guest: parties.get(one.party) })),
+      leftOut: proposal.leftOut.map((one) => ({ ...one, guest: parties.get(one.party) })),
       over,
       sent: over?.sent ?? comingWithout(ui.tray),
       planned: rows.reduce((sum, row) => sum + row.people, 0),

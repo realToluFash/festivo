@@ -200,6 +200,13 @@ describe('accepting', () => {
     expect(namesOf(row?.seated ?? [])).toBe('Amaka + 2');
   });
 
+  it('carries the Not placed and Left out guests on the card, since seating them empties the tray', () => {
+    const assist = proposed().assist;
+
+    expect(assist?.notPlaced.map((one) => one.guest?.name)).toEqual(['Marta Silva']);
+    expect(assist?.leftOut.map((one) => one.guest?.id)).toEqual(['kwame']);
+  });
+
   it('refuses a changed table whole, seating nobody at it', () => {
     const before = changedEight(proposed());
     const ui = acceptSeats(before, ['t8']);
