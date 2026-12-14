@@ -10509,6 +10509,7 @@
         "grantVerb": "Accorder",
         "creditBack": "Restituer des crédits…",
         "creditBackName": "Restituer des crédits : {{line}}…",
+        "creditedBackInFull": "Crédits restitués en totalité",
         "creditBackTitle": "Restituer des crédits",
         "creditBackVerb": "Restituer",
         "amount": "Quantité, en crédits",

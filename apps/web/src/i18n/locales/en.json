@@ -9869,6 +9869,7 @@
         "grantVerb": "Grant",
         "creditBack": "Credit back…",
         "creditBackName": "Credit back: {{line}}…",
+        "creditedBackInFull": "Credited back in full",
         "creditBackTitle": "Credit back",
         "creditBackVerb": "Credit back",
         "amount": "Amount, in credits",
