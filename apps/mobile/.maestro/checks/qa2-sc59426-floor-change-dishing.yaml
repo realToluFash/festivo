@@ -1,0 +1,24 @@
+# sc-59426: the waiter opens Change on ${GUEST}'s answered seat at ${TABLE}; a tray is started at the table once floor-${L}-beforeDishing is taken (from outside the flow), then the waiter taps Without: the Dishing refusal, and Change gone. Needs ${METRO_URL}, ${EVENT_ID}, ${TABLE}, ${GUEST}, ${ITEM}, ${L}, ${ORIENT}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}/floor?tab=service
+- extendedWaitUntil: { visible: { id: 'service.tab.floor' }, timeout: 30000 }
+- tapOn: { id: 'service.tab.floor' }
+- extendedWaitUntil: { visible: { id: floor.list }, timeout: 40000 }
+- scrollUntilVisible: { element: { id: 'floor.row.${TABLE}' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'floor.row.${TABLE}' }
+- extendedWaitUntil: { visible: { id: floor.table }, timeout: 15000 }
+- scrollUntilVisible:
+    { element: { id: 'floor.ask.change.${GUEST}.${ITEM}' }, timeout: 20000, centerElement: true }
+- tapOn: { id: 'floor.ask.change.${GUEST}.${ITEM}' }
+- scrollUntilVisible:
+    { element: { id: 'ask.choose.${GUEST}.without' }, timeout: 20000, centerElement: true }
+- waitForAnimationToEnd: { timeout: 2000 }
+- extendedWaitUntil: { visible: { id: 'ask.choose.${GUEST}.without' }, timeout: 5000 }
+- takeScreenshot: floor-${L}-beforeDishing
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 8000, optional: true }
+- tapOn: { id: 'ask.choose.${GUEST}.without' }
+- extendedWaitUntil: { visible: { text: '.*plate is Dishing now.*' }, timeout: 15000 }
+- takeScreenshot: floor-${L}-askDishing-product
+- assertNotVisible: { id: 'floor.ask.change.${GUEST}.${ITEM}' }
