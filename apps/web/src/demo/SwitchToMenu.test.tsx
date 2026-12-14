@@ -105,6 +105,21 @@ describe('a Per head line costed from the menu instead (sc-164563)', () => {
     await open('switch_read_only');
     expect(within(main()).getByRole('group', { name: 'Catering' })).toBeTruthy();
     expect(within(main()).queryByRole('button', { name: SWM.action })).toBeNull();
+    expect(main().textContent).toContain(SWM.guard);
+    expect(main().textContent).not.toContain('plan no longer includes them');
+  });
+
+  it('keeps the guard on the vendor page its links open', SLOW, async () => {
+    await open('switch_read_only');
+    const links = [...main().querySelectorAll<HTMLAnchorElement>('a[href*="area=budget"]')];
+    const vendor = links.find((link) => link.href.includes('vendor='));
+    expect(vendor).toBeDefined();
+    for (const link of links.filter((one) => one.href.includes('vendor=')))
+      expect(link.href).toContain('state=switch_read_only');
+    fireEvent.click(vendor as HTMLAnchorElement);
+
+    await waitFor(() => expect(main().textContent).toContain(SWM.guard), SLOW);
+    expect(main().textContent).not.toContain('plan no longer includes them');
   });
 
   it(

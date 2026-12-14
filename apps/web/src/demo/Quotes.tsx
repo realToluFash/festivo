@@ -91,6 +91,7 @@ import {
 import { BudgetHomeContent } from './BudgetHome.tsx';
 import { linesOf } from './budgetHome.ts';
 import { QW } from './quotesWords.ts';
+import { SWM } from './switchToMenu.ts';
 import './quotes.css';
 
 export type BudgetPage = 'home' | 'due' | 'vendor';
@@ -178,7 +179,7 @@ function QuotesBody({
   const title = useRef<HTMLHeadingElement>(null);
   const opened = useRef(false);
   const readOnly = start.readOnly;
-  const at = budgetAt(event.id, viewer, readOnly, !hasCosts);
+  const at = budgetAt(event.id, viewer, readOnly, !hasCosts, start.guard);
   const open = page === 'vendor' ? budget.quotes.find((one) => one.vendor.id === vendorId) : null;
   const marks = marking == null ? null : budget.payments.find((one) => one.id === marking.id);
   const cancels =
@@ -269,6 +270,7 @@ function QuotesBody({
               budget={budget}
               viewer={viewer}
               readOnly={readOnly}
+              guard={start.guard}
               earlier={earlier}
               amending={amending}
               removing={removing}
@@ -362,6 +364,7 @@ function QuotesBody({
               payments={budget.payments}
               onMark={readOnly ? undefined : markPaid}
               readOnly={readOnly}
+              guard={start.guard}
               noCosts={!hasCosts}
               quotesBeside={quotesFailed || !readOnly || budget.quotes.length > 0}
               onCosts={setHasCosts}
@@ -807,6 +810,7 @@ export function VendorPage({
   budget,
   viewer,
   readOnly,
+  guard,
   earlier,
   amending,
   removing,
@@ -834,6 +838,7 @@ export function VendorPage({
   budget: Budget;
   viewer: BudgetViewer;
   readOnly: boolean;
+  guard: boolean;
   earlier: boolean;
   amending: Amending | null;
   removing: string | null;
@@ -876,7 +881,8 @@ export function VendorPage({
         </h1>
         <p className="desk-line">{QW.vendorLine(vendor.category, vendor.contact)}</p>
       </div>
-      {readOnly && <ReadOnlyLine />}
+      {readOnly && !guard && <ReadOnlyLine />}
+      {guard && <p className="desk-note">{SWM.guard}</p>}
       <BudgetCard event={event} label={vendor.name}>
         <GlassTags tags={[{ word: vendor.category }, { word: vendor.contact }]} />
         <OnCard>{QW.quoted}</OnCard>
