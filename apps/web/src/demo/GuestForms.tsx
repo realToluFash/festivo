@@ -736,7 +736,7 @@ export function EditForm({
           onChange={(needs) => change({ needs })}
         />
         <CompanionFields
-          host={values.name.trim() === '' ? guest.name : values.name.trim()}
+          host={values.name.trim()}
           values={values}
           said={said}
           onChange={change}
