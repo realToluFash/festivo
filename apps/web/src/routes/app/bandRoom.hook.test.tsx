@@ -146,4 +146,31 @@ describe('useBandSteps over the switcher’s pill (sc-169519)', () => {
     resize();
     expect(shown()).toBe('0');
   });
+
+  it('gives a step back once its face loads, after the fonts were already ready', async () => {
+    mockWidths();
+    let arrive = (): void => {};
+    const face = new Promise<void>((resolve) => {
+      arrive = resolve;
+    });
+    const fonts = document.fonts as unknown as { load?: (font: string) => Promise<void> };
+    fonts.load = vi.fn(() => face);
+
+    word = 90;
+    bare = 45;
+    render(<Bar name="Ire Events" />);
+    await act(async () => {
+      await document.fonts.ready;
+    });
+    expect(shown()).toBe('1');
+
+    word = 60;
+    bare = 75;
+    await act(async () => {
+      arrive();
+      await face;
+    });
+    expect(shown()).toBe('0');
+    delete fonts.load;
+  });
 });

@@ -96,13 +96,15 @@ function measureRoom(
   };
 }
 
+const BAR_FONT = '600 15px "Instrument Sans"';
+
 export function useBandSteps(
   sidebar: RefObject<HTMLElement | null>,
   band: RefObject<HTMLElement | null>,
   remeasure: string,
 ): BandSteps {
   const [steps, setSteps] = useState<BandSteps>(0);
-  const [fontsIn, setFontsIn] = useState(false);
+  const [fontsIn, setFontsIn] = useState(0);
   const taken = useRef<{ steps: BandSteps; freed: number[]; key: string }>({
     steps: 0,
     freed: [],
@@ -112,9 +114,12 @@ export function useBandSteps(
 
   useLayoutEffect(() => {
     let live = true;
-    void document.fonts?.ready.then(() => {
-      if (live) setFontsIn(true);
-    });
+    const arrived = (): void => {
+      if (live) setFontsIn((n) => n + 1);
+    };
+    // `ready` is already settled on a cold load before the bar asks for its 600 face, so the face is waited for as well.
+    void document.fonts?.ready.then(arrived);
+    void document.fonts?.load?.(BAR_FONT).then(arrived);
 
     return () => {
       live = false;
