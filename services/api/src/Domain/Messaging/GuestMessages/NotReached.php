@@ -152,10 +152,10 @@ final readonly class NotReached
         return match ($delivery['state']) {
             GuestMessageSerialiser::QUEUED => NotificationHold::Credits->value === $delivery['held'] ? self::HELD : self::IN_PROGRESS,
             GuestMessageSerialiser::SENT => null !== $at && $now->getTimestamp() - new DateTimeImmutable($at)->getTimestamp() >= self::NOT_CONFIRMED_AFTER ? self::NOT_CONFIRMED : self::IN_PROGRESS,
-            GuestMessageSerialiser::BOUNCED => NotificationChannel::Sms->value === $delivery['channel'] ? self::FAILED : self::BOUNCED,
+            GuestMessageSerialiser::BOUNCED => NotificationChannel::Email->value === $delivery['channel'] ? self::BOUNCED : self::FAILED,
             GuestMessageSerialiser::NOT_SENT => match ($delivery['reason']) {
                 DeliveryNotSentReason::NoAddress->value => self::CANT,
-                DeliveryNotSentReason::Unsubscribed->value, DeliveryNotSentReason::OptedOut->value, DeliveryNotSentReason::NoWhatsAppConsent->value => self::OPTED_OUT,
+                DeliveryNotSentReason::Unsubscribed->value, DeliveryNotSentReason::OptedOut->value, DeliveryNotSentReason::NoWhatsAppConsent->value, DeliveryNotSentReason::UsNumber->value => self::OPTED_OUT,
                 DeliveryNotSentReason::Bouncing->value, DeliveryNotSentReason::Complained->value => self::SKIPPED,
                 DeliveryNotSentReason::TooLate->value, DeliveryNotSentReason::StoppedAfter24Hours->value => self::TOO_LATE,
                 default => self::FAILED,

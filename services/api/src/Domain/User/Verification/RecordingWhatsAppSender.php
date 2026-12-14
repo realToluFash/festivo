@@ -4,14 +4,16 @@ declare(strict_types=1);
 
 namespace App\Domain\User\Verification;
 
+use App\Domain\Messaging\Interfaces\WhatsAppApprovalsInterface;
 use App\Domain\Messaging\WhatsApp\Model\WhatsAppTemplateMessage;
 use App\Domain\User\Interfaces\WhatsAppSenderInterface;
+use App\Enum\WhatsAppCategory;
 use Psl\Iter;
 use RuntimeException;
 use SensitiveParameter;
 
-/** The suite's stand-in for WhatsApp: what would have been sent, and numbers it refuses outright. */
-final class RecordingWhatsAppSender implements WhatsAppSenderInterface
+/** The suite's stand-in for WhatsApp: what would have been sent, numbers it refuses outright, and the category each template was approved in. */
+final class RecordingWhatsAppSender implements WhatsAppSenderInterface, WhatsAppApprovalsInterface
 {
     /** @var list<array{to: string, code: string, locale: string, id: string}> */
     public array $sent = [];
@@ -21,6 +23,14 @@ final class RecordingWhatsAppSender implements WhatsAppSenderInterface
 
     /** @var list<array{to: string, message: WhatsAppTemplateMessage, id: string}> */
     public array $templates = [];
+
+    /** @var array<string, array<string, WhatsAppCategory>> by template, then locale; a template not named here is approved as utility in every locale */
+    public array $approved = [];
+
+    public function approvedCategories(string $template): array
+    {
+        return $this->approved[$template] ?? ['en' => WhatsAppCategory::Utility, 'es' => WhatsAppCategory::Utility, 'fr' => WhatsAppCategory::Utility, 'pt' => WhatsAppCategory::Utility];
+    }
 
     public function sendCode(string $to, #[SensitiveParameter] string $code, string $locale): string
     {
