@@ -95,6 +95,59 @@ describe('Who’s coming? for a household (sc-5223)', { timeout: 20000 }, () => 
     expect(within(asked).getAllByRole('radio').length).toBe(4);
   });
 
+  describe('the Chief case’s heading (sc-171838)', () => {
+    const NAMED = 'Maria Fernanda Albuquerque Santos';
+    const greet = () => document.querySelector('.gp-greet')!;
+    const mark = () => greet().querySelector('.gp-mark')!;
+
+    async function sendAgain(toggleOwn: boolean) {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      await guest('householdReturning');
+      fireEvent.click(button('Change my answer'));
+      if (toggleOwn) fireEvent.click(button(`${NAMED} is coming`));
+      fireEvent.click(button('Continue'));
+      while (screen.queryByRole('button', { name: 'Send my answer' }) == null) {
+        fireEvent.click(button('Next'));
+      }
+      fireEvent.click(button('Send my answer'));
+      await act(() => vi.advanceTimersByTimeAsync(3000));
+    }
+
+    it.each(['householdReturning', 'householdChiefSeated'])(
+      'misses the named guest, with Not coming’s mark, in %s',
+      async (state) => {
+        await guest(state);
+
+        expect(screen.getByRole('heading', { name: `We’ll miss you, ${NAMED}.` })).toBeDefined();
+        expect(screen.queryByRole('heading', { name: /See you there/ })).toBeNull();
+        expect(mark().classList.contains('is-not-coming')).toBe(true);
+        expect(screen.getByText(/^You answered Coming on/)).toBeDefined();
+        expect(screen.getByText(`Not coming: ${NAMED}`)).toBeDefined();
+        expect(button('Change my answer')).toBeDefined();
+      },
+    );
+
+    it('keeps it after sending again with the named guest still Not coming', async () => {
+      await sendAgain(false);
+
+      expect(screen.getByRole('heading', { name: `We’ll miss you, ${NAMED}.` })).toBeDefined();
+    });
+
+    it('brings back See you there once the named guest is Coming', async () => {
+      await sendAgain(true);
+
+      expect(screen.getByRole('heading', { name: `See you there, ${NAMED}.` })).toBeDefined();
+      expect(mark().classList.contains('is-coming')).toBe(true);
+    });
+
+    it('leaves the hosts’ recorded reply as Your answer is Coming', async () => {
+      await guest('householdByHost');
+
+      expect(screen.getByRole('heading', { name: 'Your answer is Coming.' })).toBeDefined();
+      expect(mark().classList.contains('is-coming')).toBe(true);
+    });
+  });
+
   it('reopens the saved toggles from Change my answer', async () => {
     await guest('householdReturning');
 

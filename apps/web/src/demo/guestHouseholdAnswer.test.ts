@@ -8,6 +8,7 @@ import {
   GUEST_HOUSEHOLD_STATES,
   HOUSEHOLD,
   asksWho,
+  greetsAs,
   householdCount,
   householdNames,
   householdReply,
@@ -47,6 +48,19 @@ describe('a household’s reply (sc-5223)', () => {
     expect(asksWho(HOUSEHOLD)).toBe(true);
     expect(asksWho({ ...HOUSEHOLD, household: false })).toBe(false);
     expect(asksWho({ ...HOUSEHOLD, places: 0, people: [] })).toBe(false);
+  });
+});
+
+describe('the greeting on the returning page (sc-171838)', () => {
+  it('greets the Chief case as Not coming, by the named guest’s own row', () => {
+    expect(greetsAs(CHIEF_CASE, 'coming')).toBe('notComing');
+  });
+
+  it('leaves every other case as its answer', () => {
+    expect(greetsAs(HOUSEHOLD, 'coming')).toBe('coming');
+    expect(greetsAs(nobody, 'notComing')).toBe('notComing');
+    expect(greetsAs(CHIEF_CASE, 'notSure')).toBe('notSure');
+    expect(greetsAs({ ...CHIEF_CASE, household: false }, 'coming')).toBe('coming');
   });
 });
 

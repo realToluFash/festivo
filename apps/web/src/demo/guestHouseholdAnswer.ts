@@ -22,6 +22,11 @@ export function householdReply(party: Party): 'coming' | 'notComing' {
   return party.own || comingWith(party).length > 0 ? 'coming' : 'notComing';
 }
 
+/** sc-171838: in the Chief case the named guest's own reply is greeted by their own row, Not coming; the hosts' recorded reply is not. */
+export function greetsAs(party: Party, answer: Answer): Answer {
+  return asksWho(party) && answer === 'coming' && !party.own ? 'notComing' : answer;
+}
+
 export function householdCount(party: Party): { coming: number; people: number } {
   return {
     coming: (party.own ? 1 : 0) + comingWith(party).length,
@@ -206,11 +211,11 @@ export const GUEST_HOUSEHOLD_STATES = {
     starts: { ...askStarts('maybe_recorded'), party: HOUSEHOLD, companionsComing: 0 },
   },
   householdReturning: {
-    name: 'Returning, Coming without the named guest: Change my answer reopens the toggles',
+    name: 'Returning, Coming without the named guest: We’ll miss you, and Change my answer reopens the toggles',
     starts: recorded('coming', CHIEF_CASE),
   },
   householdChiefSeated: {
-    name: 'Tables shared, Coming without the named guest: where the household sits, under the answer',
+    name: 'Tables shared, Coming without the named guest: We’ll miss you, and where the household sits under the answer',
     starts: { ...recorded('coming', CHIEF_CASE), seating: CHIEF_SEATED },
   },
   householdChiefSeatedOnTheDay: {
