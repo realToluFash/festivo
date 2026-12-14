@@ -420,6 +420,28 @@ describe('The invitation in New message (sc-3971)', () => {
     expect(within(check).getByRole('button', { name: 'Send to 1 person' })).toBeTruthy();
   });
 
+  it('reads Choose guests · {n} with the chosen as chips when the bar opens it, one guest or many, and checks exactly them (sc-166734)', async () => {
+    const sent = inviting({}, { invite: 'chosen', ids: ['g_ada'] });
+
+    expect(await screen.findByRole('button', { name: 'Choose guests · 1' })).toBeTruthy();
+    expect(
+      within(screen.getByRole('list', { name: 'Chosen guests' })).getByText('Ada Obi'),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    await waitFor(() =>
+      expect(checks(sent).at(-1)?.body).toMatchObject({
+        audience: 'chosen',
+        guestIds: ['g_ada'],
+        kind: 'invitation',
+      }),
+    );
+    cleanup();
+
+    inviting({}, { invite: 'chosen', ids: ['g_ada', 'g_kwame'] });
+    expect(await screen.findByRole('button', { name: 'Choose guests · 2' })).toBeTruthy();
+  });
+
   it('counts only who it goes to in the check, leaving out a guest no channel reaches', async () => {
     inviting({
       'POST /api/events/ev_1/messages/check': () =>
