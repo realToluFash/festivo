@@ -11,7 +11,7 @@ import { tokens } from '../theme/tokens.ts';
 import { Field, focusChecked, focusRefused } from './Field.tsx';
 import { BoxField } from './MomentPick.tsx';
 import { Notice } from './Notice.tsx';
-import { ReadOut } from './ReadOut.tsx';
+import { onceSendingSaid, ReadOut } from './ReadOut.tsx';
 import { type ScreenReaderTarget } from './screenReaderFocus.ts';
 import { useShellLayout } from './settingsShell.ts';
 import { Ask, ASK_WIDTH, FocusedScreen } from './Summary.tsx';
@@ -89,11 +89,12 @@ export function useDeleteEvent({
   };
   const verb = refusedVerb(event, phase, now, true);
 
-  const plain = async () => {
+  const plain = async (sendingSaid: () => Promise<void>) => {
     if (pending) return;
     setPending(true);
     setFailed(null);
     const answered = await deleteEvent(api, event, false, '');
+    if (answered.kind !== 'failed') await sendingSaid();
     setPending(false);
     if (answered.kind === 'deleted') deleted(event.name);
     else if (answered.kind === 'refused') raced();
@@ -119,7 +120,7 @@ export function useDeleteEvent({
         }}
         failed={failed}
         onKeep={close}
-        onConfirm={() => void plain()}
+        onConfirm={(sendingSaid) => void plain(sendingSaid)}
         testID="events.deleteSheet"
       />
       {verb != null && (
@@ -194,7 +195,7 @@ function NamedDelete({
   const mismatch = refused || (left && typed !== '' && !matches);
   const gap = useShellLayout() === 'phone' ? tokens.spaceXl : tokens.spaceLg;
 
-  async function submit(): Promise<void> {
+  async function submit(sendingSaid: () => Promise<void>): Promise<void> {
     if (pending) return;
 
     const sends = matches;
@@ -205,6 +206,7 @@ function NamedDelete({
     }
 
     const answered = await deleteEvent(api, { id: event.id, name }, true, typed);
+    if (sends && (answered.kind === 'deleted' || answered.kind === 'refused')) await sendingSaid();
     onPending(false);
 
     if (answered.kind === 'deleted') {
@@ -235,7 +237,7 @@ function NamedDelete({
         label: t('eventDelete.delete'),
         busyLabel: t('eventDelete.deleting'),
         on: matches && !pending,
-        onPress: () => void submit(),
+        onPress: (sendingSaid) => void submit(sendingSaid),
         removes: true,
         busy: pending,
         testID: 'events.deleteGo',
@@ -283,7 +285,7 @@ function NamedDelete({
           autoComplete="off"
           autoCorrect={false}
           returnKeyType="done"
-          onSubmitEditing={() => void submit()}
+          onSubmitEditing={() => void submit(() => onceSendingSaid(t('eventDelete.deleting')))}
           onChangeText={(value) => {
             setTyped(value);
             setRefused(false);

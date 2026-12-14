@@ -963,11 +963,11 @@ export function AppFrame({
                     startOrganisation(switcherFrom ?? pill);
                   }}
                   onExpand={(id) => setExpanded((open) => (open === id ? null : id))}
-                  onAnswer={(invite, yes) => {
+                  onAnswer={(invite, yes, sendingSaid) => {
                     const invitation = waiting.invitations.find((known) => known.id === invite.id);
                     if (invitation == null) return;
                     setAnsweredHere((answered) => new Set(answered).add(invite.id));
-                    void waiting.answer(invitation, yes ? 'accept' : 'decline');
+                    void waiting.answer(invitation, yes ? 'accept' : 'decline', sendingSaid);
                   }}
                   onAsk={() => {
                     setOfferRefused(false);

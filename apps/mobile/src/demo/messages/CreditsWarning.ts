@@ -12,6 +12,7 @@ import {
   seed,
   waiting,
 } from './AutomaticModel.ts';
+import { notSentWords } from './CheckWaits.ts';
 import { W, WW, say } from './MessagesWords.ts';
 
 export const CW = {
@@ -23,6 +24,8 @@ export const CW = {
   inApp: W.creditsNotInApp,
   askOwner: WW.askOwner,
   askFailed: WW.askFailed,
+  /** With the minute a 429 named, when it can be sent again; otherwise in a moment (sc-171229). */
+  notSent: (liftsAt: number | null) => notSentWords(liftsAt),
   asked: say.ownersAsked,
 } as const;
 
@@ -33,11 +36,13 @@ export const CREDITS_STATES = [
   'creditsWarningAsked',
   'creditsWarningAskedOne',
   'creditsWarningAskFailed',
+  'creditsWarningAskLimited',
   'creditsWarningTwo',
   'creditsWarningTwoAsk',
   'creditsWarningTwoAsking',
   'creditsWarningTwoAsked',
   'creditsWarningTwoAskFailed',
+  'creditsWarningTwoAskLimited',
   'creditsWarningMoved',
   'creditsWarningCleared',
   'creditsWarningBell',
@@ -71,6 +76,10 @@ export const CREDITS_BOARDS: Record<CreditsState, readonly [string, string]> = {
     'The owner has been sent the link',
   ],
   creditsWarningAskFailed: ['not enough credits, not sent', 'Not sent. Try again in a moment.'],
+  creditsWarningAskLimited: [
+    'not enough credits, past the hourly limit',
+    'Not sent. Try again at the minute.',
+  ],
   creditsWarningTwo: ['two sends short', 'Two banners in send order, the app’s line on each'],
   creditsWarningTwoAsk: ['two sends short, Ask an owner', 'Ask an owner on each banner'],
   creditsWarningTwoAsking: [
@@ -84,6 +93,10 @@ export const CREDITS_BOARDS: Record<CreditsState, readonly [string, string]> = {
   creditsWarningTwoAskFailed: [
     'two sends short, not sent',
     'Not sent under the second banner only',
+  ],
+  creditsWarningTwoAskLimited: [
+    'two sends short, past the hourly limit',
+    'Not sent. Try again at the minute, under the second banner only',
   ],
   creditsWarningMoved: ['not enough credits, the send moved', 'The banner shows its new date'],
   creditsWarningCleared: [
@@ -121,6 +134,8 @@ export interface CreditsStart extends AskState {
   live: boolean;
   /** The bell opens on a muted event: the warnings arrived after it was muted, so each item is marked Muted. */
   bellMuted?: boolean;
+  /** The server stand-in refuses Ask an owner with a 429 and Retry-After until the hour frees up (sc-171229). */
+  limited?: boolean;
 }
 
 export const REMINDERS_DAY = '2026-12-10';
@@ -193,6 +208,8 @@ export function creditsStart(state: CreditsState): CreditsStart {
       return { ...ONE, canBill: false, ask: 'sent', pressed: 'reminders', owners: 1 };
     case 'creditsWarningAskFailed':
       return { ...ONE, canBill: false, ask: 'failed', pressed: 'reminders' };
+    case 'creditsWarningAskLimited':
+      return { ...ONE, canBill: false, ask: 'failed', pressed: 'reminders', limited: true };
     case 'creditsWarningTwo':
       return TWO;
     case 'creditsWarningTwoAsk':
@@ -203,6 +220,8 @@ export function creditsStart(state: CreditsState): CreditsStart {
       return { ...TWO, canBill: false, ask: 'sent', pressed: 'before' };
     case 'creditsWarningTwoAskFailed':
       return { ...TWO, canBill: false, ask: 'failed', pressed: 'before' };
+    case 'creditsWarningTwoAskLimited':
+      return { ...TWO, canBill: false, ask: 'failed', pressed: 'before', limited: true };
     case 'creditsWarningMoved':
       return { ...ONE, warnings: [remindersWarning('2026-12-11')] };
     case 'creditsWarningCleared':

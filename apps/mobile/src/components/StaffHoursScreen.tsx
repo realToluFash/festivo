@@ -94,7 +94,7 @@ export function StaffHoursScreen({ eventId, onBack }: { eventId: string; onBack:
   useShownTitle(seen.kind === 'shown' ? t('staffHours.heading', { event: seen.event }) : null);
   const editing = open == null || hours == null ? undefined : rowOf(hours, open.key);
 
-  function save(): void {
+  function save(sendingSaid: () => Promise<void>): void {
     if (open == null || editing == null || seen.kind !== 'shown') return;
     if (timesProblem(open.draft, editing.stillOn) != null) {
       setOpen({ ...open, pressed: true, refused: {} });
@@ -102,7 +102,8 @@ export function StaffHoursScreen({ eventId, onBack }: { eventId: string; onBack:
     }
     setSaving(true);
     api.correctStaffHours(eventId, editing.shiftId, editing.staffId, typedOf(open.draft)).then(
-      (next) => {
+      async (next) => {
+        await sendingSaid();
         const words = t('staffHours.saved', { name: editing.name });
         setSeen({ ...seen, hours: next });
         setSaving(false);
@@ -425,12 +426,12 @@ function CorrectForm({
   phone: boolean;
   locale: string;
   onDraft: (draft: TimesDraft) => void;
-  onSave: () => void;
+  onSave: (sendingSaid: () => Promise<void>) => void;
   onCancel: () => void;
 }) {
   const { t } = useTranslation();
   const [first] = useState(open.draft);
-  useSendingWords(saving ? t('staffHours.saving') : undefined);
+  const sendingSaid = useSendingWords(saving ? t('staffHours.saving') : undefined);
   const [picking, setPicking] = useState<Picking | null>(null);
   const outField = useRef<TextInputInstance>(null);
   const { draft } = open;
@@ -480,7 +481,7 @@ function CorrectForm({
       label={t('staffHours.save')}
       busyLabel={t('staffHours.saving')}
       busy={saving}
-      onPress={onSave}
+      onPress={() => onSave(sendingSaid)}
       paired={!phone}
       testID="hours.f.save"
     />
@@ -524,7 +525,7 @@ function CorrectForm({
         saving={saving}
         onTime={(outTime) => onDraft({ ...draft, outTime })}
         returnKeyType="done"
-        onSubmit={onSave}
+        onSubmit={() => onSave(sendingSaid)}
         fieldRef={outField}
         testID="hours.f.out"
       />

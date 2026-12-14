@@ -280,7 +280,7 @@ export function NewEventScreen({
 
   useReadOut(said);
   useReadOut(moved);
-  useSendingWords(status === 'sending' ? t('eventForm.creating') : undefined);
+  const sendingSaid = useSendingWords(status === 'sending' ? t('eventForm.creating') : undefined);
 
   useEffect(() => () => lookup.stop(), [lookup]);
 
@@ -521,6 +521,8 @@ export function NewEventScreen({
         (error) => coverRefusalOf(error, t),
       );
 
+      // The created line's time on screen starts once "Creating…" is said.
+      await sendingSaid();
       setStatus('created');
       setOpening(created.id);
     } catch (error) {
@@ -535,6 +537,7 @@ export function NewEventScreen({
       const enquiryRefused = filled == null ? null : createRefusalOf(error);
 
       if (enquiryRefused === 'notOpen') {
+        await sendingSaid();
         setStatus('editing');
         onNotOpen?.();
         return;

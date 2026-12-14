@@ -781,7 +781,10 @@ export function AlertRow({
   const button = alertButton(alert, onTeam != null);
   const teamPlace = alertTeamPlace(alert, '');
   const words = alertWords(t, alert, nameOf);
-  const flags = alert.kind === 'leftBehind' ? flagWords(t, alert.guest.flags, 'meal') : [];
+  const flags =
+    alert.kind === 'allergy' || alert.kind === 'leftBehind'
+      ? flagWords(t, alert.guest.flags, 'meal')
+      : [];
   const asking = alert.kind === 'runOut' ? askCountLine(t, alert.asking) : '';
 
   return (

@@ -28,14 +28,14 @@ class PayerPart
     private Payer $payer;
 
     #[ORM\Column(type: Types::BIGINT)]
-    private string $value;
+    private int $value;
 
     public function __construct(BudgetLine $line, Payer $payer, int $value)
     {
         $this->id = Uuid::v7();
         $this->line = $line;
         $this->payer = $payer;
-        $this->value = (string) $value;
+        $this->value = $value;
     }
 
     public function getId(): Uuid
@@ -55,6 +55,6 @@ class PayerPart
 
     public function getValue(): int
     {
-        return (int) $this->value;
+        return $this->value;
     }
 }

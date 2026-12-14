@@ -69,7 +69,7 @@ describe('at 0, the screen reader’s focus on Cancel goes to the message, in th
   });
 
   it('puts the message waiting on the list in the place the list’s will take, so its bubble stays', () => {
-    expect(page).toMatch(/open\?\.kind === 'message' \? \(\s*<>\s*<HostMessage id=\{sent\.id\}/);
+    expect(page).toMatch(/open\?\.kind === 'message' \? \(\s*<>\s*<HostMessage\s+id=\{sent\.id\}/);
     expect(page).toMatch(/open\.kind === 'message' \? \(\s*<>\s*<HostMessage\s+id=\{shown\.id\}/);
   });
 

@@ -77,7 +77,7 @@ export function WaysPastFor({
   /** Kept by a card whose ticks unmount this, so the owners asked stay asked. */
   onAsked?: () => void;
 }) {
-  const { ask, onAsk, sentRef } = useOwnerAsk(waits.ask, onAsked);
+  const { ask, onAsk, sentRef, notSent } = useOwnerAsk(waits.ask, onAsked);
   const asks = !linesOnly && !waits.canBill && ask !== 'sent';
   const sent = say.ownersAsked(waits.owners);
 
@@ -117,7 +117,7 @@ export function WaysPastFor({
       )}
       {!waits.canBill && ask === 'failed' && (
         <ReadOut
-          words={WW.askFailed}
+          words={notSent}
           interrupts
           accessibilityRole="alert"
           style={styles.row}
@@ -127,7 +127,7 @@ export function WaysPastFor({
             <Glyph name="alert" size={15} ink={tokens.colorBroken} weight={2.3} />
           </View>
           <Text size={13.5} weight="semibold" style={[styles.grow, styles.line, styles.broken]}>
-            {WW.askFailed}
+            {notSent}
           </Text>
         </ReadOut>
       )}

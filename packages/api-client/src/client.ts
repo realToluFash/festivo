@@ -6008,8 +6008,8 @@ export class ApiClient {
     eventId: string,
     input: GuestMessageInput,
     key?: string,
-  ): Promise<GuestMessageSent> {
-    return this.post<GuestMessageSent>(
+  ): Promise<GuestMessageSent & { sentAt: string }> {
+    return this.post<GuestMessageSent & { sentAt: string }>(
       this.messagesPath(eventId),
       input.goes === 'countdown' ? { ...input, pressedAt: this.pressedAt() } : input,
       key == null ? undefined : { headers: { 'Idempotency-Key': key } },

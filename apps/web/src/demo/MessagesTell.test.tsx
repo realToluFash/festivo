@@ -199,6 +199,6 @@ describe('Tell guests, every kind and after Send (sc-4330)', () => {
     const dialog = await sheet('tellLink', 'Tell Kwame Mensah?');
 
     expect(within(dialog).queryByText('Invited guests, except those not coming.')).toBeNull();
-    expect(within(dialog).getByText(/Texts and WhatsApp messages use 5 credits\./u)).toBeDefined();
+    expect(within(dialog).getByText(/^WhatsApp messages use 5 credits\./u)).toBeDefined();
   });
 });

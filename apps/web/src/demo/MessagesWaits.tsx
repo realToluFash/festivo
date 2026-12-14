@@ -4,7 +4,16 @@ import { Glyph } from '../components/Glyph.tsx';
 import { offButton } from '../offButton.ts';
 import { MW } from './messages.ts';
 import { useInbox } from './messagesContext.ts';
-import { type Billing, type Waits, WW, askedWords, billingOf, ownersOf } from './messagesWaits.ts';
+import { SAMPLE_RETRY_AFTER, askLiftsAt, limitEndsAt, stillLimited } from './askLimited.ts';
+import {
+  type Billing,
+  type Waits,
+  WW,
+  askNotSentWords,
+  askedWords,
+  billingOf,
+  ownersOf,
+} from './messagesWaits.ts';
 import './messagesWaits.css';
 
 const ASKING_MS = 600;
@@ -89,7 +98,7 @@ export function WaysPast({
   );
 }
 
-/** Ask an owner, for a member without billing.manage (sc-3963): the owners sent the link, or Not sent and try again. */
+/** Ask an owner, for a member without billing.manage (sc-3963): the owners sent the link, or Not sent and try again; past the hourly limit, the minute it can go again (sc-171229). */
 export function AskOwner({
   start,
   owners,
@@ -100,7 +109,12 @@ export function AskOwner({
   onSent?: (() => void) | undefined;
 }) {
   const { focus } = useInbox();
-  const [billing, setBilling] = useState<Billing>(start);
+  const [opened] = useState(Date.now);
+  const limit = start === 'limited' ? limitEndsAt(opened) : null;
+  const [billing, setBilling] = useState<Billing>(start === 'limited' ? 'failed' : start);
+  const [liftsAt, setLiftsAt] = useState(() =>
+    start === 'limited' ? askLiftsAt(SAMPLE_RETRY_AFTER, opened) : null,
+  );
   const timer = useRef<number | undefined>(undefined);
 
   useEffect(() => () => window.clearTimeout(timer.current), []);
@@ -108,7 +122,15 @@ export function AskOwner({
   function ask(): void {
     if (billing === 'asking') return;
     setBilling('asking');
+    setLiftsAt(null);
     timer.current = window.setTimeout(() => {
+      const now = Date.now();
+      const retryAfter = limit == null ? null : stillLimited(limit, now);
+      if (retryAfter != null) {
+        setLiftsAt(askLiftsAt(retryAfter, now));
+        setBilling('failed');
+        return;
+      }
       setBilling('sent');
       onSent?.();
       focus('asked');
@@ -137,7 +159,7 @@ export function AskOwner({
       {billing === 'failed' && (
         <p className="desk-error" role="alert">
           <Glyph name="alert" size={15} weight={2.3} />
-          {WW.askFailed}
+          {askNotSentWords(liftsAt)}
         </p>
       )}
     </div>

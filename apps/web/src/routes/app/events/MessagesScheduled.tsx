@@ -736,7 +736,6 @@ export function EditBox({
             <Glyph name="eye" size={17} weight={2.2} />
             {t('eventMessages.previewOn')}
           </button>
-          <span className="today-grow" />
           <button
             type="button"
             className="button button-primary mg-save"

@@ -6,7 +6,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('react-native', () => ({
   AppState: { addEventListener: () => ({ remove: () => undefined }) },
+  Platform: { OS: 'ios' },
 }));
+vi.mock('../screenReaderFocus.ts', () => ({ screenReaderHolds: () => Promise.resolve(false) }));
+vi.mock('../screenReaderNow.ts', () => ({ screenReaderNow: () => null }));
 
 const { CountedRow } = await import('./CountedRow.tsx');
 

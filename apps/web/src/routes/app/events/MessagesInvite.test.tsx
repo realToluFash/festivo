@@ -1,7 +1,10 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import i18next from 'i18next';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
+import { meshFor } from '../../../mesh.ts';
+import { cssRule, stylesheet } from '../../../test-styles.ts';
 import { __setSessionState, type Session } from '../../../session.ts';
 import { OWNER_PERMISSIONS, membership } from '../../../test-memberships.ts';
 import { routes } from '../../index.tsx';
@@ -213,6 +216,23 @@ describe('The invitation in New message (sc-3971)', () => {
         name: /^Invitation, To Guests who… Not yet invited · not sent yet, /,
       }),
     ).toBeTruthy();
+  });
+
+  it('shows the note on the guest’s page under the event’s own cover and three pieces (sc-171680)', async () => {
+    inviting();
+
+    fireEvent.change(await screen.findByRole('textbox', { name: /^Note for your guests/u }), {
+      target: { value: 'Dress code: sunset.' },
+    });
+    const preview = screen.getByRole('button', { name: 'Preview' });
+    await waitFor(() => expect(preview.getAttribute('aria-disabled')).toBe('false'));
+    fireEvent.click(preview);
+
+    const page = await screen.findByRole('region', { name: 'On Ada Obi’s page' });
+    const cover = page.querySelector('.mg-page-cover');
+    expect(cover?.className).toBe(`mg-page-cover today-cover is-${meshFor('ev_1')}`);
+    expect(cover?.querySelectorAll('.desk-piece[aria-hidden="true"]')).toHaveLength(3);
+    expect(within(page).getByText('Dress code: sunset.')).toBeTruthy();
   });
 
   it('checks with no Later…, then sends the invitation with its note into the ten seconds', async () => {
@@ -688,6 +708,40 @@ describe('The Invitation conversation (sc-3971)', () => {
     expect(log.querySelector('.mg-bubble')).toBeNull();
     expect(within(log).queryByText(/^Worked out at/u)).toBeNull();
     expect(screen.getByText('To all guests · 2 · Email and SMS')).toBeTruthy();
+  });
+
+  it('wraps the line under Soirely’s card between words, at the right edge, in the account’s language (sc-171684)', async () => {
+    const sheet = stylesheet(import.meta.dirname, 'messages.css');
+
+    expect(cssRule('.mg-bit', sheet)).toContain('white-space: nowrap;');
+    expect(cssRule('.mg-bit.is-prose', sheet)).toMatch(
+      /display: block;\s+min-width: 0;\s+overflow-wrap: normal;\s+text-align: end;\s+white-space: normal;/u,
+    );
+
+    openInvitation({});
+    const log = await screen.findByRole('log', { name: 'Invitation' });
+    const line = await within(log).findByText(
+      'Soirely’s own words, in each guest’s language, with their own link',
+    );
+
+    expect(line.className).toBe('mg-bit is-prose');
+    expect(line.getAttribute('lang')).toBe('en');
+  });
+
+  it('names Portuguese on the line under Soirely’s card when the account reads in Portuguese (sc-171684)', async () => {
+    await act(() => i18next.changeLanguage('pt'));
+
+    try {
+      openInvitation({});
+      const line = await screen.findByText(
+        'Palavras da Soirely, no idioma de cada convidado e com a ligação própria',
+      );
+
+      expect(line.className).toBe('mg-bit is-prose');
+      expect(line.getAttribute('lang')).toBe('pt');
+    } finally {
+      await act(() => i18next.changeLanguage('en'));
+    }
   });
 
   it('says who is now Invited from the guests reached so far, while a text waits for their morning', async () => {

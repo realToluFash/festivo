@@ -386,6 +386,7 @@ final readonly class GuestMessagesController
             'queued' => (object) $sent->queued,
             'notSent' => (object) $sent->notSent,
             'goesAt' => $sent->goesAt?->format(\DATE_ATOM),
+            'sentAt' => $sent->sentAt?->format(\DATE_ATOM),
             'held' => $sent->held,
             ...$this->counting($event, GuestMessage::COUNTDOWN === ($body['goes'] ?? GuestMessage::NOW) ? $this->guestMessageRepository->findOneOn($event, $sent->id->toRfc4122()) : null),
         ], Response::HTTP_ACCEPTED);

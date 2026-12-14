@@ -200,6 +200,7 @@ final class ScheduledMessagesTest extends ApiTestCase
 
         self::assertSame('2026-11-21T13:20:20+00:00', $sent['goesAt']);
         self::assertEquals($this->shown($this->id($sent)), $sent['message'] ?? null, 'its answer is the message as a read gives it, so the page shows its countdown from the answer');
+        self::assertSame($this->shown($this->id($sent))['sentAt'], $sent['sentAt']);
 
         $this->at('2026-11-21T13:20:19+00:00');
         self::assertSame(0, $this->deliveryCount());

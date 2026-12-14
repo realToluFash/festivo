@@ -27,7 +27,8 @@ export interface PayerSends {
   offer: (payer: Payer) => SendOffer;
   busy: (payer: Payer) => boolean;
   failed: (payer: Payer) => boolean;
-  send: (payer: Payer) => void;
+  /** `sendingSaid` is awaited before the phone's share sheet takes the screen (sc-166076). */
+  send: (payer: Payer, sendingSaid?: () => Promise<void>) => void;
 }
 
 /** Makes or shares a payer's link, then hands it to the system's share sheet with its message; a payer removed meanwhile reads the payers again. */
@@ -55,13 +56,14 @@ export function usePayerSends({
     Readonly<Record<string, { read: PayerSending; now: PayerSending }>>
   >({});
 
-  const send = (payer: Payer) => {
+  const send = (payer: Payer, sendingSaid: () => Promise<void> = async () => {}) => {
     const read = payer.sending;
     if (!sendGoesOut(read, live, sending != null) || read == null) return;
     setSending(payer.id);
     setFailed(null);
     api.sendToPayer(eventId, payer.id).then(
-      (answer) => {
+      async (answer) => {
+        await sendingSaid();
         setSending(null);
         setSent((was) => ({ ...was, [payer.id]: { read, now: sendingOf(answer.link) } }));
         void Share.share({
@@ -170,7 +172,7 @@ function SendButton({
 }) {
   const { t } = useTranslation();
   const busy = sends.busy(payer);
-  useSendingWords(
+  const sendingSaid = useSendingWords(
     busy && sends.offer(payer) === 'first' ? t('eventBudget.payers.sending') : undefined,
   );
   const testID = `budget.send.${payer.id}`;
@@ -181,7 +183,7 @@ function SendButton({
         label={t('eventBudget.payers.sendTo', { name: payer.name })}
         busyLabel={t('eventBudget.payers.sending')}
         busy={busy}
-        onPress={() => sends.send(payer)}
+        onPress={() => sends.send(payer, sendingSaid)}
         testID={testID}
       />
     );

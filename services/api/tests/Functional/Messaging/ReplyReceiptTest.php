@@ -28,6 +28,7 @@ use App\Enum\SeededRole;
 use App\Repository\GuestRepository;
 use DateTimeImmutable;
 use DateTimeZone;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\Iter;
 use Psl\Str;
@@ -308,8 +309,96 @@ final class ReplyReceiptTest extends MessagingTestCase
         self::runUntilIdle();
 
         self::assertCount(1, $this->receipts(), 'it still goes to the named guest, whose link it is');
-        $body = $this->receipts()[0]->body;
-        self::assertStringContainsString("Kwame Mensah · Not coming\nEsi Mensah · Coming", $body);
+        $receipt = $this->receipts()[0];
+        self::assertSame('Adaeze and Tobi’s wedding: your household is coming', $receipt->subject);
+        self::assertStringContainsString("Dear Kwame Mensah,\n", $receipt->body);
+        self::assertStringContainsString("Your household is coming. You are not.\n\nWho’s coming\nKwame Mensah · Not coming\nEsi Mensah · Coming", $receipt->body);
+        self::assertStringNotContainsString('You are coming.', $receipt->body);
+        self::assertStringContainsString('Your household is coming. You are not.', $receipt->html ?? '');
+        self::assertStringContainsString('Who’s coming', $receipt->html ?? '');
+        self::assertStringNotContainsString('Coming with you', $receipt->html ?? '');
+    }
+
+    #[Test]
+    public function aRecordedReplyForAHouseholdComingWithoutItsNamedGuestSaysTheSame(): void
+    {
+        $kwame = $this->household();
+        $host = $this->member('ada', SeededRole::Admin);
+        self::service(GuestAnswers::class)->answer($kwame, GuestReply::Coming, new PageReply([], null, [], false), new RecordedReply($host, GuestReplyHow::InPerson, false));
+        self::at('2026-11-02 10:05');
+        self::runUntilIdle();
+
+        $receipt = $this->receipts()[0];
+        self::assertSame('Adaeze and Tobi’s wedding: your household is coming', $receipt->subject);
+        self::assertStringContainsString("Your household is coming. You are not.\n", $receipt->body);
+        self::assertStringContainsString('recorded your answer.', $receipt->body);
+        self::assertStringContainsString("Who’s coming\nKwame Mensah · Not coming", $receipt->body);
+    }
+
+    #[Test]
+    public function aHouseholdWhoseNamedGuestIsComingKeepsTodaysWords(): void
+    {
+        $kwame = $this->household();
+        self::service(GuestAnswers::class)->answer($kwame, GuestReply::Coming, new PageReply([], null, [], true));
+        self::at('2026-11-02 10:05');
+        self::runUntilIdle();
+
+        $receipt = $this->receipts()[0];
+        self::assertSame('Adaeze and Tobi’s wedding: you’re coming', $receipt->subject);
+        self::assertStringContainsString("You are coming.\n\nComing with you\nEsi Mensah · Coming", $receipt->body);
+    }
+
+    /** @return iterable<string, array{GuestReply, string, string}> */
+    public static function householdNotComing(): iterable
+    {
+        yield 'not coming' => [GuestReply::NotComing, 'Adaeze and Tobi’s wedding: you’re not coming', 'You are not coming.'];
+        yield 'not sure yet' => [GuestReply::Maybe, 'Adaeze and Tobi’s wedding: you’re not sure yet', 'You are not sure yet.'];
+    }
+
+    #[Test]
+    #[DataProvider('householdNotComing')]
+    public function aHouseholdThatWasComingWithoutItsNamedGuestThenSaysOtherwiseKeepsTodaysWords(GuestReply $reply, string $subject, string $answer): void
+    {
+        $kwame = $this->household();
+        self::service(GuestAnswers::class)->answer($kwame, GuestReply::Coming, new PageReply([], null, [], false));
+        self::at('2026-11-02 10:05');
+        self::runUntilIdle();
+        self::at('2026-11-02 11:00');
+        $this->reply($kwame, $reply);
+        self::at('2026-11-02 11:05');
+        self::runUntilIdle();
+
+        self::assertCount(2, $this->receipts());
+        $receipt = $this->receipts()[1];
+        self::assertSame($subject, $receipt->subject);
+        self::assertStringContainsString($answer . "\n", $receipt->body);
+        self::assertStringNotContainsString('household is coming', $receipt->subject . $receipt->body . ($receipt->html ?? ''));
+        self::assertStringNotContainsString('Who’s coming', $receipt->body . ($receipt->html ?? ''));
+    }
+
+    /** @return iterable<string, array{string, string, string, string}> */
+    public static function chiefCaseWords(): iterable
+    {
+        yield 'es' => ['es', 'Adaeze and Tobi’s wedding: su hogar asistirá', 'Su hogar asistirá. Usted no.', 'Quién asistirá'];
+        yield 'fr' => ['fr', "Adaeze and Tobi’s wedding\u{a0}: votre foyer vient", 'Votre foyer vient. Vous ne venez pas.', 'Qui vient'];
+        yield 'pt' => ['pt', 'Adaeze and Tobi’s wedding: o seu agregado vai comparecer', 'O seu agregado vai comparecer. Você não.', 'Quem vai comparecer'];
+    }
+
+    #[Test]
+    #[DataProvider('chiefCaseWords')]
+    public function aHouseholdComingWithoutItsNamedGuestIsToldSoInTheirLanguage(string $locale, string $subject, string $answer, string $heading): void
+    {
+        $kwame = $this->household();
+        $kwame->setLanguage($locale);
+        self::em()->flush();
+        self::service(GuestAnswers::class)->answer($kwame, GuestReply::Coming, new PageReply([], null, [], false));
+        self::at('2026-11-02 10:05');
+        self::runUntilIdle();
+
+        $receipt = $this->receipts()[0];
+        self::assertSame($subject, $receipt->subject);
+        self::assertStringContainsString($answer . "\n\n" . $heading . "\n", $receipt->body);
+        self::assertStringContainsString($heading, $receipt->html ?? '');
     }
 
     #[Test]
@@ -397,6 +486,16 @@ final class ReplyReceiptTest extends MessagingTestCase
         self::em()->flush();
 
         return $guest;
+    }
+
+    private function household(): Guest
+    {
+        $kwame = $this->guest('Kwame Mensah');
+        self::em()->persist(Guest::companionOf($kwame, 'Esi Mensah', 'esi mensah', 1, null));
+        $kwame->inviteAsHousehold(true);
+        self::em()->flush();
+
+        return $kwame;
     }
 
     private function reply(Guest $guest, GuestReply $answer): void

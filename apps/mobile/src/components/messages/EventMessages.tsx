@@ -49,6 +49,7 @@ import { randomUUID } from 'expo-crypto';
 import {
   Fragment,
   type ReactNode,
+  type Ref,
   type RefObject,
   createRef,
   useCallback,
@@ -339,11 +340,14 @@ interface ItemShown {
   id: string;
   title: string;
   line: string;
+  /** What TalkBack hears in place of the line, when the two differ. */
+  heardLine?: string | undefined;
   when: string | undefined;
   tag: RowTag | undefined;
   selected: boolean;
   onPress: () => void;
   automatic?: boolean;
+  ref?: Ref<ViewInstance> | undefined;
 }
 
 /** The check greyed while Soirely answers its Send to {count} people. */
@@ -499,6 +503,7 @@ export function EventMessages({
   const [sent, setSent] = useState<{
     id: string;
     written: Written;
+    sentAt: string;
     sendsAt: string | null;
     countdownShownAt?: string | null;
     follows: string | null;
@@ -1264,7 +1269,7 @@ export function EventMessages({
     ).then(
       (answer) => {
         key.current = null;
-        setSent({ id: answer.id, written, sendsAt: answer.goesAt, follows });
+        setSent({ id: answer.id, written, sentAt: answer.sentAt, sendsAt: answer.goesAt, follows });
         setDraft(follows == null ? null : unpark());
         if (follows == null) setReminder((was) => reminderWent(was, answer.id));
         setOpen((was) => (was?.kind === 'new' ? { kind: 'message', id: answer.id } : was));
@@ -1889,13 +1894,16 @@ export function EventMessages({
     id,
     title,
     line,
+    heardLine = line,
     when,
     tag,
     selected,
     onPress,
     automatic = false,
+    ref,
   }: ItemShown) => (
     <Row
+      ref={ref}
       title={title}
       titleLines={automatic ? 2 : 1}
       line={line}
@@ -1906,7 +1914,7 @@ export function EventMessages({
       gutter={10}
       onPress={onPress}
       accessibilityRole="link"
-      accessibilityLabel={[title, line, when, tag?.word].filter(Boolean).join(', ')}
+      accessibilityLabel={[title, heardLine, when, tag?.word].filter(Boolean).join(', ')}
       accessibilityState={{ selected }}
       testID={`messages.row.${id}`}
     />
@@ -1976,7 +1984,7 @@ export function EventMessages({
     const goes = row.goesAt == null ? '' : formatEventMoment(row.goesAt, zone, locale);
     const ended = row.endedAt == null ? '' : formatEventClock(row.endedAt, zone, locale);
     const selected = !phone && lit === first.id;
-    const shownAt = (counting: CountdownNow | null) =>
+    const shownAt = (counting: CountdownNow | null, heard: number | null) =>
       row.state === 'scheduled'
         ? {
             line: `${audience} · ${goes}`,
@@ -2021,6 +2029,10 @@ export function EventMessages({
                         ? `${audience} · ${t('eventMessages.sending')}`
                         : t('eventMessages.sendingIn', { count: counting.count })
                   }`,
+                  heardLine:
+                    heard == null
+                      ? undefined
+                      : `${busy}${t('eventMessages.sendingIn', { count: heard })}`,
                   when: rowWhen(row.sentAt, now, locale, event.timeZone),
                   tag:
                     missed > 0
@@ -2036,12 +2048,13 @@ export function EventMessages({
       inset: 52,
       selected,
       row: (
-        <CountedRow message={row}>
-          {(counting) =>
+        <CountedRow message={row} beside={selected && open?.kind === 'message'}>
+          {(counting, heard, ref) =>
             itemRow({
               id: first.id,
               title: messageTitle(t, first),
-              ...shownAt(counting),
+              ...shownAt(counting, heard),
+              ref,
               selected,
               onPress: () => setOpen({ kind: 'message', id: first.id }),
             })
@@ -2356,7 +2369,12 @@ export function EventMessages({
     />
   ) : sent != null && sent.id === openId && open?.kind === 'message' ? (
     <>
-      <HostMessage id={sent.id} subject={sent.written.subject} message={sent.written.message}>
+      <HostMessage
+        id={sent.id}
+        subject={sent.written.subject}
+        message={sent.written.message}
+        line={sent.sendsAt == null ? undefined : laterParts(sent.sentAt, event.timeZone).time}
+      >
         {sent.sendsAt == null ? (
           <SendingLine words={t('eventMessages.sending')} />
         ) : (
@@ -2692,6 +2710,11 @@ export function EventMessages({
                 id={pendingFollow.id}
                 subject={pendingFollow.written.subject}
                 message={pendingFollow.written.message}
+                line={
+                  pendingFollow.sendsAt == null
+                    ? undefined
+                    : laterParts(pendingFollow.sentAt, event.timeZone).time
+                }
               >
                 {pendingFollow.sendsAt == null ? (
                   <SendingLine words={t('eventMessages.sending')} />
