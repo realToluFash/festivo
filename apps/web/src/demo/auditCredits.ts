@@ -149,7 +149,6 @@ export function creditWhat(record: CreditRecord, lang: CreditLang = 'en'): strin
   return WORDS[lang].what[record.action](creditsWords(record.credits, lang));
 }
 
-/** The four actions that move the balance; the other six leave it as it was. */
 const MOVES: ReadonlySet<CreditAction> = new Set([
   'granted',
   'grant_approved',
