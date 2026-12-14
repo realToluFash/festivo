@@ -212,6 +212,7 @@ export function CreditsCard({
     if (behind == null) return;
     setReturned((now) => ({ ...now, ...behind.returned }));
     setMade((now) => [...behind.made, ...now]);
+    setBalance((now) => now + behind.made.reduce((sum, one) => sum + one.credits, 0));
     setBehind(null);
   };
 

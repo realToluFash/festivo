@@ -183,18 +183,20 @@ export function checkCredits(form: CreditForm, left: number | null): CreditError
   const amount = form.amount.trim();
   if (amount === '') errors.amount = 'Enter the amount.';
   else if ((wholeIn(amount) ?? 0) < 1) errors.amount = 'Enter a whole number from 1.';
-  else if (left != null && (wholeIn(amount) ?? 0) > left)
-    errors.amount = `Enter ${whole(left)} or less: that is what is left on this line.`;
+  else if (left != null && (wholeIn(amount) ?? 0) > left) errors.amount = amountLeft(left);
   if (form.reason.trim() === '') errors.reason = 'Enter the reason.';
 
   return errors;
 }
 
+export function amountLeft(left: number): string {
+  return `Enter ${whole(left)} or less: that is what is left on this line.`;
+}
+
 /** The server's refusal of a credit back, under the amount, when the line has less left than the page read: the 422's credits field, in the client check's words. */
 export function sendRefusal(credits: number, leftNow: number): string | null {
   if (leftNow === 0) return onlyLeft(0);
-  if (credits > leftNow)
-    return `Enter ${whole(leftNow)} or less: that is what is left on this line.`;
+  if (credits > leftNow) return amountLeft(leftNow);
 
   return null;
 }

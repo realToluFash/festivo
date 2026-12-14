@@ -424,12 +424,15 @@ describe('a line with nothing left reads Credited back in full (sc-169426)', () 
 
     const dialog = await screen.findByRole('dialog', { name: 'Credit back' });
     expect(within(dialog).getByText('No credits are left on this line.')).toBeDefined();
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Credit back' }));
+    const verb = within(dialog).getByRole('button', { name: 'Credit back' });
+    verb.focus();
+    fireEvent.click(verb);
     expect(within(dialog).getByRole('button', { name: 'Crediting back…' })).toBeDefined();
     await within(dialog).findByRole('button', { name: 'Credit back' }, ANSWERED);
     const amount = within(dialog).getByRole('textbox', { name: 'Amount, in credits' });
     expect(within(dialog).getByText('No credits are left on this line.')).toBeDefined();
     expect(amount.getAttribute('aria-invalid')).toBe('true');
+    expect(document.activeElement).toBe(amount);
     expect(credits().getByText('96 credits')).toBeDefined();
     expect(credits().getByRole('button', { name: WHATSAPP })).toBeDefined();
 
@@ -437,7 +440,8 @@ describe('a line with nothing left reads Credited back in full (sc-169426)', () 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), ANSWERED);
     expect(credits().queryByRole('button', { name: WHATSAPP })).toBeNull();
     expect(row('WhatsApp · 312 messages').getByText('Credited back in full')).toBeDefined();
-    expect(credits().getByText('96 credits')).toBeDefined();
+    expect(credits().getByText('220 credits')).toBeDefined();
+    expect(credits().queryByText('96 credits')).toBeNull();
   });
 
   it('keeps Credit back while the only credit back waits, and turns the line at once when Approve takes it to 0', async () => {
