@@ -531,6 +531,7 @@ export function EventMessages({
   const subjectRef = useRef<TextInputInstance>(null);
   const bodyRef = useRef<TextInputInstance>(null);
   const focusBody = useRef(false);
+  const subjectPending = useRef(false);
 
   useEffect(() => {
     if (remind == null) return;
@@ -950,6 +951,10 @@ export function EventMessages({
 
   useEffect(() => {
     if (arrived === '') return undefined;
+    if (subjectPending.current) {
+      subjectPending.current = false;
+      return undefined;
+    }
     const later = setTimeout(() => {
       if (focusBody.current) bodyRef.current?.focus();
       else moveScreenReaderFocus(headRef.current ?? chipRef.current);
@@ -1624,6 +1629,15 @@ export function EventMessages({
   /** Beside the tablet's panel New message takes focus; under the sheet the card's own line does (sc-3994). */
   const beside = useEventAssistant()?.form === 'panel';
 
+  /** Beside the panel a used draft ends on Subject, so the arrival effect stands down (sc-3994, lead's #4911863530). */
+  const toSubject = () => {
+    subjectPending.current = true;
+    setTimeout(() => {
+      subjectPending.current = false;
+      moveScreenReaderFocus(subjectRef.current);
+    }, SETTLED_MS);
+  };
+
   /** The assistant's draft in New message (sc-3994): its To, Subject and Message, the rest as New message had it. */
   const fill = (filled: Composed, keep: Draft | null) => {
     if (!writes) return;
@@ -1640,7 +1654,7 @@ export function EventMessages({
       },
     });
     setOpen({ kind: 'new' });
-    if (beside) setTimeout(() => moveScreenReaderFocus(subjectRef.current), SETTLED_MS);
+    if (beside) toSubject();
   };
   const fillFrom = useEffectEvent(fill);
 
@@ -1670,7 +1684,7 @@ export function EventMessages({
         before.current = null;
         setDraft(back);
         setOpen({ kind: 'new' });
-        if (beside) setTimeout(() => moveScreenReaderFocus(subjectRef.current), SETTLED_MS);
+        if (beside) toSubject();
       },
     }),
     [event.id, heldNow, beside],
