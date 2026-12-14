@@ -200,6 +200,7 @@ import {
   LetThemKnowBy,
   SendCredits,
   InsteadOfSms,
+  SendPills,
   morningTime,
   SmsReach,
   SmsWait,
@@ -2224,8 +2225,15 @@ function InviteCompose({
   const [whoWrong, setWhoWrong] = useState<string | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
   const [step, setStep] = useState<InviteStep | null>(null);
-  const [channels, setChannels] = useState<GuestMessageChannel[]>(
-    (first.channels ?? INVITE_CHANNELS).filter((one) => INVITE_CHANNELS.includes(one)),
+  const [channels, setChannels] = useState<GuestMessageChannel[]>([
+    ...(first.channels ?? INVITE_CHANNELS),
+  ]);
+  const reach = useTextsReach(
+    desk.event.id,
+    who,
+    false,
+    step == null && channels.includes('whatsapp') ? channels : [],
+    'invitation',
   );
   const [cancelled, setCancelled] = useState(first.cancelled === true);
   const [previewing, setPreviewing] = useState(false);
@@ -2563,9 +2571,10 @@ function InviteCompose({
           channels={channels}
           onChange={tick}
           disabled={off || step?.kind === 'sending'}
-          offered={INVITE_CHANNELS}
           labelled
         />
+        {reach != null && <WhatsAppReach check={reach} />}
+        {reach != null && channels.includes('sms') && <InsteadOfSms check={reach} />}
       </header>
       <div className="mg-compose-body">
         <InviteInset eventId={desk.event.id} guest={firstGuest} />
@@ -2643,12 +2652,13 @@ function useTextsReach(
   who: Who,
   follows: boolean,
   channels: readonly GuestMessageChannel[],
+  kind?: 'invitation',
 ): GuestMessageCheck | null {
   const nobody =
     (who.kind === 'chosen' && who.ids.length === 0) ||
     (who.kind === 'conditions' && who.conditions.length === 0);
   const asks = (channels.includes('sms') || channels.includes('whatsapp')) && !follows && !nobody;
-  const key = asks ? JSON.stringify([audienceOf(who), channels]) : null;
+  const key = asks ? JSON.stringify([audienceOf(who), channels, kind]) : null;
   const [got, setGot] = useState<{ key: string; check: GuestMessageCheck } | null>(null);
 
   useEffect(() => {
@@ -2656,15 +2666,22 @@ function useTextsReach(
 
     let current = true;
     const timer = window.setTimeout(() => {
-      const [audience, ticked] = JSON.parse(key) as [
+      const [audience, ticked, invitation] = JSON.parse(key) as [
         ReturnType<typeof audienceOf>,
         GuestMessageChannel[],
+        'invitation' | null,
       ];
 
-      api.guestMessageCheck(eventId, { ...audience, channels: ticked }).then(
-        (check) => current && setGot({ key, check }),
-        () => current && setGot(null),
-      );
+      api
+        .guestMessageCheck(eventId, {
+          ...audience,
+          channels: ticked,
+          ...(invitation == null ? {} : { kind: invitation }),
+        })
+        .then(
+          (check) => current && setGot({ key, check }),
+          () => current && setGot(null),
+        );
     }, COUNT_WAIT_MS);
 
     return () => {
@@ -2866,33 +2883,7 @@ function CheckCard({
             onChange={onChannels}
             disabled={step.kind === 'sending'}
           />
-          {(email && check.toldByEmail > 0) ||
-          (sms && check.toldByTexts > 0) ||
-          (whatsApp && check.toldByWhatsApp > 0) ? (
-            <ul className="mg-pills">
-              {email && check.toldByEmail > 0 && (
-                <li>
-                  <Glyph name="mail" size={15} weight={2} />
-                  {t('eventMessages.email')} ·{' '}
-                  {numberFormat(currentLocale()).format(check.toldByEmail)}
-                </li>
-              )}
-              {sms && check.toldByTexts > 0 && (
-                <li>
-                  <Glyph name="sms" size={15} weight={2} />
-                  {t('eventMessages.sms')} ·{' '}
-                  {numberFormat(currentLocale()).format(check.toldByTexts)}
-                </li>
-              )}
-              {whatsApp && check.toldByWhatsApp > 0 && (
-                <li>
-                  <Glyph name="whatsApp" size={15} weight={2} />
-                  {t('eventMessages.whatsApp')} ·{' '}
-                  {numberFormat(currentLocale()).format(check.toldByWhatsApp)}
-                </li>
-              )}
-            </ul>
-          ) : null}
+          <SendPills check={check} channels={channels} />
           {sms && <SmsReach check={check} />}
           {whatsApp && <WhatsAppReach check={check} />}
           {sms && whatsApp && <InsteadOfSms check={check} />}

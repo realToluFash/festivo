@@ -1,4 +1,5 @@
 import type { GuestMessageChannel, GuestMessageCheck } from '@soirely/api-client';
+import { creditsUseKey } from '@soirely/domain';
 
 export type CreditLine =
   | { kind: 'emailFree' }
@@ -13,7 +14,10 @@ export type CreditLine =
 
 /** What the check says of credits, as the web's: what goes now uses them, what the balance does not cover waits with WhatsApp's line first, and nothing promises the balance after while anything waits (sc-3946, sc-3963). */
 export function creditLines(
-  check: Pick<GuestMessageCheck, 'credits' | 'textsHeld' | 'whatsAppHeld'>,
+  check: Pick<
+    GuestMessageCheck,
+    'credits' | 'textsHeld' | 'whatsAppHeld' | 'toldByTexts' | 'toldByWhatsApp'
+  >,
   channels: readonly GuestMessageChannel[],
 ): CreditLine[] {
   if (check.credits == null) return [];
@@ -30,7 +34,7 @@ export function creditLines(
   if (check.credits.used > 0)
     lines.push({
       kind: 'uses',
-      key: !whatsApp ? 'textsUse' : !sms ? 'whatsAppUse' : 'textsAndWhatsAppUse',
+      key: creditsUseKey(check, channels),
       count: check.credits.used,
       after: waiting ? null : check.credits.after,
     });
