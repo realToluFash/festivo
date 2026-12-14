@@ -268,6 +268,82 @@ final class SupportCreditsTest extends ApiTestCase
     }
 
     #[Test]
+    public function aCreditBackOnLondonsLineCountsAgainstTheSendsLagossLineShares(): void
+    {
+        $lagos = $this->londonAndLagos();
+        $this->signIn($this->ana);
+
+        $this->post('/credit-backs', ['line' => 'used:whatsapp:2026-12-06', 'credits' => '20', 'reason' => 'Failed at 23:30']);
+        self::assertResponseIsSuccessful();
+
+        self::assertSame(['used' => 60, 'returned' => 20, 'left' => 40], $this->lineOf($this->read($this->pathOf($lagos)), 'used:whatsapp:2026-12-07')['creditBack']);
+        self::assertSame(['used' => 40, 'returned' => 0, 'left' => 40], $this->lineOf($this->credits(), 'used:whatsapp:2026-12-07')['creditBack']);
+        $this->client->request('POST', $this->pathOf($lagos) . '/credit-backs', content: Json\encode(['line' => 'used:whatsapp:2026-12-07', 'credits' => '41', 'reason' => 'Again from Lagos']));
+        self::assertResponseStatusCodeSame(422);
+        self::assertStringContainsString('Enter 40 or less', (string) $this->client->getResponse()->getContent());
+    }
+
+    #[Test]
+    public function aCreditBackCountsAgainstAnotherLineOnlyUpToTheSendsTheyShare(): void
+    {
+        $lagos = $this->londonAndLagos();
+        $this->signIn($this->ana);
+
+        $this->post('/credit-backs', ['line' => 'used:whatsapp:2026-12-06', 'credits' => '5', 'reason' => 'A few']);
+        self::assertSame(55, $this->leftOn($lagos, 'used:whatsapp:2026-12-07'));
+        $this->post('/credit-backs', ['line' => 'used:whatsapp:2026-12-06', 'credits' => '45', 'reason' => 'The rest of the day']);
+        self::assertSame(40, $this->leftOn($lagos, 'used:whatsapp:2026-12-07'), 'not 10: only the 20 sent at 23:30 fall on both lines');
+        self::assertSame(0, $this->leftOn($this->organisation, 'used:whatsapp:2026-12-06'));
+    }
+
+    #[Test]
+    public function aCreditBackOnLagossLineCountsAgainstBothOfLondonsLines(): void
+    {
+        $lagos = $this->londonAndLagos();
+        $this->signIn($this->ana);
+
+        $this->client->request('POST', $this->pathOf($lagos) . '/credit-backs', content: Json\encode(['line' => 'used:whatsapp:2026-12-07', 'credits' => '60', 'reason' => 'All of Lagos\'s 7 Dec']));
+        self::assertResponseIsSuccessful();
+
+        self::assertSame(30, $this->leftOn($this->organisation, 'used:whatsapp:2026-12-06'));
+        self::assertSame(0, $this->leftOn($this->organisation, 'used:whatsapp:2026-12-07'));
+        $this->post('/credit-backs', ['line' => 'used:whatsapp:2026-12-07', 'credits' => '1', 'reason' => 'Nothing left']);
+        self::assertResponseStatusCodeSame(422);
+        self::assertStringContainsString('No credits are left on this line.', (string) $this->client->getResponse()->getContent());
+    }
+
+    #[Test]
+    public function anApprovalIsRefusedWhenACreditBackOnAnotherOrganisationsLineTookTheSharedSends(): void
+    {
+        $lagos = $this->londonAndLagos(large: true);
+        $this->signIn($this->ada);
+        $this->client->request('POST', $this->pathOf($lagos) . '/credit-backs', content: Json\encode(['line' => 'used:whatsapp:2026-12-07', 'credits' => '15000', 'reason' => 'A broadcast failed']));
+        $id = Type\string()->coerce($this->body()['id']);
+        $this->signIn($this->ana);
+        $this->post('/credit-backs', ['line' => 'used:whatsapp:2026-12-06', 'credits' => '10000', 'reason' => 'From London']);
+        self::assertResponseIsSuccessful();
+
+        $this->client->request('POST', $this->pathOf($lagos) . '/corrections/' . $id . '/approve', content: Json\encode([]));
+        self::assertResponseStatusCodeSame(409);
+        self::assertSame([10_000, 'Only 10,000 credits are left on this line.'], [$this->body()['left'], $this->body()['detail']]);
+    }
+
+    #[Test]
+    public function aCreditBackKeepsItsSendsWhenItsOrganisationsTimeZoneChanges(): void
+    {
+        $lagos = $this->londonAndLagos();
+        $this->signIn($this->ana);
+        $this->post('/credit-backs', ['line' => 'used:whatsapp:2026-12-06', 'credits' => '50', 'reason' => 'All of London\'s 6 Dec']);
+
+        self::em()->getConnection()->executeStatement("UPDATE organisations SET timezone = 'Africa/Lagos' WHERE id = ?", [$this->organisation->getId()->toRfc4122()]);
+        self::em()->clear();
+
+        self::assertSame(40, $this->leftOn($lagos, 'used:whatsapp:2026-12-07'));
+        self::assertSame(['used' => 60, 'returned' => 20, 'left' => 40], $this->lineOf($this->credits(), 'used:whatsapp:2026-12-07')['creditBack'], 'its own 7 Dec in Lagos still shares the 23:30 sends');
+        self::assertSame(['used' => 30, 'returned' => 30, 'left' => 0], $this->lineOf($this->credits(), 'used:whatsapp:2026-12-06')['creditBack'], 'its own 6 Dec in Lagos holds only the 10:00 sends');
+    }
+
+    #[Test]
     public function aGrantFromNothingReleasesHeldMessages(): void
     {
         self::service(CreditLedger::class)->write($this->account, $this->organisation->getId(), CreditLedgerKind::Used, -96, 'used/test', new DateTimeImmutable('2026-12-10T08:00:00Z'));
@@ -386,6 +462,35 @@ final class SupportCreditsTest extends ApiTestCase
         // Bought first, so the line spends credits the account holds.
         self::service(CreditLedger::class)->write($this->account, $this->organisation->getId(), CreditLedgerKind::Bought, $credits, 'bought/' . $id, new DateTimeImmutable($at));
         self::service(CreditLedger::class)->write($this->account, $this->organisation->getId(), CreditLedgerKind::Used, -$credits, 'usage/' . $id, new DateTimeImmutable($at));
+    }
+
+    /** Ìrè Events in London and Ìrè Lagos on one account; London's 6 Dec line took 50, its 7 Dec line 40, and Lagos's 7 Dec line 60 (sc-169340). */
+    private function londonAndLagos(bool $large = false): Organisation
+    {
+        self::em()->getConnection()->executeStatement("UPDATE organisations SET timezone = 'Europe/London' WHERE id = ?", [$this->organisation->getId()->toRfc4122()]);
+        $lagos = $this->secondOrganisationOnTheAccount();
+
+        if ($large) {
+            $this->used('whatsapp', 10_000, 20_000, '2026-12-06T23:30:00Z');
+
+            return $lagos;
+        }
+
+        $this->used('whatsapp', 10, 20, '2026-12-06T23:30:00Z');
+        $this->used('whatsapp', 15, 30, '2026-12-06T10:00:00Z');
+        $this->used('whatsapp', 20, 40, '2026-12-07T12:00:00Z');
+
+        return $lagos;
+    }
+
+    private function leftOn(Organisation $organisation, string $key): int
+    {
+        return Type\int()->coerce(Type\dict(Type\string(), Type\mixed())->coerce($this->lineOf($this->read($this->pathOf($organisation)), $key)['creditBack'])['left']);
+    }
+
+    private function pathOf(Organisation $organisation): string
+    {
+        return '/api/support/organisations/' . $organisation->getId()->toRfc4122() . '/billing/credits';
     }
 
     private function heldDelivery(string $createdAt): string

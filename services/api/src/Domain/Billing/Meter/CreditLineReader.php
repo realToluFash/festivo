@@ -7,7 +7,6 @@ namespace App\Domain\Billing\Meter;
 use App\Domain\Billing\Model\CreditLine;
 use App\Domain\Billing\Model\CreditLinePage;
 use App\Domain\Billing\Model\CreditLinesBefore;
-use App\Enum\UsageKind;
 use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\DBAL\Connection;
@@ -76,22 +75,5 @@ final readonly class CreditLineReader
         $last = Iter\last($lines);
 
         return new CreditLinePage($lines, Iter\count($rows) > $limit && null !== $last ? new CreditLinesBefore($last->at, $last->key) : null);
-    }
-
-    /** @return ?array{credits: positive-int, units: int} what one channel's line for a day took, as `read` lines it; null when it took nothing */
-    public function usedOn(Uuid $accountId, UsageKind $channel, DateTimeImmutable $date, string $timeZone): ?array
-    {
-        $row = Type\shape(['used' => Type\nullable(Type\int()), 'units' => Type\nullable(Type\int())])->coerce($this->connection->fetchAssociative(
-            <<<'SQL'
-                SELECT (-SUM(e.credits))::int AS used, SUM(u.quantity - u.included_quantity)::int AS units
-                FROM credit_ledger_entries e
-                JOIN usage_records u ON e.reference = 'usage/' || u.id::text
-                WHERE e.billing_account_id = :account AND e.kind = 'used' AND u.kind = :channel
-                  AND ((e.occurred_at AT TIME ZONE 'UTC') AT TIME ZONE :zone)::date = CAST(:day AS date)
-                SQL,
-            ['account' => $accountId->toRfc4122(), 'channel' => $channel->value, 'zone' => $timeZone, 'day' => $date->format('Y-m-d')],
-        ));
-
-        return null === $row['used'] || $row['used'] <= 0 ? null : ['credits' => $row['used'], 'units' => $row['units'] ?? 0];
     }
 }
