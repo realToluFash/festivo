@@ -45,9 +45,21 @@ export function LimitReached() {
   );
 }
 
-function LimitPage({ limit, role, ask, tell }: { limit: Limit; role: Role; ask: Ask; tell: Tell }) {
+function LimitPage({
+  limit,
+  role,
+  ask,
+  raised = false,
+  tell,
+}: {
+  limit: Limit;
+  role: Role;
+  ask: Ask;
+  raised?: boolean;
+  tell: Tell;
+}) {
   const [open, setOpen] = useState(true);
-  const refusal = refusalOf(limit);
+  const refusal = refusalOf(limit, raised);
 
   return (
     <div className="desk-page">
@@ -108,6 +120,7 @@ export function LimitRefusal({
     <Dialog title={refusal.title} verb={null} cancel={false} onDismiss={onBack} onConfirm={onBack}>
       <div className="lr lr-hard-limit">
         {refusal.line != null && <p className="desk-line is-ink">{refusal.line}</p>}
+        {refusal.raised != null && <p className="desk-line is-ink">{refusal.raised}</p>}
         {refusal.figure != null && <p className="lr-figure">{refusal.figure}</p>}
         <p className="lr-safe">
           <Glyph name="shield" size={16} weight={2.2} />

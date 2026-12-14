@@ -34,6 +34,17 @@ export const SAMPLE = {
   ceilingImport: { on: 9_820, inFile: 420 },
 } as const;
 
+/** sc-169213: Soirely support has raised a limit above the plan's own value (sc-147454), so the value in force is the override's. */
+export const RAISED = {
+  live: { used: 4, allowed: 4 },
+  guestAdded: { on: 150, allowed: 150 },
+  guestImport: { on: 112, allowed: 150, inFile: 50 },
+  seats: { used: 5, allowed: 5 },
+  /** The moment the override ends; the refusal names its last minute in the reader's zone, as the start email does. */
+  endsAt: '2026-12-19T00:00:00Z',
+  timeZone: 'Europe/London',
+} as const;
+
 const NUMBER = new Intl.NumberFormat('en-GB');
 
 export function figure(count: number): string {
@@ -60,6 +71,28 @@ export function endOf(endsAt: string, timeZone: string): { date: string; time: s
   return { date, time };
 }
 
+/** The override's end as its start email writes it (`time.dateAt`): "Friday 18 Dec at 23:59 GMT". */
+export function untilOf(endsAt: string, timeZone: string): string {
+  const last = new Date(new Date(endsAt).getTime() - 60_000);
+  const date = new Intl.DateTimeFormat('en-GB', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'short',
+    timeZone,
+  }).format(last);
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+    timeZone,
+    timeZoneName: 'short',
+  }).formatToParts(last);
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((one) => one.type === type)?.value ?? '';
+
+  return `${date} at ${part('hour')}:${part('minute')} ${part('timeZoneName')}`;
+}
+
 /** The board's English, from The refusal and its dated sections. Lines no AC words are the drawing's, for [en]. */
 export const LW = {
   liveTitle: (count: number) =>
@@ -80,16 +113,38 @@ export const LW = {
       `Your plan allows ${figure(count)} team seat`,
       `Your plan allows ${figure(count)} team seats`,
     ),
+  raisedLiveTitle: (count: number) =>
+    one(
+      count,
+      `Soirely support raised your limit to ${figure(count)} live event at once`,
+      `Soirely support raised your limit to ${figure(count)} live events at once`,
+    ),
+  raisedPeopleTitle: (count: number) =>
+    one(
+      count,
+      `Soirely support raised your limit to ${figure(count)} person per event`,
+      `Soirely support raised your limit to ${figure(count)} people per event`,
+    ),
+  raisedSeatsTitle: (count: number) =>
+    one(
+      count,
+      `Soirely support raised your limit to ${figure(count)} team seat`,
+      `Soirely support raised your limit to ${figure(count)} team seats`,
+    ),
+  raisedUntil: (until: string, plan: string, planAllows: number) =>
+    `This lasts until ${until}. After that, your ${plan} plan allows ${figure(planAllows)}.`,
+  ofPlan: (plan: string) => `${plan} plan`,
+  ofSupport: 'raised by Soirely support',
   acceptTitle: (organisation: string) => `Every team seat at ${organisation} is in use`,
   ceilingTitle: (ceiling: number) => `An event can have up to ${figure(ceiling)} people`,
-  liveFigure: (used: number, allowed: number, plan: string) =>
-    `${figure(used)} of ${figure(allowed)} live events · ${plan} plan`,
-  peopleFigure: (on: number, allowed: number, plan: string) =>
-    `${figure(on)} of ${figure(allowed)} people · companions count as people · ${plan} plan`,
-  importFigure: (on: number, allowed: number, plan: string) =>
-    `${figure(on)} of ${figure(allowed)} people · companions in the file count as people · ${plan} plan`,
-  seatsFigure: (used: number, allowed: number, plan: string) =>
-    `${figure(used)} of ${figure(allowed)} team seats · ${plan} plan`,
+  liveFigure: (used: number, allowed: number, source: string) =>
+    `${figure(used)} of ${figure(allowed)} live events · ${source}`,
+  peopleFigure: (on: number, allowed: number, source: string) =>
+    `${figure(on)} of ${figure(allowed)} people · companions count as people · ${source}`,
+  importFigure: (on: number, allowed: number, source: string) =>
+    `${figure(on)} of ${figure(allowed)} people · companions in the file count as people · ${source}`,
+  seatsFigure: (used: number, allowed: number, source: string) =>
+    `${figure(used)} of ${figure(allowed)} team seats · ${source}`,
   ceilingFigure: (on: number, ceiling: number) =>
     `${figure(on)} of ${figure(ceiling)} people · companions count as people`,
   ceilingImportFigure: (on: number, ceiling: number) =>
@@ -139,6 +194,8 @@ export interface Refusal {
   title: string;
   line: string | null;
   figure: string | null;
+  /** While support's raise is in force: how long it lasts and what the plan allows after it. */
+  raised: string | null;
   safe: string;
   ways: readonly Way[];
   plan: { enterprise: string | null } | null;
@@ -147,13 +204,23 @@ export interface Refusal {
   back: string;
 }
 
-export function refusalOf(limit: Limit): Refusal {
+/** Raised only where the override's value is in force; under the ceiling or on an accept nothing names a count of the plan's. */
+export function refusalOf(limit: Limit, raised = false): Refusal {
+  const tail = raised ? LW.ofSupport : LW.ofPlan(PLAN);
+  const live = raised ? RAISED.live : SAMPLE.live;
+  const guestAdded = raised ? RAISED.guestAdded : SAMPLE.guestAdded;
+  const guestImport = raised ? RAISED.guestImport : SAMPLE.guestImport;
+  const seats = raised ? RAISED.seats : SAMPLE.seats;
+  const until = (planAllows: number) =>
+    raised ? LW.raisedUntil(untilOf(RAISED.endsAt, RAISED.timeZone), PLAN, planAllows) : null;
+
   switch (limit) {
     case 'liveEvents':
       return {
-        title: LW.liveTitle(SAMPLE.live.allowed),
+        title: raised ? LW.raisedLiveTitle(live.allowed) : LW.liveTitle(live.allowed),
         line: null,
-        figure: LW.liveFigure(SAMPLE.live.used, SAMPLE.live.allowed, PLAN),
+        raised: until(SAMPLE.live.allowed),
+        figure: LW.liveFigure(live.used, live.allowed, tail),
         safe: LW.liveKept,
         ways: ['goLive'],
         plan: { enterprise: LW.enterpriseLive },
@@ -162,9 +229,12 @@ export function refusalOf(limit: Limit): Refusal {
       };
     case 'guestAdded':
       return {
-        title: LW.peopleTitle(SAMPLE.guestAdded.allowed),
-        line: LW.guestFull(SAMPLE.guestAdded.on),
-        figure: LW.peopleFigure(SAMPLE.guestAdded.on, SAMPLE.guestAdded.allowed, PLAN),
+        title: raised
+          ? LW.raisedPeopleTitle(guestAdded.allowed)
+          : LW.peopleTitle(guestAdded.allowed),
+        line: LW.guestFull(guestAdded.on),
+        raised: until(SAMPLE.guestAdded.allowed),
+        figure: LW.peopleFigure(guestAdded.on, guestAdded.allowed, tail),
         safe: LW.formKept,
         ways: ['removeGuest'],
         plan: { enterprise: LW.enterprisePeople },
@@ -173,12 +243,12 @@ export function refusalOf(limit: Limit): Refusal {
       };
     case 'guestImport':
       return {
-        title: LW.peopleTitle(SAMPLE.guestImport.allowed),
-        line: LW.importOver(
-          SAMPLE.guestImport.inFile,
-          SAMPLE.guestImport.allowed - SAMPLE.guestImport.on,
-        ),
-        figure: LW.importFigure(SAMPLE.guestImport.on, SAMPLE.guestImport.allowed, PLAN),
+        title: raised
+          ? LW.raisedPeopleTitle(guestImport.allowed)
+          : LW.peopleTitle(guestImport.allowed),
+        line: LW.importOver(guestImport.inFile, guestImport.allowed - guestImport.on),
+        raised: until(SAMPLE.guestImport.allowed),
+        figure: LW.importFigure(guestImport.on, guestImport.allowed, tail),
         safe: LW.fileKept,
         ways: ['removeGuest'],
         plan: { enterprise: LW.enterprisePeople },
@@ -187,9 +257,10 @@ export function refusalOf(limit: Limit): Refusal {
       };
     case 'seatInvite':
       return {
-        title: LW.seatsTitle(SAMPLE.seats.allowed),
+        title: raised ? LW.raisedSeatsTitle(seats.allowed) : LW.seatsTitle(seats.allowed),
         line: null,
-        figure: LW.seatsFigure(SAMPLE.seats.used, SAMPLE.seats.allowed, PLAN),
+        raised: until(SAMPLE.seats.allowed),
+        figure: LW.seatsFigure(seats.used, seats.allowed, tail),
         safe: LW.inviteKept,
         ways: ['withdraw', 'removeMember'],
         plan: { enterprise: LW.enterpriseSeats },
@@ -200,6 +271,7 @@ export function refusalOf(limit: Limit): Refusal {
       return {
         title: LW.acceptTitle(ORGANISATION),
         line: null,
+        raised: null,
         figure: null,
         safe: LW.acceptKept,
         ways: [],
@@ -211,6 +283,7 @@ export function refusalOf(limit: Limit): Refusal {
       return {
         title: LW.ceilingTitle(CEILING),
         line: LW.guestFull(SAMPLE.ceilingGuest.on),
+        raised: null,
         figure: LW.ceilingFigure(SAMPLE.ceilingGuest.on, CEILING),
         safe: LW.formKept,
         ways: ['removeGuest'],
@@ -222,6 +295,7 @@ export function refusalOf(limit: Limit): Refusal {
       return {
         title: LW.ceilingTitle(CEILING),
         line: LW.importOver(SAMPLE.ceilingImport.inFile, CEILING - SAMPLE.ceilingImport.on),
+        raised: null,
         figure: LW.ceilingImportFigure(SAMPLE.ceilingImport.on, CEILING),
         safe: LW.fileKept,
         ways: ['removeGuest'],
@@ -269,6 +343,8 @@ export interface LimitState {
   limit: Limit;
   role: Role;
   ask: Ask;
+  /** Soirely support's override is in force for this limit (sc-169213). */
+  raised?: boolean;
 }
 
 const STATES = {
@@ -292,6 +368,10 @@ const STATES = {
   acceptSent: { limit: 'seatAccept', role: 'other', ask: { now: 'sent', owners: 'several' } },
   ceilingGuest: { limit: 'ceilingGuest', role: 'manage', ask: { now: 'ready' } },
   ceilingImport: { limit: 'ceilingImport', role: 'other', ask: { now: 'ready' } },
+  liveRaised: { limit: 'liveEvents', role: 'manage', ask: { now: 'ready' }, raised: true },
+  guestRaised: { limit: 'guestAdded', role: 'other', ask: { now: 'ready' }, raised: true },
+  importRaised: { limit: 'guestImport', role: 'manage', ask: { now: 'ready' }, raised: true },
+  inviteRaised: { limit: 'seatInvite', role: 'other', ask: { now: 'ready' }, raised: true },
 } as const satisfies Record<string, LimitState>;
 
 export type LimitStateName = keyof typeof STATES;
@@ -347,6 +427,15 @@ export const LIMIT_PAGES: readonly {
     states: [
       at('ceilingGuest', 'A guest added past the ceiling'),
       at('ceilingImport', 'An import past the ceiling'),
+    ],
+  },
+  {
+    name: 'Raised by Soirely support, until a date (sc-169213)',
+    states: [
+      at('liveRaised', 'Live events raised to 4, billing.manage: Change plan'),
+      at('guestRaised', 'People per event raised to 150, a guest added, anyone else'),
+      at('importRaised', 'People per event raised to 150, an import, billing.manage'),
+      at('inviteRaised', 'Team seats raised to 5, an invitation sent, anyone else'),
     ],
   },
 ];

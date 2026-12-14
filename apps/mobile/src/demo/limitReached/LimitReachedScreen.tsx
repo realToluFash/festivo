@@ -37,13 +37,13 @@ const LINES_FLOOR = 140;
 const GLYPH_ROW = 26;
 
 /** sc-3930 in the app: a bottom sheet on a phone, a centred dialog on a tablet either way round, over the screen it was met on. */
-export function LimitReachedScreen({ limit, role, ask }: LimitState) {
+export function LimitReachedScreen({ limit, role, ask, raised = false }: LimitState) {
   const insets = useSafeAreaInsets();
   const { kind } = useLayout();
   const [open, setOpen] = useState(true);
   const [times, setTimes] = useState(0);
   const [told, setTold] = useState<string | null>(null);
-  const refusal = refusalOf(limit);
+  const refusal = refusalOf(limit, raised);
   const opener = useRef<ScreenReaderTarget>(null);
   const close = () => {
     setOpen(false);
@@ -142,6 +142,7 @@ function LimitRefusal({
         onContentSizeChange={(_, height) => setLinesHeight(height)}
       >
         {refusal.line != null && <Text size={15.5}>{refusal.line}</Text>}
+        {refusal.raised != null && <Text size={15.5}>{refusal.raised}</Text>}
         {refusal.figure != null && (
           <Text size={14} style={[styles.secondary, styles.figures]}>
             {refusal.figure}

@@ -9,6 +9,7 @@ import {
   mayAsk,
   planWayOf,
   refusalOf,
+  untilOf,
 } from './limitRules.ts';
 
 describe('the refusal at a limit, in the app (sc-3930)', () => {
@@ -78,5 +79,45 @@ describe('the refusal at a limit, in the app (sc-3930)', () => {
   it('opens an unknown state as live events for billing.manage', () => {
     expect(limitStateOf('nonsense')).toBe('liveManage');
     expect(limitStateOf(undefined)).toBe('liveManage');
+  });
+});
+
+describe('the refusal while Soirely support has raised the limit (sc-169213)', () => {
+  it('names the value in force, Soirely support, the end and the plan’s own value', () => {
+    const live = refusalOf('liveEvents', true);
+
+    expect(live.title).toBe('Soirely support raised your limit to 4 live events at once');
+    expect(live.raised).toBe(
+      'This lasts until Friday 18 Dec at 23:59 GMT. After that, your Free plan allows 2.',
+    );
+    expect(refusalOf('guestAdded', true).title).toBe(
+      'Soirely support raised your limit to 150 people per event',
+    );
+    expect(refusalOf('guestImport', true).raised).toMatch(/your Free plan allows 100\.$/u);
+    expect(refusalOf('seatInvite', true).title).toBe(
+      'Soirely support raised your limit to 5 team seats',
+    );
+  });
+
+  it('counts the figure line against the value in force, not the plan', () => {
+    expect(refusalOf('liveEvents', true).figure).toBe(
+      '4 of 4 live events · raised by Soirely support',
+    );
+    expect(refusalOf('guestImport', true).figure).toMatch(/^112 of 150 people/u);
+    expect(refusalOf('guestImport', true).line).toMatch(/room for 38 more/u);
+  });
+
+  it('keeps the ways past, and reads as before with no override in force', () => {
+    expect(refusalOf('liveEvents', true).ways).toEqual(refusalOf('liveEvents').ways);
+    expect(refusalOf('seatInvite', true).ways).toEqual(['withdraw', 'removeMember']);
+    expect(refusalOf('liveEvents', true).plan).toEqual(refusalOf('liveEvents').plan);
+    for (const limit of LIMITS) expect(refusalOf(limit).raised).toBeNull();
+    expect(refusalOf('ceilingGuest', true).raised).toBeNull();
+    expect(refusalOf('seatAccept', true).raised).toBeNull();
+  });
+
+  it('writes the end as the override’s start email does, its last minute in the reader’s zone', () => {
+    expect(untilOf('2026-12-19T00:00:00Z', 'Europe/London')).toBe('Friday 18 Dec at 23:59 GMT');
+    expect(untilOf('2026-06-30T23:00:00Z', 'Europe/London')).toBe('Tuesday 30 Jun at 23:59 BST');
   });
 });
