@@ -29,8 +29,8 @@ const rangesLines = (ranges) =>
     line.includes('MAIL_WEBHOOK_ALLOWED_RANGES holds'),
   );
 
-// Each preflight() runs the real script, which searches the whole history for a secret: on CI
-// a test that runs it three times takes longer than vitest's five seconds.
+// deploy/preflight.sh searches the whole history once for each secret that is set, which alone
+// can pass vitest's five seconds.
 describe('the pre-flight', { timeout: 60_000 }, () => {
   it.each(['RP_HOST', 'SOIRELY_ANDROID_CERT_SHA256', 'SOIRELY_APPLE_APP_ID'])(
     'passes %s left empty, which turns its passkey file off',
@@ -314,18 +314,24 @@ describe('the pre-flight', { timeout: 60_000 }, () => {
       expect(fails(lines)).toEqual([]);
     });
 
-    it('refuses the sandbox base, another base and a test_ client token', () => {
-      expect(
-        fails(preflight(env({ ...live, PADDLE_API_BASE: 'https://sandbox-api.paddle.com' }))),
-      ).toEqual([
+    it.each([
+      [
+        'the sandbox base',
+        { PADDLE_API_BASE: 'https://sandbox-api.paddle.com' },
         "FAIL  PADDLE_API_BASE is Paddle's sandbox: production bills against https://api.paddle.com or not at all",
-      ]);
-      expect(fails(preflight(env({ ...live, PADDLE_API_BASE: 'https://example.com' })))).toEqual([
+      ],
+      [
+        'another base',
+        { PADDLE_API_BASE: 'https://example.com' },
         'FAIL  PADDLE_API_BASE is not https://api.paddle.com',
-      ]);
-      expect(fails(preflight(env({ ...live, PADDLE_CLIENT_TOKEN: 'test_abc' })))).toEqual([
+      ],
+      [
+        'a test_ client token',
+        { PADDLE_CLIENT_TOKEN: 'test_abc' },
         "FAIL  PADDLE_CLIENT_TOKEN starts with test_, which is Paddle's sandbox: use the live client-side token",
-      ]);
+      ],
+    ])('refuses %s', (_, change, failure) => {
+      expect(fails(preflight(env({ ...live, ...change })))).toEqual([failure]);
     });
 
     it.each(paddleKeys)('refuses a production deploy with only %s empty', (key) => {
