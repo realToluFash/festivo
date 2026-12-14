@@ -9,7 +9,7 @@ import { Glyph } from '../../../components/Glyph.tsx';
 import { offButton } from '../../../offButton.ts';
 import { can, useSessionState } from '../../../session.ts';
 
-/** The ways past too few credits, under the wait lines (sc-114844): the one Send without, then Add credits for whoever holds billing.manage, or Ask an owner. */
+/** The ways past too few credits, under the wait lines (sc-114844): the one Send without, then Add credits for whoever holds billing.manage, or Ask an owner. Without onWithout there is no Send without: the resend's own ticks leave a channel out (sc-3966). */
 export function WaysPast({
   check,
   channels,
@@ -21,7 +21,7 @@ export function WaysPast({
   channels: readonly GuestMessageChannel[];
   event: { id: string; organisationId: string };
   sending: boolean;
-  onWithout: (without: GuestMessageChannel[]) => void;
+  onWithout?: (without: GuestMessageChannel[]) => void;
 }) {
   const { t } = useTranslation();
   const state = useSessionState();
@@ -32,7 +32,7 @@ export function WaysPast({
 
   if (held === 0) return null;
 
-  const way = sendWithoutOf(check, channels);
+  const way = onWithout == null ? null : sendWithoutOf(check, channels);
   const manages =
     session != null &&
     session.organisation?.id === event.organisationId &&
@@ -45,7 +45,7 @@ export function WaysPast({
           type="button"
           className="button mg-waits-without"
           {...offButton(sending)}
-          onClick={() => onWithout(way.without)}
+          onClick={() => onWithout?.(way.without)}
         >
           {t(`eventMessages.${way.key}`)}
         </button>

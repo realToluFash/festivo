@@ -985,10 +985,11 @@ export interface MenuItem {
   count: number;
 }
 
-/** A menu that drops from its button, its right edge on the button's: a tick on the one in use. */
+/** A menu that drops from its button, its right edge on the button's: a tick on the one in use. The button reads the one in use, or `label` when given. */
 export function Menu({
   items,
   picked,
+  label,
   open,
   onOpen,
   onClose,
@@ -996,6 +997,7 @@ export function Menu({
 }: {
   items: readonly MenuItem[];
   picked: string;
+  label?: string;
   open: boolean;
   onOpen: () => void;
   onClose: () => void;
@@ -1074,7 +1076,7 @@ export function Menu({
           }
         }}
       >
-        {word?.word} · {word == null ? null : figure.format(word.count)}
+        {label ?? `${word?.word ?? ''} · ${word == null ? '' : figure.format(word.count)}`}
         <Glyph name={open ? 'chevup' : 'chevdown'} size={16} weight={2.4} />
       </button>
       {open && (

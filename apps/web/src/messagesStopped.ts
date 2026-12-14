@@ -5,13 +5,14 @@ import type { TFunction } from 'i18next';
 import { dateLocale } from './i18n/index.ts';
 import { replaceOrganisation, useSessionState } from './session.ts';
 
-/** Where a refused Send says what stays: the words, the invitation, or the staff link's Copy link. */
-export type StoppedSurface = 'message' | 'invitations' | 'link';
+/** Where a refused Send says what stays: the words, the invitation, or the staff link's Copy link. Who it reached's sends say only what Soirely did: the message is already on their page. */
+export type StoppedSurface = 'message' | 'invitations' | 'link' | 'reached';
 
 const REFUSAL_KEY = {
   message: 'messagesStopped.refusedMessage',
   invitations: 'messagesStopped.refusedInvitations',
   link: 'messagesStopped.refusedLink',
+  reached: 'messagesStopped.refusedReached',
 } as const satisfies Record<StoppedSurface, string>;
 
 export interface MessagesStop {
