@@ -662,7 +662,7 @@ const styles = StyleSheet.create({
     gap: tokens.spaceSm,
     padding: tokens.spaceLg,
     borderRadius: tokens.radiusCardLarge,
-    backgroundColor: tokens.colorInset,
+    backgroundColor: tokens.colorPage,
     borderWidth: 1,
     borderColor: tokens.colorBorder,
   },
