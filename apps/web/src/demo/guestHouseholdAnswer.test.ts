@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { startOf } from './guest.ts';
+import { startOf, wordsFor } from './guest.ts';
 import { labelOf, placeOf, toggled } from './guestCompanions.ts';
 import {
   CHIEF_CASE,
@@ -12,6 +12,7 @@ import {
   householdCount,
   householdNames,
   householdReply,
+  letsHousehold,
   ownToggled,
 } from './guestHouseholdAnswer.ts';
 
@@ -61,6 +62,39 @@ describe('the greeting on the returning page (sc-171838)', () => {
     expect(greetsAs(nobody, 'notComing')).toBe('notComing');
     expect(greetsAs(CHIEF_CASE, 'notSure')).toBe('notSure');
     expect(greetsAs({ ...CHIEF_CASE, household: false }, 'coming')).toBe('coming');
+  });
+});
+
+describe('the door line (sc-171838)', () => {
+  const coming = { answer: 'coming', on: '2026-10-27' } as const;
+
+  it('lets the household in for the Chief case, whoever recorded the reply', () => {
+    expect(letsHousehold({ party: CHIEF_CASE, recorded: coming })).toBe(true);
+    expect(letsHousehold({ party: CHIEF_CASE, recorded: { ...coming, by: 'Amara' } })).toBe(true);
+  });
+
+  it('leaves every other case on today’s line', () => {
+    expect(letsHousehold({ party: HOUSEHOLD, recorded: coming })).toBe(false);
+    expect(letsHousehold({ party: nobody, recorded: { ...coming, answer: 'notComing' } })).toBe(
+      false,
+    );
+    expect(letsHousehold({ party: CHIEF_CASE, recorded: { ...coming, answer: 'notSure' } })).toBe(
+      false,
+    );
+    expect(letsHousehold({ party: { ...CHIEF_CASE, household: false }, recorded: coming })).toBe(
+      false,
+    );
+    expect(letsHousehold({ party: CHIEF_CASE, recorded: null })).toBe(false);
+  });
+
+  it.each([
+    ['en', 'It lets your household in. A screenshot works too.'],
+    ['es', 'Con este código entra su hogar. También sirve una captura de pantalla.'],
+    ['fr', 'Ce code fait entrer votre foyer. Une capture d’écran convient aussi.'],
+    ['pt', 'Este código dá entrada ao seu agregado. Uma captura de ecrã também serve.'],
+  ] as const)('is [l10n]’s words in %s', (lang, line) => {
+    expect(wordsFor(lang).doorLine(3, true)).toBe(line);
+    expect(wordsFor(lang).doorLine(3)).not.toBe(line);
   });
 });
 

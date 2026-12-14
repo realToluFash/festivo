@@ -74,7 +74,7 @@ import {
   HouseholdLines,
   WhoComing,
 } from './GuestHousehold.tsx';
-import { asksWho, greetsAs, householdReply } from './guestHouseholdAnswer.ts';
+import { asksWho, greetsAs, householdReply, letsHousehold } from './guestHouseholdAnswer.ts';
 import { type PartyActions, partyActions, withPartyBack } from './guestPartyActions.ts';
 import { DayAnswer, DayWaiting, WhereBlock, YourCode } from './GuestDay.tsx';
 import { Programme } from './GuestProgramme.tsx';
@@ -297,7 +297,13 @@ function Visitor({
 
   function choose(): void {
     go(
-      (was) => ({ view: was.recorded == null ? OPEN : { kind: 'changing', busy: null } }),
+      (was) =>
+        was.recorded == null
+          ? { view: OPEN }
+          : {
+              view: { kind: 'changing', busy: null },
+              kept: { party: was.party, companionsComing: was.companionsComing },
+            },
       'row-coming',
     );
   }
@@ -426,9 +432,19 @@ function Visitor({
       onSend={send}
       onBack={back}
       onTick={tick}
-      onChange={() => go(() => ({ view: { kind: 'changing', busy: null } }), 'newHead')}
+      onChange={() =>
+        go(
+          (was) => ({
+            view: { kind: 'changing', busy: null },
+            kept: { party: was.party, companionsComing: was.companionsComing },
+          }),
+          'newHead',
+        )
+      }
       onChoose={choose}
-      onKeep={() => go(() => ({ view: { kind: 'recorded', same: false } }), 'change')}
+      onKeep={() =>
+        go((was) => ({ view: { kind: 'recorded', same: false }, ...was.kept }), 'change')
+      }
       onTellThem={tellThem}
       onGoBack={() =>
         go((was) => (was.view.kind === 'tellUs' ? { view: was.view.back } : {}), 'tell')
@@ -720,7 +736,11 @@ function Under({
       )}
       {forTheDay(visit) && (
         <>
-          <DoorCode words={words} companions={visit.companionsComing} />
+          <DoorCode
+            words={words}
+            companions={visit.companionsComing}
+            household={letsHousehold(visit)}
+          />
           <AddToCalendar words={words} />
         </>
       )}

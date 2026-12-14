@@ -27,6 +27,11 @@ export function greetsAs(party: Party, answer: Answer): Answer {
   return asksWho(party) && answer === 'coming' && !party.own ? 'notComing' : answer;
 }
 
+/** sc-171838: the door line says who the code lets in, so it follows the Chief case whoever recorded the reply. */
+export function letsHousehold(visit: Pick<Visit, 'party' | 'recorded'>): boolean {
+  return visit.recorded?.answer === 'coming' && greetsAs(visit.party, 'coming') === 'notComing';
+}
+
 export function householdCount(party: Party): { coming: number; people: number } {
   return {
     coming: (party.own ? 1 : 0) + comingWith(party).length,
