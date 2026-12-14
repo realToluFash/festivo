@@ -6336,6 +6336,7 @@
       "asksPassphrase": "{{line}} Demande une phrase secrète.",
       "notCreated": "Le lien n’a pas été créé : rien n’a été envoyé. Réessayez.",
       "needsConnection": "Une connexion est nécessaire pour envoyer un lien.",
+      "whenCurrent": "Vous pourrez de nouveau envoyer un lien une fois les montants à jour.",
       "message": "Votre part pour {{event}}, toujours à jour."
     },
     "reminder": {
