@@ -295,14 +295,23 @@ export function VenueFieldsView({
   const noteId = ids?.note ?? `${made}-note`;
   const own = useRef<HTMLInputElement>(null);
   const field = addressRef ?? own;
-  const { active, setActive, onKeyDown, pointAt } = useComboboxKeys({
+  const { active, setActive, close, onKeyDown, pointAt } = useComboboxKeys({
     count: suggestions.length,
-    onPick: (index) => {
-      const chosen = suggestions[index];
-      if (chosen != null) onPick(chosen);
-    },
-    onEscape: onDismiss,
+    onPick: choose,
+    onEscape: dismiss,
   });
+
+  function choose(index: number): void {
+    const chosen = suggestions[index];
+    if (chosen == null) return;
+    close();
+    onPick(chosen);
+  }
+
+  function dismiss(): void {
+    close();
+    onDismiss();
+  }
 
   return (
     <>
@@ -331,11 +340,8 @@ export function VenueFieldsView({
           setActive(-1);
           onType(address);
         }}
-        onDismiss={onDismiss}
-        onPick={(index) => {
-          const chosen = suggestions[index];
-          if (chosen != null) onPick(chosen);
-        }}
+        onDismiss={dismiss}
+        onPick={choose}
       />
       {withNote && (
         <div className="desk-field">

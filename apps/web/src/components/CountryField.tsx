@@ -34,7 +34,7 @@ export function CountryField({
   function close() {
     setOpen(false);
     setTyped(null);
-    keys.setActive(-1);
+    keys.close();
   }
 
   function choose(code: string) {

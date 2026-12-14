@@ -157,7 +157,7 @@ function Choosing({
       : t('timeZone.countryWas', { country: zone.country, name: was });
   };
   const noneMatch = typed.trim() !== '' && !showingPicked && matches.length === 0;
-  const { active, setActive, onKeyDown, pointAt } = useComboboxKeys({
+  const { active, setActive, close, onKeyDown, pointAt } = useComboboxKeys({
     count: matches.length,
     onPick: (index) => {
       const chosen = matches[index];
@@ -170,7 +170,7 @@ function Choosing({
   function pick(zone: TimeZoneOption): void {
     setPickedId(zone.id);
     setTyped(zoneLabel(zone));
-    setActive(-1);
+    close();
     setError(null);
   }
 

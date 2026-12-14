@@ -404,6 +404,60 @@ describe('Pricing (sc-131639)', () => {
       expect(field.getAttribute('aria-activedescendant')).toBe(second.id);
     });
 
+    it('keep the country Down reached when its scroll brings another row under a still pointer that then leaves (sc-163970)', () => {
+      const field = picker();
+      type(field, 'a');
+      const options = () => screen.getAllByRole('option');
+      const [, second, third] = options();
+      if (second == null || third == null) throw new Error('fewer than three countries match a');
+
+      fireEvent.mouseMove(second, { clientX: 40, clientY: 60 });
+      press(field, 'ArrowDown');
+      press(field, 'ArrowDown');
+      const reached = options()[3];
+      fireEvent.mouseLeave(second, { clientX: 40, clientY: 60 });
+      fireEvent.mouseMove(third, { clientX: 40, clientY: 60 });
+      fireEvent.mouseMove(third, { clientX: 300, clientY: 62 });
+      expect(field.getAttribute('aria-activedescendant')).toBe(reached?.id);
+
+      fireEvent.mouseLeave(third, { clientX: 400, clientY: 62 });
+      press(field, 'Enter');
+      expectClosedOn(field, reached?.textContent ?? '');
+    });
+
+    it('let a pointer that left the list take the row it rested on again when it comes back to it (sc-163970)', () => {
+      const field = picker();
+      type(field, 'a');
+      const options = () => screen.getAllByRole('option');
+      const [, second] = options();
+      if (second == null) throw new Error('fewer than two countries match a');
+
+      fireEvent.mouseMove(second, { clientX: 40, clientY: 60 });
+      press(field, 'ArrowDown');
+      press(field, 'ArrowDown');
+      fireEvent.mouseLeave(second, { clientX: 400, clientY: 60 });
+      fireEvent.mouseMove(second, { clientX: 80, clientY: 60 });
+      expect(field.getAttribute('aria-activedescendant')).toBe(second.id);
+    });
+
+    it('forget the row a click chose once the list closes, so a pointer reaching it after a reopen takes it (sc-163970)', () => {
+      const field = picker();
+      type(field, 'a');
+      const fourth = screen.getAllByRole('option')[3];
+      if (fourth == null) throw new Error('fewer than four countries match a');
+
+      fireEvent.mouseMove(fourth, { clientX: 40, clientY: 100 });
+      fireEvent.click(fourth);
+      expect(screen.queryByRole('listbox')).toBeNull();
+
+      press(field, 'ArrowDown');
+      press(field, 'ArrowDown');
+      const row = screen.getAllByRole('option')[3];
+      if (row == null) throw new Error('fewer than four countries');
+      fireEvent.mouseMove(row, { clientX: 80, clientY: 100 });
+      expect(field.getAttribute('aria-activedescendant')).toBe(row.id);
+    });
+
     it('make the row a moving pointer reaches the one Enter takes (sc-163970)', () => {
       const field = picker();
       type(field, 'a');

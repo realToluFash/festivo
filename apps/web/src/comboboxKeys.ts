@@ -23,24 +23,37 @@ export function useComboboxKeys({
     setActiveRow(index);
   }, []);
 
+  const close = useCallback((): void => {
+    over.current = null;
+    setActive(-1);
+  }, [setActive]);
+
   function key(move: (index: number) => number): void {
     keptFrom.current = over.current;
     setActiveRow(move);
   }
 
-  /** sc-163970: after a key moves the active row, only a pointer reaching a different row takes it back. */
+  function still(event: MouseEvent): boolean {
+    const last = pointer.current;
+    return last?.x === event.clientX && last.y === event.clientY;
+  }
+
+  /** sc-163970: only a pointer reaching another row takes back a key's choice; a scroll moving rows under it reaches none. */
   function pointAt(index: number) {
     return {
       onMouseMove: (event: MouseEvent) => {
-        const last = pointer.current;
-        if (last?.x === event.clientX && last.y === event.clientY) return;
-        pointer.current = { x: event.clientX, y: event.clientY };
         over.current = index;
+        if (still(event)) {
+          if (keptFrom.current != null) keptFrom.current = index;
+          return;
+        }
+        pointer.current = { x: event.clientX, y: event.clientY };
         if (keptFrom.current === index) return;
         setActive(index);
       },
-      onMouseLeave: () => {
+      onMouseLeave: (event: MouseEvent) => {
         if (over.current === index) over.current = null;
+        if (!still(event) && keptFrom.current === index) keptFrom.current = null;
       },
     };
   }
@@ -62,5 +75,5 @@ export function useComboboxKeys({
     }
   }
 
-  return { active: picking ? active : -1, setActive, onKeyDown, pointAt };
+  return { active: picking ? active : -1, setActive, close, onKeyDown, pointAt };
 }
