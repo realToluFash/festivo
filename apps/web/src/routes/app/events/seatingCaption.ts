@@ -1,24 +1,13 @@
 import { useEffect, useState } from 'react';
 
+import { textWidth } from '../../../textWidth.ts';
+
 const CAPTION_INSET = 12;
 const CAPTION_HALF = 8;
 const BANNER_GAP = 12;
 
 export const CAPTION_FONT = '600 12.5px "Instrument Sans", sans-serif';
 export const NAME_FONT = '600 12px "Instrument Sans", sans-serif';
-
-let pen: CanvasRenderingContext2D | null | undefined;
-
-/** Measured in its font in a browser; where there is no canvas, the caller's estimate. */
-export function textWidth(text: string, font: string, estimate: (text: string) => number): number {
-  if (pen === undefined)
-    pen = navigator.userAgent.includes('jsdom')
-      ? null
-      : document.createElement('canvas').getContext('2d');
-  if (pen == null) return estimate(text);
-  pen.font = font;
-  return pen.measureText(text).width;
-}
 
 export const captionWidth = (text: string) =>
   textWidth(text, CAPTION_FONT, (shown) => Array.from(shown).length * 6.6);

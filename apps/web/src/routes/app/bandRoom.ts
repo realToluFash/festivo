@@ -1,5 +1,7 @@
 import { type RefObject, useLayoutEffect, useRef, useState } from 'react';
 
+import { textWidth } from '../../textWidth.ts';
+
 export interface BandParts {
   row: HTMLElement;
   room: HTMLElement;
@@ -7,16 +9,6 @@ export interface BandParts {
   word: HTMLElement;
   /** The switcher's name, and the width it must keep: the whole name, or its first six characters and "…" (ux, sc-169519). */
   name: { shown: HTMLElement; need: number } | null;
-}
-
-let ruler: CanvasRenderingContext2D | null | undefined;
-
-function textWidth(text: string, font: string): number {
-  ruler ??= document.createElement('canvas').getContext('2d');
-  if (ruler == null) return 0;
-  ruler.font = font;
-
-  return Math.ceil(ruler.measureText(text).width);
 }
 
 export function nameNeed(name: string, measure: (text: string) => number): number {
@@ -48,7 +40,12 @@ function bandParts(sidebar: HTMLElement | null, band: HTMLElement | null): BandP
     name:
       shown == null
         ? null
-        : { shown, need: nameNeed(shown.textContent ?? '', (text) => textWidth(text, font)) },
+        : {
+            shown,
+            need: nameNeed(shown.textContent ?? '', (text) =>
+              Math.ceil(textWidth(text, font, (each) => Array.from(each).length * 7)),
+            ),
+          },
   };
 }
 
@@ -88,15 +85,21 @@ export function useBandTight(
     };
 
     measure();
+    // A name first measured in the fallback face, with nothing resized when Instrument Sans arrives, is measured again.
+    let live = true;
+    void document.fonts?.ready.then(() => {
+      if (live) measure();
+    });
 
-    if (typeof ResizeObserver === 'undefined') return;
-
-    const observer = new ResizeObserver(measure);
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
 
     for (const element of [sidebar.current, band.current])
-      if (element != null) observer.observe(element);
+      if (element != null) observer?.observe(element);
 
-    return () => observer.disconnect();
+    return () => {
+      live = false;
+      observer?.disconnect();
+    };
   }, [sidebar, band, remeasure]);
 
   return tight;
