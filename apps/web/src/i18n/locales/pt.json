@@ -3900,6 +3900,7 @@
     "changedMany": "{{tables}} mudaram desde que foi proposto. Volte a executar o «Sentar por grupos».",
     "runAgain": "Sentar por grupos de novo",
     "chairProposed": "Proposta: {{name}}",
+    "chairProposedHeld": "Proposed: held for a companion",
     "guests_one": "{{count, number}} convidado",
     "guests_other": "{{count, number}} convidados",
     "guests_many": "{{count, number}} de convidados",

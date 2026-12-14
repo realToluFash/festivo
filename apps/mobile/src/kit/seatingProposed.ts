@@ -8,8 +8,8 @@ import {
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
-/** The assistant's proposed chairs, by place and seat, each with the name it reads (sc-147449). */
-export type ProposedSeats = ReadonlyMap<string, string>;
+/** The assistant's proposed chairs, by place and seat, each with the name it reads (sc-147449); held is a companion with no name of their own. */
+export type ProposedSeats = ReadonlyMap<string, { name: string; held: boolean }>;
 
 export const NO_PROPOSED: ProposedSeats = new Map();
 
@@ -25,30 +25,30 @@ export function proposedSeatsOf(
   const rows = pendingSeatRows(card, plan);
   if (rows.length === 0) return NO_PROPOSED;
   const byId = new Map(plan.guests.map((guest) => [guest.id, guest]));
-  const seats = new Map<string, string>();
+  const seats = new Map<string, { name: string; held: boolean }>();
 
   for (const row of rows)
     for (const one of row.seats) {
       const guest = byId.get(one.guestId);
       const own = guest?.fullName ?? card?.names[one.guestId] ?? '';
       const lead = guest?.leadId == null ? null : byId.get(guest.leadId);
-      const name =
-        own.trim() !== ''
-          ? guestFirstName(own)
-          : t('guestList.guestOf', { host: lead?.fullName ?? guest?.household ?? '' });
-      seats.set(at(row.tableId, one.seat), name);
+      const held = own.trim() === '';
+      const name = held
+        ? t('guestList.guestOf', { host: lead?.fullName ?? guest?.household ?? '' })
+        : guestFirstName(own);
+      seats.set(at(row.tableId, one.seat), { name, held });
     }
 
   return seats;
 }
 
 export function proposedAt(seats: ProposedSeats, placeId: string, seat: number): string | null {
-  return seats.get(at(placeId, seat)) ?? null;
+  return seats.get(at(placeId, seat))?.name ?? null;
 }
 
 function proposedOf(seats: ProposedSeats, placeId: string): { seat: number; name: string }[] {
   return [...seats]
-    .flatMap(([key, name]) => {
+    .flatMap(([key, { name }]) => {
       const split = key.lastIndexOf(':');
 
       return key.slice(0, split) === placeId ? [{ seat: Number(key.slice(split + 1)), name }] : [];
@@ -80,7 +80,7 @@ export function proposedLine(
   });
 }
 
-/** A free chair the assistant proposed reads "Proposed: {first name}"; any other chair reads as it is (null). */
+/** A free chair the assistant proposed reads "Proposed: {first name}", or "Proposed: held for a companion" as a held chair does once seated; any other chair reads as it is (null). */
 export function proposedChairWord(
   t: TFunction,
   seats: ProposedSeats,
@@ -88,9 +88,27 @@ export function proposedChairWord(
   seat: number,
   state: ChairState,
 ): string | null {
-  const name = state === 'empty' ? proposedAt(seats, placeId, seat) : null;
+  const proposed = state === 'empty' ? seats.get(at(placeId, seat)) : undefined;
+  if (proposed == null) return null;
 
-  return name == null ? null : t('seatAssist.proposedChair', { name });
+  return proposed.held
+    ? t('seatAssist.proposedChairHeld')
+    : t('seatAssist.proposedChair', { name: proposed.name });
+}
+
+/** A proposed chair as a place's name is heard: "Table 4, Seat 2, Proposed: Inês". */
+export function proposedChairSaid(
+  t: TFunction,
+  seats: ProposedSeats,
+  placeId: string,
+  seat: number,
+  table: string,
+): string {
+  const proposed = seats.get(at(placeId, seat));
+
+  return proposed?.held === true
+    ? t('seatAssist.chairProposedHeld', { table, seat })
+    : t('seatAssist.chairProposed', { table, seat, name: proposed?.name ?? '' });
 }
 
 /** A place's name as it is heard while chairs are proposed at it: "Table 4, 2 proposed". It is seen plain. */

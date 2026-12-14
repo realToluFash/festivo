@@ -7563,7 +7563,9 @@
     "review": "Examiner",
     "withProposal": "Assistant · proposition",
     "proposedChair": "Proposé : {{name}}",
+    "proposedChairHeld": "Proposed: held for a companion",
     "chairProposed": "{{table}}, place {{seat, number}}, proposé : {{name}}",
+    "chairProposedHeld": "{{table}}, Seat {{seat, number}}, Proposed: held for a companion",
     "tableProposedCount_one": "{{name}}, {{count, number}} proposé",
     "tableProposedCount_many": "{{name}}, {{count, number}} proposés",
     "tableProposedCount_other": "{{name}}, {{count, number}} proposés"

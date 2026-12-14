@@ -3900,6 +3900,7 @@
     "changedMany": "{{tables}} ont changé depuis la proposition. Relancez le placement par groupes.",
     "runAgain": "Relancer le placement par groupes",
     "chairProposed": "Proposition : {{name}}",
+    "chairProposedHeld": "Proposed: held for a companion",
     "guests_one": "{{count, number}} invité",
     "guests_other": "{{count, number}} invités",
     "guests_many": "{{count, number}} d’invités",

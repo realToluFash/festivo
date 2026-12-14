@@ -7,6 +7,7 @@ import {
   NO_PROPOSED,
   proposedAt,
   proposedAtPlace,
+  proposedChairSaid,
   proposedChairWord,
   proposedLine,
   proposedPlaceSaid,
@@ -149,6 +150,9 @@ describe('the assistant’s proposed chairs in Seating (sc-147449)', () => {
     expect(proposedChairWord(t, seats, 't4', 1, 'empty')).toBe('seatAssist.proposedChair:Inês');
     expect(proposedChairWord(t, seats, 't4', 1, 'taken')).toBeNull();
     expect(proposedChairWord(t, seats, 't4', 2, 'empty')).toBeNull();
+    expect(proposedChairWord(t, seats, 't8', 6, 'empty')).toBe('seatAssist.proposedChairHeld:');
+    expect(proposedChairSaid(t, seats, 't4', 1, 'Table 4')).toBe('seatAssist.chairProposed:Inês');
+    expect(proposedChairSaid(t, seats, 't8', 6, 'Table 8')).toBe('seatAssist.chairProposedHeld:');
     expect(proposedPlaceSaid(t, seats, 't8', 'Table 8')).toBe(
       'seatAssist.tableProposedCount:Table 8:2',
     );
