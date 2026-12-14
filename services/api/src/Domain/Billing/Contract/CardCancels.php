@@ -158,6 +158,10 @@ final readonly class CardCancels
         $timezone = $contract->getOrganisation()->getTimezone();
         $firstDay = $contract->getStartsOn();
 
+        if (null === $invoice->getPeriodStartsAt() || null === $invoice->getPeriodEndsAt()) {
+            $this->logger->warning(Str\format('Billing: card payment %s of cancelled subscription %s has no period, so none of it is refunded for contract %s; staff refund its share by hand.', $invoice->getProviderRef(), $cancel->getSubscriptionRef(), $contract->getId()->toRfc4122()));
+        }
+
         $this->paymentRefunds->forTerm(
             $contract,
             $invoice,

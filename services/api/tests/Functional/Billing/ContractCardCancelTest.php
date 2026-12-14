@@ -357,12 +357,12 @@ final class ContractCardCancelTest extends ApiTestCase
     {
         $this->onCard(BillingInterval::Month);
         $this->paid('jan', 24900, self::JANUARY);
-        $this->paid('up', 5000, ['2027-01-11T05:00:00Z', '2027-01-31T05:00:00Z'], at: '2027-01-11T05:00:00Z');
+        $this->paid('up', 5000, ['2027-01-11T05:00:00Z', '2027-01-31T05:00:00Z'], at: '2027-01-11T05:00:00Z', onLine: true);
         $this->saveContract('2027-01-21');
 
         $this->at('2027-01-21T05:00:00Z');
 
-        self::assertEqualsCanonicalizing([['txn_jan', 'partial', '8300'], ['txn_up', 'partial', '2500']], $this->refundsAsked(), '10 of 30 days, and 10 of the upgrade\'s 20');
+        self::assertEqualsCanonicalizing([['txn_jan', 'partial', '8300'], ['txn_up', 'partial', '2500']], $this->refundsAsked(), '10 of 30 days, and 10 of the upgrade\'s 20, read from its line');
     }
 
     #[Test]
@@ -461,8 +461,9 @@ final class ContractCardCancelTest extends ApiTestCase
     }
 
     /** @param array{string, string} $period */
-    private function paid(string $id, int $total, array $period, string $interval = 'month', string $status = 'completed', string $at = '2027-01-01T05:00:00Z', ?int $adjusted = null): void
+    private function paid(string $id, int $total, array $period, string $interval = 'month', string $status = 'completed', string $at = '2027-01-01T05:00:00Z', ?int $adjusted = null, bool $onLine = false): void
     {
+        $stretch = ['starts_at' => $period[0], 'ends_at' => $period[1]];
         $transaction = [
             'id' => 'txn_' . $id,
             'status' => $status,
@@ -472,12 +473,12 @@ final class ContractCardCancelTest extends ApiTestCase
             'currency_code' => 'USD',
             'origin' => 'subscription_recurring',
             'subscription_id' => 'sub_1',
-            'billing_period' => ['starts_at' => $period[0], 'ends_at' => $period[1]],
+            'billing_period' => $onLine ? null : $stretch,
             'custom_data' => ['organisation_id' => $this->organisation->getId()->toRfc4122(), 'plan' => 'enterprise'],
             'items' => [['price' => ['description' => 'enterprise ' . $interval . 'ly', 'billing_cycle' => ['interval' => $interval]]]],
             'details' => [
                 'totals' => ['grand_total' => (string) $total],
-                'line_items' => [['id' => 'txnitm_' . $id, 'totals' => ['total' => (string) $total], 'product' => ['name' => 'Soirely Enterprise']]],
+                'line_items' => [['id' => 'txnitm_' . $id, 'totals' => ['total' => (string) $total], 'product' => ['name' => 'Soirely Enterprise'], 'proration' => $onLine ? ['rate' => '0.66667', 'billing_period' => $stretch] : null]],
                 'adjusted_totals' => null === $adjusted ? null : ['grand_total' => (string) $adjusted],
             ],
         ];
