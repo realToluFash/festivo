@@ -62,6 +62,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import {
   AppState,
+  Platform,
   ScrollView,
   type ScrollViewInstance,
   StyleSheet,
@@ -167,6 +168,7 @@ import { useReducedMotion } from '../../reducedMotion.ts';
 import { useSignedIn } from '../../signedIn.ts';
 import type { LayoutKind } from '../../layout/classify.ts';
 import { tokens } from '../../theme/tokens.ts';
+import { afterMount } from '../afterMount.ts';
 import { BellRow, PaneBell, usePaneAssistant } from '../BellButton.tsx';
 import { type Switched, SwitchedNotice } from '../SwitchedNotice.tsx';
 import { bodyEdges } from '../bodyEdges.ts';
@@ -270,6 +272,8 @@ const READ_EVERY_MS = 30_000;
 const SAID_AFTER_FOCUS_MS = 1500;
 /** A menu or sheet has closed and the field can take focus again. */
 const SETTLED_MS = 400;
+/** The check's last row, scrolled to the stream's end: its action, the card's padding under it and the stream's. */
+const CHECK_FOOT = tokens.sizeHitPhonePrimary + tokens.spaceXl + 2 * tokens.spaceLg;
 /** After the ten seconds end, Soirely has waited its three seconds for a Cancel on its way and the worker has handed the message to the sender (sc-134137). */
 const COUNTDOWN_SETTLES_MS = 4500;
 
@@ -2755,6 +2759,9 @@ export function EventMessages({
     const followRefused: FieldWords = { ...draft?.refused };
 
     for (const field of draft?.over ?? []) followRefused[field] = limits[field];
+    // With the keys down a phone may not hold the whole composer; its box gives up height first, so Send stays on
+    // screen and the conversation keeps room for the check's last row (sc-172033).
+    const footShrinks = phone && !keysUp;
     const composerFoot =
       footing === 'none' ? null : footing === 'readOnly' ? (
         <OnlySendCard />
@@ -2765,6 +2772,7 @@ export function EventMessages({
             written={draft.written}
             refused={followRefused}
             tight={phone && keysUp}
+            shrinks={footShrinks}
             busy={draft.step.kind === 'checking'}
             tools={draft.step.kind !== 'check'}
             held={waits(draft.step)}
@@ -2941,7 +2949,17 @@ export function EventMessages({
           )}
         </View>
       ) : (
-        <FootStream phone={phone}>
+        <FootStream
+          phone={phone}
+          least={footShrinks ? CHECK_FOOT : 0}
+          revealCheck={
+            Platform.OS === 'android' &&
+            footShrinks &&
+            followingOpen &&
+            draft?.step.kind === 'check'
+          }
+          going={draft?.step.kind === 'check' ? draft.step.going : undefined}
+        >
           {shown != null && <DayRule message={shown} now={now} timeZone={event.timeZone} />}
           <ConversationOnScreen key={openId ?? ''}>{conversation}</ConversationOnScreen>
         </FootStream>
@@ -3067,7 +3085,9 @@ export function EventMessages({
       page = (
         <KeysClear style={styles.fill}>
           {page}
-          {foot != null && <View style={phone && styles.phonePad}>{foot}</View>}
+          {foot != null && (
+            <View style={[phone && styles.phonePad, footShrinks && styles.shrink]}>{foot}</View>
+          )}
         </KeysClear>
       );
     if (open.kind === 'message' && phone)
@@ -3374,18 +3394,68 @@ function GroupLead({ eventId, side }: { eventId: string; side: number }) {
 }
 
 /** An opened message's stream, held to the foot and opened at its last message, as a chat reads (sc-125896). */
-function FootStream({ phone, children }: { phone: boolean; children: ReactNode }) {
+function FootStream({
+  phone,
+  least = 0,
+  revealCheck,
+  going,
+  children,
+}: {
+  phone: boolean;
+  /** The height a composer that shrinks leaves the stream at the least. */
+  least?: number;
+  revealCheck: boolean;
+  going: Going | undefined;
+  children: ReactNode;
+}) {
   const stream = useRef<ScrollViewInstance>(null);
-  const toEnd = () => stream.current?.scrollToEnd({ animated: false });
+  const pendingScroll = useRef<(() => void) | null>(null);
+  const draggedCheck = useRef(false);
+  const scrollToEnd = useCallback(() => stream.current?.scrollToEnd({ animated: false }), []);
+  const cancelScroll = useCallback(() => {
+    pendingScroll.current?.();
+    pendingScroll.current = null;
+  }, []);
+  const revealAfterMount = useCallback(() => {
+    if (draggedCheck.current || pendingScroll.current != null) return;
+    // Android can dispatch scroll commands before the same frame's native mount items (sc-172033).
+    pendingScroll.current = afterMount(() => {
+      pendingScroll.current = null;
+      scrollToEnd();
+    });
+  }, [scrollToEnd]);
+
+  useLayoutEffect(() => {
+    draggedCheck.current = false;
+    if (revealCheck) revealAfterMount();
+    return cancelScroll;
+  }, [cancelScroll, revealAfterMount, revealCheck]);
+
+  useLayoutEffect(() => {
+    if (!revealCheck || going?.notSent == null) return;
+    draggedCheck.current = false;
+    cancelScroll();
+    revealAfterMount();
+  }, [cancelScroll, going, revealAfterMount, revealCheck]);
+
+  const toEnd = revealCheck ? revealAfterMount : scrollToEnd;
 
   return (
     <ScrollView
       ref={stream}
-      style={styles.fill}
+      style={[styles.fill, { minHeight: least }]}
       contentContainerStyle={[styles.stream, phone ? styles.phoneStream : styles.paneStream]}
       keyboardShouldPersistTaps="handled"
       onLayout={toEnd}
       onContentSizeChange={toEnd}
+      onScrollBeginDrag={
+        revealCheck
+          ? () => {
+              draggedCheck.current = true;
+              cancelScroll();
+            }
+          : undefined
+      }
     >
       {children}
     </ScrollView>
@@ -3863,6 +3933,7 @@ const styles = StyleSheet.create({
     paddingBottom: tokens.spaceXxs,
   },
   fill: { flex: 1 },
+  shrink: { flexShrink: 1 },
   wholePage: { flexGrow: 1 },
   wholeStream: { flexGrow: 1, flexShrink: 0 },
   grow: { flex: 1, minWidth: 0 },
