@@ -173,6 +173,25 @@ def wakes(role, comment, story):
     return not (role in R.TESTERS and story["state"] == "Ready For QA")
 
 
+TAKEN_OVER_GRACE = 60 * 60
+
+
+def read_before_takeover(stories, roles, handled, testers, before):
+    """Comments still open for roles this machine has just taken from another, posted before
+    `before`. The machine that held the role read them, and only its own queue knows which it
+    settled without a reply, so they would all wake the role here at once."""
+    found = {}
+    for story in stories:
+        if story.get("archived"):
+            continue
+        for role in roles:
+            for comment in open_for(role, story, handled, testers):
+                at = T.epoch(comment.get("at"))
+                if at is not None and at < before:
+                    found.setdefault(role, []).append(comment["id"])
+    return found
+
+
 def inbox_items(stories, handled=frozenset(), testers=None):
     """A comment on a Done story wakes as on any other, if it came after the story was done:
     what was left open before then was settled by finishing it."""

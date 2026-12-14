@@ -431,6 +431,35 @@ class Run(unittest.TestCase):
         self.assertEqual(self.platform.launched, [])
         self.assertIn("dev2: running on tolu-mac, last seen 30s ago", self.said)
 
+    def asked_lead(self, *ats):
+        def stamp(at):
+            return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(at))
+        store.put_story(self.db, {"id": 7, "state": "In Review", "labels": [], "comments": [
+            {"id": index + 1, "parent": None, "at": stamp(at),
+             "text": f"[lead] (from dev2)\nquestion {index + 1}"}
+            for index, at in enumerate(ats)]})
+
+    def test_a_role_taken_from_another_machine_starts_from_the_last_hours_comments(self):
+        self.remote.beat("tolu-mac", ON_ZERO, started={"lead"})
+        self.remote.create(shared.role_ref("lead"), shared.record("role", role="lead",
+                                                                  machine="tolu-mac"))
+        self.asked_lead(ON_ZERO - 3 * 3600, ON_ZERO - 600)
+        self.run_once(ON_ZERO)
+        self.assertEqual(store.handled(self.db), set())
+        later = ON_ZERO + 6 * MINUTE
+        self.run_once(later)
+        self.assertEqual(store.handled(self.db), {("lead", 1)})
+        self.assertIn("lead: taken over here; 1 comments older than an hour count as read by "
+                      "the machine that held it", self.said)
+        self.run_once(later + MINUTE)
+        self.assertEqual(store.handled(self.db), {("lead", 1)})
+
+    def test_a_role_held_here_from_the_first_minute_keeps_every_comment(self):
+        self.asked_lead(ON_ZERO - 3 * 3600)
+        self.run_once(ON_ZERO)
+        self.run_once(ON_ONE)
+        self.assertEqual(store.handled(self.db), set())
+
     def test_ops_on_a_machine_without_the_ops_lease_does_only_this_machines_work(self):
         self.remote.beat("tolu-mac", ON_ZERO, started={"ops"})
         self.remote.create(shared.role_ref("ops"), shared.record("role", role="ops",
