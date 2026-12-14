@@ -902,6 +902,7 @@ export function ResendCard() {
   const sentenceId = useId();
   const lineId = useId();
   const stop = useSendingStopped('reached', RESEND_AT);
+  const [asked, setAsked] = useState(false);
 
   if (resend == null) return null;
 
@@ -978,7 +979,7 @@ export function ResendCard() {
           {check.whatsApps > 0 && (
             <p className="mg-check-ink">{many('whatsAppWaits', check.whatsApps)}</p>
           )}
-          <WaysPast />
+          <WaysPast asked={asked} onAsked={() => setAsked(true)} />
         </div>
       )}
       {!none && inbox.balance > 0 && check.credits > 0 && (

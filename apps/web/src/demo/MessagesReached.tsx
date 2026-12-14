@@ -46,6 +46,7 @@ import {
 } from './messages.ts';
 import { useInbox } from './messagesContext.ts';
 import { DeliveryMark } from './DeliveryMark.tsx';
+import { WaysPast } from './MessagesWaits.tsx';
 import { StoppedAbove, StoppedSlot } from './SendingStopped.tsx';
 import { RESEND_AT, STOPPED_FOCUS, useSendingStopped } from './useSendingStopped.ts';
 import { Legend, ReachBar, WhyNot } from './MessagesParts.tsx';
@@ -687,7 +688,7 @@ function TrySmsCard({
   onSend: () => void;
   onCancel: () => void;
 }) {
-  const { inbox, tell, whyOff } = useInbox();
+  const { inbox, whyOff } = useInbox();
   const cost = trySmsOf(phone, inbox.balance);
 
   return (
@@ -711,13 +712,7 @@ function TrySmsCard({
             <Glyph name="clock" size={15} weight={2.2} />
             {cost.waits}
           </p>
-          <button
-            type="button"
-            className="desk-text"
-            onClick={() => tell(`${MW.addCredits} has its own design.`)}
-          >
-            {MW.addCredits}
-          </button>
+          <WaysPast />
         </div>
       )}
       <div className="mg-acts">

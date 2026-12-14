@@ -988,6 +988,45 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
   );
 
   it(
+    'gives a member without billing.manage Ask an owner on Try SMS instead too (lead, #6751)',
+    SLOW,
+    async () => {
+      await messages('resendShortAsk');
+      fireEvent.click(screen.getByRole('button', { name: 'Change it' }));
+      fireEvent.click(screen.getAllByRole('button', { name: 'Try SMS instead' })[0] as HTMLElement);
+      const card = () => {
+        const one = document.querySelector('.mg-try-sms');
+        if (!(one instanceof HTMLElement)) throw new Error('no Try SMS instead card');
+        return within(one);
+      };
+
+      expect(card().getByText('1 SMS message will wait for credits.')).toBeDefined();
+      expect(card().queryByRole('button', { name: 'Add credits' })).toBeNull();
+      fireEvent.click(card().getByRole('button', { name: 'Ask an owner' }));
+      expect(
+        await card().findByText('The owners have been sent the link to Plan and billing.'),
+      ).toBeDefined();
+    },
+  );
+
+  it(
+    'keeps the owners asked when SMS is unticked and ticked again (lead, #6751)',
+    SLOW,
+    async () => {
+      await messages('resendShortAsk');
+      const check = () => screen.getByRole('alertdialog', { name: 'Check it before it goes' });
+      const sent = 'The owners have been sent the link to Plan and billing.';
+
+      fireEvent.click(within(check()).getByRole('button', { name: 'Ask an owner' }));
+      expect(await within(check()).findByText(sent)).toBeDefined();
+      fireEvent.click(within(check()).getByRole('checkbox', { name: 'SMS' }));
+      fireEvent.click(within(check()).getByRole('checkbox', { name: 'SMS' }));
+      expect(within(check()).getByText(sent)).toBeDefined();
+      expect(within(check()).queryByRole('button', { name: 'Ask an owner' })).toBeNull();
+    },
+  );
+
+  it(
     'keeps the resend check’s ticks when only an unticked channel would reach them, and counts again',
     SLOW,
     async () => {

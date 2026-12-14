@@ -58,7 +58,16 @@ export function WaitBlock({
 }
 
 /** sc-114844's ways past for the reader's role, after any Send without: Add credits with billing.manage, Ask an owner without it. */
-export function WaysPast({ children = null }: { children?: ReactNode }) {
+export function WaysPast({
+  children = null,
+  asked = false,
+  onAsked,
+}: {
+  children?: ReactNode;
+  /** The owners were already asked from this card, so the way past opens on the sent line. */
+  asked?: boolean;
+  onAsked?: () => void;
+}) {
   const { tell, to } = useInbox();
   const billing = billingOf(to.state);
 
@@ -74,14 +83,22 @@ export function WaysPast({ children = null }: { children?: ReactNode }) {
           {MW.addCredits}
         </button>
       ) : (
-        <AskOwner start={billing} owners={ownersOf(to.state)} />
+        <AskOwner start={asked ? 'sent' : billing} owners={ownersOf(to.state)} onSent={onAsked} />
       )}
     </div>
   );
 }
 
 /** Ask an owner, for a member without billing.manage (sc-3963): the owners sent the link, or Not sent and try again. */
-export function AskOwner({ start, owners }: { start: Exclude<Billing, 'add'>; owners: number }) {
+export function AskOwner({
+  start,
+  owners,
+  onSent,
+}: {
+  start: Exclude<Billing, 'add'>;
+  owners: number;
+  onSent?: (() => void) | undefined;
+}) {
   const { focus } = useInbox();
   const [billing, setBilling] = useState<Billing>(start);
   const timer = useRef<number | undefined>(undefined);
@@ -93,6 +110,7 @@ export function AskOwner({ start, owners }: { start: Exclude<Billing, 'add'>; ow
     setBilling('asking');
     timer.current = window.setTimeout(() => {
       setBilling('sent');
+      onSent?.();
       focus('asked');
     }, ASKING_MS);
   }
