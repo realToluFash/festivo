@@ -8,8 +8,7 @@ import { SIDE_AREA_GLYPHS } from '../components/eventSideAreas.ts';
 import { PHONE_WIDTH, usePhoneWidth } from '../phoneWidth.ts';
 import { DemoBell } from './DemoBell.tsx';
 import { NotFound } from '../routes/public/NotFound.tsx';
-import { AREAS, clockOf, sampleEvent } from './events.ts';
-import { SheetEventHead } from './EventSidebar.tsx';
+import { AREAS } from './events.ts';
 import {
   type Handoff,
   HW,
@@ -159,7 +158,10 @@ function HandoffMenu({
     <MenuSheet id={id} person={VIEWERS.folake} tell={tell} onClose={onClose}>
       {handoff.kind === 'event' ? (
         <nav className="ev-side-nav" aria-label={handoff.name}>
-          <HandoffEventHead handoff={handoff} onClose={onClose} />
+          <Link className="today-place ev-side-back" to="/demo/events" onClick={onClose}>
+            <Glyph name="back" size={17} weight={2.4} />
+            {HW.events}
+          </Link>
           <ul className="today-places">
             {AREAS.map((one) => {
               const current = one.area === handoff.area;
@@ -197,32 +199,5 @@ function HandoffMenu({
         </ul>
       )}
     </MenuSheet>
-  );
-}
-
-/** ‹ Events and the event's card, as the product's sheet draws them once the handoff has read the event; `?state=long` keeps its long name. */
-function HandoffEventHead({
-  handoff,
-  onClose,
-}: {
-  handoff: Extract<Handoff, { kind: 'event' }>;
-  onClose: () => void;
-}) {
-  const event = sampleEvent(handoff.eventId);
-
-  if (event == null)
-    return (
-      <Link className="today-place ev-side-back" to="/demo/events" onClick={onClose}>
-        <Glyph name="back" size={17} weight={2.4} />
-        {HW.events}
-      </Link>
-    );
-
-  return (
-    <SheetEventHead
-      event={{ ...event, name: handoff.name }}
-      now={clockOf(null)}
-      onFollow={onClose}
-    />
   );
 }

@@ -89,17 +89,22 @@ describe('an event’s page in a phone browser (sc-55397)', () => {
     expect(await screen.findByText('Guests', { selector: '.ho-area' })).toBeTruthy();
   });
 
-  it('draws the event’s card under Events in Menu, as the product’s sheet', SLOW, async () => {
-    atPhoneWidth();
-    await open('/demo/handoff?state=area&area=seating');
+  it(
+    'heads Menu with ‹ Events and no event card, as the product’s handoff (sc-168606)',
+    SLOW,
+    async () => {
+      atPhoneWidth();
+      await open('/demo/handoff?state=area&area=seating');
 
-    fireEvent.click(screen.getByRole('button', { name: HW.menu }));
-    const sheet = screen.getByRole('dialog', { name: HW.menu });
-    expect(within(sheet).getByText(sampleEvent(HANDOFF_EVENT)?.name ?? '')).toBeTruthy();
-    expect(within(sheet).getByRole('link', { name: HW.events }).getAttribute('href')).toBe(
-      '/demo/events',
-    );
-  });
+      fireEvent.click(screen.getByRole('button', { name: HW.menu }));
+      const sheet = screen.getByRole('dialog', { name: HW.menu });
+      expect(within(sheet).queryByText(sampleEvent(HANDOFF_EVENT)?.name ?? '')).toBeNull();
+      expect(sheet.querySelector('.ev-side-event')).toBeNull();
+      expect(within(sheet).getByRole('link', { name: HW.events }).getAttribute('href')).toBe(
+        '/demo/events',
+      );
+    },
+  );
 
   it('ends Menu as the shell does: Settings, the person, and the language', SLOW, async () => {
     atPhoneWidth();
