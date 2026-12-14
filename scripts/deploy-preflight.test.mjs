@@ -29,7 +29,9 @@ const rangesLines = (ranges) =>
     line.includes('MAIL_WEBHOOK_ALLOWED_RANGES holds'),
   );
 
-describe('the pre-flight', () => {
+// Each preflight() runs the real script, which searches the whole history for a secret: on CI
+// a test that runs it three times takes longer than vitest's five seconds.
+describe('the pre-flight', { timeout: 60_000 }, () => {
   it.each(['RP_HOST', 'SOIRELY_ANDROID_CERT_SHA256', 'SOIRELY_APPLE_APP_ID'])(
     'passes %s left empty, which turns its passkey file off',
     (key) => {
@@ -259,8 +261,7 @@ describe('the pre-flight', () => {
       ).toContain(
         'ok    AXIOM_ENABLED is true: every line is shipped to https://eu-central-1.aws.edge.axiom.co/v1/ingest/soirely',
       );
-      // The token is a secret, so the pre-flight searches the whole history for it.
-    }, 60_000);
+    });
 
     it('refuses a setting that is neither true nor false', () => {
       expect(preflight('AXIOM_ENABLED=yes\n')).toContain(
@@ -275,7 +276,7 @@ describe('the pre-flight', () => {
       expect(readFileSync('deploy/env.example', 'utf8')).toMatch(/^AXIOM_ENABLED=false /m);
     });
   });
-  describe('billing (sc-159404)', { timeout: 60_000 }, () => {
+  describe('billing (sc-159404)', () => {
     const paddleKeys = [
       'PADDLE_API_BASE',
       'PADDLE_API_KEY',
