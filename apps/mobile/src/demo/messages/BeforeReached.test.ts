@@ -171,7 +171,7 @@ describe('a Held or too-late row offers Mark as told in person alone (sc-172092)
     expect(viewOf(m).resend).toBe(0);
   });
 
-  it('offers no Try SMS instead once it went too late, and resends to the 3', () => {
+  it('offers no Try SMS instead once it went too late, and no resend', () => {
     const m = startOf('beforeSentTooLate', false);
 
     expect(groupsOf(m)[0]).toEqual([W.tooLate, 3]);
@@ -179,7 +179,7 @@ describe('a Held or too-late row offers Mark as told in person alone (sc-172092)
       expect(personOf(m, key)?.trySms).toBe(false);
       expect(personOf(m, key)?.fixes).toEqual([W.toldInPerson]);
     }
-    expect(viewOf(m).resend).toBe(3);
+    expect(viewOf(m).resend).toBe(0);
   });
 });
 
@@ -259,32 +259,8 @@ describe('what a resend of Before you come sent (sc-172092)', () => {
     expect(groupsOf(sent)[0]).toEqual([W.inProgress, 3]);
   });
 
-  it('tells a guest who agreed to WhatsApp there, at its credits, in place of the too-late line', () => {
-    const m = startOf('beforeSentTooLate', false);
-    const ticks = resendTicksOf(m, 'before');
-    const check = resendOf(m, 'before', ticks);
-    const sent = resent(m, ticks);
-
-    expect(ticks).toEqual({ email: true, sms: true, wa: true });
-    expect(check.whatsApps).toBe(1);
-    expect(check.texts).toBe(2);
-    expect(check.whatsAppCredits).toBeGreaterThan(0);
-    expect(m.balance - sent.balance).toBe(check.credits);
-    expect(linesOf(m, CHIDI)).toEqual(['WhatsApp · Not sent: too late']);
-    expect(linesOf(sent, CHIDI)).toEqual(['WhatsApp · Sending…']);
-    expect(groupsOf(sent)[0]).toEqual([W.inProgress, 3]);
-  });
-
-  it('puts the text in place of the too-late line, so the row has one SMS line', () => {
-    const sent = resent(startOf('beforeSentTooLate', false), { email: true, sms: true, wa: false });
-
-    expect(linesOf(sent, JOAQUIN)).toEqual(['SMS · Sent · 09:41']);
-    expect(linesOf(sent, CHIDI)).toEqual(['SMS · Sent · 09:41', 'WhatsApp · Not sent: too late']);
-  });
-
   it('gives each still left the true reason for each ticked channel', () => {
-    const m = startOf('beforeSentTooLate', false);
-    const check = resendOf(m, 'before', { email: true, sms: false, wa: true });
+    const check = resendOf(emailOnly(), 'before', { email: true, sms: false, wa: true });
 
     expect(check.names.some((line) => line.startsWith('Chidi Okeke'))).toBe(false);
     expect(check.names).toContain('Joaquín Ruiz · No email address · Has not agreed to WhatsApp');
