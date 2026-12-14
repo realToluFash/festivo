@@ -121,6 +121,7 @@ describe('Credits on Billing in the support console (sc-147455)', () => {
 
     const ask = await screen.findByRole('alertdialog', { name: 'Approve 400 credits?' });
     expect(within(ask).getByText('Only 124 credits are left on this line.')).toBeDefined();
+    expect(document.activeElement).toBe(within(ask).getByRole('button', { name: 'Approve it' }));
     fireEvent.click(within(ask).getByRole('button', { name: 'Approve it' }));
     await within(ask).findByRole('button', { name: 'Approve it' }, ANSWERED);
     expect(screen.getByRole('alertdialog', { name: 'Approve 400 credits?' })).toBeDefined();
@@ -294,6 +295,7 @@ describe('Credits on Billing in the support console (sc-147455)', () => {
     await open('approveFailed');
 
     const ask = await screen.findByRole('alertdialog', { name: 'Approve 15,000 credits?' });
+    expect(document.activeElement).toBe(within(ask).getByRole('button', { name: 'Approve it' }));
     expect(
       within(ask).getByText('That did not go through. Nothing changed. Try again in a moment.'),
     ).toBeDefined();
@@ -333,6 +335,7 @@ describe('Credits on Billing in the support console (sc-147455)', () => {
     const ask = await screen.findByRole('alertdialog', {
       name: 'Withdraw your request for 12,000 credits?',
     });
+    expect(document.activeElement).toBe(within(ask).getByRole('button', { name: 'Withdraw it' }));
     expect(
       within(ask).getByText('That did not go through. Nothing changed. Try again in a moment.'),
     ).toBeDefined();

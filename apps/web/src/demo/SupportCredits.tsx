@@ -603,7 +603,6 @@ function DecideAsk({
           : undefined
       }
       failed={refused != null ? onlyLeft(refused) : phase === 'failed' ? W.sendFailed : undefined}
-      keepFirst
       first={needsReason ? input : undefined}
       onKeep={onKeep}
       onGo={go}
