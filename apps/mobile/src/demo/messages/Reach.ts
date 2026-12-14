@@ -30,6 +30,7 @@ import {
   type ReachPart,
   SENDING_GROUPS,
   SENDING_REACH,
+  SENT_AGAIN_AT,
   SMS_FAILED,
   WHATSAPP_NUMBERS,
   formatCount,
@@ -45,7 +46,7 @@ import {
   STOP_CAUGHT_GROUP,
   parkingReachOf,
 } from './ReasonsSample.ts';
-import { BW, beforeReachOf } from './BeforeSent.ts';
+import { BW, beforeReachOf, beforeWhatsApp } from './BeforeSent.ts';
 import { STW } from './SoirelyStop.ts';
 import { readsOnly } from './NoticeStates.ts';
 import { failedReason } from './Sms.ts';
@@ -134,8 +135,65 @@ function fixedBefore(m: Messages, of: ReachedOf, person: NotReached): boolean {
   return of === 'draft' && isPageOnlyRow(person) && m.fixedBefore?.includes(person.key) === true;
 }
 
+/** A channel's line in place of the one it went on before, or first when it had none (sc-3966: replaced once it is sent again), as the web's `sentInPlace`. */
+function sentInPlace(
+  lines: readonly ReachLine[],
+  channel: ChannelKey | ((line: ReachLine) => boolean),
+  sent: ReachLine,
+): readonly ReachLine[] {
+  const on =
+    typeof channel === 'function'
+      ? channel
+      : ({ word }: ReachLine) =>
+          word === CHANNEL_WORD[channel] || word.startsWith(say.where(CHANNEL_WORD[channel], ''));
+  const at = lines.findIndex(on);
+
+  return at < 0 ? [sent, ...lines] : lines.map((line, index) => (index === at ? sent : line));
+}
+
+/** The email a resend or Send again sent to an address added since: Sent, when, and the address. */
+function emailSent(at: string, address: string): ReachLine {
+  return { mark: 'sent', word: [CHANNEL_WORD.email, W.sent, at].join(' · '), reason: address };
+}
+
+/** Where what went since puts one of Before you come's guests: In progress once anything is on its way, Held while all of it waits for credits, and null while nothing has gone (sc-159881). */
+function beforeWay(m: Messages, key: PersonKey): 'inProgress' | 'held' | null {
+  const at = personAt('before', key);
+  const texted = m.texted?.[at];
+  const whatsApp = m.resentOn?.[at]?.includes('wa') === true;
+  const whatsAppHeld = m.whatsAppHeld?.includes(at) === true;
+  const emailed = m.again[at] != null && m.fixed[key] != null;
+  if (texted == null && !whatsApp && !whatsAppHeld && !emailed) return null;
+
+  return emailed || whatsApp || (texted != null && texted !== 'held') ? 'inProgress' : 'held';
+}
+
+/** One of Before you come's guests once something went: "No email address" alone as a manual row reads, the email sent in its place, and each text or WhatsApp over the line it went on before, as the web's `beforeNow` (sc-159881). */
+function beforeNow(m: Messages, person: NotReached): ReachPerson | null {
+  if (beforeWay(m, person.key) == null) return null;
+  const at = personAt('before', person.key);
+  const texted = m.texted?.[at];
+  const sentAt = m.again[at];
+  const address = m.fixed[person.key];
+  const lines = settled(person.lines);
+  const emailed =
+    sentAt == null || address == null
+      ? lines
+      : sentInPlace(lines, (line) => isChannel(line, 'addEmail'), emailSent(sentAt, address));
+  const textedToo = texted == null ? emailed : sentInPlace(emailed, 'sms', TEXTED_LINE[texted]);
+  const whatsAppHeld = m.whatsAppHeld?.includes(at) === true;
+  const whatsApp =
+    whatsAppHeld || m.resentOn?.[at]?.includes('wa') === true
+      ? sentInPlace(textedToo, 'wa', whatsAppHeld ? WHATSAPP_HELD : SENDING_LINE.wa)
+      : textedToo;
+
+  return { ...person, lines: whatsApp, fixes: [W.toldInPerson], offer: false };
+}
+
 /** After a fix or an add: the channel lines keep what happened, and the row reads Updated · not sent yet until Send again, then the new channel reads Sent. */
 function shownPerson(m: Messages, of: ReachedOf, person: NotReached): ReachPerson {
+  const before = of === 'before' ? beforeNow(m, person) : null;
+  if (before != null) return before;
   const texted = m.texted?.[personAt(of, person.key)];
   const resent = m.resentOn?.[personAt(of, person.key)];
   const waHeld = m.whatsAppHeld?.includes(personAt(of, person.key)) === true;
@@ -149,7 +207,7 @@ function shownPerson(m: Messages, of: ReachedOf, person: NotReached): ReachPerso
   if (texted != null)
     return {
       ...person,
-      lines: textedLines(settled(person.lines), texted),
+      lines: textedLines(person.lines, texted),
       fixes: [W.toldInPerson],
       offer: false,
     };
@@ -171,12 +229,10 @@ function shownPerson(m: Messages, of: ReachedOf, person: NotReached): ReachPerso
     };
   }
 
-  const channel = how === 'addPhone' ? CHANNEL_WORD.sms : CHANNEL_WORD.email;
-  const sent: ReachLine = {
-    mark: 'sent',
-    word: [channel, W.sent, sentAt].join(' · '),
-    reason: address,
-  };
+  const sent: ReachLine =
+    how === 'addPhone'
+      ? { mark: 'sent', word: [CHANNEL_WORD.sms, W.sent, sentAt].join(' · '), reason: address }
+      : emailSent(sentAt, address);
   const index = person.lines.findIndex((line) => isChannel(line, how));
   const lines =
     index < 0
@@ -406,6 +462,12 @@ function counted(m: Messages, of: ReachedOf): Counted {
       const toldAt = m.toldIn[at];
       if (toldAt != null) {
         told.push(toldPerson(shown, toldAt));
+        return [];
+      }
+      if (of === 'before') {
+        const way = beforeWay(m, person.key);
+        if (way == null || way === group.key) return [shown];
+        (way === 'held' ? held : going).push(shown);
         return [];
       }
       const texted = m.texted?.[at];
@@ -684,7 +746,8 @@ function givenBy(m: Messages, person: NotReached): readonly ChannelKey[] {
 /** Every channel a resend could tell them on: each fix's and add's own, their mobile unless it stopped texts, else the text not confirmed or email, and WhatsApp for whoever agreed to it. */
 function channelsOf(m: Messages, group: GroupKey, person: NotReached): readonly ChannelKey[] {
   if (isPageOnlyRow(person)) return [...(PAGE_ONLY_CAN[person.key] ?? []), ...givenBy(m, person)];
-  const wa: ChannelKey[] = WHATSAPP_NUMBERS[person.key] != null ? ['wa'] : [];
+  const wa: ChannelKey[] =
+    WHATSAPP_NUMBERS[person.key] != null || beforeWhatsApp(person.key) != null ? ['wa'] : [];
   if (person.tellable !== true) return wa;
   const texts = person.mobile != null && person.mobile.stopped !== true;
   if (m.fixed[person.key] != null) {
@@ -747,6 +810,11 @@ function resendBy(m: Messages, c: Counted, ticks: ResendTicks): readonly ResendO
 
 const RESEND_FIRST: readonly PersonKey[] = ['joaquin', 'sophie'];
 
+/** WhatsApp's credits for each it tells: a guest's number's, or Before you come's guest's country's (sc-159881). */
+function whatsAppCreditsOf(keys: readonly PersonKey[]): number {
+  return keys.reduce((sum, key) => sum + (beforeWhatsApp(key) ?? whatsAppCreditsFor([key])), 0);
+}
+
 /** Resend to the {n} not reached: in progress and told left out; those with an address on a ticked channel are told, the rest listed. */
 export function resendOf(
   m: Messages,
@@ -763,7 +831,7 @@ export function resendOf(
       : 0;
   const texted = told.filter((one) => one.on.includes('sms'));
   const whatsApped = told.filter((one) => one.on.includes('wa')).map((one) => one.person.key);
-  const whatsAppCredits = whatsAppCreditsFor(whatsApped);
+  const whatsAppCredits = whatsAppCreditsOf(whatsApped);
   const count = told.length + out;
   const cant = by.filter((one) => !told.includes(one)).map((one) => one.person);
   const sample = cant.filter((person) => person.key === 'joaquin' || person.key === 'sophie');
@@ -780,7 +848,7 @@ export function resendOf(
         ? RESEND_FIRST.flatMap((key) => sample.filter((person) => person.key === key)).map(
             (person) => whyNot(person, ticks),
           )
-        : cant.slice(0, 2).map((person) => whyNot(person, ticks)),
+        : (of === 'before' ? cant : cant.slice(0, 2)).map((person) => whyNot(person, ticks)),
     texts: texted.length,
     whatsApps: whatsApped.length,
     credits:
@@ -858,14 +926,20 @@ function resentPageOnly(m: Messages, after: Messages, ticks: ResendTicks): Messa
   const resentOn = { ...after.resentOn };
   const texted = { ...after.texted };
   const whatsAppHeld = [...(after.whatsAppHeld ?? [])];
+  const again = { ...after.again };
   let balance = after.balance;
 
   for (const { person, on } of told) {
     const at = personAt(of, person.key);
-    const whatsApp = whatsAppCreditsFor([person.key]);
+    const whatsApp = whatsAppCreditsOf([person.key]);
     const waHeld = on.includes('wa') && whatsApp > balance;
-    const others = on.filter((channel) => channel !== 'sms' && !(channel === 'wa' && waHeld));
+    const emailed = of === 'before' && on.includes('email');
+    const others = on.filter(
+      (channel) =>
+        channel !== 'sms' && !(channel === 'wa' && waHeld) && !(channel === 'email' && emailed),
+    );
     if (others.length > 0) resentOn[at] = others;
+    if (emailed) again[at] = SENT_AGAIN_AT;
     if (waHeld) whatsAppHeld.push(at);
     else if (on.includes('wa')) balance -= whatsApp;
     if (on.includes('sms')) {
@@ -880,6 +954,7 @@ function resentPageOnly(m: Messages, after: Messages, ticks: ResendTicks): Messa
     resentOn,
     texted,
     whatsAppHeld,
+    again,
     balance,
     ...(pageOnly
       ? { resentOut: ticks.email ? pageOnlyFor(m).drawnOut : (after.resentOut ?? 0) }

@@ -3,14 +3,12 @@ import { listFormat } from '@soirely/domain';
 import { PART_CREDITS, type PartCountry, smsParts } from '../events/MakeLive.ts';
 import { AW, type Phone, WHATSAPP_CREDITS, beforeSms, seed } from './AutomaticModel.ts';
 import {
-  type AutoGroup,
   type GroupKey,
   type Mobile,
   type NotReached,
   type PersonKey,
   type ReachGroup,
   type ReachLine,
-  type ReachPart,
   byName,
   initialsOf,
 } from './MessagesSample.ts';
@@ -113,12 +111,6 @@ export type BeforeSent = {
   head: string;
   when: string;
   row: string;
-  line: string;
-  sum: string;
-  reached: number;
-  of: number;
-  parts: readonly ReachPart[];
-  groups: readonly AutoGroup[];
   inset: BeforeInset | null;
 };
 
@@ -158,40 +150,13 @@ function people(kind: BeforeCase): Person[] {
   });
 }
 
-const groupOf = (word: string, list: readonly Person[]): AutoGroup => ({
-  word,
-  people: [...list]
-    .sort((a, b) => byName(a.name, b.name))
-    .map((one) => ({ initials: initialsOf(one.name), name: one.name, lines: one.lines })),
-});
-
-const NOT_REACHED: Record<BeforeCase, { word: string; group: string; mark: ReachPart['mark'] }> = {
-  held: { word: W.held, group: W.held, mark: 'sending' },
-  tooLate: { word: W.notSent, group: W.notSent, mark: 'none' },
-  emailOnly: { word: W.notReachedWord, group: BW.noEmailGroup, mark: 'none' },
-  partial: { word: W.held, group: W.held, mark: 'sending' },
-};
-
-const tail = (kind: BeforeCase, count: number): string => {
-  if (kind === 'tooLate') return BW.notSentCount(count);
-  if (kind === 'emailOnly') return BW.noEmailCount(count);
-
-  return say.heldCount(count);
-};
-
-/** Who it reached for the day's Before you come (sc-4329, sc-3966): each guest's email, and their SMS or WhatsApp while it is on; reached when any channel delivered. */
+/** Before you come's head over its Who it reached (sc-4329): what it is, when it went, and why SMS and WhatsApp waited or went too late. */
 export function beforeSentOf(kind: BeforeCase): BeforeSent {
   const list = people(kind);
-  const reached = list.filter((one) => one.reached);
-  const missed = list.filter((one) => !one.reached);
   const keys: ChannelKey[] = kind === 'emailOnly' ? ['email'] : ['email', 'sms', 'wa'];
   const channels = listFormat('en-US', { style: 'long', type: 'conjunction' }).format(
     keys.map((key) => CHANNEL_WORD[key]),
   );
-  const of = list.length;
-  const base = say.reached(reached.length, of);
-  const sum = missed.length === 0 ? base : `${base} · ${tail(kind, missed.length)}`;
-  const not = NOT_REACHED[kind];
   const heldHere = list.some((one) => one.lines.some((line) => line.held === true));
 
   return {
@@ -200,20 +165,6 @@ export function beforeSentOf(kind: BeforeCase): BeforeSent {
     head: `${channels} · ${BW.day}, ${BW.at}`,
     when: AW.beforeWhen,
     row: BW.row,
-    line: `${channels} · ${base}`,
-    sum,
-    reached: reached.length,
-    of,
-    parts: [
-      { mark: 'delivered', word: W.reachedWord, count: reached.length },
-      ...(missed.length > 0
-        ? [{ mark: not.mark, word: not.word, count: missed.length, held: kind === 'held' }]
-        : []),
-    ],
-    groups: [
-      ...(missed.length > 0 ? [groupOf(not.group, missed)] : []),
-      groupOf(W.reachedWord, reached),
-    ],
     inset:
       kind === 'tooLate'
         ? { kind: 'tooLate', word: W.tooLate, line: BW.tooLateLine }
@@ -241,6 +192,17 @@ function mobileOf(phone: Phone | undefined): Mobile | undefined {
 }
 
 const beforeKey = (index: number): PersonKey => `before${index}`;
+
+/** Before you come's guests who agreed to WhatsApp, each at their country's WhatsApp credits, so a resend tells them there in place of a text, as the web's `BEFORE_WHATSAPP` (sc-159881). */
+const BEFORE_WHATSAPP: ReadonlyMap<PersonKey, number> = new Map(
+  BEFORE_COMING.flatMap(({ phone }, index) =>
+    phone?.by === 'whatsApp' ? [[beforeKey(index), costOf(phone)] as const] : [],
+  ),
+);
+
+export function beforeWhatsApp(key: PersonKey): number | undefined {
+  return BEFORE_WHATSAPP.get(key);
+}
 
 /** The group sc-3966 counts each case's not reached in (sc-159881): No email address, Held, or Not sent: too late. */
 const MISSED: Record<BeforeCase, { key: GroupKey; mark: ReachGroup['mark']; word: string }> = {

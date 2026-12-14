@@ -422,13 +422,16 @@ export function MessagesScreen({
     return () => clearTimeout(later);
   }, [asking]);
 
+  const wasResending = useRef(m.resending);
+  const resendingBefore = m.open?.kind === 'reached' && m.open.of === 'before';
   useEffect(() => {
-    if (m.resending) {
-      const later = setTimeout(() => moveScreenReaderFocus(checkRef.current), 350);
-      return () => clearTimeout(later);
-    }
-    return undefined;
-  }, [m.resending]);
+    const closed = wasResending.current && !m.resending;
+    wasResending.current = m.resending;
+    const to = m.resending ? checkRef : closed && resendingBefore ? reachedHeadRef : null;
+    if (to == null) return undefined;
+    const later = setTimeout(() => moveScreenReaderFocus(to.current), 350);
+    return () => clearTimeout(later);
+  }, [m.resending, resendingBefore]);
 
   const openKey = m.open == null ? null : JSON.stringify(m.open);
   const subjectPending = toSubject?.pending;
@@ -756,7 +759,6 @@ export function MessagesScreen({
       phone={phone}
       loading={m.autoSentLoading === true}
       both={m.autoBoth === true}
-      before={m.autoBefore}
       headRef={headRef}
     />
   );
@@ -1155,7 +1157,9 @@ export function MessagesScreen({
   else if (m.open.kind === 'reached')
     pane = reached(
       m.open.of,
-      <Back label={reachedTitle(m, m.open.of)} onPress={() => dispatch({ type: 'back' })} />,
+      m.open.of === 'before' ? null : (
+        <Back label={reachedTitle(m, m.open.of)} onPress={() => dispatch({ type: 'back' })} />
+      ),
       null,
       0,
     );

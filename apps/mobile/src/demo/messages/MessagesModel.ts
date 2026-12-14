@@ -1476,11 +1476,13 @@ function opened(m: Messages, to: Open): Messages {
   const open = beforeOpen(m, to);
   const base = baseOf(open);
   const another = open?.kind === 'reached' && reachedOf(m) !== open.of;
+  const elsewhere = JSON.stringify(open) !== JSON.stringify(m.open);
   const next = {
     ...m,
     open,
     picking: false,
     ...(another ? { filter: null, filtering: false } : {}),
+    ...(elsewhere ? { resending: false, resendTicks: undefined } : {}),
   };
 
   return base != null && m.thread?.base !== base
@@ -1630,6 +1632,8 @@ export function reduce(m: Messages, action: Action): Messages {
     case 'open':
       return m.forbidden ? m : unrefused(opened(m, action.open));
     case 'back':
+      if (m.resending && m.open?.kind === 'reached' && m.open.of === 'before')
+        return { ...m, resending: false, resendTicks: undefined };
       return unrefused(opened(m, back(m.open)));
     case 'newMessage': {
       if (readsOnly(m)) return m;

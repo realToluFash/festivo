@@ -1232,11 +1232,7 @@ export function partsOf(talk: Talk, open: Exclude<Open, null | { kind: 'reached'
   if (open.kind === 'guest') return guestParts(talk, open.key);
   if (open.kind === 'draft') return draftParts(talk);
   if (open.key === 'auto')
-    return autoSentParts(
-      talk.m.autoSentLoading === true,
-      talk.m.autoBoth === true,
-      talk.m.autoBefore,
-    );
+    return autoSentParts(talk.m.autoSentLoading === true, talk.m.autoBoth === true);
 
   return manyParts(talk, open.key);
 }

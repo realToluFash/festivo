@@ -3,7 +3,14 @@ import { describe, expect, it } from 'vitest';
 import { type Action, type Messages, reduce, startOf } from './MessagesModel.ts';
 import type { PersonKey } from './MessagesSample.ts';
 import { W } from './MessagesWords.ts';
-import { reachViewOf, reduceReach, resendOf, resendSaysOf, resendTicksOf } from './Reach.ts';
+import {
+  type ResendTicks,
+  reachViewOf,
+  reduceReach,
+  resendOf,
+  resendSaysOf,
+  resendTicksOf,
+} from './Reach.ts';
 import { offersTrySms } from './TrySms.ts';
 
 const run = (m: Messages, ...actions: Action[]) => actions.reduce(reduceReach, m);
@@ -188,6 +195,7 @@ describe('Resend to the 3 not reached (sc-172092)', () => {
     expect(check.names).toEqual([
       'Chidi Okeke · No email address',
       'Joaquín Ruiz · No email address',
+      'Mei Lin Chen · No email address',
     ]);
     expect(resendSaysOf(check, ticks, m.balance).head).toBe('None of the 3 can be told yet');
   });
@@ -204,6 +212,102 @@ describe('Resend to the 3 not reached (sc-172092)', () => {
     expect(groupsOf(sent)[0]).toEqual([W.inProgress, 3]);
     expect(linesOf(sent, JOAQUIN)).toEqual(['SMS · Sent · 09:41', 'No email address']);
     expect(viewOf(sent).resend).toBe(0);
+  });
+});
+
+describe('what a resend of Before you come sent (sc-172092)', () => {
+  const added = () =>
+    run(emailOnly(), {
+      type: 'fixed',
+      key: JOAQUIN,
+      address: 'j@example.com',
+      how: 'addEmail',
+    });
+  const resent = (m: Messages, ticks: ResendTicks) =>
+    run(m, { type: 'resending', open: true }, { type: 'resent', ticks });
+
+  it('emails an address added since, and the guest leaves No email address for In progress', () => {
+    const sent = resent(added(), { email: true, sms: false, wa: false });
+
+    expect(groupsOf(sent)).toEqual([
+      [W.inProgress, 1],
+      ['No email address', 2],
+      [W.reachedWord, 9],
+    ]);
+    expect(linesOf(sent, JOAQUIN)).toEqual(['Email · Sent · 09:44 · j@example.com']);
+    expect(viewOf(sent).line).toBe('1 in progress · 2 with no email address');
+    expect(viewOf(sent).resend).toBe(2);
+  });
+
+  it('emails an added address and texts the same guest when both are ticked, taking what the check showed', () => {
+    const m = added();
+    const ticks = { email: true, sms: true, wa: false };
+    const check = resendOf(m, 'before', ticks);
+    const sent = resent(m, ticks);
+
+    expect(check.count).toBe(3);
+    expect(check.texts).toBe(3);
+    expect(m.balance - sent.balance).toBe(check.credits);
+    expect(linesOf(sent, JOAQUIN)).toEqual([
+      'SMS · Sent · 09:41',
+      'Email · Sent · 09:44 · j@example.com',
+    ]);
+    expect(linesOf(sent, MEI)).toEqual([
+      'SMS · Waiting until 09:00, their time',
+      'No email address',
+    ]);
+    expect(groupsOf(sent)[0]).toEqual([W.inProgress, 3]);
+  });
+
+  it('tells a guest who agreed to WhatsApp there, at its credits, in place of the too-late line', () => {
+    const m = startOf('beforeSentTooLate', false);
+    const ticks = resendTicksOf(m, 'before');
+    const check = resendOf(m, 'before', ticks);
+    const sent = resent(m, ticks);
+
+    expect(ticks).toEqual({ email: true, sms: true, wa: true });
+    expect(check.whatsApps).toBe(1);
+    expect(check.texts).toBe(2);
+    expect(check.whatsAppCredits).toBeGreaterThan(0);
+    expect(m.balance - sent.balance).toBe(check.credits);
+    expect(linesOf(m, CHIDI)).toEqual(['WhatsApp · Not sent: too late']);
+    expect(linesOf(sent, CHIDI)).toEqual(['WhatsApp · Sending…']);
+    expect(groupsOf(sent)[0]).toEqual([W.inProgress, 3]);
+  });
+
+  it('puts the text in place of the too-late line, so the row has one SMS line', () => {
+    const sent = resent(startOf('beforeSentTooLate', false), { email: true, sms: true, wa: false });
+
+    expect(linesOf(sent, JOAQUIN)).toEqual(['SMS · Sent · 09:41']);
+    expect(linesOf(sent, CHIDI)).toEqual(['SMS · Sent · 09:41', 'WhatsApp · Not sent: too late']);
+  });
+
+  it('gives each still left the true reason for each ticked channel', () => {
+    const m = startOf('beforeSentTooLate', false);
+    const check = resendOf(m, 'before', { email: true, sms: false, wa: true });
+
+    expect(check.names.some((line) => line.startsWith('Chidi Okeke'))).toBe(false);
+    expect(check.names).toContain('Joaquín Ruiz · No email address · Has not agreed to WhatsApp');
+    expect(resendOf(emailOnly(), 'before', { email: false, sms: false, wa: true }).count).toBe(1);
+  });
+});
+
+describe('the resend check closes before anything else opens (sc-172092)', () => {
+  it('closes on Back, back to Who it reached', () => {
+    const m = run(emailOnly(), { type: 'resending', open: true }, { type: 'back' });
+
+    expect(m.resending).toBe(false);
+    expect(m.open).toEqual({ kind: 'reached', of: 'before' });
+  });
+
+  it('closes when another message opens, which does not open on its own check', () => {
+    const m = run(
+      emailOnly(),
+      { type: 'resending', open: true },
+      { type: 'open', open: { kind: 'many', key: 'parking' } },
+    );
+
+    expect(m.resending).toBe(false);
   });
 });
 
