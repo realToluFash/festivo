@@ -10586,7 +10586,7 @@
         "requested": "Reembolso solicitado",
         "awaiting": "Pendiente de aprobación",
         "declined": "Reembolso rechazado",
-        "unmade": "Refund not made",
+        "unmade": "Reembolso no efectuado",
         "download": "Descargar",
         "downloadName": "Descargar la factura {{number}}"
       },
@@ -10757,14 +10757,14 @@
         "amountMore": "Introduzca un importe superior a 0.",
         "amountLeft": "Introduzca {{remaining}} o menos: es lo que queda sin reembolsar.",
         "reasonBlank": "Introduzca el motivo.",
-        "paddleSilent": "Paddle did not answer, so Soirely cannot yet tell whether it refunded {{amount}} of invoice {{number}}.",
-        "paddleSilentUntil": "The payment shows Refund requested until Soirely has checked with Paddle.",
-        "paddleSilentThen": "Then it shows as refunded if Paddle made the refund, or as Refund not made if it did not.",
-        "paddleSilentMeanwhile": "Do not refund this payment in Paddle’s dashboard meanwhile.",
-        "soirelySilent": "Soirely did not answer, so it cannot tell whether the refund was asked.",
-        "soirelySilentApprove": "Soirely did not answer, so it cannot tell whether the refund was approved and asked of Paddle.",
-        "reload": "Reload the page to see where it stands.",
-        "declineApproved": "This refund was already approved, so it was not declined."
+        "paddleSilent": "Paddle no ha respondido, así que Soirely aún no puede saber si reembolsó {{amount}} de la factura {{number}}.",
+        "paddleSilentUntil": "El pago figura como Reembolso solicitado hasta que Soirely lo haya comprobado con Paddle.",
+        "paddleSilentThen": "Después figurará como reembolsado si Paddle hizo el reembolso, o como Reembolso no efectuado si no lo hizo.",
+        "paddleSilentMeanwhile": "Mientras tanto, no reembolse este pago desde el panel de Paddle.",
+        "soirelySilent": "Soirely no ha respondido, así que no puede saber si se solicitó el reembolso.",
+        "soirelySilentApprove": "Soirely no ha respondido, así que no puede saber si el reembolso se aprobó y se pidió a Paddle.",
+        "reload": "Recargue la página para ver en qué punto está.",
+        "declineApproved": "Este reembolso ya estaba aprobado, así que no se ha rechazado."
       },
       "held": {
         "channel": {
