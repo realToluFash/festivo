@@ -1,0 +1,37 @@
+import type { Channel, Where } from './messages.ts';
+
+/** The latest message in a guest's conversation: a stop or start line, or Done by, is never one. */
+export type Latest =
+  | { from: 'guest'; text: string; where: Where; done?: boolean }
+  | { from: 'hosts'; text: string; told: readonly Channel[]; got: 'sent' | 'delivered' | 'read' };
+
+/** Guests A's Their conversation row, as sc-3976 counts it: every message they wrote and every one sent to them, an answer once however many channels told them. */
+export interface TheirConversation {
+  messages: number;
+  latest: Latest;
+}
+
+/** The three rows dev5 asked for (#172495), each from its guest's conversation in the Messages demo. */
+export const THEIR_CONVERSATIONS = {
+  conversationWaiting: {
+    messages: 3,
+    latest: {
+      from: 'guest',
+      text: 'Can we bring our son? Our sitter cancelled for Thursday.',
+      where: 'page',
+    },
+  },
+  conversationStopped: {
+    messages: 2,
+    latest: { from: 'guest', text: 'What is the dress code?', where: 'sms' },
+  },
+  conversationTold: {
+    messages: 2,
+    latest: {
+      from: 'hosts',
+      text: 'Yes: free parking under the hotel, entrance on Calle Mayor.',
+      told: ['email', 'whatsApp'],
+      got: 'delivered',
+    },
+  },
+} as const satisfies Record<string, TheirConversation>;

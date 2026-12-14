@@ -31,6 +31,8 @@ export const NOTICE_STATES = [
   { key: 'attachmentsNotKept', name: 'Attachments not kept' },
   { key: 'sharedNumber', name: 'A number two guests share' },
   { key: 'readOnly', name: 'Read-only member' },
+  { key: 'noChannel', name: 'A guest no channel can tell' },
+  { key: 'unnamedGuest', name: 'A guest with no name' },
 ] as const;
 
 export type NoticeState = (typeof NOTICE_STATES)[number]['key'];
@@ -70,6 +72,8 @@ export interface NoticeCase {
   ask?: Asking;
   shared?: { number: string; count: number };
   hidden?: boolean;
+  /** No address or number on record: the answer goes on their page and no notice line shows. */
+  noChannel?: boolean;
 }
 
 export const TEXTED_STOP_AT = '2026-11-02T21:40:00Z';
@@ -175,6 +179,10 @@ export function noticeCaseOf(state: string | null): NoticeCase | null {
       };
     case 'readOnly':
       return { id: 'ines', hidden: true };
+    case 'noChannel':
+      return { id: 'marta', turn: { contact: '' }, noChannel: true, typed: true };
+    case 'unnamedGuest':
+      return { id: 'valentina', turn: { name: NW.unnamedGuest, initials: '' } };
     default:
       return null;
   }

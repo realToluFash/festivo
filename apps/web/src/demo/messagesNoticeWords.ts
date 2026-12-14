@@ -26,6 +26,10 @@ export const NW = {
   shareNumberNewest:
     '{{count, number}} guests share this number. Soirely matched it to {{guest}}, the guest added most recently.',
   unknownSender: 'Unknown sender',
+  unnamedGuest: 'Unnamed guest',
+  answerOnPage: 'Your answer goes on {{name}}’s page.',
+  noChannel: 'No channel can tell them. They see your answer when they next open their page.',
+  answerLineNoName: 'Your answer goes on their page. Soirely tells them by {{channel}}.',
   couldNotMatch: 'Soirely could not match this sender to a guest.',
   today: 'Today',
 } as const;

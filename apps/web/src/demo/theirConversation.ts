@@ -1,0 +1,40 @@
+import { listFormat } from '@soirely/domain';
+
+import { GW } from './guestsWords.ts';
+import { channelWord } from './messages.ts';
+import { MW } from './messagesWords.ts';
+import type { TheirConversation } from './theirConversationSample.ts';
+
+export {
+  THEIR_CONVERSATIONS,
+  type Latest,
+  type TheirConversation,
+} from './theirConversationSample.ts';
+
+const GOT = { sent: MW.sent, delivered: MW.delivered, read: MW.read } as const;
+
+export function conversationRowOf(conversation: TheirConversation): {
+  title: string;
+  line: string;
+} {
+  const { latest } = conversation;
+  const first = latest.text.split('\n')[0] ?? '';
+  const parts =
+    latest.from === 'guest'
+      ? [
+          first,
+          latest.where === 'page' ? MW.theirPage : channelWord(latest.where),
+          latest.done === true ? GW.conversationDone : GW.conversationWaiting,
+        ]
+      : latest.told.length === 0
+        ? [first, MW.onTheirPage]
+        : [
+            first,
+            listFormat('en', { style: 'long', type: 'conjunction' }).format(
+              latest.told.map(channelWord),
+            ),
+            GOT[latest.got],
+          ];
+
+  return { title: GW.messages(conversation.messages), line: parts.join(' · ') };
+}

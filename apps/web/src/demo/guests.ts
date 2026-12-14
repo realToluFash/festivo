@@ -21,6 +21,7 @@ import {
   savedNeeds,
 } from './guestNeeds.ts';
 import { repliesOpen } from './replyClose.ts';
+import { THEIR_CONVERSATIONS, type TheirConversation } from './theirConversationSample.ts';
 import {
   CHOICE_WORDS,
   GW,
@@ -1707,7 +1708,13 @@ export interface AddStart {
 
 export type Pane =
   | { kind: 'none' }
-  | { kind: 'guest'; id: string; note?: GuestNote; invite?: Invite }
+  | {
+      kind: 'guest';
+      id: string;
+      note?: GuestNote;
+      invite?: Invite;
+      conversation?: TheirConversation;
+    }
   | { kind: 'loading'; id: string }
   | { kind: 'notFound' }
   | { kind: 'edit'; id: string; start: EditStart }
@@ -2025,6 +2032,18 @@ export const GUESTS_STATES = [
   {
     key: 'guestMessagesOnly',
     name: 'Dr Emeka Nwosu, no reply, messages.manage without guests.manage: Send reminder',
+  },
+  {
+    key: 'conversationWaiting',
+    name: 'Inês Duarte: Their conversation, her question from her page waiting',
+  },
+  {
+    key: 'conversationStopped',
+    name: 'Kwame Mensah: Their conversation, his SMS question waiting, STOP after it',
+  },
+  {
+    key: 'conversationTold',
+    name: 'Lucía Ortega: Their conversation, the hosts’ answer told by email and WhatsApp',
   },
   { key: 'recorded', name: 'A reply recorded by phone' },
   { key: 'notYetInvited', name: 'Bisi Adewale, not yet invited' },
@@ -2415,6 +2434,18 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
       return column(guestPane('emeka'), { messages: false });
     case 'guestMessagesOnly':
       return column(guestPane('emeka'), { role: 'member' });
+    case 'conversationWaiting':
+      return column(guestPane('ines', { conversation: THEIR_CONVERSATIONS[state] }), {
+        choice: 'all',
+      });
+    case 'conversationStopped':
+      return column(guestPane('kwame', { conversation: THEIR_CONVERSATIONS[state] }), {
+        choice: 'all',
+      });
+    case 'conversationTold':
+      return column(guestPane('lucia', { conversation: THEIR_CONVERSATIONS[state] }), {
+        choice: 'all',
+      });
     case 'inviteNoneLeft':
       return {
         ...start,
@@ -3231,6 +3262,9 @@ export const GUESTS_PAGES: readonly { name: string; states: readonly DemoLink[] 
     'guestComing',
     'guestNoMessages',
     'guestMessagesOnly',
+    'conversationWaiting',
+    'conversationStopped',
+    'conversationTold',
     'recorded',
     'notYetInvited',
     'guestViewer',

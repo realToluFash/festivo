@@ -288,4 +288,35 @@ describe('a guest’s conversation at a desk (sc-3976)', () => {
     expect(within(list()).getByRole('link', { name: /^Unknown sender/ })).toBeDefined();
     expect(screen.getByLabelText('Kofi Mensah, Read-only')).toBeDefined();
   });
+
+  it('tells a guest no channel can reach that only their page holds the answer', SLOW, async () => {
+    await messages('noChannel');
+    const log = screen.getByRole('log', { name: 'Marta Silva' });
+
+    expect(screen.getByText('Your answer goes on Marta Silva’s page.')).toBeDefined();
+    expect(
+      screen.getByText(
+        'No channel can tell them. They see your answer when they next open their page.',
+      ),
+    ).toBeDefined();
+    expect(screen.queryByText('Tell them now by:')).toBeNull();
+    expect(screen.queryByText('marta.silva@gmail.com')).toBeNull();
+
+    send();
+
+    expect(within(log).getByText('You are welcome, Marta. See you on Thursday.')).toBeDefined();
+    expect(within(log).queryByText(/Told by|Not sent/)).toBeNull();
+    await vi.waitFor(() => expect(said()).toContain('Your answer to Marta Silva: On their page.'));
+  });
+
+  it('names a guest with no name Unnamed guest, and their page as theirs', SLOW, async () => {
+    await messages('unnamedGuest');
+
+    expect(screen.getByRole('log', { name: 'Unnamed guest' })).toBeDefined();
+    expect(within(list()).getByRole('link', { name: /^Unnamed guest/ })).toBeDefined();
+    expect(
+      screen.getByText('Your answer goes on their page. Soirely tells them by WhatsApp.'),
+    ).toBeDefined();
+    expect(screen.queryByText('Valentina Restrepo')).toBeNull();
+  });
 });

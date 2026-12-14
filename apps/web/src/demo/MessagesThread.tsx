@@ -374,7 +374,7 @@ function GuestThread({
         lead={
           <LeadMark
             lead={
-              guest != null || match != null
+              (guest != null && guest.initials !== '') || match != null
                 ? {
                     kind: 'guest',
                     initials: guest?.initials ?? match?.initials ?? '',
@@ -628,6 +628,7 @@ function AnswerBox({
       return;
     }
     const outcome = {
+      ...(kase?.noChannel === true ? { untold: true } : {}),
       ...(block == null
         ? {}
         : { refused: { reason: notSentWhy(block, language), mark: markOf(block) } }),
@@ -635,7 +636,7 @@ function AnswerBox({
         ? {}
         : { waits: filled(NW.waitingUntil, { time: kase.quiet }) }),
     };
-    const settled = outcome.refused != null || outcome.waits != null;
+    const settled = outcome.refused != null || outcome.waits != null || outcome.untold === true;
 
     act({
       kind: 'answer',
@@ -665,7 +666,15 @@ function AnswerBox({
     <form className="mg-answer" onSubmit={send}>
       <StoppedAbove stop={stop} />
       {closed && <WindowClosed again={refusal == null} />}
-      {refusal != null ? (
+      {kase?.noChannel === true ? (
+        <>
+          <p className="mg-answer-line">
+            <Glyph name="page" size={15} />
+            {filled(NW.answerOnPage, { name })}
+          </p>
+          <p className="mg-refused-none">{NW.noChannel}</p>
+        </>
+      ) : refusal != null ? (
         <RefusedNotice
           refusal={refusal}
           name={name}
@@ -676,10 +685,13 @@ function AnswerBox({
       ) : (
         <p className="mg-answer-line">
           <Glyph name="page" size={15} />
-          {filled(MW.answerLine, { name, channel: ANSWER_BY[by] })}
+          {filled(name === NW.unnamedGuest ? NW.answerLineNoName : MW.answerLine, {
+            name,
+            channel: ANSWER_BY[by],
+          })}
         </p>
       )}
-      {refusal == null && whyOff == null && notice.cost != null && (
+      {refusal == null && kase?.noChannel !== true && whyOff == null && notice.cost != null && (
         <p className="mg-answer-cost">{notice.cost}</p>
       )}
       {quiet != null && whyOff == null && (
@@ -688,7 +700,7 @@ function AnswerBox({
           {quiet}
         </p>
       )}
-      {refusal == null && whyOff == null && notice.waits != null && (
+      {refusal == null && kase?.noChannel !== true && whyOff == null && notice.waits != null && (
         <div className="mg-answer-wait">
           <p className="mg-answer-waits">
             <Glyph name="clock" size={15} weight={2.2} />

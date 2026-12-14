@@ -659,6 +659,7 @@ export const ANSWERS: Partial<Record<GuestId, string>> = {
   kwame: 'Formal: suits and long dresses are welcome.',
   lucia: 'Yes: free parking under the hotel, entrance on Calle Mayor.',
   valentina: 'Yes. It leaves the hotel at 17:00 and again at 17:30.',
+  marta: 'You are welcome, Marta. See you on Thursday.',
 };
 
 /** What Soirely's notice costs per guest's number (sc-3928's utility credits for their number's country, and an SMS part's; the app's `NOTICE_CREDITS`), as sc-3929's preview would give it. */
@@ -3430,6 +3431,8 @@ export interface Answer {
   /** sc-3976: the notice refused on its channel, with Who it reached's reason, or waiting for quiet hours to end. */
   refused?: { reason: string; mark: Delivery };
   waits?: string;
+  /** No channel could tell them: the answer is on their page with no notice line. */
+  untold?: boolean;
 }
 
 export type ReachedOf =
@@ -4498,7 +4501,10 @@ function guestRow(inbox: Inbox, id: GuestId): Row {
     title: guest.name,
     line: tapped?.line ?? line,
     when: tapped?.when ?? (fresh ? MW.now : (answer?.at ?? (arrived ? NOW : guest.row))),
-    lead: { kind: 'guest', initials: guest.initials, unread: !done },
+    lead:
+      guest.initials === ''
+        ? { kind: 'unknown' }
+        : { kind: 'guest', initials: guest.initials, unread: !done },
     tag: null,
     fresh,
   };
@@ -4972,6 +4978,7 @@ export type Change =
       by?: Channel;
       refused?: Answer['refused'];
       waits?: string;
+      untold?: boolean;
     }
   | { kind: 'told'; id: GuestId | 'unknown' }
   | { kind: 'compose'; draft: Draft }
@@ -5277,12 +5284,14 @@ export function changed(inbox: Inbox, change: Change): Inbox {
     case 'answer': {
       const by =
         change.by ?? (change.id === 'unknown' ? 'email' : guestOf(inbox, change.id).toldBy);
-      const credits = change.refused == null ? noticePrice(change.id, by) : 0;
+      const untold = change.untold === true;
+      const credits = change.refused == null && !untold ? noticePrice(change.id, by) : 0;
       const held = credits > inbox.balance;
       const answer: Answer = {
         text: change.text,
         at: NOW,
-        stage: change.refused == null && change.waits == null ? 'sending' : 'told',
+        stage: change.refused == null && change.waits == null && !untold ? 'sending' : 'told',
+        ...(untold ? { untold } : {}),
         ...(change.by != null ? { by } : {}),
         ...(held ? { notice: 'held' as const } : {}),
         ...(change.refused == null ? {} : { refused: change.refused }),
