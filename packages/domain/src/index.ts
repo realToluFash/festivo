@@ -23,6 +23,7 @@ export * from './guestLine.ts';
 export * from './guestView.ts';
 export * from './guestExport.ts';
 export * from './guestRows.ts';
+export * from './guestHousehold.ts';
 export * from './guestChanges.ts';
 export * from './userAgent.ts';
 export * from './contacts.ts';

@@ -12,9 +12,10 @@ import {
 
 import { Text } from '../components/Text.tsx';
 import { CappedWholeWords } from '../components/Title.tsx';
+import { legalStacks, legalWordRoom } from '../kit/legalLine.ts';
 import { WEIGHTS, type WeightName } from '../theme/fonts.ts';
 import { tokens } from '../theme/tokens.ts';
-import { type LegalDoc, legalStacks, legalWord, legalWordRoom } from './legalLinks.ts';
+import { type LegalDoc, legalWord } from './legalLinks.ts';
 
 type Part = LegalDoc | 'dot';
 
@@ -46,7 +47,7 @@ export function LegalLinks({
           weight={LINK_WEIGHT}
           accessible={false}
           importantForAccessibility="no"
-          style={styles.secondary}
+          style={[styles.secondary, styles.dot]}
           onLayout={measure('dot')}
         >
           ·
@@ -106,4 +107,5 @@ const styles = StyleSheet.create({
   },
   pressed: { opacity: tokens.opacityPressed },
   secondary: { color: tokens.colorInkSecondary, textAlign: 'center' },
+  dot: { flexShrink: 0 },
 });

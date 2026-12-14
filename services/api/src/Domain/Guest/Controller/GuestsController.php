@@ -236,7 +236,7 @@ final readonly class GuestsController
         return $this->tagged($this->guestRepliesReopener->reopen($this->guest($this->event($eventId), $guestId), $this->user()), contacts: true);
     }
 
-    /** Record a reply (sc-3787): the guest's reply as a host heard it, marked as recorded by them, under the guest page's rules (GuestAnswers). Refused 422 without an answer or how they told you, and 409 `reply_is_theirs` over the guest's own answer unless `replace`. `companions` ticks each place, named or not, by its id. */
+    /** Record a reply (sc-3787): the guest's reply as a host heard it, marked as recorded by them, under the guest page's rules (GuestAnswers). Refused 422 without an answer or how they told you, and 409 `reply_is_theirs` over the guest's own answer unless `replace`. `companions` ticks each place, named or not, by its id, and `coming` a household's named guest (sc-164526). */
     #[Route('/api/events/{eventId}/guests/{guestId}/record-reply', name: 'guests_record_reply', methods: ['POST'])]
     #[InEvent(Permission::GuestsManage)]
     public function recordReply(Request $request, string $eventId, string $guestId): JsonResponse
@@ -246,6 +246,7 @@ final readonly class GuestsController
             'answer' => Type\optional(Type\nullable(Type\string())),
             'how' => Type\optional(Type\nullable(Type\string())),
             'companions' => Type\optional(Type\vec(Type\shape(['id' => Type\string(), 'coming' => Type\bool()]))),
+            'coming' => Type\optional(Type\nullable(Type\bool())),
             'replace' => Type\optional(Type\bool()),
         ]));
         $answer = GuestReply::tryFrom($body['answer'] ?? '');
@@ -267,6 +268,7 @@ final readonly class GuestsController
             ),
             null,
             Vec\map(Vec\filter($ticks, $isUnnamed), static fn (array $one): PlaceChoice => new PlaceChoice($one['id'], $one['coming'])),
+            $body['coming'] ?? null,
         );
 
         $this->guestAnswers->answer($guest, $answer, $page, new RecordedReply($this->user(), $how, $body['replace'] ?? false));

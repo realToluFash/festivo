@@ -366,6 +366,25 @@ describe('no plan yet on a tablet, as the demo draws it (qa3’s #163345)', () =
   });
 });
 
+describe('a member who cannot manage seating, on a tablet (#168042)', () => {
+  afterEach(() => {
+    event.permissions = ['seating.manage'];
+  });
+
+  const lines = () => (box.textContent ?? '').split('seating.readOnly').length - 1;
+
+  it.each([
+    ['tabletLandscape', 'no plan', 0, null],
+    ['tabletPortrait', 'no plan', 0, null],
+    ['tabletLandscape', 'a plan', 1, plan],
+    ['tabletPortrait', 'a plan', 1, plan],
+  ] as const)('%s with %s says the read-only line %i times', async (kind, _, count, one) => {
+    event.permissions = [];
+    await open(kind, one);
+    expect(lines()).toBe(count);
+  });
+});
+
 describe('no plan yet, offline (#154700)', () => {
   it.each(['tabletLandscape', 'tabletPortrait'] as const)(
     'a %s shows the pill, and the reason in Start the plan’s place',

@@ -205,7 +205,13 @@ class RestCalls(unittest.TestCase):
     def test_a_storys_merged_pull_requests_are_found_past_the_sync_window(self):
         search = "search/issues?q=repo:o/n+is:pr+is:merged+%22sc-80%22&per_page=30"
         fake = FakeGh(routes({
-            search: {"items": [{"number": 8}, {"number": 9}]},
+            search: {"items": [{"number": 8, "title": "Guests (sc-80)"}, {"number": 9},
+                               {"number": 10, "title": "Blocked on sc-80 (sc-801)"},
+                               {"number": 11, "title": "fix: the calendar"}]},
+            "repos/o/n/pulls/11": {**pull(11, "closed", "2026-10-18T20:00:00Z"),
+                                   "title": "fix: the calendar",
+                                   "head": {"ref": "dev2/sc-80-calendar", "sha": HEAD}},
+            "repos/o/n/pulls/11/reviews?per_page=100": [],
             "repos/o/n/pulls/8": pull(8, "closed", "2026-10-18T20:00:00Z"),
             "repos/o/n/pulls/9": pull(9, "closed", "2026-10-18T20:00:00Z"),
             "repos/o/n/pulls/9/reviews?per_page=100": [],
@@ -215,8 +221,10 @@ class RestCalls(unittest.TestCase):
         with mock.patch("soirely_queue.github.gh", fake):
             found = github.merged_for_story(80)
         self.assertEqual([(pr["number"], pr["state"], pr["merge_sha"], pr["carried"])
-                          for pr in found], [(8, "merged", MERGED, None)])
+                          for pr in found], [(8, "merged", MERGED, None),
+                                           (11, "merged", MERGED, None)])
         self.assertEqual(found[0]["lead"][0]["verdict"], "pass")
+        self.assertFalse([p for p in fake.paths() if "pulls/10" in p])
 
     def test_an_open_pull_read_alone_carries_its_threads_checks_and_mergeable(self):
         fake = FakeGh(routes({"repos/o/n/pulls/7": {**pull(7), "mergeable": True}}))
