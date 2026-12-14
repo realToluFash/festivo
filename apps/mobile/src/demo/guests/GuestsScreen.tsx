@@ -791,7 +791,8 @@ export function GuestsScreen({
             start={null}
             pasted={{
               text: pastedList.text,
-              start: first != null && isIn(PASTED_STATES, first) ? first : null,
+              start:
+                pastedList.at === 0 && first != null && isIn(PASTED_STATES, first) ? first : null,
             }}
             opener={opener}
             onClose={() => setOverlay('add')}
