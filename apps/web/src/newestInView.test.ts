@@ -161,6 +161,27 @@ describe('A stream that marks where each new item starts (sc-149332)', () => {
     expect(pane.list.scrollTop).toBe(1500);
   });
 
+  it('with removal staying, leaves a reader where they are when the newest item is taken away, and still moves for a new one', async () => {
+    const pane = marked([[0, 'm_1'], [1500, 'm_2'], [1520]], 3600);
+
+    newestMarkedInView(pane.list, { removalStays: true });
+    pane.add(2400);
+    (pane.list.lastElementChild as HTMLElement).dataset.newest = 'm_3';
+    await settle();
+    pane.list.scrollTop = 200;
+    pane.list.dispatchEvent(new Event('scroll'));
+    pane.list.lastElementChild?.remove();
+    await settle();
+
+    expect(pane.list.scrollTop).toBe(200);
+
+    pane.add(2800);
+    (pane.list.lastElementChild as HTMLElement).dataset.newest = 'm_4';
+    await settle();
+
+    expect(pane.list.scrollTop).toBe(2800);
+  });
+
   it('shows a newest item holding a countdown at the foot, and keeps the foot when the countdown goes', async () => {
     const pane = marked([[0, 'm_1']], 3600);
 
@@ -202,6 +223,40 @@ describe('A stream that marks where each new item starts (sc-149332)', () => {
     await settle();
 
     expect(pane.list.scrollTop).toBe(1000);
+  });
+
+  it('keeps a newest item shown at its foot there when the pane is laid out again, after its own scroll', () => {
+    const was = globalThis.ResizeObserver;
+    const watchers: (() => void)[] = [];
+    globalThis.ResizeObserver = class {
+      constructor(changed: () => void) {
+        watchers.push(changed);
+      }
+      observe() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver;
+    try {
+      const pane = marked(
+        [
+          [0, 'm_1'],
+          [2000, 'm_2'],
+        ],
+        3600,
+      );
+      const end = document.createElement('div');
+      end.dataset.newestEnd = '';
+      pane.list.lastElementChild?.append(end);
+
+      newestMarkedInView(pane.list);
+      expect(pane.list.scrollTop).toBe(3000);
+      pane.list.dispatchEvent(new Event('scroll'));
+      pane.grow(4200);
+      watchers.forEach((changed) => changed());
+
+      expect(pane.list.scrollTop).toBe(3600);
+    } finally {
+      globalThis.ResizeObserver = was;
+    }
   });
 
   it('opens a tall follow-up still counting down at its countdown, at the foot', () => {

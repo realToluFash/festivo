@@ -798,7 +798,7 @@ function OutsideTop({ refreshing }: { refreshing: boolean }) {
   const { bell } = useDeskTop();
 
   return (
-    <div className="ev-crumb-row">
+    <div className="ev-crumb-row outside-top">
       {refreshing && <Refreshing />}
       {bell}
     </div>
