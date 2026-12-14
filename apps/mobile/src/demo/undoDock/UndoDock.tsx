@@ -28,6 +28,7 @@ import {
   bandTextMax,
   footRoom,
   tabLabelSize,
+  tabPad,
   tabSlot,
   wholeSize,
 } from './undoDockRules.ts';
@@ -291,7 +292,8 @@ export function FitTabBar({
   const [bar, setBar] = useState(0);
   const [widest, setWidest] = useState(0);
   const words = TAB_WORDS[language];
-  const size = tabLabelSize(scale, widest, tabSlot(bar, tabs.length, TAB_GAP, TAB_PAD));
+  const pad = tabPad(widest, bar, tabs.length, TAB_GAP, TAB_PAD);
+  const size = tabLabelSize(scale, widest, tabSlot(bar, tabs.length, TAB_GAP, pad));
 
   return (
     <View
@@ -314,7 +316,7 @@ export function FitTabBar({
             onPress={() => onPick(tab)}
             accessibilityRole="tab"
             accessibilityState={{ selected: on }}
-            style={[styles.tab, on && styles.tabOn]}
+            style={[styles.tab, { paddingHorizontal: pad }, on && styles.tabOn]}
             testID={`service.tab.${tab}`}
           >
             <Text
@@ -370,7 +372,6 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     minHeight: 52,
-    paddingHorizontal: TAB_PAD,
     paddingVertical: tokens.spaceXs,
     borderRadius: 26,
     alignItems: 'center',

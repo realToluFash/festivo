@@ -17,14 +17,15 @@ const linked = (level: 'view' | 'service', ask: 'summary' | 'late' = 'summary') 
 };
 
 describe('Assistant on the bare Overview (sc-169463)', () => {
-  it('reads Can view’s permissions in Looked at, without the budget', () => {
-    expect(heldStarts('view', 'summary').start.turns[0]?.lookedAt).toEqual([
-      'the event’s details',
-      'counts only: 142 guests',
-      'the room in numbers',
-      '4 dates',
-      'message counts',
-    ]);
+  it('reads Can view’s and Can check guests in’s outside permissions in Looked at, without message counts or the budget', () => {
+    for (const level of ['view', 'checks'] as const) {
+      expect(heldStarts(level, 'summary').start.turns[0]?.lookedAt).toEqual([
+        'the event’s details',
+        'counts only: 142 guests',
+        'the room in numbers',
+        '4 dates',
+      ]);
+    }
   });
 
   it('reads a service level’s event and dates alone', () => {
@@ -39,9 +40,8 @@ describe('Assistant on the bare Overview (sc-169463)', () => {
     expect(heldAreas('view')).not.toContain('messages');
     expect(heldAreas('view')).not.toContain('budget');
     expect(heldAreas('service')).toEqual(['overview']);
-    expect(linked('view')).toEqual(
-      expect.arrayContaining(['guests', 'seating', 'dates', 'messages']),
-    );
+    expect(linked('view')).toEqual(expect.arrayContaining(['guests', 'seating', 'dates']));
+    expect(linked('view')).not.toContain('messages');
     expect(linked('service')).toEqual(['dates']);
   });
 

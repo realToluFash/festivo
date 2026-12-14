@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Organisation\AuditLog;
 
+use App\Domain\Billing\Catalogue\Model\Allowance;
 use App\Domain\Billing\Credits\CreditCorrections;
 use App\Domain\Billing\StatusChangeEffects;
 use App\Domain\Billing\Support\SupportOverrides;
@@ -81,8 +82,8 @@ final readonly class AuditEntryView
         GuestAskAgain::CHOSEN => ['never' => 'ask_again_never'],
     ];
 
-    /** A day the field records as Y-m-d, written for the reader's language with its year: a guest's ask again (sc-1363). */
-    private const array DAY_FIELDS = ['askAgain'];
+    /** A day the field records as Y-m-d, written for the reader's language with its year: a guest's ask again (sc-1363), a course's choose-by date (sc-170306). */
+    private const array DAY_FIELDS = ['askAgain', 'chooseBy'];
 
     /** A count of days the field records as an int, read as the screen names it: guest data's period, whose null is Off (sc-30194, #144165). */
     private const array DAYS_FIELDS = ['periodDays'];
@@ -433,6 +434,7 @@ final readonly class AuditEntryView
             true === $value => $this->translator->trans('audit.value.on', [], 'messages', $locale),
             false === $value => $this->translator->trans('audit.value.off', [], 'messages', $locale),
             self::STORAGE_FIELD === $field && \is_int($value) => $this->localeNumbers->size($value, $locale),
+            Allowance::UNLIMITED === $value && Str\starts_with($field, 'override.limit.') => $this->translator->trans('audit.value.unlimited', [], 'messages', $locale),
             \is_int($value), \is_float($value) => (string) $value,
             ServiceQueues::BUILT === $action && 'order' === $field && \is_array($value) => Str\join(Vec\map($value, fn (mixed $place): string => $this->servingPlaceNames->named($place, $locale) ?? ''), ', '),
             \is_string($value) && Regex\matches($value, self::UUID) && $isRole => $this->role($roles[$value] ?? null, $locale),

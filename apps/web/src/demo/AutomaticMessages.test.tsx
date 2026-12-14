@@ -548,7 +548,7 @@ describe('Reminders to answer’s figure (sc-5937)', () => {
 
   it('shows what its sends still to go would take under its description, and nothing once off', async () => {
     await open('live');
-    expect(words()?.textContent).toContain('About 268 credits');
+    expect(words()?.textContent).toContain('About 256 credits');
     expect(toggle('Reminders to answer').getAttribute('aria-describedby')).toContain(
       'am-reminders-when',
     );

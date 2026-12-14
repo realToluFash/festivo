@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\AI\InteractionEraser;
 use App\AI\Interfaces\AssistantInterface;
 use App\Domain\Billing\Meter\Model\MeteredUse;
 use App\Domain\Billing\Meter\UsageMeter;
@@ -23,6 +24,7 @@ use App\Enum\MembershipStatus;
 use App\Enum\Plan;
 use App\Enum\SeededRole;
 use App\Enum\UsageKind;
+use App\Http\Exception\ApiException;
 use App\Repository\MembershipRepository;
 use App\Tests\ApiTestCase;
 use App\Tests\Double\Assistant\RecordingAssistant;
@@ -277,6 +279,71 @@ final class EnquiryDraftTest extends ApiTestCase
 
         $byHand = $this->make($this->enquiry(['clientName' => 'Chidi Okafor', 'email' => 'chidi@example.com']), [], $lead);
         self::assertSame(\array_fill_keys($actions, null), $this->ofRequest($this->listed(), $byHand, $actions, 'assistantProposedIn'));
+    }
+
+    #[Test]
+    public function aDraftMadeForAnotherEnquiryIsRefusedOnCreateEventWithNothingCreated(): void
+    {
+        $drafted = $this->enquiry();
+        $other = $this->enquiry(['clientName' => 'Chidi Okafor', 'email' => 'chidi@example.com']);
+        $callId = $this->proposed($drafted);
+
+        $this->refusedOn($other, $callId);
+    }
+
+    #[Test]
+    public function aBudgetLineProposalsCallFromTheOrganisationsConversationIsRefusedOnCreateEvent(): void
+    {
+        $eventId = $this->make($this->enquiry(), []);
+        $this->send('POST', Str\format('/api/assistant/organisations/%s/chat', $this->organisation->getId()->toRfc4122()), ['context' => 'budget', 'sessionId' => self::SESSION, 'messages' => [['role' => 'user', 'content' => '!tool propose_budget_lines']], 'resources' => []]);
+        self::assertResponseIsSuccessful();
+        $called = $this->send('POST', $this->toolsPath() . '/call', ['sessionId' => self::SESSION, 'callId' => 'scripted_call_1', 'name' => 'propose_budget_lines', 'args' => ['eventId' => $eventId, 'lines' => '[]']]);
+        self::assertResponseIsSuccessful(Json\encode($called));
+
+        $this->refusedOn($this->enquiry(['clientName' => 'Chidi Okafor', 'email' => 'chidi@example.com']), 'scripted_call_1');
+    }
+
+    #[Test]
+    public function aDraftForThisEnquiryWhoseArgumentsWereErasedAfterThirtyDaysIsRefused(): void
+    {
+        $enquiry = $this->enquiry();
+        $callId = $this->proposed($enquiry);
+        self::service(EntityManagerInterface::class)->getConnection()->executeStatement("UPDATE assistant_tool_calls SET occurred_at = occurred_at - INTERVAL '31 days'");
+        self::service(InteractionEraser::class)->eraseDue();
+
+        $this->refusedOn($enquiry, $callId);
+    }
+
+    /** @return string the propose_event call answered for this enquiry */
+    private function proposed(string $enquiryId): string
+    {
+        $callId = $this->chat($enquiryId);
+        $this->send('POST', $this->toolsPath() . '/call', ['sessionId' => self::SESSION, 'callId' => $callId, 'name' => 'propose_event', 'args' => ['enquiryId' => $enquiryId, 'fields' => [['field' => 'name', 'value' => 'Bisi’s wedding', 'noteId' => '', 'quote' => '']]]]);
+        self::assertResponseIsSuccessful();
+
+        return $callId;
+    }
+
+    /** Refused as a call the server does not know, with no event, no entry, and the enquiry still Open with no event (sc-170796). */
+    private function refusedOn(string $enquiryId, string $callId): void
+    {
+        $connection = self::service(EntityManagerInterface::class)->getConnection();
+        $before = [$connection->fetchOne('SELECT COUNT(*) FROM events'), $connection->fetchOne('SELECT COUNT(*) FROM audit_entries')];
+
+        $this->client->request('POST', $this->enquiriesPath() . '/' . $enquiryId . '/event', server: ['CONTENT_TYPE' => 'application/json', 'HTTP_ASSISTANT_CALL_ID' => $callId], content: Json\encode([
+            'name' => 'Tayo',
+            'type' => 'wedding',
+            'startsAt' => '2027-06-14T14:00',
+            'endsAt' => '2027-06-14T23:00',
+        ]));
+
+        self::assertResponseStatusCodeSame(400);
+        $body = $this->decode();
+        self::assertSame(ErrorCode::BadRequest->type(), $body['type'] ?? null);
+        self::assertSame(self::worded(new ApiException(ErrorCode::BadRequest, 'assistant.call_unknown', parameters: ['{callId}' => $callId])), $body['detail'] ?? null);
+        self::assertSame($before, [$connection->fetchOne('SELECT COUNT(*) FROM events'), $connection->fetchOne('SELECT COUNT(*) FROM audit_entries')]);
+        $page = $this->send('GET', $this->enquiriesPath() . '/' . $enquiryId, []);
+        self::assertSame(['open', null], [$page['status'] ?? null, Iter\contains_key($page, 'event') ? $page['event'] : 'missing']);
     }
 
     /**

@@ -544,12 +544,16 @@ describe('Credits in the support console (sc-147455)', () => {
     await credits({});
     const credit = card('Credits');
     expect(within(credit).getAllByText(/^For WhatsApp · 312 messages, /u)).toHaveLength(2);
+    const back = within(credit).getByRole('button', {
+      name: /^Credit back: WhatsApp · 312 messages, .+…$/u,
+    });
+    const entries = back.closest('ul');
+    expect(entries?.classList.contains('sc-entries')).toBe(true);
+    for (const row of Array.from(entries?.children ?? [])) {
+      expect(row.classList.contains('sc-ledger')).toBe(true);
+    }
 
-    fireEvent.click(
-      within(credit).getByRole('button', {
-        name: /^Credit back: WhatsApp · 312 messages, .+…$/u,
-      }),
-    );
+    fireEvent.click(back);
     const dialog = await screen.findByRole('dialog', { name: 'Credit back' });
     expect(within(dialog).getByText('524 credits')).toBeTruthy();
     fireEvent.change(within(dialog).getByLabelText('Amount, in credits'), {

@@ -407,7 +407,7 @@ function MilestoneRow({
         {nextUp && <span className="pill-quiet timeline-next-up">{t('timeline.nextUp')}</span>}
       </div>
       {milestone.action != null && (
-        <Link className="desk-text timeline-action" to={milestone.action.link}>
+        <Link className="desk-text is-wraps timeline-action" to={milestone.action.link}>
           {milestone.action.label}
           <Glyph name="arrow" size={16} weight={2.4} />
         </Link>

@@ -793,11 +793,13 @@ export function AppFrame({
                   <View style={bandOnTop && { paddingTop: insets.top }}>
                     <OfflineBand stale={standIn == null ? offline : null} inFront={inFront} />
                   </View>
-                  {inEvent != null && inEvent.bare !== true && (
-                    <View style={{ paddingHorizontal: LIST_EDGES[kind].paddingHorizontal }}>
-                      <AssistantUnavailableLine />
-                    </View>
-                  )}
+                  {inEvent != null &&
+                    inEvent.bare !== true &&
+                    !(kind === 'tabletPortrait' && framed && !ownTop) && (
+                      <View style={{ paddingHorizontal: LIST_EDGES[kind].paddingHorizontal }}>
+                        <AssistantUnavailableLine />
+                      </View>
+                    )}
                   <View
                     style={[
                       styles.body,
@@ -1457,7 +1459,7 @@ function FrameHeader({
     );
   }
 
-  // Inside an event upright, the demo's EventFrame top in every phase and while loading: ‹ and the bell in one row, the area pills under it, no organisation pill (sc-30413).
+  // Inside an event upright, the demo's EventFrame top in every phase and while loading: ‹ and the bell in one row, the assistant's unavailable line under it, then the area pills, no organisation pill (sc-30413, sc-3983).
   if (kind === 'tabletPortrait') {
     return (
       <View
@@ -1481,6 +1483,7 @@ function FrameHeader({
             <BellButton />
           </View>
         )}
+        {!bare && <AssistantUnavailableLine />}
         <Pills entries={entries} scrolls />
         {!untitled && titleRow()}
       </View>

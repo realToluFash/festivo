@@ -11,7 +11,6 @@ import { Glyph } from '../components/Glyph.tsx';
 import { dateLocale } from '../i18n/index.ts';
 import { distanceWords } from '../routes/app/events/distanceWords.ts';
 import type { ComingUpShows } from './liveOneDay.ts';
-import './comingUp.css';
 
 const OWNER_WORD: Record<MilestoneOwner, string> = {
   event: 'timeline.owner_event',
@@ -108,7 +107,7 @@ function Row({
         {nextUp && <span className="pill-quiet timeline-next-up">{t('timeline.nextUp')}</span>}
       </div>
       {milestone.action != null && (
-        <Link className="desk-text timeline-action" to={milestone.action.link}>
+        <Link className="desk-text is-wraps timeline-action" to={milestone.action.link}>
           {milestone.action.label}
           <Glyph name="arrow" size={16} weight={2.4} />
         </Link>

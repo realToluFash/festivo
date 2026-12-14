@@ -213,7 +213,10 @@ describe('Off and Unavailable', () => {
       /assistant\.unavailable \? 'off' : 'secondary'/u,
     );
     expect(appFrame).toMatch(
-      /inEvent != null && inEvent\.bare !== true && \([\s\S]{0,200}<AssistantUnavailableLine \/>/u,
+      /inEvent != null && inEvent\.bare !== true && !\(kind === 'tabletPortrait' && framed && !ownTop\) && \([\s\S]{0,200}<AssistantUnavailableLine \/>/u,
+    );
+    expect(appFrame).toMatch(
+      /\{!bare && <AssistantUnavailableLine \/>\}\s*<Pills entries=\{entries\} scrolls \/>/u,
     );
   });
 
