@@ -1,0 +1,17 @@
+# sc-3930: Accept an invitation into an organisation with every team seat in use, from no organisation, at ${ORIENT}: the refusal with no figure, then Not now. Needs ${METRO_URL}, signed in as an account in no organisation with one pending invitation.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/
+- extendedWaitUntil: { visible: 'Accept and join', timeout: 30000 }
+- takeScreenshot: before
+- tapOn: 'Accept and join'
+- extendedWaitUntil: { visible: 'Not now', timeout: 15000 }
+- takeScreenshot: refusal
+- scrollUntilVisible: { element: 'Not now', direction: DOWN, timeout: 5000 }
+- assertVisible: 'Not now'
+- takeScreenshot: refusal-end
+- tapOn: 'Not now'
+- extendedWaitUntil: { visible: 'Accept and join', timeout: 10000 }
+- takeScreenshot: after-back

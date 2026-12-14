@@ -1,0 +1,13 @@
+# sc-98651: an event held from outside with Can view names the venue with its city on its card (${EVENT}), beside the app demo's outside events.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EVENT}
+- extendedWaitUntil: { visible: '.*${PLACE}.*', timeout: 60000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: outside-card-product
+- openLink: ${METRO_URL}/--/demo/outside-events?state=two
+- extendedWaitUntil: { visible: 'Your events', timeout: 60000 }
+- tapOn: 'Soirée de gala.*'
+- extendedWaitUntil: { visible: '.*Musée des Beaux-Arts, Bordeaux.*', timeout: 60000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: outside-card-demo

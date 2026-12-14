@@ -1,0 +1,14 @@
+# sc-107451: Settings > Sign-in rules, the Single sign-on row, in the account's language. Scrolls
+# before it waits: the row starts below the fold in es, fr and pt.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/sign-in-rules
+- scrollUntilVisible:
+    element:
+      id: signInRules.sso
+    direction: DOWN
+    timeout: 40000
+    visibilityPercentage: 100
+    centerElement: true
+- waitForAnimationToEnd
+- takeScreenshot: rules

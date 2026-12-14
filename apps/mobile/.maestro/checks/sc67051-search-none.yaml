@@ -1,0 +1,12 @@
+# sc-67051: an Enquiries search that matches nothing, in the account's language. Run with --lang.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/enquiries
+- extendedWaitUntil: { visible: { id: 'enquiries.search' }, timeout: 30000 }
+- tapOn: { id: 'enquiries.search' }
+- inputText: 'qqqzzz'
+- pressKey: Enter
+- extendedWaitUntil: { visible: { id: 'enquiries.noMatch' }, timeout: 20000 }
+- hideKeyboard
+- assertVisible: '{{t:enquiries.search.noMatch}}'
+- takeScreenshot: search-none

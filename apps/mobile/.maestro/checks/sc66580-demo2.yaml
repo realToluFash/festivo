@@ -1,0 +1,25 @@
+# sc-66580: the demo's lock-screen card in Notification Center, the second set of states for side-by-side pairs.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/lock-screen-card?state=long_now&surface=center
+- waitForAnimationToEnd: { timeout: 6000 }
+- runFlow: ../developer-menu-close.yaml
+- extendedWaitUntil: { visible: '.*father of the bride, ….*', timeout: 20000 }
+- takeScreenshot: card-center-long_now-demo
+- openLink: ${METRO_URL}/--/demo/lock-screen-card?state=long_next_fr&surface=center&locale=fr-FR
+- waitForAnimationToEnd: { timeout: 6000 }
+- extendedWaitUntil: { visible: '.*du témoi….*', timeout: 20000 }
+- takeScreenshot: card-center-long_next_fr-demo
+- openLink: ${METRO_URL}/--/demo/lock-screen-card?state=lost&surface=center
+- waitForAnimationToEnd: { timeout: 6000 }
+- extendedWaitUntil: { visible: '.*Next: Cake cutting.*', timeout: 20000 }
+- takeScreenshot: card-center-lost-demo
+- openLink: ${METRO_URL}/--/demo/lock-screen-card?state=earlier_day&surface=center
+- waitForAnimationToEnd: { timeout: 6000 }
+- extendedWaitUntil: { visible: '.*Late bar · since 23:30.*', timeout: 20000 }
+- takeScreenshot: card-center-earlier_day-demo
+- openLink: ${METRO_URL}/--/demo/lock-screen-card?state=push_off&surface=center
+- waitForAnimationToEnd: { timeout: 6000 }
+- extendedWaitUntil: { visible: '.*No card: Event day push is off.*', timeout: 20000 }
+- assertNotVisible: { id: 'lockCard.hall' }
+- takeScreenshot: card-center-push_off-demo

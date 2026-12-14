@@ -1,0 +1,145 @@
+# sc-118832: each kind of audit entry's detail shows its On row, in the account's language.
+# Needs: signed in as the owner of an Enterprise organisation whose log holds a guest, an event section,
+# an event and three dish entries (added, changed, deleted); pass their ids as ENTRY_GUEST, ENTRY_SECTION,
+# ENTRY_EVENT, ENTRY_DISH_ADDED, ENTRY_DISH_EDITED and ENTRY_DISH_DELETED.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/data-and-control/audit-log
+- extendedWaitUntil:
+    visible:
+      id: 'audit.filter.type'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: list
+- openLink: ${METRO_URL}/--/settings/data-and-control/audit-log
+- assertVisible:
+    id: 'audit.filter.type'
+    optional: true
+- scrollUntilVisible:
+    element:
+      id: 'audit.entry.${ENTRY_GUEST}'
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
+- tapOn:
+    id: 'audit.entry.${ENTRY_GUEST}'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'audit.detail.on'
+    timeout: 15000
+- takeScreenshot: guest
+- tapOn:
+    id: 'audit.entry.done'
+    optional: true
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/settings/data-and-control/audit-log
+- assertVisible:
+    id: 'audit.filter.type'
+    optional: true
+- scrollUntilVisible:
+    element:
+      id: 'audit.entry.${ENTRY_SECTION}'
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
+- tapOn:
+    id: 'audit.entry.${ENTRY_SECTION}'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'audit.detail.on'
+    timeout: 15000
+- takeScreenshot: section
+- tapOn:
+    id: 'audit.entry.done'
+    optional: true
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/settings/data-and-control/audit-log
+- assertVisible:
+    id: 'audit.filter.type'
+    optional: true
+- scrollUntilVisible:
+    element:
+      id: 'audit.entry.${ENTRY_EVENT}'
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
+- tapOn:
+    id: 'audit.entry.${ENTRY_EVENT}'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'audit.detail.on'
+    timeout: 15000
+- takeScreenshot: event
+- tapOn:
+    id: 'audit.entry.done'
+    optional: true
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/settings/data-and-control/audit-log
+- assertVisible:
+    id: 'audit.filter.type'
+    optional: true
+- scrollUntilVisible:
+    element:
+      id: 'audit.entry.${ENTRY_DISH_DELETED}'
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
+- tapOn:
+    id: 'audit.entry.${ENTRY_DISH_DELETED}'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'audit.detail.on'
+    timeout: 15000
+- takeScreenshot: dish-deleted
+- tapOn:
+    id: 'audit.entry.done'
+    optional: true
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/settings/data-and-control/audit-log
+- assertVisible:
+    id: 'audit.filter.type'
+    optional: true
+- scrollUntilVisible:
+    element:
+      id: 'audit.entry.${ENTRY_DISH_ADDED}'
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
+- tapOn:
+    id: 'audit.entry.${ENTRY_DISH_ADDED}'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'audit.detail.on'
+    timeout: 15000
+- takeScreenshot: dish-added
+- tapOn:
+    id: 'audit.entry.done'
+    optional: true
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/settings/data-and-control/audit-log
+- assertVisible:
+    id: 'audit.filter.type'
+    optional: true
+- scrollUntilVisible:
+    element:
+      id: 'audit.entry.${ENTRY_DISH_EDITED}'
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
+- tapOn:
+    id: 'audit.entry.${ENTRY_DISH_EDITED}'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'audit.detail.on'
+    timeout: 15000
+- takeScreenshot: dish-edited
+- tapOn:
+    id: 'audit.entry.done'
+    optional: true
+- waitForAnimationToEnd

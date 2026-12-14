@@ -1,0 +1,27 @@
+# sc-4023: on the tablet, ${TBL}'s Add request in portrait with Other, seat ${SEAT} and words typed; turned to landscape, the docked panel keeps all three. Left portrait again.
+appId: host.exp.Exponent
+---
+- evalScript: "${http.get(HELPER_URL + '/portrait').body}"
+- waitForAnimationToEnd: { timeout: 3000 }
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: floor.list }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: 'floor.row.${TBL}' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'floor.row.${TBL}' }
+- extendedWaitUntil: { visible: { id: floor.requests }, timeout: 15000 }
+- scrollUntilVisible: { element: { id: floor.requests.add }, timeout: 15000 }
+- tapOn: { id: floor.requests.add }
+- extendedWaitUntil: { visible: { id: floor.requests.form }, timeout: 10000 }
+- tapOn: { id: floor.requests.kind.other }
+- tapOn: { id: 'floor.requests.who.${SEAT}' }
+- tapOn: { id: floor.requests.words }
+- inputText: ${WORDS}
+- tapOn: { id: floor.requests.route }
+- takeScreenshot: draft-tabportrait-product
+- evalScript: "${http.get(HELPER_URL + '/landscape').body}"
+- waitForAnimationToEnd: { timeout: 4000 }
+- extendedWaitUntil: { visible: { id: floor.requests.form }, timeout: 10000 }
+- assertVisible: '${WORDS}'
+- assertVisible: { id: floor.requests.kind.other, checked: true }
+- assertVisible: { id: 'floor.requests.who.${SEAT}', checked: true }
+- takeScreenshot: draft-tablandscape-product
+- evalScript: "${http.get(HELPER_URL + '/portrait').body}"

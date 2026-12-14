@@ -1,0 +1,37 @@
+# sc-133431: working in A, B's event link to an area (AREA) moves into B and opens that area with the notice; then the top's ‹ (Today or Events). Pass ORG_A, EVENT, AREA, ORIENT.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/
+- extendedWaitUntil:
+    visible:
+      id: 'home.switchOrganisation'
+    timeout: 20000
+- tapOn:
+    id: 'home.switchOrganisation'
+- tapOn:
+    text: '${ORG_A}'
+    index: 0
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'home.switchOrganisation'
+    timeout: 10000
+- takeScreenshot: picked-a
+- openLink: ${METRO_URL}/--/events/${EVENT}?area=${AREA}
+- extendedWaitUntil:
+    visible: '.*Now working in.*'
+    timeout: 20000
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: moved
+- tapOn:
+    id: 'frame.back'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'sc133431.never'
+    timeout: 3000
+    optional: true
+- takeScreenshot: back

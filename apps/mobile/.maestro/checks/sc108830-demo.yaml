@@ -1,0 +1,14 @@
+# sc-108830: the demo's Events cards, and the read-only thank-you card, for the side-by-side pairs.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/events
+- extendedWaitUntil: { visible: '{{t:eventsScreen.tabDrafts}}.*', timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: events-phone-upcoming-demo
+- tapOn: '{{t:eventsScreen.tabDrafts}}.*'
+- waitForAnimationToEnd: { timeout: 4000 }
+- extendedWaitUntil: { visible: { id: 'events.card' }, timeout: 10000 }
+- takeScreenshot: events-phone-drafts-demo
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?state=thankYouReadOnly
+- extendedWaitUntil: { visible: { id: 'events.card' }, timeout: 20000 }
+- takeScreenshot: card-readonly-demo

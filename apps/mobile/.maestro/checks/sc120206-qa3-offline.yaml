@@ -1,0 +1,33 @@
+# sc-120206 (qa3): regression for sc-4023: a quick word tapped, then the API stopped, and Add request: sc-4023's offline refusal, nothing kept.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: floor.list }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- scrollUntilVisible: { element: { id: 'floor.row.(Table )?3' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'floor.row.(Table )?3' }
+- extendedWaitUntil: { visible: { id: floor.requests }, timeout: 15000 }
+- scrollUntilVisible: { element: { id: floor.requests.add }, timeout: 15000 }
+- tapOn: { id: floor.requests.add }
+- extendedWaitUntil: { visible: { id: floor.requests.form }, timeout: 10000 }
+- scrollUntilVisible: { element: { id: floor.requests.quick.0 }, timeout: 10000 }
+- tapOn: { id: floor.requests.quick.0 }
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=stopped
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 45000, optional: true }
+- scrollUntilVisible: { element: { id: floor.requests.send }, timeout: 10000 }
+- tapOn: { id: floor.requests.send }
+- extendedWaitUntil:
+    {
+      visible: { text: '.*Needs a connection to add a request. Nothing is kept to send later.*' },
+      timeout: 40000,
+    }
+- assertVisible: { text: '.*Needs a connection to add a request. Nothing is kept to send later.*' }
+- takeScreenshot: offline-refused

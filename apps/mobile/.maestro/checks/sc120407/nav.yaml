@@ -1,0 +1,20 @@
+# sc-120407: to the opener in view, by ${NAV}: leave (Settings > Organisation in ${ORG_ID}) or member (${MEMBER}'s page).
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- runFlow:
+    when:
+      true: ${NAV == 'leave'}
+    file: nav-leave.yaml
+- runFlow:
+    when:
+      true: ${NAV == 'member'}
+    file: nav-member.yaml
+- runFlow:
+    when:
+      true: ${NAV == 'leavehere'}
+    commands:
+      - openLink: ${METRO_URL}/--/settings/organisation
+      - scrollUntilVisible: { element: { id: 'organisation.ownership.leave' }, timeout: 30000 }
+      - scroll
+      - waitForAnimationToEnd: { timeout: 4000 }

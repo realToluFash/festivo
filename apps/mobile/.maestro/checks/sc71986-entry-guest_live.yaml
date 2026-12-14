@@ -1,0 +1,33 @@
+# sc-71986: an entry's own screen on a phone: Changed Emeka C. Obi.s details.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/data-and-control/audit-log
+- extendedWaitUntil:
+    visible:
+      id: 'audit.filter.type'
+    timeout: 30000
+- tapOn:
+    id: 'audit.filter.type'
+- waitForAnimationToEnd
+- tapOn:
+    id: 'audit.menu.type.guests'
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element: '.*Changed Emeka C. Obi.s details.*'
+    direction: DOWN
+    timeout: 60000
+    centerElement: true
+- tapOn: '.*Changed Emeka C. Obi.s details.*'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'audit.detail.on'
+    timeout: 15000
+- takeScreenshot: entry
+- tapOn:
+    id: 'audit.detail.on'
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.*Emeka C. Obi.*'
+    timeout: 15000
+- takeScreenshot: guest-opened
