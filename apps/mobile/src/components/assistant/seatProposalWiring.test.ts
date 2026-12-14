@@ -67,7 +67,7 @@ describe('the assistant’s seating proposal around Seating (sc-147449)', () => 
     expect(list).toMatch(/\{!beside && \(\s*<View style=\{styles\.header\}/u);
     expect(list).toMatch(/flex: beside \? 1 : COLUMN\[0\]/u);
     expect(list).toMatch(
-      /\{beside && \(\s*<Text[^>]*?testID=\{`seating\.list\.line\.\$\{row\.id\}`\}\s*>\s*\{t\('seating\.listLine', \{ count, section \}\)\}/u,
+      /\{beside && \(\s*<Text[^>]*?testID=\{`seating\.list\.line\.\$\{row\.id\}`\}\s*>\s*\{t\('seating\.listLine', \{ of: count, section \}\)\}/u,
     );
     expect(list).toMatch(/\{!beside && \(\s*<>\s*<Text/u);
   });

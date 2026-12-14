@@ -391,7 +391,7 @@ function ListLine({
                 style={styles.figures}
                 testID={`seating.list.line.${row.id}`}
               >
-                {t('seating.listLine', { count, section })}
+                {t('seating.listLine', { of: count, section })}
               </Text>
             )}
             {beside && (
