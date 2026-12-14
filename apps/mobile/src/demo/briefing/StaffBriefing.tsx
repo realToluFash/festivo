@@ -25,6 +25,7 @@ import { useLayout } from '../../layout/useLayout.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { NoticeLines, UnreachableMark, noticeWords } from '../shiftNotices/ShiftNotices.tsx';
 import { SW, afterResend, reachTallyOf, stateWordOf } from '../shiftNotices/shiftNoticesModel.ts';
+import { Card, YourLead } from '../myNight/MyNightScreen.tsx';
 import { StatusShape } from '../staffLink/StaffLinkScreen.tsx';
 import { refusalOf } from '../messages/SoirelyStop.ts';
 import { StopNotice, StopRefusalLine } from '../messages/SoirelyStopParts.tsx';
@@ -1061,32 +1062,26 @@ function PreviewPanel({
             <Text size={20} weight="bold">
               {`${BW.onTonight} ${one.station ?? one.job ?? ''}`}
             </Text>
-            <View style={styles.phoneCard}>
-              <Text size={13} weight="semibold" style={styles.secondary}>
-                {BW.yourShift}
-              </Text>
-              <Text size={17} weight="bold">
+            <Card title={BW.yourShift}>
+              <Text size={20} weight="bold">
                 {one.job ?? ''}
               </Text>
-              <Text size={15}>{one.shift}</Text>
-            </View>
-            <View style={styles.phoneCard}>
-              <Text size={13} weight="semibold" style={styles.secondary}>
-                {BW.yourLead}
-              </Text>
-              <Text size={17} weight="bold">
-                {one.id === 'ifeoma' ? BW.noLead : `Ifeoma Nduka · ${BW.floorLead}`}
-              </Text>
-            </View>
+              <Text size={17}>{one.shift}</Text>
+            </Card>
+            <Card title={BW.yourLead}>
+              <YourLead
+                lead={
+                  one.id === 'ifeoma' ? null : { name: 'Ifeoma Nduka', phone: null, floor: true }
+                }
+                callable={false}
+              />
+            </Card>
           </>
         )}
         {rules !== '' && (
-          <View style={styles.phoneCard}>
-            <Text size={13} weight="semibold" style={styles.secondary}>
-              {BW.beforeYouStart}
-            </Text>
-            <Text size={15}>{rules}</Text>
-          </View>
+          <Card title={BW.beforeYouStart}>
+            <Text size={17}>{rules}</Text>
+          </Card>
         )}
       </View>
     </>
@@ -1313,19 +1308,13 @@ const styles = StyleSheet.create({
   phone: {
     alignSelf: 'center',
     width: '100%',
-    maxWidth: 360,
+    maxWidth: 390,
     gap: tokens.spaceSm,
     padding: tokens.spaceLg,
-    borderRadius: 28,
+    borderRadius: tokens.radiusCardLarge,
     borderWidth: 1,
     borderColor: tokens.colorBorder,
     backgroundColor: tokens.colorPage,
-  },
-  phoneCard: {
-    gap: tokens.spaceXxs,
-    padding: tokens.spaceLg,
-    borderRadius: tokens.radiusCardPhone,
-    backgroundColor: tokens.colorCard,
   },
   credits: {
     gap: tokens.spaceXs,
