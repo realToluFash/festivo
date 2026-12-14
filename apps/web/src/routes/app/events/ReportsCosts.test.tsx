@@ -215,6 +215,7 @@ describe('Reports’ What it costs (sc-106)', () => {
     serve(plan());
 
     const shown = await card();
+    expect(shown.classList.contains('desk')).toBe(true);
     expect(screen.queryByText('Reports for this event are coming.')).toBeNull();
     expect(within(shown).getByText('£2,500 to £2,900')).toBeTruthy();
     expect(
