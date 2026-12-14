@@ -76,6 +76,7 @@ import {
   isRich,
   matchesNobody,
   overOf,
+  resendRefusedOff,
   resultOf,
   awaySaidAtOpen,
   isAway,
@@ -697,8 +698,9 @@ export function MessagesScreen({
       }
     },
     onResent: (sent, ticks) => {
+      const refusedOff = resendRefusedOff(m);
       dispatch({ type: 'resent', ticks });
-      if (onConfirmPress(m.soirelyStop) === 'refuse') return;
+      if (refusedOff || onConfirmPress(m.soirelyStop) === 'refuse') return;
       dispatch({ type: 'told', words: say.queued(sent) });
     },
     ownDesign,

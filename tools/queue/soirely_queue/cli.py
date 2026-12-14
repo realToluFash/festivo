@@ -603,7 +603,8 @@ DETAILS = {
 }
 
 WRITES = [
-    ("comment", actions.comment, "post a tagged comment; --reply-to answers one",
+    ("comment", actions.comment, "post a tagged comment; --reply-to answers one, with --to "
+                                 "<asker> or --untagged",
      lambda p: (p.add_argument("story"), p.add_argument("--to"),
                 p.add_argument("--reply-to", type=int),
                 p.add_argument("--files", nargs="+", help="uploaded to the story first"),

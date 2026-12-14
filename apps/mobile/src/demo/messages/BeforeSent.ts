@@ -19,6 +19,8 @@ export const BEFORE_SENT_STATES = [
   'beforeSentTooLate',
   'beforeSentEmailOnly',
   'beforeSentPartial',
+  'beforeSentOff',
+  'beforeSentOffStale',
 ] as const;
 
 export type BeforeSentState = (typeof BEFORE_SENT_STATES)[number];
@@ -30,7 +32,15 @@ export const BEFORE_CASE: Record<BeforeSentState, BeforeCase> = {
   beforeSentTooLate: 'tooLate',
   beforeSentEmailOnly: 'emailOnly',
   beforeSentPartial: 'partial',
+  beforeSentOff: 'emailOnly',
+  beforeSentOffStale: 'emailOnly',
 };
+
+/** Before you come switched off after its send and before the event starts (sc-172092, Decided 14 Dec on #172558): nothing is sent from its Who it reached. */
+export const BEFORE_OFF_STATES: readonly BeforeSentState[] = [
+  'beforeSentOff',
+  'beforeSentOffStale',
+];
 
 export function isBeforeSentState(state: string | null): state is BeforeSentState {
   return BEFORE_SENT_STATES.some((one) => one === state);
@@ -52,6 +62,14 @@ export const BEFORE_SENT_BOARDS: Record<BeforeSentState, readonly [string, strin
   beforeSentPartial: [
     'Before you come sent, credits ran out',
     'Reached 12 of 12: 34 credits went to the phone-only guests, two texts held',
+  ],
+  beforeSentOff: [
+    'Before you come by email only, switched off',
+    'Switched off before the event starts: no sends, Mark as told in person and Add an email address stay',
+  ],
+  beforeSentOffStale: [
+    'Before you come switched off, check open',
+    'Switched off while its resend check was open: Send is refused, nothing sent',
   ],
 };
 

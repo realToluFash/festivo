@@ -81,7 +81,7 @@ import {
   type SampleGuest,
 } from './GuestsSample.ts';
 import { W, say } from './GuestsWords.ts';
-import { PasteButton } from './PasteReply.tsx';
+import { FromContactsButton, GuestIntakeWays } from '../../components/GuestIntakeWays.tsx';
 import { TWO_NUMBERS, WORKED, chosenNumber, hasRows, longList, pastedRows } from './PasteList.ts';
 import {
   CheckRow,
@@ -100,7 +100,6 @@ const ADDING_MS = 1200;
 /** pastedTwo: Aunty Bisi's line, the eighth row, holds two numbers. */
 const AUNTY_BISI = 'pasted-8';
 /** Wider than an iPhone SE leaves beside From contacts, so there Paste takes a line of its own. */
-const PASTE_ROOM = 176;
 
 /** A focused screen whose verb is pinned at its foot, over the keys while typing. */
 function PinnedScreen({
@@ -159,23 +158,6 @@ function PinnedScreen({
   );
 }
 
-function FromContactsButton({ onPress }: { onPress: () => void }) {
-  return (
-    <Pressable
-      onPress={onPress}
-      style={({ pressed }) => [styles.contacts, pressed && styles.pressed]}
-      accessibilityRole="button"
-      accessibilityLabel={W.fromContacts}
-      testID="guests.add.fromContacts"
-    >
-      <Glyph name="users" size={19} ink={tokens.colorAccentText} weight={2.1} />
-      <Text size={16} weight="semibold" accessible={false} style={styles.accent}>
-        {W.fromContacts}
-      </Text>
-    </Pressable>
-  );
-}
-
 /** sc-171839: the clipboard is read only on the press; a text with no line to read opens nothing, and says so. */
 function usePasteList(onPasted: (text: string) => void, startNothing: boolean) {
   const [nothing, setNothing] = useState(startNothing);
@@ -189,19 +171,6 @@ function usePasteList(onPasted: (text: string) => void, startNothing: boolean) {
     readOut(W.nothingToPasteList, { interrupts: true });
   };
   return { nothing, onText };
-}
-
-function NothingToPaste() {
-  return (
-    <Text
-      size={14}
-      weight="medium"
-      style={[styles.secondary, styles.lines]}
-      testID="guests.add.pasteNothing"
-    >
-      {W.nothingToPasteList}
-    </Text>
-  );
 }
 
 /** The demo's stand-ins for a copied list, so each path opens on a simulator with nothing copied. */
@@ -265,7 +234,6 @@ export function AddGuest({
   onPickClose: () => void;
 }) {
   const paste = usePasteList(onPasted, start === 'pasteListNothing');
-  const { fontScale } = useWindowDimensions();
   const kept = start === 'addNotAdded' || start === 'addOffline';
   const lucas = start === 'languageAdd';
   const [name, setName] = useState(
@@ -451,15 +419,19 @@ export function AddGuest({
         </View>
       )}
       <View style={styles.tight}>
-        <View style={styles.ways}>
-          <View style={styles.contactsWay}>
-            <FromContactsButton onPress={onFromContacts} />
-          </View>
-          <View style={[styles.pasteWay, { flexBasis: PASTE_ROOM * fontScale }]}>
-            <PasteButton onText={paste.onText} label={W.pasteList} testID="guests.add.pasteList" />
-          </View>
-        </View>
-        {paste.nothing && <NothingToPaste />}
+        <GuestIntakeWays
+          contacts={
+            <FromContactsButton
+              label={W.fromContacts}
+              onPress={onFromContacts}
+              testID="guests.add.fromContacts"
+            />
+          }
+          label={W.pasteList}
+          onText={paste.onText}
+          notice={paste.nothing ? W.nothingToPasteList : null}
+          testID="guests.add.pasteList"
+        />
         <Text size={14} weight="medium" style={[styles.secondary, styles.lines]}>
           {W.fromContactsLine}
         </Text>
@@ -1359,25 +1331,6 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
   },
   footParts: { gap: 8 },
-  ways: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    columnGap: tokens.spaceMd,
-    rowGap: tokens.spaceSm,
-  },
-  contactsWay: { flexGrow: 1, flexBasis: 160 },
-  pasteWay: { flexGrow: 1 },
-  contacts: {
-    minHeight: 52,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    borderRadius: 26,
-    borderWidth: 1.5,
-    borderColor: tokens.colorControlBorder,
-  },
   rule: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   ruleLine: { flex: 1, height: 1, backgroundColor: tokens.colorBorder },
   companion: { flexDirection: 'row', alignItems: 'flex-end', gap: 10 },

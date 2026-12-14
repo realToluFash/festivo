@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { WHATSAPP_CREDITS } from './AutomaticModel.ts';
-import { type Action, type Messages, reduce, startOf } from './MessagesModel.ts';
+import { type Action, type Messages, reduce, resendRefusedOff, startOf } from './MessagesModel.ts';
 import type { PersonKey } from './MessagesSample.ts';
 import { W } from './MessagesWords.ts';
 import {
@@ -311,5 +311,55 @@ describe('a message a host sends keeps its Who it reached (sc-172092’s regress
 
     expect(view.filterOn).toBe('notReached');
     expect(view.options.map((option) => option.key)).not.toContain('noEmail');
+  });
+});
+
+describe('Before you come switched off after its send sends nothing from Who it reached (sc-172092)', () => {
+  const off = () => startOf('beforeSentOff', false);
+
+  it('offers no resend and no Try SMS instead; Add an email address and Mark as told in person stay', () => {
+    const m = off();
+
+    expect(viewOf(m).resend).toBe(0);
+    for (const key of NO_EMAIL) {
+      expect(personOf(m, key)?.trySms).toBe(false);
+      expect(personOf(m, key)?.fixes).toEqual([W.addEmail, W.toldInPerson]);
+    }
+    expect(run(m, { type: 'trySms', key: JOAQUIN }).trying).toBeFalsy();
+  });
+
+  it('reads Updated · not sent yet straight away after Add an email address, with no Send again', () => {
+    const m = run(off(), {
+      type: 'fixed',
+      key: JOAQUIN,
+      address: 'joaquin@example.com',
+      how: 'addEmail',
+    });
+
+    expect(personOf(m, JOAQUIN)?.updated).toBeDefined();
+    expect(personOf(m, JOAQUIN)?.offer).toBe(false);
+    expect(personOf(m, JOAQUIN)?.fixes).toEqual([W.toldInPerson]);
+    const pressed = run(m, { type: 'sendAgain', key: JOAQUIN });
+    expect(pressed.again).toEqual(m.again);
+  });
+
+  it('refuses a check opened while it was on: closes it, sends and charges nothing', () => {
+    const stale = startOf('beforeSentOffStale', false);
+    expect(stale.resending).toBe(true);
+    const sent = run(stale, { type: 'resent', ticks: { email: true, sms: true, wa: false } });
+
+    expect(sent.resending).toBe(false);
+    expect(sent.open).toEqual({ kind: 'reached', of: 'before' });
+    expect(sent.balance).toBe(stale.balance);
+    expect(sent.texted).toEqual(stale.texted);
+    expect(viewOf(sent).resend).toBe(0);
+    expect(groupsOf(sent)).toEqual(groupsOf(off()));
+    expect(resendRefusedOff(stale)).toBe(true);
+    expect(sent.told).toBe(stale.told);
+  });
+
+  it('sends again once switched back on', () => {
+    expect(viewOf({ ...off(), beforeOff: false }).resend).toBe(3);
+    expect(resendRefusedOff({ ...off(), beforeOff: false })).toBe(false);
   });
 });

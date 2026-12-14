@@ -9,6 +9,7 @@ import {
   GREET_AS_MAXIMUM,
   GUEST_NAME_MAXIMUM,
   MOST_COMPANIONS,
+  type PastedGuestReview,
   NO_NEEDS,
   type NeedsField,
   type NeedsProblems,
@@ -26,6 +27,7 @@ import {
   needsFailingCount,
   needsProblemsOf,
   needsViolations,
+  pastedGuestReview,
   problemsByWho,
   problemsOf,
   type PickProblem,
@@ -37,7 +39,7 @@ import {
   violationProblems,
   householdRefused,
 } from '@soirely/domain';
-import { type RefObject, useRef, useState } from 'react';
+import { type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View, type TextInputInstance, type ViewInstance } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
@@ -46,7 +48,7 @@ import { phoneProblemMessage } from '../phoneProblem.ts';
 import type { ScreenReaderTarget } from './screenReaderFocus.ts';
 import { tokens } from '../theme/tokens.ts';
 import { AlertLine } from './AlertLine.tsx';
-import { FromContactsStart } from './GuestsFromContacts.tsx';
+import { GuestIntakeStart } from './GuestIntakeWays.tsx';
 import { Field, TextField, focusRefused } from './Field.tsx';
 import { DoneLine } from './FormLayers.tsx';
 import { LanguageField, languageOver } from './GuestLanguage.tsx';
@@ -87,6 +89,7 @@ export function GuestForm({
   onClose,
   onSaved,
   fromContacts = null,
+  onPasted,
 }: {
   open: boolean;
   mode: GuestFormMode;
@@ -101,8 +104,32 @@ export function GuestForm({
   onSaved: (saved: { guest: Guest; tagged: TaggedGuest | null }) => void;
   /** Add guest's From contacts (sc-7579); null on a build without the picker. */
   fromContacts?: { refused: boolean; onPress: () => void } | null;
+  onPasted?: (list: PastedGuestReview) => void;
 }) {
   const { t } = useTranslation();
+  const [nothingToPaste, setNothingToPaste] = useState(false);
+  const acceptsPaste = useRef(false);
+  useEffect(() => {
+    acceptsPaste.current = open && mode.kind === 'add' && onPasted != null;
+    return () => {
+      acceptsPaste.current = false;
+    };
+  }, [open, mode.kind, onPasted]);
+  const onPasteText = useCallback(
+    (text: string) => {
+      if (!acceptsPaste.current || onPasted == null) return;
+      const list = pastedGuestReview(text, startCountry);
+      const nothing = list.rows.length === 0;
+      setNothingToPaste(nothing);
+      if (nothing) {
+        readOut(t('pastedGuests.nothing'), { interrupts: true });
+      } else {
+        acceptsPaste.current = false;
+        onPasted(list);
+      }
+    },
+    [onPasted, startCountry, t],
+  );
   const editing = mode.kind === 'edit' ? mode.tagged : null;
   const [first] = useState(() => valuesOf(editing?.guest ?? null, startCountry));
   const [values, setValues] = useState(first);
@@ -524,7 +551,12 @@ export function GuestForm({
           </View>
         </View>
       )}
-      {adding && fromContacts != null && <FromContactsStart {...fromContacts} />}
+      {adding && onPasted != null && (
+        <GuestIntakeStart
+          contacts={fromContacts}
+          paste={{ onText: onPasteText, nothing: nothingToPaste }}
+        />
+      )}
       <Field label={t('account.fullName')} error={words('fullName')}>
         <TextField
           ref={nameField}

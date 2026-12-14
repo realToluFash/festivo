@@ -2,10 +2,12 @@ import { type GuestRoom } from '@soirely/api-client';
 import {
   type ContactNumber,
   GUEST_NAME_MAXIMUM,
+  type PastedGuestReview,
   type PickedPerson,
   type ReadOnlyRefusal,
   type ReviewRow,
   countryChoices,
+  formatPhone,
   contactsAddFailureOf,
   contactsBody,
   numberFields,
@@ -97,49 +99,6 @@ export async function pickContacts(): Promise<PickOutcome> {
 
 function picked(people: PickedPerson[], refused: boolean): PickOutcome {
   return people.length === 0 ? { kind: 'nothing', refused } : { kind: 'picked', people, refused };
-}
-
-/** From contacts above Add guest's fields: the line under it, the refusal once Android was refused, then "or type their details". */
-export function FromContactsStart({ refused, onPress }: { refused: boolean; onPress: () => void }) {
-  const { t } = useTranslation();
-
-  return (
-    <>
-      <View style={styles.tight}>
-        <Pressable
-          onPress={onPress}
-          style={({ pressed }) => [styles.contacts, pressed && styles.pressed]}
-          accessibilityRole="button"
-          accessibilityLabel={t('fromContacts.button')}
-          testID="guest.form.fromContacts"
-        >
-          <Glyph name="users" size={19} ink={tokens.colorAccentText} weight={2.1} />
-          <Text size={16} weight="semibold" accessible={false} style={styles.accent}>
-            {t('fromContacts.button')}
-          </Text>
-        </Pressable>
-        <Text size={14} weight="medium" style={[styles.secondary, styles.lines]}>
-          {t('fromContacts.line')}
-        </Text>
-      </View>
-      {refused && (
-        <Amber title={null} testID="guest.form.refusedContacts">
-          <AmberLine text={t('fromContacts.refused')} ink />
-        </Amber>
-      )}
-      <View
-        style={styles.rule}
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-      >
-        <View style={styles.ruleLine} />
-        <Text size={13} weight="semibold" accessible={false} style={styles.secondary}>
-          {t('fromContacts.orType')}
-        </Text>
-        <View style={styles.ruleLine} />
-      </View>
-    </>
-  );
 }
 
 /** A focused screen whose verb is pinned at its foot, over the keys while typing. */
@@ -435,9 +394,13 @@ function Pills({ fix, listed }: { fix: boolean; listed: boolean }) {
 type Failure = 'failed' | 'offline' | null;
 
 /** The review list (sc-7579): a card each, its problem on the card; nothing is added until Add, then every row or none. */
-export function ContactsReview({
+export type GuestReviewInput =
+  | { source: 'contacts'; people: readonly PickedPerson[] }
+  | { source: 'pasted'; list: PastedGuestReview };
+
+export function GuestBatchReview({
   open,
-  people,
+  input,
   eventId,
   eventName,
   organisationCountry,
@@ -449,7 +412,7 @@ export function ContactsReview({
   onPickAgain,
 }: {
   open: boolean;
-  people: readonly PickedPerson[];
+  input: GuestReviewInput;
   eventId: string;
   eventName: string;
   organisationCountry: string;
@@ -463,7 +426,13 @@ export function ContactsReview({
   onPickAgain: () => void;
 }) {
   const { t } = useTranslation();
-  const [first] = useState(() => reviewRowsOf(people, organisationCountry));
+  const pasted = input.source === 'pasted';
+  const [first] = useState(() =>
+    input.source === 'pasted'
+      ? { rows: input.list.rows, picked: input.list.rows.length }
+      : reviewRowsOf(input.people, organisationCountry),
+  );
+  const lastKept = input.source === 'pasted' ? input.list.lastKept : null;
   const [rows, setRows] = useState<ReviewRow[]>(first.rows);
   const [room, setRoom] = useState<GuestRoom | null>(null);
   const [pressed, setPressed] = useState(false);
@@ -489,7 +458,10 @@ export function ContactsReview({
   const plan = room == null ? null : planRoom(room, peopleIn(rows));
   const countryName = (code: string) =>
     countryChoices(currentLocale()).find((one) => one.code === code)?.name ?? code;
-  const numberLabel = (one: ContactNumber) => contactNumberLabel(one, t);
+  const numberLabel = (one: ContactNumber, at: number) =>
+    pasted ? t('pastedGuests.numberInLine', { index: at + 1 }) : contactNumberLabel(one, t);
+  const shown = (one: ContactNumber) => (pasted ? formatPhone(one.number) : one.number);
+  const addStarted = useRef(false);
 
   useEffect(() => {
     let live = true;
@@ -539,6 +511,7 @@ export function ContactsReview({
   );
 
   async function add() {
+    if (addStarted.current) return;
     if (problems.fix > 0) {
       setPressed(true);
       fixSaid.current();
@@ -555,9 +528,13 @@ export function ContactsReview({
       return;
     }
     setFailed(null);
+    addStarted.current = true;
     setAdding(true);
     try {
-      const added = await api.addGuestsFromContacts(eventId, contactsBody(rows));
+      const body = contactsBody(rows);
+      const added = await (pasted
+        ? api.addGuestsFromPaste(eventId, body)
+        : api.addGuestsFromContacts(eventId, body));
       leaves.release();
       await sendingSaid();
       onAdded(added);
@@ -574,6 +551,7 @@ export function ContactsReview({
           setRefused(true);
         }
       } else setFailed(failure.kind);
+      addStarted.current = false;
       setAdding(false);
     }
   }
@@ -586,8 +564,8 @@ export function ContactsReview({
   const leaves = useLeaveAsk(open && rows.length > 0, () => setDiscarding(true), onClose, adding);
   const discard: AskProps | null = discarding
     ? {
-        title: t('fromContacts.discardTitle', { count }),
-        line: t('fromContacts.discardLine'),
+        title: t(pasted ? 'pastedGuests.discardTitle' : 'fromContacts.discardTitle', { count }),
+        line: t(pasted ? 'pastedGuests.discardLine' : 'fromContacts.discardLine'),
         keep: { label: t('fromContacts.keepReviewing'), testID: 'guests.review.keep' },
         confirm: {
           label: t('fromContacts.discard'),
@@ -677,7 +655,7 @@ export function ContactsReview({
   return (
     <PinnedScreen
       open={open}
-      title={t('fromContacts.title')}
+      title={t(pasted ? 'pastedGuests.title' : 'fromContacts.title')}
       opener={opener}
       onCancel={() => leaves.leave()}
       ask={discard}
@@ -707,7 +685,7 @@ export function ContactsReview({
                           style={({ pressed: down }) => [styles.numberRow, down && styles.pressed]}
                           accessibilityRole="radio"
                           accessibilityState={{ checked: choosingRow.numberAt === at }}
-                          accessibilityLabel={`${n.number}, ${numberLabel(n)}`}
+                          accessibilityLabel={`${shown(n)}, ${numberLabel(n, at)}`}
                           testID={`guests.review.number.${at}`}
                         >
                           <LineIcon name="phone" />
@@ -718,7 +696,7 @@ export function ContactsReview({
                               accessible={false}
                               style={styles.figures}
                             >
-                              {n.number}
+                              {shown(n)}
                             </Text>
                             <Text
                               size={14}
@@ -726,7 +704,7 @@ export function ContactsReview({
                               accessible={false}
                               style={styles.secondary}
                             >
-                              {numberLabel(n)}
+                              {numberLabel(n, at)}
                             </Text>
                           </View>
                           <RadioMark on={choosingRow.numberAt === at} />
@@ -813,18 +791,20 @@ export function ContactsReview({
       {rows.length === 0 ? (
         <View style={styles.removed}>
           <Text size={17} weight="semibold" style={styles.lines}>
-            {t('fromContacts.allRemoved')}
+            {t(pasted ? 'pastedGuests.allRemoved' : 'fromContacts.allRemoved')}
           </Text>
-          <Pill
-            label={t('fromContacts.pickAgain')}
-            grows
-            kind="secondary"
-            glyph="users"
-            height={48}
-            full={false}
-            onPress={onPickAgain}
-            testID="guests.review.pickAgain"
-          />
+          {!pasted && (
+            <Pill
+              label={t('fromContacts.pickAgain')}
+              grows
+              kind="secondary"
+              glyph="users"
+              height={48}
+              full={false}
+              onPress={onPickAgain}
+              testID="guests.review.pickAgain"
+            />
+          )}
         </View>
       ) : (
         <>
@@ -842,8 +822,13 @@ export function ContactsReview({
             </View>
           )}
           <Text size={15} weight="medium" style={[styles.secondary, styles.lines]}>
-            {t('fromContacts.intro', { count })}
+            {t(pasted ? 'pastedGuests.intro' : 'fromContacts.intro', { count })}
           </Text>
+          {lastKept != null && (
+            <Amber title={null} testID="guests.review.over250">
+              <AmberLine ink text={t('pastedGuests.only250', { name: lastKept })} />
+            </Amber>
+          )}
           {first.picked > first.rows.length && (
             <Amber title={t('fromContacts.only250')}>
               <AmberLine text={t('fromContacts.firstOf', { picked: first.picked })} />
@@ -949,8 +934,8 @@ export function ContactsReview({
                 {row.numbers.length > 1 && (
                   <View>
                     <Text size={13.5} weight="medium" style={[styles.secondary, styles.figures]}>
-                      {t('fromContacts.numberOf', {
-                        label: numberAtRow == null ? '' : numberLabel(numberAtRow),
+                      {t(pasted ? 'pastedGuests.numberOf' : 'fromContacts.numberOf', {
+                        label: numberAtRow == null ? '' : numberLabel(numberAtRow, row.numberAt),
                         index: row.numberAt + 1,
                         count: row.numbers.length,
                       })}
@@ -1073,7 +1058,6 @@ const styles = StyleSheet.create({
   fill: { flexGrow: 1, flexShrink: 1 },
   grow: { flex: 1, minWidth: 0 },
   secondary: { color: tokens.colorInkSecondary },
-  accent: { color: tokens.colorAccentText },
   white: { color: tokens.colorInkOnDark },
   broken: { color: tokens.colorBroken },
   attention: { color: tokens.colorAttentionText },
@@ -1097,18 +1081,6 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
   },
   footParts: { gap: 8 },
-  contacts: {
-    minHeight: 52,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    borderRadius: 26,
-    borderWidth: 1.5,
-    borderColor: tokens.colorControlBorder,
-  },
-  rule: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  ruleLine: { flex: 1, height: 1, backgroundColor: tokens.colorBorder },
   check: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 14 },
   box: {
     width: 24,
