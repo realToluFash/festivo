@@ -145,8 +145,10 @@ export function CountdownLine({
     return () => clearInterval(timer);
   }, []);
 
+  const unsaid = useRef(() => {});
+
   useEffect(() => {
-    readOut(
+    unsaid.current = readOut(
       t('eventMessages.sendingIn', {
         count: countdownReads(counting.current, { lowest: 1 }),
       }),
@@ -154,8 +156,16 @@ export function CountdownLine({
   }, [id, t]);
 
   useEffect(() => {
-    if (hearing(shown, cancelOut)) readOut(t('eventMessages.sendingIn', { count: HEARD_AGAIN_AT }));
+    if (hearing(shown, cancelOut))
+      unsaid.current = readOut(t('eventMessages.sendingIn', { count: HEARD_AGAIN_AT }));
   }, [hearing, shown, cancelOut, t]);
+
+  // TalkBack says words a second after they are handed over, so a Cancel in that second takes back the second it would still say (sc-165308).
+  useEffect(() => {
+    if (cancelOut) unsaid.current();
+  }, [cancelOut]);
+
+  useEffect(() => () => unsaid.current(), []);
 
   useEffect(() => {
     if (reduced) {
