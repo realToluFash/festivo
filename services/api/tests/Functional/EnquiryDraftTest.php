@@ -292,12 +292,12 @@ final class EnquiryDraftTest extends ApiTestCase
     }
 
     #[Test]
-    public function aBudgetLineProposalsCallIsRefusedOnCreateEvent(): void
+    public function aBudgetLineProposalsCallFromTheOrganisationsConversationIsRefusedOnCreateEvent(): void
     {
         $eventId = $this->make($this->enquiry(), []);
-        $this->send('POST', '/api/assistant/events/' . $eventId . '/chat', ['context' => 'budget', 'sessionId' => self::SESSION, 'messages' => [['role' => 'user', 'content' => '!tool propose_budget_lines']], 'resources' => []]);
+        $this->send('POST', Str\format('/api/assistant/organisations/%s/chat', $this->organisation->getId()->toRfc4122()), ['context' => 'budget', 'sessionId' => self::SESSION, 'messages' => [['role' => 'user', 'content' => '!tool propose_budget_lines']], 'resources' => []]);
         self::assertResponseIsSuccessful();
-        $called = $this->send('POST', '/api/assistant/events/' . $eventId . '/tools/call', ['sessionId' => self::SESSION, 'callId' => 'scripted_call_1', 'name' => 'propose_budget_lines', 'args' => ['eventId' => $eventId, 'lines' => '[]']]);
+        $called = $this->send('POST', $this->toolsPath() . '/call', ['sessionId' => self::SESSION, 'callId' => 'scripted_call_1', 'name' => 'propose_budget_lines', 'args' => ['eventId' => $eventId, 'lines' => '[]']]);
         self::assertResponseIsSuccessful(Json\encode($called));
 
         $this->refusedOn($this->enquiry(['clientName' => 'Chidi Okafor', 'email' => 'chidi@example.com']), 'scripted_call_1');
