@@ -542,7 +542,7 @@ export function firstName(name: string): string {
   return name.split(/\s+/u)[0] ?? name;
 }
 
-/** First names, as the client resolves them from data.references; a companion with no name of their own is counted after the guest they came with ("Amaka + 2 and Imran"), or, with that guest seated elsewhere, by their full name, as the tray does ("2 guests of Amaka Eze"). */
+/** First names, as the client resolves them from data.references; a companion with no name of their own is counted after the guest they came with ("Amaka + 2 and Imran"), or, with that guest seated elsewhere or not coming, by their full name, as the tray does ("2 guests of Amaka Eze"). */
 export function namesOf(parties: readonly Party[]): string {
   const named: string[] = [];
 
@@ -551,9 +551,11 @@ export function namesOf(parties: readonly Party[]): string {
     const unnamed = who.filter((one) => one.startsWith('Guest of ')).length;
     const [lead, ...rest] = who.filter((one) => !one.startsWith('Guest of ')).map(firstName);
 
-    if (party.behind === true) {
+    const theirs = party.without ?? (party.behind === true ? party.name : null);
+
+    if (theirs != null) {
       named.push(...(lead == null ? [] : [lead]), ...rest);
-      if (unnamed > 0) named.push(many('guestsOf', unnamed, { name: party.name }));
+      if (unnamed > 0) named.push(many('guestsOf', unnamed, { name: theirs }));
     } else if (lead != null)
       named.push(unnamed === 0 ? lead : say(SA.plusUnnamed, { names: lead, n: unnamed }), ...rest);
   }

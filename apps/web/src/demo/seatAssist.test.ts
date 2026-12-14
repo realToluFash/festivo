@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { PROPOSED_AT } from './autoSeat.ts';
-import { PRIYA, type Party, restOf } from './seating.ts';
+import { PROPOSED_AT, tidied } from './autoSeat.ts';
+import { CHIEF_HOUSEHOLD, PRIYA, type Party, restOf } from './seating.ts';
 import {
   acceptSeats,
   assistPending,
@@ -9,6 +9,7 @@ import {
   discardSeats,
   endedByAuto,
   groupChip,
+  liveRow,
   lookedAtSeats,
   namesOf,
   offerOf,
@@ -146,6 +147,12 @@ describe('the proposal', () => {
     expect(tableEight('everyone')).toBe('2 guests of Amaka Eze');
   });
 
+  it('counts a household’s unnamed places as its named guest’s when that guest is not coming (sc-5223)', () => {
+    expect(namesOf([CHIEF_HOUSEHOLD])).toBe('Ifeoma, Kamsi and 1 guest of Chief Okonkwo-Williams');
+    expect(namesOf([restOf(CHIEF_HOUSEHOLD)])).toBe('Kamsi and 1 guest of Chief Okonkwo-Williams');
+    expect(namesOf([restOf(restOf(CHIEF_HOUSEHOLD))])).toBe('1 guest of Chief Okonkwo-Williams');
+  });
+
   it('names a waiting companion and counts the unnamed one as their host’s', () => {
     const chidi = party('Chidi', null, ['Ngozi Okeke', 'Guest of Chidi']);
 
@@ -154,6 +161,21 @@ describe('the proposal', () => {
 });
 
 describe('accepting', () => {
+  it('drops the chair of a guest seated alone after the proposal, and Accept seats only who still waits', () => {
+    const was = proposed();
+    const tray = was.tray.map((one) => (one.id === 'amaka' ? restOf(one) : one));
+    const ui = { ...was, tray, ...tidied(was.plan, tray, was.auto) };
+    const t8 = ui.plan.items.find((item) => item.id === 't8');
+    const row = ui.assist?.rows.find((one) => one.table === 't8');
+
+    expect(t8?.chairs.some((chair) => chair.proposed === 'Amaka Eze')).toBe(false);
+    expect(row == null ? null : liveRow(ui.plan, row).people).toBe(2);
+    expect(namesOf(ui.tray.filter((one) => one.id === 'amaka'))).toBe('2 guests of Amaka Eze');
+    expect(acceptSeats(ui, ['t8']).bar?.words).toBe(
+      '2 seated at Table 8. Guests aren’t told until you message them.',
+    );
+  });
+
   it('seats exactly one table, with the lasting message and Undo', () => {
     const ui = acceptSeats(proposed(), ['t8']);
     const t8 = ui.plan.items.find((item) => item.id === 't8');
