@@ -164,9 +164,10 @@ describe('Go to table on its side puts the keys on the docked panel’s Close (s
   );
 
   it('moves the keys to Close only for Go to table on its side, and TalkBack to the heading for every opening', () => {
-    expect(focusOnOpen(true, false)).toBe('panelKeys');
-    expect(focusOnOpen(true, true)).toBe('panel');
-    expect(focusOnOpen(false, false)).toBe('panel');
+    expect(focusOnOpen(true, false, false)).toBe('panelKeys');
+    expect(focusOnOpen(true, false, null)).toBe('panelKeys');
+    expect(focusOnOpen(true, true, false)).toBe('panel');
+    expect(focusOnOpen(false, false, false)).toBe('panel');
     expect(effect).toMatch(
       /if \(to === 'panel' \|\| to === 'panelKeys'\) \{\s*moveScreenReaderFocus\(heading\.current\);\s*if \(to === 'panelKeys'\) moveKeys\(tiles\.current\.get\(PANEL_CLOSE\) \?\? null\);/u,
     );
@@ -175,7 +176,7 @@ describe('Go to table on its side puts the keys on the docked panel’s Close (s
 
   it('opens the panel from Alerts’ Go to table with the keys for Close, beside Plan or List alike', () => {
     expect(room).toMatch(
-      /onGo=\{\(alert\) =>\s*openPanel\(\s*alert\.table,\s*alert\.kind === 'request' \? alert\.request : null,\s*focusOnOpen\(true, column\),/u,
+      /onGo=\{\(alert\) =>\s*openPanel\(\s*alert\.table,\s*alert\.kind === 'request' \? alert\.request : null,\s*focusOnOpen\(true, column, screenReaderNow\(\)\),/u,
     );
     expect(room).toMatch(/\{openTable == null && read\.manage && alertsCard\}/u);
     expect(room).not.toMatch(/onGo=\{[^}]*\bview\b/u);
@@ -184,6 +185,10 @@ describe('Go to table on its side puts the keys on the docked panel’s Close (s
   it('leaves the keys on a table, or a row in List, that docks its panel on its side', () => {
     expect(room.match(/onOpen=\{\(key\) => openPanel\(key\)\}/gu)).toHaveLength(2);
     expect(room).toMatch(/focus: OpenedFocus = 'panel',/u);
+  });
+
+  it('leaves TalkBack on the heading: with a screen reader on, Go to table does not move the keys', () => {
+    expect(focusOnOpen(true, false, true)).toBe('panel');
   });
 
   it('closes a panel docked from Go to table to its table, as one docked from the table', () => {

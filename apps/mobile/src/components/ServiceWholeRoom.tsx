@@ -115,6 +115,7 @@ import { useReadOut } from './ReadOut.tsx';
 import { Sheet, SheetScrollView } from './Sheet.tsx';
 import { StatusChip } from './StatusChip.tsx';
 import { moveKeys, moveKeysBack, moveScreenReaderFocus } from './screenReaderFocus.ts';
+import { screenReaderNow } from './screenReaderNow.ts';
 import { Text } from './Text.tsx';
 import { MeasuredWords } from './Title.tsx';
 import { blockName } from '../kit/blockName.ts';
@@ -765,7 +766,7 @@ function Room({
         openPanel(
           alert.table,
           alert.kind === 'request' ? alert.request : null,
-          focusOnOpen(true, column),
+          focusOnOpen(true, column, screenReaderNow()),
           `go.${alert.id}`,
         )
       }

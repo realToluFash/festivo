@@ -12,11 +12,15 @@ export function openedPanel(key: string, top: string | null, from: string): Room
   return { open: { key, top }, keys: from };
 }
 
-/** Where focus goes once a panel opens: TalkBack to its heading (sc-4026), and on its side the keys to the docked panel's Close when it took the place of the Go to table that had them (sc-164578). A table keeps the keys, as it is still there (sc-146603). */
+/** Where focus goes once a panel opens: TalkBack to its heading (sc-4026), and on its side the keys to the docked panel's Close when it took the place of the Go to table that had them (sc-164578). A table keeps the keys, as it is still there (sc-146603). With TalkBack on the keys stay put, as moving them drags TalkBack off the heading. */
 export type OpenedFocus = 'panel' | 'panelKeys';
 
-export function focusOnOpen(byGoToTable: boolean, upright: boolean): OpenedFocus {
-  return byGoToTable && !upright ? 'panelKeys' : 'panel';
+export function focusOnOpen(
+  byGoToTable: boolean,
+  upright: boolean,
+  screenReader: boolean | null,
+): OpenedFocus {
+  return byGoToTable && !upright && screenReader !== true ? 'panelKeys' : 'panel';
 }
 
 /** Closing ends the panel: nothing stays chosen for a later turn to open again (sc-157591, Decided 12 Dec). Focus goes back to what opened the card upright, and to the table on its side (sc-146603). */
