@@ -181,6 +181,23 @@ final class ChangeNoticesTest extends ApiTestCase
         self::assertSame([['kind' => 'venue', 'guests' => 1]], $this->untold()['items']);
     }
 
+    #[Test]
+    public function aSendWhileSoirelyHasStoppedTheOrganisationsMessagesIsRefusedAndTheChangeStaysUntold(): void
+    {
+        $this->invited('Ada', 'ada@example.test', '+447700900123');
+        $this->edit(['startsAt' => '2026-12-12T17:30']);
+        self::service(Connection::class)->executeStatement('UPDATE organisations SET messages_stopped_at = :at WHERE id = :id', ['at' => '2026-11-21 09:00:00', 'id' => $this->organisation->getId()->toRfc4122()]);
+
+        $refused = $this->tell('Bring an umbrella.');
+        $this->work();
+
+        self::assertSame(409, $this->statusCode(), Json\encode($refused));
+        self::assertStringEndsWith('/messages_stopped', Type\string()->coerce($refused['type'] ?? null));
+        self::assertSame([], $this->emails());
+        self::assertSame([], self::service(RecordingTextMessageSender::class)->sent);
+        self::assertSame([['kind' => 'startTime', 'guests' => 1]], $this->untold()['items'], 'nothing was told, so the banner stays');
+    }
+
     /** @return array{items: list<array{kind: string, guests: int}>, guests: int} */
     private function untold(): array
     {

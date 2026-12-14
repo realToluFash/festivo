@@ -5,8 +5,10 @@ import { useTranslation } from 'react-i18next';
 
 import { api } from '../../../api.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
+import { STOPPED_FOCUS, StoppedNotice, StoppedSlot } from '../../../components/MessagesStopped.tsx';
 import { Dialog } from '../../../components/SettingsParts.tsx';
 import { currentLocale } from '../../../i18n/index.ts';
+import { refusalWords, stoppedWhen, useMessagesStop } from '../../../messagesStopped.ts';
 import { SendCredits, SmsWait } from './MessagesChannels.tsx';
 import { type SendLine, failedSend, isAlert, itemKey, sheetParts } from './tellGuests.ts';
 import './tellGuests.css';
@@ -51,12 +53,14 @@ export function UntoldBanner({
   );
 }
 
-/** Tell {n} guests? (sc-4330): Soirely's prepared message by every channel, the hosts' note on each guest's page only. Nothing goes until Send, and a Send that fails keeps the sheet, the note and the focus. */
+/** Tell {n} guests? (sc-4330): Soirely's prepared message by every channel, the hosts' note on each guest's page only. Nothing goes until Send, and a Send that fails keeps the sheet, the note and the focus. While Soirely has stopped the organisation's messages (sc-156159), Send is refused here and nothing is asked of the API. */
 export function TellSheet({
   eventId,
+  timeZone,
   onClose,
 }: {
   eventId: string;
+  timeZone: string;
   /** What to say once it closes: a Send's line, the all-told line, or null for Not now. */
   onClose: (said: string | null) => void;
 }) {
@@ -71,6 +75,14 @@ export function TellSheet({
   const [busy, setBusy] = useState(false);
   const [seeing, setSeeing] = useState(false);
   const key = useRef(crypto.randomUUID());
+  const halt = useMessagesStop();
+  const [stopRefusals, setStopRefusals] = useState(0);
+  const body = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (stopRefusals === 0) return;
+    body.current?.querySelector<HTMLElement>(`[data-focus="${STOPPED_FOCUS}"]`)?.focus();
+  }, [stopRefusals]);
 
   const fetchFigures = useCallback(
     () =>
@@ -100,7 +112,17 @@ export function TellSheet({
   const say = (next: SendLine) =>
     setLine((was) => ({ line: next, presses: (was?.presses ?? 0) + 1 }));
 
+  const stopRefused = () => {
+    setLine(null);
+    setStopRefusals((n) => n + 1);
+  };
+
   const send = async () => {
+    if (halt.stop != null) {
+      stopRefused();
+      return;
+    }
+
     if (figures === 'loading') {
       pressedEarly.current = true;
       return;
@@ -127,7 +149,8 @@ export function TellSheet({
             : t('tellGuests.sendingTo', { count: shown.guests }),
       );
     } catch (error) {
-      say(failedSend(error, navigator.onLine));
+      if (halt.learn(error)) stopRefused();
+      else say(failedSend(error, navigator.onLine));
     } finally {
       setBusy(false);
     }
@@ -151,7 +174,19 @@ export function TellSheet({
       onDismiss={() => onClose(null)}
       onConfirm={() => void send()}
     >
-      <div className="mg-tell">
+      <div ref={body} className="mg-tell">
+        {halt.stop != null && (
+          <StoppedNotice
+            organisation={halt.stop.organisation}
+            when={stoppedWhen(halt.stop.stoppedAt, timeZone, t)}
+          />
+        )}
+        {halt.stop != null && (
+          <StoppedSlot
+            refusals={stopRefusals}
+            words={refusalWords('message', halt.stop.organisation, t)}
+          />
+        )}
         {sheet?.who != null && <p className="mg-tell-who">{t(sheet.who)}</p>}
         <div className="mg-tell-figures" aria-busy={shown == null}>
           <p className="mg-tell-label">{t('tellGuests.sentBy')}</p>

@@ -325,6 +325,7 @@ export function Overview({
           {telling && (
             <TellSheet
               eventId={event.id}
+              timeZone={event.timeZone}
               onClose={(said) => {
                 setTelling(false);
                 void told.reload();
