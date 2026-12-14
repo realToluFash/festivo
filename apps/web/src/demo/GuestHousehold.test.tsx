@@ -87,6 +87,14 @@ describe('Who’s coming? for a household (sc-5223)', { timeout: 20000 }, () => 
     expect(screen.getByText('Your companions are on hold until you decide.')).toBeDefined();
   });
 
+  it('asks when to ask again under a household’s Not sure yet, as sc-1363 does for any guest', async () => {
+    await guest('householdNotSure');
+
+    expect(screen.getByText('Your companions are on hold until you decide.')).toBeDefined();
+    const asked = screen.getByRole('group', { name: 'When should we ask you again?' });
+    expect(within(asked).getAllByRole('radio').length).toBe(4);
+  });
+
   it('reopens the saved toggles from Change my answer', async () => {
     await guest('householdReturning');
 
