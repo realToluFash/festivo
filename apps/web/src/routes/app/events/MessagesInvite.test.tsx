@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
 import { meshFor } from '../../../mesh.ts';
+import { cssRule, stylesheet } from '../../../test-styles.ts';
 import { __setSessionState, type Session } from '../../../session.ts';
 import { OWNER_PERMISSIONS, membership } from '../../../test-memberships.ts';
 import { routes } from '../../index.tsx';
@@ -670,6 +671,24 @@ describe('The Invitation conversation (sc-3971)', () => {
     expect(log.querySelector('.mg-bubble')).toBeNull();
     expect(within(log).queryByText(/^Worked out at/u)).toBeNull();
     expect(screen.getByText('To all guests · 2 · Email and SMS')).toBeTruthy();
+  });
+
+  it('wraps the line under Soirely’s card between words, at the right edge, in the account’s language (sc-171684)', async () => {
+    const sheet = stylesheet(import.meta.dirname, 'messages.css');
+
+    expect(cssRule('.mg-bit', sheet)).toContain('white-space: nowrap;');
+    expect(cssRule('.mg-bit.is-prose', sheet)).toMatch(
+      /display: block;\s+min-width: 0;\s+overflow-wrap: normal;\s+text-align: end;\s+white-space: normal;/u,
+    );
+
+    openInvitation({});
+    const log = await screen.findByRole('log', { name: 'Invitation' });
+    const line = await within(log).findByText(
+      'Soirely’s own words, in each guest’s language, with their own link',
+    );
+
+    expect(line.className).toBe('mg-bit is-prose');
+    expect(line.getAttribute('lang')).toBe('en');
   });
 
   it('says who is now Invited from the guests reached so far, while a text waits for their morning', async () => {

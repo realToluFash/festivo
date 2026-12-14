@@ -49,7 +49,7 @@ function useInvitationEmail(eventId: string, guestId: string | null) {
 
 /** Soirely's invitation in its conversation, filled in for one of the guests it went to: Soirely's card, never the hosts' bubble (Messaging-B-Web, `invited`). */
 export function InvitationCard({ eventId, guestId }: { eventId: string; guestId: string | null }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const email = useInvitationEmail(eventId, guestId);
 
   return (
@@ -71,7 +71,9 @@ export function InvitationCard({ eventId, guestId }: { eventId: string; guestId:
         </div>
       </div>
       <p className="mg-meta is-end">
-        <span className="mg-bit">{t('eventMessages.invite.soirelysOwn')}</span>
+        <span className="mg-bit is-prose" lang={i18n.resolvedLanguage ?? i18n.language}>
+          {t('eventMessages.invite.soirelysOwn')}
+        </span>
       </p>
     </li>
   );
