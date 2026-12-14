@@ -64,7 +64,7 @@ import {
 } from '../kit/enquiryEvent.ts';
 import { eventHref } from '../kit/eventNav.ts';
 import { useServerNow } from '../kit/serverNow.ts';
-import { useLayout } from '../layout/useLayout.ts';
+import { useAccessibilitySizes, useLayout } from '../layout/useLayout.ts';
 import { useOffline } from '../offline.ts';
 import { afterFailedLoad } from '../offlineLoad.ts';
 import { useSignedIn } from '../signedIn.ts';
@@ -325,6 +325,7 @@ function EnquiryLoaded({
   const parts = enquiryEventParts(enquiry);
   const wide = layout !== 'phone';
   const docked = layout === 'tabletLandscape';
+  const inHead = !useAccessibilitySizes() && docked;
   const lost = enquiry.lost;
   const won = enquiry.status === 'won';
   const erased = enquiry.erasedAt != null;
@@ -586,8 +587,8 @@ function EnquiryLoaded({
       ref={createOpener}
       label={t('enquiries.event.create')}
       onPress={createEvent}
-      height={docked ? tokens.sizeHit : tokens.sizeHitPhonePrimary}
-      full={!docked}
+      height={inHead ? tokens.sizeHit : tokens.sizeHitPhonePrimary}
+      full={!inHead}
       testID="enquiry.createEvent"
     />
   );
@@ -603,7 +604,7 @@ function EnquiryLoaded({
         </View>
       )}
       {refused != null && <NotOpenNotice words={refused} titleRef={titleRef} />}
-      {parts.creates && !docked && createButton}
+      {parts.creates && !inHead && createButton}
       {parts.memberLine && (
         <View style={styles.memberLine} testID="enquiry.event.memberLine">
           <Glyph name="info" size={18} ink={tokens.colorInkSecondary} />
@@ -826,7 +827,7 @@ function EnquiryLoaded({
       offline={stale}
       back={{ ...back, overTop: true }}
       underTitle={<StatusLine status={enquiry.status} words={status} />}
-      besideTitle={parts.creates && docked ? createButton : undefined}
+      besideTitle={parts.creates && inHead ? createButton : undefined}
       listUnderTabs
     >
       {docked && panel !== false ? (
