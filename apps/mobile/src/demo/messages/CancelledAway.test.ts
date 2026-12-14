@@ -63,7 +63,9 @@ describe('a New message’s Cancel answered after the host moved on (ux #172989 
   });
 
   it('answered while the host writes another New, changes nothing in that box', () => {
-    const counting = reduce(startOf('countdown', true), { type: 'cancelCountdown' });
+    const start = startOf('countdown', true);
+    const began = { ...start, draft: start.draft && { ...start.draft, time: '09:33' } };
+    const counting = reduce(began, { type: 'cancelCountdown' });
     const elsewhere = reduce(counting, { type: 'newMessage', leaveOnItsWay: true });
     const typed = reduce(elsewhere, { type: 'subject', text: 'Coats' });
     const answered = tickTo(typed, ANSWER_SECONDS);
@@ -130,12 +132,14 @@ describe('a New message’s Cancel answered after the host moved on (ux #172989 
   });
 
   it('gives a Cancel answered while the host is elsewhere the time its countdown began', () => {
-    const counting = reduce(startOf('countdown', true), { type: 'cancelCountdown' });
+    const start = startOf('countdown', true);
+    const began = { ...start, draft: start.draft && { ...start.draft, time: '09:33' } };
+    const counting = reduce(began, { type: 'cancelCountdown' });
     const elsewhere = reduce(counting, { type: 'newMessage', leaveOnItsWay: true });
     const answered = tickTo(elsewhere, ANSWER_SECONDS);
     const cancelled = answered.kept.find((one) => one.draft.cancelled);
 
     expect(cancelled?.draft.step).toBe('write');
-    expect(ownRowTime(answered, cancelled?.id ?? '', cancelled?.draft)).not.toBe('');
+    expect(ownRowTime(answered, cancelled?.id ?? '', cancelled?.draft)).toBe('09:33');
   });
 });
