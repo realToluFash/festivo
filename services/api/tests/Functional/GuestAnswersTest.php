@@ -1066,6 +1066,55 @@ final class GuestAnswersTest extends ApiTestCase
         self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
     }
 
+    /** @return iterable<string, array{bool, bool, array<string, int>}> */
+    public static function householdTicks(): iterable
+    {
+        yield 'everybody' => [true, true, ['accepted' => 4, 'maybe' => 0, 'held' => 0, 'declined' => 0]];
+        yield 'the Chief case' => [false, true, ['accepted' => 3, 'maybe' => 0, 'held' => 0, 'declined' => 1]];
+        yield 'only the named guest' => [true, false, ['accepted' => 1, 'maybe' => 0, 'held' => 0, 'declined' => 3]];
+    }
+
+    /** @param array<string, int> $headcount */
+    #[Test]
+    #[DataProvider('householdTicks')]
+    public function recordingComingOnAHouseholdRecordsEachPersonByTheirToggle(bool $own, bool $others, array $headcount): void
+    {
+        $guest = $this->add(self::ADAEZE, [self::IFEOMA, self::KAMSI, null], household: true);
+        $ids = Vec\map($this->companionsOf($guest), static fn (array $one): mixed => $one['id']);
+
+        $this->record($guest, ['answer' => 'coming', 'how' => 'phone', 'coming' => $own, 'companions' => Vec\map($ids, static fn (mixed $id): array => ['id' => $id, 'coming' => $others])]);
+
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame(['coming', $own], [$this->row($guest)['reply'] ?? null, $this->row($guest)['coming'] ?? null]);
+        self::assertSame($headcount, $this->headcount());
+    }
+
+    #[Test]
+    public function recordingComingWithNobodyInAHouseholdTickedIsRefused(): void
+    {
+        $guest = $this->chief();
+        $ids = Vec\map($this->companionsOf($guest), static fn (array $one): mixed => $one['id']);
+
+        $this->record($guest, ['answer' => 'coming', 'how' => 'phone', 'replace' => true, 'coming' => false, 'companions' => Vec\map($ids, static fn (mixed $id): array => ['id' => $id, 'coming' => false])]);
+
+        self::assertSame(422, $this->statusCode());
+        self::assertSame('companions', $this->last()['violations'][0]['propertyPath'] ?? null);
+        self::assertSame('Tick who is coming, or choose Not coming.', $this->last()['violations'][0]['message'] ?? null);
+        self::assertSame(['coming', false], [$this->row($guest)['reply'] ?? null, $this->row($guest)['coming'] ?? null]);
+        self::assertSame(['accepted' => 3, 'maybe' => 0, 'held' => 0, 'declined' => 1], $this->headcount());
+    }
+
+    #[Test]
+    public function recordingTheNamedGuestsToggleOnAGuestWhoIsNotAHouseholdIsRefused(): void
+    {
+        $guest = $this->add(self::ADAEZE, [self::IFEOMA]);
+
+        $this->record($guest, ['answer' => 'coming', 'how' => 'phone', 'coming' => false]);
+
+        self::assertSame(422, $this->statusCode());
+        self::assertSame('noReply', $this->row($guest)['reply'] ?? null);
+    }
+
     /** @return iterable<string, array{string, array<string, int>}> */
     public static function recorded(): iterable
     {

@@ -32,7 +32,8 @@ export type LineState = 'priced' | 'notPriced' | 'nothingYet';
 export function lineState(
   line: Pick<BudgetLineInput, 'basis' | 'notPriced' | 'quantity'>,
 ): LineState {
-  if (line.basis !== 'per_staff_hour' && line.notPriced) return 'notPriced';
+  if (line.basis !== 'per_staff_hour' && line.basis !== 'from_menu' && line.notPriced)
+    return 'notPriced';
 
   return line.quantity.count === 0 ? 'nothingYet' : 'priced';
 }
@@ -99,6 +100,9 @@ export function rowLine(t: Translate, line: BudgetLineInput, locale: string): st
   if (line.basis === 'fixed') return t('source.fixed');
 
   const count = numberFormat(locale).format(line.quantity.count);
+
+  if (line.basis === 'from_menu')
+    return t('menuLine', { count: line.quantity.count, shown: count });
 
   return line.basis === 'per_staff_hour'
     ? t('staffLine', { count: line.quantity.count, hours: count })

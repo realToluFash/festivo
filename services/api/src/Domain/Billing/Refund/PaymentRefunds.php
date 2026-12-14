@@ -11,6 +11,7 @@ use App\Domain\Billing\Refund\Exception\RefundRefused;
 use App\Domain\Billing\Refund\Interfaces\EuroRatesInterface;
 use App\Domain\Billing\Refund\Mail\RefundApprovalMailer;
 use App\Domain\Billing\Refund\Model\EuroRates;
+use App\Entity\AuditEntry;
 use App\Entity\BillingAccount;
 use App\Entity\Invoice;
 use App\Entity\Organisation;
@@ -21,6 +22,7 @@ use App\Enum\ErrorCode;
 use App\Enum\InvoiceStatus;
 use App\Enum\PaymentRefundStatus;
 use App\Http\Exception\ApiException;
+use App\Http\IdempotencyKey;
 use App\Locale\Money;
 use App\Repository\PaymentRefundRepository;
 use App\Repository\SubscriptionRepository;
@@ -28,15 +30,17 @@ use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
+use Exception;
 use MessageFormatter;
 use Psl\Iter;
 use Psl\Regex;
 use Psl\Str;
 use Psr\Clock\ClockInterface;
+use Psr\Log\LoggerInterface;
 use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-/** Every step holds the payment's row, so two agents never both ask for the same money. */
+/** Every step holds the payment's row, so two agents never both ask for the same money, and a refund is kept before Paddle is asked for it, so an answer lost never leads to a second (sc-166197). */
 final readonly class PaymentRefunds
 {
     public const string REQUESTED = 'organisation.refund_requested';
@@ -60,6 +64,7 @@ final readonly class PaymentRefunds
         private RefundApprovalMailer $refundApprovalMailer,
         private TranslatorInterface $translator,
         private ClockInterface $clock,
+        private LoggerInterface $logger,
     ) {
     }
 
@@ -74,117 +79,150 @@ final readonly class PaymentRefunds
         return $this->catalogue->unitCosts()->refundApprovalAboveUsdCents;
     }
 
-    public function ask(Organisation $organisation, BillingAccount $account, User $staff, string $invoiceId, bool $full, string $amount, string $reason): PaymentRefund
+    public function ask(Organisation $organisation, BillingAccount $account, User $staff, string $invoiceId, bool $full, string $amount, string $reason, ?IdempotencyKey $sent = null): PaymentRefund
     {
         $reason = Str\trim($reason);
         $typed = Str\trim($amount);
         $plain = Str\trim_right(Str\starts_with($typed, '.') ? '0' . $typed : $typed, '.');
+        $key = null === $sent ? null : \hash('sha256', $sent->key);
 
-        try {
-            [$refund, $refused] = $this->entityManager->wrapInTransaction(function () use ($organisation, $account, $staff, $invoiceId, $full, $typed, $plain, $reason): array {
-                $invoice = $this->lockPayment($account, $invoiceId);
-                $this->noneInFlight($invoice);
-                $left = $invoice->getTotal() - $invoice->getRefunded();
+        return $this->holdingPayment($account, $invoiceId, function () use ($organisation, $account, $staff, $invoiceId, $full, $typed, $plain, $reason, $key, $sent): PaymentRefund {
+            try {
+                [$refund, $entry] = $this->entityManager->wrapInTransaction(function () use ($organisation, $account, $staff, $invoiceId, $full, $typed, $plain, $reason, $key, $sent): array {
+                    $invoice = $this->lockPayment($account, $invoiceId);
+                    $earlier = null === $key || null === $sent ? null : $this->paymentRefundRepository->findAskedWith($staff, $key);
 
-                if ($left <= 0) {
-                    throw ApiException::conflict('refund.nothing_left');
-                }
-
-                $cents = $full ? $left : Money::minorOf($plain, $invoice->getCurrency());
-                $violations = [];
-
-                if (!$full) {
-                    $violation = match (true) {
-                        '' === $typed => 'validation.refund_amount_blank',
-                        !Regex\matches($typed, self::NUMBER) => 'validation.refund_amount_like',
-                        Str\starts_with($typed, '-') || !Regex\matches($typed, '/[1-9]/') => 'validation.refund_amount_more',
-                        null === $cents => 'validation.refund_amount_like',
-                        $cents > $left => 'validation.refund_amount_left',
-                        default => null,
-                    };
-
-                    if (null !== $violation) {
-                        $violations[] = self::violation('amount', $violation, ['remaining' => $this->cash($left, $invoice->getCurrency())]);
+                    if (null !== $key && null !== $sent && null !== $earlier && $earlier->isAskedWith($key, $sent->fingerprint)) {
+                        return [$earlier, null];
                     }
-                }
 
-                if ('' === $reason) {
-                    $violations[] = self::violation('reason', 'validation.refund_reason_blank');
-                }
+                    $this->noneInFlight($invoice);
+                    $left = $invoice->getTotal() - $invoice->getRefunded();
 
-                if ([] !== $violations || null === $cents) {
-                    throw ApiException::validation($violations);
-                }
+                    if ($left <= 0) {
+                        throw ApiException::conflict('refund.nothing_left');
+                    }
 
-                $dollars = 'USD' === $invoice->getCurrency();
-                $rates = $dollars ? null : $this->euroRates->latest();
-                $usd = $dollars ? $cents : $rates?->usdCents($cents, $invoice->getCurrency());
-                $limit = $this->limitIn($invoice->getCurrency(), $rates);
-                $now = $this->now();
-                $refund = new PaymentRefund($account, $invoice, $organisation->getId(), $cents, $invoice->getCurrency(), $cents === $left, $usd, $rates?->day, $reason, $staff, $staff->getName(), $now);
+                    $cents = $full ? $left : Money::minorOf($plain, $invoice->getCurrency());
+                    $violations = [];
 
-                if (null === $limit || $cents > $limit) {
+                    if (!$full) {
+                        $violation = match (true) {
+                            '' === $typed => 'validation.refund_amount_blank',
+                            !Regex\matches($typed, self::NUMBER) => 'validation.refund_amount_like',
+                            Str\starts_with($typed, '-') || !Regex\matches($typed, '/[1-9]/') => 'validation.refund_amount_more',
+                            null === $cents => 'validation.refund_amount_like',
+                            $cents > $left => 'validation.refund_amount_left',
+                            default => null,
+                        };
+
+                        if (null !== $violation) {
+                            $violations[] = self::violation('amount', $violation, ['remaining' => $this->cash($left, $invoice->getCurrency())]);
+                        }
+                    }
+
+                    if ('' === $reason) {
+                        $violations[] = self::violation('reason', 'validation.refund_reason_blank');
+                    }
+
+                    if ([] !== $violations || null === $cents) {
+                        throw ApiException::validation($violations);
+                    }
+
+                    $dollars = 'USD' === $invoice->getCurrency();
+                    $rates = $dollars ? null : $this->euroRates->latest();
+                    $usd = $dollars ? $cents : $rates?->usdCents($cents, $invoice->getCurrency());
+                    $limit = $this->limitIn($invoice->getCurrency(), $rates);
+                    $now = $this->now();
+                    $refund = new PaymentRefund($account, $invoice, $organisation->getId(), $cents, $invoice->getCurrency(), $cents === $left, $usd, $rates?->day, $reason, $staff, $staff->getName(), $now);
+
+                    if (null !== $key && null !== $sent && null === $earlier) {
+                        $refund->setAskedWith($key, $sent->fingerprint);
+                    }
+
                     $this->entityManager->persist($refund);
-                    $this->audit($organisation, $refund, self::ASKED, $staff);
+
+                    if (null === $limit || $cents > $limit) {
+                        $this->audit($organisation, $refund, self::ASKED, $staff);
+                        $this->entityManager->flush();
+                        $this->refundApprovalMailer->send($refund, $organisation, $staff);
+
+                        return [$refund, null];
+                    }
+
+                    $refund->requested(null, $now);
+                    $entry = $this->audit($organisation, $refund, self::REQUESTED, $staff);
                     $this->entityManager->flush();
-                    $this->refundApprovalMailer->send($refund, $organisation, $staff);
 
-                    return [$refund, null];
-                }
+                    return [$refund, $entry];
+                });
+            } catch (UniqueConstraintViolationException) {
+                throw self::inFlight();
+            }
 
-                try {
-                    $adjustment = $this->paymentProvider->refund($invoice, self::asWhole($refund, $invoice), $reason);
-                } catch (RefundRefused $refusal) {
-                    return [$refund, $refusal->getMessage()];
-                }
+            if (null === $entry) {
+                return $refund;
+            }
 
-                $refund->requested($adjustment, null, $now);
-                $this->entityManager->persist($refund);
-                $this->audit($organisation, $refund, self::REQUESTED, $staff);
-                $this->entityManager->flush();
+            try {
+                $this->askPaddle($refund);
+            } catch (RefundRefused $refusal) {
+                $this->entityManager->wrapInTransaction(function () use ($refund, $entry): void {
+                    $this->entityManager->remove($refund);
+                    $this->forget($entry);
+                    $this->entityManager->flush();
+                });
 
-                return [$refund, null];
-            });
-        } catch (UniqueConstraintViolationException) {
-            throw self::inFlight();
-        }
+                $this->turnedDown($refund, $staff, false, $refusal->getMessage());
+            }
 
-        if (null !== $refused) {
-            $this->turnedDown($refund, $staff, false, $refused);
-        }
-
-        return $refund;
+            return $refund;
+        });
     }
 
     public function approve(Organisation $organisation, BillingAccount $account, User $staff, string $refundId): PaymentRefund
     {
-        [$refund, $refused] = $this->entityManager->wrapInTransaction(function () use ($organisation, $account, $staff, $refundId): array {
-            $refund = $this->awaiting($account, $refundId);
+        $found = $this->ofAccount($account, $refundId);
 
-            if ($refund->isAskedBy($staff)) {
-                throw ApiException::forbidden('refund.own_request');
+        return $this->holdingPayment($account, $found->getInvoice()->getId()->toRfc4122(), function () use ($organisation, $account, $staff, $refundId): PaymentRefund {
+            [$refund, $entry] = $this->entityManager->wrapInTransaction(function () use ($organisation, $account, $staff, $refundId): array {
+                $refund = $this->locked($account, $refundId);
+
+                if ($refund->isDecidedBy($staff) && null !== $refund->getRequestedAt()) {
+                    return [$refund, null];
+                }
+
+                self::stillAwaiting($refund);
+
+                if ($refund->isAskedBy($staff)) {
+                    throw ApiException::forbidden('refund.own_request');
+                }
+
+                $refund->requested($staff, $this->now());
+                $entry = $this->audit($this->madeFrom($account, $refund, $organisation), $refund, self::APPROVED, $staff, ['decidedBy' => [null, $staff->getName()]]);
+                $this->entityManager->flush();
+
+                return [$refund, $entry];
+            });
+
+            if (null === $entry) {
+                return $refund;
             }
-
-            $invoice = $refund->getInvoice();
 
             try {
-                $adjustment = $this->paymentProvider->refund($invoice, self::asWhole($refund, $invoice), $refund->getReason());
+                $this->askPaddle($refund);
             } catch (RefundRefused $refusal) {
-                return [$refund, $refusal->getMessage()];
+                $this->entityManager->wrapInTransaction(function () use ($refund, $entry): void {
+                    $refund->awaitingAgain();
+                    $this->forget($entry);
+                    $this->entityManager->flush();
+                });
+
+                $this->turnedDown($refund, $staff, true, $refusal->getMessage());
             }
 
-            $refund->requested($adjustment, $staff, $this->now());
-            $this->audit($this->madeFrom($account, $refund, $organisation), $refund, self::APPROVED, $staff, ['decidedBy' => [null, $staff->getName()]]);
-            $this->entityManager->flush();
-
-            return [$refund, null];
+            return $refund;
         });
-
-        if (null !== $refused) {
-            $this->turnedDown($refund, $staff, true, $refused);
-        }
-
-        return $refund;
     }
 
     public function decline(Organisation $organisation, BillingAccount $account, User $staff, string $refundId, string $reason): PaymentRefund
@@ -277,20 +315,90 @@ final readonly class PaymentRefunds
 
     private function awaiting(BillingAccount $account, string $refundId): PaymentRefund
     {
+        $refund = $this->locked($account, $refundId);
+        self::stillAwaiting($refund);
+
+        return $refund;
+    }
+
+    private function ofAccount(BillingAccount $account, string $refundId): PaymentRefund
+    {
         $found = Uuid::isValid($refundId) ? $this->entityManager->find(PaymentRefund::class, $refundId) : null;
 
         if (null === $found || !$found->getBillingAccount()->getId()->equals($account->getId())) {
             throw ApiException::notFound('access.not_found');
         }
 
+        return $found;
+    }
+
+    private function locked(BillingAccount $account, string $refundId): PaymentRefund
+    {
+        $found = $this->ofAccount($account, $refundId);
         $this->lockPayment($account, $found->getInvoice()->getId()->toRfc4122());
         $this->entityManager->refresh($found);
 
-        if (PaymentRefundStatus::Awaiting !== $found->getStatus()) {
-            throw ApiException::conflict('refund.decided');
+        return $found;
+    }
+
+    private static function stillAwaiting(PaymentRefund $refund): void
+    {
+        if (PaymentRefundStatus::Awaiting !== $refund->getStatus()) {
+            throw new ApiException(ErrorCode::Conflict, 'refund.decided', members: ['refund' => $refund->getStatus()->value]);
+        }
+    }
+
+    /**
+     * Held as Paddle's webhook and the settling run hold it, so neither reads a refund between Paddle's answer and its save (sc-166197).
+     *
+     * @template T
+     *
+     * @param callable(): T $work
+     *
+     * @return T
+     */
+    private function holdingPayment(BillingAccount $account, string $invoiceId, callable $work): mixed
+    {
+        $connection = $this->entityManager->getConnection();
+        $transaction = Uuid::isValid($invoiceId) ? $connection->fetchOne('SELECT provider_ref FROM invoices WHERE id = :id AND billing_account_id = :account', ['id' => $invoiceId, 'account' => $account->getId()->toRfc4122()]) : false;
+
+        if (!\is_string($transaction)) {
+            return $work();
         }
 
-        return $found;
+        $connection->executeQuery('SELECT pg_advisory_lock(hashtext(:ref))', ['ref' => $transaction]);
+
+        try {
+            return $work();
+        } finally {
+            $connection->executeQuery('SELECT pg_advisory_unlock(hashtext(:ref))', ['ref' => $transaction]);
+        }
+    }
+
+    /** An answer lost leaves the refund kept and unheard, for the settling run (sc-166197). */
+    private function askPaddle(PaymentRefund $refund): void
+    {
+        $invoice = $refund->getInvoice();
+
+        try {
+            $adjustment = $this->paymentProvider->refund($invoice, self::asWhole($refund, $invoice), $refund->getReason());
+        } catch (RefundRefused $refusal) {
+            throw $refusal;
+        } catch (Exception $lost) {
+            $this->logger->warning(Str\format('Billing: Paddle did not answer the refund of %s on invoice %s; it stays Refund requested until the settling run reads Paddle.', self::written($refund), $invoice->getNumber()), ['exception' => $lost, 'refund' => $refund->getId()->toRfc4122()]);
+
+            return;
+        }
+
+        $this->entityManager->wrapInTransaction(function () use ($refund, $adjustment): void {
+            $refund->heard($adjustment);
+            $this->entityManager->flush();
+        });
+    }
+
+    private function forget(AuditEntry $entry): void
+    {
+        $this->entityManager->remove($entry);
     }
 
     private function madeFrom(BillingAccount $account, PaymentRefund $refund, Organisation $fallback): Organisation
@@ -302,9 +410,9 @@ final readonly class PaymentRefunds
     }
 
     /** @param array<string, array{0: mixed, 1: mixed}> $changes */
-    private function audit(Organisation $organisation, PaymentRefund $refund, string $action, User $staff, array $changes = []): void
+    private function audit(Organisation $organisation, PaymentRefund $refund, string $action, User $staff, array $changes = []): AuditEntry
     {
-        $this->auditor->record($action, 'Organisation', $organisation->getId(), Actor::Agent, $staff->getId(), $staff->getName(), [
+        return $this->auditor->record($action, 'Organisation', $organisation->getId(), Actor::Agent, $staff->getId(), $staff->getName(), [
             'refund' => [null, self::written($refund)],
             'invoice' => [null, $refund->getInvoice()->getNumber()],
             'reason' => [null, $refund->getReason()],

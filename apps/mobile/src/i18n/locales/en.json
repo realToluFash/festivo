@@ -2548,6 +2548,16 @@
       "other": "another way"
     },
     "whoComing": "Who’s coming with them",
+    "answeredAsHousehold": "Answered as a household",
+    "householdTitle": "Household",
+    "householdComing_one": "{{count, number}} of {{people, number}} coming",
+    "householdComing_other": "{{count, number}} of {{people, number}} coming",
+    "invitationHolderLine": "Invitation holder · {{reply}}",
+    "householdWhoComing": "Who’s coming",
+    "householdRecordPlaces_one": "{{count, number}} of {{people, number}} coming. Untick anyone who isn’t coming.",
+    "householdRecordPlaces_other": "{{count, number}} of {{people, number}} coming. Untick anyone who isn’t coming.",
+    "householdTickWho": "Tick who is coming, or choose Not coming.",
+    "householdComingWithout": "{{name}}’s household is coming without them. Change the reply first.",
     "recordPlaces_one": "{{count, number}} place · {{coming, number}} coming. Untick anyone who isn’t coming. Places change with Edit.",
     "recordPlaces_other": "{{count, number}} places · {{coming, number}} coming. Untick anyone who isn’t coming. Places change with Edit.",
     "recordFoot": "It counts in the numbers straight away and goes in the activity log. {{name}} can still change it from their link.",
@@ -5841,7 +5851,8 @@
       "no_seating_plan": "No seating plan yet",
       "no_tables": "No tables in the seating plan yet",
       "no_staff_hours": "No staff hours scheduled yet",
-      "none": "Nothing to count yet"
+      "none": "Nothing to count yet",
+      "no_menu": "No menu yet"
     },
     "quantityLine": "{{rate}} × {{quantity}} · {{source}}",
     "staffLine_one": "{{hours}} staff hour · from Staff rates",
@@ -5967,7 +5978,9 @@
       "sublineAcross_one": "From the reminder sent {{day}} · {{count, number}} payment across {{events, number}} events",
       "sublineAcross_other": "From the reminder sent {{day}} · {{count, number}} payments across {{events, number}} events"
     },
-    "nobodyYes": "Nobody has said yes"
+    "nobodyYes": "Nobody has said yes",
+    "menuLine_one": "From the menu · {{shown}} coming",
+    "menuLine_other": "From the menu · {{shown}} coming"
   },
   "sso": {
     "title": "Single sign-on",

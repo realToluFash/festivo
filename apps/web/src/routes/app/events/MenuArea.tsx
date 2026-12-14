@@ -114,6 +114,7 @@ import {
   type VariantHandlers,
 } from './MenuParts.tsx';
 import { type ShownVariant, type VariantAsk, VariantFields } from '../menu/VariantParts.tsx';
+import { shownVariants } from '../menu/variants.ts';
 import { useHubTopics } from './useHubTopics.ts';
 import {
   type DefaultDates,
@@ -419,6 +420,9 @@ function Courses({
   const location = useLocation();
   const navigate = useNavigate();
   const backFromPreview = (location.state as { told?: string } | null)?.told === 'preview';
+  const costState = location.state as { costOf?: string; variantOf?: string } | null;
+  const costOf = costState?.costOf ?? null;
+  const variantOf = costState?.variantOf ?? null;
   const [said, setSaid] = useState<Told | null>(() =>
     backFromPreview ? { words: t('eventMenu.previewNothingSaved'), more: null } : null,
   );
@@ -802,6 +806,19 @@ function Courses({
     });
     focusAfter.current = 'mc-panel-title';
   }
+
+  // Budget's Set its cost (sc-163895) arrives with the dish or variant whose cost is missing, and opens it once.
+  const costOpened = useRef(false);
+  useEffect(() => {
+    if (costOf == null || costOpened.current) return;
+    const course = courses.find((one) => one.dishes.some((dish) => dish.id === costOf));
+    const dish = course?.dishes.find((one) => one.id === costOf);
+    if (course == null || dish == null) return;
+    costOpened.current = true;
+    const variant = shownVariants(dish).find((one) => one.id === variantOf);
+    if (variant == null) openEditDish(course, dish);
+    else openVariant(course, dish, 'edit', variant);
+  });
 
   function openEditDish(course: MenuCourse, dish: MenuDish) {
     settle();

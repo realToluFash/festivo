@@ -75,7 +75,7 @@ final readonly class BudgetLookup
     #[ToolContext(AssistantContext::Budget)]
     #[AssistantTool(
         name: 'propose_budget_lines',
-        description: 'Proposes cost lines for the event’s budget, for the organiser to accept or discard one by one; nothing is added until they accept. Each line has a name, a category (catering, venue, flowers, photography, music, transport, staffing, hire or other), a basis (per_head, per_table, per_day or fixed; staff time is costed by staff rates, never proposed) and a rate for one unit of its basis as a plain decimal in the event’s currency. Where the event’s past budgets hold a line of the same category, basis and name, its rate comes from them, whatever rate is sent.',
+        description: 'Proposes cost lines for the event’s budget, for the organiser to accept or discard one by one; nothing is added until they accept. Each line has a name, a category (catering, venue, flowers, photography, music, transport, staffing, hire or other), a basis (per_head, per_table, per_day or fixed; staff time is costed by staff rates and catering from the menu as guests chose it, and neither is ever proposed) and a rate for one unit of its basis as a plain decimal in the event’s currency. Where the event’s past budgets hold a line of the same category, basis and name, its rate comes from them, whatever rate is sent.',
         access: ToolAccess::Propose,
         permission: Permission::BudgetManage,
         proposes: [

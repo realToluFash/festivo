@@ -22,6 +22,7 @@ use Symfony\Component\Uid\Uuid;
 #[ORM\Index(name: 'idx_budget_line_agreed_in', columns: ['agreed_in_id'])]
 #[ORM\Index(name: 'idx_budget_line_rest_payer', columns: ['rest_payer_id'])]
 #[ORM\UniqueConstraint(name: 'uniq_budget_staff_line', columns: ['event_id'], options: ['where' => "(((basis)::text = 'per_staff_hour'::text) AND (removed_at IS NULL))"])]
+#[ORM\UniqueConstraint(name: 'uniq_budget_menu_line', columns: ['event_id'], options: ['where' => "(((basis)::text = 'from_menu'::text) AND (removed_at IS NULL))"])]
 class BudgetLine
 {
     use Timestampable;
