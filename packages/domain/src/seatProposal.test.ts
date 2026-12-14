@@ -11,6 +11,7 @@ import {
   seatCardOf,
   seatChipsOf,
   seatGroupChip,
+  seatNamesAt,
   isAssistantsProposal,
   seatOfferOf,
   settledSeatOutcome,
@@ -186,6 +187,35 @@ describe('the card (sc-3993)', () => {
     expect(made.rows.map((row) => row.seats.map((one) => one.guestId))).toEqual([
       ['amaka', 'amaka2', 'amaka3'],
     ]);
+  });
+
+  it('counts each party’s unnamed companions after the guest they came with', () => {
+    const chidi = [
+      guest('chidi', 'Chidi Okeke'),
+      guest('ngozi', 'Ngozi Okeke', { leadId: 'chidi' }),
+      guest('chidi2', null, { leadId: 'chidi' }),
+    ];
+    const imran = guest('imran', 'Imran Ali');
+    const seated = plan([...AMAKA, ...chidi, imran]);
+    const say = (key: string, args?: Record<string, unknown>) =>
+      key === 'seatAssist.plusUnnamed' ? `${String(args?.names)} + ${String(args?.count)}` : key;
+    const namesOf = (ids: string[]) =>
+      seatNamesAt(
+        say as never,
+        'en',
+        seated,
+        { names: {} } as unknown as SeatCard,
+        {
+          seats: ids.map((guestId) => ({ guestId })),
+        } as never,
+      );
+
+    expect(namesOf(['amaka', 'amaka2', 'amaka3', 'imran'])).toBe('Amaka + 2 and Imran');
+    expect(namesOf(['imran', 'amaka', 'amaka2', 'amaka3'])).toBe('Imran and Amaka + 2');
+    expect(namesOf(['amaka', 'amaka2', 'amaka3', 'chidi', 'ngozi', 'chidi2'])).toBe(
+      'Amaka + 2, Chidi + 1 and Ngozi',
+    );
+    expect(namesOf(['imran', 'amaka2'])).toBe('Imran + 1');
   });
 
   it('says to ask again for the rest over 500', () => {

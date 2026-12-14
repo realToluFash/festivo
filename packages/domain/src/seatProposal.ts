@@ -374,19 +374,31 @@ export function seatNamesAt(
   card: SeatCard,
   row: SeatRow,
 ): string {
-  const named: string[] = [];
-  let unnamed = 0;
+  const named: { id: string; name: string; unnamed: number }[] = [];
+  const leadsOfUnnamed: (string | null)[] = [];
 
   for (const one of row.seats) {
     const guest = plan?.guests.find((each) => each.id === one.guestId);
     const name = guest == null ? (card.names[one.guestId] ?? null) : guest.fullName;
-    if (name == null || name.trim() === '') unnamed += 1;
-    else named.push(guestFirstName(name));
+    if (name == null || name.trim() === '') leadsOfUnnamed.push(guest?.leadId ?? null);
+    else named.push({ id: one.guestId, name: guestFirstName(name), unnamed: 0 });
   }
-  const names = listFormat(locale, { type: 'conjunction' }).format(named);
+  let loose = 0;
+  for (const leadId of leadsOfUnnamed) {
+    const lead = named.find((each) => each.id === leadId);
+    if (lead == null) loose += 1;
+    else lead.unnamed += 1;
+  }
+  const names = listFormat(locale, { type: 'conjunction' }).format(
+    named.map((each) =>
+      each.unnamed === 0
+        ? each.name
+        : t('seatAssist.plusUnnamed', { names: each.name, count: each.unnamed }),
+    ),
+  );
 
-  if (unnamed === 0) return names;
-  return t('seatAssist.plusUnnamed', { names, count: unnamed });
+  if (loose === 0) return names;
+  return t('seatAssist.plusUnnamed', { names, count: loose });
 }
 
 export function seatOutNames(
