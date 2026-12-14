@@ -7,6 +7,7 @@ final class FocusKeeper {
   private weak var focused: NSObject?
   private weak var kept: NSObject?
   private var keptLabel: String?
+  private var keptPlace: Int?
   private var observers: [NSObjectProtocol] = []
 
   func start() {
@@ -40,6 +41,7 @@ final class FocusKeeper {
     guard UIAccessibility.isVoiceOverRunning else { return }
     kept = focused ?? UIAccessibility.focusedElement(using: .notificationVoiceOver) as? NSObject
     keptLabel = kept?.accessibilityLabel
+    keptPlace = labelled(keptLabel).firstIndex { $0 === kept }
   }
 
   private func restoreSoon() {
@@ -61,30 +63,36 @@ final class FocusKeeper {
     UIAccessibility.post(notification: .layoutChanged, argument: target)
   }
 
-  /// The kept item, or the one React Native mounted in its place with the same label.
+  /// The kept item, or the one React Native mounted in its place: the same label, in the same place among the items that share it.
   private func onScreen() -> NSObject? {
-    guard let kept else { return labelled(keptLabel) }
-    guard let view = kept as? UIView else { return kept }
-    return view.window != nil ? view : labelled(keptLabel)
+    if let view = kept as? UIView, view.window != nil { return view }
+    if let kept, !(kept is UIView) { return kept }
+    guard let keptPlace else { return nil }
+    let matches = labelled(keptLabel)
+    return keptPlace < matches.count ? matches[keptPlace] : nil
   }
 
-  private func labelled(_ label: String?) -> NSObject? {
-    guard let label, !label.isEmpty else { return nil }
+  /// In reading order: top to bottom, then leading to trailing.
+  private func labelled(_ label: String?) -> [UIView] {
+    guard let label, !label.isEmpty else { return [] }
     let windows = UIApplication.shared.connectedScenes
       .compactMap { $0 as? UIWindowScene }
       .flatMap(\.windows)
       .filter(\.isKeyWindow)
-    for window in windows {
-      if let found = firstElement(in: window, labelled: label) { return found }
-    }
-    return nil
+    var found: [UIView] = []
+    windows.forEach { collect(in: $0, labelled: label, into: &found) }
+    let frames = found.map { $0.convert($0.bounds, to: nil) }
+    return found.indices
+      .sorted { a, b in
+        frames[a].minY != frames[b].minY ? frames[a].minY < frames[b].minY : frames[a].minX < frames[b].minX
+      }
+      .map { found[$0] }
   }
 
-  private func firstElement(in view: UIView, labelled label: String) -> UIView? {
-    if view.isAccessibilityElement, view.accessibilityLabel == label { return view }
+  private func collect(in view: UIView, labelled label: String, into found: inout [UIView]) {
+    if view.isAccessibilityElement, view.accessibilityLabel == label { found.append(view) }
     for child in view.subviews where !child.isHidden {
-      if let found = firstElement(in: child, labelled: label) { return found }
+      collect(in: child, labelled: label, into: &found)
     }
-    return nil
   }
 }

@@ -15,6 +15,7 @@ internal class FocusKeeper {
   private val main = Handler(Looper.getMainLooper())
   private var kept = WeakReference<View>(null)
   private var keptLabel: CharSequence? = null
+  private var keptPlace: Int? = null
 
   fun keep(activity: Activity?) {
     val root = activity?.window?.decorView ?: return
@@ -22,6 +23,7 @@ internal class FocusKeeper {
     val view = focusedIn(root) ?: return
     kept = WeakReference(view)
     keptLabel = labelOf(view)
+    keptPlace = labelled(root, keptLabel).indexOf(view).takeIf { it >= 0 }
   }
 
   fun restoreSoon(activity: Activity?) {
@@ -33,7 +35,7 @@ internal class FocusKeeper {
 
   private fun restore(root: View) {
     if (!talkBackOn(root.context)) return
-    val target = kept.get()?.takeIf { it.isAttachedToWindow } ?: labelled(root, keptLabel) ?: return
+    val target = kept.get()?.takeIf { it.isAttachedToWindow } ?: inPlace(root) ?: return
     if (holds(target)) return
     target.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
   }
@@ -49,11 +51,29 @@ internal class FocusKeeper {
     return (0 until view.childCount).firstNotNullOfOrNull { focusedIn(view.getChildAt(it)) }
   }
 
-  private fun labelled(view: View, label: CharSequence?): View? {
-    if (label.isNullOrEmpty() || view.visibility != View.VISIBLE) return null
-    if (view.isImportantForAccessibility && labelOf(view)?.toString() == label.toString()) return view
-    if (view !is ViewGroup) return null
-    return (0 until view.childCount).firstNotNullOfOrNull { labelled(view.getChildAt(it), label) }
+  /** The view mounted in the kept one's place: the same label, in the same place among the views that share it. */
+  private fun inPlace(root: View): View? {
+    val place = keptPlace ?: return null
+    return labelled(root, keptLabel).getOrNull(place)
+  }
+
+  /** In reading order: top to bottom, then left to right. */
+  private fun labelled(root: View, label: CharSequence?): List<View> {
+    if (label.isNullOrEmpty()) return emptyList()
+    val found = mutableListOf<View>()
+    collect(root, label.toString(), found)
+    val origin = IntArray(2)
+    val places = found.associateWith { view ->
+      view.getLocationInWindow(origin)
+      origin[1] to origin[0]
+    }
+    return found.sortedWith(compareBy<View>({ places.getValue(it).first }, { places.getValue(it).second }))
+  }
+
+  private fun collect(view: View, label: String, found: MutableList<View>) {
+    if (view.visibility != View.VISIBLE) return
+    if (view.isImportantForAccessibility && labelOf(view)?.toString() == label) found.add(view)
+    if (view is ViewGroup) (0 until view.childCount).forEach { collect(view.getChildAt(it), label, found) }
   }
 
   private fun labelOf(view: View): CharSequence? {
