@@ -123,7 +123,7 @@ export function AskOwner({
             ) : (
               <TextAction
                 label={t('eventMessages.askOwner')}
-                off={ask.now === 'sending'}
+                checking={ask.now === 'sending' ? t('eventMessages.sending') : null}
                 onPress={onPress}
                 testID={`${testID}.askOwner`}
               />
