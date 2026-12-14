@@ -255,6 +255,7 @@ export interface Card {
   leftOut: Answer['leftOut'];
   over: { sent: number; total: number } | null;
   sent: number;
+  planned: number;
   stamps: Readonly<Record<string, string>>;
   parties: Readonly<Record<string, Party>>;
   said: string | null;
@@ -305,6 +306,7 @@ export function proposalFor(plan: Plan, asked: Chip, over: Card['over'] = null):
     phase: 'card',
     asked,
     rows: rows.map((row) => ({ ...row, people: row.marks.length })),
+    planned: rows.reduce((sum, row) => sum + row.marks.length, 0),
     notPlaced: answer.notPlaced,
     leftOut: answer.leftOut,
     over,
@@ -366,21 +368,14 @@ export function hasPending(plan: Plan, card: Card | null): boolean {
   return pendingRows(card).some((row) => liveMarks(plan, row).length > 0);
 }
 
-export function planned(plan: Plan, card: Card): number {
-  return card.rows.reduce(
-    (sum, row) => sum + (open(row) ? liveMarks(plan, row).length : row.people),
-    0,
-  );
-}
-
 export function acceptable(plan: Plan, card: Card): number {
   return card.rows
     .filter((row) => row.at === 'pending')
     .reduce((sum, row) => sum + liveMarks(plan, row).length, 0);
 }
 
-export function planLine(plan: Plan, card: Card): string {
-  return SP.planFor(planned(plan, card), card.sent);
+export function planLine(card: Card): string {
+  return SP.planFor(card.planned, card.sent);
 }
 
 const GUEST_OF = 'Guest of ';
@@ -498,8 +493,8 @@ export function undone(card: Card, tables: readonly string[]): Card {
   };
 }
 
-export function endedByAuto(card: Card | null): Card | null {
-  if (card?.phase !== 'card' || pendingRows(card).length === 0) return card;
+export function endedByAuto(plan: Plan, card: Card | null): Card | null {
+  if (card == null || !hasPending(plan, card)) return card;
   return { ...card, phase: 'ended' };
 }
 

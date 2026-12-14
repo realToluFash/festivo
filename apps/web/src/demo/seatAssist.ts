@@ -308,6 +308,8 @@ export interface SeatAssist {
   over: { sent: number; total: number } | null;
   /** Everyone sent with the ask, fixed when the card arrives: the m of "A plan for n of m". */
   sent: number;
+  /** The guests in its rows when the card arrives: the n of "A plan for n of m", fixed too (Decided, 14 Dec). */
+  planned: number;
   said: string | null;
 }
 
@@ -383,6 +385,7 @@ export function proposedOn(ui: Ui, asked: Chip, over: SeatAssist['over'] = null)
       leftOut: proposal.leftOut,
       over,
       sent: over?.sent ?? comingWithout(ui.tray),
+      planned: rows.reduce((sum, row) => sum + row.people, 0),
       said: null,
     },
   };
@@ -418,10 +421,6 @@ export function acceptable(assist: SeatAssist): number {
   return assist.rows
     .filter((row) => row.at === 'pending')
     .reduce((sum, row) => sum + row.people, 0);
-}
-
-export function planned(assist: SeatAssist): number {
-  return assist.rows.reduce((sum, row) => sum + row.people, 0);
 }
 
 function withRows(assist: SeatAssist, change: (row: SeatRow) => SeatRow): SeatAssist {
@@ -568,5 +567,5 @@ export function lookedAtSeats(
 }
 
 export function planLine(assist: SeatAssist): string {
-  return say(SA.planFor, { n: planned(assist), m: assist.sent });
+  return say(SA.planFor, { n: assist.planned, m: assist.sent });
 }

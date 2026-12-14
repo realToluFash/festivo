@@ -88,14 +88,14 @@ describe('the card', () => {
     const card = proposalFor(plan(), 'everyone');
     expect(card.rows.map((row) => row.table)).toEqual(['t4', 't8', 't10']);
     expect(card.rows.map((row) => row.people)).toEqual([2, 3, 4]);
-    expect(planLine(plan(), card)).toBe('A plan for 9 of 12 guests without a seat.');
+    expect(planLine(card)).toBe('A plan for 9 of 12 guests without a seat.');
     expect(card.notPlaced.map((one) => one.party)).toEqual(['marta']);
     expect(card.leftOut).toEqual([{ party: 'kwame', reason: 'apart' }]);
   });
 
   it('says over 500 as the bound sent', () => {
     const card = proposalFor(plan(), 'everyone', { sent: 500, total: 640 });
-    expect(planLine(plan(), card)).toBe('A plan for 9 of 500 guests without a seat.');
+    expect(planLine(card)).toBe('A plan for 9 of 500 guests without a seat.');
   });
 
   it('draws a proposed chair as free, so every count stays as it was', () => {
@@ -206,7 +206,7 @@ describe('the card', () => {
     const card = proposalFor(plan(), 'everyone');
     const after = seatedOn(plan(), colleagueSeats(plan(), 't7'));
     expect(pendingPeople(after, card)).toBe(7);
-    expect(planLine(after, card)).toBe('A plan for 7 of 12 guests without a seat.');
+    expect(planLine(card)).toBe('A plan for 9 of 12 guests without a seat.');
   });
 
   it('keeps the companions of a guest seated alone by hand proposed, and Accept seats only them', () => {
@@ -223,7 +223,7 @@ describe('the card', () => {
     const row = card.rows.find((one) => one.table === 't8');
     const left = row == null ? [] : liveMarks(after, row);
     expect(namesOf(left)).toBe('2 guests of Amaka Eze');
-    expect(planLine(after, card)).toBe('A plan for 7 of 12 guests without a seat.');
+    expect(planLine(card)).toBe('A plan for 9 of 12 guests without a seat.');
 
     const done = accept(after, card, 't8');
     expect(done?.words).toBe('2 seated at Table 8. Guests aren’t told until you message them.');
@@ -263,6 +263,8 @@ describe('the card', () => {
     expect(done?.card.rows.some((one) => one.at === 'accepted' && one.people === 0)).toBe(false);
     expect(done?.words).toBe(SP.seatedAll(done?.seat.length ?? 0, 2));
     expect(accept(after, card, 't8')).toBeNull();
+    expect(endedByAuto(after, done?.card ?? null)?.phase).toBe('card');
+    expect(planLine(done?.card ?? card)).toBe('A plan for 9 of 12 guests without a seat.');
   });
 
   it('names only the guests an accepted row seated, once a colleague took some of its guests', () => {
@@ -306,7 +308,7 @@ describe('the card', () => {
   });
 
   it('ends the card when Auto-seat proposes, and its chairs go', () => {
-    const ended = endedByAuto(proposalFor(plan(), 'everyone'));
+    const ended = endedByAuto(plan(), proposalFor(plan(), 'everyone'));
     expect(ended?.phase).toBe('ended');
     expect(pendingMarks(plan(), ended)).toEqual([]);
   });

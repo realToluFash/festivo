@@ -179,6 +179,9 @@ describe('discarding and ending', () => {
 
     expect(ui.spoken).toBe('Table 4’s proposal discarded. That 1 is back under Without a seat.');
     expect(ui.assist?.rows.find((row) => row.table === 't4')?.people).toBe(1);
+    expect(ui.assist == null ? '' : planLine(ui.assist)).toBe(
+      'A plan for 9 of 12 guests without a seat.',
+    );
   });
 
   it('the card’s Discard with nothing handled says the whole proposal, in one line', () => {

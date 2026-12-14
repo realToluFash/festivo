@@ -154,7 +154,13 @@ function step(held: Held, then: SeatStart['then'][number]): Held {
     };
   }
   if (then.kind === 'auto')
-    return { ...held, card: endedByAuto(held.card), autoProposal: true, said: null, serial };
+    return {
+      ...held,
+      card: endedByAuto(held.plan, held.card),
+      autoProposal: true,
+      said: null,
+      serial,
+    };
   if (held.card == null) return held;
   if (then.kind === 'discard') {
     const gone = discard(held.plan, held.card, then.table);
@@ -199,7 +205,7 @@ export function SeatAssistProvider({ start, children }: { start: SeatStart; chil
     setElapsed(0);
     const card = proposalFor(held.plan, chip);
     setHeld((now) => ({ ...now, card, said: null }));
-    readOut(planLine(held.plan, card));
+    readOut(planLine(card));
   });
 
   useEffect(() => {
@@ -524,7 +530,7 @@ function CardView({
     <View style={styles.card} testID="seat.card">
       <View style={styles.cardTop}>
         <Text size={17} weight="bold" accessibilityRole="header" style={[styles.title, styles.ink]}>
-          {planLine(seat.plan, card)}
+          {planLine(card)}
         </Text>
         {card.over != null && <Small muted>{SP.askRest}</Small>}
       </View>
