@@ -246,6 +246,7 @@ function askingOf(state: EventStateName | null): Asking | null {
     case 'duplicateNotCreated':
     case 'duplicateOverPlan':
     case 'duplicateOverPlanAsk':
+    case 'duplicateOverPlanRaised':
     case 'duplicateOverCeiling':
     case 'duplicateNoStart':
       return 'duplicate';
@@ -1153,6 +1154,8 @@ function duplicateStartOf(state: EventStateName | null): DuplicateStart {
       return 'overPlan';
     case 'duplicateOverPlanAsk':
       return 'overPlanAsk';
+    case 'duplicateOverPlanRaised':
+      return 'overPlanRaised';
     case 'duplicateOverCeiling':
       return 'overCeiling';
     default:

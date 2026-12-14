@@ -219,6 +219,29 @@ describe('Duplicate copies the guest list on request (sc-3656)', () => {
     },
   );
 
+  it('names Soirely support, its 150 and until when, under a raise (sc-169213)', SLOW, async () => {
+    await at('duplicateOverPlanRaised');
+    const refused = dialog('Soirely support raised your limit to 150 people per event');
+
+    expect(
+      within(refused).getByText(
+        'Not created. The guest list would bring 156 people, more than the 150 Soirely support raised your limit to.',
+      ),
+    ).toBeDefined();
+    expect(
+      within(refused).getByText(
+        'The raised limit lasts until Friday 18 Dec at 23:59 GMT. After that, your Free plan allows 100.',
+      ),
+    ).toBeDefined();
+    expect(
+      within(refused).getByText(
+        '156 people · companions count as people · raised by Soirely support',
+      ),
+    ).toBeDefined();
+    expect(within(refused).getByRole('button', { name: 'Change plan' })).toBeDefined();
+    expect(within(refused).queryByText(/Free plan$/u)).toBeNull();
+  });
+
   it('reaches Not sent and the one-owner line on the copy’s Ask an owner', SLOW, async () => {
     await at('duplicateOverPlanAsk');
     const refused = dialog('Your plan allows 100 people per event');
