@@ -40,8 +40,13 @@ export function stepWanted(room: number, frees: number, need: number, whole: num
 const SLACK = 2;
 
 /** One step at a time: the last step goes back where putting back what it freed leaves it unwanted, otherwise the next is taken where wanted. */
-export function nextSteps(steps: BandSteps, now: BandRoom, freed: readonly number[]): BandSteps {
-  if (steps > 0) {
+export function nextSteps(
+  steps: BandSteps,
+  now: BandRoom,
+  freed: readonly number[],
+  floor: 0 | 1 = 0,
+): BandSteps {
+  if (steps > floor) {
     const last = freed[steps - 1] ?? 0;
 
     if (!stepWanted(now.room - last - SLACK, last + 2 * SLACK, now.need, now.whole))
@@ -55,26 +60,25 @@ export function nextSteps(steps: BandSteps, now: BandRoom, freed: readonly numbe
 
 function measureRoom(
   sidebar: HTMLElement | null,
-  band: HTMLElement | null,
+  assistant: HTMLElement | null,
   steps: BandSteps,
 ): BandRoom | null {
   const row = sidebar?.querySelector<HTMLElement>('.today-side');
   const room =
     row?.querySelector<HTMLElement>('.org-switcher') ??
     row?.querySelector<HTMLElement>('.today-logo');
-  const assistant = band?.querySelector<HTMLElement>('.ap-button');
+  const menu = row?.querySelector<HTMLElement>('.shell-menu-button');
+  const square = assistant?.offsetHeight ?? menu?.offsetHeight;
 
-  if (row == null || room == null || assistant == null) return null;
+  if (row == null || room == null || square == null) return null;
 
-  const square = assistant.offsetHeight;
   const overflow = Math.max(0, row.scrollWidth - row.clientWidth);
   const shown = room.querySelector<HTMLElement>('.sw-opener-name');
   const opener = room.querySelector<HTMLElement>('.sw-opener');
   const mark = opener?.querySelector(':scope > svg');
-  const menu = row.querySelector<HTMLElement>('.shell-menu-button');
   const frees =
     [
-      assistant.offsetWidth - square,
+      (assistant?.offsetWidth ?? square) - square,
       (menu?.offsetWidth ?? square) - square,
       mark == null || opener == null
         ? 0
@@ -105,39 +109,55 @@ export function useBandSteps(
 ): BandSteps {
   const [steps, setSteps] = useState<BandSteps>(0);
   const fontsIn = useFontsArrived(BAR_FONTS);
-  const taken = useRef<{ steps: BandSteps; freed: number[]; key: string }>({
+  const taken = useRef<{ steps: BandSteps; freed: number[]; key: string; floor: 0 | 1 }>({
     steps: 0,
     freed: [],
     key: '',
+    floor: 0,
   });
   const key = `${remeasure} ${fontsIn}`;
 
   useLayoutEffect(() => {
     const current = taken.current;
+    const header = band.current;
 
     const measure = (): void => {
-      // What a taken step freed was measured in the face and language of its time, so a new one starts again from the first step.
-      if (current.key !== key) {
-        current.key = key;
-        current.freed = [];
-
-        if (current.steps !== 0) {
-          current.steps = 0;
-          setSteps(0);
-          return;
-        }
-      }
-
-      const now = measureRoom(sidebar.current, band.current, current.steps);
-
-      if (now == null) {
+      if (header == null) {
         current.steps = 0;
         current.freed = [];
+        current.key = '';
         setSteps(0);
         return;
       }
 
-      const next = nextSteps(current.steps, now, current.freed);
+      // Observers can fire again before React applies the measured step to the bar.
+      if (current.steps !== steps) return;
+
+      const assistant = header.querySelector<HTMLElement>('.ap-button');
+      const floor = assistant == null ? 1 : 0;
+
+      if (current.key !== key || current.floor !== floor) {
+        current.key = key;
+        current.floor = floor;
+        current.freed = [];
+
+        if (current.steps !== floor) {
+          current.steps = floor;
+          setSteps(floor);
+          return;
+        }
+      }
+
+      const now = measureRoom(sidebar.current, assistant, current.steps);
+
+      if (now == null) {
+        current.steps = floor;
+        current.freed = [];
+        setSteps(floor);
+        return;
+      }
+
+      const next = nextSteps(current.steps, now, current.freed, floor);
 
       if (next > current.steps) current.freed[current.steps] = now.frees;
       current.freed.length = next;
@@ -147,12 +167,20 @@ export function useBandSteps(
 
     measure();
 
+    if (header == null) return;
+
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
 
-    for (const element of [sidebar.current, band.current])
+    for (const element of [sidebar.current, header])
       if (element != null) observer?.observe(element);
 
-    return () => observer?.disconnect();
+    const content = new MutationObserver(measure);
+    content.observe(header, { childList: true });
+
+    return () => {
+      observer?.disconnect();
+      content.disconnect();
+    };
   }, [sidebar, band, key, steps]);
 
   return steps;
