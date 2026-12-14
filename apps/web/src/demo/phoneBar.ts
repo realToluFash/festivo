@@ -8,7 +8,6 @@ import {
 } from 'react';
 
 import { usePhoneWidth } from '../phoneWidth.ts';
-import { bandIsTight } from '../routes/app/bandRoom.ts';
 
 /** sc-160238: the shell heads its desk page with the product's phone bar at 640 px or narrower; a shell that fits a phone keeps its own top. */
 export const PhoneBarContext = createContext(false);
@@ -22,7 +21,23 @@ export function usePhoneShell(fit: boolean): boolean {
   return usePhoneWidth() && !fit;
 }
 
-/** The product's fold (`bandRoom.ts`) on the demo's bar: where the pill would be narrower than its tile, Assistant shows its sparkle alone. */
+interface BarParts {
+  row: HTMLElement;
+  room: HTMLElement;
+  button: HTMLElement;
+  word: HTMLElement;
+}
+
+/** `frame` is the pill's width less its word, taken while the word shows: the word comes back only where it fits again. */
+function barIsTight(parts: BarParts, tight: boolean, frame: number): boolean {
+  const square = parts.button.offsetHeight;
+  const overflow = Math.max(0, parts.row.scrollWidth - parts.row.clientWidth);
+  const spare = parts.room.offsetWidth - square - overflow;
+
+  return tight ? spare < frame + parts.word.offsetWidth - square : spare < 0;
+}
+
+/** Where the pill would be narrower than its tile, Assistant on the demo's bar shows its sparkle alone. */
 export function useBarTight(bar: RefObject<HTMLElement | null>, on: boolean): boolean {
   const [tight, setTight] = useState(false);
   const shown = useRef({ tight: false, frame: 0 });
@@ -42,7 +57,7 @@ export function useBarTight(bar: RefObject<HTMLElement | null>, on: boolean): bo
       if (room == null || button == null || word == null) return;
       if (!shown.current.tight) shown.current.frame = button.offsetWidth - word.offsetWidth;
 
-      const next = bandIsTight(
+      const next = barIsTight(
         { row, room, button, word },
         shown.current.tight,
         shown.current.frame,
