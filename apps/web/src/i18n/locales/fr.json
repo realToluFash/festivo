@@ -12484,6 +12484,16 @@
     "perHeadNamed": "{{name}}, {{rate}} par personne",
     "perHeadHint_one": "{{lines}} est aussi dans le budget : les mêmes invités risquent d’être comptés deux fois.",
     "perHeadHint_other": "{{lines}} sont aussi dans le budget : les mêmes invités risquent d’être comptés deux fois.",
-    "perHeadHint_many": "{{lines}} sont aussi dans le budget : les mêmes invités risquent d’être comptés deux fois."
+    "perHeadHint_many": "{{lines}} sont aussi dans le budget : les mêmes invités risquent d’être comptés deux fois.",
+    "switch": {
+      "failed": "Non modifié. Vérifiez votre connexion et réessayez.",
+      "action": "Calculer son coût d’après le menu",
+      "done": "Le coût {{name}} est maintenant calculé d’après le menu. Son tarif de {{rate}} par personne est supprimé.",
+      "doneNoRate": "{{name}} is costed from the menu now.",
+      "back": "Coût {{name}} remis à {{rate}} par personne.",
+      "notBackGone": "Coût non remis. Le coût {{name}} n’est plus dans le budget.",
+      "notBackCurrency": "Coût non remis. La devise de l’événement a changé depuis.",
+      "taken": "Le budget a déjà un coût d’après le menu."
+    }
   }
 }
