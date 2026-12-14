@@ -63,7 +63,10 @@ final readonly class EventLifecycle
 
     public function makeLive(Event $event, User $by): Event
     {
-        return $this->move($event, EventAction::MakeLive, self::MADE_LIVE, $by, static fn (Event $event, DateTimeImmutable $now) => $event->makeLive($now));
+        return $this->move($event, EventAction::MakeLive, self::MADE_LIVE, $by, static function (Event $event, DateTimeImmutable $now) use ($by): void {
+            $event->makeLive($now);
+            $event->setMadeLiveBy($by);
+        });
     }
 
     /** Before the start this calls the event off, and after it ends it early: one action, refused once the end has passed (sc-3585); a call-off takes no thank-you. Whatever listens hears once it is saved (sc-62588). */

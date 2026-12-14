@@ -60,7 +60,7 @@ class Enquiry
 
     /** In the currency's ISO 4217 minor unit. */
     #[ORM\Column(type: Types::BIGINT, nullable: true)]
-    private ?string $budgetMinor = null;
+    private ?int $budgetMinor = null;
 
     #[ORM\Column(type: Types::STRING, length: 3, nullable: true)]
     private ?string $budgetCurrency = null;
@@ -219,7 +219,7 @@ class Enquiry
 
     public function getBudgetMinor(): ?int
     {
-        return null === $this->budgetMinor ? null : (int) $this->budgetMinor;
+        return $this->budgetMinor;
     }
 
     public function getBudgetCurrency(): ?string
@@ -229,7 +229,7 @@ class Enquiry
 
     public function setBudget(?int $minor, ?string $currency): void
     {
-        $this->budgetMinor = null === $minor ? null : (string) $minor;
+        $this->budgetMinor = $minor;
         $this->budgetCurrency = null === $minor ? null : $currency;
     }
 

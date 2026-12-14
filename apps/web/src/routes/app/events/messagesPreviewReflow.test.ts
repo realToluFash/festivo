@@ -24,4 +24,8 @@ describe('the Preview at 320 CSS px (sc-166736)', () => {
     );
     expect(cssRule('.mg-preview-bar > .mg-send', SHEET)).toContain('margin-left: auto;');
   });
+
+  it('keeps a scheduled edit’s Save at the right edge the same way, wrapped or not (sc-171749)', () => {
+    expect(cssRule('.mg-preview-bar > .mg-save', SHEET)).toContain('margin-left: auto;');
+  });
 });

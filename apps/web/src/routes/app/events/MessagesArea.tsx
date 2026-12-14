@@ -135,6 +135,7 @@ import { useOnePane } from './messagesOnePane.ts';
 import { useServerNow } from '../../../serverNow.ts';
 import { can, canOn, useSessionState } from '../../../session.ts';
 import { AutomaticCard, AutomaticRow } from './AutomaticMessages.tsx';
+import { CreditsBanners } from './CreditsBanners.tsx';
 import { BellRow, PaneBell } from './MessagesBellRow.tsx';
 import { Bones, ListBones } from './MessagesBones.tsx';
 import { MessagesFrame } from './MessagesFrame.tsx';
@@ -334,6 +335,11 @@ export function MessagesArea({
   const addresses = canOn(event, 'guests.manage');
   const told = useUntold(event.id, manage);
   const [telling, setTelling] = useState(false);
+  const sessionState = useSessionState();
+  const billing =
+    sessionState.status === 'signedIn' &&
+    sessionState.session.organisation?.id === event.organisationId &&
+    can(sessionState.session, 'billing.manage');
   const { state: arriving } = useLocation();
   const [list, setList] = useState<ListLoad>({ kind: 'loading' });
   const [gone, setGone] = useState<ReadonlySet<string>>(() => new Set());
@@ -799,6 +805,14 @@ export function MessagesArea({
       }
       notice={closed != null && <WhyNot id={whyId} words={t(`eventMessages.${closed}`)} />}
       moved={movedOn ? null : moved}
+      banners={
+        <CreditsBanners
+          warnings={card.kind === 'loaded' ? (card.card.creditsWarnings ?? []) : []}
+          loaded={card.kind === 'loaded'}
+          event={event}
+          billing={billing}
+        />
+      }
       list={
         <>
           <UntoldBanner

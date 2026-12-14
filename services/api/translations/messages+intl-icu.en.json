@@ -1291,5 +1291,20 @@
     "change_notice.item.endedEarly": "Ended early",
     "change_notice.open_your_page": "Open your page",
     "change_notice.open_in_maps": "Open in maps",
-    "change_notice.your_page": "Your page: {link}"
+    "change_notice.your_page": "Your page: {link}",
+    "credits_warning.message.reminders": "Reminders to answer",
+    "credits_warning.message.before_you_come": "Before you come",
+    "credits_warning.title": "Not enough credits for {message}",
+    "credits_warning.bell_line": "{event} · sends on {date}",
+    "credits_warning.when": "{day} at {time}",
+    "credits_warning.email.subject": "Not enough credits for {message}: {event}",
+    "credits_warning.email.preview": "It sends on {date}. Email goes either way.",
+    "credits_warning.email.heading": "Not enough credits for an automatic message",
+    "credits_warning.email.body": "{count, plural, one {{message} for {event} sends on {date}. This send needs about {count, number, ::group-auto} credit, more than the account has.} other {{message} for {event} sends on {date}. This send needs about {count, number, ::group-auto} credits, more than the account has.}}",
+    "credits_warning.email.then_billing": "Add credits before then and it sends as planned.",
+    "credits_warning.email.then_other": "Ask someone who manages billing to add credits before then.",
+    "credits_warning.email.add_credits": "Add credits",
+    "credits_warning.email.open_messages": "Open the event's Messages",
+    "credits_warning.email.footer.billing": "You're getting this because you can manage billing at {organisation}. To stop these emails, turn off Messages email in Notification settings.",
+    "credits_warning.email.footer.madeLive": "You're getting this because you made {event} live at {organisation}. To stop these emails, turn off Messages email in Notification settings."
 }

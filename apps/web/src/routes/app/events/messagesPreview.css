@@ -490,6 +490,10 @@
   margin-left: auto;
 }
 
+.mg-preview-bar > .mg-save {
+  margin-left: auto;
+}
+
 .mg-insert-list button:hover {
   background: var(--colorNeutralFill);
 }

@@ -8337,6 +8337,13 @@
     "leftOutNotInvited_one": "{{count, number}} guest who was never sent an invitation was left out.",
     "leftOutNotInvited_other": "{{count, number}} guests who were never sent an invitation were left out.",
     "leftOutChange": "Change",
+    "creditsWarning": {
+      "title": "Not enough credits for {{message}}",
+      "text_one": "It sends on {{date}}. This send needs about {{count, number}} credit. Email goes either way.",
+      "text_other": "It sends on {{date}}. This send needs about {{count, number}} credits. Email goes either way.",
+      "rowMark": "Not enough credits to send on {{date}}",
+      "when": "{{day}} at {{time}}"
+    },
     "who": {
       "everyone": "Everyone",
       "notReachedWord": "Not reached",

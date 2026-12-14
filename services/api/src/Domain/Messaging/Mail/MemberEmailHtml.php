@@ -44,7 +44,7 @@ final class MemberEmailHtml
 
         $button = 1 === Iter\count(Vec\filter($lines, static fn (string $line): bool => null !== self::link($line)));
         $headingLine = $notification->headed && [] !== $lines ? $lines[0] : null;
-        $preview = Iter\first(Vec\filter($lines, static fn (string $line): bool => $line !== $notification->subject && $line !== $headingLine));
+        $preview = $notification->preview ?? Iter\first(Vec\filter($lines, static fn (string $line): bool => $line !== $notification->subject && $line !== $headingLine));
 
         $heading = [] === $card ? '' : self::heading($card[0], $notification->headed || $card[0] === $notification->subject);
         $paragraphs = Str\join(Vec\map(Vec\slice($card, 1), static fn (string $line): string => self::paragraph($line, $button, $notification->code, 16, '24px', EmailColours::INK)), "\n");
