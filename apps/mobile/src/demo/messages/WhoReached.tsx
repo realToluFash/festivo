@@ -18,6 +18,8 @@ import { EventField } from '../events/EventEdits.tsx';
 import { Avatar } from '../../components/SettingsParts.tsx';
 import { FocusedScreen, TextAction } from '../../components/Summary.tsx';
 import { BigButton } from './CheckCard.tsx';
+import { OWNER, type Waits } from './CheckWaits.ts';
+import { WaysPastFor } from './WaitBlock.tsx';
 import { WhyNot } from './Composers.tsx';
 import { DeliveryMark, MessageGlyph } from './MessageMarks.tsx';
 import { ReachLineRow } from './ReachLineRow.tsx';
@@ -78,12 +80,14 @@ function SendPill({
 function TrySmsOpen({
   person,
   trying,
+  waits,
   refFor,
   onSend,
   onCancel,
 }: {
   person: ReachPerson;
   trying: TrySmsView;
+  waits: Waits;
   refFor: (key: string) => (node: ViewInstance | null) => void;
   onSend: (person: ReachPerson) => void;
   onCancel: (person: ReachPerson) => void;
@@ -93,7 +97,7 @@ function TrySmsOpen({
     trying.uses,
     trying.quiet,
     trying.waits,
-    trying.waits && W.creditsNotInApp,
+    trying.waits && waits.canBill && W.creditsNotInApp,
   ];
 
   return (
@@ -147,19 +151,24 @@ function TrySmsOpen({
               <Text size={14} weight="semibold" accessible={false} wholeLines={1.4}>
                 {trying.waits}
               </Text>
-              <Text
-                size={14}
-                weight="medium"
-                accessible={false}
-                wholeLines={1.4}
-                style={styles.secondary}
-              >
-                {W.creditsNotInApp}
-              </Text>
+              {waits.canBill && (
+                <Text
+                  size={14}
+                  weight="medium"
+                  accessible={false}
+                  wholeLines={1.4}
+                  style={styles.secondary}
+                >
+                  {W.creditsNotInApp}
+                </Text>
+              )}
             </View>
           </View>
         )}
       </View>
+      {trying.waits != null && !waits.canBill && (
+        <WaysPastFor waits={waits} testID={`messages.trySms.${person.key}`} />
+      )}
       <View style={styles.again}>
         <SendPill
           ref={refFor(`${person.key}.sendBySms`)}
@@ -207,12 +216,14 @@ function Person({
   refFor,
   actions,
   refused,
+  waits,
 }: {
   person: ReachPerson;
   closed: string | null;
   refFor: (key: string) => (node: ViewInstance | null) => void;
   actions: RowActions;
   refused: number;
+  waits: Waits;
 }) {
   const { onFix, onSendAgain, onNotNow } = actions;
   return (
@@ -275,6 +286,7 @@ function Person({
           <TrySmsOpen
             person={person}
             trying={person.trying}
+            waits={waits}
             refFor={refFor}
             onSend={actions.onSendBySms}
             onCancel={actions.onCancelSms}
@@ -351,6 +363,7 @@ export function WhoReached({
   closed,
   bottom,
   stop = NOT_STOPPED,
+  waits = OWNER,
 }: {
   view: ReachView;
   head: ReactNode;
@@ -363,6 +376,8 @@ export function WhoReached({
   closed: string | null;
   bottom: number;
   stop?: ReachedStop;
+  /** Who reads it: Try SMS instead short of credits gives Ask an owner to a member without billing.manage. */
+  waits?: Waits | undefined;
 }) {
   return (
     <View style={styles.fill} testID="messages.reached">
@@ -448,6 +463,7 @@ export function WhoReached({
                     refFor={refFor}
                     actions={actions}
                     refused={refusedPress(stop, `person.${person.key}`)}
+                    waits={waits}
                   />
                 </View>
               ))}

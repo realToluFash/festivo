@@ -6501,6 +6501,7 @@
     "listAndMore_other": "{{names}} e mais {{count, number}}",
     "listAndMore_many": "{{names}} e mais {{count, number}}",
     "listCount": "{{taken, number}} de {{seats, number}}",
+    "listLine": "{{of}} · {{section}}",
     "listSeated": "Sentados",
     "listNobodyYet": "Ninguém ainda",
     "rowOf_one": "Fila de {{count, number}} lugar",

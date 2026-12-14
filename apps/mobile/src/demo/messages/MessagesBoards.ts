@@ -223,6 +223,14 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   filtered: ['filtered: bounced', 'Bounced · 3, and only them'],
   resendInvited: ['a resend, an invitation', 'None of the 2 can be told yet'],
   resendSent: ['a resend, just sent', 'None of the 2 can be told yet'],
+  resendLeftOut: [
+    'a resend, one in progress and one held',
+    'Leaves out one in progress and one held; the wait line, then Credits cannot be added in the app',
+  ],
+  resendShortAsk: [
+    'a resend short of credits, Ask an owner',
+    'Bisi Okafor, Admin: the wait line, then Ask an owner; no Send without',
+  ],
   nobody: ['nobody matches', 'Coming · 0: Nobody matches, and Send opens no check'],
   longSubject: ['a subject too long', 'Shorten the subject to 150 characters or fewer'],
   longMessage: ['a message too long', 'Shorten the message to 10,000 characters or fewer'],
@@ -436,6 +444,14 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   reachedQuiet: [
     'a text waiting for the morning',
     'Valentina Restrepo: SMS · Waiting until 09:00, their time; In progress',
+  ],
+  sentPageOnly: [
+    'sent with no channel ticked',
+    'Reached 0 of 96 · 96 on their page only; each row reads On their page only, no fix',
+  ],
+  sentPageOnlyResent: [
+    'sent with no channel, then resent by email',
+    'Kwame Mensah and Marta Silva: Email · Sending…, in progress; 2 on their page only',
   ],
   smsLine: [
     'SMS ticked: who it reaches',

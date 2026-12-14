@@ -65,6 +65,9 @@ describe('the audit log’s states (sc-611)', () => {
       ['Sunday, Oct 18', 9],
       ['Saturday, Oct 17', 2],
       ['Friday, Oct 16', 6],
+      ['Thursday, Oct 15', 3],
+      ['Wednesday, Oct 14', 5],
+      ['Friday, Oct 9', 1],
       ['Tuesday, Oct 6', 2],
     ]);
     expect(
@@ -79,7 +82,7 @@ describe('the audit log’s states (sc-611)', () => {
         'Priya Shah · Event access',
       ],
     ]);
-    expect(days[4]?.entries.map((entry) => entryLine(entry))).toEqual([
+    expect(days[7]?.entries.map((entry) => entryLine(entry))).toEqual([
       'System · Sign-in and security',
       'Julien Moreau · Events',
     ]);
