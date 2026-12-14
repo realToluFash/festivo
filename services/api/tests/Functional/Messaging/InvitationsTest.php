@@ -172,12 +172,10 @@ final class InvitationsTest extends ApiTestCase
     }
 
     #[Test]
-    public function anInvitationGoesByEmailAndSmsOnlyAndCannotBeScheduled(): void
+    public function anInvitationCannotBeScheduled(): void
     {
         $this->add('Ada', 'ada@example.test');
 
-        $whatsApp = $this->as('POST', $this->messages(), ['kind' => 'invitation', 'audience' => 'conditions', 'conditions' => self::NOT_YET_INVITED, 'channels' => ['email', 'whatsapp']]);
-        self::assertSame(422, $this->statusCode(), Json\encode($whatsApp));
         $later = $this->as('POST', $this->messages(), ['kind' => 'invitation', 'audience' => 'conditions', 'conditions' => self::NOT_YET_INVITED, 'channels' => ['email'], 'goes' => 'later', 'at' => '2026-11-30T10:00:00+00:00']);
         self::assertSame(422, $this->statusCode(), Json\encode($later));
         self::assertSame(['goes'], Vec\map(self::rows($later['violations'] ?? null), static fn (array $one): mixed => $one['propertyPath']));

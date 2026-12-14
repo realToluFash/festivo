@@ -561,7 +561,7 @@ export function WhoReached({
 }) {
   const { t } = useTranslation();
   const title = t('eventMessages.reached', { count: view.reached, total: view.of });
-  const line = sumLine(t, view);
+  const line = sumLine(t, view, currentLocale());
   const listHead = showHead(t, view, currentLocale());
   const empty = view.sections.length === 0 ? EMPTY_SHOW[view.show] : undefined;
   const legend = [

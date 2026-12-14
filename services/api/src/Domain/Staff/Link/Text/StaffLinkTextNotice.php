@@ -179,7 +179,7 @@ final readonly class StaffLinkTextNotice implements NotificationTypeInterface, F
         return true;
     }
 
-    public function finished(array $payload, NotificationDeliveryStatus $status, ?Uuid $recipient = null): void
+    public function finished(array $payload, NotificationDeliveryStatus $status, ?Uuid $recipient = null, ?NotificationChannel $channel = null): void
     {
         $text = $this->text($payload);
 

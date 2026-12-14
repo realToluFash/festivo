@@ -6,9 +6,27 @@ const check = (used: number, after: number, textsHeld = 0, whatsAppHeld = 0) => 
   credits: { used, after },
   textsHeld,
   whatsAppHeld,
+  toldByTexts: 1,
+  toldByWhatsApp: 1,
 });
 
 describe("the check's credits (sc-3963)", () => {
+  it.each([
+    [{ toldByTexts: 4, toldByWhatsApp: 0 }, 'textsUse'],
+    [{ toldByTexts: 4, toldByWhatsApp: 2 }, 'textsAndWhatsAppUse'],
+    [{ toldByTexts: 0, toldByWhatsApp: 2 }, 'whatsAppUse'],
+  ])(
+    'names what the send holds, with all three ticked as Make live sends: %o (sc-45251)',
+    (told, key) => {
+      expect(creditLines({ ...check(6, 94), ...told }, ['email', 'sms', 'whatsapp'])[0]).toEqual({
+        kind: 'uses',
+        key,
+        count: 6,
+        after: 94,
+      });
+    },
+  );
+
   it('says email uses none when nothing paid is ticked', () => {
     expect(creditLines(check(0, 40), ['email'])).toEqual([{ kind: 'emailFree' }]);
   });
@@ -47,9 +65,7 @@ describe("the check's credits (sc-3963)", () => {
   });
 
   it('says nothing of credits to a reader the API gives none', () => {
-    expect(creditLines({ credits: null, textsHeld: 4, whatsAppHeld: 0 }, ['email', 'sms'])).toEqual(
-      [],
-    );
+    expect(creditLines({ ...check(0, 0, 4), credits: null }, ['email', 'sms'])).toEqual([]);
   });
 });
 

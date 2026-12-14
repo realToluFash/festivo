@@ -68,6 +68,7 @@ const MARK: Record<WhoGroup, MarkKey> = {
   failed: 'bounced',
   notConfirmed: 'unconfirmed',
   tooLate: 'notsent',
+  stopped: 'notsent',
   optedOut: 'optout',
   skipped: 'notsent',
   noEmail: 'none',
@@ -222,12 +223,12 @@ export function showHead(t: TFunction, view: WhoView, locale: string): string {
     : `${showWord(t, view.show)} · ${numberFormat(locale).format(count)}`;
 }
 
-export function sumLine(t: TFunction, view: WhoView): string {
+export function sumLine(t: TFunction, view: WhoView, locale: string): string {
   return view.parts
-    .map((part) =>
-      t(`eventMessages.who.${part.key as Exclude<WhoGroup, 'told' | 'reached'>}Count`, {
-        count: part.count,
-      }),
+    .map(({ key, count }) =>
+      key === 'stopped'
+        ? `${showWord(t, key)} · ${numberFormat(locale).format(count)}`
+        : t(`eventMessages.who.${key as Exclude<WhoGroup, 'told' | 'reached'>}Count`, { count }),
     )
     .join(' · ');
 }

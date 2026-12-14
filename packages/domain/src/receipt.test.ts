@@ -73,6 +73,10 @@ describe('receiptGroups', () => {
     expect(guestGroupOf([{ state: 'queued', reason: null, held: 'credits' }])).toBe('held');
     expect(guestGroupOf([{ state: 'not_sent', reason: 'failed' }])).toBe('failed');
     expect(guestGroupOf([{ channel: 'sms', state: 'bounced', reason: null }])).toBe('failed');
+    expect(guestGroupOf([{ channel: 'whatsapp', state: 'bounced', reason: null }])).toBe('failed');
+    expect(guestGroupOf([{ channel: 'whatsapp', state: 'not_sent', reason: 'us_number' }])).toBe(
+      'optedOut',
+    );
     expect(guestGroupOf([{ state: 'not_sent', reason: 'too_late' }])).toBe('tooLate');
   });
 
@@ -182,6 +186,7 @@ describe('Who it reached (sc-3966)', () => {
           'opted_out',
           'no_whatsapp_consent',
           'too_late',
+          'messages_stopped',
           'no_address',
         ] as const
       ).map(notSent),
@@ -194,6 +199,7 @@ describe('Who it reached (sc-3966)', () => {
       'optedOut',
       'optedOut',
       'tooLate',
+      'stopped',
       'cant',
     ]);
   });

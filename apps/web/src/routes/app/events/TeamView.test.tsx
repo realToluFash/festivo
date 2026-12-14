@@ -150,14 +150,16 @@ describe('Team (sc-36034)', () => {
     expect(alert.textContent).toContain('Ada Bello has just put Grace Udo on Grill.');
 
     const move = screen.getByRole('button', { name: 'Move someone to Section E' });
-    expect(document.activeElement).toBe(move);
-    expect(focused.mock.contexts.at(-1)).toBe(move);
-    expect(focused).toHaveBeenLastCalledWith({ preventScroll: true });
-    expect(scrolled.mock.contexts).toEqual([alert]);
-    expect(scrolled).toHaveBeenCalledWith({ block: 'nearest' });
-    expect(scrolled.mock.invocationCallOrder[0]).toBeGreaterThan(
-      focused.mock.invocationCallOrder.at(-1) ?? Infinity,
-    );
+    await waitFor(() => {
+      expect(document.activeElement).toBe(move);
+      expect(focused.mock.contexts.at(-1)).toBe(move);
+      expect(focused).toHaveBeenLastCalledWith({ preventScroll: true });
+      expect(scrolled.mock.contexts).toEqual([alert]);
+      expect(scrolled).toHaveBeenCalledWith({ block: 'nearest' });
+      expect(scrolled.mock.invocationCallOrder[0]).toBeGreaterThan(
+        focused.mock.invocationCallOrder.at(-1) ?? Infinity,
+      );
+    });
   });
 
   it('with no connection opens nothing and says a move needs one', async () => {

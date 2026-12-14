@@ -17,6 +17,7 @@ appId: host.exp.Exponent
       id: 'messages.reached.stop'
     timeout: 15000
 - waitForAnimationToEnd
+- assertVisible: '.*{{t:eventMessages.receipt.stopped}} · [0-9].*'
 - takeScreenshot: reached-${LAYOUT}-caught-product
 - tapOn:
     id: 'messages.resend'

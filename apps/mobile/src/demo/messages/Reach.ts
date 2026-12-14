@@ -554,12 +554,12 @@ function counted(m: Messages, of: ReachedOf): Counted {
   };
 }
 
-/** Resend leaves out whoever is already on their way: in progress, or held for credits. */
-const ON_THEIR_WAY: readonly GroupKey[] = ['inProgress', 'held'];
+/** Resend leaves out whoever is already on their way, in progress or held for credits, and Before you come's too late, which is never sent once the event has started. */
+const NOT_RESENT: readonly GroupKey[] = ['inProgress', 'held', 'tooLate'];
 
 function resendCount(c: Counted): number {
   return c.notReached
-    .filter((group) => !ON_THEIR_WAY.includes(group.key))
+    .filter((group) => !NOT_RESENT.includes(group.key))
     .reduce((sum, group) => sum + group.count, 0);
 }
 
@@ -798,7 +798,7 @@ interface ResendOne {
 
 function resendBy(m: Messages, c: Counted, ticks: ResendTicks): readonly ResendOne[] {
   return c.notReached
-    .filter((group) => !ON_THEIR_WAY.includes(group.key))
+    .filter((group) => !NOT_RESENT.includes(group.key))
     .flatMap((group) =>
       group.people.map((person) => ({
         person,

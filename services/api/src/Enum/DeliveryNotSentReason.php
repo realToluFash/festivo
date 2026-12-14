@@ -16,6 +16,8 @@ enum DeliveryNotSentReason: string
     case OptedOut = 'opted_out';
     /** The guest's number has no agreement to this organisation's WhatsApp in force (sc-110578). */
     case NoWhatsAppConsent = 'no_whatsapp_consent';
+    /** A United States number, while Meta approves the invitation only as marketing, which it delivers to no US number (sc-45251). */
+    case UsNumber = 'us_number';
     case ProviderBlocked = 'provider_blocked';
     /** Held for credits 48 hours, or past the start of its event (sc-3946). */
     case TooLate = 'too_late';

@@ -16,6 +16,7 @@ export type ReceiptGroup =
   | 'failed'
   | 'notConfirmed'
   | 'tooLate'
+  | 'stopped'
   | 'optedOut'
   | 'skipped'
   | 'noEmail'
@@ -30,6 +31,7 @@ export const RECEIPT_ORDER: readonly ReceiptGroup[] = [
   'failed',
   'notConfirmed',
   'tooLate',
+  'stopped',
   'optedOut',
   'skipped',
   'noEmail',
@@ -46,6 +48,7 @@ export const RECEIPT_GROUP_KEY = {
   failed: 'failed',
   notConfirmed: 'notConfirmed',
   tooLate: 'tooLate',
+  stopped: 'stopped',
   optedOut: 'optedOut',
   skipped: 'skipped',
   noEmail: 'noEmailAddress',
@@ -76,7 +79,7 @@ export function receiptGroupOf(delivery: Delivered, now?: number): ReceiptGroup 
         ? 'notConfirmed'
         : 'inProgress';
     case 'bounced':
-      return delivery.channel === 'sms' ? 'failed' : 'bounced';
+      return delivery.channel === 'sms' || delivery.channel === 'whatsapp' ? 'failed' : 'bounced';
     case 'not_sent':
       switch (delivery.reason) {
         case 'no_address':
@@ -84,10 +87,13 @@ export function receiptGroupOf(delivery: Delivered, now?: number): ReceiptGroup 
         case 'unsubscribed':
         case 'opted_out':
         case 'no_whatsapp_consent':
+        case 'us_number':
           return 'optedOut';
         case 'bouncing':
         case 'complained':
           return 'skipped';
+        case 'messages_stopped':
+          return 'stopped';
         case 'too_late':
         case 'stopped_after_24h':
           return 'tooLate';
