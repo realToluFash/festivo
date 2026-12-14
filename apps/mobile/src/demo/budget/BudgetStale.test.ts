@@ -76,10 +76,14 @@ describe('the strip over figures that are not live (sc-93)', () => {
 });
 
 describe('Send to a payer (sc-1300) after a server error', () => {
-  it('stays, since it needs a connection and not current figures', () => {
-    expect(canSend(startOf('not_live', REMOVED_PAYER))).toBe(false);
-    for (const state of ['populated', 'not_updated', 'reconnecting'] as const)
-      expect(canSend(startOf(state, REMOVED_PAYER)), state).toBe(true);
+  it('comes back only once the view is current again, as the product', () => {
+    expect(canSend(startOf('populated', REMOVED_PAYER))).toBe(true);
+    for (const state of ['not_live', 'not_updated', 'reconnecting'] as const)
+      expect(canSend(startOf(state, REMOVED_PAYER)), state).toBe(false);
+  });
+
+  it('is pinned on the phone only when it is offered', () => {
+    expect(source('BudgetScreen.tsx')).toMatch(/view\.page === 'payer' && canSend\(m\)/);
   });
 
   it('is decided in one place on the phone and the iPad', () => {
@@ -87,5 +91,13 @@ describe('Send to a payer (sc-1300) after a server error', () => {
     expect(payers).not.toMatch(/link === 'offline'/);
     for (const name of ['PayerPage', 'SendAction', 'PadCard'])
       expect(bodyOf(payers, name), name).toContain('canSend(m)');
+  });
+});
+
+describe('Back from Who is paying (sc-30200)', () => {
+  it('is the Budget tab on the tablet upright too, not only on the phone', () => {
+    const screen = source('BudgetScreen.tsx');
+    expect(screen).toContain('back={back}');
+    expect(screen).not.toContain('phoneBack=');
   });
 });

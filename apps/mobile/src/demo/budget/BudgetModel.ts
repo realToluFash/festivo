@@ -1161,9 +1161,9 @@ export function staleOf(link: BudgetModel['link'], of: 'figures' | 'payments'): 
   return { words, tryAgain: link === 'failed', working };
 }
 
-/** Send needs a connection, not current figures: a link changes no figure, and a refused one says so (sc-1300). */
+/** Send comes back only once the view is current again, as the product's: never a link it could not check is still live (sc-1300). */
 export function canSend(m: BudgetModel): boolean {
-  return m.link !== 'offline';
+  return m.link === 'live';
 }
 
 /** Mark paid shows only with a connection, the figures current and `vendors` on (sc-93). */
