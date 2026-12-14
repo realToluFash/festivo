@@ -711,6 +711,8 @@
     "messagesCounts:audit.field.override.limit.whatsapp",
     "messagesCounts:audit.field.override.feature.sms_channel",
     "messagesCounts:audit.field.override.feature.whatsapp_channel",
-    "messagesCounts:audit.field.override.feature.api"
+    "messagesCounts:audit.field.override.feature.api",
+    "web:budgetMenu.subtotal",
+    "web:menuCosts.menu"
   ]
 }
