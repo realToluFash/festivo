@@ -98,7 +98,9 @@ import { MenuLine } from './MenuLine.tsx';
 import { STAFF_OPENED, StaffLine } from './StaffLine.tsx';
 import {
   type SwitchRefusal,
+  EMPTIED_AFTER_MS,
   SWITCH_DONE,
+  SWITCH_EMPTYING,
   SWITCH_OPENED,
   SWM,
   canSwitch,
@@ -417,6 +419,17 @@ export function BudgetHomeContent({
 
     return () => window.clearTimeout(timer);
   }, [toFocus]);
+  useEffect(() => {
+    if (first !== SWITCH_EMPTYING) return;
+    // Another session removes the only cost. The bar moves above the first card, and focus goes with it.
+    const timer = window.setTimeout(() => {
+      const held = document.activeElement?.classList.contains('bud-undo-do') === true;
+      setRemoved((now) => (now == null ? now : { ...now, fresh: held }));
+      setLines([]);
+    }, EMPTIED_AFTER_MS);
+
+    return () => window.clearTimeout(timer);
+  }, [first]);
   // The page opens on the plain Budget every visit; See margin turns it to its margin face (sc-92, 19 Nov).
   const [marginFace, setMarginFace] = useState(
     () =>
