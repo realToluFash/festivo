@@ -6,7 +6,7 @@ import { api } from '../../api.ts';
 import { Glyph } from '../../components/Glyph.tsx';
 import { AskAlert, Dialog, Field, RowWords, Tag } from '../../components/SettingsParts.tsx';
 import { dateLocale } from '../../i18n/index.ts';
-import { focusWhenFree } from '../../layers.ts';
+import { focusWhenFree, stillHeld } from '../../layers.ts';
 import { supportDay } from './supportBillingWords.ts';
 
 type Errors = Partial<Record<'to' | 'reason', string>>;
@@ -33,6 +33,11 @@ async function moveTo(organisationId: string, to: string, reason: string): Promi
 
     return { kind: 'failed' };
   }
+}
+
+function scrollToTop(within: Element | null): void {
+  const body = within?.closest('.desk-dialog-body');
+  if (body != null) body.scrollTop = 0;
 }
 
 /** sc-147458: Change plans version… in the header of the Subscription card, and its dialog (SupportPlansVersion.dc.html). */
@@ -123,17 +128,16 @@ function VersionDialog({
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const first = useRef<HTMLInputElement>(null);
-  const staleList = useRef<readonly SupportPlansVersion[] | null>(null);
+  const staleList = useRef<{
+    versions: readonly SupportPlansVersion[] | null;
+    held: Element | null;
+  } | null>(null);
 
   useEffect(() => {
-    if (staleList.current == null || versions === staleList.current) return;
+    const stale = staleList.current;
+    if (stale == null || versions === stale.versions) return;
     staleList.current = null;
-    focusWhenFree(() => {
-      const body = first.current?.closest('.desk-dialog-body');
-      if (body != null) body.scrollTop = 0;
-
-      return first.current;
-    });
+    focusWhenFree(() => (stillHeld(stale.held) ? first.current : null));
   }, [versions]);
 
   const check = (next: { to: string | null; reason: string }): Errors => {
@@ -184,7 +188,8 @@ function VersionDialog({
       case 'withdrawn':
         setGone(to);
         setTo(null);
-        staleList.current = versions;
+        scrollToTop(first.current);
+        staleList.current = { versions, held: document.activeElement };
         reload();
         return;
       case 'alreadyOn': {

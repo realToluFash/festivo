@@ -59,16 +59,25 @@ const VERSIONS = [
   { name: '2026-09-01', publishedAt: '2026-09-01T08:00:00Z', inForce: false, on: false },
 ];
 
-/** The cards as the fixture has them, the versions as listed, and a move answered by `moving`. */
-function answering(moving: (to: string) => Response) {
+/** The cards as the fixture has them, the versions as listed, a move answered by `moving`, and every read of the list after the first answered by `rereading`. */
+function answering(
+  moving: (to: string) => Response,
+  rereading?: (listed: () => Response) => Promise<Response>,
+) {
   const sent: { to: string; reason: string }[] = [];
   let on = ON;
   let versions = VERSIONS;
+  let reads = 0;
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const path = new URL(String(input)).pathname;
     if (!path.startsWith(PREFIX)) throw new TypeError('Failed to fetch');
     const card = path.slice(PREFIX.length).replace(/^\//u, '') || 'organisation';
-    if (card === 'plans-versions') return json({ versions });
+    if (card === 'plans-versions') {
+      reads += 1;
+      const listed = () => json({ versions });
+
+      return reads > 1 && rereading != null ? rereading(listed) : listed();
+    }
     if (card === 'plans-version' && init?.method === 'POST') {
       const body = JSON.parse(String(init.body)) as { to: string; reason: string };
       sent.push(body);
@@ -86,6 +95,33 @@ function answering(moving: (to: string) => Response) {
   });
 
   return sent;
+}
+
+const WITHDRAWN = () =>
+  json(
+    {
+      type: 'https://soirely.com/errors/conflict',
+      title: 'Conflict',
+      status: 409,
+      plansVersion: 'withdrawn',
+    },
+    409,
+  );
+
+function scrolledDown(dialog: HTMLElement): HTMLElement {
+  const body = dialog.querySelector<HTMLElement>('.desk-dialog-body');
+  if (body == null) throw new Error('The dialog has no body.');
+  body.scrollTop = 120;
+
+  return body;
+}
+
+async function pickAndMove(dialog: HTMLElement, row: number) {
+  fireEvent.click((await within(dialog).findAllByRole('radio'))[row] as HTMLElement);
+  fireEvent.change(within(dialog).getByLabelText('Reason'), {
+    target: { value: 'Moved by mistake, ticket 4319' },
+  });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Move' }));
 }
 
 async function openDialog() {
@@ -219,5 +255,53 @@ describe('Change plans version on Billing (sc-147458)', () => {
       expect(document.activeElement).toBe(within(dialog).getAllByRole('radio')[0]),
     );
     expect(sent).toHaveLength(1);
+  });
+
+  it('scrolls the dialog to its top with the refusal, before the list is read again', async () => {
+    let release: () => void = () => {};
+    answering(WITHDRAWN, (listed) => new Promise((done) => (release = () => done(listed()))));
+    const dialog = await openDialog();
+    await within(dialog).findAllByRole('radio');
+    const body = scrolledDown(dialog);
+
+    await pickAndMove(dialog, 0);
+
+    expect(
+      await within(dialog).findByText(/has been withdrawn since this list loaded/u),
+    ).toBeTruthy();
+    expect(within(dialog).getAllByRole('radio')).toHaveLength(3);
+    expect(body.scrollTop).toBe(0);
+    release();
+    await waitFor(() => expect(within(dialog).getAllByRole('radio')).toHaveLength(2));
+  });
+
+  it('scrolls to the refusal when the list cannot be read again', async () => {
+    answering(WITHDRAWN, async () => json({ status: 500 }, 500));
+    const dialog = await openDialog();
+    await within(dialog).findAllByRole('radio');
+    const body = scrolledDown(dialog);
+
+    await pickAndMove(dialog, 0);
+
+    expect(
+      await within(dialog).findByText(/has been withdrawn since this list loaded/u),
+    ).toBeTruthy();
+    expect(body.scrollTop).toBe(0);
+  });
+
+  it('leaves the focus in Reason when the agent moved it there before the list came back', async () => {
+    let release: () => void = () => {};
+    answering(WITHDRAWN, (listed) => new Promise((done) => (release = () => done(listed()))));
+    const dialog = await openDialog();
+
+    await pickAndMove(dialog, 0);
+    await within(dialog).findByText(/has been withdrawn since this list loaded/u);
+    const reason = within(dialog).getByLabelText('Reason');
+    reason.focus();
+    release();
+
+    await waitFor(() => expect(within(dialog).getAllByRole('radio')).toHaveLength(2));
+    await new Promise((done) => window.setTimeout(done, 100));
+    expect(document.activeElement).toBe(reason);
   });
 });
