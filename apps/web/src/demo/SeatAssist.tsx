@@ -22,7 +22,6 @@ import {
   chipsOf,
   comingWithout,
   discardSeats,
-  endedByAuto,
   groupChip,
   liveRow,
   lookedAtSeats,
@@ -290,7 +289,6 @@ export function SeatAside({
   const titleId = useId();
   const input = useRef<HTMLTextAreaElement>(null);
   const open = shared?.open ?? false;
-  const autoBy = ui.auto.by;
 
   const deliver = useEffectEvent((chip: Chip) => {
     setAnswering(null);
@@ -312,12 +310,6 @@ export function SeatAside({
       clearTimeout(done);
     };
   }, [answering]);
-
-  const end = useEffectEvent(() => set((now) => endedByAuto(now)));
-
-  useEffect(() => {
-    if (autoBy != null) end();
-  }, [autoBy]);
 
   if (shared == null || !open) return null;
 

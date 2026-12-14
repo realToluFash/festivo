@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { PROPOSED_AT } from './autoSeat.ts';
+import { PROPOSED_AT, withoutProposal } from './autoSeat.ts';
 import { PRIYA, type Party } from './seating.ts';
 import {
   acceptSeats,
@@ -28,6 +28,8 @@ const party = (id: string, group: string | null, companions: string[] = []): Par
 });
 
 const proposed = () => proposedOn({ ...freshUi(), tab: 'seat' }, 'everyone');
+
+const emptiedEight = (ui: Ui): Ui => ({ ...ui, plan: withoutProposal(ui.plan, 't8') });
 
 function oneLeftFour(ui: Ui): Ui {
   let cut = false;
@@ -155,6 +157,23 @@ describe('accepting', () => {
     expect(ui.assist?.rows.map((row) => row.at)).toEqual(['accepted', 'stale', 'accepted']);
   });
 
+  it('Accept all leaves out a row emptied since the card arrived', () => {
+    const ui = acceptSeats(emptiedEight(proposed()), null);
+
+    expect(ui.bar?.words).toBe('6 guests seated at 2 tables.');
+    expect(ui.assist?.rows.map((row) => [row.table, row.at])).toEqual([
+      ['t4', 'accepted'],
+      ['t8', 'pending'],
+      ['t10', 'accepted'],
+    ]);
+  });
+
+  it('an accepted row counts its guests as the plan has them now', () => {
+    const ui = acceptSeats(oneLeftFour(proposed()), ['t4']);
+
+    expect(ui.assist?.rows.find((row) => row.table === 't4')?.people).toBe(1);
+  });
+
   it('Undo after Accept all keeps the refused table refused', () => {
     const ui = acceptSeats(changedEight(proposed()), null);
 
@@ -210,10 +229,18 @@ describe('discarding and ending', () => {
   });
 
   it('an Auto-seat proposal ends a card with rows pending', () => {
-    const ui = endedByAuto(proposedUi(proposed(), PRIYA, PROPOSED_AT));
+    const before = proposed();
+    const ui = endedByAuto(proposedUi(before, PRIYA, PROPOSED_AT), before.plan);
 
     expect(ui.assist?.phase).toBe('ended');
     expect(assistPending(ui)).toBe(false);
+  });
+
+  it('an Auto-seat proposal leaves the card when its only pending row was emptied', () => {
+    const before = emptiedEight(acceptSeats(proposed(), ['t4', 't10']));
+    const ui = endedByAuto(proposedUi(before, PRIYA, PROPOSED_AT), before.plan);
+
+    expect(ui.assist?.phase).toBe('card');
   });
 
   it('every state seeds', () => {

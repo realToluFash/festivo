@@ -409,6 +409,11 @@ export function pendingRows(assist: SeatAssist | null | undefined): SeatRow[] {
     : assist.rows.filter((row) => row.at === 'pending' || row.at === 'stale');
 }
 
+/** A row still holding a guest as the plan has it now; a row emptied since the card arrived has nobody to accept or to end. */
+export function hasPending(plan: Plan, assist: SeatAssist | null | undefined): boolean {
+  return pendingRows(assist).some((row) => liveRow(plan, row).people > 0);
+}
+
 export function assistPending(ui: Pick<Ui, 'assist'>): boolean {
   return pendingRows(ui.assist).length > 0;
 }
@@ -431,8 +436,12 @@ export function acceptSeats(now: Ui, ids: readonly string[] | null): Ui {
   const assist = now.assist;
   if (assist?.phase !== 'card') return now;
   const asked = assist.rows.filter(
-    (row) => row.at === 'pending' && (ids == null || ids.includes(row.table)),
+    (row) =>
+      row.at === 'pending' &&
+      (ids == null || ids.includes(row.table)) &&
+      liveRow(now.plan, row).people > 0,
   );
+  if (asked.length === 0) return now;
   const changed = asked.filter((row) => {
     const item = now.plan.items.find((one) => one.id === row.table);
 
@@ -444,7 +453,7 @@ export function acceptSeats(now: Ui, ids: readonly string[] | null): Ui {
     changed.includes(row)
       ? { ...row, at: 'stale' }
       : ok.includes(row)
-        ? { ...row, at: 'accepted' }
+        ? { ...liveRow(now.plan, row), at: 'accepted' }
         : row,
   );
 
@@ -528,9 +537,10 @@ export function discardSeats(now: Ui, id: string | null): Ui {
   };
 }
 
-export function endedByAuto(now: Ui): Ui {
+/** `before` is the plan as it was until Auto-seat's proposal replaced it, so the rows are read without Auto-seat's own chairs. */
+export function endedByAuto(now: Ui, before: Plan = now.plan): Ui {
   const assist = now.assist;
-  if (assist?.phase !== 'card' || pendingRows(assist).length === 0) return now;
+  if (assist?.phase !== 'card' || !hasPending(before, assist)) return now;
 
   return { ...now, assist: { ...assist, phase: 'ended' }, spoken: SA.autoEnded };
 }
