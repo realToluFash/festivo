@@ -247,7 +247,7 @@ final readonly class GuestMessagesController
         return new JsonResponse($this->checkJson($event, $plan, $kind));
     }
 
-    /** Resend to the {n} not reached's check (sc-3966), or Send to {name} again's with one `guestId`: the send check, with how many in progress or held it left out and how many it includes whose delivery was not confirmed. 409 when nobody is left to send to, or the event can't send. */
+    /** Resend to the {n} not reached's check (sc-3966), or Send to {name} again's with one `guestId`: the send check, with how many people it is for (`of`), how many in progress or held it left out and how many it includes whose delivery was not confirmed. 409 when nobody is left to send to, or the event can't send. */
     #[Route('/api/events/{eventId}/messages/{messageId}/resend/check', name: 'guest_messages_resend_check', methods: ['POST'], requirements: ['messageId' => '[0-9a-f-]{36}'])]
     #[InEvent(Permission::MessagesManage)]
     public function resendCheck(Request $request, string $eventId, string $messageId): JsonResponse
@@ -261,6 +261,7 @@ final readonly class GuestMessagesController
         return new JsonResponse([
             ...$this->checkJson($event, $plan, null),
             'people' => Iter\count($told),
+            'of' => Iter\count($plan->deliveries),
             'leftOutInProgress' => null === $guestId ? $resendable['inProgress'] : 0,
             'leftOutHeld' => null === $guestId ? $resendable['held'] : 0,
             'notConfirmed' => null === $guestId ? Iter\count(Vec\filter($told, static fn (string $id): bool => Iter\contains($resendable['notConfirmed'], $id))) : 0,
@@ -276,7 +277,7 @@ final readonly class GuestMessagesController
         [$guestId, $channels] = $this->resendOf($request);
         $rates = Input::body($request, Type\shape(['rates' => Type\optional(Type\nullable(Type\string()))], true))['rates'] ?? null;
 
-        return $this->recovered($eventId, $this->guestMessageSender->recover($message, fn (): array => $this->resendTo($message, $guestId), $channels, $this->checkedRateSealer->open($event->getId(), $rates)));
+        return $this->recovered($eventId, $this->guestMessageSender->recover($message, $this->user(), fn (): array => $this->resendTo($message, $guestId), $channels, $this->checkedRateSealer->open($event->getId(), $rates)));
     }
 
     /** Try SMS instead's preview (sc-3966): the text's count and credits, and whether it waits for the morning or for credits. */
@@ -308,7 +309,7 @@ final readonly class GuestMessagesController
             return [$guestId];
         };
 
-        return $this->recovered($eventId, $this->guestMessageSender->recover($message, $textable, [GuestChannel::Texts], $this->checkedRateSealer->open($event->getId(), $rates)));
+        return $this->recovered($eventId, $this->guestMessageSender->recover($message, $this->user(), $textable, [GuestChannel::Texts], $this->checkedRateSealer->open($event->getId(), $rates)));
     }
 
     /** Send now's check (sc-3963): a Scheduled message's own audience and ticks, as they would go now. 409 once it has gone, been cancelled or was too late. */

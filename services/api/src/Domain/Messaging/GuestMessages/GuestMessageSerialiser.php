@@ -303,7 +303,7 @@ final readonly class GuestMessageSerialiser
             ['ids' => ArrayParameterType::STRING, 'only' => ArrayParameterType::STRING, 'arrived' => ArrayParameterType::STRING],
         );
 
-        return Dict\from_entries(Vec\map($rows, static fn (array $row): array => [
+        $counts = Dict\from_entries(Vec\map($rows, static fn (array $row): array => [
             Type\string()->coerce($row['source_id']),
             [
                 'reached' => Iter\count(Vec\unique([
@@ -314,6 +314,12 @@ final readonly class GuestMessageSerialiser
                 'sending' => 0 < Type\int()->coerce($row['queued']),
             ],
         ]));
+
+        foreach ($told as $id => $guests) {
+            $counts[$id] ??= ['reached' => Iter\count(Vec\unique($guests)), 'deliveries' => 0, 'sending' => false];
+        }
+
+        return $counts;
     }
 
     /**
@@ -436,12 +442,12 @@ final readonly class GuestMessageSerialiser
     /**
      * @param list<string> $messageIds
      *
-     * @return array<string, list<string>> the channels each message went by, email first
+     * @return array<string, list<string>> the channels each message first went by, email first: a recovery send's are not the message's (sc-3966)
      */
     private function channels(array $messageIds): array
     {
         $rows = Type\vec(Type\shape(['source_id' => Type\string(), 'channel' => Type\string()]))->coerce($this->connection->fetchAllAssociative(
-            'SELECT DISTINCT source_id, channel FROM notification_deliveries WHERE type = :type AND source_id IN (:ids) ORDER BY source_id, channel',
+            'SELECT DISTINCT source_id, channel FROM notification_deliveries WHERE type = :type AND source_id IN (:ids) AND round = 0 ORDER BY source_id, channel',
             ['type' => GuestMessageNotice::NAME, 'ids' => $messageIds],
             ['ids' => ArrayParameterType::STRING],
         ));

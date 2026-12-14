@@ -161,9 +161,9 @@ final readonly class GuestMessageSender
      * @param list<GuestChannel>                $channels
      * @param array<string, int>                $rates
      */
-    public function recover(GuestMessage $message, Closure $guestIds, array $channels, array $rates = []): GuestMessageSent
+    public function recover(GuestMessage $message, User $by, Closure $guestIds, array $channels, array $rates = []): GuestMessageSent
     {
-        return $this->connection->transactional(function () use ($message, $guestIds, $channels, $rates): GuestMessageSent {
+        return $this->connection->transactional(function () use ($message, $by, $guestIds, $channels, $rates): GuestMessageSent {
             $id = $message->getId();
             $this->connection->executeStatement('SELECT id FROM guest_messages WHERE id = :id FOR UPDATE', ['id' => $id->toRfc4122()]);
             $to = $guestIds();
@@ -172,6 +172,8 @@ final readonly class GuestMessageSender
             $round = 1 + Type\int()->coerce($this->connection->fetchOne('SELECT COALESCE(MAX(round), 0) FROM notification_deliveries WHERE type = :type AND source_id = :id', ['type' => GuestMessageNotice::NAME, 'id' => $id->toRfc4122()]));
             $audience = GuestAudienceResolver::audience($event->getId(), GuestMessage::CHOSEN, $to, []);
             $this->notificationScheduler->scheduleFannedOut(GuestMessageNotice::NAME, $id->toRfc4122(), $audience, ['message' => $id->toRfc4122(), ...SmsMeteredUse::payload($rates)], $event, $plan->emails(), $plan->texts(), $plan->whatsApp(), $round);
+            $this->audit($event, $id, $plan, $by->getId()->toRfc4122(), $by->getName());
+            $this->entityManager->flush();
 
             return new GuestMessageSent(
                 $id,

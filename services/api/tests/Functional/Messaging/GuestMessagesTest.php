@@ -999,7 +999,11 @@ final class GuestMessagesTest extends ApiTestCase
         self::assertSame([200, 2, 2], [$this->statusCode(), $check['people'], $check['toldByEmail']], Json\encode($check));
         $sent = $this->as($this->owner, 'POST', $this->messages() . '/' . $id . '/resend', ['channels' => ['email']]);
         self::assertSame([202, ['email' => 2]], [$this->statusCode(), $sent['queued']], Json\encode($sent));
-        self::assertSame([[], 2], [$this->shown($id)['untold'], $this->listed()['deliveries']]);
+        self::assertSame([[], 2, [], []], [$this->shown($id)['untold'], $this->listed()['deliveries'], $this->shown($id)['channels'], $this->listed()['channels']]);
+        self::assertSame(
+            [['action' => 'guest_message.sent', 'email' => 2]],
+            Vec\map(self::service(Connection::class)->fetchAllAssociative("SELECT action, (changes->'email'->>1)::int AS email FROM audit_entries WHERE action = 'guest_message.sent' AND changes->'message'->>1 = :id AND (changes->'email'->>1)::int > 0", ['id' => $id]), static fn (array $row): array => ['action' => $row['action'], 'email' => (int) $row['email']]),
+        );
     }
 
     #[Test]
@@ -1015,13 +1019,13 @@ final class GuestMessagesTest extends ApiTestCase
         $this->changeEmail($emeka, 'emeka.n@example.test');
 
         $email = $this->as($this->owner, 'POST', $this->messages() . '/' . $id . '/resend/check', ['channels' => ['email']]);
-        self::assertSame([200, 1, 2], [$this->statusCode(), $email['people'], Iter\count(Type\vec(Type\mixed())->coerce($email['cantBeTold']))], Json\encode($email));
+        self::assertSame([200, 1, 3, 2], [$this->statusCode(), $email['people'], $email['of'], Iter\count(Type\vec(Type\mixed())->coerce($email['cantBeTold']))], Json\encode($email));
 
         $sms = $this->as($this->owner, 'POST', $this->messages() . '/' . $id . '/resend/check', ['channels' => ['sms']]);
         self::assertSame([1, 2], [$sms['people'], Iter\count(Type\vec(Type\mixed())->coerce($sms['cantBeTold']))], Json\encode($sms));
 
         $none = $this->as($this->owner, 'POST', $this->messages() . '/' . $id . '/resend/check', ['channels' => []]);
-        self::assertSame(0, $none['people'], Json\encode($none));
+        self::assertSame([0, 3], [$none['people'], $none['of']], Json\encode($none));
 
         $this->as($this->owner, 'POST', $this->messages() . '/' . $id . '/resend/check', ['channels' => ['email'], 'guestId' => $emeka]);
         self::assertSame(200, $this->statusCode());
@@ -1095,6 +1099,20 @@ final class GuestMessagesTest extends ApiTestCase
     }
 
     #[Test]
+    public function aGuestMarkedAsToldOnAMessageSentWithNoChannelTickedCountsAsReachedInTheList(): void
+    {
+        $emeka = $this->add('Emeka Nwosu', 'emeka@example.test');
+        $this->add('Kemi Bello', null);
+        $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Hello', 'channels' => []])['id']);
+
+        $this->as($this->owner, 'PUT', $this->messages() . '/' . $id . '/told/' . $emeka);
+        self::assertSame(204, $this->statusCode());
+
+        $listed = $this->listed();
+        self::assertSame([1, 1, 2], [$this->shown($id)['reached'], $listed['reached'], $listed['deliveries']]);
+    }
+
+    #[Test]
     public function markAsToldNeedsMessagesManageAndAGuestOfTheEvent(): void
     {
         $emeka = $this->add('Emeka Nwosu', 'emeka@example.test');
@@ -1136,6 +1154,7 @@ final class GuestMessagesTest extends ApiTestCase
 
         self::assertSame([['Emeka Nwosu', 'bounced', null], ['Emeka Nwosu', 'sent', null]], $this->states($id));
         self::assertSame([], $this->shown($id)['textable'], 'Texted once for this message, so not offered again.');
+        self::assertSame(['email'], $this->shown($id)['channels'], 'The message went by email; a text after it does not tick SMS on its resend.');
         self::assertSame(Type\shape(['used' => Type\int()], true)->coerce($check['credits'])['used'], $before - $this->creditsFree());
         $recovered = self::service(Connection::class)->fetchAllAssociative(
             <<<'SQL'
