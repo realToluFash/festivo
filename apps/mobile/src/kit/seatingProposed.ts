@@ -42,7 +42,7 @@ export function proposedSeatsOf(
     const inOrder = [...row.seats].sort((a, b) => a.seat - b.seat);
     const parts = seatNameParts(
       plan,
-      card?.names ?? {},
+      card ?? { names: {} },
       inOrder.map((one) => one.guestId),
     );
     const table: ProposedTable = parts.every((part) => part.kind === 'theirs')

@@ -74,6 +74,8 @@ function say(key: string, args?: Record<string, unknown>): string {
   if (key === 'seatAssist.plusUnnamed') return `${String(args?.names)} + ${String(args?.count)}`;
   if (key === 'seatAssist.guestsOf')
     return `${String(args?.count)} guest${args?.count === 1 ? '' : 's'} of ${String(args?.name)}`;
+  if (key === 'seatAssist.guests')
+    return `${String(args?.count)} guest${args?.count === 1 ? '' : 's'}`;
   if (key === 'seatAssist.planFor')
     return `A plan for ${String(args?.n)} of ${String(args?.count)}`;
   return key;
@@ -270,6 +272,29 @@ describe('the card (sc-3993)', () => {
     ).toBe('2 guests of Amaka Eze and Lucía');
   });
 
+  it('keeps an accepted row’s companions as their guest’s once the plan no longer lists them, or has not loaded', () => {
+    const made = { ...card(), names: { amaka: 'Amaka Eze', amaka2: '', amaka3: '' } };
+    const sent = acceptableSeatRows(made, plan([...AMAKA, ...FRIENDS, MARTA]), ['t8']);
+    const accepted = settledSeatRows(made, sent, ['t8'], []);
+    const row = accepted.rows.find((one) => one.tableId === 't8') as SeatCard['rows'][number];
+    const namesIn = (now: SeatingPlan | null) =>
+      seatNamesAt(say as never, 'en', now, accepted, row);
+
+    expect(namesIn(plan([...AMAKA.slice(0, 2), ...FRIENDS, MARTA]))).toBe('Amaka + 2');
+    expect(namesIn(plan([AMAKA[0] as SeatingGuest, ...FRIENDS, MARTA]))).toBe('Amaka + 2');
+    expect(namesIn(null)).toBe('Amaka + 2');
+  });
+
+  it('counts companions it cannot place without a name to follow, never “of” nobody', () => {
+    const saved = { names: { imran: 'Imran Ali' } } as unknown as SeatCard;
+
+    expect(
+      seatNamesAt(say as never, 'en', null, saved, {
+        seats: ['imran', 'amaka2', 'amaka3'].map((guestId) => ({ guestId })),
+      } as never),
+    ).toBe('Imran and 2 guests');
+  });
+
   it('says to ask again for the rest over 500', () => {
     const many = Array.from({ length: 501 }, (_, at) => guest(`m${at}`, `M ${at}`));
     const over = seatCardOf(
@@ -428,6 +453,33 @@ describe('Accept, Discard and Undo on the card (sc-3993, sc-147449)', () => {
     expect(line(discardedSeatRow(made, sent[0] as SeatCard['rows'][number]))).toBe(
       'A plan for 5 of 6',
     );
+  });
+
+  it('keeps a guest’s companions proposed, as theirs, once that guest is seated by hand elsewhere, and sends only them', () => {
+    const made = card();
+    const amakaSeated = plan([
+      { ...AMAKA[0], seat: { kind: 'table', id: 't1', seat: 1 } } as unknown as SeatingGuest,
+      ...AMAKA.slice(1),
+      ...FRIENDS,
+      MARTA,
+    ]);
+    const t8 = shownSeatRows(made, amakaSeated).find((row) => row.tableId === 't8');
+
+    expect(t8?.people).toBe(2);
+    expect(seatNamesAt(say as never, 'en', amakaSeated, made, t8 as never)).toBe(
+      '2 guests of Amaka Eze',
+    );
+    expect(
+      acceptableSeatRows(made, amakaSeated, ['t8']).flatMap((row) =>
+        row.seats.map((one) => one.guestId),
+      ),
+    ).toEqual(['amaka2', 'amaka3']);
+  });
+
+  it('reads a card saved before it kept its count with the guests in its rows', () => {
+    const { planned: _, ...saved } = card();
+
+    expect(seatPlanLine(say as never, saved)).toBe('A plan for 5 of 6');
   });
 
   it('puts the tables an Accept seated back to pending on Undo, and nothing else', () => {
