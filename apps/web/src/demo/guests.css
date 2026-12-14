@@ -13,18 +13,20 @@
   --gsAmberRing: color-mix(in srgb, var(--colorAttention) 45%, var(--colorAttentionTint));
 }
 
+/* As the product's top (sc-3773): the title keeps its words whole and the buttons wrap under it at a phone's width (sc-160238). */
 .gs-top {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--spaceLg);
+  gap: var(--spaceMd) var(--spaceLg);
   min-height: var(--sizeHit);
 }
 
 .gs-title {
-  flex: 1;
-  min-width: 0;
+  flex: 1 1 auto;
   font: 700 28px/1.12 var(--fontFamily);
   letter-spacing: -0.02em;
+  overflow-wrap: break-word;
 }
 
 .gs-title:focus {
