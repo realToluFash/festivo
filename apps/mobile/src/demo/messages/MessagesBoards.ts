@@ -20,7 +20,7 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   ],
   messagesStoppedCaught: [
     'stopped by Soirely, Who it reached',
-    'Not sent: messages stopped · 2, each text cancelled while it waited for 09:00',
+    'Not sent: messages stopped · 2, a text and a WhatsApp message read alike',
   ],
   messagesStoppedWhole: [
     'stopped by Soirely, a scheduled message',
