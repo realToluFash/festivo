@@ -732,3 +732,63 @@ class Stall(unittest.TestCase):
         store.set_meta(db, "synced_ok_at", NOW)
         store.set_meta(db, "sync_report", {"at": NOW, "took": {}, "cut": ["shortcut", "github"]})
         self.assertTrue(sync.stalled(db, NOW + 3600).endswith("the last tick cut shortcut, github"))
+
+
+class RerunRed(unittest.TestCase):
+    """A red head's failed jobs are rerun once before its builder is woken."""
+
+    HEAD = "c" * 40
+    LINK = "https://github.com/o/r/actions/runs/{run}/job/9"
+
+    def setUp(self):
+        self.db, self.said, self.reran = store.connect(":memory:"), [], []
+        self.put(checks="red")
+
+    def put(self, checks, head=HEAD):
+        store.put_pr(self.db, {"number": 7, "story_id": 1, "state": "open", "draft": False,
+                               "head_sha": head, "checks": checks})
+
+    def checks(self):
+        return store.prs(self.db)[0]["checks"]
+
+    def tick(self, now, found):
+        with mock.patch.object(github, "pr_checks", return_value=found), \
+                mock.patch.object(github, "rerun_failed", side_effect=self.reran.append):
+            sync.rerun_red(self.db, now, self.said.append)
+
+    def failed(self, run="41"):
+        return {"bucket": "fail", "link": self.LINK.format(run=run)}
+
+    def test_a_red_head_is_rerun_once_and_reads_pending_meanwhile(self):
+        self.tick(NOW, [self.failed("41"), self.failed("42"), {"bucket": "pass"}])
+        self.assertEqual(self.reran, ["41", "42"])
+        self.assertEqual(self.checks(), "pending")
+        self.assertIn("PR #7: reran the failed jobs of runs 41, 42", self.said[0])
+        self.put(checks="red")
+        self.tick(NOW + 60, [self.failed()])
+        self.assertEqual((self.reran, self.checks()), (["41", "42"], "pending"))
+        self.put(checks="red")
+        self.tick(NOW + sync.RERUN_GRACE + 60, [self.failed()])
+        self.assertEqual((self.reran, self.checks()), (["41", "42"], "red"))
+
+    def test_a_run_with_jobs_still_going_waits_for_them(self):
+        self.tick(NOW, [self.failed(), {"bucket": "pending"}])
+        self.assertEqual((self.reran, self.checks()), ([], "pending"))
+        self.tick(NOW + 60, [self.failed()])
+        self.assertEqual(self.reran, ["41"])
+
+    def test_a_sync_keeps_a_head_being_rerun_pending(self):
+        self.tick(NOW, [self.failed()])
+        prs = [{"number": 7, "state": "open", "head_sha": self.HEAD, "checks": "red"}]
+        sync.hold_red(prs, store.get_meta(self.db, "reran_red"), NOW + 60)
+        self.assertEqual(prs[0]["checks"], "pending")
+
+    def test_a_new_head_is_rerun_again(self):
+        self.tick(NOW, [self.failed()])
+        self.put(checks="red", head="d" * 40)
+        self.tick(NOW + sync.RERUN_GRACE + 60, [self.failed("43")])
+        self.assertEqual(self.reran, ["41", "43"])
+
+    def test_a_failure_with_no_run_to_rerun_wakes_the_builder_at_once(self):
+        self.tick(NOW, [{"bucket": "fail", "link": "https://ci.example/status/1"}])
+        self.assertEqual((self.reran, self.checks()), ([], "red"))

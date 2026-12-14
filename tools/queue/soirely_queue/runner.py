@@ -268,6 +268,12 @@ def tick(db, home, platform, sq, python, now, dry_run, say, remote, config, read
     phases.mark("sync")
     if errors and not store.get_meta(db, "synced_ok_at"):
         return say(f"error: {'; '.join(errors)}")
+    if not dry_run:
+        try:
+            sync.rerun_red(db, now, say)
+        except Exception as error:  # noqa: BLE001 — a rerun is a saving, never a reason to stop
+            say(f"warning: could not rerun red checks ({str(error)[:160]})")
+        phases.mark("reruns")
     from .cli import refresh_work
     local.checks(db, config, now, dry_run=dry_run)
     if not dry_run:

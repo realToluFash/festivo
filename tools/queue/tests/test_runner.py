@@ -723,7 +723,7 @@ class Run(unittest.TestCase):
             self.run_once(clock=lambda: self.clock)
         slow = [line for line in self.said if line.startswith("tick took")]
         self.assertEqual(slow, ["tick took 31.0s: sync 31.0s (shortcut 30.0s, github 1.0s); "
-                                "local checks 0.0s; update and lease 0.0s; roles 0.0s; docker probe 0.0s"])
+                                "reruns 0.0s; local checks 0.0s; update and lease 0.0s; roles 0.0s; docker probe 0.0s"])
 
     def test_a_quick_tick_says_nothing_about_time(self):
         with self.slow_sync(5):
