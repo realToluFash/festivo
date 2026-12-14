@@ -543,8 +543,9 @@ export function EventMessages({
   const laterRef = useRef<ViewInstance>(null);
   const cancelRef = useRef<ViewInstance>(null);
   const alertRef = useRef<ViewInstance>(null);
-  const stopping = useRef(false);
-  const [cancelOut, setCancelOut] = useState<string | null>(null);
+  /** A Cancel on its way for each message, so one never blocks another's (lead's #171748 on sc-134137). */
+  const stopping = useRef(new Set<string>());
+  const [cancelOut, setCancelOut] = useState<ReadonlySet<string>>(() => new Set());
   const key = useRef<SendKey | null>(null);
   const headRef = useRef<TextHandle>(null);
   const checkRef = useRef<TextHandle>(null);
@@ -994,18 +995,18 @@ export function EventMessages({
     return () => clearTimeout(later);
   }, [stepKind]);
 
-  // When the ten seconds end the API sends it, and the page reads it again to show it going.
+  // When the ten seconds end the API sends it, and the page reads it again to show it going; of two follow-ups counting, the first to end is read first (lead's #171748 on sc-134137).
   const followCounting = followUps.find((one) => one.state === 'countdown');
   const countingOn: Counting | null =
-    newestFollow?.state === 'countdown'
+    followCounting ??
+    (newestFollow?.state === 'countdown'
       ? newestFollow
-      : (followCounting ??
-        pendingFollow ??
+      : (pendingFollow ??
         (detail?.id === openId && detail?.state === 'countdown'
           ? detail
           : sent?.id === openId
             ? sent
-            : null));
+            : null)));
   const countingId = countingOn?.id;
   const countingSendsAt = countingOn?.sendsAt ?? null;
   const countingShownAt = countingOn?.countdownShownAt ?? null;
@@ -1279,9 +1280,9 @@ export function EventMessages({
   /** Cancel in the ten seconds: nothing goes, and a message written here is back in the box; a Scheduled one sent now is Scheduled again. One that does not stop it says why with the message, and Cancel stays (sc-134174), unless its wait ended with the ten seconds over: then it went (sc-151896). */
   const stopCountdown = (message: GuestMessageDetails | null, counting: Counting) => {
     const { id } = counting;
-    if (stopping.current) return;
-    stopping.current = true;
-    setCancelOut(id);
+    if (stopping.current.has(id)) return;
+    stopping.current.add(id);
+    setCancelOut((was) => new Set(was).add(id));
     const was = missed;
     setMissed(null);
     let stop = true;
@@ -1300,8 +1301,8 @@ export function EventMessages({
         },
       )
       .finally(() => {
-        if (!stop) setCancelOut(null);
-        stopping.current = false;
+        if (!stop) setCancelOut((was) => dropped(was, id));
+        stopping.current.delete(id);
         again();
       });
   };
@@ -1396,7 +1397,7 @@ export function EventMessages({
       setSendNow((was) => (was?.id === id ? { ...was, going: next } : was));
 
     goingNow(WAITING);
-    setCancelOut((was) => (was === id ? null : was));
+    setCancelOut((was) => dropped(was, id));
     answeredWithin(
       api.sendGuestMessageNow(event.id, id, without, sendNow.check?.rates),
       () => new NotReached(),
@@ -2345,7 +2346,7 @@ export function EventMessages({
           <CountingOn
             message={sent}
             missed={missed}
-            cancelOut={cancelOut === sent.id}
+            cancelOut={cancelOut.has(sent.id)}
             eventId={event.id}
             cancelRef={cancelRef}
             onCancel={() => stopCountdown(null, sent)}
@@ -2637,7 +2638,7 @@ export function EventMessages({
                     <CountingOn
                       message={one}
                       missed={missed}
-                      cancelOut={cancelOut === one.id}
+                      cancelOut={cancelOut.has(one.id)}
                       eventId={event.id}
                       cancelRef={cancelRef}
                       onCancel={() => stopCountdown(one, one)}
@@ -2681,7 +2682,7 @@ export function EventMessages({
                   <CountingOn
                     message={pendingFollow}
                     missed={missed}
-                    cancelOut={cancelOut === pendingFollow.id}
+                    cancelOut={cancelOut.has(pendingFollow.id)}
                     eventId={event.id}
                     cancelRef={cancelRef}
                     onCancel={() => stopCountdown(null, pendingFollow)}
@@ -2800,7 +2801,7 @@ export function EventMessages({
         <CountingOn
           message={shown}
           missed={missed}
-          cancelOut={cancelOut === shown.id}
+          cancelOut={cancelOut.has(shown.id)}
           eventId={event.id}
           cancelRef={cancelRef}
           onCancel={() => stopCountdown(shown, shown)}
@@ -3949,3 +3950,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: tokens.spaceXxl,
   },
 });
+
+function dropped(ids: ReadonlySet<string>, id: string): ReadonlySet<string> {
+  if (!ids.has(id)) return ids;
+  const left = new Set(ids);
+  left.delete(id);
+
+  return left;
+}
