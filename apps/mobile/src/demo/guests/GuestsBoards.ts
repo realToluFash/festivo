@@ -353,6 +353,14 @@ const GUESTS: Record<GuestsState, Board> = {
   overLimitAsk: ['past the limit, no plan rights', 'Ask an owner, for who can’t change the plan'],
   ownerAsked: ['an owner asked', 'The owner has been sent the link to Compare plans'],
   limitRefused: ['pressed past the limit', 'Refused, nothing added, the list kept'],
+  overLimitRaised: [
+    'past the limit raised by Soirely support',
+    'sc-169213: 149 listed, 3 picked, raised to 150 until Friday 18 Dec; before pressing',
+  ],
+  limitRefusedRaised: [
+    'pressed past the raised limit',
+    'sc-169213: Not added, raised to 150 until Friday 18 Dec, Free’s 100 after',
+  ],
   adding: ['adding', 'Adding 23 guests: every row or none'],
   contactsFailed: ['adding failed', 'Nothing created, the list as it was'],
   contactsOffline: ['adding offline', 'The list kept for later'],

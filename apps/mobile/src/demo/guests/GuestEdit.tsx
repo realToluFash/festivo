@@ -28,6 +28,8 @@ import {
   companionsAfterEdit,
   companionsChanged,
   namedBlanks,
+  placeholderOf,
+  removeNameOf,
   unnamedCompanion,
   emailCheck,
   nameProblem,
@@ -108,6 +110,7 @@ export function GuestField({
   autoFocus = false,
   keyboard = 'default',
   fieldRef,
+  placeholder,
   testID,
 }: {
   label: string;
@@ -120,6 +123,7 @@ export function GuestField({
   autoFocus?: boolean;
   keyboard?: 'default' | 'email-address';
   fieldRef?: RefObject<TextInputInstance | null>;
+  placeholder?: string;
   testID: string;
 }) {
   return (
@@ -128,6 +132,7 @@ export function GuestField({
         grows={grows || undefined}
         ref={fieldRef}
         value={value}
+        placeholder={placeholder}
         wrong={error != null}
         autoFocus={autoFocus}
         keyboardType={keyboard}
@@ -275,7 +280,7 @@ export function EditGuest({
   const [kept, setKept] = useState<number | null>(start === 'editHouseholdRefused' ? 0 : null);
   const [shownAll, setShownAll] = useState(false);
   const [removed, setRemoved] = useState<string | null>(
-    start === 'editCompanions' ? `${g.companions[0]?.name ?? ''} · 2` : null,
+    start === 'editCompanions' ? (g.companions[0]?.name ?? '') : null,
   );
   const [greetAs, setGreetAs] = useState(
     start === 'greetAsLong' ? LONG_GREET_AS : (g.greetAs ?? ''),
@@ -392,13 +397,10 @@ export function EditGuest({
         width: ASK_WIDTH,
       }
     : null;
-  const placeholderOf = (at: number) =>
-    name.trim() === ''
-      ? ''
-      : at === 0
-        ? say.guestOf(name.trim())
-        : say.guestOfNth(name.trim(), at + 1);
-  const shownName = (at: number) => companions[at]?.trim() || placeholderOf(at);
+  const shownName = (at: number) =>
+    companions[at]?.trim() ||
+    placeholderOf(companions, name, at) ||
+    say.companionNameOf(at + 1, companions.length);
   const drop = (index: number) => {
     setKept(null);
     setRemoved(shownName(index));
@@ -571,7 +573,7 @@ export function EditGuest({
         {shown.map((c, index) => {
           const arrived = seats[index]?.arrived != null;
           const stays = say.companionStays(
-            c.trim() !== '' ? c.trim() : say.guestOf(name.trim() !== '' ? name.trim() : g.name),
+            namedBlanks(companions, name.trim() !== '' ? name.trim() : g.name)[index]?.trim() ?? '',
           );
 
           return (
@@ -581,7 +583,7 @@ export function EditGuest({
                   <View style={styles.grow}>
                     <TextField
                       value={c}
-                      placeholder={placeholderOf(index)}
+                      placeholder={placeholderOf(companions, name, index)}
                       onChangeText={(text) =>
                         setCompanions(companions.map((one, i) => (i === index ? text : one)))
                       }
@@ -613,7 +615,12 @@ export function EditGuest({
                         }
                         drop(index);
                       }}
-                      accessibilityLabel={`${W.remove} ${shownName(index)}`}
+                      accessibilityLabel={removeNameOf(
+                        companions,
+                        name,
+                        index,
+                        say.companionNameOf(index + 1, companions.length),
+                      )}
                       testID={`guest.edit.remove.${index}`}
                     />
                   )}

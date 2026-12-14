@@ -387,10 +387,10 @@ export function useMakeLive({
   };
 }
 
-/** What the texts cost, as Messaging B's check says it: the credits and Credits after sending, or sc-3963's wait lines in its place; nothing when every guest is sent it by email (sc-3971). */
+/** What the texts and WhatsApp messages cost, as Messaging B's check says it: the credits and Credits after sending, or sc-3963's wait lines in its place; nothing when every guest is sent it by email (sc-3971). */
 function OfferCost({ offer }: { offer: LiveOffer }) {
   const { t } = useTranslation();
-  const lines = creditLines(offer.check, ['email', 'sms']).filter(
+  const lines = creditLines(offer.check, ['email', 'sms', 'whatsapp']).filter(
     (line) => line.kind !== 'emailEitherWay' || offer.check.toldByEmail > 0,
   );
 

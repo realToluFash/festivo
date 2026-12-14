@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Messaging\Webhook;
 
 use App\Domain\Billing\Meter\UsageMeter;
+use App\Domain\Messaging\GuestMessages\GuestMessageNotice;
 use App\Domain\Messaging\GuestMessages\GuestMessagesChanged;
 use App\Domain\Messaging\WhatsApp\WhatsAppMeteredUse;
 use App\Domain\Messaging\WhatsApp\WhatsAppNoticeTemplate;
@@ -13,11 +14,12 @@ use App\Enum\NotificationChannel;
 use App\Enum\WhatsAppCategory;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Types\Types;
+use Psl\Json;
 use Psl\Type;
 use Psr\Clock\ClockInterface;
 use Symfony\Component\Uid\Uuid;
 
-/** One status from Meta on one WhatsApp message to a guest (sc-110578): sent, delivered, read or failed. The first that names what Meta billed settles its credits at that category; a failed one gives them back. */
+/** One status from Meta on one WhatsApp message to a guest (sc-110578): sent, delivered, read or failed. The first that names what Meta billed settles its credits at that category; a failed one gives them back. An invitation delivered or read makes its guest Invited (sc-45251). */
 final readonly class WhatsAppStatusWebhook
 {
     public function __construct(
@@ -25,6 +27,7 @@ final readonly class WhatsAppStatusWebhook
         private UsageMeter $usageMeter,
         private WhatsAppNoticeTemplate $whatsAppNoticeTemplate,
         private GuestMessagesChanged $guestMessagesChanged,
+        private GuestMessageNotice $guestMessageNotice,
         private ClockInterface $clock,
     ) {
     }
@@ -63,6 +66,26 @@ final readonly class WhatsAppStatusWebhook
             ['now' => Types::DATETIME_IMMUTABLE],
         );
         $this->guestMessagesChanged->afterDelivery($id);
+
+        if (MailProviderReport::Bounced !== $said) {
+            $this->invited($id);
+        }
+    }
+
+    /** An invitation delivered or read by WhatsApp makes its guest Invited, as a sent email or text does (sc-45251). */
+    private function invited(string $deliveryId): void
+    {
+        $row = $this->connection->fetchAssociative(
+            'SELECT d.recipient_id, s.payload FROM notification_deliveries d JOIN scheduled_notifications s ON s.id = d.scheduled_notification_id WHERE d.id = :id AND d.type = :type',
+            ['id' => $deliveryId, 'type' => GuestMessageNotice::NAME],
+        );
+        $recipient = false === $row ? null : Type\nullable(Type\string())->coerce($row['recipient_id']);
+
+        if (false === $row || null === $recipient) {
+            return;
+        }
+
+        $this->guestMessageNotice->invited(Json\typed(Type\string()->coerce($row['payload']), Type\dict(Type\string(), Type\mixed())), Uuid::fromString($recipient));
     }
 
     private function charge(string $deliveryId, ?string $reservation, ?string $number, bool $failed, ?string $billed): void

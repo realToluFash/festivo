@@ -534,7 +534,9 @@ function Filled({
           ...(hasTokens(segments) ? [] : [t('eventMessages.nothingToFill')]),
         ];
   const lang = guest.language;
-  const notices = preview.notices.filter((notice) => channels.includes(notice.channel));
+  const ticked = preview.notices.filter((notice) => channels.includes(notice.channel));
+  const byWhatsApp = invitation != null && ticked.some((notice) => notice.channel === 'whatsapp');
+  const notices = byWhatsApp ? ticked.filter((notice) => notice.channel !== 'sms') : ticked;
 
   return (
     <>
@@ -600,7 +602,11 @@ function Filled({
                     {t('eventMessages.whatsAppTemplate')}
                   </p>
                   <div className="mg-wa-bubble" lang={lang}>
-                    <p className="mg-notice-text">{notice.text}</p>
+                    {notice.text.split('\n').map((line) => (
+                      <p key={line} className="mg-notice-text">
+                        {line}
+                      </p>
+                    ))}
                     <span>{notice.button}</span>
                   </div>
                 </div>

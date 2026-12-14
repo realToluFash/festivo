@@ -159,7 +159,7 @@ describe('Before you come’s guests with no email address, in Who it reached (s
     resetInbox();
     await sent('beforeSentTooLate');
     expect(buttonsOf('Mei Lin Chen')).toEqual(['Mark as told in person']);
-    expect(screen.getByRole('button', { name: 'Resend to the 3 not reached' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Resend to/ })).toBeNull();
   });
 
   it('opens the resend check on Email, where none of the 3 can be told yet', SLOW, async () => {

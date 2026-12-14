@@ -1,4 +1,5 @@
 import type { ReplyKind } from '../../components/ReplyMark.tsx';
+import { LW, PLAN, RAISED, SAMPLE, untilOf } from '../limitReached/limitRules.ts';
 
 /** Guests A's English, as the boards and guests-a-spec.md §16 give it; main's words where they exist. */
 export const W = {
@@ -105,7 +106,6 @@ export const W = {
   companions: 'Companions',
   addCompanion: 'Add a companion',
   remove: 'Remove',
-  companionName: 'Companion’s full name',
   contactKept: 'Changing the email address or mobile number keeps their invitation link as it is.',
   nameBlank: 'Enter their full name.',
   nameLong: 'Shorten the name to 200 characters or fewer.',
@@ -305,6 +305,9 @@ export const say = {
   moreCompanions: (count: number) => `${count} more companions`,
   removed: (name: string) => `${name} removed. Save to keep the change.`,
   removeTitle: (name: string) => `Remove ${name}?`,
+  removeNamed: (name: string) => `Remove ${name}`,
+  removeCompanionOf: (host: string) => `Remove ${host}’s guest`,
+  removeCompanionOfNth: (host: string, nth: number) => `Remove ${host}’s guest · ${nth}`,
   /** sc-1454: under an arrived companion on Edit guest, in place of Remove; the details' words, [en] owns them. */
   companionStays: (name: string) => `${name} has arrived, so they stay on the list.`,
   /** The AC's line (sc-3773, 21 Oct): full name, what goes, no pronoun; a seat or a meal alone is a proposal for [en]. */
@@ -382,6 +385,15 @@ export const say = {
     `${name} is already on the list. This row is still added unless you remove it.`,
   roomFor: (count: number) => `Room for ${count} more on your plan`,
   peopleOf: (count: number) => `${count} of 100 people · companions count as people · Free plan`,
+  /** sc-169213: the refusal's raised words, as the limit-reached demo writes them for People per event. */
+  raisedTitle: LW.raisedPeopleTitle(RAISED.guestAdded.allowed),
+  raisedUntil: LW.raisedUntil(
+    untilOf(RAISED.endsAt, RAISED.timeZone),
+    PLAN,
+    SAMPLE.guestAdded.allowed,
+  ),
+  peopleOfRaised: (count: number) =>
+    LW.peopleFigure(count, RAISED.guestAdded.allowed, LW.ofSupport),
   makeRoom: (listed: number, more: number) =>
     `Ireti at 40 has ${listed} on its list. Make room for ${more} more to add these:`,
   notAddedLine: (people: number, companions: number, listed: number) => {
