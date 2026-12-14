@@ -1,4 +1,4 @@
-# sc-147449: the app's design demo, each seating-proposal state, for side-by-side pairs. Pass LAYOUT and ORIENT (PORTRAIT or LANDSCAPE_LEFT): the check turns the device to ORIENT, and LAYOUT only names the pictures. Each state waits on what only it shows, so a link that did not land fails here.
+# sc-147449: the app's design demo, each seating-proposal state, for side-by-side pairs. Pass LAYOUT and ORIENT (PORTRAIT or LANDSCAPE_LEFT): the check turns the device to ORIENT, and LAYOUT only names the pictures. Each state waits on what only it shows, so a link that did not land fails here (the demo's words are English, so a word wait uses {{t:any:}} or the English itself).
 appId: host.exp.Exponent
 ---
 - setOrientation: ${ORIENT}
@@ -17,6 +17,9 @@ appId: host.exp.Exponent
     visible:
       id: 'seat.chips'
     timeout: 20000
+- extendedWaitUntil:
+    visible: '{{t:any:assistant.draftCosts}}'
+    timeout: 20000
 - takeScreenshot: demo-seatEmptyCredits-${LAYOUT}
 - openLink: ${METRO_URL}/--/demo/assistant-seating?state=seatTyped
 - waitForAnimationToEnd:
@@ -24,6 +27,9 @@ appId: host.exp.Exponent
 - extendedWaitUntil:
     visible:
       id: 'seat.chips'
+    timeout: 20000
+- extendedWaitUntil:
+    visible: '(?s).*Seat everyone, families together, Adaeze near a door.*'
     timeout: 20000
 - takeScreenshot: demo-seatTyped-${LAYOUT}
 - openLink: ${METRO_URL}/--/demo/assistant-seating?state=seatProposed
@@ -57,6 +63,9 @@ appId: host.exp.Exponent
     visible:
       id: 'seat.card'
     timeout: 20000
+- extendedWaitUntil:
+    visible: '{{t:any:seatAssist.changed_one}}'
+    timeout: 20000
 - takeScreenshot: demo-seatStale-${LAYOUT}
 - openLink: ${METRO_URL}/--/demo/assistant-seating?state=seatAllOneRefused
 - waitForAnimationToEnd:
@@ -69,6 +78,10 @@ appId: host.exp.Exponent
     visible:
       id: 'seat.said'
     timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: 'seat.undo'
+    timeout: 20000
 - takeScreenshot: demo-seatAllOneRefused-${LAYOUT}
 - openLink: ${METRO_URL}/--/demo/assistant-seating?state=seatRowDiscarded
 - waitForAnimationToEnd:
@@ -76,6 +89,10 @@ appId: host.exp.Exponent
 - extendedWaitUntil:
     visible:
       id: 'seat.card'
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: 'seat.acceptAll'
     timeout: 20000
 - takeScreenshot: demo-seatRowDiscarded-${LAYOUT}
 - openLink: ${METRO_URL}/--/demo/assistant-seating?state=seatCardDiscarded
@@ -85,6 +102,9 @@ appId: host.exp.Exponent
     visible:
       id: 'seat.card'
     timeout: 20000
+- extendedWaitUntil:
+    visible: '(?s).*This proposal is discarded.*'
+    timeout: 20000
 - takeScreenshot: demo-seatCardDiscarded-${LAYOUT}
 - openLink: ${METRO_URL}/--/demo/assistant-seating?state=seatCardDiscardedRest
 - waitForAnimationToEnd:
@@ -93,6 +113,9 @@ appId: host.exp.Exponent
     visible:
       id: 'seat.card'
     timeout: 20000
+- extendedWaitUntil:
+    visible: '(?s).*The rest of this proposal is discarded.*'
+    timeout: 20000
 - takeScreenshot: demo-seatCardDiscardedRest-${LAYOUT}
 - openLink: ${METRO_URL}/--/demo/assistant-seating?state=seatLeftLive
 - waitForAnimationToEnd:
@@ -100,6 +123,10 @@ appId: host.exp.Exponent
 - extendedWaitUntil:
     visible:
       id: 'seat.card'
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: 'seat.acceptAll'
     timeout: 20000
 - takeScreenshot: demo-seatLeftLive-${LAYOUT}
 - openLink: ${METRO_URL}/--/demo/assistant-seating?state=seatAutoEnded
@@ -110,7 +137,7 @@ appId: host.exp.Exponent
       id: 'seat.card'
     timeout: 20000
 - extendedWaitUntil:
-    visible: '{{t:seatAssist.autoEnded}}'
+    visible: '{{t:any:seatAssist.autoEnded}}'
     timeout: 20000
 - takeScreenshot: demo-seatAutoEnded-${LAYOUT}
 - openLink: ${METRO_URL}/--/demo/assistant-seating?state=seatNobody
@@ -153,7 +180,7 @@ appId: host.exp.Exponent
 - waitForAnimationToEnd:
     timeout: 4000
 - extendedWaitUntil:
-    visible: '{{t:assistant.explainsOnly}}'
+    visible: '{{t:any:assistant.explainsOnly}}'
     timeout: 20000
 - takeScreenshot: demo-seatExplainsOnly-${LAYOUT}
 - openLink: ${METRO_URL}/--/demo/assistant-seating?state=seatOver500
@@ -164,7 +191,7 @@ appId: host.exp.Exponent
       id: 'seat.card'
     timeout: 20000
 - extendedWaitUntil:
-    visible: '{{t:seatAssist.askRest}}'
+    visible: '{{t:any:seatAssist.askRest}}'
     timeout: 20000
 - takeScreenshot: demo-seatOver500-${LAYOUT}
 - openLink: ${METRO_URL}/--/demo/assistant-seating?state=seatOffline
@@ -173,6 +200,9 @@ appId: host.exp.Exponent
 - extendedWaitUntil:
     visible:
       id: 'seat.card'
+    timeout: 20000
+- extendedWaitUntil:
+    visible: '{{t:any:seating.changesNeedConnection}}'
     timeout: 20000
 - takeScreenshot: demo-seatOffline-${LAYOUT}
 - openLink: ${METRO_URL}/--/demo/assistant-seating?state=seatClosed
