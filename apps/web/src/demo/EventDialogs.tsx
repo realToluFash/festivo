@@ -430,7 +430,7 @@ function Refusal({
   return (
     <Dialog title={title} verb={null} dismiss={DW.backToForm} onDismiss={onBack} onConfirm={onBack}>
       <NotBuilt words={W.notBuilt('sc-3930')} />
-      <p className="desk-line lr-hard-limit">
+      <p className={raised != null ? 'desk-line is-ink lr-hard-limit' : 'desk-line lr-hard-limit'}>
         {plan == null
           ? DW.overCeiling(problem.count, CEILING)
           : raised != null

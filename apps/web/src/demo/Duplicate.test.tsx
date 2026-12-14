@@ -240,6 +240,25 @@ describe('Duplicate copies the guest list on request (sc-3656)', () => {
     ).toBeDefined();
     expect(within(refused).getByRole('button', { name: 'Change plan' })).toBeDefined();
     expect(within(refused).queryByText(/Free plan$/u)).toBeNull();
+    expect(
+      within(refused)
+        .getAllByText(/^(Not created|The raised limit)/u)
+        .map((line) => line.className.includes('is-ink')),
+    ).toEqual([true, true]);
+
+    fireEvent.click(within(refused).getByRole('button', { name: 'Back to the form' }));
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Create draft' }));
+
+    expect(
+      await screen.findByRole(
+        'dialog',
+        { name: 'Soirely support raised your limit to 150 people per event' },
+        WAIT,
+      ),
+    ).toBeDefined();
+    expect(
+      screen.queryByRole('dialog', { name: 'Your plan allows 100 people per event' }),
+    ).toBeNull();
   });
 
   it('reaches Not sent and the one-owner line on the copy’s Ask an owner', SLOW, async () => {
