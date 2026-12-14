@@ -22,6 +22,7 @@ use Psl\Dict;
 use Psl\Iter;
 use Psl\Type;
 use Psl\Vec;
+use Psr\Clock\ClockInterface;
 use Symfony\Component\Uid\Uuid;
 
 /** Before you come as Messages lists it (sc-4329): one send, "Automatic · Before you come", whose audience is the day's and every guest reached by it since, a late Coming or a text sent once its SMS and WhatsApp were turned on. */
@@ -36,6 +37,7 @@ final readonly class BeforeYouComeSends
         private Connection $connection,
         private GuestMessageSerialiser $guestMessageSerialiser,
         private GuestRepository $guestRepository,
+        private ClockInterface $clock,
     ) {
     }
 
@@ -67,7 +69,9 @@ final readonly class BeforeYouComeSends
             static fn (Guest $guest): string => $guest->getId()->toRfc4122(),
         );
         $deliveries = Vec\filter($deliveries, static fn (array $delivery): bool => isset($guests[$delivery['guestId']]));
-        $recoveryGuests = Vec\filter($ids, static fn (string $id): bool => GuestReply::Coming === ($guests[$id] ?? null)?->getReply());
+        $recoveryGuests = $event->sendsBeforeYouCome() && $this->clock->now() < $event->getStartsAt()
+            ? Vec\filter($ids, static fn (string $id): bool => GuestReply::Coming === ($guests[$id] ?? null)?->getReply())
+            : [];
 
         $sentAt = $this->connection->fetchOne(
             'SELECT MIN(due_at) FROM notification_deliveries WHERE type = :type AND event_id = :event',

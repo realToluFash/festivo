@@ -184,11 +184,14 @@ final readonly class GuestMessageSender
         return $this->connection->transactional(function () use ($message, $by, $guestIds, $channels, $rates, $event, $kind, $approvals, $before): GuestMessageSent {
             $id = $message->getId();
             $this->connection->executeStatement($before ? 'SELECT id FROM events WHERE id = :id FOR UPDATE' : 'SELECT id FROM guest_messages WHERE id = :id FOR UPDATE', ['id' => $id->toRfc4122()]);
+            if ($before) {
+                $this->entityManager->refresh($event);
+            }
             $to = $guestIds();
             $this->assertCanRecover($event, $before);
             $plan = $this->plan($event, GuestMessage::CHOSEN, $to, [], $channels, kind: $kind, again: true, rates: $rates, approvals: $approvals, before: $before);
             $type = $before ? BeforeYouComeNoticeInterface::TYPE : GuestMessageNotice::NAME;
-            $source = $before ? $id->toRfc4122() . ':recovery' : $id->toRfc4122();
+            $source = $before ? $id->toRfc4122() . ':' . BeforeYouComeNoticeInterface::RECOVERY : $id->toRfc4122();
             $payload = $before ? ['kind' => BeforeYouComeNoticeInterface::RECOVERY, 'eventId' => $id->toRfc4122()] : ['message' => $id->toRfc4122()];
             $round = 1 + Type\int()->coerce($this->connection->fetchOne('SELECT COALESCE(MAX(round), 0) FROM notification_deliveries WHERE type = :type AND source_id = :id', ['type' => $type, 'id' => $source]));
             $audience = GuestAudienceResolver::audience($event->getId(), GuestMessage::CHOSEN, $to, []);

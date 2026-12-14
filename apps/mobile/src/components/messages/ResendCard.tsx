@@ -1,5 +1,5 @@
 import { ApiError, type GuestMessageChannel } from '@soirely/api-client';
-import { type RefObject, useEffect, useRef, useState } from 'react';
+import { type RefObject, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, View, type ViewInstance } from 'react-native';
 
@@ -28,6 +28,7 @@ export function ResendCard({
   onSent,
   onChange,
   onBack,
+  onConflict,
 }: {
   event: { id: string; organisationId: string };
   /** Holds billing.manage: credits are not added in the app, rather than Ask an owner. */
@@ -41,6 +42,7 @@ export function ResendCard({
   onChange: () => void;
   /** Back to Who it reached, when nobody can be told. */
   onBack: () => void;
+  onConflict?: () => void;
 }) {
   const { t } = useTranslation();
   const initiallyShown = messageId === 'before-you-come' ? 3 : STILL_SHOWN;
@@ -57,6 +59,11 @@ export function ResendCard({
   const ticks = useRef<Partial<Record<GuestMessageChannel, ViewInstance | null>>>({});
   const pressed = useRef<GuestMessageChannel | null>(null);
   const failLine = useRef<ViewInstance>(null);
+  const checkConflict = useEffectEvent((error: unknown) => {
+    if (onConflict == null || !(error instanceof ApiError) || error.status !== 409) return false;
+    onConflict();
+    return true;
+  });
   const tickRef = (channel: GuestMessageChannel) => (node: ViewInstance | null) => {
     ticks.current[channel] = node;
   };
@@ -75,6 +82,7 @@ export function ResendCard({
       (found) => current && setCounted({ channels, found }),
       (error: unknown) =>
         current &&
+        !checkConflict(error) &&
         setCounted({
           channels,
           found: error instanceof ApiError && error.status === 409 ? 'none' : 'failed',
@@ -180,10 +188,17 @@ export function ResendCard({
     setGoing(WAITING);
     api.resend(event.id, messageId, [...channels], null, check.rates).then(
       () => onSent(check.people),
-      (error: unknown) =>
-        setGoing({
-          notSent: refusedByStop(error) ? stopWords.words : t('eventMessages.failRefused'),
-        }),
+      (error: unknown) => {
+        if (refusedByStop(error)) {
+          setGoing({ notSent: stopWords.words });
+          return;
+        }
+        if (onConflict != null && error instanceof ApiError && error.status === 409) {
+          onConflict();
+          return;
+        }
+        setGoing({ notSent: t('eventMessages.failRefused') });
+      },
     );
   };
 

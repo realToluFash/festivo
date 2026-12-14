@@ -101,10 +101,6 @@ final readonly class NotReached
     /** @return list<string> The guests Try SMS instead is offered to: as assertTextable has them, with a mobile number that has not stopped texts (sc-3946). */
     public function textable(GuestMessage|Event $message): array
     {
-        if ($message instanceof Event && $this->clock->now() >= $message->getStartsAt()) {
-            return [];
-        }
-
         $candidates = Vec\keys(Dict\filter($this->groups($message, recovery: true), self::offersText(...)));
 
         if ([] === $candidates) {

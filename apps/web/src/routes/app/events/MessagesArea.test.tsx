@@ -4992,6 +4992,19 @@ describe('Messages by SMS (sc-3946)', () => {
   });
 });
 
+const STOP_LEAD =
+  'Not sent. Soirely stopped messages from Ìrè Events, so nothing was queued and no credits were used.';
+const stoppedProblem = () =>
+  new Response(
+    JSON.stringify({
+      type: 'https://soirely.com/errors/messages_stopped',
+      title: 'Not sent.',
+      status: 409,
+      stoppedAt: '2030-11-05T08:20:00+00:00',
+    }),
+    { status: 409, headers: { 'Content-Type': 'application/problem+json' } },
+  );
+
 describe('An automatic send in Messages (sc-3974)', () => {
   const DAY = {
     id: '2030-10-29',
@@ -5338,9 +5351,11 @@ describe('An automatic send in Messages (sc-3974)', () => {
     ).toEqual(['Dayo Ade', 'Efe Ola']);
   });
 
-  it.each([false, true])(
-    'Before you come opens on Everyone and keeps only the permitted actions after start=%s',
-    async (started) => {
+  it.each(['stopped', 'sent', 'event started', 'switched off', 'switched off during check'])(
+    'Before you come handles recovery when %s',
+    async (state) => {
+      const started = state === 'event started';
+      let switchedOff = state === 'switched off';
       const before = { ...DAY, id: 'before-you-come', name: 'beforeYouCome', channels: ['email'] };
       const missing = ['Ada', 'Ben', 'Chi'].map((name) =>
         delivery(name, name, 'not_sent', 'no_address'),
@@ -5377,10 +5392,19 @@ describe('An automatic send in Messages (sc-3974)', () => {
                 noEmailGuests: missing.map((one) => one.guestId),
                 noEmail: 3,
                 reached: 9,
-                textable: ['Ada', 'Ben', 'Chi'],
+                recoveryGuests: switchedOff ? [] : ['Ada', 'Ben', 'Chi'],
+                textable: switchedOff ? [] : ['Ada', 'Ben', 'Chi'],
                 updated: updated ? { Ada: ['emailAdded'] } : {},
               },
             }),
+          [`POST ${path}/resend`]: () => {
+            if (state === 'stopped') return stoppedProblem();
+            if (state === 'switched off during check') {
+              switchedOff = true;
+              return json({ title: 'Conflict', status: 409, type: 'conflict' }, 409);
+            }
+            return json({ id: before.id, queued: { sms: 3 }, notSent: {} }, 202);
+          },
           [`POST ${path}/resend/check`]: (body) => {
             const sms = (body as { channels: string[] }).channels.includes('sms');
             return json({
@@ -5436,10 +5460,14 @@ describe('An automatic send in Messages (sc-3974)', () => {
       expect(ada.getByRole('button', { name: 'Add an email address' })).toBeTruthy();
       expect(ada.getByRole('button', { name: 'Mark as told in person' })).toBeTruthy();
       expect(ada.queryByRole('button', { name: 'Add a phone number' })).toBeNull();
-      expect(Boolean(ada.queryByRole('button', { name: 'Try SMS instead' }))).toBe(!started);
+      expect(Boolean(ada.queryByRole('button', { name: 'Try SMS instead' }))).toBe(
+        !started && !switchedOff,
+      );
       const chi = within(screen.getByText('Chi').closest('.mg-person') as HTMLElement);
-      expect(Boolean(chi.queryByRole('button', { name: 'Try SMS instead' }))).toBe(!started);
-      if (started) {
+      expect(Boolean(chi.queryByRole('button', { name: 'Try SMS instead' }))).toBe(
+        !started && !switchedOff,
+      );
+      if (started || switchedOff) {
         expect(screen.queryByRole('button', { name: /^Resend/ })).toBeNull();
         fireEvent.click(ada.getByRole('button', { name: 'Add an email address' }));
         fireEvent.change(await ada.findByRole('textbox', { name: 'Email address' }), {
@@ -5458,8 +5486,40 @@ describe('An automatic send in Messages (sc-3974)', () => {
       });
       for (const { name } of missing)
         expect(screen.getByText(`${name} · No email address`)).toBeTruthy();
-      fireEvent.click(screen.getByRole('checkbox', { name: 'SMS' }));
-      expect(await screen.findByRole('button', { name: 'Send to 3 people' })).toBeTruthy();
+      const check = screen.getByRole('alertdialog');
+      fireEvent.click(within(check).getByRole('button', { name: 'Back to Who it reached' }));
+      const resend = screen.getByRole('button', { name: 'Resend to the 3 not reached' });
+      await waitFor(() => expect(document.activeElement).toBe(resend));
+
+      fireEvent.click(resend);
+      fireEvent.click(await screen.findByRole('checkbox', { name: 'SMS' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Send to 3 people' }));
+      if (state === 'switched off during check') {
+        await waitFor(() => {
+          expect(screen.queryByRole('button', { name: /^Resend/ })).toBeNull();
+          expect(screen.queryByRole('button', { name: 'Try SMS instead' })).toBeNull();
+        });
+        expect(screen.queryByRole('alertdialog')).toBeNull();
+        expect(screen.getAllByRole('button', { name: 'Mark as told in person' })).toHaveLength(3);
+        return;
+      }
+      if (state === 'sent') {
+        await waitFor(() => {
+          const heading = screen.getByRole('heading', { name: 'Automatic · Before you come' });
+          expect(document.activeElement).toBe(heading);
+        });
+        expect(screen.queryByRole('alertdialog')).toBeNull();
+        return;
+      }
+
+      const refusal = (await screen.findByText(STOP_LEAD)).closest('p') as HTMLElement;
+      await waitFor(() => expect(document.activeElement).toBe(refusal));
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      expect(
+        refusal.compareDocumentPosition(
+          screen.getByRole('button', { name: 'Resend to the 3 not reached' }),
+        ) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
     },
   );
 
@@ -7272,19 +7332,6 @@ describe('Who it reached, per person (sc-3966)', () => {
     expect(olu.textContent).not.toContain('Updated · not sent yet');
     expect(within(olu).queryByRole('button', { name: 'Fix email address' })).toBeNull();
   });
-
-  const STOP_LEAD =
-    'Not sent. Soirely stopped messages from Ìrè Events, so nothing was queued and no credits were used.';
-  const stoppedProblem = () =>
-    new Response(
-      JSON.stringify({
-        type: 'https://soirely.com/errors/messages_stopped',
-        title: 'Not sent.',
-        status: 409,
-        stoppedAt: '2030-11-05T08:20:00+00:00',
-      }),
-      { status: 409, headers: { 'Content-Type': 'application/problem+json' } },
-    );
 
   it('refuses Resend at once while messages are stopped, with the notice above it and no check (sc-156159)', async () => {
     signedInTo = membership({

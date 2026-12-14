@@ -1,8 +1,9 @@
-import type {
-  GuestMessageChannel,
-  AutomaticSendDetails,
-  GuestMessageDetails,
-  OrganisationEvent,
+import {
+  ApiError,
+  type GuestMessageChannel,
+  type AutomaticSendDetails,
+  type GuestMessageDetails,
+  type OrganisationEvent,
 } from '@soirely/api-client';
 import {
   type AddressFix,
@@ -163,6 +164,15 @@ export function WhoReachedPane({
       return words == null ? rest : { ...rest, [guestId]: words };
     });
   const refused = (guestId: string) => alert(guestId, refusal.words);
+  const recoveryRefused = (error: unknown, guestId: string, words: string) => {
+    if (refusedByStop(error)) refused(guestId);
+    else if (before && error instanceof ApiError && error.status === 409) {
+      setOffered(null);
+      setTrying(null);
+      onChanged();
+      focus(`person.${guestId}`);
+    } else alert(guestId, words);
+  };
   /** The host's own action went: the status line says so, the rows are read again, and focus goes to the list's heading. */
   const done = (words: string) => {
     setStatus(words);
@@ -195,9 +205,7 @@ export function WhoReachedPane({
           focus(`${person.guestId}.trySmsOpen`);
         },
         (error: unknown) =>
-          refusedByStop(error)
-            ? refused(person.guestId)
-            : alert(person.guestId, t('eventMessages.who.costFailed')),
+          recoveryRefused(error, person.guestId, t('eventMessages.who.costFailed')),
       )
       .finally(() => setChecking(null));
   };
@@ -282,9 +290,11 @@ export function WhoReachedPane({
           done(t('eventMessages.who.sentToSaid', { name: person.name }));
         },
         (error: unknown) =>
-          refusedByStop(error)
-            ? refused(person.guestId)
-            : alert(person.guestId, t('eventMessages.who.textNotSent', { name: person.name })),
+          recoveryRefused(
+            error,
+            person.guestId,
+            t('eventMessages.who.textNotSent', { name: person.name }),
+          ),
       )
       .finally(() => setBusy(null));
   };
@@ -302,9 +312,11 @@ export function WhoReachedPane({
           done(t('eventMessages.who.sentToSaid', { name: person.name }));
         },
         (error: unknown) =>
-          refusedByStop(error)
-            ? refused(person.guestId)
-            : alert(person.guestId, t('eventMessages.who.textNotSent', { name: person.name })),
+          recoveryRefused(
+            error,
+            person.guestId,
+            t('eventMessages.who.textNotSent', { name: person.name }),
+          ),
       )
       .finally(() => setBusy(null));
   };

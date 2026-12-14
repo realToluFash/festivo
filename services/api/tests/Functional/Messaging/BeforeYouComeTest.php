@@ -281,6 +281,80 @@ final class BeforeYouComeTest extends ApiTestCase
     }
 
     #[Test]
+    public function switchingOffAfterTheSendRefusesRecoveryAndSwitchingOnOffersItAgain(): void
+    {
+        $this->publish();
+        $dayo = $this->add('Dayo Ade', null, '+447700900004', GuestReply::Coming);
+        $this->sendAt(self::DUE);
+        $path = '/api/events/' . $this->eventId . '/messages/before-you-come';
+        $sms = $path . '/try-sms/' . $dayo;
+        $bulk = $this->as('POST', $path . '/resend/check', ['channels' => ['sms']]);
+        self::assertSame(200, $this->statusCode(), Json\encode($bulk));
+        $check = $this->as('POST', $sms . '/check', []);
+        self::assertSame(200, $this->statusCode(), Json\encode($check));
+
+        $this->as('PUT', $this->switchPath(), ['on' => false]);
+        self::assertSame(200, $this->statusCode());
+        $send = $this->send();
+        self::assertSame([], $send['recoveryGuests']);
+        self::assertSame([], $send['textable']);
+        self::assertSame([$dayo], $send['noEmailGuests']);
+        foreach ([$path . '/resend', $path . '/resend/check'] as $url) {
+            $this->as('POST', $url, ['channels' => ['email'], 'guestId' => $dayo]);
+            self::assertSame(409, $this->statusCode());
+            $this->as('POST', $url, ['channels' => ['sms'], 'rates' => $bulk['rates']]);
+            self::assertSame(409, $this->statusCode());
+        }
+        $this->as('POST', $sms . '/check', []);
+        self::assertSame(409, $this->statusCode());
+        $this->as('POST', $sms, ['rates' => $check['rates']]);
+        self::assertSame(409, $this->statusCode());
+        self::assertSame([['email', 'failed', 'no_address']], $this->deliveriesOf($dayo));
+        self::assertSame(0, self::connection()->fetchOne("SELECT COUNT(*) FROM usage_records WHERE kind = 'sms'"));
+
+        $this->as('PUT', $this->switchPath(), ['on' => true]);
+        self::assertSame(200, $this->statusCode());
+        $send = $this->send();
+        self::assertSame([$dayo], $send['recoveryGuests']);
+        self::assertSame([$dayo], $send['textable']);
+    }
+
+    #[Test]
+    #[DataProvider('waitingRecoveryTexts')]
+    public function aWaitingRecoveryTextCountsWhenSwitchingOffAndIsCancelledWithoutCharge(int $credits, string $waiting): void
+    {
+        $this->publish();
+        $dayo = $this->add('Dayo Ade', null, '+447700900004', GuestReply::Coming);
+        $this->setCredits($credits);
+        $this->sendAt(self::DUE);
+        $this->mockTime(new DateTimeImmutable('2026-12-19T04:00:00Z'));
+        $path = '/api/events/' . $this->eventId . '/messages/before-you-come/try-sms/' . $dayo;
+        $check = $this->as('POST', $path . '/check', []);
+        self::assertSame(1, $check[$waiting]);
+        $this->as('POST', $path, ['rates' => $check['rates']]);
+        self::assertSame(202, $this->statusCode());
+        self::assertSame(1, $this->row()['waiting']);
+
+        $this->as('PUT', $this->switchPath(), ['on' => false]);
+        self::assertSame(200, $this->statusCode());
+        self::assertSame([['email', 'failed', 'no_address']], $this->deliveriesOf($dayo));
+        self::assertSame(0, $this->row()['waiting']);
+        $this->as('PUT', $this->switchPath(), ['on' => true]);
+        self::assertSame(200, $this->statusCode());
+        $this->sendAt('2026-12-19T10:00:00Z');
+        self::assertSame([], $this->texted());
+        self::assertSame([$dayo], $this->send()['textable']);
+        self::assertSame(0, self::connection()->fetchOne("SELECT COUNT(*) FROM usage_records WHERE kind = 'sms'"));
+    }
+
+    /** @return iterable<string, array{int, string}> */
+    public static function waitingRecoveryTexts(): iterable
+    {
+        yield 'quiet hours' => [100, 'textsWaiting'];
+        yield 'held for credits' => [0, 'textsHeld'];
+    }
+
+    #[Test]
     public function aRecoveryTextWaitingForMorningExpiresAtTheStartWithoutCharge(): void
     {
         $this->publish();

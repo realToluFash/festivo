@@ -52,8 +52,16 @@ describe('Who it reached, wired as the demo has it (sc-3966)', () => {
   });
 
   it('says Not sent, never Sent, when sending again sent nothing', () => {
+    expect(pane).toContain('if (refusedByStop(error)) refused(guestId);');
+    expect(pane).toContain('else alert(guestId, words);');
+    expect(pane).toContain("t('eventMessages.who.textNotSent', { name: person.name })");
+  });
+
+  it('closes stale Before you come recovery checks and refreshes the receipt', () => {
+    expect(page).toMatch(/onConflict=\{\(\) => \{\s+closeResend\(\);\s+again\(\);/);
+    expect(resend).toContain('!checkConflict(error)');
     expect(pane).toMatch(
-      /refusedByStop\(error\)\s+\? refused\(person\.guestId\)\s+: alert\(person\.guestId, t\('eventMessages\.who\.textNotSent', \{ name: person\.name \}\)\)/,
+      /else if \(before && error instanceof ApiError && error.status === 409\) \{\s+setOffered\(null\);\s+setTrying\(null\);\s+onChanged\(\);/,
     );
   });
 

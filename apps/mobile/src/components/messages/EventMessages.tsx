@@ -2526,9 +2526,16 @@ export function EventMessages({
               headRef={checkRef}
               onChange={closeResend}
               onBack={closeResend}
-              onSent={() => {
+              onConflict={() => {
                 closeResend();
                 again();
+                setTimeout(() => moveScreenReaderFocus(headRef.current), SETTLED_MS);
+              }}
+              onSent={(people) => {
+                closeResend();
+                tell(t('eventMessages.queued', { count: people }));
+                again();
+                setTimeout(() => moveScreenReaderFocus(headRef.current), SETTLED_MS);
               }}
             />
           )}

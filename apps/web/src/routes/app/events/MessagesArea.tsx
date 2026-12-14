@@ -4808,7 +4808,11 @@ function ReachedList({
         },
         (error: unknown) => {
           if (halt.learn(error)) refusedByStop(`person:${guestId}`);
-          else setAgainRefused(true);
+          else if (before && error instanceof ApiError && error.status === 409) {
+            setOffered(null);
+            refresh();
+            desk.focus(`person:${guestId}`);
+          } else setAgainRefused(true);
         },
       )
       .finally(() => setBusy(null));
@@ -5067,6 +5071,15 @@ function ReachedList({
                               desk.focus('not-reached');
                             }}
                             onStopped={() => refusedByStop(`person:${guestId}`)}
+                            onConflict={
+                              before
+                                ? () => {
+                                    setTrying(null);
+                                    refresh();
+                                    desk.focus(`person:${guestId}`);
+                                  }
+                                : undefined
+                            }
                             onCancel={() => {
                               setTrying(null);
                               desk.focus(`try-sms:${guestId}`);
@@ -5365,6 +5378,7 @@ function AutomaticSentPane({
   const [refresh, setRefresh] = useState(0);
   const [send, setSend] = useState<AutomaticSendDetails | null | 'failed'>(null);
   const [channels, setChannels] = useState<GuestMessageChannel[] | null>(null);
+  const [stopped, setStopped] = useState(false);
   const now = useServerNow(row.name === 'beforeYouCome' ? Date.parse(event.startsAt) : undefined);
   const expired = row.name === 'beforeYouCome' && now.getTime() >= Date.parse(event.startsAt);
   if (channels && expired) setChannels(null);
@@ -5433,8 +5447,11 @@ function AutomaticSentPane({
           </>
         )}
         refresh={refreshSend}
-        stopped={false}
-        onResend={setChannels}
+        stopped={stopped}
+        onResend={(next) => {
+          setStopped(false);
+          setChannels(next);
+        }}
       />
     );
   }
@@ -5465,12 +5482,25 @@ function AutomaticSentPane({
                 ticked={channels}
                 whyOff={desk.whyOff}
                 focus={desk.focus}
-                onBack={() => setChannels(null)}
-                onStopped={() => setChannels(null)}
+                onBack={() => {
+                  setChannels(null);
+                  desk.focus('resend');
+                }}
+                onStopped={() => {
+                  setStopped(true);
+                  setChannels(null);
+                  desk.focus(STOPPED_FOCUS);
+                }}
+                onConflict={() => {
+                  setChannels(null);
+                  refreshSend();
+                  desk.focus('heading');
+                }}
                 onSent={(people) => {
                   setChannels(null);
                   refreshSend();
                   desk.say(t('eventMessages.queued', { count: people }));
+                  desk.focus('heading');
                 }}
               />
             )}
@@ -5553,12 +5583,7 @@ function SentReceipt({
               </h4>
               <ul className="mg-people">
                 {guests.map((lines) => (
-                  <SentTo
-                    key={lines[0]?.guestId}
-                    lines={before ? beforeLines(lines) : lines}
-                    timeZone={timeZone}
-                    before={before}
-                  />
+                  <SentTo key={lines[0]?.guestId} lines={lines} timeZone={timeZone} />
                 ))}
               </ul>
             </section>
@@ -5569,15 +5594,7 @@ function SentReceipt({
 }
 
 /** One guest: a line for each way the send went to them, in the order it went (sc-112821). */
-function SentTo({
-  lines,
-  timeZone,
-  before,
-}: {
-  lines: readonly GuestMessageDelivery[];
-  timeZone: string;
-  before: boolean;
-}) {
+function SentTo({ lines, timeZone }: { lines: readonly GuestMessageDelivery[]; timeZone: string }) {
   const name = lines[0]?.name ?? '';
 
   return (
@@ -5593,7 +5610,7 @@ function SentTo({
               key={delivery.channel}
               delivery={delivery}
               timeZone={timeZone}
-              before={before}
+              before={false}
             />
           ))}
         </ul>

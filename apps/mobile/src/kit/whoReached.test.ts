@@ -492,6 +492,20 @@ describe('the Before you come receipt', () => {
     expect(who.resend).toBe(2);
   });
 
+  it('keeps address fixes and in-person marks while Before you come is switched off', () => {
+    const who = view({
+      ...send,
+      recoveryGuests: [],
+      textable: [],
+      updated: { Ada: ['emailAdded'] },
+    });
+    expect(who.resend).toBe(0);
+    expect(who.sections[0]?.people[0]?.updated).toEqual(['emailAdded']);
+    expect(who.sections[0]?.people[0]?.actions).toEqual(['markTold']);
+    expect(who.sections[0]?.people[1]?.actions).toEqual(['addEmail', 'markTold']);
+    expect(view(send).resend).toBe(3);
+  });
+
   it('offers Fix email address when a bouncing address was skipped', () => {
     const who = view({
       ...send,
