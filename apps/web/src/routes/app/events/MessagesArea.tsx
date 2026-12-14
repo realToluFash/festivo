@@ -5356,6 +5356,13 @@ function SentReceipt({
 }) {
   const { t } = useTranslation();
   const groups = receiptGroups(send.deliveries, { noEmail: send.noEmailGuests });
+  const [picked, setPicked] = useState<Show>('everyone');
+  const [menu, setMenu] = useState(false);
+  const who = whoItReached(send.deliveries, { noEmail: send.noEmailGuests });
+  const show = showAfter(who, picked);
+  if (show !== picked) setPicked(show);
+  const items = showItems(who);
+  const visible = before ? shownGroups(who, show).map((section) => section.group) : null;
   const inset = before ? beforeInsetOf(send.deliveries) : null;
   const of = groups.reduce((sum, one) => sum + one.guests.length, 0);
   const count = numberFormat(currentLocale());
@@ -5389,29 +5396,51 @@ function SentReceipt({
         ))}
       </ul>
       {inset != null && <BeforeInset inset={inset} adds={adds} />}
-      {groups.map(({ group, guests }) => {
-        const word = groupWord(group);
-        const people = count.format(guests.length);
+      {before && (
+        <div className="mg-reached-head">
+          <h3 className="mg-reached-of">
+            {showWord(show, t)} ·{' '}
+            {count.format(items.find((item) => item.key === show)?.count ?? 0)}
+          </h3>
+          <Menu
+            items={items.map((item) => ({ ...item, word: showWord(item.key, t) }))}
+            picked={show}
+            label={t('eventMessages.who.filter')}
+            open={menu}
+            onOpen={() => setMenu(true)}
+            onClose={() => setMenu(false)}
+            onPick={(key) => setPicked(key as Show)}
+          />
+        </div>
+      )}
+      {before && visible?.length === 0 && EMPTY_SHOW[show] && (
+        <p>{t(`eventMessages.who.${EMPTY_SHOW[show]}`)}</p>
+      )}
+      {groups
+        .filter(({ group }) => visible == null || visible.includes(group))
+        .map(({ group, guests }) => {
+          const word = groupWord(group);
+          const people = count.format(guests.length);
 
-        return (
-          <section key={group} className="mg-group-of" aria-label={`${word} · ${people}`}>
-            <h4 className="mg-group-head">
-              {word}
-              <span className="mg-section-count"> · {people}</span>
-            </h4>
-            <ul className="mg-people">
-              {guests.map((lines) => (
-                <SentTo
-                  key={lines[0]?.guestId}
-                  lines={before ? beforeLines(lines) : lines}
-                  timeZone={timeZone}
-                  before={before}
-                />
-              ))}
-            </ul>
-          </section>
-        );
-      })}
+          return (
+            <section key={group} className="mg-group-of" aria-label={`${word} · ${people}`}>
+              <h4 className="mg-group-head">
+                {word}
+                <span className="mg-section-count"> · {people}</span>
+              </h4>
+              <ul className="mg-people">
+                {guests.map((lines) => (
+                  <SentTo
+                    key={lines[0]?.guestId}
+                    lines={before ? beforeLines(lines) : lines}
+                    timeZone={timeZone}
+                    before={before}
+                  />
+                ))}
+              </ul>
+            </section>
+          );
+        })}
     </>
   );
 }

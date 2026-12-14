@@ -202,9 +202,11 @@ export function whoItReached<
     now,
     told = {},
     untold = [],
+    noEmail = [],
   }: {
     now?: number | undefined;
     told?: Readonly<Record<string, unknown>>;
+    noEmail?: readonly string[] | undefined;
     untold?: readonly { guestId: string; name: string | null }[] | undefined;
   } = {},
 ): WhoItReached<T> {
@@ -229,7 +231,8 @@ export function whoItReached<
     if (arrived.has(guestId)) return 'reached';
     const group = lines.length === 0 ? 'pageOnly' : guestGroupOf(lines, { now });
     if (group === 'reached') return 'reached';
-    return guestId in told ? 'told' : group;
+    if (guestId in told) return 'told';
+    return group === 'cant' && noEmail.includes(guestId) ? 'noEmail' : group;
   };
   const groups = WHO_ORDER.map((group) => ({
     group,

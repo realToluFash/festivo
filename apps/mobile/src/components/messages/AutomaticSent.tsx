@@ -8,6 +8,11 @@ import {
   DELIVERY_STATE_KEY,
   RECEIPT_GROUP_KEY,
   type ReceiptGroup,
+  type Show,
+  showAfter,
+  showItems,
+  shownGroups,
+  whoItReached,
   beforeInsetOf,
   beforeLineOf,
   beforeLines,
@@ -21,9 +26,9 @@ import {
   smsFailed,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
-import type { ReactNode } from 'react';
+import { type ReactNode, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { currentLocale } from '../../i18n/index.ts';
 import { MARKS, providerWords, smsFailureWords, waitingWords } from '../../kit/guestMessages.ts';
@@ -32,6 +37,9 @@ import { DeliveryMark, type MarkKey } from '../MessageMarks.tsx';
 import { ShapeMark } from '../StatusMark.tsx';
 import { Avatar } from '../SettingsParts.tsx';
 import { Text } from '../Text.tsx';
+import { FilterPicker } from './WhoReached.tsx';
+import { showWord } from '../../kit/whoReached.ts';
+import { TextAction, type Anchor, anchorUnder } from '../Summary.tsx';
 import { ReachBar } from './Thread.tsx';
 
 const RECEIPT_MARK: Record<ReceiptGroup, MarkKey> = {
@@ -93,10 +101,12 @@ export function AutomaticSent({
   send,
   timeZone,
   failed,
+  phone,
 }: {
   name: AutomaticSendRow['name'];
   send: AutomaticSendDetails | null;
   timeZone: string;
+  phone: boolean;
   failed: ReactNode | null;
 }) {
   const { t } = useTranslation();
@@ -117,7 +127,12 @@ export function AutomaticSent({
         (send == null ? (
           <Shapes />
         ) : (
-          <Receipt send={send} timeZone={timeZone} before={name === 'beforeYouCome'} />
+          <Receipt
+            phone={phone}
+            send={send}
+            timeZone={timeZone}
+            before={name === 'beforeYouCome'}
+          />
         ))}
     </View>
   );
@@ -146,14 +161,25 @@ function Shapes() {
 function Receipt({
   send,
   timeZone,
+  phone,
   before,
 }: {
   send: AutomaticSendDetails;
   timeZone: string;
+  phone: boolean;
   before: boolean;
 }) {
   const { t } = useTranslation();
   const groups = receiptGroups(send.deliveries, { noEmail: send.noEmailGuests });
+  const [picked, setPicked] = useState<Show>('everyone');
+  const [filtering, setFiltering] = useState(false);
+  const [at, setAt] = useState<Anchor | null>(null);
+  const opener = useRef<ViewInstance>(null);
+  const who = whoItReached(send.deliveries, { noEmail: send.noEmailGuests });
+  const show = showAfter(who, picked);
+  if (show !== picked) setPicked(show);
+  const items = showItems(who);
+  const visible = before ? shownGroups(who, show).map((section) => section.group) : null;
   const of = groups.reduce((sum, one) => sum + one.guests.length, 0);
   const sum = [
     t('eventMessages.reached', { count: send.reached, total: of }),
@@ -197,25 +223,63 @@ function Receipt({
           </View>
         ))}
       </View>
-      {groups.map(({ group, guests }) => (
-        <View key={group} style={styles.group}>
-          <Text size={14} weight="bold" accessibilityRole="header">
-            {`${groupWord(group)} · ${count.format(guests.length)}`}
-          </Text>
-          <View>
-            {guests.map((lines, index) => (
-              <View key={lines[0]?.guestId}>
-                {index > 0 && <View style={styles.hairline} />}
-                <SentTo
-                  lines={before ? beforeLines(lines) : lines}
-                  timeZone={timeZone}
-                  before={before}
-                />
-              </View>
-            ))}
+      {before && (
+        <>
+          <View style={styles.filterHead}>
+            <Text size={18} weight="bold" accessibilityRole="header" style={styles.grow}>
+              {showWord(t, show)} ·{' '}
+              {count.format(items.find((item) => item.key === show)?.count ?? 0)}
+            </Text>
+            <TextAction
+              ref={opener}
+              label={t('eventMessages.who.filter')}
+              after="down"
+              onPress={() => {
+                if (phone) setFiltering(true);
+                else
+                  anchorUnder(opener, (anchor) => {
+                    setAt(anchor);
+                    setFiltering(true);
+                  });
+              }}
+            />
           </View>
-        </View>
-      ))}
+          <FilterPicker
+            open={filtering}
+            items={items}
+            on={show}
+            phone={phone}
+            at={at}
+            opener={opener}
+            onChoose={(choice) => {
+              setPicked(choice);
+              setFiltering(false);
+            }}
+            onClose={() => setFiltering(false)}
+          />
+        </>
+      )}
+      {groups
+        .filter(({ group }) => visible == null || visible.includes(group))
+        .map(({ group, guests }) => (
+          <View key={group} style={styles.group}>
+            <Text size={14} weight="bold" accessibilityRole="header">
+              {`${groupWord(group)} · ${count.format(guests.length)}`}
+            </Text>
+            <View>
+              {guests.map((lines, index) => (
+                <View key={lines[0]?.guestId}>
+                  {index > 0 && <View style={styles.hairline} />}
+                  <SentTo
+                    lines={before ? beforeLines(lines) : lines}
+                    timeZone={timeZone}
+                    before={before}
+                  />
+                </View>
+              ))}
+            </View>
+          </View>
+        ))}
     </>
   );
 }
@@ -435,6 +499,7 @@ const styles = StyleSheet.create({
   figures: { fontVariant: ['tabular-nums'] },
   legend: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 14, rowGap: tokens.spaceXs },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXs },
+  filterHead: { flexDirection: 'row', alignItems: 'center' },
   group: { gap: tokens.spaceSm, marginTop: tokens.spaceSm },
   person: {
     flexDirection: 'row',

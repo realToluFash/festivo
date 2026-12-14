@@ -2468,6 +2468,7 @@ export function EventMessages({
         <AutomaticSent
           send={sentSend?.id === open.row.id ? sentSend : null}
           timeZone={event.timeZone}
+          phone={phone}
           name={open.row.name}
           failed={
             sentFailed === open.row.id ? (

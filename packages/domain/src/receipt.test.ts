@@ -116,6 +116,35 @@ describe('Before you come’s No email address (sc-159881)', () => {
     { guestId: 'lola', channel: 'sms', state: 'not_sent', reason: 'too_late', held: 'credits' },
   ] as const;
 
+  it('filters an email-only send and falls back when all three missing addresses are texted', () => {
+    const noEmail = ['a', 'b', 'c'];
+    const sent = [
+      ...Array.from(
+        { length: 9 },
+        (_, i) =>
+          ({ guestId: String(i), channel: 'email', state: 'delivered', reason: null }) as const,
+      ),
+      ...noEmail.map(email),
+    ];
+    const who = whoItReached(sent, { noEmail });
+    expect(showItems(who)).toEqual([
+      { key: 'everyone', count: 12 },
+      { key: 'notReached', count: 3 },
+      { key: 'noEmail', count: 3 },
+      { key: 'reached', count: 9 },
+      { key: 'told', count: 0 },
+    ]);
+    expect(shownGroups(who, 'noEmail')[0]?.guests.map((row) => row.guestId)).toEqual(noEmail);
+    const texted = whoItReached([
+      ...sent,
+      ...noEmail.map(
+        (guestId) => ({ guestId, channel: 'sms', state: 'queued', reason: null }) as const,
+      ),
+    ]);
+    expect(showAfter(texted, 'noEmail')).toBe('notReached');
+    expect(showItems(texted).some((item) => item.key === 'noEmail')).toBe(false);
+  });
+
   it('groups the two with a mobile number apart from the one with neither, the groups adding up to the audience', () => {
     const groups = groupsOf(deliveries, ['dayo', 'efe']);
 
