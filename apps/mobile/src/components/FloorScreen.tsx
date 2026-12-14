@@ -932,7 +932,7 @@ export function WordLine({ shape, said, size }: { shape: Shape; said: string; si
   );
 }
 
-export function FlagWords({ guest }: { guest: ServiceGuestRead }) {
+export function FlagWords({ guest }: { guest: Pick<ServiceGuestRead, 'flags'> }) {
   const { t } = useTranslation();
   const words = flagWords(t, guest.flags, 'meal');
 

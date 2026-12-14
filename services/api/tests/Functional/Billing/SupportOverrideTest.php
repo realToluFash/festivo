@@ -15,6 +15,7 @@ use App\Domain\Messaging\Model\Recipient;
 use App\Domain\Organisation\AuditLog\AuditEntryView;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\Organisation\Plan\PlanChanger;
+use App\Domain\User\Mail\UserMailer;
 use App\Domain\User\UserRegistrar;
 use App\Entity\AuditEntry;
 use App\Entity\Organisation;
@@ -36,6 +37,7 @@ use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\Dict;
 use Psl\Json;
+use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
@@ -125,6 +127,84 @@ final class SupportOverrideTest extends ApiTestCase
         self::assertSame([], $form['active']);
         $ended = Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($form['ended']);
         self::assertSame(['by' => null, 'at' => '2026-12-13T00:00:00+00:00', 'reason' => null], $ended[0]['ended']);
+    }
+
+    #[Test]
+    public function anOverrideEndingOnItsDateIsRecordedOnceBySystemAtTheEndOfTheDay(): void
+    {
+        $plan = $this->planValue(CatalogueLimit::LiveEvents);
+        $this->as($this->staff, 'POST', $this->path(), $this->form(['endsOn' => '2026-12-12']));
+        $overrides = self::service(SupportOverrides::class);
+
+        self::mockTime(new DateTimeImmutable('2026-12-12T23:59:59Z'));
+        self::assertSame(0, $overrides->recordLapsed(), 'it runs to the end of its last day');
+
+        self::mockTime(new DateTimeImmutable('2026-12-13T00:01:00Z'));
+        self::assertSame(1, $overrides->recordLapsed());
+        self::assertSame(0, $overrides->recordLapsed(), 'a second run records nothing more');
+        self::assertSame(1, $this->audited(SupportOverrides::LAPSED));
+
+        $entry = self::em()->getRepository(AuditEntry::class)->findOneBy(['action' => SupportOverrides::LAPSED]) ?? self::fail('not audited');
+        self::assertSame('2026-12-12T23:59:59+00:00', $entry->getOccurredAt()->format(\DATE_ATOM));
+        $shown = self::service(AuditEntryView::class)->shown($this->owner, 'en', $entry)[0];
+        self::assertSame('An override for Casa Lumen ended', $shown['what']);
+        self::assertSame('system', Type\dict(Type\string(), Type\mixed())->coerce($shown['who'])['kind']);
+        self::assertSame([Str\format('Live events: %d → %d', $plan + 2, $plan)], $shown['changes'], 'no reason and no ends row');
+    }
+
+    #[Test]
+    public function aDeletedOrganisationsOverrideWaitsForItsRestoreAndKeepsNoOtherFromItsEntry(): void
+    {
+        $this->as($this->staff, 'POST', $this->path(), $this->form(['endsOn' => '2026-12-12']));
+        $other = $this->account('owner@casa.ngozi', 'Ngozi Eze');
+        self::onboard($other, withOrganisation: false);
+        $deleted = self::service(OrganisationFounder::class)->found($other, 'Casa Ngozi', 'US', 'UTC');
+        self::em()->flush();
+        self::em()->getConnection()->executeStatement(
+            'UPDATE subscriptions SET catalogue_version_id = (SELECT catalogue_version_id FROM subscriptions WHERE organisation_id = ?) WHERE organisation_id = ?',
+            [$this->organisation->getId()->toRfc4122(), $deleted->getId()->toRfc4122()],
+        );
+        $this->as($this->staff, 'POST', '/api/support/organisations/' . $deleted->getId()->toRfc4122() . '/billing/overrides', $this->form(['endsOn' => '2026-12-12']));
+        self::assertResponseStatusCodeSame(201);
+        $softDelete = static fn (?string $at): int|string => self::em()->getConnection()->executeStatement('UPDATE organisations SET deleted_at = ? WHERE id = ?', [$at, $deleted->getId()->toRfc4122()]);
+        $softDelete('2026-12-11 11:00:00');
+        self::em()->clear();
+
+        self::mockTime(new DateTimeImmutable('2026-12-13T00:01:00Z'));
+        self::assertSame(1, self::service(SupportOverrides::class)->recordLapsed(), 'the live organisation gets its entry');
+
+        $softDelete(null);
+        self::em()->clear();
+        self::assertSame(1, self::service(SupportOverrides::class)->recordLapsed(), 'the restored one gets its entry on the next run');
+        self::assertSame(2, $this->audited(SupportOverrides::LAPSED));
+    }
+
+    #[Test]
+    public function anOverrideLapsingAfterAnUpgradeToUnlimitedReadsUnlimited(): void
+    {
+        $plan = $this->planValue(CatalogueLimit::LiveEvents);
+        $this->as($this->staff, 'POST', $this->path(), $this->form(['endsOn' => '2026-12-12']));
+        self::service(PlanChanger::class)->change($this->organisation, Plan::Enterprise, 'Ada Okafor', 'Signed');
+        self::em()->clear();
+
+        self::mockTime(new DateTimeImmutable('2026-12-13T00:01:00Z'));
+        self::assertSame(1, self::service(SupportOverrides::class)->recordLapsed());
+
+        $entry = self::em()->getRepository(AuditEntry::class)->findOneBy(['action' => SupportOverrides::LAPSED]) ?? self::fail('not audited');
+        self::assertSame([Str\format('Live events: %d → Unlimited', $plan + 2)], self::service(AuditEntryView::class)->shown($this->owner, 'en', $entry)[0]['changes']);
+    }
+
+    #[Test]
+    public function anOverrideEndedEarlyGetsNoSecondEntryOnItsDate(): void
+    {
+        $row = $this->as($this->staff, 'POST', $this->path(), $this->form(['endsOn' => '2026-12-12']));
+        $this->as($this->staff, 'POST', $this->path() . '/' . Type\string()->coerce($row['id']) . '/end', ['reason' => 'Event is over']);
+        self::assertResponseIsSuccessful();
+
+        self::mockTime(new DateTimeImmutable('2026-12-13T00:01:00Z'));
+        self::assertSame(0, self::service(SupportOverrides::class)->recordLapsed());
+        self::assertSame(0, $this->audited(SupportOverrides::LAPSED));
+        self::assertSame(1, $this->audited(SupportOverrides::ENDED));
     }
 
     #[Test]
@@ -244,6 +324,19 @@ final class SupportOverrideTest extends ApiTestCase
         self::assertResponseStatusCodeSame(201);
         self::assertSame(['feature', 'branding', false, true], [$row['kind'], $row['key'], $row['planValue'], $row['value']]);
         self::assertTrue(self::service(Entitlements::class)->of($this->organisation->getId())->unlocks(PlanFeature::Branding));
+
+        $this->as($this->staff, 'POST', $this->path(), $this->form([]));
+        self::assertResponseStatusCodeSame(201);
+        $overrides = self::em()->getRepository(SupportOverride::class);
+        $feature = $overrides->findOneBy(['feature' => PlanFeature::Branding]) ?? self::fail('no feature override');
+        $limit = $overrides->findOneBy(['limit' => CatalogueLimit::LiveEvents]) ?? self::fail('no limit override');
+        $recipient = new Recipient(NotificationAudienceKind::Member, $this->owner->getId(), 'Funmi Adeyemi', 'en', 'owner@casa.lumen');
+        foreach ([SupportOverrideNotice::STARTED, SupportOverrideNotice::ENDING, SupportOverrideNotice::ENDED] as $sent) {
+            foreach ([[$feature, '.after.feature'], [$limit, '.after']] as [$override, $after]) {
+                $body = self::service(SupportOverrideNotice::class)->render(NotificationChannel::Email, $recipient, [SupportOverrideNotice::payload($sent, $override)])->body;
+                self::assertStringContainsString(self::service(UserMailer::class)->line('supportOverride.' . $sent . $after, 'en'), $body, $sent . $after);
+            }
+        }
     }
 
     #[Test]

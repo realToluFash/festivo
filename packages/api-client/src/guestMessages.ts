@@ -136,6 +136,28 @@ export interface GuestMessageDetails extends GuestMessageSummary {
   /** The guests it was written to, when `audience` is `chosen`; kept from the moment it was written, so a Scheduled message has them before it goes. */
   guestIds: string[];
   deliveries: GuestMessageDelivery[];
+  /** The guests it went to with no channel, so no delivery: On their page only on Who it reached (sc-3966), by name. */
+  untold?: { guestId: string; name: string | null }[];
+  /** The guests the hosts marked as told about it, by guest id: who marked them and when (sc-3966). */
+  told: Record<string, { by: string; at: string }>;
+  /** The guests Try SMS instead is offered to (sc-3966); none for a member without messages.manage. */
+  textable: string[];
+  /** Updated · not sent yet (sc-3966): by guest id, each address changed or added since the message's last delivery to them on that channel. */
+  updated: Record<string, ('emailChanged' | 'emailAdded' | 'phoneAdded')[]>;
+}
+
+/** Resend to the {n} not reached's check (sc-3966): the send check, with who it left out and how many it includes whose delivery was not confirmed. */
+export interface ResendCheck extends GuestMessageCheck {
+  /** The people the resend is for, whether or not a ticked channel tells them: the {n} of None of the {n} can be told yet. */
+  of: number;
+  leftOutInProgress: number;
+  leftOutHeld: number;
+  notConfirmed: number;
+}
+
+/** Try SMS instead's check (sc-3966): the send check for one text, with the guest's own text counted. */
+export interface TrySmsCheck extends GuestMessageCheck {
+  sms: { parts: number; unicode: boolean; characters: number } | null;
 }
 
 /** What a host ticks under Let them know by (sc-3946, WhatsApp sc-110578). */
@@ -158,6 +180,8 @@ export interface AutomaticSendDetails extends Omit<AutomaticSendRow, 'deliveries
   deliveries: GuestMessageDelivery[];
   /** Before you come's guests it reached by nothing for want of an email address (sc-4329). */
   noEmail?: number;
+  /** Those guests, who have a mobile number: Who it reached's No email address group (sc-159881). */
+  noEmailGuests?: string[];
 }
 
 /** All messages: the host's own, and each day's automatic send beside them. */
@@ -169,11 +193,11 @@ export interface GuestMessageList {
 export interface GuestMessageCheck {
   people: number;
   toldByEmail: number;
-  /** Guests no ticked channel reaches, each with why per ticked channel; `reason` is the first of them. */
+  /** Guests no ticked channel reaches, each with why per ticked channel; `reason` is the first of them. A resend check with nothing ticked lists everyone it is for, with no reason. */
   cantBeTold: {
     guestId: string;
     name: string;
-    reason: NotSentReason;
+    reason: NotSentReason | null;
     reasons: { channel: GuestMessageChannel; reason: NotSentReason }[];
     /** SMS is not ticked and a text would have reached them (sc-3954). */
     smsOff: boolean;
@@ -279,6 +303,8 @@ export interface GuestMessageInput {
 export interface GuestMessageSent {
   id: string;
   goesAt: string | null;
+  /** On a send's answer: the time its bubble shows, the same the conversation's read gives it (sc-171771). */
+  sentAt?: string;
   queued: { email?: number; sms?: number; whatsapp?: number };
   notSent: { email?: number; sms?: number; whatsapp?: number };
   /** What waits for credits, and the guests it waits for, each counted once (sc-3932). */
@@ -347,7 +373,20 @@ export interface BeforeYouComeRow {
   textsCredits?: number | null;
 }
 
+/** A scheduled automatic send the free credits cannot cover, warned about once (sc-163882). */
+export interface CreditsWarning {
+  id: string;
+  message: 'reminders' | 'beforeYouCome';
+  /** When the send goes, ISO 8601. */
+  sendsAt: string;
+  timeZone: string;
+  /** That one send's credits: not the message's other sends, nor the sends before it. */
+  credits: number;
+}
+
 export interface AutomaticMessages {
   published: boolean;
   rows: (AutomaticMessageRow | BeforeYouComeRow)[];
+  /** In the order the sends go. */
+  creditsWarnings?: CreditsWarning[];
 }

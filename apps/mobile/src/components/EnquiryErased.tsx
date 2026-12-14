@@ -113,14 +113,14 @@ export function DeleteSheet({
   body: string;
   won: ReactNode;
   onKeep: () => void;
-  onDelete: () => void;
+  onDelete: (sendingSaid: () => Promise<void>) => void;
   onCloseRace: () => void;
 }) {
   const { t } = useTranslation();
   const phone = useShellLayout() === 'phone';
   const busy = asking === 'deleting';
   const race = asking === 'race';
-  useSendingWords(busy ? t('eventDelete.deleting') : undefined);
+  const sendingSaid = useSendingWords(busy ? t('eventDelete.deleting') : undefined);
   const refused =
     asking === 'failed'
       ? t('enquiries.delete.notDeleted')
@@ -194,7 +194,7 @@ export function DeleteSheet({
                   kind="dangerQuiet"
                   full={phone}
                   height={tokens.sizeHitPhonePrimary}
-                  onPress={onDelete}
+                  onPress={() => onDelete(sendingSaid)}
                   testID="enquiry.delete.confirm"
                 />
               )

@@ -154,7 +154,7 @@ function Team({ name }: { name: TeamStateName }) {
                         onClick={() => setState(tryFireOffline(state))}
                       >
                         <Glyph paths={FLAME_GLYPH} size={18} />
-                        <span>Fire Mains</span>
+                        <span>Fire mains</span>
                       </button>
                       <button
                         type="button"
@@ -170,7 +170,7 @@ function Team({ name }: { name: TeamStateName }) {
                     <>
                       <Link className="button button-primary sf-control" to="/demo/service-fire">
                         <Glyph paths={FLAME_GLYPH} size={18} />
-                        <span>Fire Mains</span>
+                        <span>Fire mains</span>
                       </Link>
                       <Link className="button sf-control" to="/demo/service-fire">
                         Next course

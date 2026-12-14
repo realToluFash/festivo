@@ -18,7 +18,7 @@ import { sendingName } from '../kit/readOut.ts';
 import { useBoldText } from '../theme/boldText.ts';
 import { tokens } from '../theme/tokens.ts';
 import { Glyph } from './Glyph.tsx';
-import { useSendingWords } from './ReadOut.tsx';
+import { useSendingWords, useTurningWords } from './ReadOut.tsx';
 import { TurningMark } from './SummaryRows.tsx';
 import { Text, type TextHandle } from './Text.tsx';
 import { MeasuredWords } from './Title.tsx';
@@ -26,12 +26,15 @@ import { MeasuredWords } from './Title.tsx';
 export interface FocusVerb {
   label: string;
   on: boolean;
-  onPress: () => void;
+  /** `sendingSaid` is awaited before the answer closes the screen (sc-166076). */
+  onPress: (sendingSaid: () => Promise<void>) => void;
   removes?: boolean;
   /** While its request is out: the turning mark and its words in Ink 2, off until the answer. */
   busy?: boolean;
   /** Its words while busy, read out once as the press is sent (sc-149967). */
   busyLabel?: string | undefined;
+  /** Without busyLabel, said once as the turning mark shows and never shown, "One moment…" when unset (sc-170868). */
+  busyHeard?: string | undefined;
   /** False draws it busy as an idle verb that is off, with no turning mark, as Organisation details' Save. */
   marked?: boolean;
   testID?: string;
@@ -68,7 +71,8 @@ export function FocusNav({
   const { fontScale } = useWindowDimensions();
   const verbLabel = verb?.busy === true ? (verb.busyLabel ?? verb.label) : verb?.label;
   const turning = verb?.busy === true && verb.marked !== false;
-  useSendingWords(verb?.busy === true ? verb.busyLabel : undefined);
+  const sendingSaid = useSendingWords(verb?.busy === true ? verb.busyLabel : undefined);
+  useTurningWords(turning, verb?.busyLabel, verb?.busyHeard);
   const size = HEADER_TEXT * fontScale;
   const bold = useBoldText();
   const keyOf = (kind: string, text: string) => `${kind}|${size}|${bold}|${text}`;
@@ -155,7 +159,7 @@ export function FocusNav({
   const verbSide =
     verb == null ? null : (
       <Pressable
-        onPress={verb.on ? verb.onPress : undefined}
+        onPress={verb.on ? () => verb.onPress(sendingSaid) : undefined}
         disabled={!verb.on}
         style={({ pressed }) => [
           styles.button,

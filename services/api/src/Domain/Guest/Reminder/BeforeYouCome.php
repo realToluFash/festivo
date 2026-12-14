@@ -126,7 +126,12 @@ final readonly class BeforeYouCome implements NotificationTypeInterface, GuestCh
     /** A second before the start, so a text held to the start minute lapses there rather than going on the minute's tick. */
     public function tooLateAt(DateTimeImmutable $dueAt, ?EventTimes $event): ?DateTimeImmutable
     {
-        return $event?->startsAt->sub(new DateInterval('PT1S'));
+        return null === $event ? null : self::lapsesAt($event->startsAt);
+    }
+
+    public static function lapsesAt(DateTimeImmutable $startsAt): DateTimeImmutable
+    {
+        return $startsAt->sub(new DateInterval('PT1S'));
     }
 
     public function carriesCode(): bool
@@ -357,7 +362,7 @@ final readonly class BeforeYouCome implements NotificationTypeInterface, GuestCh
         $unnamed = Iter\count($coming) - Iter\count($named);
 
         return [BeforeYouComeBlock::of([
-            BeforeYouComeRow::heading($this->trans('before_you_come.email.coming_with_you', [], $locale)),
+            BeforeYouComeRow::heading($this->trans($guest->isComingWithoutHolder() ? 'before_you_come.email.who_is_coming' : 'before_you_come.email.coming_with_you', [], $locale)),
             ...Vec\map($named, BeforeYouComeRow::text(...)),
             ...0 === $unnamed ? [] : [BeforeYouComeRow::text($this->trans('before_you_come.email.not_yet_named', ['count' => $unnamed], $locale))],
         ])];

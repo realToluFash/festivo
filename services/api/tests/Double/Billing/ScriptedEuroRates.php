@@ -13,8 +13,10 @@ final class ScriptedEuroRates implements EuroRatesInterface
 {
     public bool $down = false;
 
+    public float $usd = 1.0842;
+
     public function latest(): ?EuroRates
     {
-        return $this->down ? null : new EuroRates(new DateTimeImmutable('2026-12-11'), ['USD' => 1.0842, 'GBP' => 0.8371]);
+        return $this->down ? null : new EuroRates(new DateTimeImmutable('2026-12-11'), ['USD' => $this->usd, 'GBP' => 0.8371]);
     }
 }

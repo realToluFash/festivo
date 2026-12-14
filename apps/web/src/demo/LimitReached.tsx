@@ -6,13 +6,15 @@ import { Dialog, type Tell, TitleRow } from '../components/SettingsParts.tsx';
 import { EventsShell } from './EventParts.tsx';
 import {
   type Ask,
+  type FirstToEnd,
   type Limit,
   LW,
+  type Override,
   type Owners,
   type Refusal,
   type Role,
-  SAMPLE,
   type Way,
+  answerOf,
   endOf,
   limitState,
   limitStateOf,
@@ -22,6 +24,7 @@ import {
 } from './limitReached.ts';
 import { SIDEBAR_EVENTS } from './settings.ts';
 import { TodaySidebar } from './TodaySidebar.tsx';
+import { SAMPLE_RETRY_AFTER, limitEndsAt } from './askLimited.ts';
 import { AskOwner, AskSwitches } from './LimitAsk.tsx';
 import './limitReached.css';
 
@@ -45,9 +48,25 @@ export function LimitReached() {
   );
 }
 
-function LimitPage({ limit, role, ask, tell }: { limit: Limit; role: Role; ask: Ask; tell: Tell }) {
+function LimitPage({
+  limit,
+  role,
+  ask,
+  override,
+  firstToEnd,
+  limited = false,
+  tell,
+}: {
+  limit: Limit;
+  role: Role;
+  ask: Ask;
+  limited?: boolean;
+  override?: Override;
+  firstToEnd?: FirstToEnd;
+  tell: Tell;
+}) {
   const [open, setOpen] = useState(true);
-  const refusal = refusalOf(limit);
+  const refusal = refusalOf(limit, override, firstToEnd);
 
   return (
     <div className="desk-page">
@@ -75,6 +94,7 @@ function LimitPage({ limit, role, ask, tell }: { limit: Limit; role: Role; ask: 
           refusal={refusal}
           role={role}
           start={ask}
+          limited={limited}
           tell={tell}
           onBack={() => {
             setOpen(false);
@@ -91,23 +111,32 @@ export function LimitRefusal({
   refusal,
   role,
   start,
+  limited = false,
   tell,
   onBack,
 }: {
   refusal: Refusal;
   role: Role;
   start: Ask;
+  /** Opens past the hourly limit, its line already naming the minute (sc-171229). */
+  limited?: boolean;
   tell: Tell;
   onBack: () => void;
 }) {
   const planWay = planWayOf(refusal, role);
   const [offline, setOffline] = useState(false);
   const [owners, setOwners] = useState<Owners>(start.now === 'sent' ? start.owners : 'several');
+  const [opened] = useState(Date.now);
+  const [limitUntil, setLimitUntil] = useState(() => (limited ? limitEndsAt(opened) : null));
+  const [first] = useState(() =>
+    limited ? answerOf(false, owners, SAMPLE_RETRY_AFTER, opened) : start,
+  );
 
   return (
     <Dialog title={refusal.title} verb={null} cancel={false} onDismiss={onBack} onConfirm={onBack}>
       <div className="lr lr-hard-limit">
         {refusal.line != null && <p className="desk-line is-ink">{refusal.line}</p>}
+        {refusal.raised != null && <p className="desk-line is-ink">{refusal.raised}</p>}
         {refusal.figure != null && <p className="lr-figure">{refusal.figure}</p>}
         <p className="lr-safe">
           <Glyph name="shield" size={16} weight={2.2} />
@@ -117,7 +146,7 @@ export function LimitRefusal({
           <ul className="lr-ways">
             {refusal.ways.map((way) => (
               <li key={way}>
-                <WayPast way={way} tell={tell} />
+                <WayPast way={way} firstToEnd={refusal.firstToEnd} tell={tell} />
               </li>
             ))}
           </ul>
@@ -136,7 +165,9 @@ export function LimitRefusal({
             </button>
           </div>
         )}
-        {planWay === 'ask' && <AskOwner start={start} offline={offline} owners={owners} />}
+        {planWay === 'ask' && (
+          <AskOwner start={first} offline={offline} owners={owners} limitUntil={limitUntil} />
+        )}
         <div className="lr-back">
           <button type="button" className="button" onClick={onBack}>
             <span className="button-label">{refusal.back}</span>
@@ -146,8 +177,10 @@ export function LimitRefusal({
           <AskSwitches
             offline={offline}
             owners={owners}
+            limited={limitUntil != null}
             onOffline={setOffline}
             onOwners={setOwners}
+            onLimited={(on) => setLimitUntil(on ? limitEndsAt(Date.now()) : null)}
           />
         )}
       </div>
@@ -155,14 +188,23 @@ export function LimitRefusal({
   );
 }
 
-function WayPast({ way, tell }: { way: Way; tell: Tell }) {
+function WayPast({
+  way,
+  firstToEnd,
+  tell,
+}: {
+  way: Way;
+  firstToEnd: FirstToEnd | null;
+  tell: Tell;
+}) {
   switch (way) {
     case 'goLive': {
-      const { date, time } = endOf(SAMPLE.firstToEnd.endsAt, SAMPLE.firstToEnd.timeZone);
+      if (firstToEnd == null) return null;
+      const { date, time } = endOf(firstToEnd.endsAt, firstToEnd.timeZone);
       return (
         <p className="lr-inset">
           <Glyph name="clock" size={16} weight={2.2} />
-          {LW.goLive(SAMPLE.firstToEnd.name, date, time)}
+          {LW.goLive(firstToEnd.name, date, time)}
         </p>
       );
     }

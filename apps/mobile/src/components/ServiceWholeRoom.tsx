@@ -26,7 +26,15 @@ import {
   sortedRows,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
-import { Fragment, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
+import {
+  type ComponentProps,
+  Fragment,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   findNodeHandle,
@@ -55,17 +63,21 @@ import { SETTLED_MS } from '../kit/keyboard.ts';
 import {
   PANEL_BACK,
   PANEL_CLOSE,
+  PANEL_END,
   PLAN_END,
   TAB_BAR,
   focusChain,
   intoPlan,
   lastPlanStop,
   LIST_COLUMNS,
+  PAGE_TOP,
   listOrder,
   type ListColumn,
+  panelStops,
   pastPlanEnd,
   planEndOpen,
   planStops,
+  tabStops,
   roomViews,
   sortStop,
   topStops,
@@ -88,12 +100,13 @@ import {
   closedPanel,
   focusAfterTurn,
   focusOnOpen,
+  keysToClose,
   keysLeft,
   keysOn,
   openedPanel,
 } from '../kit/roomPanel.ts';
 import { wordsIn } from '../layout/textSize.ts';
-import { type RequestClosing, useFloor } from '../kit/useFloor.ts';
+import { type RequestClosing, type RequestTaken, useFloor } from '../kit/useFloor.ts';
 import { tokens } from '../theme/tokens.ts';
 import { PrimaryButton, SecondaryButton } from './Buttons.tsx';
 import { ClosedRequests, RequestsPart } from './FloorRequests.tsx';
@@ -115,6 +128,7 @@ import { useReadOut } from './ReadOut.tsx';
 import { Sheet, SheetScrollView } from './Sheet.tsx';
 import { StatusChip } from './StatusChip.tsx';
 import { moveKeys, moveKeysBack, moveScreenReaderFocus } from './screenReaderFocus.ts';
+import { screenReaderNow } from './screenReaderNow.ts';
 import { Text } from './Text.tsx';
 import { MeasuredWords } from './Title.tsx';
 import { blockName } from '../kit/blockName.ts';
@@ -221,7 +235,7 @@ export function ServiceWholeRoom({
   shape,
   top,
   topRefs,
-  barRef,
+  barRefs,
   contentStyle,
   onTeam,
 }: {
@@ -230,8 +244,8 @@ export function ServiceWholeRoom({
   shape: Exclude<RoomShape, 'phone'>;
   /** Back, the bar's buttons and When to suggest the next course above the plan, in the page's order, which Tab takes before the plan. */
   topRefs?: readonly RefObject<ViewInstance | null>[];
-  /** The service tab bar's first tab, where Tab goes from the plan's last stop. */
-  barRef?: RefObject<ViewInstance | null> | undefined;
+  /** The service tab bar's tabs shown, in order: Tab goes from the plan's last stop to the first, and from the docked panel through each to Back. */
+  barRefs?: readonly RefObject<ViewInstance | null>[] | undefined;
   /** Service's header and what sc-4009 shows under it, above the room. */
   top: ReactNode;
   contentStyle: StyleProp<ViewStyle>;
@@ -281,7 +295,7 @@ export function ServiceWholeRoom({
       shape={shape}
       page={{ top, contentStyle }}
       topRefs={topRefs ?? []}
-      barRef={barRef}
+      barRefs={barRefs ?? []}
       onTeam={onTeam}
     />
   );
@@ -371,7 +385,7 @@ function Room({
   shape,
   page,
   topRefs,
-  barRef,
+  barRefs,
   onTeam,
 }: {
   eventId: string;
@@ -381,7 +395,7 @@ function Room({
   shape: Exclude<RoomShape, 'phone'>;
   page: Omit<PageProps, 'body' | 'docked'>;
   topRefs: readonly RefObject<ViewInstance | null>[];
-  barRef: RefObject<ViewInstance | null> | undefined;
+  barRefs: readonly RefObject<ViewInstance | null>[];
   onTeam?: ((place: string) => void) | undefined;
 }) {
   const { t } = useTranslation();
@@ -400,6 +414,7 @@ function Room({
   const [say, setSay] = useState<string | null>(null);
   const [said, setSaid] = useState(0);
   const tiles = useRef(new Map<string, ViewInstance | null>());
+  const [panelButtons, setPanelButtons] = useState<readonly string[]>([]);
   const heading = useRef<ViewInstance | null>(null);
   const focusTo = useRef<OpenedFocus | string | null>(null);
   const heard = useRef<Set<string> | null>(null);
@@ -433,14 +448,26 @@ function Room({
 
   useReadOut(say, { answer: said });
 
+  const panelFocus = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(panelFocus.current), []);
+
   useEffect(() => {
     const to = focusTo.current;
     if (to == null) return;
     focusTo.current = null;
-    if (to === 'panel' || to === 'panelKeys') {
-      moveScreenReaderFocus(heading.current);
-      if (to === 'panelKeys') moveKeys(tiles.current.get(PANEL_CLOSE) ?? null);
-    } else moveKeysBack(tiles.current.get(to) ?? null);
+    if (to !== 'panel' && to !== 'panelKeys') {
+      moveKeysBack(tiles.current.get(to) ?? null);
+      return;
+    }
+    const keys = to === 'panelKeys';
+    if (column) {
+      focusPanel(keys);
+      return;
+    }
+    keysToPanel(keys);
+    // TalkBack drops a move to a docked panel drawn in this same commit (sc-9950), so it waits for the room to settle.
+    clearTimeout(panelFocus.current);
+    panelFocus.current = setTimeout(() => moveScreenReaderFocus(heading.current), SETTLED_MS);
   });
 
   useEffect(() => {
@@ -461,10 +488,8 @@ function Room({
     // A turn draws the room anew and Android hands the keys to the page's first view, so they go back to the stop they were on, or to the Close of the panel that went with it.
     const to = focusAfterTurn(kept.current);
     const focus = setTimeout(() => {
-      if (to === 'panel') {
-        moveScreenReaderFocus(heading.current);
-        moveKeys(tiles.current.get(PANEL_CLOSE) ?? null);
-      } else if (to != null) moveKeysBack(tiles.current.get(to) ?? null);
+      if (to === 'panel') focusPanel(true);
+      else if (to != null) moveKeysBack(tiles.current.get(to) ?? null);
     }, SETTLED_MS);
 
     return () => clearTimeout(focus);
@@ -481,6 +506,15 @@ function Room({
     // Only a change in which alerts are listed is announced.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [alertIds]);
+
+  function focusPanel(keys: boolean): void {
+    moveScreenReaderFocus(heading.current);
+    keysToPanel(keys);
+  }
+
+  function keysToPanel(keys: boolean): void {
+    if (keys && keysToClose(screenReaderNow())) moveKeys(tiles.current.get(PANEL_CLOSE) ?? null);
+  }
 
   function announce(words: string): void {
     setSay(words);
@@ -553,16 +587,17 @@ function Room({
       ? []
       : planStops(roomViews(read.manage), run, afterPlan, docked ? PANEL_CLOSE : TAB_BAR);
   const pageTop = stops.length > 0 ? topStops(topRefs.length) : [];
+  const tabs = tabStops(barRefs.length);
   const stopNode = (stop: string) => {
-    if (stop === TAB_BAR) return barRef?.current ?? null;
+    if (stop === PAGE_TOP) return topRefs[0]?.current ?? null;
+    const tab = tabs.indexOf(stop);
+    if (tab >= 0) return barRefs[tab]?.current ?? null;
     const at = pageTop.indexOf(stop);
 
     return at >= 0 ? (topRefs[at]?.current ?? null) : (tiles.current.get(stop) ?? null);
   };
-  useFocusChain(
-    [stops, intoPlan(pageTop, stops), docked ? [PANEL_BACK, PANEL_CLOSE] : []],
-    stopNode,
-  );
+  const panelRun = docked ? panelStops(panelButtons, barRefs.length) : [];
+  useFocusChain([stops, intoPlan(pageTop, stops), panelRun], stopNode);
   const left = useRef<{ stop: string; at: number } | null>(null);
   const shutting = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const keysGoing = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -642,6 +677,51 @@ function Room({
     const to = lastPlanStop(drawnStops());
     if (to != null) moveKeysBack(stopNode(to));
   }
+  const drawnPanel = () => panelRun.filter((stop) => stopNode(stop)?.isConnected === true);
+  const panelLeft = useRef<{ stop: string; at: number } | null>(null);
+  const focusedPanelStop = useRef<string | null>(null);
+  // A request closed under the focused button makes it last without a focus event, so the panel end opens on the run changing (lead, PR #6810).
+  const panelKey = panelRun.join(' ');
+  useEffect(() => {
+    if (focusedPanelStop.current != null)
+      gate(PANEL_END, planEndOpen(drawnPanel(), focusedPanelStop.current, PANEL_END));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [panelKey]);
+  const panelHeard = (key: string) => ({
+    onFocus: () => {
+      focusedPanelStop.current = key;
+      gate(PANEL_END, planEndOpen(drawnPanel(), key, PANEL_END));
+    },
+    onBlur: () => {
+      focusedPanelStop.current = null;
+      panelLeft.current = { stop: key, at: Date.now() };
+      shutSoon(PANEL_END);
+    },
+  });
+  const closeAtEnd = panelHeard(PANEL_CLOSE);
+
+  function panelEndFocused(): void {
+    clearTimeout(shutting.current.get(PANEL_END));
+    const left = panelLeft.current;
+    const from = left != null && Date.now() - left.at < STRAY_MS ? left.stop : null;
+    panelLeft.current = null;
+    const to = pastPlanEnd(drawnPanel(), from, PANEL_END);
+    if (to != null) moveKeysBack(stopNode(to));
+  }
+  // The panel's ScrollView trades a Tab bound for the tab bar for Close, so its last button names this, which hands focus on (lead, PR #6810).
+  const panelEnd = Platform.OS === 'android' && (
+    <Pressable
+      ref={tileRef(PANEL_END)}
+      onFocus={panelEndFocused}
+      onBlur={() => gate(PANEL_END, false)}
+      focusable={false}
+      accessible={false}
+      importantForAccessibility="no-hide-descendants"
+      style={styles.panelEnd}
+      testID="room.panel.end"
+    />
+  );
+
   const panelBack = Platform.OS === 'android' && docked && (
     <Pressable
       ref={tileRef(PANEL_BACK)}
@@ -757,7 +837,6 @@ function Room({
       alerts={alerts}
       width={alertsWidth(shape)}
       tables={tables}
-      read={read}
       tileRef={tileRef}
       onFocus={tileFocused}
       onBlur={tileBlurred}
@@ -829,11 +908,19 @@ function Room({
       read={read}
       inCard={column}
       closeRef={tileRef(PANEL_CLOSE)}
+      keysToClose={() => moveKeys(tiles.current.get(PANEL_CLOSE) ?? null)}
       beforeClose={panelBack}
       closeHeard={{
-        onFocus: () => gate(PANEL_BACK, true),
-        onBlur: () => shutSoon(PANEL_BACK),
+        onFocus: () => {
+          gate(PANEL_BACK, true);
+          closeAtEnd.onFocus();
+        },
+        onBlur: () => {
+          shutSoon(PANEL_BACK);
+          closeAtEnd.onBlur();
+        },
       }}
+      stops={docked ? { ref: tileRef, heard: panelHeard, onRun: setPanelButtons } : undefined}
       cardLine={offlineAt.card && <OfflineLine said testID="room.card.offline" />}
       table={openTable}
       top={open?.top ?? null}
@@ -841,18 +928,22 @@ function Room({
       lines={lines}
       heading={heading}
       onClose={closePanel}
-      onTake={(request) => {
-        void floor.takeRequest(request.id).then((answer) => {
+      onTake={(request) =>
+        floor.takeRequest(request.id).then((answer) => {
           if (answer === 'offline') refusedOffline();
           else lineFor(request.id, answer === 'taken' ? null : answer);
           if (answer === 'taken') announce(t('service.room.said.taken', { words: request.words }));
-        });
-      }}
-      onDone={(request) => {
-        void floor
-          .finishRequest(request.id)
-          .then((answer) => closed(request, answer, 'service.room.said.done'));
-      }}
+
+          return answer;
+        })
+      }
+      onDone={(request) =>
+        floor.finishRequest(request.id).then((answer) => {
+          closed(request, answer, 'service.room.said.done');
+
+          return answer;
+        })
+      }
       onDecline={async (request, reason) => {
         const answer = await floor.declineRequest(request.id, reason);
         closed(request, answer, 'service.room.said.declined');
@@ -869,6 +960,7 @@ function Room({
     <View style={styles.docked} testID="room.docked">
       <ScrollView contentContainerStyle={styles.dockedBody} keyboardShouldPersistTaps="handled">
         {panel}
+        {panelEnd}
       </ScrollView>
     </View>
   );
@@ -1370,7 +1462,6 @@ function Alerts({
   alerts,
   width,
   tables,
-  read,
   tileRef,
   onFocus,
   onBlur,
@@ -1382,7 +1473,6 @@ function Alerts({
   alerts: readonly RoomAlertRead[];
   width: number | undefined;
   tables: readonly FloorTable[];
-  read: FloorRead;
   tileRef: (key: string) => (node: ViewInstance | null) => void;
   /** Heard from every button, so that `PLAN_END` takes focus only beside the last one, and knows Tab came from it (sc-146603). */
   onFocus: (key: string) => void;
@@ -1399,19 +1489,6 @@ function Alerts({
 
     return table == null ? '' : blockName(t, table);
   };
-  const guestOf = (id: string) =>
-    read.courses
-      .flatMap((course) => course.tables.flatMap((table) => table.guests))
-      .find((one) => one.id === id);
-  const sub = (alert: RoomAlertRead): string => {
-    if (alert.kind !== 'allergy') return alertWords(t, alert, nameOf).line;
-    const guest = guestOf(alert.guestId);
-
-    return t('service.room.alerts.allergyLine', {
-      table: nameOf(alert.table),
-      guest: guest == null ? '' : seatName(t, guest),
-    });
-  };
 
   return (
     <View style={[styles.card, { width }]} testID="room.alerts">
@@ -1425,7 +1502,6 @@ function Alerts({
       ) : (
         alerts.map((alert, at) => {
           const stop = alertStop(alert, onTeam != null);
-          const guest = alert.kind === 'allergy' ? guestOf(alert.guestId) : undefined;
 
           return (
             <View
@@ -1447,9 +1523,9 @@ function Alerts({
                   {alertWords(t, alert, nameOf).title}
                 </Text>
                 <Text size={14} style={styles.secondary}>
-                  {sub(alert)}
+                  {alertWords(t, alert, nameOf).line}
                 </Text>
-                {guest != null && <FlagWords guest={guest} />}
+                {alert.kind === 'allergy' && <FlagWords guest={alert.guest} />}
                 {alert.kind === 'leftBehind' &&
                   flagWords(t, alert.guest.flags, 'meal').map((word) => (
                     <Text key={word} size={14} weight="semibold" style={styles.flagged}>
@@ -1513,7 +1589,9 @@ function Panel({
   read,
   inCard,
   closeRef,
+  keysToClose,
   beforeClose,
+  stops,
   closeHeard,
   cardLine,
   table,
@@ -1531,7 +1609,9 @@ function Panel({
   /** Upright, in the app's sheet: its head stays put over the part that scrolls, with the offline line under it. */
   inCard: boolean;
   closeRef: (node: ViewInstance | null) => void;
+  keysToClose: () => void;
   beforeClose: ReactNode;
+  stops: ComponentProps<typeof RequestsPart>['stops'];
   closeHeard: { onFocus: () => void; onBlur: () => void };
   cardLine: ReactNode;
   table: FloorTable;
@@ -1540,8 +1620,8 @@ function Panel({
   lines: Readonly<Record<string, RequestLine>>;
   heading: React.RefObject<ViewInstance | null>;
   onClose: () => void;
-  onTake: (request: GuestRequestRead) => void;
-  onDone: (request: GuestRequestRead) => void;
+  onTake: (request: GuestRequestRead) => Promise<RequestTaken>;
+  onDone: (request: GuestRequestRead) => Promise<RequestClosing>;
   onDecline: (request: GuestRequestRead, reason: string) => Promise<RequestClosing>;
   onRefused: (request: GuestRequestRead, line: RequestLine) => void;
 }) {
@@ -1615,11 +1695,12 @@ function Panel({
         freshness={floor.freshness}
         phone={false}
         lines={lines}
-        room={{ top, manage: read.manage }}
+        room={{ top, manage: read.manage, keysToClose }}
         onTake={onTake}
         onDone={onDone}
         onDecline={onDecline}
         onRefused={onRefused}
+        stops={stops}
       />
 
       {table.trays.length > 0 && (
@@ -1809,6 +1890,8 @@ const styles = StyleSheet.create({
   start: { alignSelf: 'flex-start' },
   /** One point tall, and its margin takes back the room's gap above it, so the page ends where List's does (lead, PR #6339). */
   planEnd: { height: 1, marginTop: -(tokens.spaceMd + 1) },
+  /** One point tall, its margin taking back only its own height: the docked panel's body has no gap, so `planEnd`'s would cut the panel's foot (lead, PR #6810). */
+  panelEnd: { height: 1, marginTop: -1 },
   /** Between the heading and Close, its margin taking back the row's gap: Android keeps a chain where its head sorts, so at the head's start Close came before the heading and Tab from Close looped on it (qa6, #164156). */
   panelBack: { width: 1, height: 1, marginStart: -(tokens.spaceMd + 1) },
   accent: { color: tokens.colorAccentText },

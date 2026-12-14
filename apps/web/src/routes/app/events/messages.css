@@ -475,6 +475,14 @@
   white-space: nowrap;
 }
 
+.mg-bit.is-prose {
+  display: block;
+  min-width: 0;
+  overflow-wrap: normal;
+  text-align: end;
+  white-space: normal;
+}
+
 .mg-receipt {
   display: flex;
   flex-direction: column;
@@ -518,6 +526,10 @@
 .mg-bar-bounced,
 .mg-bar-not-sent {
   fill: var(--colorBroken);
+}
+
+.mg-bar-not-confirmed {
+  fill: var(--colorInkTertiary);
 }
 
 .mg-bar-opted-out {
@@ -1082,7 +1094,8 @@ textarea.mg-field::placeholder {
   gap: 18px;
 }
 
-.mg .mg-go {
+.mg .mg-go,
+.mg .mg-resend {
   min-height: 48px;
   padding: 0 22px;
   border-radius: var(--radiusPill);
@@ -2382,6 +2395,11 @@ textarea.mg-field::placeholder {
   align-items: flex-start;
 }
 
+.mg-waits-ask .desk-error {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
 .mg-waits-asked {
   display: flex;
   align-items: flex-start;
@@ -2501,4 +2519,118 @@ textarea.mg-field::placeholder {
 .mg-held-line strong {
   color: var(--colorInk);
   font-weight: 600;
+}
+
+.mg-reached-said:empty {
+  margin-bottom: calc(-1 * var(--spaceSm));
+}
+
+.mg-reached-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: var(--spaceSm);
+}
+
+.mg-reached-of {
+  font: 700 18px/1.2 var(--fontFamily);
+}
+
+.mg-reached-head .desk-menu {
+  width: 280px;
+}
+
+.mg-told-none {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--spaceXxs);
+  padding: var(--spaceLg) 0;
+  color: var(--colorInkSecondary);
+  font: 500 14px/1.45 var(--fontFamily);
+}
+
+/* Try SMS instead, pressed (sc-3966): as the web demo's TrySmsCard draws it. */
+.mg-try-sms {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceSm);
+}
+
+.mg .mg-person-updated {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin-top: var(--spaceSm);
+  color: var(--colorInkSecondary);
+  font: 500 14px/1.4 var(--fontFamily);
+}
+
+.mg-person-updated .mg-mark {
+  margin-top: 3px;
+}
+
+.mg-person-updated-words {
+  display: flex;
+  flex-direction: column;
+}
+
+.mg-person-updated strong {
+  color: var(--colorInk);
+  font-weight: 600;
+}
+
+.mg .mg-try-sms-wait {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  color: var(--colorInk);
+  font: 600 14px/1.4 var(--fontFamily);
+}
+
+.mg-answer-wait {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceXs) var(--spaceLg);
+  padding: var(--spaceMd) 14px;
+  border-radius: var(--radiusInset);
+  background: var(--colorAttentionTint);
+}
+
+.mg-answer-waits {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceXs);
+  margin: 0;
+  color: var(--colorAttentionText);
+  font: 600 14px/1.4 var(--fontFamily);
+}
+
+.mg .mg-again {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spaceSm);
+  min-height: var(--sizeHit);
+  border-radius: var(--radiusPill);
+  font: 600 16px/1 var(--fontFamily);
+}
+
+.mg .mg-again.is-inline {
+  width: auto;
+  margin-top: 0;
+  padding: 0 22px;
+}
+
+.mg-fix {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceMd);
+  margin-top: var(--spaceSm);
+}
+
+.mg .mg-resend {
+  flex: none;
+  width: 100%;
 }

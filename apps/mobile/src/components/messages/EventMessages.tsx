@@ -3,6 +3,7 @@ import {
   type AutomaticSendDetails,
   type AutomaticSendRow,
   type Composed,
+  type CreditsWarning,
   type GuestMessageChannel,
   type GuestMessageCheck,
   type GuestMessageDetails,
@@ -47,6 +48,7 @@ import { randomUUID } from 'expo-crypto';
 import {
   Fragment,
   type ReactNode,
+  type Ref,
   type RefObject,
   useCallback,
   useContext,
@@ -208,9 +210,12 @@ import {
   useLimitWords,
   useTokenNames,
 } from './Composer.tsx';
+import { CreditsBanners } from './CreditsBanners.tsx';
+import { useCreditsBanners } from './useCreditsBanners.ts';
 import { AutomaticCard, AutomaticTile } from './AutomaticCard.tsx';
 import { ToAudience } from './ToAudience.tsx';
 import { chipWords, refusalLine } from '../../kit/whoWords.ts';
+import { toldAtSend } from '../../kit/toldAtSend.ts';
 import { useAudienceMatch } from './useAudienceMatch.ts';
 import { PhoneBar } from './PhoneBar.tsx';
 import { OverFrame } from '../FrameOverlay.tsx';
@@ -231,13 +236,14 @@ import {
   forgetSaidLines,
   HostMessage,
   NotCancelledLine,
-  Reached,
   SendingLine,
   SentMessage,
   sentLine,
   StatusLine,
 } from './Thread.tsx';
 import { useTextsReach } from './LetThemKnowBy.tsx';
+import { ResendCard } from './ResendCard.tsx';
+import { WhoReachedPane } from './WhoReachedPane.tsx';
 import {
   CountdownLine,
   EditingLine,
@@ -277,7 +283,12 @@ export interface PageBack {
 type Open =
   | { kind: 'new' }
   | { kind: 'automatic' }
-  | { kind: 'message'; id: string }
+  /** `resend`: Resend to the {n} not reached's check, in place of that message's receipt (sc-3966). */
+  | {
+      kind: 'message';
+      id: string;
+      resend?: { id: string; channels: GuestMessageChannel[] } | undefined;
+    }
   /** Who it reached of one message, `of` the conversation it is in. */
   | { kind: 'reached'; id: string; of: string }
   | { kind: 'sent'; row: AutomaticSendRow }
@@ -327,11 +338,14 @@ interface ItemShown {
   id: string;
   title: string;
   line: string;
+  /** What TalkBack hears in place of the line, when the two differ. */
+  heardLine?: string | undefined;
   when: string | undefined;
   tag: RowTag | undefined;
   selected: boolean;
   onPress: () => void;
   automatic?: boolean;
+  ref?: Ref<ViewInstance> | undefined;
 }
 
 /** The check greyed while Soirely answers its Send to {count} people. */
@@ -381,6 +395,8 @@ function CountingOn({
   );
 }
 
+const NO_WARNINGS: readonly CreditsWarning[] = [];
+
 /** An event's Messages in the app, as its demo draws them: one pane at a time on a phone, the list and the pane side by side on an iPad. */
 export function EventMessages({
   event,
@@ -428,9 +444,19 @@ export function EventMessages({
   const [held, setHeld] = useState<HeldMessage[]>([]);
   const [auto, setAuto] = useState<AutomaticLoad>({ kind: 'loading' });
   const autoRowRef = useRef<ViewInstance>(null);
+  const heldRowRef = useRef<ViewInstance>(null);
   const [ask, setAsk] = useState(0);
   const [open, setOpen] = useState<Open | null>(() =>
     opens == null ? null : { kind: 'message', id: opens },
+  );
+  // On a phone every page is pushed; in tablet portrait Automatic messages and Waiting for credits are too, as their demos have it.
+  const pushes =
+    phone || (kind === 'tabletPortrait' && (open?.kind === 'automatic' || open?.kind === 'held'));
+  const credits = useCreditsBanners(
+    auto.kind === 'loaded' ? (auto.card.creditsWarnings ?? NO_WARNINGS) : null,
+    () => api.askOwnersForCredits(event.organisationId, event.id),
+    moveScreenReaderFocus,
+    open == null || !pushes,
   );
   const showing =
     open == null ? 'list' : open.kind === 'message' ? `message:${open.id}` : open.kind;
@@ -475,6 +501,7 @@ export function EventMessages({
   const [sent, setSent] = useState<{
     id: string;
     written: Written;
+    sentAt: string;
     sendsAt: string | null;
     countdownShownAt?: string | null;
     follows: string | null;
@@ -531,6 +558,7 @@ export function EventMessages({
   const subjectRef = useRef<TextInputInstance>(null);
   const bodyRef = useRef<TextInputInstance>(null);
   const focusBody = useRef(false);
+  const subjectPending = useRef(false);
 
   useEffect(() => {
     if (remind == null) return;
@@ -906,16 +934,15 @@ export function EventMessages({
           ? editAgain
           : open.kind === 'reached'
             ? () => setOpen({ kind: 'message', id: open.of })
-            : open.kind === 'automatic'
+            : open.kind === 'automatic' || open.kind === 'held'
               ? () => {
+                  const row = open.kind === 'automatic' ? autoRowRef : heldRowRef;
                   setOpen(null);
-                  setTimeout(() => moveScreenReaderFocus(autoRowRef.current), 350);
+                  setTimeout(() => moveScreenReaderFocus(row.current), 350);
                 }
               : leavesReminder
                 ? onLeaveReminder
                 : () => setOpen(null);
-  // On a phone every page is pushed; in tablet portrait Automatic messages is too, as its demo has it.
-  const pushes = phone || (kind === 'tabletPortrait' && open?.kind === 'automatic');
   // A reminder goes back to its guest from the iPad's panes upright too; on its side the sidebar's Guests does (sc-155983).
   const goesBack = pushes || (kind === 'tabletPortrait' && leavesReminder);
   const backLabel = t(
@@ -950,6 +977,10 @@ export function EventMessages({
 
   useEffect(() => {
     if (arrived === '') return undefined;
+    if (subjectPending.current) {
+      subjectPending.current = false;
+      return undefined;
+    }
     const later = setTimeout(() => {
       if (focusBody.current) bodyRef.current?.focus();
       else moveScreenReaderFocus(headRef.current ?? chipRef.current);
@@ -1093,6 +1124,7 @@ export function EventMessages({
   const check = () => {
     if (draft == null || !writes || waits(draft.step) || draft.written.message.trim() === '')
       return;
+    setTold((was) => toldAtSend(was, t('eventMessages.cancelledBack')));
     if (refusesAtOnce(stop?.stoppedAt)) {
       change((was) => ({ ...was, step: { kind: 'write' }, line: null, cancelled: false }));
       refuseForStop();
@@ -1225,7 +1257,7 @@ export function EventMessages({
     ).then(
       (answer) => {
         key.current = null;
-        setSent({ id: answer.id, written, sendsAt: answer.goesAt, follows });
+        setSent({ id: answer.id, written, sentAt: answer.sentAt, sendsAt: answer.goesAt, follows });
         setDraft(follows == null ? null : unpark());
         if (follows == null) setReminder((was) => reminderWent(was, answer.id));
         setOpen((was) => (was?.kind === 'new' ? { kind: 'message', id: answer.id } : was));
@@ -1435,6 +1467,14 @@ export function EventMessages({
     setTimeout(() => moveScreenReaderFocus(headRef.current), SETTLED_MS);
   };
 
+  /** Resend to the {n} not reached went: back to the receipt, the toast says how many it is going to (sc-3966). */
+  const resent = (id: string, people: number) => {
+    setOpen({ kind: 'message', id });
+    tell(t('eventMessages.queued', { count: people }));
+    again();
+    setTimeout(() => moveScreenReaderFocus(headRef.current), SETTLED_MS);
+  };
+
   const endsAt = event.concludedAt ?? event.endsAt;
   const message = detail?.id === openId ? detail : null;
   const edited =
@@ -1624,6 +1664,15 @@ export function EventMessages({
   /** Beside the tablet's panel New message takes focus; under the sheet the card's own line does (sc-3994). */
   const beside = useEventAssistant()?.form === 'panel';
 
+  /** Beside the panel a used draft ends on Subject, so the arrival effect stands down (sc-3994, lead's #4911863530). */
+  const toSubject = () => {
+    subjectPending.current = true;
+    setTimeout(() => {
+      subjectPending.current = false;
+      moveScreenReaderFocus(subjectRef.current);
+    }, SETTLED_MS);
+  };
+
   /** The assistant's draft in New message (sc-3994): its To, Subject and Message, the rest as New message had it. */
   const fill = (filled: Composed, keep: Draft | null) => {
     if (!writes) return;
@@ -1640,7 +1689,7 @@ export function EventMessages({
       },
     });
     setOpen({ kind: 'new' });
-    if (beside) setTimeout(() => subjectRef.current?.focus(), SETTLED_MS);
+    if (beside) toSubject();
   };
   const fillFrom = useEffectEvent(fill);
 
@@ -1670,7 +1719,7 @@ export function EventMessages({
         before.current = null;
         setDraft(back);
         setOpen({ kind: 'new' });
-        if (beside) setTimeout(() => subjectRef.current?.focus(), SETTLED_MS);
+        if (beside) toSubject();
       },
     }),
     [event.id, heldNow, beside],
@@ -1736,7 +1785,10 @@ export function EventMessages({
         ? null
         : peopleAmong(
             guests,
-            byGuest(opened.deliveries).map((told) => told[0]?.guestId ?? ''),
+            [
+              ...byGuest(opened.deliveries).map((told) => told[0]?.guestId ?? ''),
+              ...(opened.untold ?? []).map((one) => one.guestId),
+            ],
             gone,
             currentLocale(),
           )
@@ -1824,13 +1876,16 @@ export function EventMessages({
     id,
     title,
     line,
+    heardLine = line,
     when,
     tag,
     selected,
     onPress,
     automatic = false,
+    ref,
   }: ItemShown) => (
     <Row
+      ref={ref}
       title={title}
       titleLines={automatic ? 2 : 1}
       line={line}
@@ -1841,7 +1896,7 @@ export function EventMessages({
       gutter={10}
       onPress={onPress}
       accessibilityRole="link"
-      accessibilityLabel={[title, line, when, tag?.word].filter(Boolean).join(', ')}
+      accessibilityLabel={[title, heardLine, when, tag?.word].filter(Boolean).join(', ')}
       accessibilityState={{ selected }}
       testID={`messages.row.${id}`}
     />
@@ -1911,7 +1966,7 @@ export function EventMessages({
     const goes = row.goesAt == null ? '' : formatEventMoment(row.goesAt, zone, locale);
     const ended = row.endedAt == null ? '' : formatEventClock(row.endedAt, zone, locale);
     const selected = !phone && lit === first.id;
-    const shownAt = (counting: CountdownNow | null) =>
+    const shownAt = (counting: CountdownNow | null, heard: number | null) =>
       row.state === 'scheduled'
         ? {
             line: `${audience} · ${goes}`,
@@ -1956,6 +2011,10 @@ export function EventMessages({
                         ? `${audience} · ${t('eventMessages.sending')}`
                         : t('eventMessages.sendingIn', { count: counting.count })
                   }`,
+                  heardLine:
+                    heard == null
+                      ? undefined
+                      : `${busy}${t('eventMessages.sendingIn', { count: heard })}`,
                   when: rowWhen(row.sentAt, now, locale, event.timeZone),
                   tag:
                     missed > 0
@@ -1971,12 +2030,13 @@ export function EventMessages({
       inset: 52,
       selected,
       row: (
-        <CountedRow message={row}>
-          {(counting) =>
+        <CountedRow message={row} beside={selected && open?.kind === 'message'}>
+          {(counting, heard, ref) =>
             itemRow({
               id: first.id,
               title: messageTitle(t, first),
-              ...shownAt(counting),
+              ...shownAt(counting, heard),
+              ref,
               selected,
               onPress: () => setOpen({ kind: 'message', id: first.id }),
             })
@@ -2083,6 +2143,13 @@ export function EventMessages({
       {pane.assistant}
     </View>
   );
+  const creditsBanners = (
+    <CreditsBanners
+      state={credits}
+      billing={organisation != null && roleHolds(organisation, 'billing.manage')}
+    />
+  );
+  const bannersAcross = kind === 'tabletLandscape';
   const titleRow =
     pane == null ? (
       <View style={styles.titleRow}>
@@ -2140,6 +2207,7 @@ export function EventMessages({
       ) : (
         titleRow
       )}
+      {!bannersAcross && creditsBanners}
       {!phone && manages && closedWords != null && <WhyNot words={closedWords} />}
       {phone && notice}
       <View style={styles.bleed}>
@@ -2177,6 +2245,7 @@ export function EventMessages({
                     selected: heldLit,
                     row: (
                       <Row
+                        ref={heldRowRef}
                         title={t('eventMessages.held.waitingForCredits')}
                         line={heldLine}
                         lead={<AutomaticTile eventId={event.id} />}
@@ -2282,7 +2351,12 @@ export function EventMessages({
     />
   ) : sent != null && sent.id === openId && open?.kind === 'message' ? (
     <>
-      <HostMessage id={sent.id} subject={sent.written.subject} message={sent.written.message}>
+      <HostMessage
+        id={sent.id}
+        subject={sent.written.subject}
+        message={sent.written.message}
+        line={sent.sendsAt == null ? undefined : laterParts(sent.sentAt, event.timeZone).time}
+      >
         {sent.sendsAt == null ? (
           <SendingLine words={t('eventMessages.sending')} />
         ) : (
@@ -2349,13 +2423,15 @@ export function EventMessages({
     page = (
       <ScrollView
         style={styles.fill}
-        contentContainerStyle={phone ? styles.phonePage : styles.page}
+        contentContainerStyle={
+          phone ? styles.phonePage : pushes ? styles.portraitPage : styles.page
+        }
       >
         <HeldPage
           event={event}
           held={held}
           billing={organisation != null && roleHolds(organisation, 'billing.manage')}
-          phone={phone}
+          pushed={pushes}
           headRef={headRef}
           titleOf={(one) => {
             if (one.automatic != null)
@@ -2510,6 +2586,23 @@ export function EventMessages({
           ? chip(justSent.written.to)
           : '';
     const toWho = (id: string) => setOpen({ kind: 'reached', id, of: openId ?? id });
+    const resending = open.kind === 'message' ? open.resend : undefined;
+    const resendCard =
+      resending == null ? null : (
+        <ResendCard
+          key={resending.id}
+          event={event}
+          billing={organisation != null && roleHolds(organisation, 'billing.manage')}
+          messageId={resending.id}
+          ticked={resending.channels}
+          headRef={checkRef}
+          onSent={(people) => resent(open.id, people)}
+          onChange={() => setOpen({ kind: 'message', id: open.id })}
+          onBack={() => setOpen({ kind: 'reached', id: resending.id, of: open.id })}
+        />
+      );
+    const resendOf = (one: GuestMessageDetails) =>
+      resending?.id === one.id && !one.sending ? resendCard : null;
     const dayOf = (one: GuestMessageDetails) =>
       dayLineWords(messageDayAt(one), now, currentLocale(), event.timeZone) ?? '';
     const unsentKit: UnsentKit = {
@@ -2569,11 +2662,13 @@ export function EventMessages({
                       onOver={() => overAfterMissed(one, one.id)}
                     />
                   ) : (
-                    <SentMessage
-                      message={one}
-                      notCancelled={wentLine(one.id)}
-                      onWho={() => toWho(one.id)}
-                    />
+                    (resendOf(one) ?? (
+                      <SentMessage
+                        message={one}
+                        notCancelled={wentLine(one.id)}
+                        onWho={() => toWho(one.id)}
+                      />
+                    ))
                   )}
                 </HostMessage>
               )}
@@ -2597,6 +2692,11 @@ export function EventMessages({
                 id={pendingFollow.id}
                 subject={pendingFollow.written.subject}
                 message={pendingFollow.written.message}
+                line={
+                  pendingFollow.sendsAt == null
+                    ? undefined
+                    : laterParts(pendingFollow.sentAt, event.timeZone).time
+                }
               >
                 {pendingFollow.sendsAt == null ? (
                   <SendingLine words={t('eventMessages.sending')} />
@@ -2730,11 +2830,13 @@ export function EventMessages({
           onOver={() => overAfterMissed(shown, shown.id)}
         />
       ) : (
-        <SentMessage
-          message={shown}
-          notCancelled={wentLine(shown.id)}
-          onWho={() => setOpen({ kind: 'reached', id: shown.id, of: shown.id })}
-        />
+        (resendOf(shown) ?? (
+          <SentMessage
+            message={shown}
+            notCancelled={wentLine(shown.id)}
+            onWho={() => setOpen({ kind: 'reached', id: shown.id, of: shown.id })}
+          />
+        ))
       );
     const conversation =
       shown == null ? (
@@ -2773,39 +2875,71 @@ export function EventMessages({
           {!countingDown(shown) && followStream}
           {stopLine}
         </>
-      ) : (
-        <Reached message={shown} timeZone={event.timeZone} headRef={phone ? null : headRef} />
-      );
+      ) : null;
+
+    const reachedHead = phone ? (
+      <View>
+        <View style={styles.reachedTop}>
+          <Back
+            label={backLabel}
+            onPress={() => latestBack.current?.()}
+            testID="messages.reached.back"
+          />
+        </View>
+        <View style={styles.reachedTitle}>
+          <Text ref={headRef} size={26} weight="bold" accessibilityRole="header">
+            {title}
+          </Text>
+          {line != null && (
+            <Text size={15} weight="medium" style={styles.secondary}>
+              {line}
+            </Text>
+          )}
+        </View>
+      </View>
+    ) : (
+      <View style={styles.start}>
+        <Back
+          label={title === '' ? t('eventNav.messages') : title}
+          onPress={() =>
+            setOpen({ kind: 'message', id: open.kind === 'reached' ? open.of : open.id })
+          }
+          testID="messages.back"
+        />
+      </View>
+    );
 
     page =
       open.kind === 'reached' ? (
-        <ScrollView
-          style={styles.fill}
-          contentContainerStyle={phone ? styles.phonePage : styles.page}
-          keyboardShouldPersistTaps="handled"
-        >
-          {phone ? (
-            <View>
-              <Text ref={headRef} size={26} weight="bold" accessibilityRole="header">
-                {title}
-              </Text>
-              {line != null && (
-                <Text size={14} weight="medium" style={styles.secondary}>
-                  {line}
-                </Text>
-              )}
-            </View>
+        <View style={[styles.fill, phone && { marginTop: insets.top }]}>
+          {shown == null ? (
+            <ScrollView
+              style={styles.fill}
+              contentContainerStyle={phone ? styles.phonePage : styles.page}
+            >
+              {reachedHead}
+              {waiting}
+            </ScrollView>
           ) : (
-            <View style={styles.start}>
-              <Back
-                label={title === '' ? t('eventNav.messages') : title}
-                onPress={() => setOpen({ kind: 'message', id: open.of })}
-                testID="messages.back"
-              />
-            </View>
+            <WhoReachedPane
+              event={event}
+              message={shown}
+              phone={phone}
+              manages={manages}
+              addresses={roleHolds(event, 'guests.manage')}
+              billing={organisation != null && roleHolds(organisation, 'billing.manage')}
+              closed={closedWords}
+              head={reachedHead}
+              headRef={phone ? undefined : headRef}
+              bottom={phone ? Math.max(insets.bottom, tokens.spaceLg) : tokens.spaceLg}
+              gutter={phone ? tokens.spaceXxl : 0}
+              onChanged={again}
+              onResend={(channels) =>
+                setOpen({ kind: 'message', id: open.of, resend: { id: open.id, channels } })
+              }
+            />
           )}
-          {conversation}
-        </ScrollView>
+        </View>
       ) : (
         <FootStream phone={phone}>
           {shown != null && <DayRule message={shown} now={now} timeZone={event.timeZone} />}
@@ -3016,10 +3150,9 @@ export function EventMessages({
     />
   );
 
-  // An opened message is pushed over the list, which stays where it was left under it (sc-125896): over the whole frame, its header and tab bar as they were, as the demo's EventFrame overlay.
+  // An opened message and Who it reached are pushed over the list, which stays where it was left under it (sc-125896, sc-3966): over the whole frame, its header and tab bar as they were, as the demo's EventFrame overlay.
   const pushedOpen =
     phone && page != null && (open?.kind === 'message' || open?.kind === 'reached');
-  const overFrame = pushedOpen && open?.kind === 'message';
   const toast =
     told != null ? (
       <View
@@ -3054,7 +3187,7 @@ export function EventMessages({
             <View style={styles.phoneFoot}>{mini}</View>
           </View>
         )}
-        {overFrame ? (
+        {pushedOpen ? (
           <OverFrame>
             {pushed}
             {toast}
@@ -3083,6 +3216,9 @@ export function EventMessages({
       {insertMenu}
       {whenItGoes}
       {kind === 'tabletPortrait' && notice != null && <View style={styles.across}>{notice}</View>}
+      {bannersAcross && credits.shown.length > 0 && (
+        <View style={styles.across}>{creditsBanners}</View>
+      )}
       <View style={[styles.panes, !landscape && styles.panesUp]}>
         <ScrollView
           style={[styles.listPane, { width: landscape ? 330 : 320 }]}
@@ -3479,6 +3615,7 @@ function NewPage({
         chipRef={chipRef}
         onPicking={onPicks}
         channels={written.channels}
+        channelsOff={waits(step)}
         onChannels={onChannels}
         reach={reach}
         onLineFoot={(foot) => {
@@ -3732,6 +3869,8 @@ const styles = StyleSheet.create({
   sentHead: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceMd },
   gap: { gap: tokens.spaceMd },
   start: { alignSelf: 'flex-start' },
+  reachedTop: { minHeight: 48, flexDirection: 'row', alignItems: 'center' },
+  reachedTitle: { gap: tokens.spaceXxs },
   secondary: { color: tokens.colorInkSecondary },
   middle: { textAlign: 'center' },
   bare: { padding: 0, gap: 0 },

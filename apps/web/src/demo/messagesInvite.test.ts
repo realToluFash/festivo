@@ -108,18 +108,18 @@ describe('send invitations from the composer, the rules (sc-3971)', () => {
       instead: null,
       waits: null,
       reminders:
-        'Reminders to answer then go the same way, using up to about 124 credits if nobody answers.',
+        'Reminders to answer then go out too. Their texts use up to about 124 credits if nobody answers.',
     });
   });
 
-  it('counts Reminders to answer for the guests it invites, by the channel it reaches them by, and leaves it out with nothing texted (sc-5937)', () => {
+  it('counts Reminders to answer for the guests it invites by SMS, and leaves it out with nothing texted (sc-5937)', () => {
     const emailOnly = check(NOT_YET_INVITED, false, { email: true, sms: false, whatsApp: false });
     const already = check(ALL);
 
     if (emailOnly.kind !== 'check' || already.kind !== 'check') throw new Error('refused');
     expect(emailOnly.reminders).toBeNull();
     expect(already.reminders).toBe(
-      'Reminders to answer then go the same way, using up to about 124 credits if nobody answers.',
+      'Reminders to answer then go out too. Their texts use up to about 124 credits if nobody answers.',
     );
   });
 

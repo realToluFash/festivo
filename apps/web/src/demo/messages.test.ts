@@ -74,27 +74,29 @@ import { NOT_CANCELLED_STATES } from './messagesNotCancelled.ts';
 const ids = (rows: readonly { id: string }[]) => rows.map((row) => row.id);
 
 describe('Messaging B · Conversations, the rules (sc-31371)', () => {
-  it('has the spec’s 42 states, the notice’s 3, Who it reached’s 8, sc-3942’s 3, sc-3960’s 13, sc-3963’s 9, sc-3950’s 3, sc-3954’s 6, sc-3976’s 17, sc-3971’s 16, sc-3946’s 7, sc-3966’s 7 more, sc-45251’s 14, sc-3978’s 6, sc-4330’s 39, sc-46343’s 19, sc-3942’s 5 refusals, its 10 Choose guests and sc-3974’s list that did not load and its 4 automatic send states, sc-83081’s bell with its 11 and sc-84143’s one, sc-115363’s 3, sc-3932’s 15, sc-134137’s 4, sc-134174’s 7, sc-4329’s 4 Before you come sends, sc-156159’s 5 stopped states, sc-162660’s 2 To row states, sc-163882’s 15 credits warnings, in order, each linked once from the demo home', () => {
+  it('has the spec’s 42 states, the notice’s 3, Who it reached’s 8, sc-3942’s 3, sc-3960’s 13, sc-3963’s 9, sc-3950’s 3, sc-3954’s 6, sc-3976’s 17, sc-3971’s 16, sc-3946’s 7, sc-3966’s 7 more, sc-45251’s 14, sc-3978’s 6, sc-4330’s 39, sc-46343’s 19, sc-3942’s 5 refusals, its 10 Choose guests and sc-3974’s list that did not load and its 4 automatic send states, sc-83081’s bell with its 11 and sc-84143’s one, sc-115363’s 3, sc-3932’s 15, sc-134137’s 4, sc-134174’s 7, sc-4329’s 4 Before you come sends, sc-156159’s 5 stopped states, sc-162660’s 2 To row states, sc-163882’s 15 credits warnings, sc-3966’s 2 resends, one that left some out and one short of credits for Ask an owner, its 2 sent on their page only, and sc-171229’s 5 past the hourly limit, in order, each linked once from the demo home', () => {
     const keys = MESSAGE_STATES.map((one) => one.key);
 
-    expect(keys).toHaveLength(336);
-    expect(keys.slice(251, 256)).toEqual(REFUSAL_STATES.map((one) => one.key));
-    expect(keys.slice(256, 266)).toEqual(CHOOSE_STATES.map((one) => one.key));
-    expect(keys[266]).toBe('notLoaded');
-    expect(keys.slice(267, 271)).toEqual([
+    expect(keys).toHaveLength(345);
+    expect(keys.slice(253, 258)).toEqual(REFUSAL_STATES.map((one) => one.key));
+    expect(keys.slice(258, 268)).toEqual(CHOOSE_STATES.map((one) => one.key));
+    expect(keys[268]).toBe('notLoaded');
+    expect(keys.slice(269, 273)).toEqual([
       'automaticSent',
       'automaticSentOpen',
       'automaticSentLoading',
       'automaticSentBoth',
     ]);
-    expect(keys.slice(271, 284)).toEqual(['bell', ...BELL_STATES.map((one) => one.key)]);
-    expect(keys.slice(284, 299)).toEqual(HELD_STATES.map((one) => one.key));
-    expect(keys.slice(299, 303)).toEqual(SLOW_ANSWER_STATES.map((one) => one.key));
-    expect(keys.slice(303, 310)).toEqual(NOT_CANCELLED_STATES.map((one) => one.key));
-    expect(keys.slice(310, 314)).toEqual(BEFORE_SENT_STATES.map((one) => one.key));
-    expect(keys.slice(314, 319)).toEqual(STOPPED_STATES.map((one) => one.key));
-    expect(keys.slice(319, 321)).toEqual(['toRowAll', 'toRowSaved']);
-    expect(keys.slice(321)).toEqual(CREDITS_WARNING_STATES.map((one) => one.key));
+    expect(keys.slice(273, 286)).toEqual(['bell', ...BELL_STATES.map((one) => one.key)]);
+    expect(keys.slice(286, 302)).toEqual(HELD_STATES.map((one) => one.key));
+    expect(keys.slice(302, 306)).toEqual(SLOW_ANSWER_STATES.map((one) => one.key));
+    expect(keys.slice(306, 313)).toEqual(NOT_CANCELLED_STATES.map((one) => one.key));
+    expect(keys.slice(313, 317)).toEqual(BEFORE_SENT_STATES.map((one) => one.key));
+    expect(keys.slice(317, 322)).toEqual(STOPPED_STATES.map((one) => one.key));
+    expect(keys.slice(322, 324)).toEqual(['toRowAll', 'toRowSaved']);
+    expect(keys.slice(324, 341)).toEqual(CREDITS_WARNING_STATES.map((one) => one.key));
+    expect(keys.slice(341, 343)).toEqual(['resendLeftOut', 'resendShortAsk']);
+    expect(keys.slice(343, 345)).toEqual(['sentPageOnly', 'sentPageOnlyResent']);
     expect(keys.slice(101, 104)).toEqual(['whatsAppLine', 'checkWhatsApp', 'whatsAppRead']);
     expect(keys.slice(104, 110)).toEqual([
       'channelsWrite',
@@ -119,11 +121,11 @@ describe('Messaging B · Conversations, the rules (sc-31371)', () => {
       'tallMessage',
       'tallFollowUp',
     ]);
-    expect(keys.slice(123, 133)).toEqual(WAITS_STATES.map((one) => one.key));
-    expect(keys.slice(133, 150)).toEqual(NOTICE_STATES.map((one) => one.key));
-    expect(keys.slice(150, 166)).toEqual(INVITE_STATES.map((one) => one.key));
-    expect(keys.slice(166, 173)).toEqual(SMS_STATES.map((one) => one.key));
-    expect(keys.slice(193, 232)).toEqual(TELL_STATES.map((one) => one.key));
+    expect(keys.slice(123, 134)).toEqual(WAITS_STATES.map((one) => one.key));
+    expect(keys.slice(134, 152)).toEqual(NOTICE_STATES.map((one) => one.key));
+    expect(keys.slice(152, 168)).toEqual(INVITE_STATES.map((one) => one.key));
+    expect(keys.slice(168, 175)).toEqual(SMS_STATES.map((one) => one.key));
+    expect(keys.slice(195, 234)).toEqual(TELL_STATES.map((one) => one.key));
     expect(keys.slice(0, 3)).toEqual(['first', 'loading', 'inUse']);
     expect(keys.slice(6, 10)).toEqual([
       'channelReply',
@@ -152,7 +154,7 @@ describe('Messaging B · Conversations, the rules (sc-31371)', () => {
       'editCancelled',
       'editTooLate',
     ]);
-    expect(new Set(keys).size).toBe(336);
+    expect(new Set(keys).size).toBe(345);
     expect(
       MESSAGES_PAGES.flatMap((page) => page.states.map((one) => one.to)).filter(
         (to) => !to.includes('/messages/automatic'),
@@ -624,6 +626,8 @@ describe('Who it reached, its fixes, the filter and a resend (sc-3966)', () => {
     expect(resendOf(reached, 'parking', TICKS, GROUPS)).toEqual({
       waiting: 11,
       count: 3,
+      inProgress: 0,
+      held: 0,
       unconfirmed: 2,
       still: 8,
       cant: [
@@ -631,6 +635,9 @@ describe('Who it reached, its fixes, the filter and a resend (sc-3966)', () => {
         'Sophie Laurent · Unsubscribed · Stopped texts',
       ],
       credits: 2,
+      whatsAppCredits: 0,
+      texts: 2,
+      whatsApps: 0,
     });
     expect(resendOf(later, 'parking', TICKS, GROUPS)).toMatchObject({ count: 4, still: 7 });
   });
@@ -702,6 +709,8 @@ describe('Who it reached, its fixes, the filter and a resend (sc-3966)', () => {
     expect(resendOf(seedOf('resendInvited'), 'invite', TICKS, GROUPS)).toEqual({
       waiting: 2,
       count: 0,
+      inProgress: 0,
+      held: 0,
       unconfirmed: 0,
       still: 2,
       cant: [
@@ -709,6 +718,9 @@ describe('Who it reached, its fixes, the filter and a resend (sc-3966)', () => {
         'Mei Lin Chen · No email address · No phone number',
       ],
       credits: 0,
+      whatsAppCredits: 0,
+      texts: 0,
+      whatsApps: 0,
     });
     expect(resendOf(seedOf('resendSent'), 'new', TICKS, GROUPS)).toMatchObject({
       waiting: 2,
@@ -726,6 +738,31 @@ describe('Who it reached, its fixes, the filter and a resend (sc-3966)', () => {
         GROUPS,
       ).waiting,
     ).toBe(1);
+  });
+
+  it('names why each one still can’t be told on the ticked channels only', () => {
+    const cant = (state: 'resendSent' | 'resendLeftOut', email: boolean, sms: boolean) =>
+      resendOf(
+        seedOf(state),
+        state === 'resendSent' ? 'new' : 'parking',
+        { email, sms, whatsApp: false },
+        GROUPS,
+      ).cant;
+
+    expect(cant('resendSent', true, false)).toEqual([
+      'Tomás Ferreira · Address is bouncing',
+      'Joaquín Ruiz · No email address',
+    ]);
+    expect(cant('resendSent', false, true)).toEqual([
+      'Tomás Ferreira · No phone number',
+      'Joaquín Ruiz · No phone number',
+    ]);
+    expect(cant('resendLeftOut', true, true)).toEqual([
+      'Tomás Ferreira · This address doesn’t exist (5.1.1) · No phone number',
+      'Diego Herrera · Reported an earlier email as spam · Stopped texts',
+      'Joaquín Ruiz · No email address · No phone number',
+      'Mei Lin Chen · No email address · No phone number',
+    ]);
   });
 
   it('counts a person in a resend once a new address is saved, Send again or Not now or neither', () => {
@@ -1044,5 +1081,83 @@ describe('A day’s Before you come, sent (sc-4329)', () => {
       'SMS · Delivered',
     ]);
     expect(['Kwame Mensah', 'Lucía Ortega'].map(last)).toEqual(['SMS · Held', 'WhatsApp · Held']);
+  });
+});
+
+describe('Before you come’s resend, sent (sc-159881)', () => {
+  const ALL_THREE = { email: true, sms: true, whatsApp: true };
+  const rowOfName = (inbox: ReturnType<typeof seedOf>, name: string) =>
+    whoOf(inbox, 'before', 'auto', GROUPS)
+      .groups.flatMap((group) => group.people.map((one) => ({ ...one, group: group.key })))
+      .find((one) => one.name === name);
+  const linesOfName = (inbox: ReturnType<typeof seedOf>, name: string) =>
+    rowOfName(inbox, name)?.lines.map((line) => [line.word, line.why].filter(Boolean).join(' · '));
+  const idOf = (inbox: ReturnType<typeof seedOf>, name: string) => rowOfName(inbox, name)?.id ?? '';
+
+  it('emails an added address and texts the same guest when both are ticked, taking what the check showed', () => {
+    const seeded = seedOf('beforeSentEmailOnly');
+    const added = changed(seeded, {
+      kind: 'fixed',
+      id: idOf(seeded, 'Joaquín Ruiz'),
+      thread: 'auto',
+      fix: 'addEmail',
+      address: 'j@example.com',
+    });
+    const ticks = { email: true, sms: true, whatsApp: false };
+    const check = resendOf(added, 'auto', ticks, GROUPS, 'before');
+    const sent = changed(added, { kind: 'resent', thread: 'auto', ticks });
+
+    expect(check.count).toBe(3);
+    expect(check.texts).toBe(3);
+    expect(added.balance - sent.balance).toBe(check.credits);
+    expect(linesOfName(sent, 'Joaquín Ruiz')).toEqual([
+      'SMS · Sent · 09:41',
+      'Email · Sent · 09:44 · j@example.com',
+    ]);
+    expect(linesOfName(sent, 'Mei Lin Chen')).toEqual([
+      'SMS · Waiting until 09:00, their time',
+      'No email address',
+    ]);
+    expect(rowOfName(sent, 'Joaquín Ruiz')?.group).toBe('inProgress');
+  });
+
+  it('tells a guest who agreed to WhatsApp there, at its credits, in place of the too-late line', () => {
+    const seeded = seedOf('beforeSentTooLate');
+    const check = resendOf(seeded, 'auto', ALL_THREE, GROUPS, 'before');
+    const sent = changed(seeded, { kind: 'resent', thread: 'auto', ticks: ALL_THREE });
+
+    expect(check.whatsApps).toBe(1);
+    expect(check.whatsAppCredits).toBeGreaterThan(0);
+    expect(seeded.balance - sent.balance).toBe(check.credits);
+    expect(linesOfName(seeded, 'Chidi Okeke')).toEqual(['WhatsApp · Not sent: too late']);
+    expect(linesOfName(sent, 'Chidi Okeke')).toEqual(['WhatsApp · Sending…']);
+  });
+
+  it('gives each still left the true reason for each ticked channel', () => {
+    const seeded = seedOf('beforeSentTooLate');
+    const emailAndWhatsApp = resendOf(
+      seeded,
+      'auto',
+      { email: true, sms: false, whatsApp: true },
+      GROUPS,
+      'before',
+    );
+
+    expect(emailAndWhatsApp.cant.some((line) => line.startsWith('Chidi Okeke'))).toBe(false);
+    expect(emailAndWhatsApp.cant).toContain(
+      'Joaquín Ruiz · No email address · Has not agreed to WhatsApp',
+    );
+  });
+
+  it('counts the record’s row in All messages as its Who it reached does, marks included', () => {
+    const seeded = seedOf('beforeSentEmailOnly');
+    const marked = changed(seeded, {
+      kind: 'toldInPerson',
+      id: idOf(seeded, 'Joaquín Ruiz'),
+      thread: 'auto',
+    });
+
+    expect(rowOf(seeded, 'auto', GROUPS).line).toBe('Email · Reached 9 of 12');
+    expect(rowOf(marked, 'auto', GROUPS).line).toBe('Email · Reached 10 of 12');
   });
 });

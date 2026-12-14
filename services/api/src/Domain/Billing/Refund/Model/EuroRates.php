@@ -22,10 +22,10 @@ final readonly class EuroRates
     {
         $factor = $this->usdPer($currency);
 
-        return null === $factor ? null : (int) Math\round($amount * $factor);
+        return null === $factor ? null : self::rounded($amount, $factor);
     }
 
-    /** The most of the currency, in its minor unit, worth no more than `$usdCents`; null for a currency the ECB does not publish. */
+    /** The most of the currency, in its minor unit, whose value rounded to the US cent is no more than `$usdCents`: the figure an approver reads (sc-172063). Null for a currency the ECB does not publish. */
     public function upTo(int $usdCents, string $currency): ?int
     {
         $factor = $this->usdPer($currency);
@@ -36,15 +36,20 @@ final readonly class EuroRates
 
         $amount = (int) Math\floor($usdCents / $factor);
 
-        while ($amount > 0 && $amount * $factor > $usdCents) {
+        while ($amount > 0 && self::rounded($amount, $factor) > $usdCents) {
             --$amount;
         }
 
-        while (($amount + 1) * $factor <= $usdCents) {
+        while (self::rounded($amount + 1, $factor) <= $usdCents) {
             ++$amount;
         }
 
         return $amount;
+    }
+
+    private static function rounded(int $amount, float $factor): int
+    {
+        return (int) Math\round($amount * $factor);
     }
 
     private function usdPer(string $currency): ?float

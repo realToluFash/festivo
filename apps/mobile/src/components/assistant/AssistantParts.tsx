@@ -104,6 +104,21 @@ export function AssistantUnavailableLine() {
   );
 }
 
+/** On a tablet on its side, the bare Overview's Assistant at the top right of its pane, above the card, with Unavailable's line under it (sc-169463). */
+export function AssistantAtPaneTop() {
+  const assistant = useEventAssistant();
+  if (assistant == null || assistant.off) return null;
+
+  return (
+    <View style={styles.paneTop}>
+      <View style={styles.paneEnd}>
+        <AssistantButton />
+      </View>
+      <AssistantUnavailableLine />
+    </View>
+  );
+}
+
 /** Plain text (OWASP LLM05) in one Text; a link follows its paragraph as its own 44 pt action, labelled as the navigation names the area, or All dates. */
 function Prose({
   parts,
@@ -792,6 +807,8 @@ const styles = StyleSheet.create({
   noticeLine: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceSm },
   form: { flexDirection: 'row', alignItems: 'flex-end', gap: tokens.spaceSm },
   input: { flex: 1, minWidth: 0 },
+  paneTop: { gap: tokens.spaceSm },
+  paneEnd: { flexDirection: 'row', justifyContent: 'flex-end' },
   unavailable: {
     flexDirection: 'row',
     alignItems: 'center',

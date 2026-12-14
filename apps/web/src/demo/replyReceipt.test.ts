@@ -45,6 +45,21 @@ describe('the reply receipt’s email (sc-4328)', () => {
     expect(plainOf(receiptOf('sparse'))).not.toContain('Where');
   });
 
+  it('carries the household’s words into the plain-text part (sc-171532)', () => {
+    const blocks = plainOf(receiptOf('household')).split('\n\n');
+    expect(blocks[2]).toBe('Your household is coming. You are not.');
+    expect(blocks[3]).toBe(
+      [
+        'Who’s coming',
+        'Kwame Mensah · Not coming',
+        'Esi Mensah · Coming',
+        'Kofi Mensah · Not coming',
+        'Not named yet',
+      ].join('\n'),
+    );
+    expect(plainOf(receiptOf('household'))).not.toContain('You are coming.');
+  });
+
   it('writes the plain-text part with the page and Stop emails links spelled out', () => {
     expect(plainOf(receiptOf('coming'))).toBe(
       [

@@ -18,7 +18,7 @@ import {
 /** With no reply-by, Reminders to answer has nothing to ask a guest who has not answered, so the engagement's replies close on 18 Dec once it is live, as in the web's demo (#164132). */
 export const OFFER_REPLY_BY = '2026-12-18';
 
-/** What Reminders to answer's sends still to go would then take for the offer's guests, each by the channel its invitation reaches them by, if nobody answers (sc-5937). */
+/** What Reminders to answer's sends still to go would then take for the offer's guests invited by SMS, if nobody answers: one invited by WhatsApp is reminded by email (sc-5937). */
 export function offerRemindersOf(state: string | null, event: SampleEvent): number {
   if (event.id !== MAKE_LIVE_EVENT) return 0;
   const wa = whatsAppAgreedOf(state);
@@ -43,5 +43,7 @@ export function offerRemindersOf(state: string | null, event: SampleEvent): numb
 
 /** Under the credit lines, and only with them: never while they load or cannot be worked out. */
 export function offerRemindersLine(credits: Credits, reminders: number, on = true): string | null {
-  return credits.line != null || credits.waiting > 0 ? remindersLine(reminders, on) : null;
+  return credits.line != null || credits.waiting + (credits.whatsAppWaiting ?? 0) > 0
+    ? remindersLine(reminders, on)
+    : null;
 }

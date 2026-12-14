@@ -18,13 +18,14 @@ export function useResume(event: OrganisationEvent, onChange: (event: Organisati
   const { t } = useTranslation();
   const [state, setState] = useState<'idle' | 'pending' | 'failed'>('idle');
   const [changedTo, setChangedTo] = useState<EventStatus | null>(null);
-  useSendingWords(state === 'pending' ? t('eventPause.resuming') : undefined);
+  const sendingSaid = useSendingWords(state === 'pending' ? t('eventPause.resuming') : undefined);
 
   const resume = () => {
     setState('pending');
     setChangedTo(null);
     api.resumeEvent(event.id).then(
-      ({ event: resumed }) => {
+      async ({ event: resumed }) => {
+        await sendingSaid();
         setState('idle');
         onChange(resumed);
       },
@@ -35,7 +36,8 @@ export function useResume(event: OrganisationEvent, onChange: (event: Organisati
         }
 
         api.event(event.id).then(
-          (latest) => {
+          async (latest) => {
+            if (latest.status !== 'paused') await sendingSaid();
             setState('idle');
             setChangedTo(latest.status);
             onChange(latest);

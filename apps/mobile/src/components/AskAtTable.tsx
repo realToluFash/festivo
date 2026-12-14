@@ -418,7 +418,7 @@ const styles = StyleSheet.create({
   broken: { color: tokens.colorBrokenText },
   offline: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     gap: tokens.spaceSm,
     padding: tokens.spaceLg,
     borderRadius: tokens.radiusInset,

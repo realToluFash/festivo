@@ -585,7 +585,6 @@ function Room({
               <Alerts
                 alerts={alerts}
                 tables={tables}
-                read={read}
                 onGo={(alert) =>
                   openPanel(alert.table, alert.kind === 'request' ? alert.request : null)
                 }
@@ -888,7 +887,6 @@ function List({
 function Alerts({
   alerts,
   tables,
-  read,
   onGo,
   onGive,
   onTeam,
@@ -896,7 +894,6 @@ function Alerts({
 }: {
   alerts: readonly RoomAlertRead[];
   tables: readonly FloorTable[];
-  read: FloorRead;
   onGo: (alert: RoomAlertRead & { table: string }) => void;
   onGive: (alert: RoomAlertRead) => void;
   onTeam: (place: string) => void;
@@ -907,19 +904,6 @@ function Alerts({
     const table = tables.find((one) => one.key === key);
 
     return table == null ? '' : tableName(t, table);
-  };
-  const guestOf = (id: string) =>
-    read.courses
-      .flatMap((course) => course.tables.flatMap((table) => table.guests))
-      .find((one) => one.id === id);
-  const sub = (alert: RoomAlertRead): string => {
-    if (alert.kind !== 'allergy') return alertWords(t, alert, nameOf).line;
-    const guest = guestOf(alert.guestId);
-
-    return t('service.room.alerts.allergyLine', {
-      table: nameOf(alert.table),
-      guest: guest?.name ?? t('service.floor.seat', { seat: guest?.seat ?? '' }),
-    });
   };
 
   return (
@@ -938,9 +922,10 @@ function Alerts({
               </span>
               <div className="rk-alert-words">
                 <strong>{alertWords(t, alert, nameOf).title}</strong>
-                <span className="rk-meta">{sub(alert)}</span>
-                {alert.kind === 'allergy' && <AlertFlag guest={guestOf(alert.guestId)} />}
-                {alert.kind === 'leftBehind' && <FlagLine guest={alert.guest} />}
+                <span className="rk-meta">{alertWords(t, alert, nameOf).line}</span>
+                {(alert.kind === 'allergy' || alert.kind === 'leftBehind') && (
+                  <FlagLine guest={alert.guest} />
+                )}
                 {alert.kind === 'runOut' ? (
                   <ChooseButton className="sr-go" alert={alert} onChoose={onChoose} />
                 ) : alert.kind === 'paused' ? (
@@ -974,10 +959,6 @@ function Alerts({
       )}
     </section>
   );
-}
-
-function AlertFlag({ guest }: { guest: Pick<FloorGuest, 'flags'> | undefined }) {
-  return guest == null ? null : <FlagLine guest={guest} />;
 }
 
 function seatStage(t: TFunction, guest: FloorGuest): { shape: Shape | null; said: string } {

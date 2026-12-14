@@ -266,11 +266,6 @@ function ProveScreen({
       opener={opener}
       onClose={onCancel}
       onContinue={async (password, code): Promise<ConfirmSays | null> => {
-        const blank = {
-          password: via === 'password' && password === '' ? t('waysCard.passwordBlank') : null,
-          code: proof.codeAsked && code.trim() === '' ? t('waysCard.codeBlank') : null,
-        };
-        if (blank.password != null || blank.code != null) return { ...blank, checked: true };
         const outcome = await proof.submit(password, code);
         if (outcome.kind === 'proved') {
           await onProved(outcome.proof);

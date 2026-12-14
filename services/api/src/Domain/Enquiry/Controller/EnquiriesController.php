@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Enquiry\Controller;
 
+use App\AI\Tool\ProposalAcceptance;
 use App\Domain\Enquiry\EnquiryEditor;
 use App\Domain\Enquiry\EnquiryEventMaker;
 use App\Domain\Enquiry\EnquirySearchReader;
@@ -299,8 +300,8 @@ final readonly class EnquiriesController
         return new JsonResponse($this->enquirySerialiser->enquiryPage($enquiry, $viewer));
     }
 
-    /** Create event (sc-31232): New event's body and its refusals, with `lead` a Member to give the role Lead. 201 with the Draft and the enquiry now Won; 403 to a Member, and `enquiry_not_open` (409) with nothing created once it is Won or Lost. */
-    #[Route('/api/orgs/{organisationId}/enquiries/{enquiryId}/event', name: 'orgs_enquiries_event', requirements: ['enquiryId' => self::ID], methods: ['POST'])]
+    /** Create event (sc-31232): New event's body and its refusals, with `lead` a Member to give the role Lead. 201 with the Draft and the enquiry now Won; an `Assistant-Call-Id` only from a `propose_event` call for this enquiry (sc-170796); 403 to a Member, and `enquiry_not_open` (409) with nothing created once it is Won or Lost. */
+    #[Route('/api/orgs/{organisationId}/enquiries/{enquiryId}/event', name: 'orgs_enquiries_event', requirements: ['enquiryId' => self::ID], defaults: [ProposalAcceptance::FOR => ['propose_event', 'enquiryId']], methods: ['POST'])]
     public function createEvent(Request $request, string $organisationId, string $enquiryId): JsonResponse
     {
         [$organisation, $viewer] = $this->viewer($organisationId);

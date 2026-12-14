@@ -35,6 +35,7 @@ final readonly class UnheardRefunds
         private SubscriptionRepository $subscriptionRepository,
         private PaymentProviderInterface $paymentProvider,
         private LoggerInterface $logger,
+        private RefundSettlements $refundSettlements,
     ) {
     }
 
@@ -125,11 +126,12 @@ final readonly class UnheardRefunds
                     $invoice->getNumber(),
                     $this->organisationName($refund),
                 ), ['refund' => $refund->getId()->toRfc4122(), 'invoice' => $invoice->getId()->toRfc4122(), 'organisation' => $refund->getOrganisationId()?->toRfc4122()]);
+                $this->refundSettlements->termRefundRefused($refund, RefundSettlements::NOT_HELD);
             } else {
                 $refund->heard($made->ref);
 
-                if (null !== $made->refunded) {
-                    $refund->settled($made->refunded, $now);
+                if (null !== $made->refunded && $refund->settled($made->refunded, $now) && !$made->refunded) {
+                    $this->refundSettlements->termRefundRefused($refund, RefundSettlements::REJECTED_UNHEARD);
                 }
             }
 

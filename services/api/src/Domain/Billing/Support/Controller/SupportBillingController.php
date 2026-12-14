@@ -302,7 +302,7 @@ final readonly class SupportBillingController
         $account = $subscription->getBillingAccount();
         $timeZone = $subscription->getOrganisation()->getTimezone();
         $lines = $this->creditLineReader->read($account->getId(), $timeZone, self::EVERY_CREDIT_LINE);
-        $returned = $this->creditBackLines->returned($account->getId());
+        $returned = $this->creditBackLines->returned($account->getId(), $timeZone);
         $corrected = $this->creditCorrectionRepository->linesCorrectedOn($account);
         $awaiting = $this->creditCorrectionRepository->findAwaitingOn($account);
         $staff = $this->staff();

@@ -8,6 +8,7 @@ import {
   partyOf,
 } from './guestCompanions.ts';
 import { demoWords } from './demoWords.ts';
+import { askStarts } from './guestAskStates.ts';
 import { type GuestSeating, TABLE_4, TABLE_6 } from './guestTable.ts';
 import type { DemoLink } from './settings.ts';
 
@@ -19,6 +20,16 @@ export function asksWho(party: Party): boolean {
 /** Derived, never stored: Coming when any row is Coming, the named guest's own toggle included. */
 export function householdReply(party: Party): 'coming' | 'notComing' {
   return party.own || comingWith(party).length > 0 ? 'coming' : 'notComing';
+}
+
+/** sc-171838: in the Chief case the named guest's own reply is greeted by their own row, Not coming; the hosts' recorded reply is not. */
+export function greetsAs(party: Party, answer: Answer): Answer {
+  return asksWho(party) && answer === 'coming' && !party.own ? 'notComing' : answer;
+}
+
+/** sc-171838: the door line says who the code lets in, so it follows the Chief case whoever recorded the reply. */
+export function letsHousehold(visit: Pick<Visit, 'party' | 'recorded'>): boolean {
+  return visit.recorded?.answer === 'coming' && greetsAs(visit.party, 'coming') === 'notComing';
 }
 
 export function householdCount(party: Party): { coming: number; people: number } {
@@ -201,15 +212,15 @@ export const GUEST_HOUSEHOLD_STATES = {
     },
   },
   householdNotSure: {
-    name: 'Not sure yet sent: everyone else held',
-    starts: recorded('notSure', HOUSEHOLD),
+    name: 'Not sure yet sent: everyone else held, and sc-1363’s When should we ask you again?',
+    starts: { ...askStarts('maybe_recorded'), party: HOUSEHOLD, companionsComing: 0 },
   },
   householdReturning: {
-    name: 'Returning, Coming without the named guest: Change my answer reopens the toggles',
+    name: 'Returning, Coming without the named guest: We’ll miss you, and Change my answer reopens the toggles',
     starts: recorded('coming', CHIEF_CASE),
   },
   householdChiefSeated: {
-    name: 'Tables shared, Coming without the named guest: where the household sits, under the answer',
+    name: 'Tables shared, Coming without the named guest: We’ll miss you, and where the household sits under the answer',
     starts: { ...recorded('coming', CHIEF_CASE), seating: CHIEF_SEATED },
   },
   householdChiefSeatedOnTheDay: {

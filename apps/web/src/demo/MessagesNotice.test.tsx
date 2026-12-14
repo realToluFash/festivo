@@ -197,6 +197,33 @@ describe('a guest’s conversation at a desk (sc-3976)', () => {
     expect(screen.getByText('This WhatsApp message waits until 09:00, their time.')).toBeDefined();
   });
 
+  it(
+    'past the hourly limit says when, and a press still past it says when again (sc-171229)',
+    SLOW,
+    async () => {
+      await messages('noticeAskLimited');
+      const line = screen.getByRole('alert').textContent ?? '';
+
+      expect(line).toMatch(/^Not sent\. Try again at \d\d:\d\d\.$/u);
+      fireEvent.click(screen.getByRole('button', { name: 'Ask an owner' }));
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect((await screen.findByRole('alert')).textContent).toBe(line);
+    },
+  );
+
+  it(
+    'with two credits warnings, past the hourly limit shows the line under the banner pressed only (sc-171229)',
+    SLOW,
+    async () => {
+      await messages('creditsWarningTwoAskLimited');
+      const line = screen.getByRole('alert');
+
+      expect(line.textContent).toMatch(/^Not sent\. Try again at \d\d:\d\d\.$/u);
+      expect(line.closest('[data-cw]')?.getAttribute('data-cw')).toBe('before');
+      expect(screen.getAllByRole('button', { name: 'Ask an owner' })).toHaveLength(2);
+    },
+  );
+
   it('asks an owner in place of Add credits, for a member without billing', SLOW, async () => {
     await messages('noticeAskFailed');
 

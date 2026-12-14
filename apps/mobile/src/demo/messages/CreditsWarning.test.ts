@@ -19,8 +19,9 @@ const READY: AskState = { ask: 'ready', pressed: null };
 describe('the credits warning in the app (sc-163882)', () => {
   it('words the banner as the web’s demo does', () => {
     expect(CW.title('Reminders to answer')).toBe('Not enough credits for Reminders to answer');
-    expect(CW.text(remindersWarning().date, 133)).toBe(
-      'It sends on Thursday, Dec 10 at 10:00 and its SMS and WhatsApp messages need about 133 credits. Email goes either way.',
+    expect(remindersWarning().count).toBe(128);
+    expect(CW.text(remindersWarning().date, remindersWarning().count)).toBe(
+      'It sends on Thursday, Dec 10 at 10:00 and its SMS and WhatsApp messages need about 128 credits. Email goes either way.',
     );
     expect(CW.text('Friday, Dec 18 at 10:00', 1)).toContain('about 1 credit.');
     expect(CW.inApp).toBe('Credits cannot be added in the app.');
@@ -64,8 +65,26 @@ describe('the credits warning in the app (sc-163882)', () => {
     expect(nextShort([remindersWarning(), beforeWarning()])).toBeNull();
   });
 
+  it('past the hourly limit, says when under the pressed banner only (sc-171229)', () => {
+    const two = creditsStart('creditsWarningTwoAskLimited');
+
+    expect(creditsStart('creditsWarningAskLimited')).toMatchObject({
+      limited: true,
+      ask: 'failed',
+      pressed: 'reminders',
+    });
+    expect(two).toMatchObject({ limited: true, ask: 'failed', pressed: 'before' });
+    expect(bannerAsk(two, 'before')).toMatchObject({ failed: true });
+    expect(bannerAsk(two, 'reminders')).toMatchObject({ failed: false });
+    expect(creditsStart('creditsWarningAskFailed').limited).not.toBe(true);
+    expect(CW.notSent(Date.parse('2026-12-14T10:27:00Z'))).toMatch(
+      /^Not sent\. Try again at \d\d:\d\d\.$/u,
+    );
+    expect(CW.notSent(null)).toBe('Not sent. Try again in a moment.');
+  });
+
   it('has the web’s states, the one-owner confirmation and the bell on a muted event among them', () => {
-    expect(CREDITS_STATES).toHaveLength(15);
+    expect(CREDITS_STATES).toHaveLength(17);
     expect(creditsStart('creditsWarningAskedOne')).toMatchObject({ ask: 'sent', owners: 1 });
     expect(CW.asked(1)).toBe('The owner has been sent the link to Plan and billing.');
     expect(creditsStart('creditsWarningBell').bellMuted).not.toBe(true);

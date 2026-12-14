@@ -6,6 +6,7 @@ import {
   type AskState,
   answerAsk,
   arrive,
+  askFailedOf,
   askedOf,
   bannerAsk,
   beforeWarning,
@@ -23,10 +24,10 @@ import {
 const READY: AskState = { ask: 'ready', pressed: null };
 
 describe('the warning’s words (sc-163882)', () => {
-  it('counts one send only: the banner’s 133 against the row’s 268', () => {
-    expect(remindersSendCredits('2026-12-10')).toBe(133);
+  it('counts one send only: the banner’s 128 against the row’s 256', () => {
+    expect(remindersSendCredits('2026-12-10')).toBe(128);
     expect(textOf(remindersWarning())).toBe(
-      'It sends on Thursday, Dec 10 at 10:00 and its SMS and WhatsApp messages need about 133 credits. Email goes either way.',
+      'It sends on Thursday, Dec 10 at 10:00 and its SMS and WhatsApp messages need about 128 credits. Email goes either way.',
     );
   });
 
@@ -99,6 +100,26 @@ describe('one ask covers every banner (pm, #164632)', () => {
 
     expect(warnings.map((one) => one.key)).toEqual(['reminders', 'before']);
     expect(bannerAsk(start ?? READY, 'before')).toEqual({ kind: 'sent', announced: false });
+  });
+});
+
+describe('past the hourly limit (sc-171229)', () => {
+  it('says the minute a 429 named, and in a moment when it named none', () => {
+    const at = Date.UTC(2026, 11, 14, 10, 27);
+
+    expect(askFailedOf(at)).toMatch(/^Not sent\. Try again at \d\d:\d\d\.$/u);
+    expect(askFailedOf(null)).toBe('Not sent. Try again in a moment.');
+  });
+
+  it('opens Not sent under the pressed banner only, with two banners as with one', () => {
+    const one = warnStartOf('creditsWarningAskLimited');
+    const two = warnStartOf('creditsWarningTwoAskLimited');
+
+    expect(one).toMatchObject({ limited: true, ask: 'failed', pressed: 'reminders' });
+    expect(two).toMatchObject({ limited: true, ask: 'failed', pressed: 'before' });
+    expect(bannerAsk(two ?? READY, 'before')).toMatchObject({ failed: true });
+    expect(bannerAsk(two ?? READY, 'reminders')).toMatchObject({ failed: false });
+    expect(warnStartOf('creditsWarningAskFailed')?.limited).toBe(false);
   });
 });
 

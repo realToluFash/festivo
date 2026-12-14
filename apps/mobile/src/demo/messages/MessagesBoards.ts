@@ -38,6 +38,10 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
     'The owner has been sent the link to Plan and billing.',
   ],
   heldAskFailed: ['Ask an owner, not sent', 'Not sent. Try again in a moment., in an alert'],
+  heldAskLimited: [
+    'Ask an owner, past the hourly limit',
+    'Not sent. Try again at the minute, in an alert',
+  ],
   heldArrived: ['credits arrived, some went', '50 credits: the 18 went, the 124 is still first'],
   heldSent: ['after a send, held', '3 WhatsApp messages are waiting for credits'],
   heldSentOne: ['after a send, one held', '1 WhatsApp message is waiting for credits'],
@@ -223,6 +227,14 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   filtered: ['filtered: bounced', 'Bounced · 3, and only them'],
   resendInvited: ['a resend, an invitation', 'None of the 2 can be told yet'],
   resendSent: ['a resend, just sent', 'None of the 2 can be told yet'],
+  resendLeftOut: [
+    'a resend, one in progress and one held',
+    'Leaves out one in progress and one held; the wait line, then Credits cannot be added in the app',
+  ],
+  resendShortAsk: [
+    'a resend short of credits, Ask an owner',
+    'Bisi Okafor, Admin: the wait line, then Ask an owner; no Send without',
+  ],
   nobody: ['nobody matches', 'Coming · 0: Nobody matches, and Send opens no check'],
   longSubject: ['a subject too long', 'Shorten the subject to 150 characters or fewer'],
   longMessage: ['a message too long', 'Shorten the message to 10,000 characters or fewer'],
@@ -307,6 +319,7 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   askSent: ['ask an owner, sent', 'The owners have been sent the link to Plan and billing'],
   askSentOne: ['ask an owner, one owner', 'The owner has been sent the link to Plan and billing'],
   askFailed: ['ask an owner, not sent', 'Not sent. Try again in a moment.'],
+  askLimited: ['ask an owner, past the hourly limit', 'Not sent. Try again at the minute.'],
   sendWithout: ['after Send without SMS', 'The ten seconds, told by Email only'],
   noticeNoConsent: [
     'refused: has not agreed to WhatsApp',
@@ -348,6 +361,10 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
     'The owners have been sent the link to Plan and billing',
   ],
   noticeAskFailed: ['the notice waits: asking failed', 'Not sent. Try again in a moment.'],
+  noticeAskLimited: [
+    'the notice waits: asking past the hourly limit',
+    'Not sent. Try again at the minute.',
+  ],
   textsBackOn: ['texts back on after START', 'Kwame Mensah started texts again · 08:30'],
   attachmentsNotKept: [
     'attachments not kept',
@@ -436,6 +453,14 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   reachedQuiet: [
     'a text waiting for the morning',
     'Valentina Restrepo: SMS · Waiting until 09:00, their time; In progress',
+  ],
+  sentPageOnly: [
+    'sent with no channel ticked',
+    'Reached 0 of 96 · 96 on their page only; each row reads On their page only, no fix',
+  ],
+  sentPageOnlyResent: [
+    'sent with no channel, then resent by email',
+    'Kwame Mensah and Marta Silva: Email · Sending…, in progress; 2 on their page only',
   ],
   smsLine: [
     'SMS ticked: who it reaches',

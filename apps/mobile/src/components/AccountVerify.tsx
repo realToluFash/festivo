@@ -54,6 +54,7 @@ export function VerifyScreen({
   autoFocus = true,
   opener,
   onClose,
+  refusesFirst,
   onVerify,
   onResend,
   onTextInstead,
@@ -76,6 +77,8 @@ export function VerifyScreen({
   autoFocus?: boolean;
   opener: RefObject<ScreenReaderTarget | null>;
   onClose: () => void;
+  /** What the client finds wrong with the code before sending it: the button does not turn, and nothing is said as if it were checked (sc-170868). */
+  refusesFirst?: ((code: string) => CodeError | null) | undefined;
   /** Resolves to why the code was not taken, or null once it is. */
   onVerify: (code: string) => Promise<CodeSays | null>;
   onResend: () => Promise<boolean>;
@@ -101,11 +104,21 @@ export function VerifyScreen({
 
   async function verify(): Promise<void> {
     if (verifying) return;
+    // Found before the button turns, so nothing is said as if it were checked (sc-170868).
+    const found = refusesFirst?.(code.current) ?? null;
+    if (found != null) {
+      keysStayDown();
+      show({ error: found, checked: true });
+      return;
+    }
     keysStayDown();
     setVerifying(true);
     const says = await onVerify(code.current);
     setVerifying(false);
-    if (says == null) return;
+    if (says != null) show(says);
+  }
+
+  function show(says: CodeSays): void {
     setError(says.error);
     setRefusal(says.checked ? null : says);
     if (says.checked) focusChecked(field);

@@ -7,6 +7,8 @@ namespace App\Tests\Functional\Billing;
 use App\Domain\Billing\Contract\ContractRecorder;
 use App\Domain\Billing\Contract\ContractTerms;
 use App\Domain\Billing\Contract\Model\ContractDetails;
+use App\Domain\Billing\Model\ChangedBy;
+use App\Domain\Billing\SubscriptionChanger;
 use App\Domain\Billing\Trial\Command\RunTrialsCommand;
 use App\Domain\Billing\Trial\EnterpriseTrials;
 use App\Domain\Organisation\OrganisationFounder;
@@ -24,6 +26,7 @@ use App\Enum\PaymentTerms;
 use App\Enum\Plan;
 use App\Enum\PlanFeature;
 use App\Enum\SubscriptionSource;
+use App\Enum\SubscriptionStatus;
 use App\Enum\SupportPermission;
 use App\Http\IdempotencyKey;
 use App\Integrations\Paddle\PaddleApi;
@@ -331,6 +334,8 @@ final class TrialTest extends ApiTestCase
             self::assertSame([409, ErrorCode::PlanChangeUnavailable->type()], [$this->statusCode(), $refused['type'] ?? null], $path . ' while the term is to come');
         }
         self::assertSame([Plan::Enterprise, null], [$this->subscription()->getPlan(), $this->subscription()->getScheduledPlan()], 'nothing changed');
+        $this->as($this->owner, 'POST', $this->orgPath() . '/billing/enquiry', ['plan' => 'enterprise']);
+        self::assertStringContainsString('The contract runs until 14 January 2028.', $this->mailBodies('mail.plan_enquiry')[0] ?? '', 'the contract\'s last day, not its first');
 
         self::mockTime(new DateTimeImmutable('2027-01-15T00:00:00Z'));
         $contract = self::em()->getRepository(Contract::class)->findOneBy([]) ?? self::fail('The contract is not saved.');
@@ -386,6 +391,18 @@ final class TrialTest extends ApiTestCase
         $bodies = $this->mailBodies('mail.plan_enquiry');
         self::assertCount(1, $bodies);
         self::assertStringContainsString('The organisation is on an Enterprise trial until 10 January 2027.', $bodies[0]);
+    }
+
+    #[Test]
+    public function aTrialOverAProviderSubscriptionCancelledBackToFreeIsActive(): void
+    {
+        self::service(SubscriptionChanger::class)->changeStatus($this->subscription(), SubscriptionStatus::Cancelled, ChangedBy::system('paddle:canceled', 'Cancelled at Paddle.'));
+        self::em()->flush();
+
+        $this->started();
+
+        self::assertSame(SubscriptionStatus::Active, $this->subscription()->getStatus());
+        self::assertSame('active', $this->as($this->owner, 'GET', $this->orgPath() . '/billing/plan')['status'] ?? null);
     }
 
     private function started(): void

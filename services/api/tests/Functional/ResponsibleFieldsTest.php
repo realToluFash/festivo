@@ -17,6 +17,7 @@ use App\Entity\DoorCodeRedemption;
 use App\Entity\EmailAddress;
 use App\Entity\Enquiry;
 use App\Entity\EnquiryNote;
+use App\Entity\Event;
 use App\Entity\EventChange;
 use App\Entity\EventMute;
 use App\Entity\EventPerson;
@@ -26,6 +27,7 @@ use App\Entity\GuestDataHold;
 use App\Entity\GuestErasure;
 use App\Entity\GuestImport;
 use App\Entity\GuestMessage;
+use App\Entity\GuestMessageTold;
 use App\Entity\GuestReplyLook;
 use App\Entity\GuestRequest;
 use App\Entity\GuestWhatsAppConsent;
@@ -130,6 +132,7 @@ final class ResponsibleFieldsTest extends FunctionalTestCase
         Enquiry::class . '::assignedTo' => self::UNASSIGNED,
         Enquiry::class . '::createdBy' => self::HISTORY,
         EnquiryNote::class . '::author' => self::HISTORY,
+        Event::class . '::madeLiveBy' => self::HISTORY,
         EventChange::class . '::actor' => self::HISTORY,
         EventMute::class . '::user' => self::ACCOUNT,
         EventPerson::class . '::grantedBy' => self::HISTORY,
@@ -145,6 +148,7 @@ final class ResponsibleFieldsTest extends FunctionalTestCase
         GuestImport::class . '::reversedBy' => self::HISTORY,
         GuestMessage::class . '::cancelledBy' => self::HISTORY,
         GuestMessage::class . '::createdBy' => self::HISTORY,
+        GuestMessageTold::class . '::markedBy' => self::HISTORY,
         GuestReplyLook::class . '::user' => self::ACCOUNT,
         GuestRequest::class . '::raisedBy' => self::HISTORY,
         GuestRequest::class . '::closedBy' => self::HISTORY,

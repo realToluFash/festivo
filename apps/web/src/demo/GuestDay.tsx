@@ -12,7 +12,7 @@ import {
 import { hasStep, partyLine } from './guestCompanions.ts';
 import { dayWords, hasWhere, mapsLink, placeOf } from './guestDay.ts';
 import { HouseholdLines } from './GuestHousehold.tsx';
-import { asksWho } from './guestHouseholdAnswer.ts';
+import { asksWho, letsHousehold } from './guestHouseholdAnswer.ts';
 import { GUEST_KITCHEN_SAVED_ID, GuestKitchenSaved } from './GuestKitchen.tsx';
 import { DoorCode, Line, TextAction } from './GuestParts.tsx';
 import { useWakeLock } from './useWakeLock.ts';
@@ -27,6 +27,7 @@ export function YourCode({ visit, words }: { visit: Visit; words: Words }) {
     <DoorCode
       words={words}
       companions={visit.companionsComing}
+      household={letsHousehold(visit)}
       heading={dayWords(visit.lang).code}
       cardRef={setCard}
     />

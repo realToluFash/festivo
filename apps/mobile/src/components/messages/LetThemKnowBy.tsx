@@ -1,13 +1,18 @@
 import type { GuestMessageChannel, GuestMessageCheck } from '@soirely/api-client';
 import { NotReached, type Who, answeredWithin } from '@soirely/domain';
-import { useEffect, useState } from 'react';
+import { type Ref, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { api } from '../../api.ts';
 import { currentLocale } from '../../i18n/index.ts';
 import { smsReachWords, whatsAppReachWords } from '../../kit/channelLines.ts';
-import { CHANNELS, answerFor, audienceInput, toggled } from '../../kit/guestMessages.ts';
+import {
+  CHANNELS,
+  answerFor,
+  audienceInput,
+  channelPressHandler,
+} from '../../kit/guestMessages.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Glyph } from '../Glyph.tsx';
 import { MessageGlyph } from '../MessageMarks.tsx';
@@ -26,18 +31,21 @@ function ChannelTick({
   onPress,
   off,
   testID,
+  ref,
 }: {
   channel: GuestMessageChannel;
   on: boolean;
   onPress: () => void;
   off: boolean;
   testID: string;
+  ref?: Ref<ViewInstance> | undefined;
 }) {
   const { t } = useTranslation();
   const word = t(`eventMessages.${CHIP_KEY[channel]}`);
 
   return (
     <Pressable
+      ref={ref}
       onPress={onPress}
       disabled={off}
       style={({ pressed }) => [
@@ -69,6 +77,7 @@ export function ChannelTicks({
   onChange,
   at,
   off = false,
+  tickRef,
 }: {
   channels: readonly GuestMessageChannel[];
   onChange: (next: GuestMessageChannel[]) => void;
@@ -76,7 +85,12 @@ export function ChannelTicks({
   at: 'channel' | 'check';
   /** Held as they are while Soirely answers Send (sc-134695). */
   off?: boolean;
+  /** Each chip, for a screen reader's focus to come back to when a tick redraws the check around it. */
+  tickRef?: ((channel: GuestMessageChannel) => Ref<ViewInstance>) | undefined;
 }) {
+  // Each render starts from the parent's selection, including after Undo or a refused change.
+  const press = channelPressHandler(channels, onChange);
+
   return (
     <View style={styles.ticks}>
       {CHANNELS.map((channel) => (
@@ -84,9 +98,10 @@ export function ChannelTicks({
           key={channel}
           channel={channel}
           on={channels.includes(channel)}
-          onPress={() => onChange(toggled(channels, channel))}
+          onPress={() => press(channel)}
           off={off}
           testID={`messages.${at}.${channel}`}
+          ref={tickRef?.(channel)}
         />
       ))}
     </View>
@@ -97,8 +112,10 @@ export function ChannelTicks({
 export function LetThemKnowBy({
   channels,
   onChange,
+  off,
 }: {
   channels: readonly GuestMessageChannel[];
+  off: boolean;
   onChange: (next: GuestMessageChannel[]) => void;
 }) {
   const { t } = useTranslation();
@@ -110,7 +127,7 @@ export function LetThemKnowBy({
           {t('eventMessages.letThemKnowBy')}
         </Text>
       </View>
-      <ChannelTicks channels={channels} onChange={onChange} at="channel" />
+      <ChannelTicks channels={channels} onChange={onChange} at="channel" off={off} />
     </View>
   );
 }
