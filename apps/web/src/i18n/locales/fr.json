@@ -8753,6 +8753,7 @@
     "sendWithoutSms": "Envoyer sans SMS",
     "sendByEmailOnly": "Envoyer par e-mail uniquement",
     "askOwner": "Demander à un propriétaire",
+    "askLimited": "Envoi impossible. Réessayez à {{time}}.",
     "askNotSent": "Envoi impossible. Réessayez dans un instant.",
     "addCredits": "Ajouter des crédits",
     "ownersSent_one": "Le lien vers Forfait et facturation a été envoyé au propriétaire.",
@@ -9829,6 +9830,7 @@
     "askSent_one": "Le lien vers Comparer les forfaits a été envoyé au propriétaire.",
     "askSent_many": "Le lien vers Comparer les forfaits a été envoyé aux propriétaires.",
     "askSent_other": "Le lien vers Comparer les forfaits a été envoyé aux propriétaires.",
+    "askLimited": "Envoi impossible. Réessayez à {{time}}.",
     "askNotSent": "Envoi impossible. Réessayez dans un instant.",
     "enterprise": {
       "live": "Le forfait Enterprise n’a pas de limite d’événements publiés.",
