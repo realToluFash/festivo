@@ -1,0 +1,33 @@
+# Needs METRO_URL, E1 (E1 is an open enquiry whose client is Adaeze Okafor, with an email and no consultation).
+# sc-164969 tablet on its side: an enquiry reached from Enquiries, Back with and after a docked panel
+appId: host.exp.Exponent
+---
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /landscape
+- waitForAnimationToEnd: { timeout: 3000 }
+- openLink: ${METRO_URL}/--/enquiries
+- extendedWaitUntil: { visible: { id: 'enquiries.row.${E1}' }, timeout: 20000 }
+- tapOn: { id: 'enquiries.row.${E1}' }
+- extendedWaitUntil: { visible: { id: 'enquiry.reach' }, timeout: 15000 }
+- back
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: { id: 'enquiries.row.${E1}' }
+- assertNotVisible: { id: 'enquiry.reach' }
+- takeScreenshot: nav-4-enquiry-back-no-panel
+- tapOn: { id: 'enquiries.row.${E1}' }
+- extendedWaitUntil: { visible: { id: 'enquiry.reach' }, timeout: 15000 }
+- scrollUntilVisible: { element: { id: 'enquiry.closeAsLost' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'enquiry.closeAsLost' }
+- extendedWaitUntil: { visible: { id: 'enquiry.close' }, timeout: 5000 }
+- back
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertNotVisible: { id: 'enquiry.close' }
+- assertVisible: { id: 'enquiry.reach' }
+- takeScreenshot: nav-5-lost-closed
+- back
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: { id: 'enquiries.row.${E1}' }
+- assertNotVisible: { id: 'enquiry.reach' }
+- takeScreenshot: nav-6-enquiry-back-after-panel

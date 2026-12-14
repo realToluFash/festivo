@@ -173,6 +173,14 @@ export const SLOW_ANSWER_STATES = [
   { key: 'cancelHeld', name: 'Cancel on its way: the countdown holds' },
 ] as const;
 
+const PAGE_ONLY_STATES = [
+  { key: 'sentPageOnly', name: 'Who it reached, sent on their page only' },
+  {
+    key: 'sentPageOnlyResent',
+    name: 'Who it reached, sent on their page only, then resent by email',
+  },
+] as const;
+
 const TO_ROW_STATES = [
   { key: 'toRowAll', name: 'The To row: All guests, Assistant and the bell (sc-162660)' },
   { key: 'toRowSaved', name: 'The To row: a saved audience named in 60 characters (sc-162660)' },
@@ -324,6 +332,9 @@ export const MESSAGE_STATES = [
   ...STOPPED_STATES,
   ...TO_ROW_STATES,
   ...CREDITS_WARNING_STATES,
+  { key: 'resendLeftOut', name: 'A resend, one in progress and one held' },
+  { key: 'resendShortAsk', name: 'A resend short of credits, Ask an owner' },
+  ...PAGE_ONLY_STATES,
 ] as const;
 
 export type MessagesState = (typeof MESSAGE_STATES)[number]['key'];
@@ -377,6 +388,9 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
         !isNotCancelledState(one.key) &&
         !isStoppedState(one.key) &&
         !isCreditsWarningState(one.key) &&
+        one.key !== 'resendLeftOut' &&
+        one.key !== 'resendShortAsk' &&
+        !PAGE_ONLY_STATES.some((page) => page.key === one.key) &&
         !TO_ROW_STATES.some((row) => row.key === one.key),
     ).map((one) => ({ to: `${MESSAGES_AT}?state=${one.key}`, name: one.name })),
   },
@@ -492,6 +506,23 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
         name: 'Automatic messages open: the row mark on each warned row',
       },
     ],
+  },
+  {
+    name: 'Resend: who it left out (sc-3966)',
+    states: [
+      { to: `${MESSAGES_AT}?state=resendLeftOut`, name: 'A resend, one in progress and one held' },
+      {
+        to: `${MESSAGES_AT}?state=resendShortAsk`,
+        name: 'A resend short of credits, Ask an owner',
+      },
+    ],
+  },
+  {
+    name: 'Sent on their page only: who it reached (sc-3966)',
+    states: PAGE_ONLY_STATES.map((one) => ({
+      to: `${MESSAGES_AT}?state=${one.key}`,
+      name: one.name,
+    })),
   },
 ];
 
@@ -1197,7 +1228,8 @@ export type Kind =
   | 'none'
   | 'cant'
   | 'noEmail'
-  | 'stopped';
+  | 'stopped'
+  | 'pageOnly';
 export type AddressFix = 'fixEmail' | 'addEmail' | 'addPhone';
 export type Fix = AddressFix | 'toldInPerson' | 'copyLink' | 'trySms' | 'tellWhatsApp';
 
@@ -2054,6 +2086,130 @@ export const SO_FAR = {
   ],
 };
 
+const PAGE_ONLY_LINE: Line = { mark: 'none', word: MW.legendPageOnly };
+const pageOnly = (id: string, name: string): Unreached =>
+  person(id, name, 'pageOnly', [], ['toldInPerson'], PAGE_ONLY_LINE);
+
+export const PAGE_ONLY: readonly Unreached[] = [
+  {
+    ...withPhone(pageOnly('kwame', 'Kwame Mensah'), {
+      perPart: 9,
+      theirTime: NOW,
+      digits: '447700900412',
+    }),
+    address: 'kwame.mensah@outlook.com',
+  },
+  { ...pageOnly('marta', 'Marta Silva'), address: 'marta.silva@gmail.com' },
+  { ...pageOnly('tomas', 'Tomás Ferreira'), address: OLD_ADDRESS },
+  pageOnly('joaquin', 'Joaquín Ruiz'),
+];
+
+const PAGE_ONLY_BOUNCING: readonly string[] = [OLD_ADDRESS];
+
+const emailWorks = (one: Unreached): boolean =>
+  one.address != null && !PAGE_ONLY_BOUNCING.includes(one.address);
+
+/** A page-only person with the addresses saved for them on any message: a phone added has no rate on record, so it is texted at the one credit the check counts for it. */
+function pageOnlySaved(one: Unreached, updates: readonly Update[] = []): Unreached {
+  const email = updates.filter((update) => update.fix !== 'addPhone').at(-1);
+  const added = updates.some((update) => update.fix === 'addPhone');
+
+  return {
+    ...one,
+    ...(email == null ? {} : { address: email.address }),
+    ...(added && one.phone == null ? { phone: { perPart: 1, theirTime: NOW } } : {}),
+  };
+}
+
+/** Who a resend of a page-only message tells on each ticked channel: WhatsApp in place of a text (sc-3954). */
+function pageOnlyBy(one: Unreached, ticks: Ticks): Ticks {
+  const whatsApp = ticks.whatsApp && WHATSAPP_NUMBERS[one.id] != null;
+
+  return {
+    email: ticks.email && emailWorks(one),
+    sms: ticks.sms && !whatsApp && one.phone != null && one.phone.stopped !== true,
+    whatsApp,
+  };
+}
+
+function pageOnlyWhy(one: Unreached, ticks: Ticks): readonly string[] {
+  return [
+    ...(ticks.email && !emailWorks(one)
+      ? [one.address == null ? MW.noEmail : MW.addressBouncing]
+      : []),
+    ...(ticks.sms && (one.phone == null || one.phone.stopped === true)
+      ? [one.phone == null ? MW.noPhone : MW.stoppedTexts]
+      : []),
+    ...(ticks.whatsApp && WHATSAPP_NUMBERS[one.id] == null ? [MW.hasNotAgreedWhatsApp] : []),
+  ];
+}
+
+const CHANNEL_WORD: Record<keyof Ticks, string> = {
+  email: MW.email,
+  sms: MW.sms,
+  whatsApp: MW.whatsApp,
+};
+const NOTHING_ON: Partial<Record<keyof Ticks, string>> = { email: MW.noEmail, sms: MW.noPhone };
+
+function derivedWhy(one: Unreached, channel: keyof Ticks): string | null {
+  if (channel === 'email') return one.address == null ? MW.noEmail : null;
+  if (channel === 'whatsApp') {
+    return WHATSAPP_NUMBERS[one.id] == null ? MW.hasNotAgreedWhatsApp : null;
+  }
+  if (one.phone == null) return MW.noPhone;
+
+  return one.phone.stopped === true ? MW.stoppedTexts : null;
+}
+
+/** Still can't be told: the reason for each ticked channel only, the row's own where it has one (pm, 14 Dec, on ux's #168691). */
+function whyOnTicks(one: Unreached, ticks: Ticks): readonly string[] {
+  const lines = one.lines.slice(0, -1);
+
+  return (['email', 'sms', 'whatsApp'] as const)
+    .filter((channel) => ticks[channel])
+    .flatMap((channel) => {
+      const line = lines.find(
+        ({ word }) =>
+          word === CHANNEL_WORD[channel] ||
+          word.startsWith(`${CHANNEL_WORD[channel]} · `) ||
+          word === NOTHING_ON[channel],
+      );
+      const why = line == null ? derivedWhy(one, channel) : (line.why ?? line.word);
+
+      return why == null ? [] : [why];
+    });
+}
+
+const RESENT_LINE: Record<'email' | 'whatsApp', Line> = {
+  email: { mark: 'sending', word: MW.email, why: MW.sending },
+  whatsApp: { mark: 'sending', word: MW.whatsApp, why: MW.sending },
+};
+
+const WHATSAPP_HELD: Line = { mark: 'held', word: `${MW.whatsApp} · ${MW.held}` };
+
+function pageOnlyNow(
+  one: Unreached,
+  told: Ticks | undefined,
+  texted: Texted | undefined,
+  whatsAppHeld = false,
+): Unreached {
+  const whatsApp = whatsAppHeld ? WHATSAPP_HELD : RESENT_LINE.whatsApp;
+  const lines = [
+    ...(told?.email === true ? [RESENT_LINE.email] : []),
+    ...(texted == null ? [] : [TEXTED_LINE[texted]]),
+    ...(told?.whatsApp === true ? [whatsApp] : []),
+  ];
+
+  if (lines.length === 0) return offeredSms(one);
+
+  return {
+    ...one,
+    kind: lines.length === 1 && (texted === 'held' || whatsAppHeld) ? 'held' : 'inProgress',
+    lines,
+    fixes: ['toldInPerson'],
+  };
+}
+
 /** A scheduled message that went (sc-166191): seen by as many as one sent from New is (`outOf`), and one reached guest drawn, delivered at its time. */
 export const SCHED_SEEN = 3;
 
@@ -2146,6 +2302,7 @@ export const KIND_ORDER: readonly Kind[] = [
   'noEmail',
   'none',
   'cant',
+  'pageOnly',
 ];
 
 export function reachFrom(of: number, seen: number, unreached: readonly Unreached[]): Reach {
@@ -2188,6 +2345,8 @@ export function legendWord(kind: 'reached' | Kind): string {
       return MW.legendNoEmail;
     case 'stopped':
       return HW.caughtGroup;
+    case 'pageOnly':
+      return MW.legendPageOnly;
     default:
       return MW.legendNoEmailOrPhone;
   }
@@ -2197,7 +2356,11 @@ export function reachLine(
   reach: Reach,
   lead: string = filled(MW.seenByStart, { count: reach.seen }),
 ): string {
-  const counted = reach.parts.flatMap((part) => {
+  return [lead, ...countedOf(reach)].join(' · ');
+}
+
+function countedOf(reach: Reach): readonly string[] {
+  return reach.parts.flatMap((part) => {
     switch (part.kind) {
       case 'inProgress':
         return [many('inProgressCount', part.count)];
@@ -2223,12 +2386,12 @@ export function reachLine(
         return [many('noEmailCount', part.count)];
       case 'stopped':
         return [`${HW.caughtGroup} · ${part.count}`];
+      case 'pageOnly':
+        return [many('pageOnlyCount', part.count)];
       default:
         return [];
     }
   });
-
-  return [lead, ...counted].join(' · ');
 }
 
 export const PARKING_OF = GUESTS_N;
@@ -2239,18 +2402,47 @@ export function isFixedThread(thread: ConvoId): thread is 'parking' | 'invite' |
   return thread === 'parking' || thread === 'invite' || thread === 'receipts';
 }
 
+export type MarksAt = ConvoId | `${'parking' | 'invite' | 'receipts'}+${number}`;
+
+function pageOnlyFollowUp(inbox: Pick<Inbox, 'outs'> | undefined, thread: ConvoId): boolean {
+  const last = inbox?.outs.filter((out) => out.thread === thread).at(-1);
+
+  return isFixedThread(thread) && last != null && channelsOf(last.ticks).length === 0;
+}
+
+export function marksAt(inbox: Pick<Inbox, 'outs'>, thread: ConvoId, of: ReachedOf): MarksAt {
+  return of === 'pageOnly' && isFixedThread(thread)
+    ? `${thread}+${inbox.outs.filter((out) => out.thread === thread).length}`
+    : thread;
+}
+
+export function openOf(inbox: Inbox, thread: ConvoId): ReachedOf {
+  if (inbox.resend?.thread === thread && inbox.resend.of != null) return inbox.resend.of;
+  if (inbox.pane.kind === 'reached' && inbox.pane.thread === thread) return inbox.pane.of;
+
+  return reachedOfThread(thread, inbox);
+}
+
+export function parkingOf(inbox: Pick<Inbox, 'reasons'>): ReachedOf {
+  return inbox.reasons === true ? 'reasons' : 'parking';
+}
+
 export function reachedOfThread(
   thread: ConvoId,
   inbox?: Pick<Inbox, 'reasons' | 'outs' | 'scheds'>,
 ): ReachedOf {
+  if (pageOnlyFollowUp(inbox, thread)) return 'pageOnly';
   if (thread === 'parking' && inbox?.reasons === true) return 'reasons';
   if (
     inbox?.scheds.some((one) => one.id === thread && one.outcome === 'sent') === true &&
     inbox.outs.every((out) => out.thread !== thread)
   )
     return 'sched';
+  if (isFixedThread(thread)) return thread;
 
-  return isFixedThread(thread) ? thread : 'new';
+  const last = inbox?.outs.filter((out) => out.thread === thread).at(-1);
+
+  return last != null && channelsOf(last.ticks).length === 0 ? 'pageOnly' : 'new';
 }
 
 export function phoneProblem(value: string): string | null {
@@ -2563,6 +2755,7 @@ export interface Who {
   groups: readonly ReachGroup[];
   /** Who a resend is for: not reached, not marked as told, and not in progress. */
   waiting: readonly Unreached[];
+  waitingCount?: number;
 }
 
 function baseOf(of: ReachedOf): readonly Unreached[] {
@@ -2592,9 +2785,76 @@ function progressOf(inbox: Pick<Inbox, 'quietText'>): readonly Unreached[] {
   return inbox.quietText === true ? [VALENTINA, ...SO_FAR.progress] : SO_FAR.progress;
 }
 
+function markedLine(): Line {
+  return {
+    mark: 'delivered',
+    word: filled(MW.markedToldLine, { who: READER, when: SENT_AGAIN_AT }),
+  };
+}
+
+function pageOnlyWho(inbox: Inbox, thread: ConvoId, groups: readonly Group[]): Who {
+  const of = countOf(outsIn(inbox, thread).at(-1)?.to ?? COMING, groups) ?? 0;
+  const at = marksAt(inbox, thread, 'pageOnly');
+  const marks = inbox.marked[at] ?? [];
+  const resent = inbox.resent?.[at];
+  const drawn = PAGE_ONLY.slice(0, of).map((one) =>
+    pageOnlyNow(
+      one,
+      resent?.people[one.id],
+      textedIn(inbox, at, one.id),
+      resent?.whatsAppHeld?.includes(one.id),
+    ),
+  );
+  const people = drawn.filter((one) => !marks.includes(one.id));
+  const marked = marks
+    .flatMap((id) => drawn.filter((one) => one.id === id))
+    .map(({ updated: _updated, offer: _offer, ...one }) => ({
+      ...one,
+      lines: [...(one.kind === 'pageOnly' ? [] : one.lines), markedLine()],
+      fixes: [],
+    }));
+  const more = Math.max(0, of - drawn.length);
+  const moreTold = resent?.more === true ? more : 0;
+  const counted: Partial<Record<Kind, number>> = {
+    inProgress: moreTold,
+    pageOnly: more - moreTold,
+  };
+  const kinds = KIND_ORDER.map((kind) => {
+    const these = people.filter((one) => one.kind === kind);
+    const count = these.length + (counted[kind] ?? 0);
+
+    return { key: kind, name: legendWord(kind), people: these, count, more: count - these.length };
+  });
+  const reach: Reach = {
+    reached: marked.length,
+    of,
+    seen: 0,
+    parts: [
+      { kind: 'reached', count: marked.length },
+      ...kinds
+        .filter((group) => group.count > 0)
+        .map((group) => ({ kind: group.key, count: group.count })),
+    ],
+  };
+  const waiting = people.filter((one) => one.kind === 'pageOnly');
+
+  return {
+    reach,
+    line: countedOf(reach).join(' · '),
+    groups: [
+      ...kinds,
+      { key: 'told', name: MW.markedAsTold, people: marked, count: marked.length, more: 0 },
+      { key: 'reached', name: MW.legendReached, people: [], count: 0, more: 0 },
+    ],
+    waiting,
+    waitingCount: waiting.length + more - moreTold,
+  };
+}
+
 /** Who it reached for one message: its summary, its groups in Everyone's order, and who a resend is for; `groups` are the event's own. */
 export function whoOf(inbox: Inbox, of: ReachedOf, thread: ConvoId, groups: readonly Group[]): Who {
   if (of === 'receipts') return receiptsWho();
+  if (of === 'pageOnly') return pageOnlyWho(inbox, thread, groups);
   if (of === 'whatsAppInvite' || of === 'whatsAppInviteNoSms')
     return whatsAppInviteWho(of === 'whatsAppInvite');
 
@@ -2602,17 +2862,17 @@ export function whoOf(inbox: Inbox, of: ReachedOf, thread: ConvoId, groups: read
   const mine = (one: Unreached) =>
     offeredTell(
       offeredSms(
-        textedPerson(updatedPerson(one, savedOn(inbox, one.id, thread)), inbox.texted?.[one.id]),
+        textedPerson(
+          updatedPerson(one, savedOn(inbox, one.id, thread)),
+          textedIn(inbox, thread, one.id),
+        ),
       ),
     );
   const drawnProgress = progressOf(inbox);
   const people = baseOf(of)
     .filter((one) => !marks.includes(one.id))
     .map(mine);
-  const toldLine: Line = {
-    mark: 'delivered',
-    word: filled(MW.markedToldLine, { who: READER, when: SENT_AGAIN_AT }),
-  };
+  const toldLine = markedLine();
   const markable = of === 'new' ? [...drawnProgress, ...baseOf(of)] : baseOf(of);
   const marked = marks
     .flatMap((id) => markable.filter((one) => one.id === id))
@@ -2837,16 +3097,52 @@ export function shownOf(
   return { heading, groups, empty };
 }
 
-const TELLABLE_NOW: readonly string[] = ['yuki', 'amaka', 'priyanka'];
+const EMAIL_NOW: readonly string[] = ['yuki'];
+const TEXT_NOW: readonly string[] = ['amaka', 'priyanka'];
 const STILL_FIRST: readonly string[] = ['joaquin', 'sophie'];
 
 export interface ResendCheck {
   waiting: number;
   count: number;
+  inProgress: number;
+  held: number;
   unconfirmed: number;
   still: number;
   cant: readonly string[];
   credits: number;
+  whatsAppCredits: number;
+  /** Those it texts, which wait while there are no credits; whoever WhatsApp tells is not texted too (sc-3954). */
+  texts: number;
+  whatsApps: number;
+}
+
+function pageOnlyResend(inbox: Inbox, who: Who, ticks: Ticks): ResendCheck {
+  const countIn = (key: ReachGroup['key']) =>
+    who.groups.find((group) => group.key === key)?.count ?? 0;
+  const by = (one: Unreached) => pageOnlyBy(one, ticks);
+  const saved = who.waiting.map((one) => pageOnlySaved(one, inbox.updates[one.id]));
+  const tellable = saved.filter((one) => channelsOf(by(one)).length > 0);
+  const still = saved.filter((one) => !tellable.includes(one));
+  const waiting = who.waitingCount ?? who.waiting.length;
+  const more = waiting - who.waiting.length;
+  const moreTold = ticks.email ? more : 0;
+  const texted = tellable.filter((one) => by(one).sms);
+  const whatsApped = tellable.filter((one) => by(one).whatsApp);
+  const whatsAppCredits = whatsAppCreditsFor(whatsApped.map((one) => one.id));
+
+  return {
+    waiting,
+    count: tellable.length + moreTold,
+    inProgress: countIn('inProgress'),
+    held: countIn('held'),
+    unconfirmed: 0,
+    still: still.length + more - moreTold,
+    cant: still.map((one) => [one.name, ...pageOnlyWhy(one, ticks)].join(' · ')),
+    credits: texted.reduce((sum, one) => sum + (one.phone?.perPart ?? 1), 0) + whatsAppCredits,
+    whatsAppCredits,
+    texts: texted.length,
+    whatsApps: whatsApped.length,
+  };
 }
 
 /** A resend's check, from Who it reached as it is now: who can be told again, and who still can't. */
@@ -2855,15 +3151,28 @@ export function resendOf(
   thread: ConvoId,
   ticks: Ticks,
   groups: readonly Group[],
+  of: ReachedOf = openOf(inbox, thread),
 ): ResendCheck {
-  const of = reachedOfThread(thread, inbox);
-  const { waiting } = whoOf(inbox, of, thread, groups);
+  const who = whoOf(inbox, of, thread, groups);
+
+  if (of === 'pageOnly') return pageOnlyResend(inbox, who, ticks);
+
+  const { waiting, groups: listed } = who;
+  const countIn = (key: ReachGroup['key']) => listed.find((group) => group.key === key)?.count ?? 0;
   const unsent = (id: string) => savedOn(inbox, id, thread).filter((one) => !one.sent);
+  const byPhone = (one: (typeof waiting)[number]) =>
+    of === 'reasons' && one.phone != null && one.phone.stopped !== true;
+  const byEmail = (one: (typeof waiting)[number]) =>
+    (of === 'parking' && EMAIL_NOW.includes(one.id)) ||
+    unsent(one.id).some((update) => update.fix !== 'addPhone');
+  const byText = (one: (typeof waiting)[number]) =>
+    (of === 'parking' && TEXT_NOW.includes(one.id)) ||
+    byPhone(one) ||
+    unsent(one.id).some((update) => update.fix === 'addPhone');
+  const byWhatsApp = (one: (typeof waiting)[number]) =>
+    ticks.whatsApp && WHATSAPP_NUMBERS[one.id] != null;
   const tellable = waiting.filter(
-    (one) =>
-      (of === 'parking' && TELLABLE_NOW.includes(one.id)) ||
-      (of === 'reasons' && one.phone != null && one.phone.stopped !== true) ||
-      unsent(one.id).length > 0,
+    (one) => (ticks.email && byEmail(one)) || (ticks.sms && byText(one)) || byWhatsApp(one),
   );
   const still = waiting.filter((one) => !tellable.includes(one));
   const shown =
@@ -2873,22 +3182,32 @@ export function resendOf(
           ...still.filter((one) => !STILL_FIRST.includes(one.id)),
         ].slice(0, 2)
       : still;
-  const phones = tellable.filter(
-    (one) =>
-      one.kind === 'notConfirmed' || unsent(one.id).some((update) => update.fix === 'addPhone'),
-  ).length;
+  const texted = ticks.sms
+    ? tellable.filter(
+        (one) =>
+          !byWhatsApp(one) &&
+          (one.kind === 'notConfirmed' ||
+            byPhone(one) ||
+            unsent(one.id).some((update) => update.fix === 'addPhone')),
+      )
+    : [];
+  const whatsApped = tellable.filter(byWhatsApp);
+  const whatsAppCredits = whatsAppCreditsFor(whatsApped.map((one) => one.id));
 
   return {
     waiting: waiting.length,
     count: tellable.length,
+    inProgress: countIn('inProgress'),
+    held: countIn('held'),
     unconfirmed: tellable.filter((one) => one.kind === 'notConfirmed').length,
     still: still.length,
-    cant: shown.map((one) =>
-      [one.name, ...one.lines.slice(0, -1).map((line) => line.why ?? line.word)].join(' · '),
-    ),
+    cant: shown.map((one) => [one.name, ...whyOnTicks(one, ticks)].join(' · ')),
     credits:
-      (ticks.sms ? phones : 0) +
-      (ticks.whatsApp ? whatsAppCreditsFor(tellable.map((one) => one.id)) : 0),
+      texted.reduce((sum, one) => sum + (byPhone(one) ? (one.phone?.perPart ?? 1) : 1), 0) +
+      whatsAppCredits,
+    whatsAppCredits,
+    texts: texted.length,
+    whatsApps: whatsApped.length,
   };
 }
 
@@ -2913,6 +3232,13 @@ export interface Out {
   notCancelled?: NotCancelled | undefined;
   /** sc-134137: Cancel pressed and on its way; the countdown holds at its number until Soirely answers. */
   holding?: boolean;
+  setAside?: SetAside;
+}
+
+export interface SetAside {
+  resent?: Resent;
+  marked?: readonly string[];
+  texted: Readonly<Record<string, Texted>>;
 }
 
 export interface ChangeOut {
@@ -2986,7 +3312,15 @@ export interface Answer {
 }
 
 export type ReachedOf =
-  'parking' | 'reasons' | 'invite' | 'receipts' | 'new' | 'sched' | 'stopped' | WhatsAppInviteOf;
+  | 'parking'
+  | 'reasons'
+  | 'invite'
+  | 'receipts'
+  | 'new'
+  | 'pageOnly'
+  | 'sched'
+  | 'stopped'
+  | WhatsAppInviteOf;
 
 export type Pane =
   | { kind: 'idle' }
@@ -3023,8 +3357,8 @@ export interface Inbox {
   unreached: readonly Unreached[];
   /** Keyed by guest id: the addresses Who it reached saved for each guest, seen by every message. */
   updates: Readonly<Record<string, readonly Update[]>>;
-  marked: Readonly<Partial<Record<ConvoId, readonly string[]>>>;
-  resend: { thread: ConvoId; ticks: Ticks } | null;
+  marked: Readonly<Partial<Record<MarksAt, readonly string[]>>>;
+  resend: { thread: ConvoId; ticks: Ticks; of?: ReachedOf } | null;
   untold: readonly Told[];
   toldAs?: SampleEvent | null;
   /** sc-3978: who stopped each guest writing from their page, and when. */
@@ -3038,6 +3372,7 @@ export interface Inbox {
   /** Parking told by Email only, with every reason sc-3942 words (sc-3966's `reasons`). */
   reasons?: boolean;
   texted?: Readonly<Record<string, Texted>>;
+  resent?: Readonly<Partial<Record<MarksAt, Resent>>>;
   quietText?: boolean;
   /** sc-112821: the day's Reminders to answer went by email and by SMS, each guest on their invitation's channels. */
   autoBoth?: boolean;
@@ -3048,7 +3383,48 @@ export interface Inbox {
   refused?: { at: string; count: number } | undefined;
 }
 
+export interface Resent {
+  people: Readonly<Record<string, Ticks>>;
+  more: boolean;
+  whatsAppHeld?: readonly string[];
+}
+
 export const TICKS: Ticks = { email: true, sms: true, whatsApp: false };
+
+/** The channels a conversation's message went on: a sample's own, never its follow-up's, the first send's, or a scheduled message's own. */
+export function wentOnOf(inbox: Inbox, thread: ConvoId): Ticks {
+  if (thread === 'receipts') return RECEIPTS.ticks;
+  if (thread === 'parking' && inbox.reasons === true) return EMAIL_ONLY;
+  if (isFixedThread(thread)) return TICKS;
+
+  return (
+    outsIn(inbox, thread)[0]?.ticks ?? inbox.scheds.find((one) => one.id === thread)?.ticks ?? TICKS
+  );
+}
+
+export function resendTicksOf(
+  inbox: Inbox,
+  thread: ConvoId,
+  of: ReachedOf = openOf(inbox, thread),
+): Ticks {
+  const went = isFixedThread(thread)
+    ? wentOnOf(inbox, thread)
+    : (outsIn(inbox, thread).at(-1)?.ticks ?? wentOnOf(inbox, thread));
+
+  return channelsOf(went).length === 0 || of === 'pageOnly' ? EMAIL_ONLY : went;
+}
+
+function textedAt(thread: MarksAt, id: string): string {
+  return `${thread}:${id}`;
+}
+
+export function textedIn(
+  inbox: Pick<Inbox, 'texted'>,
+  thread: MarksAt,
+  id: string,
+): Texted | undefined {
+  return inbox.texted?.[textedAt(thread, id)];
+}
 
 const ALL: readonly ConvoId[] = [
   'ines',
@@ -3632,6 +4008,18 @@ function stateSeedOf(state: MessagesState | null): Inbox {
         pane: { kind: 'reached', of: 'new', thread: 'new' },
         outs: [outOf('sent')],
       };
+    case 'sentPageOnly':
+    case 'sentPageOnlyResent': {
+      const sent: Inbox = {
+        ...base,
+        pane: { kind: 'reached', of: 'pageOnly', thread: 'new' },
+        outs: [outOf('sent', { ticks: none })],
+      };
+
+      return state === 'sentPageOnly'
+        ? sent
+        : changed(sent, { kind: 'resent', thread: 'new', ticks: resendTicksOf(sent, 'new') });
+    }
     case 'reached':
     case 'fix':
       return { ...base, pane: parkingReached };
@@ -3646,6 +4034,16 @@ function stateSeedOf(state: MessagesState | null): Inbox {
       return { ...reasons, balance: 0 };
     case 'trySmsSent':
       return changed(reasons, { kind: 'textSms', id: 'olumide' });
+    case 'resendLeftOut':
+    case 'resendShortAsk':
+      return {
+        ...changed(
+          { ...changed(reasons, { kind: 'textSms', id: 'chidi' }), balance: 0 },
+          { kind: 'textSms', id: 'olumide' },
+        ),
+        pane: open('parking'),
+        resend: { thread: 'parking', ticks: TICKS },
+      };
     case 'closedReached':
       return {
         ...reasons,
@@ -3676,9 +4074,17 @@ function stateSeedOf(state: MessagesState | null): Inbox {
     case 'told':
       return changed({ ...base, pane: parkingReached }, { kind: 'toldInPerson', id: 'amaka' });
     case 'resend':
-      return { ...base, pane: open('parking'), resend: { thread: 'parking', ticks: TICKS } };
+      return {
+        ...base,
+        pane: open('parking'),
+        resend: { thread: 'parking', ticks: resendTicksOf(base, 'parking') },
+      };
     case 'resendInvited':
-      return { ...base, pane: open('invite'), resend: { thread: 'invite', ticks: TICKS } };
+      return {
+        ...base,
+        pane: open('invite'),
+        resend: { thread: 'invite', ticks: resendTicksOf(base, 'invite') },
+      };
     case 'resendSent':
       return {
         ...base,
@@ -4012,13 +4418,25 @@ export function outReach(
 } {
   const count = out.invite?.count ?? out.change?.count ?? countOf(out.to, groups) ?? 0;
 
+  const told =
+    channelsOf(out.ticks).length === 0 ? 0 : count - figuresOf(out.to, out.ticks).cantTell;
+
   return {
     count,
-    reached:
-      out.invite?.reached ?? out.change?.reached ?? count - figuresOf(out.to, out.ticks).cantTell,
-    soFar: out.soFar ?? Math.round(count * 0.4),
+    reached: out.invite?.reached ?? out.change?.reached ?? told,
+    soFar: out.soFar ?? (channelsOf(out.ticks).length === 0 ? 0 : Math.round(count * 0.4)),
     seen: out.seen,
   };
+}
+
+/** An earlier message keeps its reach in its line; one sent on no channel has no seen by, since a look on the page is sc-3978's. */
+export function earlierReachLine(out: Out, groups: readonly Group[]): string {
+  const reach = outReach(out, groups);
+  const reached = filled(MW.reached, { count: reach.reached, total: reach.count });
+
+  return channelsOf(out.ticks).length === 0
+    ? reached
+    : `${reached} · ${filled(MW.seenBy, { count: reach.seen })}`;
 }
 
 /** A sending or sent row names its audience (the conversation's first message), who sent it and how, then its status (pm, 13 Dec, on sc-144027). */
@@ -4443,8 +4861,9 @@ export type Change =
   | { kind: 'fixed'; id: string; thread: ConvoId; fix: AddressFix; address: string }
   | { kind: 'notNow'; id: string; thread: ConvoId }
   | { kind: 'sendAgain'; id: string; thread: ConvoId }
-  | { kind: 'textSms'; id: string }
-  | { kind: 'resend'; resend: Ticks | null }
+  | { kind: 'textSms'; id: string; thread?: ConvoId }
+  | { kind: 'resend'; resend: Ticks | null; of?: ReachedOf }
+  | { kind: 'resent'; thread: ConvoId; ticks: Ticks }
   | { kind: 'untold'; untold: readonly Told[] }
   | { kind: 'tellSent'; untold: readonly Told[]; out: Out | null }
   | { kind: 'match'; name: string }
@@ -4564,6 +4983,86 @@ function invitationOut(draft: Draft, inbox: Inbox): Out {
   };
 }
 
+/** A page-only message's resend, sent: each still on their page only told on the channels the check counted, texts and WhatsApp charged as Send by SMS is, and held without the credits. */
+function resentOn(inbox: Inbox, thread: ConvoId, ticks: Ticks): Inbox {
+  if (openOf(inbox, thread) !== 'pageOnly') return inbox;
+
+  const kept = marksAt(inbox, thread, 'pageOnly');
+  const marks = inbox.marked[kept] ?? [];
+  const was = inbox.resent?.[kept] ?? { people: {}, more: false };
+  const people: Record<string, Ticks> = { ...was.people };
+  const texted: Record<string, Texted> = { ...inbox.texted };
+  const whatsAppHeld = [...(was.whatsAppHeld ?? [])];
+  const left = { balance: inbox.balance };
+
+  for (const listed of PAGE_ONLY) {
+    const one = pageOnlySaved(listed, inbox.updates[listed.id]);
+    const at = textedAt(kept, one.id);
+
+    if (marks.includes(one.id) || was.people[one.id] != null || texted[at] != null) continue;
+
+    const by = pageOnlyBy(one, ticks);
+
+    if (by.email || by.whatsApp) people[one.id] = { ...by, sms: false };
+    if (by.whatsApp) {
+      const credits = whatsAppCreditsFor([one.id]);
+
+      if (credits > left.balance) whatsAppHeld.push(one.id);
+      else left.balance -= credits;
+    }
+    if (by.sms && one.phone != null) {
+      const sent = textedOf(one.phone, left.balance);
+
+      texted[at] = sent;
+      if (sent !== 'held') left.balance -= one.phone.perPart;
+    }
+  }
+
+  return {
+    ...inbox,
+    balance: left.balance,
+    texted,
+    resent: {
+      ...inbox.resent,
+      [kept]: { people, more: was.more || ticks.email, whatsAppHeld },
+    },
+  };
+}
+
+function isTextedIn(thread: ConvoId): (entry: [string, Texted]) => boolean {
+  return ([at]) => at.startsWith(textedAt(thread, ''));
+}
+
+/** A follow-up in a conversation the hosts started opens its own Who it reached: the last message's resend, texts and marks stay with it (sc-3966). */
+function followedUp(inbox: Inbox, thread: ConvoId): { inbox: Inbox; setAside?: SetAside } {
+  if (isFixedThread(thread) || outsIn(inbox, thread).length === 0) return { inbox };
+
+  const { [thread]: wasResent, ...resent } = inbox.resent ?? {};
+  const { [thread]: wasMarked, ...marked } = inbox.marked;
+  const all = Object.entries(inbox.texted ?? {});
+  const texted = Object.fromEntries(all.filter((entry) => !isTextedIn(thread)(entry)));
+  const setAside: SetAside = {
+    texted: Object.fromEntries(all.filter(isTextedIn(thread))),
+    ...(wasResent == null ? {} : { resent: wasResent }),
+    ...(wasMarked == null ? {} : { marked: wasMarked }),
+  };
+
+  return { inbox: { ...inbox, resent, marked, texted }, setAside };
+}
+
+function putBack(inbox: Inbox, out: Out): Inbox {
+  const aside = out.setAside;
+
+  if (aside == null) return inbox;
+
+  return {
+    ...inbox,
+    texted: { ...inbox.texted, ...aside.texted },
+    ...(aside.resent == null ? {} : { resent: { ...inbox.resent, [out.thread]: aside.resent } }),
+    ...(aside.marked == null ? {} : { marked: { ...inbox.marked, [out.thread]: aside.marked } }),
+  };
+}
+
 export function changed(inbox: Inbox, change: Change): Inbox {
   switch (change.kind) {
     case 'stop':
@@ -4664,11 +5163,14 @@ export function changed(inbox: Inbox, change: Change): Inbox {
 
       if (draft == null) return inbox;
 
+      const follow = followedUp(inbox, draft.thread);
+      const out = draft.invite == null ? going(draft) : invitationOut(draft, inbox);
+
       return {
-        ...inbox,
+        ...follow.inbox,
         outs: [
           ...unsaid(inbox.outs),
-          draft.invite == null ? going(draft) : invitationOut(draft, inbox),
+          follow.setAside == null ? out : { ...out, setAside: follow.setAside },
         ],
         draft: null,
         cancelled: false,
@@ -4703,13 +5205,13 @@ export function changed(inbox: Inbox, change: Change): Inbox {
 
       if (sched != null)
         return {
-          ...inbox,
+          ...putBack(inbox, out),
           outs: inbox.outs.filter((_, index) => index !== at),
           pane: { kind: 'convo', id: sched.id },
         };
 
       return {
-        ...inbox,
+        ...putBack(inbox, out),
         outs: inbox.outs.filter((_, index) => index !== at),
         cancelled: true,
         pane: { kind: 'compose' },
@@ -4743,7 +5245,8 @@ export function changed(inbox: Inbox, change: Change): Inbox {
         resend: null,
       };
     case 'toldInPerson': {
-      const thread = change.thread ?? 'parking';
+      const on = change.thread ?? 'parking';
+      const thread = marksAt(inbox, on, openOf(inbox, on));
       const marks = inbox.marked[thread] ?? [];
 
       return {
@@ -4760,18 +5263,19 @@ export function changed(inbox: Inbox, change: Change): Inbox {
     }
     case 'undoTold': {
       const kept = new Set([...inbox.unreached.map((one) => one.id), change.id]);
+      const thread = marksAt(inbox, change.thread, openOf(inbox, change.thread));
 
       return {
         ...inbox,
         unreached:
-          change.thread === 'parking'
+          thread === 'parking'
             ? (inbox.reasons === true ? REASONS_UNREACHED : PARKING_UNREACHED).filter((one) =>
                 kept.has(one.id),
               )
             : inbox.unreached,
         marked: {
           ...inbox.marked,
-          [change.thread]: (inbox.marked[change.thread] ?? []).filter((id) => id !== change.id),
+          [thread]: (inbox.marked[thread] ?? []).filter((id) => id !== change.id),
         },
       };
     }
@@ -4794,20 +5298,26 @@ export function changed(inbox: Inbox, change: Change): Inbox {
       return { ...inbox, updates: { ...inbox.updates, [id]: next } };
     }
     case 'textSms': {
-      const phone = REASONS_UNREACHED.find((one) => one.id === change.id)?.phone;
+      const phone = [...REASONS_UNREACHED, ...PAGE_ONLY].find((one) => one.id === change.id)?.phone;
 
       if (phone == null) return inbox;
 
       const texted = textedOf(phone, inbox.balance);
       const { credits } = trySmsOf(phone, inbox.balance);
+      const on = change.thread ?? (inbox.pane.kind === 'reached' ? inbox.pane.thread : 'parking');
 
       return {
         ...inbox,
         balance: texted === 'held' ? inbox.balance : inbox.balance - credits,
-        texted: { ...inbox.texted, [change.id]: texted },
+        texted: {
+          ...inbox.texted,
+          [textedAt(marksAt(inbox, on, openOf(inbox, on)), change.id)]: texted,
+        },
       };
     }
-    case 'resend':
+    case 'resend': {
+      const of = change.of ?? inbox.resend?.of;
+
       return {
         ...inbox,
         resend:
@@ -4817,8 +5327,12 @@ export function changed(inbox: Inbox, change: Change): Inbox {
                 thread:
                   inbox.resend?.thread ?? (inbox.pane.kind === 'convo' ? inbox.pane.id : 'parking'),
                 ticks: change.resend,
+                ...(of == null ? {} : { of }),
               },
       };
+    }
+    case 'resent':
+      return resentOn(inbox, change.thread, change.ticks);
     case 'untold':
       return { ...inbox, untold: change.untold, toldAs: null };
     case 'tellSent':
