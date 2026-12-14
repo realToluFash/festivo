@@ -19,6 +19,7 @@ import { ReadOut } from '../../components/ReadOut.tsx';
 import { Pill } from '../../components/SettingsParts.tsx';
 import { TextAction } from '../../components/SummaryRows.tsx';
 import { Text, type TextHandle } from '../../components/Text.tsx';
+import { useWholeWords } from '../../components/Title.tsx';
 import {
   moveScreenReaderFocus,
   screenReaderHolds,
@@ -61,6 +62,8 @@ const LINE = Math.ceil(BODY * 1.45);
 const HEAD_SCROLLS_FROM = 1.35;
 const INPUT_LINES = 4;
 const INPUT_LINES_LARGE = 2;
+const TITLE = 18;
+const ACTION = 15;
 export const FOCUS_AFTER_MS = 250;
 /** How often the screen reader's focus is read while Stop shows, so a turn that ends by itself knows whether Stop held it. */
 const HOLDS_EVERY_MS = 250;
@@ -273,7 +276,7 @@ function StopSquare({ filled }: { filled: boolean }) {
   return <View style={filled ? styles.squareFilled : styles.squareOutline} />;
 }
 
-/** In Ask's place while a turn is in progress: secondary, never red and never primary, since it ends only the answer; Ask's height, so the row does not jump. */
+/** In Ask's place while a turn is in progress: secondary, never red and never primary, since it ends only the answer; Ask's height and growing as Ask does, so the row does not jump. */
 function StopPill({ onPress, ref }: { onPress: () => void; ref: Ref<ViewInstance> }) {
   return (
     <Pressable
@@ -330,6 +333,7 @@ function TurnView({
                 label={AA.tryAgain}
                 kind={again.held ? 'off' : 'secondary'}
                 full={false}
+                grows
                 height={tokens.sizeHitPhonePrimary}
                 onPress={again.onPress}
                 accessibilityLabel={again.held ? `${AA.tryAgain}. ${AA.offline}` : AA.tryAgain}
@@ -369,6 +373,7 @@ function Notice({ assistant, line, area }: { assistant: Assistant; line: string;
           label={AA.tryAgain}
           kind={assistant.retryFor > 0 ? 'off' : 'secondary'}
           full={false}
+          grows
           height={tokens.sizeHit}
           onPress={() => assistant.retry(area)}
           testID="assistant.tryAgain"
@@ -600,27 +605,60 @@ export function AssistantBody({
   ]);
 
   const large = fontScale >= HEAD_SCROLLS_FROM;
+  const titleWords = useWholeWords(TITLE, TITLE * fontScale, [AA.assistant], { weight: 'bold' });
+  const startWords = useWholeWords(ACTION, ACTION * fontScale, [AA.startAgain], {
+    weight: 'semibold',
+  });
   const startAgain = restartable && (
     <TextAction
       label={AA.startAgain}
       onPress={restart}
       wraps={large}
+      maxFontSizeMultiplier={large ? startWords.maxFontSizeMultiplier : undefined}
       testID="assistant.startAgain"
     />
   );
+  const offers = !assistant.full && (
+    <>
+      {draft != null && (
+        <DraftChips
+          draft={draft}
+          talked={assistant.turns.length > 0 || assistant.pending != null}
+          offline={assistant.offline}
+        />
+      )}
+      {line != null && <Notice assistant={assistant} line={line} area={area} />}
+      {assistant.costChips && area === 'budget' && <CostChips assistant={assistant} />}
+      {run != null && <RunChips run={run} />}
+      {seat != null && <SeatOffer seat={seat} />}
+    </>
+  );
   const head = (
-    <View style={styles.head}>
+    <View style={[styles.head, large && styles.headInTalk]}>
       {grabber}
       <View style={[styles.headRow, large && styles.headRowLarge]}>
         <View style={styles.mark}>
           <Glyph name="sparkle" size={20} ink={tokens.colorAccentText} weight={2} />
         </View>
-        <View style={styles.titles}>
+        <View
+          style={styles.titles}
+          onLayout={
+            large
+              ? (event) => {
+                  titleWords.room(event.nativeEvent.layout.width);
+                  startWords.room(event.nativeEvent.layout.width);
+                }
+              : undefined
+          }
+        >
+          {large && titleWords.measure}
+          {large && startWords.measure}
           <Text
             ref={title}
-            size={18}
+            size={TITLE}
             weight="bold"
             accessibilityRole="header"
+            maxFontSizeMultiplier={large ? titleWords.maxFontSizeMultiplier : undefined}
             style={[styles.title, styles.ink]}
           >
             {AA.assistant}
@@ -702,6 +740,7 @@ export function AssistantBody({
             )}
           </View>
         )}
+        {large && offers}
         {run != null && <RunDemo run={run} />}
         {seat != null && <SeatDemo seat={seat} />}
         {draft == null ? <DemoControls assistant={assistant} /> : <DraftDemo draft={draft} />}
@@ -720,6 +759,7 @@ export function AssistantBody({
               label={AA.startAgain}
               kind="secondary"
               full={false}
+              grows
               height={tokens.sizeHit}
               onPress={restart}
               testID="assistant.full.startAgain"
@@ -727,17 +767,7 @@ export function AssistantBody({
           </View>
         ) : (
           <>
-            {draft != null && (
-              <DraftChips
-                draft={draft}
-                talked={assistant.turns.length > 0 || assistant.pending != null}
-                offline={assistant.offline}
-              />
-            )}
-            {line != null && <Notice assistant={assistant} line={line} area={area} />}
-            {assistant.costChips && area === 'budget' && <CostChips assistant={assistant} />}
-            {run != null && <RunChips run={run} />}
-            {seat != null && <SeatOffer seat={seat} />}
+            {!large && offers}
             <View style={large ? styles.formLarge : styles.form}>
               <TextField
                 ref={input}
@@ -754,6 +784,7 @@ export function AssistantBody({
                   label={AA.ask}
                   kind={assistant.canSend ? 'primary' : 'off'}
                   full={false}
+                  grows
                   height={tokens.sizeHitPhonePrimary}
                   onPress={send}
                   testID="assistant.ask"
@@ -784,6 +815,7 @@ const styles = StyleSheet.create({
     borderBottomColor: tokens.colorBorder,
   },
   headRow: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
+  headInTalk: { paddingHorizontal: 0 },
   headRowLarge: { alignItems: 'flex-start' },
   mark: {
     width: 36,
@@ -860,8 +892,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: tokens.spaceSm,
-    height: tokens.sizeHitPhonePrimary,
-    borderRadius: tokens.sizeHitPhonePrimary / 2,
+    minHeight: tokens.sizeHitPhonePrimary,
+    borderRadius: tokens.radiusPill,
+    paddingVertical: tokens.spaceXs,
     paddingLeft: 14,
     paddingRight: 18,
     borderWidth: 1.5,
