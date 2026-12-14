@@ -660,6 +660,7 @@
     "noAccountNeeded": "Vous n’avez pas besoin de compte pour répondre.",
     "doorTitle": "À présenter à l’entrée",
     "doorLine": "Ce code vous fait entrer, vous et toute personne qui vous accompagne. Une capture d’écran convient aussi.",
+    "doorLineHousehold": "Ce code fait entrer votre foyer. Une capture d’écran convient aussi.",
     "doorLineAlone": "Une capture d’écran convient aussi.",
     "doorCode": "Votre code pour l’entrée. Il ne contient aucun nom.",
     "calendarTitle": "Ajouter à votre agenda",
@@ -8687,6 +8688,7 @@
       "tooLate": "Not sent: too late",
       "optedOut": "Désabonnement",
       "skipped": "Skipped",
+      "noEmailAddress": "Aucune adresse e-mail",
       "cantBeTold": "Impossible de prévenir",
       "pageOnly": "Uniquement sur leur page",
       "reached": "Reçu"
@@ -10586,7 +10588,7 @@
         "requested": "Remboursement demandé",
         "awaiting": "En attente d’approbation",
         "declined": "Remboursement refusé",
-        "unmade": "Refund not made",
+        "unmade": "Remboursement non effectué",
         "download": "Télécharger",
         "downloadName": "Télécharger la facture {{number}}"
       },
@@ -10757,14 +10759,14 @@
         "amountMore": "Saisissez un montant supérieur à 0.",
         "amountLeft": "Saisissez {{remaining}} ou moins : c’est ce qui reste à rembourser.",
         "reasonBlank": "Saisissez le motif.",
-        "paddleSilent": "Paddle did not answer, so Soirely cannot yet tell whether it refunded {{amount}} of invoice {{number}}.",
-        "paddleSilentUntil": "The payment shows Refund requested until Soirely has checked with Paddle.",
-        "paddleSilentThen": "Then it shows as refunded if Paddle made the refund, or as Refund not made if it did not.",
-        "paddleSilentMeanwhile": "Do not refund this payment in Paddle’s dashboard meanwhile.",
-        "soirelySilent": "Soirely did not answer, so it cannot tell whether the refund was asked.",
-        "soirelySilentApprove": "Soirely did not answer, so it cannot tell whether the refund was approved and asked of Paddle.",
-        "reload": "Reload the page to see where it stands.",
-        "declineApproved": "This refund was already approved, so it was not declined."
+        "paddleSilent": "Paddle n’a pas répondu : Soirely ne peut pas encore savoir s’il a remboursé {{amount}} sur la facture {{number}}.",
+        "paddleSilentUntil": "Le paiement indique Remboursement demandé jusqu’à ce que Soirely ait vérifié auprès de Paddle.",
+        "paddleSilentThen": "Il passera ensuite à remboursé si Paddle a effectué le remboursement, ou à Remboursement non effectué dans le cas contraire.",
+        "paddleSilentMeanwhile": "D’ici là, ne remboursez pas ce paiement depuis le tableau de bord de Paddle.",
+        "soirelySilent": "Soirely n’a pas répondu : impossible de savoir si le remboursement a été demandé.",
+        "soirelySilentApprove": "Soirely n’a pas répondu : impossible de savoir si le remboursement a été approuvé et demandé à Paddle.",
+        "reload": "Rechargez la page pour voir où il en est.",
+        "declineApproved": "Ce remboursement était déjà approuvé : il n’a donc pas été refusé."
       },
       "held": {
         "channel": {

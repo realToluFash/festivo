@@ -475,6 +475,14 @@
   white-space: nowrap;
 }
 
+.mg-bit.is-prose {
+  display: block;
+  min-width: 0;
+  overflow-wrap: normal;
+  text-align: end;
+  white-space: normal;
+}
+
 .mg-receipt {
   display: flex;
   flex-direction: column;

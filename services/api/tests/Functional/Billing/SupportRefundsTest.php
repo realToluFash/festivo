@@ -286,16 +286,36 @@ final class SupportRefundsTest extends ApiTestCase
     }
 
     #[Test]
-    public function aPoundRefundJustOverTheLineWaitsThoughItRoundsToUsd100(): void
+    public function aPoundRefundThatReadsUsd100IsAskedAtOnceAndTheNextPennyWaits(): void
     {
         $this->paid('harbour', 20000, 'GBP');
         $this->signIn($this->ana);
 
-        self::assertSame([['currency' => 'GBP', 'amount' => 7720]], $this->invoices()['refundAtOnceUpTo']);
-        self::assertSame('requested', $this->refund('harbour', ['how' => 'part', 'amount' => '77.20', 'reason' => 'Up to the line'])['status']);
+        self::assertSame([['currency' => 'GBP', 'amount' => 7721]], $this->invoices()['refundAtOnceUpTo']);
+        self::assertSame('requested', $this->refund('harbour', ['how' => 'part', 'amount' => '77.21', 'reason' => 'USD 100.0013, which reads USD 100.00'])['status']);
         $this->settle('adj_1', 'harbour', 'rejected');
         $this->signIn($this->ana);
-        self::assertSame('awaiting', $this->refund('harbour', ['how' => 'part', 'amount' => '77.21', 'reason' => 'USD 100.0013'])['status']);
+        self::assertSame('awaiting', $this->refund('harbour', ['how' => 'part', 'amount' => '77.22', 'reason' => 'Over the line'])['status']);
+
+        $waiting = Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($this->invoices()['awaitingRefunds']);
+        self::assertSame(10001, $waiting[0]['usdCents']);
+    }
+
+    #[Test]
+    public function aEuroRefundThatReadsUsd100IsAskedAtOnceAndTheNextCentWaits(): void
+    {
+        self::service(ScriptedEuroRates::class)->usd = 1.0843;
+        $this->paid('lumen', 20000, 'EUR');
+        $this->signIn($this->ana);
+
+        self::assertSame([['currency' => 'EUR', 'amount' => 9223]], $this->invoices()['refundAtOnceUpTo'], 'USD 100.0049, which reads USD 100.00');
+        self::assertSame('requested', $this->refund('lumen', ['how' => 'part', 'amount' => '92.23', 'reason' => 'Up to the line'])['status']);
+        $this->settle('adj_1', 'lumen', 'rejected');
+        $this->signIn($this->ana);
+        self::assertSame('awaiting', $this->refund('lumen', ['how' => 'part', 'amount' => '92.24', 'reason' => 'Over the line'])['status']);
+
+        $waiting = Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($this->invoices()['awaitingRefunds']);
+        self::assertSame(10002, $waiting[0]['usdCents']);
     }
 
     #[Test]

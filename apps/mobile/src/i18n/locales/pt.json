@@ -5909,6 +5909,7 @@
       "tooLate": "Not sent: too late",
       "optedOut": "Cancelou a subscrição",
       "skipped": "Skipped",
+      "noEmailAddress": "Sem endereço de e-mail",
       "cantBeTold": "Não é possível avisar",
       "pageOnly": "Só na página de cada um",
       "reached": "Chegou"
