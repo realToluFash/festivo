@@ -6,7 +6,7 @@ import i18next from 'i18next';
 import { __setConfig, config } from '../../../config.ts';
 import { __setSessionState, type Session } from '../../../session.ts';
 import { OWNER_PERMISSIONS, membership } from '../../../test-memberships.ts';
-import { cssRule, stylesheet } from '../../../test-styles.ts';
+import { cssRule, mediaBlock, stylesheet } from '../../../test-styles.ts';
 import { routes } from '../../index.tsx';
 
 const NONE = {
@@ -5334,7 +5334,7 @@ describe('Select many guests, then Add to group or Remove from the list (sc-3776
     );
   });
 
-  it('erases the removal once its Undo runs out', async () => {
+  it('holds Undo while the result itself has focus and erases the removal after focus leaves', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       const sent = await selecting({
@@ -5349,12 +5349,61 @@ describe('Select many guests, then Add to group or Remove from the list (sc-3776
         within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Remove 1' }),
       );
       await waitFor(() => expect(said()[0]).toBe('1 guest removed.'));
-      (document.activeElement as HTMLElement | null)?.blur();
+      const result = screen.getByRole('button', { name: 'Undo' }).closest<HTMLElement>('.gm-said')!;
+      await waitFor(() => expect(document.activeElement).toBe(result));
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(11_000);
+      });
+      expect(screen.getByRole('button', { name: 'Undo' })).toBeDefined();
+      result.blur();
 
       await act(async () => {
         await vi.advanceTimersByTimeAsync(11_000);
       });
 
+      expect(
+        sent.some((one) => one.line === 'POST /api/events/ev_1/guests/removals/rm_1/erasure'),
+      ).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('holds Undo while the pointer is over the result and erases the removal after it leaves', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const sent = await selecting({
+        'POST /api/events/ev_1/guests/removals': () =>
+          json({ removal: 'rm_1', guests: 1, companions: 0, gone: 0 }),
+        'POST /api/events/ev_1/guests/removals/rm_1/erasure': () =>
+          new Response(null, { status: 204 }),
+      });
+      fireEvent.click(box('Select Kemi Bello'));
+      fireEvent.click(within(bar()).getByRole('button', { name: 'Remove from the list' }));
+      fireEvent.click(
+        within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Remove 1' }),
+      );
+      const undo = await screen.findByRole('button', { name: 'Undo' });
+      const result = undo.closest<HTMLElement>('.gm-said')!;
+      await waitFor(() => expect(document.activeElement).toBe(result));
+      result.blur();
+
+      const matches = vi
+        .spyOn(result, 'matches')
+        .mockImplementation((selectors) =>
+          selectors.split(',').some((one) => one.trim() === ':hover'),
+        );
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(11_000);
+      });
+      expect(screen.getByRole('button', { name: 'Undo' })).toBe(undo);
+
+      matches.mockRestore();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(11_000);
+      });
+      expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
       expect(
         sent.some((one) => one.line === 'POST /api/events/ev_1/guests/removals/rm_1/erasure'),
       ).toBe(true);
@@ -5412,6 +5461,14 @@ describe('Select many guests, then Add to group or Remove from the list (sc-3776
 });
 
 describe('Keyboard focus above the Guests dock (sc-173279, sc-173674)', () => {
+  it('makes the focusable result region scroll at the same half-window cap as the selection bar', () => {
+    const narrow = mediaBlock('(width <= 720px)', SELECT_CSS);
+    const scroll = cssRule('.gm-bar,\n  .gm-dock > .gm-said', narrow);
+
+    expect(scroll).toContain('max-height: 50dvh;');
+    expect(scroll).toContain('overflow-y: auto;');
+  });
+
   async function guests() {
     signedIn();
     await onGuests({

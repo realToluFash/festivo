@@ -314,6 +314,7 @@ export function GuestsArea({
   const root = useRef<HTMLDivElement>(null);
   const page = useRef<HTMLDivElement>(null);
   const dock = useRef<HTMLDivElement>(null);
+  const resultRegion = useRef<HTMLDivElement>(null);
   const focus = useFocusKeys(root);
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
@@ -1227,7 +1228,7 @@ export function GuestsArea({
     void navigate(send.to, { state: send.state });
   }
   const said = (
-    <div className="gm-said" data-focus="many-line" tabIndex={-1} role="status">
+    <div ref={resultRegion} className="gm-said" data-focus="many-line" tabIndex={-1} role="status">
       {assigned != null && (
         <SeatResultLine
           result={assigned.result}
@@ -1244,6 +1245,7 @@ export function GuestsArea({
       {line != null && (
         <ResultLine
           key={line.kind === 'removed' ? line.removed.removal : line.kind}
+          region={resultRegion}
           line={line}
           undo={undoing}
           onUndo={undoMany}

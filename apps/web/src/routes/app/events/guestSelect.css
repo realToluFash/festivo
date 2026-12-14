@@ -190,10 +190,27 @@
     padding: var(--spaceMd);
   }
 
-  /* sc-166734: six pills and Clear in French or Portuguese would stand taller than a 320 × 256 window, so the dock keeps to half of it and scrolls within. */
-  .gm-bar {
+  /* sc-166734, sc-173674: keep room above either card for page focus at 400% zoom. */
+  .gm-bar,
+  .gm-dock > .gm-said {
     max-height: 50dvh;
     overflow-y: auto;
+  }
+
+  .gm-dock > .gm-said {
+    border-radius: var(--radiusInset);
+    background: var(--colorCard);
+    box-shadow: var(--shadowRaised);
+  }
+
+  .gm-dock > .gm-said > .gm-line {
+    background: none;
+    box-shadow: none;
+  }
+
+  .gm-dock > .gm-said:focus-visible {
+    outline: 2px solid var(--colorAccent);
+    outline-offset: -2px;
   }
 
   .gm-actions {
