@@ -222,7 +222,31 @@ describe('the guest’s Language (sc-3790)', () => {
     });
 
     expect(added).toMatchObject({ name: 'Lucas Moreau', kind: 'notyet', language: 'fr' });
-    expect(added.companions).toEqual([{ name: 'Chloé Moreau', kind: 'notyet' }]);
+    expect(added.companions).toEqual([
+      { name: 'Guest of Lucas Moreau', kind: 'notyet' },
+      { name: 'Chloé Moreau', kind: 'notyet' },
+    ]);
+  });
+
+  it('keeps a blank place before a named one on Add guest, each where its placeholder stood', () => {
+    const typed = ['', ' Bo ', ' ', ''];
+    const added = addedGuest('added-2', {
+      name: 'Ada',
+      email: '',
+      phone: null,
+      language: null,
+      companions: typed,
+    });
+
+    expect(added.companions.map((c) => c.name)).toEqual([
+      'Guest of Ada',
+      'Bo',
+      'Guest of Ada · 2',
+      'Guest of Ada · 3',
+    ]);
+    expect(added.companions.map((c) => c.name)).toEqual(
+      typed.map((c, at) => c.trim() || placeholderOf(typed, 'Ada', at)),
+    );
   });
 
   it('holds the host’s Language and the guest’s own choice on the sample', () => {

@@ -1115,7 +1115,7 @@ export function phoneCheck(typed: string, country: string): string | null {
   return null;
 }
 
-/** A guest typed on Add guest: Not yet invited, with the Language the host chose (sc-3790). */
+/** A guest typed on Add guest: Not yet invited, with the Language the host chose (sc-3790); a blank place is kept, named as its placeholder named it (sc-172313). */
 export function addedGuest(
   key: string,
   typed: {
@@ -1136,9 +1136,10 @@ export function addedGuest(
     phone: typed.phone,
     language: typed.language,
     greetAs: greetAsSaved(typed.greetAs ?? ''),
-    companions: typed.companions
-      .filter((c) => c.trim() !== '')
-      .map((c) => ({ name: c.trim(), kind: 'notyet' })),
+    companions: namedBlanks(
+      typed.companions.map((c) => c.trim()),
+      typed.name.trim(),
+    ).map((name) => ({ name, kind: 'notyet' })),
     invited: null,
   };
 }
