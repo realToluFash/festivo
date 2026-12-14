@@ -915,8 +915,9 @@ export function EventMessages({
               : leavesReminder
                 ? onLeaveReminder
                 : () => setOpen(null);
-  // On a phone every page is pushed; in tablet portrait Automatic messages is too, as its demo has it.
-  const pushes = phone || (kind === 'tabletPortrait' && open?.kind === 'automatic');
+  // On a phone every page is pushed; in tablet portrait Automatic messages and Waiting for credits are too, as their demos have it.
+  const pushes =
+    phone || (kind === 'tabletPortrait' && (open?.kind === 'automatic' || open?.kind === 'held'));
   // A reminder goes back to its guest from the iPad's panes upright too; on its side the sidebar's Guests does (sc-155983).
   const goesBack = pushes || (kind === 'tabletPortrait' && leavesReminder);
   const backLabel = t(
@@ -2351,13 +2352,15 @@ export function EventMessages({
     page = (
       <ScrollView
         style={styles.fill}
-        contentContainerStyle={phone ? styles.phonePage : styles.page}
+        contentContainerStyle={
+          phone ? styles.phonePage : pushes ? styles.portraitPage : styles.page
+        }
       >
         <HeldPage
           event={event}
           held={held}
           billing={organisation != null && roleHolds(organisation, 'billing.manage')}
-          phone={phone}
+          phone={pushes}
           headRef={headRef}
           titleOf={(one) => {
             if (one.automatic != null)
