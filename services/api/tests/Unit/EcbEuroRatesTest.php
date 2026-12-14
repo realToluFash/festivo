@@ -41,7 +41,7 @@ final class EcbEuroRatesTest extends TestCase
         self::assertNotNull($rates);
         self::assertSame('2026-12-11', $rates->day->format('Y-m-d'));
         self::assertSame(10842, $rates->usdCents(10000, 'EUR'));
-        self::assertSame(7720, $rates->upTo(10000, 'GBP'));
+        self::assertSame(7721, $rates->upTo(10000, 'GBP'), 'USD 100.0013, which reads USD 100.00');
         self::assertNull($rates->usdCents(10000, 'NGN'));
     }
 
