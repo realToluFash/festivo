@@ -18,11 +18,11 @@ import { tokens } from '../../theme/tokens.ts';
 import { goBack } from '../DemoScreen.tsx';
 import {
   type Ask,
+  type FirstToEnd,
   LW,
   type LimitState,
   type Owners,
   type Refusal,
-  SAMPLE,
   type Way,
   answerOf,
   endOf,
@@ -37,13 +37,13 @@ const LINES_FLOOR = 140;
 const GLYPH_ROW = 26;
 
 /** sc-3930 in the app: a bottom sheet on a phone, a centred dialog on a tablet either way round, over the screen it was met on. */
-export function LimitReachedScreen({ limit, role, ask }: LimitState) {
+export function LimitReachedScreen({ limit, role, ask, override, firstToEnd }: LimitState) {
   const insets = useSafeAreaInsets();
   const { kind } = useLayout();
   const [open, setOpen] = useState(true);
   const [times, setTimes] = useState(0);
   const [told, setTold] = useState<string | null>(null);
-  const refusal = refusalOf(limit);
+  const refusal = refusalOf(limit, override, firstToEnd);
   const opener = useRef<ScreenReaderTarget>(null);
   const close = () => {
     setOpen(false);
@@ -142,6 +142,7 @@ function LimitRefusal({
         onContentSizeChange={(_, height) => setLinesHeight(height)}
       >
         {refusal.line != null && <Text size={15.5}>{refusal.line}</Text>}
+        {refusal.raised != null && <Text size={15.5}>{refusal.raised}</Text>}
         {refusal.figure != null && (
           <Text size={14} style={[styles.secondary, styles.figures]}>
             {refusal.figure}
@@ -154,7 +155,7 @@ function LimitRefusal({
           </Text>
         </View>
         {refusal.ways.map((way) => (
-          <WayPast key={way} way={way} tell={tell} />
+          <WayPast key={way} way={way} firstToEnd={refusal.firstToEnd} tell={tell} />
         ))}
         {planWay === 'inApp' && (
           <Text size={15} weight="medium">
@@ -188,14 +189,23 @@ function LimitRefusal({
   );
 }
 
-function WayPast({ way, tell }: { way: Way; tell: (words: string) => void }) {
+function WayPast({
+  way,
+  firstToEnd,
+  tell,
+}: {
+  way: Way;
+  firstToEnd: FirstToEnd | null;
+  tell: (words: string) => void;
+}) {
   if (way === 'goLive') {
-    const { date, time } = endOf(SAMPLE.firstToEnd.endsAt, SAMPLE.firstToEnd.timeZone);
+    if (firstToEnd == null) return null;
+    const { date, time } = endOf(firstToEnd.endsAt, firstToEnd.timeZone);
     return (
       <View style={styles.inset}>
         <Glyph name="clock" size={16} ink={tokens.colorInk} weight={2.2} />
         <Text size={15} style={styles.grow}>
-          {LW.goLive(SAMPLE.firstToEnd.name, date, time)}
+          {LW.goLive(firstToEnd.name, date, time)}
         </Text>
       </View>
     );
