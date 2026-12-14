@@ -32,12 +32,14 @@ describe('the countdown heard again at 5, in the app (sc-166073)', () => {
     expect(messages).toMatch(
       /const after = afterRefusal\(was, counting, error\);\s*stop = after\.stopped;/,
     );
-    expect(messages).toMatch(/\.finally\(\(\) => \{\s*if \(!stop\) setCancelOut\(null\);/);
+    expect(messages).toMatch(
+      /\.finally\(\(\) => \{\s*if \(!stop\) setCancelOut\(\(was\) => dropped\(was, id\)\);/,
+    );
   });
 
   it('lets a Cancel go as Send now starts waiting, so a later countdown on the row is heard at 5 whether or not the answer came', () => {
     expect(messages).toMatch(
-      /goingNow\(WAITING\);\s*setCancelOut\(\(was\) => \(was === id \? null : was\)\);\s*answeredWithin\(/,
+      /goingNow\(WAITING\);\s*setCancelOut\(\(was\) => dropped\(was, id\)\);\s*answeredWithin\(/,
     );
   });
 });

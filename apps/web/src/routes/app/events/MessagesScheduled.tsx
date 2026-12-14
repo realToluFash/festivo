@@ -41,6 +41,7 @@ import {
   MessagePreview,
   MessageWords,
 } from './MessagesWriteItOnce.tsx';
+import type { MessageRead } from './messagesArea.ts';
 import { gate } from './messagesGate.ts';
 import { zoneWords } from './messagesLater.ts';
 
@@ -55,6 +56,8 @@ export interface Held {
   say: (words: string) => void;
   focus: (key: string) => void;
   changed: () => void;
+  /** A read of a message newer than the conversation's, as Send now answers it, so its countdown shows from the answer (sc-134137). */
+  heard: (read: MessageRead) => void;
   /** The Scheduled message open in the box, and the one whose Send now check is showing. */
   editing: Editing | null;
   checking: string | null;
@@ -389,7 +392,7 @@ function RefusedSave({ refusal, onReload }: { refusal: SaveRefusal; onReload: ()
 /** A Send to {count} people that did not go: its line under the check's buttons, read out over whatever was being said (sc-134137). */
 export function NotSentLine({ words }: { words: string }) {
   return (
-    <p className="desk-error mg-not-sent" role="alert">
+    <p className="desk-error mg-not-sent" role="alert" tabIndex={-1} data-focus="check-not-sent">
       <Glyph name="alert" size={15} weight={2.2} />
       {words}
     </p>
@@ -407,7 +410,7 @@ function SendNowCheck({ message, held }: { message: GuestMessageDetails; held: H
   useEffect(() => {
     latest.current = held;
   });
-  const { eventId, onKeep, focus, changed } = held;
+  const { eventId, onKeep, focus, changed, heard } = held;
   const waiting = useRef(false);
   const halt = useMessagesStop();
 
@@ -452,12 +455,13 @@ function SendNowCheck({ message, held }: { message: GuestMessageDetails; held: H
     waiting.current = true;
     setGoing(true);
     setNotSent(null);
+    const at = Date.now();
     gate
       .write(() => api.sendGuestMessageNow(eventId, message.id, without, check?.rates))
       .then(
-        () => {
+        (sent) => {
           onKeep();
-          changed();
+          heard({ message: sent.message, at });
           focus('cancel');
         },
         (error: unknown) => {

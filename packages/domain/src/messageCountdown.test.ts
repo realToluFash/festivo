@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  backInTheBox,
   countdownDeadline,
   countdownEdges,
+  countdownGone,
   countdownHeld,
   countdownLeft,
   countdownNow,
@@ -332,5 +334,50 @@ describe('a countdown run out under a Cancel still on its way (sc-151896)', () =
     holdCountdown(message, 9, 5_000);
     vi.setSystemTime(1_006_000);
     expect(countdownRunOut(message)).toBe(false);
+  });
+});
+
+describe('a countdown whose message has already gone (lead’s #171746 on sc-134137)', () => {
+  it('reads Sending… at once when Soirely refuses its report, however much of its ten seconds was left', () => {
+    vi.useFakeTimers({ now: 1_000_000 });
+    const message = { id: 'refused', sendsAt: at(1_020_000) };
+
+    countdownShows(message);
+    vi.setSystemTime(1_002_000);
+    expect(countdownNow(message)).toEqual({ sending: false, count: 8 });
+
+    countdownGone(message);
+
+    expect(countdownNow(message)).toEqual({ sending: true });
+    expect(countdownRunOut(message)).toBe(true);
+  });
+
+  it('never starts ten seconds again for an unreported message whose time has passed, as when coming back to its conversation', () => {
+    vi.useFakeTimers({ now: 1_030_000 });
+    const message = { id: 'went', sendsAt: at(1_020_000), countdownShownAt: null };
+
+    countdownShows(message);
+
+    expect(countdownNow(message)).toEqual({ sending: true });
+  });
+
+  it('still gives the whole ten seconds to one shown with less than ten left of its twenty (Decided, 12 Dec)', () => {
+    vi.useFakeTimers({ now: 1_014_000 });
+    const message = { id: 'late', sendsAt: at(1_020_000), countdownShownAt: null };
+
+    countdownShows(message);
+
+    expect(countdownNow(message)).toEqual({ sending: false, count: 10 });
+  });
+});
+
+describe('the box after a Cancel (sc-134137)', () => {
+  it('puts the cancelled words first, then a blank line and what the box held', () => {
+    expect(backInTheBox('Doors at 6', 'Parking\nis free')).toBe('Doors at 6\n\nParking\nis free');
+  });
+
+  it('holds the cancelled words alone when the box held only spaces or blank lines', () => {
+    expect(backInTheBox('Doors at 6', '  \n\n ')).toBe('Doors at 6');
+    expect(backInTheBox('Doors at 6', '')).toBe('Doors at 6');
   });
 });

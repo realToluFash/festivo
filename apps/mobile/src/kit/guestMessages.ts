@@ -1,4 +1,5 @@
 import {
+  type ApiClient,
   ApiError,
   type DeliveryState,
   type GuestCondition,
@@ -183,10 +184,20 @@ export function sendKey(
   mint: () => string,
   at: string | null = null,
   follows: string | null = null,
+  without: readonly GuestMessageChannel[] = [],
 ): SendKey {
-  const of = JSON.stringify({ ...inputOf(written, follows), at });
+  const of = JSON.stringify({ ...inputOf(written, follows), at, without });
 
   return was?.of === of ? was : { of, key: mint() };
+}
+
+export function messageRequest(
+  api: Pick<ApiClient, 'sendGuestMessage'>,
+  eventId: string,
+  input: GuestMessageInput,
+  key: string,
+) {
+  return { input, key, attempt: () => api.sendGuestMessage(eventId, input, key) };
 }
 
 export type SendProblem =

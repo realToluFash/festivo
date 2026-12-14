@@ -23,7 +23,9 @@ describe('Write a follow-up in the app (sc-129290)', () => {
 
   it('opens a follow-up’s row at its conversation', () => {
     expect(page).toContain('(rows.find((row) => row.id === open.id)?.follows ?? open.id)');
-    expect(page).toContain("onPress: () => setOpen({ kind: 'message', id: first.id })");
+    expect(page).toMatch(
+      /onPress: \(\) => \{\s*const back = restored\.current\.get\(first\.id\);[\s\S]*?setOpen\(\{ kind: 'message', id: first\.id \}\);\s*\},/,
+    );
   });
 
   it('starts a row with Follow-up by the rule the web uses', () => {
