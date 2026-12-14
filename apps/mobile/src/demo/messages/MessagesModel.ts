@@ -150,6 +150,13 @@ import {
   balanceAfterText,
   textedOf,
 } from './TrySms.ts';
+import {
+  AWAY,
+  CANCELLED_AWAY_STATES,
+  type CancelledAwayState,
+  isCancelledAwayState,
+  latestFirst,
+} from './CancelledAway.ts';
 
 /** sc-107762: the title row in French on a tablet on its side, live, a draft and long finished; + Nouveau goes round where Messages, it and the bell do not all fit (sc-51444). */
 export const TITLE_FR_STATES = ['titleFr', 'titleFrDraft', 'titleFrEnded'] as const;
@@ -279,6 +286,7 @@ export const MESSAGES_STATES = [
   'automaticSentBoth',
   ...BEFORE_SENT_STATES,
   'checkNoTicks',
+  ...CANCELLED_AWAY_STATES,
   ...SOIRELY_STOP_STATES,
   'checkWaiting',
   'checkOffline',
@@ -404,6 +412,22 @@ export interface Kept extends Thread {
   draft: Draft;
   /** Its people's marks while another message is open, back on it when it opens again (sc-3966). */
   marks?: DraftMarks;
+  /** ux #172989: a New message whose Cancel was answered while the host was elsewhere; its row says Cancelled until it is opened. */
+  away?: boolean;
+}
+
+/** ux #172989: a kept New message the late answer to its Cancel has just cancelled. */
+function keptTicked(kept: Kept): Kept {
+  const draft = tickDraft(kept.draft);
+  const away =
+    kept.away === true ||
+    (kept.base == null &&
+      kept.earlier.length === 0 &&
+      holding(kept.draft) &&
+      !holding(draft) &&
+      draft.cancelled);
+
+  return { ...kept, earlier: kept.earlier.map(tickDraft), draft, ...(away ? { away } : {}) };
 }
 
 type DraftMarks = Pick<
@@ -927,8 +951,81 @@ function toMessagesStart(state: ToState): Messages {
   };
 }
 
+/** ux #172989's five states: "Dinner starts at seven" sent, then "Band call at five" cancelled while the host wrote elsewhere. */
+function cancelledAwayStart(state: CancelledAwayState, wide: boolean): Messages {
+  const dinner: Draft = {
+    ...blankDraft(),
+    subject: AWAY.dinner.subject,
+    body: AWAY.dinner.body,
+    step: 'sent',
+    time: AWAY.dinner.time,
+    seen: 41,
+  };
+  const cancelledNew = (
+    id: string,
+    to: ToGroup,
+    one: { subject: string; body: string; time: string },
+  ): Kept => ({
+    id,
+    base: null,
+    earlier: [],
+    draft: {
+      ...blankDraft(),
+      to,
+      subject: one.subject,
+      body: one.body,
+      cancelled: true,
+      time: one.time,
+    },
+    away: true,
+  });
+  const band = cancelledNew('new-2', 'coming', AWAY.band);
+  const reply = cancelledNew('new-3', 'notReplied', AWAY.reply);
+  const inFollowUp: Messages = {
+    ...BASE,
+    made: 3,
+    open: { kind: 'draft' },
+    thread: { ...NEW_THREAD, earlier: [dinner] },
+    draft: { ...blankDraft(), body: AWAY.followUp },
+    kept: [band, SCHED],
+  };
+  const inNew: Messages = {
+    ...BASE,
+    made: 3,
+    open: { kind: 'draft' },
+    thread: { id: reply.id, base: null, earlier: [] },
+    draft: { ...reply.draft, cancelled: false },
+    kept: [band, { ...NEW_THREAD, draft: dinner }, SCHED],
+  };
+  const opened = (m: Messages): Messages => ({
+    ...reduce(m, { type: 'openThread', id: band.id }),
+    told: wide ? null : W.cancelled,
+  });
+
+  switch (state) {
+    case 'newCancelledInFollowUp':
+      return inFollowUp;
+    case 'newCancelledInNew':
+      return inNew;
+    case 'newCancelledOpened':
+      return opened(inFollowUp);
+    case 'newCancelledAside':
+      return opened(inNew);
+    case 'newCancelledTwo':
+      return {
+        ...BASE,
+        made: 3,
+        open: { kind: 'draft' },
+        thread: NEW_THREAD,
+        draft: dinner,
+        kept: [band, reply, SCHED],
+      };
+  }
+}
+
 export function startOf(state: MessagesState | null, wide: boolean): Messages {
   if (isToState(state)) return toMessagesStart(state);
+  if (isCancelledAwayState(state)) return cancelledAwayStart(state, wide);
   if (isSoirelyStopState(state)) return soirelyStopStart(state, wide);
   const drafted = state == null ? undefined : DRAFTED[state];
   if (drafted != null)
@@ -1437,7 +1534,7 @@ function activate(m: Messages, find: (kept: Kept) => boolean): Messages {
   const target = m.kept.find(find);
   if (target == null) return m;
   const parked = park({ ...m, kept: m.kept.filter((kept) => kept !== target) });
-  const { draft, marks, ...thread } = target;
+  const { draft, marks, away: _away, ...thread } = target;
 
   return { ...withMarks(parked, marks), thread, draft };
 }
@@ -1766,11 +1863,7 @@ export function reduce(m: Messages, action: Action): Messages {
         ...(m.thread == null
           ? {}
           : { thread: { ...m.thread, earlier: m.thread.earlier.map(tickDraft) } }),
-        kept: m.kept.map((kept) => ({
-          ...kept,
-          earlier: kept.earlier.map(tickDraft),
-          draft: tickDraft(kept.draft),
-        })),
+        kept: m.kept.map(keptTicked),
       };
     case 'cancelCountdown':
       return withDraft(m, (draft) =>
@@ -2030,6 +2123,11 @@ export interface Own {
   draft: Draft;
 }
 
+/** ux #172989: whether a row is a New message cancelled while the host was elsewhere, not yet opened. */
+export function isAway(m: Pick<Messages, 'kept'>, id: string): boolean {
+  return m.kept.some((one) => one.id === id && one.away === true);
+}
+
 export function ownThreads(m: Messages): Own[] {
   const active =
     m.thread != null && m.thread.base == null && m.draft != null
@@ -2083,8 +2181,11 @@ export function sectionsOf(m: Messages): Sections {
   const changeNeeds = change != null && change.reached < change.of ? [many('change')] : [];
   const changeDone = change != null && change.reached >= change.of ? [many('change')] : [];
 
+  const waiting = mine.filter((one) => !isScheduled(one.draft) && !ended(one.draft));
+  const away = (one: Own) => isAway(m, one.id);
+
   return {
-    top: mine.filter((one) => !isScheduled(one.draft) && !ended(one.draft)).map(own),
+    top: [...waiting.filter((one) => !away(one)), ...latestFirst(waiting.filter(away))].map(own),
     needs: [
       ...changeNeeds,
       ...first,

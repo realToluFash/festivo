@@ -75,6 +75,7 @@ import {
   matchesNobody,
   overOf,
   resultOf,
+  isAway,
   sectionsOf,
   spokenAt,
   toChip,
@@ -386,6 +387,13 @@ export function MessagesScreen({
     else readOut(W.cancelled);
     setTimeout(() => focusChecked(bodyRef), 350);
   }, [step, draft?.cancelled, phone, dispatch]);
+  // ux #172989: a New message's Cancel answered while the host is elsewhere is said once; focus stays in their box.
+  const awayCount = m.kept.filter((one) => one.away === true).length;
+  const awaySaid = useRef(0);
+  useEffect(() => {
+    if (awayCount > awaySaid.current) readOut(W.cancelledSaid);
+    awaySaid.current = awayCount;
+  }, [awayCount]);
   useEffect(() => {
     if (step === 'countdown' && seconds != null) {
       const words = spokenAt(seconds, count);
@@ -508,8 +516,11 @@ export function MessagesScreen({
       ownDesign(W.notMatched);
       return;
     }
-    if (id.kind === 'draft') dispatch({ type: 'openThread', id: id.id });
-    else dispatch({ type: 'open', open: id });
+    if (id.kind === 'draft') {
+      const away = isAway(m, id.id);
+      dispatch({ type: 'openThread', id: id.id });
+      if (away && phone) dispatch({ type: 'told', words: W.cancelled });
+    } else dispatch({ type: 'open', open: id });
   };
   const onNew = (picking: boolean) => {
     if (m.closed != null || reading) return;

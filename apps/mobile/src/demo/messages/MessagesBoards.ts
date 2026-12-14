@@ -3,12 +3,14 @@ import { SAMPLE_EVENT_ID } from './MessagesSample.ts';
 import { BELL_BOARDS } from './BellStates.ts';
 import { BEFORE_SENT_BOARDS } from './BeforeSent.ts';
 import { CREDITS_BOARDS } from './CreditsWarning.ts';
+import { CANCELLED_AWAY_BOARDS } from './CancelledAway.ts';
 
 /** The demo home's Messages group: each state's board as spec §7 names it, deep-linked into the wedding. */
 const BOARDS: Record<MessagesState, readonly [string, string]> = {
   ...BELL_BOARDS,
   ...BEFORE_SENT_BOARDS,
   ...CREDITS_BOARDS,
+  ...CANCELLED_AWAY_BOARDS,
   first: ['first time', 'No conversations; the composer waits'],
   messagesStopped: [
     'stopped by Soirely',
