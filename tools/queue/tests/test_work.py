@@ -280,6 +280,21 @@ class Threads(unittest.TestCase):
                 lead=self.passed, threads=[thread("should: x", "Kept as is. (from dev)")])])
             self.assertEqual([(i["kind"], i["roles"]) for i in items], [("threads", ["lead"])])
 
+    def test_replies_wait_for_the_review_while_the_story_is_still_coming_back(self):
+        answered = [thread("blocking: x", "Fixed in abc. (from dev)")]
+        for state in ("Failed Code Review", "In Progress", "In Review"):
+            for lead in ([verdict("back", HEAD[:7])], [verdict("pass", OLD[:7])]):
+                self.assertEqual(work.review_items(
+                    [story(state=state)], [pr(lead=lead, checks="pending", threads=answered)]),
+                    [], (state, lead[0]["verdict"]))
+
+    def test_replies_on_a_design_pr_still_wake_the_lead_while_its_story_is_built(self):
+        design = dict(pr(lead=[verdict("back", HEAD[:7])], checks="pending",
+                         threads=[thread("blocking: x", "Fixed. (from ux)")]),
+                      branch="ux/sc-1/demo")
+        self.assertEqual([i["kind"] for i in work.review_items(
+            [story(state="Failed Code Review")], [design])], ["threads"])
+
     def test_a_finding_with_no_reply_or_the_lead_last_waits(self):
         for t in (thread("nit: x"), thread("nit: x", "Fixed. (from dev)", "Not yet. (from lead)"),
                   thread("nit: x", "Fixed. (from dev)", resolved=True)):
