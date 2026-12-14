@@ -10,6 +10,8 @@ import type { Tell } from '../components/SettingsParts.tsx';
 import { LayersContext, useDeskDialog } from '../layers.ts';
 import { usePhoneWidth } from '../phoneWidth.ts';
 import { HW } from './handoff.ts';
+import { useBarSteps } from './phoneBar.ts';
+import { useWhere } from './switcher.ts';
 
 /** The bar's Menu and the sheet it opens, as the product's shell draws them (sc-13413): the places come from the sidebar, then Settings, the person and the language. */
 export function BarMenu({
@@ -27,14 +29,25 @@ export function BarMenu({
   const [open, setOpen] = useState(false);
   const id = useId();
   const close = useCallback(() => setOpen(false), []);
+  const button = useRef<HTMLButtonElement>(null);
+  const where = useWhere();
+  const steps = useBarSteps(button, atPhone, `${where.current} ${where.paused}`);
 
   if (open && !atPhone) setOpen(false);
 
   return (
     <>
       <button
+        ref={button}
         type="button"
-        className="dp-menu"
+        className={[
+          'dp-menu',
+          steps >= 1 && 'is-tight',
+          steps >= 2 && 'is-icon',
+          steps >= 3 && 'is-markless',
+        ]
+          .filter(Boolean)
+          .join(' ')}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={open ? id : undefined}
@@ -49,7 +62,7 @@ export function BarMenu({
         >
           <path d="M2 4h12M2 8h12M2 12h12" strokeLinecap="round" />
         </svg>
-        {HW.menu}
+        <span className="dp-menu-word">{HW.menu}</span>
       </button>
       {open && (
         <MenuSheet id={id} person={person} settingsOn={settingsOn} tell={tell} onClose={close}>
