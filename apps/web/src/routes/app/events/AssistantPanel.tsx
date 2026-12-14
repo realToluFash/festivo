@@ -1561,6 +1561,19 @@ function Panel({
           ...firstAndLastDay(drafting),
           notReplied: notReplied.match?.count ?? 0,
         });
+  const draftsShown = empty && chips.length > 0;
+  const overviewChips = OVERVIEW_CHIPS.map((key) => (
+    <button
+      key={key}
+      type="button"
+      className="ap-chip"
+      disabled={!online}
+      onClick={() => ask(t(key))}
+    >
+      <Sparkle />
+      {t(key)}
+    </button>
+  ));
   const statusLine = !online
     ? t('assistant.offline')
     : notice === 'busy' || notice === 'busy429'
@@ -1750,21 +1763,8 @@ function Panel({
                 )}
               </div>
             )}
-            {empty && area === 'overview' && (
-              <div className="ap-chips">
-                {OVERVIEW_CHIPS.map((key) => (
-                  <button
-                    key={key}
-                    type="button"
-                    className="ap-chip"
-                    disabled={!online}
-                    onClick={() => ask(t(key))}
-                  >
-                    <Sparkle />
-                    {t(key)}
-                  </button>
-                ))}
-              </div>
+            {empty && area === 'overview' && !draftsShown && (
+              <div className="ap-chips">{overviewChips}</div>
             )}
             {empty && offer === 'chips' && tools != null && seating && plan != null && (
               <AssistChips
@@ -1777,9 +1777,10 @@ function Panel({
                 }}
               />
             )}
-            {empty && chips.length > 0 && draftTools != null && (
+            {draftsShown && draftTools != null && (
               <DraftChips
                 chips={chips}
+                lead={area === 'overview' ? overviewChips : null}
                 cost={costWords(t, draftTools.drafting)}
                 onAsk={(words) => {
                   if (online && pending == null) ask(words, false, MESSAGES);

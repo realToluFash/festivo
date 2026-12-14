@@ -295,7 +295,7 @@ describe('drafting a message (sc-3994)', () => {
     expect(screen.queryByRole('button', { name: REMINDER })).toBeNull();
   });
 
-  it('on Overview, offers sc-3992’s two questions first and the reminder third, with its cost line', async () => {
+  it('on Overview, offers sc-3992’s two questions first and the reminder third in one row, with its cost line', async () => {
     spies();
     open('overview');
 
@@ -306,6 +306,8 @@ describe('drafting a message (sc-3994)', () => {
         .filter((words) => [SUMMARISE, WHATS_LATE, REMINDER].includes(words ?? '')),
     ).toEqual([SUMMARISE, WHATS_LATE, REMINDER]);
     expect(screen.getAllByText('12 of 100 included drafts left this month')).toHaveLength(1);
+    const row = screen.getByRole('button', { name: REMINDER }).parentElement;
+    expect(row?.contains(screen.getByRole('button', { name: SUMMARISE }))).toBe(true);
   });
 
   it('on Overview with drafting off, keeps sc-3992’s two questions and offers no draft', async () => {
