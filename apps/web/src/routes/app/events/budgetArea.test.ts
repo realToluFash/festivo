@@ -1,4 +1,4 @@
-import { type BudgetLine, type EventBudget } from '@soirely/api-client';
+import { type BudgetLine, type EventBudget, asBudgetMenu } from '@soirely/api-client';
 import i18next from 'i18next';
 import { describe, expect, it } from 'vitest';
 
@@ -51,10 +51,12 @@ function budget(fields: Partial<EventBudget> = {}): EventBudget {
       per_staff_hour: { count: 0, source: 'staff_hours', reason: 'no_staff_hours' },
       per_day: { count: 3, source: 'event_days', reason: null },
       fixed: { count: 1, source: 'fixed', reason: null },
+      from_menu: { count: 0, source: 'accepted', reason: 'no_menu' },
     },
     lines: [line()],
     staff: { total: '0', countedMinutes: 0, scheduledMinutes: 0, unrated: [] },
     ceiling: { whole: null, categories: [] },
+    menu: asBudgetMenu({}),
     ...fields,
   };
 }

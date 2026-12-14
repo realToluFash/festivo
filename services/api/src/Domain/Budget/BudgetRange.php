@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Budget;
 
 use App\Domain\Budget\Model\LineCost;
+use App\Domain\Budget\Model\MenuCost;
 use App\Domain\Budget\Model\QuantityFacts;
 use App\Entity\BudgetLine;
 use App\Enum\CostBasis;
@@ -12,7 +13,7 @@ use BcMath\Number;
 use Psl\Iter;
 use Psl\Vec;
 
-/** Two figures, never one (sc-84): only a per-head line differs between them, priced at `ifAllCome` for `potential`. The staff-time line is Staff rates' total at both (sc-101). */
+/** Two figures, never one (sc-84): only a per-head line differs between them, priced at `ifAllCome` for `potential`. The staff-time line is Staff rates' total at both (sc-101); a menu line costs the picks, and adds the extra heads at each course's average to `potential` (sc-163895). */
 final readonly class BudgetRange
 {
     /** @param list<LineCost> $lines */
@@ -33,6 +34,12 @@ final readonly class BudgetRange
             $quantity = QuantityResolver::resolve($line->getBasis(), $facts);
             if (CostBasis::PerStaffHour === $line->getBasis()) {
                 return new LineCost($line, $quantity, new Number($facts->staffCostMinor), new Number($facts->staffCostMinor));
+            }
+
+            if (CostBasis::FromMenu === $line->getBasis()) {
+                $menu = $facts->menu ?? MenuCost::none();
+
+                return new LineCost($line, $quantity, $menu->confirmedMinor(), $menu->potentialMinor($facts->ifAllCome - $facts->accepted));
             }
 
             $price = new Number($line->getPriceMinor() ?? 0);

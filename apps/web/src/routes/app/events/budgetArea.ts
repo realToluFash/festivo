@@ -138,6 +138,7 @@ export function basisLine(
   const count = numberFormat(locale).format(quantity.count);
 
   if (basis === 'per_staff_hour') return t('budget.basisLine.per_staff_hour');
+  if (basis === 'from_menu') return t('budget.basisLine.from_menu');
   if (basis === 'fixed') return t('budget.basisLine.fixed');
   if (quantity.count === 0) return reasonWords(budgetWords(t), quantity.reason);
   if (basis === 'per_head')

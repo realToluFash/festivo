@@ -6215,7 +6215,8 @@
       "no_seating_plan": "Ainda não há plano de mesas",
       "no_tables": "Ainda não há mesas no plano",
       "no_staff_hours": "Ainda não há horas da equipa marcadas",
-      "none": "Ainda não há nada para contar"
+      "none": "Ainda não há nada para contar",
+      "no_menu": "Ainda sem menu"
     },
     "quantityLine": "{{rate}} × {{quantity}} · {{source}}",
     "staffLine_one": "{{hours}} hora da equipa · de «Tarifas da equipa»",
@@ -6352,7 +6353,10 @@
       "sublineAcross_other": "Do lembrete de {{day}} · {{count, number}} pagamentos em {{events, number}} eventos",
       "sublineAcross_many": "Do lembrete de {{day}} · {{count, number}} de pagamentos em {{events, number}} eventos"
     },
-    "nobodyYes": "Ninguém disse que sim"
+    "nobodyYes": "Ninguém disse que sim",
+    "menuLine_one": "Do menu · {{shown}} vem",
+    "menuLine_other": "Do menu · {{shown}} vêm",
+    "menuLine_many": "Do menu · {{shown}} vêm"
   },
   "sso": {
     "title": "Início de sessão único",
