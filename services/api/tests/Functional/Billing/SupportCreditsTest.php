@@ -344,6 +344,23 @@ final class SupportCreditsTest extends ApiTestCase
     }
 
     #[Test]
+    public function onTheDayCairosClocksGoForwardAtMidnightTheLineEndsWhereTheNextDayBegins(): void
+    {
+        self::em()->getConnection()->executeStatement("UPDATE organisations SET timezone = 'Africa/Cairo' WHERE id = ?", [$this->organisation->getId()->toRfc4122()]);
+        self::em()->clear();
+        $this->used('whatsapp', 5, 10, '2026-04-24T12:00:00Z');
+        $this->used('whatsapp', 10, 20, '2026-04-24T21:30:00Z');
+        $this->signIn($this->ana);
+
+        self::assertSame(['used' => 10, 'returned' => 0, 'left' => 10], $this->lineOf($this->credits(), 'used:whatsapp:2026-04-24')['creditBack'], '25 Apr in Cairo begins at 21:00 UTC');
+        $this->post('/credit-backs', ['line' => 'used:whatsapp:2026-04-24', 'credits' => '11', 'reason' => 'More than the day took']);
+        self::assertResponseStatusCodeSame(422);
+        $this->post('/credit-backs', ['line' => 'used:whatsapp:2026-04-24', 'credits' => '10', 'reason' => 'All of 24 Apr']);
+        self::assertResponseIsSuccessful();
+        self::assertSame(['used' => 20, 'returned' => 0, 'left' => 20], $this->lineOf($this->credits(), 'used:whatsapp:2026-04-25')['creditBack'], 'the 24 Apr credit back counts nothing against 25 Apr');
+    }
+
+    #[Test]
     public function aGrantFromNothingReleasesHeldMessages(): void
     {
         self::service(CreditLedger::class)->write($this->account, $this->organisation->getId(), CreditLedgerKind::Used, -96, 'used/test', new DateTimeImmutable('2026-12-10T08:00:00Z'));

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Billing\Credits;
 
+use App\Domain\Billing\Contract\ContractCalendar;
 use App\Domain\Billing\Credits\Model\CreditBackLine;
 use App\Domain\Billing\Meter\CreditLineReader;
 use App\Enum\UsageKind;
@@ -46,10 +47,7 @@ final readonly class CreditBackLines
     /** null when the account sent nothing on that channel in that organisation's day */
     public function line(Uuid $accountId, UsageKind $channel, DateTimeImmutable $date, string $timeZone): ?CreditBackLine
     {
-        $zone = new DateTimeZone($timeZone);
-        $from = new DateTimeImmutable($date->format('Y-m-d') . ' 00:00:00', $zone);
-
-        return $this->within($accountId, $channel, $date, $from->setTimezone(new DateTimeZone('UTC')), $from->modify('+1 day')->setTimezone(new DateTimeZone('UTC')));
+        return $this->within($accountId, $channel, $date, ContractCalendar::startOf($date, $timeZone), ContractCalendar::startOf($date->modify('+1 day'), $timeZone));
     }
 
     /** The line a credit back keeps, over the stretch it was made on whatever its organisation's time zone is now; null when nothing was sent in it. */
