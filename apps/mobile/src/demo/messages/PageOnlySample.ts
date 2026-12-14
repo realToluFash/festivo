@@ -14,7 +14,7 @@ export const PAGE_ONLY_PEOPLE: readonly NotReached[] = [
     tellable: true,
     lines: [PAGE_ONLY_LINE],
     fixes: [W.toldInPerson],
-    mobile: { perPart: 62, theirTime: '10:41' },
+    mobile: { perPart: 9, theirTime: '09:41' },
   },
   {
     key: 'marta',

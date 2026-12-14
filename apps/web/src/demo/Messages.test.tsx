@@ -1406,6 +1406,125 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
     },
   );
 
+  describe('a message sent on their page only (sc-3966, pm 14 Dec)', () => {
+    const region = (name: string) => screen.getByRole('region', { name });
+    const rowOf = (name: string) => {
+      const item = screen.getByText(name, { selector: '.mg-person-name' }).closest('li');
+      if (!(item instanceof HTMLElement)) throw new Error(`no row for ${name}`);
+      return within(item);
+    };
+    const linesOf = (name: string) =>
+      rowOf(name)
+        .getAllByRole('listitem')
+        .map((line) => line.textContent);
+
+    it('groups all 96 on their page only, last, with one line and no fix', SLOW, async () => {
+      await messages('sentPageOnly');
+
+      expect(screen.getByRole('heading', { level: 2, name: 'Reached 0 of 96' })).toBeDefined();
+      expect(screen.getByText('96 on their page only')).toBeDefined();
+      expect(screen.queryByText(/seen by/iu)).toBeNull();
+      const group = region('On their page only · 96');
+      expect(
+        within(group)
+          .getAllByText(/./u, { selector: '.mg-person-name' })
+          .map((name) => name.textContent),
+      ).toEqual(['Kwame Mensah', 'Marta Silva', 'Tomás Ferreira', 'Joaquín Ruiz']);
+      expect(within(group).getByText('and 92 more')).toBeDefined();
+      expect(screen.queryByRole('region', { name: /^Reached/u })).toBeNull();
+      for (const name of ['Kwame Mensah', 'Marta Silva', 'Tomás Ferreira', 'Joaquín Ruiz']) {
+        expect(linesOf(name)).toEqual(['On their page only']);
+        expect(rowOf(name).queryByRole('button', { name: /^(Fix|Add)/u })).toBeNull();
+        expect(rowOf(name).getByRole('button', { name: 'Mark as told in person' })).toBeDefined();
+      }
+      expect(rowOf('Kwame Mensah').getByRole('button', { name: 'Try SMS instead' })).toBeDefined();
+      expect(rowOf('Marta Silva').queryByRole('button', { name: 'Try SMS instead' })).toBeNull();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
+      expect(screen.getByRole('menuitemradio', { name: 'On their page only · 96' })).toBeDefined();
+      expect(
+        screen.getByRole('menuitemradio', { name: 'Everyone · 96' }).getAttribute('aria-checked'),
+      ).toBe('true');
+    });
+
+    it('resends by email to 94, and leaves 2 on their page only', SLOW, async () => {
+      await messages('sentPageOnly');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Resend to the 96 not reached' }));
+      const check = await screen.findByRole('alertdialog', { name: 'Check it before it goes' });
+
+      expect(
+        within(check).getByRole('checkbox', { name: 'Email' }).getAttribute('aria-checked'),
+      ).toBe('true');
+      expect(
+        within(check).getByRole('checkbox', { name: 'SMS' }).getAttribute('aria-checked'),
+      ).toBe('false');
+      expect(
+        within(check).getByText('Tomás Ferreira · Address is bouncing · No phone number'),
+      ).toBeDefined();
+      expect(
+        within(check).getByText('Joaquín Ruiz · No email address · No phone number'),
+      ).toBeDefined();
+      fireEvent.click(within(check).getByRole('checkbox', { name: 'Email' }));
+      fireEvent.click(within(check).getByRole('checkbox', { name: 'SMS' }));
+      expect(within(check).getByRole('button', { name: 'Send to 1 person' })).toBeDefined();
+      fireEvent.click(within(check).getByRole('checkbox', { name: 'SMS' }));
+      fireEvent.click(within(check).getByRole('checkbox', { name: 'Email' }));
+      fireEvent.click(within(check).getByRole('button', { name: 'Send to 94 people' }));
+
+      expect(
+        await screen.findByText('Reached 0 of 96 · 94 in progress · 2 on their page only'),
+      ).toBeDefined();
+      fireEvent.click(screen.getByRole('button', { name: 'Who it reached' }));
+      await screen.findByRole('heading', { level: 2, name: 'Reached 0 of 96' });
+      expect(screen.getByText('94 in progress · 2 on their page only')).toBeDefined();
+      expect(within(region('In progress · 94')).getAllByText('Email')).toHaveLength(2);
+      expect(linesOf('Kwame Mensah')).toEqual(['Email · Sending…']);
+      expect(linesOf('Marta Silva')).toEqual(['Email · Sending…']);
+      expect(linesOf('Tomás Ferreira')).toEqual(['On their page only']);
+      expect(region('On their page only · 2')).toBeDefined();
+    });
+
+    it('opens on their page only from a send with nothing ticked', SLOW, async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      await messages('channelsNone');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Send to 96 people' }));
+      await seconds(16);
+      expect(screen.getByText('Reached 0 of 96 · 96 on their page only')).toBeDefined();
+      fireEvent.click(screen.getByRole('button', { name: 'Who it reached' }));
+      await screen.findByRole('heading', { level: 2, name: 'Reached 0 of 96' });
+      expect(region('On their page only · 96')).toBeDefined();
+    });
+
+    it('opens the resent state as the live resend leaves it', SLOW, async () => {
+      await messages('sentPageOnlyResent');
+
+      expect(screen.getByText('94 in progress · 2 on their page only')).toBeDefined();
+      expect(region('In progress · 94')).toBeDefined();
+      expect(region('On their page only · 2')).toBeDefined();
+      expect(screen.getByRole('button', { name: 'Resend to the 2 not reached' })).toBeDefined();
+    });
+
+    it('texts Kwame by Try SMS instead, and marks Marta as told with an Undo', SLOW, async () => {
+      await messages('sentPageOnly');
+
+      fireEvent.click(rowOf('Kwame Mensah').getByRole('button', { name: 'Try SMS instead' }));
+      fireEvent.click(rowOf('Kwame Mensah').getByRole('button', { name: 'Send by SMS' }));
+      expect(linesOf('Kwame Mensah')).toEqual(['SMS · Sent · 09:41']);
+      expect(region('In progress · 1')).toBeDefined();
+      expect(region('On their page only · 95')).toBeDefined();
+
+      fireEvent.click(rowOf('Marta Silva').getByRole('button', { name: 'Mark as told in person' }));
+      expect(region('Marked as told · 1')).toBeDefined();
+      expect(linesOf('Marta Silva')).toHaveLength(1);
+      expect(linesOf('Marta Silva')[0]).toMatch(/^Marked as told by/u);
+      fireEvent.click(rowOf('Marta Silva').getByRole('button', { name: 'Undo' }));
+      expect(linesOf('Marta Silva')).toEqual(['On their page only']);
+      expect(region('On their page only · 95')).toBeDefined();
+    });
+  });
+
   it(
     'tells guests over Overview; Not now leaves the banner on Messages, and Dismiss takes it away',
     SLOW,

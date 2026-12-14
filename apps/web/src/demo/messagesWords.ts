@@ -321,6 +321,8 @@ export const MW = {
   legendCantBeTold: 'Can’t be told',
   andMore_one: 'and {{count, number}} more, filling in as their deliveries come back',
   andMore_other: 'and {{count, number}} more, filling in as their deliveries come back',
+  andMoreHere_one: 'and {{count, number}} more',
+  andMoreHere_other: 'and {{count, number}} more',
   refusedIt: 'Their mail service refused it',
   emailNoCredits: 'Email uses no credits.',
   insteadOfSms_one: '{{count, number}} by WhatsApp instead of SMS',
@@ -381,6 +383,9 @@ export const MW = {
   legendSkipped: 'Skipped',
   skippedCount_one: '{{count, number}} skipped',
   skippedCount_other: '{{count, number}} skipped',
+  legendPageOnly: 'On their page only',
+  pageOnlyCount_one: '{{count, number}} on their page only',
+  pageOnlyCount_other: '{{count, number}} on their page only',
   closedDraft: 'This event is a draft. Make it live to write to your guests.',
   closedEnded:
     'This event finished more than 30 days ago, so you can no longer write to its guests.',

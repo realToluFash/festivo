@@ -92,6 +92,7 @@ function showFirst(state: MessagesState | null, of: ReachedOf): Show {
   if (state === 'addedPhone') return 'optedOut';
 
   return of === 'new' ||
+    of === 'pageOnly' ||
     of === 'sched' ||
     of === 'receipts' ||
     of === 'reasons' ||
@@ -147,7 +148,7 @@ export function ReachedView({
         : first == null
           ? MW.newMessage
           : outTitle(first);
-  const resend = who.waiting.length;
+  const resend = who.waitingCount ?? who.waiting.length;
   const closed = closedOf(state);
   const resendStop = useSendingStopped('reached', RESEND_AT);
 
@@ -325,7 +326,11 @@ export function ReachedView({
                   />
                 ))}
               </ul>
-              {group.more > 0 && <p className="mg-more">{many('andMore', group.more)}</p>}
+              {group.more > 0 && (
+                <p className="mg-more">
+                  {many(group.key === 'pageOnly' ? 'andMoreHere' : 'andMore', group.more)}
+                </p>
+              )}
             </section>
           ))}
       </div>

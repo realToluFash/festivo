@@ -994,6 +994,7 @@ export function ResendCard() {
                   focus(STOPPED_FOCUS);
                   return;
                 }
+                act({ kind: 'resent', thread, ticks });
                 act({ kind: 'resend', resend: null });
                 tell(many('queued', check.count));
                 focus('heading');

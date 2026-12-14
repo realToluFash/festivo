@@ -3,14 +3,21 @@ import { describe, expect, it } from 'vitest';
 import {
   type Inbox,
   type Unreached,
+  KIND_ORDER,
+  MW,
   REASONS_UNREACHED,
   changed,
   emailBounced,
+  filled,
   isQuiet,
+  legendWord,
   many,
+  reachedOfThread,
   resendOf,
   resendTicksOf,
   seedOf,
+  showAfter,
+  showItems,
   tellHref,
   textedOf,
   textedPerson,
@@ -376,5 +383,153 @@ describe('Who it reached, every reason and Try SMS instead (sc-3966)', () => {
     expect(progress?.people[0]).toMatchObject({ id: 'valentina', kind: 'inProgress' });
     expect(progress?.people[0]?.lines[0]?.why).toBe('Waiting until 09:00, their time');
     expect(progress).toMatchObject({ count: 56, more: 53 });
+  });
+});
+
+describe('Who it reached, a message sent on their page only (sc-3966, pm 14 Dec)', () => {
+  const EMAIL = { email: true, sms: false, whatsApp: false };
+  const pageOnly = seedOf('sentPageOnly');
+  const whoIn = (inbox: Inbox) => whoOf(inbox, 'pageOnly', 'new', GROUPS);
+  const group = (inbox: Inbox, key: string) => whoIn(inbox).groups.find((one) => one.key === key);
+  const rowOf = (inbox: Inbox, id: string) =>
+    whoIn(inbox)
+      .groups.flatMap((one) => one.people)
+      .find((one) => one.id === id);
+  const lines = (inbox: Inbox, id: string) =>
+    rowOf(inbox, id)?.lines.map((line) => [line.word, line.why].filter(Boolean).join(' · '));
+
+  it('opens on the reach of a message sent with no channel ticked', () => {
+    expect(reachedOfThread('new', pageOnly)).toBe('pageOnly');
+    expect(reachedOfThread('new', seedOf('sentReached'))).toBe('new');
+    expect(pageOnly.pane).toEqual({ kind: 'reached', of: 'pageOnly', thread: 'new' });
+  });
+
+  it('counts nobody reached, all 96 on their page only, and nobody seen', () => {
+    const { reach, line } = whoIn(pageOnly);
+
+    expect(reach).toMatchObject({ reached: 0, of: 96, seen: 0 });
+    expect(`${filled(MW.reached, { count: reach.reached, total: reach.of })} · ${line}`).toBe(
+      'Reached 0 of 96 · 96 on their page only',
+    );
+    expect(legendWord('pageOnly')).toBe('On their page only');
+    expect([many('pageOnlyCount', 1), many('pageOnlyCount', 2)]).toEqual([
+      '1 on their page only',
+      '2 on their page only',
+    ]);
+  });
+
+  it('puts On their page only last among the not-reached groups, after No email or phone', () => {
+    expect(KIND_ORDER.at(-1)).toBe('pageOnly');
+    expect(KIND_ORDER.indexOf('pageOnly')).toBeGreaterThan(KIND_ORDER.indexOf('none'));
+    expect(group(pageOnly, 'pageOnly')).toMatchObject({ name: 'On their page only', count: 96 });
+    expect(group(pageOnly, 'pageOnly')?.people.map((one) => one.name)).toEqual([
+      'Kwame Mensah',
+      'Marta Silva',
+      'Tomás Ferreira',
+      'Joaquín Ruiz',
+    ]);
+    expect(group(pageOnly, 'pageOnly')?.more).toBe(92);
+  });
+
+  it('offers On their page only in the Filter while it has someone', () => {
+    const items = showItems(whoIn(pageOnly));
+
+    expect(items.map((item) => [item.word, item.count])).toEqual([
+      ['Everyone', 96],
+      ['Not reached', 96],
+      ['On their page only', 96],
+      ['Reached', 0],
+      ['Marked as told', 0],
+    ]);
+  });
+
+  it('draws one line in place of the channels and the page, and no fix', () => {
+    for (const id of ['kwame', 'marta', 'tomas', 'joaquin']) {
+      expect(lines(pageOnly, id)).toEqual(['On their page only']);
+      expect(rowOf(pageOnly, id)?.lines[0]?.mark).toBe('none');
+    }
+    expect(rowOf(pageOnly, 'kwame')?.fixes).toEqual(['trySms', 'toldInPerson']);
+    for (const id of ['marta', 'tomas', 'joaquin'])
+      expect(rowOf(pageOnly, id)?.fixes).toEqual(['toldInPerson']);
+  });
+
+  it('opens the resend on Email and counts 94 told, the 2 left as the check lists them', () => {
+    expect(resendTicksOf(pageOnly, 'new')).toEqual(EMAIL);
+    expect(resendOf(pageOnly, 'new', EMAIL, GROUPS)).toMatchObject({
+      waiting: 96,
+      count: 94,
+      still: 2,
+      cant: [
+        'Tomás Ferreira · Address is bouncing · No phone number',
+        'Joaquín Ruiz · No email address · No phone number',
+      ],
+      credits: 0,
+      inProgress: 0,
+    });
+  });
+
+  it('tells only Kwame by SMS alone, and Kwame by SMS too with Email', () => {
+    expect(
+      resendOf(pageOnly, 'new', { email: false, sms: true, whatsApp: false }, GROUPS),
+    ).toMatchObject({ count: 1, still: 95, texts: 1, credits: 9 });
+    expect(resendOf(pageOnly, 'new', TICKS, GROUPS)).toMatchObject({
+      count: 94,
+      still: 2,
+      texts: 1,
+    });
+  });
+
+  it('after the resend by email: 94 in progress, 2 still on their page only', () => {
+    const resent = changed(pageOnly, { kind: 'resent', thread: 'new', ticks: EMAIL });
+    const { reach, line } = whoIn(resent);
+
+    expect(reach.reached).toBe(0);
+    expect(line).toBe('94 in progress · 2 on their page only');
+    expect(group(resent, 'inProgress')).toMatchObject({ count: 94, more: 92 });
+    expect(group(resent, 'inProgress')?.people.map((one) => one.id)).toEqual(['kwame', 'marta']);
+    expect(lines(resent, 'kwame')).toEqual(['Email · Sending…']);
+    expect(lines(resent, 'marta')).toEqual(['Email · Sending…']);
+    expect(group(resent, 'pageOnly')?.people.map((one) => one.id)).toEqual(['tomas', 'joaquin']);
+    expect(group(resent, 'pageOnly')).toMatchObject({ count: 2, more: 0 });
+    expect(lines(resent, 'tomas')).toEqual(['On their page only']);
+    expect(resent.balance).toBe(pageOnly.balance);
+    expect(whoIn(seedOf('sentPageOnlyResent'))).toEqual(whoIn(resent));
+  });
+
+  it('gives Kwame the SMS line after Send by SMS, or Held at no credits', () => {
+    const texted = changed(pageOnly, { kind: 'textSms', id: 'kwame' });
+
+    expect(rowOf(texted, 'kwame')?.kind).toBe('inProgress');
+    expect(lines(texted, 'kwame')).toEqual(['SMS · Sent · 09:41']);
+    expect(rowOf(texted, 'kwame')?.fixes).toEqual(['toldInPerson']);
+    expect(whoIn(texted).line).toBe('1 in progress · 95 on their page only');
+
+    const held = changed({ ...pageOnly, balance: 0 }, { kind: 'textSms', id: 'kwame' });
+
+    expect(rowOf(held, 'kwame')?.kind).toBe('held');
+    expect(lines(held, 'kwame')).toEqual(['SMS · Held']);
+  });
+
+  it('marks as told in place of the page-only line, and Undo puts the row back', () => {
+    const marked = changed(pageOnly, { kind: 'toldInPerson', id: 'marta', thread: 'new' });
+
+    expect(group(marked, 'told')?.people[0]?.lines).toHaveLength(1);
+    expect(group(marked, 'told')?.people[0]?.lines[0]?.word).toMatch(/^Marked as told/u);
+    expect(group(marked, 'pageOnly')?.count).toBe(95);
+
+    const undone = changed(marked, { kind: 'undoTold', id: 'marta', thread: 'new' });
+
+    expect(whoIn(undone)).toEqual(whoIn(pageOnly));
+  });
+
+  it('gives way to Not reached once nobody is left on their page only', () => {
+    const resent = changed(pageOnly, { kind: 'resent', thread: 'new', ticks: EMAIL });
+    const told = ['tomas', 'joaquin'].reduce(
+      (inbox, id) => changed(inbox, { kind: 'toldInPerson', id, thread: 'new' }),
+      resent,
+    );
+
+    expect(showAfter(whoIn(resent), 'pageOnly')).toBe('pageOnly');
+    expect(showAfter(whoIn(told), 'pageOnly')).toBe('notReached');
   });
 });
