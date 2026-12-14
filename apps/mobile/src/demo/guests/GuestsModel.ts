@@ -243,6 +243,8 @@ export const REVIEW_STATES = [
   'overLimitAsk',
   'ownerAsked',
   'limitRefused',
+  'overLimitRaised',
+  'limitRefusedRaised',
   'adding',
   'contactsFailed',
   'contactsOffline',
@@ -259,6 +261,8 @@ export const PLAN_STATES = [
   'overLimitAsk',
   'ownerAsked',
   'limitRefused',
+  'overLimitRaised',
+  'limitRefusedRaised',
 ] as const;
 /** Past the limit: before pressing, refused, and for someone who can't change the plan. */
 export const OVER_LIMIT_STATES = [
@@ -266,7 +270,11 @@ export const OVER_LIMIT_STATES = [
   'overLimitAsk',
   'ownerAsked',
   'limitRefused',
+  'overLimitRaised',
+  'limitRefusedRaised',
 ] as const;
+/** sc-169213: past the limit while Soirely support has raised People per event, before Add and after it. */
+export const RAISED_STATES = ['overLimitRaised', 'limitRefusedRaised'] as const;
 /** Someone who can't change the plan: Ask an owner in the plan line's place. */
 export const ASK_OWNER_STATES = ['overLimitAsk', 'ownerAsked'] as const;
 
@@ -1226,10 +1234,11 @@ export function reviewProblems(rows: readonly ReviewRow[]): { fix: number; liste
 export function planRoom(
   listed: number,
   adding: number,
+  limit: number = PLAN.limit,
 ): { after: number; room: number; over: boolean } | null {
   const after = listed + adding;
-  if (after < PLAN.limit * 0.8) return null;
-  return { after, room: PLAN.limit - after, over: after > PLAN.limit };
+  if (after < limit * 0.8) return null;
+  return { after, room: limit - after, over: after > limit };
 }
 
 export interface DoorPerson {

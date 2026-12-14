@@ -52,6 +52,7 @@ import {
   markedInvited,
   markedNotInvited,
   OVER_LIMIT_STATES,
+  RAISED_STATES,
   PLAN_STATES,
   nameProblem,
   phoneCheck,
@@ -74,6 +75,7 @@ import {
   GUEST_LANGUAGES,
   ORGANISATION_LANGUAGE,
   PAUSED_GUESTS,
+  PLAN_RAISED,
   PLAN_SAMPLES,
   REPLY_BY,
   WALK_IN,
@@ -95,7 +97,7 @@ describe('the states, as guests-a-spec §15 names them', () => {
     expect(
       GUESTS_STATES.filter((state) => (DOOR_STATES as readonly string[]).includes(state)),
     ).toEqual([]);
-    expect(GUESTS_STATES).toHaveLength(224);
+    expect(GUESTS_STATES).toHaveLength(226);
     expect(DOOR_STATES).toHaveLength(13);
   });
 
@@ -785,6 +787,29 @@ describe('From contacts and the plan limit (sc-7579, sc-3930)', () => {
     expect(OVER_LIMIT_STATES.every((state) => isIn(PLAN_STATES, state))).toBe(true);
     expect(ASK_OWNER_STATES.every((state) => isIn(OVER_LIMIT_STATES, state))).toBe(true);
     expect(isIn(OVER_LIMIT_STATES, 'roomLeft')).toBe(false);
+  });
+
+  it('past a limit raised by Soirely support, counts against 150 and names the end and Free’s 100 (sc-169213)', () => {
+    expect(RAISED_STATES.every((state) => isIn(OVER_LIMIT_STATES, state))).toBe(true);
+    expect(RAISED_STATES.some((state) => isIn(ASK_OWNER_STATES, state))).toBe(false);
+    const raised = PLAN_RAISED;
+    expect(planRoom(raised.listed, raised.picked + raised.places, raised.limit)).toEqual({
+      after: 152,
+      room: -2,
+      over: true,
+    });
+    expect(planRoom(raised.listed, 1, raised.limit)).toEqual({ after: 150, room: 0, over: false });
+    expect(raised.rows).toHaveLength(raised.picked);
+    expect(say.raisedTitle).toBe('Soirely support raised your limit to 150 people per event');
+    expect(say.raisedUntil).toBe(
+      'The raised limit lasts until Friday 18 Dec at 23:59 GMT. After that, your Free plan allows 100.',
+    );
+    expect(say.peopleOfRaised(152)).toBe(
+      '152 of 150 people · companions count as people · raised by Soirely support',
+    );
+    expect(say.makeRoom(149, 2)).toBe(
+      'Ireti at 40 has 149 on its list. Make room for 2 more to add these:',
+    );
   });
 
   it('the app plan line is sc-3930’s (sc-7579)', () => {

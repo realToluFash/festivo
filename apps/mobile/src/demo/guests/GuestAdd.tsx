@@ -43,6 +43,7 @@ import {
   ASK_OWNER_STATES,
   type AddState,
   OVER_LIMIT_STATES,
+  RAISED_STATES,
   type ReviewRow,
   type ReviewState,
   START_COUNTRY,
@@ -70,6 +71,8 @@ import {
   LONG_CONTACT_NAME,
   PICKED,
   PICKED_COUNT,
+  PLAN,
+  PLAN_RAISED,
   PLAN_SAMPLES,
   type SampleGuest,
 } from './GuestsSample.ts';
@@ -624,7 +627,10 @@ export function ChoosePeople({
 }
 
 function startRows(start: ReviewState | null): ReviewRow[] {
-  return PICKED.map((p) => ({
+  const picked = isIn(RAISED_STATES, start)
+    ? PICKED.filter((p) => (PLAN_RAISED.rows as readonly string[]).includes(p.key))
+    : PICKED;
+  return picked.map((p) => ({
     key: p.key,
     name: start === 'reviewLongName' && p.name === '' ? LONG_CONTACT_NAME : p.name,
     country: p.country,
@@ -656,6 +662,7 @@ function PlanWay({ asks, asked, onAsk }: { asks: boolean; asked: boolean; onAsk:
 
 function pickedCount(start: ReviewState | null): number {
   if (start === 'roomLeft') return PLAN_SAMPLES.roomLeft.picked;
+  if (isIn(RAISED_STATES, start)) return PLAN_RAISED.picked;
   if (isIn(OVER_LIMIT_STATES, start)) return PLAN_SAMPLES.overLimit.picked;
   if (start === 'over250') return 250;
   return PICKED_COUNT;
@@ -763,7 +770,9 @@ export function ReviewList({
   const [failed, setFailed] = useState<'failed' | 'offline' | null>(
     start === 'contactsFailed' ? 'failed' : start === 'contactsOffline' ? 'offline' : null,
   );
-  const [refused, setRefused] = useState(start === 'limitRefused');
+  const [refused, setRefused] = useState(
+    start === 'limitRefused' || start === 'limitRefusedRaised',
+  );
   const [choosing, setChoosing] = useState<string | null>(start === 'chooseNumber' ? 'kofi' : null);
   const [discarding, setDiscarding] = useState(start === 'contactsDiscard');
   const asks = isIn(ASK_OWNER_STATES, start);
@@ -772,14 +781,18 @@ export function ReviewList({
   const cards = useRef<Partial<Record<string, ViewInstance | null>>>({});
   const scroll = useRef<ScrollViewInstance>(null);
   const problems = reviewProblems(rows);
+  const raised = isIn(RAISED_STATES, start);
   const sample =
     start === 'roomLeft'
       ? PLAN_SAMPLES.roomLeft
-      : isIn(OVER_LIMIT_STATES, start)
-        ? PLAN_SAMPLES.overLimit
-        : null;
+      : raised
+        ? PLAN_RAISED
+        : isIn(OVER_LIMIT_STATES, start)
+          ? PLAN_SAMPLES.overLimit
+          : null;
+  const limit = raised ? PLAN_RAISED.limit : PLAN.limit;
   const places = rows.reduce((sum, row) => sum + row.places, 0) + (sample?.places ?? 0);
-  const plan = sample == null ? null : planRoom(sample.listed, count + places);
+  const plan = sample == null ? null : planRoom(sample.listed, count + places, limit);
 
   useEffect(() => {
     if (!adding || start === 'adding') return;
@@ -846,11 +859,12 @@ export function ReviewList({
         {pressed && problems.fix > 0 && <AlertLine text={say.fixRows(problems.fix)} />}
         {plan != null && !plan.over && <RoomLeft room={plan.room} />}
         {plan?.over === true && (
-          <Amber title={W.planAllows} testID="guests.review.limit">
+          <Amber title={raised ? say.raisedTitle : W.planAllows} testID="guests.review.limit">
+            {raised && <AmberLine ink text={say.raisedUntil} />}
             <Text size={14} weight="medium" style={[styles.secondary, styles.figures]}>
-              {say.peopleOf(plan.after)}
+              {raised ? say.peopleOfRaised(plan.after) : say.peopleOf(plan.after)}
             </Text>
-            <AmberLine ink text={say.makeRoom(sample?.listed ?? 0, plan.after - 100)} />
+            <AmberLine ink text={say.makeRoom(sample?.listed ?? 0, plan.after - limit)} />
             <AmberLine ink text={`· ${W.removeRows}`} />
             <AmberLine ink text={`· ${W.removeOnWeb}`} />
             <PlanWay asks={asks} asked={asked} onAsk={() => setAsked(true)} />
@@ -960,6 +974,7 @@ export function ReviewList({
                         people={count}
                         companions={places}
                         listed={sample?.listed ?? 0}
+                        raised={raised}
                         way={<PlanWay asks={asks} asked={asked} onAsk={() => setAsked(true)} />}
                       />
                       <Pill
@@ -1159,23 +1174,34 @@ function Refused({
   people,
   companions,
   listed,
+  raised,
   way,
 }: {
   after: number;
   people: number;
   companions: number;
   listed: number;
+  raised: boolean;
   way: ReactNode;
 }) {
-  useReadOut(say.notAddedLine(people, companions, listed));
+  const notAdded = say.notAddedLine(people, companions, listed);
+  useReadOut(raised ? `${notAdded} ${say.raisedTitle}. ${say.raisedUntil}` : notAdded);
 
   return (
     <View style={styles.tight} accessibilityRole="alert">
       <Text size={16} weight="semibold" style={styles.lines}>
-        {say.notAddedLine(people, companions, listed)}
+        {notAdded}
       </Text>
+      {raised && (
+        <>
+          <Text size={15} weight="semibold" style={styles.lines} testID="guests.review.raised">
+            {say.raisedTitle}
+          </Text>
+          <AmberLine ink text={say.raisedUntil} />
+        </>
+      )}
       <Text size={14} weight="medium" style={[styles.secondary, styles.figures]}>
-        {say.peopleOf(after)}
+        {raised ? say.peopleOfRaised(after) : say.peopleOf(after)}
       </Text>
       <DoneLine text={W.listKept} size={14.5} />
       <AmberLine ink text={`· ${W.removeRows}`} />
