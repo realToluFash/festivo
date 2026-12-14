@@ -224,8 +224,8 @@ function SentTo({
   const { t } = useTranslation();
   const name = lines[0]?.name ?? '';
   const own = lines.map((delivery) => (before ? beforeWordsOf(t, delivery) : null));
-  const parts = lines.map((delivery, index) => own[index]?.word ?? lineOf(t, delivery, timeZone));
-  const words = parts.map((one) => one.join(' · '));
+  const parts = lines.map((delivery, index) => own[index]?.line ?? lineOf(t, delivery, timeZone));
+  const words = parts.map(({ word, reason }) => [word, reason].filter(Boolean).join(' · '));
   const unders = own.map((one) => one?.under ?? null);
   const letters = initials(name);
 
@@ -244,7 +244,7 @@ function SentTo({
         </Text>
         <View style={styles.lines}>
           {lines.map((delivery, index) => {
-            const [word, ...reason] = parts[index] ?? [];
+            const { word, reason } = parts[index] ?? { word: '', reason: null };
 
             return (
               <View key={delivery.channel} style={styles.line}>
@@ -257,11 +257,11 @@ function SentTo({
                     weight="semibold"
                     accessible={false}
                     wholeLines={1.4}
-                    style={reason.length === 0 && styles.roomy}
+                    style={reason == null && styles.roomy}
                   >
                     {word}
                   </Text>
-                  {reason.length > 0 && (
+                  {reason != null && (
                     <Text
                       size={14}
                       weight="medium"
@@ -269,7 +269,7 @@ function SentTo({
                       wholeLines={1.4}
                       style={[styles.secondary, styles.roomy]}
                     >
-                      {`· ${reason.join(' · ')}`}
+                      {`· ${reason}`}
                     </Text>
                   )}
                   {unders[index] != null && (
@@ -297,24 +297,24 @@ function SentTo({
 function beforeWordsOf(
   t: TFunction,
   delivery: GuestMessageDelivery,
-): { word: string[]; under: string | null } | null {
+): { line: ReachWords; under: string | null } | null {
   const own = beforeLineOf(delivery);
 
   if (own == null) return null;
 
   const channel = t(`eventMessages.${CHANNEL_KEY[delivery.channel]}`);
-  const word =
+  const line: ReachWords =
     own.kind === 'held'
-      ? [channel, t('eventMessages.receipt.held')]
+      ? { word: both(channel, t('eventMessages.receipt.held')), reason: null }
       : own.kind === 'tooLate'
-        ? [channel, t('eventMessages.notSentTooLate')]
-        : [
-            t('eventMessages.automatic.notReached'),
-            t(`eventMessages.${notSentOnKey(delivery.channel, delivery.reason)}`),
-          ];
+        ? { word: both(channel, t('eventMessages.notSentTooLate')), reason: null }
+        : {
+            word: t('eventMessages.automatic.notReached'),
+            reason: t(`eventMessages.${notSentOnKey(delivery.channel, delivery.reason)}`),
+          };
 
   return {
-    word,
+    line,
     under: own.under == null ? null : t(`eventMessages.automatic.${own.under}`),
   };
 }
@@ -335,8 +335,13 @@ function markOf(delivery: GuestMessageDelivery): MarkKey {
     : MARKS[delivery.state];
 }
 
-/** The channel, then the state and why, or when it reached them; a guest with no address has only that; a text waiting for the morning, held for credits or too late says so as a manual text does (sc-3946). */
-function lineOf(t: TFunction, delivery: GuestMessageDelivery, eventZone: string): string[] {
+/** The semibold word, the channel and its state as the demo has them, and the secondary reason or time after it. */
+type ReachWords = { word: string; reason: string | null };
+
+const both = (channel: string, state: string) => `${channel} · ${state}`;
+
+/** The channel and the state, then why, or when it reached them; a guest with no address has the channel and why; a text waiting for the morning, held for credits or too late says so as a manual text does (sc-3946). */
+function lineOf(t: TFunction, delivery: GuestMessageDelivery, eventZone: string): ReachWords {
   const channel = t(`eventMessages.${CHANNEL_KEY[delivery.channel]}`);
   const time = (at: string, timeZone: string) =>
     new Intl.DateTimeFormat(currentLocale(), {
@@ -347,29 +352,31 @@ function lineOf(t: TFunction, delivery: GuestMessageDelivery, eventZone: string)
     }).format(new Date(at));
 
   if (delivery.state === 'queued' && delivery.waitsForMorning === true)
-    return [channel, t('eventMessages.waitingUntil', { time: time(MORNING, 'UTC') })];
+    return {
+      word: channel,
+      reason: t('eventMessages.waitingUntil', { time: time(MORNING, 'UTC') }),
+    };
   if (delivery.state === 'queued' && delivery.held === 'credits')
-    return [channel, t('eventMessages.heldForCredits')];
+    return { word: both(channel, t('eventMessages.heldForCredits')), reason: null };
   if (delivery.state === 'not_sent' && delivery.reason === 'too_late')
-    return [channel, t('eventMessages.notSentTooLate')];
+    return { word: both(channel, t('eventMessages.notSentTooLate')), reason: null };
   if (smsFailed(delivery))
-    return [
-      channel,
-      t('eventMessages.receipt.failed'),
-      smsFailureWords(t, delivery.reason, delivery.code),
-    ];
+    return {
+      word: both(channel, t('eventMessages.receipt.failed')),
+      reason: smsFailureWords(t, delivery.reason, delivery.code) || null,
+    };
 
   const why =
     delivery.state === 'not_sent'
       ? t(`eventMessages.${notSentOnKey(delivery.channel, delivery.reason)}`)
       : (providerWords(t, delivery.state, delivery.code) ??
         (delivery.at == null || delivery.state === 'queued' ? null : time(delivery.at, eventZone)));
-  const words =
+  const word =
     delivery.state === 'not_sent' && delivery.reason === 'no_address'
-      ? [why]
-      : [t(`eventMessages.${DELIVERY_STATE_KEY[delivery.state]}`), why];
+      ? channel
+      : both(channel, t(`eventMessages.${DELIVERY_STATE_KEY[delivery.state]}`));
 
-  return [channel, ...words].filter((word): word is string => word != null && word !== '');
+  return { word, reason: why || null };
 }
 
 /** The app sells no credits (sc-3948). */
