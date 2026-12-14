@@ -447,6 +447,52 @@ describe('Pricing (sc-131639)', () => {
       expectClosedOn(field, reached?.textContent ?? '');
     });
 
+    it('keep the country Down reached when its scroll brings a row under a pointer resting on the field (sc-163970)', () => {
+      const field = picker();
+      fireEvent.mouseMove(field, { clientX: 40, clientY: 60 });
+      type(field, 'a');
+      const options = () => screen.getAllByRole('option');
+      press(field, 'ArrowDown');
+      press(field, 'ArrowDown');
+      press(field, 'ArrowDown');
+      const reached = options()[3];
+      const row = options()[1];
+      if (reached == null || row == null) throw new Error('fewer than four countries match a');
+
+      fireEvent.mouseEnter(row, { clientX: 40, clientY: 60 });
+      fireEvent.mouseMove(row, { clientX: 300, clientY: 62 });
+      expect(field.getAttribute('aria-activedescendant')).toBe(reached.id);
+
+      fireEvent.mouseLeave(row, { clientX: 400, clientY: 62 });
+      fireEvent.mouseLeave(screen.getByRole('listbox'));
+      press(field, 'Enter');
+      expectClosedOn(field, reached.textContent ?? '');
+    });
+
+    it('keep the country Down reached when the list opened under a still pointer and then scrolled (sc-163970)', () => {
+      const field = picker();
+      fireEvent.mouseMove(document.body, { clientX: 40, clientY: 60 });
+      fireEvent.focus(field);
+      type(field, 'a');
+      const options = () => screen.getAllByRole('option');
+      const [, second, third] = options();
+      if (second == null || third == null) throw new Error('fewer than three countries match a');
+
+      fireEvent.mouseEnter(second, { clientX: 40, clientY: 60 });
+      press(field, 'ArrowDown');
+      press(field, 'ArrowDown');
+      press(field, 'ArrowDown');
+      const reached = options()[3];
+      fireEvent.mouseLeave(second, { clientX: 40, clientY: 60 });
+      fireEvent.mouseEnter(third, { clientX: 40, clientY: 60 });
+      fireEvent.mouseMove(third, { clientX: 300, clientY: 62 });
+      expect(field.getAttribute('aria-activedescendant')).toBe(reached?.id);
+
+      fireEvent.mouseLeave(third, { clientX: 400, clientY: 62 });
+      press(field, 'Enter');
+      expectClosedOn(field, reached?.textContent ?? '');
+    });
+
     it('keep the first match typing chose while a resting pointer moves inside its row (sc-163970)', () => {
       const field = picker();
       type(field, 'a');

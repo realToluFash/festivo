@@ -1,4 +1,11 @@
-import { type KeyboardEvent, type MouseEvent, useCallback, useRef, useState } from 'react';
+import {
+  type KeyboardEvent,
+  type MouseEvent,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 
 /** Focus stays in the input and `aria-activedescendant` names the active option, so the options themselves never hear a key. */
 export function useComboboxKeys({
@@ -17,9 +24,20 @@ export function useComboboxKeys({
   const pointer = useRef<{ x: number; y: number } | null>(null);
   const over = useRef<number | null>(null);
   const keptFrom = useRef<number | null>(null);
+  const keyed = useRef(false);
+
+  /** Bubble phase, so a row's own handler still sees the position before this move. */
+  useEffect(() => {
+    const track = (event: globalThis.MouseEvent): void => {
+      pointer.current = { x: event.clientX, y: event.clientY };
+    };
+    document.addEventListener('mousemove', track);
+    return () => document.removeEventListener('mousemove', track);
+  }, []);
 
   const setActive = useCallback((index: number | ((index: number) => number)): void => {
-    keptFrom.current = index === -1 ? null : over.current;
+    keyed.current = index !== -1;
+    keptFrom.current = keyed.current ? over.current : null;
     setActiveRow(index);
   }, []);
 
@@ -29,6 +47,7 @@ export function useComboboxKeys({
   }, [setActive]);
 
   function reach(index: number): void {
+    keyed.current = false;
     keptFrom.current = null;
     setActiveRow(index);
   }
@@ -44,7 +63,7 @@ export function useComboboxKeys({
       onMouseMove: (event: MouseEvent) => {
         over.current = index;
         if (still(event)) {
-          if (keptFrom.current != null) keptFrom.current = index;
+          if (keyed.current) keptFrom.current = index;
           return;
         }
         pointer.current = { x: event.clientX, y: event.clientY };
@@ -53,8 +72,7 @@ export function useComboboxKeys({
       },
       onMouseEnter: (event: MouseEvent) => {
         over.current = index;
-        if (!still(event)) keptFrom.current = null;
-        else if (keptFrom.current != null) keptFrom.current = index;
+        keptFrom.current = still(event) && keyed.current ? index : null;
       },
       onMouseLeave: (event: MouseEvent) => {
         if (over.current === index) over.current = null;
