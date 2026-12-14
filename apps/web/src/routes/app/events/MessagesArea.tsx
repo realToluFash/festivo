@@ -4660,6 +4660,10 @@ function ReachedPane({
     return stopRefused?.at === at ? stopRefused.count : 0;
   }
 
+  function clearStopRefused(at: string): void {
+    setStopRefused((was) => (was?.at === at ? null : was));
+  }
+
   const stopWords = stoppedRefusalWords(
     'reached',
     halt.stop?.organisation ?? halt.organisation?.name ?? '',
@@ -4688,6 +4692,7 @@ function ReachedPane({
     if (busy != null) return;
     setBusy(guestId);
     setAgainRefused(false);
+    clearStopRefused(`person:${guestId}`);
     api
       .resendCheck(desk.event.id, id, channels, guestId)
       .then<unknown>((check) => {
@@ -4723,6 +4728,7 @@ function ReachedPane({
   function mark(guestId: string, name: string, told: boolean): void {
     if (busy != null) return;
     setBusy(guestId);
+    clearStopRefused(`person:${guestId}`);
     (told
       ? api.markGuestMessageTold(desk.event.id, id, guestId)
       : api.undoGuestMessageTold(desk.event.id, id, guestId)
@@ -4835,11 +4841,10 @@ function ReachedPane({
                   const name = first.name ?? '';
                   const told = message.told?.[first.guestId];
                   const updated = message.updated?.[first.guestId] ?? [];
-                  const suppressedHere = suppressed?.guestId === first.guestId ? suppressed : null;
-                  const found =
-                    desk.addresses && group !== 'reached' && group !== 'told'
-                      ? addressFixesOf(lines, updated)
-                      : [];
+                  const notReached = group !== 'reached' && group !== 'told';
+                  const suppressedHere =
+                    notReached && suppressed?.guestId === first.guestId ? suppressed : null;
+                  const found = desk.addresses && notReached ? addressFixesOf(lines, updated) : [];
                   const fixes: AddressFix[] =
                     suppressedHere != null && desk.addresses && !found.includes('fixEmail')
                       ? ['fixEmail', ...found]
@@ -4886,7 +4891,7 @@ function ReachedPane({
                             </li>
                           )}
                         </ul>
-                        {group !== 'reached' && updated.length > 0 && fixingHere == null && (
+                        {notReached && updated.length > 0 && fixingHere == null && (
                           <UpdatedLine updated={updated} />
                         )}
                         {fixingHere != null && (
@@ -4946,6 +4951,7 @@ function ReachedPane({
                             focus={desk.focus}
                             onSent={() => {
                               setTrying(null);
+                              clearStopRefused(`person:${first.guestId}`);
                               setStatus(t('eventMessages.who.sentToSaid', { name }));
                               setAgain((was) => was + 1);
                               desk.focus('not-reached');
@@ -4971,7 +4977,10 @@ function ReachedPane({
                                     data-focus={`try-sms:${first.guestId}`}
                                     aria-describedby={desk.whyOff}
                                     {...offButton(desk.whyOff != null || busy != null)}
-                                    onClick={() => setTrying(first.guestId)}
+                                    onClick={() => {
+                                      clearStopRefused(`person:${first.guestId}`);
+                                      setTrying(first.guestId);
+                                    }}
                                   >
                                     {t('eventMessages.who.trySms')}
                                   </button>

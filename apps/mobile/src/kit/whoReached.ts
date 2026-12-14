@@ -96,15 +96,17 @@ function actionsOf(
   lines: readonly GuestMessageDelivery[],
   updated: readonly AddressUpdate[],
   can: WhoCan,
+  refix: boolean,
 ): RowAction[] {
   if (group === 'reached') return [];
   if (group === 'told') return can.manages ? ['undoTold'] : [];
-
-  return [
+  const actions: RowAction[] = [
     ...(can.manages && message.textable.includes(guestId) ? (['trySms'] as const) : []),
     ...(can.addresses ? addressFixesOf(lines, updated) : []),
     ...(can.manages ? (['markTold'] as const) : []),
   ];
+
+  return refix && can.addresses ? withFixEmail(actions) : actions;
 }
 
 export function whoView(
@@ -116,12 +118,15 @@ export function whoView(
     can,
     when,
     locale,
+    refix = null,
   }: {
     picked: Show | null;
     now: number;
     can: WhoCan;
     when: (at: string) => string;
     locale: string;
+    /** The guest whose fixed address Soirely can't email. */
+    refix?: string | null;
   },
 ): WhoView {
   const who = whoItReached(message.deliveries, { now, told: message.told });
@@ -138,7 +143,7 @@ export function whoView(
       lines: reachLinesOf(t, lines, when, named, { now, locale }),
       deliveries: lines,
       updated,
-      actions: actionsOf(message, group, guestId, lines, updated, can),
+      actions: actionsOf(message, group, guestId, lines, updated, can, refix === guestId),
       email:
         email?.address == null
           ? null

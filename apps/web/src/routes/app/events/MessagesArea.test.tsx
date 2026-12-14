@@ -6881,6 +6881,83 @@ describe('Who it reached, per person (sc-3966)', () => {
     await waitFor(() => expect(document.activeElement).toBe(again));
   });
 
+  it('drops the refusal, Fix email address and Updated · not sent yet once the person is marked as told', async () => {
+    let updated: Record<string, string[]> = {};
+    let marked: Record<string, unknown> = {};
+    await openWho({
+      'GET /api/events/ev_1/messages/m_1': () =>
+        json({ message: { ...withAddress(updated), told: marked } }),
+      'GET /api/events/ev_1/guests/g_olu': () => json({ guest: OLU }),
+      'PUT /api/events/ev_1/guests/g_olu': () => {
+        updated = { g_olu: ['emailChanged'] };
+        return json({ guest: { ...OLU, email: 'olu@gmail.com' } });
+      },
+      'POST /api/events/ev_1/messages/m_1/resend/check': () =>
+        json({
+          ...trySmsCheck({
+            people: 0,
+            toldByEmail: 0,
+            credits: null,
+            rates: 'sealed',
+            cantBeTold: [
+              {
+                guestId: 'g_olu',
+                name: 'Olu Bello',
+                reason: 'unsubscribed',
+                reasons: [{ channel: 'email', reason: 'unsubscribed' }],
+                smsOff: false,
+              },
+            ],
+          }),
+          leftOutInProgress: 0,
+        }),
+      'PUT /api/events/ev_1/messages/m_1/told/g_olu': () => {
+        marked = { g_olu: { by: 'Ada Obi', at: '2026-11-05T09:20:00+00:00' } };
+        return new Response(null, { status: 204 });
+      },
+    });
+
+    let olu = screen.getByText('Olu Bello').closest('li') as HTMLElement;
+    fireEvent.click(within(olu).getByRole('button', { name: 'Fix email address' }));
+    fireEvent.change(within(olu).getByRole('textbox', { name: 'Email address' }), {
+      target: { value: 'olu@gmail.com' },
+    });
+    fireEvent.click(within(olu).getByRole('button', { name: 'Save' }));
+    fireEvent.click(await within(olu).findByRole('button', { name: 'Send to Olu Bello again' }));
+    await within(olu).findByText("Not sent. Soirely can't email olu@gmail.com. Unsubscribed.");
+    fireEvent.click(within(olu).getByRole('button', { name: 'Mark as told in person' }));
+    expect(await screen.findByText('Olu Bello is marked as told.')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /^Marked as told/ }));
+    olu = (await screen.findByText(/Marked as told by Ada Obi/)).closest(
+      'li.mg-person',
+    ) as HTMLElement;
+    expect(olu.textContent).not.toContain("Soirely can't email");
+    expect(olu.textContent).not.toContain('Updated · not sent yet');
+    expect(within(olu).queryByRole('button', { name: 'Fix email address' })).toBeNull();
+    expect(within(olu).getByRole('button', { name: 'Undo' })).toBeTruthy();
+  });
+
+  it('reads no Updated · not sent yet on a told row whose address has changed', async () => {
+    await openWho({
+      'GET /api/events/ev_1/messages/m_1': () =>
+        json({
+          message: {
+            ...withAddress({ g_olu: ['emailChanged'] }),
+            told: { g_olu: { by: 'Ada Obi', at: '2026-11-05T09:20:00+00:00' } },
+          },
+        }),
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /^Marked as told/ }));
+    const olu = screen.getByText('Olu Bello').closest('li') as HTMLElement;
+    expect(olu.textContent).toContain('Marked as told by Ada Obi');
+    expect(olu.textContent).not.toContain('Updated · not sent yet');
+    expect(within(olu).queryByRole('button', { name: 'Fix email address' })).toBeNull();
+  });
+
   const STOP_LEAD =
     'Not sent. Soirely stopped messages from Ìrè Events, so nothing was queued and no credits were used.';
   const stoppedProblem = () =>
@@ -6957,6 +7034,37 @@ describe('Who it reached, per person (sc-3966)', () => {
     const refusal = (await within(olu).findByText(STOP_LEAD)).closest('p') as HTMLElement;
     await waitFor(() => expect(document.activeElement).toBe(refusal));
     expect(within(olu).queryByText(/Try again/)).toBeNull();
+  });
+
+  it('clears the stopped refusal from the row once the person is marked as told (sc-156159)', async () => {
+    let marked: Record<string, unknown> = {};
+    await openWho({
+      'GET /api/events/ev_1/messages/m_1': () =>
+        json({ message: { ...withAddress(), told: marked } }),
+      'GET /api/events/ev_1/guests/g_olu': () => json({ guest: OLU }),
+      'PUT /api/events/ev_1/guests/g_olu': () => json({ guest: OLU }),
+      'POST /api/events/ev_1/messages/m_1/resend/check': () =>
+        json(resendCheck({ people: 1, toldByEmail: 1 })),
+      'POST /api/events/ev_1/messages/m_1/resend': stoppedProblem,
+      'PUT /api/events/ev_1/messages/m_1/told/g_olu': () => {
+        marked = { g_olu: { by: 'Ada Obi', at: '2026-11-05T09:20:00+00:00' } };
+        return new Response(null, { status: 204 });
+      },
+    });
+
+    const olu = screen.getByText('Olu Bello').closest('li') as HTMLElement;
+    fireEvent.click(within(olu).getByRole('button', { name: 'Fix email address' }));
+    fireEvent.change(within(olu).getByRole('textbox', { name: 'Email address' }), {
+      target: { value: 'olu@gmail.com' },
+    });
+    fireEvent.click(within(olu).getByRole('button', { name: 'Save' }));
+    fireEvent.click(await within(olu).findByRole('button', { name: 'Send to Olu Bello again' }));
+    await within(olu).findByText(STOP_LEAD);
+    fireEvent.click(within(olu).getByRole('button', { name: 'Not now' }));
+    fireEvent.click(within(olu).getByRole('button', { name: 'Mark as told in person' }));
+
+    expect(await screen.findByText('Olu Bello is marked as told.')).toBeTruthy();
+    expect(screen.queryByText(STOP_LEAD)).toBeNull();
   });
 
   it('says in the row why Send by SMS was refused while messages are stopped (sc-156159)', async () => {

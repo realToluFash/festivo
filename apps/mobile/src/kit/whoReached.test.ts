@@ -308,6 +308,62 @@ describe('Try SMS instead, checked before it sends (sc-3966)', () => {
   });
 });
 
+describe('Who it reached: Fix email address offered again (sc-3966)', () => {
+  const refixed = (more: Parameters<typeof message>[0] = {}) =>
+    Object.fromEntries(
+      whoView(t, message(more), {
+        picked: 'everyone',
+        now: NOW,
+        can: EVERYTHING,
+        when: String,
+        locale: 'en',
+        refix: 'cy',
+      }).sections.flatMap(({ people }) => people.map((person) => [person.guestId, person.actions])),
+    );
+
+  it('offers it again on a not-reached row whose fixed address Soirely can’t email', () => {
+    expect(refixed({ updated: { cy: ['emailChanged'] } }).cy).toEqual([
+      'trySms',
+      'fixEmail',
+      'markTold',
+    ]);
+  });
+
+  it('gives a row marked as told after the refusal Undo alone', () => {
+    expect(
+      refixed({
+        updated: { cy: ['emailChanged'] },
+        told: { cy: { by: 'Ada', at: '2026-12-01T09:50:00Z' } },
+      }).cy,
+    ).toEqual(['undoTold']);
+  });
+
+  it('gives a row Try SMS instead has since reached no action', () => {
+    const reached = deliveries.map((delivery) =>
+      delivery.guestId === 'cy'
+        ? { ...delivery, channel: 'sms' as const, state: 'delivered' }
+        : delivery,
+    );
+
+    expect(
+      Object.fromEntries(
+        whoView(
+          t,
+          { ...message(), deliveries: reached as GuestMessageDelivery[] },
+          {
+            picked: 'everyone',
+            now: NOW,
+            can: EVERYTHING,
+            when: String,
+            locale: 'en',
+            refix: 'cy',
+          },
+        ).sections.flatMap(({ people }) => people.map((p) => [p.guestId, p.actions])),
+      ).cy,
+    ).toEqual([]);
+  });
+});
+
 describe('withFixEmail', () => {
   it('offers Fix email address again after Try SMS instead, and once', () => {
     expect(withFixEmail(['trySms', 'markTold'])).toEqual(['trySms', 'fixEmail', 'markTold']);

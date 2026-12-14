@@ -77,9 +77,7 @@ describe('Who it reached, wired as the demo has it (sc-3966)', () => {
     );
     expect(pane).toContain("t('eventMessages.who.textSuppressed', {");
     expect(pane).toContain('focus(`${person.guestId}.fixEmail`);');
-    expect(screen).toContain(
-      'const rowActions = state.refix ? withFixEmail(person.actions) : person.actions;',
-    );
+    expect(pane).toMatch(/locale: currentLocale\(\),\s+refix,\s+\}\);/);
   });
 
   it('checks Try SMS instead’s cost before Send by SMS, at the rates it showed', () => {

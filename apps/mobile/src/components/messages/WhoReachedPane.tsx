@@ -131,6 +131,7 @@ export function WhoReachedPane({
     can: { manages, addresses },
     when: (at) => whenWords(at, event.timeZone),
     locale: currentLocale(),
+    refix,
   });
 
   if (view.show !== picked) setPicked(view.show);
@@ -161,7 +162,6 @@ export function WhoReachedPane({
     trying: trying?.guestId === guestId ? trying.words : null,
     busy: busy != null,
     alert: fixOpen && fixing?.guestId === guestId ? null : (alerts[guestId] ?? null),
-    refix: refix === guestId,
   });
 
   const trySms = (person: WhoPerson) => {
