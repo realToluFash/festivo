@@ -36,7 +36,7 @@ import {
   sampleFor,
   supportBillingStateOf,
 } from './supportBilling.ts';
-import { type SupportCreditsState, creditsStateOf } from './supportCredits.ts';
+import { type SupportCreditsState, creditsSampleFor, creditsStateOf } from './supportCredits.ts';
 import { type SupportOverrideState, overrideStateOf } from './supportOverride.ts';
 import {
   type SupportVersionState,
@@ -71,12 +71,13 @@ export function SupportBilling() {
         ? 'filled'
         : supportBillingStateOf(params.get('state'));
   const org = params.get('org');
-  const billing =
+  const sampled =
     trial != null
       ? trialSampleFor(trial)
       : version != null
         ? versionSampleFor(version)
         : sampleFor(state, org);
+  const billing = credits == null || sampled == null ? sampled : creditsSampleFor(credits, sampled);
   const { layers, covered, setHost } = useDeskLayers();
 
   if (
@@ -158,7 +159,7 @@ function BillingPage({
 
   const body: Record<Section, ReactNode> = {
     subscription: null,
-    account: <Account billing={billing} state={state} />,
+    account: <Account billing={billing} state={credits === 'nothingLeft' ? credits : state} />,
     rail: <Rail billing={billing} />,
     invoices: null,
     usage: <Usage billing={billing} />,

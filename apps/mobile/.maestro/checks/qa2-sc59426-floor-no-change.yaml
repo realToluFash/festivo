@@ -1,0 +1,21 @@
+# sc-59426: the waiter's Floor at ${TABLE}: ${GUEST}'s seat shows its answer line and no Change for ${ITEM}, for a seat that still reads its answer: a plate at Dishing, or an item marked available again. Not for an earlier run-out, which shows neither the answer nor Change. Needs ${METRO_URL}, ${EVENT_ID}, ${TABLE}, ${GUEST}, ${NAME}, ${ITEM}, ${L}, ${ORIENT}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}/floor?tab=service
+- extendedWaitUntil: { visible: { id: 'service.tab.floor' }, timeout: 30000 }
+- tapOn: { id: 'service.tab.floor' }
+- extendedWaitUntil: { visible: { id: floor.list }, timeout: 40000 }
+- scrollUntilVisible: { element: { id: 'floor.row.${TABLE}' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'floor.row.${TABLE}' }
+- extendedWaitUntil: { visible: { id: floor.table }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: floor-${L}-noChange-top
+- scrollUntilVisible: { element: { text: '.*${NAME}.*' }, timeout: 20000, centerElement: true }
+- waitForAnimationToEnd: { timeout: 2000 }
+- extendedWaitUntil: { visible: { text: '.*${NAME}.*' }, timeout: 5000 }
+- extendedWaitUntil:
+    visible: '{{t:service.runOut.now}}|{{t:service.runOut.without}}'
+    timeout: 5000
+- takeScreenshot: floor-${L}-noChange-seat
+- assertNotVisible: { id: 'floor.ask.change.${GUEST}.${ITEM}' }

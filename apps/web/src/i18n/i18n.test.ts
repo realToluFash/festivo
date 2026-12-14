@@ -1,7 +1,16 @@
 import i18next from 'i18next';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { LANGUAGE_KEY, currentLocale, dateLocale, setLanguage, storedLanguage } from './index.ts';
+import { type LocaleCode, pluralLocale } from '@soirely/domain';
+
+import {
+  LANGUAGE_KEY,
+  RESOURCES,
+  currentLocale,
+  dateLocale,
+  setLanguage,
+  storedLanguage,
+} from './index.ts';
 
 /**
  * How this app resolves a language.
@@ -181,5 +190,28 @@ describe('a value that ends its own sentence', () => {
     expect(
       i18next.t('switcher.labelSwitchWaiting', { name: 'Ìrè', role: 'Door team.', count: 1 }),
     ).toBe('Organisation: Ìrè, your role Door team. Switch organisation. 1 invitation waiting');
+  });
+});
+
+describe('a one-form in a locale that counts 0 as one (sc-163056)', () => {
+  const messages = (node: unknown, path = ''): [string, string][] =>
+    typeof node === 'string'
+      ? [[path, node]]
+      : Object.entries(node as object).flatMap(([k, v]) => messages(v, path ? `${path}.${k}` : k));
+
+  it.each(
+    Object.entries(RESOURCES).filter(
+      ([code]) => new Intl.PluralRules(pluralLocale(code as LocaleCode)).select(0) === 'one',
+    ),
+  )('takes its count in %s rather than writing the digit', (_code, catalogue) => {
+    expect(
+      messages(catalogue)
+        .filter(
+          ([key, text]) =>
+            key.endsWith('_one') && /\b1\b/.test(text) && !/\{\{\s*count\b/.test(text),
+        )
+        .map(([key]) => key),
+      'at 0 it reads «1 personne»',
+    ).toEqual([]);
   });
 });

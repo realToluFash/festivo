@@ -10,6 +10,7 @@ import {
   sampleFor,
   signedCredits,
   supportBillingStateOf,
+  wholeIn,
 } from './supportBilling.ts';
 
 describe('Billing in the support console (sc-3952)', () => {
@@ -78,5 +79,55 @@ describe('Billing in the support console (sc-3952)', () => {
   it('signs credits with a true minus', () => {
     expect(signedCredits(-1_180)).toBe('−1,180');
     expect(signedCredits(3_000)).toBe('+3,000');
+  });
+});
+
+describe('a whole number in the console’s language (sc-169217)', () => {
+  it('reads en grouping, spaces and the plain number alike', () => {
+    for (const raw of ['4,000', '4 000', '4000', ' 4,000 ', '12,000', '1,234,567'])
+      expect(wholeIn(raw, 'en-GB')).toBe(Number(raw.replace(/[ ,]/gu, '')));
+  });
+
+  it('reads es and pt grouping with a point', () => {
+    for (const locale of ['es-ES', 'pt-BR']) {
+      expect(wholeIn('4.000', locale)).toBe(4000);
+      expect(wholeIn('4 000', locale)).toBe(4000);
+      expect(wholeIn('4000', locale)).toBe(4000);
+    }
+  });
+
+  it('reads fr grouping with a space, a no-break space or a narrow no-break space', () => {
+    for (const raw of ['4 000', '4\u00A0000', '4\u202F000', '4000'])
+      expect(wholeIn(raw, 'fr-FR')).toBe(4000);
+  });
+
+  it('refuses a decimal, the other languages’ separator, a misplaced separator and any other character', () => {
+    for (const raw of ['4.5', '4.000', '40,00', '4,0000', ',400', '4,,000', '4,000 000'])
+      expect(wholeIn(raw, 'en-GB')).toBeNull();
+    for (const locale of ['es-ES', 'pt-PT', 'fr-FR']) {
+      expect(wholeIn('4,5', locale)).toBeNull();
+      expect(wholeIn('4,000', locale)).toBeNull();
+    }
+    expect(wholeIn('40.00', 'es-ES')).toBeNull();
+    expect(wholeIn('4.000', 'fr-FR')).toBeNull();
+    for (const raw of ['-4000', '4000a', '4k', '', '+4000'])
+      expect(wholeIn(raw, 'en-GB')).toBeNull();
+  });
+
+  it('reads a no-break or narrow no-break space in every language', () => {
+    for (const locale of ['en-GB', 'es-ES', 'pt-BR'])
+      for (const raw of ['4\u00A0000', '4\u202F000']) expect(wholeIn(raw, locale)).toBe(4000);
+  });
+
+  it('refuses two kinds of space in one number', () => {
+    for (const locale of ['en-GB', 'fr-FR'])
+      for (const raw of ['4 000\u00A0000', '4\u00A0000\u202F000', '4\u202F000 000'])
+        expect(wholeIn(raw, locale)).toBeNull();
+  });
+
+  it('reads a language the console does not offer as English', () => {
+    expect(wholeIn('4,000', 'de-DE')).toBe(4000);
+    expect(wholeIn('4 000', 'de-DE')).toBe(4000);
+    expect(wholeIn('4.000', 'de-DE')).toBeNull();
   });
 });

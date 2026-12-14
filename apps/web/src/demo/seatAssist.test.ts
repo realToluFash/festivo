@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { PROPOSED_AT, tidied } from './autoSeat.ts';
+import { PROPOSED_AT, tidied, withoutProposal } from './autoSeat.ts';
 import { CHIEF_HOUSEHOLD, PRIYA, type Party, restOf } from './seating.ts';
 import {
   acceptSeats,
@@ -29,6 +29,8 @@ const party = (id: string, group: string | null, companions: string[] = []): Par
 });
 
 const proposed = () => proposedOn({ ...freshUi(), tab: 'seat' }, 'everyone');
+
+const emptiedEight = (ui: Ui): Ui => ({ ...ui, plan: withoutProposal(ui.plan, 't8') });
 
 function oneLeftFour(ui: Ui): Ui {
   let cut = false;
@@ -210,6 +212,30 @@ describe('accepting', () => {
     expect(ui.assist?.rows.map((row) => row.at)).toEqual(['accepted', 'stale', 'accepted']);
   });
 
+  it('Accept all leaves out a row emptied since the card arrived', () => {
+    const ui = acceptSeats(emptiedEight(proposed()), null);
+
+    expect(ui.bar?.words).toBe('6 guests seated at 2 tables.');
+    expect(ui.assist?.rows.map((row) => [row.table, row.at])).toEqual([
+      ['t4', 'accepted'],
+      ['t8', 'pending'],
+      ['t10', 'accepted'],
+    ]);
+  });
+
+  it('the banner and the table words go with the last row that holds a guest', () => {
+    const ui = acceptSeats(emptiedEight(proposed()), null);
+
+    expect(assistPending(ui)).toBe(false);
+    expect(tableProposedWords(ui)).toBe(', seats proposed by Auto-seat');
+  });
+
+  it('an accepted row counts its guests as the plan has them now', () => {
+    const ui = acceptSeats(oneLeftFour(proposed()), ['t4']);
+
+    expect(ui.assist?.rows.find((row) => row.table === 't4')?.people).toBe(1);
+  });
+
   it('Undo after Accept all keeps the refused table refused', () => {
     const ui = acceptSeats(changedEight(proposed()), null);
 
@@ -234,6 +260,9 @@ describe('discarding and ending', () => {
 
     expect(ui.spoken).toBe('Table 4’s proposal discarded. That 1 is back under Without a seat.');
     expect(ui.assist?.rows.find((row) => row.table === 't4')?.people).toBe(1);
+    expect(ui.assist == null ? '' : planLine(ui.assist)).toBe(
+      'A plan for 9 of 12 guests without a seat.',
+    );
   });
 
   it('the card’s Discard with nothing handled says the whole proposal, in one line', () => {
@@ -262,10 +291,21 @@ describe('discarding and ending', () => {
   });
 
   it('an Auto-seat proposal ends a card with rows pending', () => {
-    const ui = endedByAuto(proposedUi(proposed(), PRIYA, PROPOSED_AT));
+    const before = proposed();
+    const ui = endedByAuto(proposedUi(before, PRIYA, PROPOSED_AT), before.plan);
 
     expect(ui.assist?.phase).toBe('ended');
     expect(assistPending(ui)).toBe(false);
+  });
+
+  it('an Auto-seat proposal leaves the card when its only pending row was emptied', () => {
+    const before = emptiedEight(acceptSeats(proposed(), ['t4', 't10']));
+    const ui = endedByAuto(proposedUi(before, PRIYA, PROPOSED_AT), before.plan);
+
+    expect(ui.assist?.phase).toBe('card');
+    expect(assistPending(ui)).toBe(false);
+    expect(acceptSeats(ui, ['t8'])).toBe(ui);
+    expect(discardSeats(ui, null).plan).toBe(ui.plan);
   });
 
   it('every state seeds', () => {

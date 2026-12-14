@@ -130,7 +130,7 @@ describe('Service on a tablet upright (sc-114849)', () => {
     expect(tab).not.toMatch(/<ServiceWholeRoom[^>]*\skey=/u);
     expect(room).toMatch(/if \(openKey != null && shape !== 'column' && !turned\) return;/u);
     expect(room).toMatch(
-      /if \(to === 'panel' \|\| to === 'panelKeys'\) \{\s*moveScreenReaderFocus\(heading\.current\);[\s\S]*?\}, SETTLED_MS\);[\s\S]*?\}, \[shape, openKey\]\);/u,
+      /if \(to === 'panel'\) focusPanel\(true\);[\s\S]*?\}, SETTLED_MS\);[\s\S]*?\}, \[shape, openKey\]\);/u,
     );
   });
 
