@@ -269,9 +269,7 @@ function phoneIssue(numbers: readonly string[], org: Org): Issue | null {
 /** sc-3781's No name fixes: the email, or with no email the number as pasted. */
 function nameFixes(email: string | null, number: string | undefined): Fix[] {
   if (email != null)
-    return [
-      { key: 'useEmail', label: PW.useEmail, done: PW.namedEmail(email), outcome: 'create' },
-    ];
+    return [{ key: 'useEmail', label: PW.useEmail, done: PW.namedEmail(email), outcome: 'create' }];
   if (number != null)
     return [
       { key: 'usePhone', label: PW.usePhone, done: PW.namedPhone(number), outcome: 'create' },
