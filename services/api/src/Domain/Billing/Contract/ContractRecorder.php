@@ -21,6 +21,7 @@ use App\Entity\Organisation;
 use App\Entity\User;
 use App\Enum\Actor;
 use App\Http\IdempotencyKey;
+use App\Repository\ContractCardCancelRepository;
 use App\Repository\ContractInvoiceRepository;
 use App\Repository\ContractRepository;
 use App\Repository\ContractSaveRepository;
@@ -47,6 +48,8 @@ final readonly class ContractRecorder
         private Catalogue $catalogue,
         private InvoiceProviderInterface $invoiceProvider,
         private ContractTerms $contractTerms,
+        private CardCancels $cardCancels,
+        private ContractCardCancelRepository $contractCardCancelRepository,
         private EnterpriseTrials $enterpriseTrials,
         private Auditor $auditor,
         private ClockInterface $clock,
@@ -132,6 +135,18 @@ final readonly class ContractRecorder
             }
         } catch (Throwable $failure) {
             $this->logger->error('A saved contract\'s term did not start, so the next contracts run starts it.', ['exception' => $failure, 'contract' => $contract->getId()->toRfc4122()]);
+
+            return $contract;
+        }
+
+        $cancel = $this->contractCardCancelRepository->findOneBy(['contract' => $contract]);
+
+        try {
+            if (null !== $cancel) {
+                $this->cardCancels->settle($cancel);
+            }
+        } catch (Throwable $failure) {
+            $this->logger->error('The card subscription a contract\'s term took over from was not settled, so the next contracts run settles it.', ['exception' => $failure, 'contract' => $contract->getId()->toRfc4122()]);
         }
 
         return $contract;
