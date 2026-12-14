@@ -16,10 +16,10 @@ import { areasFor, type InsideArea } from '../doorCode/RedeemModel.ts';
 import type { AreaKey } from '../events/EventsSample.ts';
 import { type HeldAsk, type HeldLevel, LEVEL_OF } from './heldBackModel.ts';
 
-/** What each level reads from outside (sc-3984, `EventRole::permissions`): a reading level counts guests and reads the room, the dates and message counts, never the budget or guests' needs; a service level reads the event and its dates. */
+/** What each level reads from outside (sc-3984, `Grants::fromOutside`, sc-94342): only the permissions of the areas its level opens, so a reading level counts guests and reads the room and the dates, never messages, the budget or guests' needs; a service level reads the event and its dates. */
 export const HELD_ACCESS: Record<HeldLevel, Access> = {
-  view: { guests: true, guestsManage: false, seating: true, messages: true, budget: false },
-  checks: { guests: true, guestsManage: false, seating: true, messages: true, budget: false },
+  view: { guests: true, guestsManage: false, seating: true, messages: false, budget: false },
+  checks: { guests: true, guestsManage: false, seating: true, messages: false, budget: false },
   service: { guests: false, guestsManage: false, seating: false, messages: false, budget: false },
 };
 
