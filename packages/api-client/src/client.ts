@@ -3891,6 +3891,23 @@ export class ApiClient {
     );
   }
 
+  /** The same switch read through an event, by anyone who holds it, an outside holder included (sc-169463). */
+  async eventAssistantSwitch(eventId: string): Promise<{ on: boolean }> {
+    const raw = await this.get<unknown>(
+      `/api/assistant/events/${encodeURIComponent(eventId)}/switch`,
+    );
+    const on =
+      typeof raw === 'object' && raw != null ? (raw as Record<string, unknown>).on : undefined;
+
+    if (typeof on !== 'boolean') {
+      throw new Error(
+        'The API answered /api/assistant/events/{id}/switch in a shape this client does not know. Check EventAssistantSwitchController in services/api.',
+      );
+    }
+
+    return { on };
+  }
+
   /** The Owner's alone: `owner_required` to an Admin or a Member. */
   async setAssistant(organisationId: string, on: boolean): Promise<AssistantSwitch> {
     return this.readAssistantSwitch(

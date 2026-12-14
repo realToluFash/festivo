@@ -72,6 +72,7 @@ import { rereadAccount, switchOrganisation, useSignedIn } from '../signedIn.ts';
 import { tokens } from '../theme/tokens.ts';
 import { AppFrame } from './AppFrame.tsx';
 import { AssistantSheet } from './assistant/AssistantFrame.tsx';
+import { AssistantAtPaneTop } from './assistant/AssistantParts.tsx';
 import { EventAssistant } from './assistant/EventAssistant.tsx';
 import { BellRow } from './BellButton.tsx';
 import { SwitchedNotice } from './SwitchedNotice.tsx';
@@ -437,6 +438,7 @@ export function EventScreen({
     event != null ? (
       area === 'overview' && outside != null && readsOverview(outside.role) ? (
         <Arrived style={styles.stack}>
+          {kind === 'tabletLandscape' && <AssistantAtPaneTop />}
           <OutsideOverview
             event={event}
             held={outside}
