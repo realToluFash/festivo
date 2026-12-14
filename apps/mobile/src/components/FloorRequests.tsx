@@ -130,6 +130,7 @@ export function RequestsPart({
     table: string;
     before: string[];
     settles: PressSettles | null;
+    away: boolean;
   } | null>(null);
   const keptFrom = useRef<string | null>(null);
   const [, answered] = useState(0);
@@ -177,6 +178,7 @@ export function RequestsPart({
     )
       return;
     pressed.current = null;
+    if (press.away) return;
     // Somebody typing a reason for another request keeps the keys there.
     if (reasonRef.current?.isFocused() === true) return;
     const to = keysAfterPress(press.before, press.id, withButtons);
@@ -187,10 +189,20 @@ export function RequestsPart({
     } else room?.keysToClose();
   });
 
-  // Keys taken off a button still drawn end its press's wait; a button that went took them with it.
-  function leftButton(request: GuestRequestRead, action: RequestAction): void {
-    if (pressed.current?.id === request.id && drawnButtons.current.has(`${action}.${request.id}`))
-      pressed.current = null;
+  // Keys taken off a control still drawn leave its press away until they come back to its card; a control that went took them with it.
+  function drawn(control: string, request: GuestRequestRead, node: unknown): void {
+    const key = `${control}.${request.id}`;
+    if (node == null) drawnButtons.current.delete(key);
+    else drawnButtons.current.add(key);
+  }
+
+  function left(request: GuestRequestRead, control: string): void {
+    if (pressed.current?.id === request.id && drawnButtons.current.has(`${control}.${request.id}`))
+      pressed.current.away = true;
+  }
+
+  function came(request: GuestRequestRead): void {
+    if (pressed.current?.id === request.id) pressed.current.away = false;
   }
 
   function pressIn<T extends string>(
@@ -200,7 +212,7 @@ export function RequestsPart({
   ): Promise<T> | void {
     const answer = send();
     if (room == null || answer == null) return answer;
-    const press = { id: request.id, table: table.key, before: ordered, settles: null };
+    const press = { id: request.id, table: table.key, before: ordered, settles: null, away: false };
     pressed.current = press;
 
     return answer.then((said) => {
@@ -378,7 +390,12 @@ export function RequestsPart({
                   >
                     <TextField
                       accessibilityLabel={t('service.floor.requests.reason')}
-                      ref={reasonRef}
+                      ref={(node) => {
+                        reasonRef.current = node;
+                        drawn('reason', request, node);
+                      }}
+                      onFocus={() => came(request)}
+                      onBlur={() => left(request, 'reason')}
                       value={reason}
                       onChangeText={(typed) => {
                         const next = typedWithin(reason, typed, DECLINE_REASON_MAX);
@@ -393,12 +410,18 @@ export function RequestsPart({
                     <SecondaryButton
                       label={t('service.floor.requests.keep')}
                       tall={phone}
+                      ref={(node) => drawn('keep', request, node)}
                       onPress={() => keep(request)}
+                      onFocus={() => came(request)}
+                      onBlur={() => left(request, 'keep')}
                       testID={`floor.request.keep.${request.id}`}
                     />
                     <PrimaryButton
                       label={t('service.floor.requests.declineSend')}
+                      ref={(node) => drawn('declineSend', request, node)}
                       onPress={() => void sendDecline(request)}
+                      onFocus={() => came(request)}
+                      onBlur={() => left(request, 'declineSend')}
                       testID={`floor.request.declineSend.${request.id}`}
                     />
                   </View>
@@ -414,12 +437,9 @@ export function RequestsPart({
                     onDecline={() => openDecline(request)}
                     firstRef={(node) => buttonRefs.current.set(request.id, node)}
                     declineRef={(node) => declineRefs.current.set(request.id, node)}
-                    drawn={(action, node) => {
-                      const key = `${action}.${request.id}`;
-                      if (node == null) drawnButtons.current.delete(key);
-                      else drawnButtons.current.add(key);
-                    }}
-                    onLeft={(action) => leftButton(request, action)}
+                    drawn={(action, node) => drawn(action, request, node)}
+                    onCame={() => came(request)}
+                    onLeft={(action) => left(request, action)}
                   />
                 )
               )}
@@ -554,6 +574,7 @@ function RequestButtons({
   firstRef,
   declineRef,
   drawn,
+  onCame,
   onLeft,
 }: {
   request: GuestRequestRead;
@@ -565,6 +586,7 @@ function RequestButtons({
   firstRef: (node: ViewInstance | null) => void;
   declineRef: (node: ViewInstance | null) => void;
   drawn: (action: RequestAction, node: ViewInstance | null) => void;
+  onCame: () => void;
   onLeft: (action: RequestAction) => void;
 }) {
   const { t } = useTranslation();
@@ -587,6 +609,7 @@ function RequestButtons({
               drawn(action, node);
             }}
             onPress={press[action]}
+            onFocus={onCame}
             onBlur={() => onLeft(action)}
             testID={`floor.request.${action}.${request.id}`}
           />
@@ -601,6 +624,7 @@ function RequestButtons({
               drawn(action, node);
             }}
             onPress={press[action]}
+            onFocus={onCame}
             onBlur={() => onLeft(action)}
             testID={`floor.request.${action}.${request.id}`}
           />

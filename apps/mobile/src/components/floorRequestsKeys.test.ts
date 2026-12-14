@@ -286,6 +286,36 @@ describe('where the keys go after a press in a table’s panel (sc-169348)', () 
     expect(keysOn()).toBe('floor.request.take.r3');
   });
 
+  it('moves them on from a Done whose keys went to its own card’s Decline', async () => {
+    const answer = later<string>();
+    onDone.mockReturnValue(answer.promise);
+    draw([request('r1'), request('r2')]);
+    press('floor.request.done.r1');
+    act(() => (pressable.get('floor.request.done.r1')?.onBlur as () => void)());
+    act(() => (pressable.get('floor.request.decline.r1')?.onFocus as () => void)());
+    await answer.give('closed');
+    closes('r1');
+
+    expect(keysOn()).toBe('floor.request.take.r2');
+  });
+
+  it('drops a Decline request that ran out of wait once the keys leave its card', async () => {
+    const answer = later<string>();
+    onDecline.mockReturnValue(answer.promise);
+    draw([request('r1'), request('r2')]);
+    press('floor.request.decline.r1');
+    act(() =>
+      (pressable.get('floor.request.reason.r1')?.onChangeText as (s: string) => void)('No'),
+    );
+    press('floor.request.declineSend.r1');
+    await answer.give('failed');
+    act(() => (pressable.get('floor.request.declineSend.r1')?.onBlur as () => void)());
+    seen.moveKeys.mockClear();
+    closes('r1');
+
+    expect(seen.moveKeys).not.toHaveBeenCalled();
+  });
+
   it('puts them in Why it can’t be done once the only other open request closes', async () => {
     const answer = later<string>();
     onDone.mockReturnValue(answer.promise);
