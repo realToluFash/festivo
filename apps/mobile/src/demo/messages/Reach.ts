@@ -616,7 +616,6 @@ export interface ResendView {
   /** Each text at its mobile's rate a part, one for a text not confirmed, and each WhatsApp message at its number's. */
   credits: number;
   whatsAppCredits: number;
-  /** The message went on no channel, so nobody has been told before (pm, 14 Dec, point 1). */
   firstTell: boolean;
 }
 

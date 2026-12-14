@@ -3318,7 +3318,6 @@ export interface Inbox {
   /** Parking told by Email only, with every reason sc-3942 words (sc-3966's `reasons`). */
   reasons?: boolean;
   texted?: Readonly<Record<string, Texted>>;
-  /** A page-only message's resends: the channels each drawn guest was told on, and whether the undrawn were emailed. */
   resent?: Readonly<Partial<Record<ConvoId, Resent>>>;
   quietText?: boolean;
   /** sc-112821: the day's Reminders to answer went by email and by SMS, each guest on their invitation's channels. */
@@ -3333,7 +3332,6 @@ export interface Inbox {
 export interface Resent {
   people: Readonly<Record<string, Ticks>>;
   more: boolean;
-  /** Those whose WhatsApp waits for credits, as a held text does. */
   whatsAppHeld?: readonly string[];
 }
 
@@ -3350,7 +3348,6 @@ export function wentOnOf(inbox: Inbox, thread: ConvoId): Ticks {
   );
 }
 
-/** Pressing Resend opens on the message's own channels, or Email when it went on none (pm, 13 Dec, on ux's #167374). */
 export function resendTicksOf(inbox: Inbox, thread: ConvoId): Ticks {
   const went = wentOnOf(inbox, thread);
 
