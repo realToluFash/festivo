@@ -1,4 +1,5 @@
 import type { ReplyKind } from '../../components/ReplyMark.tsx';
+import { LW, PLAN, RAISED, SAMPLE, untilOf } from '../limitReached/limitRules.ts';
 
 /** Guests A's English, as the boards and guests-a-spec.md §16 give it; main's words where they exist. */
 export const W = {
@@ -373,6 +374,15 @@ export const say = {
     `${name} is already on the list. This row is still added unless you remove it.`,
   roomFor: (count: number) => `Room for ${count} more on your plan`,
   peopleOf: (count: number) => `${count} of 100 people · companions count as people · Free plan`,
+  /** sc-169213: the refusal's raised words, as the limit-reached demo writes them for People per event. */
+  raisedTitle: LW.raisedPeopleTitle(RAISED.guestAdded.allowed),
+  raisedUntil: LW.raisedUntil(
+    untilOf(RAISED.endsAt, RAISED.timeZone),
+    PLAN,
+    SAMPLE.guestAdded.allowed,
+  ),
+  peopleOfRaised: (count: number) =>
+    LW.peopleFigure(count, RAISED.guestAdded.allowed, LW.ofSupport),
   makeRoom: (listed: number, more: number) =>
     `Ireti at 40 has ${listed} on its list. Make room for ${more} more to add these:`,
   notAddedLine: (people: number, companions: number, listed: number) => {
