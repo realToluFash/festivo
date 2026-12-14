@@ -7076,7 +7076,7 @@
     "dismiss": "Dismiss",
     "acceptField": "Accept {{field}}",
     "dismissField": "Dismiss {{field}}",
-    "fromNote": "From the note of {{date}}: “{{quote}}”",
+    "fromNote": "From the note written {{date}}: “{{quote}}”",
     "fromEnquiry": "From the enquiry",
     "fieldsProposed_one": "{{count, number}} field proposed.",
     "fieldsProposed_other": "{{count, number}} fields proposed.",
