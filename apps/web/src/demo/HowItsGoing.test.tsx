@@ -155,7 +155,7 @@ describe('/demo/how-its-going (sc-34107)', () => {
     const line = screen.getByText('Service · Mains · course 3 of 4 since 20:12');
     const views = screen.getByRole('group', { name: 'Show' });
     expect(line.compareDocumentPosition(views) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(button('Fire Mains')).toBeTruthy();
+    expect(button('Fire mains')).toBeTruthy();
     expect(button('Next course')).toBeTruthy();
     expect(screen.queryByText(/^Mains · /)).toBeNull();
   });
@@ -167,11 +167,11 @@ describe('/demo/how-its-going (sc-34107)', () => {
 
   it('draws Fire and Next course disabled offline, with the AC’s line marked once pressed', async () => {
     await open('offline');
-    expect(button('Fire Mains')?.getAttribute('aria-disabled')).toBe('true');
+    expect(button('Fire mains')?.getAttribute('aria-disabled')).toBe('true');
     expect(button('Next course')?.getAttribute('aria-disabled')).toBe('true');
     const line = screen.getByText(SERVICE_OFFLINE_LINE).closest('.sf-offline');
     expect(line?.hasAttribute('data-tried')).toBe(false);
-    fireEvent.click(button('Fire Mains') as HTMLElement);
+    fireEvent.click(button('Fire mains') as HTMLElement);
     expect(line?.hasAttribute('data-tried')).toBe(true);
     expect(screen.queryByText(/are sc-4009’s/)).toBeNull();
   });
@@ -179,7 +179,7 @@ describe('/demo/how-its-going (sc-34107)', () => {
   it('keeps the service line without its buttons for a lead without service.manage', async () => {
     await open('noManage');
     expect(screen.getByText('Service · Mains · course 3 of 4 since 20:12')).toBeTruthy();
-    expect(button('Fire Mains')).toBeNull();
+    expect(button('Fire mains')).toBeNull();
     expect(button('Next course')).toBeNull();
   });
 

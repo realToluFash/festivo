@@ -468,7 +468,7 @@ export function ServiceUnderWay({
               onClick={press}
             >
               <Glyph paths={FLAME_GLYPH} size={18} />
-              <span>Fire {course}</span>
+              <span>Fire {course.toLowerCase()}</span>
             </button>
             <button type="button" className="button sf-control" {...offProps} onClick={press}>
               Next course

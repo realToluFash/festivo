@@ -27,6 +27,17 @@ export function viewWithout(view: RoomView, hasPlan: boolean): RoomView {
   return hasPlan ? 'plan' : 'list';
 }
 
+export interface FireParts {
+  label: string;
+  buttons: boolean;
+  offline: boolean;
+}
+
+/** The service line under the title once started: everyone reading Service gets it, Fire and Next course and the offline line are service.manage's; the course is lowercased in the button, as the product's word() does. */
+export function fireParts(course: string, manage: boolean, online: boolean): FireParts {
+  return { label: `Fire ${course.toLowerCase()}`, buttons: manage, offline: manage && !online };
+}
+
 export const GOING_ORDER = ['course', 'sections', 'kitchen', 'alerts', 'earlier'] as const;
 
 export interface RoomShape {

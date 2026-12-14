@@ -190,10 +190,11 @@ function ServiceRoom({ start }: { start: ReturnType<typeof roomStateOf> }) {
         {EVENT}
       </Text>
       {!upright && <RoomStrip r={r} />}
-      {r.started && r.manage && (
+      {r.started && (
         <FireControls
           course={COURSE}
           number={COURSE_NUMBER}
+          manage={r.manage}
           online={r.strip !== 'offline'}
           wide={wide}
           testPrefix="room"

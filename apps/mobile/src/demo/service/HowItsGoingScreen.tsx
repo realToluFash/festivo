@@ -220,10 +220,11 @@ function ServiceLead({
             {EVENT}
           </Text>
           {!upright && strip}
-          {shown === 'service' && s.started && s.manage && (
+          {shown === 'service' && s.started && (
             <FireControls
               course="Mains"
               number={s.summary.earlier.length + 1}
+              manage={s.manage}
               online={s.online}
               wide={wide}
               testPrefix="service"
