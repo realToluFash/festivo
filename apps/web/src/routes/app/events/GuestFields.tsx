@@ -130,6 +130,11 @@ export function PlacesStepper({
   function toPlaces(places: number): void {
     const step = placesTo(names, places, arrived);
 
+    if (places <= 0 && refuses?.([], 0) === true) {
+      setNamed(null);
+      document.getElementById(`${id}-places`)?.focus();
+      return;
+    }
     if ('refused' in step) {
       setNamed({ held: step.refused, arrived: step.arrived, shape });
       document.getElementById(`${id}-places`)?.focus();
