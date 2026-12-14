@@ -38,6 +38,7 @@ export const AUDIT_STATES = [
   'detail_dish',
   'detail_export',
   'detail_plan',
+  'detail_override_ended',
   'detail_message',
   'detail_service',
   'export',
@@ -170,6 +171,8 @@ export function auditStart(state: AuditState): AuditStart {
       return detail('exported');
     case 'detail_plan':
       return detail('planChanged');
+    case 'detail_override_ended':
+      return detail('overrideEnded');
     case 'detail_message':
       return detail('messageSent');
     case 'detail_service':

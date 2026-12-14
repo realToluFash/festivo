@@ -64,7 +64,7 @@ describe('the audit log’s states (sc-611)', () => {
       ['Today · Monday, Oct 19', 4],
       ['Sunday, Oct 18', 9],
       ['Saturday, Oct 17', 2],
-      ['Friday, Oct 16', 5],
+      ['Friday, Oct 16', 6],
       ['Tuesday, Oct 6', 2],
     ]);
     expect(
@@ -192,7 +192,7 @@ describe('the audit log’s states (sc-611)', () => {
       'The start date must be on or before the end date.',
     );
     const range = { from: '2026-10-16', to: '2026-10-17' };
-    expect(matching({ ...NO_FILTERS, range })).toHaveLength(7);
+    expect(matching({ ...NO_FILTERS, range })).toHaveLength(8);
     expect(buttonWords({ ...NO_FILTERS, range }, 'en-US').dates).toBe('Oct 16 to Oct 17');
   });
 
@@ -338,6 +338,20 @@ describe('the audit log’s states (sc-611)', () => {
       Reason: 'QA retest',
     });
     expect(Object.values(detail('detail_plan')).join('\n')).not.toContain('None →');
+    expect(Object.keys(detail('detail_override_ended'))).toEqual([
+      'When',
+      'Who',
+      'What',
+      'Changes',
+      'Type and action',
+      'Reference',
+    ]);
+    expect(detail('detail_override_ended')).toMatchObject({
+      Who: 'System',
+      What: 'An override for Ire Events ended',
+      Changes: 'Live events: 4 → 2',
+      'Type and action': 'Organisation · organisation.override_ended',
+    });
     for (const entry of ENTRIES.filter(({ type }) => type === 'Guests'))
       expect(entry.what).not.toMatch(/Emeka|Nwosu/u);
     for (const entry of ENTRIES.filter(({ type }) => type !== 'Sign-in and security')) {
