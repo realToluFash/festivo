@@ -956,6 +956,8 @@ const SPEC_STATES = [
   'due_not_updated',
   // sc-149071, 11 Dec: the two figures are one amount, so the card prints one.
   'one_figure',
+  // sc-168874, 14 Dec: a payer after a server error, Send held for current figures.
+  'payer_not_updated',
 ] as const;
 
 describe('every state the spec names has a link on the demo home', () => {
