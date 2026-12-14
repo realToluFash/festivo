@@ -3,8 +3,13 @@ import UIKit
 
 /// React Native moves VoiceOver's focus but never reads where it is.
 public class ScreenReaderFocusModule: Module {
+  private let keeper = FocusKeeper()
+
   public func definition() -> ModuleDefinition {
     Name("ScreenReaderFocus")
+
+    OnCreate { DispatchQueue.main.async { self.keeper.start() } }
+    OnDestroy { DispatchQueue.main.async { self.keeper.stop() } }
 
     AsyncFunction("holds") { (viewTag: Int) -> Bool in
       guard UIAccessibility.isVoiceOverRunning,

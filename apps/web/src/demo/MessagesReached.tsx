@@ -27,7 +27,6 @@ import {
   MW,
   NEW_ADDRESS,
   PARKING,
-  TICKS,
   changed,
   closedOf,
   emailBounced,
@@ -37,6 +36,7 @@ import {
   outTitle,
   outsIn,
   phoneProblem,
+  resendTicksOf,
   showAfter,
   showItems,
   shownOf,
@@ -46,6 +46,7 @@ import {
 } from './messages.ts';
 import { useInbox } from './messagesContext.ts';
 import { DeliveryMark } from './DeliveryMark.tsx';
+import { WaysPast } from './MessagesWaits.tsx';
 import { StoppedAbove, StoppedSlot } from './SendingStopped.tsx';
 import { RESEND_AT, STOPPED_FOCUS, useSendingStopped } from './useSendingStopped.ts';
 import { Legend, ReachBar, WhyNot } from './MessagesParts.tsx';
@@ -92,6 +93,7 @@ function showFirst(state: MessagesState | null, of: ReachedOf): Show {
   if (state === 'addedPhone') return 'optedOut';
 
   return of === 'new' ||
+    of === 'pageOnly' ||
     of === 'sched' ||
     of === 'receipts' ||
     of === 'reasons' ||
@@ -137,6 +139,7 @@ export function ReachedView({
   const headId = useId();
   const who = whoOf(inbox, of, thread, to.book.groups);
   const { reach } = who;
+  const going = reach.parts.some((part) => part.kind === 'inProgress' && part.count > 0);
   const shown = shownOf(who, show);
   const first = outsIn(inbox, thread)[0] ?? inbox.scheds.find((one) => one.id === thread);
   const back =
@@ -147,7 +150,7 @@ export function ReachedView({
         : first == null
           ? MW.newMessage
           : outTitle(first);
-  const resend = who.waiting.length;
+  const resend = who.waitingCount ?? who.waiting.length;
   const closed = closedOf(state);
   const resendStop = useSendingStopped('reached', RESEND_AT);
 
@@ -225,7 +228,7 @@ export function ReachedView({
           )}
         </div>
         <h2 className="mg-reached-sum" tabIndex={-1} data-focus="heading">
-          {filled(of === 'new' ? MW.reachedSoFar : MW.reached, {
+          {filled(of === 'new' || (of === 'pageOnly' && going) ? MW.reachedSoFar : MW.reached, {
             count: reach.reached,
             total: reach.of,
           })}
@@ -317,7 +320,7 @@ export function ReachedView({
                       setTrying(null);
                       if (send)
                         hostDid(
-                          { kind: 'textSms', id: person.id },
+                          { kind: 'textSms', id: person.id, thread },
                           filled(MW.sentToSaid, { name: person.name }),
                         );
                       else focus(`fix:${person.id}`);
@@ -325,7 +328,11 @@ export function ReachedView({
                   />
                 ))}
               </ul>
-              {group.more > 0 && <p className="mg-more">{many('andMore', group.more)}</p>}
+              {group.more > 0 && (
+                <p className="mg-more">
+                  {many(group.key === 'pageOnly' ? 'andMoreHere' : 'andMore', group.more)}
+                </p>
+              )}
             </section>
           ))}
       </div>
@@ -345,7 +352,7 @@ export function ReachedView({
               return;
             }
             act({ kind: 'open', id: thread });
-            act({ kind: 'resend', resend: TICKS });
+            act({ kind: 'resend', resend: resendTicksOf(inbox, thread, of), of });
             focus('check');
           }}
         >
@@ -681,7 +688,7 @@ function TrySmsCard({
   onSend: () => void;
   onCancel: () => void;
 }) {
-  const { inbox, tell, whyOff } = useInbox();
+  const { inbox, whyOff } = useInbox();
   const cost = trySmsOf(phone, inbox.balance);
 
   return (
@@ -705,13 +712,7 @@ function TrySmsCard({
             <Glyph name="clock" size={15} weight={2.2} />
             {cost.waits}
           </p>
-          <button
-            type="button"
-            className="desk-text"
-            onClick={() => tell(`${MW.addCredits} has its own design.`)}
-          >
-            {MW.addCredits}
-          </button>
+          <WaysPast />
         </div>
       )}
       <div className="mg-acts">

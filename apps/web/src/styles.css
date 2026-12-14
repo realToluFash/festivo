@@ -4829,6 +4829,11 @@ button.members-row {
   visibility: hidden;
 }
 
+/* Above phone width the card's own width, not the window's, decides a row's shape, so the assistant panel narrowing Overview stacks every row of the card at once, in every language (sc-169714). */
+.coming-up {
+  container: coming-up / inline-size;
+}
+
 /* Held at the height of the event's own two milestones, so the panels below do not move between states. */
 .coming-up-rows {
   display: flex;
@@ -4851,7 +4856,7 @@ button.members-row {
     'title title'
     'note note'
     'action action';
-  grid-template-columns: 1fr fit-content(50%);
+  grid-template-columns: minmax(0, 1fr) fit-content(50%);
   gap: var(--spaceXxs) var(--spaceMd);
   padding-block: var(--spaceMd);
   border-bottom: 1px solid var(--colorBorder);
@@ -4898,6 +4903,10 @@ button.members-row {
 .timeline-row > .timeline-action {
   grid-area: action;
   justify-self: start;
+}
+
+.timeline-row > .desk-text.is-wraps.timeline-action {
+  display: inline-flex;
 }
 
 .timeline-marks {
@@ -4996,7 +5005,7 @@ button.members-row {
       'marks'
       'note'
       'action';
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .timeline-marks {
@@ -5005,6 +5014,23 @@ button.members-row {
 
   .timeline-failed .button {
     width: 100%;
+  }
+}
+
+/* Below 16rem the date and its tags no longer fit side by side: the row stacks as it does on a phone, tags left under the title. */
+@container coming-up (width < 16rem) {
+  .timeline-row {
+    grid-template-areas:
+      'when'
+      'title'
+      'marks'
+      'note'
+      'action';
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .timeline-marks {
+    justify-content: flex-start;
   }
 }
 

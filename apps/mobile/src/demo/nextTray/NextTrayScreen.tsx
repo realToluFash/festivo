@@ -7,6 +7,7 @@ import { PrimaryButton, QuietButton, SecondaryButton } from '../../components/Bu
 import { Field, TextField } from '../../components/Field.tsx';
 import { ReadOut, useReadOut } from '../../components/ReadOut.tsx';
 import { Text } from '../../components/Text.tsx';
+import { serviceTabsFor } from '../../kit/serviceTabs.ts';
 import { useLayout } from '../../layout/useLayout.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
@@ -68,7 +69,7 @@ const NEXT_WORDS: Readonly<Record<Words, readonly [string, Words]>> = {
   es: ['Back to the sample names', 'sample'],
 };
 
-/** ?size= stands in for the device's text size on the Undo line and the tabs, ?lang=fr for the tabs' words (sc-126439); with ?size= the person also holds service.manage, so the tabs are three. */
+/** ?size= stands in for the device's text size on the Undo line and the tabs, ?lang=fr for the tabs' words (sc-126439); with ?size= the person also holds service.manage, so the tabs are four, Team the fourth (sc-36034). */
 export function NextTrayRoute() {
   const params = useLocalSearchParams<{
     state?: string;
@@ -134,7 +135,7 @@ function NextTray({
   const demo = <Switches s={s} setS={setS} start={start} words={words} setWords={setWords} />;
   const tabs = (
     <FitTabBar
-      tabs={manage ? ['next', 'floor', 'service'] : ['next', 'floor']}
+      tabs={serviceTabsFor({ phone, manage })}
       current={tab}
       onPick={setTab}
       bottom={insets.bottom}
@@ -142,7 +143,7 @@ function NextTray({
       language={language}
     />
   );
-  const floor = tab === 'service' ? <ServiceNote /> : <FloorNote />;
+  const floor = tab === 'service' ? <ServiceNote /> : tab === 'team' ? <TeamNote /> : <FloorNote />;
   const footSpace = docked && (
     <View style={{ height: foot }} {...hidden} testID="nextTray.undo.foot" />
   );
@@ -560,6 +561,18 @@ function ServiceNote() {
         label="Open Service’s demo"
         onPress={() => router.push('/demo/service-fire')}
         testID="nextTray.demo.service"
+      />
+    </DemoOnly>
+  );
+}
+
+function TeamNote() {
+  return (
+    <DemoOnly title="Board only: Team is sc-36034’s, in its own demo">
+      <SecondaryButton
+        label="Open Team’s demo"
+        onPress={() => router.push('/demo/team')}
+        testID="nextTray.demo.team"
       />
     </DemoOnly>
   );

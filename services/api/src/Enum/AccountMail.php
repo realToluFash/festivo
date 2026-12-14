@@ -48,6 +48,7 @@ enum AccountMail: string
     case TrialEnding = 'trial_ending';
     case CreditApproval = 'credit_approval';
     case RefundApproval = 'refund_approval';
+    case ContractCard = 'contract_card';
 
     public function typeName(): string
     {
