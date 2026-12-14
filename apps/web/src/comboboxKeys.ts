@@ -18,8 +18,8 @@ export function useComboboxKeys({
   const over = useRef<number | null>(null);
   const keptFrom = useRef<number | null>(null);
 
-  const setActive = useCallback((index: number): void => {
-    keptFrom.current = null;
+  const setActive = useCallback((index: number | ((index: number) => number)): void => {
+    keptFrom.current = over.current;
     setActiveRow(index);
   }, []);
 
@@ -28,9 +28,9 @@ export function useComboboxKeys({
     setActive(-1);
   }, [setActive]);
 
-  function key(move: (index: number) => number): void {
-    keptFrom.current = over.current;
-    setActiveRow(move);
+  function reach(index: number): void {
+    keptFrom.current = null;
+    setActiveRow(index);
   }
 
   function still(event: MouseEvent): boolean {
@@ -49,7 +49,11 @@ export function useComboboxKeys({
         }
         pointer.current = { x: event.clientX, y: event.clientY };
         if (keptFrom.current === index) return;
-        setActive(index);
+        reach(index);
+      },
+      onMouseEnter: (event: MouseEvent) => {
+        over.current = index;
+        if (still(event) && keptFrom.current != null) keptFrom.current = index;
       },
       onMouseLeave: (event: MouseEvent) => {
         if (over.current === index) over.current = null;
@@ -61,10 +65,10 @@ export function useComboboxKeys({
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>): void {
     if (event.key === 'ArrowDown' && count > 0) {
       event.preventDefault();
-      key((index) => Math.min(index + 1, count - 1));
+      setActive((index) => Math.min(index + 1, count - 1));
     } else if (event.key === 'ArrowUp' && count > 0) {
       event.preventDefault();
-      key((index) => Math.max(index - 1, 0));
+      setActive((index) => Math.max(index - 1, 0));
     } else if (event.key === 'Enter' && (picking || onEnter != null)) {
       event.preventDefault();
       if (picking) onPick(active);
