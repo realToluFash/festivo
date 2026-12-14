@@ -97,7 +97,7 @@ export const SWITCH_PAGES: DemoGroup = {
     },
     {
       to: at('switch_undo_failed'),
-      name: 'Switched, then the connection drops: press Undo, refused',
+      name: 'Switched, then the connection drops: press Undo, Undo stays to try again',
     },
     {
       to: at('switch_second_menu'),
