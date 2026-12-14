@@ -27,7 +27,7 @@ describe('Who it reached, wired as the demo has it (sc-3966)', () => {
     expect(pane).toContain('const edit = fixedGuestOf(guest, fix, typed);');
     expect(pane).toContain('api.updateGuest(event.id, guestId, edit, tag)');
     expect(pane).toMatch(
-      /onChanged\(\);\s+if \(manages\) \{\s+setOffered\(\{ guestId, fix, address: typed\.trim\(\) \}\);/,
+      /onChanged\(\);\s+if \(canSendAgain\(guestId\)\) \{\s+setOffered\(\{ guestId, fix, address: typed\.trim\(\) \}\);/,
     );
   });
 
@@ -43,17 +43,25 @@ describe('Who it reached, wired as the demo has it (sc-3966)', () => {
 
   it('offers Send to {name} again and Try SMS instead only on a row still not reached', () => {
     expect(pane).toContain(
-      'offered: manages && notReached(group) && offered?.guestId === guestId,',
+      'offered: canSendAgain(guestId) && notReached(group) && offered?.guestId === guestId,',
     );
     expect(pane).toContain(
-      'trying: notReached(group) && trying?.guestId === guestId ? trying.words : null,',
+      'trying: sends && notReached(group) && trying?.guestId === guestId ? trying.words : null,',
     );
     expect(screen).toContain('state={rows(person.guestId, section.group)}');
   });
 
   it('says Not sent, never Sent, when sending again sent nothing', () => {
+    expect(pane).toContain('if (refusedByStop(error)) refused(guestId);');
+    expect(pane).toContain('else alert(guestId, words);');
+    expect(pane).toContain("t('eventMessages.who.textNotSent', { name: person.name })");
+  });
+
+  it('closes stale Before you come recovery checks and refreshes the receipt', () => {
+    expect(page).toMatch(/onConflict=\{\(\) => \{\s+closeResend\(\);\s+again\(\);/);
+    expect(resend).toContain('!checkConflict(error)');
     expect(pane).toMatch(
-      /refusedByStop\(error\)\s+\? refused\(person\.guestId\)\s+: alert\(person\.guestId, t\('eventMessages\.who\.textNotSent', \{ name: person\.name \}\)\)/,
+      /else if \(before && error instanceof ApiError && error.status === 409\) \{\s+setOffered\(null\);\s+setTrying\(null\);\s+onChanged\(\);/,
     );
   });
 

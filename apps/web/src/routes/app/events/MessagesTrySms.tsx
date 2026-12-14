@@ -1,5 +1,5 @@
-import type { TrySmsCheck } from '@soirely/api-client';
-import { useEffect, useState } from 'react';
+import { ApiError, type TrySmsCheck } from '@soirely/api-client';
+import { useEffect, useEffectEvent, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../../../api.ts';
@@ -21,6 +21,7 @@ export function TrySmsCard({
   onSent,
   onStopped,
   onCancel,
+  onConflict,
 }: {
   event: { id: string; organisationId: string };
   messageId: string;
@@ -32,6 +33,7 @@ export function TrySmsCard({
   /** Soirely refused it because the organisation's messages are stopped: the row says so (sc-156159). */
   onStopped: () => void;
   onCancel: () => void;
+  onConflict?: (() => void) | undefined;
 }) {
   const { t } = useTranslation();
   const halt = useMessagesStop();
@@ -39,6 +41,11 @@ export function TrySmsCard({
   const [sending, setSending] = useState(false);
   const [refused, setRefused] = useState(false);
   const [ask, setAsk] = useState(0);
+  const checkConflict = useEffectEvent((error: unknown) => {
+    if (onConflict == null || !(error instanceof ApiError) || error.status !== 409) return false;
+    onConflict();
+    return true;
+  });
 
   useEffect(() => {
     let current = true;
@@ -49,8 +56,8 @@ export function TrySmsCard({
         setCheck(found);
         focus('sms-send');
       },
-      () => {
-        if (!current) return;
+      (error: unknown) => {
+        if (!current || checkConflict(error)) return;
         setCheck('failed');
         focus('sms-again');
       },
@@ -100,6 +107,8 @@ export function TrySmsCard({
       .trySms(event.id, messageId, guestId, rates)
       .then(onSent, (error: unknown) => {
         if (halt.learn(error)) onStopped();
+        else if (onConflict != null && error instanceof ApiError && error.status === 409)
+          onConflict();
         else setRefused(true);
       })
       .finally(() => setSending(false));

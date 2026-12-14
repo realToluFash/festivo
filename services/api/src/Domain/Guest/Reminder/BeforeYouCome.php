@@ -6,6 +6,7 @@ namespace App\Domain\Guest\Reminder;
 
 use App\Domain\Messaging\GuestMessages\GuestEmailUnsubscribe;
 use App\Domain\Messaging\GuestReplies\GuestReplyWording;
+use App\Domain\Messaging\Interfaces\BeforeYouComeNoticeInterface;
 use App\Domain\Messaging\Interfaces\GuestChannelsInterface;
 use App\Domain\Messaging\Interfaces\NotificationTypeInterface;
 use App\Domain\Messaging\Interfaces\UsageLineInterface;
@@ -13,8 +14,10 @@ use App\Domain\Messaging\Model\EventTimes;
 use App\Domain\Messaging\Model\Recipient;
 use App\Domain\Messaging\Model\RenderedNotification;
 use App\Domain\Messaging\Sms\FirstTexts;
+use App\Domain\Messaging\Sms\Model\SmsPreview;
 use App\Domain\Messaging\Sms\PlainPunctuation;
 use App\Domain\Messaging\Sms\SmsNoticeText;
+use App\Domain\Messaging\Sms\SmsSegmentCounter;
 use App\Domain\Messaging\Sms\SmsSenders;
 use App\Domain\Messaging\WhatsApp\Model\WhatsAppTemplateMessage;
 use App\Domain\RunOfShow\GuestProgramme;
@@ -52,9 +55,9 @@ use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /** G4, "Before you come" (sc-4329): once to each Coming guest, the day before at 10:00 the event's time, or at once to a guest who says Coming after that, and never once the event has started. By email, and by WhatsApp or text too while the event's second switch is on. */
-final readonly class BeforeYouCome implements NotificationTypeInterface, GuestChannelsInterface, UsageLineInterface
+final readonly class BeforeYouCome implements BeforeYouComeNoticeInterface, NotificationTypeInterface, GuestChannelsInterface, UsageLineInterface
 {
-    public const string NAME = 'guests.before_you_come';
+    public const string NAME = self::TYPE;
 
     public const string DAY = 'day';
 
@@ -208,6 +211,10 @@ final readonly class BeforeYouCome implements NotificationTypeInterface, GuestCh
 
         if (null === $guest || GuestReply::Coming !== $guest->getReply()) {
             return false;
+        }
+
+        if (self::RECOVERY === ($payload['kind'] ?? null)) {
+            return true;
         }
 
         if (self::TEXTS === ($payload['kind'] ?? null)) {
@@ -374,6 +381,19 @@ final readonly class BeforeYouCome implements NotificationTypeInterface, GuestCh
         $first = $this->firstTexts->isFirst($event->getOrganisation()->getId(), $number);
 
         return new RenderedNotification('', $this->smsText($event, $guest, $number, $recipient->locale, $first, $link), senderName: $this->smsSenders->to($number)->sender);
+    }
+
+    public function smsPreview(Event $event, Guest $guest, string $locale): ?SmsPreview
+    {
+        $number = $guest->getMobile();
+        if (null === $number || '' === $number) {
+            return null;
+        }
+
+        $first = $this->firstTexts->isFirst($event->getOrganisation()->getId(), $number);
+        $text = $this->smsText($event, $guest, $number, $locale, $first);
+
+        return new SmsPreview($text, SmsSegmentCounter::count($text), $first);
     }
 
     /** The text as it goes to that number, which sc-5937's figure counts the parts of. Its date carries no weekday, every name goes with plain punctuation, and it never says "tomorrow", since a late Coming gets it the same day. */

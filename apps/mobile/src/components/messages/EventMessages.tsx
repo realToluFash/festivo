@@ -295,7 +295,7 @@ type Open =
     }
   /** Who it reached of one message, `of` the conversation it is in. */
   | { kind: 'reached'; id: string; of: string }
-  | { kind: 'sent'; row: AutomaticSendRow }
+  | { kind: 'sent'; row: AutomaticSendRow; resend?: GuestMessageChannel[] }
   /** Waiting for credits (sc-3932). */
   | { kind: 'held' };
 
@@ -437,7 +437,7 @@ export function EventMessages({
   const { t } = useTranslation();
   const { organisation } = useSignedIn();
   const limits = useLimitWords();
-  const now = useServerNow();
+  const now = useServerNow(Date.parse(event.startsAt));
   const phone = kind === 'phone';
   const reads = event.permissions.includes('messages.read');
   const manages = event.permissions.includes('messages.manage');
@@ -934,19 +934,21 @@ export function EventMessages({
               (detail?.id === editing.id || followUps.some((one) => one.id === editing.id)))) &&
           previewing != null
         ? editAgain
-        : open.kind === 'message' && followingOpen && previewing != null
-          ? editAgain
-          : open.kind === 'reached'
-            ? () => setOpen({ kind: 'message', id: open.of })
-            : open.kind === 'automatic' || open.kind === 'held'
-              ? () => {
-                  const row = open.kind === 'automatic' ? autoRowRef : heldRowRef;
-                  setOpen(null);
-                  setTimeout(() => moveScreenReaderFocus(row.current), 350);
-                }
-              : leavesReminder
-                ? onLeaveReminder
-                : () => setOpen(null);
+        : open.kind === 'sent' && open.resend != null
+          ? () => setOpen({ kind: 'sent', row: open.row })
+          : open.kind === 'message' && followingOpen && previewing != null
+            ? editAgain
+            : open.kind === 'reached'
+              ? () => setOpen({ kind: 'message', id: open.of })
+              : open.kind === 'automatic' || open.kind === 'held'
+                ? () => {
+                    const row = open.kind === 'automatic' ? autoRowRef : heldRowRef;
+                    setOpen(null);
+                    setTimeout(() => moveScreenReaderFocus(row.current), 350);
+                  }
+                : leavesReminder
+                  ? onLeaveReminder
+                  : () => setOpen(null);
   // A reminder goes back to its guest from the iPad's panes upright too; on its side the sidebar's Guests does (sc-155983).
   const goesBack = pushes || (kind === 'tabletPortrait' && leavesReminder);
   const backLabel = t(
@@ -2452,12 +2454,9 @@ export function EventMessages({
         />
       </ScrollView>
     );
-  else if (open?.kind === 'sent')
-    page = (
-      <ScrollView
-        style={styles.fill}
-        contentContainerStyle={phone ? styles.phonePage : styles.page}
-      >
+  else if (open?.kind === 'sent') {
+    const header = (
+      <>
         <View style={styles.sentHead}>
           <AutomaticTile eventId={event.id} />
           <View style={styles.grow}>
@@ -2484,9 +2483,69 @@ export function EventMessages({
             ) : null
           }
         />
-      </ScrollView>
+      </>
     );
-  else if (open?.kind === 'new' && draft != null)
+    const before =
+      open.row.name === 'beforeYouCome' &&
+      sentSend?.id === open.row.id &&
+      sentFailed !== open.row.id
+        ? sentSend
+        : null;
+    const billing = organisation != null && roleHolds(organisation, 'billing.manage');
+    const closeResend = () => setOpen({ kind: 'sent', row: open.row });
+    page =
+      before && (!open.resend || now.getTime() >= Date.parse(event.startsAt)) ? (
+        <WhoReachedPane
+          key={open.row.id}
+          event={event}
+          message={{
+            ...before,
+            textable: before.textable ?? [],
+            updated: before.updated ?? {},
+            told: before.told ?? {},
+          }}
+          phone={phone}
+          manages={manages}
+          addresses={roleHolds(event, 'guests.manage')}
+          billing={billing}
+          closed={closedWords}
+          head={header}
+          bottom={phone ? Math.max(insets.bottom, tokens.spaceLg) : tokens.spaceLg}
+          gutter={phone ? tokens.spaceXxl : 0}
+          onChanged={again}
+          onResend={(channels) => setOpen({ ...open, resend: channels })}
+        />
+      ) : (
+        <ScrollView
+          style={styles.fill}
+          contentContainerStyle={phone ? styles.phonePage : styles.page}
+        >
+          {header}
+          {before && open.resend && (
+            <ResendCard
+              event={event}
+              billing={billing}
+              messageId={open.row.id}
+              ticked={open.resend}
+              headRef={checkRef}
+              onChange={closeResend}
+              onBack={closeResend}
+              onConflict={() => {
+                closeResend();
+                again();
+                setTimeout(() => moveScreenReaderFocus(headRef.current), SETTLED_MS);
+              }}
+              onSent={(people) => {
+                closeResend();
+                tell(t('eventMessages.queued', { count: people }));
+                again();
+                setTimeout(() => moveScreenReaderFocus(headRef.current), SETTLED_MS);
+              }}
+            />
+          )}
+        </ScrollView>
+      );
+  } else if (open?.kind === 'new' && draft != null)
     page = (
       <NewPage
         phone={phone}
