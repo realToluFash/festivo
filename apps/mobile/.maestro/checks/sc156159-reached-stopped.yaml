@@ -1,4 +1,4 @@
-# sc-156159: Who it reached while stopped: a caught text's line, then Resend refused, in ${LAYOUT}.
+# sc-156159: Who it reached while stopped: a caught text's line, then Resend refused, in ${LAYOUT}. Held text needs at least one text the stop caught.
 appId: host.exp.Exponent
 ---
 - setOrientation: ${ORIENT}
@@ -18,7 +18,8 @@ appId: host.exp.Exponent
     timeout: 15000
 - waitForAnimationToEnd
 - takeScreenshot: reached-${LAYOUT}-caught-product
-- tapOn: 'Resend to the .*'
+- tapOn:
+    id: 'messages.resend'
 - extendedWaitUntil:
     visible:
       id: 'messages.reached.stopRefused'
