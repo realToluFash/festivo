@@ -6,8 +6,6 @@ export const C = {
   nothingPlanned: 'Nothing planned',
   noFigure: 'No figure yet',
   nobodyYes: 'Nobody has said yes',
-  forSaidYes: (count: number) => `for the ${count} who said yes`,
-  forAll: (count: number) => `for ${count}: everybody who said yes, is still to answer or is held`,
   plannedPerHead: 'Planned per head',
   settledFor: (count: number) => `settled, for the ${count} who said yes`,
   paidPerHead: 'Paid to vendors, per head',
