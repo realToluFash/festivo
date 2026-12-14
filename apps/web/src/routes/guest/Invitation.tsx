@@ -1569,7 +1569,7 @@ export function Card({
       {dayOrder && (
         <div className="gp-under is-day">
           {page.checkInCode != null && (
-            <YourCode qrSvg={page.checkInCode.qrSvg} withCompanions={companionsComing(page)} />
+            <YourCode qrSvg={page.checkInCode.qrSvg} line={t(doorLine(page))} />
           )}
           <WhereBlock page={page} when={when} />
           <YourTable page={page} onTheDay />
@@ -1656,7 +1656,7 @@ export function Card({
             <YourTable page={page} />
           )}
           {tell.kind === 'card' && forTheDay(page, view) && page.checkInCode != null && (
-            <DoorCode qrSvg={page.checkInCode.qrSvg} withCompanions={companionsComing(page)} />
+            <DoorCode qrSvg={page.checkInCode.qrSvg} line={t(doorLine(page))} />
           )}
           {tell.kind === 'card' && forTheDay(page, view) && page.calendar != null && (
             <AddToCalendar calendar={page.calendar} />
@@ -1824,13 +1824,19 @@ function DayAnswer({
   );
 }
 
-/** A companion counts as coming unless the guest said they are not (sc-3779), named or not. */
-function companionsComing(page: GuestPage): boolean {
-  return [...page.guest.companions, ...page.guest.unnamed].some((one) => one.coming);
+function comingWithoutHolder({ guest }: GuestPage): boolean {
+  return guest.reply?.answer === 'coming' && guest.household && guest.places > 0 && !guest.coming;
+}
+
+function doorLine(page: GuestPage) {
+  if (comingWithoutHolder(page)) return 'guest.doorLineHousehold';
+  const companions = [...page.guest.companions, ...page.guest.unnamed];
+
+  return companions.some((one) => one.coming) ? 'guest.doorLine' : 'guest.doorLineAlone';
 }
 
 /** sc-1301: the code the door scans, black on white whatever the page's theme, with the instruction in words beside it. */
-function DoorCode({ qrSvg, withCompanions }: { qrSvg: string; withCompanions: boolean }) {
+function DoorCode({ qrSvg, line }: { qrSvg: string; line: string }) {
   const { t } = useTranslation();
 
   return (
@@ -1838,7 +1844,7 @@ function DoorCode({ qrSvg, withCompanions }: { qrSvg: string; withCompanions: bo
       <h2 id="gp-door" className="gp-h2 is-19">
         {t('guest.doorTitle')}
       </h2>
-      <p className="gp-sub">{t(withCompanions ? 'guest.doorLine' : 'guest.doorLineAlone')}</p>
+      <p className="gp-sub">{line}</p>
       <div className="gp-code">
         <img
           src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(qrSvg)}`}
@@ -2194,19 +2200,23 @@ function Shown({
           )}
         </section>
       );
-    case 'recorded':
+    case 'recorded': {
       if (reply == null) return null;
+      const greeting =
+        view.downAs !== true && reply.recordedBy == null && comingWithoutHolder(page)
+          ? 'notComing'
+          : reply.answer;
 
       return (
         <>
           <section className="gp-recorded" aria-labelledby="gp-greeting">
             <div className="gp-greet">
-              <Mark answer={reply.answer} />
+              <Mark answer={greeting} />
               <h2 id="gp-greeting" className="gp-h2" tabIndex={-1} data-focus="greeting">
                 {view.downAs === true
                   ? t(DOWN_AS[reply.answer])
                   : reply.recordedBy == null
-                    ? t(GREETING[reply.answer], { name: fullName })
+                    ? t(GREETING[greeting], { name: fullName })
                     : t(ANSWER_IS[reply.answer])}
               </h2>
             </div>
@@ -2244,6 +2254,7 @@ function Shown({
           {reply.answer === 'maybe' && askAgain}
         </>
       );
+    }
     case 'changing':
       if (household)
         return (

@@ -660,6 +660,7 @@
     "noAccountNeeded": "Não precisa de uma conta para responder.",
     "doorTitle": "Mostre isto à entrada",
     "doorLine": "Este código dá entrada a si e a quem vier consigo. Uma captura de ecrã também serve.",
+    "doorLineHousehold": "Este código dá entrada ao seu agregado. Uma captura de ecrã também serve.",
     "doorLineAlone": "Uma captura de ecrã também serve.",
     "doorCode": "O seu código para a entrada. Não contém nenhum nome.",
     "calendarTitle": "Adicionar ao seu calendário",
@@ -4367,7 +4368,7 @@
     "householdPeople_one": "{{count, number}} pessoa · presenças: {{coming, number}}. Desmarque quem não vem. Os lugares alteram-se com Editar.",
     "householdPeople_other": "{{count, number}} pessoas · presenças: {{coming, number}}. Desmarque quem não vem. Os lugares alteram-se com Editar.",
     "householdPeople_many": "{{count, number}} de pessoas · presenças: {{coming, number}}. Desmarque quem não vem. Os lugares alteram-se com Editar.",
-    "tickWhoComing": "Tick who is coming, or choose Not coming.",
+    "tickWhoComing": "Marque quem vem ou escolha «Não vem».",
     "fewerPlaces": "Menos lugares",
     "morePlaces": "Mais lugares",
     "namedOf": "{{named, number}} de {{places, number}} com nome",
@@ -8687,6 +8688,7 @@
       "tooLate": "Not sent: too late",
       "optedOut": "Cancelou a subscrição",
       "skipped": "Skipped",
+      "noEmailAddress": "Sem endereço de e-mail",
       "cantBeTold": "Não é possível avisar",
       "pageOnly": "Só na página de cada um",
       "reached": "Chegou"
@@ -8753,6 +8755,7 @@
     "sendWithoutSms": "Enviar sem SMS",
     "sendByEmailOnly": "Enviar só por e-mail",
     "askOwner": "Perguntar a um proprietário",
+    "askLimited": "Não foi possível enviar. Tente novamente a partir desta hora: {{time}}.",
     "askNotSent": "Não foi possível enviar. Tente novamente dentro de momentos.",
     "addCredits": "Adicionar créditos",
     "ownersSent_one": "A ligação para Plano e faturação foi enviada ao proprietário.",
@@ -9829,6 +9832,7 @@
     "askSent_one": "A ligação para Comparar planos foi enviada ao proprietário.",
     "askSent_many": "A ligação para Comparar planos foi enviada aos proprietários.",
     "askSent_other": "A ligação para Comparar planos foi enviada aos proprietários.",
+    "askLimited": "Não foi possível enviar. Tente novamente a partir desta hora: {{time}}.",
     "askNotSent": "Não foi possível enviar. Tente novamente dentro de momentos.",
     "enterprise": {
       "live": "O plano Enterprise não tem limite de eventos publicados.",
@@ -10584,7 +10588,7 @@
         "requested": "Reembolso solicitado",
         "awaiting": "A aguardar aprovação",
         "declined": "Reembolso recusado",
-        "unmade": "Refund not made",
+        "unmade": "Reembolso não efetuado",
         "download": "Baixar",
         "downloadName": "Baixar a fatura {{number}}"
       },
@@ -10755,14 +10759,14 @@
         "amountMore": "Introduza um valor superior a 0.",
         "amountLeft": "Introduza {{remaining}} ou menos: é o que falta reembolsar.",
         "reasonBlank": "Introduza o motivo.",
-        "paddleSilent": "Paddle did not answer, so Soirely cannot yet tell whether it refunded {{amount}} of invoice {{number}}.",
-        "paddleSilentUntil": "The payment shows Refund requested until Soirely has checked with Paddle.",
-        "paddleSilentThen": "Then it shows as refunded if Paddle made the refund, or as Refund not made if it did not.",
-        "paddleSilentMeanwhile": "Do not refund this payment in Paddle’s dashboard meanwhile.",
-        "soirelySilent": "Soirely did not answer, so it cannot tell whether the refund was asked.",
-        "soirelySilentApprove": "Soirely did not answer, so it cannot tell whether the refund was approved and asked of Paddle.",
-        "reload": "Reload the page to see where it stands.",
-        "declineApproved": "This refund was already approved, so it was not declined."
+        "paddleSilent": "A Paddle não respondeu, por isso a Soirely ainda não consegue saber se reembolsou {{amount}} da fatura {{number}}.",
+        "paddleSilentUntil": "O pagamento aparece como Reembolso solicitado até a Soirely verificar junto da Paddle.",
+        "paddleSilentThen": "Depois passa a reembolsado, se a Paddle fez o reembolso, ou a Reembolso não efetuado, se não o fez.",
+        "paddleSilentMeanwhile": "Entretanto, não reembolse este pagamento no painel da Paddle.",
+        "soirelySilent": "A Soirely não respondeu, por isso não consegue saber se o reembolso foi pedido.",
+        "soirelySilentApprove": "A Soirely não respondeu, por isso não consegue saber se o reembolso foi aprovado e pedido à Paddle.",
+        "reload": "Recarregue a página para ver em que ponto está.",
+        "declineApproved": "Este reembolso já estava aprovado, por isso não foi recusado."
       },
       "held": {
         "channel": {

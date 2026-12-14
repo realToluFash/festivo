@@ -5346,6 +5346,7 @@
     "askSent_one": "A ligação para Comparar planos foi enviada ao proprietário.",
     "askSent_many": "A ligação para Comparar planos foi enviada aos proprietários.",
     "askSent_other": "A ligação para Comparar planos foi enviada aos proprietários.",
+    "askLimited": "Não foi possível enviar. Tente novamente a partir desta hora: {{time}}.",
     "askNotSent": "Não foi possível enviar. Tente novamente dentro de momentos."
   },
   "staffRoster": {
@@ -5908,6 +5909,7 @@
       "tooLate": "Not sent: too late",
       "optedOut": "Cancelou a subscrição",
       "skipped": "Skipped",
+      "noEmailAddress": "Sem endereço de e-mail",
       "cantBeTold": "Não é possível avisar",
       "pageOnly": "Só na página de cada um",
       "reached": "Chegou"
@@ -6051,6 +6053,7 @@
     "sendWithoutSms": "Enviar sem SMS",
     "sendByEmailOnly": "Enviar só por e-mail",
     "askOwner": "Perguntar a um proprietário",
+    "askLimited": "Não foi possível enviar. Tente novamente a partir desta hora: {{time}}.",
     "askNotSent": "Não foi possível enviar. Tente novamente dentro de momentos.",
     "creditsNotInApp": "Não é possível adicionar créditos na aplicação.",
     "ownersSent_one": "A ligação para Plano e faturação foi enviada ao proprietário.",

@@ -180,6 +180,8 @@ export interface AutomaticSendDetails extends Omit<AutomaticSendRow, 'deliveries
   deliveries: GuestMessageDelivery[];
   /** Before you come's guests it reached by nothing for want of an email address (sc-4329). */
   noEmail?: number;
+  /** Those guests, who have a mobile number: Who it reached's No email address group (sc-159881). */
+  noEmailGuests?: string[];
 }
 
 /** All messages: the host's own, and each day's automatic send beside them. */

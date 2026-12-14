@@ -1,5 +1,6 @@
 import { ApiError, type HardLimitKey, type Problem } from '@soirely/api-client';
 
+import { formatTimeOfDay, lockLiftsAt } from './datetime.ts';
 import { type Translate } from './eventWords.ts';
 
 /** Where the work met the limit, which picks the safe line and the way back. */
@@ -67,7 +68,9 @@ export function planStepOf(
 
 /** Ask an owner as it stands on one refusal. */
 export type OwnerAsk =
-  { now: 'ready' | 'sending' | 'notSent'; owners?: never } | { now: 'sent'; owners: number };
+  | { now: 'ready' | 'sending'; owners?: never; liftsAt?: never }
+  | { now: 'notSent'; owners?: never; liftsAt?: number }
+  | { now: 'sent'; owners: number; liftsAt?: never };
 
 export type SendOwnerAsk = (
   organisationId: string,
@@ -88,8 +91,32 @@ export function askPress(show: (ask: OwnerAsk) => void): (send: () => Promise<nu
     if (closed) return;
     closed = true;
     show({ now: 'sending' });
-    send().then(settle, () => settle(0));
+    send().then(settle, (error: unknown) => {
+      closed = false;
+      const liftsAt = askLiftsAt(error);
+      show(liftsAt == null ? { now: 'notSent' } : { now: 'notSent', liftsAt });
+    });
   };
+}
+
+/** Past the hourly budget (sc-171229): the minute a 429's Retry-After names, rounded up as the API's message rounds it; null when the header is missing, not whole seconds, or 0 or less. */
+export function askLiftsAt(error: unknown, now: Date = new Date()): number | null {
+  if (!(error instanceof ApiError) || error.status !== 429) return null;
+  const header = error.response?.headers.get('Retry-After')?.trim() ?? '';
+
+  return /^\d+$/u.test(header) ? (lockLiftsAt(Number(header), now)?.getTime() ?? null) : null;
+}
+
+/** The not-sent line under Ask an owner: past the hourly budget it names the minute on the reader's clock, else it says in a moment (sc-171229). */
+export function askNotSentLine(
+  ask: OwnerAsk,
+  t: Translate,
+  namespace: 'limitReached' | 'eventMessages',
+  locale: string,
+): string {
+  return ask.liftsAt == null
+    ? t(`${namespace}.askNotSent`)
+    : t(`${namespace}.askLimited`, { time: formatTimeOfDay(new Date(ask.liftsAt), locale) });
 }
 
 /** One refusal's press of Ask an owner. Only the people limit names the event. */

@@ -7,7 +7,7 @@ import {
 } from '@soirely/api-client';
 import { NotReached, TOKEN_CLOSE, TOKEN_OPEN, byGuest } from '@soirely/domain';
 import type { TFunction } from 'i18next';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   ALL_GUESTS,
@@ -38,6 +38,7 @@ import {
   answering,
   WAITING,
   toWords,
+  channelPressHandler,
   toggled,
   unloadedOf,
 } from './guestMessages.ts';
@@ -322,6 +323,28 @@ describe('the head of an opened message (sc-117928)', () => {
   it('keeps the chips in their order whatever order they are ticked in', () => {
     expect(toggled(toggled(['email'], 'whatsapp'), 'sms')).toEqual(['email', 'sms', 'whatsapp']);
     expect(toggled(['email', 'sms'], 'email')).toEqual(['sms']);
+  });
+
+  it('applies two presses before a redraw and starts from the restored channels after Undo', () => {
+    const original = ['email'] as const;
+    const change = vi.fn();
+    const press = channelPressHandler(original, change);
+    press('sms');
+    press('whatsapp');
+    expect(change.mock.calls).toEqual([[['email', 'sms']], [['email', 'sms', 'whatsapp']]]);
+
+    channelPressHandler(original, change)('whatsapp');
+    expect(change).toHaveBeenLastCalledWith(['email', 'whatsapp']);
+  });
+
+  it('retries a channel from the displayed selection after the parent ignored a press', () => {
+    const original = ['email'] as const;
+    channelPressHandler(original, () => undefined)('sms');
+    const change = vi.fn();
+    channelPressHandler(original, change)('sms');
+    expect(change).toHaveBeenCalledWith(['email', 'sms']);
+    channelPressHandler(original, change)('whatsapp');
+    expect(change).toHaveBeenLastCalledWith(['email', 'whatsapp']);
   });
 
   it('holds Send in the check until its figures are for the channels ticked now', () => {

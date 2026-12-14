@@ -140,6 +140,7 @@ export function ToHead({
   onChannels,
   reach,
   onLineFoot,
+  channelsOff = false,
   locked = null,
 }: {
   /** The chip's words: what To reaches, with its count once counted. */
@@ -152,6 +153,7 @@ export function ToHead({
   chipRef: RefObject<ViewInstance | null>;
   onPicking: (picking: boolean) => void;
   channels: readonly GuestMessageChannel[];
+  channelsOff?: boolean;
   onChannels: (next: GuestMessageChannel[]) => void;
   reach: GuestMessageCheck | null;
   /** Where the line refusing To ends, from the row's top. */
@@ -209,7 +211,7 @@ export function ToHead({
           <ReadOutAlertLine text={refused} testID="messages.toRefused" />
         </View>
       )}
-      <LetThemKnowBy channels={channels} onChange={onChannels} />
+      <LetThemKnowBy channels={channels} onChange={onChannels} off={channelsOff} />
       {reach != null && !nobody && <ReachLines check={reach} channels={channels} />}
     </View>
   );

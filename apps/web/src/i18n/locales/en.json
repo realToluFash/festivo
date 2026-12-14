@@ -631,6 +631,7 @@
     "noAccountNeeded": "You do not need an account to answer.",
     "doorTitle": "Show this at the door",
     "doorLine": "It lets you and anyone coming with you in. A screenshot works too.",
+    "doorLineHousehold": "It lets your household in. A screenshot works too.",
     "doorLineAlone": "A screenshot works too.",
     "doorCode": "Your code for the door. It holds no name.",
     "calendarTitle": "Add to calendar",
@@ -8224,6 +8225,7 @@
       "tooLate": "Not sent: too late",
       "optedOut": "Opted out",
       "skipped": "Skipped",
+      "noEmailAddress": "No email address",
       "cantBeTold": "Can’t be told",
       "pageOnly": "On their page only",
       "reached": "Reached"
@@ -8289,6 +8291,7 @@
     "sendByEmailOnly": "Send by email only",
     "addCredits": "Add credits",
     "askOwner": "Ask an owner",
+    "askLimited": "Not sent. Try again at {{time}}.",
     "askNotSent": "Not sent. Try again in a moment.",
     "ownersSent_one": "The owner has been sent the link to Plan and billing.",
     "ownersSent_other": "The owners have been sent the link to Plan and billing.",
@@ -9224,6 +9227,7 @@
     "askOwner": "Ask an owner",
     "askSent_one": "The owner has been sent the link to Compare plans.",
     "askSent_other": "The owners have been sent the link to Compare plans.",
+    "askLimited": "Not sent. Try again at {{time}}.",
     "askNotSent": "Not sent. Try again in a moment.",
     "enterprise": {
       "live": "Enterprise has no limit on live events.",
