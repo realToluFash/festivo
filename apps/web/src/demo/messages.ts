@@ -2090,7 +2090,6 @@ const PAGE_ONLY_LINE: Line = { mark: 'none', word: MW.legendPageOnly };
 const pageOnly = (id: string, name: string): Unreached =>
   person(id, name, 'pageOnly', [], ['toldInPerson'], PAGE_ONLY_LINE);
 
-/** sentReached's message sent with no channel ticked (pm, 14 Dec): four drawn, the rest each with an email that works and no mobile. */
 export const PAGE_ONLY: readonly Unreached[] = [
   {
     ...withPhone(pageOnly('kwame', 'Kwame Mensah'), {
