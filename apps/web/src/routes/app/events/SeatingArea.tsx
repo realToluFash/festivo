@@ -1813,13 +1813,18 @@ function Plan({
   const versionNow = (id: string): number => itemOf(id, newest.current)?.one.version ?? 0;
   const refNow = (kind: FloorItem['kind'], id: string) => ({ kind, id, version: versionNow(id) });
 
-  /** A deletion is kept on this device until it is saved, as a move is; deleting the same items again replaces it (sc-5029). */
+  /** A deletion is kept on this device until it is saved, as a move is; deleting the same items again, by any path, replaces it (sc-5029). */
   const keepingDelete = <A,>(refs: KeptRef[], send: () => Promise<A>): Promise<A> => {
     const ids = refs
       .map((ref) => ref.id)
       .sort()
       .join(' ');
-    const token = lostDelete.current?.ids === ids ? lostDelete.current.token : stepToken();
+    const sameIds = (one: KeptStep) =>
+      (one.deletes ?? [])
+        .map((ref) => ref.id)
+        .sort()
+        .join(' ') === ids;
+    const token = keptSteps(event.id, userId).find(sameIds)?.token ?? stepToken();
 
     setLost(null);
     keepStep(event.id, userId, { token, items: [], deletes: refs });
