@@ -967,6 +967,26 @@ describe('who arrived or left while the connection was lost, read once it is bac
     ]);
   });
 
+  it('reads nothing for one whose close is heard while the listing is out and who opens the plan again soon after', async () => {
+    const plan = wired();
+    plan.controller.start();
+    await plan.open([PRIYA, KEMI]);
+    const { spoken } = plan.state();
+
+    plan.controller.lost();
+    plan.line.holding = true;
+    await plan.open([PRIYA]);
+    plan.controller.heard(subscription('u_kemi', 'Kemi Adeyemi', false));
+    plan.time.advance(200);
+    await plan.answer();
+    const before = waited(plan, 3_000, ['u_priya']);
+    plan.controller.heard(KEMI);
+
+    const heard = [...before, ...waited(plan, 20_000, ['u_priya', 'u_kemi'])];
+
+    expect(heard.filter((one) => one !== spoken && one.includes('Kemi'))).toEqual([]);
+  });
+
   it('reads one gone quiet before the loss who opens the plan afresh meanwhile as soon as the listing is back', async () => {
     const plan = wired();
     plan.controller.start();

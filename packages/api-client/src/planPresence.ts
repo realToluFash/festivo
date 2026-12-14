@@ -88,7 +88,7 @@ function present(tabs: Record<string, PlanSubscriber>, quiet: string[], userId: 
   return hereNow(tabs, userId) != null && !quiet.includes(userId);
 }
 
-/** Everyone the hub lists. The hub answered before anything heard `meanwhile`, so those arrivals and departures stand over its answer (sc-157931). Back from a lost connection, a close heard while it was lost is read with the others the listing leaves out, or alone when it leaves out nobody else, one by someone never shown is not read, a new tab of someone quiet is a fresh opening, `say` words who arrived while it was lost, and who left is worded by {@link quieted} (sc-168701). */
+/** Everyone the hub lists. The hub answered before anything heard `meanwhile`, so those arrivals and departures stand over its answer (sc-157931). Back from a lost connection, a close heard while it was lost is read with the others the listing leaves out, one by someone never shown is not read, a new tab of someone quiet is a fresh opening, `say` words who arrived while it was lost, and who left is worded by {@link quieted} (sc-168701). */
 export function listed(
   state: PresenceState,
   list: PlanSubscriber[],
@@ -109,10 +109,7 @@ export function listed(
     const tab = state.tabs[held];
     if (tab == null || !back) return tab != null;
 
-    return (
-      state.shown[tab.userId] != null &&
-      !Object.keys(state.shown).some((userId) => userId !== tab.userId && away(userId))
-    );
+    return state.shown[tab.userId] != null && !Object.keys(state.shown).some(away);
   });
   for (const held of carried) tabs[held] = state.tabs[held]!;
   for (const tab of meanwhile) {
