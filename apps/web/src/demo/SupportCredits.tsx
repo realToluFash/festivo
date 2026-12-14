@@ -1,4 +1,6 @@
+import i18next from 'i18next';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router';
 
 import { Glyph } from '../components/Glyph.tsx';
 import { Ask, AskAlert, Dialog, Field } from '../components/SettingsParts.tsx';
@@ -34,6 +36,7 @@ import {
   auditLine,
   checkCredits,
   dialogAt,
+  entriesLangOf,
   formFor,
   leftOn,
   lineAction,
@@ -120,6 +123,8 @@ export function CreditsCard({
   fallback: ReactNode;
 }) {
   const card = useRef<HTMLElement>(null);
+  const [params] = useSearchParams();
+  const entriesT = i18next.getFixedT(entriesLangOf(params.get('lang')));
   const [returned, setReturned] = useState<Readonly<Record<string, number>>>(
     start == null ? {} : sampleReturned(start),
   );
@@ -315,7 +320,7 @@ export function CreditsCard({
           {rows.length === 0 ? (
             <p className="sb-none">{NONE_YET.credits}</p>
           ) : (
-            <ul className="sb-rows">
+            <ul className="sb-rows sc-entries">
               {rows.map((row) => {
                 const line = sent.get(row.id);
                 const does = lineAction(line);
@@ -334,10 +339,12 @@ export function CreditsCard({
                       <button
                         type="button"
                         className="desk-text sc-act"
-                        aria-label={W.creditBackName(sentName(line))}
+                        aria-label={entriesT('support.billing.credits.creditBackName', {
+                          line: sentName(line),
+                        })}
                         onClick={() => setActing({ kind: 'creditBack', sent: line })}
                       >
-                        {W.creditBack}
+                        {entriesT('support.billing.credits.creditBack')}
                       </button>
                     ) : does === 'creditedBackInFull' ? (
                       <span className="sc-act sc-spent">{W.creditedBackInFull}</span>

@@ -35,6 +35,13 @@ export const SUPPORT_CREDITS_STATES = [
 
 export type SupportCreditsState = (typeof SUPPORT_CREDITS_STATES)[number];
 
+/** sc-170007: ?lang= sets the Entries' Credit back… label from the web's own words, so its column can be checked in every locale. */
+export type EntriesLang = 'en' | 'es' | 'fr' | 'pt';
+
+export function entriesLangOf(raw: string | null): EntriesLang {
+  return raw === 'es' || raw === 'fr' || raw === 'pt' ? raw : 'en';
+}
+
 export function creditsStateOf(raw: string | null): SupportCreditsState | null {
   return SUPPORT_CREDITS_STATES.find((state) => state === raw) ?? null;
 }
@@ -266,8 +273,6 @@ export const CREDITS_SUPPORT_WORDS = {
   grant: 'Grant credits…',
   grantTitle: 'Grant credits',
   grantVerb: 'Grant',
-  creditBack: 'Credit back…',
-  creditBackName: (line: string) => `Credit back: ${line}…`,
   creditBackTitle: 'Credit back',
   creditBackVerb: 'Credit back',
   creditedBackInFull: 'Credited back in full',
