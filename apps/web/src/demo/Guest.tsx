@@ -74,7 +74,7 @@ import {
   HouseholdLines,
   WhoComing,
 } from './GuestHousehold.tsx';
-import { asksWho, householdReply } from './guestHouseholdAnswer.ts';
+import { asksWho, greetsAs, householdReply, letsHousehold } from './guestHouseholdAnswer.ts';
 import { type PartyActions, partyActions, withPartyBack } from './guestPartyActions.ts';
 import { DayAnswer, DayWaiting, WhereBlock, YourCode } from './GuestDay.tsx';
 import { Programme } from './GuestProgramme.tsx';
@@ -297,7 +297,13 @@ function Visitor({
 
   function choose(): void {
     go(
-      (was) => ({ view: was.recorded == null ? OPEN : { kind: 'changing', busy: null } }),
+      (was) =>
+        was.recorded == null
+          ? { view: OPEN }
+          : {
+              view: { kind: 'changing', busy: null },
+              kept: { party: was.party, companionsComing: was.companionsComing },
+            },
       'row-coming',
     );
   }
@@ -426,9 +432,19 @@ function Visitor({
       onSend={send}
       onBack={back}
       onTick={tick}
-      onChange={() => go(() => ({ view: { kind: 'changing', busy: null } }), 'newHead')}
+      onChange={() =>
+        go(
+          (was) => ({
+            view: { kind: 'changing', busy: null },
+            kept: { party: was.party, companionsComing: was.companionsComing },
+          }),
+          'newHead',
+        )
+      }
       onChoose={choose}
-      onKeep={() => go(() => ({ view: { kind: 'recorded', same: false } }), 'change')}
+      onKeep={() =>
+        go((was) => ({ view: { kind: 'recorded', same: false }, ...was.kept }), 'change')
+      }
       onTellThem={tellThem}
       onGoBack={() =>
         go((was) => (was.view.kind === 'tellUs' ? { view: was.view.back } : {}), 'tell')
@@ -720,7 +736,11 @@ function Under({
       )}
       {forTheDay(visit) && (
         <>
-          <DoorCode words={words} companions={visit.companionsComing} />
+          <DoorCode
+            words={words}
+            companions={visit.companionsComing}
+            household={letsHousehold(visit)}
+          />
           <AddToCalendar words={words} />
         </>
       )}
@@ -891,16 +911,20 @@ function Shown({
     case 'recorded': {
       if (recorded == null) return null;
       const day = dayOf(recorded.on, lang);
+      const greets =
+        view.downAs !== true && recorded.by == null
+          ? greetsAs(visit.party, recorded.answer)
+          : recorded.answer;
 
       return (
         <section className="gp-recorded" aria-labelledby="gp-greeting">
           <div className="gp-greet">
-            <Mark answer={recorded.answer} />
+            <Mark answer={greets} />
             <h2 id="gp-greeting" className="gp-h2" tabIndex={-1} data-focus="greeting">
               {view.downAs === true
                 ? words.downAs(recorded.answer)
                 : recorded.by == null
-                  ? words.greeting(recorded.answer)
+                  ? words.greeting(greets)
                   : words.answerIs(recorded.answer)}
             </h2>
           </div>
