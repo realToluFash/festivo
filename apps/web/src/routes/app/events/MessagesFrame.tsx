@@ -17,6 +17,7 @@ export function MessagesFrame({
   notice,
   moved = null,
   list,
+  foot,
   pane,
   children,
 }: {
@@ -30,6 +31,8 @@ export function MessagesFrame({
   /** Now working in ‹name›. across both panes, or under the title where one pane shows (sc-133431). */
   moved?: ReactNode;
   list: ReactNode;
+  /** Under the list: the single-key shortcuts and Turn off (sc-3976). */
+  foot?: ReactNode;
   pane: ReactNode;
   children?: ReactNode;
 }) {
@@ -60,6 +63,7 @@ export function MessagesFrame({
             <div ref={listBody} className="mg-list-body">
               {list}
             </div>
+            {foot}
           </section>
           {onePane && open && onBack != null && (
             <div className="mg-one-top">

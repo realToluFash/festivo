@@ -1,0 +1,589 @@
+import {
+  ApiError,
+  type AnswerCheck,
+  type Conversation,
+  type ConversationItem,
+  type GuestMessageChannel,
+  type GuestMessageDelivery,
+  type PickableGuest,
+} from '@soirely/api-client';
+import { DELIVERY_STATE_KEY, dayLineWords, formatEventClock, notSentOnKey } from '@soirely/domain';
+import type { TFunction } from 'i18next';
+import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { api } from '../../../api.ts';
+import { Glyph } from '../../../components/Glyph.tsx';
+import { Dialog } from '../../../components/SettingsParts.tsx';
+import { currentLocale } from '../../../i18n/index.ts';
+import { newestMarkedInView } from '../../../newestInView.ts';
+import { offButton } from '../../../offButton.ts';
+import { useServerNow } from '../../../serverNow.ts';
+import { PaneBell } from './MessagesBellRow.tsx';
+import { Bones } from './MessagesBones.tsx';
+import { gate } from './messagesGate.ts';
+import {
+  answerChannelWord,
+  channelWord,
+  initialsOf,
+  withDayLines,
+} from './messagesConversations.ts';
+
+type Load =
+  { kind: 'loading' } | { kind: 'failed' } | { kind: 'loaded'; conversation: Conversation };
+
+export interface ConversationDesk {
+  eventId: string;
+  timeZone: string;
+  manage: boolean;
+  /** The id of the line saying why the event can't send, when it can't. */
+  whyOff: string | undefined;
+  keys: boolean;
+  guests: readonly PickableGuest[] | null;
+  focus: (key: string) => void;
+  say: (words: string) => void;
+}
+
+/** A guest's or a sender's conversation (sc-3976): their words and the hosts' answers, each day under its line, and the answer box. */
+export function ConversationPane({
+  desk,
+  conversationKey,
+  ask,
+  onChanged,
+  onDone,
+  onMatched,
+}: {
+  desk: ConversationDesk;
+  conversationKey: string;
+  ask: number;
+  onChanged: () => void;
+  onDone: (key: string) => void;
+  onMatched: (guestKey: string) => void;
+}) {
+  const { t } = useTranslation();
+  const [load, setLoad] = useState<Load>({ kind: 'loading' });
+  const [picking, setPicking] = useState(false);
+  const { eventId } = desk;
+
+  useEffect(() => {
+    let current = true;
+
+    gate(
+      (signal) => api.conversation(eventId, conversationKey, { signal }),
+      () => !current,
+    ).then(
+      (conversation) => current && setLoad({ kind: 'loaded', conversation }),
+      () => current && setLoad((was) => (was.kind === 'loaded' ? was : { kind: 'failed' })),
+    );
+
+    return () => {
+      current = false;
+    };
+  }, [eventId, conversationKey, ask]);
+
+  if (load.kind === 'loading') return <Bones bubbles={4} />;
+  if (load.kind === 'failed')
+    return (
+      <div className="mg-empty" role="alert">
+        <p>{t('eventMessages.loadFailed')}</p>
+      </div>
+    );
+
+  const conversation = load.conversation;
+  const sender = conversation.kind === 'sender';
+  const name = sender
+    ? (conversation.address ?? t('eventMessages.unknownSender'))
+    : (conversation.name ?? t('eventMessages.guestNoName'));
+  const done = conversation.done != null;
+
+  function markWaiting(): void {
+    api.markConversationDone(eventId, conversationKey, false).then(() => {
+      onChanged();
+      desk.focus('heading');
+    }, onChanged);
+  }
+
+  const action = !desk.manage ? null : done ? (
+    <button
+      type="button"
+      className="desk-text"
+      aria-keyshortcuts={desk.keys ? 'E' : undefined}
+      onClick={markWaiting}
+    >
+      {t('eventMessages.markAsWaiting')}
+    </button>
+  ) : (
+    <button
+      type="button"
+      className="desk-text"
+      aria-keyshortcuts={desk.keys ? 'E' : undefined}
+      onClick={() => onDone(conversationKey)}
+    >
+      <Glyph name="tick" size={17} weight={2.3} />
+      {t('eventMessages.markAsDone')}
+    </button>
+  );
+
+  return (
+    <div className="mg-in">
+      <header className="mg-head">
+        {sender ? (
+          <span className="mg-avatar is-44" aria-hidden="true">
+            ?
+          </span>
+        ) : (
+          <span className="mg-avatar is-44" aria-hidden="true">
+            {initialsOf(conversation.name ?? null)}
+          </span>
+        )}
+        <div className="mg-head-words">
+          <h2 tabIndex={-1} data-focus="heading">
+            {name}
+          </h2>
+          {sender && <p>{t('eventMessages.notMatched')}</p>}
+          {!sender && conversation.address != null && <p>{conversation.address}</p>}
+        </div>
+        {action}
+        <PaneBell />
+      </header>
+      <ol
+        className="mg-stream"
+        role="log"
+        aria-live="off"
+        ref={newestMarkedInView}
+        aria-label={name}
+      >
+        {withDayLines(conversation.items, desk.timeZone).map(({ item, dayLine }) => (
+          <Item key={item.id} item={item} dayLine={dayLine} name={name} timeZone={desk.timeZone} />
+        ))}
+        {sender && (
+          <li className="mg-match">
+            <p>
+              {desk.manage
+                ? t('eventMessages.couldntMatch', { address: name })
+                : t('eventMessages.notMatchedYet', { address: name })}
+            </p>
+            {desk.manage && (
+              <button
+                type="button"
+                className="button button-primary mg-choose"
+                data-focus="choose"
+                onClick={() => setPicking(true)}
+              >
+                {t('eventMessages.chooseGuest')}
+              </button>
+            )}
+          </li>
+        )}
+        {conversation.done != null && (
+          <li className="mg-system">
+            <Glyph name="tick" size={15} weight={2.1} />
+            <p>
+              {t('eventMessages.doneBy', {
+                name: conversation.done.by,
+                time: formatEventClock(conversation.done.at, desk.timeZone, currentLocale()),
+              })}
+            </p>
+          </li>
+        )}
+      </ol>
+      {!desk.manage ? (
+        <p className="mg-manage">
+          <Glyph name="info" size={16} weight={2.2} />
+          <span>{t('eventMessages.onlyManage', { area: t('eventNav.messages') })}</span>
+        </p>
+      ) : sender ? (
+        <p className="mg-manage">
+          <Glyph name="info" size={16} weight={2.2} />
+          <span>{t('eventMessages.matchToAnswer')}</span>
+        </p>
+      ) : (
+        <AnswerBox
+          key={conversationKey}
+          desk={desk}
+          guestId={conversation.guestId ?? ''}
+          name={name}
+          own={conversation.noticeChannels}
+          onSent={onChanged}
+        />
+      )}
+      {picking && conversation.senderId != null && (
+        <WhoIsThis
+          sender={name}
+          guests={desk.guests ?? []}
+          onCancel={() => {
+            setPicking(false);
+            desk.focus('choose');
+          }}
+          onPick={(guest) => {
+            setPicking(false);
+            api.chooseConversationGuest(eventId, conversation.senderId ?? '', guest.id).then(() => {
+              desk.say(t('eventMessages.matchedSaid', { name: guest.name }));
+              onMatched(`guest:${guest.id}`);
+            }, onChanged);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function DayLine({ at, timeZone }: { at: string; timeZone: string }) {
+  const { t } = useTranslation();
+  const now = useServerNow();
+
+  return (
+    <li className="mg-day">
+      <span>{dayLineWords(at, now, currentLocale(), timeZone) ?? t('eventMessages.dayToday')}</span>
+    </li>
+  );
+}
+
+function Item({
+  item,
+  dayLine,
+  name,
+  timeZone,
+}: {
+  item: ConversationItem;
+  dayLine: boolean;
+  name: string;
+  timeZone: string;
+}) {
+  const { t } = useTranslation();
+  const time = formatEventClock(item.at, timeZone, currentLocale());
+  const line = dayLine ? <DayLine at={item.at} timeZone={timeZone} /> : null;
+
+  if (item.type === 'theirs' && item.kind !== 'message')
+    return (
+      <>
+        {line}
+        <li className="mg-system" data-newest={item.id}>
+          <Glyph name="sms" size={15} weight={2.1} />
+          <p>
+            {t(
+              item.kind === 'stopped' ? 'eventMessages.stoppedTexts' : 'eventMessages.startedTexts',
+              {
+                name,
+              },
+            )}
+          </p>
+        </li>
+      </>
+    );
+
+  if (item.type === 'theirs')
+    return (
+      <>
+        {line}
+        <li className="mg-said is-guest" data-newest={item.id}>
+          <p className="mg-bubble is-guest">{item.text}</p>
+          <p className="mg-meta">
+            <span className="mg-bit">
+              {[channelWord(item.channel, t), time].filter(Boolean).join(' · ')}
+            </span>
+            {item.attachmentsDropped > 0 && (
+              <span className="mg-bit">
+                {t('eventMessages.attachmentsNotKept', { count: item.attachmentsDropped })}
+              </span>
+            )}
+          </p>
+        </li>
+      </>
+    );
+
+  return (
+    <>
+      {line}
+      <li className="mg-said is-host" data-newest={item.id}>
+        <div className="mg-bubble is-host is-sent">
+          <p>{item.text}</p>
+        </div>
+        <p className="mg-meta is-end">
+          <span className="mg-bit">{t('eventMessages.onTheirPage')}</span>
+          <span aria-hidden="true">·</span>
+          <span className="mg-bit">{`${item.sentBy} · ${time}`}</span>
+        </p>
+        {item.deliveries.map((delivery) => (
+          <p key={`${delivery.channel}${delivery.at ?? ''}`} className="mg-meta is-end">
+            <span className="mg-bit">{deliveryWords(delivery, t)}</span>
+          </p>
+        ))}
+      </li>
+    </>
+  );
+}
+
+/** Quiet hours end at 09:00 in the guest's own time, on the 24-hour clock (epic 36). */
+const QUIET_ENDS = '09:00';
+
+const TOLD_BY = { email: 'toldByEmail', sms: 'toldBySms', whatsapp: 'toldByWhatsApp' } as const;
+
+/** Under an answer, how its notice went on each channel: told and its state, waiting, held, or not sent and why. */
+function deliveryWords(delivery: GuestMessageDelivery, t: TFunction): string {
+  const told = t(`eventMessages.${TOLD_BY[delivery.channel]}`);
+
+  if (delivery.state === 'not_sent')
+    return `${t('eventMessages.notSentWord')}: ${t(`eventMessages.${notSentOnKey(delivery.channel, delivery.reason)}`)}`;
+  if (delivery.held === 'credits') return t('eventMessages.heldForCredits');
+  if (delivery.state === 'queued' && delivery.waitsForMorning === true)
+    return t('eventMessages.waitingUntil', { time: QUIET_ENDS });
+  if (delivery.state === 'queued') return `${told} · ${t('eventMessages.sending')}`;
+
+  return `${told} · ${t(`eventMessages.${DELIVERY_STATE_KEY[delivery.state]}`)}`;
+}
+
+type Check = { kind: 'checking' } | { kind: 'failed' } | { kind: 'checked'; check: AnswerCheck };
+
+/** The answer box: the line that says how Soirely tells them, what the notice costs, why a channel can't carry it, and Send. */
+function AnswerBox({
+  desk,
+  guestId,
+  name,
+  own,
+  onSent,
+}: {
+  desk: ConversationDesk;
+  guestId: string;
+  name: string;
+  own: readonly GuestMessageChannel[];
+  onSent: () => void;
+}) {
+  const { t } = useTranslation();
+  const [text, setText] = useState('');
+  const [chosen, setChosen] = useState<GuestMessageChannel[] | null>(null);
+  const [check, setCheck] = useState<Check>({ kind: 'checking' });
+  const [sending, setSending] = useState(false);
+  const key = useRef(crypto.randomUUID());
+  const off = desk.whyOff != null;
+  const { eventId } = desk;
+
+  useEffect(() => {
+    if (off) return;
+    let current = true;
+
+    api.answerCheck(eventId, guestId, chosen).then(
+      (found) => current && setCheck({ kind: 'checked', check: found }),
+      () => current && setCheck({ kind: 'failed' }),
+    );
+
+    return () => {
+      current = false;
+    };
+  }, [eventId, guestId, chosen, off]);
+
+  const blank = text.trim() === '';
+  const checked = check.kind === 'checked' ? check.check : null;
+  const channels = checked?.channels ?? chosen ?? [...own];
+  const refused = checked?.cantBeTold.find((one) => one.guestId === guestId) ?? null;
+  const others =
+    refused == null
+      ? []
+      : (['email', 'sms', 'whatsapp'] as const).filter(
+          (channel) =>
+            !channels.includes(channel) &&
+            !refused.reasons.some((reason) => reason.channel === channel),
+        );
+  const by = channels[0] ?? null;
+
+  function send(event?: FormEvent): void {
+    event?.preventDefault();
+    if (blank || sending || off) return;
+    setSending(true);
+    desk.say(t('eventMessages.answerSendingSaid', { name }));
+    api
+      .answerGuest(
+        eventId,
+        guestId,
+        {
+          message: text.trim(),
+          ...(chosen == null ? {} : { channels: chosen }),
+          rates: checked?.rates ?? null,
+        },
+        key.current,
+      )
+      .then(
+        () => {
+          key.current = crypto.randomUUID();
+          setText('');
+          setChosen(null);
+          onSent();
+        },
+        (error: unknown) => {
+          if (error instanceof ApiError && error.status === 409) onSent();
+        },
+      )
+      .finally(() => setSending(false));
+  }
+
+  function tellBy(channel: GuestMessageChannel): void {
+    setChosen([channel]);
+    desk.say(t('eventMessages.answerLine', { name, channel: answerChannelWord(channel, t) }));
+    desk.focus('answer');
+  }
+
+  return (
+    <form className="mg-answer" onSubmit={send}>
+      {refused != null && refused.reasons.length > 0 ? (
+        <div className="mg-answer-refused">
+          {by != null && (
+            <p className="mg-answer-line">
+              <Glyph name="page" size={15} />
+              {t('eventMessages.cannotTell', { name, channel: answerChannelWord(by, t) })}
+            </p>
+          )}
+          {refused.reasons.map((reason) => (
+            <p key={reason.channel} className="mg-answer-line">
+              <Glyph name="info" size={15} />
+              {t(`eventMessages.${notSentOnKey(reason.channel, reason.reason)}`)}
+            </p>
+          ))}
+          {others.length > 0 ? (
+            <div className="mg-answer-others">
+              <p>{t('eventMessages.tellNowBy')}</p>
+              {others.map((channel) => (
+                <button
+                  key={channel}
+                  type="button"
+                  className="button mg-answer-other"
+                  aria-label={t('eventMessages.tellNowAs', {
+                    channel: answerChannelWord(channel, t),
+                  })}
+                  onClick={() => tellBy(channel)}
+                >
+                  {channelWord(channel, t)}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <p className="mg-answer-line">{t('eventMessages.noOtherChannel')}</p>
+          )}
+        </div>
+      ) : (
+        by != null && (
+          <p className="mg-answer-line">
+            <Glyph name="page" size={15} />
+            {t('eventMessages.answerLine', { name, channel: answerChannelWord(by, t) })}
+          </p>
+        )
+      )}
+      {!off && checked?.credits != null && checked.credits.used > 0 && (
+        <p className="mg-answer-cost">
+          {`${t(by === 'whatsapp' ? 'eventMessages.noticeWhatsAppUses' : 'eventMessages.noticeTextUses', { count: checked.credits.used })} ${t('eventMessages.creditsAfter', { count: checked.credits.after })}`}
+        </p>
+      )}
+      {!off && checked != null && (checked.textsWaiting > 0 || checked.whatsAppWaiting > 0) && (
+        <p className="mg-answer-quiet">
+          <Glyph name="clock" size={15} weight={2.2} />
+          {t(
+            checked.whatsAppWaiting > 0
+              ? 'eventMessages.whatsAppWaitsUntil'
+              : 'eventMessages.textWaitsUntil',
+            { time: QUIET_ENDS },
+          )}
+        </p>
+      )}
+      {!off && checked != null && (checked.textsHeld > 0 || checked.whatsAppHeld > 0) && (
+        <p className="mg-answer-waits">
+          <Glyph name="clock" size={15} weight={2.2} />
+          {checked.whatsAppHeld > 0
+            ? t('eventMessages.whatsAppHeld', { count: 1 })
+            : t('eventMessages.smsHeld', { count: 1 })}
+        </p>
+      )}
+      <div className="mg-answer-row">
+        <textarea
+          className="mg-answer-field"
+          rows={1}
+          aria-label={t('eventMessages.yourAnswer')}
+          placeholder={t('eventMessages.writeAnswer')}
+          aria-keyshortcuts={desk.keys && !off ? 'R' : undefined}
+          aria-describedby={desk.whyOff}
+          data-focus="answer"
+          disabled={off}
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) send();
+          }}
+        />
+        <button
+          type="submit"
+          className={blank || off ? 'mg-send is-off' : 'mg-send'}
+          aria-label={t('eventMessages.send')}
+          aria-keyshortcuts={off ? undefined : 'Meta+Enter Control+Enter'}
+          aria-describedby={desk.whyOff}
+          {...offButton(blank || off || sending, { dim: false })}
+        >
+          <Glyph name="send" size={20} weight={2.4} />
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/** Choose the guest: the event's guests, the sender under the title, and This is {guest}. */
+function WhoIsThis({
+  sender,
+  guests,
+  onCancel,
+  onPick,
+}: {
+  sender: string;
+  guests: readonly PickableGuest[];
+  onCancel: () => void;
+  onPick: (guest: PickableGuest) => void;
+}) {
+  const { t } = useTranslation();
+  const search = useRef<HTMLInputElement>(null);
+  const [query, setQuery] = useState('');
+  const [picked, setPicked] = useState<PickableGuest | null>(null);
+  const name = useId();
+  const fold = (words: string) =>
+    words.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase(currentLocale());
+  const found = guests.filter((one) => fold(one.name).includes(fold(query.trim())));
+
+  return (
+    <Dialog
+      title={t('eventMessages.whoIsThis')}
+      verb={picked == null ? null : t('eventMessages.thisIs', { name: picked.name })}
+      dismiss={t('eventMessages.cancel')}
+      first={search}
+      on={picked != null && found.includes(picked)}
+      onDismiss={onCancel}
+      onConfirm={() => {
+        if (picked != null) onPick(picked);
+      }}
+    >
+      <div className="mg-pick">
+        <p className="mg-pick-sender">{sender}</p>
+        <label className="mg-search">
+          <Glyph name="search" size={16} />
+          <input
+            ref={search}
+            type="search"
+            aria-label={t('eventMessages.searchGuests')}
+            placeholder={t('eventMessages.searchGuests')}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+        </label>
+        <fieldset className="mg-radios">
+          <legend className="desk-unseen">{t('eventMessages.whoIsThis')}</legend>
+          {found.map((one) => (
+            <label key={one.id} className="mg-radio-row is-person">
+              <input
+                type="radio"
+                name={name}
+                className="desk-radio"
+                checked={one.id === picked?.id}
+                onChange={() => setPicked(one)}
+              />
+              <span className="mg-pick-name">{one.name}</span>
+              {one.email != null && <span className="mg-pick-line">{one.email}</span>}
+            </label>
+          ))}
+        </fieldset>
+      </div>
+    </Dialog>
+  );
+}

@@ -5,6 +5,8 @@ import {
   type AutomaticSendDetails,
   type AutomaticSendRow,
   type BeforeYouComeRow,
+  type ConversationList,
+  type ConversationRow,
   type DeliveryState,
   type GuestCondition,
   type GuestMessageChannel,
@@ -163,6 +165,7 @@ import {
   sameIds,
   type LeftOut,
   listSection,
+  type ListItem,
   newestFirst,
   noteTooLong,
   peopleOf,
@@ -220,6 +223,17 @@ import {
 } from './messageDraftStore.ts';
 import { gate } from './messagesGate.ts';
 import { ToRow } from './MessagesToRow.tsx';
+import { ConversationPane } from './MessagesConversation.tsx';
+import {
+  initialsOf,
+  notReachedOf,
+  personRowWords,
+  personRows,
+  setSingleKeysOn,
+  singleKeyOf,
+  singleKeysOn,
+  stepRow,
+} from './messagesConversations.ts';
 import './messages.css';
 import './automaticMessages.css';
 
@@ -274,7 +288,9 @@ type Pane =
       stopped?: true;
     }
   | { kind: 'sent'; row: AutomaticSendRow }
-  | { kind: 'held' };
+  | { kind: 'held' }
+  /** A guest's or a sender's conversation (sc-3976), by its key. */
+  | { kind: 'conversation'; key: string };
 
 type ListLoad =
   | { kind: 'loading' }
@@ -333,6 +349,9 @@ export function MessagesArea({
   const [gone, setGone] = useState<ReadonlySet<string>>(() => new Set());
   const [missed, setMissed] = useState<Missed | null>(null);
   const [held, setHeld] = useState<HeldMessage[]>([]);
+  const [people, setPeople] = useState<ConversationList | null>(null);
+  const [keys, setKeys] = useState(singleKeysOn);
+  const [keysSaid, setKeysSaid] = useState('');
   const [stream, setStream] = useState<ReadonlyMap<string, MessageRead>>(() => new Map());
   const heard = useCallback((read: MessageRead | undefined) => {
     if (read == null) return;
@@ -448,6 +467,22 @@ export function MessagesArea({
     };
   }, [event.id, ask]);
 
+  useEffect(() => {
+    let current = true;
+
+    gate(
+      (signal) => api.conversations(event.id, { signal }),
+      () => !current,
+    ).then(
+      (found) => current && setPeople(found),
+      () => undefined,
+    );
+
+    return () => {
+      current = false;
+    };
+  }, [event.id, ask]);
+
   // With nothing waiting there is no list to stay on.
   if (pane.kind === 'held' && held.length === 0 && list.kind === 'loaded')
     setPane({ kind: 'idle' });
@@ -493,7 +528,10 @@ export function MessagesArea({
     };
   }, [manage, event.id, ask]);
 
-  const topics = useMemo(() => [realtimeTopic('EventMessages', event.id)], [event.id]);
+  const topics = useMemo(
+    () => [realtimeTopic('EventMessages', event.id), realtimeTopic('EventReplies', event.id)],
+    [event.id],
+  );
   const again = useCallback(() => setAsk((n) => n + 1), []);
   const reload = useCallback(() => {
     setList({ kind: 'loading' });
@@ -700,12 +738,22 @@ export function MessagesArea({
           ? sentKey(pane.row)
           : pane.kind === 'held'
             ? 'held'
-            : null;
+            : pane.kind === 'conversation'
+              ? pane.key
+              : null;
   const rows =
     list.kind === 'loaded'
       ? withStream(list.messages, list.readAt, stream).filter((one) => !gone.has(one.id))
       : [];
   const conversations = conversationsOf(rows);
+  const personList = people == null ? [] : personRows(people.conversations);
+  const notReached = notReachedOf(people?.conversations ?? []);
+  const order = rowOrder(
+    conversations,
+    list.kind === 'loaded' ? list.automatic : [],
+    personList,
+    notReached,
+  );
   const nothing = list.kind === 'loaded' && rows.length === 0 && list.automatic.length === 0;
   const draft =
     pane.kind === 'compose' && pane.follows == null && !automatic
@@ -721,6 +769,101 @@ export function MessagesArea({
           when: rowWhen(now.toISOString(), now, currentLocale(), event.timeZone),
         }
       : null;
+
+  function openPerson(key: string, toHeading = true): void {
+    remember(`row:${key}`);
+    leaveCard();
+    setPane({ kind: 'conversation', key });
+    if (toHeading) focus('heading');
+  }
+
+  /** Mark as done, then on to the next conversation in Needs you, or the list's title with none left. */
+  function markDone(key: string): void {
+    const needs = personList.filter((one) => one.section === 'needsYou').map((one) => one.key);
+    const at = needs.indexOf(key);
+    const rest = needs.filter((one) => one !== key);
+    const next = rest[at] ?? rest[at - 1] ?? null;
+
+    api.markConversationDone(event.id, key).then(() => {
+      say(t('eventMessages.doneSaid'));
+      again();
+      focus(next == null ? 'title' : `row:${next}`);
+    }, again);
+  }
+
+  function markMessageDone(id: string, done: boolean): void {
+    api.markConversationDone(event.id, `message:${id}`, done).then(again, again);
+  }
+
+  const onKey = useEffectEvent((key: globalThis.KeyboardEvent) => {
+    if (key.defaultPrevented) return;
+    const overlay =
+      document.querySelector(
+        '.desk-layers > *, [role="menu"], [role="listbox"], [role="dialog"]',
+      ) != null;
+    const asked = singleKeyOf(key, { on: keys, overlay, manage });
+
+    if (asked == null) return;
+    const active = document.activeElement;
+    const inList = listBody.current?.contains(active) === true;
+    const inMessages = root.current?.contains(active) === true;
+
+    if (asked === 'next' || asked === 'previous') {
+      if (!inList) return;
+      key.preventDefault();
+      const here =
+        active instanceof HTMLElement
+          ? (active.closest<HTMLElement>('[data-row]')?.dataset.row ?? null)
+          : null;
+      const next = stepRow(order, here, asked);
+
+      if (next == null) return;
+      if (next.includes(':') && !next.startsWith('automatic:')) openPerson(next, false);
+      else if (!next.startsWith('automatic:')) {
+        remember(`row:${next}`);
+        leaveCard();
+        setPane({ kind: 'message', id: next });
+      }
+      focus(`row:${next}`);
+    } else if (asked === 'done' && (inList || inMessages)) {
+      if (pane.kind === 'conversation') {
+        key.preventDefault();
+        const row = personList.find((one) => one.key === pane.key);
+
+        if (row?.done != null)
+          api.markConversationDone(event.id, pane.key, false).then(again, again);
+        else markDone(pane.key);
+      } else if (pane.kind === 'message') {
+        const row = people?.conversations.find((one) => one.key === `message:${pane.id}`);
+
+        if (row == null) return;
+        key.preventDefault();
+        markMessageDone(pane.id, row.done == null);
+      }
+    } else if (asked === 'reply' && closed == null && pane.kind === 'conversation') {
+      if (pane.key.startsWith('sender:')) return;
+      key.preventDefault();
+      focus('answer');
+    } else if (asked === 'new' && closed == null) {
+      key.preventDefault();
+      startNew();
+    }
+  });
+
+  useEffect(() => {
+    const listen = (key: globalThis.KeyboardEvent) => onKey(key);
+
+    document.addEventListener('keydown', listen);
+
+    return () => document.removeEventListener('keydown', listen);
+  }, []);
+
+  function turnKeys(on: boolean): void {
+    setSingleKeysOn(on);
+    setKeys(on);
+    setKeysSaid(on ? '' : t('eventMessages.keysOff'));
+    focus(on ? 'keys-off' : 'keys-on');
+  }
 
   function composer(
     first: Draft,
@@ -781,6 +924,7 @@ export function MessagesArea({
           <button
             type="button"
             className="mg-new"
+            aria-keyshortcuts={keys && closed == null ? 'C' : undefined}
             aria-describedby={desk.whyOff}
             onClick={startNew}
             data-focus="new"
@@ -837,6 +981,9 @@ export function MessagesArea({
               eventId={event.id}
               timeZone={event.timeZone}
               conversations={conversations}
+              people={personList}
+              notReached={notReached}
+              onPerson={openPerson}
               automatic={list.automatic}
               draft={draft}
               onDraft={() => focus('body')}
@@ -857,6 +1004,7 @@ export function MessagesArea({
           )}
         </>
       }
+      foot={<KeysFoot on={keys} manage={manage} said={keysSaid} onTurn={turnKeys} />}
       pane={
         <>
           {automatic ? (
@@ -895,6 +1043,29 @@ export function MessagesArea({
             />
           ) : pane.kind === 'compose' && pane.follows == null ? (
             composer(pane)
+          ) : pane.kind === 'conversation' ? (
+            <ConversationPane
+              key={pane.key}
+              desk={{
+                eventId: event.id,
+                timeZone: event.timeZone,
+                manage,
+                whyOff: desk.whyOff,
+                keys,
+                guests,
+                focus,
+                say,
+              }}
+              conversationKey={pane.key}
+              ask={ask}
+              onChanged={again}
+              onDone={markDone}
+              onMatched={(key) => {
+                again();
+                setPane({ kind: 'conversation', key });
+                focus('heading');
+              }}
+            />
           ) : conversation != null ? (
             <MessagePane
               key={conversation}
@@ -1128,6 +1299,132 @@ function titleOf(
 
 type Conversation = MessageConversation<GuestMessageRow>;
 
+type PersonRow = Exclude<ConversationRow, { kind: 'message' }>;
+
+/** The people in a message to many's Not reached, while it names anyone (sc-3966). */
+function missedBy(conversation: Conversation, notReached: ReadonlyMap<string, number>): number {
+  return (
+    notReached.get(conversation.id) ??
+    conversation.messages.reduce((most, one) => Math.max(most, notReached.get(one.id) ?? 0), 0)
+  );
+}
+
+/** Every row's key in the order the list shows them, for J and K: what is sending, Needs you, Scheduled, then Done. */
+function rowOrder(
+  conversations: readonly Conversation[],
+  automatic: readonly AutomaticSendRow[],
+  people: readonly PersonRow[],
+  notReached: ReadonlyMap<string, number>,
+): string[] {
+  const latest = (one: Conversation) => one.messages[one.messages.length - 1] ?? one.messages[0];
+  const sectionOf = (one: Conversation) => {
+    const section = listSection(latest(one));
+
+    return section === 'done' && missedBy(one, notReached) > 0 ? 'needs' : section;
+  };
+  const keyOf = (item: ListItem<Conversation>) =>
+    item.kind === 'automatic' ? sentKey(item.row) : item.conversation.id;
+  const byTime = (items: { at: string; key: string }[]) =>
+    items.sort((one, other) => Date.parse(other.at) - Date.parse(one.at)).map((one) => one.key);
+  const sending = newestFirst(
+    conversations.filter((one) => sectionOf(one) === 'sending'),
+    automatic.filter((one) => one.sending),
+  ).map(keyOf);
+  const needs = byTime([
+    ...people
+      .filter((one) => one.section === 'needsYou')
+      .map((one) => ({ at: one.at, key: one.key })),
+    ...conversations
+      .filter((one) => sectionOf(one) === 'needs')
+      .map((one) => ({ at: latest(one)?.sentAt ?? '', key: one.id })),
+  ]);
+  const scheduled = conversations
+    .filter((one) => sectionOf(one) === 'scheduled')
+    .sort((one, other) => (latest(one)?.goesAt ?? '').localeCompare(latest(other)?.goesAt ?? ''))
+    .map((one) => one.id);
+  const done = byTime([
+    ...newestFirst(
+      conversations.filter((one) => sectionOf(one) === 'done'),
+      automatic.filter((one) => !one.sending),
+    ).map((item) => ({ at: item.at, key: keyOf(item) })),
+    ...people.filter((one) => one.section === 'done').map((one) => ({ at: one.at, key: one.key })),
+  ]);
+
+  return [...sending, ...needs, ...scheduled, ...done];
+}
+
+/** The list's foot: the single-key shortcuts, and Turn off, or with them off the sentence and Turn on (WCAG 2.2 SC 2.1.4). */
+function KeysFoot({
+  on,
+  manage,
+  said,
+  onTurn,
+}: {
+  on: boolean;
+  manage: boolean;
+  said: string;
+  onTurn: (on: boolean) => void;
+}) {
+  const { t } = useTranslation();
+
+  return (
+    <div className="mg-keys">
+      {on ? (
+        <>
+          <p className="mg-keys-list" aria-hidden="true">
+            <span>
+              <kbd>J</kbd>
+              <kbd>K</kbd>
+              {t('eventMessages.keysMove')}
+            </span>
+            {manage && (
+              <>
+                <span>
+                  <kbd>E</kbd>
+                  {t('eventMessages.markAsDone')}
+                </span>
+                <span>
+                  <kbd>R</kbd>
+                  {t('eventMessages.keysReply')}
+                </span>
+                <span>
+                  <kbd>C</kbd>
+                  {t('eventMessages.new')}
+                </span>
+              </>
+            )}
+          </p>
+          <button
+            type="button"
+            className="desk-text mg-keys-turn"
+            aria-label={t('eventMessages.keysTurnOffName')}
+            data-focus="keys-off"
+            onClick={() => onTurn(false)}
+          >
+            {t('eventMessages.keysTurnOff')}
+          </button>
+        </>
+      ) : (
+        <>
+          <p className="mg-keys-list">{t('eventMessages.keysOff')}</p>
+          <button
+            type="button"
+            className="desk-text mg-keys-turn"
+            aria-label={t('eventMessages.keysTurnOnName')}
+            data-focus="keys-on"
+            onClick={() => onTurn(true)}
+          >
+            {t('eventMessages.keysTurnOn')}
+          </button>
+        </>
+      )}
+      <p className="desk-unseen" role="status">
+        {said}
+      </p>
+    </div>
+  );
+}
+
 type EndedTag = { kind: 'notyet' | 'ended'; word: string };
 
 /** "Thu, Nov 5, 09:00": a scheduled message's time, in the event's zone. */
@@ -1206,6 +1503,9 @@ function Rows({
   eventId,
   timeZone,
   conversations,
+  people,
+  notReached,
+  onPerson,
   automatic,
   draft,
   onDraft,
@@ -1216,6 +1516,9 @@ function Rows({
   eventId: string;
   timeZone: string;
   conversations: readonly Conversation[];
+  people: readonly PersonRow[];
+  notReached: ReadonlyMap<string, number>;
+  onPerson: (key: string) => void;
   automatic: readonly AutomaticSendRow[];
   draft: DraftRow | null;
   onDraft: () => void;
@@ -1226,7 +1529,11 @@ function Rows({
   const { t } = useTranslation();
   const now = useServerNow();
   const latest = (one: Conversation) => one.messages[one.messages.length - 1] ?? one.messages[0];
-  const sectionOf = (one: Conversation) => listSection(latest(one));
+  const sectionOf = (one: Conversation) => {
+    const section = listSection(latest(one));
+
+    return section === 'done' && missedBy(one, notReached) > 0 ? 'needs' : section;
+  };
   useNow(conversations.some((one) => latest(one)?.state === 'countdown'));
   const sending = newestFirst(
     conversations.filter((one) => sectionOf(one) === 'sending'),
@@ -1239,6 +1546,61 @@ function Rows({
     conversations.filter((one) => sectionOf(one) === 'done'),
     automatic.filter((one) => !one.sending),
   );
+  const needs = [
+    ...people
+      .filter((one) => one.section === 'needsYou')
+      .map((one) => ({ at: one.at, node: () => personRow(one) })),
+    ...conversations
+      .filter((one) => sectionOf(one) === 'needs')
+      .map((one) => ({ at: latest(one)?.sentAt ?? '', node: () => row(one) })),
+  ].sort((one, other) => Date.parse(other.at) - Date.parse(one.at));
+  const doneItems = [
+    ...done.map((item) => ({
+      at: item.at,
+      node: () => (item.kind === 'automatic' ? sentRow(item.row) : row(item.conversation)),
+    })),
+    ...people
+      .filter((one) => one.section === 'done')
+      .map((one) => ({ at: one.at, node: () => personRow(one) })),
+  ].sort((one, other) => Date.parse(other.at) - Date.parse(one.at));
+
+  const personRow = (person: PersonRow) => {
+    const on = person.key === lit;
+    const { title, line, tag } = personRowWords(person, t);
+    const when = rowWhen(person.at, now, currentLocale(), timeZone);
+    const unread = person.section === 'needsYou';
+
+    return (
+      <li key={person.key}>
+        <button
+          type="button"
+          className={on ? 'mg-row is-on' : 'mg-row'}
+          aria-label={[title, line, when, tag]
+            .filter((part) => part != null && part !== '')
+            .join(', ')}
+          aria-current={on ? 'true' : undefined}
+          data-row={person.key}
+          data-focus={`row:${person.key}`}
+          onClick={() => onPerson(person.key)}
+        >
+          <span
+            className={unread ? 'mg-avatar is-40 is-unread' : 'mg-avatar is-40'}
+            aria-hidden="true"
+          >
+            {person.kind === 'guest' ? initialsOf(person.name) : '?'}
+          </span>
+          <span className="desk-row-words">
+            <span className="desk-row-title">
+              <span className={unread ? 'desk-row-name is-unread' : 'desk-row-name'}>{title}</span>
+              {tag != null && <RowTag tag={{ kind: 'notyet', word: tag }} />}
+            </span>
+            <span className="desk-row-line">{line}</span>
+          </span>
+          <span className="mg-when">{when}</span>
+        </button>
+      </li>
+    );
+  };
 
   const row = (conversation: Conversation) => {
     const first = conversation.messages[0];
@@ -1268,7 +1630,12 @@ function Rows({
             }),
       ].join(' · ');
     const when = ended?.when ?? rowWhen(message.sentAt, now, currentLocale(), timeZone);
-    const tag = ended?.tag ?? null;
+    const missed = missedBy(conversation, notReached);
+    const tag =
+      ended?.tag ??
+      (missed > 0
+        ? ({ kind: 'notyet', word: t('eventMessages.notReachedTag', { count: missed }) } as const)
+        : null);
 
     return (
       <li key={conversation.id}>
@@ -1279,6 +1646,7 @@ function Rows({
             .filter((part) => part != null && part !== '')
             .join(', ')}
           aria-current={on ? 'true' : undefined}
+          data-row={conversation.id}
           data-focus={`row:${conversation.id}`}
           onClick={() => onOpen(conversation.id)}
         >
@@ -1315,6 +1683,7 @@ function Rows({
           className={on ? 'mg-row is-on' : 'mg-row'}
           aria-label={[title, line, when].join(', ')}
           aria-current={on ? 'true' : undefined}
+          data-row={key}
           data-focus={`row:${key}`}
           onClick={() => onSent(send)}
         >
@@ -1362,6 +1731,18 @@ function Rows({
           )}
         </ul>
       )}
+      {needs.length > 0 && (
+        <section className="mg-section" aria-label={t('eventMessages.needsYou')}>
+          <h2 className="mg-section-head">
+            {t('eventMessages.needsYou')}
+            <span className="mg-section-count">
+              {' '}
+              · {numberFormat(currentLocale()).format(needs.length)}
+            </span>
+          </h2>
+          <ul className="mg-rows">{needs.map((item) => item.node())}</ul>
+        </section>
+      )}
       {scheduled.length > 0 && (
         <section className="mg-section" aria-label={t('eventMessages.scheduled')}>
           <h2 className="mg-section-head">
@@ -1374,14 +1755,10 @@ function Rows({
           <ul className="mg-rows">{scheduled.map(row)}</ul>
         </section>
       )}
-      {done.length > 0 && (
+      {doneItems.length > 0 && (
         <section className="mg-section" aria-label={t('eventMessages.doneHeading')}>
           <h2 className="mg-section-head">{t('eventMessages.doneHeading')}</h2>
-          <ul className="mg-rows">
-            {done.map((item) =>
-              item.kind === 'automatic' ? sentRow(item.row) : row(item.conversation),
-            )}
-          </ul>
+          <ul className="mg-rows">{doneItems.map((item) => item.node())}</ul>
         </section>
       )}
     </>
