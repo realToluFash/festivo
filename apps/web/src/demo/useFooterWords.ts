@@ -7,7 +7,7 @@ import { leftOutWords } from '../routes/app/events/messagesArea.ts';
 import { type LeftOut, leftOutLine } from './guestsRemind.ts';
 import { CHW } from './messagesChoose.ts';
 
-/** The composer's footer row, the Preview's footer, the Invitation note's header and the reminder's left-out line above the footer, in the product's own words when `?locale=` names a language (the footer and header in the product's English otherwise, the line in the demo's), so they can be checked at 320 px in every language (sc-159620, sc-162682, sc-166736). */
+/** The composer's footer row, the Preview's footer, the Invitation note's header, send's name and the reminder's left-out line above the footer, in the product's own words when `?locale=` names a language (the footer and header in the product's English otherwise, the line in the demo's), so they can be checked at 320 px in every language (sc-159620, sc-162682, sc-166736). */
 export function useFooterWords() {
   const [params] = useSearchParams();
   const { t, i18n } = useTranslation();
@@ -20,6 +20,7 @@ export function useFooterWords() {
     preview: t('eventMessages.preview', { lng }),
     edit: t('eventMessages.edit', { lng }),
     previewOn: t('eventMessages.previewOn', { lng }),
+    send: t('eventMessages.send', { lng }),
     goesOnTheirPage: t('eventMessages.goesOnTheirPage', { lng }),
     noteHint: t('eventMessages.invite.noteHint', { lng }),
     noteForGuests: t('eventMessages.invite.noteForGuests', { lng }),

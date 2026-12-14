@@ -159,6 +159,7 @@ describe('every desk page at 400% zoom, 320 CSS px (sc-32279)', () => {
 
       expect(toggle.closest('.mg-preview-bar')?.getAttribute('lang')).toBe('pt');
       expect(within(shell).getByRole('button', { name: 'Editar' })).toBeDefined();
+      expect(within(shell).getByRole('button', { name: 'Enviar' }).className).toBe('mg-send');
     },
   );
 
