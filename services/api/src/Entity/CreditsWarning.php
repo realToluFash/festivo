@@ -12,7 +12,6 @@ use Symfony\Component\Uid\Uuid;
 /** One scheduled automatic send the organisation's free credits could not cover, warned about once (sc-163882). Written by `CreditsWarningChecker` alone. */
 #[ORM\Entity(readOnly: true)]
 #[ORM\Table(name: 'credits_warnings')]
-#[ORM\UniqueConstraint(name: 'uniq_credits_warning_send', columns: ['event_id', 'message', 'sends_at'], options: ['where' => '(cleared_at IS NULL)'])]
 #[ORM\Index(name: 'idx_credits_warning_organisation', columns: ['organisation_id'])]
 #[ORM\Index(name: 'idx_credits_warning_event', columns: ['event_id'])]
 #[ORM\Index(name: 'idx_credits_warning_open', columns: ['organisation_id'], options: ['where' => '(cleared_at IS NULL)'])]

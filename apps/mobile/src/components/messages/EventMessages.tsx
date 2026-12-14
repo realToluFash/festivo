@@ -387,7 +387,6 @@ function CountingOn({
 const NO_WARNINGS: readonly CreditsWarning[] = [];
 
 /** An event's Messages in the app, as its demo draws them: one pane at a time on a phone, the list and the pane side by side on an iPad. */
-
 export function EventMessages({
   event,
   kind,
