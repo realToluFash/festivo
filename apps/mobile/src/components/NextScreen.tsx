@@ -527,11 +527,7 @@ export function NextScreen({
         refused={answering.refused}
         onAnswer={answering.answer}
       />
-    ) : (
-      <Text size={15} style={styles.secondary} testID="next.noAsks">
-        {t('service.ask.none')}
-      </Text>
-    );
+    ) : null;
   const onOpenAsk = (ask: NextAsk) => {
     answering.clear();
     const key = askKey(ask);
@@ -739,6 +735,11 @@ function List({
       })}
       {withTray && trayPart}
       {view.given != null && <GivenTray tray={view.given} />}
+      {view.given != null && view.asks.length === 0 && (
+        <Text size={15} style={styles.secondary} testID="next.noAsks">
+          {t('service.ask.none')}
+        </Text>
+      )}
       {view.open.map((one) => {
         if (one.kind === 'request')
           return (
