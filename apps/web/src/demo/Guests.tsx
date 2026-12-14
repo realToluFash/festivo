@@ -968,6 +968,7 @@ function GuestsPage({
                       manages={manages}
                       note={pane.note}
                       invite={pane.invite}
+                      conversation={pane.conversation}
                       actions={actions(paneGuest.id)}
                       asked={!paused && asked.has(paneGuest.id)}
                       askFailed={start.askFailed}

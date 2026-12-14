@@ -1408,6 +1408,25 @@ describe('Guests, places for companions (sc-3779)', () => {
     expect((places as HTMLInputElement).value).toBe('0');
   });
 
+  it('names unnamed places by their field once Full name is cleared in Edit', SLOW, async () => {
+    await guests('placesSeated');
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'Full name' }), {
+      target: { value: '' },
+    });
+    const second = screen.getByRole('textbox', { name: 'Companion’s full name, 2 of 2' });
+
+    expect(second.getAttribute('placeholder')).toBe('');
+    expect(within(column()).queryByText(/Guest of Carlos Mendoza/)).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Companion’s full name, 2 of 2' }));
+    const ask = await screen.findByRole('alertdialog', {
+      name: 'Remove Companion’s full name, 2 of 2?',
+    });
+
+    expect(within(ask).getByText(/^Companion’s full name, 2 of 2 has a seat/)).toBeDefined();
+  });
+
   it('asks about each seated place fewer places drops, then drops them all', SLOW, async () => {
     await guests('placesSeatedTwo');
 

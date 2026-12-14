@@ -88,8 +88,11 @@ import {
   guestOf,
   headLineOf,
   languageOf,
+  nameOf,
+  noticeLineOf,
   quietLine,
   readsOnly,
+  tellsOfAnswer,
   refusalOf as noticeRefusal,
 } from './NoticeStates.ts';
 import { NW } from './NoticeWords.ts';
@@ -317,10 +320,13 @@ function guestParts(talk: Talk, key: GuestKey): Parts {
   const { m } = talk;
   if (key === 'unknown') return unknownParts(talk);
   const guest = guestOf(m, key);
+  const name = nameOf(guest);
   const kase = caseFor(m, key);
+  const untold = kase?.noChannel === true;
   const reader = m.reader ?? READER;
   const answer = m.answers[key];
   const done = m.done.includes(key) || key === 'marta';
+  const headLine = headLineOf(m, key, talk.locale);
   const at = m.doneAt[key];
   const history: ReactNode[] = [];
   const asked = (
@@ -421,7 +427,7 @@ function guestParts(talk: Talk, key: GuestKey): Parts {
       {history}
       {kase?.askedFirst !== true && tap?.first !== true && asked}
       {key === 'kwame' && kase == null && <SystemLine text={W.cameBySms} mark="sms" />}
-      {kase?.extras != null && noticeExtras(kase.extras, guest.name)}
+      {kase?.extras != null && noticeExtras(kase.extras, name)}
       {!doneLine && taps}
       {answer != null && (
         <HostBubble
@@ -430,8 +436,12 @@ function guestParts(talk: Talk, key: GuestKey): Parts {
           bits={[
             { word: W.onTheirPage, where: 'page' },
             { word: say.byAt(reader, answer.time) },
-            noticeBit(answer),
-            { word: answer.seen == null ? W.notSeenYet : say.seenAt(answer.seen) },
+            ...(tellsOfAnswer(answer)
+              ? [
+                  noticeBit(answer),
+                  { word: answer.seen == null ? W.notSeenYet : say.seenAt(answer.seen) },
+                ]
+              : []),
           ]}
         />
       )}
@@ -472,10 +482,17 @@ function guestParts(talk: Talk, key: GuestKey): Parts {
     );
 
   return {
-    title: guest.name,
-    line: headLineOf(m, key, talk.locale),
+    title: name,
+    line: headLine === '' ? undefined : headLine,
     right,
-    lead: <Avatar initials={guest.initials} side={44} tone={0} />,
+    lead: (
+      <Avatar
+        initials={guest.initials}
+        side={44}
+        tone={0}
+        glyph={guest.initials === '' ? 'person' : undefined}
+      />
+    ),
     under:
       stopped == null ? undefined : (
         <StoppedInset
@@ -495,10 +512,10 @@ function guestParts(talk: Talk, key: GuestKey): Parts {
       stopFoot(
         m,
         <AnswerBox
-          name={guest.name}
+          name={name}
           channel={tellingBy(m, key)}
-          cost={noticeCostOf(m, key)}
-          others={tellNowBy(m, key)}
+          cost={untold ? null : noticeCostOf(m, key)}
+          others={untold ? [] : tellNowBy(m, key)}
           value={talk.typed}
           reason={talk.closed}
           fieldRef={talk.answerRef}
@@ -568,14 +585,19 @@ function noticeOf(talk: Talk, key: GuestKey, kase: NoticeCase) {
       refusal == null ? undefined : (
         <RefusedLines
           refusal={refusal}
-          name={guestOf(m, key).name}
+          name={nameOf(guestOf(m, key))}
           channel={by}
           onTellBy={(channel) => talk.dispatch({ type: 'tellBy', key, channel })}
         />
       ),
     quiet: refusal == null && kase.quiet != null ? quietLine(by, kase.quiet) : null,
     ask: kase.ask == null ? undefined : <NoticeAsk start={kase.ask} />,
+    ...lineOf(noticeLineOf(nameOf(guestOf(m, key)), kase, CHANNEL_IN_LINE[by])),
   };
+}
+
+function lineOf(line: string | undefined): { line?: string } {
+  return line == null ? {} : { line };
 }
 
 function othersOf(key: GuestKey, kase: NoticeCase): readonly ChannelKey[] {

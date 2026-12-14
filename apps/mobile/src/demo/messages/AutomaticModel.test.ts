@@ -298,6 +298,18 @@ describe('Before you come (sc-4329)', () => {
   });
 });
 
+describe('Turn off counts Before you come’s recovery still waiting (sc-172092)', () => {
+  it('asks, counting a Try SMS instead text waiting for quiet hours, and cancels it', () => {
+    const asked = press(seed('alreadyGoneRecovery'), 'before');
+
+    expect(asked.confirm).toBe('before');
+    expect(confirmWords(asked)?.body).toBe(AW.beforeBody_one);
+    const off = confirmOff(asked);
+    expect(off.on.before).toBe(false);
+    expect(off.recovering).toBe(0);
+  });
+});
+
 describe('Reminders to answer’s own figure (sc-5937), as the web’s', () => {
   it('counts every text still to go to everyone who owes one now: Kemi’s two 2-part texts to Nigeria and Ana’s two texts to the US, and nothing for Oliver and Femi, invited by WhatsApp and reminded by email', () => {
     const words = reminderSms(['reply'], 'Kemi', cardAbout(live.plan));

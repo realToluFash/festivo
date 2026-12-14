@@ -254,6 +254,22 @@ const GUESTS: Record<GuestsState, Board> = {
     'a household, Not sure yet',
     'sc-5223: the invitation holder Not sure yet, the three Held',
   ],
+  conversationWaiting: [
+    'their conversation, their question waiting',
+    'sc-3976: Inês Duarte, 3 messages; her question · Their page · Waiting',
+  ],
+  conversationStopped: [
+    'their conversation, a STOP after their question',
+    'sc-3976: Kwame Mensah, 2 messages; his question · SMS · Waiting, the STOP line not counted',
+  ],
+  conversationTold: [
+    'their conversation, an answer told on two channels',
+    'sc-3976: Lucía Ortega, 2 messages; the answer · Email and WhatsApp · Delivered',
+  ],
+  conversationMixed: [
+    'their conversation, an answer: email bounced, WhatsApp delivered',
+    'sc-3976: Lucía Ortega, 2 messages; the answer · WhatsApp · Delivered, the bounced email not named',
+  ],
   edit: ['Edit guest', 'sc-1468’s fields filled in, the keys up'],
   editErrors: ['Edit refused', 'A blank name and an email, under each field'],
   editDuplicate: ['Edit, a name on the list', 'Save anyway or Change the name'],

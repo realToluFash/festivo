@@ -141,6 +141,7 @@ export const ANSWERS: Partial<Record<GuestKey, string>> = {
   kwame: 'Formal: suits and long dresses are welcome.',
   lucia: 'Yes: free parking under the hotel, entrance on Calle Mayor.',
   valentina: 'Yes. It leaves the hotel at 17:00 and again at 17:30.',
+  marta: 'You are welcome, Marta. See you on Thursday.',
 };
 
 /** What Soirely's notice to each guest costs, by channel: sc-3928's table for their number's country, an SMS by the part (sc-3946). */

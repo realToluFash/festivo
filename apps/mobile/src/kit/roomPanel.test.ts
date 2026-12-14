@@ -4,15 +4,17 @@ import { describe, expect, it } from 'vitest';
 
 import {
   NO_PANEL,
+  STRAY_MS,
   type RoomPanel,
   closedPanel,
   focusAfterTurn,
   focusOnOpen,
   keysAfterPress,
   keysLeft,
-  keysToClose,
   keysOn,
+  movePanelKeys,
   openedPanel,
+  panelHadKeysAtTurn,
   pressSettles,
 } from './roomPanel.ts';
 
@@ -104,6 +106,25 @@ describe('a panel open at the turn still goes with it (sc-114849)', () => {
   });
 });
 
+describe('keyboard focus in the panel before a turn (sc-157591)', () => {
+  const turnedAt = 1000;
+  const recentBlur = { at: turnedAt - STRAY_MS + 1 };
+
+  it('keeps the keys when a panel stop is still focused', () => {
+    expect(panelHadKeysAtTurn('Close', null, null, turnedAt)).toBe(true);
+  });
+
+  it('keeps the keys when the old window blurred the panel just before the turn', () => {
+    expect(panelHadKeysAtTurn(null, null, recentBlur, turnedAt)).toBe(true);
+  });
+
+  it('leaves the keys outside the panel when the page has focus or the panel did not just blur', () => {
+    expect(panelHadKeysAtTurn(null, 'Table 3', recentBlur, turnedAt)).toBe(false);
+    expect(panelHadKeysAtTurn(null, null, { at: turnedAt - STRAY_MS }, turnedAt)).toBe(false);
+    expect(panelHadKeysAtTurn(null, null, null, turnedAt)).toBe(false);
+  });
+});
+
 describe('the room holds the panel in one place (sc-157591)', () => {
   it('keeps the open table only in the panel state, opened and closed through it', () => {
     expect(room).toMatch(/const \[tablePanel, setPanel\] = useState<RoomPanel>\(NO_PANEL\);/u);
@@ -127,11 +148,19 @@ describe('the room holds the panel in one place (sc-157591)', () => {
     expect(room).toMatch(
       /else if \(to != null\) moveKeysBack\(tiles\.current\.get\(to\) \?\? null\);/u,
     );
-    expect(room).toMatch(/if \(openKey == null && !turned\) return;/u);
+    expect(room).toMatch(/if \(!turned\) return;/u);
   });
 
   it('puts the keys on the Close of a panel that went with a turn, and TalkBack on its heading', () => {
-    expect(room).toMatch(/if \(to === 'panel'\) focusPanel\(true\);/u);
+    expect(room).toMatch(
+      /const panelHadKeys = panelHadKeysAtTurn\(\s*focusedPanelStop\.current,\s*focusedStop\.current,\s*panelLeft\.current,\s*turnedAt\.current,?\s*\);/u,
+    );
+    expect(room).toMatch(
+      /const keys = movePanelKeys\(screenReaderNow\(\), panelHadKeys\);[\s\S]*?if \(to === 'panel'\) focusPanel\(keys, true\);/u,
+    );
+    expect(movePanelKeys(true, true)).toBe(true);
+    expect(movePanelKeys(true, false)).toBe(false);
+    expect(movePanelKeys(false, false)).toBe(true);
   });
 
   it('gives the keys back to what opened a card closed after a turn, through the sheet', () => {
@@ -141,7 +170,7 @@ describe('the room holds the panel in one place (sc-157591)', () => {
   });
 
   it('lets go of the keys after a blur unless a turn dropped them, which it puts back', () => {
-    expect(room).toMatch(/if \(turned\) turnedAt\.current = Date\.now\(\);/u);
+    expect(room).toMatch(/if \(turned\) \{\s*turnedAt\.current = Date\.now\(\);/u);
     expect(room).toMatch(
       /if \(turnedAt\.current <= at - SETTLED_MS\) setPanel\(\(now\) => keysLeft\(now, key\)\);/u,
     );
@@ -164,17 +193,18 @@ describe('Go to table on its side puts the keys on the docked panel’s Close (s
     room.indexOf('kept.current = tablePanel;'),
   );
 
-  it('moves the keys to Close only for Go to table on its side, and TalkBack to the heading for every opening', () => {
-    expect(focusOnOpen(true, false)).toBe('panelKeys');
-    expect(focusOnOpen(true, true)).toBe('panel');
-    expect(focusOnOpen(false, false)).toBe('panel');
+  it('moves the keys to Close when an opening covers the opener and calls for keyboard focus', () => {
+    expect(focusOnOpen(true, false)).toBe('panel');
+    expect(focusOnOpen(true, true)).toBe('panelKeys');
+    expect(focusOnOpen(false, true)).toBe('panel');
     expect(effect).toMatch(/const keys = to === 'panelKeys';/u);
-    expect(effect).not.toMatch(/moveKeysBack\(tiles\.current\.get\(PANEL_CLOSE\)/u);
+    expect(effect).toMatch(/setTimeout\(\(\) => focusPanel\(keys, true\), SETTLED_MS\)/u);
+    expect(effect).toMatch(/else focusPanel\(keys\);/u);
   });
 
   it('opens the panel from Alerts’ Go to table with the keys for Close, beside Plan or List alike', () => {
     expect(room).toMatch(
-      /onGo=\{\(alert\) =>\s*openPanel\(\s*alert\.table,\s*alert\.kind === 'request' \? alert\.request : null,\s*focusOnOpen\(true, column\),/u,
+      /onGo=\{\(alert\) => \{[^}]*\}[^}]*\bopenPanel\([^;]*\bfrom,\s*true,?\s*\);/u,
     );
     expect(room).toMatch(/\{openTable == null && read\.manage && alertsCard\}/u);
     expect(room).not.toMatch(/onGo=\{[^}]*\bview\b/u);
@@ -182,23 +212,35 @@ describe('Go to table on its side puts the keys on the docked panel’s Close (s
 
   it('leaves the keys on a table, or a row in List, that docks its panel on its side', () => {
     expect(room.match(/onOpen=\{\(key\) => openPanel\(key\)\}/gu)).toHaveLength(2);
-    expect(room).toMatch(/focus: OpenedFocus = 'panel',/u);
+    expect(room).toMatch(/byAlert = false,/u);
+    expect(room).toMatch(/focusTo\.current = focusOnOpen\(keys, column \|\| byAlert\);/u);
   });
 
-  it('waits for a docked panel to be drawn before TalkBack goes to its heading, as TalkBack drops a move to a view not yet in its tree, but moves the keys at once', () => {
-    expect(effect).toMatch(
-      /if \(column\) \{\s*focusPanel\(keys\);\s*return;\s*\}\s*keysToPanel\(keys\);[\s\S]*?panelFocus\.current = setTimeout\(\(\) => moveScreenReaderFocus\(heading\.current\), SETTLED_MS\);/u,
-    );
-  });
-
-  it('leaves TalkBack on the heading: with a screen reader on, neither opening nor a turn moves the keys to Close', () => {
-    expect(keysToClose(true)).toBe(false);
-    expect(keysToClose(false)).toBe(true);
-    expect(keysToClose(null)).toBe(true);
+  it('keeps a touch-only TalkBack opening on the heading upright and on its side', () => {
     expect(room).toMatch(
-      /function keysToPanel\(keys: boolean\): void \{\s*if \(keys && keysToClose\(screenReaderNow\(\)\)\) moveKeys\(tiles\.current\.get\(PANEL_CLOSE\) \?\? null\);/u,
+      /const keys = movePanelKeys\(screenReaderNow\(\), focusedStop\.current === from\);/u,
     );
-    expect(room.match(/moveKeys\(tiles\.current\.get\(PANEL_CLOSE\)/gu)).toHaveLength(2);
+    expect(focusOnOpen(movePanelKeys(true, false), true)).toBe('panel');
+    expect(focusOnOpen(movePanelKeys(true, true), true)).toBe('panelKeys');
+  });
+
+  it('moves the keyboard first, then gives TalkBack the heading after the panel settles', () => {
+    const handoff = room.slice(
+      room.indexOf('function focusPanel('),
+      room.indexOf('function announce('),
+    );
+    expect(handoff).toMatch(
+      /if \(keys\) moveKeys\(tiles\.current\.get\(PANEL_CLOSE\) \?\? null\);[\s\S]*?takeScreenReaderFocus\(title\)[\s\S]*?else panelFocus\.current = setTimeout\(focusHeading, SETTLED_MS\);/u,
+    );
+    expect(handoff).toMatch(
+      /if \(!focused && heading\.current === title\) moveScreenReaderFocus\(title\);/u,
+    );
+  });
+
+  it('releases preferred focus once Close has it so the next Tab can leave', () => {
+    expect(room).toMatch(
+      /closeHeard=\{\{\s*onFocus: \(\) => \{[\s\S]*?tiles\.current\.get\(PANEL_CLOSE\)\?\.setNativeProps\(\{ hasTVPreferredFocus: false \}\);/u,
+    );
   });
 
   it('closes a panel docked from Go to table to its table, as one docked from the table', () => {

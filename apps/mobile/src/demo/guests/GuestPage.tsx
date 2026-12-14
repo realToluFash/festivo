@@ -43,6 +43,7 @@ import { type WhatsAppRow, whatsAppRowOf } from './WhatsAppConsent.ts';
 import { receiptItems } from './ReplyReceiptRows.tsx';
 import { receiptShown, receiptWaitingLine } from './ReplyReceipt.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
+import { type ConversationRow, conversationRowOf } from './GuestConversation.ts';
 import { isHousehold } from './Household.ts';
 import { HouseholdBlock, answeredAsHouseholdItem } from './HouseholdParts.tsx';
 
@@ -129,6 +130,7 @@ export function GuestPage({
   actions,
   seat,
   remind = false,
+  conversation = conversationRowOf(null),
 }: {
   event: Shown;
   guest: SampleGuest | null;
@@ -158,6 +160,8 @@ export function GuestPage({
   seat?: ReactNode;
   /** sc-155983: the guest has no reply, the reader holds messages.manage and the event can send. */
   remind?: boolean;
+  /** sc-3976: Their conversation's row, its count and its latest message. */
+  conversation?: ConversationRow;
 }) {
   const shows = guestPageShows(phase, g != null);
   if (shows === 'notFound') return <NotFound onBack={actions.onBack} />;
@@ -520,8 +524,8 @@ export function GuestPage({
         <View>
           <BlockHead title={W.theirConversation} />
           <Row
-            title={W.conversationTitle}
-            line={W.conversationLine}
+            title={conversation.title}
+            line={conversation.line}
             lead={<LineIcon name="chat" />}
             opens
             onPress={actions.onConversation}

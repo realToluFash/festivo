@@ -37,6 +37,7 @@ import {
 } from './GuestsParts.tsx';
 import { GW, HOW_INVITED, type HowInvited, REPLY_WORDS } from './guestsWords.ts';
 import { GUESTS as CONVERSATIONS, MESSAGES_AT } from './messages.ts';
+import { type TheirConversation, conversationRowOf } from './theirConversation.ts';
 import { Turning } from './DataControlParts.tsx';
 import { THEIR_WORDS } from './guestRequest.ts';
 import { type Needs, NW, accessNames, allergyNames, dietNames } from './guestNeeds.ts';
@@ -93,6 +94,7 @@ export function GuestView({
   manages,
   note,
   invite,
+  conversation,
   actions,
   erase = null,
   erasedLine,
@@ -109,6 +111,8 @@ export function GuestView({
   manages: boolean;
   note: GuestNote | undefined;
   invite: Invite | undefined;
+  /** sc-3976: what Their conversation's row says, when the state gives their latest message. */
+  conversation?: TheirConversation | undefined;
   actions: GuestActions;
   /** sc-30193: while their data is erased nothing changes; once erased, what stays and the line saying so. */
   erase?: 'erasing' | 'erased' | null;
@@ -247,7 +251,7 @@ export function GuestView({
         !manages && <p className="gs-inset gs-read-only">{GW.readOnlyInvited}</p>
       )}
       {manages && invited && event.id === WEDDING && erase !== 'erased' && (
-        <Conversation guest={guest} heading={heading} />
+        <Conversation guest={guest} heading={heading} conversation={conversation} />
       )}
       {theirData}
     </div>
@@ -936,8 +940,20 @@ function SentQuestion({
 }
 
 /** Messaging B's conversation with them, or the message they last had from the event. */
-function Conversation({ guest, heading }: { guest: Guest; heading: string }) {
+function Conversation({
+  guest,
+  heading,
+  conversation,
+}: {
+  guest: Guest;
+  heading: string;
+  conversation: TheirConversation | undefined;
+}) {
   const thread = Object.hasOwn(CONVERSATIONS, guest.id) ? guest.id : 'parking';
+  const row =
+    conversation == null
+      ? { title: GW.messages(2), line: GW.conversationLine }
+      : conversationRowOf(conversation);
 
   return (
     <section className="desk-block" aria-labelledby={`${heading}-conversation`}>
@@ -946,7 +962,7 @@ function Conversation({ guest, heading }: { guest: Guest; heading: string }) {
         <li>
           <Link className="desk-row" to={`${MESSAGES_AT}?c=${thread}`}>
             <IconLead name="messages" />
-            <RowWords title={GW.messages(2)} lines={[GW.conversationLine]} />
+            <RowWords title={row.title} lines={[row.line]} />
             <Chevron />
           </Link>
         </li>

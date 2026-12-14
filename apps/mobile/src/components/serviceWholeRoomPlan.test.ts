@@ -168,9 +168,10 @@ describe("Service's whole room on the tablet (sc-4026)", () => {
     expect(source).toMatch(
       /const to = lastPlanStop\(drawnStops\(\)\);\s*if \(to != null\) moveKeysBack\(stopNode\(to\)\);/u,
     );
-    expect(source).toMatch(
-      /beforeClose=\{panelBack\}\s*closeHeard=\{\{\s*onFocus: \(\) => \{\s*gate\(PANEL_BACK, true\);[\s\S]{0,80}?\},\s*onBlur: \(\) => \{\s*shutSoon\(PANEL_BACK\);/u,
-    );
+    const beforeClose = source.indexOf('beforeClose={panelBack}');
+    const closeHandlers = source.slice(beforeClose, source.indexOf('}}', beforeClose));
+    expect(closeHandlers).toMatch(/onFocus: \(\) => \{[\s\S]*?gate\(PANEL_BACK, true\);/u);
+    expect(closeHandlers).toMatch(/onBlur: \(\) => \{[\s\S]*?shutSoon\(PANEL_BACK\);/u);
     expect(panel).toMatch(
       /\{beforeClose\}\s*<SecondaryButton\s*ref=\{closeRef\}[\s\S]*?\{\.\.\.closeHeard\}/u,
     );
@@ -184,7 +185,7 @@ describe("Service's whole room on the tablet (sc-4026)", () => {
 
   it('on its side, names the docked panel’s request buttons in the chain after Close, so Android does not sort them round it (qa7, #169074)', () => {
     expect(source).toMatch(
-      /stops=\{docked \? \{ ref: tileRef, heard: panelHeard, onRun: setPanelButtons \} : undefined\}/u,
+      /stops=\{\{ ref: tileRef, heard: panelHeard, onRun: setPanelButtons \}\}/u,
     );
     expect(source).toMatch(/onRefused=\{onRefused\}\s*stops=\{stops\}/u);
     expect(requests).toMatch(

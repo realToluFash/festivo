@@ -2761,6 +2761,20 @@
     "greetsThemAs": "Messages greet them as “{{greetAs}}”.",
     "greetsByFullName": "Messages greet them by their full name."
   },
+  "pastedGuests": {
+    "button": "Paste a list",
+    "title": "Pasted list",
+    "nothing": "Nothing to paste. Copy the list in your chat, then try again.",
+    "allRemoved": "Every row has been removed. Nobody was added.",
+    "discardLine": "Nobody has been added yet. The list is still in your chat.",
+    "discardTitle_one": "Discard {{count, number}} pasted row?",
+    "discardTitle_other": "Discard {{count, number}} pasted rows?",
+    "intro_one": "{{count, number}} guest from your pasted list. Nothing is added until you press Add guest.",
+    "intro_other": "{{count, number}} guests from your pasted list. Nothing is added until you press Add {{count, number}} guests.",
+    "only250": "You can add up to 250 guests at a time. This list ends with {{name}}. Add these guests, then paste the remaining lines.",
+    "numberInLine": "Number {{index, number}} in the line",
+    "numberOf": "Number {{index, number}} of {{count, number}} on this line"
+  },
   "fromContacts": {
     "button": "From contacts",
     "line": "Pick one person or many. Soirely takes only their name, one number and one email.",

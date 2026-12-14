@@ -16,17 +16,21 @@ import { EVENT, HOSTS } from './MessagesSample.ts';
 import { say } from './MessagesWords.ts';
 import {
   NOTICE_STATES,
+  caseFor,
   guestOf,
   headLineOf,
   languageOf,
   markOf,
+  nameOf,
+  noticeLineOf,
   noticeSmsOf,
   notSentWhy,
   quietLine,
   reasonOf,
   refusalOf,
+  tellsOfAnswer,
 } from './NoticeStates.ts';
-import { sayNotice } from './NoticeWords.ts';
+import { NW, sayNotice } from './NoticeWords.ts';
 import { smsHead } from './Sms.ts';
 import { stoppingOf } from './StopWriting.ts';
 
@@ -55,6 +59,10 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
       'unknown',
       'kwame',
       'ines',
+      'marta',
+      'valentina',
+      'marta',
+      'valentina',
     ]);
     expect(startOf('noticeNoConsent', false).typed.kwame).toBe(
       'Formal: suits and long dresses are welcome.',
@@ -235,6 +243,74 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
     expect(sayNotice.stoppedTexts('Kwame Mensah', '21:40')).toBe(
       'Kwame Mensah stopped texts · 21:40',
     );
+  });
+
+  it('tells a guest no channel can tell that they see it on their page, and puts no notice under the answer', () => {
+    const m = startOf('noChannel', false);
+    const sent = reduce(m, { type: 'answer', key: 'marta', text: m.typed.marta ?? '' });
+
+    expect(m.typed.marta).toBe('You are welcome, Marta. See you on Thursday.');
+    expect(headLineOf(m, 'marta')).toBe('');
+    expect(tellNowBy(m, 'marta')).toEqual([]);
+    expect(noticeLineOf(nameOf(guestOf(m, 'marta')), caseFor(m, 'marta') ?? {}, 'WhatsApp')).toBe(
+      'Your answer goes on Marta Silva’s page. No channel can tell them. They see your answer when they next open their page.',
+    );
+    expect(sent.answers.marta?.untold).toBe(true);
+    expect(tellsOfAnswer(sent.answers.marta ?? {})).toBe(false);
+    expect(sent.balance).toBe(m.balance);
+  });
+
+  it('names a guest with no name Unnamed guest, and keeps their number', () => {
+    const m = startOf('unnamedGuest', false);
+    const guest = guestOf(m, 'valentina');
+
+    expect(nameOf(guest)).toBe('Unnamed guest');
+    expect(guest.initials).toBe('');
+    expect(headLineOf(m, 'valentina')).toBe('+57 310 555 0142 · Spanish');
+    expect(noticeLineOf(nameOf(guest), caseFor(m, 'valentina') ?? {}, 'WhatsApp')).toBe(
+      'Your answer goes on their page. Soirely tells them by WhatsApp.',
+    );
+    expect(nameOf(guestOf(startOf(null, false), 'valentina'))).toBe('Valentina Restrepo');
+  });
+
+  it('tells a guest with no name and no channel that only their page holds it, with no notice or Seen line', () => {
+    const m = startOf('unnamedNoChannel', false);
+    const sent = reduce(m, { type: 'answer', key: 'marta', text: m.typed.marta ?? '' });
+
+    expect(nameOf(guestOf(m, 'marta'))).toBe('Unnamed guest');
+    expect(headLineOf(m, 'marta')).toBe('');
+    expect(tellNowBy(m, 'marta')).toEqual([]);
+    expect(noticeLineOf(nameOf(guestOf(m, 'marta')), caseFor(m, 'marta') ?? {}, 'WhatsApp')).toBe(
+      'Your answer goes on their page. No channel can tell them. They see your answer when they next open their page.',
+    );
+    expect(sent.answers.marta?.untold).toBe(true);
+    expect(tellsOfAnswer(sent.answers.marta ?? {})).toBe(false);
+    expect(sent.balance).toBe(m.balance);
+  });
+
+  it('keeps the notice and Seen line on an answer a channel tells', () => {
+    const m = startOf('unnamedGuest', false);
+    const sent = reduce(m, { type: 'answer', key: 'valentina', text: 'See you there' });
+
+    expect(sent.answers.valentina?.untold).toBeUndefined();
+    expect(tellsOfAnswer(sent.answers.valentina ?? {})).toBe(true);
+    expect(noticeLineOf('Kwame Mensah', {}, 'WhatsApp')).toBeUndefined();
+  });
+
+  it('refuses the notice to a guest with no name in the their-page form, and offers email', () => {
+    const m = startOf('unnamedRefused', false);
+
+    expect(nameOf(guestOf(m, 'valentina'))).toBe('Unnamed guest');
+    expect(refusalOf('wa', { wa: 'notAgreed' }, ['email'], 'Spanish')?.others).toEqual(['email']);
+    expect(sayNotice.cannotTell(NW.unnamedGuest, 'WhatsApp')).toBe(
+      'Your answer goes on their page. Soirely cannot tell them by WhatsApp.',
+    );
+    expect(sayNotice.cannotTell('Kwame Mensah', 'WhatsApp')).toBe(
+      'Your answer goes on Kwame Mensah’s page. Soirely cannot tell them by WhatsApp.',
+    );
+    const told = reduce(m, { type: 'tellBy', key: 'valentina', channel: 'email' });
+
+    expect(tellingBy(told, 'valentina')).toBe('email');
   });
 
   it('leaves out a part of the badge that is 0, and shows no badge at 0', () => {

@@ -64,8 +64,18 @@ export const W = {
   recordNotYetLine: 'What they told you, so they count as invited',
   linkReplacedLine: 'They still hold the old one until you send the new link.',
   linkSentLine: 'The old link no longer works.',
-  conversationTitle: '2 messages',
-  conversationLine: 'Parking at The Landmark · SMS · Delivered',
+  convTheirPage: 'Their page',
+  convOnTheirPage: 'On their page',
+  convEmail: 'Email',
+  convSms: 'SMS',
+  convWaiting: 'Waiting',
+  convDone: 'Done',
+  convNotSent: 'Not sent',
+  convSending: 'Sending…',
+  convSent: 'Sent',
+  convDelivered: 'Delivered',
+  convRead: 'Read',
+  convOneMessage: '1 message',
   recordReply: 'Record a reply',
   sendReminder: 'Send reminder',
   letThemChange: 'Let them change their reply',
@@ -264,6 +274,7 @@ export function midSentence(how: string): string {
 export const HOW_AGREED = ['In person', 'By phone', 'In writing'] as const;
 
 export const say = {
+  messages: (count: number) => `${count} messages`,
   notSetLine: (organisation: string) =>
     `Not set · their browser’s language, or ${organisation} when Soirely does not offer it`,
   theyChose: (language: string) => `They chose ${language} on their page, and that wins.`,

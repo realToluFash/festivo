@@ -116,6 +116,12 @@ A tagged comment is **open for role X** while its thread has no reply whose head
 `(from X)`. A comment tagged for three roles stays open for each role that has not
 replied, and closed for each one that has.
 
+Two kinds of open comment wake nobody on their own, because the story's move already
+queues the role: the notes sq posts as it moves a story (a review passed or failed, a
+merge handed to QA), and a comment to the testers on a story in `Ready For QA`. The role
+reads them in its run on the story. So a tester is never asked to test a story that is
+already in `Ready For QA`: the move is the ask.
+
 ## 4. The inbox routine
 
 Every `/soirely-*` run starts here, before picking its own work. It is cheap, and it is the
