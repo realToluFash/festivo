@@ -52,7 +52,7 @@ final readonly class ContractTerms
             ContractCalendar::startOf($contract->getStartsOn(), $timezone),
             ContractCalendar::startOf($contract->getEndsOn()->modify('+1 day'), $timezone),
             $by,
-            function () use ($contract, $replaced, $effects, $organisation, $card): void {
+            function () use ($contract, $replaced, $effects, $organisation, $card, $by): void {
                 $now = $this->clock->now();
                 $contract->setStartedAt($now);
                 $this->enterpriseTrials->replace($organisation);
@@ -73,12 +73,12 @@ final readonly class ContractTerms
                 if (null !== $effects) {
                     $effects();
                 }
+
+                if (null !== $card) {
+                    $this->contractStanding->settle($organisation, static fn (): ChangedBy => $by);
+                }
             },
         );
-
-        if (null !== $card) {
-            $this->contractStanding->settle($organisation, static fn (): ChangedBy => $by);
-        }
     }
 
     /** The day after its last: a renewal that follows at once takes over, and otherwise the organisation returns to Free. */
