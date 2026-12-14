@@ -88,7 +88,10 @@ def inbox(p, db, row, story):
             V.pr_status(p, pr, compact=True)
     p.add("", f"The story's sections: {'; '.join(h for h, _, _ in T.sections(story['description']))}"
               f" (`{SQ} {p.role} story sc-{story['id']} --section <name>`)")
-    next_lines(p, f"{SQ} {p.role} comment sc-{story['id']} --reply-to <id> --text \"…\"",
+    next_lines(p, f"{SQ} {p.role} comment sc-{story['id']} --reply-to <id> --to <asker> "
+                  "--text \"…\"   (an answer, a question, a change for them to check)",
+               f"{SQ} {p.role} comment sc-{story['id']} --reply-to <id> --untagged "
+                  "--text \"…\"   (only confirms: wakes nobody)",
                f"{SQ} {p.role} done {row['id']} --note \"<one line>\"")
 
 
