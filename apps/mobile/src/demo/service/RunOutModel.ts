@@ -340,8 +340,7 @@ function gate(r: RunOut, can: Can, what: 'choose' | 'ask' | 'available'): RunOut
 }
 
 export function openPanel(r: RunOut, can: Can): RunOut {
-  const no = gate(r, can, 'choose');
-  if (no != null) return no;
+  if (!can.manage) return refused(r, NO_MANAGE_LINE);
   return { ...copy(r), panel: r.runOut, refused: '', say: '' };
 }
 
@@ -590,7 +589,7 @@ export const RUN_OUT_WHAT: Record<RunOutStateName, string> = {
   runOutChanged: 'Guests already changed: Sola Martins at To serve, Ngozi Eze at Dishing, the 409',
   runOutAvailable: 'After Mark available again: Chicken Ready, the alert and the count gone',
   runOutNoManage: 'Without service.manage: no alert, no panel, a choice by link refused (403)',
-  runOutOffline: 'No connection: Choose pressed and refused, nothing kept',
+  runOutOffline: 'No connection: the panel opens, Serve Beef refused, nothing kept',
   runOutEarlier:
     'Starter · Small chops run out at the Fryer too, owed to a guest already waiting on Chicken: its line follows the Fryer’s Plantain',
   runOutAskConfirm:
@@ -650,7 +649,7 @@ export function runOutSeed(name: RunOutStateName): RunOut {
     case 'runOutNoManage':
       return settle(openPanel(r, { online: true, manage: false }));
     case 'runOutOffline':
-      return settle(openPanel(r, { online: false, manage: true }));
+      return pressBulk(panel, { online: false, manage: true }, BEEF);
     case 'runOutEarlier':
       return { ...r, earlier: SMALL_CHOPS };
     case 'runOutAskConfirm':
