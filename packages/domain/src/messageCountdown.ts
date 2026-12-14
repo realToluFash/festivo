@@ -28,12 +28,14 @@ function shownOf(message: Counting) {
   return same ? shown : null;
 }
 
-/** The countdown is on the screen: its ten seconds start now, unless it showed here already. One that another page already showed ends no later than Soirely's time for it. */
+/** The countdown is on the screen: its ten seconds start now, unless it showed here already, or Soirely's time for it has passed, when it has gone. One that another page already showed ends no later than Soirely's time for it. */
 export function countdownShows(message: Counting): void {
   if (message.sendsAt == null || shownOf(message) != null) return;
   const from = Date.parse(message.sendsAt);
+  const now = serverClock.now().getTime();
+  if (from <= now) return;
   const reported = message.countdownShownAt ?? null;
-  const tenFromNow = serverClock.now().getTime() + COUNTDOWN_SECONDS * 1000;
+  const tenFromNow = now + COUNTDOWN_SECONDS * 1000;
 
   shownHere.set(message.id, {
     until: reported == null ? tenFromNow : Math.min(from, tenFromNow),
@@ -41,6 +43,12 @@ export function countdownShows(message: Counting): void {
     offset: serverClock.offset(),
     reported,
   });
+}
+
+/** Soirely refused its report because it has gone: its countdown ends now, and reads Sending… with no Cancel (Decided, 12 Dec, on qa6's #158345). */
+export function countdownGone(message: Counting): void {
+  const shown = shownOf(message);
+  if (shown != null) shown.until = Math.min(shown.until, serverClock.device() + shown.offset);
 }
 
 /** When a message in its ten seconds goes, as the host sees it: ten seconds from when its countdown first showed here, never later than Soirely's time for one another page showed first. */

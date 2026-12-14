@@ -799,6 +799,161 @@ describe('Messages at a desk (sc-3942)', () => {
     expect(within(conversation).getByRole('button', { name: 'Cancel' })).toBeTruthy();
   });
 
+  it('shows a follow-up’s countdown and reports it from the send’s answer, with no read of it in between (lead’s #171746 on sc-134137)', async () => {
+    const FOLLOW = {
+      ...SENT,
+      id: 'm_2',
+      firstLine: 'Gates open at six',
+      message: 'Gates open at six',
+      state: 'countdown',
+      goes: 'countdown',
+      sendsAt: new Date(Date.now() + 20_000).toISOString(),
+      countdownShownAt: null,
+      reached: 0,
+      deliveries: [],
+      follows: 'm_1',
+    };
+    const { message: _body, deliveries, ...summary } = { ...SENT, follows: null };
+    const sent = onMessages({
+      'GET /api/events/ev_1/messages': () =>
+        json({ messages: [{ ...summary, deliveries: deliveries.length }] }),
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: { ...SENT, follows: null } }),
+      'GET /api/events/ev_1/messages/m_2': () => new Promise<Response>(() => undefined),
+      'POST /api/events/ev_1/messages/check': () =>
+        json({ people: 3, toldByEmail: 2, cantBeTold: [] }),
+      'POST /api/events/ev_1/messages': () =>
+        json({ id: 'm_2', queued: {}, notSent: {}, goesAt: FOLLOW.sendsAt, message: FOLLOW }, 202),
+      'POST /api/events/ev_1/messages/m_2/countdown': () => json({ sendsAt: FOLLOW.sendsAt }),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: /Dinner starts at seven/ }));
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Write a follow-up' }), {
+      target: { value: 'G' },
+    });
+    writeMessage(await screen.findByRole('textbox', { name: 'Message' }), 'Gates open at six');
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', {
+        name: 'Send to 3 people',
+      }),
+    );
+
+    const conversation = screen.getByRole('log', { name: 'Dinner starts at seven' });
+    expect(await within(conversation).findByText('Sending in 10…')).toBeTruthy();
+    expect(within(conversation).getByRole('button', { name: 'Cancel' })).toBeTruthy();
+    await waitFor(() =>
+      expect(sent.map(({ line }) => line)).toContain(
+        'POST /api/events/ev_1/messages/m_2/countdown',
+      ),
+    );
+  });
+
+  it('keeps each follow-up still counting its own countdown and Cancel, and cancelling one leaves the other running (lead’s #171748 on sc-134137)', async () => {
+    const counting = (id: string, words: string, inMs: number) => ({
+      ...SENT,
+      id,
+      firstLine: words,
+      message: words,
+      state: 'countdown',
+      goes: 'countdown',
+      sendsAt: new Date(Date.now() + inMs).toISOString(),
+      countdownShownAt: new Date().toISOString(),
+      reached: 0,
+      deliveries: [],
+      follows: 'm_1',
+    });
+    const SECOND = counting('m_2', 'Gates open at six', 6_000);
+    const THIRD = counting('m_3', 'Parking is round the back', 9_000);
+    const { message: _body, deliveries, ...summary } = { ...SENT, follows: null };
+    const row = ({ message: _m, deliveries: _d, ...rest }: typeof SECOND) => ({
+      ...rest,
+      deliveries: 0,
+    });
+    const sent = onMessages({
+      'GET /api/events/ev_1/messages': () =>
+        json({
+          messages: [row(THIRD), row(SECOND), { ...summary, deliveries: deliveries.length }],
+        }),
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: { ...SENT, follows: null } }),
+      'GET /api/events/ev_1/messages/m_2': () => json({ message: SECOND }),
+      'GET /api/events/ev_1/messages/m_3': () => json({ message: THIRD }),
+      'POST /api/events/ev_1/messages/m_2/countdown': () => json({ sendsAt: SECOND.sendsAt }),
+      'POST /api/events/ev_1/messages/m_3/countdown': () => json({ sendsAt: THIRD.sendsAt }),
+      'DELETE /api/events/ev_1/messages/m_2/countdown': () => new Response(null, { status: 204 }),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: /Dinner starts at seven/ }));
+    const conversation = await screen.findByRole('log', { name: 'Dinner starts at seven' });
+    await within(conversation).findByText('Parking is round the back');
+    const cancels = await within(conversation).findAllByRole('button', { name: 'Cancel' });
+    expect(cancels).toHaveLength(2);
+    expect(conversation.querySelectorAll('[data-focus="cancel"]')).toHaveLength(1);
+
+    fireEvent.click(cancels[0] as HTMLElement);
+
+    await waitFor(() =>
+      expect(sent.map(({ line }) => line)).toContain(
+        'DELETE /api/events/ev_1/messages/m_2/countdown',
+      ),
+    );
+    await screen.findByText('Cancelled. Nothing was sent; your message is back in the box.');
+    expect(sent.map(({ line }) => line)).not.toContain(
+      'DELETE /api/events/ev_1/messages/m_3/countdown',
+    );
+  });
+
+  it('cancels only the newest of two follow-ups counting on Cmd/Ctrl+Z (lead’s #171748 on sc-134137)', async () => {
+    const counting = (id: string, words: string, inMs: number) => ({
+      ...SENT,
+      id,
+      firstLine: words,
+      message: words,
+      state: 'countdown',
+      goes: 'countdown',
+      sendsAt: new Date(Date.now() + inMs).toISOString(),
+      countdownShownAt: new Date().toISOString(),
+      reached: 0,
+      deliveries: [],
+      follows: 'm_1',
+    });
+    const SECOND = counting('m_2', 'Gates open at six', 6_000);
+    const THIRD = counting('m_3', 'Parking is round the back', 9_000);
+    const { message: _body, deliveries, ...summary } = { ...SENT, follows: null };
+    const row = ({ message: _m, deliveries: _d, ...rest }: typeof SECOND) => ({
+      ...rest,
+      deliveries: 0,
+    });
+    const sent = onMessages({
+      'GET /api/events/ev_1/messages': () =>
+        json({
+          messages: [row(THIRD), row(SECOND), { ...summary, deliveries: deliveries.length }],
+        }),
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: { ...SENT, follows: null } }),
+      'GET /api/events/ev_1/messages/m_2': () => json({ message: SECOND }),
+      'GET /api/events/ev_1/messages/m_3': () => json({ message: THIRD }),
+      'POST /api/events/ev_1/messages/m_2/countdown': () => json({ sendsAt: SECOND.sendsAt }),
+      'POST /api/events/ev_1/messages/m_3/countdown': () => json({ sendsAt: THIRD.sendsAt }),
+      'DELETE /api/events/ev_1/messages/m_3/countdown': () => new Response(null, { status: 204 }),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: /Dinner starts at seven/ }));
+    const conversation = await screen.findByRole('log', { name: 'Dinner starts at seven' });
+    await waitFor(() =>
+      expect(within(conversation).getAllByRole('button', { name: 'Cancel' })).toHaveLength(2),
+    );
+
+    fireEvent.keyDown(document, { key: 'z', ctrlKey: true });
+
+    await waitFor(() =>
+      expect(sent.map(({ line }) => line)).toContain(
+        'DELETE /api/events/ev_1/messages/m_3/countdown',
+      ),
+    );
+    expect(sent.map(({ line }) => line)).not.toContain(
+      'DELETE /api/events/ev_1/messages/m_2/countdown',
+    );
+  });
+
   it('shows a scheduled follow-up in its conversation before the list has it (sc-131925)', async () => {
     const FOLLOW = {
       ...SCHEDULED,
@@ -1433,7 +1588,7 @@ describe('Messages at a desk (sc-3942)', () => {
           const sendsAt = new Date(Date.now() + 14_000).toISOString();
           message = { ...message, state: 'countdown', sendsAt };
 
-          return json({ sendsAt });
+          return json({ sendsAt, message: message });
         },
         'DELETE /api/events/ev_1/messages/m_1/countdown': () => {
           message = { ...message, state: 'scheduled', sendsAt: null };
@@ -1464,6 +1619,46 @@ describe('Messages at a desk (sc-3942)', () => {
       await waitFor(() => expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull());
       await waitFor(() => expect(rowIn('Scheduled')).not.toBeNull());
       expect(lists).toBe(1);
+    });
+
+    it('shows a Send now’s countdown and reports it from its answer, with no read of it in between (lead’s #171746 on sc-134137)', async () => {
+      const sendsAt = new Date(Date.now() + 20_000).toISOString();
+      let reads = 0;
+      const sent = onMessages({
+        'GET /api/events/ev_1/messages': () =>
+          json({ messages: [{ ...SCHEDULED, message: undefined, deliveries: 0, follows: null }] }),
+        'GET /api/events/ev_1/messages/m_1': () =>
+          reads++ === 0
+            ? json({ message: { ...SCHEDULED, deliveries: [], follows: null } })
+            : new Promise<Response>(() => undefined),
+        'POST /api/events/ev_1/messages/m_1/check': () =>
+          json({ people: 1, toldByEmail: 1, cantBeTold: [] }),
+        'POST /api/events/ev_1/messages/m_1/send-now': () =>
+          json({
+            sendsAt,
+            message: {
+              ...SCHEDULED,
+              deliveries: [],
+              follows: null,
+              state: 'countdown',
+              sendsAt,
+              countdownShownAt: null,
+            },
+          }),
+        'POST /api/events/ev_1/messages/m_1/countdown': () => json({ sendsAt }),
+      });
+
+      fireEvent.click(await screen.findByRole('button', { name: /Dinner starts at seven/ }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Send now' }));
+      const check = await screen.findByRole('alertdialog', { name: 'Check it before it goes' });
+      fireEvent.click(await within(check).findByRole('button', { name: 'Send to 1 person' }));
+
+      expect(await screen.findByRole('button', { name: 'Cancel' })).toBeTruthy();
+      await waitFor(() =>
+        expect(sent.map(({ line }) => line)).toContain(
+          'POST /api/events/ev_1/messages/m_1/countdown',
+        ),
+      );
     });
 
     it('keeps the check greyed and Escape inert while Soirely answers', async () => {
@@ -1898,7 +2093,7 @@ describe('Messages at a desk (sc-3942)', () => {
           const sendsAt = soon();
           message = { ...message, state: 'countdown', sendsAt };
 
-          return json({ sendsAt });
+          return json({ sendsAt, message: message });
         },
         'DELETE /api/events/ev_1/messages/m_1/countdown': (body) => {
           const next = cancels.shift();
@@ -2020,7 +2215,7 @@ describe('Messages at a desk (sc-3942)', () => {
             const sendsAt = soon();
             message = { ...message, state: 'countdown', sendsAt };
 
-            return json({ sendsAt });
+            return json({ sendsAt, message: message });
           },
         });
 
@@ -2298,8 +2493,14 @@ describe('Messages at a desk (sc-3942)', () => {
           toldByEmail: 1,
           cantBeTold: [{ guestId: 'g_kwame', name: 'Kwame Mensah', reason: 'no_address' }],
         }),
-      'POST /api/events/ev_1/messages/m_1/send-now': () =>
-        json({ sendsAt: new Date(Date.now() + 10_000).toISOString() }),
+      'POST /api/events/ev_1/messages/m_1/send-now': () => {
+        const sendsAt = new Date(Date.now() + 10_000).toISOString();
+
+        return json({
+          sendsAt,
+          message: { ...SCHEDULED, state: 'countdown', sendsAt, deliveries: [], follows: null },
+        });
+      },
     });
 
     fireEvent.click(await screen.findByRole('button', { name: /Dinner starts at seven/ }));
@@ -2984,7 +3185,7 @@ describe('says a message is queued only once Soirely sends it (sc-144027)', () =
         const sendsAt = new Date(Date.now() + 10_000).toISOString();
         now = { ...SCHEDULED, state: 'countdown', sendsAt, people: 2 };
 
-        return json({ sendsAt });
+        return json({ sendsAt, message: now });
       },
       'DELETE /api/events/ev_1/messages/m_1/countdown': () => {
         now = SCHEDULED;
@@ -3862,8 +4063,14 @@ describe('Past too few credits (sc-114844)', () => {
         json({ message: { ...scheduled, deliveries: [], follows: null } }),
       'POST /api/events/ev_1/messages/m_1/check': () =>
         json({ ...SHORT, whatsAppHeld: 30, rates: 'sealed' }),
-      'POST /api/events/ev_1/messages/m_1/send-now': () =>
-        json({ sendsAt: new Date(Date.now() + 10_000).toISOString() }),
+      'POST /api/events/ev_1/messages/m_1/send-now': () => {
+        const sendsAt = new Date(Date.now() + 10_000).toISOString();
+
+        return json({
+          sendsAt,
+          message: { ...scheduled, state: 'countdown', sendsAt, deliveries: [], follows: null },
+        });
+      },
     });
 
     fireEvent.click(await screen.findByRole('button', { name: /Dinner starts at seven/ }));
@@ -3895,7 +4102,7 @@ describe('Past too few credits (sc-114844)', () => {
         const sendsAt = new Date(Date.now() + 10_000).toISOString();
         now = { ...scheduled, channels: ['email', 'sms'], state: 'countdown', sendsAt };
 
-        return json({ sendsAt });
+        return json({ sendsAt, message: now });
       },
       'DELETE /api/events/ev_1/messages/m_1/countdown': () => {
         now = scheduled;
@@ -3945,7 +4152,7 @@ describe('Past too few credits (sc-114844)', () => {
         const sendsAt = new Date(Date.now() + 1_500).toISOString();
         now = { ...scheduled, channels: ['email', 'sms'], state: 'countdown', sendsAt };
 
-        return json({ sendsAt });
+        return json({ sendsAt, message: now });
       },
       'DELETE /api/events/ev_1/messages/m_1/countdown': () =>
         new Promise<Response>((resolve) => {
@@ -4004,7 +4211,7 @@ describe('Past too few credits (sc-114844)', () => {
           const sendsAt = new Date(Date.now() + 10_000).toISOString();
           second = { ...SECOND, channels: ['email', 'sms'], state: 'countdown', sendsAt };
 
-          return json({ sendsAt });
+          return json({ sendsAt, message: second });
         },
         'DELETE /api/events/ev_1/messages/m_2/countdown': () => {
           second = SECOND;

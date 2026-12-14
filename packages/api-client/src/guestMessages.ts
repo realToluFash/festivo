@@ -305,6 +305,8 @@ export interface GuestMessageSent {
   notSent: { email?: number; sms?: number; whatsapp?: number };
   /** What waits for credits, and the guests it waits for, each counted once (sc-3932). */
   held?: { sms: number; whatsapp: number; guests: number };
+  /** A message in its ten seconds as a read of it gives it, so its countdown shows from this answer (sc-134137). */
+  message?: GuestMessageDetails;
 }
 
 /** One row of Waiting for credits (sc-3932): a host's message by its id, or an automatic send by its name. */

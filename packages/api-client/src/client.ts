@@ -6046,15 +6046,15 @@ export class ApiClient {
     );
   }
 
-  /** Send now on a Scheduled message: into its ten seconds, which start when its countdown shows, and it goes by the time answered all the same. */
+  /** Send now on a Scheduled message: into its ten seconds, which start when its countdown shows, and it goes by the time answered all the same. It answers the message as a read gives it, so its countdown shows from the answer. */
   /** `without` is a Send without on its check (sc-114844): ticked paid channels left out, put back if the ten seconds are cancelled. */
   async sendGuestMessageNow(
     eventId: string,
     messageId: string,
     without: GuestMessageChannel[] = [],
     rates: string | null = null,
-  ): Promise<string> {
-    const body = await this.post<{ sendsAt: string }>(
+  ): Promise<{ sendsAt: string; message: GuestMessageDetails }> {
+    return this.post<{ sendsAt: string; message: GuestMessageDetails }>(
       `${this.messagesPath(eventId)}/${encodeURIComponent(messageId)}/send-now`,
       {
         ...(without.length > 0 ? { without } : {}),
@@ -6062,8 +6062,6 @@ export class ApiClient {
         pressedAt: this.pressedAt(),
       },
     );
-
-    return body.sendsAt;
   }
 
   /** Now on Soirely's clock, as this page reads it. */
