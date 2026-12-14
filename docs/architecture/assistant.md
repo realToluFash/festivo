@@ -11,6 +11,10 @@ back, and the counts the meter reads (sc-75, sc-3989).
 | `POST /api/assistant/organisations/{organisationId}/chat` | `InOrganisation`, any member | the organisation, no event               |
 | `POST /api/assistant/events/{eventId}/chat`               | `InEvent(events.read)`       | the event, and the organisation it is in |
 
+An event's areas read the switch through `GET /api/assistant/events/{eventId}/switch`
+(`InEvent(events.read)`), which answers `{ on }` alone, so somebody holding the event from
+outside reads it too; `/api/orgs/{organisationId}/assistant` stays for members (sc-169463).
+
 A turn is always asked within an organisation, so every row from 5 Dec 2026 names one
 (sc-127459). The ids are bare columns with no foreign key: the row outlives the
 organisation and the event, because billing reads its counts.

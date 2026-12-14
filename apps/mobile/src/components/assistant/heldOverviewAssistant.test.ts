@@ -6,6 +6,7 @@ import { shownPlaces } from '../../kit/outsideEvent.ts';
 
 const read = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8');
 const parts = read('./AssistantParts.tsx');
+const state = read('./EventAssistant.tsx');
 const appFrame = read('../AppFrame.tsx');
 const screen = read('../EventScreen.tsx');
 const dates = read('../../../app/events/[id]/dates.tsx');
@@ -32,6 +33,13 @@ describe('Assistant on the bare Overview of an event held from outside (sc-16946
     expect(bareTop).toMatch(
       /if \(back == null && !asks\) return empty == null \? null : <View style=\{empty\} \/>;/u,
     );
+  });
+
+  it('reads Off through the event, which an outside holder may, not through the organisation, which answers them 404', () => {
+    expect(state).toMatch(
+      /api\.eventAssistantSwitch\(eventId\)\.then\(\s*\(now\) => \{\s*if \(current\) setOff\(!now\.on\);/u,
+    );
+    expect(state).not.toMatch(/api\.assistantSwitch\(/u);
   });
 
   it('is disabled while Unavailable, the button sc-3983’s own', () => {
