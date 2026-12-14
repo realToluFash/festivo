@@ -15,5 +15,5 @@ appId: host.exp.Exponent
 - takeScreenshot: general-${LAYOUT}-change-product
 - tapOn: { id: 'organisation.details.save' }
 - waitForAnimationToEnd
-- assertVisible: '{{t:forms.countryNotReleased}}'
+- extendedWaitUntil: { visible: { id: 'orgGeneral.country.notAvailable' }, timeout: 15000 }
 - takeScreenshot: general-${LAYOUT}-change-saved-product
