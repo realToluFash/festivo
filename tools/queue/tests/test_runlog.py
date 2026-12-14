@@ -41,4 +41,5 @@ class StoryRuns(unittest.TestCase):
             for _ in range(9):
                 runlog.append(home, "dev", {"at": now, "story": 6, "cost_usd": 1.0})
             self.assertEqual(runlog.story_runs(home, now), {
-                "5": {"runs": 13, "cost": 7.0, "roles": {"lead": 12, "ux": 1}}})
+                "5": {"runs": 13, "cost": 7.0, "roles": {"lead": 12, "ux": 1}, "recent": 13}})
+            self.assertEqual(runlog.story_runs(home, now + 4 * 3600)["5"]["recent"], 0)
