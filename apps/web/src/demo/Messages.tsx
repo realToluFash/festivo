@@ -36,6 +36,7 @@ import {
   changed,
   closedOf,
   freshId,
+  inDraft,
   isNew,
   outReach,
   outsIn,
@@ -489,6 +490,13 @@ function Messages({
 
   const waiting = inbox.draft?.going === 'waiting';
 
+  const answered = useEffectEvent(() => {
+    const here = inDraft(inbox);
+
+    act({ kind: 'go' });
+    if (here) focus('cancel');
+  });
+
   useEffect(() => {
     if (waiting) return;
 
@@ -504,13 +512,10 @@ function Messages({
   useEffect(() => {
     if (!waiting) return;
 
-    const timer = window.setTimeout(() => {
-      act({ kind: 'go' });
-      focus('cancel');
-    }, ANSWER_MS);
+    const timer = window.setTimeout(answered, ANSWER_MS);
 
     return () => window.clearTimeout(timer);
-  }, [waiting, act, focus]);
+  }, [waiting]);
 
   const asidesWaiting = asidesOf(inbox)
     .filter((aside) => aside.going === 'waiting')

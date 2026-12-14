@@ -372,4 +372,32 @@ describe('A Send or Schedule that fails after a Cancel closed its check (sc-1341
       expect(box().textContent).toBe(GATES);
     },
   );
+
+  it.each([
+    ['two panes', false],
+    ['one pane', true],
+  ])(
+    'with %s, a Send answered after the host left Gates leaves them where they went',
+    SLOW,
+    async (_width, narrow) => {
+      if (narrow) onePane();
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      await messages('cancelThenSendFailed');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      const check = await screen.findByRole('alertdialog', {}, WAIT);
+      fireEvent.click(within(check).getByRole('button', { name: /^Send to \d+ people$/ }));
+      if (narrow) fireEvent.click(screen.getByRole('button', { name: 'Messages' }));
+      else fireEvent.click(listLink(/^Inês Duarte/));
+      await seconds(3);
+
+      if (narrow) expect(screen.queryByRole('textbox', { name: 'Message' })).toBeNull();
+      else expect(screen.getByRole('heading', { name: /Inês Duarte/ })).toBeDefined();
+      expect(document.activeElement?.textContent).not.toBe('Cancel');
+      fireEvent.click(listLink(/^Parking and the dress code/));
+      expect(
+        screen.getByText(/Sending in \d+…/, { selector: '.mg-countdown-words' }),
+      ).toBeDefined();
+    },
+  );
 });

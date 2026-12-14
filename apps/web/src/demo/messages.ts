@@ -3470,6 +3470,13 @@ export type ReachedOf =
   | 'before'
   | WhatsAppInviteOf;
 
+export function inDraft(inbox: Inbox): boolean {
+  const pane = inbox.pane;
+
+  if (pane.kind === 'idle') return false;
+  return pane.kind !== 'convo' || pane.id === inbox.draft?.thread;
+}
+
 export type Pane =
   | { kind: 'idle' }
   | { kind: 'convo'; id: ConvoId }
@@ -5611,7 +5618,7 @@ export function changed(inbox: Inbox, change: Change): Inbox {
         ],
         draft: null,
         cancelled: false,
-        pane: { kind: 'convo', id: draft.thread },
+        pane: inDraft(inbox) ? { kind: 'convo', id: draft.thread } : inbox.pane,
       };
     }
     case 'press':
