@@ -3,7 +3,7 @@ import { realtimeTopic } from '@soirely/api-client';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import i18next from 'i18next';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { RouterProvider, createMemoryRouter } from 'react-router';
+import { RouterProvider, createMemoryRouter, parsePath } from 'react-router';
 
 import { meshFor } from '../../../mesh.ts';
 import { __setSessionState, type Session } from '../../../session.ts';
@@ -290,7 +290,7 @@ function onMessages(
     return json({});
   });
   router = createMemoryRouter(routes, {
-    initialEntries: [{ pathname, state: arriving }],
+    initialEntries: [{ ...parsePath(pathname), state: arriving }],
   });
   render(<RouterProvider router={router} />);
 
@@ -6290,6 +6290,53 @@ describe('A long conversation opens at its newest message, and brings what the h
 
     expect(stream().querySelector('.mg-countdown')).toBeNull();
     expect(stream().scrollTop).toBe(0);
+  });
+});
+
+describe('The answer line for a guest with or without a name (sc-3976)', () => {
+  it.each([
+    {
+      name: null,
+      channels: ['whatsapp'],
+      line: 'Your answer goes on their page. Soirely tells them by WhatsApp.',
+    },
+    { name: null, channels: [], line: 'Your answer goes on their page.' },
+    {
+      name: 'Marta Silva',
+      channels: ['whatsapp'],
+      line: 'Your answer goes on Marta Silva’s page. Soirely tells them by WhatsApp.',
+    },
+    { name: 'Marta Silva', channels: [], line: 'Your answer goes on Marta Silva’s page.' },
+  ])('shows "$line"', async ({ name, channels, line }) => {
+    onMessages(
+      {
+        'GET /api/events/ev_1/conversations': () =>
+          json({ waiting: 0, notMatched: 0, conversations: [] }),
+        'GET /api/events/ev_1/conversations/guest%3Ag_1': () =>
+          json({
+            key: 'guest:g_1',
+            kind: 'guest',
+            guestId: 'g_1',
+            name,
+            done: null,
+            items: [],
+            noticeChannels: channels,
+          }),
+        'POST /api/events/ev_1/conversations/guest:g_1/answer/check': () =>
+          json({ channels, cantBeTold: [] }),
+      },
+      {},
+      null,
+      '/app/events/ev_1/messages?guest=g_1',
+    );
+
+    expect(await screen.findByText(line)).toBeDefined();
+
+    const noNotice = screen.queryByText(
+      'No channel can tell them. They see your answer when they next open their page.',
+    );
+    if (channels.length === 0) expect(noNotice?.previousElementSibling?.textContent).toBe(line);
+    else expect(noNotice).toBeNull();
   });
 });
 

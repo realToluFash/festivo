@@ -221,7 +221,7 @@ export function ConversationPane({
           key={conversationKey}
           desk={desk}
           guestId={conversation.guestId ?? ''}
-          name={name}
+          guestName={conversation.name ?? null}
           own={conversation.noticeChannels}
           onSent={onChanged}
         />
@@ -382,17 +382,18 @@ type Check = { kind: 'checking' } | { kind: 'failed' } | { kind: 'checked'; chec
 function AnswerBox({
   desk,
   guestId,
-  name,
+  guestName,
   own,
   onSent,
 }: {
   desk: ConversationDesk;
   guestId: string;
-  name: string;
+  guestName: string | null;
   own: readonly GuestMessageChannel[];
   onSent: () => void;
 }) {
   const { t } = useTranslation();
+  const name = guestName ?? t('eventMessages.guestNoName');
   const [text, setText] = useState('');
   const [chosen, setChosen] = useState<GuestMessageChannel[] | null>(null);
   const [check, setCheck] = useState<Check>({ kind: 'checking' });
@@ -429,6 +430,14 @@ function AnswerBox({
         );
   const by = channels[0] ?? null;
 
+  function answerLine(channel: GuestMessageChannel): string {
+    const word = answerChannelWord(channel, t);
+
+    return guestName == null
+      ? t('eventMessages.answerLineNoName', { channel: word })
+      : t('eventMessages.answerLine', { name: guestName, channel: word });
+  }
+
   function send(event?: FormEvent): void {
     event?.preventDefault();
     if (blank || sending || off) return;
@@ -461,7 +470,7 @@ function AnswerBox({
 
   function tellBy(channel: GuestMessageChannel): void {
     setChosen([channel]);
-    desk.say(t('eventMessages.answerLine', { name, channel: answerChannelWord(channel, t) }));
+    desk.say(answerLine(channel));
     desk.focus('answer');
   }
 
@@ -471,7 +480,9 @@ function AnswerBox({
         <>
           <p className="mg-answer-line">
             <Glyph name="page" size={15} />
-            {t('eventMessages.answerOnGuestPage', { name })}
+            {guestName == null
+              ? t('eventMessages.answerOnGuestPageNoName')
+              : t('eventMessages.answerOnGuestPage', { name: guestName })}
           </p>
           <p className="mg-refused-none">{t('eventMessages.noNoticeChannel')}</p>
         </>
@@ -511,7 +522,7 @@ function AnswerBox({
       ) : (
         <p className="mg-answer-line">
           <Glyph name="page" size={15} />
-          {t('eventMessages.answerLine', { name, channel: answerChannelWord(by, t) })}
+          {answerLine(by)}
         </p>
       )}
       {!off && checked?.credits != null && checked.credits.used > 0 && (
