@@ -42,6 +42,7 @@ use App\Tests\Traits\OnboardsAccounts;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\Iter;
 use Psl\Json;
@@ -499,6 +500,35 @@ final class BeforeYouComeTest extends ApiTestCase
         self::assertStringContainsString('Who’s coming', $email->html ?? '');
         self::assertStringNotContainsString('Coming with you', $email->html ?? '');
         self::assertStringNotContainsString('Your table', $body, 'the named guest\'s seat was freed with their Not coming');
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function whoIsComingWords(): iterable
+    {
+        yield 'es' => ['es', 'Quién asistirá'];
+        yield 'fr' => ['fr', 'Qui vient'];
+        yield 'pt' => ['pt', 'Quem vai comparecer'];
+    }
+
+    #[Test]
+    #[DataProvider('whoIsComingWords')]
+    public function aHouseholdComingWithoutItsNamedGuestIsToldWhoIsComingInTheirLanguage(string $locale, string $heading): void
+    {
+        $this->publish();
+        $ada = $this->add('Ada Obi', 'ada@example.test', null, GuestReply::Coming);
+        $guest = self::em()->find(Guest::class, $ada) ?? self::fail('no guest');
+        self::em()->persist(Guest::companionOf($guest, 'Obi Okonkwo', 'obi okonkwo', 1, null));
+        $guest->inviteAsHousehold(true);
+        $guest->markComingByGuest(false);
+        $guest->setLanguage($locale);
+        self::em()->flush();
+        self::em()->clear();
+
+        $this->sendAt(self::DUE);
+
+        $email = $this->emailTo('ada@example.test');
+        self::assertStringContainsString($heading . "\nObi Okonkwo\n", $email->body);
+        self::assertStringContainsString($heading, $email->html ?? '');
     }
 
     #[Test]

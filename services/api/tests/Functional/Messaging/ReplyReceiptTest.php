@@ -348,6 +348,34 @@ final class ReplyReceiptTest extends MessagingTestCase
         self::assertStringContainsString("You are coming.\n\nComing with you\nEsi Mensah · Coming", $receipt->body);
     }
 
+    /** @return iterable<string, array{GuestReply, string, string}> */
+    public static function householdNotComing(): iterable
+    {
+        yield 'not coming' => [GuestReply::NotComing, 'Adaeze and Tobi’s wedding: you’re not coming', 'You are not coming.'];
+        yield 'not sure yet' => [GuestReply::Maybe, 'Adaeze and Tobi’s wedding: you’re not sure yet', 'You are not sure yet.'];
+    }
+
+    #[Test]
+    #[DataProvider('householdNotComing')]
+    public function aHouseholdThatWasComingWithoutItsNamedGuestThenSaysOtherwiseKeepsTodaysWords(GuestReply $reply, string $subject, string $answer): void
+    {
+        $kwame = $this->household();
+        self::service(GuestAnswers::class)->answer($kwame, GuestReply::Coming, new PageReply([], null, [], false));
+        self::at('2026-11-02 10:05');
+        self::runUntilIdle();
+        self::at('2026-11-02 11:00');
+        $this->reply($kwame, $reply);
+        self::at('2026-11-02 11:05');
+        self::runUntilIdle();
+
+        self::assertCount(2, $this->receipts());
+        $receipt = $this->receipts()[1];
+        self::assertSame($subject, $receipt->subject);
+        self::assertStringContainsString($answer . "\n", $receipt->body);
+        self::assertStringNotContainsString('household is coming', $receipt->subject . $receipt->body . ($receipt->html ?? ''));
+        self::assertStringNotContainsString('Who’s coming', $receipt->body . ($receipt->html ?? ''));
+    }
+
     /** @return iterable<string, array{string, string, string, string}> */
     public static function chiefCaseWords(): iterable
     {
