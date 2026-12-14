@@ -109,6 +109,38 @@ final class ChangeNoticesTest extends ApiTestCase
     }
 
     #[Test]
+    public function atNightAStartTimeChangeWaitsForTheMorningAndACallOffIsTextedAtOnce(): void
+    {
+        self::mockTime(new DateTimeImmutable('2026-11-21T23:30:00+00:00'));
+        $this->invited('Ada', 'ada@example.test', '+447700900123');
+        $this->edit(['startsAt' => '2026-12-12T17:30']);
+
+        self::assertSame(1, $this->check()['textsWaiting'] ?? null);
+        $this->tell(null);
+        $this->work();
+        self::assertSame([], $this->textsTo('+447700900123'), 'a field change three weeks out waits for 09:00');
+
+        $this->act('end');
+        self::assertSame(0, $this->check()['textsWaiting'] ?? null);
+        $this->tell(null);
+        $this->work();
+        self::assertStringContainsString("Amara's wedding has been called off. It won't go ahead.", $this->textTo('+447700900123'));
+    }
+
+    #[Test]
+    public function aChangeInside24HoursOfTheStartIsTextedAtNight(): void
+    {
+        self::mockTime(new DateTimeImmutable('2026-12-11T23:30:00+00:00'));
+        $this->invited('Ada', 'ada@example.test', '+447700900123');
+        $this->edit(['startsAt' => '2026-12-12T17:30']);
+
+        self::assertSame(0, $this->check()['textsWaiting'] ?? null);
+        $this->tell(null);
+        $this->work();
+        self::assertStringContainsString('The start time is now 17:30 (was 16:00).', $this->textTo('+447700900123'));
+    }
+
+    #[Test]
     public function aFieldSetBackToWhatGuestsWereToldLeavesTheBannerAndAPauseUndoneByItsResumeAddsNoBackOn(): void
     {
         $this->invited('Ada', 'ada@example.test');
@@ -326,6 +358,15 @@ final class ChangeNoticesTest extends ApiTestCase
         }
 
         self::fail('No text to ' . $number);
+    }
+
+    /** @return list<string> */
+    private function textsTo(string $number): array
+    {
+        return Vec\map(
+            Vec\filter(self::service(RecordingTextMessageSender::class)->sent, static fn (array $text): bool => $number === $text['to']),
+            static fn (array $text): string => $text['body'],
+        );
     }
 
     private function setCredits(int $credits): void

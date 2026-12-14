@@ -10,6 +10,7 @@ use App\Domain\Billing\Meter\Interfaces\StopsReleasedInterface;
 use App\Domain\Billing\Meter\Model\Hold;
 use App\Domain\Billing\Meter\UsageMeter;
 use App\Domain\Messaging\Exception\Unreachable;
+use App\Domain\Messaging\GuestMessages\GuestMessageNotice;
 use App\Domain\Messaging\GuestMessages\GuestMessagesChanged;
 use App\Domain\Messaging\GuestMessages\GuestReach;
 use App\Domain\Messaging\Interfaces\AudienceResolverInterface;
@@ -626,7 +627,7 @@ final class NotificationWorker implements StopsReleasedInterface
                 null === $recipient->emailAddress => null,
                 $type instanceof PaidTextInterface => $type->releaseAt(self::dict($row['payload']), $recipient->emailAddress, $now),
                 null === $eventId => null,
-                default => $this->guestReach->releaseAt(Uuid::fromString($eventId), $recipient->emailAddress),
+                default => $this->guestReach->releaseAt(Uuid::fromString($eventId), $recipient->emailAddress, $type instanceof GuestMessageNotice && $type->goesAtOnce(self::dict($row['payload']), $recipient->id, $now)),
             };
 
             $waits = !$type instanceof PaidTextInterface || $type->waitsForCredits();

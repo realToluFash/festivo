@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace App\Domain\Messaging\ChangeNotices;
 
+use App\Entity\Event;
 use App\Entity\GuestMessage;
+use DateTimeImmutable;
+use Psl\Dict;
 use Psl\Iter;
 use Psl\Type;
 use Psl\Vec;
@@ -24,6 +27,8 @@ final readonly class ChangeLine
 
     /** The kinds that go at once, whatever the hour or the balance. */
     public const array EXEMPT = [self::CALLED_OFF, self::ENDED_EARLY];
+
+    public const string EXEMPT_BEFORE_START = '-24 hours';
 
     public function __construct(
         public string $kind,
@@ -85,6 +90,27 @@ final readonly class ChangeLine
     public function isExempt(): bool
     {
         return Iter\contains(self::EXEMPT, $this->kind);
+    }
+
+    /** @param list<self> $lines */
+    public static function goesAtOnce(array $lines, Event $event, DateTimeImmutable $now): bool
+    {
+        if ([] === $lines) {
+            return false;
+        }
+
+        return Iter\any($lines, static fn (self $line): bool => $line->isExempt())
+            || $now >= $event->getStartsAt()->modify(self::EXEMPT_BEFORE_START);
+    }
+
+    /**
+     * @param array<string, list<self>> $byGuest
+     *
+     * @return list<string> the guests whose texts go at once
+     */
+    public static function atOnce(array $byGuest, Event $event, DateTimeImmutable $now): array
+    {
+        return Vec\keys(Dict\filter($byGuest, static fn (array $lines): bool => self::goesAtOnce($lines, $event, $now)));
     }
 
     /** @return array{kind: string, was: array<string, ?string>, is: array<string, ?string>} */

@@ -17,6 +17,7 @@ use Psl\Dict;
 use Psl\Iter;
 use Psl\Type;
 use Psl\Vec;
+use Psr\Clock\ClockInterface;
 
 /**
  * Telling guests what changed (sc-4330): offered, never sent by itself. Each guest gets only what they have not been told, so a Send repeated, or pressed by a second host from their own banner, tells nobody twice.
@@ -32,6 +33,7 @@ final readonly class ChangeNotices
         private GuestTold $guestTold,
         private GuestMessageSender $guestMessageSender,
         private ChangeNoticeWording $changeNoticeWording,
+        private ClockInterface $clock,
     ) {
     }
 
@@ -59,7 +61,7 @@ final readonly class ChangeNotices
     {
         $byGuest = $this->untoldChanges->byGuest($event);
 
-        return [] === $byGuest ? null : $this->guestMessageSender->check($event, GuestMessage::CHOSEN, Vec\keys($byGuest), channels: self::CHANNELS, kind: GuestMessageKind::Change);
+        return [] === $byGuest ? null : $this->guestMessageSender->check($event, GuestMessage::CHOSEN, Vec\keys($byGuest), channels: self::CHANNELS, kind: GuestMessageKind::Change, atOnce: ChangeLine::atOnce($byGuest, $event, $this->clock->now()));
     }
 
     /**

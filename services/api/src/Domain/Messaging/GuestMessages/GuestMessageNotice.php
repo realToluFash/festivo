@@ -155,6 +155,20 @@ final readonly class GuestMessageNotice implements NotificationTypeInterface, Fo
         return null;
     }
 
+    /**
+     * A change the guest is told whatever the hour: their text is not held for the morning at hand-over (sc-4330).
+     *
+     * @param array<string, mixed> $payload
+     */
+    public function goesAtOnce(array $payload, Uuid $recipient, DateTimeImmutable $now): bool
+    {
+        $message = $this->message($payload);
+
+        return null !== $message
+            && GuestMessageKind::Change === $message->getKind()
+            && ChangeLine::goesAtOnce(ChangeLine::toldBy($message, $recipient->toRfc4122()), $message->getEvent(), $now);
+    }
+
     public function render(NotificationChannel $channel, Recipient $recipient, array $payloads): RenderedNotification
     {
         $message = $this->message($payloads[0]) ?? throw new LogicException('A guest message rendered after it was deleted.');
