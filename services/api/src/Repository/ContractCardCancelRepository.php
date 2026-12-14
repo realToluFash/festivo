@@ -24,7 +24,7 @@ final class ContractCardCancelRepository extends ServiceEntityRepository
     }
 
     /**
-     * Unconfirmed, or confirmed for a term that started since `$since`: a renewal Paddle charged before the cancel can still be listed paid after it.
+     * Unconfirmed, or confirmed since `$since`: a renewal Paddle charged before the cancel can still be listed paid after it.
      *
      * @return list<ContractCardCancel>
      */
@@ -32,7 +32,7 @@ final class ContractCardCancelRepository extends ServiceEntityRepository
     {
         /** @var list<ContractCardCancel> */
         return $this->createQueryBuilder('c')
-            ->andWhere('c.confirmedAt IS NULL OR c.termStartedAt >= :since')
+            ->andWhere('c.confirmedAt IS NULL OR c.confirmedAt >= :since')
             ->setParameter('since', $since, Types::DATETIME_IMMUTABLE)
             ->orderBy('c.termStartedAt', 'ASC')
             ->getQuery()

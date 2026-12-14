@@ -294,6 +294,7 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
             'POST',
             $this->subscriptionPath($subscription) . '/cancel',
             ['effective_from' => 'immediately'],
+            refusable: true,
         ));
     }
 

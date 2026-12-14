@@ -96,11 +96,18 @@ final readonly class CardCancels
         $contract = $cancel->getContract();
         $subscription = $this->subscriptionRepository->findCurrentOf($contract->getOrganisation()->getId());
 
+        // The organisation pays by card again through another subscription, which is not this cancel's to stop.
+        if ($subscription->getExternalRef() !== $cancel->getSubscriptionRef()) {
+            $this->unconfirmed($cancel, Str\format('The organisation now pays through subscription %s, so %s was not asked again.', $subscription->getExternalRef() ?? 'none', $cancel->getSubscriptionRef()));
+
+            return false;
+        }
+
         try {
             $this->paymentProvider->cancelNow($subscription);
         } catch (Throwable $failure) {
             if (SubscriptionStatus::Cancelled !== $this->heldStatus($subscription)) {
-                $this->unconfirmed($cancel, $failure);
+                $this->unconfirmed($cancel, $failure->getMessage(), $failure);
 
                 return false;
             }
@@ -128,13 +135,13 @@ final readonly class CardCancels
         }
     }
 
-    private function unconfirmed(ContractCardCancel $cancel, Throwable $failure): void
+    private function unconfirmed(ContractCardCancel $cancel, string $words, ?Throwable $failure = null): void
     {
         $now = $this->clock->now();
-        $this->logger->warning(Str\format('Billing: Paddle did not cancel card subscription %s for contract %s; the next contracts run asks again.', $cancel->getSubscriptionRef(), $cancel->getContract()->getId()->toRfc4122()), ['exception' => $failure]);
+        $this->logger->warning(Str\format('Billing: Paddle did not cancel card subscription %s for contract %s; the next contracts run asks again.', $cancel->getSubscriptionRef(), $cancel->getContract()->getId()->toRfc4122()), ['exception' => $failure, 'reason' => $words]);
 
-        $this->entityManager->wrapInTransaction(function () use ($cancel, $failure, $now): void {
-            $cancel->refused(Str\slice($failure->getMessage(), 0, 1000));
+        $this->entityManager->wrapInTransaction(function () use ($cancel, $words, $now): void {
+            $cancel->refused(Str\slice($words, 0, 1000));
 
             if (null === $cancel->getStaffEmailedAt() && $cancel->getTermStartedAt()->modify(Str\format('+%d hours', self::STAFF_AFTER_HOURS)) <= $now) {
                 $this->contractMailer->cardUncancelled($cancel);
