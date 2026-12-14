@@ -15,6 +15,7 @@ use App\Domain\Messaging\Model\Recipient;
 use App\Domain\Organisation\AuditLog\AuditEntryView;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\Organisation\Plan\PlanChanger;
+use App\Domain\User\Mail\UserMailer;
 use App\Domain\User\UserRegistrar;
 use App\Entity\AuditEntry;
 use App\Entity\Organisation;
@@ -225,6 +226,19 @@ final class SupportOverrideTest extends ApiTestCase
         self::assertResponseStatusCodeSame(201);
         self::assertSame(['feature', 'branding', false, true], [$row['kind'], $row['key'], $row['planValue'], $row['value']]);
         self::assertTrue(self::service(Entitlements::class)->of($this->organisation->getId())->unlocks(PlanFeature::Branding));
+
+        $this->as($this->staff, 'POST', $this->path(), $this->form([]));
+        self::assertResponseStatusCodeSame(201);
+        $overrides = self::em()->getRepository(SupportOverride::class);
+        $feature = $overrides->findOneBy(['feature' => PlanFeature::Branding]) ?? self::fail('no feature override');
+        $limit = $overrides->findOneBy(['limit' => CatalogueLimit::LiveEvents]) ?? self::fail('no limit override');
+        $recipient = new Recipient(NotificationAudienceKind::Member, $this->owner->getId(), 'Funmi Adeyemi', 'en', 'owner@casa.lumen');
+        foreach ([SupportOverrideNotice::STARTED, SupportOverrideNotice::ENDING, SupportOverrideNotice::ENDED] as $sent) {
+            foreach ([[$feature, '.after.feature'], [$limit, '.after']] as [$override, $after]) {
+                $body = self::service(SupportOverrideNotice::class)->render(NotificationChannel::Email, $recipient, [SupportOverrideNotice::payload($sent, $override)])->body;
+                self::assertStringContainsString(self::service(UserMailer::class)->line('supportOverride.' . $sent . $after, 'en'), $body, $sent . $after);
+            }
+        }
     }
 
     #[Test]

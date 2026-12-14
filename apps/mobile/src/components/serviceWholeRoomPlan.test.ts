@@ -175,7 +175,9 @@ describe("Service's whole room on the tablet (sc-4026)", () => {
     );
 
     expect(close).toMatch(/if \(!column\) \{\s*focusTo\.current = closed\.keys;/u);
-    expect(source).toMatch(/else moveKeysBack\(tiles\.current\.get\(to\) \?\? null\);/u);
+    expect(source).toMatch(
+      /if \(to !== 'panel' && to !== 'panelKeys'\) \{\s*moveKeysBack\(tiles\.current\.get\(to\) \?\? null\);/u,
+    );
     expect(sheet).toMatch(/setTimeout\(\(\) => back\(opener\.current\), SETTLED_MS\)/u);
   });
 
@@ -205,7 +207,7 @@ describe("Service's whole room on the tablet (sc-4026)", () => {
     expect(source).toMatch(/openTable == null && read\.manage && alertsCard/u);
     expect(source).toMatch(/columnOrder\(view, \{[^}]*manage: read\.manage \}\)/u);
     expect(source).toMatch(/const alerts = read\.manage && started \? roomAlerts\(read\) : \[\];/u);
-    expect(source).toMatch(/room=\{\{ top, manage: read\.manage \}\}/u);
+    expect(source).toMatch(/room=\{\{ top, manage: read\.manage, keysToClose \}\}/u);
   });
 
   it('puts a request somebody closed first under Closed at this table, with why, and keeps why over a close and reopen', () => {
