@@ -421,7 +421,7 @@ export function GuestPage({
                             <Row
                               ref={refFor('sendLink')}
                               title={W.sendNewLink}
-                              lead={<LineIcon name="send" />}
+                              lead={<LineIcon name="mail" />}
                               accent
                               weight="medium"
                               onPress={actions.onSendLink}

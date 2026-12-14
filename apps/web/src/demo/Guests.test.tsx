@@ -1127,23 +1127,17 @@ describe('Guests, the link and Mark as invited (sc-1526, sc-3788)', () => {
         await screen.findByRole('alertdialog', { name: 'Replace Dr Emeka Nwosu’s link?' }),
       ).getByRole('button', { name: 'Replace link' }),
     );
-    fireEvent.click(
-      within(await screen.findByRole('dialog', { name: 'Tell Dr Emeka Nwosu?' })).getByRole(
-        'button',
-        { name: 'Not now' },
-      ),
-    );
 
     expect(
       await within(column()).findByText(
         'Link replaced. Dr Emeka Nwosu’s old link no longer works. Copy the new one and send it.',
       ),
     ).toBeDefined();
+    expect(screen.queryByRole('dialog', { name: 'Tell Dr Emeka Nwosu?' })).toBeNull();
     expect(within(column()).queryByRole('region', { name: title })).toBeNull();
-    const invitation = within(column()).getByRole('region', { name: 'Invitation' });
     await waitFor(() =>
       expect(document.activeElement).toBe(
-        within(invitation).getByRole('button', { name: /^Replace link…/ }),
+        within(column()).getByRole('button', { name: 'Send the new link' }),
       ),
     );
   });
