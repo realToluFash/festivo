@@ -1436,6 +1436,71 @@ function puts(sent: { line: string; body: unknown }[]) {
   return sent.filter((one) => one.line === 'PUT /api/events/ev_1/guests/g_1');
 }
 
+it.each(['Add guest', 'Edit'])(
+  '%s numbers only blank companion fields, updating placeholders and Remove names as they change',
+  async (mode) => {
+    if (mode === 'Edit') {
+      await editNgozi();
+      type('Companion’s full name, 1 of 1', '');
+    } else {
+      await opened({});
+      fireEvent.click(within(form()).getByRole('button', { name: 'More places' }));
+    }
+    const area = within(mode === 'Edit' ? column() : form());
+    const add = () => fireEvent.click(area.getByRole('button', { name: 'More places' }));
+    const placeholders = () =>
+      area
+        .getAllByRole('textbox', { name: /^Companion’s full name/u })
+        .map((input) => input.getAttribute('placeholder'));
+    const removeNames = () =>
+      area
+        .getAllByRole('button', { name: /^Remove /u })
+        .map((button) => button.getAttribute('aria-label'));
+    const first = (count: number, name: string) =>
+      type(`Companion’s full name, 1 of ${count}`, name);
+
+    add();
+    if (mode === 'Add guest') {
+      expect(placeholders()).toEqual(['', '']);
+      expect(removeNames()).toEqual([
+        'Remove Companion’s full name, 1 of 2',
+        'Remove Companion’s full name, 2 of 2',
+      ]);
+    }
+    type('Full name', 'Ngozi Eze');
+    expect(placeholders()).toEqual(['Guest of Ngozi Eze', 'Guest of Ngozi Eze · 2']);
+    expect(removeNames()).toEqual(['Remove Ngozi Eze’s guest', 'Remove Ngozi Eze’s guest · 2']);
+
+    first(2, 'Obi Eze');
+    expect(placeholders()).toEqual(['Obi Eze', 'Guest of Ngozi Eze']);
+    expect(removeNames()).toEqual(['Remove Obi Eze', 'Remove Ngozi Eze’s guest']);
+
+    add();
+    type('Companion’s full name, 2 of 3', 'Ada Eze');
+    expect(placeholders()).toEqual(['Obi Eze', 'Ada Eze', 'Guest of Ngozi Eze']);
+    expect(removeNames()).toEqual(['Remove Obi Eze', 'Remove Ada Eze', 'Remove Ngozi Eze’s guest']);
+
+    first(3, '');
+    expect(placeholders()).toEqual(['Guest of Ngozi Eze', 'Ada Eze', 'Guest of Ngozi Eze · 2']);
+    expect(removeNames()).toEqual([
+      'Remove Ngozi Eze’s guest',
+      'Remove Ada Eze',
+      'Remove Ngozi Eze’s guest · 2',
+    ]);
+
+    type('Full name', '');
+    expect(placeholders()).toEqual(['', '', '']);
+    expect(removeNames()).toEqual([
+      'Remove Companion’s full name, 1 of 3',
+      'Remove Companion’s full name, 2 of 3',
+      'Remove Companion’s full name, 3 of 3',
+    ]);
+
+    type('Full name', 'Ngozi Eze');
+    expect(placeholders()).toEqual(['Guest of Ngozi Eze', 'Ada Eze', 'Guest of Ngozi Eze · 2']);
+  },
+);
+
 describe('A guest’s details, and correcting them (sc-3773)', () => {
   it('opens a guest beside the list: their reply, contacts, companions and who added them', async () => {
     await openNgozi();
@@ -2073,6 +2138,32 @@ describe('A guest’s details, and correcting them (sc-3773)', () => {
     expect(await screen.findByText('Obi Eze removed. Save to keep the change.')).toBeDefined();
     expect(screen.getByText('0 of 0 named')).toBeDefined();
   });
+
+  it.each([
+    ['Ngozi Eze', 'Remove Ngozi Eze’s guest', 'Remove Guest of Ngozi Eze?'],
+    ['', 'Remove Companion’s full name, 3 of 3', 'Remove Companion’s full name, 3 of 3?'],
+  ])(
+    'names a seated blank place in the removal confirmation with Full name set to %j',
+    async (holder, action, question) => {
+      await editNgozi({
+        'GET /api/events/ev_1/guests/g_1': () =>
+          tagged(
+            {
+              ...DETAILS,
+              companions: NGOZI.companions.map((one) =>
+                one.id === 'c_3' ? { ...one, seat: { kind: 'table', name: 'Table 4' } } : one,
+              ),
+            },
+            '"1"',
+          ),
+      });
+      type('Companion’s full name, 2 of 3', 'Ada Eze');
+      type('Full name', holder);
+
+      fireEvent.click(within(column()).getByRole('button', { name: action }));
+      expect(await screen.findByRole('alertdialog', { name: question })).toBeDefined();
+    },
+  );
 
   it('asks before removing a companion with a meal chosen, and names a seat beside it (sc-3907)', async () => {
     const withMeal = (seat: unknown) => ({
@@ -4767,12 +4858,12 @@ describe('Remove from the list, with a short undo (sc-3774)', () => {
     await editArrived([0, 1]);
 
     expect(screen.queryByRole('button', { name: 'Remove Obi Eze' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Remove Ngozi Eze’s guest · 2' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Remove Ngozi Eze’s guest' })).toBeNull();
     expect(describedBy(field('Companion’s full name, 1 of 2'))).toBe(
       'Obi Eze has arrived, so they stay on the list.',
     );
     expect(describedBy(field('Companion’s full name, 2 of 2'))).toBe(
-      'Guest of Ngozi Eze · 2 has arrived, so they stay on the list.',
+      'Guest of Ngozi Eze has arrived, so they stay on the list.',
     );
   });
 
@@ -4780,7 +4871,7 @@ describe('Remove from the list, with a short undo (sc-3774)', () => {
     await editArrived([0]);
 
     expect(screen.queryByRole('button', { name: 'Remove Obi Eze' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Remove Ngozi Eze’s guest · 2' })).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Remove Ngozi Eze’s guest' })).toBeDefined();
     expect(field('Companion’s full name, 2 of 2').getAttribute('aria-describedby')).toBeNull();
   });
 
@@ -5317,6 +5408,98 @@ describe('Select many guests, then Add to group or Remove from the list (sc-3776
 
     expect(await screen.findByRole('region', { name: 'Chief Amaka Obi' })).toBeDefined();
     expect(box('Select Chief Amaka Obi').checked).toBe(false);
+  });
+});
+
+describe('Keyboard focus above the Guests selection dock (sc-173279)', () => {
+  async function guests() {
+    signedIn();
+    await onGuests({
+      'GET /api/events/ev_1/guests': () => json(listOf([NGOZI, AMAKA])),
+    });
+
+    const row = await screen.findByRole('link', { name: /Chief Amaka Obi/u });
+    const top = screen.getByRole('button', { name: 'Groups' });
+    const select = screen.getByRole('checkbox', { name: 'Select Chief Amaka Obi' });
+
+    return { row, top, select };
+  }
+
+  async function tabTo(target: HTMLElement, shiftKey: boolean): Promise<void> {
+    const from = document.activeElement ?? document.body;
+    fireEvent.keyDown(from, { key: 'Tab', shiftKey });
+    target.focus();
+    fireEvent.keyUp(target, { key: 'Tab', shiftKey });
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+  }
+
+  it.each([
+    { height: 128, shiftKey: false },
+    { height: 128, shiftKey: true },
+    { height: 64, shiftKey: false },
+    { height: 64, shiftKey: true },
+  ])(
+    'reveals the top control and last row with a $height px dock (Shift+Tab: $shiftKey)',
+    async ({ height, shiftKey }) => {
+      const { row, top, select } = await guests();
+      fireEvent.click(select);
+
+      const dock = screen.getByRole('region', { name: 'Selected guests' }).parentElement!;
+      const dockTop = 256 - 10 - height;
+      dock.style.position = 'fixed';
+      vi.spyOn(dock, 'getBoundingClientRect').mockReturnValue(
+        new DOMRect(10, dockTop, 300, height),
+      );
+
+      let scroll = 0;
+      const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation((_x, y) => {
+        scroll += y ?? 0;
+      });
+      for (const [target, pageTop] of [
+        [top, 380],
+        [row, 940],
+      ] as const) {
+        target.style.outlineWidth = '2px';
+        target.style.outlineOffset = '2px';
+        vi.spyOn(target, 'getBoundingClientRect').mockImplementation(
+          () => new DOMRect(10, pageTop - scroll, 300, 44),
+        );
+        scroll = pageTop - dockTop - 8;
+
+        await tabTo(target, shiftKey);
+
+        expect(document.activeElement).toBe(target);
+        expect(target.getBoundingClientRect().top).toBeGreaterThanOrEqual(0);
+        expect(target.getBoundingClientRect().bottom + 4).toBeLessThanOrEqual(dockTop);
+      }
+      expect(scrollBy).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it('leaves pointer focus, focus inside the dock, and the undocked page to the browser', async () => {
+    const { row, top, select } = await guests();
+    const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+    const belowDock = new DOMRect(10, 110, 300, 44);
+    vi.spyOn(row, 'getBoundingClientRect').mockReturnValue(belowDock);
+    vi.spyOn(top, 'getBoundingClientRect').mockReturnValue(belowDock);
+
+    await tabTo(top, false);
+    fireEvent.click(select);
+    const bar = screen.getByRole('region', { name: 'Selected guests' });
+    const dock = bar.parentElement!;
+    const clear = within(bar).getByRole('button', { name: 'Clear' });
+    vi.spyOn(dock, 'getBoundingClientRect').mockReturnValue(new DOMRect(10, 118, 300, 128));
+    vi.spyOn(clear, 'getBoundingClientRect').mockReturnValue(new DOMRect(10, 220, 100, 44));
+
+    dock.style.position = 'sticky';
+    await tabTo(row, false);
+    dock.style.position = 'fixed';
+    await tabTo(clear, false);
+    fireEvent.pointerDown(top);
+    top.focus();
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+
+    expect(scrollBy).not.toHaveBeenCalled();
   });
 });
 

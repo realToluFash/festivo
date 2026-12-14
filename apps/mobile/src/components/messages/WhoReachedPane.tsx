@@ -1,7 +1,9 @@
-import type {
-  GuestMessageChannel,
-  GuestMessageDetails,
-  OrganisationEvent,
+import {
+  ApiError,
+  type GuestMessageChannel,
+  type AutomaticSendDetails,
+  type GuestMessageDetails,
+  type OrganisationEvent,
 } from '@soirely/api-client';
 import {
   type AddressFix,
@@ -84,7 +86,11 @@ export function WhoReachedPane({
   onResend,
 }: {
   event: OrganisationEvent;
-  message: GuestMessageDetails;
+  message: Pick<
+    GuestMessageDetails,
+    'id' | 'channels' | 'deliveries' | 'told' | 'updated' | 'textable' | 'untold'
+  > &
+    Pick<AutomaticSendDetails, 'noEmailGuests' | 'recoveryGuests'>;
   phone: boolean;
   manages: boolean;
   addresses: boolean;
@@ -102,7 +108,9 @@ export function WhoReachedPane({
   onResend: (channels: GuestMessageChannel[]) => void;
 }) {
   const { t } = useTranslation();
-  const now = useServerNow();
+  const now = useServerNow(
+    message.id === 'before-you-come' ? Date.parse(event.startsAt) : undefined,
+  );
   const stop = useMessagesStop();
   const refusal = useStopRefusal(null);
   const [picked, setPicked] = useState<Show | null>(null);
@@ -127,8 +135,14 @@ export function WhoReachedPane({
   const refs = useRef<Record<string, ScreenReaderTarget | null>>({});
   const filterRef = useRef<ViewInstance>(null);
   const opener = useRef<ScreenReaderTarget | null>(null);
+  const before = message.id === 'before-you-come';
+  const sends = !before || now.getTime() < Date.parse(event.startsAt);
+  const canSendAgain = (guestId: string) =>
+    sends && manages && message.recoveryGuests?.includes(guestId) !== false;
   const view = whoView(t, message, {
     picked,
+    before,
+    sends,
     now: now.getTime(),
     can: { manages, addresses },
     when: (at) => whenWords(at, event.timeZone),
@@ -150,6 +164,15 @@ export function WhoReachedPane({
       return words == null ? rest : { ...rest, [guestId]: words };
     });
   const refused = (guestId: string) => alert(guestId, refusal.words);
+  const recoveryRefused = (error: unknown, guestId: string, words: string) => {
+    if (refusedByStop(error)) refused(guestId);
+    else if (before && error instanceof ApiError && error.status === 409) {
+      setOffered(null);
+      setTrying(null);
+      onChanged();
+      focus(`person.${guestId}`);
+    } else alert(guestId, words);
+  };
   /** The host's own action went: the status line says so, the rows are read again, and focus goes to the list's heading. */
   const done = (words: string) => {
     setStatus(words);
@@ -159,9 +182,9 @@ export function WhoReachedPane({
 
   const rows = (guestId: string, group: WhoGroup): RowState => ({
     ...IDLE_ROW,
-    offered: manages && notReached(group) && offered?.guestId === guestId,
+    offered: canSendAgain(guestId) && notReached(group) && offered?.guestId === guestId,
     checking: checking === guestId,
-    trying: notReached(group) && trying?.guestId === guestId ? trying.words : null,
+    trying: sends && notReached(group) && trying?.guestId === guestId ? trying.words : null,
     busy: busy != null,
     alert: fixOpen && fixing?.guestId === guestId ? null : (alerts[guestId] ?? null),
   });
@@ -182,9 +205,7 @@ export function WhoReachedPane({
           focus(`${person.guestId}.trySmsOpen`);
         },
         (error: unknown) =>
-          refusedByStop(error)
-            ? refused(person.guestId)
-            : alert(person.guestId, t('eventMessages.who.costFailed')),
+          recoveryRefused(error, person.guestId, t('eventMessages.who.costFailed')),
       )
       .finally(() => setChecking(null));
   };
@@ -269,9 +290,11 @@ export function WhoReachedPane({
           done(t('eventMessages.who.sentToSaid', { name: person.name }));
         },
         (error: unknown) =>
-          refusedByStop(error)
-            ? refused(person.guestId)
-            : alert(person.guestId, t('eventMessages.who.textNotSent', { name: person.name })),
+          recoveryRefused(
+            error,
+            person.guestId,
+            t('eventMessages.who.textNotSent', { name: person.name }),
+          ),
       )
       .finally(() => setBusy(null));
   };
@@ -289,9 +312,11 @@ export function WhoReachedPane({
           done(t('eventMessages.who.sentToSaid', { name: person.name }));
         },
         (error: unknown) =>
-          refusedByStop(error)
-            ? refused(person.guestId)
-            : alert(person.guestId, t('eventMessages.who.textNotSent', { name: person.name })),
+          recoveryRefused(
+            error,
+            person.guestId,
+            t('eventMessages.who.textNotSent', { name: person.name }),
+          ),
       )
       .finally(() => setBusy(null));
   };
@@ -329,7 +354,7 @@ export function WhoReachedPane({
           setRefix((was) => (was === guestId ? null : was));
           alert(guestId, null);
           onChanged();
-          if (manages) {
+          if (canSendAgain(guestId)) {
             setOffered({ guestId, fix, address: typed.trim() });
             setTimeout(() => focus(`${guestId}.again`), SETTLED_MS);
           } else focus(`person.${guestId}`);

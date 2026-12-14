@@ -435,6 +435,9 @@ export const MW = {
     'Nothing was sent. This event finished more than 30 days ago, so you can no longer write to its guests.',
   failDeleted: 'Nothing was sent. This event is not available.',
   failRefused: 'Not sent. Try again in a moment.',
+  notScheduledOffline:
+    'Not scheduled for {{date}} at {{time}}. Check your connection and try again.',
+  notScheduledRefused: 'Not scheduled for {{date}} at {{time}}. Try again in a moment.',
   figuresFailed:
     'The numbers did not load. Press Send to load them again. Nothing is sent until they show.',
   pressedEarly: 'Not sent yet. Check the numbers, then press Send.',

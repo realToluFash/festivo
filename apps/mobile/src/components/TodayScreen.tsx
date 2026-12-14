@@ -1,8 +1,10 @@
 import {
   type ReactNode,
   type RefCallback,
+  type RefObject,
   useCallback,
   useEffect,
+  useImperativeHandle,
   useMemo,
   useRef,
   useState,
@@ -30,6 +32,7 @@ import {
   bandBody,
   coverBody,
   PhoneTabBar,
+  phoneTabBarClearance,
   SHEET_RISE,
   type Tab,
   TodayCover,
@@ -37,6 +40,7 @@ import {
   tabBarFoot,
 } from './TodayCover.tsx';
 import { sidePadding } from './bodyEdges.ts';
+import type { SightScroll } from './intoView.ts';
 import { EventsFailed } from './Events.tsx';
 import { Pending } from './Pending.tsx';
 import type { ScreenReaderTarget } from './screenReaderFocus.ts';
@@ -61,6 +65,7 @@ export function TodayScreen({
   onTab,
   notices,
   firstHeading,
+  noticeScroll,
   waiting,
 }: {
   moment: Moment;
@@ -69,6 +74,7 @@ export function TodayScreen({
   notices?: ReactNode;
   /** Given the first heading under the notices, where focus goes once the last of them is closed. */
   firstHeading?: RefCallback<ScreenReaderTarget> | undefined;
+  noticeScroll?: RefObject<SightScroll | null> | undefined;
   /** In place of the body, under the same cover and tabs, so the notices above it stay mounted when the events land. */
   waiting?: TodayWaiting | undefined;
 }) {
@@ -89,6 +95,7 @@ export function TodayScreen({
       phone={kind === 'phone'}
       notices={notices}
       firstHeading={firstHeading}
+      noticeScroll={noticeScroll}
       waiting={waiting}
     />
   );
@@ -156,6 +163,7 @@ function Scrolled({
   phone,
   notices,
   firstHeading,
+  noticeScroll,
   waiting,
 }: {
   moment: Moment;
@@ -163,6 +171,7 @@ function Scrolled({
   phone: boolean;
   notices: ReactNode;
   firstHeading: FirstHeading;
+  noticeScroll: RefObject<SightScroll | null> | undefined;
   waiting: TodayWaiting | undefined;
 }) {
   const insets = useSafeAreaInsets();
@@ -170,6 +179,18 @@ function Scrolled({
   const [offset] = useState(() => new Animated.Value(0));
   const [scrolledPastFold, setScrolledPastFold] = useState(false);
   const scroller = useRef<ScrollViewInstance>(null);
+  const scrollY = useRef(0);
+  const origin = useRef(0);
+  useImperativeHandle(
+    noticeScroll,
+    () => ({
+      ref: scroller,
+      offset: scrollY,
+      origin,
+      bottomInset: phone ? phoneTabBarClearance(insets.bottom) : 0,
+    }),
+    [insets.bottom, phone],
+  );
   // The cover grows past the board's height when its words wrap, so the fold follows what it measures.
   const [body, setBody] = useState(() => coverBody(moment, layout));
   // At the accessibility sizes the tablet's band grows past its body to keep the live line whole, so the fold follows what the band measures.
@@ -197,6 +218,13 @@ function Scrolled({
     outputRange: [1, 0],
     extrapolate: 'clamp',
   });
+  useEffect(() => {
+    if (noticeScroll == null) return;
+    const listener = offset.addListener(({ value }) => {
+      scrollY.current = value;
+    });
+    return () => offset.removeListener(listener);
+  }, [noticeScroll, offset]);
   const onScroll = useMemo(
     () =>
       Animated.event([{ nativeEvent: { contentOffset: { y: offset } } }], {
@@ -219,6 +247,7 @@ function Scrolled({
     if (!isWaiting) return;
     scroller.current?.scrollTo({ y: 0, animated: false });
     offset.setValue(0);
+    scrollY.current = 0;
   }, [isWaiting, offset]);
   const [waitedBefore, setWaitedBefore] = useState(isWaiting);
   if (waitedBefore !== isWaiting) {

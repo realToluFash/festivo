@@ -228,6 +228,7 @@ final readonly class NotificationScheduler
         }
 
         $now = $this->clock->now();
+        $sendBy = $definition->tooLateAt($now, EventTimes::of($event))?->setTimezone(new DateTimeZone('UTC'));
         $id = Uuid::v7();
         $this->connection->insert('scheduled_notifications', [
             'id' => $id->toRfc4122(),
@@ -238,13 +239,14 @@ final readonly class NotificationScheduler
             'organisation_id' => $event->getOrganisation()->getId()->toRfc4122(),
             'trigger' => Json\encode(Trigger::at($now)->toArray()),
             'due_at' => $now,
+            'send_by' => $sendBy,
             'audience' => Json\encode($audience->toArray()),
             'payload' => Json\encode([] === $payload ? new stdClass() : $payload),
             'priority' => $definition->priority()->value,
             'status' => ScheduledNotificationStatus::FannedOut->value,
             'created_at' => $now,
             'finished_at' => $now,
-        ], ['due_at' => Types::DATETIME_IMMUTABLE, 'created_at' => Types::DATETIME_IMMUTABLE, 'finished_at' => Types::DATETIME_IMMUTABLE]);
+        ], ['due_at' => Types::DATETIME_IMMUTABLE, 'send_by' => Types::DATETIME_IMMUTABLE, 'created_at' => Types::DATETIME_IMMUTABLE, 'finished_at' => Types::DATETIME_IMMUTABLE]);
 
         // The paid ones in one pass by guest, a text before a WhatsApp message, so their time-ordered ids keep the order they were priced and held in (sc-3932).
         $paid = Vec\sort_by(
@@ -254,6 +256,7 @@ final readonly class NotificationScheduler
         $rows = [...Vec\map($deliveries, static fn (PlannedDelivery $delivery): array => [NotificationChannel::Email, $delivery]), ...$paid];
 
         foreach ($rows as [$channel, $delivery]) {
+            $next = null === $delivery->held ? $delivery->notBefore ?? $now : $now;
             $this->connection->insert('notification_deliveries', [
                 'id' => Uuid::v7()->toRfc4122(),
                 'scheduled_notification_id' => $id->toRfc4122(),
@@ -270,13 +273,15 @@ final readonly class NotificationScheduler
                 'held' => $delivery->held?->value,
                 'address' => $delivery->address,
                 'due_at' => $now,
+                'send_by' => $sendBy,
                 // One held for credits is looked at now, so it stops reading Held once they cover it, night or not.
-                'next_attempt_at' => null === $delivery->held ? $delivery->notBefore ?? $now : $now,
+                'next_attempt_at' => null !== $sendBy && $next > $sendBy ? $sendBy->modify('+1 second') : $next,
                 'attempts' => 0,
                 'finished_at' => $delivery->isQueued() ? null : $now,
                 'created_at' => $now,
             ], [
                 'due_at' => Types::DATETIME_IMMUTABLE,
+                'send_by' => Types::DATETIME_IMMUTABLE,
                 'next_attempt_at' => Types::DATETIME_IMMUTABLE,
                 'finished_at' => Types::DATETIME_IMMUTABLE,
                 'created_at' => Types::DATETIME_IMMUTABLE,

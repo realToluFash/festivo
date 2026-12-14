@@ -257,6 +257,14 @@ describe('Who it reached, every reason and Try SMS instead (sc-3966)', () => {
     expect(resendTicksOf(after(seedOf('reached'), emailOnly), 'parking')).toEqual(TICKS);
   });
 
+  it('sends Parking by WhatsApp too where the stop caught a WhatsApp message of it (sc-156159)', () => {
+    expect(wentOnOf(seedOf('stoppedCaught'), 'parking')).toEqual({
+      email: true,
+      sms: true,
+      whatsApp: true,
+    });
+  });
+
   it('opens a sent scheduled message’s resend on the channels it was scheduled with', () => {
     const emailOnly = { email: true, sms: false, whatsApp: false };
     const base = seedOf('editSent');

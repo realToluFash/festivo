@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Messaging\GuestMessages;
 
 use App\Domain\Messaging\Audience\GuestConditions;
+use App\Entity\Event;
 use App\Entity\GuestMessage;
 use App\Enum\DeliveryNotSentReason;
 use App\Enum\EventPhase;
@@ -174,7 +175,7 @@ final readonly class GuestMessageSerialiser
     }
 
     /** @return array<string, non-empty-list<string>> by guest id */
-    private function updated(string $messageId): array
+    public function updated(string $messageId, ?string $automaticType = null): array
     {
         $rows = $this->connection->fetchAllAssociative(
             <<<'SQL'
@@ -182,10 +183,10 @@ final readonly class GuestMessageSerialiser
                        d.recipient_id, d.channel, d.address, d.not_sent_reason, g.email, g.mobile
                 FROM notification_deliveries d
                 JOIN guests g ON g.id = d.recipient_id
-                WHERE d.type = :type AND d.source_id = :id
+                WHERE d.type = :type AND (d.source_id = :source OR d.event_id = :event)
                 ORDER BY d.recipient_id, d.channel, d.created_at DESC, d.id DESC
                 SQL,
-            ['type' => GuestMessageNotice::NAME, 'id' => $messageId],
+            ['type' => $automaticType ?? GuestMessageNotice::NAME, 'source' => null === $automaticType ? $messageId : null, 'event' => null === $automaticType ? null : $messageId],
         );
         $updated = [];
 
@@ -216,19 +217,20 @@ final readonly class GuestMessageSerialiser
      *
      * @return list<array<string, mixed>>
      */
-    public function deliveries(string $type, string $sourceId, bool $addresses, array $only): array
+    public function deliveries(string $type, string|Event $sourceId, bool $addresses, array $only): array
     {
         $rows = $this->connection->fetchAllAssociative(
             <<<'SQL'
-                SELECT d.recipient_id, g.full_name, d.status, d.not_sent_reason, d.channel, d.provider_report, d.provider_code, d.provider_reported_at, d.held, d.next_attempt_at, d.last_error, d.address, d.finished_at, d.created_at
+                SELECT d.recipient_id, g.full_name, d.round, d.status, d.not_sent_reason, d.channel, d.provider_report, d.provider_code, d.provider_reported_at, d.held, d.next_attempt_at, d.last_error, d.address, d.finished_at, d.created_at
                 FROM notification_deliveries d
                 LEFT JOIN guests g ON g.id = d.recipient_id
-                WHERE d.type = :type AND d.source_id = :id AND d.status IN (:only)
+                WHERE d.type = :type AND (d.source_id = :source OR d.event_id = :event) AND d.status IN (:only)
                 ORDER BY g.full_name NULLS LAST, d.recipient_id, d.created_at, d.id
                 SQL,
             [
                 'type' => $type,
-                'id' => $sourceId,
+                'source' => $sourceId instanceof Event ? null : $sourceId,
+                'event' => $sourceId instanceof Event ? $sourceId->getId()->toRfc4122() : null,
                 'only' => Vec\map($only, static fn (NotificationDeliveryStatus $status): string => $status->value),
             ],
             ['only' => ArrayParameterType::STRING],
@@ -236,13 +238,14 @@ final readonly class GuestMessageSerialiser
 
         $now = $this->clock->now();
 
-        return Vec\map($rows, static function (array $row) use ($addresses, $now): array {
+        return Vec\map($rows, static function (array $row) use ($addresses, $now, $sourceId): array {
             [$state, $reason] = self::state($row);
             $channel = Type\string()->coerce($row['channel']);
             $delivery = [
                 'guestId' => Type\string()->coerce($row['recipient_id']),
                 'name' => Type\nullable(Type\string())->coerce($row['full_name']),
                 'channel' => $channel,
+                ...$sourceId instanceof Event && Type\int()->coerce($row['round']) > 0 ? ['recovery' => true] : [],
                 'state' => $state,
                 'reason' => self::BOUNCED === $state && NotificationChannel::Sms->value === $channel ? SmsFailureReason::fromCode(Type\nullable(Type\string())->coerce($row['provider_code']))->value : $reason,
                 'held' => DeliveryNotSentReason::WaitedForCredits->value === $row['not_sent_reason'] ? NotificationHold::Credits->value : Type\nullable(Type\string())->coerce($row['held']),
