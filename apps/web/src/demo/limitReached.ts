@@ -25,7 +25,6 @@ export const ORGANISATION = 'Ìrè Events';
 export const PLAN = 'Free';
 export const CEILING = 10_000;
 
-/** Among the events the live-events limit counts, the one whose end comes first, in its own time zone. */
 export interface FirstToEnd {
   name: string;
   endsAt: string;
@@ -42,7 +41,6 @@ export const SAMPLE = {
   ceilingImport: { on: 9_820, inFile: 420 },
 } as const;
 
-/** sc-169213: Soirely support has raised a limit above the plan's own value (sc-147454), so the value in force is the override's. */
 export const RAISED = {
   live: { used: 4, allowed: 4 },
   guestAdded: { on: 150, allowed: 150 },
@@ -55,14 +53,12 @@ export const RAISED = {
   outlasted: { name: 'Winter ball', endsAt: '2026-12-20T22:00:00Z', timeZone: 'Europe/London' },
 } as const;
 
-/** Support's override for the limit: none, in force, or ended with what was made under it kept (sc-147454). */
 export type Override = 'none' | 'raised' | 'ended';
 
 export function liveUsedOf(override: Override): number {
   return override === 'none' ? SAMPLE.live.used : RAISED.live.used;
 }
 
-/** The live-events limit in force at a moment: the override's until it ends, the plan's after. */
 export function liveAllowedAt(at: string, override: Override): number {
   return override === 'raised' && Date.parse(at) < Date.parse(RAISED.endsAt)
     ? RAISED.live.allowed
@@ -214,7 +210,6 @@ export interface Refusal {
   title: string;
   line: string | null;
   figure: string | null;
-  /** While support's raise is in force: how long it lasts and what the plan allows after it. */
   raised: string | null;
   /** The event the go-live line names, or null when its end leaves no room and the line is left out. */
   firstToEnd: FirstToEnd | null;
@@ -381,9 +376,7 @@ export interface LimitState {
   limit: Limit;
   role: Role;
   ask: Ask;
-  /** Soirely support's override for this limit (sc-169213); none when absent. */
   override?: Override;
-  /** The live events' first to end, when the state names another than the sample's. */
   firstToEnd?: FirstToEnd;
 }
 
