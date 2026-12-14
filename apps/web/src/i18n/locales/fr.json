@@ -10296,7 +10296,7 @@
     },
     "trial": {
       "ends": "Votre essai Enterprise se termine le {{date}}",
-      "after": "Ensuite, l’organisation repasse à Gratuit. Rien n’est supprimé.",
+      "after": "Ensuite, l’organisation repasse au forfait Gratuit. Rien n’est supprimé.",
       "talk": "Pour garder Enterprise après l’essai, contactez-nous.",
       "needsNone": "L’essai ne nécessite aucun moyen de paiement."
     }
@@ -10697,7 +10697,7 @@
         "newEndNone": "Nouvelle fin : affichée dès que les jours sont compris entre 1 et {{most, number}}.",
         "reason": "Motif",
         "reasonHelp": "Conservé avec votre nom, pour l’équipe Soirely. Le journal d’audit de l’organisation indique « Assistance Soirely ».",
-        "startLine": "Les réglages Enterprise se débloquent aussitôt. Les propriétaires de l’organisation {{organisation}} reçoivent un e-mail maintenant, avec la date de fin, puis un autre 3 jours avant la fin. À la fin, elle repasse à Gratuit et rien n’est supprimé.",
+        "startLine": "Les réglages Enterprise se débloquent aussitôt. Les propriétaires de l’organisation {{organisation}} reçoivent un e-mail maintenant, avec la date de fin, puis un autre 3 jours avant la fin. À la fin, elle repasse au forfait Gratuit et rien n’est supprimé.",
         "extendLine": "L’e-mail de 3 jours avant la fin est désormais envoyé 3 jours avant la nouvelle fin.",
         "startedNotice": "L’organisation {{organisation}} est en essai Enterprise jusqu’au {{day}}.",
         "extendedNotice": "L’essai se termine désormais le {{day}}.",
