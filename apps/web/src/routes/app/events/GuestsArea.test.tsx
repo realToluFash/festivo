@@ -5373,7 +5373,7 @@ describe('Mark many guests as invited from the selection bar (sc-46880)', () => 
     return screen.findByRole('dialog', { name });
   }
 
-  it('puts Mark as invited first in the bar, then Send reminder, before Add to group', async () => {
+  it('puts Mark as invited first in the bar, then Send invitations and Send reminder, before Add to group', async () => {
     await selecting();
     fireEvent.click(box('Select Bisi Adewale'));
 
@@ -5383,6 +5383,7 @@ describe('Mark many guests as invited from the selection bar (sc-46880)', () => 
         .map((one) => one.textContent),
     ).toEqual([
       'Mark as invited',
+      'Send invitations',
       'Send reminder',
       'Add to group',
       'Remove from the list',
