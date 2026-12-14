@@ -978,12 +978,17 @@ export function whatsAppCredits(number: string): number {
   );
 }
 
-/** The credits line's three forms, one home for the Make live offer and the invitation's check (sc-45251). */
+/** The credits line's three forms (sc-45251), one home for Make live, the invitation's check and Tell guests. */
+export function usesKey(texts: boolean, whatsApp: boolean) {
+  if (!whatsApp) return 'textsUse' as const;
+
+  return texts ? ('textsAndWhatsAppUse' as const) : ('whatsAppUse' as const);
+}
+
 export function creditsLine(texts: number, whatsApp: number, balance: number): string {
   const credits = texts + whatsApp;
-  const uses = whatsApp === 0 ? 'textsUse' : texts === 0 ? 'whatsAppUse' : 'textsAndWhatsAppUse';
 
-  return `${many(uses, credits)} ${filled(MW.creditsAfter, { count: balance - credits })}`;
+  return `${many(usesKey(texts > 0, whatsApp > 0), credits)} ${filled(MW.creditsAfter, { count: balance - credits })}`;
 }
 
 /** One guest's message at their own country's rate, never one country's rate times the count. */
