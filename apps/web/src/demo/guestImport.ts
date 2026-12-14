@@ -7,6 +7,7 @@ import type { DemoLink } from './settings.ts';
 import {
   CHECKS,
   NIGERIA,
+  PASTE_ON_LIST,
   type Org,
   PW,
   type PasteBulks,
@@ -17,6 +18,7 @@ import {
   decidePart,
   longList,
   pasteRows,
+  refusePasteGone,
   workedApplied,
 } from './pasteList.ts';
 
@@ -1021,6 +1023,7 @@ export const IW = {
     gone: 'Not accepted',
     refused: 'Not accepted',
   } satisfies Record<Kind, string>,
+  demoPayment: 'In the demo only: the payment page would open. Nothing is sent.',
   refusedSentence: (verb: Exclude<Verb, 'nothing'>) =>
     `This was not accepted when the guests were ${verb === 'update' ? 'updated' : 'created'}. Change it here, or drop the row.`,
   goneSentence: (name: string) =>
@@ -1089,7 +1092,8 @@ export const IW = {
   inviteThem: 'Invite the new guests',
 } as const;
 
-export type CreateOutcome = 'ok' | 'fails' | 'plan' | 'ceiling' | Gone | 'several' | 'value';
+export type CreateOutcome =
+  'ok' | 'fails' | 'plan' | 'ceiling' | 'readOnly' | Gone | 'several' | 'value';
 
 export const PEOPLE_ON = 62;
 export const CEILING_ON = 9_820;
@@ -1259,6 +1263,11 @@ export const IMPORT_STATES = [
   'pasteKeptDiscard',
   'pasteOverPeople',
   'pasteOverCeiling',
+  'pasteReadOnly',
+  'pasteOnList',
+  'pasteGoneCreate',
+  'pasteGone',
+  'pasteGoneAdded',
 ] as const;
 
 export type ImportState = (typeof IMPORT_STATES)[number];
@@ -1508,6 +1517,9 @@ function appliedOf(org: Org): Pasted {
 }
 
 const TOO_MANY = 5_214;
+
+/** Both rows already on the list decided as Update their details. */
+export const ON_LIST_UPDATES: PasteDecisions = { '1:onList': 'update', '2:onList': 'update' };
 export const PASTE_KEPT_CREATED = 4;
 
 function pasteStart(state: ImportState, base: ImportStart): ImportStart | null {
@@ -1564,6 +1576,53 @@ function pasteStart(state: ImportState, base: ImportStart): ImportStart | null {
         outcome: state === 'pasteOverPeople' ? 'plan' : 'ceiling',
         box: { ...open, text: WORKED },
         pasted: { ...read, decisions: decidePart(read.decisions, 1, 'row', 'drop') },
+      };
+    }
+    case 'pasteReadOnly': {
+      const read = appliedOf(NIGERIA);
+      return {
+        ...base,
+        step: 'create',
+        outcome: 'readOnly',
+        box: { ...open, text: WORKED },
+        pasted: { ...read, decisions: decidePart(read.decisions, 1, 'row', 'drop') },
+      };
+    }
+    case 'pasteOnList':
+      return {
+        ...base,
+        step: 'fix',
+        box: { ...open, text: PASTE_ON_LIST },
+        pasted: pastedOf(PASTE_ON_LIST, NIGERIA),
+      };
+    case 'pasteGoneCreate':
+      return {
+        ...base,
+        step: 'create',
+        outcome: 'nobody',
+        box: { ...open, text: PASTE_ON_LIST },
+        pasted: pastedOf(PASTE_ON_LIST, NIGERIA, ON_LIST_UPDATES),
+      };
+    case 'pasteGone':
+    case 'pasteGoneAdded': {
+      const read = pastedOf(PASTE_ON_LIST, NIGERIA, ON_LIST_UPDATES);
+      const refused = refusePasteGone(read.rows, read.decisions);
+      if (refused == null) return null;
+      const added = state === 'pasteGoneAdded';
+      return {
+        ...base,
+        step: 'fix',
+        filter: added ? 'decided' : 'open',
+        said: added ? '' : IW.reopened([refused.row], 'create'),
+        box: { ...open, text: PASTE_ON_LIST },
+        pasted: {
+          ...read,
+          rows: refused.rows,
+          decisions: added
+            ? decidePart(refused.decisions, refused.row, 'onList', 'addNew')
+            : refused.decisions,
+        },
+        focusRow: refused.row,
       };
     }
     case 'pasteCreate': {
@@ -1693,6 +1752,22 @@ export const IMPORT_PAGES: readonly { name: string; states: readonly DemoLink[] 
       at('pasteKeptDiscard', 'Start a new import: discard the kept rows, or keep them'),
       at('pasteOverPeople', 'Create refused: over people per event, in a pasted list’s words'),
       at('pasteOverCeiling', 'Create refused: over the 10,000 ceiling, in a pasted list’s words'),
+      at(
+        'pasteReadOnly',
+        'Create refused: the organisation read-only until the payment is made (sc-3937), the pasted list kept',
+      ),
+    ],
+  },
+  {
+    name: 'A paste meets the guest list: Already on the list, and a guest deleted before Create (sc-171854)',
+    states: [
+      at(
+        'pasteOnList',
+        'Emeka Obi by his mobile and Ngozi Eze by her email, already on the list: Skip this row or Update their details',
+      ),
+      at('pasteGoneCreate', 'Create, both decided as Update, Emeka Obi deleted since (press it)'),
+      at('pasteGone', 'Reopened: Not accepted, with Add as a new guest and Drop this row'),
+      at('pasteGoneAdded', 'Add as a new guest decided, with Undo'),
     ],
   },
   {

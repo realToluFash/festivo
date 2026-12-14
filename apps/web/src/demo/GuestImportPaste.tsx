@@ -7,6 +7,7 @@ import {
   CHECKS,
   type Issue,
   type PasteLike,
+  PASTE_ON_LIST,
   type PasteRow,
   PW,
   TWO_NUMBERS,
@@ -77,6 +78,7 @@ export function PasteListBox({
               ['The worked example', WORKED],
               ['With Aunty Bisi’s two numbers', TWO_NUMBERS],
               ['Rows to check', CHECKS],
+              ['Guests already on the list', PASTE_ON_LIST],
               ['5,214 rows', longList(5214)],
               ['Only emoji and dashes', '🙏🏾🙏🏾\n-----'],
             ] as const

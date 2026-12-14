@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest';
 import {
   CHECKS,
   NIGERIA,
+  ON_GUESTS,
   type Org,
+  PASTE_ON_LIST,
   TWO_NUMBERS,
   WORKED,
   decidePart,
@@ -17,12 +19,13 @@ import {
   pastePeople,
   pasteRows,
   readLines,
+  refusePasteGone,
   shownPaste,
   undoPasteBulk,
   withCode,
   workedApplied,
 } from './pasteList.ts';
-import { summaryOf } from './guestImport.ts';
+import { ON_LIST_UPDATES, summaryOf } from './guestImport.ts';
 
 const BRITAIN: Org = { country: 'the United Kingdom', code: '+44', digits: 10, groups: [4, 6] };
 
@@ -341,5 +344,47 @@ describe('a full-size paste, read in time (sc-171854, review of PR #6919)', () =
 
     expect(performance.now() - started).toBeLessThan(3_000);
     expect(rows.some((row) => row.issues.some((issue) => issue.kind === 'twice'))).toBe(false);
+  });
+});
+
+describe('a paste meets guests already on the list (sc-171854, review of PR #6987)', () => {
+  const onList = (text: string, decisions: Record<string, string>) => {
+    const row = pasteRows(text, NIGERIA, ON_GUESTS)[0];
+    return row == null
+      ? undefined
+      : issuesOf(row, decisions).find((issue) => issue.part === 'onList')?.sentence;
+  };
+
+  it('asks about a line of two numbers only once the matching one is chosen', () => {
+    const line = 'Ada 0802 555 0101 / 0705 333 4444';
+
+    expect(onList(line, {})).toBeUndefined();
+    expect(onList(line, { '1:phone': 'use1' })).toBeUndefined();
+    expect(onList(line, { '1:phone': 'use0' })).toBe(
+      'Emeka Obi is already on the list, with the same mobile number.',
+    );
+  });
+
+  it('asks nothing about a number left empty', () => {
+    const line = 'Emeka Obi 0802 555 0101';
+
+    expect(onList(line, {})).toBe('Emeka Obi is already on the list, with the same mobile number.');
+    expect(onList(line, { '1:phone': 'empty' })).toBeUndefined();
+  });
+
+  it('adds nobody for a row skipped or updated: Bola alone', () => {
+    const rows = pasteRows(PASTE_ON_LIST, NIGERIA, ON_GUESTS);
+
+    expect(pastePeople(rows, ON_LIST_UPDATES)).toBe(1);
+  });
+
+  it('names the guest on the list once their update is refused', () => {
+    const rows = pasteRows(PASTE_ON_LIST, NIGERIA, ON_GUESTS);
+    const refused = refusePasteGone(rows, { '2:onList': 'update' });
+    const row = refused?.rows.find((one) => one.row === 2);
+
+    expect(row == null ? undefined : issuesOf(row, refused?.decisions ?? {})[0]?.sentence).toMatch(
+      /^Ngozi Eze /u,
+    );
   });
 });

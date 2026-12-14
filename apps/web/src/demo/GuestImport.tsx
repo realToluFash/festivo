@@ -87,6 +87,7 @@ import {
   pasteImport,
   pastePeople,
   readLines,
+  refusePasteGone,
   undoPart,
   undoPasteBulk,
 } from './pasteList.ts';
@@ -95,6 +96,7 @@ import { ImportsSoFar, RunsLayers } from './ImportRuns.tsx';
 import { type RunsStart, runsStart } from './importRuns.ts';
 import { type Runs, useRuns } from './useImportRuns.ts';
 import { LimitRefusal } from './LimitReached.tsx';
+import { ReadOnlyRefusal } from './ReadOnly.tsx';
 import type { Role } from './limitReached.ts';
 import './guests.css';
 import './limitReached.css';
@@ -189,7 +191,7 @@ function ImportPage({
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<CreateOutcome>(start.outcome);
   const [role, setRole] = useState<Role>(start.role);
-  const [refusing, setRefusing] = useState(start.outcome === 'plan' || start.outcome === 'ceiling');
+  const [refusing, setRefusing] = useState(REFUSING.has(start.outcome));
   const [kept, setKept] = useState(start.kept);
   const [on, setOn] = useState<Import>(start.on);
   const [reopened, setReopened] = useState(start.reopened);
@@ -390,6 +392,19 @@ function ImportPage({
     timer.current = window.setTimeout(() => {
       setBusy(false);
       const verb = verbOf(summary) === 'update' ? 'update' : 'create';
+      const gonePaste =
+        listed && pasted != null && outcome === 'nobody'
+          ? refusePasteGone(pasted.rows, pasted.decisions)
+          : null;
+      if (gonePaste != null && pasted != null) {
+        const next = { ...pasted, rows: gonePaste.rows, decisions: gonePaste.decisions };
+        const after = pasteImport(next.rows, next.decisions);
+        setPasted(next);
+        setOutcome('ok');
+        setSaid(IW.reopened([gonePaste.row], verb));
+        openRows('open', shown(after.on.problems, after.decisions, 'open'));
+        return;
+      }
       const refused =
         outcome === 'value'
           ? refuseValue(on, decisions, verb)
@@ -405,7 +420,7 @@ function ImportPage({
         setSaid(IW.reopened(refused.rows, verb));
         openRows('open', shown(refused.on.problems, refused.decisions, 'open'));
       } else if (outcome === 'fails') setFailed(true);
-      else if (outcome === 'plan' || outcome === 'ceiling') setRefusing(true);
+      else if (REFUSING.has(outcome)) setRefusing(true);
       else {
         setKept(keep ? summary.open : 0);
         setStep('created');
@@ -605,9 +620,27 @@ function ImportPage({
           }}
         />
       )}
+      {refusing && outcome === 'readOnly' && (
+        <ReadOnlyRefusal
+          refused="import"
+          role={role === 'manage' ? 'manage' : 'read'}
+          safe={listed ? PW.readOnlyKept : undefined}
+          onUpdate={() => tell(IW.demoPayment)}
+          onBack={() => {
+            setRefusing(false);
+            heading.current?.focus();
+          }}
+        />
+      )}
     </div>
   );
 }
+
+const REFUSING: ReadonlySet<CreateOutcome> = new Set<CreateOutcome>([
+  'plan',
+  'ceiling',
+  'readOnly',
+]);
 
 function StepBar({
   step,
@@ -1323,14 +1356,15 @@ function CreateDemo({
             ['fails', 'Fails'],
             ['plan', 'Over people per event (sc-3930)'],
             ['ceiling', 'Over the 10,000 ceiling'],
+            ['readOnly', 'Read-only until the payment is made (sc-3937)'],
             ...(listed ? [] : ([['value', 'A mobile the API refuses (sc-130913)']] as const)),
             ...(updates > 0
-              ? ([
-                  ['nobody', 'A guest to update was deleted (sc-129650)'],
-                  ['other', 'Deleted, and another guest has their email or mobile'],
-                ] as const)
+              ? ([['nobody', 'A guest to update was deleted (sc-129650)']] as const)
               : []),
-            ...(updates >= 2
+            ...(updates > 0 && !listed
+              ? ([['other', 'Deleted, and another guest has their email or mobile']] as const)
+              : []),
+            ...(updates >= 2 && !listed
               ? ([['several', 'Two deleted: one matches nobody, one another guest']] as const)
               : []),
           ] as const
@@ -1346,7 +1380,7 @@ function CreateDemo({
           </button>
         ))}
       </div>
-      {outcome === 'plan' && (
+      {(outcome === 'plan' || outcome === 'readOnly') && (
         <div className="gi-demo-pills">
           {(
             [
