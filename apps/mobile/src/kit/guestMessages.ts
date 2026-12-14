@@ -132,6 +132,19 @@ export function toggled(
   return CHANNELS.filter((one) => (one === channel ? !on : channels.includes(one)));
 }
 
+export function channelPressHandler(
+  channels: readonly GuestMessageChannel[],
+  onChange: (next: GuestMessageChannel[]) => void,
+) {
+  let selected = channels;
+
+  return (channel: GuestMessageChannel) => {
+    const next = toggled(selected, channel);
+    selected = next;
+    onChange(next);
+  };
+}
+
 /** Whether the check's figures were worked out for what is ticked now; until they are, its Send waits (sc-126757). */
 export function countedFor(
   counted: readonly GuestMessageChannel[],
