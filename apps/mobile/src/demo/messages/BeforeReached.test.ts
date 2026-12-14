@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { WHATSAPP_CREDITS } from './AutomaticModel.ts';
 import { type Action, type Messages, reduce, startOf } from './MessagesModel.ts';
 import type { PersonKey } from './MessagesSample.ts';
 import { W } from './MessagesWords.ts';
@@ -257,6 +258,19 @@ describe('what a resend of Before you come sent (sc-172092)', () => {
       'No email address',
     ]);
     expect(groupsOf(sent)[0]).toEqual([W.inProgress, 3]);
+  });
+
+  it('tells a guest who agreed to WhatsApp there, at their country’s credits', () => {
+    const m = emailOnly();
+    const ticks = { email: true, sms: true, wa: true };
+    const check = resendOf(m, 'before', ticks);
+    const sent = resent(m, ticks);
+
+    expect(check.whatsApps).toBe(1);
+    expect(check.texts).toBe(2);
+    expect(check.whatsAppCredits).toBe(WHATSAPP_CREDITS.NG);
+    expect(m.balance - sent.balance).toBe(check.credits);
+    expect(linesOf(sent, CHIDI)?.[0]).toBe('WhatsApp · Sending…');
   });
 
   it('gives each still left the true reason for each ticked channel', () => {

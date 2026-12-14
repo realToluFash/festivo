@@ -1120,6 +1120,18 @@ describe('Before you come’s resend, sent (sc-159881)', () => {
     expect(rowOfName(sent, 'Joaquín Ruiz')?.group).toBe('inProgress');
   });
 
+  it('tells a guest who agreed to WhatsApp there, at their country’s credits', () => {
+    const seeded = seedOf('beforeSentEmailOnly');
+    const ticks = { email: true, sms: true, whatsApp: true };
+    const check = resendOf(seeded, 'auto', ticks, GROUPS, 'before');
+    const sent = changed(seeded, { kind: 'resent', thread: 'auto', ticks });
+
+    expect(check.whatsApps).toBe(1);
+    expect(check.whatsAppCredits).toBeGreaterThan(0);
+    expect(seeded.balance - sent.balance).toBe(check.credits);
+    expect(linesOfName(sent, 'Chidi Okeke')?.[0]).toBe('WhatsApp · Sending…');
+  });
+
   it('gives each still left the true reason for each ticked channel', () => {
     const seeded = seedOf('beforeSentEmailOnly');
     const emailAndWhatsApp = resendOf(
