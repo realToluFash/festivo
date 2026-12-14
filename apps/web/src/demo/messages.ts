@@ -5255,7 +5255,7 @@ function cancelThenNewFailed(base: Inbox): Inbox {
   };
 }
 
-/** A New left while Soirely answers its Send keeps its own row; any other draft stays as it was (#172721). */
+/** A New left while Soirely answers its Send keeps its own row; any other draft stays as it was. */
 function setsAside(inbox: Inbox): boolean {
   const draft = inbox.draft;
 
