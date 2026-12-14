@@ -10449,6 +10449,7 @@
       "draft": "Se queda como borrador, con todo lo que ha introducido.",
       "form": "El formulario se queda tal como lo ha dejado.",
       "import": "El archivo se conserva para que pueda importarlo cuando se realice el pago.",
+      "importPaste": "The pasted list is kept, so you can import it once the payment is made.",
       "message": "El mensaje se queda tal como lo ha escrito."
     },
     "back": {
@@ -11020,10 +11021,12 @@
   },
   "guestImport": {
     "import": "Importar",
-    "title": "Importar invitados desde una hoja de cálculo",
+    "title": "Importar invitados",
     "crumb": "Importar",
     "steps": {
       "file": "Archivo",
+      "either": "Archivo o lista",
+      "list": "Lista",
       "columns": "Columnas",
       "fix": "Corregir filas",
       "create": "Crear"
@@ -11032,7 +11035,7 @@
     "stepDone": "completado",
     "willBeCreated": "Se crearán",
     "willBeUpdated": "Se actualizarán",
-    "hint": "Excel, Numbers, Hojas de cálculo de Google o CSV. Las columnas que quiera, en cualquier orden. No se crea nada hasta el último paso.",
+    "hint": "Una hoja de cálculo (Excel, Numbers, Hojas de cálculo de Google o CSV, con las columnas que quiera y en cualquier orden) o una lista pegada de un mensaje. No se crea nada hasta el último paso.",
     "howTo": "Desde Numbers o Hojas de cálculo de Google, exporte primero a Excel o CSV. Hasta 5 MB y 5000 filas, leídos en este dispositivo.",
     "drop": "Suelte aquí el archivo o haga clic para elegirlo",
     "choose": "Elegir un archivo",
@@ -11191,6 +11194,7 @@
       "suggest": "Usar «{{value}}»",
       "asTyped": "Dejar como está",
       "emailEmpty": "Dejar vacío",
+      "useNumber": "Use {{value}}",
       "addCode": "Añadir {{value}}",
       "phoneEmpty": "Dejar vacío",
       "companions_one": "{{count, number}} acompañante",
@@ -11217,6 +11221,7 @@
       "suggest": "Correo: {{value}}",
       "asTyped": "Correo sin cambios",
       "emailEmpty": "Correo vacío",
+      "useNumber": "Phone: {{value}}",
       "addCode": "Teléfono: {{value}}",
       "phoneEmpty": "Teléfono vacío",
       "companions_one": "Acompañantes: {{count, number}}",
@@ -11409,6 +11414,58 @@
           "line": "Otra persona acaba de revertirla. No se ha quitado nada más."
         }
       }
+    },
+    "paste": {
+      "open": "Or paste a list",
+      "label": "Paste the list",
+      "hint": "One guest a line: their name, then a number or an email. Add “+2” for two companions.",
+      "read": "Read the list",
+      "useFile": "Use a file instead",
+      "nothing": "Nothing to read. Paste the list, one guest a line.",
+      "tooManyTitle": "That list has over 5,000 rows",
+      "tooMany_one": "Your list has {{count, number}} row, and an import takes up to 5,000. Paste the list in parts, and import each one.",
+      "tooMany_many": "Your list has {{count, number}} rows, and an import takes up to 5,000. Paste the list in parts, and import each one.",
+      "tooMany_other": "Your list has {{count, number}} rows, and an import takes up to 5,000. Paste the list in parts, and import each one.",
+      "asPasted": "As pasted",
+      "empty": "empty",
+      "kinds": {
+        "noName": "No name",
+        "phoneLength": "Phone too short or long for its country",
+        "phoneChoices": "Phone",
+        "twice": "Twice in the list"
+      },
+      "phoneChoices_one": "This line holds {{count, number}} number, and a guest has one. Choose the one to keep.",
+      "phoneChoices_many": "This line holds {{count, number}} numbers, and a guest has one. Choose the one to keep.",
+      "phoneChoices_other": "This line holds {{count, number}} numbers, and a guest has one. Choose the one to keep.",
+      "noCode": "This number has no country code. The event’s organisation is in {{country}}, where numbers start {{code}}.",
+      "noCodeInvalid": "This number has no country code, and it isn’t a {{country}} number with {{code}}.",
+      "dropRow": "Drop this row: {{row}}",
+      "fixLine": "Every row is listed, in the order of its line. Check each one: fix it here, or drop it. The list you pasted is never changed.",
+      "keptLine": "Kept from your pasted list on {{from}}, on this device until {{until}}. The other rows were created.",
+      "chooseAnother": "Start a new import",
+      "discardTitle_one": "Discard the {{count, number}} kept row from your pasted list?",
+      "discardTitle_many": "Discard the {{count, number}} kept rows from your pasted list?",
+      "discardTitle_other": "Discard the {{count, number}} kept rows from your pasted list?",
+      "discardGo": "Discard them and start again",
+      "droppedLine": "Not created. The list you pasted is never changed.",
+      "nothingToAdd": "Nothing in this list will be added.",
+      "done": {
+        "update": "Their details are updated from your pasted list",
+        "addNew": "Added as a new guest, with the details from your pasted list"
+      },
+      "askReverse": "Reverse the import of your pasted list?",
+      "runTitle": "{{when}} · {{list}}",
+      "limitOver_one": "Nothing was imported. Your pasted list has {{count, number}} person, and this event has room for {{room, number}} more.",
+      "limitOver_many": "Nothing was imported. Your pasted list has {{count, number}} people, and this event has room for {{room, number}} more.",
+      "limitOver_other": "Nothing was imported. Your pasted list has {{count, number}} people, and this event has room for {{room, number}} more.",
+      "limitFigure_one": "{{count, number}} of {{allowed, number}} people · companions in your list count as people · {{plan}}",
+      "limitFigure_many": "{{count, number}} of {{allowed, number}} people · companions in your list count as people · {{plan}}",
+      "limitFigure_other": "{{count, number}} of {{allowed, number}} people · companions in your list count as people · {{plan}}",
+      "ceilingFigure_one": "{{count, number}} of {{ceiling, number}} people · companions in your list count as people",
+      "ceilingFigure_many": "{{count, number}} of {{ceiling, number}} people · companions in your list count as people",
+      "ceilingFigure_other": "{{count, number}} of {{ceiling, number}} people · companions in your list count as people",
+      "limitSafe": "The list you pasted is kept as it was. Nothing is lost.",
+      "runLabel": "Lista pegada"
     }
   },
   "againstPlan": {

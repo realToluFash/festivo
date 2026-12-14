@@ -490,7 +490,11 @@ function EventOf({
 
   if (page === 'guestImport' && load.kind === 'loaded')
     return shown(
-      canOn(load.event, 'guests.manage') ? <GuestImport event={load.event} /> : <Withheld />,
+      canOn(load.event, 'guests.manage') ? (
+        <GuestImport key={load.event.id} event={load.event} />
+      ) : (
+        <Withheld />
+      ),
     );
 
   if (page === 'guests' && load.kind === 'loaded')

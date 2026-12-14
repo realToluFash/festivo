@@ -8,6 +8,7 @@ export type LimitMetAt =
   | 'makeLive'
   | 'guestAdded'
   | 'guestImport'
+  | 'guestImportPaste'
   | 'seatInvite'
   | 'seatApprove'
   | 'seatRestore'
@@ -145,6 +146,7 @@ const BACK: Record<LimitMetAt, string> = {
   makeLive: 'limitReached.back.draft',
   guestAdded: 'limitReached.back.form',
   guestImport: 'limitReached.back.import',
+  guestImportPaste: 'limitReached.back.import',
   seatInvite: 'limitReached.back.invitation',
   seatApprove: 'limitReached.back.notNow',
   seatRestore: 'limitReached.back.notNow',
@@ -156,6 +158,7 @@ const SAFE: Record<LimitMetAt, string> = {
   makeLive: 'limitReached.safe.draft',
   guestAdded: 'limitReached.safe.form',
   guestImport: 'limitReached.safe.import',
+  guestImportPaste: 'guestImport.paste.limitSafe',
   seatInvite: 'limitReached.safe.invitation',
   seatApprove: 'limitReached.safe.request',
   seatRestore: 'limitReached.safe.restore',
@@ -251,12 +254,20 @@ export function limitRefusalOf(
     const adding = problem.adding ?? 0;
     const onEvent = problem.onEvent ?? 0;
 
-    if (at === 'guestImport') {
+    if (at === 'guestImport' || at === 'guestImportPaste') {
       return {
         ...base,
         title: t('limitReached.title.ceiling', { ceiling }),
-        line: t('limitReached.importOver', { count: adding, room: Math.max(0, ceiling - onEvent) }),
-        figure: t('limitReached.figure.ceilingImport', { count: onEvent, ceiling }),
+        line: t(at === 'guestImport' ? 'limitReached.importOver' : 'guestImport.paste.limitOver', {
+          count: adding,
+          room: Math.max(0, ceiling - onEvent),
+        }),
+        figure: t(
+          at === 'guestImport'
+            ? 'limitReached.figure.ceilingImport'
+            : 'guestImport.paste.ceilingFigure',
+          { count: onEvent, ceiling },
+        ),
         ways: ['removeGuest'],
         planLimit: false,
       };
@@ -351,14 +362,20 @@ export function limitRefusalOf(
     };
   }
 
-  if (at === 'guestImport') {
+  if (at === 'guestImport' || at === 'guestImportPaste') {
     const adding = problem.adding ?? 0;
 
     return {
       ...met,
       title: t(by('limitReached.title.people'), { count: allowed }),
-      line: t('limitReached.importOver', { count: adding, room: Math.max(0, allowed - used) }),
-      figure: t(by('limitReached.figure.import'), { count: used, allowed, plan }),
+      line: t(at === 'guestImport' ? 'limitReached.importOver' : 'guestImport.paste.limitOver', {
+        count: adding,
+        room: Math.max(0, allowed - used),
+      }),
+      figure: t(
+        at === 'guestImport' ? by('limitReached.figure.import') : 'guestImport.paste.limitFigure',
+        { count: used, allowed, plan },
+      ),
       ways: ['removeGuest'],
       planLimit: true,
     };
