@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Functional\Messaging;
 
 use App\Domain\Billing\Catalogue\Catalogue;
+use App\Domain\Billing\Credits\HeldForCredits;
 use App\Domain\Billing\Meter\UnitPricer;
 use App\Domain\Guest\Reminder\AnswerReminder;
 use App\Domain\Guest\Reminder\AnswerReminderDates;
@@ -905,6 +906,69 @@ final class BeforeYouComeTest extends ApiTestCase
 
         self::assertSame(['+447700900004'], $this->texted(), 'Ada said Coming first but has an email, so Dayo is texted first');
         self::assertSame([['email', 'sent', null], ['sms', 'pending', null]], $this->deliveriesOf($ada));
+    }
+
+    #[Test]
+    public function partialTopUpsPrioritiseLateGuestsWithoutEmailInTheirEventsHeldQueueSlots(): void
+    {
+        $this->publish();
+        $this->as('PUT', $this->switchPath() . '/texts', ['on' => true]);
+        $ada = $this->add('Ada Obi', 'ada@example.test', '+447700900001');
+        $kwame = $this->add('Kwame Mensah', 'kwame@example.test', '+447700900002');
+        $joaquin = $this->add('Joaquin Ruiz', null, '+447700900003');
+        $mei = $this->add('Mei Lin', null, '+447700900004');
+
+        $eventId = $this->eventId;
+        $this->eventId = $this->draft();
+        $this->publish();
+        $this->as('PUT', $this->switchPath() . '/texts', ['on' => true]);
+        $dayo = $this->add('Dayo Ade', null, '+447700900005');
+        $dayoCost = $this->textCost($dayo, '+447700900005');
+        $this->eventId = $eventId;
+
+        $this->setCredits(0);
+        $this->sendAt(self::DUE);
+        $this->sendAt('2026-12-18T10:01:00Z', fn () => $this->answer($ada, GuestReply::Coming));
+        self::assertSame(['ada@example.test'], $this->emailed());
+        $this->sendAt('2026-12-18T10:02:00Z', fn () => $this->answer($dayo, GuestReply::Coming));
+        $this->sendAt('2026-12-18T10:03:00Z', fn () => $this->answer($kwame, GuestReply::Coming));
+        self::assertSame(['kwame@example.test'], $this->emailed());
+        $this->sendAt('2026-12-18T10:04:00Z', fn () => $this->answer($joaquin, GuestReply::Coming));
+        $this->sendAt('2026-12-18T10:05:00Z', fn () => $this->answer($mei, GuestReply::Coming));
+
+        foreach ([$ada, $dayo, $kwame, $joaquin, $mei] as $guest) {
+            self::assertSame('credits', self::connection()->fetchOne(
+                'SELECT held FROM notification_deliveries WHERE type = :type AND recipient_id = :guest AND channel = :channel',
+                ['type' => BeforeYouCome::NAME, 'guest' => $guest, 'channel' => NotificationChannel::Sms->value],
+            ));
+        }
+
+        $accountId = Uuid::fromString(Type\string()->coerce(self::connection()->fetchOne(
+            'SELECT billing_account_id FROM subscriptions WHERE organisation_id = :organisation',
+            ['organisation' => $this->organisation->getId()->toRfc4122()],
+        )));
+        $heldForCredits = self::service(HeldForCredits::class);
+        $joaquinCost = $this->textCost($joaquin, '+447700900003');
+        $meiCost = $this->textCost($mei, '+447700900004');
+
+        $this->sendAt('2026-12-18T10:05:15Z', function () use ($heldForCredits, $accountId, $joaquinCost, $dayoCost): void {
+            $this->setCredits($joaquinCost + $dayoCost);
+            $heldForCredits->release($accountId);
+        });
+
+        self::assertSame(['+447700900003', '+447700900005'], Vec\map(
+            self::service(RecordingTextMessageSender::class)->sent,
+            static fn (array $text): string => $text['to'],
+        ));
+
+        $this->sendAt('2026-12-18T10:05:30Z', function () use ($heldForCredits, $accountId, $meiCost): void {
+            $this->setCredits($meiCost);
+            $heldForCredits->release($accountId);
+        });
+
+        self::assertSame(['+447700900004'], $this->texted());
+        self::assertSame([['email', 'sent', null], ['sms', 'pending', null]], $this->deliveriesOf($ada));
+        self::assertSame([['email', 'sent', null], ['sms', 'pending', null]], $this->deliveriesOf($kwame));
     }
 
     /** A reply-by date can't be the event's day, so the day's reminder is planned here as AnswerReminders plans one. */

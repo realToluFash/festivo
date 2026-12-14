@@ -489,14 +489,16 @@ final class NotificationWorker implements StopsReleasedInterface
         $row = $this->connection->fetchAssociative(
             <<<'SQL'
                 UPDATE notification_deliveries
-                SET claimed_at = :now, claimed_until = :lease
+                SET claimed_at = :now, claimed_until = :lease, credit_release_slot_id = NULL
                 WHERE id = (
                     SELECT id FROM notification_deliveries
                     WHERE status = :pending
                       AND next_attempt_at <= :now
                       AND priority <= :priority
                       AND (claimed_until IS NULL OR claimed_until < :now)
-                    ORDER BY next_attempt_at, created_at, id
+                    ORDER BY next_attempt_at,
+                             CASE WHEN credit_release_slot_id IS NULL THEN created_at ELSE next_attempt_at END,
+                             COALESCE(credit_release_slot_id, id)
                     LIMIT 1
                     FOR UPDATE SKIP LOCKED
                 )

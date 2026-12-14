@@ -27,6 +27,7 @@ use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Psl\Dict;
 use Psl\Iter;
+use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
 use Psr\Clock\ClockInterface;
@@ -35,6 +36,8 @@ use Symfony\Component\Uid\Uuid;
 /** Who a message reaches by email and why the rest can't be told (sc-3942, an opt-out sc-3969): the check before Send and the send itself read this one rule, so their counts never drift. */
 final readonly class GuestReach
 {
+    public const string BEFORE_YOU_COME_TEXT_ORDER = "(NULLIF(g.email, '') IS NOT NULL), g.replied_at NULLS LAST";
+
     private const int CHUNK = 500;
 
     public function __construct(
@@ -164,31 +167,22 @@ final readonly class GuestReach
             return $rows;
         }
 
-        $guests = Dict\from_entries(Vec\map(
-            Type\vec(Type\instance_of(Guest::class))->coerce($this->guestRepository->findBy(['id' => $ids])),
-            static fn (Guest $guest): array => [$guest->getId()->toRfc4122(), $guest],
-        ));
-        $first = static function (PlannedDelivery $text) use ($guests): string {
-            $guest = $guests[$text->recipientId->toRfc4122()] ?? null;
-            $email = $guest?->getEmail();
-
-            return (null === $email || '' === $email ? '0' : '1') . ($guest?->getRepliedAt()?->format('Y-m-d\TH:i:s.u') ?? '9999');
-        };
         $whatsApp = Dict\from_entries(Vec\map(
             Vec\filter($this->whatsApp($found, $planned), static fn (PlannedDelivery $message): bool => $message->isQueued()),
             static fn (PlannedDelivery $message): array => [$message->recipientId->toRfc4122(), $message],
         ));
-        $textsOut = Vec\sort_by(
-            Vec\map(
-                Vec\filter($this->texts($found, $planned), static fn (PlannedDelivery $text): bool => null !== $text->address),
-                static fn (PlannedDelivery $text): array => isset($whatsApp[$text->recipientId->toRfc4122()])
-                    ? [NotificationChannel::WhatsApp, $whatsApp[$text->recipientId->toRfc4122()]]
-                    : [NotificationChannel::Sms, $text],
-            ),
-            static fn (array $row): string => $first($row[1]),
+        $textsOut = Vec\map(
+            Vec\filter($this->texts($found, $planned), static fn (PlannedDelivery $text): bool => null !== $text->address),
+            static fn (PlannedDelivery $text): array => isset($whatsApp[$text->recipientId->toRfc4122()])
+                ? [NotificationChannel::WhatsApp, $whatsApp[$text->recipientId->toRfc4122()]]
+                : [NotificationChannel::Sms, $text],
         );
+        $ranks = $this->textPriorityRanks($ids);
 
-        return [...$rows, ...$textsOut];
+        return [...$rows, ...Vec\sort_by(
+            $textsOut,
+            static fn (array $row): int => $ranks[$row[1]->recipientId->toRfc4122()] ?? \PHP_INT_MAX,
+        )];
     }
 
     /**
@@ -260,6 +254,24 @@ final readonly class GuestReach
         $found = $this->eventRepository->find($event);
 
         return null === $found ? null : $this->quietHours($found)($number);
+    }
+
+    /**
+     * @param list<Uuid> $ids
+     *
+     * @return array<string, int>
+     */
+    private function textPriorityRanks(array $ids): array
+    {
+        return Type\dict(Type\string(), Type\int())->coerce($this->connection->fetchAllKeyValue(
+            Str\format(<<<'SQL'
+                SELECT g.id, DENSE_RANK() OVER (ORDER BY %s)
+                FROM guests g
+                WHERE g.id IN (:ids)
+                SQL, self::BEFORE_YOU_COME_TEXT_ORDER),
+            ['ids' => Vec\map($ids, static fn (Uuid $id): string => $id->toRfc4122())],
+            ['ids' => ArrayParameterType::STRING],
+        ));
     }
 
     /**
