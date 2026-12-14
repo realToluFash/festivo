@@ -58,6 +58,7 @@ onFlowComplete:
     timeout: 2000
 - assertVisible:
     id: seat.card
+- assertVisible: '{{t:seatAssist.withProposal}}'
 - takeScreenshot: ${SHOT}-panel
 - assertVisible:
     id: seat.banner
