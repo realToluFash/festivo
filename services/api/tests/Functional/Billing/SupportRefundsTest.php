@@ -419,6 +419,40 @@ final class SupportRefundsTest extends ApiTestCase
     }
 
     #[Test]
+    public function aRefundPaddleRejectedWhileItsAnswerWasLostEndsAsRefundDeclinedAndCanBeAskedAgain(): void
+    {
+        $this->paid('october', 24900);
+        $this->signIn($this->ana);
+        $this->losing = 'error';
+        $this->heldAs = 'rejected';
+        $this->refund('october', ['how' => 'part', 'amount' => '60', 'reason' => 'Charged twice']);
+
+        self::assertSame(1, $this->settleRuns('2026-12-11T10:06:00Z'));
+        self::assertSame(['paid', 0, 'rejected', 6000], $this->shown('october'), 'Refund declined · $60');
+        self::assertSame(['rejected', 'adj_1'], $this->stored());
+
+        $this->losing = null;
+        self::assertSame('requested', $this->refund('october', ['how' => 'part', 'amount' => '60', 'reason' => 'Asked again'])['status'], 'refundable again');
+    }
+
+    #[Test]
+    public function oneRefundThatFailsToSaveLeavesTheRunToSettleTheRest(): void
+    {
+        $this->paid('pack', 4000);
+        $this->paid('october', 24900);
+        $this->signIn($this->ana);
+        $this->losing = 'error';
+        $this->refund('pack', ['how' => 'full', 'reason' => 'Pack bought by mistake']);
+        self::mockTime(new DateTimeImmutable('2026-12-11T10:00:01Z'));
+        $this->refund('october', ['how' => 'part', 'amount' => '60', 'reason' => 'Charged twice']);
+        $this->held[0]['id'] = Str\repeat('a', 256);
+
+        self::assertSame(1, $this->settleRuns('2026-12-11T10:06:00Z'), 'the pack\'s refund cannot be kept, and October\'s still is');
+        self::assertSame(['refunded', 'adj_2'], $this->stored());
+        self::assertSame(['paid', 0, 'requested', 4000], $this->shown('pack'), 'the next run tries the pack again');
+    }
+
+    #[Test]
     public function aRefundPaddleNeverMadeEndsAsRefundNotMadeAndCanBeAskedAgain(): void
     {
         $this->paid('october', 24900);

@@ -14,12 +14,14 @@ use App\Repository\SubscriptionRepository;
 use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\Persistence\ManagerRegistry;
 use Exception;
 use Psl\Iter;
 use Psl\Math;
 use Psl\Str;
 use Psl\Vec;
 use Psr\Log\LoggerInterface;
+use Symfony\Component\Uid\Uuid;
 
 /** A refund kept in the last 5 minutes may still be being asked of Paddle, so it is left alone (sc-166197). */
 final readonly class UnheardRefunds
@@ -28,6 +30,7 @@ final readonly class UnheardRefunds
 
     public function __construct(
         private EntityManagerInterface $entityManager,
+        private ManagerRegistry $managerRegistry,
         private PaymentRefundRepository $paymentRefundRepository,
         private SubscriptionRepository $subscriptionRepository,
         private PaymentProviderInterface $paymentProvider,
@@ -40,7 +43,20 @@ final readonly class UnheardRefunds
     {
         $settled = 0;
 
-        foreach ($this->paymentRefundRepository->findUnheardBy($runBegan->modify(Str\format('-%d minutes', self::IN_PROGRESS_MINUTES))) as $refund) {
+        $unheard = Vec\map($this->paymentRefundRepository->findUnheardBy($runBegan->modify(Str\format('-%d minutes', self::IN_PROGRESS_MINUTES))), static fn (PaymentRefund $refund): Uuid => $refund->getId());
+
+        foreach ($unheard as $id) {
+            // A save that failed closed the manager, and the refunds after it are each read afresh in a new one.
+            if (!$this->entityManager->isOpen()) {
+                $this->managerRegistry->resetManager();
+            }
+
+            $refund = $this->paymentRefundRepository->find($id);
+
+            if (null === $refund) {
+                continue;
+            }
+
             $settled += $this->holdingPayment($refund->getInvoice()->getProviderRef(), fn (): bool => $this->readAndSettle($refund, $runBegan)) ? 1 : 0;
         }
 
