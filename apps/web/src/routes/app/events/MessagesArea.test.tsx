@@ -6867,6 +6867,102 @@ describe('Who it reached, per person (sc-3966)', () => {
     );
   });
 
+  const STOP_LEAD =
+    'Not sent. Soirely stopped messages from Ìrè Events, so nothing was queued and no credits were used.';
+  const stoppedProblem = () =>
+    new Response(
+      JSON.stringify({
+        type: 'https://soirely.com/errors/messages_stopped',
+        title: 'Not sent.',
+        status: 409,
+        stoppedAt: '2030-11-05T08:20:00+00:00',
+      }),
+      { status: 409, headers: { 'Content-Type': 'application/problem+json' } },
+    );
+
+  it('refuses Resend at once while messages are stopped, with the notice above it and no check (sc-156159)', async () => {
+    signedInTo = membership({
+      id: 'org_1',
+      name: 'Ìrè Events',
+      messagesStoppedAt: '2030-11-05T08:20:00+00:00',
+    });
+    const sent = await openWho({
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: sentWith({}) }),
+    });
+
+    expect(screen.getByRole('note').textContent).toContain('Messages are stopped');
+    fireEvent.click(screen.getByRole('button', { name: 'Resend to the 2 not reached' }));
+
+    const refusal = (await screen.findByText(STOP_LEAD)).closest('p') as HTMLElement;
+    await waitFor(() => expect(document.activeElement).toBe(refusal));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(sent.some((one) => one.line.includes('/resend'))).toBe(false);
+  });
+
+  it('shows the refusal back at Resend when Soirely refuses the check’s Send (sc-156159)', async () => {
+    await openWho({
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: sentWith({}) }),
+      'POST /api/events/ev_1/messages/m_1/resend/check': () => json(resendCheck()),
+      'POST /api/events/ev_1/messages/m_1/resend': stoppedProblem,
+    });
+
+    expect(screen.queryByRole('note')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Resend to the 2 not reached' }));
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', {
+        name: 'Send to 2 people',
+      }),
+    );
+
+    const refusal = (await screen.findByText(STOP_LEAD)).closest('p') as HTMLElement;
+    await waitFor(() => expect(document.activeElement).toBe(refusal));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Resend to the 2 not reached' })).toBeTruthy();
+    expect(screen.getByRole('note').textContent).toContain('Messages are stopped');
+    expect(screen.queryByText(/Try again/)).toBeNull();
+  });
+
+  it('says in the row why Send to {name} again was refused while messages are stopped (sc-156159)', async () => {
+    await openWho({
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: withAddress() }),
+      'GET /api/events/ev_1/guests/g_olu': () => json({ guest: OLU }),
+      'PUT /api/events/ev_1/guests/g_olu': () => json({ guest: OLU }),
+      'POST /api/events/ev_1/messages/m_1/resend/check': () =>
+        json(resendCheck({ people: 1, toldByEmail: 1 })),
+      'POST /api/events/ev_1/messages/m_1/resend': stoppedProblem,
+    });
+
+    const olu = screen.getByText('Olu Bello').closest('li') as HTMLElement;
+    fireEvent.click(within(olu).getByRole('button', { name: 'Fix email address' }));
+    fireEvent.change(within(olu).getByRole('textbox', { name: 'Email address' }), {
+      target: { value: 'olu@gmail.com' },
+    });
+    fireEvent.click(within(olu).getByRole('button', { name: 'Save' }));
+    fireEvent.click(await within(olu).findByRole('button', { name: 'Send to Olu Bello again' }));
+
+    const refusal = (await within(olu).findByText(STOP_LEAD)).closest('p') as HTMLElement;
+    await waitFor(() => expect(document.activeElement).toBe(refusal));
+    expect(within(olu).queryByText(/Try again/)).toBeNull();
+  });
+
+  it('says in the row why Send by SMS was refused while messages are stopped (sc-156159)', async () => {
+    await openWho({
+      'GET /api/events/ev_1/messages/m_1': () =>
+        json({ message: { ...sentWith({}), textable: ['g_olu'] } }),
+      'POST /api/events/ev_1/messages/m_1/try-sms/g_olu/check': () => json(trySmsCheck()),
+      'POST /api/events/ev_1/messages/m_1/try-sms/g_olu': stoppedProblem,
+    });
+
+    const olu = screen.getByText('Olu Bello').closest('li') as HTMLElement;
+    fireEvent.click(within(olu).getByRole('button', { name: 'Try SMS instead' }));
+    fireEvent.click(await within(olu).findByRole('button', { name: 'Send by SMS' }));
+
+    const refusal = (await within(olu).findByText(STOP_LEAD)).closest('p') as HTMLElement;
+    await waitFor(() => expect(document.activeElement).toBe(refusal));
+    expect(within(olu).queryByText(/Try again/)).toBeNull();
+    expect(screen.getByRole('note').textContent).toContain('Messages are stopped');
+  });
+
   it('refuses an address that does not parse, and adds a phone number', async () => {
     const sent = await openWho({
       'GET /api/events/ev_1/messages/m_1': () =>

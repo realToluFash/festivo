@@ -12272,6 +12272,7 @@
     "refusedMessage": "No enviado. Soirely ha suspendido los mensajes de {{organisation}}, así que no se ha puesto nada en cola ni se han usado créditos. Su mensaje sigue aquí.",
     "refusedInvitations": "No enviado. Soirely ha suspendido los mensajes de {{organisation}}, así que no se ha puesto nada en cola ni se han usado créditos. Sus invitados siguen en «Sin invitar».",
     "refusedLink": "No enviado. Soirely ha suspendido los mensajes de {{organisation}}, así que no se ha puesto nada en cola ni se han usado créditos. «Copiar enlace» sigue funcionando.",
+    "refusedReached": "No enviado. Soirely ha suspendido los mensajes de {{organisation}}, así que no se ha puesto nada en cola ni se han usado créditos.",
     "rowStatus": "No enviado · Mensajes suspendidos",
     "cancelled": "Cancelado por Soirely a las {{time}}, cuando se suspendieron los mensajes de {{organisation}}. No se enviará más tarde.",
     "cancelledAt": "{{time}} el {{day}}",

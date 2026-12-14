@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 
 import { api } from '../../../api.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
+import { useMessagesStop } from '../../../messagesStopped.ts';
 import { offButton } from '../../../offButton.ts';
 import { LetThemKnowBy, SendCredits, SmsWait } from './MessagesChannels.tsx';
 import { WaysPast } from './MessagesWaysPast.tsx';
@@ -20,6 +21,7 @@ export function ResendCard({
   focus,
   onBack,
   onSent,
+  onStopped,
 }: {
   event: { id: string; organisationId: string };
   messageId: string;
@@ -29,8 +31,11 @@ export function ResendCard({
   focus: (key: string) => void;
   onBack: () => void;
   onSent: (people: number) => void;
+  /** Soirely refused the Send because the organisation's messages are stopped: the refusal shows back at Resend (sc-156159). */
+  onStopped: () => void;
 }) {
   const { t } = useTranslation();
+  const halt = useMessagesStop();
   const sentenceId = useId();
   const lineId = useId();
   const [channels, setChannels] = useState<GuestMessageChannel[]>(() =>
@@ -112,7 +117,10 @@ export function ResendCard({
       .resend(event.id, messageId, channels, null, ready.rates)
       .then(
         () => onSent(ready.people),
-        () => setRefused(true),
+        (error: unknown) => {
+          if (halt.learn(error)) onStopped();
+          else setRefused(true);
+        },
       )
       .finally(() => setSending(false));
   }

@@ -12272,6 +12272,7 @@
     "refusedMessage": "Non envoyé. Soirely a suspendu les messages de {{organisation}} : rien n’a été mis en file d’attente et aucun crédit n’a été utilisé. Votre message est toujours là.",
     "refusedInvitations": "Non envoyé. Soirely a suspendu les messages de {{organisation}} : rien n’a été mis en file d’attente et aucun crédit n’a été utilisé. Vos invités restent « Sans invitation ».",
     "refusedLink": "Non envoyé. Soirely a suspendu les messages de {{organisation}} : rien n’a été mis en file d’attente et aucun crédit n’a été utilisé. « Copier le lien » fonctionne toujours.",
+    "refusedReached": "Non envoyé. Soirely a suspendu les messages de {{organisation}} : rien n’a été mis en file d’attente et aucun crédit n’a été utilisé.",
     "rowStatus": "Non envoyé · Messages suspendus",
     "cancelled": "Annulé par Soirely à {{time}}, lors de la suspension des messages de {{organisation}}. Il ne partira pas plus tard.",
     "cancelledAt": "{{time}} le {{day}}",

@@ -265,7 +265,13 @@ type Pane =
       /** Resend to the {n} not reached's check, for this message, in place of the composer (sc-3966). */
       resend?: { id: string; channels: GuestMessageChannel[] };
     }
-  | { kind: 'reached'; id: string; of: string }
+  | {
+      kind: 'reached';
+      id: string;
+      of: string;
+      /** Its Resend's check was refused because the organisation's messages are stopped (sc-156159). */
+      stopped?: true;
+    }
   | { kind: 'sent'; row: AutomaticSendRow }
   | { kind: 'held' };
 
@@ -960,6 +966,15 @@ export function MessagesArea({
                       again();
                       focus('heading');
                     }}
+                    onStopped={() => {
+                      setPane({
+                        kind: 'reached',
+                        id: pane.resend?.id ?? conversation,
+                        of: conversation,
+                        stopped: true,
+                      });
+                      focus(STOPPED_FOCUS);
+                    }}
                   />
                 ) : undefined
               }
@@ -978,6 +993,7 @@ export function MessagesArea({
               desk={desk}
               id={pane.id}
               ask={ask}
+              stopped={pane.stopped === true}
               onBack={() => {
                 setPane({ kind: 'message', id: pane.of });
                 focus('heading');
@@ -4562,12 +4578,15 @@ function ReachedPane({
   desk,
   id,
   ask,
+  stopped,
   onBack,
   onResend,
 }: {
   desk: Desk;
   id: string;
   ask: number;
+  /** Opened from its Resend's check, which Soirely refused because the organisation's messages are stopped. */
+  stopped: boolean;
   onBack: () => void;
   /** Resend to the {n} not reached: its check opens in the conversation, as the send check does (sc-3963). */
   onResend: (channels: GuestMessageChannel[]) => void;
@@ -4587,6 +4606,11 @@ function ReachedPane({
     address: string;
   } | null>(null);
   const [againRefused, setAgainRefused] = useState(false);
+  const halt = useMessagesStop();
+  /** Where a send was refused because messages are stopped: `resend`, or `person:{guestId}` for Send again and Send by SMS. Counted, so a second press reads out again. */
+  const [stopRefused, setStopRefused] = useState<{ at: string; count: number } | null>(
+    stopped ? { at: 'resend', count: 1 } : null,
+  );
   const [suppressed, setSuppressed] = useState<{
     guestId: string;
     address: string;
@@ -4628,6 +4652,21 @@ function ReachedPane({
   const resendable = notReachedGroups
     .filter(({ group }) => group !== 'inProgress' && group !== 'held')
     .reduce((sum, { guests }) => sum + guests.length, 0);
+
+  function refusedByStop(at: string): void {
+    setStopRefused((was) => ({ at, count: was?.at === at ? was.count + 1 : 1 }));
+    desk.focus(STOPPED_FOCUS);
+  }
+
+  function stopRefusals(at: string): number {
+    return stopRefused?.at === at ? stopRefused.count : 0;
+  }
+
+  const stopWords = stoppedRefusalWords(
+    'reached',
+    halt.stop?.organisation ?? halt.organisation?.name ?? '',
+    t,
+  );
 
   /** A fix saved: the row reads Updated · not sent yet from the guest as they now are, and a member who can send is offered Send to {name} again. */
   function fixed(guestId: string, fix: AddressFix, address: string): void {
@@ -4674,7 +4713,10 @@ function ReachedPane({
           setAgain((was) => was + 1);
           desk.focus('not-reached');
         },
-        () => setAgainRefused(true),
+        (error: unknown) => {
+          if (halt.learn(error)) refusedByStop(`person:${guestId}`);
+          else setAgainRefused(true);
+        },
       )
       .finally(() => setBusy(null));
   }
@@ -4910,6 +4952,7 @@ function ReachedPane({
                               setAgain((was) => was + 1);
                               desk.focus('not-reached');
                             }}
+                            onStopped={() => refusedByStop(`person:${first.guestId}`)}
                             onCancel={() => {
                               setTrying(null);
                               desk.focus(`try-sms:${first.guestId}`);
@@ -4971,6 +5014,10 @@ function ReachedPane({
                               )}
                             </div>
                           )}
+                        <StoppedSlot
+                          refusals={stopRefusals(`person:${first.guestId}`)}
+                          words={stopWords}
+                        />
                       </div>
                     </li>
                   );
@@ -4980,6 +5027,15 @@ function ReachedPane({
           );
         })}
       </div>
+      {desk.manage && resendable > 0 && halt.stop != null && (
+        <StoppedNotice
+          organisation={halt.stop.organisation}
+          when={stoppedWhen(halt.stop.stoppedAt, desk.event.timeZone, t)}
+        />
+      )}
+      {desk.manage && resendable > 0 && (
+        <StoppedSlot refusals={stopRefusals('resend')} words={stopWords} />
+      )}
       {desk.manage && resendable > 0 && (
         <button
           type="button"
@@ -4987,7 +5043,10 @@ function ReachedPane({
           data-focus="resend"
           aria-describedby={desk.whyOff}
           {...offButton(desk.whyOff != null)}
-          onClick={() => onResend(message.channels)}
+          onClick={() => {
+            if (halt.stop != null) refusedByStop('resend');
+            else onResend(message.channels);
+          }}
         >
           {t('eventMessages.who.resend', { count: resendable })}
         </button>

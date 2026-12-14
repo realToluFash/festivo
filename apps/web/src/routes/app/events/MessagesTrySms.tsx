@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { api } from '../../../api.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
 import { offButton } from '../../../offButton.ts';
+import { useMessagesStop } from '../../../messagesStopped.ts';
 import { DeliveryMark } from './DeliveryMark.tsx';
 import { morningTime } from './MessagesChannels.tsx';
 import { WaysPast } from './MessagesWaysPast.tsx';
@@ -18,6 +19,7 @@ export function TrySmsCard({
   whyOff,
   focus,
   onSent,
+  onStopped,
   onCancel,
 }: {
   event: { id: string; organisationId: string };
@@ -27,9 +29,12 @@ export function TrySmsCard({
   whyOff: string | undefined;
   focus: (key: string) => void;
   onSent: () => void;
+  /** Soirely refused it because the organisation's messages are stopped: the row says so (sc-156159). */
+  onStopped: () => void;
   onCancel: () => void;
 }) {
   const { t } = useTranslation();
+  const halt = useMessagesStop();
   const [check, setCheck] = useState<TrySmsCheck | 'failed' | null>(null);
   const [sending, setSending] = useState(false);
   const [refused, setRefused] = useState(false);
@@ -93,7 +98,10 @@ export function TrySmsCard({
     setRefused(false);
     api
       .trySms(event.id, messageId, guestId, rates)
-      .then(onSent, () => setRefused(true))
+      .then(onSent, (error: unknown) => {
+        if (halt.learn(error)) onStopped();
+        else setRefused(true);
+      })
       .finally(() => setSending(false));
   }
 
