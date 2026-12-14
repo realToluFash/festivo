@@ -2,86 +2,122 @@ import { type RefObject, useLayoutEffect, useRef, useState } from 'react';
 
 import { textWidth } from '../../textWidth.ts';
 
-export interface BandParts {
-  row: HTMLElement;
-  room: HTMLElement;
-  button: HTMLElement;
-  word: HTMLElement;
-  /** The switcher's name, and the width it must keep: the whole name, or its first six characters and "…" (ux, sc-169519). */
-  name: { shown: HTMLElement; need: number } | null;
+/** What the bar gives up for the name, in this order (sc-169519): Assistant's word, Menu's word, the switcher's up-down mark. */
+export type BandSteps = 0 | 1 | 2 | 3;
+
+export interface BandRoom {
+  /** The name's room now, less whatever the row overflows by. */
+  room: number;
+  /** The whole name, or its first six characters and "…". */
+  need: number;
+  whole: number;
+  /** What the next step not yet taken would free, measured as it shows. */
+  frees: number;
 }
 
-export function nameNeed(name: string, measure: (text: string) => number): number {
+export function nameNeed(
+  name: string,
+  measure: (text: string) => number,
+): { need: number; whole: number } {
   const characters = Array.from(name);
+  const whole = measure(name);
 
-  return characters.length <= 6
-    ? measure(name)
-    : Math.min(measure(name), measure(`${characters.slice(0, 6).join('')}…`));
+  return {
+    need:
+      characters.length <= 6
+        ? whole
+        : Math.min(whole, measure(`${characters.slice(0, 6).join('')}…`)),
+    whole,
+  };
 }
 
-function bandParts(sidebar: HTMLElement | null, band: HTMLElement | null): BandParts | null {
+/** Whether a step freeing `frees` is wanted where the name has `room`: it is short of six characters, or cut and would show whole. */
+export function stepWanted(room: number, frees: number, need: number, whole: number): boolean {
+  return room < need || (room < whole && room + frees >= whole);
+}
+
+/** One step at a time: the last step goes back where putting back what it freed leaves it unwanted, otherwise the next is taken where wanted. */
+export function nextSteps(steps: BandSteps, now: BandRoom, freed: readonly number[]): BandSteps {
+  if (steps > 0) {
+    const last = freed[steps - 1] ?? 0;
+
+    if (!stepWanted(now.room - last, last, now.need, now.whole)) return (steps - 1) as BandSteps;
+  }
+
+  return steps < 3 && stepWanted(now.room, now.frees, now.need, now.whole)
+    ? ((steps + 1) as BandSteps)
+    : steps;
+}
+
+function measureRoom(
+  sidebar: HTMLElement | null,
+  band: HTMLElement | null,
+  steps: BandSteps,
+): BandRoom | null {
   const row = sidebar?.querySelector<HTMLElement>('.today-side');
   const room =
     row?.querySelector<HTMLElement>('.org-switcher') ??
     row?.querySelector<HTMLElement>('.today-logo');
-  const button = band?.querySelector<HTMLElement>('.ap-button');
-  const word = button?.querySelector<HTMLElement>('.ap-button-word');
-  const shown = room?.querySelector<HTMLElement>('.sw-opener-name');
+  const assistant = band?.querySelector<HTMLElement>('.ap-button');
 
-  if (row == null || room == null || button == null || word == null) return null;
+  if (row == null || room == null || assistant == null) return null;
 
-  const font = shown == null ? '' : getComputedStyle(shown).font;
+  const square = assistant.offsetHeight;
+  const overflow = Math.max(0, row.scrollWidth - row.clientWidth);
+  const shown = room.querySelector<HTMLElement>('.sw-opener-name');
+  const opener = room.querySelector<HTMLElement>('.sw-opener');
+  const mark = opener?.querySelector(':scope > svg');
+  const menu = row.querySelector<HTMLElement>('.shell-menu-button');
+  const frees =
+    [
+      assistant.offsetWidth - square,
+      (menu?.offsetWidth ?? square) - square,
+      mark == null || opener == null
+        ? 0
+        : mark.getBoundingClientRect().width +
+          (parseFloat(getComputedStyle(opener).columnGap) || 0),
+    ][steps] ?? 0;
+
+  if (shown == null)
+    return { room: room.offsetWidth - overflow, need: square, whole: square, frees };
+
+  const font = getComputedStyle(shown).font;
 
   return {
-    row,
-    room,
-    button,
-    word,
-    name:
-      shown == null
-        ? null
-        : {
-            shown,
-            need: nameNeed(shown.textContent ?? '', (text) =>
-              Math.ceil(textWidth(text, font, (each) => Array.from(each).length * 7)),
-            ),
-          },
+    room: shown.clientWidth - overflow,
+    ...nameNeed(shown.textContent ?? '', (text) =>
+      Math.ceil(textWidth(text, font, (each) => Array.from(each).length * 7)),
+    ),
+    frees,
   };
 }
 
-/** `frame` is the pill's width less its word, taken while the word shows: the word comes back only where it fits again. */
-export function bandIsTight(parts: BandParts, tight: boolean, frame: number): boolean {
-  const square = parts.button.offsetHeight;
-  const overflow = Math.max(0, parts.row.scrollWidth - parts.row.clientWidth);
-  const spare =
-    (parts.name == null
-      ? parts.room.offsetWidth - square
-      : parts.name.shown.clientWidth - parts.name.need) - overflow;
-
-  return tight ? spare < frame + parts.word.offsetWidth - square : spare < 0;
-}
-
-export function useBandTight(
+export function useBandSteps(
   sidebar: RefObject<HTMLElement | null>,
   band: RefObject<HTMLElement | null>,
   remeasure: string,
-): boolean {
-  const [tight, setTight] = useState(false);
-  const shown = useRef({ tight: false, frame: 0 });
+): BandSteps {
+  const [steps, setSteps] = useState<BandSteps>(0);
+  const taken = useRef<{ steps: BandSteps; freed: number[] }>({ steps: 0, freed: [] });
 
   useLayoutEffect(() => {
     const measure = (): void => {
-      const parts = bandParts(sidebar.current, band.current);
+      const current = taken.current;
+      const now = measureRoom(sidebar.current, band.current, current.steps);
 
-      if (parts == null) return;
+      if (now == null) {
+        current.steps = 0;
+        current.freed = [];
+        setSteps(0);
+        return;
+      }
 
-      if (!shown.current.tight)
-        shown.current.frame = parts.button.offsetWidth - parts.word.offsetWidth;
+      const next = nextSteps(current.steps, now, current.freed);
 
-      const next = bandIsTight(parts, shown.current.tight, shown.current.frame);
-
-      shown.current.tight = next;
-      setTight(next);
+      if (next > current.steps) current.freed[current.steps] = now.frees;
+      current.freed.length = next;
+      current.steps = next;
+      setSteps(next);
     };
 
     measure();
@@ -100,7 +136,7 @@ export function useBandTight(
       live = false;
       observer?.disconnect();
     };
-  }, [sidebar, band, remeasure]);
+  }, [sidebar, band, remeasure, steps]);
 
-  return tight;
+  return steps;
 }
