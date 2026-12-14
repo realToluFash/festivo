@@ -181,10 +181,12 @@ services:
         arguments:
             $apiBase: '%env(WHATSAPP_API_BASE)%'
             $phoneNumberId: '%env(WHATSAPP_PHONE_NUMBER_ID)%'
+            $businessAccountId: '%env(WHATSAPP_BUSINESS_ACCOUNT_ID)%'
             $accessToken: '%env(WHATSAPP_ACCESS_TOKEN)%'
             $template: '%env(WHATSAPP_CODE_TEMPLATE)%'
             $noticeTimeout: !php/const App\Domain\Messaging\Command\WorkNotificationsCommand::PROVIDER_CALL_LIMIT
     App\Domain\User\Interfaces\WhatsAppSenderInterface: '@App\Integrations\Meta\WhatsAppCloudSender'
+    App\Domain\Messaging\Interfaces\WhatsAppApprovalsInterface: '@App\Integrations\Meta\WhatsAppCloudSender'
     App\Domain\User\Verification\PhoneCodeChannels:
         arguments:
             $whatsAppEnabled: '%env(bool:WHATSAPP_ENABLED)%'
@@ -708,6 +710,7 @@ when@test:
         App\Domain\User\Verification\RecordingWhatsAppSender:
             public: true
         App\Domain\User\Interfaces\WhatsAppSenderInterface: '@App\Domain\User\Verification\RecordingWhatsAppSender'
+        App\Domain\Messaging\Interfaces\WhatsAppApprovalsInterface: '@App\Domain\User\Verification\RecordingWhatsAppSender'
         # Pinned off, as the container's environment wins over .env.test: codes are texted in the
         # suite as before sc-750, and the WhatsApp tests replace this with WhatsApp first.
         App\Domain\User\Verification\PhoneCodeChannels:

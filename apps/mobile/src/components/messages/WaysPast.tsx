@@ -82,7 +82,7 @@ export function AskOwner({
   event: { id: string; organisationId: string };
   lead?: ReactNode;
   /** The reminder card draws it as a secondary button (sc-96965). */
-  pill?: boolean;
+  pill?: boolean | 'growing';
   /** The staff link's check stretches it across the credits inset, its label centred (sc-77904). */
   quiet?: boolean;
   testID: string;
@@ -114,7 +114,18 @@ export function AskOwner({
         <View style={styles.ways}>
           {lead}
           {sent == null &&
-            (pill ? (
+            (pill === 'growing' ? (
+              <Pill
+                label={t('eventMessages.askOwner')}
+                kind="secondary"
+                busy={ask.now === 'sending'}
+                full={false}
+                grows
+                height={tokens.sizeHit}
+                onPress={onPress}
+                testID={`${testID}.askOwner`}
+              />
+            ) : pill ? (
               <SecondaryButton
                 label={t('eventMessages.askOwner')}
                 off={ask.now === 'sending'}

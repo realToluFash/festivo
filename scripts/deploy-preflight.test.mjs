@@ -147,6 +147,7 @@ describe('the pre-flight', { timeout: 60_000 }, () => {
       'SMS_EVENTS_API_KEY_SECRET',
       'SMS_EVENTS_AUTH_TOKEN',
       'WHATSAPP_ACCESS_TOKEN',
+      'WHATSAPP_BUSINESS_ACCOUNT_ID',
       'STORAGE_KEY',
       'ASSISTANT_API_KEY',
       'MAIL_WEBHOOK_SECRET',

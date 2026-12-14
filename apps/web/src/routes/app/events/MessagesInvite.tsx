@@ -4,7 +4,7 @@ import {
   type GuestMessageCheck,
   type GuestMessagePreview,
 } from '@soirely/api-client';
-import { invitationLine, invitationWords, numberFormat } from '@soirely/domain';
+import { invitationLine, invitationWords } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -13,10 +13,18 @@ import { api } from '../../../api.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
 import { currentLocale, dateLocale, useShownLanguage } from '../../../i18n/index.ts';
 import { offButton } from '../../../offButton.ts';
-import { LetThemKnowBy, SendCredits, SmsReach, SmsWait } from './MessagesChannels.tsx';
+import {
+  InsteadOfSms,
+  LetThemKnowBy,
+  SendCredits,
+  SendPills,
+  SmsReach,
+  SmsWait,
+  WhatsAppReach,
+} from './MessagesChannels.tsx';
 import { WholeWords } from './WholeWords.tsx';
 import { remindersFigure } from './makeLiveOffer.ts';
-import { INVITE_CHANNELS, type InviteStep, type Unreachable } from './messagesInvite.ts';
+import { type InviteStep, type Unreachable } from './messagesInvite.ts';
 import './messagesInvite.css';
 
 const SHOWN = 2;
@@ -240,7 +248,7 @@ export function InviteCard({
             <p className="mg-check-line">
               {t('eventMessages.invite.noneReached', { count: refusal.count })}
             </p>
-            <LetThemKnowBy channels={channels} onChange={onChannels} offered={INVITE_CHANNELS} />
+            <LetThemKnowBy channels={channels} onChange={onChannels} />
             {refusal.guests.length > 0 && (
               <div className="mg-cant">
                 {refusal.guests.slice(0, SHOWN).map((one) => (
@@ -275,12 +283,14 @@ export function InviteCard({
   const goesTo = check.people - cant.length;
   const email = channels.includes('email');
   const sms = channels.includes('sms');
+  const whatsApp = channels.includes('whatsapp');
   const reminders = remindersFigure(
     check,
-    sms && check.credits != null && (check.credits.used > 0 || check.textsHeld > 0),
+    (sms || whatsApp) &&
+      check.credits != null &&
+      (check.credits.used > 0 || check.textsHeld > 0 || check.whatsAppHeld > 0),
   );
   const open = step.kind === 'check' ? step.seeAll : null;
-  const number = numberFormat(currentLocale());
 
   return (
     <div
@@ -372,24 +382,8 @@ export function InviteCard({
             channels={channels}
             onChange={onChannels}
             disabled={step.kind === 'sending'}
-            offered={INVITE_CHANNELS}
           />
-          {(email && check.toldByEmail > 0) || (sms && check.toldByTexts > 0) ? (
-            <ul className="mg-pills">
-              {email && check.toldByEmail > 0 && (
-                <li>
-                  <Glyph name="mail" size={15} weight={2} />
-                  {t('eventMessages.email')} · {number.format(check.toldByEmail)}
-                </li>
-              )}
-              {sms && check.toldByTexts > 0 && (
-                <li>
-                  <Glyph name="sms" size={15} weight={2} />
-                  {t('eventMessages.sms')} · {number.format(check.toldByTexts)}
-                </li>
-              )}
-            </ul>
-          ) : null}
+          <SendPills check={check} channels={channels} />
           {sms && <SmsReach check={check} />}
           {cant.length > 0 && (
             <div className="mg-cant">
@@ -411,12 +405,14 @@ export function InviteCard({
               )}
             </div>
           )}
+          {whatsApp && <WhatsAppReach check={check} />}
+          {sms && whatsApp && <InsteadOfSms check={check} />}
           <SendCredits
             check={check}
             email={email}
             sms={sms}
-            whatsApp={false}
-            wait={<SmsWait check={check} sms={sms} whatsApp={false} />}
+            whatsApp={whatsApp}
+            wait={<SmsWait check={check} sms={sms} whatsApp={whatsApp} />}
           />
           {reminders != null && (
             <p className="mg-credits" data-testid="invite-reminders">

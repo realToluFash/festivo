@@ -625,12 +625,12 @@ export interface NotificationArrival extends UnreadCount {
 export type GuestChangeKind = 'replied' | 'changed' | 'needs' | 'flagged';
 const GUEST_CHANGE_KINDS: readonly GuestChangeKind[] = ['replied', 'changed', 'needs', 'flagged'];
 
-/** Make live's offer: Soirely's invitation to the guests Not yet invited, by email and SMS, never by WhatsApp until sc-45251. */
+/** Make live's offer: Soirely's invitation to the guests Not yet invited, by email, SMS and WhatsApp (sc-45251). */
 const INVITATION_OFFER = {
   kind: 'invitation',
   audience: 'conditions',
   conditions: [{ type: 'notInvited' }],
-  channels: ['email', 'sms'],
+  channels: ['email', 'sms', 'whatsapp'],
 } as const;
 
 export interface GuestChange {
@@ -5938,7 +5938,7 @@ export class ApiClient {
     return this.post<GuestMessageCheck>(`${this.messagesPath(eventId)}/check`, input);
   }
 
-  /** Make live's offer (sc-3971): Soirely's invitation to every guest Not yet invited, by email and SMS. 422 `invitation_unreachable` with `count` when no channel reaches anybody. */
+  /** Make live's offer (sc-3971): Soirely's invitation to every guest Not yet invited, by email, SMS and WhatsApp. 422 `invitation_unreachable` with `count` when no channel reaches anybody. */
   invitationOfferCheck(eventId: string): Promise<GuestMessageCheck> {
     return this.post<GuestMessageCheck>(`${this.messagesPath(eventId)}/check`, INVITATION_OFFER);
   }

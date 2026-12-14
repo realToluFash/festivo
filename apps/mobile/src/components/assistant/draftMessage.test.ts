@@ -111,7 +111,7 @@ describe('drafting wired into the app’s assistant (sc-3994)', () => {
       "const halfSheet = assistant.form === 'sheet' && assistant.drafts?.composing === true;",
     );
     expect(parts).toMatch(/settle: SettleOn \| null =\s*assistant\.form === 'sheet'/u);
-    expect(parts).toContain('if (halfSheet) onLine();');
+    expect(parts).toContain('if (halfSheet) (noticeWins ? onNotice : onLine)();');
     expect(parts).toContain('line.measureLayout(content,');
     expect(parts).toContain('y: Math.max(0, end + tokens.spaceLg - inSight.current),');
     expect(parts).toContain('settleAt(y + height);');

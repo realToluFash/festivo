@@ -1,5 +1,5 @@
 import type { GuestMessageChannel, GuestMessageCheck } from '@soirely/api-client';
-import { listFormat } from '@soirely/domain';
+import { creditsUseKey, listFormat, numberFormat } from '@soirely/domain';
 import { type ReactNode, useId } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -10,6 +10,8 @@ const ORDER: readonly GuestMessageChannel[] = ['email', 'sms', 'whatsapp'];
 
 const CHIP_KEY = { email: 'email', sms: 'sms', whatsapp: 'whatsApp' } as const;
 
+const GLYPH = { email: 'mail', sms: 'sms', whatsapp: 'whatsApp' } as const;
+
 /** Let them know by: Email, SMS and WhatsApp, each a tick chip, at the head of New message (with its label) and again in the check (sc-3946). */
 export function LetThemKnowBy({
   channels,
@@ -17,7 +19,6 @@ export function LetThemKnowBy({
   disabled = false,
   labelled = false,
   labelledBy,
-  offered = ORDER,
 }: {
   channels: readonly GuestMessageChannel[];
   onChange: (next: GuestMessageChannel[]) => void;
@@ -25,8 +26,6 @@ export function LetThemKnowBy({
   labelled?: boolean;
   /** The line above the ticks that names them, in place of Let them know by. */
   labelledBy?: string;
-  /** The chips shown: an invitation offers Email and SMS only (sc-3971). */
-  offered?: readonly GuestMessageChannel[];
 }) {
   const { t } = useTranslation();
   const label = useId();
@@ -37,7 +36,7 @@ export function LetThemKnowBy({
       aria-label={labelled || labelledBy != null ? undefined : t('eventMessages.letThemKnowBy')}
       aria-labelledby={labelled ? undefined : labelledBy}
     >
-      {offered.map((channel) => {
+      {ORDER.map((channel) => {
         const on = channels.includes(channel);
 
         return (
@@ -49,7 +48,7 @@ export function LetThemKnowBy({
             className={on ? 'mg-tick is-on' : 'mg-tick'}
             disabled={disabled}
             onClick={() =>
-              onChange(offered.filter((one) => (one === channel ? !on : channels.includes(one))))
+              onChange(ORDER.filter((one) => (one === channel ? !on : channels.includes(one))))
             }
           >
             {on && <Glyph name="tick" size={15} weight={2.8} />}
@@ -98,7 +97,7 @@ export function SmsReach({ check }: { check: GuestMessageCheck }) {
   );
 }
 
-/** "WhatsApp reaches 12 of 142 · 98 have no mobile number, 2 stopped WhatsApp and 30 haven't agreed to WhatsApp": each guest counted once (sc-110578). */
+/** "WhatsApp reaches 12 of 142 · 98 have no mobile number, 2 stopped WhatsApp, 30 haven't agreed to WhatsApp and 3 have US numbers": each guest counted once (sc-110578, sc-45251). */
 export function WhatsAppReach({ check }: { check: GuestMessageCheck }) {
   const { t } = useTranslation();
   const counted = (reason: string) =>
@@ -106,10 +105,12 @@ export function WhatsAppReach({ check }: { check: GuestMessageCheck }) {
   const noMobile = counted('no_address');
   const stopped = counted('opted_out');
   const notAgreed = counted('no_whatsapp_consent');
+  const usNumbers = counted('us_number');
   const parts = [
     noMobile > 0 ? t('eventMessages.noMobile', { count: noMobile }) : null,
     stopped > 0 ? t('eventMessages.stoppedWhatsAppCount', { count: stopped }) : null,
     notAgreed > 0 ? t('eventMessages.notAgreedWhatsApp', { count: notAgreed }) : null,
+    usNumbers > 0 ? t('eventMessages.usNumbers', { count: usNumbers }) : null,
   ].filter((part) => part != null);
   const head = t('eventMessages.whatsAppReaches', {
     count: check.toldByWhatsApp,
@@ -125,6 +126,33 @@ export function WhatsAppReach({ check }: { check: GuestMessageCheck }) {
           : `${head} · ${listFormat(currentLocale(), { type: 'conjunction' }).format(parts)}`}
       </span>
     </p>
+  );
+}
+
+/** Email · 87, SMS · 39 and WhatsApp · 12 in the check: each ticked channel that tells anybody. */
+export function SendPills({
+  check,
+  channels,
+}: {
+  check: Pick<GuestMessageCheck, 'toldByEmail' | 'toldByTexts' | 'toldByWhatsApp'>;
+  channels: readonly GuestMessageChannel[];
+}) {
+  const { t } = useTranslation();
+  const told = { email: check.toldByEmail, sms: check.toldByTexts, whatsapp: check.toldByWhatsApp };
+  const shown = ORDER.filter((channel) => channels.includes(channel) && told[channel] > 0);
+
+  if (shown.length === 0) return null;
+
+  return (
+    <ul className="mg-pills">
+      {shown.map((channel) => (
+        <li key={channel}>
+          <Glyph name={GLYPH[channel]} size={15} weight={2} />
+          {t(`eventMessages.${CHIP_KEY[channel]}`)} ·{' '}
+          {numberFormat(currentLocale()).format(told[channel])}
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -149,7 +177,10 @@ export function SendCredits({
   whatsApp,
   wait,
 }: {
-  check: Pick<GuestMessageCheck, 'credits' | 'textsHeld' | 'whatsAppHeld'>;
+  check: Pick<
+    GuestMessageCheck,
+    'credits' | 'textsHeld' | 'whatsAppHeld' | 'toldByTexts' | 'toldByWhatsApp'
+  >;
   email: boolean;
   sms: boolean;
   whatsApp: boolean;
@@ -164,7 +195,10 @@ export function SendCredits({
 
   const textsHeld = sms ? check.textsHeld : 0;
   const whatsAppHeld = whatsApp ? check.whatsAppHeld : 0;
-  const uses = !whatsApp ? 'textsUse' : !sms ? 'whatsAppUse' : 'textsAndWhatsAppUse';
+  const uses = creditsUseKey(check, [
+    ...(sms ? (['sms'] as const) : []),
+    ...(whatsApp ? (['whatsapp'] as const) : []),
+  ]);
 
   return (
     <>

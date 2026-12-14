@@ -268,6 +268,7 @@ export function RunCardView({ card, schedule }: { card: RunCard; schedule: Sched
             label={t('runningOrder.acceptAll')}
             kind="primary"
             full={!wide}
+            grows
             height={wide ? tokens.sizeHit : tokens.sizeHitPhonePrimary}
             onPress={() => schedule.run.acceptAll(card.callId)}
             testID="runningOrder.acceptAll"
@@ -276,6 +277,7 @@ export function RunCardView({ card, schedule }: { card: RunCard; schedule: Sched
             label={t('runningOrder.discard')}
             kind="secondary"
             full={!wide}
+            grows
             height={wide ? tokens.sizeHit : tokens.sizeHitPhonePrimary}
             onPress={() => schedule.run.discardAll(card.callId)}
             testID="runningOrder.discardAll"

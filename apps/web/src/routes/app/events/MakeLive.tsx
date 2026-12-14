@@ -466,11 +466,11 @@ function InvitationOffer({
         <div className="ml-cost" data-testid="make-live-cost">
           {cost.kind === 'covered' && (
             <p className="ml-credits">
-              {`${t('eventMessages.textsUse', { count: cost.used })} ${t('eventMessages.creditsAfter', { count: cost.after })}`}
+              {`${t(`eventMessages.${cost.uses}`, { count: cost.used })} ${t('eventMessages.creditsAfter', { count: cost.after })}`}
             </p>
           )}
           {cost.kind === 'waits' && cost.used > 0 && (
-            <p className="ml-credits">{t('eventMessages.textsUse', { count: cost.used })}</p>
+            <p className="ml-credits">{t(`eventMessages.${cost.uses}`, { count: cost.used })}</p>
           )}
           {cost.kind === 'waits' && cost.either && (
             <p className="ml-either">
@@ -478,7 +478,13 @@ function InvitationOffer({
               {t('eventMessages.emailEitherWay')}
             </p>
           )}
-          {cost.kind === 'waits' && (
+          {cost.kind === 'waits' && cost.whatsAppHeld > 0 && (
+            <p className="ml-waits">
+              <Glyph name="clock" size={15} weight={2.2} />
+              {t('eventMessages.whatsAppHeld', { count: cost.whatsAppHeld })}
+            </p>
+          )}
+          {cost.kind === 'waits' && cost.held > 0 && (
             <p className="ml-waits">
               <Glyph name="clock" size={15} weight={2.2} />
               {t('eventMessages.smsHeld', { count: cost.held })}

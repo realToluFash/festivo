@@ -1,6 +1,8 @@
 import {
   LOCALES,
+  type Translate,
   callingCode,
+  companionShown,
   compareGuestNames,
   emailProblem,
   eventAllows,
@@ -742,12 +744,42 @@ export interface Person {
   companion: Companion | null;
 }
 
+const placeWords =
+  (first: (host: string) => string, nth: (host: string, nth: number) => string): Translate =>
+  (key: string, values?: Record<string, string | number>) =>
+    key === 'guestList.guestOfNth'
+      ? nth(String(values?.host), Number(values?.nth))
+      : first(String(values?.host));
+
+const PLACE_WORDS = placeWords(GW.guestOf, GW.guestOfNth);
+const REMOVE_WORDS = placeWords(GW.removeCompanionOf, GW.removeCompanionOfNth);
+
+/** The product's rule for a place (sc-172313): its name, or "Guest of {holder}" numbered from the second blank place. */
+export function placeName(host: string, names: readonly (string | null)[], at: number): string {
+  return companionShown(PLACE_WORDS, host, names, at);
+}
+
+/** Remove's accessible name, numbered by the same count as `placeName`; `label` stands in when nothing names the place. */
+export function removePlaceName(
+  host: string,
+  names: readonly (string | null)[],
+  at: number,
+  label: string,
+): string {
+  const name = names[at]?.trim() ?? '';
+
+  if (name !== '') return GW.removeNamed(name);
+  if (host.trim() === '') return GW.removeNamed(label);
+
+  return companionShown(REMOVE_WORDS, host, names, at);
+}
+
 export function companionName(host: Guest, companion: Companion): string {
-  const at = host.companions.indexOf(companion);
-
-  if (companion.name != null && companion.name.trim() !== '') return companion.name;
-
-  return at <= 0 ? GW.guestOf(host.name) : GW.guestOfNth(host.name, at + 1);
+  return placeName(
+    host.name,
+    host.companions.map((one) => one.name),
+    host.companions.indexOf(companion),
+  );
 }
 
 export function sorted(list: readonly Guest[]): Guest[] {
@@ -2533,7 +2565,7 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
     case 'editCompanions':
       return edit('musa', {
         values: { companions: [{ id: 'musa-c1', name: 'Hauwa Bello' }] },
-        removed: GW.guestOfNth('Alhaji Musa Bello', 2),
+        removed: GW.guestOf('Alhaji Musa Bello'),
       });
     case 'editMax':
       return edit('musa', {

@@ -7,11 +7,18 @@ import {
   showsWorking,
   workingWords,
 } from '@soirely/domain';
-import { type ReactNode, type Ref, type RefObject, useEffect, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  type Ref,
+  type RefObject,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   type HostInstance,
-  Pressable,
   ScrollView,
   type ScrollViewInstance,
   StyleSheet,
@@ -32,7 +39,6 @@ import {
   showsStartAgain,
 } from '../../kit/assistantTalk.ts';
 import { tokens } from '../../theme/tokens.ts';
-import { TextField } from '../Field.tsx';
 import { Glyph } from '../Glyph.tsx';
 import { Pill } from '../SettingsParts.tsx';
 import { TextAction } from '../SummaryRows.tsx';
@@ -42,6 +48,13 @@ import {
   screenReaderHolds,
   useScreenReaderOn,
 } from '../screenReaderFocus.ts';
+import {
+  AssistantForm,
+  AssistantHeader,
+  HEAD_SCROLLS_FROM,
+  StopPill,
+  StopSquare,
+} from './AssistantControls.tsx';
 import { CostAnswer, CostChips } from './CostCard.tsx';
 import { DraftCard, OpeningChips, type SettleOn } from './DraftParts.tsx';
 import {
@@ -57,8 +70,6 @@ import { SeatCardView, SeatInstead, SeatOffer } from './SeatCard.tsx';
 
 const BODY = 16;
 const LINE = Math.ceil(BODY * 1.45);
-/** From here the header scrolls with the conversation, so at the largest sizes nothing is cut off above the keys. */
-const HEAD_SCROLLS_FROM = 1.35;
 /** How often the screen reader's focus is read while Stop shows, so a turn that ends by itself knows whether Stop held it. */
 const HOLDS_EVERY_MS = 250;
 
@@ -199,32 +210,6 @@ function Question({ text }: { text: string }) {
   );
 }
 
-/** sc-160678: Stop's square, filled on the button and an outline on a Stopped turn, so the mark never reads as a control. */
-function StopSquare({ filled }: { filled: boolean }) {
-  return <View style={filled ? styles.squareFilled : styles.squareOutline} />;
-}
-
-/** In Ask's place while a turn is in progress: secondary, never red and never primary, since it ends only the answer; Ask's height, so the row does not jump. */
-function StopPill({ onPress, ref }: { onPress: () => void; ref: Ref<ViewInstance> }) {
-  const { t } = useTranslation();
-
-  return (
-    <Pressable
-      ref={ref}
-      onPress={onPress}
-      style={({ pressed }) => [styles.stop, pressed && styles.pressed]}
-      accessibilityRole="button"
-      accessibilityLabel={t('assistant.stop')}
-      testID="assistant.stop"
-    >
-      <StopSquare filled />
-      <Text size={16} weight="semibold" accessible={false} style={styles.ink}>
-        {t('assistant.stop')}
-      </Text>
-    </Pressable>
-  );
-}
-
 function TurnView({
   turn,
   assistant,
@@ -296,6 +281,7 @@ function TurnView({
                 label={t('assistant.tryAgain')}
                 kind={again.held ? 'off' : 'secondary'}
                 full={false}
+                grows
                 height={tokens.sizeHitPhonePrimary}
                 onPress={again.onPress}
                 accessibilityLabel={
@@ -320,13 +306,21 @@ function TurnView({
   );
 }
 
-function Notice({ assistant, words }: { assistant: EventAssistantShared; words: string }) {
+function Notice({
+  assistant,
+  words,
+  ref,
+}: {
+  assistant: EventAssistantShared;
+  words: string;
+  ref: Ref<ViewInstance> | undefined;
+}) {
   const { t } = useTranslation();
   const { talk } = assistant;
   const again = talk.online && noticeOffersTryAgain(talk.notice, talk.again);
 
   return (
-    <View style={styles.notice} testID="assistant.notice">
+    <View ref={ref} style={styles.notice} testID="assistant.notice">
       <View style={styles.noticeLine}>
         <Glyph
           name={talk.online ? 'alert' : 'wifiOff'}
@@ -343,6 +337,7 @@ function Notice({ assistant, words }: { assistant: EventAssistantShared; words: 
           label={t('assistant.tryAgain')}
           kind={talk.canRetry ? 'secondary' : 'off'}
           full={false}
+          grows
           height={tokens.sizeHit}
           onPress={talk.retry}
           testID="assistant.tryAgain"
@@ -379,6 +374,9 @@ export function AssistantBody({
     (seating == null || seating.offer === 'explainsOnly');
   const { turns } = talk.conversation;
   const notice = noticeKey(talk.notice, talk.online);
+  const large = fontScale >= HEAD_SCROLLS_FROM;
+  const noticeWins = large && notice != null && !talk.full;
+  const noticeRef = useRef<ViewInstance>(null);
   const written = talk.asking?.written ?? '';
   const toInput = () => setTimeout(() => moveScreenReaderFocus(input.current), FOCUS_AFTER_MS);
   const stopRef = useRef<ViewInstance>(null);
@@ -391,16 +389,6 @@ export function AssistantBody({
     empty && assistant.drafts != null && assistant.questionsOnly == null
       ? assistant.drafts.chips
       : [];
-
-  const opening = useRef(true);
-  useEffect(() => {
-    if (opening.current) {
-      opening.current = false;
-      return;
-    }
-    acted.current = null;
-    scroll.current?.scrollToEnd({ animated: true });
-  }, [turns.length, talk.pending, notice, written]);
 
   const halfSheet = assistant.form === 'sheet' && assistant.drafts?.composing === true;
   const onLine = () => {
@@ -424,6 +412,33 @@ export function AssistantBody({
       });
     });
   };
+  const onNotice = () => {
+    const content = scroll.current?.getInnerViewRef();
+    const at = noticeRef.current;
+    if (content == null || at == null || inSight.current === 0) return false;
+    at.measureLayout(content, (_x, y, _width, height) =>
+      scroll.current?.scrollTo({
+        y: Math.max(0, y + height + tokens.spaceLg - inSight.current),
+        animated: true,
+      }),
+    );
+    return true;
+  };
+  const bringLatestIntoView = useEffectEvent(() => {
+    if (noticeWins && onNotice()) return;
+    scroll.current?.scrollToEnd({ animated: true });
+  });
+
+  const opening = useRef(true);
+  useEffect(() => {
+    if (opening.current) {
+      opening.current = false;
+      return;
+    }
+    acted.current = null;
+    bringLatestIntoView();
+  }, [turns.length, talk.pending, notice, written]);
+
   const settle: SettleOn | null =
     assistant.form === 'sheet'
       ? (line, foot) => {
@@ -485,66 +500,76 @@ export function AssistantBody({
     setTimeout(() => moveScreenReaderFocus(input.current), FOCUS_AFTER_MS);
   };
 
-  const head = (
-    <View style={styles.head}>
-      {grabber}
-      <View style={styles.headRow}>
-        <View style={styles.mark}>
-          <Glyph name="sparkle" size={20} ink={tokens.colorAccentText} weight={2} />
-        </View>
-        <View style={styles.titles}>
-          <Text
-            ref={title}
-            size={18}
-            weight="bold"
-            accessibilityRole="header"
-            style={[styles.title, styles.ink]}
-          >
-            {t('assistant.title')}
-          </Text>
-          <Text size={14} weight="medium" style={[styles.small, styles.secondary]}>
-            {t('assistant.knows', {
-              event: assistant.eventName,
-              area: t(`eventNav.${assistant.area}`),
-            })}
-          </Text>
-        </View>
-        {showsStartAgain(turns, talk.pending) && (
-          <TextAction
-            label={t('assistant.startAgain')}
-            onPress={restart}
-            testID="assistant.startAgain"
-          />
-        )}
-        <Pressable
-          onPress={onClose}
-          style={({ pressed }) => [styles.close, pressed && styles.pressed]}
-          accessibilityRole="button"
-          accessibilityLabel={t('assistant.close')}
-          testID="assistant.close"
-        >
-          <Glyph name="x" size={20} ink={tokens.colorInk} weight={2.2} />
-        </Pressable>
-      </View>
-    </View>
+  const offering =
+    !talk.full &&
+    (questions.length > 0 ||
+      drafting.length > 0 ||
+      notice != null ||
+      schedule != null ||
+      seating != null ||
+      assistant.costChips);
+  const offers = (
+    <>
+      {(questions.length > 0 || drafting.length > 0) && (
+        <OpeningChips
+          questions={questions}
+          onQuestion={talk.ask}
+          chips={drafting}
+          cost={assistant.drafts?.cost ?? null}
+          onAsk={(chip) => assistant.drafts?.ask(chip)}
+          offline={!talk.online}
+        />
+      )}
+      {notice != null && (
+        <Notice ref={large ? noticeRef : undefined} assistant={assistant} words={t(notice)} />
+      )}
+      {schedule != null && <RunChips schedule={schedule} onAsk={talk.ask} />}
+      {seating != null && (
+        <SeatOffer
+          seating={seating}
+          onAsk={talk.ask}
+          askable={talk.online && talk.pending == null && !talk.full}
+        />
+      )}
+      {assistant.costChips && (
+        <CostChips askable={talk.online && talk.pending == null && !talk.full} onAsk={talk.ask} />
+      )}
+    </>
   );
-  const headScrolls = fontScale >= HEAD_SCROLLS_FROM;
+
+  const head = (
+    <AssistantHeader
+      fontScale={fontScale}
+      grabber={grabber}
+      title={title}
+      titleLabel={t('assistant.title')}
+      knows={t('assistant.knows', {
+        event: assistant.eventName,
+        area: t(`eventNav.${assistant.area}`),
+      })}
+      closeLabel={t('assistant.close')}
+      restartLabel={t('assistant.startAgain')}
+      restartable={showsStartAgain(turns, talk.pending)}
+      onClose={onClose}
+      restart={restart}
+    />
+  );
 
   return (
     <View style={styles.body}>
-      {!headScrolls && head}
+      {!large && head}
       <ScrollView
         ref={scroll}
         style={styles.grow}
         onLayout={(event) => {
           inSight.current = event.nativeEvent.layout.height;
-          if (halfSheet) onLine();
+          if (halfSheet) (noticeWins ? onNotice : onLine)();
         }}
         contentContainerStyle={styles.talk}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
       >
-        {headScrolls && head}
+        {large && head}
         <View style={styles.ai} testID="assistant.aiLine">
           <Glyph name="info" size={18} ink={tokens.colorInkSecondary} weight={2.2} />
           <Text size={14.5} weight="semibold" style={[styles.small, styles.ink, styles.grow]}>
@@ -617,6 +642,7 @@ export function AssistantBody({
             )}
           </View>
         )}
+        {large && offering && <View style={styles.offers}>{offers}</View>}
       </ScrollView>
       {schedule != null && (
         <RunUndoToast schedule={schedule} bottom={footHeight + tokens.spaceMd} />
@@ -634,6 +660,7 @@ export function AssistantBody({
               label={t('assistant.startAgain')}
               kind="secondary"
               full={false}
+              grows
               height={tokens.sizeHit}
               onPress={restart}
               testID="assistant.full.startAgain"
@@ -641,55 +668,29 @@ export function AssistantBody({
           </View>
         ) : (
           <>
-            {(questions.length > 0 || drafting.length > 0) && (
-              <OpeningChips
-                questions={questions}
-                onQuestion={talk.ask}
-                chips={drafting}
-                cost={assistant.drafts?.cost ?? null}
-                onAsk={(chip) => assistant.drafts?.ask(chip)}
-                offline={!talk.online}
-              />
-            )}
-            {notice != null && <Notice assistant={assistant} words={t(notice)} />}
-            {schedule != null && <RunChips schedule={schedule} onAsk={talk.ask} />}
-            {seating != null && (
-              <SeatOffer
-                seating={seating}
-                onAsk={talk.ask}
-                askable={talk.online && talk.pending == null && !talk.full}
-              />
-            )}
-            {assistant.costChips && (
-              <CostChips
-                askable={talk.online && talk.pending == null && !talk.full}
-                onAsk={talk.ask}
-              />
-            )}
-            <View style={styles.form}>
-              <TextField
-                ref={input}
-                value={talk.typed}
-                onChangeText={talk.type}
-                placeholder={t('assistant.input')}
-                accessibilityLabel={t('assistant.input')}
-                grows={4}
-                style={styles.input}
-                testID="assistant.input"
-              />
-              {talk.pending == null ? (
-                <Pill
-                  label={t('assistant.ask')}
-                  kind={talk.canSend ? 'primary' : 'off'}
-                  full={false}
-                  height={tokens.sizeHitPhonePrimary}
-                  onPress={talk.send}
-                  testID="assistant.ask"
-                />
-              ) : (
-                <StopPill ref={stopRef} onPress={stop} />
-              )}
-            </View>
+            {!large && offers}
+            <AssistantForm
+              large={large}
+              input={input}
+              value={talk.typed}
+              onChangeText={talk.type}
+              label={t('assistant.input')}
+              action={
+                talk.pending == null ? (
+                  <Pill
+                    label={t('assistant.ask')}
+                    kind={talk.canSend ? 'primary' : 'off'}
+                    full={false}
+                    grows
+                    height={tokens.sizeHitPhonePrimary}
+                    onPress={talk.send}
+                    testID="assistant.ask"
+                  />
+                ) : (
+                  <StopPill label={t('assistant.stop')} ref={stopRef} onPress={stop} />
+                )
+              }
+            />
           </>
         )}
       </View>
@@ -704,38 +705,13 @@ const styles = StyleSheet.create({
   secondary: { color: tokens.colorInkSecondary },
   line: { lineHeight: LINE },
   small: { lineHeight: 14.5 * 1.4 },
-  pressed: { opacity: tokens.opacityPressed },
-  head: {
-    paddingHorizontal: tokens.spaceXxl,
-    paddingBottom: tokens.spaceLg,
-    borderBottomWidth: 1,
-    borderBottomColor: tokens.colorBorder,
-  },
-  headRow: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
-  mark: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: tokens.colorAccentTint,
-  },
-  titles: { flex: 1, minWidth: 0, gap: tokens.spaceHair },
-  title: { lineHeight: 18 * 1.25 },
-  close: {
-    width: tokens.sizeHit,
-    height: tokens.sizeHit,
-    borderRadius: tokens.sizeHit / 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: tokens.colorInset,
-  },
   talk: {
     paddingHorizontal: tokens.spaceXxl,
     paddingTop: tokens.spaceXl,
     paddingBottom: tokens.space3xl,
     gap: tokens.spaceXl,
   },
+  offers: { gap: tokens.spaceXl },
   ai: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -774,26 +750,6 @@ const styles = StyleSheet.create({
     borderColor: tokens.colorAttentionBorder,
     backgroundColor: tokens.colorAttentionTint,
   },
-  stop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: tokens.spaceSm,
-    height: tokens.sizeHitPhonePrimary,
-    borderRadius: tokens.sizeHitPhonePrimary / 2,
-    paddingLeft: 14,
-    paddingRight: 18,
-    borderWidth: 1.5,
-    borderColor: tokens.colorBorder,
-    backgroundColor: tokens.colorCard,
-  },
-  squareFilled: { width: 10, height: 10, borderRadius: 2, backgroundColor: tokens.colorInk },
-  squareOutline: {
-    width: 9,
-    height: 9,
-    borderRadius: 2,
-    borderWidth: 1.5,
-    borderColor: tokens.colorInkSecondary,
-  },
   foot: {
     gap: tokens.spaceMd,
     paddingHorizontal: tokens.spaceXxl,
@@ -805,8 +761,6 @@ const styles = StyleSheet.create({
   },
   notice: { gap: tokens.spaceSm, alignItems: 'flex-start' },
   noticeLine: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceSm },
-  form: { flexDirection: 'row', alignItems: 'flex-end', gap: tokens.spaceSm },
-  input: { flex: 1, minWidth: 0 },
   paneTop: { gap: tokens.spaceSm },
   paneEnd: { flexDirection: 'row', justifyContent: 'flex-end' },
   unavailable: {

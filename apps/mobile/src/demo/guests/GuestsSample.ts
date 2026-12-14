@@ -2,6 +2,7 @@ import { LOCALES } from '@soirely/domain';
 
 import { type Needs, needsOf } from './GuestNeeds.ts';
 import type { ReplyKind } from './GuestsWords.ts';
+import { RAISED } from '../limitReached/limitRules.ts';
 import type { OptOuts } from './OptOuts.ts';
 import type { WhatsAppConsent } from './WhatsAppConsent.ts';
 import type { Receipt, RowLang } from './ReplyReceipt.ts';
@@ -334,6 +335,15 @@ export const PLAN_SAMPLES = {
   roomLeft: { listed: 80, picked: 14, places: 0 },
   overLimit: { listed: 80, picked: 23, places: 3 },
   limitRefused: { listed: 80, picked: 23, places: 3 },
+} as const;
+
+/** sc-169213: Ireti at 40 at 149 with three picked, while Soirely support has raised People per event from Free's 100 to 150. */
+export const PLAN_RAISED = {
+  listed: 149,
+  picked: 3,
+  places: 0,
+  limit: RAISED.guestAdded.allowed,
+  rows: ['bimpe', 'kofi', 'kwame'],
 } as const;
 
 export interface Picked {
