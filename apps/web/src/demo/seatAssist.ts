@@ -539,12 +539,19 @@ export function discardSeats(now: Ui, id: string | null): Ui {
   };
 }
 
-/** `before` is the plan as it was until Auto-seat's proposal replaced it, so the rows are read without Auto-seat's own chairs. */
+/** `before` is the plan as it was until Auto-seat's proposal replaced it, so the rows are read without Auto-seat's own chairs. A card with no row left holding a guest stays, its open rows cleared so they never read Auto-seat's chairs as their own. */
 export function endedByAuto(now: Ui, before: Plan = now.plan): Ui {
   const assist = now.assist;
-  if (assist?.phase !== 'card' || !hasPending(before, assist)) return now;
+  if (assist?.phase !== 'card') return now;
+  if (hasPending(before, assist))
+    return { ...now, assist: { ...assist, phase: 'ended' }, spoken: SA.autoEnded };
 
-  return { ...now, assist: { ...assist, phase: 'ended' }, spoken: SA.autoEnded };
+  return {
+    ...now,
+    assist: withRows(assist, (row) =>
+      row.at === 'pending' || row.at === 'stale' ? { ...row, at: 'cleared', people: 0 } : row,
+    ),
+  };
 }
 
 export function firstName(name: string): string {

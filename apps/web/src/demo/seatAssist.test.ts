@@ -303,6 +303,9 @@ describe('discarding and ending', () => {
     const ui = endedByAuto(proposedUi(before, PRIYA, PROPOSED_AT), before.plan);
 
     expect(ui.assist?.phase).toBe('card');
+    expect(assistPending(ui)).toBe(false);
+    expect(acceptSeats(ui, ['t8'])).toBe(ui);
+    expect(discardSeats(ui, null).plan).toBe(ui.plan);
   });
 
   it('every state seeds', () => {
