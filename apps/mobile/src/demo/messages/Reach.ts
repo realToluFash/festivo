@@ -8,6 +8,7 @@ import {
   reachedOf,
   reduce,
   resultOf,
+  sendsOff,
 } from './MessagesModel.ts';
 import {
   type GroupKey,
@@ -218,7 +219,7 @@ function shownPerson(m: Messages, of: ReachedOf, person: NotReached): ReachPerso
   const at = personAt(of, person.key);
   const sentAt = m.again[at];
   if (sentAt == null) {
-    const waiting = m.waiting.includes(at);
+    const waiting = m.waiting.includes(at) || sendsOff(m, of);
 
     return {
       ...person,
@@ -444,6 +445,7 @@ function withActions(
   if (readsOnly(m)) return { ...person, fixes: [], offer: false };
   const trySms =
     !person.offer &&
+    !sendsOff(m, of) &&
     offersTrySms({ group, told: false, mobile: person.mobile, lines: person.lines });
   const open = trySms && m.trying === personAt(of, person.key) ? person.mobile : undefined;
 
@@ -687,7 +689,7 @@ export function reachViewOf(m: Messages, of: ReachedOf): ReachView {
     options,
     groups,
     empty: groups.length === 0 ? (EMPTY_LINE[filterOn] ?? null) : null,
-    resend: of === 'receipts' || reading ? 0 : resendCount(c),
+    resend: of === 'receipts' || reading || sendsOff(m, of) ? 0 : resendCount(c),
   };
 }
 
@@ -967,7 +969,7 @@ export function reduceReach(m: Messages, action: Action): Messages {
   const after = reduce(m, action);
 
   return keptFilter(
-    action.type === 'resent' && action.ticks != null
+    action.type === 'resent' && action.ticks != null && !sendsOff(m, reachedOf(m))
       ? resentPageOnly(m, after, action.ticks)
       : after,
   );

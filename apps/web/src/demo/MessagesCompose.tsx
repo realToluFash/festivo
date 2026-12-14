@@ -28,6 +28,7 @@ import {
   dayWords,
   filled,
   isNew,
+  offRefuses,
   outsIn,
   many,
   plainOf,
@@ -992,9 +993,10 @@ export function ResendCard() {
                   focus(STOPPED_FOCUS);
                   return;
                 }
+                const refused = offRefuses(inbox, thread);
                 act({ kind: 'resent', thread, ticks });
                 act({ kind: 'resend', resend: null });
-                tell(many('queued', check.count));
+                if (!refused) tell(many('queued', check.count));
                 focus('heading');
               }}
             >

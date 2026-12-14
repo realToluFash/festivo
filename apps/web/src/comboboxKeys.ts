@@ -104,7 +104,7 @@ export function useComboboxKeys({
       const next =
         event.key === 'ArrowDown' ? Math.min(active + 1, count - 1) : Math.max(active - 1, 0);
       setActive(next);
-      if (next !== active && optionIdPrefix != null) scrollToOption(optionIdPrefix, next);
+      if (optionIdPrefix != null) scrollToOption(optionIdPrefix, next);
     } else if (event.key === 'Enter' && (picking || onEnter != null)) {
       event.preventDefault();
       if (picking) onPick(active);
