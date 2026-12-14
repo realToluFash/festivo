@@ -73,6 +73,10 @@ describe('receiptGroups', () => {
     expect(guestGroupOf([{ state: 'queued', reason: null, held: 'credits' }])).toBe('held');
     expect(guestGroupOf([{ state: 'not_sent', reason: 'failed' }])).toBe('failed');
     expect(guestGroupOf([{ channel: 'sms', state: 'bounced', reason: null }])).toBe('failed');
+    expect(guestGroupOf([{ channel: 'whatsapp', state: 'bounced', reason: null }])).toBe('failed');
+    expect(guestGroupOf([{ channel: 'whatsapp', state: 'not_sent', reason: 'us_number' }])).toBe(
+      'optedOut',
+    );
     expect(guestGroupOf([{ state: 'not_sent', reason: 'too_late' }])).toBe('tooLate');
   });
 

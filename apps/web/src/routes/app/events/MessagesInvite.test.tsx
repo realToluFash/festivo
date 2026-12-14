@@ -193,22 +193,24 @@ function checks(sent: { line: string; body: unknown }[]) {
 }
 
 describe('The invitation in New message (sc-3971)', () => {
-  it('opens from Send invitations on Not yet invited, with Soirely’s words for the first guest and Email and SMS alone', async () => {
+  it('opens from Send invitations on Not yet invited, with Soirely’s words for the first guest and WhatsApp offered unticked (sc-45251)', async () => {
     inviting();
 
     expect(await screen.findByRole('button', { name: 'Not yet invited · 2' })).toBeTruthy();
     expect(await screen.findByText('Dear Ada Obi,')).toBeTruthy();
     expect(screen.getByText('Each guest gets this in their own language.')).toBeTruthy();
     expect(
-      screen.getByText('Shown on each guest’s page, in Messages. Never sent by email or text.'),
+      screen.getByText(
+        'Shown on each guest’s page, in Messages. Never sent by email, text or WhatsApp.',
+      ),
     ).toBeTruthy();
     const by = screen.getByRole('group', { name: 'Let them know by' });
     expect(
       within(by)
         .getAllByRole('checkbox')
-        .map((one) => one.textContent),
-    ).toEqual(['Email', 'SMS']);
-    expect(screen.queryByRole('checkbox', { name: 'WhatsApp' })).toBeNull();
+        .map((one) => `${one.textContent} ${one.getAttribute('aria-checked')}`),
+    ).toEqual(['Email true', 'SMS true', 'WhatsApp false']);
+    expect(screen.queryByTestId('whatsapp-reach')).toBeNull();
     expect(screen.queryByRole('textbox', { name: 'Subject' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Insert' })).toBeNull();
     expect(
@@ -248,7 +250,10 @@ describe('The invitation in New message (sc-3971)', () => {
 
     const check = await screen.findByRole('alertdialog');
     expect(within(check).queryByRole('button', { name: 'Later…' })).toBeNull();
-    expect(within(check).queryByRole('checkbox', { name: 'WhatsApp' })).toBeNull();
+    expect(
+      within(check).getByRole('checkbox', { name: 'WhatsApp' }).getAttribute('aria-checked'),
+    ).toBe('false');
+    expect(within(check).getByText('Texts use 4 credits. Credits after sending: 96.')).toBeTruthy();
     expect(checks(sent)[0]?.body).toEqual({
       audience: 'conditions',
       conditions: [{ type: 'notInvited' }],
@@ -272,6 +277,84 @@ describe('The invitation in New message (sc-3971)', () => {
         again: false,
       }),
     );
+  });
+
+  it('with WhatsApp ticked, says whom it reaches, US numbers left out, and checks and counts it as other sends do (sc-45251)', async () => {
+    const WHATSAPP = {
+      ...CHECK,
+      toldByTexts: 0,
+      toldByWhatsApp: 1,
+      insteadOfTexts: 1,
+      cantBeToldByWhatsApp: [{ guestId: 'g_ada', name: 'Ada Obi', reason: 'us_number' }],
+    };
+    const sent = inviting({ 'POST /api/events/ev_1/messages/check': () => json(WHATSAPP) });
+
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'WhatsApp' }));
+
+    expect((await screen.findByTestId('whatsapp-reach')).textContent).toBe(
+      'WhatsApp reaches 1 of 2 · 1 has a US number',
+    );
+    expect(screen.getByTestId('instead-of-sms').textContent).toBe('1 by WhatsApp instead of SMS');
+    expect(checks(sent)[0]?.body).toMatchObject({
+      channels: ['email', 'sms', 'whatsapp'],
+      kind: 'invitation',
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    const check = await screen.findByRole('alertdialog');
+    expect(within(check).getByText('WhatsApp · 1')).toBeTruthy();
+    expect(screen.getAllByTestId('whatsapp-reach')).toHaveLength(1);
+    expect(screen.getAllByTestId('instead-of-sms')).toHaveLength(1);
+    expect(within(check).getByTestId('whatsapp-reach').textContent).toBe(
+      'WhatsApp reaches 1 of 2 · 1 has a US number',
+    );
+    expect(
+      within(check).getByText('WhatsApp messages use 4 credits. Credits after sending: 96.'),
+    ).toBeTruthy();
+  });
+
+  it('shows the WhatsApp invitation, line by line with its button, and no text, for a guest WhatsApp reaches (sc-45251)', async () => {
+    inviting({
+      'GET /api/events/ev_1/messages/preview/g_ada': () =>
+        json({
+          ...PREVIEW,
+          notices: [
+            ...PREVIEW.notices,
+            {
+              channel: 'sms',
+              subject: null,
+              text: 'Ìrè Events: Ada Obi, you are invited.',
+              parts: 1,
+              unicode: true,
+              characters: 38,
+              firstText: false,
+            },
+            {
+              channel: 'whatsapp',
+              subject: null,
+              text: [
+                'Dear Ada Obi,',
+                'This is your invitation from Ìrè Events to Adaeze and Tunde on Friday, 15 November 2030.',
+                'Please reply when you can.',
+              ].join('\n'),
+              button: 'Reply on your page',
+            },
+          ],
+        }),
+    });
+
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'WhatsApp' }));
+    const preview = screen.getByRole('button', { name: 'Preview' });
+    await waitFor(() => expect(preview.getAttribute('aria-disabled')).toBe('false'));
+    fireEvent.click(preview);
+
+    expect((await screen.findByTestId('whatsapp-head')).textContent).toBe(
+      'WhatsApp · the approved template',
+    );
+    expect(screen.getByText('Please reply when you can.').tagName).toBe('P');
+    expect(screen.getByText('Reply on your page')).toBeTruthy();
+    expect(screen.queryByTestId('sms-head')).toBeNull();
   });
 
   it('counts down on the invitation’s row while the list’s own read of it waits (lead on #6741)', async () => {

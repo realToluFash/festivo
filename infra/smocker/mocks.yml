@@ -90,6 +90,29 @@
           "messages": [{ "id": "wamid.development.{{ randNumeric 12 }}", "message_status": "accepted" }]
         }
 
+# Meta's answer to which category a template was approved in (sc-45251): every template, the invitation
+# included, approved as MARKETING in en, es, fr and pt. To test utility, push a mock for this path whose
+# "category" is "UTILITY"; a language left out of "data" is not approved, and is priced as marketing.
+- request:
+    method: GET
+    path:
+      matcher: ShouldMatch
+      value: '/whatsapp/v21\.0/.*/message_templates'
+  dynamic_response:
+    engine: go_template_yaml
+    script: |
+      {{ $name := index .Request.Query.name 0 }}
+      status: 200
+      headers:
+        Content-Type: [application/json]
+      body: >
+        {"data": [
+          {"name": "{{ $name }}", "language": "en", "category": "MARKETING", "status": "APPROVED"},
+          {"name": "{{ $name }}", "language": "es", "category": "MARKETING", "status": "APPROVED"},
+          {"name": "{{ $name }}", "language": "fr", "category": "MARKETING", "status": "APPROVED"},
+          {"name": "{{ $name }}", "language": "pt_PT", "category": "MARKETING", "status": "APPROVED"}
+        ]}
+
 # Meta refusing every message for the account's payment (sc-45470): a code to a number starting
 # +23480397 answers 131042, so the API's critical log line can be seen, and the code goes by SMS.
 - request:

@@ -11,15 +11,19 @@ use App\Domain\Messaging\Model\RenderedNotification;
 use App\Domain\Messaging\Sms\Model\SmsFrom;
 use App\Domain\Messaging\Sms\PlainPunctuation;
 use App\Domain\Messaging\Sms\SmsNoticeText;
+use App\Domain\Messaging\WhatsApp\Model\WhatsAppTemplateMessage;
+use App\Domain\Messaging\WhatsApp\WhatsAppParameter;
 use App\Entity\Event;
 use App\Entity\Guest;
 use App\Enum\GuestChannel;
 use App\Enum\GuestReply;
+use App\Enum\WhatsAppCategory;
 use DateTimeImmutable;
 use DateTimeZone;
 use IntlDateFormatter;
 use IntlDatePatternGenerator;
 use LogicException;
+use Psl\Dict;
 use Psl\Str;
 use Psl\Vec;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -117,6 +121,35 @@ final readonly class InvitationWording
         $stopLink = $this->origin() . GuestEmailUnsubscribe::TEXTS_PAGE . ($preview ? '…' : $this->guestEmailUnsubscribe->token($guest->getId(), $event->getOrganisation()->getId(), GuestChannel::Texts));
 
         return $this->smsNoticeText->ended($text, $locale, $from, $first, $stopLink);
+    }
+
+    /**
+     * Soirely's approved invitation template (sc-45251): greeting, hosts, event, date and the reply-by date as its body's parameters, the guest's own link at its one button, and never the hosts' note. `body` is its words as WhatsApp shows them, one line of the template to a line.
+     *
+     * @param ?WhatsAppCategory $category the category Meta approved it in for $locale
+     * @param bool              $preview  the button's link stops at the page's path
+     */
+    public function whatsApp(Event $event, Guest $guest, string $locale, string $template, ?WhatsAppCategory $category, bool $preview = false): RenderedNotification
+    {
+        $replyBy = $this->replyBy($event, $locale, 'EEEEdMMMMy');
+        $words = Dict\map([
+            'greeting' => $guest->greeting(),
+            'hosts' => $this->hostsOf($event, $locale),
+            'event' => $event->getName(),
+            'date' => $this->day($event->getStartsAt(), $event, $locale, 'EEEEdMMMMy'),
+            ...null === $replyBy ? [] : ['replyBy' => $replyBy],
+        ], WhatsAppParameter::of(...));
+        $token = $preview ? '…' : ($guest->getLinkToken() ?? throw new LogicException('An invitation needs the guest\'s page.'));
+
+        return new RenderedNotification(
+            $this->trans('invitation.whatsapp.button', [], $locale),
+            Str\join([
+                $this->trans('invitation.whatsapp.dear', $words, $locale),
+                $this->trans('invitation.whatsapp.body', $words, $locale),
+                $this->trans(null === $replyBy ? 'invitation.whatsapp.ask_no_date' : 'invitation.whatsapp.ask', $words, $locale),
+            ], "\n"),
+            whatsApp: new WhatsAppTemplateMessage($template, $locale, Vec\values($words), $token, $category ?? WhatsAppCategory::Marketing, categoryConfirmed: null !== $category),
+        );
     }
 
     private function pageLink(Guest $guest, bool $preview): string

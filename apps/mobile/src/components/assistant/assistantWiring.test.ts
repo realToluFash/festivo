@@ -7,6 +7,8 @@ import { actionsUnder } from '../../layout/titleFit.ts';
 const read = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8');
 const state = read('./EventAssistant.tsx');
 const parts = read('./AssistantParts.tsx');
+const controls = read('./AssistantControls.tsx');
+const demo = read('../../demo/assistant/AssistantParts.tsx');
 const draftParts = read('./DraftParts.tsx');
 const frame = read('./AssistantFrame.tsx');
 const bell = read('../BellButton.tsx');
@@ -63,7 +65,8 @@ describe('opening the assistant (sc-3983)', () => {
     expect(block(frame, 'useBackToButton')).toMatch(/backToOpener\(opener\)/u);
     expect(block(state, 'backToOpener')).toMatch(/moveScreenReaderFocus\(opener\?\.current/u);
     expect(parts).not.toMatch(/autoFocus/u);
-    expect(block(parts, 'AssistantBody')).toMatch(
+    expect(block(parts, 'AssistantBody')).toMatch(/<AssistantHeader[\s\S]*?title=\{title\}/u);
+    expect(block(controls, 'AssistantHeader')).toMatch(
       /ref=\{title\}[\s\S]*?accessibilityRole="header"/u,
     );
   });
@@ -90,7 +93,7 @@ describe('the sheet and the panel', () => {
     const body = block(parts, 'AssistantBody');
     expect(body).toMatch(/const opening = useRef\(true\);/u);
     expect(body).toMatch(
-      /useEffect\(\(\) => \{\s*if \(opening\.current\) \{\s*opening\.current = false;\s*return;\s*\}\s*acted\.current = null;\s*scroll\.current\?\.scrollToEnd\(/u,
+      /useEffect\(\(\) => \{\s*if \(opening\.current\) \{\s*opening\.current = false;\s*return;\s*\}\s*acted\.current = null;\s*bringLatestIntoView\(\)/u,
     );
     expect(body.match(/scrollToEnd\(\{ animated: true \}\)/gu)).toHaveLength(1);
     expect(body).toMatch(/if \(!toCard\) return undefined;/u);
@@ -98,9 +101,30 @@ describe('the sheet and the panel', () => {
 
   it('starts a new line on Return and sends only with Ask', () => {
     const body = block(parts, 'AssistantBody');
-    expect(body).toMatch(/<TextField[\s\S]*?grows=\{4\}/u);
-    expect(body).not.toMatch(/onSubmitEditing/u);
+    expect(body).toMatch(/<AssistantForm[\s\S]*?onChangeText=\{talk\.type\}/u);
+    expect(controls).not.toMatch(/onSubmitEditing/u);
     expect(body).toMatch(/onPress=\{talk\.send\}/u);
+  });
+
+  it('shares the demo’s header and form and stacks them at 135% text', () => {
+    for (const source of [parts, demo]) {
+      expect(source).toContain('const large = fontScale >= HEAD_SCROLLS_FROM;');
+      expect(source).toMatch(/\{!large && head\}\s*<ScrollView[\s\S]*?>\s*\{large && head\}/u);
+      expect(source).toMatch(/<AssistantForm\s+large=\{large\}/u);
+    }
+    expect(controls).toContain('const HEAD_SCROLLS_FROM = 1.35;');
+    expect(controls).toMatch(/\{knows\}\s*<\/Text>\s*\{large && .*\{startAgain\}/u);
+    expect(controls).toContain('const INPUT_LINES_LARGE = 2;');
+    expect(controls).toContain('grows={large ? INPUT_LINES_LARGE : INPUT_LINES}');
+  });
+
+  it('scrolls the large-text notice and chips above the form and brings a new notice into view', () => {
+    const body = block(parts, 'AssistantBody');
+    expect(body).toMatch(/\{large && offering && .*\{offers\}.*\}\s*<\/ScrollView>/u);
+    expect(body).toMatch(/\{!large && offers\}\s*<AssistantForm/u);
+    expect(body).toMatch(/<Notice ref=\{large \? noticeRef : undefined\}/u);
+    expect(body).toContain('if (noticeWins && onNotice()) return;');
+    expect(body).toContain('at.measureLayout(content,');
   });
 
   it('moves the screen reader to the input on Start again, from the header or Full', () => {
@@ -267,7 +291,7 @@ describe('the answer as it is written (sc-160678)', () => {
     expect(body).toMatch(
       /talk\.pending == null \? \([\s\S]*?testID="assistant\.ask"[\s\S]*?<StopPill/u,
     );
-    expect(parts).toMatch(/stop: \{[\s\S]*?height: tokens\.sizeHitPhonePrimary/u);
+    expect(controls).toMatch(/stop: \{[\s\S]*?minHeight: tokens\.sizeHitPhonePrimary/u);
   });
 
   it('moves the screen reader from Stop to the input when Stop is tapped, and when the turn ends by itself while Stop held it', () => {
