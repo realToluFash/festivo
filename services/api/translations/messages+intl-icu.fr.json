@@ -863,6 +863,7 @@
     "validation.guest_message_no_guests": "Cet événement n’a encore aucun invité à qui écrire.",
     "guest_message.idempotency_key_invalid": "Envoyez une Idempotency-Key de 1 à 100 caractères, ou aucune.",
     "guest_message.not_resendable": "Nobody here is waiting for this message to be sent again.",
+    "conversation.already_matched": "This sender is already matched to a guest. Use Change guest to move them.",
     "guest_message.idempotency_key_reused": "Cette Idempotency-Key a déjà été utilisée pour un autre message. Rien n’a été envoyé.",
     "guest_message.version_required": "Envoyez dans If-Match la version du message que vous avez lue.",
     "guest_message.changed_since": "Non enregistré. Quelqu’un d’autre a modifié ce message.",
