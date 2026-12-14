@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import i18next from 'i18next';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
-import { type SeatingPlan, realtimeTopic } from '@soirely/api-client';
+import { type SeatingPlan, asSeating, realtimeTopic } from '@soirely/api-client';
 
 import { __setConfig, config } from '../../../config.ts';
 import fr from '../../../i18n/locales/fr.json';
@@ -14,6 +14,7 @@ import { deletePlanWords, sectionDeleteWords } from './SeatingArea.tsx';
 import { KeysStrip, Overlaps } from './SeatingArrange.tsx';
 import { pressedHandle } from './seatingItems.ts';
 import { keepStep, keptSteps } from './floorKept.ts';
+import { sharedNow } from './assistantShared.ts';
 
 /** The status line's Undo, not the history's Undo button beside the save line (sc-5029). */
 function lineUndoOrNull(): HTMLElement | null {
@@ -12400,6 +12401,67 @@ describe('The room’s other changes through Undo and Redo (sc-5029)', () => {
     expect(furniture(sent)).toHaveLength(1);
   });
 
+  describe("the assistant's seats, accepted", () => {
+    const seated = ADA_PARTY.map((one, index) =>
+      index < 3 ? { ...one, seat: { kind: 'table', id: 't1', seat: index + 1 } } : one,
+    );
+    const moves = [0, 1, 2].map((index) => ({
+      guestId: ADA_PARTY[index]!.id,
+      from: null,
+      to: { kind: 'table', id: 't1', seat: index + 1 },
+    }));
+    const accept = (plan: unknown) =>
+      act(() => {
+        const bridge = sharedNow('ev_1').bridge!;
+
+        bridge.take(asSeating({ measurementSystem: 'metric', plan })!);
+        bridge.seated('Ada Obi and 2 guests are at Table 1.', moves as never, () => {});
+      });
+
+    it('empty Redo', async () => {
+      signedIn();
+      await onSeating({
+        'GET /api/events/ev_1/seating-plan': () => seating(withGuests(ADA_PARTY, table())),
+        'PATCH /api/events/ev_1/seating-plan/furniture': () =>
+          seating(withGuests(ADA_PARTY, table())),
+      });
+      await chooseTable('Table 1, round, 0 of 10 seats taken');
+      fireEvent.keyDown(document.querySelector('[data-table="t1"]')!, { key: 'ArrowRight' });
+      await waitFor(() => expect(disabled('Undo')).toBe('false'));
+      fireEvent.click(historyButton('Undo'));
+      await screen.findByText('Undone. Everything is back as it was.');
+      expect(disabled('Redo')).toBe('false');
+
+      await accept(withGuests(seated, table()));
+      await waitFor(() => expect(disabled('Redo')).toBe('true'));
+    });
+
+    it("take Ctrl+Z from a deletion that never saved, so it presses the seating's Undo", async () => {
+      signedIn();
+      const sent = await onSeating({
+        'GET /api/events/ev_1/seating-plan': () => seating(withGuests(ADA_PARTY, table())),
+        'DELETE /api/events/ev_1/seating-plan/tables/t1': () => problem('internal', 500),
+        'POST /api/events/ev_1/seating-plan/guests/undo': () =>
+          moved(withGuests(ADA_PARTY, table()), []),
+      });
+      await chooseTable('Table 1, round, 0 of 10 seats taken');
+      fireEvent.click(screen.getByRole('button', { name: 'Delete table' }));
+      fireEvent.click(
+        within(await screen.findByRole('alertdialog')).getByRole('button', {
+          name: 'Delete Table 1',
+        }),
+      );
+      await waitFor(() => expect(keptSteps('ev_1', 'u_folake')).toHaveLength(1));
+
+      await accept(withGuests(seated, table()));
+      fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true });
+      await waitFor(() =>
+        expect(sent.find((one) => one.line.endsWith('/guests/undo'))?.body).toEqual({ moves }),
+      );
+      expect(keptSteps('ev_1', 'u_folake')).toHaveLength(1);
+    });
+  });
+
   describe('a room feature', () => {
     const STAGE = {
       id: 'f_stage',
@@ -12521,6 +12583,28 @@ describe('The room’s other changes through Undo and Redo (sc-5029)', () => {
         expect.objectContaining({ kind: 'feature', id: 'f_stage', rotation: 15, version: 9 }),
       ]);
       await waitFor(() => expect(disabled('Redo')).toBe('true'));
+    });
+
+    it('says who moved it when its Undo comes back 412', async () => {
+      signedIn();
+      const live = featureRoom();
+      let refuse = false;
+      const sent = await onSeating({
+        'GET /api/events/ev_1/seating-plan': live.get,
+        'PATCH /api/events/ev_1/seating-plan/furniture': (body) =>
+          refuse
+            ? problem('precondition_failed', 412, { stale: ['f_stage'], changedBy: 'Bola' })
+            : live.patch(body),
+      });
+      const stage = await chooseStage();
+
+      fireEvent.keyDown(stage, { key: 'ArrowLeft' });
+      await waitFor(() => expect(furniture(sent)).toHaveLength(1));
+      refuse = true;
+      fireEvent.click(historyButton('Undo'));
+      expect(
+        await screen.findByText('Bola just moved Stage. Your change was not saved.'),
+      ).toBeDefined();
     });
 
     it("presses its add's Undo by Ctrl+Z before the room's history, and never redoes the add", async () => {

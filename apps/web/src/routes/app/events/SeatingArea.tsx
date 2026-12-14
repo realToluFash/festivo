@@ -1699,15 +1699,15 @@ function Plan({
         }
         if (error instanceof ApiError && error.status === 412) {
           const stale = error.problem.stale?.[0];
-          const item = stale == null ? null : itemOf(stale, newest.current);
+          const item = stale == null ? '' : nameById(stale);
           const name = error.problem.changedBy;
 
           settle(items);
           setSave('saved');
           refuseStep(
-            name == null || item == null
+            name == null || item === ''
               ? t('seating.notSaved')
-              : t('seating.stepRefused', { name, item: itemName(t, item) }),
+              : t('seating.stepRefused', { name, item }),
           );
           setReloads((n) => n + 1);
           setNote(null);
@@ -2422,7 +2422,7 @@ function Plan({
   const lent = useRef<SeatingBridge | null>(null);
   useEffect(() => {
     lent.current = {
-      take: onSeating,
+      take: hostSeated,
       seated: (words, moves, after) => {
         setBar({ tone: 'undo', words, undo: () => undoMoves(moves, after) });
         setHeard(words);
@@ -2653,15 +2653,15 @@ function Plan({
   /** A tool's 412 says the choice changed under it; an Undo or Redo's says sc-5028's words (sc-5029). */
   const staleStep = (error: ApiError, room = false) => {
     const stale = error.problem.stale?.[0];
-    const item = stale == null ? null : itemOf(stale, newest.current);
+    const item = stale == null ? '' : nameById(stale);
     const name = error.problem.changedBy;
 
     refuseStep(
-      name == null || item == null
+      name == null || item === ''
         ? t('seating.notSaved')
         : room
-          ? t('seating.stepRefused', { name, item: itemName(t, item) })
-          : t('seating.stepChanged', { name, table: itemName(t, item) }),
+          ? t('seating.stepRefused', { name, item })
+          : t('seating.stepChanged', { name, table: item }),
     );
     setReloads((n) => n + 1);
     reload();
