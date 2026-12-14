@@ -39,7 +39,7 @@ it('scrolls to the keyboard option using the nearest edges, including after whee
 
     list.scrollTop = 48;
     scroll.mockImplementationOnce(() => {
-      list.scrollTop = 4;
+      expect(list.scrollTop).toBe(0);
     });
     fireEvent.keyDown(field, { key: 'ArrowUp' });
     expect(scroll.mock.contexts.at(-1)).toBe(first);
