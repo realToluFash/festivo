@@ -50,6 +50,7 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
       'lucia',
       'lucia',
       'lucia',
+      'lucia',
       'kwame',
       'unknown',
       'kwame',
@@ -214,6 +215,7 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
     expect(noticeCostOf(m, 'lucia')?.waits).toBe(true);
     expect(tellNowBy(m, 'lucia')).toEqual(['email']);
     expect(startOf('noticeAskFailed', false).notice?.ask).toBe('failed');
+    expect(startOf('noticeAskLimited', false).notice?.ask).toBe('limited');
   });
 
   it('gives a Read-only member no actions, and the conversation’s lines their words', () => {

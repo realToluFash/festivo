@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 
+import { SAMPLE_RETRY_AFTER, askAnswer, askLiftsAt, limitEndsAt } from './askLimited.ts';
 import type { AutoKey } from './automaticMessages.ts';
 import {
   type AskState,
@@ -21,6 +22,8 @@ export interface CreditsWarnings {
   leaving: boolean;
   way: Way;
   ask: AskState;
+  /** The minute the last 429 named, while its Not sent line shows (sc-171229). */
+  liftsAt: number | null;
   owners: number;
   live: boolean;
   /** The bell lists one item per warned send, under Messages. */
@@ -53,6 +56,11 @@ export function useCreditsWarningState(state: string | null): CreditsWarnings | 
     ask: start?.ask ?? 'ready',
     pressed: start?.pressed ?? null,
   });
+  const [opened] = useState(Date.now);
+  const limit = start?.limited === true ? limitEndsAt(opened) : null;
+  const [liftsAt, setLiftsAt] = useState(() =>
+    start?.limited === true ? askLiftsAt(SAMPLE_RETRY_AFTER, opened) : null,
+  );
   const timer = useRef<number | undefined>(undefined);
   const first = useRef(true);
 
@@ -73,6 +81,7 @@ export function useCreditsWarningState(state: string | null): CreditsWarnings | 
     leaving,
     way: start.way,
     ask,
+    liftsAt,
     owners: start.owners,
     live: start.live,
     bell: start.bell,
@@ -82,11 +91,13 @@ export function useCreditsWarningState(state: string | null): CreditsWarnings | 
 
       if (next === ask) return;
       setAsk(next);
+      setLiftsAt(null);
       window.clearTimeout(timer.current);
       timer.current = window.setTimeout(() => {
-        const sent = navigator.onLine;
+        const { sent, liftsAt: at } = askAnswer(navigator.onLine, limit, Date.now());
 
-        setAsk((now) => answerAsk(now, sent));
+        setLiftsAt(at);
+        setAsk((was) => answerAsk(was, sent));
         if (sent) focusSoon(`[data-cwn-asked="${key}"]`);
       }, ASKING_MS);
     },

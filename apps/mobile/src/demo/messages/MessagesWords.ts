@@ -262,6 +262,7 @@ function countParts(waiting: number, notMatched: number): string[] {
 }
 
 export const say = {
+  askLimited: (time: string) => `Not sent. Try again at ${time}.`,
   section: (word: string, count: number) => `${word} · ${count}`,
   where: (where: string, text: string) => `${where} · ${text}`,
   automaticRow: (name: string) => `Automatic · ${name}`,

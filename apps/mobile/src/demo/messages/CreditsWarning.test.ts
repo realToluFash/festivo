@@ -65,8 +65,26 @@ describe('the credits warning in the app (sc-163882)', () => {
     expect(nextShort([remindersWarning(), beforeWarning()])).toBeNull();
   });
 
+  it('past the hourly limit, says when under the pressed banner only (sc-171229)', () => {
+    const two = creditsStart('creditsWarningTwoAskLimited');
+
+    expect(creditsStart('creditsWarningAskLimited')).toMatchObject({
+      limited: true,
+      ask: 'failed',
+      pressed: 'reminders',
+    });
+    expect(two).toMatchObject({ limited: true, ask: 'failed', pressed: 'before' });
+    expect(bannerAsk(two, 'before')).toMatchObject({ failed: true });
+    expect(bannerAsk(two, 'reminders')).toMatchObject({ failed: false });
+    expect(creditsStart('creditsWarningAskFailed').limited).not.toBe(true);
+    expect(CW.notSent(Date.parse('2026-12-14T10:27:00Z'))).toMatch(
+      /^Not sent\. Try again at \d\d:\d\d\.$/u,
+    );
+    expect(CW.notSent(null)).toBe('Not sent. Try again in a moment.');
+  });
+
   it('has the web’s states, the one-owner confirmation and the bell on a muted event among them', () => {
-    expect(CREDITS_STATES).toHaveLength(15);
+    expect(CREDITS_STATES).toHaveLength(17);
     expect(creditsStart('creditsWarningAskedOne')).toMatchObject({ ask: 'sent', owners: 1 });
     expect(CW.asked(1)).toBe('The owner has been sent the link to Plan and billing.');
     expect(creditsStart('creditsWarningBell').bellMuted).not.toBe(true);

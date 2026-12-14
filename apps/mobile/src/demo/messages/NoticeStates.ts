@@ -31,6 +31,7 @@ export const NOTICE_STATES = [
   'noticeAskOwner',
   'noticeAskSent',
   'noticeAskFailed',
+  'noticeAskLimited',
   'textsBackOn',
   'attachmentsNotKept',
   'sharedNumber',
@@ -59,7 +60,7 @@ export type Extra =
   | { kind: 'shared'; count: number }
   | { kind: 'later'; text: string; time: string; attachments: number };
 
-export type Asking = 'ready' | 'sent' | 'failed';
+export type Asking = 'ready' | 'sent' | 'failed' | 'limited';
 
 export interface Turn {
   channel?: ChannelKey;
@@ -157,6 +158,8 @@ export function noticeCaseOf(state: string | null): NoticeCase | null {
       return { key: 'lucia', ask: 'sent', typed: true };
     case 'noticeAskFailed':
       return { key: 'lucia', ask: 'failed', typed: true };
+    case 'noticeAskLimited':
+      return { key: 'lucia', ask: 'limited', typed: true };
     case 'textsBackOn':
       return {
         key: 'kwame',
@@ -189,6 +192,7 @@ export function readerOf(state: string | null): string | null {
     case 'noticeAskOwner':
     case 'noticeAskSent':
     case 'noticeAskFailed':
+    case 'noticeAskLimited':
       return 'Bisi Okafor';
     case 'readOnly':
       return 'Kofi Mensah';

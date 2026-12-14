@@ -8,4 +8,5 @@ export const WW = {
   ownersSent_one: 'The owner has been sent the link to Plan and billing.',
   ownersSent_other: 'The owners have been sent the link to Plan and billing.',
   askFailed: 'Not sent. Try again in a moment.',
+  askLimited: 'Not sent. Try again at {{time}}.',
 } as const;

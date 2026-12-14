@@ -254,6 +254,7 @@ export const MESSAGES_STATES = [
   'askSent',
   'askSentOne',
   'askFailed',
+  'askLimited',
   'sendWithout',
   ...NOTICE_STATES,
   ...TAP_STATES,

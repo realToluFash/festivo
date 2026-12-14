@@ -7,6 +7,7 @@ import {
   endOf,
   limitStateOf,
   mayAsk,
+  notSentLine,
   planWayOf,
   RAISED,
   SAMPLE,
@@ -79,6 +80,20 @@ describe('the refusal at a limit, in the app (sc-3930)', () => {
     expect(mayAsk({ now: 'sent', owners: 'one' })).toBe(false);
     expect(answerOf(true, 'one')).toEqual({ now: 'notSent' });
     expect(answerOf(false, 'one')).toEqual({ now: 'sent', owners: 'one' });
+  });
+
+  it('past the hourly limit names the 429’s minute, rounded up, and falls back to in a moment (sc-171229)', () => {
+    const answered = Date.parse('2026-12-14T10:08:10Z');
+    const limited = answerOf(false, 'several', '1100', answered);
+
+    expect(limited).toEqual({ now: 'notSent', liftsAt: Date.parse('2026-12-14T10:27:00Z') });
+    expect(notSentLine(limited)).toMatch(/^Not sent\. Try again at \d\d:\d\d\.$/u);
+    expect(mayAsk(limited)).toBe(true);
+    for (const header of ['0', '-1', '1.5', '', 'soon'])
+      expect(answerOf(false, 'several', header, answered)).toEqual({ now: 'notSent' });
+    expect(notSentLine({ now: 'notSent' })).toBe('Not sent. Try again in a moment.');
+    expect(answerOf(true, 'several', '1100', answered)).toEqual({ now: 'notSent' });
+    expect(limitState('liveLimited')).toMatchObject({ role: 'other', limited: true });
   });
 
   it('opens an unknown state as live events for billing.manage', () => {
