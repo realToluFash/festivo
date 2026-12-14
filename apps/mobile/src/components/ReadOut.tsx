@@ -191,7 +191,7 @@ export function useSendingWords(sending: string | undefined): () => Promise<void
 }
 
 /** Resolves once TalkBack has said `words` in full, behind what it says of the button going busy; at once with no screen reader. A TalkBack that stays busy is waited for a further `MOVE_GIVES_UP_MS`, so "Sending…" can hold the screen about 9 s at most. */
-async function onceSendingSaid(words: string): Promise<void> {
+export async function onceSendingSaid(words: string): Promise<void> {
   if (Platform.OS !== 'android' || !(await AccessibilityInfo.isScreenReaderEnabled())) return;
 
   await new Promise<void>((done) => {

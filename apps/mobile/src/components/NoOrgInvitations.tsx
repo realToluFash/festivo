@@ -52,7 +52,8 @@ export function NoOrgInvitationRow({
   row: InvitationRow;
   said?: ReactNode;
   answer?: unknown;
-  onAnswer: (yes: boolean) => void;
+  /** `sendingSaid` is awaited before the answer takes the buttons away (sc-166076). */
+  onAnswer: (yes: boolean, sendingSaid: () => Promise<void>) => void;
   onOpen: () => void;
 }) {
   const { t } = useTranslation();
@@ -64,7 +65,7 @@ export function NoOrgInvitationRow({
         : row.decline.busy
           ? row.decline
           : null;
-  useSendingWords(pressed == null ? undefined : t(pressed.busyLabel));
+  const sendingSaid = useSendingWords(pressed == null ? undefined : t(pressed.busyLabel));
   const named = (button: AnswerButton) =>
     sendingName(
       Platform.OS,
@@ -130,7 +131,7 @@ export function NoOrgInvitationRow({
                 busy={row.accept.busy}
                 full={false}
                 height={tokens.sizeHit}
-                onPress={() => !row.accept.off && onAnswer(true)}
+                onPress={() => !row.accept.off && onAnswer(true, sendingSaid)}
                 testID={NO_ORG_IDS.accept(id)}
               />
               <Pill
@@ -141,7 +142,7 @@ export function NoOrgInvitationRow({
                 busy={row.decline.busy}
                 full={false}
                 height={tokens.sizeHit}
-                onPress={() => !row.decline.off && onAnswer(false)}
+                onPress={() => !row.decline.off && onAnswer(false, sendingSaid)}
                 testID={NO_ORG_IDS.decline(id)}
               />
             </View>

@@ -45,21 +45,29 @@ export function useLifecycleAction<C extends object, R extends { kind: string }>
   const tell = (refusal: Exclude<R, { kind: 'failed' }>) => setAsking(refusal);
   const close = () => !pending && setAsking(null);
 
-  const go = (choice: C, call: () => Promise<{ event: OrganisationEvent }>) => {
+  /** `sendingSaid` is awaited before the answer closes the ask or a refusal replaces it (sc-166076). */
+  const go = (
+    choice: C,
+    call: () => Promise<{ event: OrganisationEvent }>,
+    sendingSaid: () => Promise<void>,
+  ) => {
     setAsking(confirming(choice, true, false));
     call().then(
-      ({ event: moved }) => {
+      async ({ event: moved }) => {
+        await sendingSaid();
         setAsking(null);
         onChange(moved);
         onDone?.();
       },
-      (error: unknown) => {
+      async (error: unknown) => {
         const refusal = refusalOf(error);
 
         if (refusal.kind === 'failed') {
           setAsking(confirming(choice, false, true));
           return;
         }
+
+        await sendingSaid();
 
         const shown = refusal as Exclude<R, { kind: 'failed' }>;
 

@@ -54,8 +54,10 @@ describe('Sending words heard once with TalkBack (sc-162335)', () => {
     expect(remove).toMatch(
       /label: t\('eventDelete\.delete'\),\s*busyLabel: t\('eventDelete\.deleting'\),/u,
     );
-    expect(remove).toContain('onPress: () => void submit(),');
-    expect(remove).toContain('onSubmitEditing={() => void submit()}');
+    expect(remove).toContain('onPress: (sendingSaid) => void submit(sendingSaid),');
+    expect(remove).toContain(
+      "onSubmitEditing={() => void submit(() => onceSendingSaid(t('eventDelete.deleting')))}",
+    );
     expect(source('FocusNav.tsx')).toContain(
       'useSendingWords(verb?.busy === true ? verb.busyLabel : undefined);',
     );
@@ -327,6 +329,7 @@ describe('Every other button’s sending words heard once (sc-166076)', () => {
     [['..', '..', 'app', '(sign-in)', 'sign-in.tsx'], '.then(async (next) => {'],
     [['CreateWalkWindow.tsx'], "if (answer.kind === 'created') {"],
     [['..', '..', 'app', 'unreachable.tsx'], 'answered: () => void', 'sendingSaid().then('],
+    [['NewEvent.tsx'], 'await sendingSaid();', "setStatus('created');"],
   ])(
     '%s waits for its words to be said before the answer replaces the button (sc-166076)',
     (path, answered, said = 'await sendingSaid();') => {
@@ -364,13 +367,8 @@ function escape(words: string): string {
 const SENDING_UNAWAITED: Record<string, string> = {
   'src/components/LifecycleSheet.tsx':
     'says words only given `confirm.sending`, and its one caller in the app, Cancel request in lost-two-factor, gives none',
-  'src/components/AskLayer.tsx': 'not traced yet: its 18 callers own what the answer does',
-  'src/components/OrgDropDown.tsx': 'not traced yet: Join and Decline answer through the switcher',
-  'src/components/NoOrgInvitations.tsx': 'not traced yet: NoOrganisation owns the answer',
-  'src/components/budget/PayerSend.tsx': 'not traced yet: the payer row owns the answer',
-  'src/components/FocusNav.tsx': 'not traced yet: each screen owns its header verb',
-  'src/components/MenuPicksParts.tsx': 'not traced yet: the menu picks screen owns the download',
-  'src/components/ShiftClockCard.tsx': 'not traced yet: My night owns Clock in and Clock out',
+  'src/components/ShiftClockCard.tsx':
+    'the card stays on My night through the answer, and qa3 heard Clocking in… and Clocking out… 2 of 2 on main',
 };
 
 function sourcesUnder(folder: string): string[] {
@@ -406,5 +404,51 @@ describe("every button's sending words are awaited before its answer takes it aw
 
   it('names only callers that still exist', () => {
     for (const file of Object.keys(SENDING_UNAWAITED)) expect(callers).toContain(file);
+  });
+});
+
+/** Asks and header verbs with sending words whose answer leaves them standing, or whose wait is in the screen named. */
+const ASK_UNAWAITED: Record<string, string> = {
+  'src/kit/noOrgInvitations.ts': 'words only: the rows hand their wait to answerInvitation',
+  'src/kit/makeLive.ts': 'words only: MakeLive.tsx waits for them',
+  'src/kit/membersRecovery.ts': 'words only: settings/members.tsx waits for them',
+  'src/components/EventEdits.tsx':
+    'the shell: EventPartEdits.tsx waits on Save, and Show latest closes its ask as it is pressed',
+  'src/components/ColoursScreen.tsx': 'the shell: settings/personalisation.tsx waits on Save',
+  'src/components/EmailDomainsScreens.tsx':
+    'the shell: settings/data-and-control/email-domains.tsx waits on Verify',
+  'src/components/Handover.tsx': 'the shell: MemberHandover.tsx and LeaveHandover.tsx wait',
+};
+
+describe('every ask and header verb waits for its sending words (sc-166076)', () => {
+  const asking = [...sourcesUnder('app'), ...sourcesUnder('src')]
+    .filter((file) => !/(AskLayer|FocusNav)\.tsx$|[/\\]demo[/\\]/u.test(file))
+    .filter((file) => /busyWords[:,]|busyLabel: /u.test(readFileSync(file, 'utf8')));
+
+  it('finds the screens that use them', () => {
+    expect(asking).toEqual(
+      expect.arrayContaining([
+        'src/components/DeleteEvent.tsx',
+        'src/components/AccountPage.tsx',
+        'src/components/AccountAdd.tsx',
+        'src/components/MakeDoorCode.tsx',
+        'src/components/SecurityPage.tsx',
+      ]),
+    );
+  });
+
+  it.each(asking.filter((file) => ASK_UNAWAITED[file] == null))('%s waits for them', (file) => {
+    expect(readFileSync(file, 'utf8')).toMatch(
+      /await (?:sendingSaid|onceSendingSaid)\(|\(sendingSaid\)|, sendingSaid\)/u,
+    );
+  });
+
+  it('names only screens that still use them', () => {
+    for (const file of Object.keys(ASK_UNAWAITED)) expect(asking).toContain(file);
+  });
+
+  it('AskLayer and FocusNav hand their wait to the verb', () => {
+    expect(source('AskLayer.tsx')).toContain('onConfirm?.(sendingSaid);');
+    expect(source('FocusNav.tsx')).toContain('() => verb.onPress(sendingSaid)');
   });
 });

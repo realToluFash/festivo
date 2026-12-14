@@ -208,6 +208,7 @@ export function AccountPage({
     what: 'promote' | 'remove',
     proof: string | null,
     atOnce: boolean,
+    sendingSaid: () => Promise<void> = async () => {},
   ): Promise<void> {
     if (acting) return;
     setActing(true);
@@ -221,6 +222,7 @@ export function AccountPage({
       else
         await (kind === 'email' ? api.removeEmailAddress(row.id) : api.removePhoneNumber(row.id));
       await onChanged();
+      await sendingSaid();
       const words =
         what === 'promote'
           ? promotedWords(kind, row.shown, t)
@@ -230,6 +232,7 @@ export function AccountPage({
     } catch (refusal) {
       const changed = await rereadAfterRefusal(codeOf(refusal), rereadAccount);
       const message = rowRefusal(refusal, kind, t);
+      await sendingSaid();
       setAsk(null);
       setScreen(null);
       // The row may be gone, so the reason goes on the card's line, where it can be read out.
@@ -259,13 +262,13 @@ export function AccountPage({
     );
   }
 
-  function promoteEmail(row: Contact): void {
+  function promoteEmail(row: Contact, sendingSaid: () => Promise<void>): void {
     const proof = heldProof();
     // An address signs the account in, so it is proved first; a proof still standing is enough.
     if (proof == null) {
       setAsk(null);
       show('confirm', 'promote');
-    } else void act('email', row, 'promote', proof, false);
+    } else void act('email', row, 'promote', proof, false, sendingSaid);
   }
 
   const contacts = (kind: ContactKind) => {
@@ -369,8 +372,8 @@ export function AccountPage({
         onKeep={() => {
           if (!acting) setAsk(null);
         }}
-        onConfirm={() => {
-          if (openedRow != null) promoteEmail(openedRow);
+        onConfirm={(sendingSaid) => {
+          if (openedRow != null) promoteEmail(openedRow, sendingSaid);
         }}
         testID="account.promote"
       />
@@ -394,8 +397,9 @@ export function AccountPage({
         onKeep={() => {
           if (!acting) setAsk(null);
         }}
-        onConfirm={() => {
-          if (openedRow != null) void act(openedKind, openedRow, 'remove', null, false);
+        onConfirm={(sendingSaid) => {
+          if (openedRow != null)
+            void act(openedKind, openedRow, 'remove', null, false, sendingSaid);
         }}
         testID="account.remove"
       />
@@ -448,12 +452,13 @@ export function AccountPage({
           startCountry={account.organisationCountry ?? ''}
           opener={opener}
           onClose={() => setScreen(null)}
-          onAdd={async ({ typed, country }) => {
+          onAdd={async ({ typed, country }, sendingSaid) => {
             try {
               await (kind === 'email'
                 ? api.addEmailAddress(typed)
                 : api.addPhoneNumber(country, typed));
               await onChanged();
+              await sendingSaid();
               done(t('contacts.added'));
 
               return null;

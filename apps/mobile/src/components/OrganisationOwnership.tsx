@@ -163,18 +163,21 @@ export function OwnershipSection({
     setScreen(step);
   }
 
-  async function leave(): Promise<void> {
+  async function leave(sendingSaid: () => Promise<void>): Promise<void> {
     if (leaving) return;
     setLeaving(true);
     setNotLeft(null);
 
     try {
       await calls.leaveOrganisation(organisation.id);
+      await sendingSaid();
       setAsk(null);
       onGone();
     } catch (error) {
-      if (error instanceof ApiError && error.is('last_owner')) setAsk('onlyOwner');
-      else setNotLeft(refusalTitle(error, t('ownership.failed')));
+      if (error instanceof ApiError && error.is('last_owner')) {
+        await sendingSaid();
+        setAsk('onlyOwner');
+      } else setNotLeft(refusalTitle(error, t('ownership.failed')));
     } finally {
       setLeaving(false);
     }
@@ -210,7 +213,7 @@ export function OwnershipSection({
           onKeep: () => {
             if (!leaving) setAsk(null);
           },
-          onConfirm: () => void leave(),
+          onConfirm: (sendingSaid) => void leave(sendingSaid),
         };
   return (
     <>

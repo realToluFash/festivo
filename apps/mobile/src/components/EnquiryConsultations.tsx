@@ -712,12 +712,13 @@ export function CancelConsultationAsk({
       }}
       failed={failed ? t('enquiries.consultations.notCancelled') : null}
       onKeep={onKeep}
-      onConfirm={() => {
+      onConfirm={(sendingSaid) => {
         if (busy) return;
         setBusy(true);
         setFailed(false);
         api.cancelConsultation(organisationId, enquiry.id, consultation.id).then(
-          (next) => {
+          async (next) => {
+            await sendingSaid();
             setBusy(false);
             onDone(next);
           },

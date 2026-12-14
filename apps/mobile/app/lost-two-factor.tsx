@@ -704,6 +704,8 @@ function Codes({
   // The first wrong code's line, new with each refusal: with the keys up its AboveKeyboardView brings it, and that moves nothing with them down.
   const [refused, setRefused] = useState<{ field: RecoveryField } | null>(null);
   const [asking, setAsking] = useState(false);
+  // Held from the press until its answer is shown, so the 5-second read cannot replace the screen while the words are said (sc-166076).
+  const answering = useRef(false);
   const sendingSaid = useSendingWords(asking ? t('lostTwoFactor.asking') : undefined);
   // New with each tap that fails, or that finds the codes spent, so the same words are read out again.
   const [failed, setFailed] = useState<object | null>(null);
@@ -727,9 +729,11 @@ function Codes({
     const watching = setInterval(() => {
       api
         .recoveryState(recovery)
-        .then(onState)
+        .then((next) => {
+          if (!answering.current) onState(next);
+        })
         .catch((refusal: unknown) => {
-          if (replacedElsewhere(refusal)) onReplaced();
+          if (replacedElsewhere(refusal) && !answering.current) onReplaced();
         });
     }, 5000);
 
@@ -787,6 +791,7 @@ function Codes({
 
     keysStayDown();
     setAsking(true);
+    answering.current = true;
     setFailed(null);
 
     try {
@@ -819,6 +824,7 @@ function Codes({
 
       if (marked != null) {
         setErrors(Object.fromEntries(marked.map((field) => [field, wrong[field]])));
+        answering.current = false;
         for (const field of marked) boxes[field].current?.refuse();
         if (marked[0] != null) {
           setRefused(Keyboard.isVisible() ? null : { field: marked[0] });
@@ -833,11 +839,15 @@ function Codes({
           refusal.is('verification_code_exhausted') ||
           refusal.is('recovery_request_proved'))
       ) {
-        onState(await api.recoveryState(recovery).catch(() => state));
+        const latest = await api.recoveryState(recovery).catch(() => state);
+        await sendingSaid();
+        answering.current = false;
+        onState(latest);
         setFoundSpent({});
         return;
       }
 
+      answering.current = false;
       setFailed({});
     }
   }

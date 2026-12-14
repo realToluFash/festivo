@@ -46,7 +46,7 @@ import {
   useMessagesStop,
   useStopRefusal,
 } from './MessagesStop.tsx';
-import { readOut } from './ReadOut.tsx';
+import { onceSendingSaid, readOut } from './ReadOut.tsx';
 import { type ScreenReaderTarget } from './screenReaderFocus.ts';
 import { Glyph } from './Glyph.tsx';
 import { DeliveryMark } from './MessageMarks.tsx';
@@ -188,6 +188,7 @@ export function useMakeLive({
     }
 
     const step = await makeLiveWithHost(api, base, current.typed);
+    if (step.kind !== 'hostRefused') await onceSendingSaid(t('eventLive.making'));
 
     if (step.kind === 'live') {
       changed(step.tagged);
@@ -283,6 +284,7 @@ export function useMakeLive({
       offer.key,
       offer.check.rates,
     );
+    if (!stopped && sent.kind !== 'failed') await onceSendingSaid(t('eventLive.sending'));
 
     if (stopped) {
       setAsking({ ...offer, sending: false, failed: false });
