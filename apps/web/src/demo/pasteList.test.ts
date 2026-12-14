@@ -67,6 +67,14 @@ describe('what a pasted row needs, with the organisation’s code', () => {
     expect(rows[2]?.phone).toBe('+44 7911 123456');
   });
 
+  it('names row 6, with no name and no email, by its number as pasted', () => {
+    const name = pasteRows(WORKED, NIGERIA)[5]?.issues[0];
+
+    expect(name?.fixes.map((fix) => [fix.label, fix.done])).toEqual([
+      ['Use the phone as the name for now', 'Named “0812 345 6789” for now'],
+    ]);
+  });
+
   it('offers Add +44 in a British organisation, though the list’s only coded number is +44 anyway', () => {
     expect(withCode('07911 123456', BRITAIN)).toBe('+44 7911 123456');
     expect(withCode('0803 123 4567', BRITAIN)).toBe('+44 8031 234567');

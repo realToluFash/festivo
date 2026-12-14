@@ -193,7 +193,9 @@ export const PW = {
   use: (number: string) => `Use ${number}`,
   phoneDone: (number: string) => `Phone: ${number}`,
   useEmail: 'Use the email as the name for now',
-  useEmailDone: (email: string) => `Named “${email}” for now`,
+  namedEmail: (email: string) => `Named “${email}” for now`,
+  usePhone: 'Use the phone as the name for now',
+  namedPhone: (phone: string) => `Named “${phone}” for now`,
   leaveEmpty: 'Leave empty',
   leftEmpty: 'Phone left empty',
   drop: 'Drop this row',
@@ -264,6 +266,20 @@ function phoneIssue(numbers: readonly string[], org: Org): Issue | null {
   };
 }
 
+/** sc-3781's No name fixes: the email, or with no email the number as pasted. */
+function nameFixes(email: string | null, number: string | undefined): Fix[] {
+  if (email != null)
+    return [
+      { key: 'useEmail', label: PW.useEmail, done: PW.namedEmail(email), outcome: 'create' },
+    ];
+  if (number != null)
+    return [
+      { key: 'usePhone', label: PW.usePhone, done: PW.namedPhone(number), outcome: 'create' },
+    ];
+
+  return [];
+}
+
 /** The rows of a paste, each with what it needs: a missing name, and a number that is not yet one to save. */
 export function pasteRows(text: string, org: Org): PasteRow[] {
   return readLines(text).map((row) => {
@@ -274,17 +290,7 @@ export function pasteRows(text: string, org: Org): PasteRow[] {
             part: 'name',
             kind: 'noName',
             sentence: PW.noName,
-            fixes:
-              row.email == null
-                ? []
-                : [
-                    {
-                      key: 'useEmail',
-                      label: PW.useEmail,
-                      done: PW.useEmailDone(row.email),
-                      outcome: 'create',
-                    },
-                  ],
+            fixes: nameFixes(row.email, row.numbers[0]),
           }
         : null;
     const first = row.numbers[0];

@@ -104,6 +104,17 @@ describe('Or paste a list, on Import in the web’s demo (sc-171854)', () => {
     ).toBeDefined();
   });
 
+  it('names row 6 by its number as pasted, and Drop this row stays beside it', async () => {
+    await opened('pasteApplied');
+    expect(within(row(6)).getByRole('button', { name: /Drop this row/u })).toBeDefined();
+    fireEvent.click(
+      within(row(6)).getByRole('button', { name: 'Use the phone as the name for now' }),
+    );
+
+    expect(within(row(6)).getByText('Named “0812 345 6789” for now')).toBeDefined();
+    expect(screen.getByRole('heading', { level: 1, name: 'All 7 rows decided' })).toBeDefined();
+  });
+
   it('offers Use for each of Aunty Bisi’s two numbers, the code added', async () => {
     await opened('pasteTwo');
 
