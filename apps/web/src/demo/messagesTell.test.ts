@@ -5,6 +5,7 @@ import { GROUPS } from './messagesTo.ts';
 import { NEW_PLACE, STARTS_LATER, changed, rowsInOrder, sectionsOf, seedOf } from './messages.ts';
 import {
   READY,
+  STANDARD,
   byName,
   creditsWords,
   dayStillToCome,
@@ -12,6 +13,7 @@ import {
   figuresArrive,
   mergeUntold,
   pressSend,
+  quietWords,
   sheetOf,
   tellSeedOf,
   titleOf,
@@ -61,6 +63,18 @@ describe('Tell guests, every kind (sc-4330)', () => {
     expect(creditsWords(sheetOf([toldOfKind('callOff')]).figures)).toBe(
       'Texts and WhatsApp messages use 48 credits.',
     );
+    const noWhatsApp = STANDARD.pills.filter((pill) => pill.channel !== 'whatsApp');
+
+    expect(creditsWords({ ...STANDARD, pills: noWhatsApp })).toBe('Texts use 43 credits.');
+  });
+
+  it('names the same paid channels in the quiet-hours line (sc-171830)', () => {
+    const quiet = tellSeedOf('tellQuiet')?.figures;
+
+    expect(quiet && quietWords(quiet)).toBe(
+      'Texts and WhatsApp messages to 3 people wait until 09:00, their time.',
+    );
+    expect(quietWords(STANDARD)).toBeNull();
   });
 
   it('puts changes for different guests each under its item, counting each guest once', () => {

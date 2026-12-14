@@ -5,7 +5,7 @@ import { DRAFT_COUNTS, DRAFT_GUESTS } from '../guests/GuestsSample.ts';
 import { formatCount } from '../messages/MessagesSample.ts';
 import { W as MW } from '../messages/MessagesWords.ts';
 import { STOP_SEEN, type SoirelyStop, onSendPress, refusedNow } from '../messages/SoirelyStop.ts';
-import { LIVE, W, liveCounted, sayLive, t } from './EventsWords.ts';
+import { LIVE, W, liveCounted, sayLive, t, usesKey } from './EventsWords.ts';
 import type { SampleEvent } from './EventsSample.ts';
 
 export const MAKE_LIVE_STATES = [
@@ -329,13 +329,6 @@ export interface Credits {
   waiting: number;
 }
 
-/** The credits line's three forms (sc-45251): texts, texts and WhatsApp messages, or WhatsApp messages. */
-function usesKey(texts: number, whatsApp: number) {
-  if (whatsApp === 0) return 'textsUse' as const;
-
-  return texts === 0 ? ('whatsAppUse' as const) : ('textsAndWhatsAppUse' as const);
-}
-
 /** A text goes only when its whole cost fits in what is left; the rest wait, in sc-3963's lines. */
 export function creditsOf(reach: Reach): Credits {
   const texts = reach.texts.reduce((sum, cost) => sum + cost, 0);
@@ -343,7 +336,7 @@ export function creditsOf(reach: Reach): Credits {
 
   if (whatsApp > 0 && reach.balance >= texts + whatsApp)
     return {
-      line: `${liveCounted(usesKey(texts, whatsApp), texts + whatsApp)} ${sayLive.creditsAfter(formatCount(reach.balance - texts - whatsApp))}`,
+      line: `${liveCounted(usesKey(texts > 0, whatsApp > 0), texts + whatsApp)} ${sayLive.creditsAfter(formatCount(reach.balance - texts - whatsApp))}`,
       waiting: 0,
     };
 

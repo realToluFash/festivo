@@ -17,6 +17,7 @@ import {
   figuresArrive,
   lineWords,
   pressSend,
+  quietWords,
   sentWords,
   sheetOf,
   titleOf,
@@ -77,6 +78,7 @@ export function TellDialog({
   const shown = flow.figures === 'shown';
   const of = sheet.figures;
   const after = of.balance - of.credits;
+  const waits = quietWords(of);
 
   const clearRefusal = useRef(stop.clear);
 
@@ -217,9 +219,7 @@ export function TellDialog({
             )
           )}
           {shown && of.held != null && <p className="mg-tell-hint">{many('held', of.held)}</p>}
-          {shown && of.quiet != null && (
-            <p className="mg-tell-hint">{many('quiet', of.quiet.count, { time: of.quiet.time })}</p>
-          )}
+          {shown && waits != null && <p className="mg-tell-hint">{waits}</p>}
           {flow.line === 'early' && (
             <p key={flow.presses} className="mg-tell-hint" role="status">
               {lineWords(flow.line)}

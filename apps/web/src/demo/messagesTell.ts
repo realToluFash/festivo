@@ -14,7 +14,9 @@ import {
   filled,
   many,
   toldOf,
+  usesKey,
 } from './messages.ts';
+import { waitWords } from './messagesSms.ts';
 import type { TellState } from './messagesTellStates.ts';
 
 export type TellKind =
@@ -246,13 +248,17 @@ export function titleOf(figures: Figures | null): string {
 export function creditsWords(figures: Figures): string {
   const reaches = (channel: Pill['channel']) =>
     figures.pills.some((pill) => pill.channel === channel && pill.count > 0);
-  const uses = !reaches('whatsApp')
-    ? 'textsUse'
-    : reaches('sms')
-      ? 'textsAndWhatsAppUse'
-      : 'whatsAppUse';
 
-  return many(uses, figures.credits);
+  return many(usesKey(reaches('sms'), reaches('whatsApp')), figures.credits);
+}
+
+/** The quiet-hours line names exactly the paid channels in the audience, as the credits line does (sc-171830). */
+export function quietWords(figures: Figures): string | null {
+  if (figures.quiet == null) return null;
+  const reaches = (channel: Pill['channel']) =>
+    figures.pills.some((pill) => pill.channel === channel && pill.count > 0);
+
+  return waitWords(reaches('sms'), reaches('whatsApp'), figures.quiet.count, figures.quiet.time);
 }
 
 export function sentWords(figures: Figures): string {

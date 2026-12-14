@@ -17,6 +17,7 @@ import {
   fieldEvents,
   figuresArrive,
   pressSend,
+  quietWords,
   runOf,
   sendingWords,
   sheetOf,
@@ -125,6 +126,14 @@ describe('sc-4330: tell guests about a change', () => {
     expect(credits('tellLink')).toBe('WhatsApp messages use 5 credits.');
     expect(credits('tellMenuOne')).toBe('WhatsApp messages use 4 credits.');
     expect(credits('tellCallOff')).toBe('Texts and WhatsApp messages use 48 credits.');
+    expect(say.tellCredits(43, true, false)).toBe('Texts use 43 credits.');
+  });
+
+  it('the quiet-hours line names the same paid channels as the credits line (sc-171830)', () => {
+    expect(quietWords(sheet('tellQuiet'))).toBe(
+      'Texts and WhatsApp messages to 3 people wait until 09:00, their time.',
+    );
+    expect(quietWords(sheet('tellLink'))).toBeNull();
   });
 
   it('Send says who it is sending to', () => {
