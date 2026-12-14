@@ -3,7 +3,8 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { chairWord } from '../seating/SeatingModel.ts';
+import { type Action, reduce } from '../seating/SeatingActs.ts';
+import { type Seating, chairWord } from '../seating/SeatingModel.ts';
 import { sampleItems, sampleTray } from '../seating/SeatingSample.ts';
 import { planningOf } from '../seating/SeatingStart.ts';
 import {
@@ -20,6 +21,7 @@ import {
   endedByAuto,
   groupChip,
   hasPending,
+  liveMarks,
   markedOn,
   namesOf,
   offerOf,
@@ -205,6 +207,31 @@ describe('the card', () => {
     const after = seatedOn(plan(), colleagueSeats(plan(), 't7'));
     expect(pendingPeople(after, card)).toBe(7);
     expect(planLine(after, card)).toBe('A plan for 7 of 12 guests without a seat.');
+  });
+
+  it('keeps the companions of a guest seated alone by hand proposed, and Accept seats only them', () => {
+    const card = proposalFor(plan(), 'everyone');
+    const m = [
+      { type: 'pick', id: 'amaka' },
+      { type: 'tapItem', id: 't4' },
+      { type: 'seatJust' },
+    ].reduce(
+      (one: Seating, action) => reduce(one, action as Action),
+      planningOf('plan', 'landscape'),
+    );
+    const after: Plan = { items: m.items, tray: m.tray };
+    const row = card.rows.find((one) => one.table === 't8');
+    const left = row == null ? [] : liveMarks(after, row);
+    expect(namesOf(left)).toBe('2 guests of Amaka Eze');
+    expect(planLine(after, card)).toBe('A plan for 7 of 12 guests without a seat.');
+
+    const done = accept(after, card, 't8');
+    expect(done?.words).toBe('2 seated at Table 8. Guests aren’t told until you message them.');
+    const seated = seatedOn(after, done?.seat ?? []);
+    expect(seated.tray.some((party) => party.lead === 'Guest of Amaka Eze')).toBe(false);
+    expect(
+      seated.items.find((it) => it.id === 't8')?.chairs.filter((c) => c.who === 'Amaka Eze'),
+    ).toEqual([]);
   });
 
   it('puts the seats back on Undo, and opens their row again', () => {

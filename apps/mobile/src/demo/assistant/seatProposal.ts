@@ -330,13 +330,23 @@ export function proposalFor(plan: Plan, asked: Chip, over: Card['over'] = null):
 
 const open = (row: Row): boolean => row.at === 'pending' || row.at === 'stale';
 
-/** A row's chairs that still stand: a guest seated by hand or no longer waiting has left it, and so has a chair someone took (sc-3993, A guest who leaves the proposal). */
+/** The party a tray party was split from: seating part of a party by hand leaves the rest waiting as `<id>-rest-<n>`. */
+const rootOf = (id: string): string => id.replace(/(?:-rest-\d+)+$/u, '');
+
+/** A row's chairs that still stand, each under the tray party that now holds its guest: a guest seated by hand or no longer waiting has left it, their companions stay (sc-3993, A guest seated by hand after the proposal), and a chair someone took has gone. */
 export function liveMarks(plan: Plan, row: Row): Mark[] {
   if (!open(row)) return [];
-  const waiting = new Set(plan.tray.filter(coming).map((party) => party.id));
-  return row.marks.filter((mark) => {
+  const waiting = new Map<string, string[]>();
+  for (const party of plan.tray.filter(coming))
+    for (const who of membersOf(party)) {
+      const key = `${rootOf(party.id)}|${who}`;
+      waiting.set(key, [...(waiting.get(key) ?? []), party.id]);
+    }
+  return row.marks.flatMap((mark) => {
     const chair = plan.items.find((item) => item.id === mark.table)?.chairs[mark.chair];
-    return waiting.has(mark.party) && chair?.state === 'empty';
+    if (chair?.state !== 'empty') return [];
+    const party = waiting.get(`${rootOf(mark.party)}|${mark.who}`)?.shift();
+    return party == null ? [] : [{ ...mark, party }];
   });
 }
 
