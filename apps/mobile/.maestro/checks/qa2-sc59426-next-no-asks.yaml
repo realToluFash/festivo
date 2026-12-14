@@ -9,4 +9,5 @@ appId: host.exp.Exponent
 - scrollUntilVisible: { element: { id: 'next.given' }, timeout: 30000, centerElement: true }
 - waitForAnimationToEnd: { timeout: 2000 }
 - extendedWaitUntil: { visible: { id: 'next.given' }, timeout: 5000 }
+- extendedWaitUntil: { visible: { id: 'next.noAsks' }, timeout: 10000 }
 - takeScreenshot: next-${L}-askNone-product

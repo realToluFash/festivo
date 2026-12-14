@@ -1,5 +1,10 @@
-# sc-59426: the waiter answers the first ask on Next with the API stopped once next-${L}-beforeOffline is taken (offwatch starts it again at the answerOffline shot): the neutral notice under Next's lines, then gone on reconnect without a tap. Needs ${METRO_URL}, ${EVENT_ID}, ${L}, ${ORIENT}.
+# sc-59426: the waiter answers the first ask on Next with the API stopped through batch/helper.js: the neutral notice ${NOTICE} (next.answerOffline on an open tray, next.askOffline on an open ask) under Next's lines, then gone on reconnect without a tap. The API is brought back when the check ends. Needs ${METRO_URL}, ${EVENT_ID}, ${NOTICE}, ${L}, ${ORIENT}.
 appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
 ---
 - setOrientation: ${ORIENT}
 - openLink: ${METRO_URL}/--/events/${EVENT_ID}/floor?tab=service
@@ -9,11 +14,18 @@ appId: host.exp.Exponent
 - tapOn: { id: 'next\.ask\..*' }
 - extendedWaitUntil: { visible: { id: 'ask\.choose\..*' }, timeout: 15000 }
 - takeScreenshot: next-${L}-beforeOffline
-- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 45000, optional: true }
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=offline
 - tapOn: { id: 'ask\.choose\..*' }
 - waitForAnimationToEnd: { timeout: 3000 }
-- extendedWaitUntil: { visible: { id: 'next.answerOffline' }, timeout: 20000 }
+- extendedWaitUntil: { visible: { id: '${NOTICE}' }, timeout: 20000 }
 - takeScreenshot: next-${L}-answerOffline
-- extendedWaitUntil: { notVisible: { id: 'next.answerOffline' }, timeout: 90000 }
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=up
+- extendedWaitUntil: { notVisible: { id: '${NOTICE}' }, timeout: 90000 }
 - waitForAnimationToEnd: { timeout: 3000 }
 - takeScreenshot: next-${L}-answerReconnected

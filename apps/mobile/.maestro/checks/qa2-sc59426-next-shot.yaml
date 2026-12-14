@@ -6,7 +6,7 @@ appId: host.exp.Exponent
 - extendedWaitUntil: { visible: { id: 'service.tab.next' }, timeout: 30000 }
 - tapOn: { id: 'service.tab.next' }
 - waitForAnimationToEnd: { timeout: 5000 }
-- extendedWaitUntil: { visible: { text: 'Next' }, timeout: 10000 }
+- extendedWaitUntil: { visible: '{{t:service.next.title}}', timeout: 10000 }
 - takeScreenshot: next-${L}-${S}-product
 - swipe: { start: '50%, 80%', end: '50%, 15%' }
 - swipe: { start: '50%, 80%', end: '50%, 15%' }
