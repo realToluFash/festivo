@@ -2,6 +2,7 @@ import { emailProblem } from '@soirely/domain';
 import {
   type FormEvent,
   type KeyboardEvent,
+  type ReactNode,
   type RefObject,
   useEffect,
   useEffectEvent,
@@ -103,17 +104,17 @@ function showFirst(state: MessagesState | null, of: ReachedOf): Show {
     : 'notReached';
 }
 
-/** Who it reached, per person and grouped as sc-3966 counts them: a line per channel for Soirely's notice, its fix beside a failure, and their page; `bare` is the list alone, under a sent record's own summary (sc-159881). */
+/** Who it reached, per person and grouped as sc-3966 counts them: a line per channel for Soirely's notice, its fix beside a failure, and their page; `sent` puts a sent record's own head and summary in place of its back and reach (sc-159881). */
 export function ReachedView({
   of,
   thread,
   state,
-  bare = false,
+  sent,
 }: {
   of: ReachedOf;
   thread: ConvoId;
   state: MessagesState | null;
-  bare?: boolean;
+  sent?: { head: ReactNode; summary: ReactNode } | undefined;
 }) {
   const { inbox, act, focus, tell, whyOff, to } = useInbox();
   const [fixing, setFixing] = useState<Fixing | null>(
@@ -343,13 +344,17 @@ export function ReachedView({
     </>
   );
 
-  if (bare)
+  if (sent != null)
     return (
-      <>
-        {said}
-        {list}
+      <div className="mg-in is-reached">
+        {sent.head}
+        <div className="mg-reached-body">
+          {said}
+          {sent.summary}
+          {list}
+        </div>
         {resendAt}
-      </>
+      </div>
     );
 
   return (

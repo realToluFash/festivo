@@ -45,32 +45,55 @@ export function AutomaticSent({
     { key: 'reached', name: MW.legendReached, people: sent.reached },
   ].filter((group) => group.people.length > 0);
 
+  const head = (
+    <Head
+      lead={<LeadMark lead={{ kind: 'auto' }} size={44} />}
+      title={sent.title}
+      line={`${sent.channels} · ${sent.day}, ${sent.at}`}
+    />
+  );
+  const summary = (
+    <>
+      <h3 className="mg-reached-sum">{who?.line ?? sent.sum}</h3>
+      <ReachBar reach={reach} size="big" />
+      <Legend reach={reach} />
+      {sent.inset != null && <Waiting inset={sent.inset} />}
+    </>
+  );
+
+  if (who != null && !loading && inbox.resend?.thread !== 'auto')
+    return (
+      <ReachedView
+        of="before"
+        thread="auto"
+        state={state}
+        sent={{
+          head,
+          summary: (
+            <>
+              <p className="mg-reached-line">{sent.what}</p>
+              {summary}
+            </>
+          ),
+        }}
+      />
+    );
+
   return (
     <div className="mg-in is-reached">
-      <Head
-        lead={<LeadMark lead={{ kind: 'auto' }} size={44} />}
-        title={sent.title}
-        line={`${sent.channels} · ${sent.day}, ${sent.at}`}
-      />
+      {head}
       <div className="mg-reached-body">
         <p className="mg-reached-line">{sent.what}</p>
         {loading ? (
           <Receipt />
         ) : (
           <>
-            <h3 className="mg-reached-sum">{who?.line ?? sent.sum}</h3>
-            <ReachBar reach={reach} size="big" />
-            <Legend reach={reach} />
-            {sent.inset != null && <Waiting inset={sent.inset} />}
-            {who != null &&
-              (inbox.resend?.thread === 'auto' ? (
-                <div className="mg-said is-host">
-                  <ResendCard />
-                </div>
-              ) : (
-                <ReachedView of="before" thread="auto" state={state} bare />
-              ))}
-            {who == null &&
+            {summary}
+            {who != null ? (
+              <div className="mg-said is-host">
+                <ResendCard />
+              </div>
+            ) : (
               groups.map((group) => (
                 <section
                   key={group.key}
@@ -87,7 +110,8 @@ export function AutomaticSent({
                     ))}
                   </ul>
                 </section>
-              ))}
+              ))
+            )}
           </>
         )}
       </div>
