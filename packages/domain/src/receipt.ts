@@ -1,4 +1,10 @@
-import type { DeliveryState, GuestDetails, GuestEdit, NotSentReason } from '@soirely/api-client';
+import type {
+  DeliveryState,
+  GuestDetails,
+  GuestEdit,
+  GuestMessageCheck,
+  NotSentReason,
+} from '@soirely/api-client';
 
 import { emailProblem } from './forms.ts';
 import { phoneFields } from './phone.ts';
@@ -310,4 +316,18 @@ export function fixedGuestOf(
   return phone == null
     ? null
     : { ...keep, mobile: { countryCode: phone.country, number: phone.number } };
+}
+
+/** The suppression that leaves a fixed address out of Send to {name} again, for its Not sent line; null when the check found them or the reason is one trying again can help. */
+export function suppressedOf(
+  check: Pick<GuestMessageCheck, 'cantBeTold'>,
+  guestId: string,
+): 'bouncing' | 'complained' | 'unsubscribed' | null {
+  const reason = check.cantBeTold
+    .find((one) => one.guestId === guestId)
+    ?.reasons.find((one) => one.channel === 'email')?.reason;
+
+  return reason === 'bouncing' || reason === 'complained' || reason === 'unsubscribed'
+    ? reason
+    : null;
 }

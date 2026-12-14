@@ -24,6 +24,7 @@ import {
   showHead,
   showWord,
   sumLine,
+  withFixEmail,
 } from '../../kit/whoReached.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { ReadOutAlertLine } from '../AlertLine.tsx';
@@ -205,6 +206,8 @@ export interface RowState {
   trying: TrySmsWords | null;
   busy: boolean;
   alert: string | null;
+  /** Soirely can't email the address a fix saved, so Fix email address is offered again. */
+  refix: boolean;
 }
 
 export const IDLE_ROW: RowState = {
@@ -213,6 +216,7 @@ export const IDLE_ROW: RowState = {
   trying: null,
   busy: false,
   alert: null,
+  refix: false,
 };
 
 export interface RowActions {
@@ -405,6 +409,7 @@ function Person({
   const { t } = useTranslation();
   const label = (action: RowAction) => t(ACTION_WORD[action]);
   const sends = (action: RowAction) => action === 'trySms';
+  const rowActions = state.refix ? withFixEmail(person.actions) : person.actions;
 
   return (
     <View style={styles.person}>
@@ -471,9 +476,9 @@ function Person({
           />
         ) : (
           !state.offered &&
-          person.actions.length > 0 && (
+          rowActions.length > 0 && (
             <View style={styles.fixes}>
-              {person.actions.map((action) => (
+              {rowActions.map((action) => (
                 <TextAction
                   key={action}
                   ref={refFor(`${person.guestId}.${action}`)}

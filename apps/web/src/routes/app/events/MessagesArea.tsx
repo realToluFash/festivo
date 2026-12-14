@@ -84,6 +84,7 @@ import {
   type AddressFix,
   showItems,
   shownGroups,
+  suppressedOf,
   whoItReached,
   countdownDeadline,
   countdownReads,
@@ -4579,8 +4580,17 @@ function ReachedPane({
   const [busy, setBusy] = useState<string | null>(null);
   const [trying, setTrying] = useState<string | null>(null);
   const [fixing, setFixing] = useState<{ guestId: string; fix: AddressFix } | null>(null);
-  const [offered, setOffered] = useState<{ guestId: string; fix: AddressFix } | null>(null);
+  const [offered, setOffered] = useState<{
+    guestId: string;
+    fix: AddressFix;
+    address: string;
+  } | null>(null);
   const [againRefused, setAgainRefused] = useState(false);
+  const [suppressed, setSuppressed] = useState<{
+    guestId: string;
+    address: string;
+    reason: NonNullable<ReturnType<typeof suppressedOf>>;
+  } | null>(null);
   const now = useServerNow();
   const who =
     message == null || message === 'failed'
@@ -4619,30 +4629,45 @@ function ReachedPane({
     .reduce((sum, { guests }) => sum + guests.length, 0);
 
   /** A fix saved: the row reads Updated · not sent yet from the guest as they now are, and a member who can send is offered Send to {name} again. */
-  function fixed(guestId: string, fix: AddressFix): void {
+  function fixed(guestId: string, fix: AddressFix, address: string): void {
     setFixing(null);
+    setSuppressed(null);
     setAgain((was) => was + 1);
     if (desk.manage) {
-      setOffered({ guestId, fix });
+      setOffered({ guestId, fix, address });
       setAgainRefused(false);
       desk.focus('again');
     } else desk.focus(`person:${guestId}`);
   }
 
-  /** Send to {name} again, on the channel the fix was for, at the prices its check gives. */
-  function sendAgain(guestId: string, name: string, channels: GuestMessageChannel[]): void {
+  /** Send to {name} again, on the channel the fix was for, at the prices its check gives. A fixed address Soirely can't email sends nothing: the row says why and offers Fix email address again. */
+  function sendAgain(
+    guestId: string,
+    name: string,
+    channels: GuestMessageChannel[],
+    address: string,
+  ): void {
     if (busy != null) return;
     setBusy(guestId);
     setAgainRefused(false);
     api
       .resendCheck(desk.event.id, id, channels, guestId)
-      .then((check) => {
+      .then<unknown>((check) => {
+        const reason = suppressedOf(check, guestId);
+
+        if (check.people === 0 && reason != null && channels.includes('email')) {
+          setOffered(null);
+          setSuppressed({ guestId, address, reason });
+          desk.focus(`fix:${guestId}:fixEmail`);
+          return 'suppressed';
+        }
         if (check.people === 0) throw new Error('nobody to send to');
 
         return api.resend(desk.event.id, id, channels, guestId, check.rates);
       })
       .then(
-        () => {
+        (sent) => {
+          if (sent === 'suppressed') return;
           setOffered(null);
           setStatus(t('eventMessages.who.sentToSaid', { name }));
           setAgain((was) => was + 1);
@@ -4769,10 +4794,15 @@ function ReachedPane({
                   const name = first.name ?? '';
                   const told = message.told?.[first.guestId];
                   const updated = message.updated?.[first.guestId] ?? [];
-                  const fixes =
+                  const suppressedHere = suppressed?.guestId === first.guestId ? suppressed : null;
+                  const found =
                     desk.addresses && group !== 'reached' && group !== 'told'
                       ? addressFixesOf(lines, updated)
                       : [];
+                  const fixes: AddressFix[] =
+                    suppressedHere != null && desk.addresses && !found.includes('fixEmail')
+                      ? ['fixEmail', ...found]
+                      : found;
                   const email = lines.find((line) => line.channel === 'email');
                   const fixingHere = fixing?.guestId === first.guestId ? fixing : null;
                   const offeredHere =
@@ -4829,7 +4859,7 @@ function ReachedPane({
                                 ? null
                                 : { address: email.address, bounced: email.state === 'bounced' }
                             }
-                            onSaved={() => fixed(first.guestId, fixingHere.fix)}
+                            onSaved={(address) => fixed(first.guestId, fixingHere.fix, address)}
                             onCancel={() => {
                               setFixing(null);
                               desk.focus(`fix:${first.guestId}:${fixingHere.fix}`);
@@ -4847,6 +4877,7 @@ function ReachedPane({
                                 first.guestId,
                                 name,
                                 againChannelsOf(offeredHere.fix, lines),
+                                offeredHere.address,
                               )
                             }
                             onNotNow={() => {
@@ -4854,6 +4885,15 @@ function ReachedPane({
                               desk.focus(`person:${first.guestId}`);
                             }}
                           />
+                        )}
+                        {suppressedHere != null && fixingHere == null && (
+                          <p id={`suppressed-${first.guestId}`} className="desk-error">
+                            <Glyph name="alert" size={15} weight={2.3} />
+                            {t('eventMessages.who.textSuppressed', {
+                              address: suppressedHere.address,
+                              reason: t(`eventMessages.${notSentKey(suppressedHere.reason)}`),
+                            })}
+                          </p>
                         )}
                         {desk.manage && trying === first.guestId && group !== 'told' && (
                           <TrySmsCard
@@ -4900,8 +4940,14 @@ function ReachedPane({
                                   type="button"
                                   className="desk-text"
                                   data-focus={`fix:${first.guestId}:${fix}`}
+                                  aria-describedby={
+                                    suppressedHere != null && fix === 'fixEmail'
+                                      ? `suppressed-${first.guestId}`
+                                      : undefined
+                                  }
                                   onClick={() => {
                                     setOffered(null);
+                                    setSuppressed(null);
                                     setFixing({ guestId: first.guestId, fix });
                                   }}
                                 >

@@ -11,6 +11,7 @@ import {
   showAfter,
   showItems,
   shownGroups,
+  suppressedOf,
   whoItReached,
 } from './receipt.ts';
 
@@ -316,5 +317,32 @@ describe('the fixes Who it reached offers on a row (sc-3966)', () => {
       countryCode: 'GB',
       number: '07400 123456',
     });
+  });
+});
+
+describe('suppressedOf', () => {
+  const left = (channel: 'email' | 'sms', reason: NotSentReason) => ({
+    cantBeTold: [
+      {
+        guestId: 'g_olu',
+        name: 'Olu Bello',
+        reason,
+        reasons: [{ channel, reason }],
+        smsOff: false,
+      },
+    ],
+  });
+
+  it('names the suppression on the email that stopped the fixed address', () => {
+    expect(suppressedOf(left('email', 'unsubscribed'), 'g_olu')).toBe('unsubscribed');
+    expect(suppressedOf(left('email', 'complained'), 'g_olu')).toBe('complained');
+    expect(suppressedOf(left('email', 'bouncing'), 'g_olu')).toBe('bouncing');
+  });
+
+  it('is null for another guest, another channel, or a reason trying again can help', () => {
+    expect(suppressedOf(left('email', 'unsubscribed'), 'g_kemi')).toBeNull();
+    expect(suppressedOf(left('sms', 'opted_out'), 'g_olu')).toBeNull();
+    expect(suppressedOf(left('email', 'failed'), 'g_olu')).toBeNull();
+    expect(suppressedOf({ cantBeTold: [] }, 'g_olu')).toBeNull();
   });
 });

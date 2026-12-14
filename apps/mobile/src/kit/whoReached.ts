@@ -233,6 +233,14 @@ export function isFix(action: RowAction): action is AddressFix {
   return action in FIX_WORD;
 }
 
+/** A row whose fixed address Soirely can't email offers Fix email address again, after Try SMS instead as the row's own order has it. */
+export function withFixEmail(actions: readonly RowAction[]): RowAction[] {
+  if (actions.includes('fixEmail')) return [...actions];
+  const at = actions[0] === 'trySms' ? 1 : 0;
+
+  return [...actions.slice(0, at), 'fixEmail', ...actions.slice(at)];
+}
+
 export interface TrySmsWords {
   count: string | null;
   uses: string;

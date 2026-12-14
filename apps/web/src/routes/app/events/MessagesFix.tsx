@@ -47,7 +47,8 @@ export function FixForm({
   fix: AddressFix;
   /** The address the email went to, under Fix email address: whether it bounced, for the help line. */
   was: { address: string; bounced: boolean } | null;
-  onSaved: () => void;
+  /** With the address saved, for the line if Soirely can't email it. */
+  onSaved: (address: string) => void;
   onCancel: () => void;
 }) {
   const { t } = useTranslation();
@@ -77,7 +78,7 @@ export function FixForm({
           field.current?.focus();
           return;
         }
-        return api.updateGuest(eventId, guestId, edit, tag).then(onSaved);
+        return api.updateGuest(eventId, guestId, edit, tag).then(() => onSaved(typed.trim()));
       })
       .catch(() => setFailed(true))
       .finally(() => setSaving(false));

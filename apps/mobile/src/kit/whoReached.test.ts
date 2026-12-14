@@ -3,7 +3,15 @@ import type { Show } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 import { describe, expect, it } from 'vitest';
 
-import { EMPTY_SHOW, type WhoCan, showHead, sumLine, trySmsWords, whoView } from './whoReached.ts';
+import {
+  EMPTY_SHOW,
+  type WhoCan,
+  showHead,
+  sumLine,
+  trySmsWords,
+  whoView,
+  withFixEmail,
+} from './whoReached.ts';
 
 const t = ((key: string, values: Record<string, unknown> = {}) =>
   [key, ...Object.values(values).filter((value) => value != null)].join(
@@ -297,5 +305,13 @@ describe('Try SMS instead, checked before it sends (sc-3966)', () => {
     expect(words.uses).toBe('eventMessages.who.textUses 2');
     expect(words.waits).toBe('eventMessages.smsHeld 1');
     expect(words.quiet).toBe('eventMessages.who.textWaitsUntil 09:00');
+  });
+});
+
+describe('withFixEmail', () => {
+  it('offers Fix email address again after Try SMS instead, and once', () => {
+    expect(withFixEmail(['trySms', 'markTold'])).toEqual(['trySms', 'fixEmail', 'markTold']);
+    expect(withFixEmail(['markTold'])).toEqual(['fixEmail', 'markTold']);
+    expect(withFixEmail(['fixEmail', 'markTold'])).toEqual(['fixEmail', 'markTold']);
   });
 });

@@ -3,7 +3,14 @@ import type {
   GuestMessageDetails,
   OrganisationEvent,
 } from '@soirely/api-client';
-import { type AddressFix, type Show, againChannelsOf, fixedGuestOf } from '@soirely/domain';
+import {
+  type AddressFix,
+  type Show,
+  againChannelsOf,
+  fixedGuestOf,
+  notSentKey,
+  suppressedOf,
+} from '@soirely/domain';
 import { type ReactNode, type RefObject, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ViewInstance } from 'react-native';
@@ -103,7 +110,12 @@ export function WhoReachedPane({
   const [busy, setBusy] = useState<string | null>(null);
   const [checking, setChecking] = useState<string | null>(null);
   const [trying, setTrying] = useState<Trying | null>(null);
-  const [offered, setOffered] = useState<{ guestId: string; fix: AddressFix } | null>(null);
+  const [offered, setOffered] = useState<{
+    guestId: string;
+    fix: AddressFix;
+    address: string;
+  } | null>(null);
+  const [refix, setRefix] = useState<string | null>(null);
   const [alerts, setAlerts] = useState<Readonly<Record<string, string>>>({});
   const [fixing, setFixing] = useState<Fixing | null>(null);
   const [fixOpen, setFixOpen] = useState(false);
@@ -149,6 +161,7 @@ export function WhoReachedPane({
     trying: trying?.guestId === guestId ? trying.words : null,
     busy: busy != null,
     alert: alerts[guestId] ?? null,
+    refix: refix === guestId,
   });
 
   const trySms = (person: WhoPerson) => {
@@ -204,6 +217,8 @@ export function WhoReachedPane({
     if (isFix(action)) {
       opener.current = refs.current[`${person.guestId}.${action}`] ?? null;
       setOffered(null);
+      setRefix(null);
+      alert(person.guestId, null);
       setFixing({
         guestId: person.guestId,
         name: person.name,
@@ -226,13 +241,29 @@ export function WhoReachedPane({
     setBusy(person.guestId);
     api
       .resendCheck(event.id, message.id, channels, person.guestId)
-      .then((check) => {
+      .then<unknown>((check) => {
+        const reason = suppressedOf(check, person.guestId);
+
+        if (check.people === 0 && reason != null && channels.includes('email')) {
+          setOffered(null);
+          setRefix(person.guestId);
+          alert(
+            person.guestId,
+            t('eventMessages.who.textSuppressed', {
+              address: offered.address,
+              reason: t(`eventMessages.${notSentKey(reason)}`),
+            }),
+          );
+          focus(`${person.guestId}.fixEmail`);
+          return 'suppressed';
+        }
         if (check.people === 0) throw new Error('nobody to send to');
 
         return api.resend(event.id, message.id, channels, person.guestId, check.rates);
       })
       .then(
-        () => {
+        (sent) => {
+          if (sent === 'suppressed') return;
           setOffered(null);
           done(t('eventMessages.who.sentToSaid', { name: person.name }));
         },
@@ -296,7 +327,7 @@ export function WhoReachedPane({
           setFixOpen(false);
           onChanged();
           if (manages) {
-            setOffered({ guestId, fix });
+            setOffered({ guestId, fix, address: typed.trim() });
             setTimeout(() => focus(`${guestId}.again`), SETTLED_MS);
           } else focus(`person.${guestId}`);
         });
