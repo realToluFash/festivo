@@ -29,6 +29,7 @@ import { currentLocale } from '../../i18n/index.ts';
 import { MARKS, providerWords, smsFailureWords } from '../../kit/guestMessages.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { DeliveryMark, type MarkKey } from '../MessageMarks.tsx';
+import { ShapeMark } from '../StatusMark.tsx';
 import { Avatar } from '../SettingsParts.tsx';
 import { Text } from '../Text.tsx';
 import { ReachBar } from './Thread.tsx';
@@ -177,7 +178,7 @@ function Receipt({
             accessible
             accessibilityLabel={`${count.format(guests.length)} ${t(`eventMessages.receipt.${RECEIPT_GROUP_KEY[group]}`)}`}
           >
-            <DeliveryMark mark={RECEIPT_MARK[group]} side={14} />
+            <ReachMark group={group} side={14} />
             <Text size={13.5} weight="semibold" accessible={false} style={styles.figures}>
               {count.format(guests.length)}
             </Text>
@@ -192,14 +193,18 @@ function Receipt({
           <Text size={14} weight="bold" accessibilityRole="header">
             {`${t(`eventMessages.receipt.${RECEIPT_GROUP_KEY[group]}`)} · ${count.format(guests.length)}`}
           </Text>
-          {guests.map((lines) => (
-            <SentTo
-              key={lines[0]?.guestId}
-              lines={before ? beforeLines(lines) : lines}
-              timeZone={timeZone}
-              before={before}
-            />
-          ))}
+          <View>
+            {guests.map((lines, index) => (
+              <View key={lines[0]?.guestId}>
+                {index > 0 && <View style={styles.hairline} />}
+                <SentTo
+                  lines={before ? beforeLines(lines) : lines}
+                  timeZone={timeZone}
+                  before={before}
+                />
+              </View>
+            ))}
+          </View>
         </View>
       ))}
     </>
@@ -231,14 +236,14 @@ function SentTo({
         .filter(Boolean)
         .join(', ')}
     >
-      <Avatar initials={letters} side={40} tone={0} />
+      <Avatar initials={letters} side={40} tone={4} />
       <View style={styles.grow}>
-        <Text size={15} weight="semibold" accessible={false}>
+        <Text size={16} weight="semibold" accessible={false}>
           {name}
         </Text>
         {lines.map((delivery, index) => (
           <View key={delivery.channel} style={styles.line}>
-            <DeliveryMark mark={markOf(delivery)} side={14} />
+            <ReachMark group={receiptGroupOf(delivery)} mark={markOf(delivery)} side={14} />
             <Text size={13.5} weight="medium" accessible={false} style={styles.lineText}>
               {words[index]}
             </Text>
@@ -281,6 +286,13 @@ function beforeWordsOf(
 }
 
 /** A text waiting for the morning or held for credits is still going; a failed one is the bounced cross, a stopped one the optout slash, as the demo draws them. */
+/** Held draws sc-3966's amber bars, as its demo does; every other group its delivery mark. */
+function ReachMark({ group, mark, side }: { group: ReceiptGroup; mark?: MarkKey; side: number }) {
+  if (group === 'held') return <ShapeMark kind="paused" side={side} ink={tokens.colorAttention} />;
+
+  return <DeliveryMark mark={mark ?? RECEIPT_MARK[group]} side={side} />;
+}
+
 function markOf(delivery: GuestMessageDelivery): MarkKey {
   if (smsFailed(delivery)) return 'bounced';
 
@@ -348,7 +360,7 @@ function BeforeInset({ deliveries }: { deliveries: readonly GuestMessageDelivery
       testID={`messages.autoSent.${held ? 'held' : 'tooLate'}`}
     >
       <View style={styles.insetTop}>
-        <DeliveryMark mark={held ? 'sending' : 'notsent'} side={15} />
+        <ReachMark group={held ? 'held' : 'notSent'} side={15} />
         <Text size={15} weight="bold" accessible={false}>
           {word}
         </Text>
@@ -374,10 +386,11 @@ const styles = StyleSheet.create({
   group: { gap: tokens.spaceSm, marginTop: tokens.spaceSm },
   person: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: tokens.spaceMd,
-    minHeight: 44,
+    alignItems: 'flex-start',
+    gap: tokens.spaceLg,
+    paddingVertical: tokens.spaceLg,
   },
+  hairline: { height: 1, marginLeft: 52, backgroundColor: tokens.colorBorder },
   grow: { flex: 1 },
   line: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXs, flexWrap: 'wrap' },
   lineText: { color: tokens.colorInkSecondary, flexShrink: 1 },
