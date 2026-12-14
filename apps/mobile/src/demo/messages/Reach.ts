@@ -677,7 +677,12 @@ export function reachViewOf(m: Messages, of: ReachedOf): ReachView {
     line,
     parts: [
       { mark: 'delivered', word: W.reachedWord, count: c.reachedCount },
-      ...c.notReached.map((group) => ({ mark: group.mark, word: group.word, count: group.count })),
+      ...c.notReached.map((group) => ({
+        mark: group.mark,
+        word: group.word,
+        count: group.count,
+        ...(group.key === 'held' ? { held: true } : {}),
+      })),
     ],
     status: saidName == null ? null : say.sentTo(saidName),
     head:

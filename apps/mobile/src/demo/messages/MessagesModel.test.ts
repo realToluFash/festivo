@@ -1324,6 +1324,7 @@ describe('an automatic send (sc-3974, #108088)', () => {
     expect(linesOf('Gabriel Mendes')).toEqual(['SMS · Delivered · 10:01']);
     expect(linesOf('Mei Lin Chen')).toEqual(['SMS · Not sent: too late']);
     expect(AUTO_SENT_BOTH.parts.reduce((sum, part) => sum + part.count, 0)).toBe(AUTO_SENT_BOTH.of);
+    expect(AUTO_SENT_BOTH.parts.find((part) => part.word === 'Held')?.held).toBe(true);
   });
 
   it('opens while its deliveries load, as its own state', () => {
