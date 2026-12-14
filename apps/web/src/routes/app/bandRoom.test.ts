@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { cssRule, stylesheet } from '../../test-styles.ts';
-import { type BandParts, bandIsTight } from './bandRoom.ts';
+import { type BandParts, bandIsTight, nameNeed } from './bandRoom.ts';
 
 const PANEL = stylesheet(`${import.meta.dirname}/events`, 'assistantPanel.css');
 
@@ -9,16 +9,20 @@ function parts({
   room,
   overflow = 0,
   word,
+  name = null,
 }: {
   room: number;
   overflow?: number;
   word: number;
+  name?: { shown: number; need: number } | null;
 }): BandParts {
   return {
     row: { scrollWidth: 300 + overflow, clientWidth: 300 } as HTMLElement,
     room: { offsetWidth: room } as HTMLElement,
     button: { offsetHeight: 44 } as HTMLElement,
     word: { offsetWidth: word } as HTMLElement,
+    name:
+      name == null ? null : { shown: { clientWidth: name.shown } as HTMLElement, need: name.need },
   };
 }
 
@@ -42,6 +46,41 @@ describe('bandIsTight', () => {
 
   it('measures a longer word as needing more room', () => {
     expect(bandIsTight(parts({ room: 44 + 84, word: 74 }), true, 58)).toBe(true);
+  });
+});
+
+describe('bandIsTight with the organisation’s name (sc-169519)', () => {
+  it('keeps the word while the name still shows six characters and its ellipsis', () => {
+    expect(
+      bandIsTight(parts({ room: 120, word: 70, name: { shown: 60, need: 60 } }), false, 58),
+    ).toBe(false);
+  });
+
+  it('drops the word before the name falls below six characters, though the tile still fits', () => {
+    expect(
+      bandIsTight(parts({ room: 100, word: 70, name: { shown: 59, need: 60 } }), false, 58),
+    ).toBe(true);
+  });
+
+  it('brings the word back only where the name keeps its six characters with the word added back', () => {
+    expect(
+      bandIsTight(parts({ room: 200, word: 70, name: { shown: 60 + 83, need: 60 } }), true, 58),
+    ).toBe(true);
+    expect(
+      bandIsTight(parts({ room: 200, word: 70, name: { shown: 60 + 84, need: 60 } }), true, 58),
+    ).toBe(false);
+  });
+});
+
+describe('nameNeed', () => {
+  const measure = (text: string): number => text.length * 10;
+
+  it('asks for the whole name when it is short', () => {
+    expect(nameNeed('Ire', measure)).toBe(30);
+  });
+
+  it('asks for six characters, spaces counted, and the ellipsis when the name is long', () => {
+    expect(nameNeed('Ire Events', measure)).toBe(measure('Ire Ev…'));
   });
 });
 
