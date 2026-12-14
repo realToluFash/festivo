@@ -25,6 +25,7 @@ import {
   rowMarks,
 } from './CreditsWarning.ts';
 import { ASK_MS } from './CheckWaits.ts';
+import { SAMPLE_RETRY_AFTER, askLiftsAt, stillLimited } from '../askLimited.ts';
 import { W } from './MessagesWords.ts';
 import type { Warned } from './BellPlace.tsx';
 
@@ -43,6 +44,11 @@ export function useCreditsBanners(state: CreditsState | undefined): CreditsBanne
     ask: start?.ask ?? 'ready',
     pressed: start?.pressed ?? null,
   });
+  const [opened] = useState(Date.now);
+  const limit = start?.limited === true ? opened + Number(SAMPLE_RETRY_AFTER) * 1000 : null;
+  const [liftsAt, setLiftsAt] = useState(() =>
+    start?.limited === true ? askLiftsAt(SAMPLE_RETRY_AFTER, opened) : null,
+  );
   const sentRef = useRef<ViewInstance>(null);
   const answer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const mounted = useRef(true);
@@ -68,7 +74,15 @@ export function useCreditsBanners(state: CreditsState | undefined): CreditsBanne
     const next = pressAsk(ask, key);
     if (next === ask) return;
     setAsk(next);
+    setLiftsAt(null);
     later(ASK_MS, () => {
+      const at = Date.now();
+      const retryAfter = limit == null ? null : stillLimited(limit, at);
+      if (retryAfter != null) {
+        setLiftsAt(askLiftsAt(retryAfter, at));
+        setAsk((now) => answerAsk(now, false));
+        return;
+      }
       void getNetworkStateAsync()
         .then((network) => network.isConnected !== false)
         .catch(() => true)
@@ -108,6 +122,7 @@ export function useCreditsBanners(state: CreditsState | undefined): CreditsBanne
             canBill={start.canBill}
             owners={start.owners}
             ask={ask}
+            notSent={CW.notSent(liftsAt)}
             onAsk={onAsk}
             sentRef={sentRef}
           />
@@ -152,6 +167,7 @@ function Banner({
   canBill,
   owners,
   ask,
+  notSent,
   onAsk,
   sentRef,
 }: {
@@ -160,6 +176,7 @@ function Banner({
   canBill: boolean;
   owners: number;
   ask: AskState;
+  notSent: string;
   onAsk: (key: AutoKey) => void;
   sentRef: RefObject<ViewInstance | null>;
 }) {
@@ -190,7 +207,14 @@ function Banner({
             {CW.inApp}
           </Text>
         ) : (
-          <AskPart k={warning.key} owners={owners} ask={ask} onAsk={onAsk} sentRef={sentRef} />
+          <AskPart
+            k={warning.key}
+            owners={owners}
+            ask={ask}
+            notSent={notSent}
+            onAsk={onAsk}
+            sentRef={sentRef}
+          />
         )}
       </View>
     </Animated.View>
@@ -201,12 +225,14 @@ function AskPart({
   k,
   owners,
   ask,
+  notSent,
   onAsk,
   sentRef,
 }: {
   k: AutoKey;
   owners: number;
   ask: AskState;
+  notSent: string;
   onAsk: (key: AutoKey) => void;
   sentRef: RefObject<ViewInstance | null>;
 }) {
@@ -250,7 +276,7 @@ function AskPart({
       />
       {shown.failed && (
         <ReadOut
-          words={CW.askFailed}
+          words={notSent}
           interrupts
           accessibilityRole="alert"
           style={styles.row}
@@ -258,7 +284,7 @@ function AskPart({
         >
           <Glyph name="alert" size={15} ink={tokens.colorBroken} weight={2.3} />
           <Text size={14} weight="semibold" style={[styles.grow, styles.broken]}>
-            {CW.askFailed}
+            {notSent}
           </Text>
         </ReadOut>
       )}

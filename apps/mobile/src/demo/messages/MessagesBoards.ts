@@ -361,6 +361,10 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
     'The owners have been sent the link to Plan and billing',
   ],
   noticeAskFailed: ['the notice waits: asking failed', 'Not sent. Try again in a moment.'],
+  noticeAskLimited: [
+    'the notice waits: asking past the hourly limit',
+    'Not sent. Try again at the minute.',
+  ],
   textsBackOn: ['texts back on after START', 'Kwame Mensah started texts again · 08:30'],
   attachmentsNotKept: [
     'attachments not kept',
