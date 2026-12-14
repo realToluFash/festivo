@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace App\Domain\Messaging\GuestMessages;
 
+use App\Domain\Messaging\Interfaces\AutomaticSendsInterface;
+use App\Domain\Messaging\Interfaces\BeforeYouComeNoticeInterface;
 use App\Domain\Messaging\Model\PlannedDelivery;
+use App\Entity\Event;
 use App\Entity\GuestMessage;
 use App\Enum\DeliveryNotSentReason;
 use App\Enum\GuestChannel;
@@ -40,6 +43,7 @@ final readonly class NotReached
     private const int NOT_CONFIRMED_AFTER = 24 * 60 * 60;
 
     public function __construct(
+        private AutomaticSendsInterface $automaticSends,
         private GuestMessageSerialiser $guestMessageSerialiser,
         private GuestMessageTolds $guestMessageTolds,
         private ClockInterface $clock,
@@ -48,9 +52,9 @@ final readonly class NotReached
     }
 
     /** @return array{guestIds: list<string>, inProgress: int, held: int, notConfirmed: list<string>} */
-    public function resendable(GuestMessage $message): array
+    public function resendable(GuestMessage|Event $message): array
     {
-        $groups = $this->groups($message);
+        $groups = $this->groups($message, recovery: true);
 
         return [
             'guestIds' => Vec\keys(Dict\filter($groups, static fn (array $guest): bool => !Iter\contains([self::REACHED, self::IN_PROGRESS, self::HELD], $guest['group']))),
@@ -60,7 +64,7 @@ final readonly class NotReached
         ];
     }
 
-    public function assertInAudience(GuestMessage $message, string $guestId): void
+    public function assertInAudience(GuestMessage|Event $message, string $guestId): void
     {
         if (!isset($this->groups($message)[$guestId])) {
             throw ApiException::notFound('access.not_found');
@@ -68,9 +72,9 @@ final readonly class NotReached
     }
 
     /** @param list<GuestChannel> $channels Send to {name} again goes to one guest the message has not reached, on channels it is not still telling them by: a text in progress leaves a bounced email free to go again. */
-    public function assertResendable(GuestMessage $message, string $guestId, array $channels): void
+    public function assertResendable(GuestMessage|Event $message, string $guestId, array $channels): void
     {
-        $guest = $this->groups($message)[$guestId] ?? null;
+        $guest = $this->groups($message, recovery: true)[$guestId] ?? null;
         $busy = null === $guest ? [] : Vec\filter($channels, static fn (GuestChannel $channel): bool => Iter\contains([self::IN_PROGRESS, self::HELD], $guest['channels'][$channel->value] ?? null));
 
         if (null === $guest || self::REACHED === $guest['group'] || [] !== $busy) {
@@ -79,11 +83,11 @@ final readonly class NotReached
     }
 
     /** Try SMS instead goes to a not-reached guest with no channel in progress, held or too late, and no text for this message yet; whether their number takes texts is the check's to say. */
-    public function assertTextable(GuestMessage $message, string $guestId): void
+    public function assertTextable(GuestMessage|Event $message, string $guestId): void
     {
-        $guest = $this->groups($message)[$guestId] ?? null;
+        $guest = $this->groups($message, recovery: true)[$guestId] ?? null;
 
-        if (null === $guest || !self::offersText($guest)) {
+        if (null === $guest || !self::offersText($guest) || ($message instanceof Event && !Iter\contains($this->textable($message), $guestId))) {
             throw ApiException::conflict('guest_message.not_resendable');
         }
     }
@@ -95,15 +99,19 @@ final readonly class NotReached
     }
 
     /** @return list<string> The guests Try SMS instead is offered to: as assertTextable has them, with a mobile number that has not stopped texts (sc-3946). */
-    public function textable(GuestMessage $message): array
+    public function textable(GuestMessage|Event $message): array
     {
-        $candidates = Vec\keys(Dict\filter($this->groups($message), self::offersText(...)));
+        if ($message instanceof Event && $this->clock->now() >= $message->getStartsAt()) {
+            return [];
+        }
+
+        $candidates = Vec\keys(Dict\filter($this->groups($message, recovery: true), self::offersText(...)));
 
         if ([] === $candidates) {
             return [];
         }
 
-        $event = $message->getEvent();
+        $event = $message instanceof Event ? $message : $message->getEvent();
         $texts = $this->guestReach->texts($event, $this->guestReach->deliveries($event->getOrganisation()->getId(), Vec\map($candidates, Uuid::fromString(...))));
 
         return Vec\map(
@@ -113,15 +121,25 @@ final readonly class NotReached
     }
 
     /** @return array<string, array{group: string, lines: list<string>, channels: array<string, string>, texted: bool}> each guest of the message, by id */
-    private function groups(GuestMessage $message): array
+    private function groups(GuestMessage|Event $message, bool $recovery = false): array
     {
-        $id = $message->getId()->toRfc4122();
-        $told = $this->guestMessageTolds->on($id);
         $now = $this->clock->now();
-        $latest = Dict\from_keys($this->guestMessageSerialiser->notRemoved($message->getWentTo() ?? []), static fn (): array => []);
+        $latest = [];
+        if ($message instanceof Event) {
+            $send = $this->automaticSends->details($message, BeforeYouComeNoticeInterface::ID, false);
+            $deliveries = Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($send['deliveries'] ?? []);
+            if ($recovery) {
+                $eligible = Dict\flip(Type\vec(Type\string())->coerce($send['recoveryGuests'] ?? []));
+                $deliveries = Vec\filter($deliveries, static fn (array $delivery): bool => isset($eligible[$delivery['guestId']]));
+            }
+            $told = $this->guestMessageTolds->on($message);
+        } else {
+            $deliveries = $this->guestMessageSerialiser->presentDeliveries($message, false);
+            $told = $this->guestMessageTolds->on($message->getId()->toRfc4122());
+            $latest = Dict\from_keys($this->guestMessageSerialiser->notRemoved($message->getWentTo() ?? []), static fn (): array => []);
+        }
         $arrived = [];
-
-        foreach ($this->guestMessageSerialiser->presentDeliveries($message, false) as $delivery) {
+        foreach ($deliveries as $delivery) {
             $guestId = Type\string()->coerce($delivery['guestId']);
             $latest[$guestId][Type\string()->coerce($delivery['channel'])] = $delivery;
 

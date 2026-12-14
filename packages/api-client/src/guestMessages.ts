@@ -115,6 +115,7 @@ export interface GuestMessageRow extends GuestMessageSummary {
 }
 
 export interface GuestMessageDelivery {
+  recovery?: boolean;
   guestId: string;
   name: string | null;
   channel: 'email' | 'sms' | 'whatsapp';
@@ -183,6 +184,8 @@ export interface AutomaticSendDetails extends Omit<AutomaticSendRow, 'deliveries
   /** Those guests, who have a mobile number: Who it reached's No email address group (sc-159881). */
   noEmailGuests?: string[];
   told?: GuestMessageDetails['told'];
+  textable?: string[];
+  updated?: GuestMessageDetails['updated'];
 }
 
 /** All messages: the host's own, and each day's automatic send beside them. */

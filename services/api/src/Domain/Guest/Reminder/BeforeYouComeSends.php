@@ -6,10 +6,14 @@ namespace App\Domain\Guest\Reminder;
 
 use App\Domain\Messaging\GuestMessages\GuestMessageSerialiser;
 use App\Domain\Messaging\GuestMessages\GuestMessageTolds;
+use App\Domain\Messaging\Interfaces\BeforeYouComeNoticeInterface;
 use App\Entity\Event;
+use App\Entity\Guest;
 use App\Enum\DeliveryNotSentReason;
+use App\Enum\GuestReply;
 use App\Enum\NotificationChannel;
 use App\Enum\NotificationDeliveryStatus;
+use App\Repository\GuestRepository;
 use DateTimeImmutable;
 use DateTimeInterface;
 use Doctrine\DBAL\ArrayParameterType;
@@ -18,13 +22,12 @@ use Psl\Dict;
 use Psl\Iter;
 use Psl\Type;
 use Psl\Vec;
+use Symfony\Component\Uid\Uuid;
 
 /** Before you come as Messages lists it (sc-4329): one send, "Automatic · Before you come", whose audience is the day's and every guest reached by it since, a late Coming or a text sent once its SMS and WhatsApp were turned on. */
 final readonly class BeforeYouComeSends
 {
     public const string NAME = 'beforeYouCome';
-
-    public const string ID = 'before-you-come';
 
     private const array AUDIENCE = [NotificationDeliveryStatus::Pending, NotificationDeliveryStatus::Sent, NotificationDeliveryStatus::Failed, NotificationDeliveryStatus::TooLate];
 
@@ -32,6 +35,7 @@ final readonly class BeforeYouComeSends
         private GuestMessageTolds $guestMessageTolds,
         private Connection $connection,
         private GuestMessageSerialiser $guestMessageSerialiser,
+        private GuestRepository $guestRepository,
     ) {
     }
 
@@ -44,39 +48,46 @@ final readonly class BeforeYouComeSends
             return [];
         }
 
-        return [[...Dict\filter_keys($details, static fn (string $key): bool => !Iter\contains(['noEmailGuests', 'told'], $key)), 'deliveries' => Iter\count(Vec\unique(Vec\map($details['deliveries'], static fn (array $delivery): string => Type\string()->coerce($delivery['guestId']))))]];
+        return [[...Dict\filter_keys($details, static fn (string $key): bool => !Iter\contains(['noEmailGuests', 'recoveryGuests', 'told', 'updated'], $key)), 'deliveries' => Iter\count(Vec\unique(Vec\map($details['deliveries'], static fn (array $delivery): string => Type\string()->coerce($delivery['guestId']))))]];
     }
 
     /** @return array<string, mixed>|null */
     public function details(Event $event, bool $addresses): ?array
     {
-        $sources = Type\vec(Type\string())->coerce($this->connection->fetchFirstColumn(
-            'SELECT source_id FROM notification_deliveries WHERE type = :type AND event_id = :event GROUP BY source_id ORDER BY MIN(due_at)',
-            ['type' => BeforeYouCome::NAME, 'event' => $event->getId()->toRfc4122()],
-        ));
-        $deliveries = Vec\flat_map($sources, fn (string $source): array => $this->guestMessageSerialiser->deliveries(BeforeYouCome::NAME, $source, $addresses, self::AUDIENCE));
+        $deliveries = $this->guestMessageSerialiser->deliveries(BeforeYouCome::NAME, $event, $addresses, self::AUDIENCE);
 
         if ([] === $deliveries) {
             return null;
         }
+
+        $channels = Vec\sort(Vec\unique(Vec\map(Vec\filter($deliveries, static fn (array $delivery): bool => !isset($delivery['recovery'])), static fn (array $delivery): string => Type\string()->coerce($delivery['channel']))));
+        $ids = Vec\unique(Vec\map($deliveries, static fn (array $delivery): string => Type\string()->coerce($delivery['guestId'])));
+        $guests = Dict\reindex(
+            $this->guestRepository->findBy(['event' => $event, 'id' => Vec\map($ids, Uuid::fromString(...)), 'removedAt' => null]),
+            static fn (Guest $guest): string => $guest->getId()->toRfc4122(),
+        );
+        $deliveries = Vec\filter($deliveries, static fn (array $delivery): bool => isset($guests[$delivery['guestId']]));
+        $recoveryGuests = Vec\filter($ids, static fn (string $id): bool => GuestReply::Coming === ($guests[$id] ?? null)?->getReply());
 
         $sentAt = $this->connection->fetchOne(
             'SELECT MIN(due_at) FROM notification_deliveries WHERE type = :type AND event_id = :event',
             ['type' => BeforeYouCome::NAME, 'event' => $event->getId()->toRfc4122()],
         );
 
-        $told = $this->guestMessageTolds->on($event);
+        $told = Dict\filter_keys($this->guestMessageTolds->on($event), static fn (string $id): bool => isset($guests[$id]));
         $noEmail = Vec\filter($this->noEmail($deliveries), static fn (string $id): bool => !isset($told[$id]));
 
         return [
-            'id' => self::ID,
+            'id' => BeforeYouComeNoticeInterface::ID,
             'name' => self::NAME,
-            'channels' => Vec\sort(Vec\unique(Vec\map($deliveries, static fn (array $delivery): string => Type\string()->coerce($delivery['channel'])))),
+            'channels' => $channels,
             'sentAt' => new DateTimeImmutable(Type\string()->coerce($sentAt))->format(DateTimeInterface::ATOM),
             'reached' => GuestMessageSerialiser::reached($deliveries, Vec\keys($told)),
             'told' => (object) $told,
+            'updated' => (object) $this->guestMessageSerialiser->updated($event->getId()->toRfc4122(), BeforeYouCome::NAME),
             'noEmail' => Iter\count($noEmail),
             'noEmailGuests' => $noEmail,
+            'recoveryGuests' => $recoveryGuests,
             'deliveries' => $deliveries,
             'sending' => GuestMessageSerialiser::sending($deliveries),
         ];
