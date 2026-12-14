@@ -67,6 +67,10 @@ describe('What it costs on Reports (sc-106)', () => {
     expect(range.line).toBe(
       'The lower figure is settled; the upper is if everybody still to answer says yes.',
     );
+    expect(range.pairs.map((pair) => pair.sub)).toEqual(['96 coming', '133 coming']);
+    expect(rangeOf(costsViewOf('costs_nobody_yes')).pairs[1]).toMatchObject({
+      sub: '133 coming',
+    });
     expect(rangeOf(costsViewOf('costs_nobody_yes')).pairs[0]).toMatchObject({
       label: 'Per head, settled',
       figure: 'No figure yet',
