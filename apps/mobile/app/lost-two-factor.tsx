@@ -154,6 +154,7 @@ export default function LostTwoFactor() {
           sending: false,
         });
       } else if (why === 'nobody') {
+        await sendingSaid();
         markTap();
         setView({
           kind: 'nobody',
@@ -161,6 +162,7 @@ export default function LostTwoFactor() {
           reference: refusal instanceof ApiError ? refusal.reference : null,
         });
       } else {
+        await sendingSaid();
         markTap();
         setView(why === 'timedOut' ? { kind: 'timedOut' } : { kind: 'failed' });
       }
@@ -702,7 +704,7 @@ function Codes({
   // The first wrong code's line, new with each refusal: with the keys up its AboveKeyboardView brings it, and that moves nothing with them down.
   const [refused, setRefused] = useState<{ field: RecoveryField } | null>(null);
   const [asking, setAsking] = useState(false);
-  useSendingWords(asking ? t('lostTwoFactor.asking') : undefined);
+  const sendingSaid = useSendingWords(asking ? t('lostTwoFactor.asking') : undefined);
   // New with each tap that fails, or that finds the codes spent, so the same words are read out again.
   const [failed, setFailed] = useState<object | null>(null);
   const [foundSpent, setFoundSpent] = useState<object | null>(null);
@@ -793,12 +795,12 @@ function Codes({
         cleanCode(typed.emailCode),
         hasPhone ? cleanCode(typed.phoneCode) : null,
       );
+      await sendingSaid();
       onTap();
       onState(proved);
     } catch (refusal) {
-      setAsking(false);
-
       if (replacedElsewhere(refusal)) {
+        await sendingSaid();
         onTap();
         onReplaced();
         return;
@@ -806,11 +808,13 @@ function Codes({
 
       // The last approver left while the codes were out: the request is cancelled, nobody is told.
       if (startRefusal(refusal) === 'nobody') {
+        await sendingSaid();
         onTap();
         onNobody(refusal instanceof ApiError ? refusal.reference : null);
         return;
       }
 
+      setAsking(false);
       const marked = wrongRecoveryCodes(refusal, fields);
 
       if (marked != null) {

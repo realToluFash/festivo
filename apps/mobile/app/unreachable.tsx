@@ -42,9 +42,13 @@ export default function Unreachable() {
       api.health(signal).catch((error: unknown) => {
         if (error instanceof ApiUnreachableError || signal.aborted) throw error;
       });
+    let live = true;
     const current = retry(ask, {
       trying: setRetrying,
-      answered: () => void sendingSaid().then(() => router.replace(carryOn(link, to))),
+      answered: () =>
+        void sendingSaid().then(() => {
+          if (live) router.replace(carryOn(link, to));
+        }),
     });
     tries.current = current;
     const unsubscribe = connection.subscribe((change) => {
@@ -52,6 +56,7 @@ export default function Unreachable() {
     });
 
     return () => {
+      live = false;
       unsubscribe();
       current.stop();
       if (tries.current === current) tries.current = null;

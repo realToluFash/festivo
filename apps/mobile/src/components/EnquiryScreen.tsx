@@ -336,7 +336,7 @@ function EnquiryLoaded({
         : t(won ? 'enquiries.tabs.won' : 'enquiries.open');
   const mayEdit = enquiry.may.edit;
 
-  const remove = () => {
+  const remove = (sendingSaid: () => Promise<void>) => {
     if (asking === 'deleting') return;
     if (stale != null) {
       setAsking('offline');
@@ -344,7 +344,8 @@ function EnquiryLoaded({
     }
     setAsking('deleting');
     api.deleteEnquiry(organisation.id, enquiry.id).then(
-      () => {
+      async () => {
+        await sendingSaid();
         markEnquiryDeleted();
         router.dismissTo(ENQUIRIES_HREF as Href);
       },

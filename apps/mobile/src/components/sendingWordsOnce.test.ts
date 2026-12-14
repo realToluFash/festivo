@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
@@ -66,12 +66,11 @@ describe('Sending words heard once with TalkBack (sc-162335)', () => {
       expect(screen).toMatch(
         /label=\{t\('eventBudget\.markPaid'\)\}\s*busyLabel=\{t\('eventBudget\.mark\.marking'\)\}/u,
       );
-      expect(
-        screen.match(
-          /useSendingWords\(sending \? t\('eventBudget\.mark\.marking'\) : undefined\);/gu,
-        ),
-      ).toHaveLength(2);
+      expect(screen.match(/useMarkForm\([^)]*, sending\);/gu)).toHaveLength(2);
     }
+    expect(source('budget', 'MarkPaid.tsx')).toContain(
+      "useSendingWords(sending ? t('eventBudget.mark.marking') : undefined);",
+    );
   });
 
   it('Resume’s step keeps its name, and its words are read out', () => {
@@ -360,3 +359,52 @@ function sendingWordsCalls(code: string): string[] {
 function escape(words: string): string {
   return words.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
 }
+
+/** Callers that need not wait, or whose wait is not wired yet, each with why. */
+const SENDING_UNAWAITED: Record<string, string> = {
+  'src/components/LifecycleSheet.tsx':
+    'says words only given `confirm.sending`, and its one caller in the app, Cancel request in lost-two-factor, gives none',
+  'src/components/AskLayer.tsx': 'not traced yet: its 18 callers own what the answer does',
+  'src/components/OrgDropDown.tsx': 'not traced yet: Join and Decline answer through the switcher',
+  'src/components/NoOrgInvitations.tsx': 'not traced yet: NoOrganisation owns the answer',
+  'src/components/budget/PayerSend.tsx': 'not traced yet: the payer row owns the answer',
+  'src/components/FocusNav.tsx': 'not traced yet: each screen owns its header verb',
+  'src/components/MenuPicksParts.tsx': 'not traced yet: the menu picks screen owns the download',
+  'src/components/ShiftClockCard.tsx': 'not traced yet: My night owns Clock in and Clock out',
+};
+
+function sourcesUnder(folder: string): string[] {
+  return readdirSync(folder, { recursive: true, encoding: 'utf8' })
+    .filter((file) => /\.tsx?$/u.test(file) && !/\.test\.tsx?$/u.test(file))
+    .map((file) => join(folder, file));
+}
+
+describe("every button's sending words are awaited before its answer takes it away (sc-166076)", () => {
+  const callers = [
+    ...sourcesUnder('app'),
+    ...sourcesUnder(join('src', 'components')),
+    ...sourcesUnder(join('src', 'steps')),
+  ]
+    .filter((file) => !file.endsWith('ReadOut.tsx'))
+    .filter((file) => readFileSync(file, 'utf8').includes('useSendingWords('));
+
+  it('finds the callers', () => {
+    expect(callers.length).toBeGreaterThan(20);
+  });
+
+  it.each(callers.filter((file) => SENDING_UNAWAITED[file] == null))(
+    '%s keeps the wait each useSendingWords returns, and uses it',
+    (file) => {
+      const code = readFileSync(file, 'utf8');
+      const calls = code.match(/useSendingWords\(/gu)?.length ?? 0;
+      const kept = code.match(/const sendingSaid = useSendingWords\(/gu)?.length ?? 0;
+
+      expect(kept).toBe(calls);
+      expect(code.match(/sendingSaid/gu)?.length ?? 0).toBeGreaterThanOrEqual(kept * 2);
+    },
+  );
+
+  it('names only callers that still exist', () => {
+    for (const file of Object.keys(SENDING_UNAWAITED)) expect(callers).toContain(file);
+  });
+});

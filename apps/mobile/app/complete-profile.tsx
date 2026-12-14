@@ -596,6 +596,7 @@ function Details({
 
       const landsIn = joined ?? firstJoined;
       if (landsIn != null) await rememberOrganisation(saved.account.id, landsIn);
+      await sendingSaid();
       // The number is saved on a step of its own, which Skip passes; a request to join waits after it.
       if (saved.account.waitingFor != null || awaiting(saved.account) == null) {
         router.replace('/phone?from=onboarding');
@@ -679,7 +680,7 @@ function Details({
       </>
     );
   } else if (invited || showOffers) foot = undefined;
-  useSendingWords(
+  const sendingSaid = useSendingWords(
     saving && !invited && singleOffer == null && !showOffers
       ? t('completeProfile.saving')
       : undefined,

@@ -304,12 +304,13 @@ export function EventBudget({
     vendorsGate(figures.plan, figures.quotes) === 'on' &&
     event.permissions.includes('budget.manage');
 
-  const onMark = (sent: MarkSent) => {
+  const onMark = (sent: MarkSent, sendingSaid: () => Promise<void>) => {
     if (opened == null) return;
     const { payment } = opened;
     setOpened({ ...opened, phase: 'sending' });
     api.markPaid(event.id, payment.id, { ...sent, currency }).then(
-      () => {
+      async () => {
+        await sendingSaid();
         setOpened(null);
         setMarked((was) => [
           ...was.filter((one) => one.payment.id !== payment.id),

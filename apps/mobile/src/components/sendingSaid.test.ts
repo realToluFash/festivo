@@ -43,7 +43,7 @@ vi.mock('react', () => {
   };
 });
 
-const { useSendingWords: sendingWords } = await import('./ReadOut.tsx');
+const { readOut, useSendingWords: sendingWords } = await import('./ReadOut.tsx');
 
 const words = 'Sending…';
 const saidAfterPressMs = TALKBACK_SETTLE_MS + TALKBACK_BUSY_AHEAD_MS + spokenMs(words);
@@ -109,6 +109,22 @@ describe("a button's sending words are said before its answer replaces the scree
 
     expect(await screenGoesAfter(300)).toBe(300);
   });
+
+  it.each([300, 800, 2000, 2400, 2700])(
+    'says New event’s created line when the event comes %i ms after the press, before the event opens',
+    async (answerMs) => {
+      const sendingSaid = press('Creating…');
+      await vi.advanceTimersByTimeAsync(answerMs);
+      // As NewEvent: once the wait is over the created line shows, and the event opens OPENING_MS later, taking back what is unsaid.
+      void sendingSaid().then(() => {
+        const takeBack = readOut('Created. Opening the event.');
+        setTimeout(takeBack, 1600);
+      });
+      await vi.advanceTimersByTimeAsync(60_000);
+
+      expect(native.said).toEqual(['Creating…', 'Created. Opening the event.']);
+    },
+  );
 
   it('gives up at its cap while TalkBack stays busy', async () => {
     const sendingSaid = press(words);

@@ -58,15 +58,18 @@ export default function ResetPassword() {
 
     api
       .checkResetLink(token)
-      .then(({ email, twoFactor }) => {
+      .then(async ({ email, twoFactor }) => {
+        // Only a read Try again started has words to wait for.
+        if (reads > 0) await sendingSaid();
         if (!live) return;
         // With two-factor on the code comes first, and nothing changes until it passes.
         if (twoFactor) setStatus({ kind: 'code', email });
         else setStatus({ kind: 'ready', email, tapped: reads > 0 });
       })
-      .catch((error: unknown) => {
-        if (!live) return;
+      .catch(async (error: unknown) => {
         const failure = readFailure(error);
+        if (reads > 0 && failure !== 'unread') await sendingSaid();
+        if (!live) return;
 
         if (failure === 'unreachable') {
           router.replace(unreachableFrom({ kind: 'reset', token }));
@@ -84,7 +87,7 @@ export default function ResetPassword() {
     return () => {
       live = false;
     };
-  }, [token, reads]);
+  }, [token, reads, sendingSaid]);
 
   function readAgain(): void {
     if (status.kind !== 'unread' || status.trying) return;
@@ -114,6 +117,7 @@ export default function ResetPassword() {
       const dead = deadFrom(error);
       const refusal = error instanceof ApiError ? ruleRefusal(error.problem) : null;
 
+      if (refusal != null || dead != null) await sendingSaid();
       // The password is set, but signs in only where a password sign-in would (sc-69).
       if (refusal != null) {
         signInOver(false);

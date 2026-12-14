@@ -25,7 +25,7 @@ import { failureWords, refusalWords, undoFailure } from '../../kit/markPaid.ts';
 import type { LayoutKind } from '../../layout/classify.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { PrimaryButton } from '../Buttons.tsx';
-import { readOut, useSendingWords } from '../ReadOut.tsx';
+import { readOut } from '../ReadOut.tsx';
 import type { ScreenReaderTarget } from '../screenReaderFocus.ts';
 import { Sheet } from '../Sheet.tsx';
 import { FocusedScreen, RowList, ShapeMark, TextAction } from '../Summary.tsx';
@@ -233,12 +233,13 @@ export function DueNowSheet({
     );
   };
 
-  const onMark = (sent: MarkSent) => {
+  const onMark = (sent: MarkSent, sendingSaid: () => Promise<void>) => {
     if (form == null) return;
     const { payment, event } = form;
     setForm({ ...form, phase: 'sending' });
     api.markPaid(event.id, payment.id, { ...sent, currency: event.currency }).then(
-      () => {
+      async () => {
+        await sendingSaid();
         setForm(null);
         saved(payment.id, event, sent);
       },
@@ -393,9 +394,8 @@ function FormBody({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const hook = useMarkForm(form.payment, common);
   const sending = form.phase === 'sending';
-  useSendingWords(sending ? t('eventBudget.mark.marking') : undefined);
+  const hook = useMarkForm(form.payment, common, sending);
 
   return (
     <>
@@ -435,10 +435,9 @@ function PadForm({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const hook = useMarkForm(form.payment, common);
   const sending = form.phase === 'sending';
+  const hook = useMarkForm(form.payment, common, sending);
   const refused = form.phase === 'refused';
-  useSendingWords(sending ? t('eventBudget.mark.marking') : undefined);
 
   return (
     <FocusedScreen
