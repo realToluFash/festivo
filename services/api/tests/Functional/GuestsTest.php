@@ -222,6 +222,32 @@ final class GuestsTest extends ApiTestCase
     }
 
     #[Test]
+    public function pastedRowsAreValidatedTogetherAndAuditedWithoutTheCopiedText(): void
+    {
+        $path = $this->guests() . '/from-paste';
+        $rows = [
+            ['fullName' => 'Kofi Mensah', 'companions' => 1],
+            ['fullName' => '', 'mobile' => ['countryCode' => 'NG', 'number' => '0803 123 4567']],
+        ];
+        $this->as($this->owner, 'POST', $path, ['guests' => $rows]);
+        self::assertSame(422, $this->statusCode());
+        self::assertSame(['guests[1].fullName'], Vec\keys($this->violations()));
+        self::assertSame(0, $this->people());
+
+        $rows[1]['fullName'] = self::ADAEZE;
+        $body = $this->as($this->owner, 'POST', $path, ['guests' => $rows]);
+        self::assertSame(201, $this->statusCode(), Json\encode($body));
+        self::assertSame(['added' => 2], $body);
+        self::assertSame(3, $this->people());
+
+        $entries = self::em()->getRepository(AuditEntry::class)->findBy(['action' => GuestAdder::ADDED]);
+        self::assertCount(3, $entries);
+        foreach ($entries as $entry) {
+            self::assertSame(['source' => [null, 'pasted']], $entry->getChanges());
+        }
+    }
+
+    #[Test]
     public function aPickWithOneRowToFixAddsNobodyAndNamesTheRow(): void
     {
         $this->as($this->owner, 'POST', $this->guests() . '/from-contacts', ['guests' => [
@@ -269,11 +295,13 @@ final class GuestsTest extends ApiTestCase
     }
 
     #[Test]
-    public function addingFromContactsAndReadingTheRoomNeedGuestsManage(): void
+    public function addingReviewedGuestsAndReadingTheRoomNeedGuestsManage(): void
     {
         $viewer = $this->member('viewer@ire.events', SeededRole::Member, EventRole::CanView);
 
         $this->as($viewer, 'POST', $this->guests() . '/from-contacts', ['guests' => [['fullName' => 'Kofi Mensah']]]);
+        self::assertSame(403, $this->statusCode());
+        $this->as($viewer, 'POST', $this->guests() . '/from-paste', ['guests' => [['fullName' => 'Kofi Mensah']]]);
         self::assertSame(403, $this->statusCode());
         $this->as($viewer, 'GET', $this->guests() . '/room');
         self::assertSame(403, $this->statusCode());
