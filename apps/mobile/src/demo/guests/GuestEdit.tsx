@@ -27,6 +27,7 @@ import {
   type RecordState,
   companionsAfterEdit,
   namedBlanks,
+  placeholderOf,
   unnamedCompanion,
   emailCheck,
   nameProblem,
@@ -392,13 +393,7 @@ export function EditGuest({
         width: ASK_WIDTH,
       }
     : null;
-  const placeholderOf = (at: number) =>
-    name.trim() === ''
-      ? ''
-      : at === 0
-        ? say.guestOf(name.trim())
-        : say.guestOfNth(name.trim(), at + 1);
-  const shownName = (at: number) => companions[at]?.trim() || placeholderOf(at);
+  const shownName = (at: number) => companions[at]?.trim() || placeholderOf(companions, name, at);
   const drop = (index: number) => {
     setKept(null);
     setRemoved(shownName(index));
@@ -571,7 +566,7 @@ export function EditGuest({
         {shown.map((c, index) => {
           const arrived = seats[index]?.arrived != null;
           const stays = say.companionStays(
-            c.trim() !== '' ? c.trim() : say.guestOf(name.trim() !== '' ? name.trim() : g.name),
+            namedBlanks(companions, name.trim() !== '' ? name.trim() : g.name)[index]?.trim() ?? '',
           );
 
           return (
@@ -581,7 +576,7 @@ export function EditGuest({
                   <View style={styles.grow}>
                     <TextField
                       value={c}
-                      placeholder={placeholderOf(index)}
+                      placeholder={placeholderOf(companions, name, index)}
                       onChangeText={(text) =>
                         setCompanions(companions.map((one, i) => (i === index ? text : one)))
                       }

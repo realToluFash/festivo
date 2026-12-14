@@ -1,6 +1,8 @@
 import {
   LOCALES,
+  type Translate,
   callingCode,
+  companionShown,
   compareGuestNames,
   emailProblem,
   eventAllows,
@@ -742,12 +744,22 @@ export interface Person {
   companion: Companion | null;
 }
 
+const PLACE_WORDS: Translate = (key: string, values?: Record<string, string | number>) =>
+  key === 'guestList.guestOfNth'
+    ? GW.guestOfNth(String(values?.host), Number(values?.nth))
+    : GW.guestOf(String(values?.host));
+
+/** The product's rule for a place (sc-172313): its name, or "Guest of {holder}" numbered from the second blank place. */
+export function placeName(host: string, names: readonly (string | null)[], at: number): string {
+  return companionShown(PLACE_WORDS, host, names, at);
+}
+
 export function companionName(host: Guest, companion: Companion): string {
-  const at = host.companions.indexOf(companion);
-
-  if (companion.name != null && companion.name.trim() !== '') return companion.name;
-
-  return at <= 0 ? GW.guestOf(host.name) : GW.guestOfNth(host.name, at + 1);
+  return placeName(
+    host.name,
+    host.companions.map((one) => one.name),
+    host.companions.indexOf(companion),
+  );
 }
 
 export function sorted(list: readonly Guest[]): Guest[] {
@@ -2533,7 +2545,7 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
     case 'editCompanions':
       return edit('musa', {
         values: { companions: [{ id: 'musa-c1', name: 'Hauwa Bello' }] },
-        removed: GW.guestOfNth('Alhaji Musa Bello', 2),
+        removed: GW.guestOf('Alhaji Musa Bello'),
       });
     case 'editMax':
       return edit('musa', {

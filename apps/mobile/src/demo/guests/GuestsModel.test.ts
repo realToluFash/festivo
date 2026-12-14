@@ -31,6 +31,7 @@ import {
   cardWords,
   companionsAfterEdit,
   namedBlanks,
+  placeholderOf,
   unnamedCompanion,
   countsFrom,
   countsOf,
@@ -830,6 +831,18 @@ describe('a companion with a seat and a meal (sc-3773)', () => {
       'Hauwa Bello',
       `Guest of ${host} · 2`,
     ]);
+  });
+
+  it('gives a blank field the name that place gets once saved (sc-172313)', () => {
+    const host = 'Chief Okonkwo-Williams';
+    const of = (names: readonly string[]) => names.map((_, at) => placeholderOf(names, host, at));
+
+    expect(of(['', 'Kamsi', ''])[2]).toBe(`Guest of ${host} · 2`);
+    expect(of(['Adaeze', 'Kamsi', ''])[2]).toBe(`Guest of ${host}`);
+    expect(of(['', ''])).toEqual([`Guest of ${host}`, `Guest of ${host} · 2`]);
+    expect(of(['Adaeze', ''])[1]).toBe(`Guest of ${host}`);
+    expect(of(['', ''].map((one, at) => (at === 0 ? 'Adaeze' : one)))[1]).toBe(`Guest of ${host}`);
+    expect(placeholderOf(['', ''], ' ', 1)).toBe('');
   });
 
   it('reads a place named for its host, or not named at all, as unnamed', () => {
