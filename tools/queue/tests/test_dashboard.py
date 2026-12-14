@@ -712,6 +712,14 @@ class ServeElsewhere(unittest.TestCase):
         self.assertEqual(self.control(said, body, bearer)[0], 200)
         self.assertEqual(done, [("/control", {"action": "stop", "role": "ops"}, "127.0.0.1")])
 
+    def test_the_settings_form_follows_the_runtime_chosen(self):
+        page = (pathlib.Path(dashboard.__file__).parent / "dashboard.html").read_text()
+        for piece in ("function settleForm", "function fieldsShown", "d.no_codex",
+                      "s.data.reads_board", "board work is skipped on Codex",
+                      "d.model_runtimes[o] === runtime"):
+            self.assertIn(piece, page)
+        self.assertLess(page.index("['runtime', 'Runs on']"), page.index("['model', 'Model']"))
+
     def test_the_settings_are_read_like_the_status_and_changed_only_with_the_token(self):
         done, fetched = [], []
 

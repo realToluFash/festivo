@@ -132,6 +132,9 @@ def read(path=None, known=None, home=None, logged_in=machine.account):
         "runtimes": list(runtimes.NAMES),
         "model_runtimes": {name: machine.model_runtime(known, name) for name in known},
         "parallel": list(roles.PARALLEL),
+        "reads_board": [role for role in (config.get("roles") or {})
+                        if role in roles.ROLES and machine.reads_board(role)],
+        "no_codex": [role for role in (config.get("roles") or {}) if role == "ux"],
         "accounts": accounts(config, home, logged_in),
         "codex_accounts": codex_accounts(config, home),
         "machine": {"dailyBudgetUsd": config.get("dailyBudgetUsd"),

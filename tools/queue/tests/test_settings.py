@@ -337,6 +337,15 @@ class Codex(File):
         self.assertEqual(found["roles"]["pm"]["codexHome"],
                          {"value": None, "in_force": None, "from": None})
 
+    def test_the_page_is_told_which_roles_read_the_board_and_which_cannot_go_to_codex(self):
+        config = self.on_disk()
+        config["roles"] = {"ux": {}, "qa3": {}, "pm": {}}
+        self.file.write_text(json.dumps(config))
+        found = self.read()
+        self.assertEqual(found["no_codex"], ["ux"])
+        self.assertIn("qa3", found["reads_board"])
+        self.assertNotIn("pm", found["reads_board"])
+
     def test_a_role_moves_to_codex_with_its_model_and_home_in_one_save(self):
         done = self.save("pm", {"runtime": "codex", "model": "gpt-6.2-sol",
                                 "codexHome": str(self.codex)})
