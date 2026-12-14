@@ -7,6 +7,8 @@ namespace App\Domain\Event;
 use App\Audit\Auditor;
 use App\Domain\Event\Interfaces\EventStartMovedInterface;
 use App\Domain\Event\Model\ReplyDeadline;
+use App\Domain\Messaging\ChangeNotices\GuestTold;
+use App\Domain\Messaging\ChangeNotices\ToldDetails;
 use App\Domain\Messaging\EventChanges\EventChangeRecorder;
 use App\Domain\Messaging\Model\EventDetails;
 use App\Domain\Messaging\NotificationScheduler;
@@ -56,6 +58,7 @@ final readonly class EventEditor
         private TranslatorInterface $translator,
         private NotificationScheduler $notificationScheduler,
         private EventChangeRecorder $eventChangeRecorder,
+        private GuestTold $guestTold,
         private ShiftNotices $shiftNotices,
         private ShiftMover $shiftMover,
         private StaffMemberRepository $staffMemberRepository,
@@ -103,6 +106,7 @@ final readonly class EventEditor
 
         $before = self::recorded($event);
         $details = EventDetails::of($event);
+        $told = ToldDetails::of($event);
         $startedAt = $event->getStartsAt();
         $phase = EventPhase::of($event->getStatus(), $event->getStartsAt(), $event->getEndsAt(), $this->clock->now());
         $calledOff = EventPhase::calledOff($event->getEndedAt(), $event->getStartsAt());
@@ -168,6 +172,7 @@ final readonly class EventEditor
         if ([] !== $changes) {
             $this->auditor->record(self::UPDATED, 'Event', $event->getId(), Actor::User, $by->getId(), $by->getName(), $changes);
             $this->eventChangeRecorder->edited($event, $by, $details, EventDetails::of($event));
+            $this->guestTold->freeze($event, $told);
             $this->shiftMover->move($event, $startedAt, $event->getStartsAt(), new DateTimeZone($before['timeZone']), $by);
 
             if (Iter\contains_key($changes, 'startsAt')) {

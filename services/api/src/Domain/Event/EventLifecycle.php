@@ -11,6 +11,8 @@ use App\Domain\Event\Interfaces\EventEndedInterface;
 use App\Domain\Event\Model\EventTransition;
 use App\Domain\Guest\Reminder\AnswerReminders;
 use App\Domain\Guest\Reminder\BeforeYouComes;
+use App\Domain\Messaging\ChangeNotices\GuestTold;
+use App\Domain\Messaging\ChangeNotices\ToldDetails;
 use App\Domain\Messaging\EventChanges\EventChangeRecorder;
 use App\Domain\Messaging\Model\EventDetails;
 use App\Entity\Event;
@@ -50,6 +52,7 @@ final readonly class EventLifecycle
         private ClockInterface $clock,
         private TranslatorInterface $translator,
         private EventChangeRecorder $eventChangeRecorder,
+        private GuestTold $guestTold,
         private ThankYouEditor $thankYouEditor,
         private AnswerReminders $answerReminders,
         private BeforeYouComes $beforeYouComes,
@@ -113,6 +116,7 @@ final readonly class EventLifecycle
             }
 
             $details = EventDetails::of($event);
+            $this->guestTold->freeze($event, ToldDetails::of($event));
             $apply($event, $now);
             $this->auditor->record($audited, 'Event', $event->getId(), Actor::User, $by->getId(), $by->getName(), [
                 'status' => [$before->value, $transition->to->value],

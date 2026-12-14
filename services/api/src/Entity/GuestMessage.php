@@ -163,6 +163,14 @@ class GuestMessage
     #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
     private bool $again = false;
 
+    /**
+     * A change's lines (sc-4330): the event as it now is, and what each guest it went to had been told before.
+     *
+     * @var ?array<string, mixed>
+     */
+    #[ORM\Column(type: Types::JSON, nullable: true, options: ['jsonb' => true])]
+    private ?array $changeDetails = null;
+
     public function getId(): Uuid
     {
         return $this->id;
@@ -323,6 +331,17 @@ class GuestMessage
     public function isInvitation(): bool
     {
         return GuestMessageKind::Invitation === $this->kind;
+    }
+
+    public function isChange(): bool
+    {
+        return GuestMessageKind::Change === $this->kind;
+    }
+
+    /** @return ?array<string, mixed> */
+    public function getChangeDetails(): ?array
+    {
+        return $this->changeDetails;
     }
 
     public function isAgain(): bool
