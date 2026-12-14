@@ -65,6 +65,9 @@ import {
   whatProblem,
   removedWords,
   LAST_REMOVED,
+  REMOVED_EMPTYING,
+  REMOVED_FILLING,
+  REMOVED_LIVE,
   UNDO_REFUSED,
   type UndoRefusal,
   undoRefusalOf,
@@ -98,7 +101,9 @@ import { MenuLine } from './MenuLine.tsx';
 import { STAFF_OPENED, StaffLine } from './StaffLine.tsx';
 import {
   type SwitchRefusal,
+  EMPTIED_AFTER_MS,
   SWITCH_DONE,
+  SWITCH_EMPTYING,
   SWITCH_OPENED,
   SWM,
   canSwitch,
@@ -260,6 +265,17 @@ function removedOf(state: string, heads: Heads): Removed | null {
       ...(state === 'menu_undo_refused' ? { refuse: 'menu' as const } : {}),
     };
   }
+  if (REMOVED_LIVE.includes(state)) {
+    const dinner = linesOf('populated')[0];
+    if (dinner == null) return null;
+
+    return {
+      line: dinner,
+      index: 0,
+      words: removedWords(dinner, lineAmounts(dinner, heads).settled),
+      fresh: true,
+    };
+  }
   if (LAST_REMOVED.includes(state)) {
     const only = linesOf('populated')[0];
     const refuse = undoRefusalOf(state);
@@ -419,6 +435,25 @@ export function BudgetHomeContent({
 
     return () => window.clearTimeout(timer);
   }, [toFocus]);
+  const removedNow = useRef(removed);
+  useEffect(() => {
+    removedNow.current = removed;
+  }, [removed]);
+  useEffect(() => {
+    const fills = first === REMOVED_FILLING;
+    if (!fills && first !== SWITCH_EMPTYING && first !== REMOVED_EMPTYING) return;
+    // Another session empties or fills Costs. The bar moves between Costs and the first card, and focus goes with it.
+    const timer = window.setTimeout(() => {
+      const bar = removedNow.current;
+      // Undo pressed first: the other session's change never comes, so the rows stay and keep their focus.
+      if (bar == null) return;
+      const held = document.activeElement?.classList.contains('bud-undo-do') === true;
+      setRemoved({ ...bar, fresh: held });
+      setLines(fills ? [{ ...WELCOME_DRINKS }] : []);
+    }, EMPTIED_AFTER_MS);
+
+    return () => window.clearTimeout(timer);
+  }, [first]);
   // The page opens on the plain Budget every visit; See margin turns it to its margin face (sc-92, 19 Nov).
   const [marginFace, setMarginFace] = useState(
     () =>
