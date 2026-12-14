@@ -3,6 +3,7 @@ import { Fragment } from 'react';
 import { Glyph } from '../components/Glyph.tsx';
 import {
   type ConvoId,
+  type NotSentOut,
   type Out,
   type Reach,
   EVENT_NAME,
@@ -15,6 +16,7 @@ import {
   PARKING_OF,
   PARKING_SEEN,
   READER,
+  dayWords,
   earlierReachLine,
   filled,
   many,
@@ -129,8 +131,20 @@ function useOwnWords(): Bit {
 }
 
 /** A message to many as it goes: ten seconds, Sending…, who it reached, or why nothing went; an earlier one keeps its reach in its line. */
+/** sc-134137: a Send or Schedule that failed after a Cancel closed its check, said with the check's own words; a Schedule names its time. */
+function notSentWords(notSent: NotSentOut): string {
+  const offline = notSent.why === 'offline';
+
+  if (notSent.at == null) return offline ? MW.failOffline : MW.failRefused;
+
+  return filled(offline ? MW.notScheduledOffline : MW.notScheduledRefused, {
+    date: dayWords(notSent.at.day),
+    time: notSent.at.time,
+  });
+}
+
 function OutItem({ out, compact }: { out: Out; compact: boolean }) {
-  const { inbox, act, focus, to } = useInbox();
+  const { inbox, act, focus, say, to } = useInbox();
   const ownWords = useOwnWords();
   const reach = outReach(out, to.book.groups);
   const of = reachedOfThread(out.thread, inbox);
@@ -203,13 +217,22 @@ function OutItem({ out, compact }: { out: Out; compact: boolean }) {
           <div className="mg-failed" role="alert">
             <p>
               <Glyph name="alert" size={15} weight={2.2} />
-              {MW.failed}
+              {out.notSent == null ? MW.failed : notSentWords(out.notSent)}
             </p>
             <button
               type="button"
               className="desk-text"
               data-focus="try"
-              onClick={() => act({ kind: 'stage', from: 'failed', to: 'sending' })}
+              onClick={() => {
+                if (out.notSent == null) {
+                  act({ kind: 'stage', from: 'failed', to: 'sending' });
+                  return;
+                }
+                const when = out.notSent.at;
+                act({ kind: 'tryAgain' });
+                if (when != null)
+                  say(filled(MW.scheduledSaid, { date: dayWords(when.day), time: when.time }));
+              }}
             >
               <Glyph name="refresh" size={17} weight={2.2} />
               {MW.tryAgain}

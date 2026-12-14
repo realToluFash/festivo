@@ -1,0 +1,107 @@
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { RouterProvider, createMemoryRouter } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { __setConfig, config } from '../config.ts';
+import { routes } from '../routes/index.tsx';
+import { resetSample } from './events.ts';
+import { FOLLOW_UP, GATES, resetInbox } from './messages.ts';
+
+const tested = config();
+const SLOW = { timeout: 20000 };
+const WAIT = { timeout: 8000 };
+const AT = '/demo/events/evt-wed-4/messages';
+
+async function messages(state: string) {
+  render(
+    <RouterProvider
+      router={createMemoryRouter(routes, { initialEntries: [`${AT}?state=${state}`] })}
+    />,
+  );
+  await screen.findByRole('heading', { level: 1, name: 'Messages' }, WAIT);
+}
+
+function box(): HTMLElement {
+  return screen.getByRole('textbox', { name: 'Message' });
+}
+
+function failedLine(): string {
+  return screen.getByRole('alert').querySelector('p')?.textContent ?? '';
+}
+
+function failedBubble(): HTMLElement {
+  const alert = screen.getByRole('alert');
+  return alert.closest('li') ?? alert;
+}
+
+async function seconds(count: number): Promise<void> {
+  for (let second = 0; second < count; second += 1) await act(() => vi.advanceTimersByTime(1000));
+}
+
+describe('A Send or Schedule that fails after a Cancel closed its check (sc-134137, #172304, #172351)', () => {
+  beforeEach(() => {
+    __setConfig({ ...tested, environment: 'development' });
+    resetSample();
+    resetInbox();
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
+
+  it(
+    'keeps the failed Send under its own bubble with Try again, and Gates in the box',
+    SLOW,
+    async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      await messages('cancelThenSendFailed');
+
+      expect(box().textContent).toBe(GATES);
+      expect(
+        screen.getByText('Cancelled. Nothing was sent; your message is back in the box.'),
+      ).toBeDefined();
+      const failed = failedBubble();
+      expect(failed.textContent).toContain(FOLLOW_UP);
+      expect(failedLine()).toBe('Not sent. Check your connection and try again.');
+
+      fireEvent.click(within(failed).getByRole('button', { name: 'Try again' }));
+      await seconds(1);
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(
+        screen.getByText(/Sending in \d+…/, { selector: '.mg-countdown-words' }),
+      ).toBeDefined();
+      expect(box().textContent).toBe(GATES);
+    },
+  );
+
+  it(
+    'names the failed Schedule’s time, and Try again schedules it for that time',
+    SLOW,
+    async () => {
+      await messages('cancelThenScheduleFailed');
+
+      expect(box().textContent).toBe(GATES);
+      expect(failedLine()).toMatch(/^Not scheduled for .+ at 17:00\. Try again in a moment\.$/);
+      expect(failedBubble().textContent).toContain(FOLLOW_UP);
+
+      fireEvent.click(within(failedBubble()).getByRole('button', { name: 'Try again' }));
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+      expect(box().textContent).toBe(GATES);
+    },
+  );
+
+  it('puts a retried Send’s Cancel back first, then a blank line, then Gates', SLOW, async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await messages('cancelThenSendFailed');
+
+    fireEvent.click(within(failedBubble()).getByRole('button', { name: 'Try again' }));
+    await seconds(2);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await seconds(3);
+
+    expect((box().textContent ?? '').indexOf(FOLLOW_UP)).toBe(0);
+    expect(box().textContent).toContain(GATES);
+  });
+});

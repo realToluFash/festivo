@@ -172,6 +172,11 @@ export const SLOW_ANSWER_STATES = [
   { key: 'checkOffline', name: 'The check, not sent: no connection' },
   { key: 'checkRefused', name: 'The check, not sent: refused' },
   { key: 'cancelHeld', name: 'Cancel on its way: the countdown holds' },
+  { key: 'cancelThenSendFailed', name: 'Cancelled, then the next follow-up’s Send fails' },
+  {
+    key: 'cancelThenScheduleFailed',
+    name: 'Cancelled, then the next follow-up’s Schedule fails',
+  },
 ] as const;
 
 const PAGE_ONLY_STATES = [
@@ -3354,6 +3359,13 @@ export interface Out {
   /** sc-134137: Cancel pressed and on its way; the countdown holds at its number until Soirely answers. */
   holding?: boolean;
   setAside?: SetAside;
+  /** sc-134137: a Send or Schedule that failed after a Cancel closed its check; said under its own bubble, the box left as it is. */
+  notSent?: NotSentOut | undefined;
+}
+
+export interface NotSentOut {
+  why: 'offline' | 'refused';
+  at?: { day: string; time: string };
 }
 
 export interface SetAside {
@@ -4089,6 +4101,9 @@ function stateSeedOf(state: MessagesState | null): Inbox {
     }
     case 'cancelHeld':
       return { ...base, pane: open('new'), outs: [outOf('countdown', { left: 1, holding: true })] };
+    case 'cancelThenSendFailed':
+    case 'cancelThenScheduleFailed':
+      return cancelThenFailed(base, state === 'cancelThenScheduleFailed');
     case 'countdown':
     case 'sending':
     case 'sent':
@@ -4982,6 +4997,7 @@ export type Change =
   | { kind: 'hold' }
   | { kind: 'cancel' }
   | { kind: 'stage'; from: Stage; to: Stage }
+  | { kind: 'tryAgain' }
   | { kind: 'reached'; of: ReachedOf; thread: ConvoId }
   | { kind: 'toldInPerson'; id: string; thread?: ConvoId }
   | { kind: 'undoTold'; id: string; thread: ConvoId }
@@ -5073,6 +5089,77 @@ function notCancelledSeed(base: Inbox, state: Parameters<typeof notCancelledOf>[
         ],
       };
   }
+}
+
+/** A Cancel's words go back first, then a blank line, then what the same conversation's box held (Decided, 14 Dec, on lead's #172096). */
+function backInTheBox(out: Out, draft: Draft | null): readonly Segment[] {
+  if (draft == null || draft.thread !== out.thread || blank(draft.body)) return out.body;
+
+  return [...out.body, { kind: 'text', text: '\n\n' }, ...draft.body];
+}
+
+export const GATES =
+  'The gates open at 17:30, not 17:00. Come to the side gate on Marylebone Road.';
+
+export const NOT_SCHEDULED_AT = { day: '2026-11-05', time: '17:00' };
+
+function cancelThenFailed(base: Inbox, scheduled: boolean): Inbox {
+  return {
+    ...base,
+    pane: { kind: 'compose' },
+    cancelled: true,
+    draft: {
+      ...draftOf(COMING, 'write'),
+      thread: 'new',
+      subject: '',
+      body: [{ kind: 'text', text: GATES }],
+    },
+    outs: [
+      outOf('sent', { seen: 41 }),
+      outOf('failed', {
+        subject: '',
+        body: [{ kind: 'text', text: FOLLOW_UP }],
+        at: '10:05',
+        notSent: scheduled ? { why: 'refused', at: NOT_SCHEDULED_AT } : { why: 'offline' },
+      }),
+    ],
+  };
+}
+
+/** Try again on a send that failed after a Cancel: its own request again, the box left as it is. A Send counts down from 10 once Soirely answers; a Schedule goes to Scheduled for its time. */
+function triedAgain(inbox: Inbox): Inbox {
+  const at = lastAt(inbox.outs, 'failed');
+  const out = inbox.outs[at];
+
+  if (out == null) return inbox;
+
+  const when = out.notSent?.at;
+
+  if (when == null)
+    return {
+      ...inbox,
+      outs: inbox.outs.map((one, index) =>
+        index === at ? { ...one, stage: 'countdown', left: 10, notSent: undefined } : one,
+      ),
+    };
+
+  return {
+    ...inbox,
+    outs: inbox.outs.filter((_, index) => index !== at),
+    scheds: [
+      ...inbox.scheds,
+      {
+        id: nextId(new Set(inbox.scheds.map((one) => one.id)), 'sched'),
+        subject: out.subject,
+        body: out.body,
+        to: out.to,
+        ticks: out.ticks,
+        day: when.day,
+        time: when.time,
+        cancelledAt: null,
+      },
+    ],
+  };
 }
 
 function going(draft: Pick<Draft, 'thread' | 'subject' | 'body' | 'to' | 'ticks'>): Out {
@@ -5390,7 +5477,7 @@ export function changed(inbox: Inbox, change: Change): Inbox {
           to: out.to,
           ticks: out.ticks,
           subject: out.invite == null ? out.subject : '',
-          body: out.body,
+          body: backInTheBox(out, inbox.draft),
           step: 'write',
           seed: (inbox.draft?.seed ?? 0) + 1,
           ...(out.invite == null
@@ -5408,6 +5495,8 @@ export function changed(inbox: Inbox, change: Change): Inbox {
     }
     case 'stage':
       return restage(inbox, change.from, (out) => ({ ...out, stage: change.to }));
+    case 'tryAgain':
+      return triedAgain(inbox);
     case 'reached':
       return {
         ...inbox,
