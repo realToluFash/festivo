@@ -198,7 +198,7 @@ describe('Go to table on its side puts the keys on the docked panel’s Close (s
     expect(room).toMatch(
       /function keysToPanel\(keys: boolean\): void \{\s*if \(keys && keysToClose\(screenReaderNow\(\)\)\) moveKeys\(tiles\.current\.get\(PANEL_CLOSE\) \?\? null\);/u,
     );
-    expect(room.match(/moveKeys\(tiles\.current\.get\(PANEL_CLOSE\)/gu)).toHaveLength(1);
+    expect(room.match(/moveKeys\(tiles\.current\.get\(PANEL_CLOSE\)/gu)).toHaveLength(2);
   });
 
   it('closes a panel docked from Go to table to its table, as one docked from the table', () => {
