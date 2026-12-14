@@ -2319,7 +2319,11 @@ function withSoftwareKeyboard(udids) {
 // CoreSimulator ignores a connect while it already counts the keyboard connected, even after iOS
 // has shown the on-screen keys again, so keys off disconnects first and connects after. Sent in
 // one call, back to back, iOS misses the disconnect and the keys stay (qa7, sc-100501 #145973).
-export const KEYBOARD_SETTLE_MS = 1000;
+// A second was enough on the iPhone 17 Pro; on the iPhone SE just after a cold launch of Expo Go
+// it was not, and the keys stayed (qa8, sc-167478).
+export const KEYBOARD_SETTLE_MS = 2000;
+// iOS takes the connected keyboard seconds after the connect, as with the first chord after a boot.
+export const KEYBOARD_ATTACH_MS = 3000;
 
 export const HARDWARE_KEYBOARD_SCRIPT = `function run([udid, state, developer]) {
   ObjC.import('Foundation');
@@ -5584,6 +5588,7 @@ export function startHelper({
   readSchedule,
   turnTwoFactorOff,
   waitMs = 8000,
+  attachMs = KEYBOARD_ATTACH_MS,
   runSql = runServiceSql,
   open = openOnEmulator,
   reload = reloadOnEmulator,
@@ -5680,13 +5685,15 @@ export function startHelper({
         return reply(200, { rotation: onAndroid ? landscape() : null });
       }
       // Expo Go's launch brings an iPhone's on-screen keys back after `keys off`, so a check that
-      // types without them asks here once the app is open (sc-145284).
+      // types without them asks here once the app is open (sc-145284). The answer waits until
+      // iOS has the keyboard, or the check's next step types with the keys still up (sc-167478).
       if (url.pathname === '/keys') {
         const to = url.searchParams.get('to');
         if (!['off', 'on'].includes(to)) throw new Error(`keys how? /keys?to=off|on gave ${to}`);
         if (onAndroid) return reply(200, { keys: null });
         if (!keyboard(device, to === 'off'))
           throw new Error(`the on-screen keys did not switch ${to} on ${device}`);
+        if (to === 'off') await pause(attachMs);
         return reply(200, { keys: to });
       }
       if (url.pathname === '/shot') {

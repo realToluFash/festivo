@@ -1665,7 +1665,7 @@ describe('a release build', () => {
       hardwareKeyboardCommand('A-1', 'off', '/d'),
       hardwareKeyboardCommand('A-1', 'on', '/d'),
     ]);
-    expect(KEYBOARD_SETTLE_MS).toBeGreaterThanOrEqual(1000);
+    expect(KEYBOARD_SETTLE_MS).toBeGreaterThanOrEqual(2000);
   });
 
   it('waits the settle time between the disconnect and the connect, and not before a lone disconnect', () => {
@@ -4098,10 +4098,34 @@ describe('the batch helper', () => {
     }
   });
 
+  it('answers keys off only once iOS has had time to take the keyboard, and keys on at once', async () => {
+    const ios = await helperFor('running', undefined, {
+      onAndroid: false,
+      device: 'SE',
+      keyboard: () => true,
+      attachMs: 300,
+    });
+    try {
+      let started = Date.now();
+      expect(await ios.ask('/keys?to=off')).toEqual({ keys: 'off' });
+      expect(Date.now() - started).toBeGreaterThanOrEqual(300);
+      started = Date.now();
+      expect(await ios.ask('/keys?to=on')).toEqual({ keys: 'on' });
+      expect(Date.now() - started).toBeLessThan(300);
+    } finally {
+      ios.server.close();
+    }
+  });
+
   it("puts an iPhone's on-screen keys away or back, and leaves Android alone", async () => {
     const switched = [];
     const keyboard = (udid, connected) => switched.push(`${udid} ${connected}`) > 0;
-    const ios = await helperFor('running', undefined, { onAndroid: false, device: 'SE', keyboard });
+    const ios = await helperFor('running', undefined, {
+      onAndroid: false,
+      device: 'SE',
+      keyboard,
+      attachMs: 0,
+    });
     const android = await helperFor('running', undefined, { onAndroid: true, keyboard });
     const stuck = await helperFor('running', undefined, {
       onAndroid: false,
