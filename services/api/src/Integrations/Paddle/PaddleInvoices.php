@@ -58,6 +58,8 @@ final readonly class PaddleInvoices
             'billed_at' => Type\optional(Type\nullable(Type\string())),
             'updated_at' => Type\optional(Type\string()),
             'currency_code' => Type\optional(Type\string()),
+            'subscription_id' => Type\optional(Type\nullable(Type\string())),
+            'billing_period' => Type\optional(Type\nullable(Type\shape(['starts_at' => Type\string(), 'ends_at' => Type\string()], true))),
             'custom_data' => Type\optional(Type\nullable(Type\dict(Type\string(), Type\mixed()))),
             'items' => Type\optional(Type\vec(Type\shape([
                 'price' => Type\optional(Type\nullable(Type\shape([
@@ -131,6 +133,12 @@ final readonly class PaddleInvoices
         $invoice->setCurrency($currency);
         $invoice->setRefunded(null === $adjusted ? 0 : Math\maxva(0, $total - (int) $adjusted));
         $invoice->setStatus($status);
+        $period = $transaction['billing_period'] ?? null;
+        $invoice->paysFor(
+            $transaction['subscription_id'] ?? null,
+            null === $period ? null : new DateTimeImmutable($period['starts_at']),
+            null === $period ? null : new DateTimeImmutable($period['ends_at']),
+        );
         $this->name($invoice, $contract, $transaction['items'] ?? [], $details['line_items'] ?? []);
         $invoice->setProviderUpdatedAt($updatedAt);
 

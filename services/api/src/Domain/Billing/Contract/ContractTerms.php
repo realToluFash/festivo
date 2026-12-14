@@ -9,10 +9,12 @@ use App\Domain\Billing\SubscriptionChanger;
 use App\Domain\Billing\Trial\EnterpriseTrials;
 use App\Domain\Organisation\Plan\PlanChangeEffects;
 use App\Entity\Contract;
+use App\Entity\ContractCardCancel;
 use App\Enum\Plan;
 use App\Enum\SubscriptionSource;
 use App\Repository\ContractRepository;
 use App\Repository\SubscriptionRepository;
+use Doctrine\ORM\EntityManagerInterface;
 use Psl\Str;
 use Psr\Clock\ClockInterface;
 
@@ -25,11 +27,12 @@ final readonly class ContractTerms
         private SubscriptionChanger $subscriptionChanger,
         private PlanChangeEffects $planChangeEffects,
         private EnterpriseTrials $enterpriseTrials,
+        private EntityManagerInterface $entityManager,
         private ClockInterface $clock,
     ) {
     }
 
-    /** Written with the name and reason of the staff who set it up, whenever its first day comes, replacing a trial still running (sc-147457). A term changed while it runs ends there, so one term at a time is followed and reminded, and a reminder already sent for the same last day is not sent again. */
+    /** Written with the name and reason of the staff who set it up, whenever its first day comes, replacing a trial still running (sc-147457). A card subscription it takes over from is kept to be cancelled at once, and its unused days refunded (sc-170199). A term changed while it runs ends there, so one term at a time is followed and reminded, and a reminder already sent for the same last day is not sent again. */
     public function start(Contract $contract): void
     {
         $organisation = $contract->getOrganisation();
@@ -38,6 +41,7 @@ final readonly class ContractTerms
         $subscription = $this->subscriptionRepository->findCurrentOf($organisation->getId());
         $by = ChangedBy::staff($contract->getAgentName(), $contract->getReason());
         $effects = Plan::Enterprise === $subscription->getPlan() ? null : $this->planChangeEffects->of($subscription, Plan::Enterprise, $by)[1];
+        $card = SubscriptionSource::Paddle === $subscription->getSource() ? $subscription->getExternalRef() : null;
 
         $this->subscriptionChanger->moveOntoTerm(
             $subscription,
@@ -47,10 +51,14 @@ final readonly class ContractTerms
             ContractCalendar::startOf($contract->getStartsOn(), $timezone),
             ContractCalendar::startOf($contract->getEndsOn()->modify('+1 day'), $timezone),
             $by,
-            function () use ($contract, $replaced, $effects, $organisation): void {
+            function () use ($contract, $replaced, $effects, $organisation, $card): void {
                 $now = $this->clock->now();
                 $contract->setStartedAt($now);
                 $this->enterpriseTrials->replace($organisation);
+
+                if (null !== $card) {
+                    $this->entityManager->persist(new ContractCardCancel($contract, $card, $now));
+                }
 
                 if (null !== $replaced && !$replaced->getId()->equals($contract->getId())) {
                     $replaced->setEndedAt($now);

@@ -13,6 +13,7 @@ use App\Domain\Billing\Refund\Mail\RefundApprovalMailer;
 use App\Domain\Billing\Refund\Model\EuroRates;
 use App\Entity\AuditEntry;
 use App\Entity\BillingAccount;
+use App\Entity\Contract;
 use App\Entity\Invoice;
 use App\Entity\Organisation;
 use App\Entity\PaymentRefund;
@@ -26,6 +27,7 @@ use App\Http\IdempotencyKey;
 use App\Locale\Money;
 use App\Repository\PaymentRefundRepository;
 use App\Repository\SubscriptionRepository;
+use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
@@ -66,6 +68,68 @@ final readonly class PaymentRefunds
         private ClockInterface $clock,
         private LoggerInterface $logger,
     ) {
+    }
+
+    /**
+     * What a card paid for days a contract's term covers, asked of Paddle once with no second agent: the amount follows from the dates (sc-170199). Nothing is asked while another refund of the payment is in flight, and the next run tries again.
+     *
+     * @param Closure(Invoice): int                $share   what to refund of the payment as it stands, in its currency's minor unit
+     * @param Closure(PaymentRefund, string): void $refused told Paddle's words when it turns the refund down, which is then not made and not asked again
+     */
+    public function forTerm(Contract $contract, Invoice $invoice, string $subscriptionRef, Closure $share, Closure $refused): void
+    {
+        $account = $invoice->getBillingAccount();
+        $key = \hash('sha256', 'contract-term:' . $invoice->getId()->toRfc4122());
+
+        $refund = $this->holdingPayment($account, $invoice->getId()->toRfc4122(), fn (): ?PaymentRefund => $this->entityManager->wrapInTransaction(function () use ($contract, $invoice, $subscriptionRef, $share, $account, $key): ?PaymentRefund {
+            $this->entityManager->getConnection()->fetchOne('SELECT id FROM invoices WHERE id = :id FOR UPDATE', ['id' => $invoice->getId()->toRfc4122()]);
+            $this->entityManager->refresh($invoice);
+            $left = $invoice->getTotal() - $invoice->getRefunded();
+            $cents = $share($invoice);
+
+            if (
+                InvoiceStatus::Paid !== $invoice->getStatus()
+                || $cents <= 0
+                || $cents > $left
+                || null !== $this->paymentRefundRepository->findOneBy(['invoice' => $invoice, 'askKey' => $key])
+                || null !== $this->paymentRefundRepository->findInFlightOf($invoice)
+            ) {
+                return null;
+            }
+
+            $now = $this->now();
+            $agent = $this->entityManager->find(User::class, $contract->getAgentId());
+            $reason = Str\format('Enterprise contract from %s: the card\'s days from then are paid by its invoice.', $contract->getStartsOn()->format('Y-m-d'));
+            $refund = new PaymentRefund($account, $invoice, $contract->getOrganisation()->getId(), $cents, $invoice->getCurrency(), $cents === $left, null, null, $reason, $agent, $contract->getAgentName(), $now);
+            $refund->setAskedWith($key, 'contract-term');
+            $refund->requested(null, $now);
+            $this->entityManager->persist($refund);
+            $this->auditor->record(self::REQUESTED, 'Organisation', $contract->getOrganisation()->getId(), Actor::Agent, null, $contract->getAgentName(), [
+                'refund' => [null, self::written($refund)],
+                'invoice' => [null, $invoice->getNumber()],
+                'reason' => [null, $reason],
+                'contract' => [null, $contract->getId()->toRfc4122()],
+                'subscription' => [null, $subscriptionRef],
+                'askedBy' => [null, $contract->getAgentName()],
+            ]);
+            $this->entityManager->flush();
+
+            return $refund;
+        }));
+
+        if (null === $refund) {
+            return;
+        }
+
+        try {
+            $this->askPaddle($refund);
+        } catch (RefundRefused $refusal) {
+            $this->entityManager->wrapInTransaction(function () use ($refund, $refused, $refusal): void {
+                $refund->unmade($this->now());
+                $refused($refund, $refusal->getMessage());
+                $this->entityManager->flush();
+            });
+        }
     }
 
     /** In the currency's minor unit; null when every refund in it waits, for want of a threshold or a rate. */
