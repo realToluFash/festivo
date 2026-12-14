@@ -32,6 +32,7 @@ use DateTimeImmutable;
 use Doctrine\Persistence\ManagerRegistry;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use Psl\Iter;
 use Psl\Json;
 use Psl\Str;
@@ -198,6 +199,26 @@ final class ContractCardCancelTest extends ApiTestCase
         self::assertEquals($held, [$after->getPlan(), $after->getSource(), $after->getStatus(), $after->getPeriodStart(), $after->getPeriodEnd()]);
         self::assertSame([Plan::Enterprise, SubscriptionSource::Invoice, SubscriptionStatus::Active], [$after->getPlan(), $after->getSource(), $after->getStatus()]);
         self::assertSame(['failed'], Type\vec(Type\string())->coerce(self::em()->getConnection()->fetchFirstColumn("SELECT status FROM invoices WHERE provider_ref = 'txn_feb'")), 'its payments still list');
+    }
+
+    #[Test]
+    #[TestWith([SubscriptionStatus::PastDue])]
+    #[TestWith([SubscriptionStatus::ReadOnly])]
+    public function aCardPastDueOrReadOnlyGivesWayToTheContractsPaidInvoiceWhenTheTermStarts(SubscriptionStatus $card): void
+    {
+        $this->onCard(BillingInterval::Month);
+        $this->saveContract('2027-01-21');
+        $this->deliver(['event_id' => 'evt_c_paid', 'event_type' => 'transaction.completed', 'occurred_at' => '2027-01-20T13:00:00Z', 'data' => ['id' => 'txn_c', 'status' => 'completed', 'invoice_number' => 'SOI-txn_c', 'billed_at' => '2027-01-20T12:00:00Z', 'updated_at' => '2027-01-20T13:00:00Z', 'currency_code' => 'USD', 'origin' => 'api', 'subscription_id' => null, 'custom_data' => ['organisation_id' => $this->organisation->getId()->toRfc4122(), 'contract_id' => $this->contractId()], 'details' => ['totals' => ['grand_total' => '249000', 'balance' => '0']]]]);
+        $subscription = $this->subscription();
+        $subscription->changeStatus($card, new DateTimeImmutable('2027-01-20T14:00:00Z'));
+        self::em()->flush();
+        self::em()->clear();
+
+        $this->at('2027-01-21T05:00:00Z');
+        $this->deliver(['event_id' => 'evt_cancelled', 'event_type' => 'subscription.canceled', 'occurred_at' => '2027-01-21T05:00:05Z', 'data' => self::subscriptionData('canceled')]);
+        $this->at('2027-02-10T05:00:00Z');
+
+        self::assertSame([Plan::Enterprise, SubscriptionSource::Invoice, SubscriptionStatus::Active], [$this->subscription()->getPlan(), $this->subscription()->getSource(), $this->subscription()->getStatus()]);
     }
 
     #[Test]

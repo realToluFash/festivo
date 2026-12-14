@@ -27,12 +27,13 @@ final readonly class ContractTerms
         private SubscriptionChanger $subscriptionChanger,
         private PlanChangeEffects $planChangeEffects,
         private EnterpriseTrials $enterpriseTrials,
+        private ContractStanding $contractStanding,
         private EntityManagerInterface $entityManager,
         private ClockInterface $clock,
     ) {
     }
 
-    /** Written with the name and reason of the staff who set it up, whenever its first day comes, replacing a trial still running (sc-147457). A card subscription it takes over from is kept to be cancelled at once, and its unused days refunded (sc-170199). A term changed while it runs ends there, so one term at a time is followed and reminded, and a reminder already sent for the same last day is not sent again. */
+    /** Written with the name and reason of the staff who set it up, whenever its first day comes, replacing a trial still running (sc-147457). A card subscription it takes over from is kept to be cancelled at once, and its unused days refunded, and the card's past due or read-only gives way to what the contract's invoices say (sc-170199). A term changed while it runs ends there, so one term at a time is followed and reminded, and a reminder already sent for the same last day is not sent again. */
     public function start(Contract $contract): void
     {
         $organisation = $contract->getOrganisation();
@@ -74,6 +75,10 @@ final readonly class ContractTerms
                 }
             },
         );
+
+        if (null !== $card) {
+            $this->contractStanding->settle($organisation, static fn (): ChangedBy => $by);
+        }
     }
 
     /** The day after its last: a renewal that follows at once takes over, and otherwise the organisation returns to Free. */
