@@ -2720,6 +2720,20 @@ textarea.mg-field::placeholder {
   font: 500 13.5px/1.4 var(--fontFamily);
 }
 
+.mg-refused-why {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceXs);
+  margin: 0;
+  padding-left: 23px;
+  color: var(--colorInk);
+  font: 600 14px/1.4 var(--fontFamily);
+}
+
+.mg-refused-others {
+  padding-left: 23px;
+}
+
 .mg-answer-others {
   display: flex;
   flex-basis: 100%;
@@ -2736,6 +2750,10 @@ textarea.mg-field::placeholder {
 
 .mg .mg-answer-other {
   padding: var(--spaceXs) var(--spaceLg);
+}
+
+.mg .mg-refused-others .mg-answer-other {
+  min-height: var(--sizeHit);
 }
 
 .mg-answer-row,

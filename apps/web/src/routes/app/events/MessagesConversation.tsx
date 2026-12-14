@@ -18,6 +18,7 @@ import { currentLocale } from '../../../i18n/index.ts';
 import { newestMarkedInView } from '../../../newestInView.ts';
 import { offButton } from '../../../offButton.ts';
 import { useServerNow } from '../../../serverNow.ts';
+import { DeliveryMark } from './DeliveryMark.tsx';
 import { PaneBell } from './MessagesBellRow.tsx';
 import { Bones } from './MessagesBones.tsx';
 import { gate } from './messagesGate.ts';
@@ -95,6 +96,7 @@ export function ConversationPane({
   const name = sender
     ? (conversation.address ?? t('eventMessages.unknownSender'))
     : (conversation.name ?? t('eventMessages.guestNoName'));
+  const initials = initialsOf(conversation.name ?? null);
   const done = conversation.done != null;
 
   function markWaiting(): void {
@@ -148,7 +150,7 @@ export function ConversationPane({
           </span>
         ) : (
           <span className="mg-avatar is-44" aria-hidden="true">
-            {initialsOf(conversation.name ?? null)}
+            {initials || <Glyph name="user" size={22} weight={2.1} />}
           </span>
         )}
         <div className="mg-head-words">
@@ -378,6 +380,13 @@ function deliveryWords(delivery: GuestMessageDelivery, t: TFunction): string {
 
 type Check = { kind: 'checking' } | { kind: 'failed' } | { kind: 'checked'; check: AnswerCheck };
 
+const NOTICE_CHANNELS = ['email', 'sms', 'whatsapp'] as const;
+const TOLD_COUNT = {
+  email: 'toldByEmail',
+  sms: 'toldByTexts',
+  whatsapp: 'toldByWhatsApp',
+} as const;
+
 /** The answer box: the line that says how Soirely tells them, what the notice costs, why a channel can't carry it, and Send. */
 function AnswerBox({
   desk,
@@ -397,6 +406,7 @@ function AnswerBox({
   const [text, setText] = useState('');
   const [chosen, setChosen] = useState<GuestMessageChannel[] | null>(null);
   const [check, setCheck] = useState<Check>({ kind: 'checking' });
+  const [alternatives, setAlternatives] = useState<GuestMessageChannel[] | null>(null);
   const [sending, setSending] = useState(false);
   const key = useRef(crypto.randomUUID());
   const off = desk.whyOff != null;
@@ -407,7 +417,26 @@ function AnswerBox({
     let current = true;
 
     api.answerCheck(eventId, guestId, chosen).then(
-      (found) => current && setCheck({ kind: 'checked', check: found }),
+      (found) => {
+        if (!current) return;
+        setCheck({ kind: 'checked', check: found });
+        if (!found.cantBeTold.some((one) => one.guestId === guestId && one.reasons.length > 0))
+          return;
+
+        const remaining = NOTICE_CHANNELS.filter((channel) => !found.channels.includes(channel));
+        if (remaining.length === 0) {
+          setAlternatives([]);
+          return;
+        }
+
+        api.answerCheck(eventId, guestId, remaining).then(
+          (other) => {
+            if (current)
+              setAlternatives(remaining.filter((channel) => other[TOLD_COUNT[channel]] > 0));
+          },
+          () => {},
+        );
+      },
       () => current && setCheck({ kind: 'failed' }),
     );
 
@@ -420,14 +449,6 @@ function AnswerBox({
   const checked = check.kind === 'checked' ? check.check : null;
   const channels = checked?.channels ?? chosen ?? [...own];
   const refused = checked?.cantBeTold.find((one) => one.guestId === guestId) ?? null;
-  const others =
-    refused == null
-      ? []
-      : (['email', 'sms', 'whatsapp'] as const).filter(
-          (channel) =>
-            !channels.includes(channel) &&
-            !refused.reasons.some((reason) => reason.channel === channel),
-        );
   const by = channels[0] ?? null;
 
   function answerLine(channel: GuestMessageChannel): string {
@@ -458,7 +479,11 @@ function AnswerBox({
         () => {
           key.current = crypto.randomUUID();
           setText('');
-          setChosen(null);
+          if (chosen != null) {
+            setCheck({ kind: 'checking' });
+            setAlternatives(null);
+            setChosen(null);
+          }
           onSent();
         },
         (error: unknown) => {
@@ -469,6 +494,8 @@ function AnswerBox({
   }
 
   function tellBy(channel: GuestMessageChannel): void {
+    setCheck({ kind: 'checking' });
+    setAlternatives(null);
     setChosen([channel]);
     desk.say(answerLine(channel));
     desk.focus('answer');
@@ -487,38 +514,50 @@ function AnswerBox({
           <p className="mg-refused-none">{t('eventMessages.noNoticeChannel')}</p>
         </>
       ) : refused != null && refused.reasons.length > 0 ? (
-        <div className="mg-answer-refused">
+        <>
           <p className="mg-answer-line">
             <Glyph name="page" size={15} />
-            {t('eventMessages.cannotTell', { name, channel: answerChannelWord(by, t) })}
+            {guestName == null
+              ? t('eventMessages.cannotTellNoName', { channel: answerChannelWord(by, t) })
+              : t('eventMessages.cannotTell', {
+                  name: guestName,
+                  channel: answerChannelWord(by, t),
+                })}
           </p>
           {refused.reasons.map((reason) => (
-            <p key={reason.channel} className="mg-answer-line">
-              <Glyph name="info" size={15} />
+            <p key={reason.channel} className="mg-refused-why">
+              <DeliveryMark
+                kind={
+                  reason.reason === 'opted_out' || reason.reason === 'unsubscribed'
+                    ? 'optout'
+                    : 'notsent'
+                }
+              />
               {t(`eventMessages.${notSentOnKey(reason.channel, reason.reason)}`)}
             </p>
           ))}
-          {others.length > 0 ? (
-            <div className="mg-answer-others">
-              <p>{t('eventMessages.tellNowBy')}</p>
-              {others.map((channel) => (
-                <button
-                  key={channel}
-                  type="button"
-                  className="button mg-answer-other"
-                  aria-label={t('eventMessages.tellNowAs', {
-                    channel: answerChannelWord(channel, t),
-                  })}
-                  onClick={() => tellBy(channel)}
-                >
-                  {channelWord(channel, t)}
-                </button>
-              ))}
-            </div>
-          ) : (
-            <p className="mg-answer-line">{t('eventMessages.noOtherChannel')}</p>
-          )}
-        </div>
+          {alternatives != null &&
+            (alternatives.length > 0 ? (
+              <div className="mg-answer-others mg-refused-others">
+                <p>{t('eventMessages.tellNowBy')}</p>
+                {alternatives.map((channel) => (
+                  <button
+                    key={channel}
+                    type="button"
+                    className="button mg-answer-other"
+                    aria-label={t('eventMessages.tellNowAs', {
+                      channel: answerChannelWord(channel, t),
+                    })}
+                    onClick={() => tellBy(channel)}
+                  >
+                    {channelWord(channel, t)}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <p className="mg-refused-none">{t('eventMessages.noOtherChannel')}</p>
+            ))}
+        </>
       ) : (
         <p className="mg-answer-line">
           <Glyph name="page" size={15} />

@@ -1586,6 +1586,7 @@ function Rows({
     const { title, line, tag } = personRowWords(person, t);
     const when = rowWhen(person.at, now, currentLocale(), timeZone);
     const unread = person.section === 'needsYou';
+    const initials = person.kind === 'guest' ? initialsOf(person.name) : '?';
 
     return (
       <li key={person.key}>
@@ -1604,7 +1605,7 @@ function Rows({
             className={unread ? 'mg-avatar is-40 is-unread' : 'mg-avatar is-40'}
             aria-hidden="true"
           >
-            {person.kind === 'guest' ? initialsOf(person.name) : '?'}
+            {initials || <Glyph name="user" size={20} weight={2.1} />}
           </span>
           <span className="desk-row-words">
             <span className="desk-row-title">

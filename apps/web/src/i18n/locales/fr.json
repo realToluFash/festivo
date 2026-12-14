@@ -8961,6 +8961,7 @@
     "answerLine": "Your answer goes on {{name}}’s page. Soirely tells them by {{channel}}.",
     "answerLineNoName": "Your answer goes on their page. Soirely tells them by {{channel}}.",
     "cannotTell": "Your answer goes on {{name}}’s page. Soirely cannot tell them by {{channel}}.",
+    "cannotTellNoName": "Your answer goes on their page. Soirely cannot tell them by {{channel}}.",
     "answerOnGuestPage": "Your answer goes on {{name}}’s page.",
     "answerOnGuestPageNoName": "Your answer goes on their page.",
     "noNoticeChannel": "No channel can tell them. They see your answer when they next open their page.",

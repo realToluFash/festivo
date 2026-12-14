@@ -6308,6 +6308,7 @@ describe('The answer line for a guest with or without a name (sc-3976)', () => {
     },
     { name: 'Marta Silva', channels: [], line: 'Your answer goes on Marta Silva’s page.' },
   ])('shows "$line"', async ({ name, channels, line }) => {
+    let answer: unknown = null;
     onMessages(
       {
         'GET /api/events/ev_1/conversations': () =>
@@ -6319,11 +6320,22 @@ describe('The answer line for a guest with or without a name (sc-3976)', () => {
             guestId: 'g_1',
             name,
             done: null,
-            items: [],
+            items: answer == null ? [] : [answer],
             noticeChannels: channels,
           }),
         'POST /api/events/ev_1/conversations/guest:g_1/answer/check': () =>
           json({ channels, cantBeTold: [] }),
+        'POST /api/events/ev_1/conversations/guest:g_1/answer': (body) => {
+          answer = {
+            id: 'answer',
+            type: 'answer',
+            text: (body as { message: string }).message,
+            sentBy: 'Ana Silva',
+            at: '2026-12-14T13:00:00Z',
+            deliveries: [],
+          };
+          return json({ id: 'answer', queued: {}, notSent: {}, held: false }, 202);
+        },
       },
       {},
       null,
@@ -6337,6 +6349,71 @@ describe('The answer line for a guest with or without a name (sc-3976)', () => {
     );
     if (channels.length === 0) expect(noNotice?.previousElementSibling?.textContent).toBe(line);
     else expect(noNotice).toBeNull();
+
+    if (name == null && channels.length === 0) {
+      expect(screen.queryByText('Tell them now by:')).toBeNull();
+      fireEvent.change(screen.getByRole('textbox', { name: 'Your answer' }), {
+        target: { value: 'There is space for one car.' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Send', exact: true }));
+      const conversation = within(screen.getByRole('log', { name: 'Unnamed guest' }));
+      const sent = (await conversation.findByText('There is space for one car.')).closest('li')!;
+      expect(within(sent).getByText('On their page')).toBeTruthy();
+      expect(within(sent).getByText(/^Ana Silva ·/u)).toBeTruthy();
+      expect(sent.querySelectorAll('.mg-meta')).toHaveLength(1);
+    }
+  });
+
+  it('gives an unnamed guest’s refusal and offers only the channel that can tell them', async () => {
+    onMessages(
+      {
+        'GET /api/events/ev_1/conversations': () =>
+          json({ waiting: 0, notMatched: 0, conversations: [] }),
+        'GET /api/events/ev_1/conversations/guest%3Ag_1': () =>
+          json({
+            key: 'guest:g_1',
+            kind: 'guest',
+            guestId: 'g_1',
+            name: null,
+            done: null,
+            items: [],
+            noticeChannels: ['whatsapp'],
+          }),
+        'POST /api/events/ev_1/conversations/guest:g_1/answer/check': (body) => {
+          const { channels } = body as { channels?: string[] };
+          return channels == null
+            ? json({
+                channels: ['whatsapp'],
+                cantBeTold: [
+                  {
+                    guestId: 'g_1',
+                    reasons: [{ channel: 'whatsapp', reason: 'no_whatsapp_consent' }],
+                  },
+                ],
+              })
+            : json({ channels, cantBeTold: [], toldByEmail: 1, toldByTexts: 0 });
+        },
+      },
+      {},
+      null,
+      '/app/events/ev_1/messages?guest=g_1',
+    );
+
+    expect(
+      await screen.findByText(
+        'Your answer goes on their page. Soirely cannot tell them by WhatsApp.',
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.getByText('Has not agreed to WhatsApp').querySelector('.mg-mark.is-notsent'),
+    ).toBeTruthy();
+    const email = await screen.findByRole('button', { name: 'Tell them now by email' });
+    expect(screen.getAllByRole('button', { name: /^Tell them now by/u })).toEqual([email]);
+    fireEvent.click(email);
+    expect(
+      await screen.findByText('Your answer goes on their page. Soirely tells them by email.'),
+    ).toBeTruthy();
+    expect(screen.queryByText('Has not agreed to WhatsApp')).toBeNull();
   });
 });
 
