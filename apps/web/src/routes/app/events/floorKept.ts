@@ -6,10 +6,17 @@ const DAY_MS = 86_400_000;
 
 export type KeptItem = SeatingArrangement & { version: number };
 
-/** A step not yet saved, with the versions it was made against (sc-5029). */
+export interface KeptRef {
+  kind: 'table' | 'row' | 'seat';
+  id: string;
+  version: number;
+}
+
+/** A step not yet saved, with the versions it was made against (sc-5029): a move, turn or resize, or a deletion. */
 export interface KeptStep {
   token: string;
   items: readonly KeptItem[];
+  deletes?: readonly KeptRef[];
 }
 
 interface Stored {
@@ -72,6 +79,27 @@ export function forgetStep(eventId: string, userId: string, token: string, now =
 
   if (kept == null) return;
   write(eventId, userId, { ...kept, steps: kept.steps.filter((one) => one.token !== token) });
+}
+
+/** A deletion that saved is no longer waiting in any kept step, whichever items that step was made of (sc-5029). */
+export function forgetDeleted(
+  eventId: string,
+  userId: string,
+  ids: readonly string[],
+  now = Date.now(),
+): void {
+  const kept = read(eventId, userId, now);
+
+  if (kept == null) return;
+  const steps = kept.steps
+    .map((one) =>
+      one.deletes == null
+        ? one
+        : { ...one, deletes: one.deletes.filter((ref) => !ids.includes(ref.id)) },
+    )
+    .filter((one) => one.items.length > 0 || (one.deletes?.length ?? 0) > 0);
+
+  write(eventId, userId, { ...kept, steps });
 }
 
 export function forgetKept(eventId: string, userId: string): void {

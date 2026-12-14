@@ -88,7 +88,7 @@ final readonly class CreditCorrections
             }
 
             if (CreditCorrectionKind::CreditBack === $correction->getKind()) {
-                $line = $this->lineOf($account, $correction, $organisation);
+                $line = $this->lineOf($account, $correction);
                 $left = $line?->left() ?? 0;
 
                 if ($correction->getCredits() > $left) {
@@ -157,17 +157,19 @@ final readonly class CreditCorrections
         });
     }
 
-    /** In the time zone of the organisation it was made from, while that is still on the account. */
-    public function lineOf(BillingAccount $account, CreditCorrection $correction, Organisation $fallback): ?CreditBackLine
+    /** Over the stretch it was made on, whatever its organisation's time zone is now. */
+    public function lineOf(BillingAccount $account, CreditCorrection $correction): ?CreditBackLine
     {
         $channel = $correction->getChannel();
         $date = $correction->getLineDate();
+        $from = $correction->getCoversFrom();
+        $until = $correction->getCoversUntil();
 
-        if (null === $channel || null === $date) {
+        if (null === $channel || null === $date || null === $from || null === $until) {
             return null;
         }
 
-        return $this->creditBackLines->line($account->getId(), $channel, $date, $this->madeFrom($account, $correction, $fallback)->getTimezone());
+        return $this->creditBackLines->within($account->getId(), $channel, $date, $from, $until);
     }
 
     /** The organisation the correction was asked from, or the page's own once that one has left the account. */
@@ -215,7 +217,7 @@ final readonly class CreditCorrections
             }
 
             $now = $this->now();
-            $correction = new CreditCorrection($account, $organisation->getId(), $kind, $amount, $line?->channel, $line?->date, $line?->units, $reason, $staff, $staff->getName(), $now);
+            $correction = new CreditCorrection($account, $organisation->getId(), $kind, $amount, $line?->channel, $line?->date, $line?->units, $line?->from, $line?->until, $reason, $staff, $staff->getName(), $now);
             $this->entityManager->persist($correction);
             $waits = $this->catalogue->unitCosts()->waitsForApproval($amount);
 

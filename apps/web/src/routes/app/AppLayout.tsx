@@ -55,7 +55,7 @@ import { OutsideShell } from './OutsideShell.tsx';
 import { pathShown } from './pageUnder.ts';
 import { PageUnder } from './UnderTheSheet.tsx';
 import { useRoutedEventId } from './outsideRoute.ts';
-import { useBandTight } from './bandRoom.ts';
+import { useBandSteps } from './bandRoom.ts';
 import { heldRegistration } from '../../pendingRegistration.ts';
 import { holdReturn } from '../../heldReturn.ts';
 import { useTwoFactorStanding } from '../../twoFactorStanding.ts';
@@ -187,7 +187,11 @@ function Shell({ pages }: { pages: RouteObject[] }) {
   const fits = fitsPhone(shown);
   // Wider than a phone no page has the band (sc-39509, sc-60699): each page's own top carries the bell, as Today, Events, Calendar and Enquiries do in a phone's window (sc-57468, sc-42749).
   const bandless = !atPhone || fits;
-  const tight = useBandTight(sidebar, band, `${i18n.language} ${bandless}`);
+  const steps = useBandSteps(
+    sidebar,
+    band,
+    `${i18n.language} ${bandless} ${session.pausedIn?.name ?? organisation?.name ?? ''}`,
+  );
   const ownNotices = placesItsNotices(shown);
   // An event's areas at a desk say they are offline in Events' amber box, above their crumb row (sc-65646).
   const boxed = bandless && !ownNotices && shown.startsWith('/app/events/');
@@ -393,7 +397,17 @@ function Shell({ pages }: { pages: RouteObject[] }) {
         >
           <SkipLink inert={menuOpen} />
 
-          <aside ref={sidebar} className="shell-sidebar" inert={menuOpen}>
+          <aside
+            ref={sidebar}
+            className={[
+              'shell-sidebar',
+              !bandless && steps >= 2 && 'is-menu-icon',
+              !bandless && steps >= 3 && 'is-markless',
+            ]
+              .filter(Boolean)
+              .join(' ')}
+            inert={menuOpen}
+          >
             <DeskSidebar
               label={t('app.name')}
               pill={
@@ -432,7 +446,7 @@ function Shell({ pages }: { pages: RouteObject[] }) {
                 >
                   <path d="M2 4h12M2 8h12M2 12h12" strokeLinecap="round" />
                 </svg>
-                {t('nav.menu')}
+                <span className="shell-menu-word">{t('nav.menu')}</span>
               </button>
 
               <div className="shell-links">
@@ -446,7 +460,7 @@ function Shell({ pages }: { pages: RouteObject[] }) {
           {!bandless && (
             <header
               ref={band}
-              className={tight ? 'shell-band is-tight' : 'shell-band'}
+              className={steps >= 1 ? 'shell-band is-tight' : 'shell-band'}
               inert={menuOpen}
             >
               <AssistantTop

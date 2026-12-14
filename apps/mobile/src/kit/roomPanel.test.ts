@@ -8,9 +8,12 @@ import {
   closedPanel,
   focusAfterTurn,
   focusOnOpen,
+  keysAfterPress,
   keysLeft,
+  keysToClose,
   keysOn,
   openedPanel,
+  pressSettles,
 } from './roomPanel.ts';
 
 const room = readFileSync(new URL('../components/ServiceWholeRoom.tsx', import.meta.url), 'utf8');
@@ -128,9 +131,7 @@ describe('the room holds the panel in one place (sc-157591)', () => {
   });
 
   it('puts the keys on the Close of a panel that went with a turn, and TalkBack on its heading', () => {
-    expect(room).toMatch(
-      /if \(to === 'panel'\) \{\s*moveScreenReaderFocus\(heading\.current\);\s*moveKeys\(tiles\.current\.get\(PANEL_CLOSE\) \?\? null\);/u,
-    );
+    expect(room).toMatch(/if \(to === 'panel'\) focusPanel\(true\);/u);
   });
 
   it('gives the keys back to what opened a card closed after a turn, through the sheet', () => {
@@ -167,9 +168,7 @@ describe('Go to table on its side puts the keys on the docked panel’s Close (s
     expect(focusOnOpen(true, false)).toBe('panelKeys');
     expect(focusOnOpen(true, true)).toBe('panel');
     expect(focusOnOpen(false, false)).toBe('panel');
-    expect(effect).toMatch(
-      /if \(to === 'panel' \|\| to === 'panelKeys'\) \{\s*moveScreenReaderFocus\(heading\.current\);\s*if \(to === 'panelKeys'\) moveKeys\(tiles\.current\.get\(PANEL_CLOSE\) \?\? null\);/u,
-    );
+    expect(effect).toMatch(/const keys = to === 'panelKeys';/u);
     expect(effect).not.toMatch(/moveKeysBack\(tiles\.current\.get\(PANEL_CLOSE\)/u);
   });
 
@@ -186,10 +185,92 @@ describe('Go to table on its side puts the keys on the docked panel’s Close (s
     expect(room).toMatch(/focus: OpenedFocus = 'panel',/u);
   });
 
+  it('waits for a docked panel to be drawn before TalkBack goes to its heading, as TalkBack drops a move to a view not yet in its tree, but moves the keys at once', () => {
+    expect(effect).toMatch(
+      /if \(column\) \{\s*focusPanel\(keys\);\s*return;\s*\}\s*keysToPanel\(keys\);[\s\S]*?panelFocus\.current = setTimeout\(\(\) => moveScreenReaderFocus\(heading\.current\), SETTLED_MS\);/u,
+    );
+  });
+
+  it('leaves TalkBack on the heading: with a screen reader on, neither opening nor a turn moves the keys to Close', () => {
+    expect(keysToClose(true)).toBe(false);
+    expect(keysToClose(false)).toBe(true);
+    expect(keysToClose(null)).toBe(true);
+    expect(room).toMatch(
+      /function keysToPanel\(keys: boolean\): void \{\s*if \(keys && keysToClose\(screenReaderNow\(\)\)\) moveKeys\(tiles\.current\.get\(PANEL_CLOSE\) \?\? null\);/u,
+    );
+    expect(room.match(/moveKeys\(tiles\.current\.get\(PANEL_CLOSE\)/gu)).toHaveLength(2);
+  });
+
   it('closes a panel docked from Go to table to its table, as one docked from the table', () => {
     const opened = openedPanel('Table 22', 'request-1', 'go.alert-1');
 
     expect(closedPanel(opened, false).keys).toBe('Table 22');
     expect(focusAfterTurn(opened)).toBe('panel');
+  });
+});
+
+describe('a press in a table’s panel leaves the keys on the next request (sc-169348)', () => {
+  const before = ['r1', 'r2', 'r3'];
+
+  it('keeps the keys on a taken request, whose first button is now Done', () => {
+    expect(keysAfterPress(before, 'r2', before)).toBe('r2');
+  });
+
+  it('puts them on the request below one that closed', () => {
+    expect(keysAfterPress(before, 'r2', ['r1', 'r3'])).toBe('r3');
+  });
+
+  it('puts them on the request above the last one listed', () => {
+    expect(keysAfterPress(before, 'r3', ['r1', 'r2'])).toBe('r2');
+  });
+
+  it('puts them on Close once the only request has closed', () => {
+    expect(keysAfterPress(['r1'], 'r1', [])).toBeNull();
+  });
+
+  it('skips a request below that has no buttons left, such as one being declined', () => {
+    expect(keysAfterPress(before, 'r1', ['r3'])).toBe('r3');
+  });
+
+  it('takes a request that arrived meanwhile before Close', () => {
+    expect(keysAfterPress(['r1'], 'r1', ['r9'])).toBe('r9');
+  });
+
+  it('keeps the keys on the pressed button when offline', () => {
+    expect(pressSettles('take', 'offline')).toBeNull();
+    expect(pressSettles('done', 'offline')).toBeNull();
+    expect(pressSettles('decline', 'offline')).toBeNull();
+    expect(pressSettles('decline', 'blank')).toBeNull();
+    expect(pressSettles('done', 'refused')).toBeNull();
+  });
+
+  it('waits for I’ll do it to go, taken by you or refused as somebody else’s', () => {
+    expect(pressSettles('take', 'taken')).toBe('taken');
+    expect(pressSettles('take', 'notTaken')).toBe('taken');
+  });
+
+  it('waits on a take or close that ran out of wait, as it may still land', () => {
+    expect(pressSettles('take', 'failed')).toBe('taken');
+    expect(pressSettles('done', 'failed')).toBe('leaves');
+    expect(pressSettles('decline', 'failed')).toBe('leaves');
+  });
+
+  it('waits for a closed request, or one somebody else closed, to leave the list', () => {
+    for (const press of ['done', 'decline'] as const) {
+      expect(pressSettles(press, 'closed')).toBe('leaves');
+      expect(pressSettles(press, 'notClosed')).toBe('leaves');
+    }
+  });
+
+  it('moves the keys within the card when its buttons change but it stays', () => {
+    expect(pressSettles('done', 'stage')).toBe('stays');
+    expect(pressSettles('done', 'flag')).toBe('stays');
+    expect(pressSettles('decline', 'refused')).toBe('stays');
+  });
+
+  it('puts the keys on the panel’s own Close', () => {
+    expect(room).toMatch(
+      /keysToClose=\{\(\) => moveKeys\(tiles\.current\.get\(PANEL_CLOSE\) \?\? null\)\}/u,
+    );
   });
 });
