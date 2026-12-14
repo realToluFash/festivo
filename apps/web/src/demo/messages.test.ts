@@ -1085,7 +1085,6 @@ describe('A day’s Before you come, sent (sc-4329)', () => {
 });
 
 describe('Before you come’s resend, sent (sc-159881)', () => {
-  const ALL_THREE = { email: true, sms: true, whatsApp: true };
   const rowOfName = (inbox: ReturnType<typeof seedOf>, name: string) =>
     whoOf(inbox, 'before', 'auto', GROUPS)
       .groups.flatMap((group) => group.people.map((one) => ({ ...one, group: group.key })))
@@ -1121,20 +1120,8 @@ describe('Before you come’s resend, sent (sc-159881)', () => {
     expect(rowOfName(sent, 'Joaquín Ruiz')?.group).toBe('inProgress');
   });
 
-  it('tells a guest who agreed to WhatsApp there, at its credits, in place of the too-late line', () => {
-    const seeded = seedOf('beforeSentTooLate');
-    const check = resendOf(seeded, 'auto', ALL_THREE, GROUPS, 'before');
-    const sent = changed(seeded, { kind: 'resent', thread: 'auto', ticks: ALL_THREE });
-
-    expect(check.whatsApps).toBe(1);
-    expect(check.whatsAppCredits).toBeGreaterThan(0);
-    expect(seeded.balance - sent.balance).toBe(check.credits);
-    expect(linesOfName(seeded, 'Chidi Okeke')).toEqual(['WhatsApp · Not sent: too late']);
-    expect(linesOfName(sent, 'Chidi Okeke')).toEqual(['WhatsApp · Sending…']);
-  });
-
   it('gives each still left the true reason for each ticked channel', () => {
-    const seeded = seedOf('beforeSentTooLate');
+    const seeded = seedOf('beforeSentEmailOnly');
     const emailAndWhatsApp = resendOf(
       seeded,
       'auto',

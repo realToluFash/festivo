@@ -2935,6 +2935,9 @@ function beforeNow(one: Unreached, inbox: Inbox, thread: ConvoId): Unreached {
 }
 
 /** The day's Before you come (sc-4329) as sc-3966 lists any send, so its rows take the same actions by the same rules (sc-159881). */
+/** Before you come resends to none on their way, in progress or held for credits, and to none it was too late for, as it is never sent once the event has started. */
+const BEFORE_NOT_RESENT: readonly Kind[] = ['inProgress', 'held', 'notSent'];
+
 function beforeWho(inbox: Inbox, thread: ConvoId): Who {
   const sent = BEFORE_SENT[inbox.autoBefore ?? 'beforeSentEmailOnly'];
   const marks = inbox.marked[thread] ?? [];
@@ -2968,7 +2971,7 @@ function beforeWho(inbox: Inbox, thread: ConvoId): Who {
         more: 0,
       },
     ],
-    waiting: people.filter((one) => one.kind !== 'inProgress' && one.kind !== 'held'),
+    waiting: people.filter((one) => !BEFORE_NOT_RESENT.includes(one.kind)),
   };
 }
 
