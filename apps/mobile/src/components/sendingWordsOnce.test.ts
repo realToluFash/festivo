@@ -313,6 +313,17 @@ describe('Every other button’s sending words heard once (sc-166076)', () => {
     expect(rows).toContain('useSendingWords(pressed == null ? undefined : t(pressed.busyLabel));');
     expect(rows.match(/busyLabel=\{t\(row\.(?:accept|decline)\.busyLabel\)\}/gu)).toHaveLength(2);
   });
+
+  it.each([
+    [['..', '..', 'app', '(sign-in)', 'forgot-password.tsx'], 'await api.forgotPassword(email);'],
+    [['..', '..', 'app', 'phone.tsx'], 'await api.setPhone(country, number);'],
+    [['..', '..', 'app', 'register.tsx'], 'password));'],
+  ])(
+    '%s waits for its words to be said before the answer replaces the button (sc-166076)',
+    (path, answered) => {
+      expect(squeezed(source(...path))).toContain(`${answered} await sendingSaid();`);
+    },
+  );
 });
 
 function squeezed(code: string): string {

@@ -174,13 +174,31 @@ export function sayThenMove(words: string, move: () => void): () => void {
   };
 }
 
-/** A button's sending words, read out as they replace its label: VoiceOver does not say a focused label that changes, and TalkBack does only now and then, so the button keeps its name there (`sendingName`, sc-162335). */
-export function useSendingWords(sending: string | undefined): void {
+/** A button's sending words, read out as they replace its label: VoiceOver does not say a focused label that changes, and TalkBack does only now and then, so the button keeps its name there (`sendingName`, sc-162335). The returned wait is awaited before an answer replaces the screen, as TalkBack drops words still waiting when the button goes (sc-166076). */
+export function useSendingWords(sending: string | undefined): () => Promise<void> {
+  const said = useRef('');
   useEffect(() => {
     if (sending == null) return;
+    said.current = sending;
     inThisTurn().sent = true;
     readOut(sending);
   }, [sending]);
+
+  return useCallback(() => onceSendingSaid(said.current), []);
+}
+
+/** Resolves once TalkBack has said `words` in full, or after a settle and their saying at most; at once with no screen reader. */
+async function onceSendingSaid(words: string): Promise<void> {
+  if (Platform.OS !== 'android' || !(await AccessibilityInfo.isScreenReaderEnabled())) return;
+
+  await new Promise<void>((done) => {
+    const atMostMs = TALKBACK_SETTLE_MS + spokenMs(words) + MOVE_GIVES_UP_MS;
+    const timer = setTimeout(done, atMostMs);
+    onceTalkBackQuiet(() => {
+      clearTimeout(timer);
+      done();
+    }, atMostMs);
+  });
 }
 
 let busyTurn: BusyTurn | null = null;
