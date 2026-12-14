@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 import type { ReactElement } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -59,12 +61,17 @@ const codeField = () => hook.slots[3] as { current: unknown };
 
 type Verb = { onPress: () => void; busyHeard?: string };
 
-function confirm(onContinue: () => Promise<ConfirmSays | null>, verb?: string): Verb {
+function confirm(
+  onContinue: () => Promise<ConfirmSays | null>,
+  verb?: string,
+  blankFirst?: () => boolean,
+): Verb {
   hook.at = 0;
   const screen = ConfirmScreen({
     open: true,
     asks,
     verb,
+    ...(blankFirst && { blankFirst }),
     opener: { current: null },
     onClose: () => undefined,
     onContinue,
@@ -154,6 +161,22 @@ describe('Confirm it’s you, turning only for what it sends (sc-170868)', () =>
     );
 
     expect(onContinue).not.toHaveBeenCalled();
+  });
+
+  it('sends a blank code when the caller says the press goes out whatever is typed', async () => {
+    const onContinue = vi.fn(() => Promise.resolve(null));
+    const verb = confirm(onContinue, undefined, () => false);
+    typed('secret', '');
+    verb.onPress();
+    await vi.waitFor(() => expect(onContinue).toHaveBeenCalledWith('secret', ''));
+
+    expect(hook.slots[4]).toMatchObject({ value: { password: null, code: null } });
+  });
+
+  it('is told by Security that a press after the limit sends the held proof, blank or not', () => {
+    const security = readFileSync(new URL('./SecurityPage.tsx', import.meta.url), 'utf8');
+
+    expect(security).toMatch(/<ConfirmScreen[^>]*?\sblankFirst=\{\(\) => !spent\.current\}/u);
   });
 
   it('says Checking… for Continue, and leaves a caller’s own verb to One moment…', () => {
