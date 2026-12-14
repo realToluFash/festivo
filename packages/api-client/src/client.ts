@@ -95,7 +95,7 @@ import {
   type ContactGuest,
   type ImportCounts,
   type ImportedGuests,
-  type ImportedFile,
+  type ImportOrigin,
   type ImportReversed,
   type ImportRow,
   type ImportRun,
@@ -1115,6 +1115,7 @@ export type EventStatus = EventState;
 export interface OrganisationEvent {
   id: string;
   organisationId: string;
+  organisationCountry?: string;
   name: string;
   type: EventType;
   status: EventStatus;
@@ -7449,7 +7450,7 @@ export class ApiClient {
     eventId: string,
     rows: readonly ImportRow[],
     counts: ImportCounts,
-    from: ImportedFile,
+    from: ImportOrigin,
     key: string,
   ): Promise<ImportedGuests> {
     const body = await this.post<Partial<ImportedGuests>>(
@@ -10453,6 +10454,9 @@ function asOrganisationEvent(raw: unknown): OrganisationEvent | null {
   return {
     id: candidate.id as string,
     organisationId: candidate.organisationId as string,
+    ...(typeof candidate.organisationCountry === 'string'
+      ? { organisationCountry: candidate.organisationCountry }
+      : {}),
     name: candidate.name as string,
     type,
     status,

@@ -16,6 +16,7 @@ const EMAIL = /[^\s,;:|/<>()[\]]*@[^\s,;:|/<>()[\]]*/u;
 const NUMBER_RUN = /(?:\+|\()?\d(?:[\s\-.()]*\d){6,}\)?/gu;
 const NUMBER_GROUP = /\d+/gu;
 const COMPANIONS = /\+\s*(\d+)$/u;
+const OUTER_SEPARATORS = /^[\s\-–,;:/|]+|[\s\-–,;:/|]+$/gu;
 const TRAILING_SEPARATOR = /[\s\-–,;:/|]+$/u;
 const DETACHED_NAME_PUNCTUATION = /([^\s\-–,;:/|.!?][.!?]*)[\s\-–,;:/|][\s\-–,;:/|.!?]*$/u;
 const READABLE = /[\p{L}\p{N}]/u;
@@ -72,7 +73,11 @@ function numbersIn(run: string, country: string): NumberSpan[] {
   return found;
 }
 
-function readLine(raw: string, country: string): PastedGuestLine & { marked: boolean } {
+function readLine(
+  raw: string,
+  country: string,
+  written: boolean,
+): PastedGuestLine & { marked: boolean } {
   let rest = raw.trimStart().replace(HEADER, '');
   const marked = MARKER.test(rest);
   rest = rest.replace(MARKER, '');
@@ -97,8 +102,10 @@ function readLine(raw: string, country: string): PastedGuestLine & { marked: boo
   let end = 0;
   for (const run of rest.matchAll(NUMBER_RUN)) {
     for (const span of numbersIn(run[0], country)) {
-      name += rest.slice(end, run.index + span.start) + ' ';
-      numbers.push(span.number);
+      const between = rest.slice(end, run.index + span.start);
+      name +=
+        (written && numbers.length > 0 ? between.replace(OUTER_SEPARATORS, '') : between) + ' ';
+      numbers.push(written ? run[0].slice(span.start, span.end) : span.number);
       end = run.index + span.end;
     }
   }
@@ -115,16 +122,22 @@ function readLine(raw: string, country: string): PastedGuestLine & { marked: boo
   }
   name = name.trim();
   if (hasContact) name = name.replace(DETACHED_NAME_PUNCTUATION, '$1');
+  if (written && hasContact) name = name.replace(OUTER_SEPARATORS, '');
   name = name.replace(/\s+/gu, ' ');
 
   return { name: READABLE.test(name) ? name : null, numbers, email, companions, marked };
 }
 
-export function parsePastedGuestList(text: string, country: string): PastedGuestLine[] {
-  const rows: PastedGuestLine[] = [];
+export interface PastedGuestRow extends PastedGuestLine {
+  row: number;
+  lines: readonly string[];
+}
+
+function parseRows(text: string, country: string, written: boolean): PastedGuestRow[] {
+  const rows: PastedGuestRow[] = [];
   for (const raw of text.split(/\r\n|[\n\r\u2028\u2029]/u)) {
     if (!READABLE.test(raw)) continue;
-    const { marked, ...line } = readLine(raw, country);
+    const { marked, ...line } = readLine(raw, country, written);
     if (line.name == null && line.numbers.length === 0 && line.email == null) continue;
     const above = rows.at(-1);
     if (
@@ -132,15 +145,33 @@ export function parsePastedGuestList(text: string, country: string): PastedGuest
       line.name == null &&
       above?.name != null &&
       (line.numbers.length === 0 || above.numbers.length === 0) &&
-      (line.email == null || above.email == null)
+      (line.email == null || above.email == null) &&
+      (!written || line.companions === 0 || above.companions === 0)
     ) {
       above.numbers = [...above.numbers, ...line.numbers];
       above.email ??= line.email;
+      if (written) {
+        above.lines = [...above.lines, raw];
+        above.companions ||= line.companions;
+      }
     } else {
-      rows.push(line);
+      rows.push({ ...line, row: rows.length + 1, lines: written ? [raw] : [] });
     }
   }
   return rows;
+}
+
+export function parsePastedGuestList(text: string, country: string): PastedGuestLine[] {
+  return parseRows(text, country, false).map(({ name, numbers, email, companions }) => ({
+    name,
+    numbers,
+    email,
+    companions,
+  }));
+}
+
+export function readPastedGuestRows(text: string, country: string): PastedGuestRow[] {
+  return parseRows(text, country, true);
 }
 
 export interface PastedGuestReview {
