@@ -157,6 +157,7 @@ final class OrganisationExportTest extends ApiTestCase
         'credit_corrections' => "billing: Soirely's own records of support's corrections, which reach the organisation as ledger lines (sc-147455)",
         'credit_pack_purchases' => "billing: Soirely's own records, the terms it sells on (pm, 19 Nov)",
         'contract_saves' => "billing: Soirely's own bookkeeping of a contract save in flight, settled within hours (sc-121152)",
+        'contract_card_cancels' => "billing: Soirely's own bookkeeping of a card subscription's cancel in flight, kept until Paddle confirms it (sc-170199)",
         'cue_text_codes' => 'the codes texted for a cue link, kept with no number for its caps and charges (sc-14611)',
         'cue_text_numbers' => "a cue owner's own phone number, erased by the night's end (sc-14611)",
         'cue_texts' => "credits set aside for texts to a cue owner's number, gone with the number (sc-14611)",
