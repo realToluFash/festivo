@@ -92,5 +92,6 @@ internal class FocusKeeper {
     }
 
     private val CHECKS = longArrayOf(300, 800, 1500)
+    val LAST_CHECK = CHECKS.last()
   }
 }

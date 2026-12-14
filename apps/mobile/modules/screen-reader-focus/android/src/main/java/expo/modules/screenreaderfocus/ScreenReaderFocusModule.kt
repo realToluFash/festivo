@@ -1,10 +1,14 @@
 package expo.modules.screenreaderfocus
 
+import android.app.Activity
 import android.content.ComponentCallbacks
 import android.content.Context
 import android.content.res.Configuration
+import android.os.Build
+import android.os.SystemClock
 import android.view.View
 import android.view.ViewTreeObserver
+import android.view.inspector.WindowInspector
 import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -17,6 +21,7 @@ class ScreenReaderFocusModule : Module() {
   private var fontScale = Float.NaN
   private var paused = false
   private var scaledUnderShade = false
+  private var returnChecksUntil = 0L
 
   private val changes = object : ComponentCallbacks {
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -24,10 +29,10 @@ class ScreenReaderFocusModule : Module() {
       fontScale = newConfig.fontScale
       val activity = appContext.currentActivity ?: return
       if (!activity.hasWindowFocus()) {
-        scaledUnderShade = !paused
+        scaledUnderShade = !paused && !underOwnWindow(activity)
         return
       }
-      keeper.keep(activity)
+      if (SystemClock.uptimeMillis() >= returnChecksUntil) keeper.keep(activity)
       keeper.restoreSoon(activity)
     }
 
@@ -44,10 +49,18 @@ class ScreenReaderFocusModule : Module() {
       if (!paused) keeper.keep(activity)
     } else if (scaledUnderShade) {
       scaledUnderShade = false
+      returnChecksUntil = SystemClock.uptimeMillis() + FocusKeeper.LAST_CHECK
       keeper.restoreSoon(activity)
     }
   }
   private var watched = WeakReference<View>(null)
+
+  /** A sheet of ours keeps its own focus when it closes, so a size change made under it marks nothing. */
+  private fun underOwnWindow(activity: Activity): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
+    val decor = activity.window?.decorView
+    return WindowInspector.getGlobalWindowViews().any { it !== decor && it.isAttachedToWindow && it.isShown }
+  }
 
   private fun watchWindow() {
     val decor = appContext.currentActivity?.window?.decorView ?: return
@@ -90,6 +103,7 @@ class ScreenReaderFocusModule : Module() {
       paused = false
       scaledUnderShade = false
       watchWindow()
+      returnChecksUntil = SystemClock.uptimeMillis() + FocusKeeper.LAST_CHECK
       keeper.restoreSoon(appContext.currentActivity)
     }
 

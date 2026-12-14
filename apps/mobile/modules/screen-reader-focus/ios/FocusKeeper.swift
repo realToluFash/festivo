@@ -8,6 +8,7 @@ final class FocusKeeper {
   private weak var kept: NSObject?
   private var keptLabel: String?
   private var keptPlace: Int?
+  private var returnChecksUntil = Date.distantPast
   private var observers: [NSObjectProtocol] = []
 
   func start() {
@@ -21,12 +22,15 @@ final class FocusKeeper {
         [weak self] _ in self?.keep()
       },
       center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) {
-        [weak self] _ in self?.restoreSoon()
+        [weak self] _ in
+        guard let self else { return }
+        self.returnChecksUntil = Date().addingTimeInterval(Self.checks.last ?? 0)
+        self.restoreSoon()
       },
       center.addObserver(forName: UIContentSizeCategory.didChangeNotification, object: nil, queue: .main) {
         [weak self] _ in
         guard let self, UIApplication.shared.applicationState == .active else { return }
-        self.keep()
+        if Date() >= self.returnChecksUntil { self.keep() }
         self.restoreSoon()
       },
     ]
