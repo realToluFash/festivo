@@ -40,7 +40,7 @@ import {
   type RowId,
   draftLine,
   isAway,
-  draftRowTime,
+  ownRowTime,
   draftTitle,
   isScheduled,
   justNow,
@@ -203,7 +203,7 @@ function shownRow(m: Messages, id: RowId, locale: string): Shown {
             : draftTitle(own.draft, own.thread),
       titleLines: 1,
       line: own == null ? '' : draftLine(own.draft, own.thread, locale),
-      time: draftRowTime(draft, locale),
+      time: ownRowTime(m, id.id, draft, locale),
       lead: <GroupTile />,
       tag,
     };

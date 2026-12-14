@@ -75,6 +75,7 @@ import {
   matchesNobody,
   overOf,
   resultOf,
+  awaySaidAtOpen,
   isAway,
   sectionsOf,
   spokenAt,
@@ -389,7 +390,7 @@ export function MessagesScreen({
   }, [step, draft?.cancelled, phone, dispatch]);
   // ux #172989: a New message's Cancel answered while the host is elsewhere is said once; focus stays in their box.
   const awayCount = m.kept.filter((one) => one.away === true).length;
-  const awaySaid = useRef(0);
+  const awaySaid = useRef(awaySaidAtOpen(m));
   useEffect(() => {
     if (awayCount > awaySaid.current) readOut(W.cancelledSaid);
     awaySaid.current = awayCount;

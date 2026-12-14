@@ -2128,6 +2128,11 @@ export function isAway(m: Pick<Messages, 'kept'>, id: string): boolean {
   return m.kept.some((one) => one.id === id && one.away === true);
 }
 
+/** ux #172989: the cancelled rows a state opens with count as said, unless the host opens writing as the Cancel is answered, as on the web. */
+export function awaySaidAtOpen(m: Pick<Messages, 'kept' | 'draft'>): number {
+  return m.draft?.step === 'write' ? 0 : m.kept.filter((one) => one.away === true).length;
+}
+
 export function ownThreads(m: Messages): Own[] {
   const active =
     m.thread != null && m.thread.base == null && m.draft != null
@@ -2532,6 +2537,16 @@ export function draftRowTime(draft: Draft | undefined, locale = 'en-US'): string
   if (draft == null || isScheduled(draft) || draft.outcome === 'tooLate' || writing(draft))
     return '';
   return draft.time || NOW;
+}
+
+/** ux #172989: a New message cancelled while the host was elsewhere keeps the time it was sent, though its box is back to writing. */
+export function ownRowTime(
+  m: Pick<Messages, 'kept'>,
+  id: string,
+  draft: Draft | undefined,
+  locale = 'en-US',
+): string {
+  return draft != null && isAway(m, id) ? draft.time || NOW : draftRowTime(draft, locale);
 }
 
 export function justNow(locale = 'en-US'): string {

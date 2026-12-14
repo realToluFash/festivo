@@ -68,6 +68,30 @@ describe('a New message’s Cancel answered elsewhere, at a desk (ux #172989 on 
   );
 
   it(
+    'says Cancelled. once when the Cancel is answered in another New, and leaves focus in its box',
+    SLOW,
+    async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      await messages('countdown');
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      fireEvent.click(screen.getByRole('button', { name: 'New' }));
+
+      const box = await screen.findByRole('textbox', { name: 'Subject' }, WAIT);
+
+      fireEvent.change(box, { target: { value: 'Coats' } });
+      box.focus();
+      expect(said().match(/Cancelled\./g)).toBeNull();
+      await act(() => vi.advanceTimersByTime(2500));
+
+      expect(said().match(/Cancelled\./g)).toHaveLength(1);
+      expect(document.activeElement).toBe(box);
+      expect(subject()).toBe('Coats');
+      expect(screen.queryByText(LINE)).toBeNull();
+      expect(within(list()).getByRole('link', { name: /Cancelled/ })).toBeDefined();
+    },
+  );
+
+  it(
     'opens New from the row with its words and the cancelled line, the other New set aside',
     SLOW,
     async () => {

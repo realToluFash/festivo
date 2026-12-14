@@ -3,9 +3,11 @@ import { describe, expect, it } from 'vitest';
 import { AWAY, CANCELLED_AWAY_STATES } from './CancelledAway.ts';
 import {
   ANSWER_SECONDS,
+  awaySaidAtOpen,
   type Messages,
   MESSAGES_STATES,
   isAway,
+  ownRowTime,
   ownThreads,
   reduce,
   sectionsOf,
@@ -110,5 +112,30 @@ describe('a New message’s Cancel answered after the host moved on (ux #172989 
 
     expect(top.indexOf('new-3')).toBeLessThan(top.indexOf('new-2'));
     expect(isAway(m, 'new-2') && isAway(m, 'new-3')).toBe(true);
+  });
+
+  it('shows each cancelled row the time it was sent, though its box is back to writing', () => {
+    const m = startOf('newCancelledTwo', true);
+    const timeOf = (id: string) =>
+      ownRowTime(m, id, ownThreads(m).find((one) => one.id === id)?.draft);
+
+    expect(timeOf('new-2')).toBe('09:36');
+    expect(timeOf('new-3')).toBe('09:38');
+  });
+
+  it('says Cancelled. on opening only the states where the Cancel is answered as the host writes', () => {
+    expect(awaySaidAtOpen(startOf('newCancelledInFollowUp', true))).toBe(0);
+    expect(awaySaidAtOpen(startOf('newCancelledInNew', true))).toBe(0);
+    expect(awaySaidAtOpen(startOf('newCancelledTwo', true))).toBe(2);
+  });
+
+  it('gives a Cancel answered while the host is elsewhere the time its countdown began', () => {
+    const counting = reduce(startOf('countdown', true), { type: 'cancelCountdown' });
+    const elsewhere = reduce(counting, { type: 'newMessage', leaveOnItsWay: true });
+    const answered = tickTo(elsewhere, ANSWER_SECONDS);
+    const cancelled = answered.kept.find((one) => one.draft.cancelled);
+
+    expect(cancelled?.draft.step).toBe('write');
+    expect(ownRowTime(answered, cancelled?.id ?? '', cancelled?.draft)).not.toBe('');
   });
 });
