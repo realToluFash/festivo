@@ -141,7 +141,7 @@ export interface Offer {
   /** WhatsApp invitations in place of texts (sc-45251), and their credits at each guest's own country's rate. */
   whatsApp: number;
   whatsAppCredits: number;
-  /** What Reminders to answer's sends still to go would then take for these guests, by the channel the invitation reaches each by, if nobody answers (sc-5937). */
+  /** What Reminders to answer's sends still to go would then take for these guests invited by SMS, if nobody answers: one invited by WhatsApp is reminded by email (sc-5937). */
   reminders: number;
 }
 

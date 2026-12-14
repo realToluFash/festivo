@@ -142,9 +142,9 @@ export const AW = {
   keepOn: 'Keep it on',
   paid: 'Also by SMS and WhatsApp',
   remindersLine_one:
-    'Reminders to answer then go the same way, using up to about {count} credit if nobody answers.',
+    'Reminders to answer then go out too. Their texts use up to about {count} credit if nobody answers.',
   remindersLine_other:
-    'Reminders to answer then go the same way, using up to about {count} credits if nobody answers.',
+    'Reminders to answer then go out too. Their texts use up to about {count} credits if nobody answers.',
   credits_one: 'About {count} credit',
   credits_other: 'About {count} credits',
   gone_one: 'Sent on {date}, to 1 guest.',
@@ -381,10 +381,9 @@ export function reminderSms(owed: readonly Due[], greeting: string, about: Remin
   return fill(REMINDER_SMS.many, { ...values, list });
 }
 
-/** One reminder to one guest: an SMS's own parts at its number's country's rate, or a WhatsApp message at its country's. Never a first text, so no STOP line. */
+/** One reminder to one guest: an SMS's own parts at its number's country's rate. Never a first text, so no STOP line. A guest invited by WhatsApp is reminded by email, so costs nothing (sc-5937, #165564). */
 export function reminderCredits(guest: Guest, owed: readonly Due[], about: ReminderAbout): number {
-  if (guest.phone == null) return 0;
-  if (guest.phone.by === 'whatsApp') return WHATSAPP_CREDITS[guest.phone.country];
+  if (guest.phone == null || guest.phone.by === 'whatsApp') return 0;
 
   const text = asSent(reminderSms(owed, guest.greeting ?? '', about));
 
