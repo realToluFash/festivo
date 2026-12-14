@@ -144,6 +144,18 @@ export function slotsIn(text: string): string[] {
     .sort();
 }
 
+/** French `_one` also covers 0, so it takes the count where English writes the literal 1: it may match English's `_other` slots instead. Portuguese has the same gap and is not yet fixed. */
+function oneTakesItsCount(
+  key: string,
+  locale: string,
+  expected: ReadonlyMap<string, string>,
+): string | null {
+  const form = pluralForm(key);
+  if (form?.category !== 'one' || locale !== 'fr') return null;
+
+  return expected.get(`${form.base}_other`) ?? null;
+}
+
 /**
  * A slot named differently in one locale interpolates to nothing there — a
  * sentence with a hole in it, rendered fluently.
@@ -162,6 +174,9 @@ export function slotParity(surface: Surface, reference = 'en'): SlotMismatch[] {
 
       const want = slotsIn(reference);
       const got = slotsIn(text);
+      const withCount = oneTakesItsCount(key, locale, expected);
+
+      if (withCount != null && slotsIn(withCount).join('|') === got.join('|')) continue;
 
       if (want.join('|') !== got.join('|')) {
         mismatches.push({ locale, key, expected: want, actual: got });
