@@ -161,8 +161,37 @@ describe('Who it reached: the sum, the Filter and Resend to the {n} not reached 
     expect(all.show).toBe('everyone');
   });
 
+  it('counts cancelled texts under the stop while keeping provider failures separate', () => {
+    const view = whoView(
+      t,
+      {
+        ...message(),
+        deliveries: [
+          line('ada', 'Ada Obi'),
+          line('ben', 'Ben Eze', { channel: 'sms', state: 'not_sent', reason: 'messages_stopped' }),
+          line('cy', 'Cy Ade', { channel: 'sms', state: 'not_sent', reason: 'failed' }),
+        ],
+      },
+      { picked: 'notReached', now: NOW, can: EVERYTHING, when: String, locale: 'en' },
+    );
+
+    expect(view.reached).toBe(1);
+    expect(view.of).toBe(3);
+    expect(view.resend).toBe(2);
+    expect(view.items).toContainEqual({ key: 'stopped', count: 1 });
+    expect(view.parts).toContainEqual({ key: 'stopped', mark: 'notsent', held: false, count: 1 });
+    expect(view.sections.find(({ group }) => group === 'stopped')?.people[0]).toMatchObject({
+      guestId: 'ben',
+      actions: ['markTold'],
+      lines: [{ word: 'eventMessages.sms · eventMessages.receipt.stopped', mark: 'notsent' }],
+    });
+    expect(sumLine(t, view, 'en')).toBe(
+      'eventMessages.who.failedCount 1 · eventMessages.receipt.stopped · 1',
+    );
+  });
+
   it('counts each not-reached group under the sum', () => {
-    expect(sumLine(t, viewOf(EVERYTHING))).toContain('eventMessages.who.bouncedCount 1');
+    expect(sumLine(t, viewOf(EVERYTHING), 'en')).toContain('eventMessages.who.bouncedCount 1');
   });
 });
 
@@ -246,6 +275,19 @@ describe('Who it reached: a text waiting out the night, and one not confirmed (s
       .sections.flatMap(({ people }) => people)
       .flatMap(({ lines }) => lines.slice(1))
       .map(({ mark, word, details }) => [mark, word, ...details]);
+
+  it('shows the general stopped reason with no detail on a caught text', () => {
+    const lines = linesOf({
+      channel: 'sms',
+      state: 'not_sent',
+      reason: 'messages_stopped',
+      held: null,
+      waitsForMorning: false,
+      at: '2026-11-02T20:40:00Z',
+    });
+
+    expect(lines).toEqual([['notsent', 'eventMessages.sms · eventMessages.receipt.stopped']]);
+  });
 
   it.each([
     ['sms', 'eventMessages.sms'],
@@ -392,7 +434,7 @@ describe('Who it reached: a message sent with no channel ticked (sc-3966, Decide
 
     expect([view.reached, view.of]).toEqual([0, 2]);
     expect(view.show).toBe('notReached');
-    expect(sumLine(t, view)).toBe('eventMessages.who.pageOnlyCount 2');
+    expect(sumLine(t, view, 'en')).toBe('eventMessages.who.pageOnlyCount 2');
     expect(view.items).toContainEqual({ key: 'pageOnly', count: 2 });
     expect(
       view.sections.map(({ group, people }) => [

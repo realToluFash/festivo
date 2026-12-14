@@ -4522,6 +4522,7 @@ const BAR: Record<ReceiptGroup, string> = {
   failed: 'bounced',
   notConfirmed: 'not-confirmed',
   tooLate: 'not-sent',
+  stopped: 'not-sent',
   optedOut: 'opted-out',
   skipped: 'not-sent',
   noEmail: 'none',
@@ -4864,7 +4865,9 @@ function ReachedList({
               <p className="mg-reached-line">
                 {notReachedGroups
                   .map(({ group, guests }) =>
-                    t(`eventMessages.who.${group}Count`, { count: guests.length }),
+                    group === 'stopped'
+                      ? `${showWord(group, t)} · ${count.format(guests.length)}`
+                      : t(`eventMessages.who.${group}Count`, { count: guests.length }),
                   )
                   .join(' · ')}
               </p>
@@ -5220,27 +5223,16 @@ function endedWords(delivery: GuestMessageDelivery, t: TFunction): string | null
   return null;
 }
 
-/** A delivery the stop cancelled (sc-156159): Not sent, and a text says it waited for the morning. */
-function caughtOf(
-  delivery: GuestMessageDelivery,
-  t: TFunction,
-): { word: string; why: string | null } | null {
-  if (delivery.state !== 'not_sent' || delivery.reason !== 'messages_stopped') return null;
-
-  return {
-    word: `${t(`eventMessages.${CHANNEL_KEY[delivery.channel]}`)} · ${t('eventMessages.stateNotSent')}`,
-    why:
-      delivery.channel === 'sms' ? t('messagesStopped.caughtLine', { time: morningTime() }) : null,
-  };
-}
-
-function CaughtLine({ caught }: { caught: { word: string; why: string | null } }) {
+function StoppedDelivery({ delivery }: { delivery: GuestMessageDelivery }) {
+  const { t } = useTranslation();
   return (
     <li>
       <DeliveryMark kind="notsent" />
       <span>
-        <strong>{caught.word}</strong>
-        {caught.why != null && ` · ${caught.why}`}
+        <strong>
+          {t(`eventMessages.${CHANNEL_KEY[delivery.channel]}`)} ·{' '}
+          {t('eventMessages.receipt.stopped')}
+        </strong>
       </span>
     </li>
   );
@@ -5261,7 +5253,9 @@ function ReachedLine({
   before?: boolean;
 }) {
   const { t } = useTranslation();
-  const caught = caughtOf(delivery, t);
+
+  if (receiptGroupOf(delivery) === 'stopped') return <StoppedDelivery delivery={delivery} />;
+
   const waiting = delivery.state === 'queued' && delivery.held === 'credits';
   const morning = morningWords(delivery, t);
   const unconfirmed = receiptGroupOf(delivery, now) === 'notConfirmed';
@@ -5297,8 +5291,6 @@ function ReachedLine({
           : t(delivery.channel === 'email' ? 'eventMessages.noEmail' : 'eventMessages.noPhone')))
       : null,
   ].filter((line): line is string => line != null && line !== '');
-
-  if (caught != null) return <CaughtLine caught={caught} />;
 
   return (
     <li>
@@ -5354,6 +5346,7 @@ const RECEIPT_MARK: Record<ReceiptGroup, Mark> = {
   failed: 'bounced',
   notConfirmed: 'unconfirmed',
   tooLate: 'notsent',
+  stopped: 'notsent',
   optedOut: 'optout',
   skipped: 'notsent',
   noEmail: 'none',
@@ -5632,7 +5625,9 @@ function SentLine({
   afterRecovery?: boolean;
 }) {
   const { t } = useTranslation();
-  const caught = caughtOf(delivery, t);
+
+  if (receiptGroupOf(delivery) === 'stopped') return <StoppedDelivery delivery={delivery} />;
+
   const own = before ? beforeWordsOf(delivery, t) : null;
   const channel = t(`eventMessages.${CHANNEL_KEY[delivery.channel]}`);
   const queued = delivery.state === 'queued';
@@ -5672,8 +5667,6 @@ function SentLine({
         ? 'held'
         : MARKS[delivery.state];
 
-  if (caught != null) return <CaughtLine caught={caught} />;
-
   if (afterRecovery && own?.kind === 'notReached') {
     return (
       <li>
@@ -5682,6 +5675,7 @@ function SentLine({
       </li>
     );
   }
+
   if (own != null) {
     return (
       <li>
