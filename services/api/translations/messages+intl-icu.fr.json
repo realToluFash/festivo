@@ -1159,7 +1159,7 @@
     "before_you_come.email.where": "Où",
     "before_you_come.email.maps": "Voir sur une carte",
     "before_you_come.email.table": "Votre table",
-    "before_you_come.email.household": "Where your household sits",
+    "before_you_come.email.household": "Où se place votre foyer",
     "before_you_come.email.household_seat": "{name}: {place}",
     "before_you_come.email.your_guest": "Your guest",
     "before_you_come.email.code": "Votre code d’accès",
