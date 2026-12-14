@@ -124,6 +124,7 @@ export function RequestsPart({
   const reasonRef = useRef<TextInputInstance | null>(null);
   const declineRefs = useRef(new Map<string, ViewInstance | null>());
   const buttonRefs = useRef(new Map<string, ViewInstance | null>());
+  const drawnButtons = useRef(new Set<string>());
   const pressed = useRef<{
     id: string;
     table: string;
@@ -179,9 +180,18 @@ export function RequestsPart({
     // Somebody typing a reason for another request keeps the keys there.
     if (reasonRef.current?.isFocused() === true) return;
     const to = keysAfterPress(press.before, press.id, withButtons);
-    if (to == null) room?.keysToClose();
-    else moveKeys(buttonRefs.current.get(to) ?? null);
+    if (to != null) moveKeys(buttonRefs.current.get(to) ?? null);
+    // The request being declined is still open, so its form keeps the keys rather than Close.
+    else if (declining != null && reasonRef.current != null) {
+      if (Platform.OS === 'android') focusKeysDown(reasonRef.current);
+    } else room?.keysToClose();
   });
+
+  // Keys taken off a button still drawn end its press's wait; a button that went took them with it.
+  function leftButton(request: GuestRequestRead, action: RequestAction): void {
+    if (pressed.current?.id === request.id && drawnButtons.current.has(`${action}.${request.id}`))
+      pressed.current = null;
+  }
 
   function pressIn<T extends string>(
     request: GuestRequestRead,
@@ -404,6 +414,12 @@ export function RequestsPart({
                     onDecline={() => openDecline(request)}
                     firstRef={(node) => buttonRefs.current.set(request.id, node)}
                     declineRef={(node) => declineRefs.current.set(request.id, node)}
+                    drawn={(action, node) => {
+                      const key = `${action}.${request.id}`;
+                      if (node == null) drawnButtons.current.delete(key);
+                      else drawnButtons.current.add(key);
+                    }}
+                    onLeft={(action) => leftButton(request, action)}
                   />
                 )
               )}
@@ -537,6 +553,8 @@ function RequestButtons({
   onDecline,
   firstRef,
   declineRef,
+  drawn,
+  onLeft,
 }: {
   request: GuestRequestRead;
   actions: RequestAction[];
@@ -546,6 +564,8 @@ function RequestButtons({
   onDecline: () => void;
   firstRef: (node: ViewInstance | null) => void;
   declineRef: (node: ViewInstance | null) => void;
+  drawn: (action: RequestAction, node: ViewInstance | null) => void;
+  onLeft: (action: RequestAction) => void;
 }) {
   const { t } = useTranslation();
   if (actions.length === 0) return null;
@@ -562,8 +582,12 @@ function RequestButtons({
           <PrimaryButton
             key={action}
             label={t(`service.floor.requests.${action}`)}
-            ref={firstRef}
+            ref={(node) => {
+              firstRef(node);
+              drawn(action, node);
+            }}
             onPress={press[action]}
+            onBlur={() => onLeft(action)}
             testID={`floor.request.${action}.${request.id}`}
           />
         ) : (
@@ -574,8 +598,10 @@ function RequestButtons({
             ref={(node) => {
               if (at === 0) firstRef(node);
               if (action === 'decline') declineRef(node);
+              drawn(action, node);
             }}
             onPress={press[action]}
+            onBlur={() => onLeft(action)}
             testID={`floor.request.${action}.${request.id}`}
           />
         ),

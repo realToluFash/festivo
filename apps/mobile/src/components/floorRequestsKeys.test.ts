@@ -265,6 +265,43 @@ describe('where the keys go after a press in a table’s panel (sc-169348)', () 
     expect(keysToClose).not.toHaveBeenCalled();
   });
 
+  it('drops a Done that ran out of wait once the keys leave it, but not when its button goes', async () => {
+    const failed = later<string>();
+    onDone.mockReturnValue(failed.promise);
+    draw([request('r1'), request('r2'), request('r3')]);
+    press('floor.request.done.r1');
+    await failed.give('failed');
+    act(() => (pressable.get('floor.request.done.r1')?.onBlur as () => void)());
+    closes('r1');
+    expect(seen.moveKeys).not.toHaveBeenCalled();
+
+    const pending = later<string>();
+    onDone.mockReturnValue(pending.promise);
+    press('floor.request.done.r2');
+    const blur = pressable.get('floor.request.done.r2')?.onBlur as () => void;
+    closes('r2');
+    act(() => blur());
+    await pending.give('closed');
+    draw(shown.requests);
+    expect(keysOn()).toBe('floor.request.take.r3');
+  });
+
+  it('puts them in Why it can’t be done once the only other open request closes', async () => {
+    const answer = later<string>();
+    onDone.mockReturnValue(answer.promise);
+    draw([request('r1'), request('r2')]);
+    press('floor.request.decline.r2');
+    seen.focusKeysDown.mockClear();
+    press('floor.request.done.r1');
+    await answer.give('closed');
+    closes('r1');
+
+    expect(keysToClose).not.toHaveBeenCalled();
+    expect(seen.focusKeysDown).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: 'floor.request.reason.r2' }),
+    );
+  });
+
   it.each([
     ['leaves them in Why it can’t be done while it is still being typed in', true, undefined],
     [
