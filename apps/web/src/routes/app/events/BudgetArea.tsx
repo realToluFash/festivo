@@ -674,7 +674,7 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
       return refused ?? t('budgetMenu.switch.failed');
     }
     const words =
-      line.rate == null
+      line.notPriced || line.rate == null
         ? t('budgetMenu.switch.doneNoRate', { name: line.label })
         : t('budgetMenu.switch.done', {
             name: line.label,
@@ -698,7 +698,7 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
         label: back.label,
         category: back.category,
         basis: back.basis,
-        rate: back.rate ?? '',
+        rate: back.rate,
         currency: back.currency,
         ...(back.note == null ? {} : { note: back.note }),
       });
@@ -716,7 +716,7 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
     await readOwn();
     setRemoved(null);
     setHeard(
-      back.rate == null
+      back.notPriced || back.rate == null
         ? t('budget.back', { name: back.label })
         : t('budgetMenu.switch.back', {
             name: back.label,

@@ -1296,7 +1296,7 @@ describe('costing a Per head line from the menu instead (sc-164563)', () => {
 
   it('a line with no rate yet switches without one, and Undo says it is back', async () => {
     signedIn();
-    const UNPRICED = { ...DINNER, rate: null };
+    const UNPRICED = { ...DINNER, rate: '0.00', notPriced: true };
     let lines: unknown[] = [UNPRICED, ARCH, CENTRE];
     const sent = serve({
       'GET /api/events/ev_1/budget': () => json(budget({ lines, menu: MENU })),
@@ -1317,7 +1317,7 @@ describe('costing a Per head line from the menu instead (sc-164563)', () => {
     expect(await screen.findByText('Dinner is back.')).toBeTruthy();
     expect(
       sent.filter((one) => one.line === 'PUT /api/events/ev_1/budget/lines/dinner').at(-1)?.body,
-    ).toMatchObject({ basis: 'per_head', rate: '' });
+    ).toMatchObject({ basis: 'per_head', rate: '0.00' });
   });
 
   it('sends the whole line with the menu’s basis and no rate, and Undo sends it back as it was', async () => {
