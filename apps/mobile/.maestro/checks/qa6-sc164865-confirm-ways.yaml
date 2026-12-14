@@ -1,0 +1,18 @@
+# sc-164865: Confirm it's you from Sign out everywhere else, to see which ways the step offers the account. Needs ${METRO_URL}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/security
+- scrollUntilVisible:
+    element:
+      id: 'security.everywhere'
+    timeout: 30000
+    centerElement: true
+- tapOn:
+    id: 'security.everywhere'
+- waitForAnimationToEnd
+- tapOn: '{{t:devices.everywhereConfirm_other}}'
+- extendedWaitUntil:
+    visible: '{{t:waysCard.proveTitle}}'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: confirm
