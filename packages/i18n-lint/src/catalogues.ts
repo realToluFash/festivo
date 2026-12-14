@@ -144,16 +144,13 @@ export function slotsIn(text: string): string[] {
     .sort();
 }
 
-/** French `_one` also covers 0, so it takes the count where English writes the literal 1: it may match English's `_other` slots instead. Portuguese has the same gap and is not yet fixed. */
-function oneTakesItsCount(
-  key: string,
-  locale: string,
-  expected: ReadonlyMap<string, string>,
-): string | null {
-  const form = pluralForm(key);
-  if (form?.category !== 'one' || locale !== 'fr') return null;
+/** A plural form is always called with `count`, so it may interpolate the number English's form writes as a digit: French `_one` covers 0 as well as 1. */
+function countEnglishWritesOut(key: string, reference: string, slots: string[]): string[] {
+  if (pluralForm(key) == null || !/\d/.test(reference)) return slots;
+  const isCount = (slot: string) => slot.split(',')[0] === 'count';
+  if (slotsIn(reference).some(isCount)) return slots;
 
-  return expected.get(`${form.base}_other`) ?? null;
+  return slots.filter((slot) => !isCount(slot));
 }
 
 /**
@@ -174,11 +171,8 @@ export function slotParity(surface: Surface, reference = 'en'): SlotMismatch[] {
 
       const want = slotsIn(reference);
       const got = slotsIn(text);
-      const withCount = oneTakesItsCount(key, locale, expected);
 
-      if (withCount != null && slotsIn(withCount).join('|') === got.join('|')) continue;
-
-      if (want.join('|') !== got.join('|')) {
+      if (want.join('|') !== countEnglishWritesOut(key, reference, got).join('|')) {
         mismatches.push({ locale, key, expected: want, actual: got });
       }
     }
