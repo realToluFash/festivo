@@ -1,5 +1,11 @@
 import type { CreditsWarning } from '@soirely/api-client';
-import { type OwnerAsk, askPress, formatEventClock, formatEventWeekday } from '@soirely/domain';
+import {
+  type OwnerAsk,
+  askNotSentLine,
+  askPress,
+  formatEventClock,
+  formatEventWeekday,
+} from '@soirely/domain';
 import type { TFunction } from 'i18next';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -212,7 +218,7 @@ function AskPart({
       {ask.now.now === 'notSent' && mine && (
         <p className="desk-error cw-failed" role="alert">
           <Glyph name="alert" size={15} weight={2.3} />
-          {t('eventMessages.askNotSent')}
+          {askNotSentLine(ask.now, t, 'eventMessages', dateLocale())}
         </p>
       )}
     </div>
