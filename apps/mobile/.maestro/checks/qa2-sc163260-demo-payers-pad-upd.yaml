@@ -1,0 +1,12 @@
+# sc-163260 qa2: the app demo's not_updated state on Who is paying, where a tablet shows each payer's card. Needs ${ORIENT}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=budget&state=not_updated
+- waitForAnimationToEnd: { timeout: 6000 }
+- scrollUntilVisible:
+    { element: { id: 'budget.whoIsPaying' }, direction: DOWN, timeout: 20000, centerElement: true }
+- tapOn: { id: 'budget.whoIsPaying' }
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: '.*did not update.*', timeout: 15000 }
+- takeScreenshot: payers-demo
