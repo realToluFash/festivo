@@ -286,6 +286,9 @@ export const MESSAGES_STATES = [
   'cancelHeld',
   'cancelThenSendFailed',
   'cancelThenScheduleFailed',
+  'cancelThenSendFailedAgain',
+  'cancelThenScheduleFailedAgain',
+  'cancelThenNewFailed',
   ...TITLE_FR_STATES,
   ...BELL_STATES,
   ...HELD_STATES,
@@ -397,6 +400,10 @@ export type NotCancelled = 'offline' | 'retry' | 'went';
 export interface NotSent {
   why: 'offline' | 'refused';
   at?: Moment;
+  /** Try again pressed and Soirely not yet answered: no line, Try again greyed (#172703). */
+  waiting?: boolean;
+  /** The demo's next answer to Try again fails for this reason (#172702). */
+  again?: 'offline' | 'refused';
 }
 
 /** sc-134174: the seconds left when a refused Cancel's state opens, as the board draws it. */
@@ -918,7 +925,11 @@ export const GATES =
 export const NOT_SCHEDULED_AT: Moment = { date: '2026-11-05', time: '17:00' };
 
 /** sc-134137, #172304 and #172351: Gates cancelled back into the box while the next follow-up's Send or Schedule was on its way, which then failed. */
-function cancelThenFailedStart(scheduled: boolean): Messages {
+function cancelThenFailedStart(scheduled: boolean, failsAgain = false): Messages {
+  const notSent: NotSent = scheduled
+    ? { why: 'refused', at: NOT_SCHEDULED_AT }
+    : { why: 'offline' };
+
   return {
     ...BASE,
     open: { kind: 'draft' },
@@ -931,10 +942,35 @@ function cancelThenFailedStart(scheduled: boolean): Messages {
           subject: '',
           body: FOLLOW_UP,
           time: '10:05',
-          notSent: scheduled ? { why: 'refused', at: NOT_SCHEDULED_AT } : { why: 'offline' },
+          notSent: failsAgain ? { ...notSent, again: scheduled ? 'offline' : 'refused' } : notSent,
         },
       ],
     },
+    draft: { ...sampleDraft('write'), subject: '', body: GATES, cancelled: true },
+  };
+}
+
+export const SHUTTLE = 'Shuttle from the station';
+
+/** #172706: a New whose Send was on its way when the host opened another conversation and cancelled a follow-up there; the New failed in its own check, kept as its own row. */
+function cancelThenNewFailedStart(): Messages {
+  const kept: Kept = {
+    id: 'new-2',
+    base: null,
+    earlier: [],
+    draft: {
+      ...sampleDraft('check'),
+      subject: SHUTTLE,
+      body: 'A shuttle leaves Baker Street station at 16:30 and 17:00 for the gates.',
+      going: 'offline',
+    },
+  };
+
+  return {
+    ...BASE,
+    open: { kind: 'draft' },
+    kept: [kept, ...BASE.kept],
+    thread: { ...NEW_THREAD, earlier: [{ ...sampleDraft('sent'), seen: 41 }] },
     draft: { ...sampleDraft('write'), subject: '', body: GATES, cancelled: true },
   };
 }
@@ -1194,6 +1230,11 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
     case 'cancelThenSendFailed':
     case 'cancelThenScheduleFailed':
       return cancelThenFailedStart(state === 'cancelThenScheduleFailed');
+    case 'cancelThenSendFailedAgain':
+    case 'cancelThenScheduleFailedAgain':
+      return cancelThenFailedStart(state === 'cancelThenScheduleFailedAgain', true);
+    case 'cancelThenNewFailed':
+      return cancelThenNewFailedStart();
     case 'tell':
       return { ...BASE, telling: true };
     case 'tellPlace':
@@ -1332,6 +1373,7 @@ export type Action =
   | { type: 'cancelCountdown' }
   | { type: 'retry' }
   | { type: 'retryEarlier'; index: number }
+  | { type: 'answeredEarlier'; index: number }
   | { type: 'cancelEarlier'; index: number }
   | { type: 'when'; open: boolean }
   | { type: 'schedule'; at: Moment }
@@ -1479,22 +1521,36 @@ function earlierAt(m: Messages, index: number, change: (draft: Draft) => Draft):
   };
 }
 
-/** Try again on a Send that failed after a Cancel waits for Soirely's answer, then counts from 10; a Schedule goes for its time. The box is left as it is. */
+/** Try again on a Send or Schedule that failed after a Cancel: its line goes and Try again greys until Soirely answers (#172703). The box is left as it is. */
 function retriedEarlier(m: Messages, index: number): Messages {
+  return earlierAt(m, index, (draft) =>
+    draft.notSent == null || draft.notSent.waiting === true
+      ? draft
+      : { ...draft, notSent: { ...draft.notSent, waiting: true } },
+  );
+}
+
+/** Soirely's answer to that Try again: a failure brings the line back for its reason (#172702); a Send counts from 10, a Schedule goes for its time. */
+function answeredEarlier(m: Messages, index: number): Messages {
   const one = m.thread?.earlier[index];
-  if (m.thread == null || one?.notSent == null) return m;
-  if (one.notSent.at != null)
+  if (m.thread == null || one?.notSent?.waiting !== true) return m;
+  const { again, waiting: _waiting, ...notSent } = one.notSent;
+  if (again != null)
+    return earlierAt(m, index, (draft) => ({ ...draft, notSent: { ...notSent, why: again } }));
+  if (notSent.at != null)
     return {
       ...m,
       thread: { ...m.thread, earlier: m.thread.earlier.filter((_, at) => at !== index) },
     };
 
   return earlierAt(m, index, (draft) => ({
-    ...draft,
+    ...answered(draft),
     notSent: undefined,
-    step: 'check',
-    going: 'waiting',
-    answerIn: ANSWER_SECONDS,
+    step: 'countdown',
+    seconds: COUNTDOWN_SECONDS,
+    cancelled: false,
+    at: null,
+    time: NOW,
   }));
 }
 
@@ -1859,6 +1915,8 @@ export function reduce(m: Messages, action: Action): Messages {
       });
     case 'retryEarlier':
       return retriedEarlier(m, action.index);
+    case 'answeredEarlier':
+      return answeredEarlier(m, action.index);
     case 'cancelEarlier':
       return earlierAt(m, action.index, (one) =>
         one.step === 'countdown' && !holding(one) ? { ...one, answerIn: ANSWER_SECONDS } : one,

@@ -517,26 +517,32 @@ export function FailedLine({
   onRetry,
   retryRef,
   text = W.failed,
+  waiting = false,
 }: {
   onRetry: () => void;
   retryRef?: Ref<ViewInstance> | undefined;
   text?: string;
+  /** Try again pressed and Soirely not yet answered: the line goes and Try again greys (sc-134137). */
+  waiting?: boolean;
 }) {
   return (
     <View style={styles.right}>
-      <ReadOut words={text} interrupts accessibilityRole="alert" style={styles.failed}>
-        <View style={styles.markTop}>
-          <Glyph name="alert" size={15} ink={tokens.colorBroken} weight={2.2} />
-        </View>
-        <Text size={14} weight="medium" style={[styles.broken, styles.body14, styles.rightText]}>
-          {text}
-        </Text>
-      </ReadOut>
+      {!waiting && (
+        <ReadOut words={text} interrupts accessibilityRole="alert" style={styles.failed}>
+          <View style={styles.markTop}>
+            <Glyph name="alert" size={15} ink={tokens.colorBroken} weight={2.2} />
+          </View>
+          <Text size={14} weight="medium" style={[styles.broken, styles.body14, styles.rightText]}>
+            {text}
+          </Text>
+        </ReadOut>
+      )}
       <TextAction
         ref={retryRef}
         label={W.tryAgain}
         glyph="refresh"
         onPress={onRetry}
+        off={waiting}
         testID="messages.retry"
       />
     </View>

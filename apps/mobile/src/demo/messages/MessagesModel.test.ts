@@ -35,6 +35,7 @@ import {
   sampleDraft,
   sectionsOf,
   spokenAt,
+  ownThreads,
   startOf,
   tellNowBy,
   tellingBy,
@@ -78,20 +79,23 @@ beforeAll(() =>
 const nameOf = (id: RowId) => (id.kind === 'draft' ? id.id : id.key);
 
 describe('the states', () => {
-  it('are the spec’s 42, the notice’s three, Who it reached’s eight, sc-32077’s nine, sc-3960’s, sc-3963’s, sc-3976’s 17, sc-46343’s 12, sc-3978’s, sc-3946’s, sc-3966’s seven, its two sent on their page only and its resend that left some out, sc-4330’s, sc-83081’s eleven, sc-84143’s one, sc-3974’s list that did not load and its four automatic send states, sc-107762’s three, sc-124562’s one, sc-126757’s nothing ticked, sc-134137’s six, sc-3932’s 15, sc-134174’s three, sc-4329’s four Before you come sends, sc-31556’s 28, sc-152467’s three invitations, sc-156159’s four stops, sc-163882’s fifteen warnings and sc-171229’s five past the hourly limit, by both demos’ names', () => {
-    expect(MESSAGES_STATES).toHaveLength(297);
+  it('are the spec’s 42, the notice’s three, Who it reached’s eight, sc-32077’s nine, sc-3960’s, sc-3963’s, sc-3976’s 17, sc-46343’s 12, sc-3978’s, sc-3946’s, sc-3966’s seven, its two sent on their page only and its resend that left some out, sc-4330’s, sc-83081’s eleven, sc-84143’s one, sc-3974’s list that did not load and its four automatic send states, sc-107762’s three, sc-124562’s one, sc-126757’s nothing ticked, sc-134137’s nine, sc-3932’s 15, sc-134174’s three, sc-4329’s four Before you come sends, sc-31556’s 28, sc-152467’s three invitations, sc-156159’s four stops, sc-163882’s fifteen warnings and sc-171229’s five past the hourly limit, by both demos’ names', () => {
+    expect(MESSAGES_STATES).toHaveLength(300);
     expect(MESSAGES_STATES.slice(-17)).toEqual([...CREDITS_STATES]);
-    expect(MESSAGES_STATES.slice(-64, -60)).toEqual([...SOIRELY_STOP_STATES]);
+    expect(MESSAGES_STATES.slice(-67, -63)).toEqual([...SOIRELY_STOP_STATES]);
     expect(MESSAGES_STATES.slice(-HELD_STATES.length - 23, -23)).toEqual([...HELD_STATES]);
     expect(MESSAGES_STATES.slice(-51, -39)).toEqual([...BELL_STATES]);
     expect(MESSAGES_STATES.slice(-54, -51)).toEqual(['titleFr', 'titleFrDraft', 'titleFrEnded']);
-    expect(MESSAGES_STATES.slice(-60, -54)).toEqual([
+    expect(MESSAGES_STATES.slice(-63, -54)).toEqual([
       'checkWaiting',
       'checkOffline',
       'checkRefused',
       'cancelHeld',
       'cancelThenSendFailed',
       'cancelThenScheduleFailed',
+      'cancelThenSendFailedAgain',
+      'cancelThenScheduleFailedAgain',
+      'cancelThenNewFailed',
     ]);
     const reasonsAt = MESSAGES_STATES.indexOf('reasons');
     expect(MESSAGES_STATES.slice(reasonsAt, reasonsAt + 9)).toEqual([...REASON_STATES]);
@@ -416,12 +420,17 @@ describe('the ten seconds', () => {
       notSent: { why: 'offline' },
     });
 
-    const retried = run(failed, { type: 'retryEarlier', index: 1 });
-    expect(retried.thread?.earlier[1]).toMatchObject({ step: 'check', going: 'waiting' });
-    expect(ticks(retried, 2).thread?.earlier[1]).toMatchObject({ step: 'countdown', seconds: 10 });
-    expect(ticks(retried, 2).draft?.body).toBe(GATES);
+    const pressed = run(failed, { type: 'retryEarlier', index: 1 });
+    expect(pressed.thread?.earlier[1]).toMatchObject({
+      step: 'failed',
+      notSent: { why: 'offline', waiting: true },
+    });
+    const retried = run(pressed, { type: 'answeredEarlier', index: 1 });
+    expect(retried.thread?.earlier[1]).toMatchObject({ step: 'countdown', seconds: 10 });
+    expect(retried.thread?.earlier[1]?.notSent).toBeUndefined();
+    expect(retried.draft?.body).toBe(GATES);
 
-    const asked = run(ticks(retried, 4), { type: 'cancelEarlier', index: 1 });
+    const asked = run(ticks(retried, 2), { type: 'cancelEarlier', index: 1 });
     const back = ticks(asked, 2);
     expect(back.thread?.earlier).toHaveLength(1);
     expect(back.draft).toMatchObject({ body: `${FOLLOW_UP}\n\n${GATES}`, cancelled: true });
@@ -431,9 +440,42 @@ describe('the ten seconds', () => {
     const failed = startOf('cancelThenScheduleFailed', false);
     expect(failed.thread?.earlier[1]?.notSent).toEqual({ why: 'refused', at: NOT_SCHEDULED_AT });
 
-    const retried = run(failed, { type: 'retryEarlier', index: 1 });
+    const pressed = run(failed, { type: 'retryEarlier', index: 1 });
+    expect(pressed.thread?.earlier).toHaveLength(2);
+    expect(pressed.thread?.earlier[1]?.notSent?.waiting).toBe(true);
+    const retried = run(pressed, { type: 'answeredEarlier', index: 1 });
     expect(retried.thread?.earlier).toHaveLength(1);
     expect(retried.draft).toMatchObject({ body: GATES, cancelled: true });
+  });
+
+  it('bring the line back when a Try again fails too, for its own reason (#172702)', () => {
+    const send = startOf('cancelThenSendFailedAgain', false);
+    const once = run(run(send, { type: 'retryEarlier', index: 1 }), {
+      type: 'answeredEarlier',
+      index: 1,
+    });
+    expect(once.thread?.earlier[1]).toMatchObject({ step: 'failed', notSent: { why: 'refused' } });
+    expect(once.thread?.earlier[1]?.notSent?.waiting).toBeUndefined();
+    const twice = run(run(once, { type: 'retryEarlier', index: 1 }), {
+      type: 'answeredEarlier',
+      index: 1,
+    });
+    expect(twice.thread?.earlier[1]).toMatchObject({ step: 'countdown' });
+
+    const schedule = startOf('cancelThenScheduleFailedAgain', false);
+    const again = run(run(schedule, { type: 'retryEarlier', index: 1 }), {
+      type: 'answeredEarlier',
+      index: 1,
+    });
+    expect(again.thread?.earlier[1]?.notSent).toEqual({ why: 'offline', at: NOT_SCHEDULED_AT });
+    expect(again.draft?.body).toBe(GATES);
+  });
+
+  it('keep a New that failed elsewhere in its own row and check, the box here untouched (#172706)', () => {
+    const m = startOf('cancelThenNewFailed', false);
+    expect(m.draft).toMatchObject({ body: GATES, cancelled: true });
+    expect(m.kept[0]?.draft).toMatchObject({ step: 'check', going: 'offline' });
+    expect(ownThreads(m).map((one) => one.id)).toContain('new-2');
   });
 
   it('grey the check while Soirely answers, then count from 10 (sc-134137)', () => {

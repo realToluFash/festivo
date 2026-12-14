@@ -1,4 +1,4 @@
-import type { ReactNode, Ref, RefObject } from 'react';
+import { type ReactNode, type Ref, type RefObject, useEffect, useEffectEvent } from 'react';
 import { StyleSheet, type TextInputInstance, View, type ViewInstance } from 'react-native';
 
 import { readOut } from '../../components/ReadOut.tsx';
@@ -21,6 +21,7 @@ import {
   type NotSent,
   type Open,
   type ReachedOf,
+  ANSWER_SECONDS,
   answering,
   channelsWords,
   checkOf,
@@ -610,6 +611,25 @@ function notSentWords(notSent: NotSent, locale: string): string {
     : say.notScheduledRefused(day, notSent.at.time);
 }
 
+/** In the demo, Soirely answers a Try again after ANSWER_SECONDS; a Schedule that goes is said only then (#172703). */
+function useRetryAnswer(talk: Talk, draft: Draft, index: number | undefined) {
+  const notSent = draft.notSent;
+  const waiting = notSent?.waiting === true;
+  const onAnswer = useEffectEvent(() => {
+    if (index == null || notSent == null) return;
+    talk.dispatch({ type: 'answeredEarlier', index });
+    if (notSent.again == null && notSent.at != null)
+      readOut(say.scheduledSaid(dayWords(notSent.at.date, talk.locale), notSent.at.time));
+  });
+
+  useEffect(() => {
+    if (!waiting) return undefined;
+    const timer = setTimeout(() => onAnswer(), ANSWER_SECONDS * 1000);
+
+    return () => clearTimeout(timer);
+  }, [waiting]);
+}
+
 /** A message the hosts sent: their words, then where it went and what happened (the receipt once it is sent). */
 function SentMessage({
   talk,
@@ -627,6 +647,7 @@ function SentMessage({
 }) {
   const result = resultOf(draft);
   const pageOnly = isPageOnly({ draft }, 'draft');
+  useRetryAnswer(talk, draft, index);
   const view = pageOnly && last && draft === talk.m.draft ? reachViewOf(talk.m, 'draft') : null;
   const time = draft.step === 'sent' || !last || follow ? say.byAt(READER, draft.time) : draft.time;
   const reached = say.reached(result.reached, result.count);
@@ -688,11 +709,8 @@ function SentMessage({
       {!last && index != null && draft.notSent != null && (
         <FailedLine
           text={notSentWords(draft.notSent, talk.locale)}
-          onRetry={() => {
-            const at = draft.notSent?.at;
-            talk.dispatch({ type: 'retryEarlier', index });
-            if (at != null) readOut(say.scheduledSaid(dayWords(at.date, talk.locale), at.time));
-          }}
+          waiting={draft.notSent.waiting === true}
+          onRetry={() => talk.dispatch({ type: 'retryEarlier', index })}
         />
       )}
       {last && talk.m.resending && <Resend talk={talk} of="draft" />}
