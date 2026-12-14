@@ -15,6 +15,7 @@ use App\Domain\Messaging\GuestMessages\GuestMessagesChanged;
 use App\Domain\Messaging\GuestMessages\GuestReach;
 use App\Domain\Messaging\Interfaces\AudienceResolverInterface;
 use App\Domain\Messaging\Interfaces\ClosesForGuestsInterface;
+use App\Domain\Messaging\Interfaces\EventRuleByPayloadInterface;
 use App\Domain\Messaging\Interfaces\FollowsDeliveryInterface;
 use App\Domain\Messaging\Interfaces\GuestChannelsInterface;
 use App\Domain\Messaging\Interfaces\NotificationPreferencesInterface;
@@ -37,17 +38,20 @@ use App\Enum\GuestChannel;
 use App\Enum\NotificationAudienceKind;
 use App\Enum\NotificationChannel;
 use App\Enum\NotificationDeliveryStatus;
+use App\Enum\NotificationEventRule;
 use App\Enum\NotificationHold;
 use App\Enum\NotificationPriority;
 use App\Enum\ScheduledNotificationStatus;
 use App\Enum\UsageLine;
 use App\Repository\EventMuteRepository;
+use Closure;
 use DateInterval;
 use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Types\Types;
+use Doctrine\ORM\EntityManagerInterface;
 use LogicException;
 use Psl\Iter;
 use Psl\Json;
@@ -102,6 +106,7 @@ final class NotificationWorker implements StopsReleasedInterface
         private readonly MessagesStop $messagesStop,
         private readonly ClockInterface $clock,
         private readonly LoggerInterface $logger,
+        private readonly EntityManagerInterface $entityManager,
         #[AutowireIterator(AudienceResolverInterface::TAG)]
         iterable $resolvers,
         #[AutowireIterator(ReleasesDueInterface::TAG)]
@@ -196,7 +201,7 @@ final class NotificationWorker implements StopsReleasedInterface
         $event = null === $eventId ? null : $this->eventState($eventId);
         $deleted = null === $eventId ? $this->organisationDeleted($row['organisation_id']) : true === $event?->deleted;
         $verdict = match (true) {
-            null !== $eventId => EventGate::verdict($type->eventRule(), $event, $now),
+            null !== $eventId => EventGate::verdict($this->eventRule($type, $row), $event, $now),
             $deleted => EventVerdict::Hold,
             default => EventVerdict::Send,
         };
@@ -544,6 +549,44 @@ final class NotificationWorker implements StopsReleasedInterface
             return;
         }
 
+        $this->readingDeletedEvents(
+            NotificationEventRule::DeletionNotice === $this->eventRule($type, $row),
+            fn () => $this->send($id, $row, $type, $now),
+        );
+    }
+
+    /**
+     * A deletion notice still goes once its event is deleted, so it reads that event, which every other read leaves out.
+     *
+     * @param Closure(): mixed $read
+     */
+    private function readingDeletedEvents(bool $deletionNotice, Closure $read): void
+    {
+        $filters = $this->entityManager->getFilters();
+        $unfiltered = $deletionNotice && $filters->isEnabled('soft_delete');
+
+        if ($unfiltered) {
+            $filters->disable('soft_delete');
+        }
+
+        try {
+            $read();
+        } finally {
+            if ($unfiltered) {
+                $filters->enable('soft_delete');
+            }
+        }
+    }
+
+    /** @param array<string, mixed> $row */
+    private function eventRule(NotificationTypeInterface $type, array $row): NotificationEventRule
+    {
+        return $type instanceof EventRuleByPayloadInterface ? $type->eventRuleFor(self::dict($row['payload'])) : $type->eventRule();
+    }
+
+    /** @param array<string, mixed> $row */
+    private function send(string $id, array $row, NotificationTypeInterface $type, DateTimeImmutable $now): void
+    {
         $channel = NotificationChannel::from(Type\string()->coerce($row['channel']));
 
         if (MessagesStop::covers($type, $channel) && (NotificationHold::MessagesStopped->value === $row['held'] || null !== $this->messagesStop->stoppedAtOn($row['organisation_id'], null))) {
@@ -848,7 +891,7 @@ final class NotificationWorker implements StopsReleasedInterface
         $event = null === $eventId ? null : $this->eventState($eventId);
         $deleted = null === $eventId ? $this->organisationDeleted($row['organisation_id']) : true === $event?->deleted;
         $verdict = match (true) {
-            null !== $eventId => EventGate::verdict($type->eventRule(), $event, $now),
+            null !== $eventId => EventGate::verdict($this->eventRule($type, $row), $event, $now),
             $deleted => EventVerdict::Hold,
             default => EventVerdict::Send,
         };

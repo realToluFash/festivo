@@ -128,6 +128,28 @@ final class ChangeNoticesTest extends ApiTestCase
     }
 
     #[Test]
+    public function aCallOffToldBeforeTheEventIsDeletedStillGoesAndAStartTimeChangeDoesNot(): void
+    {
+        $this->invited('Ada', 'ada@example.test', '+447700900123');
+        $this->edit(['startsAt' => '2026-12-12T17:30']);
+        $this->tell(null);
+        $this->deleteEvent();
+        $this->work();
+
+        self::assertSame([], $this->emails(), 'nothing else goes for a deleted event');
+        self::assertSame([], $this->textsTo('+447700900123'));
+
+        self::service(Connection::class)->executeStatement('UPDATE events SET deleted_at = NULL WHERE id = :id', ['id' => $this->eventId]);
+        $this->act('end');
+        $this->tell(null);
+        $this->deleteEvent();
+        $this->work();
+
+        self::assertSame('Called off: Amara’s wedding', self::to($this->emails(), 'ada@example.test')->subject);
+        self::assertStringContainsString("Amara's wedding has been called off. It won't go ahead.", $this->textTo('+447700900123'));
+    }
+
+    #[Test]
     public function aChangeInside24HoursOfTheStartIsTextedAtNight(): void
     {
         self::mockTime(new DateTimeImmutable('2026-12-11T23:30:00+00:00'));
@@ -367,6 +389,12 @@ final class ChangeNoticesTest extends ApiTestCase
             Vec\filter(self::service(RecordingTextMessageSender::class)->sent, static fn (array $text): bool => $number === $text['to']),
             static fn (array $text): string => $text['body'],
         );
+    }
+
+    private function deleteEvent(): void
+    {
+        self::service(Connection::class)->executeStatement('UPDATE events SET deleted_at = NOW() WHERE id = :id', ['id' => $this->eventId]);
+        self::em()->clear();
     }
 
     private function setCredits(int $credits): void

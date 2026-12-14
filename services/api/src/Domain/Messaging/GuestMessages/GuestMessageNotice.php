@@ -8,6 +8,7 @@ use App\Domain\Messaging\ChangeNotices\ChangeLine;
 use App\Domain\Messaging\ChangeNotices\ChangeNoticeWording;
 use App\Domain\Messaging\ChangeNotices\UntoldChanges;
 use App\Domain\Messaging\GuestReplies\GuestReplyWording;
+use App\Domain\Messaging\Interfaces\EventRuleByPayloadInterface;
 use App\Domain\Messaging\Interfaces\FollowsDeliveryInterface;
 use App\Domain\Messaging\Interfaces\GuestInvitingInterface;
 use App\Domain\Messaging\Interfaces\NotificationTypeInterface;
@@ -40,6 +41,7 @@ use App\Repository\GuestRepository;
 use Closure;
 use DateTimeImmutable;
 use LogicException;
+use Psl\Iter;
 use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
@@ -49,7 +51,7 @@ use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /** Soirely's notice that the hosts have written, with the guest's own link (sc-3942): never the Subject or the Message, which go only on the guest's page. An invitation goes as Soirely's invitation instead (sc-3971), and makes each guest a channel sent it to Invited. */
-final readonly class GuestMessageNotice implements NotificationTypeInterface, FollowsDeliveryInterface, UsageLineInterface
+final readonly class GuestMessageNotice implements NotificationTypeInterface, FollowsDeliveryInterface, UsageLineInterface, EventRuleByPayloadInterface
 {
     public const string NAME = 'guests.host_message';
 
@@ -102,6 +104,19 @@ final readonly class GuestMessageNotice implements NotificationTypeInterface, Fo
     public function eventRule(): NotificationEventRule
     {
         return NotificationEventRule::HostMessage;
+    }
+
+    public function eventRuleFor(array $payload): NotificationEventRule
+    {
+        $message = $this->message($payload);
+
+        return null !== $message && self::isDeletionNotice($message) ? NotificationEventRule::DeletionNotice : $this->eventRule();
+    }
+
+    private static function isDeletionNotice(GuestMessage $message): bool
+    {
+        return GuestMessageKind::Change === $message->getKind()
+            && Iter\any(ChangeLine::kindsOf($message), static fn (string $kind): bool => Iter\contains(ChangeLine::EXEMPT, $kind));
     }
 
     public function canBeSwitchedOff(): bool
