@@ -362,7 +362,7 @@ final readonly class BeforeYouCome implements NotificationTypeInterface, GuestCh
         $unnamed = Iter\count($coming) - Iter\count($named);
 
         return [BeforeYouComeBlock::of([
-            BeforeYouComeRow::heading($this->trans('before_you_come.email.coming_with_you', [], $locale)),
+            BeforeYouComeRow::heading($this->trans($guest->isComingWithoutHolder() ? 'before_you_come.email.who_is_coming' : 'before_you_come.email.coming_with_you', [], $locale)),
             ...Vec\map($named, BeforeYouComeRow::text(...)),
             ...0 === $unnamed ? [] : [BeforeYouComeRow::text($this->trans('before_you_come.email.not_yet_named', ['count' => $unnamed], $locale))],
         ])];

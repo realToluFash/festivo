@@ -64,7 +64,7 @@ export function costNotes(
   return typed === '' ? [{ key: 'blank', words: t('dishCost.blank'), warn: false }] : [];
 }
 
-/** What Save changes says about the Cost, or null when it did not change. */
+/** What Save changes says about the Cost, or null when neither it nor the library changed. */
 export function costSavedWords(
   t: TFunction,
   dish: string,
@@ -73,10 +73,11 @@ export function costSavedWords(
   { toLibrary, library }: { toLibrary: boolean; library: MenuDish['library'] },
   language: MoneyLanguage,
 ): string | null {
+  if (toLibrary && cost != null)
+    return t('dishCost.savedToLibrary', { dish, money: moneyLine(cost, language) });
   if (samePrice(was, cost)) return null;
   if (cost == null) return t('dishCost.cleared', { dish });
   const money = moneyLine(cost, language);
-  if (toLibrary) return t('dishCost.savedToLibrary', { dish, money });
   const kept = library?.lastPrice ?? null;
 
   return kept != null && !samePrice(kept, cost)

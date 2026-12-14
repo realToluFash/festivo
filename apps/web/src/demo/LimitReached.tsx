@@ -14,6 +14,7 @@ import {
   type Refusal,
   type Role,
   type Way,
+  answerOf,
   endOf,
   limitState,
   limitStateOf,
@@ -23,6 +24,7 @@ import {
 } from './limitReached.ts';
 import { SIDEBAR_EVENTS } from './settings.ts';
 import { TodaySidebar } from './TodaySidebar.tsx';
+import { SAMPLE_RETRY_AFTER, limitEndsAt } from './askLimited.ts';
 import { AskOwner, AskSwitches } from './LimitAsk.tsx';
 import './limitReached.css';
 
@@ -52,11 +54,13 @@ function LimitPage({
   ask,
   override,
   firstToEnd,
+  limited = false,
   tell,
 }: {
   limit: Limit;
   role: Role;
   ask: Ask;
+  limited?: boolean;
   override?: Override;
   firstToEnd?: FirstToEnd;
   tell: Tell;
@@ -90,6 +94,7 @@ function LimitPage({
           refusal={refusal}
           role={role}
           start={ask}
+          limited={limited}
           tell={tell}
           onBack={() => {
             setOpen(false);
@@ -106,18 +111,26 @@ export function LimitRefusal({
   refusal,
   role,
   start,
+  limited = false,
   tell,
   onBack,
 }: {
   refusal: Refusal;
   role: Role;
   start: Ask;
+  /** Opens past the hourly limit, its line already naming the minute (sc-171229). */
+  limited?: boolean;
   tell: Tell;
   onBack: () => void;
 }) {
   const planWay = planWayOf(refusal, role);
   const [offline, setOffline] = useState(false);
   const [owners, setOwners] = useState<Owners>(start.now === 'sent' ? start.owners : 'several');
+  const [opened] = useState(Date.now);
+  const [limitUntil, setLimitUntil] = useState(() => (limited ? limitEndsAt(opened) : null));
+  const [first] = useState(() =>
+    limited ? answerOf(false, owners, SAMPLE_RETRY_AFTER, opened) : start,
+  );
 
   return (
     <Dialog title={refusal.title} verb={null} cancel={false} onDismiss={onBack} onConfirm={onBack}>
@@ -152,7 +165,9 @@ export function LimitRefusal({
             </button>
           </div>
         )}
-        {planWay === 'ask' && <AskOwner start={start} offline={offline} owners={owners} />}
+        {planWay === 'ask' && (
+          <AskOwner start={first} offline={offline} owners={owners} limitUntil={limitUntil} />
+        )}
         <div className="lr-back">
           <button type="button" className="button" onClick={onBack}>
             <span className="button-label">{refusal.back}</span>
@@ -162,8 +177,10 @@ export function LimitRefusal({
           <AskSwitches
             offline={offline}
             owners={owners}
+            limited={limitUntil != null}
             onOffline={setOffline}
             onOwners={setOwners}
+            onLimited={(on) => setLimitUntil(on ? limitEndsAt(Date.now()) : null)}
           />
         )}
       </div>

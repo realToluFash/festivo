@@ -91,7 +91,7 @@ export interface PlanApi {
   ask: (asking: Asking) => void;
   showOutside: (outside: Outside | null) => void;
   /** Moves, turns or resizes as one step, kept on screen until it is saved (sc-5028). */
-  arrange: (items: Placement[]) => void;
+  arrange: (items: Placement[], tool?: boolean, onSaved?: () => void) => Promise<unknown>;
   /** Add, then a click on the floor places it. */
   startPlacing: (placing: Placing) => void;
 }

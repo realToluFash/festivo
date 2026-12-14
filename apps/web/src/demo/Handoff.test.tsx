@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
 import { atPhoneWidth, atWideWidth } from '../test-widths.ts';
-import { HW, LONGEST_NAME, forgetAnyway } from './handoff.ts';
+import { sampleEvent } from './events.ts';
+import { HANDOFF_EVENT, HW, LONGEST_NAME, forgetAnyway } from './handoff.ts';
 
 const tested = config();
 const SLOW = { timeout: 15000 };
@@ -86,6 +87,18 @@ describe('an event’s page in a phone browser (sc-55397)', () => {
 
     expect(router.state.location.search).toBe('?area=guests');
     expect(await screen.findByText('Guests', { selector: '.ho-area' })).toBeTruthy();
+  });
+
+  it('draws the event’s card under Events in Menu, as the product’s sheet', SLOW, async () => {
+    atPhoneWidth();
+    await open('/demo/handoff?state=area&area=seating');
+
+    fireEvent.click(screen.getByRole('button', { name: HW.menu }));
+    const sheet = screen.getByRole('dialog', { name: HW.menu });
+    expect(within(sheet).getByText(sampleEvent(HANDOFF_EVENT)?.name ?? '')).toBeTruthy();
+    expect(within(sheet).getByRole('link', { name: HW.events }).getAttribute('href')).toBe(
+      '/demo/events',
+    );
   });
 
   it('ends Menu as the shell does: Settings, the person, and the language', SLOW, async () => {

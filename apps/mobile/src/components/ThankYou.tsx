@@ -223,7 +223,7 @@ export function ThankYouScreen({
       }
     : null;
 
-  const save = () => {
+  const save = (sendingSaid: () => Promise<void>) => {
     if (busy) return;
     if (thankYouOver(draft)) {
       setTried(true);
@@ -234,7 +234,8 @@ export function ThankYouScreen({
     setBusy(true);
     setFailed(null);
     api.setThankYou(event.id, draft).then(
-      ({ event: saved }) => {
+      async ({ event: saved }) => {
+        await sendingSaid();
         setBusy(false);
         leaves.release();
         onChange(saved);

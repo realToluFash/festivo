@@ -7658,6 +7658,40 @@ describe('Invited as a household on the guest form (sc-5223)', () => {
     expect(householdSwitch(column())).toBeDefined();
   });
 
+  it('refuses places typed down to 0 in the Chief case with the household’s words, though companions are named', async () => {
+    await editNgozi({ 'GET /api/events/ev_1/guests/g_1': () => tagged(CHIEF, '"1"') });
+
+    const places = within(column()).getByRole('spinbutton', { name: 'Places for companions' });
+    fireEvent.change(places, { target: { value: '0' } });
+
+    expect(within(column()).getByText(WITHOUT)).toBeDefined();
+    expect(within(column()).queryByText(/Remove some first/u)).toBeNull();
+    expect(places.getAttribute('aria-invalid')).toBe('true');
+    expect(document.activeElement).toBe(places);
+  });
+
+  it('shows only sc-3779’s refusal when Fewer places follows a refused 0 with companions named', async () => {
+    await editNgozi({ 'GET /api/events/ev_1/guests/g_1': () => tagged(CHIEF, '"1"') });
+
+    const places = within(column()).getByRole('spinbutton', { name: 'Places for companions' });
+    fireEvent.change(places, { target: { value: '0' } });
+    fireEvent.click(within(column()).getByRole('button', { name: 'Fewer places' }));
+
+    expect(within(column()).getByText(/Remove some first/u)).toBeDefined();
+    expect(within(column()).queryByText(WITHOUT)).toBeNull();
+  });
+
+  it('takes sc-3779’s refusal away when the switch is refused after it in the Chief case', async () => {
+    await editNgozi({ 'GET /api/events/ev_1/guests/g_1': () => tagged(CHIEF, '"1"') });
+
+    fireEvent.click(within(column()).getByRole('button', { name: 'Fewer places' }));
+    expect(within(column()).getByText(/Remove some first/u)).toBeDefined();
+    fireEvent.click(householdSwitch(column()));
+
+    expect(within(column()).getByText(WITHOUT)).toBeDefined();
+    expect(within(column()).queryByText(/Remove some first/u)).toBeNull();
+  });
+
   it('sends the switch on Edit only when it changed, and shows the API’s refusal under it', async () => {
     const household = { ...DETAILS, invitedAsHousehold: true, coming: true };
     const sent = await editNgozi({

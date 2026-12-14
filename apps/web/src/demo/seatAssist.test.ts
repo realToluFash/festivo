@@ -193,6 +193,47 @@ describe('accepting', () => {
     expect(ui.tray.some((one) => one.id === 'amaka')).toBe(false);
   });
 
+  it('keeps an accepted row’s guests on the row, past the next accept and a discard', () => {
+    const ui = discardSeats(acceptSeats(acceptSeats(proposed(), ['t8']), ['t4']), null);
+    const row = ui.assist?.rows.find((one) => one.table === 't8');
+
+    expect(namesOf(row?.seated ?? [])).toBe('Amaka + 2');
+  });
+
+  it('carries the Not placed and Left out guests on the card, since seating them empties the tray', () => {
+    const assist = proposed().assist;
+
+    expect(assist?.notPlaced.map((one) => one.guest?.name)).toEqual(['Marta Silva']);
+    expect(assist?.leftOut.map((one) => one.guest?.id)).toEqual(['kwame']);
+  });
+
+  it('leaves off a card asked again the guests seated by hand since', () => {
+    const fresh = { ...freshUi(), tab: 'seat' as const };
+    const gone = new Set(['kwame', 'marta', 'amaka']);
+    const assist = proposedOn(
+      { ...fresh, tray: fresh.tray.filter((one) => !gone.has(one.id)) },
+      'everyone',
+    ).assist;
+    const onRows = assist?.rows.flatMap((row) => row.parties) ?? [];
+
+    expect(assist?.notPlaced).toEqual([]);
+    expect(assist?.leftOut).toEqual([]);
+    expect(onRows.filter((id) => gone.has(id))).toEqual([]);
+    expect(assist?.rows.every((row) => row.parties.length > 0)).toBe(true);
+    expect(assist?.planned).toBeLessThanOrEqual(assist?.sent ?? 0);
+  });
+
+  it('leaves off a card asked again a party whose chairs were taken since, so its rows agree with its plan line', () => {
+    const all = acceptSeats(proposed(), null);
+    const ui = proposedOn({ ...all, assist: null }, 'group');
+    const assist = ui.assist;
+    const ten = ui.plan.items.find((item) => item.id === 't10');
+
+    expect(assist?.rows).toEqual([]);
+    expect(assist?.planned).toBe(0);
+    expect(ten?.chairs.some((chair) => chair.proposed != null)).toBe(false);
+  });
+
   it('refuses a changed table whole, seating nobody at it', () => {
     const before = changedEight(proposed());
     const ui = acceptSeats(before, ['t8']);

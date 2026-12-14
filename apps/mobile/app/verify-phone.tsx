@@ -77,7 +77,7 @@ export default function VerifyPhone() {
   // The step's green boxes are its only word that it worked: a number already proved goes on.
   if (onboarding && phone.verified && status.kind !== 'verified') return <Redirect href="/" />;
 
-  async function verify(typed: string): Promise<void> {
+  async function verify(typed: string, sendingSaid?: () => Promise<void>): Promise<void> {
     const problem = codeProblem(typed);
     const code = cleanCode(typed);
 
@@ -92,7 +92,7 @@ export default function VerifyPhone() {
     keysStayDown();
     setStatus({ kind: 'verifying' });
 
-    const checked = await check.verify(code);
+    const checked = await check.verify(code, sendingSaid);
     if (!checked.verified) return;
 
     setMadePrimary(checked.primary);
@@ -199,7 +199,7 @@ export default function VerifyPhone() {
           error={fieldError}
           onTyped={() => setCodeError(null)}
           onLeft={() => {}}
-          onVerify={(code) => void verify(code)}
+          onVerify={(code, sendingSaid) => void verify(code, sendingSaid)}
           onResend={() => void check.resend()}
           inputRef={codeInput}
           codeLabel={wording.fromWhatsApp ? t('verifyPhone.codeLabelWhatsApp') : undefined}

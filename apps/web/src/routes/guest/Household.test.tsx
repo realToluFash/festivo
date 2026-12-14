@@ -85,6 +85,8 @@ function replied(answer: string, guest: Partial<typeof PAGE.guest> = {}, recorde
 }
 
 const CHIEF = { coming: false };
+const CODE = { code: TOKEN, qrSvg: '<svg></svg>' };
+const HOUSEHOLD_DOOR = 'It lets your household in. A screenshot works too.';
 
 const NOT_A_HOUSEHOLD = {
   type: 'https://soirely.com/errors/guest_not_household',
@@ -232,7 +234,11 @@ describe("a household's Who's coming? (sc-5223)", () => {
   });
 
   it('shows a returning household who is and isn’t coming, and Change my answer reopens the saved toggles', async () => {
-    api({ '/api/guest-links/page': [{ status: 200, body: replied('coming', CHIEF) }] });
+    api({
+      '/api/guest-links/page': [
+        { status: 200, body: { ...replied('coming', CHIEF), checkInCode: CODE } },
+      ],
+    });
     open();
 
     expect(await screen.findByText(`Not coming: ${ADAEZE}`)).toBeDefined();
@@ -244,7 +250,11 @@ describe("a household's Who's coming? (sc-5223)", () => {
     expect(toggle(IFEOMA.fullName).ariaPressed).toBe('true');
 
     fireEvent.click(toggle(IFEOMA.fullName));
+    fireEvent.click(toggle(ADAEZE));
     fireEvent.click(screen.getByRole('button', { name: 'Keep my answer' }));
+    expect(screen.getByRole('heading', { name: `We’ll miss you, ${ADAEZE}.` })).toBeDefined();
+    expect(screen.getByText(`Not coming: ${ADAEZE}`)).toBeDefined();
+    expect(screen.getByText(HOUSEHOLD_DOOR)).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: 'Change my answer' }));
 
     expect(toggle(IFEOMA.fullName).ariaPressed).toBe('true');
@@ -267,11 +277,38 @@ describe("a household's Who's coming? (sc-5223)", () => {
     expect(screen.queryByText(/Nothing has changed/)).toBeNull();
   });
 
+  it.each([false, true])(
+    'greets the named guest after resending with their own row set to %s',
+    async (coming) => {
+      api({
+        '/api/guest-links/page': [{ status: 200, body: replied('coming', CHIEF) }],
+        '/api/guest-links/reply': [{ status: 200, body: replied('coming', { coming }) }],
+      });
+      open();
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Change my answer' }));
+      if (coming) fireEvent.click(toggle(ADAEZE));
+      fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Nothing to add' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Send my answer' }));
+
+      const name = coming ? `See you there, ${ADAEZE}.` : `We’ll miss you, ${ADAEZE}.`;
+      expect(await screen.findByRole('heading', { name })).toBeDefined();
+    },
+  );
+
   it('reopens a reply the hosts recorded the same way', async () => {
-    api({ '/api/guest-links/page': [{ status: 200, body: replied('coming', CHIEF, 'Amara') }] });
+    api({
+      '/api/guest-links/page': [
+        { status: 200, body: { ...replied('coming', CHIEF, 'Amara'), checkInCode: CODE } },
+      ],
+    });
     open();
 
-    expect(await screen.findByText(/Amara recorded this answer for you/)).toBeDefined();
+    const heading = await screen.findByRole('heading', { name: 'Your answer is Coming.' });
+    expect(heading.previousElementSibling?.classList.contains('is-coming')).toBe(true);
+    expect(screen.getByText(HOUSEHOLD_DOOR)).toBeDefined();
+    expect(screen.getByText(/Amara recorded this answer for you/)).toBeDefined();
     expect(screen.getByText(`Not coming: ${ADAEZE}`)).toBeDefined();
 
     fireEvent.click(screen.getByRole('button', { name: 'Change my answer' }));
@@ -482,6 +519,85 @@ describe('where a household coming without its named guest sits (sc-166645)', ()
       .getAllByRole('listitem')
       .map((one) => one.textContent);
 
+  it.each([
+    ['en', `We’ll miss you, ${ADAEZE}.`, HOUSEHOLD_DOOR],
+    [
+      'es',
+      `Le echaremos de menos, ${ADAEZE}.`,
+      'Con este código entra su hogar. También sirve una captura de pantalla.',
+    ],
+    [
+      'fr',
+      `Vous nous manquerez, ${ADAEZE}.`,
+      'Ce code fait entrer votre foyer. Une capture d’écran convient aussi.',
+    ],
+    [
+      'pt',
+      `Vamos sentir a sua falta, ${ADAEZE}.`,
+      'Este código dá entrada ao seu agregado. Uma captura de ecrã também serve.',
+    ],
+  ])(
+    'greets the named guest and admits their household in %s before and after tables are shared',
+    async (chosen, greeting, door) => {
+      for (const seating of [null, SEATED]) {
+        api({
+          '/api/guest-links/page': [
+            {
+              status: 200,
+              body: {
+                ...replied('coming', CHIEF),
+                seating,
+                checkInCode: CODE,
+                language: { ...PAGE.language, chosen },
+              },
+            },
+          ],
+        });
+        const { unmount } = open();
+        const heading = await screen.findByRole('heading', { name: greeting });
+        expect(heading.previousElementSibling?.classList.contains('is-not-coming')).toBe(true);
+        expect(screen.getByText(door)).toBeDefined();
+        unmount();
+      }
+    },
+  );
+
+  it.each([
+    [
+      'coming',
+      {},
+      `See you there, ${ADAEZE}.`,
+      'It lets you and anyone coming with you in. A screenshot works too.',
+    ],
+    [
+      'coming',
+      { household: false, coming: false },
+      `See you there, ${ADAEZE}.`,
+      'It lets you and anyone coming with you in. A screenshot works too.',
+    ],
+    [
+      'coming',
+      { household: false, places: 0, companions: [], unnamed: [] },
+      `See you there, ${ADAEZE}.`,
+      'A screenshot works too.',
+    ],
+    ['notComing', CHIEF, `We’ll miss you, ${ADAEZE}.`, null],
+    ['maybe', CHIEF, `Thanks for letting us know, ${ADAEZE}.`, null],
+  ] satisfies [string, Partial<typeof PAGE.guest>, string, string | null][])(
+    'keeps the existing heading and door for %s with %j',
+    async (answer, guest, greeting, door) => {
+      api({
+        '/api/guest-links/page': [
+          { status: 200, body: { ...replied(answer, { ...guest }), checkInCode: CODE } },
+        ],
+      });
+      open();
+      expect(await screen.findByRole('heading', { name: greeting })).toBeDefined();
+      if (door == null) expect(screen.queryByText('Show this at the door')).toBeNull();
+      else expect(screen.getByText(door)).toBeDefined();
+    },
+  );
+
   it('lists every seated companion under the answer, those sharing a table included, and no Your table', async () => {
     api({
       '/api/guest-links/page': [
@@ -508,6 +624,7 @@ describe('where a household coming without its named guest sits (sc-166645)', ()
           body: {
             ...replied('coming', CHIEF),
             seating: SEATED,
+            checkInCode: CODE,
             onTheDay: true,
             started: true,
             programme: [
@@ -530,6 +647,7 @@ describe('where a household coming without its named guest sits (sc-166645)', ()
     });
     const order = screen.getAllByRole('heading', { level: 2 }).map((one) => one.textContent);
 
+    expect(screen.getByText(HOUSEHOLD_DOOR)).toBeDefined();
     expect(order.indexOf('Where your household sits')).toBe(order.indexOf('Where') + 1);
     expect(heading).toBeDefined();
     expect(lines()).toEqual(LINES);

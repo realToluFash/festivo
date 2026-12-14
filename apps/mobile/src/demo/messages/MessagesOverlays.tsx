@@ -42,7 +42,14 @@ import {
   dayWords,
   laterRefused,
 } from './MessagesModel.ts';
-import { STANDARD, type TellRun, UNREACHABLE, figuresArrive, tellTitle } from './TellKinds.ts';
+import {
+  STANDARD,
+  type TellRun,
+  UNREACHABLE,
+  figuresArrive,
+  quietWords,
+  tellTitle,
+} from './TellKinds.ts';
 import type { FilterOption } from './Reach.ts';
 import { formatCount, EVENT_ENDS, MATCHES } from './MessagesSample.ts';
 import { W, say } from './MessagesWords.ts';
@@ -206,6 +213,7 @@ export function TellGuests({
   }, [refusedPress]);
   const figures = change.figures ?? STANDARD;
   const shown = run.figures === 'shown';
+  const waits = quietWords(change);
   const title = tellTitle(change, run);
   const who = change.parts != null ? null : change.who === undefined ? W.tellWho : change.who;
   useEffect(() => {
@@ -356,7 +364,7 @@ export function TellGuests({
         figures.credits != null && (
           <View>
             <Text size={14} weight="medium" style={[styles.line14, styles.figures]}>
-              {say.tellCredits(figures.credits)}
+              {say.tellCredits(figures.credits, figures.sms > 0, figures.wa > 0)}
             </Text>
             <Text size={14} weight="medium" style={[styles.line14, styles.figures]}>
               {say.balanceAfter(formatCount(figures.balance - figures.credits))}
@@ -372,12 +380,7 @@ export function TellGuests({
       {shown && change.held != null && (
         <WaitLine words={say.held(change.held)} ink={tokens.colorAttentionText} />
       )}
-      {shown && change.quiet != null && (
-        <WaitLine
-          words={say.quietWait(change.quiet.count, change.quiet.time)}
-          ink={tokens.colorInkSecondary}
-        />
-      )}
+      {shown && waits != null && <WaitLine words={waits} ink={tokens.colorInkSecondary} />}
       {run.line != null &&
         (run.line.alert ? (
           <AlertLine key={run.tries} text={run.line.words} />

@@ -36,7 +36,7 @@ export function CodeForm({
   error: string | null;
   onTyped: (code: string) => void;
   onLeft: (code: string) => void;
-  onVerify: (code: string) => void;
+  onVerify: (code: string, sendingSaid: () => Promise<void>) => void;
   onResend: () => void;
   inputRef?: RefObject<TextInputInstance | null> | undefined;
   /** A code sent to a phone number: Paste code shows. It fills the field and sends nothing: the submit button does (sc-99215). */
@@ -46,7 +46,7 @@ export function CodeForm({
   const { t } = useTranslation();
   const typed = useRef('');
   const verifying = status.kind === 'verifying';
-  useSendingWords(verifying ? t(`${copy}.submitting`) : undefined);
+  const sendingSaid = useSendingWords(verifying ? t(`${copy}.submitting`) : undefined);
   const answer = 'opened' in status ? undefined : status;
   const ownInput = useRef<TextInputInstance>(null);
   const input = inputRef ?? ownInput;
@@ -146,7 +146,7 @@ export function CodeForm({
               }}
               onBlur={() => onLeft(typed.current)}
               onSubmitEditing={() => {
-                if (!verifying) onVerify(typed.current);
+                if (!verifying) onVerify(typed.current, sendingSaid);
               }}
               submitBehavior="submit"
               accessibilityLabel={codeLabel ?? t(`${copy}.codeLabel`)}
@@ -160,7 +160,7 @@ export function CodeForm({
             busyLabel={t(`${copy}.submitting`)}
             onPress={() => {
               setResentInPlace(undefined);
-              onVerify(typed.current);
+              onVerify(typed.current, sendingSaid);
             }}
             busy={verifying}
             testID={`${copy}.submit`}

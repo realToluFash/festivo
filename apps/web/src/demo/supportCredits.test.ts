@@ -3,14 +3,17 @@ import { describe, expect, it } from 'vitest';
 import type { LedgerEntry } from './credits.ts';
 import {
   APPROVAL_ABOVE,
+  CREDITS_SUPPORT_WORDS,
   type Sent,
   auditLine,
   checkCredits,
   creditsStateOf,
   leftOn,
+  lineAction,
   madeOf,
   onlyLeft,
   refusedLeft,
+  sendRefusal,
   sentLines,
   sentName,
   waitsForApproval,
@@ -158,5 +161,24 @@ describe('a grouped amount and the second agent (sc-169217)', () => {
     expect(waitsForApproval(wholeIn('10,000') ?? 0)).toBe(false);
     expect(waitsForApproval(wholeIn('12.000', 'es-ES') ?? 0)).toBe(true);
     expect(waitsForApproval(wholeIn('10.000', 'es-ES') ?? 0)).toBe(false);
+  });
+});
+
+describe('a line with nothing left (sc-169426)', () => {
+  it('reads Credited back in full at 0 left, offers Credit back from 1, and has no action off a line', () => {
+    expect(lineAction({ ...LINE, returned: 624 })).toBe('creditedBackInFull');
+    expect(lineAction({ ...LINE, returned: 623 })).toBe('creditBack');
+    expect(lineAction(undefined)).toBe('none');
+    expect(CREDITS_SUPPORT_WORDS.creditedBackInFull).toBe('Credited back in full');
+    expect(CREDITS_SUPPORT_WORDS.backHelp(1)).toMatch(
+      /^A whole number from 1 to 1, what is left on this line\./u,
+    );
+  });
+
+  it('refuses under the amount what the line no longer has, in the client check’s words', () => {
+    expect(sendRefusal(124, 0)).toBe('No credits are left on this line.');
+    expect(sendRefusal(5, 3)).toBe('Enter 3 or less: that is what is left on this line.');
+    expect(sendRefusal(3, 3)).toBeNull();
+    expect(creditsStateOf('leftOpen')).toBe('leftOpen');
   });
 });

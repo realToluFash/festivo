@@ -35,6 +35,7 @@ const LIVE_BEHIND: readonly MakeLiveState[] = [
   'makeLiveOfferPart',
   'makeLiveOfferWhatsApp',
   'makeLiveOfferWhatsAppOnly',
+  'makeLiveOfferWhatsAppWaits',
   'makeLiveOfferSending',
   'makeLiveOfferSent',
   'makeLiveOfferNotYet',
@@ -99,6 +100,7 @@ export function phaseOf(state: MakeLiveState | null): Phase | null {
     case 'makeLiveOfferPart':
     case 'makeLiveOfferWhatsApp':
     case 'makeLiveOfferWhatsAppOnly':
+    case 'makeLiveOfferWhatsAppWaits':
       return { at: 'offer', failed: false };
     case 'makeLiveOfferNotSent':
       return { at: 'offer', failed: true };
@@ -141,7 +143,7 @@ export interface Offer {
   /** WhatsApp invitations in place of texts (sc-45251), and their credits at each guest's own country's rate. */
   whatsApp: number;
   whatsAppCredits: number;
-  /** What Reminders to answer's sends still to go would then take for these guests, by the channel the invitation reaches each by, if nobody answers (sc-5937). */
+  /** What Reminders to answer's sends still to go would then take for these guests invited by SMS, if nobody answers: one invited by WhatsApp is reminded by email (sc-5937). */
   reminders: number;
 }
 
@@ -150,6 +152,7 @@ const WHATSAPP: Partial<Record<MakeLiveState, { category: Category; agreed: read
   {
     makeLiveOfferWhatsApp: { category: 'marketing', agreed: ['tola', 'grace'] },
     makeLiveOfferWhatsAppOnly: { category: 'utility', agreed: ['tola', 'grace', 'ryan'] },
+    makeLiveOfferWhatsAppWaits: { category: 'marketing', agreed: ['tola', 'grace'] },
   };
 
 function waitingOn(id: string, state: MakeLiveState | null): Guest[] {
@@ -170,6 +173,7 @@ function waitingOn(id: string, state: MakeLiveState | null): Guest[] {
 
 const BALANCES: Partial<Record<MakeLiveState, number>> = {
   makeLiveOfferWaits: 0,
+  makeLiveOfferWhatsAppWaits: 0,
   makeLiveOfferPart: 100,
 };
 const BALANCE = 250;
@@ -250,7 +254,7 @@ export function offerOf(event: SampleEvent, state: MakeLiveState | null): Offer 
 export interface Cost {
   credits: string | null;
   either: string | null;
-  waits: string | null;
+  waits: readonly string[] | null;
   /** Under the credit lines, and only with them: never while they load or cannot be worked out. */
   reminders: string | null;
 }
@@ -282,7 +286,7 @@ function linesOf(offer: Offer): Omit<Cost, 'reminders'> {
       waits: [
         mw.many('whatsAppWaits', offer.whatsApp),
         ...(texts.length > 0 ? [mw.many('smsWaits', texts.length)] : []),
-      ].join(' '),
+      ],
     };
 
   let left = balance;
@@ -296,6 +300,6 @@ function linesOf(offer: Offer): Omit<Cost, 'reminders'> {
   return {
     credits: spent > 0 ? mw.many('textsUse', spent) : null,
     either: offer.emails > 0 ? WW.eitherWay : null,
-    waits: mw.many('smsWaits', texts.length - covered.length),
+    waits: [mw.many('smsWaits', texts.length - covered.length)],
   };
 }

@@ -104,7 +104,7 @@ import {
   useEditTitle,
 } from './EventEdits.tsx';
 import { MomentBox, type Picking, pick } from './MomentPick.tsx';
-import { useReadOut } from './ReadOut.tsx';
+import { onceSendingSaid, useReadOut } from './ReadOut.tsx';
 import { type ScreenReaderTarget, moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { type AskProps, TextAction } from './Summary.tsx';
 import { useZoneTitle } from '../zoneCities.ts';
@@ -182,6 +182,8 @@ function usePartSave(
     setBusy(true);
     setOutcome(null);
     const sent = await sendPart({ api, part, shown: event, changes, read }, t, rows);
+    if (sent.kind === 'unchanged' || sent.kind === 'saved')
+      await onceSendingSaid(t('eventEdit.saving'));
     setBusy(false);
 
     if (sent.kind === 'unchanged') onSaved(event);
@@ -947,6 +949,7 @@ function CoverEdit(props: PartEditProps) {
               description: trimmed === '' ? null : trimmed,
             });
       staged.current = null;
+      await onceSendingSaid(t('eventEdit.saving'));
       setBusy(false);
       onSaved(updated);
     } catch (error) {

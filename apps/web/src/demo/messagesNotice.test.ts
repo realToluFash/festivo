@@ -31,6 +31,7 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
       'noticeAskOwner',
       'noticeAskSent',
       'noticeAskFailed',
+      'noticeAskLimited',
       'textsBackOn',
       'attachmentsNotKept',
       'sharedNumber',
@@ -53,6 +54,7 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
       'lucia',
       'lucia',
       'valentina',
+      'lucia',
       'lucia',
       'lucia',
       'lucia',
@@ -184,5 +186,6 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
       '1 WhatsApp message will wait for credits.',
     );
     expect(noticeCaseOf('noticeAskFailed')?.ask).toBe('failed');
+    expect(noticeCaseOf('noticeAskLimited')?.ask).toBe('limited');
   });
 });

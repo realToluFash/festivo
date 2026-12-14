@@ -80,9 +80,26 @@ describe('/demo/before-you-come (sc-4329)', () => {
     const seats = within(mail()).getByRole('heading', { name: 'Where your household sits' });
     expect(within(mail()).getByText('Esi Mensah: Table 6')).toBeTruthy();
     expect(within(mail()).getByText('Your guest: Table 9')).toBeTruthy();
-    const coming = within(mail()).getByRole('heading', { name: 'Coming with you' });
-    expect(seats.compareDocumentPosition(coming) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const who = within(mail()).getByRole('heading', { name: 'Who’s coming' });
+    expect(seats.compareDocumentPosition(who) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(mail()).queryByRole('heading', { name: 'Coming with you' })).toBeNull();
     expect(within(mail()).getByRole('heading', { name: 'The day' })).toBeTruthy();
+  });
+
+  it('heads the household’s list Who’s coming with no tables to show, leaving the named guest out (sc-171532)', async () => {
+    await open('emailHouseholdNoTable');
+    expect(within(mail()).queryByRole('heading', { name: 'Where your household sits' })).toBeNull();
+    expect(within(mail()).queryByRole('heading', { name: 'Your table' })).toBeNull();
+    expect(within(mail()).queryByRole('heading', { name: 'Coming with you' })).toBeNull();
+    expect(within(mail()).getByRole('heading', { name: 'Who’s coming' })).toBeTruthy();
+    expect(within(mail()).getByText('Esi Mensah')).toBeTruthy();
+    expect(within(mail()).queryByText('Kwame Mensah')).toBeNull();
+  });
+
+  it('keeps Coming with you for a guest who is coming themselves (sc-171532)', async () => {
+    await open('emailFull');
+    expect(within(mail()).getByRole('heading', { name: 'Coming with you' })).toBeTruthy();
+    expect(within(mail()).queryByRole('heading', { name: 'Who’s coming' })).toBeNull();
   });
 
   it('lists what a guest due both still owes between the opening line and When, with the reminder’s link (sc-160229)', async () => {

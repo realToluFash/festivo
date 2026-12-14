@@ -139,6 +139,7 @@ vi.mock('../screenReaderFocus.ts', () => ({ moveScreenReaderFocus: () => undefin
 vi.mock('../Skeleton.tsx', () => ({ Skeleton: nothing }));
 vi.mock('../TodayCover.tsx', () => ({ phoneTabBarClearance: () => 0 }));
 vi.mock('../BellButton.tsx', () => ({ PaneBell: nothing, usePaneAssistant: () => null }));
+vi.mock('../assistant/EventAssistant.tsx', () => ({ useEventAssistant: () => null }));
 vi.mock('../assistant/SeatCard.tsx', () => ({
   SeatBar: nothing,
   SeatBanner: nothing,

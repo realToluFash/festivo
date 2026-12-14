@@ -155,7 +155,7 @@ export function EnquiryFormScreen({
   }, [assigns, organisation.id, editing]);
 
   const busy = status === 'saving';
-  useSendingWords(busy ? t('enquiries.form.saving') : undefined);
+  const sendingSaid = useSendingWords(busy ? t('enquiries.form.saving') : undefined);
   const today = enquiryToday(account?.timezone ?? null);
   const countryName = (code: string) =>
     countryChoices(currentLocale()).find((one) => one.code === code)?.name ?? code;
@@ -236,6 +236,7 @@ export function EnquiryFormScreen({
                 ? { assignedTo: typed.assignedTo }
                 : {}),
             });
+      await sendingSaid();
       onSaved(saved);
     } catch (error) {
       const fields = apiRefusals(error);

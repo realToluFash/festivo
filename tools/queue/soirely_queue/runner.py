@@ -700,21 +700,33 @@ def in_codex(db, home, name, entry, values, folder, text, cwd, ids, scratch, run
                               filter(None, [home, git_folder(cwd)]))
     env.update(leftovers.run_env(scratch))
     codex.install_rules(folder, home / "sq" / "sq")
+    def begun(session):
+        entry["session"] = session
+        sessions.begin(db, name, entry)
+
     entry["session"] = None
     sessions.begin(db, name, entry)
     code, stdout, stderr, ended = run_codex(argv, text, cwd, env,
-                                            lambda: settled(db, ids, name))
+                                            lambda: settled(db, ids, name), begun)
     try:
         last = codex.last_message(scratch).read_text()
     except OSError:
         last = None
     result = codex.summary(stdout, stderr, last, values["model"])
-    entry["session"] = result.pop("session")
+    entry["session"] = result.pop("session") or entry["session"]
     return result, code if code or not result["is_error"] else 1, ended
 
 
-def run_codex_until_done(argv, input, cwd, env, finished):
-    return run_until_done(argv, input, cwd, env, finished, wrote_answer=codex.answered)
+def run_codex_until_done(argv, input, cwd, env, finished, begun):
+    """`begun` is told the session's id as soon as Codex writes it, so `sq web` can show the
+    run while it works rather than once it has ended."""
+    def answered(fresh):
+        session = codex.thread(codex.events("".join(fresh)))
+        if session:
+            begun(session)
+        return codex.answered(fresh)
+
+    return run_until_done(argv, input, cwd, env, finished, wrote_answer=answered)
 
 
 def worker(db, home, platform, name, item_id, run_claude=run_until_done, load=machine.load,

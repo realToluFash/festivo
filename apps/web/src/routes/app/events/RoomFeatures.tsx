@@ -893,37 +893,56 @@ export function FeaturePanel({
       return;
     }
     setErrors({});
+    const named = draft.name.trim() === '' ? null : draft.name.trim();
     let refusedFields: DraftErrors = {};
-    const refused = await ctx.send(
-      () => {
-        const now = ctx.newest(feature);
 
-        return api.changeRoomFeature(
-          ctx.event.id,
-          feature.id,
-          {
-            name: draft.name.trim() === '' ? null : draft.name.trim(),
-            shape: draft.shape,
-            widthCm,
-            lengthCm,
-            rotation: draft.rotation,
-          },
-          now.version,
-        );
-      },
-      'name',
-      (error: ApiError) => {
-        if (error.status !== 422) return null;
-        refusedFields = error.fieldErrors() as DraftErrors;
-        return '';
-      },
-    );
+    if (named !== feature.name || draft.shape !== feature.shape) {
+      const refused = await ctx.send(
+        () =>
+          api.changeRoomFeature(
+            ctx.event.id,
+            feature.id,
+            { name: named, shape: draft.shape },
+            ctx.newest(feature).version,
+          ),
+        'name',
+        (error: ApiError) => {
+          if (error.status !== 422) return null;
+          refusedFields = error.fieldErrors() as DraftErrors;
+          return '';
+        },
+      );
 
-    if (refused != null) {
-      setErrors(refusedFields);
+      if (refused != null) {
+        setErrors(refusedFields);
+        return;
+      }
+    }
+    if (
+      widthCm === feature.widthCm &&
+      lengthCm === feature.lengthCm &&
+      draft.rotation === feature.rotation
+    ) {
+      setSaid(t('seating.featureSaved'));
       return;
     }
-    setSaid(t('seating.featureSaved'));
+    /** The size and turn are a step, saved and kept on this device as a drag is (sc-5029). */
+    void ctx.arrange(
+      [
+        {
+          kind: 'feature',
+          id: feature.id,
+          version: feature.version,
+          xCm: feature.xCm,
+          yCm: feature.yCm,
+          widthCm,
+          lengthCm,
+          rotation: draft.rotation,
+        },
+      ],
+      false,
+      () => setSaid(t('seating.featureSaved')),
+    );
   }
 
   return (

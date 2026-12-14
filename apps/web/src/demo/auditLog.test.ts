@@ -41,9 +41,12 @@ describe('Audit log (sc-611)', () => {
   it('lists the entries by day, newest first, today’s day saying so', () => {
     expect(byDay(ENTRIES, LOCALE, LONDON).map((day) => [day.heading, day.entries.length])).toEqual([
       ['Today · Monday, Oct 19', 4],
-      ['Sunday, Oct 18', 9],
+      ['Sunday, Oct 18', 10],
       ['Saturday, Oct 17', 2],
       ['Friday, Oct 16', 9],
+      ['Thursday, Oct 15', 3],
+      ['Wednesday, Oct 14', 5],
+      ['Friday, Oct 9', 1],
       ['Tuesday, Oct 6', 2],
     ]);
     expect(timeOf(entry('download'), LOCALE, LONDON)).toBe('10:05');
@@ -306,7 +309,7 @@ describe('Audit log (sc-611)', () => {
     expect(ids('Schedule')).toEqual(['skipped']);
     expect(ids('Staff')).toEqual(['floorLead']);
     expect(ids('Seating')).toEqual(['seatMoved']);
-    expect(ids('Menu')).toEqual(['dish']);
+    expect(ids('Menu')).toEqual(['courseChanged', 'dish']);
     expect(ids('Budget')).toEqual(['budgetLine']);
     expect(ids('Events')).toEqual(['live', 'created', 'createdLeft', 'deleted']);
     expect(ids('Messages')).toEqual(['messageSent']);
@@ -339,6 +342,17 @@ describe('Audit log (sc-611)', () => {
     expect(matching(ENTRIES, auditStart('filtered_service').filters).map((one) => one.id)).toEqual([
       'courseFired',
     ]);
+  });
+
+  it('shows a course edit’s served-at and choose-by lines, one each, in order (sc-170306)', () => {
+    expect(auditStart('detail_course').detail).toBe('courseChanged');
+    expect(facts('courseChanged')).toMatchObject({
+      What: 'Changed the course Starter',
+      On: 'Adaeze & Tunde’s wedding · Menu',
+      Changes: ['Served at: 19:30 → 20:30', 'Choose by: Mar 15, 2027 → Mar 14, 2027'],
+      'Type and action': 'Menu · menu.course_changed',
+    });
+    expect(facts('live').Changes).toBe('Live: Off → On');
   });
 
   it('shows no organisation’s dish with an event picked', () => {

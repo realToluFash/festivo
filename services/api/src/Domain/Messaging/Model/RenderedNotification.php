@@ -26,6 +26,7 @@ final readonly class RenderedNotification
      * @param ?string                  $code         the one-time code an account email carries on a line of its own
      * @param bool                     $headed       an email's first line is the heading Soirely writes for it, worded apart from its subject (sc-125138)
      * @param bool                     $accountMail  an account or security email, which goes on the Account stream (sc-557)
+     * @param ?string                  $preview      an email's preview text when it is not its first body line (sc-163882)
      */
     public function __construct(
         public string $subject,
@@ -47,6 +48,7 @@ final readonly class RenderedNotification
         public ?string $code = null,
         public bool $headed = false,
         public bool $accountMail = false,
+        public ?string $preview = null,
     ) {
     }
 }

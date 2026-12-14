@@ -5,9 +5,9 @@ import {
   type GuestMessageDelivery,
   type GuestMessageRow,
 } from '@soirely/api-client';
-import { NotReached, TOKEN_CLOSE, TOKEN_OPEN } from '@soirely/domain';
+import { NotReached, TOKEN_CLOSE, TOKEN_OPEN, byGuest } from '@soirely/domain';
 import type { TFunction } from 'i18next';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   ALL_GUESTS,
@@ -29,7 +29,8 @@ import {
   latestAsks,
   messageTitle,
   missedBy,
-  reachPeople,
+  namesChannels,
+  reachLinesOf,
   rowLine,
   sendFailed,
   sendKey,
@@ -37,6 +38,7 @@ import {
   answering,
   WAITING,
   toWords,
+  channelPressHandler,
   toggled,
   unloadedOf,
 } from './guestMessages.ts';
@@ -45,6 +47,8 @@ const t = ((key: string, values: Record<string, unknown> = {}) =>
   [key, ...Object.values(values).filter((value) => value != null)].join(
     ' ',
   )) as unknown as TFunction;
+
+const EN = { locale: 'en' };
 
 const refusal = (status: number, violations: { propertyPath: string; code?: string }[] = []) =>
   new ApiError({
@@ -57,6 +61,12 @@ const refusal = (status: number, violations: { propertyPath: string; code?: stri
       message: `about ${propertyPath}`,
     })),
   });
+
+const reachPeopleOf = (deliveries: readonly GuestMessageDelivery[]) =>
+  byGuest(deliveries).map((told) => ({
+    name: told[0]?.name ?? '',
+    lines: reachLinesOf(t, told, String, namesChannels(deliveries), EN),
+  }));
 
 describe('what To sends (sc-32077)', () => {
   it('sends All guests, and each other choice as the web’s condition', () => {
@@ -315,6 +325,28 @@ describe('the head of an opened message (sc-117928)', () => {
     expect(toggled(['email', 'sms'], 'email')).toEqual(['sms']);
   });
 
+  it('applies two presses before a redraw and starts from the restored channels after Undo', () => {
+    const original = ['email'] as const;
+    const change = vi.fn();
+    const press = channelPressHandler(original, change);
+    press('sms');
+    press('whatsapp');
+    expect(change.mock.calls).toEqual([[['email', 'sms']], [['email', 'sms', 'whatsapp']]]);
+
+    channelPressHandler(original, change)('whatsapp');
+    expect(change).toHaveBeenLastCalledWith(['email', 'whatsapp']);
+  });
+
+  it('retries a channel from the displayed selection after the parent ignored a press', () => {
+    const original = ['email'] as const;
+    channelPressHandler(original, () => undefined)('sms');
+    const change = vi.fn();
+    channelPressHandler(original, change)('sms');
+    expect(change).toHaveBeenCalledWith(['email', 'sms']);
+    channelPressHandler(original, change)('whatsapp');
+    expect(change).toHaveBeenLastCalledWith(['email', 'whatsapp']);
+  });
+
   it('holds Send in the check until its figures are for the channels ticked now', () => {
     expect(countedFor(['email'], ['email'])).toBe(true);
     expect(countedFor(['email'], ['email', 'sms'])).toBe(false);
@@ -415,8 +447,8 @@ describe('a sent message in the list (sc-32077)', () => {
       at: null,
     };
 
-    expect(deliveryLines(t, delivery, String)).toEqual(['eventMessages.doesntExist (5.1.1)']);
-    expect(deliveryLines(t, { ...delivery, address: 'kofi@example.com' }, String)).toContain(
+    expect(deliveryLines(t, delivery, String, EN)).toEqual(['eventMessages.doesntExist (5.1.1)']);
+    expect(deliveryLines(t, { ...delivery, address: 'kofi@example.com' }, String, EN)).toContain(
       'kofi@example.com',
     );
   });
@@ -434,12 +466,12 @@ describe('Who it reached, by email and by text (sc-105367)', () => {
   };
   const text = { ...email, channel: 'sms' as const };
   const linesOf = (deliveries: GuestMessageDelivery[]) =>
-    reachPeople(t, deliveries, String).map((person) => [
+    reachPeopleOf(deliveries).map((person) => [
       person.name,
       ...person.lines.map((line) => [line.word, ...line.details]),
     ]);
   const marksOf = (deliveries: GuestMessageDelivery[]) =>
-    reachPeople(t, deliveries, String).flatMap((person) => person.lines.map((line) => line.mark));
+    reachPeopleOf(deliveries).flatMap((person) => person.lines.map((line) => line.mark));
 
   it('leaves an email-only message as it was: no channel named, one line a person', () => {
     expect(linesOf([email, { ...email, guestId: 'g2', name: 'Ana' }])).toEqual([
@@ -629,7 +661,7 @@ describe('Who it reached, by WhatsApp with no text (sc-129828)', () => {
     address: '+44 7700 900123',
   };
   const linesOf = (deliveries: GuestMessageDelivery[]) =>
-    reachPeople(t, deliveries, String).flatMap((person) =>
+    reachPeopleOf(deliveries).flatMap((person) =>
       person.lines.map((line) => [line.mark, line.word, ...line.details]),
     );
 

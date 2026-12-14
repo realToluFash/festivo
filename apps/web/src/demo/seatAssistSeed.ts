@@ -117,7 +117,10 @@ export function seatSeedOf(state: SeatState): { ui: Ui; start: SeatStart } {
             ? one
             : {
                 ...one,
-                assist: { ...one.assist, leftOut: [{ party: 'kwame', reason: 'outOfReach' }] },
+                assist: {
+                  ...one.assist,
+                  leftOut: one.assist.leftOut.map((left) => ({ ...left, reason: 'outOfReach' })),
+                },
                 spoken: '',
               },
         start: { ...asked, fr: true },

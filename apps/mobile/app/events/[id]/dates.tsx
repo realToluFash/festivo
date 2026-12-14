@@ -16,10 +16,12 @@ import { Screen } from '../../../src/components/Screen.tsx';
 import { useSidebarCard } from '../../../src/components/sidebarCard.ts';
 import { type TextHandle } from '../../../src/components/Text.tsx';
 import { AllDates } from '../../../src/components/Timeline.tsx';
+import { outsideOn } from '../../../src/kit/outsideEvent.ts';
 import { goToArea, goUpToEvent } from '../../../src/kit/upToEvent.ts';
 import { useServerNow } from '../../../src/kit/serverNow.ts';
 import { useLayout } from '../../../src/layout/useLayout.ts';
 import { NOT_OFFLINE, type ScreenOffline } from '../../../src/offline.ts';
+import { useSignedIn } from '../../../src/signedIn.ts';
 
 /** Every milestone on the event, opened from Coming up's All dates (sc-3624); inside the event, so Overview is current; with its band and Refreshing… (sc-27086). */
 export default function EventDates() {
@@ -35,6 +37,8 @@ export default function EventDates() {
   const [event, setEvent] = useState<OrganisationEvent | null>(null);
   const card = useSidebarCard(event?.id === id ? event : null);
   const eventUp = useEventUp(id);
+  // Held from outside, the navigation around All dates is the level's own (sc-169463).
+  const outside = outsideOn(useSignedIn(), id);
   const refreshing = offline.refreshing ? (
     <Refreshing testID="timeline.allDates.refreshing" />
   ) : null;
@@ -54,6 +58,7 @@ export default function EventDates() {
         area: 'overview',
         onArea: (area) => (area === 'overview' ? back() : goToArea(navigation, router, id, area)),
         card,
+        outside: outside == null ? undefined : { id: outside.id, role: outside.role },
       }}
     >
       <Screen edges={bodyEdges(kind)} contentStyle={pushedBody(kind)}>

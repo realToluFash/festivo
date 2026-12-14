@@ -5806,6 +5806,8 @@ describe("An event's timeline: Coming up and All dates (sc-3624)", () => {
     expect(within(foot).getByText('You')).toBeDefined();
     expect(within(foot).getByText('Overdue')).toBeDefined();
     expect(step.getAttribute('href')).toBe('/app/events/ev_1/menu/kitchen');
+    const rowAction = steps.find((link) => link.closest('.timeline-row') != null) as HTMLElement;
+    expect(rowAction.classList).toContain('is-wraps');
   });
 
   it('names the year on a row whose date is not in the current year (sc-30413)', async () => {

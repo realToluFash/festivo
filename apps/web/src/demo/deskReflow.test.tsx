@@ -84,6 +84,7 @@ describe('every desk page at 400% zoom, 320 CSS px (sc-32279)', () => {
       expect(tools.closest('.mg-tools')?.getAttribute('lang')).toBe('fr');
       expect(within(shell).getByRole('button', { name: 'Prévisualiser' })).toBeDefined();
       expect(within(shell).getByRole('button', { name: /Insérer/u })).toBeDefined();
+      expect(within(shell).getByRole('button', { name: 'Envoyer' }).className).toBe('mg-send');
     },
   );
 
@@ -98,6 +99,7 @@ describe('every desk page at 400% zoom, 320 CSS px (sc-32279)', () => {
     expect(whole.closest('.mg-goes-page')?.textContent).toBe(
       'Affiché sur la page de chaque invité, dans Messages. Jamais envoyé par e-mail ni par SMS.',
     );
+    expect(within(shell).getByRole('button', { name: 'Envoyer' }).className).toBe('mg-send');
     expect(cssRule('.mg-whole', MESSAGES)).toContain('white-space: nowrap;');
   });
 
@@ -159,7 +161,45 @@ describe('every desk page at 400% zoom, 320 CSS px (sc-32279)', () => {
 
       expect(toggle.closest('.mg-preview-bar')?.getAttribute('lang')).toBe('pt');
       expect(within(shell).getByRole('button', { name: 'Editar' })).toBeDefined();
+      expect(within(shell).getByRole('button', { name: 'Enviar' }).className).toBe('mg-send');
     },
+  );
+
+  it.each([
+    ['invited', 'pt', 'Palavras da Soirely, no idioma de cada convidado e com a ligação própria'],
+    ['invited', 'fr', 'Les mots de Soirely, dans la langue de chaque invité, avec son propre lien'],
+    [
+      'invited',
+      'es',
+      'Las palabras de Soirely, en el idioma de cada invitado y con su propio enlace',
+    ],
+    [
+      'inviteSent',
+      'pt',
+      'Palavras da Soirely, no idioma de cada convidado e com a ligação própria',
+    ],
+    [
+      'changeSent',
+      'fr',
+      'Les mots de Soirely, dans la langue de chaque invité, avec son propre lien',
+    ],
+  ])(
+    'wraps the line under Soirely’s card between words, at the right edge, in ?state=%s, in %s (sc-171684)',
+    async (state, locale, line) => {
+      expect(cssRule('.mg-bit', MESSAGES)).toContain('white-space: nowrap;');
+      expect(cssRule('.mg-bit.is-prose', MESSAGES)).toMatch(
+        /display: block;\s+min-width: 0;\s+overflow-wrap: normal;\s+text-align: end;\s+white-space: normal;/u,
+      );
+
+      const shell = await shellOf(
+        `/demo/events/evt-wed-4/messages?state=${state}&locale=${locale}`,
+      );
+      const bit = await within(shell).findByText(line, {}, WAIT);
+
+      expect(bit.className).toBe('mg-bit is-prose');
+      expect(bit.getAttribute('lang')).toBe(locale);
+    },
+    SLOW.timeout,
   );
 
   it('wraps Seating’s switches inside the room, each word whole on its 44 px option, and steps what floats under the views down a row (sc-91763)', () => {

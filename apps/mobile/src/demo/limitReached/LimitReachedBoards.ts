@@ -24,6 +24,11 @@ export const LIMIT_BOARDS: readonly LimitBoard[] = [
   at('liveSentOne', 'Live events · sent to the one owner', 'The tick and the one-owner line'),
   at('liveSentSeveral', 'Live events · sent to the owners', 'The tick and the several-owners line'),
   at('liveNotSent', 'Live events · not sent', 'The button stays, Not sent read out'),
+  at(
+    'liveLimited',
+    'Live events · past the hourly limit',
+    'Not sent. Try again at the minute, read out',
+  ),
   at('guestManage', 'A guest added · billing.manage', 'The form kept, Remove a guest'),
   at('guestOther', 'A guest added · anyone else', 'The form kept, Ask an owner'),
   at('importManage', 'An import · billing.manage', 'The file’s count and the room left'),

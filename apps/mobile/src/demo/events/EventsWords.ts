@@ -418,6 +418,13 @@ const LIVE_COUNTED = {
 type Counted = keyof typeof LIVE_COUNTED extends `${infer Key}_${'one' | 'other'}` ? Key : never;
 
 /** One of the _one/_other families, its count written as a number in the reader's locale. */
+/** The credits line's three forms (sc-45251): texts, texts and WhatsApp messages, or WhatsApp messages. */
+export function usesKey(texts: boolean, whatsApp: boolean): Counted {
+  if (!whatsApp) return 'textsUse';
+
+  return texts ? 'textsAndWhatsAppUse' : 'whatsAppUse';
+}
+
 export function liveCounted(key: Counted, count: number, locale = 'en-US'): string {
   const words = count === 1 ? LIVE_COUNTED[`${key}_one`] : LIVE_COUNTED[`${key}_other`];
 

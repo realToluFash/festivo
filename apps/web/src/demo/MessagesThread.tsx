@@ -13,7 +13,6 @@ import {
   type Out,
   type Sched,
   ANSWERS,
-  RECEIPTS,
   HELD_TOO_LONG,
   MATCHES,
   MW,
@@ -22,7 +21,6 @@ import {
   PARKING_OF,
   READER,
   STOPPED_CAUGHT,
-  TICKS,
   UNKNOWN,
   CLOCK,
   ZONE_SHORT,
@@ -48,6 +46,7 @@ import {
   outsIn,
   toLine,
   toldWords,
+  wentOnOf,
   whoOf,
 } from './messages.ts';
 import { Composer, ComposePane, ResendCard } from './MessagesCompose.tsx';
@@ -284,6 +283,7 @@ function Thread({
         loading={state === 'automaticSentLoading'}
         both={inbox.autoBoth === true}
         before={inbox.autoBefore}
+        state={state}
       />
     );
   if (isSched(id) && outsIn(inbox, id).length === 0) {
@@ -796,9 +796,7 @@ function ManyHead({ id }: { id: ConvoId }) {
       ? [
           toLine(to, event.book.groups),
           countOf(to, event.book.groups, world),
-          id === 'invite'
-            ? listed([MW.email, MW.sms])
-            : toldWords(id === 'receipts' ? RECEIPTS.ticks : (first?.ticks ?? TICKS)),
+          id === 'invite' ? listed([MW.email, MW.sms]) : toldWords(wentOnOf(inbox, id)),
         ]
           .filter((part) => part != null && part !== '')
           .join(' · ')

@@ -92,6 +92,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   localStorage.clear();
   sessionStorage.clear();
 });
@@ -148,5 +149,49 @@ describe('the assistant in the app’s shell (sc-3982)', () => {
     await waitFor(() => expect(document.querySelector('main')).not.toBeNull());
     await act(async () => {});
     expect(screen.queryByRole('button', { name: 'Assistant' })).toBeNull();
+  });
+});
+
+describe('Menu with its icon alone in a phone’s bar (sc-169519)', () => {
+  it('keeps its name, opens its sheet and takes focus back, the switcher without its mark still opening the list', async () => {
+    const resized: (() => void)[] = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: () => void) {
+          resized.push(callback);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    phone = true;
+    sessionStorage.setItem('soirely.showPageAnyway', '1');
+    at(eventAreaPath('ev_1', 'overview'));
+
+    await screen.findByRole('button', { name: 'Assistant' });
+    // The band grows as Assistant arrives; jsdom lays nothing out, so the name has no room and the bar takes all three steps.
+    act(() => resized.at(-1)?.());
+    expect(document.querySelector('.shell-band.is-tight')).not.toBeNull();
+    expect(document.querySelector('.shell-sidebar.is-menu-icon.is-markless')).not.toBeNull();
+
+    const menu = screen.getByRole('button', { name: 'Menu' });
+    expect(menu.getAttribute('aria-haspopup')).toBe('dialog');
+    expect(menu.getAttribute('aria-expanded')).toBe('false');
+
+    menu.focus();
+    fireEvent.click(menu);
+    const sheet = screen.getByRole('dialog', { name: 'Menu' });
+    expect(menu.getAttribute('aria-expanded')).toBe('true');
+    expect(menu.getAttribute('aria-controls')).toBe(sheet.id);
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Menu' })).toBeNull();
+    expect(document.activeElement).toBe(menu);
+
+    const switcher = document.querySelector<HTMLButtonElement>('.shell-sidebar .sw-opener')!;
+    expect(switcher.getAttribute('aria-haspopup')).toBe('listbox');
+    fireEvent.click(switcher);
+    expect(switcher.getAttribute('aria-expanded')).toBe('true');
   });
 });

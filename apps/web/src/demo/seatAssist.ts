@@ -297,6 +297,8 @@ export interface SeatRow {
   at: RowAt;
   parties: readonly string[];
   people: number;
+  /** An accepted row's guests, kept here because accepting takes them out of the tray. */
+  seated?: readonly Party[];
 }
 
 /** The asker's own proposal, in their conversation (Groomed, 10 Dec), never the event's. Its chairs are marked on the plan and stamped as Auto-seat stamps them, so a changed table is refused the same way. */
@@ -304,8 +306,9 @@ export interface SeatAssist {
   phase: 'card' | 'ended';
   asked: Chip;
   rows: readonly SeatRow[];
-  notPlaced: Proposal['notPlaced'];
-  leftOut: Proposal['leftOut'];
+  /** Each with its guest, kept because seating them by hand takes them out of the tray. */
+  notPlaced: readonly (Proposal['notPlaced'][number] & { guest?: Party | undefined })[];
+  leftOut: readonly (Proposal['leftOut'][number] & { guest?: Party | undefined })[];
   /** Without a seat over sc-3984's bound: the first `sent` of `total` went as rows. */
   over: { sent: number; total: number } | null;
   /** Everyone sent with the ask, fixed when the card arrives: the m of "A plan for n of m". */
@@ -330,43 +333,68 @@ function markedWith(item: Item, party: Party, chairs: readonly number[]): Item {
   };
 }
 
-function noOne(id: string): Party {
-  return { id, name: id, companions: [], group: null, reply: 'coming' };
+/** A party keeps its place only while every chair proposed for it is still empty, so no row splits a party or counts a guest with no dashed chair. */
+function fits(item: Item, chairs: readonly number[]): boolean {
+  return chairs.every((index) => item.chairs[index]?.state === 'empty');
+}
+
+function inTray<T extends { party: string }>(
+  ones: readonly T[],
+  parties: ReadonlyMap<string, Party>,
+): (T & { guest: Party })[] {
+  return ones.flatMap((one) => {
+    const guest = parties.get(one.party);
+
+    return guest == null ? [] : [{ ...one, guest }];
+  });
 }
 
 export function proposedOn(ui: Ui, asked: Chip, over: SeatAssist['over'] = null): Ui {
   const proposal = PROPOSALS[asked];
   const parties = new Map(ui.tray.map((party) => [party.id, party]));
-  let plan: Plan = withoutProposal(ui.plan);
+  const cleared: Plan = withoutProposal(ui.plan);
+  const placed = new Map(
+    proposal.tables.map((one) => {
+      const item = cleared.items.find((each) => each.id === one.table);
 
-  for (const one of proposal.tables)
-    plan = {
-      ...plan,
-      items: plan.items.map((item) =>
-        item.id !== one.table
-          ? item
-          : one.seats.reduce((now, seat) => {
-              const party = parties.get(seat.party);
+      return [
+        one.table,
+        one.seats.flatMap((seat) => {
+          const party = parties.get(seat.party);
 
-              return party == null ? now : markedWith(now, party, seat.chairs);
-            }, item),
+          return party == null || item == null || !fits(item, seat.chairs)
+            ? []
+            : [{ party, chairs: seat.chairs }];
+        }),
+      ] as const;
+    }),
+  );
+  const plan: Plan = {
+    ...cleared,
+    items: cleared.items.map((item) =>
+      (placed.get(item.id) ?? []).reduce(
+        (now, seat) => markedWith(now, seat.party, seat.chairs),
+        item,
       ),
-    };
+    ),
+  };
   const rows: SeatRow[] = readingOrder(
     plan.items.filter((item) => proposal.tables.some((one) => one.table === item.id)),
-  ).map((item) => {
-    const one = proposal.tables.find((table) => table.table === item.id);
-    const ids = (one?.seats ?? []).map((seat) => seat.party);
+  )
+    .map((item) => {
+      const one = proposal.tables.find((table) => table.table === item.id);
+      const held = (placed.get(item.id) ?? []).map((seat) => seat.party);
 
-    return {
-      table: item.id,
-      name: item.name,
-      why: one?.why ?? '',
-      at: 'pending',
-      parties: ids,
-      people: ids.reduce((sum, id) => sum + peopleIn(parties.get(id) ?? noOne(id)), 0),
-    };
-  });
+      return {
+        table: item.id,
+        name: item.name,
+        why: one?.why ?? '',
+        at: 'pending' as const,
+        parties: held.map((party) => party.id),
+        people: held.reduce((sum, party) => sum + peopleIn(party), 0),
+      };
+    })
+    .filter((row) => row.parties.length > 0);
 
   return {
     ...ui,
@@ -383,8 +411,8 @@ export function proposedOn(ui: Ui, asked: Chip, over: SeatAssist['over'] = null)
       phase: 'card',
       asked,
       rows,
-      notPlaced: proposal.notPlaced,
-      leftOut: proposal.leftOut,
+      notPlaced: inTray(proposal.notPlaced, parties),
+      leftOut: inTray(proposal.leftOut, parties),
       over,
       sent: over?.sent ?? comingWithout(ui.tray),
       planned: rows.reduce((sum, row) => sum + row.people, 0),
@@ -434,6 +462,18 @@ function withRows(assist: SeatAssist, change: (row: SeatRow) => SeatRow): SeatAs
   return { ...assist, rows: assist.rows.map(change) };
 }
 
+function seatedRow(now: Ui, row: SeatRow): SeatRow {
+  const live = liveRow(now.plan, row);
+
+  return {
+    ...live,
+    at: 'accepted',
+    seated: live.parties
+      .map((id) => now.tray.find((party) => party.id === id))
+      .filter((party): party is Party => party != null),
+  };
+}
+
 export function acceptSeats(now: Ui, ids: readonly string[] | null): Ui {
   const assist = now.assist;
   if (assist?.phase !== 'card') return now;
@@ -452,11 +492,7 @@ export function acceptSeats(now: Ui, ids: readonly string[] | null): Ui {
   const ok = asked.filter((row) => !changed.includes(row));
   const refusal = changed.map((row) => say(SA.changed, { table: row.name })).join(' ');
   const next = withRows(assist, (row) =>
-    changed.includes(row)
-      ? { ...row, at: 'stale' }
-      : ok.includes(row)
-        ? { ...liveRow(now.plan, row), at: 'accepted' }
-        : row,
+    changed.includes(row) ? { ...row, at: 'stale' } : ok.includes(row) ? seatedRow(now, row) : row,
   );
 
   if (ok.length === 0) return { ...now, assist: next, bar: null, undo: null, spoken: refusal };

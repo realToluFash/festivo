@@ -42,6 +42,7 @@ use App\Tests\Traits\OnboardsAccounts;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\Iter;
 use Psl\Json;
@@ -128,6 +129,7 @@ final class BeforeYouComeTest extends ApiTestCase
         $this->add('Bisi Bello', 'bisi@example.test', null, GuestReply::NotComing);
         $this->add('Chidi Eze', 'chidi@example.test');
         $dayo = $this->add('Dayo Ade', null, '+447700900004', GuestReply::Coming);
+        $this->add('Efe Ola', null, null, GuestReply::Coming);
 
         self::assertSame(['date' => '2026-12-18', 'count' => 1], $this->row()['next'], 'Dayo cannot be reached by email, so is not counted');
 
@@ -146,7 +148,7 @@ final class BeforeYouComeTest extends ApiTestCase
         self::assertSame([['email', 'failed', 'no_address']], $this->deliveriesOf($dayo));
 
         $send = $this->send();
-        self::assertSame([1, ['email'], 1], [$send['reached'], $send['channels'], $send['noEmail']], 'Dayo is counted among those with no email address');
+        self::assertSame([0, ['email'], 1, [$dayo]], [$send['reached'], $send['channels'], $send['noEmail'], $send['noEmailGuests']], 'Dayo is counted among those with no email address, and Efe, with no mobile number either, is not (sc-159881)');
         self::assertSame(['date' => '2026-12-18', 'count' => 1], $this->row()['sent']);
         self::assertNull($this->row()['next']);
         self::assertTrue($this->row()['on']);
@@ -242,8 +244,9 @@ final class BeforeYouComeTest extends ApiTestCase
     {
         $this->publish();
         $this->add('Ada Obi', 'ada@example.test', '+447700900001', GuestReply::Coming);
-        $this->add('Dayo Ade', null, '+447700900004', GuestReply::Coming);
+        $dayo = $this->add('Dayo Ade', null, '+447700900004', GuestReply::Coming);
         $this->sendAt(self::DUE);
+        self::assertSame([1, [$dayo]], [$this->send()['noEmail'], $this->send()['noEmailGuests']]);
 
         $this->sendAt('2026-12-18T12:00:00Z', function (): void {
             $this->as('PUT', $this->switchPath() . '/texts', ['on' => true]);
@@ -253,6 +256,7 @@ final class BeforeYouComeTest extends ApiTestCase
         self::assertSame([], $this->emailed());
         self::assertSame(['+447700900004'], $this->texted());
         self::assertSame(2, $this->row()['sent']['count'] ?? null);
+        self::assertSame([0, []], [$this->send()['noEmail'], $this->send()['noEmailGuests']], 'the text reached Dayo, so the group empties (sc-159881)');
     }
 
     #[Test]
@@ -493,9 +497,41 @@ final class BeforeYouComeTest extends ApiTestCase
         $this->sendAt(self::DUE);
 
         self::assertSame(['ada@example.test'], $this->emailed());
-        $body = $this->emailTo('ada@example.test')->body;
-        self::assertStringContainsString("Coming with you\nObi Okonkwo\n", $body);
+        $email = $this->emailTo('ada@example.test');
+        $body = $email->body;
+        self::assertStringContainsString("Who’s coming\nObi Okonkwo\n", $body, 'its reader is not coming, so the list is not who comes with them');
+        self::assertStringContainsString('Who’s coming', $email->html ?? '');
+        self::assertStringNotContainsString('Coming with you', $email->html ?? '');
         self::assertStringNotContainsString('Your table', $body, 'the named guest\'s seat was freed with their Not coming');
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function whoIsComingWords(): iterable
+    {
+        yield 'es' => ['es', 'Quién asistirá'];
+        yield 'fr' => ['fr', 'Qui vient'];
+        yield 'pt' => ['pt', 'Quem vai comparecer'];
+    }
+
+    #[Test]
+    #[DataProvider('whoIsComingWords')]
+    public function aHouseholdComingWithoutItsNamedGuestIsToldWhoIsComingInTheirLanguage(string $locale, string $heading): void
+    {
+        $this->publish();
+        $ada = $this->add('Ada Obi', 'ada@example.test', null, GuestReply::Coming);
+        $guest = self::em()->find(Guest::class, $ada) ?? self::fail('no guest');
+        self::em()->persist(Guest::companionOf($guest, 'Obi Okonkwo', 'obi okonkwo', 1, null));
+        $guest->inviteAsHousehold(true);
+        $guest->markComingByGuest(false);
+        $guest->setLanguage($locale);
+        self::em()->flush();
+        self::em()->clear();
+
+        $this->sendAt(self::DUE);
+
+        $email = $this->emailTo('ada@example.test');
+        self::assertStringContainsString($heading . "\nObi Okonkwo\n", $email->body);
+        self::assertStringContainsString($heading, $email->html ?? '');
     }
 
     #[Test]
@@ -538,7 +574,7 @@ final class BeforeYouComeTest extends ApiTestCase
         $this->sendAt(self::DUE);
 
         $body = $this->emailTo('ada@example.test')->body;
-        self::assertStringContainsString("Where your household sits\nEsi Mensah: Table 1\nYour guest: Table 2\n\nComing with you\n", $body, 'Kofi is not seated, so he has no line; Esi shares the freed seat\'s table and still has hers');
+        self::assertStringContainsString("Where your household sits\nEsi Mensah: Table 1\nYour guest: Table 2\n\nWho’s coming\n", $body, 'Kofi is not seated, so he has no line; Esi shares the freed seat\'s table and still has hers');
         self::assertStringNotContainsString('Your table', $body);
     }
 
@@ -573,6 +609,25 @@ final class BeforeYouComeTest extends ApiTestCase
         $body = $this->emailTo('ada@example.test')->body;
         self::assertStringNotContainsString('Where your household sits', $body);
         self::assertStringNotContainsString('Table 1', $body);
+        self::assertStringContainsString("Who’s coming\nEsi Mensah\n", $body);
+    }
+
+    #[Test]
+    public function aHouseholdWhoseNamedGuestIsComingIsStillToldWhoComesWithThem(): void
+    {
+        $this->publish();
+        $ada = $this->add('Ada Obi', 'ada@example.test', null, GuestReply::Coming);
+        $guest = self::em()->find(Guest::class, $ada) ?? self::fail('no guest');
+        self::em()->persist(Guest::companionOf($guest, 'Esi Mensah', 'esi mensah', 1, null));
+        $guest->inviteAsHousehold(true);
+        self::em()->flush();
+        self::em()->clear();
+
+        $this->sendAt(self::DUE);
+
+        $body = $this->emailTo('ada@example.test')->body;
+        self::assertStringContainsString("Coming with you\nEsi Mensah\n", $body);
+        self::assertStringNotContainsString('Who’s coming', $body);
     }
 
     #[Test]
@@ -664,7 +719,7 @@ final class BeforeYouComeTest extends ApiTestCase
         $html = Type\string()->coerce($email->html);
         $this->assertShowsEveryLine($email->body, $html);
         self::assertMatchesRegularExpression('~border:1px solid #E4E4EC;border-radius:12px;">.*Your hosts still need:.*<ul[^>]*><li[^>]*>The names of the people coming with you</li></ul>.*>Add their names</a>.*When~s', $html);
-        self::assertSame(1, $this->send()['reached']);
+        self::assertSame(0, $this->send()['reached'], 'sent, with no delivery reported yet');
         self::assertSame(1, self::connection()->fetchOne("SELECT COUNT(*) FROM notification_deliveries WHERE recipient_id = :guest AND channel = 'email' AND status = 'sent' AND collapsed_into IS NOT NULL", ['guest' => $ada]));
     }
 

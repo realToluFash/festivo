@@ -67,6 +67,10 @@ class SupportOverride
     #[ORM\Column(type: Types::STRING, length: 2000, nullable: true)]
     private ?string $endReason = null;
 
+    /** Whether its ending on its date is in the Audit log (sc-169216); an override ended by staff never gets that entry. */
+    #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
+    private bool $lapseRecorded = false;
+
     public function __construct(
         Organisation $organisation,
         ?CatalogueLimit $limit,
@@ -167,5 +171,10 @@ class SupportOverride
     public function setEndReason(string $endReason): void
     {
         $this->endReason = $endReason;
+    }
+
+    public function markLapseRecorded(): void
+    {
+        $this->lapseRecorded = true;
     }
 }

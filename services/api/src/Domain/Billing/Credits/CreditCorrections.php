@@ -32,7 +32,7 @@ use Symfony\Component\Uid\Uuid;
 /** Support's grants and credit backs (sc-147455). Every step holds the account's row lock, so two corrections of one line never both see it in full. */
 final readonly class CreditCorrections
 {
-    private const array ACTIONS = [
+    public const array ACTIONS = [
         'grant' => [
             'applied' => 'organisation.credits_granted',
             'asked' => 'organisation.credits_grant_asked',

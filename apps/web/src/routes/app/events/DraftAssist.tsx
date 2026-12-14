@@ -1,5 +1,5 @@
 import { messageSegments } from '@soirely/domain';
-import { useId } from 'react';
+import { type ReactNode, useId } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { AssistantMark } from '../../../components/AssistantMark.tsx';
@@ -155,21 +155,26 @@ export function DraftChips({
   chips,
   cost,
   onAsk,
+  lead = null,
 }: {
   chips: readonly DraftChip[];
   cost: string | null;
   onAsk: (words: string) => void;
+  lead?: ReactNode;
 }) {
   const { t } = useTranslation();
+  const costId = useId();
 
   return (
     <div className="dm-chips">
       <div className="dm-chip-row">
+        {lead}
         {chips.map((chip) => (
           <button
             key={chip}
             type="button"
             className="dm-chip"
+            aria-describedby={cost != null ? costId : undefined}
             onClick={() => onAsk(chipWords(t, chip))}
           >
             <AssistantMark size={14} />
@@ -177,7 +182,11 @@ export function DraftChips({
           </button>
         ))}
       </div>
-      {cost != null && <p className="dm-cost">{cost}</p>}
+      {cost != null && (
+        <p id={costId} className="dm-cost">
+          {cost}
+        </p>
+      )}
     </div>
   );
 }

@@ -353,10 +353,10 @@ export function EventAssistant({
   }, [on, key]);
 
   useEffect(() => {
-    if (!on || organisationId == null) return undefined;
+    if (!on) return undefined;
     let current = true;
     const check = () =>
-      api.assistantSwitch(organisationId).then(
+      api.eventAssistantSwitch(eventId).then(
         (now) => {
           if (current) setOff(!now.on);
         },
@@ -369,7 +369,7 @@ export function EventAssistant({
       current = false;
       clearInterval(every);
     };
-  }, [on, organisationId]);
+  }, [on, eventId]);
 
   useEffect(() => {
     if (!on || !inSchedule || !managesSchedule) return undefined;
