@@ -1,5 +1,6 @@
 import type { Enquiry } from '@soirely/api-client';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import i18next from 'i18next';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -267,9 +268,11 @@ describe('Draft with the assistant on New event from an enquiry (sc-31233)', () 
     expect(field('event-end-date').value).toBe('2027-06-19');
     expect(screen.getByText('3 fields proposed.')).toBeTruthy();
     expect(screen.getAllByText('Proposed')).toHaveLength(3);
-    expect(
-      screen.getAllByText('From the note written yesterday: “they’ve moved it to the 19th”'),
-    ).toHaveLength(2);
+    const fromNote = i18next.getFixedT('en')('enquiryDraft.fromNote', {
+      date: 'yesterday',
+      quote: 'they’ve moved it to the 19th',
+    });
+    expect(screen.getAllByText(fromNote)).toHaveLength(2);
     expect(screen.getByRole('button', { name: 'Draft again' })).toBeTruthy();
     expect(
       screen.getByText('The assistant read the 5 newest notes. 2 older notes weren’t read.'),

@@ -3615,6 +3615,7 @@ function NewPage({
         chipRef={chipRef}
         onPicking={onPicks}
         channels={written.channels}
+        channelsOff={waits(step)}
         onChannels={onChannels}
         reach={reach}
         onLineFoot={(foot) => {

@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { api } from '../../api.ts';
+import { AskNotSentLine } from '../AskNotSentLine.tsx';
 import { QuietButton, SecondaryButton } from '../Buttons.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { Glyph } from '../Glyph.tsx';
@@ -143,20 +144,7 @@ export function AskOwner({
         </View>
       )}
       {ask.now === 'notSent' && (
-        <ReadOut
-          words={t('eventMessages.askNotSent')}
-          interrupts
-          accessibilityRole="alert"
-          style={styles.row}
-          testID={`${testID}.askFailed`}
-        >
-          <View style={styles.markTop}>
-            <Glyph name="alert" size={15} ink={tokens.colorBroken} weight={2.3} />
-          </View>
-          <Text size={13.5} weight="semibold" style={[styles.fits, styles.line, styles.broken]}>
-            {t('eventMessages.askNotSent')}
-          </Text>
-        </ReadOut>
+        <AskNotSentLine ask={ask} namespace="eventMessages" testID={`${testID}.askFailed`} />
       )}
     </>
   );
@@ -169,7 +157,6 @@ const styles = StyleSheet.create({
   fits: { flexShrink: 1, minWidth: 0 },
   line: { lineHeight: 13.5 * 1.4 },
   secondary: { color: tokens.colorInkSecondary },
-  broken: { color: tokens.colorBroken },
   ways: {
     flexDirection: 'row',
     flexWrap: 'wrap',

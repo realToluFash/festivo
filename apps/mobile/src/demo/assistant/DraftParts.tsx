@@ -222,6 +222,7 @@ export function DraftCard({
             label={DM.discard}
             kind="secondary"
             full={false}
+            grows
             height={tokens.sizeHit}
             onPress={draft.discard}
             testID="draft.discard"

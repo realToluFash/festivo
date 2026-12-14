@@ -7,7 +7,12 @@ import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 import { api } from '../../api.ts';
 import { currentLocale } from '../../i18n/index.ts';
 import { smsReachWords, whatsAppReachWords } from '../../kit/channelLines.ts';
-import { CHANNELS, answerFor, audienceInput, toggled } from '../../kit/guestMessages.ts';
+import {
+  CHANNELS,
+  answerFor,
+  audienceInput,
+  channelPressHandler,
+} from '../../kit/guestMessages.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Glyph } from '../Glyph.tsx';
 import { MessageGlyph } from '../MessageMarks.tsx';
@@ -83,6 +88,9 @@ export function ChannelTicks({
   /** Each chip, for a screen reader's focus to come back to when a tick redraws the check around it. */
   tickRef?: ((channel: GuestMessageChannel) => Ref<ViewInstance>) | undefined;
 }) {
+  // Each render starts from the parent's selection, including after Undo or a refused change.
+  const press = channelPressHandler(channels, onChange);
+
   return (
     <View style={styles.ticks}>
       {CHANNELS.map((channel) => (
@@ -90,7 +98,7 @@ export function ChannelTicks({
           key={channel}
           channel={channel}
           on={channels.includes(channel)}
-          onPress={() => onChange(toggled(channels, channel))}
+          onPress={() => press(channel)}
           off={off}
           testID={`messages.${at}.${channel}`}
           ref={tickRef?.(channel)}
@@ -104,8 +112,10 @@ export function ChannelTicks({
 export function LetThemKnowBy({
   channels,
   onChange,
+  off,
 }: {
   channels: readonly GuestMessageChannel[];
+  off: boolean;
   onChange: (next: GuestMessageChannel[]) => void;
 }) {
   const { t } = useTranslation();
@@ -117,7 +127,7 @@ export function LetThemKnowBy({
           {t('eventMessages.letThemKnowBy')}
         </Text>
       </View>
-      <ChannelTicks channels={channels} onChange={onChange} at="channel" />
+      <ChannelTicks channels={channels} onChange={onChange} at="channel" off={off} />
     </View>
   );
 }

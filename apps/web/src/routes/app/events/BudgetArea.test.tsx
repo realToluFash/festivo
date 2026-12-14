@@ -1114,7 +1114,9 @@ describe('the From the menu line (sc-163895)', () => {
       'GET /api/events/ev_1/budget': () => json(budget({ lines: [DINNER, MENU_LINE], menu: MENU })),
     });
     fireEvent.click(await screen.findByRole('button', { name: 'How it is costed' }));
-    expect(screen.getByRole('link', { name: 'Set its cost' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Set its cost' }).closest('td')?.textContent).toBe(
+      'No cost yet · not counted Set its cost',
+    );
   });
 
   it('hides Set its cost without menu.manage', async () => {

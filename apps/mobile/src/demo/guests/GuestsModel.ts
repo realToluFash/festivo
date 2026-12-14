@@ -498,6 +498,27 @@ export function companionsAfterEdit(
   }));
 }
 
+/** A place nobody named is a blank field, as the app's form shows it, its name the placeholder. */
+export function unnamedCompanion(g: SampleGuest, name: string): boolean {
+  return name.trim() === '' || name.startsWith(say.guestOf(g.name));
+}
+
+/** A blank companion is "Guest of <host>", numbered from the second blank one, as the app's details name it. */
+export function namedBlanks(names: readonly string[], host: string): string[] {
+  let blanks = 0;
+  return names.map((name) => {
+    if (name.trim() !== '') return name;
+    blanks += 1;
+    return blanks > 1 ? say.guestOfNth(host, blanks) : say.guestOf(host);
+  });
+}
+
+/** Edit's companion fields differ from the guest's places, an unnamed place reading as a blank field. */
+export function companionsChanged(fields: readonly string[], g: SampleGuest): boolean {
+  const saved = g.companions.map((c) => (unnamedCompanion(g, c.name) ? '' : c.name));
+  return JSON.stringify(fields) !== JSON.stringify(saved);
+}
+
 export function dayWords(day: string, locale: string, weekday = false): string {
   return new Intl.DateTimeFormat(locale, {
     ...(weekday ? { weekday: 'short' } : {}),

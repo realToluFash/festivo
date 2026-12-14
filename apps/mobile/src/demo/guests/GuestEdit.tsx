@@ -26,6 +26,9 @@ import {
   type EditState,
   type RecordState,
   companionsAfterEdit,
+  companionsChanged,
+  namedBlanks,
+  unnamedCompanion,
   emailCheck,
   nameProblem,
   phoneCheck,
@@ -222,12 +225,8 @@ export function languageOver(
 
 function startCompanions(state: EditState | null, g: SampleGuest): string[] {
   if (state === 'editCompanions') return ['Hauwa Bello'];
-  if (state === 'editMax')
-    return [
-      'Hauwa Bello',
-      ...Array.from({ length: MAX - 1 }, (_, i) => `Guest of ${g.name} · ${i + 2}`),
-    ];
-  return g.companions.map((c) => c.name);
+  if (state === 'editMax') return ['Hauwa Bello', ...Array.from({ length: MAX - 1 }, () => '')];
+  return g.companions.map((c) => (unnamedCompanion(g, c.name) ? '' : c.name));
 }
 
 /** Each field's companion as the guest has them, so a seat or a meal is known; a field added or prefilled here has none. */
@@ -319,7 +318,7 @@ export function EditGuest({
     language !== (g.language ?? null) ||
     group.name !== (g.group ?? null) ||
     JSON.stringify(savedNeeds(needs)) !== JSON.stringify(savedNeeds(g.needs ?? NO_NEEDS)) ||
-    companions.join() !== g.companions.map((c) => c.name).join();
+    companionsChanged(companions, g);
   const lines = needsChecked ? needsLines(needs) : {};
   const companionLines = companionNeeds.map((one) => (needsChecked ? needsLines(one) : {}));
 
@@ -332,10 +331,12 @@ export function EditGuest({
     language,
     group: group.name,
     needs: savedNeeds(needs),
-    companions: companionsAfterEdit(companions, seats, g.kind).map((c, at) => ({
-      ...c,
-      needs: savedNeeds(companionNeeds[at] ?? NO_NEEDS),
-    })),
+    companions: companionsAfterEdit(namedBlanks(companions, name.trim()), seats, g.kind).map(
+      (c, at) => ({
+        ...c,
+        needs: savedNeeds(companionNeeds[at] ?? NO_NEEDS),
+      }),
+    ),
   });
   const save = (anyway = false) => {
     const problems = {
@@ -391,9 +392,16 @@ export function EditGuest({
         width: ASK_WIDTH,
       }
     : null;
+  const placeholderOf = (at: number) =>
+    name.trim() === ''
+      ? ''
+      : at === 0
+        ? say.guestOf(name.trim())
+        : say.guestOfNth(name.trim(), at + 1);
+  const shownName = (at: number) => companions[at]?.trim() || placeholderOf(at);
   const drop = (index: number) => {
     setKept(null);
-    setRemoved(companions[index] ?? '');
+    setRemoved(shownName(index));
     setCompanions(companions.filter((_, i) => i !== index));
     setSeats(seats.filter((_, i) => i !== index));
     setCompanionNeeds(companionNeeds.filter((_, i) => i !== index));
@@ -402,7 +410,7 @@ export function EditGuest({
     );
   };
   const seat = removing == null ? null : (seats[removing] ?? null);
-  const seatedName = removing == null ? '' : (companions[removing] ?? '');
+  const seatedName = removing == null ? '' : shownName(removing);
   const removeSeated: AskProps | null =
     removing != null && seat != null
       ? {
@@ -568,45 +576,49 @@ export function EditGuest({
 
           return (
             <View key={`${index}`} style={styles.companionBlock}>
-              <View style={styles.companion}>
-                <View style={styles.grow}>
-                  <TextField
-                    value={c}
-                    onChangeText={(text) =>
-                      setCompanions(companions.map((one, i) => (i === index ? text : one)))
-                    }
-                    accessibilityLabel={W.companionName}
-                    {...(arrived ? { accessibilityHint: stays } : {})}
-                    testID={`guest.edit.companion.${index}`}
-                  />
+              <Field label={say.companionNameOf(index + 1, companions.length)}>
+                <View style={styles.companion}>
+                  <View style={styles.grow}>
+                    <TextField
+                      value={c}
+                      placeholder={placeholderOf(index)}
+                      onChangeText={(text) =>
+                        setCompanions(companions.map((one, i) => (i === index ? text : one)))
+                      }
+                      accessibilityLabel={say.companionNameOf(index + 1, companions.length)}
+                      {...(arrived ? { accessibilityHint: stays } : {})}
+                      testID={`guest.edit.companion.${index}`}
+                    />
+                  </View>
+                  {!arrived && (
+                    <TextAction
+                      label={W.remove}
+                      onPress={() => {
+                        const refusal = removeRefusal(
+                          g,
+                          seats.map(
+                            (one) => one?.kind ?? (g.kind === 'coming' ? 'coming' : 'held'),
+                          ),
+                          index,
+                        );
+                        if (refusal != null) {
+                          setKept(index);
+                          readOut(refusal, { interrupts: true });
+                          return;
+                        }
+                        const held = seats[index];
+                        if (held != null && (held.table != null || held.meal === true)) {
+                          setRemoving(index);
+                          return;
+                        }
+                        drop(index);
+                      }}
+                      accessibilityLabel={`${W.remove} ${shownName(index)}`}
+                      testID={`guest.edit.remove.${index}`}
+                    />
+                  )}
                 </View>
-                {!arrived && (
-                  <TextAction
-                    label={W.remove}
-                    plain
-                    onPress={() => {
-                      const refusal = removeRefusal(
-                        g,
-                        seats.map((one) => one?.kind ?? (g.kind === 'coming' ? 'coming' : 'held')),
-                        index,
-                      );
-                      if (refusal != null) {
-                        setKept(index);
-                        readOut(refusal, { interrupts: true });
-                        return;
-                      }
-                      const held = seats[index];
-                      if (held != null && (held.table != null || held.meal === true)) {
-                        setRemoving(index);
-                        return;
-                      }
-                      drop(index);
-                    }}
-                    accessibilityLabel={`${W.remove} ${c}`}
-                    testID={`guest.edit.remove.${index}`}
-                  />
-                )}
-              </View>
+              </Field>
               {arrived && <DoneLine text={stays} size={14} reads={false} />}
               {kept === index && <AlertLine text={HW.comingWithout(g.name)} />}
               <NeedsSection

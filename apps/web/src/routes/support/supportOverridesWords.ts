@@ -4,7 +4,7 @@ import type {
   SupportOverride,
   SupportOverrides,
 } from '@soirely/api-client';
-import { numberFormat } from '@soirely/domain';
+import { moneyLanguage, numberFormat, readWhole } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
 import { size } from '../app/settings/planAndBilling.ts';
@@ -76,8 +76,6 @@ export type OverrideErrors = Partial<Record<OverrideField, string>>;
 
 export const BLANK_OVERRIDE: OverrideForm = { target: '', amount: '', ends: '', reason: '' };
 
-const WHOLE = /^\d+$/u;
-
 export function day(iso: string, locale: string): string {
   return supportDay(iso, locale, 'UTC');
 }
@@ -102,9 +100,9 @@ export function checkOverride(
   const amount = form.amount.trim();
   if (offer?.target.kind !== 'feature') {
     if (amount === '') errors.value = refused('amount');
-    else if (!WHOLE.test(amount)) errors.value = refused('whole');
+    else if (readWhole(amount, moneyLanguage(locale)) == null) errors.value = refused('whole');
     else if (offer != null && typeof offer.planValue === 'number') {
-      if (amountOf(offer.target, amount) <= offer.planValue)
+      if (amountOf(offer.target, amount, locale) <= offer.planValue)
         errors.value = refused('more', {
           plan: valueWords(offer.target, offer.planValue, locale, t),
         });
@@ -124,8 +122,8 @@ export function checkOverride(
 }
 
 /** The number the API keeps for what was typed: gigabytes become bytes. */
-export function amountOf(target: OverrideTarget, amount: string): number {
-  const typed = Number(amount.trim());
+export function amountOf(target: OverrideTarget, amount: string, locale: string): number {
+  const typed = readWhole(amount, moneyLanguage(locale)) ?? 0;
 
   return target.kind === 'limit' && target.key === 'storage_bytes' ? typed * GIGABYTE : typed;
 }
