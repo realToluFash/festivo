@@ -43,6 +43,7 @@ use App\Repository\GuestRepository;
 use Collator;
 use DateTimeImmutable;
 use DateTimeZone;
+use Doctrine\ORM\EntityManagerInterface;
 use Psl\Iter;
 use Psl\Str;
 use Psl\Type;
@@ -78,6 +79,7 @@ final readonly class GuestMessagesController
         private GuestMessageTolds $guestMessageTolds,
         private NotReached $notReached,
         private InvitationRemindersInterface $invitationReminders,
+        private EntityManagerInterface $entityManager,
     ) {
     }
 
@@ -120,10 +122,27 @@ final readonly class GuestMessagesController
         $event = $this->event($eventId);
         $message = $this->guestMessageRepository->findOneOn($event, $messageId) ?? throw ApiException::notFound('access.not_found');
 
-        return new JsonResponse(['message' => [
+        return new JsonResponse(['message' => $this->detailsOf($event, $message)]);
+    }
+
+    /** @return array<string, mixed> */
+    private function detailsOf(Event $event, GuestMessage $message): array
+    {
+        return [
             ...$this->guestMessageSerialiser->details($message, $this->managesGuests($event)),
             'textable' => $this->holds($event, Permission::MessagesManage) ? $this->notReached->textable($message) : [],
-        ]]);
+        ];
+    }
+
+    /** @return array<string, mixed> a message in its ten seconds as a read of it would answer, so its countdown shows from the answer, with no read in between (sc-134137) */
+    private function counting(Event $event, ?GuestMessage $message): array
+    {
+        if (null === $message) {
+            return [];
+        }
+        $this->entityManager->refresh($message);
+
+        return ['message' => $this->detailsOf($event, $message)];
     }
 
     /** Mark as told in person (sc-3966): it records something on the message, so it needs messages.manage, and it sends nothing, so it works on an event that can't send. */
@@ -368,6 +387,7 @@ final readonly class GuestMessagesController
             'notSent' => (object) $sent->notSent,
             'goesAt' => $sent->goesAt?->format(\DATE_ATOM),
             'held' => $sent->held,
+            ...$this->counting($event, GuestMessage::COUNTDOWN === ($body['goes'] ?? GuestMessage::NOW) ? $this->guestMessageRepository->findOneOn($event, $sent->id->toRfc4122()) : null),
         ], Response::HTTP_ACCEPTED);
     }
 
@@ -422,7 +442,7 @@ final readonly class GuestMessagesController
         $at = $this->scheduledGuestMessages->sendNow($event, $message, $this->guestMessageChannels->dropped($body['without'] ?? [], $ticked), self::instant($body['pressedAt'] ?? null), $this->checkedRateSealer->open($event->getId(), $body['rates'] ?? null));
         $this->guestMessagesChanged->onEvent($eventId);
 
-        return new JsonResponse(['sendsAt' => $at->format(\DATE_ATOM)]);
+        return new JsonResponse(['sendsAt' => $at->format(\DATE_ATOM), ...$this->counting($event, $message)]);
     }
 
     /** Edit on a Scheduled message, until it goes. Needs If-Match with its `version` as an ETag, `"3"`: a colleague's save since is 412 with who in `changedBy`; a save after it went, was cancelled or was too late is 409 with `state`. */
