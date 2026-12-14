@@ -17,6 +17,7 @@ import {
   type Problems,
   type LimitRefusal,
   type ReadOnlyRefusal,
+  companionFieldWords,
   firstProblem,
   limitRefusalOf,
   readOnlyRefusalOf,
@@ -137,6 +138,8 @@ export function GuestForm({
   const leaves = useLeaveAsk(open && changed, () => setAsk('discard'), onClose, sending);
   const chose = editing?.guest.chosenLanguage ?? null;
   const count = values.companions.length;
+  const host = values.fullName.trim();
+  const companionNames = values.companions.map((one) => one.name);
 
   function set(next: Partial<Values>) {
     setValues((was) => ({ ...was, ...next }));
@@ -636,23 +639,21 @@ export function GuestForm({
           </Text>
         </View>
         {values.companions.map((one, at) => {
-          const host = values.fullName.trim();
-          const placeholder =
-            host === ''
-              ? ''
-              : at === 0
-                ? t('guestList.guestOf', { host })
-                : t('guestList.guestOfNth', { host, nth: at + 1 });
+          const label = t('guestList.companionName', { nth: at + 1, total: count });
+          const { placeholder, removeLabel, shown } = companionFieldWords(
+            t,
+            host,
+            companionNames,
+            at,
+            label,
+          );
           const arrived =
             one.id != null &&
             (stored?.companions.some((was) => was.id === one.id && was.arrival != null) ?? false);
 
           return (
             <View key={one.id ?? `new-${at}`} style={styles.companionBlock}>
-              <Field
-                label={t('guestList.companionName', { nth: at + 1, total: count })}
-                error={words(`companion-${at}`)}
-              >
+              <Field label={label} error={words(`companion-${at}`)}>
                 <View style={styles.companion}>
                   <TextField
                     ref={(node) => {
@@ -660,7 +661,7 @@ export function GuestForm({
                       else companionFields.current.set(at, node);
                     }}
                     style={styles.grow}
-                    accessibilityLabel={t('guestList.companionName', { nth: at + 1, total: count })}
+                    accessibilityLabel={label}
                     value={one.name}
                     placeholder={placeholder}
                     onChangeText={(name) =>
@@ -677,6 +678,7 @@ export function GuestForm({
                   {!arrived && (
                     <TextAction
                       label={t('guestList.remove')}
+                      accessibilityLabel={removeLabel}
                       onPress={() => {
                         const after = values.companions.filter((_, here) => here !== at);
                         if (
@@ -708,9 +710,7 @@ export function GuestForm({
               )}
               {arrived && (
                 <DoneLine
-                  text={t('guestList.companionStays', {
-                    name: one.name.trim() === '' ? placeholder : one.name.trim(),
-                  })}
+                  text={t('guestList.companionStays', { name: shown })}
                   size={14}
                   reads={false}
                 />
