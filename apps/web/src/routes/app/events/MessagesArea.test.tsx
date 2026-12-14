@@ -7197,6 +7197,27 @@ describe('Who it reached, per person (sc-3966)', () => {
     );
   });
 
+  it('takes focus to the check’s sentence when a recount fails and the ticks go with it', async () => {
+    await openWho({
+      'GET /api/events/ev_1/messages/m_1': () =>
+        json({ message: { ...sentWith({}), channels: ['email', 'sms'] } }),
+      'POST /api/events/ev_1/messages/m_1/resend/check': (body) =>
+        (body as { channels: string[] }).channels.includes('sms')
+          ? json(resendCheck())
+          : json({ type: 'about:blank', title: 'Oops', status: 500 }, 500),
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Resend to the 2 not reached' }));
+    const check = await screen.findByRole('alertdialog');
+    const sms = await within(check).findByRole('checkbox', { name: /SMS/ });
+    sms.focus();
+    fireEvent.click(sms);
+
+    const sentence = await within(check).findByText('Not sent. Try again in a moment.');
+    expect(within(check).queryByRole('checkbox', { name: /SMS/ })).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(sentence));
+  });
+
   it('says who the resend check leaves out, in progress and held, above the Not confirmed line', async () => {
     await openWho({
       'GET /api/events/ev_1/messages/m_1': () => json({ message: sentWith({}) }),

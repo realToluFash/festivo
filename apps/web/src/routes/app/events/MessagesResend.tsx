@@ -67,7 +67,8 @@ export function ResendCard({
         if (!current) return;
         setCheck(error instanceof ApiError && error.status === 409 ? 'none' : 'failed');
         setCheckedFor(channels);
-        shown();
+        loaded.current = true;
+        focus('check');
       },
     );
 

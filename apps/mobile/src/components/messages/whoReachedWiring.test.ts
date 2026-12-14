@@ -49,10 +49,26 @@ describe('Who it reached, wired as the demo has it (sc-3966)', () => {
 
   it('puts a screen reader back on the tick pressed when the resend check redraws around it', () => {
     expect(resend).toMatch(
-      /const channel = pressed\.current;\s+if \(channel == null\) return undefined;\s+const later = setTimeout\(\s*\(\) => moveScreenReaderFocus\(ticks\.current\[channel\] \?\? null\),/,
+      /const channel = pressed\.current;\s+if \(channel == null\) return undefined;\s+const later = setTimeout\(\s*\(\) =>\s+moveScreenReaderFocus\(\s+ticks\.current\[channel\] \?\?/,
     );
-    expect(resend).toMatch(/\}, \[shown\.kind\]\);/);
+    expect(resend).toMatch(/\}, \[shown\.kind, headRef\]\);/);
     expect(resend.match(/tickRef=\{tickRef\}/g)).toHaveLength(2);
+  });
+
+  it('puts a screen reader on what the check says when a recount takes the ticks away', () => {
+    expect(resend).toContain("(shown.kind === 'failed' ? failLine.current : headRef.current)");
+    expect(resend).toMatch(/<View ref=\{failLine\} accessible>\s+<ReadOutAlertLine/);
+  });
+
+  it('keeps Fix email address and its reason after Cancel, until a new address is saved', () => {
+    expect(pane).not.toMatch(/setOffered\(null\);\s+setRefix\(null\);/);
+    expect(pane).toContain('if (refix !== person.guestId) alert(person.guestId, null);');
+    expect(pane).toMatch(
+      /setFixOpen\(false\);\s+setRefix\(\(was\) => \(was === guestId \? null : was\)\);\s+alert\(guestId, null\);/,
+    );
+    expect(pane).toContain(
+      'alert: fixOpen && fixing?.guestId === guestId ? null : (alerts[guestId] ?? null),',
+    );
   });
 
   it('says why and offers Fix email address again when Soirely can’t email the fixed address', () => {

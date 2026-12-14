@@ -55,6 +55,7 @@ export function ResendCard({
   const [all, setAll] = useState(false);
   const ticks = useRef<Partial<Record<GuestMessageChannel, ViewInstance | null>>>({});
   const pressed = useRef<GuestMessageChannel | null>(null);
+  const failLine = useRef<ViewInstance>(null);
   const tickRef = (channel: GuestMessageChannel) => (node: ViewInstance | null) => {
     ticks.current[channel] = node;
   };
@@ -95,24 +96,32 @@ export function ResendCard({
     return () => clearTimeout(later);
   }, [asked, headRef]);
 
-  // A tick that moves the check between None of the {n} and Send to {n} draws its chips again, so a screen reader is put back on the one pressed.
+  // A tick that moves the check between None of the {n} and Send to {n} draws its chips again, so a screen reader is put back on the one pressed; a recount that takes the chips away puts it on what the check says instead.
   useEffect(() => {
     const channel = pressed.current;
     if (channel == null) return undefined;
     const later = setTimeout(
-      () => moveScreenReaderFocus(ticks.current[channel] ?? null),
+      () =>
+        moveScreenReaderFocus(
+          ticks.current[channel] ?? (shown.kind === 'failed' ? failLine.current : headRef.current),
+        ),
       SETTLED_MS,
     );
 
     return () => clearTimeout(later);
-  }, [shown.kind]);
+  }, [shown.kind, headRef]);
 
   if (shown.kind === 'counting') return <SendingLine words={t('eventMessages.counting')} />;
 
   if (shown.kind === 'failed')
     return (
       <CheckFrame testID="messages.resend.failed">
-        <ReadOutAlertLine text={t('eventMessages.failRefused')} testID="messages.resend.failLine" />
+        <View ref={failLine} accessible>
+          <ReadOutAlertLine
+            text={t('eventMessages.failRefused')}
+            testID="messages.resend.failLine"
+          />
+        </View>
         <TextAction
           label={t('eventMessages.who.backToWho')}
           onPress={onBack}
