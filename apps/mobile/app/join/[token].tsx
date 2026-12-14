@@ -398,8 +398,8 @@ function Ask({
 
     // Replaced, switched off or deleted since the screen opened: every try would be refused alike (sc-11741).
     if (problem.is('request_link_dead')) {
-      await sendingSaid();
       putKeysAway();
+      await sendingSaid();
       onChange({ kind: 'dead', answer: {} });
       return;
     }

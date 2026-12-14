@@ -360,7 +360,10 @@ describe('Every other button’s sending words heard once (sc-166076)', () => {
       "setState('idle');",
     ],
     [['EnquiryScreen.tsx'], "if (refusal === 'race') await sendingSaid();", 'setAsking(refusal);'],
-    [['..', '..', 'app', 'join', '[token].tsx'], "if (problem.is('request_link_dead')) {"],
+    [
+      ['..', '..', 'app', 'join', '[token].tsx'],
+      "if (problem.is('request_link_dead')) { putKeysAway();",
+    ],
     [['..', '..', 'app', 'join', '[token].tsx'], "if (problem.is('too_many_attempts')) {"],
     [['..', '..', 'app', 'join', '[token].tsx'], 'if (standing != null) {'],
     [['..', '..', 'app', 'join', '[token].tsx'], "if (problem.is('domain_managed')) {"],
