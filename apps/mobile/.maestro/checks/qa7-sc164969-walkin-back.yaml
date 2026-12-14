@@ -1,3 +1,4 @@
+# Needs METRO_URL, EVENT (EVENT is an event today with check-in open).
 # sc-164969 tablet on its side: Back over the docked Add walk-in closes one layer at a time
 appId: host.exp.Exponent
 ---
@@ -35,6 +36,7 @@ appId: host.exp.Exponent
 - extendedWaitUntil: { visible: { id: 'checkIn.walkIn.name' }, timeout: 5000 }
 - hideKeyboard
 - assertVisible: { id: 'checkIn.walkIn.name' }
+- assertNotVisible: 'Folake Adeyemi'
 - takeScreenshot: walkin-4-reopened-after-back
 - tapOn: { id: 'checkIn.walkIn.name' }
 - eraseText: 60
@@ -42,6 +44,7 @@ appId: host.exp.Exponent
 - hideKeyboard
 - tapOn: { id: 'checkIn.walkIn.close' }
 - waitForAnimationToEnd: { timeout: 2000 }
+- assertNotVisible: { id: 'checkIn.walkIn.name' }
 - assertVisible: { id: 'checkIn.search' }
 - takeScreenshot: walkin-5-after-close
 - scrollUntilVisible: { element: { id: 'checkIn.walkIn' }, direction: DOWN, timeout: 5000 }
@@ -49,6 +52,7 @@ appId: host.exp.Exponent
 - extendedWaitUntil: { visible: { id: 'checkIn.walkIn.name' }, timeout: 5000 }
 - hideKeyboard
 - assertVisible: { id: 'checkIn.walkIn.name' }
+- assertNotVisible: 'Kemi Close'
 - takeScreenshot: walkin-6-reopened-after-close
 - back
 - waitForAnimationToEnd: { timeout: 2000 }

@@ -1,3 +1,4 @@
+# Needs METRO_URL, EVENT (EVENT is an event today with check-in open) without Bisi or Dayo: this adds both, and on a second run the search finds Bisi and Add walk-in is never offered.
 # sc-164969 tablet on its side: Back while Add walk-in is saving does what its Close does at that moment
 appId: host.exp.Exponent
 onFlowComplete:
@@ -31,6 +32,7 @@ onFlowComplete:
 - back
 - waitForAnimationToEnd: { timeout: 2000 }
 - assertVisible: { id: 'checkIn.search' }
+- assertNotVisible: { id: 'checkIn.walkIn.name' }
 - takeScreenshot: saving-2-after-back
 - runScript:
     file: ../batch/helper.js
@@ -58,6 +60,7 @@ onFlowComplete:
 - tapOn: { id: 'checkIn.walkIn.close' }
 - waitForAnimationToEnd: { timeout: 2000 }
 - assertVisible: { id: 'checkIn.search' }
+- assertNotVisible: { id: 'checkIn.walkIn.name' }
 - takeScreenshot: saving-5-after-close
 - runScript:
     file: ../batch/helper.js

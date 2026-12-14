@@ -1,3 +1,4 @@
+# Needs METRO_URL, E1 (E1 is an open enquiry whose client is Adaeze Okafor, with an email and no consultation).
 # sc-164969 tablet on its side: Back over the docked Close as lost acts as Keep it open
 appId: host.exp.Exponent
 ---
@@ -32,6 +33,7 @@ appId: host.exp.Exponent
 - tapOn: { id: 'enquiry.closeAsLost' }
 - extendedWaitUntil: { visible: { id: 'enquiry.close' }, timeout: 5000 }
 - assertVisible: { id: 'enquiry.close.keep' }
+- assertNotVisible: 'Went with another planner'
 - takeScreenshot: lost-5-reopened
 - tapOn: { id: 'enquiry.close.keep' }
 - waitForAnimationToEnd: { timeout: 2000 }

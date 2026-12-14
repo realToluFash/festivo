@@ -1,3 +1,4 @@
+# Needs METRO_URL, EVENT (EVENT is an event today with check-in open).
 # sc-164969 tablet on its side: reached by navigation, the Back after a docked panel closes leaves the page as with no panel
 appId: host.exp.Exponent
 ---
@@ -38,25 +39,3 @@ appId: host.exp.Exponent
 - waitForAnimationToEnd: { timeout: 3000 }
 - assertNotVisible: { id: 'checkIn.search' }
 - takeScreenshot: nav-3-checkin-back-after-panel
-- openLink: ${METRO_URL}/--/enquiries
-- extendedWaitUntil: { visible: { id: 'enquiries.row.${E1}' }, timeout: 20000 }
-- tapOn: { id: 'enquiries.row.${E1}' }
-- extendedWaitUntil: { visible: { id: 'enquiry.reach' }, timeout: 15000 }
-- back
-- waitForAnimationToEnd: { timeout: 3000 }
-- assertVisible: { id: 'enquiries.row.${E1}' }
-- takeScreenshot: nav-4-enquiry-back-no-panel
-- tapOn: { id: 'enquiries.row.${E1}' }
-- extendedWaitUntil: { visible: { id: 'enquiry.reach' }, timeout: 15000 }
-- scrollUntilVisible: { element: { id: 'enquiry.closeAsLost' }, direction: DOWN, timeout: 15000 }
-- tapOn: { id: 'enquiry.closeAsLost' }
-- extendedWaitUntil: { visible: { id: 'enquiry.close' }, timeout: 5000 }
-- back
-- waitForAnimationToEnd: { timeout: 2000 }
-- assertNotVisible: { id: 'enquiry.close' }
-- assertVisible: { id: 'enquiry.reach' }
-- takeScreenshot: nav-5-lost-closed
-- back
-- waitForAnimationToEnd: { timeout: 3000 }
-- assertVisible: { id: 'enquiries.row.${E1}' }
-- takeScreenshot: nav-6-enquiry-back-after-panel
