@@ -9,13 +9,7 @@ import {
 
 import { useFontsArrived } from '../fontsArrived.ts';
 import { usePhoneWidth } from '../phoneWidth.ts';
-import {
-  type BandRoom,
-  type BandSteps,
-  nameNeed,
-  nextSteps,
-  stepWanted,
-} from '../routes/app/bandRoom.ts';
+import { type BandRoom, type BandSteps, nameNeed, nextSteps } from '../routes/app/bandRoom.ts';
 import { textWidth } from '../textWidth.ts';
 
 /** sc-160238: the shell heads its desk page with the product's phone bar at 640 px or narrower; a shell that fits a phone keeps its own top. */
@@ -28,22 +22,6 @@ export function usePhoneBar(): boolean {
 /** The shell's class at a phone's width: its bar (`.dp-bar`), unless it fits a phone (`.dp-fit`). */
 export function usePhoneShell(fit: boolean): boolean {
   return usePhoneWidth() && !fit;
-}
-
-/** Pages that draw no Assistant start at its step, so they give up Menu's word and then the mark (sc-171004). */
-export function nextBarSteps(
-  steps: BandSteps,
-  now: BandRoom,
-  freed: readonly number[],
-  floor: 0 | 1,
-): BandSteps {
-  const next = nextSteps(steps, now, freed);
-
-  if (next >= floor) return next;
-
-  return steps < 3 && stepWanted(now.room, now.frees, now.need, now.whole)
-    ? ((steps + 1) as BandSteps)
-    : steps;
 }
 
 function assistantIn(row: HTMLElement): HTMLElement | null {
@@ -119,7 +97,7 @@ export function useBarSteps(
       // What a taken step freed was measured for its own name, face and bar, so a new one starts again from the first step.
       if (now == null || current.key !== asked) {
         current.key = now == null ? '' : asked;
-        current.freed = floor === 1 ? [0] : [];
+        current.freed = [];
 
         if (current.steps !== floor) {
           current.steps = floor;
@@ -130,7 +108,7 @@ export function useBarSteps(
 
       if (now == null) return;
 
-      const next = nextBarSteps(current.steps, now, current.freed, floor);
+      const next = nextSteps(current.steps, now, current.freed, floor);
 
       if (next > current.steps) current.freed[current.steps] = now.frees;
       current.freed.length = next;
