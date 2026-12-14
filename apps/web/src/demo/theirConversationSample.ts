@@ -3,7 +3,12 @@ import type { Channel, Where } from './messages.ts';
 /** The latest message in a guest's conversation: a stop or start line, or Done by, is never one. */
 export type Latest =
   | { from: 'guest'; text: string; where: Where; done?: boolean }
-  | { from: 'hosts'; text: string; told: readonly Channel[]; got: 'sent' | 'delivered' | 'read' };
+  | {
+      from: 'hosts';
+      text: string;
+      told: readonly Channel[];
+      got: 'notSent' | 'sending' | 'sent' | 'delivered' | 'read';
+    };
 
 /** Guests A's Their conversation row, as sc-3976 counts it: every message they wrote and every one sent to them, an answer once however many channels told them. */
 export interface TheirConversation {

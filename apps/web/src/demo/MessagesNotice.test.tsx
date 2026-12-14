@@ -318,5 +318,13 @@ describe('a guest’s conversation at a desk (sc-3976)', () => {
       screen.getByText('Your answer goes on their page. Soirely tells them by WhatsApp.'),
     ).toBeDefined();
     expect(screen.queryByText('Valentina Restrepo')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    expect(
+      await screen.findByRole('menuitem', {
+        name: 'Stop Unnamed guest writing from their page…',
+      }),
+    ).toBeDefined();
+    expect(screen.queryByText(/Valentina Restrepo/)).toBeNull();
   });
 });

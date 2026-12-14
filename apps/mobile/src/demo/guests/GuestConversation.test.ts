@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { conversationRow, conversationRowOf } from './GuestConversation.ts';
+import { conversationRow, conversationRowOf, conversationRowOn } from './GuestConversation.ts';
 import { guestOf } from './GuestsModel.ts';
 
 describe('Their conversation’s row on a guest’s page (sc-3976)', () => {
@@ -42,5 +42,28 @@ describe('Their conversation’s row on a guest’s page (sc-3976)', () => {
     expect(conversationRow([{ kind: 'ours', text: 'See you there.', told: [] }]).line).toBe(
       'See you there. · On their page',
     );
+  });
+
+  it('takes only the first line of a message of two paragraphs', () => {
+    expect(
+      conversationRow([{ kind: 'theirs', text: 'Two questions.\nIs there parking?', where: 'sms' }])
+        .line,
+    ).toBe('Two questions. · SMS · Waiting');
+    expect(
+      conversationRow([
+        { kind: 'ours', text: 'Yes.\nUnder the hotel.', told: [{ by: 'sms', got: 'read' }] },
+      ]).line,
+    ).toBe('Yes. · SMS · Read');
+    expect(conversationRow([{ kind: 'ours', text: 'Yes.\nUnder the hotel.', told: [] }]).line).toBe(
+      'Yes. · On their page',
+    );
+  });
+
+  it('keeps the state’s row on its own guest, and the default on a second guest opened', () => {
+    expect(conversationRowOn('conversationWaiting', 'ines')).toEqual(
+      conversationRowOf('conversationWaiting'),
+    );
+    expect(conversationRowOn('conversationWaiting', 'kwame')).toEqual(conversationRowOf(null));
+    expect(conversationRowOn('conversationTold', 'ines')).toEqual(conversationRowOf(null));
   });
 });

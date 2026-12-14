@@ -4504,10 +4504,7 @@ function guestRow(inbox: Inbox, id: GuestId): Row {
     title: guest.name,
     line: tapped?.line ?? line,
     when: tapped?.when ?? (fresh ? MW.now : (answer?.at ?? (arrived ? NOW : guest.row))),
-    lead:
-      guest.initials === ''
-        ? { kind: 'unknown' }
-        : { kind: 'guest', initials: guest.initials, unread: !done },
+    lead: { kind: 'guest', initials: guest.initials, unread: !done },
     tag: null,
     fresh,
   };

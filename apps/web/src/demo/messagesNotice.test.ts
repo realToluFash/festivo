@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { EVENT_NAME, HOSTS, noticeOf, noticePrice, sectionsOf, seedOf } from './messages.ts';
+import { EVENT_NAME, HOSTS, noticeOf, noticePrice, rowOf, sectionsOf, seedOf } from './messages.ts';
 import {
   NOTICE_STATES,
   attachmentsWords,
@@ -191,5 +191,15 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
     );
     expect(noticeCaseOf('noticeAskFailed')?.ask).toBe('failed');
     expect(noticeCaseOf('noticeAskLimited')?.ask).toBe('limited');
+  });
+});
+
+describe('A guest with no name (sc-3976)', () => {
+  it('keeps a matched guest’s lead, unread, not the Not matched mark', () => {
+    expect(rowOf(seedOf('unnamedGuest'), 'valentina', []).lead).toEqual({
+      kind: 'guest',
+      initials: '',
+      unread: true,
+    });
   });
 });

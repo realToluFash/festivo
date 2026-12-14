@@ -374,7 +374,7 @@ function GuestThread({
         lead={
           <LeadMark
             lead={
-              (guest != null && guest.initials !== '') || match != null
+              guest != null || match != null
                 ? {
                     kind: 'guest',
                     initials: guest?.initials ?? match?.initials ?? '',

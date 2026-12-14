@@ -1,4 +1,4 @@
-import type { GuestsState } from './GuestsModel.ts';
+import { type GuestsState, guestOf } from './GuestsModel.ts';
 import { W, say } from './GuestsWords.ts';
 
 export type Delivery = 'sending' | 'sent' | 'delivered' | 'read' | 'notSent';
@@ -41,16 +41,15 @@ export function conversationRow(items: readonly Item[]): ConversationRow {
   const title = messages.length === 1 ? W.convOneMessage : say.messages(messages.length);
 
   if (latest == null) return { title, line: '' };
+  const first = latest.text.split('\n')[0] ?? '';
   if (latest.kind === 'theirs')
     return {
       title,
-      line: [
-        latest.text,
-        WHERE[latest.where],
-        latest.done === true ? W.convDone : W.convWaiting,
-      ].join(' · '),
+      line: [first, WHERE[latest.where], latest.done === true ? W.convDone : W.convWaiting].join(
+        ' · ',
+      ),
     };
-  if (latest.told.length === 0) return { title, line: `${latest.text} · ${W.convOnTheirPage}` };
+  if (latest.told.length === 0) return { title, line: `${first} · ${W.convOnTheirPage}` };
 
   const got = latest.told.reduce<Delivery>(
     (far, one) => (FURTHEST.indexOf(one.got) > FURTHEST.indexOf(far) ? one.got : far),
@@ -59,9 +58,7 @@ export function conversationRow(items: readonly Item[]): ConversationRow {
 
   return {
     title,
-    line: [latest.text, channels.format(latest.told.map((one) => WHERE[one.by])), GOT[got]].join(
-      ' · ',
-    ),
+    line: [first, channels.format(latest.told.map((one) => WHERE[one.by])), GOT[got]].join(' · '),
   };
 }
 
@@ -107,4 +104,9 @@ const SAMPLE: Partial<Record<GuestsState, readonly Item[]>> = {
 /** The row as each state draws it; otherwise the message to many every guest had. */
 export function conversationRowOf(state: GuestsState | null): ConversationRow {
   return conversationRow((state == null ? undefined : SAMPLE[state]) ?? EVERY_GUEST);
+}
+
+/** The row on the guest who is open: the state's sample only on its own guest, so another guest opened from the list keeps the default. */
+export function conversationRowOn(state: GuestsState | null, open: string | null): ConversationRow {
+  return conversationRowOf(open != null && open === guestOf(state) ? state : null);
 }

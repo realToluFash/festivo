@@ -11,7 +11,13 @@ export {
   type TheirConversation,
 } from './theirConversationSample.ts';
 
-const GOT = { sent: MW.sent, delivered: MW.delivered, read: MW.read } as const;
+const GOT = {
+  notSent: MW.notSent,
+  sending: MW.sending,
+  sent: MW.sent,
+  delivered: MW.delivered,
+  read: MW.read,
+} as const;
 
 export function conversationRowOf(conversation: TheirConversation): {
   title: string;

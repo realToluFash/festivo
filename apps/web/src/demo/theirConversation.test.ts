@@ -40,6 +40,17 @@ describe('Their conversation’s row on a guest (sc-3976, #172495)', () => {
     ).toBe('Thank you! · Email · Done');
   });
 
+  it('says Sending and Not sent, Not sent when every channel failed', () => {
+    const answer = (got: 'sending' | 'notSent') =>
+      conversationRowOf({
+        messages: 2,
+        latest: { from: 'hosts', text: 'Yes.', told: ['email'], got },
+      }).line;
+
+    expect(answer('sending')).toBe('Yes. · Email · Sending…');
+    expect(answer('notSent')).toBe('Yes. · Email · Not sent');
+  });
+
   it('opens each state on its guest with the row', () => {
     const opened = (
       ['conversationWaiting', 'conversationStopped', 'conversationTold'] as const

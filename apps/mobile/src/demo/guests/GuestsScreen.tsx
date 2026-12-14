@@ -31,7 +31,7 @@ import { useSideListWidth } from '../../layout/useLayout.ts';
 import { Ask } from '../../components/Summary.tsx';
 import { AddGuest, ChoosePeople, ReviewList } from './GuestAdd.tsx';
 import { EditGuest, MarkInvited, RecordReply } from './GuestEdit.tsx';
-import { conversationRowOf } from './GuestConversation.ts';
+import { conversationRowOn } from './GuestConversation.ts';
 import { GuestPage } from './GuestPage.tsx';
 import { remindOffered } from './SendReminder.ts';
 import { AgreeWhatsApp } from './GuestWhatsApp.tsx';
@@ -575,7 +575,7 @@ export function GuestsScreen({
         unmarked={unmarked}
         seat={guest == null ? null : seats?.[guest.key]}
         remind={guest != null && remindOffered(guest.kind, owner, closedOf(event, now))}
-        conversation={conversationRowOf(state)}
+        conversation={conversationRowOn(state, guest?.key ?? null)}
         status={status}
         nameRef={nameRef}
         refFor={refFor}
