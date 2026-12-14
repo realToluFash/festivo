@@ -26,6 +26,15 @@
   justify-self: end;
 }
 
+.sc-spent {
+  min-width: 0;
+  max-width: 100%;
+  color: var(--colorInkSecondary);
+  font: var(--typeBody);
+  text-align: end;
+  overflow-wrap: break-word;
+}
+
 .sc-asked {
   grid-template-columns: minmax(0, 1fr) auto;
   padding: var(--spaceSm) 0;
@@ -103,6 +112,10 @@
 
   .sc-ledger > .sc-act {
     justify-self: start;
+  }
+
+  .sc-ledger > .sc-spent {
+    text-align: start;
   }
 
   .sc-ledger > .sc-no-action {

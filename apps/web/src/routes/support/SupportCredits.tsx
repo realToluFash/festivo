@@ -14,6 +14,7 @@ import { api } from '../../api.ts';
 import { Glyph } from '../../components/Glyph.tsx';
 import { Ask, AskAlert, Dialog, Field } from '../../components/SettingsParts.tsx';
 import { dateLocale } from '../../i18n/index.ts';
+import { focusLost } from '../../layers.ts';
 import { lineWords, signedCredits } from '../app/settings/creditLines.ts';
 import { CardOf } from './supportBillingCards.tsx';
 import { useCard } from './supportBillingRead.ts';
@@ -115,13 +116,25 @@ export function CreditsCard({
   const [deciding, setDeciding] = useState<Deciding | null>(null);
   const [told, setTold] = useState<string | null>(null);
   const { readAgain } = read;
+  const refocus = useRef(false);
+
+  const readAfterDialog = useCallback(() => {
+    refocus.current = true;
+    readAgain();
+  }, [readAgain]);
+
+  useEffect(() => {
+    if (read.state.kind !== 'loaded' || !refocus.current) return;
+    refocus.current = false;
+    if (focusLost()) document.getElementById('sb-credits')?.focus();
+  }, [read.state]);
 
   const done = useCallback(
     (words: string) => {
       setTold(words);
-      readAgain();
+      readAfterDialog();
     },
-    [readAgain],
+    [readAfterDialog],
   );
 
   return (
@@ -147,7 +160,10 @@ export function CreditsCard({
               organisationId={organisationId}
               credits={value}
               action={acting}
-              onDismiss={() => setActing(null)}
+              onDismiss={(refused) => {
+                setActing(null);
+                if (refused) readAfterDialog();
+              }}
               onDone={(answer) => {
                 setActing(null);
                 done(toldOf(answer, false, value.approvalAbove, t));
@@ -265,6 +281,8 @@ function Credits({
               <span className="sb-amount sb-credits">{signedCredits(line.credits, locale)}</span>
               {line.creditBack == null ? (
                 <span className="sc-no-action" />
+              ) : line.creditBack.left === 0 ? (
+                <span className="sc-act sc-spent">{t(k('creditedBackInFull'))}</span>
               ) : (
                 <button
                   type="button"
@@ -359,7 +377,7 @@ function CreditDialog({
   organisationId: string;
   credits: SupportCredits;
   action: Action;
-  onDismiss: () => void;
+  onDismiss: (refused: boolean) => void;
   onDone: (answer: SupportCorrected) => void;
 }) {
   const { t } = useTranslation();
@@ -371,6 +389,7 @@ function CreditDialog({
   const [errors, setErrors] = useState<CreditErrors>({});
   const [failed, setFailed] = useState(false);
   const [sending, setSending] = useState(false);
+  const [refused, setRefused] = useState(false);
   const [focusFirst, setFocusFirst] = useState(0);
   const first = useRef<HTMLInputElement>(null);
 
@@ -419,6 +438,7 @@ function CreditDialog({
           ...(said.credits == null ? {} : { amount: said.credits }),
           ...(said.reason == null ? {} : { reason: said.reason }),
         });
+        if (said.credits != null) setRefused(true);
         setFocusFirst((n) => n + 1);
         return;
       }
@@ -436,7 +456,7 @@ function CreditDialog({
       locked={sending}
       first={first}
       onDismiss={() => {
-        if (!sending) onDismiss();
+        if (!sending) onDismiss(refused);
       }}
       onConfirm={save}
     >

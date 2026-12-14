@@ -10509,6 +10509,7 @@
         "grantVerb": "Conceder",
         "creditBack": "Devolver créditos…",
         "creditBackName": "Devolver créditos: {{line}}…",
+        "creditedBackInFull": "Créditos devueltos por completo",
         "creditBackTitle": "Devolver créditos",
         "creditBackVerb": "Devolver",
         "amount": "Cantidad, en créditos",
