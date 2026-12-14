@@ -1,0 +1,15 @@
+# sc-166076 (qa3): signed out, Reset your password with ${EMAIL2} typed, the keyboard down, for a TalkBack double-tap on Send the link (or KEYS=1: keyboard up, for its Send key). Vars: EMAIL2.
+appId: host.exp.Exponent
+---
+- runFlow: ../sign-out.yaml
+- openLink: ${METRO_URL}/--/forgot-password
+- extendedWaitUntil: { visible: { id: 'recovery.email' }, timeout: 30000 }
+- tapOn: { id: 'recovery.email' }
+- inputText: ${EMAIL2}
+- runFlow:
+    when: { true: "${typeof KEYS === 'undefined' || !KEYS}" }
+    commands:
+      - hideKeyboard
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: { id: 'recovery.send' }
+- takeScreenshot: forgot

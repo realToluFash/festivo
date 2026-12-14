@@ -1,0 +1,15 @@
+# sc-166076 (qa3): signed out, Create your account with every field filled and the keyboard down, for a TalkBack double-tap on Create account. Vars: NEWEMAIL.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/register
+- extendedWaitUntil: { visible: { id: 'register.name' }, timeout: 30000 }
+- tapOn: { id: 'register.name' }
+- inputText: Bisi Adeleke
+- tapOn: { id: 'register.email' }
+- inputText: ${NEWEMAIL}
+- tapOn: { id: 'register.password' }
+- inputText: correct-horse-battery-9
+- swipe: { start: '50%, 30%', end: '50%, 60%', duration: 400 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: { id: 'register.submit' }
+- takeScreenshot: .qa/sc166076/register-out

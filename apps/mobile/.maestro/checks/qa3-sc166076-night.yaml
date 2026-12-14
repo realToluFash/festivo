@@ -1,0 +1,10 @@
+# sc-166076 (qa3): a staff member's Your night with its clock card on screen, for a TalkBack double-tap on Clock in or Clock out. Vars: EV.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}/my-night
+- extendedWaitUntil: { visible: { id: 'myNight.clock' }, timeout: 30000 }
+- scrollUntilVisible:
+    { element: { id: 'myNight.clock' }, direction: DOWN, timeout: 15000, centerElement: true }
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: { id: 'myNight.clock' }
+- takeScreenshot: night

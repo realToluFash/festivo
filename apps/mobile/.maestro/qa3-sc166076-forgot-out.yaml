@@ -1,0 +1,12 @@
+# sc-166076 (qa3): signed out already, Reset your password with ${EMAIL2} typed and the keyboard down, for a TalkBack double-tap on Send the link.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/forgot-password
+- extendedWaitUntil: { visible: { id: 'recovery.email' }, timeout: 30000 }
+- tapOn: { id: 'recovery.email' }
+- eraseText: 80
+- inputText: ${EMAIL2}
+- hideKeyboard
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: { id: 'recovery.send' }
+- takeScreenshot: .qa/sc166076/forgot-out
