@@ -44,7 +44,7 @@ export default function ResetPassword() {
   const [short, setShort] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
   const typed = useRef('');
-  useSendingWords(
+  const sendingSaid = useSendingWords(
     status.kind === 'saving'
       ? t('recovery.saving')
       : status.kind === 'unread' && status.trying
@@ -107,6 +107,7 @@ export default function ResetPassword() {
 
     try {
       const next = await nextAfterSignIn(await api.resetPassword(token, typed.current));
+      await sendingSaid();
       sayOnLanding('recovery.changed');
       router.replace(next);
     } catch (error) {

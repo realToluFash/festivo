@@ -318,10 +318,20 @@ describe('Every other button’s sending words heard once (sc-166076)', () => {
     [['..', '..', 'app', '(sign-in)', 'forgot-password.tsx'], 'await api.forgotPassword(email);'],
     [['..', '..', 'app', 'phone.tsx'], 'await api.setPhone(country, number);'],
     [['..', '..', 'app', 'register.tsx'], 'password));'],
+    [['..', '..', 'app', 'reset-password.tsx'], 'typed.current));'],
+    [['..', '..', 'app', 'complete-profile.tsx'], 'termsAccepted: terms, });'],
+    [['..', '..', 'app', 'lost-two-factor.tsx'], 'await holdRecovery(started.recovery);'],
+    [
+      ['..', '..', 'app', 'join', '[token].tsx'],
+      'await api.askThroughRequestLink(token, message);',
+    ],
+    [['..', '..', 'app', '(sign-in)', 'sign-in.tsx'], '.then(async (next) => {'],
+    [['CreateWalkWindow.tsx'], "if (answer.kind === 'created') {"],
+    [['..', '..', 'app', 'unreachable.tsx'], 'answered: () => void', 'sendingSaid().then('],
   ])(
     '%s waits for its words to be said before the answer replaces the button (sc-166076)',
-    (path, answered) => {
-      expect(squeezed(source(...path))).toContain(`${answered} await sendingSaid();`);
+    (path, answered, said = 'await sendingSaid();') => {
+      expect(squeezed(source(...path))).toContain(`${answered} ${said}`);
     },
   );
 });

@@ -129,7 +129,7 @@ export default function LostTwoFactor() {
     }
   }
 
-  async function start(opening: RecoveryOpening): Promise<void> {
+  async function start(opening: RecoveryOpening, sendingSaid: () => Promise<void>): Promise<void> {
     if (challenge == null) {
       setView({ kind: 'signIn' });
       return;
@@ -140,6 +140,7 @@ export default function LostTwoFactor() {
     try {
       const started = await api.startRecovery(challenge);
       await holdRecovery(started.recovery);
+      await sendingSaid();
       markTap();
       setView({ kind: 'request', ...started });
     } catch (refusal) {
@@ -183,7 +184,7 @@ export default function LostTwoFactor() {
           opening={view.opening}
           limitedUntil={view.limitedUntil}
           sending={view.sending}
-          onSend={() => void start(view.opening)}
+          onSend={(sendingSaid) => void start(view.opening, sendingSaid)}
         />
       );
     }
@@ -313,13 +314,13 @@ function Start({
   opening: RecoveryOpening;
   limitedUntil: string | null;
   sending: boolean;
-  onSend: () => void;
+  onSend: (sendingSaid: () => Promise<void>) => void;
 }) {
   const { t } = useTranslation();
   const tapped = useContext(Tapped);
   const emailOnly = opening.phone == null;
   const sendingWords = t(emailOnly ? 'lostTwoFactor.sendingEmailOnly' : 'lostTwoFactor.sending');
-  useSendingWords(sending ? sendingWords : undefined);
+  const sendingSaid = useSendingWords(sending ? sendingWords : undefined);
   const steps = [
     opening.phone == null
       ? t('lostTwoFactor.step1EmailOnly', { email: opening.email })
@@ -337,7 +338,7 @@ function Start({
         <PrimaryButton
           label={t(emailOnly ? 'lostTwoFactor.sendEmailOnly' : 'lostTwoFactor.send')}
           busyLabel={sendingWords}
-          onPress={onSend}
+          onPress={() => onSend(sendingSaid)}
           busy={sending}
           off={limitedUntil != null}
           testID="lostTwoFactor.send"
