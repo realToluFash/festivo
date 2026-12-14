@@ -268,7 +268,9 @@ describe('a press in a table’s panel leaves the keys on the next request (sc-1
     expect(pressSettles('decline', 'refused')).toBe('stays');
   });
 
-  it('puts the keys on the panel’s own Close, but not with a screen reader on (sc-164578)', () => {
-    expect(room).toMatch(/keysToClose=\{\(\) => keysToPanel\(true\)\}/u);
+  it('puts the keys on the panel’s own Close', () => {
+    expect(room).toMatch(
+      /keysToClose=\{\(\) => moveKeys\(tiles\.current\.get\(PANEL_CLOSE\) \?\? null\)\}/u,
+    );
   });
 });

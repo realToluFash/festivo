@@ -850,7 +850,7 @@ function Room({
       read={read}
       inCard={column}
       closeRef={tileRef(PANEL_CLOSE)}
-      keysToClose={() => keysToPanel(true)}
+      keysToClose={() => moveKeys(tiles.current.get(PANEL_CLOSE) ?? null)}
       beforeClose={panelBack}
       closeHeard={{
         onFocus: () => gate(PANEL_BACK, true),
