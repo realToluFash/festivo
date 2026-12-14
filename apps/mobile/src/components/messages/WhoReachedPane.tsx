@@ -224,7 +224,11 @@ export function WhoReachedPane({
     setBusy(person.guestId);
     api
       .resendCheck(event.id, message.id, channels, person.guestId)
-      .then((check) => api.resend(event.id, message.id, channels, person.guestId, check.rates))
+      .then((check) => {
+        if (check.people === 0) throw new Error('nobody to send to');
+
+        return api.resend(event.id, message.id, channels, person.guestId, check.rates);
+      })
       .then(
         () => {
           setOffered(null);

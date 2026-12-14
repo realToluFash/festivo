@@ -29,14 +29,20 @@ describe('Who it reached, wired as the demo has it (sc-3966)', () => {
     expect(pane).toMatch(/onChanged\(\);\s+if \(manages\) \{\s+setOffered\(\{ guestId, fix \}\);/);
   });
 
-  it('sends again on the fix’s channels, checked first, and Not now only drops the offer', () => {
+  it('sends again on the fix’s channels, checked first, and nothing when the check finds nobody to send to, and Not now only drops the offer', () => {
     expect(pane).toContain('const channels = againChannelsOf(offered.fix, person.deliveries);');
     expect(pane).toMatch(
-      /\.resendCheck\(event\.id, message\.id, channels, person\.guestId\)\s+\.then\(\(check\) =>\s+api\.resend\(event\.id, message\.id, channels, person\.guestId, check\.rates\)/,
+      /\.resendCheck\(event\.id, message\.id, channels, person\.guestId\)\s+\.then\(\(check\) => \{\s+if \(check\.people === 0\) throw new Error\('nobody to send to'\);\s+return api\.resend\(event\.id, message\.id, channels, person\.guestId, check\.rates\);/,
     );
     expect(pane).toMatch(/onNotNow: \(person\) => \{\s+setOffered\(null\);/);
     expect(screen).toContain('testID={`messages.again.${person.guestId}`}');
     expect(screen).toContain('testID={`messages.notNow.${person.guestId}`}');
+  });
+
+  it('says Not sent, never Sent, when sending again sent nothing', () => {
+    expect(pane).toMatch(
+      /refusedByStop\(error\)\s+\? refused\(person\.guestId\)\s+: alert\(person\.guestId, t\('eventMessages\.who\.textNotSent', \{ name: person\.name \}\)\)/,
+    );
   });
 
   it('checks Try SMS instead’s cost before Send by SMS, at the rates it showed', () => {

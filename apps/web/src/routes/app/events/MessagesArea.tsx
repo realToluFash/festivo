@@ -4632,7 +4632,11 @@ function ReachedPane({
     setAgainRefused(false);
     api
       .resendCheck(desk.event.id, id, channels, guestId)
-      .then((check) => api.resend(desk.event.id, id, channels, guestId, check.rates))
+      .then((check) => {
+        if (check.people === 0) throw new Error('nobody to send to');
+
+        return api.resend(desk.event.id, id, channels, guestId, check.rates);
+      })
       .then(
         () => {
           setOffered(null);
