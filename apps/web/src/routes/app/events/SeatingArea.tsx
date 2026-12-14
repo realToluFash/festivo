@@ -872,7 +872,12 @@ function Plan({
   const [heard, setHeard] = useState('');
   const unsaved = useRef<UnsavedStep | null>(null);
   /** A deletion that never saved, kept on this device: what Undo takes back first. */
-  const lostDelete = useRef<string | null>(null);
+  const lostDelete = useRef<{ token: string; ids: string } | null>(null);
+  const [lostShown, setLostShown] = useState(false);
+  const setLost = (lost: { token: string; ids: string } | null) => {
+    lostDelete.current = lost;
+    setLostShown(lost != null);
+  };
   const queued = useRef<Record<string, Placement>>({});
   const sentFor = useRef<Set<string> | null>(null);
   const [histShown, setHistShown] = useState<{ of: string | null; h: History }>({
@@ -883,6 +888,7 @@ function Plan({
   const histNow = () =>
     hist.current.of === (newest.current?.id ?? null) ? hist.current.h : NO_HISTORY;
   const setHist = (h: History) => {
+    setLost(null);
     hist.current = { of: newest.current?.id ?? null, h };
     setHistShown(hist.current);
   };
@@ -911,7 +917,10 @@ function Plan({
   const shownHist = histShown.of === (given.plan?.id ?? null) ? histShown.h : NO_HISTORY;
   const canUndo =
     !locked &&
-    (save === 'notSaved' || (bar?.undo != null && bar.room !== true) || shownHist.past.length > 0);
+    (lostShown ||
+      save === 'notSaved' ||
+      (bar?.undo != null && bar.room !== true) ||
+      shownHist.past.length > 0);
   const canRedo = !locked && shownHist.future.length > 0;
   const [picked, setPicked] = useState<SeatingLayout | null>(null);
   const handOver = useHandOver();
@@ -1746,7 +1755,7 @@ function Plan({
     for (const item of items) queued.current[item.id] = item;
     setPlacements((was) => ({ ...was, ...Object.fromEntries(items.map((one) => [one.id, one])) }));
     unsaved.current = null;
-    lostDelete.current = null;
+    setLost(null);
     setSave('saving');
     if (tool) setBar(null);
     else dropRefusal();
@@ -1804,11 +1813,15 @@ function Plan({
   const versionNow = (id: string): number => itemOf(id, newest.current)?.one.version ?? 0;
   const refNow = (kind: FloorItem['kind'], id: string) => ({ kind, id, version: versionNow(id) });
 
-  /** A deletion is kept on this device until it is saved, as a move is (sc-5029). */
+  /** A deletion is kept on this device until it is saved, as a move is; deleting the same items again replaces it (sc-5029). */
   const keepingDelete = <A,>(refs: KeptRef[], send: () => Promise<A>): Promise<A> => {
-    const token = stepToken();
+    const ids = refs
+      .map((ref) => ref.id)
+      .sort()
+      .join(' ');
+    const token = lostDelete.current?.ids === ids ? lostDelete.current.token : stepToken();
 
-    lostDelete.current = null;
+    setLost(null);
     keepStep(event.id, userId, { token, items: [], deletes: refs });
     return send().then(
       (answer) => {
@@ -1817,7 +1830,7 @@ function Plan({
       },
       (error: unknown) => {
         if (error instanceof ApiError && error.status < 500) forgetStep(event.id, userId, token);
-        else lostDelete.current = token;
+        else setLost({ token, ids });
         throw error;
       },
     );
@@ -1941,7 +1954,7 @@ function Plan({
     const ids = shownBy(ready.step, ready.way).map((id) => renamed[id] ?? id);
     const words = t(ready.way === 'undo' ? 'seating.undone' : 'seating.redone');
     const cameBack = ids.length > 0 && madeBack(ready.step);
-    const removed = ids.length === 0 && madeBack(ready.step) && ready.skipped.length === 0;
+    const removed = ids.length === 0 && madeBack(ready.step);
     const firstItem = () =>
       [...document.querySelectorAll<SVGElement>(`.st-room :is(${ITEM})`)].find((item) =>
         ITEM_ATTRIBUTES.some((name) => ids.includes(item.getAttribute(name) ?? '')),
@@ -2121,6 +2134,16 @@ function Plan({
         }
       }
       setSave('saved');
+      /** An item Restore moved and then deleted comes back by Undo where it was before Restore. */
+      for (const step of deleted)
+        if (step.kind === 'delete')
+          for (const one of step.made) {
+            const change = made.get(one.id);
+
+            if (change == null) continue;
+            Object.assign(one.item, change.before);
+            made.delete(one.id);
+          }
       const done: RoomStep[] = [
         ...(made.size > 0 ? [{ kind: 'place' as const, changes: [...made.values()] }] : []),
         ...deleted,
@@ -2176,8 +2199,8 @@ function Plan({
     const lost = lostDelete.current;
 
     if (lost != null) {
-      lostDelete.current = null;
-      forgetStep(event.id, userId, lost);
+      setLost(null);
+      forgetStep(event.id, userId, lost.token);
       setBar({ tone: 'undo', words: t('seating.undone') });
       return;
     }
@@ -2642,7 +2665,7 @@ function Plan({
   ) => {
     setSave('saving');
     setBar(null);
-    lostDelete.current = null;
+    setLost(null);
     const mine = (pressedStep.current += 1);
 
     queue.current = queue.current.then(async () => {
