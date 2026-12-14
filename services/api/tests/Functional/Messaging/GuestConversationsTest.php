@@ -7,6 +7,8 @@ namespace App\Tests\Functional\Messaging;
 use App\Domain\Messaging\Conversations\EventReplyAddresses;
 use App\Domain\Messaging\Conversations\InboundRecorder;
 use App\Domain\Messaging\Conversations\Model\InboundMatch;
+use App\Domain\Messaging\GuestMessages\GuestMessageNotice;
+use App\Domain\Messaging\GuestMessages\GuestSuppressions;
 use App\Domain\Messaging\NotificationWorker;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
@@ -17,6 +19,7 @@ use App\Entity\Organisation;
 use App\Entity\Role;
 use App\Entity\User;
 use App\Enum\EventRole;
+use App\Enum\GuestChannel;
 use App\Enum\InboundChannel;
 use App\Enum\InboundKind;
 use App\Enum\MembershipStatus;
@@ -154,6 +157,9 @@ final class GuestConversationsTest extends ApiTestCase
         self::assertSame(204, $this->statusCode(), Json\encode($this->last()));
         self::assertSame([], $this->items($second));
         self::assertSame('byHand', ($this->senders($first)[0] ?? self::fail('not moved'))['matched']);
+
+        $this->text(self::NUMBER, 'See you soon', 'SM-same-event');
+        $this->assertPhoneRoute('sms:SM-same-event', $this->eventId, $first, 2);
     }
 
     #[Test]
@@ -162,6 +168,92 @@ final class GuestConversationsTest extends ApiTestCase
         $this->text('+2348099999999', 'Who is this?', 'SM2');
 
         self::assertSame(0, $this->inboundCount());
+    }
+
+    #[Test]
+    public function aLaterSuccessfulTextPicksItsEventPastAnotherOrganisationsManualMatch(): void
+    {
+        $firstEvent = $this->eventId;
+        $first = $this->addWithSharedNumber('Ada Okafor');
+        $second = $this->addWithSharedNumber('Obi Okafor');
+        $this->delivery($first, 'sms', 'SM-first', '13:00');
+        $this->text(self::NUMBER, 'Where do we park?', 'SM-question');
+        $shared = $this->senders($first)[0] ?? self::fail('no shared sender');
+        $this->as($this->owner, 'PUT', $this->conversations() . '/guest:' . $first . '/senders/' . Type\string()->coerce($shared['senderId']), ['guestId' => $second]);
+        self::assertSame(204, $this->statusCode());
+
+        $this->openEventInAnotherOrganisation();
+        $guest = $this->addWithSharedNumber('Bisi Musa');
+        $this->addWithSharedNumber('Femi Musa');
+        $this->delivery($guest, 'sms', 'SM-second', '13:05', report: 'delivered');
+        $this->text(self::NUMBER, 'Can I bring my sister?', 'SM-reply');
+
+        self::assertSame(['Can I bring my sister?'], Vec\map($this->items($guest), static fn (array $item): mixed => $item['text']));
+        self::assertSame(2, ($this->senders($guest)[0] ?? self::fail('no shared sender'))['sharedBy']);
+        self::assertSame(1, (int) self::service(Connection::class)->fetchOne('SELECT COUNT(*) FROM inbound_messages WHERE event_id = :event', ['event' => $firstEvent]));
+    }
+
+    #[Test]
+    public function aTextIgnoresLaterFailedBouncedAndWhatsAppSends(): void
+    {
+        $event = $this->eventId;
+        $guest = $this->addWithSharedNumber('Ada Okafor');
+        $this->delivery($guest, 'sms', 'SM-sent', '13:00');
+        $this->openEventInAnotherOrganisation();
+        $other = $this->addWithSharedNumber('Bisi Musa');
+        $this->delivery($other, 'sms', 'SM-failed', '13:05', status: 'failed');
+        $this->delivery($other, 'sms', 'SM-bounced', '13:10', report: 'bounced');
+        $this->delivery($other, 'whatsapp', 'wamid.read', '13:15', report: 'read');
+        $this->text(self::NUMBER, 'What time does it start?', 'SM-reply');
+
+        $this->assertPhoneRoute('sms:SM-reply', $event, $guest, 1);
+    }
+
+    #[Test]
+    public function aWhatsAppQuotePicksItsEventBeforeTheLatestSend(): void
+    {
+        $event = $this->eventId;
+        $quotedGuest = $this->addWithSharedNumber('Ada Okafor');
+        $this->delivery($quotedGuest, 'whatsapp', 'wamid.quoted', '13:00');
+        $this->openEventInAnotherOrganisation();
+        $recentGuest = $this->addWithSharedNumber('Bisi Musa');
+        $this->delivery($recentGuest, 'whatsapp', 'wamid.recent', '13:15', report: 'read');
+
+        $this->whatsApp('wamid.reply', 'wamid.quoted');
+        $this->whatsApp('wamid.unknown-quote', 'wamid.unknown');
+
+        $this->assertPhoneRoute('whatsapp:wamid.reply', $event, $quotedGuest, 1);
+        $this->assertPhoneRoute('whatsapp:wamid.unknown-quote', $this->eventId, $recentGuest, 1);
+    }
+
+    #[Test]
+    public function anAmbiguousTextIsDroppedAndItsStopStillTakesEffect(): void
+    {
+        $this->addWithSharedNumber('Ada Okafor');
+        $firstOrganisation = $this->organisation->getId();
+        $this->openEventInAnotherOrganisation();
+        $this->addWithSharedNumber('Bisi Musa');
+
+        $this->text(self::NUMBER, 'Is parking available?', 'SM-ambiguous');
+        $this->text(self::NUMBER, 'STOP', 'SM-stop');
+
+        self::assertSame(0, $this->inboundCount());
+        $suppressions = self::service(GuestSuppressions::class);
+        self::assertNotEmpty($suppressions->among($firstOrganisation, GuestChannel::Texts, [self::NUMBER]));
+        self::assertNotEmpty($suppressions->among($this->organisation->getId(), GuestChannel::Texts, [self::NUMBER]));
+    }
+
+    #[Test]
+    public function aNumberSharedWithinOneOrganisationFallsBackToItsNewestGuest(): void
+    {
+        $this->addWithSharedNumber('Ada Okafor');
+        self::mockTime(new DateTimeImmutable('2026-11-21T13:30:00+00:00'));
+        $this->eventId = $this->live('Another wedding');
+        $guest = $this->addWithSharedNumber('Bisi Musa');
+
+        $this->text(self::NUMBER, 'Is parking available?', 'SM-newest');
+
+        $this->assertPhoneRoute('sms:SM-newest', $this->eventId, $guest, 1);
     }
 
     #[Test]
@@ -354,6 +446,76 @@ final class GuestConversationsTest extends ApiTestCase
         $signature = self::service(TwilioSignature::class);
         $this->client->request(Request::METHOD_POST, self::SMS_PATH, $fields, [], ['HTTP_X_TWILIO_SIGNATURE' => $signature->of($signature->url(self::SMS_PATH), $fields, TextPayer::Organisation)]);
         self::assertSame(200, $this->statusCode());
+    }
+
+    private function whatsApp(string $id, string $quote): void
+    {
+        $message = [
+            'from' => Str\trim_left(self::NUMBER, '+'),
+            'id' => $id,
+            'type' => 'text',
+            'text' => ['body' => 'Is parking available?'],
+            'context' => ['id' => $quote],
+        ];
+        $payload = Json\encode(['entry' => [['changes' => [['value' => ['messages' => [$message]]]]]]]);
+        $this->client->request('POST', '/api/webhooks/whatsapp', server: [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_X_HUB_SIGNATURE_256' => 'sha256=' . \hash_hmac('sha256', $payload, 'development-app-secret'),
+        ], content: $payload);
+        self::assertSame(200, $this->statusCode());
+    }
+
+    private function assertPhoneRoute(string $id, string $event, string $guest, int $sharedBy): void
+    {
+        $stored = self::service(Connection::class)->fetchNumeric(
+            'SELECT event_id, guest_id, shared_by FROM inbound_messages WHERE provider_id = :id',
+            ['id' => $id],
+        );
+        self::assertSame([$event, $guest, $sharedBy], $stored);
+    }
+
+    private function delivery(string $guest, string $channel, string $id, string $time, string $status = 'sent', ?string $report = null): void
+    {
+        self::service(Connection::class)->executeStatement(<<<'SQL'
+            WITH scheduled AS (
+                INSERT INTO scheduled_notifications
+                    (id, event_id, type, cancellation_key, source_id, trigger, due_at, audience, payload, priority, status, created_at)
+                VALUES (gen_random_uuid(), :event, :type, :id, :id, '{}', :time, '{}', '{}', 0, 'fanned_out', :time)
+                RETURNING id
+            )
+            INSERT INTO notification_deliveries
+                (id, scheduled_notification_id, event_id, type, source_id, recipient_kind, recipient_id, channel, priority,
+                 status, due_at, next_attempt_at, created_at, finished_at, address, provider_message_id, provider_report)
+            SELECT gen_random_uuid(), scheduled.id, :event, :type, :id, 'guest', :guest, :channel, 0,
+                   :status, :time, :time, :time, :time, :number, :id, :report
+              FROM scheduled
+            SQL, [
+            'event' => $this->eventId,
+            'type' => GuestMessageNotice::NAME,
+            'guest' => $guest,
+            'channel' => $channel,
+            'id' => $id,
+            'time' => '2026-11-21 ' . $time . ':00',
+            'status' => $status,
+            'number' => self::NUMBER,
+            'report' => $report,
+        ]);
+    }
+
+    private function openEventInAnotherOrganisation(): void
+    {
+        $this->owner = $this->account('owner@another-events.test');
+        $this->organisation = self::service(OrganisationFounder::class)->found($this->owner, 'Another Events', 'NG', 'Africa/Lagos');
+        self::em()->flush();
+        $this->eventId = $this->live('Another wedding');
+    }
+
+    private function addWithSharedNumber(string $name): string
+    {
+        $guest = $this->add($name, null);
+        $this->changeMobile($guest, self::NUMBER);
+
+        return $guest;
     }
 
     private function replyAddress(): string

@@ -38,14 +38,14 @@ final readonly class InboundReceiver
     }
 
     /** Anything but text arrives without its media, counted as one attachment not kept. */
-    public function whatsApp(string $from, ?string $body, ?string $providerId): void
+    public function whatsApp(string $from, ?string $body, ?string $providerId, ?string $quotedId): void
     {
-        $this->phone(InboundChannel::WhatsApp, $from, $body ?? '', null === $body ? 1 : 0, null === $providerId ? null : 'whatsapp:' . $providerId);
+        $this->phone(InboundChannel::WhatsApp, $from, $body ?? '', null === $body ? 1 : 0, null === $providerId ? null : 'whatsapp:' . $providerId, $quotedId);
     }
 
-    private function phone(InboundChannel $channel, string $from, string $body, int $attachments, ?string $providerId): void
+    private function phone(InboundChannel $channel, string $from, string $body, int $attachments, ?string $providerId, ?string $quotedId = null): void
     {
-        $match = $this->inboundMatcher->byNumber($from);
+        $match = $this->inboundMatcher->byNumber($from, $channel, $quotedId);
 
         if (null === $match) {
             return;

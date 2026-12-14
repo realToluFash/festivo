@@ -75,6 +75,7 @@ final readonly class WhatsAppWebhookController
             'id' => Type\optional(Type\string()),
             'type' => Type\string(),
             'text' => Type\optional(Type\shape(['body' => Type\string()], true)),
+            'context' => Type\optional(Type\mixed()),
         ], true)))], true);
 
         foreach ($changes->coerce(Json\decode($raw))['entry'] as $entry) {
@@ -98,7 +99,8 @@ final readonly class WhatsAppWebhookController
                         $this->whatsAppConsents->stopEverywhere($from);
                     }
 
-                    $this->inboundReceiver->whatsApp($from, 'text' === $message['type'] ? $message['text']['body'] ?? '' : null, $message['id'] ?? null);
+                    $context = Type\shape(['id' => Type\optional(Type\string())], true)->coerce($message['context'] ?? []);
+                    $this->inboundReceiver->whatsApp($from, 'text' === $message['type'] ? $message['text']['body'] ?? '' : null, $message['id'] ?? null, $context['id'] ?? null);
                 }
             }
         }
