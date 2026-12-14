@@ -211,6 +211,7 @@ import {
 import { AutomaticCard, AutomaticTile } from './AutomaticCard.tsx';
 import { ToAudience } from './ToAudience.tsx';
 import { chipWords, refusalLine } from '../../kit/whoWords.ts';
+import { toldAtSend } from '../../kit/toldAtSend.ts';
 import { useAudienceMatch } from './useAudienceMatch.ts';
 import { PhoneBar } from './PhoneBar.tsx';
 import { OverFrame } from '../FrameOverlay.tsx';
@@ -1093,6 +1094,7 @@ export function EventMessages({
   const check = () => {
     if (draft == null || !writes || waits(draft.step) || draft.written.message.trim() === '')
       return;
+    setTold((was) => toldAtSend(was, t('eventMessages.cancelledBack')));
     if (refusesAtOnce(stop?.stoppedAt)) {
       change((was) => ({ ...was, step: { kind: 'write' }, line: null, cancelled: false }));
       refuseForStop();
