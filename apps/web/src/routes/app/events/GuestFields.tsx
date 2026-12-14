@@ -105,6 +105,8 @@ export function PlacesStepper({
   arrived = [],
   refusal,
   refuses,
+  quiet = 0,
+  onPress,
   onStep,
 }: {
   host: string;
@@ -114,6 +116,10 @@ export function PlacesStepper({
   refusal?: string | undefined;
   /** A step sc-5223 refuses; the caller shows `refusal`. */
   refuses?: (kept: number[], added: number) => boolean;
+  /** Every step, before it is weighed: the caller clears `refusal`, so only the latest refusal shows. */
+  onPress?: () => void;
+  /** Bumped when another control is pressed, which takes away the stepper's own refusal. */
+  quiet?: number;
   onStep: (kept: number[], added: number) => void;
 }) {
   const { t } = useTranslation();
@@ -124,14 +130,21 @@ export function PlacesStepper({
     held: number;
     arrived: boolean;
     shape: string;
+    quiet: number;
   } | null>(null);
-  const refused = named != null && named.shape === shape ? named : null;
+  const refused = named != null && named.shape === shape && named.quiet === quiet ? named : null;
 
   function toPlaces(places: number): void {
     const step = placesTo(names, places, arrived);
 
+    onPress?.();
+    if (places <= 0 && refuses?.([], 0) === true) {
+      setNamed(null);
+      document.getElementById(`${id}-places`)?.focus();
+      return;
+    }
     if ('refused' in step) {
-      setNamed({ held: step.refused, arrived: step.arrived, shape });
+      setNamed({ held: step.refused, arrived: step.arrived, shape, quiet });
       document.getElementById(`${id}-places`)?.focus();
       return;
     }
