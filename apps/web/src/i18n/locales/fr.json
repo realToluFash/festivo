@@ -8686,6 +8686,7 @@
       "failed": "Échec",
       "notConfirmed": "Not confirmed",
       "tooLate": "Not sent: too late",
+      "stopped": "Non envoyé : messages suspendus",
       "optedOut": "Désabonnement",
       "skipped": "Skipped",
       "noEmailAddress": "Aucune adresse e-mail",
@@ -12293,8 +12294,7 @@
     "rowStatus": "Non envoyé · Messages suspendus",
     "cancelled": "Annulé par Soirely à {{time}}, lors de la suspension des messages de {{organisation}}. Il ne partira pas plus tard.",
     "cancelledAt": "{{time}} le {{day}}",
-    "creditsBack": "Les crédits mis de côté pour ce message sont de nouveau sur votre solde.",
-    "caughtLine": "Le SMS attendait {{time}}, heure locale du destinataire, et a été annulé lors de la suspension des messages."
+    "creditsBack": "Les crédits mis de côté pour ce message sont de nouveau sur votre solde."
   },
   "assistant": {
     "title": "Assistant",

@@ -5907,6 +5907,7 @@
       "failed": "Échec",
       "notConfirmed": "Not confirmed",
       "tooLate": "Not sent: too late",
+      "stopped": "Non envoyé : messages suspendus",
       "optedOut": "Désabonnement",
       "skipped": "Skipped",
       "noEmailAddress": "Aucune adresse e-mail",
@@ -7477,8 +7478,7 @@
     "rowStatus": "Non envoyé · Messages suspendus",
     "caughtWhole": "Annulé par Soirely à {{time}}, lors de la suspension des messages de {{organisation}}. Il ne partira pas plus tard.",
     "timeOnDay": "{{time}} le {{day}}",
-    "creditsBack": "Les crédits mis de côté pour ce message sont de nouveau sur votre solde.",
-    "caughtState": "Non envoyé : messages suspendus"
+    "creditsBack": "Les crédits mis de côté pour ce message sont de nouveau sur votre solde."
   },
   "enquiryDraft": {
     "draft": "Rédiger avec l’assistant",
