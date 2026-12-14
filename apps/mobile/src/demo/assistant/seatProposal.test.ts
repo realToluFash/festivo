@@ -245,6 +245,26 @@ describe('the card', () => {
     );
   });
 
+  it('leaves a row with nobody left in it out of Accept all', () => {
+    const card = proposalFor(plan(), 'everyone');
+    const m = [
+      { type: 'pick', id: 'amaka' },
+      { type: 'tapItem', id: 'rowA' },
+    ].reduce(
+      (one: Seating, action) => reduce(one, action as Action),
+      planningOf('plan', 'landscape'),
+    );
+    const after: Plan = { items: m.items, tray: m.tray };
+    const row = card.rows.find((one) => one.table === 't8');
+    expect(row == null ? [] : liveMarks(after, row)).toEqual([]);
+
+    const done = accept(after, card, null);
+    expect(done?.card.rows.map((one) => one.at)).toEqual(['accepted', 'pending', 'accepted']);
+    expect(done?.card.rows.some((one) => one.at === 'accepted' && one.people === 0)).toBe(false);
+    expect(done?.words).toBe(SP.seatedAll(done?.seat.length ?? 0, 2));
+    expect(accept(after, card, 't8')).toBeNull();
+  });
+
   it('names only the guests an accepted row seated, once a colleague took some of its guests', () => {
     const card = proposalFor(plan(), 'everyone');
     const after = seatedOn(plan(), colleagueSeats(plan(), 't7'));

@@ -429,7 +429,10 @@ export interface Done {
 export function accept(plan: Plan, card: Card, table: string | null): Done | null {
   if (card.phase !== 'card') return null;
   const asked = card.rows.filter(
-    (row) => row.at === 'pending' && (table == null || row.table === table),
+    (row) =>
+      row.at === 'pending' &&
+      (table == null || row.table === table) &&
+      liveMarks(plan, row).length > 0,
   );
   if (asked.length === 0) return null;
   const changed = asked.filter((row) => {
