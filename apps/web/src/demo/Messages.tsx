@@ -39,6 +39,7 @@ import {
   isNew,
   outReach,
   outsIn,
+  backTo,
   cancelledFocus,
   dayWords,
   draftOf,
@@ -471,6 +472,16 @@ function Messages({
     return () => window.clearTimeout(timer);
   }, [waiting, act, focus]);
 
+  const asideWaiting = inbox.aside?.going === 'waiting';
+
+  useEffect(() => {
+    if (!asideWaiting) return;
+
+    const timer = window.setTimeout(() => act({ kind: 'asideAnswered' }), ANSWER_MS);
+
+    return () => window.clearTimeout(timer);
+  }, [asideWaiting, act]);
+
   const retrying = inbox.outs.find((out) => out.notSent?.waiting === true)?.notSent;
 
   const onRetried = useEffectEvent(() => {
@@ -573,12 +584,12 @@ function Messages({
   function openRow(id: ConvoId, toHeading: boolean): void {
     remember(`row:${id}`);
     leaveCard(id);
-    const drafting = isNew(id) && outsIn(inbox, id).length === 0;
+    const drafting = isNew(id) && outsIn(inbox, id).length === 0 && inbox.aside?.thread !== id;
 
     if (drafting) {
       if (inbox.draft != null) act({ kind: 'compose', draft: inbox.draft });
     } else act({ kind: 'open', id });
-    if (toHeading) focus(drafting ? 'subject' : 'heading');
+    if (toHeading) focus(drafting ? 'subject' : (backTo(inbox.aside, id) ?? 'heading'));
   }
 
   function markDone(id: ConvoId): void {

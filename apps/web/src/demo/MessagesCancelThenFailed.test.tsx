@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
 import { resetSample } from './events.ts';
-import { FOLLOW_UP, GATES, resetInbox } from './messages.ts';
+import { FOLLOW_UP, GATES, SHUTTLE, resetInbox } from './messages.ts';
 
 const tested = config();
 const SLOW = { timeout: 20000 };
@@ -32,6 +32,12 @@ function failedLine(): string {
 function failedBubble(): HTMLElement {
   const alert = screen.getByRole('alert');
   return alert.closest('li') ?? alert;
+}
+
+function newRow(): HTMLElement {
+  return within(screen.getByRole('region', { name: 'Messages' })).getByRole('link', {
+    name: /^New message/,
+  });
 }
 
 async function seconds(count: number): Promise<void> {
@@ -182,4 +188,37 @@ describe('A Send or Schedule that fails after a Cancel closed its check (sc-1341
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
     expect(box().textContent).toBe(GATES);
   });
+
+  it(
+    'keeps a New left waiting in its own row, tagged Not sent when refused, and retried in its own check (#172744)',
+    SLOW,
+    async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      await messages('cancelThenNewFailed');
+
+      expect(box().textContent).toBe(GATES);
+      expect(newRow().textContent).not.toContain('Not sent');
+      await seconds(2);
+      expect(newRow().textContent).toContain('Not sent');
+      expect(box().textContent).toBe(GATES);
+
+      fireEvent.click(newRow());
+      const check = await screen.findByRole('alertdialog', {}, WAIT);
+      expect(screen.getByDisplayValue(SHUTTLE)).toBeDefined();
+      expect(within(check).getByRole('alert').textContent).toContain(
+        'Not sent. Try again in a moment.',
+      );
+
+      fireEvent.click(within(check).getByRole('button', { name: /^Send to \d+ people$/ }));
+      await seconds(2);
+      expect(screen.getByText('Sending in 10…', { selector: '.mg-countdown-words' })).toBeDefined();
+
+      fireEvent.click(
+        within(screen.getByRole('region', { name: 'Messages' })).getByRole('link', {
+          name: /^Parking and the dress code/,
+        }),
+      );
+      expect(box().textContent).toBe(GATES);
+    },
+  );
 });
