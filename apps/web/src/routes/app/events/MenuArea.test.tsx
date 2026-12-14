@@ -2174,6 +2174,32 @@ describe('A dish’s cost (sc-100)', () => {
     );
   });
 
+  it('says the library changed when only the checkbox was ticked', async () => {
+    const QUOTED = dish('d_suya', 'Beef suya skewers', {
+      libraryDishId: 'l_suya',
+      cost: { amount: '16000.00', currency: 'NGN' },
+      pricedIn: null,
+      costFilled: false,
+      library: { lastPrice: { amount: '14000.00', currency: 'NGN' } },
+    });
+    const sent = await onMenu({
+      'GET /api/events/ev_1/menu': menuOf(course('c_main', 'Main', [QUOTED])),
+      'PUT /api/events/ev_1/menu/dishes/d_suya': () => json({ menu: { courses: [PRICED] } }),
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Beef suya skewers' }));
+    const panel = await screen.findByRole('complementary', { name: 'Edit dish' });
+    fireEvent.click(within(panel).getByLabelText('Also make this the library’s last price'));
+    fireEvent.click(within(panel).getByRole('button', { name: 'Save changes' }));
+
+    expect(
+      await screen.findByText(
+        'Beef suya skewers now costs NGN 16,000.00 a cover at this event, and that is its last price in the library.',
+      ),
+    ).toBeDefined();
+    const put = sent.find((one) => one.line === 'PUT /api/events/ev_1/menu/dishes/d_suya');
+    expect(put?.body).toEqual(expect.objectContaining({ toLibrary: true }));
+  });
+
   it('sends a cleared cost as none, never as 0, and leaves the library alone unticked', async () => {
     const { sent, panel } = await editing('Beef suya skewers', {
       'PUT /api/events/ev_1/menu/dishes/d_suya': () => json({ menu: { courses: [PRICED] } }),
