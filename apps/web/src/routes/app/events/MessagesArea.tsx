@@ -904,6 +904,7 @@ export function MessagesArea({
                   follows: draft?.follows ?? null,
                   cancelled: true,
                   invite: draft?.invite ?? message.kind === 'invitation',
+                  ...(draft?.listed === true ? { listed: true } : {}),
                 });
                 again();
                 focus('body');
@@ -2328,6 +2329,7 @@ function InviteCompose({
             channels,
             follows: null,
             invite: true,
+            ...(first.listed === true ? { listed: true } : {}),
             greets: firstGuest?.id ?? null,
             known,
           }),
