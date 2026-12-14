@@ -190,7 +190,7 @@ final readonly class GuestMessageSerialiser
     {
         $rows = $this->connection->fetchAllAssociative(
             <<<'SQL'
-                SELECT d.recipient_id, g.full_name, d.status, d.not_sent_reason, d.channel, d.provider_report, d.provider_code, d.provider_reported_at, d.held, d.next_attempt_at, d.attempts, d.address, d.finished_at, d.created_at
+                SELECT d.recipient_id, g.full_name, d.status, d.not_sent_reason, d.channel, d.provider_report, d.provider_code, d.provider_reported_at, d.held, d.next_attempt_at, d.last_error, d.address, d.finished_at, d.created_at
                 FROM notification_deliveries d
                 LEFT JOIN guests g ON g.id = d.recipient_id
                 WHERE d.type = :type AND d.source_id = :id AND d.status IN (:only)
@@ -284,7 +284,7 @@ final readonly class GuestMessageSerialiser
                 SELECT source_id,
                        COUNT(DISTINCT recipient_id) AS total,
                        ARRAY_TO_STRING(ARRAY_AGG(DISTINCT recipient_id) FILTER (WHERE status = :sent AND provider_report IN (:arrived)), ',') AS reached,
-                       COUNT(*) FILTER (WHERE status = :pending AND held IS DISTINCT FROM :credits AND NOT (channel <> :email AND held IS NULL AND attempts = 0 AND next_attempt_at > :now)) AS queued
+                       COUNT(*) FILTER (WHERE status = :pending AND held IS DISTINCT FROM :credits AND NOT (channel <> :email AND held IS NULL AND last_error IS NULL AND next_attempt_at > :now)) AS queued
                 FROM notification_deliveries
                 WHERE type = :type AND source_id IN (:ids) AND status IN (:only)
                 GROUP BY source_id
@@ -327,7 +327,7 @@ final readonly class GuestMessageSerialiser
 
         return NotificationDeliveryStatus::Pending->value === $row['status']
             && null === $row['held']
-            && 0 === Type\int()->coerce($row['attempts'] ?? 0)
+            && null === ($row['last_error'] ?? null)
             && NotificationChannel::Email->value !== $channel
             && null !== $next && new DateTimeImmutable($next) > $now;
     }

@@ -961,6 +961,29 @@ final class GuestMessagesTest extends ApiTestCase
     }
 
     #[Test]
+    public function aTextWhoseRetryFallsInTheNightWaitsForTheMorningAndIsNotSending(): void
+    {
+        $oliver = $this->add('Oliver Grant', null);
+        $this->changeMobile($oliver, '+447700900123');
+        self::mockTime(new DateTimeImmutable('2026-11-21T19:50:00+00:00'));
+        $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Dinner starts at seven.', 'channels' => ['sms']])['id']);
+        $this->work();
+        self::service(Connection::class)->executeStatement(
+            "UPDATE notification_deliveries SET status = 'pending', attempts = 1, next_attempt_at = '2026-11-21 20:02:00', last_error = 'timeout', provider_report = NULL, finished_at = NULL WHERE source_id = :id",
+            ['id' => $id],
+        );
+        self::mockTime(new DateTimeImmutable('2026-11-21T20:03:00+00:00'));
+        $this->work();
+
+        $shown = $this->shown($id);
+        self::assertSame([true, false, false], [
+            Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($shown['deliveries'])[0]['waitsForMorning'],
+            $shown['sending'],
+            $this->listed()['sending'],
+        ]);
+    }
+
+    #[Test]
     public function aMessageSentWithNoChannelTickedCountsEveryoneOnTheirPageAndCanBeEmailedAfterwards(): void
     {
         $this->add('Emeka Nwosu', 'emeka@example.test');
