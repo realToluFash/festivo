@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Messaging\GuestMessages;
 
 use App\Domain\Messaging\Audience\GuestConditions;
+use App\Domain\Messaging\ChangeNotices\ChangeLine;
 use App\Entity\GuestMessage;
 use App\Enum\DeliveryNotSentReason;
 use App\Enum\EventPhase;
@@ -504,6 +505,7 @@ final readonly class GuestMessageSerialiser
             ...$this->standing($message, $due),
             'id' => $message->getId()->toRfc4122(),
             'kind' => $message->getKind()->value,
+            'changes' => $message->isChange() ? ChangeLine::kindsOf($message) : null,
             'subject' => $message->getSubject(),
             'firstLine' => Iter\first(Vec\filter(Vec\map(Str\split($message->getBody(), "\n"), Str\trim(...)), static fn (string $line): bool => '' !== $line)) ?? '',
             'audience' => $message->getAudience(),

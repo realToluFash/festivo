@@ -155,6 +155,9 @@ import { downloadName } from './fileName.ts';
 import type {
   AudienceBook,
   AudienceMatch,
+  ChangeNoticeCheck,
+  ChangeNoticeSent,
+  UntoldChanges,
   GuestCondition,
   SavedAudience,
   GuestMessageChannel,
@@ -5938,6 +5941,50 @@ export class ApiClient {
     return this.post<GuestMessageCheck>(`${this.messagesPath(eventId)}/check`, input);
   }
 
+  /** Guests have not been told yet (sc-4330): what each change goes to, worked out from what each guest was last told. */
+  async untoldChanges(
+    eventId: string,
+    _scope?: undefined,
+    { signal }: { signal?: AbortSignal | undefined } = {},
+  ): Promise<UntoldChanges> {
+    const body = await this.get<UntoldChanges | null>(
+      this.noticesPath(eventId),
+      signal == null ? undefined : { signal },
+    );
+    if (
+      body == null ||
+      !Array.isArray(body.items) ||
+      typeof body.guests !== 'number' ||
+      (body.name !== null && typeof body.name !== 'string')
+    ) {
+      throw new Error('The API answered with an invalid untold changes response.');
+    }
+
+    return body;
+  }
+
+  changeNoticeCheck(eventId: string): Promise<ChangeNoticeCheck> {
+    return this.post<ChangeNoticeCheck>(this.noticesPath(eventId), { confirm: false });
+  }
+
+  /** Each guest gets only what they have not been told, so the same `key`, or another host's press, tells nobody twice. The note goes on each guest's page only. */
+  sendChangeNotice(
+    eventId: string,
+    key: string,
+    note: string,
+    rates: string | null = null,
+  ): Promise<ChangeNoticeSent> {
+    return this.post<ChangeNoticeSent>(
+      this.noticesPath(eventId),
+      { confirm: true, note, ...(rates == null ? {} : { rates }) },
+      { headers: { 'Idempotency-Key': key } },
+    );
+  }
+
+  dismissChanges(eventId: string): Promise<void> {
+    return this.post<void>(`${this.noticesPath(eventId)}/dismiss`);
+  }
+
   /** Make live's offer (sc-3971): Soirely's invitation to every guest Not yet invited, by email and SMS. 422 `invitation_unreachable` with `count` when no channel reaches anybody. */
   invitationOfferCheck(eventId: string): Promise<GuestMessageCheck> {
     return this.post<GuestMessageCheck>(`${this.messagesPath(eventId)}/check`, INVITATION_OFFER);
@@ -6093,6 +6140,10 @@ export class ApiClient {
       token: typeof body.token === 'string' ? body.token : '',
       expiresAt: typeof body.expiresAt === 'string' ? body.expiresAt : '',
     };
+  }
+
+  private noticesPath(eventId: string): string {
+    return `/api/events/${encodeURIComponent(eventId)}/notices`;
   }
 
   private messagesPath(eventId: string): string {

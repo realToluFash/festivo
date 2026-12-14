@@ -101,6 +101,20 @@ final readonly class ChangeLine
         return Vec\map(Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($lines), self::fromArray(...));
     }
 
+    /** @return list<string> every kind a change message told anyone, in UntoldChanges::KINDS order */
+    public static function kindsOf(GuestMessage $message): array
+    {
+        $told = [];
+
+        foreach (Type\dict(Type\string(), Type\vec(Type\shape(['kind' => Type\string()], true)))->coerce($message->getChangeDetails() ?? []) as $lines) {
+            foreach ($lines as $line) {
+                $told[$line['kind']] = true;
+            }
+        }
+
+        return Vec\filter(UntoldChanges::KINDS, static fn (string $kind): bool => isset($told[$kind]));
+    }
+
     /** @param array<array-key, mixed> $stored */
     public static function fromArray(array $stored): self
     {

@@ -376,9 +376,9 @@ final readonly class GuestMessagesController
     /** What guests have not been told (sc-4330): the banner's items, each with how many guests it goes to, and how many guests that is in all. */
     #[Route('/api/events/{eventId}/notices', name: 'change_notices_untold', methods: ['GET'])]
     #[InEvent(Permission::MessagesManage)]
-    public function untold(string $eventId): JsonResponse
+    public function untold(Request $request, string $eventId): JsonResponse
     {
-        return new JsonResponse($this->changeNotices->untold($this->event($eventId)));
+        return new JsonResponse($this->changeNotices->untold($this->event($eventId), $request->getLocale()));
     }
 
     /** Tell {n} guests? (sc-4330). Unconfirmed, the check's figures with the banner's items, or `allTold` when there is nothing left to tell. With `confirm: true` and an `Idempotency-Key`, Send: 202 as New message's, or 200 with `allTold` when every change had been told, so nothing went again. The hosts' `note` goes on each guest's page only. */
@@ -396,7 +396,7 @@ final readonly class GuestMessagesController
         if (true !== ($body['confirm'] ?? false)) {
             $plan = $this->changeNotices->check($event);
 
-            return new JsonResponse(null === $plan ? ['allTold' => true] : [...$this->checkJson($event, $plan, GuestMessageKind::Change), ...$this->changeNotices->untold($event), 'allTold' => false]);
+            return new JsonResponse(null === $plan ? ['allTold' => true] : [...$this->checkJson($event, $plan, GuestMessageKind::Change), ...$this->changeNotices->untold($event, $request->getLocale()), 'allTold' => false]);
         }
 
         $key = $request->headers->get('Idempotency-Key');

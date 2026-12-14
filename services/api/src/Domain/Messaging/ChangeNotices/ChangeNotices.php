@@ -15,6 +15,7 @@ use App\Enum\GuestMessageKind;
 use Doctrine\DBAL\Connection;
 use Psl\Dict;
 use Psl\Iter;
+use Psl\Type;
 use Psl\Vec;
 
 /**
@@ -30,15 +31,27 @@ final readonly class ChangeNotices
         private UntoldChanges $untoldChanges,
         private GuestTold $guestTold,
         private GuestMessageSender $guestMessageSender,
+        private ChangeNoticeWording $changeNoticeWording,
     ) {
     }
 
-    /** @return array{items: list<array{kind: string, guests: int}>, guests: int} the banner */
-    public function untold(Event $event): array
+    /** @return array{items: list<array{kind: string, guests: int, line: string}>, guests: int, name: ?string} the banner, each item with its line as its first guest reads it in the reader's language; `name` when it goes to one guest */
+    public function untold(Event $event, string $locale): array
     {
         $byGuest = $this->untoldChanges->byGuest($event);
+        $first = [];
 
-        return ['items' => UntoldChanges::items($byGuest), 'guests' => Iter\count($byGuest)];
+        foreach ($byGuest as $lines) {
+            foreach ($lines as $line) {
+                $first[$line->kind] ??= $line;
+            }
+        }
+
+        return [
+            'items' => Vec\map(UntoldChanges::items($byGuest), fn (array $item): array => [...$item, 'line' => $this->changeNoticeWording->line($event, $first[$item['kind']], $locale)]),
+            'guests' => Iter\count($byGuest),
+            'name' => 1 === Iter\count($byGuest) ? Type\nullable(Type\string())->coerce($this->connection->fetchOne('SELECT full_name FROM guests WHERE id = :id', ['id' => Vec\keys($byGuest)[0]])) : null,
+        ];
     }
 
     /** @return ?GuestMessagePlan null when every change has been told */

@@ -85,6 +85,8 @@ function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { ETag: '"1"' } });
 }
 
+const EMPTY_NOTICES = { items: [], guests: 0, name: null };
+
 function problem(status: number, code: string, extra: Record<string, unknown> = {}): Response {
   return json(
     { type: `https://soirely.com/errors/${code}`, title: 'No.', status, ...extra },
@@ -108,10 +110,12 @@ function answering(answers: Record<string, Answer>) {
     const body = typeof init?.body === 'string' ? (JSON.parse(init.body) as unknown) : null;
     sent.push({ line, body });
 
-    return (
-      (await answers[line]?.(body, url)) ??
-      (url.pathname.endsWith('/headcount') ? json({ headcount: headcountOf() }) : json({}))
-    );
+    const answer = await answers[line]?.(body, url);
+    if (answer != null) return answer;
+    if (line === 'GET /api/events/ev_1/notices') return json(EMPTY_NOTICES);
+    if (url.pathname.endsWith('/headcount')) return json({ headcount: headcountOf() });
+
+    return json({});
   });
 
   return sent;
@@ -2519,6 +2523,7 @@ describe("An event's venue (sc-3589)", () => {
 
       const answer = await answers[line]?.(body, new URL(String(input)));
       if (answer != null) return answer;
+      if (line === 'GET /api/events/ev_1/notices') return json(EMPTY_NOTICES);
 
       return new Response(JSON.stringify({ event: served }), {
         status: 200,
@@ -2744,6 +2749,7 @@ describe("An event's venue in New event (sc-3589)", () => {
 
       const answer = await answers[line]?.(body, new URL(String(input)));
       if (answer != null) return answer;
+      if (line === 'GET /api/events/ev_1/notices') return json(EMPTY_NOTICES);
       if (line === 'POST /api/orgs/org_1/events') return json({ event: event() }, 201);
 
       return new Response(JSON.stringify({ event: event() }), {
@@ -4412,6 +4418,7 @@ describe('The cover (sc-3590)', () => {
 
       const answer = await answers[line]?.(body, new URL(String(input)));
       if (answer != null) return answer;
+      if (line === 'GET /api/events/ev_1/notices') return json(EMPTY_NOTICES);
       if (line === 'POST /api/orgs/org_1/event-cover-uploads')
         return json(
           {
@@ -5001,6 +5008,7 @@ describe('A HEIC the browser cannot show, and a cover that will not load (sc-138
 
       const answer = await answers[line]?.(body, new URL(String(input)));
       if (answer != null) return answer;
+      if (line === 'GET /api/events/ev_1/notices') return json(EMPTY_NOTICES);
       if (line === 'POST /api/orgs/org_1/event-cover-uploads')
         return json(
           {
@@ -6761,6 +6769,7 @@ describe('A currency change refused once amounts are recorded takes focus to its
       const line = `${init?.method ?? 'GET'} ${new URL(String(input)).pathname}`;
       sent.push(line);
       if (line === 'PATCH /api/events/ev_1') return saving();
+      if (line === 'GET /api/events/ev_1/notices') return json(EMPTY_NOTICES);
 
       return json({ event: event() });
     });
@@ -6876,6 +6885,7 @@ describe('A part’s save notices show directly above Cancel and Save (sc-74398)
       const line = `${init?.method ?? 'GET'} ${new URL(String(input)).pathname}`;
       sent.push(line);
       if (line === 'PATCH /api/events/ev_1') return saving();
+      if (line === 'GET /api/events/ev_1/notices') return json(EMPTY_NOTICES);
 
       return json({ event: event() });
     });
@@ -6966,11 +6976,13 @@ describe('A part’s save notices show directly above Cancel and Save (sc-74398)
 
   it('shows the role’s refusal in Venue below the arrival note, right above Cancel and Save', async () => {
     signedIn();
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) =>
-      `${init?.method ?? 'GET'} ${new URL(String(input)).pathname}` === 'PATCH /api/events/ev_1'
-        ? problem(403, 'permission_required')
-        : json({ event: event() }),
-    );
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const line = `${init?.method ?? 'GET'} ${new URL(String(input)).pathname}`;
+      if (line === 'GET /api/events/ev_1/notices') return json(EMPTY_NOTICES);
+      if (line === 'PATCH /api/events/ev_1') return problem(403, 'permission_required');
+
+      return json({ event: event() });
+    });
     at('/app/events/ev_1');
     const details = await screen.findByRole('region', { name: 'Details' });
 
@@ -7013,6 +7025,7 @@ describe('A part’s save notices show directly above Cancel and Save (sc-74398)
         const line = `${init?.method ?? 'GET'} ${new URL(String(input)).pathname}`;
         sent.push(line);
         if (line === 'PATCH /api/events/ev_1') return saving();
+        if (line === 'GET /api/events/ev_1/notices') return json(EMPTY_NOTICES);
 
         return json({ event: event({ replyBy: '2026-11-10' }) });
       });
@@ -7172,6 +7185,7 @@ describe("Make live's offer to send the invitations (sc-3971)", () => {
               : AHEAD,
           ),
         });
+      if (line === 'GET /api/events/ev_1/notices') return json(EMPTY_NOTICES);
       if (line === 'POST /api/events/ev_1/make-live')
         return json({ event: event({ ...AHEAD, status: 'live', phase: 'live' }) });
       if (line === `POST ${CHECK}`) return answer(check);

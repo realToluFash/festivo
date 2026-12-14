@@ -65,6 +65,10 @@ final class ChangeNoticesTest extends ApiTestCase
         $this->edit(['startsAt' => '2026-12-12T17:30']);
 
         self::assertSame([['kind' => 'startTime', 'guests' => 1], ['kind' => 'venueAdded', 'guests' => 1]], $this->untold()['items']);
+        $check = $this->check();
+        self::assertSame(['The start time is now 17:30 (was 16:00).', 'The venue is now Eko Hall.'], Vec\map(Type\vec(Type\shape(['line' => Type\string()], true))->coerce($check['items'] ?? null), static fn (array $item): string => $item['line']));
+        self::assertSame(1, $check['toldByEmail'] ?? null);
+        self::assertSame('Ada', $check['name'] ?? null, 'one guest is named, so the title reads Tell Ada?');
 
         $sent = $this->tell('Bring an umbrella.');
         $this->work();
@@ -183,7 +187,9 @@ final class ChangeNoticesTest extends ApiTestCase
         $body = $this->as('GET', '/api/events/' . $this->eventId . '/notices');
         self::assertSame(200, $this->statusCode(), Json\encode($body));
 
-        return Type\shape(['items' => Type\vec(Type\shape(['kind' => Type\string(), 'guests' => Type\int()])), 'guests' => Type\int()])->coerce($body);
+        $untold = Type\shape(['items' => Type\vec(Type\shape(['kind' => Type\string(), 'guests' => Type\int(), 'line' => Type\string()])), 'guests' => Type\int(), 'name' => Type\nullable(Type\string())])->coerce($body);
+
+        return ['items' => Vec\map($untold['items'], static fn (array $item): array => ['kind' => $item['kind'], 'guests' => $item['guests']]), 'guests' => $untold['guests']];
     }
 
     /** @return array<string, mixed> */

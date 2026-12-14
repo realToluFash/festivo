@@ -1,0 +1,284 @@
+import type { ChangeNoticeCheck, UntoldChanges } from '@soirely/api-client';
+import { untoldKeys as reasonKeys } from '@soirely/domain';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+
+import { api } from '../../../api.ts';
+import { Glyph } from '../../../components/Glyph.tsx';
+import { Dialog } from '../../../components/SettingsParts.tsx';
+import { currentLocale } from '../../../i18n/index.ts';
+import { SendCredits, SmsWait } from './MessagesChannels.tsx';
+import { type SendLine, failedSend, isAlert, itemKey, sheetParts } from './tellGuests.ts';
+import './tellGuests.css';
+
+type Figures = Extract<ChangeNoticeCheck, { allTold: false }>;
+
+/** Guests have not been told yet: on the event's Overview under the cover card, and at the head of Messages (sc-4330). */
+export function UntoldBanner({
+  untold,
+  onTell,
+  onDismiss,
+}: {
+  untold: UntoldChanges | null;
+  onTell: () => void;
+  onDismiss: () => void;
+}) {
+  const { t } = useTranslation();
+  const titleId = useId();
+
+  if (untold == null || untold.items.length === 0) return null;
+
+  return (
+    <section className="mg-untold" aria-labelledby={titleId}>
+      <h2 id={titleId} className="mg-untold-title">
+        <Glyph name="alert" size={16} weight={2.2} />
+        {t('tellGuests.notTold')}
+      </h2>
+      <ul className="mg-untold-list">
+        {untold.items.map((item) => (
+          <li key={item.kind}>{t(itemKey(item.kind))}</li>
+        ))}
+      </ul>
+      <div className="mg-acts">
+        <button type="button" className="desk-text" onClick={onTell}>
+          {t('tellGuests.tellThem')}
+        </button>
+        <button type="button" className="desk-text is-quiet" onClick={onDismiss}>
+          {t('tellGuests.dismiss')}
+        </button>
+      </div>
+    </section>
+  );
+}
+
+/** Tell {n} guests? (sc-4330): Soirely's prepared message by every channel, the hosts' note on each guest's page only. Nothing goes until Send, and a Send that fails keeps the sheet, the note and the focus. */
+export function TellSheet({
+  eventId,
+  onClose,
+}: {
+  eventId: string;
+  /** What to say once it closes: a Send's line, the all-told line, or null for Not now. */
+  onClose: (said: string | null) => void;
+}) {
+  const { t } = useTranslation();
+  const noteId = useId();
+  const hintId = useId();
+  const peopleId = useId();
+  const [figures, setFigures] = useState<Figures | 'loading' | 'failed'>('loading');
+  const [note, setNote] = useState('');
+  const [line, setLine] = useState<{ line: SendLine; presses: number } | null>(null);
+  const pressedEarly = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const [seeing, setSeeing] = useState(false);
+  const key = useRef(crypto.randomUUID());
+
+  const fetchFigures = useCallback(
+    () =>
+      api.changeNoticeCheck(eventId).then(
+        (check) => {
+          if (check.allTold) {
+            onClose(t('tellGuests.allTold'));
+            return;
+          }
+
+          setFigures(check);
+          if (pressedEarly.current) {
+            pressedEarly.current = false;
+            setLine((was) => ({ line: 'pressedEarly', presses: (was?.presses ?? 0) + 1 }));
+          }
+        },
+        () => setFigures('failed'),
+      ),
+    [eventId, onClose, t],
+  );
+
+  useEffect(() => {
+    void fetchFigures();
+  }, [fetchFigures]);
+
+  const shown = typeof figures === 'object' ? figures : null;
+  const say = (next: SendLine) =>
+    setLine((was) => ({ line: next, presses: (was?.presses ?? 0) + 1 }));
+
+  const send = async () => {
+    if (figures === 'loading') {
+      pressedEarly.current = true;
+      return;
+    }
+
+    if (figures === 'failed' || shown == null) {
+      setLine(null);
+      setFigures('loading');
+      void fetchFigures();
+      return;
+    }
+
+    setBusy(true);
+    setLine(null);
+
+    try {
+      const sent = await api.sendChangeNotice(eventId, key.current, note, shown.rates ?? null);
+
+      onClose(
+        sent.allTold
+          ? t('tellGuests.allTold')
+          : shown.guests === 1 && shown.name != null
+            ? t('tellGuests.sendingToName', { name: shown.name })
+            : t('tellGuests.sendingTo', { count: shown.guests }),
+      );
+    } catch (error) {
+      say(failedSend(error, navigator.onLine));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const title =
+    shown == null
+      ? t('tellGuests.tellGuests')
+      : shown.guests === 1 && shown.name != null
+        ? t('tellGuests.tellName', { name: shown.name })
+        : t('tellGuests.tellTitle', { count: shown.guests });
+  const sheet = shown == null ? null : sheetParts(shown.items);
+  const unreachable = shown == null ? [] : byName(shown.cantBeTold);
+
+  return (
+    <Dialog
+      title={title}
+      verb={t('tellGuests.send')}
+      dismiss={t('tellGuests.notNow')}
+      busy={busy ? t('tellGuests.send') : undefined}
+      onDismiss={() => onClose(null)}
+      onConfirm={() => void send()}
+    >
+      <div className="mg-tell">
+        {sheet?.who != null && <p className="mg-tell-who">{t(sheet.who)}</p>}
+        <div className="mg-tell-figures" aria-busy={shown == null}>
+          <p className="mg-tell-label">{t('tellGuests.sentBy')}</p>
+          {shown == null ? (
+            <span className="mg-tell-shapes" aria-hidden="true">
+              <span className="skeleton-bar mg-tell-shape" />
+              <span className="skeleton-bar mg-tell-shape" />
+            </span>
+          ) : (
+            <ul className="mg-pills">
+              {shown.toldByEmail > 0 && (
+                <li>{t('tellGuests.chipEmail', { count: shown.toldByEmail })}</li>
+              )}
+              {shown.toldByTexts > 0 && (
+                <li>{t('tellGuests.chipSms', { count: shown.toldByTexts })}</li>
+              )}
+            </ul>
+          )}
+        </div>
+        {shown == null ? (
+          <span className="skeleton-bar mg-tell-shape is-line" aria-hidden="true" />
+        ) : (
+          unreachable.length > 0 && (
+            <div>
+              <p className="mg-info">
+                <Glyph name="info" size={15} weight={2.1} />
+                {t('tellGuests.cannotBeReached', { count: unreachable.length })}
+              </p>
+              <button
+                type="button"
+                className="desk-text"
+                aria-expanded={seeing}
+                aria-controls={peopleId}
+                onClick={() => setSeeing((now) => !now)}
+              >
+                {t('tellGuests.seeWho')}
+              </button>
+              <ul id={peopleId} className="mg-tell-people" hidden={!seeing}>
+                {unreachable.map((person) => (
+                  <li key={person.guestId}>
+                    <span className="mg-tell-name">{person.name}</span>
+                    <span className="mg-tell-hint">
+                      {reasonKeys(person)
+                        .map((one) => t(`eventMessages.${one}`))
+                        .join(' · ')}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )
+        )}
+        <div className="mg-tell-part">
+          <p className="mg-tell-label">{t('tellGuests.message')}</p>
+          {sheet == null ? (
+            <p className="mg-bone-text" aria-hidden="true" />
+          ) : (
+            sheet.parts.map((part) =>
+              sheet.who == null ? (
+                <div key={part.item} className="mg-tell-change">
+                  <p className="mg-tell-head">{t(part.item)}</p>
+                  <p className="mg-tell-box">{part.line}</p>
+                  {part.who != null && <p className="mg-tell-hint">{t(part.who)}</p>}
+                </div>
+              ) : (
+                <p key={part.item} className="mg-tell-box">
+                  {part.line}
+                </p>
+              ),
+            )
+          )}
+          <p className="mg-tell-hint">{t('tellGuests.eachLanguage')}</p>
+        </div>
+        <div className="mg-tell-part">
+          <label htmlFor={noteId} className="mg-tell-label">
+            {t('tellGuests.noteForGuests')}
+            <span className="mg-optional">{t('eventMessages.optional')}</span>
+          </label>
+          <textarea
+            id={noteId}
+            className="mg-tell-note"
+            rows={1}
+            value={note}
+            aria-describedby={hintId}
+            onChange={(event) => setNote(event.target.value)}
+          />
+          <p id={hintId} className="mg-tell-hint">
+            {t('tellGuests.noteHint')}
+          </p>
+        </div>
+        <div className="mg-tell-cost" aria-busy={shown == null}>
+          {shown == null ? (
+            <span className="skeleton-bar mg-tell-shape is-line" aria-hidden="true" />
+          ) : (
+            <SendCredits
+              check={shown}
+              email={shown.toldByEmail > 0}
+              sms={shown.toldByTexts > 0}
+              whatsApp={false}
+              wait={<SmsWait check={shown} sms whatsApp={false} />}
+            />
+          )}
+          {figures === 'failed' && line == null && (
+            <p className="mg-tell-hint is-wrong" role="alert">
+              <Glyph name="alert" size={15} weight={2.2} />
+              {t('eventMessages.figuresFailed')}
+            </p>
+          )}
+          {line != null &&
+            (isAlert(line.line) ? (
+              <p key={line.presses} className="mg-tell-hint is-wrong" role="alert">
+                <Glyph name="alert" size={15} weight={2.2} />
+                {t(`tellGuests.${line.line}`)}
+              </p>
+            ) : (
+              <p key={line.presses} className="mg-tell-hint" role="status">
+                {t(`tellGuests.${line.line}`)}
+              </p>
+            ))}
+        </div>
+      </div>
+    </Dialog>
+  );
+}
+
+function byName<T extends { name: string }>(people: readonly T[]): T[] {
+  const order = new Intl.Collator(currentLocale());
+
+  return [...people].sort((one, other) => order.compare(one.name, other.name));
+}

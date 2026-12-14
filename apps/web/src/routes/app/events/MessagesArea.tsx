@@ -5,6 +5,7 @@ import {
   type AutomaticSendDetails,
   type AutomaticSendRow,
   type BeforeYouComeRow,
+  type ChangeKind,
   type DeliveryState,
   type GuestCondition,
   type GuestMessageChannel,
@@ -209,6 +210,9 @@ import { WaysPast } from './MessagesWaysPast.tsx';
 import { LaterDialog } from './MessagesLater.tsx';
 import { type Editing, type Held, EditBox, NotSentLine, Unsent } from './MessagesScheduled.tsx';
 import { InvitationCard, InviteCard, InviteInset, NoteBox } from './MessagesInvite.tsx';
+import { TellSheet, UntoldBanner } from './TellGuests.tsx';
+import { useUntold } from './useUntold.ts';
+import { itemKey } from './tellGuests.ts';
 import { WholeWords } from './WholeWords.tsx';
 import { INVITE_CHANNELS, type InviteStep, unreachableOf } from './messagesInvite.ts';
 import type { Composed } from '@soirely/api-client';
@@ -328,6 +332,8 @@ export function MessagesArea({
   const closed = closedOf(event, now);
   const manage = canOn(event, 'messages.manage');
   const addresses = canOn(event, 'guests.manage');
+  const told = useUntold(event.id, manage);
+  const [telling, setTelling] = useState(false);
   const { state: arriving } = useLocation();
   const [list, setList] = useState<ListLoad>({ kind: 'loading' });
   const [gone, setGone] = useState<ReadonlySet<string>>(() => new Set());
@@ -795,6 +801,29 @@ export function MessagesArea({
       moved={movedOn ? null : moved}
       list={
         <>
+          <UntoldBanner
+            untold={told.untold}
+            onTell={() => setTelling(true)}
+            onDismiss={() =>
+              void api.dismissChanges(event.id).then(() => {
+                told.clear();
+                say(t('tellGuests.dismissed'));
+              })
+            }
+          />
+          {telling && (
+            <TellSheet
+              eventId={event.id}
+              onClose={(said) => {
+                setTelling(false);
+                void told.reload();
+                if (said != null) {
+                  say(said);
+                  again();
+                }
+              }}
+            />
+          )}
           <AutomaticRow
             eventId={event.id}
             line={automaticLine(card, t)}
@@ -1116,14 +1145,24 @@ function audienceWords(
 }
 
 function titleOf(
-  message: Pick<GuestMessageSummary, 'subject' | 'firstLine' | 'kind'>,
+  message: Pick<GuestMessageSummary, 'subject' | 'firstLine' | 'kind' | 'changes'>,
   t: TFunction,
 ): string {
   if (message.kind === 'invitation') return t('eventMessages.invite.title');
+  if (message.kind === 'change') return changeTitle(message.changes ?? [], t);
 
   return message.subject?.trim()
     ? guestMessageTitle(message)
     : shortTitle(plainWords(t, message.firstLine));
+}
+
+/** Change · {what}, or Change · {n} changes for several (sc-4330). */
+function changeTitle(changes: readonly ChangeKind[], t: TFunction): string {
+  const [only] = changes;
+
+  return changes.length === 1 && only != null
+    ? t('tellGuests.changeOne', { what: t(itemKey(only)) })
+    : t('tellGuests.changeMany', { count: changes.length });
 }
 
 type Conversation = MessageConversation<GuestMessageRow>;

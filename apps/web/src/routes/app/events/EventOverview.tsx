@@ -68,6 +68,9 @@ import { HowServiceWentRow } from './HowServiceWentRow.tsx';
 import { MuteEvent } from './MuteEvent.tsx';
 import { OutcomeLine } from './OutcomeLine.tsx';
 import { PauseButton, useResume } from './PauseEvent.tsx';
+import { api } from '../../../api.ts';
+import { TellSheet, UntoldBanner } from './TellGuests.tsx';
+import { useUntold } from './useUntold.ts';
 import { ThankYouCard } from './ThankYou.tsx';
 import { EventNeeds } from './EventNeeds.tsx';
 import { type Beside, ComingUp, useTimeline } from './Timeline.tsx';
@@ -187,6 +190,18 @@ export function Overview({
   const timeline = useTimeline(event, comingUpHeading, now, beside);
   const milestones = timeline.load.kind === 'loaded' ? timeline.load.timeline.milestones : null;
   const card = shownEvent(listEventOf({ ...event, milestones: milestones ?? [] }), phase);
+  const told = useUntold(event.id, canOn(event, 'messages.manage'));
+  const [telling, setTelling] = useState(false);
+  const [statusWas, setStatusWas] = useState(event.status);
+  const offerTell = () =>
+    void told.reload().then((untold) => {
+      if (untold != null && untold.items.length > 0) setTelling(true);
+    });
+
+  if (statusWas !== event.status) {
+    setStatusWas(event.status);
+    offerTell();
+  }
 
   useEffect(() => rememberTabHolding(event.organisationId, phase), [event.organisationId, phase]);
 
@@ -246,6 +261,7 @@ export function Overview({
     onChange(next.event, next.tag);
     close();
     setToast(said);
+    if (part === 'dates' || part === 'venue') offerTell();
   };
 
   const parts: PartProps = {
@@ -296,6 +312,26 @@ export function Overview({
       {paused && <OutcomeLine words={t('eventPause.paused', { name: event.name })} />}
       <div className="ev-columns">
         <div className="ev-left">
+          <UntoldBanner
+            untold={told.untold}
+            onTell={() => setTelling(true)}
+            onDismiss={() =>
+              void api.dismissChanges(event.id).then(() => {
+                told.clear();
+                setToast(t('tellGuests.dismissed'));
+              })
+            }
+          />
+          {telling && (
+            <TellSheet
+              eventId={event.id}
+              onClose={(said) => {
+                setTelling(false);
+                void told.reload();
+                if (said != null) setToast(said);
+              }}
+            />
+          )}
           {coverRefused != null && (
             <Broken
               action={

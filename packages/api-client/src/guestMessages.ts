@@ -71,6 +71,8 @@ export type DeliveryState =
   'queued' | 'sent' | 'delivered' | 'read' | 'reported_as_spam' | 'bounced' | 'not_sent';
 
 export interface GuestMessageSummary {
+  /** A change's banner items, in the order it reads (sc-4330); null on any other message. */
+  changes?: ChangeKind[] | null;
   id: string;
   subject: string | null;
   firstLine: string;
@@ -235,8 +237,42 @@ export interface AlreadyInvited {
   at: string | null;
 }
 
-/** What a guest message is: the hosts' own words, or Soirely's invitation with the hosts' optional note (sc-3971). */
-export type GuestMessageKind = 'message' | 'invitation';
+/** What a guest message is: the hosts' own words, Soirely's invitation with the hosts' optional note (sc-3971), or Soirely's prepared change with the same note (sc-4330). */
+export type GuestMessageKind = 'message' | 'invitation' | 'change';
+
+/** One item of Guests have not been told yet (sc-4330), in the order a change message reads. */
+export type ChangeKind =
+  | 'date'
+  | 'startTime'
+  | 'venue'
+  | 'venueAdded'
+  | 'venueGone'
+  | 'venueAddressAdded'
+  | 'paused'
+  | 'resumed'
+  | 'calledOff'
+  | 'endedEarly';
+
+/** `line` is the item's prepared line as its first guest reads it, in the reader's language. */
+export interface UntoldChange {
+  kind: ChangeKind;
+  guests: number;
+  line: string;
+}
+
+export interface UntoldChanges {
+  items: UntoldChange[];
+  /** Every guest one item or more goes to, each counted once. */
+  guests: number;
+  /** The one guest's name, when it goes to one. */
+  name: string | null;
+}
+
+/** Tell {n} guests?'s figures, or `allTold` when another press or another host already told them. */
+export type ChangeNoticeCheck =
+  { allTold: true } | (GuestMessageCheck & UntoldChanges & { allTold: false });
+
+export type ChangeNoticeSent = { allTold: true } | (GuestMessageSent & { allTold: false });
 
 /** One guest in Choose guests: `email` only for a member with guests.manage. */
 export interface PickableGuest {
