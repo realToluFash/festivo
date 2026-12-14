@@ -94,6 +94,7 @@ import {
 import { pageTitle, usePageTitle } from '../../../pageTitle.ts';
 import { canOn, outsideOn, useSession } from '../../../session.ts';
 import { steadyTicks } from '../../../steadyTicks.ts';
+import { useFontsArrived } from '../../../fontsArrived.ts';
 import {
   type Asking,
   BackHead,
@@ -238,7 +239,7 @@ import {
   turned,
 } from './seatingDraw.ts';
 import { freeTags, freeTagWords } from './seatingFreeTags.ts';
-import { CAPTION_FONT, captionWidth, roomCaption, useFontsArrived } from './seatingCaption.ts';
+import { CAPTION_FONT, captionWidth, roomCaption } from './seatingCaption.ts';
 import { CHIP_FONT } from './featureChip.ts';
 import { lengthField, lengthWords, tableSizeWords } from './seatingUnits.ts';
 import { MovedHere } from './MovedHere.tsx';
