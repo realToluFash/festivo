@@ -56,6 +56,18 @@ describe('refunds in the support console (sc-147456)', () => {
     expect(atOnceUpTo('EUR', { day: '2026-12-11', usd: 1.0842, gbp: 0.8371 })).toBe(9_223);
   });
 
+  it('weighs the USD value rounded to the cent, the figure the approver reads (sc-172063)', () => {
+    const pound = { day: '2026-12-11', usd: 1.0842, gbp: 0.8371 };
+    const euro = { day: '2026-12-11', usd: 1.0843, gbp: 0.8371 };
+
+    expect(waitsForApproval(7_721, 'GBP', pound)).toBe(false);
+    expect(waitsForApproval(7_722, 'GBP', pound)).toBe(true);
+    expect(atOnceUpTo('GBP', pound)).toBe(7_721);
+    expect(waitsForApproval(9_223, 'EUR', euro)).toBe(false);
+    expect(waitsForApproval(9_224, 'EUR', euro)).toBe(true);
+    expect(atOnceUpTo('EUR', euro)).toBe(9_223);
+  });
+
   it('refuses Part at 0 or less, in a shape that is not money, or above what is left', () => {
     const part = (amount: string) =>
       checkRefund({ how: 'part', amount, reason: 'r' }, 24_900, 'USD');
