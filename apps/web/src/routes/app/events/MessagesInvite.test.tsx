@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
+import { meshFor } from '../../../mesh.ts';
 import { __setSessionState, type Session } from '../../../session.ts';
 import { OWNER_PERMISSIONS, membership } from '../../../test-memberships.ts';
 import { routes } from '../../index.tsx';
@@ -213,6 +214,23 @@ describe('The invitation in New message (sc-3971)', () => {
         name: /^Invitation, To Guests who… Not yet invited · not sent yet, /,
       }),
     ).toBeTruthy();
+  });
+
+  it('shows the note on the guest’s page under the event’s own cover and three pieces (sc-171680)', async () => {
+    inviting();
+
+    fireEvent.change(await screen.findByRole('textbox', { name: /^Note for your guests/u }), {
+      target: { value: 'Dress code: sunset.' },
+    });
+    const preview = screen.getByRole('button', { name: 'Preview' });
+    await waitFor(() => expect(preview.getAttribute('aria-disabled')).toBe('false'));
+    fireEvent.click(preview);
+
+    const page = await screen.findByRole('region', { name: 'On Ada Obi’s page' });
+    const cover = page.querySelector('.mg-page-cover');
+    expect(cover?.className).toBe(`mg-page-cover today-cover is-${meshFor('ev_1')}`);
+    expect(cover?.querySelectorAll('.desk-piece[aria-hidden="true"]')).toHaveLength(3);
+    expect(within(page).getByText('Dress code: sunset.')).toBeTruthy();
   });
 
   it('checks with no Later…, then sends the invitation with its note into the ten seconds', async () => {
