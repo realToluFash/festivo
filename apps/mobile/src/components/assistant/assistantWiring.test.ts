@@ -171,6 +171,10 @@ describe('Overview’s questions (sc-147479)', () => {
   it('disables every chip offline, as Ask is', () => {
     expect(parts).toMatch(/offline=\{!talk\.online\}/u);
     expect(block(draftParts, 'Chip')).toMatch(/disabled=\{offline\}/u);
+    expect(state).toMatch(
+      /lastCount\(notRepliedHeld, eventId, notReplied\.match\?\.count \?\? null\)/u,
+    );
+    expect(state).toMatch(/notReplied: notRepliedNow\?\.count \?\? 0,/u);
     expect(block(draftParts, 'Chip')).toMatch(
       /accessibilityRole="button"\s*accessibilityLabel=\{words\}/u,
     );
