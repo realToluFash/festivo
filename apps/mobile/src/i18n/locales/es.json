@@ -6336,6 +6336,7 @@
       "asksPassphrase": "{{line}} Pide una frase de acceso.",
       "notCreated": "No se ha creado el enlace, así que no se ha enviado nada. Inténtelo de nuevo.",
       "needsConnection": "Para enviar un enlace se necesita conexión.",
+      "whenCurrent": "Podrá volver a enviar un enlace cuando las cifras estén al día.",
       "message": "Su parte de {{event}}, siempre actualizada."
     },
     "reminder": {

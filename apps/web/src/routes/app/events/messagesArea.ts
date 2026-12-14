@@ -108,14 +108,31 @@ export function sendingInvitations(eventId: string, guestId: string | null = nul
   } as const;
 }
 
+/** The selection bar's Send invitations (sc-166734) opens New message on the invitation to exactly the guests it holds. */
+export function invitingGuests(eventId: string, ids: readonly string[]) {
+  return {
+    to: `/app/events/${encodeURIComponent(eventId)}/messages`,
+    state: { invite: 'chosen', ids: [...ids] },
+  } as const;
+}
+
 /** Who an invitation arriving from Guests is to, or null when the composer was not opened on one. */
 export function invitationTo(state: unknown): Who | null {
   if (typeof state !== 'object' || state == null || !('invite' in state)) return null;
 
   const invite = state.invite;
   if (typeof invite !== 'string' || invite === '') return null;
+  if (invite === 'notInvited') return NOT_YET_INVITED;
+  if (invite !== 'chosen') return { kind: 'chosen', ids: [invite] };
 
-  return invite === 'notInvited' ? NOT_YET_INVITED : { kind: 'chosen', ids: [invite] };
+  return writesToGuests({ write: 'chosen', ids: 'ids' in state ? state.ids : [] });
+}
+
+/** Whether the invitation came from the bar, whose Who gets it lists the chosen as chips even for one, as Send reminder's does. */
+export function invitesChosen(state: unknown): boolean {
+  return (
+    typeof state === 'object' && state != null && 'invite' in state && state.invite === 'chosen'
+  );
 }
 
 /** An invitation's note: optional, and never over the message's limit, counted as the API counts it. */

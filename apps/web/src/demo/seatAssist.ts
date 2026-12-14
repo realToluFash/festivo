@@ -69,6 +69,8 @@ export const SEAT_WORDS = {
   lookedWithout_other: '{{count}} guests without a seat',
   lookedOver: '{{sent}} of {{count}} guests without a seat',
   plusUnnamed: '{{names}} + {{n}}',
+  guestsOf_one: '1 guest of {{name}}',
+  guestsOf_other: '{{count}} guests of {{name}}',
 } as const;
 
 export const SA = SEAT_WORDS;
@@ -549,18 +551,25 @@ export function firstName(name: string): string {
   return name.split(/\s+/u)[0] ?? name;
 }
 
-/** First names, as the client resolves them from data.references; a companion with no name of their own is counted, not named. */
+/** First names, as the client resolves them from data.references; a companion with no name of their own is counted after the guest they came with ("Amaka + 2 and Imran"), or, with that guest seated elsewhere or not coming, by their full name, as the tray does ("2 guests of Amaka Eze"). */
 export function namesOf(parties: readonly Party[]): string {
   const named: string[] = [];
-  let unnamed = 0;
 
-  for (const party of parties)
-    for (const who of membersOf(party))
-      if (who.startsWith('Guest of ')) unnamed += 1;
-      else named.push(firstName(who));
-  const names = listed(named);
+  for (const party of parties) {
+    const who = membersOf(party);
+    const unnamed = who.filter((one) => one.startsWith('Guest of ')).length;
+    const [lead, ...rest] = who.filter((one) => !one.startsWith('Guest of ')).map(firstName);
 
-  return unnamed === 0 ? names : say(SA.plusUnnamed, { names, n: unnamed });
+    const theirs = party.without ?? (party.behind === true ? party.name : null);
+
+    if (theirs != null) {
+      named.push(...(lead == null ? [] : [lead]), ...rest);
+      if (unnamed > 0) named.push(many('guestsOf', unnamed, { name: theirs }));
+    } else if (lead != null)
+      named.push(unnamed === 0 ? lead : say(SA.plusUnnamed, { names: lead, n: unnamed }), ...rest);
+  }
+
+  return listed(named);
 }
 
 export function lookedAtSeats(
