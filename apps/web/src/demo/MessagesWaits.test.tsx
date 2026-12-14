@@ -166,4 +166,18 @@ describe('the check with too few credits at a desk (sc-3963)', () => {
       await within(card).findByText('The owners have been sent the link to Plan and billing.'),
     ).toBeDefined();
   });
+
+  it(
+    'past the hourly limit says when, and a press still past it says when again (sc-171229)',
+    SLOW,
+    async () => {
+      const card = await check('askLimited');
+      const line = within(card).getByRole('alert').textContent ?? '';
+
+      expect(line).toMatch(/^Not sent\. Try again at \d\d:\d\d\.$/u);
+      fireEvent.click(within(card).getByRole('button', { name: 'Ask an owner' }));
+      expect(within(card).queryByRole('alert')).toBeNull();
+      expect((await within(card).findByRole('alert')).textContent).toBe(line);
+    },
+  );
 });

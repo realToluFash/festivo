@@ -197,6 +197,7 @@ export function readerOf(state: string | null): Reader | undefined {
     case 'heldAskSent':
     case 'heldAskSentOne':
     case 'heldAskFailed':
+    case 'heldAskLimited':
       return { name: 'Bisi Okafor', initials: 'BO', role: 'Admin' };
     case 'readOnly':
       return { name: 'Kofi Mensah', initials: 'KM', role: 'Read-only' };
