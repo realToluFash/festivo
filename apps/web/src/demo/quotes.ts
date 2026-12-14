@@ -800,14 +800,17 @@ export function budgetAt(
   viewer: BudgetViewer,
   readOnly = false,
   noCosts = false,
+  guard = false,
 ): BudgetAddresses {
-  const kept = noCosts
-    ? readOnly
-      ? '&state=empty_read_only'
-      : '&costs=none'
-    : readOnly
-      ? '&state=read_only'
-      : '';
+  const kept = guard
+    ? '&state=switch_read_only'
+    : noCosts
+      ? readOnly
+        ? '&state=empty_read_only'
+        : '&costs=none'
+      : readOnly
+        ? '&state=read_only'
+        : '';
   const as = `${viewer.key === 'folake' ? '' : `&as=${viewer.key}`}${kept}`;
 
   return {

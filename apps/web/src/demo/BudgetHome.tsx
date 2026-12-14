@@ -1210,6 +1210,8 @@ function startRate(first: string, line: CostLine): string {
   );
 }
 
+const KEEPS_VIEWER = new Set(['read_only', 'switch_read_only']);
+
 function OpenedCost({
   line,
   lines,
@@ -1332,7 +1334,9 @@ function OpenedCost({
                   lines={[
                     `${money(quote.amount)} for ${quote.lineIds.map((id) => lines.find((one) => one.id === id)?.name ?? id).join(' and ')}`,
                   ]}
-                  to={budgetAt(undefined, { vendor: quote.vendorId })}
+                  to={budgetAt(KEEPS_VIEWER.has(first) ? first : undefined, {
+                    vendor: quote.vendorId,
+                  })}
                 />
               </li>
             )}

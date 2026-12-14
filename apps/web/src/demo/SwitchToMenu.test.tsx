@@ -109,6 +109,19 @@ describe('a Per head line costed from the menu instead (sc-164563)', () => {
     expect(main().textContent).not.toContain('plan no longer includes them');
   });
 
+  it('keeps the guard on the vendor page its links open', SLOW, async () => {
+    await open('switch_read_only');
+    const links = [...main().querySelectorAll<HTMLAnchorElement>('a[href*="area=budget"]')];
+    const vendor = links.find((link) => link.href.includes('vendor='));
+    expect(vendor).toBeDefined();
+    for (const link of links.filter((one) => one.href.includes('vendor=')))
+      expect(link.href).toContain('state=switch_read_only');
+    fireEvent.click(vendor as HTMLAnchorElement);
+
+    await waitFor(() => expect(main().textContent).toContain(SWM.guard), SLOW);
+    expect(main().textContent).not.toContain('plan no longer includes them');
+  });
+
   it(
     'switches from Add a cost beside one Per head Catering line, and adds nothing',
     SLOW,
