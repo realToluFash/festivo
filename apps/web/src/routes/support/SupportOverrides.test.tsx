@@ -230,6 +230,7 @@ describe('Overrides on Billing in the support console (sc-147454)', () => {
 
   it('reads New value with es grouping in es, and refuses en grouping there (sc-169217)', async () => {
     await i18next.changeLanguage('es');
+    const t = (key: string) => i18next.t(`support.billing.overrides.${key}`);
     const sent = answering(() =>
       json({ ...LIVE_EVENTS, id: 'o5', key: 'email', value: 4000 }, 201),
     );
@@ -240,23 +241,25 @@ describe('Overrides on Billing in the support console (sc-147454)', () => {
         })}
       />,
     );
-    fireEvent.click(await screen.findByRole('button', { name: 'Add override…' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Add override' });
-    fireEvent.change(within(dialog).getByRole('combobox', { name: 'What' }), {
+    fireEvent.click(await screen.findByRole('button', { name: t('add') }));
+    const dialog = await screen.findByRole('dialog', { name: t('title') });
+    fireEvent.change(within(dialog).getByRole('combobox', { name: t('what') }), {
       target: { value: 'limit:email' },
     });
-    fireEvent.change(within(dialog).getByLabelText('Ends'), { target: { value: '2026-12-24' } });
-    fireEvent.change(within(dialog).getByLabelText('Reason'), {
+    fireEvent.change(within(dialog).getByLabelText(t('ends')), { target: { value: '2026-12-24' } });
+    fireEvent.change(within(dialog).getByLabelText(t('reason')), {
       target: { value: 'Christmas newsletter, ticket 4252' },
     });
 
-    fireEvent.change(within(dialog).getByLabelText('New value'), { target: { value: '4,000' } });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Add' }));
-    expect(within(dialog).getByText('Enter a whole number.')).toBeTruthy();
+    const value = within(dialog).getByLabelText(t('newValue'));
+    const submit = within(dialog).getByRole('button', { name: t('verb') });
+    fireEvent.change(value, { target: { value: '4,000' } });
+    fireEvent.click(submit);
+    expect(within(dialog).getByText(t('refused.whole'))).toBeTruthy();
     expect(sent).toEqual([]);
 
-    fireEvent.change(within(dialog).getByLabelText('New value'), { target: { value: '4.000' } });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Add' }));
+    fireEvent.change(value, { target: { value: '4.000' } });
+    fireEvent.click(submit);
     await waitFor(() =>
       expect(sent.map((one) => (one.body as { value: string }).value)).toEqual(['4000']),
     );

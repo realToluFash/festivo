@@ -199,3 +199,56 @@ describe('Before you come’s guests with no email address, in Who it reached (s
     },
   );
 });
+
+describe('Before you come switched off after its send, before the event starts (sc-172092)', () => {
+  beforeEach(() => {
+    __setConfig({ ...tested, environment: 'development' });
+    resetSample();
+    resetInbox();
+  });
+
+  afterEach(cleanup);
+
+  it('offers no send: no Try SMS instead and no Resend, and keeps the rest', SLOW, async () => {
+    await sent('beforeSentOff');
+    for (const name of ['Joaquín Ruiz', 'Chidi Okeke', 'Mei Lin Chen'])
+      expect(buttonsOf(name)).toEqual(['Add an email address', 'Mark as told in person']);
+    expect(screen.queryByRole('button', { name: /^Resend to/ })).toBeNull();
+    expect(screen.getByRole('region', { name: 'No email address · 3' })).toBeTruthy();
+  });
+
+  it('reads Updated · not sent yet straight away after Add an email address', SLOW, async () => {
+    await sent('beforeSentOff');
+    fireEvent.click(rowOf('Joaquín Ruiz').getByRole('button', { name: 'Add an email address' }));
+    const field = await screen.findByRole('textbox', { name: 'Email address' });
+    fireEvent.change(field, { target: { value: 'joaquin.ruiz@gmail.com' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await rowOf('Joaquín Ruiz').findByText('Updated · not sent yet')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Send to Joaquín Ruiz again' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Not now' })).toBeNull();
+    expect(buttonsOf('Joaquín Ruiz')).toEqual(['Mark as told in person']);
+  });
+
+  it('keeps Mark as told in person and its Undo', SLOW, async () => {
+    await sent('beforeSentOff');
+    fireEvent.click(rowOf('Mei Lin Chen').getByRole('button', { name: 'Mark as told in person' }));
+    expect(screen.getByRole('region', { name: 'Marked as told · 1' })).toBeTruthy();
+    fireEvent.click(rowOf('Mei Lin Chen').getByRole('button', { name: 'Undo' }));
+    expect(screen.getByRole('region', { name: 'No email address · 3' })).toBeTruthy();
+  });
+
+  it(
+    'refuses Send from a check opened while it was on: nothing sent, and it reads as off',
+    SLOW,
+    async () => {
+      await sent('beforeSentOffStale');
+      fireEvent.click(await screen.findByRole('button', { name: 'Send to 3 people' }));
+      expect(await screen.findByRole('region', { name: 'No email address · 3' })).toBeTruthy();
+      expect(screen.queryByRole('region', { name: /^In progress/ })).toBeNull();
+      expect(sum('Reached 9 of 12 · 3 with no email address')).toBeTruthy();
+      expect(screen.queryByRole('button', { name: /^Resend to/ })).toBeNull();
+      expect(buttonsOf('Joaquín Ruiz')).toEqual(['Add an email address', 'Mark as told in person']);
+      expect(said()).not.toContain('Message queued');
+    },
+  );
+});

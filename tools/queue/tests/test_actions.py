@@ -1211,10 +1211,27 @@ class Replies(Base):
         self.assertEqual(posted["parent_id"], self.asked["id"])
         self.assertEqual(self.inbox(), [])
 
-    def test_a_reply_that_answers_still_reaches_the_asker(self):
-        posted = self.reply(False, "Built to the new AC 3.")
+    def test_a_reply_that_answers_reaches_the_asker_it_names(self):
+        posted = self.reply(False, "Built to the new AC 3.", to="pm")
         self.assertTrue(posted["text"].startswith("[pm] (from dev2)\n"))
         self.assertEqual(self.inbox(), [("pm", f"comments for you on sc-1: #{posted['id']}")])
+
+    def test_a_reply_that_chooses_neither_is_refused_and_posts_nothing(self):
+        with self.assertRaisesRegex(actions.Refused, "is from pm: add --to pm .* or --untagged"):
+            actions.comment(self.as_("dev2"), args(story="sc-1", to=None, untagged=False,
+                                                   reply_to=self.asked["id"],
+                                                   files=["a.png"], text="Thanks."))
+        self.assertEqual(len(self.fake.raw[1]["comments"]), 1)
+        self.assertEqual(self.fake.uploads, [])
+
+    def test_a_reply_signed_as_its_own_is_untagged_and_signed_once(self):
+        posted = self.reply(False, "(from dev2) Thanks, I will retest it.")
+        self.assertEqual(posted["text"], "(from dev2)\nThanks, I will retest it.")
+        self.assertEqual(self.inbox(), [])
+
+    def test_another_role_s_signature_is_not_taken_as_untagged(self):
+        with self.assertRaisesRegex(actions.Refused, "add --to pm"):
+            self.reply(False, "(from qa8) Thanks.")
 
     def test_a_confirmation_with_an_addressee_is_refused(self):
         with self.assertRaisesRegex(actions.Refused, "--untagged posts no tag"):
@@ -1223,7 +1240,7 @@ class Replies(Base):
 
     def test_a_reply_carries_its_screenshots_onto_a_passed_story(self):
         self.fake.update(1, workflow_state_id=IDS["Passsed QA"])
-        said = actions.comment(self.as_("dev2"), args(story="sc-1", to=None, untagged=False,
+        said = actions.comment(self.as_("dev2"), args(story="sc-1", to="pm", untagged=False,
                                                       reply_to=self.asked["id"],
                                                       files=["a.png", "b.png"], text="Rerun."))
         self.assertEqual(self.fake.uploads, [(1, ["a.png", "b.png"])])
@@ -1238,13 +1255,18 @@ class Replies(Base):
         self.assertTrue(self.fake.raw[1]["comments"][-1]["text"]
                         .startswith("[@tester-one] (from qa2)\n"))
 
-    def test_a_reply_to_a_person_s_plain_comment_goes_back_to_them(self):
+    def test_a_reply_to_a_person_s_plain_comment_names_them_as_the_asker(self):
         asked = self.fake.comment(1, "Step 3 shows no guest list.")
         asked["author_id"] = "member-1"
         with mock.patch.object(actions.machine, "manual_testers", return_value=PEOPLE):
-            actions.comment(self.as_("qa2"), args(story="sc-1", to=None, untagged=False,
-                                                  reply_to=asked["id"], files=None,
-                                                  text="Pull to refresh first."))
+            with self.assertRaisesRegex(actions.Refused, "is from @tester-one: add --to "
+                                                         "@tester-one"):
+                actions.comment(self.as_("qa2"), args(story="sc-1", to=None, untagged=False,
+                                                      reply_to=asked["id"], files=None,
+                                                      text="Pull to refresh first."))
+            actions.comment(self.as_("qa2"), args(story="sc-1", to="@tester-one",
+                                                  untagged=False, reply_to=asked["id"],
+                                                  files=None, text="Pull to refresh first."))
         self.assertTrue(self.fake.raw[1]["comments"][-1]["text"]
                         .startswith("[@tester-one] (from qa2)\n"))
 
@@ -1498,6 +1520,41 @@ class Merging(Base):
         self.assertIn("[dev2]", said)
         self.assertIn("the lead is woken by the push", said)
         self.assertNotIn("In Review", said)
+
+    def test_the_notes_review_and_merge_post_wake_nobody_on_their_own(self):
+        self.fake.add(1, "In Review", ["dev2"])
+        store.put_pr(self.db, pr())
+        with mock.patch("soirely_queue.github.live", return_value=self.live()), \
+                mock.patch("soirely_queue.github.post_review", return_value={}), \
+                mock.patch("soirely_queue.sync.sync_github"), \
+                mock.patch("soirely_queue.actions.findings",
+                           return_value=[{"path": "a", "line": 1, "blocking": True,
+                                          "body": "b"}]):
+            actions.review(self.as_("lead"), args(pr=9, verdict="back", findings="f",
+                                                  qa=None, text="summary"))
+        back = self.fake.comments[-1][1]
+        self.assertFalse(work.wakes("dev2", {"text": back}, {"state": "Failed Code Review"}))
+
+        self.fake.add(1, "In Review", ["dev2"])
+        store.put_pr(self.db, pr())
+        with mock.patch("soirely_queue.github.live", return_value=self.live()), \
+                mock.patch("soirely_queue.github.post_review", return_value={}), \
+                mock.patch("soirely_queue.sync.sync_github"):
+            actions.review(self.as_("lead"), args(pr=9, verdict="pass", findings=None,
+                                                  qa="Look hard at the totals.", text="summary"))
+        passed = self.fake.comments[-1][1]
+        self.assertTrue(passed.startswith("[qa] (from lead)"))
+        self.assertFalse(work.wakes("qa", {"text": passed}, {"state": "Passed Code Review"}))
+
+        self.fake.add(1, "Passed Code Review", ["dev2"])
+        store.put_pr(self.db, pr("pass"))
+        with mock.patch("soirely_queue.github.live", return_value=self.live()), \
+                mock.patch("soirely_queue.github.merge"), \
+                mock.patch("soirely_queue.sync.sync_github"):
+            actions.merge(self.as_("dev2"), args(pr=9, text=None))
+        merged = self.fake.comments[-1][1]
+        self.assertTrue(merged.startswith("[qa] (from dev2)"))
+        self.assertFalse(work.wakes("qa", {"text": merged}, {"state": "In QA"}))
 
     def test_findings_on_an_ops_story_go_to_ops(self):
         self.fake.add(1, "In Review", ["ops"])

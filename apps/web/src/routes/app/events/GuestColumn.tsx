@@ -80,6 +80,7 @@ import {
   REPLY_KEY,
   type ReplyWord,
   type Typed,
+  companionFieldWords,
   companionShown,
   firstProblem,
   isListed,
@@ -2089,7 +2090,7 @@ function EditForm({
           onChange={(needs) => change({ needs })}
         />
         <EditCompanions
-          host={values.fullName.trim() === '' ? host.fullName : values.fullName.trim()}
+          host={values.fullName.trim()}
           companions={values.companions}
           goesWith={(id) => {
             const one = host.companions.find((each) => each.id === id);
@@ -2192,20 +2193,15 @@ function EditCompanions({
   const count = companions.length;
   const seen = (at: number) => all || at < SHOWN_COMPANIONS || companions[at]?.id == null;
   const unseen = companions.filter((_, at) => !seen(at)).length;
-  const placeholder = (at: number) =>
-    at === 0 ? t('guestList.guestOf', { host }) : t('guestList.guestOfNth', { host, nth: at + 1 });
-  const shownAt = (at: number) => {
-    const name = companions[at]?.name.trim() ?? '';
-
-    return name === '' ? placeholder(at) : name;
-  };
+  const names = companions.map((one) => one.name);
+  const labelAt = (at: number) => t('guestList.companionName', { nth: at + 1, total: count });
 
   return (
     <fieldset className="gs-fieldset gs-companions">
       <legend className="gs-legend">{t('guestList.companionsTitle')}</legend>
       <PlacesStepper
         host={host}
-        names={companions.map((one) => one.name)}
+        names={names}
         arrived={companions.map((one) => arrivedOf(one.id))}
         refusal={householdAt?.at === 'places' ? householdAt.words : undefined}
         onPress={householdClears}
@@ -2229,7 +2225,10 @@ function EditCompanions({
           const asks = companions.flatMap((one, at) => {
             const goes = kept.includes(at) ? null : goesWith(one.id);
 
-            return goes == null ? [] : [{ name: shownAt(at), ...goes }];
+            if (goes == null) return [];
+            const { shown } = companionFieldWords(t, host, names, at, labelAt(at));
+
+            return [{ name: shown, ...goes }];
           });
 
           if (asks.length > 0) setAsking({ asks, after, at: null });
@@ -2248,19 +2247,19 @@ function EditCompanions({
       )}
       {companions.map((companion, at) => {
         if (!seen(at)) return null;
-        const label = t('guestList.companionName', { nth: at + 1, total: count });
-        const shown = shownAt(at);
+        const label = labelAt(at);
+        const { placeholder, removeLabel, shown } = companionFieldWords(t, host, names, at, label);
 
         return (
           <div key={companion.id ?? `new-${at}`} className="gs-companion-block">
             <CompanionField
               at={at}
               name={companion.name}
-              host={host}
               label={label}
-              placeholder={placeholder(at)}
+              placeholder={placeholder}
+              removeLabel={removeLabel}
               error={words(`companion-${at}`)}
-              arrived={arrivedOf(companion.id)}
+              staysName={arrivedOf(companion.id) ? shown : undefined}
               refusal={householdAt?.at === `remove-${at}` ? householdAt.words : undefined}
               onChange={(name) =>
                 onChange({

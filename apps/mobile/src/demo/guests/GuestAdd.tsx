@@ -19,6 +19,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ContactsRaisedDetails } from '../../components/ContactsRaisedDetails.tsx';
 import { focusChecked } from '../../components/Field.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
 import { RadioMark } from '../../components/RadioMark.tsx';
@@ -44,6 +45,7 @@ import {
   type AddState,
   OVER_LIMIT_STATES,
   RAISED_STATES,
+  type PastedState,
   type ReviewRow,
   type ReviewState,
   START_COUNTRY,
@@ -79,6 +81,8 @@ import {
   type SampleGuest,
 } from './GuestsSample.ts';
 import { W, say } from './GuestsWords.ts';
+import { FromContactsButton, GuestIntakeWays } from '../../components/GuestIntakeWays.tsx';
+import { TWO_NUMBERS, WORKED, chosenNumber, hasRows, longList, pastedRows } from './PasteList.ts';
 import {
   CheckRow,
   GuestField,
@@ -93,6 +97,9 @@ import {
 type Opener = RefObject<ScreenReaderTarget | null>;
 
 const ADDING_MS = 1200;
+/** pastedTwo: Aunty Bisi's line, the eighth row, holds two numbers. */
+const AUNTY_BISI = 'pasted-8';
+/** Wider than an iPhone SE leaves beside From contacts, so there Paste takes a line of its own. */
 
 /** A focused screen whose verb is pinned at its foot, over the keys while typing. */
 function PinnedScreen({
@@ -151,20 +158,30 @@ function PinnedScreen({
   );
 }
 
-function FromContactsButton({ onPress }: { onPress: () => void }) {
+/** sc-171839: the clipboard is read only on the press; a text with no line to read opens nothing, and says so. */
+function usePasteList(onPasted: (text: string) => void, startNothing: boolean) {
+  const [nothing, setNothing] = useState(startNothing);
+  const onText = (text: string) => {
+    if (hasRows(text)) {
+      setNothing(false);
+      onPasted(text);
+      return;
+    }
+    setNothing(true);
+    readOut(W.nothingToPasteList, { interrupts: true });
+  };
+  return { nothing, onText };
+}
+
+/** The demo's stand-ins for a copied list, so each path opens on a simulator with nothing copied. */
+function PasteListDemo({ onText }: { onText: (text: string) => void }) {
   return (
-    <Pressable
-      onPress={onPress}
-      style={({ pressed }) => [styles.contacts, pressed && styles.pressed]}
-      accessibilityRole="button"
-      accessibilityLabel={W.fromContacts}
-      testID="guests.add.fromContacts"
-    >
-      <Glyph name="users" size={19} ink={tokens.colorAccentText} weight={2.1} />
-      <Text size={16} weight="semibold" accessible={false} style={styles.accent}>
-        {W.fromContacts}
-      </Text>
-    </Pressable>
+    <DemoOnly title={W.pasteDemoTitle}>
+      <TextAction label={W.pasteWorked} onPress={() => onText(WORKED)} />
+      <TextAction label={W.pasteTwo} onPress={() => onText(TWO_NUMBERS)} />
+      <TextAction label={W.pasteLong} onPress={() => onText(longList(312))} />
+      <TextAction label={W.pasteNothing} onPress={() => onText('🙏🏾\n-----')} />
+    </DemoOnly>
   );
 }
 
@@ -197,6 +214,7 @@ export function AddGuest({
   onClose,
   onAdded,
   onFromContacts,
+  onPasted,
   picking,
   onPicked,
   onPickClose,
@@ -208,11 +226,14 @@ export function AddGuest({
   onClose: () => void;
   onAdded: (guest: SampleGuest) => void;
   onFromContacts: () => void;
+  /** sc-171839: the copied text, once it has a line to read. */
+  onPasted: (text: string) => void;
   /** iOS's own picker, over this screen. */
   picking: boolean;
   onPicked: () => void;
   onPickClose: () => void;
 }) {
+  const paste = usePasteList(onPasted, start === 'pasteListNothing');
   const kept = start === 'addNotAdded' || start === 'addOffline';
   const lucas = start === 'languageAdd';
   const [name, setName] = useState(
@@ -398,10 +419,23 @@ export function AddGuest({
         </View>
       )}
       <View style={styles.tight}>
-        <FromContactsButton onPress={onFromContacts} />
+        <GuestIntakeWays
+          contacts={
+            <FromContactsButton
+              label={W.fromContacts}
+              onPress={onFromContacts}
+              testID="guests.add.fromContacts"
+            />
+          }
+          label={W.pasteList}
+          onText={paste.onText}
+          notice={paste.nothing ? W.nothingToPasteList : null}
+          testID="guests.add.pasteList"
+        />
         <Text size={14} weight="medium" style={[styles.secondary, styles.lines]}>
           {W.fromContactsLine}
         </Text>
+        <PasteListDemo onText={paste.onText} />
       </View>
       {refused && (
         <Amber title={null} testID="guests.add.refusedContacts">
@@ -769,10 +803,30 @@ function Pills({ fix, listed }: { fix: boolean; listed: boolean }) {
   );
 }
 
-/** The review list (sc-7579): a card each, its problem on the card; nothing is added until Add, then every row or none. */
+/** A contact's numbers by their labels; a pasted line's by where they came in it (sc-171839). */
+function numbersOf(row: ReviewRow | undefined): readonly { label: string; number: string }[] {
+  if (row?.numbers != null)
+    return row.numbers.map((number, index) => ({ label: say.inTheLine(index + 1), number }));
+  return PICKED.find((p) => p.key === row?.key)?.numbers ?? [];
+}
+
+/** sc-171839: Pasted list opens on the rows read from the copied text, or as a state draws it. */
+export interface PastedStart {
+  text: string;
+  start: PastedState | null;
+}
+
+function pastedStart(pasted: PastedStart) {
+  const read = pastedRows(pasted.text);
+  const rows = pasted.start === 'pastedRemoved' ? [] : read.rows;
+  return { rows, over: read.over };
+}
+
+/** The review list (sc-7579): a card each, its problem on the card; nothing is added until Add, then every row or none. As Pasted list, the same list read from a copied text (sc-171839). */
 export function ReviewList({
   open,
   start,
+  pasted = null,
   opener,
   onClose,
   onAdded,
@@ -780,15 +834,19 @@ export function ReviewList({
 }: {
   open: boolean;
   start: ReviewState | null;
+  pasted?: PastedStart | null;
   opener: Opener;
   onClose: () => void;
   onAdded: (count: number) => void;
   onPickAgain: () => void;
 }) {
+  const [read] = useState(() => (pasted == null ? null : pastedStart(pasted)));
   const [rows, setRows] = useState<ReviewRow[]>(() =>
-    start === 'allRemoved' ? [] : startRows(start),
+    read != null ? read.rows : start === 'allRemoved' ? [] : startRows(start),
   );
-  const [count, setCount] = useState(() => (start === 'allRemoved' ? 0 : pickedCount(start)));
+  const [count, setCount] = useState(() =>
+    read != null ? read.rows.length : start === 'allRemoved' ? 0 : pickedCount(start),
+  );
   const [pressed, setPressed] = useState(start === 'reviewPressed');
   const [adding, setAdding] = useState(start === 'adding');
   const [failed, setFailed] = useState<'failed' | 'offline' | null>(
@@ -797,8 +855,12 @@ export function ReviewList({
   const [refused, setRefused] = useState(
     start === 'limitRefused' || start === 'limitRefusedRaised',
   );
-  const [choosing, setChoosing] = useState<string | null>(start === 'chooseNumber' ? 'kofi' : null);
-  const [discarding, setDiscarding] = useState(start === 'contactsDiscard');
+  const [choosing, setChoosing] = useState<string | null>(
+    start === 'chooseNumber' ? 'kofi' : pasted?.start === 'pastedTwo' ? AUNTY_BISI : null,
+  );
+  const [discarding, setDiscarding] = useState(
+    start === 'contactsDiscard' || pasted?.start === 'pastedDiscard',
+  );
   const asks = isIn(ASK_OWNER_STATES, start);
   const [asked, setAsked] = useState(start === 'ownerAsked');
   const fields = useRef<Partial<Record<string, TextInputInstance | null>>>({});
@@ -865,8 +927,8 @@ export function ReviewList({
   };
   const discard: AskProps | null = discarding
     ? {
-        title: say.discardPicked(count),
-        line: W.discardPickedLine,
+        title: read != null ? say.discardPasted(count) : say.discardPicked(count),
+        line: read != null ? W.discardPastedLine : W.discardPickedLine,
         keep: { label: W.keepReviewing, testID: 'guests.review.keep' },
         confirm: { label: W.discard, removes: true, testID: 'guests.review.discard' },
         onKeep: () => setDiscarding(false),
@@ -874,8 +936,8 @@ export function ReviewList({
         width: ASK_WIDTH,
       }
     : null;
-  const choosingRow = PICKED.find((p) => p.key === choosing);
-  const chosenAt = rows.find((row) => row.key === choosing)?.numberAt ?? 0;
+  const choosingRow = rows.find((row) => row.key === choosing);
+  const chosenAt = choosingRow?.numberAt ?? 0;
 
   const foot =
     rows.length === 0 ? null : (
@@ -908,7 +970,11 @@ export function ReviewList({
             </Text>
           </View>
         ) : (
-          <Pill label={say.addMany(count)} onPress={add} testID="guests.review.add" />
+          <Pill
+            label={read != null && count === 1 ? W.addGuest : say.addMany(count)}
+            onPress={add}
+            testID="guests.review.add"
+          />
         )}
       </View>
     );
@@ -916,7 +982,7 @@ export function ReviewList({
   return (
     <PinnedScreen
       open={open}
-      title={W.fromContacts}
+      title={read != null ? W.pastedList : W.fromContacts}
       opener={opener}
       onCancel={() => (rows.length > 0 ? setDiscarding(true) : onClose())}
       ask={discard}
@@ -934,16 +1000,17 @@ export function ReviewList({
                       {W.onlyChosen}
                     </Text>
                     <View accessibilityRole="radiogroup">
-                      {(choosingRow?.numbers ?? []).map((n, index) => (
+                      {numbersOf(choosingRow).map((n, index) => (
                         <Pressable
                           key={n.number}
                           onPress={() => {
                             const [, ...rest] = n.number.split(' ');
-                            change(choosingRow?.key ?? '', {
-                              numberAt: index,
-                              number: rest.join(' '),
-                              saved: n.number,
-                            });
+                            change(
+                              choosingRow?.key ?? '',
+                              read != null
+                                ? { numberAt: index, ...chosenNumber(n.number) }
+                                : { numberAt: index, number: rest.join(' '), saved: n.number },
+                            );
                           }}
                           style={({ pressed: down }) => [styles.numberRow, down && styles.pressed]}
                           accessibilityRole="radio"
@@ -1020,17 +1087,19 @@ export function ReviewList({
       {rows.length === 0 ? (
         <View style={styles.removed}>
           <Text size={17} weight="semibold" style={styles.lines}>
-            {W.allRemoved}
+            {read != null ? W.pastedAllRemoved : W.allRemoved}
           </Text>
-          <Pill
-            label={W.pickFromContacts}
-            kind="secondary"
-            glyph="users"
-            height={48}
-            full={false}
-            onPress={onPickAgain}
-            testID="guests.review.pickAgain"
-          />
+          {read == null && (
+            <Pill
+              label={W.pickFromContacts}
+              kind="secondary"
+              glyph="users"
+              height={48}
+              full={false}
+              onPress={onPickAgain}
+              testID="guests.review.pickAgain"
+            />
+          )}
         </View>
       ) : (
         <>
@@ -1047,11 +1116,16 @@ export function ReviewList({
             </View>
           )}
           <Text size={15} weight="medium" style={[styles.secondary, styles.lines]}>
-            {say.fromYourContacts(count)}
+            {read != null ? say.fromYourPaste(count) : say.fromYourContacts(count)}
           </Text>
           {start === 'over250' && (
             <Amber title={W.only250}>
               <AmberLine text={say.firstOf(312)} />
+            </Amber>
+          )}
+          {read?.over != null && (
+            <Amber title={null} testID="guests.review.over250">
+              <AmberLine ink text={say.pastedOver(read.over.last)} />
             </Amber>
           )}
           {(problems.fix > 0 || problems.listed > 0) && (
@@ -1070,11 +1144,10 @@ export function ReviewList({
             </Pressable>
           )}
           {rows.map((row, index) => {
-            const p = PICKED.find((one) => one.key === row.key);
             const problem = rowProblems(row);
             const fix = rowToFix(row);
             const named = row.name.trim() === '' ? W.fullName : row.name;
-            const numbers = p?.numbers ?? [];
+            const numbers = numbersOf(row);
             return (
               <View
                 key={row.key}
@@ -1127,11 +1200,13 @@ export function ReviewList({
                 {numbers.length > 1 && (
                   <View>
                     <Text size={13.5} weight="medium" style={[styles.secondary, styles.figures]}>
-                      {say.numberOf(
-                        numbers[row.numberAt]?.label ?? '',
-                        row.numberAt + 1,
-                        numbers.length,
-                      )}
+                      {read != null
+                        ? say.lineNumberOf(row.numberAt + 1, numbers.length)
+                        : say.numberOf(
+                            numbers[row.numberAt]?.label ?? '',
+                            row.numberAt + 1,
+                            numbers.length,
+                          )}
                     </Text>
                     <TextAction
                       label={W.chooseAnother}
@@ -1216,14 +1291,7 @@ function Refused({
       <Text size={16} weight="semibold" style={styles.lines}>
         {notAdded}
       </Text>
-      {raised && (
-        <>
-          <Text size={15} weight="semibold" style={styles.lines} testID="guests.review.raised">
-            {say.raisedTitle}
-          </Text>
-          <AmberLine ink text={say.raisedUntil} />
-        </>
-      )}
+      {raised && <ContactsRaisedDetails title={say.raisedTitle} line={say.raisedUntil} />}
       <Text size={14} weight="medium" style={[styles.secondary, styles.figures]}>
         {raised ? say.peopleOfRaised(after) : say.peopleOf(after)}
       </Text>
@@ -1263,16 +1331,6 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
   },
   footParts: { gap: 8 },
-  contacts: {
-    minHeight: 52,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    borderRadius: 26,
-    borderWidth: 1.5,
-    borderColor: tokens.colorControlBorder,
-  },
   rule: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   ruleLine: { flex: 1, height: 1, backgroundColor: tokens.colorBorder },
   companion: { flexDirection: 'row', alignItems: 'flex-end', gap: 10 },

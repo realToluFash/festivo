@@ -851,12 +851,14 @@
   text-decoration: underline;
 }
 
-.mg-acts .desk-text[data-off] {
+.mg-acts .desk-text[data-off],
+.mg-failed .desk-text[data-off] {
   color: var(--colorInkTertiary);
   cursor: default;
 }
 
-.mg-acts .desk-text[data-off]:hover {
+.mg-acts .desk-text[data-off]:hover,
+.mg-failed .desk-text[data-off]:hover {
   text-decoration: none;
 }
 

@@ -84,6 +84,7 @@ export function LimitRefusalDialog({
     >
       <div className="lr lr-hard-limit">
         {refusal.line != null && <p className="desk-line is-ink">{refusal.line}</p>}
+        {refusal.raised != null && <p className="desk-line is-ink">{refusal.raised}</p>}
         {refusal.figure != null && <p className="lr-figure">{refusal.figure}</p>}
         <p className="lr-safe">
           <Glyph name="shield" size={16} weight={2.2} />

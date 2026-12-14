@@ -149,7 +149,19 @@
     "web:support.billing.change.plan",
     "web:support.billing.credits.atLine",
     "web:support.billing.trial.plan",
-    "web:support.billing.trial.at"
+    "web:support.billing.trial.at",
+    "web:support.billing.overrides.dayEnd",
+    "web:support.billing.overrides.dayAt",
+    "emailCounts:supportOverride.what.limit.sms",
+    "emailCounts:supportOverride.what.limit.whatsapp",
+    "emailCounts:supportOverride.what.feature.sms_channel",
+    "emailCounts:supportOverride.what.feature.whatsapp_channel",
+    "emailCounts:supportOverride.what.feature.api",
+    "messagesCounts:audit.field.override.limit.sms",
+    "messagesCounts:audit.field.override.limit.whatsapp",
+    "messagesCounts:audit.field.override.feature.sms_channel",
+    "messagesCounts:audit.field.override.feature.whatsapp_channel",
+    "messagesCounts:audit.field.override.feature.api"
   ],
   "fr": [
     "mobile:assistant.title",
@@ -513,7 +525,25 @@
     "messagesCounts:guest.programme",
     "web:support.billing.credits.atLine",
     "web:support.billing.trial.organisation",
-    "web:support.billing.trial.at"
+    "web:support.billing.trial.at",
+    "web:support.billing.overrides.dayEnd",
+    "web:support.billing.overrides.dayAt",
+    "emailCounts:supportOverride.what.limit.sms",
+    "emailCounts:supportOverride.what.limit.whatsapp",
+    "emailCounts:supportOverride.what.feature.sms_channel",
+    "emailCounts:supportOverride.what.feature.whatsapp_channel",
+    "emailCounts:supportOverride.what.feature.api",
+    "messagesCounts:audit.field.override.limit.sms",
+    "messagesCounts:audit.field.override.limit.whatsapp",
+    "messagesCounts:audit.field.override.feature.sms_channel",
+    "messagesCounts:audit.field.override.feature.whatsapp_channel",
+    "messagesCounts:audit.field.override.feature.api",
+    "emailCounts:supportOverride.what.feature.invitations",
+    "emailCounts:supportOverride.what.feature.budget",
+    "emailCounts:supportOverride.what.feature.assistant",
+    "messagesCounts:audit.field.override.feature.invitations",
+    "messagesCounts:audit.field.override.feature.budget",
+    "messagesCounts:audit.field.override.feature.assistant"
   ],
   "pt": [
     "messagesCounts:invitation.email.from",
@@ -667,6 +697,18 @@
     "web:support.billing.held.channel.whatsapp",
     "web:support.billing.source.manual",
     "web:support.billing.credits.atLine",
-    "web:support.billing.trial.at"
+    "web:support.billing.trial.at",
+    "web:support.billing.overrides.dayEnd",
+    "web:support.billing.overrides.dayAt",
+    "emailCounts:supportOverride.what.limit.sms",
+    "emailCounts:supportOverride.what.limit.whatsapp",
+    "emailCounts:supportOverride.what.feature.sms_channel",
+    "emailCounts:supportOverride.what.feature.whatsapp_channel",
+    "emailCounts:supportOverride.what.feature.api",
+    "messagesCounts:audit.field.override.limit.sms",
+    "messagesCounts:audit.field.override.limit.whatsapp",
+    "messagesCounts:audit.field.override.feature.sms_channel",
+    "messagesCounts:audit.field.override.feature.whatsapp_channel",
+    "messagesCounts:audit.field.override.feature.api"
   ]
 }

@@ -88,6 +88,44 @@ class Inbox(unittest.TestCase):
         self.assertEqual([i["comments"] for i in items if i["roles"] == ["ux"]], [[2]])
 
 
+class HandOffs(unittest.TestCase):
+    BACK = ("[dev] (from lead)\nReview of PR #7 at abc1234: 2 blocking. https://x/7\n"
+            "Answer each finding in its thread, fix, push, and hand it back to In Review.")
+
+    def test_a_failed_review_s_note_leaves_the_developer_to_its_queue(self):
+        failed = story(state="Failed Code Review", labels=["dev2"],
+                       comments=[comment(1, self.BACK)])
+        self.assertEqual(work.inbox_items([failed]), [])
+        self.assertEqual([c["id"] for c in work.open_for("dev2", failed)], [1])
+
+    def test_a_question_after_the_note_still_wakes_the_developer(self):
+        failed = story(state="Failed Code Review", labels=["dev2"],
+                       comments=[comment(1, self.BACK),
+                                 comment(2, "[dev] (from lead)\nWhy is the guard gone?")])
+        self.assertEqual([(i["roles"], i["comments"]) for i in work.inbox_items([failed])],
+                         [(["dev2"], [2])])
+
+    def test_the_pass_and_merge_notes_wake_no_tester(self):
+        for state in ("Passed Code Review", "Ready For QA", "In QA"):
+            told = story(state=state, labels=["dev2"], comments=[
+                comment(1, "[qa] (from lead)\nPR #7 passed review at abc1234: https://x/7\n\n"
+                           "Look hard at the totals."),
+                comment(2, "[qa] (from dev2)\nPR #7 merged as " + HEAD + ". Test what landed.")])
+            self.assertEqual(work.inbox_items([told]), [], state)
+
+    def test_a_comment_to_the_testers_waits_for_the_pick_in_ready_for_qa(self):
+        asked = [comment(1, "[qa] (from dev2)\nPlease also check the iPad layout.")]
+        self.assertEqual(work.inbox_items([story(state="Ready For QA", comments=asked)]), [])
+        self.assertEqual([i["roles"] for i in
+                          work.inbox_items([story(state="In QA", comments=asked)])], [["qa"]])
+
+    def test_a_comment_to_another_role_in_ready_for_qa_still_wakes_it(self):
+        asked = [comment(1, "[pm] (from qa)\nIs AC 3 the old wording?")]
+        self.assertEqual([i["roles"] for i in
+                          work.inbox_items([story(state="Ready For QA", comments=asked)])],
+                         [["pm"]])
+
+
 class Review(unittest.TestCase):
     def test_a_push_after_the_pass_needs_another_review(self):
         items = work.review_items([story()], [pr(lead=[verdict("pass", OLD[:7])])])

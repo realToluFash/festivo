@@ -177,6 +177,7 @@ def comment(c, a):
     people = machine.manual_testers()
     if to and a.untagged:
         raise Refused("--untagged posts no tag: drop --to, or drop --untagged to address it")
+    untagged, text = a.untagged, a.text
     parent = None
     if a.reply_to:
         replied = next((x for x in story["comments"] if x["id"] == a.reply_to), None)
@@ -188,11 +189,15 @@ def comment(c, a):
         # Shortcut threads one level deep, so a reply to a reply goes on the thread's root.
         parent = replied["parent"] or replied["id"]
         asker = R.author(replied["text"]) or R.person_of(replied.get("author"), people)
-        if not to and not a.untagged and asker:
-            to = [asker]
-    if not to and not a.untagged:
-        raise Refused("say who it is for: --to pm,ux (a reply defaults to the asker), "
-                      "or --untagged for a record or a confirmation that wakes nobody")
+        if not to and not untagged:
+            text, untagged = self_signed(text, c.role)
+        if not to and not untagged and asker:
+            raise Refused(f"#{a.reply_to} is from {asker}: add --to {asker} if the reply gives "
+                          f"them something to do (an answer, a question, a change to check), "
+                          "or --untagged if it only confirms, which wakes nobody")
+    if not to and not untagged:
+        raise Refused("say who it is for: --to pm,ux, or --untagged for a record or a "
+                      "confirmation that wakes nobody")
     unknown = [t for t in to if t not in R.ROLES and t != "dev" and t not in R.LOCALES
                and t not in people]
     if unknown:
@@ -203,7 +208,7 @@ def comment(c, a):
     files = a.files or []
     if files:
         c.shortcut.upload(story["id"], files)
-    posted = post(c, story, to, a.text, parent)
+    posted = post(c, story, to, text, parent)
     if a.reply_to:
         store.mark_handled(c.db, c.role, [a.reply_to])
     c.refresh(story["id"])
@@ -214,6 +219,16 @@ def comment(c, a):
                 f"it wakes {woken}. New work goes on an open story or a new one")
     return (f"posted #{posted['id']} on sc-{story['id']}"
             f"{with_files(files)}")
+
+
+def self_signed(text, role):
+    """`(text, True)` without its opening `(from <role>)` when the role signed its reply that
+    way, which is how an untagged reply reads; `(text, False)` as it is otherwise."""
+    sign = f"(from {signature(role)})"
+    body = (text or "").lstrip()
+    if body.startswith(sign):
+        return body[len(sign):].lstrip(), True
+    return text, False
 
 
 def with_files(files):

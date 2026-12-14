@@ -692,8 +692,8 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
           </h3>
           <BoardPages pages={SHEET_A_PAGES} />
           <h3>
-            Import guests from a spreadsheet: File, Columns, Fix rows, Create · sc-3781 · desktop,
-            and a web window down to 320 px
+            Import guests from a spreadsheet or a pasted list: File, Columns, Fix rows, Create ·
+            sc-3781, sc-171854 · desktop, and a web window down to 320 px
           </h3>
           <BoardPages pages={IMPORT_PAGES} />
         </DemoPage>

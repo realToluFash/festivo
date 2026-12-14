@@ -19,6 +19,21 @@ describe('Send while Soirely has stopped the organisation’s messages (sc-15615
     expect(check.slice(refused, check.indexOf('return;', refused))).toContain('refuseForStop();');
   });
 
+  it('keeps Send in the tablet pane foot outside the scrolling conversation', () => {
+    const newPage = page.slice(page.indexOf('function NewPage('), page.indexOf('const styles ='));
+    const compose = newPage.slice(
+      newPage.indexOf('const compose = ('),
+      newPage.lastIndexOf('return whole('),
+    );
+
+    const stream = compose.slice(compose.indexOf('<ScrollView'), compose.indexOf('</ScrollView>'));
+    expect(stream).toContain('keyboardShouldPersistTaps="handled"');
+    expect(compose.indexOf('<NewComposer')).toBeGreaterThan(compose.indexOf('</ScrollView>'));
+    expect(newPage).toMatch(
+      /<KeysClear[^>]*>\s*\{phone \? \(\s*<ScrollView[\s\S]*?\{compose\}\s*<\/ScrollView>\s*\) : \(\s*compose\s*\)\}/,
+    );
+  });
+
   it('turns the check’s refused Send into the refusal and reads the stopped list again', () => {
     const send = body('const send = (written', 'const stopCountdown =');
     const caught = send.indexOf('if (refusedByStop(error))');

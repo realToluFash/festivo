@@ -124,6 +124,7 @@ import { SMS_STATES, smsStart } from './Sms.ts';
 import { BELL_STATES } from './BellStates.ts';
 import {
   BEFORE_CASE,
+  BEFORE_OFF_STATES,
   BEFORE_SENT_STATES,
   type BeforeCase,
   beforePerson,
@@ -284,6 +285,11 @@ export const MESSAGES_STATES = [
   'checkOffline',
   'checkRefused',
   'cancelHeld',
+  'cancelThenSendFailed',
+  'cancelThenScheduleFailed',
+  'cancelThenSendFailedAgain',
+  'cancelThenScheduleFailedAgain',
+  'cancelThenNewFailed',
   ...TITLE_FR_STATES,
   ...BELL_STATES,
   ...HELD_STATES,
@@ -380,6 +386,8 @@ export interface Draft {
   going?: 'waiting' | 'offline' | 'refused';
   /** sc-134137: seconds until Soirely answers the press, or a Cancel on its way while the countdown holds. */
   answerIn?: number;
+  /** sc-134137: a Send or Schedule that failed after a Cancel closed its check, said under its own bubble. */
+  notSent?: NotSent | undefined;
   /** sc-31556: To as the web's Who gets it; absent, or All guests, Coming and Hasn't replied as picked, it sends by `to` as before. */
   audience?: Audience | undefined;
   /** sc-31556: Send or Done refused for its audience, said beside To or above Send's row. */
@@ -389,6 +397,15 @@ export interface Draft {
 }
 
 export type NotCancelled = 'offline' | 'retry' | 'went';
+
+export interface NotSent {
+  why: 'offline' | 'refused';
+  at?: Moment;
+  /** Try again pressed and Soirely not yet answered: no line, Try again greyed (#172703). */
+  waiting?: boolean;
+  /** The demo's next answer to Try again fails for this reason (#172702). */
+  again?: 'offline' | 'refused';
+}
 
 /** sc-134174: the seconds left when a refused Cancel's state opens, as the board draws it. */
 export const LEFT_AT_OPEN = 7;
@@ -546,6 +563,8 @@ export interface Messages {
   inviteAs?: 'note' | 'plain' | 'loading';
   /** sc-4329: the day's Before you come in its place, and how its SMS and WhatsApp went. */
   autoBefore?: BeforeCase;
+  /** sc-172092: Before you come switched off after its send and before the start, so its Who it reached sends nothing. */
+  beforeOff?: boolean;
   /** sc-3932: what waits for credits, and the WhatsApp messages the send just held. */
   held?: HeldState;
   /** sc-163882: the warnings of automatic sends the credits can't cover, at the top of Messages. */
@@ -903,6 +922,62 @@ function notCancelledStart(
   };
 }
 
+export const GATES =
+  'The gates open at 17:30, not 17:00. Come to the side gate on Marylebone Road.';
+
+export const NOT_SCHEDULED_AT: Moment = { date: '2026-11-05', time: '17:00' };
+
+/** sc-134137, #172304 and #172351: Gates cancelled back into the box while the next follow-up's Send or Schedule was on its way, which then failed. */
+function cancelThenFailedStart(scheduled: boolean, failsAgain = false): Messages {
+  const notSent: NotSent = scheduled
+    ? { why: 'refused', at: NOT_SCHEDULED_AT }
+    : { why: 'offline' };
+
+  return {
+    ...BASE,
+    open: { kind: 'draft' },
+    thread: {
+      ...NEW_THREAD,
+      earlier: [
+        { ...sampleDraft('sent'), seen: 41 },
+        {
+          ...sampleDraft('failed'),
+          subject: '',
+          body: FOLLOW_UP,
+          time: '10:05',
+          notSent: failsAgain ? { ...notSent, again: scheduled ? 'offline' : 'refused' } : notSent,
+        },
+      ],
+    },
+    draft: { ...sampleDraft('write'), subject: '', body: GATES, cancelled: true },
+  };
+}
+
+export const SHUTTLE = 'Shuttle from the station';
+
+/** #172706: a New whose Send was on its way when the host opened another conversation and cancelled a follow-up there; the New failed in its own check, kept as its own row. */
+function cancelThenNewFailedStart(): Messages {
+  const kept: Kept = {
+    id: 'new-2',
+    base: null,
+    earlier: [],
+    draft: {
+      ...sampleDraft('check'),
+      subject: SHUTTLE,
+      body: 'A shuttle leaves Baker Street station at 16:30 and 17:00 for the gates.',
+      going: 'offline',
+    },
+  };
+
+  return {
+    ...BASE,
+    open: { kind: 'draft' },
+    kept: [kept, ...BASE.kept],
+    thread: { ...NEW_THREAD, earlier: [{ ...sampleDraft('sent'), seen: 41 }] },
+    draft: { ...sampleDraft('write'), subject: '', body: GATES, cancelled: true },
+  };
+}
+
 /** sc-31556: writing to many with To open on its state, as the web's Who gets it seeds it. */
 function toMessagesStart(state: ToState): Messages {
   const start = toStartOf(state);
@@ -965,6 +1040,10 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
       autoSent: true,
       autoBefore: BEFORE_CASE[state],
       open: { kind: 'reached', of: 'before' },
+      ...(BEFORE_OFF_STATES.includes(state) ? { beforeOff: true } : {}),
+      ...(state === 'beforeSentOffStale'
+        ? { resending: true, resendTicks: { email: true, sms: true, wa: false } }
+        : {}),
     };
   if (isCreditsState(state))
     return CREDITS_BELL_STATES.includes(state)
@@ -1155,6 +1234,14 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
     case 'notCancelledRetry':
     case 'notCancelledWent':
       return notCancelledStart(state);
+    case 'cancelThenSendFailed':
+    case 'cancelThenScheduleFailed':
+      return cancelThenFailedStart(state === 'cancelThenScheduleFailed');
+    case 'cancelThenSendFailedAgain':
+    case 'cancelThenScheduleFailedAgain':
+      return cancelThenFailedStart(state === 'cancelThenScheduleFailedAgain', true);
+    case 'cancelThenNewFailed':
+      return cancelThenNewFailedStart();
     case 'tell':
       return { ...BASE, telling: true };
     case 'tellPlace':
@@ -1292,6 +1379,9 @@ export type Action =
   | { type: 'tick' }
   | { type: 'cancelCountdown' }
   | { type: 'retry' }
+  | { type: 'retryEarlier'; index: number }
+  | { type: 'answeredEarlier'; index: number }
+  | { type: 'cancelEarlier'; index: number }
   | { type: 'when'; open: boolean }
   | { type: 'schedule'; at: Moment }
   | { type: 'editScheduled' }
@@ -1426,6 +1516,110 @@ export function tickDraft(draft: Draft): Draft {
   return draft;
 }
 
+function earlierAt(m: Messages, index: number, change: (draft: Draft) => Draft): Messages {
+  if (m.thread == null) return m;
+
+  return {
+    ...m,
+    thread: {
+      ...m.thread,
+      earlier: m.thread.earlier.map((one, at) => (at === index ? change(one) : one)),
+    },
+  };
+}
+
+/** Try again on a Send or Schedule that failed after a Cancel: its line goes and Try again greys until Soirely answers (#172703). The box is left as it is. */
+function retriedEarlier(m: Messages, index: number): Messages {
+  return earlierAt(m, index, (draft) =>
+    draft.notSent == null || draft.notSent.waiting === true
+      ? draft
+      : { ...draft, notSent: { ...draft.notSent, waiting: true } },
+  );
+}
+
+/** Soirely's answer to that Try again: a failure brings the line back for its reason (#172702); a Send counts from 10, a Schedule goes for its time. */
+function answeredEarlier(m: Messages, index: number): Messages {
+  const one = m.thread?.earlier[index];
+  if (m.thread == null || one?.notSent?.waiting !== true) return m;
+  const { again, waiting: _waiting, ...notSent } = one.notSent;
+  if (again != null)
+    return earlierAt(m, index, (draft) => ({ ...draft, notSent: { ...notSent, why: again } }));
+  if (notSent.at != null) {
+    const made = m.made + 1;
+    const scheduled: Kept = {
+      id: `new-${made}`,
+      base: null,
+      earlier: [],
+      draft: { ...answered(one), notSent: undefined, step: 'scheduled', at: notSent.at, time: '' },
+    };
+
+    return {
+      ...m,
+      made,
+      thread: { ...m.thread, earlier: m.thread.earlier.filter((_, at) => at !== index) },
+      kept: [scheduled, ...m.kept],
+    };
+  }
+
+  return earlierAt(m, index, (draft) => ({
+    ...answered(draft),
+    notSent: undefined,
+    step: 'countdown',
+    seconds: COUNTDOWN_SECONDS,
+    cancelled: false,
+    at: null,
+    time: NOW,
+  }));
+}
+
+/** An earlier message's Cancel, once answered, goes back first in the box, then a blank line, then what the box held (Decided, 14 Dec, on lead's #172096). A box no longer being written is no box: the words go back in a new follow-up, and the box goes into the stream if it is on its way, sent or failed, or to its own Scheduled or ended row if it is neither (#172889). */
+function backFromEarlier(m: Messages): Messages {
+  const back = m.thread?.earlier.find((one) => one.step === 'write' && one.cancelled);
+  if (m.thread == null || m.draft == null || back == null) return m;
+  if (answering(m.draft)) return m;
+  const earlier = m.thread.earlier.filter((one) => one !== back);
+  if (writing(m.draft)) {
+    const held = m.draft.body.trim() === '' ? '' : `\n\n${m.draft.body}`;
+
+    return {
+      ...m,
+      thread: { ...m.thread, earlier },
+      draft: { ...answered(m.draft), step: 'write', body: `${back.body}${held}`, cancelled: true },
+    };
+  }
+  const followUp: Draft = {
+    ...blankDraft(),
+    to: back.to,
+    channels: back.channels,
+    body: back.body,
+    cancelled: true,
+  };
+  if (isScheduled(m.draft) || ended(m.draft)) {
+    const made = m.made + 1;
+    const own: Kept = {
+      id: `new-${made}`,
+      base: null,
+      earlier: [],
+      draft: m.draft,
+      marks: marksOf(m),
+    };
+
+    return {
+      ...anotherDraft(m),
+      made,
+      thread: { ...m.thread, earlier },
+      draft: followUp,
+      kept: [own, ...m.kept],
+    };
+  }
+
+  return {
+    ...anotherDraft(m),
+    thread: { ...m.thread, earlier: [...earlier, m.draft] },
+    draft: followUp,
+  };
+}
+
 function park(m: Messages): Messages {
   if (m.thread == null || m.draft == null) return { ...anotherDraft(m), thread: null, draft: null };
   const kept = { ...m.thread, draft: m.draft, marks: marksOf(m) };
@@ -1439,7 +1633,7 @@ function activate(m: Messages, find: (kept: Kept) => boolean): Messages {
   const parked = park({ ...m, kept: m.kept.filter((kept) => kept !== target) });
   const { draft, marks, ...thread } = target;
 
-  return { ...withMarks(parked, marks), thread, draft };
+  return backFromEarlier({ ...withMarks(parked, marks), thread, draft });
 }
 
 function baseOf(open: Open): ManyKey | null {
@@ -1447,6 +1641,16 @@ function baseOf(open: Open): ManyKey | null {
   if (open?.kind === 'reached' && open.of !== 'draft' && open.of !== 'before') return open.of;
 
   return null;
+}
+
+/** Before you come's Who it reached while it is switched off: the API refuses every send from it with a 409 (sc-172092). */
+export function sendsOff(m: Pick<Messages, 'beforeOff'>, of: ReachedOf): boolean {
+  return of === 'before' && m.beforeOff === true;
+}
+
+/** A resend the API refuses with a 409 sends nothing, so nothing may be announced as queued (sc-172092). */
+export function resendRefusedOff(m: Pick<Messages, 'beforeOff' | 'open'>): boolean {
+  return sendsOff(m, reachedOf(m));
 }
 
 /** The message whose Who it reached is open, or whose conversation is: the draft's for a new message. */
@@ -1761,7 +1965,7 @@ export function reduce(m: Messages, action: Action): Messages {
       );
     }
     case 'tick':
-      return {
+      return backFromEarlier({
         ...withDraft(m, tickDraft),
         ...(m.thread == null
           ? {}
@@ -1771,7 +1975,15 @@ export function reduce(m: Messages, action: Action): Messages {
           earlier: kept.earlier.map(tickDraft),
           draft: tickDraft(kept.draft),
         })),
-      };
+      });
+    case 'retryEarlier':
+      return retriedEarlier(m, action.index);
+    case 'answeredEarlier':
+      return answeredEarlier(m, action.index);
+    case 'cancelEarlier':
+      return earlierAt(m, action.index, (one) =>
+        one.step === 'countdown' && !holding(one) ? { ...one, answerIn: ANSWER_SECONDS } : one,
+      );
     case 'cancelCountdown':
       return withDraft(m, (draft) =>
         draft.step === 'countdown' && !holding(draft)
@@ -1920,7 +2132,7 @@ export function reduce(m: Messages, action: Action): Messages {
         told: W.saved,
       };
     case 'sendAgain': {
-      if (m.closed != null || readsOnly(m)) return m;
+      if (m.closed != null || readsOnly(m) || sendsOff(m, reachedOf(m))) return m;
       const refused = stopRefused(m, `person.${action.key}`);
       if (refused != null) return refused;
       const at = personAt(reachedOf(m), action.key);
@@ -1933,7 +2145,9 @@ export function reduce(m: Messages, action: Action): Messages {
       };
     }
     case 'trySms':
-      return m.closed == null ? { ...m, trying: personAt(reachedOf(m), action.key) } : m;
+      return m.closed == null && !sendsOff(m, reachedOf(m))
+        ? { ...m, trying: personAt(reachedOf(m), action.key) }
+        : m;
     case 'cancelTrySms':
       return { ...m, trying: null };
     case 'sendBySms': {
@@ -1942,7 +2156,7 @@ export function reduce(m: Messages, action: Action): Messages {
         pageOnlyPerson(action.key) ??
         beforePerson(m.autoBefore, action.key)
       )?.mobile;
-      if (m.closed != null || mobile == null) return m;
+      if (m.closed != null || mobile == null || sendsOff(m, reachedOf(m))) return m;
       const refused = stopRefused(m, `person.${action.key}`);
       if (refused != null) return refused;
       const at = personAt(reachedOf(m), action.key);
@@ -1979,11 +2193,18 @@ export function reduce(m: Messages, action: Action): Messages {
       if (refused != null) return refused;
       return {
         ...m,
-        resending: action.open && m.closed == null && !readsOnly(m),
+        resending: action.open && m.closed == null && !readsOnly(m) && !sendsOff(m, reachedOf(m)),
         resendTicks: undefined,
       };
     }
     case 'resent': {
+      if (resendRefusedOff(m))
+        return {
+          ...m,
+          resending: false,
+          resendTicks: undefined,
+          open: { kind: 'reached', of: 'before' },
+        };
       const refused = stopRefused(m, 'resend');
       if (refused != null)
         return {

@@ -34,7 +34,7 @@ export interface Sight {
 
 /** What bringIntoView reads of a scroll: a screen's, or one in its own window. */
 export type SightScroll = Pick<ScreenScrollView, 'ref' | 'offset' | 'origin'> &
-  Partial<Pick<ScreenScrollView, 'scrollHolding'>>;
+  Partial<Pick<ScreenScrollView, 'scrollHolding'>> & { bottomInset?: number };
 
 export function bringIntoView(
   scroll: SightScroll | null,
@@ -65,7 +65,10 @@ export function bringIntoView(
       kept((keptAt) =>
         scrollHost.measureInWindow((_sx, y, _sw, scrollHeight) => {
           const keyboardTop = aboveKeys ? keyboardTopNow(scroll.origin.current) : null;
-          const shown = shownAboveKeys(keyboardTop, { y, height: scrollHeight });
+          const shown = shownAboveKeys(keyboardTop, {
+            y,
+            height: Math.max(0, scrollHeight - (scroll.bottomInset ?? 0)),
+          });
           const at = {
             contentY,
             height,

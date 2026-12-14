@@ -158,6 +158,21 @@ def follow_up(story):
     return finished(story) or story["state"] in R.FOLLOWING_UP and not story.get("archived")
 
 
+# The notes `review` and `to-qa` post as they move a story: the move queues the role told,
+# whose run on the story reads the note, so the note itself wakes nobody.
+HANDOFF = re.compile(r"PR #\d+ passed review at \w+:|Review of PR #\d+ at \w+: \d+ blocking\.|"
+                     r"PR #\d+ merged as \w+\.")
+
+
+def wakes(role, comment, story):
+    """Whether a comment open for the role is a reason to run it now. A story in Ready For QA
+    waits there until a tester picks it, and the pick shows every comment to the testers."""
+    body = (comment["text"] or "").partition("\n")[2]
+    if HANDOFF.match(body):
+        return False
+    return not (role in R.TESTERS and story["state"] == "Ready For QA")
+
+
 def inbox_items(stories, handled=frozenset(), testers=None):
     """A comment on a Done story wakes as on any other, if it came after the story was done:
     what was left open before then was settled by finishing it."""
@@ -166,7 +181,8 @@ def inbox_items(stories, handled=frozenset(), testers=None):
         if story.get("archived"):
             continue
         for role in R.ROLES:
-            waiting = open_for(role, story, handled, testers)
+            waiting = [c for c in open_for(role, story, handled, testers)
+                       if wakes(role, c, story)]
             if finished(story):
                 waiting = [c for c in waiting if (c["at"] or "") > (story["moved_at"] or "")]
             if waiting:

@@ -1,6 +1,6 @@
 import { ApiError, type GuestMessageChannel, type ResendCheck } from '@soirely/api-client';
 import { untoldKeys } from '@soirely/domain';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../../../api.ts';
@@ -22,6 +22,7 @@ export function ResendCard({
   onBack,
   onSent,
   onStopped,
+  onConflict,
 }: {
   event: { id: string; organisationId: string };
   messageId: string;
@@ -33,8 +34,10 @@ export function ResendCard({
   onSent: (people: number) => void;
   /** Soirely refused the Send because the organisation's messages are stopped: the refusal shows back at Resend (sc-156159). */
   onStopped: () => void;
+  onConflict?: () => void;
 }) {
   const { t } = useTranslation();
+  const initiallyShown = messageId === 'before-you-come' ? 3 : STILL_SHOWN;
   const halt = useMessagesStop();
   const sentenceId = useId();
   const lineId = useId();
@@ -47,6 +50,11 @@ export function ResendCard({
   const [refused, setRefused] = useState(false);
   const [listing, setListing] = useState(false);
   const loaded = useRef(false);
+  const checkConflict = useEffectEvent((error: unknown) => {
+    if (onConflict == null || !(error instanceof ApiError) || error.status !== 409) return false;
+    onConflict();
+    return true;
+  });
 
   useEffect(() => {
     let current = true;
@@ -64,7 +72,7 @@ export function ResendCard({
         shown();
       },
       (error: unknown) => {
-        if (!current) return;
+        if (!current || checkConflict(error)) return;
         setCheck(error instanceof ApiError && error.status === 409 ? 'none' : 'failed');
         setCheckedFor(channels);
         loaded.current = true;
@@ -120,6 +128,8 @@ export function ResendCard({
         () => onSent(ready.people),
         (error: unknown) => {
           if (halt.learn(error)) onStopped();
+          else if (onConflict != null && error instanceof ApiError && error.status === 409)
+            onConflict();
           else setRefused(true);
         },
       )
@@ -208,14 +218,14 @@ export function ResendCard({
               <p className="mg-cant-head">
                 {t('eventMessages.who.stillCant', { count: stillCount })}
               </p>
-              {still.slice(0, STILL_SHOWN).map((one) => (
+              {still.slice(0, initiallyShown).map((one) => (
                 <p key={one.guestId}>
                   {[one.name, ...untoldKeys(one).map((key) => t(`eventMessages.${key}`))].join(
                     ' · ',
                   )}
                 </p>
               ))}
-              {still.length > STILL_SHOWN && (
+              {still.length > initiallyShown && (
                 <button
                   type="button"
                   className="desk-text"
