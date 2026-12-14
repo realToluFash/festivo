@@ -17,7 +17,6 @@ use Doctrine\DBAL\Connection;
 use Psl\Type;
 use Psl\Vec;
 
-/** An event's texts and WhatsApp messages held for credits (sc-3932), in the order they were held, which is the order they are tried when credits arrive. */
 final readonly class WaitingForCredits
 {
     public function __construct(
