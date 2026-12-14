@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import type { BandRoom } from '../routes/app/bandRoom.ts';
+import { cssRule, stylesheet } from '../test-styles.ts';
 import { nextBarSteps } from './phoneBar.ts';
+
+const PHONE = stylesheet(import.meta.dirname, 'phone.css');
+const PANEL = stylesheet(import.meta.dirname, 'assistantPanel.css');
 
 /** "Ire Events" in the bar's name: 76 px whole, 52 px as "Ire Ev…". */
 function now(room: number, frees: number): BandRoom {
@@ -39,5 +43,40 @@ describe('nextBarSteps (sc-171004)', () => {
 
   it('keeps a step where giving it back would cut the name again', () => {
     expect(nextBarSteps(3, now(90, 0), [0, 42, 27], 1)).toBe(3);
+  });
+});
+
+describe('the bar’s steps’ styles (sc-171004)', () => {
+  it('shrinks Assistant to the sparkle’s square, its word clipped rather than hidden so it is still named Assistant', () => {
+    const pill = cssRule('.dp-bar .today-side:has(> .dp-menu.is-tight) .ap-button', PANEL);
+    const word = cssRule('.dp-bar .today-side:has(> .dp-menu.is-tight) .ap-button-word', PANEL);
+
+    expect(pill).toContain('width: var(--sizeHit);');
+    expect(pill).toContain('overflow: hidden;');
+    expect(word).toContain('clip-path: inset(50%);');
+    expect(word).not.toContain('display: none');
+    expect(word).not.toContain('visibility: hidden');
+  });
+
+  it('shrinks Menu to its icon’s square, its word clipped so it is still named Menu, and hides only the switcher’s mark', () => {
+    const pill = cssRule(':is(.dp-bar, .dp-fit) .dp-menu.is-icon', PHONE);
+    const word = cssRule(':is(.dp-bar, .dp-fit) .dp-menu.is-icon .dp-menu-word', PHONE);
+    const mark = cssRule(
+      ':is(.dp-bar, .dp-fit) .today-side:has(> .dp-menu.is-markless) > .sw .sw-opener > svg',
+      PHONE,
+    );
+
+    expect(pill).toContain('width: var(--sizeHit);');
+    expect(pill).toContain('overflow: hidden;');
+    expect(word).toContain('clip-path: inset(50%);');
+    expect(word).not.toContain('display: none');
+    expect(word).not.toContain('visibility: hidden');
+    expect(mark).toContain('display: none;');
+  });
+
+  it('keeps the switcher at least a square wide beside them', () => {
+    expect(cssRule(':is(.dp-bar, .dp-fit) .today-side > .sw', PHONE)).toContain(
+      'min-width: var(--sizeHit);',
+    );
   });
 });
