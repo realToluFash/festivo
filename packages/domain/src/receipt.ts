@@ -306,7 +306,6 @@ export function addressFixesOf(
   return fixes.filter((fix) => !updated.includes(UPDATE_OF_FIX[fix]));
 }
 
-/** The channels Send to {name} again goes on after a fix: email for an email address, and for a phone number each text channel that found none. */
 export function againChannelsOf(
   fix: AddressFix,
   lines: readonly (Delivered & { channel: string })[],
