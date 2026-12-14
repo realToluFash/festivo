@@ -4368,7 +4368,7 @@
     "householdPeople_one": "{{count, number}} pessoa · presenças: {{coming, number}}. Desmarque quem não vem. Os lugares alteram-se com Editar.",
     "householdPeople_other": "{{count, number}} pessoas · presenças: {{coming, number}}. Desmarque quem não vem. Os lugares alteram-se com Editar.",
     "householdPeople_many": "{{count, number}} de pessoas · presenças: {{coming, number}}. Desmarque quem não vem. Os lugares alteram-se com Editar.",
-    "tickWhoComing": "Tick who is coming, or choose Not coming.",
+    "tickWhoComing": "Marque quem vem ou escolha «Não vem».",
     "fewerPlaces": "Menos lugares",
     "morePlaces": "Mais lugares",
     "namedOf": "{{named, number}} de {{places, number}} com nome",
