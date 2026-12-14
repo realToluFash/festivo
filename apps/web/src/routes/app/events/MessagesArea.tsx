@@ -777,11 +777,15 @@ export function MessagesArea({
             }),
           );
           heard(known);
-          setPane(
-            follows == null ? { kind: 'message', id } : { kind: 'message', id: follows, sent: id },
-          );
+          if (seed.current === composerSeed) {
+            setPane(
+              follows == null
+                ? { kind: 'message', id }
+                : { kind: 'message', id: follows, sent: id },
+            );
+            focus('heading');
+          }
           again();
-          focus('heading');
         }}
       />
     );
@@ -1636,7 +1640,7 @@ function ComposePane({
   const ids = useId();
   const off = desk.whyOff != null;
   const now = useServerNow();
-  const sending = step.kind === 'sending';
+  const sending = step.kind === 'sending' || later?.busy === true;
   const followsId = first.follows?.id ?? null;
 
   useEffect(() => {
