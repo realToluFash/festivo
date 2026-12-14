@@ -1,4 +1,3 @@
-import { useRef } from 'react';
 import { Link } from 'react-router';
 
 import { Brand } from '../components/Brand.tsx';
@@ -12,7 +11,7 @@ import { areaPath } from './handoff.ts';
 import { DemoBell } from './DemoBell.tsx';
 import { OrgSwitcher } from './OrgSwitcher.tsx';
 import { BarMenu } from './PhoneBar.tsx';
-import { useBarTight, usePhoneBar } from './phoneBar.ts';
+import { usePhoneBar } from './phoneBar.ts';
 import { SAMPLE } from './rules.ts';
 import type { Tell } from '../components/SettingsParts.tsx';
 import { SearchRow } from './Search.tsx';
@@ -85,8 +84,6 @@ export function EventSidebar({
   places?: { areas: readonly NavArea[]; on: NavArea; pathOf: (area: NavArea) => string } | null;
 }) {
   const bar = usePhoneBar();
-  const side = useRef<HTMLElement>(null);
-  const tight = useBarTight(side, bar);
   const words = useToRowWords().assistant ?? AW;
   const listed: readonly { area: NavArea; name: string; to: string; glyph: GlyphName }[] =
     places != null
@@ -105,12 +102,7 @@ export function EventSidebar({
   const on = places?.on ?? area;
 
   return (
-    <nav
-      ref={side}
-      className={tight ? 'today-side ev-side is-tight' : 'today-side ev-side'}
-      aria-label={event.name}
-      inert={inert}
-    >
+    <nav className="today-side ev-side" aria-label={event.name} inert={inert}>
       <div className="today-logo">
         <Brand lockup />
       </div>

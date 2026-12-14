@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -105,25 +105,6 @@ describe('every desk page at a phone’s width is headed by the product’s bar 
       expect(within(main).queryByRole('button', { name: AW.assistant })).toBeNull();
     },
   );
-
-  it(
-    'folds Assistant to its sparkle where the bar has no room, still named in the language asked',
-    SLOW,
-    async () => {
-      vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(1200);
-      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(320);
-      const bar = barOf(await open(`${areaPath(WEDDING, 'guests')}?assistant=closed&locale=pt`));
-
-      expect(bar.classList.contains('is-tight')).toBe(true);
-      expect(within(bar).getByRole('button', { name: 'Assistente' })).toBeTruthy();
-    },
-  );
-
-  it('keeps Assistant’s word where the bar has room', SLOW, async () => {
-    const bar = barOf(await open(`${areaPath(WEDDING, 'guests')}?assistant=closed`));
-
-    expect(bar.classList.contains('is-tight')).toBe(false);
-  });
 
   it(
     'puts the unavailable line under the bar, describing the disabled Assistant',
@@ -330,4 +311,120 @@ describe('from 641 px the sidebar stays beside the page (sc-160238)', () => {
       ).toBeTruthy();
     },
   );
+});
+
+/** The name's room grows by what each step frees: Assistant's word 76, Menu's word 42, the mark 15. The estimate gives "Ire Events" 70 px whole and 49 px as "Ire Ev…". */
+let bare = 0;
+
+function stepsShown(): { tight: boolean; icon: boolean; markless: boolean } {
+  const menu = document.querySelector('.today-side > .dp-menu');
+
+  return {
+    tight: menu?.classList.contains('is-tight') ?? false,
+    icon: menu?.classList.contains('is-icon') ?? false,
+    markless: menu?.classList.contains('is-markless') ?? false,
+  };
+}
+
+function laidOut(): void {
+  const sizes = (element: HTMLElement): Record<string, number> => {
+    const { tight, icon, markless } = stepsShown();
+    const assisted = document.querySelector('.today-side .ap-button') != null;
+    const name = bare + (tight && assisted ? 76 : 0) + (icon ? 42 : 0) + (markless ? 15 : 0);
+
+    return (
+      {
+        'dp-menu': { offsetWidth: icon ? 44 : 86, offsetHeight: 44 },
+        'ap-button': { offsetWidth: tight ? 44 : 120, offsetHeight: 44 },
+        'sw-opener-name': { clientWidth: name },
+      }[element.classList[0] ?? ''] ?? {}
+    );
+  };
+
+  for (const key of ['offsetWidth', 'offsetHeight', 'clientWidth'] as const)
+    vi.spyOn(HTMLElement.prototype, key, 'get').mockImplementation(function (this: HTMLElement) {
+      return sizes(this)[key] ?? 0;
+    });
+  vi.spyOn(SVGElement.prototype, 'getBoundingClientRect').mockReturnValue({
+    width: 15,
+  } as DOMRect);
+}
+
+describe('the demo’s bar gives the name room in the product’s three steps (sc-171004)', () => {
+  beforeEach(() => {
+    atPhoneWidth();
+    laidOut();
+  });
+
+  const ASSISTED = `${areaPath(WEDDING, 'guests')}?assistant=closed`;
+
+  it.each([
+    [100, { tight: false, icon: false, markless: false }],
+    [30, { tight: true, icon: false, markless: false }],
+    [-66, { tight: true, icon: true, markless: false }],
+    [-50, { tight: true, icon: true, markless: true }],
+    [-80, { tight: true, icon: true, markless: true }],
+  ])(
+    'with %i px for the name before any step, takes only the steps it needs, in order',
+    SLOW,
+    async (room, taken) => {
+      bare = room;
+      await open(ASSISTED);
+
+      await waitFor(() => expect(stepsShown()).toEqual(taken), WAIT);
+    },
+  );
+
+  it.each([
+    [100, { icon: false, markless: false }],
+    [10, { icon: true, markless: false }],
+    [20, { icon: true, markless: true }],
+    [-5, { icon: true, markless: true }],
+  ])(
+    'with no Assistant and %i px for the name, gives up Menu’s word and then the mark',
+    SLOW,
+    async (room, taken) => {
+      bare = room;
+      await open(areaPath(WEDDING, 'guests'));
+
+      await waitFor(() => {
+        const { icon, markless } = stepsShown();
+        expect({ icon, markless }).toEqual(taken);
+      }, WAIT);
+    },
+  );
+
+  it(
+    'keeps every name and control as it was, Assistant as its sparkle and Menu as its icon',
+    SLOW,
+    async () => {
+      bare = -80;
+      const shell = await open(`/demo/events/${WEDDING}/assistant?area=overview`);
+      const bar = barOf(shell);
+
+      await waitFor(() => expect(stepsShown().markless).toBe(true), WAIT);
+      const menu = within(bar).getByRole('button', { name: HW.menu, expanded: false });
+      expect(menu.getAttribute('aria-haspopup')).toBe('dialog');
+      expect(within(bar).getByRole('button', { name: AW.assistant })).toBeTruthy();
+      const pill = within(bar).getByRole('button', { name: /^Organisation: Ire Events, / });
+      expect(pill.getAttribute('aria-haspopup')).toBe('listbox');
+
+      fireEvent.click(menu);
+      expect(menu.getAttribute('aria-expanded')).toBe('true');
+      expect(menu.getAttribute('aria-controls')).toBe(
+        screen.getByRole('dialog', { name: HW.menu }).id,
+      );
+      fireEvent.keyDown(document, { key: 'Escape' });
+      await act(() => new Promise((done) => window.setTimeout(done, 50)));
+      expect(document.activeElement).toBe(menu);
+    },
+  );
+
+  it('names Assistant in the language asked while it shows its sparkle alone', SLOW, async () => {
+    bare = 30;
+    const bar = barOf(await open(`${areaPath(WEDDING, 'guests')}?assistant=closed&locale=pt`));
+
+    await waitFor(() => expect(stepsShown().tight).toBe(true), WAIT);
+    expect(within(bar).getByRole('button', { name: 'Assistente' })).toBeTruthy();
+  });
 });

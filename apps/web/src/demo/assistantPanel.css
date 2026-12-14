@@ -561,7 +561,7 @@
   }
 }
 
-/* sc-160238: inside an event the phone bar (phone.css) is the switcher, Menu, Assistant and the bell, as the product's. Where the switcher has given way to its tile, Assistant shows its sparkle alone, still named Assistant (`.is-tight`, by phoneBar.ts: one fold, where the product's bar has folded in three steps since sc-169519). */
+/* sc-160238: inside an event the phone bar (phone.css) is the switcher, Menu, Assistant and the bell, as the product's. Where the name would show fewer than six characters, Assistant shows its sparkle alone, still named Assistant: the first of the product's three steps (sc-169519, sc-171004), which Menu's `.is-tight` carries (phoneBar.ts). */
 @media (width <= 40rem) {
   .dp-bar .today-side.ev-side > .ap-button {
     display: flex;
@@ -584,7 +584,7 @@
     text-align: end;
   }
 
-  .dp-bar .today-side.is-tight .ap-button {
+  .dp-bar .today-side:has(> .dp-menu.is-tight) .ap-button {
     position: relative;
     justify-content: center;
     width: var(--sizeHit);
@@ -592,7 +592,7 @@
     overflow: hidden;
   }
 
-  .dp-bar .today-side.is-tight .ap-button-word {
+  .dp-bar .today-side:has(> .dp-menu.is-tight) .ap-button-word {
     position: absolute;
     clip-path: inset(50%);
     white-space: nowrap;
