@@ -67,6 +67,16 @@ function browserRedirectUri(provider: Provider): string {
   return googleIos ?? `soirely://oauth/${provider}`;
 }
 
+/** The browser, its return held from the router so it never also opens as a screen over the step waiting on it (sc-135116, sc-169930). */
+async function openReturning(url: string, returnTo: string) {
+  const release = awaitReturn(returnTo);
+  try {
+    return await openAuthSessionAsync(url, returnTo);
+  } finally {
+    release();
+  }
+}
+
 /** The system browser with the code flow and PKCE, the code redeemed here as a native client may. */
 async function inBrowser(provider: Provider, reauthenticate = false): Promise<Ran> {
   const redirectUri = browserRedirectUri(provider);
@@ -74,7 +84,7 @@ async function inBrowser(provider: Provider, reauthenticate = false): Promise<Ra
   const nonce = random();
   const codeVerifier = random();
 
-  const result = await openAuthSessionAsync(
+  const result = await openReturning(
     authorizationUrl(config[provider], {
       redirectUri,
       state,
@@ -146,13 +156,7 @@ async function throughTheApi(
     ...ask,
   });
 
-  const release = awaitReturn(appLink);
-  let result;
-  try {
-    result = await openAuthSessionAsync(url, appLink);
-  } finally {
-    release();
-  }
+  const result = await openReturning(url, appLink);
 
   if (result.type !== 'success') throw new ProviderCancelled();
 

@@ -40,7 +40,11 @@ vi.mock('./config.ts', () => ({
       webAuthorizeUrl: 'https://accounts.google.test/auth',
       appLink: 'soirely://oauth/google/app',
     },
-    apple: {},
+    apple: {
+      authorizeUrl: 'http://oidc.test/apple/authorize',
+      tokenUrl: 'http://oidc.test/apple/token',
+      clientId: 'soirely-app',
+    },
   },
 }));
 vi.mock('./api.ts', () => ({ api: { signInWithProvider, startProviderAttempt } }));
@@ -269,4 +273,37 @@ describe('Google on iOS', () => {
       'com.googleusercontent.apps.1234-abcd:/oauth2redirect/google',
     );
   });
+});
+
+describe("the sandbox's return on the app's scheme (sc-169930)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    platform.OS = 'android';
+    google.serverClientId = undefined;
+  });
+
+  it.each([
+    ['Google sign-in', 'google', () => signIn('google')],
+    ['Google reauthentication', 'google', () => confirmWithProvider('google', true)],
+    ['Apple linking', 'apple', () => confirmWithProvider('apple')],
+    ['Apple reauthentication', 'apple', () => confirmWithProvider('apple', true)],
+  ])(
+    'holds it from the router while the browser is open for %s',
+    async (_step, provider, start) => {
+      const returnTo = `soirely://oauth/${provider}`;
+      const callback = `${returnTo}?code=c&state=s`;
+      const awaitedWhileOpen: boolean[] = [];
+      openAuthSessionAsync.mockImplementation(async () => {
+        awaitedWhileOpen.push(isAwaitedReturn(callback));
+        return { type: 'cancel' };
+      });
+
+      await expect(start()).rejects.toBeInstanceOf(ProviderCancelled);
+
+      expect(startProviderAttempt).not.toHaveBeenCalled();
+      expect(openAuthSessionAsync).toHaveBeenCalledWith(expect.any(String), returnTo);
+      expect(awaitedWhileOpen).toEqual([true]);
+      expect(isAwaitedReturn(callback)).toBe(false);
+    },
+  );
 });

@@ -346,7 +346,7 @@ final readonly class SupportBillingController
         $subscription = $this->subscriptionOf($organisationId);
         $body = Input::body($request, Type\shape(['credits' => Type\string(), 'reason' => Type\string()]));
 
-        return $this->corrected($this->creditCorrections->grant($subscription->getOrganisation(), $subscription->getBillingAccount(), $this->staff(), $body['credits'], $body['reason']));
+        return $this->corrected($this->creditCorrections->grant($subscription->getOrganisation(), $subscription->getBillingAccount(), $this->staff(), $body['credits'], $body['reason'], $request->getLocale()));
     }
 
     #[Route(self::PATH . '/credits/credit-backs', name: 'support_billing_credits_credit_back', methods: ['POST'])]
@@ -356,7 +356,7 @@ final readonly class SupportBillingController
         $subscription = $this->subscriptionOf($organisationId);
         $body = Input::body($request, Type\shape(['line' => Type\string(), 'credits' => Type\string(), 'reason' => Type\string()]));
 
-        return $this->corrected($this->creditCorrections->creditBack($subscription->getOrganisation(), $subscription->getBillingAccount(), $this->staff(), $body['line'], $body['credits'], $body['reason']));
+        return $this->corrected($this->creditCorrections->creditBack($subscription->getOrganisation(), $subscription->getBillingAccount(), $this->staff(), $body['line'], $body['credits'], $body['reason'], $request->getLocale()));
     }
 
     #[Route(self::PATH . '/credits/corrections/{correctionId}/approve', name: 'support_billing_credits_approve', methods: ['POST'])]
