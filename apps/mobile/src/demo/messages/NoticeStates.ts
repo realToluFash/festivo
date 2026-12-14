@@ -418,3 +418,20 @@ const ORDER = ['2026-10-31', '2026-11-01', DAYS.parking, DAYS.today];
 export function stampOf(day: string, time: string): string {
   return `${String(ORDER.indexOf(day)).padStart(2, '0')} ${time}`;
 }
+
+export function noticeLineOf(
+  name: string,
+  kase: Pick<NoticeCase, 'noChannel' | 'turn'>,
+  channel: string,
+): string | undefined {
+  const unnamed = kase.turn?.name === '';
+  if (kase.noChannel === true)
+    return `${unnamed ? sayNotice.goesOnTheirPage : sayNotice.goesOnPage(name)} ${NW.noChannel}`;
+  if (unnamed) return sayNotice.answerLineNoName(channel);
+
+  return undefined;
+}
+
+export function tellsOfAnswer(answer: { untold?: true }): boolean {
+  return answer.untold !== true;
+}

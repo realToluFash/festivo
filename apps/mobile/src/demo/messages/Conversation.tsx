@@ -84,11 +84,13 @@ import {
   headLineOf,
   languageOf,
   nameOf,
+  noticeLineOf,
   quietLine,
   readsOnly,
+  tellsOfAnswer,
   refusalOf as noticeRefusal,
 } from './NoticeStates.ts';
-import { NW, sayNotice } from './NoticeWords.ts';
+import { NW } from './NoticeWords.ts';
 import { tapParts } from './TapParts.tsx';
 import { tapFor, tapItemsOf } from './TapStates.ts';
 import { MoreActions, StoppedInset } from './StopWritingParts.tsx';
@@ -430,12 +432,12 @@ function guestParts(talk: Talk, key: GuestKey): Parts {
           bits={[
             { word: W.onTheirPage, where: 'page' },
             { word: say.byAt(reader, answer.time) },
-            ...(answer.untold === true
-              ? []
-              : [
+            ...(tellsOfAnswer(answer)
+              ? [
                   noticeBit(answer),
                   { word: answer.seen == null ? W.notSeenYet : say.seenAt(answer.seen) },
-                ]),
+                ]
+              : []),
           ]}
         />
       )}
@@ -586,18 +588,12 @@ function noticeOf(talk: Talk, key: GuestKey, kase: NoticeCase) {
       ),
     quiet: refusal == null && kase.quiet != null ? quietLine(by, kase.quiet) : null,
     ask: kase.ask == null ? undefined : <NoticeAsk start={kase.ask} />,
-    ...lineOf(nameOf(guestOf(m, key)), kase, by),
+    ...lineOf(noticeLineOf(nameOf(guestOf(m, key)), kase, CHANNEL_IN_LINE[by])),
   };
 }
 
-function lineOf(name: string, kase: NoticeCase, by: ChannelKey): { line?: string } {
-  if (kase.noChannel === true)
-    return {
-      line: `${kase.turn?.name === '' ? sayNotice.goesOnTheirPage : sayNotice.goesOnPage(name)} ${NW.noChannel}`,
-    };
-  if (kase.turn?.name === '') return { line: sayNotice.answerLineNoName(CHANNEL_IN_LINE[by]) };
-
-  return {};
+function lineOf(line: string | undefined): { line?: string } {
+  return line == null ? {} : { line };
 }
 
 function othersOf(key: GuestKey, kase: NoticeCase): readonly ChannelKey[] {
