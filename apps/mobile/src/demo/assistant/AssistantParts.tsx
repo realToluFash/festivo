@@ -57,8 +57,10 @@ import { SeatDemo, SeatOffer, SeatTalk, seatDrafts, useSeatAssist } from './Seat
 const LOCALE = 'en-GB';
 const BODY = 16;
 const LINE = Math.ceil(BODY * 1.45);
-/** From here the header scrolls with the conversation, so at the largest sizes nothing is cut off above the keys. */
+/** From here the header scrolls with the conversation, so at the largest sizes nothing is cut off above the keys, and its row and the form's stack (sc-3983, #172158). */
 const HEAD_SCROLLS_FROM = 1.35;
+const INPUT_LINES = 4;
+const INPUT_LINES_LARGE = 2;
 export const FOCUS_AFTER_MS = 250;
 /** How often the screen reader's focus is read while Stop shows, so a turn that ends by itself knows whether Stop held it. */
 const HOLDS_EVERY_MS = 250;
@@ -597,10 +599,19 @@ export function AssistantBody({
     seat?.said,
   ]);
 
+  const large = fontScale >= HEAD_SCROLLS_FROM;
+  const startAgain = restartable && (
+    <TextAction
+      label={AA.startAgain}
+      onPress={restart}
+      wraps={large}
+      testID="assistant.startAgain"
+    />
+  );
   const head = (
     <View style={styles.head}>
       {grabber}
-      <View style={styles.headRow}>
+      <View style={[styles.headRow, large && styles.headRowLarge]}>
         <View style={styles.mark}>
           <Glyph name="sparkle" size={20} ink={tokens.colorAccentText} weight={2} />
         </View>
@@ -617,10 +628,9 @@ export function AssistantBody({
           <Text size={14} weight="medium" style={[styles.small, styles.secondary]}>
             {AA.knows(eventName, AREA_WORDS[area])}
           </Text>
+          {large && <View style={styles.start}>{startAgain}</View>}
         </View>
-        {restartable && (
-          <TextAction label={AA.startAgain} onPress={restart} testID="assistant.startAgain" />
-        )}
+        {!large && startAgain}
         <Pressable
           onPress={onClose}
           style={({ pressed }) => [styles.close, pressed && styles.pressed]}
@@ -633,11 +643,9 @@ export function AssistantBody({
       </View>
     </View>
   );
-  const headScrolls = fontScale >= HEAD_SCROLLS_FROM;
-
   return (
     <View style={styles.body}>
-      {!headScrolls && head}
+      {!large && head}
       <ScrollView
         ref={scroll}
         style={styles.grow}
@@ -649,7 +657,7 @@ export function AssistantBody({
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
       >
-        {headScrolls && head}
+        {large && head}
         <View style={styles.ai} testID="assistant.aiLine">
           <Glyph name="info" size={18} ink={tokens.colorInkSecondary} weight={2.2} />
           <Text size={14.5} weight="semibold" style={[styles.small, styles.ink, styles.grow]}>
@@ -730,15 +738,15 @@ export function AssistantBody({
             {assistant.costChips && area === 'budget' && <CostChips assistant={assistant} />}
             {run != null && <RunChips run={run} />}
             {seat != null && <SeatOffer seat={seat} />}
-            <View style={styles.form}>
+            <View style={large ? styles.formLarge : styles.form}>
               <TextField
                 ref={input}
                 value={assistant.typed}
                 onChangeText={assistant.type}
                 placeholder={AA.input}
                 accessibilityLabel={AA.input}
-                grows={4}
-                style={styles.input}
+                grows={large ? INPUT_LINES_LARGE : INPUT_LINES}
+                style={large ? styles.inputLarge : styles.input}
                 testID="assistant.input"
               />
               {assistant.pending == null ? (
@@ -776,6 +784,7 @@ const styles = StyleSheet.create({
     borderBottomColor: tokens.colorBorder,
   },
   headRow: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
+  headRowLarge: { alignItems: 'flex-start' },
   mark: {
     width: 36,
     height: 36,
@@ -879,7 +888,9 @@ const styles = StyleSheet.create({
   notice: { gap: tokens.spaceSm, alignItems: 'flex-start' },
   noticeLine: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceSm },
   form: { flexDirection: 'row', alignItems: 'flex-end', gap: tokens.spaceSm },
+  formLarge: { alignItems: 'flex-end', gap: tokens.spaceSm },
   input: { flex: 1, minWidth: 0 },
+  inputLarge: { alignSelf: 'stretch' },
   card: {
     gap: tokens.spaceSm,
     padding: tokens.spaceLg,
