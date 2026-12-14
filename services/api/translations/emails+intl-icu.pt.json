@@ -109,9 +109,9 @@
     "supportOverride.what.limit.credits": "Créditos por mês",
     "supportOverride.what.limit.sms": "SMS",
     "supportOverride.what.limit.whatsapp": "WhatsApp",
-    "supportOverride.what.feature.service_floor": "Piso de serviço",
+    "supportOverride.what.feature.service_floor": "Serviço de sala",
     "supportOverride.what.feature.guest_list": "Lista de convidados",
-    "supportOverride.what.feature.seating": "Distribuição de mesas",
+    "supportOverride.what.feature.seating": "Disposição das mesas",
     "supportOverride.what.feature.invitations": "Convites",
     "supportOverride.what.feature.budget": "Orçamento",
     "supportOverride.what.feature.vendors": "Fornecedores",
@@ -120,9 +120,9 @@
     "supportOverride.what.feature.assistant": "Assistente",
     "supportOverride.what.feature.email_domains": "Domínios de e-mail",
     "supportOverride.what.feature.audit_log": "Registo de auditoria",
-    "supportOverride.what.feature.guest_data_deletion": "Eliminação de dados de convidados",
+    "supportOverride.what.feature.guest_data_deletion": "Eliminação dos dados dos convidados",
     "supportOverride.what.feature.margin": "Margem",
-    "supportOverride.what.feature.branding": "Marca própria",
+    "supportOverride.what.feature.branding": "Imagem de marca",
     "supportOverride.what.feature.api": "API",
-    "supportOverride.what.feature.enquiries": "Enquiries"
+    "supportOverride.what.feature.enquiries": "Pedidos"
 }

@@ -87,11 +87,11 @@
     "supportOverride.on": "Activado",
     "supportOverride.amount": "{amount, number, ::group-auto}",
     "supportOverride.started.subject": "El servicio de asistencia de Soirely ha cambiado {what} para {organisation}",
-    "supportOverride.started.body": "El servicio de asistencia de Soirely ha establecido {what} para {organisation} en {value}, hasta {ends}.",
+    "supportOverride.started.body": "El servicio de asistencia de Soirely ha establecido {what} para {organisation} en {value}, hasta el {ends}.",
     "supportOverride.started.after": "Cuando termine, todo lo creado se conserva. No se podrá crear más hasta que su plan lo permita.",
     "supportOverride.started.after.feature": "Cuando termine, todo lo creado se conserva. No podrá usarse hasta que su plan incluya esta función.",
     "supportOverride.ending.subject": "{what} de {organisation} vuelve a su plan en 3 días",
-    "supportOverride.ending.body": "El cambio del servicio de asistencia de Soirely en {what} para {organisation}, {value}, termina {ends}.",
+    "supportOverride.ending.body": "El cambio del servicio de asistencia de Soirely en {what} para {organisation}, {value}, termina el {ends}.",
     "supportOverride.ending.after": "Cuando termine, todo lo creado se conserva. No se podrá crear más hasta que su plan lo permita.",
     "supportOverride.ending.after.feature": "Cuando termine, todo lo creado se conserva. No podrá usarse hasta que su plan incluya esta función.",
     "supportOverride.ended.subject": "El servicio de asistencia de Soirely ha puesto fin al cambio en {what} para {organisation}",
@@ -109,7 +109,7 @@
     "supportOverride.what.limit.credits": "Créditos al mes",
     "supportOverride.what.limit.sms": "SMS",
     "supportOverride.what.limit.whatsapp": "WhatsApp",
-    "supportOverride.what.feature.service_floor": "Piso de servicio",
+    "supportOverride.what.feature.service_floor": "Servicio en sala",
     "supportOverride.what.feature.guest_list": "Lista de invitados",
     "supportOverride.what.feature.seating": "Distribución de mesas",
     "supportOverride.what.feature.invitations": "Invitaciones",
@@ -122,7 +122,7 @@
     "supportOverride.what.feature.audit_log": "Registro de auditoría",
     "supportOverride.what.feature.guest_data_deletion": "Eliminación de datos de invitados",
     "supportOverride.what.feature.margin": "Margen",
-    "supportOverride.what.feature.branding": "Marca propia",
+    "supportOverride.what.feature.branding": "Imagen de marca",
     "supportOverride.what.feature.api": "API",
-    "supportOverride.what.feature.enquiries": "Enquiries"
+    "supportOverride.what.feature.enquiries": "Consultas"
 }
