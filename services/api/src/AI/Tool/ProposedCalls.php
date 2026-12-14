@@ -25,8 +25,11 @@ final readonly class ProposedCalls
     ) {
     }
 
-    /** @param ?Uuid $eventId the event the change is to, or none for a change to the organisation itself */
-    public function answered(User $user, string $callId, Uuid $organisationId, ?Uuid $eventId): ?AcceptedProposal
+    /**
+     * @param ?Uuid        $eventId the event the change is to, or none for a change to the organisation itself
+     * @param ?ProposedFor $for     the one tool and thing the route accepts a call for, when it makes that thing
+     */
+    public function answered(User $user, string $callId, Uuid $organisationId, ?Uuid $eventId, ?ProposedFor $for = null): ?AcceptedProposal
     {
         $proposing = Vec\keys(Dict\filter($this->toolRegistry->all(), static fn (Tool $tool): bool => ToolAccess::Propose === $tool->declaration->access));
 
@@ -60,7 +63,7 @@ final readonly class ProposedCalls
 
         $call = Type\nullable(Type\instance_of(AssistantToolCall::class))->coerce($calls->getQuery()->getOneOrNullResult());
 
-        if (null === $call) {
+        if (null === $call || (null !== $for && !$for->madeFor($call->getTool(), $call->getArguments()))) {
             return null;
         }
 
