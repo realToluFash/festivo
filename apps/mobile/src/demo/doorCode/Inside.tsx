@@ -1,4 +1,6 @@
+import { type Href, router } from 'expo-router';
 import { type ReactNode, type RefObject, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -28,6 +30,10 @@ import { Brand } from '../../components/Brand.tsx';
 import { Initials } from '../../components/Initials.tsx';
 import { Back, NameOrBack } from '../../components/SettingsParts.tsx';
 import { showsBehind } from '../heldBack/heldBackModel.ts';
+import { AssistantPanel, AssistantSheet } from '../assistant/AssistantFrame.tsx';
+import { AssistantButton, type Areas, UnavailableLine } from '../assistant/AssistantParts.tsx';
+import { useAssistant } from '../assistant/AssistantState.tsx';
+import type { AreaKey } from '../events/EventsSample.ts';
 import { SidebarColumn, SidebarPlace, SidebarPlaces } from '../../components/TodaySidebar.tsx';
 import { EventThumb } from '../../components/EventThumb.tsx';
 import {
@@ -152,6 +158,7 @@ export function InsideEvent({
   went,
   band,
   behind,
+  asks = [],
   onAt,
   onSignOut,
   onAccount,
@@ -171,6 +178,8 @@ export function InsideEvent({
   band?: ReactNode;
   /** Something behind the event, so ‹ above its Overview, phone and upright; none where the account landed on it (sc-71, sc-113614). */
   behind?: HeldBehind | undefined;
+  /** Inside an assistant's provider, Assistant on Overview where the bell is not, and the areas its answers may open (sc-169463). */
+  asks?: readonly AreaKey[];
   who: string;
   onAt: (at: 'overview' | 'people') => void;
   onSignOut: () => void;
@@ -180,15 +189,30 @@ export function InsideEvent({
   const phone = kind === 'phone';
   const side = kind === 'tabletLandscape';
   const insets = useSafeAreaInsets();
+  const { t } = useTranslation();
+  const held = useAssistant();
+  const assistant = held != null && !held.off && at === 'overview' ? held : null;
   const [more, setMore] = useState(moreAtStart);
   const [told, setTold] = useState<string | null>(null);
   const moreOpener = useRef<ViewInstance>(null);
   const foot = Math.max(insets.bottom - tokens.spaceXxs, tokens.spaceLg);
   const tell = (words: string) => setTold(words);
   const go = (area: InsideArea) => {
+    if (area !== at) held?.setOpen(false);
     if (area === 'overview' || area === 'people') onAt(area);
     else tell(area === 'checkIn' ? CHECK_IN_LATER : `${AREA_WORDS[area]} has its own design.`);
   };
+  const areas: Areas = {
+    shown: asks,
+    onArea: (area) => {
+      held?.setOpen(false);
+      go(area as InsideArea);
+    },
+    onDates: () => router.push(`/demo/all-dates?event=${shown.id}` as Href),
+  };
+  const button = assistant != null && (
+    <AssistantButton assistant={assistant} label={t('assistant.title')} />
+  );
   const onTab = (tab: Tab) => {
     if (tab === W.more) setMore(true);
     else go(tab === W.overview ? 'overview' : 'guests');
@@ -262,11 +286,33 @@ export function InsideEvent({
           onArea={go}
           onPerson={() => setMore(true)}
         />
-        <View style={[styles.main, { marginBottom: Math.max(insets.bottom, tokens.spaceMd) }]}>
-          {band}
-          <ScrollView contentContainerStyle={styles.pane} showsVerticalScrollIndicator={false}>
-            {page}
-          </ScrollView>
+        <View
+          style={[
+            styles.main,
+            assistant != null && styles.beside,
+            { marginBottom: Math.max(insets.bottom, tokens.spaceMd) },
+          ]}
+        >
+          <View style={styles.grow}>
+            {band}
+            <ScrollView contentContainerStyle={styles.pane} showsVerticalScrollIndicator={false}>
+              {assistant != null && (
+                <View style={styles.paneTop}>
+                  <View style={styles.paneEnd}>{button}</View>
+                  <UnavailableLine assistant={assistant} />
+                </View>
+              )}
+              {page}
+            </ScrollView>
+          </View>
+          {assistant != null && (
+            <AssistantPanel
+              assistant={assistant}
+              eventName={shown.name}
+              area="overview"
+              areas={areas}
+            />
+          )}
         </View>
         {sheet}
         {toast}
@@ -274,11 +320,12 @@ export function InsideEvent({
     );
 
   const backRow = behind != null && showsBehind(kind, at, true);
-  const top = backRow ? 0 : insets.top;
+  const topRow = backRow || assistant != null;
+  const top = topRow ? 0 : insets.top;
 
   return (
     <View style={styles.page}>
-      {backRow && (
+      {topRow && (
         <View
           style={[
             styles.backRow,
@@ -287,12 +334,21 @@ export function InsideEvent({
               : { paddingTop: insets.top + tokens.spaceMd, paddingHorizontal: tokens.space5xl },
           ]}
         >
-          <NameOrBack
-            place={behind.name}
-            plain={behind.plain}
-            onPress={behind.onPress}
-            testID="inside.behind.back"
-          />
+          {backRow && (
+            <NameOrBack
+              place={behind.name}
+              plain={behind.plain}
+              onPress={behind.onPress}
+              testID="inside.behind.back"
+            />
+          )}
+          <View style={styles.apart} />
+          {button}
+        </View>
+      )}
+      {assistant != null && (
+        <View style={phone ? styles.unavailablePhone : styles.unavailableUpright}>
+          <UnavailableLine assistant={assistant} />
         </View>
       )}
       <View style={styles.grow}>
@@ -338,6 +394,15 @@ export function InsideEvent({
       )}
       {sheet}
       {toast}
+      {assistant != null && (
+        <AssistantSheet
+          assistant={assistant}
+          layout={phone ? 'phone' : 'portrait'}
+          eventName={shown.name}
+          area="overview"
+          areas={areas}
+        />
+      )}
     </View>
   );
 }
@@ -867,6 +932,12 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorInset,
   },
   backRow: { flexDirection: 'row', alignItems: 'center', minHeight: tokens.sizeHit },
+  apart: { flex: 1, minWidth: tokens.spaceSm },
+  beside: { flexDirection: 'row' },
+  paneTop: { gap: tokens.spaceSm },
+  paneEnd: { flexDirection: 'row', justifyContent: 'flex-end' },
+  unavailablePhone: { paddingHorizontal: tokens.spaceXxl },
+  unavailableUpright: { paddingHorizontal: tokens.space5xl },
   capsuleAt: {
     position: 'absolute',
     left: tokens.space5xl,
