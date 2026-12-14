@@ -38,6 +38,16 @@ export const LIMIT_BOARDS: readonly LimitBoard[] = [
     'Raised to 4 until Friday 18 Dec, the Free plan’s 2 after',
   ),
   at(
+    'liveRaisedOutlasts',
+    'Live events · raised, the first to end outlasts it',
+    'Winter ball ends 20 Dec, after the raise: no go-live line',
+  ),
+  at(
+    'liveRaiseEnded',
+    'Live events · the raise has ended over the plan',
+    '4 of 2 live, Ask an owner, no go-live line',
+  ),
+  at(
     'guestRaised',
     'A guest added · raised by Soirely support',
     'Raised to 150, Ask an owner as before',
