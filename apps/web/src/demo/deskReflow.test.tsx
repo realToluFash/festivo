@@ -84,6 +84,7 @@ describe('every desk page at 400% zoom, 320 CSS px (sc-32279)', () => {
       expect(tools.closest('.mg-tools')?.getAttribute('lang')).toBe('fr');
       expect(within(shell).getByRole('button', { name: 'Prévisualiser' })).toBeDefined();
       expect(within(shell).getByRole('button', { name: /Insérer/u })).toBeDefined();
+      expect(within(shell).getByRole('button', { name: 'Envoyer' }).className).toBe('mg-send');
     },
   );
 
@@ -98,6 +99,7 @@ describe('every desk page at 400% zoom, 320 CSS px (sc-32279)', () => {
     expect(whole.closest('.mg-goes-page')?.textContent).toBe(
       'Affiché sur la page de chaque invité, dans Messages. Jamais envoyé par e-mail ni par SMS.',
     );
+    expect(within(shell).getByRole('button', { name: 'Envoyer' }).className).toBe('mg-send');
     expect(cssRule('.mg-whole', MESSAGES)).toContain('white-space: nowrap;');
   });
 
