@@ -13,12 +13,6 @@ describe('A button showing only the turning mark is heard (sc-170868)', () => {
     expect(source('SettingsParts.tsx')).toContain('useTurningWords(busy, busyLabel);');
   });
 
-  it('Confirm it’s you’s Continue is heard as Checking…', () => {
-    expect(source('AccountConfirm.tsx')).toMatch(
-      /busy: checking,\s*busyHeard: t\('waysCard\.checking'\),/u,
-    );
-  });
-
   it('a verb drawn off with no turning mark says nothing', () => {
     expect(source('FocusNav.tsx')).toContain(
       'const turning = verb?.busy === true && verb.marked !== false;',

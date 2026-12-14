@@ -57,18 +57,34 @@ const asks: ProofAsks = {
 const passwordField = () => hook.slots[2] as { current: unknown };
 const codeField = () => hook.slots[3] as { current: unknown };
 
-async function refuse(says: ConfirmSays): Promise<void> {
+type Verb = { onPress: () => void; busyHeard?: string };
+
+function confirm(onContinue: () => Promise<ConfirmSays | null>, verb?: string): Verb {
   hook.at = 0;
   const screen = ConfirmScreen({
     open: true,
     asks,
+    verb,
     opener: { current: null },
     onClose: () => undefined,
-    onContinue: () => Promise.resolve(says),
-  }) as ReactElement<{ verb: { onPress: () => void } }>;
+    onContinue,
+  }) as ReactElement<{ verb: Verb }>;
   passwordField().current = { name: 'Your password' };
   codeField().current = { name: 'Code' };
-  screen.props.verb.onPress();
+
+  return screen.props.verb;
+}
+
+// The password and the code are the first two refs.
+function typed(password: string, code: string): void {
+  (hook.slots[0] as { current: string }).current = password;
+  (hook.slots[1] as { current: string }).current = code;
+}
+
+async function refuse(says: ConfirmSays): Promise<void> {
+  const verb = confirm(() => Promise.resolve(says));
+  typed('secret', '123456');
+  verb.onPress();
   await vi.waitFor(() => expect(hook.slots[4]).toMatchObject({ value: says }));
 }
 
@@ -97,5 +113,51 @@ describe('Confirm it’s you, refused by the server (sc-20208)', () => {
 
     expect(device.checked).toEqual([codeField()]);
     expect(device.refused).toEqual([]);
+  });
+});
+
+describe('Confirm it’s you, turning only for what it sends (sc-170868)', () => {
+  beforeEach(() => {
+    hook.slots = [];
+    Object.assign(device, { focused: null, refused: [], checked: [] });
+  });
+
+  it('refuses a blank password without turning or sending, so Checking… is not said', async () => {
+    const onContinue = vi.fn(() => Promise.resolve(null));
+    const verb = confirm(onContinue);
+    typed('', '123456');
+    const turned: unknown[] = [];
+    const checking = hook.slots[5] as { value: unknown };
+    Object.defineProperty(checking, 'value', {
+      get: () => turned.at(-1) ?? false,
+      set: (value: unknown) => turned.push(value),
+    });
+    verb.onPress();
+    await vi.waitFor(() =>
+      expect(hook.slots[4]).toMatchObject({
+        value: { password: 'waysCard.passwordBlank', code: null, checked: true },
+      }),
+    );
+
+    expect(onContinue).not.toHaveBeenCalled();
+    expect(turned).toEqual([]);
+    expect(device.checked).toEqual([passwordField()]);
+  });
+
+  it('refuses a blank code the same way', async () => {
+    const onContinue = vi.fn(() => Promise.resolve(null));
+    const verb = confirm(onContinue);
+    typed('secret', '  ');
+    verb.onPress();
+    await vi.waitFor(() =>
+      expect(hook.slots[4]).toMatchObject({ value: { code: 'waysCard.codeBlank', checked: true } }),
+    );
+
+    expect(onContinue).not.toHaveBeenCalled();
+  });
+
+  it('says Checking… for Continue, and leaves a caller’s own verb to One moment…', () => {
+    expect(confirm(() => Promise.resolve(null)).busyHeard).toBe('waysCard.checking');
+    expect(confirm(() => Promise.resolve(null), 'Make an owner').busyHeard).toBeUndefined();
   });
 });
