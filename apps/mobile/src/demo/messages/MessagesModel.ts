@@ -1519,7 +1519,7 @@ function withMarks(m: Messages, marks: DraftMarks | undefined): Messages {
   };
 }
 
-/** A new message or a follow-up starts with nobody texted, resent, marked or sent again: those belonged to the last one (sc-3966). */
+/** A new message or a follow-up starts with nobody texted, resent, marked, sent again or open in Try SMS instead: those belonged to the last one (sc-3966). */
 function anotherDraft(m: Messages): Messages {
   return {
     ...m,
@@ -1531,6 +1531,8 @@ function anotherDraft(m: Messages): Messages {
     resentOut: 0,
     whatsAppHeld: (m.whatsAppHeld ?? []).filter((at) => !at.startsWith(DRAFT_AT)),
     fixedBefore: Object.keys(m.fixed) as PersonKey[],
+    said: m.said?.startsWith(DRAFT_AT) === true ? null : m.said,
+    trying: m.trying?.startsWith(DRAFT_AT) === true ? null : (m.trying ?? null),
   };
 }
 

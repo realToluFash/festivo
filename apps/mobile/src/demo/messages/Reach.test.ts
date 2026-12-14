@@ -933,6 +933,23 @@ describe('a message sent with no channel ticked (?state=sentPageOnly)', () => {
       expect(groupsOf(back)).toEqual([[W.pageOnly, 96]]);
       expect(resendOf(back, 'draft').n).toBe(96);
     });
+
+    it('and says nothing was sent to Kwame on a new message or a follow-up that sent him nothing', () => {
+      const next = sentWith(reduceReach(before(), { type: 'newMessage' }), NONE);
+      const followUp = sentWith(reduceReach(before(), { type: 'followUp', base: null }), NONE);
+
+      expect([reachViewOf(next, 'draft').status, reachViewOf(followUp, 'draft').status]).toEqual([
+        null,
+        null,
+      ]);
+    });
+
+    it('and opens no Try SMS instead left open on the last message', () => {
+      const open = run(startOf('sentPageOnly', false), { type: 'trySms', key: 'kwame' });
+      const m = sentWith(reduceReach(open, { type: 'newMessage' }), NONE);
+
+      expect(personOf(m, 'kwame')?.trying).toBeUndefined();
+    });
   });
 
   describe('an address fixed on another message', () => {
