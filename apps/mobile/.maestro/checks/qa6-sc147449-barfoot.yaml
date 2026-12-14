@@ -1,4 +1,4 @@
-# sc-147449: with the bar up on the phone, Seating scrolled to its foot: does the last row clear the bar? Pass EVENT, TABLE, SHOT.
+# sc-147449: with the bar up on the phone, Seating scrolled to its foot: does the last row clear the bar? Needs a proposal already pending on ${EVENT} (run qa6-sc147449-propose first), or it times out waiting for seat.bar. Pass EVENT, TABLE, SHOT.
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/events/${EVENT}?area=seating
