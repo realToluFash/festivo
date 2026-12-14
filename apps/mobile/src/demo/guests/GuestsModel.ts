@@ -513,6 +513,12 @@ export function namedBlanks(names: readonly string[], host: string): string[] {
   });
 }
 
+/** Edit's companion fields differ from the guest's places, an unnamed place reading as a blank field. */
+export function companionsChanged(fields: readonly string[], g: SampleGuest): boolean {
+  const saved = g.companions.map((c) => (unnamedCompanion(g, c.name) ? '' : c.name));
+  return JSON.stringify(fields) !== JSON.stringify(saved);
+}
+
 export function dayWords(day: string, locale: string, weekday = false): string {
   return new Intl.DateTimeFormat(locale, {
     ...(weekday ? { weekday: 'short' } : {}),

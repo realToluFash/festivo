@@ -30,6 +30,7 @@ import {
   ASK_OWNER_STATES,
   cardWords,
   companionsAfterEdit,
+  companionsChanged,
   namedBlanks,
   unnamedCompanion,
   countsFrom,
@@ -839,6 +840,16 @@ describe('a companion with a seat and a meal (sc-3773)', () => {
     expect(unnamedCompanion(musa, `Guest of ${musa.name} · 2`)).toBe(true);
     expect(unnamedCompanion(musa, '')).toBe(true);
     expect(unnamedCompanion(musa, 'Hauwa Bello')).toBe(false);
+  });
+
+  it('counts removing an only unnamed place, or adding a blank one, as a change', () => {
+    const musa = byKey('musa');
+    const amaka = byKey('amaka');
+
+    expect(companionsChanged([''], musa)).toBe(false);
+    expect(companionsChanged([], musa)).toBe(true);
+    expect(companionsChanged([], amaka)).toBe(false);
+    expect(companionsChanged([''], amaka)).toBe(true);
   });
 });
 

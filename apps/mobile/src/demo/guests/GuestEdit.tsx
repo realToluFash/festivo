@@ -26,6 +26,7 @@ import {
   type EditState,
   type RecordState,
   companionsAfterEdit,
+  companionsChanged,
   namedBlanks,
   unnamedCompanion,
   emailCheck,
@@ -317,8 +318,7 @@ export function EditGuest({
     language !== (g.language ?? null) ||
     group.name !== (g.group ?? null) ||
     JSON.stringify(savedNeeds(needs)) !== JSON.stringify(savedNeeds(g.needs ?? NO_NEEDS)) ||
-    companions.join() !==
-      g.companions.map((c) => (unnamedCompanion(g, c.name) ? '' : c.name)).join();
+    companionsChanged(companions, g);
   const lines = needsChecked ? needsLines(needs) : {};
   const companionLines = companionNeeds.map((one) => (needsChecked ? needsLines(one) : {}));
 
