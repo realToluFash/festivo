@@ -932,4 +932,51 @@ describe('who arrived or left while the connection was lost, read once it is bac
     expect(waited(plan, 20_000, ['u_priya'])).toEqual([spoken]);
     expect(plan.people()).toEqual(['Priya Shah']);
   });
+
+  it('reads nothing for one who opened and closed the plan while the listing is out', async () => {
+    const plan = wired();
+    plan.controller.start();
+    await plan.open([PRIYA]);
+    const spoken = plan.state().spoken;
+
+    plan.controller.lost();
+    plan.line.holding = true;
+    await plan.open([PRIYA]);
+    plan.controller.heard(KEMI);
+    plan.controller.heard(subscription('u_kemi', 'Kemi Adeyemi', false));
+    plan.time.advance(200);
+    await plan.answer();
+
+    expect(waited(plan, 20_000, ['u_priya'])).toEqual([spoken]);
+  });
+
+  it('reads one whose close is heard while the listing is out with the others gone, in one read-out', async () => {
+    const plan = wired();
+    plan.controller.start();
+    await plan.open([PRIYA, KEMI, TUNDE]);
+
+    plan.controller.lost();
+    plan.line.holding = true;
+    await plan.open([PRIYA, KEMI]);
+    plan.controller.heard(subscription('u_kemi', 'Kemi Adeyemi', false));
+    plan.time.advance(200);
+    await plan.answer();
+
+    expect(waited(plan, 20_000, ['u_priya']).filter((one) => one.includes('leftPlan'))).toEqual([
+      'leftPlan Kemi Adeyemi leftPlan Tunde Bello',
+    ]);
+  });
+
+  it('reads one gone quiet before the loss who opens the plan afresh meanwhile as soon as the listing is back', async () => {
+    const plan = wired();
+    plan.controller.start();
+    await plan.open([PRIYA, KEMI]);
+    expect(waited(plan, 20_000, ['u_priya']).at(-1)).toBe('leftPlan Kemi Adeyemi');
+
+    plan.controller.lost();
+    await plan.open([PRIYA, KEMI, subscription('u_kemi', 'Kemi Adeyemi', true, 'urn:kemi-2')]);
+
+    expect(plan.state().spoken).toBe('joinedPlan Kemi Adeyemi');
+    expect(plan.people()).toEqual(['Priya Shah', 'Kemi Adeyemi']);
+  });
 });

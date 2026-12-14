@@ -88,7 +88,7 @@ function present(tabs: Record<string, PlanSubscriber>, quiet: string[], userId: 
   return hereNow(tabs, userId) != null && !quiet.includes(userId);
 }
 
-/** Everyone the hub lists. The hub answered before anything heard `meanwhile`, so those arrivals and departures stand over its answer (sc-157931). Back from a lost connection, `say` words who arrived while it was lost; who left is worded by {@link quieted} (sc-168701). */
+/** Everyone the hub lists. The hub answered before anything heard `meanwhile`, so those arrivals and departures stand over its answer (sc-157931). Back from a lost connection, a close heard while it was lost is read with the others the listing leaves out, or alone when it leaves out nobody else, one by someone never shown is not read, a new tab of someone quiet is a fresh opening, `say` words who arrived while it was lost, and who left is worded by {@link quieted} (sc-168701). */
 export function listed(
   state: PresenceState,
   list: PlanSubscriber[],
@@ -100,10 +100,24 @@ export function listed(
   const tabs: Record<string, PlanSubscriber> = Object.fromEntries(
     list.map((tab) => [tab.subscriber, tab]),
   );
-  for (const held of state.leaving) if (state.tabs[held] != null) tabs[held] = state.tabs[held];
+  const back = state.connection === 'lost' && state.answered;
+  const away = (userId: string) =>
+    userId !== me &&
+    !list.some((tab) => tab.userId === userId) &&
+    !meanwhile.some((tab) => tab.active && tab.userId === userId);
+  const carried = state.leaving.filter((held) => {
+    const tab = state.tabs[held];
+    if (tab == null || !back) return tab != null;
+
+    return (
+      state.shown[tab.userId] != null &&
+      !Object.keys(state.shown).some((userId) => userId !== tab.userId && away(userId))
+    );
+  });
+  for (const held of carried) tabs[held] = state.tabs[held]!;
   for (const tab of meanwhile) {
     if (tab.active) tabs[tab.subscriber] = tab;
-    else if (!state.leaving.includes(tab.subscriber)) delete tabs[tab.subscriber];
+    else if (!carried.includes(tab.subscriber)) delete tabs[tab.subscriber];
   }
   const leaving = state.leaving.filter((held) => tabs[held] != null);
   const all = Object.values(tabs);
@@ -111,14 +125,18 @@ export function listed(
     (order, tab) => arrive({ ...state, arrived: order }, tab.userId),
     state.arrived,
   );
-  const quiet = state.quiet.filter((userId) => hereNow(tabs, userId) != null);
+  const quiet = state.quiet.filter(
+    (userId) =>
+      hereNow(tabs, userId) != null &&
+      !(back && all.some((tab) => tab.userId === userId && state.tabs[tab.subscriber] == null)),
+  );
   const heard = { ...state.heard };
   for (const tab of list) if (!quiet.includes(tab.userId)) heard[tab.userId] = now;
   const returning: PresenceState['returning'] = {};
   for (const [userId, held] of Object.entries(state.returning))
     if (hereNow(tabs, userId) == null) returning[userId] = held;
   let { spoken } = state;
-  if (state.connection === 'lost' && state.answered) {
+  if (back) {
     for (const [userId, name] of Object.entries(state.shown))
       if (userId !== me && hereNow(tabs, userId) == null)
         returning[userId] = { until: now + QUIET_MS, name };
