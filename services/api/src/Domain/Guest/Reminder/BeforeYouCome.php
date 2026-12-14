@@ -126,7 +126,12 @@ final readonly class BeforeYouCome implements NotificationTypeInterface, GuestCh
     /** A second before the start, so a text held to the start minute lapses there rather than going on the minute's tick. */
     public function tooLateAt(DateTimeImmutable $dueAt, ?EventTimes $event): ?DateTimeImmutable
     {
-        return $event?->startsAt->sub(new DateInterval('PT1S'));
+        return null === $event ? null : self::lapsesAt($event->startsAt);
+    }
+
+    public static function lapsesAt(DateTimeImmutable $startsAt): DateTimeImmutable
+    {
+        return $startsAt->sub(new DateInterval('PT1S'));
     }
 
     public function carriesCode(): bool
