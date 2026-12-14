@@ -397,7 +397,10 @@ export function EditGuest({
         width: ASK_WIDTH,
       }
     : null;
-  const shownName = (at: number) => companions[at]?.trim() || placeholderOf(companions, name, at);
+  const shownName = (at: number) =>
+    companions[at]?.trim() ||
+    placeholderOf(companions, name, at) ||
+    say.companionNameOf(at + 1, companions.length);
   const drop = (index: number) => {
     setKept(null);
     setRemoved(shownName(index));
