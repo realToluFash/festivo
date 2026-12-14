@@ -3900,6 +3900,7 @@
     "changedMany": "{{tables}} han cambiado desde que se propuso. Vuelva a ejecutar «Sentar por grupos».",
     "runAgain": "Volver a ejecutar Sentar por grupos",
     "chairProposed": "Propuesta: {{name}}",
+    "chairProposedHeld": "Proposed: held for a companion",
     "guests_one": "{{count, number}} invitado",
     "guests_other": "{{count, number}} invitados",
     "guests_many": "{{count, number}} de invitados",
@@ -3972,7 +3973,10 @@
     "tableProposed": "{{name}}, asientos propuestos por el asistente",
     "plusUnnamed_one": "{{names}} + {{count, number}}",
     "plusUnnamed_other": "{{names}} + {{count, number}}",
-    "plusUnnamed_many": "{{names}} + {{count, number}}"
+    "plusUnnamed_many": "{{names}} + {{count, number}}",
+    "guestsOf_one": "{{count, number}} guest of {{name}}",
+    "guestsOf_other": "{{count, number}} guests of {{name}}",
+    "guestsOf_many": "{{count, number}} guests of {{name}}"
   },
   "draftAssist": {
     "reminder": "Redactar un recordatorio para quienes no han respondido",
