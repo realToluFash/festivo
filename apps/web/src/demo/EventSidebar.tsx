@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { Link } from 'react-router';
 
 import { Brand } from '../components/Brand.tsx';
@@ -5,15 +6,17 @@ import { AREAS, type Area, type Card, type SampleEvent, cardOf } from './events.
 import { EventSideCard } from '../components/EventSideCard.tsx';
 import { Glyph, type GlyphName } from '../components/Glyph.tsx';
 import { type NavArea, SIDE_AREA_GLYPHS } from '../components/eventSideAreas.ts';
-import { AREA_NAMES } from './assistantPanel.ts';
+import { AREA_NAMES, AW } from './assistantPanel.ts';
+import { AssistantButton } from './AssistantPanel.tsx';
 import { areaPath } from './handoff.ts';
 import { DemoBell } from './DemoBell.tsx';
 import { OrgSwitcher } from './OrgSwitcher.tsx';
 import { BarMenu } from './PhoneBar.tsx';
-import { usePhoneBar } from './phoneBar.ts';
+import { useBarTight, usePhoneBar } from './phoneBar.ts';
 import { SAMPLE } from './rules.ts';
 import type { Tell } from '../components/SettingsParts.tsx';
 import { SearchRow } from './Search.tsx';
+import { useToRowWords } from './useToRowWords.ts';
 import '../components/eventSide.css';
 import './narrowDesk.css';
 import './wideDesk.css';
@@ -29,6 +32,30 @@ const OWNER: Reader = { name: SAMPLE.name, initials: 'FA', role: 'Owner' };
 
 function whenOf(card: Card): string {
   return card.tags.map((tag) => tag.word).join(' · ');
+}
+
+/** ‹ Events and the event's card, at the sidebar's head and under Menu's sheet's Soirely, as the product's EventNav draws both. */
+export function SheetEventHead({
+  event,
+  now,
+  onFollow,
+}: {
+  event: SampleEvent;
+  now: Date;
+  onFollow?: () => void;
+}) {
+  return (
+    <div className="ev-side-event">
+      <Link className="today-place ev-side-back" to="/demo/events" onClick={onFollow}>
+        <Glyph name="back" size={17} weight={2.4} />
+        Events
+      </Link>
+      <EventSideCard
+        event={{ name: event.name, mesh: event.mesh, photo: event.photo ? 'standIn' : null }}
+        when={whenOf(cardOf(event, now))}
+      />
+    </div>
+  );
 }
 
 /** Inside an event the sidebar is the event's, as on the web's People branch (sc-29915): ‹ Events and the event, its areas, Settings and you. The lit area is Ink, as the shell's. */
@@ -58,6 +85,9 @@ export function EventSidebar({
   places?: { areas: readonly NavArea[]; on: NavArea; pathOf: (area: NavArea) => string } | null;
 }) {
   const bar = usePhoneBar();
+  const side = useRef<HTMLElement>(null);
+  const tight = useBarTight(side, bar);
+  const words = useToRowWords().assistant ?? AW;
   const listed: readonly { area: NavArea; name: string; to: string; glyph: GlyphName }[] =
     places != null
       ? places.areas.map((one) => ({
@@ -75,7 +105,12 @@ export function EventSidebar({
   const on = places?.on ?? area;
 
   return (
-    <nav className="today-side ev-side" aria-label={event.name} inert={inert}>
+    <nav
+      ref={side}
+      className={tight ? 'today-side ev-side is-tight' : 'today-side ev-side'}
+      aria-label={event.name}
+      inert={inert}
+    >
       <div className="today-logo">
         <Brand lockup />
       </div>
@@ -84,10 +119,7 @@ export function EventSidebar({
         <BarMenu person={reader} tell={tell}>
           {(close) => (
             <nav className="ev-side-nav" aria-label={event.name}>
-              <Link className="today-place ev-side-back" to="/demo/events" onClick={close}>
-                <Glyph name="back" size={17} weight={2.4} />
-                Events
-              </Link>
+              <SheetEventHead event={event} now={now} onFollow={close} />
               <ul className="today-places">
                 {listed.map((one) => (
                   <li key={one.area}>
@@ -107,18 +139,10 @@ export function EventSidebar({
           )}
         </BarMenu>
       )}
+      {bar && <AssistantButton inBar words={words} />}
       {bar && <DemoBell tell={tell} />}
       <SearchRow />
-      <div className="ev-side-event">
-        <Link className="today-place ev-side-back" to="/demo/events">
-          <Glyph name="back" size={17} weight={2.4} />
-          Events
-        </Link>
-        <EventSideCard
-          event={{ name: event.name, mesh: event.mesh, photo: event.photo ? 'standIn' : null }}
-          when={whenOf(cardOf(event, now))}
-        />
-      </div>
+      <SheetEventHead event={event} now={now} />
       <ul className="today-places">
         {places != null &&
           places.areas.map((one) => (

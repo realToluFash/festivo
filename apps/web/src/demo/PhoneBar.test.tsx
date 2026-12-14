@@ -6,12 +6,17 @@ import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
 import { atPhoneWidth, atWideWidth } from '../test-widths.ts';
 import { areaPath, HW } from './handoff.ts';
+import { AW } from './assistantPanel.ts';
+import { DOOR_ORG } from './doorCode.ts';
+import { sampleEvent } from './events.ts';
 import { CW, coursesAt } from './menuCourses.ts';
+import { startSwitcher } from './switcher.ts';
 
 const tested = config();
 const SLOW = { timeout: 20000 };
 const WAIT = { timeout: 8000 };
 const WEDDING = 'evt-wed-4';
+const WEDDING_NAME = sampleEvent(WEDDING)?.name ?? '';
 
 const EVENT_PAGES = [
   `/demo/events/${WEDDING}`,
@@ -51,6 +56,7 @@ function openMenu(shell: HTMLElement): HTMLElement {
 beforeEach(() => __setConfig({ ...tested, environment: 'development' }));
 afterEach(() => {
   __setConfig(tested);
+  startSwitcher(null);
   vi.restoreAllMocks();
 });
 
@@ -67,12 +73,100 @@ describe('every desk page at a phone’s width is headed by the product’s bar 
       expect(shell.classList.contains('dp-bar')).toBe(true);
       expect(within(bar).getByRole('button', { name: HW.menu, expanded: false })).toBeTruthy();
       expect(within(bar).getByRole('button', { name: /notification/iu })).toBeTruthy();
+      const order = [...bar.children].filter((one) => one.matches('.sw, .dp-menu, .desk-bell'));
+      expect(order.map((one) => one.className.split(' ')[0])).toEqual([
+        'sw',
+        'dp-menu',
+        'desk-bell',
+      ]);
+    },
+  );
+
+  it.each([
+    `/demo/events/${WEDDING}?assistant=overviewSummary`,
+    `${areaPath(WEDDING, 'guests')}?assistant=empty`,
+  ])(
+    'puts Assistant on the bar before the bell on %s, and none in the page’s top',
+    SLOW,
+    async (path) => {
+      const shell = await open(path);
+      const bar = barOf(shell);
       const order = [...bar.children].filter((one) =>
-        one.matches('.sw, .today-org, .dp-menu, .desk-bell'),
+        one.matches('.sw, .dp-menu, .ap-button, .desk-bell'),
       );
-      const classes = order.map((one) => one.className.split(' ')[0]);
-      expect(['sw', 'today-org']).toContain(classes[0]);
-      expect(classes.slice(1)).toEqual(['dp-menu', 'desk-bell']);
+
+      expect(order.map((one) => one.className.split(' ')[0])).toEqual([
+        'sw',
+        'dp-menu',
+        'ap-button',
+        'desk-bell',
+      ]);
+      const main = within(shell).getByRole('main');
+      expect(within(main).queryByRole('button', { name: AW.assistant })).toBeNull();
+    },
+  );
+
+  it(
+    'folds Assistant to its sparkle where the bar has no room, still named in the language asked',
+    SLOW,
+    async () => {
+      vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(1200);
+      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(320);
+      const bar = barOf(await open(`${areaPath(WEDDING, 'guests')}?assistant=closed&locale=pt`));
+
+      expect(bar.classList.contains('is-tight')).toBe(true);
+      expect(within(bar).getByRole('button', { name: 'Assistente' })).toBeTruthy();
+    },
+  );
+
+  it('keeps Assistant’s word where the bar has room', SLOW, async () => {
+    const bar = barOf(await open(`${areaPath(WEDDING, 'guests')}?assistant=closed`));
+
+    expect(bar.classList.contains('is-tight')).toBe(false);
+  });
+
+  it(
+    'puts the unavailable line under the bar, describing the disabled Assistant',
+    SLOW,
+    async () => {
+      const bar = barOf(await open(`${areaPath(WEDDING, 'guests')}?assistant=unavailable`));
+      const assistant = within(bar).getByRole('button', { name: AW.assistant });
+      const line = within(bar).getByText(AW.unavailable);
+
+      expect(assistant.hasAttribute('disabled')).toBe(true);
+      expect(assistant.getAttribute('aria-describedby')).toBe(line.id);
+      expect(line.getAttribute('tabindex')).toBe('-1');
+    },
+  );
+
+  it.each(['/demo/people?code=open', '/demo/people?code=failed'])(
+    'names the door code’s own organisation on %s’s pill',
+    SLOW,
+    async (path) => {
+      render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: [path] })} />);
+
+      expect(
+        await screen.findByRole(
+          'button',
+          { name: `${DOOR_ORG}. Switch organisation`, hidden: true },
+          WAIT,
+        ),
+      ).toBeTruthy();
+      expect(screen.queryByRole('button', { name: /Ire Events/u, hidden: true })).toBeNull();
+    },
+  );
+
+  it.each([`/demo/events/${WEDDING}`, '/demo/people'])(
+    'draws the event’s card under Events in %s’s Menu, and Events opens Events',
+    SLOW,
+    async (path) => {
+      const shell = await open(path);
+      const sheet = openMenu(shell);
+
+      expect(within(sheet).getByText(WEDDING_NAME)).toBeTruthy();
+      expect(within(sheet).getByRole('link', { name: 'Events' }).getAttribute('href')).toBe(
+        '/demo/events',
+      );
     },
   );
 
@@ -186,4 +280,54 @@ describe('from 641 px the sidebar stays beside the page (sc-160238)', () => {
     expect(shell.classList.contains('dp-bar')).toBe(false);
     expect(shell.querySelector('.dp-menu')).toBeNull();
   });
+
+  it(
+    'names the door code’s own organisation on People’s pill, and the switcher otherwise',
+    SLOW,
+    async () => {
+      atWideWidth();
+      const door = render(
+        <RouterProvider
+          router={createMemoryRouter(routes, { initialEntries: ['/demo/people?code=open'] })}
+        />,
+      );
+
+      expect(
+        await screen.findByRole(
+          'button',
+          { name: `${DOOR_ORG}. Switch organisation`, hidden: true },
+          WAIT,
+        ),
+      ).toBeTruthy();
+      door.unmount();
+
+      await open('/demo/people');
+      expect(screen.getByRole('button', { name: /^Organisation: Ire Events, / })).toBeTruthy();
+    },
+  );
+
+  it(
+    'keeps the switcher on People after switching, its pill naming the pick, and switches back',
+    SLOW,
+    async () => {
+      atWideWidth();
+      await open('/demo/people?switcher=closed');
+      fireEvent.click(screen.getByRole('button', { name: /^Organisation: Ire Events, / }));
+      fireEvent.click(screen.getByRole('option', { name: /^Atelier Céleste/ }));
+
+      const pill = await screen.findByRole(
+        'button',
+        { name: /^Organisation: Atelier Céleste Réceptions et Mariages, / },
+        WAIT,
+      );
+      expect(screen.queryByRole('button', { name: 'Ire Events. Switch organisation' })).toBeNull();
+
+      fireEvent.click(pill);
+      fireEvent.click(screen.getByRole('option', { name: /^Ire Events/ }));
+
+      expect(
+        await screen.findByRole('button', { name: /^Organisation: Ire Events, / }, WAIT),
+      ).toBeTruthy();
+    },
+  );
 });
