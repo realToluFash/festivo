@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Guest\Reminder;
 
 use App\Domain\Messaging\Interfaces\AutomaticSendsInterface;
+use App\Domain\Messaging\Interfaces\BeforeYouComeNoticeInterface;
 use App\Entity\Event;
 use Psl\Type;
 use Psl\Vec;
@@ -33,6 +34,6 @@ final readonly class AutomaticSends implements AutomaticSendsInterface
 
     public function details(Event $event, string $day, bool $addresses): ?array
     {
-        return BeforeYouComeSends::ID === $day ? $this->beforeYouComeSends->details($event, $addresses) : $this->answerReminderSends->details($event, $day, $addresses);
+        return BeforeYouComeNoticeInterface::ID === $day ? $this->beforeYouComeSends->details($event, $addresses) : $this->answerReminderSends->details($event, $day, $addresses);
     }
 }

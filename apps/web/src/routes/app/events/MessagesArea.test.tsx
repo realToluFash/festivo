@@ -4941,6 +4941,7 @@ describe('Messages by SMS (sc-3946)', () => {
           line('g_fail', 'Failed Fola', 'bounced', null),
           line('g_stop', 'Stopped Sam', 'not_sent', 'opted_out'),
           line('g_none', 'Nobody Ngozi', 'not_sent', 'no_whatsapp_consent'),
+          line('g_us', 'Usa Uche', 'not_sent', 'us_number'),
           line('g_phone', 'Phoneless Pat', 'not_sent', 'no_address'),
           line('g_late', 'Lapsed Lola', 'not_sent', 'too_late'),
           line('g_tried', 'Tried Tunde', 'not_sent', 'failed'),
@@ -4950,7 +4951,7 @@ describe('Messages by SMS (sc-3946)', () => {
       };
       onMessages({
         'GET /api/events/ev_1/messages': () =>
-          json({ messages: [{ ...sent, message: undefined, deliveries: 11 }] }),
+          json({ messages: [{ ...sent, message: undefined, deliveries: 12 }] }),
         'GET /api/events/ev_1/messages/m_1': () => json({ message: sent }),
       });
 
@@ -4975,6 +4976,7 @@ describe('Messages by SMS (sc-3946)', () => {
       expect(await row('Nobody Ngozi')).toMatch(
         /WhatsApp · Not sent · Has not agreed to WhatsApp$/,
       );
+      expect(await row('Usa Uche')).toMatch(/WhatsApp · Not sent · Has a US number$/);
       expect(await row('Phoneless Pat')).toMatch(/WhatsApp · Not sent · No phone number$/);
       expect(await row('Lapsed Lola')).toMatch(/WhatsApp · Not sent: too late$/);
       expect(await row('Tried Tunde')).toMatch(/WhatsApp · Failed$/);
@@ -4989,6 +4991,19 @@ describe('Messages by SMS (sc-3946)', () => {
     });
   });
 });
+
+const STOP_LEAD =
+  'Not sent. Soirely stopped messages from Ìrè Events, so nothing was queued and no credits were used.';
+const stoppedProblem = () =>
+  new Response(
+    JSON.stringify({
+      type: 'https://soirely.com/errors/messages_stopped',
+      title: 'Not sent.',
+      status: 409,
+      stoppedAt: '2030-11-05T08:20:00+00:00',
+    }),
+    { status: 409, headers: { 'Content-Type': 'application/problem+json' } },
+  );
 
 describe('An automatic send in Messages (sc-3974)', () => {
   const DAY = {
@@ -5253,6 +5268,44 @@ describe('An automatic send in Messages (sc-3974)', () => {
     expect(document.querySelector('.am-sent-held')).toBeNull();
   });
 
+  it('uses the same receipt age in Before you come’s legend and guest rows', async () => {
+    const before = { ...DAY, id: 'before-you-come', name: 'beforeYouCome', channels: ['email'] };
+    const sent = (id: string, name: string, hoursAgo: number, address: string) => ({
+      ...delivery(id, name, 'sent', null),
+      at: new Date(Date.now() - hoursAgo * 3_600_000).toISOString(),
+      address,
+    });
+    onMessages({
+      'GET /api/events/ev_1/messages': () =>
+        json({ messages: [], automatic: [{ ...before, deliveries: 2 }] }),
+      'GET /api/events/ev_1/messages/automatic/before-you-come': () =>
+        json({
+          send: {
+            ...before,
+            deliveries: [
+              sent('g_ada', 'Ada Obi', 25, 'ada@example.com'),
+              sent('g_ben', 'Ben Obi', 1, 'ben@example.com'),
+            ],
+          },
+        }),
+    });
+    fireEvent.click(await screen.findByRole('button', { name: /^Automatic · Before you come, / }));
+
+    const late = await screen.findByRole('region', { name: 'Not confirmed · 1' });
+    const legend = document.querySelector('.mg-legend') as HTMLElement;
+    expect(within(legend).getByText(/Not confirmed/u).textContent).toBe('1 Not confirmed');
+    expect(within(legend).getByText(/In progress/u).textContent).toBe('1 In progress');
+    const line = within(late).getByText('Email · Sent').closest('li');
+    expect(line?.textContent).toMatch(
+      /^Email · Sent · Delivery not confirmed · \d\d:\d\d · ada@example.com$/u,
+    );
+    expect(line?.querySelector('.mg-mark.is-unconfirmed')).not.toBeNull();
+    const progress = screen.getByRole('region', { name: 'In progress · 1' });
+    expect(within(progress).getByText('Email · Sent').closest('li')?.textContent).toMatch(
+      /^Email · Sent · \d\d:\d\d · ben@example.com$/u,
+    );
+  });
+
   it('heads Before you come’s guests with no email address and a mobile number as their own group, before No email or phone (sc-159881)', async () => {
     const before = { ...DAY, id: 'before-you-come', name: 'beforeYouCome', channels: ['email'] };
     const noAddress = (guestId: string, name: string) => ({
@@ -5297,6 +5350,178 @@ describe('An automatic send in Messages (sc-3974)', () => {
         .filter(Boolean),
     ).toEqual(['Dayo Ade', 'Efe Ola']);
   });
+
+  it.each(['stopped', 'sent', 'event started', 'switched off', 'switched off during check'])(
+    'Before you come handles recovery when %s',
+    async (state) => {
+      const started = state === 'event started';
+      let switchedOff = state === 'switched off';
+      const before = { ...DAY, id: 'before-you-come', name: 'beforeYouCome', channels: ['email'] };
+      const missing = ['Ada', 'Ben', 'Chi'].map((name) =>
+        delivery(name, name, 'not_sent', 'no_address'),
+      );
+      const arrived = Array.from({ length: 9 }, (_, i) =>
+        delivery(String(i), String(i), 'delivered', null),
+      );
+      const path = '/api/events/ev_1/messages/before-you-come';
+      let updated = false;
+      const adaGuest = {
+        id: 'Ada',
+        fullName: 'Ada',
+        mobile: '+447700900001',
+        email: null,
+        reply: 'coming',
+        invitation: null,
+        added: { at: '2026-10-01T10:00:00Z', by: null },
+        companions: [],
+      };
+      const calls = onMessages(
+        {
+          'GET /api/events/ev_1/guests/Ada': () => json({ guest: adaGuest }),
+          'PUT /api/events/ev_1/guests/Ada': () => {
+            updated = true;
+            return json({ guest: { ...adaGuest, email: 'ada@example.org' } });
+          },
+          'GET /api/events/ev_1/messages': () =>
+            json({ messages: [], automatic: [{ ...before, deliveries: 12, reached: 9 }] }),
+          'GET /api/events/ev_1/messages/automatic/before-you-come': () =>
+            json({
+              send: {
+                ...before,
+                deliveries: [...arrived, ...missing],
+                noEmailGuests: missing.map((one) => one.guestId),
+                noEmail: 3,
+                reached: 9,
+                recoveryGuests: switchedOff ? [] : ['Ada', 'Ben', 'Chi'],
+                textable: switchedOff ? [] : ['Ada', 'Ben', 'Chi'],
+                updated: updated ? { Ada: ['emailAdded'] } : {},
+              },
+            }),
+          [`POST ${path}/resend`]: () => {
+            if (state === 'stopped') return stoppedProblem();
+            if (state === 'switched off during check') {
+              switchedOff = true;
+              return json({ title: 'Conflict', status: 409, type: 'conflict' }, 409);
+            }
+            return json({ id: before.id, queued: { sms: 3 }, notSent: {} }, 202);
+          },
+          [`POST ${path}/resend/check`]: (body) => {
+            const sms = (body as { channels: string[] }).channels.includes('sms');
+            return json({
+              people: sms ? 3 : 0,
+              of: 3,
+              toldByEmail: 0,
+              toldByTexts: sms ? 3 : 0,
+              toldByWhatsApp: 0,
+              textsWaiting: 0,
+              textsHeld: 0,
+              whatsAppHeld: 0,
+              peopleWaiting: 0,
+              insteadOfTexts: 0,
+              notConfirmed: 0,
+              leftOutInProgress: 0,
+              leftOutHeld: 0,
+              cantBeTold: (sms ? [] : missing).map((one) => ({
+                ...one,
+                reasons: [{ channel: 'email', reason: 'no_address' }],
+                smsOff: false,
+              })),
+              credits: null,
+              rates: null,
+            });
+          },
+        },
+        started ? { startsAt: '2020-01-01T12:00:00Z' } : {},
+      );
+      fireEvent.click(
+        await screen.findByRole('button', { name: /^Automatic · Before you come, / }),
+      );
+      await screen.findByRole('heading', { name: 'Everyone · 12' });
+      fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
+      expect(
+        screen
+          .getAllByRole('menuitemradio')
+          .map((item) =>
+            [
+              item.querySelector('.today-grow')?.textContent,
+              item.lastElementChild?.textContent,
+            ].join(' · '),
+          ),
+      ).toEqual([
+        'Everyone · 12',
+        'Not reached · 3',
+        'No email address · 3',
+        'Reached · 9',
+        'Marked as told · 0',
+      ]);
+      fireEvent.click(screen.getByRole('menuitemradio', { name: /^No email address/ }));
+      expect(screen.queryByRole('region', { name: 'Reached · 9' })).toBeNull();
+      const ada = within(screen.getByText('Ada').closest('.mg-person') as HTMLElement);
+      expect(ada.getByRole('button', { name: 'Add an email address' })).toBeTruthy();
+      expect(ada.getByRole('button', { name: 'Mark as told in person' })).toBeTruthy();
+      expect(ada.queryByRole('button', { name: 'Add a phone number' })).toBeNull();
+      expect(Boolean(ada.queryByRole('button', { name: 'Try SMS instead' }))).toBe(
+        !started && !switchedOff,
+      );
+      const chi = within(screen.getByText('Chi').closest('.mg-person') as HTMLElement);
+      expect(Boolean(chi.queryByRole('button', { name: 'Try SMS instead' }))).toBe(
+        !started && !switchedOff,
+      );
+      if (started || switchedOff) {
+        expect(screen.queryByRole('button', { name: /^Resend/ })).toBeNull();
+        fireEvent.click(ada.getByRole('button', { name: 'Add an email address' }));
+        fireEvent.change(await ada.findByRole('textbox', { name: 'Email address' }), {
+          target: { value: 'ada@example.org' },
+        });
+        fireEvent.click(ada.getByRole('button', { name: 'Save' }));
+        await waitFor(() => expect(screen.getByText(/Updated · not sent yet/)).toBeTruthy());
+        expect(ada.queryByRole('button', { name: 'Send to Ada again' })).toBeNull();
+        expect(ada.queryByRole('button', { name: 'Not now' })).toBeNull();
+        return;
+      }
+      fireEvent.click(screen.getByRole('button', { name: 'Resend to the 3 not reached' }));
+      await screen.findByText('None of the 3 can be told yet');
+      expect(calls.find((call) => call.line === `POST ${path}/resend/check`)?.body).toMatchObject({
+        channels: ['email'],
+      });
+      for (const { name } of missing)
+        expect(screen.getByText(`${name} · No email address`)).toBeTruthy();
+      const check = screen.getByRole('alertdialog');
+      fireEvent.click(within(check).getByRole('button', { name: 'Back to Who it reached' }));
+      const resend = screen.getByRole('button', { name: 'Resend to the 3 not reached' });
+      await waitFor(() => expect(document.activeElement).toBe(resend));
+
+      fireEvent.click(resend);
+      fireEvent.click(await screen.findByRole('checkbox', { name: 'SMS' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Send to 3 people' }));
+      if (state === 'switched off during check') {
+        await waitFor(() => {
+          expect(screen.queryByRole('button', { name: /^Resend/ })).toBeNull();
+          expect(screen.queryByRole('button', { name: 'Try SMS instead' })).toBeNull();
+        });
+        expect(screen.queryByRole('alertdialog')).toBeNull();
+        expect(screen.getAllByRole('button', { name: 'Mark as told in person' })).toHaveLength(3);
+        return;
+      }
+      if (state === 'sent') {
+        await waitFor(() => {
+          const heading = screen.getByRole('heading', { name: 'Automatic · Before you come' });
+          expect(document.activeElement).toBe(heading);
+        });
+        expect(screen.queryByRole('alertdialog')).toBeNull();
+        return;
+      }
+
+      const refusal = (await screen.findByText(STOP_LEAD)).closest('p') as HTMLElement;
+      await waitFor(() => expect(document.activeElement).toBe(refusal));
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      expect(
+        refusal.compareDocumentPosition(
+          screen.getByRole('button', { name: 'Resend to the 3 not reached' }),
+        ) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    },
+  );
 
   it('keeps the first-time empty state only while there is neither a message nor a send', async () => {
     onMessages({
@@ -7107,19 +7332,6 @@ describe('Who it reached, per person (sc-3966)', () => {
     expect(olu.textContent).not.toContain('Updated · not sent yet');
     expect(within(olu).queryByRole('button', { name: 'Fix email address' })).toBeNull();
   });
-
-  const STOP_LEAD =
-    'Not sent. Soirely stopped messages from Ìrè Events, so nothing was queued and no credits were used.';
-  const stoppedProblem = () =>
-    new Response(
-      JSON.stringify({
-        type: 'https://soirely.com/errors/messages_stopped',
-        title: 'Not sent.',
-        status: 409,
-        stoppedAt: '2030-11-05T08:20:00+00:00',
-      }),
-      { status: 409, headers: { 'Content-Type': 'application/problem+json' } },
-    );
 
   it('refuses Resend at once while messages are stopped, with the notice above it and no check (sc-156159)', async () => {
     signedInTo = membership({

@@ -1,0 +1,743 @@
+import type { Decisions, Fix, Import, Kind, Problem } from './guestImport.ts';
+import { figure } from './guestsWords.ts';
+
+export const MOST_PASTED = 5_000;
+
+export interface Org {
+  country: string;
+  code: string;
+  digits: number;
+  groups: readonly number[];
+}
+
+export const NIGERIA: Org = { country: 'Nigeria', code: '+234', digits: 10, groups: [3, 3, 4] };
+
+export const WORKED = [
+  'Good morning, here is our side 🙏🏾',
+  '1. Chief Mrs Adaeze Okonkwo 0803 123 4567',
+  '2. Dr & Mrs Bello +44 7911 123456',
+  '3. Tunde Ade + 2',
+  '4) Funmi Bakare - funmi.bakare@example.com',
+  '5. 0812 345 6789',
+  '• Uncle Segun',
+  '08099887766',
+].join('\n');
+
+export const TWO_NUMBERS = `${WORKED}\nAunty Bisi 0803 111 2222 / 0705 333 4444`;
+
+export const CHECKS = [
+  'Ada Obi ada@nodot',
+  'Kemi Ade kemi.ade@mail.com, 0803 111 2222',
+  'Kemi kemi.ade@mail.com',
+  'Claire Martin +44 7700 90',
+  'Tunde Ade',
+  '+234 803 123 4567 +2',
+  'ada@nodot 0805 222 3333',
+  '0803 444 5555 / 0705 666 7777',
+].join('\n');
+
+export function longList(rows: number): string {
+  return Array.from(
+    { length: rows },
+    (_, at) =>
+      `Guest ${at + 1} 0803 ${String(at)
+        .padStart(7, '0')
+        .replace(/(\d{3})(\d{4})/u, '$1 $2')}`,
+  ).join('\n');
+}
+
+export interface PastedRow {
+  row: number;
+  name: string | null;
+  numbers: readonly string[];
+  email: string | null;
+  companions: number;
+  lines: readonly string[];
+}
+
+const HEADER = /^\[[^\]]*\d[^\]]*\]\s*[^:]*:\s/u;
+const MARKER = /^(?:\d+[.)]|[-–•*·])\s+/u;
+const NUMBER = /(?:\+|00)?\d(?:[\s\-.()]*\d){6,}/gu;
+const EMAIL = /[^\s,;:|/<>()[\]]+@[^\s,;:|/<>()[\]]+/u;
+const EMAIL_WRAPPED = /[(<[]?[^\s,;:|/<>()[\]]+@[^\s,;:|/<>()[\]]+[)>\]]?/u;
+const EMAIL_ENDS = /[,;:.!?)\]>]+$/u;
+const SHAPED = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
+const COMPANIONS = /\+\s?(\d+)\s*$/u;
+const ENDS = /^[\s\-–,;:/|]+|[\s\-–,;:/|]+$/gu;
+const READABLE = /[\p{L}\p{N}]/u;
+
+interface Line {
+  name: string | null;
+  numbers: string[];
+  email: string | null;
+  companions: number;
+  marked: boolean;
+  raw: string;
+}
+
+function readLine(raw: string): Line {
+  let rest = raw.replace(HEADER, '').trim();
+  const marked = MARKER.test(rest);
+  rest = rest.replace(MARKER, '');
+  const found = rest.match(EMAIL)?.[0] ?? null;
+  if (found != null) rest = rest.replace(EMAIL_WRAPPED, ' ');
+  const email = found == null ? null : found.replace(EMAIL_ENDS, '');
+  const numbers = (rest.match(NUMBER) ?? []).map((one) => one.trim());
+  rest = rest.replace(NUMBER, ' ');
+  rest = rest.replace(ENDS, '');
+  let companions = 0;
+  const plus = rest.match(COMPANIONS);
+  const count = Number(plus?.[1] ?? 0);
+  if (plus != null && count >= 1 && count <= 10) {
+    companions = count;
+    rest = rest.slice(0, plus.index);
+  }
+  const name = rest.replace(/\s+/gu, ' ').replace(ENDS, '');
+
+  return { name: READABLE.test(name) ? name : null, numbers, email, companions, marked, raw };
+}
+
+/** Each line with something to read is a row; an unmarked number or email under a named row that lacks it joins that row, and brings its companions. */
+export function readLines(text: string): PastedRow[] {
+  const rows: PastedRow[] = [];
+
+  for (const raw of text.split(/\r?\n/u)) {
+    const line = readLine(raw);
+    if (line.name == null && line.numbers.length === 0 && line.email == null) continue;
+    const above = rows.at(-1);
+    const joins =
+      line.name == null &&
+      !line.marked &&
+      above?.name != null &&
+      (line.numbers.length === 0 || above.numbers.length === 0) &&
+      (line.email == null || above.email == null) &&
+      (line.companions === 0 || above.companions === 0);
+    if (joins && above != null) {
+      rows[rows.length - 1] = {
+        ...above,
+        numbers: [...above.numbers, ...line.numbers],
+        email: above.email ?? line.email,
+        companions: above.companions || line.companions,
+        lines: [...above.lines, raw],
+      };
+      continue;
+    }
+    rows.push({
+      row: rows.length + 1,
+      name: line.name,
+      numbers: line.numbers,
+      email: line.email,
+      companions: line.companions,
+      lines: [raw],
+    });
+  }
+
+  return rows;
+}
+
+const hasCode = (written: string) => /^(?:\+|00)/u.test(written);
+
+const COUNTRIES: readonly { code: string; country: string; digits: number }[] = [
+  { code: '234', country: 'Nigeria', digits: 10 },
+  { code: '233', country: 'Ghana', digits: 9 },
+  { code: '44', country: 'the UK', digits: 10 },
+  { code: '1', country: 'the US and Canada', digits: 10 },
+];
+
+export function codedLength(written: string): {
+  country: string | null;
+  too: 'short' | 'long' | null;
+} {
+  const digits = written.replace(/\D/gu, '').replace(/^00/u, '');
+  const known = COUNTRIES.find((one) => digits.startsWith(one.code));
+  if (known == null) {
+    return {
+      country: null,
+      too: digits.length < 8 ? 'short' : digits.length > 15 ? 'long' : null,
+    };
+  }
+  const national = digits.length - known.code.length;
+
+  return {
+    country: known.country,
+    too: national < known.digits ? 'short' : national > known.digits ? 'long' : null,
+  };
+}
+
+/** A number written with its code, as it is saved: 00 becomes +, and its spacing is kept. */
+export function coded(written: string): string {
+  return written.replace(/^00/u, '+').replace(/\s+/gu, ' ');
+}
+
+export function withCode(written: string, org: Org): string | null {
+  const national = written.replace(/\D/gu, '').replace(/^0/u, '');
+  if (national.length !== org.digits) return null;
+  let at = 0;
+  const parts = org.groups.map((size) => {
+    const part = national.slice(at, at + size);
+    at += size;
+    return part;
+  });
+
+  return `${org.code} ${parts.join(' ')}`;
+}
+
+function savedAs(written: string, org: Org): string | null {
+  if (!hasCode(written)) return withCode(written, org);
+
+  return codedLength(written).too == null ? coded(written) : null;
+}
+
+export type Part = 'name' | 'phone' | 'email' | 'twice';
+
+export type IssueKind = 'noName' | 'noCode' | 'numbers' | 'phoneLength' | 'email' | 'twice';
+
+export interface Issue {
+  part: Part;
+  kind: IssueKind;
+  sentence: string;
+  fixes: readonly Fix[];
+}
+
+export interface PasteRow extends PastedRow {
+  same: readonly Same[];
+  issues: readonly Issue[];
+  phone: string | null;
+}
+
+export const PW = {
+  orPaste: 'Or paste a list',
+  label: 'Paste the list',
+  hint: 'One guest a line: their name, then a number or an email. Add “+2” for two companions.',
+  read: 'Read the list',
+  useFile: 'Use a file instead',
+  nothing: 'Nothing to read. Paste the list, one guest a line.',
+  tooManyTitle: `That list has over ${figure(MOST_PASTED)} rows`,
+  tooMany: (rows: number) =>
+    `Your list has ${figure(rows)} rows, and an import takes up to ${figure(MOST_PASTED)}. Paste the list in parts, and import each one.`,
+  asPasted: 'As pasted',
+  fields: { name: 'Full name', phone: 'Phone', email: 'Email', companions: 'Companions' },
+  empty: 'empty',
+  kinds: {
+    noName: 'No name',
+    noCode: 'Phone without a country code',
+    numbers: 'Phone',
+    phoneLength: 'Phone too short or long for its country',
+    email: 'Email',
+    twice: 'Twice in the list',
+  } satisfies Record<IssueKind, string>,
+  noName: 'This row has no name, and every guest needs one.',
+  noCode: (org: Org, add: boolean) =>
+    add
+      ? `This number has no country code. The event’s organisation is in ${org.country}, where numbers start ${org.code}.`
+      : `This number has no country code, and it isn’t a ${org.country} number with ${org.code}.`,
+  numbers: (count: number) =>
+    `This line holds ${figure(count)} numbers, and a guest has one. Choose the one to keep.`,
+  phoneLength: (too: 'short' | 'long', country: string | null) =>
+    country == null ? `This number is too ${too}.` : `This number is too ${too} for ${country}.`,
+  email: (typed: string) => `“${typed}” isn’t an email address.`,
+  emailEmpty: 'Email left empty',
+  twice: (row: number, first: number, same: 'email' | 'mobile') =>
+    `Row ${figure(row)} is the same person as row ${figure(first)}: the same ${same === 'email' ? 'email' : 'mobile number'}.`,
+  keepOne: 'Keep one',
+  keptOne: (first: number) => `Kept as one guest, row ${figure(first)}, with the details of both`,
+  add: (code: string) => `Add ${code}`,
+  use: (number: string) => `Use ${number}`,
+  phoneDone: (number: string) => `Phone: ${number}`,
+  useEmail: 'Use the email as the name for now',
+  namedEmail: (email: string) => `Named “${email}” for now`,
+  usePhone: 'Use the phone as the name for now',
+  namedPhone: (phone: string) => `Named “${phone}” for now`,
+  leaveEmpty: 'Leave empty',
+  leftEmpty: 'Phone left empty',
+  drop: 'Drop this row',
+  dropped: 'Dropped · not created',
+  fixLine:
+    'Every row is listed, in the order of its line. Check each one: fix it here, or drop it. The list you pasted is never changed.',
+  keptLine: (from: string, until: string) =>
+    `Kept from your pasted list on ${from}, on this device until ${until}. The other rows were created.`,
+  chooseAnother: 'Start a new import',
+  discardTitle: (count: number) =>
+    `Discard the ${figure(count)} kept ${count === 1 ? 'row' : 'rows'} from your pasted list?`,
+  discardGo: 'Discard them and start again',
+  droppedLine: 'Not created. The list you pasted is never changed.',
+  nothingToAdd: 'Nothing in this list will be added.',
+  importOver: (people: number, room: number) =>
+    `Nothing was imported. Your pasted list has ${figure(people)} ${people === 1 ? 'person' : 'people'}, and this event has room for ${figure(room)} more.`,
+  importFigure: (on: number, allowed: number, source: string) =>
+    `${figure(on)} of ${figure(allowed)} people · companions in your list count as people · ${source}`,
+  ceilingFigure: (on: number, ceiling: number) =>
+    `${figure(on)} of ${figure(ceiling)} people · companions in your list count as people`,
+  listKept: 'The list you pasted is kept as it was. Nothing is lost.',
+  stepList: 'List',
+  stepEither: 'File or list',
+  run: 'Pasted list',
+} as const;
+
+function tooShortOrLong(written: string, org: Org): Issue {
+  const leave: Fix = { key: 'empty', label: PW.leaveEmpty, done: PW.leftEmpty, outcome: 'create' };
+  if (hasCode(written)) {
+    const { country, too } = codedLength(written);
+
+    return {
+      part: 'phone',
+      kind: 'phoneLength',
+      sentence: PW.phoneLength(too ?? 'short', country),
+      fixes: [leave],
+    };
+  }
+  const national = written.replace(/\D/gu, '').replace(/^0/u, '').length;
+
+  return {
+    part: 'phone',
+    kind: 'phoneLength',
+    sentence: PW.phoneLength(national < org.digits ? 'short' : 'long', org.country),
+    fixes: [leave],
+  };
+}
+
+function phoneIssue(numbers: readonly string[], org: Org): Issue | null {
+  const first = numbers[0];
+  if (first == null) return null;
+  const leave: Fix = { key: 'empty', label: PW.leaveEmpty, done: PW.leftEmpty, outcome: 'create' };
+  if (numbers.length > 1) {
+    const fixes = numbers.flatMap((one, at): Fix[] => {
+      const saved = savedAs(one, org);
+      return saved == null
+        ? []
+        : [{ key: `use${at}`, label: PW.use(saved), done: PW.phoneDone(saved), outcome: 'create' }];
+    });
+    if (fixes.length === 0) return tooShortOrLong(first, org);
+
+    return { part: 'phone', kind: 'numbers', sentence: PW.numbers(numbers.length), fixes };
+  }
+  if (hasCode(first)) return savedAs(first, org) == null ? tooShortOrLong(first, org) : null;
+  const added = withCode(first, org);
+
+  return {
+    part: 'phone',
+    kind: 'noCode',
+    sentence: PW.noCode(org, added != null),
+    fixes: [
+      ...(added == null
+        ? []
+        : [
+            {
+              key: 'code',
+              label: PW.add(org.code),
+              done: PW.phoneDone(added),
+              outcome: 'create' as const,
+            },
+          ]),
+      leave,
+    ],
+  };
+}
+
+const shaped = (email: string | null): email is string => email != null && SHAPED.test(email);
+
+function emailIssue(email: string | null): Issue | null {
+  if (email == null || shaped(email)) return null;
+
+  return {
+    part: 'email',
+    kind: 'email',
+    sentence: PW.email(email),
+    fixes: [{ key: 'empty', label: PW.leaveEmpty, done: PW.emailEmpty, outcome: 'create' }],
+  };
+}
+
+function nameFixes(email: string | null, number: string | undefined): Fix[] {
+  if (shaped(email))
+    return [{ key: 'useEmail', label: PW.useEmail, done: PW.namedEmail(email), outcome: 'create' }];
+  if (number != null)
+    return [
+      { key: 'usePhone', label: PW.usePhone, done: PW.namedPhone(number), outcome: 'create' },
+    ];
+
+  return [];
+}
+
+const mobiles = (row: PastedRow, org: Org): (string | null)[] =>
+  row.numbers.map((one) => savedAs(one, org)?.replace(/\D/gu, '') ?? null);
+
+function mobileAt(row: number, numbers: number, decisions: PasteDecisions): number | null {
+  const phone = decisions[keyOf(row, 'phone')];
+  if (phone === 'empty') return null;
+  if (numbers === 1) return 0;
+  const chosen = /^use(\d+)$/u.exec(phone ?? '');
+
+  return chosen == null ? null : Number(chosen[1]);
+}
+
+type Same =
+  | { row: number; same: 'email' }
+  | { row: number; same: 'mobile'; mine: number; theirs: number; numbers: number };
+
+/** sc-3781's Twice in the file, for a paste: the earlier rows with the same usable email, then each pair of numbers the two rows could be saved with. */
+function sameAs(rows: readonly PastedRow[], org: Org): Map<number, Same[]> {
+  const found = new Map<number, Same[]>();
+  const byEmail = new Map<string, number[]>();
+  const byMobile = new Map<string, { row: number; theirs: number; numbers: number }[]>();
+  rows.forEach((row) => {
+    const email = shaped(row.email) ? row.email.toLowerCase() : null;
+    const mine = mobiles(row, org);
+    const same: Same[] = [
+      ...(email == null ? [] : (byEmail.get(email) ?? [])).map((one) => ({
+        row: one,
+        same: 'email' as const,
+      })),
+      ...mine
+        .flatMap((number, i) =>
+          number == null
+            ? []
+            : (byMobile.get(number) ?? []).map((one) => ({
+                row: one.row,
+                same: 'mobile' as const,
+                mine: i,
+                theirs: one.theirs,
+                numbers: one.numbers,
+              })),
+        )
+        .sort((a, b) => a.row - b.row),
+    ];
+    if (same.length > 0) found.set(row.row, same);
+    if (email != null) {
+      const seen = byEmail.get(email) ?? [];
+      seen.push(row.row);
+      byEmail.set(email, seen);
+    }
+    mine.forEach((number, j) => {
+      if (number == null) return;
+      const seen = byMobile.get(number) ?? [];
+      seen.push({ row: row.row, theirs: j, numbers: mine.length });
+      byMobile.set(number, seen);
+    });
+  });
+
+  return found;
+}
+
+/** A dropped row is no longer in the list, so a later row asks only about the first one left, and stands alone when none is. */
+function firstSame(row: PasteRow, decisions: PasteDecisions): Same | null {
+  return (
+    row.same.find(
+      (one) =>
+        !dropped(decisions, one.row) &&
+        (one.same === 'email' ||
+          (mobileAt(row.row, row.numbers.length, decisions) === one.mine &&
+            mobileAt(one.row, one.numbers, decisions) === one.theirs)),
+    ) ?? null
+  );
+}
+
+function twiceIssue(row: number, first: Same | null): Issue | null {
+  return first == null
+    ? null
+    : {
+        part: 'twice',
+        kind: 'twice',
+        sentence: PW.twice(row, first.row, first.same),
+        fixes: [
+          {
+            key: `one:${first.row}`,
+            label: PW.keepOne,
+            done: PW.keptOne(first.row),
+            outcome: 'merge',
+          },
+        ],
+      };
+}
+
+export function pasteRows(text: string, org: Org): PasteRow[] {
+  const read = readLines(text);
+  const twice = sameAs(read, org);
+
+  return read.map((row) => {
+    const phone = phoneIssue(row.numbers, org);
+    const name: Issue | null =
+      row.name == null
+        ? {
+            part: 'name',
+            kind: 'noName',
+            sentence: PW.noName,
+            fixes: nameFixes(row.email, row.numbers[0]),
+          }
+        : null;
+    const first = row.numbers[0];
+    const same = twice.get(row.row) ?? [];
+    const unasked = { ...row, same, issues: [], phone: null };
+
+    return {
+      ...row,
+      same,
+      issues: [
+        name,
+        phone,
+        emailIssue(row.email),
+        twiceIssue(row.row, firstSame(unasked, {})),
+      ].filter((one): one is Issue => one != null),
+      phone: phone == null && first != null ? savedAs(first, org) : null,
+    };
+  });
+}
+
+export function namedBy(row: PastedRow, decisions: PasteDecisions): string | undefined {
+  const chosen = /^use(\d+)$/u.exec(decisions[keyOf(row.row, 'phone')] ?? '');
+
+  return row.numbers[Number(chosen?.[1] ?? 0)] ?? row.numbers[0];
+}
+
+export function doneLine(row: PasteRow, issue: Issue, fix: Fix, decisions: PasteDecisions): string {
+  if (issue.part !== 'name' || fix.key !== 'usePhone') return fix.done;
+  const number = namedBy(row, decisions);
+
+  return number == null ? fix.done : PW.namedPhone(number);
+}
+
+export type PasteDecisions = Readonly<Record<string, string>>;
+
+const keyOf = (row: number, part: Part | 'row') => `${row}:${part}`;
+
+export function dropped(decisions: PasteDecisions, row: number): boolean {
+  return decisions[keyOf(row, 'row')] === 'drop';
+}
+
+export function issuesOf(row: PasteRow, decisions: PasteDecisions): Issue[] {
+  const twice = twiceIssue(row.row, firstSame(row, decisions));
+
+  return [
+    ...row.issues.filter((issue) => issue.part !== 'twice'),
+    ...(twice == null ? [] : [twice]),
+  ];
+}
+
+export function issueFix(row: PasteRow, issue: Issue, decisions: PasteDecisions): Fix | null {
+  const key = decisions[keyOf(row.row, issue.part)];
+
+  return key == null ? null : (issue.fixes.find((fix) => fix.key === key) ?? null);
+}
+
+export function openIssues(row: PasteRow, decisions: PasteDecisions): Issue[] {
+  return issuesOf(row, decisions).filter((issue) => issueFix(row, issue, decisions) == null);
+}
+
+export function needsLook(row: PasteRow, decisions: PasteDecisions): boolean {
+  return !dropped(decisions, row.row) && openIssues(row, decisions).length > 0;
+}
+
+function isDecided(row: PasteRow, decisions: PasteDecisions): boolean {
+  return (
+    dropped(decisions, row.row) ||
+    (issuesOf(row, decisions).length > 0 && openIssues(row, decisions).length === 0)
+  );
+}
+
+export type PasteFilter = 'all' | 'open' | 'decided';
+
+/** All is every row in line order; Still to decide and Decided are only the rows that needed a look, and the dropped ones. */
+export function shownPaste(
+  rows: readonly PasteRow[],
+  decisions: PasteDecisions,
+  filter: PasteFilter,
+  held: number | null = null,
+): PasteRow[] {
+  if (filter === 'all') return [...rows];
+  if (filter === 'open') {
+    return rows.filter((row) => needsLook(row, decisions) || row.row === held);
+  }
+
+  return rows.filter((row) => isDecided(row, decisions));
+}
+
+export function decidePart(
+  decisions: PasteDecisions,
+  row: number,
+  part: Part | 'row',
+  key: string,
+): PasteDecisions {
+  return { ...decisions, [keyOf(row, part)]: key };
+}
+
+export function undoPart(
+  decisions: PasteDecisions,
+  row: number,
+  part: Part | 'row',
+): PasteDecisions {
+  const gone = keyOf(row, part);
+
+  return Object.fromEntries(Object.entries(decisions).filter(([at]) => at !== gone));
+}
+
+const phoneOf = (row: PasteRow) => row.issues.find((issue) => issue.part === 'phone');
+
+/** sc-147758 on a paste: the open rows whose number has no code and offer the same fix, letter for letter. */
+export function likePaste(
+  rows: readonly PasteRow[],
+  decisions: PasteDecisions,
+  row: number,
+): number[] {
+  const at = rows.find((one) => one.row === row);
+  const issue = at == null ? undefined : phoneOf(at);
+  const fix = at == null || issue == null ? null : issueFix(at, issue, decisions);
+  if (fix == null || issue?.kind !== 'noCode') return [];
+
+  return rows
+    .filter((other) => {
+      const theirs = phoneOf(other);
+      return (
+        other.row !== row &&
+        theirs?.kind === 'noCode' &&
+        !dropped(decisions, other.row) &&
+        decisions[keyOf(other.row, 'phone')] == null &&
+        theirs.fixes.some((one) => one.key === fix.key && one.label === fix.label)
+      );
+    })
+    .map((other) => other.row);
+}
+
+export interface PasteBulk {
+  key: string;
+  rows: readonly number[];
+}
+
+export type PasteBulks = Readonly<Record<number, PasteBulk>>;
+
+export function applyPaste(
+  decisions: PasteDecisions,
+  rows: readonly number[],
+  key: string,
+): PasteDecisions {
+  return { ...decisions, ...Object.fromEntries(rows.map((row) => [keyOf(row, 'phone'), key])) };
+}
+
+function stillPasteBulk(bulk: PasteBulk | undefined, decisions: PasteDecisions): number[] {
+  return bulk == null ? [] : bulk.rows.filter((row) => decisions[keyOf(row, 'phone')] === bulk.key);
+}
+
+export function forgetPasteRow(bulks: PasteBulks, row: number): PasteBulks {
+  return Object.fromEntries(
+    Object.entries(bulks)
+      .filter(([at]) => Number(at) !== row)
+      .map(([at, bulk]) => [at, { ...bulk, rows: bulk.rows.filter((one) => one !== row) }]),
+  );
+}
+
+export function undoPasteBulk(
+  decisions: PasteDecisions,
+  bulks: PasteBulks,
+  row: number,
+): { decisions: PasteDecisions; bulks: PasteBulks; back: number[] } {
+  const back = stillPasteBulk(bulks[row], decisions);
+  const left: PasteBulks = Object.fromEntries(
+    Object.entries(bulks).filter(([at]) => Number(at) !== row),
+  );
+
+  return {
+    decisions: back.reduce((was, one) => undoPart(was, one, 'phone'), decisions),
+    bulks: back.reduce(forgetPasteRow, left),
+    back,
+  };
+}
+
+export type PasteLike =
+  { kind: 'apply'; count: number } | { kind: 'undoAll'; count: number } | null;
+
+export function likePasteOffer(
+  rows: readonly PasteRow[],
+  row: PasteRow,
+  decisions: PasteDecisions,
+  bulks: PasteBulks,
+): PasteLike {
+  const back = stillPasteBulk(bulks[row.row], decisions);
+  if (back.length > 0) return { kind: 'undoAll', count: back.length };
+  const count = likePaste(rows, decisions, row.row).length;
+
+  return count > 0 ? { kind: 'apply', count } : null;
+}
+
+const KINDS: Record<IssueKind, Kind> = {
+  noName: 'noName',
+  noCode: 'noCode',
+  numbers: 'phoneLength',
+  phoneLength: 'phoneLength',
+  email: 'email',
+  twice: 'twice',
+};
+
+const DECIDED: Fix = { key: 'pasted', label: '', done: '', outcome: 'create' };
+const MERGED: Fix = { key: 'merged', label: '', done: '', outcome: 'merge' };
+
+const mergedInto = (row: PasteRow, decisions: PasteDecisions): number | null => {
+  const first = firstSame(row, decisions);
+  const twice = twiceIssue(row.row, first);
+
+  return twice != null && first != null && issueFix(row, twice, decisions) != null
+    ? first.row
+    : null;
+};
+
+/** A paste as Create counts it: a fine row is created, a row that needed a look counts once all of it is decided, a dropped row is dropped. */
+export function pasteImport(
+  rows: readonly PasteRow[],
+  decisions: PasteDecisions,
+): { on: Import; decisions: Decisions } {
+  const looked = rows.filter(
+    (row) => issuesOf(row, decisions).length > 0 || dropped(decisions, row.row),
+  );
+  const problems = looked.map((row): Problem => {
+    const first = issuesOf(row, decisions)[0] ?? row.issues[0];
+
+    return {
+      row: row.row,
+      name: row.name,
+      kind: KINDS[first?.kind ?? 'noName'],
+      sentence: first?.sentence ?? '',
+      inFile: row.lines.join(' · '),
+      fixes: [DECIDED, MERGED],
+    };
+  });
+  const decided: Record<number, string> = {};
+  for (const row of looked) {
+    if (dropped(decisions, row.row)) decided[row.row] = 'drop';
+    else if (openIssues(row, decisions).length === 0) {
+      decided[row.row] = mergedInto(row, decisions) == null ? DECIDED.key : MERGED.key;
+    }
+  }
+
+  return {
+    on: { file: PW.run, rows: rows.length, fine: rows.length - looked.length, problems },
+    decisions: decided,
+  };
+}
+
+/** The people Create adds: a row kept as one with an earlier one adds nobody, and its guest keeps the larger companions count, as sc-3781's merge does. */
+export function pastePeople(rows: readonly PasteRow[], decisions: PasteDecisions): number {
+  const ready = rows.filter(
+    (row) => !dropped(decisions, row.row) && openIssues(row, decisions).length === 0,
+  );
+  const into = new Map(ready.map((row) => [row.row, mergedInto(row, decisions)]));
+  const rootOf = (row: number): number => {
+    const next = into.get(row);
+    return next == null ? row : rootOf(next);
+  };
+  const companions = new Map<number, number>();
+  for (const row of ready) {
+    const root = rootOf(row.row);
+    companions.set(root, Math.max(companions.get(root) ?? 0, row.companions));
+  }
+
+  return [...companions]
+    .filter(([root]) => into.has(root))
+    .reduce((people, [, extra]) => people + 1 + extra, 0);
+}
+
+export function workedApplied(rows: readonly PasteRow[]): {
+  decisions: PasteDecisions;
+  bulks: PasteBulks;
+} {
+  const first = decidePart({}, 2, 'phone', 'code');
+  const like = likePaste(rows, first, 2);
+
+  return { decisions: applyPaste(first, like, 'code'), bulks: { 2: { key: 'code', rows: like } } };
+}

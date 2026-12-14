@@ -1,5 +1,6 @@
 import type { EventCover } from './client.ts';
 import type { DeliveryState, NotSentReason } from './guestMessages.ts';
+import type { Problem } from './problem.ts';
 
 /** An event's guest list as the API answers it (sc-1468). A companion is a guest of their own, listed under their host. */
 
@@ -445,11 +446,12 @@ export function asImportReversed(value: unknown): ImportReversed | null {
     : { removal, removed, kept, run };
 }
 
-/** The plan's people per event, null for no limit, beside the people on the list. */
+/** The people per event in force, null for no limit, beside the people on the list. */
 export interface GuestRoom {
   plan: string;
   allowed: number | null;
   people: number;
+  raised: NonNullable<Problem['raised']> | null;
   /** Whose plan it is, which Ask an owner sends to, and whether it is on a contract, which offers no ask (sc-100169). */
   organisationId: string | null;
   onContract: boolean;

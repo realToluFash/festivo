@@ -18,7 +18,6 @@ import {
   HW,
   STOPPED_GROUP,
   STOPPED_STATES,
-  caughtLine,
   haltOf,
   isStoppedState,
 } from './sendingStopped.ts';
@@ -1525,17 +1524,17 @@ export const REASONS_UNREACHED: readonly Unreached[] = [
   person('mei', 'Mei Lin Chen', 'none', NOTHING, ['addEmail', 'addPhone', 'toldInPerson']),
 ];
 
-/** sc-156159: texts still waiting for the morning when Soirely stopped the organisation's messages. */
-const caughtText: Line = {
+/** sc-156159: a message the stop cancelled while it waited. The stop overwrites what it waited for (credits, the morning, a retry), so every one reads the same on its own channel, with no line under it (14 Dec, dev3's #172867 and #172923). */
+const caught = (channel: string): Line => ({
   mark: 'notsent',
-  word: `${MW.sms} · ${MW.notSent}`,
-  why: caughtLine(QUIET_UNTIL),
-};
+  word: `${channel} · ${HW.caughtGroup}`,
+});
 
+/** Ngozi's text waited for credits and Liam's WhatsApp for his morning: the page cannot tell them apart. */
 export const STOPPED_UNREACHED: readonly Unreached[] = [
   ...PARKING_UNREACHED,
-  person('ngozi', 'Ngozi Umeh', 'stopped', [caughtText, NO_EMAIL], ['toldInPerson']),
-  person('liam', 'Liam Walsh', 'stopped', [caughtText, NO_EMAIL], ['toldInPerson']),
+  person('ngozi', 'Ngozi Umeh', 'stopped', [caught(MW.sms), NO_EMAIL], ['toldInPerson']),
+  person('liam', 'Liam Walsh', 'stopped', [caught(MW.whatsApp), NO_EMAIL], ['toldInPerson']),
 ];
 
 const REASONS_REACHED: readonly Unreached[] = [
@@ -2951,6 +2950,9 @@ function beforeNow(one: Unreached, inbox: Inbox, thread: ConvoId): Unreached {
   });
 }
 
+/** Before you come resends to none on their way, in progress or held for credits, and to none it was too late for, as it is never sent once the event has started. */
+const BEFORE_NOT_RESENT: readonly Kind[] = ['inProgress', 'held', 'notSent'];
+
 /** The day's Before you come (sc-4329) as sc-3966 lists any send, so its rows take the same actions by the same rules (sc-159881). */
 function beforeWho(inbox: Inbox, thread: ConvoId): Who {
   const sent = BEFORE_SENT[inbox.autoBefore ?? 'beforeSentEmailOnly'];
@@ -2985,7 +2987,7 @@ function beforeWho(inbox: Inbox, thread: ConvoId): Who {
         more: 0,
       },
     ],
-    waiting: people.filter((one) => one.kind !== 'inProgress' && one.kind !== 'held'),
+    waiting: people.filter((one) => !BEFORE_NOT_RESENT.includes(one.kind)),
   };
 }
 
@@ -3530,6 +3532,8 @@ export interface Inbox {
   tap?: TapCase;
   /** Parking told by Email only, with every reason sc-3942 words (sc-3966's `reasons`). */
   reasons?: boolean;
+  /** sc-156159's `stoppedCaught`: Parking went by WhatsApp as well, so Liam's caught WhatsApp message is one it sent. */
+  stoppedCaught?: boolean;
   texted?: Readonly<Record<string, Texted>>;
   resent?: Readonly<Partial<Record<MarksAt, Resent>>>;
   quietText?: boolean;
@@ -3549,6 +3553,7 @@ export interface Resent {
 }
 
 export const TICKS: Ticks = { email: true, sms: true, whatsApp: false };
+const ALL_TICKED: Ticks = { email: true, sms: true, whatsApp: true };
 
 /** The channels a conversation's message went on: a sample's own, never its follow-up's, the first send's, or a scheduled message's own. */
 export function wentOnOf(inbox: Inbox, thread: ConvoId): Ticks {
@@ -3558,6 +3563,7 @@ export function wentOnOf(inbox: Inbox, thread: ConvoId): Ticks {
       ? EMAIL_ONLY
       : { email: true, sms: true, whatsApp: true };
   if (thread === 'parking' && inbox.reasons === true) return EMAIL_ONLY;
+  if (thread === 'parking' && inbox.stoppedCaught === true) return ALL_TICKED;
   if (isFixedThread(thread)) return TICKS;
 
   return (
@@ -3975,7 +3981,7 @@ function stateSeedOf(state: MessagesState | null): Inbox {
     updates: { [id]: [{ fix, address, sentOn: [], laterOn: [], ...more }] },
   });
 
-  const allTicked: Ticks = { email: true, sms: true, whatsApp: true };
+  const allTicked = ALL_TICKED;
   const reasons: Inbox = {
     ...base,
     reasons: true,
@@ -4104,6 +4110,7 @@ function stateSeedOf(state: MessagesState | null): Inbox {
         ...base,
         pane: { kind: 'reached', of: 'stopped', thread: 'parking' },
         scheds: [STOPPED_SCHED],
+        stoppedCaught: true,
       };
     case 'stoppedWhole':
       return { ...base, pane: open('sched'), scheds: [STOPPED_SCHED] };
@@ -4794,7 +4801,7 @@ function ownRow(inbox: Inbox, id: ConvoId, groups: readonly Group[]): Row | null
       sentLine(
         { kind: 'all' },
         groups,
-        channelsOf(TICKS).map(channelWord),
+        channelsOf(wentOnOf(inbox, id)).map(channelWord),
         filled(MW.reached, {
           count: reachFrom(PARKING_OF, PARKING_SEEN, inbox.unreached).reached,
           total: PARKING_OF,

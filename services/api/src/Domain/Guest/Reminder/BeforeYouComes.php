@@ -184,6 +184,7 @@ final readonly class BeforeYouComes implements EventDatesMovedInterface
         $on = $published && $event->sendsBeforeYouCome();
         $sent = $this->dayWent($event) ? $this->sentOn($event) : null;
         $reachable = $on && null === $sent ? $this->reachable($event) : 0;
+        $waiting = $on && null !== $sent && $this->live($event) ? $this->waitingAfterSend($event) : $reachable;
 
         return [
             'key' => self::ROW,
@@ -193,7 +194,7 @@ final readonly class BeforeYouComes implements EventDatesMovedInterface
             'time' => self::AT,
             'next' => $on && null === $sent && $this->live($event) ? ['date' => self::day($event), 'count' => $reachable] : null,
             'sent' => $sent,
-            'waiting' => $reachable,
+            'waiting' => $waiting,
         ];
     }
 
@@ -289,7 +290,7 @@ final readonly class BeforeYouComes implements EventDatesMovedInterface
 
     private function cancelWaiting(Event $event): void
     {
-        foreach ([BeforeYouCome::DAY, BeforeYouCome::TEXTS] as $kind) {
+        foreach ([BeforeYouCome::DAY, BeforeYouCome::TEXTS, BeforeYouCome::RECOVERY] as $kind) {
             $this->notificationScheduler->cancel(BeforeYouCome::key($event, $kind));
         }
 
@@ -301,6 +302,17 @@ final readonly class BeforeYouComes implements EventDatesMovedInterface
         foreach ($late as $key) {
             $this->notificationScheduler->cancel($key);
         }
+    }
+
+    private function waitingAfterSend(Event $event): int
+    {
+        return Type\int()->coerce($this->connection->fetchOne(
+            <<<'SQL'
+                SELECT COUNT(DISTINCT recipient_id) FROM notification_deliveries
+                WHERE type = :type AND event_id = :event AND status = :pending
+                SQL,
+            ['type' => BeforeYouCome::NAME, 'event' => $event->getId()->toRfc4122(), 'pending' => NotificationDeliveryStatus::Pending->value],
+        ));
     }
 
     /** A text already fanned out and still waiting, for credits or for the morning, never goes once the switch is off. */
