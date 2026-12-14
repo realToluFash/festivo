@@ -87,4 +87,10 @@ describe('Who it reached, wired as the demo has it (sc-3966)', () => {
     expect(none.indexOf('<ChannelTicks')).toBeLessThan(none.indexOf('<LeftOut'));
     expect(resend).toContain("ticked.length > 0 ? [...ticked] : ['email']");
   });
+
+  it('says Soirely tells them, not again, for a message that went on no channel', () => {
+    expect(resend).toMatch(
+      /instead=\{\s+ticked\.length === 0\s+\? t\('eventMessages\.who\.alreadyOnPageFirstTell'\)\s+: t\('eventMessages\.who\.alreadyOnPage'\)\s+\}/,
+    );
+  });
 });

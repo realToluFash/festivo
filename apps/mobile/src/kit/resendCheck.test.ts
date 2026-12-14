@@ -19,6 +19,7 @@ const untellable = (guestId: string, name: string): ResendCheck['cantBeTold'][nu
 
 const check = (more: Partial<ResendCheck> = {}): ResendCheck => ({
   people: 0,
+  of: 2,
   toldByEmail: 0,
   cantBeTold: [untellable('ada', 'Ada Obi'), untellable('ben', 'Ben Eze')],
   toldByTexts: 0,
@@ -40,7 +41,7 @@ const check = (more: Partial<ResendCheck> = {}): ResendCheck => ({
 });
 
 describe('Resend to the {n} not reached, with nobody on the ticked channels to tell (sc-3966)', () => {
-  it('reads None of the {n} can be told yet, {n} the guests it lists', () => {
+  it('reads None of the {n} can be told yet, {n} the people the resend is for', () => {
     const shown = resendShown(t, check());
 
     expect(shown).toMatchObject({ kind: 'none', head: 'eventMessages.who.noneTellable 2' });
@@ -48,6 +49,17 @@ describe('Resend to the {n} not reached, with nobody on the ticked channels to t
       'Ada Obi',
       'Ben Eze',
     ]);
+  });
+
+  it('with the only channel unticked, still reads None of the {n} and counts them all as still unreachable', () => {
+    const shown = resendShown(t, check({ of: 7, cantBeTold: [] }));
+
+    expect(shown).toMatchObject({
+      kind: 'none',
+      head: 'eventMessages.who.noneTellable 7',
+      still: 7,
+      names: [],
+    });
   });
 
   it('keeps the channel ticks and who it leaves out, and offers no Send and no credits', () => {

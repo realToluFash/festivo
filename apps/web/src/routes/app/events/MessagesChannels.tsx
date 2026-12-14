@@ -16,12 +16,15 @@ export function LetThemKnowBy({
   onChange,
   disabled = false,
   labelled = false,
+  labelledBy,
   offered = ORDER,
 }: {
   channels: readonly GuestMessageChannel[];
   onChange: (next: GuestMessageChannel[]) => void;
   disabled?: boolean;
   labelled?: boolean;
+  /** The line above the ticks that names them, in place of Let them know by. */
+  labelledBy?: string;
   /** The chips shown: an invitation offers Email and SMS only (sc-3971). */
   offered?: readonly GuestMessageChannel[];
 }) {
@@ -31,7 +34,8 @@ export function LetThemKnowBy({
     <div
       className="mg-ticks"
       role={labelled ? undefined : 'group'}
-      aria-label={labelled ? undefined : t('eventMessages.letThemKnowBy')}
+      aria-label={labelled || labelledBy != null ? undefined : t('eventMessages.letThemKnowBy')}
+      aria-labelledby={labelled ? undefined : labelledBy}
     >
       {offered.map((channel) => {
         const on = channels.includes(channel);

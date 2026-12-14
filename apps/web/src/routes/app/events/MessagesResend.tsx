@@ -31,6 +31,7 @@ export function ResendCard({
 }) {
   const { t } = useTranslation();
   const sentenceId = useId();
+  const lineId = useId();
   const [channels, setChannels] = useState<GuestMessageChannel[]>(() =>
     ticked.length > 0 ? [...ticked] : ['email'],
   );
@@ -38,6 +39,7 @@ export function ResendCard({
   const [checkedFor, setCheckedFor] = useState<readonly GuestMessageChannel[] | null>(null);
   const [sending, setSending] = useState(false);
   const [refused, setRefused] = useState(false);
+  const [listing, setListing] = useState(false);
 
   useEffect(() => {
     let current = true;
@@ -66,13 +68,16 @@ export function ResendCard({
     const keys = (key: globalThis.KeyboardEvent) => {
       if (key.key !== 'Escape' || key.defaultPrevented || sending) return;
       key.preventDefault();
-      onBack();
+      if (listing) {
+        setListing(false);
+        focus('see-all-open');
+      } else onBack();
     };
 
     document.addEventListener('keydown', keys);
 
     return () => document.removeEventListener('keydown', keys);
-  }, [sending, onBack]);
+  }, [sending, listing, onBack, focus]);
 
   if (check == null)
     return (
@@ -86,6 +91,7 @@ export function ResendCard({
   const none = check === 'none' || (check !== 'failed' && check.people === 0);
   const found = check === 'none' || check === 'failed' ? null : check;
   const still = found?.cantBeTold ?? [];
+  const stillCount = found == null ? 0 : found.of - found.people;
   const email = channels.includes('email');
   const sms = channels.includes('sms');
   const whatsApp = channels.includes('whatsapp');
@@ -115,52 +121,109 @@ export function ResendCard({
         {check === 'failed'
           ? t('eventMessages.failRefused')
           : none
-            ? t('eventMessages.who.noneTellable', { count: still.length })
+            ? t('eventMessages.who.noneTellable', { count: found?.of ?? 0 })
             : t('eventMessages.cannotUndo', { count: found?.people ?? 0 })}
       </p>
-      {check !== 'failed' && (
-        <p className="mg-check-line">
-          {none ? t('eventMessages.who.addFirst') : t('eventMessages.who.alreadyOnPage')}
-        </p>
-      )}
-      {found != null && (
-        <LetThemKnowBy channels={channels} onChange={setChannels} disabled={sending} />
-      )}
-      {found != null && found.leftOutInProgress > 0 && (
-        <p className="mg-check-ink">
-          {t('eventMessages.who.leftOutInProgress', { count: found.leftOutInProgress })}
-        </p>
-      )}
-      {found != null && found.leftOutHeld > 0 && (
-        <p className="mg-check-ink">
-          {t('eventMessages.who.leftOutHeld', { count: found.leftOutHeld })}
-        </p>
-      )}
-      {found != null && !none && found.notConfirmed > 0 && (
-        <p className="mg-check-ink">
-          {t('eventMessages.who.notConfirmedIncluded', { count: found.notConfirmed })}
-        </p>
-      )}
-      {still.length > 0 && (
-        <div className="mg-cant">
-          <p className="mg-cant-head">
-            {t('eventMessages.who.stillCant', { count: still.length })}
+      {listing && found != null ? (
+        <div className="mg-all">
+          <button
+            type="button"
+            className="desk-text mg-all-back"
+            onClick={() => {
+              setListing(false);
+              focus('see-all-open');
+            }}
+          >
+            <Glyph name="back" size={17} weight={2.2} />
+            {t('eventMessages.backToCheck')}
+          </button>
+          <p className="mg-cant-head" tabIndex={-1} data-focus="see-all">
+            {t('eventMessages.who.stillCant', { count: stillCount })}
           </p>
-          {still.slice(0, STILL_SHOWN).map((one) => (
-            <p key={one.guestId}>
-              {[one.name, ...untoldKeys(one).map((key) => t(`eventMessages.${key}`))].join(' · ')}
-            </p>
-          ))}
+          <ul className="mg-all-list">
+            {still.map((one) => (
+              <li key={one.guestId} className="mg-all-row">
+                <span className="mg-all-name">{one.name}</span>
+                <span>
+                  {untoldKeys(one)
+                    .map((key) => t(`eventMessages.${key}`))
+                    .join(' · ')}
+                </span>
+              </li>
+            ))}
+          </ul>
         </div>
-      )}
-      {found != null && !none && (
-        <SendCredits
-          check={found}
-          email={email}
-          sms={sms}
-          whatsApp={whatsApp}
-          wait={<SmsWait check={found} sms={sms} whatsApp={whatsApp} />}
-        />
+      ) : (
+        <>
+          {check !== 'failed' && (
+            <p id={lineId} className="mg-check-line">
+              {none
+                ? t('eventMessages.who.addFirst')
+                : ticked.length === 0
+                  ? t('eventMessages.who.alreadyOnPageFirstTell')
+                  : t('eventMessages.who.alreadyOnPage')}
+            </p>
+          )}
+          {found != null && (
+            <LetThemKnowBy
+              channels={channels}
+              onChange={setChannels}
+              disabled={sending}
+              labelledBy={lineId}
+            />
+          )}
+          {found != null && found.leftOutInProgress > 0 && (
+            <p className="mg-check-ink">
+              {t('eventMessages.who.leftOutInProgress', { count: found.leftOutInProgress })}
+            </p>
+          )}
+          {found != null && found.leftOutHeld > 0 && (
+            <p className="mg-check-ink">
+              {t('eventMessages.who.leftOutHeld', { count: found.leftOutHeld })}
+            </p>
+          )}
+          {found != null && !none && found.notConfirmed > 0 && (
+            <p className="mg-check-ink">
+              {t('eventMessages.who.notConfirmedIncluded', { count: found.notConfirmed })}
+            </p>
+          )}
+          {stillCount > 0 && (
+            <div className="mg-cant">
+              <p className="mg-cant-head">
+                {t('eventMessages.who.stillCant', { count: stillCount })}
+              </p>
+              {still.slice(0, STILL_SHOWN).map((one) => (
+                <p key={one.guestId}>
+                  {[one.name, ...untoldKeys(one).map((key) => t(`eventMessages.${key}`))].join(
+                    ' · ',
+                  )}
+                </p>
+              ))}
+              {still.length > STILL_SHOWN && (
+                <button
+                  type="button"
+                  className="desk-text"
+                  data-focus="see-all-open"
+                  onClick={() => {
+                    setListing(true);
+                    focus('see-all');
+                  }}
+                >
+                  {t('eventMessages.seeAll', { count: stillCount })}
+                </button>
+              )}
+            </div>
+          )}
+          {found != null && !none && (
+            <SendCredits
+              check={found}
+              email={email}
+              sms={sms}
+              whatsApp={whatsApp}
+              wait={<SmsWait check={found} sms={sms} whatsApp={whatsApp} />}
+            />
+          )}
+        </>
       )}
       <div role="alert">
         {refused && (

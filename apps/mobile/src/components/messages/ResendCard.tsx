@@ -95,7 +95,7 @@ export function ResendCard({
     );
 
   if (shown.kind === 'none') {
-    const { names, leftOut } = shown;
+    const { names, still, leftOut } = shown;
 
     return (
       <CheckFrame testID="messages.resend.none">
@@ -107,10 +107,10 @@ export function ResendCard({
         </Text>
         {shown.ticks && <ChannelTicks channels={channels} onChange={setChannels} at="check" />}
         {leftOut != null && <LeftOut inProgress={leftOut.inProgress} held={leftOut.held} />}
-        {names.length > 0 && (
+        {still > 0 && (
           <View style={styles.cant}>
             <Text size={14} weight="semibold" style={styles.figures}>
-              {t('eventMessages.who.stillCant', { count: names.length })}
+              {t('eventMessages.who.stillCant', { count: still })}
             </Text>
             {(all ? names : names.slice(0, STILL_SHOWN)).map((name, at) => (
               <Text key={at} size={13.5} weight="medium" style={styles.secondary}>
@@ -119,7 +119,7 @@ export function ResendCard({
             ))}
             {!all && names.length > STILL_SHOWN && (
               <TextAction
-                label={t('eventMessages.seeAll', { count: names.length })}
+                label={t('eventMessages.seeAll', { count: still })}
                 onPress={() => setAll(true)}
                 testID="messages.resend.seeAll"
               />
@@ -160,7 +160,11 @@ export function ResendCard({
       busy={counted.channels !== channels}
       going={going}
       headRef={headRef}
-      instead={t('eventMessages.who.alreadyOnPage')}
+      instead={
+        ticked.length === 0
+          ? t('eventMessages.who.alreadyOnPageFirstTell')
+          : t('eventMessages.who.alreadyOnPage')
+      }
       resend={{
         inProgress: check.leftOutInProgress,
         held: check.leftOutHeld,

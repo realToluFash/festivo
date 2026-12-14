@@ -146,6 +146,8 @@ export interface GuestMessageDetails extends GuestMessageSummary {
 
 /** Resend to the {n} not reached's check (sc-3966): the send check, with who it left out and how many it includes whose delivery was not confirmed. */
 export interface ResendCheck extends GuestMessageCheck {
+  /** The people the resend is for, whether or not a ticked channel tells them: the {n} of None of the {n} can be told yet. */
+  of: number;
   leftOutInProgress: number;
   leftOutHeld: number;
   notConfirmed: number;

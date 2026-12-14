@@ -12,6 +12,8 @@ export type ResendShown =
       kind: 'none';
       head: string;
       names: string[];
+      /** How many are still unreachable on the ticked channels: every one of them with nothing ticked, though none is named then. */
+      still: number;
       ticks: boolean;
       leftOut: { inProgress: number; held: number } | null;
     }
@@ -27,8 +29,9 @@ export function resendShown(t: TFunction, found: ResendFound): ResendShown {
 
   return {
     kind: 'none',
-    head: t('eventMessages.who.noneTellable', { count: names.length }),
+    head: t('eventMessages.who.noneTellable', { count: found === 'none' ? 0 : found.of }),
     names,
+    still: found === 'none' ? 0 : found.of - found.people,
     ticks: found !== 'none',
     leftOut:
       found === 'none' ? null : { inProgress: found.leftOutInProgress, held: found.leftOutHeld },

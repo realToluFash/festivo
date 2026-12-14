@@ -6864,6 +6864,7 @@ describe('Who it reached, per person (sc-3966)', () => {
 
   const resendCheck = (over: Record<string, unknown> = {}) => ({
     ...trySmsCheck({ people: 2, toldByEmail: 2, toldByTexts: 0, credits: null }),
+    of: 2,
     leftOutInProgress: 0,
     leftOutHeld: 0,
     notConfirmed: 0,
@@ -6996,6 +6997,94 @@ describe('Who it reached, per person (sc-3966)', () => {
       within(check).getByRole('checkbox', { name: 'Email' }).getAttribute('aria-checked'),
     ).toBe('true');
     expect(check.querySelector('.mg-credits')).not.toBeNull();
+  });
+
+  it('with the only channel unticked, reads None of the {n} for everyone the resend is for', async () => {
+    await openWho({
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: sentWith({}) }),
+      'POST /api/events/ev_1/messages/m_1/resend/check': (body) =>
+        json(
+          (body as { channels: string[] }).channels.length === 0
+            ? resendCheck({ people: 0, toldByEmail: 0, cantBeTold: [] })
+            : resendCheck(),
+        ),
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Resend to the 2 not reached' }));
+    const check = await screen.findByRole('alertdialog');
+    await within(check).findByRole('button', { name: 'Send to 2 people' });
+    fireEvent.click(within(check).getByRole('checkbox', { name: 'Email' }));
+
+    expect(await within(check).findByText('None of the 2 can be told yet')).toBeTruthy();
+    expect(within(check).getByText('Still can’t be told · 2')).toBeTruthy();
+    expect(within(check).queryByRole('button', { name: /^Send to/u })).toBeNull();
+  });
+
+  it('lists everyone still unreachable under See all, and comes back to the check', async () => {
+    const untold = (guestId: string, name: string) => ({
+      guestId,
+      name,
+      reason: 'no_address',
+      reasons: [{ channel: 'email', reason: 'no_address' }],
+      smsOff: false,
+    });
+    await openWho({
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: sentWith({}) }),
+      'POST /api/events/ev_1/messages/m_1/resend/check': () =>
+        json(
+          resendCheck({
+            people: 1,
+            toldByEmail: 1,
+            of: 4,
+            cantBeTold: [
+              untold('g_ada', 'Ada Obi'),
+              untold('g_ben', 'Ben Eze'),
+              untold('g_tomas', 'Tomás Ferreira'),
+            ],
+          }),
+        ),
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Resend to the 2 not reached' }));
+    const check = await screen.findByRole('alertdialog');
+    expect(await within(check).findByText('Still can’t be told · 3')).toBeTruthy();
+    expect(check.textContent).not.toContain('Tomás Ferreira');
+
+    fireEvent.click(within(check).getByRole('button', { name: 'See all 3' }));
+
+    expect(
+      within(check)
+        .getAllByRole('listitem')
+        .map((one) => one.textContent),
+    ).toEqual([
+      'Ada ObiNo email address',
+      'Ben EzeNo email address',
+      'Tomás FerreiraNo email address',
+    ]);
+    expect(within(check).queryByRole('button', { name: 'See all 3' })).toBeNull();
+
+    fireEvent.click(within(check).getByRole('button', { name: 'Back to the check' }));
+
+    expect(within(check).getByRole('button', { name: 'See all 3' })).toBeTruthy();
+  });
+
+  it('for a message sent with no channel ticked, says Soirely tells them, not again, and names the ticks by that line', async () => {
+    await openWho({
+      'GET /api/events/ev_1/messages/m_1': () =>
+        json({ message: { ...sentWith({}), channels: [] } }),
+      'POST /api/events/ev_1/messages/m_1/resend/check': () => json(resendCheck()),
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Resend to the 2 not reached' }));
+    const check = await screen.findByRole('alertdialog');
+    await within(check).findByRole('button', { name: 'Send to 2 people' });
+
+    const line = 'The message is already on their page. Soirely tells them by:';
+    expect(within(check).getByText(line)).toBeTruthy();
+    expect(within(check).getByRole('group', { name: line })).toBeTruthy();
+    expect(
+      within(check).getByRole('checkbox', { name: 'Email' }).getAttribute('aria-checked'),
+    ).toBe('true');
   });
 
   it('sends nothing while a changed tick is still being counted, then sends on the ticks counted', async () => {
