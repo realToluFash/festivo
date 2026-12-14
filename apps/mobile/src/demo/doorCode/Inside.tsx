@@ -31,11 +31,11 @@ import { cardFrame } from '../../components/cardFrame.ts';
 import { Brand } from '../../components/Brand.tsx';
 import { Initials } from '../../components/Initials.tsx';
 import { Back, NameOrBack } from '../../components/SettingsParts.tsx';
+import { useSystemBack } from '../../components/useSystemBack.ts';
 import { showsBehind } from '../heldBack/heldBackModel.ts';
 import { AssistantPanel, AssistantSheet } from '../assistant/AssistantFrame.tsx';
 import { AssistantButton, type Areas, UnavailableLine } from '../assistant/AssistantParts.tsx';
 import { useAssistant } from '../assistant/AssistantState.tsx';
-import { NW } from '../night/nightModel.ts';
 import type { AreaKey } from '../events/EventsSample.ts';
 import { SidebarColumn, SidebarPlace, SidebarPlaces } from '../../components/TodaySidebar.tsx';
 import { EventThumb } from '../../components/EventThumb.tsx';
@@ -209,6 +209,7 @@ export function InsideEvent({
   const held = useAssistant();
   const [onDates, setOnDates] = useState(datesAtStart);
   const assistant = held != null && !held.off && at === 'overview' && !onDates ? held : null;
+  useSystemBack(onDates, () => setOnDates(false));
   const [more, setMore] = useState(moreAtStart);
   const [told, setTold] = useState<string | null>(null);
   const moreOpener = useRef<ViewInstance>(null);
@@ -653,7 +654,6 @@ export function You({ who, onSignOut }: { who: string; onSignOut: () => void }) 
   );
 }
 
-/** People as anyone on the event reads it: the one list, no card, no Add, nothing opens. */
 /** sc-3624's All dates as a member sees it, inside the person's own frame: ‹ Back to event, the title, the event's milestones and the owner key. */
 function DatesIn({ dates, onBack }: { dates: HeldDates; onBack: () => void }) {
   const { t } = useTranslation();
@@ -661,7 +661,12 @@ function DatesIn({ dates, onBack }: { dates: HeldDates; onBack: () => void }) {
 
   return (
     <>
-      <NameOrBack place={null} plain={NW.backToEvent} onPress={onBack} testID="inside.dates.back" />
+      <NameOrBack
+        place={null}
+        plain={t('runView.back')}
+        onPress={onBack}
+        testID="inside.dates.back"
+      />
       <Text size={28} weight="bold" accessibilityRole="header">
         {t('timeline.allDates')}
       </Text>
@@ -689,6 +694,7 @@ function DatesIn({ dates, onBack }: { dates: HeldDates; onBack: () => void }) {
   );
 }
 
+/** People as anyone on the event reads it: the one list, no card, no Add, nothing opens. */
 function PeopleIn({ name, onBack }: { name: string; onBack: () => void }) {
   const shown = listed(everyone());
   const tag = outsideTag(ORGANISATION);

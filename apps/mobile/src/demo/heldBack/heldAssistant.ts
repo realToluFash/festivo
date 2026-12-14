@@ -87,6 +87,7 @@ export function heldDatesOf(eventId: string): HeldDates | null {
 export const HELD_FIXTURE: Fixture = {
   ...WEDDING_FIXTURE,
   event: { status: 'live', timeZone: HELD_EVENT.timeZone },
+  messages: { ...WEDDING_FIXTURE.messages, nextAt: '2026-11-26T10:00:00Z' },
   dates: markedMilestones(HELD_MILESTONES, HELD_NOW).map(({ milestone, standing, nextUp }) => ({
     at: milestone.at,
     title: milestone.title,
