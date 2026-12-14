@@ -518,7 +518,12 @@ export function SeatAside({
                 type="button"
                 className="desk-text"
                 onClick={() =>
-                  set((now) => endedByAuto(proposedUi(now, PRIYA, PROPOSED_AT), now.plan))
+                  set((now) =>
+                    endedByAuto(
+                      proposedUi({ ...now, bar: null, undo: null }, PRIYA, PROPOSED_AT),
+                      now.plan,
+                    ),
+                  )
                 }
               >
                 Priya runs Auto-seat by group

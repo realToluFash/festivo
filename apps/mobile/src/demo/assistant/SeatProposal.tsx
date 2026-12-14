@@ -250,7 +250,7 @@ export function SeatAssistProvider({ start, children }: { start: SeatStart; chil
           ? next.said?.words
           : then.kind === 'discard' && held.card != null
             ? discard(held.plan, held.card, then.table)?.words
-            : then.kind === 'auto'
+            : then.kind === 'auto' && next.card?.phase === 'ended'
               ? SP.autoEnded
               : null;
       if (said != null) readOut(said);
