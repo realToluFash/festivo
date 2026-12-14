@@ -41,7 +41,7 @@ describe('at 0, the screen reader’s focus on Cancel goes to the message, in th
       /const returned: Draft = \{[^;]*message: backInTheBox\([^;]*follows: \{ id: follows,[^;]*\};/,
     );
     expect(followUp).toMatch(
-      /if \(!here\) return;[\s\S]*?setDraft\(returned\);\s*setTimeout\(\(\) => focusField\(bodyRef\.current\), SETTLED_MS\);/,
+      /if \(!here\) \{[^}]*return;\s*\}[\s\S]*?setDraft\(returned\);\s*setTimeout\(\(\) => focusField\(bodyRef\.current\), SETTLED_MS\);/,
     );
   });
 
