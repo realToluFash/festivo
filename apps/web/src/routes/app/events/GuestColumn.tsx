@@ -2104,6 +2104,7 @@ function EditForm({
           household={values.household}
           householdAt={household}
           householdRefuses={householdRefuses}
+          householdClears={() => setHousehold(null)}
           onSaid={setSaid}
           onChange={(next) => change(next)}
         />
@@ -2153,6 +2154,7 @@ function EditCompanions({
   household,
   householdAt,
   householdRefuses,
+  householdClears,
   onSaid,
   onChange,
 }: {
@@ -2170,6 +2172,7 @@ function EditCompanions({
     next: { household: boolean; companions: readonly { id: string | null }[] },
     at: HouseholdRefusal,
   ) => boolean;
+  householdClears: () => void;
   onSaid: (said: string) => void;
   onChange: (next: Partial<Values>) => void;
 }) {
@@ -2200,6 +2203,7 @@ function EditCompanions({
         names={companions.map((one) => one.name)}
         arrived={companions.map((one) => arrivedOf(one.id))}
         refusal={householdAt?.at === 'places' ? householdAt.words : undefined}
+        onPress={householdClears}
         refuses={(kept, added) => {
           const after = [
             ...kept.flatMap((at) => companions[at] ?? []),

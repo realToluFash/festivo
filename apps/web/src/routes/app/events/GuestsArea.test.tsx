@@ -7670,6 +7670,17 @@ describe('Invited as a household on the guest form (sc-5223)', () => {
     expect(document.activeElement).toBe(places);
   });
 
+  it('shows only sc-3779’s refusal when Fewer places follows a refused 0 with companions named', async () => {
+    await editNgozi({ 'GET /api/events/ev_1/guests/g_1': () => tagged(CHIEF, '"1"') });
+
+    const places = within(column()).getByRole('spinbutton', { name: 'Places for companions' });
+    fireEvent.change(places, { target: { value: '0' } });
+    fireEvent.click(within(column()).getByRole('button', { name: 'Fewer places' }));
+
+    expect(within(column()).getByText(/Remove some first/u)).toBeDefined();
+    expect(within(column()).queryByText(WITHOUT)).toBeNull();
+  });
+
   it('sends the switch on Edit only when it changed, and shows the API’s refusal under it', async () => {
     const household = { ...DETAILS, invitedAsHousehold: true, coming: true };
     const sent = await editNgozi({

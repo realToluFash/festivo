@@ -105,6 +105,7 @@ export function PlacesStepper({
   arrived = [],
   refusal,
   refuses,
+  onPress,
   onStep,
 }: {
   host: string;
@@ -114,6 +115,8 @@ export function PlacesStepper({
   refusal?: string | undefined;
   /** A step sc-5223 refuses; the caller shows `refusal`. */
   refuses?: (kept: number[], added: number) => boolean;
+  /** Every step, before it is weighed: the caller clears `refusal`, so only the latest refusal shows. */
+  onPress?: () => void;
   onStep: (kept: number[], added: number) => void;
 }) {
   const { t } = useTranslation();
@@ -130,6 +133,7 @@ export function PlacesStepper({
   function toPlaces(places: number): void {
     const step = placesTo(names, places, arrived);
 
+    onPress?.();
     if (places <= 0 && refuses?.([], 0) === true) {
       setNamed(null);
       document.getElementById(`${id}-places`)?.focus();
