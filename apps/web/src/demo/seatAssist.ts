@@ -333,6 +333,11 @@ function markedWith(item: Item, party: Party, chairs: readonly number[]): Item {
   };
 }
 
+/** A party keeps its place only while every chair proposed for it is still empty, so no row splits a party or counts a guest with no dashed chair. */
+function fits(item: Item, chairs: readonly number[]): boolean {
+  return chairs.every((index) => item.chairs[index]?.state === 'empty');
+}
+
 function inTray<T extends { party: string }>(
   ones: readonly T[],
   parties: ReadonlyMap<string, Party>,
@@ -347,31 +352,38 @@ function inTray<T extends { party: string }>(
 export function proposedOn(ui: Ui, asked: Chip, over: SeatAssist['over'] = null): Ui {
   const proposal = PROPOSALS[asked];
   const parties = new Map(ui.tray.map((party) => [party.id, party]));
-  let plan: Plan = withoutProposal(ui.plan);
+  const cleared: Plan = withoutProposal(ui.plan);
+  const placed = new Map(
+    proposal.tables.map((one) => {
+      const item = cleared.items.find((each) => each.id === one.table);
 
-  for (const one of proposal.tables)
-    plan = {
-      ...plan,
-      items: plan.items.map((item) =>
-        item.id !== one.table
-          ? item
-          : one.seats.reduce((now, seat) => {
-              const party = parties.get(seat.party);
+      return [
+        one.table,
+        one.seats.flatMap((seat) => {
+          const party = parties.get(seat.party);
 
-              return party == null ? now : markedWith(now, party, seat.chairs);
-            }, item),
+          return party == null || item == null || !fits(item, seat.chairs)
+            ? []
+            : [{ party, chairs: seat.chairs }];
+        }),
+      ] as const;
+    }),
+  );
+  const plan: Plan = {
+    ...cleared,
+    items: cleared.items.map((item) =>
+      (placed.get(item.id) ?? []).reduce(
+        (now, seat) => markedWith(now, seat.party, seat.chairs),
+        item,
       ),
-    };
+    ),
+  };
   const rows: SeatRow[] = readingOrder(
     plan.items.filter((item) => proposal.tables.some((one) => one.table === item.id)),
   )
     .map((item) => {
       const one = proposal.tables.find((table) => table.table === item.id);
-      const held = (one?.seats ?? []).flatMap((seat) => {
-        const party = parties.get(seat.party);
-
-        return party == null ? [] : [party];
-      });
+      const held = (placed.get(item.id) ?? []).map((seat) => seat.party);
 
       return {
         table: item.id,

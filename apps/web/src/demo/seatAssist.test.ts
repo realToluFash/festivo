@@ -223,6 +223,17 @@ describe('accepting', () => {
     expect(assist?.planned).toBeLessThanOrEqual(assist?.sent ?? 0);
   });
 
+  it('leaves off a card asked again a party whose chairs were taken since, so its rows agree with its plan line', () => {
+    const all = acceptSeats(proposed(), null);
+    const ui = proposedOn({ ...all, assist: null }, 'group');
+    const assist = ui.assist;
+    const ten = ui.plan.items.find((item) => item.id === 't10');
+
+    expect(assist?.rows).toEqual([]);
+    expect(assist?.planned).toBe(0);
+    expect(ten?.chairs.some((chair) => chair.proposed != null)).toBe(false);
+  });
+
   it('refuses a changed table whole, seating nobody at it', () => {
     const before = changedEight(proposed());
     const ui = acceptSeats(before, ['t8']);
