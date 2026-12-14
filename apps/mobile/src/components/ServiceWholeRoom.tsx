@@ -653,9 +653,21 @@ function Room({
   }
   const drawnPanel = () => panelRun.filter((stop) => stopNode(stop)?.isConnected === true);
   const panelLeft = useRef<{ stop: string; at: number } | null>(null);
+  const focusedPanelStop = useRef<string | null>(null);
+  // A request closed under the focused button makes it last without a focus event, so the panel end opens on the run changing (lead, PR #6810).
+  const panelKey = panelRun.join(' ');
+  useEffect(() => {
+    if (focusedPanelStop.current != null)
+      gate(PANEL_END, planEndOpen(drawnPanel(), focusedPanelStop.current, PANEL_END));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [panelKey]);
   const panelHeard = (key: string) => ({
-    onFocus: () => gate(PANEL_END, planEndOpen(drawnPanel(), key, PANEL_END)),
+    onFocus: () => {
+      focusedPanelStop.current = key;
+      gate(PANEL_END, planEndOpen(drawnPanel(), key, PANEL_END));
+    },
     onBlur: () => {
+      focusedPanelStop.current = null;
       panelLeft.current = { stop: key, at: Date.now() };
       shutSoon(PANEL_END);
     },
@@ -679,7 +691,7 @@ function Room({
       focusable={false}
       accessible={false}
       importantForAccessibility="no-hide-descendants"
-      style={styles.planEnd}
+      style={styles.panelEnd}
       testID="room.panel.end"
     />
   );
@@ -1862,6 +1874,8 @@ const styles = StyleSheet.create({
   start: { alignSelf: 'flex-start' },
   /** One point tall, and its margin takes back the room's gap above it, so the page ends where List's does (lead, PR #6339). */
   planEnd: { height: 1, marginTop: -(tokens.spaceMd + 1) },
+  /** One point tall, its margin taking back only its own height: the docked panel's body has no gap, so `planEnd`'s would cut the panel's foot (lead, PR #6810). */
+  panelEnd: { height: 1, marginTop: -1 },
   /** Between the heading and Close, its margin taking back the row's gap: Android keeps a chain where its head sorts, so at the head's start Close came before the heading and Tab from Close looped on it (qa6, #164156). */
   panelBack: { width: 1, height: 1, marginStart: -(tokens.spaceMd + 1) },
   accent: { color: tokens.colorAccentText },
