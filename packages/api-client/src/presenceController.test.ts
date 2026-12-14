@@ -625,14 +625,15 @@ describe('the plan’s presence, whatever line carries it (sc-133063)', () => {
       expect(plan.state().spoken).toBe('joinedPlan Kemi Adeyemi');
     });
 
-    it('says one shown before a lost connection has joined once they return later than 15 seconds after the first listing', async () => {
+    it('says one shown before a lost connection has left once 15 seconds pass without them, and joined when they return after', async () => {
       const plan = wired();
       plan.controller.start();
       await plan.open([subscription('u_kemi', 'Kemi Adeyemi')]);
 
       plan.controller.lost();
       await plan.open([]);
-      plan.time.advance(QUIET_MS + 1);
+      plan.time.advance(QUIET_MS + WATCH_MS);
+      expect(plan.state().spoken).toBe('leftPlan Kemi Adeyemi');
       plan.controller.heard(subscription('u_kemi', 'Kemi Adeyemi', true, 'urn:kemi-2'));
 
       expect(plan.state().spoken).toBe('joinedPlan Kemi Adeyemi');
@@ -840,6 +841,56 @@ describe('who arrived or left while the connection was lost, read once it is bac
 
     expect(waited(plan, 20_000, ['u_priya', 'u_kemi'])).toEqual([spoken]);
     expect(plan.people()).toEqual(['Priya Shah', 'Kemi Adeyemi']);
+  });
+
+  it('reads nothing for one held from a first listing heard just after their hold ran out, before the next tick', async () => {
+    const plan = wired();
+    plan.controller.start();
+    await plan.open([PRIYA, KEMI]);
+    const spoken = plan.state().spoken;
+
+    plan.controller.lost();
+    await plan.open([PRIYA]);
+    waited(plan, QUIET_MS, ['u_priya']);
+    plan.time.advance(200);
+    plan.controller.heard(subscription('u_kemi', 'Kemi Adeyemi', true, 'urn:kemi-2'));
+    expect(plan.state().spoken).toBe(spoken);
+
+    expect(waited(plan, 20_000, ['u_priya', 'u_kemi'])).toEqual([spoken]);
+    expect(plan.people()).toEqual(['Priya Shah', 'Kemi Adeyemi']);
+  });
+
+  it('reads one heard arriving while the listing is out with the others it brings, in one read-out', async () => {
+    const plan = wired();
+    plan.controller.start();
+    await plan.open([PRIYA]);
+
+    plan.controller.lost();
+    plan.line.holding = true;
+    await plan.open([PRIYA, KEMI, TUNDE]);
+    plan.controller.heard(KEMI);
+    expect(plan.state().spoken).toBe('');
+    await plan.answer();
+
+    expect(plan.state().spoken).toBe('joinedPlan Kemi Adeyemi joinedPlan Tunde Bello');
+  });
+
+  it('reads one who left while the listing is out with the others gone, once 15 seconds pass', async () => {
+    const plan = wired();
+    plan.controller.start();
+    await plan.open([PRIYA, KEMI, TUNDE]);
+
+    plan.controller.lost();
+    plan.line.holding = true;
+    await plan.open([PRIYA]);
+    plan.controller.heard(subscription('u_kemi', 'Kemi Adeyemi', false));
+    plan.time.advance(LEAVING_HOLD_MS);
+    expect(plan.state().spoken).toBe('');
+    await plan.answer();
+
+    expect(waited(plan, 20_000, ['u_priya']).at(-1)).toBe(
+      'leftPlan Kemi Adeyemi leftPlan Tunde Bello',
+    );
   });
 
   it('reads nothing for yourself when the first listing leaves your own page out', async () => {
