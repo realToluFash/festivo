@@ -1,0 +1,27 @@
+# sc-156159: Who it reached while stopped: a caught text's line, then Resend refused, in ${LAYOUT}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible: '.*Held text.*'
+    timeout: 30000
+- waitForAnimationToEnd
+- tapOn: '.*Held text.*'
+- extendedWaitUntil:
+    visible: '.*{{t:eventMessages.whoItReached}}.*'
+    timeout: 15000
+- tapOn: '.*{{t:eventMessages.whoItReached}}.*'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.reached.stop'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: reached-${LAYOUT}-caught-product
+- tapOn: 'Resend to the .*'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.reached.stopRefused'
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: reached-${LAYOUT}-resendRefused-product
