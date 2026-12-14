@@ -1166,3 +1166,5 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 - **14 dic. 2026 (sc-3966)** `eventMessages.receipt.pageOnly|who.pageOnlyCount_*`: "pageOnly": "Uniquement sur leur page", sin concordar con nadie; `_one`, `_many` y `_other` iguales.
 
 - Dans le menu, le « coût par couvert » concerne l’événement. Le « dernier prix » est celui de la bibliothèque. « Coût à préciser » désigne un champ encore vide. (sc-173979)
+
+- **14 déc. 2026. E-mails à la prise d’effet du contrat et journal d’audit** (sc-173977). On résilie un « abonnement payé par carte ». Le journal d’audit affiche la référence sous **Abonnement Paddle**. Si Paddle n’a pas effectué le remboursement, l’e-mail invite à le faire depuis **Facturation** dans la console d’assistance.

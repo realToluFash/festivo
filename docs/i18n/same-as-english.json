@@ -166,6 +166,7 @@
     "web:budgetMenu.subtotal"
   ],
   "fr": [
+    "web:support.billing.refund.currency.EUR",
     "mobile:assistant.title",
     "web:enquiries.erase.dates",
     "mobile:enquiries.erased.dates",
