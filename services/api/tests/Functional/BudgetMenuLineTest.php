@@ -143,7 +143,7 @@ final class BudgetMenuLineTest extends ApiTestCase
 
         self::assertSame(1, Type\mixed_dict()->coerce($after['notCounted'])['waiting']);
         self::assertSame($before['confirmed'], $after['confirmed']);
-        self::assertSame(1, new Number(Type\string()->coerce($after['potential']))->compare(Type\string()->coerce($before['potential'])));
+        self::assertSame(1, new Number(Type\numeric_string()->coerce($after['potential']))->compare(Type\numeric_string()->coerce($before['potential'])));
     }
 
     #[Test]
