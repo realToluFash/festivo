@@ -1,7 +1,7 @@
 import i18next from 'i18next';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { LOCALE_CODES, pluralLocale } from '@soirely/domain';
+import { type LocaleCode, pluralLocale } from '@soirely/domain';
 
 import {
   LANGUAGE_KEY,
@@ -200,10 +200,12 @@ describe('a one-form in a locale that counts 0 as one (sc-163056)', () => {
       : Object.entries(node as object).flatMap(([k, v]) => messages(v, path ? `${path}.${k}` : k));
 
   it.each(
-    LOCALE_CODES.filter((code) => new Intl.PluralRules(pluralLocale(code)).select(0) === 'one'),
-  )('takes its count in %s rather than writing the digit', (code) => {
+    Object.entries(RESOURCES).filter(
+      ([code]) => new Intl.PluralRules(pluralLocale(code as LocaleCode)).select(0) === 'one',
+    ),
+  )('takes its count in %s rather than writing the digit', (_code, catalogue) => {
     expect(
-      messages(RESOURCES[code])
+      messages(catalogue)
         .filter(
           ([key, text]) =>
             key.endsWith('_one') && /\b1\b/.test(text) && !/\{\{\s*count\b/.test(text),
