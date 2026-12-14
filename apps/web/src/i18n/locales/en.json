@@ -9831,6 +9831,7 @@
         "requested": "Refund requested",
         "awaiting": "Awaiting approval",
         "declined": "Refund declined",
+        "unmade": "Refund not made",
         "download": "Download",
         "downloadName": "Download invoice {{number}}"
       },
@@ -9991,7 +9992,15 @@
         "amountLike": "Enter an amount like 49.50.",
         "amountMore": "Enter more than 0.",
         "amountLeft": "Enter {{remaining}} or less: that is what is left unrefunded.",
-        "reasonBlank": "Enter the reason."
+        "reasonBlank": "Enter the reason.",
+        "paddleSilent": "Paddle did not answer, so Soirely cannot yet tell whether it refunded {{amount}} of invoice {{number}}.",
+        "paddleSilentUntil": "The payment shows Refund requested until Soirely has checked with Paddle.",
+        "paddleSilentThen": "Then it shows as refunded if Paddle made the refund, or as Refund not made if it did not.",
+        "paddleSilentMeanwhile": "Do not refund this payment in Paddle’s dashboard meanwhile.",
+        "soirelySilent": "Soirely did not answer, so it cannot tell whether the refund was asked.",
+        "soirelySilentApprove": "Soirely did not answer, so it cannot tell whether the refund was approved and asked of Paddle.",
+        "reload": "Reload the page to see where it stands.",
+        "declineApproved": "This refund was already approved, so it was not declined."
       },
       "held": {
         "channel": {
