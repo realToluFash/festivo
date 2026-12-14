@@ -520,6 +520,7 @@ def plan_items(stories, testers, here):
 # A push after the pass leaves the story in Passed Code Review, but the pass no longer
 # covers its head, so the lead looks again.
 REVIEWED = ("In Review", "Passed Code Review")
+REVIEW_COMING = ("In Progress", "Failed Code Review", "In Review")
 
 
 def review_items(stories, prs):
@@ -574,13 +575,21 @@ def review_items(stories, prs):
                                f"PR #{pr['number']} at {sha[:7]}: {why}",
                                REVIEW, story, pr))
     # A review item already shows every open thread; otherwise a reply in an open thread
-    # is work of its own, whatever state the story is in.
+    # is work of its own. Not while the story's own pull request has no pass at its head and
+    # is still its builder's or waiting for green checks: the builder answers every thread
+    # and hands it back, and the review that follows reads the replies.
     reviewing = {item["pr"] for item in items}
     by_id = {story["id"]: story for story in stories}
     for pr in prs:
         story = by_id.get(pr["story_id"])
         if pr["state"] != "open" or pr["number"] in reviewing or not story \
                 or story.get("archived"):
+            continue
+        verdict = latest_verdict(pr)
+        passed = verdict and verdict["verdict"] == "pass" \
+            and covers(verdict, pr["head_sha"], pr.get("carried"))
+        if story["state"] in REVIEW_COMING and not passed \
+                and not (design_pr(pr) or side_pr(story, pr) or follow_up(story)):
             continue
         answered = answered_threads(pr)
         if answered:
