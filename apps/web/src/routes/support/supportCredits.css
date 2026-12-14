@@ -1,4 +1,4 @@
-/* sc-147455: Credits on Billing in the support console, with Grant credits, Credit back and Awaiting approval. At 40rem and under each row stacks. */
+/* sc-147455: Credits on Billing in the support console, with Grant credits, Credit back and Awaiting approval. At 40rem and under each row stacks. sc-170007: above it, Entries is one grid and each row a subgrid of it, so the action column is as wide as its widest label on every row and the amounts stay in one column. */
 
 .sc-balance {
   display: flex;
@@ -10,10 +10,6 @@
   margin: 0;
   color: var(--colorInkSecondary);
   font: var(--typeBody);
-}
-
-.sc-ledger {
-  grid-template-columns: 8rem minmax(0, 1fr) 6rem 8rem;
 }
 
 .sc-words {
@@ -78,6 +74,19 @@
 
 .sc-ask-who {
   color: var(--colorInkSecondary);
+}
+
+@media (width > 40rem) {
+  .sb-rows.sc-entries {
+    display: grid;
+    grid-template-columns: 8rem minmax(0, 1fr) minmax(6rem, max-content) max-content;
+    column-gap: var(--spaceMd);
+  }
+
+  .sc-entries > .sc-ledger {
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+  }
 }
 
 @media (width <= 40rem) {

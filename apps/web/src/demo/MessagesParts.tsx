@@ -263,6 +263,7 @@ const BAR: Record<'reached' | Kind, string> = {
   none: 'none',
   cant: 'none',
   noEmail: 'none',
+  pageOnly: 'none',
 };
 
 const LEGEND_MARK: Record<'reached' | Kind, Delivery> = {
@@ -279,6 +280,7 @@ const LEGEND_MARK: Record<'reached' | Kind, Delivery> = {
   none: 'none',
   cant: 'none',
   noEmail: 'none',
+  pageOnly: 'none',
 };
 
 export function Legend({ reach }: { reach: Reach }) {

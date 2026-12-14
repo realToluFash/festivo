@@ -388,3 +388,21 @@ limits" (memo sc-3928 #4131). Two lines above changed with them, and one rule is
   and each choice emails every owner on the account (`mail.billing_account`). A subscription
   invoice records its organisation (`invoices.organisation_id`), named on a list that holds
   several organisations' invoices. Entitlements still read only the organisation's own plan.
+
+## Built, sc-170199: a contract's term takes over from a card
+
+- A term that starts over a card subscription (source `paddle`) keeps its ref in
+  `contract_card_cancels`, and from then that subscription no longer says how the organisation
+  pays: its `subscription.*` events change nothing, and only its transactions and adjustments
+  still list, as payments and refunds.
+- The hourly `app:billing:contracts` run settles it: it asks Paddle to cancel the subscription at
+  once until Paddle confirms, emailing staff once, with Paddle's reason, if that has not happened
+  24 hours after the term started. A cancel is asked only of the subscription it was kept for; if
+  the organisation pays through another one since, nothing is cancelled and staff are told.
+- Once confirmed, and for 40 days after the confirmation, each paid payment of that subscription is
+  refunded once the share of what is left of it, by the days of its billing period the term covers.
+  A refund Paddle refuses when asked adds no line to the organisation's Audit log and is audited as
+  `support.refund_refused`; one refused then, or rejected later by `adjustment.updated`, emails
+  staff once to refund it by hand.
+- `app:billing:reconcile` passes it as any term over a subscription Paddle cancelled (sc-147457);
+  until Paddle confirms the cancel, it is still a difference.

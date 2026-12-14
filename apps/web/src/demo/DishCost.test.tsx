@@ -67,6 +67,9 @@ describe('a dish’s cost on the event Menu (sc-100)', () => {
     const how = { toLibrary: false, library, lang: 'en' as const };
     const cost = { minor: 1600, currency: 'EUR' };
     expect(costSavedLine('Suya', cost, cost, how)).toBeNull();
+    expect(costSavedLine('Suya', cost, cost, { ...how, toLibrary: true })).toBe(
+      CW.costToLibrary('Suya', 'EUR 16.00'),
+    );
     expect(costSavedLine('Suya', null, cost, how)).toBe(
       'Suya now costs EUR 16.00 a cover at this event. Its last price in the library stays EUR 14.00.',
     );

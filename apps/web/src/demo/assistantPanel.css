@@ -561,7 +561,7 @@
   }
 }
 
-/* sc-160238: inside an event the phone bar (phone.css) is the switcher, Menu, Assistant and the bell, as the product's. Where the switcher has given way to its tile, Assistant shows its sparkle alone, still named Assistant (`.is-tight`, measured as the product's bandRoom.ts). */
+/* sc-160238: inside an event the phone bar (phone.css) is the switcher, Menu, Assistant and the bell, as the product's. Where the switcher has given way to its tile, Assistant shows its sparkle alone, still named Assistant (`.is-tight`, by phoneBar.ts: one fold, where the product's bar has folded in three steps since sc-169519). */
 @media (width <= 40rem) {
   .dp-bar .today-side.ev-side > .ap-button {
     display: flex;

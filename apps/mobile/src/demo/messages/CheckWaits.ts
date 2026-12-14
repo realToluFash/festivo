@@ -41,7 +41,8 @@ export interface WaitsCheck {
 }
 
 export const OWNER: Waits = { canBill: true, owners: 2, ask: 'ready' };
-const ADMIN: Waits = { canBill: false, owners: 2, ask: 'ready' };
+/** Bisi Okafor, Admin, without billing.manage: Ask an owner. */
+export const ADMIN: Waits = { canBill: false, owners: 2, ask: 'ready' };
 
 function ticks(...on: readonly ChannelKey[]): Record<ChannelKey, boolean> {
   return { email: on.includes('email'), sms: on.includes('sms'), wa: on.includes('wa') };
