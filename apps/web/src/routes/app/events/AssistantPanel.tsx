@@ -198,6 +198,8 @@ interface DraftingEvent {
 /** Epic 33's most items on an event, for the limit's words before the Schedule page has answered. */
 const ITEMS_MOST = 200;
 
+const turnsInView = (list: HTMLElement | null) => newestMarkedInView(list, { removalStays: true });
+
 interface Shared {
   eventId: string;
   open: boolean;
@@ -1601,7 +1603,7 @@ function Panel({
           <Glyph name="clear" size={20} weight={2.2} />
         </button>
       </header>
-      <div ref={newestMarkedInView} className="ap-body">
+      <div ref={turnsInView} className="ap-body">
         <p className="ap-ai">
           <Glyph name="info" size={18} weight={2.2} />
           <span>{t('assistant.aiLine')}</span>

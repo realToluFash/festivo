@@ -161,6 +161,27 @@ describe('A stream that marks where each new item starts (sc-149332)', () => {
     expect(pane.list.scrollTop).toBe(1500);
   });
 
+  it('with removal staying, leaves a reader where they are when the newest item is taken away, and still moves for a new one', async () => {
+    const pane = marked([[0, 'm_1'], [1500, 'm_2'], [1520]], 3600);
+
+    newestMarkedInView(pane.list, { removalStays: true });
+    pane.add(2400);
+    (pane.list.lastElementChild as HTMLElement).dataset.newest = 'm_3';
+    await settle();
+    pane.list.scrollTop = 200;
+    pane.list.dispatchEvent(new Event('scroll'));
+    pane.list.lastElementChild?.remove();
+    await settle();
+
+    expect(pane.list.scrollTop).toBe(200);
+
+    pane.add(2800);
+    (pane.list.lastElementChild as HTMLElement).dataset.newest = 'm_4';
+    await settle();
+
+    expect(pane.list.scrollTop).toBe(2800);
+  });
+
   it('shows a newest item holding a countdown at the foot, and keeps the foot when the countdown goes', async () => {
     const pane = marked([[0, 'm_1']], 3600);
 

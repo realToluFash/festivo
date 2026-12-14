@@ -490,6 +490,41 @@ describe('the assistant panel beside an event area (sc-3982)', () => {
       restore();
     }
   });
+
+  it.each([
+    ['scrolled up', 200, 200],
+    ['at the foot', FOOT, FOOT],
+  ])('leaves a reader %s where they are when a question is refused', async (_, at, stays) => {
+    const restore = scrolling();
+    try {
+      let refuse: (reply: Response) => void = () => {};
+      const held = new Promise<Response>((resolve) => {
+        refuse = resolve;
+      });
+      answering({ [CHAT]: () => held as unknown as Response });
+      const turns = Array.from({ length: 9 }, (_, n) => ({
+        question: `Question ${n + 1}`,
+        answer: 'a',
+        lookedAt: [],
+        names: {},
+      }));
+      localStorage.setItem('soirely:assistant:u1:e1', JSON.stringify({ sessionId: 's1', turns }));
+      open();
+      fireEvent.click(button());
+      send('Who still needs a seat?');
+      await settled();
+
+      body().scrollTop = at;
+      fireEvent.scroll(body());
+      refuse(problem('assistant_busy', 503));
+      await waitFor(() => expect(body().textContent).not.toContain('Who still needs a seat?'));
+      await settled();
+
+      expect(body().scrollTop).toBe(stays);
+    } finally {
+      restore();
+    }
+  });
 });
 
 describe('answers that appear as they are written (sc-3988)', () => {
