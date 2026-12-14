@@ -29,7 +29,9 @@ const rangesLines = (ranges) =>
     line.includes('MAIL_WEBHOOK_ALLOWED_RANGES holds'),
   );
 
-describe('the pre-flight', () => {
+// deploy/preflight.sh searches the whole history once for each secret that is set, which alone
+// can pass vitest's five seconds.
+describe('the pre-flight', { timeout: 60_000 }, () => {
   it.each(['RP_HOST', 'SOIRELY_ANDROID_CERT_SHA256', 'SOIRELY_APPLE_APP_ID'])(
     'passes %s left empty, which turns its passkey file off',
     (key) => {
@@ -259,8 +261,7 @@ describe('the pre-flight', () => {
       ).toContain(
         'ok    AXIOM_ENABLED is true: every line is shipped to https://eu-central-1.aws.edge.axiom.co/v1/ingest/soirely',
       );
-      // The token is a secret, so the pre-flight searches the whole history for it.
-    }, 60_000);
+    });
 
     it('refuses a setting that is neither true nor false', () => {
       expect(preflight('AXIOM_ENABLED=yes\n')).toContain(
@@ -275,7 +276,7 @@ describe('the pre-flight', () => {
       expect(readFileSync('deploy/env.example', 'utf8')).toMatch(/^AXIOM_ENABLED=false /m);
     });
   });
-  describe('billing (sc-159404)', { timeout: 60_000 }, () => {
+  describe('billing (sc-159404)', () => {
     const paddleKeys = [
       'PADDLE_API_BASE',
       'PADDLE_API_KEY',
@@ -313,18 +314,24 @@ describe('the pre-flight', () => {
       expect(fails(lines)).toEqual([]);
     });
 
-    it('refuses the sandbox base, another base and a test_ client token', () => {
-      expect(
-        fails(preflight(env({ ...live, PADDLE_API_BASE: 'https://sandbox-api.paddle.com' }))),
-      ).toEqual([
+    it.each([
+      [
+        'the sandbox base',
+        { PADDLE_API_BASE: 'https://sandbox-api.paddle.com' },
         "FAIL  PADDLE_API_BASE is Paddle's sandbox: production bills against https://api.paddle.com or not at all",
-      ]);
-      expect(fails(preflight(env({ ...live, PADDLE_API_BASE: 'https://example.com' })))).toEqual([
+      ],
+      [
+        'another base',
+        { PADDLE_API_BASE: 'https://example.com' },
         'FAIL  PADDLE_API_BASE is not https://api.paddle.com',
-      ]);
-      expect(fails(preflight(env({ ...live, PADDLE_CLIENT_TOKEN: 'test_abc' })))).toEqual([
+      ],
+      [
+        'a test_ client token',
+        { PADDLE_CLIENT_TOKEN: 'test_abc' },
         "FAIL  PADDLE_CLIENT_TOKEN starts with test_, which is Paddle's sandbox: use the live client-side token",
-      ]);
+      ],
+    ])('refuses %s', (_, change, failure) => {
+      expect(fails(preflight(env({ ...live, ...change })))).toEqual([failure]);
     });
 
     it.each(paddleKeys)('refuses a production deploy with only %s empty', (key) => {
