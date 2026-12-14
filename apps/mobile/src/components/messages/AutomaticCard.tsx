@@ -1,4 +1,9 @@
-import type { AutomaticMessageRow, AutomaticMessages, BeforeYouComeRow } from '@soirely/api-client';
+import type {
+  AutomaticMessageRow,
+  AutomaticMessages,
+  BeforeYouComeRow,
+  CreditsWarning,
+} from '@soirely/api-client';
 import type { EventPhase } from '@soirely/domain';
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -33,6 +38,7 @@ import { moveScreenReaderFocus } from '../screenReaderFocus.ts';
 import { Sheet } from '../Sheet.tsx';
 import { Text, type TextHandle } from '../Text.tsx';
 import { RefusedLine } from './Composer.tsx';
+import { CreditsRowMark, sendsOn } from './CreditsBanners.tsx';
 
 const KEY = 'eventMessages.automatic';
 
@@ -172,6 +178,7 @@ export function AutomaticCard({
           {row != null && (
             <Row
               row={row}
+              warning={warned(card, 'reminders')}
               manages={manages}
               busy={busy}
               switchRef={switchRef}
@@ -182,6 +189,7 @@ export function AutomaticCard({
           {before != null && (
             <BeforeRow
               row={before}
+              warning={warned(card, 'beforeYouCome')}
               manages={manages}
               busy={busy}
               switchRef={beforeRef}
@@ -278,10 +286,18 @@ function Loading({ titled, headRef }: { titled: boolean; headRef: RefObject<Text
   );
 }
 
+function warned(
+  card: AutomaticMessages,
+  message: CreditsWarning['message'],
+): CreditsWarning | null {
+  return (card.creditsWarnings ?? []).find((one) => one.message === message) ?? null;
+}
+
 const BONE_ROWS = ['reminders', 'beforeYouCome'] as const;
 
 function Row({
   row,
+  warning,
   manages,
   busy,
   switchRef,
@@ -289,6 +305,7 @@ function Row({
   onReplyBy,
 }: {
   row: AutomaticMessageRow;
+  warning: CreditsWarning | null;
   manages: boolean;
   busy: boolean;
   switchRef: RefObject<ViewInstance | null>;
@@ -298,6 +315,9 @@ function Row({
   const { t } = useTranslation();
   const view = rowView(t, row, dateLocale(), manages);
   const linkRef = useRef<ViewInstance>(null);
+  const marked = view.shownOn && warning != null ? warning : null;
+  const mark =
+    marked == null ? null : t('eventMessages.creditsWarning.rowMark', { date: sendsOn(marked, t) });
 
   return (
     <View style={styles.row} testID="auto.row.reminders">
@@ -310,7 +330,7 @@ function Row({
           on={view.shownOn}
           words={{ on: t(`${KEY}.on`), off: t(`${KEY}.off`) }}
           label={view.name}
-          hint={view.hint}
+          hint={mark == null ? view.hint : `${view.hint} ${mark}`}
           disabled={view.disabled}
           busy={busy}
           onChange={onPress}
@@ -334,6 +354,7 @@ function Row({
           </Text>
         </View>
       )}
+      {marked != null && <CreditsRowMark warning={marked} />}
       {view.next != null && (
         <View style={styles.inset} testID="auto.next.reminders">
           <MessageGlyph name="clock" size={16} ink={tokens.colorInk} weight={2.4} />
@@ -376,6 +397,7 @@ function Row({
 /** Before you come (sc-4329): its second switch shows only while the row is on, and asks nothing either way. */
 function BeforeRow({
   row,
+  warning,
   manages,
   busy,
   switchRef,
@@ -383,6 +405,7 @@ function BeforeRow({
   onTexts,
 }: {
   row: BeforeYouComeRow;
+  warning: CreditsWarning | null;
   manages: boolean;
   busy: boolean;
   switchRef: RefObject<ViewInstance | null>;
@@ -392,6 +415,10 @@ function BeforeRow({
   const { t } = useTranslation();
   const view = beforeView(t, row, dateLocale(), manages);
   const words = { on: t(`${KEY}.on`), off: t(`${KEY}.off`) };
+  const marked = view.texts?.on === true && warning != null ? warning : null;
+  const mark =
+    marked == null ? null : t('eventMessages.creditsWarning.rowMark', { date: sendsOn(marked, t) });
+  const textsHint = [view.texts?.hint ?? null, mark].filter((one) => one != null).join(' ');
 
   return (
     <View style={styles.row} testID="auto.row.beforeYouCome">
@@ -427,7 +454,7 @@ function BeforeRow({
               on={view.texts.on}
               words={words}
               label={view.texts.name}
-              {...(view.texts.hint == null ? {} : { hint: view.texts.hint })}
+              {...(textsHint === '' ? {} : { hint: textsHint })}
               disabled={view.disabled}
               busy={busy}
               onChange={onTexts}
@@ -442,6 +469,7 @@ function BeforeRow({
               </Text>
             </View>
           )}
+          {marked != null && <CreditsRowMark warning={marked} />}
         </View>
       )}
       {view.gone != null && (

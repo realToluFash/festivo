@@ -6182,6 +6182,14 @@
       "nowInvited_one": "{{count, number}} convidado está agora Com convite, pela mensagem da Soirely.",
       "nowInvited_many": "{{count, number}} de convidados estão agora Com convite, pela mensagem da Soirely.",
       "nowInvited_other": "{{count, number}} convidados estão agora Com convite, pela mensagem da Soirely."
+    },
+    "creditsWarning": {
+      "title": "Not enough credits for {{message}}",
+      "text_one": "It sends on {{date}}. This send needs about {{count, number}} credit. Email goes either way.",
+      "text_other": "It sends on {{date}}. This send needs about {{count, number}} credits. Email goes either way.",
+      "text_many": "It sends on {{date}}. This send needs about {{count, number}} credits. Email goes either way.",
+      "rowMark": "Not enough credits to send on {{date}}",
+      "when": "{{day}} at {{time}}"
     }
   },
   "eventBudget": {
