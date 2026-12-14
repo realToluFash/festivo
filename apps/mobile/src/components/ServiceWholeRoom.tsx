@@ -70,12 +70,14 @@ import {
   intoPlan,
   lastPlanStop,
   LIST_COLUMNS,
+  PAGE_TOP,
   listOrder,
   type ListColumn,
   panelStops,
   pastPlanEnd,
   planEndOpen,
   planStops,
+  tabStops,
   roomViews,
   sortStop,
   topStops,
@@ -233,7 +235,7 @@ export function ServiceWholeRoom({
   shape,
   top,
   topRefs,
-  barRef,
+  barRefs,
   contentStyle,
   onTeam,
 }: {
@@ -242,8 +244,8 @@ export function ServiceWholeRoom({
   shape: Exclude<RoomShape, 'phone'>;
   /** Back, the bar's buttons and When to suggest the next course above the plan, in the page's order, which Tab takes before the plan. */
   topRefs?: readonly RefObject<ViewInstance | null>[];
-  /** The service tab bar's first tab, where Tab goes from the plan's last stop. */
-  barRef?: RefObject<ViewInstance | null> | undefined;
+  /** The service tab bar's tabs shown, in order: Tab goes from the plan's last stop to the first, and from the docked panel through each to Back. */
+  barRefs?: readonly RefObject<ViewInstance | null>[] | undefined;
   /** Service's header and what sc-4009 shows under it, above the room. */
   top: ReactNode;
   contentStyle: StyleProp<ViewStyle>;
@@ -293,7 +295,7 @@ export function ServiceWholeRoom({
       shape={shape}
       page={{ top, contentStyle }}
       topRefs={topRefs ?? []}
-      barRef={barRef}
+      barRefs={barRefs ?? []}
       onTeam={onTeam}
     />
   );
@@ -383,7 +385,7 @@ function Room({
   shape,
   page,
   topRefs,
-  barRef,
+  barRefs,
   onTeam,
 }: {
   eventId: string;
@@ -393,7 +395,7 @@ function Room({
   shape: Exclude<RoomShape, 'phone'>;
   page: Omit<PageProps, 'body' | 'docked'>;
   topRefs: readonly RefObject<ViewInstance | null>[];
-  barRef: RefObject<ViewInstance | null> | undefined;
+  barRefs: readonly RefObject<ViewInstance | null>[];
   onTeam?: ((place: string) => void) | undefined;
 }) {
   const { t } = useTranslation();
@@ -585,13 +587,16 @@ function Room({
       ? []
       : planStops(roomViews(read.manage), run, afterPlan, docked ? PANEL_CLOSE : TAB_BAR);
   const pageTop = stops.length > 0 ? topStops(topRefs.length) : [];
+  const tabs = tabStops(barRefs.length);
   const stopNode = (stop: string) => {
-    if (stop === TAB_BAR) return barRef?.current ?? null;
+    if (stop === PAGE_TOP) return topRefs[0]?.current ?? null;
+    const tab = tabs.indexOf(stop);
+    if (tab >= 0) return barRefs[tab]?.current ?? null;
     const at = pageTop.indexOf(stop);
 
     return at >= 0 ? (topRefs[at]?.current ?? null) : (tiles.current.get(stop) ?? null);
   };
-  const panelRun = docked ? panelStops(panelButtons) : [];
+  const panelRun = docked ? panelStops(panelButtons, barRefs.length) : [];
   useFocusChain([stops, intoPlan(pageTop, stops), panelRun], stopNode);
   const left = useRef<{ stop: string; at: number } | null>(null);
   const shutting = useRef(new Map<string, ReturnType<typeof setTimeout>>());

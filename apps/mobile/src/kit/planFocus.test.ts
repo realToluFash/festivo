@@ -13,6 +13,7 @@ import {
   listOrder,
   lastPlanStop,
   panelStops,
+  tabStops,
   pastPlanEnd,
   planEndOpen,
   planStops,
@@ -118,6 +119,8 @@ interface Screen {
   outside?: readonly string[];
   /** The docked panel: a ScrollView of its own beside the page's, its stops placed in `at` too. */
   panel?: readonly string[];
+  /** The order Android sorted every stop in for a Tab no chain names, where it is not the page's, the panel's, then those outside. */
+  sorted?: readonly string[];
 }
 
 /** A model of FocusFinder and React Native's ScrollView, not the platform: a device's Tab is QA's proof. A next named outside the ScrollView holding focus, the page's or the docked panel's, is traded for the view inside it that the ScrollView's search picks. A `closed` stop does not take focus, and a chain naming it goes on past it, as FocusFinder's user-specified search does. */
@@ -128,7 +131,7 @@ function press(
   back: boolean,
   closed: ReadonlySet<string> = new Set(),
 ): string {
-  const { page, at, outside, panel = [] } = screen;
+  const { page, at, outside, panel = [], sorted: order = [...page, ...panel, ...outside] } = screen;
   const scrollOf = (stop: string) => [page, panel].find((view) => view.includes(stop));
   // Shift-Tab looks for the stop naming this one inside out, from the focused view's parents, so one in the same ScrollView is found first.
   const along = (stop: string) => {
@@ -144,9 +147,7 @@ function press(
   let answer: string;
   if (named != null) answer = named;
   else {
-    const open = [...page, ...panel, ...outside].filter(
-      (stop) => stop === from || !closed.has(stop),
-    );
+    const open = order.filter((stop) => stop === from || !closed.has(stop));
     const ordinal = new Map(open.map((stop, at) => [stop, at]));
     // Fitted to qa6's docked walk on the device (#164156), not to AOSP: there UserSpecifiedFocusComparator keeps every link, backward ones too, and merges chains that meet under the head it set first. The device is the proof; this filter only reproduces it.
     const link = new Map(
@@ -361,7 +362,7 @@ function docked(buttons: readonly Button[], sorted?: readonly string[]): Screen 
 }
 
 const DOCKED = docked([['panel.take', 1040, 200, 110]]);
-const DOCKED_BACK = panelStops(['panel.take']);
+const DOCKED_BACK = panelStops(['panel.take'], 1);
 
 const r1 = (part: Parameters<typeof requestStop>[1]) => requestStop('r1', part);
 
@@ -392,6 +393,24 @@ const CARDS: readonly (readonly [string, readonly Button[]])[] = [
     ],
   ],
 ];
+
+const BAR = tabStops(4);
+
+/** The docked screen with Back above the page and the tab bar under it, `tabs` of Next, Floor, Service and Team shown. For a Tab no chain names, Android sorted Floor and Service before the panel's heading and Team after it (qa7, #169074). */
+function withBar(buttons: readonly Button[], tabs: number): Screen {
+  const { at, panel = [] } = docked(buttons);
+  const shown = tabStops(tabs);
+  const bar = shown.map((stop, step) => [stop, { x: step * 350, y: 500, w: 330, h: 60 }] as const);
+  const page = [PAGE_TOP, ...DOCKED_PAGE.page];
+
+  return {
+    page,
+    at: new Map([[PAGE_TOP, { x: 0, y: -100, w: 60, h: 60 }], ...at, ...bar]),
+    panel,
+    outside: shown,
+    sorted: [...page, ...shown.slice(1, 3), ...panel, ...shown.slice(0, 1), ...shown.slice(3)],
+  };
+}
 
 const PLAN = planStops(roomViews(true), ORDER, GO, TAB_BAR);
 const ONE = planStops(roomViews(true), ORDER, ['go.only'], TAB_BAR);
@@ -529,7 +548,7 @@ describe('Tab on Plan with a hardware keyboard (sc-146603)', () => {
     (_, buttons) => {
       const screen = docked(buttons);
       const named = buttons.map(([stop]) => stop);
-      const run = panelStops(named);
+      const run = panelStops(named, 1);
 
       expect(walk(screen, DOCKED_PLAN, PANEL_CLOSE, named.length + 1, false, run)).toEqual([
         PANEL_CLOSE,
@@ -551,7 +570,7 @@ describe('Tab on Plan with a hardware keyboard (sc-146603)', () => {
       const screen = docked(buttons);
       const named = buttons.map(([stop]) => stop);
       const last = named.at(-1)!;
-      const run = panelStops(named);
+      const run = panelStops(named, 1);
 
       expect(
         walk(
@@ -568,11 +587,11 @@ describe('Tab on Plan with a hardware keyboard (sc-146603)', () => {
   );
 
   it('goes from Close out to the tab bar, and back, when no request has a button', () => {
-    expect(walk(docked([]), DOCKED_PLAN, PANEL_CLOSE, 1, false, panelStops([]))).toEqual([
+    expect(walk(docked([]), DOCKED_PLAN, PANEL_CLOSE, 1, false, panelStops([], 1))).toEqual([
       PANEL_CLOSE,
       TAB_BAR,
     ]);
-    expect(walk(docked([]), DOCKED_PLAN, TAB_BAR, 2, true, panelStops([]))).toEqual([
+    expect(walk(docked([]), DOCKED_PLAN, TAB_BAR, 2, true, panelStops([], 1))).toEqual([
       TAB_BAR,
       PANEL_CLOSE,
       'Table 12',
@@ -592,14 +611,48 @@ describe('Tab on Plan with a hardware keyboard (sc-146603)', () => {
       PANEL_END,
     ]);
 
-    expect(walk(sortedRound, DOCKED_PLAN, PANEL_CLOSE, 4, false, panelStops(named))).toEqual([
+    expect(walk(sortedRound, DOCKED_PLAN, PANEL_CLOSE, 4, false, panelStops(named, 1))).toEqual([
       PANEL_CLOSE,
       ...named,
       TAB_BAR,
     ]);
-    expect(walk(sortedRound, DOCKED_PLAN, PANEL_CLOSE, 1, true, panelStops(named))).toEqual([
+    expect(walk(sortedRound, DOCKED_PLAN, PANEL_CLOSE, 1, true, panelStops(named, 1))).toEqual([
       PANEL_CLOSE,
       'Table 12',
+    ]);
+  });
+
+  it.each(CARDS)(
+    'goes from the last table through Close, the panel’s buttons and each tab to Back, and back with Shift-Tab, %s (Decided, 14 Dec)',
+    (_, buttons) => {
+      const screen = withBar(buttons, 4);
+      const named = buttons.map(([stop]) => stop);
+      const round = ['Table 12', PANEL_CLOSE, ...named, ...BAR, PAGE_TOP];
+      const run = panelStops(named, 4);
+
+      expect(walk(screen, DOCKED_PLAN, 'Table 12', round.length - 1, false, run)).toEqual(round);
+      expect(walk(screen, DOCKED_PLAN, PAGE_TOP, round.length - 1, true, run)).toEqual(
+        [...round].reverse(),
+      );
+    },
+  );
+
+  it('goes from the last tab shown to Back for a person without Team', () => {
+    const run = panelStops([r1('take')], 3);
+
+    expect(
+      walk(withBar([[r1('take'), 1040, 200, 110]], 3), DOCKED_PLAN, 'tab.1', 2, false, run),
+    ).toEqual(['tab.1', 'tab.2', PAGE_TOP]);
+  });
+
+  it('without a name on each tab, Tab from Service goes back into the panel, as qa7 saw (#169074)', () => {
+    const screen = withBar([[r1('take'), 1040, 200, 110]], 4);
+    const firstOnly = panelStops([r1('take')], 1);
+
+    expect(walk(screen, DOCKED_PLAN, 'tab.2', 1, false, firstOnly)[1]).toBe('panel.heading');
+    expect(walk(screen, DOCKED_PLAN, 'tab.2', 1, false, panelStops([r1('take')], 4))).toEqual([
+      'tab.2',
+      'tab.3',
     ]);
   });
 
@@ -911,14 +964,18 @@ describe('Tab through the docked panel’s requests (sc-146603)', () => {
     ]);
   });
 
-  it('runs from the stop before Close, through Close and the buttons, out to the tab bar', () => {
-    expect(panelStops(['request.r1.take'])).toEqual([
+  it('runs from the stop before Close, through Close and the buttons, out through each tab shown to Back', () => {
+    expect(panelStops(['request.r1.take'], 3)).toEqual([
       PANEL_BACK,
       PANEL_CLOSE,
       'request.r1.take',
       PANEL_END,
       TAB_BAR,
+      'tab.1',
+      'tab.2',
+      PAGE_TOP,
     ]);
-    expect(panelStops([])).toEqual([PANEL_BACK, PANEL_CLOSE, PANEL_END, TAB_BAR]);
+    expect(panelStops([], 1)).toEqual([PANEL_BACK, PANEL_CLOSE, PANEL_END, TAB_BAR, PAGE_TOP]);
+    expect(tabStops(0)).toEqual([]);
   });
 });

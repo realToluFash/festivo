@@ -14,8 +14,13 @@ export const PAGE_TOP = 'page.top';
 export const PANEL_CLOSE = 'panel.close';
 /** A stop in the docked panel that names its Close as next, so Shift-Tab from Close finds it inside the panel's ScrollView, which would otherwise trade the last table for the panel's heading (qa, #160561). */
 export const PANEL_BACK = 'panel.back';
-/** The service tab bar's first tab, under the page: the plan's way out, so nothing names Back and Shift-Tab from Back reaches the tab bar (qa6, #156518). */
+/** The service tab bar's first tab, under the page: the plan's way out. With no panel docked nothing names Back, so Shift-Tab from Back reaches the tab bar (qa6, #156518). */
 export const TAB_BAR = 'tab.bar';
+
+/** The tab bar's tabs shown, `TAB_BAR` first. */
+export function tabStops(count: number): string[] {
+  return Array.from({ length: count }, (_, at) => (at === 0 ? TAB_BAR : `tab.${at}`));
+}
 
 export type RequestPart = RequestAction | 'reason' | 'keep' | 'declineSend';
 
@@ -38,9 +43,9 @@ export function requestStops(
 /** A stop at the end of the docked panel's ScrollView, as `PLAN_END` is at the page's: the panel's last button names it, since a Tab bound for the tab bar would be traded for Close (lead, PR #6810). */
 export const PANEL_END = 'panel.end';
 
-/** The docked panel's run: the stop before Close, Close, its buttons, then out to the tab bar through `PANEL_END`. */
-export function panelStops(buttons: readonly string[]): string[] {
-  return [PANEL_BACK, PANEL_CLOSE, ...buttons, PANEL_END, TAB_BAR];
+/** The docked panel's run: the stop before Close, Close, its buttons, out through `PANEL_END`, then each tab shown and Back. Named to the end, because Android sorted the tabs after the first round the panel and Tab from Service went back into it (qa7, #169074; Decided, 14 Dec). */
+export function panelStops(buttons: readonly string[], tabs: number): string[] {
+  return [PANEL_BACK, PANEL_CLOSE, ...buttons, PANEL_END, ...tabStops(tabs), PAGE_TOP];
 }
 
 /** Back, then the bar's buttons, in the page's order. Android sorts a stop no chain names out of place among chained ones, so on Plan these name their next too. */

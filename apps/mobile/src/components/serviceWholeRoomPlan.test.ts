@@ -81,10 +81,14 @@ describe("Service's whole room on the tablet (sc-4026)", () => {
       /const pageTop = stops\.length > 0 \? topStops\(topRefs\.length\) : \[\];/u,
     );
     expect(source).toMatch(/at >= 0 \? \(topRefs\[at\]\?\.current \?\? null\)/u);
-    expect(source).toMatch(/if \(stop === TAB_BAR\) return barRef\?\.current \?\? null;/u);
-    expect(tab).toMatch(/barRef=\{barRef\}/u);
-    expect(tabs).toMatch(/ref=\{at === 0 \? startRef : undefined\}/u);
-    expect(tabs).toMatch(/barRef=\{chosen === 'service' \? barStart : undefined\}/u);
+    expect(source).toMatch(
+      /const tab = tabs\.indexOf\(stop\);\s*if \(tab >= 0\) return barRefs\[tab\]\?\.current \?\? null;/u,
+    );
+    expect(source).toMatch(/if \(stop === PAGE_TOP\) return topRefs\[0\]\?\.current \?\? null;/u);
+    expect(tab).toMatch(/barRefs=\{barRefs\}/u);
+    expect(tabs).toMatch(/ref=\{tabRefs\[at\]\}/u);
+    // Floor shares the bar, so its tabs are named only while Service is shown (regression, Decided, 14 Dec).
+    expect(tabs).toMatch(/barRefs=\{chosen === 'service' \? barRefs : undefined\}/u);
     expect(tab).toMatch(
       /topRefs=\{\[\s*backRef,\s*\.\.\.\(online \? \[startRef, fireRef, nextRef, endRef\] : \[\]\),\s*thresholdsRef,\s*\.\.\.stepRefs\.values\(\),\s*promptLaterRef,\s*promptGoRef,\s*suggestLaterRef,\s*suggestGoRef,\s*\]\}/u,
     );
@@ -136,7 +140,7 @@ describe("Service's whole room on the tablet (sc-4026)", () => {
     const panel = source.slice(source.indexOf('function Panel('));
 
     expect(source).toMatch(
-      /const panelRun = docked \? panelStops\(panelButtons\) : \[\];\s*useFocusChain\(\[stops, intoPlan\(pageTop, stops\), panelRun\], stopNode\);/u,
+      /const panelRun = docked \? panelStops\(panelButtons, barRefs\.length\) : \[\];\s*useFocusChain\(\[stops, intoPlan\(pageTop, stops\), panelRun\], stopNode\);/u,
     );
     expect(source).toMatch(
       /const panelBack = Platform\.OS === 'android' && docked && \(\s*<Pressable\s*ref=\{tileRef\(PANEL_BACK\)\}\s*onFocus=\{panelBackFocused\}\s*onBlur=\{\(\) => gate\(PANEL_BACK, false\)\}\s*focusable=\{false\}\s*accessible=\{false\}\s*importantForAccessibility="no-hide-descendants"/u,
@@ -163,17 +167,36 @@ describe("Service's whole room on the tablet (sc-4026)", () => {
       /stops=\{docked \? \{ ref: tileRef, heard: panelHeard, onRun: setPanelButtons \} : undefined\}/u,
     );
     expect(source).toMatch(/onRefused=\{onRefused\}\s*stops=\{stops\}/u);
-    expect(requests).toMatch(/\{\.\.\.button\(action\)\}[\s\S]*?\{\.\.\.button\(action\)\}/u);
     expect(requests).toMatch(
-      /ref: \(node\) => \{[\s\S]{0,240}?\.\.\.stopHeard\(request\.id, action\),/u,
+      /drawn=\{\(action, node\) => \{\s*drawn\(action, request, node\);\s*stopRef\(request\.id, action\)\?\.\(node\);/u,
     );
-    for (const part of ['reason', 'keep', 'declineSend'])
+    expect(requests).toMatch(
+      /came\(request\);\s*stopHeard\(request\.id, action\)\?\.onFocus\(\);/u,
+    );
+    expect(requests).toMatch(
+      /left\(request, action\);\s*stopHeard\(request\.id, action\)\?\.onBlur\(\);/u,
+    );
+    expect(requests.match(/onFocus=\{\(\) => onCame\(action\)\}/gu)).toHaveLength(2);
+    for (const part of ['reason', 'keep', 'declineSend']) {
       expect(requests).toMatch(
-        new RegExp(`\\{\\.\\.\\.stopHeard\\(request\\.id, '${part}'\\)\\}`, 'u'),
+        new RegExp(
+          `drawn\\('${part}', request, node\\);\\s*stopRef\\(request\\.id, '${part}'\\)\\?\\.\\(node\\);`,
+          'u',
+        ),
       );
-    expect(requests).toMatch(/ref=\{bothRefs\(reasonRef, stopRef\(request\.id, 'reason'\)\)\}/u);
-    expect(requests).toMatch(/ref=\{stopRef\(request\.id, 'keep'\)\}/u);
-    expect(requests).toMatch(/ref=\{stopRef\(request\.id, 'declineSend'\)\}/u);
+      expect(requests).toMatch(
+        new RegExp(
+          `came\\(request\\);\\s*stopHeard\\(request\\.id, '${part}'\\)\\?\\.onFocus\\(\\);`,
+          'u',
+        ),
+      );
+      expect(requests).toMatch(
+        new RegExp(
+          `left\\(request, '${part}'\\);\\s*stopHeard\\(request\\.id, '${part}'\\)\\?\\.onBlur\\(\\);`,
+          'u',
+        ),
+      );
+    }
   });
 
   it('on its side, ends the docked panel’s ScrollView on a stop that hands Tab from its last button on to the tab bar, open only beside that button (lead, PR #6810)', () => {
