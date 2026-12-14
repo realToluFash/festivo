@@ -13,11 +13,13 @@ export function useComboboxKeys({
   onPick,
   onEscape,
   onEnter,
+  onNavigate,
 }: {
   count: number;
   onPick: (index: number) => void;
   onEscape: () => void;
   onEnter?: () => void;
+  onNavigate?: (index: number) => void;
 }) {
   const [active, setActiveRow] = useState(-1);
   const picking = active >= 0 && active < count;
@@ -82,12 +84,12 @@ export function useComboboxKeys({
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>): void {
-    if (event.key === 'ArrowDown' && count > 0) {
+    if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && count > 0) {
       event.preventDefault();
-      setActive((index) => Math.min(index + 1, count - 1));
-    } else if (event.key === 'ArrowUp' && count > 0) {
-      event.preventDefault();
-      setActive((index) => Math.max(index - 1, 0));
+      const next =
+        event.key === 'ArrowDown' ? Math.min(active + 1, count - 1) : Math.max(active - 1, 0);
+      setActive(next);
+      onNavigate?.(next);
     } else if (event.key === 'Enter' && (picking || onEnter != null)) {
       event.preventDefault();
       if (picking) onPick(active);

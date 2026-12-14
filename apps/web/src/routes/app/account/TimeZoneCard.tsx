@@ -165,6 +165,15 @@ function Choosing({
     },
     onEnter: () => void save(),
     onEscape: onCancel,
+    onNavigate: (index) => {
+      const row = document.getElementById(`tz-opt-${index}`);
+      if (row?.parentElement == null) return;
+
+      const list = row.parentElement;
+      const previousScrollTop = list.scrollTop;
+      row.scrollIntoView?.({ block: 'nearest' });
+      if (index === 0 && list.scrollTop < previousScrollTop) list.scrollTop = 0;
+    },
   });
 
   function pick(zone: TimeZoneOption): void {
