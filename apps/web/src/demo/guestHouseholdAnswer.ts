@@ -8,6 +8,7 @@ import {
   partyOf,
 } from './guestCompanions.ts';
 import { demoWords } from './demoWords.ts';
+import { askStarts } from './guestAskStates.ts';
 import { type GuestSeating, TABLE_4, TABLE_6 } from './guestTable.ts';
 import type { DemoLink } from './settings.ts';
 
@@ -201,8 +202,8 @@ export const GUEST_HOUSEHOLD_STATES = {
     },
   },
   householdNotSure: {
-    name: 'Not sure yet sent: everyone else held',
-    starts: recorded('notSure', HOUSEHOLD),
+    name: 'Not sure yet sent: everyone else held, and sc-1363’s When should we ask you again?',
+    starts: { ...askStarts('maybe_recorded'), party: HOUSEHOLD, companionsComing: 0 },
   },
   householdReturning: {
     name: 'Returning, Coming without the named guest: Change my answer reopens the toggles',
