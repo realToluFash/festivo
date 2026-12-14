@@ -26,6 +26,7 @@ export const NOTICE_STATES = [
   { key: 'noticeAskOwner', name: 'Too few credits: Ask an owner' },
   { key: 'noticeAskSent', name: 'Too few credits: owners asked' },
   { key: 'noticeAskFailed', name: 'Too few credits: asking failed' },
+  { key: 'noticeAskLimited', name: 'Too few credits: asking past the hourly limit' },
   { key: 'textsBackOn', name: 'Texts back on after START' },
   { key: 'attachmentsNotKept', name: 'Attachments not kept' },
   { key: 'sharedNumber', name: 'A number two guests share' },
@@ -54,7 +55,7 @@ export type Extra =
   | { kind: 'shared'; count: number }
   | { kind: 'later'; text: string; at: string; attachments: number };
 
-export type Asking = 'ready' | 'sent' | 'failed';
+export type Asking = 'ready' | 'sent' | 'failed' | 'limited';
 
 export interface NoticeCase {
   id: GuestId | 'unknown';
@@ -146,6 +147,8 @@ export function noticeCaseOf(state: string | null): NoticeCase | null {
       return { id: 'lucia', ask: 'sent', typed: true };
     case 'noticeAskFailed':
       return { id: 'lucia', ask: 'failed', typed: true };
+    case 'noticeAskLimited':
+      return { id: 'lucia', ask: 'limited', typed: true };
     case 'textsBackOn':
       return {
         id: 'kwame',
@@ -192,6 +195,7 @@ export function readerOf(state: string | null): Reader | undefined {
     case 'noticeAskOwner':
     case 'noticeAskSent':
     case 'noticeAskFailed':
+    case 'noticeAskLimited':
     case 'heldAsk':
     case 'heldAskSending':
     case 'heldAskSent':

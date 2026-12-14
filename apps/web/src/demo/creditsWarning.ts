@@ -11,6 +11,7 @@ import {
   seed,
   waiting,
 } from './automaticMessages.ts';
+import { liftsAtWords } from './askLimited.ts';
 import { demoWords } from './demoWords.ts';
 import { WW } from './messagesWaitsWords.ts';
 
@@ -29,6 +30,7 @@ export const CW = {
   ownersSent_one: WW.ownersSent_one,
   ownersSent_other: WW.ownersSent_other,
   askFailed: WW.askFailed,
+  askLimited: WW.askLimited,
 } as const;
 
 const cw = demoWords(CW);
@@ -42,6 +44,10 @@ export const CREDITS_WARNING_STATES = [
   { key: 'creditsWarningAsked', name: 'Administrator: asked, the confirmation' },
   { key: 'creditsWarningAskedOne', name: 'Administrator: asked, one owner' },
   { key: 'creditsWarningAskFailed', name: 'Administrator: Not sent. Try again in a moment.' },
+  {
+    key: 'creditsWarningAskLimited',
+    name: 'Administrator: past the hourly limit, Not sent. Try again at the minute',
+  },
   { key: 'creditsWarningTwo', name: 'Owner: two banners in send order' },
   { key: 'creditsWarningTwoAsk', name: 'Administrator: two banners, Ask an owner on each' },
   {
@@ -55,6 +61,10 @@ export const CREDITS_WARNING_STATES = [
   {
     key: 'creditsWarningTwoAskFailed',
     name: 'Administrator: not sent, the line under the second only',
+  },
+  {
+    key: 'creditsWarningTwoAskLimited',
+    name: 'Administrator: past the hourly limit, the line under the second only',
   },
   { key: 'creditsWarningMoved', name: 'The send moved: the banner and the row show its new date' },
   {
@@ -100,6 +110,8 @@ export interface WarnStart extends AskState {
   /** The bell opens on a muted event: the warning's items arrived after it was muted, so each is marked Muted. */
   bellMuted: boolean;
   card: AutoStateName;
+  /** The server stand-in refuses Ask an owner with a 429 and Retry-After until the hour frees up (sc-171229). */
+  limited: boolean;
 }
 
 /** The Reminders to answer send one day before the reply-by date, and the day it moves to when the reply-by date does. */
@@ -165,6 +177,7 @@ const ONE: WarnStart = {
   bell: false,
   bellMuted: false,
   card: 'bycPaidOn',
+  limited: false,
 };
 
 const TWO: WarnStart = { ...ONE, warnings: [remindersWarning(), beforeWarning()] };
@@ -185,6 +198,8 @@ export function warnStartOf(state: string | null): WarnStart | null {
       return { ...ONE, way: 'ask', ask: 'sent', pressed: 'reminders', owners: 1 };
     case 'creditsWarningAskFailed':
       return { ...ONE, way: 'ask', ask: 'failed', pressed: 'reminders' };
+    case 'creditsWarningAskLimited':
+      return { ...ONE, way: 'ask', ask: 'failed', pressed: 'reminders', limited: true };
     case 'creditsWarningTwo':
       return TWO;
     case 'creditsWarningTwoAsk':
@@ -195,6 +210,8 @@ export function warnStartOf(state: string | null): WarnStart | null {
       return { ...TWO, way: 'ask', ask: 'sent', pressed: 'before' };
     case 'creditsWarningTwoAskFailed':
       return { ...TWO, way: 'ask', ask: 'failed', pressed: 'before' };
+    case 'creditsWarningTwoAskLimited':
+      return { ...TWO, way: 'ask', ask: 'failed', pressed: 'before', limited: true };
     case 'creditsWarningMoved':
       return { ...ONE, warnings: [remindersWarning(MOVED_DAY)] };
     case 'creditsWarningCleared':
@@ -253,6 +270,10 @@ export const bellLineOf = (warning: Warning, event: string): string =>
   cw.filled(CW.bellLine, { event, date: warning.date });
 
 export const askedOf = (owners: number): string => cw.many('ownersSent', owners);
+
+/** Not sent: with the minute a 429 named, when it can be sent again; otherwise in a moment (sc-171229). */
+export const askFailedOf = (liftsAt: number | null): string =>
+  liftsAt == null ? CW.askFailed : cw.filled(CW.askLimited, { time: liftsAtWords(liftsAt) });
 
 export function nextShort(warnings: readonly Warning[]): Warning | null {
   const has = (key: AutoKey) => warnings.some((one) => one.key === key);

@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 
+import { SAMPLE_RETRY_AFTER, askLiftsAt, stillLimited } from './askLimited.ts';
 import type { AutoKey } from './automaticMessages.ts';
 import {
   type AskState,
@@ -21,6 +22,8 @@ export interface CreditsWarnings {
   leaving: boolean;
   way: Way;
   ask: AskState;
+  /** The minute the last 429 named, while its Not sent line shows (sc-171229). */
+  liftsAt: number | null;
   owners: number;
   live: boolean;
   /** The bell lists one item per warned send, under Messages. */
@@ -53,6 +56,11 @@ export function useCreditsWarningState(state: string | null): CreditsWarnings | 
     ask: start?.ask ?? 'ready',
     pressed: start?.pressed ?? null,
   });
+  const [opened] = useState(Date.now);
+  const limit = start?.limited === true ? opened + Number(SAMPLE_RETRY_AFTER) * 1000 : null;
+  const [liftsAt, setLiftsAt] = useState(() =>
+    start?.limited === true ? askLiftsAt(SAMPLE_RETRY_AFTER, opened) : null,
+  );
   const timer = useRef<number | undefined>(undefined);
   const first = useRef(true);
 
@@ -73,6 +81,7 @@ export function useCreditsWarningState(state: string | null): CreditsWarnings | 
     leaving,
     way: start.way,
     ask,
+    liftsAt,
     owners: start.owners,
     live: start.live,
     bell: start.bell,
@@ -82,11 +91,15 @@ export function useCreditsWarningState(state: string | null): CreditsWarnings | 
 
       if (next === ask) return;
       setAsk(next);
+      setLiftsAt(null);
       window.clearTimeout(timer.current);
       timer.current = window.setTimeout(() => {
-        const sent = navigator.onLine;
+        const now = Date.now();
+        const retryAfter = limit == null ? null : stillLimited(limit, now);
+        const sent = retryAfter == null && navigator.onLine;
 
-        setAsk((now) => answerAsk(now, sent));
+        if (retryAfter != null) setLiftsAt(askLiftsAt(retryAfter, now));
+        setAsk((was) => answerAsk(was, sent));
         if (sent) focusSoon(`[data-cwn-asked="${key}"]`);
       }, ASKING_MS);
     },
