@@ -1210,8 +1210,39 @@ final class GuestMessagesTest extends ApiTestCase
 
         $resend = $this->as($this->owner, 'POST', $this->messages() . '/' . $id . '/resend/check', ['channels' => ['email']]);
         self::assertSame([200, 1, 1, 0], [$this->statusCode(), $resend['people'], $resend['leftOutHeld'], $resend['leftOutInProgress']], Json\encode($resend));
+        $this->as($this->owner, 'POST', $this->messages() . '/' . $id . '/resend/check', ['channels' => ['sms'], 'guestId' => $emeka]);
+        self::assertSame(409, $this->statusCode(), 'The text is held for credits, so not sent again.');
         $this->as($this->owner, 'POST', $this->messages() . '/' . $id . '/resend/check', ['channels' => ['email'], 'guestId' => $emeka]);
-        self::assertSame(409, $this->statusCode(), 'Held for credits, so not sent to again.');
+        self::assertSame(200, $this->statusCode(), 'The email bounced, and the held text does not hold it back.');
+    }
+
+    /** @return iterable<string, array{int}> */
+    public static function otherChannelStillTelling(): iterable
+    {
+        yield 'the text sent an hour ago' => [100];
+        yield 'the text held for credits' => [0];
+    }
+
+    #[Test]
+    #[DataProvider('otherChannelStillTelling')]
+    public function sendToThemAgainAfterABouncedEmailGoesWhileTheirTextIsStillOnItsWay(int $credits): void
+    {
+        $ada = $this->add('Ada Obi', 'ada@example.test');
+        $this->changeMobile($ada, '+2348031234567');
+        $this->setCredits($credits);
+        $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Dinner starts at seven.', 'channels' => ['email', 'sms']])['id']);
+        $this->work();
+        self::service(MailWebhook::class)->receive(['RecordType' => 'Bounce', 'Type' => 'HardBounce', 'Email' => 'ada@example.test', 'Metadata' => ['delivery' => $this->deliveryOf($id, 'ada@example.test')]]);
+        $this->changeEmail($ada, 'ada.obi@example.test');
+        self::mockTime(new DateTimeImmutable('+1 hour'));
+
+        $this->as($this->owner, 'POST', $this->messages() . '/' . $id . '/resend/check', ['channels' => ['email'], 'guestId' => $ada]);
+        self::assertSame(200, $this->statusCode());
+        $sent = $this->as($this->owner, 'POST', $this->messages() . '/' . $id . '/resend', ['channels' => ['email'], 'guestId' => $ada]);
+        self::assertSame([202, ['email' => 1]], [$this->statusCode(), $sent['queued']], Json\encode($sent));
+
+        $this->as($this->owner, 'POST', $this->messages() . '/' . $id . '/resend', ['channels' => ['email'], 'guestId' => $ada]);
+        self::assertSame(409, $this->statusCode(), 'The new email is in progress.');
     }
 
     #[Test]

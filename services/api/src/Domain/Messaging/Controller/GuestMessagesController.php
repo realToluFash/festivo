@@ -255,7 +255,7 @@ final readonly class GuestMessagesController
         [$event, $message] = $this->eventAndMessage($eventId, $messageId);
         [$guestId, $channels] = $this->resendOf($request);
         $resendable = $this->notReached->resendable($message);
-        $plan = $this->guestMessageSender->recoveryCheck($message, $this->resendTo($message, $guestId), $channels);
+        $plan = $this->guestMessageSender->recoveryCheck($message, $this->resendTo($message, $guestId, $channels), $channels);
         $told = $plan->told();
 
         return new JsonResponse([
@@ -278,7 +278,7 @@ final readonly class GuestMessagesController
         [$guestId, $channels] = $this->resendOf($request);
         $rates = Input::body($request, Type\shape(['rates' => Type\optional(Type\nullable(Type\string()))], true))['rates'] ?? null;
 
-        return $this->recovered($eventId, $this->guestMessageSender->recover($message, $this->user(), fn (): array => $this->resendTo($message, $guestId), $channels, $this->checkedRateSealer->open($event->getId(), $rates)));
+        return $this->recovered($eventId, $this->guestMessageSender->recover($message, $this->user(), fn (): array => $this->resendTo($message, $guestId, $channels), $channels, $this->checkedRateSealer->open($event->getId(), $rates)));
     }
 
     /** Try SMS instead's preview (sc-3966): the text's count and credits, and whether it waits for the morning or for credits. */
@@ -496,11 +496,15 @@ final readonly class GuestMessagesController
         return [$body['guestId'] ?? null, $this->guestMessageChannels->read($body['channels'])];
     }
 
-    /** @return non-empty-list<string> */
-    private function resendTo(GuestMessage $message, ?string $guestId): array
+    /**
+     * @param list<GuestChannel> $channels
+     *
+     * @return non-empty-list<string>
+     */
+    private function resendTo(GuestMessage $message, ?string $guestId, array $channels): array
     {
         if (null !== $guestId) {
-            $this->notReached->assertResendable($message, $guestId);
+            $this->notReached->assertResendable($message, $guestId, $channels);
 
             return [$guestId];
         }

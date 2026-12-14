@@ -67,10 +67,17 @@ final readonly class NotReached
         }
     }
 
-    /** Send to {name} again goes to one guest the message has not reached and is not still telling. */
-    public function assertResendable(GuestMessage $message, string $guestId): void
+    /**
+     * Send to {name} again goes to one guest the message has not reached, on channels it is not still telling them by: a text in progress leaves a bounced email free to go again.
+     *
+     * @param list<GuestChannel> $channels
+     */
+    public function assertResendable(GuestMessage $message, string $guestId, array $channels): void
     {
-        if (!Iter\contains($this->resendable($message)['guestIds'], $guestId)) {
+        $guest = $this->groups($message)[$guestId] ?? null;
+        $busy = null === $guest ? [] : Vec\filter($channels, static fn (GuestChannel $channel): bool => Iter\contains([self::IN_PROGRESS, self::HELD], $guest['channels'][$channel->value] ?? null));
+
+        if (null === $guest || self::REACHED === $guest['group'] || [] !== $busy) {
             throw ApiException::conflict('guest_message.not_resendable');
         }
     }
@@ -85,7 +92,7 @@ final readonly class NotReached
         }
     }
 
-    /** @param array{group: string, lines: list<string>, texted: bool} $guest */
+    /** @param array{group: string, lines: list<string>, channels: array<string, string>, texted: bool} $guest */
     private static function offersText(array $guest): bool
     {
         return self::REACHED !== $guest['group'] && !$guest['texted'] && [] === Vec\filter($guest['lines'], static fn (string $group): bool => Iter\contains([self::IN_PROGRESS, self::HELD, self::TOO_LATE], $group));
@@ -113,7 +120,7 @@ final readonly class NotReached
         );
     }
 
-    /** @return array<string, array{group: string, lines: list<string>, texted: bool}> each guest of the message, by id */
+    /** @return array<string, array{group: string, lines: list<string>, channels: array<string, string>, texted: bool}> each guest of the message, by id */
     private function groups(GuestMessage $message): array
     {
         $id = $message->getId()->toRfc4122();
@@ -132,7 +139,8 @@ final readonly class NotReached
         }
 
         return Dict\map_with_key($latest, static function (string $guestId, array $channels) use ($told, $now, $arrived): array {
-            $lines = Vec\map(Vec\values($channels), static fn (array $delivery): string => self::groupOf($delivery, $now));
+            $byChannel = Dict\map($channels, static fn (array $delivery): string => self::groupOf($delivery, $now));
+            $lines = Vec\values($byChannel);
             $group = match (true) {
                 isset($told[$guestId]) || isset($arrived[$guestId]) => self::REACHED,
                 [] === $lines => self::UNTOLD,
@@ -140,7 +148,7 @@ final readonly class NotReached
             };
             $text = $channels[GuestChannel::Texts->value] ?? null;
 
-            return ['group' => $group, 'lines' => $lines, 'texted' => null !== $text && DeliveryNotSentReason::NoAddress->value !== $text['reason']];
+            return ['group' => $group, 'lines' => $lines, 'channels' => $byChannel, 'texted' => null !== $text && DeliveryNotSentReason::NoAddress->value !== $text['reason']];
         });
     }
 
