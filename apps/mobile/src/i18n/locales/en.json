@@ -5413,6 +5413,7 @@
       "textWaitsUntil": "This text waits until {{time}}, their time.",
       "sentToSaid": "Sent to {{name}}.",
       "textNotSent": "Not sent. {{name}} is still not reached. Try again.",
+      "textSuppressed": "Not sent. Soirely can't email {{address}}. {{reason}}.",
       "costFailed": "The cost did not load. Nothing was sent. Try again.",
       "undo": "Undo",
       "markedSaid": "{{name}} is marked as told.",

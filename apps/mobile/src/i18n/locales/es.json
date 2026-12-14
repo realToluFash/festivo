@@ -5739,6 +5739,7 @@
       "textWaitsUntil": "This text waits until {{time}}, their time.",
       "sentToSaid": "Sent to {{name}}.",
       "textNotSent": "Not sent. {{name}} is still not reached. Try again.",
+      "textSuppressed": "No se envió. Soirely no puede enviar correos a {{address}}. {{reason}}.",
       "costFailed": "The cost did not load. Nothing was sent. Try again.",
       "undo": "Undo",
       "markedSaid": "{{name}} is marked as told.",
