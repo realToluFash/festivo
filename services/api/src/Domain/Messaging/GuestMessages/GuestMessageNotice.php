@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Messaging\GuestMessages;
 
+use App\Domain\Messaging\Conversations\EventReplyAddresses;
 use App\Domain\Messaging\GuestReplies\GuestReplyWording;
 use App\Domain\Messaging\Interfaces\FollowsDeliveryInterface;
 use App\Domain\Messaging\Interfaces\GuestInvitingInterface;
@@ -60,6 +61,7 @@ final readonly class GuestMessageNotice implements NotificationTypeInterface, Fo
         private WhatsAppNoticeTemplate $whatsAppNoticeTemplate,
         private FirstTexts $firstTexts,
         private InvitationWording $invitationWording,
+        private EventReplyAddresses $eventReplyAddresses,
         /** @var Closure(): GuestInvitingInterface resolved only once an invitation has gone, so the registry builds without the guest list it publishes to */
         #[AutowireServiceClosure(GuestInvitingInterface::class)]
         private Closure $guestInvitations,
@@ -161,13 +163,13 @@ final readonly class GuestMessageNotice implements NotificationTypeInterface, Fo
 
             return NotificationChannel::Sms === $channel
                 ? $this->text($message, $guest, $recipient)
-                : $this->invitationWording->email($event, $guest, $recipient->locale);
+                : $this->invitationWording->email($event, $guest, $recipient->locale)->withReplyTo($this->eventReplyAddresses->addressOf($event));
         }
 
         return match ($channel) {
             NotificationChannel::Sms => $this->text($message, $guest, $recipient),
             NotificationChannel::WhatsApp => $this->whatsApp($event, $guest ?? throw new LogicException('A WhatsApp message needs the guest\'s page.'), $recipient->locale),
-            default => $this->notice($event, $guest, $recipient->name, $recipient->locale),
+            default => $this->notice($event, $guest, $recipient->name, $recipient->locale)->withReplyTo($this->eventReplyAddresses->addressOf($event)),
         };
     }
 
