@@ -426,6 +426,12 @@ class Form(File):
         self.assertIn("ux draws on the board", found["uxBarred"])
         self.assertIn("board work is skipped on Codex", found["boardRole"])
 
+    def test_the_codex_home_is_absent_where_nothing_runs_on_codex(self):
+        found = self.run_page()
+        self.assertEqual(found["pmOnClaude"], {"codexHome": False, "claudeAccount": True})
+        self.assertEqual(found["defaultsAllOnClaude"],
+                         {"codexHome": False, "claudeAccount": True})
+
     def test_a_role_moved_to_codex_and_back_keeps_its_budget(self):
         found = self.run_page()
         self.assertEqual(found["codexSaveClearsBudget"]["maxBudgetUsd"], None)

@@ -99,6 +99,15 @@ out.pmOnCodex = {
   claudeAccount: f.has('claudeConfigDir'),
 };
 
+f = open('pm');
+out.pmOnClaude = { codexHome: f.has('codexHome'), claudeAccount: f.has('claudeConfigDir') };
+
+f = open('defaults');
+out.defaultsAllOnClaude = {
+  codexHome: f.has('codexHome'),
+  claudeAccount: f.has('claudeConfigDir'),
+};
+
 f = open('ux');
 out.uxBarred =
   f.window.document.querySelector('[data-field="runtime"] option[disabled]')?.textContent || null;
