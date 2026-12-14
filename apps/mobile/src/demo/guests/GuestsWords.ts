@@ -285,6 +285,8 @@ export const say = {
   askedAgain: (date: string) => `asked again ${date}`,
   wontBeAskedAgain: 'won’t be asked again',
   guestOf: (host: string) => `Guest of ${host}`,
+  guestOfNth: (host: string, nth: number) => `Guest of ${host} · ${nth}`,
+  companionNameOf: (nth: number, total: number) => `Companion’s full name, ${nth} of ${total}`,
   companions: (count: number) => (count === 1 ? '1 companion' : `${count} companions`),
   companionOf: (word: string) => `${W.companion} · ${word}`,
   ofTen: (count: number) => `${count} of 10`,

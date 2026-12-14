@@ -31,7 +31,7 @@ describe('a household in the details', () => {
       ['Chief Okonkwo-Williams', 'notcoming', true],
       ['Mrs Adaeze Okonkwo-Williams', 'coming', false],
       ['Kamsi Okonkwo-Williams', 'coming', false],
-      ['Your guest 4', 'coming', false],
+      ['Guest of Chief Okonkwo-Williams', 'coming', false],
     ]);
     const { coming, people } = householdCount(CHIEF);
     expect(HW.ofComing(coming, people)).toBe('3 of 4 coming');

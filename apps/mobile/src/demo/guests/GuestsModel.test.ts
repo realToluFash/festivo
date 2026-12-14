@@ -30,6 +30,9 @@ import {
   ASK_OWNER_STATES,
   cardWords,
   companionsAfterEdit,
+  companionsChanged,
+  namedBlanks,
+  unnamedCompanion,
   countsFrom,
   countsOf,
   doorMatches,
@@ -813,6 +816,40 @@ describe('a companion with a seat and a meal (sc-3773)', () => {
       name: '',
       kind: 'coming',
     });
+  });
+
+  it('names a blank place Guest of its host, numbered from the second blank', () => {
+    const host = 'Chief Mrs Folasade Okonkwo-Williams';
+
+    expect(namedBlanks(['Hauwa Bello', 'Musa Bello', ' '], host)).toEqual([
+      'Hauwa Bello',
+      'Musa Bello',
+      `Guest of ${host}`,
+    ]);
+    expect(namedBlanks(['', 'Hauwa Bello', ''], host)).toEqual([
+      `Guest of ${host}`,
+      'Hauwa Bello',
+      `Guest of ${host} · 2`,
+    ]);
+  });
+
+  it('reads a place named for its host, or not named at all, as unnamed', () => {
+    const musa = byKey('musa');
+
+    expect(unnamedCompanion(musa, `Guest of ${musa.name}`)).toBe(true);
+    expect(unnamedCompanion(musa, `Guest of ${musa.name} · 2`)).toBe(true);
+    expect(unnamedCompanion(musa, '')).toBe(true);
+    expect(unnamedCompanion(musa, 'Hauwa Bello')).toBe(false);
+  });
+
+  it('counts removing an only unnamed place, or adding a blank one, as a change', () => {
+    const musa = byKey('musa');
+    const amaka = byKey('amaka');
+
+    expect(companionsChanged([''], musa)).toBe(false);
+    expect(companionsChanged([], musa)).toBe(true);
+    expect(companionsChanged([], amaka)).toBe(false);
+    expect(companionsChanged([''], amaka)).toBe(true);
   });
 });
 
