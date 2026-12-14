@@ -52,7 +52,7 @@ import { type Previewing, previewStart } from './PreviewModel.ts';
 import { BRACED_BODY, DATED_BODY, PLAIN_BODY } from './PreviewSample.ts';
 import { type Refusal, TYPED_EDIT, refusalOf, reloaded, sayNobody } from './ScheduledSave.ts';
 import { EDGE } from './TokenText.ts';
-import { WAITS_STARTS, type Waits, type WaitsCheck } from './CheckWaits.ts';
+import { ADMIN, WAITS_STARTS, type Waits, type WaitsCheck } from './CheckWaits.ts';
 import {
   NO_STOPS,
   STOP_STATES,
@@ -106,6 +106,7 @@ import {
   toStartOf,
 } from './ToAudience.ts';
 import { idOf } from './ToSample.ts';
+import { pageOnlyOf, pageOnlyPerson } from './PageOnlySample.ts';
 import { reasonPerson } from './ReasonsSample.ts';
 import {
   SOIRELY_STOP_STATES,
@@ -265,6 +266,8 @@ export const MESSAGES_STATES = [
   'scheduledTooLate',
   'nobodyDue',
   ...REASON_STATES,
+  'resendLeftOut',
+  'resendShortAsk',
   ...TELL_KINDS,
   ...TO_STATES,
   'notLoaded',
@@ -397,7 +400,21 @@ export interface Thread {
 
 export interface Kept extends Thread {
   draft: Draft;
+  /** Its people's marks while another message is open, back on it when it opens again (sc-3966). */
+  marks?: DraftMarks;
 }
+
+type DraftMarks = Pick<
+  Messages,
+  | 'again'
+  | 'toldIn'
+  | 'waiting'
+  | 'texted'
+  | 'resentOn'
+  | 'resentOut'
+  | 'whatsAppHeld'
+  | 'fixedBefore'
+>;
 
 export interface TellPart {
   item: string;
@@ -470,7 +487,9 @@ export interface Messages {
   changeRow: ChangeRow | null;
   fixing: boolean;
   fixed: Partial<Record<PersonKey, string>>;
-  how: Partial<Record<PersonKey, FixKind>>;
+  /** Every fix and add made for a person, the latest last, so a resend can tell them on each channel they were given. */
+  hows: Partial<Record<PersonKey, readonly FixKind[]>>;
+  fixedBefore?: readonly PersonKey[];
   again: Partial<Record<string, string>>;
   waiting: readonly string[];
   toldIn: Partial<Record<string, string>>;
@@ -505,9 +524,16 @@ export interface Messages {
   tap?: TapCase;
   /** sc-3966: Parking told by Email only, or the just-sent message with a text waiting for the morning. */
   sample?: ReachSample;
+  /** The resend check's ticks as the host chose them, set by a state; pressing Resend opens on the message's own. */
+  resendTicks?: Readonly<Record<ChannelKey, boolean>> | undefined;
   /** The person whose Try SMS instead is open, and what Send by SMS did, by message. */
   trying?: string | null;
   texted?: Partial<Record<string, Texted>>;
+  /** A resend of a message that went on no channel: the channels each person was told on, and how many of those not drawn it told (sc-3966, Decided 14 Dec). */
+  resentOn?: Partial<Record<string, readonly ChannelKey[]>>;
+  resentOut?: number;
+  /** Those whose resend by WhatsApp waits for credits, as a held text does. */
+  whatsAppHeld?: readonly string[];
   /** A day's Reminders to answer as its own row in Done (sc-3974, #108088). */
   autoSent?: boolean;
   /** Opened while its deliveries load: the head and line show, the receipt is quiet shapes (pm, 29 Nov, on #108146). */
@@ -680,7 +706,7 @@ const BASE: Messages = {
   changeRow: null,
   fixing: false,
   fixed: {},
-  how: {},
+  hows: {},
   again: {},
   waiting: [],
   toldIn: {},
@@ -1036,12 +1062,18 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
     case 'fix':
       return { ...BASE, open: parking, fixing: true };
     case 'fixed':
-      return { ...BASE, open: parking, fixed: { tomas: FIXED_ADDRESS } };
+      return {
+        ...BASE,
+        open: parking,
+        fixed: { tomas: FIXED_ADDRESS },
+        hows: { tomas: ['fixEmail'] },
+      };
     case 'sentAgain':
       return {
         ...BASE,
         open: parking,
         fixed: { tomas: FIXED_ADDRESS },
+        hows: { tomas: ['fixEmail'] },
         again: { 'parking.tomas': SENT_AGAIN_AT },
         said: 'parking.tomas',
       };
@@ -1050,7 +1082,7 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
         ...BASE,
         open: parking,
         fixed: { joaquin: ADDED.email },
-        how: { joaquin: 'addEmail' },
+        hows: { joaquin: ['addEmail'] },
         filter: 'none',
       };
     case 'addedPhone':
@@ -1058,7 +1090,7 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
         ...BASE,
         open: parking,
         fixed: { lars: ADDED.phone },
-        how: { lars: 'addPhone' },
+        hows: { lars: ['addPhone'] },
         filter: 'optedOut',
       };
     case 'notNow':
@@ -1066,6 +1098,7 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
         ...BASE,
         open: parking,
         fixed: { tomas: FIXED_ADDRESS },
+        hows: { tomas: ['fixEmail'] },
         waiting: ['parking.tomas'],
       };
     case 'told':
@@ -1187,6 +1220,21 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
       };
     case 'trySmsSent':
       return reduce(startOf('trySms', wide), { type: 'sendBySms', key: 'olumide' });
+    case 'resendLeftOut': {
+      const chidi = reduce(startOf('trySms', wide), { type: 'sendBySms', key: 'chidi' });
+      const held = reduce({ ...chidi, balance: 0 }, { type: 'sendBySms', key: 'olumide' });
+
+      return {
+        ...held,
+        open: { kind: 'many', key: 'parking' },
+        said: null,
+        filter: null,
+        resending: true,
+        resendTicks: { email: true, sms: true, wa: false },
+      };
+    }
+    case 'resendShortAsk':
+      return { ...startOf('resendLeftOut', wide), waits: ADMIN };
     case 'closedReached':
       return {
         ...BASE,
@@ -1196,9 +1244,23 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
         kept: [],
         filter: 'bounced',
         fixed: { tomas: FIXED_ADDRESS },
+        hows: { tomas: ['fixEmail'] },
       };
     case 'reachedQuiet':
       return { ...startOf('sentReached', wide), sample: 'nightText' };
+    case 'sentPageOnly':
+      return {
+        ...BASE,
+        thread: NEW_THREAD,
+        draft: { ...sampleDraft('sent'), channels: { email: false, sms: false, wa: false } },
+        open: { kind: 'reached', of: 'draft' },
+      };
+    case 'sentPageOnlyResent':
+      return {
+        ...startOf('sentPageOnly', wide),
+        resentOn: { 'draft.kwame': ['email'], 'draft.marta': ['email'] },
+        resentOut: pageOnlyOf(resultOf(sampleDraft('sent')).count).drawnOut,
+      };
     default:
       return BASE;
   }
@@ -1261,7 +1323,7 @@ export type Action =
   | { type: 'cancelTrySms' }
   | { type: 'sendBySms'; key: PersonKey }
   | { type: 'resending'; open: boolean }
-  | { type: 'resent' }
+  | { type: 'resent'; ticks?: Readonly<Record<ChannelKey, boolean>> }
   | { type: 'bell'; open: boolean }
   | { type: 'allRead' }
   | { type: 'told'; words: string | null }
@@ -1363,18 +1425,19 @@ export function tickDraft(draft: Draft): Draft {
 }
 
 function park(m: Messages): Messages {
-  if (m.thread == null || m.draft == null) return { ...m, thread: null, draft: null };
+  if (m.thread == null || m.draft == null) return { ...anotherDraft(m), thread: null, draft: null };
+  const kept = { ...m.thread, draft: m.draft, marks: marksOf(m) };
 
-  return { ...m, thread: null, draft: null, kept: [{ ...m.thread, draft: m.draft }, ...m.kept] };
+  return { ...anotherDraft(m), thread: null, draft: null, kept: [kept, ...m.kept] };
 }
 
 function activate(m: Messages, find: (kept: Kept) => boolean): Messages {
   const target = m.kept.find(find);
   if (target == null) return m;
   const parked = park({ ...m, kept: m.kept.filter((kept) => kept !== target) });
-  const { draft, ...thread } = target;
+  const { draft, marks, ...thread } = target;
 
-  return { ...parked, thread, draft };
+  return { ...withMarks(parked, marks), thread, draft };
 }
 
 function baseOf(open: Open): ManyKey | null {
@@ -1415,6 +1478,67 @@ function opened(m: Messages, open: Open): Messages {
     : next;
 }
 
+const DRAFT_AT = 'draft.';
+
+function notDraft<T>(marks: Partial<Record<string, T>> | undefined): Partial<Record<string, T>> {
+  return Object.fromEntries(
+    Object.entries(marks ?? {}).filter(([at]) => !at.startsWith(DRAFT_AT)),
+  ) as Partial<Record<string, T>>;
+}
+
+function onlyDraft<T>(marks: Partial<Record<string, T>> | undefined): Partial<Record<string, T>> {
+  return Object.fromEntries(
+    Object.entries(marks ?? {}).filter(([at]) => at.startsWith(DRAFT_AT)),
+  ) as Partial<Record<string, T>>;
+}
+
+function marksOf(m: Messages): DraftMarks {
+  return {
+    again: onlyDraft(m.again),
+    toldIn: onlyDraft(m.toldIn),
+    waiting: m.waiting.filter((at) => at.startsWith(DRAFT_AT)),
+    texted: onlyDraft(m.texted),
+    resentOn: onlyDraft(m.resentOn),
+    resentOut: m.resentOut ?? 0,
+    whatsAppHeld: (m.whatsAppHeld ?? []).filter((at) => at.startsWith(DRAFT_AT)),
+    fixedBefore: m.fixedBefore ?? [],
+  };
+}
+
+/** `m` holds no draft marks once parked, so the kept message's own go back on as they were. */
+function withMarks(m: Messages, marks: DraftMarks | undefined): Messages {
+  if (marks == null) return m;
+
+  return {
+    ...m,
+    again: { ...m.again, ...marks.again },
+    toldIn: { ...m.toldIn, ...marks.toldIn },
+    waiting: [...m.waiting, ...marks.waiting],
+    texted: { ...m.texted, ...marks.texted },
+    resentOn: { ...m.resentOn, ...marks.resentOn },
+    resentOut: marks.resentOut ?? 0,
+    whatsAppHeld: [...(m.whatsAppHeld ?? []), ...(marks.whatsAppHeld ?? [])],
+    fixedBefore: marks.fixedBefore ?? [],
+  };
+}
+
+/** A new message or a follow-up starts with nobody texted, resent, marked, sent again or open in Try SMS instead: those belonged to the last one (sc-3966). */
+function anotherDraft(m: Messages): Messages {
+  return {
+    ...m,
+    again: notDraft(m.again),
+    toldIn: notDraft(m.toldIn),
+    waiting: m.waiting.filter((at) => !at.startsWith(DRAFT_AT)),
+    texted: notDraft(m.texted),
+    resentOn: notDraft(m.resentOn),
+    resentOut: 0,
+    whatsAppHeld: (m.whatsAppHeld ?? []).filter((at) => !at.startsWith(DRAFT_AT)),
+    fixedBefore: Object.keys(m.fixed) as PersonKey[],
+    said: m.said?.startsWith(DRAFT_AT) === true ? null : m.said,
+    trying: m.trying?.startsWith(DRAFT_AT) === true ? null : (m.trying ?? null),
+  };
+}
+
 function fresh(
   m: Messages,
   base: ManyKey | null,
@@ -1440,7 +1564,7 @@ function followedUp(m: Messages, base: ManyKey | null): Messages {
   if (here.draft.step !== 'sent' && here.draft.step !== 'sending') return here;
 
   return {
-    ...here,
+    ...anotherDraft(here),
     thread: { ...here.thread, earlier: [...here.thread.earlier, here.draft] },
     draft: { ...blankDraft(), to: here.draft.to, channels: here.draft.channels },
   };
@@ -1765,7 +1889,10 @@ export function reduce(m: Messages, action: Action): Messages {
         ...m,
         fixing: false,
         fixed: { ...m.fixed, [action.key]: action.address },
-        how: { ...m.how, [action.key]: action.how ?? 'fixEmail' },
+        hows: {
+          ...m.hows,
+          [action.key]: [...(m.hows[action.key] ?? []), action.how ?? 'fixEmail'],
+        },
         waiting: m.waiting.filter((at) => at !== personAt(reachedOf(m), action.key)),
         told: W.saved,
       };
@@ -1787,7 +1914,7 @@ export function reduce(m: Messages, action: Action): Messages {
     case 'cancelTrySms':
       return { ...m, trying: null };
     case 'sendBySms': {
-      const mobile = reasonPerson(action.key)?.mobile;
+      const mobile = (reasonPerson(action.key) ?? pageOnlyPerson(action.key))?.mobile;
       if (m.closed != null || mobile == null) return m;
       const refused = stopRefused(m, `person.${action.key}`);
       if (refused != null) return refused;
@@ -1823,13 +1950,22 @@ export function reduce(m: Messages, action: Action): Messages {
     case 'resending': {
       const refused = action.open ? stopRefused(m, 'resend', onSendPress) : null;
       if (refused != null) return refused;
-      return { ...m, resending: action.open && m.closed == null && !readsOnly(m) };
+      return {
+        ...m,
+        resending: action.open && m.closed == null && !readsOnly(m),
+        resendTicks: undefined,
+      };
     }
     case 'resent': {
       const refused = stopRefused(m, 'resend');
       if (refused != null)
-        return { ...refused, resending: false, open: { kind: 'reached', of: reachedOf(m) } };
-      return { ...m, resending: false };
+        return {
+          ...refused,
+          resending: false,
+          resendTicks: undefined,
+          open: { kind: 'reached', of: reachedOf(m) },
+        };
+      return { ...m, resending: false, resendTicks: undefined };
     }
     case 'bell':
       return { ...m, bell: action.open };
@@ -2186,11 +2322,12 @@ export function resultOf(draft: Draft): {
   seen: number;
 } {
   const check = checkOf(draft);
+  const pageOnly = !draft.channels.email && !draft.channels.sms && !draft.channels.wa;
 
   return {
     count: check.count,
-    reached: check.count - check.cantTell,
-    soFar: draft.soFar ?? Math.round(check.count * 0.4),
+    reached: pageOnly ? 0 : check.count - check.cantTell,
+    soFar: draft.soFar ?? (pageOnly ? 0 : Math.round(check.count * 0.4)),
     seen: draft.seen,
   };
 }

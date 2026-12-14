@@ -65,7 +65,7 @@ import { ToPopover } from './MessagesTo.tsx';
 import { ChosenChips, LeftOutLine } from './MessagesChoose.tsx';
 import { SmsClock, SmsReach, SmsWait } from './MessagesSms.tsx';
 import { smsReachLine } from './messagesSms.ts';
-import { WaitBlock } from './MessagesWaits.tsx';
+import { WaitBlock, WaysPast } from './MessagesWaits.tsx';
 import { StoppedAbove, StoppedSlot } from './SendingStopped.tsx';
 import { RESEND_AT, STOPPED_FOCUS, useSendingStopped } from './useSendingStopped.ts';
 import { waitsCheckOf, waitsOf } from './messagesWaits.ts';
@@ -888,16 +888,21 @@ export function ResendCard() {
   const { inbox, act, focus, tell, to } = useInbox();
   const resend = inbox.resend;
   const sentenceId = useId();
+  const lineId = useId();
   const stop = useSendingStopped('reached', RESEND_AT);
+  const [asked, setAsked] = useState(false);
 
   if (resend == null) return null;
 
   const { thread, ticks } = resend;
-  const check = resendOf(inbox, thread, ticks, to.book.groups);
+  const of = resend.of ?? reachedOfThread(thread, inbox);
+  const check = resendOf(inbox, thread, ticks, to.book.groups, of);
   const none = check.count === 0;
+  const firstTell = of === 'pageOnly';
+  const waits = !none && inbox.balance === 0 && check.texts + check.whatsApps > 0;
 
   function back(): void {
-    act({ kind: 'reached', of: reachedOfThread(thread, inbox), thread });
+    act({ kind: 'reached', of, thread });
     focus('resend');
   }
 
@@ -912,24 +917,28 @@ export function ResendCard() {
       <p id={sentenceId} className="mg-check-sentence" tabIndex={-1} data-focus="check">
         {none ? many('noneTellable', check.waiting) : many('cannotUndo', check.count)}
       </p>
-      <p className="mg-check-line">{none ? MW.addFirst : MW.alreadyOnPage}</p>
-      {!none && (
-        <div className="mg-ticks">
-          {CHANNELS.map((channel) => (
-            <TickChip
-              key={channel}
-              word={channelWord(channel)}
-              on={ticks[channel]}
-              onToggle={() =>
-                act({
-                  kind: 'resend',
-                  resend: { ...ticks, [channel]: !ticks[channel] },
-                })
-              }
-            />
-          ))}
-        </div>
+      <p id={lineId} className="mg-check-line">
+        {none ? MW.addFirst : firstTell ? MW.alreadyOnPageFirst : MW.alreadyOnPage}
+      </p>
+      <div className="mg-ticks" role="group" aria-labelledby={lineId}>
+        {CHANNELS.map((channel) => (
+          <TickChip
+            key={channel}
+            word={channelWord(channel)}
+            on={ticks[channel]}
+            onToggle={() =>
+              act({
+                kind: 'resend',
+                resend: { ...ticks, [channel]: !ticks[channel] },
+              })
+            }
+          />
+        ))}
+      </div>
+      {check.inProgress > 0 && (
+        <p className="mg-check-ink">{many('leftOutInProgress', check.inProgress)}</p>
       )}
+      {check.held > 0 && <p className="mg-check-ink">{many('leftOutHeld', check.held)}</p>}
       {!none && check.unconfirmed > 0 && (
         <p className="mg-check-ink">{many('notConfirmedIncluded', check.unconfirmed)}</p>
       )}
@@ -952,9 +961,18 @@ export function ResendCard() {
           )}
         </div>
       )}
-      {!none && check.credits > 0 && (
+      {waits && (
+        <div className="mg-waits">
+          {check.texts > 0 && <p className="mg-check-ink">{many('smsWaits', check.texts)}</p>}
+          {check.whatsApps > 0 && (
+            <p className="mg-check-ink">{many('whatsAppWaits', check.whatsApps)}</p>
+          )}
+          <WaysPast asked={asked} onAsked={() => setAsked(true)} />
+        </div>
+      )}
+      {!none && inbox.balance > 0 && check.credits > 0 && (
         <p className="mg-credits">
-          {many('textsUse', check.credits)}{' '}
+          {many(check.whatsAppCredits > 0 ? 'textsAndWhatsAppUse' : 'textsUse', check.credits)}{' '}
           {filled(MW.creditsAfter, { count: inbox.balance - check.credits })}
         </p>
       )}
@@ -970,10 +988,11 @@ export function ResendCard() {
               className="button button-primary mg-go"
               onClick={() => {
                 if (stop.confirm()) {
-                  act({ kind: 'reached', of: reachedOfThread(thread, inbox), thread });
+                  act({ kind: 'reached', of, thread });
                   focus(STOPPED_FOCUS);
                   return;
                 }
+                act({ kind: 'resent', thread, ticks });
                 act({ kind: 'resend', resend: null });
                 tell(many('queued', check.count));
                 focus('heading');
