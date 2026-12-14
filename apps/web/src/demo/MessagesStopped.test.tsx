@@ -103,17 +103,17 @@ describe('Messages while Soirely has stopped the organisation’s messages (sc-1
     expect(refusal()?.textContent).toBe(`${LEAD} Your guests stay not yet invited.`);
   });
 
-  it('counts the texts it cancelled as not reached, in their own group', SLOW, async () => {
-    await messages('stoppedCaught');
+  it(
+    'counts the texts it cancelled as not reached, in their own group, each read the same whatever it waited for',
+    SLOW,
+    async () => {
+      await messages('stoppedCaught');
 
-    expect(await screen.findByText(/Reached 129 of 142/u, {}, WAIT)).toBeDefined();
-    expect(screen.getAllByText(/Not sent: messages stopped/u).length).toBeGreaterThan(0);
-    expect(
-      screen.getAllByText(
-        /Text waited until 09:00, their time, and was cancelled when messages were stopped\.$/u,
-      ),
-    ).toHaveLength(2);
-  });
+      expect(await screen.findByText(/Reached 129 of 142/u, {}, WAIT)).toBeDefined();
+      expect(screen.getAllByText('SMS · Not sent: messages stopped')).toHaveLength(2);
+      expect(screen.queryByText(/waited until/u)).toBeNull();
+    },
+  );
 
   it('says why a scheduled message it caught whole will not go', SLOW, async () => {
     await messages('stoppedWhole');

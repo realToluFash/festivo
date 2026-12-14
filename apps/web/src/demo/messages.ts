@@ -18,7 +18,6 @@ import {
   HW,
   STOPPED_GROUP,
   STOPPED_STATES,
-  caughtLine,
   haltOf,
   isStoppedState,
 } from './sendingStopped.ts';
@@ -1508,13 +1507,13 @@ export const REASONS_UNREACHED: readonly Unreached[] = [
   person('mei', 'Mei Lin Chen', 'none', NOTHING, ['addEmail', 'addPhone', 'toldInPerson']),
 ];
 
-/** sc-156159: texts still waiting for the morning when Soirely stopped the organisation's messages. */
+/** sc-156159: a text the stop cancelled while it waited. The stop overwrites what it waited for (credits, the morning, a retry), so every one reads the same, with no line under it (14 Dec, dev3's #172867). */
 const caughtText: Line = {
   mark: 'notsent',
-  word: `${MW.sms} · ${MW.notSent}`,
-  why: caughtLine(QUIET_UNTIL),
+  word: `${MW.sms} · ${HW.caughtGroup}`,
 };
 
+/** Ngozi's text waited for credits and Liam's for his morning: the page cannot tell them apart. */
 export const STOPPED_UNREACHED: readonly Unreached[] = [
   ...PARKING_UNREACHED,
   person('ngozi', 'Ngozi Umeh', 'stopped', [caughtText, NO_EMAIL], ['toldInPerson']),

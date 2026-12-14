@@ -13,7 +13,7 @@ import {
 } from './MessagesSample.ts';
 import { CHANNEL_WORD, W, say } from './MessagesWords.ts';
 import { NW } from './NoticeWords.ts';
-import { QUIET_ENDS, STW } from './SoirelyStop.ts';
+import { STW } from './SoirelyStop.ts';
 import { type ReachSample, TEXTED_LINE } from './TrySms.ts';
 
 /** Parking told by Email only (Messaging-B-Phone-More-2, 4): every reason sc-3942 words, and who has a mobile on record. Made up, as the rest of the sample. */
@@ -196,18 +196,14 @@ const caughtText = (key: PersonKey, initials: string, name: string): NotReached 
   initials,
   name,
   lines: [
-    {
-      mark: 'notsent',
-      word: say.where(CHANNEL_WORD.sms, W.notSent),
-      under: STW.caughtText(QUIET_ENDS),
-    },
+    { mark: 'notsent', word: say.where(CHANNEL_WORD.sms, STW.group) },
     { mark: 'none', word: CHANNEL_WORD.email, reason: W.noEmail },
     PAGE_LINE,
   ],
   fixes: [W.toldInPerson],
 });
 
-/** `messagesStoppedCaught`: Parking's texts to these two waited for their morning when the stop ran, so they are not reached. */
+/** `messagesStoppedCaught`: Hana's text waited for credits and Mateo's for his morning when the stop ran. The stop overwrites what a text waited for, so both read the same, with no line under (14 Dec, dev3's #172867). */
 export const STOP_CAUGHT_GROUP: ReachGroup = {
   key: 'stopped',
   mark: 'notsent',
