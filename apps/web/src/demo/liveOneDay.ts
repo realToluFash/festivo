@@ -53,6 +53,22 @@ export function runOfShowOf(eventId: string): Milestone[] {
   ];
 }
 
+/** sc-169714: Dîner has no Reply by, so its picks close as it starts (`PicksClose::of`), an automatic row read after the start, which holds Next up. */
+export function dinerClosesOf(eventId: string): Milestone[] {
+  if (eventId !== DINER_ID) return [];
+
+  return [
+    {
+      at: '2026-11-03T19:00:00Z',
+      title: 'Picks close',
+      note: null,
+      owner: 'automatic',
+      area: 'menu',
+      action: { label: 'Open the menu', link: `/demo/events/${DINER_ID}/menu` },
+    },
+  ];
+}
+
 /** While it is happening now with nothing ahead, the card has no step at all: not the finished line, and no Duplicate. */
 export function stepless(
   phase: EventPhase,

@@ -185,6 +185,17 @@ describe('the checks catch what they are for', () => {
     ]);
   });
 
+  it('lets a plural form take the count English writes as a digit, and no other slot', () => {
+    const mismatches = slotParity(
+      surfaceFor('packages/i18n-lint/src/__fixtures__/one-takes-its-count'),
+    );
+
+    expect(mismatches).toEqual([
+      { locale: 'fr', key: 'next_one', expected: ['date'], actual: ['count'] },
+      { locale: 'fr', key: 'guest', expected: [], actual: ['count'] },
+    ]);
+  });
+
   it('notices a plural family with only one half', () => {
     const incomplete = pluralFamilies(
       surfaceFor('packages/i18n-lint/src/__fixtures__/half-plural'),

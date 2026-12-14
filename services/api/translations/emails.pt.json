@@ -272,7 +272,7 @@
     "retentionNotice.event": "· {event}, terminado: {day}",
     "retentionNotice.what": "O nome e os dados de contacto de cada convidado são eliminados, apenas desse evento. A resposta, o lugar e o contributo para as contagens, bem como os custos do evento, mantêm-se. Os dados eliminados não podem ser recuperados.",
     "retentionNotice.hold": "Para deixar um evento fora desta execução, retenha-o antes de {instant}. Um proprietário ou um administrador pode fazê-lo em Definições > Dados e controlo > Eliminar os dados dos convidados após um evento, indicando um motivo. O evento fica fora de todas as execuções até um proprietário ou um administrador o libertar:",
-    "retentionNotice.export": "Nobody can hold an event back on your plan. To keep an event’s guest list first, open its Guests page and choose Export. Each event is exported on its own.",
+    "retentionNotice.export": "Ninguém pode reter um evento no seu plano. Para guardar primeiro a lista de convidados de um evento, abra a página Convidados e escolha Exportar. Cada evento é exportado separadamente.",
     "retentionNotice.footer": "Recebe esta mensagem porque é proprietário ou administrador de {organisation}.",
     "planEnquiry.trialEnds": "A organização está num teste do Enterprise até {day}."
 }

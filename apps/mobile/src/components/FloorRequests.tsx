@@ -33,6 +33,7 @@ import {
 
 import { dateLocale } from '../i18n/index.ts';
 import { flagWords } from '../kit/flagWords.ts';
+import { type RequestPart, requestStop, requestStops } from '../kit/planFocus.ts';
 import {
   cardActions,
   type RequestLine,
@@ -92,6 +93,7 @@ export function RequestsPart({
   onDone,
   onDecline,
   onRefused,
+  stops,
 }: {
   read: FloorRead;
   table: FloorTable;
@@ -108,6 +110,14 @@ export function RequestsPart({
   onDone: (request: GuestRequestRead) => void | Promise<RequestClosing>;
   onDecline: (request: GuestRequestRead, reason: string) => Promise<RequestClosing>;
   onRefused: (request: GuestRequestRead, line: RequestLine) => void;
+  /** Service's docked panel names each button's view, and hears their order whenever it changes (sc-146603). */
+  stops?:
+    | {
+        ref: (key: string) => (node: ViewInstance | TextInputInstance | null) => void;
+        heard: (key: string) => { onFocus: () => void; onBlur: () => void };
+        onRun: (run: readonly string[]) => void;
+      }
+    | undefined;
 }) {
   const { t } = useTranslation();
   const open = openRequestsAt(read, table.key);
@@ -158,6 +168,19 @@ export function RequestsPart({
     // Only opening or keeping the form moves focus.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [declining]);
+
+  const actionsOf = (request: GuestRequestRead) =>
+    request.closed != null || room?.manage === false ? [] : cardActions(request, lines[request.id]);
+  const runKey = requestStops(
+    shownOpen.map((request) => ({ id: request.id, actions: actionsOf(request) })),
+    declining,
+  ).join(' ');
+  const onRun = stops?.onRun;
+  useEffect(() => {
+    onRun?.(runKey === '' ? [] : runKey.split(' '));
+  }, [runKey, onRun]);
+  const stopRef = (id: string, part: RequestPart) => stops?.ref(requestStop(id, part));
+  const stopHeard = (id: string, part: RequestPart) => stops?.heard(requestStop(id, part));
 
   // On Android a pressed button that goes hands the keys to the page's first view, so they are put on the next request in the panel (sc-169348).
   useEffect(() => {
@@ -393,9 +416,16 @@ export function RequestsPart({
                       ref={(node) => {
                         reasonRef.current = node;
                         drawn('reason', request, node);
+                        stopRef(request.id, 'reason')?.(node);
                       }}
-                      onFocus={() => came(request)}
-                      onBlur={() => left(request, 'reason')}
+                      onFocus={() => {
+                        came(request);
+                        stopHeard(request.id, 'reason')?.onFocus();
+                      }}
+                      onBlur={() => {
+                        left(request, 'reason');
+                        stopHeard(request.id, 'reason')?.onBlur();
+                      }}
                       value={reason}
                       onChangeText={(typed) => {
                         const next = typedWithin(reason, typed, DECLINE_REASON_MAX);
@@ -410,18 +440,36 @@ export function RequestsPart({
                     <SecondaryButton
                       label={t('service.floor.requests.keep')}
                       tall={phone}
-                      ref={(node) => drawn('keep', request, node)}
+                      ref={(node) => {
+                        drawn('keep', request, node);
+                        stopRef(request.id, 'keep')?.(node);
+                      }}
                       onPress={() => keep(request)}
-                      onFocus={() => came(request)}
-                      onBlur={() => left(request, 'keep')}
+                      onFocus={() => {
+                        came(request);
+                        stopHeard(request.id, 'keep')?.onFocus();
+                      }}
+                      onBlur={() => {
+                        left(request, 'keep');
+                        stopHeard(request.id, 'keep')?.onBlur();
+                      }}
                       testID={`floor.request.keep.${request.id}`}
                     />
                     <PrimaryButton
                       label={t('service.floor.requests.declineSend')}
-                      ref={(node) => drawn('declineSend', request, node)}
+                      ref={(node) => {
+                        drawn('declineSend', request, node);
+                        stopRef(request.id, 'declineSend')?.(node);
+                      }}
                       onPress={() => void sendDecline(request)}
-                      onFocus={() => came(request)}
-                      onBlur={() => left(request, 'declineSend')}
+                      onFocus={() => {
+                        came(request);
+                        stopHeard(request.id, 'declineSend')?.onFocus();
+                      }}
+                      onBlur={() => {
+                        left(request, 'declineSend');
+                        stopHeard(request.id, 'declineSend')?.onBlur();
+                      }}
                       testID={`floor.request.declineSend.${request.id}`}
                     />
                   </View>
@@ -430,16 +478,25 @@ export function RequestsPart({
                 room?.manage !== false && (
                   <RequestButtons
                     request={request}
-                    actions={cardActions(request, lines[request.id])}
+                    actions={actionsOf(request)}
                     phone={phone}
                     onTake={() => void pressIn(request, 'take', () => onTake(request))}
                     onDone={() => void pressIn(request, 'done', () => onDone(request))}
                     onDecline={() => openDecline(request)}
                     firstRef={(node) => buttonRefs.current.set(request.id, node)}
                     declineRef={(node) => declineRefs.current.set(request.id, node)}
-                    drawn={(action, node) => drawn(action, request, node)}
-                    onCame={() => came(request)}
-                    onLeft={(action) => left(request, action)}
+                    drawn={(action, node) => {
+                      drawn(action, request, node);
+                      stopRef(request.id, action)?.(node);
+                    }}
+                    onCame={(action) => {
+                      came(request);
+                      stopHeard(request.id, action)?.onFocus();
+                    }}
+                    onLeft={(action) => {
+                      left(request, action);
+                      stopHeard(request.id, action)?.onBlur();
+                    }}
                   />
                 )
               )}
@@ -586,7 +643,7 @@ function RequestButtons({
   firstRef: (node: ViewInstance | null) => void;
   declineRef: (node: ViewInstance | null) => void;
   drawn: (action: RequestAction, node: ViewInstance | null) => void;
-  onCame: () => void;
+  onCame: (action: RequestAction) => void;
   onLeft: (action: RequestAction) => void;
 }) {
   const { t } = useTranslation();
@@ -609,7 +666,7 @@ function RequestButtons({
               drawn(action, node);
             }}
             onPress={press[action]}
-            onFocus={onCame}
+            onFocus={() => onCame(action)}
             onBlur={() => onLeft(action)}
             testID={`floor.request.${action}.${request.id}`}
           />
@@ -624,7 +681,7 @@ function RequestButtons({
               drawn(action, node);
             }}
             onPress={press[action]}
-            onFocus={onCame}
+            onFocus={() => onCame(action)}
             onBlur={() => onLeft(action)}
             testID={`floor.request.${action}.${request.id}`}
           />
