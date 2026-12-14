@@ -443,7 +443,8 @@ export function accept(plan: Plan, card: Card, table: string | null): Done | nul
   const rows = card.rows.map((row) => {
     if (changed.includes(row)) return { ...row, at: 'stale' as const };
     if (!ok.includes(row)) return row;
-    return { ...row, at: 'accepted' as const, people: liveMarks(plan, row).length };
+    const marks = liveMarks(plan, row);
+    return { ...row, at: 'accepted' as const, marks, people: marks.length };
   });
   const words =
     ok.length === 0

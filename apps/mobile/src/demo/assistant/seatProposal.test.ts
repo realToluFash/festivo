@@ -232,6 +232,28 @@ describe('the card', () => {
     expect(
       seated.items.find((it) => it.id === 't8')?.chairs.filter((c) => c.who === 'Amaka Eze'),
     ).toEqual([]);
+
+    const settled = done?.card.rows.find((one) => one.table === 't8');
+    expect(settled?.at).toBe('accepted');
+    expect(namesOf(settled?.marks ?? [])).toBe('2 guests of Amaka Eze');
+    expect(settled?.people).toBe(2);
+
+    const reopened = undone(done?.card ?? card, ['t8']).rows.find((one) => one.table === 't8');
+    expect(reopened?.at).toBe('pending');
+    expect(namesOf(reopened == null ? [] : liveMarks(after, reopened))).toBe(
+      '2 guests of Amaka Eze',
+    );
+  });
+
+  it('names only the guests an accepted row seated, once a colleague took some of its guests', () => {
+    const card = proposalFor(plan(), 'everyone');
+    const after = seatedOn(plan(), colleagueSeats(plan(), 't7'));
+    const done = accept(after, card, 't10');
+    const settled = done?.card.rows.find((one) => one.table === 't10');
+    expect(settled?.at).toBe('accepted');
+    expect(settled?.marks.map((mark) => mark.who)).not.toContain('Inês Duarte');
+    expect(settled?.people).toBe(settled?.marks.length);
+    expect(done?.seat.filter((mark) => mark.table === 't10')).toEqual(settled?.marks);
   });
 
   it('puts the seats back on Undo, and opens their row again', () => {
