@@ -19,6 +19,7 @@ export type ReceiptGroup =
   | 'optedOut'
   | 'skipped'
   | 'cant'
+  | 'pageOnly'
   | 'reached';
 
 export const RECEIPT_ORDER: readonly ReceiptGroup[] = [
@@ -31,6 +32,7 @@ export const RECEIPT_ORDER: readonly ReceiptGroup[] = [
   'optedOut',
   'skipped',
   'cant',
+  'pageOnly',
   'reached',
 ];
 
@@ -45,6 +47,7 @@ export const RECEIPT_GROUP_KEY = {
   optedOut: 'optedOut',
   skipped: 'skipped',
   cant: 'cantBeTold',
+  pageOnly: 'pageOnly',
   reached: 'reached',
 } as const satisfies Record<ReceiptGroup, string>;
 
@@ -150,8 +153,15 @@ export const WHO_ORDER: readonly WhoGroup[] = [
 
 export type Show = 'everyone' | 'notReached' | WhoGroup;
 
+/** One person on Who it reached: their latest line on each channel, none when no channel was used for them (On their page only, sc-3966). */
+export interface WhoRow<T> {
+  guestId: string;
+  name: string | null;
+  lines: T[];
+}
+
 export interface WhoItReached<T> {
-  groups: { group: WhoGroup; guests: T[][] }[];
+  groups: { group: WhoGroup; guests: WhoRow<T>[] }[];
   reached: number;
   of: number;
 }
@@ -164,10 +174,20 @@ export function latestLines<T extends { channel: string }>(lines: readonly T[]):
   return [...latest.values()];
 }
 
-/** Each guest once, in the first section that applies: Reached when a channel reached them, Marked as told when the hosts marked them, otherwise their not-reached group. */
-export function whoItReached<T extends Delivered & { guestId: string; channel: string }>(
+/** Each guest once, in the first section that applies: Reached when a channel reached them, Marked as told when the hosts marked them, otherwise their not-reached group. A guest the message went to with no channel (`untold`) is On their page only (Decided, 14 Dec). */
+export function whoItReached<
+  T extends Delivered & { guestId: string; channel: string; name?: string | null },
+>(
   deliveries: readonly T[],
-  { now, told = {} }: { now?: number | undefined; told?: Readonly<Record<string, unknown>> } = {},
+  {
+    now,
+    told = {},
+    untold = [],
+  }: {
+    now?: number | undefined;
+    told?: Readonly<Record<string, unknown>>;
+    untold?: readonly { guestId: string; name: string | null }[] | undefined;
+  } = {},
 ): WhoItReached<T> {
   const all = byGuest(deliveries);
   const arrived = new Set(
@@ -175,22 +195,30 @@ export function whoItReached<T extends Delivered & { guestId: string; channel: s
       .filter((lines) => lines.some((line) => receiptGroupOf(line, now) === 'reached'))
       .map((lines) => lines[0]?.guestId),
   );
-  const guests = all.map(latestLines);
-  const sectionOf = (lines: T[]): WhoGroup => {
-    const guestId = lines[0]?.guestId;
-
+  const delivered = new Set(all.map((lines) => lines[0]?.guestId));
+  const rows: WhoRow<T>[] = [
+    ...all.map((lines) => ({
+      guestId: lines[0]?.guestId ?? '',
+      name: lines[0]?.name ?? null,
+      lines: latestLines(lines),
+    })),
+    ...untold
+      .filter((one) => !delivered.has(one.guestId))
+      .map((one) => ({ guestId: one.guestId, name: one.name, lines: [] })),
+  ];
+  const sectionOf = ({ guestId, lines }: WhoRow<T>): WhoGroup => {
     if (arrived.has(guestId)) return 'reached';
-    const group = guestGroupOf(lines, { now });
+    const group = lines.length === 0 ? 'pageOnly' : guestGroupOf(lines, { now });
     if (group === 'reached') return 'reached';
-    return guestId != null && guestId in told ? 'told' : group;
+    return guestId in told ? 'told' : group;
   };
   const groups = WHO_ORDER.map((group) => ({
     group,
-    guests: guests.filter((lines) => sectionOf(lines) === group),
+    guests: rows.filter((row) => sectionOf(row) === group),
   }));
   const count = (group: WhoGroup) => groups.find((one) => one.group === group)?.guests.length ?? 0;
 
-  return { groups, reached: count('reached') + count('told'), of: guests.length };
+  return { groups, reached: count('reached') + count('told'), of: rows.length };
 }
 
 function notReached(group: WhoGroup): boolean {
@@ -229,7 +257,7 @@ export function showAfter<T>(who: WhoItReached<T>, show: Show): Show {
 export function shownGroups<T>(
   who: WhoItReached<T>,
   show: Show,
-): { group: WhoGroup; guests: T[][] }[] {
+): { group: WhoGroup; guests: WhoRow<T>[] }[] {
   return who.groups.filter(
     (one) =>
       one.guests.length > 0 &&

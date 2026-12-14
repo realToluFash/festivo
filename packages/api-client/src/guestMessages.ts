@@ -136,6 +136,8 @@ export interface GuestMessageDetails extends GuestMessageSummary {
   /** The guests it was written to, when `audience` is `chosen`; kept from the moment it was written, so a Scheduled message has them before it goes. */
   guestIds: string[];
   deliveries: GuestMessageDelivery[];
+  /** The guests it went to with no channel, so no delivery: On their page only on Who it reached (sc-3966), by name. */
+  untold?: { guestId: string; name: string | null }[];
   /** The guests the hosts marked as told about it, by guest id: who marked them and when (sc-3966). */
   told: Record<string, { by: string; at: string }>;
   /** The guests Try SMS instead is offered to (sc-3966); none for a member without messages.manage. */

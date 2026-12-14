@@ -374,7 +374,10 @@ export function SentMessage({
   onWho: () => void;
 }) {
   const { t } = useTranslation();
-  const counts = { count: message.reached, total: byGuest(message.deliveries).length };
+  const counts = {
+    count: message.reached,
+    total: byGuest(message.deliveries).length + (message.untold?.length ?? 0),
+  };
   const { id } = message;
   // One already done as it reads as sent reads as sending, its queued line drawn, while that line is said (sc-165308).
   const [telling, setTelling] = useState(() => heldAsSending(id));

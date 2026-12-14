@@ -371,3 +371,75 @@ describe('withFixEmail', () => {
     expect(withFixEmail(['fixEmail', 'markTold'])).toEqual(['fixEmail', 'markTold']);
   });
 });
+
+describe('Who it reached: a message sent with no channel ticked (sc-3966, Decided 14 Dec)', () => {
+  const untold = [
+    { guestId: 'kwame', name: 'Kwame Mensah' },
+    { guestId: 'marta', name: 'Marta Silva' },
+  ];
+  const pageOnly = (
+    more: Partial<Pick<GuestMessageDetails, 'deliveries' | 'told' | 'textable'>> = {},
+    picked: Show | null = null,
+  ) =>
+    whoView(
+      t,
+      { deliveries: [], told: {}, textable: ['kwame'], updated: {}, untold, ...more },
+      { picked, now: NOW, can: EVERYTHING, when: String, locale: 'en' },
+    );
+
+  it('reads Reached 0 of {m}, each of them On their page only in place of channel lines, with no fix', () => {
+    const view = pageOnly();
+
+    expect([view.reached, view.of]).toEqual([0, 2]);
+    expect(view.show).toBe('notReached');
+    expect(sumLine(t, view)).toBe('eventMessages.who.pageOnlyCount 2');
+    expect(view.items).toContainEqual({ key: 'pageOnly', count: 2 });
+    expect(
+      view.sections.map(({ group, people }) => [
+        group,
+        people.map(({ name, lines, actions }) => [
+          name,
+          lines.map(({ mark, word, details }) => [mark, word, ...details]),
+          actions,
+        ]),
+      ]),
+    ).toEqual([
+      [
+        'pageOnly',
+        [
+          ['Kwame Mensah', [['none', 'eventMessages.receipt.pageOnly']], ['trySms', 'markTold']],
+          ['Marta Silva', [['none', 'eventMessages.receipt.pageOnly']], ['markTold']],
+        ],
+      ],
+    ]);
+    expect(view.resend).toBe(2);
+  });
+
+  it('moves one of them to In progress with an Email line once a resend by email goes to them', () => {
+    const view = pageOnly({
+      deliveries: [line('kwame', 'Kwame Mensah', { state: 'queued', at: null })],
+    });
+
+    expect(
+      view.sections.map(({ group, people }) => [group, people.map(({ name }) => name)]),
+    ).toEqual([
+      ['inProgress', ['Kwame Mensah']],
+      ['pageOnly', ['Marta Silva']],
+    ]);
+    expect(view.resend).toBe(1);
+  });
+
+  it('reads a page-only guest marked as told as Marked as told, with Undo', () => {
+    const view = pageOnly(
+      { told: { marta: { by: 'Tolu', at: '2026-12-01T09:50:00Z' } } },
+      'everyone',
+    );
+    const marta = view.sections
+      .flatMap(({ people }) => people)
+      .find(({ guestId }) => guestId === 'marta');
+
+    expect([view.reached, view.of]).toEqual([1, 2]);
+    expect(marta?.lines).toEqual([]);
+    expect(marta?.actions).toEqual(['undoTold']);
+  });
+});

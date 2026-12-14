@@ -193,7 +193,7 @@ describe('whoItReached', () => {
     expect(
       who.groups
         .filter(({ guests }) => guests.length > 0)
-        .map(({ group, guests }) => [group, guests.map((lines) => lines[0]?.guestId)]),
+        .map(({ group, guests }) => [group, guests.map((row) => row.guestId)]),
     ).toEqual([
       ['inProgress', ['kemi']],
       ['bounced', ['olu']],
@@ -201,7 +201,9 @@ describe('whoItReached', () => {
       ['told', ['zara']],
       ['reached', ['ada']],
     ]);
-    expect(who.groups.find(({ group }) => group === 'inProgress')?.guests[0]).toHaveLength(1);
+    expect(who.groups.find(({ group }) => group === 'inProgress')?.guests[0]?.lines).toHaveLength(
+      1,
+    );
     expect([who.reached, who.of]).toEqual([2, 5]);
   });
 
@@ -251,6 +253,59 @@ describe('whoItReached', () => {
     const everyone = whoItReached(deliveries.slice(0, 1), { now });
 
     expect(showAfter(everyone, 'bounced')).toBe('everyone');
+  });
+
+  it('counts a person no channel was used for On their page only, the last not-reached group, with no lines', () => {
+    const untold = [
+      { guestId: 'kwame', name: 'Kwame Mensah' },
+      { guestId: 'marta', name: 'Marta Silva' },
+    ];
+    const who = whoItReached([], { now, untold });
+
+    expect([who.reached, who.of]).toEqual([0, 2]);
+    expect(
+      who.groups
+        .filter(({ guests }) => guests.length > 0)
+        .map(({ group, guests }) => [group, guests.map((row) => [row.guestId, row.lines])]),
+    ).toEqual([
+      [
+        'pageOnly',
+        [
+          ['kwame', []],
+          ['marta', []],
+        ],
+      ],
+    ]);
+    expect(showItems(who)).toEqual([
+      { key: 'everyone', count: 2 },
+      { key: 'notReached', count: 2 },
+      { key: 'pageOnly', count: 2 },
+      { key: 'reached', count: 0 },
+      { key: 'told', count: 0 },
+    ]);
+  });
+
+  it('moves a page-only person to In progress once a resend by email goes to them, and to Marked as told once marked', () => {
+    const untold = [
+      { guestId: 'kwame', name: 'Kwame Mensah' },
+      { guestId: 'marta', name: 'Marta Silva' },
+      { guestId: 'tomas', name: 'Tomás Ferreira' },
+    ];
+    const who = whoItReached(
+      [{ guestId: 'kwame', name: 'Kwame Mensah', channel: 'email', state: 'queued', reason: null }],
+      { now, untold, told: { tomas: { by: 'Funmi', at: '' } } },
+    );
+
+    expect(
+      who.groups
+        .filter(({ guests }) => guests.length > 0)
+        .map(({ group, guests }) => [group, guests.map((row) => row.guestId)]),
+    ).toEqual([
+      ['inProgress', ['kwame']],
+      ['pageOnly', ['marta']],
+      ['told', ['tomas']],
+    ]);
+    expect([who.reached, who.of]).toEqual([1, 3]);
   });
 });
 

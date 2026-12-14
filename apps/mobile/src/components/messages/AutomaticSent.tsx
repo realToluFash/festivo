@@ -44,6 +44,7 @@ const RECEIPT_MARK: Record<ReceiptGroup, MarkKey> = {
   optedOut: 'optout',
   skipped: 'notsent',
   cant: 'none',
+  pageOnly: 'none',
   reached: 'delivered',
 };
 

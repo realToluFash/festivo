@@ -3638,7 +3638,10 @@ function idsOf(known: string[], sent: string | undefined): string[] {
 }
 
 function reachedOf(message: GuestMessageDetails): { reached: number; of: number } {
-  return { reached: message.reached, of: byGuest(message.deliveries).length };
+  return {
+    reached: message.reached,
+    of: byGuest(message.deliveries).length + (message.untold?.length ?? 0),
+  };
 }
 
 /** Said once, when Soirely first reads it as gone after its ten seconds, and drawn under it while it sends (sc-144027). */
@@ -4027,7 +4030,10 @@ function MessagePane({
                 ? { kind: 'all' }
                 : {
                     kind: 'chosen',
-                    ids: byGuest(message.deliveries).map(([delivery]) => delivery?.guestId ?? ''),
+                    ids: [
+                      ...byGuest(message.deliveries).map(([delivery]) => delivery?.guestId ?? ''),
+                      ...(message.untold ?? []).map((one) => one.guestId),
+                    ],
                   },
               body,
               people,
@@ -4505,6 +4511,7 @@ const BAR: Record<ReceiptGroup, string> = {
   optedOut: 'opted-out',
   skipped: 'not-sent',
   cant: 'none',
+  pageOnly: 'none',
   reached: 'reached',
 };
 
@@ -4618,7 +4625,11 @@ function ReachedPane({
   const who =
     message == null || message === 'failed'
       ? null
-      : whoItReached(message.deliveries, { now: now.getTime(), told: message.told });
+      : whoItReached(message.deliveries, {
+          now: now.getTime(),
+          told: message.told,
+          untold: message.untold,
+        });
   const shown = who == null ? (show ?? 'notReached') : showAfter(who, show ?? firstShow(who));
 
   if (who != null && shown !== show) setShow(shown);
@@ -4835,30 +4846,26 @@ function ReachedPane({
                 <span className="mg-section-count"> · {people}</span>
               </h4>
               <ul className="mg-people">
-                {guests.map((lines) => {
-                  const [first] = lines;
-                  if (first == null) return null;
-                  const name = first.name ?? '';
-                  const told = message.told?.[first.guestId];
-                  const updated = message.updated?.[first.guestId] ?? [];
+                {guests.map(({ guestId, name: named, lines }) => {
+                  const name = named ?? '';
+                  const told = message.told?.[guestId];
+                  const updated = message.updated?.[guestId] ?? [];
                   const notReached = group !== 'reached' && group !== 'told';
                   const suppressedHere =
-                    notReached && suppressed?.guestId === first.guestId ? suppressed : null;
+                    notReached && suppressed?.guestId === guestId ? suppressed : null;
                   const found = desk.addresses && notReached ? addressFixesOf(lines, updated) : [];
                   const fixes: AddressFix[] =
                     suppressedHere != null && desk.addresses && !found.includes('fixEmail')
                       ? ['fixEmail', ...found]
                       : found;
                   const email = lines.find((line) => line.channel === 'email');
-                  const fixingHere = fixing?.guestId === first.guestId ? fixing : null;
+                  const fixingHere = fixing?.guestId === guestId ? fixing : null;
                   const offeredHere =
-                    desk.manage && notReached && offered?.guestId === first.guestId
-                      ? offered
-                      : null;
-                  const tryingHere = desk.manage && notReached && trying === first.guestId;
+                    desk.manage && notReached && offered?.guestId === guestId ? offered : null;
+                  const tryingHere = desk.manage && notReached && trying === guestId;
 
                   return (
-                    <li key={first.guestId} className="mg-person">
+                    <li key={guestId} className="mg-person">
                       <span className="mg-avatar is-40" aria-hidden="true">
                         {initials(name)}
                       </span>
@@ -4866,7 +4873,7 @@ function ReachedPane({
                         <p
                           className="mg-person-name"
                           tabIndex={-1}
-                          data-focus={`person:${first.guestId}`}
+                          data-focus={`person:${guestId}`}
                         >
                           {name}
                         </p>
@@ -4880,6 +4887,14 @@ function ReachedPane({
                               now={now.getTime()}
                             />
                           ))}
+                          {group === 'pageOnly' && (
+                            <li>
+                              <DeliveryMark kind="none" />
+                              <span>
+                                <strong>{t('eventMessages.receipt.pageOnly')}</strong>
+                              </span>
+                            </li>
+                          )}
                           {group === 'told' && told != null && (
                             <li>
                               <DeliveryMark kind="delivered" />
@@ -4900,7 +4915,7 @@ function ReachedPane({
                         {fixingHere != null && (
                           <FixForm
                             eventId={desk.event.id}
-                            guestId={first.guestId}
+                            guestId={guestId}
                             name={name}
                             fix={fixingHere.fix}
                             was={
@@ -4908,10 +4923,10 @@ function ReachedPane({
                                 ? null
                                 : { address: email.address, bounced: email.state === 'bounced' }
                             }
-                            onSaved={(address) => fixed(first.guestId, fixingHere.fix, address)}
+                            onSaved={(address) => fixed(guestId, fixingHere.fix, address)}
                             onCancel={() => {
                               setFixing(null);
-                              desk.focus(`fix:${first.guestId}:${fixingHere.fix}`);
+                              desk.focus(`fix:${guestId}:${fixingHere.fix}`);
                             }}
                           />
                         )}
@@ -4919,11 +4934,11 @@ function ReachedPane({
                           <AgainOffer
                             name={name}
                             whyOff={desk.whyOff}
-                            sending={busy === first.guestId}
+                            sending={busy === guestId}
                             refused={againRefused}
                             onAgain={() =>
                               sendAgain(
-                                first.guestId,
+                                guestId,
                                 name,
                                 againChannelsOf(offeredHere.fix, lines),
                                 offeredHere.address,
@@ -4931,12 +4946,12 @@ function ReachedPane({
                             }
                             onNotNow={() => {
                               setOffered(null);
-                              desk.focus(`person:${first.guestId}`);
+                              desk.focus(`person:${guestId}`);
                             }}
                           />
                         )}
                         {suppressedHere != null && fixingHere == null && (
-                          <p id={`suppressed-${first.guestId}`} className="desk-error">
+                          <p id={`suppressed-${guestId}`} className="desk-error">
                             <Glyph name="alert" size={15} weight={2.3} />
                             {t('eventMessages.who.textSuppressed', {
                               address: suppressedHere.address,
@@ -4948,21 +4963,21 @@ function ReachedPane({
                           <TrySmsCard
                             event={desk.event}
                             messageId={id}
-                            guestId={first.guestId}
+                            guestId={guestId}
                             name={name}
                             whyOff={desk.whyOff}
                             focus={desk.focus}
                             onSent={() => {
                               setTrying(null);
-                              clearStopRefused(`person:${first.guestId}`);
+                              clearStopRefused(`person:${guestId}`);
                               setStatus(t('eventMessages.who.sentToSaid', { name }));
                               setAgain((was) => was + 1);
                               desk.focus('not-reached');
                             }}
-                            onStopped={() => refusedByStop(`person:${first.guestId}`)}
+                            onStopped={() => refusedByStop(`person:${guestId}`)}
                             onCancel={() => {
                               setTrying(null);
-                              desk.focus(`try-sms:${first.guestId}`);
+                              desk.focus(`try-sms:${guestId}`);
                             }}
                           />
                         )}
@@ -4972,36 +4987,35 @@ function ReachedPane({
                           fixingHere == null &&
                           offeredHere == null && (
                             <div className="mg-acts">
-                              {group !== 'told' &&
-                                message.textable?.includes(first.guestId) === true && (
-                                  <button
-                                    type="button"
-                                    className="desk-text"
-                                    data-focus={`try-sms:${first.guestId}`}
-                                    aria-describedby={desk.whyOff}
-                                    {...offButton(desk.whyOff != null || busy != null)}
-                                    onClick={() => {
-                                      clearStopRefused(`person:${first.guestId}`);
-                                      setTrying(first.guestId);
-                                    }}
-                                  >
-                                    {t('eventMessages.who.trySms')}
-                                  </button>
-                                )}
+                              {group !== 'told' && message.textable?.includes(guestId) === true && (
+                                <button
+                                  type="button"
+                                  className="desk-text"
+                                  data-focus={`try-sms:${guestId}`}
+                                  aria-describedby={desk.whyOff}
+                                  {...offButton(desk.whyOff != null || busy != null)}
+                                  onClick={() => {
+                                    clearStopRefused(`person:${guestId}`);
+                                    setTrying(guestId);
+                                  }}
+                                >
+                                  {t('eventMessages.who.trySms')}
+                                </button>
+                              )}
                               {fixes.map((fix) => (
                                 <button
                                   key={fix}
                                   type="button"
                                   className="desk-text"
-                                  data-focus={`fix:${first.guestId}:${fix}`}
+                                  data-focus={`fix:${guestId}:${fix}`}
                                   aria-describedby={
                                     suppressedHere != null && fix === 'fixEmail'
-                                      ? `suppressed-${first.guestId}`
+                                      ? `suppressed-${guestId}`
                                       : undefined
                                   }
                                   onClick={() => {
                                     setOffered(null);
-                                    setFixing({ guestId: first.guestId, fix });
+                                    setFixing({ guestId: guestId, fix });
                                   }}
                                 >
                                   {t(`eventMessages.who.${fix}`)}
@@ -5012,7 +5026,7 @@ function ReachedPane({
                                   type="button"
                                   className="desk-text"
                                   {...offButton(busy != null)}
-                                  onClick={() => mark(first.guestId, name, group !== 'told')}
+                                  onClick={() => mark(guestId, name, group !== 'told')}
                                 >
                                   {t(
                                     group === 'told'
@@ -5024,7 +5038,7 @@ function ReachedPane({
                             </div>
                           )}
                         <StoppedSlot
-                          refusals={stopRefusals(`person:${first.guestId}`)}
+                          refusals={stopRefusals(`person:${guestId}`)}
                           words={stopWords}
                         />
                       </div>
@@ -5234,6 +5248,7 @@ const RECEIPT_MARK: Record<ReceiptGroup, Mark> = {
   optedOut: 'optout',
   skipped: 'notsent',
   cant: 'none',
+  pageOnly: 'none',
   reached: 'delivered',
 };
 

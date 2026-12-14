@@ -6655,6 +6655,52 @@ describe('Who it reached, per person (sc-3966)', () => {
     );
   });
 
+  it('reads a message sent with no channel ticked as Reached 0 of {m}, each guest On their page only (Decided, 14 Dec)', async () => {
+    const pageOnly = (deliveries: unknown[]) => ({
+      ...SENT,
+      channels: [],
+      reached: 0,
+      deliveries,
+      untold: [
+        { guestId: 'g_kwame', name: 'Kwame Mensah' },
+        { guestId: 'g_marta', name: 'Marta Silva' },
+      ].filter(
+        (one) => !deliveries.some((d) => (d as { guestId: string }).guestId === one.guestId),
+      ),
+      told: {},
+      textable: ['g_kwame'],
+    });
+    let deliveries: unknown[] = [];
+    await openWho({
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: pageOnly(deliveries) }),
+    });
+
+    expect(screen.getByRole('heading', { name: 'Reached 0 of 2', level: 2 })).toBeTruthy();
+    expect(screen.getByText('2 on their page only')).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'On their page only · 2' })).toBeTruthy();
+    const kwame = screen.getByText('Kwame Mensah').closest('li') as HTMLElement;
+    const marta = screen.getByText('Marta Silva').closest('li') as HTMLElement;
+    expect(within(kwame).getByText('On their page only')).toBeTruthy();
+    expect(
+      within(kwame)
+        .getAllByRole('button')
+        .map((button) => button.textContent),
+    ).toEqual(['Try SMS instead', 'Mark as told in person']);
+    expect(
+      within(marta)
+        .getAllByRole('button')
+        .map((button) => button.textContent),
+    ).toEqual(['Mark as told in person']);
+    expect(screen.getByRole('button', { name: 'Resend to the 2 not reached' })).toBeTruthy();
+
+    deliveries = [line('g_kwame', 'Kwame Mensah', 'queued')];
+    act(() => hub.heard.get(realtimeTopic('EventMessages', 'ev_1'))?.({ type: 'delivery' }));
+
+    expect(await screen.findByRole('region', { name: 'In progress · 1' })).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'On their page only · 1' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Reached 0 of 2', level: 2 })).toBeTruthy();
+  });
+
   it('keeps Undo on a row marked as told by somebody else while Try SMS was open on it', async () => {
     let marked: Record<string, unknown> = {};
     await openWho({

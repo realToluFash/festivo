@@ -6,6 +6,7 @@ import {
   type Show,
   type WhoGroup,
   type WhoItReached,
+  type WhoRow,
   addressFixesOf,
   numberFormat,
   showAfter,
@@ -70,6 +71,7 @@ const MARK: Record<WhoGroup, MarkKey> = {
   optedOut: 'optout',
   skipped: 'notsent',
   cant: 'none',
+  pageOnly: 'none',
   told: 'delivered',
   reached: 'delivered',
 };
@@ -111,7 +113,7 @@ function actionsOf(
 
 export function whoView(
   t: TFunction,
-  message: Pick<GuestMessageDetails, 'deliveries' | 'told' | 'textable' | 'updated'>,
+  message: Pick<GuestMessageDetails, 'deliveries' | 'told' | 'textable' | 'updated' | 'untold'>,
   {
     picked,
     now,
@@ -129,18 +131,27 @@ export function whoView(
     refix?: string | null;
   },
 ): WhoView {
-  const who = whoItReached(message.deliveries, { now, told: message.told });
+  const who = whoItReached(message.deliveries, {
+    now,
+    told: message.told,
+    untold: message.untold,
+  });
   const show = showOf(who, picked);
   const named = namesChannels(message.deliveries);
-  const personOf = (group: WhoGroup, lines: GuestMessageDelivery[]): WhoPerson => {
-    const guestId = lines[0]?.guestId ?? '';
+  const personOf = (
+    group: WhoGroup,
+    { guestId, name, lines }: WhoRow<GuestMessageDelivery>,
+  ): WhoPerson => {
     const updated = notReached(group) ? (message.updated[guestId] ?? []) : [];
     const email = lines.find((line) => line.channel === 'email');
 
     return {
       guestId,
-      name: lines[0]?.name ?? '',
-      lines: reachLinesOf(t, lines, when, named, { now, locale }),
+      name: name ?? '',
+      lines:
+        group === 'pageOnly'
+          ? [pageOnlyLine(t)]
+          : reachLinesOf(t, lines, when, named, { now, locale }),
       deliveries: lines,
       updated,
       actions: actionsOf(message, group, guestId, lines, updated, can, refix === guestId),
@@ -166,13 +177,24 @@ export function whoView(
     items: showItems(who),
     sections: shownGroups(who, show).map(({ group, guests }) => ({
       group,
-      people: guests.map((lines) => personOf(group, lines)),
+      people: guests.map((row) => personOf(group, row)),
     })),
     resend: can.manages
       ? groups
           .filter(({ group }) => !ON_THEIR_WAY.includes(group))
           .reduce((sum, { guests }) => sum + guests.length, 0)
       : 0,
+  };
+}
+
+/** A person no channel was used for: one line, in place of channel lines, with no mark (Decided, 14 Dec). */
+function pageOnlyLine(t: TFunction): ReachLine {
+  return {
+    channel: 'email',
+    mark: 'none',
+    held: false,
+    word: t('eventMessages.receipt.pageOnly'),
+    details: [],
   };
 }
 

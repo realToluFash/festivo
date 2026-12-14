@@ -5453,6 +5453,8 @@
       "skippedCount_other": "{{count, number}} skipped",
       "cantCount_one": "{{count, number}} no email or phone",
       "cantCount_other": "{{count, number}} no email or phone",
+      "pageOnlyCount_one": "{{count, number}} on their page only",
+      "pageOnlyCount_other": "{{count, number}} on their page only",
       "fixEmail": "Fix email address",
       "addEmail": "Add an email address",
       "addPhone": "Add a phone number",
@@ -5556,6 +5558,7 @@
       "optedOut": "Opted out",
       "skipped": "Skipped",
       "cantBeTold": "Can’t be told",
+      "pageOnly": "On their page only",
       "reached": "Reached"
     },
     "sms": "SMS",

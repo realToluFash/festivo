@@ -8688,6 +8688,7 @@
       "optedOut": "Se dio de baja",
       "skipped": "Skipped",
       "cantBeTold": "No se puede avisar",
+      "pageOnly": "On their page only",
       "reached": "Ha llegado"
     },
     "sendingIn": "Envío en {{count, number}}…",
@@ -8867,6 +8868,8 @@
       "skippedCount_many": "{{count, number}} skipped",
       "cantCount_one": "{{count, number}} no email or phone",
       "cantCount_other": "{{count, number}} no email or phone",
+      "pageOnlyCount_one": "{{count, number}} on their page only",
+      "pageOnlyCount_other": "{{count, number}} on their page only",
       "cantCount_many": "{{count, number}} no email or phone",
       "fixEmail": "Fix email address",
       "addEmail": "Add an email address",

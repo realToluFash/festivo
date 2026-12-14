@@ -1750,7 +1750,10 @@ export function EventMessages({
         ? null
         : peopleAmong(
             guests,
-            byGuest(opened.deliveries).map((told) => told[0]?.guestId ?? ''),
+            [
+              ...byGuest(opened.deliveries).map((told) => told[0]?.guestId ?? ''),
+              ...(opened.untold ?? []).map((one) => one.guestId),
+            ],
             gone,
             currentLocale(),
           )
