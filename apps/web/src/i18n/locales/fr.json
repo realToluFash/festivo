@@ -4970,7 +4970,7 @@
     "coming": "Viennent : {{names}}",
     "notComing": "Ne viennent pas : {{names}}",
     "nobody": "Personne de votre foyer ne vient",
-    "nobodyLine": "Votre réponse sera « Je ne viens pas ».",
+    "nobodyLine": "Votre réponse sera « Je ne viens pas ».",
     "changed": "Votre réponse n’a pas été envoyée. Cette invitation a été modifiée par {{hosts}} pendant que vous répondiez. Rechargez-la pour la voir telle qu’elle est maintenant.",
     "reload": "Recharger l’invitation",
     "reloadFailed": "L’invitation n’a pas pu se charger. Vérifiez votre connexion et réessayez.",
