@@ -9,7 +9,6 @@ use App\Entity\CatalogueVersion;
 use App\Entity\Subscription;
 use App\Entity\SubscriptionChange;
 use App\Enum\SubscriptionChangeKind;
-use App\Enum\SubscriptionSource;
 use App\Enum\SubscriptionStatus;
 use DateTimeImmutable;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
@@ -59,16 +58,14 @@ final class SubscriptionRepository extends ServiceEntityRepository
         return $this->findBy(['status' => SubscriptionStatus::ReadOnly]);
     }
 
-    /** @return list<Subscription> those a provider bills and has not cancelled, and not a term staff set over one it cancelled, for the nightly reconciliation (sc-3933) */
+    /** @return list<Subscription> those a provider bills and has not cancelled, for the nightly reconciliation (sc-3933) */
     public function findPaying(): array
     {
         /** @var list<Subscription> */
         return $this->createQueryBuilder('s')
             ->andWhere('s.externalRef IS NOT NULL')
             ->andWhere('s.status != :cancelled')
-            ->andWhere('s.source NOT IN (:staffSet)')
             ->setParameter('cancelled', SubscriptionStatus::Cancelled->value)
-            ->setParameter('staffSet', [SubscriptionSource::Manual->value, SubscriptionSource::Invoice->value])
             ->orderBy('s.id', 'ASC')
             ->getQuery()
             ->getResult();
