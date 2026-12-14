@@ -110,7 +110,7 @@ function Email({ preview }: { preview: BycPreview }) {
           </Block>
         )}
         {shows.places && (
-          <Block title={E.with}>
+          <Block title={shows.household ? E.who : E.with}>
             {E.companions.map((one) => (
               <p key={one}>{one}</p>
             ))}
