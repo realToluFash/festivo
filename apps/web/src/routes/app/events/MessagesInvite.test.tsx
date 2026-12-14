@@ -87,13 +87,24 @@ function onMessages(
   answers: Record<string, Answer> = {},
   event: Record<string, unknown> = {},
   arriving: unknown = null,
-): { line: string; body: unknown; ifMatch: string | null }[] {
-  const sent: { line: string; body: unknown; ifMatch: string | null }[] = [];
+) {
+  const sent: {
+    line: string;
+    body: unknown;
+    ifMatch: string | null;
+    idempotencyKey: string | null;
+  }[] = [];
   signedIn();
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const line = `${init?.method ?? 'GET'} ${new URL(String(input)).pathname}`;
     const body: unknown = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
-    sent.push({ line, body, ifMatch: new Headers(init?.headers).get('If-Match') });
+    const headers = new Headers(init?.headers);
+    sent.push({
+      line,
+      body,
+      ifMatch: headers.get('If-Match'),
+      idempotencyKey: headers.get('Idempotency-Key'),
+    });
     const answer = answers[line];
     if (answer != null) return answer(body);
     if (line === 'GET /api/events/ev_1') return json({ event: { ...EVENT, ...event } });
@@ -274,6 +285,39 @@ describe('The invitation in New message (sc-3971)', () => {
         again: false,
       }),
     );
+  });
+
+  it('reuses the invitation key on retry and replaces it after the note changes', async () => {
+    const invitationPost = 'POST /api/events/ev_1/messages';
+    const sent = inviting({ [invitationPost]: () => json({}, 500) });
+
+    async function attempt() {
+      fireEvent.click(await screen.findByRole('button', { name: 'Send' }));
+      fireEvent.click(
+        within(await screen.findByRole('alertdialog')).getByRole('button', {
+          name: 'Send to 2 people',
+        }),
+      );
+      await screen.findByText('Not sent. Try again in a moment.');
+    }
+
+    fireEvent.change(await screen.findByRole('textbox', { name: /^Note for your guests/u }), {
+      target: { value: 'Wear sunset colours.' },
+    });
+    await attempt();
+    await attempt();
+    fireEvent.change(note(), { target: { value: 'Wear ocean colours.' } });
+    await attempt();
+
+    const posts = sent.filter(({ line }) => line === invitationPost);
+    const firstKey = posts[0]?.idempotencyKey;
+    const changedKey = posts[2]?.idempotencyKey;
+    expect(posts).toHaveLength(3);
+    expect(firstKey).toEqual(expect.any(String));
+    expect(posts[1]?.idempotencyKey).toBe(firstKey);
+    expect(changedKey).toEqual(expect.any(String));
+    expect(changedKey).not.toBe(firstKey);
+    expect(posts[2]?.body).toMatchObject({ note: 'Wear ocean colours.' });
   });
 
   it('counts down on the invitation’s row while the list’s own read of it waits (lead on #6741)', async () => {

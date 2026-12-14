@@ -1584,6 +1584,25 @@ function failureWords(error: unknown, t: TFunction): string {
   return t('eventMessages.failRefused');
 }
 
+function useMessageRequestKey() {
+  const lastRequest = useRef<{ input: string; key: string } | null>(null);
+
+  function requestKey({ rates: _rates, ...input }: GuestMessageInput) {
+    const serialized = JSON.stringify(input);
+    const previous = lastRequest.current;
+    const request =
+      previous?.input === serialized ? previous : { input: serialized, key: crypto.randomUUID() };
+    lastRequest.current = request;
+    return request;
+  }
+
+  function clearRequest(request: ReturnType<typeof requestKey>) {
+    if (lastRequest.current === request) lastRequest.current = null;
+  }
+
+  return { requestKey, clearRequest };
+}
+
 /** Writing to many: To at the head, the check as a card, the composer at the foot. Send stays lit with a blank Message, and a press says why (Messaging-B-Web-More-6, state 19). */
 function ComposePane({
   desk,
@@ -1624,7 +1643,7 @@ function ComposePane({
   const halt = useMessagesStop();
   const [stopRefusals, setStopRefusals] = useState(0);
   const checked = useRef(0);
-  const lastRequest = useRef<{ input: string; key: string } | null>(null);
+  const { requestKey, clearRequest } = useMessageRequestKey();
   const guests = desk.guests;
   const [book, setBook] = useState<AudienceBook>(NO_BOOK);
   useEffect(() => onBook(book), [book, onBook]);
@@ -1764,15 +1783,6 @@ function ComposePane({
       .catch((error: unknown) => ask === checked.current && fromApi(error));
   }
 
-  function requestKey({ rates: _rates, ...input }: GuestMessageInput) {
-    const serialized = JSON.stringify(input);
-    const previous = lastRequest.current;
-    const request =
-      previous?.input === serialized ? previous : { input: serialized, key: crypto.randomUUID() };
-    lastRequest.current = request;
-    return request;
-  }
-
   /** Send, or a Send without that leaves `without` out and moves nobody to another channel (sc-114844). */
   function go(check: GuestMessageCheck, without: GuestMessageChannel[] = []): void {
     setStep({ kind: 'sending', check });
@@ -1791,7 +1801,7 @@ function ComposePane({
     gate
       .write(() => api.sendGuestMessage(desk.event.id, input, request.key))
       .then((sent) => {
-        if (lastRequest.current === request) lastRequest.current = null;
+        clearRequest(request);
         onSent({
           id: sent.id,
           who,
@@ -1834,7 +1844,7 @@ function ComposePane({
     api
       .sendGuestMessage(desk.event.id, input, request.key)
       .then((sent) => {
-        if (lastRequest.current === request) lastRequest.current = null;
+        clearRequest(request);
         return knownOf(desk.event.id, sent.id).then((known) => {
           setLater(null);
           onScheduled(sent.id, sent.goesAt ?? at, known);
@@ -2279,6 +2289,7 @@ function InviteCompose({
   const halt = useMessagesStop();
   const [stopRefusals, setStopRefusals] = useState(0);
   const checked = useRef(0);
+  const { requestKey, clearRequest } = useMessageRequestKey();
   const chip = useRef<HTMLButtonElement>(null);
   const ids = useId();
   const guests = desk.guests;
@@ -2430,20 +2441,21 @@ function InviteCompose({
   function go(check: GuestMessageCheck): void {
     setStep({ kind: 'sending', check });
     const at = Date.now();
+    const input: GuestMessageInput = {
+      ...audienceOf(who),
+      message: '',
+      note: note.trim() === '' ? null : note,
+      channels,
+      goes: 'countdown',
+      kind: 'invitation',
+      again,
+      ...(check.rates == null ? {} : { rates: check.rates }),
+    };
+    const request = requestKey(input);
     gate
-      .write(() =>
-        api.sendGuestMessage(desk.event.id, {
-          ...audienceOf(who),
-          message: '',
-          note: note.trim() === '' ? null : note,
-          channels,
-          goes: 'countdown',
-          kind: 'invitation',
-          again,
-          ...(check.rates == null ? {} : { rates: check.rates }),
-        }),
-      )
-      .then((sent) =>
+      .write(() => api.sendGuestMessage(desk.event.id, input, request.key))
+      .then((sent) => {
+        clearRequest(request);
         onSent({
           id: sent.id,
           who,
@@ -2454,8 +2466,8 @@ function InviteCompose({
           ...(first.listed === true ? { listed: true } : {}),
           greets: firstGuest?.id ?? null,
           known: answered(sent, at),
-        }),
-      )
+        });
+      })
       .catch(fromApi);
   }
 
