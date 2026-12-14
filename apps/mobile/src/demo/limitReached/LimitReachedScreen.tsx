@@ -16,7 +16,7 @@ import { useLayout } from '../../layout/useLayout.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { goBack } from '../DemoScreen.tsx';
-import { SAMPLE_RETRY_AFTER, stillLimited } from '../askLimited.ts';
+import { SAMPLE_RETRY_AFTER, limitEndsAt, stillLimited } from '../askLimited.ts';
 import {
   type Ask,
   type FirstToEnd,
@@ -124,7 +124,7 @@ function LimitRefusal({
   const [offline, setOffline] = useState(false);
   const [owners, setOwners] = useState<Owners>(start.now === 'sent' ? start.owners : 'several');
   const [opened] = useState(Date.now);
-  const [limitUntil, setLimitUntil] = useState(() => (limited ? limitFrom(opened) : null));
+  const [limitUntil, setLimitUntil] = useState(() => (limited ? limitEndsAt(opened) : null));
   const [first] = useState(() =>
     limited ? answerOf(false, owners, SAMPLE_RETRY_AFTER, opened) : start,
   );
@@ -205,7 +205,7 @@ function LimitRefusal({
           />
           <QuietButton
             label={limitUntil != null ? 'Past the hourly limit: on' : 'Past the hourly limit: off'}
-            onPress={() => setLimitUntil(limitUntil != null ? null : limitFrom(Date.now()))}
+            onPress={() => setLimitUntil(limitUntil != null ? null : limitEndsAt(Date.now()))}
             testID="demo.limit.limited"
           />
         </DemoOnly>
@@ -272,11 +272,6 @@ function WayPast({
       <Glyph name="chevron" size={16} ink={tokens.colorInkSecondary} weight={2.2} />
     </Pressable>
   );
-}
-
-/** The demo's server stays past the limit for the sample's Retry-After from when it was switched on. */
-function limitFrom(now: number): number {
-  return now + Number(SAMPLE_RETRY_AFTER) * 1000;
 }
 
 /** Ask an owner in its four states: sending keeps the label and sends nothing more, sent replaces the button, Not sent keeps it, with the minute when past the hourly limit (sc-171229). */

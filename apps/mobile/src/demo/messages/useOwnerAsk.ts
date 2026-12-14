@@ -2,13 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import type { ViewInstance } from 'react-native';
 
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
-import { SAMPLE_RETRY_AFTER, askLiftsAt, stillLimited } from '../askLimited.ts';
+import { SAMPLE_RETRY_AFTER, askLiftsAt, limitEndsAt, stillLimited } from '../askLimited.ts';
 import { ASK_MS, type Ask, askAnswered, notSentWords, pressAsk } from './CheckWaits.ts';
 
 /** sc-3963's Ask an owner: pressed, answered after ASK_MS, and the screen reader moved to the sent line. Each caller draws it its own way. Opened past the hourly limit, the demo's server refuses until the sample's Retry-After has run (sc-171229). */
 export function useOwnerAsk(start: Ask, onSent?: () => void) {
   const [opened] = useState(Date.now);
-  const limit = start === 'limited' ? opened + Number(SAMPLE_RETRY_AFTER) * 1000 : null;
+  const limit = start === 'limited' ? limitEndsAt(opened) : null;
   const first: Ask = start === 'limited' ? 'failed' : start;
   const [ask, setAsk] = useState<Ask>(first);
   const [liftsAt, setLiftsAt] = useState(() =>

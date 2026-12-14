@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 
-import { SAMPLE_RETRY_AFTER, askLiftsAt, stillLimited } from './askLimited.ts';
+import { SAMPLE_RETRY_AFTER, askLiftsAt, limitEndsAt, stillLimited } from './askLimited.ts';
 import type { AutoKey } from './automaticMessages.ts';
 import {
   type AskState,
@@ -57,7 +57,7 @@ export function useCreditsWarningState(state: string | null): CreditsWarnings | 
     pressed: start?.pressed ?? null,
   });
   const [opened] = useState(Date.now);
-  const limit = start?.limited === true ? opened + Number(SAMPLE_RETRY_AFTER) * 1000 : null;
+  const limit = start?.limited === true ? limitEndsAt(opened) : null;
   const [liftsAt, setLiftsAt] = useState(() =>
     start?.limited === true ? askLiftsAt(SAMPLE_RETRY_AFTER, opened) : null,
   );

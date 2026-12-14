@@ -4,7 +4,7 @@ import { Glyph } from '../components/Glyph.tsx';
 import { offButton } from '../offButton.ts';
 import { MW } from './messages.ts';
 import { useInbox } from './messagesContext.ts';
-import { SAMPLE_RETRY_AFTER, askLiftsAt, stillLimited } from './askLimited.ts';
+import { SAMPLE_RETRY_AFTER, askLiftsAt, limitEndsAt, stillLimited } from './askLimited.ts';
 import {
   type Billing,
   type Waits,
@@ -110,7 +110,7 @@ export function AskOwner({
 }) {
   const { focus } = useInbox();
   const [opened] = useState(Date.now);
-  const limit = start === 'limited' ? opened + Number(SAMPLE_RETRY_AFTER) * 1000 : null;
+  const limit = start === 'limited' ? limitEndsAt(opened) : null;
   const [billing, setBilling] = useState<Billing>(start === 'limited' ? 'failed' : start);
   const [liftsAt, setLiftsAt] = useState(() =>
     start === 'limited' ? askLiftsAt(SAMPLE_RETRY_AFTER, opened) : null,

@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { askLiftsAt, liftsAtWords, retryAfterSeconds, stillLimited } from './askLimited.ts';
+import {
+  SAMPLE_RETRY_AFTER,
+  askLiftsAt,
+  limitEndsAt,
+  liftsAtWords,
+  retryAfterSeconds,
+  stillLimited,
+} from './askLimited.ts';
 
 const ANSWERED = Date.parse('2026-12-14T10:08:10Z');
 
@@ -34,6 +41,20 @@ describe('Ask an owner past its hourly limit (sc-171229)', () => {
     const until = ANSWERED + 1140_000;
 
     expect(stillLimited(until, ANSWERED + 600_000)).toBe('540');
+    expect(stillLimited(until, until)).toBeNull();
+  });
+
+  it('names the same minute on every press in the hour, even when it opened a breath before a minute', () => {
+    const opened = Date.parse('2026-12-14T10:07:59.500Z');
+    const until = limitEndsAt(opened);
+    const first = askLiftsAt(SAMPLE_RETRY_AFTER, opened);
+
+    expect(new Date(first ?? 0).toISOString()).toBe('2026-12-14T10:27:00.000Z');
+    for (const later of [200, 600, 999, 60_000, 1_000_000]) {
+      const now = opened + later;
+
+      expect(askLiftsAt(stillLimited(until, now), now)).toBe(first);
+    }
     expect(stillLimited(until, until)).toBeNull();
   });
 });

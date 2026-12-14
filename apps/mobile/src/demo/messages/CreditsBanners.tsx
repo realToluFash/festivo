@@ -25,7 +25,7 @@ import {
   rowMarks,
 } from './CreditsWarning.ts';
 import { ASK_MS } from './CheckWaits.ts';
-import { SAMPLE_RETRY_AFTER, askLiftsAt, stillLimited } from '../askLimited.ts';
+import { SAMPLE_RETRY_AFTER, askLiftsAt, limitEndsAt, stillLimited } from '../askLimited.ts';
 import { W } from './MessagesWords.ts';
 import type { Warned } from './BellPlace.tsx';
 
@@ -45,7 +45,7 @@ export function useCreditsBanners(state: CreditsState | undefined): CreditsBanne
     pressed: start?.pressed ?? null,
   });
   const [opened] = useState(Date.now);
-  const limit = start?.limited === true ? opened + Number(SAMPLE_RETRY_AFTER) * 1000 : null;
+  const limit = start?.limited === true ? limitEndsAt(opened) : null;
   const [liftsAt, setLiftsAt] = useState(() =>
     start?.limited === true ? askLiftsAt(SAMPLE_RETRY_AFTER, opened) : null,
   );

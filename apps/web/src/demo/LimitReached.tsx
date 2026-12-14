@@ -24,7 +24,7 @@ import {
 } from './limitReached.ts';
 import { SIDEBAR_EVENTS } from './settings.ts';
 import { TodaySidebar } from './TodaySidebar.tsx';
-import { SAMPLE_RETRY_AFTER } from './askLimited.ts';
+import { SAMPLE_RETRY_AFTER, limitEndsAt } from './askLimited.ts';
 import { AskOwner, AskSwitches } from './LimitAsk.tsx';
 import './limitReached.css';
 
@@ -127,7 +127,7 @@ export function LimitRefusal({
   const [offline, setOffline] = useState(false);
   const [owners, setOwners] = useState<Owners>(start.now === 'sent' ? start.owners : 'several');
   const [opened] = useState(Date.now);
-  const [limitUntil, setLimitUntil] = useState(() => (limited ? limitFrom(opened) : null));
+  const [limitUntil, setLimitUntil] = useState(() => (limited ? limitEndsAt(opened) : null));
   const [first] = useState(() =>
     limited ? answerOf(false, owners, SAMPLE_RETRY_AFTER, opened) : start,
   );
@@ -180,17 +180,12 @@ export function LimitRefusal({
             limited={limitUntil != null}
             onOffline={setOffline}
             onOwners={setOwners}
-            onLimited={(on) => setLimitUntil(on ? limitFrom(Date.now()) : null)}
+            onLimited={(on) => setLimitUntil(on ? limitEndsAt(Date.now()) : null)}
           />
         )}
       </div>
     </Dialog>
   );
-}
-
-/** The demo's server stays past the limit for the sample's Retry-After from when it was switched on. */
-function limitFrom(now: number): number {
-  return now + Number(SAMPLE_RETRY_AFTER) * 1000;
 }
 
 function WayPast({

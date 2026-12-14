@@ -19,6 +19,11 @@ export function askLiftsAt(header: string | null, answeredAt: number): number | 
   return seconds == null ? null : (lockLiftsAt(seconds, new Date(answeredAt))?.getTime() ?? null);
 }
 
+/** The demo's server stays past the limit from `opened` until a second before the minute its first refusal names, so a later press in that hour names the same minute. */
+export function limitEndsAt(opened: number): number {
+  return (askLiftsAt(SAMPLE_RETRY_AFTER, opened) ?? opened) - 1000;
+}
+
 /** The demo's server while past the limit: the Retry-After it answers at `now`, or null once the hour has freed up and the ask goes. */
 export function stillLimited(until: number, now: number): string | null {
   const seconds = Math.ceil((until - now) / 1000);
