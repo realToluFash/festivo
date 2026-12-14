@@ -1,6 +1,6 @@
-/* global http, json, output, API, EMAIL, PASSWORD, EVENT, DO, GUEST, TABLE -- Maestro's runScript */
+/* global http, json, output, API, ORIGIN, EMAIL, PASSWORD, EVENT, DO, GUEST, TABLE -- Maestro's runScript */
 // sc-147449 (qa7): change the plan behind the app's back, as a colleague would. DO=newSeat seats a new guest at TABLE; DO=seat seats GUEST at TABLE.
-var H = { 'Content-Type': 'application/json', Origin: 'http://127.0.0.1:10673' };
+var H = { 'Content-Type': 'application/json', Origin: ORIGIN };
 var login = http.post(API + '/api/auth/login', {
   headers: H,
   body: JSON.stringify({ email: EMAIL, password: PASSWORD }),

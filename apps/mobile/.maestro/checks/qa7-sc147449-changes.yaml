@@ -1,4 +1,4 @@
-# sc-147449 (qa7): tablet on its side, the card's refusals and Discards: a colleague seats a newcomer at a proposed table (Accept refused as changed), seats a proposed guest elsewhere (off the card), a row's Discard, then offline and back. Pass EVENT, T1 (4-person proposed table), T2 (unproposed table), T3 (10-person proposed table), GUEST (proposed at T3), API, ACCOUNT, PW, SHOT.
+# sc-147449 (qa7): tablet on its side, the card's refusals and Discards: a colleague seats a newcomer at a proposed table (Accept refused as changed), seats a proposed guest elsewhere (off the card), a row's Discard. Pass EVENT, T1 (4-person proposed table), T2 (unproposed table), T3 (10-person proposed table), GUEST (proposed at T3), API, ORIGIN, ACCOUNT, PW, SHOT.
 appId: host.exp.Exponent
 onFlowComplete:
   - runScript:
@@ -51,6 +51,7 @@ onFlowComplete:
     env:
       {
         API: '${API}',
+        ORIGIN: '${ORIGIN}',
         EMAIL: '${ACCOUNT}',
         PASSWORD: '${PW}',
         EVENT: '${EVENT}',
@@ -63,6 +64,7 @@ onFlowComplete:
     env:
       {
         API: '${API}',
+        ORIGIN: '${ORIGIN}',
         EMAIL: '${ACCOUNT}',
         PASSWORD: '${PW}',
         EVENT: '${EVENT}',
@@ -85,6 +87,8 @@ onFlowComplete:
     timeout: 4000
 - assertVisible:
     id: seat.card
+- assertVisible:
+    id: 'seat\.changed\.${T1}'
 - takeScreenshot: ${SHOT}-3-accept-changed
 - scrollUntilVisible:
     element:
