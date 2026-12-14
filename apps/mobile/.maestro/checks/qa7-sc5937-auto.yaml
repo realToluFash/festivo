@@ -1,4 +1,4 @@
-# sc-5937: Automatic messages' row figure under Reminders to answer and Before you come's beside its second switch (${EV}), beside the app demo's live and bycPaidOn.
+# sc-5937: Automatic messages' row figure under Reminders to answer and Before you come's beside its second switch, beside the app demo's live and bycPaidOn. Needs ${METRO_URL}, ${EV}, ${ORIENT}. ${EV} is a live event with Reminders to answer on and an SMS-invited guest who still owes an answer, and with Before you come on, its day's send not yet gone, and a Coming guest it would reach by SMS or WhatsApp; on any other event both figures are rightly hidden and the waits time out.
 appId: host.exp.Exponent
 ---
 - setOrientation: ${ORIENT}
@@ -35,6 +35,7 @@ appId: host.exp.Exponent
     timeout: 10000
 - assertVisible:
     id: 'auto.switch.paid'
+    checked: false
 - takeScreenshot: auto-live-demo-paid
 - openLink: ${METRO_URL}/--/demo/automatic-messages?state=bycPaidOn
 - extendedWaitUntil:
@@ -42,4 +43,11 @@ appId: host.exp.Exponent
       id: 'auto.credits.reminders'
     timeout: 60000
 - waitForAnimationToEnd: { timeout: 4000 }
+- scrollUntilVisible:
+    element:
+      id: 'auto.paid.credits'
+    timeout: 10000
+- assertVisible:
+    id: 'auto.switch.paid'
+    checked: true
 - takeScreenshot: auto-bycPaidOn-demo
