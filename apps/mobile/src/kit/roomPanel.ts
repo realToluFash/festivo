@@ -19,6 +19,11 @@ export function focusOnOpen(byGoToTable: boolean, upright: boolean): OpenedFocus
   return byGoToTable && !upright ? 'panelKeys' : 'panel';
 }
 
+/** Whether the keys follow TalkBack into a panel, to its Close, on opening and on a turn alike: not with a screen reader on, as moving them drags TalkBack off the heading (sc-164578). */
+export function keysToClose(screenReader: boolean | null): boolean {
+  return screenReader !== true;
+}
+
 /** Closing ends the panel: nothing stays chosen for a later turn to open again (sc-157591, Decided 12 Dec). Focus goes back to what opened the card upright, and to the table on its side (sc-146603). */
 export function closedPanel(panel: RoomPanel, upright: boolean): RoomPanel {
   const table = panel.open?.key ?? null;

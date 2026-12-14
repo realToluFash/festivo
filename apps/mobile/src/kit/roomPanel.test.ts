@@ -9,6 +9,7 @@ import {
   focusAfterTurn,
   focusOnOpen,
   keysLeft,
+  keysToClose,
   keysOn,
   openedPanel,
 } from './roomPanel.ts';
@@ -128,9 +129,7 @@ describe('the room holds the panel in one place (sc-157591)', () => {
   });
 
   it('puts the keys on the Close of a panel that went with a turn, and TalkBack on its heading', () => {
-    expect(room).toMatch(
-      /if \(to === 'panel'\) \{\s*moveScreenReaderFocus\(heading\.current\);\s*moveKeys\(tiles\.current\.get\(PANEL_CLOSE\) \?\? null\);/u,
-    );
+    expect(room).toMatch(/if \(to === 'panel'\) focusPanel\(true\);/u);
   });
 
   it('gives the keys back to what opened a card closed after a turn, through the sheet', () => {
@@ -167,9 +166,7 @@ describe('Go to table on its side puts the keys on the docked panel’s Close (s
     expect(focusOnOpen(true, false)).toBe('panelKeys');
     expect(focusOnOpen(true, true)).toBe('panel');
     expect(focusOnOpen(false, false)).toBe('panel');
-    expect(effect).toMatch(
-      /if \(to === 'panel' \|\| to === 'panelKeys'\) \{\s*moveScreenReaderFocus\(heading\.current\);\s*if \(to === 'panelKeys'\) moveKeys\(tiles\.current\.get\(PANEL_CLOSE\) \?\? null\);/u,
-    );
+    expect(effect).toMatch(/const keys = to === 'panelKeys';/u);
     expect(effect).not.toMatch(/moveKeysBack\(tiles\.current\.get\(PANEL_CLOSE\)/u);
   });
 
@@ -184,6 +181,22 @@ describe('Go to table on its side puts the keys on the docked panel’s Close (s
   it('leaves the keys on a table, or a row in List, that docks its panel on its side', () => {
     expect(room.match(/onOpen=\{\(key\) => openPanel\(key\)\}/gu)).toHaveLength(2);
     expect(room).toMatch(/focus: OpenedFocus = 'panel',/u);
+  });
+
+  it('waits for a docked panel to be drawn before TalkBack goes to its heading, as TalkBack drops a move to a view not yet in its tree, but moves the keys at once', () => {
+    expect(effect).toMatch(
+      /if \(column\) \{\s*focusPanel\(keys\);\s*return;\s*\}\s*keysToPanel\(keys\);[\s\S]*?panelFocus\.current = setTimeout\(\(\) => moveScreenReaderFocus\(heading\.current\), SETTLED_MS\);/u,
+    );
+  });
+
+  it('leaves TalkBack on the heading: with a screen reader on, neither opening nor a turn moves the keys to Close', () => {
+    expect(keysToClose(true)).toBe(false);
+    expect(keysToClose(false)).toBe(true);
+    expect(keysToClose(null)).toBe(true);
+    expect(room).toMatch(
+      /function keysToPanel\(keys: boolean\): void \{\s*if \(keys && keysToClose\(screenReaderNow\(\)\)\) moveKeys\(tiles\.current\.get\(PANEL_CLOSE\) \?\? null\);/u,
+    );
+    expect(room.match(/moveKeys\(tiles\.current\.get\(PANEL_CLOSE\)/gu)).toHaveLength(1);
   });
 
   it('closes a panel docked from Go to table to its table, as one docked from the table', () => {
