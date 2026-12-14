@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Tests\Functional\Messaging;
 
 use App\Domain\Messaging\Conversations\EventReplyAddresses;
+use App\Domain\Messaging\Conversations\InboundRecorder;
+use App\Domain\Messaging\Conversations\Model\InboundMatch;
 use App\Domain\Messaging\NotificationWorker;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
@@ -15,6 +17,8 @@ use App\Entity\Organisation;
 use App\Entity\Role;
 use App\Entity\User;
 use App\Enum\EventRole;
+use App\Enum\InboundChannel;
+use App\Enum\InboundKind;
 use App\Enum\MembershipStatus;
 use App\Enum\NotificationAudienceKind;
 use App\Enum\SeededRole;
@@ -234,6 +238,40 @@ final class GuestConversationsTest extends ApiTestCase
         self::assertSame('Person', $items[1]['sentBy']);
         self::assertSame('done', $this->row($this->as($this->owner, 'GET', $this->conversations()), 'guest:' . $emeka)['section']);
         self::assertSame([], $this->as($this->owner, 'GET', '/api/events/' . $this->eventId . '/messages')['messages']);
+    }
+
+    #[Test]
+    public function anAnswerForAGuestWithNoChannelCreatesNoNotice(): void
+    {
+        $marta = $this->add('Marta Silva', null);
+        $path = $this->conversations() . '/guest:' . $marta . '/answer';
+        $check = $this->as($this->owner, 'POST', $path . '/check', []);
+        self::assertSame(200, $this->statusCode(), Json\encode($check));
+        self::assertSame([], $check['channels']);
+
+        $sent = $this->as($this->owner, 'POST', $path, ['message' => 'Of course, bring her along.'], 'answer-page');
+        self::assertSame(202, $this->statusCode(), Json\encode($sent));
+
+        $answer = $this->items($marta)[0] ?? self::fail('no answer on the page');
+        self::assertSame('Of course, bring her along.', $answer['text']);
+        self::assertSame([], $answer['deliveries']);
+    }
+
+    #[Test]
+    public function aPageQuestionUsesOnlyChannelsThatReachedTheGuestWithAnInvitation(): void
+    {
+        $guest = $this->add('Marta Silva', 'marta@example.test');
+        self::service(InboundRecorder::class)->record(
+            new InboundMatch($this->eventId, $guest, 1),
+            InboundChannel::Page,
+            InboundKind::Message,
+            $guest,
+            'Can I bring my sister?',
+        );
+
+        $check = $this->as($this->owner, 'POST', $this->conversations() . '/guest:' . $guest . '/answer/check', []);
+        self::assertSame(200, $this->statusCode(), Json\encode($check));
+        self::assertSame([], $check['channels']);
     }
 
     #[Test]

@@ -467,14 +467,20 @@ function AnswerBox({
 
   return (
     <form className="mg-answer" onSubmit={send}>
-      {refused != null && refused.reasons.length > 0 ? (
+      {by == null ? (
+        <>
+          <p className="mg-answer-line">
+            <Glyph name="page" size={15} />
+            {t('eventMessages.answerOnGuestPage', { name })}
+          </p>
+          <p className="mg-refused-none">{t('eventMessages.noNoticeChannel')}</p>
+        </>
+      ) : refused != null && refused.reasons.length > 0 ? (
         <div className="mg-answer-refused">
-          {by != null && (
-            <p className="mg-answer-line">
-              <Glyph name="page" size={15} />
-              {t('eventMessages.cannotTell', { name, channel: answerChannelWord(by, t) })}
-            </p>
-          )}
+          <p className="mg-answer-line">
+            <Glyph name="page" size={15} />
+            {t('eventMessages.cannotTell', { name, channel: answerChannelWord(by, t) })}
+          </p>
           {refused.reasons.map((reason) => (
             <p key={reason.channel} className="mg-answer-line">
               <Glyph name="info" size={15} />
@@ -503,12 +509,10 @@ function AnswerBox({
           )}
         </div>
       ) : (
-        by != null && (
-          <p className="mg-answer-line">
-            <Glyph name="page" size={15} />
-            {t('eventMessages.answerLine', { name, channel: answerChannelWord(by, t) })}
-          </p>
-        )
+        <p className="mg-answer-line">
+          <Glyph name="page" size={15} />
+          {t('eventMessages.answerLine', { name, channel: answerChannelWord(by, t) })}
+        </p>
       )}
       {!off && checked?.credits != null && checked.credits.used > 0 && (
         <p className="mg-answer-cost">

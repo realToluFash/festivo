@@ -8952,6 +8952,8 @@
     "attachmentsNotKept_other": "{{count, number}} attachments not kept",
     "answerLine": "Your answer goes on {{name}}’s page. Soirely tells them by {{channel}}.",
     "cannotTell": "Your answer goes on {{name}}’s page. Soirely cannot tell them by {{channel}}.",
+    "answerOnGuestPage": "Your answer goes on {{name}}’s page.",
+    "noNoticeChannel": "No channel can tell them. They see your answer when they next open their page.",
     "answerChannelEmail": "email",
     "answerChannelSms": "SMS",
     "answerChannelWhatsApp": "WhatsApp",

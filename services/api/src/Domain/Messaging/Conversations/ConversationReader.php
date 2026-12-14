@@ -78,11 +78,7 @@ final readonly class ConversationReader
         ];
     }
 
-    /**
-     * The channels Soirely tells the guest on that the hosts answered: the channel of their latest message; when that came from their page, or they never wrote, the channels their invitation reached them on, else email.
-     *
-     * @return list<GuestChannel>
-     */
+    /** @return list<GuestChannel> */
     public function noticeChannels(Event $event, Guest $guest): array
     {
         $latest = $this->inboundMessageRepository->latestQuestion($event, $guest->getId());
@@ -90,6 +86,10 @@ final readonly class ConversationReader
 
         if (null !== $channel) {
             return [$channel];
+        }
+
+        if (null === $guest->getEmail() && null === $guest->getMobile()) {
+            return [];
         }
 
         $invited = Type\vec(Type\string())->coerce($this->connection->fetchFirstColumn(<<<'SQL'
@@ -108,7 +108,7 @@ final readonly class ConversationReader
         ]));
         $channels = Vec\filter(GuestChannel::cases(), static fn (GuestChannel $channel): bool => Iter\contains($invited, $channel->value));
 
-        return [] === $channels ? [GuestChannel::Email] : $channels;
+        return null === $latest && [] === $channels ? [GuestChannel::Email] : $channels;
     }
 
     /**
