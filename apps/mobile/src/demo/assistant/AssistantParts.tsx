@@ -564,6 +564,9 @@ export function AssistantBody({
       ? null
       : workingLine(assistant.elapsed, LOCALE);
 
+  const large = fontScale >= HEAD_SCROLLS_FROM;
+  const noticeWins = large && line != null;
+
   const onLine = () => {
     const content = scroll.current?.getInnerViewRef();
     const at = cardLine.current;
@@ -602,7 +605,7 @@ export function AssistantBody({
   };
 
   const toEnd = useEffectEvent(() => {
-    if (halfSheet && onLine()) return;
+    if (halfSheet && !noticeWins && onLine()) return;
     if (onOffers()) return;
     scroll.current?.scrollToEnd({ animated: true });
   });
@@ -620,7 +623,6 @@ export function AssistantBody({
     seat?.said,
   ]);
 
-  const large = fontScale >= HEAD_SCROLLS_FROM;
   const titleWords = useWholeWords(TITLE, TITLE * fontScale, [AA.assistant], { weight: 'bold' });
   const startWords = useWholeWords(ACTION, ACTION * fontScale, [AA.startAgain], {
     weight: 'semibold',
@@ -712,7 +714,7 @@ export function AssistantBody({
         style={styles.grow}
         onLayout={(event) => {
           inSight.current = event.nativeEvent.layout.height;
-          if (halfSheet) onLine();
+          if (halfSheet) (noticeWins ? onOffers : onLine)();
         }}
         contentContainerStyle={styles.talk}
         keyboardShouldPersistTaps="handled"
