@@ -1,4 +1,5 @@
 import { ApiError, type SupportTrial, type SupportTrialAnswer } from '@soirely/api-client';
+import { moneyLanguage, readWhole } from '@soirely/domain';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -11,7 +12,6 @@ import '../../components/desk.css';
 import './supportTrial.css';
 
 const DAY_MS = 86_400_000;
-const WHOLE = /^\d+$/u;
 
 type Asking = 'start' | 'extend';
 type Errors = Partial<Record<'days' | 'reason', string>>;
@@ -36,12 +36,10 @@ function useAt(): (iso: string) => string {
     });
 }
 
-function daysOf(raw: string, most: number): number | null {
-  const trimmed = raw.trim();
-  if (!WHOLE.test(trimmed)) return null;
-  const days = Number(trimmed);
+function daysOf(raw: string, most: number, locale: string): number | null {
+  const days = readWhole(raw, moneyLanguage(locale));
 
-  return days >= 1 && days <= most ? days : null;
+  return days != null && days >= 1 && days <= most ? days : null;
 }
 
 /** The API's refusal, under the field it names; anything else under the reason. */
@@ -159,14 +157,14 @@ export function TrialDialog({
   const focusWrong = useFocusFirstWrong();
   const [now] = useState(() => new Date().toISOString());
   const most = trial.extensionDays;
-  const extendBy = daysOf(days, most);
+  const extendBy = daysOf(days, most, locale);
   const ends = trial.endsAt ?? now;
 
   const check = (form: { days: string; reason: string }): Errors => {
     const found: Errors = {};
     if (asking === 'extend') {
       if (form.days.trim() === '') found.days = t('support.billing.trial.daysBlank', { most });
-      else if (daysOf(form.days, most) == null)
+      else if (daysOf(form.days, most, locale) == null)
         found.days = t('support.billing.trial.daysRange', { most });
     }
     if (form.reason.trim() === '') found.reason = t('support.billing.trial.reasonBlank');

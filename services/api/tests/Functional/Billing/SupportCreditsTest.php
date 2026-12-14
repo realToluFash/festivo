@@ -113,6 +113,8 @@ final class SupportCreditsTest extends ApiTestCase
             [['credits' => '0', 'reason' => 'x'], 'credits', 'Enter a whole number from 1.'],
             [['credits' => '-5', 'reason' => 'x'], 'credits', 'Enter a whole number from 1.'],
             [['credits' => '2.5', 'reason' => 'x'], 'credits', 'Enter a whole number from 1.'],
+            [['credits' => '4.000', 'reason' => 'x'], 'credits', 'Enter a whole number from 1.'],
+            [['credits' => '1,00', 'reason' => 'x'], 'credits', 'Enter a whole number from 1.'],
             [['credits' => '525', 'reason' => 'x'], 'credits', 'Enter 524 or less: that is what is left on this line.'],
             [['credits' => '10', 'reason' => '  '], 'reason', 'Enter the reason.'],
         ] as [$sent, $field, $words]) {
@@ -179,6 +181,20 @@ final class SupportCreditsTest extends ApiTestCase
             Vec\map(self::em()->getConnection()->fetchFirstColumn("SELECT organisation_id FROM audit_entries WHERE action = 'organisation.credits_grant_approved'"), static fn (mixed $organisation): string => Type\string()->coerce($organisation)),
             'not in the Audit log of an organisation that no longer pays from the account',
         );
+    }
+
+    #[Test]
+    public function aGroupedAmountIsReadInTheConsolesLanguageAndWaitsAboveTenThousandAsThePlainOneDoes(): void
+    {
+        $this->signIn($this->ana);
+        $this->post('/grants', ['credits' => '10,000', 'reason' => 'Exactly the line']);
+        self::assertSame(['applied', 10_096], $this->outcome($this->body()));
+        self::assertSame(['awaiting', 10_096], $this->outcome($this->post('/grants', ['credits' => '12,000', 'reason' => 'Goodwill'])));
+
+        $this->client->setServerParameter('HTTP_ACCEPT_LANGUAGE', 'es');
+        self::assertSame(['awaiting', 10_096], $this->outcome($this->post('/grants', ['credits' => '12.000', 'reason' => 'Goodwill'])));
+        $this->post('/grants', ['credits' => '4,5', 'reason' => 'x']);
+        self::assertResponseStatusCodeSame(422);
     }
 
     #[Test]

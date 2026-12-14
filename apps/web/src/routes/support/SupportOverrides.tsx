@@ -295,7 +295,8 @@ function AddDialog({
     const body: SupportOverrideAdd = {
       limit: offer.target.kind === 'limit' ? offer.target.key : null,
       feature: offer.target.kind === 'feature' ? offer.target.key : null,
-      value: offer.target.kind === 'limit' ? String(amountOf(offer.target, form.amount)) : null,
+      value:
+        offer.target.kind === 'limit' ? String(amountOf(offer.target, form.amount, locale)) : null,
       endsOn: form.ends,
       reason: form.reason.trim(),
     };
