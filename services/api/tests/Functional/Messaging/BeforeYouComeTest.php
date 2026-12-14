@@ -314,6 +314,51 @@ final class BeforeYouComeTest extends ApiTestCase
     }
 
     #[Test]
+    public function aTextHeldForCreditsInLagosIsTooLateAtItsStartWithNoDateMoved(): void
+    {
+        $this->eventId = $this->draft('Africa/Lagos');
+        $this->publish();
+        $this->as('PUT', $this->switchPath() . '/texts', ['on' => true]);
+        $ada = $this->add('Ada Obi', 'ada@example.test', '+2348030000001', GuestReply::Coming);
+        $this->setCredits(0);
+        $this->sendAt('2026-12-18T09:00:00Z');
+
+        $this->sendAt('2026-12-19T15:00:00Z');
+
+        self::assertSame(['sms', 'too_late', 'waited_for_credits'], $this->deliveriesOf($ada)[1] ?? null, '16:00 in Lagos is 15:00 UTC');
+        self::assertSame([['email', 'sent', null], ['sms', 'not_sent', 'credits']], $this->shownTo($ada));
+    }
+
+    #[Test]
+    public function aGuestInNewYorkWhoSaysComingHoursBeforeTheStartIsStillEmailed(): void
+    {
+        $this->eventId = $this->draft('America/New_York');
+        $this->publish();
+        $ada = $this->add('Ada Obi', 'ada@example.test');
+        $this->sendAt('2026-12-18T15:00:00Z');
+
+        $this->sendAt('2026-12-19T18:00:00Z', fn () => $this->answer($ada, GuestReply::Coming));
+
+        self::assertSame(['ada@example.test'], $this->emailed(), '13:00 in New York, three hours before its 16:00 start');
+    }
+
+    #[Test]
+    public function aTextHeldForCreditsGoesOnATopUpPastAStartMovedLater(): void
+    {
+        $this->publish();
+        $this->as('PUT', $this->switchPath() . '/texts', ['on' => true]);
+        $ada = $this->add('Ada Obi', 'ada@example.test', '+447700900001', GuestReply::Coming);
+        $this->setCredits(0);
+        $this->sendAt(self::DUE);
+
+        $this->patch(['startsAt' => '2026-12-20T16:00', 'endsAt' => '2026-12-21T02:00']);
+        $this->sendAt('2026-12-19T17:00:00Z', fn () => $this->setCredits(100000));
+
+        self::assertSame(['+447700900001'], $this->texted());
+        self::assertSame(['sms', 'sent', null], $this->deliveriesOf($ada)[1] ?? null);
+    }
+
+    #[Test]
     public function creditsBackAtTheStartMinuteStillDropTheText(): void
     {
         $this->publish();
@@ -1013,9 +1058,9 @@ final class BeforeYouComeTest extends ApiTestCase
         );
     }
 
-    private function draft(): string
+    private function draft(string $timeZone = 'Europe/London'): string
     {
-        $body = $this->as('POST', '/api/orgs/' . $this->organisation->getId()->toRfc4122() . '/events', ['name' => "Amara and Tobi's wedding", 'type' => 'wedding', 'startsAt' => '2026-12-19T16:00', 'endsAt' => '2026-12-20T02:00', 'timeZone' => 'Europe/London', 'currency' => 'NGN']);
+        $body = $this->as('POST', '/api/orgs/' . $this->organisation->getId()->toRfc4122() . '/events', ['name' => "Amara and Tobi's wedding", 'type' => 'wedding', 'startsAt' => '2026-12-19T16:00', 'endsAt' => '2026-12-20T02:00', 'timeZone' => $timeZone, 'currency' => 'NGN']);
         self::assertSame(201, $this->statusCode(), Json\encode($body));
         $id = Type\shape(['id' => Type\string()], true)->coerce($body['event'] ?? null)['id'];
         self::connection()->executeStatement('UPDATE events SET hosts = :hosts, venue_name = :venue WHERE id = :id', ['hosts' => '["Funmi Adeyemi"]', 'venue' => 'The Grand Ballroom', 'id' => $id]);
