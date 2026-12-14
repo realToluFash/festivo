@@ -1,7 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { followNumberLocales, followPluralLocales } from '@soirely/domain';
+import {
+  type LocaleCode,
+  followNumberLocales,
+  followPluralLocales,
+  pluralLocale,
+} from '@soirely/domain';
 import { createInstance } from 'i18next';
 import { beforeAll, expect, it } from 'vitest';
 
@@ -96,3 +101,27 @@ it.each([
     i18n.t('service.run.fireAt', { lng, course: 'mains', count: 1 }),
   ]).toEqual([none, one]);
 });
+
+const messages = (node: unknown, path = ''): [string, string][] =>
+  typeof node === 'string'
+    ? [[path, node]]
+    : Object.entries(node as object).flatMap(([k, v]) => messages(v, path ? `${path}.${k}` : k));
+
+it.each(
+  Object.entries({ en, es, fr, pt }).filter(
+    ([code]) => new Intl.PluralRules(pluralLocale(code as LocaleCode)).select(0) === 'one',
+  ),
+)(
+  'takes the count in a %s one-form rather than writing the digit (sc-163056)',
+  (_code, catalogue) => {
+    expect(
+      messages(catalogue)
+        .filter(
+          ([key, text]) =>
+            key.endsWith('_one') && /\b1\b/.test(text) && !/\{\{\s*count\b/.test(text),
+        )
+        .map(([key]) => key),
+      'at 0 it reads «1 personne»',
+    ).toEqual([]);
+  },
+);
