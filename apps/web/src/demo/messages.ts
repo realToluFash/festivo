@@ -23,6 +23,7 @@ import {
   isStoppedState,
 } from './sendingStopped.ts';
 import { MESSAGES_WORD, MW } from './messagesWords.ts';
+import { textCredits } from './smsCredits.ts';
 import {
   AUTO_STATE_WHAT,
   type AutoStateName,
@@ -1898,20 +1899,39 @@ const BEFORE_MISSED: Record<BeforeSentKey, Kind> = {
   beforeSentPartial: 'held',
 };
 
+/** Each country's time at the demo's 09:41 UTC and a sample number, so Try SMS instead can count and time a text (sc-159881). */
+const BEFORE_NUMBERS: Readonly<Record<string, Omit<Phone, 'perPart'>>> = {
+  ES: { theirTime: '10:41', digits: '34655501234' },
+  NG: { theirTime: '10:41', digits: '2348095550123' },
+  US: { theirTime: '04:41', digits: '12025550147' },
+  GB: { theirTime: '09:41', digits: '447700900123' },
+};
+
+function beforePhone(phone: BeforePhone | null): Pick<Unreached, 'phone'> {
+  const number = phone == null ? undefined : BEFORE_NUMBERS[phone.country];
+
+  return phone == null || number == null
+    ? {}
+    : { phone: { ...number, perPart: textCredits({ parts: 1, country: phone.country }) } };
+}
+
 function beforeSent(key: BeforeSentKey): { unreached: Unreached[]; reached: Unreached[] } {
   const people = BEFORE_COMING.map((one, index) => {
     const { name } = one;
     const lines = beforeLines(key, index, one);
-    const reached = lines.some((line) => line.mark === 'delivered');
+    const kind = lines.some((line) => line.mark === 'delivered') ? 'none' : BEFORE_MISSED[key];
 
-    return person(
-      `before${index}`,
-      name,
-      reached ? 'none' : BEFORE_MISSED[key],
-      lines.slice(0, -1),
-      [],
-      lines.at(-1),
-    );
+    return {
+      ...person(
+        `before${index}`,
+        name,
+        kind,
+        lines.slice(0, -1),
+        kind === 'noEmail' ? ['addEmail', 'toldInPerson'] : kind === 'none' ? [] : ['toldInPerson'],
+        lines.at(-1),
+      ),
+      ...beforePhone(one.phone),
+    };
   }).sort((a, b) => byGuestName(a.name, b.name));
 
   return {
@@ -2429,8 +2449,9 @@ export function parkingOf(inbox: Pick<Inbox, 'reasons'>): ReachedOf {
 
 export function reachedOfThread(
   thread: ConvoId,
-  inbox?: Pick<Inbox, 'reasons' | 'outs' | 'scheds'>,
+  inbox?: Pick<Inbox, 'reasons' | 'outs' | 'scheds' | 'autoBefore'>,
 ): ReachedOf {
+  if (thread === 'auto' && inbox?.autoBefore != null) return 'before';
   if (pageOnlyFollowUp(inbox, thread)) return 'pageOnly';
   if (thread === 'parking' && inbox?.reasons === true) return 'reasons';
   if (
@@ -2851,9 +2872,56 @@ function pageOnlyWho(inbox: Inbox, thread: ConvoId, groups: readonly Group[]): W
   };
 }
 
+/** The day's Before you come (sc-4329) as sc-3966 lists any send, so its rows take the same actions by the same rules (sc-159881). */
+function beforeWho(inbox: Inbox, thread: ConvoId): Who {
+  const sent = BEFORE_SENT[inbox.autoBefore ?? 'beforeSentEmailOnly'];
+  const marks = inbox.marked[thread] ?? [];
+  const mine = (one: Unreached) =>
+    offeredTell(
+      offeredSms(
+        textedPerson(
+          updatedPerson(one, savedOn(inbox, one.id, thread)),
+          textedIn(inbox, thread, one.id),
+        ),
+      ),
+    );
+  const people = sent.unreached.filter((one) => !marks.includes(one.id)).map(mine);
+  const marked = marks
+    .flatMap((id) => sent.unreached.filter((one) => one.id === id))
+    .map(mine)
+    .map(({ updated: _updated, offer: _offer, ...one }) => ({
+      ...one,
+      lines: [...one.lines, markedLine()],
+      fixes: [],
+    }));
+  const reach = reachFrom(BEFORE_COMING.length, 0, people);
+
+  return {
+    reach,
+    line: reachLine(reach, filled(MW.reached, { count: reach.reached, total: reach.of })),
+    groups: [
+      ...KIND_ORDER.map((kind) => {
+        const these = people.filter((one) => one.kind === kind);
+
+        return { key: kind, name: legendWord(kind), people: these, count: these.length, more: 0 };
+      }),
+      { key: 'told', name: MW.markedAsTold, people: marked, count: marked.length, more: 0 },
+      {
+        key: 'reached',
+        name: MW.legendReached,
+        people: sent.reached,
+        count: sent.reached.length,
+        more: 0,
+      },
+    ],
+    waiting: people.filter((one) => one.kind !== 'inProgress' && one.kind !== 'held'),
+  };
+}
+
 /** Who it reached for one message: its summary, its groups in Everyone's order, and who a resend is for; `groups` are the event's own. */
 export function whoOf(inbox: Inbox, of: ReachedOf, thread: ConvoId, groups: readonly Group[]): Who {
   if (of === 'receipts') return receiptsWho();
+  if (of === 'before') return beforeWho(inbox, thread);
   if (of === 'pageOnly') return pageOnlyWho(inbox, thread, groups);
   if (of === 'whatsAppInvite' || of === 'whatsAppInviteNoSms')
     return whatsAppInviteWho(of === 'whatsAppInvite');
@@ -3161,7 +3229,7 @@ export function resendOf(
   const countIn = (key: ReachGroup['key']) => listed.find((group) => group.key === key)?.count ?? 0;
   const unsent = (id: string) => savedOn(inbox, id, thread).filter((one) => !one.sent);
   const byPhone = (one: (typeof waiting)[number]) =>
-    of === 'reasons' && one.phone != null && one.phone.stopped !== true;
+    (of === 'reasons' || of === 'before') && one.phone != null && one.phone.stopped !== true;
   const byEmail = (one: (typeof waiting)[number]) =>
     (of === 'parking' && EMAIL_NOW.includes(one.id)) ||
     unsent(one.id).some((update) => update.fix !== 'addPhone');
@@ -3320,6 +3388,7 @@ export type ReachedOf =
   | 'pageOnly'
   | 'sched'
   | 'stopped'
+  | 'before'
   | WhatsAppInviteOf;
 
 export type Pane =
@@ -3394,6 +3463,10 @@ export const TICKS: Ticks = { email: true, sms: true, whatsApp: false };
 /** The channels a conversation's message went on: a sample's own, never its follow-up's, the first send's, or a scheduled message's own. */
 export function wentOnOf(inbox: Inbox, thread: ConvoId): Ticks {
   if (thread === 'receipts') return RECEIPTS.ticks;
+  if (thread === 'auto' && inbox.autoBefore != null)
+    return inbox.autoBefore === 'beforeSentEmailOnly'
+      ? EMAIL_ONLY
+      : { email: true, sms: true, whatsApp: true };
   if (thread === 'parking' && inbox.reasons === true) return EMAIL_ONLY;
   if (isFixedThread(thread)) return TICKS;
 
@@ -4984,7 +5057,32 @@ function invitationOut(draft: Draft, inbox: Inbox): Out {
 }
 
 /** A page-only message's resend, sent: each still on their page only told on the channels the check counted, texts and WhatsApp charged as Send by SMS is, and held without the credits. */
+/** Before you come's resend: a text to each it can reach by SMS, Held once the credits run out, and an email to each address added since. */
+function beforeResent(inbox: Inbox, thread: ConvoId, ticks: Ticks): Inbox {
+  const texted: Record<string, Texted> = { ...inbox.texted };
+  const updates = { ...inbox.updates };
+  const left = { balance: inbox.balance };
+
+  for (const one of beforeWho(inbox, thread).waiting) {
+    const unsent = (updates[one.id] ?? []).filter((update) => !update.sentOn.includes(thread));
+
+    if (ticks.email && unsent.some((update) => update.fix === 'addEmail')) {
+      updates[one.id] = (updates[one.id] ?? []).map((update) =>
+        update.sentOn.includes(thread) ? update : { ...update, sentOn: [...update.sentOn, thread] },
+      );
+    } else if (ticks.sms && one.phone != null && one.phone.stopped !== true) {
+      const sent = textedOf(one.phone, left.balance);
+
+      texted[textedAt(thread, one.id)] = sent;
+      if (sent !== 'held') left.balance -= one.phone.perPart;
+    }
+  }
+
+  return { ...inbox, balance: left.balance, texted, updates };
+}
+
 function resentOn(inbox: Inbox, thread: ConvoId, ticks: Ticks): Inbox {
+  if (openOf(inbox, thread) === 'before') return beforeResent(inbox, thread, ticks);
   if (openOf(inbox, thread) !== 'pageOnly') return inbox;
 
   const kept = marksAt(inbox, thread, 'pageOnly');
@@ -5241,7 +5339,10 @@ export function changed(inbox: Inbox, change: Change): Inbox {
     case 'reached':
       return {
         ...inbox,
-        pane: { kind: 'reached', of: change.of, thread: change.thread },
+        pane:
+          change.of === 'before'
+            ? { kind: 'convo', id: change.thread }
+            : { kind: 'reached', of: change.of, thread: change.thread },
         resend: null,
       };
     case 'toldInPerson': {
@@ -5298,7 +5399,11 @@ export function changed(inbox: Inbox, change: Change): Inbox {
       return { ...inbox, updates: { ...inbox.updates, [id]: next } };
     }
     case 'textSms': {
-      const phone = [...REASONS_UNREACHED, ...PAGE_ONLY].find((one) => one.id === change.id)?.phone;
+      const phone = [
+        ...REASONS_UNREACHED,
+        ...PAGE_ONLY,
+        ...BEFORE_SENT.beforeSentEmailOnly.unreached,
+      ].find((one) => one.id === change.id)?.phone;
 
       if (phone == null) return inbox;
 
