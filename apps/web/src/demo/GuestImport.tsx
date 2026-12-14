@@ -468,7 +468,13 @@ function ImportPage({
               box,
               focusBox,
               onOpen: openBox,
-              onText: (text) => setBox((was) => ({ ...was, text })),
+              onText: (text) =>
+                setBox((was) => ({
+                  ...was,
+                  text,
+                  problem:
+                    was.problem?.kind === 'nothing' && text.trim() !== '' ? null : was.problem,
+                })),
               onRead: readList,
               onFile: useFile,
             }}

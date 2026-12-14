@@ -56,6 +56,19 @@ describe('Or paste a list, on Import in the web’s demo (sc-171854)', () => {
     expect(document.activeElement).toBe(box());
   });
 
+  it('takes Nothing to read away once the box holds some text', async () => {
+    await opened('paste');
+    fireEvent.change(box(), { target: { value: '   ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Read the list' }));
+    expect(screen.getByRole('alert').textContent).toContain('Nothing to read.');
+    fireEvent.change(box(), { target: { value: '  \n ' } });
+    expect(screen.queryByRole('alert')).not.toBeNull();
+    fireEvent.change(box(), { target: { value: 'Ada Obi' } });
+
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(box().getAttribute('aria-invalid')).not.toBe('true');
+  });
+
   it('refuses a list over 5,000 rows in its own words, the text kept in the box', async () => {
     await opened('pasteTooMany');
     const alert = screen.getByRole('alert');

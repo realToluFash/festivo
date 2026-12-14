@@ -377,34 +377,42 @@ type Same =
 /** sc-3781's Twice in the file, for a paste: the earlier rows with the same usable email, then each pair of numbers the two rows could be saved with. */
 function sameAs(rows: readonly PastedRow[], org: Org): Map<number, Same[]> {
   const found = new Map<number, Same[]>();
-  rows.forEach((row, at) => {
+  const byEmail = new Map<string, number[]>();
+  const byMobile = new Map<string, { row: number; theirs: number; numbers: number }[]>();
+  rows.forEach((row) => {
     const email = shaped(row.email) ? row.email.toLowerCase() : null;
     const mine = mobiles(row, org);
-    const earlier = rows.slice(0, at);
     const same: Same[] = [
-      ...earlier
-        .filter((one) => email != null && shaped(one.email) && one.email.toLowerCase() === email)
-        .map((one) => ({ row: one.row, same: 'email' as const })),
-      ...earlier.flatMap((one) => {
-        const theirs = mobiles(one, org);
-        return mine.flatMap((number, i) =>
-          theirs.flatMap((other, j) =>
-            number != null && number === other
-              ? [
-                  {
-                    row: one.row,
-                    same: 'mobile' as const,
-                    mine: i,
-                    theirs: j,
-                    numbers: theirs.length,
-                  },
-                ]
-              : [],
-          ),
-        );
-      }),
+      ...(email == null ? [] : (byEmail.get(email) ?? [])).map((one) => ({
+        row: one,
+        same: 'email' as const,
+      })),
+      ...mine
+        .flatMap((number, i) =>
+          number == null
+            ? []
+            : (byMobile.get(number) ?? []).map((one) => ({
+                row: one.row,
+                same: 'mobile' as const,
+                mine: i,
+                theirs: one.theirs,
+                numbers: one.numbers,
+              })),
+        )
+        .sort((a, b) => a.row - b.row),
     ];
     if (same.length > 0) found.set(row.row, same);
+    if (email != null) {
+      const seen = byEmail.get(email) ?? [];
+      seen.push(row.row);
+      byEmail.set(email, seen);
+    }
+    mine.forEach((number, j) => {
+      if (number == null) return;
+      const seen = byMobile.get(number) ?? [];
+      seen.push({ row: row.row, theirs: j, numbers: mine.length });
+      byMobile.set(number, seen);
+    });
   });
 
   return found;

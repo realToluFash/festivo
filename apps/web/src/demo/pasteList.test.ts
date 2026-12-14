@@ -314,3 +314,32 @@ describe('Twice in the list by mobile, on a row with two numbers (sc-171854, rev
     );
   });
 });
+
+describe('a full-size paste, read in time (sc-171854, review of PR #6919)', () => {
+  const lines = (line: (at: number) => string) =>
+    Array.from({ length: 5_000 }, (_, at) => line(at)).join('\n');
+
+  it('reads 5,000 rows that are all one person inside the AC’s 3 s, each asked about row 1', () => {
+    const started = performance.now();
+    const rows = pasteRows(
+      lines(() => 'Ada abc 0803 000 0001'),
+      NIGERIA,
+    );
+
+    expect(performance.now() - started).toBeLessThan(3_000);
+    expect(rows[4_999]?.issues.find((issue) => issue.kind === 'twice')?.sentence).toBe(
+      'Row 5,000 is the same person as row 1: the same mobile number.',
+    );
+  });
+
+  it('reads 5,000 different people inside the AC’s 3 s, none of them twice', () => {
+    const started = performance.now();
+    const rows = pasteRows(
+      lines((at) => `Guest ${at} guest${at}@mail.com`),
+      NIGERIA,
+    );
+
+    expect(performance.now() - started).toBeLessThan(3_000);
+    expect(rows.some((row) => row.issues.some((issue) => issue.kind === 'twice'))).toBe(false);
+  });
+});
