@@ -119,7 +119,7 @@ import {
   settled,
   stoppingOf,
 } from './StopWriting.ts';
-import { SHARED_NUMBER, readsOnly } from './NoticeStates.ts';
+import { SHARED_NUMBER, guestOf, nameOf, readsOnly } from './NoticeStates.ts';
 import { NoManageCard } from './NoticeParts.tsx';
 import { StopActions, StopAsk } from './StopWritingParts.tsx';
 import { HoldTop } from './HoldTop.tsx';
@@ -553,7 +553,7 @@ export function MessagesScreen({
     setTimeout(() => moveScreenReaderFocus(node ?? null), 300);
   };
   const stopKey = m.open?.kind === 'guest' && m.open.key !== 'unknown' ? m.open.key : null;
-  const stopName = stopKey == null ? '' : GUESTS[stopKey].name;
+  const stopName = stopKey == null ? '' : nameOf(guestOf(m, stopKey));
   const changeStop = (change: (now: Stopping) => Stopping) =>
     dispatch({ type: 'stopping', change });
   const save = (key: GuestKey, what: StopSave) => {
@@ -564,7 +564,7 @@ export function MessagesScreen({
       if (what === 'stop') afterAsk.current = 'inset';
       changeStop((now) => settled(now, key, true));
       if (what === 'stop') return;
-      dispatch({ type: 'told', words: sayStop.writesAgain(GUESTS[key].name) });
+      dispatch({ type: 'told', words: sayStop.writesAgain(nameOf(guestOf(m, key))) });
       setTimeout(() => moveScreenReaderFocus(moreRef.current), 350);
     }, STOP_MS);
   };

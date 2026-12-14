@@ -36,6 +36,10 @@ export const NOTICE_STATES = [
   'attachmentsNotKept',
   'sharedNumber',
   'readOnly',
+  'noChannel',
+  'unnamedGuest',
+  'unnamedNoChannel',
+  'unnamedRefused',
 ] as const;
 
 export type NoticeState = (typeof NOTICE_STATES)[number];
@@ -64,6 +68,9 @@ export type Asking = 'ready' | 'sent' | 'failed' | 'limited';
 
 export interface Turn {
   channel?: ChannelKey;
+  name?: string;
+  initials?: string;
+  head?: string;
   asked?: Partial<SampleGuest['asked']>;
 }
 
@@ -81,6 +88,7 @@ export interface NoticeCase {
   ask?: Asking;
   shared?: { number: string; count: number };
   hidden?: boolean;
+  noChannel?: boolean;
 }
 
 export const TEXTED_STOP_AT = '2026-11-02T21:40:00Z';
@@ -181,6 +189,30 @@ export function noticeCaseOf(state: string | null): NoticeCase | null {
       };
     case 'readOnly':
       return { key: 'ines', hidden: true };
+    case 'noChannel':
+      return { key: 'marta', turn: { head: '' }, others: [], noChannel: true, typed: true };
+    case 'unnamedGuest':
+      return { key: 'valentina', turn: { name: '', initials: '' } };
+    case 'unnamedNoChannel':
+      return {
+        key: 'marta',
+        turn: { name: '', initials: '', head: '' },
+        others: [],
+        noChannel: true,
+        typed: true,
+      };
+    case 'unnamedRefused':
+      return {
+        key: 'valentina',
+        turn: {
+          name: '',
+          initials: '',
+          head: '+57 310 555 0142 · valentina.r@gmail.com · Spanish',
+        },
+        others: ['email'],
+        blocks: { wa: 'notAgreed' },
+        typed: true,
+      };
     default:
       return null;
   }
@@ -232,9 +264,17 @@ export function guestOf(m: Pick<Messages, 'notice'>, key: GuestKey): SampleGuest
 
   return {
     ...guest,
+    name: turn.name ?? guest.name,
+    initials: turn.initials ?? guest.initials,
+    head: turn.head ?? guest.head,
     channel: turn.channel ?? guest.channel,
     asked: { ...guest.asked, ...turn.asked },
   };
+}
+
+/** A guest with no name reads as one wherever their name would be (AC 36). */
+export function nameOf(guest: Pick<SampleGuest, 'name'>): string {
+  return guest.name === '' ? NW.unnamedGuest : guest.name;
 }
 
 /** messages.read alone: the Read-only member in a conversation (sc-3960), or reading the list (sc-32077's noManage). */
@@ -377,4 +417,21 @@ const ORDER = ['2026-10-31', '2026-11-01', DAYS.parking, DAYS.today];
 /** When a conversation's latest question came, comparable: Needs you is newest first. */
 export function stampOf(day: string, time: string): string {
   return `${String(ORDER.indexOf(day)).padStart(2, '0')} ${time}`;
+}
+
+export function noticeLineOf(
+  name: string,
+  kase: Pick<NoticeCase, 'noChannel' | 'turn'>,
+  channel: string,
+): string | undefined {
+  const unnamed = kase.turn?.name === '';
+  if (kase.noChannel === true)
+    return `${unnamed ? sayNotice.goesOnTheirPage : sayNotice.goesOnPage(name)} ${NW.noChannel}`;
+  if (unnamed) return sayNotice.answerLineNoName(channel);
+
+  return undefined;
+}
+
+export function tellsOfAnswer(answer: { untold?: true }): boolean {
+  return answer.untold !== true;
 }

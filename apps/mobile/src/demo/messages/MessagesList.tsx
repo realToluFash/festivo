@@ -61,7 +61,7 @@ import {
 import { CHANNEL_WORD, W, say } from './MessagesWords.ts';
 import { parkingReachOf } from './ReasonsSample.ts';
 import { STW } from './SoirelyStop.ts';
-import { caseFor, guestOf, readsOnly } from './NoticeStates.ts';
+import { caseFor, guestOf, nameOf, readsOnly } from './NoticeStates.ts';
 import { NW } from './NoticeWords.ts';
 import { tapRowOf } from './TapStates.ts';
 import { AW } from './AutomaticModel.ts';
@@ -278,7 +278,7 @@ function shownRow(m: Messages, id: RowId, locale: string): Shown {
       ? m.matched
       : unmatched && readsOnly(m)
         ? NW.unknownSender
-        : guest.name;
+        : nameOf(guest);
   const initials =
     id.key === 'unknown' && m.matched != null
       ? m.matched
@@ -301,7 +301,14 @@ function shownRow(m: Messages, id: RowId, locale: string): Shown {
         : id.key === 'lucia' && m.arrived
           ? justNow(locale)
           : rowDay(guest.asked.day, guest.asked.time, locale)),
-    lead: <Avatar initials={initials} side={40} tone={done ? 4 : 0} />,
+    lead: (
+      <Avatar
+        initials={initials}
+        side={40}
+        tone={done ? 4 : 0}
+        glyph={initials === '' ? 'person' : undefined}
+      />
+    ),
     tag: unmatched ? { kind: 'notyet', word: W.notMatched } : undefined,
   };
 }

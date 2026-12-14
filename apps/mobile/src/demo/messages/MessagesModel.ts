@@ -500,6 +500,8 @@ export interface Answer {
   /** sc-3976: the notice refused on its channel with Who it reached's reason, or waiting for quiet hours to end. */
   refused?: { reason: string; mark: MarkKey };
   waits?: string;
+  /** No channel can tell the guest: the answer is on their page with no notice line. */
+  untold?: true;
 }
 
 export interface Messages {
@@ -2150,7 +2152,7 @@ export function reduce(m: Messages, action: Action): Messages {
       const by = tellingBy(m, action.key);
       const kase = caseFor(m, action.key);
       const block = kase?.blocks?.[by];
-      const cost = block == null ? noticeCostOf(m, action.key) : null;
+      const cost = block == null && kase?.noChannel !== true ? noticeCostOf(m, action.key) : null;
       const quiet = kase?.quiet == null ? null : quietLine(by, kase.quiet);
       const language = languageOf(action.key);
 
@@ -2164,6 +2166,7 @@ export function reduce(m: Messages, action: Action): Messages {
             seen: null,
             by,
             notice: cost?.waits === true ? 'held' : 'told',
+            ...(kase?.noChannel === true ? { untold: true } : {}),
             ...(block == null
               ? {}
               : { refused: { reason: notSentWhy(block, language), mark: markOf(block) } }),

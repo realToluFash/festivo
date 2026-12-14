@@ -317,7 +317,13 @@ export function LeadMark({ lead, size = 40 }: { lead: Lead; size?: 40 | 44 }) {
       className={`mg-avatar is-${size} ${lead.kind === 'guest' && lead.unread ? 'is-unread' : ''}`}
       aria-hidden="true"
     >
-      {lead.kind === 'guest' ? lead.initials : '?'}
+      {lead.kind !== 'guest' ? (
+        '?'
+      ) : lead.initials === '' ? (
+        <Glyph name="user" size={size / 2} weight={2.1} />
+      ) : (
+        lead.initials
+      )}
     </span>
   );
 }
