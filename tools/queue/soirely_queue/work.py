@@ -616,6 +616,25 @@ def ops_pr(story, pr):
     return R.is_ops_branch(pr.get("branch")) and R.builder_of(story["labels"]) != "ops"
 
 
+def merged_by_sq(story, pr, prs):
+    """A passed pull request sq merges itself, since nothing around its merge is a judgment:
+    one whose story stays where it is (a design pull request, ops's on another role's story,
+    a follow-up's), or a story's only open one in Passed Code Review with no task left to
+    tick. A story built in steps or split over pull requests, a translation ticket, and a
+    demo-only story's design are left to their role, who ticks the task or moves the story."""
+    if linguists(story) or side_pr(story, pr) and not ops_pr(story, pr):
+        return False
+    if design_pr(pr):
+        return not (R.DEMO_ONLY in story["labels"] and story["state"] == "Needs Design")
+    if ops_pr(story, pr) or follow_up(story):
+        return True
+    others = [other for other in prs if other.get("story_id") == story["id"]
+              and other["state"] == "open" and other["number"] != pr["number"]
+              and not design_pr(other)]
+    return story["state"] == "Passed Code Review" and not others \
+        and not any(not task["done"] for task in story.get("tasks") or [])
+
+
 def design_pr(pr):
     """The designer's pull request, from a ux/ branch: the lead reviews it and the designer
     merges it whatever state its story is in, and the story stays there."""

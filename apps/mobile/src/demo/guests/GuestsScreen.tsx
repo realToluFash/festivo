@@ -141,6 +141,7 @@ export function GuestsScreen({
   openOn = null,
   onShown,
   seats,
+  tell = null,
 }: {
   state: GuestsState | null;
   event: Shown;
@@ -160,6 +161,15 @@ export function GuestsScreen({
   /** sc-155983: Send reminder on a no-reply guest's details. */
   onRemind: (guest: SampleGuest) => void;
   onMakeLive: () => void;
+  /** sc-4330: the event's Tell guests sheet, opened over the guest's details on confirming Replace link. */
+  tell?: {
+    sheet: ReactNode;
+    onReplaced: (name: string, opener: ViewInstance | null) => void;
+    /** Send was pressed on Tell {name}? for the last replace, queued or not. */
+    sent: boolean;
+    told: string | null;
+    onToldClose: () => void;
+  } | null;
   /** sc-145124: the guest whose details open first, from Seating's guest states on a tablet. */
   openOn?: string | null;
   /** sc-155983: the guest whose details are open, or null, each time that changes. */
@@ -218,6 +228,7 @@ export function GuestsScreen({
   );
   const [replies, setReplies] = useState(start.replies);
   const [replaced, setReplaced] = useState(start.replaced);
+  const replacedSent = start.replacedSent || tell?.sent === true;
   const [notReplaced, setNotReplaced] = useState(start.notReplaced);
   const [flagged, setFlagged] = useState(start.flagged);
   const [copyFailed, setCopyFailed] = useState(start.copyFailed);
@@ -572,6 +583,7 @@ export function GuestsScreen({
         locale={locale}
         replies={replies}
         replaced={replaced}
+        replacedSent={replacedSent}
         notReplaced={notReplaced}
         flagged={guest != null && flagged.includes(guest.key)}
         copyFailed={copyFailed ? notCopiedLine(state) : null}
@@ -610,12 +622,13 @@ export function GuestsScreen({
       />
     ) : null;
 
+  const sentToast = toast ?? (tell?.told == null ? null : { words: tell.told });
   const told =
-    toast == null ? null : (
+    sentToast == null ? null : (
       <GuestToast
-        words={toast.words}
+        words={sentToast.words}
         action={
-          toast.mark === true
+          sentToast.mark === true
             ? {
                 label: W.markAsInvited,
                 onPress: () => {
@@ -625,7 +638,10 @@ export function GuestsScreen({
               }
             : null
         }
-        onClose={() => setToast(null)}
+        onClose={() => {
+          setToast(null);
+          tell?.onToldClose();
+        }}
         bottom={
           layout === 'phone'
             ? Math.max(insets.bottom - tokens.spaceXxs, tokens.spaceLg) +
@@ -644,6 +660,7 @@ export function GuestsScreen({
     overlay === 'pasted';
   const overlays = (
     <>
+      {tell?.sheet}
       {paste != null && pasteGuest != null && (
         <RecordReply
           locale={locale}
@@ -735,6 +752,7 @@ export function GuestsScreen({
             onConfirm={() => {
               from.current = 'replace';
               close();
+              tell?.onReplaced(guest.name, refs.current.replace ?? null);
               setNotReplaced(null);
               setReplaced(true);
               setFlagged((keys) => keys.filter((key) => key !== guest.key));

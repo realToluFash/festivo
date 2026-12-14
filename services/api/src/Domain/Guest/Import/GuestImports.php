@@ -83,7 +83,7 @@ final readonly class GuestImports
      * @param array{read: int, fixed: int, leftOut: int} $counts
      * @param array{created: list<string>, updated: int} $done
      */
-    public function keep(Event $event, User $by, IdempotencyKey $sent, string $file, array $counts, array $done): void
+    public function keep(Event $event, User $by, IdempotencyKey $sent, ?string $file, array $counts, array $done): void
     {
         $this->entityManager->persist(new GuestImport($event, $by, $sent->key, $sent->fingerprint, $this->clock->now(), $file, $counts, $done['created'], $done['updated']));
     }

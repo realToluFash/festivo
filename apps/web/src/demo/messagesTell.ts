@@ -10,8 +10,11 @@ import {
   SAMPLE_EVENT,
   STARTS_LATER,
   TELL,
+  changeId,
   changeOutOf,
   filled,
+  keepInbox,
+  keptInbox,
   many,
   toldOf,
   usesKey,
@@ -532,4 +535,53 @@ export function dayStillToCome(event: SampleEvent, now: Date): boolean {
 
 export function linkFigures(name: string): Figures {
   return { ...FIGURES.link, name };
+}
+
+/** The sample's figures for {n} guests, so the sheet counts the guests the flow that opened it named. */
+function sized(figures: Figures, n: number): Figures {
+  const reached = Math.max(0, n - figures.unreachable.length);
+
+  return {
+    ...figures,
+    count: n,
+    pills: figures.pills.map((pill) => ({
+      ...pill,
+      count: pill.channel === 'email' ? reached : Math.min(pill.count, reached),
+    })),
+  };
+}
+
+/** Share tables (sc-4022) opens Tell guests for the {n} coming guests it seated. */
+export function tablesFigures(n: number): Figures {
+  return sized(FIGURES.tables, n);
+}
+
+/** A menu change (sc-3913) opens Tell guests for the guests it asks again; one guest is named. */
+export function menuFigures(n: number): Figures {
+  return n === 1 ? MENU_ONE : sized(FIGURES.menu, n);
+}
+
+/** Not now: the change joins the banner on Overview and at the head of Messages, whichever area opened the sheet. */
+export function keepUntoldLater(changes: readonly Told[]): void {
+  const was = keptInbox();
+
+  keepInbox({ ...was, untold: mergeUntold(was.untold, changes) });
+}
+
+/** Send: the change leaves the banner, and one `Change · {what}` row in Messages unless every change was already told. */
+export function keepSent(
+  changes: readonly Told[],
+  sent: { allTold: boolean; note: string; figures: Figures },
+): void {
+  const was = keptInbox();
+
+  if (sent.allTold) {
+    keepInbox({ ...was, untold: withoutTold(was.untold, changes) });
+    return;
+  }
+  keepInbox({
+    ...was,
+    untold: withoutTold(was.untold, changes),
+    outs: [...was.outs, changeFor(changes, sent.figures, sent.note, changeId(was))],
+  });
 }

@@ -1,4 +1,5 @@
-import { type ReactNode, type RefObject, useEffect, useId, useRef } from 'react';
+import { GuestImportPasteBox } from '../routes/app/events/GuestImportPasteBox.tsx';
+import { type ReactNode, type RefObject, useEffect, useRef } from 'react';
 
 import { Glyph } from '../components/Glyph.tsx';
 import { FILTERS, IW, type Filter, type PasteBox, type Pasted } from './guestImport.ts';
@@ -58,56 +59,16 @@ export function PasteListBox({
   onRead: () => void;
   onFile: () => void;
 }) {
-  const id = useId();
-  const area = useRef<HTMLTextAreaElement>(null);
-  const nothing = box.problem?.kind === 'nothing';
-
-  useEffect(() => {
-    if (focusBox) area.current?.focus();
-  }, [focusBox]);
-
   return (
-    <div className="desk-field gi-paste">
-      <label htmlFor={id} className="desk-label gs-label">
-        {PW.label}
-      </label>
-      <div className={nothing ? 'desk-box gi-paste-box is-wrong' : 'desk-box gi-paste-box'}>
-        <textarea
-          ref={area}
-          id={id}
-          className="gi-paste-text"
-          rows={9}
-          value={box.text}
-          spellCheck={false}
-          aria-invalid={nothing}
-          aria-describedby={nothing ? `${id}-error ${id}-hint` : `${id}-hint`}
-          onChange={(event) => onText(event.target.value)}
-        />
-      </div>
-      {nothing && (
-        <p id={`${id}-error`} className="desk-error" role="alert">
-          <Glyph name="alert" size={15} weight={2.2} />
-          {PW.nothing}
-        </p>
-      )}
-      <p id={`${id}-hint`} className="desk-help">
-        {PW.hint}
-      </p>
-      <div className="gi-foot">
-        <button type="button" className="desk-text" onClick={onFile}>
-          {PW.useFile}
-        </button>
-        <button
-          type="button"
-          className="gs-pill is-primary gi-pill"
-          onClick={() => {
-            onRead();
-            area.current?.focus();
-          }}
-        >
-          {PW.read}
-        </button>
-      </div>
+    <GuestImportPasteBox
+      text={box.text}
+      nothing={box.problem?.kind === 'nothing'}
+      focusBox={focusBox}
+      words={PW}
+      onText={onText}
+      onRead={onRead}
+      onFile={onFile}
+    >
       <div className="gi-demo-only">
         <p>In the demo only: what to paste. Nothing is read from your clipboard.</p>
         <div className="gi-demo-pills">
@@ -124,9 +85,9 @@ export function PasteListBox({
               key={name}
               type="button"
               className="gi-filter"
-              onClick={() => {
+              onClick={(event) => {
                 onText(text);
-                area.current?.focus();
+                event.currentTarget.closest('.gi-paste')?.querySelector('textarea')?.focus();
               }}
             >
               {name}
@@ -134,7 +95,7 @@ export function PasteListBox({
           ))}
         </div>
       </div>
-    </div>
+    </GuestImportPasteBox>
   );
 }
 

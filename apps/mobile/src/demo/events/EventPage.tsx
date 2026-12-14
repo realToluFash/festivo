@@ -119,6 +119,7 @@ import {
   eventBehind,
   fieldEvents,
   isTellKind,
+  linkChange,
   pressSend,
   sendingWords,
   sheetOf,
@@ -738,6 +739,9 @@ export function EventScreen({
         onManage={onManage}
       />
     );
+  // sc-4330: the Tell sheet open now is the one confirming Replace link opened.
+  const linkTelling = useRef(false);
+  const [linkSent, setLinkSent] = useState(false);
   const tellHere = (words: string) => {
     if (at === 'messages') dispatch({ type: 'told', words });
     else setTold(words);
@@ -753,6 +757,8 @@ export function EventScreen({
       return;
     }
     dispatch({ type: pressed.told === 'sent' ? 'tellSent' : 'tellAllTold' });
+    if (linkTelling.current) setLinkSent(true);
+    linkTelling.current = false;
     setToldEvent(event);
     tellHere(pressed.told === 'sent' ? sendingWords(m.change) : MW.allTold);
   };
@@ -764,7 +770,10 @@ export function EventScreen({
       phone={shell.layout === 'phone'}
       opener={opener}
       onSend={tellSent}
-      onNotNow={() => dispatch({ type: 'notNow' })}
+      onNotNow={() => {
+        linkTelling.current = false;
+        dispatch({ type: 'notNow' });
+      }}
       onRun={onTellRun}
       before={tellMoved}
       stop={{ stop: m.soirelyStop, refused: m.stopRefusedIn === 'tell' }}
@@ -946,6 +955,26 @@ export function EventScreen({
         onMakeLive={() => shell.tell(say.ownDesign(W.makeLive))}
         openOn={wayBack?.guest ?? null}
         onShown={guestShown}
+        tell={
+          tell === false
+            ? null
+            : {
+                sheet: tell,
+                told,
+                sent: linkSent,
+                onToldClose: () => setTold(null),
+                onReplaced: (name, node) => {
+                  setLinkSent(false);
+                  linkTelling.current = true;
+                  refs.current.guestReplace = node;
+                  from.current = 'guestReplace';
+                  setTimeout(
+                    () => dispatch({ type: 'offerTell', change: linkChange(name) }),
+                    TELL_AFTER_MS,
+                  );
+                },
+              }
+        }
       />,
     );
 
