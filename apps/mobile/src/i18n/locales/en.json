@@ -5328,6 +5328,10 @@
     "body": "Your account does not have permission for this page. If you believe it should, ask an admin of this organisation."
   },
   "eventMessages": {
+    "waitingCount_one": "{{count, number}} waiting",
+    "waitingCount_other": "{{count, number}} waiting",
+    "notMatchedCount_one": "{{count, number}} not matched",
+    "notMatchedCount_other": "{{count, number}} not matched",
     "new": "New",
     "newMessage": "New message",
     "noneYet": "No conversations yet",
