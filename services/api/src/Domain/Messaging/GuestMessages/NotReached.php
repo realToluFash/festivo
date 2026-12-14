@@ -61,7 +61,6 @@ final readonly class NotReached
         ];
     }
 
-    /** Mark as told goes only to a guest the message went to. */
     public function assertInAudience(GuestMessage $message, string $guestId): void
     {
         if (!isset($this->groups($message)[$guestId])) {

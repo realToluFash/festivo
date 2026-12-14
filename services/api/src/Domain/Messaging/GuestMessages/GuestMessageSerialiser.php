@@ -121,8 +121,6 @@ final readonly class GuestMessageSerialiser
     }
 
     /**
-     * The guests it went to on their page that no delivery tells: everyone, for a message sent with no channel ticked (sc-3966).
-     *
      * @param list<array<string, mixed>> $deliveries
      *
      * @return list<array{guestId: string, name: ?string}>
@@ -144,8 +142,6 @@ final readonly class GuestMessageSerialiser
     }
 
     /**
-     * Updated · not sent yet (sc-3966): each guest whose address changed or was added after the message's last delivery to them on that channel, so nothing has gone to it yet. A send to the new address clears it.
-     *
      * @return array<string, non-empty-list<string>> by guest id
      */
     private function updated(string $messageId): array
@@ -321,7 +317,7 @@ final readonly class GuestMessageSerialiser
     }
 
     /**
-     * A queued text or WhatsApp message the credits cover, waiting for 09:00 the guest's time (sc-3946, sc-112821). One waiting to be tried again after a temporary failure has been attempted, and is still sending.
+     * A queued text or WhatsApp message the credits cover, waiting for 09:00 the guest's time (sc-3946, sc-112821).
      *
      * @param array<string, mixed> $row
      */
@@ -350,7 +346,7 @@ final readonly class GuestMessageSerialiser
     }
 
     /**
-     * A delivery held for credits waits on a person, possibly for days, and one waiting for 09:00 their time waits on the night: neither is sending (sc-3932, sc-3966).
+     * A delivery held for credits waits on a person, possibly for days, so it is not sending (sc-3932).
      *
      * @param list<array<string, mixed>> $deliveries
      */
