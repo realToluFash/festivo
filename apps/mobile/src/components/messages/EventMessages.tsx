@@ -445,11 +445,14 @@ export function EventMessages({
   const [open, setOpen] = useState<Open | null>(() =>
     opens == null ? null : { kind: 'message', id: opens },
   );
+  // On a phone every page is pushed; in tablet portrait Automatic messages and Waiting for credits are too, as their demos have it.
+  const pushes =
+    phone || (kind === 'tabletPortrait' && (open?.kind === 'automatic' || open?.kind === 'held'));
   const credits = useCreditsBanners(
     auto.kind === 'loaded' ? (auto.card.creditsWarnings ?? NO_WARNINGS) : null,
     () => api.askOwnersForCredits(event.organisationId, event.id),
     moveScreenReaderFocus,
-    open == null || !(phone || (kind === 'tabletPortrait' && open.kind === 'automatic')),
+    open == null || !pushes,
   );
   const showing =
     open == null ? 'list' : open.kind === 'message' ? `message:${open.id}` : open.kind;
@@ -935,9 +938,6 @@ export function EventMessages({
               : leavesReminder
                 ? onLeaveReminder
                 : () => setOpen(null);
-  // On a phone every page is pushed; in tablet portrait Automatic messages and Waiting for credits are too, as their demos have it.
-  const pushes =
-    phone || (kind === 'tabletPortrait' && (open?.kind === 'automatic' || open?.kind === 'held'));
   // A reminder goes back to its guest from the iPad's panes upright too; on its side the sidebar's Guests does (sc-155983).
   const goesBack = pushes || (kind === 'tabletPortrait' && leavesReminder);
   const backLabel = t(
