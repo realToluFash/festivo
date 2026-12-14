@@ -11,6 +11,7 @@ export const BYC_PREVIEWS = [
   'emailNoTable',
   'emailPlain',
   'emailHouseholdSeated',
+  'emailHouseholdNoTable',
   'emailOwesBoth',
   'emailOwesNames',
   'emailOwesMeals',
@@ -27,7 +28,9 @@ export const BYC_PREVIEW_WHAT: Record<BycPreview, string> = {
   emailNoTable: 'The email with no table shared, the programme shown',
   emailPlain: 'The email with no table, no programme and no places',
   emailHouseholdSeated:
-    'A household coming without the named guest: where each of them sits, no table of the guest’s own',
+    'A household coming without the named guest: where each of them sits, no table of the guest’s own, and Who’s coming (sc-171532)',
+  emailHouseholdNoTable:
+    'A household coming without the named guest, nobody seated yet: Who’s coming, not Coming with you (sc-171532)',
   emailOwesBoth: 'A guest also due a reminder, owing names and meal choices',
   emailOwesNames: 'A guest also due a reminder, owing names only',
   emailOwesMeals: 'A guest also due a reminder, owing meal choices only',
@@ -57,6 +60,8 @@ export const BYC_EMAIL = {
   table: 'Your table',
   tableIs: 'Table 6',
   with: 'Coming with you',
+  /** sc-171532: the household's list when its named guest, the reader, is Not coming. A proposal for [l10n]. */
+  who: 'Who’s coming',
   household: 'Where your household sits',
   householdSeats: ['Esi Mensah: Table 6', 'Your guest: Table 9'],
   companions: ['Esi Mensah', '1 more, not yet named'],
@@ -88,6 +93,8 @@ export const BYC_FOOTER = [
 
 export type EmailShows = {
   table: boolean;
+  /** sc-171532: the household comes without its named guest, so its list is headed Who’s coming. */
+  household: boolean;
   /** sc-5223: the named guest is Not coming, so their seat was freed and the companions' seats stand in for it. */
   householdSeats: boolean;
   places: boolean;
@@ -99,10 +106,12 @@ export type EmailShows = {
 export function emailShows(preview: BycPreview): EmailShows {
   const full = preview === 'emailFull' || preview === 'emailOwesBoth';
   const names = preview === 'emailOwesBoth' || preview === 'emailOwesNames';
-  const household = preview === 'emailHouseholdSeated';
+  const seated = preview === 'emailHouseholdSeated';
+  const household = seated || preview === 'emailHouseholdNoTable';
   return {
     table: full || names,
-    householdSeats: household,
+    household,
+    householdSeats: seated,
     places: full || names || household,
     programme: full || preview === 'emailNoTable' || household,
     owes: { names, meals: preview === 'emailOwesBoth' || preview === 'emailOwesMeals' },

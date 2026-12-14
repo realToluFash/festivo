@@ -84,6 +84,45 @@ describe('/demo/reply-receipt (sc-4328)', () => {
     expect(within(mail()).getByText('Not named yet')).toBeTruthy();
   });
 
+  it('tells a household coming without its named guest that the household is coming, not them (sc-171532)', async () => {
+    await email('household');
+    expect(
+      within(opened(mail())).getByText('Adaeze and Tobi’s wedding: your household is coming'),
+    ).toBeTruthy();
+    expect(within(mail()).getByText('Dear Kwame,')).toBeTruthy();
+    expect(within(mail()).getByText('Your household is coming. You are not.')).toBeTruthy();
+    expect(within(mail()).queryByText('You are coming.')).toBeNull();
+    expect(within(mail()).queryByRole('heading', { name: 'Coming with you' })).toBeNull();
+    const who = within(mail()).getByRole('heading', { name: 'Who’s coming' });
+    const lines = [...(who.parentElement?.querySelectorAll('p') ?? [])].map(
+      (one) => one.textContent,
+    );
+    expect(lines).toEqual([
+      'Kwame Mensah · Not coming',
+      'Esi Mensah · Coming',
+      'Kofi Mensah · Not coming',
+      'Not named yet',
+    ]);
+    expect(within(mail()).getByRole('link', { name: 'Change my answer' })).toBeTruthy();
+  });
+
+  it('keeps those words when a host recorded the household’s answer (sc-171532)', async () => {
+    await email('householdRecorded');
+    expect(
+      within(opened(mail())).getByText('Adaeze and Tobi’s wedding: your household is coming'),
+    ).toBeTruthy();
+    expect(within(mail()).getByText('Your household is coming. You are not.')).toBeTruthy();
+    expect(within(mail()).getByText('Adaeze and Tobi recorded your answer.')).toBeTruthy();
+    expect(within(mail()).getByRole('heading', { name: 'Who’s coming' })).toBeTruthy();
+  });
+
+  it('keeps Coming with you for a guest whose own answer is Coming (sc-171532)', async () => {
+    await email('companions');
+    expect(within(mail()).getByRole('heading', { name: 'Coming with you' })).toBeTruthy();
+    expect(within(mail()).queryByRole('heading', { name: 'Who’s coming' })).toBeNull();
+    expect(within(mail()).getByText('You are coming.')).toBeTruthy();
+  });
+
   it('says dietary needs were given, and names none', async () => {
     await email('needs');
     expect(within(mail()).getByText('You told us about dietary needs.')).toBeTruthy();
