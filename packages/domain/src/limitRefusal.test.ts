@@ -50,6 +50,7 @@ describe('limitRefusalOf (sc-3930)', () => {
     expect(refusal).toEqual({
       title: 'limitReached.title.live {"count":2}',
       line: null,
+      raised: null,
       figure: 'limitReached.figure.live {"count":2,"allowed":2,"plan":"Free"}',
       safe: 'limitReached.safe.draft',
       goLive:
@@ -91,6 +92,7 @@ describe('limitRefusalOf (sc-3930)', () => {
     expect(refusal).toEqual({
       title: 'limitReached.title.seats {"count":3}',
       line: null,
+      raised: null,
       figure: 'limitReached.figure.seats {"count":3,"allowed":3,"plan":"Free"}',
       safe: 'limitReached.safe.request {"name":"Kemi Adeyemi"}',
       goLive: null,
@@ -155,6 +157,7 @@ describe('limitRefusalOf (sc-3930)', () => {
 
     expect(plan).toMatchObject({
       line: 'limitReached.importOver {"count":50,"room":38}',
+      raised: null,
       figure: 'limitReached.figure.import {"count":62,"allowed":100,"plan":"Free"}',
       safe: 'limitReached.safe.import',
       ways: ['removeGuest'],
@@ -162,6 +165,7 @@ describe('limitRefusalOf (sc-3930)', () => {
     });
     expect(ceiling).toMatchObject({
       line: 'limitReached.importOver {"count":400,"room":180}',
+      raised: null,
       figure: 'limitReached.figure.ceilingImport {"count":9820,"ceiling":10000}',
       ways: ['removeGuest'],
       planLimit: false,
@@ -186,6 +190,72 @@ describe('limitRefusalOf (sc-3930)', () => {
       ways: [],
       untick: 'limitReached.copy.untick',
     });
+  });
+});
+
+describe('a refusal under Soirely support’s raise (sc-169213)', () => {
+  const raised = {
+    planAllowed: 2,
+    endsAt: '2026-12-19T00:00:00+00:00',
+    until: 'Friday 18 Dec at 23:59 GMT',
+  };
+
+  it('titles and counts against the raised value, says until when and what the plan allows after', () => {
+    const refusal = limitRefusalOf(
+      refused('plan_limit_reached', { ...PLAN, used: 4, allowed: 4, raised }),
+      'makeLive',
+      t,
+      'en-GB',
+    );
+
+    expect(refusal).toMatchObject({
+      title: 'limitReached.title.liveRaised {"count":4}',
+      raised:
+        'limitReached.raised {"until":"Friday 18 Dec at 23:59 GMT","plan":"Free","planAllowed":2}',
+      figure: 'limitReached.figure.liveRaised {"count":4,"allowed":4,"plan":"Free"}',
+      goLive: null,
+    });
+  });
+
+  it('keeps a guest’s line and follows it with the raised one', () => {
+    const refusal = limitRefusalOf(
+      refused('plan_limit_reached', {
+        ...PLAN,
+        limit: 'guests_per_event',
+        used: 150,
+        allowed: 150,
+        raised: { ...raised, planAllowed: 100 },
+      }),
+      'guestAdded',
+      t,
+      'en-GB',
+    );
+
+    expect(refusal).toMatchObject({
+      title: 'limitReached.title.peopleRaised {"count":150}',
+      line: 'limitReached.guestFull {"count":150}',
+      raised:
+        'limitReached.raised {"until":"Friday 18 Dec at 23:59 GMT","plan":"Free","planAllowed":100}',
+      figure: 'limitReached.figure.peopleRaised {"count":150,"allowed":150,"plan":"Free"}',
+    });
+  });
+
+  it('reads as sc-3930’s with no raise in force, and never on an accept', () => {
+    const plain = limitRefusalOf(
+      refused('plan_limit_reached', { ...PLAN, raised: null }),
+      'makeLive',
+      t,
+      'en-GB',
+    );
+    const accept = limitRefusalOf(
+      refused('plan_limit_reached', { ...PLAN, limit: 'team_seats', raised }),
+      'seatAccept',
+      t,
+      'en-GB',
+    );
+
+    expect(plain).toMatchObject({ title: 'limitReached.title.live {"count":2}', raised: null });
+    expect(accept).toMatchObject({ raised: null, figure: null });
   });
 });
 

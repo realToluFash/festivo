@@ -6,6 +6,10 @@ import { describe, expect, it } from 'vitest';
 const source = (name: string) => readFileSync(join('src', 'components', name), 'utf8');
 const refusal = source('LimitRefusal.tsx');
 
+it('renders the line naming when the raise ends and what the plan allows after it', () => {
+  expect(refusal).toMatch(/refusal\.raised != null && <Text[^>]*>\{refusal\.raised\}<\/Text>/u);
+});
+
 describe('Back from a plan-limit refusal gives the keys back to the form as they were (sc-100169, qa3 #131912)', () => {
   it('holds the keys as the ask does, rather than only putting them away', () => {
     expect(refusal).not.toMatch(/putKeysAway/u);
