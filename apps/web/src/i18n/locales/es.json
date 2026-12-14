@@ -12482,13 +12482,13 @@
     "perHeadHint_other": "{{lines}} también están en el presupuesto, así que puede que se cuenten dos veces los mismos invitados.",
     "perHeadHint_many": "{{lines}} también están en el presupuesto, así que puede que se cuenten dos veces los mismos invitados.",
     "switch": {
-      "failed": "Not changed. Check your connection and try again.",
-      "action": "Cost it from the menu instead",
-      "done": "{{name}} is costed from the menu now. Its rate of {{rate}} a head is gone.",
-      "back": "{{name}} is back at {{rate}} a head.",
-      "notBackGone": "Not put back. {{name}} is no longer on the budget.",
-      "notBackCurrency": "Not put back. The event’s currency has changed since.",
-      "taken": "The budget already has a cost from the menu."
+      "failed": "No se ha cambiado. Compruebe su conexión y vuelva a intentarlo.",
+      "action": "Calcular su coste con el menú",
+      "done": "{{name}} se calcula ahora con el menú. Su tarifa de {{rate}} por persona ya no está.",
+      "back": "{{name}} vuelve a costar {{rate}} por persona.",
+      "notBackGone": "No se ha recuperado. {{name}} ya no está en el presupuesto.",
+      "notBackCurrency": "No se ha recuperado. La moneda del evento ha cambiado desde entonces.",
+      "taken": "El presupuesto ya tiene un coste del menú."
     }
   }
 }
