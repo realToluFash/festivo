@@ -2936,6 +2936,19 @@ describe('Moving, turning and resizing on the Floor plan (sc-5028)', () => {
     expect(furniture(sent)).toHaveLength(1);
   });
 
+  it('refuses a Diameter that would reach past the wall beside the field, sending nothing', async () => {
+    signedIn();
+    const sent = await onSeating({
+      'GET /api/events/ev_1/seating-plan': () => seating(withTables(table({ xCm: 2300 }))),
+    });
+
+    await chooseTable('Table 1, round, 0 of 10 seats taken');
+    leave('Diameter', '300');
+    expect(await screen.findByText('Table 1 would sit outside the room.')).toBeDefined();
+    expect(screen.getByLabelText('Diameter').getAttribute('aria-invalid')).toBe('true');
+    expect(furniture(sent)).toEqual([]);
+  });
+
   it('places a table exactly from Across and Down, refusing a spot outside the room beside the field', async () => {
     signedIn();
     const sent = await onSeating({
@@ -3966,6 +3979,152 @@ describe('Choosing many and the Selection tools (sc-4717)', () => {
       );
       expect(sentTo(sent, '')).toEqual([]);
     });
+  });
+
+  describe('only what the plan shows is kept on this device (sc-5029)', () => {
+    const sections = [{ id: 's1', name: 'Terrace', colour: 'teal' }];
+    const shown = (...tables: ReturnType<typeof table>[]) =>
+      seating({ ...withTables(...tables), sections: plan(sections).sections });
+    const undo = () =>
+      screen
+        .getAllByRole('button', { name: 'Undo' })
+        .find((button) => button.closest('.st-history') != null)!;
+
+    beforeEach(() => localStorage.clear());
+    afterEach(() => localStorage.clear());
+
+    async function reloadOffers(get: () => Response): Promise<string | null> {
+      vi.restoreAllMocks();
+      signedIn();
+      await onSeating({ 'GET /api/events/ev_1/seating-plan': get });
+      await waitFor(() => expect(document.querySelector('.st-history')).not.toBeNull());
+      return screen.queryByRole('button', { name: 'Restore' }) == null
+        ? null
+        : (screen.getByText(/was not saved\.$/u).textContent ?? '');
+    }
+
+    async function placeOne(): Promise<void> {
+      fireEvent.click(await screen.findByRole('button', { name: 'Add table' }));
+      fireEvent.click(
+        within(screen.getByRole('menu', { name: 'Add table' })).getAllByRole('menuitem')[0]!,
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Place at the centre' }));
+    }
+
+    it.each([
+      {
+        tool: 'Duplicate',
+        line: 'POST /api/events/ev_1/seating-plan/furniture/duplicate',
+        use: () => fireEvent.click(panel().getByRole('button', { name: 'Duplicate' })),
+      },
+      {
+        tool: 'Renumber',
+        line: 'PATCH /api/events/ev_1/seating-plan/furniture/names',
+        use: () => {
+          fireEvent.click(panel().getByRole('button', { name: 'Renumber' }));
+          fireEvent.change(panel().getByLabelText('Start at'), { target: { value: '5' } });
+          fireEvent.click(panel().getByRole('button', { name: 'Apply' }));
+        },
+      },
+      {
+        tool: 'Section',
+        line: 'PATCH /api/events/ev_1/seating-plan/furniture/sections',
+        use: () => {
+          fireEvent.click(panel().getByRole('button', { name: 'Section' }));
+          fireEvent.click(panel().getByRole('button', { name: 'Apply' }));
+        },
+      },
+    ])(
+      'keeps nothing of a $tool that fails to save',
+      async ({ line, use }) => {
+        signedIn();
+        const get = () => shown(table(), second());
+        const first = await onSeatingMounted({
+          'GET /api/events/ev_1/seating-plan': get,
+          [line]: () => problem('internal', 500),
+        });
+
+        await chooseBoth();
+        use();
+        expect(
+          await screen.findByText('This change was not saved.', {}, { timeout: 6000 }),
+        ).toBeDefined();
+        expect(keptSteps('ev_1', 'u_folake')).toEqual([]);
+        expect(undo().getAttribute('aria-disabled')).toBe('true');
+        first.unmount();
+        expect(await reloadOffers(get)).toBeNull();
+      },
+      15_000,
+    );
+
+    it('keeps nothing of an add that fails to save', async () => {
+      signedIn();
+      const get = () => shown();
+      const first = await onSeatingMounted({
+        'GET /api/events/ev_1/seating-plan': get,
+        'POST /api/events/ev_1/seating-plan/tables': () => problem('internal', 500),
+      });
+
+      await placeOne();
+      expect(
+        await screen.findByText('This change was not saved.', {}, { timeout: 6000 }),
+      ).toBeDefined();
+      expect(keptSteps('ev_1', 'u_folake')).toEqual([]);
+      expect(undo().getAttribute('aria-disabled')).toBe('true');
+      first.unmount();
+      expect(await reloadOffers(get)).toBeNull();
+    }, 15_000);
+
+    it('keeps a Space evenly that fails to save across a reload', async () => {
+      signedIn();
+      const get = () =>
+        shown(
+          table({ xCm: 300 }),
+          second({ xCm: 600 }),
+          table({ id: 't3', name: 'Table 3', xCm: 1800, yCm: 300 }),
+        );
+      const first = await onSeatingMounted({
+        'GET /api/events/ev_1/seating-plan': get,
+        'PATCH /api/events/ev_1/seating-plan/furniture': () => problem('internal', 500),
+      });
+
+      await screen.findByRole('button', { name: TABLE_1 });
+      fireEvent.click(screen.getByRole('button', { name: 'Select all' }));
+      await screen.findByRole('heading', { level: 2, name: '3 chosen' });
+      fireEvent.click(panel().getByRole('button', { name: 'Across' }));
+      await screen.findByText('This change was not saved.', {}, { timeout: 6000 });
+      expect(keptSteps('ev_1', 'u_folake')).toHaveLength(1);
+      expect(keptSteps('ev_1', 'u_folake')[0]!.items).toEqual([
+        expect.objectContaining({ id: 't1', xCm: 300 }),
+        expect.objectContaining({ id: 't2', xCm: 1050 }),
+        expect.objectContaining({ id: 't3', xCm: 1800 }),
+      ]);
+      first.unmount();
+      expect(await reloadOffers(get)).toBe('1 change was not saved.');
+    }, 15_000);
+
+    it('keeps the move of an add that saved when the move to its spot fails', async () => {
+      signedIn();
+      let tables: ReturnType<typeof table>[] = [];
+      const get = () => shown(...tables);
+      const first = await onSeatingMounted({
+        'GET /api/events/ev_1/seating-plan': get,
+        'POST /api/events/ev_1/seating-plan/tables': () => {
+          tables = [table({ xCm: 100, yCm: 100 })];
+          return seating(withTables(...tables), 't1');
+        },
+        'PATCH /api/events/ev_1/seating-plan/furniture': () => problem('internal', 500),
+      });
+
+      await placeOne();
+      await screen.findByText('This change was not saved.', {}, { timeout: 6000 });
+      expect(keptSteps('ev_1', 'u_folake')).toHaveLength(1);
+      expect(keptSteps('ev_1', 'u_folake')[0]!.items).toEqual([
+        expect.objectContaining({ kind: 'table', id: 't1', version: 1 }),
+      ]);
+      first.unmount();
+      expect(await reloadOffers(get)).toBe('1 change was not saved.');
+    }, 15_000);
   });
 
   it('hands focus to Try again when an Undo runs out of tries, and the next step keeps focus where it is', async () => {
