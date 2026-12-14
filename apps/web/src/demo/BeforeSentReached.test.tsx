@@ -34,6 +34,11 @@ const buttonsOf = (name: string) =>
   rowOf(name)
     .queryAllByRole('button')
     .map((button) => button.textContent);
+const linesOf = (name: string) =>
+  Array.from(
+    rowOf(name).getByText(name).closest('.mg-person')?.querySelectorAll('.mg-person-lines li') ??
+      [],
+  ).map((line) => line.textContent);
 const said = () =>
   screen
     .getAllByRole('status')
@@ -102,6 +107,36 @@ describe('Before you come’s guests with no email address, in Who it reached (s
     expect(await screen.findByRole('region', { name: 'In progress · 1' })).toBeTruthy();
     expect(sum('Reached 9 of 12 · 1 in progress · 2 with no email address')).toBeTruthy();
     expect(buttonsOf('Joaquín Ruiz')).toEqual(['Mark as told in person']);
+    expect(linesOf('Joaquín Ruiz')).toEqual(['SMS · Sent · 09:41', 'No email address']);
+  });
+
+  it(
+    'switches No email address to Not reached once Try SMS instead has texted all three',
+    SLOW,
+    async () => {
+      await sent('beforeSentEmailOnly');
+      filter('No email address · 3');
+      for (const name of ['Joaquín Ruiz', 'Chidi Okeke', 'Mei Lin Chen']) {
+        fireEvent.click(rowOf(name).getByRole('button', { name: 'Try SMS instead' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Send by SMS' }));
+      }
+      expect(
+        await screen.findByRole('heading', { level: 3, name: 'Not reached · 3' }),
+      ).toBeTruthy();
+      expect(screen.getByRole('region', { name: 'In progress · 3' })).toBeTruthy();
+    },
+  );
+
+  it('counts a mark in the record’s row under All messages too', SLOW, async () => {
+    await sent('beforeSentEmailOnly');
+    const row = () =>
+      within(document.querySelector<HTMLElement>('.mg-list-body') as HTMLElement).getByRole(
+        'link',
+        { name: /^Automatic · Before you come/ },
+      );
+    expect(row().textContent).toContain('Email · Reached 9 of 12');
+    fireEvent.click(rowOf('Joaquín Ruiz').getByRole('button', { name: 'Mark as told in person' }));
+    expect(row().textContent).toContain('Email · Reached 10 of 12');
   });
 
   it('leaves No email address once it is empty, for Everyone with nobody left', SLOW, async () => {
@@ -135,4 +170,32 @@ describe('Before you come’s guests with no email address, in Who it reached (s
     fireEvent.click(screen.getByRole('button', { name: 'Back to Who it reached' }));
     expect(screen.getByRole('button', { name: 'Filter' })).toBeTruthy();
   });
+
+  it('keeps Resend at the pane’s foot, under the list rather than in it', SLOW, async () => {
+    await sent('beforeSentEmailOnly');
+    const resend = screen.getByRole('button', { name: 'Resend to the 3 not reached' });
+    expect(resend.closest('.mg-reached-body')).toBeNull();
+    expect(resend.closest('.mg-in')).toBeTruthy();
+  });
+
+  it(
+    'sends on SMS once it is ticked, each row In progress and the summary with them',
+    SLOW,
+    async () => {
+      await sent('beforeSentEmailOnly');
+      fireEvent.click(screen.getByRole('button', { name: 'Resend to the 3 not reached' }));
+      fireEvent.click(await screen.findByRole('checkbox', { name: 'SMS' }));
+      const credits = screen.getByText(/^Texts use/).textContent ?? '';
+      fireEvent.click(screen.getByRole('button', { name: 'Send to 3 people' }));
+      expect(await screen.findByRole('region', { name: 'In progress · 3' })).toBeTruthy();
+      expect(sum('Reached 9 of 12 · 3 in progress')).toBeTruthy();
+      expect(linesOf('Joaquín Ruiz')).toEqual(['SMS · Sent · 09:41', 'No email address']);
+      expect(linesOf('Mei Lin Chen')).toEqual([
+        'SMS · Waiting until 09:00, their time',
+        'No email address',
+      ]);
+      expect(credits).toMatch(/Texts use \d+ credits\./);
+      expect(screen.queryByRole('button', { name: /^Resend to/ })).toBeNull();
+    },
+  );
 });

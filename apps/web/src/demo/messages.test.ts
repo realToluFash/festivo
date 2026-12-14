@@ -1083,3 +1083,81 @@ describe('A day’s Before you come, sent (sc-4329)', () => {
     expect(['Kwame Mensah', 'Lucía Ortega'].map(last)).toEqual(['SMS · Held', 'WhatsApp · Held']);
   });
 });
+
+describe('Before you come’s resend, sent (sc-159881)', () => {
+  const ALL_THREE = { email: true, sms: true, whatsApp: true };
+  const rowOfName = (inbox: ReturnType<typeof seedOf>, name: string) =>
+    whoOf(inbox, 'before', 'auto', GROUPS)
+      .groups.flatMap((group) => group.people.map((one) => ({ ...one, group: group.key })))
+      .find((one) => one.name === name);
+  const linesOfName = (inbox: ReturnType<typeof seedOf>, name: string) =>
+    rowOfName(inbox, name)?.lines.map((line) => [line.word, line.why].filter(Boolean).join(' · '));
+  const idOf = (inbox: ReturnType<typeof seedOf>, name: string) => rowOfName(inbox, name)?.id ?? '';
+
+  it('emails an added address and texts the same guest when both are ticked, taking what the check showed', () => {
+    const seeded = seedOf('beforeSentEmailOnly');
+    const added = changed(seeded, {
+      kind: 'fixed',
+      id: idOf(seeded, 'Joaquín Ruiz'),
+      thread: 'auto',
+      fix: 'addEmail',
+      address: 'j@example.com',
+    });
+    const ticks = { email: true, sms: true, whatsApp: false };
+    const check = resendOf(added, 'auto', ticks, GROUPS, 'before');
+    const sent = changed(added, { kind: 'resent', thread: 'auto', ticks });
+
+    expect(check.count).toBe(3);
+    expect(check.texts).toBe(3);
+    expect(added.balance - sent.balance).toBe(check.credits);
+    expect(linesOfName(sent, 'Joaquín Ruiz')).toEqual([
+      'SMS · Sent · 09:41',
+      'Email · Sent · 09:44 · j@example.com',
+    ]);
+    expect(linesOfName(sent, 'Mei Lin Chen')).toEqual([
+      'SMS · Waiting until 09:00, their time',
+      'No email address',
+    ]);
+    expect(rowOfName(sent, 'Joaquín Ruiz')?.group).toBe('inProgress');
+  });
+
+  it('tells a guest who agreed to WhatsApp there, at its credits, in place of the too-late line', () => {
+    const seeded = seedOf('beforeSentTooLate');
+    const check = resendOf(seeded, 'auto', ALL_THREE, GROUPS, 'before');
+    const sent = changed(seeded, { kind: 'resent', thread: 'auto', ticks: ALL_THREE });
+
+    expect(check.whatsApps).toBe(1);
+    expect(check.whatsAppCredits).toBeGreaterThan(0);
+    expect(seeded.balance - sent.balance).toBe(check.credits);
+    expect(linesOfName(seeded, 'Chidi Okeke')).toEqual(['WhatsApp · Not sent: too late']);
+    expect(linesOfName(sent, 'Chidi Okeke')).toEqual(['WhatsApp · Sending…']);
+  });
+
+  it('gives each still left the true reason for each ticked channel', () => {
+    const seeded = seedOf('beforeSentTooLate');
+    const emailAndWhatsApp = resendOf(
+      seeded,
+      'auto',
+      { email: true, sms: false, whatsApp: true },
+      GROUPS,
+      'before',
+    );
+
+    expect(emailAndWhatsApp.cant.some((line) => line.startsWith('Chidi Okeke'))).toBe(false);
+    expect(emailAndWhatsApp.cant).toContain(
+      'Joaquín Ruiz · No email address · Has not agreed to WhatsApp',
+    );
+  });
+
+  it('counts the record’s row in All messages as its Who it reached does, marks included', () => {
+    const seeded = seedOf('beforeSentEmailOnly');
+    const marked = changed(seeded, {
+      kind: 'toldInPerson',
+      id: idOf(seeded, 'Joaquín Ruiz'),
+      thread: 'auto',
+    });
+
+    expect(rowOf(seeded, 'auto', GROUPS).line).toBe('Email · Reached 9 of 12');
+    expect(rowOf(marked, 'auto', GROUPS).line).toBe('Email · Reached 10 of 12');
+  });
+});
