@@ -461,6 +461,7 @@ function Card({ proposal, run, wide }: { proposal: Proposal; run: Run; wide: boo
             label={RO.acceptAll}
             kind="primary"
             full={!wide}
+            grows
             height={wide ? tokens.sizeHit : 48}
             onPress={run.acceptEvery}
             testID="run.acceptAll"
@@ -469,6 +470,7 @@ function Card({ proposal, run, wide }: { proposal: Proposal; run: Run; wide: boo
             label={RO.discard}
             kind="secondary"
             full={!wide}
+            grows
             height={wide ? tokens.sizeHit : 48}
             onPress={run.discardEvery}
             testID="run.discardAll"

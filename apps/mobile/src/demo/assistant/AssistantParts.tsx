@@ -19,6 +19,7 @@ import { ReadOut } from '../../components/ReadOut.tsx';
 import { Pill } from '../../components/SettingsParts.tsx';
 import { TextAction } from '../../components/SummaryRows.tsx';
 import { Text, type TextHandle } from '../../components/Text.tsx';
+import { useWholeWords } from '../../components/Title.tsx';
 import {
   moveScreenReaderFocus,
   screenReaderHolds,
@@ -57,8 +58,12 @@ import { SeatDemo, SeatOffer, SeatTalk, seatDrafts, useSeatAssist } from './Seat
 const LOCALE = 'en-GB';
 const BODY = 16;
 const LINE = Math.ceil(BODY * 1.45);
-/** From here the header scrolls with the conversation, so at the largest sizes nothing is cut off above the keys. */
+/** From here the header scrolls with the conversation, so at the largest sizes nothing is cut off above the keys, and its row and the form's stack (sc-3983, #172158). */
 const HEAD_SCROLLS_FROM = 1.35;
+const INPUT_LINES = 4;
+const INPUT_LINES_LARGE = 2;
+const TITLE = 18;
+const ACTION = 15;
 export const FOCUS_AFTER_MS = 250;
 /** How often the screen reader's focus is read while Stop shows, so a turn that ends by itself knows whether Stop held it. */
 const HOLDS_EVERY_MS = 250;
@@ -271,7 +276,7 @@ function StopSquare({ filled }: { filled: boolean }) {
   return <View style={filled ? styles.squareFilled : styles.squareOutline} />;
 }
 
-/** In Ask's place while a turn is in progress: secondary, never red and never primary, since it ends only the answer; Ask's height, so the row does not jump. */
+/** In Ask's place while a turn is in progress: secondary, never red and never primary, since it ends only the answer; Ask's height and growing as Ask does, so the row does not jump. */
 function StopPill({ onPress, ref }: { onPress: () => void; ref: Ref<ViewInstance> }) {
   return (
     <Pressable
@@ -328,6 +333,7 @@ function TurnView({
                 label={AA.tryAgain}
                 kind={again.held ? 'off' : 'secondary'}
                 full={false}
+                grows
                 height={tokens.sizeHitPhonePrimary}
                 onPress={again.onPress}
                 accessibilityLabel={again.held ? `${AA.tryAgain}. ${AA.offline}` : AA.tryAgain}
@@ -367,6 +373,7 @@ function Notice({ assistant, line, area }: { assistant: Assistant; line: string;
           label={AA.tryAgain}
           kind={assistant.retryFor > 0 ? 'off' : 'secondary'}
           full={false}
+          grows
           height={tokens.sizeHit}
           onPress={() => assistant.retry(area)}
           testID="assistant.tryAgain"
@@ -412,6 +419,7 @@ function QuestionsOnly({ assistant }: { assistant: Assistant }) {
             label={WW.askOwner}
             kind="secondary"
             full={false}
+            grows
             height={tokens.sizeHit}
             busy={only.ask === 'asking'}
             onPress={assistant.askOwner}
@@ -480,6 +488,7 @@ export function AssistantBody({
   const cardLine = useRef<HostInstance>(null);
   const cardFoot = useRef<HostInstance>(null);
   const inSight = useRef(0);
+  const offersAt = useRef<HostInstance>(null);
   const line = noticeLine(assistant.notice, assistant.offline);
   const input = useRef<TextInputInstance>(null);
   const shared = useDraftMessage();
@@ -555,6 +564,9 @@ export function AssistantBody({
       ? null
       : workingLine(assistant.elapsed, LOCALE);
 
+  const large = fontScale >= HEAD_SCROLLS_FROM;
+  const noticeWins = large && line != null;
+
   const onLine = () => {
     const content = scroll.current?.getInnerViewRef();
     const at = cardLine.current;
@@ -579,8 +591,22 @@ export function AssistantBody({
     return true;
   };
 
+  const onOffers = () => {
+    const content = scroll.current?.getInnerViewRef();
+    const at = offersAt.current;
+    if (content == null || at == null || inSight.current === 0) return false;
+    at.measureLayout(content, (_x, y, _width, height) =>
+      scroll.current?.scrollTo({
+        y: Math.max(0, y + height + tokens.spaceLg - inSight.current),
+        animated: true,
+      }),
+    );
+    return true;
+  };
+
   const toEnd = useEffectEvent(() => {
-    if (halfSheet && onLine()) return;
+    if (halfSheet && !noticeWins && onLine()) return;
+    if (onOffers()) return;
     scroll.current?.scrollToEnd({ animated: true });
   });
 
@@ -597,19 +623,67 @@ export function AssistantBody({
     seat?.said,
   ]);
 
+  const titleWords = useWholeWords(TITLE, TITLE * fontScale, [AA.assistant], { weight: 'bold' });
+  const startWords = useWholeWords(ACTION, ACTION * fontScale, [AA.startAgain], {
+    weight: 'semibold',
+  });
+  const startAgain = restartable && (
+    <TextAction
+      label={AA.startAgain}
+      onPress={restart}
+      wraps={large}
+      maxFontSizeMultiplier={large ? startWords.maxFontSizeMultiplier : undefined}
+      testID="assistant.startAgain"
+    />
+  );
+  const offering =
+    !assistant.full &&
+    (draft != null ||
+      line != null ||
+      (assistant.costChips && area === 'budget') ||
+      run != null ||
+      seat != null);
+  const offers = !assistant.full && (
+    <>
+      {draft != null && (
+        <DraftChips
+          draft={draft}
+          talked={assistant.turns.length > 0 || assistant.pending != null}
+          offline={assistant.offline}
+        />
+      )}
+      {line != null && <Notice assistant={assistant} line={line} area={area} />}
+      {assistant.costChips && area === 'budget' && <CostChips assistant={assistant} />}
+      {run != null && <RunChips run={run} />}
+      {seat != null && <SeatOffer seat={seat} />}
+    </>
+  );
   const head = (
-    <View style={styles.head}>
+    <View style={[styles.head, large && styles.headInTalk]}>
       {grabber}
-      <View style={styles.headRow}>
+      <View style={[styles.headRow, large && styles.headRowLarge]}>
         <View style={styles.mark}>
           <Glyph name="sparkle" size={20} ink={tokens.colorAccentText} weight={2} />
         </View>
-        <View style={styles.titles}>
+        <View
+          style={styles.titles}
+          onLayout={
+            large
+              ? (event) => {
+                  titleWords.room(event.nativeEvent.layout.width);
+                  startWords.room(event.nativeEvent.layout.width);
+                }
+              : undefined
+          }
+        >
+          {large && titleWords.measure}
+          {large && startWords.measure}
           <Text
             ref={title}
-            size={18}
+            size={TITLE}
             weight="bold"
             accessibilityRole="header"
+            maxFontSizeMultiplier={large ? titleWords.maxFontSizeMultiplier : undefined}
             style={[styles.title, styles.ink]}
           >
             {AA.assistant}
@@ -617,10 +691,9 @@ export function AssistantBody({
           <Text size={14} weight="medium" style={[styles.small, styles.secondary]}>
             {AA.knows(eventName, AREA_WORDS[area])}
           </Text>
+          {large && <View style={styles.start}>{startAgain}</View>}
         </View>
-        {restartable && (
-          <TextAction label={AA.startAgain} onPress={restart} testID="assistant.startAgain" />
-        )}
+        {!large && startAgain}
         <Pressable
           onPress={onClose}
           style={({ pressed }) => [styles.close, pressed && styles.pressed]}
@@ -633,23 +706,21 @@ export function AssistantBody({
       </View>
     </View>
   );
-  const headScrolls = fontScale >= HEAD_SCROLLS_FROM;
-
   return (
     <View style={styles.body}>
-      {!headScrolls && head}
+      {!large && head}
       <ScrollView
         ref={scroll}
         style={styles.grow}
         onLayout={(event) => {
           inSight.current = event.nativeEvent.layout.height;
-          if (halfSheet) onLine();
+          if (halfSheet) (noticeWins ? onOffers : onLine)();
         }}
         contentContainerStyle={styles.talk}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
       >
-        {headScrolls && head}
+        {large && head}
         <View style={styles.ai} testID="assistant.aiLine">
           <Glyph name="info" size={18} ink={tokens.colorInkSecondary} weight={2.2} />
           <Text size={14.5} weight="semibold" style={[styles.small, styles.ink, styles.grow]}>
@@ -694,6 +765,11 @@ export function AssistantBody({
             )}
           </View>
         )}
+        {large && offering && (
+          <View ref={offersAt} style={styles.offers}>
+            {offers}
+          </View>
+        )}
         {run != null && <RunDemo run={run} />}
         {seat != null && <SeatDemo seat={seat} />}
         {draft == null ? <DemoControls assistant={assistant} /> : <DraftDemo draft={draft} />}
@@ -712,6 +788,7 @@ export function AssistantBody({
               label={AA.startAgain}
               kind="secondary"
               full={false}
+              grows
               height={tokens.sizeHit}
               onPress={restart}
               testID="assistant.full.startAgain"
@@ -719,40 +796,33 @@ export function AssistantBody({
           </View>
         ) : (
           <>
-            {draft != null && (
-              <DraftChips
-                draft={draft}
-                talked={assistant.turns.length > 0 || assistant.pending != null}
-                offline={assistant.offline}
-              />
-            )}
-            {line != null && <Notice assistant={assistant} line={line} area={area} />}
-            {assistant.costChips && area === 'budget' && <CostChips assistant={assistant} />}
-            {run != null && <RunChips run={run} />}
-            {seat != null && <SeatOffer seat={seat} />}
-            <View style={styles.form}>
+            {!large && offers}
+            <View style={large ? styles.formLarge : styles.form}>
               <TextField
                 ref={input}
                 value={assistant.typed}
                 onChangeText={assistant.type}
                 placeholder={AA.input}
                 accessibilityLabel={AA.input}
-                grows={4}
-                style={styles.input}
+                grows={large ? INPUT_LINES_LARGE : INPUT_LINES}
+                style={large ? styles.inputLarge : styles.input}
                 testID="assistant.input"
               />
-              {assistant.pending == null ? (
-                <Pill
-                  label={AA.ask}
-                  kind={assistant.canSend ? 'primary' : 'off'}
-                  full={false}
-                  height={tokens.sizeHitPhonePrimary}
-                  onPress={send}
-                  testID="assistant.ask"
-                />
-              ) : (
-                <StopPill ref={stopRef} onPress={stop} />
-              )}
+              <View style={styles.send}>
+                {assistant.pending == null ? (
+                  <Pill
+                    label={AA.ask}
+                    kind={assistant.canSend ? 'primary' : 'off'}
+                    full={false}
+                    grows
+                    height={tokens.sizeHitPhonePrimary}
+                    onPress={send}
+                    testID="assistant.ask"
+                  />
+                ) : (
+                  <StopPill ref={stopRef} onPress={stop} />
+                )}
+              </View>
             </View>
           </>
         )}
@@ -776,6 +846,8 @@ const styles = StyleSheet.create({
     borderBottomColor: tokens.colorBorder,
   },
   headRow: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
+  headInTalk: { paddingHorizontal: 0 },
+  headRowLarge: { alignItems: 'flex-start' },
   mark: {
     width: 36,
     height: 36,
@@ -800,6 +872,7 @@ const styles = StyleSheet.create({
     paddingBottom: tokens.space3xl,
     gap: tokens.spaceXl,
   },
+  offers: { gap: tokens.spaceXl },
   ai: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -851,8 +924,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: tokens.spaceSm,
-    height: tokens.sizeHitPhonePrimary,
-    borderRadius: tokens.sizeHitPhonePrimary / 2,
+    minHeight: tokens.sizeHitPhonePrimary,
+    borderRadius: tokens.radiusPill,
+    paddingVertical: tokens.spaceXs,
     paddingLeft: 14,
     paddingRight: 18,
     borderWidth: 1.5,
@@ -879,7 +953,10 @@ const styles = StyleSheet.create({
   notice: { gap: tokens.spaceSm, alignItems: 'flex-start' },
   noticeLine: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceSm },
   form: { flexDirection: 'row', alignItems: 'flex-end', gap: tokens.spaceSm },
+  formLarge: { gap: tokens.spaceSm },
+  send: { alignSelf: 'flex-end' },
   input: { flex: 1, minWidth: 0 },
+  inputLarge: { alignSelf: 'stretch' },
   card: {
     gap: tokens.spaceSm,
     padding: tokens.spaceLg,
