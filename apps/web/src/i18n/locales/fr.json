@@ -10517,7 +10517,7 @@
         "backHelp": "Un nombre entier de 1 à {{left, number}}, ce qu’il reste sur cette ligne. Au-delà de {{above, number}}, la demande attend l’approbation d’un second agent.",
         "backHelpAlways": "Un nombre entier de 1 à {{left, number}}, ce qu’il reste sur cette ligne. La demande attend l’approbation d’un second agent.",
         "reason": "Motif",
-        "reasonHelp": "Conservé avec votre nom pour l’équipe Soirely. Le journal d’audit de l’organisation affiche Soirely support.",
+        "reasonHelp": "Conservé avec votre nom pour l’équipe Soirely. Le journal d’audit de l’organisation affiche Assistance Soirely.",
         "grantSeen": "Le client le voit dans Crédits sous la mention « Ajoutés par l’assistance Soirely ».",
         "backSeen": "Le client le voit dans Crédits sous la mention « Crédits restitués pour des messages en échec ».",
         "line": "Ligne",
