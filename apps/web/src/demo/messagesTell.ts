@@ -568,14 +568,17 @@ export function keepUntoldLater(changes: readonly Told[]): void {
   keepInbox({ ...was, untold: mergeUntold(was.untold, changes) });
 }
 
-/** Send: the change leaves one `Change · {what}` row in Messages, unless every change was already told. */
+/** Send: the change leaves the banner, and one `Change · {what}` row in Messages unless every change was already told. */
 export function keepSent(
   changes: readonly Told[],
   sent: { allTold: boolean; note: string; figures: Figures },
 ): void {
-  if (sent.allTold) return;
   const was = keptInbox();
 
+  if (sent.allTold) {
+    keepInbox({ ...was, untold: withoutTold(was.untold, changes) });
+    return;
+  }
   keepInbox({
     ...was,
     untold: withoutTold(was.untold, changes),
