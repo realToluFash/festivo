@@ -631,6 +631,7 @@
     "noAccountNeeded": "You do not need an account to answer.",
     "doorTitle": "Show this at the door",
     "doorLine": "It lets you and anyone coming with you in. A screenshot works too.",
+    "doorLineHousehold": "It lets your household in. A screenshot works too.",
     "doorLineAlone": "A screenshot works too.",
     "doorCode": "Your code for the door. It holds no name.",
     "calendarTitle": "Add to calendar",
