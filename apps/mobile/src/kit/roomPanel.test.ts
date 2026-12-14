@@ -223,12 +223,10 @@ describe('a press in a table’s panel leaves the keys on the next request (sc-1
     expect(keysAfterPress(['r1'], 'r1', ['r9'])).toBe('r9');
   });
 
-  it('keeps the keys on the pressed button when offline, or a take or close failed', () => {
-    for (const answer of ['offline', 'failed']) {
-      expect(pressSettles('take', answer)).toBeNull();
-      expect(pressSettles('done', answer)).toBeNull();
-      expect(pressSettles('decline', answer)).toBeNull();
-    }
+  it('keeps the keys on the pressed button when offline', () => {
+    expect(pressSettles('take', 'offline')).toBeNull();
+    expect(pressSettles('done', 'offline')).toBeNull();
+    expect(pressSettles('decline', 'offline')).toBeNull();
     expect(pressSettles('decline', 'blank')).toBeNull();
     expect(pressSettles('done', 'refused')).toBeNull();
   });
@@ -236,6 +234,12 @@ describe('a press in a table’s panel leaves the keys on the next request (sc-1
   it('waits for I’ll do it to go, taken by you or refused as somebody else’s', () => {
     expect(pressSettles('take', 'taken')).toBe('taken');
     expect(pressSettles('take', 'notTaken')).toBe('taken');
+  });
+
+  it('waits on a take or close that ran out of wait, as it may still land', () => {
+    expect(pressSettles('take', 'failed')).toBe('taken');
+    expect(pressSettles('done', 'failed')).toBe('leaves');
+    expect(pressSettles('decline', 'failed')).toBe('leaves');
   });
 
   it('waits for a closed request, or one somebody else closed, to leave the list', () => {

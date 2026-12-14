@@ -61,13 +61,15 @@ export function keysAfterPress(
   return below ?? above ?? now[0] ?? null;
 }
 
-/** What a take, Done or Decline request's answer leaves to settle; null where the pressed button is still there, so the keys stay on it. */
+/** What a take, Done or Decline request's answer leaves to settle, waiting on a failed one until the lead presses something else; null where the pressed button is still there, so the keys stay on it. */
 export function pressSettles(
   press: 'take' | 'done' | 'decline',
   answer: string,
 ): PressSettles | null {
-  if (press === 'take') return answer === 'taken' || answer === 'notTaken' ? 'taken' : null;
-  if (answer === 'closed' || answer === 'notClosed') return 'leaves';
+  // A press that ran out of wait may still land, and the read after it shows where it did.
+  if (press === 'take')
+    return answer === 'taken' || answer === 'notTaken' || answer === 'failed' ? 'taken' : null;
+  if (answer === 'closed' || answer === 'notClosed' || answer === 'failed') return 'leaves';
   // A refused decline closes its form, and a plate's refused Done leaves only Decline.
   if (answer === 'stage' || answer === 'flag') return 'stays';
 

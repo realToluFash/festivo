@@ -23,6 +23,7 @@ import {
 import { type RefObject, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  Platform,
   Pressable,
   StyleSheet,
   View,
@@ -70,6 +71,7 @@ import { AboveKeyboardView } from './Screen.tsx';
 import { moveKeys, moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { type TextHandle, Text } from './Text.tsx';
 import { GrownWords } from './Title.tsx';
+import { focusKeysDown } from './keyboardWatch.ts';
 
 const CHIP_PAD = 10;
 const CHIP_GAP = 5;
@@ -122,22 +124,36 @@ export function RequestsPart({
   const reasonRef = useRef<TextInputInstance | null>(null);
   const declineRefs = useRef(new Map<string, ViewInstance | null>());
   const buttonRefs = useRef(new Map<string, ViewInstance | null>());
-  const pressed = useRef<{ id: string; before: string[]; settles: PressSettles | null } | null>(
-    null,
-  );
+  const pressed = useRef<{
+    id: string;
+    table: string;
+    before: string[];
+    settles: PressSettles | null;
+  } | null>(null);
+  const keptFrom = useRef<string | null>(null);
   const [, answered] = useState(0);
-  const withButtons =
+  const ordered =
     room?.manage === false
       ? []
-      : shownOpen
-          .filter((one) => one.id !== declining && cardActions(one, lines[one.id]).length > 0)
-          .map((one) => one.id);
+      : shownOpen.filter((one) => cardActions(one, lines[one.id]).length > 0).map((one) => one.id);
+  const withButtons = ordered.filter((id) => id !== declining);
 
   useEffect(() => {
-    if (declining == null) return;
-    moveScreenReaderFocus(reasonRef.current);
-    if (room != null) moveKeys(reasonRef.current);
-    // Only opening the form moves focus into it.
+    if (declining != null) {
+      moveScreenReaderFocus(reasonRef.current);
+      // A focused field raises the on-screen keys, which a tap on Decline never did.
+      if (room != null && Platform.OS === 'android' && reasonRef.current != null)
+        focusKeysDown(reasonRef.current);
+
+      return;
+    }
+    const kept = keptFrom.current;
+    keptFrom.current = null;
+    if (kept == null) return;
+    const decline = declineRefs.current.get(kept) ?? null;
+    moveScreenReaderFocus(decline);
+    if (room != null) moveKeys(decline);
+    // Only opening or keeping the form moves focus.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [declining]);
 
@@ -145,6 +161,11 @@ export function RequestsPart({
   useEffect(() => {
     const press = pressed.current;
     if (press?.settles == null) return;
+    if (press.table !== table.key) {
+      pressed.current = null;
+
+      return;
+    }
     const card = shownOpen.find((one) => one.id === press.id);
     if (press.settles === 'leaves' && card != null) return;
     if (press.settles === 'stays' && card != null && !withButtons.includes(card.id)) return;
@@ -167,7 +188,7 @@ export function RequestsPart({
   ): Promise<T> | void {
     const answer = send();
     if (room == null || answer == null) return answer;
-    const press = { id: request.id, before: withButtons, settles: null };
+    const press = { id: request.id, table: table.key, before: ordered, settles: null };
     pressed.current = press;
 
     return answer.then((said) => {
@@ -195,6 +216,7 @@ export function RequestsPart({
   }, [firstKey]);
 
   function openDecline(request: GuestRequestRead): void {
+    pressed.current = null;
     if (takeAttempt(freshness) === 'offline') {
       onRefused(request, 'offline');
 
@@ -206,10 +228,9 @@ export function RequestsPart({
   }
 
   function keep(request: GuestRequestRead): void {
+    pressed.current = null;
+    keptFrom.current = request.id;
     setDeclining(null);
-    const decline = declineRefs.current.get(request.id) ?? null;
-    moveScreenReaderFocus(decline);
-    if (room != null) moveKeys(decline);
   }
 
   async function sendDecline(request: GuestRequestRead): Promise<void> {
