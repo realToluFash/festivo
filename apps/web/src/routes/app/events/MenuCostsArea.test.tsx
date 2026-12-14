@@ -4,6 +4,7 @@ import { RouterProvider, createMemoryRouter } from 'react-router';
 
 import { __setSessionState, type Session } from '../../../session.ts';
 import { OWNER_PERMISSIONS, membership } from '../../../test-memberships.ts';
+import { cssRule, mediaBlock, stylesheet } from '../../../test-styles.ts';
 import { routes } from '../../index.tsx';
 
 const hub = vi.hoisted(() => ({ heard: new Map<string, (data: unknown) => void>() }));
@@ -337,6 +338,15 @@ describe('Costs (sc-164045)', () => {
     field('Asun').focus();
 
     expect(scrolled).toHaveBeenCalledWith({ block: 'nearest' });
+  });
+
+  it('clears a field of the card bottom padding as well as the bar at a desk', () => {
+    const desk = mediaBlock('(width > 40rem)', stylesheet(import.meta.dirname, 'menuCosts.css'));
+
+    expect(cssRule('.mcost-field input', desk)).toContain(
+      'scroll-margin-bottom: calc(var(--mcostBar) + var(--spaceSm) + 48px)',
+    );
+    expect(cssRule('.shell-content.is-card')).toMatch(/padding: [^;]* 48px;/u);
   });
 
   it('keeps a row priced by someone else in view and focused while Show unpriced only is on, with what was typed in it', async () => {
