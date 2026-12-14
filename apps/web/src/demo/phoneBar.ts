@@ -29,15 +29,15 @@ interface BarParts {
 }
 
 /** `frame` is the pill's width less its word, taken while the word shows: the word comes back only where it fits again. */
-function barIsTight(parts: BarParts, tight: boolean, frame: number): boolean {
+export function barIsTight(parts: BarParts, tight: boolean, frame: number): boolean {
   const square = parts.button.offsetHeight;
-  const overflow = Math.max(0, parts.row.scrollWidth - parts.row.clientWidth);
-  const spare = parts.room.offsetWidth - square - overflow;
+  const spare =
+    parts.room.offsetWidth - square - Math.max(0, parts.row.scrollWidth - parts.row.clientWidth);
 
   return tight ? spare < frame + parts.word.offsetWidth - square : spare < 0;
 }
 
-/** The product's fold (`bandRoom.ts`) on the demo's bar: where the pill would be narrower than its tile, Assistant shows its sparkle alone. */
+/** Where the pill would be narrower than its tile, Assistant shows its sparkle alone. */
 export function useBarTight(bar: RefObject<HTMLElement | null>, on: boolean): boolean {
   const [tight, setTight] = useState(false);
   const shown = useRef({ tight: false, frame: 0 });
