@@ -115,6 +115,7 @@ export function ServiceRoomPage() {
 
 function ServiceRoom({ name }: { name: RoomStateName }) {
   const [r, setR] = useState<Room>(() => roomSeed(name));
+  const [round, setRound] = useState(0);
   const focusTo = useRef('');
 
   useEffect(() => {
@@ -131,6 +132,7 @@ function ServiceRoom({ name }: { name: RoomStateName }) {
   const showing: View = r.view;
   const open = tableOf(r, r.open);
   const offline = r.strip === 'offline';
+  const barKey = `${round}-${offline}-${r.manage}`;
   const quiet = r.strip === 'connected';
 
   return (
@@ -176,9 +178,10 @@ function ServiceRoom({ name }: { name: RoomStateName }) {
                 <span>{stripLine(r.strip)}</span>
               </div>
             </div>
-            {!r.started && <ServiceNotStarted manage={r.manage} online={!offline} />}
+            {!r.started && <ServiceNotStarted key={barKey} manage={r.manage} online={!offline} />}
             {r.started && (
               <ServiceUnderWay
+                key={barKey}
                 course={COURSE}
                 number={COURSE_NUMBER}
                 manage={r.manage}
@@ -272,7 +275,14 @@ function ServiceRoom({ name }: { name: RoomStateName }) {
           Try it · the board’s own switches, not in the product
         </h2>
         <div className="hig-demo-buttons">
-          <button className="button demo-dense" type="button" onClick={() => act(roomSeed(name))}>
+          <button
+            className="button demo-dense"
+            type="button"
+            onClick={() => {
+              act(roomSeed(name));
+              setRound((n) => n + 1);
+            }}
+          >
             Start again
           </button>
           <button

@@ -169,6 +169,7 @@ function ServiceLead({
   const [said, setSaid] = useState(0);
   const [tab, setTab] = useState<ServiceTab>(() => (seed(start).manage ? 'service' : 'next'));
   const [note, setNote] = useState<{ id: string; words: string } | null>(null);
+  const [round, setRound] = useState(0);
   const opener = useRef<ViewInstance | null>(null);
   const runOpener = useRef<ViewInstance | null>(null);
   const can: Can = { online: s.online, manage: s.manage };
@@ -222,6 +223,7 @@ function ServiceLead({
           {!upright && strip}
           {shown === 'service' && s.started && (
             <FireControls
+              key={`${round}-${s.online}-${s.manage}`}
               course="Mains"
               number={s.summary.earlier.length + 1}
               manage={s.manage}
@@ -291,6 +293,7 @@ function ServiceLead({
             onPress={() => {
               setS(seed(start));
               setNote(null);
+              setRound((n) => n + 1);
             }}
             testID="service.demo.reset"
           />

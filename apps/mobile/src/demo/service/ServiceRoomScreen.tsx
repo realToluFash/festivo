@@ -129,6 +129,7 @@ function ServiceRoom({ start }: { start: ReturnType<typeof roomStateOf> }) {
   const [r, setR] = useState<Room>(() => roomSeed(start));
   const [said, setSaid] = useState(0);
   const [aim, setAim] = useState<Aim>(null);
+  const [round, setRound] = useState(0);
   const targets = useRef(new Map<string, ScreenReaderTarget | null>());
   const from = useRef('');
   const opener = useRef<ScreenReaderTarget | null>(null);
@@ -192,6 +193,7 @@ function ServiceRoom({ start }: { start: ReturnType<typeof roomStateOf> }) {
       {!upright && <RoomStrip r={r} />}
       {r.started && (
         <FireControls
+          key={`${round}-${r.strip === 'offline'}-${r.manage}`}
           course={COURSE}
           number={COURSE_NUMBER}
           manage={r.manage}
@@ -327,7 +329,10 @@ function ServiceRoom({ start }: { start: ReturnType<typeof roomStateOf> }) {
           <DemoOnly title="Demo only: the board’s switches">
             <SecondaryButton
               label="Start again"
-              onPress={() => apply(roomSeed(start))}
+              onPress={() => {
+                apply(roomSeed(start));
+                setRound((n) => n + 1);
+              }}
               testID="room.demo.reset"
             />
             <SecondaryButton

@@ -176,6 +176,32 @@ describe('/demo/how-its-going (sc-34107)', () => {
     expect(screen.queryByText(/are sc-4009’s/)).toBeNull();
   });
 
+  it('speaks the offline line when Fire is pressed offline', async () => {
+    await open('offline');
+    const live = document.querySelector('.sf-bar [aria-live="polite"]');
+    expect(live?.textContent).toBe('');
+    fireEvent.click(button('Fire mains') as HTMLElement);
+    expect(live?.textContent).toBe(SERVICE_OFFLINE_LINE);
+  });
+
+  it('forgets a press once the connection, service.manage or the demo starts again', async () => {
+    await open('offline');
+    fireEvent.click(button('Fire mains') as HTMLElement);
+    fireEvent.click(button('Back online') as HTMLElement);
+    fireEvent.click(button('Go offline') as HTMLElement);
+    const line = screen.getAllByText(SERVICE_OFFLINE_LINE)[0]?.closest('.sf-offline');
+    expect(line?.hasAttribute('data-tried')).toBe(false);
+    fireEvent.click(button('Back online') as HTMLElement);
+    fireEvent.click(button('Fire mains') as HTMLElement);
+    expect(screen.queryByText(/are sc-4009’s/)).toBeTruthy();
+    fireEvent.click(button('View without service.manage') as HTMLElement);
+    fireEvent.click(button('View with service.manage') as HTMLElement);
+    expect(screen.queryByText(/are sc-4009’s/)).toBeNull();
+    fireEvent.click(button('Fire mains') as HTMLElement);
+    fireEvent.click(button('Start again') as HTMLElement);
+    expect(screen.queryByText(/are sc-4009’s/)).toBeNull();
+  });
+
   it('keeps the service line without its buttons for a lead without service.manage', async () => {
     await open('noManage');
     expect(screen.getByText('Service · Mains · course 3 of 4 since 20:12')).toBeTruthy();

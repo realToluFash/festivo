@@ -102,6 +102,7 @@ function HowItsGoing({ name, lang }: { name: ServiceStateName; lang: ShowLang })
   const [queue, setQueue] = useState(() => queueOf(name));
   const [view, setView] = useState<View>(() => openingView(name));
   const [note, setNote] = useState('');
+  const [round, setRound] = useState(0);
   const focusTo = useRef('');
 
   useEffect(() => {
@@ -190,6 +191,7 @@ function HowItsGoing({ name, lang }: { name: ServiceStateName; lang: ShowLang })
           </header>
           {!state.started && (
             <ServiceNotStarted
+              key={`${round}-${state.online}-${state.manage}`}
               manage={state.manage}
               online={state.online}
               className="hig-service-line"
@@ -197,6 +199,7 @@ function HowItsGoing({ name, lang }: { name: ServiceStateName; lang: ShowLang })
           )}
           {state.started && (
             <ServiceUnderWay
+              key={`${round}-${state.online}-${state.manage}`}
               course="Mains"
               number={state.summary.earlier.length + 1}
               manage={state.manage}
@@ -302,6 +305,7 @@ function HowItsGoing({ name, lang }: { name: ServiceStateName; lang: ShowLang })
               act(seed(name));
               setQueue(queueOf(name));
               setView(openingView(name));
+              setRound((n) => n + 1);
             }}
           >
             Start again
@@ -424,6 +428,9 @@ export function ServiceNotStarted({
           <span>{OFFLINE_BEFORE_LINE}</span>
         </p>
       )}
+      <div className="visually-hidden" aria-live="polite">
+        {pressed === 'offline' && !online ? OFFLINE_BEFORE_LINE : ''}
+      </div>
       {pressed === 'online' && online && (
         <p className="hig-note" role="status">
           Starting service and firing are sc-4009’s.
@@ -482,6 +489,9 @@ export function ServiceUnderWay({
           <span>{OFFLINE_LINE}</span>
         </p>
       )}
+      <div className="visually-hidden" aria-live="polite">
+        {pressed === 'offline' && !online ? OFFLINE_LINE : ''}
+      </div>
       {pressed === 'online' && online && (
         <p className="hig-note" role="status">
           Firing and moving the room on are sc-4009’s, in their own demo (/demo/service-fire).
