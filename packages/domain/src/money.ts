@@ -107,7 +107,7 @@ export function typedAmount(amount: string, language: MoneyLanguage, currency: s
     : `${grouped}${MARKS[language].decimal}${fraction.padEnd(digits, '0')}`;
 }
 
-const SPACES = [' ', ' ', ' '];
+const SPACES = [' ', '\u00A0', '\u202F'];
 
 /** sc-169217: a whole number as the console writes one, in its language's grouping (CLDR `group`) or with spaces, one separator throughout and only between groups of three. */
 export function readWhole(typed: string, language: MoneyLanguage): number | null {
