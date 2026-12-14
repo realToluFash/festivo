@@ -1,6 +1,7 @@
 import { ApiError, type GuestMessageDetails } from '@soirely/api-client';
 import {
   type Counting,
+  countdownGone,
   countdownNow,
   countdownReads,
   countdownShows,
@@ -99,7 +100,11 @@ export function CountdownLine({
 
   useEffect(() => {
     countdownHere(counting.current);
-    gate.write(() => api.startGuestMessageCountdown(eventId, id)).catch(() => undefined);
+    gate
+      .write(() => api.startGuestMessageCountdown(eventId, id))
+      .catch((error: unknown) => {
+        if (error instanceof ApiError && error.status === 409) countdownGone(counting.current);
+      });
   }, [eventId, id]);
 
   // A Cancel that goes once the ten seconds are over hands the screen reader's focus to the message (sc-147622).

@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import i18next from 'i18next';
 import { RouterProvider, createMemoryRouter } from 'react-router';
+import { NO_ANSWER_MS } from '@soirely/domain';
 
 import { meshFor } from '../../../mesh.ts';
 import { cssRule, stylesheet } from '../../../test-styles.ts';
@@ -86,13 +87,24 @@ function onMessages(
   answers: Record<string, Answer> = {},
   event: Record<string, unknown> = {},
   arriving: unknown = null,
-): { line: string; body: unknown; ifMatch: string | null }[] {
-  const sent: { line: string; body: unknown; ifMatch: string | null }[] = [];
+) {
+  const sent: {
+    line: string;
+    body: unknown;
+    ifMatch: string | null;
+    idempotencyKey: string | null;
+  }[] = [];
   signedIn();
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const line = `${init?.method ?? 'GET'} ${new URL(String(input)).pathname}`;
     const body: unknown = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
-    sent.push({ line, body, ifMatch: new Headers(init?.headers).get('If-Match') });
+    const headers = new Headers(init?.headers);
+    sent.push({
+      line,
+      body,
+      ifMatch: headers.get('If-Match'),
+      idempotencyKey: headers.get('Idempotency-Key'),
+    });
     const answer = answers[line];
     if (answer != null) return answer(body);
     if (line === 'GET /api/events/ev_1') return json({ event: { ...EVENT, ...event } });
@@ -117,6 +129,7 @@ function onMessages(
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -279,6 +292,39 @@ describe('The invitation in New message (sc-3971)', () => {
     );
   });
 
+  it('reuses the invitation key on retry and replaces it after the note changes', async () => {
+    const invitationPost = 'POST /api/events/ev_1/messages';
+    const sent = inviting({ [invitationPost]: () => json({}, 500) });
+
+    async function attempt() {
+      fireEvent.click(await screen.findByRole('button', { name: 'Send' }));
+      fireEvent.click(
+        within(await screen.findByRole('alertdialog')).getByRole('button', {
+          name: 'Send to 2 people',
+        }),
+      );
+      await screen.findByText('Not sent. Try again in a moment.');
+    }
+
+    fireEvent.change(await screen.findByRole('textbox', { name: /^Note for your guests/u }), {
+      target: { value: 'Wear sunset colours.' },
+    });
+    await attempt();
+    await attempt();
+    fireEvent.change(note(), { target: { value: 'Wear ocean colours.' } });
+    await attempt();
+
+    const posts = sent.filter(({ line }) => line === invitationPost);
+    const firstKey = posts[0]?.idempotencyKey;
+    const changedKey = posts[2]?.idempotencyKey;
+    expect(posts).toHaveLength(3);
+    expect(firstKey).toEqual(expect.any(String));
+    expect(posts[1]?.idempotencyKey).toBe(firstKey);
+    expect(changedKey).toEqual(expect.any(String));
+    expect(changedKey).not.toBe(firstKey);
+    expect(posts[2]?.body).toMatchObject({ note: 'Wear ocean colours.' });
+  });
+
   it('with WhatsApp ticked, says whom it reaches, US numbers left out, and checks and counts it as other sends do (sc-45251)', async () => {
     const WHATSAPP = {
       ...CHECK,
@@ -398,6 +444,121 @@ describe('The invitation in New message (sc-3971)', () => {
       ).toContainEqual(expect.stringMatching(/^Sending in (10|9)…$/u)),
     );
     expect(screen.queryByText('No messages yet')).toBeNull();
+  });
+
+  it('shows the invitation’s countdown and reports it from the send’s answer, with no read of it in between (lead’s #171958 on sc-134137)', async () => {
+    const sendsAt = new Date(Date.now() + 20_000).toISOString();
+    const message = {
+      ...INVITED,
+      id: 'm_9',
+      sentAt: new Date().toISOString(),
+      state: 'countdown',
+      goes: 'countdown',
+      sendsAt,
+      countdownShownAt: null,
+      wentAt: null,
+      reached: 0,
+      deliveries: [],
+    };
+    const sent = inviting({
+      'POST /api/events/ev_1/messages': () =>
+        json({ id: 'm_9', goesAt: sendsAt, queued: {}, notSent: {}, message }, 202),
+      'GET /api/events/ev_1/messages/m_9': () => new Promise<Response>(() => undefined),
+      'POST /api/events/ev_1/messages/m_9/countdown': () => json({ sendsAt }),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Send' }));
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', {
+        name: 'Send to 2 people',
+      }),
+    );
+
+    expect(await screen.findByRole('button', { name: 'Cancel' })).toBeTruthy();
+    await waitFor(() =>
+      expect(sent.map(({ line }) => line)).toContain(
+        'POST /api/events/ev_1/messages/m_9/countdown',
+      ),
+    );
+  });
+
+  it('keeps a restored follow-up open when an earlier invitation send answers', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+    const sendsAt = new Date(Date.now() + 20_000).toISOString();
+    const original = {
+      ...INVITED,
+      id: 'm_1',
+      kind: 'message',
+      firstLine: 'Dinner starts at seven',
+      message: 'Dinner starts at seven',
+    };
+    const followUp = {
+      ...original,
+      id: 'm_2',
+      firstLine: 'Gates open at six',
+      message: 'Gates open at six',
+      follows: original.id,
+      state: 'countdown',
+      goes: 'countdown',
+      sendsAt,
+      countdownShownAt: new Date().toISOString(),
+      reached: 0,
+      deliveries: [],
+    };
+    const invitation = { ...INVITED, state: 'countdown', goes: 'countdown', sendsAt };
+    let answerSend: ((response: Response) => void) | undefined;
+    inviting({
+      'GET /api/events/ev_1/messages': () =>
+        json({
+          messages: [
+            { ...followUp, deliveries: 0 },
+            { ...original, deliveries: 2 },
+          ],
+        }),
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: original }),
+      'GET /api/events/ev_1/messages/m_2': () => json({ message: followUp }),
+      'GET /api/events/ev_1/messages/m_inv': () => json({ message: invitation }),
+      'POST /api/events/ev_1/messages/m_2/countdown': () => json({ sendsAt }),
+      'POST /api/events/ev_1/messages/m_inv/countdown': () => json({ sendsAt }),
+      'DELETE /api/events/ev_1/messages/m_2/countdown': () => new Response(null, { status: 204 }),
+      'POST /api/events/ev_1/messages': () =>
+        new Promise<Response>((resolve) => {
+          answerSend = resolve;
+        }),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Send' }));
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', {
+        name: 'Send to 2 people',
+      }),
+    );
+    await waitFor(() => expect(answerSend).toBeDefined());
+
+    fireEvent.click(screen.getByRole('button', { name: /Dinner starts at seven/ }));
+    await act(() => vi.advanceTimersByTimeAsync(NO_ANSWER_MS));
+    const conversation = await screen.findByRole('log', { name: 'Dinner starts at seven' });
+    fireEvent.click(await within(conversation).findByRole('button', { name: 'Cancel' }));
+    const cancelled = 'Cancelled. Nothing was sent; your message is back in the box.';
+    await screen.findByText(cancelled);
+
+    await act(async () => {
+      answerSend?.(
+        json(
+          {
+            id: 'm_inv',
+            goesAt: sendsAt,
+            queued: {},
+            notSent: {},
+            message: invitation,
+          },
+          202,
+        ),
+      );
+    });
+
+    expect(screen.getByText(cancelled)).toBeTruthy();
+    expect(screen.getByRole('textbox', { name: 'Message' }).textContent).toBe('Gates open at six');
   });
 
   it('says under the credit lines what Reminders to answer would then take (sc-5937)', async () => {

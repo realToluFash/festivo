@@ -3901,7 +3901,7 @@
     "changedMany": "{{tables}} mudaram desde que foi proposto. Volte a executar o «Sentar por grupos».",
     "runAgain": "Sentar por grupos de novo",
     "chairProposed": "Proposta: {{name}}",
-    "chairProposedHeld": "Proposed: held for a companion",
+    "chairProposedHeld": "Proposta: reservado para um acompanhante",
     "guests_one": "{{count, number}} convidado",
     "guests_other": "{{count, number}} convidados",
     "guests_many": "{{count, number}} de convidados",
@@ -3975,9 +3975,9 @@
     "plusUnnamed_one": "{{names}} + {{count, number}}",
     "plusUnnamed_other": "{{names}} + {{count, number}}",
     "plusUnnamed_many": "{{names}} + {{count, number}}",
-    "guestsOf_one": "{{count, number}} guest of {{name}}",
-    "guestsOf_other": "{{count, number}} guests of {{name}}",
-    "guestsOf_many": "{{count, number}} guests of {{name}}"
+    "guestsOf_one": "{{count, number}} convidado de {{name}}",
+    "guestsOf_other": "{{count, number}} convidados de {{name}}",
+    "guestsOf_many": "{{count, number}} de convidados de {{name}}"
   },
   "draftAssist": {
     "reminder": "Redigir um lembrete para quem não respondeu",
@@ -8516,6 +8516,8 @@
     "closedEnded": "Este evento terminou há mais de 30 dias, por isso já não pode escrever aos seus convidados.",
     "failOffline": "Não enviado. Verifique a ligação e tente novamente.",
     "failRefused": "Não enviado. Tente novamente daqui a pouco.",
+    "scheduleOffline": "Mensagem não agendada ({{date}}, {{time}}). Verifique a ligação e tente novamente.",
+    "scheduleRefused": "Mensagem não agendada ({{date}}, {{time}}). Tente novamente daqui a pouco.",
     "failRole": "Nada foi enviado. A sua função não inclui a permissão necessária.",
     "failDeleted": "Nada foi enviado. Este evento não está disponível.",
     "backToTo": "Voltar ao campo Para",

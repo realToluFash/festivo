@@ -5530,6 +5530,8 @@
     "closedEnded": "This event finished more than 30 days ago, so you can no longer write to its guests.",
     "failRefused": "Not sent. Try again in a moment.",
     "sendOffline": "Not sent. Check your connection and try again.",
+    "scheduleOffline": "Not scheduled for {{date}} at {{time}}. Check your connection and try again.",
+    "scheduleRefused": "Not scheduled for {{date}} at {{time}}. Try again in a moment.",
     "failRole": "Nothing was sent. Your role does not include the permission this needs.",
     "failDeleted": "Nothing was sent. This event is not available.",
     "nobodyMatches": "Nobody matches",

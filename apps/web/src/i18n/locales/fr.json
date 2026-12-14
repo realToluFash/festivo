@@ -3901,7 +3901,7 @@
     "changedMany": "{{tables}} ont changé depuis la proposition. Relancez le placement par groupes.",
     "runAgain": "Relancer le placement par groupes",
     "chairProposed": "Proposition : {{name}}",
-    "chairProposedHeld": "Proposed: held for a companion",
+    "chairProposedHeld": "Proposition : réservée à un accompagnant",
     "guests_one": "{{count, number}} invité",
     "guests_other": "{{count, number}} invités",
     "guests_many": "{{count, number}} d’invités",
@@ -3975,9 +3975,9 @@
     "plusUnnamed_one": "{{names}} + {{count, number}}",
     "plusUnnamed_other": "{{names}} + {{count, number}}",
     "plusUnnamed_many": "{{names}} + {{count, number}}",
-    "guestsOf_one": "{{count, number}} guest of {{name}}",
-    "guestsOf_other": "{{count, number}} guests of {{name}}",
-    "guestsOf_many": "{{count, number}} guests of {{name}}"
+    "guestsOf_one": "{{count, number}} invité de {{name}}",
+    "guestsOf_other": "{{count, number}} invités de {{name}}",
+    "guestsOf_many": "{{count, number}} d’invités de {{name}}"
   },
   "draftAssist": {
     "reminder": "Rédiger un rappel pour ceux qui n’ont pas répondu",
@@ -8516,6 +8516,8 @@
     "closedEnded": "Cet événement s’est terminé il y a plus de 30 jours : vous ne pouvez plus écrire à ses invités.",
     "failOffline": "Non envoyé. Vérifiez votre connexion et réessayez.",
     "failRefused": "Non envoyé. Réessayez dans un instant.",
+    "scheduleOffline": "Envoi non programmé pour le {{date}} à {{time}}. Vérifiez votre connexion et réessayez.",
+    "scheduleRefused": "Envoi non programmé pour le {{date}} à {{time}}. Réessayez dans un instant.",
     "failRole": "Rien n’a été envoyé. Votre rôle ne comprend pas l’autorisation nécessaire.",
     "failDeleted": "Rien n’a été envoyé. Cet événement n’est pas disponible.",
     "backToTo": "Retour au champ À",

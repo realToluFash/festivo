@@ -2638,3 +2638,7 @@ textarea.mg-field::placeholder {
   flex: none;
   width: 100%;
 }
+
+.mg-new-pane {
+  display: contents;
+}

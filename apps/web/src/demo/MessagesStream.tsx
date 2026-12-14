@@ -1,3 +1,4 @@
+import { FailedMessageLine } from '../routes/app/events/FailedMessageLine.tsx';
 import { Fragment } from 'react';
 
 import { Glyph } from '../components/Glyph.tsx';
@@ -217,31 +218,15 @@ function OutItem({ out, compact }: { out: Out; compact: boolean }) {
           />
         )}
         {out.stage === 'failed' && (
-          <div className="mg-failed" role="alert">
-            {out.notSent?.waiting !== true && (
-              <p>
-                <Glyph name="alert" size={15} weight={2.2} />
-                {out.notSent == null ? MW.failed : notSentWords(out.notSent)}
-              </p>
-            )}
-            <button
-              type="button"
-              className="desk-text"
-              data-focus="try"
-              aria-disabled={out.notSent?.waiting === true ? true : undefined}
-              data-off={out.notSent?.waiting === true ? true : undefined}
-              onClick={() => {
-                if (out.notSent == null) {
-                  act({ kind: 'stage', from: 'failed', to: 'sending' });
-                  return;
-                }
-                if (out.notSent.waiting !== true) act({ kind: 'tryAgain' });
-              }}
-            >
-              <Glyph name="refresh" size={17} weight={2.2} />
-              {MW.tryAgain}
-            </button>
-          </div>
+          <FailedMessageLine
+            text={out.notSent == null ? MW.failed : notSentWords(out.notSent)}
+            label={MW.tryAgain}
+            waiting={out.notSent?.waiting === true}
+            onRetry={() => {
+              if (out.notSent == null) act({ kind: 'stage', from: 'failed', to: 'sending' });
+              else act({ kind: 'tryAgain' });
+            }}
+          />
         )}
       </HostBubble>
       {out.stage === 'sending' && !compact && (

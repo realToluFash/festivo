@@ -3901,7 +3901,7 @@
     "changedMany": "{{tables}} han cambiado desde que se propuso. Vuelva a ejecutar «Sentar por grupos».",
     "runAgain": "Volver a ejecutar Sentar por grupos",
     "chairProposed": "Propuesta: {{name}}",
-    "chairProposedHeld": "Proposed: held for a companion",
+    "chairProposedHeld": "Propuesta: reservado para un acompañante",
     "guests_one": "{{count, number}} invitado",
     "guests_other": "{{count, number}} invitados",
     "guests_many": "{{count, number}} de invitados",
@@ -3975,9 +3975,9 @@
     "plusUnnamed_one": "{{names}} + {{count, number}}",
     "plusUnnamed_other": "{{names}} + {{count, number}}",
     "plusUnnamed_many": "{{names}} + {{count, number}}",
-    "guestsOf_one": "{{count, number}} guest of {{name}}",
-    "guestsOf_other": "{{count, number}} guests of {{name}}",
-    "guestsOf_many": "{{count, number}} guests of {{name}}"
+    "guestsOf_one": "{{count, number}} invitado de {{name}}",
+    "guestsOf_other": "{{count, number}} invitados de {{name}}",
+    "guestsOf_many": "{{count, number}} de invitados de {{name}}"
   },
   "draftAssist": {
     "reminder": "Redactar un recordatorio para quienes no han respondido",
@@ -8516,6 +8516,8 @@
     "closedEnded": "Este evento terminó hace más de 30 días, así que ya no puede escribir a sus invitados.",
     "failOffline": "No enviado. Compruebe la conexión e inténtelo de nuevo.",
     "failRefused": "No enviado. Inténtelo de nuevo en un momento.",
+    "scheduleOffline": "No se ha programado el envío ({{date}}, {{time}}). Compruebe la conexión e inténtelo de nuevo.",
+    "scheduleRefused": "No se ha programado el envío ({{date}}, {{time}}). Inténtelo de nuevo en un momento.",
     "failRole": "No se ha enviado nada. Su rol no incluye el permiso necesario.",
     "failDeleted": "No se ha enviado nada. Este evento no está disponible.",
     "backToTo": "Volver al campo Para",

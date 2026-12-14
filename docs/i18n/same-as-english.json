@@ -166,6 +166,10 @@
     "web:budgetMenu.subtotal"
   ],
   "fr": [
+    "mobile:budgetAssist.counted.tables_one",
+    "mobile:budgetAssist.counted.tables_other",
+    "web:budgetAssist.counted.tables_one",
+    "web:budgetAssist.counted.tables_other",
     "web:support.billing.refund.currency.EUR",
     "mobile:assistant.title",
     "web:enquiries.erase.dates",

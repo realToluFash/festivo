@@ -72,10 +72,11 @@ def from_result(result, exit_code):
             "report": result.get("result")}
 
 
-def story_runs(home, now, window=24 * 3600, least=10):
+def story_runs(home, now, window=24 * 3600, least=10, recent=3 * 3600):
     """Runs that worked and their dollars per story over the last `window` seconds, with each
-    role's runs, for the stories with at least `least` runs here: the page adds its peers' to find a story
-    that is going round in circles."""
+    role's runs and the runs of the last `recent` seconds, for the stories with at least
+    `least` runs here: the page adds its peers' to find a story that is going round in
+    circles, and is still going."""
     found = {}
     for path in folder(home).glob("*.jsonl"):
         for entry in entries(home, path.stem):
@@ -83,8 +84,10 @@ def story_runs(home, now, window=24 * 3600, least=10):
             failed = entry.get("is_error") or str(entry.get("exit") or 0) != "0"
             if not story or failed or (entry.get("at") or 0) < now - window:
                 continue
-            row = found.setdefault(str(story), {"runs": 0, "cost": 0.0, "roles": {}})
+            row = found.setdefault(str(story), {"runs": 0, "cost": 0.0, "roles": {},
+                                                "recent": 0})
             row["runs"] += 1
+            row["recent"] += (entry.get("at") or 0) >= now - recent
             row["cost"] += entry.get("cost_usd") or 0
             role = entry.get("role") or path.stem
             row["roles"][role] = row["roles"].get(role, 0) + 1
