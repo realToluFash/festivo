@@ -5284,7 +5284,7 @@ describe('An automatic send in Messages (sc-3974)', () => {
     const groups = [...document.querySelectorAll('.mg-group-of')].map((one) =>
       one.getAttribute('aria-label'),
     );
-    expect(groups).toEqual(['No email address · 2', 'Can’t be told · 1', 'Reached · 1']);
+    expect(groups).toEqual(['No email address · 2', 'No email or phone · 1', 'Reached · 1']);
     expect(
       within(screen.getByRole('region', { name: 'No email address · 2' }))
         .getAllByRole('listitem')

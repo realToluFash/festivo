@@ -243,8 +243,9 @@ final class BeforeYouComeTest extends ApiTestCase
     {
         $this->publish();
         $this->add('Ada Obi', 'ada@example.test', '+447700900001', GuestReply::Coming);
-        $this->add('Dayo Ade', null, '+447700900004', GuestReply::Coming);
+        $dayo = $this->add('Dayo Ade', null, '+447700900004', GuestReply::Coming);
         $this->sendAt(self::DUE);
+        self::assertSame([1, [$dayo]], [$this->send()['noEmail'], $this->send()['noEmailGuests']]);
 
         $this->sendAt('2026-12-18T12:00:00Z', function (): void {
             $this->as('PUT', $this->switchPath() . '/texts', ['on' => true]);
@@ -254,6 +255,7 @@ final class BeforeYouComeTest extends ApiTestCase
         self::assertSame([], $this->emailed());
         self::assertSame(['+447700900004'], $this->texted());
         self::assertSame(2, $this->row()['sent']['count'] ?? null);
+        self::assertSame([0, []], [$this->send()['noEmail'], $this->send()['noEmailGuests']], 'the text reached Dayo, so the group empties (sc-159881)');
     }
 
     #[Test]

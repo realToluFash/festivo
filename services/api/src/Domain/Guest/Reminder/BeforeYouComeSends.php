@@ -42,7 +42,7 @@ final readonly class BeforeYouComeSends
             return [];
         }
 
-        return [[...$details, 'deliveries' => Iter\count(Vec\unique(Vec\map($details['deliveries'], static fn (array $delivery): string => Type\string()->coerce($delivery['guestId']))))]];
+        return [[...Dict\filter_keys($details, static fn (string $key): bool => 'noEmailGuests' !== $key), 'deliveries' => Iter\count(Vec\unique(Vec\map($details['deliveries'], static fn (array $delivery): string => Type\string()->coerce($delivery['guestId']))))]];
     }
 
     /** @return array<string, mixed>|null */

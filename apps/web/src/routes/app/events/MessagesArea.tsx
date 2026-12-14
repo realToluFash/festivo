@@ -5345,6 +5345,10 @@ function SentReceipt({
   const inset = before ? beforeInsetOf(send.deliveries) : null;
   const of = groups.reduce((sum, one) => sum + one.guests.length, 0);
   const count = numberFormat(currentLocale());
+  const groupWord = (group: ReceiptGroup) =>
+    before && group === 'cant'
+      ? t('eventMessages.who.noEmailOrPhone')
+      : t(`eventMessages.receipt.${RECEIPT_GROUP_KEY[group]}`);
 
   return (
     <>
@@ -5366,14 +5370,13 @@ function SentReceipt({
         {legendOrder(groups).map(({ group, guests }) => (
           <li key={group} className="mg-legend-item">
             <DeliveryMark kind={RECEIPT_MARK[group]} />
-            <strong>{count.format(guests.length)}</strong>{' '}
-            {t(`eventMessages.receipt.${RECEIPT_GROUP_KEY[group]}`)}
+            <strong>{count.format(guests.length)}</strong> {groupWord(group)}
           </li>
         ))}
       </ul>
       {inset != null && <BeforeInset inset={inset} adds={adds} />}
       {groups.map(({ group, guests }) => {
-        const word = t(`eventMessages.receipt.${RECEIPT_GROUP_KEY[group]}`);
+        const word = groupWord(group);
         const people = count.format(guests.length);
 
         return (
