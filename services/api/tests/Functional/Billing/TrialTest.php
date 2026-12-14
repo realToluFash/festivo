@@ -161,7 +161,7 @@ final class TrialTest extends ApiTestCase
     {
         $this->started();
 
-        foreach ([[null, 'Enter the number of days, from 1 to 30.'], [0, 'Enter a whole number of days from 1 to 30.'], [31, 'Enter a whole number of days from 1 to 30.'], [2.5, 'Enter a whole number of days from 1 to 30.']] as [$days, $message]) {
+        foreach ([[null, 'Enter the number of days, from 1 to 30.'], [0, 'Enter a whole number of days from 1 to 30.'], [31, 'Enter a whole number of days from 1 to 30.'], [2.5, 'Enter a whole number of days from 1 to 30.'], ['  ', 'Enter the number of days, from 1 to 30.'], ['2.5', 'Enter a whole number of days from 1 to 30.'], ['1,000', 'Enter a whole number of days from 1 to 30.'], ['1,0', 'Enter a whole number of days from 1 to 30.'], ['7d', 'Enter a whole number of days from 1 to 30.']] as [$days, $message]) {
             $body = $this->as($this->staff, 'POST', $this->trialPath() . '/extension', ['days' => $days, 'reason' => '  ']);
 
             self::assertSame(422, $this->statusCode());
@@ -169,6 +169,10 @@ final class TrialTest extends ApiTestCase
         }
 
         self::assertSame('2027-01-10T10:42:00+00:00', $this->subscription()->getPeriodEnd()?->format(\DATE_ATOM));
+
+        $this->as($this->staff, 'POST', $this->trialPath() . '/extension', ['days' => "\u{A0}7 ", 'reason' => 'Typed in the console.']);
+        self::assertSame(200, $this->statusCode(), 'sc-169217: the days are read as typed');
+        self::assertSame('2027-01-17T10:42:00+00:00', $this->subscription()->getPeriodEnd()?->format(\DATE_ATOM));
     }
 
     #[Test]

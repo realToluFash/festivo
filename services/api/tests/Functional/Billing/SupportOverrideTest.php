@@ -151,6 +151,14 @@ final class SupportOverrideTest extends ApiTestCase
     }
 
     #[Test]
+    public function aValueGroupedAsTheConsoleWritesItIsRead(): void
+    {
+        $row = $this->as($this->staff, 'POST', $this->path(), $this->form(['value' => '4,000']));
+        self::assertResponseStatusCodeSame(201);
+        self::assertSame(4000, $row['value']);
+    }
+
+    #[Test]
     public function aSecondOverrideForTheSameThingIsRefusedUntilTheFirstEnds(): void
     {
         $this->as($this->staff, 'POST', $this->path(), $this->form([]));
@@ -169,7 +177,9 @@ final class SupportOverrideTest extends ApiTestCase
         self::assertSame(['what' => 'Pick what to override.', 'endsOn' => 'Enter the date it ends.', 'reason' => 'Enter the reason.'], $this->violations($blank));
 
         self::assertSame(['value' => 'Enter the new value.'], $this->violations($this->as($this->staff, 'POST', $this->path(), $this->form(['value' => '']))));
-        self::assertSame(['value' => 'Enter a whole number.'], $this->violations($this->as($this->staff, 'POST', $this->path(), $this->form(['value' => '12.5']))));
+        foreach (['12.5', '4.000', '4,000 000', '-4000', '4k'] as $typed) {
+            self::assertSame(['value' => 'Enter a whole number.'], $this->violations($this->as($this->staff, 'POST', $this->path(), $this->form(['value' => $typed]))), $typed);
+        }
         self::assertSame(['value' => 'Enter more than the plan’s ' . $plan . '.'], $this->violations($this->as($this->staff, 'POST', $this->path(), $this->form(['value' => (string) $plan]))), 'equal is not a lift');
         self::assertSame(['value' => 'Enter more than the plan’s ' . $plan . '.'], $this->violations($this->as($this->staff, 'POST', $this->path(), $this->form(['value' => '0']))));
         self::assertSame(['endsOn' => 'Pick a date from tomorrow, 12 Dec 2026.'], $this->violations($this->as($this->staff, 'POST', $this->path(), $this->form(['endsOn' => '2026-12-11']))));

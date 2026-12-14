@@ -6,7 +6,9 @@ namespace App\Locale;
 
 use MessageFormatter;
 use NumberFormatter;
+use Psl\Iter;
 use Psl\Math;
+use Psl\Regex;
 use Psl\Str;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
@@ -15,6 +17,11 @@ final readonly class LocaleNumbers
 {
     /** @var non-empty-list<array{string, int}> decimal, largest first */
     private const array UNITS = [['terabyte', 1_000_000_000_000], ['gigabyte', 1_000_000_000], ['megabyte', 1_000_000]];
+
+    /** CLDR `group` for each interface language; any other language reads as English. */
+    private const array GROUPS = ['en' => ',', 'es' => '.', 'pt' => '.', 'fr' => ' '];
+
+    private const array SPACES = [' ', "\u{A0}", "\u{202F}"];
 
     public function __construct(
         private TranslatorInterface $translator,
@@ -27,6 +34,23 @@ final readonly class LocaleNumbers
         $precision = 0 === $digits ? 'precision-integer' : '.' . Str\repeat('0', $digits);
 
         return (string) MessageFormatter::formatMessage(SupportedLocales::plurals($locale ?? $this->translator->getLocale()), '{0,number,::' . $precision . '}', [$number]);
+    }
+
+    /** sc-169217: a whole number of at most 15 digits as the console writes one, in the language's grouping or with spaces, one separator throughout and only between groups of three, as the web's readWhole reads it. */
+    public static function whole(string $typed, string $locale): ?int
+    {
+        $text = Str\trim($typed, " \t\n\r\0\x0B\x0C\u{A0}\u{202F}\u{FEFF}");
+        $separators = [self::GROUPS[Str\slice($locale, 0, 2)] ?? ',', ...self::SPACES];
+        $separator = Iter\search($separators, static fn (string $one): bool => Str\contains($text, $one));
+        $shape = null === $separator ? '/^\d+$/D' : '/^\d{1,3}(?:' . \preg_quote($separator, '/') . '\d{3})+$/uD';
+
+        if (!Regex\matches($text, $shape)) {
+            return null;
+        }
+
+        $digits = null === $separator ? $text : Str\replace($text, $separator, '');
+
+        return Str\length($digits) <= 15 ? Str\to_int($digits) : null;
     }
 
     /** Bytes in the largest of MB, GB and TB in which it is at least 1 (MB below 1 MB), at most one decimal, rounded down, as Plan & billing writes them: a size never reads as the included amount before it is reached. */

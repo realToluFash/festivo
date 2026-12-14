@@ -140,8 +140,8 @@ final readonly class SupportOverrides
 
             if (null !== $limit) {
                 $planAmount = $terms->limit($limit)->allowance->amount ?? 0;
-                $typed = Str\replace_every(Str\trim($body['value'] ?? ''), [',' => '', ' ' => '']);
-                $value = Regex\matches($typed, '/^\d{1,15}$/') ? Str\to_int($typed) : null;
+                $typed = Str\trim($body['value'] ?? '');
+                $value = LocaleNumbers::whole($typed, $locale);
 
                 if ('' === $typed) {
                     $violations[] = self::violation('value', 'validation.override_value_blank');

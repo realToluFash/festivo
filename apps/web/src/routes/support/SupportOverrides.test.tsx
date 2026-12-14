@@ -163,6 +163,9 @@ describe('Overrides on Billing in the support console (sc-147454)', () => {
     expect(within(dialog).getByText('Enter the reason.')).toBeTruthy();
 
     fireEvent.change(what, { target: { value: 'limit:email' } });
+    fireEvent.change(within(dialog).getByLabelText('New value'), { target: { value: '4.000' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Add' }));
+    expect(within(dialog).getByText('Enter a whole number.')).toBeTruthy();
     fireEvent.change(within(dialog).getByLabelText('New value'), { target: { value: '2500' } });
     fireEvent.change(within(dialog).getByLabelText('Ends'), { target: { value: '2027-01-20' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Add' }));
@@ -196,7 +199,7 @@ describe('Overrides on Billing in the support console (sc-147454)', () => {
     fireEvent.change(within(dialog).getByRole('combobox', { name: 'What' }), {
       target: { value: 'limit:email' },
     });
-    fireEvent.change(within(dialog).getByLabelText('New value'), { target: { value: '4000' } });
+    fireEvent.change(within(dialog).getByLabelText('New value'), { target: { value: '4,000' } });
     fireEvent.change(within(dialog).getByLabelText('Ends'), { target: { value: '2026-12-24' } });
     fireEvent.change(within(dialog).getByLabelText('Reason'), {
       target: { value: 'Christmas newsletter, ticket 4252' },
