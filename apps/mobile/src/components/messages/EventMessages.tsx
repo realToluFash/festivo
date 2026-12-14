@@ -49,6 +49,7 @@ import {
   Fragment,
   type ReactNode,
   type RefObject,
+  createRef,
   useCallback,
   useContext,
   useEffect,
@@ -541,7 +542,16 @@ export function EventMessages({
     busy: boolean;
   } | null>(null);
   const laterRef = useRef<ViewInstance>(null);
-  const cancelRef = useRef<ViewInstance>(null);
+  /** Each countdown's own Cancel, so one ending never asks after another's focus (lead's #171960 on sc-134137). */
+  const [cancelRefs] = useState(() => new Map<string, RefObject<ViewInstance | null>>());
+  const cancelRefOf = (id: string) => {
+    const known = cancelRefs.get(id);
+    if (known != null) return known;
+    const ref = createRef<ViewInstance>();
+    cancelRefs.set(id, ref);
+
+    return ref;
+  };
   const alertRef = useRef<ViewInstance>(null);
   /** A Cancel on its way for each message, so one never blocks another's (lead's #171748 on sc-134137). */
   const stopping = useRef(new Set<string>());
@@ -1257,7 +1267,7 @@ export function EventMessages({
         setDraft(follows == null ? null : unpark());
         if (follows == null) setReminder((was) => reminderWent(was, answer.id));
         setOpen((was) => (was?.kind === 'new' ? { kind: 'message', id: answer.id } : was));
-        setTimeout(() => moveScreenReaderFocus(cancelRef.current), SETTLED_MS);
+        setTimeout(() => moveScreenReaderFocus(cancelRefOf(answer.id).current), SETTLED_MS);
         again();
       },
       (error: unknown) => {
@@ -1284,7 +1294,7 @@ export function EventMessages({
     stopping.current.add(id);
     setCancelOut((was) => new Set(was).add(id));
     const was = missed;
-    setMissed(null);
+    setMissed((one) => (one?.id === id ? null : one));
     let stop = true;
 
     cancelAnswered(
@@ -1311,8 +1321,8 @@ export function EventMessages({
     const written = sent?.id === id ? sent.written : message == null ? null : writtenOf(message);
     const follows = sent?.id === id ? sent.follows : (message?.follows ?? null);
 
-    setSent(null);
-    setMissed(null);
+    setSent((one) => (one?.id === id ? null : one));
+    setMissed((one) => (one?.id === id ? null : one));
     if (message?.goes === 'later') {
       readOut(t('eventMessages.cancelledSaid'));
       setNowFocus(id);
@@ -1405,7 +1415,7 @@ export function EventMessages({
       () => {
         setSendNow(null);
         again();
-        setTimeout(() => moveScreenReaderFocus(cancelRef.current), SETTLED_MS);
+        setTimeout(() => moveScreenReaderFocus(cancelRefOf(id).current), SETTLED_MS);
       },
       (error: unknown) => {
         if (refusedByStop(error)) {
@@ -2348,7 +2358,7 @@ export function EventMessages({
             missed={missed}
             cancelOut={cancelOut.has(sent.id)}
             eventId={event.id}
-            cancelRef={cancelRef}
+            cancelRef={cancelRefOf(sent.id)}
             onCancel={() => stopCountdown(null, sent)}
             onOver={() => overAfterMissed(null, sent.id)}
           />
@@ -2640,7 +2650,7 @@ export function EventMessages({
                       missed={missed}
                       cancelOut={cancelOut.has(one.id)}
                       eventId={event.id}
-                      cancelRef={cancelRef}
+                      cancelRef={cancelRefOf(one.id)}
                       onCancel={() => stopCountdown(one, one)}
                       onOver={() => overAfterMissed(one, one.id)}
                     />
@@ -2684,7 +2694,7 @@ export function EventMessages({
                     missed={missed}
                     cancelOut={cancelOut.has(pendingFollow.id)}
                     eventId={event.id}
-                    cancelRef={cancelRef}
+                    cancelRef={cancelRefOf(pendingFollow.id)}
                     onCancel={() => stopCountdown(null, pendingFollow)}
                     onOver={() => overAfterMissed(null, pendingFollow.id)}
                   />
@@ -2803,7 +2813,7 @@ export function EventMessages({
           missed={missed}
           cancelOut={cancelOut.has(shown.id)}
           eventId={event.id}
-          cancelRef={cancelRef}
+          cancelRef={cancelRefOf(shown.id)}
           onCancel={() => stopCountdown(shown, shown)}
           onOver={() => overAfterMissed(shown, shown.id)}
         />
