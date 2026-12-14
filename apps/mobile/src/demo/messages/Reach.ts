@@ -169,7 +169,7 @@ function shownPerson(m: Messages, of: ReachedOf, person: NotReached): ReachPerso
   const index = person.lines.findIndex((line) => isChannel(line, how));
   const lines =
     index < 0
-      ? [sent, ...person.lines]
+      ? [sent, ...(isPageOnlyRow(person) ? [] : person.lines)]
       : person.lines.map((line, place) => (place === index ? sent : line));
 
   return { ...person, lines, fixes: [W.toldInPerson], offer: false };

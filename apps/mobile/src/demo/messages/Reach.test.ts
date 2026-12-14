@@ -988,6 +988,18 @@ describe('a message sent with no channel ticked (?state=sentPageOnly)', () => {
       expect([check.count, check.still]).toEqual([95, 1]);
       expect(check.names).toEqual([`Joaquín Ruiz · ${W.noEmail}`]);
     });
+
+    it('after a page-only message and Send again reads only the email sent, not On their page only', () => {
+      const m = run(
+        startOf('sentPageOnly', false),
+        { type: 'fixed', key: 'tomas', address: 'tomas.ferreira@gmail.com' },
+        { type: 'sendAgain', key: 'tomas' },
+      );
+
+      expect(personOf(m, 'tomas')?.lines.map((line) => line.word)).toEqual([
+        [CHANNEL_WORD.email, W.sent, m.again['draft.tomas']].join(' · '),
+      ]);
+    });
   });
 
   it('gives way to Not reached once the filter is on the group and nobody is left in it', () => {
