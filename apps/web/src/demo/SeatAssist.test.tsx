@@ -123,6 +123,22 @@ describe('the assistant proposes seats (sc-3993)', () => {
     ).toBeDefined();
   });
 
+  it('keeps Left out by name once that guest is seated by hand, in French too', SLOW, async () => {
+    await seating('seatLeftOutFr');
+    fireEvent.click(screen.getByRole('button', { name: /^Kwame Mensah/u }));
+    fireEvent.click(screen.getByRole('button', { name: 'List' }));
+    const seven = screen
+      .getAllByRole('row')
+      .find((row) => row.querySelector('th')?.textContent?.startsWith('Table 7'));
+
+    fireEvent.click(within(seven!).getByRole('button', { name: 'Seat here' }));
+    expect(await screen.findByText(/^Kwame Mensah and 1 guest are at Table 7/u)).toBeDefined();
+    const left = within(card()).getByRole('region', { name: 'Left out' });
+
+    expect(left.textContent).toContain('Kwame Mensah + 1');
+    expect(left.textContent).not.toMatch(/\bkwame\b/u);
+  });
+
   it('ends the card when a colleague runs Auto-seat by group', SLOW, async () => {
     await seating('seatProposed');
     fireEvent.click(within(panel()).getByRole('button', { name: 'Priya runs Auto-seat by group' }));
