@@ -87,26 +87,26 @@ export function courseGuests(course: BudgetMenuCourse): number {
   );
 }
 
+/** The priced Per head lines in Catering: the hint names them, and Add a cost offers the switch only when there is one (sc-164563). */
+export function perHeadNamed(lines: readonly BudgetLine[]): BudgetLine[] {
+  return lines.filter(
+    (one) =>
+      one.category === 'catering' && one.basis === 'per_head' && !one.notPriced && one.rate != null,
+  );
+}
+
 /** Add a cost's hint beside the From the menu row: each Per head line in Catering with its rate, said and not refused; null with none. */
 export function perHeadHint(
   t: TFunction,
   lines: readonly BudgetLine[],
   locale: string,
 ): string | null {
-  const named = lines
-    .filter(
-      (one) =>
-        one.category === 'catering' &&
-        one.basis === 'per_head' &&
-        !one.notPriced &&
-        one.rate != null,
-    )
-    .map((one) =>
-      t('budgetMenu.perHeadNamed', {
-        name: one.label,
-        rate: minorMoney(one.rate ?? '0', one.currency, locale),
-      }),
-    );
+  const named = perHeadNamed(lines).map((one) =>
+    t('budgetMenu.perHeadNamed', {
+      name: one.label,
+      rate: minorMoney(one.rate ?? '0', one.currency, locale),
+    }),
+  );
   if (named.length === 0) return null;
   // Each "name, rate" is set off by commas, so the list's own comma is not doubled.
   const listed = listFormat(locale, { type: 'conjunction' })

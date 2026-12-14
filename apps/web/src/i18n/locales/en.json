@@ -11677,6 +11677,15 @@
     "taken": "Already on the budget as {{name}}. One line holds the menu, so no cover is counted twice.",
     "perHeadNamed": "{{name}}, {{rate}} a head",
     "perHeadHint_one": "{{lines}} is also on the budget, so the same guests may be counted twice.",
-    "perHeadHint_other": "{{lines}} are also on the budget, so the same guests may be counted twice."
+    "perHeadHint_other": "{{lines}} are also on the budget, so the same guests may be counted twice.",
+    "switch": {
+      "failed": "Not changed. Check your connection and try again.",
+      "action": "Cost it from the menu instead",
+      "done": "{{name}} is costed from the menu now. Its rate of {{rate}} a head is gone.",
+      "back": "{{name}} is back at {{rate}} a head.",
+      "notBackGone": "Not put back. {{name}} is no longer on the budget.",
+      "notBackCurrency": "Not put back. The event’s currency has changed since.",
+      "taken": "The budget already has a cost from the menu."
+    }
   }
 }
