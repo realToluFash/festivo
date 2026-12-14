@@ -5320,6 +5320,98 @@ describe('Select many guests, then Add to group or Remove from the list (sc-3776
   });
 });
 
+describe('Keyboard focus above the Guests selection dock (sc-173279)', () => {
+  async function guests() {
+    signedIn();
+    await onGuests({
+      'GET /api/events/ev_1/guests': () => json(listOf([NGOZI, AMAKA])),
+    });
+
+    const row = await screen.findByRole('link', { name: /Chief Amaka Obi/u });
+    const top = screen.getByRole('button', { name: 'Groups' });
+    const select = screen.getByRole('checkbox', { name: 'Select Chief Amaka Obi' });
+
+    return { row, top, select };
+  }
+
+  async function tabTo(target: HTMLElement, shiftKey: boolean): Promise<void> {
+    const from = document.activeElement ?? document.body;
+    fireEvent.keyDown(from, { key: 'Tab', shiftKey });
+    target.focus();
+    fireEvent.keyUp(target, { key: 'Tab', shiftKey });
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+  }
+
+  it.each([
+    { height: 128, shiftKey: false },
+    { height: 128, shiftKey: true },
+    { height: 64, shiftKey: false },
+    { height: 64, shiftKey: true },
+  ])(
+    'reveals the top control and last row with a $height px dock (Shift+Tab: $shiftKey)',
+    async ({ height, shiftKey }) => {
+      const { row, top, select } = await guests();
+      fireEvent.click(select);
+
+      const dock = screen.getByRole('region', { name: 'Selected guests' }).parentElement!;
+      const dockTop = 256 - 10 - height;
+      dock.style.position = 'fixed';
+      vi.spyOn(dock, 'getBoundingClientRect').mockReturnValue(
+        new DOMRect(10, dockTop, 300, height),
+      );
+
+      let scroll = 0;
+      const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation((_x, y) => {
+        scroll += y ?? 0;
+      });
+      for (const [target, pageTop] of [
+        [top, 380],
+        [row, 940],
+      ] as const) {
+        target.style.outlineWidth = '2px';
+        target.style.outlineOffset = '2px';
+        vi.spyOn(target, 'getBoundingClientRect').mockImplementation(
+          () => new DOMRect(10, pageTop - scroll, 300, 44),
+        );
+        scroll = pageTop - dockTop - 8;
+
+        await tabTo(target, shiftKey);
+
+        expect(document.activeElement).toBe(target);
+        expect(target.getBoundingClientRect().top).toBeGreaterThanOrEqual(0);
+        expect(target.getBoundingClientRect().bottom + 4).toBeLessThanOrEqual(dockTop);
+      }
+      expect(scrollBy).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it('leaves pointer focus, focus inside the dock, and the undocked page to the browser', async () => {
+    const { row, top, select } = await guests();
+    const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+    const belowDock = new DOMRect(10, 110, 300, 44);
+    vi.spyOn(row, 'getBoundingClientRect').mockReturnValue(belowDock);
+    vi.spyOn(top, 'getBoundingClientRect').mockReturnValue(belowDock);
+
+    await tabTo(top, false);
+    fireEvent.click(select);
+    const bar = screen.getByRole('region', { name: 'Selected guests' });
+    const dock = bar.parentElement!;
+    const clear = within(bar).getByRole('button', { name: 'Clear' });
+    vi.spyOn(dock, 'getBoundingClientRect').mockReturnValue(new DOMRect(10, 118, 300, 128));
+    vi.spyOn(clear, 'getBoundingClientRect').mockReturnValue(new DOMRect(10, 220, 100, 44));
+
+    dock.style.position = 'sticky';
+    await tabTo(row, false);
+    dock.style.position = 'fixed';
+    await tabTo(clear, false);
+    fireEvent.pointerDown(top);
+    top.focus();
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+
+    expect(scrollBy).not.toHaveBeenCalled();
+  });
+});
+
 describe('Mark many guests as invited from the selection bar (sc-46880)', () => {
   const KEMI = guest('g_3', 'Kemi Bello', { reply: 'noReply', invitation: INVITED });
   const BISI = guest('g_4', 'Bisi Adewale');
