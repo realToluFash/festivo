@@ -7,11 +7,13 @@ import {
   MW,
   REASONS_UNREACHED,
   changed,
+  earlierReachLine,
   emailBounced,
   filled,
   isQuiet,
   legendWord,
   many,
+  outsIn,
   reachedOfThread,
   resendOf,
   resendTicksOf,
@@ -513,6 +515,41 @@ describe('Who it reached, a message sent on their page only (sc-3966, pm 14 Dec)
     expect(lines(resent, 'tomas')).toEqual(['On their page only']);
     expect(resent.balance).toBe(pageOnly.balance);
     expect(whoIn(seedOf('sentPageOnlyResent'))).toEqual(whoIn(resent));
+  });
+
+  it('keeps Reached 0 of 96 in its line once another message follows it, and no seen by', () => {
+    const [out] = outsIn(pageOnly, 'new');
+    const [reached] = outsIn(seedOf('sentReached'), 'new');
+    if (out == null || reached == null) throw new Error('no message');
+
+    expect(earlierReachLine(out, GROUPS)).toBe('Reached 0 of 96');
+    expect(earlierReachLine(reached, GROUPS)).toBe('Reached 94 of 96 · seen by 3 on their page');
+  });
+
+  it('charges a resend by WhatsApp its credits, and holds it with none', () => {
+    const WA = { email: false, sms: false, whatsApp: true };
+    const credits = resendOf(pageOnly, 'new', WA, GROUPS).credits;
+    const resent = changed(pageOnly, { kind: 'resent', thread: 'new', ticks: WA });
+
+    expect(credits).toBeGreaterThan(0);
+    expect(resent.balance).toBe(pageOnly.balance - credits);
+    expect(rowOf(resent, 'kwame')?.kind).toBe('inProgress');
+    expect(lines(resent, 'kwame')).toEqual(['WhatsApp · Sending…']);
+
+    const held = changed({ ...pageOnly, balance: 0 }, { kind: 'resent', thread: 'new', ticks: WA });
+
+    expect(held.balance).toBe(0);
+    expect(rowOf(held, 'kwame')?.kind).toBe('held');
+    expect(lines(held, 'kwame')).toEqual(['WhatsApp · Held']);
+    expect(whoIn(held).line).toBe('1 held · 95 on their page only');
+
+    const both = changed(
+      { ...pageOnly, balance: 0 },
+      { kind: 'resent', thread: 'new', ticks: { ...WA, email: true } },
+    );
+
+    expect(rowOf(both, 'kwame')?.kind).toBe('inProgress');
+    expect(lines(both, 'kwame')).toEqual(['Email · Sending…', 'WhatsApp · Held']);
   });
 
   it('gives Kwame the SMS line after Send by SMS, or Held at no credits', () => {

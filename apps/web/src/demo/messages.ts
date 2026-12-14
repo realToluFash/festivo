@@ -2168,22 +2168,26 @@ const RESENT_LINE: Record<'email' | 'whatsApp', Line> = {
   whatsApp: { mark: 'sending', word: MW.whatsApp, why: MW.sending },
 };
 
+const WHATSAPP_HELD: Line = { mark: 'held', word: `${MW.whatsApp} · ${MW.held}` };
+
 function pageOnlyNow(
   one: Unreached,
   told: Ticks | undefined,
   texted: Texted | undefined,
+  whatsAppHeld = false,
 ): Unreached {
+  const whatsApp = whatsAppHeld ? WHATSAPP_HELD : RESENT_LINE.whatsApp;
   const lines = [
     ...(told?.email === true ? [RESENT_LINE.email] : []),
     ...(texted == null ? [] : [TEXTED_LINE[texted]]),
-    ...(told?.whatsApp === true ? [RESENT_LINE.whatsApp] : []),
+    ...(told?.whatsApp === true ? [whatsApp] : []),
   ];
 
   if (lines.length === 0) return offeredSms(one);
 
   return {
     ...one,
-    kind: lines.length === 1 && texted === 'held' ? 'held' : 'inProgress',
+    kind: lines.length === 1 && (texted === 'held' || whatsAppHeld) ? 'held' : 'inProgress',
     lines,
     fixes: ['toldInPerson'],
   };
@@ -2751,7 +2755,12 @@ function pageOnlyWho(inbox: Inbox, thread: ConvoId, groups: readonly Group[]): W
   const marks = inbox.marked[thread] ?? [];
   const resent = inbox.resent?.[thread];
   const drawn = PAGE_ONLY.slice(0, of).map((one) =>
-    pageOnlyNow(one, resent?.people[one.id], inbox.texted?.[one.id]),
+    pageOnlyNow(
+      one,
+      resent?.people[one.id],
+      inbox.texted?.[one.id],
+      resent?.whatsAppHeld?.includes(one.id),
+    ),
   );
   const people = drawn.filter((one) => !marks.includes(one.id));
   const marked = marks
@@ -3324,6 +3333,8 @@ export interface Inbox {
 export interface Resent {
   people: Readonly<Record<string, Ticks>>;
   more: boolean;
+  /** Those whose WhatsApp waits for credits, as a held text does. */
+  whatsAppHeld?: readonly string[];
 }
 
 export const TICKS: Ticks = { email: true, sms: true, whatsApp: false };
@@ -4348,6 +4359,16 @@ export function outReach(
   };
 }
 
+/** An earlier message keeps its reach in its line; one sent on no channel has no seen by, since a look on the page is sc-3978's. */
+export function earlierReachLine(out: Out, groups: readonly Group[]): string {
+  const reach = outReach(out, groups);
+  const reached = filled(MW.reached, { count: reach.reached, total: reach.count });
+
+  return channelsOf(out.ticks).length === 0
+    ? reached
+    : `${reached} · ${filled(MW.seenBy, { count: reach.seen })}`;
+}
+
 /** A sending or sent row names its audience (the conversation's first message), who sent it and how, then its status (pm, 13 Dec, on sc-144027). */
 export function outLine(out: Out, groups: readonly Group[], to: Audience = out.to): string {
   const reach = outReach(out, groups);
@@ -4892,7 +4913,7 @@ function invitationOut(draft: Draft, inbox: Inbox): Out {
   };
 }
 
-/** A page-only message's resend, sent: each still on their page only told on the channels the check counted, texts charged as Send by SMS is. */
+/** A page-only message's resend, sent: each still on their page only told on the channels the check counted, texts and WhatsApp charged as Send by SMS is, and held without the credits. */
 function resentOn(inbox: Inbox, thread: ConvoId, ticks: Ticks): Inbox {
   if (reachedOfThread(thread, inbox) !== 'pageOnly') return inbox;
 
@@ -4900,6 +4921,7 @@ function resentOn(inbox: Inbox, thread: ConvoId, ticks: Ticks): Inbox {
   const was = inbox.resent?.[thread] ?? { people: {}, more: false };
   const people: Record<string, Ticks> = { ...was.people };
   const texted: Record<string, Texted> = { ...inbox.texted };
+  const whatsAppHeld = [...(was.whatsAppHeld ?? [])];
   const left = { balance: inbox.balance };
 
   for (const one of PAGE_ONLY) {
@@ -4908,6 +4930,12 @@ function resentOn(inbox: Inbox, thread: ConvoId, ticks: Ticks): Inbox {
     const by = pageOnlyBy(one, ticks);
 
     if (by.email || by.whatsApp) people[one.id] = { ...by, sms: false };
+    if (by.whatsApp) {
+      const credits = whatsAppCreditsFor([one.id]);
+
+      if (credits > left.balance) whatsAppHeld.push(one.id);
+      else left.balance -= credits;
+    }
     if (by.sms && one.phone != null) {
       const sent = textedOf(one.phone, left.balance);
 
@@ -4920,7 +4948,10 @@ function resentOn(inbox: Inbox, thread: ConvoId, ticks: Ticks): Inbox {
     ...inbox,
     balance: left.balance,
     texted,
-    resent: { ...inbox.resent, [thread]: { people, more: was.more || ticks.email } },
+    resent: {
+      ...inbox.resent,
+      [thread]: { people, more: was.more || ticks.email, whatsAppHeld },
+    },
   };
 }
 

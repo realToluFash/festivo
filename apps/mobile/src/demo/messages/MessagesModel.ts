@@ -516,6 +516,8 @@ export interface Messages {
   /** A resend of a message that went on no channel: the channels each person was told on, and how many of those not drawn it told (sc-3966, Decided 14 Dec). */
   resentOn?: Partial<Record<string, readonly ChannelKey[]>>;
   resentOut?: number;
+  /** Those whose resend by WhatsApp waits for credits, as a held text does. */
+  whatsAppHeld?: readonly string[];
   /** A day's Reminders to answer as its own row in Done (sc-3974, #108088). */
   autoSent?: boolean;
   /** Opened while its deliveries load: the head and line show, the receipt is quiet shapes (pm, 29 Nov, on #108146). */

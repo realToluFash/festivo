@@ -15,6 +15,7 @@ import {
   PARKING_OF,
   PARKING_SEEN,
   READER,
+  earlierReachLine,
   filled,
   many,
   outReach,
@@ -104,8 +105,6 @@ export function Receipt({
 }
 
 function stageBits(out: Out, compact: boolean, groups: readonly Group[]): Bit[] {
-  const reach = outReach(out, groups);
-
   switch (out.stage) {
     case 'sending':
       return [{ words: MW.onTheirPage }, { words: `${READER} · ${out.at}` }];
@@ -113,13 +112,7 @@ function stageBits(out: Out, compact: boolean, groups: readonly Group[]): Bit[] 
       return [
         { words: MW.onTheirPage },
         { words: `${READER} · ${out.at}` },
-        ...(compact
-          ? [
-              {
-                words: `${filled(MW.reached, { count: reach.reached, total: reach.count })} · ${filled(MW.seenBy, { count: reach.seen })}`,
-              },
-            ]
-          : []),
+        ...(compact ? [{ words: earlierReachLine(out, groups) }] : []),
       ];
     default:
       return [{ words: out.at }];

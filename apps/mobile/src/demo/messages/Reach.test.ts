@@ -767,6 +767,37 @@ describe('a message sent with no channel ticked (?state=sentPageOnly)', () => {
     ]);
   });
 
+  it('charges a resend by WhatsApp its credits, and holds it with none', () => {
+    const WA = { email: false, sms: false, wa: true } as const;
+    const EMAIL_WA = { email: true, sms: false, wa: true } as const;
+    const resent = (balance: number, ticks: typeof WA | typeof EMAIL_WA = WA) =>
+      run(
+        { ...pageOnly(), balance, open: { kind: 'draft' }, resending: true },
+        { type: 'resent', ticks },
+        { type: 'open', open: { kind: 'reached', of: 'draft' } },
+      );
+    const credits = resendOf(pageOnly(), 'draft', WA).whatsAppCredits;
+
+    expect(credits).toBeGreaterThan(0);
+    expect(resent(1500).balance).toBe(1500 - credits);
+    expect(personOf(resent(1500), 'kwame')?.lines.map((line) => [line.word, line.reason])).toEqual([
+      [CHANNEL_WORD.wa, W.sending],
+    ]);
+    expect(resent(0).balance).toBe(0);
+    expect(groupsOf(resent(0))).toEqual([
+      [W.held, 1],
+      [W.pageOnly, 95],
+    ]);
+    expect(personOf(resent(0), 'kwame')?.lines.map((line) => line.word)).toEqual([
+      say.where(CHANNEL_WORD.wa, W.held),
+    ]);
+    expect(personOf(resent(0, EMAIL_WA), 'kwame')?.lines.map((line) => line.word)).toEqual([
+      CHANNEL_WORD.email,
+      say.where(CHANNEL_WORD.wa, W.held),
+    ]);
+    expect(groupsOf(resent(0, EMAIL_WA))[0]).toEqual([W.inProgress, 94]);
+  });
+
   it('after a resend by email, counts 94 in progress by Email · Sending… and leaves 2 on their page only', () => {
     const m = run(
       { ...pageOnly(), open: { kind: 'draft' }, resending: true },

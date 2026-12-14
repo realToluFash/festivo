@@ -123,10 +123,11 @@ function isChannel(line: ReachLine, how: FixKind): boolean {
 function shownPerson(m: Messages, of: ReachedOf, person: NotReached): ReachPerson {
   const texted = m.texted?.[personAt(of, person.key)];
   const resent = m.resentOn?.[personAt(of, person.key)];
-  if (resent != null)
+  const waHeld = m.whatsAppHeld?.includes(personAt(of, person.key)) === true;
+  if (resent != null || waHeld)
     return {
       ...person,
-      lines: resentLines(resent, texted),
+      lines: resentLines(resent ?? [], texted, waHeld),
       fixes: [W.toldInPerson],
       offer: false,
     };
@@ -170,12 +171,16 @@ function shownPerson(m: Messages, of: ReachedOf, person: NotReached): ReachPerso
   return { ...person, lines, fixes: [W.toldInPerson], offer: false };
 }
 
+const WHATSAPP_HELD: ReachLine = { mark: 'sending', word: say.where(CHANNEL_WORD.wa, W.held) };
+
 function resentLines(
   resent: readonly ChannelKey[],
   texted: Texted | undefined,
+  waHeld: boolean,
 ): readonly ReachLine[] {
   return CHANNELS.flatMap((channel) => {
     if (channel === 'sms') return texted == null ? [] : [TEXTED_LINE[texted]];
+    if (channel === 'wa' && waHeld) return [WHATSAPP_HELD];
     return resent.includes(channel) ? [SENDING_LINE[channel]] : [];
   });
 }
@@ -386,6 +391,10 @@ function counted(m: Messages, of: ReachedOf): Counted {
       const resentToo = group.key === 'inProgress' && m.resentOn?.[at] != null;
       if (texted != null && !resentToo && group.key !== textedGroup(texted)) {
         (textedGroup(texted) === 'held' ? held : going).push(shown);
+        return [];
+      }
+      if (m.whatsAppHeld?.includes(at) === true && !resentToo && group.key !== 'held') {
+        held.push(shown);
         return [];
       }
       if (m.again[at] != null && group.key !== 'inProgress') {
@@ -798,12 +807,17 @@ function resentPageOnly(m: Messages, after: Messages, ticks: ResendTicks): Messa
   const told = resendBy(m, counted(m, of), ticks).filter((one) => one.on.length > 0);
   const resentOn = { ...after.resentOn };
   const texted = { ...after.texted };
+  const whatsAppHeld = [...(after.whatsAppHeld ?? [])];
   let balance = after.balance;
 
   for (const { person, on } of told) {
     const at = personAt(of, person.key);
-    const others = on.filter((channel) => channel !== 'sms');
+    const whatsApp = whatsAppCreditsFor([person.key]);
+    const waHeld = on.includes('wa') && whatsApp > balance;
+    const others = on.filter((channel) => channel !== 'sms' && !(channel === 'wa' && waHeld));
     if (others.length > 0) resentOn[at] = others;
+    if (waHeld) whatsAppHeld.push(at);
+    else if (on.includes('wa')) balance -= whatsApp;
     if (on.includes('sms') && person.mobile != null) {
       texted[at] = textedOf(person.mobile, balance);
       balance = balanceAfterText(person.mobile, balance);
@@ -814,6 +828,7 @@ function resentPageOnly(m: Messages, after: Messages, ticks: ResendTicks): Messa
     ...after,
     resentOn,
     texted,
+    whatsAppHeld,
     balance,
     resentOut: ticks.email ? PAGE_ONLY.drawnOut : (after.resentOut ?? 0),
   };
