@@ -419,6 +419,7 @@ function QuestionsOnly({ assistant }: { assistant: Assistant }) {
             label={WW.askOwner}
             kind="secondary"
             full={false}
+            grows
             height={tokens.sizeHit}
             busy={only.ask === 'asking'}
             onPress={assistant.askOwner}
@@ -487,6 +488,7 @@ export function AssistantBody({
   const cardLine = useRef<HostInstance>(null);
   const cardFoot = useRef<HostInstance>(null);
   const inSight = useRef(0);
+  const offersAt = useRef<HostInstance>(null);
   const line = noticeLine(assistant.notice, assistant.offline);
   const input = useRef<TextInputInstance>(null);
   const shared = useDraftMessage();
@@ -586,8 +588,22 @@ export function AssistantBody({
     return true;
   };
 
+  const onOffers = () => {
+    const content = scroll.current?.getInnerViewRef();
+    const at = offersAt.current;
+    if (content == null || at == null || inSight.current === 0) return false;
+    at.measureLayout(content, (_x, y, _width, height) =>
+      scroll.current?.scrollTo({
+        y: Math.max(0, y + height + tokens.spaceLg - inSight.current),
+        animated: true,
+      }),
+    );
+    return true;
+  };
+
   const toEnd = useEffectEvent(() => {
     if (halfSheet && onLine()) return;
+    if (onOffers()) return;
     scroll.current?.scrollToEnd({ animated: true });
   });
 
@@ -618,6 +634,13 @@ export function AssistantBody({
       testID="assistant.startAgain"
     />
   );
+  const offering =
+    !assistant.full &&
+    (draft != null ||
+      line != null ||
+      (assistant.costChips && area === 'budget') ||
+      run != null ||
+      seat != null);
   const offers = !assistant.full && (
     <>
       {draft != null && (
@@ -740,7 +763,11 @@ export function AssistantBody({
             )}
           </View>
         )}
-        {large && offers}
+        {large && offering && (
+          <View ref={offersAt} style={styles.offers}>
+            {offers}
+          </View>
+        )}
         {run != null && <RunDemo run={run} />}
         {seat != null && <SeatDemo seat={seat} />}
         {draft == null ? <DemoControls assistant={assistant} /> : <DraftDemo draft={draft} />}
@@ -779,19 +806,21 @@ export function AssistantBody({
                 style={large ? styles.inputLarge : styles.input}
                 testID="assistant.input"
               />
-              {assistant.pending == null ? (
-                <Pill
-                  label={AA.ask}
-                  kind={assistant.canSend ? 'primary' : 'off'}
-                  full={false}
-                  grows
-                  height={tokens.sizeHitPhonePrimary}
-                  onPress={send}
-                  testID="assistant.ask"
-                />
-              ) : (
-                <StopPill ref={stopRef} onPress={stop} />
-              )}
+              <View style={styles.send}>
+                {assistant.pending == null ? (
+                  <Pill
+                    label={AA.ask}
+                    kind={assistant.canSend ? 'primary' : 'off'}
+                    full={false}
+                    grows
+                    height={tokens.sizeHitPhonePrimary}
+                    onPress={send}
+                    testID="assistant.ask"
+                  />
+                ) : (
+                  <StopPill ref={stopRef} onPress={stop} />
+                )}
+              </View>
             </View>
           </>
         )}
@@ -841,6 +870,7 @@ const styles = StyleSheet.create({
     paddingBottom: tokens.space3xl,
     gap: tokens.spaceXl,
   },
+  offers: { gap: tokens.spaceXl },
   ai: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -921,7 +951,8 @@ const styles = StyleSheet.create({
   notice: { gap: tokens.spaceSm, alignItems: 'flex-start' },
   noticeLine: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceSm },
   form: { flexDirection: 'row', alignItems: 'flex-end', gap: tokens.spaceSm },
-  formLarge: { alignItems: 'flex-end', gap: tokens.spaceSm },
+  formLarge: { gap: tokens.spaceSm },
+  send: { alignSelf: 'flex-end' },
   input: { flex: 1, minWidth: 0 },
   inputLarge: { alignSelf: 'stretch' },
   card: {
