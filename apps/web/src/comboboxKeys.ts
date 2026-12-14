@@ -19,7 +19,7 @@ export function useComboboxKeys({
   const keptFrom = useRef<number | null>(null);
 
   const setActive = useCallback((index: number | ((index: number) => number)): void => {
-    keptFrom.current = over.current;
+    keptFrom.current = index === -1 ? null : over.current;
     setActiveRow(index);
   }, []);
 
@@ -53,7 +53,8 @@ export function useComboboxKeys({
       },
       onMouseEnter: (event: MouseEvent) => {
         over.current = index;
-        if (still(event) && keptFrom.current != null) keptFrom.current = index;
+        if (!still(event)) keptFrom.current = null;
+        else if (keptFrom.current != null) keptFrom.current = index;
       },
       onMouseLeave: (event: MouseEvent) => {
         if (over.current === index) over.current = null;

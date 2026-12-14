@@ -48,4 +48,24 @@ describe('the Time zone list under a pointer (sc-163970)', () => {
     fireEvent.mouseMove(first, { clientX: 60, clientY: 60 });
     expect(field.getAttribute('aria-activedescendant')).toBe(first.id);
   });
+
+  it('shades the row a pointer moves inside after typing, since typing leaves no row chosen (sc-163970)', async () => {
+    vi.spyOn(api, 'timezones').mockResolvedValue(ZONES);
+    render(<TimeZoneCard timezone="Africa/Lagos" onSaved={async () => {}} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Change' }));
+    const field = screen.getByRole('combobox');
+    fireEvent.change(field, { target: { value: 'a' } });
+    const third = screen.getAllByRole('option')[2];
+    if (third == null) throw new Error('fewer than three zones match a');
+
+    fireEvent.mouseMove(third, { clientX: 40, clientY: 120 });
+    fireEvent.change(field, { target: { value: 'A' } });
+    const row = screen.getAllByRole('option')[2];
+    if (row == null) throw new Error('fewer than three zones match A');
+    expect(field.getAttribute('aria-activedescendant')).toBeNull();
+
+    fireEvent.mouseMove(row, { clientX: 80, clientY: 122 });
+    expect(field.getAttribute('aria-activedescendant')).toBe(row.id);
+  });
 });

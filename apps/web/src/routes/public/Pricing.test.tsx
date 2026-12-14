@@ -467,6 +467,26 @@ describe('Pricing (sc-131639)', () => {
       expectClosedOn(field, first?.textContent ?? '');
     });
 
+    it('let a pointer reach the row it rested on before typing emptied the list and filled it again (sc-163970)', () => {
+      const field = picker();
+      type(field, 'a');
+      const third = screen.getAllByRole('option')[2];
+      if (third == null) throw new Error('fewer than three countries match a');
+
+      fireEvent.mouseMove(third, { clientX: 40, clientY: 90 });
+      fireEvent.change(field, { target: { value: 'azzzz' } });
+      expect(screen.queryAllByRole('option')).toEqual([]);
+      fireEvent.change(field, { target: { value: 'a' } });
+
+      const row = screen.getAllByRole('option')[2];
+      if (row == null) throw new Error('fewer than three countries match a');
+      fireEvent.mouseEnter(row, { clientX: 400, clientY: 92 });
+      fireEvent.mouseMove(row, { clientX: 400, clientY: 92 });
+      expect(field.getAttribute('aria-activedescendant')).toBe(row.id);
+      press(field, 'Enter');
+      expectClosedOn(field, row.textContent ?? '');
+    });
+
     it('let a pointer that left the list take the row it rested on again when it comes back to it (sc-163970)', () => {
       const field = picker();
       type(field, 'a');
