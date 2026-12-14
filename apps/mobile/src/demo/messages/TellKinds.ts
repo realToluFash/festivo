@@ -181,7 +181,7 @@ export function dayStillToCome(event: SampleEvent, now: Date): boolean {
 
 const one = (line: string, item: string): TellChange => ({ lines: [line], what: [item] });
 
-/** sc-1526: Send the new link, after a replace, tells that guest alone. */
+/** sc-1526: confirming Replace link offers to tell that guest alone. */
 export function linkChange(name: string): TellChange {
   return {
     ...one(say.newLinkSent(EVENT), say.newLinkFor(name)),

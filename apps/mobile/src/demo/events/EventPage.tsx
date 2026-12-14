@@ -954,10 +954,13 @@ export function EventScreen({
                 sheet: tell,
                 told,
                 onToldClose: () => setTold(null),
-                onSendLink: (name, node) => {
-                  refs.current.sendLink = node;
-                  from.current = 'sendLink';
-                  dispatch({ type: 'offerTell', change: linkChange(name) });
+                onReplaced: (name, node) => {
+                  refs.current.guestReplace = node;
+                  from.current = 'guestReplace';
+                  setTimeout(
+                    () => dispatch({ type: 'offerTell', change: linkChange(name) }),
+                    TELL_AFTER_MS,
+                  );
                 },
               }
         }

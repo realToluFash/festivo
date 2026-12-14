@@ -119,7 +119,6 @@ export const GW = {
   linkReplaced: (date: string) => `Link replaced ${date}`,
   linkReplacedLine: 'They still hold the old one until you send the new link.',
   notReplaced: 'Not replaced. The old link still works. Try again.',
-  sendNewLink: 'Send the new link',
   linkReplacedNote: (name: string) =>
     `Link replaced. ${name}’s old link no longer works. Copy the new one and send it.`,
   flaggedTitle: 'Their link may have reached the wrong person',

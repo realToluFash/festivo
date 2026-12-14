@@ -158,10 +158,10 @@ export function GuestsScreen({
   /** sc-155983: Send reminder on a no-reply guest's details. */
   onRemind: (guest: SampleGuest) => void;
   onMakeLive: () => void;
-  /** sc-4330: the event's Tell guests sheet, and Send the new link opening it from the guest's details. */
+  /** sc-4330: the event's Tell guests sheet, opened over the guest's details on confirming Replace link. */
   tell?: {
     sheet: ReactNode;
-    onSendLink: (name: string, opener: ViewInstance | null) => void;
+    onReplaced: (name: string, opener: ViewInstance | null) => void;
     told: string | null;
     onToldClose: () => void;
   } | null;
@@ -595,10 +595,6 @@ export function GuestsScreen({
           },
           onReplace: () => show('replace', 'replace'),
           onReplaceFromNotice: () => show('replace', 'flagReplace'),
-          onSendLink:
-            tell == null || guest == null
-              ? undefined
-              : () => tell.onSendLink(guest.name, refs.current.sendLink ?? null),
           onMark: () => show('mark', 'mark'),
           onUnmark: () => {
             if (guest == null) return;
@@ -741,8 +737,9 @@ export function GuestsScreen({
             confirm={{ label: W.replaceDo, testID: 'guest.replace.do' }}
             onKeep={close}
             onConfirm={() => {
-              from.current = tell == null ? 'replace' : 'sendLink';
+              from.current = 'replace';
               close();
+              tell?.onReplaced(guest.name, refs.current.replace ?? null);
               setNotReplaced(null);
               setReplaced(true);
               setFlagged((keys) => keys.filter((key) => key !== guest.key));

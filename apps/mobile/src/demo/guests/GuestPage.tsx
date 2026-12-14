@@ -60,8 +60,6 @@ export interface GuestActions {
   onCopy: () => void;
   onReplace: () => void;
   onReplaceFromNotice: () => void;
-  /** sc-1526: offered after a replace where the event can tell guests (sc-4330). */
-  onSendLink?: (() => void) | undefined;
   onMark: () => void;
   onUnmark: () => void;
   onAgree: () => void;
@@ -411,24 +409,11 @@ export function GuestPage({
                       key: 'replaced',
                       inset: 40,
                       row: (
-                        <View>
-                          <Row
-                            title={say.linkReplaced(dayWords(TODAY, locale))}
-                            line={W.linkReplacedLine}
-                            lead={<LineIcon name="refresh" />}
-                          />
-                          {owner && actions.onSendLink != null && (
-                            <Row
-                              ref={refFor('sendLink')}
-                              title={W.sendNewLink}
-                              lead={<LineIcon name="mail" />}
-                              accent
-                              weight="medium"
-                              onPress={actions.onSendLink}
-                              testID="guest.sendLink"
-                            />
-                          )}
-                        </View>
+                        <Row
+                          title={say.linkReplaced(dayWords(TODAY, locale))}
+                          line={W.linkReplacedLine}
+                          lead={<LineIcon name="refresh" />}
+                        />
                       ),
                     },
                   ]

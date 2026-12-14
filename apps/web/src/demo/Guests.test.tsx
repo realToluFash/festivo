@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
 import { resetSample } from './events.ts';
+import { keptInbox } from './messages.ts';
 import { SEARCH_SETTLES_MS } from './useGuestsAddress.ts';
 
 const tested = config();
@@ -1070,25 +1071,44 @@ describe('Guests, the link and Mark as invited (sc-1526, sc-3788)', () => {
   });
 
   it(
-    'offers Send the new link after a replace, and Not now gives focus back to it',
+    'opens Tell on confirming Replace link, and Not now keeps it for later and focuses Replace link…',
     SLOW,
     async () => {
       await guests('replaceAsk');
       const ask = await screen.findByRole('alertdialog', { name: 'Replace Kwame Mensah’s link?' });
 
       fireEvent.click(within(ask).getByRole('button', { name: 'Replace link' }));
-      const sendLink = await screen.findByRole('button', { name: 'Send the new link' }, WAIT);
-      expect(screen.queryByRole('dialog', { name: 'Tell Kwame Mensah?' })).toBeNull();
-
-      fireEvent.click(sendLink);
       const tell = await screen.findByRole('dialog', { name: 'Tell Kwame Mensah?' }, WAIT);
       fireEvent.click(within(tell).getByRole('button', { name: 'Not now' }));
 
+      expect(keptInbox().untold.map((one) => one.item)).toContain('New link for Kwame Mensah');
+      const invitation = within(column()).getByRole('region', { name: 'Invitation' });
       await waitFor(() => {
-        expect(document.activeElement?.textContent).toBe('Send the new link');
+        expect(document.activeElement).toBe(
+          within(invitation).getByRole('button', { name: /^Replace link…/u }),
+        );
       }, WAIT);
     },
   );
+
+  it('opens Tell on confirming Replace link, and Send focuses Replace link…', SLOW, async () => {
+    await guests('replaceAsk');
+    const ask = await screen.findByRole('alertdialog', { name: 'Replace Kwame Mensah’s link?' });
+
+    fireEvent.click(within(ask).getByRole('button', { name: 'Replace link' }));
+    const tell = await screen.findByRole('dialog', { name: 'Tell Kwame Mensah?' }, WAIT);
+    fireEvent.click(within(tell).getByRole('button', { name: 'Send' }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Tell Kwame Mensah?' })).toBeNull();
+    }, WAIT);
+    const invitation = within(column()).getByRole('region', { name: 'Invitation' });
+    await waitFor(() => {
+      expect(document.activeElement).toBe(
+        within(invitation).getByRole('button', { name: /^Replace link…/u }),
+      );
+    }, WAIT);
+  });
 
   it('puts the wrong-person notice under the cover card and before Invitation', SLOW, async () => {
     await guests('flagged');
@@ -1133,11 +1153,17 @@ describe('Guests, the link and Mark as invited (sc-1526, sc-3788)', () => {
         'Link replaced. Dr Emeka Nwosu’s old link no longer works. Copy the new one and send it.',
       ),
     ).toBeDefined();
-    expect(screen.queryByRole('dialog', { name: 'Tell Dr Emeka Nwosu?' })).toBeNull();
+    fireEvent.click(
+      within(await screen.findByRole('dialog', { name: 'Tell Dr Emeka Nwosu?' })).getByRole(
+        'button',
+        { name: 'Not now' },
+      ),
+    );
     expect(within(column()).queryByRole('region', { name: title })).toBeNull();
+    const invitation = within(column()).getByRole('region', { name: 'Invitation' });
     await waitFor(() =>
       expect(document.activeElement).toBe(
-        within(column()).getByRole('button', { name: 'Send the new link' }),
+        within(invitation).getByRole('button', { name: /^Replace link…/u }),
       ),
     );
   });

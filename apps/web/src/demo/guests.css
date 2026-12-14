@@ -396,10 +396,6 @@
   margin-top: 1px;
 }
 
-.gs-send-link {
-  align-self: flex-start;
-}
-
 .gs-col-head {
   display: flex;
   align-items: center;

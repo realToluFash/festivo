@@ -607,15 +607,6 @@ function GuestsPage({
       if (one != null) void navigate(carriedTo(openReminder([one]), params));
     },
     onReplace: () => setAsking('replace'),
-    ...(sample.id === SAMPLE_EVENT
-      ? {
-          onSendLink: () => {
-            const one = list.find((guest) => guest.id === id);
-
-            if (one != null) setLinkTold(one.name);
-          },
-        }
-      : {}),
     onInvite: (next) => invite(id, next),
     onMark: (how) => {
       setList((was) => markInvited(was, id, how, today));
@@ -1107,7 +1098,8 @@ function GuestsPage({
             setList((was) => replaceLink(was, paneGuest.id, today));
             setAsking(null);
             setPane({ kind: 'guest', id: paneGuest.id, note: 'linkReplaced' });
-            focus(sample.id === SAMPLE_EVENT ? 'send-link' : 'replace');
+            focus('replace');
+            if (sample.id === SAMPLE_EVENT) setLinkTold(paneGuest.name);
           }}
         />
       )}
@@ -1136,7 +1128,7 @@ function GuestsPage({
           onNotNow={() => {
             keepUntoldLater([toldOfKind('link', linkTold)]);
             setLinkTold(null);
-            focus('send-link');
+            focus('replace');
           }}
           onSent={(sent) => {
             keepSent([toldOfKind('link', linkTold)], sent);
