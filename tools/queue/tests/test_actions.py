@@ -1521,6 +1521,41 @@ class Merging(Base):
         self.assertIn("the lead is woken by the push", said)
         self.assertNotIn("In Review", said)
 
+    def test_the_notes_review_and_merge_post_wake_nobody_on_their_own(self):
+        self.fake.add(1, "In Review", ["dev2"])
+        store.put_pr(self.db, pr())
+        with mock.patch("soirely_queue.github.live", return_value=self.live()), \
+                mock.patch("soirely_queue.github.post_review", return_value={}), \
+                mock.patch("soirely_queue.sync.sync_github"), \
+                mock.patch("soirely_queue.actions.findings",
+                           return_value=[{"path": "a", "line": 1, "blocking": True,
+                                          "body": "b"}]):
+            actions.review(self.as_("lead"), args(pr=9, verdict="back", findings="f",
+                                                  qa=None, text="summary"))
+        back = self.fake.comments[-1][1]
+        self.assertFalse(work.wakes("dev2", {"text": back}, {"state": "Failed Code Review"}))
+
+        self.fake.add(1, "In Review", ["dev2"])
+        store.put_pr(self.db, pr())
+        with mock.patch("soirely_queue.github.live", return_value=self.live()), \
+                mock.patch("soirely_queue.github.post_review", return_value={}), \
+                mock.patch("soirely_queue.sync.sync_github"):
+            actions.review(self.as_("lead"), args(pr=9, verdict="pass", findings=None,
+                                                  qa="Look hard at the totals.", text="summary"))
+        passed = self.fake.comments[-1][1]
+        self.assertTrue(passed.startswith("[qa] (from lead)"))
+        self.assertFalse(work.wakes("qa", {"text": passed}, {"state": "Passed Code Review"}))
+
+        self.fake.add(1, "Passed Code Review", ["dev2"])
+        store.put_pr(self.db, pr("pass"))
+        with mock.patch("soirely_queue.github.live", return_value=self.live()), \
+                mock.patch("soirely_queue.github.merge"), \
+                mock.patch("soirely_queue.sync.sync_github"):
+            actions.merge(self.as_("dev2"), args(pr=9, text=None))
+        merged = self.fake.comments[-1][1]
+        self.assertTrue(merged.startswith("[qa] (from dev2)"))
+        self.assertFalse(work.wakes("qa", {"text": merged}, {"state": "In QA"}))
+
     def test_findings_on_an_ops_story_go_to_ops(self):
         self.fake.add(1, "In Review", ["ops"])
         store.put_pr(self.db, pr())
