@@ -1,0 +1,61 @@
+# sc-106397: the fire sheet on EVENT, Choose tables with TABLE and TABLE2 ticked, scrolled to its foot: the "Fire … at 2 tables" button, the longest string. Resets the service through ${HELPER_URL}, /service.
+appId: host.exp.Exponent
+---
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: '/service?change=reset&event=${EVENT}'
+- openLink: ${METRO_URL}/--/events/${EVENT}/floor
+- extendedWaitUntil:
+    visible:
+      id: 'service.tab.service'
+    timeout: 30000
+- tapOn:
+    id: 'service.tab.service'
+- extendedWaitUntil:
+    visible:
+      id: 'service.start'
+    timeout: 20000
+- tapOn:
+    id: 'service.start'
+- extendedWaitUntil:
+    visible:
+      id: 'service.fire'
+    timeout: 20000
+- waitForAnimationToEnd
+- tapOn:
+    id: 'service.fire'
+    retryTapIfNoChange: true
+- extendedWaitUntil:
+    visible:
+      id: 'service.sheet'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: sheet-all
+- tapOn:
+    id: 'service.scope.choose'
+- scrollUntilVisible:
+    element:
+      id: 'service.table.table:${TABLE}'
+    timeout: 20000
+- tapOn:
+    id: 'service.table.table:${TABLE}'
+- scrollUntilVisible:
+    element:
+      id: 'service.table.table:${TABLE2}'
+    timeout: 20000
+- tapOn:
+    id: 'service.table.table:${TABLE2}'
+- scrollUntilVisible:
+    element:
+      id: 'service.fire.go'
+    timeout: 20000
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'service.fire.go'
+    timeout: 5000
+- extendedWaitUntil:
+    visible: '{{t:service.run.fireAt_other}}'
+    timeout: 10000
+- takeScreenshot: sheet-two

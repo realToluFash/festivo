@@ -1,0 +1,58 @@
+# sc-129079: over Today, a page pushed inside event A (night, Run view, All dates): Back to event lands on the event's area; upright, the event's ‹ reads Today and lands on Today; then the edge swipe from the page.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd:
+    timeout: 3000
+- openLink: ${METRO_URL}/--/
+- runFlow: ../developer-menu-close.yaml
+- waitForAnimationToEnd:
+    timeout: 5000
+- runFlow: sc129079-open.yaml
+- assertVisible:
+    id: ${BACK}
+- takeScreenshot: page-over-today
+- tapOn:
+    id: ${BACK}
+- extendedWaitUntil:
+    notVisible:
+      id: ${BACK}
+    timeout: 20000
+- waitForAnimationToEnd
+- assertVisible:
+    id: ${LANDS}
+- takeScreenshot: back-to-event-landed
+- runFlow:
+    when:
+      true: ${ORIENT == 'PORTRAIT' && typeof PHONE === 'undefined'}
+    commands:
+      - openLink: ${METRO_URL}/--/
+      - waitForAnimationToEnd:
+          timeout: 5000
+      - runFlow: sc129079-open.yaml
+      - assertVisible:
+          id: frame.back
+          text: '.*{{t:todayScreen.tab.today}}.*'
+      - tapOn:
+          id: frame.back
+      - extendedWaitUntil:
+          notVisible:
+            id: ${BACK}
+          timeout: 20000
+      - waitForAnimationToEnd
+      - assertNotVisible:
+          id: ${OPEN}
+      - takeScreenshot: event-chevron-landed
+- openLink: ${METRO_URL}/--/
+- waitForAnimationToEnd:
+    timeout: 5000
+- runFlow: sc129079-open.yaml
+- swipe:
+    start: 0%, 50%
+    end: 75%, 50%
+    duration: 400
+- waitForAnimationToEnd:
+    timeout: 5000
+- assertVisible: '.*'
+- takeScreenshot: edge-swipe-landed
+- setOrientation: PORTRAIT

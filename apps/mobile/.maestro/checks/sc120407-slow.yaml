@@ -1,0 +1,9 @@
+# sc-120407: slow, as sc120407/slow.yaml says.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- runFlow: sc120407/slow.yaml

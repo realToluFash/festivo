@@ -1,0 +1,19 @@
+# sc-129384: the Diner's live day before Speeches, Overview > Coming up. Needs ${METRO_URL}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/events/evt-diner-1?state=liveOneDaySpeeches
+- extendedWaitUntil:
+    visible:
+      text: '(Overview|Aperçu)'
+    timeout: 30000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: 'timeline\.allDates'
+    direction: DOWN
+    centerElement: true
+    timeout: 30000
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'timeline\.comingUp'
+- takeScreenshot: comingup

@@ -1,0 +1,37 @@
+# sc-114607: Floor's open table header and On it foot. Table 3 (no section) reads No section with no empty separator; Table 1 (Section A, two people) keeps its section and lists both as one list. Needs -e EV, L, METRO_URL, HELPER_URL and LAND (landscape when set).
+appId: host.exp.Exponent
+---
+- evalScript: "${typeof LAND !== 'undefined' && LAND ? http.get(HELPER_URL + '/landscape').body : ''}"
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: floor.list }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: 'floor.row.Table 3' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'floor.row.Table 3' }
+- extendedWaitUntil: { visible: '2 (covers|convidados) · (No section|Sem zona)', timeout: 15000 }
+- assertNotVisible: '.* ·\s*$'
+- takeScreenshot: header-t3-${L}-product
+- scrollUntilVisible:
+    {
+      element:
+        {
+          text: '(On it|Equipa da mesa) · (No section|Sem zona) · (Nobody on it|Ninguém atribuído)',
+        },
+      timeout: 15000,
+    }
+- assertNotVisible: '.*· ·.*'
+- takeScreenshot: onit-t3-${L}-product
+- runFlow:
+    when: { visible: { id: floor.table.back } }
+    commands:
+      - tapOn: { id: floor.table.back }
+- extendedWaitUntil: { visible: { id: floor.list }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: 'floor.row.Table 1' }, direction: UP, timeout: 15000 }
+- tapOn: { id: 'floor.row.Table 1' }
+- extendedWaitUntil: { visible: '2 (covers|convidados) · Section A', timeout: 15000 }
+- takeScreenshot: header-t1-${L}-product
+- scrollUntilVisible:
+    {
+      element: { text: '(On it|Equipa da mesa) · Section A · Bisi Lawal (and|e) Yinka Okafor' },
+      timeout: 15000,
+    }
+- assertNotVisible: '.*Bisi Lawal, Yinka.*'
+- takeScreenshot: onit-t1-${L}-product

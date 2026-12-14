@@ -1,0 +1,28 @@
+# sc-138485: the app's Staff area for a seeded event (EVENT) whose people are Adaeze, Bola … Ife: the Reminder the day before card, each roster row's notice line and the footnote, in the batch's language. Needs ORIENT.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVENT}?area=staff
+- extendedWaitUntil: { visible: { id: 'events.area.staff' }, timeout: 30000 }
+- extendedWaitUntil: { visible: '.*WhatsApp.*', timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 5000 }
+- takeScreenshot: notices-1-card
+- scrollUntilVisible: { element: 'Bola Adeyemi', direction: DOWN, timeout: 30000 }
+- scroll
+- extendedWaitUntil: { visible: 'Chidi Eze', timeout: 10000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: notices-2-rows
+- scrollUntilVisible: { element: 'Emeka Nwosu', direction: DOWN, timeout: 30000 }
+- scroll
+- extendedWaitUntil: { visible: 'Funmi Ajayi', timeout: 10000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: notices-3-rows
+- scrollUntilVisible: { element: 'Halima Musa', direction: DOWN, timeout: 30000 }
+- scroll
+- extendedWaitUntil: { visible: 'Ife Ogunleye', timeout: 10000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: notices-4-rows
+- scrollUntilVisible: { element: '.*briefing.*', direction: DOWN, timeout: 30000 }
+- extendedWaitUntil: { visible: '.*briefing.*', timeout: 10000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: notices-5-footnote

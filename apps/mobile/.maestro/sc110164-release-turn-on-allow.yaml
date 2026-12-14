@@ -1,0 +1,14 @@
+# Release build: Turn on shows Android's notifications alert; after Allow the card is gone (sc-110164).
+appId: com.soirely.app
+---
+- tapOn:
+    id: notifications.pushAsk.turnOn
+- extendedWaitUntil:
+    visible: '(?i)allow'
+    timeout: 10000
+- takeScreenshot: release-system-alert
+- tapOn: '(?i)^allow$'
+- waitForAnimationToEnd
+- takeScreenshot: release-after-allow
+- assertNotVisible:
+    id: notifications.pushAsk

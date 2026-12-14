@@ -1,0 +1,16 @@
+# sc-3974: the turn-off confirm on ${EV_LIVE}'s card at ${ORIENT}, then Keep it on leaves the switch on; shots tagged ${LAYOUT}.
+appId: host.exp.Exponent
+---
+- runFlow:
+    file: sc3974-confirm.yaml
+    env:
+      EV: ${EV_LIVE}
+      TAG: ${LAYOUT}
+- tapOn:
+    id: 'auto.confirm.keep'
+- extendedWaitUntil:
+    notVisible:
+      id: 'auto.confirm'
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: automatic-${LAYOUT}-keptOn-product

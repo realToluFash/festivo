@@ -1,0 +1,25 @@
+# sc-120206 (qa3): on Floor for ${EV}, Table 2's Add request: a quick word tapped sends nothing; the words edited after it (" for seat 2") are what Add request sends.
+# Needs the seed where quick.1 is "Jug of water", and runs before the frozen check on the same event (frozen asks Straw at three tables and reorders the quick words).
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: floor.list }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: 'floor.row.(Table )?2' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'floor.row.(Table )?2' }
+- extendedWaitUntil: { visible: { id: floor.requests }, timeout: 15000 }
+- scrollUntilVisible: { element: { id: floor.requests.add }, timeout: 15000 }
+- tapOn: { id: floor.requests.add }
+- extendedWaitUntil: { visible: { id: floor.requests.form }, timeout: 10000 }
+- scrollUntilVisible: { element: { id: floor.requests.quick.1 }, timeout: 10000 }
+- tapOn: { id: floor.requests.quick.1 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: { id: floor.requests.form }
+- takeScreenshot: send-tapped-nothing-sent
+- tapOn: { id: floor.requests.words }
+- inputText: ' for seat 2'
+- hideKeyboard
+- scrollUntilVisible: { element: { id: floor.requests.send }, timeout: 10000 }
+- tapOn: { id: floor.requests.send }
+- extendedWaitUntil: { notVisible: { id: floor.requests.form }, timeout: 10000 }
+- assertVisible: { text: 'Jug of water for seat 2' }
+- takeScreenshot: send-sent

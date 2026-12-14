@@ -1,0 +1,36 @@
+# sc-22601: Confirm it's you from making somebody an Owner in Members, on a provider-only account: the provider's own button, no header verb; Cancel. Needs ${METRO_URL}, ${MEMBER} (the membership id).
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/members
+- extendedWaitUntil:
+    visible:
+      id: 'members.row.${MEMBER}'
+    timeout: 30000
+- tapOn:
+    id: 'members.row.${MEMBER}'
+- waitForAnimationToEnd
+- takeScreenshot: person
+- scrollUntilVisible:
+    element:
+      id: 'members.changeRole'
+    direction: DOWN
+    timeout: 15000
+    centerElement: true
+- tapOn:
+    id: 'members.changeRole'
+- waitForAnimationToEnd
+- takeScreenshot: roles
+- tapOn:
+    text: 'Owner\. Everything.*'
+- tapOn:
+    id: 'members.role.save'
+- waitForAnimationToEnd
+- takeScreenshot: after-save
+- extendedWaitUntil:
+    visible:
+      id: 'members.prove.provider'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: prove
+- tapOn:
+    id: 'members.prove.cancel'

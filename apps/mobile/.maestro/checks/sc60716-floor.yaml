@@ -1,0 +1,18 @@
+# sc-60716: ${EV}'s Seating on a tablet, on the Floor plan, alone on the plan: the presence row and the reconnecting line show nothing.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil:
+    visible:
+      id: 'seating.roomSurface'
+    timeout: 30000
+- extendedWaitUntil:
+    visible:
+      id: 'seating.reconnecting'
+    timeout: 8000
+    optional: true
+- assertNotVisible:
+    id: seating.people
+- assertNotVisible:
+    id: seating.reconnecting
+- takeScreenshot: floor
