@@ -93,7 +93,7 @@ import {
   openedPanel,
 } from '../kit/roomPanel.ts';
 import { wordsIn } from '../layout/textSize.ts';
-import { type RequestClosing, useFloor } from '../kit/useFloor.ts';
+import { type RequestClosing, type RequestTaken, useFloor } from '../kit/useFloor.ts';
 import { tokens } from '../theme/tokens.ts';
 import { PrimaryButton, SecondaryButton } from './Buttons.tsx';
 import { ClosedRequests, RequestsPart } from './FloorRequests.tsx';
@@ -829,6 +829,7 @@ function Room({
       read={read}
       inCard={column}
       closeRef={tileRef(PANEL_CLOSE)}
+      keysToClose={() => moveKeys(tiles.current.get(PANEL_CLOSE) ?? null)}
       beforeClose={panelBack}
       closeHeard={{
         onFocus: () => gate(PANEL_BACK, true),
@@ -841,18 +842,22 @@ function Room({
       lines={lines}
       heading={heading}
       onClose={closePanel}
-      onTake={(request) => {
-        void floor.takeRequest(request.id).then((answer) => {
+      onTake={(request) =>
+        floor.takeRequest(request.id).then((answer) => {
           if (answer === 'offline') refusedOffline();
           else lineFor(request.id, answer === 'taken' ? null : answer);
           if (answer === 'taken') announce(t('service.room.said.taken', { words: request.words }));
-        });
-      }}
-      onDone={(request) => {
-        void floor
-          .finishRequest(request.id)
-          .then((answer) => closed(request, answer, 'service.room.said.done'));
-      }}
+
+          return answer;
+        })
+      }
+      onDone={(request) =>
+        floor.finishRequest(request.id).then((answer) => {
+          closed(request, answer, 'service.room.said.done');
+
+          return answer;
+        })
+      }
       onDecline={async (request, reason) => {
         const answer = await floor.declineRequest(request.id, reason);
         closed(request, answer, 'service.room.said.declined');
@@ -1513,6 +1518,7 @@ function Panel({
   read,
   inCard,
   closeRef,
+  keysToClose,
   beforeClose,
   closeHeard,
   cardLine,
@@ -1531,6 +1537,7 @@ function Panel({
   /** Upright, in the app's sheet: its head stays put over the part that scrolls, with the offline line under it. */
   inCard: boolean;
   closeRef: (node: ViewInstance | null) => void;
+  keysToClose: () => void;
   beforeClose: ReactNode;
   closeHeard: { onFocus: () => void; onBlur: () => void };
   cardLine: ReactNode;
@@ -1540,8 +1547,8 @@ function Panel({
   lines: Readonly<Record<string, RequestLine>>;
   heading: React.RefObject<ViewInstance | null>;
   onClose: () => void;
-  onTake: (request: GuestRequestRead) => void;
-  onDone: (request: GuestRequestRead) => void;
+  onTake: (request: GuestRequestRead) => Promise<RequestTaken>;
+  onDone: (request: GuestRequestRead) => Promise<RequestClosing>;
   onDecline: (request: GuestRequestRead, reason: string) => Promise<RequestClosing>;
   onRefused: (request: GuestRequestRead, line: RequestLine) => void;
 }) {
@@ -1615,7 +1622,7 @@ function Panel({
         freshness={floor.freshness}
         phone={false}
         lines={lines}
-        room={{ top, manage: read.manage }}
+        room={{ top, manage: read.manage, keysToClose }}
         onTake={onTake}
         onDone={onDone}
         onDecline={onDecline}

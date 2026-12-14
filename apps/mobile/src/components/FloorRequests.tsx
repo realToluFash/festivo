@@ -59,14 +59,15 @@ import {
   quickWordsShown,
   takeQuickWord,
 } from '../kit/quickWords.ts';
-import type { RequestAdded, RequestClosing } from '../kit/useFloor.ts';
+import { type PressSettles, keysAfterPress, pressSettles } from '../kit/roomPanel.ts';
+import type { RequestAdded, RequestClosing, RequestTaken } from '../kit/useFloor.ts';
 import { tokens } from '../theme/tokens.ts';
 import { PrimaryButton, QuietButton, SecondaryButton } from './Buttons.tsx';
 import { Field, TextField, focusRefused } from './Field.tsx';
 import { Glyph } from './Glyph.tsx';
 import { readOut } from './ReadOut.tsx';
 import { AboveKeyboardView } from './Screen.tsx';
-import { moveScreenReaderFocus } from './screenReaderFocus.ts';
+import { moveKeys, moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { type TextHandle, Text } from './Text.tsx';
 import { GrownWords } from './Title.tsx';
 
@@ -99,9 +100,10 @@ export function RequestsPart({
   /** Add request, where focus goes back to once the form has gone; Service's panel has none. */
   addRef?: RefObject<ViewInstance | null>;
   onAdd?: () => void;
-  room?: { top: string | null; manage: boolean };
-  onTake: (request: GuestRequestRead) => void;
-  onDone: (request: GuestRequestRead) => void;
+  /** `keysToClose` puts the keys on the panel's Close once no request is left to act on (sc-169348). */
+  room?: { top: string | null; manage: boolean; keysToClose: () => void };
+  onTake: (request: GuestRequestRead) => void | Promise<RequestTaken>;
+  onDone: (request: GuestRequestRead) => void | Promise<RequestClosing>;
   onDecline: (request: GuestRequestRead, reason: string) => Promise<RequestClosing>;
   onRefused: (request: GuestRequestRead, line: RequestLine) => void;
 }) {
@@ -119,10 +121,65 @@ export function RequestsPart({
   const [reasonWrong, setReasonWrong] = useState(false);
   const reasonRef = useRef<TextInputInstance | null>(null);
   const declineRefs = useRef(new Map<string, ViewInstance | null>());
+  const buttonRefs = useRef(new Map<string, ViewInstance | null>());
+  const pressed = useRef<{ id: string; before: string[]; settles: PressSettles | null } | null>(
+    null,
+  );
+  const [, answered] = useState(0);
+  const withButtons =
+    room?.manage === false
+      ? []
+      : shownOpen
+          .filter((one) => one.id !== declining && cardActions(one, lines[one.id]).length > 0)
+          .map((one) => one.id);
 
   useEffect(() => {
-    if (declining != null) moveScreenReaderFocus(reasonRef.current);
+    if (declining == null) return;
+    moveScreenReaderFocus(reasonRef.current);
+    if (room != null) moveKeys(reasonRef.current);
+    // Only opening the form moves focus into it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [declining]);
+
+  // On Android a pressed button that goes hands the keys to the page's first view, so they are put on the next request in the panel (sc-169348).
+  useEffect(() => {
+    const press = pressed.current;
+    if (press?.settles == null) return;
+    const card = shownOpen.find((one) => one.id === press.id);
+    if (press.settles === 'leaves' && card != null) return;
+    if (press.settles === 'stays' && card != null && !withButtons.includes(card.id)) return;
+    if (
+      press.settles === 'taken' &&
+      card != null &&
+      cardActions(card, lines[card.id]).includes('take')
+    )
+      return;
+    pressed.current = null;
+    const to = keysAfterPress(press.before, press.id, withButtons);
+    if (to == null) room?.keysToClose();
+    else moveKeys(buttonRefs.current.get(to) ?? null);
+  });
+
+  function pressIn<T extends string>(
+    request: GuestRequestRead,
+    kind: 'take' | 'done' | 'decline',
+    send: () => void | Promise<T>,
+  ): Promise<T> | void {
+    const answer = send();
+    if (room == null || answer == null) return answer;
+    const press = { id: request.id, before: withButtons, settles: null };
+    pressed.current = press;
+
+    return answer.then((said) => {
+      if (pressed.current === press) {
+        pressed.current = { ...press, settles: pressSettles(kind, said) };
+        if (pressed.current.settles == null) pressed.current = null;
+        answered((n) => n + 1);
+      }
+
+      return said;
+    });
+  }
 
   const firstRefs = useRef(new Map<string, ViewInstance | null>());
   const firstHeard = useRef(new Set<string>());
@@ -150,11 +207,13 @@ export function RequestsPart({
 
   function keep(request: GuestRequestRead): void {
     setDeclining(null);
-    moveScreenReaderFocus(declineRefs.current.get(request.id) ?? null);
+    const decline = declineRefs.current.get(request.id) ?? null;
+    moveScreenReaderFocus(decline);
+    if (room != null) moveKeys(decline);
   }
 
   async function sendDecline(request: GuestRequestRead): Promise<void> {
-    const answer = await onDecline(request, reason);
+    const answer = await pressIn(request, 'decline', () => onDecline(request, reason));
     if (answer === 'blank') {
       setReasonWrong(true);
       focusRefused(reasonRef);
@@ -317,9 +376,10 @@ export function RequestsPart({
                     request={request}
                     actions={cardActions(request, lines[request.id])}
                     phone={phone}
-                    onTake={() => onTake(request)}
-                    onDone={() => onDone(request)}
+                    onTake={() => void pressIn(request, 'take', () => onTake(request))}
+                    onDone={() => void pressIn(request, 'done', () => onDone(request))}
                     onDecline={() => openDecline(request)}
+                    firstRef={(node) => buttonRefs.current.set(request.id, node)}
                     declineRef={(node) => declineRefs.current.set(request.id, node)}
                   />
                 )
@@ -452,6 +512,7 @@ function RequestButtons({
   onTake,
   onDone,
   onDecline,
+  firstRef,
   declineRef,
 }: {
   request: GuestRequestRead;
@@ -460,6 +521,7 @@ function RequestButtons({
   onTake: () => void;
   onDone: () => void;
   onDecline: () => void;
+  firstRef: (node: ViewInstance | null) => void;
   declineRef: (node: ViewInstance | null) => void;
 }) {
   const { t } = useTranslation();
@@ -477,6 +539,7 @@ function RequestButtons({
           <PrimaryButton
             key={action}
             label={t(`service.floor.requests.${action}`)}
+            ref={firstRef}
             onPress={press[action]}
             testID={`floor.request.${action}.${request.id}`}
           />
@@ -485,7 +548,10 @@ function RequestButtons({
             key={action}
             label={t(`service.floor.requests.${action}`)}
             tall={phone}
-            ref={action === 'decline' ? declineRef : undefined}
+            ref={(node) => {
+              if (at === 0) firstRef(node);
+              if (action === 'decline') declineRef(node);
+            }}
             onPress={press[action]}
             testID={`floor.request.${action}.${request.id}`}
           />
