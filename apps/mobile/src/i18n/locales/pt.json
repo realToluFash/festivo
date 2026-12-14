@@ -7,7 +7,8 @@
     "asOfDay": "Sem ligação · atualizado: {{day}}, {{time}}"
   },
   "pending": {
-    "loading": "A carregar…"
+    "loading": "A carregar…",
+    "oneMoment": "Um momento…"
   },
   "home": {
     "signedInTo": "Tem sessão iniciada em {{name}}",

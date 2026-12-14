@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { AccessibilityInfo, Platform, View, type ViewProps } from 'react-native';
 
 import { PICK_FOCUS_STALE_MS, pickFocusBackMs } from '../kit/focusBack.ts';
@@ -11,7 +12,9 @@ import {
   shownOnceSaid,
   spokenMs,
   TALKBACK_SETTLE_MS,
+  type BusyTurn,
   talkBackWaitMs,
+  turningSaid,
 } from '../kit/readOut.ts';
 import { onceKeysDownThen } from './keyboardWatch.ts';
 import { handedToVoiceOver, onceVoiceOverSaid } from './voiceOverSaying.ts';
@@ -174,8 +177,43 @@ export function sayThenMove(words: string, move: () => void): () => void {
 /** A button's sending words, read out as they replace its label: VoiceOver does not say a focused label that changes, and TalkBack does only now and then, so the button keeps its name there (`sendingName`, sc-162335). */
 export function useSendingWords(sending: string | undefined): void {
   useEffect(() => {
-    if (sending != null) readOut(sending);
+    if (sending == null) return;
+    inThisTurn().sent = true;
+    readOut(sending);
   }, [sending]);
+}
+
+let busyTurn: BusyTurn | null = null;
+
+/** The buttons going busy in this commit: their effects run together, and what they say is settled once they all have. */
+function inThisTurn(): BusyTurn {
+  if (busyTurn == null) {
+    const turn: BusyTurn = { sent: false, turning: [] };
+    busyTurn = turn;
+    queueMicrotask(() => {
+      busyTurn = null;
+      const said = turningSaid(turn);
+      if (said != null) readOut(said);
+    });
+  }
+
+  return busyTurn;
+}
+
+/** A button showing only the turning mark says, once as it turns, that the press was taken: `heard`, or "One moment…", never shown. A button that goes busy showing its sending words says only those (sc-170868, WCAG 2.2 SC 1.1.1 and 4.1.3). */
+export function useTurningWords(
+  busy: boolean,
+  sending: string | undefined,
+  heard?: string | undefined,
+): void {
+  const { t } = useTranslation();
+  const words = sending == null ? (heard ?? t('pending.oneMoment')) : null;
+  const wasBusy = useRef(false);
+
+  useEffect(() => {
+    if (busy && !wasBusy.current && words != null) inThisTurn().turning.push(words);
+    wasBusy.current = busy;
+  }, [busy, words]);
 }
 
 export interface ReadOutOptions {

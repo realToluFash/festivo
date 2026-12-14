@@ -148,3 +148,14 @@ export function howToReadOutOnFrame(
 export function sendingName(os: string, name: string, sending: string | undefined): string {
   return sending == null || os === 'android' ? name : sending;
 }
+
+/** Words handed over as one commit's buttons go busy: a button sending its own words, and buttons showing only the turning mark. */
+export interface BusyTurn {
+  sent: boolean;
+  turning: string[];
+}
+
+/** What a button showing only the turning mark has said for it as it goes busy: nothing when a button beside it says its sending words, and once however many turn together (sc-170868). */
+export function turningSaid({ sent, turning }: BusyTurn): string | null {
+  return sent ? null : (turning[0] ?? null);
+}

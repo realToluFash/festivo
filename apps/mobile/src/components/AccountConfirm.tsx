@@ -113,6 +113,7 @@ export function ConfirmScreen({
               label: verb ?? t('waysCard.continue'),
               on: asks.limited == null,
               busy: checking,
+              busyHeard: t('waysCard.checking'),
               onPress: () => void proceed(),
               testID: `${testID}.continue`,
             }
