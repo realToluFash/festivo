@@ -41,6 +41,7 @@ export const AUDIT_STATES = [
   'detail_override_ended',
   'detail_message',
   'detail_service',
+  'detail_course',
   'export',
   'export_small',
   'export_preparing',
@@ -177,6 +178,8 @@ export function auditStart(state: AuditState): AuditStart {
       return detail('messageSent');
     case 'detail_service':
       return detail('courseFired');
+    case 'detail_course':
+      return detail('courseChanged');
     case 'export':
       return { ...base, exporting: { format: 'csv', refused: false } };
     case 'export_small':
@@ -335,7 +338,12 @@ export function detailRows(entry: AuditEntry, say: DataSay, lang: TypeLang = 'en
           value: entry.on.gone ? A.gone(entry.on.name) : entry.on.name,
           ...(entry.on.href == null || entry.on.gone ? {} : { href: entry.on.href }),
         },
-    entry.changes == null ? null : { label: L.changes, value: entry.changes },
+    entry.changes == null
+      ? null
+      : {
+          label: L.changes,
+          value: typeof entry.changes === 'string' ? entry.changes : entry.changes.join('\n'),
+        },
     ...(entry.recorded ?? []),
     { label: L.kind, value: `${TYPE_WORDS[lang][entry.type]} ·`, code: entry.action },
     entry.address == null

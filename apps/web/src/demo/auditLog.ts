@@ -103,7 +103,8 @@ export interface Entry {
   on?: { name: string; link?: string; gone?: boolean };
   /** The event it belongs to, for the Event filter; an organisation's dish has none. */
   event?: string;
-  changes?: string;
+  /** One line per field the edit changed, in the product's order (sc-170306: Name, Served at, Choose by). */
+  changes?: string | readonly string[];
   /** What an entry recorded beside any change, each a row of its own: an export's format, filters and count, or a plan change's reason. */
   recorded?: readonly { label: string; value: string }[];
   address?: string;
@@ -266,6 +267,18 @@ export const ENTRIES: readonly Entry[] = [
     reference: '6d3a8f05-2b71-4e9c-b4d6-7a0e1c5f3b28',
     on: section('Guests', 'guests'),
     event: WEDDING,
+  },
+  {
+    id: 'courseChanged',
+    at: '2026-10-18T10:15:36+01:00',
+    what: 'Changed the course Starter',
+    who: JULIEN,
+    type: 'Menu',
+    action: 'menu.course_changed',
+    reference: '2a6f9c14-7e3b-4d58-b0a2-c9e1d4f7b386',
+    on: section('Menu', 'menu'),
+    event: WEDDING,
+    changes: ['Served at: 19:30 → 20:30', 'Choose by: Mar 15, 2027 → Mar 14, 2027'],
   },
   {
     id: 'guestGone',
@@ -678,6 +691,7 @@ export const AUDIT_STATES = [
   'detail_override_ended',
   'detail_message',
   'detail_service',
+  'detail_course',
   'list_assisted',
   'list_assisted_es',
   'list_assisted_fr',
@@ -710,6 +724,7 @@ const DETAILS: Record<string, string> = {
   detail_override_ended: 'overrideEnded',
   detail_message: 'messageSent',
   detail_service: 'courseFired',
+  detail_course: 'courseChanged',
   detail_assisted: 'created',
   detail_assisted_left: 'createdLeft',
 };

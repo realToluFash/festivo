@@ -81,6 +81,7 @@ const AUDIT: Record<AuditState, readonly [string, string]> = {
   detail_override_ended: ['an override ending on its date', 'By System, Changes, no Reason'],
   detail_message: ['a message sent to the guests', 'The Messages link'],
   detail_service: ['a course fired', 'The Service link'],
+  detail_course: ['a course edited', 'Served at and Choose by, a line each'],
   export: ['Export these entries (iPad)', 'CSV or JSON Lines'],
   export_small: ['export, up to 10,000 (iPad)', 'Downloading, as a toast'],
   export_preparing: ['export, prepared (iPad)', 'We’ll email a link'],
