@@ -2870,6 +2870,22 @@
     "greetsThemAs": "Los mensajes le saludan como «{{greetAs}}».",
     "greetsByFullName": "Los mensajes le saludan por su nombre completo."
   },
+  "pastedGuests": {
+    "button": "Paste a list",
+    "title": "Pasted list",
+    "nothing": "Nothing to paste. Copy the list in your chat, then try again.",
+    "allRemoved": "Every row has been removed. Nobody was added.",
+    "discardLine": "Nobody has been added yet. The list is still in your chat.",
+    "discardTitle_one": "Discard {{count, number}} pasted row?",
+    "discardTitle_many": "Discard {{count, number}} pasted rows?",
+    "discardTitle_other": "Discard {{count, number}} pasted rows?",
+    "intro_one": "{{count, number}} guest from your pasted list. Nothing is added until you press Add guest.",
+    "intro_many": "{{count, number}} guests from your pasted list. Nothing is added until you press Add {{count, number}} guests.",
+    "intro_other": "{{count, number}} guests from your pasted list. Nothing is added until you press Add {{count, number}} guests.",
+    "only250": "Only 250 can be added at a time. These end at {{name}}. Add them, then paste the lines after it.",
+    "numberInLine": "Number {{index, number}} in the line",
+    "numberOf": "{{index, number}} of {{count, number}} numbers in this line"
+  },
   "fromContacts": {
     "button": "Desde contactos",
     "line": "Elija una persona o varias. Soirely solo toma su nombre, un número y un correo electrónico.",

@@ -58,7 +58,7 @@ describe('a pasted guest list (sc-171839)', () => {
     expect(readLines('Ada ada@x.com, 0803 111 2222')[0]).toMatchObject({
       name: 'Ada',
       email: 'ada@x.com',
-      numbers: ['0803 111 2222'],
+      numbers: ['+2348031112222'],
     });
     expect(readLines('Ada Obi <ada@x.com>')[0]).toMatchObject({
       name: 'Ada Obi',
@@ -70,14 +70,14 @@ describe('a pasted guest list (sc-171839)', () => {
   it('takes a semicolon off the name', () => {
     expect(readLines('Ada; 0803 111 2222')[0]).toMatchObject({
       name: 'Ada',
-      numbers: ['0803 111 2222'],
+      numbers: ['+2348031112222'],
     });
   });
 
   it('leaves no empty brackets in the name once the number is read', () => {
     expect(readLines('Ada (0803 123 4567)')[0]).toMatchObject({
       name: 'Ada',
-      numbers: ['0803 123 4567'],
+      numbers: ['+2348031234567'],
     });
   });
 
@@ -90,6 +90,6 @@ describe('a pasted guest list (sc-171839)', () => {
     const { rows, over } = pastedRows(longList(312));
 
     expect(rows).toHaveLength(250);
-    expect(over).toEqual({ total: 312, last: 'Guest 250' });
+    expect(over).toEqual({ last: 'Guest 250' });
   });
 });

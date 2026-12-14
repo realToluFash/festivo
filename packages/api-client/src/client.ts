@@ -7425,7 +7425,19 @@ export class ApiClient {
 
   /** Every row or none (sc-7579): `validation_failed` on `guests[i].…`, and 403 `plan_limit_reached` for the whole pick. */
   async addGuestsFromContacts(eventId: string, guests: readonly ContactGuest[]): Promise<number> {
-    const body = await this.post<{ added?: unknown }>(`${this.guestsPath(eventId)}/from-contacts`, {
+    return this.addReviewedGuests(eventId, 'from-contacts', guests);
+  }
+
+  async addGuestsFromPaste(eventId: string, guests: readonly ContactGuest[]): Promise<number> {
+    return this.addReviewedGuests(eventId, 'from-paste', guests);
+  }
+
+  private async addReviewedGuests(
+    eventId: string,
+    route: 'from-contacts' | 'from-paste',
+    guests: readonly ContactGuest[],
+  ): Promise<number> {
+    const body = await this.post<{ added?: unknown }>(`${this.guestsPath(eventId)}/${route}`, {
       guests,
     });
 
