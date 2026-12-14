@@ -67,7 +67,7 @@ final readonly class PlanEnquiries
                 $this->planEnquiryMailer->aboutTrial($organisation, $by, $subscription->getPlan(), $trialEnd);
             } elseif ($this->contracts->covers($subscription)) {
                 $plan = $subscription->getPlan();
-                $contract = $this->contractRepository->findRunningOf($organisation->getId()) ?? $this->contractRepository->findCurrentOf($organisation->getId());
+                $contract = $this->contractRepository->findCurrentOf($organisation->getId());
                 $this->planEnquiryMailer->aboutContract($organisation, $by, $plan, $contract?->getEndsOn() ?? $subscription->getPeriodEnd());
             } else {
                 $this->planEnquiryMailer->aboutPlan($organisation, $by, $plan, $this->planDifferences->between(
