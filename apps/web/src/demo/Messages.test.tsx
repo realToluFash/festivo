@@ -1504,6 +1504,31 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
       expect(region('On their page only · 96')).toBeDefined();
     });
 
+    it('opens its own reach for a follow-up sent with nothing ticked', SLOW, async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      await messages('channelsNone');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Send to 96 people' }));
+      await seconds(16);
+      fireEvent.change(screen.getByRole('textbox', { name: 'Write a follow-up' }), {
+        target: { value: 'One more thing.' },
+      });
+      fireEvent.click(await screen.findByRole('button', { name: 'Send' }));
+      const check = await screen.findByRole('alertdialog', { name: 'Check it before it goes' });
+      for (const name of ['Email', 'SMS', 'WhatsApp']) {
+        const box = within(check).queryByRole('checkbox', { name });
+        if (box?.getAttribute('aria-checked') === 'true') fireEvent.click(box);
+      }
+      fireEvent.click(within(check).getByRole('button', { name: 'Send to 96 people' }));
+      await seconds(16);
+
+      expect(screen.getByText('Reached 0 of 96 · 96 on their page only')).toBeDefined();
+      expect(screen.queryByText(/seen by/u)).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Who it reached' }));
+      await screen.findByRole('heading', { level: 2, name: 'Reached 0 of 96' });
+      expect(region('On their page only · 96')).toBeDefined();
+    });
+
     it('opens the resent state as the live resend leaves it', SLOW, async () => {
       await messages('sentPageOnlyResent');
 

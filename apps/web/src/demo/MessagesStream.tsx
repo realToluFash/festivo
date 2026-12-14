@@ -125,7 +125,7 @@ function OutItem({ out, compact }: { out: Out; compact: boolean }) {
   const reach = outReach(out, to.book.groups);
   const of = reachedOfThread(out.thread, inbox);
   const pageOnly =
-    of === 'pageOnly' && outsIn(inbox, out.thread)[0] === out
+    of === 'pageOnly' && outsIn(inbox, out.thread).at(-1) === out
       ? whoOf(inbox, of, out.thread, to.book.groups)
       : null;
   const note = out.invite?.note.trim() ?? '';

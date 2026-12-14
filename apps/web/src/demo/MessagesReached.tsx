@@ -319,7 +319,7 @@ export function ReachedView({
                       setTrying(null);
                       if (send)
                         hostDid(
-                          { kind: 'textSms', id: person.id },
+                          { kind: 'textSms', id: person.id, thread },
                           filled(MW.sentToSaid, { name: person.name }),
                         );
                       else focus(`fix:${person.id}`);

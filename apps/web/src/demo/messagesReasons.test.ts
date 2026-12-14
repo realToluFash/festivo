@@ -578,6 +578,54 @@ describe('Who it reached, a message sent on their page only (sc-3966, pm 14 Dec)
     expect(whoIn(undone)).toEqual(whoIn(pageOnly));
   });
 
+  describe('a follow-up decides its reach from its own ticks', () => {
+    const NONE = { email: false, sms: false, whatsApp: false };
+    const followUp = (inbox: Inbox, ticks: typeof NONE): Inbox => {
+      const draft = seedOf('channelsNone').draft;
+      if (draft == null) throw new Error('no draft');
+      const went = changed({ ...inbox, draft: { ...draft, thread: 'new', ticks } }, { kind: 'go' });
+
+      return { ...went, outs: went.outs.map((out) => ({ ...out, stage: 'sent' as const })) };
+    };
+    const busy = () =>
+      changed(
+        changed(seedOf('sentPageOnlyResent'), { kind: 'textSms', id: 'kwame', thread: 'new' }),
+        { kind: 'toldInPerson', id: 'tomas', thread: 'new' },
+      );
+
+    it('after a resend, a text and a mark, a page-only follow-up is on 96 pages only', () => {
+      const next = followUp(busy(), NONE);
+
+      expect(reachedOfThread('new', next)).toBe('pageOnly');
+      expect(whoIn(next).line).toBe('96 on their page only');
+      expect(whoIn(next).reach.reached).toBe(0);
+      expect(whoIn(next).waitingCount).toBe(96);
+      expect(whoIn(next)).toEqual(whoIn(pageOnly));
+    });
+
+    it('under a message that went by email, a page-only follow-up is its own, and resends by Email', () => {
+      const next = followUp(seedOf('sentReached'), NONE);
+
+      expect(reachedOfThread('new', next)).toBe('pageOnly');
+      expect(whoIn(next).line).toBe('96 on their page only');
+      expect(resendTicksOf(next, 'new')).toEqual(EMAIL);
+    });
+
+    it('a follow-up by email under a page-only message opens the ordinary reach', () => {
+      expect(reachedOfThread('new', followUp(pageOnly, TICKS))).toBe('new');
+    });
+  });
+
+  it('keeps a text with the conversation it was sent from', () => {
+    const texted = changed(pageOnly, { kind: 'textSms', id: 'kwame', thread: 'new' });
+    const another = whoOf(texted, 'pageOnly', 'new2', GROUPS);
+
+    expect(another.line).toBe('96 on their page only');
+    expect(
+      another.groups.flatMap((one) => one.people).find((one) => one.id === 'kwame')?.lines,
+    ).toEqual(rowOf(pageOnly, 'kwame')?.lines);
+  });
+
   it('gives way to Not reached once nobody is left on their page only', () => {
     const resent = changed(pageOnly, { kind: 'resent', thread: 'new', ticks: EMAIL });
     const told = ['tomas', 'joaquin'].reduce(
