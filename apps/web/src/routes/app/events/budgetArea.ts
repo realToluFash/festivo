@@ -4,6 +4,7 @@ import {
   type Translate,
   lineState,
   minorDigits,
+  minorMoney,
   numberFormat,
   readAmount,
   readFigure,
@@ -162,6 +163,13 @@ export function removedWords(t: TFunction, line: BudgetLine, locale: string): st
     name: line.label,
     amount: wholeMoney(line.cost.confirmed, line.currency, locale),
   });
+}
+
+/** sc-164563: a per head rate in a sentence, with no minor unit when it has none (£48, £12.50). */
+export function rateInSentence(rate: string, currency: string, locale: string): string {
+  return Number.isInteger(Number(rate))
+    ? wholeMoney(rate, currency, locale)
+    : minorMoney(rate, currency, locale);
 }
 
 export function sentPrice(typed: string, language: MoneyLanguage, currency: string): string | null {

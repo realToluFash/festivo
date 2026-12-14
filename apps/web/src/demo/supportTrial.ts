@@ -1,5 +1,5 @@
 import type { DemoLink } from './settings.ts';
-import { type Change, type SupportBilling, day, sampleFor } from './supportBilling.ts';
+import { type Change, type SupportBilling, day, sampleFor, wholeIn } from './supportBilling.ts';
 
 /** sc-147457: Staff give an organisation one 30-day Enterprise trial and extend it once, on sc-3952's Billing page. */
 export const SUPPORT_TRIAL_STATES = [
@@ -249,14 +249,10 @@ export const TRIAL_REFUSALS = {
   extendedOnce: 'This trial has been extended once already.',
 };
 
-const WHOLE = /^\d+$/u;
-
 export function daysOf(raw: string): number | null {
-  const trimmed = raw.trim();
-  if (!WHOLE.test(trimmed)) return null;
-  const days = Number(trimmed);
+  const days = wholeIn(raw);
 
-  return days >= 1 && days <= MOST_EXTEND_DAYS ? days : null;
+  return days != null && days >= 1 && days <= MOST_EXTEND_DAYS ? days : null;
 }
 
 export function checkReason(reason: string): string | null {
