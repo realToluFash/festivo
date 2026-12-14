@@ -1626,7 +1626,7 @@ function activate(m: Messages, find: (kept: Kept) => boolean): Messages {
   const parked = park({ ...m, kept: m.kept.filter((kept) => kept !== target) });
   const { draft, marks, ...thread } = target;
 
-  return { ...withMarks(parked, marks), thread, draft };
+  return backFromEarlier({ ...withMarks(parked, marks), thread, draft });
 }
 
 function baseOf(open: Open): ManyKey | null {

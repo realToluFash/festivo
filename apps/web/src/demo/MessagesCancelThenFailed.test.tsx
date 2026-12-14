@@ -3,6 +3,7 @@ import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
+import { ONE_PANE } from '../phoneWidth.ts';
 import { routes } from '../routes/index.tsx';
 import { resetSample } from './events.ts';
 import { FOLLOW_UP, GATES, SHUTTLE, resetInbox } from './messages.ts';
@@ -40,6 +41,26 @@ function newRow(): HTMLElement {
   });
 }
 
+function listLink(name: RegExp): HTMLElement {
+  return within(screen.getByRole('region', { name: 'Messages' })).getByRole('link', { name });
+}
+
+function row(id: string): HTMLElement | null {
+  return document.querySelector<HTMLElement>(`[data-row="${id}"]`);
+}
+
+function onePane(): void {
+  vi.spyOn(window, 'matchMedia').mockImplementation(
+    (query) =>
+      ({
+        matches: query === ONE_PANE,
+        media: query,
+        addEventListener() {},
+        removeEventListener() {},
+      }) as never,
+  );
+}
+
 async function seconds(count: number): Promise<void> {
   for (let second = 0; second < count; second += 1) await act(() => vi.advanceTimersByTime(1000));
 }
@@ -54,6 +75,7 @@ describe('A Send or Schedule that fails after a Cancel closed its check (sc-1341
   afterEach(() => {
     cleanup();
     vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
   it(
@@ -247,6 +269,106 @@ describe('A Send or Schedule that fails after a Cancel closed its check (sc-1341
           name: /^Parking and the dress code/,
         }),
       );
+      expect(box().textContent).toBe(GATES);
+    },
+  );
+  it(
+    'waits for the next Send’s answer before a Cancel puts its words back, so Gates still goes (#173039)',
+    SLOW,
+    async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      await messages('cancelThenSendFailed');
+
+      fireEvent.click(within(failedBubble()).getByRole('button', { name: 'Try again' }));
+      await seconds(3);
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      const send = await screen.findByRole('button', { name: /^Send to \d+ people$/ }, WAIT);
+      await seconds(1);
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      fireEvent.click(send);
+      await seconds(4);
+
+      const counting = screen.getAllByText(/Sending in \d+…/, { selector: '.mg-countdown-words' });
+      expect(counting).toHaveLength(1);
+      expect(counting[0]?.closest('li')?.textContent).toContain(GATES);
+      expect(box().textContent).toBe(FOLLOW_UP);
+    },
+  );
+
+  it(
+    'keeps a New left after its retry in its own row, and leaves the host where they went (#173039)',
+    SLOW,
+    async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      await messages('cancelThenNewFailed');
+
+      await seconds(2);
+      fireEvent.click(newRow());
+      const check = await screen.findByRole('alertdialog', {}, WAIT);
+      fireEvent.click(within(check).getByRole('button', { name: /^Send to \d+ people$/ }));
+      fireEvent.click(listLink(/^Inês Duarte/));
+      expect(newRow()).toBeDefined();
+      await seconds(3);
+
+      expect(screen.getByRole('heading', { name: /Inês Duarte/ })).toBeDefined();
+      expect(row('new2')?.textContent).toContain(SHUTTLE);
+      fireEvent.click(listLink(/^Parking and the dress code/));
+      expect(box().textContent).toBe(GATES);
+    },
+  );
+
+  it(
+    'keeps a refused New left without a retry in its own row, tagged Not sent (#173039)',
+    SLOW,
+    async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      await messages('cancelThenNewFailed');
+
+      await seconds(2);
+      fireEvent.click(newRow());
+      await screen.findByRole('alertdialog', {}, WAIT);
+      fireEvent.click(listLink(/^Inês Duarte/));
+
+      expect(newRow().textContent).toContain('Not sent');
+      fireEvent.click(newRow());
+      expect(screen.getByDisplayValue(SHUTTLE)).toBeDefined();
+    },
+  );
+
+  it(
+    'with one pane, ‹ Messages keeps a New still waiting, and it goes (#173039)',
+    SLOW,
+    async () => {
+      onePane();
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      await messages('checkWaiting');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Messages' }));
+      expect(newRow()).toBeDefined();
+      await seconds(3);
+      fireEvent.click(row('new') as HTMLElement);
+      expect(
+        screen.getByText(/Sending in \d+…/, { selector: '.mg-countdown-words' }),
+      ).toBeDefined();
+    },
+  );
+
+  it(
+    'with one pane, ‹ Messages keeps the refused New and the restored box (#173039)',
+    SLOW,
+    async () => {
+      onePane();
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      await messages('cancelThenNewFailed');
+
+      await seconds(2);
+      fireEvent.click(screen.getByRole('button', { name: 'Messages' }));
+      fireEvent.click(newRow());
+      await screen.findByRole('alertdialog', {}, WAIT);
+      fireEvent.click(screen.getByRole('button', { name: 'Messages' }));
+
+      expect(newRow().textContent).toContain('Not sent');
+      fireEvent.click(listLink(/^Parking and the dress code/));
       expect(box().textContent).toBe(GATES);
     },
   );

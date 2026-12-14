@@ -472,6 +472,23 @@ describe('the ten seconds', () => {
     expect(back.draft).toMatchObject({ step: 'write', body: FOLLOW_UP, cancelled: true });
   });
 
+  it('give an earlier Cancel answered while its conversation was closed back on opening it (#173039)', () => {
+    const retried = run(startOf('cancelThenSendFailed', false), { type: 'retryEarlier', index: 1 });
+    const counting = run(retried, { type: 'answeredEarlier', index: 1 });
+    const here = counting.thread?.id ?? '';
+    const cancelled = run(counting, { type: 'cancelEarlier', index: 1 });
+    const other = ownThreads(cancelled).find((one) => one.id !== here)?.id ?? '';
+    const away = ticks(run(cancelled, { type: 'openThread', id: other }), 3);
+    const back = run(away, { type: 'openThread', id: here });
+
+    expect(back.thread?.earlier.some((one) => one.cancelled === true)).toBe(false);
+    expect(back.draft).toMatchObject({
+      step: 'write',
+      body: `${FOLLOW_UP}\n\n${GATES}`,
+      cancelled: true,
+    });
+  });
+
   it('merge an earlier Cancel into a box at Preview, as into one being written (#172889)', () => {
     const retried = run(startOf('cancelThenSendFailed', false), { type: 'retryEarlier', index: 1 });
     const counting = run(retried, { type: 'answeredEarlier', index: 1 });

@@ -3499,10 +3499,10 @@ export interface Inbox {
   matched: string | null;
   pane: Pane;
   draft: Draft | null;
-  /** A New left while Soirely answered its Send, kept as its own row and check. */
-  aside?: Draft | null;
-  /** What Soirely answers the New set aside; with none, it goes. */
-  asideFails?: 'offline' | 'refused' | undefined;
+  /** Each New left while Soirely answered its Send or after it was refused, and a box displaced by one: each keeps its own row. */
+  asides?: readonly Draft[];
+  /** What Soirely answers a New set aside, by its thread; with none, it goes. */
+  asideFails?: Partial<Record<ConvoId, 'offline' | 'refused'>>;
   cancelled: boolean;
   outs: readonly Out[];
   scheds: readonly Sched[];
@@ -3670,7 +3670,15 @@ function nextId(taken: ReadonlySet<string>, stem: 'new' | 'sched' | 'change'): C
 export function freshId(inbox: Inbox): ConvoId {
   const taken = inbox.outs.map((out) => out.thread);
 
-  return nextId(new Set(inbox.aside == null ? taken : [...taken, inbox.aside.thread]), 'new');
+  return nextId(new Set([...taken, ...asidesOf(inbox).map((one) => one.thread)]), 'new');
+}
+
+export function asidesOf(inbox: Pick<Inbox, 'asides'>): readonly Draft[] {
+  return inbox.asides ?? [];
+}
+
+export function asideOf(inbox: Pick<Inbox, 'asides'>, id: ConvoId): Draft | null {
+  return asidesOf(inbox).find((one) => one.thread === id) ?? null;
 }
 
 export function dayWords(day: string): string {
@@ -4826,7 +4834,7 @@ function threadRow(inbox: Inbox, id: ConvoId, groups: readonly Group[]): Row {
   const last = outs.at(-1);
 
   if (first == null || last == null) {
-    const aside = inbox.aside?.thread === id ? inbox.aside : null;
+    const aside = asideOf(inbox, id);
     const draft = aside ?? inbox.draft;
     const to = draft?.to ?? { kind: 'all' };
     const title = draft?.invite == null ? MW.newMessage : MW.invitation;
@@ -4896,7 +4904,7 @@ function threadsOf(inbox: Inbox): ConvoId[] {
     !ids.includes(draft.thread)
   )
     ids.push(draft.thread);
-  if (inbox.aside != null && !ids.includes(inbox.aside.thread)) ids.push(inbox.aside.thread);
+  for (const aside of asidesOf(inbox)) if (!ids.includes(aside.thread)) ids.push(aside.thread);
 
   return ids.reverse();
 }
@@ -5037,7 +5045,7 @@ export type Change =
   | { kind: 'stage'; from: Stage; to: Stage }
   | { kind: 'tryAgain' }
   | { kind: 'answeredAgain' }
-  | { kind: 'asideAnswered' }
+  | { kind: 'asideAnswered'; thread: ConvoId }
   | { kind: 'reached'; of: ReachedOf; thread: ConvoId }
   | { kind: 'toldInPerson'; id: string; thread?: ConvoId }
   | { kind: 'undoTold'; id: string; thread: ConvoId }
@@ -5239,29 +5247,30 @@ function cancelThenNewFailed(base: Inbox): Inbox {
       subject: '',
       body: [{ kind: 'text', text: GATES }],
     },
-    aside: {
-      ...draftOf(COMING, 'check', false, 'new2'),
-      subject: SHUTTLE,
-      body: [
-        {
-          kind: 'text',
-          text: 'A shuttle leaves Baker Street station at 16:30 and 17:00 for the gates.',
-        },
-      ],
-      going: 'waiting',
-    },
-    asideFails: 'refused',
+    asides: [
+      {
+        ...draftOf(COMING, 'check', false, 'new2'),
+        subject: SHUTTLE,
+        body: [
+          {
+            kind: 'text',
+            text: 'A shuttle leaves Baker Street station at 16:30 and 17:00 for the gates.',
+          },
+        ],
+        going: 'waiting',
+      },
+    ],
+    asideFails: { new2: 'refused' },
     outs: [outOf('sent', { seen: 41 })],
   };
 }
 
-/** A New left while Soirely answers its Send keeps its own row; any other draft stays as it was. */
+/** A New left while Soirely answers its Send, or refused, keeps its own row; any other draft stays as it was. */
 function setsAside(inbox: Inbox): boolean {
   const draft = inbox.draft;
 
   return (
     inbox.pane.kind === 'compose' &&
-    inbox.aside == null &&
     draft?.going != null &&
     draft.invite == null &&
     isNew(draft.thread) &&
@@ -5269,35 +5278,69 @@ function setsAside(inbox: Inbox): boolean {
   );
 }
 
-function opened(inbox: Inbox, id: ConvoId): Inbox {
-  const left = { ...inbox, pane: { kind: 'convo', id } as const };
-  const aside = inbox.aside;
+function leftFor(inbox: Inbox, pane: Pane): Inbox {
+  const left = { ...inbox, pane };
 
-  if (aside != null && aside.thread === id) {
-    const draft = inbox.draft;
-    const keep = draft != null && draft.thread !== id && !blank(draft.body);
-
-    return { ...left, pane: { kind: 'compose' }, draft: aside, aside: keep ? draft : null };
-  }
-
-  return setsAside(inbox) ? { ...left, draft: null, aside: inbox.draft } : left;
+  return setsAside(inbox) && inbox.draft != null
+    ? { ...left, draft: null, asides: [...asidesOf(inbox), inbox.draft] }
+    : left;
 }
 
-export function backTo(aside: Draft | null | undefined, id: ConvoId): string | null {
-  if (aside == null || aside.thread !== id) return null;
+function opened(inbox: Inbox, id: ConvoId): Inbox {
+  const aside = asideOf(inbox, id);
+
+  if (aside == null) return leftFor(inbox, { kind: 'convo', id });
+
+  const draft = inbox.draft;
+  const others = asidesOf(inbox).filter((one) => one !== aside);
+  const keep = draft != null && draft.thread !== id && !blank(draft.body);
+
+  return {
+    ...inbox,
+    pane: { kind: 'compose' },
+    draft: aside,
+    asides: keep ? [...others, draft] : others,
+  };
+}
+
+/** ‹ Messages keeps what opening another conversation keeps: a New set aside, and a follow-up's box with words in it. */
+function idled(inbox: Inbox): Inbox {
+  const left = leftFor(inbox, { kind: 'idle' });
+  const draft = left.draft;
+  const kept =
+    draft != null &&
+    draft.invite == null &&
+    !blank(draft.body) &&
+    outsIn(inbox, draft.thread).length > 0;
+
+  return { ...left, draft: kept ? draft : null, cancelled: false };
+}
+
+export function backTo(inbox: Pick<Inbox, 'asides'>, id: ConvoId): string | null {
+  const aside = asideOf(inbox, id);
+
+  if (aside == null) return null;
   if (aside.going === 'waiting') return 'check';
 
   return aside.going == null ? 'body' : 'not-sent';
 }
 
-function asideAnswered(inbox: Inbox): Inbox {
-  const aside = inbox.aside;
+function asideAnswered(inbox: Inbox, thread: ConvoId): Inbox {
+  const aside = asideOf(inbox, thread);
 
   if (aside?.going !== 'waiting') return inbox;
-  if (inbox.asideFails != null)
-    return { ...inbox, aside: { ...aside, going: inbox.asideFails }, asideFails: undefined };
 
-  return { ...inbox, aside: null, outs: [...unsaid(inbox.outs), going(aside)] };
+  const { [thread]: fails, ...asideFails } = inbox.asideFails ?? {};
+  const others = asidesOf(inbox).filter((one) => one !== aside);
+
+  if (fails != null)
+    return {
+      ...inbox,
+      asides: asidesOf(inbox).map((one) => (one === aside ? { ...aside, going: fails } : one)),
+      asideFails,
+    };
+
+  return { ...inbox, asides: others, outs: [...unsaid(inbox.outs), going(aside)] };
 }
 
 function going(draft: Pick<Draft, 'thread' | 'subject' | 'body' | 'to' | 'ticks'>): Out {
@@ -5477,7 +5520,7 @@ export function changed(inbox: Inbox, change: Change): Inbox {
         resend: inbox.resend?.thread === change.id ? inbox.resend : null,
       };
     case 'idle':
-      return { ...inbox, pane: { kind: 'idle' }, draft: null, cancelled: false };
+      return idled(inbox);
     case 'arrive':
       return {
         ...inbox,
@@ -5645,7 +5688,7 @@ export function changed(inbox: Inbox, change: Change): Inbox {
     case 'answeredAgain':
       return answeredAgain(inbox);
     case 'asideAnswered':
-      return asideAnswered(inbox);
+      return asideAnswered(inbox, change.thread);
     case 'reached':
       return {
         ...inbox,

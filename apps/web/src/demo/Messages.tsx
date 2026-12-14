@@ -40,6 +40,8 @@ import {
   outReach,
   outsIn,
   backTo,
+  asideOf,
+  asidesOf,
   cancelledFocus,
   dayWords,
   draftOf,
@@ -447,8 +449,13 @@ function Messages({
   }, [counting]);
 
   const answers = useRef(new Map<number, number>());
+  const deferred = useRef(new Set<number>());
 
   const onCancelled = useEffectEvent((holding: number) => {
+    if (inbox.draft?.going === 'waiting') {
+      deferred.current.add(holding);
+      return;
+    }
     answers.current.delete(holding);
     const at = inbox.outs.findIndex((out) => out.stage === 'countdown' && out.holding === holding);
 
@@ -483,6 +490,18 @@ function Messages({
   const waiting = inbox.draft?.going === 'waiting';
 
   useEffect(() => {
+    if (waiting) return;
+
+    for (const holding of deferred.current) {
+      deferred.current.delete(holding);
+      answers.current.set(
+        holding,
+        window.setTimeout(() => onCancelled(holding), 0),
+      );
+    }
+  }, [waiting]);
+
+  useEffect(() => {
     if (!waiting) return;
 
     const timer = window.setTimeout(() => {
@@ -493,15 +512,40 @@ function Messages({
     return () => window.clearTimeout(timer);
   }, [waiting, act, focus]);
 
-  const asideWaiting = inbox.aside?.going === 'waiting';
+  const asidesWaiting = asidesOf(inbox)
+    .filter((aside) => aside.going === 'waiting')
+    .map((aside) => aside.thread)
+    .join(' ');
+  const asideAnswers = useRef(new Map<ConvoId, number>());
 
   useEffect(() => {
-    if (!asideWaiting) return;
+    const timers = asideAnswers.current;
+    const now = new Set(asidesWaiting === '' ? [] : (asidesWaiting.split(' ') as ConvoId[]));
 
-    const timer = window.setTimeout(() => act({ kind: 'asideAnswered' }), ANSWER_MS);
+    for (const [thread, timer] of timers)
+      if (!now.has(thread)) {
+        window.clearTimeout(timer);
+        timers.delete(thread);
+      }
+    for (const thread of now)
+      if (!timers.has(thread))
+        timers.set(
+          thread,
+          window.setTimeout(() => {
+            timers.delete(thread);
+            act({ kind: 'asideAnswered', thread });
+          }, ANSWER_MS),
+        );
+  }, [asidesWaiting, act]);
 
-    return () => window.clearTimeout(timer);
-  }, [asideWaiting, act]);
+  useEffect(() => {
+    const timers = asideAnswers.current;
+
+    return () => {
+      timers.forEach((timer) => window.clearTimeout(timer));
+      timers.clear();
+    };
+  }, []);
 
   const retrying = inbox.outs.find((out) => out.notSent?.waiting === true)?.notSent;
 
@@ -605,12 +649,12 @@ function Messages({
   function openRow(id: ConvoId, toHeading: boolean): void {
     remember(`row:${id}`);
     leaveCard(id);
-    const drafting = isNew(id) && outsIn(inbox, id).length === 0 && inbox.aside?.thread !== id;
+    const drafting = isNew(id) && outsIn(inbox, id).length === 0 && asideOf(inbox, id) == null;
 
     if (drafting) {
       if (inbox.draft != null) act({ kind: 'compose', draft: inbox.draft });
     } else act({ kind: 'open', id });
-    if (toHeading) focus(drafting ? 'subject' : (backTo(inbox.aside, id) ?? 'heading'));
+    if (toHeading) focus(drafting ? 'subject' : (backTo(inbox, id) ?? 'heading'));
   }
 
   function markDone(id: ConvoId): void {
