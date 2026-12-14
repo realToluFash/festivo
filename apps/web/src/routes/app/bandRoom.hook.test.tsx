@@ -21,7 +21,8 @@ function width(element: HTMLElement, key: 'offsetWidth' | 'offsetHeight' | 'clie
     'shell-menu-button': { offsetWidth: menuIcon ? 44 : 86 },
   };
 
-  return sizes[element.classList[0] ?? '']?.[key] ?? 0;
+  // A browser rounds these, and on a scaled screen the widths under them are fractions.
+  return Math.round(sizes[element.classList[0] ?? '']?.[key] ?? 0);
 }
 
 function Bar({ name }: { name: string }) {
@@ -107,6 +108,17 @@ describe('useBandSteps over the switcher’s pill (sc-169519)', () => {
     }
 
     expect(seen).toEqual(['0', '1', '2', '3', '3', '3', '2', '1', '0']);
+  });
+
+  it('settles where rounded fractional widths read the put-back 1 px roomier than the take', () => {
+    mockWidths();
+    word = 76.4;
+    bare = 69.2;
+
+    render(<Bar name="Ire Events" />);
+    expect(shown()).toBe('1');
+    resize();
+    expect(shown()).toBe('1');
   });
 
   it('gives a step back once the fonts arrive and its word is narrower', async () => {

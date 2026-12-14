@@ -36,12 +36,16 @@ export function stepWanted(room: number, frees: number, need: number, whole: num
   return room < need || (room < whole && room + frees >= whole);
 }
 
+/** How far a scaled screen's rounded widths can be off; a step goes back only where it is unwanted by this much, so it is never taken again at the same width. */
+const SLACK = 2;
+
 /** One step at a time: the last step goes back where putting back what it freed leaves it unwanted, otherwise the next is taken where wanted. */
 export function nextSteps(steps: BandSteps, now: BandRoom, freed: readonly number[]): BandSteps {
   if (steps > 0) {
     const last = freed[steps - 1] ?? 0;
 
-    if (!stepWanted(now.room - last, last, now.need, now.whole)) return (steps - 1) as BandSteps;
+    if (!stepWanted(now.room - last - SLACK, last + 2 * SLACK, now.need, now.whole))
+      return (steps - 1) as BandSteps;
   }
 
   return steps < 3 && stepWanted(now.room, now.frees, now.need, now.whole)

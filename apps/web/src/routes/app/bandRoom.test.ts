@@ -20,14 +20,19 @@ describe('nextSteps (sc-169519)', () => {
     expect(nextSteps(3, room(55), [70, 42, 25])).toBe(3);
   });
 
-  it('gives them back in reverse order, each where putting it back still shows the name whole', () => {
-    expect(nextSteps(3, room(69 + 25), [70, 42, 25])).toBe(2);
-    expect(nextSteps(3, room(68 + 25), [70, 42, 25])).toBe(3);
-    expect(nextSteps(2, room(69 + 42), [70, 42])).toBe(1);
-    expect(nextSteps(1, room(69 + 70), [70])).toBe(0);
+  it('gives them back in reverse order, each where putting it back still shows the name whole with 2 px to spare', () => {
+    expect(nextSteps(3, room(71 + 25), [70, 42, 25])).toBe(2);
+    expect(nextSteps(3, room(70 + 25), [70, 42, 25])).toBe(3);
+    expect(nextSteps(2, room(71 + 42), [70, 42])).toBe(1);
+    expect(nextSteps(1, room(71 + 70), [70])).toBe(0);
   });
 
-  it('settles at each width, the same width whether it is narrowing or widening', () => {
+  it('keeps a step whose put-back reads 1 px roomier than where it was taken, as rounding on a 2x screen gives', () => {
+    expect(nextSteps(0, room(68, 42), [])).toBe(1);
+    expect(nextSteps(1, room(111, 0), [42])).toBe(1);
+  });
+
+  it('settles at each width, giving each step back no more than 2 px wider than it was taken', () => {
     const FREES = [70, 42, 25];
     const settle = (bare: number, from: BandSteps): BandSteps => {
       let steps = from;
@@ -48,7 +53,14 @@ describe('nextSteps (sc-169519)', () => {
     for (let bare = 120; bare >= -80; bare -= 1) narrowing.push((steps = settle(bare, steps)));
     for (let bare = -80; bare <= 120; bare += 1) widening.unshift((steps = settle(bare, steps)));
 
-    expect(widening).toEqual(narrowing);
+    const changes = (seen: BandSteps[]): number[] =>
+      seen.flatMap((each, at) => (at > 0 && each !== seen[at - 1] ? [at] : []));
+    const taken = changes(narrowing);
+    const given = changes(widening);
+
+    expect(given).toHaveLength(3);
+    given.forEach((at, index) => expect(taken[index]! - at).toBeGreaterThanOrEqual(0));
+    given.forEach((at, index) => expect(taken[index]! - at).toBeLessThanOrEqual(2));
     expect(narrowing.every((each, at) => at === 0 || each >= narrowing[at - 1]!)).toBe(true);
     expect(new Set(narrowing)).toEqual(new Set([0, 1, 2, 3]));
   });
