@@ -66,19 +66,19 @@ describe('a Cancel that stops a follow-up shows it was cancelled, as New’s doe
 
 describe('a Cancel into a follow-up box already holding words keeps both (Decided, 14 Dec, on lead’s #172096 on sc-134137)', () => {
   it('puts the cancelled words first, then what this conversation’s box held, read when the Cancel lands', () => {
+    expect(followUp).toContain('const was =');
+    expect(followUp).toContain('currentDraft.current');
     expect(followUp).toMatch(
-      /setDraft\(\(was\) => \(\{\s*\.\.\.NEW_DRAFT,\s*written: \{\s*\.\.\.written,\s*message: backInTheBox\(\s*written\.message,\s*was\?\.follows\?\.id === follows && !waits\(was\.step\) && !was\.scheduling\s*\? was\.written\.message\s*: '',\s*\),/,
+      /message: backInTheBox\(\s*written\.message,\s*was != null && !waits\(was\.step\) && !was\.scheduling \? was\.written\.message : '',/,
     );
   });
 
   it('keeps the restored draft when the outstanding send starts its countdown', () => {
     const send = between('const send = (written:', 'const stopCountdown =');
-    expect(stopped).toMatch(
-      /if \(written != null && message\?\.goes !== 'later'\) \{\s*cancellationCount\.current \+= 1;/,
-    );
-    expect(send).toContain('const beforeSend = cancellationCount.current');
+    expect(stopped).toContain('cancelledChecks.current.set(follows,');
+    expect(send).toContain("const beforeSend = cancelledChecks.current.get(follows ?? '') ?? 0;");
     expect(send).toMatch(
-      /if \(cancellationCount\.current === beforeSend\) \{\s*setDraft\([^;]+;\s*setOpen\(/,
+      /cancelledChecks\.current\.get\(follows\) \?\? 0\) === beforeSend &&\s*currentDraft\.current\?\.request === requestKey/,
     );
   });
 
@@ -86,11 +86,33 @@ describe('a Cancel into a follow-up box already holding words keeps both (Decide
     const schedule = between('const scheduleNew =', 'const editWrite =');
     expect(schedule).toContain('scheduling: true');
     expect(schedule).toMatch(
-      /if \(cancellationCount\.current === beforeSend\) \{\s*setLater\(null\);\s*setDraft\([^;]+;\s*setOpen\(/,
+      /cancelledChecks\.current\.get\(follows \?\? ''\) \?\? 0\) === beforeSend &&\s*currentDraft\.current\?\.request === requestKey/,
     );
     for (const handler of [schedule, between('const send = (written:', 'const stopCountdown =')]) {
       expect(handler).toContain('const requestKey = key.current;');
       expect(handler).toContain('if (key.current === requestKey) key.current = null;');
     }
+  });
+});
+
+describe('a follow-up refused after Cancel replaced its check (sc-134137)', () => {
+  it('keeps the failed Send with the request from the replaced check', () => {
+    const send = between('const send = (written:', 'const stopCountdown =');
+    expect(send).toMatch(
+      /if \(follows != null && \(cancelledChecks\.current\.get\(follows\) \?\? 0\) !== beforeSend\) \{\s*keepFailed\(request, written, error\);\s*return;/,
+    );
+  });
+
+  it('keeps the failed Schedule with the request from the replaced check', () => {
+    const schedule = between('const scheduleNew =', 'const editWrite =');
+    expect(schedule).toMatch(
+      /if \(\(cancelledChecks\.current\.get\(follows \?\? ''\) \?\? 0\) !== beforeSend\) \{\s*if \(follows != null\) keepFailed\(request, written, error\);\s*return;/,
+    );
+  });
+
+  it('retries the saved request even when a newer draft has changed the composer key', () => {
+    const retry = between('const retryFollowUp =', 'const send = (written:');
+    expect(retry).toContain('answeredWithin(failed.attempt(),');
+    expect(retry).not.toMatch(/key\.current/);
   });
 });

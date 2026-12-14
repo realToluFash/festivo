@@ -22,8 +22,12 @@ describe('Send and Later in the app (sc-3963)', () => {
   });
 
   it('keeps one key for a Schedule retried after a lost answer, never a fresh one per press', () => {
-    expect(page).toContain('key.current = sendKey(key.current, written, randomUUID, at, follows);');
-    expect(page).toMatch(/goes: 'later', at \},\s*requestKey\.key,?\s*\)/);
+    expect(page).toContain(
+      'key.current = sendKey(draft.request ?? key.current, written, randomUUID, at, follows);',
+    );
+    expect(page).toMatch(
+      /goes: 'later', at \};\s*const request = messageRequest\(api, event\.id, input, requestKey\.key\)/,
+    );
     expect(page).not.toMatch(/sendGuestMessage\([^;]*randomUUID\(\)/);
   });
 
@@ -97,7 +101,7 @@ describe('the ten seconds on the message (qa4, #129149)', () => {
       /step: \{ kind: 'checking' \},\s*refused: \{\},\s*line: null,\s*cancelled: false,/,
     );
     expect(page).toMatch(
-      /step: \{ \.\.\.was\.step, going: WAITING \}, line: null, cancelled: false \}/,
+      /step: \{ \.\.\.was\.step, going: WAITING \},\s*line: null,\s*cancelled: false,?\s*\}/,
     );
     expect(page).toMatch(/line: t\('eventMessages\.lost'\),\s*cancelled: false,/);
   });

@@ -38,7 +38,10 @@ describe('at 0, the screen reader’s focus on Cancel goes to the message, in th
       ?.split('} else if (follows != null) {')[1]
       ?.split('} else {')[0];
     expect(followUp).toMatch(
-      /setDraft\([^;]*message: backInTheBox\([^;]*follows: \{ id: follows,[^;]*\);\s*setTimeout\(\(\) => focusField\(bodyRef\.current\), SETTLED_MS\);/,
+      /const returned: Draft = \{[^;]*message: backInTheBox\([^;]*follows: \{ id: follows,[^;]*\};/,
+    );
+    expect(followUp).toMatch(
+      /if \(!here\) return;[\s\S]*?setDraft\(returned\);\s*setTimeout\(\(\) => focusField\(bodyRef\.current\), SETTLED_MS\);/,
     );
   });
 
@@ -60,7 +63,9 @@ describe('at 0, the screen reader’s focus on Cancel goes to the message, in th
       /<View style=\{onPage \? styles\.stream : styles\.counting\}>\s*<Bubble[^>]*focusId=\{id\}[^>]*\/>\s*\{children\}/,
     );
     expect(page).not.toContain('<Bubble');
-    expect(page.match(/<HostMessage/g)).toHaveLength(4);
+    for (const id of ['sent', 'shown', 'one', 'pendingFollow']) {
+      expect(page.match(new RegExp(`<HostMessage\\s+id=\\{${id}\\.id\\}`, 'g'))).toHaveLength(1);
+    }
     expect(
       page.match(
         /countingDown\((one|shown)\) \? \(\s*<CountingOn[\s\S]*?\) : \(\s*\(resendOf\((one|shown)\) \?\? \(\s*<SentMessage/g,
