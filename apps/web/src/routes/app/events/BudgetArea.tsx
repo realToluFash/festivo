@@ -698,7 +698,7 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
         label: back.label,
         category: back.category,
         basis: back.basis,
-        rate: back.rate,
+        rate: back.rate ?? '0.00',
         currency: back.currency,
         ...(back.note == null ? {} : { note: back.note }),
       });
