@@ -5346,6 +5346,7 @@
     "askSent_one": "Se ha enviado al propietario el enlace a Comparar planes.",
     "askSent_many": "Se ha enviado a los propietarios el enlace a Comparar planes.",
     "askSent_other": "Se ha enviado a los propietarios el enlace a Comparar planes.",
+    "askLimited": "No se ha enviado. Inténtelo de nuevo a partir de esta hora: {{time}}.",
     "askNotSent": "No se ha enviado. Vuelva a intentarlo en un momento."
   },
   "staffRoster": {
@@ -6052,6 +6053,7 @@
     "sendWithoutSms": "Enviar sin SMS",
     "sendByEmailOnly": "Enviar solo por correo",
     "askOwner": "Consultar a un propietario",
+    "askLimited": "No se ha enviado. Inténtelo de nuevo a partir de esta hora: {{time}}.",
     "askNotSent": "No se ha enviado. Vuelva a intentarlo en un momento.",
     "creditsNotInApp": "No se pueden añadir créditos en la app.",
     "ownersSent_one": "Se ha enviado al propietario el enlace a Plan y facturación.",

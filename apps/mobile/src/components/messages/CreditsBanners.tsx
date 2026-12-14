@@ -1,5 +1,5 @@
 import type { CreditsWarning } from '@soirely/api-client';
-import { formatEventClock, formatEventWeekday } from '@soirely/domain';
+import { askNotSentLine, formatEventClock, formatEventWeekday } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 import { type RefObject, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -184,15 +184,15 @@ function AskPart({
       />
       {ask.now.now === 'notSent' && mine && (
         <ReadOut
-          words={t('eventMessages.askNotSent')}
+          words={askNotSentLine(ask.now, t, 'eventMessages', dateLocale())}
           interrupts
           accessibilityRole="alert"
           style={styles.row}
           testID={`messages.credits.${k}.failed`}
         >
           <Glyph name="alert" size={15} ink={tokens.colorBroken} weight={2.3} />
-          <Text size={14} weight="semibold" style={[styles.grow, styles.broken]}>
-            {t('eventMessages.askNotSent')}
+          <Text size={14} weight="semibold" style={[styles.grow, styles.broken, styles.figures]}>
+            {askNotSentLine(ask.now, t, 'eventMessages', dateLocale())}
           </Text>
         </ReadOut>
       )}

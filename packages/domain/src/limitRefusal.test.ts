@@ -2,7 +2,14 @@ import { ApiError } from '@soirely/api-client';
 import { describe, expect, it, vi } from 'vitest';
 
 import { type Translate } from './eventWords.ts';
-import { limitRefusalOf, type OwnerAsk, ownerAskPress, planStepOf } from './limitRefusal.ts';
+import {
+  askLiftsAt,
+  askNotSentLine,
+  limitRefusalOf,
+  type OwnerAsk,
+  ownerAskPress,
+  planStepOf,
+} from './limitRefusal.ts';
 
 const t = ((key: string, values?: Record<string, string | number>) =>
   values == null ? key : `${key} ${JSON.stringify(values)}`) as Translate;
@@ -271,6 +278,18 @@ describe('ownerAskPress (sc-100169)', () => {
     expect(send).toHaveBeenCalledTimes(2);
   });
 
+  it('reads a 429 as not sent until the minute its Retry-After names, and the next press asks again', async () => {
+    const limited = () => Promise.reject(tooMany('1140'));
+    const { shown, send, press } = pressing(limited, limited);
+
+    await press();
+    expect(shown.at(-1)).toMatchObject({ now: 'notSent', liftsAt: expect.any(Number) });
+    await press();
+
+    expect(shown.filter((ask) => ask.now === 'sending')).toHaveLength(2);
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
   it('sends nothing more on a second press while the first is under way', async () => {
     const { shown, send, press } = pressing();
 
@@ -291,5 +310,66 @@ describe('ownerAskPress (sc-100169)', () => {
       ['org_1', 'team_seats', undefined],
       ['org_1', 'guests_per_event', 'ev_9'],
     ]);
+  });
+});
+
+function tooMany(retryAfter: string | null): ApiError {
+  const headers: Record<string, string> = retryAfter == null ? {} : { 'Retry-After': retryAfter };
+
+  return new ApiError(
+    { type: 'about:blank', title: 'Too many', status: 429 },
+    new Response(null, { status: 429, headers }),
+  );
+}
+
+describe('askLiftsAt (sc-171229)', () => {
+  const pressed = new Date('2026-12-14T10:07:42Z');
+
+  it('names the minute rounded up', () => {
+    expect(askLiftsAt(tooMany('1140'), pressed)).toBe(Date.parse('2026-12-14T10:27:00Z'));
+  });
+
+  it.each([null, '', '0', '-5', '1140.5', 'soon', 'Mon, 14 Dec 2026 10:27:00 GMT'])(
+    'names none for Retry-After %j',
+    (header) => {
+      expect(askLiftsAt(tooMany(header), pressed)).toBeNull();
+    },
+  );
+
+  it('names none for any other refusal', () => {
+    const busy = new ApiError(
+      { type: 'about:blank', title: 'Down', status: 503 },
+      new Response(null, { status: 503, headers: { 'Retry-After': '60' } }),
+    );
+
+    expect(askLiftsAt(busy, pressed)).toBeNull();
+    expect(askLiftsAt(new Error('offline'), pressed)).toBeNull();
+  });
+});
+
+describe('askNotSentLine (sc-171229)', () => {
+  const liftsAt = Date.parse('2026-12-14T10:27:00Z');
+
+  it.each([
+    ['Europe/London', '10:27'],
+    ['Africa/Lagos', '11:27'],
+  ])('names the retry minute on a device in %s', async (zone, time) => {
+    vi.stubEnv('TZ', zone);
+    try {
+      vi.resetModules();
+      const { askNotSentLine: line } = await import('./limitRefusal.ts');
+
+      expect(line({ now: 'notSent', liftsAt }, t, 'eventMessages', 'en-GB')).toBe(
+        t('eventMessages.askLimited', { time }),
+      );
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('says in a moment when there is no retry minute', () => {
+    expect(askNotSentLine({ now: 'notSent' }, t, 'limitReached', 'en-GB')).toBe(
+      'limitReached.askNotSent',
+    );
   });
 });
