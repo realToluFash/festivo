@@ -168,6 +168,8 @@ import type {
   GuestMessageEdit,
   GuestMessageList,
   GuestMessageSent,
+  TrySmsCheck,
+  ResendCheck,
   HeldMessage,
   PickableGuest,
 } from './guestMessages.ts';
@@ -3891,6 +3893,23 @@ export class ApiClient {
     );
   }
 
+  /** The same switch read through an event, by anyone who holds it, an outside holder included (sc-169463). */
+  async eventAssistantSwitch(eventId: string): Promise<{ on: boolean }> {
+    const raw = await this.get<unknown>(
+      `/api/assistant/events/${encodeURIComponent(eventId)}/switch`,
+    );
+    const on =
+      typeof raw === 'object' && raw != null ? (raw as Record<string, unknown>).on : undefined;
+
+    if (typeof on !== 'boolean') {
+      throw new Error(
+        'The API answered /api/assistant/events/{id}/switch in a shape this client does not know. Check EventAssistantSwitchController in services/api.',
+      );
+    }
+
+    return { on };
+  }
+
   /** The Owner's alone: `owner_required` to an Admin or a Member. */
   async setAssistant(organisationId: string, on: boolean): Promise<AssistantSwitch> {
     return this.readAssistantSwitch(
@@ -5816,6 +5835,72 @@ export class ApiClient {
     );
 
     return body.message;
+  }
+
+  /** Mark as told in person (sc-3966): it sends nothing, so it works on an event that can't send; 403 without messages.manage. */
+  async markGuestMessageTold(eventId: string, messageId: string, guestId: string): Promise<void> {
+    await this.put<unknown>(this.toldPath(eventId, messageId, guestId));
+  }
+
+  async undoGuestMessageTold(eventId: string, messageId: string, guestId: string): Promise<void> {
+    await this.delete<unknown>(this.toldPath(eventId, messageId, guestId));
+  }
+
+  /** Try SMS instead's cost before anything goes (sc-3966); 409 once it is no longer offered, or the event can't send. */
+  trySmsCheck(eventId: string, messageId: string, guestId: string): Promise<TrySmsCheck> {
+    return this.post<TrySmsCheck>(`${this.trySmsPath(eventId, messageId, guestId)}/check`, {});
+  }
+
+  /** Send by SMS: Soirely's notice by text to that one guest, at the prices its check showed. */
+  trySms(
+    eventId: string,
+    messageId: string,
+    guestId: string,
+    rates: string | null | undefined,
+  ): Promise<GuestMessageSent> {
+    return this.post<GuestMessageSent>(this.trySmsPath(eventId, messageId, guestId), {
+      rates: rates ?? null,
+    });
+  }
+
+  /** Resend to the {n} not reached's check, or Send to {name} again's with a `guestId` (sc-3966); 409 when nobody is left to send to, or the event can't send. */
+  resendCheck(
+    eventId: string,
+    messageId: string,
+    channels: GuestMessageChannel[],
+    guestId: string | null = null,
+  ): Promise<ResendCheck> {
+    return this.post<ResendCheck>(`${this.resendPath(eventId, messageId)}/check`, {
+      channels,
+      guestId,
+    });
+  }
+
+  /** Soirely's notice again to whoever the message has not reached, or to one guest, on the channels picked; each delivery is a new one for the meter. */
+  resend(
+    eventId: string,
+    messageId: string,
+    channels: GuestMessageChannel[],
+    guestId: string | null,
+    rates: string | null | undefined,
+  ): Promise<GuestMessageSent> {
+    return this.post<GuestMessageSent>(this.resendPath(eventId, messageId), {
+      channels,
+      guestId,
+      rates: rates ?? null,
+    });
+  }
+
+  private resendPath(eventId: string, messageId: string): string {
+    return `${this.messagesPath(eventId)}/${encodeURIComponent(messageId)}/resend`;
+  }
+
+  private trySmsPath(eventId: string, messageId: string, guestId: string): string {
+    return `${this.messagesPath(eventId)}/${encodeURIComponent(messageId)}/try-sms/${encodeURIComponent(guestId)}`;
+  }
+
+  private toldPath(eventId: string, messageId: string, guestId: string): string {
+    return `${this.messagesPath(eventId)}/${encodeURIComponent(messageId)}/told/${encodeURIComponent(guestId)}`;
   }
 
   /** Choose guests (sc-3942): every guest a message can go to, A to Z, each flagged with why email can't tell them. */

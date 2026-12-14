@@ -45,3 +45,20 @@ describe('A drag inside a sheet with the keys up (sc-138190)', () => {
     expect(fill).not.toMatch(/onResponderRelease|Keyboard\.dismiss|blur/u);
   });
 });
+
+const dragStart = sheet.indexOf('function sheetDrag(');
+const drag = sheet.slice(dragStart, sheet.indexOf('\n}\n', dragStart));
+
+describe('A drag that lands in the strip and rises, with the keys up (sc-138190)', () => {
+  it('is claimed by the sheet, so the held scroll never reads its lift as a tap', () => {
+    expect(drag).toMatch(
+      /onMoveShouldSetPanResponderCapture: \(\{ nativeEvent \}\) =>\s+touch\?\.dragging === true \|\| rose \|\| rises\(nativeEvent\)/u,
+    );
+    expect(drag).toMatch(/if \(rises\(nativeEvent\)\) \{\s+rose = true;/u);
+    expect(drag).toMatch(/rose = false;\s+const from = pageY - frame\.top;/u);
+  });
+
+  it('leaves the native scroll free on Android unless the sheet itself is moving', () => {
+    expect(drag).toMatch(/onShouldBlockNativeResponder: \(\) => touch\?\.dragging === true/u);
+  });
+});

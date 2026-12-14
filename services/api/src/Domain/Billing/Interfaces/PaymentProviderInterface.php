@@ -55,7 +55,7 @@ interface PaymentProviderInterface
     /** @return ?SubscriptionState what the provider holds once it will cancel at the period's end */
     public function cancelAtPeriodEnd(Subscription $subscription): ?SubscriptionState;
 
-    /** @return ?SubscriptionState what the provider holds once it has cancelled, for an organisation read-only too long (sc-3937) */
+    /** @return ?SubscriptionState what the provider holds once it has cancelled, for an organisation read-only too long (sc-3937); a refusal is thrown with the provider's reason (sc-170199) */
     public function cancelNow(Subscription $subscription): ?SubscriptionState;
 
     /** Resumes a subscription the provider paused when its retries ran out, billing a new period from today (sc-3937). What it then holds arrives as the provider's events. */

@@ -18,7 +18,7 @@ export function Section({
   return (
     <section className="sb-card" aria-labelledby={`sb-${card}`}>
       <div className="sb-head">
-        <h2 id={`sb-${card}`} className="sb-title">
+        <h2 id={`sb-${card}`} className="sb-title" tabIndex={-1}>
           {t(`support.billing.sections.${card}`)}
         </h2>
         {actions != null && <div className="sb-actions">{actions}</div>}

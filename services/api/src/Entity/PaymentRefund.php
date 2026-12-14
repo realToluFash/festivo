@@ -18,6 +18,9 @@ use Symfony\Component\Uid\Uuid;
 #[ORM\Index(name: 'idx_payment_refund_invoice', columns: ['invoice_id', 'asked_at'])]
 class PaymentRefund
 {
+    /** The fingerprint of a refund a contract's term asked for its card's unused days (sc-170199). */
+    public const string FOR_TERM = 'contract-term';
+
     public const int ASK_KEY_MAXIMUM = 255;
 
     #[ORM\Id]
@@ -188,6 +191,11 @@ class PaymentRefund
     public function isAskedWith(string $key, string $fingerprint): bool
     {
         return $key === $this->askKey && $fingerprint === $this->askFingerprint;
+    }
+
+    public function isForTerm(): bool
+    {
+        return self::FOR_TERM === $this->askFingerprint;
     }
 
     public function setAskedWith(string $key, string $fingerprint): void

@@ -216,6 +216,13 @@ export function listSection(
 /** A message as one read found it, and when that read started, so of two reads of it the one started later wins. */
 export type MessageRead = { message: GuestMessageDetails; at: number };
 
+export function peopleOf(message: Pick<GuestMessageDetails, 'deliveries' | 'untold'>): number {
+  return new Set([
+    ...byGuest(message.deliveries).map((lines) => lines[0]?.guestId),
+    ...(message.untold ?? []).map((one) => one.guestId),
+  ]).size;
+}
+
 /** The list as its read started at `readAt` found it, each message a conversation has read since standing in for its row, and one the list has yet to hold above the rest, newest first, of two sent in the same second the one heard later: a row counts down, goes back to Scheduled or out of the list with its stream, however long the list's own read waits (lead's review of #6741 on sc-134137). */
 export function withStream(
   rows: readonly GuestMessageRow[],
@@ -226,8 +233,13 @@ export function withStream(
 
   for (const { message, at } of stream.values())
     if (at > readAt) {
-      const { message: _message, guestIds: _guestIds, deliveries, ...summary } = message;
-      newer.set(message.id, { ...summary, deliveries: byGuest(deliveries).length });
+      const {
+        message: _message,
+        guestIds: _guestIds,
+        deliveries: _deliveries,
+        ...summary
+      } = message;
+      newer.set(message.id, { ...summary, deliveries: peopleOf(message) });
     }
 
   const listed = new Set(rows.map((row) => row.id));

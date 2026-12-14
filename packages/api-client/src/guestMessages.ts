@@ -136,6 +136,28 @@ export interface GuestMessageDetails extends GuestMessageSummary {
   /** The guests it was written to, when `audience` is `chosen`; kept from the moment it was written, so a Scheduled message has them before it goes. */
   guestIds: string[];
   deliveries: GuestMessageDelivery[];
+  /** The guests it went to with no channel, so no delivery: On their page only on Who it reached (sc-3966), by name. */
+  untold?: { guestId: string; name: string | null }[];
+  /** The guests the hosts marked as told about it, by guest id: who marked them and when (sc-3966). */
+  told: Record<string, { by: string; at: string }>;
+  /** The guests Try SMS instead is offered to (sc-3966); none for a member without messages.manage. */
+  textable: string[];
+  /** Updated · not sent yet (sc-3966): by guest id, each address changed or added since the message's last delivery to them on that channel. */
+  updated: Record<string, ('emailChanged' | 'emailAdded' | 'phoneAdded')[]>;
+}
+
+/** Resend to the {n} not reached's check (sc-3966): the send check, with who it left out and how many it includes whose delivery was not confirmed. */
+export interface ResendCheck extends GuestMessageCheck {
+  /** The people the resend is for, whether or not a ticked channel tells them: the {n} of None of the {n} can be told yet. */
+  of: number;
+  leftOutInProgress: number;
+  leftOutHeld: number;
+  notConfirmed: number;
+}
+
+/** Try SMS instead's check (sc-3966): the send check for one text, with the guest's own text counted. */
+export interface TrySmsCheck extends GuestMessageCheck {
+  sms: { parts: number; unicode: boolean; characters: number } | null;
 }
 
 /** What a host ticks under Let them know by (sc-3946, WhatsApp sc-110578). */
@@ -169,11 +191,11 @@ export interface GuestMessageList {
 export interface GuestMessageCheck {
   people: number;
   toldByEmail: number;
-  /** Guests no ticked channel reaches, each with why per ticked channel; `reason` is the first of them. */
+  /** Guests no ticked channel reaches, each with why per ticked channel; `reason` is the first of them. A resend check with nothing ticked lists everyone it is for, with no reason. */
   cantBeTold: {
     guestId: string;
     name: string;
-    reason: NotSentReason;
+    reason: NotSentReason | null;
     reasons: { channel: GuestMessageChannel; reason: NotSentReason }[];
     /** SMS is not ticked and a text would have reached them (sc-3954). */
     smsOff: boolean;

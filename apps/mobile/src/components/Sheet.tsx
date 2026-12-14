@@ -420,9 +420,16 @@ function sheetDrag(first: SheetDragNow) {
       glide(fade, 1, tokens.motionBase / 2).start();
     });
   };
-  // Claimed once the drag is the sheet's, so the content under the strip does not also act on it.
+  let rose = false;
+  const rises = ({ pageX, pageY }: { pageX: number; pageY: number }) =>
+    touch != null &&
+    !touch.dragging &&
+    sheetDragRises({ dx: pageX - touch.x0, dy: pageY - touch.y0 });
+  // Claimed once the drag is the sheet's, so the content under the strip does not also act on it. A finger that landed in the strip and rose is claimed too: the content's scroll was held when it landed, so it never scrolls, and its release would read the drag as a tap on empty space and close the keys (sc-138190). On Android that claim leaves the native scroll free; iOS ignores the flag.
   const { panHandlers } = PanResponder.create({
-    onMoveShouldSetPanResponderCapture: () => touch?.dragging === true,
+    onMoveShouldSetPanResponderCapture: ({ nativeEvent }) =>
+      touch?.dragging === true || rose || rises(nativeEvent),
+    onShouldBlockNativeResponder: () => touch?.dragging === true,
     onPanResponderTerminationRequest: () => false,
   });
 
@@ -432,6 +439,7 @@ function sheetDrag(first: SheetDragNow) {
       onTouchStart: ({ nativeEvent }: GestureResponderEvent) => {
         const { pageX, pageY, timestamp, touches } = nativeEvent;
         if (touch?.dragging) back();
+        rose = false;
         const from = pageY - frame.top;
         const holds = sheetTouchHolds({ from, touches: touches.length, scrolled: away });
         now.holdStrip(holds);
@@ -449,7 +457,8 @@ function sheetDrag(first: SheetDragNow) {
         if (touch == null) return;
         const { pageX, pageY, timestamp } = nativeEvent;
         const dy = pageY - touch.y0;
-        if (!touch.dragging && sheetDragRises({ dx: pageX - touch.x0, dy })) {
+        if (rises(nativeEvent)) {
+          rose = true;
           touch = null;
           now.holdStrip(false);
           return;

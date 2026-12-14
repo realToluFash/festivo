@@ -69,7 +69,7 @@ describe('Make live, then the offer to send invitations, at a desk (sc-3971)', (
       ).toBeDefined();
       expect(
         within(offer).getByText(
-          'Reminders to answer then go the same way, using up to about 292 credits if nobody answers.',
+          'Reminders to answer then go out too. Their texts use up to about 292 credits if nobody answers.',
         ),
       ).toBeDefined();
       expect(buttons(offer)).toEqual(['Not yet', 'Send them']);

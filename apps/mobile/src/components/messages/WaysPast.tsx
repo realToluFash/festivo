@@ -14,7 +14,7 @@ import { Pill } from '../SettingsParts.tsx';
 import { TextAction } from '../SummaryRows.tsx';
 import { Text } from '../Text.tsx';
 
-/** The ways past too few credits, under the wait lines (sc-114844): the one Send without, then the line saying credits are not added in the app for whoever holds billing.manage, or Ask an owner. */
+/** The ways past too few credits, under the wait lines (sc-114844): the one Send without, then the line saying credits are not added in the app for whoever holds billing.manage, or Ask an owner. Without onWithout there is no Send without: the resend's own ticks leave a channel out (sc-3966). */
 export function WaysPast({
   check,
   channels,
@@ -28,7 +28,7 @@ export function WaysPast({
   channels: readonly GuestMessageChannel[];
   event: { id: string; organisationId: string };
   billing: boolean;
-  onWithout: (without: GuestMessageChannel[]) => void;
+  onWithout?: ((without: GuestMessageChannel[]) => void) | undefined;
   /** Held with Send while the figures for a tick are counted. */
   busy?: boolean | undefined;
   /** Greyed with Send while Soirely answers it (sc-134695). */
@@ -41,7 +41,7 @@ export function WaysPast({
 
   if (held === 0) return null;
 
-  const way = sendWithoutOf(check, channels);
+  const way = onWithout == null ? null : sendWithoutOf(check, channels);
   const without = way != null && (
     <Pill
       label={t(`eventMessages.${way.key}`)}
@@ -49,7 +49,7 @@ export function WaysPast({
       height={tokens.sizeHit}
       full={false}
       busy={busy}
-      onPress={() => onWithout(way.without)}
+      onPress={() => onWithout?.(way.without)}
       testID="messages.check.without"
     />
   );
@@ -123,7 +123,7 @@ export function AskOwner({
             ) : (
               <TextAction
                 label={t('eventMessages.askOwner')}
-                off={ask.now === 'sending'}
+                checking={ask.now === 'sending' ? t('eventMessages.sending') : null}
                 onPress={onPress}
                 testID={`${testID}.askOwner`}
               />

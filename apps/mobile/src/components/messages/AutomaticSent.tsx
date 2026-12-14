@@ -26,7 +26,7 @@ import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
 
 import { currentLocale } from '../../i18n/index.ts';
-import { MARKS, providerWords, smsFailureWords } from '../../kit/guestMessages.ts';
+import { MARKS, providerWords, smsFailureWords, waitingWords } from '../../kit/guestMessages.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { DeliveryMark, type MarkKey } from '../MessageMarks.tsx';
 import { ShapeMark } from '../StatusMark.tsx';
@@ -39,20 +39,20 @@ const RECEIPT_MARK: Record<ReceiptGroup, MarkKey> = {
   held: 'sending',
   bounced: 'bounced',
   failed: 'bounced',
-  notSent: 'notsent',
+  notConfirmed: 'unconfirmed',
+  tooLate: 'notsent',
   optedOut: 'optout',
+  skipped: 'notsent',
   cant: 'none',
+  pageOnly: 'none',
   reached: 'delivered',
 };
 
 /** Before you come's demo draws too late as the grey ring with a bar; Reminders to answer keeps the red dash. */
 const groupMark = (group: ReceiptGroup, before: boolean): MarkKey =>
-  before && group === 'notSent' ? 'none' : RECEIPT_MARK[group];
+  before && group === 'tooLate' ? 'none' : RECEIPT_MARK[group];
 
 const CHANNEL_KEY = { email: 'email', sms: 'sms', whatsapp: 'whatsApp' } as const;
-
-/** 09:00, when a text waiting out the guest's night goes. */
-const MORNING = '2000-01-01T09:00:00Z';
 
 /** "Email and SMS", the channels an automatic send went by, as a manual send's head names them (sc-112821). */
 export function sentChannels(t: TFunction, channels: readonly GuestMessageChannel[]): string {
@@ -362,7 +362,7 @@ function lineOf(t: TFunction, delivery: GuestMessageDelivery, eventZone: string)
   if (delivery.state === 'queued' && delivery.waitsForMorning === true)
     return {
       word: channel,
-      reason: t('eventMessages.waitingUntil', { time: time(MORNING, 'UTC') }),
+      reason: waitingWords(t, currentLocale()),
     };
   if (delivery.state === 'queued' && delivery.held === 'credits')
     return { word: both(channel, t('eventMessages.heldForCredits')), reason: null };
@@ -407,7 +407,7 @@ function BeforeInset({ deliveries }: { deliveries: readonly GuestMessageDelivery
       testID={`messages.autoSent.${held ? 'held' : 'tooLate'}`}
     >
       <View style={styles.insetTop}>
-        <ReachMark group={held ? 'held' : 'notSent'} mark="none" side={15} />
+        <ReachMark group={held ? 'held' : 'tooLate'} mark="none" side={15} />
         <Text size={15} weight="bold" accessible={false}>
           {word}
         </Text>

@@ -11,6 +11,10 @@ back, and the counts the meter reads (sc-75, sc-3989).
 | `POST /api/assistant/organisations/{organisationId}/chat` | `InOrganisation`, any member | the organisation, no event               |
 | `POST /api/assistant/events/{eventId}/chat`               | `InEvent(events.read)`       | the event, and the organisation it is in |
 
+An event's areas read the switch through `GET /api/assistant/events/{eventId}/switch`
+(`InEvent(events.read)`), which answers `{ on }` alone, so somebody holding the event from
+outside reads it too; `/api/orgs/{organisationId}/assistant` stays for members (sc-169463).
+
 A turn is always asked within an organisation, so every row from 5 Dec 2026 names one
 (sc-127459). The ids are bare columns with no foreign key: the row outlives the
 organisation and the event, because billing reads its counts.
@@ -95,7 +99,13 @@ request names the propose call it came from in the **`Assistant-Call-Id`** heade
 `callId` the tool call was made with. `ProposalAcceptance` runs once the route's access
 has passed: the call must be a `propose` call answered to this person, in this event's
 conversation or its organisation's (for a route under an event), or in the
-organisation's (for a route under an organisation). Anything else is refused 400
+organisation's (for a route under an organisation). A route that makes a thing from a
+proposal narrows that further with the route default **`ProposalAcceptance::FOR`**: the
+one tool whose call it accepts and the route parameter that call's argument of the same
+name must equal. Create event declares `['propose_event', 'enquiryId']`, so only the draft
+made for that enquiry counts, not another enquiry's nor another propose tool's call from
+the same organisation (sc-170796). A call whose arguments were erased after 30 days can no
+longer say what it was for, and is refused on such a route. Anything else is refused 400
 `bad_request` with `assistant.call_unknown`, before the route changes anything. A request
 without the header is a change by hand, audited as it always was.
 

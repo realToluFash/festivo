@@ -23,10 +23,10 @@ import {
 const READY: AskState = { ask: 'ready', pressed: null };
 
 describe('the warning’s words (sc-163882)', () => {
-  it('counts one send only: the banner’s 133 against the row’s 268', () => {
-    expect(remindersSendCredits('2026-12-10')).toBe(133);
+  it('counts one send only: the banner’s 128 against the row’s 256', () => {
+    expect(remindersSendCredits('2026-12-10')).toBe(128);
     expect(textOf(remindersWarning())).toBe(
-      'It sends on Thursday, Dec 10 at 10:00 and its SMS and WhatsApp messages need about 133 credits. Email goes either way.',
+      'It sends on Thursday, Dec 10 at 10:00 and its SMS and WhatsApp messages need about 128 credits. Email goes either way.',
     );
   });
 

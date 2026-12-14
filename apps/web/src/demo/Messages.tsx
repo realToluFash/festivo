@@ -140,6 +140,8 @@ function firstFocus(state: MessagesState | null): string | null {
       return 'again';
     case 'invitedReached':
     case 'sentReached':
+    case 'sentPageOnly':
+    case 'sentPageOnlyResent':
     case 'sentAgain':
       return 'heading';
     case 'write':

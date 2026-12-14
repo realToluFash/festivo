@@ -543,14 +543,6 @@
   background: var(--colorInset);
 }
 
-/* sc-3992: Overview's two questions while the conversation is empty, as the demo's chips, at least 24 × 24 px (WCAG 2.2 SC 2.5.8). */
-.ap-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--spaceXs);
-  margin-bottom: var(--spaceMd);
-}
-
 .ap-draft-chips {
   display: flex;
   flex-direction: column;

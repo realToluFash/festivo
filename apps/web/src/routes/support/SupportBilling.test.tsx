@@ -544,12 +544,16 @@ describe('Credits in the support console (sc-147455)', () => {
     await credits({});
     const credit = card('Credits');
     expect(within(credit).getAllByText(/^For WhatsApp · 312 messages, /u)).toHaveLength(2);
+    const back = within(credit).getByRole('button', {
+      name: /^Credit back: WhatsApp · 312 messages, .+…$/u,
+    });
+    const entries = back.closest('ul');
+    expect(entries?.classList.contains('sc-entries')).toBe(true);
+    for (const row of Array.from(entries?.children ?? [])) {
+      expect(row.classList.contains('sc-ledger')).toBe(true);
+    }
 
-    fireEvent.click(
-      within(credit).getByRole('button', {
-        name: /^Credit back: WhatsApp · 312 messages, .+…$/u,
-      }),
-    );
+    fireEvent.click(back);
     const dialog = await screen.findByRole('dialog', { name: 'Credit back' });
     expect(within(dialog).getByText('524 credits')).toBeTruthy();
     fireEvent.change(within(dialog).getByLabelText('Amount, in credits'), {
@@ -684,6 +688,155 @@ describe('Credits in the support console (sc-147455)', () => {
         'Yours: another agent with the billing permission approves or declines it.',
       ),
     ).toBeTruthy();
+  });
+  describe('a line with nothing left (sc-169426)', () => {
+    const WHATSAPP = (CREDITS.lines as Record<string, unknown>[])[0]!;
+    const REFUNDED = (CREDITS.lines as Record<string, unknown>[])[1]!;
+
+    function withLeft(left: number, returned: number): Record<string, unknown> {
+      return { ...WHATSAPP, creditBack: { used: 624, returned, left } };
+    }
+
+    function account(lines: Record<string, unknown>[], extra: Record<string, unknown> = {}) {
+      return { ...CREDITS, lines, ...extra };
+    }
+
+    it('reads Credited back in full, as words and not Credit back…, on a line with 0 left', async () => {
+      await credits({ credits: account([withLeft(0, 624), REFUNDED]) });
+      const credit = card('Credits');
+
+      expect(within(credit).getByText('Credited back in full')).toBeTruthy();
+      expect(within(credit).queryByRole('button', { name: /^Credit back:/u })).toBeNull();
+    });
+
+    it('keeps Credit back… on a line with 1 left, its help reading from 1 to 1', async () => {
+      await credits({ credits: account([withLeft(1, 623), REFUNDED]) });
+      const credit = card('Credits');
+      expect(within(credit).queryByText('Credited back in full')).toBeNull();
+
+      fireEvent.click(
+        within(credit).getByRole('button', {
+          name: /^Credit back: WhatsApp · 312 messages, .+…$/u,
+        }),
+      );
+      const dialog = await screen.findByRole('dialog', { name: 'Credit back' });
+      expect(
+        within(dialog).getByText(
+          'A whole number from 1 to 1, what is left on this line. Above 10,000 waits for a second agent’s approval.',
+        ),
+      ).toBeTruthy();
+    });
+
+    it('shows the server’s refusal on a page left open, and reads the card again after Cancel', async () => {
+      const emptied = {
+        key: '0193b3f2-8c1e-7a10-9d2e-5f7a8b9c0d3a',
+        kind: 'refunded',
+        credits: 124,
+        at: '2026-12-14T09:31:00+00:00',
+        channel: null,
+        units: null,
+        creditBack: null,
+        corrects: { channel: 'whatsapp', date: '2026-12-09', units: 312 },
+      };
+      let reads = 0;
+      const sent: unknown[] = [];
+      const asked = await credits({
+        credits: () => {
+          reads += 1;
+
+          return json(
+            reads === 1
+              ? account([withLeft(124, 500), REFUNDED], { awaiting: [] })
+              : account([emptied, withLeft(0, 624), REFUNDED], { balance: 220, awaiting: [] }),
+          );
+        },
+        'credits/credit-backs': (body: unknown) => {
+          sent.push(body);
+
+          return json(
+            {
+              type: 'https://soirely.com/errors/validation_failed',
+              title: 'Validation failed.',
+              status: 422,
+              violations: [
+                {
+                  propertyPath: 'credits',
+                  message: 'No credits are left on this line.',
+                  code: 'validation_failed',
+                },
+              ],
+            },
+            422,
+          );
+        },
+      });
+      const credit = card('Credits');
+
+      fireEvent.click(
+        within(credit).getByRole('button', {
+          name: /^Credit back: WhatsApp · 312 messages, .+…$/u,
+        }),
+      );
+      const dialog = await screen.findByRole('dialog', { name: 'Credit back' });
+      fireEvent.change(within(dialog).getByLabelText('Amount, in credits'), {
+        target: { value: '100' },
+      });
+      fireEvent.change(within(dialog).getByLabelText('Reason'), {
+        target: { value: 'Failed with 131026' },
+      });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Credit back' }));
+
+      expect(await within(dialog).findByText('No credits are left on this line.')).toBeTruthy();
+      expect(sent).toHaveLength(1);
+      expect(within(credit).queryByText('Credited back in full')).toBeNull();
+
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+
+      expect(await within(credit).findByText('Credited back in full')).toBeTruthy();
+      expect(within(credit).getByText('220 credits')).toBeTruthy();
+      expect(within(credit).queryByRole('button', { name: /^Credit back:/u })).toBeNull();
+      expect(within(credit).queryByRole('status')).toBeNull();
+      expect(asked.filter((path) => path.endsWith('/billing/credits'))).toHaveLength(2);
+      expect(document.activeElement).toBe(within(credit).getByRole('heading', { name: 'Credits' }));
+    });
+
+    it('reads Credited back in full at once when an approval takes the line to 0', async () => {
+      let reads = 0;
+      await credits({
+        credits: () => {
+          reads += 1;
+
+          return json(
+            reads === 1
+              ? account([withLeft(524, 100), REFUNDED], {
+                  awaiting: [{ ...(CREDITS.awaiting as object[])[0], credits: 524 }],
+                })
+              : account([withLeft(0, 624), REFUNDED], { balance: 620, awaiting: [] }),
+          );
+        },
+        [`credits/corrections/${ADA}/approve`]: () =>
+          json({ id: ADA, status: 'applied', credits: 524, balance: 620 }),
+      });
+      const credit = card('Credits');
+      expect(
+        within(credit).getByRole('button', {
+          name: /^Credit back: WhatsApp · 312 messages, .+…$/u,
+        }),
+      ).toBeTruthy();
+
+      fireEvent.click(
+        within(credit).getByRole('button', { name: 'Approve: Credit back · 524 credits…' }),
+      );
+      const ask = await screen.findByRole('alertdialog', { name: 'Approve 524 credits?' });
+      fireEvent.click(within(ask).getByRole('button', { name: 'Approve it' }));
+
+      expect(
+        await within(credit).findByText('Approved. 524 credits added; the balance is 620 credits.'),
+      ).toBeTruthy();
+      expect(await within(credit).findByText('Credited back in full')).toBeTruthy();
+      expect(within(credit).queryByRole('button', { name: /^Credit back:/u })).toBeNull();
+      expect(document.activeElement).toBe(within(credit).getByRole('heading', { name: 'Credits' }));
+    });
   });
 });
 

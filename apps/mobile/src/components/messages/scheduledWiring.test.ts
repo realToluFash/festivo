@@ -160,6 +160,27 @@ describe('Past too few credits in the app (sc-114844)', () => {
     expect(ways).not.toContain('addCredits');
     expect(ways).toContain('api.askOwnersForCredits(event.organisationId, event.id)');
   });
+
+  it('turns the text Ask an owner while it sends (qa8, #171197)', () => {
+    expect(ways).toMatch(
+      /<TextAction\s*label=\{t\('eventMessages\.askOwner'\)\}\s*checking=\{ask\.now === 'sending' \? t\('eventMessages\.sending'\) : null\}/,
+    );
+  });
+});
+
+describe('Waiting for credits on an upright iPad (qa8, #171197)', () => {
+  it('is pushed under Messages, as Automatic messages is', () => {
+    expect(page).toMatch(
+      /const pushes =\s*phone \|\|\s*\(kind === 'tabletPortrait' && \(open\?\.kind === 'automatic' \|\| open\?\.kind === 'held'\)\);/,
+    );
+  });
+
+  it('puts the screen reader back on its row after ‹ Messages', () => {
+    expect(page).toMatch(/open\.kind === 'automatic' \? autoRowRef : heldRowRef/);
+    expect(page).toMatch(
+      /<Row\s*ref=\{heldRowRef\}\s*title=\{t\('eventMessages\.held\.waitingForCredits'\)\}/,
+    );
+  });
 });
 
 describe('Later’s sheet on every layout (sc-3963, #120020)', () => {

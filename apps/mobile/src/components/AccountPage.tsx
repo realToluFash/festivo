@@ -543,11 +543,6 @@ function ConfirmStep({
       opener={opener}
       onClose={onClose}
       onContinue={async (password, code): Promise<ConfirmSays | null> => {
-        const blank = {
-          password: via === 'password' && password === '' ? t('waysCard.passwordBlank') : null,
-          code: proving.codeAsked && code.trim() === '' ? t('waysCard.codeBlank') : null,
-        };
-        if (blank.password != null || blank.code != null) return { ...blank, checked: true };
         const outcome = await proving.submit(password, code);
         if (outcome.kind === 'proved') {
           onProved(outcome.proof);
@@ -611,9 +606,8 @@ function VerifyStep({
       startError={null}
       opener={opener}
       onClose={onClose}
+      refusesFirst={codeProblem}
       onVerify={async (typed): Promise<CodeSays | null> => {
-        const problem = codeProblem(typed);
-        if (problem != null) return { error: problem, checked: true };
         setResendFailed(null);
         setStatus({ kind: 'verifying' });
         const checked = await check.verify(cleanCode(typed));

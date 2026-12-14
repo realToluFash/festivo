@@ -61,7 +61,8 @@ import { type Named, openerLabel, pillNames } from '../kit/pillNames.ts';
 import { EDGE_SWIPE_WIDTH, headerDrawsBack, stackSwipes } from '../kit/systemBack.ts';
 import { type EventPlace, MORE_PLACES } from '../kit/eventNav.ts';
 import { AssistantBeside } from './assistant/AssistantFrame.tsx';
-import { AssistantUnavailableLine } from './assistant/AssistantParts.tsx';
+import { AssistantButton, AssistantUnavailableLine } from './assistant/AssistantParts.tsx';
+import { useEventAssistant } from './assistant/EventAssistant.tsx';
 import { AssistantBar } from './assistant/RunningOrderCard.tsx';
 import { useServerNow } from '../kit/serverNow.ts';
 import {
@@ -792,11 +793,13 @@ export function AppFrame({
                   <View style={bandOnTop && { paddingTop: insets.top }}>
                     <OfflineBand stale={standIn == null ? offline : null} inFront={inFront} />
                   </View>
-                  {inEvent != null && (
-                    <View style={{ paddingHorizontal: LIST_EDGES[kind].paddingHorizontal }}>
-                      <AssistantUnavailableLine />
-                    </View>
-                  )}
+                  {inEvent != null &&
+                    inEvent.bare !== true &&
+                    !(kind === 'tabletPortrait' && framed && !ownTop) && (
+                      <View style={{ paddingHorizontal: LIST_EDGES[kind].paddingHorizontal }}>
+                        <AssistantUnavailableLine />
+                      </View>
+                    )}
                   <View
                     style={[
                       styles.body,
@@ -1456,7 +1459,7 @@ function FrameHeader({
     );
   }
 
-  // Inside an event upright, the demo's EventFrame top in every phase and while loading: ‹ and the bell in one row, the area pills under it, no organisation pill (sc-30413).
+  // Inside an event upright, the demo's EventFrame top in every phase and while loading: ‹ and the bell in one row, the assistant's unavailable line under it, then the area pills, no organisation pill (sc-30413, sc-3983).
   if (kind === 'tabletPortrait') {
     return (
       <View
@@ -1467,11 +1470,7 @@ function FrameHeader({
         ]}
       >
         {bare ? (
-          back != null && (
-            <View style={styles.bareBackRow}>
-              <FrameBack back={back} cap={cap} besideShown={false} />
-            </View>
-          )
+          <BareTop back={back} cap={cap} />
         ) : (
           <View style={styles.titleRow}>
             <View style={styles.fill}>
@@ -1484,26 +1483,22 @@ function FrameHeader({
             <BellButton />
           </View>
         )}
+        {!bare && <AssistantUnavailableLine />}
         <Pills entries={entries} scrolls />
         {!untitled && titleRow()}
       </View>
     );
   }
 
-  // Held from outside over a screen of the app, ‹ in a row of its own above the card, with no bell (sc-113614).
+  // Held from outside, ‹ over a screen of the app and Assistant share a row above the card, with no bell (sc-113614, sc-169463).
   if (bare)
-    return back == null ? (
-      <View style={{ paddingTop: insets.top + tokens.spaceLg }} />
-    ) : (
-      <View
-        style={[
-          styles.bareBackRow,
-          styles.bareBackPhone,
-          { paddingTop: insets.top + tokens.spaceXxs },
-        ]}
-      >
-        <FrameBack back={back} cap={cap} besideShown={false} />
-      </View>
+    return (
+      <BareTop
+        back={back}
+        cap={cap}
+        phone={{ paddingTop: insets.top + tokens.spaceXxs }}
+        empty={{ paddingTop: insets.top + tokens.spaceLg }}
+      />
     );
   if (bareList) return <View style={{ height: insets.top }} />;
 
@@ -1555,6 +1550,34 @@ function FrameHeader({
           {titleRow(<BellButton />)}
         </>
       )}
+    </View>
+  );
+}
+
+/** The bare Overview's top row, held from outside: ‹ at its start when a screen is behind, Assistant at its end where the bell is not, and Unavailable's line under it, above the tabs upright and the card on a phone; neither, and on a phone only the status bar's room (sc-113614, sc-169463). */
+function BareTop({
+  back,
+  cap,
+  phone,
+  empty,
+}: {
+  back: FrameHeaderProps['back'];
+  cap: number | null;
+  phone?: ViewStyle;
+  empty?: ViewStyle;
+}) {
+  const assistant = useEventAssistant();
+  const asks = assistant != null && !assistant.off;
+  if (back == null && !asks) return empty == null ? null : <View style={empty} />;
+
+  return (
+    <View style={phone != null && [styles.bareBackPhone, phone]}>
+      <View style={styles.bareBackRow}>
+        {back != null && <FrameBack back={back} cap={cap} besideShown={false} />}
+        <View style={styles.bareApart} />
+        <AssistantButton />
+      </View>
+      <AssistantUnavailableLine />
     </View>
   );
 }
@@ -2425,6 +2448,7 @@ const styles = StyleSheet.create({
   },
   flushFoot: { paddingBottom: 0 },
   bareBackRow: { flexDirection: 'row', alignItems: 'center', minHeight: tokens.sizeHit },
+  bareApart: { flex: 1, minWidth: tokens.spaceSm },
   bareBackPhone: { paddingHorizontal: tokens.spaceXxl, paddingBottom: tokens.spaceLg },
   portraitHeader: {
     gap: tokens.spaceXl,
