@@ -1498,7 +1498,7 @@ function Alerts({
       .find((one) => one.id === id);
   const sub = (alert: RoomAlertRead): string => {
     if (alert.kind !== 'allergy') return alertWords(t, alert, nameOf).line;
-    const guest = guestOf(alert.guestId);
+    const guest = guestOf(alert.guest.id);
 
     return t('service.room.alerts.allergyLine', {
       table: nameOf(alert.table),
@@ -1518,7 +1518,7 @@ function Alerts({
       ) : (
         alerts.map((alert, at) => {
           const stop = alertStop(alert, onTeam != null);
-          const guest = alert.kind === 'allergy' ? guestOf(alert.guestId) : undefined;
+          const guest = alert.kind === 'allergy' ? guestOf(alert.guest.id) : undefined;
 
           return (
             <View

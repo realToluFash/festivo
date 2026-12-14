@@ -175,7 +175,14 @@ export type RoomAlertRead =
       since: string;
     }
   | { kind: 'request'; id: string; table: string; request: string; words: string; since: string }
-  | { kind: 'allergy'; id: string; table: string; plate: string; guestId: string; since: string }
+  | {
+      kind: 'allergy';
+      id: string;
+      table: string;
+      plate: string;
+      guest: { id: string; name: string | null; flags: ServiceFlags };
+      since: string;
+    }
   | { kind: 'nobody'; id: string; section: { id: string; name: string }; since: string }
   | {
       kind: 'heldUp';

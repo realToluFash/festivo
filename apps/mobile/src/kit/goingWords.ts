@@ -34,7 +34,16 @@ export function alertWords(
         }),
       };
     case 'allergy':
-      return { title: t('service.room.alerts.allergy'), line: nameOf(alert.table) };
+      return {
+        title: t('service.room.alerts.allergy'),
+        line:
+          alert.guest.name == null
+            ? nameOf(alert.table)
+            : t('service.room.alerts.allergyLine', {
+                table: nameOf(alert.table),
+                guest: alert.guest.name,
+              }),
+      };
     case 'nobody':
       return {
         title: t('service.room.alerts.nobody', { section: sectionName(t, alert.section) }),

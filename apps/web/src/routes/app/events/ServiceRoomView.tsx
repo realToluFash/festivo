@@ -914,7 +914,7 @@ function Alerts({
       .find((one) => one.id === id);
   const sub = (alert: RoomAlertRead): string => {
     if (alert.kind !== 'allergy') return alertWords(t, alert, nameOf).line;
-    const guest = guestOf(alert.guestId);
+    const guest = guestOf(alert.guest.id);
 
     return t('service.room.alerts.allergyLine', {
       table: nameOf(alert.table),
@@ -939,7 +939,7 @@ function Alerts({
               <div className="rk-alert-words">
                 <strong>{alertWords(t, alert, nameOf).title}</strong>
                 <span className="rk-meta">{sub(alert)}</span>
-                {alert.kind === 'allergy' && <AlertFlag guest={guestOf(alert.guestId)} />}
+                {alert.kind === 'allergy' && <AlertFlag guest={guestOf(alert.guest.id)} />}
                 {alert.kind === 'leftBehind' && <FlagLine guest={alert.guest} />}
                 {alert.kind === 'runOut' ? (
                   <ChooseButton className="sr-go" alert={alert} onChoose={onChoose} />

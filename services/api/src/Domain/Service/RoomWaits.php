@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace App\Domain\Service;
 
+use App\Domain\Guest\GuestNeedsRecord;
+use App\Domain\Guest\Model\GuestNeeds;
 use App\Domain\Service\Model\ServingTable;
 use App\Entity\Event;
+use App\Entity\Guest;
 use App\Entity\GuestRequest;
 use App\Entity\SeatingSection;
 use App\Entity\ServiceItem;
@@ -42,6 +45,7 @@ final readonly class RoomWaits
         private ServiceItemRepository $serviceItemRepository,
         private ServiceSectionBehindRepository $serviceSectionBehindRepository,
         private CourseFigures $courseFigures,
+        private GuestNeedsRecord $guestNeedsRecord,
         private ClockInterface $clock,
     ) {
     }
@@ -215,13 +219,19 @@ final readonly class RoomWaits
             }
         }
 
-        foreach ($plates as $plate) {
+        $concerns = Vec\filter($plates, static function (ServicePlate $plate): bool {
             $sent = $plate->getSentBack();
             $last = $sent[Iter\count($sent) - 1] ?? null;
 
-            if (null !== $last && SentBackReason::AllergyConcern->value === $last['reason'] && PlateStage::Served !== $plate->getStage()) {
-                $alerts[] = ['kind' => 'allergy', 'id' => 'allergy:' . $plate->getId()->toRfc4122(), 'table' => $plate->getTableKey(), 'plate' => $plate->getId()->toRfc4122(), 'guestId' => $plate->getGuest()->getId()->toRfc4122(), 'since' => new DateTimeImmutable($last['at'])];
-            }
+            return null !== $last && SentBackReason::AllergyConcern->value === $last['reason'] && PlateStage::Served !== $plate->getStage();
+        });
+        $needs = [] === $concerns ? [] : $this->guestNeedsRecord->of(Vec\map($concerns, static fn (ServicePlate $plate): Guest => $plate->getGuest()));
+
+        foreach ($concerns as $plate) {
+            $sent = $plate->getSentBack();
+            $guest = $plate->getGuest();
+            $id = $guest->getId()->toRfc4122();
+            $alerts[] = ['kind' => 'allergy', 'id' => 'allergy:' . $plate->getId()->toRfc4122(), 'table' => $plate->getTableKey(), 'plate' => $plate->getId()->toRfc4122(), 'guest' => ['id' => $id, 'name' => $guest->getFullName(), 'flags' => ServiceRules::flags($needs[$id] ?? GuestNeeds::none())], 'since' => new DateTimeImmutable($sent[Iter\count($sent) - 1]['at'])];
         }
 
         $newestFirst = Vec\sort($alerts, static fn (array $a, array $b): int => $b['since'] <=> $a['since'] ?: $a['id'] <=> $b['id']);
