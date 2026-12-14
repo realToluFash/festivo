@@ -268,7 +268,7 @@ describe('Draft with the assistant on New event from an enquiry (sc-31233)', () 
     expect(screen.getByText('3 fields proposed.')).toBeTruthy();
     expect(screen.getAllByText('Proposed')).toHaveLength(3);
     expect(
-      screen.getAllByText('From the note of yesterday: “they’ve moved it to the 19th”'),
+      screen.getAllByText('From the note written yesterday: “they’ve moved it to the 19th”'),
     ).toHaveLength(2);
     expect(screen.getByRole('button', { name: 'Draft again' })).toBeTruthy();
     expect(

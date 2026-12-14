@@ -54,7 +54,7 @@ describe('Draft with the assistant on New event from an enquiry (sc-31233)', () 
     expect(screen.getAllByText('Proposed')).toHaveLength(6);
     expect(
       screen.getByText(
-        'From the note of yesterday: “they’ve moved it to the 19th, same venue. Ceremony at 14:00 in the garden”',
+        'From the note written yesterday: “they’ve moved it to the 19th, same venue. Ceremony at 14:00 in the garden”',
       ),
     ).toBeDefined();
     expect(screen.getByText('From the enquiry')).toBeDefined();
