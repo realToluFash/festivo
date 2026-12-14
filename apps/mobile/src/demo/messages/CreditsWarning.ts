@@ -2,7 +2,16 @@
 
 import { createContext } from 'react';
 
-import { type AutoKey, AW, SEND_TIME, paidCredits, seed } from './AutomaticModel.ts';
+import {
+  type AutoKey,
+  AW,
+  SEND_TIME,
+  cardAbout,
+  paidCredits,
+  reminderCredits,
+  seed,
+  waiting,
+} from './AutomaticModel.ts';
 import { notSentWords } from './CheckWaits.ts';
 import { W, WW, say } from './MessagesWords.ts';
 
@@ -129,8 +138,22 @@ export interface CreditsStart extends AskState {
   limited?: boolean;
 }
 
-/** One day's Reminders to answer by SMS and WhatsApp, as the web's demo derives it from the same sample guests: Kemi 124, Oliver 5, Ana 4. */
-export const REMINDERS_SEND_CREDITS = 133;
+export const REMINDERS_DAY = '2026-12-10';
+
+/** One day's Reminders to answer to the guests who owe something then, by SMS alone, derived as the web's demo derives it. */
+export function remindersSendCredits(day: string): number {
+  const { plan } = seed('live');
+  const about = cardAbout(plan);
+  const byId = new Map(plan.guests.map((one) => [one.id, one]));
+
+  return waiting(plan, 'reminders')
+    .filter((send) => send.day === day)
+    .reduce((sum, send) => {
+      const guest = byId.get(send.guest);
+
+      return guest == null ? sum : sum + reminderCredits(guest, send.owed, about);
+    }, 0);
+}
 
 const DAY = new Intl.DateTimeFormat('en-US', {
   weekday: 'long',
@@ -142,12 +165,12 @@ const DAY = new Intl.DateTimeFormat('en-US', {
 export const sendsAt = (day: string): string =>
   `${DAY.format(new Date(`${day}T00:00:00Z`))} at ${SEND_TIME}`;
 
-export function remindersWarning(day = '2026-12-10'): Warning {
+export function remindersWarning(day = REMINDERS_DAY): Warning {
   return {
     key: 'reminders',
     message: AW.reminders,
     date: sendsAt(day),
-    count: REMINDERS_SEND_CREDITS,
+    count: remindersSendCredits(REMINDERS_DAY),
   };
 }
 

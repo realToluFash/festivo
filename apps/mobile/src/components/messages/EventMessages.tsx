@@ -429,6 +429,7 @@ export function EventMessages({
   const [held, setHeld] = useState<HeldMessage[]>([]);
   const [auto, setAuto] = useState<AutomaticLoad>({ kind: 'loading' });
   const autoRowRef = useRef<ViewInstance>(null);
+  const heldRowRef = useRef<ViewInstance>(null);
   const [ask, setAsk] = useState(0);
   const [open, setOpen] = useState<Open | null>(() =>
     opens == null ? null : { kind: 'message', id: opens },
@@ -532,6 +533,7 @@ export function EventMessages({
   const subjectRef = useRef<TextInputInstance>(null);
   const bodyRef = useRef<TextInputInstance>(null);
   const focusBody = useRef(false);
+  const subjectPending = useRef(false);
 
   useEffect(() => {
     if (remind == null) return;
@@ -907,16 +909,18 @@ export function EventMessages({
           ? editAgain
           : open.kind === 'reached'
             ? () => setOpen({ kind: 'message', id: open.of })
-            : open.kind === 'automatic'
+            : open.kind === 'automatic' || open.kind === 'held'
               ? () => {
+                  const row = open.kind === 'automatic' ? autoRowRef : heldRowRef;
                   setOpen(null);
-                  setTimeout(() => moveScreenReaderFocus(autoRowRef.current), 350);
+                  setTimeout(() => moveScreenReaderFocus(row.current), 350);
                 }
               : leavesReminder
                 ? onLeaveReminder
                 : () => setOpen(null);
-  // On a phone every page is pushed; in tablet portrait Automatic messages is too, as its demo has it.
-  const pushes = phone || (kind === 'tabletPortrait' && open?.kind === 'automatic');
+  // On a phone every page is pushed; in tablet portrait Automatic messages and Waiting for credits are too, as their demos have it.
+  const pushes =
+    phone || (kind === 'tabletPortrait' && (open?.kind === 'automatic' || open?.kind === 'held'));
   // A reminder goes back to its guest from the iPad's panes upright too; on its side the sidebar's Guests does (sc-155983).
   const goesBack = pushes || (kind === 'tabletPortrait' && leavesReminder);
   const backLabel = t(
@@ -951,6 +955,10 @@ export function EventMessages({
 
   useEffect(() => {
     if (arrived === '') return undefined;
+    if (subjectPending.current) {
+      subjectPending.current = false;
+      return undefined;
+    }
     const later = setTimeout(() => {
       if (focusBody.current) bodyRef.current?.focus();
       else moveScreenReaderFocus(headRef.current ?? chipRef.current);
@@ -1626,6 +1634,15 @@ export function EventMessages({
   /** Beside the tablet's panel New message takes focus; under the sheet the card's own line does (sc-3994). */
   const beside = useEventAssistant()?.form === 'panel';
 
+  /** Beside the panel a used draft ends on Subject, so the arrival effect stands down (sc-3994, lead's #4911863530). */
+  const toSubject = () => {
+    subjectPending.current = true;
+    setTimeout(() => {
+      subjectPending.current = false;
+      moveScreenReaderFocus(subjectRef.current);
+    }, SETTLED_MS);
+  };
+
   /** The assistant's draft in New message (sc-3994): its To, Subject and Message, the rest as New message had it. */
   const fill = (filled: Composed, keep: Draft | null) => {
     if (!writes) return;
@@ -1642,7 +1659,7 @@ export function EventMessages({
       },
     });
     setOpen({ kind: 'new' });
-    if (beside) setTimeout(() => subjectRef.current?.focus(), SETTLED_MS);
+    if (beside) toSubject();
   };
   const fillFrom = useEffectEvent(fill);
 
@@ -1672,7 +1689,7 @@ export function EventMessages({
         before.current = null;
         setDraft(back);
         setOpen({ kind: 'new' });
-        if (beside) setTimeout(() => subjectRef.current?.focus(), SETTLED_MS);
+        if (beside) toSubject();
       },
     }),
     [event.id, heldNow, beside],
@@ -2179,6 +2196,7 @@ export function EventMessages({
                     selected: heldLit,
                     row: (
                       <Row
+                        ref={heldRowRef}
                         title={t('eventMessages.held.waitingForCredits')}
                         line={heldLine}
                         lead={<AutomaticTile eventId={event.id} />}
@@ -2351,13 +2369,15 @@ export function EventMessages({
     page = (
       <ScrollView
         style={styles.fill}
-        contentContainerStyle={phone ? styles.phonePage : styles.page}
+        contentContainerStyle={
+          phone ? styles.phonePage : pushes ? styles.portraitPage : styles.page
+        }
       >
         <HeldPage
           event={event}
           held={held}
           billing={organisation != null && roleHolds(organisation, 'billing.manage')}
-          phone={phone}
+          pushed={pushes}
           headRef={headRef}
           titleOf={(one) => {
             if (one.automatic != null)
