@@ -98,6 +98,7 @@ export const GUEST_STATES = [
   'linkCopied',
   'replaceAsk',
   'replaced',
+  'replacedSent',
   'notReplaced',
   'flagged',
   'flaggedReplaceAsk',
@@ -1627,6 +1628,8 @@ export interface AreaStart {
   toast: GuestToastKind;
   replies: 'closed' | 'reopened' | null;
   replaced: boolean;
+  /** sc-4330: Send was pressed on Tell {name}? after the replace, queued or not. */
+  replacedSent: boolean;
   notReplaced: 'replace' | 'notice' | null;
   /** sc-55558: the guests whose link someone told us reached the wrong person (GET …/guests/flagged). */
   flagged: readonly string[];
@@ -1648,6 +1651,9 @@ export const chooseChanged = (key: ListFilter, fails: boolean) => {
   return { failed, applies: !failed };
 };
 
+/** sc-4330 (#173675): the Link replaced row's body; after Send it no longer says to send. */
+export const replacedLine = (sent: boolean): string => (sent ? W.linkSentLine : W.linkReplacedLine);
+
 export const notCopiedLine = (state: GuestsState | null): string =>
   state === 'copyFailedPt' ? W.notCopiedPt : W.notCopied;
 
@@ -1666,6 +1672,7 @@ const QUIET: AreaStart = {
   toast: null,
   replies: null,
   replaced: false,
+  replacedSent: false,
   notReplaced: null,
   flagged: [],
   copyFailed: false,
@@ -1893,6 +1900,8 @@ export function areaStart(state: GuestsState | null): AreaStart {
       return { ...base, overlay: 'replace' };
     case 'replaced':
       return { ...base, replaced: true };
+    case 'replacedSent':
+      return { ...base, replaced: true, replacedSent: true, focus: 'replace' };
     case 'notReplaced':
       return { ...base, notReplaced: 'replace' };
     case 'flagged':

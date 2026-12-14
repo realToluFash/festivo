@@ -100,6 +100,7 @@ const GUESTS: Record<GuestsState, Board> = {
   linkCopied: ['link copied', 'Link copied, then Mark as invited'],
   replaceAsk: ['Replace link…', 'The Ask: Keep it, Replace link'],
   replaced: ['link replaced', 'They still hold the old one'],
+  replacedSent: ['link replaced, then Send', 'sc-4330: The old link no longer works'],
   notReplaced: ['replace failed', 'The old link still works'],
   flagged: [
     'link reached the wrong person',

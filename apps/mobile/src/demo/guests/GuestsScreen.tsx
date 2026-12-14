@@ -162,6 +162,8 @@ export function GuestsScreen({
   tell?: {
     sheet: ReactNode;
     onReplaced: (name: string, opener: ViewInstance | null) => void;
+    /** Send was pressed on Tell {name}? for the last replace, queued or not. */
+    sent: boolean;
     told: string | null;
     onToldClose: () => void;
   } | null;
@@ -222,6 +224,7 @@ export function GuestsScreen({
   );
   const [replies, setReplies] = useState(start.replies);
   const [replaced, setReplaced] = useState(start.replaced);
+  const replacedSent = start.replacedSent || tell?.sent === true;
   const [notReplaced, setNotReplaced] = useState(start.notReplaced);
   const [flagged, setFlagged] = useState(start.flagged);
   const [copyFailed, setCopyFailed] = useState(start.copyFailed);
@@ -576,6 +579,7 @@ export function GuestsScreen({
         locale={locale}
         replies={replies}
         replaced={replaced}
+        replacedSent={replacedSent}
         notReplaced={notReplaced}
         flagged={guest != null && flagged.includes(guest.key)}
         copyFailed={copyFailed ? notCopiedLine(state) : null}
