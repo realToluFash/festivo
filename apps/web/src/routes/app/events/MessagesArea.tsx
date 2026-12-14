@@ -5280,6 +5280,7 @@ function AutomaticSentPane({
   ask: number;
 }) {
   const { t } = useTranslation();
+  const [refresh, setRefresh] = useState(0);
   const [send, setSend] = useState<AutomaticSendDetails | null | 'failed'>(null);
   const state = useSessionState();
   const session = state.status === 'signedIn' ? state.session : null;
@@ -5302,7 +5303,7 @@ function AutomaticSentPane({
     return () => {
       current = false;
     };
-  }, [event.id, row.id, ask]);
+  }, [event.id, row.id, ask, refresh]);
 
   return (
     <div className="mg-in is-reached">
@@ -5333,6 +5334,8 @@ function AutomaticSentPane({
         ) : (
           <SentReceipt
             send={send}
+            event={event}
+            onChanged={() => setRefresh((value) => value + 1)}
             timeZone={event.timeZone}
             before={row.name === 'beforeYouCome'}
             adds={adds}
@@ -5345,24 +5348,57 @@ function AutomaticSentPane({
 
 function SentReceipt({
   send,
+  event,
+  onChanged,
   timeZone,
   before,
   adds,
 }: {
+  event: OrganisationEvent;
+  onChanged: () => void;
   send: AutomaticSendDetails;
   timeZone: string;
   before: boolean;
   adds: boolean;
 }) {
   const { t } = useTranslation();
-  const groups = receiptGroups(send.deliveries, { noEmail: send.noEmailGuests });
+  const groups = receiptGroups(send.deliveries, { noEmail: send.noEmailGuests, told: send.told });
   const [picked, setPicked] = useState<Show>('everyone');
   const [menu, setMenu] = useState(false);
-  const who = whoItReached(send.deliveries, { noEmail: send.noEmailGuests });
+  const who = whoItReached(send.deliveries, { noEmail: send.noEmailGuests, told: send.told });
   const show = showAfter(who, picked);
   if (show !== picked) setPicked(show);
   const items = showItems(who);
-  const visible = before ? shownGroups(who, show).map((section) => section.group) : null;
+  const sections = before
+    ? shownGroups(who, show).map(({ group, guests }) => ({
+        group,
+        guests: guests.map((guest) => guest.lines),
+      }))
+    : groups;
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState('');
+  async function mark(guest: GuestMessageDelivery, undo: boolean) {
+    if (busy) return;
+    setBusy(true);
+    try {
+      if (undo) await api.undoGuestMessageTold(event.id, send.id, guest.guestId);
+      else await api.markGuestMessageTold(event.id, send.id, guest.guestId);
+      setStatus(
+        t(undo ? 'eventMessages.who.unmarkedSaid' : 'eventMessages.who.markedSaid', {
+          name: guest.name,
+        }),
+      );
+      onChanged();
+    } catch {
+      setStatus(
+        t(undo ? 'eventMessages.who.undoNotSaved' : 'eventMessages.who.markNotSaved', {
+          name: guest.name,
+        }),
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
   const inset = before ? beforeInsetOf(send.deliveries) : null;
   const of = groups.reduce((sum, one) => sum + one.guests.length, 0);
   const count = numberFormat(currentLocale());
@@ -5413,44 +5449,66 @@ function SentReceipt({
           />
         </div>
       )}
-      {before && visible?.length === 0 && EMPTY_SHOW[show] && (
+      <div role="status">{status}</div>
+      {before && sections.length === 0 && EMPTY_SHOW[show] && (
         <p>{t(`eventMessages.who.${EMPTY_SHOW[show]}`)}</p>
       )}
-      {groups
-        .filter(({ group }) => visible == null || visible.includes(group))
-        .map(({ group, guests }) => {
-          const word = groupWord(group);
-          const people = count.format(guests.length);
+      {sections.map(({ group, guests }) => {
+        const word = group === 'told' ? showWord(group, t) : groupWord(group);
+        const people = count.format(guests.length);
 
-          return (
-            <section key={group} className="mg-group-of" aria-label={`${word} · ${people}`}>
-              <h4 className="mg-group-head">
-                {word}
-                <span className="mg-section-count"> · {people}</span>
-              </h4>
-              <ul className="mg-people">
-                {guests.map((lines) => (
-                  <SentTo
-                    key={lines[0]?.guestId}
-                    lines={before ? beforeLines(lines) : lines}
-                    timeZone={timeZone}
-                    before={before}
-                  />
-                ))}
-              </ul>
-            </section>
-          );
-        })}
+        return (
+          <section key={group} className="mg-group-of" aria-label={`${word} · ${people}`}>
+            <h4 className="mg-group-head">
+              {word}
+              <span className="mg-section-count"> · {people}</span>
+            </h4>
+            <ul className="mg-people">
+              {guests.map((lines) => (
+                <SentTo
+                  action={
+                    before &&
+                    group !== 'reached' &&
+                    event.permissions.includes('messages.manage') &&
+                    lines[0] && (
+                      <button
+                        className="desk-text"
+                        type="button"
+                        disabled={busy}
+                        onClick={() => {
+                          if (lines[0]) void mark(lines[0], group === 'told');
+                        }}
+                      >
+                        {t(
+                          group === 'told'
+                            ? 'eventMessages.who.undo'
+                            : 'eventMessages.who.toldInPerson',
+                        )}
+                      </button>
+                    )
+                  }
+                  key={lines[0]?.guestId}
+                  lines={before ? beforeLines(lines) : lines}
+                  timeZone={timeZone}
+                  before={before}
+                />
+              ))}
+            </ul>
+          </section>
+        );
+      })}
     </>
   );
 }
 
 /** One guest: a line for each way the send went to them, in the order it went (sc-112821). */
 function SentTo({
+  action,
   lines,
   timeZone,
   before,
 }: {
+  action: ReactNode;
   lines: readonly GuestMessageDelivery[];
   timeZone: string;
   before: boolean;
@@ -5474,6 +5532,7 @@ function SentTo({
             />
           ))}
         </ul>
+        {action}
       </div>
     </li>
   );

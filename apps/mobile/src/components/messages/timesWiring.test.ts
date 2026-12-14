@@ -34,7 +34,9 @@ describe('every time in Messages is in the event’s zone, as its day lines are 
 
 describe('Before you come’s guests with no email address are their own group (sc-159881)', () => {
   it('hands the send’s no-email guests to the receipt, and heads those with neither as No email or phone', () => {
-    expect(automatic).toContain('receiptGroups(send.deliveries, { noEmail: send.noEmailGuests })');
+    expect(automatic).toContain(
+      'receiptGroups(send.deliveries, { noEmail: send.noEmailGuests, told: send.told })',
+    );
     expect(automatic).toContain("before && group === 'cant'");
     expect(automatic).toContain("t('eventMessages.who.noEmailOrPhone')");
   });

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Guest\Reminder;
 
 use App\Domain\Messaging\GuestMessages\GuestMessageSerialiser;
+use App\Domain\Messaging\GuestMessages\GuestMessageTolds;
 use App\Entity\Event;
 use App\Enum\DeliveryNotSentReason;
 use App\Enum\NotificationChannel;
@@ -28,6 +29,7 @@ final readonly class BeforeYouComeSends
     private const array AUDIENCE = [NotificationDeliveryStatus::Pending, NotificationDeliveryStatus::Sent, NotificationDeliveryStatus::Failed, NotificationDeliveryStatus::TooLate];
 
     public function __construct(
+        private GuestMessageTolds $guestMessageTolds,
         private Connection $connection,
         private GuestMessageSerialiser $guestMessageSerialiser,
     ) {
@@ -42,7 +44,7 @@ final readonly class BeforeYouComeSends
             return [];
         }
 
-        return [[...Dict\filter_keys($details, static fn (string $key): bool => 'noEmailGuests' !== $key), 'deliveries' => Iter\count(Vec\unique(Vec\map($details['deliveries'], static fn (array $delivery): string => Type\string()->coerce($delivery['guestId']))))]];
+        return [[...Dict\filter_keys($details, static fn (string $key): bool => !Iter\contains(['noEmailGuests', 'told'], $key)), 'deliveries' => Iter\count(Vec\unique(Vec\map($details['deliveries'], static fn (array $delivery): string => Type\string()->coerce($delivery['guestId']))))]];
     }
 
     /** @return array<string, mixed>|null */
@@ -63,14 +65,16 @@ final readonly class BeforeYouComeSends
             ['type' => BeforeYouCome::NAME, 'event' => $event->getId()->toRfc4122()],
         );
 
-        $noEmail = $this->noEmail($deliveries);
+        $told = $this->guestMessageTolds->on($event);
+        $noEmail = Vec\filter($this->noEmail($deliveries), static fn (string $id): bool => !isset($told[$id]));
 
         return [
             'id' => self::ID,
             'name' => self::NAME,
             'channels' => Vec\sort(Vec\unique(Vec\map($deliveries, static fn (array $delivery): string => Type\string()->coerce($delivery['channel'])))),
             'sentAt' => new DateTimeImmutable(Type\string()->coerce($sentAt))->format(DateTimeInterface::ATOM),
-            'reached' => GuestMessageSerialiser::reached($deliveries),
+            'reached' => GuestMessageSerialiser::reached($deliveries, Vec\keys($told)),
+            'told' => (object) $told,
             'noEmail' => Iter\count($noEmail),
             'noEmailGuests' => $noEmail,
             'deliveries' => $deliveries,

@@ -130,7 +130,7 @@ export function receiptGroups<T extends Delivered & { guestId: string }>(
     noEmail = [],
   }: {
     now?: number | undefined;
-    told?: Readonly<Record<string, unknown>>;
+    told?: Readonly<Record<string, unknown>> | undefined;
     noEmail?: readonly string[] | undefined;
   } = {},
 ): { group: ReceiptGroup; guests: T[][] }[] {
@@ -205,7 +205,7 @@ export function whoItReached<
     noEmail = [],
   }: {
     now?: number | undefined;
-    told?: Readonly<Record<string, unknown>>;
+    told?: Readonly<Record<string, unknown>> | undefined;
     noEmail?: readonly string[] | undefined;
     untold?: readonly { guestId: string; name: string | null }[] | undefined;
   } = {},

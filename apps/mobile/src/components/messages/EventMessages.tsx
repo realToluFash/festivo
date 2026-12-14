@@ -2469,6 +2469,8 @@ export function EventMessages({
           send={sentSend?.id === open.row.id ? sentSend : null}
           timeZone={event.timeZone}
           phone={phone}
+          event={event}
+          onChanged={again}
           name={open.row.name}
           failed={
             sentFailed === open.row.id ? (

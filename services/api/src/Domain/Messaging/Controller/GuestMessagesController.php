@@ -148,6 +148,27 @@ final readonly class GuestMessagesController
         return new Response(status: Response::HTTP_NO_CONTENT);
     }
 
+    #[Route('/api/events/{eventId}/messages/before-you-come/told/{guestId}', name: 'before_you_come_told', methods: ['PUT', 'DELETE'], requirements: ['guestId' => '[0-9a-f-]{36}'])]
+    #[InEvent(Permission::MessagesManage)]
+    public function beforeTold(Request $request, string $eventId, string $guestId): Response
+    {
+        $event = $this->event($eventId);
+        $guest = $this->guestOn($event, $guestId);
+        $send = $this->automaticSends->details($event, 'before-you-come', false);
+
+        if (null === $send || !Iter\any($send['deliveries'], static fn (array $delivery): bool => $delivery['guestId'] === $guestId)) {
+            throw ApiException::notFound('access.not_found');
+        }
+
+        if ($request->isMethod('DELETE')) {
+            $this->guestMessageTolds->undo($event, $guest);
+        } else {
+            $this->guestMessageTolds->mark($event, $guest, $this->user());
+        }
+
+        return new Response(status: Response::HTTP_NO_CONTENT);
+    }
+
     /** Choose guests (sc-3942): every guest a message can go to, A to Z, each with why email can't tell them and the language Soirely's words reach them in (sc-3960); the address only for those who manage guests, as sc-3773 rules. */
     #[Route('/api/events/{eventId}/messages/guests', name: 'guest_messages_guests', methods: ['GET'])]
     #[InEvent(Permission::MessagesManage)]

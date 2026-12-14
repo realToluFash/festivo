@@ -182,6 +182,7 @@ export interface AutomaticSendDetails extends Omit<AutomaticSendRow, 'deliveries
   noEmail?: number;
   /** Those guests, who have a mobile number: Who it reached's No email address group (sc-159881). */
   noEmailGuests?: string[];
+  told?: GuestMessageDetails['told'];
 }
 
 /** All messages: the host's own, and each day's automatic send beside them. */

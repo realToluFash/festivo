@@ -155,6 +155,31 @@ final class BeforeYouComeTest extends ApiTestCase
     }
 
     #[Test]
+    public function theHostCanMarkAndUnmarkOnlySomeoneInTheBeforeYouComeAudience(): void
+    {
+        $this->publish();
+        $dayo = $this->add('Dayo Ade', null, '+447700900004', GuestReply::Coming);
+        $other = $this->add('Efe Ola', null, null, GuestReply::NotComing);
+        $this->sendAt(self::DUE);
+        $path = '/api/events/' . $this->eventId . '/messages/before-you-come/told/';
+
+        $this->as('PUT', $path . $other);
+        self::assertSame(404, $this->statusCode());
+        $this->as('PUT', $path . $dayo);
+        self::assertSame(204, $this->statusCode());
+        $this->as('PUT', $path . $dayo);
+        self::assertSame(204, $this->statusCode());
+        $marked = $this->send();
+        self::assertSame([1, 0], [$marked['reached'], $marked['noEmail']]);
+        self::assertArrayHasKey($dayo, $marked['told']);
+
+        $this->as('DELETE', $path . $dayo);
+        self::assertSame(204, $this->statusCode());
+        $restored = $this->send();
+        self::assertSame([0, [$dayo], []], [$restored['reached'], $restored['noEmailGuests'], $restored['told']]);
+    }
+
+    #[Test]
     public function withItsTextsOnACuriousApostropheGoesPlainAndTheEmailKeepsIt(): void
     {
         $this->publish();
