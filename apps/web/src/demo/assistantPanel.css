@@ -560,3 +560,24 @@
     max-width: 100%;
   }
 }
+
+/* sc-160238: inside an event the phone bar (phone.css) is the switcher, Menu, Assistant and the bell, as the product's. Where the switcher has given way to its tile, Assistant shows its sparkle alone, still named Assistant (`.is-tight`, measured as the product's bandRoom.ts). */
+@media (width <= 40rem) {
+  .dp-bar .today-side.ev-side > :is(.ap-button, .ap-button-row) {
+    display: flex;
+  }
+
+  .dp-bar .today-side.is-tight .ap-button {
+    position: relative;
+    justify-content: center;
+    width: var(--sizeHit);
+    padding: 0;
+    overflow: hidden;
+  }
+
+  .dp-bar .today-side.is-tight .ap-button-word {
+    position: absolute;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}

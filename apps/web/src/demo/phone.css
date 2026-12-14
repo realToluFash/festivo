@@ -141,17 +141,16 @@
   }
 }
 
-/* sc-160238: People's stand-in pill takes the switcher's place on the bar. */
+/* sc-160238: the pill gives way first, down to its tile; squeezed past its words it folds to its tile and chevron, as the product's beside Assistant, rather than wrapping a letter to a line. */
 @media (width <= 40rem) {
-  .dp-bar .today-side > .today-org {
-    display: flex;
-    flex: 1;
-    min-width: 0;
+  .dp-bar .today-side > .sw {
+    min-width: var(--sizeHit);
+    container: bar-pill / inline-size;
   }
 
-  .dp-bar .today-side > .today-org > .today-grow {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  @container bar-pill (width < 7.5rem) {
+    .sw-opener-words {
+      display: none;
+    }
   }
 }

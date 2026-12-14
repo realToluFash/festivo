@@ -6,12 +6,15 @@ import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
 import { atPhoneWidth, atWideWidth } from '../test-widths.ts';
 import { areaPath, HW } from './handoff.ts';
+import { AW } from './assistantPanel.ts';
+import { sampleEvent } from './events.ts';
 import { CW, coursesAt } from './menuCourses.ts';
 
 const tested = config();
 const SLOW = { timeout: 20000 };
 const WAIT = { timeout: 8000 };
 const WEDDING = 'evt-wed-4';
+const WEDDING_NAME = sampleEvent(WEDDING)?.name ?? '';
 
 const EVENT_PAGES = [
   `/demo/events/${WEDDING}`,
@@ -67,12 +70,50 @@ describe('every desk page at a phone’s width is headed by the product’s bar 
       expect(shell.classList.contains('dp-bar')).toBe(true);
       expect(within(bar).getByRole('button', { name: HW.menu, expanded: false })).toBeTruthy();
       expect(within(bar).getByRole('button', { name: /notification/iu })).toBeTruthy();
+      const order = [...bar.children].filter((one) => one.matches('.sw, .dp-menu, .desk-bell'));
+      expect(order.map((one) => one.className.split(' ')[0])).toEqual([
+        'sw',
+        'dp-menu',
+        'desk-bell',
+      ]);
+    },
+  );
+
+  it.each([
+    `/demo/events/${WEDDING}?assistant=overviewSummary`,
+    `${areaPath(WEDDING, 'guests')}?assistant=empty`,
+  ])(
+    'puts Assistant on the bar before the bell on %s, and none in the page’s top',
+    SLOW,
+    async (path) => {
+      const shell = await open(path);
+      const bar = barOf(shell);
       const order = [...bar.children].filter((one) =>
-        one.matches('.sw, .today-org, .dp-menu, .desk-bell'),
+        one.matches('.sw, .dp-menu, .ap-button, .desk-bell'),
       );
-      const classes = order.map((one) => one.className.split(' ')[0]);
-      expect(['sw', 'today-org']).toContain(classes[0]);
-      expect(classes.slice(1)).toEqual(['dp-menu', 'desk-bell']);
+
+      expect(order.map((one) => one.className.split(' ')[0])).toEqual([
+        'sw',
+        'dp-menu',
+        'ap-button',
+        'desk-bell',
+      ]);
+      const main = within(shell).getByRole('main');
+      expect(within(main).queryByRole('button', { name: AW.assistant })).toBeNull();
+    },
+  );
+
+  it.each([`/demo/events/${WEDDING}`, '/demo/people'])(
+    'draws the event’s card under Events in %s’s Menu, and Events opens Events',
+    SLOW,
+    async (path) => {
+      const shell = await open(path);
+      const sheet = openMenu(shell);
+
+      expect(within(sheet).getByText(WEDDING_NAME)).toBeTruthy();
+      expect(within(sheet).getByRole('link', { name: 'Events' }).getAttribute('href')).toBe(
+        '/demo/events',
+      );
     },
   );
 

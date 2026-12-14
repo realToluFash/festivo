@@ -60,6 +60,7 @@ import '../components/eventsDesk.css';
 import '../routes/app/events/people.css';
 import './people.css';
 import { DeskSearch, SearchRow } from './Search.tsx';
+import { OrgSwitcher } from './OrgSwitcher.tsx';
 import { BarMenu } from './PhoneBar.tsx';
 import { PhoneBarContext, usePhoneBar, usePhoneShell } from './phoneBar.ts';
 
@@ -417,6 +418,25 @@ function Loading() {
   );
 }
 
+/** ‹ Events and the event, at the sidebar's head and in Menu's sheet. */
+function PeopleEventHead({ place, onFollow }: { place: EventPlace; onFollow?: () => void }) {
+  return (
+    <div className="people-event">
+      <Link className="today-place people-back" to="/demo/events" onClick={onFollow}>
+        <Glyph name="back" size={17} weight={2.4} />
+        Events
+      </Link>
+      <div className="people-event-card">
+        <span className="today-cover is-wed people-event-cover" aria-hidden="true" />
+        <span className="today-grow">
+          <span className="people-event-name">{place.event}</span>
+          <span className="people-event-when">{place.when}</span>
+        </span>
+      </div>
+    </div>
+  );
+}
+
 /** The event's sidebar at a desk (EventView-B): ‹ Events, the event, its areas with People selected, and who is looking. */
 function EventSidebar({
   viewer,
@@ -436,26 +456,12 @@ function EventSidebar({
       <div className="today-logo">
         <Brand lockup />
       </div>
-      <button
-        type="button"
-        className="today-org"
-        aria-label={`${place.organisation}. Switch organisation`}
-        onClick={() => tell('Switching organisation has its own design.')}
-      >
-        <span className="today-org-tile" aria-hidden="true">
-          {place.initials}
-        </span>
-        <span className="today-grow">{place.organisation}</span>
-        <Glyph name="updown" size={15} />
-      </button>
+      <OrgSwitcher tell={tell} toast />
       {bar && (
         <BarMenu person={viewer} tell={tell}>
           {(close) => (
             <nav className="ev-side-nav" aria-label={place.event}>
-              <Link className="today-place ev-side-back" to="/demo/today" onClick={close}>
-                <Glyph name="back" size={17} weight={2.4} />
-                Events
-              </Link>
+              <PeopleEventHead place={place} onFollow={close} />
               <ul className="today-places">
                 {AREAS.map(([label, glyph]) => (
                   <li key={label}>
@@ -480,19 +486,7 @@ function EventSidebar({
       )}
       {bar && <DemoBell tell={tell} />}
       <SearchRow />
-      <div className="people-event">
-        <Link className="today-place people-back" to="/demo/today">
-          <Glyph name="back" size={17} weight={2.4} />
-          Events
-        </Link>
-        <div className="people-event-card">
-          <span className="today-cover is-wed people-event-cover" aria-hidden="true" />
-          <span className="today-grow">
-            <span className="people-event-name">{place.event}</span>
-            <span className="people-event-when">{place.when}</span>
-          </span>
-        </div>
-      </div>
+      <PeopleEventHead place={place} />
       <ul className="today-places">
         {AREAS.map(([label, glyph]) => (
           <li key={label}>
