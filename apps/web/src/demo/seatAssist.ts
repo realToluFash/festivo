@@ -540,18 +540,24 @@ export function firstName(name: string): string {
   return name.split(/\s+/u)[0] ?? name;
 }
 
-/** First names, as the client resolves them from data.references; a companion with no name of their own is counted, not named. */
+/** First names, as the client resolves them from data.references; a companion with no name of their own is counted after the name of the guest they came with ("Amaka + 2 and Imran"), not named. */
 export function namesOf(parties: readonly Party[]): string {
   const named: string[] = [];
-  let unnamed = 0;
+  let loose = 0;
 
-  for (const party of parties)
-    for (const who of membersOf(party))
-      if (who.startsWith('Guest of ')) unnamed += 1;
-      else named.push(firstName(who));
+  for (const party of parties) {
+    const who = membersOf(party);
+    const unnamed = who.filter((one) => one.startsWith('Guest of ')).length;
+    const names = who.filter((one) => !one.startsWith('Guest of ')).map(firstName);
+    const [lead, ...rest] = names;
+
+    if (lead == null) loose += unnamed;
+    else
+      named.push(unnamed === 0 ? lead : say(SA.plusUnnamed, { names: lead, n: unnamed }), ...rest);
+  }
   const names = listed(named);
 
-  return unnamed === 0 ? names : say(SA.plusUnnamed, { names, n: unnamed });
+  return loose === 0 ? names : say(SA.plusUnnamed, { names, n: loose });
 }
 
 export function lookedAtSeats(

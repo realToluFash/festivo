@@ -118,6 +118,16 @@ describe('the proposal', () => {
     expect(namesOf([party('Amaka', null, ['Guest of Amaka', 'Guest of Amaka'])])).toBe('Amaka + 2');
     expect(namesOf([party('Sophie', null, ['Marc Laurent'])])).toBe('Sophie and Marc');
   });
+
+  it('counts each party’s unnamed companions after the guest they came with, not after the last name', () => {
+    const amaka = party('Amaka', null, ['Guest of Amaka', 'Guest of Amaka']);
+
+    expect(namesOf([amaka, party('Imran', null)])).toBe('Amaka + 2 and Imran');
+    expect(namesOf([party('Imran', null), amaka])).toBe('Imran and Amaka + 2');
+    expect(namesOf([amaka, party('Chidi', null, ['Ngozi Okeke', 'Guest of Chidi'])])).toBe(
+      'Amaka + 2, Chidi + 1 and Ngozi',
+    );
+  });
 });
 
 describe('accepting', () => {
