@@ -3900,6 +3900,7 @@
     "changedMany": "{{tables}} ont changé depuis la proposition. Relancez le placement par groupes.",
     "runAgain": "Relancer le placement par groupes",
     "chairProposed": "Proposition : {{name}}",
+    "chairProposedHeld": "Proposed: held for a companion",
     "guests_one": "{{count, number}} invité",
     "guests_other": "{{count, number}} invités",
     "guests_many": "{{count, number}} d’invités",
@@ -3972,7 +3973,10 @@
     "tableProposed": "{{name}}, places proposées par l’assistant",
     "plusUnnamed_one": "{{names}} + {{count, number}}",
     "plusUnnamed_other": "{{names}} + {{count, number}}",
-    "plusUnnamed_many": "{{names}} + {{count, number}}"
+    "plusUnnamed_many": "{{names}} + {{count, number}}",
+    "guestsOf_one": "{{count, number}} guest of {{name}}",
+    "guestsOf_other": "{{count, number}} guests of {{name}}",
+    "guestsOf_many": "{{count, number}} guests of {{name}}"
   },
   "draftAssist": {
     "reminder": "Rédiger un rappel pour ceux qui n’ont pas répondu",
@@ -10292,7 +10296,7 @@
     },
     "trial": {
       "ends": "Votre essai Enterprise se termine le {{date}}",
-      "after": "Ensuite, l’organisation repasse à Gratuit. Rien n’est supprimé.",
+      "after": "Ensuite, l’organisation repasse au forfait Gratuit. Rien n’est supprimé.",
       "talk": "Pour garder Enterprise après l’essai, contactez-nous.",
       "needsNone": "L’essai ne nécessite aucun moyen de paiement."
     }
@@ -10693,7 +10697,7 @@
         "newEndNone": "Nouvelle fin : affichée dès que les jours sont compris entre 1 et {{most, number}}.",
         "reason": "Motif",
         "reasonHelp": "Conservé avec votre nom, pour l’équipe Soirely. Le journal d’audit de l’organisation indique « Assistance Soirely ».",
-        "startLine": "Les réglages Enterprise se débloquent aussitôt. Les propriétaires de l’organisation {{organisation}} reçoivent un e-mail maintenant, avec la date de fin, puis un autre 3 jours avant la fin. À la fin, elle repasse à Gratuit et rien n’est supprimé.",
+        "startLine": "Les réglages Enterprise se débloquent aussitôt. Les propriétaires de l’organisation {{organisation}} reçoivent un e-mail maintenant, avec la date de fin, puis un autre 3 jours avant la fin. À la fin, elle repasse au forfait Gratuit et rien n’est supprimé.",
         "extendLine": "L’e-mail de 3 jours avant la fin est désormais envoyé 3 jours avant la nouvelle fin.",
         "startedNotice": "L’organisation {{organisation}} est en essai Enterprise jusqu’au {{day}}.",
         "extendedNotice": "L’essai se termine désormais le {{day}}.",
@@ -12480,6 +12484,16 @@
     "perHeadNamed": "{{name}}, {{rate}} par personne",
     "perHeadHint_one": "{{lines}} est aussi dans le budget : les mêmes invités risquent d’être comptés deux fois.",
     "perHeadHint_other": "{{lines}} sont aussi dans le budget : les mêmes invités risquent d’être comptés deux fois.",
-    "perHeadHint_many": "{{lines}} sont aussi dans le budget : les mêmes invités risquent d’être comptés deux fois."
+    "perHeadHint_many": "{{lines}} sont aussi dans le budget : les mêmes invités risquent d’être comptés deux fois.",
+    "switch": {
+      "failed": "Non modifié. Vérifiez votre connexion et réessayez.",
+      "action": "Calculer son coût d’après le menu",
+      "done": "Le coût {{name}} est maintenant calculé d’après le menu. Son tarif de {{rate}} par personne est supprimé.",
+      "doneNoRate": "{{name}} is costed from the menu now.",
+      "back": "Coût {{name}} remis à {{rate}} par personne.",
+      "notBackGone": "Coût non remis. Le coût {{name}} n’est plus dans le budget.",
+      "notBackCurrency": "Coût non remis. La devise de l’événement a changé depuis.",
+      "taken": "Le budget a déjà un coût d’après le menu."
+    }
   }
 }

@@ -6,7 +6,7 @@ import {
   type PlanKey,
 } from './comparePlans.ts';
 import type { DemoLink } from './settings.ts';
-import { day, whole } from './supportBilling.ts';
+import { day, whole, wholeIn } from './supportBilling.ts';
 
 /** sc-147454: Support lifts one limit or turns on one feature for one organisation, for at most 30 days, on sc-3952's Billing page. */
 export const SUPPORT_OVERRIDE_STATES = [
@@ -171,8 +171,6 @@ export const OVERRIDE_REFUSALS = {
   late: (last: string) => `Pick a date up to ${day(last)}, ${String(MOST_DAYS)} days from today.`,
 };
 
-const WHOLE = /^\d+$/u;
-
 /** What Add override refuses before it sends, each under its own field; the server refuses the same, in the same words and places. */
 export function checkOverride(
   form: OverrideForm,
@@ -193,8 +191,8 @@ export function checkOverride(
   const planValue = target == null ? null : planValueOf(plan, target);
   if (target?.kind !== 'feature') {
     if (amount === '') errors.value = R.amount;
-    else if (!WHOLE.test(amount)) errors.value = R.whole;
-    else if (typeof planValue === 'number' && Number(amount) <= planValue)
+    else if (wholeIn(amount) == null) errors.value = R.whole;
+    else if (typeof planValue === 'number' && (wholeIn(amount) ?? 0) <= planValue)
       errors.value = R.more(valueWords(planValue));
   }
 
@@ -220,7 +218,7 @@ export function overrideOf(
     id,
     target,
     planValue: planValueOf(plan, target),
-    value: target.kind === 'feature' ? true : Number(form.amount.trim()),
+    value: target.kind === 'feature' ? true : (wholeIn(form.amount) ?? 0),
     ends: form.ends,
     agent: AGENT,
     reason: form.reason.trim(),

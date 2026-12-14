@@ -15,6 +15,7 @@ import {
   sentName,
   waitsForApproval,
 } from './supportCredits.ts';
+import { wholeIn } from './supportBilling.ts';
 
 const LEDGER: readonly LedgerEntry[] = [
   {
@@ -77,6 +78,12 @@ describe('Credits on Billing in the support console (sc-147455)', () => {
     expect(amount('-50')).toBe('Enter a whole number from 1.');
     expect(amount('2.5')).toBe('Enter a whole number from 1.');
     expect(amount('1')).toBeUndefined();
+    expect(amount('12,000')).toBeUndefined();
+    expect(amount('4 000')).toBeUndefined();
+    expect(amount('4.000')).toBe('Enter a whole number from 1.');
+    expect(amount('4,0000')).toBe('Enter a whole number from 1.');
+    expect(amount('0,000')).toBe('Enter a whole number from 1.');
+    expect(amount('600', 524)).toBe('Enter 524 or less: that is what is left on this line.');
     expect(amount('524', 524)).toBeUndefined();
     expect(amount('525', 524)).toBe('Enter 524 or less: that is what is left on this line.');
     expect(checkCredits({ amount: '5', reason: '  ' }, null).reason).toBe('Enter the reason.');
@@ -142,5 +149,14 @@ describe('Credits on Billing in the support console (sc-147455)', () => {
     expect(onlyLeft(124)).toBe('Only 124 credits are left on this line.');
     expect(onlyLeft(1)).toBe('Only 1 credit is left on this line.');
     expect(onlyLeft(0)).toBe('No credits are left on this line.');
+  });
+});
+
+describe('a grouped amount and the second agent (sc-169217)', () => {
+  it('waits for approval above 10,000 read from a grouped entry, as from the plain number', () => {
+    expect(waitsForApproval(wholeIn('12,000') ?? 0)).toBe(true);
+    expect(waitsForApproval(wholeIn('10,000') ?? 0)).toBe(false);
+    expect(waitsForApproval(wholeIn('12.000', 'es-ES') ?? 0)).toBe(true);
+    expect(waitsForApproval(wholeIn('10.000', 'es-ES') ?? 0)).toBe(false);
   });
 });

@@ -155,6 +155,10 @@ export const DATA_CONTROL_PAGES: PageLinks = [
       audit('detail_dish', 'An organisation’s dish, under no event'),
       audit('detail_export', 'An export of the log: its format, filters and count'),
       audit('detail_plan', 'A plan change by Soirely support: its reason'),
+      audit(
+        'detail_override_ended',
+        'An override ending on its date: System, its change, no reason',
+      ),
       audit('detail_message', 'A message sent to the guests: the Messages link'),
       audit('detail_service', 'A course fired: the Service link'),
       audit(
