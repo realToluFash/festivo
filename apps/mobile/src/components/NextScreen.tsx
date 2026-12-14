@@ -527,7 +527,11 @@ export function NextScreen({
         refused={answering.refused}
         onAnswer={answering.answer}
       />
-    ) : null;
+    ) : (
+      <Text size={15} style={styles.secondary} testID="next.noAsks">
+        {t('service.ask.none')}
+      </Text>
+    );
   const onOpenAsk = (ask: NextAsk) => {
     answering.clear();
     const key = askKey(ask);
