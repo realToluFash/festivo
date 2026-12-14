@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Organisation\AuditLog;
 
+use App\Domain\Billing\Credits\CreditCorrections;
 use App\Domain\Billing\StatusChangeEffects;
 use App\Domain\Billing\Support\SupportOverrides;
 use App\Domain\Guest\Reply\GuestAskAgain;
@@ -57,6 +58,9 @@ final readonly class AuditEntryView
         GuestDataRetentions::RELEASED => ['event', 'reason'],
         GuestDataRetentions::RAN => ['eventCount', 'guestCount'],
     ];
+
+    /** What every support credit correction records beside its amount and balance: the asker's reason, and a decline's own (sc-169428). */
+    private const array CREDIT_RECORDED = ['reason', 'declinedBecause'];
 
     /** The filters in the order their menu buttons stand. */
     private const array FILTERS = ['person', 'type', 'event'];
@@ -205,6 +209,7 @@ final readonly class AuditEntryView
                 },
                 'event' => $entry->getEventName() ?? $this->translator->trans('audit.unnamed', [], 'messages', $locale),
                 'organisation' => $context['organisations'][$entry->getOrganisationId()?->toRfc4122() ?? ''] ?? $this->translator->trans('audit.unnamed', [], 'messages', $locale),
+                'credits' => $entry->getChanges()['credits'][1] ?? 0,
             ], 'messages', $locale),
             'on' => $this->on($entry, $type, $guestGone, $target, $context, $locale),
             'changes' => $guestGone ? [] : $this->changes($entry, $context['roles'], $locale, $reader),
@@ -262,6 +267,12 @@ final readonly class AuditEntryView
             return [];
         }
 
+        $moved = self::creditMoved($entry->getAction());
+
+        if (null !== $moved) {
+            return [$this->balance($entry, $moved, $locale)];
+        }
+
         $lines = [];
 
         $recorded = self::RECORDED[$entry->getAction()] ?? [];
@@ -290,6 +301,30 @@ final readonly class AuditEntryView
         return $lines;
     }
 
+    /** @return ?bool null for an entry that is not a credit correction; whether its balance moved follows the action, since a balance below 0 is recorded as [0, 0] (sc-169428) */
+    private static function creditMoved(string $action): ?bool
+    {
+        foreach (CreditCorrections::ACTIONS as $actions) {
+            foreach ($actions as $happened => $recorded) {
+                if ($recorded === $action) {
+                    return Iter\contains(['applied', 'approved'], $happened);
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /** "Balance 96 → 596", or "Balance 96, unchanged" */
+    private function balance(AuditEntry $entry, bool $moved, string $locale): string
+    {
+        $balance = $entry->getChanges()['balance'] ?? [0, 0];
+
+        return $moved
+            ? $this->translator->trans('audit.credits.balance_moved', ['before' => $balance[0], 'after' => $balance[1]], 'messages', $locale)
+            : $this->translator->trans('audit.credits.balance_kept', ['balance' => $balance[0]], 'messages', $locale);
+    }
+
     private function fieldName(string $field, string $locale): ?string
     {
         $key = 'audit.field.' . $field;
@@ -304,7 +339,7 @@ final readonly class AuditEntryView
         $changes = $entry->getChanges();
         $rows = [];
 
-        foreach (self::RECORDED[$entry->getAction()] ?? [] as $field) {
+        foreach (self::RECORDED[$entry->getAction()] ?? (null === self::creditMoved($entry->getAction()) ? [] : self::CREDIT_RECORDED) as $field) {
             if (!Iter\contains_key($changes, $field)) {
                 continue;
             }
