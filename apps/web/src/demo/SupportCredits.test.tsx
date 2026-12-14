@@ -121,6 +121,7 @@ describe('Credits on Billing in the support console (sc-147455)', () => {
 
     const ask = await screen.findByRole('alertdialog', { name: 'Approve 400 credits?' });
     expect(within(ask).getByText('Only 124 credits are left on this line.')).toBeDefined();
+    expect(document.activeElement).toBe(within(ask).getByRole('button', { name: 'Approve it' }));
     fireEvent.click(within(ask).getByRole('button', { name: 'Approve it' }));
     await within(ask).findByRole('button', { name: 'Approve it' }, ANSWERED);
     expect(screen.getByRole('alertdialog', { name: 'Approve 400 credits?' })).toBeDefined();
