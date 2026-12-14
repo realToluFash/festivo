@@ -207,6 +207,7 @@ export function GuestColumn({
   invites,
   draft,
   flagged,
+  conversationSection,
   seatSection,
   companionSeat,
   onSendInvitation,
@@ -250,6 +251,7 @@ export function GuestColumn({
   flagged: boolean;
   /** sc-4025's Seat, under Reply; null without seating.read or anywhere to sit. */
   seatSection: ReactNode;
+  conversationSection: ReactNode;
   companionSeat: ((id: string) => string) | null;
   /** Send invitation (sc-3971): New message on the invitation to this guest; null without messages.manage. */
   onSendInvitation: (() => void) | null;
@@ -536,6 +538,7 @@ export function GuestColumn({
       invites={invites}
       draft={draft}
       flagged={flagged}
+      conversationSection={conversationSection}
       seatSection={seatSection}
       companionSeat={companionSeat}
       onSendInvitation={onSendInvitation}
@@ -610,6 +613,7 @@ function GuestView({
   invites,
   draft,
   flagged,
+  conversationSection,
   seatSection,
   companionSeat,
   onSendInvitation,
@@ -646,6 +650,7 @@ function GuestView({
   draft: boolean;
   flagged: boolean;
   seatSection: ReactNode;
+  conversationSection: ReactNode;
   companionSeat: ((id: string) => string) | null;
   /** Send invitation (sc-3971): New message on the invitation to this guest; null without messages.manage. */
   onSendInvitation: (() => void) | null;
@@ -1257,6 +1262,7 @@ function GuestView({
       ) : (
         !manages && <p className="gs-inset gs-read-only">{t('guestList.readOnlyInvited')}</p>
       )}
+      {acts && conversationSection}
       {answers && organisation != null && (
         <TheirData
           organisationId={organisation.id}

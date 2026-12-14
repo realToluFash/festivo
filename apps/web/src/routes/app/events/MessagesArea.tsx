@@ -325,7 +325,7 @@ interface Desk {
 type Missed = { id: string; line: 'offline' | 'retry' | 'went'; tries: number };
 
 function paneStart(pane: Pane): string | null {
-  if (pane.kind === 'message') return 'heading';
+  if (pane.kind === 'message' || pane.kind === 'conversation') return 'heading';
   if (pane.kind !== 'compose') return null;
 
   return pane.invite === true ? 'to-chip' : 'subject';
@@ -350,7 +350,7 @@ export function MessagesArea({
     sessionState.status === 'signedIn' &&
     sessionState.session.organisation?.id === event.organisationId &&
     can(sessionState.session, 'billing.manage');
-  const { state: arriving } = useLocation();
+  const { state: arriving, search } = useLocation();
   const [list, setList] = useState<ListLoad>({ kind: 'loading' });
   const [gone, setGone] = useState<ReadonlySet<string>>(() => new Set());
   const [missed, setMissed] = useState<Missed | null>(null);
@@ -368,6 +368,8 @@ export function MessagesArea({
     );
   }, []);
   const [pane, setPane] = useState<Pane>(() => {
+    const guest = new URLSearchParams(search).get('guest');
+    if (guest) return { kind: 'conversation', key: `guest:${guest}` };
     const opens = opensMessage(arriving);
 
     if (opens != null) return { kind: 'message', id: opens };

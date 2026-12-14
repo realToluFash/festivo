@@ -158,6 +158,7 @@ import {
   shownGuests,
 } from './guestSelect.ts';
 import { choiceLine, groupChipsOf, groupRefusal, listOpen, refusedLine } from './guestGroups.ts';
+import { GuestConversationRow } from './GuestConversationRow.tsx';
 import { GuestColumn, ReplyMark, guestAddress } from './GuestColumn.tsx';
 import { askAgainRow, decideRow, repliesOf } from './guestReplyBy.ts';
 import {
@@ -1602,6 +1603,11 @@ export function GuestsArea({
                           invites={invites}
                           draft={phase === 'draft'}
                           flagged={flagged.has(open)}
+                          conversationSection={
+                            manages && canOn(event, 'messages.read') ? (
+                              <GuestConversationRow key={open} eventId={event.id} guestId={open} />
+                            ) : null
+                          }
                           seatSection={
                             seatPlan == null ? null : (
                               <SeatSection

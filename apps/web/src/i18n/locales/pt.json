@@ -4267,6 +4267,9 @@
     }
   },
   "guestList": {
+    "theirConversation": "Their conversation",
+    "conversationMessages_one": "{{count, number}} message",
+    "conversationMessages_other": "{{count, number}} messages",
     "addGuest": "Adicionar convidado",
     "onTheList_one": "{{count, number}} na lista",
     "onTheList_many": "{{count, number}} na lista",
