@@ -867,6 +867,7 @@ export function MessagesScreen({
       onShowNotReached={() => dispatch({ type: 'filter', filter: 'notReached' })}
       onResend={() => resendFrom(of)}
       stop={{ stop: m.soirelyStop, refusedIn: m.stopRefusedIn }}
+      waits={m.waits}
     />
   );
   const overlays = (

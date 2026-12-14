@@ -333,6 +333,7 @@ export function ResendCheck({
   onBack: () => void;
 }) {
   const [ticks, setTicks] = useState<ResendTicks>(opensWith);
+  const [asked, setAsked] = useState(false);
   const check = checkOf(ticks);
   const says = resendSaysOf(check, ticks, balance);
 
@@ -392,7 +393,11 @@ export function ResendCheck({
               {wait}
             </Text>
           ))}
-          <WaysPastFor waits={waits} testID="messages.resend" />
+          <WaysPastFor
+            waits={asked ? { ...waits, ask: 'sent' } : waits}
+            testID="messages.resend"
+            onAsked={() => setAsked(true)}
+          />
         </View>
       )}
       {says.credits != null && (

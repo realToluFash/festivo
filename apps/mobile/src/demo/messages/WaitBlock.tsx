@@ -66,6 +66,7 @@ export function WaysPastFor({
   linesOnly = false,
   off = false,
   testID = 'messages.check',
+  onAsked,
 }: {
   waits: Waits;
   way?: WaysPast | null;
@@ -73,8 +74,10 @@ export function WaysPastFor({
   linesOnly?: boolean;
   off?: boolean;
   testID?: string;
+  /** Kept by a card whose ticks unmount this, so the owners asked stay asked. */
+  onAsked?: () => void;
 }) {
-  const { ask, onAsk, sentRef } = useOwnerAsk(waits.ask);
+  const { ask, onAsk, sentRef } = useOwnerAsk(waits.ask, onAsked);
   const asks = !linesOnly && !waits.canBill && ask !== 'sent';
   const sent = say.ownersAsked(waits.owners);
 
