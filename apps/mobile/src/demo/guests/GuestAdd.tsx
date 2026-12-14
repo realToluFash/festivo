@@ -19,6 +19,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ContactsRaisedDetails } from '../../components/ContactsRaisedDetails.tsx';
 import { focusChecked } from '../../components/Field.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
 import { RadioMark } from '../../components/RadioMark.tsx';
@@ -1216,14 +1217,7 @@ function Refused({
       <Text size={16} weight="semibold" style={styles.lines}>
         {notAdded}
       </Text>
-      {raised && (
-        <>
-          <Text size={15} weight="semibold" style={styles.lines} testID="guests.review.raised">
-            {say.raisedTitle}
-          </Text>
-          <AmberLine ink text={say.raisedUntil} />
-        </>
-      )}
+      {raised && <ContactsRaisedDetails title={say.raisedTitle} line={say.raisedUntil} />}
       <Text size={14} weight="medium" style={[styles.secondary, styles.figures]}>
         {raised ? say.peopleOfRaised(after) : say.peopleOf(after)}
       </Text>
