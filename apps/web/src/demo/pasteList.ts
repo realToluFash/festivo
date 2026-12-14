@@ -168,7 +168,6 @@ export function coded(written: string): string {
   return written.replace(/^00/u, '+').replace(/\s+/gu, ' ');
 }
 
-/** The number with the organisation's code, or null where it isn't valid with it. */
 export function withCode(written: string, org: Org): string | null {
   const national = written.replace(/\D/gu, '').replace(/^0/u, '');
   if (national.length !== org.digits) return null;
@@ -431,7 +430,6 @@ export function pasteRows(text: string, org: Org): PasteRow[] {
   });
 }
 
-/** The number a nameless row is named by: the one chosen in its Phone block, else its first, as pasted. */
 export function namedBy(row: PastedRow, decisions: PasteDecisions): string | undefined {
   const chosen = /^use(\d+)$/u.exec(decisions[keyOf(row.row, 'phone')] ?? '');
 
@@ -453,7 +451,6 @@ export function dropped(decisions: PasteDecisions, row: number): boolean {
   return decisions[keyOf(row, 'row')] === 'drop';
 }
 
-/** A row's blocks as they stand: its Twice block follows the rows still in the list. */
 export function issuesOf(row: PasteRow, decisions: PasteDecisions): Issue[] {
   const twice = twiceIssue(row.row, row.same, decisions);
 
