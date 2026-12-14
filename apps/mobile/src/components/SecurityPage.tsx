@@ -875,6 +875,7 @@ function ProofStep({
       asks={asks}
       opener={opener}
       onClose={onClose}
+      blankFirst={() => !spent.current}
       onContinue={async (password, code): Promise<ConfirmSays | null> => {
         if (spent.current) {
           const next = pressAfterLimit(heldProof(), proving.codeAsked);

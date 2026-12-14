@@ -7,7 +7,8 @@
     "asOfDay": "Hors ligne · mis à jour le {{day}} à {{time}}"
   },
   "pending": {
-    "loading": "Chargement…"
+    "loading": "Chargement…",
+    "oneMoment": "Un instant…"
   },
   "home": {
     "signedInTo": "Vous êtes connecté à {{name}}",

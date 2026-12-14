@@ -43,6 +43,7 @@ import { useWindowFrame } from '../layout/useLayout.ts';
 import { Glyph, type GlyphName } from './Glyph.tsx';
 import type { ShellSection } from './settingsShell.ts';
 import { TurningMark } from './SummaryRows.tsx';
+import { useTurningWords } from './ReadOut.tsx';
 import { MeasuredWords } from './Title.tsx';
 import type { CoverLayout } from './TodayCover.tsx';
 
@@ -161,6 +162,7 @@ export function Pill({
   const look = PILL[busy ? 'off' : kind];
   const sending = busy ? busyLabel : undefined;
   const shown = sending ?? label;
+  useTurningWords(busy, busyLabel);
   const off = busy || kind === 'off';
   const textSize = height >= tokens.sizeHitPhonePrimary ? 16 : TYPE.body;
   const ring = look.ring == null ? 0 : 1.5;
