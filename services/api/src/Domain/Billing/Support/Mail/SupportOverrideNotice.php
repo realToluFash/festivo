@@ -173,7 +173,7 @@ final readonly class SupportOverrideNotice implements NotificationTypeInterface
 
         return new RenderedNotification($this->userMailer->line($prefix . '.subject', $locale, $named), Str\join([
             $this->userMailer->line($prefix . '.body', $locale, [...$named, '{value}' => $value, '{ends}' => $this->userMailer->deadline($lastMinute, $owner, $locale)]),
-            $this->userMailer->line($prefix . '.after', $locale, $named),
+            $this->userMailer->line($prefix . (null === $notice['value'] ? '.after.feature' : '.after'), $locale, $named),
             $this->userMailer->line('supportOverride.see', $locale, ['{link}' => Str\trim_right($this->webOrigin, '/') . '/app/settings/plan-and-billing?organisation=' . $notice['organisationId']]),
             '--',
             $this->userMailer->line('supportOverride.footer', $locale, $named),

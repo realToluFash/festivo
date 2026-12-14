@@ -1,0 +1,17 @@
+# sc-150569: off Enterprise, the app's Data and control keeps its one line that deleting guest data is on the web.
+# Needs: signed in as the owner of an organisation never on Enterprise.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/data-and-control
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      text: '{{t:dataAndControl.onTheWeb}}'
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
+- extendedWaitUntil:
+    visible:
+      text: '{{t:dataAndControl.onTheWeb}}'
+    timeout: 10000
+- takeScreenshot: on-the-web

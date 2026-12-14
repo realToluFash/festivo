@@ -32,4 +32,12 @@ describe('the assistant panel’s sheet, as its demo draws it (sc-3982)', () => 
     expect(cssRule('.ap-titles', header)).toContain('flex-basis: 8rem;');
     expect(cssRule('.ap-head > .ap-text', header)).toContain('order: 1;');
   });
+
+  it('steps an area’s side padding in beside the panel, but leaves Seating and Messages edge to edge (sc-3993)', () => {
+    const desk = mediaBlock('(width > 40rem)', PANEL);
+
+    expect(
+      cssRule('.shell:has(> .ap) .shell-content.is-card:not(:has(> :is(.st, .ev-msgs)))', desk),
+    ).toContain('padding-inline: var(--spaceXxl);');
+  });
 });

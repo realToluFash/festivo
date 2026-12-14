@@ -18,6 +18,7 @@ use Symfony\Component\Uid\Uuid;
 #[ORM\Table(name: 'credit_corrections')]
 #[ORM\Index(name: 'idx_credit_correction_account', columns: ['billing_account_id', 'status'])]
 #[ORM\Index(name: 'idx_credit_correction_line', columns: ['billing_account_id', 'channel', 'line_date'])]
+#[ORM\Index(name: 'idx_credit_correction_stretch', columns: ['billing_account_id', 'channel', 'covers_from'])]
 class CreditCorrection
 {
     public const string REFERENCE = 'support/';
@@ -60,6 +61,11 @@ class CreditCorrection
         private ?DateTimeImmutable $lineDate,
         #[ORM\Column(type: Types::INTEGER, nullable: true)]
         private ?int $lineUnits,
+        /** The stretch of time a credit back's line covers, in UTC: that organisation's day when it was made, so a later change to its time zone does not move the sends it counts against (sc-169340). */
+        #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+        private ?DateTimeImmutable $coversFrom,
+        #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+        private ?DateTimeImmutable $coversUntil,
         #[ORM\Column(type: Types::TEXT)]
         private string $reason,
         #[ORM\ManyToOne(targetEntity: User::class)]
@@ -116,6 +122,16 @@ class CreditCorrection
     public function getLineUnits(): ?int
     {
         return $this->lineUnits;
+    }
+
+    public function getCoversFrom(): ?DateTimeImmutable
+    {
+        return $this->coversFrom;
+    }
+
+    public function getCoversUntil(): ?DateTimeImmutable
+    {
+        return $this->coversUntil;
     }
 
     public function getReason(): string

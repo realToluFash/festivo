@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 
 import { Glyph } from '../components/Glyph.tsx';
 import { offButton } from '../offButton.ts';
@@ -20,8 +20,7 @@ export function WaitBlock({
   /** The check's own Send, so a way past is refused wherever the check's Send is (sc-156159). */
   onGo?: (() => void) | undefined;
 }) {
-  const { act, tell, to } = useInbox();
-  const billing = billingOf(to.state);
+  const { act } = useInbox();
   const way = waits.way;
 
   return (
@@ -38,7 +37,7 @@ export function WaitBlock({
           {line}
         </p>
       ))}
-      <div className="mg-waits-past">
+      <WaysPast>
         {way != null && (
           <button
             type="button"
@@ -53,24 +52,53 @@ export function WaitBlock({
             {way.word}
           </button>
         )}
-        {billing === 'add' ? (
-          <button
-            type="button"
-            className="desk-text"
-            onClick={() => tell(`${MW.addCredits} has its own design.`)}
-          >
-            {MW.addCredits}
-          </button>
-        ) : (
-          <AskOwner start={billing} owners={ownersOf(to.state)} />
-        )}
-      </div>
+      </WaysPast>
+    </div>
+  );
+}
+
+/** sc-114844's ways past for the reader's role, after any Send without: Add credits with billing.manage, Ask an owner without it. */
+export function WaysPast({
+  children = null,
+  asked = false,
+  onAsked,
+}: {
+  children?: ReactNode;
+  /** The owners were already asked from this card, so the way past opens on the sent line. */
+  asked?: boolean;
+  onAsked?: () => void;
+}) {
+  const { tell, to } = useInbox();
+  const billing = billingOf(to.state);
+
+  return (
+    <div className="mg-waits-past">
+      {children}
+      {billing === 'add' ? (
+        <button
+          type="button"
+          className="desk-text"
+          onClick={() => tell(`${MW.addCredits} has its own design.`)}
+        >
+          {MW.addCredits}
+        </button>
+      ) : (
+        <AskOwner start={asked ? 'sent' : billing} owners={ownersOf(to.state)} onSent={onAsked} />
+      )}
     </div>
   );
 }
 
 /** Ask an owner, for a member without billing.manage (sc-3963): the owners sent the link, or Not sent and try again. */
-export function AskOwner({ start, owners }: { start: Exclude<Billing, 'add'>; owners: number }) {
+export function AskOwner({
+  start,
+  owners,
+  onSent,
+}: {
+  start: Exclude<Billing, 'add'>;
+  owners: number;
+  onSent?: (() => void) | undefined;
+}) {
   const { focus } = useInbox();
   const [billing, setBilling] = useState<Billing>(start);
   const timer = useRef<number | undefined>(undefined);
@@ -82,6 +110,7 @@ export function AskOwner({ start, owners }: { start: Exclude<Billing, 'add'>; ow
     setBilling('asking');
     timer.current = window.setTimeout(() => {
       setBilling('sent');
+      onSent?.();
       focus('asked');
     }, ASKING_MS);
   }

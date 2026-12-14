@@ -228,7 +228,7 @@ describe('never on Enterprise (sc-150569)', () => {
     expect(hubCard(t, exported, domains, fixed([]), 'Lumen', 'en')).toEqual({
       does: 'enterprise',
       says: 'Email domains and the audit log come with Enterprise',
-      line: 'Email domains and the audit log. Guests’ details are erased 365 days after an event on every plan, and on Enterprise an owner chooses how long. Export all data, a guest’s request and the assistant are on every plan.',
+      line: 'Email domains and the audit log. Guests’ details are erased 365 days after an event, and on Enterprise an owner chooses how long. Export all data, a guest’s request and the assistant are on every plan.',
     });
     expect(hubCard(t, exported, domains, page({ plan: 'free' }), 'Lumen', 'en').says).toBe(
       'These come with Enterprise',

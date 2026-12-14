@@ -18,6 +18,15 @@ export function proposedAt(plan: SeatingPlan, tableId: string, seat: number): Se
   return at == null ? null : (plan.guests.find((guest) => guest.id === at.guestId) ?? null);
 }
 
+/** A companion with no name of their own reads as their seated chair does, "Held for a companion", with the Proposed prefix. */
+export function proposedChairWord(t: TFunction, proposed: SeatingGuest): string {
+  const name = proposed.fullName?.trim() ?? '';
+
+  return name === ''
+    ? t('autoSeat.chairProposedHeld')
+    : t('autoSeat.chairProposed', { name: proposed.fullName });
+}
+
 /** A table keeps its dashed amber edge while it still has someone proposed: accepting, discarding or seating them by hand takes it away. */
 export function hasProposed(plan: SeatingPlan, tableId: string): boolean {
   return (proposalOf(plan)?.tables.find((one) => one.tableId === tableId)?.seats.length ?? 0) > 0;

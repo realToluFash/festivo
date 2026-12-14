@@ -63,7 +63,7 @@ export function CostsCard({
                   <MoneyRow
                     title={BW.perHeadSettled}
                     line={
-                      read.perHead.settled == null ? C.nobodyYes : C.forSaidYes(read.heads.settled)
+                      read.perHead.settled == null ? C.nobodyYes : bsay.coming(read.heads.settled)
                     }
                     value={
                       read.perHead.settled == null
@@ -79,7 +79,7 @@ export function CostsCard({
                 row: (
                   <MoneyRow
                     title={BW.perHeadIfAll}
-                    line={C.forAll(read.heads.ifAll)}
+                    line={bsay.coming(read.heads.ifAll)}
                     value={money(read.perHead.ifAll, locale)}
                     quiet
                   />

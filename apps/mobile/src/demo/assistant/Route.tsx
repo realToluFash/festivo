@@ -6,7 +6,7 @@ import { useLinkMove } from '../OrgSwitcher.tsx';
 import { EVENT_IN } from '../events/EventLink.ts';
 import { EventScreen } from '../events/EventPage.tsx';
 import { EventsShell } from '../events/Route.tsx';
-import { eventOf } from '../guests/GuestsModel.ts';
+import { clockOf, eventOf } from '../guests/GuestsModel.ts';
 import { AssistantProvider } from './AssistantState.tsx';
 import { DraftProvider } from './DraftState.tsx';
 import { type Start, assistantStateOf, startOf } from './assistantModel.ts';
@@ -18,6 +18,8 @@ import {
   overviewStateOf,
 } from './overviewAsk.ts';
 
+const NOW = clockOf('inUse');
+
 /** /demo/assistant: sc-3983's assistant over Guests, by ?state=; every area of the event has the button, and the title* states open Guests or Messages closed, in English or Portuguese, for the title row (Decided 13 Dec); titleMessagesLinked opens Messages as its link from another organisation does, with Now working in; titleSeating and titleBudget open Seating, a colleague on the plan, and Budget, Live showing, with the assistant open. With ?draft=, sc-3994's draft over Messages or Overview; with ?overview=, sc-147479's questions on Overview. */
 export function AssistantRoute() {
   const params = useLocalSearchParams<{ state?: string; draft?: string; overview?: string }>();
@@ -25,6 +27,7 @@ export function AssistantRoute() {
   const onOverview = overviewStateOf(params.overview);
   const state = assistantStateOf(params.state);
   const start = startOf(state);
+  const guests = start.area !== 'guests' ? null : state === 'titleGuestsPt' ? 'exportPt' : 'inUse';
 
   return (
     <EventsShell>
@@ -39,7 +42,8 @@ export function AssistantRoute() {
               id={eventOf(null)}
               state={null}
               area={start.area}
-              guests={state === 'titleGuestsPt' ? 'exportPt' : 'inUse'}
+              guests={guests}
+              clock={guests == null ? NOW : undefined}
               seating={state === 'titleSeating' ? 'presenceOne' : null}
               budget={state === 'titleBudget' ? 'live_update' : null}
             />

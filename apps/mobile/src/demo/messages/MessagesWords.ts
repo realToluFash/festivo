@@ -83,6 +83,7 @@ export const W = {
   save: 'Save',
   saved: 'Saved',
   alreadyOnPage: 'The message is already on their page. Soirely tells them again by:',
+  alreadyOnPageFirst: 'The message is already on their page. Soirely tells them by:',
   filter: 'Filter',
   closeFilter: 'Close Filter',
   back: 'Back',
@@ -200,6 +201,7 @@ export const W = {
   notConfirmed2: 'Not confirmed',
   optedOut: 'Opted out',
   noEmailOrPhone: 'No email or phone',
+  pageOnly: 'On their page only',
   nobodyMatches: 'Nobody matches',
   closedDraft: 'This event is a draft. Make it live to write to your guests.',
   closedEnded:
@@ -334,6 +336,14 @@ export const say = {
   resend: (count: number) => `Resend to the ${count} not reached`,
   wasAddress: (address: string, bounced: boolean) =>
     bounced ? `Was ${address}, which bounced.` : `Was ${address}.`,
+  leftOutInProgress: (count: number) =>
+    count === 1
+      ? 'Leaves out one guest whose delivery is still in progress.'
+      : `Leaves out ${count} guests whose delivery is still in progress.`,
+  leftOutHeld: (count: number) =>
+    count === 1
+      ? 'Leaves out one guest whose delivery is held for credits.'
+      : `Leaves out ${count} guests whose delivery is held for credits.`,
   includesUnconfirmed: (count: number) =>
     count === 1
       ? 'Includes one guest whose delivery was not confirmed. They may already have this message.'
@@ -433,6 +443,7 @@ export const say = {
   cantBeToldCount: (count: number) => `${count} can’t be told`,
   failedCount: (count: number) => `${count} failed`,
   skippedCount: (count: number) => `${count} skipped`,
+  pageOnlyCount: (count: number) => `${count} on their page only`,
   heldCount: (count: number) => `${count} held`,
   smsCount: (parts: number, encoding: string, chars: number) =>
     `SMS · ${parts} ${parts === 1 ? 'part' : 'parts'} · ${encoding} · ${chars.toLocaleString('en-US')} characters`,

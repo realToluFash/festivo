@@ -15,12 +15,15 @@ import {
   PARKING_OF,
   PARKING_SEEN,
   READER,
+  earlierReachLine,
   filled,
   many,
   outReach,
   outsIn,
   reachFrom,
+  parkingOf,
   reachedOfThread,
+  whoOf,
 } from './messages.ts';
 import { type Bit, useInbox } from './messagesContext.ts';
 import { IW, REPLY_BY } from './messagesInvite.ts';
@@ -79,13 +82,20 @@ export function NotCancelledLine({ line }: { line: NotCancelled }) {
   );
 }
 
-export function Receipt({ reach, onWho }: { reach: Reach; onWho: () => void }) {
+export function Receipt({
+  reach,
+  line = filled(MW.seenBy, { count: reach.seen }),
+  onWho,
+}: {
+  reach: Reach;
+  line?: string;
+  onWho: () => void;
+}) {
   return (
     <div className="mg-receipt">
       <ReachBar reach={reach} />
       <p className="mg-receipt-words">
-        {filled(MW.reached, { count: reach.reached, total: reach.of })} ·{' '}
-        {filled(MW.seenBy, { count: reach.seen })}
+        {filled(MW.reached, { count: reach.reached, total: reach.of })} · {line}
       </p>
       <button type="button" className="desk-text mg-who" onClick={onWho}>
         {MW.whoItReached}
@@ -96,8 +106,6 @@ export function Receipt({ reach, onWho }: { reach: Reach; onWho: () => void }) {
 }
 
 function stageBits(out: Out, compact: boolean, groups: readonly Group[]): Bit[] {
-  const reach = outReach(out, groups);
-
   switch (out.stage) {
     case 'sending':
       return [{ words: MW.onTheirPage }, { words: `${READER} · ${out.at}` }];
@@ -105,13 +113,7 @@ function stageBits(out: Out, compact: boolean, groups: readonly Group[]): Bit[] 
       return [
         { words: MW.onTheirPage },
         { words: `${READER} · ${out.at}` },
-        ...(compact
-          ? [
-              {
-                words: `${filled(MW.reached, { count: reach.reached, total: reach.count })} · ${filled(MW.seenBy, { count: reach.seen })}`,
-              },
-            ]
-          : []),
+        ...(compact ? [{ words: earlierReachLine(out, groups) }] : []),
       ];
     default:
       return [{ words: out.at }];
@@ -120,8 +122,13 @@ function stageBits(out: Out, compact: boolean, groups: readonly Group[]): Bit[] 
 
 /** A message to many as it goes: ten seconds, Sending…, who it reached, or why nothing went; an earlier one keeps its reach in its line. */
 function OutItem({ out, compact }: { out: Out; compact: boolean }) {
-  const { act, focus, to } = useInbox();
+  const { inbox, act, focus, to } = useInbox();
   const reach = outReach(out, to.book.groups);
+  const of = reachedOfThread(out.thread, inbox);
+  const pageOnly =
+    of === 'pageOnly' && outsIn(inbox, out.thread).at(-1) === out
+      ? whoOf(inbox, of, out.thread, to.book.groups)
+      : null;
   const note = out.invite?.note.trim() ?? '';
   const bare = (out.invite != null && note === '') || (out.change != null && out.body.length === 0);
 
@@ -165,17 +172,20 @@ function OutItem({ out, compact }: { out: Out; compact: boolean }) {
         {out.notCancelled != null && <NotCancelledLine line={out.notCancelled} />}
         {out.stage === 'sent' && !compact && (
           <Receipt
-            reach={{
-              reached: reach.reached,
-              of: reach.count,
-              seen: reach.seen,
-              parts: [
-                { kind: 'reached', count: reach.reached },
-                { kind: 'none', count: reach.count - reach.reached },
-              ],
-            }}
+            reach={
+              pageOnly?.reach ?? {
+                reached: reach.reached,
+                of: reach.count,
+                seen: reach.seen,
+                parts: [
+                  { kind: 'reached', count: reach.reached },
+                  { kind: 'none', count: reach.count - reach.reached },
+                ],
+              }
+            }
+            {...(pageOnly == null ? {} : { line: pageOnly.line })}
             onWho={() => {
-              act({ kind: 'reached', of: 'new', thread: out.thread });
+              act({ kind: 'reached', of: pageOnly == null ? 'new' : of, thread: out.thread });
               focus('heading');
             }}
           />
@@ -276,7 +286,7 @@ export function StreamItems({ thread }: { thread: ConvoId }) {
             <Receipt
               reach={reachFrom(PARKING_OF, PARKING_SEEN, inbox.unreached)}
               onWho={() => {
-                act({ kind: 'reached', of: reachedOfThread('parking', inbox), thread: 'parking' });
+                act({ kind: 'reached', of: parkingOf(inbox), thread: 'parking' });
                 focus('heading');
               }}
             />

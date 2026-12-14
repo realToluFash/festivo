@@ -79,6 +79,7 @@ import { readOut } from '../ReadOut.tsx';
 import { useAudienceMatch } from '../messages/useAudienceMatch.ts';
 import { type CostTurn, budgetResources, costTurnOf, costTurnWords } from './costAnswer.ts';
 import { chipWords, cardWords, costWords } from './draftWords.ts';
+import { type LastCount, lastCount } from './lastCount.ts';
 import { sharedDraftNow, useMessageDraftShared, waitInMessages } from './messageDraftStore.ts';
 import type { QuestionsOnlyState } from './QuestionsOnly.tsx';
 import { moveScreenReaderFocus } from '../screenReaderFocus.ts';
@@ -306,6 +307,9 @@ export function EventAssistant({
   const drafts = on && drafting != null;
   const [draftTools, setDraftTools] = useState<AssistantTools | null>(null);
   const notReplied = useAudienceMatch(eventId, drafts && open ? NOT_REPLIED : null, online);
+  const [notRepliedHeld, setNotRepliedHeld] = useState<LastCount | null>(null);
+  const notRepliedNow = lastCount(notRepliedHeld, eventId, notReplied.match?.count ?? null);
+  if (notRepliedNow !== notRepliedHeld) setNotRepliedHeld(notRepliedNow);
   const composer = useMessageDraftShared(drafts ? eventId : null).composer;
   const composed = composer?.held ?? null;
   const draft = [...turns].reverse().find((turn) => turn.message != null)?.message ?? null;
@@ -687,7 +691,7 @@ export function EventAssistant({
           closed: drafting.closed,
           today: dayIn(new Date(), drafting.timeZone),
           ...firstAndLastDay(drafting),
-          notReplied: notReplied.match?.count ?? 0,
+          notReplied: notRepliedNow?.count ?? 0,
         });
   const backOn = drafts && draftTools?.drafting.on === false ? draftTools.drafting.backOn : null;
 

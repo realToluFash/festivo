@@ -11,6 +11,8 @@ import {
   seatCardOf,
   seatChipsOf,
   seatGroupChip,
+  seatNamesAt,
+  seatPlanLine,
   isAssistantsProposal,
   seatOfferOf,
   settledSeatOutcome,
@@ -67,6 +69,17 @@ const FRIENDS = [
   guest('rui', 'Rui Duarte', { leadId: 'ines', groupName: 'Friends' }),
 ];
 const MARTA = guest('marta', 'Marta Silva');
+
+function say(key: string, args?: Record<string, unknown>): string {
+  if (key === 'seatAssist.plusUnnamed') return `${String(args?.names)} + ${String(args?.count)}`;
+  if (key === 'seatAssist.guestsOf')
+    return `${String(args?.count)} guest${args?.count === 1 ? '' : 's'} of ${String(args?.name)}`;
+  if (key === 'seatAssist.guests')
+    return `${String(args?.count)} guest${args?.count === 1 ? '' : 's'}`;
+  if (key === 'seatAssist.planFor')
+    return `A plan for ${String(args?.n)} of ${String(args?.count)}`;
+  return key;
+}
 
 function refs(ids: string[]) {
   return Object.fromEntries(ids.map((id) => [`g${id}`, { guestId: id, name: id }]));
@@ -186,6 +199,100 @@ describe('the card (sc-3993)', () => {
     expect(made.rows.map((row) => row.seats.map((one) => one.guestId))).toEqual([
       ['amaka', 'amaka2', 'amaka3'],
     ]);
+  });
+
+  it('counts each party’s unnamed companions after the guest they came with', () => {
+    const chidi = [
+      guest('chidi', 'Chidi Okeke'),
+      guest('ngozi', 'Ngozi Okeke', { leadId: 'chidi' }),
+      guest('chidi2', null, { leadId: 'chidi' }),
+    ];
+    const imran = guest('imran', 'Imran Ali');
+    const seated = plan([...AMAKA, ...chidi, imran]);
+    const namesOf = (ids: string[]) =>
+      seatNamesAt(
+        say as never,
+        'en',
+        seated,
+        { names: {} } as unknown as SeatCard,
+        {
+          seats: ids.map((guestId) => ({ guestId })),
+        } as never,
+      );
+
+    expect(namesOf(['amaka', 'amaka2', 'amaka3', 'imran'])).toBe('Amaka + 2 and Imran');
+    expect(namesOf(['imran', 'amaka', 'amaka2', 'amaka3'])).toBe('Imran and Amaka + 2');
+    expect(namesOf(['amaka', 'amaka2', 'amaka3', 'chidi', 'ngozi', 'chidi2'])).toBe(
+      'Amaka + 2, Chidi + 1 and Ngozi',
+    );
+  });
+
+  it('counts the unnamed places of a household without its named guest as theirs, by full name (sc-5223)', () => {
+    const chief = { leadId: 'chief', household: 'Chief Okonkwo-Williams' };
+    const household = plan([
+      guest('ifeoma', 'Ifeoma Okonkwo', chief),
+      guest('kamsi', 'Kamsi Okonkwo', chief),
+      guest('place1', null, chief),
+      guest('place2', null, chief),
+      guest('imran', 'Imran Ali'),
+    ]);
+    const namesOf = (ids: string[]) =>
+      seatNamesAt(
+        say as never,
+        'en',
+        household,
+        { names: {} } as unknown as SeatCard,
+        { seats: ids.map((guestId) => ({ guestId })) } as never,
+      );
+
+    expect(namesOf(['imran', 'place1', 'place2'])).toBe(
+      'Imran and 2 guests of Chief Okonkwo-Williams',
+    );
+    expect(namesOf(['place1', 'place2'])).toBe('2 guests of Chief Okonkwo-Williams');
+    expect(namesOf(['place1', 'ifeoma', 'kamsi', 'imran'])).toBe(
+      'Ifeoma, Kamsi, 1 guest of Chief Okonkwo-Williams and Imran',
+    );
+  });
+
+  it('counts a guest’s companions as theirs, by full name, once that guest is seated elsewhere', () => {
+    const seatedAlone = plan([
+      { ...AMAKA[0], seat: { kind: 'table', id: 't1', seat: 1 } } as unknown as SeatingGuest,
+      ...AMAKA.slice(1),
+      guest('lucia', 'Lucía Pérez'),
+    ]);
+
+    expect(
+      seatNamesAt(
+        say as never,
+        'en',
+        seatedAlone,
+        { names: {} } as unknown as SeatCard,
+        { seats: ['amaka2', 'amaka3', 'lucia'].map((guestId) => ({ guestId })) } as never,
+      ),
+    ).toBe('2 guests of Amaka Eze and Lucía');
+  });
+
+  it('keeps an accepted row’s companions as their guest’s once the plan no longer lists them, or has not loaded', () => {
+    const made = { ...card(), names: { amaka: 'Amaka Eze', amaka2: '', amaka3: '' } };
+    const sent = acceptableSeatRows(made, plan([...AMAKA, ...FRIENDS, MARTA]), ['t8']);
+    const accepted = settledSeatRows(made, sent, ['t8'], []);
+    const row = accepted.rows.find((one) => one.tableId === 't8') as SeatCard['rows'][number];
+    const namesIn = (now: SeatingPlan | null) =>
+      seatNamesAt(say as never, 'en', now, accepted, row);
+
+    expect(namesIn(plan([...AMAKA.slice(0, 2), ...FRIENDS, MARTA]))).toBe('Amaka + 2');
+    expect(namesIn(plan([AMAKA[0] as SeatingGuest, ...FRIENDS, MARTA]))).toBe('Amaka + 2');
+    expect(namesIn(null)).toBe('Amaka + 2');
+  });
+
+  it('counts companions it cannot place without a name to follow, never “of” nobody', () => {
+    const saved = { names: { imran: 'Imran Ali' } } as unknown as SeatCard;
+
+    expect(
+      seatNamesAt(say as never, 'en', null, saved, {
+        seats: ['imran', 'amaka2', 'amaka3'].map((guestId) => ({ guestId })),
+      } as never),
+    ).toBe('Imran and 2 guests');
   });
 
   it('says to ask again for the rest over 500', () => {
@@ -314,6 +421,65 @@ describe('Accept, Discard and Undo on the card (sc-3993, sc-147449)', () => {
       ['t8', 'cleared', false],
       ['t4', 'accepted', false],
     ]);
+  });
+
+  it('keeps the first line as the card arrived through a guest seated by a colleague, Accept all, Undo and Discard, while Accept all counts who is still proposed', () => {
+    const made = card();
+    const colleagueSeated = plan([
+      ...AMAKA.slice(0, 2),
+      { ...AMAKA[2], seat: { kind: 'table', id: 't1', seat: 2 } } as unknown as SeatingGuest,
+      ...FRIENDS,
+      MARTA,
+    ]);
+    const acceptAll = (now: SeatCard) =>
+      acceptableSeatRows(now, colleagueSeated, null).reduce((sum, row) => sum + row.people, 0);
+    const line = (now: SeatCard) => seatPlanLine(say as never, now);
+
+    expect(line(made)).toBe('A plan for 5 of 6');
+    expect(acceptAll(made)).toBe(4);
+
+    const sent = acceptableSeatRows(made, colleagueSeated, null);
+    const accepted = settledSeatRows(made, sent, ['t8', 't4'], []);
+    expect(line(accepted)).toBe('A plan for 5 of 6');
+    expect(acceptAll(accepted)).toBe(0);
+
+    const undone = undoneSeatRows(accepted, ['t8']);
+    expect(line(undone)).toBe('A plan for 5 of 6');
+    expect(acceptAll(undone)).toBe(2);
+
+    expect(line(clearedSeatRows(undone, pendingSeatRows(undone, colleagueSeated), 'Rest.'))).toBe(
+      'A plan for 5 of 6',
+    );
+    expect(line(discardedSeatRow(made, sent[0] as SeatCard['rows'][number]))).toBe(
+      'A plan for 5 of 6',
+    );
+  });
+
+  it('keeps a guest’s companions proposed, as theirs, once that guest is seated by hand elsewhere, and sends only them', () => {
+    const made = card();
+    const amakaSeated = plan([
+      { ...AMAKA[0], seat: { kind: 'table', id: 't1', seat: 1 } } as unknown as SeatingGuest,
+      ...AMAKA.slice(1),
+      ...FRIENDS,
+      MARTA,
+    ]);
+    const t8 = shownSeatRows(made, amakaSeated).find((row) => row.tableId === 't8');
+
+    expect(t8?.people).toBe(2);
+    expect(seatNamesAt(say as never, 'en', amakaSeated, made, t8 as never)).toBe(
+      '2 guests of Amaka Eze',
+    );
+    expect(
+      acceptableSeatRows(made, amakaSeated, ['t8']).flatMap((row) =>
+        row.seats.map((one) => one.guestId),
+      ),
+    ).toEqual(['amaka2', 'amaka3']);
+  });
+
+  it('reads a card saved before it kept its count with the guests in its rows', () => {
+    const { planned: _, ...saved } = card();
+
+    expect(seatPlanLine(say as never, saved)).toBe('A plan for 5 of 6');
   });
 
   it('puts the tables an Accept seated back to pending on Undo, and nothing else', () => {

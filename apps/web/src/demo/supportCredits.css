@@ -1,4 +1,4 @@
-/* sc-147455: Credits on sc-3952's Billing page, with Grant credits, Credit back and Awaiting approval. At 40rem and under each row stacks. */
+/* sc-147455: Credits on sc-3952's Billing page, with Grant credits, Credit back and Awaiting approval. At 40rem and under each row stacks. sc-170007: above it, Entries is one grid and each row a subgrid of it, so the action column is as wide as its widest label on every row and the amounts stay in one column. */
 
 .sc-balance {
   display: flex;
@@ -10,10 +10,6 @@
   margin: 0;
   color: var(--colorInkSecondary);
   font: var(--typeBody);
-}
-
-.sc-ledger {
-  grid-template-columns: 8rem minmax(0, 1fr) 6rem 8rem;
 }
 
 .sc-words {
@@ -28,6 +24,15 @@
 
 .sc-act {
   justify-self: end;
+}
+
+.sc-spent {
+  min-width: 0;
+  max-width: 100%;
+  color: var(--colorInkSecondary);
+  font: var(--typeBody);
+  text-align: end;
+  overflow-wrap: break-word;
 }
 
 .sc-asked {
@@ -80,6 +85,19 @@
   color: var(--colorInkSecondary);
 }
 
+@media (width > 40rem) {
+  .sb-rows.sc-entries {
+    display: grid;
+    grid-template-columns: 8rem minmax(0, 1fr) minmax(6rem, max-content) max-content;
+    column-gap: var(--spaceMd);
+  }
+
+  .sc-entries > .sc-ledger {
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+  }
+}
+
 @media (width <= 40rem) {
   .sc-ledger {
     grid-template-columns: minmax(0, 1fr) auto;
@@ -94,6 +112,10 @@
 
   .sc-ledger > .sc-act {
     justify-self: start;
+  }
+
+  .sc-ledger > .sc-spent {
+    text-align: start;
   }
 
   .sc-ledger > .sc-no-action {

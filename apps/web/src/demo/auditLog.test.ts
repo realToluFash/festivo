@@ -44,6 +44,9 @@ describe('Audit log (sc-611)', () => {
       ['Sunday, Oct 18', 9],
       ['Saturday, Oct 17', 2],
       ['Friday, Oct 16', 9],
+      ['Thursday, Oct 15', 3],
+      ['Wednesday, Oct 14', 5],
+      ['Friday, Oct 9', 1],
       ['Tuesday, Oct 6', 2],
     ]);
     expect(timeOf(entry('download'), LOCALE, LONDON)).toBe('10:05');

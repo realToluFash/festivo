@@ -3900,6 +3900,7 @@
     "changedMany": "{{tables}} han cambiado desde que se propuso. Vuelva a ejecutar «Sentar por grupos».",
     "runAgain": "Volver a ejecutar Sentar por grupos",
     "chairProposed": "Propuesta: {{name}}",
+    "chairProposedHeld": "Proposed: held for a companion",
     "guests_one": "{{count, number}} invitado",
     "guests_other": "{{count, number}} invitados",
     "guests_many": "{{count, number}} de invitados",
@@ -3972,7 +3973,10 @@
     "tableProposed": "{{name}}, asientos propuestos por el asistente",
     "plusUnnamed_one": "{{names}} + {{count, number}}",
     "plusUnnamed_other": "{{names}} + {{count, number}}",
-    "plusUnnamed_many": "{{names}} + {{count, number}}"
+    "plusUnnamed_many": "{{names}} + {{count, number}}",
+    "guestsOf_one": "{{count, number}} guest of {{name}}",
+    "guestsOf_other": "{{count, number}} guests of {{name}}",
+    "guestsOf_many": "{{count, number}} guests of {{name}}"
   },
   "draftAssist": {
     "reminder": "Redactar un recordatorio para quienes no han respondido",
@@ -6318,8 +6322,8 @@
     "newLine": "Empiece por verificar el dominio de correo de {{organisation}}.",
     "lockedSays": "Disponibles con Enterprise",
     "lockedLine": "Dominios de correo, registro de auditoría y eliminación de los datos de invitados tras cada evento. Exportar todos los datos, atender la solicitud de un invitado y el asistente están incluidos en todos los planes.",
-    "fixedSays": "Email domains and the audit log come with Enterprise",
-    "fixedLine": "Email domains and the audit log. Guests’ details are erased 365 days after an event on every plan, and on Enterprise an owner chooses how long. Export all data, a guest’s request and the assistant are on every plan.",
+    "fixedSays": "Los dominios de correo y el registro de auditoría vienen con Enterprise",
+    "fixedLine": "Dominios de correo y registro de auditoría. Los datos de los invitados se eliminan 365 días después de un evento y, con Enterprise, un propietario decide durante cuánto tiempo se conservan los datos. Exportar todos los datos, la solicitud de un invitado y el asistente están en todos los planes.",
     "leftSays": "{{organisation}} ha dejado Enterprise",
     "leftLine": "Los dominios de correo, el registro de auditoría y la eliminación de los datos de invitados están desactivados y se conservan tal cual. Vuelven a activarse con Enterprise.",
     "exportIdle": "Todo lo que guarda {{organisation}}, en un solo archivo",
@@ -11935,8 +11939,8 @@
     "emptyRun": "Ningún evento está en esta ejecución.",
     "emptyRunLine": "No envía ningún aviso y no elimina nada.",
     "holdFoot": "Retener un evento lo deja fuera de todas las ejecuciones hasta que un propietario o un administrador lo libere.",
-    "fixedFoot": "On Enterprise, an owner chooses how long and can hold an event back.",
-    "exportFirst": "To keep a guest list first, use Export on the event’s Guests page.",
+    "fixedFoot": "Con Enterprise, un propietario decide durante cuánto tiempo se conservan los datos y puede retener un evento.",
+    "exportFirst": "Para conservar antes una lista de invitados, use Exportar en la página Invitados del evento.",
     "holdBack": "Retener",
     "holdBackLabel": "Retener {{event}}",
     "held": "Retenido",
@@ -11971,7 +11975,7 @@
     "runCount_other": "{{count, number}} eventos están en la próxima ejecución.",
     "runCount_many": "{{count, number}} de eventos están en la próxima ejecución.",
     "lockedSays": "Disponible con Enterprise",
-    "lockedLine": "Con Enterprise, un propietario decide cuánto tiempo se conservan los datos de los invitados después de un evento, y Soirely los elimina a tiempo.",
+    "lockedLine": "Con Enterprise, un propietario decide durante cuánto tiempo se conservan los datos de los invitados después de un evento, y Soirely los elimina a tiempo.",
     "leftLine": "Desactivado el {{day}}, cuando {{organisation}} dejó Enterprise. El periodo y los eventos retenidos se conservan tal cual, y la eliminación se reactiva con Enterprise.",
     "refusedOwner": "Solo un propietario puede cambiar esto.",
     "refusedPlan": "Disponible con Enterprise",
@@ -12480,6 +12484,16 @@
     "perHeadNamed": "{{name}}, {{rate}} por persona",
     "perHeadHint_one": "{{lines}} también está en el presupuesto, así que puede que se cuenten dos veces los mismos invitados.",
     "perHeadHint_other": "{{lines}} también están en el presupuesto, así que puede que se cuenten dos veces los mismos invitados.",
-    "perHeadHint_many": "{{lines}} también están en el presupuesto, así que puede que se cuenten dos veces los mismos invitados."
+    "perHeadHint_many": "{{lines}} también están en el presupuesto, así que puede que se cuenten dos veces los mismos invitados.",
+    "switch": {
+      "failed": "No se ha cambiado. Compruebe su conexión y vuelva a intentarlo.",
+      "action": "Calcular su coste con el menú",
+      "done": "{{name}} se calcula ahora con el menú. Su tarifa de {{rate}} por persona ya no está.",
+      "doneNoRate": "{{name}} is costed from the menu now.",
+      "back": "{{name}} vuelve a costar {{rate}} por persona.",
+      "notBackGone": "No se ha recuperado. {{name}} ya no está en el presupuesto.",
+      "notBackCurrency": "No se ha recuperado. La moneda del evento ha cambiado desde entonces.",
+      "taken": "El presupuesto ya tiene un coste del menú."
+    }
   }
 }
