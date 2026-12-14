@@ -41,17 +41,28 @@ export const PAGE_ONLY_PEOPLE: readonly NotReached[] = [
   },
 ];
 
-/** Who a resend could tell on each channel: Tomás's address is bouncing, so Soirely does not email it, and Joaquín has neither. */
+/** Who a resend could tell on each channel: Tomás's address is bouncing, so Soirely does not email it, Joaquín has neither, and Kwame is on WhatsApp. */
 export const PAGE_ONLY_CAN: Partial<Record<PersonKey, readonly ChannelKey[]>> = {
-  kwame: ['email', 'sms'],
+  kwame: ['email', 'sms', 'wa'],
   marta: ['email'],
 };
 
-/** Why the resend's check leaves them out. */
-export const PAGE_ONLY_WHY: Partial<Record<PersonKey, readonly string[]>> = {
-  tomas: [W.addressBouncing, W.noPhone],
-  joaquin: [W.noEmail, W.noPhone],
-};
+/** Why the resend's check leaves them out: the reason for each ticked channel (sc-3966, Decided 14 Dec, point 2). */
+export function pageOnlyWhy(
+  person: NotReached,
+  ticks: Readonly<Record<ChannelKey, boolean>>,
+): readonly string[] {
+  const can = PAGE_ONLY_CAN[person.key] ?? [];
+  const why: Record<ChannelKey, string> = {
+    email: person.bounced != null ? W.addressBouncing : W.noEmail,
+    sms: person.mobile?.stopped === true ? W.stoppedTexts : W.noPhone,
+    wa: W.hasNotAgreedWhatsApp,
+  };
+
+  return (['email', 'sms', 'wa'] as const)
+    .filter((channel) => ticks[channel] && !can.includes(channel))
+    .map((channel) => why[channel]);
+}
 
 export const SENDING_LINE: Record<ChannelKey, ReachLine> = {
   email: { mark: 'sending', word: CHANNEL_WORD.email, reason: W.sending },

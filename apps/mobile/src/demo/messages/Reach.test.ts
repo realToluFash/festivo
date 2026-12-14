@@ -282,6 +282,7 @@ describe('the resend', () => {
       whatsApps: 0,
       credits: 2,
       whatsAppCredits: 0,
+      firstTell: false,
     });
   });
 
@@ -308,6 +309,7 @@ describe('the resend', () => {
       whatsApps: 0,
       credits: 27,
       whatsAppCredits: 0,
+      firstTell: false,
     });
   });
 
@@ -665,11 +667,34 @@ describe('a message sent with no channel ticked (?state=sentPageOnly)', () => {
     expect(resendTicksOf(m, 'draft')).toEqual(EMAIL);
     expect([check.n, check.count, check.still]).toEqual([96, 94, 2]);
     expect(check.names).toEqual([
-      `Tomás Ferreira · ${W.addressBouncing} · ${W.noPhone}`,
-      `Joaquín Ruiz · ${W.noEmail} · ${W.noPhone}`,
+      `Tomás Ferreira · ${W.addressBouncing}`,
+      `Joaquín Ruiz · ${W.noEmail}`,
     ]);
     expect(resendOf(m, 'draft', { email: false, sms: true, wa: false }).count).toBe(1);
     expect(resendOf(m, 'draft', { email: true, sms: true, wa: false }).count).toBe(94);
+  });
+
+  it('names each guest it still cannot tell by the ticked channels, never On their page only', () => {
+    const m = pageOnly();
+
+    expect(resendOf(m, 'draft', { email: false, sms: true, wa: false }).names).toEqual([
+      `Marta Silva · ${W.noPhone}`,
+      `Tomás Ferreira · ${W.noPhone}`,
+    ]);
+    expect(resendOf(m, 'draft', { email: true, sms: true, wa: false }).names).toEqual([
+      `Tomás Ferreira · ${W.addressBouncing} · ${W.noPhone}`,
+      `Joaquín Ruiz · ${W.noEmail} · ${W.noPhone}`,
+    ]);
+  });
+
+  it('says Soirely tells them by, with no again, for this message and every resend of it', () => {
+    const lineOf = (m: Messages) => resendSaysOf(resendOf(m, 'draft', EMAIL), EMAIL, 1500).line;
+
+    expect(lineOf(pageOnly())).toBe(W.alreadyOnPageFirst);
+    expect(resendOf(startOf('sentPageOnlyResent', false), 'draft').firstTell).toBe(true);
+    expect(resendSaysOf(resendOf(startOf('resend', false), 'parking'), EMAIL, 1500).line).toBe(
+      W.alreadyOnPage,
+    );
   });
 
   it('after a resend by email, counts 94 in progress by Email · Sending… and leaves 2 on their page only', () => {

@@ -900,6 +900,7 @@ export function ResendCard() {
   const { inbox, act, focus, tell, to } = useInbox();
   const resend = inbox.resend;
   const sentenceId = useId();
+  const lineId = useId();
   const stop = useSendingStopped('reached', RESEND_AT);
 
   if (resend == null) return null;
@@ -907,6 +908,7 @@ export function ResendCard() {
   const { thread, ticks } = resend;
   const check = resendOf(inbox, thread, ticks, to.book.groups);
   const none = check.count === 0;
+  const firstTell = reachedOfThread(thread, inbox) === 'pageOnly';
 
   function back(): void {
     act({ kind: 'reached', of: reachedOfThread(thread, inbox), thread });
@@ -924,8 +926,10 @@ export function ResendCard() {
       <p id={sentenceId} className="mg-check-sentence" tabIndex={-1} data-focus="check">
         {none ? many('noneTellable', check.waiting) : many('cannotUndo', check.count)}
       </p>
-      <p className="mg-check-line">{none ? MW.addFirst : MW.alreadyOnPage}</p>
-      <div className="mg-ticks">
+      <p id={lineId} className="mg-check-line">
+        {none ? MW.addFirst : firstTell ? MW.alreadyOnPageFirst : MW.alreadyOnPage}
+      </p>
+      <div className="mg-ticks" role="group" aria-labelledby={lineId}>
         {CHANNELS.map((channel) => (
           <TickChip
             key={channel}

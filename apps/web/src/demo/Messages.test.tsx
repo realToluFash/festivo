@@ -1460,11 +1460,13 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
         within(check).getByRole('checkbox', { name: 'SMS' }).getAttribute('aria-checked'),
       ).toBe('false');
       expect(
-        within(check).getByText('Tomás Ferreira · Address is bouncing · No phone number'),
+        within(check).getByRole('group', {
+          name: 'The message is already on their page. Soirely tells them by:',
+        }),
       ).toBeDefined();
-      expect(
-        within(check).getByText('Joaquín Ruiz · No email address · No phone number'),
-      ).toBeDefined();
+      expect(within(check).queryByText(/tells them again/u)).toBeNull();
+      expect(within(check).getByText('Tomás Ferreira · Address is bouncing')).toBeDefined();
+      expect(within(check).getByText('Joaquín Ruiz · No email address')).toBeDefined();
       fireEvent.click(within(check).getByRole('checkbox', { name: 'Email' }));
       fireEvent.click(within(check).getByRole('checkbox', { name: 'SMS' }));
       expect(within(check).getByRole('button', { name: 'Send to 1 person' })).toBeDefined();

@@ -196,6 +196,7 @@ export const MW = {
   wasAddress: 'Was {{address}}.',
   sendAgain: 'Send to {{name}} again',
   alreadyOnPage: 'The message is already on their page. Soirely tells them again by:',
+  alreadyOnPageFirst: 'The message is already on their page. Soirely tells them by:',
   leftOutInProgress_one: 'Leaves out one guest whose delivery is still in progress.',
   leftOutInProgress_other:
     'Leaves out {{count, number}} guests whose delivery is still in progress.',

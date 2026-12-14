@@ -83,6 +83,7 @@ export const W = {
   save: 'Save',
   saved: 'Saved',
   alreadyOnPage: 'The message is already on their page. Soirely tells them again by:',
+  alreadyOnPageFirst: 'The message is already on their page. Soirely tells them by:',
   filter: 'Filter',
   closeFilter: 'Close Filter',
   back: 'Back',

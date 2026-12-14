@@ -2115,10 +2115,15 @@ function pageOnlyBy(one: Unreached, ticks: Ticks): Ticks {
   };
 }
 
-function pageOnlyWhy(one: Unreached): readonly string[] {
+function pageOnlyWhy(one: Unreached, ticks: Ticks): readonly string[] {
   return [
-    ...(one.address == null ? [MW.noEmail] : emailWorks(one) ? [] : [MW.addressBouncing]),
-    ...(one.phone == null ? [MW.noPhone] : []),
+    ...(ticks.email && !emailWorks(one)
+      ? [one.address == null ? MW.noEmail : MW.addressBouncing]
+      : []),
+    ...(ticks.sms && (one.phone == null || one.phone.stopped === true)
+      ? [one.phone == null ? MW.noPhone : MW.stoppedTexts]
+      : []),
+    ...(ticks.whatsApp && WHATSAPP_NUMBERS[one.id] == null ? [MW.hasNotAgreedWhatsApp] : []),
   ];
 }
 
@@ -3040,7 +3045,7 @@ function pageOnlyResend(who: Who, ticks: Ticks): ResendCheck {
     held: countIn('held'),
     unconfirmed: 0,
     still: still.length + more - moreTold,
-    cant: still.map((one) => [one.name, ...pageOnlyWhy(one)].join(' · ')),
+    cant: still.map((one) => [one.name, ...pageOnlyWhy(one, ticks)].join(' · ')),
     credits: texted.reduce((sum, one) => sum + (one.phone?.perPart ?? 1), 0) + whatsAppCredits,
     whatsAppCredits,
     texts: texted.length,

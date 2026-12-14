@@ -459,13 +459,23 @@ describe('Who it reached, a message sent on their page only (sc-3966, pm 14 Dec)
       waiting: 96,
       count: 94,
       still: 2,
-      cant: [
-        'Tomás Ferreira · Address is bouncing · No phone number',
-        'Joaquín Ruiz · No email address · No phone number',
-      ],
+      cant: ['Tomás Ferreira · Address is bouncing', 'Joaquín Ruiz · No email address'],
       credits: 0,
       inProgress: 0,
     });
+  });
+
+  it('names each one it still cannot tell by the ticked channels, never On their page only', () => {
+    expect(
+      resendOf(pageOnly, 'new', { email: false, sms: true, whatsApp: false }, GROUPS).cant.slice(
+        0,
+        2,
+      ),
+    ).toEqual(['Marta Silva · No phone number', 'Tomás Ferreira · No phone number']);
+    expect(resendOf(pageOnly, 'new', TICKS, GROUPS).cant).toEqual([
+      'Tomás Ferreira · Address is bouncing · No phone number',
+      'Joaquín Ruiz · No email address · No phone number',
+    ]);
   });
 
   it('tells only Kwame by SMS alone, and Kwame by SMS too with Email', () => {

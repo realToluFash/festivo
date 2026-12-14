@@ -51,7 +51,7 @@ import {
   PAGE_ONLY,
   PAGE_ONLY_CAN,
   PAGE_ONLY_PEOPLE,
-  PAGE_ONLY_WHY,
+  pageOnlyWhy,
   SENDING_LINE,
   isPageOnlyRow,
 } from './PageOnlySample.ts';
@@ -583,6 +583,8 @@ export interface ResendView {
   /** Each text at its mobile's rate a part, one for a text not confirmed, and each WhatsApp message at its number's. */
   credits: number;
   whatsAppCredits: number;
+  /** The message went on no channel, so nobody has been told before (pm, 14 Dec, point 1). */
+  firstTell: boolean;
 }
 
 export type ResendTicks = Readonly<Record<ChannelKey, boolean>>;
@@ -631,9 +633,8 @@ function tickedOf(channels: readonly ChannelKey[], ticks: ResendTicks): readonly
   return ticked.includes('wa') ? ticked.filter((channel) => channel !== 'sms') : ticked;
 }
 
-function whyNot(person: NotReached): string {
-  const why = isPageOnlyRow(person) ? PAGE_ONLY_WHY[person.key] : undefined;
-  if (why != null) return [person.name, ...why].join(' · ');
+function whyNot(person: NotReached, ticks: ResendTicks): string {
+  if (isPageOnlyRow(person)) return [person.name, ...pageOnlyWhy(person, ticks)].join(' · ');
   const lines = person.lines.filter(
     (line) => line.word !== W.theirPage && line.word !== W.theirInvitation,
   );
@@ -687,12 +688,13 @@ export function resendOf(
     names:
       of === 'parking' && m.sample == null && sample.length === 2
         ? RESEND.names
-        : cant.slice(0, 2).map(whyNot),
+        : cant.slice(0, 2).map((person) => whyNot(person, ticks)),
     texts: texted.length,
     whatsApps: whatsApped.length,
     credits:
       texted.reduce((sum, one) => sum + (one.person.mobile?.perPart ?? 1), 0) + whatsAppCredits,
     whatsAppCredits,
+    firstTell: isPageOnly(m, of),
   };
 }
 
@@ -716,7 +718,7 @@ export function resendSaysOf(check: ResendView, ticks: ResendTicks, balance: num
   ];
   return {
     head: none ? say.noneCanBeTold(check.n) : say.cannotUndo(check.count),
-    line: none ? W.noneCanBeToldLine : W.alreadyOnPage,
+    line: none ? W.noneCanBeToldLine : check.firstTell ? W.alreadyOnPageFirst : W.alreadyOnPage,
     ticks,
     notes:
       none || check.unconfirmed === 0
