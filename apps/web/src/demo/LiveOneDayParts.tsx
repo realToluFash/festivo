@@ -11,7 +11,6 @@ import { Glyph } from '../components/Glyph.tsx';
 import { dateLocale } from '../i18n/index.ts';
 import { distanceWords } from '../routes/app/events/distanceWords.ts';
 import type { ComingUpShows } from './liveOneDay.ts';
-import './comingUp.css';
 
 const OWNER_WORD: Record<MilestoneOwner, string> = {
   event: 'timeline.owner_event',
