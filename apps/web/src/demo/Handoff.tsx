@@ -23,6 +23,7 @@ import { OrgSwitcher } from './OrgSwitcher.tsx';
 import { MenuSheet } from './PhoneBar.tsx';
 import { VIEWERS } from './settings.ts';
 import '../components/eventSide.css';
+import './events.css';
 import './handoff.css';
 
 const PLACES = [
