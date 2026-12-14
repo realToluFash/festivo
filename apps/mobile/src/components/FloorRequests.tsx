@@ -110,6 +110,7 @@ export function RequestsPart({
   stops?:
     | {
         ref: (key: string) => (node: ViewInstance | TextInputInstance | null) => void;
+        heard: (key: string) => { onFocus: () => void; onBlur: () => void };
         onRun: (run: readonly string[]) => void;
       }
     | undefined;
@@ -144,6 +145,7 @@ export function RequestsPart({
     onRun?.(runKey === '' ? [] : runKey.split(' '));
   }, [runKey, onRun]);
   const stopRef = (id: string, part: RequestPart) => stops?.ref(requestStop(id, part));
+  const stopHeard = (id: string, part: RequestPart) => stops?.heard(requestStop(id, part)) ?? {};
 
   const firstRefs = useRef(new Map<string, ViewInstance | null>());
   const firstHeard = useRef(new Set<string>());
@@ -308,6 +310,7 @@ export function RequestsPart({
                     <TextField
                       accessibilityLabel={t('service.floor.requests.reason')}
                       ref={bothRefs(reasonRef, stopRef(request.id, 'reason'))}
+                      {...stopHeard(request.id, 'reason')}
                       value={reason}
                       onChangeText={(typed) => {
                         const next = typedWithin(reason, typed, DECLINE_REASON_MAX);
@@ -323,12 +326,14 @@ export function RequestsPart({
                       label={t('service.floor.requests.keep')}
                       tall={phone}
                       ref={stopRef(request.id, 'keep')}
+                      {...stopHeard(request.id, 'keep')}
                       onPress={() => keep(request)}
                       testID={`floor.request.keep.${request.id}`}
                     />
                     <PrimaryButton
                       label={t('service.floor.requests.declineSend')}
                       ref={stopRef(request.id, 'declineSend')}
+                      {...stopHeard(request.id, 'declineSend')}
                       onPress={() => void sendDecline(request)}
                       testID={`floor.request.declineSend.${request.id}`}
                     />
@@ -343,10 +348,13 @@ export function RequestsPart({
                     onTake={() => onTake(request)}
                     onDone={() => onDone(request)}
                     onDecline={() => openDecline(request)}
-                    buttonRef={(action) => (node) => {
-                      if (action === 'decline') declineRefs.current.set(request.id, node);
-                      stopRef(request.id, action)?.(node);
-                    }}
+                    button={(action) => ({
+                      ref: (node) => {
+                        if (action === 'decline') declineRefs.current.set(request.id, node);
+                        stopRef(request.id, action)?.(node);
+                      },
+                      ...stopHeard(request.id, action),
+                    })}
                   />
                 )
               )}
@@ -478,7 +486,7 @@ function RequestButtons({
   onTake,
   onDone,
   onDecline,
-  buttonRef,
+  button,
 }: {
   request: GuestRequestRead;
   actions: RequestAction[];
@@ -486,7 +494,11 @@ function RequestButtons({
   onTake: () => void;
   onDone: () => void;
   onDecline: () => void;
-  buttonRef: (action: RequestAction) => (node: ViewInstance | null) => void;
+  button: (action: RequestAction) => {
+    ref: (node: ViewInstance | null) => void;
+    onFocus?: () => void;
+    onBlur?: () => void;
+  };
 }) {
   const { t } = useTranslation();
   if (actions.length === 0) return null;
@@ -503,7 +515,7 @@ function RequestButtons({
           <PrimaryButton
             key={action}
             label={t(`service.floor.requests.${action}`)}
-            ref={buttonRef(action)}
+            {...button(action)}
             onPress={press[action]}
             testID={`floor.request.${action}.${request.id}`}
           />
@@ -512,7 +524,7 @@ function RequestButtons({
             key={action}
             label={t(`service.floor.requests.${action}`)}
             tall={phone}
-            ref={buttonRef(action)}
+            {...button(action)}
             onPress={press[action]}
             testID={`floor.request.${action}.${request.id}`}
           />

@@ -63,6 +63,7 @@ import { SETTLED_MS } from '../kit/keyboard.ts';
 import {
   PANEL_BACK,
   PANEL_CLOSE,
+  PANEL_END,
   PLAN_END,
   TAB_BAR,
   focusChain,
@@ -569,10 +570,8 @@ function Room({
 
     return at >= 0 ? (topRefs[at]?.current ?? null) : (tiles.current.get(stop) ?? null);
   };
-  useFocusChain(
-    [stops, intoPlan(pageTop, stops), docked ? panelStops(panelButtons) : []],
-    stopNode,
-  );
+  const panelRun = docked ? panelStops(panelButtons) : [];
+  useFocusChain([stops, intoPlan(pageTop, stops), panelRun], stopNode);
   const left = useRef<{ stop: string; at: number } | null>(null);
   const shutting = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const keysGoing = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -652,6 +651,39 @@ function Room({
     const to = lastPlanStop(drawnStops());
     if (to != null) moveKeysBack(stopNode(to));
   }
+  const drawnPanel = () => panelRun.filter((stop) => stopNode(stop)?.isConnected === true);
+  const panelLeft = useRef<{ stop: string; at: number } | null>(null);
+  const panelHeard = (key: string) => ({
+    onFocus: () => gate(PANEL_END, planEndOpen(drawnPanel(), key, PANEL_END)),
+    onBlur: () => {
+      panelLeft.current = { stop: key, at: Date.now() };
+      shutSoon(PANEL_END);
+    },
+  });
+  const closeAtEnd = panelHeard(PANEL_CLOSE);
+
+  function panelEndFocused(): void {
+    clearTimeout(shutting.current.get(PANEL_END));
+    const left = panelLeft.current;
+    const from = left != null && Date.now() - left.at < STRAY_MS ? left.stop : null;
+    panelLeft.current = null;
+    const to = pastPlanEnd(drawnPanel(), from, PANEL_END);
+    if (to != null) moveKeysBack(stopNode(to));
+  }
+  // The panel's ScrollView trades a Tab bound for the tab bar for Close, so its last button names this, which hands focus on (lead, PR #6810).
+  const panelEnd = Platform.OS === 'android' && (
+    <Pressable
+      ref={tileRef(PANEL_END)}
+      onFocus={panelEndFocused}
+      onBlur={() => gate(PANEL_END, false)}
+      focusable={false}
+      accessible={false}
+      importantForAccessibility="no-hide-descendants"
+      style={styles.planEnd}
+      testID="room.panel.end"
+    />
+  );
+
   const panelBack = Platform.OS === 'android' && docked && (
     <Pressable
       ref={tileRef(PANEL_BACK)}
@@ -841,10 +873,16 @@ function Room({
       closeRef={tileRef(PANEL_CLOSE)}
       beforeClose={panelBack}
       closeHeard={{
-        onFocus: () => gate(PANEL_BACK, true),
-        onBlur: () => shutSoon(PANEL_BACK),
+        onFocus: () => {
+          gate(PANEL_BACK, true);
+          closeAtEnd.onFocus();
+        },
+        onBlur: () => {
+          shutSoon(PANEL_BACK);
+          closeAtEnd.onBlur();
+        },
       }}
-      stops={docked ? { ref: tileRef, onRun: setPanelButtons } : undefined}
+      stops={docked ? { ref: tileRef, heard: panelHeard, onRun: setPanelButtons } : undefined}
       cardLine={offlineAt.card && <OfflineLine said testID="room.card.offline" />}
       table={openTable}
       top={open?.top ?? null}
@@ -880,6 +918,7 @@ function Room({
     <View style={styles.docked} testID="room.docked">
       <ScrollView contentContainerStyle={styles.dockedBody} keyboardShouldPersistTaps="handled">
         {panel}
+        {panelEnd}
       </ScrollView>
     </View>
   );

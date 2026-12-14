@@ -5,6 +5,7 @@ import {
   PAGE_TOP,
   PANEL_BACK,
   PANEL_CLOSE,
+  PANEL_END,
   TAB_BAR,
   PLAN_END,
   focusChain,
@@ -15,6 +16,7 @@ import {
   pastPlanEnd,
   planEndOpen,
   planStops,
+  requestStop,
   requestStops,
   roomViews,
   topStops,
@@ -110,23 +112,41 @@ function isBetter(from: Rect, now: Rect, to: Rect, back: boolean): boolean {
   return (back ? -by : by) < 0;
 }
 
-/** A model of FocusFinder and React Native's ScrollView, not the platform: a device's Tab is QA's proof. A next named outside the page is traded for the view inside it that the ScrollView's search picks. A `closed` stop does not take focus, and a chain naming it goes on past it, as FocusFinder's user-specified search does. */
+interface Screen {
+  page: readonly string[];
+  at: ReadonlyMap<string, Rect>;
+  outside?: readonly string[];
+  /** The docked panel: a ScrollView of its own beside the page's, its stops placed in `at` too. */
+  panel?: readonly string[];
+}
+
+/** A model of FocusFinder and React Native's ScrollView, not the platform: a device's Tab is QA's proof. A next named outside the ScrollView holding focus, the page's or the docked panel's, is traded for the view inside it that the ScrollView's search picks. A `closed` stop does not take focus, and a chain naming it goes on past it, as FocusFinder's user-specified search does. */
 function press(
-  screen: { page: readonly string[]; at: ReadonlyMap<string, Rect>; outside: readonly string[] },
+  screen: Screen & { outside: readonly string[] },
   next: ReadonlyMap<string, string>,
   from: string,
   back: boolean,
   closed: ReadonlySet<string> = new Set(),
 ): string {
-  const { page, at, outside } = screen;
-  const along = (stop: string) =>
-    back ? [...next].find(([, to]) => to === stop)?.[0] : next.get(stop);
+  const { page, at, outside, panel = [] } = screen;
+  const scrollOf = (stop: string) => [page, panel].find((view) => view.includes(stop));
+  // Shift-Tab looks for the stop naming this one inside out, from the focused view's parents, so one in the same ScrollView is found first.
+  const along = (stop: string) => {
+    if (!back) return next.get(stop);
+    const naming = [...next].filter(([, to]) => to === stop).map(([by]) => by);
+
+    return (
+      naming.find((by) => scrollOf(by) === scrollOf(stop) && scrollOf(by) != null) ?? naming[0]
+    );
+  };
   let named = along(from);
   while (named != null && closed.has(named)) named = along(named);
   let answer: string;
   if (named != null) answer = named;
   else {
-    const open = [...page, ...outside].filter((stop) => stop === from || !closed.has(stop));
+    const open = [...page, ...panel, ...outside].filter(
+      (stop) => stop === from || !closed.has(stop),
+    );
     const ordinal = new Map(open.map((stop, at) => [stop, at]));
     // Fitted to qa6's docked walk on the device (#164156), not to AOSP: there UserSpecifiedFocusComparator keeps every link, backward ones too, and merges chains that meet under the head it set first. The device is the proof; this filter only reproduces it.
     const link = new Map(
@@ -143,10 +163,11 @@ function press(
     const on = sorted.indexOf(from);
     answer = sorted[(on + (back ? sorted.length - 1 : 1)) % sorted.length]!;
   }
-  if (!page.includes(from) || page.includes(answer)) return answer;
+  const scroll = scrollOf(from);
+  if (scroll == null || scroll.includes(answer)) return answer;
   const source = at.get(from)!;
   let found: string | undefined;
-  for (const stop of page) {
+  for (const stop of scroll) {
     if (stop === from || closed.has(stop)) continue;
     const rect = at.get(stop)!;
     if (
@@ -166,7 +187,7 @@ const HEARD = [...ORDER, ...GO, 'go.only', ...ROWS, ...SORTS];
 
 /** Tab or Shift-Tab pressed `presses` times; a landing on `PLAN_END` is handed on at once, as the room does, by the last stop heard leaving. */
 function walk(
-  screen: { page: readonly string[]; at: ReadonlyMap<string, Rect>; outside?: readonly string[] },
+  screen: Screen,
   stops: readonly string[],
   from: string,
   presses: number,
@@ -174,7 +195,9 @@ function walk(
   beside: readonly string[] = [],
 ): string[] {
   const outside = screen.outside ?? [TAB_BAR];
-  const tags = new Map([...screen.page, ...outside].map((stop, at) => [stop, at + 1]));
+  const tags = new Map(
+    [...screen.page, ...(screen.panel ?? []), ...outside].map((stop, at) => [stop, at + 1]),
+  );
   const byTag = new Map([...tags].map(([stop, tag]) => [tag, stop]));
   const next = new Map(
     [stops, beside].flatMap((run) =>
@@ -182,13 +205,19 @@ function walk(
     ),
   );
   const shown = stops.filter((stop) => tags.has(stop));
+  const shownBeside = beside.filter((stop) => tags.has(stop));
   const seen = [from];
   for (let at = 0; at < presses; at += 1) {
     const was = seen.at(-1)!;
     const closed = closedFrom(shown, was);
     if (was !== PANEL_CLOSE) closed.add(PANEL_BACK);
+    if (!planEndOpen(shownBeside, was, PANEL_END)) closed.add(PANEL_END);
     const landed = press({ ...screen, outside }, next, was, back, closed);
-    seen.push(handedOn(shown, was, landed));
+    seen.push(
+      landed === PANEL_END
+        ? pastPlanEnd(shownBeside, was, PANEL_END)!
+        : handedOn(shown, was, landed),
+    );
   }
 
   return seen;
@@ -212,7 +241,7 @@ function arrow(
   closed?: ReadonlySet<string>,
 ): string {
   const { page, at } = screen;
-  const foot = Math.max(...[...at.values()].map((rect) => rect.y + rect.h));
+  const foot = Math.max(...page.map((stop) => at.get(stop)!.y + at.get(stop)!.h));
   const tabs: Rect = { x: 0, y: foot + 40, w: 200, h: 60 };
   const shown = stops.filter((stop) => page.includes(stop));
   const shut = closed ?? closedFrom(shown, from);
@@ -304,16 +333,65 @@ const ONE_ABOVE_WIDE_LAST = drawn(
 );
 
 /** On its side with the panel docked beside the page: Alerts gives way to it, and the last table has tables to its right. */
-const DOCKED = {
-  ...drawn(
-    ['view.going', 'view.plan', 'view.list'],
-    ['Table 1', 'Table 2', 'Table 10', 'Row A'],
-    ['Table 6', 'Table 12', 'Table 7', 'Table 8'],
-    END_ROW,
-  ),
-  outside: ['panel.heading', PANEL_BACK, PANEL_CLOSE, 'panel.take', TAB_BAR],
-};
+const DOCKED_PAGE = drawn(
+  ['view.going', 'view.plan', 'view.list'],
+  ['Table 1', 'Table 2', 'Table 10', 'Row A'],
+  ['Table 6', 'Table 12', 'Table 7', 'Table 8'],
+  END_ROW,
+);
+
+type Button = readonly [stop: string, x: number, y: number, w: number];
+
+/** The docked panel right of the page, estimated from its styles: the heading, and Close at the panel's right edge, then a card's buttons inset two paddings from it and lower down, then `PANEL_END` across its foot. `sorted` is the order Android drew its stops in. */
+function docked(buttons: readonly Button[], sorted?: readonly string[]): Screen {
+  const panel = new Map<string, Rect>([
+    ['panel.heading', { x: 1016, y: 0, w: 280, h: 60 }],
+    [PANEL_BACK, { x: 1323, y: 0, w: 1, h: 1 }],
+    [PANEL_CLOSE, { x: 1340, y: 0, w: 60, h: 60 }],
+    ...buttons.map(([stop, x, y, w]) => [stop, { x, y, w, h: 48 }] as const),
+    [PANEL_END, { x: 1000, y: 400, w: 400, h: 1 }],
+  ]);
+
+  return {
+    page: DOCKED_PAGE.page,
+    at: new Map([...DOCKED_PAGE.at, ...panel]),
+    panel: sorted ?? [...panel.keys()],
+    outside: [TAB_BAR],
+  };
+}
+
+const DOCKED = docked([['panel.take', 1040, 200, 110]]);
 const DOCKED_BACK = panelStops(['panel.take']);
+
+const r1 = (part: Parameters<typeof requestStop>[1]) => requestStop('r1', part);
+
+/** A card's buttons in the panel: three, two once taken, Decline alone, and the reason, Keep and Send while declining (lead, PR #6810). */
+const CARDS: readonly (readonly [string, readonly Button[]])[] = [
+  [
+    'Take, Done and Decline',
+    [
+      [r1('take'), 1040, 200, 110],
+      [r1('done'), 1160, 200, 110],
+      [r1('decline'), 1280, 200, 90],
+    ],
+  ],
+  [
+    'Done and Decline, once taken',
+    [
+      [r1('done'), 1040, 200, 110],
+      [r1('decline'), 1160, 200, 110],
+    ],
+  ],
+  ['Decline alone', [[r1('decline'), 1040, 200, 110]]],
+  [
+    'the reason, Keep and Send, declining',
+    [
+      [r1('reason'), 1040, 200, 330],
+      [r1('keep'), 1040, 280, 110],
+      [r1('declineSend'), 1160, 280, 110],
+    ],
+  ],
+];
 
 const PLAN = planStops(roomViews(true), ORDER, GO, TAB_BAR);
 const ONE = planStops(roomViews(true), ORDER, ['go.only'], TAB_BAR);
@@ -446,27 +524,80 @@ describe('Tab on Plan with a hardware keyboard (sc-146603)', () => {
     ]);
   });
 
-  it('goes from Close through the panel’s buttons in their order and out, however Android sorted them round Close (qa7, #169074)', () => {
-    const buttons = ['panel.decline', 'panel.take', 'panel.done'];
-    const sortedRound = {
-      ...DOCKED,
-      outside: [
-        'panel.heading',
-        'panel.done',
-        PANEL_BACK,
-        PANEL_CLOSE,
-        'panel.decline',
-        'panel.take',
-        TAB_BAR,
-      ],
-    };
+  it.each(CARDS)(
+    'goes from Close through the docked panel’s buttons and out to the tab bar, and back with Shift-Tab, %s (qa7, #169074; lead, PR #6810)',
+    (_, buttons) => {
+      const screen = docked(buttons);
+      const named = buttons.map(([stop]) => stop);
+      const run = panelStops(named);
 
-    expect(walk(sortedRound, DOCKED_PLAN, PANEL_CLOSE, 4, false, panelStops(buttons))).toEqual([
+      expect(walk(screen, DOCKED_PLAN, PANEL_CLOSE, named.length + 1, false, run)).toEqual([
+        PANEL_CLOSE,
+        ...named,
+        TAB_BAR,
+      ]);
+      expect(walk(screen, DOCKED_PLAN, TAB_BAR, named.length + 2, true, run)).toEqual([
+        TAB_BAR,
+        ...[...named].reverse(),
+        PANEL_CLOSE,
+        'Table 12',
+      ]);
+    },
+  );
+
+  it.each(CARDS)(
+    'without the stop at the panel’s end its ScrollView trades Tab from the last button for Close, and with it Tab reaches the tab bar, %s (lead, PR #6810)',
+    (_, buttons) => {
+      const screen = docked(buttons);
+      const named = buttons.map(([stop]) => stop);
+      const last = named.at(-1)!;
+      const run = panelStops(named);
+
+      expect(
+        walk(
+          screen,
+          DOCKED_PLAN,
+          last,
+          1,
+          false,
+          run.filter((stop) => stop !== PANEL_END),
+        ),
+      ).toEqual([last, PANEL_CLOSE]);
+      expect(walk(screen, DOCKED_PLAN, last, 1, false, run)).toEqual([last, TAB_BAR]);
+    },
+  );
+
+  it('goes from Close out to the tab bar, and back, when no request has a button', () => {
+    expect(walk(docked([]), DOCKED_PLAN, PANEL_CLOSE, 1, false, panelStops([]))).toEqual([
       PANEL_CLOSE,
-      ...buttons,
       TAB_BAR,
     ]);
-    expect(walk(sortedRound, DOCKED_PLAN, PANEL_CLOSE, 1, true, panelStops(buttons))).toEqual([
+    expect(walk(docked([]), DOCKED_PLAN, TAB_BAR, 2, true, panelStops([]))).toEqual([
+      TAB_BAR,
+      PANEL_CLOSE,
+      'Table 12',
+    ]);
+  });
+
+  it('goes from Close through the panel’s buttons in their order, however Android sorted them round Close (qa7, #169074)', () => {
+    const [, buttons] = CARDS[0]!;
+    const named = buttons.map(([stop]) => stop);
+    const sortedRound = docked(buttons, [
+      'panel.heading',
+      r1('done'),
+      PANEL_BACK,
+      PANEL_CLOSE,
+      r1('decline'),
+      r1('take'),
+      PANEL_END,
+    ]);
+
+    expect(walk(sortedRound, DOCKED_PLAN, PANEL_CLOSE, 4, false, panelStops(named))).toEqual([
+      PANEL_CLOSE,
+      ...named,
+      TAB_BAR,
+    ]);
+    expect(walk(sortedRound, DOCKED_PLAN, PANEL_CLOSE, 1, true, panelStops(named))).toEqual([
       PANEL_CLOSE,
       'Table 12',
     ]);
@@ -785,8 +916,9 @@ describe('Tab through the docked panel’s requests (sc-146603)', () => {
       PANEL_BACK,
       PANEL_CLOSE,
       'request.r1.take',
+      PANEL_END,
       TAB_BAR,
     ]);
-    expect(panelStops([])).toEqual([PANEL_BACK, PANEL_CLOSE, TAB_BAR]);
+    expect(panelStops([])).toEqual([PANEL_BACK, PANEL_CLOSE, PANEL_END, TAB_BAR]);
   });
 });

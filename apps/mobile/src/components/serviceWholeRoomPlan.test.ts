@@ -136,7 +136,7 @@ describe("Service's whole room on the tablet (sc-4026)", () => {
     const panel = source.slice(source.indexOf('function Panel('));
 
     expect(source).toMatch(
-      /useFocusChain\(\s*\[stops, intoPlan\(pageTop, stops\), docked \? panelStops\(panelButtons\) : \[\]\],/u,
+      /const panelRun = docked \? panelStops\(panelButtons\) : \[\];\s*useFocusChain\(\[stops, intoPlan\(pageTop, stops\), panelRun\], stopNode\);/u,
     );
     expect(source).toMatch(
       /const panelBack = Platform\.OS === 'android' && docked && \(\s*<Pressable\s*ref=\{tileRef\(PANEL_BACK\)\}\s*onFocus=\{panelBackFocused\}\s*onBlur=\{\(\) => gate\(PANEL_BACK, false\)\}\s*focusable=\{false\}\s*accessible=\{false\}\s*importantForAccessibility="no-hide-descendants"/u,
@@ -145,7 +145,7 @@ describe("Service's whole room on the tablet (sc-4026)", () => {
       /const to = lastPlanStop\(drawnStops\(\)\);\s*if \(to != null\) moveKeysBack\(stopNode\(to\)\);/u,
     );
     expect(source).toMatch(
-      /beforeClose=\{panelBack\}\s*closeHeard=\{\{\s*onFocus: \(\) => gate\(PANEL_BACK, true\),\s*onBlur: \(\) => shutSoon\(PANEL_BACK\),\s*\}\}/u,
+      /beforeClose=\{panelBack\}\s*closeHeard=\{\{\s*onFocus: \(\) => \{\s*gate\(PANEL_BACK, true\);[\s\S]{0,80}?\},\s*onBlur: \(\) => \{\s*shutSoon\(PANEL_BACK\);/u,
     );
     expect(panel).toMatch(
       /\{beforeClose\}\s*<SecondaryButton\s*ref=\{closeRef\}[\s\S]*?\{\.\.\.closeHeard\}/u,
@@ -160,13 +160,35 @@ describe("Service's whole room on the tablet (sc-4026)", () => {
 
   it('on its side, names the docked panel’s request buttons in the chain after Close, so Android does not sort them round it (qa7, #169074)', () => {
     expect(source).toMatch(
-      /stops=\{docked \? \{ ref: tileRef, onRun: setPanelButtons \} : undefined\}/u,
+      /stops=\{docked \? \{ ref: tileRef, heard: panelHeard, onRun: setPanelButtons \} : undefined\}/u,
     );
     expect(source).toMatch(/onRefused=\{onRefused\}\s*stops=\{stops\}/u);
-    expect(requests).toMatch(/ref=\{buttonRef\(action\)\}[\s\S]*?ref=\{buttonRef\(action\)\}/u);
+    expect(requests).toMatch(/\{\.\.\.button\(action\)\}[\s\S]*?\{\.\.\.button\(action\)\}/u);
+    expect(requests).toMatch(
+      /ref: \(node\) => \{[\s\S]{0,240}?\.\.\.stopHeard\(request\.id, action\),/u,
+    );
+    for (const part of ['reason', 'keep', 'declineSend'])
+      expect(requests).toMatch(
+        new RegExp(`\\{\\.\\.\\.stopHeard\\(request\\.id, '${part}'\\)\\}`, 'u'),
+      );
     expect(requests).toMatch(/ref=\{bothRefs\(reasonRef, stopRef\(request\.id, 'reason'\)\)\}/u);
     expect(requests).toMatch(/ref=\{stopRef\(request\.id, 'keep'\)\}/u);
     expect(requests).toMatch(/ref=\{stopRef\(request\.id, 'declineSend'\)\}/u);
+  });
+
+  it('on its side, ends the docked panel’s ScrollView on a stop that hands Tab from its last button on to the tab bar, open only beside that button (lead, PR #6810)', () => {
+    expect(source).toMatch(
+      /onFocus: \(\) => gate\(PANEL_END, planEndOpen\(drawnPanel\(\), key, PANEL_END\)\),\s*onBlur: \(\) => \{\s*panelLeft\.current = \{ stop: key, at: Date\.now\(\) \};\s*shutSoon\(PANEL_END\);/u,
+    );
+    expect(source).toMatch(
+      /const to = pastPlanEnd\(drawnPanel\(\), from, PANEL_END\);\s*if \(to != null\) moveKeysBack\(stopNode\(to\)\);/u,
+    );
+    expect(source).toMatch(
+      /<Pressable\s*ref=\{tileRef\(PANEL_END\)\}\s*onFocus=\{panelEndFocused\}\s*onBlur=\{\(\) => gate\(PANEL_END, false\)\}\s*focusable=\{false\}\s*accessible=\{false\}/u,
+    );
+    expect(source).toMatch(/\{panel\}\s*\{panelEnd\}\s*<\/ScrollView>/u);
+    expect(source).toMatch(/gate\(PANEL_BACK, true\);\s*closeAtEnd\.onFocus\(\);/u);
+    expect(source).toMatch(/shutSoon\(PANEL_BACK\);\s*closeAtEnd\.onBlur\(\);/u);
   });
 
   it('opens the plan end for the table that keeps focus when docking its panel takes Alerts out of the run (qa6, #164156)', () => {

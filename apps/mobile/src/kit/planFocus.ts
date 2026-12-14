@@ -35,9 +35,12 @@ export function requestStops(
   );
 }
 
-/** The docked panel's run: the stop before Close, Close, its buttons, then out to the tab bar as the plan leaves beside Alerts. */
+/** A stop at the end of the docked panel's ScrollView, as `PLAN_END` is at the page's: the panel's last button names it, since a Tab bound for the tab bar would be traded for Close (lead, PR #6810). */
+export const PANEL_END = 'panel.end';
+
+/** The docked panel's run: the stop before Close, Close, its buttons, then out to the tab bar through `PANEL_END`. */
 export function panelStops(buttons: readonly string[]): string[] {
-  return [PANEL_BACK, PANEL_CLOSE, ...buttons, TAB_BAR];
+  return [PANEL_BACK, PANEL_CLOSE, ...buttons, PANEL_END, TAB_BAR];
 }
 
 /** Back, then the bar's buttons, in the page's order. Android sorts a stop no chain names out of place among chained ones, so on Plan these name their next too. */
@@ -105,22 +108,30 @@ export function focusChain(
   return next;
 }
 
-/** The plan's last drawn stop, the one before `PLAN_END`. */
-export function lastPlanStop(drawn: readonly string[]): string | null {
-  const end = drawn.indexOf(PLAN_END);
+/** The plan's last drawn stop, the one before `PLAN_END`, or the one before another run's `end`. */
+export function lastPlanStop(drawn: readonly string[], end = PLAN_END): string | null {
+  const at = drawn.indexOf(end);
 
-  return end >= 1 ? drawn[end - 1]! : null;
+  return at >= 1 ? drawn[at - 1]! : null;
 }
 
 /** Whether `PLAN_END` takes focus while `focused` holds it: only beside the plan's last stop, so an arrow key from any other stop, or from the tab bar, passes it by (lead, PR #6339). */
-export function planEndOpen(drawn: readonly string[], focused: string | null): boolean {
-  return focused != null && lastPlanStop(drawn) === focused;
+export function planEndOpen(
+  drawn: readonly string[],
+  focused: string | null,
+  end = PLAN_END,
+): boolean {
+  return focused != null && lastPlanStop(drawn, end) === focused;
 }
 
 /** Where `PLAN_END` hands focus on: out, when it came from the stop before it, and otherwise back to that stop, as Shift-Tab from the way out arrives there. */
-export function pastPlanEnd(drawn: readonly string[], from: string | null): string | null {
-  const before = lastPlanStop(drawn);
+export function pastPlanEnd(
+  drawn: readonly string[],
+  from: string | null,
+  end = PLAN_END,
+): string | null {
+  const before = lastPlanStop(drawn, end);
   if (before == null) return null;
 
-  return from === before ? (drawn[drawn.indexOf(PLAN_END) + 1] ?? null) : before;
+  return from === before ? (drawn[drawn.indexOf(end) + 1] ?? null) : before;
 }
