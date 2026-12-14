@@ -11,6 +11,7 @@ use App\Enum\NotificationChannel;
 use App\Enum\NotificationDeliveryStatus;
 use DateTimeImmutable;
 use DateTimeInterface;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Psl\Dict;
 use Psl\Iter;
@@ -62,30 +63,48 @@ final readonly class BeforeYouComeSends
             ['type' => BeforeYouCome::NAME, 'event' => $event->getId()->toRfc4122()],
         );
 
+        $noEmail = $this->noEmail($deliveries);
+
         return [
             'id' => self::ID,
             'name' => self::NAME,
             'channels' => Vec\sort(Vec\unique(Vec\map($deliveries, static fn (array $delivery): string => Type\string()->coerce($delivery['channel'])))),
             'sentAt' => new DateTimeImmutable(Type\string()->coerce($sentAt))->format(DateTimeInterface::ATOM),
             'reached' => GuestMessageSerialiser::reached($deliveries),
-            'noEmail' => self::noEmail($deliveries),
+            'noEmail' => Iter\count($noEmail),
+            'noEmailGuests' => $noEmail,
             'deliveries' => $deliveries,
             'sending' => GuestMessageSerialiser::sending($deliveries),
         ];
     }
 
     /**
-     * The guests it reached by nothing because they have no email address and no text went to them: its summary's "{count} with no email address".
+     * The guests it reached by nothing because they have no email address and no text went to them, who have a mobile number: its summary's "{count} with no email address", and Who it reached's group of that name (sc-159881). A guest with neither stays in No email or phone.
      *
      * @param list<array<string, mixed>> $deliveries
+     *
+     * @return list<string>
      */
-    private static function noEmail(array $deliveries): int
+    private function noEmail(array $deliveries): array
     {
         $byGuest = Dict\group_by($deliveries, static fn (array $delivery): string => Type\string()->coerce($delivery['guestId']));
-
-        return Iter\count(Vec\filter(Vec\values($byGuest), static fn (array $theirs): bool => Iter\all(
+        $emailOnly = Vec\keys(Dict\filter($byGuest, static fn (array $theirs): bool => Iter\all(
             $theirs,
             static fn (array $delivery): bool => NotificationChannel::Email->value === $delivery['channel'] && DeliveryNotSentReason::NoAddress->value === $delivery['reason'],
         )));
+
+        if ([] === $emailOnly) {
+            return [];
+        }
+
+        $withMobile = Type\vec(Type\string())->coerce($this->connection->fetchFirstColumn(
+            <<<'SQL'
+                SELECT id FROM guests WHERE id IN (:guests) AND mobile IS NOT NULL AND mobile <> ''
+                SQL,
+            ['guests' => $emailOnly],
+            ['guests' => ArrayParameterType::STRING],
+        ));
+
+        return Vec\filter($emailOnly, static fn (string $guest): bool => Iter\contains($withMobile, $guest));
     }
 }

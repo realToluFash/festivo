@@ -128,6 +128,7 @@ final class BeforeYouComeTest extends ApiTestCase
         $this->add('Bisi Bello', 'bisi@example.test', null, GuestReply::NotComing);
         $this->add('Chidi Eze', 'chidi@example.test');
         $dayo = $this->add('Dayo Ade', null, '+447700900004', GuestReply::Coming);
+        $this->add('Efe Ola', null, null, GuestReply::Coming);
 
         self::assertSame(['date' => '2026-12-18', 'count' => 1], $this->row()['next'], 'Dayo cannot be reached by email, so is not counted');
 
@@ -146,7 +147,7 @@ final class BeforeYouComeTest extends ApiTestCase
         self::assertSame([['email', 'failed', 'no_address']], $this->deliveriesOf($dayo));
 
         $send = $this->send();
-        self::assertSame([0, ['email'], 1], [$send['reached'], $send['channels'], $send['noEmail']], 'Dayo is counted among those with no email address');
+        self::assertSame([0, ['email'], 1, [$dayo]], [$send['reached'], $send['channels'], $send['noEmail'], $send['noEmailGuests']], 'Dayo is counted among those with no email address, and Efe, with no mobile number either, is not (sc-159881)');
         self::assertSame(['date' => '2026-12-18', 'count' => 1], $this->row()['sent']);
         self::assertNull($this->row()['next']);
         self::assertTrue($this->row()['on']);

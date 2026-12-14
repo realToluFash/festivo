@@ -4511,6 +4511,7 @@ const BAR: Record<ReceiptGroup, string> = {
   tooLate: 'not-sent',
   optedOut: 'opted-out',
   skipped: 'not-sent',
+  noEmail: 'none',
   cant: 'none',
   pageOnly: 'none',
   reached: 'reached',
@@ -5248,6 +5249,7 @@ const RECEIPT_MARK: Record<ReceiptGroup, Mark> = {
   tooLate: 'notsent',
   optedOut: 'optout',
   skipped: 'notsent',
+  noEmail: 'none',
   cant: 'none',
   pageOnly: 'none',
   reached: 'delivered',
@@ -5339,7 +5341,7 @@ function SentReceipt({
   adds: boolean;
 }) {
   const { t } = useTranslation();
-  const groups = receiptGroups(send.deliveries);
+  const groups = receiptGroups(send.deliveries, { noEmail: send.noEmailGuests });
   const inset = before ? beforeInsetOf(send.deliveries) : null;
   const of = groups.reduce((sum, one) => sum + one.guests.length, 0);
   const count = numberFormat(currentLocale());

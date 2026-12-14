@@ -43,6 +43,7 @@ const RECEIPT_MARK: Record<ReceiptGroup, MarkKey> = {
   tooLate: 'notsent',
   optedOut: 'optout',
   skipped: 'notsent',
+  noEmail: 'none',
   cant: 'none',
   pageOnly: 'none',
   reached: 'delivered',
@@ -152,7 +153,7 @@ function Receipt({
   before: boolean;
 }) {
   const { t } = useTranslation();
-  const groups = receiptGroups(send.deliveries);
+  const groups = receiptGroups(send.deliveries, { noEmail: send.noEmailGuests });
   const of = groups.reduce((sum, one) => sum + one.guests.length, 0);
   const sum = [
     t('eventMessages.reached', { count: send.reached, total: of }),
