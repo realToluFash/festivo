@@ -99,6 +99,8 @@ type Opener = RefObject<ScreenReaderTarget | null>;
 const ADDING_MS = 1200;
 /** pastedTwo: Aunty Bisi's line, the eighth row, holds two numbers. */
 const AUNTY_BISI = 'pasted-8';
+/** Wider than an iPhone SE leaves beside From contacts, so there Paste takes a line of its own. */
+const PASTE_ROOM = 176;
 
 /** A focused screen whose verb is pinned at its foot, over the keys while typing. */
 function PinnedScreen({
@@ -263,6 +265,7 @@ export function AddGuest({
   onPickClose: () => void;
 }) {
   const paste = usePasteList(onPasted, start === 'pasteListNothing');
+  const { fontScale } = useWindowDimensions();
   const kept = start === 'addNotAdded' || start === 'addOffline';
   const lucas = start === 'languageAdd';
   const [name, setName] = useState(
@@ -452,12 +455,9 @@ export function AddGuest({
           <View style={styles.contactsWay}>
             <FromContactsButton onPress={onFromContacts} />
           </View>
-          <PasteButton
-            onText={paste.onText}
-            inRow
-            label={W.pasteList}
-            testID="guests.add.pasteList"
-          />
+          <View style={[styles.pasteWay, { flexBasis: PASTE_ROOM * fontScale }]}>
+            <PasteButton onText={paste.onText} label={W.pasteList} testID="guests.add.pasteList" />
+          </View>
         </View>
         {paste.nothing && <NothingToPaste />}
         <Text size={14} weight="medium" style={[styles.secondary, styles.lines]}>
@@ -1367,6 +1367,7 @@ const styles = StyleSheet.create({
     rowGap: tokens.spaceSm,
   },
   contactsWay: { flexGrow: 1, flexBasis: 160 },
+  pasteWay: { flexGrow: 1 },
   contacts: {
     minHeight: 52,
     flexDirection: 'row',
