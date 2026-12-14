@@ -219,12 +219,7 @@ export function SmsWait({
 
   if (count === 0) return null;
 
-  const time = new Intl.DateTimeFormat(currentLocale(), {
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-    timeZone: 'UTC',
-  }).format(Date.UTC(2000, 0, 1, 9, 0));
+  const time = morningTime();
 
   return (
     <p className="mg-sms-wait">
@@ -232,4 +227,14 @@ export function SmsWait({
       {t(`eventMessages.${key}`, { count, time })}
     </p>
   );
+}
+
+/** 09:00, when a text waiting out the guest's night goes, in the reader's own clock style. */
+export function morningTime(): string {
+  return new Intl.DateTimeFormat(currentLocale(), {
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+    timeZone: 'UTC',
+  }).format(Date.UTC(2000, 0, 1, 9, 0));
 }

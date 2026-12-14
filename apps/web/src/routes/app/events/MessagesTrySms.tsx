@@ -4,9 +4,9 @@ import { useTranslation } from 'react-i18next';
 
 import { api } from '../../../api.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
-import { currentLocale } from '../../../i18n/index.ts';
 import { offButton } from '../../../offButton.ts';
 import { DeliveryMark } from './DeliveryMark.tsx';
+import { morningTime } from './MessagesChannels.tsx';
 import { WaysPast } from './MessagesWaysPast.tsx';
 
 /** Try SMS instead, pressed (sc-3966): nothing goes until Send by SMS. The guest's own text counted, its credits, and either wait come first. */
@@ -123,7 +123,7 @@ export function TrySmsCard({
       {check.textsWaiting > 0 && (
         <p className="mg-try-sms-wait">
           <Glyph name="clock" size={15} weight={2.2} />
-          {t('eventMessages.who.textWaitsUntil', { time: morning() })}
+          {t('eventMessages.who.textWaitsUntil', { time: morningTime() })}
         </p>
       )}
       {held && (
@@ -162,14 +162,4 @@ export function TrySmsCard({
       </div>
     </div>
   );
-}
-
-/** 09:00, when a text waiting out the guest's night goes, in the reader's own clock style. */
-function morning(): string {
-  return new Intl.DateTimeFormat(currentLocale(), {
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-    timeZone: 'UTC',
-  }).format(Date.UTC(2000, 0, 1, 9, 0));
 }

@@ -198,6 +198,7 @@ import {
   LetThemKnowBy,
   SendCredits,
   InsteadOfSms,
+  morningTime,
   SmsReach,
   SmsWait,
   WhatsAppReach,
@@ -5487,16 +5488,6 @@ function morningWords(delivery: GuestMessageDelivery, t: TFunction): string | nu
   return delivery.state === 'queued' && delivery.waitsForMorning === true
     ? t('eventMessages.waitingUntil', { time: morningTime() })
     : null;
-}
-
-/** 09:00, when a text waiting out the guest's night goes, in the reader's own clock style. */
-function morningTime(): string {
-  return new Intl.DateTimeFormat(currentLocale(), {
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-    timeZone: 'UTC',
-  }).format(Date.UTC(2000, 0, 1, 9, 0));
 }
 
 /** The receipt while the deliveries load: the manual pane's quiet shapes, hidden from screen readers, no spinner. */
