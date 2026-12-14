@@ -143,17 +143,20 @@ const ASK_AFTER_MS = 800;
 const MENU_AFTER_MS = 300;
 
 function reachedLine(m: Messages, of: ReachedOf, locale: string): string {
-  const told = channelsWords(parkingWentOn(m.sample), locale);
   if (of === 'parking' || of === 'receipts')
     return [
       W.allGuests,
-      say.onPageTold(of === 'receipts' ? channelsWords(['email', 'wa'], locale) : told),
+      say.onPageTold(
+        channelsWords(of === 'receipts' ? ['email', 'wa'] : parkingWentOn(m.sample), locale),
+      ),
       say.dayTime(dayWords(DAYS.parking, locale), PARKING_TIME),
     ].join(' · ');
   if (of === 'invite')
-    return [W.toAllGuests, told, say.dayTime(dayWords(DAYS.invite, locale), INVITE_TIME)].join(
-      ' · ',
-    );
+    return [
+      W.toAllGuests,
+      channelsWords(['email', 'sms'], locale),
+      say.dayTime(dayWords(DAYS.invite, locale), INVITE_TIME),
+    ].join(' · ');
   const draft = m.draft ?? blankDraft();
   const ticked = (['email', 'sms', 'wa'] as const).filter((key) => draft.channels[key]);
 
