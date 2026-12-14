@@ -1,0 +1,30 @@
+# sc-145124: on a tablet in ${ORIENT}, ${GUESTNAME} picked by Change on ${VIEW}, then a tap on their own full table (${PREFIX}${TABLE}) is refused with sc-4013's words and nothing changes. Vars: METRO_URL, ORIENT, EV, VIEW, GUEST, GUESTNAME, PREFIX, TABLE.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.view\.${VIEW}' }, timeout: 40000 }
+- waitForAnimationToEnd
+- tapOn: { id: 'seating\.view\.${VIEW}' }
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/events/${EV}?area=guests
+- extendedWaitUntil: { visible: { id: 'guests\.search' }, timeout: 40000 }
+- waitForAnimationToEnd
+- tapOn: '{{t:guestList.find}}'
+- waitForAnimationToEnd
+- eraseText: 60
+- inputText: ${GUESTNAME}
+- waitForAnimationToEnd
+- hideKeyboard
+- extendedWaitUntil: { visible: { id: 'guests\.row\.${GUEST}' }, timeout: 15000 }
+- tapOn: { id: 'guests\.row\.${GUEST}' }
+- extendedWaitUntil: { visible: { id: 'guest\.seat\.change' }, timeout: 20000 }
+- waitForAnimationToEnd
+- tapOn: { id: 'guest\.seat\.change', retryTapIfNoChange: true }
+- extendedWaitUntil: { visible: { id: 'seating\.bar\.cancel' }, timeout: 30000 }
+- waitForAnimationToEnd
+- assertVisible: '{{t:seating.pickOne}}'
+- tapOn: { id: '${PREFIX}\.${TABLE}' }
+- extendedWaitUntil: { visible: '{{t:seating.tableFull}}', timeout: 20000 }
+- assertNotVisible: { id: 'seating\.bar\.undo' }
+- takeScreenshot: refused

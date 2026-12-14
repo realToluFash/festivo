@@ -1,0 +1,34 @@
+{
+  "rules": [
+    {
+      "rule": "Artifact",
+      "roles": ["dev", "dev2", "dev3", "dev4", "dev5", "lead", "qa", "qa2", "qa3"],
+      "ask": 25203
+    },
+    {
+      "rule": "Bash(npx expo install:*)",
+      "roles": ["dev", "dev2", "dev3", "dev4", "dev5"],
+      "ask": 80655
+    },
+    {
+      "rule": "Bash(git push --force-with-lease:*)",
+      "roles": ["dev", "dev2", "dev3", "dev4", "dev5", "ops", "l10n", "ux"],
+      "ask": 102110
+    },
+    {
+      "rule": "Bash(docker compose exec -T api composer require onelogin/php-saml:*)",
+      "roles": ["dev", "dev2", "dev3", "dev4", "dev5"],
+      "ask": 105121
+    },
+    {
+      "rule": "Bash(docker compose exec -T api composer require sentry/sentry-symfony:*)",
+      "roles": ["dev", "dev2", "dev3", "dev4", "dev5"],
+      "ask": 105121
+    },
+    {
+      "rule": "Bash(sq lead review:*)",
+      "roles": ["lead"],
+      "ask": 72264
+    }
+  ]
+}

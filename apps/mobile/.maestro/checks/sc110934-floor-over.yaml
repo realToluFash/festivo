@@ -1,0 +1,18 @@
+# sc-110934: leaves event ${B} open over Floor on ${A}, for reading ‹ through the accessibility tree.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/events/${A}/floor
+- extendedWaitUntil:
+    visible:
+      id: 'floor.list'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: floor-open-under
+- openLink: ${METRO_URL}/--/events/${B}
+- extendedWaitUntil:
+    visible:
+      id: frame.back
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: floor-open-over

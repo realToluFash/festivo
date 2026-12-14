@@ -1,0 +1,20 @@
+# sc-114856: the app demo's audit log at state filter_type_es, for its side-by-side pair.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/settings/data-and-control/audit-log?state=filter_type_es
+- extendedWaitUntil:
+    visible:
+      id: 'sc114856.never'
+    timeout: 5000
+    optional: true
+- takeScreenshot: top
+- scrollUntilVisible:
+    element: '(Audit log|Registro de auditoría|Journal d’audit|Registo de auditoria)'
+    timeout: 8000
+    optional: true
+- extendedWaitUntil:
+    visible:
+      id: 'sc114856.never'
+    timeout: 1500
+    optional: true
+- takeScreenshot: foot

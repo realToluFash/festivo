@@ -1,0 +1,44 @@
+# sc-82298 regression: the bell's Mark all read still clears the unread marks and the badge. Vars: METRO_URL.
+# Needs: at least one unread item in the bell, so the badge is lit before the tap (the sc-82298 account's Zone Dinner change or Guest replies item).
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events
+- extendedWaitUntil:
+    visible:
+      id: frame.bell
+    timeout: 30000
+- runFlow: ../developer-menu-close.yaml
+- extendedWaitUntil:
+    visible:
+      id: frame.bell
+    timeout: 10000
+- takeScreenshot: badge-before
+- openLink: ${METRO_URL}/--/notifications
+- extendedWaitUntil:
+    visible:
+      id: notifications.markAllRead
+    timeout: 15000
+- runFlow:
+    when:
+      visible:
+        id: notifications.pushAsk.notNow
+    commands:
+      - tapOn:
+          id: notifications.pushAsk.notNow
+- tapOn:
+    id: notifications.markAllRead
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: notifications.markAllRead
+    timeout: 10000
+- takeScreenshot: bell-all-read
+- openLink: ${METRO_URL}/--/events
+- extendedWaitUntil:
+    visible:
+      id: frame.bell
+    timeout: 30000
+- assertVisible:
+    id: frame.bell
+    text: '{{t:notifications.bell}}'
+- takeScreenshot: badge-after

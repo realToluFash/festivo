@@ -1,0 +1,25 @@
+# sc-111447 (Android): Turn on two-factor, field empty, keys down, Turn on: keys open on the field, label, field and Enter the 6-digit code from your app. above them; the next key shows.
+appId: host.exp.Exponent
+---
+- runFlow: sc111447/open-setup.yaml
+- tapOn:
+    id: 'security.setup.code'
+- pressKey: back
+- waitForAnimationToEnd
+- assertNotVisible: '(?i)(shift|delete)'
+- takeScreenshot: keys-down
+- tapOn:
+    id: 'security.setup.turnOn'
+- extendedWaitUntil:
+    visible: '{{t:twoFactor.codeBlank}}'
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: blank-down
+- evalScript: ${(function(){var t=Date.now()+1500;while(Date.now()<t){}return 0})()}
+- assertVisible: '(?i)(shift|delete)'
+- takeScreenshot: blank-down-later
+- inputText: '4'
+- assertVisible:
+    id: 'security.setup.code'
+    text: '4'
+- takeScreenshot: typed
