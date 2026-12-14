@@ -136,7 +136,7 @@ describe("Service's whole room on the tablet (sc-4026)", () => {
     const panel = source.slice(source.indexOf('function Panel('));
 
     expect(source).toMatch(
-      /useFocusChain\(\s*\[stops, intoPlan\(pageTop, stops\), docked \? \[PANEL_BACK, PANEL_CLOSE\] : \[\]\],/u,
+      /useFocusChain\(\s*\[stops, intoPlan\(pageTop, stops\), docked \? panelStops\(panelButtons\) : \[\]\],/u,
     );
     expect(source).toMatch(
       /const panelBack = Platform\.OS === 'android' && docked && \(\s*<Pressable\s*ref=\{tileRef\(PANEL_BACK\)\}\s*onFocus=\{panelBackFocused\}\s*onBlur=\{\(\) => gate\(PANEL_BACK, false\)\}\s*focusable=\{false\}\s*accessible=\{false\}\s*importantForAccessibility="no-hide-descendants"/u,
@@ -156,6 +156,17 @@ describe("Service's whole room on the tablet (sc-4026)", () => {
     );
     expect(source).not.toMatch(/panelBack: \{ position: 'absolute'/u);
     expect(source).toMatch(/panelHead: \{ flexDirection: 'row', alignItems: 'flex-start',/u);
+  });
+
+  it('on its side, names the docked panel’s request buttons in the chain after Close, so Android does not sort them round it (qa7, #169074)', () => {
+    expect(source).toMatch(
+      /stops=\{docked \? \{ ref: tileRef, onRun: setPanelButtons \} : undefined\}/u,
+    );
+    expect(source).toMatch(/onRefused=\{onRefused\}\s*stops=\{stops\}/u);
+    expect(requests).toMatch(/ref=\{buttonRef\(action\)\}[\s\S]*?ref=\{buttonRef\(action\)\}/u);
+    expect(requests).toMatch(/ref=\{bothRefs\(reasonRef, stopRef\(request\.id, 'reason'\)\)\}/u);
+    expect(requests).toMatch(/ref=\{stopRef\(request\.id, 'keep'\)\}/u);
+    expect(requests).toMatch(/ref=\{stopRef\(request\.id, 'declineSend'\)\}/u);
   });
 
   it('opens the plan end for the table that keeps focus when docking its panel takes Alerts out of the run (qa6, #164156)', () => {

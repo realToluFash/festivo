@@ -26,7 +26,15 @@ import {
   sortedRows,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
-import { Fragment, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
+import {
+  type ComponentProps,
+  Fragment,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   findNodeHandle,
@@ -63,6 +71,7 @@ import {
   LIST_COLUMNS,
   listOrder,
   type ListColumn,
+  panelStops,
   pastPlanEnd,
   planEndOpen,
   planStops,
@@ -400,6 +409,7 @@ function Room({
   const [say, setSay] = useState<string | null>(null);
   const [said, setSaid] = useState(0);
   const tiles = useRef(new Map<string, ViewInstance | null>());
+  const [panelButtons, setPanelButtons] = useState<readonly string[]>([]);
   const heading = useRef<ViewInstance | null>(null);
   const focusTo = useRef<OpenedFocus | string | null>(null);
   const heard = useRef<Set<string> | null>(null);
@@ -560,7 +570,7 @@ function Room({
     return at >= 0 ? (topRefs[at]?.current ?? null) : (tiles.current.get(stop) ?? null);
   };
   useFocusChain(
-    [stops, intoPlan(pageTop, stops), docked ? [PANEL_BACK, PANEL_CLOSE] : []],
+    [stops, intoPlan(pageTop, stops), docked ? panelStops(panelButtons) : []],
     stopNode,
   );
   const left = useRef<{ stop: string; at: number } | null>(null);
@@ -834,6 +844,7 @@ function Room({
         onFocus: () => gate(PANEL_BACK, true),
         onBlur: () => shutSoon(PANEL_BACK),
       }}
+      stops={docked ? { ref: tileRef, onRun: setPanelButtons } : undefined}
       cardLine={offlineAt.card && <OfflineLine said testID="room.card.offline" />}
       table={openTable}
       top={open?.top ?? null}
@@ -1514,6 +1525,7 @@ function Panel({
   inCard,
   closeRef,
   beforeClose,
+  stops,
   closeHeard,
   cardLine,
   table,
@@ -1532,6 +1544,7 @@ function Panel({
   inCard: boolean;
   closeRef: (node: ViewInstance | null) => void;
   beforeClose: ReactNode;
+  stops: ComponentProps<typeof RequestsPart>['stops'];
   closeHeard: { onFocus: () => void; onBlur: () => void };
   cardLine: ReactNode;
   table: FloorTable;
@@ -1620,6 +1633,7 @@ function Panel({
         onDone={onDone}
         onDecline={onDecline}
         onRefused={onRefused}
+        stops={stops}
       />
 
       {table.trays.length > 0 && (

@@ -1,4 +1,4 @@
-import type { RoomSortKey } from '@soirely/domain';
+import type { RequestAction, RoomSortKey } from '@soirely/domain';
 
 import type { RoomView } from './serviceUpright.ts';
 
@@ -16,6 +16,29 @@ export const PANEL_CLOSE = 'panel.close';
 export const PANEL_BACK = 'panel.back';
 /** The service tab bar's first tab, under the page: the plan's way out, so nothing names Back and Shift-Tab from Back reaches the tab bar (qa6, #156518). */
 export const TAB_BAR = 'tab.bar';
+
+export type RequestPart = RequestAction | 'reason' | 'keep' | 'declineSend';
+
+export function requestStop(id: string, part: RequestPart): string {
+  return `request.${id}.${part}`;
+}
+
+/** The docked panel's buttons after its Close, in the order its cards draw them: each request's actions, or the reason, Keep and Send of the one being declined. Named, as the plan's tables are, because Android sorted them round Close and Tab from Close looped (qa7, #169074). */
+export function requestStops(
+  cards: readonly { id: string; actions: readonly RequestAction[] }[],
+  declining: string | null,
+): string[] {
+  return cards.flatMap(({ id, actions }) =>
+    (id === declining ? (['reason', 'keep', 'declineSend'] as const) : actions).map((part) =>
+      requestStop(id, part),
+    ),
+  );
+}
+
+/** The docked panel's run: the stop before Close, Close, its buttons, then out to the tab bar as the plan leaves beside Alerts. */
+export function panelStops(buttons: readonly string[]): string[] {
+  return [PANEL_BACK, PANEL_CLOSE, ...buttons, TAB_BAR];
+}
 
 /** Back, then the bar's buttons, in the page's order. Android sorts a stop no chain names out of place among chained ones, so on Plan these name their next too. */
 export function topStops(count: number): string[] {

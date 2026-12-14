@@ -32,6 +32,7 @@ import {
 
 import { dateLocale } from '../i18n/index.ts';
 import { flagWords } from '../kit/flagWords.ts';
+import { type RequestPart, requestStop, requestStops } from '../kit/planFocus.ts';
 import {
   cardActions,
   type RequestLine,
@@ -65,7 +66,7 @@ import { PrimaryButton, QuietButton, SecondaryButton } from './Buttons.tsx';
 import { Field, TextField, focusRefused } from './Field.tsx';
 import { Glyph } from './Glyph.tsx';
 import { readOut } from './ReadOut.tsx';
-import { AboveKeyboardView } from './Screen.tsx';
+import { AboveKeyboardView, bothRefs } from './Screen.tsx';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { type TextHandle, Text } from './Text.tsx';
 import { GrownWords } from './Title.tsx';
@@ -89,6 +90,7 @@ export function RequestsPart({
   onDone,
   onDecline,
   onRefused,
+  stops,
 }: {
   read: FloorRead;
   table: FloorTable;
@@ -104,6 +106,13 @@ export function RequestsPart({
   onDone: (request: GuestRequestRead) => void;
   onDecline: (request: GuestRequestRead, reason: string) => Promise<RequestClosing>;
   onRefused: (request: GuestRequestRead, line: RequestLine) => void;
+  /** Service's docked panel names each button's view, and hears their order whenever it changes (sc-146603). */
+  stops?:
+    | {
+        ref: (key: string) => (node: ViewInstance | TextInputInstance | null) => void;
+        onRun: (run: readonly string[]) => void;
+      }
+    | undefined;
 }) {
   const { t } = useTranslation();
   const open = openRequestsAt(read, table.key);
@@ -123,6 +132,18 @@ export function RequestsPart({
   useEffect(() => {
     if (declining != null) moveScreenReaderFocus(reasonRef.current);
   }, [declining]);
+
+  const actionsOf = (request: GuestRequestRead) =>
+    request.closed != null || room?.manage === false ? [] : cardActions(request, lines[request.id]);
+  const runKey = requestStops(
+    shownOpen.map((request) => ({ id: request.id, actions: actionsOf(request) })),
+    declining,
+  ).join(' ');
+  const onRun = stops?.onRun;
+  useEffect(() => {
+    onRun?.(runKey === '' ? [] : runKey.split(' '));
+  }, [runKey, onRun]);
+  const stopRef = (id: string, part: RequestPart) => stops?.ref(requestStop(id, part));
 
   const firstRefs = useRef(new Map<string, ViewInstance | null>());
   const firstHeard = useRef(new Set<string>());
@@ -286,7 +307,7 @@ export function RequestsPart({
                   >
                     <TextField
                       accessibilityLabel={t('service.floor.requests.reason')}
-                      ref={reasonRef}
+                      ref={bothRefs(reasonRef, stopRef(request.id, 'reason'))}
                       value={reason}
                       onChangeText={(typed) => {
                         const next = typedWithin(reason, typed, DECLINE_REASON_MAX);
@@ -301,11 +322,13 @@ export function RequestsPart({
                     <SecondaryButton
                       label={t('service.floor.requests.keep')}
                       tall={phone}
+                      ref={stopRef(request.id, 'keep')}
                       onPress={() => keep(request)}
                       testID={`floor.request.keep.${request.id}`}
                     />
                     <PrimaryButton
                       label={t('service.floor.requests.declineSend')}
+                      ref={stopRef(request.id, 'declineSend')}
                       onPress={() => void sendDecline(request)}
                       testID={`floor.request.declineSend.${request.id}`}
                     />
@@ -315,12 +338,15 @@ export function RequestsPart({
                 room?.manage !== false && (
                   <RequestButtons
                     request={request}
-                    actions={cardActions(request, lines[request.id])}
+                    actions={actionsOf(request)}
                     phone={phone}
                     onTake={() => onTake(request)}
                     onDone={() => onDone(request)}
                     onDecline={() => openDecline(request)}
-                    declineRef={(node) => declineRefs.current.set(request.id, node)}
+                    buttonRef={(action) => (node) => {
+                      if (action === 'decline') declineRefs.current.set(request.id, node);
+                      stopRef(request.id, action)?.(node);
+                    }}
                   />
                 )
               )}
@@ -452,7 +478,7 @@ function RequestButtons({
   onTake,
   onDone,
   onDecline,
-  declineRef,
+  buttonRef,
 }: {
   request: GuestRequestRead;
   actions: RequestAction[];
@@ -460,7 +486,7 @@ function RequestButtons({
   onTake: () => void;
   onDone: () => void;
   onDecline: () => void;
-  declineRef: (node: ViewInstance | null) => void;
+  buttonRef: (action: RequestAction) => (node: ViewInstance | null) => void;
 }) {
   const { t } = useTranslation();
   if (actions.length === 0) return null;
@@ -477,6 +503,7 @@ function RequestButtons({
           <PrimaryButton
             key={action}
             label={t(`service.floor.requests.${action}`)}
+            ref={buttonRef(action)}
             onPress={press[action]}
             testID={`floor.request.${action}.${request.id}`}
           />
@@ -485,7 +512,7 @@ function RequestButtons({
             key={action}
             label={t(`service.floor.requests.${action}`)}
             tall={phone}
-            ref={action === 'decline' ? declineRef : undefined}
+            ref={buttonRef(action)}
             onPress={press[action]}
             testID={`floor.request.${action}.${request.id}`}
           />

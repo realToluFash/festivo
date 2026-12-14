@@ -11,9 +11,11 @@ import {
   intoPlan,
   listOrder,
   lastPlanStop,
+  panelStops,
   pastPlanEnd,
   planEndOpen,
   planStops,
+  requestStops,
   roomViews,
   topStops,
 } from './planFocus.ts';
@@ -311,7 +313,7 @@ const DOCKED = {
   ),
   outside: ['panel.heading', PANEL_BACK, PANEL_CLOSE, 'panel.take', TAB_BAR],
 };
-const DOCKED_BACK = [PANEL_BACK, PANEL_CLOSE];
+const DOCKED_BACK = panelStops(['panel.take']);
 
 const PLAN = planStops(roomViews(true), ORDER, GO, TAB_BAR);
 const ONE = planStops(roomViews(true), ORDER, ['go.only'], TAB_BAR);
@@ -444,16 +446,29 @@ describe('Tab on Plan with a hardware keyboard (sc-146603)', () => {
     ]);
   });
 
-  it('would loop Tab between Close and the heading with the stop before Close at the head’s start, so it sits between them (qa6, #164156)', () => {
-    const atHeadStart = {
+  it('goes from Close through the panel’s buttons in their order and out, however Android sorted them round Close (qa7, #169074)', () => {
+    const buttons = ['panel.decline', 'panel.take', 'panel.done'];
+    const sortedRound = {
       ...DOCKED,
-      outside: [PANEL_BACK, 'panel.heading', PANEL_CLOSE, 'panel.take', TAB_BAR],
+      outside: [
+        'panel.heading',
+        'panel.done',
+        PANEL_BACK,
+        PANEL_CLOSE,
+        'panel.decline',
+        'panel.take',
+        TAB_BAR,
+      ],
     };
 
-    expect(walk(atHeadStart, DOCKED_PLAN, PANEL_CLOSE, 2, false, DOCKED_BACK)).toEqual([
+    expect(walk(sortedRound, DOCKED_PLAN, PANEL_CLOSE, 4, false, panelStops(buttons))).toEqual([
       PANEL_CLOSE,
-      'panel.heading',
+      ...buttons,
+      TAB_BAR,
+    ]);
+    expect(walk(sortedRound, DOCKED_PLAN, PANEL_CLOSE, 1, true, panelStops(buttons))).toEqual([
       PANEL_CLOSE,
+      'Table 12',
     ]);
   });
 
@@ -725,5 +740,53 @@ describe('Tab on List with a hardware keyboard (sc-157423)', () => {
     const stops = planStops(roomViews(true), listOrder(waited), GO, TAB_BAR);
 
     expect(walk(LIST_SIDE, stops, 'sort.wait', 3)).toEqual(['sort.wait', ...waited.slice(0, 3)]);
+  });
+});
+
+describe('Tab through the docked panel’s requests (sc-146603)', () => {
+  it('takes each open request’s buttons in the order its card draws them', () => {
+    expect(
+      requestStops(
+        [
+          { id: 'r1', actions: ['decline', 'take', 'done'] },
+          { id: 'r2', actions: [] },
+          { id: 'r3', actions: ['done', 'decline'] },
+        ],
+        null,
+      ),
+    ).toEqual([
+      'request.r1.decline',
+      'request.r1.take',
+      'request.r1.done',
+      'request.r3.done',
+      'request.r3.decline',
+    ]);
+  });
+
+  it('takes the reason, Keep and Send in place of the buttons of the request being declined', () => {
+    expect(
+      requestStops(
+        [
+          { id: 'r1', actions: ['decline', 'take'] },
+          { id: 'r2', actions: ['take'] },
+        ],
+        'r1',
+      ),
+    ).toEqual([
+      'request.r1.reason',
+      'request.r1.keep',
+      'request.r1.declineSend',
+      'request.r2.take',
+    ]);
+  });
+
+  it('runs from the stop before Close, through Close and the buttons, out to the tab bar', () => {
+    expect(panelStops(['request.r1.take'])).toEqual([
+      PANEL_BACK,
+      PANEL_CLOSE,
+      'request.r1.take',
+      TAB_BAR,
+    ]);
+    expect(panelStops([])).toEqual([PANEL_BACK, PANEL_CLOSE, TAB_BAR]);
   });
 });
