@@ -395,6 +395,22 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
     'a Read-only member',
     'Kofi Mensah, Read-only: Only someone who can change Messages can send; Who it reached without actions',
   ],
+  noChannel: [
+    'a guest no channel can tell',
+    'Marta Silva: No channel can tell them; after Send, no notice line',
+  ],
+  unnamedGuest: [
+    'a guest with no name',
+    'Unnamed guest, +57 310 555 0142: Your answer goes on their page. Soirely tells them by WhatsApp.',
+  ],
+  unnamedNoChannel: [
+    'a guest with no name no channel can tell',
+    'Unnamed guest: Your answer goes on their page. No channel can tell them; after Send, no notice line',
+  ],
+  unnamedRefused: [
+    'refused: a guest with no name',
+    'Unnamed guest: Your answer goes on their page. Soirely cannot tell them by WhatsApp; Tell them now by email',
+  ],
   tapNotComing: [
     'A tap: Not coming, with companions',
     'Kwame Mensah answered Not coming by WhatsApp. · 08:20; WhatsApp · Read; in Done',

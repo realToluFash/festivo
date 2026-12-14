@@ -134,8 +134,10 @@ export const GW = {
   notSent: 'Not sent',
   ifNotOpened: 'If WhatsApp didn’t open, use Copy invitation link instead.',
   conversation: 'Their conversation',
-  messages: (count: number) => `${figure(count)} messages`,
+  messages: (count: number) => (count === 1 ? '1 message' : `${figure(count)} messages`),
   conversationLine: 'Parking at The Landmark · SMS · Delivered',
+  conversationWaiting: 'Waiting',
+  conversationDone: 'Done',
   repliesClosed: (date: string) =>
     `Replies closed on ${date}. Record a reply opens again if you let them change their reply.`,
   letThemChange: 'Let them change their reply',

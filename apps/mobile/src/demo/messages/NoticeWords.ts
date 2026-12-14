@@ -11,11 +11,19 @@ export const NW = {
   unknownSender: 'Unknown sender',
   couldNotMatch: 'Soirely could not match this sender to a guest.',
   onlyManage: 'Only someone who can change Messages can send.',
+  noChannel: 'No channel can tell them. They see your answer when they next open their page.',
+  unnamedGuest: 'Unnamed guest',
 };
 
 export const sayNotice = {
+  answerLineNoName: (channel: string) =>
+    `Your answer goes on their page. Soirely tells them by ${channel}.`,
+  goesOnPage: (name: string) => `Your answer goes on ${name}’s page.`,
+  goesOnTheirPage: 'Your answer goes on their page.',
   cannotTell: (name: string, channel: string) =>
-    `Your answer goes on ${name}’s page. Soirely cannot tell them by ${channel}.`,
+    name === NW.unnamedGuest
+      ? `Your answer goes on their page. Soirely cannot tell them by ${channel}.`
+      : `Your answer goes on ${name}’s page. Soirely cannot tell them by ${channel}.`,
   textedStopOn: (date: string, time: string) =>
     `Texted STOP on ${date} at ${time}. Texting START brings texts back.`,
   noTemplate: (language: string) =>
