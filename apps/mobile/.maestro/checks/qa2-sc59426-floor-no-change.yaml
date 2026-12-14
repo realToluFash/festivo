@@ -1,4 +1,4 @@
-# sc-59426: the waiter's Floor at ${TABLE}: ${GUEST}'s seat shows no Change for ${ITEM} (an answer from an earlier run-out, or a plate at Dishing). Needs ${METRO_URL}, ${EVENT_ID}, ${TABLE}, ${GUEST}, ${NAME}, ${ITEM}, ${L}, ${ORIENT}.
+# sc-59426: the waiter's Floor at ${TABLE}: ${GUEST}'s seat shows its answer line and no Change for ${ITEM}, for a seat that still reads its answer: a plate at Dishing, or an item marked available again. Not for an earlier run-out, which shows neither the answer nor Change. Needs ${METRO_URL}, ${EVENT_ID}, ${TABLE}, ${GUEST}, ${NAME}, ${ITEM}, ${L}, ${ORIENT}.
 appId: host.exp.Exponent
 ---
 - setOrientation: ${ORIENT}
