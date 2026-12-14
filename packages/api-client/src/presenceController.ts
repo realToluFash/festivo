@@ -159,7 +159,9 @@ export function presenceController(wiring: PresenceWiring): PresenceController {
       (body) => {
         if (!running || at !== opening) return;
         meanwhile = null;
-        update((was) => listed(was, asPlanSubscribers(body, topic), now(), heardMeanwhile));
+        update((was) =>
+          listed(was, asPlanSubscribers(body, topic), now(), heardMeanwhile, me, say),
+        );
         if (retell) tellAgain();
       },
       () => {

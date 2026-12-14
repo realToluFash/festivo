@@ -672,3 +672,95 @@ describe('the plan’s presence, whatever line carries it (sc-133063)', () => {
     });
   });
 });
+
+describe('who arrived or left while the connection was lost, read once it is back (sc-168701)', () => {
+  const KEMI = subscription('u_kemi', 'Kemi Adeyemi');
+  const PRIYA = subscription('u_priya', 'Priya Shah');
+  const TUNDE = subscription('u_tunde', 'Tunde Bello');
+
+  /** Moves the clock on while those named keep saying they are here, noting each read-out. */
+  function waited(plan: ReturnType<typeof wired>, ms: number, here: string[]): string[] {
+    const heard: string[] = [];
+    for (let gone = 0; gone < ms; gone += WATCH_MS) {
+      plan.time.advance(WATCH_MS);
+      if (gone % BEAT_MS === 0)
+        for (const userId of here) plan.controller.heard({ here: true, userId });
+      const { spoken } = plan.state();
+      if (spoken !== heard.at(-1)) heard.push(spoken);
+    }
+    return heard;
+  }
+
+  it('reads one who arrived meanwhile as soon as the listing is back', async () => {
+    const plan = wired();
+    plan.controller.start();
+    await plan.open([PRIYA]);
+
+    plan.controller.lost();
+    await plan.open([PRIYA, KEMI]);
+
+    expect(plan.state().spoken).toBe('joinedPlan Kemi Adeyemi');
+    expect(waited(plan, 20_000, ['u_priya', 'u_kemi'])).toEqual(['joinedPlan Kemi Adeyemi']);
+  });
+
+  it('reads one who left meanwhile once 15 seconds pass without them, within 20', async () => {
+    const plan = wired();
+    plan.controller.start();
+    await plan.open([PRIYA, KEMI]);
+    const spoken = plan.state().spoken;
+
+    plan.controller.lost();
+    await plan.open([PRIYA]);
+    expect(plan.state().spoken).toBe(spoken);
+
+    expect(waited(plan, QUIET_MS, ['u_priya'])).toEqual([spoken]);
+    expect(waited(plan, 20_000 - QUIET_MS, ['u_priya'])).toEqual(['leftPlan Kemi Adeyemi']);
+    expect(waited(plan, 20_000, ['u_priya'])).toEqual(['leftPlan Kemi Adeyemi']);
+  });
+
+  it('reads two arrivals in one read-out, and two departures in another', async () => {
+    const plan = wired();
+    plan.controller.start();
+    await plan.open([PRIYA, KEMI]);
+
+    plan.controller.lost();
+    await plan.open([subscription('u_ngozi', 'Ngozi Eze'), TUNDE]);
+    expect(plan.state().spoken).toBe('joinedPlan Ngozi Eze joinedPlan Tunde Bello');
+
+    expect(waited(plan, 20_000, ['u_ngozi', 'u_tunde']).at(-1)).toBe(
+      'leftPlan Priya Shah leftPlan Kemi Adeyemi',
+    );
+  });
+
+  it('reads nothing for one the first listing left out who is shown again within 15 seconds', async () => {
+    const plan = wired();
+    plan.controller.start();
+    await plan.open([PRIYA, KEMI]);
+    const spoken = plan.state().spoken;
+
+    plan.controller.lost();
+    await plan.open([PRIYA]);
+    waited(plan, QUIET_MS - WATCH_MS, ['u_priya']);
+    plan.controller.heard(subscription('u_kemi', 'Kemi Adeyemi', true, 'urn:kemi-2'));
+
+    expect(waited(plan, 20_000, ['u_priya', 'u_kemi'])).toEqual([spoken]);
+    expect(plan.people()).toEqual(['Priya Shah', 'Kemi Adeyemi']);
+  });
+
+  it('reads nothing when nobody arrived or left meanwhile, nor for your own second tab or a colleague’s', async () => {
+    const plan = wired();
+    plan.controller.start();
+    await plan.open([PRIYA, subscription(ME, 'Ngozi Eze')]);
+    const spoken = plan.state().spoken;
+
+    plan.controller.lost();
+    await plan.open([
+      PRIYA,
+      subscription('u_priya', 'Priya Shah', true, 'urn:priya-2'),
+      subscription(ME, 'Ngozi Eze'),
+      subscription(ME, 'Ngozi Eze', true, 'urn:me-2'),
+    ]);
+
+    expect(waited(plan, 20_000, ['u_priya'])).toEqual([spoken]);
+  });
+});
