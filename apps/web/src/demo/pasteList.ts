@@ -65,6 +65,7 @@ const SHAPED = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
 const COMPANIONS = /\+\s?(\d+)\s*$/u;
 const ENDS = /^[\s\-–,;:/|]+|[\s\-–,;:/|]+$/gu;
 const READABLE = /[\p{L}\p{N}]/u;
+const STRAY_MARK = /\s+[.!?]+$/u;
 
 interface Line {
   name: string | null;
@@ -92,7 +93,9 @@ function readLine(raw: string): Line {
     companions = count;
     rest = rest.slice(0, plus.index);
   }
-  const name = rest.replace(/\s+/gu, ' ').replace(ENDS, '');
+  let name = rest.replace(/\s+/gu, ' ');
+  if (found != null || numbers.length > 0) name = name.replace(STRAY_MARK, '');
+  name = name.replace(ENDS, '');
 
   return { name: READABLE.test(name) ? name : null, numbers, email, companions, marked, raw };
 }
