@@ -98,7 +98,8 @@ export interface AuditEntry {
   on: { name: string; href: string | null; gone: boolean } | null;
   /** The event it is on, for the Event filter. */
   event: string | null;
-  changes: string | null;
+  /** One line per field the edit changed, in the product's order (sc-170306: Name, Served at, Choose by). */
+  changes: string | readonly string[] | null;
   /** What an entry recorded beside any change, each a row of its own: an export's format, filters and count, or a plan change's reason. */
   recorded?: readonly { label: string; value: string }[];
   address: string | null;
@@ -295,6 +296,19 @@ export const ENTRIES: readonly AuditEntry[] = [
     on: section('Guests', 'guests'),
     event: WEDDING,
     reference: '6d3a8f05-2b71-4e9c-b4d6-7a0e1c5f3b28',
+  },
+  {
+    ...quiet,
+    ...JULIEN,
+    id: 'courseChanged',
+    at: '2026-10-18T09:15:36Z',
+    what: 'Changed the course Starter',
+    type: 'Menu',
+    action: 'menu.course_changed',
+    on: section('Menu', 'menu'),
+    event: WEDDING,
+    changes: ['Served at: 19:30 → 20:30', 'Choose by: Mar 15, 2027 → Mar 14, 2027'],
+    reference: '2a6f9c14-7e3b-4d58-b0a2-c9e1d4f7b386',
   },
   {
     ...quiet,

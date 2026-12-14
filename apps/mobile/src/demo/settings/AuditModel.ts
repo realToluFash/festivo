@@ -43,6 +43,7 @@ export const AUDIT_STATES = [
   'detail_override_ended',
   'detail_message',
   'detail_service',
+  'detail_course',
   'list_credits',
   'list_credits_fr',
   'detail_credits_granted',
@@ -195,6 +196,8 @@ export function auditStart(state: AuditState): AuditStart {
       return detail('messageSent');
     case 'detail_service':
       return detail('courseFired');
+    case 'detail_course':
+      return detail('courseChanged');
     case 'list_credits':
       return { ...base, filters: { ...NO_FILTERS, range: CREDIT_RANGE } };
     case 'list_credits_fr':
@@ -386,7 +389,10 @@ export function detailRows(entry: AuditEntry, say: DataSay, lang: TypeLang = 'en
       ? { label: L.changes, value: balanceWords(entry.credits, lang) }
       : entry.changes == null
         ? null
-        : { label: L.changes, value: entry.changes },
+        : {
+            label: L.changes,
+            value: typeof entry.changes === 'string' ? entry.changes : entry.changes.join('\n'),
+          },
     ...(entry.credits == null ? (entry.recorded ?? []) : creditRows(entry.credits, lang)),
     { label: L.kind, value: `${TYPE_WORDS[lang][entry.type]} ·`, code: entry.action },
     entry.address == null

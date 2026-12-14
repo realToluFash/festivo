@@ -81,6 +81,7 @@ const AUDIT: Record<AuditState, readonly [string, string]> = {
   detail_override_ended: ['an override ending on its date', 'By System, Changes, no Reason'],
   detail_message: ['a message sent to the guests', 'The Messages link'],
   detail_service: ['a course fired', 'The Service link'],
+  detail_course: ['a course edited', 'Served at and Choose by, a line each'],
   list_credits: ['support’s credits entries', 'Oct 9 to Oct 15 (sc-169428)'],
   list_credits_fr: ['support’s credits entries in French', '15 000 crédits'],
   detail_credits_granted: ['Granted 500 credits', 'Balance 96 → 596, its reason'],
