@@ -328,6 +328,17 @@ describe('Costs (sc-164045)', () => {
     ]);
   });
 
+  it('scrolls a field Tab reaches clear of the Save costs bar', async () => {
+    open({});
+    await screen.findByText('2 of 4 not priced yet');
+    const scrolled = vi.fn();
+    const box = field('Asun').closest('.mcost-field') as HTMLElement;
+    box.scrollIntoView = scrolled;
+    field('Asun').focus();
+
+    expect(scrolled).toHaveBeenCalledWith({ block: 'nearest' });
+  });
+
   it('keeps a row priced by someone else in view and focused while Show unpriced only is on, with what was typed in it', async () => {
     let menu: unknown = MENU;
     const sent = open({
