@@ -15,13 +15,18 @@ class ScreenReaderFocusModule : Module() {
   private val keeper = FocusKeeper()
   private var application: Context? = null
   private var fontScale = Float.NaN
+  private var paused = false
+  private var scaledUnderShade = false
 
   private val changes = object : ComponentCallbacks {
     override fun onConfigurationChanged(newConfig: Configuration) {
       if (newConfig.fontScale == fontScale) return
       fontScale = newConfig.fontScale
       val activity = appContext.currentActivity ?: return
-      if (!activity.hasWindowFocus()) return
+      if (!activity.hasWindowFocus()) {
+        scaledUnderShade = !paused
+        return
+      }
       keeper.keep(activity)
       keeper.restoreSoon(activity)
     }
@@ -29,10 +34,18 @@ class ScreenReaderFocusModule : Module() {
     override fun onLowMemory() = Unit
   }
 
-  /** The notification shade takes TalkBack's focus before the app pauses, if it pauses at all. */
+  /**
+   * The notification shade takes TalkBack's focus before the app pauses, if it pauses at all.
+   * Our own sheets take and give back window focus too, so focus is restored only after a size change.
+   */
   private val windowFocus = ViewTreeObserver.OnWindowFocusChangeListener { hasFocus ->
     val activity = appContext.currentActivity ?: return@OnWindowFocusChangeListener
-    if (hasFocus) keeper.restoreSoon(activity) else keeper.keep(activity)
+    if (!hasFocus) {
+      if (!paused) keeper.keep(activity)
+    } else if (scaledUnderShade) {
+      scaledUnderShade = false
+      keeper.restoreSoon(activity)
+    }
   }
   private var watched = WeakReference<View>(null)
 
@@ -68,11 +81,14 @@ class ScreenReaderFocusModule : Module() {
     }
 
     OnActivityEntersBackground {
+      paused = true
       val activity = appContext.currentActivity
       if (activity?.hasWindowFocus() == true) keeper.keep(activity)
     }
 
     OnActivityEntersForeground {
+      paused = false
+      scaledUnderShade = false
       watchWindow()
       keeper.restoreSoon(appContext.currentActivity)
     }

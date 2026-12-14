@@ -36,8 +36,9 @@ internal class FocusKeeper {
 
   fun stop() = main.removeCallbacksAndMessages(null)
 
+  /** A root without window focus is under a sheet or the shade, where TalkBack's focus is not ours to move. */
   private fun restore(root: View) {
-    if (!talkBackOn(root.context)) return
+    if (!root.hasWindowFocus() || !talkBackOn(root.context)) return
     val target = kept.get()?.takeIf(::stillKept) ?: inPlace(root) ?: return
     if (focusedIn(target) != null) return
     target.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
