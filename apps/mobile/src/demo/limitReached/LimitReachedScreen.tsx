@@ -2,11 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ReadOutAlertLine } from '../../components/AlertLine.tsx';
 import { QuietButton } from '../../components/Buttons.tsx';
 import { DoneLine } from '../../components/FormLayers.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
 import { Pill } from '../../components/SettingsParts.tsx';
+import { ReadOut } from '../../components/ReadOut.tsx';
 import { Sheet, SheetScrollView } from '../../components/Sheet.tsx';
 import { TextAction } from '../../components/SummaryRows.tsx';
 import { Text } from '../../components/Text.tsx';
@@ -314,7 +314,26 @@ function AskOwner({
         onPress={press}
         testID="demo.limit.ask"
       />
-      {notSent != null && <ReadOutAlertLine text={notSent} small testID="demo.limit.notSent" />}
+      {notSent != null && (
+        <ReadOut
+          words={notSent}
+          interrupts
+          accessibilityRole="alert"
+          style={styles.notSent}
+          testID="demo.limit.notSent"
+        >
+          <View style={styles.notSentMark}>
+            <Glyph name="alert" size={15} ink={tokens.colorBroken} weight={2.3} />
+          </View>
+          <Text
+            size={13.5}
+            weight="semibold"
+            style={[styles.grow, styles.notSentLine, styles.broken, styles.figures]}
+          >
+            {notSent}
+          </Text>
+        </ReadOut>
+      )}
     </View>
   );
 }
@@ -378,4 +397,8 @@ const styles = StyleSheet.create({
   },
   rowLink: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   ask: { gap: 6 },
+  notSent: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceXs },
+  notSentMark: { paddingTop: 1 },
+  notSentLine: { lineHeight: 13.5 * 1.4 },
+  broken: { color: tokens.colorBroken },
 });
