@@ -349,8 +349,9 @@ function EnquiryLoaded({
         markEnquiryDeleted();
         router.dismissTo(ENQUIRIES_HREF as Href);
       },
-      (error: unknown) => {
+      async (error: unknown) => {
         const refusal = deleteRefusal(error);
+        if (refusal === 'race') await sendingSaid();
         setAsking(refusal);
         if (refusal === 'race')
           api.enquiry(organisation.id, enquiry.id).then(

@@ -36,7 +36,8 @@ export function useResume(event: OrganisationEvent, onChange: (event: Organisati
         }
 
         api.event(event.id).then(
-          (latest) => {
+          async (latest) => {
+            if (latest.status !== 'paused') await sendingSaid();
             setState('idle');
             setChangedTo(latest.status);
             onChange(latest);

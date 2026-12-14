@@ -352,6 +352,18 @@ describe('Every other button’s sending words heard once (sc-166076)', () => {
       '} catch (refusal) { await sendingSaid();',
       'if (unlinkProofLapsed(refusal)) {',
     ],
+    [['budget', 'DueNow.tsx'], 'await sendingSaid();', "setForm({ ...form, phase: 'refused',"],
+    [['budget', 'EventBudget.tsx'], 'await sendingSaid();', 'const name = new Intl.DisplayNames('],
+    [
+      ['PauseEvent.tsx'],
+      "if (latest.status !== 'paused') await sendingSaid();",
+      "setState('idle');",
+    ],
+    [['EnquiryScreen.tsx'], "if (refusal === 'race') await sendingSaid();", 'setAsking(refusal);'],
+    [['..', '..', 'app', 'join', '[token].tsx'], "if (problem.is('request_link_dead')) {"],
+    [['..', '..', 'app', 'join', '[token].tsx'], "if (problem.is('too_many_attempts')) {"],
+    [['..', '..', 'app', 'join', '[token].tsx'], 'if (standing != null) {'],
+    [['..', '..', 'app', 'join', '[token].tsx'], "if (problem.is('domain_managed')) {"],
   ])(
     '%s waits for its words to be said before the answer replaces the button (sc-166076)',
     (path, answered, said = 'await sendingSaid();') => {

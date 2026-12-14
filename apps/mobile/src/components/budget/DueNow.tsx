@@ -243,12 +243,13 @@ export function DueNowSheet({
         setForm(null);
         saved(payment.id, event, sent);
       },
-      (error: unknown) => {
+      async (error: unknown) => {
         const refusal = refusalOf(error);
         if (refusal == null) {
           setForm({ ...form, phase: 'form', refusal: failureWords(t, error) });
           return;
         }
+        await sendingSaid();
         setForm({
           ...form,
           phase: 'refused',

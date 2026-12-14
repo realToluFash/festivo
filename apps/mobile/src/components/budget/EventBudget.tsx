@@ -324,12 +324,13 @@ export function EventBudget({
         );
         retry();
       },
-      (error: unknown) => {
+      async (error: unknown) => {
         const refusal = paymentRefusal(error instanceof ApiError ? error : null);
         if (refusal == null) {
           setOpened({ payment, phase: 'form', refusal: failureWords(t, error) });
           return;
         }
+        await sendingSaid();
         const name = new Intl.DisplayNames([locale], { type: 'currency' }).of(currency) ?? currency;
         setOpened({ payment, phase: 'refused', refusal: refusalWords(t, refusal, error, name) });
         retry();

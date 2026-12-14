@@ -385,12 +385,12 @@ function Ask({
       await sendingSaid();
       onChange({ kind: 'sent', preview });
     } catch (problem) {
+      await settle(problem);
       setBusy(false);
-      settle(problem);
     }
   }
 
-  function settle(problem: unknown): void {
+  async function settle(problem: unknown): Promise<void> {
     if (!(problem instanceof ApiError)) {
       setFailed({});
       return;
@@ -398,12 +398,14 @@ function Ask({
 
     // Replaced, switched off or deleted since the screen opened: every try would be refused alike (sc-11741).
     if (problem.is('request_link_dead')) {
+      await sendingSaid();
       putKeysAway();
       onChange({ kind: 'dead', answer: {} });
       return;
     }
 
     if (problem.is('too_many_attempts')) {
+      await sendingSaid();
       const until = lockLiftsAt(Number(problem.response?.headers.get('Retry-After')));
       onChange({ kind: 'limited', preview, until });
       return;
@@ -418,6 +420,7 @@ function Ask({
           : null;
 
     if (standing != null) {
+      await sendingSaid();
       const until = problem.problem.until;
       onChange({
         kind: 'open',
@@ -432,6 +435,7 @@ function Ask({
     }
 
     if (problem.is('domain_managed')) {
+      await sendingSaid();
       onChange({
         kind: 'open',
         signedIn: true,
