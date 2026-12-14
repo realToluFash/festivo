@@ -70,3 +70,22 @@ def from_result(result, exit_code):
             "usage": result.get("usage"), "turns": result.get("num_turns"),
             "duration_ms": result.get("duration_ms"), "is_error": result.get("is_error"),
             "report": result.get("result")}
+
+
+def story_runs(home, now, window=24 * 3600, least=10):
+    """Runs that worked and their dollars per story over the last `window` seconds, with each
+    role's runs, for the stories with at least `least` runs here: the page adds its peers' to find a story
+    that is going round in circles."""
+    found = {}
+    for path in folder(home).glob("*.jsonl"):
+        for entry in entries(home, path.stem):
+            story = entry.get("story")
+            failed = entry.get("is_error") or str(entry.get("exit") or 0) != "0"
+            if not story or failed or (entry.get("at") or 0) < now - window:
+                continue
+            row = found.setdefault(str(story), {"runs": 0, "cost": 0.0, "roles": {}})
+            row["runs"] += 1
+            row["cost"] += entry.get("cost_usd") or 0
+            role = entry.get("role") or path.stem
+            row["roles"][role] = row["roles"].get(role, 0) + 1
+    return {story: row for story, row in found.items() if row["runs"] >= least}
