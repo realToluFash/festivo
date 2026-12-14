@@ -12030,7 +12030,7 @@
       "sentBack": "No se marchó ningún pase.",
       "kitchen": "Ningún elemento estuvo en preparación.",
       "ranOut": "No se agotó nada.",
-      "flags": "Ningún invitado tuvo alerta.",
+      "flags": "Ningún invitado con alerta tenía un pedido que servir.",
       "sections": "Este evento no tuvo mesas.",
       "nobodyOnSection": "Nadie trabajó en esta zona.",
       "requests": "No se hizo ninguna petición.",
