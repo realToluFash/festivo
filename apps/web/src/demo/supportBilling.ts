@@ -1,4 +1,4 @@
-import { numberFormat } from '@soirely/domain';
+import { type MoneyLanguage, moneyLanguage, numberFormat } from '@soirely/domain';
 
 import { type Currency, money } from './billing.ts';
 import { CATALOGUE, type PlanKey } from './comparePlans.ts';
@@ -411,7 +411,7 @@ export function whole(n: number): string {
 }
 
 const SPACES = [' ', '\u00A0', '\u202F'];
-const GROUPS: Partial<Record<string, readonly string[]>> = {
+const GROUPS: Record<MoneyLanguage, readonly string[]> = {
   en: [',', ...SPACES],
   es: ['.', ...SPACES],
   pt: ['.', ...SPACES],
@@ -422,7 +422,7 @@ const GROUPS: Partial<Record<string, readonly string[]>> = {
 export function wholeIn(raw: string, locale: string = LOCALE): number | null {
   const text = raw.trim();
   if (/^\d+$/u.test(text)) return Number(text);
-  const separators = GROUPS[locale.slice(0, 2)] ?? [',', ...SPACES];
+  const separators = GROUPS[moneyLanguage(locale)];
   const separator = separators.find((one) => text.includes(one));
   if (separator == null) return null;
   const groups = text.split(separator);

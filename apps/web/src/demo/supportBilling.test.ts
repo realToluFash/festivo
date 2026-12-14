@@ -113,4 +113,21 @@ describe('a whole number in the console’s language (sc-169217)', () => {
     for (const raw of ['-4000', '4000a', '4k', '', '+4000'])
       expect(wholeIn(raw, 'en-GB')).toBeNull();
   });
+
+  it('reads a no-break or narrow no-break space in every language', () => {
+    for (const locale of ['en-GB', 'es-ES', 'pt-BR'])
+      for (const raw of ['4\u00A0000', '4\u202F000']) expect(wholeIn(raw, locale)).toBe(4000);
+  });
+
+  it('refuses two kinds of space in one number', () => {
+    for (const locale of ['en-GB', 'fr-FR'])
+      for (const raw of ['4 000\u00A0000', '4\u00A0000\u202F000', '4\u202F000 000'])
+        expect(wholeIn(raw, locale)).toBeNull();
+  });
+
+  it('reads a language the console does not offer as English', () => {
+    expect(wholeIn('4,000', 'de-DE')).toBe(4000);
+    expect(wholeIn('4 000', 'de-DE')).toBe(4000);
+    expect(wholeIn('4.000', 'de-DE')).toBeNull();
+  });
 });
