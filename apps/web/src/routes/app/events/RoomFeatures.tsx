@@ -926,17 +926,15 @@ export function FeaturePanel({
       setSaid(t('seating.featureSaved'));
       return;
     }
-    const now = ctx.newest(feature);
-
     /** The size and turn are a step, saved and kept on this device as a drag is (sc-5029). */
     void ctx.arrange(
       [
         {
           kind: 'feature',
           id: feature.id,
-          version: now.version,
-          xCm: now.xCm,
-          yCm: now.yCm,
+          version: feature.version,
+          xCm: feature.xCm,
+          yCm: feature.yCm,
           widthCm,
           lengthCm,
           rotation: draft.rotation,

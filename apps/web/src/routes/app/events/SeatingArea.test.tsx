@@ -11409,6 +11409,34 @@ describe('Undo and Redo on the Floor plan (sc-5029)', () => {
     ).toBeDefined();
   }, 15_000);
 
+  it('sends a size left while the name is still saving at the version the name saved', async () => {
+    signedIn();
+    const live = room([table()]);
+    let named: () => void = () => {};
+    const sent = await onSeating({
+      'GET /api/events/ev_1/seating-plan': live.get,
+      'PATCH /api/events/ev_1/seating-plan/furniture': live.patch,
+      'PATCH /api/events/ev_1/seating-plan/tables/t1': () =>
+        new Promise<Response>((done) => {
+          named = () => {
+            live.bump('t1');
+            done(seating(withTables(...live.tables()), 't1'));
+          };
+        }),
+    });
+
+    await chooseTable('Table 1, round, 0 of 10 seats taken');
+    leave('Name', 'Top table');
+    leave('Diameter', '200');
+    await waitFor(() => expect(sent.some((one) => one.line.endsWith('/tables/t1'))).toBe(true));
+    expect(furniture(sent)).toHaveLength(0);
+    named();
+    await waitFor(() => expect(furniture(sent)).toHaveLength(1));
+    expect(furniture(sent)[0]).toEqual([
+      expect.objectContaining({ id: 't1', widthCm: 200, lengthCm: 200, version: 2 }),
+    ]);
+  });
+
   it('makes a size from the panel one step by the furniture path, which Undo takes back', async () => {
     signedIn();
     const live = room([table()]);
@@ -12815,6 +12843,35 @@ describe('The room’s other changes through Undo and Redo (sc-5029)', () => {
         expect.objectContaining({ kind: 'feature', id: 'f_stage', widthCm: 600, version: 2 }),
       ]);
     });
+
+    it('saves a Width at the spot of a move that was not saved, not where the feature was', async () => {
+      localStorage.clear();
+      signedIn();
+      let fails = 3;
+      const live = featureRoom();
+      const sent = await onSeating({
+        'GET /api/events/ev_1/seating-plan': live.get,
+        'PATCH /api/events/ev_1/seating-plan/furniture': (body) => {
+          if (fails > 0) {
+            fails -= 1;
+            return problem('internal', 500);
+          }
+          return live.patch(body);
+        },
+      });
+      const stage = await chooseStage();
+
+      fireEvent.keyDown(stage, { key: 'ArrowLeft' });
+      await screen.findByText('This change was not saved.', {}, { timeout: 6000 });
+      fireEvent.keyDown(stage, { key: 'Enter' });
+      await screen.findByRole('heading', { level: 2, name: 'Stage' });
+      fireEvent.change(screen.getByLabelText('Width (cm)'), { target: { value: '700' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+      await screen.findByText('Changes saved.');
+      expect(furniture(sent).at(-1)).toEqual([
+        expect.objectContaining({ id: 'f_stage', xCm: 1190, widthCm: 700 }),
+      ]);
+    }, 15_000);
 
     it('keeps a Width from its panel that ran out of tries across a reload, and Restore saves it', async () => {
       localStorage.clear();

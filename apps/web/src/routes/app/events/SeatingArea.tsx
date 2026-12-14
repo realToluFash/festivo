@@ -297,6 +297,16 @@ interface LiveHandlers {
   onNotes: () => void;
 }
 
+function savedVersion(id: string, plan: SeatingPlan | null): number | null {
+  if (plan == null) return null;
+  return (
+    (
+      floorItems(plan).find((item) => item.one.id === id)?.one ??
+      plan.features.find((one) => one.id === id)
+    )?.version ?? null
+  );
+}
+
 /** The room as the API holds it, published to every page open on it (sc-3998), carrying who else has it open and what its editors have chosen to the plan's presence (sc-4719). */
 function useLiveSeating(
   eventId: string,
@@ -880,7 +890,7 @@ function Plan({
     setLostShown(lost != null);
   };
   const queued = useRef<Record<string, Placement>>({});
-  const sentFor = useRef<Set<string> | null>(null);
+  const sentFor = useRef<Map<string, number> | null>(null);
   const [histShown, setHistShown] = useState<{ of: string | null; h: History }>({
     of: null,
     h: NO_HISTORY,
@@ -1499,13 +1509,20 @@ function Plan({
     refusal?: (error: ApiError) => string | null,
   ): Promise<{ answer: A } | { refused: string | null }> => {
     try {
-      sentFor.current = new Set();
+      sentFor.current = new Map();
       const sent = change();
-      const read = [...sentFor.current];
+      const reads = sentFor.current;
+      const read = [...reads.keys()];
 
       sentFor.current = null;
       const answer = await sent;
       const now = seatingOf(answer);
+
+      for (const [id, version] of reads) {
+        const saved = savedVersion(id, now.plan);
+
+        if (saved != null && saved !== version) ownSteps.current.set(`${id}@${version}`, saved);
+      }
 
       newest.current = now.plan;
       onSeating(now);
@@ -1587,8 +1604,7 @@ function Plan({
   >(
     item: T,
   ) => {
-    sentFor.current?.add(item.id);
-    return (
+    const found =
       [
         ...(newest.current == null ? [] : [newest.current]),
         ...(newest.current?.sections ?? []),
@@ -1596,8 +1612,10 @@ function Plan({
         ...(newest.current?.rows ?? []),
         ...(newest.current?.singleSeats ?? []),
         ...(newest.current?.features ?? []),
-      ].find((one): one is T => one.id === item.id) ?? item
-    );
+      ].find((one): one is T => one.id === item.id) ?? item;
+
+    sentFor.current?.set(item.id, found.version);
+    return found;
   };
 
   const nameById = (id: string): string => {
@@ -1663,13 +1681,10 @@ function Plan({
         forget();
 
         for (const item of versioned) {
-          const saved =
-            itemOf(item.id, now.plan) ??
-            now.plan?.features.filter((one) => one.id === item.id).map((one) => ({ one }))[0] ??
-            null;
+          const saved = savedVersion(item.id, now.plan);
 
-          if (saved != null && saved.one.version !== item.version)
-            ownSteps.current.set(`${item.id}@${item.version}`, saved.one.version);
+          if (saved != null && saved !== item.version)
+            ownSteps.current.set(`${item.id}@${item.version}`, saved);
         }
         newest.current = now.plan;
         onSeating(now);
