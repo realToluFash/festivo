@@ -63,6 +63,8 @@ export const SP = {
   lookedWithout: (n: number) => (n === 1 ? '1 guest without a seat' : `${n} guests without a seat`),
   lookedOver: (sent: number, total: number) => `${sent} of ${total} guests without a seat`,
   plusUnnamed: (names: string, n: number) => `${names} + ${n}`,
+  guestsOf: (n: number, name: string) =>
+    n === 1 ? `1 guest of ${name}` : `${n} guests of ${name}`,
   demoTitle: 'Demo only: what happens meanwhile',
   demoColleague: 'A colleague seats Inês Duarte and Rui at Table 7',
   demoTable8: 'A colleague seats Marta Silva at Table 8',
@@ -371,13 +373,36 @@ export function planLine(plan: Plan, card: Card): string {
   return SP.planFor(planned(plan, card), card.sent);
 }
 
+const GUEST_OF = 'Guest of ';
+
+export const isUnnamed = (who: string): boolean => who.startsWith(GUEST_OF);
+
+/** Who a row's marks or a table's proposed chairs name, in order: a companion with no name of their own is counted after the guest they came with ("Amaka + 2"), or, with that guest not among them, by the guest's full name, as the tray says it ("2 guests of Amaka Eze"); sc-3993, as the web's card does. */
+export function whoParts(whos: readonly string[]): string[] {
+  const guests = new Set(whos.filter((who) => !isUnnamed(who)));
+  const theirs = new Map<string, number>();
+  for (const who of whos.filter(isUnnamed)) {
+    const guest = who.slice(GUEST_OF.length);
+    theirs.set(guest, (theirs.get(guest) ?? 0) + 1);
+  }
+  const counted = new Set<string>();
+
+  return whos.flatMap((who) => {
+    if (!isUnnamed(who)) {
+      const n = theirs.get(who) ?? 0;
+      return [n === 0 ? firstName(who) : SP.plusUnnamed(firstName(who), n)];
+    }
+    const guest = who.slice(GUEST_OF.length);
+    if (guests.has(guest) || counted.has(guest)) return [];
+    counted.add(guest);
+    return [SP.guestsOf(theirs.get(guest) ?? 0, guest)];
+  });
+}
+
 export function namesOf(marks: readonly Mark[]): string {
-  const named = marks
-    .filter((mark) => !mark.who.startsWith('Guest of '))
-    .map((m) => firstName(m.who));
-  const unnamed = marks.length - named.length;
-  const names = new Intl.ListFormat('en-GB', { type: 'conjunction' }).format(named);
-  return unnamed === 0 ? names : SP.plusUnnamed(names, unnamed);
+  return new Intl.ListFormat('en-GB', { type: 'conjunction' }).format(
+    whoParts(marks.map((mark) => mark.who)),
+  );
 }
 
 export function partyName(card: Card, id: string): string {
@@ -475,23 +500,17 @@ export function lookedAt(plan: Plan, card: Card): string[] {
   ];
 }
 
-export const isUnnamed = (who: string): boolean => who.startsWith('Guest of ');
-
 /** A proposed chair in words: the guest's first name, or, for a companion with no name of their own, held for them (sc-3993, as Auto-seat's List says it). */
 export function proposedWord(who: string): string {
   return isUnnamed(who) ? SP.proposedHeld : SP.proposedChair(firstName(who));
 }
 
-/** A table's proposed chairs in one line: the first names, then the unnamed companions counted. */
+/** A table's proposed chairs in one line, each companion counted as `whoParts` says; with only companions, held for them. */
 export function proposedLine(proposed: readonly string[]): string | null {
-  const named = proposed.filter((who) => !isUnnamed(who)).map(firstName);
-  const unnamed = proposed.length - named.length;
-  if (named.length > 0)
-    return SP.proposedChair(
-      unnamed === 0 ? named.join(', ') : SP.plusUnnamed(named.join(', '), unnamed),
-    );
-  if (unnamed === 0) return null;
-  return unnamed === 1 ? SP.proposedHeld : SP.proposedHeldMany(unnamed);
+  if (proposed.some((who) => !isUnnamed(who)))
+    return SP.proposedChair(whoParts(proposed).join(', '));
+  if (proposed.length === 0) return null;
+  return proposed.length === 1 ? SP.proposedHeld : SP.proposedHeldMany(proposed.length);
 }
 
 export function proposedName(seat: number, who: string, table: string | null): string {

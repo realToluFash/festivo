@@ -21,6 +21,7 @@ import {
   groupChip,
   hasPending,
   markedOn,
+  namesOf,
   offerOf,
   pendingMarks,
   pendingPeople,
@@ -127,6 +128,48 @@ describe('the card', () => {
       'Proposed: held for 2 companions',
     );
     expect(proposedLine([])).toBeNull();
+  });
+
+  it('counts each companion after the guest they came with, at a mixed table', () => {
+    expect(
+      proposedLine([
+        'Amaka Eze',
+        'Guest of Amaka Eze',
+        'Guest of Amaka Eze',
+        'Lucía Romero',
+        'Tomás Romero',
+      ]),
+    ).toBe('Proposed: Amaka + 2, Lucía, Tomás');
+  });
+
+  it('names the guest in full where the companions sit without them, as the tray does', () => {
+    expect(
+      proposedLine(['Guest of Amaka Eze', 'Guest of Amaka Eze', 'Lucía Romero', 'Tomás Romero']),
+    ).toBe('Proposed: 2 guests of Amaka Eze, Lucía, Tomás');
+    expect(
+      proposedLine([
+        'Ifeoma Okonkwo-Williams',
+        'Kamsi Okonkwo-Williams',
+        'Guest of Chief Okonkwo-Williams',
+      ]),
+    ).toBe('Proposed: Ifeoma, Kamsi, 1 guest of Chief Okonkwo-Williams');
+  });
+
+  it('reads the sample’s proposed lines and card rows with each count after its guest', () => {
+    const lineAt = (asked: 'fill' | 'group', table: string) => {
+      const items = markedOn(plan().items, pendingMarks(plan(), proposalFor(plan(), asked)));
+      const it = items.find((one) => one.id === table);
+      return proposedLine(
+        (it?.chairs ?? []).flatMap((c) =>
+          c.state === 'empty' && c.proposed != null ? [c.proposed] : [],
+        ),
+      );
+    };
+    expect(lineAt('fill', 't8')).toBe('Proposed: Amaka + 2, Lucía, Tomás');
+    expect(lineAt('group', 't10')).toBe('Proposed: Kwame + 1, Inês, Rui, Lucía, Tomás');
+
+    const row = proposalFor(plan(), 'fill').rows.find((one) => one.table === 't8');
+    expect(namesOf(row?.marks ?? [])).toBe('Amaka + 2, Lucía and Tomás');
   });
 
   it('seats one table and says so, with nobody told', () => {
