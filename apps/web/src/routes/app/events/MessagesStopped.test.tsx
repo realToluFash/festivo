@@ -74,8 +74,10 @@ const SENT = {
       channel: 'sms',
       state: 'not_sent',
       reason: 'messages_stopped',
+      held: null,
+      waitsForMorning: false,
       code: null,
-      at: null,
+      at: STOPPED_AT,
     },
   ],
 };
@@ -300,7 +302,7 @@ describe('Messages while Soirely has stopped the organisation’s messages (sc-1
     expect(screen.getByRole('note').textContent).toContain('Messages are stopped');
   });
 
-  it('says on Who it reached that a waiting text was cancelled by the stop', async () => {
+  it('groups a caught text and shows the stopped reason with no detail', async () => {
     onMessages(
       {
         'GET /api/events/ev_1/messages': () => json({ messages: [listed(SENT)] }),
@@ -312,9 +314,13 @@ describe('Messages while Soirely has stopped the organisation’s messages (sc-1
     fireEvent.click(await screen.findByRole('button', { name: /Dinner starts at seven/ }));
     fireEvent.click(await screen.findByRole('button', { name: /Who it reached/ }));
 
-    const liam = (await screen.findByText('Liam Walsh')).closest('li');
-    expect(liam?.textContent).toContain(
-      'SMS · Not sent · Text waited until 09:00, their time, and was cancelled when messages were stopped.',
-    );
+    const group = await screen.findByRole('region', { name: 'Not sent: messages stopped · 1' });
+    expect(screen.getByRole('heading', { name: 'Reached 1 of 2' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Not reached · 1' })).toBeTruthy();
+    expect(screen.getByText('Not sent: messages stopped · 1', { selector: 'p' })).toBeTruthy();
+    expect(within(group).getByText('Liam Walsh')).toBeTruthy();
+    const row = within(group).getByText('SMS · Not sent: messages stopped', { selector: 'strong' });
+    expect(row.parentElement?.textContent).toBe('SMS · Not sent: messages stopped');
+    expect(screen.queryByText(/1 failed/u)).toBeNull();
   });
 });

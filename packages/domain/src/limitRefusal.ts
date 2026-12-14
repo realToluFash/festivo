@@ -21,6 +21,8 @@ export type LimitWay = 'removeGuest' | 'withdraw' | 'removeMember';
 export interface LimitRefusal {
   title: string;
   line: string | null;
+  /** Under Soirely support's raise (sc-169213): until when, and what the plan allows after; it follows the line. */
+  raised: string | null;
   figure: string | null;
   safe: string;
   /** The live-events line, naming the counted event whose end comes first. */
@@ -190,6 +192,32 @@ export function planNameOf(key: string | undefined): string {
   return plan.charAt(0).toUpperCase() + plan.slice(1);
 }
 
+function raisedLimitLine(raise: Problem['raised'], plan: string, t: Translate): string | null {
+  return raise == null
+    ? null
+    : t('limitReached.raised', { until: raise.until, plan, planAllowed: raise.planAllowed });
+}
+
+export function peopleLimitWords(
+  limit: Pick<Problem, 'plan' | 'raised'> & { allowed: number; count: number },
+  t: Translate,
+): { title: string; raised: string | null; figure: string } {
+  const { allowed, count, raised } = limit;
+  const plan = planNameOf(limit.plan);
+
+  return {
+    title: t(raised == null ? 'limitReached.title.people' : 'limitReached.title.peopleRaised', {
+      count: allowed,
+    }),
+    raised: raisedLimitLine(raised, plan, t),
+    figure: t(raised == null ? 'limitReached.figure.people' : 'limitReached.figure.peopleRaised', {
+      count,
+      allowed,
+      plan,
+    }),
+  };
+}
+
 /** A plan limit tells somebody holding billing.manage that the plan cannot be changed in the app; the ceiling is no plan's limit and says nothing of it. */
 export function sayPlanFixedElsewhere(
   refusal: Pick<LimitRefusal, 'planLimit'>,
@@ -215,6 +243,7 @@ export function limitRefusalOf(
     goLive: null,
     untick: null,
     planWay: null,
+    raised: null,
   };
 
   if (error.is('event_capacity_reached')) {
@@ -257,14 +286,34 @@ export function limitRefusalOf(
 
   if (!error.is('plan_limit_reached')) return null;
 
-  const met = { ...base, planWay: planWayFrom(problem) };
   const plan = planNameOf(problem.plan);
   const used = problem.used ?? 0;
   const allowed = problem.allowed ?? 0;
+  const raise = problem.raised ?? null;
+  const planWay = planWayFrom(problem);
+  if (at === 'guestAdded') {
+    return {
+      ...base,
+      ...peopleLimitWords({ allowed, count: used, plan: problem.plan ?? '', raised: raise }, t),
+      line: t('limitReached.guestFull', { count: used }),
+      ways: ['removeGuest'],
+      planLimit: true,
+      planWay,
+    };
+  }
+
+  const met = {
+    ...base,
+    planWay,
+    raised: raisedLimitLine(raise, plan, t),
+  };
+  /** The title and figure keys, raised by Soirely support or the plan's own. */
+  const by = (key: string) => (raise == null ? key : `${key}Raised`);
 
   if (at === 'seatAccept') {
     return {
       ...met,
+      raised: null,
       title: t('limitReached.title.accept', { organisation: problem.organisation ?? '' }),
       line: null,
       figure: null,
@@ -276,9 +325,9 @@ export function limitRefusalOf(
   if (at === 'seatInvite' || at === 'seatApprove' || at === 'seatRestore') {
     return {
       ...met,
-      title: t('limitReached.title.seats', { count: allowed }),
+      title: t(by('limitReached.title.seats'), { count: allowed }),
       line: null,
-      figure: t('limitReached.figure.seats', { count: used, allowed, plan }),
+      figure: t(by('limitReached.figure.seats'), { count: used, allowed, plan }),
       ways: ['withdraw', 'removeMember'],
       planLimit: true,
     };
@@ -290,9 +339,9 @@ export function limitRefusalOf(
 
     return {
       ...met,
-      title: t('limitReached.title.live', { count: allowed }),
+      title: t(by('limitReached.title.live'), { count: allowed }),
       line: null,
-      figure: t('limitReached.figure.live', { count: used, allowed, plan }),
+      figure: t(by('limitReached.figure.live'), { count: used, allowed, plan }),
       goLive:
         first == null || end == null
           ? null
@@ -307,34 +356,29 @@ export function limitRefusalOf(
 
     return {
       ...met,
-      title: t('limitReached.title.people', { count: allowed }),
+      title: t(by('limitReached.title.people'), { count: allowed }),
       line: t('limitReached.importOver', { count: adding, room: Math.max(0, allowed - used) }),
-      figure: t('limitReached.figure.import', { count: used, allowed, plan }),
+      figure: t(by('limitReached.figure.import'), { count: used, allowed, plan }),
       ways: ['removeGuest'],
       planLimit: true,
     };
   }
 
-  if (at === 'copy') {
-    const adding = problem.adding ?? 0;
-
-    return {
-      ...met,
-      title: t('limitReached.title.people', { count: allowed }),
-      line: t('limitReached.copy.overPlan', { count: adding, limit: allowed }),
-      figure: t('limitReached.copy.figurePlan', { count: adding, plan }),
-      ways: [],
-      untick: t('limitReached.copy.untick'),
-      planLimit: true,
-    };
-  }
+  const adding = problem.adding ?? 0;
 
   return {
     ...met,
-    title: t('limitReached.title.people', { count: allowed }),
-    line: t('limitReached.guestFull', { count: used }),
-    figure: t('limitReached.figure.people', { count: used, allowed, plan }),
-    ways: ['removeGuest'],
+    title: t(by('limitReached.title.people'), { count: allowed }),
+    line: t(raise == null ? 'limitReached.copy.overPlan' : 'limitReached.copy.overRaised', {
+      count: adding,
+      limit: allowed,
+    }),
+    figure: t(raise == null ? 'limitReached.copy.figurePlan' : 'limitReached.copy.figureRaised', {
+      count: adding,
+      plan,
+    }),
+    ways: [],
+    untick: t('limitReached.copy.untick'),
     planLimit: true,
   };
 }

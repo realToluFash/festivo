@@ -7586,8 +7586,15 @@ export class ApiClient {
 
   async guestRoom(eventId: string): Promise<GuestRoom> {
     const body = await this.get<Partial<GuestRoom>>(`${this.guestsPath(eventId)}/room`);
+    const raised = body?.raised;
 
     return {
+      raised:
+        typeof raised?.planAllowed === 'number' &&
+        typeof raised.endsAt === 'string' &&
+        typeof raised.until === 'string'
+          ? raised
+          : null,
       plan: typeof body?.plan === 'string' ? body.plan : '',
       allowed: typeof body?.allowed === 'number' ? body.allowed : null,
       people: typeof body?.people === 'number' ? body.people : 0,

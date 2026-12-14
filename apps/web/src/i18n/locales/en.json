@@ -8232,6 +8232,7 @@
       "failed": "Failed",
       "notConfirmed": "Not confirmed",
       "tooLate": "Not sent: too late",
+      "stopped": "Not sent: messages stopped",
       "optedOut": "Opted out",
       "skipped": "Skipped",
       "noEmailAddress": "No email address",
@@ -9240,6 +9241,12 @@
       "people_other": "Your plan allows {{count, number}} people per event",
       "seats_one": "Your plan allows {{count, number}} team seat",
       "seats_other": "Your plan allows {{count, number}} team seats",
+      "liveRaised_one": "Soirely support raised your limit to {{count, number}} live event at once",
+      "liveRaised_other": "Soirely support raised your limit to {{count, number}} live events at once",
+      "peopleRaised_one": "Soirely support raised your limit to {{count, number}} person per event",
+      "peopleRaised_other": "Soirely support raised your limit to {{count, number}} people per event",
+      "seatsRaised_one": "Soirely support raised your limit to {{count, number}} team seat",
+      "seatsRaised_other": "Soirely support raised your limit to {{count, number}} team seats",
       "accept": "Every team seat at {{organisation}} is in use",
       "ceiling": "An event can have up to {{ceiling, number}} people"
     },
@@ -9255,7 +9262,15 @@
       "import_one": "{{count, number}} of {{allowed, number}} people · companions in the file count as people · {{plan}} plan",
       "import_other": "{{count, number}} of {{allowed, number}} people · companions in the file count as people · {{plan}} plan",
       "ceilingImport_one": "{{count, number}} of {{ceiling, number}} people · companions in the file count as people",
-      "ceilingImport_other": "{{count, number}} of {{ceiling, number}} people · companions in the file count as people"
+      "ceilingImport_other": "{{count, number}} of {{ceiling, number}} people · companions in the file count as people",
+      "liveRaised_one": "{{count, number}} of {{allowed, number}} live events · raised by Soirely support",
+      "liveRaised_other": "{{count, number}} of {{allowed, number}} live events · raised by Soirely support",
+      "peopleRaised_one": "{{count, number}} of {{allowed, number}} people · companions count as people · raised by Soirely support",
+      "peopleRaised_other": "{{count, number}} of {{allowed, number}} people · companions count as people · raised by Soirely support",
+      "seatsRaised_one": "{{count, number}} of {{allowed, number}} team seats · raised by Soirely support",
+      "seatsRaised_other": "{{count, number}} of {{allowed, number}} team seats · raised by Soirely support",
+      "importRaised_one": "{{count, number}} of {{allowed, number}} people · companions in the file count as people · raised by Soirely support",
+      "importRaised_other": "{{count, number}} of {{allowed, number}} people · companions in the file count as people · raised by Soirely support"
     },
     "guestFull_one": "This event already has {{count, number}} person.",
     "guestFull_other": "This event already has {{count, number}} people.",
@@ -9269,6 +9284,7 @@
       "import": "The file is kept as it was. Nothing is lost."
     },
     "goLive": "Another event can go live when {{event}} ends, on {{date}} at {{time}}.",
+    "raised": "The raised limit lasts until {{until}}. After that, your {{plan}} plan allows {{planAllowed, number}}.",
     "removeGuest": "Remove a guest",
     "removeGuestLine": "Each guest removed, with their companion places, makes room.",
     "toGuestList": "Go to the guest list",
@@ -9281,6 +9297,10 @@
       "overPlan_other": "Not created. The guest list would bring {{count, number}} people, and your plan has room for {{limit, number}} in a new event.",
       "overCeiling_one": "Not created. The guest list would bring {{count, number}} person, more than the {{ceiling, number}} an event can hold.",
       "overCeiling_other": "Not created. The guest list would bring {{count, number}} people, more than the {{ceiling, number}} an event can hold.",
+      "overRaised_one": "Not created. The guest list would bring {{count, number}} person, more than the {{limit, number}} Soirely support raised your limit to.",
+      "overRaised_other": "Not created. The guest list would bring {{count, number}} people, more than the {{limit, number}} Soirely support raised your limit to.",
+      "figureRaised_one": "{{count, number}} person · companions count as people · raised by Soirely support",
+      "figureRaised_other": "{{count, number}} people · companions count as people · raised by Soirely support",
       "figurePlan_one": "{{count, number}} person · companions count as people · {{plan}} plan",
       "figurePlan_other": "{{count, number}} people · companions count as people · {{plan}} plan",
       "figureCeiling_one": "{{count, number}} person · companions count as people",
@@ -11588,8 +11608,7 @@
     "rowStatus": "Not sent · Messages stopped",
     "cancelled": "Cancelled by Soirely at {{time}}, when messages from {{organisation}} were stopped. It will not go later.",
     "cancelledAt": "{{time}} on {{day}}",
-    "creditsBack": "The credits set aside for it are back in your balance.",
-    "caughtLine": "Text waited until {{time}}, their time, and was cancelled when messages were stopped."
+    "creditsBack": "The credits set aside for it are back in your balance."
   },
   "assistant": {
     "title": "Assistant",
