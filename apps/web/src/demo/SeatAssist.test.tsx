@@ -99,6 +99,16 @@ describe('the assistant proposes seats (sc-3993)', () => {
     expect(within(card()).queryByRole('button', { name: 'Accept Table 8' })).toBeNull();
   });
 
+  it('ends the card when a colleague runs Auto-seat by group', SLOW, async () => {
+    await seating('seatProposed');
+    fireEvent.click(within(panel()).getByRole('button', { name: 'Priya runs Auto-seat by group' }));
+
+    expect(within(panel()).queryByRole('region', { name: /^A plan for / })).toBeNull();
+    expect(panel().textContent).toContain(
+      'Auto-seat by group proposed since this. Ask again once that proposal is accepted or discarded.',
+    );
+  });
+
   it('says over the List that dashed seats are only proposed', SLOW, async () => {
     await seating('seatProposedList');
 

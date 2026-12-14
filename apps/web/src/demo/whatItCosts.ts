@@ -209,6 +209,9 @@ export function eventRow(view: CostsView): Omit<CostRow, 'key' | 'name' | 'line'
   };
 }
 
+/** Budget's line under each per head, as both clients' Budget build it (`budget.coming`). */
+const comingOf = (count: number): string => `${count} coming`;
+
 export function rangeOf(view: CostsView): {
   range: string;
   line: string;
@@ -216,8 +219,15 @@ export function rangeOf(view: CostsView): {
   pairs: Pair[];
 } {
   const read = planningOf(view.sample);
+  const { heads } = view.sample;
+  const subs = [heads.coming === 0 ? null : heads.coming, heads.ifAllCome];
+  const pairs = read.pairs.map((pair, at) => {
+    const count = subs[at];
 
-  return { range: read.range, line: read.line, notPriced: read.notPriced, pairs: read.pairs };
+    return count == null ? pair : { ...pair, sub: comingOf(count) };
+  });
+
+  return { range: read.range, line: read.line, notPriced: read.notPriced, pairs };
 }
 
 export function afterOf(view: CostsView): Pair[] | null {

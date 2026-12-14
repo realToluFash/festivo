@@ -5373,7 +5373,7 @@ describe('Mark many guests as invited from the selection bar (sc-46880)', () => 
     return screen.findByRole('dialog', { name });
   }
 
-  it('puts Mark as invited first in the bar, then Send reminder, before Add to group', async () => {
+  it('puts Mark as invited first in the bar, then Send invitations and Send reminder, before Add to group', async () => {
     await selecting();
     fireEvent.click(box('Select Bisi Adewale'));
 
@@ -5383,6 +5383,7 @@ describe('Mark many guests as invited from the selection bar (sc-46880)', () => 
         .map((one) => one.textContent),
     ).toEqual([
       'Mark as invited',
+      'Send invitations',
       'Send reminder',
       'Add to group',
       'Remove from the list',
@@ -7192,6 +7193,138 @@ describe('Send invitations and Send invitation (sc-3971)', () => {
   });
 });
 
+describe('Send invitations from the bar (sc-166734)', () => {
+  const TOBI = guest('g_3', 'Tobi Ade', { email: 'tobi@example.com' });
+  const BISI = guest('g_4', 'Bisi Adewale');
+  const TOMI = guest('g_6', 'Tomi Ade', { invitation: INVITED });
+  const WALK_IN = guest('g_7', 'Dayo Walker', { reply: 'coming', walkIn: true });
+  const EVERYONE = [NGOZI, TOBI, BISI, TOMI, WALK_IN];
+  const NO_MESSAGES = OWNER_PERMISSIONS.filter((one) => one !== 'messages.manage');
+
+  async function selecting(
+    permissions: string[] = OWNER_PERMISSIONS,
+    event: Record<string, unknown> = {},
+  ) {
+    signedIn();
+    await onGuests(
+      {
+        'GET /api/events/ev_1': () => json({ event: { ...EVENT, ...event, permissions } }),
+        'GET /api/events/ev_1/guests': () => json(listOf(EVERYONE)),
+      },
+      permissions,
+    );
+    await screen.findByText('Tobi Ade');
+  }
+
+  function pick(...names: string[]): void {
+    for (const name of names)
+      fireEvent.click(screen.getByRole('checkbox', { name: `Select ${name}` }));
+  }
+
+  function bar(): HTMLElement {
+    return screen.getByRole('region', { name: 'Selected guests' });
+  }
+
+  function invite(): HTMLElement | null {
+    return within(bar()).queryByRole('button', { name: 'Send invitations' });
+  }
+
+  it('sits after Mark as invited on a Live event, and opens the invitation to exactly the selected guests but the walk-in', async () => {
+    await selecting();
+    pick('Ngozi Eze', 'Tobi Ade', 'Tomi Ade', 'Dayo Walker');
+
+    expect(
+      within(bar())
+        .getAllByRole('button')
+        .map((one) => one.textContent)
+        .slice(0, 3),
+    ).toEqual(['Mark as invited', 'Send invitations', 'Send reminder']);
+    fireEvent.click(invite() as HTMLElement);
+
+    await waitFor(() =>
+      expect(shownRouter?.state.location.pathname).toBe('/app/events/ev_1/messages'),
+    );
+    expect(shownRouter?.state.location.state).toEqual({
+      invite: 'chosen',
+      ids: ['g_1', 'g_3', 'g_6'],
+    });
+  });
+
+  it('does nothing over 2,000 selected but show the narrowing line', async () => {
+    const many = Array.from({ length: 2001 }, (_, i) =>
+      guest(`g_m${i}`, `Guest ${i}`, { email: `g${i}@example.com` }),
+    );
+    signedIn();
+    await onGuests({ 'GET /api/events/ev_1/guests': () => json(listOf(many)) });
+    fireEvent.change(await screen.findByRole('searchbox', { name: 'Find a guest' }), {
+      target: { value: 'Guest' },
+    });
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Select all 2,001 shown' }));
+
+    expect(
+      within(bar()).getByText(
+        'You can act on up to 2,000 guests at once. Narrow the list with a tab, a search or a filter, then select again.',
+      ),
+    ).toBeTruthy();
+    fireEvent.click(invite() as HTMLElement);
+
+    expect(shownRouter?.state.location.pathname).toBe('/app/events/ev_1/guests');
+  });
+
+  it('is not in the bar with only walk-ins selected, and comes back once another guest is ticked', async () => {
+    await selecting();
+    pick('Dayo Walker');
+    expect(invite()).toBeNull();
+
+    pick('Bisi Adewale');
+    expect(invite()).not.toBeNull();
+  });
+
+  it('is not in the bar with guests.manage alone', async () => {
+    await selecting(NO_MESSAGES);
+    pick('Tobi Ade');
+
+    expect(invite()).toBeNull();
+    expect(within(bar()).getByRole('button', { name: 'Add to group' })).toBeTruthy();
+  });
+
+  it.each([
+    ['a Draft', { status: 'draft', phase: 'draft', madeLiveAt: null }],
+    [
+      'a Paused event',
+      { status: 'paused', phase: 'paused', pausedAt: '2026-11-01T10:00:00+00:00' },
+    ],
+    [
+      'a Finished event',
+      {
+        status: 'ended',
+        phase: 'finished',
+        startsAt: '2026-01-10T16:00:00+01:00',
+        endsAt: '2026-01-11T02:00:00+01:00',
+        concludedAt: '2026-01-11T02:00:00+01:00',
+      },
+    ],
+  ])('is not in the bar on %s', async (_, event) => {
+    await selecting(OWNER_PERMISSIONS, event);
+    pick('Tobi Ade');
+
+    expect(invite()).toBeNull();
+  });
+
+  it('leaves the list’s own Send invitations on Not yet invited with a selection showing', async () => {
+    await selecting();
+    pick('Tobi Ade');
+    const own = screen
+      .getAllByRole('button', { name: 'Send invitations' })
+      .find((one) => !bar().contains(one));
+    fireEvent.click(own as HTMLElement);
+
+    await waitFor(() =>
+      expect(shownRouter?.state.location.state).toEqual({ invite: 'notInvited' }),
+    );
+  });
+});
+
 describe('Send reminder from the bar and from a guest’s details (sc-3981)', () => {
   const EMEKA = guest('g_5', 'Emeka Nwosu', {
     invitation: INVITED,
@@ -7563,5 +7696,219 @@ describe('Invited as a household on the guest form (sc-5223)', () => {
     expect(cssRule('.gs-household-switch.is-wrong .general-track', GUESTS_CSS)).toContain(
       'var(--colorBroken)',
     );
+  });
+});
+
+describe('A household in the guest’s details, and Record a reply on it (sc-164526)', () => {
+  const REFUSED = 'Tick who is coming, or choose Not coming.';
+  const people = (state: string, coming: boolean) => [
+    { id: 'c_1', fullName: 'Obi Eze', state, coming, namedByGuest: false },
+    { id: 'c_2', fullName: 'Ada Eze', state, coming, namedByGuest: false },
+    { id: 'c_3', fullName: null, state, coming, namedByGuest: false },
+  ];
+  const HOUSEHOLD = {
+    ...DETAILS,
+    repliedAt: '2026-10-02T10:00:00+01:00',
+    invitedAsHousehold: true,
+    coming: true,
+    companions: people('coming', true),
+  };
+  const CHIEF = { ...HOUSEHOLD, coming: false };
+
+  function householdBlock(): HTMLElement {
+    return within(column()).getByRole('region', { name: /^Household/u });
+  }
+
+  function rowsOf(block: HTMLElement): string[] {
+    return within(block)
+      .getAllByRole('listitem')
+      .map((one) => one.textContent ?? '');
+  }
+
+  it.each([
+    [
+      'Coming',
+      HOUSEHOLD,
+      '4 of 4 coming',
+      ['Ngozi EzeInvitation holder · Coming', 'Obi EzeCompanion · Coming'],
+    ],
+    [
+      'the Chief case',
+      CHIEF,
+      '3 of 4 coming',
+      ['Ngozi EzeInvitation holder · Not coming', 'Obi EzeCompanion · Coming'],
+    ],
+    [
+      'Not coming',
+      { ...HOUSEHOLD, reply: 'notComing', companions: people('notComing', false) },
+      '0 of 4 coming',
+      ['Ngozi EzeInvitation holder · Not coming', 'Obi EzeCompanion · Not coming'],
+    ],
+    [
+      'Not sure yet',
+      { ...HOUSEHOLD, reply: 'maybe', companions: people('held', false) },
+      '0 of 4 coming',
+      [
+        'Ngozi EzeInvitation holder · Not sure yet',
+        'Obi EzeCompanion · Held · comes only if their host accepts',
+      ],
+    ],
+  ])(
+    'shows a household on %s as the household, the named guest first',
+    async (_, shown, count, first) => {
+      await openNgozi({ 'GET /api/events/ev_1/guests/g_1': () => tagged(shown, '"1"') });
+
+      expect(within(column()).getByText('Answered as a household')).toBeDefined();
+      expect(householdBlock().textContent).toContain(`Household · ${count}`);
+      expect(rowsOf(householdBlock()).slice(0, 2)).toEqual(first);
+      expect(rowsOf(householdBlock())).toHaveLength(4);
+      const details = within(column()).getByRole('region', { name: /^Details/u });
+      expect(within(details).queryByText('Obi Eze')).toBeNull();
+      expect(within(details).queryByText(/companions ·/u)).toBeNull();
+    },
+  );
+
+  it('shows a household with no reply yet as any guest, with no Answered as a household', async () => {
+    await openNgozi({
+      'GET /api/events/ev_1/guests/g_1': () =>
+        tagged(
+          { ...HOUSEHOLD, reply: 'noReply', repliedAt: null, companions: people('held', true) },
+          '"1"',
+        ),
+    });
+
+    expect(within(column()).queryByText('Answered as a household')).toBeNull();
+    expect(within(column()).queryByRole('region', { name: /^Household/u })).toBeNull();
+    expect(within(column()).getByText('3 companions · 2 of 3 named')).toBeDefined();
+  });
+
+  it('shows a guest who is not a household as before, with Companions and no Household', async () => {
+    await openNgozi();
+
+    expect(within(column()).queryByText('Answered as a household')).toBeNull();
+    expect(within(column()).queryByRole('region', { name: /^Household/u })).toBeNull();
+    expect(within(column()).getByText('1 companion · 1 of 1 named')).toBeDefined();
+  });
+
+  async function recordOn(shown: object, answers: Record<string, Answer> = {}) {
+    const sent = await openNgozi({
+      'GET /api/events/ev_1/guests/g_1': () =>
+        tagged({ ...shown, replyRecorded: { by: 'Kemi Bankole', how: 'phone' } }, '"1"'),
+      'POST /api/events/ev_1/guests/g_1/record-reply': () => tagged(shown, '"2"'),
+      ...answers,
+    });
+    fireEvent.click(within(column()).getByRole('button', { name: 'Record a reply' }));
+    fireEvent.click(within(column()).getByRole('radio', { name: 'Coming' }));
+    fireEvent.click(within(column()).getByRole('radio', { name: 'By phone' }));
+
+    return () => sent.filter((one) => one.line.endsWith('/record-reply')).map((one) => one.body);
+  }
+
+  function ticks(): [string, boolean][] {
+    return within(column())
+      .getAllByRole('checkbox')
+      .map((one) => [one.closest('label')?.textContent ?? '', (one as HTMLInputElement).checked]);
+  }
+
+  it('lists the named guest first under Coming, starting from each person as they are', async () => {
+    await recordOn({ ...CHIEF, reply: 'coming' });
+
+    expect(within(column()).getByText('Who’s coming')).toBeDefined();
+    expect(ticks()).toEqual([
+      ['Ngozi Eze Invitation holder', false],
+      ['Obi Eze', true],
+      ['Ada Eze', true],
+      ['Guest of Ngozi Eze', true],
+    ]);
+    expect(
+      within(column()).getByText(
+        '4 people · 3 coming. Untick anyone who isn’t coming. Places change with Edit.',
+      ),
+    ).toBeDefined();
+  });
+
+  it.each([
+    ['everybody', [true, true, true, true]],
+    ['the Chief case', [false, true, true, true]],
+    ['only the named guest', [true, false, false, false]],
+  ])('records Coming with %s ticked, each person by their toggle', async (_, wanted) => {
+    const recorded = await recordOn(HOUSEHOLD);
+
+    within(column())
+      .getAllByRole('checkbox')
+      .forEach((box, at) => {
+        if ((box as HTMLInputElement).checked !== wanted[at]) fireEvent.click(box);
+      });
+    fireEvent.click(within(column()).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(recorded()).toHaveLength(1));
+    expect(recorded()[0]).toEqual({
+      answer: 'coming',
+      how: 'phone',
+      companions: [
+        { id: 'c_1', coming: wanted[1] },
+        { id: 'c_2', coming: wanted[2] },
+        { id: 'c_3', coming: wanted[3] },
+      ],
+      coming: wanted[0],
+      replace: false,
+    });
+  });
+
+  it('refuses Coming with every row unticked beside the toggles, sends nothing, and clears on the next press', async () => {
+    const recorded = await recordOn(HOUSEHOLD);
+
+    within(column())
+      .getAllByRole('checkbox')
+      .forEach((box) => fireEvent.click(box));
+    fireEvent.click(within(column()).getByRole('button', { name: 'Save' }));
+
+    expect(within(column()).getByText(REFUSED)).toBeDefined();
+    expect(recorded()).toEqual([]);
+    await waitFor(() =>
+      expect(document.activeElement).toBe(within(column()).getAllByRole('checkbox')[0]),
+    );
+
+    fireEvent.click(within(column()).getAllByRole('checkbox')[1]!);
+    expect(within(column()).queryByText(REFUSED)).toBeNull();
+  });
+
+  it('shows the API’s refusal of a Coming with nobody ticked beside the toggles', async () => {
+    const recorded = await recordOn(HOUSEHOLD, {
+      'POST /api/events/ev_1/guests/g_1/record-reply': () =>
+        problem('validation_failed', 422, {
+          violations: [{ propertyPath: 'companions', message: REFUSED, code: 'validation_failed' }],
+        }),
+    });
+
+    fireEvent.click(within(column()).getByRole('button', { name: 'Save' }));
+
+    expect(await within(column()).findByText(REFUSED)).toBeDefined();
+    expect(recorded()).toHaveLength(1);
+  });
+
+  it.each(['Not coming', 'Not sure yet'])(
+    'records %s on a household as the household’s reply',
+    async (word) => {
+      const recorded = await recordOn(HOUSEHOLD);
+
+      fireEvent.click(within(column()).getByRole('radio', { name: word }));
+      expect(within(column()).queryAllByRole('checkbox')).toEqual([]);
+      fireEvent.click(within(column()).getByRole('button', { name: 'Save' }));
+
+      await waitFor(() => expect(recorded()).toHaveLength(1));
+      expect(recorded()[0]).not.toHaveProperty('coming');
+      expect(recorded()[0]).toMatchObject({ companions: [] });
+    },
+  );
+
+  it('sends no named guest’s toggle for a guest who is not a household', async () => {
+    const recorded = await recordOn({ ...DETAILS, repliedAt: '2026-10-02T10:00:00+01:00' });
+
+    expect(ticks()).toEqual([['Obi Eze', true]]);
+    fireEvent.click(within(column()).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(recorded()).toHaveLength(1));
+    expect(recorded()[0]).not.toHaveProperty('coming');
   });
 });

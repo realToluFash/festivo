@@ -9,6 +9,7 @@ use App\Domain\Billing\Catalogue\Model\Price;
 use App\Domain\Billing\Model\SubscriptionState;
 use App\Domain\Billing\PlanChange\Exception\PaymentRefused;
 use App\Domain\Billing\Refund\Exception\RefundRefused;
+use App\Domain\Billing\Refund\Model\ProviderRefund;
 use App\Domain\Billing\Tax\Exception\TaxIdRejected;
 use App\Domain\Billing\Tax\Exception\TaxIdUnchecked;
 use App\Entity\BillingAccount;
@@ -91,6 +92,13 @@ interface PaymentProviderInterface
      * @throws RefundRefused when the provider turns it down, in its own words
      */
     public function refund(Invoice $invoice, ?int $amount, string $reason): string;
+
+    /**
+     * Every refund the provider holds on the payment, whoever asked for it (sc-166197).
+     *
+     * @return list<ProviderRefund>
+     */
+    public function refundsOf(Invoice $invoice): array;
 
     /**
      * @param list<int> $amounts in the currency's minor unit, before tax

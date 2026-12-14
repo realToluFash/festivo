@@ -84,7 +84,9 @@ export function rateFigure(amount: string, currency: string, locale: string): st
 }
 
 export function unitOf(t: Translate, basis: string): string {
-  return basis === 'fixed' || basis === 'per_staff_hour' ? '' : t(`budgetAssist.unit.${basis}`);
+  return basis === 'fixed' || basis === 'per_staff_hour' || basis === 'from_menu'
+    ? ''
+    : t(`budgetAssist.unit.${basis}`);
 }
 
 export function stillWords(
@@ -174,6 +176,7 @@ const COUNTED: Readonly<Record<string, string>> = {
   per_head: 'heads',
   per_table: 'tables',
   per_staff_hour: 'staffHours',
+  from_menu: 'heads',
   per_day: 'days',
 };
 

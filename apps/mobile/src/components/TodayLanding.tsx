@@ -8,7 +8,7 @@ import {
   todayView,
 } from '@soirely/domain';
 import { router } from 'expo-router';
-import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
+import { type ReactNode, type RefCallback, useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AppState } from 'react-native';
 
@@ -31,6 +31,7 @@ import { type ScreenOffline, useHandOffline, useOffline } from '../offline.ts';
 import { afterFailedLoad } from '../offlineLoad.ts';
 import { useFrameOrgOpener } from './AppFrame.tsx';
 import { Refreshing } from './Refreshing.tsx';
+import type { ScreenReaderTarget } from './screenReaderFocus.ts';
 import { useCoverStatusBar } from './Welcome.tsx';
 
 type Load =
@@ -49,11 +50,14 @@ export function TodayLanding({
   account,
   organisation,
   notices,
+  firstHeading,
   onOffline,
 }: {
   account: Account;
   organisation: Membership;
   notices: ReactNode;
+  /** The first heading under the notices, where focus goes once the last of them is closed. */
+  firstHeading: RefCallback<ScreenReaderTarget>;
   onOffline: (offline: ScreenOffline) => void;
 }) {
   const { t } = useTranslation();
@@ -186,6 +190,7 @@ export function TodayLanding({
       <TodayScreen
         moment={moment}
         onTab={onTab}
+        firstHeading={firstHeading}
         waiting={
           load.kind === 'loaded' ? undefined : { state: load.kind, onRetry: retry, sidebar: listed }
         }

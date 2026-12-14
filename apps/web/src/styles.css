@@ -884,6 +884,25 @@ span {
     font: var(--typeButton);
     cursor: pointer;
   }
+
+  /* Where the sparkle alone still leaves the name short, Menu keeps its icon alone, still named Menu; then the switcher drops its up-down mark (sc-169519). */
+  .shell-sidebar.is-menu-icon .shell-menu-button {
+    position: relative;
+    justify-content: center;
+    width: var(--sizeHit);
+    padding: 0;
+    overflow: hidden;
+  }
+
+  .shell-sidebar.is-menu-icon .shell-menu-word {
+    position: absolute;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .shell-sidebar.is-markless .sw-opener > svg {
+    display: none;
+  }
 }
 
 .shell-menu-button svg {

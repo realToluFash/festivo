@@ -116,6 +116,7 @@ import { useMakeLive } from './MakeLive.tsx';
 import { inPlace } from './openInPlace.ts';
 import {
   type LeftOut,
+  invitingGuests,
   remindingGuests,
   sendingInvitations,
   writingToNotReplied,
@@ -151,6 +152,7 @@ import {
   markQuestion,
   onlyCompanions,
   nothingRemoved,
+  inviteesOf,
   reminderOf,
   removeQuestion,
   shownGuests,
@@ -1206,6 +1208,15 @@ export function GuestsArea({
     remind(reminder.chosen, reminder);
   }
 
+  // sc-166734: the bar's Send invitations holds exactly the selected guests but walk-ins, while the event can invite.
+  const invitees = sendsMessages && invites ? inviteesOf(guests, picked) : [];
+
+  function pressInvite(): void {
+    if (picked.size > GUESTS_TOGETHER_MOST) return;
+    const write = invitingGuests(event.id, invitees);
+    void navigate(write.to, { state: write.state });
+  }
+
   function sendInvitations(guestId: string | null): void {
     const send = sendingInvitations(event.id, guestId);
     void navigate(send.to, { state: send.state });
@@ -1467,6 +1478,7 @@ export function GuestsArea({
                                 count={picked.size}
                                 companions={companionsPicked}
                                 onMark={invites && notLiveAt !== tag ? pressMark : null}
+                                onInvite={invitees.length > 0 ? pressInvite : null}
                                 onRemind={reminds ? pressRemind : null}
                                 onAdd={pressAdd}
                                 onAssign={seats && seatPlan != null ? pressAssign : null}

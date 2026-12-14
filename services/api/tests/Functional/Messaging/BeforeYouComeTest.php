@@ -297,6 +297,68 @@ final class BeforeYouComeTest extends ApiTestCase
     }
 
     #[Test]
+    public function aTextHeldForCreditsIsTooLateAtAStartMovedEarlierAfterItWasQueued(): void
+    {
+        $this->publish();
+        $this->as('PUT', $this->switchPath() . '/texts', ['on' => true]);
+        $ada = $this->add('Ada Obi', 'ada@example.test', '+447700900001', GuestReply::Coming);
+        $this->setCredits(0);
+        $this->sendAt(self::DUE);
+
+        $this->patch(['startsAt' => '2026-12-18T12:00', 'endsAt' => '2026-12-18T22:00']);
+        $this->sendAt('2026-12-18T12:00:00Z');
+
+        self::assertSame([], $this->texted());
+        self::assertSame(['sms', 'too_late', 'waited_for_credits'], $this->deliveriesOf($ada)[1] ?? null);
+        self::assertSame([['email', 'sent', null], ['sms', 'not_sent', 'credits']], $this->shownTo($ada));
+    }
+
+    #[Test]
+    public function aTextHeldForCreditsInLagosIsTooLateAtItsStartWithNoDateMoved(): void
+    {
+        $this->eventId = $this->draft('Africa/Lagos');
+        $this->publish();
+        $this->as('PUT', $this->switchPath() . '/texts', ['on' => true]);
+        $ada = $this->add('Ada Obi', 'ada@example.test', '+2348030000001', GuestReply::Coming);
+        $this->setCredits(0);
+        $this->sendAt('2026-12-18T09:00:00Z');
+
+        $this->sendAt('2026-12-19T15:00:00Z');
+
+        self::assertSame(['sms', 'too_late', 'waited_for_credits'], $this->deliveriesOf($ada)[1] ?? null, '16:00 in Lagos is 15:00 UTC');
+        self::assertSame([['email', 'sent', null], ['sms', 'not_sent', 'credits']], $this->shownTo($ada));
+    }
+
+    #[Test]
+    public function aGuestInNewYorkWhoSaysComingHoursBeforeTheStartIsStillEmailed(): void
+    {
+        $this->eventId = $this->draft('America/New_York');
+        $this->publish();
+        $ada = $this->add('Ada Obi', 'ada@example.test');
+        $this->sendAt('2026-12-18T15:00:00Z');
+
+        $this->sendAt('2026-12-19T18:00:00Z', fn () => $this->answer($ada, GuestReply::Coming));
+
+        self::assertSame(['ada@example.test'], $this->emailed(), '13:00 in New York, three hours before its 16:00 start');
+    }
+
+    #[Test]
+    public function aTextHeldForCreditsGoesOnATopUpPastAStartMovedLater(): void
+    {
+        $this->publish();
+        $this->as('PUT', $this->switchPath() . '/texts', ['on' => true]);
+        $ada = $this->add('Ada Obi', 'ada@example.test', '+447700900001', GuestReply::Coming);
+        $this->setCredits(0);
+        $this->sendAt(self::DUE);
+
+        $this->patch(['startsAt' => '2026-12-20T16:00', 'endsAt' => '2026-12-21T02:00']);
+        $this->sendAt('2026-12-19T17:00:00Z', fn () => $this->setCredits(100000));
+
+        self::assertSame(['+447700900001'], $this->texted());
+        self::assertSame(['sms', 'sent', null], $this->deliveriesOf($ada)[1] ?? null);
+    }
+
+    #[Test]
     public function creditsBackAtTheStartMinuteStillDropTheText(): void
     {
         $this->publish();
@@ -434,6 +496,106 @@ final class BeforeYouComeTest extends ApiTestCase
         $body = $this->emailTo('ada@example.test')->body;
         self::assertStringContainsString("Coming with you\nObi Okonkwo\n", $body);
         self::assertStringNotContainsString('Your table', $body, 'the named guest\'s seat was freed with their Not coming');
+    }
+
+    #[Test]
+    public function aHouseholdComingWithoutItsNamedGuestIsToldWhereEachSeatedCompanionSitsNamedOnesFirst(): void
+    {
+        $this->publish();
+        $ada = $this->add('Ada Obi', 'ada@example.test', null, GuestReply::Coming);
+        $guest = self::em()->find(Guest::class, $ada) ?? self::fail('no guest');
+        $unnamed = Guest::companionOf($guest, null, null, 1, null);
+        $esi = Guest::companionOf($guest, 'Esi Mensah', 'esi mensah', 2, null);
+        $kofi = Guest::companionOf($guest, 'Kofi Mensah', 'kofi mensah', 3, null);
+        self::em()->persist($unnamed);
+        self::em()->persist($esi);
+        self::em()->persist($kofi);
+        $guest->inviteAsHousehold(true);
+        self::em()->flush();
+        $seated = [$ada => 0, $unnamed->getId()->toRfc4122() => 1, $esi->getId()->toRfc4122() => 0];
+        self::em()->clear();
+        $plan = '/api/events/' . $this->eventId . '/seating-plan';
+        $this->as('POST', $plan, ['roomName' => 'Main hall', 'widthCm' => 2400, 'lengthCm' => 1800]);
+        self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
+        $tables = [];
+
+        foreach ([0, 1] as $ignored) {
+            $tables[] = Type\string()->coerce($this->as('POST', $plan . '/tables', ['shape' => 'round'])['tableId'] ?? self::fail(Json\encode($this->last())));
+        }
+
+        foreach ($seated as $who => $table) {
+            $this->as('POST', $plan . '/guests/seat', ['guestId' => $who, 'kind' => 'table', 'placeId' => $tables[$table], 'seat' => null, 'justGuest' => true]);
+            self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        }
+
+        $this->as('PATCH', $plan . '/sharing', ['shared' => true]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $guest = self::em()->find(Guest::class, $ada) ?? self::fail('no guest');
+        $guest->markComingByGuest(false);
+        self::em()->flush();
+        self::em()->clear();
+
+        $this->sendAt(self::DUE);
+
+        $body = $this->emailTo('ada@example.test')->body;
+        self::assertStringContainsString("Where your household sits\nEsi Mensah: Table 1\nYour guest: Table 2\n\nComing with you\n", $body, 'Kofi is not seated, so he has no line; Esi shares the freed seat\'s table and still has hers');
+        self::assertStringNotContainsString('Your table', $body);
+    }
+
+    #[Test]
+    public function aHouseholdWhoseHostsStoppedSharingTheTablesIsNotToldWhereItSits(): void
+    {
+        $this->publish();
+        $ada = $this->add('Ada Obi', 'ada@example.test', null, GuestReply::Coming);
+        $guest = self::em()->find(Guest::class, $ada) ?? self::fail('no guest');
+        $esi = Guest::companionOf($guest, 'Esi Mensah', 'esi mensah', 1, null);
+        self::em()->persist($esi);
+        $guest->inviteAsHousehold(true);
+        self::em()->flush();
+        $esiId = $esi->getId()->toRfc4122();
+        self::em()->clear();
+        $plan = '/api/events/' . $this->eventId . '/seating-plan';
+        $this->as('POST', $plan, ['roomName' => 'Main hall', 'widthCm' => 2400, 'lengthCm' => 1800]);
+        self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
+        $table = Type\string()->coerce($this->as('POST', $plan . '/tables', ['shape' => 'round'])['tableId'] ?? self::fail(Json\encode($this->last())));
+        $this->as('POST', $plan . '/guests/seat', ['guestId' => $esiId, 'kind' => 'table', 'placeId' => $table, 'seat' => null, 'justGuest' => true]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $this->as('PATCH', $plan . '/sharing', ['shared' => true]);
+        $this->as('PATCH', $plan . '/sharing', ['shared' => false]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $guest = self::em()->find(Guest::class, $ada) ?? self::fail('no guest');
+        $guest->markComingByGuest(false);
+        self::em()->flush();
+        self::em()->clear();
+
+        $this->sendAt(self::DUE);
+
+        $body = $this->emailTo('ada@example.test')->body;
+        self::assertStringNotContainsString('Where your household sits', $body);
+        self::assertStringNotContainsString('Table 1', $body);
+    }
+
+    #[Test]
+    public function aHouseholdWithNoCompanionSeatedHasNoSeatingBlock(): void
+    {
+        $this->publish();
+        $ada = $this->add('Ada Obi', 'ada@example.test', null, GuestReply::Coming);
+        $guest = self::em()->find(Guest::class, $ada) ?? self::fail('no guest');
+        self::em()->persist(Guest::companionOf($guest, 'Esi Mensah', 'esi mensah', 1, null));
+        $guest->inviteAsHousehold(true);
+        $guest->markComingByGuest(false);
+        self::em()->flush();
+        self::em()->clear();
+        $plan = '/api/events/' . $this->eventId . '/seating-plan';
+        $this->as('POST', $plan, ['roomName' => 'Main hall', 'widthCm' => 2400, 'lengthCm' => 1800]);
+        $this->as('PATCH', $plan . '/sharing', ['shared' => true]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+
+        $this->sendAt(self::DUE);
+
+        $body = $this->emailTo('ada@example.test')->body;
+        self::assertStringNotContainsString('Where your household sits', $body);
+        self::assertStringNotContainsString('Your table', $body);
     }
 
     #[Test]
@@ -896,9 +1058,9 @@ final class BeforeYouComeTest extends ApiTestCase
         );
     }
 
-    private function draft(): string
+    private function draft(string $timeZone = 'Europe/London'): string
     {
-        $body = $this->as('POST', '/api/orgs/' . $this->organisation->getId()->toRfc4122() . '/events', ['name' => "Amara and Tobi's wedding", 'type' => 'wedding', 'startsAt' => '2026-12-19T16:00', 'endsAt' => '2026-12-20T02:00', 'timeZone' => 'Europe/London', 'currency' => 'NGN']);
+        $body = $this->as('POST', '/api/orgs/' . $this->organisation->getId()->toRfc4122() . '/events', ['name' => "Amara and Tobi's wedding", 'type' => 'wedding', 'startsAt' => '2026-12-19T16:00', 'endsAt' => '2026-12-20T02:00', 'timeZone' => $timeZone, 'currency' => 'NGN']);
         self::assertSame(201, $this->statusCode(), Json\encode($body));
         $id = Type\shape(['id' => Type\string()], true)->coerce($body['event'] ?? null)['id'];
         self::connection()->executeStatement('UPDATE events SET hosts = :hosts, venue_name = :venue WHERE id = :id', ['hosts' => '["Funmi Adeyemi"]', 'venue' => 'The Grand Ballroom', 'id' => $id]);

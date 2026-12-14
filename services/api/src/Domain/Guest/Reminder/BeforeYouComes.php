@@ -30,6 +30,7 @@ use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
 use Psl\Dict;
 use Psl\Iter;
@@ -60,8 +61,19 @@ final readonly class BeforeYouComes implements EventDatesMovedInterface
     ) {
     }
 
+    /** A text already queued keeps the start it was queued for unless told: one still waiting lapses at the new start. */
     public function datesMoved(Event $event): void
     {
+        $this->connection->executeStatement(
+            'UPDATE notification_deliveries SET send_by = :sendBy WHERE event_id = :event AND type = :type AND status = :pending',
+            [
+                'sendBy' => BeforeYouCome::lapsesAt($event->getStartsAt())->setTimezone(new DateTimeZone('UTC')),
+                'event' => $event->getId()->toRfc4122(),
+                'type' => BeforeYouCome::NAME,
+                'pending' => NotificationDeliveryStatus::Pending->value,
+            ],
+            ['sendBy' => Types::DATETIME_IMMUTABLE],
+        );
         $this->plan($event);
     }
 

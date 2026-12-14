@@ -4,7 +4,14 @@ import { Glyph } from '../components/Glyph.tsx';
 import { Ask, AskAlert, Dialog, Field } from '../components/SettingsParts.tsx';
 import { useBusy } from './parts.tsx';
 import type { SupportBilling as Billing } from './supportBilling.ts';
-import { NONE_YET, creditsWord, day, ledgerRows, signedCredits } from './supportBilling.ts';
+import {
+  NONE_YET,
+  creditsWord,
+  day,
+  ledgerRows,
+  signedCredits,
+  wholeIn,
+} from './supportBilling.ts';
 import {
   AGENT,
   type Action,
@@ -466,7 +473,7 @@ function CreditDialog({
       setFocusFirst((n) => n + 1);
       return;
     }
-    out(() => onSend(Number(form.amount.trim()), form.reason.trim()));
+    out(() => onSend(wholeIn(form.amount) ?? 0, form.reason.trim()));
   };
 
   const grant = action.kind === 'grant';
@@ -596,7 +603,6 @@ function DecideAsk({
           : undefined
       }
       failed={refused != null ? onlyLeft(refused) : phase === 'failed' ? W.sendFailed : undefined}
-      keepFirst
       first={needsReason ? input : undefined}
       onKeep={onKeep}
       onGo={go}

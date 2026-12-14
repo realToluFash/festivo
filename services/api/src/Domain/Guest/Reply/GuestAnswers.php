@@ -100,7 +100,7 @@ final readonly class GuestAnswers
         return $now->setTimezone($zone)->format('Y-m-d') >= $event->getStartsAt()->setTimezone($zone)->format('Y-m-d') && $now < $event->getEndsAt();
     }
 
-    /** Refused 409 `event_paused` while paused, `event_concluded` once over, `replies_closed` from the start or after Reply by, and a recorded reply, which invites a guest not yet invited, `event_state_invalid` unless the phase allows `invite` (sc-52829); the same answer again keeps its date. Needs go only with Coming (sc-3778), keep the hosts' note, and may drop a host's access need but never add one (422, nothing saved). */
+    /** Refused 409 `event_paused` while paused, `event_concluded` once over, `replies_closed` from the start or after Reply by, and a recorded reply, which invites a guest not yet invited, `event_state_invalid` unless the phase allows `invite` (sc-52829); the same answer again keeps its date. Needs go only with Coming (sc-3778), keep the hosts' note, and may drop a host's access need but never add one (422, nothing saved). A recorded Coming with nobody in a household ticked is refused 422 (sc-164526), where the guest's own page reads it as Not coming. */
     public function answer(Guest $guest, GuestReply $reply, ?PageReply $page = null, ?RecordedReply $recorded = null, GuestReplySource $source = GuestReplySource::GuestPage): void
     {
         $page ??= new PageReply([], null);
@@ -127,7 +127,12 @@ final readonly class GuestAnswers
 
             $places = $this->guestRepository->findCompanionsOf($guest);
             [$placed, $unnamed] = $this->chosen($places, $page);
-            $reply = self::householdReply($guest, $reply, $page, $places);
+            $household = self::householdReply($guest, $reply, $page, $places);
+
+            if (null !== $recorded && $household !== $reply) {
+                throw ApiException::validation([$this->guestRules->violation('companions', 'validation.guest_household_tick_who')]);
+            }
+            $reply = $household;
             $needs = GuestReply::Coming === $reply ? $this->needs($guest, $page, $placed, $unnamed) : [];
 
             $previous = $guest->getReply();

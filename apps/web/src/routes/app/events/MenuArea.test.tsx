@@ -141,10 +141,12 @@ async function onMenu(
     organisation = IRE,
     roleOnEvent = null,
     outsideEvents,
+    state = null,
   }: {
     organisation?: typeof IRE | null;
     roleOnEvent?: string | null;
     outsideEvents?: OutsideEvent[];
+    state?: unknown;
   } = {},
 ): Promise<{ line: string; body: unknown }[]> {
   const sent: { line: string; body: unknown }[] = [];
@@ -169,7 +171,9 @@ async function onMenu(
   });
   render(
     <RouterProvider
-      router={createMemoryRouter(routes, { initialEntries: ['/app/events/ev_1/menu'] })}
+      router={createMemoryRouter(routes, {
+        initialEntries: [{ pathname: '/app/events/ev_1/menu', state }],
+      })}
     />,
   );
 
@@ -2257,6 +2261,45 @@ describe('A dish’s cost (sc-100)', () => {
     expect(field.value).toBe('9.00');
     expect(within(panel).getByText('GBP')).toBeDefined();
     await waitFor(() => expect(document.activeElement).toBe(field));
+  });
+
+  describe('arriving from the budget’s Set its cost (sc-163895)', () => {
+    const LARGE = {
+      id: 'v_large',
+      name: 'Large',
+      for: 'everyone',
+      allergens: [],
+      diets: [],
+      picked: false,
+      cost: null,
+      pricedIn: null,
+    };
+    const STEW = dish('d_stew', 'Rice and stew', {
+      variants: [{ ...LARGE, id: 'v_plate', name: 'Plate' }, LARGE],
+    });
+    const arrive = (state: unknown) =>
+      onMenu(
+        { 'GET /api/events/ev_1/menu': menuOf(course('c_main', 'Main', [SOUP, STEW])) },
+        OWNER_PERMISSIONS,
+        {
+          state,
+        },
+      );
+
+    it('opens the dish with its cost field', async () => {
+      await arrive({ costOf: 'd_soup' });
+      const panel = await screen.findByRole('complementary', { name: 'Edit dish' });
+
+      expect(within(panel).getByLabelText(/Cost per cover/u)).toBeDefined();
+    });
+
+    it('opens the variant with no cost, not its dish, with its cost field', async () => {
+      await arrive({ costOf: 'd_stew', variantOf: 'v_large' });
+      const panel = await screen.findByRole('complementary', { name: 'Edit Large' });
+
+      expect(within(panel).getByLabelText(/^Cost/u)).toBeDefined();
+      expect(screen.queryByRole('complementary', { name: 'Edit dish' })).toBeNull();
+    });
   });
 
   it('has no Cost section without budget.read, and sends no cost', async () => {

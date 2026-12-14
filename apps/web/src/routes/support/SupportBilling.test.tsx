@@ -74,7 +74,7 @@ const NOT_FOUND = {
   status: 404,
 };
 
-type Answer = (body: unknown) => Response;
+type Answer = (body: unknown, headers: Headers) => Response | Promise<Response>;
 
 const NO_OVERRIDES = {
   offered: { limits: [], features: [] },
@@ -95,7 +95,10 @@ function answering(cards: Record<string, unknown>, failing = new Set<string>()) 
     if (failing.has(card)) return json({ status: 500 }, 500);
     const body = cards[card] ?? (card === 'overrides' ? NO_OVERRIDES : undefined);
     if (typeof body === 'function')
-      return (body as Answer)(JSON.parse(typeof init?.body === 'string' ? init.body : '{}'));
+      return (body as Answer)(
+        JSON.parse(typeof init?.body === 'string' ? init.body : '{}'),
+        new Headers(init?.headers),
+      );
 
     return body === undefined ? json(NOT_FOUND, 404) : json(body);
   });
@@ -908,6 +911,270 @@ describe('Refunds in the support console (sc-147456)', () => {
       ),
     ).toBeTruthy();
     expect(screen.getByRole('alertdialog', { name: 'Approve a refund of $249?' })).toBeTruthy();
+  });
+
+  it('keeps the dialog open when Soirely does not answer, and asks again under the same key', async () => {
+    const keys: (string | null)[] = [];
+    let calls = 0;
+    await payments({
+      ...only([PAID!]),
+      [`invoices/${OCTOBER}/refunds`]: (_body: unknown, headers: Headers) => {
+        keys.push(headers.get('Idempotency-Key'));
+        calls += 1;
+        if (calls === 1) throw new TypeError('Failed to fetch');
+
+        return json({
+          id: 'r1',
+          status: 'requested',
+          amount: 6000,
+          currency: 'USD',
+          number: '2026-10-0291',
+          unheard: false,
+        });
+      },
+    });
+
+    const dialog = await refundDialog();
+    fireEvent.click(within(dialog).getByRole('radio', { name: /^Part/u }));
+    fireEvent.change(within(dialog).getByLabelText('Amount, in US dollars'), {
+      target: { value: '60' },
+    });
+    fireEvent.change(within(dialog).getByLabelText('Reason'), {
+      target: { value: 'Charged twice on 14 Oct, ticket 4262' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Refund' }));
+
+    expect(
+      await within(dialog).findByText(
+        'Soirely did not answer, so it cannot tell whether the refund was asked. Reload the page to see where it stands.',
+      ),
+    ).toBeTruthy();
+    expect(within(dialog).queryByText(/Nothing changed|Try again/u)).toBeNull();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Refund' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(keys).toHaveLength(2);
+    expect(keys[0]).toBeTruthy();
+    expect(keys[1]).toBe(keys[0]);
+  });
+
+  it.each(['unmade', 'rejected', 'refunded'] as const)(
+    'closes with no notice when a refund asked again is answered as %s, so the row says what happened',
+    async (status) => {
+      let calls = 0;
+      await payments({
+        ...only([PAID!]),
+        [`invoices/${OCTOBER}/refunds`]: () => {
+          calls += 1;
+          if (calls === 1) throw new TypeError('Failed to fetch');
+
+          return json({
+            id: 'r1',
+            status,
+            amount: 24900,
+            currency: 'USD',
+            number: '2026-10-0291',
+            unheard: false,
+          });
+        },
+      });
+
+      const dialog = await refundDialog();
+      fireEvent.change(within(dialog).getByLabelText('Reason'), { target: { value: 'Goodwill' } });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Refund' }));
+      await within(dialog).findByText(/^Soirely did not answer/u);
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Refund' }));
+
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      const list = card('Payments and invoices');
+      expect(within(list).queryByText(/Paddle was asked/u)).toBeNull();
+      expect(list.querySelector('.sw-notice')).toBeNull();
+    },
+  );
+
+  it.each(['unmade', 'rejected', 'refunded'] as const)(
+    'closes with no notice when an approval sent again is answered as %s',
+    async (status) => {
+      let calls = 0;
+      await payments({
+        ...only(
+          [{ ...PAID, refund: { id: ASKED, status: 'awaiting', amount: 24900 } }],
+          [{ ...WAITING, mine: false, askedBy: 'Ada Okafor' }],
+        ),
+        [`refunds/${ASKED}/approve`]: () => {
+          calls += 1;
+          if (calls === 1) return json({ status: 500 }, 500);
+
+          return json({
+            id: ASKED,
+            status,
+            amount: 24900,
+            currency: 'USD',
+            number: '2026-10-0291',
+            unheard: false,
+          });
+        },
+      });
+      const list = card('Payments and invoices');
+      fireEvent.click(
+        within(list).getByRole('button', {
+          name: 'Approve: Refund · $249 · invoice 2026-10-0291…',
+        }),
+      );
+      const ask = await screen.findByRole('alertdialog', { name: 'Approve a refund of $249?' });
+      fireEvent.click(within(ask).getByRole('button', { name: 'Approve it' }));
+      await within(ask).findByText(/^Soirely did not answer/u);
+      fireEvent.click(within(ask).getByRole('button', { name: 'Approve it' }));
+
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+      expect(
+        within(card('Payments and invoices')).queryByText(/Approved\. Paddle was asked/u),
+      ).toBeNull();
+      expect(card('Payments and invoices').querySelector('.sw-notice')).toBeNull();
+    },
+  );
+
+  it('sends a new key once a field changes, and clears the line', async () => {
+    const keys: (string | null)[] = [];
+    await payments({
+      ...only([PAID!]),
+      [`invoices/${OCTOBER}/refunds`]: (_body: unknown, headers: Headers) => {
+        keys.push(headers.get('Idempotency-Key'));
+
+        return json({ status: 502 }, 502);
+      },
+    });
+
+    const dialog = await refundDialog();
+    fireEvent.change(within(dialog).getByLabelText('Reason'), { target: { value: 'Goodwill' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Refund' }));
+    await within(dialog).findByText(/^Soirely did not answer/u);
+    fireEvent.change(within(dialog).getByLabelText('Reason'), {
+      target: { value: 'Goodwill, ticket 4270' },
+    });
+    expect(within(dialog).queryByText(/^Soirely did not answer/u)).toBeNull();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Refund' }));
+    await within(dialog).findByText(/^Soirely did not answer/u);
+
+    expect(keys).toHaveLength(2);
+    expect(keys[1]).not.toBe(keys[0]);
+  });
+
+  it('says Paddle did not answer, in the card’s attention notice, when the refund was kept unheard', async () => {
+    await payments({
+      ...only([PAID!]),
+      [`invoices/${OCTOBER}/refunds`]: () =>
+        json({
+          id: 'r1',
+          status: 'requested',
+          amount: 6000,
+          currency: 'USD',
+          number: '2026-10-0291',
+          unheard: true,
+        }),
+    });
+
+    const dialog = await refundDialog();
+    fireEvent.click(within(dialog).getByRole('radio', { name: /^Part/u }));
+    fireEvent.change(within(dialog).getByLabelText('Amount, in US dollars'), {
+      target: { value: '60' },
+    });
+    fireEvent.change(within(dialog).getByLabelText('Reason'), {
+      target: { value: 'Charged twice' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Refund' }));
+
+    const notice = await within(card('Payments and invoices')).findByText(
+      'Paddle did not answer, so Soirely cannot yet tell whether it refunded $60 of invoice 2026-10-0291. The payment shows Refund requested until Soirely has checked with Paddle. Then it shows as refunded if Paddle made the refund, or as Refund not made if it did not. Do not refund this payment in Paddle’s dashboard meanwhile.',
+    );
+    expect(notice.closest('.sw-notice')?.classList.contains('is-attention')).toBe(true);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('shows Refund not made with its amount, and offers Refund again', async () => {
+    await payments(only([{ ...PAID, refund: { id: 'r1', status: 'unmade', amount: 6000 } }]));
+    const list = card('Payments and invoices');
+
+    expect(within(list).getByText('Refund not made · $60')).toBeTruthy();
+    expect(within(list).getByRole('button', { name: 'Refund invoice 2026-10-0291…' })).toBeTruthy();
+  });
+
+  it('keeps the approval open when Soirely does not answer, and closes it on Approve again', async () => {
+    let calls = 0;
+    await payments({
+      ...only(
+        [{ ...PAID, refund: { id: ASKED, status: 'awaiting', amount: 24900 } }],
+        [{ ...WAITING, mine: false, askedBy: 'Ada Okafor' }],
+      ),
+      [`refunds/${ASKED}/approve`]: () => {
+        calls += 1;
+        if (calls === 1) return json({ status: 500 }, 500);
+
+        return json({
+          id: ASKED,
+          status: 'requested',
+          amount: 24900,
+          currency: 'USD',
+          number: '2026-10-0291',
+          unheard: true,
+        });
+      },
+    });
+    const list = card('Payments and invoices');
+    fireEvent.click(
+      within(list).getByRole('button', {
+        name: 'Approve: Refund · $249 · invoice 2026-10-0291…',
+      }),
+    );
+    const ask = await screen.findByRole('alertdialog', { name: 'Approve a refund of $249?' });
+    fireEvent.click(within(ask).getByRole('button', { name: 'Approve it' }));
+
+    expect(
+      await within(ask).findByText(
+        'Soirely did not answer, so it cannot tell whether the refund was approved and asked of Paddle. Reload the page to see where it stands.',
+      ),
+    ).toBeTruthy();
+
+    fireEvent.click(within(ask).getByRole('button', { name: 'Approve it' }));
+    expect(
+      await within(list).findByText(
+        /^Paddle did not answer, so Soirely cannot yet tell whether it refunded \$249 of invoice 2026-10-0291\./u,
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('says a request approved meanwhile was not declined', async () => {
+    await payments({
+      ...only(
+        [{ ...PAID, refund: { id: ASKED, status: 'awaiting', amount: 24900 } }],
+        [{ ...WAITING, mine: false, askedBy: 'Ada Okafor' }],
+      ),
+      [`refunds/${ASKED}/decline`]: () =>
+        json(
+          {
+            type: 'https://soirely.com/errors/conflict',
+            title: 'Somebody has already decided this request.',
+            status: 409,
+            refund: 'requested',
+          },
+          409,
+        ),
+    });
+    fireEvent.click(
+      within(card('Payments and invoices')).getByRole('button', {
+        name: 'Decline: Refund · $249 · invoice 2026-10-0291…',
+      }),
+    );
+    const ask = await screen.findByRole('alertdialog');
+    fireEvent.change(within(ask).getByLabelText('Reason'), { target: { value: 'Too late' } });
+    fireEvent.click(within(ask).getAllByRole('button').at(-1)!);
+
+    expect(
+      await within(ask).findByText(
+        'This refund was already approved, so it was not declined. Reload the page to see where it stands.',
+      ),
+    ).toBeTruthy();
   });
 
   it('offers only Withdraw on the agent’s own request', async () => {

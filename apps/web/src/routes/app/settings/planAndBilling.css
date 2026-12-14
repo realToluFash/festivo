@@ -345,6 +345,16 @@
   transform: rotate(180deg);
 }
 
+.pb-waits,
+.pb-not-added {
+  display: contents;
+}
+
+.pb-waits > .pb-inset,
+.pb-not-added > .pb-inset {
+  margin-top: 0;
+}
+
 .pb-packs {
   display: flex;
   flex-direction: column;

@@ -425,7 +425,7 @@ describe('How it’s going (sc-34107)', () => {
     read.now = now;
     show();
 
-    expect(screen.getByText('1 of 9 guests have chosen at the table')).toBeTruthy();
+    expect(screen.getByText('Choices at the table: 1 of 9')).toBeTruthy();
   });
 });
 

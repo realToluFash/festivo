@@ -244,6 +244,7 @@ export type DuplicateStart =
   | 'notCreated'
   | 'overPlan'
   | 'overPlanAsk'
+  | 'overPlanRaised'
   | 'overCeiling';
 
 type Phase =
@@ -263,6 +264,8 @@ function phaseOf(start: DuplicateStart, eventId: string): Phase {
     case 'overPlan':
     case 'overPlanAsk':
       return { at: 'refused', problem: copyRefusal(eventId) ?? OVER_CEILING };
+    case 'overPlanRaised':
+      return { at: 'refused', problem: copyRefusal(eventId, true) ?? OVER_CEILING };
     case 'overCeiling':
       return { at: 'refused', problem: OVER_CEILING };
     default:
@@ -316,7 +319,7 @@ export function DuplicateDialog({
     setPhase({ at: 'creating' });
     timer.current = window.setTimeout(() => {
       timer.current = null;
-      const problem = copying ? copyRefusal(event.id) : null;
+      const problem = copying ? copyRefusal(event.id, begin === 'overPlanRaised') : null;
 
       if (problem != null) {
         setPhase({ at: 'refused', problem });
@@ -414,20 +417,37 @@ function Refusal({
   onBack: () => void;
 }) {
   const plan = problem.type === 'plan_limit_reached' ? problem : null;
-  const title = plan != null ? DW.planTitle(plan.limit) : DW.ceilingTitle(CEILING);
+  const raised = plan?.raised ?? null;
+  const title =
+    plan == null
+      ? DW.ceilingTitle(CEILING)
+      : raised != null
+        ? DW.raisedTitle(plan.limit)
+        : DW.planTitle(plan.limit);
   const [offline, setOffline] = useState(false);
   const [owners, setOwners] = useState<Owners>('several');
 
   return (
     <Dialog title={title} verb={null} dismiss={DW.backToForm} onDismiss={onBack} onConfirm={onBack}>
       <NotBuilt words={W.notBuilt('sc-3930')} />
-      <p className="desk-line lr-hard-limit">
-        {plan != null
-          ? DW.overPlan(plan.count, plan.limit)
-          : DW.overCeiling(problem.count, CEILING)}
+      <p className={raised != null ? 'desk-line is-ink lr-hard-limit' : 'desk-line lr-hard-limit'}>
+        {plan == null
+          ? DW.overCeiling(problem.count, CEILING)
+          : raised != null
+            ? DW.overRaised(plan.count, plan.limit)
+            : DW.overPlan(plan.count, plan.limit)}
       </p>
+      {plan != null && raised != null && (
+        <p className="desk-line is-ink">
+          {DW.raisedUntil(raised.until, plan.plan, raised.planAllows)}
+        </p>
+      )}
       <p className="ev-copy-figure">
-        {plan != null ? DW.figurePlan(plan.count, plan.plan) : DW.figureCeiling(problem.count)}
+        {plan == null
+          ? DW.figureCeiling(problem.count)
+          : raised != null
+            ? DW.figureRaised(plan.count)
+            : DW.figurePlan(plan.count, plan.plan)}
       </p>
       <p className="ev-copy-kept">
         <Glyph name="shield" size={16} weight={2.2} />

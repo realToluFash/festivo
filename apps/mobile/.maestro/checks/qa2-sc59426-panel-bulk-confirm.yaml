@@ -1,0 +1,18 @@
+# sc-59426: the floor lead taps the bulk choice ${BULK} on ${EVENT_ID}'s run-out panel while guests are asked: its confirmation, then Cancel. Needs ${METRO_URL}, ${EVENT_ID}, ${BULK}, ${L}, ${ORIENT}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}/floor?tab=service
+- extendedWaitUntil: { visible: { id: 'going.course' }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: 'going.choose.*' }, timeout: 45000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- tapOn: { id: 'going.choose.*' }
+- extendedWaitUntil: { visible: { id: runOut.panel }, timeout: 20000 }
+- scrollUntilVisible:
+    { element: { id: 'runOut.bulk.${BULK}' }, timeout: 20000, centerElement: true }
+- tapOn: { id: 'runOut.bulk.${BULK}' }
+- extendedWaitUntil: { visible: { id: runOut.confirm.note }, timeout: 10000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: panel-${L}-serveWhileAsked-product
+- tapOn: { id: 'runOut.confirm.cancel' }
+- extendedWaitUntil: { notVisible: { id: runOut.confirm.note }, timeout: 10000 }

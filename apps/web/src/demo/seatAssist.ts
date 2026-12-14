@@ -69,6 +69,8 @@ export const SEAT_WORDS = {
   lookedWithout_other: '{{count}} guests without a seat',
   lookedOver: '{{sent}} of {{count}} guests without a seat',
   plusUnnamed: '{{names}} + {{n}}',
+  guestsOf_one: '1 guest of {{name}}',
+  guestsOf_other: '{{count}} guests of {{name}}',
 } as const;
 
 export const SA = SEAT_WORDS;
@@ -308,6 +310,8 @@ export interface SeatAssist {
   over: { sent: number; total: number } | null;
   /** Everyone sent with the ask, fixed when the card arrives: the m of "A plan for n of m". */
   sent: number;
+  /** The guests in its rows when the card arrives: the n of "A plan for n of m", fixed too (Decided, 14 Dec). */
+  planned: number;
   said: string | null;
 }
 
@@ -383,6 +387,7 @@ export function proposedOn(ui: Ui, asked: Chip, over: SeatAssist['over'] = null)
       leftOut: proposal.leftOut,
       over,
       sent: over?.sent ?? comingWithout(ui.tray),
+      planned: rows.reduce((sum, row) => sum + row.people, 0),
       said: null,
     },
   };
@@ -406,11 +411,16 @@ export function pendingRows(assist: SeatAssist | null | undefined): SeatRow[] {
     : assist.rows.filter((row) => row.at === 'pending' || row.at === 'stale');
 }
 
-export function assistPending(ui: Pick<Ui, 'assist'>): boolean {
-  return pendingRows(ui.assist).length > 0;
+/** A row still holding a guest as the plan has it now; a row emptied since the card arrived has nobody to accept or to end. */
+export function hasPending(plan: Plan, assist: SeatAssist | null | undefined): boolean {
+  return pendingRows(assist).some((row) => liveRow(plan, row).people > 0);
 }
 
-export function tableProposedWords(ui: Pick<Ui, 'assist' | 'auto'>): string {
+export function assistPending(ui: Pick<Ui, 'assist' | 'plan'>): boolean {
+  return hasPending(ui.plan, ui.assist);
+}
+
+export function tableProposedWords(ui: Pick<Ui, 'assist' | 'auto' | 'plan'>): string {
   return ui.auto.by == null && assistPending(ui) ? SA.tableProposed : SW.tableProposed;
 }
 
@@ -418,10 +428,6 @@ export function acceptable(assist: SeatAssist): number {
   return assist.rows
     .filter((row) => row.at === 'pending')
     .reduce((sum, row) => sum + row.people, 0);
-}
-
-export function planned(assist: SeatAssist): number {
-  return assist.rows.reduce((sum, row) => sum + row.people, 0);
 }
 
 function withRows(assist: SeatAssist, change: (row: SeatRow) => SeatRow): SeatAssist {
@@ -432,8 +438,12 @@ export function acceptSeats(now: Ui, ids: readonly string[] | null): Ui {
   const assist = now.assist;
   if (assist?.phase !== 'card') return now;
   const asked = assist.rows.filter(
-    (row) => row.at === 'pending' && (ids == null || ids.includes(row.table)),
+    (row) =>
+      row.at === 'pending' &&
+      (ids == null || ids.includes(row.table)) &&
+      liveRow(now.plan, row).people > 0,
   );
+  if (asked.length === 0) return now;
   const changed = asked.filter((row) => {
     const item = now.plan.items.find((one) => one.id === row.table);
 
@@ -445,7 +455,7 @@ export function acceptSeats(now: Ui, ids: readonly string[] | null): Ui {
     changed.includes(row)
       ? { ...row, at: 'stale' }
       : ok.includes(row)
-        ? { ...row, at: 'accepted' }
+        ? { ...liveRow(now.plan, row), at: 'accepted' }
         : row,
   );
 
@@ -529,29 +539,44 @@ export function discardSeats(now: Ui, id: string | null): Ui {
   };
 }
 
-export function endedByAuto(now: Ui): Ui {
+/** `before` is the plan as it was until Auto-seat's proposal replaced it, so the rows are read without Auto-seat's own chairs. A card with no row left holding a guest stays, its open rows cleared so they never read Auto-seat's chairs as their own. */
+export function endedByAuto(now: Ui, before: Plan = now.plan): Ui {
   const assist = now.assist;
-  if (assist?.phase !== 'card' || pendingRows(assist).length === 0) return now;
+  if (assist?.phase !== 'card') return now;
+  if (hasPending(before, assist))
+    return { ...now, assist: { ...assist, phase: 'ended' }, spoken: SA.autoEnded };
 
-  return { ...now, assist: { ...assist, phase: 'ended' }, spoken: SA.autoEnded };
+  return {
+    ...now,
+    assist: withRows(assist, (row) =>
+      row.at === 'pending' || row.at === 'stale' ? { ...row, at: 'cleared', people: 0 } : row,
+    ),
+  };
 }
 
 export function firstName(name: string): string {
   return name.split(/\s+/u)[0] ?? name;
 }
 
-/** First names, as the client resolves them from data.references; a companion with no name of their own is counted, not named. */
+/** First names, as the client resolves them from data.references; a companion with no name of their own is counted after the guest they came with ("Amaka + 2 and Imran"), or, with that guest seated elsewhere or not coming, by their full name, as the tray does ("2 guests of Amaka Eze"). */
 export function namesOf(parties: readonly Party[]): string {
   const named: string[] = [];
-  let unnamed = 0;
 
-  for (const party of parties)
-    for (const who of membersOf(party))
-      if (who.startsWith('Guest of ')) unnamed += 1;
-      else named.push(firstName(who));
-  const names = listed(named);
+  for (const party of parties) {
+    const who = membersOf(party);
+    const unnamed = who.filter((one) => one.startsWith('Guest of ')).length;
+    const [lead, ...rest] = who.filter((one) => !one.startsWith('Guest of ')).map(firstName);
 
-  return unnamed === 0 ? names : say(SA.plusUnnamed, { names, n: unnamed });
+    const theirs = party.without ?? (party.behind === true ? party.name : null);
+
+    if (theirs != null) {
+      named.push(...(lead == null ? [] : [lead]), ...rest);
+      if (unnamed > 0) named.push(many('guestsOf', unnamed, { name: theirs }));
+    } else if (lead != null)
+      named.push(unnamed === 0 ? lead : say(SA.plusUnnamed, { names: lead, n: unnamed }), ...rest);
+  }
+
+  return listed(named);
 }
 
 export function lookedAtSeats(
@@ -568,5 +593,5 @@ export function lookedAtSeats(
 }
 
 export function planLine(assist: SeatAssist): string {
-  return say(SA.planFor, { n: planned(assist), m: assist.sent });
+  return say(SA.planFor, { n: assist.planned, m: assist.sent });
 }

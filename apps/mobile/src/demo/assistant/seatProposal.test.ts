@@ -3,7 +3,8 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { chairWord } from '../seating/SeatingModel.ts';
+import { type Action, reduce } from '../seating/SeatingActs.ts';
+import { type Seating, chairWord } from '../seating/SeatingModel.ts';
 import { sampleItems, sampleTray } from '../seating/SeatingSample.ts';
 import { planningOf } from '../seating/SeatingStart.ts';
 import {
@@ -20,14 +21,18 @@ import {
   endedByAuto,
   groupChip,
   hasPending,
+  liveMarks,
   markedOn,
+  namesOf,
   offerOf,
   pendingMarks,
   pendingPeople,
   planLine,
   proposalFor,
   proposedIn,
+  proposedLine,
   proposedName,
+  proposedWord,
   seatAsked,
   seatStart,
   seatStateOf,
@@ -83,14 +88,14 @@ describe('the card', () => {
     const card = proposalFor(plan(), 'everyone');
     expect(card.rows.map((row) => row.table)).toEqual(['t4', 't8', 't10']);
     expect(card.rows.map((row) => row.people)).toEqual([2, 3, 4]);
-    expect(planLine(plan(), card)).toBe('A plan for 9 of 12 guests without a seat.');
+    expect(planLine(card)).toBe('A plan for 9 of 12 guests without a seat.');
     expect(card.notPlaced.map((one) => one.party)).toEqual(['marta']);
     expect(card.leftOut).toEqual([{ party: 'kwame', reason: 'apart' }]);
   });
 
   it('says over 500 as the bound sent', () => {
     const card = proposalFor(plan(), 'everyone', { sent: 500, total: 640 });
-    expect(planLine(plan(), card)).toBe('A plan for 9 of 500 guests without a seat.');
+    expect(planLine(card)).toBe('A plan for 9 of 500 guests without a seat.');
   });
 
   it('draws a proposed chair as free, so every count stays as it was', () => {
@@ -106,8 +111,67 @@ describe('the card', () => {
   it('reads a proposed chair with the table where nothing else names it', () => {
     expect(proposedName(1, 'Inês Duarte', 'Table 10')).toBe('Table 10, Seat 1, Proposed: Inês');
     expect(proposedName(2, 'Guest of Amaka Eze', null)).toBe(
-      'Seat 2, Proposed: Guest of Amaka Eze',
+      'Seat 2, Proposed: held for a companion',
     );
+  });
+
+  it('says a proposed chair for an unnamed companion is held for them, as the List does', () => {
+    expect(proposedWord('Guest of Amaka Eze')).toBe('Proposed: held for a companion');
+    expect(proposedWord('Inês Duarte')).toBe('Proposed: Inês');
+  });
+
+  it('counts the unnamed companions after the names on a table’s proposed line', () => {
+    expect(proposedLine(['Inês Duarte', 'Rui Costa'])).toBe('Proposed: Inês, Rui');
+    expect(proposedLine(['Amaka Eze', 'Guest of Amaka Eze', 'Guest of Amaka Eze'])).toBe(
+      'Proposed: Amaka + 2',
+    );
+    expect(proposedLine(['Guest of Amaka Eze'])).toBe('Proposed: held for a companion');
+    expect(proposedLine(['Guest of Amaka Eze', 'Guest of Amaka Eze'])).toBe(
+      'Proposed: held for 2 companions',
+    );
+    expect(proposedLine([])).toBeNull();
+  });
+
+  it('counts each companion after the guest they came with, at a mixed table', () => {
+    expect(
+      proposedLine([
+        'Amaka Eze',
+        'Guest of Amaka Eze',
+        'Guest of Amaka Eze',
+        'Lucía Romero',
+        'Tomás Romero',
+      ]),
+    ).toBe('Proposed: Amaka + 2, Lucía, Tomás');
+  });
+
+  it('names the guest in full where the companions sit without them, as the tray does', () => {
+    expect(
+      proposedLine(['Guest of Amaka Eze', 'Guest of Amaka Eze', 'Lucía Romero', 'Tomás Romero']),
+    ).toBe('Proposed: 2 guests of Amaka Eze, Lucía, Tomás');
+    expect(
+      proposedLine([
+        'Ifeoma Okonkwo-Williams',
+        'Kamsi Okonkwo-Williams',
+        'Guest of Chief Okonkwo-Williams',
+      ]),
+    ).toBe('Proposed: Ifeoma, Kamsi, 1 guest of Chief Okonkwo-Williams');
+  });
+
+  it('reads the sample’s proposed lines and card rows with each count after its guest', () => {
+    const lineAt = (asked: 'fill' | 'group', table: string) => {
+      const items = markedOn(plan().items, pendingMarks(plan(), proposalFor(plan(), asked)));
+      const it = items.find((one) => one.id === table);
+      return proposedLine(
+        (it?.chairs ?? []).flatMap((c) =>
+          c.state === 'empty' && c.proposed != null ? [c.proposed] : [],
+        ),
+      );
+    };
+    expect(lineAt('fill', 't8')).toBe('Proposed: Amaka + 2, Lucía, Tomás');
+    expect(lineAt('group', 't10')).toBe('Proposed: Kwame + 1, Inês, Rui, Lucía, Tomás');
+
+    const row = proposalFor(plan(), 'fill').rows.find((one) => one.table === 't8');
+    expect(namesOf(row?.marks ?? [])).toBe('Amaka + 2, Lucía and Tomás');
   });
 
   it('seats one table and says so, with nobody told', () => {
@@ -142,7 +206,76 @@ describe('the card', () => {
     const card = proposalFor(plan(), 'everyone');
     const after = seatedOn(plan(), colleagueSeats(plan(), 't7'));
     expect(pendingPeople(after, card)).toBe(7);
-    expect(planLine(after, card)).toBe('A plan for 7 of 12 guests without a seat.');
+    expect(planLine(card)).toBe('A plan for 9 of 12 guests without a seat.');
+  });
+
+  it('keeps the companions of a guest seated alone by hand proposed, and Accept seats only them', () => {
+    const card = proposalFor(plan(), 'everyone');
+    const m = [
+      { type: 'pick', id: 'amaka' },
+      { type: 'tapItem', id: 't4' },
+      { type: 'seatJust' },
+    ].reduce(
+      (one: Seating, action) => reduce(one, action as Action),
+      planningOf('plan', 'landscape'),
+    );
+    const after: Plan = { items: m.items, tray: m.tray };
+    const row = card.rows.find((one) => one.table === 't8');
+    const left = row == null ? [] : liveMarks(after, row);
+    expect(namesOf(left)).toBe('2 guests of Amaka Eze');
+    expect(planLine(card)).toBe('A plan for 9 of 12 guests without a seat.');
+
+    const done = accept(after, card, 't8');
+    expect(done?.words).toBe('2 seated at Table 8. Guests aren’t told until you message them.');
+    const seated = seatedOn(after, done?.seat ?? []);
+    expect(seated.tray.some((party) => party.lead === 'Guest of Amaka Eze')).toBe(false);
+    expect(
+      seated.items.find((it) => it.id === 't8')?.chairs.filter((c) => c.who === 'Amaka Eze'),
+    ).toEqual([]);
+
+    const settled = done?.card.rows.find((one) => one.table === 't8');
+    expect(settled?.at).toBe('accepted');
+    expect(namesOf(settled?.marks ?? [])).toBe('2 guests of Amaka Eze');
+    expect(settled?.people).toBe(2);
+
+    const reopened = undone(done?.card ?? card, ['t8']).rows.find((one) => one.table === 't8');
+    expect(reopened?.at).toBe('pending');
+    expect(namesOf(reopened == null ? [] : liveMarks(after, reopened))).toBe(
+      '2 guests of Amaka Eze',
+    );
+  });
+
+  it('leaves a row with nobody left in it out of Accept all', () => {
+    const card = proposalFor(plan(), 'everyone');
+    const m = [
+      { type: 'pick', id: 'amaka' },
+      { type: 'tapItem', id: 'rowA' },
+    ].reduce(
+      (one: Seating, action) => reduce(one, action as Action),
+      planningOf('plan', 'landscape'),
+    );
+    const after: Plan = { items: m.items, tray: m.tray };
+    const row = card.rows.find((one) => one.table === 't8');
+    expect(row == null ? [] : liveMarks(after, row)).toEqual([]);
+
+    const done = accept(after, card, null);
+    expect(done?.card.rows.map((one) => one.at)).toEqual(['accepted', 'pending', 'accepted']);
+    expect(done?.card.rows.some((one) => one.at === 'accepted' && one.people === 0)).toBe(false);
+    expect(done?.words).toBe(SP.seatedAll(done?.seat.length ?? 0, 2));
+    expect(accept(after, card, 't8')).toBeNull();
+    expect(endedByAuto(after, done?.card ?? null)?.phase).toBe('card');
+    expect(planLine(done?.card ?? card)).toBe('A plan for 9 of 12 guests without a seat.');
+  });
+
+  it('names only the guests an accepted row seated, once a colleague took some of its guests', () => {
+    const card = proposalFor(plan(), 'everyone');
+    const after = seatedOn(plan(), colleagueSeats(plan(), 't7'));
+    const done = accept(after, card, 't10');
+    const settled = done?.card.rows.find((one) => one.table === 't10');
+    expect(settled?.at).toBe('accepted');
+    expect(settled?.marks.map((mark) => mark.who)).not.toContain('Inês Duarte');
+    expect(settled?.people).toBe(settled?.marks.length);
+    expect(done?.seat.filter((mark) => mark.table === 't10')).toEqual(settled?.marks);
   });
 
   it('puts the seats back on Undo, and opens their row again', () => {
@@ -175,7 +308,7 @@ describe('the card', () => {
   });
 
   it('ends the card when Auto-seat proposes, and its chairs go', () => {
-    const ended = endedByAuto(proposalFor(plan(), 'everyone'));
+    const ended = endedByAuto(plan(), proposalFor(plan(), 'everyone'));
     expect(ended?.phase).toBe('ended');
     expect(pendingMarks(plan(), ended)).toEqual([]);
   });

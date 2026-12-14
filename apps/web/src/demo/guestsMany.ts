@@ -7,7 +7,17 @@ import {
   withGroup,
 } from './guestGroups.ts';
 import { type Removed, arrivedIn, putBack, staysBecause } from './guestRemove.ts';
-import { type Choice, DRAFT, type Guest, type ListView, WEDDING, sampleGuests } from './guests.ts';
+import type { EventState } from '@soirely/domain';
+
+import {
+  type Choice,
+  DRAFT,
+  type Guest,
+  type ListView,
+  WALK_IN,
+  WEDDING,
+  sampleGuests,
+} from './guests.ts';
 import { MOST_AT_ONCE } from './guestsMark.ts';
 import { type LeftOut, nobodyWords, reminderOf } from './guestsRemind.ts';
 import { figure } from './guestsWords.ts';
@@ -28,6 +38,7 @@ const haveArrived = (names: readonly string[]) =>
 export const MMW = {
   heldNote: 'Companions are selected with their guest, on the All tab.',
   markTheirOwn: 'Mark as invited is sc-46880’s, in its own demo at /demo/guests/select.',
+  assignTheirOwn: 'Assign table is sc-4025’s, in its own demo at /demo/guests/seating.',
   cleared: 'Selection cleared.',
   clearedWhy: 'The list changed, so nothing hidden stays selected.',
   groupTitle: (count: number) =>
@@ -241,6 +252,10 @@ export interface ManyStart {
   messages: boolean;
   /** The sample event the page is on; sc-3981's can't-send state is on a Draft. */
   event: string;
+  /** sc-166734: the event's state put over the sample's, for a paused or finished event. */
+  status: EventState | null;
+  /** sc-4025: seating.manage on an event with a seat plan, so the bar carries Assign table. */
+  seats: boolean;
 }
 
 export const MANY_STATES = [
@@ -282,12 +297,24 @@ export const MANY_STATES = [
   },
   {
     key: 'remindNoMessages',
-    name: 'guests.manage without messages.manage: the bar without Send reminder',
+    name: 'guests.manage without messages.manage: the bar without Send reminder or Send invitations',
   },
   {
     key: 'remindCantSend',
     name: 'An event that can’t send (Draft, deleted, finished over 30 days): no Send reminder',
   },
+] as const;
+
+/** sc-166734: the bar's Send invitations, where it shows and where it does not. */
+export const BAR_INVITE_STATES = [
+  {
+    key: 'invite',
+    name: 'Send invitations: two not yet invited, one invited, one who answered by the link, and a walk-in',
+  },
+  { key: 'inviteSix', name: 'Every action: six pills and Clear, Mark as invited the primary' },
+  { key: 'inviteWalkIns', name: 'Only a walk-in selected: no Send invitations' },
+  { key: 'invitePaused', name: 'A paused event: no Send invitations and no Mark as invited' },
+  { key: 'inviteFinished', name: 'A finished event: no Send invitations' },
 ] as const;
 
 /** sc-3981: Send reminder pressed, New message open; the line in it says who was left out and why. */
@@ -322,10 +349,51 @@ export function remindSelection(state: RemindOpen): string[] {
   }
 }
 
-export type ManyState = (typeof MANY_STATES)[number]['key'];
+/** sc-166734: the bar's Send invitations pressed, New message open on the invitation. */
+export const INVITE_OPEN = [
+  {
+    key: 'inviteOpen',
+    name: 'New message: the invitation, Who gets it on Choose guests holding the four chosen',
+  },
+  {
+    key: 'inviteOpenCheck',
+    name: 'The check: two already have their invitation, Leave them out or Send again',
+  },
+  {
+    key: 'inviteOpenAgain',
+    name: 'The check with nobody Not yet invited: no choice, Send sends it again',
+  },
+] as const;
+
+export type InviteOpen = (typeof INVITE_OPEN)[number]['key'];
+
+export function inviteOpenOf(raw: string | null): InviteOpen | null {
+  return INVITE_OPEN.find((one) => one.key === raw)?.key ?? null;
+}
+
+const TO_INVITE = ['bisi', 'yusuf', 'sophie', 'ngozi', WALK_IN.id];
+const ALREADY = ['sophie', 'ngozi'];
+
+/** The selection each invitation state starts from, the bar's Send invitations pressed on it, and the step it opens at. */
+export function inviteSelection(state: InviteOpen): {
+  selection: string[];
+  step: 'write' | 'check';
+} {
+  switch (state) {
+    case 'inviteOpen':
+      return { selection: TO_INVITE, step: 'write' };
+    case 'inviteOpenCheck':
+      return { selection: TO_INVITE, step: 'check' };
+    case 'inviteOpenAgain':
+      return { selection: ALREADY, step: 'check' };
+  }
+}
+
+export type ManyState =
+  (typeof MANY_STATES)[number]['key'] | (typeof BAR_INVITE_STATES)[number]['key'];
 
 export function manyStateOf(raw: string | null): ManyState {
-  return MANY_STATES.find((one) => one.key === raw)?.key ?? 'none';
+  return [...MANY_STATES, ...BAR_INVITE_STATES].find((one) => one.key === raw)?.key ?? 'none';
 }
 
 export const MANY_AT = '/demo/guests/many';
@@ -338,6 +406,15 @@ export const MANY_PAGES: readonly { name: string; states: readonly DemoLink[] }[
   {
     name: 'Send reminder from the bar: New message with the chosen guests · sc-3981 · desk and 320',
     states: REMIND_OPEN.map((one) => ({ to: `${MANY_AT}?state=${one.key}`, name: one.name })),
+  },
+  {
+    name: 'Send invitations from the bar: the invitation to just the ticked guests · sc-166734 · desk and 320',
+    states: [
+      ...BAR_INVITE_STATES.map((one) => ({ to: `${MANY_AT}?state=${one.key}`, name: one.name })),
+      { to: `${MANY_AT}?state=inviteSix&locale=fr`, name: 'Every action, in French' },
+      { to: `${MANY_AT}?state=inviteSix&locale=pt`, name: 'Every action, in Portuguese' },
+      ...INVITE_OPEN.map((one) => ({ to: `${MANY_AT}?state=${one.key}`, name: one.name })),
+    ],
   },
 ];
 
@@ -366,6 +443,8 @@ export function manyStart(state: ManyState): ManyStart {
     meanwhile: [],
     messages: true,
     event: WEDDING,
+    status: null,
+    seats: false,
   };
   const some = { ...start, selected: SOME };
   const arrived = arrivedIn(list, ARRIVED, '18:05');
@@ -468,6 +547,16 @@ export function manyStart(state: ManyState): ManyStart {
     }
     case 'remindNoMessages':
       return { ...some, messages: false };
+    case 'invite':
+      return { ...start, list: [...list, WALK_IN], selected: TO_INVITE };
+    case 'inviteSix':
+      return { ...start, list: [...list, WALK_IN], selected: TO_INVITE, seats: true };
+    case 'inviteWalkIns':
+      return { ...start, list: [...list, WALK_IN], selected: [WALK_IN.id] };
+    case 'invitePaused':
+      return { ...start, selected: TO_INVITE.slice(0, 4), status: 'paused' };
+    case 'inviteFinished':
+      return { ...start, selected: TO_INVITE.slice(0, 4), status: 'ended' };
     case 'remindCantSend': {
       const draft = sampleGuests(DRAFT);
 

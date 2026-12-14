@@ -201,6 +201,11 @@ import {
   hardwareKeyboardCalls,
   hardwareKeyboardCommand,
   keysRequest,
+  pressRequest,
+  PRESS_USAGE,
+  pressShotName,
+  PRESS_SETTLE_SECONDS,
+  pressUnchangedNote,
   KEYS_USAGE,
   usesDeviceHub,
   onScreenKeysSteps,
@@ -1660,7 +1665,7 @@ describe('a release build', () => {
       hardwareKeyboardCommand('A-1', 'off', '/d'),
       hardwareKeyboardCommand('A-1', 'on', '/d'),
     ]);
-    expect(KEYBOARD_SETTLE_MS).toBeGreaterThanOrEqual(1000);
+    expect(KEYBOARD_SETTLE_MS).toBeGreaterThanOrEqual(2000);
   });
 
   it('waits the settle time between the disconnect and the connect, and not before a lone disconnect', () => {
@@ -1748,6 +1753,41 @@ describe('keys off and keys on', () => {
 
   it.each([[[]], [['toggle']], [['--se']]])('prints its usage for %j', (args) => {
     expect(keysRequest(args, own)).toEqual({ refused: KEYS_USAGE });
+  });
+});
+
+describe('press', () => {
+  const own = [
+    { key: 'phone', name: 'Soirely QA iPhone', udid: 'PHONE-1', state: 'Booted' },
+    { key: 'ipad', name: 'Soirely QA iPad', udid: 'IPAD-1', state: 'Shutdown' },
+    { key: 'se', name: 'Soirely QA iPhone SE', udid: 'SE-1', state: 'Booted' },
+  ];
+
+  it('sends to the iPhone unless another is named', () => {
+    expect(pressRequest(['Tab', 'shift+tab'], own)).toEqual({
+      device: own[0],
+      chords: ['tab', 'shift+tab'],
+    });
+    expect(pressRequest(['--se', 'down'], own).device.udid).toBe('SE-1');
+    expect(pressRequest(['se-1', 'space'], own).device.udid).toBe('SE-1');
+  });
+
+  it.each([[[]], [['--se']], [['tab+shift']], [['hyper+tab']], [['f5']]])('refuses %j', (args) => {
+    expect(pressRequest(args, own).refused).toBeDefined();
+  });
+
+  it('prints usage for no chord', () => {
+    expect(pressRequest([], own)).toEqual({ refused: PRESS_USAGE });
+  });
+
+  it('refuses a simulator that is not booted', () => {
+    expect(pressRequest(['--ipad', 'tab'], own).refused).toBe(
+      'Soirely QA iPad is not booted. Run qa-env ios --ipad first.',
+    );
+  });
+
+  it('numbers a picture after its chord', () => {
+    expect(pressShotName(0, 'shift+tab')).toBe('01-shift-tab.png');
   });
 });
 
@@ -4058,10 +4098,34 @@ describe('the batch helper', () => {
     }
   });
 
+  it('answers keys off only once iOS has had time to take the keyboard, and keys on at once', async () => {
+    const ios = await helperFor('running', undefined, {
+      onAndroid: false,
+      device: 'SE',
+      keyboard: () => true,
+      attachMs: 300,
+    });
+    try {
+      let started = Date.now();
+      expect(await ios.ask('/keys?to=off')).toEqual({ keys: 'off' });
+      expect(Date.now() - started).toBeGreaterThanOrEqual(300);
+      started = Date.now();
+      expect(await ios.ask('/keys?to=on')).toEqual({ keys: 'on' });
+      expect(Date.now() - started).toBeLessThan(300);
+    } finally {
+      ios.server.close();
+    }
+  });
+
   it("puts an iPhone's on-screen keys away or back, and leaves Android alone", async () => {
     const switched = [];
     const keyboard = (udid, connected) => switched.push(`${udid} ${connected}`) > 0;
-    const ios = await helperFor('running', undefined, { onAndroid: false, device: 'SE', keyboard });
+    const ios = await helperFor('running', undefined, {
+      onAndroid: false,
+      device: 'SE',
+      keyboard,
+      attachMs: 0,
+    });
     const android = await helperFor('running', undefined, { onAndroid: true, keyboard });
     const stuck = await helperFor('running', undefined, {
       onAndroid: false,
@@ -7190,6 +7254,15 @@ describe('staleLogs', () => {
     expect(staleLogs(['soirely-0123456789ab.apk', 'soirely-c8646738ce14.app'])).toEqual([
       'build-0123456789ab.log',
     ]);
+  });
+});
+
+describe('pressUnchangedNote', () => {
+  it('names the chords that changed nothing and the exit code', () => {
+    const note = pressUnchangedNote(['space', 'up']);
+    expect(note).toContain('space up');
+    expect(note).toContain(`even ${PRESS_SETTLE_SECONDS} s later`);
+    expect(note).toContain('Exit 3');
   });
 });
 

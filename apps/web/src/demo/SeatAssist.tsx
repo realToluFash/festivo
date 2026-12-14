@@ -290,7 +290,6 @@ export function SeatAside({
   const titleId = useId();
   const input = useRef<HTMLTextAreaElement>(null);
   const open = shared?.open ?? false;
-  const autoBy = ui.auto.by;
 
   const deliver = useEffectEvent((chip: Chip) => {
     setAnswering(null);
@@ -312,12 +311,6 @@ export function SeatAside({
       clearTimeout(done);
     };
   }, [answering]);
-
-  const end = useEffectEvent(() => set((now) => endedByAuto(now)));
-
-  useEffect(() => {
-    if (autoBy != null) end();
-  }, [autoBy]);
 
   if (shared == null || !open) return null;
 
@@ -524,7 +517,14 @@ export function SeatAside({
               <button
                 type="button"
                 className="desk-text"
-                onClick={() => set((now) => proposedUi(now, PRIYA, PROPOSED_AT))}
+                onClick={() =>
+                  set((now) =>
+                    endedByAuto(
+                      proposedUi({ ...now, bar: null, undo: null }, PRIYA, PROPOSED_AT),
+                      now.plan,
+                    ),
+                  )
+                }
               >
                 Priya runs Auto-seat by group
               </button>

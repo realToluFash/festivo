@@ -288,6 +288,7 @@ import {
   type MenuAnswer,
   type MenuAskedAgain,
   type MenuChange,
+  type MenuCostSent,
   type MenuCourseDetails,
   type MenuItem,
   type SentCourseDefault,
@@ -2794,11 +2795,12 @@ export class ApiClient {
     return body.url;
   }
 
-  /** Support's refund of a paid invoice (sc-147456): asked of Paddle at once, or above USD 100 saved as awaiting a second agent. A field's refusal is a 422; Paddle's refusal, or another refund in flight, a 409. */
+  /** Support's refund of a paid invoice (sc-147456): asked of Paddle at once, or above USD 100 saved as awaiting a second agent. A field's refusal is a 422; Paddle's refusal, or another refund in flight, a 409. The same `key` with the same values answers as the first ask did, and Paddle is not asked twice (sc-166197). */
   async supportRefund(
     organisationId: string,
     invoiceId: string,
     refund: { how: 'full' | 'part'; amount: string; reason: string },
+    key: string,
   ): Promise<SupportRefunded> {
     return asSupportRefunded(
       await this.post<unknown>(
@@ -2807,6 +2809,7 @@ export class ApiClient {
           `/invoices/${encodeURIComponent(invoiceId)}/refunds`,
         ),
         refund,
+        { headers: { 'Idempotency-Key': key } },
       ),
     );
   }
@@ -5664,6 +5667,11 @@ export class ApiClient {
     return this.menuOf(
       await this.delete<unknown>(asking(this.menuVariantPath(eventId, variantId), askAgain)),
     );
+  }
+
+  /** Costs (sc-164045): every Cost sent saved together, or none. Refused 422 with a violation on `costs.N.cost` and the event's `currency`; 403 without budget.read. */
+  async changeMenuCosts(eventId: string, costs: MenuCostSent[]): Promise<MenuChange> {
+    return this.menuOf(await this.put<unknown>(`${this.menuPath(eventId)}/costs`, { costs }));
   }
 
   private menuVariantPath(eventId: string, variantId: string): string {

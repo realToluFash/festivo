@@ -211,6 +211,11 @@ describe('the demo’s states', () => {
     ]);
   });
 
+  it('opens Seating and Budget with the assistant open, for their title rows (Decided 13 Dec)', () => {
+    expect(startOf('titleSeating')).toMatchObject({ open: true, area: 'seating' });
+    expect(startOf('titleBudget')).toMatchObject({ open: true, area: 'budget' });
+  });
+
   it('opens the title rows over Guests and Messages, in English and Portuguese (Decided 13 Dec)', () => {
     expect(startOf('titleGuests')).toMatchObject({ area: 'guests', titleIn: 'en' });
     expect(startOf('titleGuestsPt')).toMatchObject({ area: 'guests', titleIn: 'pt' });

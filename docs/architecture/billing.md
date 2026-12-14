@@ -252,7 +252,9 @@ limits" (memo sc-3928 #4131). Two lines above changed with them, and one rule is
 - `app:billing:reconcile` runs nightly: each paying subscription against Paddle, and the
   events Paddle gave up delivering, each logged at critical for ops once, the night after
   Paddle's last attempt (every page of failed notifications from the last three days, kept
-  when their last attempt was in the past day). It never corrects.
+  when their last attempt was in the past day). It never corrects. A subscription staff put
+  on a term (source `manual` or `invoice`) over one Paddle cancelled is not a difference
+  (sc-147457); one Paddle still bills is.
 - Credit packs (sc-3932) and the Plan and billing page (sc-3934) are not built yet, so there is
   no pack checkout or ledger line, and no screen opens these endpoints.
 

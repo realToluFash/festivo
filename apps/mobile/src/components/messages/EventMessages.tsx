@@ -165,7 +165,7 @@ import { useReducedMotion } from '../../reducedMotion.ts';
 import { useSignedIn } from '../../signedIn.ts';
 import type { LayoutKind } from '../../layout/classify.ts';
 import { tokens } from '../../theme/tokens.ts';
-import { BellRow, PaneBell } from '../BellButton.tsx';
+import { BellRow, PaneBell, usePaneAssistant } from '../BellButton.tsx';
 import { type Switched, SwitchedNotice } from '../SwitchedNotice.tsx';
 import { bodyEdges } from '../bodyEdges.ts';
 import { EventThumb } from '../EventThumb.tsx';
@@ -189,9 +189,11 @@ import {
 } from '../Summary.tsx';
 import { Text, type TextHandle } from '../Text.tsx';
 import { Toast } from '../Toast.tsx';
-import { BodyTitle } from '../Title.tsx';
+import { BodyTitle, MeasuredWords } from '../Title.tsx';
 import { TopPrimary, usePrimaryLabel } from '../TopPrimary.tsx';
 import { pageTitle } from '../topTitle.ts';
+import { actionsUnder } from '../../layout/titleFit.ts';
+import { titleSize as drawnSize } from '../../layout/textSize.ts';
 import { useEdgeSwipeBack } from '../useEdgeSwipeBack.ts';
 import { useSystemBack } from '../useSystemBack.ts';
 import {
@@ -348,7 +350,7 @@ function CountingOn({
   cancelOut,
 }: {
   message: Counting;
-  /** A Cancel's answer is still out (sc-166073). */
+  /** A Cancel's answer is still out, or it stopped the message and its row still counts (sc-166073). */
   cancelOut: boolean;
   missed: Missed | null;
   eventId: string;
@@ -1255,6 +1257,7 @@ export function EventMessages({
     setCancelOut(id);
     const was = missed;
     setMissed(null);
+    let stop = true;
 
     cancelAnswered(
       gate.write(() => api.stopGuestMessageCountdown(event.id, id)),
@@ -1264,12 +1267,13 @@ export function EventMessages({
         () => stopped(message, id),
         (error: unknown) => {
           const after = afterRefusal(was, counting, error);
+          stop = after.stopped;
           if (after.stopped) stopped(message, id);
           else setMissed(after.missed);
         },
       )
       .finally(() => {
-        setCancelOut(null);
+        if (!stop) setCancelOut(null);
         stopping.current = false;
         again();
       });
@@ -1365,6 +1369,7 @@ export function EventMessages({
       setSendNow((was) => (was?.id === id ? { ...was, going: next } : was));
 
     goingNow(WAITING);
+    setCancelOut((was) => (was === id ? null : was));
     answeredWithin(
       api.sendGuestMessageNow(event.id, id, without, sendNow.check?.rates),
       () => new NotReached(),
@@ -2021,15 +2026,35 @@ export function EventMessages({
     labelled: !phone,
   });
   const besideBell = kind === 'tabletLandscape' && notice != null;
-  const titleRow = (
-    <View style={styles.titleRow}>
-      <View style={styles.grow} onLayout={newLabel.onSlot}>
-        {newLabel.measure}
-        <BodyTitle size={titleSize} accessibilityRole="header" ref={titleRef} style={pageTitle}>
-          {t('eventNav.messages')}
-        </BodyTitle>
-      </View>
-      {!phone && manages && newLabel.wide && (
+  // With the assistant on, an iPad on its side: Assistant counts in the row's fit, and where Messages, the round +, Assistant and the bell cannot share a line, the + and Assistant go under the title, the bell staying at its end; while Now working in shows, the bell stands alone beside it and the row fits without it (sc-3983, Decided 13 Dec).
+  const pane = usePaneAssistant();
+  const { fontScale } = useWindowDimensions();
+  const [titleRoom, setTitleRoom] = useState(0);
+  const [titleWidth, setTitleWidth] = useState(0);
+  const [assistantWidth, setAssistantWidth] = useState(0);
+  const bellInRow = !besideBell;
+  const newUnder =
+    pane != null &&
+    actionsUnder({
+      room: titleRoom,
+      title: titleWidth,
+      extra: 0,
+      plus: manages ? tokens.sizeHit : 0,
+      bell: bellInRow ? tokens.sizeHit + tokens.spaceSm + assistantWidth : assistantWidth,
+      gap: tokens.spaceMd,
+    });
+  const newWide = newLabel.wide && !newUnder;
+  const titleSlot = (
+    <View style={styles.grow} onLayout={newLabel.onSlot}>
+      {newLabel.measure}
+      <BodyTitle size={titleSize} accessibilityRole="header" ref={titleRef} style={pageTitle}>
+        {t('eventNav.messages')}
+      </BodyTitle>
+    </View>
+  );
+  const newAction = (
+    <>
+      {!phone && manages && newWide && (
         <Pill
           label={t('eventMessages.new')}
           glyph="plus"
@@ -2041,7 +2066,7 @@ export function EventMessages({
           testID="messages.new"
         />
       )}
-      {!phone && manages && !newLabel.wide && (
+      {!phone && manages && !newWide && (
         <TopPrimary
           label={t('eventMessages.new')}
           wide={false}
@@ -2051,9 +2076,57 @@ export function EventMessages({
           testID="messages.new"
         />
       )}
-      {!besideBell && <PaneBell />}
+    </>
+  );
+  const assistant = pane != null && (
+    <View onLayout={(event) => setAssistantWidth(Math.ceil(event.nativeEvent.layout.width))}>
+      {pane.assistant}
     </View>
   );
+  const titleRow =
+    pane == null ? (
+      <View style={styles.titleRow}>
+        {titleSlot}
+        {newAction}
+        {!besideBell && <PaneBell />}
+      </View>
+    ) : (
+      <View
+        style={newUnder ? styles.titleStack : styles.titleRow}
+        onLayout={(event) => setTitleRoom(Math.ceil(event.nativeEvent.layout.width))}
+        testID="messages.titleRow"
+      >
+        <MeasuredWords
+          words={[t('eventNav.messages')]}
+          size={titleSize}
+          weight="bold"
+          style={pageTitle}
+          maxFontSizeMultiplier={drawnSize(titleSize, fontScale) / titleSize}
+          onWidth={(_, width) => setTitleWidth(Math.ceil(width))}
+        />
+        {newUnder ? (
+          <>
+            <View style={styles.titleRow}>
+              {titleSlot}
+              {bellInRow && pane.bell}
+            </View>
+            <View style={styles.underTitle} testID="messages.actionsRow">
+              {newAction}
+              {assistant}
+            </View>
+          </>
+        ) : (
+          <>
+            {titleSlot}
+            {newAction}
+            <View style={styles.ends}>
+              {assistant}
+              {bellInRow && pane.bell}
+            </View>
+          </>
+        )}
+      </View>
+    );
   const listColumn = (
     <View style={styles.list}>
       {besideBell ? (
@@ -2062,7 +2135,7 @@ export function EventMessages({
             {notice}
             {titleRow}
           </View>
-          <PaneBell />
+          {pane == null ? <PaneBell /> : pane.bell}
         </View>
       ) : (
         titleRow
@@ -3685,6 +3758,14 @@ const styles = StyleSheet.create({
   bellRow: { paddingHorizontal: tokens.spaceXxl },
   across: { paddingHorizontal: tokens.spaceXxl, paddingTop: tokens.spaceLg },
   bellBeside: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceLg },
+  titleStack: { gap: tokens.spaceSm },
+  underTitle: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: tokens.spaceMd,
+  },
+  ends: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   besideBell: { flex: 1, minWidth: 0, gap: tokens.spaceMd },
   underBar: { paddingTop: tokens.spaceLg },
   refusal: {

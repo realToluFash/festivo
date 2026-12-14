@@ -116,9 +116,13 @@ export interface ReceiptLine {
   why: string | null;
 }
 
-export function receiptLines(receipts: readonly Receipt[], lang: RowLang = 'en'): ReceiptLine[] {
+export function receiptLines(
+  receipts: readonly Receipt[],
+  lang: RowLang = 'en',
+  locale: string = RECEIPT_WORDS[lang].locale,
+): ReceiptLine[] {
   const w = RECEIPT_WORDS[lang];
-  const day = new Intl.DateTimeFormat(w.locale, {
+  const day = new Intl.DateTimeFormat(locale, {
     month: 'short',
     day: 'numeric',
     timeZone: 'UTC',

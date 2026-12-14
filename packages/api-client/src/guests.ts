@@ -252,6 +252,8 @@ export interface RecordedReplyInput {
   answer: GuestAnswer;
   how: GuestReplyHow;
   companions: { id: string; coming: boolean }[];
+  /** A household's named guest's own toggle (sc-164526); left out for any other guest. */
+  coming?: boolean;
   replace: boolean;
 }
 
@@ -699,7 +701,8 @@ export type GuestSeat =
 
 /** The guest's own place, and each companion's who sits somewhere else; never who else is at the table. */
 export interface GuestSeating {
-  seat: GuestSeat;
+  /** Null for a household Coming without its named guest (sc-5223): its seated companions are all in `elsewhere`, never empty then. */
+  seat: GuestSeat | null;
   /** A companion with no name has a null `name`. */
   elsewhere: { name: string | null; seat: GuestSeat }[];
 }
@@ -732,8 +735,10 @@ export function asGuestSeating(value: unknown): GuestSeating | null {
       })
     : [];
 
-  if (seat == null) return null;
-  return { seat, elsewhere: elsewhere.filter((one) => one != null) };
+  const seated = elsewhere.filter((one) => one != null);
+
+  if (seat == null && (raw.seat !== null || seated.length === 0)) return null;
+  return { seat, elsewhere: seated };
 }
 
 /** Planned, or while the event happens its expected start rounded down to 5 minutes, with the event zone's offset. `day` is the event day it is planned on. */

@@ -1224,7 +1224,10 @@ const REPLY_WORD: Record<Reply, string> = {
 
 export function chairWord(chair: Chair): string {
   if (chair.state === 'taken') return chair.who ?? SW.taken;
-  if (chair.proposed != null) return say(SW.proposedChair, { name: chair.proposed });
+  if (chair.proposed != null)
+    return chair.proposed.startsWith('Guest of ')
+      ? SW.proposedHeld
+      : say(SW.proposedChair, { name: chair.proposed });
   return { held: SW.held, empty: SW.empty, unusable: SW.unusable }[chair.state];
 }
 
