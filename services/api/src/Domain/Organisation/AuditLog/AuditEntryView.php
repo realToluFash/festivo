@@ -82,8 +82,8 @@ final readonly class AuditEntryView
         GuestAskAgain::CHOSEN => ['never' => 'ask_again_never'],
     ];
 
-    /** A day the field records as Y-m-d, written for the reader's language with its year: a guest's ask again (sc-1363). */
-    private const array DAY_FIELDS = ['askAgain'];
+    /** A day the field records as Y-m-d, written for the reader's language with its year: a guest's ask again (sc-1363), a course's choose-by date (sc-170306). */
+    private const array DAY_FIELDS = ['askAgain', 'chooseBy'];
 
     /** A count of days the field records as an int, read as the screen names it: guest data's period, whose null is Off (sc-30194, #144165). */
     private const array DAYS_FIELDS = ['periodDays'];
