@@ -581,6 +581,17 @@ function EnquiryLoaded({
       )
     );
 
+  const createButton = (
+    <Pill
+      ref={createOpener}
+      label={t('enquiries.event.create')}
+      onPress={createEvent}
+      height={docked ? tokens.sizeHit : tokens.sizeHitPhonePrimary}
+      full={!docked}
+      testID="enquiry.createEvent"
+    />
+  );
+
   const page = (
     <>
       {arrived?.notice != null && (
@@ -592,16 +603,7 @@ function EnquiryLoaded({
         </View>
       )}
       {refused != null && <NotOpenNotice words={refused} titleRef={titleRef} />}
-      {parts.creates && (
-        <Pill
-          ref={createOpener}
-          label={t('enquiries.event.create')}
-          onPress={createEvent}
-          height={tokens.sizeHitPhonePrimary}
-          full
-          testID="enquiry.createEvent"
-        />
-      )}
+      {parts.creates && !docked && createButton}
       {parts.memberLine && (
         <View style={styles.memberLine} testID="enquiry.event.memberLine">
           <Glyph name="info" size={18} ink={tokens.colorInkSecondary} />
@@ -824,6 +826,7 @@ function EnquiryLoaded({
       offline={stale}
       back={{ ...back, overTop: true }}
       underTitle={<StatusLine status={enquiry.status} words={status} />}
+      besideTitle={parts.creates && docked ? createButton : undefined}
       listUnderTabs
     >
       {docked && panel !== false ? (
