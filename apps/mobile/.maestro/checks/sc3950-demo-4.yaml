@@ -1,0 +1,10 @@
+# sc-3950: the app demo's Guests A WhatsApp states, part 4, for the side-by-side pairs.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- runFlow:
+    file: ../_sc3950-demo-state.yaml
+    env: { STATE: whatsAppNoMobile }
+- runFlow:
+    file: ../_sc3950-demo-state.yaml
+    env: { STATE: whatsAppViewer }

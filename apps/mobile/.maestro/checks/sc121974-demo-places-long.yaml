@@ -1,0 +1,23 @@
+# sc-121974: the long-name demo review's Places for companions row under the 200-character name, at the current text size.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/guests?state=reviewLongName
+- extendedWaitUntil:
+    visible:
+      id: 'guests.review'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'guests.review.unnamed.name'
+    direction: DOWN
+    timeout: 90000
+    centerElement: true
+- scrollUntilVisible:
+    element: 'Places for.*'
+    direction: DOWN
+    timeout: 60000
+    centerElement: true
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'guests.review'
+- takeScreenshot: places-long

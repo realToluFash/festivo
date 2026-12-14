@@ -1,0 +1,44 @@
+# sc-108268: Create an organisation, a name typed with the keys up; a link to another screen asks with the keys down; Keep editing gives them back, then Discard goes where the link went.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- runFlow: ../open-create-organisation.yaml
+- tapOn:
+    id: 'createWalk.name'
+- inputText: 'Ask Typed'
+- openLink: ${METRO_URL}/--/settings/account
+- extendedWaitUntil:
+    visible:
+      id: 'createWalk.discard'
+    timeout: 15000
+- waitForAnimationToEnd: { timeout: 2000 }
+- takeScreenshot: ask
+- tapOn:
+    id: 'createWalk.keep'
+- extendedWaitUntil:
+    notVisible:
+      id: 'createWalk.keep'
+    timeout: 10000
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: kept
+- inputText: 'Q'
+- assertVisible:
+    text: 'Ask TypedQ'
+- openLink: ${METRO_URL}/--/settings/account
+- extendedWaitUntil:
+    visible:
+      id: 'createWalk.discard'
+    timeout: 15000
+- tapOn:
+    id: 'createWalk.discard'
+- extendedWaitUntil:
+    notVisible:
+      id: 'createWalk.discard'
+    timeout: 10000
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: after-discard-at-once
+- extendedWaitUntil:
+    visible:
+      id: 'account.name'
+    timeout: 20000
+- takeScreenshot: after-discard
