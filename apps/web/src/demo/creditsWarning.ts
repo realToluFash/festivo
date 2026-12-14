@@ -122,7 +122,7 @@ export function sendsAt(day: string): string {
   });
 }
 
-/** One day's Reminders to answer to the guests who owe something then, by SMS and WhatsApp, in the card's sample. */
+/** One day's Reminders to answer to the guests who owe something then, by SMS alone, in the card's sample. */
 export function remindersSendCredits(day: string): number {
   const { plan } = seed('live');
   const about = cardAbout(plan);
