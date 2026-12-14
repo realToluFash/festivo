@@ -135,6 +135,14 @@ import {
   isNotCancelledState,
   notCancelledOf,
 } from './messagesNotCancelled.ts';
+import {
+  AWAY,
+  CANCELLED_AWAY_GROUP,
+  CANCELLED_AWAY_STATES,
+  type CancelledAwayState,
+  hasWords,
+  isCancelledAwayState,
+} from './messagesAway.ts';
 
 /** Messaging B · Conversations (page e36, board/messaging-b-spec.md): the sample and the inbox's rules; the words are in messagesWords.ts. */
 export { MW };
@@ -364,6 +372,7 @@ export const MESSAGE_STATES = [
   { key: 'resendLeftOut', name: 'A resend, one in progress and one held' },
   { key: 'resendShortAsk', name: 'A resend short of credits, Ask an owner' },
   ...PAGE_ONLY_STATES,
+  ...CANCELLED_AWAY_STATES,
   ...BEFORE_OFF_STATES,
 ] as const;
 
@@ -417,6 +426,7 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
         !isHeldState(one.key) &&
         !SLOW_ANSWER_STATES.some((slow) => slow.key === one.key) &&
         !isNotCancelledState(one.key) &&
+        !isCancelledAwayState(one.key) &&
         !isStoppedState(one.key) &&
         !isCreditsWarningState(one.key) &&
         one.key !== 'resendLeftOut' &&
@@ -552,6 +562,13 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
   {
     name: 'Sent on their page only: who it reached (sc-3966)',
     states: PAGE_ONLY_STATES.map((one) => ({
+      to: `${MESSAGES_AT}?state=${one.key}`,
+      name: one.name,
+    })),
+  },
+  {
+    name: CANCELLED_AWAY_GROUP,
+    states: CANCELLED_AWAY_STATES.map((one) => ({
       to: `${MESSAGES_AT}?state=${one.key}`,
       name: one.name,
     })),
@@ -3460,6 +3477,8 @@ export interface Draft {
   going?: 'waiting' | 'offline' | 'refused' | undefined;
   /** sc-3981: who Send reminder left out, said while To is still the guests it chose. */
   leftOut?: LeftOut & { to: Audience };
+  /** ux #172989 on sc-172489: a New whose Cancel was answered while the host was elsewhere; its row reads Cancelled until it is opened. */
+  cancelled?: { at: string } | undefined;
 }
 
 export interface Sched {
@@ -3581,6 +3600,8 @@ export interface Inbox {
   halt?: Halt;
   /** sc-156159: where Send was last refused for the stop, and how many times, so each press reads out again. */
   refused?: { at: string; count: number } | undefined;
+  /** sc-172489: a follow-up being written, kept in its own conversation's box while the host is elsewhere. */
+  followUps?: readonly Draft[] | undefined;
   /** sc-172092: Before you come switched off after its send, and whether the page knows yet; a check opened before it learns of it at its Send's 409. */
   beforeOff?: { known: boolean };
 }
@@ -4441,6 +4462,12 @@ function stateSeedOf(state: MessagesState | null): Inbox {
         pane: open('new'),
         outs: [outOf('countdown', { ticks: EMAIL_ONLY })],
       };
+    case 'newCancelledInFollowUp':
+    case 'newCancelledInNew':
+    case 'newCancelledOpened':
+    case 'newCancelledAside':
+    case 'newCancelledTwo':
+      return cancelledAwaySeed(base, state);
     default: {
       const notice = noticeCaseOf(state);
 
@@ -4909,6 +4936,16 @@ function threadRow(inbox: Inbox, id: ConvoId, groups: readonly Group[]): Row {
     const to = draft?.to ?? { kind: 'all' };
     const title = draft?.invite == null ? MW.newMessage : MW.invitation;
     const failed = aside?.going === 'offline' || aside?.going === 'refused';
+    const cancelled = aside?.cancelled;
+
+    if (aside != null && cancelled != null)
+      return manyRow(
+        id,
+        aside.subject.trim() === '' ? title : aside.subject,
+        `${toLine(to, groups)} · ${MW.notSentYet}`,
+        cancelled.at,
+        { kind: 'ended', word: MW.cancelledTag },
+      );
 
     return manyRow(
       id,
@@ -5163,6 +5200,67 @@ function restage(inbox: Inbox, from: Stage, next: (out: Out) => Out): Inbox {
   return { ...inbox, outs: inbox.outs.map((out, index) => (index === at ? next(out) : out)) };
 }
 
+function textOf(text: string): Segment[] {
+  return [{ kind: 'text', text }];
+}
+
+/** ux #172989's five states: "Dinner starts at seven" sent, then "Band call at five" cancelled while the host was writing elsewhere. */
+function cancelledAwaySeed(base: Inbox, state: CancelledAwayState): Inbox {
+  const dinner = outOf('sent', {
+    subject: AWAY.dinner.subject,
+    body: textOf(AWAY.dinner.text),
+    to: { kind: 'all' },
+    at: AWAY.dinner.at,
+    seen: 41,
+  });
+  const asideAs = (
+    thread: ConvoId,
+    one: { subject: string; text: string; at: string },
+    to: Audience,
+  ): Draft => ({
+    ...draftOf(to, 'write', false, thread),
+    subject: one.subject,
+    body: textOf(one.text),
+    cancelled: { at: one.at },
+  });
+  const band = asideAs('new2', AWAY.band, COMING);
+  const reply = asideAs('new3', AWAY.reply, NOT_REPLIED);
+  const followUp: Draft = {
+    ...draftOf(dinner.to, 'write', false, dinner.thread),
+    body: textOf(AWAY.followUp),
+    follows: outReach(dinner, GROUPS).count,
+  };
+  const second: Draft = { ...reply, cancelled: undefined };
+  const at: Inbox = { ...base, outs: [dinner] };
+
+  switch (state) {
+    case 'newCancelledInFollowUp':
+      return { ...at, pane: { kind: 'compose' }, draft: followUp, asides: [band] };
+    case 'newCancelledInNew':
+      return { ...at, pane: { kind: 'compose' }, draft: second, asides: [band] };
+    case 'newCancelledOpened':
+      return opened({ ...at, pane: { kind: 'compose' }, draft: followUp, asides: [band] }, 'new2');
+    case 'newCancelledAside':
+      return opened({ ...at, pane: { kind: 'compose' }, draft: second, asides: [band] }, 'new2');
+    case 'newCancelledTwo':
+      return { ...at, pane: { kind: 'convo', id: dinner.thread }, asides: [band, reply] };
+  }
+}
+
+/** ux #172989: a New message's Cancel answered while the host is in another box leaves that box alone, and its words wait as their own row. */
+export function cancelsAway(inbox: Inbox, at?: number): boolean {
+  const out = inbox.outs[countingAt(inbox, at)];
+
+  if (out == null || out.invite != null || out.change != null || !isNew(out.thread)) return false;
+  if (outsIn(inbox, out.thread).length > 1) return false;
+
+  const here =
+    (inbox.pane.kind === 'convo' && inbox.pane.id === out.thread) ||
+    (inbox.pane.kind === 'compose' && inbox.draft?.thread === out.thread);
+
+  return !here;
+}
+
 /** A new send takes the earlier message's Not cancelled. line away (sc-134174). */
 function unsaid(outs: readonly Out[]): Out[] {
   return outs.map((out) => (out.notCancelled == null ? out : { ...out, notCancelled: undefined }));
@@ -5357,20 +5455,35 @@ function leftFor(inbox: Inbox, pane: Pane): Inbox {
     : left;
 }
 
+/** A row set aside opens with its words; the box it displaces keeps them, a New as its own row and a follow-up in its own conversation (sc-172489). */
 function opened(inbox: Inbox, id: ConvoId): Inbox {
   const aside = asideOf(inbox, id);
 
   if (aside == null) return leftFor(inbox, { kind: 'convo', id });
 
-  const draft = inbox.draft;
-  const others = asidesOf(inbox).filter((one) => one !== aside);
-  const keep = draft != null && draft.thread !== id && !blank(draft.body);
-
   return {
     ...inbox,
+    ...displaced(inbox, id),
     pane: { kind: 'compose' },
-    draft: aside,
-    asides: keep ? [...others, draft] : others,
+    draft: { ...aside, cancelled: undefined, seed: (inbox.draft?.seed ?? 0) + 1 },
+    cancelled: aside.cancelled != null,
+    refused: undefined,
+  };
+}
+
+/** The box a row's opening displaces keeps its words: a New as its own row, a follow-up in its own conversation. */
+function displaced(inbox: Inbox, id: ConvoId): Pick<Inbox, 'asides' | 'followUps'> {
+  const draft = inbox.draft;
+  const others = asidesOf(inbox).filter((one) => one.thread !== id);
+  const keep = draft != null && draft.thread !== id && hasWords(draft) ? draft : null;
+
+  if (keep == null) return { asides: others, followUps: inbox.followUps };
+  if (outsIn(inbox, keep.thread).length === 0)
+    return { asides: [...others, keep], followUps: inbox.followUps };
+
+  return {
+    asides: others,
+    followUps: [...(inbox.followUps ?? []).filter((one) => one.thread !== keep.thread), keep],
   };
 }
 
@@ -5584,13 +5697,30 @@ export function changed(inbox: Inbox, change: Change): Inbox {
           Object.entries(inbox.stopped ?? {}).filter(([id]) => id !== change.id),
         ),
       };
-    case 'open':
+    case 'open': {
+      const waiting = inbox.followUps?.find((one) => one.thread === change.id);
+
+      if (waiting != null) {
+        const kept = displaced(inbox, change.id);
+
+        return {
+          ...inbox,
+          ...kept,
+          pane: { kind: 'compose' },
+          draft: { ...waiting, seed: (inbox.draft?.seed ?? 0) + 1 },
+          followUps: kept.followUps?.filter((one) => one !== waiting),
+          cancelled: false,
+          refused: undefined,
+        };
+      }
+
       return {
         ...opened(inbox, change.id),
-        cancelled: false,
+        cancelled: asideOf(inbox, change.id)?.cancelled != null,
         refused: undefined,
         resend: inbox.resend?.thread === change.id ? inbox.resend : null,
       };
+    }
     case 'idle':
       return idled(inbox);
     case 'arrive':
@@ -5721,6 +5851,22 @@ export function changed(inbox: Inbox, change: Change): Inbox {
       if (out == null) return inbox;
 
       const sched = inbox.scheds.find((one) => one.id === out.thread);
+
+      if (cancelsAway(inbox, at))
+        return {
+          ...putBack(inbox, out),
+          outs: inbox.outs.filter((_, index) => index !== at),
+          asides: [
+            ...asidesOf(inbox),
+            {
+              ...draftOf(out.to, 'write', false, out.thread),
+              ticks: out.ticks,
+              subject: out.subject,
+              body: out.body,
+              cancelled: { at: out.at },
+            },
+          ],
+        };
 
       if (sched != null)
         return {

@@ -39,7 +39,8 @@ import {
   type Messages,
   type RowId,
   draftLine,
-  draftRowTime,
+  isAway,
+  ownRowTime,
   draftTitle,
   isScheduled,
   justNow,
@@ -176,25 +177,33 @@ function shownRow(m: Messages, id: RowId, locale: string): Shown {
   if (id.kind === 'draft') {
     const own = ownThreads(m).find((one) => one.id === id.id);
     const draft = own?.draft;
+    const away = isAway(m, id.id);
     const tag: RowTag | undefined =
       draft == null
         ? undefined
-        : draft.step === 'failed' || draft.going === 'offline' || draft.going === 'refused'
-          ? { kind: 'notyet', word: W.notSent }
-          : draft.caught === true
-            ? { kind: 'ended', word: STW.rowStatus }
-            : draft.step === 'cancelled'
-              ? { kind: 'ended', word: W.cancelledTag }
-              : draft.outcome === 'tooLate'
-                ? { kind: 'ended', word: W.tooLate }
-                : isScheduled(draft)
-                  ? { kind: 'notyet', word: W.scheduled }
-                  : undefined;
+        : away
+          ? { kind: 'ended', word: W.cancelledTag }
+          : draft.step === 'failed' || draft.going === 'offline' || draft.going === 'refused'
+            ? { kind: 'notyet', word: W.notSent }
+            : draft.caught === true
+              ? { kind: 'ended', word: STW.rowStatus }
+              : draft.step === 'cancelled'
+                ? { kind: 'ended', word: W.cancelledTag }
+                : draft.outcome === 'tooLate'
+                  ? { kind: 'ended', word: W.tooLate }
+                  : isScheduled(draft)
+                    ? { kind: 'notyet', word: W.scheduled }
+                    : undefined;
     return {
-      title: own == null ? W.newMessage : draftTitle(own.draft, own.thread),
+      title:
+        own == null
+          ? W.newMessage
+          : away
+            ? own.draft.subject.trim() || W.newMessage
+            : draftTitle(own.draft, own.thread),
       titleLines: 1,
       line: own == null ? '' : draftLine(own.draft, own.thread, locale),
-      time: draftRowTime(draft, locale),
+      time: ownRowTime(m, id.id, draft, locale),
       lead: <GroupTile />,
       tag,
     };

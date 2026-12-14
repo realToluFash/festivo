@@ -59,6 +59,7 @@ import {
   singleKeys,
   waitingLine,
   litOf,
+  cancelsAway,
 } from './messages.ts';
 import { ConversationPane } from './MessagesThread.tsx';
 import { answerSaid } from './messagesAnswer.ts';
@@ -152,6 +153,10 @@ function firstFocus(state: MessagesState | null): string | null {
     case 'write':
     case 'cancelled':
     case 'typedBraces':
+    case 'newCancelledInFollowUp':
+    case 'newCancelledInNew':
+    case 'newCancelledOpened':
+    case 'newCancelledAside':
       return 'body';
     case 'previewNobody':
       return 'preview';
@@ -463,10 +468,19 @@ function Messages({
     if (at < 0) return;
 
     const next = cancelledFocus(inbox, at);
+    const away = cancelsAway(inbox, at);
 
     act({ kind: 'cancel', at });
-    focus(next);
+    if (away) say(MW.cancelledSaid);
+    else focus(next);
   });
+
+  /** ux #172989: these states open as the Cancel is answered, so it is said once, and focus stays in the box. */
+  const answeredAway = state === 'newCancelledInFollowUp' || state === 'newCancelledInNew';
+
+  useEffect(() => {
+    if (answeredAway) say(MW.cancelledSaid);
+  }, [answeredAway, say]);
 
   useEffect(() => {
     const waiting = answers.current;
