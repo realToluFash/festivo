@@ -405,17 +405,7 @@ function ManyPage({ event, start, tell }: { event: SampleEvent; start: ManyStart
 
   const asked = asking ? removeQuestion(list, selected) : null;
   const said = (
-    <div className="gm-said" data-focus="line" tabIndex={-1} role="status">
-      {line != null && (
-        <ResultLine
-          line={line}
-          undo={undoing ? undo : null}
-          onUndo={undone}
-          onGone={gone}
-          onRetry={act}
-        />
-      )}
-    </div>
+    <Said line={line} undo={undoing ? undo : null} onUndo={undone} onGone={gone} onRetry={act} />
   );
   const bar = manages && selected.size > 0 && (line == null || line.kind === 'undone');
 
@@ -661,43 +651,19 @@ function ManyPage({ event, start, tell }: { event: SampleEvent; start: ManyStart
   );
 }
 
-/** The line that takes the bar's place: a shape and a word, never colour alone. After a remove it holds Undo for 10 seconds, paused while it has focus or the pointer. */
-function ResultLine({
+/** Where the line is announced and docked. The focus lands here after an action and the arrow keys scroll it, so the focus or the pointer anywhere in it pauses the Undo. */
+function Said({
   line,
-  undo,
-  onUndo,
-  onGone,
-  onRetry,
+  ...rest
 }: {
-  line: Line;
+  line: Line | null;
   undo: readonly Removed[] | null;
   onUndo: () => void;
   onGone: () => void;
   onRetry: (action: Action) => void;
 }) {
-  const [left, setLeft] = useState(UNDO_SECONDS);
   const focused = useRef(false);
   const pointed = useRef(false);
-  const end = useRef(onGone);
-  const open = undo != null;
-
-  useEffect(() => {
-    end.current = onGone;
-  }, [onGone]);
-
-  useEffect(() => {
-    if (!open) return;
-    const timer = window.setInterval(
-      () => setLeft((was) => nextCount(was, focused.current || pointed.current)),
-      1000,
-    );
-
-    return () => window.clearInterval(timer);
-  }, [open]);
-
-  useEffect(() => {
-    if (open && left === 0) end.current();
-  }, [open, left]);
 
   function blurred(event: FocusEvent<HTMLDivElement>): void {
     if (event.currentTarget.contains(event.relatedTarget)) return;
@@ -706,7 +672,10 @@ function ResultLine({
 
   return (
     <div
-      className={`gm-line is-${LINE_TONE[line.kind]}`}
+      className="gm-said"
+      data-focus="line"
+      tabIndex={-1}
+      role="status"
       onPointerEnter={() => {
         pointed.current = true;
       }}
@@ -718,6 +687,55 @@ function ResultLine({
       }}
       onBlur={blurred}
     >
+      {line != null && (
+        <ResultLine line={line} held={() => focused.current || pointed.current} {...rest} />
+      )}
+    </div>
+  );
+}
+
+/** The line that takes the bar's place: a shape and a word, never colour alone. After a remove it holds Undo for 10 seconds, paused while `held` says the focus or the pointer is on it. */
+function ResultLine({
+  line,
+  held,
+  undo,
+  onUndo,
+  onGone,
+  onRetry,
+}: {
+  line: Line;
+  held: () => boolean;
+  undo: readonly Removed[] | null;
+  onUndo: () => void;
+  onGone: () => void;
+  onRetry: (action: Action) => void;
+}) {
+  const [left, setLeft] = useState(UNDO_SECONDS);
+  const end = useRef(onGone);
+  const holding = useRef(held);
+  const open = undo != null;
+
+  useEffect(() => {
+    end.current = onGone;
+    holding.current = held;
+  }, [onGone, held]);
+
+  useEffect(() => {
+    if (!open) return;
+    const timer = window.setInterval(
+      () => setLeft((was) => nextCount(was, holding.current())),
+      1000,
+    );
+
+    return () => window.clearInterval(timer);
+  }, [open]);
+
+  useEffect(() => {
+    if (open && left === 0) end.current();
+  }, [open, left]);
+
+  return (
+    <div className={`gm-line is-${LINE_TONE[line.kind]}`}>
       <Glyph name={LINE_GLYPH[line.kind]} size={18} weight={2.4} />
       <p>
         {lineWords(line).map((words) => (
