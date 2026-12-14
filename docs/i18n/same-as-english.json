@@ -544,7 +544,8 @@
     "emailCounts:supportOverride.what.feature.assistant",
     "messagesCounts:audit.field.override.feature.invitations",
     "messagesCounts:audit.field.override.feature.budget",
-    "messagesCounts:audit.field.override.feature.assistant"
+    "messagesCounts:audit.field.override.feature.assistant",
+    "web:menuCosts.menu"
   ],
   "pt": [
     "messagesCounts:invitation.email.from",
