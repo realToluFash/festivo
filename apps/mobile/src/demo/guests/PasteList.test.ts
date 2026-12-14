@@ -54,6 +54,33 @@ describe('a pasted guest list (sc-171839)', () => {
     ]);
   });
 
+  it('reads an email without the punctuation stuck to it', () => {
+    expect(readLines('Ada ada@x.com, 0803 111 2222')[0]).toMatchObject({
+      name: 'Ada',
+      email: 'ada@x.com',
+      numbers: ['0803 111 2222'],
+    });
+    expect(readLines('Ada Obi <ada@x.com>')[0]).toMatchObject({
+      name: 'Ada Obi',
+      email: 'ada@x.com',
+    });
+    expect(readLines('Ada Obi ada@x.com.')[0]?.email).toBe('ada@x.com');
+  });
+
+  it('takes a semicolon off the name', () => {
+    expect(readLines('Ada; 0803 111 2222')[0]).toMatchObject({
+      name: 'Ada',
+      numbers: ['0803 111 2222'],
+    });
+  });
+
+  it('leaves no empty brackets in the name once the number is read', () => {
+    expect(readLines('Ada (0803 123 4567)')[0]).toMatchObject({
+      name: 'Ada',
+      numbers: ['0803 123 4567'],
+    });
+  });
+
   it('finds nothing to paste in spaces, emoji or a rule', () => {
     expect(hasRows('  \n\n')).toBe(false);
     expect(hasRows('🙏🏾🙏🏾\n-----')).toBe(false);
