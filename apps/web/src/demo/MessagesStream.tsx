@@ -144,7 +144,7 @@ function notSentWords(notSent: NotSentOut): string {
 }
 
 function OutItem({ out, compact }: { out: Out; compact: boolean }) {
-  const { inbox, act, focus, say, to } = useInbox();
+  const { inbox, act, focus, to } = useInbox();
   const ownWords = useOwnWords();
   const reach = outReach(out, to.book.groups);
   const of = reachedOfThread(out.thread, inbox);
@@ -215,23 +215,24 @@ function OutItem({ out, compact }: { out: Out; compact: boolean }) {
         )}
         {out.stage === 'failed' && (
           <div className="mg-failed" role="alert">
-            <p>
-              <Glyph name="alert" size={15} weight={2.2} />
-              {out.notSent == null ? MW.failed : notSentWords(out.notSent)}
-            </p>
+            {out.notSent?.waiting !== true && (
+              <p>
+                <Glyph name="alert" size={15} weight={2.2} />
+                {out.notSent == null ? MW.failed : notSentWords(out.notSent)}
+              </p>
+            )}
             <button
               type="button"
               className="desk-text"
               data-focus="try"
+              aria-disabled={out.notSent?.waiting === true ? true : undefined}
+              data-off={out.notSent?.waiting === true ? true : undefined}
               onClick={() => {
                 if (out.notSent == null) {
                   act({ kind: 'stage', from: 'failed', to: 'sending' });
                   return;
                 }
-                const when = out.notSent.at;
-                act({ kind: 'tryAgain' });
-                if (when != null)
-                  say(filled(MW.scheduledSaid, { date: dayWords(when.day), time: when.time }));
+                if (out.notSent.waiting !== true) act({ kind: 'tryAgain' });
               }}
             >
               <Glyph name="refresh" size={17} weight={2.2} />

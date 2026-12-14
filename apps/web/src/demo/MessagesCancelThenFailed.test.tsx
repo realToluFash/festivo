@@ -66,7 +66,11 @@ describe('A Send or Schedule that fails after a Cancel closed its check (sc-1341
       expect(failedLine()).toBe('Not sent. Check your connection and try again.');
 
       fireEvent.click(within(failed).getByRole('button', { name: 'Try again' }));
-      await seconds(1);
+      expect(screen.getByRole('alert').querySelector('p')).toBeNull();
+      expect(
+        within(failed).getByRole('button', { name: 'Try again' }).getAttribute('aria-disabled'),
+      ).toBe('true');
+      await seconds(2);
       expect(screen.queryByRole('alert')).toBeNull();
       expect(
         screen.getByText(/Sending in \d+…/, { selector: '.mg-countdown-words' }),
@@ -79,6 +83,7 @@ describe('A Send or Schedule that fails after a Cancel closed its check (sc-1341
     'names the failed Schedule’s time, and Try again schedules it for that time',
     SLOW,
     async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
       await messages('cancelThenScheduleFailed');
 
       expect(box().textContent).toBe(GATES);
@@ -86,6 +91,9 @@ describe('A Send or Schedule that fails after a Cancel closed its check (sc-1341
       expect(failedBubble().textContent).toContain(FOLLOW_UP);
 
       fireEvent.click(within(failedBubble()).getByRole('button', { name: 'Try again' }));
+      expect(screen.getByRole('alert').querySelector('p')).toBeNull();
+      expect(screen.queryByText(/^Scheduled for /)).toBeNull();
+      await seconds(2);
       expect(screen.queryByRole('alert')).toBeNull();
       expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
       expect(box().textContent).toBe(GATES);
@@ -97,11 +105,51 @@ describe('A Send or Schedule that fails after a Cancel closed its check (sc-1341
     await messages('cancelThenSendFailed');
 
     fireEvent.click(within(failedBubble()).getByRole('button', { name: 'Try again' }));
-    await seconds(2);
+    await seconds(3);
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     await seconds(3);
 
     expect((box().textContent ?? '').indexOf(FOLLOW_UP)).toBe(0);
     expect(box().textContent).toContain(GATES);
+  });
+
+  it(
+    'brings the line back when a Send’s Try again fails too, and the next one works',
+    SLOW,
+    async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      await messages('cancelThenSendFailedAgain');
+
+      expect(failedLine()).toBe('Not sent. Check your connection and try again.');
+      fireEvent.click(within(failedBubble()).getByRole('button', { name: 'Try again' }));
+      await seconds(2);
+      expect(failedLine()).toBe('Not sent. Try again in a moment.');
+      const again = within(failedBubble()).getByRole('button', { name: 'Try again' });
+      expect(again.getAttribute('aria-disabled')).toBeNull();
+      expect(box().textContent).toBe(GATES);
+
+      fireEvent.click(again);
+      await seconds(2);
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(
+        screen.getByText(/Sending in \d+…/, { selector: '.mg-countdown-words' }),
+      ).toBeDefined();
+    },
+  );
+
+  it('says a Schedule’s time again when its Try again fails too', SLOW, async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await messages('cancelThenScheduleFailedAgain');
+
+    fireEvent.click(within(failedBubble()).getByRole('button', { name: 'Try again' }));
+    await seconds(2);
+    expect(failedLine()).toMatch(
+      /^Not scheduled for .+ at 17:00\. Check your connection and try again\.$/,
+    );
+
+    fireEvent.click(within(failedBubble()).getByRole('button', { name: 'Try again' }));
+    await seconds(2);
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    expect(box().textContent).toBe(GATES);
   });
 });

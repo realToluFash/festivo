@@ -177,6 +177,14 @@ export const SLOW_ANSWER_STATES = [
     key: 'cancelThenScheduleFailed',
     name: 'Cancelled, then the next follow-up’s Schedule fails',
   },
+  {
+    key: 'cancelThenSendFailedAgain',
+    name: 'Cancelled, then the follow-up’s Send fails, and its first Try again too',
+  },
+  {
+    key: 'cancelThenScheduleFailedAgain',
+    name: 'Cancelled, then the follow-up’s Schedule fails, and its first Try again too',
+  },
 ] as const;
 
 const PAGE_ONLY_STATES = [
@@ -3366,6 +3374,10 @@ export interface Out {
 export interface NotSentOut {
   why: 'offline' | 'refused';
   at?: { day: string; time: string };
+  /** Try again pressed and Soirely not yet answered: no line, Try again greyed. */
+  waiting?: boolean;
+  /** The demo's next answer to Try again fails for this reason (#172702). */
+  again?: 'offline' | 'refused';
 }
 
 export interface SetAside {
@@ -4103,7 +4115,13 @@ function stateSeedOf(state: MessagesState | null): Inbox {
       return { ...base, pane: open('new'), outs: [outOf('countdown', { left: 1, holding: true })] };
     case 'cancelThenSendFailed':
     case 'cancelThenScheduleFailed':
-      return cancelThenFailed(base, state === 'cancelThenScheduleFailed');
+    case 'cancelThenSendFailedAgain':
+    case 'cancelThenScheduleFailedAgain':
+      return cancelThenFailed(
+        base,
+        state === 'cancelThenScheduleFailed' || state === 'cancelThenScheduleFailedAgain',
+        state === 'cancelThenSendFailedAgain' || state === 'cancelThenScheduleFailedAgain',
+      );
     case 'countdown':
     case 'sending':
     case 'sent':
@@ -4998,6 +5016,7 @@ export type Change =
   | { kind: 'cancel' }
   | { kind: 'stage'; from: Stage; to: Stage }
   | { kind: 'tryAgain' }
+  | { kind: 'answeredAgain' }
   | { kind: 'reached'; of: ReachedOf; thread: ConvoId }
   | { kind: 'toldInPerson'; id: string; thread?: ConvoId }
   | { kind: 'undoTold'; id: string; thread: ConvoId }
@@ -5103,7 +5122,11 @@ export const GATES =
 
 export const NOT_SCHEDULED_AT = { day: '2026-11-05', time: '17:00' };
 
-function cancelThenFailed(base: Inbox, scheduled: boolean): Inbox {
+function cancelThenFailed(base: Inbox, scheduled: boolean, failsAgain: boolean): Inbox {
+  const notSent: NotSentOut = scheduled
+    ? { why: 'refused', at: NOT_SCHEDULED_AT }
+    : { why: 'offline' };
+
   return {
     ...base,
     pane: { kind: 'compose' },
@@ -5120,18 +5143,35 @@ function cancelThenFailed(base: Inbox, scheduled: boolean): Inbox {
         subject: '',
         body: [{ kind: 'text', text: FOLLOW_UP }],
         at: '10:05',
-        notSent: scheduled ? { why: 'refused', at: NOT_SCHEDULED_AT } : { why: 'offline' },
+        notSent: failsAgain ? { ...notSent, again: scheduled ? 'offline' : 'refused' } : notSent,
       }),
     ],
   };
 }
 
-/** Try again on a send that failed after a Cancel: its own request again, the box left as it is. A Send counts down from 10 once Soirely answers; a Schedule goes to Scheduled for its time. */
+/** Try again on a send that failed after a Cancel: its own request again, the box left as it is. The line goes and Try again greys until Soirely answers (#172703). */
 function triedAgain(inbox: Inbox): Inbox {
+  return restage(inbox, 'failed', (out) =>
+    out.notSent == null ? out : { ...out, notSent: { ...out.notSent, waiting: true } },
+  );
+}
+
+/** Soirely's answer to that Try again: a failure brings the line back for its reason (#172702); a Send counts down from 10, a Schedule goes to Scheduled for its time. */
+function answeredAgain(inbox: Inbox): Inbox {
   const at = lastAt(inbox.outs, 'failed');
   const out = inbox.outs[at];
 
-  if (out == null) return inbox;
+  if (out?.notSent?.waiting !== true) return inbox;
+
+  const { again, waiting: _waiting, ...notSent } = out.notSent;
+
+  if (again != null)
+    return {
+      ...inbox,
+      outs: inbox.outs.map((one, index) =>
+        index === at ? { ...one, notSent: { ...notSent, why: again } } : one,
+      ),
+    };
 
   const when = out.notSent?.at;
 
@@ -5497,6 +5537,8 @@ export function changed(inbox: Inbox, change: Change): Inbox {
       return restage(inbox, change.from, (out) => ({ ...out, stage: change.to }));
     case 'tryAgain':
       return triedAgain(inbox);
+    case 'answeredAgain':
+      return answeredAgain(inbox);
     case 'reached':
       return {
         ...inbox,

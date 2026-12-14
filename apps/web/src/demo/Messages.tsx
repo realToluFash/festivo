@@ -40,6 +40,7 @@ import {
   outReach,
   outsIn,
   cancelledFocus,
+  dayWords,
   draftOf,
   filled,
   guestOf,
@@ -470,6 +471,31 @@ function Messages({
 
     return () => window.clearTimeout(timer);
   }, [waiting, act, focus]);
+
+  const retrying = inbox.outs.find((out) => out.notSent?.waiting === true)?.notSent;
+
+  const onRetried = useEffectEvent(() => {
+    if (retrying == null) return;
+
+    act({ kind: 'answeredAgain' });
+    if (retrying.again != null) {
+      focus('try');
+      return;
+    }
+    if (retrying.at == null) {
+      focus('cancel');
+      return;
+    }
+    say(filled(MW.scheduledSaid, { date: dayWords(retrying.at.day), time: retrying.at.time }));
+  });
+
+  useEffect(() => {
+    if (retrying == null) return;
+
+    const timer = window.setTimeout(() => onRetried(), ANSWER_MS);
+
+    return () => window.clearTimeout(timer);
+  }, [retrying]);
 
   useEffect(() => {
     if (!sending) return;
