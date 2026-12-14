@@ -887,6 +887,11 @@ function Plan({
     setHistShown(hist.current);
   };
   const stepping = useRef(false);
+  /** Any change of the host's ends what Redo held; a colleague's does not (sc-5029). */
+  const hostSeated = (now: Seating) => {
+    onSeating(now);
+    setHist({ ...histNow(), future: [] });
+  };
   const ownSteps = useRef(new Map<string, number>());
   const drag = useRef<Drag | null>(null);
   const dragged = useRef(false);
@@ -1494,7 +1499,7 @@ function Plan({
 
       newest.current = now.plan;
       onSeating(now);
-      setHist(saw(histNow(), read, now.plan));
+      setHist({ ...saw(histNow(), read, now.plan), future: [] });
       setNotice(null);
       return { answer };
     } catch (error) {
@@ -2253,7 +2258,7 @@ function Plan({
     setBar(null);
     api.unseatGuests(event.id, { kind: item.kind, placeId: item.one.id }).then(
       (moved) => {
-        onSeating(moved.seating);
+        hostSeated(moved.seating);
         stepDone(t('seating.tableEmpty', { table: place }), () => undoMoves(moved.moves));
       },
       () => refuseStep(t('seating.notSaved')),
@@ -2282,6 +2287,7 @@ function Plan({
       )
       .then(
         (moved) => {
+          setHist({ ...histNow(), future: [] });
           if (arrived() === found) onSeating(moved.seating);
           else {
             /** A push or the person's own change landed during the hold, so the answer may be older than what the API has now (sc-122138). */
@@ -2338,7 +2344,7 @@ function Plan({
       setBar(null);
       api.acceptProposal(event.id, tableIds).then(
         (done) => {
-          onSeating(done.seating);
+          hostSeated(done.seating);
           if (done.accepted.length === 0) {
             refuseStep(changedWords(t, tableNames(done.refused), locale));
             return;
@@ -2422,7 +2428,7 @@ function Plan({
     setBar(null);
     api.swapGuests(event.id, party.lead.id, there.id).then(
       (moved) => {
-        onSeating(moved.seating);
+        hostSeated(moved.seating);
         setPickedGuest(null);
         stepDone(seatedWords(name, 0, false, place), () => undoMoves(moved.moves));
         focusAfterSeat(item, from);
@@ -2443,7 +2449,7 @@ function Plan({
     setBar(null);
     api.unseatGuests(event.id, { guestIds: [there.id] }).then(
       (moved) => {
-        onSeating(moved.seating);
+        hostSeated(moved.seating);
         stepDone(t('seating.unseatedOne', { name }), () => undoMoves(moved.moves));
       },
       () => refuseStep(t('seating.notSaved')),
@@ -2535,7 +2541,7 @@ function Plan({
     dropChoice();
     api.seatGuest(event.id, lead.id, { kind, id: item.one.id }, { seat, justGuest }).then(
       (moved) => {
-        onSeating(moved.seating);
+        hostSeated(moved.seating);
         if (moved.moves.length === 0) {
           barTakesFocus.current = false;
           return;

@@ -11403,6 +11403,140 @@ describe('Undo and Redo on the Floor plan (sc-5029)', () => {
     ]);
   });
 
+  describe('after an Undo', () => {
+    const STAGE = {
+      id: 'f_stage',
+      kind: 'stage',
+      name: null,
+      shape: 'rectangle',
+      widthCm: 600,
+      lengthCm: 300,
+      rotation: 0,
+      xCm: 1200,
+      yCm: 900,
+      version: 1,
+      changedBy: null,
+    };
+
+    async function undoneMove(): Promise<void> {
+      await chooseTable('Table 1, round, 0 of 10 seats taken');
+      fireEvent.keyDown(document.querySelector('[data-table="t1"]')!, { key: 'ArrowRight' });
+      await waitFor(() => expect(disabled('Undo')).toBe('false'));
+      fireEvent.click(historyButton('Undo'));
+      await screen.findByText('Undone. Everything is back as it was.');
+      expect(disabled('Redo')).toBe('false');
+    }
+
+    it('empties Redo when the host renames a table', async () => {
+      signedIn();
+      const live = room([table()]);
+
+      await onSeating({
+        'GET /api/events/ev_1/seating-plan': live.get,
+        'PATCH /api/events/ev_1/seating-plan/furniture': live.patch,
+        'PATCH /api/events/ev_1/seating-plan/tables/t1': () =>
+          seating(withTables(...live.tables().map((one) => ({ ...one, name: 'Top table' })))),
+      });
+      await undoneMove();
+
+      leave('Name', 'Top table');
+      await waitFor(() => expect(disabled('Redo')).toBe('true'));
+    });
+
+    it('empties Redo when the host adds a room feature', async () => {
+      signedIn();
+      const live = room([table()]);
+
+      await onSeating({
+        'GET /api/events/ev_1/seating-plan': live.get,
+        'PATCH /api/events/ev_1/seating-plan/furniture': live.patch,
+        'POST /api/events/ev_1/seating-plan/features': () =>
+          json(
+            {
+              seating: {
+                measurementSystem: 'metric',
+                plan: { ...withTables(...live.tables()), features: [STAGE] },
+              },
+              featureId: 'f_stage',
+              atCentre: true,
+            },
+            201,
+          ),
+      });
+      await undoneMove();
+      fireEvent.keyDown(document.querySelector('[data-table="t1"]')!, { key: 'Escape' });
+
+      fireEvent.click(screen.getByRole('button', { name: 'Add to the room' }));
+      fireEvent.click(screen.getByRole('menuitem', { name: /^Stage/u }));
+      await screen.findByText('Stage added at the centre of the room.');
+      expect(disabled('Redo')).toBe('true');
+    });
+
+    it('empties Redo when the host seats a guest', async () => {
+      signedIn();
+      const live = room([table()]);
+      const seated = ADA_PARTY.map((one, index) =>
+        index < 3 ? { ...one, seat: { kind: 'table', id: 't1', seat: index + 1 } } : one,
+      );
+
+      await onSeating({
+        'GET /api/events/ev_1/seating-plan': () => seating(withGuests(ADA_PARTY, ...live.tables())),
+        'PATCH /api/events/ev_1/seating-plan/furniture': (body) => {
+          live.patch(body);
+          return seating(withGuests(ADA_PARTY, ...live.tables()));
+        },
+        'POST /api/events/ev_1/seating-plan/guests/seat': () =>
+          moved(
+            withGuests(seated, ...live.tables()),
+            [0, 1, 2].map((index) => ({
+              guestId: ADA_PARTY[index]!.id,
+              from: null,
+              to: { kind: 'table', id: 't1', seat: index + 1 },
+            })),
+          ),
+      });
+      await undoneMove();
+
+      fireEvent.click(screen.getByRole('tab', { name: 'Seat' }));
+      fireEvent.click(await screen.findByRole('button', { name: /Ada Obi \+ 2/ }));
+      fireEvent.click(screen.getByRole('button', { name: /^Table 1, (?!Seat)/ }));
+      await screen.findAllByText('Ada Obi and 2 guests are at Table 1.');
+      expect(disabled('Redo')).toBe('true');
+    });
+
+    it('keeps Redo through a colleague’s change', async () => {
+      const before = config();
+
+      __setConfig({ ...before, mercureUrl: 'http://hub.test/.well-known/mercure' });
+      StubSource.made = [];
+      vi.stubGlobal('EventSource', StubSource);
+      try {
+        signedIn();
+        const live = room([table()]);
+
+        await onSeating({
+          'GET /api/events/ev_1/seating-plan': live.get,
+          'PATCH /api/events/ev_1/seating-plan/furniture': live.patch,
+          'POST /api/events/ev_1/seating-plan/subscriptions': () =>
+            json({ token: 'tok', expiresAt: new Date(Date.now() + 3_600_000).toISOString() }),
+        });
+        await undoneMove();
+
+        StubSource.made
+          .find((one) => decodeURIComponent(one.url).includes('/seating'))!
+          .publish({
+            measurementSystem: 'metric',
+            plan: withTables(...live.tables(), table({ id: 't2', name: 'Table 2', xCm: 400 })),
+          });
+        await screen.findByRole('button', { name: 'Table 2, round, 0 of 10 seats taken' });
+        expect(disabled('Redo')).toBe('false');
+      } finally {
+        __setConfig(before);
+        vi.unstubAllGlobals();
+      }
+    });
+  });
+
   it('has no Undo or Redo without seating.manage', async () => {
     signedIn();
     await onSeating(
