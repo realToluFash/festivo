@@ -125,11 +125,7 @@ final readonly class GuestMessageSerialiser
         ];
     }
 
-    /**
-     * The message's deliveries to guests still on the event: one removed, or erased once the undo ran out, is none of its people (sc-3966).
-     *
-     * @return list<array<string, mixed>>
-     */
+    /** @return list<array<string, mixed>> */
     public function presentDeliveries(GuestMessage $message, bool $addresses): array
     {
         $deliveries = $this->deliveries(GuestMessageNotice::NAME, $message->getId()->toRfc4122(), $addresses, NotificationDeliveryStatus::cases());
