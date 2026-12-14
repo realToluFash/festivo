@@ -22,6 +22,8 @@ use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\Json;
 use Psl\Type;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
+use Symfony\Component\Clock\Clock;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 
 /** sc-169213: while support's raise is the value in force, a refusal names it, Soirely support, its end and the plan's own value. */
@@ -44,6 +46,7 @@ final class RaisedLimitRefusalTest extends ApiTestCase
         parent::setUp();
         $this->client->disableReboot();
         self::mockTime(new DateTimeImmutable('2026-12-11T10:42:00Z'));
+        self::getContainer()->set('cache.entitlements', new ArrayAdapter(clock: new Clock()));
         $this->owner = self::service(UserRegistrar::class)->register('owner@ire.events', 'Funmi Adeyemi', self::PASSWORD)->user;
         self::onboard($this->owner, withOrganisation: false);
         $this->owner->setTimezone('Europe/London');
@@ -100,6 +103,30 @@ final class RaisedLimitRefusalTest extends ApiTestCase
 
         $this->makeLive($this->event('2026-12-27T23:00'));
 
+        self::assertSame(403, $this->statusCode());
+        self::assertSame('Not made live. Your Free plan allows 2 events to be live or paused at a time.', $this->last()['detail'] ?? null);
+        self::assertSame([4, 2, null, null], [$this->last()['used'] ?? null, $this->last()['allowed'] ?? null, $this->last()['raised'] ?? null, $this->last()['event'] ?? null]);
+    }
+
+    #[Test]
+    public function aCachedRaiseEndsOnItsDateWithoutEndNow(): void
+    {
+        $this->raise(CatalogueLimit::LiveEvents, 4);
+        $this->live('2026-12-24T23:00');
+        $this->live('2026-12-25T23:00');
+        $this->live('2026-12-26T23:00');
+        $this->live('2026-12-27T23:00');
+        $draft = $this->event('2026-12-28T23:00');
+        self::service(Entitlements::class)->forget($this->organisation->getId());
+
+        self::mockTime('2026-12-18T23:59:30Z');
+        $this->makeLive($draft);
+        self::assertSame(403, $this->statusCode());
+        self::assertSame(4, $this->last()['allowed'] ?? null);
+        self::assertNotNull($this->last()['raised'] ?? null);
+
+        self::mockTime(self::ENDS_AT);
+        $this->makeLive($draft);
         self::assertSame(403, $this->statusCode());
         self::assertSame('Not made live. Your Free plan allows 2 events to be live or paused at a time.', $this->last()['detail'] ?? null);
         self::assertSame([4, 2, null, null], [$this->last()['used'] ?? null, $this->last()['allowed'] ?? null, $this->last()['raised'] ?? null, $this->last()['event'] ?? null]);
