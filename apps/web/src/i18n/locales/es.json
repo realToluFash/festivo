@@ -12632,7 +12632,7 @@
       "failed": "No se ha cambiado. Compruebe su conexión y vuelva a intentarlo.",
       "action": "Calcular su coste con el menú",
       "done": "{{name}} se calcula ahora con el menú. Su tarifa de {{rate}} por persona ya no está.",
-      "doneNoRate": "{{name}} is costed from the menu now.",
+      "doneNoRate": "{{name}} se calcula ahora con el menú.",
       "back": "{{name}} vuelve a costar {{rate}} por persona.",
       "notBackGone": "No se ha recuperado. {{name}} ya no está en el presupuesto.",
       "notBackCurrency": "No se ha recuperado. La moneda del evento ha cambiado desde entonces.",
