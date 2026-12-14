@@ -124,6 +124,7 @@ import { SMS_STATES, smsStart } from './Sms.ts';
 import { BELL_STATES } from './BellStates.ts';
 import {
   BEFORE_CASE,
+  BEFORE_OFF_STATES,
   BEFORE_SENT_STATES,
   type BeforeCase,
   beforePerson,
@@ -546,6 +547,8 @@ export interface Messages {
   inviteAs?: 'note' | 'plain' | 'loading';
   /** sc-4329: the day's Before you come in its place, and how its SMS and WhatsApp went. */
   autoBefore?: BeforeCase;
+  /** sc-172092: Before you come switched off after its send and before the start, so its Who it reached sends nothing. */
+  beforeOff?: boolean;
   /** sc-3932: what waits for credits, and the WhatsApp messages the send just held. */
   held?: HeldState;
   /** sc-163882: the warnings of automatic sends the credits can't cover, at the top of Messages. */
@@ -965,6 +968,10 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
       autoSent: true,
       autoBefore: BEFORE_CASE[state],
       open: { kind: 'reached', of: 'before' },
+      ...(BEFORE_OFF_STATES.includes(state) ? { beforeOff: true } : {}),
+      ...(state === 'beforeSentOffStale'
+        ? { resending: true, resendTicks: { email: true, sms: true, wa: false } }
+        : {}),
     };
   if (isCreditsState(state))
     return CREDITS_BELL_STATES.includes(state)
@@ -1449,6 +1456,11 @@ function baseOf(open: Open): ManyKey | null {
   return null;
 }
 
+/** Before you come's Who it reached while it is switched off: the API refuses every send from it with a 409 (sc-172092). */
+export function sendsOff(m: Pick<Messages, 'beforeOff'>, of: ReachedOf): boolean {
+  return of === 'before' && m.beforeOff === true;
+}
+
 /** The message whose Who it reached is open, or whose conversation is: the draft's for a new message. */
 export function reachedOf(m: Pick<Messages, 'open'>): ReachedOf {
   const open = m.open;
@@ -1920,7 +1932,7 @@ export function reduce(m: Messages, action: Action): Messages {
         told: W.saved,
       };
     case 'sendAgain': {
-      if (m.closed != null || readsOnly(m)) return m;
+      if (m.closed != null || readsOnly(m) || sendsOff(m, reachedOf(m))) return m;
       const refused = stopRefused(m, `person.${action.key}`);
       if (refused != null) return refused;
       const at = personAt(reachedOf(m), action.key);
@@ -1933,7 +1945,9 @@ export function reduce(m: Messages, action: Action): Messages {
       };
     }
     case 'trySms':
-      return m.closed == null ? { ...m, trying: personAt(reachedOf(m), action.key) } : m;
+      return m.closed == null && !sendsOff(m, reachedOf(m))
+        ? { ...m, trying: personAt(reachedOf(m), action.key) }
+        : m;
     case 'cancelTrySms':
       return { ...m, trying: null };
     case 'sendBySms': {
@@ -1942,7 +1956,7 @@ export function reduce(m: Messages, action: Action): Messages {
         pageOnlyPerson(action.key) ??
         beforePerson(m.autoBefore, action.key)
       )?.mobile;
-      if (m.closed != null || mobile == null) return m;
+      if (m.closed != null || mobile == null || sendsOff(m, reachedOf(m))) return m;
       const refused = stopRefused(m, `person.${action.key}`);
       if (refused != null) return refused;
       const at = personAt(reachedOf(m), action.key);
@@ -1979,11 +1993,18 @@ export function reduce(m: Messages, action: Action): Messages {
       if (refused != null) return refused;
       return {
         ...m,
-        resending: action.open && m.closed == null && !readsOnly(m),
+        resending: action.open && m.closed == null && !readsOnly(m) && !sendsOff(m, reachedOf(m)),
         resendTicks: undefined,
       };
     }
     case 'resent': {
+      if (sendsOff(m, reachedOf(m)))
+        return {
+          ...m,
+          resending: false,
+          resendTicks: undefined,
+          open: { kind: 'reached', of: 'before' },
+        };
       const refused = stopRefused(m, 'resend');
       if (refused != null)
         return {

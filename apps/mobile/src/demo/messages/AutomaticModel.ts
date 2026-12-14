@@ -8,6 +8,7 @@ export const AUTO_STATES = [
   'bycPaidOn',
   'alreadyGone',
   'alreadyGonePaid',
+  'alreadyGoneRecovery',
   'beforeNobody',
   'draft',
   'publishLate',
@@ -35,6 +36,8 @@ export const AUTO_STATE_WHAT: Record<AutoStateName, string> = {
     'The day’s Before you come has gone: Sent on, and what texting the guests with no email would take',
   alreadyGonePaid:
     'The day’s send has gone by SMS and WhatsApp too: Sent on to 13, nothing left, no figure',
+  alreadyGoneRecovery:
+    'The day’s Before you come has gone by email; a Try SMS instead text waits for quiet hours: Turn off counts it',
   beforeNobody: 'Nobody coming it can reach: next to nobody, and it turns off at once',
   draft: 'A draft: both off, one line says why, and publishing switches them on',
   publishLate: 'Published 4 days before replies close: the 7-day reminder is skipped',
@@ -95,6 +98,8 @@ export type AutoState = {
   loading: boolean;
   confirm: AutoKey | null;
   said: string;
+  /** Before you come's recovery texts and WhatsApps still waiting from Who it reached (sc-172092): Turn off counts and cancels them. */
+  recovering?: number;
 };
 
 export const EVENT = 'Adaeze and Tobi’s wedding';
@@ -578,19 +583,21 @@ export const AUTO_DRAFTS: readonly AutoStateName[] = ['draft', 'publishLate'];
 
 export function press(s: AutoState, key: AutoKey): AutoState {
   if (!rowOf(s, key).live) return s;
-  if (s.on[key])
-    return waiting(s.plan, key, key === 'before' && s.paid).length > 0
-      ? { ...s, confirm: key }
-      : turned(s, key, false);
+  if (s.on[key]) return waitingCount(s, key) > 0 ? { ...s, confirm: key } : turned(s, key, false);
 
   return turned(s, key, true);
 }
+
+const waitingCount = (s: AutoState, key: AutoKey): number =>
+  waiting(s.plan, key, key === 'before' && s.paid).length +
+  (key === 'before' ? (s.recovering ?? 0) : 0);
 
 function turned(s: AutoState, key: AutoKey, on: boolean): AutoState {
   const name = key === 'reminders' ? AW.reminders : AW.before;
 
   return {
     ...s,
+    ...(key === 'before' && !on && s.recovering != null ? { recovering: 0 } : {}),
     on: { ...s.on, [key]: on },
     confirm: null,
     said: fill(on ? SAID_WORDS.isOn : SAID_WORDS.isOff, { name }),
@@ -604,7 +611,7 @@ export const keepOn = (s: AutoState): AutoState => ({ ...s, confirm: null });
 
 export function confirmWords(s: AutoState): { title: string; body: string } | null {
   if (s.confirm == null) return null;
-  const count = waiting(s.plan, s.confirm, s.confirm === 'before' && s.paid).length;
+  const count = waitingCount(s, s.confirm);
 
   if (s.confirm === 'reminders')
     return {
@@ -743,6 +750,8 @@ export function seed(name: AutoStateName): AutoState {
       };
     case 'alreadyGonePaid':
       return { ...seed('alreadyGone'), paid: true };
+    case 'alreadyGoneRecovery':
+      return { ...seed('alreadyGone'), recovering: 1 };
     case 'beforeNobody':
       return {
         ...base,

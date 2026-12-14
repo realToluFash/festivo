@@ -163,6 +163,18 @@ export const BEFORE_SENT_STATES = [
 
 export type BeforeSentKey = (typeof BEFORE_SENT_STATES)[number]['key'];
 
+/** sc-172092: the email-only send with Before you come switched off after it and before the event starts, which then sends nothing, whoever starts the send. */
+export const BEFORE_OFF_STATES = [
+  {
+    key: 'beforeSentOff',
+    name: 'Before you come by email only, switched off before the event: no resend, no Try SMS instead',
+  },
+  {
+    key: 'beforeSentOffStale',
+    name: 'Switched off while its resend check was open: Send is refused, nothing sent or charged',
+  },
+] as const;
+
 const isBeforeSent = (state: string | null): state is BeforeSentKey =>
   BEFORE_SENT_STATES.some((one) => one.key === state);
 
@@ -336,6 +348,7 @@ export const MESSAGE_STATES = [
   { key: 'resendLeftOut', name: 'A resend, one in progress and one held' },
   { key: 'resendShortAsk', name: 'A resend short of credits, Ask an owner' },
   ...PAGE_ONLY_STATES,
+  ...BEFORE_OFF_STATES,
 ] as const;
 
 export type MessagesState = (typeof MESSAGE_STATES)[number]['key'];
@@ -365,6 +378,7 @@ const BYC_CARD_STATES: readonly AutoStateName[] = [
   'bycPaidOn',
   'alreadyGone',
   'alreadyGonePaid',
+  'alreadyGoneRecovery',
   'beforeNobody',
 ];
 
@@ -392,7 +406,8 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
         one.key !== 'resendLeftOut' &&
         one.key !== 'resendShortAsk' &&
         !PAGE_ONLY_STATES.some((page) => page.key === one.key) &&
-        !TO_ROW_STATES.some((row) => row.key === one.key),
+        !TO_ROW_STATES.some((row) => row.key === one.key) &&
+        !BEFORE_OFF_STATES.some((off) => off.key === one.key),
     ).map((one) => ({ to: `${MESSAGES_AT}?state=${one.key}`, name: one.name })),
   },
   {
@@ -521,6 +536,13 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
   {
     name: 'Sent on their page only: who it reached (sc-3966)',
     states: PAGE_ONLY_STATES.map((one) => ({
+      to: `${MESSAGES_AT}?state=${one.key}`,
+      name: one.name,
+    })),
+  },
+  {
+    name: 'Before you come, switched off after its send (sc-172092)',
+    states: BEFORE_OFF_STATES.map((one) => ({
       to: `${MESSAGES_AT}?state=${one.key}`,
       name: one.name,
     })),
@@ -2912,8 +2934,13 @@ function beforeNow(one: Unreached, inbox: Inbox, thread: ConvoId): Unreached {
   const whatsAppHeld = whatsApp && resent?.whatsAppHeld?.includes(one.id) === true;
   const emailed = saved.length > 0 && saved.every((update) => update.sent);
 
-  if (texted == null && !whatsApp && !emailed)
-    return offeredTell(offeredSms(updatedPerson(one, saved)));
+  if (texted == null && !whatsApp && !emailed) {
+    if (inbox.beforeOff?.known !== true) return offeredTell(offeredSms(updatedPerson(one, saved)));
+    const unsent = saved.map((update) => ({ ...update, later: true }));
+    const now = offeredTell(updatedPerson(one, unsent));
+
+    return { ...now, fixes: now.fixes.filter((fix) => fix !== 'trySms') };
+  }
 
   const settled = one.lines.map((line) =>
     isNotReachedNoEmail(line) ? { mark: 'none' as const, word: MW.noEmail } : line,
@@ -2971,9 +2998,16 @@ function beforeWho(inbox: Inbox, thread: ConvoId): Who {
         more: 0,
       },
     ],
-    waiting: people.filter((one) => !BEFORE_NOT_RESENT.includes(one.kind)),
+    waiting:
+      inbox.beforeOff?.known === true
+        ? []
+        : people.filter((one) => !BEFORE_NOT_RESENT.includes(one.kind)),
   };
 }
+
+/** The API's 409 on a send of Before you come while it is off (sc-172092): nothing sent or charged, and the page now knows. */
+export const offRefuses = (inbox: Inbox, thread: ConvoId): boolean =>
+  openOf(inbox, thread) === 'before' && inbox.beforeOff != null;
 
 /** Who it reached for one message: its summary, its groups in Everyone's order, and who a resend is for; `groups` are the event's own. */
 export function whoOf(inbox: Inbox, of: ReachedOf, thread: ConvoId, groups: readonly Group[]): Who {
@@ -3506,6 +3540,8 @@ export interface Inbox {
   halt?: Halt;
   /** sc-156159: where Send was last refused for the stop, and how many times, so each press reads out again. */
   refused?: { at: string; count: number } | undefined;
+  /** sc-172092: Before you come switched off after its send, and whether the page knows yet; a check opened before it learns of it at its Send's 409. */
+  beforeOff?: { known: boolean };
 }
 
 export interface Resent {
@@ -4002,6 +4038,23 @@ function stateSeedOf(state: MessagesState | null): Inbox {
     case 'beforeSentEmailOnly':
     case 'beforeSentPartial':
       return { ...base, present: [...ALL, 'auto'], pane: open('auto'), autoBefore: state };
+    case 'beforeSentOff':
+      return {
+        ...base,
+        present: [...ALL, 'auto'],
+        pane: open('auto'),
+        autoBefore: 'beforeSentEmailOnly',
+        beforeOff: { known: true },
+      };
+    case 'beforeSentOffStale':
+      return {
+        ...base,
+        present: [...ALL, 'auto'],
+        pane: open('auto'),
+        autoBefore: 'beforeSentEmailOnly',
+        beforeOff: { known: false },
+        resend: { thread: 'auto', ticks: { email: true, sms: true, whatsApp: false } },
+      };
     case 'first':
     case 'closedDraft':
       return { ...base, present: [] };
@@ -5157,6 +5210,7 @@ function beforeResent(inbox: Inbox, thread: ConvoId, ticks: Ticks): Inbox {
 
 /** A page-only message's resend, sent: each still on their page only told on the channels the check counted, texts and WhatsApp charged as Send by SMS is, and held without the credits. */
 function resentOn(inbox: Inbox, thread: ConvoId, ticks: Ticks): Inbox {
+  if (offRefuses(inbox, thread)) return { ...inbox, beforeOff: { known: true } };
   if (openOf(inbox, thread) === 'before') return beforeResent(inbox, thread, ticks);
   if (openOf(inbox, thread) !== 'pageOnly') return inbox;
 
