@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 
 import { Glyph } from '../components/Glyph.tsx';
+import { MenuTableMoney } from '../routes/app/events/MenuTableMoney.tsx';
 import { type CostLine, money } from './budget.ts';
 import { Amount, MarkWord, OpenMark } from './BudgetParts.tsx';
 import { coursesAt } from './menuCourses.ts';
@@ -163,7 +164,9 @@ function CourseTableView({ table, canSet }: { table: CourseTable; canSet: boolea
           <th scope="row">{MW.subtotalFor(table.name)}</th>
           <td>{table.guests}</td>
           <td />
-          <td>{money(table.subtotal)}</td>
+          <td>
+            <MenuTableMoney value={money(table.subtotal)} />
+          </td>
         </tr>
       </tfoot>
     </table>
@@ -200,7 +203,7 @@ function Row({ row, canSet }: { row: TableRow; canSet: boolean }) {
         </td>
       ) : row.unpriced === true ? (
         <td colSpan={2} className="mnl-quiet">
-          {atAverage ? MW.noAverage : MW.noCostYet}
+          {atAverage ? MW.noAverage : MW.noCostYet}{' '}
           {!atAverage && canSet && (
             <Link className="desk-text bud-named-action" to={MENU}>
               {MW.setCost}
@@ -210,10 +213,12 @@ function Row({ row, canSet }: { row: TableRow; canSet: boolean }) {
       ) : (
         <>
           <td>
-            {money(Math.round(row.cost ?? 0))}
+            <MenuTableMoney value={money(Math.round(row.cost ?? 0))} />
             {atAverage && <span className="mnl-under">{MW.theAverage}</span>}
           </td>
-          <td>{money(row.subtotal ?? 0)}</td>
+          <td>
+            <MenuTableMoney value={money(row.subtotal ?? 0)} />
+          </td>
         </>
       )}
     </tr>
