@@ -80,7 +80,7 @@
     "creditApproval.credit_back.subject": "Une restitution de crédits à {organisation} attend votre approbation",
     "creditApproval.credit_back.body": "{agent} a demandé de restituer {credits, plural, one {{credits, number, ::group-auto} crédit} many {{credits, number, ::group-auto} de crédits} other {{credits, number, ::group-auto} crédits}} à {organisation} pour des messages en échec. Motif : {reason}. Cela dépasse ce qu’un agent applique seul : un autre agent disposant de l’autorisation de facturation doit l’approuver ou la refuser. Le solde ne change pas d’ici là.",
     "creditApproval.linkLabel": "Facturation dans la console d’assistance",
-    "creditApproval.link": "{label} : {url}",
+    "creditApproval.link": "{label} : {url}",
     "creditApproval.footer": "Vous recevez ce message parce que vous disposez de l’autorisation de facturation dans la console d’assistance de Soirely.",
     "refundApproval.subject": "Un remboursement à {organisation} attend votre approbation",
     "refundApproval.body": "{agent} a demandé de rembourser {amount} {currency} de la facture {invoice} à {organisation}. Motif : {reason}. Ce montant dépasse ce qu’un agent peut demander seul : un autre agent disposant de l’autorisation de facturation doit donc l’approuver ou le refuser. Rien n’est demandé à Paddle d’ici là.",
