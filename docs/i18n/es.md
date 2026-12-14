@@ -1086,3 +1086,5 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 - **14 dic. 2026 (sc-3966)** `eventMessages.receipt.pageOnly|who.pageOnlyCount_*`: "pageOnly": "Solo en su página", sin concordar con nadie; `_one`, `_many` y `_other` iguales.
 
 - En el menú, use «coste por comensal» para el evento y «último precio» para la biblioteca. «Sin coste indicado» también sirve cuando todavía se desconoce el importe. (sc-173979)
+
+- **14 dic. 2026. Avisos al entrar en vigor el contrato y registro de auditoría** (sc-173977). En los avisos, «suscripción con pago por tarjeta». El registro de auditoría identifica la referencia como **Suscripción de Paddle**. Si Paddle no efectuó el reembolso, el aviso indica cómo hacerlo desde **Facturación** en la consola de asistencia.

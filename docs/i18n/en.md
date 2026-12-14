@@ -1170,3 +1170,5 @@ startedToday|calledOffOn|showMore|moreShown|moreFailed`, `eventsScreen.*` the sa
 - **10 Dec 2026. The readout beside a table being dragged or resized** (sc-147242 for sc-5033, `mobile:seating.dragWhere|dragWidth`). Kept as built. Position reads as value then direction, "{{across}} across · {{down}} down", as `web:seating.movedTo` does; a size reads as name then value, "Width {{size}}". No colon or full stop: it is a label that changes under the finger.
 
 - For menu pricing, use “cost per cover” for the event and “last price” for the dish library. A blank cost is unknown. Zero means the dish is free. (sc-173979)
+
+- **14 Dec 2026. Contract handover alerts and the audit log** (sc-173977). The alert names the card subscription, and its audit detail labels the reference **Paddle subscription**. The refund alert says Paddle did not issue the refund, which covers a refusal and a request Paddle never received. **Billing** is the page in the support console.
