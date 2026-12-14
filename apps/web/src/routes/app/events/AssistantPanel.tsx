@@ -81,6 +81,7 @@ import { Toast } from '../../../components/Toast.tsx';
 import type { NavArea } from '../../../components/eventSideAreas.ts';
 import { currentLocale, dateLocale } from '../../../i18n/index.ts';
 import { useHandOver } from '../../../layers.ts';
+import { newestMarkedInView } from '../../../newestInView.ts';
 import { can, canOn, useSession } from '../../../session.ts';
 import {
   type AssistantTurn,
@@ -196,6 +197,8 @@ interface DraftingEvent {
 
 /** Epic 33's most items on an event, for the limit's words before the Schedule page has answered. */
 const ITEMS_MOST = 200;
+
+const turnsInView = (list: HTMLElement | null) => newestMarkedInView(list, { removalStays: true });
 
 interface Shared {
   eventId: string;
@@ -503,7 +506,6 @@ function Panel({
   const startAgain = useRef<HTMLButtonElement>(null);
   const stopButton = useRef<HTMLButtonElement>(null);
   const asking = useRef<AbortController | null>(null);
-  const talk = useRef<HTMLOListElement>(null);
   const titleId = useId();
   const noticeId = useId();
   const live = useRef(true);
@@ -754,10 +756,6 @@ function Panel({
 
     return () => clearTimeout(lift);
   }, [heldFor]);
-
-  useEffect(() => {
-    talk.current?.lastElementChild?.scrollIntoView?.({ block: 'end' });
-  }, [turns, pending, notice, written]);
 
   /** The turn is over and Ask comes back: if Stop held focus, the input takes it rather than the page. */
   const settle = () => {
@@ -1605,7 +1603,7 @@ function Panel({
           <Glyph name="clear" size={20} weight={2.2} />
         </button>
       </header>
-      <div className="ap-body">
+      <div ref={turnsInView} className="ap-body">
         <p className="ap-ai">
           <Glyph name="info" size={18} weight={2.2} />
           <span>{t('assistant.aiLine')}</span>
@@ -1646,10 +1644,12 @@ function Panel({
           />
         )}
         {empty && offer != null && <SeatInstead offer={offer} />}
-        <ol ref={talk} className="ap-talk" aria-label={t('assistant.title')}>
+        <ol className="ap-talk" aria-label={t('assistant.title')}>
           {turns.map((turn, at) => (
             <TurnView
               key={at}
+              at={at}
+              newest={pending == null && at === turns.length - 1}
               turn={turn}
               scope={scope}
               unseen={unseen}
@@ -1692,7 +1692,7 @@ function Panel({
             />
           ))}
           {pending != null && (
-            <li className="ap-turn">
+            <li className="ap-turn" data-newest={turns.length} data-newest-end="">
               <Question text={pending} />
               {working != null && (
                 <p className="ap-working">
@@ -1932,6 +1932,8 @@ function nameOf(
 }
 
 function TurnView({
+  at,
+  newest,
   turn,
   scope,
   unseen,
@@ -1942,6 +1944,8 @@ function TurnView({
   budget,
   cost,
 }: {
+  at: number;
+  newest: boolean;
   turn: AssistantTurn;
   scope: AnswerLinkScope<LinkArea>;
   unseen: string;
@@ -1960,7 +1964,7 @@ function TurnView({
   const looked = turn.lookedAt.length === 0 ? [t('assistant.lookedAtNothing')] : turn.lookedAt;
 
   return (
-    <li className="ap-turn">
+    <li className="ap-turn" data-newest={at} data-newest-end={newest ? '' : undefined}>
       <Question text={turn.question} />
       <div className="ap-answer">
         {blocks.length > 0 && <span className="visually-hidden">{t('assistant.answered')}: </span>}
