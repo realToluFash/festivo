@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import i18next from 'i18next';
 import { RouterProvider, createMemoryRouter } from 'react-router';
+import { NO_ANSWER_MS } from '@soirely/domain';
 
 import { meshFor } from '../../../mesh.ts';
 import { cssRule, stylesheet } from '../../../test-styles.ts';
@@ -117,6 +118,7 @@ function onMessages(
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -351,6 +353,85 @@ describe('The invitation in New message (sc-3971)', () => {
         'POST /api/events/ev_1/messages/m_9/countdown',
       ),
     );
+  });
+
+  it('keeps a restored follow-up open when an earlier invitation send answers', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+    const sendsAt = new Date(Date.now() + 20_000).toISOString();
+    const original = {
+      ...INVITED,
+      id: 'm_1',
+      kind: 'message',
+      firstLine: 'Dinner starts at seven',
+      message: 'Dinner starts at seven',
+    };
+    const followUp = {
+      ...original,
+      id: 'm_2',
+      firstLine: 'Gates open at six',
+      message: 'Gates open at six',
+      follows: original.id,
+      state: 'countdown',
+      goes: 'countdown',
+      sendsAt,
+      countdownShownAt: new Date().toISOString(),
+      reached: 0,
+      deliveries: [],
+    };
+    const invitation = { ...INVITED, state: 'countdown', goes: 'countdown', sendsAt };
+    let answerSend: ((response: Response) => void) | undefined;
+    inviting({
+      'GET /api/events/ev_1/messages': () =>
+        json({
+          messages: [
+            { ...followUp, deliveries: 0 },
+            { ...original, deliveries: 2 },
+          ],
+        }),
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: original }),
+      'GET /api/events/ev_1/messages/m_2': () => json({ message: followUp }),
+      'GET /api/events/ev_1/messages/m_inv': () => json({ message: invitation }),
+      'POST /api/events/ev_1/messages/m_2/countdown': () => json({ sendsAt }),
+      'POST /api/events/ev_1/messages/m_inv/countdown': () => json({ sendsAt }),
+      'DELETE /api/events/ev_1/messages/m_2/countdown': () => new Response(null, { status: 204 }),
+      'POST /api/events/ev_1/messages': () =>
+        new Promise<Response>((resolve) => {
+          answerSend = resolve;
+        }),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Send' }));
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', {
+        name: 'Send to 2 people',
+      }),
+    );
+    await waitFor(() => expect(answerSend).toBeDefined());
+
+    fireEvent.click(screen.getByRole('button', { name: /Dinner starts at seven/ }));
+    await act(() => vi.advanceTimersByTimeAsync(NO_ANSWER_MS));
+    const conversation = await screen.findByRole('log', { name: 'Dinner starts at seven' });
+    fireEvent.click(await within(conversation).findByRole('button', { name: 'Cancel' }));
+    const cancelled = 'Cancelled. Nothing was sent; your message is back in the box.';
+    await screen.findByText(cancelled);
+
+    await act(async () => {
+      answerSend?.(
+        json(
+          {
+            id: 'm_inv',
+            goesAt: sendsAt,
+            queued: {},
+            notSent: {},
+            message: invitation,
+          },
+          202,
+        ),
+      );
+    });
+
+    expect(screen.getByText(cancelled)).toBeTruthy();
+    expect(screen.getByRole('textbox', { name: 'Message' }).textContent).toBe('Gates open at six');
   });
 
   it('says under the credit lines what Reminders to answer would then take (sc-5937)', async () => {

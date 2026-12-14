@@ -735,6 +735,7 @@ export function MessagesArea({
           when: rowWhen(now.toISOString(), now, currentLocale(), event.timeZone),
         }
       : null;
+  const composerSeed = seed.current;
 
   function composer(
     first: Draft,
@@ -742,7 +743,6 @@ export function MessagesArea({
     onCover?: (covered: boolean) => void,
   ): ReactNode {
     const follows = first.follows?.id;
-    const composerSeed = seed.current;
 
     return (
       <ComposePane
@@ -917,9 +917,11 @@ export function MessagesArea({
                 sent.current = draft;
                 heard(draft.known);
                 say(t('eventMessages.sendingIn', { count: 10 }));
-                setPane({ kind: 'message', id: draft.id, greets: draft.greets ?? null });
+                if (seed.current === composerSeed) {
+                  setPane({ kind: 'message', id: draft.id, greets: draft.greets ?? null });
+                  focus('cancel');
+                }
                 again();
-                focus('cancel');
               }}
             />
           ) : pane.kind === 'compose' && pane.follows == null ? (
