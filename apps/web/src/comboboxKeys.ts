@@ -1,4 +1,11 @@
-import { type KeyboardEvent, type MouseEvent, useRef, useState } from 'react';
+import {
+  type KeyboardEvent,
+  type MouseEvent,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 
 /** Focus stays in the input and `aria-activedescendant` names the active option, so the options themselves never hear a key. */
 export function useComboboxKeys({
@@ -12,17 +19,65 @@ export function useComboboxKeys({
   onEscape: () => void;
   onEnter?: () => void;
 }) {
-  const [active, setActive] = useState(-1);
+  const [active, setActiveRow] = useState(-1);
   const picking = active >= 0 && active < count;
   const pointer = useRef<{ x: number; y: number } | null>(null);
+  const over = useRef<number | null>(null);
+  const keptFrom = useRef<number | null>(null);
+  const keyed = useRef(false);
 
-  /** sc-163970: a row the list scrolls under a still pointer stays as it was; only a pointer that moves onto it makes it active. */
-  function pointAt(index: number) {
-    return (event: MouseEvent) => {
-      const last = pointer.current;
-      if (last?.x === event.clientX && last.y === event.clientY) return;
+  /** Bubble phase, so a row's own handler still sees the position before this move. */
+  useEffect(() => {
+    const track = (event: globalThis.MouseEvent): void => {
       pointer.current = { x: event.clientX, y: event.clientY };
-      setActive(index);
+    };
+    document.addEventListener('mousemove', track);
+    return () => document.removeEventListener('mousemove', track);
+  }, []);
+
+  const setActive = useCallback((index: number | ((index: number) => number)): void => {
+    keyed.current = index !== -1;
+    keptFrom.current = keyed.current ? over.current : null;
+    setActiveRow(index);
+  }, []);
+
+  const close = useCallback((): void => {
+    over.current = null;
+    setActive(-1);
+  }, [setActive]);
+
+  function reach(index: number): void {
+    keyed.current = false;
+    keptFrom.current = null;
+    setActiveRow(index);
+  }
+
+  function still(event: MouseEvent): boolean {
+    const last = pointer.current;
+    return last?.x === event.clientX && last.y === event.clientY;
+  }
+
+  /** sc-163970: only a pointer reaching another row takes back a key's choice; a scroll moving rows under it reaches none. */
+  function pointAt(index: number) {
+    return {
+      onMouseMove: (event: MouseEvent) => {
+        over.current = index;
+        if (still(event)) {
+          if (keyed.current) keptFrom.current = index;
+          return;
+        }
+        pointer.current = { x: event.clientX, y: event.clientY };
+        if (keptFrom.current === index) return;
+        reach(index);
+      },
+      onMouseEnter: (event: MouseEvent) => {
+        over.current = index;
+        keptFrom.current = still(event) && keyed.current ? index : null;
+      },
+      onMouseLeave: (event: MouseEvent) => {
+        if (over.current === index) over.current = null;
+        if (!still(event) && keptFrom.current === index) keptFrom.current = null;
+      },
     };
   }
 
@@ -43,5 +98,5 @@ export function useComboboxKeys({
     }
   }
 
-  return { active: picking ? active : -1, setActive, onKeyDown, pointAt };
+  return { active: picking ? active : -1, setActive, close, onKeyDown, pointAt };
 }
