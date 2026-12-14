@@ -76,7 +76,7 @@ export function receiptGroupOf(delivery: Delivered, now?: number): ReceiptGroup 
         ? 'notConfirmed'
         : 'inProgress';
     case 'bounced':
-      return delivery.channel === 'sms' ? 'failed' : 'bounced';
+      return delivery.channel === 'sms' || delivery.channel === 'whatsapp' ? 'failed' : 'bounced';
     case 'not_sent':
       switch (delivery.reason) {
         case 'no_address':
@@ -84,6 +84,7 @@ export function receiptGroupOf(delivery: Delivered, now?: number): ReceiptGroup 
         case 'unsubscribed':
         case 'opted_out':
         case 'no_whatsapp_consent':
+        case 'us_number':
           return 'optedOut';
         case 'bouncing':
         case 'complained':

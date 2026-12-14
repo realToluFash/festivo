@@ -91,13 +91,13 @@ describe('every desk page at 400% zoom, 320 CSS px (sc-32279)', () => {
   it('keeps the Invitation hint’s hyphenated word on one line (sc-159620)', SLOW, async () => {
     const shell = await shellOf('/demo/events/evt-wed-4/messages?state=inviteWrite&locale=fr');
     const whole = await within(shell).findByText(
-      'e-mail',
+      'e-mail,',
       { selector: '.mg-goes-page > .mg-whole' },
       WAIT,
     );
 
     expect(whole.closest('.mg-goes-page')?.textContent).toBe(
-      'Affiché sur la page de chaque invité, dans Messages. Jamais envoyé par e-mail ni par SMS.',
+      'Affiché sur la page de chaque invité, dans Messages. Jamais envoyé par e-mail, SMS ni WhatsApp.',
     );
     expect(within(shell).getByRole('button', { name: 'Envoyer' }).className).toBe('mg-send');
     expect(cssRule('.mg-whole', MESSAGES)).toContain('white-space: nowrap;');
