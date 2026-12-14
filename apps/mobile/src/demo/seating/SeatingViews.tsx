@@ -99,7 +99,7 @@ import {
   Swatch,
 } from './SeatingParts.tsx';
 import { RoomDrawing } from './SeatingRoom.tsx';
-import { SP, firstName, proposedIn, proposedName } from '../assistant/seatProposal.ts';
+import { SP, proposedIn, proposedLine, proposedName } from '../assistant/seatProposal.ts';
 import { type Item, ORG } from './SeatingSample.ts';
 import { W, say } from './SeatingWords.ts';
 
@@ -712,15 +712,15 @@ function ShortChoice({
 
 /** A table's dashed seats in words, under its name on a Tables card and a List row (sc-147449). */
 export function ProposedLine({ it }: { it: Item }) {
-  const names = it.chairs.flatMap((c) =>
-    c.state === 'empty' && c.proposed != null ? [firstName(c.proposed)] : [],
+  const line = proposedLine(
+    it.chairs.flatMap((c) => (c.state === 'empty' && c.proposed != null ? [c.proposed] : [])),
   );
-  if (names.length === 0) return null;
+  if (line == null) return null;
   return (
     <View style={styles.cardSection} testID={`seating.proposed.${it.id}`}>
       <StateMark state="proposed" side={16} />
       <Text size={13} weight="semibold" accessible={false} style={styles.grow}>
-        {SP.proposedChair(names.join(', '))}
+        {line}
       </Text>
     </View>
   );
