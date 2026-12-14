@@ -54,6 +54,7 @@ export type Billing = 'add' | 'ready' | 'asking' | 'sent' | 'failed';
 export function billingOf(state: string | null): Billing {
   switch (state) {
     case 'askOwner':
+    case 'resendShortAsk':
       return 'ready';
     case 'askSent':
     case 'askSentOne':
