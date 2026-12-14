@@ -106,7 +106,7 @@ import {
   toStartOf,
 } from './ToAudience.ts';
 import { idOf } from './ToSample.ts';
-import { PAGE_ONLY, pageOnlyPerson } from './PageOnlySample.ts';
+import { pageOnlyOf, pageOnlyPerson } from './PageOnlySample.ts';
 import { reasonPerson } from './ReasonsSample.ts';
 import {
   SOIRELY_STOP_STATES,
@@ -1241,7 +1241,7 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
       return {
         ...startOf('sentPageOnly', wide),
         resentOn: { 'draft.kwame': ['email'], 'draft.marta': ['email'] },
-        resentOut: PAGE_ONLY.drawnOut,
+        resentOut: pageOnlyOf(resultOf(sampleDraft('sent')).count).drawnOut,
       };
     default:
       return BASE;
@@ -1459,13 +1459,35 @@ function opened(m: Messages, open: Open): Messages {
     : next;
 }
 
+const DRAFT_AT = 'draft.';
+
+function notDraft<T>(marks: Partial<Record<string, T>> | undefined): Partial<Record<string, T>> {
+  return Object.fromEntries(
+    Object.entries(marks ?? {}).filter(([at]) => !at.startsWith(DRAFT_AT)),
+  ) as Partial<Record<string, T>>;
+}
+
+/** A new message or a follow-up starts with nobody texted, resent, marked or sent again: those belonged to the last one (sc-3966). */
+function anotherDraft(m: Messages): Messages {
+  return {
+    ...m,
+    again: notDraft(m.again),
+    toldIn: notDraft(m.toldIn),
+    waiting: m.waiting.filter((at) => !at.startsWith(DRAFT_AT)),
+    texted: notDraft(m.texted),
+    resentOn: notDraft(m.resentOn),
+    resentOut: 0,
+    whatsAppHeld: (m.whatsAppHeld ?? []).filter((at) => !at.startsWith(DRAFT_AT)),
+  };
+}
+
 function fresh(
   m: Messages,
   base: ManyKey | null,
   to: ToGroup,
   channels?: Draft['channels'],
 ): Messages {
-  const parked = park(m);
+  const parked = anotherDraft(park(m));
   const made = m.made + 1;
 
   return {
@@ -1484,7 +1506,7 @@ function followedUp(m: Messages, base: ManyKey | null): Messages {
   if (here.draft.step !== 'sent' && here.draft.step !== 'sending') return here;
 
   return {
-    ...here,
+    ...anotherDraft(here),
     thread: { ...here.thread, earlier: [...here.thread.earlier, here.draft] },
     draft: { ...blankDraft(), to: here.draft.to, channels: here.draft.channels },
   };

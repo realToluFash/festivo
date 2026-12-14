@@ -1,8 +1,16 @@
 import type { NotReached, PersonKey, ReachLine } from './MessagesSample.ts';
 import { CHANNEL_WORD, type ChannelKey, W } from './MessagesWords.ts';
 
-/** The just-sent message to the same 96, sent with no channel ticked (sc-3966, Decided 14 Dec): four drawn, the other 92 counted, each with an email that works and no mobile on record. Made up, as the rest of the sample. */
-export const PAGE_ONLY = { of: 96, drawnOut: 92 };
+/** A message sent with no channel ticked (sc-3966, Decided 14 Dec): on every page it went to, so the whole audience counts. Four are drawn and the rest counted, each with an email that works and no mobile on record. Made up, as the rest of the sample. */
+export function pageOnlyOf(of: number): {
+  of: number;
+  drawn: readonly NotReached[];
+  drawnOut: number;
+} {
+  const drawn = PAGE_ONLY_PEOPLE.slice(0, of);
+
+  return { of, drawn, drawnOut: of - drawn.length };
+}
 
 export const PAGE_ONLY_LINE: ReachLine = { mark: 'none', word: W.pageOnly };
 

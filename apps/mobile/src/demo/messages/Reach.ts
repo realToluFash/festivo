@@ -7,6 +7,7 @@ import {
   personAt,
   reachedOf,
   reduce,
+  resultOf,
 } from './MessagesModel.ts';
 import {
   type GroupKey,
@@ -58,9 +59,8 @@ import {
   trySmsOf,
 } from './TrySms.ts';
 import {
-  PAGE_ONLY,
   PAGE_ONLY_CAN,
-  PAGE_ONLY_PEOPLE,
+  pageOnlyOf,
   pageOnlyWhy,
   whyNotOn,
   SENDING_LINE,
@@ -246,26 +246,32 @@ export function isPageOnly(m: Pick<Messages, 'draft'>, of: ReachedOf): boolean {
   return of === 'draft' && channels != null && !channels.email && !channels.sms && !channels.wa;
 }
 
+/** The whole audience it went to, as its receipt counts it. */
+function pageOnlyFor(m: Pick<Messages, 'draft'>): ReturnType<typeof pageOnlyOf> {
+  return pageOnlyOf(m.draft == null ? 0 : resultOf(m.draft).count);
+}
+
 function pageOnlyBase(m: Messages): Base {
+  const page = pageOnlyFor(m);
   const resent = (person: NotReached) => m.resentOn?.[personAt('draft', person.key)] != null;
-  const told = PAGE_ONLY_PEOPLE.filter(resent);
-  const out = m.resentOut ?? 0;
+  const told = page.drawn.filter(resent);
+  const out = Math.min(m.resentOut ?? 0, page.drawnOut);
 
   return {
     reached: 0,
-    of: PAGE_ONLY.of,
+    of: page.of,
     groups: [
       { key: 'inProgress', mark: 'sending', word: W.inProgress, people: told },
       {
         key: 'pageOnly',
         mark: 'none',
         word: W.pageOnly,
-        people: PAGE_ONLY_PEOPLE.filter((person) => !resent(person)),
+        people: page.drawn.filter((person) => !resent(person)),
       },
     ],
     reachedRows: [],
     progress: out + told.length,
-    beyond: { pageOnly: PAGE_ONLY.drawnOut - out },
+    beyond: { pageOnly: page.drawnOut - out },
   };
 }
 
@@ -712,7 +718,10 @@ export function resendOf(
   const by = resendBy(m, c, ticks);
   const n = resendCount(c);
   const told = by.filter((one) => one.on.length > 0);
-  const out = isPageOnly(m, of) && ticks.email ? PAGE_ONLY.drawnOut - (m.resentOut ?? 0) : 0;
+  const out =
+    isPageOnly(m, of) && ticks.email
+      ? Math.max(0, pageOnlyFor(m).drawnOut - (m.resentOut ?? 0))
+      : 0;
   const texted = told.filter((one) => one.on.includes('sms'));
   const whatsApped = told.filter((one) => one.on.includes('wa')).map((one) => one.person.key);
   const whatsAppCredits = whatsAppCreditsFor(whatsApped);
@@ -829,7 +838,7 @@ function resentPageOnly(m: Messages, after: Messages, ticks: ResendTicks): Messa
     texted,
     whatsAppHeld,
     balance,
-    resentOut: ticks.email ? PAGE_ONLY.drawnOut : (after.resentOut ?? 0),
+    resentOut: ticks.email ? pageOnlyFor(m).drawnOut : (after.resentOut ?? 0),
   };
 }
 

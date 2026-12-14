@@ -842,6 +842,71 @@ describe('a message sent with no channel ticked (?state=sentPageOnly)', () => {
     expect(groupsOf(run(marked, { type: 'undoTold', key: 'marta' }))).toEqual([[W.pageOnly, 96]]);
   });
 
+  it('counts the whole audience it went to, 142 on All guests', () => {
+    const all = (m: Messages): Messages =>
+      m.draft == null ? m : { ...m, draft: { ...m.draft, to: 'all' } };
+    const view = reachViewOf(all(pageOnly()), 'draft');
+
+    expect([view.title, view.line]).toEqual([say.reached(0, 142), say.pageOnlyCount(142)]);
+    expect(groupsOf(all(pageOnly()))).toEqual([[W.pageOnly, 142]]);
+    expect([
+      resendOf(all(pageOnly()), 'draft').n,
+      resendOf(all(pageOnly()), 'draft').count,
+    ]).toEqual([142, 140]);
+
+    const resent = run(
+      { ...all(pageOnly()), open: { kind: 'draft' }, resending: true },
+      { type: 'resent', ticks: EMAIL },
+      { type: 'open', open: { kind: 'reached', of: 'draft' } },
+    );
+    expect(groupsOf(resent)).toEqual([
+      [W.inProgress, 140],
+      [W.pageOnly, 2],
+    ]);
+  });
+
+  describe('the next message starts with nobody resent, texted or marked', () => {
+    const sentWith = (m: Messages, channels: { email: boolean; sms: boolean; wa: boolean }) =>
+      m.draft == null
+        ? m
+        : {
+            ...m,
+            draft: { ...m.draft, to: 'coming' as const, step: 'sent' as const, channels },
+            open: { kind: 'reached' as const, of: 'draft' as const },
+          };
+    const NONE = { email: false, sms: false, wa: false };
+    const before = () =>
+      run(
+        startOf('sentPageOnlyResent', false),
+        { type: 'trySms', key: 'kwame' },
+        { type: 'sendBySms', key: 'kwame' },
+        ...told('tomas'),
+      );
+
+    it('after a resend, a page-only follow-up is on 96 pages only, and offers a resend to 96', () => {
+      const m = sentWith(reduceReach(before(), { type: 'followUp', base: null }), NONE);
+      const view = reachViewOf(m, 'draft');
+
+      expect([view.title, view.line]).toEqual([say.reached(0, 96), say.pageOnlyCount(96)]);
+      expect(groupsOf(m)).toEqual([[W.pageOnly, 96]]);
+      expect(resendOf(m, 'draft').n).toBe(96);
+    });
+
+    it('so does a new page-only message', () => {
+      const m = sentWith(reduceReach(before(), { type: 'newMessage' }), NONE);
+
+      expect(groupsOf(m)).toEqual([[W.pageOnly, 96]]);
+    });
+
+    it('and a new message by Email and SMS draws each row as a message that was never resent', () => {
+      const both = { email: true, sms: true, wa: false };
+      const m = sentWith(reduceReach(before(), { type: 'newMessage' }), both);
+      const clean = sentWith(pageOnly(), both);
+
+      expect(reachViewOf(m, 'draft').groups).toEqual(reachViewOf(clean, 'draft').groups);
+    });
+  });
+
   it('gives way to Not reached once the filter is on the group and nobody is left in it', () => {
     const m = run(
       { ...startOf('sentPageOnlyResent', false), filter: 'pageOnly' },
