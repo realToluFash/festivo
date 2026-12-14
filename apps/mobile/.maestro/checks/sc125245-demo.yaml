@@ -1,0 +1,30 @@
+# sc-125245: the app's Next tray demo in ${STATE} with ${WORDS} words, top to foot.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/next-tray?state=${STATE}&words=${WORDS}
+- extendedWaitUntil:
+    visible:
+      id: 'nextTray.back'
+    timeout: 40000
+- waitForAnimationToEnd
+- takeScreenshot: demo-1
+- scroll
+- assertNotVisible:
+    id: 'nextTray.notSent.ok'
+- takeScreenshot: demo-2
+- scroll
+- assertNotVisible:
+    id: 'nextTray.notSent.ok'
+- takeScreenshot: demo-3
+- scroll
+- assertNotVisible:
+    id: 'nextTray.notSent.ok'
+- takeScreenshot: demo-4
+- scroll
+- assertNotVisible:
+    id: 'nextTray.notSent.ok'
+- takeScreenshot: demo-5
+- scroll
+- assertNotVisible:
+    id: 'nextTray.notSent.ok'
+- takeScreenshot: demo-6

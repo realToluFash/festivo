@@ -1,0 +1,268 @@
+import { ApiError } from '@soirely/api-client';
+import { limitRefusalOf, type LimitMetAt, type Translate } from '@soirely/domain';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import i18next from 'i18next';
+import { MemoryRouter } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import '../i18n/index.ts';
+import { LayersContext, useDeskLayers } from '../layers.ts';
+import { __setSessionState, type Session } from '../session.ts';
+import { OWNER_PERMISSIONS, membership } from '../test-memberships.ts';
+
+import { LimitRefusalDialog } from './LimitRefusal.tsx';
+
+function signedIn(permissions: readonly string[]): void {
+  const organisation = membership({ permissions: [...permissions] });
+  const session: Session = {
+    name: 'Folake Adeyemi',
+    email: 'folake@ire.events',
+    verified: true,
+    complete: true,
+    awaiting: null,
+    userId: 'u1',
+    needsOrganisation: false,
+    organisation,
+    organisations: [organisation],
+    organisationCountry: null,
+    timezone: 'Africa/Lagos',
+    waitingFor: null,
+    hasPassword: true,
+    providers: [],
+  };
+
+  __setSessionState({ status: 'signedIn', session });
+}
+
+const NOBODY_ELSE = OWNER_PERMISSIONS.filter((one) => one !== 'billing.manage');
+
+const AMOUNTS = { email: 2500, assistantDrafts: 5, storageBytes: 2_000_000_000, credits: 50 };
+
+const COMPARISON = {
+  current: 'free',
+  currency: 'USD',
+  tax: { name: 'sales_tax', shown: 'plus' },
+  features: [],
+  plans: [
+    {
+      plan: 'free',
+      step: 'current',
+      sales: 'self_serve',
+      listPricePublished: true,
+      price: { month: 0, year: 0 },
+      limits: { liveEvents: 2, peoplePerEvent: 100, teamSeats: 3, ...AMOUNTS },
+      features: [],
+      changes: null,
+    },
+    {
+      plan: 'enterprise',
+      step: 'talk',
+      sales: 'contract',
+      listPricePublished: false,
+      price: null,
+      limits: { liveEvents: null, peoplePerEvent: null, teamSeats: null, ...AMOUNTS },
+      features: [],
+      changes: {
+        eventsOver: null,
+        peopleOver: null,
+        seatsOver: null,
+        eventsFreed: null,
+        peopleFreed: null,
+        seatsFreed: null,
+        monthly: AMOUNTS,
+        monthlyWas: AMOUNTS,
+        settingsOff: [],
+        settingsBack: [],
+        adds: [],
+      },
+    },
+  ],
+};
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
+function answering(asks: (() => Response | Promise<Response>)[] = []) {
+  const sent: { call: string; body: string | null }[] = [];
+
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    const path = new URL(String(input)).pathname;
+    sent.push({
+      call: `${init?.method ?? 'GET'} ${path}`,
+      body: typeof init?.body === 'string' ? init.body : null,
+    });
+    if (path.endsWith('/billing/plans')) return json(COMPARISON);
+    const next = path.endsWith('/plan-asks') ? asks.shift() : undefined;
+    if (next != null) return next();
+    throw new TypeError('Failed to fetch');
+  });
+
+  return sent;
+}
+
+function refusal(at: LimitMetAt, members: Record<string, unknown> = {}) {
+  const error = new ApiError({
+    type: 'https://soirely.com/errors/plan_limit_reached',
+    title: 'No.',
+    status: 403,
+    limit: 'guests_per_event',
+    plan: 'free',
+    used: 100,
+    allowed: 100,
+    organisationId: 'org_1',
+    onContract: false,
+    organisation: 'Ìrè Events',
+    ...members,
+  });
+
+  return (
+    limitRefusalOf(error, at, i18next.t as unknown as Translate, 'en-GB') ?? expect.fail('none')
+  );
+}
+
+function Page(props: { at: LimitMetAt; members?: Record<string, unknown> }) {
+  const { layers, setHost } = useDeskLayers();
+
+  return (
+    <MemoryRouter>
+      <LayersContext value={layers}>
+        <LimitRefusalDialog
+          refusal={refusal(props.at, props.members)}
+          eventId="evt_1"
+          onBack={() => undefined}
+        />
+        <div className="desk">
+          <div ref={setHost} />
+        </div>
+      </LayersContext>
+    </MemoryRouter>
+  );
+}
+
+const button = (name: string) => screen.queryByRole('button', { name });
+const asked = (sent: { call: string }[]) => sent.filter(({ call }) => call.endsWith('/plan-asks'));
+
+const scrolled: Element[] = [];
+
+beforeEach(() => {
+  window.sessionStorage.clear();
+  scrolled.length = 0;
+  Element.prototype.scrollIntoView = function scrollIntoView(this: Element) {
+    scrolled.push(this);
+  };
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+});
+
+describe('a plan limit’s Change plan (sc-100169)', () => {
+  it('opens Compare plans with the Enterprise card in view, and gives focus back when it closes', async () => {
+    signedIn(OWNER_PERMISSIONS);
+    const sent = answering();
+    render(<Page at="guestAdded" />);
+
+    expect(screen.getByText('Enterprise has no limit on people per event.')).toBeTruthy();
+    expect(button('Ask an owner')).toBeNull();
+    const change = screen.getByRole('button', { name: 'Change plan' });
+    change.focus();
+    fireEvent.click(change);
+
+    const compare = await screen.findByRole('dialog', { name: 'Compare plans' });
+    await within(compare).findByRole('button', { name: 'Talk to us' });
+    expect(scrolled.map((card) => card.getAttribute('aria-label'))).toEqual([
+      expect.stringContaining('Enterprise'),
+    ]);
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Compare plans' })).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(change));
+    expect(asked(sent)).toHaveLength(0);
+    expect(sent.filter(({ call }) => !call.startsWith('GET '))).toHaveLength(0);
+  });
+});
+
+describe('a plan limit’s Ask an owner (sc-100169)', () => {
+  it.each([
+    [1, 'The owner has been sent the link to Compare plans.'],
+    [2, 'The owners have been sent the link to Compare plans.'],
+  ])('confirms %i owner(s) in a status region and moves focus to it', async (owners, words) => {
+    signedIn(NOBODY_ELSE);
+    const sent = answering([() => json({ owners })]);
+    render(<Page at="guestAdded" />);
+
+    expect(button('Change plan')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Ask an owner' }));
+
+    const said = await screen.findByText(words);
+    expect(said.closest('[role="status"]')).not.toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(said));
+    expect(button('Ask an owner')).toBeNull();
+    expect(asked(sent)).toEqual([
+      expect.objectContaining({
+        call: 'POST /api/orgs/org_1/plan-asks',
+        body: JSON.stringify({ limit: 'guests_per_event', eventId: 'evt_1' }),
+      }),
+    ]);
+  });
+
+  it.each([
+    ['the network fails', () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['the server refuses', () => json({ type: 'about:blank', title: 'No.', status: 429 }, 429)],
+    ['no owner was sent it', () => json({ owners: 0 })],
+  ])('keeps the button and says Not sent when %s, then clears it on a press', async (_, first) => {
+    signedIn(NOBODY_ELSE);
+    answering([first, () => new Promise<Response>(() => undefined)]);
+    render(<Page at="guestAdded" />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ask an owner' }));
+
+    const line = await screen.findByText('Not sent. Try again in a moment.');
+    expect(line.closest('[role="alert"]')).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Ask an owner' }));
+    expect(screen.queryByText('Not sent. Try again in a moment.')).toBeNull();
+  });
+
+  it('sends nothing more on a second press while the first is under way', async () => {
+    signedIn(NOBODY_ELSE);
+    const sent = answering([() => new Promise<Response>(() => undefined)]);
+    render(<Page at="guestAdded" />);
+    const ask = screen.getByRole('button', { name: 'Ask an owner' });
+
+    await act(async () => {
+      fireEvent.click(ask);
+      fireEvent.click(ask);
+    });
+
+    expect(asked(sent)).toHaveLength(1);
+  });
+
+  it('is all an invitee gets besides Not now, even one signed in with billing.manage elsewhere', async () => {
+    signedIn(OWNER_PERMISSIONS);
+    const sent = answering([() => json({ owners: 1 })]);
+    render(<Page at="seatAccept" members={{ limit: 'team_seats', allowed: 3, used: 3 }} />);
+
+    expect(button('Change plan')).toBeNull();
+    expect(button('Not now')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Ask an owner' }));
+
+    await screen.findByText('The owner has been sent the link to Compare plans.');
+    expect(asked(sent)[0]).toEqual(
+      expect.objectContaining({ body: JSON.stringify({ limit: 'team_seats' }) }),
+    );
+  });
+
+  it.each([[OWNER_PERMISSIONS], [NOBODY_ELSE]])('offers neither on a contract', (permissions) => {
+    signedIn(permissions);
+    render(<Page at="guestAdded" members={{ onContract: true }} />);
+
+    expect(button('Change plan')).toBeNull();
+    expect(button('Ask an owner')).toBeNull();
+  });
+});

@@ -1,0 +1,31 @@
+# sc-132577: ${EV}'s Sections on a tablet in ${ORIENT}: the add form, a blank name and a name already used. Vars: METRO_URL, EV, ORIENT. EV's plan must already have a section named Terrasse.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.roomSurface' }, timeout: 40000 }
+- tapOn: { id: 'seating\.tab\.arrange' }
+- scrollUntilVisible: { element: { id: 'seating\.addSection' }, direction: DOWN, timeout: 8000 }
+- assertVisible: { id: 'seating\.addSection' }
+- takeScreenshot: sections
+- tapOn: { id: 'seating\.addSection' }
+- extendedWaitUntil: { visible: { id: 'seating\.section\.add' }, timeout: 10000 }
+- takeScreenshot: section-form
+- tapOn: { id: 'seating\.section\.add' }
+- waitForAnimationToEnd
+- assertVisible: '{{t:seating.sectionBlank}}'
+- takeScreenshot: section-blank
+- tapOn: { id: 'seating\.field\.section' }
+- inputText: 'Terrasse'
+- runFlow:
+    when: { platform: iOS }
+    commands:
+      - tapOn: { point: '97%,97%' }
+- runFlow:
+    when: { platform: Android }
+    commands:
+      - hideKeyboard
+- tapOn: { id: 'seating\.section\.add' }
+- waitForAnimationToEnd
+- assertVisible: '(?:This plan already has a section called|Este plano ya tiene una zona llamada|Ce plan a déjà une zone nommée|Este plano já tem uma zona chamada) Terrasse.*'
+- takeScreenshot: section-taken

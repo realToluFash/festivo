@@ -1,0 +1,17 @@
+# sc-116514 side by side: the product's New event at its top, keys down, then Arrival note tapped. Needs ${ORIENT}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- runFlow: sc116514/open.yaml
+- evalScript: ${(function(){var t=Date.now()+1500;while(Date.now()<t){}return 0})()}
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /shot?name=top
+- scrollUntilVisible: { element: { id: 'eventForm.arrivalNote' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'eventForm.arrivalNote' }
+- evalScript: ${(function(){var t=Date.now()+1500;while(Date.now()<t){}return 0})()}
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /shot?name=note

@@ -1,0 +1,38 @@
+# sc-126757: in New message with the keys up, two chips ticked one straight after the other; keys and both ticks must stay. ${EV} as in qa3-126757-p-compose.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.mini'
+    timeout: 30000
+- tapOn:
+    id: 'messages.mini'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.channel.email'
+    timeout: 10000
+- waitForAnimationToEnd
+- tapOn:
+    id: 'messages.body'
+- inputText: 'Doors open'
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'messages.channel.sms'
+- takeScreenshot: keysup-before
+- tapOn:
+    id: 'messages.channel.sms'
+- tapOn:
+    id: 'messages.channel.whatsapp'
+- waitForAnimationToEnd:
+    timeout: 3000
+- assertVisible:
+    id: 'messages.channel.sms'
+    checked: true
+- assertVisible:
+    id: 'messages.channel.whatsapp'
+    checked: true
+- assertVisible:
+    id: 'messages.body'
+    focused: true
+- takeScreenshot: keysup-after-two

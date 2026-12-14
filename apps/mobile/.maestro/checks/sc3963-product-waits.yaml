@@ -1,0 +1,164 @@
+# sc-3963: Send now's check in the app on each seeded Scheduled message, one per set of channels, at a short balance, screenshots named <state>-${LAYOUT}-product, then Keep it scheduled. Needs EV1 and WWA (Email and WhatsApp), WSMS (Email and SMS), WBOTH (all three), WNOEMAIL (SMS and WhatsApp), WONLY (WhatsApp): messages seeded by POST /api/events/EV1/messages (goes later, channels as named); credits set in billing_accounts.credit_balance.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV1}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages\..*'
+    timeout: 30000
+- openLink: ${METRO_URL}/--/events/${EV1}?area=messages&message=${WWA}
+- extendedWaitUntil:
+    visible: 'zz-settle-never-shown'
+    timeout: 6000
+    optional: true
+- extendedWaitUntil:
+    visible: '.*Waits.*'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: checkWaitsWa-row-${LAYOUT}-product
+- tapOn:
+    id: messages.sched.now
+- extendedWaitUntil:
+    visible:
+      id: messages.check
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: checkWaitsWa-${LAYOUT}${BAL}-product
+- scrollUntilVisible:
+    element:
+      id: messages.check.keep
+    timeout: 10000
+- assertVisible:
+    id: messages.check.keep
+- takeScreenshot: checkWaitsWa-foot-${LAYOUT}${BAL}-product
+- tapOn:
+    id: messages.check.keep
+- extendedWaitUntil:
+    visible:
+      id: messages.sched.now
+    timeout: 10000
+- openLink: ${METRO_URL}/--/events/${EV1}?area=messages&message=${WSMS}
+- extendedWaitUntil:
+    visible: 'zz-settle-never-shown'
+    timeout: 6000
+    optional: true
+- extendedWaitUntil:
+    visible: '.*Waits.*'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: checkWaitsSms-row-${LAYOUT}-product
+- tapOn:
+    id: messages.sched.now
+- extendedWaitUntil:
+    visible:
+      id: messages.check
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: checkWaitsSms-${LAYOUT}${BAL}-product
+- scrollUntilVisible:
+    element:
+      id: messages.check.keep
+    timeout: 10000
+- assertVisible:
+    id: messages.check.keep
+- takeScreenshot: checkWaitsSms-foot-${LAYOUT}${BAL}-product
+- tapOn:
+    id: messages.check.keep
+- extendedWaitUntil:
+    visible:
+      id: messages.sched.now
+    timeout: 10000
+- openLink: ${METRO_URL}/--/events/${EV1}?area=messages&message=${WBOTH}
+- extendedWaitUntil:
+    visible: 'zz-settle-never-shown'
+    timeout: 6000
+    optional: true
+- extendedWaitUntil:
+    visible: '.*Waits.*'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: checkWaitsBoth-row-${LAYOUT}-product
+- tapOn:
+    id: messages.sched.now
+- extendedWaitUntil:
+    visible:
+      id: messages.check
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: checkWaitsBoth-${LAYOUT}${BAL}-product
+- scrollUntilVisible:
+    element:
+      id: messages.check.keep
+    timeout: 10000
+- assertVisible:
+    id: messages.check.keep
+- takeScreenshot: checkWaitsBoth-foot-${LAYOUT}${BAL}-product
+- tapOn:
+    id: messages.check.keep
+- extendedWaitUntil:
+    visible:
+      id: messages.sched.now
+    timeout: 10000
+- openLink: ${METRO_URL}/--/events/${EV1}?area=messages&message=${WNOEMAIL}
+- extendedWaitUntil:
+    visible: 'zz-settle-never-shown'
+    timeout: 6000
+    optional: true
+- extendedWaitUntil:
+    visible: '.*Waits.*'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: checkWaitsNoEmail-row-${LAYOUT}-product
+- tapOn:
+    id: messages.sched.now
+- extendedWaitUntil:
+    visible:
+      id: messages.check
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: checkWaitsNoEmail-${LAYOUT}${BAL}-product
+- scrollUntilVisible:
+    element:
+      id: messages.check.keep
+    timeout: 10000
+- assertVisible:
+    id: messages.check.keep
+- takeScreenshot: checkWaitsNoEmail-foot-${LAYOUT}${BAL}-product
+- tapOn:
+    id: messages.check.keep
+- extendedWaitUntil:
+    visible:
+      id: messages.sched.now
+    timeout: 10000
+- openLink: ${METRO_URL}/--/events/${EV1}?area=messages&message=${WONLY}
+- extendedWaitUntil:
+    visible: 'zz-settle-never-shown'
+    timeout: 6000
+    optional: true
+- extendedWaitUntil:
+    visible: '.*Waits.*'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: checkWaitsOnly-row-${LAYOUT}-product
+- tapOn:
+    id: messages.sched.now
+- extendedWaitUntil:
+    visible:
+      id: messages.check
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: checkWaitsOnly-${LAYOUT}${BAL}-product
+- scrollUntilVisible:
+    element:
+      id: messages.check.keep
+    timeout: 10000
+- assertVisible:
+    id: messages.check.keep
+- takeScreenshot: checkWaitsOnly-foot-${LAYOUT}${BAL}-product
+- tapOn:
+    id: messages.check.keep
+- extendedWaitUntil:
+    visible:
+      id: messages.sched.now
+    timeout: 10000

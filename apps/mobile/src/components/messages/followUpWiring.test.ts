@@ -1,0 +1,82 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { describe, expect, it } from 'vitest';
+
+const page = readFileSync(join('src', 'components', 'messages', 'EventMessages.tsx'), 'utf8');
+const opened = page.slice(
+  page.indexOf("else if (open != null && open.kind !== 'new') {"),
+  page.indexOf('const whenItGoes ='),
+);
+const followFootWritten = opened.slice(
+  opened.indexOf('followingOpen && draft != null ? ('),
+  opened.indexOf('<NewComposer'),
+);
+
+describe('Write a follow-up in the app (sc-129290)', () => {
+  it('checks and sends a follow-up naming the conversation it follows, through the ten seconds', () => {
+    expect(page).toContain('inputOf(written, draft.follows?.id ?? null)');
+    expect(page).toMatch(
+      /\.\.\.inputOf\(written, follows\),\s*\.\.\.\(without\.length > 0 \? \{ without \} : \{\}\),\s*\.\.\.\(draft\.step\.kind === 'check' && draft\.step\.check\.rates != null\s*\? \{ rates: draft\.step\.check\.rates \}\s*: \{\}\),\s*goes: 'countdown'/,
+    );
+  });
+
+  it('opens a follow-up’s row at its conversation', () => {
+    expect(page).toContain('(rows.find((row) => row.id === open.id)?.follows ?? open.id)');
+    expect(page).toContain("onPress: () => setOpen({ kind: 'message', id: first.id })");
+  });
+
+  it('starts a row with Follow-up by the rule the web uses', () => {
+    expect(page).toContain('busy: followUpBusy(conversation)');
+    expect(page).toContain("followUp ? `${t('eventMessages.followUp')} · ` : ''");
+  });
+
+  it('turns the foot off from the list’s row of the newest follow-up, before or without its details', () => {
+    expect(page).toMatch(
+      /const newestFollow =\s+openConversation != null && openConversation\.messages\.length > 1\s+\? openConversation\.newest/,
+    );
+    expect(opened).toContain('(newestFollow ?? shown)');
+  });
+
+  it('offers Try again when a follow-up’s details fail to load', () => {
+    expect(page).toMatch(/failing\.failed\('follows'\);\s*setFollowFailed\(openId\);/);
+    expect(page).toMatch(/failing\.answered\('follows'\);\s*setFollowed\(/);
+    expect(opened).toMatch(/followsFailed && \(\s*<Failed/);
+  });
+
+  it('reads again while the list or the open message last failed, and stops once each answers (sc-138230)', () => {
+    expect(page).toMatch(
+      /\} else \{\s*failing\.failed\('list'\);\s*setList\(\(was\) => \(was\.kind === 'loaded' \? was : \{ kind: 'failed' \}\)\);/,
+    );
+    expect(page).toMatch(/failing\.answered\('list'\);\s*setList\(\{ kind: 'loaded'/);
+    expect(page).toMatch(/failing\.answered\('list'\);\s*setList\(\{ kind: 'forbidden' \}\);/);
+    expect(page).toMatch(/failing\.failed\('open'\);\s*setFailedId\(openId\);/);
+    expect(page).toMatch(/failing\.answered\('open'\);\s*setDetail\(found\);/);
+  });
+
+  it('says a closed event’s 409 over the follow-up being written, in the API’s words', () => {
+    expect(page).toContain('const line = refusalWords(problem, t);');
+    expect(followFootWritten).toContain(
+      '{draft.line != null && <RefusedLine words={draft.line} />}',
+    );
+  });
+
+  it('sits the follow line above each follow-up and above the one being written', () => {
+    expect(opened.match(/<FollowLine count=/g)).toHaveLength(3);
+  });
+
+  it('puts sc-3957’s line at a sent message’s foot for a member who only reads', () => {
+    expect(opened).toMatch(/footing === 'readOnly' \? \(\s*<OnlySendCard \/>/);
+    expect(page).toContain('followFoot(shown, newest, manages)');
+  });
+
+  it('turns Write a follow-up off in the ten seconds and on a closed event, with its reason', () => {
+    expect(opened).toMatch(
+      /placeholder=\{t\('eventMessages\.writeFollowUp'\)\}\s+locked\s+off=\{footing === 'off'\}\s+reason=\{closedWords\}/,
+    );
+  });
+
+  it('locks To while the follow-up is written', () => {
+    expect(opened).toMatch(/<ToHead[\s\S]*?locked=\{followTo\}/);
+  });
+});

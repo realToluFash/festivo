@@ -1,0 +1,16 @@
+# sc-111447 (iPhone): Turn on two-factor, 000000 with keys up, Turn on: refused, keys stay, the refusal above them. Ends there for a simctl screenshot.
+appId: host.exp.Exponent
+---
+- runFlow: sc111447/open-setup.yaml
+- tapOn:
+    id: 'security.setup.code'
+- inputText: '000000'
+- waitForAnimationToEnd
+- assertVisible: '(?i)(shift|delete)'
+- tapOn:
+    id: 'security.setup.turnOn'
+- extendedWaitUntil:
+    visible: '{{t:twoFactorCard.setupWrong}}'
+    timeout: 45000
+- evalScript: ${(function(){var t=Date.now()+1500;while(Date.now()<t){}return 0})()}
+- assertVisible: '(?i)(shift|delete)'

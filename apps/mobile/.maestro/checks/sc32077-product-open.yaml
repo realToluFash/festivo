@@ -1,0 +1,26 @@
+# sc-32077: a sent message opened, then Who it reached, in ${LAYOUT}. ${EV} is the event, ${MSG} a sent message of it.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.${MSG}'
+    timeout: 30000
+- waitForAnimationToEnd
+- tapOn:
+    id: 'messages.row.${MSG}'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.who'
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: messages-${LAYOUT}-sent-product
+- tapOn:
+    id: 'messages.who'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.reached'
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: messages-${LAYOUT}-reached-product
