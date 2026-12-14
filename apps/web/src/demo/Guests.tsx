@@ -65,6 +65,7 @@ import {
   replaceLink,
   replyByOf,
   saveGuest,
+  sentLink,
   todayOf,
   viewBase,
   viewOf,
@@ -1133,7 +1134,10 @@ function GuestsPage({
           onSent={(sent) => {
             keepSent([toldOfKind('link', linkTold)], sent);
             setLinkTold(null);
-            if (pane.kind === 'guest') setPane({ kind: 'guest', id: pane.id });
+            if (pane.kind === 'guest') {
+              setList((was) => sentLink(was, pane.id));
+              setPane({ kind: 'guest', id: pane.id, note: 'linkSent' });
+            }
             focus('replace');
           }}
         />

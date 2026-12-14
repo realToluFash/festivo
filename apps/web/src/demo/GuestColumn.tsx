@@ -149,6 +149,7 @@ export function GuestView({
       {note === 'unmarked' && <OkLine>{GW.unmarked}</OkLine>}
       {note === 'backOnList' && <OkLine>{RMW.backOnList}</OkLine>}
       {note === 'linkReplaced' && <OkLine>{GW.linkReplacedNote(guest.name)}</OkLine>}
+      {note === 'linkSent' && <OkLine>{GW.linkSentNote(guest.name)}</OkLine>}
       <Cover mesh={event.mesh} size="guest" label={heading}>
         <ul className="desk-glass-tags">
           <li className="desk-glass">
@@ -643,7 +644,7 @@ function Invitation({
               <IconLead name="refresh" />
               <RowWords
                 title={GW.linkReplaced(dayOf(guest.replaced))}
-                lines={[GW.linkReplacedLine]}
+                lines={[guest.replacedSent === true ? GW.linkSentLine : GW.linkReplacedLine]}
               />
             </li>
           )}

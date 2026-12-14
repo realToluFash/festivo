@@ -1083,6 +1083,9 @@ describe('Guests, the link and Mark as invited (sc-1526, sc-3788)', () => {
 
       expect(keptInbox().untold.map((one) => one.item)).toContain('New link for Kwame Mensah');
       const invitation = within(column()).getByRole('region', { name: 'Invitation' });
+      expect(
+        within(invitation).getByText('They still hold the old one until you send the new link.'),
+      ).toBeDefined();
       await waitFor(() => {
         expect(document.activeElement).toBe(
           within(invitation).getByRole('button', { name: /^Replace link…/u }),
@@ -1091,7 +1094,7 @@ describe('Guests, the link and Mark as invited (sc-1526, sc-3788)', () => {
     },
   );
 
-  it('opens Tell on confirming Replace link, and Send focuses Replace link…', SLOW, async () => {
+  it('opens Tell on confirming Replace link, and Send no longer says to send', SLOW, async () => {
     await guests('replaceAsk');
     const ask = await screen.findByRole('alertdialog', { name: 'Replace Kwame Mensah’s link?' });
 
@@ -1102,7 +1105,12 @@ describe('Guests, the link and Mark as invited (sc-1526, sc-3788)', () => {
     await waitFor(() => {
       expect(screen.queryByRole('dialog', { name: 'Tell Kwame Mensah?' })).toBeNull();
     }, WAIT);
+    expect(
+      screen.getByText('Link replaced. Kwame Mensah’s old link no longer works.'),
+    ).toBeDefined();
     const invitation = within(column()).getByRole('region', { name: 'Invitation' });
+    expect(within(invitation).getByText('The old link no longer works.')).toBeDefined();
+    expect(column().textContent).not.toMatch(/send the new link|Copy the new one and send it/u);
     await waitFor(() => {
       expect(document.activeElement).toBe(
         within(invitation).getByRole('button', { name: /^Replace link…/u }),
