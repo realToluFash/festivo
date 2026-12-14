@@ -821,6 +821,27 @@ describe('who arrived or left while the connection was lost, read once it is bac
     expect(waited(plan, 20_000 - QUIET_MS, ['u_priya'])).toEqual(['leftPlan Kemi Adeyemi']);
   });
 
+  it('reads nothing for one held from a first listing heard back while a later listing is out, though a second loss outlasted their hold', async () => {
+    const plan = wired();
+    plan.controller.start();
+    await plan.open([PRIYA, KEMI]);
+    const spoken = plan.state().spoken;
+
+    plan.controller.lost();
+    await plan.open([PRIYA]);
+    waited(plan, 10_000, ['u_priya']);
+    plan.controller.lost();
+    waited(plan, 8_000, ['u_priya']);
+    plan.line.holding = true;
+    await plan.open([PRIYA, KEMI]);
+    plan.controller.heard(KEMI);
+    expect(plan.state().spoken).toBe(spoken);
+    await plan.answer();
+
+    expect(waited(plan, 20_000, ['u_priya', 'u_kemi'])).toEqual([spoken]);
+    expect(plan.people()).toEqual(['Priya Shah', 'Kemi Adeyemi']);
+  });
+
   it('reads nothing for yourself when the first listing leaves your own page out', async () => {
     const plan = wired();
     plan.controller.start();

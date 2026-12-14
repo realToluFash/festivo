@@ -168,8 +168,8 @@ export function changed(
     quiet = quiet.filter((userId) => userId !== tab.userId);
     heard = { ...heard, [tab.userId]: now };
   }
-  const returned =
-    tab.active && (state.returning[tab.userId]?.until ?? Number.NEGATIVE_INFINITY) >= now;
+  const held = state.returning[tab.userId];
+  const returned = tab.active && held != null && (state.connection === 'lost' || held.until >= now);
   const next = without({ ...state, tabs, leaving, quiet, heard, chosen }, tab, me, say, state);
   if (!returned) return next;
   const { [tab.userId]: _, ...returning } = state.returning;
