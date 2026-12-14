@@ -54,7 +54,8 @@ export type PersonKey =
   | 'mateo'
   | 'lea'
   | 'joao'
-  | 'ngozi';
+  | 'ngozi'
+  | `before${number}`;
 export type ManyKey = 'parking' | 'invite' | 'receipts' | 'change' | 'auto';
 export type ToGroup = 'all' | 'coming' | 'notReplied';
 export type Token = 'Greeting' | 'Event' | 'Date' | 'Hosts';
@@ -478,6 +479,8 @@ export type GroupKey =
   | 'cant'
   | 'stopped'
   | 'pageOnly'
+  | 'noEmail'
+  | 'tooLate'
   | 'reached';
 
 export interface ReachGroup {

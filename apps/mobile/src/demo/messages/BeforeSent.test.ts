@@ -115,7 +115,7 @@ describe('Who it reached for Before you come (sc-4329)', () => {
   it('is its own row in Done, Automatic · Before you come, on Dec 18', () => {
     for (const state of BEFORE_SENT_STATES) {
       const m = startOf(state, true);
-      expect(m.open).toEqual({ kind: 'many', key: 'auto' });
+      expect(m.open).toEqual({ kind: 'reached', of: 'before' });
       expect(sectionsOf(m).done.some((id) => id.kind === 'many' && id.key === 'auto')).toBe(true);
     }
     const held = beforeSentOf('held');

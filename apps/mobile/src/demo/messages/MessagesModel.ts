@@ -126,6 +126,7 @@ import {
   BEFORE_CASE,
   BEFORE_SENT_STATES,
   type BeforeCase,
+  beforePerson,
   isBeforeSentState,
 } from './BeforeSent.ts';
 import {
@@ -299,7 +300,7 @@ export function messagesStateOf(value: string | undefined): MessagesState | null
   return MESSAGES_STATES.find((state) => state === value) ?? null;
 }
 
-export type ReachedOf = 'parking' | 'invite' | 'receipts' | 'draft';
+export type ReachedOf = 'parking' | 'invite' | 'receipts' | 'draft' | 'before';
 
 export type FixKind = 'fixEmail' | 'addEmail' | 'addPhone';
 
@@ -963,7 +964,7 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
       ...BASE,
       autoSent: true,
       autoBefore: BEFORE_CASE[state],
-      open: { kind: 'many', key: 'auto' },
+      open: { kind: 'reached', of: 'before' },
     };
   if (isCreditsState(state))
     return CREDITS_BELL_STATES.includes(state)
@@ -1443,7 +1444,7 @@ function activate(m: Messages, find: (kept: Kept) => boolean): Messages {
 
 function baseOf(open: Open): ManyKey | null {
   if (open?.kind === 'many') return open.key;
-  if (open?.kind === 'reached' && open.of !== 'draft') return open.of;
+  if (open?.kind === 'reached' && open.of !== 'draft' && open.of !== 'before') return open.of;
 
   return null;
 }
@@ -1464,7 +1465,15 @@ export function reachedOf(m: Pick<Messages, 'open'>): ReachedOf {
   return 'parking';
 }
 
-function opened(m: Messages, open: Open): Messages {
+/** A day's Before you come opens on its Who it reached, as sc-3966 lists any send (sc-159881). */
+function beforeOpen(m: Pick<Messages, 'autoBefore'>, open: Open): Open {
+  return open?.kind === 'many' && open.key === 'auto' && m.autoBefore != null
+    ? { kind: 'reached', of: 'before' }
+    : open;
+}
+
+function opened(m: Messages, to: Open): Messages {
+  const open = beforeOpen(m, to);
   const base = baseOf(open);
   const another = open?.kind === 'reached' && reachedOf(m) !== open.of;
   const next = {
@@ -1589,7 +1598,7 @@ function unsaidAll(m: Messages): Messages {
 }
 
 function back(open: Open): Open {
-  if (open?.kind !== 'reached') return null;
+  if (open?.kind !== 'reached' || open.of === 'before') return null;
   if (open.of === 'draft') return { kind: 'draft' };
 
   return { kind: 'many', key: open.of };
@@ -1924,7 +1933,11 @@ export function reduce(m: Messages, action: Action): Messages {
     case 'cancelTrySms':
       return { ...m, trying: null };
     case 'sendBySms': {
-      const mobile = (reasonPerson(action.key) ?? pageOnlyPerson(action.key))?.mobile;
+      const mobile = (
+        reasonPerson(action.key) ??
+        pageOnlyPerson(action.key) ??
+        beforePerson(m.autoBefore, action.key)
+      )?.mobile;
       if (m.closed != null || mobile == null) return m;
       const refused = stopRefused(m, `person.${action.key}`);
       if (refused != null) return refused;

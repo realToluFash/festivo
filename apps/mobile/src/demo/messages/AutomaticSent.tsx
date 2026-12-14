@@ -124,6 +124,46 @@ function AutoSentStream({ loading, both, before }: Sent & { loading: boolean }) 
   );
 }
 
+/** Before you come's head over its Who it reached (sc-159881): the 44 px clock tile, the title and when it went, what it is, and the Held or too-late inset; the list under it is sc-3966's, with its Filter and actions. */
+export function BeforeSentHead({
+  before,
+  phone,
+  headRef,
+}: {
+  before: BeforeCase;
+  phone: boolean;
+  headRef: RefObject<TextHandle | null>;
+}) {
+  const sent = beforeSentOf(before);
+
+  return (
+    <View style={styles.beforeHead} testID="messages.beforeSent">
+      <View style={styles.head}>
+        <AutoTile side={44} />
+        <View style={styles.grow}>
+          <Text ref={headRef} size={phone ? 26 : 18} weight="bold" accessibilityRole="header">
+            {sent.title}
+          </Text>
+          <Text size={14} weight="medium" style={styles.secondary}>
+            {sent.head}
+          </Text>
+        </View>
+      </View>
+      <Text size={15} weight="medium" style={styles.secondary}>
+        {sent.when}
+      </Text>
+      {sent.inset != null && <WhyInset inset={sent.inset} />}
+      <DemoOnly title="Demo only">
+        <Text size={14} style={styles.secondary}>
+          Before you come’s sends are AC, not yet built (sc-4329); its Filter, row actions and
+          resend are sc-172092’s. On the web the Held inset has Add credits; the app sells nothing
+          (sc-3948).
+        </Text>
+      </DemoOnly>
+    </View>
+  );
+}
+
 /** The receipt while the deliveries load: the manual pane's quiet shapes, hidden from screen readers, no spinner (pm, 29 Nov, on #108146). */
 function Receipt() {
   return (
@@ -246,6 +286,7 @@ const styles = StyleSheet.create({
   },
   insetTop: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   page: { gap: tokens.spaceLg },
+  beforeHead: { gap: tokens.spaceMd, paddingBottom: tokens.spaceMd },
   head: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceMd },
   secondary: { color: tokens.colorInkSecondary },
   group: { gap: tokens.spaceSm, marginTop: tokens.spaceSm },

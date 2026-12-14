@@ -579,7 +579,7 @@ function othersOf(key: GuestKey, kase: NoticeCase): readonly ChannelKey[] {
 }
 
 /** The resend's check, in the conversation of the message whose Who it reached asked for it. */
-function Resend({ talk, of }: { talk: Talk; of: ReachedOf }) {
+export function Resend({ talk, of }: { talk: Talk; of: ReachedOf }) {
   return (
     <ResendCheck
       opensWith={resendTicksOf(talk.m, of)}

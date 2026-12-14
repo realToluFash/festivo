@@ -51,7 +51,7 @@ import { Back } from '../../components/SettingsParts.tsx';
 import { type Anchor, useAnchorFollowsTurn } from '../../components/Summary.tsx';
 import { MiniComposer } from './Composers.tsx';
 import { KeysClear } from './KeysClear.tsx';
-import { type Talk, partsOf } from './Conversation.tsx';
+import { Resend, type Talk, partsOf } from './Conversation.tsx';
 import { MessagesList, rowName } from './MessagesList.tsx';
 import { onConfirmPress, onSendPress } from './SoirelyStop.ts';
 import {
@@ -126,7 +126,8 @@ import { openOnceSettled, useSheetSettles } from '../menuSettles.ts';
 import { AutomaticCard } from './AutomaticScreen.tsx';
 import { heldCounts, heldOf, heldOpens } from './Held.ts';
 import { HeldPage } from './HeldPage.tsx';
-import { AutoSentPage } from './AutomaticSent.tsx';
+import { AutoSentPage, BeforeSentHead } from './AutomaticSent.tsx';
+import { beforeSentOf } from './BeforeSent.ts';
 import {
   AW,
   type AutoState,
@@ -165,6 +166,7 @@ function reachedLine(m: Messages, of: ReachedOf, locale: string): string {
 }
 
 function reachedTitle(m: Messages, of: ReachedOf): string {
+  if (of === 'before') return beforeSentOf(m.autoBefore ?? 'emailOnly').title;
   if (of === 'parking' || of === 'receipts') return PARKING;
   if (of === 'invite') return W.invitation;
 
@@ -839,7 +841,7 @@ export function MessagesScreen({
     dispatch({ type: 'filtering', open: true });
   };
   const resendFrom = (of: ReachedOf) => {
-    if (onSendPress(m.soirelyStop) === 'refuse') {
+    if (onSendPress(m.soirelyStop) === 'refuse' || of === 'before') {
       dispatch({ type: 'resending', open: true });
       return;
     }
@@ -850,27 +852,41 @@ export function MessagesScreen({
     dispatch({ type: 'resending', open: true });
   };
   const view = m.open?.kind === 'reached' ? reachViewOf(m, m.open.of) : null;
-  const reached = (of: ReachedOf, back: ReactNode, title: ReactNode, bottom: number) => (
-    <WhoReached
-      view={reachViewOf(m, of)}
-      headRef={reachedHeadRef}
-      actions={rowActions}
-      closed={closed}
-      head={
-        <>
-          {back}
-          {title}
-        </>
-      }
-      refFor={refFor}
-      bottom={bottom}
-      onFilter={openFilter}
-      onShowNotReached={() => dispatch({ type: 'filter', filter: 'notReached' })}
-      onResend={() => resendFrom(of)}
-      stop={{ stop: m.soirelyStop, refusedIn: m.stopRefusedIn }}
-      waits={m.waits}
-    />
+  const beforeHead = (
+    <BeforeSentHead before={m.autoBefore ?? 'emailOnly'} phone={phone} headRef={headRef} />
   );
+  const reached = (of: ReachedOf, back: ReactNode, title: ReactNode, bottom: number) =>
+    of === 'before' && m.resending ? (
+      <ScrollView
+        style={styles.fill}
+        contentContainerStyle={[styles.beforeResend, { paddingBottom: bottom }]}
+        testID="messages.beforeSent.resend"
+      >
+        {back}
+        {beforeHead}
+        <Resend talk={talk} of="before" />
+      </ScrollView>
+    ) : (
+      <WhoReached
+        view={reachViewOf(m, of)}
+        headRef={reachedHeadRef}
+        actions={rowActions}
+        closed={closed}
+        head={
+          <>
+            {back}
+            {of === 'before' ? beforeHead : title}
+          </>
+        }
+        refFor={refFor}
+        bottom={bottom}
+        onFilter={openFilter}
+        onShowNotReached={() => dispatch({ type: 'filter', filter: 'notReached' })}
+        onResend={() => resendFrom(of)}
+        stop={{ stop: m.soirelyStop, refusedIn: m.stopRefusedIn }}
+        waits={m.waits}
+      />
+    );
   const overlays = (
     <>
       <AudiencePicker
@@ -1721,6 +1737,7 @@ const styles = StyleSheet.create({
   },
   footFloat: { paddingHorizontal: 14, paddingTop: tokens.spaceXs },
   reachedTop: { minHeight: 48, flexDirection: 'row', alignItems: 'center' },
+  beforeResend: { gap: tokens.spaceXl },
   reachedTitle: { gap: tokens.spaceXxs },
   panes: { flex: 1, flexDirection: 'row' },
   across: { paddingHorizontal: tokens.spaceXxl, paddingTop: tokens.spaceLg },

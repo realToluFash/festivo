@@ -45,6 +45,7 @@ import {
   STOP_CAUGHT_GROUP,
   parkingReachOf,
 } from './ReasonsSample.ts';
+import { BW, beforeReachOf } from './BeforeSent.ts';
 import { STW } from './SoirelyStop.ts';
 import { readsOnly } from './NoticeStates.ts';
 import { failedReason } from './Sms.ts';
@@ -117,7 +118,16 @@ function isChannel(line: ReachLine, how: FixKind): boolean {
   const [channel, none] =
     how === 'addPhone' ? [CHANNEL_WORD.sms, W.noPhone] : [CHANNEL_WORD.email, W.noEmail];
 
-  return line.word.startsWith(channel) || line.word === none;
+  return line.word.startsWith(channel) || line.word === none || line.reason === none;
+}
+
+/** Before you come's "Not reached · No email address" once a text has gone: "No email address" alone, as a manual row reads (sc-159881). */
+function settled(lines: readonly ReachLine[]): readonly ReachLine[] {
+  return lines.map((line) =>
+    line.word === W.notReachedWord && line.reason === W.noEmail
+      ? { mark: 'none', word: W.noEmail }
+      : line,
+  );
 }
 
 function fixedBefore(m: Messages, of: ReachedOf, person: NotReached): boolean {
@@ -139,7 +149,7 @@ function shownPerson(m: Messages, of: ReachedOf, person: NotReached): ReachPerso
   if (texted != null)
     return {
       ...person,
-      lines: textedLines(person.lines, texted),
+      lines: textedLines(settled(person.lines), texted),
       fixes: [W.toldInPerson],
       offer: false,
     };
@@ -301,6 +311,7 @@ export function smsFailedPeople(): readonly NotReached[] {
 }
 
 function baseOf(m: Messages, of: ReachedOf): Base {
+  if (of === 'before') return { ...beforeReachOf(m.autoBefore ?? 'emailOnly'), progress: 0 };
   if (of === 'receipts')
     return {
       reached: RECEIPTS.reached,
@@ -429,15 +440,16 @@ function counted(m: Messages, of: ReachedOf): Counted {
       ? { more: say.andMore(progress - progressLeft.length) }
       : {}),
   };
+  const heldPeople = [...(groups.find((group) => group.key === 'held')?.people ?? []), ...held];
   const heldGroup: GroupView & { key: GroupKey } = {
     key: 'held',
     mark: 'sending',
     word: W.held,
-    count: held.length,
-    people: held,
+    count: heldPeople.length,
+    people: heldPeople,
   };
   const rest: (GroupView & { key: GroupKey })[] = groups
-    .filter((group) => group.key !== 'inProgress')
+    .filter((group) => group.key !== 'inProgress' && group.key !== 'held')
     .map((group) => {
       const count =
         base.counts?.[group.key] ?? group.people.length + (base.beyond?.[group.key] ?? 0);
@@ -542,12 +554,16 @@ const COUNT_WORDS: Partial<Record<GroupKey, (count: number) => string>> = {
   cant: say.cantBeToldCount,
   stopped: STW.groupCount,
   pageOnly: say.pageOnlyCount,
+  noEmail: BW.noEmailCount,
+  tooLate: BW.notSentCount,
 };
 
 export function reachViewOf(m: Messages, of: ReachedOf): ReachView {
   const c = counted(m, of);
   const notReached = c.base.of - c.reachedCount;
-  const filterOn = m.filter ?? (of === 'draft' || of === 'receipts' ? 'everyone' : 'notReached');
+  const filterOn =
+    m.filter ??
+    (of === 'draft' || of === 'receipts' || of === 'before' ? 'everyone' : 'notReached');
   const options: FilterOption[] = [
     { key: 'everyone', word: W.everyone, count: c.base.of },
     { key: 'notReached', word: W.notReachedWord, count: notReached },
@@ -571,21 +587,22 @@ export function reachViewOf(m: Messages, of: ReachedOf): ReachView {
     .find((person) => person.key === said)?.name;
 
   const pageOnly = isPageOnly(m, of);
-  const line = pageOnly
-    ? counts.join(' · ')
-    : of === 'invite'
-      ? [
-          say.nowInvitedShort(INVITATION.reached),
-          say.seenBy(INVITATION.seen),
-          say.noEmailOrPhoneCount(count('none')),
-        ].join(' · ')
-      : of === 'draft'
+  const line =
+    pageOnly || of === 'before'
+      ? counts.join(' · ')
+      : of === 'invite'
         ? [
-            say.inProgressCount(count('inProgress')),
-            say.cantBeToldCount(count('cant')),
-            say.seenBy(SENDING_REACH.seen),
+            say.nowInvitedShort(INVITATION.reached),
+            say.seenBy(INVITATION.seen),
+            say.noEmailOrPhoneCount(count('none')),
           ].join(' · ')
-        : [say.seenByStart(PARKING_REACH.seen), ...counts].join(' · ');
+        : of === 'draft'
+          ? [
+              say.inProgressCount(count('inProgress')),
+              say.cantBeToldCount(count('cant')),
+              say.seenBy(SENDING_REACH.seen),
+            ].join(' · ')
+          : [say.seenByStart(PARKING_REACH.seen), ...counts].join(' · ');
 
   return {
     of,
@@ -634,13 +651,17 @@ export type ResendTicks = Readonly<Record<ChannelKey, boolean>>;
 export function resendTicksOf(m: Messages, of: ReachedOf): ResendTicks {
   if (m.resendTicks != null) return m.resendTicks;
   const went: readonly ChannelKey[] =
-    of === 'receipts'
-      ? ['email', 'wa']
-      : of === 'draft'
-        ? CHANNELS.filter((key) => m.draft?.channels[key] === true)
-        : m.sample === 'reasons'
-          ? ['email']
-          : ['email', 'sms'];
+    of === 'before'
+      ? m.autoBefore === 'emailOnly'
+        ? ['email']
+        : CHANNELS
+      : of === 'receipts'
+        ? ['email', 'wa']
+        : of === 'draft'
+          ? CHANNELS.filter((key) => m.draft?.channels[key] === true)
+          : m.sample === 'reasons'
+            ? ['email']
+            : ['email', 'sms'];
   const on = went.length === 0 ? (['email'] as const) : went;
 
   return { email: on.includes('email'), sms: on.includes('sms'), wa: on.includes('wa') };
@@ -828,10 +849,11 @@ export function keptFilter(m: Messages): Messages {
 
 const ADDED_PHONE: Mobile = { perPart: 1, theirTime: NOW };
 
-/** A resend of a message that went on no channel gives each person it tells that channel's line, so they count by it from then on (sc-3966, Decided 14 Dec). */
+/** A resend of a message that went on no channel, or of Before you come (sc-159881), gives each person it tells that channel's line, so they count by it from then on (sc-3966, Decided 14 Dec). */
 function resentPageOnly(m: Messages, after: Messages, ticks: ResendTicks): Messages {
   const of = reachedOf(m);
-  if (!isPageOnly(m, of) || after.soirelyStop !== m.soirelyStop) return after;
+  const pageOnly = isPageOnly(m, of);
+  if ((!pageOnly && of !== 'before') || after.soirelyStop !== m.soirelyStop) return after;
   const told = resendBy(m, counted(m, of), ticks).filter((one) => one.on.length > 0);
   const resentOn = { ...after.resentOn };
   const texted = { ...after.texted };
@@ -859,7 +881,9 @@ function resentPageOnly(m: Messages, after: Messages, ticks: ResendTicks): Messa
     texted,
     whatsAppHeld,
     balance,
-    resentOut: ticks.email ? pageOnlyFor(m).drawnOut : (after.resentOut ?? 0),
+    ...(pageOnly
+      ? { resentOut: ticks.email ? pageOnlyFor(m).drawnOut : (after.resentOut ?? 0) }
+      : {}),
   };
 }
 

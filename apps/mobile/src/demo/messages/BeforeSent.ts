@@ -1,9 +1,14 @@
 import { listFormat } from '@soirely/domain';
 
-import { PART_CREDITS, smsParts } from '../events/MakeLive.ts';
+import { PART_CREDITS, type PartCountry, smsParts } from '../events/MakeLive.ts';
 import { AW, type Phone, WHATSAPP_CREDITS, beforeSms, seed } from './AutomaticModel.ts';
 import {
   type AutoGroup,
+  type GroupKey,
+  type Mobile,
+  type NotReached,
+  type PersonKey,
+  type ReachGroup,
   type ReachLine,
   type ReachPart,
   byName,
@@ -44,7 +49,7 @@ export const BEFORE_SENT_BOARDS: Record<BeforeSentState, readonly [string, strin
   ],
   beforeSentEmailOnly: [
     'Before you come sent by email only',
-    'Reached 9 of 12 · 3 with no email address, no SMS or WhatsApp lines',
+    'Reached 9 of 12 · 3 with no email address: the Filter on Everyone, each row’s actions and the resend',
   ],
   beforeSentPartial: [
     'Before you come sent, credits ran out',
@@ -216,4 +221,85 @@ export function beforeSentOf(kind: BeforeCase): BeforeSent {
           ? { kind: 'held', word: W.held, line: BW.heldLine }
           : null,
   };
+}
+
+/** Each country's time at the demo's 09:41 UTC, so Try SMS instead can time a text as the web's does (sc-159881). */
+const THEIR_TIME: Partial<Record<string, string>> = {
+  ES: '10:41',
+  NG: '10:41',
+  US: '04:41',
+  GB: '09:41',
+};
+
+const partCountry = (country: string): country is PartCountry => country in PART_CREDITS;
+
+function mobileOf(phone: Phone | undefined): Mobile | undefined {
+  const theirTime = phone == null ? undefined : THEIR_TIME[phone.country];
+  if (phone == null || theirTime == null || !partCountry(phone.country)) return undefined;
+
+  return { perPart: PART_CREDITS[phone.country], theirTime };
+}
+
+const beforeKey = (index: number): PersonKey => `before${index}`;
+
+/** The group sc-3966 counts each case's not reached in (sc-159881): No email address, Held, or Not sent: too late. */
+const MISSED: Record<BeforeCase, { key: GroupKey; mark: ReachGroup['mark']; word: string }> = {
+  emailOnly: { key: 'noEmail', mark: 'none', word: BW.noEmailGroup },
+  held: { key: 'held', mark: 'sending', word: W.held },
+  partial: { key: 'held', mark: 'sending', word: W.held },
+  tooLate: { key: 'tooLate', mark: 'none', word: W.tooLate },
+};
+
+export interface BeforeReach {
+  reached: number;
+  of: number;
+  groups: readonly ReachGroup[];
+  reachedRows: readonly NotReached[];
+}
+
+/** Before you come listed as sc-3966 lists any send, so its rows take the same actions by the same rules (sc-159881): Add an email address and Mark as told in person for no email address, Mark as told in person alone for Held and too late. */
+export function beforeReachOf(kind: BeforeCase): BeforeReach {
+  const missed = MISSED[kind];
+  const rows = people(kind).map((one, index): NotReached & { reached: boolean } => {
+    const mobile = mobileOf(BEFORE_COMING[index]?.phone);
+
+    return {
+      key: beforeKey(index),
+      initials: initialsOf(one.name),
+      name: one.name,
+      lines: one.lines,
+      fixes: one.reached
+        ? []
+        : missed.key === 'noEmail'
+          ? [W.addEmail, W.toldInPerson]
+          : [W.toldInPerson],
+      tellable: true,
+      reached: one.reached,
+      ...(mobile == null ? {} : { mobile }),
+    };
+  });
+  const sorted = (list: typeof rows) =>
+    [...list].sort((a, b) => byName(a.name, b.name)).map(({ reached: _reached, ...row }) => row);
+  const notReached = sorted(rows.filter((one) => !one.reached));
+
+  return {
+    reached: rows.length - notReached.length,
+    of: rows.length,
+    groups:
+      notReached.length === 0
+        ? []
+        : [{ key: missed.key, mark: missed.mark, word: missed.word, people: notReached }],
+    reachedRows: sorted(rows.filter((one) => one.reached)),
+  };
+}
+
+/** One of Before you come's not reached, by key, for Send by SMS to find their mobile. */
+export function beforePerson(kind: BeforeCase | undefined, key: PersonKey): NotReached | null {
+  if (kind == null) return null;
+
+  return (
+    beforeReachOf(kind)
+      .groups.flatMap((group) => group.people)
+      .find((one) => one.key === key) ?? null
+  );
 }
