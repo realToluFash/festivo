@@ -363,6 +363,7 @@ final class HowItsGoingTest extends ServiceTestCase
     #[Test]
     public function anAllergyConcernIsAlertedUntilItsOwedPlateIsServed(): void
     {
+        $this->flag('Adaeze Obi');
         $this->arrive('Adaeze Obi');
         $this->fire();
         $tray = $this->startTray();
@@ -372,11 +373,14 @@ final class HowItsGoingTest extends ServiceTestCase
         $this->post('/plates/' . $plate . '/sent-back', ['reason' => 'allergyConcern']);
         self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
 
-        self::assertSame([$plate], Vec\map($this->alertsOf('allergy'), static fn (array $one): mixed => $one['plate']));
+        $concerns = $this->alertsOf('allergy');
+        self::assertSame([$plate], Vec\map($concerns, static fn (array $one): mixed => $one['plate']));
+        $guest = Type\mixed_dict()->coerce($concerns[0]['guest']);
+        self::assertSame(['Adaeze Obi', '1', ['peanuts']], [$guest['name'], $guest['seat'], Type\mixed_dict()->coerce($guest['flags'])['allergens']]);
 
         $again = $this->startTray();
         $this->toTheTable($again);
-        $this->post('/trays/' . Type\string()->coerce($again['id']) . '/all-served');
+        $this->post('/trays/' . Type\string()->coerce($again['id']) . '/plates/' . Type\string()->coerce(Type\vec(Type\mixed())->coerce($again['plates'])[0]) . '/served');
         self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
         self::assertSame([], $this->alertsOf('allergy'));
     }

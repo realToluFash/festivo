@@ -837,7 +837,6 @@ function Room({
       alerts={alerts}
       width={alertsWidth(shape)}
       tables={tables}
-      read={read}
       tileRef={tileRef}
       onFocus={tileFocused}
       onBlur={tileBlurred}
@@ -1463,7 +1462,6 @@ function Alerts({
   alerts,
   width,
   tables,
-  read,
   tileRef,
   onFocus,
   onBlur,
@@ -1475,7 +1473,6 @@ function Alerts({
   alerts: readonly RoomAlertRead[];
   width: number | undefined;
   tables: readonly FloorTable[];
-  read: FloorRead;
   tileRef: (key: string) => (node: ViewInstance | null) => void;
   /** Heard from every button, so that `PLAN_END` takes focus only beside the last one, and knows Tab came from it (sc-146603). */
   onFocus: (key: string) => void;
@@ -1492,19 +1489,6 @@ function Alerts({
 
     return table == null ? '' : blockName(t, table);
   };
-  const guestOf = (id: string) =>
-    read.courses
-      .flatMap((course) => course.tables.flatMap((table) => table.guests))
-      .find((one) => one.id === id);
-  const sub = (alert: RoomAlertRead): string => {
-    if (alert.kind !== 'allergy') return alertWords(t, alert, nameOf).line;
-    const guest = guestOf(alert.guest.id);
-
-    return t('service.room.alerts.allergyLine', {
-      table: nameOf(alert.table),
-      guest: guest == null ? '' : seatName(t, guest),
-    });
-  };
 
   return (
     <View style={[styles.card, { width }]} testID="room.alerts">
@@ -1518,7 +1502,6 @@ function Alerts({
       ) : (
         alerts.map((alert, at) => {
           const stop = alertStop(alert, onTeam != null);
-          const guest = alert.kind === 'allergy' ? guestOf(alert.guest.id) : undefined;
 
           return (
             <View
@@ -1540,9 +1523,9 @@ function Alerts({
                   {alertWords(t, alert, nameOf).title}
                 </Text>
                 <Text size={14} style={styles.secondary}>
-                  {sub(alert)}
+                  {alertWords(t, alert, nameOf).line}
                 </Text>
-                {guest != null && <FlagWords guest={guest} />}
+                {alert.kind === 'allergy' && <FlagWords guest={alert.guest} />}
                 {alert.kind === 'leftBehind' &&
                   flagWords(t, alert.guest.flags, 'meal').map((word) => (
                     <Text key={word} size={14} weight="semibold" style={styles.flagged}>

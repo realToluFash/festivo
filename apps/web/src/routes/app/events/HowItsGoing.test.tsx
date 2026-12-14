@@ -439,6 +439,7 @@ describe('How it’s going (sc-34107)', () => {
         guest: {
           id: 'g1',
           name: 'Adaora Eze',
+          seat: '3',
           flags: { allergens: ['peanuts'], allergenOther: null, diet: [], dietOther: null },
         },
         since: SINCE,
@@ -449,7 +450,32 @@ describe('How it’s going (sc-34107)', () => {
 
     const alert = within(screen.getByRole('region', { name: 'Alerts' })).getByRole('listitem');
     expect(within(alert).getByText('Table 9 · Adaora Eze')).toBeTruthy();
-    expect(within(alert).getByText(/Peanut/)).toBeTruthy();
+    expect(within(alert).getByText('Peanut allergy')).toBeTruthy();
+  });
+
+  it('names an unnamed guest by their seat under an allergy concern, and words an other allergy as the app does', () => {
+    const now = going();
+    now.alerts = [
+      {
+        kind: 'allergy',
+        id: 'allergy:p2',
+        table: 'table:9',
+        plate: 'p2',
+        guest: {
+          id: 'g2',
+          name: null,
+          seat: '3',
+          flags: { allergens: ['other'], allergenOther: 'Kiwi', diet: [], dietOther: null },
+        },
+        since: SINCE,
+      },
+    ];
+    read.now = now;
+    show();
+
+    const alert = within(screen.getByRole('region', { name: 'Alerts' })).getByRole('listitem');
+    expect(within(alert).getByText('Table 9 · Seat 3')).toBeTruthy();
+    expect(within(alert).getByText('Other allergy · Kiwi')).toBeTruthy();
   });
 });
 

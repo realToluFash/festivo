@@ -180,7 +180,7 @@ export type RoomAlertRead =
       id: string;
       table: string;
       plate: string;
-      guest: { id: string; name: string | null; flags: ServiceFlags };
+      guest: { id: string; name: string | null; seat: string | null; flags: ServiceFlags };
       since: string;
     }
   | { kind: 'nobody'; id: string; section: { id: string; name: string }; since: string }

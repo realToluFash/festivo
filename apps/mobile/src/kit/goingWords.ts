@@ -36,13 +36,10 @@ export function alertWords(
     case 'allergy':
       return {
         title: t('service.room.alerts.allergy'),
-        line:
-          alert.guest.name == null
-            ? nameOf(alert.table)
-            : t('service.room.alerts.allergyLine', {
-                table: nameOf(alert.table),
-                guest: alert.guest.name,
-              }),
+        line: t('service.room.alerts.allergyLine', {
+          table: nameOf(alert.table),
+          guest: alert.guest.name ?? t('service.floor.seat', { seat: alert.guest.seat ?? '' }),
+        }),
       };
     case 'nobody':
       return {
