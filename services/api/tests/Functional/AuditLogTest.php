@@ -22,6 +22,8 @@ use App\Entity\BudgetMarkup;
 use App\Entity\Dish;
 use App\Entity\Event;
 use App\Entity\Guest;
+use App\Entity\MenuCourse;
+use App\Entity\MenuDish;
 use App\Entity\Organisation;
 use App\Entity\Payer;
 use App\Entity\Quote;
@@ -52,6 +54,7 @@ use App\Tests\Double\SteppingClock;
 use App\Tests\Traits\InvitesPeople;
 use App\Tests\Traits\OnboardsAccounts;
 use DateTimeImmutable;
+use DateTimeZone;
 use Doctrine\DBAL\Schema\Schema;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\Migrations\DependencyFactory;
@@ -559,8 +562,18 @@ final class AuditLogTest extends ApiTestCase
     public function aCourseEditSaysItsServedAtTimeAndChooseByDateInTheReadersLanguage(): void
     {
         [$owner, $organisation] = $this->enterprise('folake@ire.events', 'Ìrè Events');
+        $entityManager = self::service(EntityManagerInterface::class);
+        $event = new Event($entityManager->find(Organisation::class, $organisation->getId()) ?? self::fail('no organisation'), 'Gala', EventType::Wedding, new DateTimeImmutable('+30 days'), new DateTimeImmutable('+30 days 6 hours'), 'NGN');
+        $course = new MenuCourse($event, 'Starter', '19:00', 0);
+        $dish = new MenuDish($course, null, 'Jollof rice', null, [], [], 0);
+        $entityManager->persist($event);
+        $entityManager->persist($course);
+        $entityManager->persist($dish);
+        $this->signIn($owner);
+        $chooseBy = new DateTimeImmutable('+10 days', new DateTimeZone($event->getTimeZone()));
+        $this->send('PUT', Str\format('/api/events/%s/menu/courses/%s', $event->getId()->toRfc4122(), $course->getId()->toRfc4122()), ['name' => 'By hand', 'servedAt' => '19:30', 'answer' => 'choose', 'skippable' => false, 'default' => ['dish' => $dish->getId()->toRfc4122(), 'chooseBy' => $chooseBy->format('Y-m-d')]]);
+        self::assertResponseIsSuccessful();
         $eventId = Uuid::v7();
-        $this->entry($organisation, 'menu.course_changed', $owner, '-8 hours', $eventId, 'Gala', 'By hand', ['name' => ['By hand', 'By hand'], 'servedAt' => ['19:30', '19:30'], 'answer' => ['choose', 'choose'], 'skippable' => [false, false], 'ownItems' => [[], []], 'default' => [null, null], 'chooseBy' => ['2027-03-15', '2027-03-14']]);
         $this->entry($organisation, 'menu.course_changed', $owner, '-7 hours', $eventId, 'Gala', 'By a start', ['chooseBy' => ['2027-03-15', '2027-03-14']]);
         $this->entry($organisation, 'menu.course_changed', $owner, '-6 hours', $eventId, 'Gala', 'Set', ['chooseBy' => [null, '2027-03-15']]);
         $this->entry($organisation, 'menu.course_changed', $owner, '-5 hours', $eventId, 'Gala', 'Removed', ['chooseBy' => ['2027-03-15', null]]);
@@ -578,7 +591,7 @@ final class AuditLogTest extends ApiTestCase
         };
         $changes = $read();
 
-        self::assertSame(['Choose by: Mar 15, 2027 → Mar 14, 2027'], $changes['Changed the course By hand']);
+        self::assertSame(['Name: Starter → By hand', 'Served at: 19:00 → 19:30', 'Choose by: None → ' . $chooseBy->format('M j, Y')], $changes['Changed the course By hand'], 'what the course editor records, read back');
         self::assertSame(['Choose by: Mar 15, 2027 → Mar 14, 2027'], $changes['Changed the course By a start'], 'the date a start moved (sc-165832)');
         self::assertSame(['Choose by: None → Mar 15, 2027'], $changes['Changed the course Set']);
         self::assertSame(['Choose by: Mar 15, 2027 → None'], $changes['Changed the course Removed']);
