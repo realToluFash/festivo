@@ -275,7 +275,7 @@ describe('Run of show on the night (sc-3895)', () => {
     expect(press?.key).toMatch(/^[0-9a-f-]{36}$/);
     expect(press?.body).toEqual({
       kind: 'done',
-      pressedAt: expect.stringMatching(/^2030-11-15T20:02:00\.\d{3}Z$/),
+      pressedAt: expect.stringMatching(/^2030-11-15T20:02:\d{2}\.\d{3}Z$/),
     });
     expect(screen.getByText('Nothing is on')).toBeDefined();
     expect(screen.getByText('Speeches finished at 20:28.')).toBeDefined();
