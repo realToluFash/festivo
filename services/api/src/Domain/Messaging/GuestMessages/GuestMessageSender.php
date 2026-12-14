@@ -163,6 +163,8 @@ final readonly class GuestMessageSender
      */
     public function recover(GuestMessage $message, User $by, Closure $guestIds, array $channels, array $rates = []): GuestMessageSent
     {
+        $this->messagesStop->require($message->getEvent()->getOrganisation());
+
         return $this->connection->transactional(function () use ($message, $by, $guestIds, $channels, $rates): GuestMessageSent {
             $id = $message->getId();
             $this->connection->executeStatement('SELECT id FROM guest_messages WHERE id = :id FOR UPDATE', ['id' => $id->toRfc4122()]);
