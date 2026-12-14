@@ -7497,7 +7497,7 @@
     "dismiss": "Descartar",
     "acceptField": "Aceptar {{field}}",
     "dismissField": "Descartar {{field}}",
-    "fromNote": "De la nota del {{date}}: «{{quote}}»",
+    "fromNote": "De la nota escrita {{date}}: «{{quote}}»",
     "fromEnquiry": "De la consulta",
     "fieldsProposed_one": "{{count, number}} campo propuesto.",
     "fieldsProposed_other": "{{count, number}} campos propuestos.",
