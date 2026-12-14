@@ -165,6 +165,7 @@ import {
   listSection,
   newestFirst,
   noteTooLong,
+  peopleOf,
   refusalsOf,
   type MessageRead,
   unsent,
@@ -3640,7 +3641,7 @@ function idsOf(known: string[], sent: string | undefined): string[] {
 function reachedOf(message: GuestMessageDetails): { reached: number; of: number } {
   return {
     reached: message.reached,
-    of: byGuest(message.deliveries).length + (message.untold?.length ?? 0),
+    of: peopleOf(message),
   };
 }
 

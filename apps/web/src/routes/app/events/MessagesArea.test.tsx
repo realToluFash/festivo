@@ -6671,11 +6671,18 @@ describe('Who it reached, per person (sc-3966)', () => {
       textable: ['g_kwame'],
     });
     let deliveries: unknown[] = [];
+    const row = () =>
+      screen
+        .getAllByRole('button', { name: /Dinner starts at seven/ })[0]
+        ?.getAttribute('aria-label') ?? '';
     await openWho({
+      'GET /api/events/ev_1/messages': () =>
+        json({ messages: [{ ...pageOnly([]), message: undefined, deliveries: 2 }] }),
       'GET /api/events/ev_1/messages/m_1': () => json({ message: pageOnly(deliveries) }),
     });
 
     expect(screen.getByRole('heading', { name: 'Reached 0 of 2', level: 2 })).toBeTruthy();
+    expect(row()).toMatch(/Reached 0 of 2/);
     expect(screen.getByText('2 on their page only')).toBeTruthy();
     expect(screen.getByRole('region', { name: 'On their page only · 2' })).toBeTruthy();
     const kwame = screen.getByText('Kwame Mensah').closest('li') as HTMLElement;
@@ -6699,6 +6706,7 @@ describe('Who it reached, per person (sc-3966)', () => {
     expect(await screen.findByRole('region', { name: 'In progress · 1' })).toBeTruthy();
     expect(screen.getByRole('region', { name: 'On their page only · 1' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Reached 0 of 2', level: 2 })).toBeTruthy();
+    expect(row()).toMatch(/Reached 0 of 2/);
   });
 
   it('keeps Undo on a row marked as told by somebody else while Try SMS was open on it', async () => {

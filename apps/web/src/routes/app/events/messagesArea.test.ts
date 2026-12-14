@@ -5,7 +5,7 @@ import type {
 } from '@soirely/api-client';
 import { describe, expect, it } from 'vitest';
 
-import { firstRefused, refusalsOf, withStream } from './messagesArea.ts';
+import { firstRefused, peopleOf, refusalsOf, withStream } from './messagesArea.ts';
 
 const all = { kind: 'all' } as const;
 
@@ -101,6 +101,25 @@ describe('withStream (qa2 #166521 and the lead on #6741, sc-134137)', () => {
 
   const heard = (message: GuestMessageDetails, at: number) =>
     new Map([[message.id, { message, at }]]);
+
+  it('counts a guest it went to with no channel in the row, as the head does, each guest once', () => {
+    const pageOnly: GuestMessageDetails = {
+      ...followUp,
+      channels: [],
+      deliveries: followUp.deliveries.slice(0, 1),
+      untold: [
+        { guestId: 'g1', name: null },
+        { guestId: 'g2', name: null },
+        { guestId: 'g3', name: null },
+      ],
+    };
+    const [row] = withStream([], 1, heard({ ...pageOnly, deliveries: [] }, 2));
+    const [resent] = withStream([], 1, heard(pageOnly, 2));
+
+    expect(row).toMatchObject({ deliveries: 3 });
+    expect(resent).toMatchObject({ deliveries: 3 });
+    expect(peopleOf(pageOnly)).toBe(3);
+  });
 
   it('puts a message the list has yet to hold first, as the newest row', () => {
     const [row, ...rest] = withStream([first], 1, heard(followUp, 2));
