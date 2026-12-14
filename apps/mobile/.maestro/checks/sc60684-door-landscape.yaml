@@ -3,7 +3,7 @@
 # sc-60684: Check-in with seats and the demo's door state, on the tablet on its side.
 appId: host.exp.Exponent
 env:
-  ORIENT: LANDSCAPE_LEFT
+  ORIENT: ${ORIENT || 'LANDSCAPE_LEFT'}
 ---
 - setOrientation: ${ORIENT}
 - openLink: ${METRO_URL}/--/events/${S}/check-in
