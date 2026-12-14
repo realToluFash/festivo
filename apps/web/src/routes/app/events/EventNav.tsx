@@ -237,7 +237,7 @@ export function EventNav({
   );
 }
 
-type Holds = Pick<OrganisationEvent, 'permissions'>;
+type Holds = { permissions: readonly string[] };
 
 /** The areas the event's sidebar shows this person, in its order. */
 export function shownAreas(
