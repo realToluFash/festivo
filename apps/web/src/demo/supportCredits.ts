@@ -364,19 +364,18 @@ export function creditsSampleFor(
   }
   if (state !== 'approveToNone') return billing;
 
+  const dayAboveApproval: LedgerEntry = {
+    id: 'c5b',
+    at: '2026-12-08T18:30:00Z',
+    credits: -12_400,
+    kind: 'used',
+    channel: 'whatsapp',
+    units: 6_200,
+  };
+
   return {
     ...billing,
-    ledger: [
-      ...billing.ledger,
-      {
-        id: 'c5b',
-        at: '2026-12-08T18:30:00Z',
-        credits: -12_400,
-        kind: 'used',
-        channel: 'whatsapp',
-        units: 6_200,
-      },
-    ].sort((a, b) => b.at.localeCompare(a.at)),
+    ledger: [...billing.ledger, dayAboveApproval].sort((a, b) => b.at.localeCompare(a.at)),
     meter: billing.meter.map((row) =>
       row.kind === 'whatsapp' ? { ...row, now: row.now + 6_200 } : row,
     ),
