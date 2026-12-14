@@ -1640,7 +1640,7 @@ export function EventMessages({
       },
     });
     setOpen({ kind: 'new' });
-    if (beside) setTimeout(() => subjectRef.current?.focus(), SETTLED_MS);
+    if (beside) setTimeout(() => moveScreenReaderFocus(subjectRef.current), SETTLED_MS);
   };
   const fillFrom = useEffectEvent(fill);
 
@@ -1670,7 +1670,7 @@ export function EventMessages({
         before.current = null;
         setDraft(back);
         setOpen({ kind: 'new' });
-        if (beside) setTimeout(() => subjectRef.current?.focus(), SETTLED_MS);
+        if (beside) setTimeout(() => moveScreenReaderFocus(subjectRef.current), SETTLED_MS);
       },
     }),
     [event.id, heldNow, beside],
