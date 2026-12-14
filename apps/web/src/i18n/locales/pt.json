@@ -10517,7 +10517,7 @@
         "backHelp": "Um número inteiro de 1 a {{left, number}}, o que resta nesta linha. Acima de {{above, number}}, aguarda a aprovação de um segundo agente.",
         "backHelpAlways": "Um número inteiro de 1 a {{left, number}}, o que resta nesta linha. Aguarda a aprovação de um segundo agente.",
         "reason": "Motivo",
-        "reasonHelp": "Fica guardado com o seu nome para a equipa da Soirely. O registo de auditoria da organização mostra o Suporte da Soirely.",
+        "reasonHelp": "Fica guardado com o seu nome para a equipa da Soirely. O registo de auditoria da organização mostra Apoio da Soirely.",
         "grantSeen": "O cliente vê-o em Créditos como «Adicionados pelo apoio ao cliente da Soirely».",
         "backSeen": "O cliente vê-o em Créditos como «Créditos devolvidos por mensagens falhadas».",
         "line": "Linha",
