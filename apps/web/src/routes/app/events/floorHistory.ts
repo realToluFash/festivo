@@ -441,6 +441,25 @@ export function placeStep(
   return changes.length === 0 ? null : { kind: 'place', changes };
 }
 
+/** A size or turn saved from a panel, as one step against the plan before it is sent. */
+export function panelStep(
+  plan: SeatingPlan | null,
+  kind: SeatingArrangement['kind'],
+  id: string,
+  to: Partial<Spot>,
+  nameOf: (id: string) => string,
+): RoomStep | null {
+  const from = present(plan, id);
+
+  return from == null
+    ? null
+    : placeStep(
+        plan,
+        [{ id, kind, version: from.version, ...spotOfItem(from, kind), ...to }],
+        nameOf,
+      );
+}
+
 export function madeBack(step: RoomStep): boolean {
   return (
     step.kind === 'add' ||

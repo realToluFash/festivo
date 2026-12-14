@@ -221,6 +221,7 @@ import {
   NO_HISTORY,
   dropped,
   madeBack,
+  panelStep,
   placeStep,
   prepared,
   recorded,
@@ -228,7 +229,14 @@ import {
   shownBy,
   stepped,
 } from './floorHistory.ts';
-import { type KeptStep, forgetKept, forgetStep, keepStep, keptSteps } from './floorKept.ts';
+import {
+  type KeptRef,
+  type KeptStep,
+  forgetKept,
+  forgetStep,
+  keepStep,
+  keptSteps,
+} from './floorKept.ts';
 import {
   CHAIRS_FROM_SCALE,
   SMALL_MAP_FROM_SCALE,
@@ -863,6 +871,8 @@ function Plan({
   const [keyboard, setKeyboard] = useState(false);
   const [heard, setHeard] = useState('');
   const unsaved = useRef<UnsavedStep | null>(null);
+  /** A deletion that never saved, kept on this device: what Undo takes back first. */
+  const lostDelete = useRef<string | null>(null);
   const queued = useRef<Record<string, Placement>>({});
   const sentFor = useRef<Set<string> | null>(null);
   const [histShown, setHistShown] = useState<{ of: string | null; h: History }>({
@@ -1542,7 +1552,12 @@ function Plan({
 
   const remove: PlanApi['remove'] = async (change, id) => {
     const item = id == null ? null : itemOf(id, newest.current);
-    const removed = 'answer' in (await attempt(change, (answer) => answer));
+    const removed =
+      'answer' in
+      (await attempt(
+        item == null ? change : () => keepingDelete([refNow(item.kind, item.one.id)], change),
+        (answer) => answer,
+      ));
 
     if (removed && item != null)
       record({
@@ -1585,7 +1600,9 @@ function Plan({
     });
 
   const record = (step: RoomStep | null) => {
-    if (step != null) setHist(recorded(histNow(), step, newest.current));
+    if (step == null) return;
+    setHist(recorded(histNow(), step, newest.current));
+    setBar((was) => (was?.givesWay === true ? null : was));
   };
 
   const lengths = (cm: number, display: 'short' | 'long' = 'short') =>
@@ -1618,6 +1635,7 @@ function Plan({
     ofUndo: boolean,
     step: RoomStep | null,
     token: string,
+    room = false,
   ): Promise<void> => {
     const versioned = items.map((item) => ({ ...item, version: baseOf(item) }));
     const forget = () => forgetStep(event.id, userId, token);
@@ -1660,7 +1678,7 @@ function Plan({
         if (error instanceof ApiError && error.status === 412 && tool) {
           settle(items);
           setSave('saved');
-          staleStep(error);
+          staleStep(error, room);
           return;
         }
         if (error instanceof ApiError && error.status === 412) {
@@ -1723,9 +1741,11 @@ function Plan({
     for (const item of items) queued.current[item.id] = item;
     setPlacements((was) => ({ ...was, ...Object.fromEntries(items.map((one) => [one.id, one])) }));
     unsaved.current = null;
+    lostDelete.current = null;
     setSave('saving');
     if (tool) setBar(null);
     else dropRefusal();
+    if (step != null) setBar((was) => (was?.givesWay === true ? null : was));
     const mine = tool ? (pressedStep.current += 1) : 0;
 
     queue.current = queue.current.then(() => {
@@ -1778,6 +1798,25 @@ function Plan({
 
   const versionNow = (id: string): number => itemOf(id, newest.current)?.one.version ?? 0;
   const refNow = (kind: FloorItem['kind'], id: string) => ({ kind, id, version: versionNow(id) });
+
+  /** A deletion is kept on this device until it is saved, as a move is (sc-5029). */
+  const keepingDelete = <A,>(refs: KeptRef[], send: () => Promise<A>): Promise<A> => {
+    const token = stepToken();
+
+    lostDelete.current = null;
+    keepStep(event.id, userId, { token, items: [], deletes: refs });
+    return send().then(
+      (answer) => {
+        forgetStep(event.id, userId, token);
+        return answer;
+      },
+      (error: unknown) => {
+        if (error instanceof ApiError && error.status < 500) forgetStep(event.id, userId, token);
+        else lostDelete.current = token;
+        throw error;
+      },
+    );
+  };
 
   const stepDone = (words: string, undo: () => unknown, room = false) => {
     if (runningStep.current === pressedStep.current) setBar({ tone: 'undo', words, undo, room });
@@ -1897,6 +1936,7 @@ function Plan({
     const ids = shownBy(ready.step, ready.way).map((id) => renamed[id] ?? id);
     const words = t(ready.way === 'undo' ? 'seating.undone' : 'seating.redone');
     const cameBack = ids.length > 0 && madeBack(ready.step);
+    const removed = ids.length === 0 && madeBack(ready.step) && ready.skipped.length === 0;
     const firstItem = () =>
       [...document.querySelectorAll<SVGElement>(`.st-room :is(${ITEM})`)].find((item) =>
         ITEM_ATTRIBUTES.some((name) => ids.includes(item.getAttribute(name) ?? '')),
@@ -1917,6 +1957,7 @@ function Plan({
       const first = firstItem();
 
       if (first != null) keepClear(first);
+      if (removed) return document.querySelector<HTMLElement>('.st-bar [data-said="bar"]');
       if (from !== 'bar' && !focusLost()) return null;
       if (first != null && (cameBack || ready.skipped.length > 0)) return first;
       return ready.skipped.length > 0
@@ -1969,6 +2010,7 @@ function Plan({
             undoing.current,
             null,
             stepToken(),
+            true,
           );
           return;
         }
@@ -1979,7 +2021,7 @@ function Plan({
         finishRoom(ready, from, renamed, remade);
       } catch (error) {
         setSave('saved');
-        if (error instanceof ApiError && error.status === 412) staleStep(error);
+        if (error instanceof ApiError && error.status === 412) staleStep(error, true);
         else if (
           error instanceof ApiError &&
           (error.is('seating_undo_stale') || error.is('seating_guests_seated'))
@@ -2000,14 +2042,20 @@ function Plan({
     setKept([]);
   };
 
-  /** The kept steps saved in the order they were made, against the versions they were made on; Restore is then one step in the history. */
+  /** The kept steps saved in the order they were made, against the versions they were made on, each one after the next carrying the version the one before it saved; Restore is then one step in the history. */
   const restoreKept = () => {
     const steps = kept;
 
     setKept([]);
     queue.current = queue.current.then(async () => {
       const made = new Map<string, PlaceChange>();
+      const deleted: RoomStep[] = [];
       const ids: string[] = [];
+      const ownSince = new Map<string, number>();
+      const since = <I extends { id: string; version: number }>(item: I): I => ({
+        ...item,
+        version: ownSince.get(`${item.id}@${item.version}`) ?? item.version,
+      });
       let saved = 0;
       let lost = 0;
       let rest: KeptStep[] = [];
@@ -2019,20 +2067,38 @@ function Plan({
           itemOf(id, newest.current) != null ||
           (newest.current?.features.some((feature) => feature.id === id) ?? false);
 
-        if (!one.items.every((item) => there(item.id))) {
+        const deletes = one.deletes ?? [];
+
+        if (![...one.items, ...deletes].every((item) => there(item.id))) {
           lost += 1;
           forget();
           continue;
         }
         const step = placeStep(newest.current, one.items, nameById);
+        const gone = deletes.flatMap((ref) => itemOf(ref.id, newest.current) ?? []);
 
         try {
-          const now = await api.arrangeSeating(event.id, [...one.items]);
+          let now: Seating;
 
+          if (deletes.length > 0) {
+            const answer = await api.deleteSeatingItems(event.id, deletes.map(since), true);
+
+            deleted.push({
+              kind: 'delete',
+              made: gone.map((item) => ({
+                id: item.one.id,
+                name: itemName(t, item),
+                item: restoredWith(item, answer.moves),
+              })),
+            });
+            now = answer.seating;
+          } else now = await api.arrangeSeating(event.id, one.items.map(since));
           newest.current = now.plan;
           onSeating(now);
           forget();
           saved += 1;
+          for (const item of one.items)
+            ownSince.set(`${item.id}@${item.version}`, versionOf(item.id));
           for (const change of step?.kind === 'place' ? step.changes : [])
             made.set(change.id, {
               ...change,
@@ -2050,9 +2116,18 @@ function Plan({
         }
       }
       setSave('saved');
-      if (made.size > 0)
+      const done: RoomStep[] = [
+        ...(made.size > 0 ? [{ kind: 'place' as const, changes: [...made.values()] }] : []),
+        ...deleted,
+      ];
+
+      if (done.length > 0)
         setHist(
-          recorded(histNow(), { kind: 'place', changes: [...made.values()] }, newest.current),
+          recorded(
+            histNow(),
+            done.length === 1 ? done[0]! : { kind: 'many', steps: done },
+            newest.current,
+          ),
         );
       if (rest.length > 0) {
         setKept(rest);
@@ -2069,7 +2144,7 @@ function Plan({
       barTakesFocus.current = false;
       pick([...new Set(ids)]);
       setBar(
-        made.size > 0
+        done.length > 0
           ? {
               tone: lost === 0 ? 'undo' : 'amber',
               words,
@@ -2093,6 +2168,14 @@ function Plan({
   };
   const pressUndo = (from: 'button' | 'key') => {
     const never = unsaved.current;
+    const lost = lostDelete.current;
+
+    if (lost != null) {
+      lostDelete.current = null;
+      forgetStep(event.id, userId, lost);
+      setBar({ tone: 'undo', words: t('seating.undone') });
+      return;
+    }
 
     if (never != null && save === 'notSaved') {
       unsaved.current = null;
@@ -2526,7 +2609,8 @@ function Plan({
     };
   }, []);
 
-  const staleStep = (error: ApiError) => {
+  /** A tool's 412 says the choice changed under it; an Undo or Redo's says sc-5028's words (sc-5029). */
+  const staleStep = (error: ApiError, room = false) => {
     const stale = error.problem.stale?.[0];
     const item = stale == null ? null : itemOf(stale, newest.current);
     const name = error.problem.changedBy;
@@ -2534,7 +2618,9 @@ function Plan({
     refuseStep(
       name == null || item == null
         ? t('seating.notSaved')
-        : t('seating.stepChanged', { name, table: itemName(t, item) }),
+        : room
+          ? t('seating.stepRefused', { name, item: itemName(t, item) })
+          : t('seating.stepChanged', { name, table: itemName(t, item) }),
     );
     setReloads((n) => n + 1);
     reload();
@@ -2550,6 +2636,7 @@ function Plan({
   ) => {
     setSave('saving');
     setBar(null);
+    lostDelete.current = null;
     const mine = (pressedStep.current += 1);
 
     queue.current = queue.current.then(async () => {
@@ -2680,11 +2767,11 @@ function Plan({
 
   const deleteStep = (items: FloorItem[]) => {
     runStep(
-      () =>
-        api.deleteSeatingItems(
-          event.id,
-          items.map((item) => refNow(item.kind, item.one.id)),
-        ),
+      () => {
+        const refs = items.map((item) => refNow(item.kind, item.one.id));
+
+        return keepingDelete(refs, () => api.deleteSeatingItems(event.id, refs));
+      },
       (answer) => {
         const freed = answer.moves;
         const tables = onlyTables(items);
@@ -3119,6 +3206,8 @@ function Plan({
     ask: setAsking,
     showOutside: setOutside,
     arrange,
+    panelStep: (kind, id, to) => panelStep(newest.current, kind, id, to, nameById),
+    record,
     startPlacing,
   };
   const { addRow, addSeat } = useAddRowAndSeat(ctx);
@@ -3691,6 +3780,7 @@ function Plan({
                   }).then((done) => {
                     if (done) undone();
                   }),
+                givesWay: true,
               });
             }}
           />

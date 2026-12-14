@@ -67,6 +67,7 @@ import { Overlaps, PositionFields } from './SeatingArrange.tsx';
 import { ColleagueNote, ColleagueOutline, StackPills } from './SeatingPresence.tsx';
 import { chairKey } from './seatingPills.ts';
 import { sayChosen, usePills, useRings } from './seatingRings.ts';
+import { type RoomStep, type Spot } from './floorHistory.ts';
 import { placementOf } from './seatingItems.ts';
 import { hasProposed, proposedAt, proposedChairWord } from './autoSeat.ts';
 import { nameWidth } from './seatingCaption.ts';
@@ -1057,9 +1058,12 @@ export function TablePanel({
     changes: Parameters<typeof api.changeSeatingTable>[2],
     field?: string,
     line: string | null = null,
+    sized?: Partial<Spot>,
   ) => {
     let saved = false;
+    let step: RoomStep | null = null;
     const refused = await ctx.send(async () => {
+      if (sized != null) step = ctx.panelStep('table', table.id, sized);
       const answer = await api.changeSeatingTable(
         ctx.event.id,
         table.id,
@@ -1072,6 +1076,7 @@ export function TablePanel({
     }, field);
 
     if (saved) ctx.keepNote(line == null ? null : { id: table.id, line });
+    if (saved) ctx.record(step);
     return refused;
   };
 
@@ -1079,7 +1084,9 @@ export function TablePanel({
     const read = readSize(t, locale, text, ctx.system);
 
     if ('refused' in read) return read.refused;
-    return change(round ? { widthCm: read.cm, lengthCm: read.cm } : { [key]: read.cm }, key);
+    const sized = round ? { widthCm: read.cm, lengthCm: read.cm } : { [key]: read.cm };
+
+    return change(sized, key, null, sized);
   }
 
   function seats(text: string): Promise<string | null> | string {

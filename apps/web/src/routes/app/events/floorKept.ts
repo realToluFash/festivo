@@ -6,10 +6,17 @@ const DAY_MS = 86_400_000;
 
 export type KeptItem = SeatingArrangement & { version: number };
 
-/** A step not yet saved, with the versions it was made against (sc-5029). */
+export interface KeptRef {
+  kind: 'table' | 'row' | 'seat';
+  id: string;
+  version: number;
+}
+
+/** A step not yet saved, with the versions it was made against (sc-5029): a move, turn or resize, or a deletion. */
 export interface KeptStep {
   token: string;
   items: readonly KeptItem[];
+  deletes?: readonly KeptRef[];
 }
 
 interface Stored {

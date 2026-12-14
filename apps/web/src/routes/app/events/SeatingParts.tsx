@@ -4,6 +4,7 @@ import {
   type OrganisationEvent,
   type RoomFeature,
   type Seating,
+  type SeatingArrangement,
   type SeatingPlan,
   type SeatingRow,
   type SeatingSection,
@@ -18,6 +19,7 @@ import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState 
 import { useTranslation } from 'react-i18next';
 
 import { Glyph } from '../../../components/Glyph.tsx';
+import { type RoomStep, type Spot } from './floorHistory.ts';
 import { type Placement, type Placing } from './seatingItems.ts';
 
 export type Panel =
@@ -92,6 +94,9 @@ export interface PlanApi {
   showOutside: (outside: Outside | null) => void;
   /** Moves, turns or resizes as one step, kept on screen until it is saved (sc-5028). */
   arrange: (items: Placement[]) => void;
+  /** A size or turn the panel saves on its own path: the step, taken just before it is sent, and recorded once it is saved (sc-5029). */
+  panelStep: (kind: SeatingArrangement['kind'], id: string, to: Partial<Spot>) => RoomStep | null;
+  record: (step: RoomStep | null) => void;
   /** Add, then a click on the floor places it. */
   startPlacing: (placing: Placing) => void;
 }

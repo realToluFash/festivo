@@ -42,6 +42,7 @@ import {
   outlineOf,
 } from './roomFeatures.ts';
 import { f, rotations } from './seatingDraw.ts';
+import { type RoomStep } from './floorHistory.ts';
 import { type Placement } from './seatingItems.ts';
 import { Added, Line, type PlanApi } from './SeatingParts.tsx';
 import { centimetreUnit, lengthWords, tableSizeField, tableSideWords } from './seatingUnits.ts';
@@ -894,22 +895,34 @@ export function FeaturePanel({
     }
     setErrors({});
     let refusedFields: DraftErrors = {};
+    let step: RoomStep | null = null;
     const refused = await ctx.send(
       () => {
         const now = ctx.newest(feature);
 
-        return api.changeRoomFeature(
-          ctx.event.id,
-          feature.id,
-          {
-            name: draft.name.trim() === '' ? null : draft.name.trim(),
-            shape: draft.shape,
-            widthCm,
-            lengthCm,
-            rotation: draft.rotation,
-          },
-          now.version,
-        );
+        step = ctx.panelStep('feature', feature.id, {
+          widthCm,
+          lengthCm,
+          rotation: draft.rotation,
+        });
+
+        return api
+          .changeRoomFeature(
+            ctx.event.id,
+            feature.id,
+            {
+              name: draft.name.trim() === '' ? null : draft.name.trim(),
+              shape: draft.shape,
+              widthCm,
+              lengthCm,
+              rotation: draft.rotation,
+            },
+            now.version,
+          )
+          .then((answer) => {
+            ctx.record(step);
+            return answer;
+          });
       },
       'name',
       (error: ApiError) => {
