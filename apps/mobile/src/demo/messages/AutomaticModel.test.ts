@@ -407,10 +407,10 @@ describe('Reminders to answer’s own figure (sc-5937), as the web’s', () => {
 
   it('words the invitation’s line in the plural family, and leaves it out at 0 or with the message off', () => {
     expect(remindersLine(1)).toBe(
-      'Reminders to answer then go the same way, using up to about 1 credit if nobody answers.',
+      'Reminders to answer then go out too. Their texts use up to about 1 credit if nobody answers.',
     );
     expect(remindersLine(292)).toBe(
-      'Reminders to answer then go the same way, using up to about 292 credits if nobody answers.',
+      'Reminders to answer then go out too. Their texts use up to about 292 credits if nobody answers.',
     );
     expect(remindersLine(0)).toBeNull();
     expect(remindersLine(292, false)).toBeNull();

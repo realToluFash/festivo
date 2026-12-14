@@ -140,9 +140,9 @@ export const AW = {
   keepOn: 'Keep it on',
   paid: 'Also by SMS and WhatsApp',
   remindersLine_one:
-    'Reminders to answer then go the same way, using up to about {count} credit if nobody answers.',
+    'Reminders to answer then go out too. Their texts use up to about {count} credit if nobody answers.',
   remindersLine_other:
-    'Reminders to answer then go the same way, using up to about {count} credits if nobody answers.',
+    'Reminders to answer then go out too. Their texts use up to about {count} credits if nobody answers.',
   credits_one: 'About {count} credit',
   credits_other: 'About {count} credits',
   gone_one: 'Sent on {date}, to 1 guest.',

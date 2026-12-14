@@ -108,7 +108,7 @@ describe('send invitations from the composer, the rules (sc-3971)', () => {
       instead: null,
       waits: null,
       reminders:
-        'Reminders to answer then go the same way, using up to about 124 credits if nobody answers.',
+        'Reminders to answer then go out too. Their texts use up to about 124 credits if nobody answers.',
     });
   });
 
@@ -119,7 +119,7 @@ describe('send invitations from the composer, the rules (sc-3971)', () => {
     if (emailOnly.kind !== 'check' || already.kind !== 'check') throw new Error('refused');
     expect(emailOnly.reminders).toBeNull();
     expect(already.reminders).toBe(
-      'Reminders to answer then go the same way, using up to about 124 credits if nobody answers.',
+      'Reminders to answer then go out too. Their texts use up to about 124 credits if nobody answers.',
     );
   });
 

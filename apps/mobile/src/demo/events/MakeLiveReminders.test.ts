@@ -20,7 +20,7 @@ const lineIn = (state: State): string | null => {
 };
 
 const LINE = (count: number) =>
-  `Reminders to answer then go the same way, using up to about ${count} credits if nobody answers.`;
+  `Reminders to answer then go out too. Their texts use up to about ${count} credits if nobody answers.`;
 
 describe('Make live’s offer says what Reminders to answer will then take (sc-5937), as the web’s', () => {
   it('counts both reminders before the reply-by for each texted guest, by text at its parts: 2 × (124 + 18 + 4)', () => {
@@ -46,7 +46,7 @@ describe('Make live’s offer says what Reminders to answer will then take (sc-5
     ).toBeNull();
     expect(offerRemindersLine({ line: null, waiting: 0 }, 292)).toBeNull();
     expect(offerRemindersLine({ line: 'Texts use 2 credits.', waiting: 0 }, 1)).toBe(
-      'Reminders to answer then go the same way, using up to about 1 credit if nobody answers.',
+      'Reminders to answer then go out too. Their texts use up to about 1 credit if nobody answers.',
     );
   });
 

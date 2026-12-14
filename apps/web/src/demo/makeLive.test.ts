@@ -134,7 +134,7 @@ describe('Make live and the offer to send invitations (sc-3971)', () => {
       either: null,
       waits: null,
       reminders:
-        'Reminders to answer then go the same way, using up to about 292 credits if nobody answers.',
+        'Reminders to answer then go out too. Their texts use up to about 292 credits if nobody answers.',
     });
   });
 
@@ -170,14 +170,14 @@ describe('Make live and the offer to send invitations (sc-3971)', () => {
       either: 'Email goes either way.',
       waits: '1 SMS message will wait for credits.',
       reminders:
-        'Reminders to answer then go the same way, using up to about 292 credits if nobody answers.',
+        'Reminders to answer then go out too. Their texts use up to about 292 credits if nobody answers.',
     });
     expect(costOf(offered('makeLiveOfferWaits'))).toEqual({
       credits: null,
       either: 'Email goes either way.',
       waits: '3 SMS messages will wait for credits.',
       reminders:
-        'Reminders to answer then go the same way, using up to about 292 credits if nobody answers.',
+        'Reminders to answer then go out too. Their texts use up to about 292 credits if nobody answers.',
     });
     expect(
       costOf({
@@ -280,7 +280,7 @@ describe('Make live sends WhatsApp in place of the text (sc-45251)', () => {
       either: 'Email goes either way.',
       waits: '2 WhatsApp messages will wait for credits. 1 SMS message will wait for credits.',
       reminders:
-        'Reminders to answer then go the same way, using up to about 22 credits if nobody answers.',
+        'Reminders to answer then go out too. Their texts use up to about 22 credits if nobody answers.',
     });
   });
 });
@@ -294,7 +294,7 @@ describe('The offer says what Reminders to answer will then take (sc-5937)', () 
     expect(offered('makeLiveOfferWhatsApp').reminders).toBe(22);
     expect(offered('makeLiveOfferWhatsAppOnly').reminders).toBe(16);
     expect(costOf(offered('makeLiveOfferWhatsAppOnly')).reminders).toBe(
-      'Reminders to answer then go the same way, using up to about 16 credits if nobody answers.',
+      'Reminders to answer then go out too. Their texts use up to about 16 credits if nobody answers.',
     );
   });
 
@@ -317,7 +317,7 @@ describe('The offer says what Reminders to answer will then take (sc-5937)', () 
 
   it('says 1 credit in the singular', () => {
     expect(costOf({ ...offered('makeLiveOffer'), reminders: 1 }).reminders).toBe(
-      'Reminders to answer then go the same way, using up to about 1 credit if nobody answers.',
+      'Reminders to answer then go out too. Their texts use up to about 1 credit if nobody answers.',
     );
   });
 });

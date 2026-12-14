@@ -171,16 +171,16 @@ describe('the invitation by WhatsApp (sc-45251)', () => {
 describe('the invitation’s check says what Reminders to answer then take (sc-5937)', () => {
   it('counts one reminder each before replies close, by WhatsApp where the invitation goes by it: 2 + 2 + 2 + 2 + 5, then texts 124 + 4 + 4 + 26 + 18', () => {
     expect(checked('marketing', ALL_THREE).reminders).toBe(
-      'Reminders to answer then go the same way, using up to about 189 credits if nobody answers.',
+      'Reminders to answer then go out too. Their texts use up to about 189 credits if nobody answers.',
     );
     expect(checked('utility', NO_SMS).reminders).toBe(
-      'Reminders to answer then go the same way, using up to about 15 credits if nobody answers.',
+      'Reminders to answer then go out too. Their texts use up to about 15 credits if nobody answers.',
     );
   });
 
   it('keeps the line while WhatsApp invitations wait for credits', () => {
     expect(checked('utility', NO_SMS, 0).reminders).toBe(
-      'Reminders to answer then go the same way, using up to about 15 credits if nobody answers.',
+      'Reminders to answer then go out too. Their texts use up to about 15 credits if nobody answers.',
     );
   });
 });

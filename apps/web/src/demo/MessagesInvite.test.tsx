@@ -192,7 +192,7 @@ describe('Send invitations from Messages at a desk (sc-3971)', () => {
     ).toBeDefined();
     expect(
       within(card()).getByText(
-        'Reminders to answer then go the same way, using up to about 124 credits if nobody answers.',
+        'Reminders to answer then go out too. Their texts use up to about 124 credits if nobody answers.',
       ),
     ).toBeDefined();
     expect(note().readOnly).toBe(true);
