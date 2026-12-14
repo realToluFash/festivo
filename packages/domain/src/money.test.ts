@@ -94,6 +94,12 @@ describe('readWhole (sc-169217)', () => {
       expect(readWhole(raw, 'en')).toBeNull();
   });
 
+  it('reads a leading zero as the API does', () => {
+    expect(readWhole('0400', 'en')).toBe(400);
+    expect(readWhole('007', 'en')).toBe(7);
+    expect(readWhole('0,400', 'en')).toBe(400);
+  });
+
   it('reads a no-break or narrow no-break space in every language', () => {
     for (const language of ['en', 'es', 'pt'] as const)
       for (const raw of ['4\u00A0000', '4\u202F000']) expect(readWhole(raw, language)).toBe(4000);

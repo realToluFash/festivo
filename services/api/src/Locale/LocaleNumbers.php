@@ -10,6 +10,7 @@ use Psl\Iter;
 use Psl\Math;
 use Psl\Regex;
 use Psl\Str;
+use Psl\Type;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /** A number in the reader's locale (CLDR) for a message to quote, never written into a translation: en 2,000, fr 2 000, es and pt 2000, as the clients write it (sc-92, sc-3917). */
@@ -50,7 +51,7 @@ final readonly class LocaleNumbers
 
         $digits = null === $separator ? $text : Str\replace($text, $separator, '');
 
-        return Str\length($digits) <= 15 ? Str\to_int($digits) : null;
+        return Str\length($digits) <= 15 ? Type\int()->coerce($digits) : null;
     }
 
     /** Bytes in the largest of MB, GB and TB in which it is at least 1 (MB below 1 MB), at most one decimal, rounded down, as Plan & billing writes them: a size never reads as the included amount before it is reached. */

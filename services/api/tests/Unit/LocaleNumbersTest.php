@@ -49,6 +49,7 @@ final class LocaleNumbersTest extends TestCase
             yield $locale . ' space' => [$locale, '4 000', 4000];
             yield $locale . ' no-break space' => [$locale, "4\u{A0}000", 4000];
             yield $locale . ' narrow no-break space' => [$locale, "4\u{202F}000", 4000];
+            yield $locale . ' a leading zero' => [$locale, '0400', 400];
             yield $locale . ' padded' => [$locale, " 4000\u{A0}", 4000];
             yield $locale . ' two kinds of space' => [$locale, "4 000\u{A0}000", null];
             yield $locale . ' a sign' => [$locale, '-4000', null];
@@ -58,6 +59,7 @@ final class LocaleNumbersTest extends TestCase
 
         foreach (['en', 'de'] as $locale) {
             yield $locale . ' comma' => [$locale, '4,000', 4000];
+            yield $locale . ' a leading zero grouped' => [$locale, '0,400', 400];
             yield $locale . ' millions' => [$locale, '1,234,567', 1_234_567];
             yield $locale . ' decimal' => [$locale, '4.5', null];
             yield $locale . ' the other separator' => [$locale, '4.000', null];
