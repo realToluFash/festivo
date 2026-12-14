@@ -30,6 +30,7 @@ import type { AreaKey } from '../events/EventsSample.ts';
 import {
   type BudgetState,
   LIVE_CHANGE,
+  backOf,
   canSend,
   days,
   dueItemOf,
@@ -247,11 +248,12 @@ function BudgetArea({
       />
     );
 
+  const to = backOf(view, phone);
   const back =
-    view.page === 'payers'
-      ? { label: W.budget, onPress: toBudget }
-      : view.page === 'payer'
-        ? { label: W.whoIsPaying, onPress: toPayers }
+    to === 'payers'
+      ? { label: W.whoIsPaying, onPress: toPayers }
+      : to === 'home'
+        ? { label: W.budget, onPress: toBudget }
         : null;
   const foot = Math.max(insets.bottom - tokens.spaceXxs, tokens.spaceLg);
   const pinned =

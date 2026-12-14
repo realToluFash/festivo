@@ -1166,6 +1166,12 @@ export function canSend(m: BudgetModel): boolean {
   return m.link === 'live';
 }
 
+/** Where Back goes: one back from Who is paying is the Budget tab at every layout, and only the phone has a payer's own page to come back from (sc-30200). */
+export function backOf(view: View, phone: boolean): 'home' | 'payers' | null {
+  if (view.page === 'home') return null;
+  return phone && view.page === 'payer' ? 'payers' : 'home';
+}
+
 /** Mark paid shows only with a connection, the figures current and `vendors` on (sc-93). */
 export function canMark(m: BudgetModel): boolean {
   return m.link === 'live' && m.vendors === 'on' && m.figures === 'shown';

@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { AS_OF, canSend, staleOf, startOf } from './BudgetModel.ts';
+import { AS_OF, backOf, canSend, staleOf, startOf } from './BudgetModel.ts';
 import { REMOVED_PAYER } from './BudgetSample.ts';
 import { W, say } from './BudgetWords.ts';
 
@@ -95,9 +95,20 @@ describe('Send to a payer (sc-1300) after a server error', () => {
 });
 
 describe('Back from Who is paying (sc-30200)', () => {
-  it('is the Budget tab on the tablet upright too, not only on the phone', () => {
-    const screen = source('BudgetScreen.tsx');
-    expect(screen).toContain('back={back}');
-    expect(screen).not.toContain('phoneBack=');
+  const payer = { page: 'payer', key: 'obi' } as const;
+
+  it('goes from a payer to the list of payers on the phone', () => {
+    expect(backOf(payer, true)).toBe('payers');
+    expect(backOf({ page: 'payers' }, true)).toBe('home');
+  });
+
+  it('is the Budget tab on a tablet, which draws a payer inside Who is paying', () => {
+    expect(backOf({ page: 'payers' }, false)).toBe('home');
+    expect(backOf(payer, false)).toBe('home');
+  });
+
+  it('is not offered on the Budget tab itself', () => {
+    expect(backOf({ page: 'home' }, true)).toBeNull();
+    expect(backOf({ page: 'home' }, false)).toBeNull();
   });
 });
