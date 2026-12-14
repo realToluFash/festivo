@@ -12,6 +12,7 @@ import {
   seatChipsOf,
   seatGroupChip,
   seatNamesAt,
+  seatPlanLine,
   isAssistantsProposal,
   seatOfferOf,
   settledSeatOutcome,
@@ -68,6 +69,15 @@ const FRIENDS = [
   guest('rui', 'Rui Duarte', { leadId: 'ines', groupName: 'Friends' }),
 ];
 const MARTA = guest('marta', 'Marta Silva');
+
+function say(key: string, args?: Record<string, unknown>): string {
+  if (key === 'seatAssist.plusUnnamed') return `${String(args?.names)} + ${String(args?.count)}`;
+  if (key === 'seatAssist.guestsOf')
+    return `${String(args?.count)} guest${args?.count === 1 ? '' : 's'} of ${String(args?.name)}`;
+  if (key === 'seatAssist.planFor')
+    return `A plan for ${String(args?.n)} of ${String(args?.count)}`;
+  return key;
+}
 
 function refs(ids: string[]) {
   return Object.fromEntries(ids.map((id) => [`g${id}`, { guestId: id, name: id }]));
@@ -197,8 +207,6 @@ describe('the card (sc-3993)', () => {
     ];
     const imran = guest('imran', 'Imran Ali');
     const seated = plan([...AMAKA, ...chidi, imran]);
-    const say = (key: string, args?: Record<string, unknown>) =>
-      key === 'seatAssist.plusUnnamed' ? `${String(args?.names)} + ${String(args?.count)}` : key;
     const namesOf = (ids: string[]) =>
       seatNamesAt(
         say as never,
@@ -215,7 +223,51 @@ describe('the card (sc-3993)', () => {
     expect(namesOf(['amaka', 'amaka2', 'amaka3', 'chidi', 'ngozi', 'chidi2'])).toBe(
       'Amaka + 2, Chidi + 1 and Ngozi',
     );
-    expect(namesOf(['imran', 'amaka2'])).toBe('Imran + 1');
+  });
+
+  it('counts the unnamed places of a household without its named guest as theirs, by full name (sc-5223)', () => {
+    const chief = { leadId: 'chief', household: 'Chief Okonkwo-Williams' };
+    const household = plan([
+      guest('ifeoma', 'Ifeoma Okonkwo', chief),
+      guest('kamsi', 'Kamsi Okonkwo', chief),
+      guest('place1', null, chief),
+      guest('place2', null, chief),
+      guest('imran', 'Imran Ali'),
+    ]);
+    const namesOf = (ids: string[]) =>
+      seatNamesAt(
+        say as never,
+        'en',
+        household,
+        { names: {} } as unknown as SeatCard,
+        { seats: ids.map((guestId) => ({ guestId })) } as never,
+      );
+
+    expect(namesOf(['imran', 'place1', 'place2'])).toBe(
+      'Imran and 2 guests of Chief Okonkwo-Williams',
+    );
+    expect(namesOf(['place1', 'place2'])).toBe('2 guests of Chief Okonkwo-Williams');
+    expect(namesOf(['place1', 'ifeoma', 'kamsi', 'imran'])).toBe(
+      'Ifeoma, Kamsi, 1 guest of Chief Okonkwo-Williams and Imran',
+    );
+  });
+
+  it('counts a guest’s companions as theirs, by full name, once that guest is seated elsewhere', () => {
+    const seatedAlone = plan([
+      { ...AMAKA[0], seat: { kind: 'table', id: 't1', seat: 1 } } as unknown as SeatingGuest,
+      ...AMAKA.slice(1),
+      guest('lucia', 'Lucía Pérez'),
+    ]);
+
+    expect(
+      seatNamesAt(
+        say as never,
+        'en',
+        seatedAlone,
+        { names: {} } as unknown as SeatCard,
+        { seats: ['amaka2', 'amaka3', 'lucia'].map((guestId) => ({ guestId })) } as never,
+      ),
+    ).toBe('2 guests of Amaka Eze and Lucía');
   });
 
   it('says to ask again for the rest over 500', () => {
@@ -344,6 +396,38 @@ describe('Accept, Discard and Undo on the card (sc-3993, sc-147449)', () => {
       ['t8', 'cleared', false],
       ['t4', 'accepted', false],
     ]);
+  });
+
+  it('keeps the first line as the card arrived through a guest seated by a colleague, Accept all, Undo and Discard, while Accept all counts who is still proposed', () => {
+    const made = card();
+    const colleagueSeated = plan([
+      ...AMAKA.slice(0, 2),
+      { ...AMAKA[2], seat: { kind: 'table', id: 't1', seat: 2 } } as unknown as SeatingGuest,
+      ...FRIENDS,
+      MARTA,
+    ]);
+    const acceptAll = (now: SeatCard) =>
+      acceptableSeatRows(now, colleagueSeated, null).reduce((sum, row) => sum + row.people, 0);
+    const line = (now: SeatCard) => seatPlanLine(say as never, now);
+
+    expect(line(made)).toBe('A plan for 5 of 6');
+    expect(acceptAll(made)).toBe(4);
+
+    const sent = acceptableSeatRows(made, colleagueSeated, null);
+    const accepted = settledSeatRows(made, sent, ['t8', 't4'], []);
+    expect(line(accepted)).toBe('A plan for 5 of 6');
+    expect(acceptAll(accepted)).toBe(0);
+
+    const undone = undoneSeatRows(accepted, ['t8']);
+    expect(line(undone)).toBe('A plan for 5 of 6');
+    expect(acceptAll(undone)).toBe(2);
+
+    expect(line(clearedSeatRows(undone, pendingSeatRows(undone, colleagueSeated), 'Rest.'))).toBe(
+      'A plan for 5 of 6',
+    );
+    expect(line(discardedSeatRow(made, sent[0] as SeatCard['rows'][number]))).toBe(
+      'A plan for 5 of 6',
+    );
   });
 
   it('puts the tables an Accept seated back to pending on Undo, and nothing else', () => {

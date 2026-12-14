@@ -3778,7 +3778,9 @@
     "banner": "Dashed seats are proposed, not seated. Nobody is messaged until you accept.",
     "tableProposed": "{{name}}, seats proposed by the assistant",
     "plusUnnamed_one": "{{names}} + {{count, number}}",
-    "plusUnnamed_other": "{{names}} + {{count, number}}"
+    "plusUnnamed_other": "{{names}} + {{count, number}}",
+    "guestsOf_one": "{{count, number}} guest of {{name}}",
+    "guestsOf_other": "{{count, number}} guests of {{name}}"
   },
   "draftAssist": {
     "reminder": "Draft a reminder to those who haven’t replied",
