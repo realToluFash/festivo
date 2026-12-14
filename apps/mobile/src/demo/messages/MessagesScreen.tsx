@@ -664,8 +664,8 @@ export function MessagesScreen({
         setTimeout(() => focusChecked(field), 50);
       }
     },
-    onResent: (sent) => {
-      dispatch({ type: 'resent' });
+    onResent: (sent, ticks) => {
+      dispatch({ type: 'resent', ticks });
       if (onConfirmPress(m.soirelyStop) === 'refuse') return;
       dispatch({ type: 'told', words: say.queued(sent) });
     },

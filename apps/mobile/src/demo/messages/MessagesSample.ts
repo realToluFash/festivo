@@ -477,6 +477,7 @@ export type GroupKey =
   | 'none'
   | 'cant'
   | 'stopped'
+  | 'pageOnly'
   | 'reached';
 
 export interface ReachGroup {

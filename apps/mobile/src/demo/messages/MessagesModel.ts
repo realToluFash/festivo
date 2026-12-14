@@ -106,6 +106,7 @@ import {
   toStartOf,
 } from './ToAudience.ts';
 import { idOf } from './ToSample.ts';
+import { PAGE_ONLY, pageOnlyPerson } from './PageOnlySample.ts';
 import { reasonPerson } from './ReasonsSample.ts';
 import {
   SOIRELY_STOP_STATES,
@@ -512,6 +513,9 @@ export interface Messages {
   /** The person whose Try SMS instead is open, and what Send by SMS did, by message. */
   trying?: string | null;
   texted?: Partial<Record<string, Texted>>;
+  /** A resend of a message that went on no channel: the channels each person was told on, and how many of those not drawn it told (sc-3966, Decided 14 Dec). */
+  resentOn?: Partial<Record<string, readonly ChannelKey[]>>;
+  resentOut?: number;
   /** A day's Reminders to answer as its own row in Done (sc-3974, #108088). */
   autoSent?: boolean;
   /** Opened while its deliveries load: the head and line show, the receipt is quiet shapes (pm, 29 Nov, on #108146). */
@@ -1224,6 +1228,19 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
       };
     case 'reachedQuiet':
       return { ...startOf('sentReached', wide), sample: 'nightText' };
+    case 'sentPageOnly':
+      return {
+        ...BASE,
+        thread: NEW_THREAD,
+        draft: { ...sampleDraft('sent'), channels: { email: false, sms: false, wa: false } },
+        open: { kind: 'reached', of: 'draft' },
+      };
+    case 'sentPageOnlyResent':
+      return {
+        ...startOf('sentPageOnly', wide),
+        resentOn: { 'draft.kwame': ['email'], 'draft.marta': ['email'] },
+        resentOut: PAGE_ONLY.drawnOut,
+      };
     default:
       return BASE;
   }
@@ -1286,7 +1303,7 @@ export type Action =
   | { type: 'cancelTrySms' }
   | { type: 'sendBySms'; key: PersonKey }
   | { type: 'resending'; open: boolean }
-  | { type: 'resent' }
+  | { type: 'resent'; ticks?: Readonly<Record<ChannelKey, boolean>> }
   | { type: 'bell'; open: boolean }
   | { type: 'allRead' }
   | { type: 'told'; words: string | null }
@@ -1815,7 +1832,7 @@ export function reduce(m: Messages, action: Action): Messages {
     case 'cancelTrySms':
       return { ...m, trying: null };
     case 'sendBySms': {
-      const mobile = reasonPerson(action.key)?.mobile;
+      const mobile = (reasonPerson(action.key) ?? pageOnlyPerson(action.key))?.mobile;
       if (m.closed != null || mobile == null) return m;
       const refused = stopRefused(m, `person.${action.key}`);
       if (refused != null) return refused;

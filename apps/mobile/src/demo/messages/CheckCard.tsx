@@ -324,7 +324,7 @@ export function ResendCheck({
   checkOf: (ticks: ResendTicks) => ResendView;
   balance?: number;
   headRef?: Ref<TextHandle>;
-  onGo: (count: number) => void;
+  onGo: (count: number, ticks: ResendTicks) => void;
   onChange: () => void;
   onSeeAll: (still: number) => void;
   onBack: () => void;
@@ -396,7 +396,7 @@ export function ResendCheck({
         {says.go != null && (
           <BigButton
             label={says.go}
-            onPress={() => onGo(check.count)}
+            onPress={() => onGo(check.count, ticks)}
             testID="messages.resend.go"
           />
         )}

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { type Action, type Messages, reduce, startOf } from './MessagesModel.ts';
 import type { PersonKey } from './MessagesSample.ts';
-import { say } from './MessagesWords.ts';
+import { CHANNEL_WORD, W, say } from './MessagesWords.ts';
 import {
   EMPTY_LINE,
   emailBounced,
@@ -616,5 +616,112 @@ describe('texts that failed (?state=reachedSmsFailed)', () => {
           : ['none', 'Their page', 'Not seen yet'],
       ]),
     );
+  });
+});
+
+describe('a message sent with no channel ticked (?state=sentPageOnly)', () => {
+  const pageOnly = () => startOf('sentPageOnly', false);
+  const EMAIL = { email: true, sms: false, wa: false } as const;
+
+  it('reads Reached 0 of 96 · 96 on their page only, its group last and its filter offered', () => {
+    const view = reachViewOf(pageOnly(), 'draft');
+
+    expect([view.title, view.line]).toEqual([say.reached(0, 96), say.pageOnlyCount(96)]);
+    expect(groupsOf(pageOnly())).toEqual([[W.pageOnly, 96]]);
+    expect(view.options.map((option) => [option.word, option.count])).toContainEqual([
+      W.pageOnly,
+      96,
+    ]);
+    expect(view.groups[0]?.more).toBe(say.moreReached(92));
+  });
+
+  it('filters to On their page only', () => {
+    const view = reachViewOf(run(pageOnly(), { type: 'filter', filter: 'pageOnly' }), 'draft');
+
+    expect(view.head).toBe(say.section(W.pageOnly, 96));
+  });
+
+  it('gives each row one line, On their page only, Try SMS instead for a mobile, and no fix', () => {
+    const rows = reachViewOf(pageOnly(), 'draft').groups.flatMap((group) => group.people);
+
+    expect(rows.map((row) => row.lines.map((line) => line.word))).toEqual([
+      [W.pageOnly],
+      [W.pageOnly],
+      [W.pageOnly],
+      [W.pageOnly],
+    ]);
+    expect(rows.map((row) => [row.key, row.fixes, row.trySms])).toEqual([
+      ['kwame', [W.toldInPerson], true],
+      ['marta', [W.toldInPerson], false],
+      ['tomas', [W.toldInPerson], false],
+      ['joaquin', [W.toldInPerson], false],
+    ]);
+  });
+
+  it('opens the resend on Email and tells 94, leaving the bouncing address and the guest with neither', () => {
+    const m = pageOnly();
+    const check = resendOf(m, 'draft');
+
+    expect(resendTicksOf(m, 'draft')).toEqual(EMAIL);
+    expect([check.n, check.count, check.still]).toEqual([96, 94, 2]);
+    expect(check.names).toEqual([
+      `Tomás Ferreira · ${W.addressBouncing}`,
+      `Joaquín Ruiz · ${W.noEmailOrPhone}`,
+    ]);
+    expect(resendOf(m, 'draft', { email: false, sms: true, wa: false }).count).toBe(1);
+    expect(resendOf(m, 'draft', { email: true, sms: true, wa: false }).count).toBe(94);
+  });
+
+  it('after a resend by email, counts 94 in progress by Email · Sending… and leaves 2 on their page only', () => {
+    const m = run(
+      { ...pageOnly(), open: { kind: 'draft' }, resending: true },
+      { type: 'resent', ticks: EMAIL },
+      { type: 'open', open: { kind: 'reached', of: 'draft' } },
+    );
+    const view = reachViewOf(m, 'draft');
+
+    expect(groupsOf(m)).toEqual([
+      [W.inProgress, 94],
+      [W.pageOnly, 2],
+    ]);
+    expect(view.line).toBe([say.inProgressCount(94), say.pageOnlyCount(2)].join(' · '));
+    expect(personOf(m, 'kwame')?.lines.map((line) => [line.word, line.reason])).toEqual([
+      [CHANNEL_WORD.email, W.sending],
+    ]);
+    expect(personOf(m, 'joaquin')?.lines.map((line) => line.word)).toEqual([W.pageOnly]);
+    expect(groupsOf(startOf('sentPageOnlyResent', false))).toEqual(groupsOf(m));
+  });
+
+  it('moves a guest texted by Try SMS instead to In progress with the text line alone', () => {
+    const m = run(
+      pageOnly(),
+      { type: 'trySms', key: 'kwame' },
+      { type: 'sendBySms', key: 'kwame' },
+    );
+
+    expect(groupsOf(m)).toEqual([
+      [W.inProgress, 1],
+      [W.pageOnly, 95],
+    ]);
+    expect(personOf(m, 'kwame')?.lines.map((line) => line.word)).toEqual([
+      say.where(CHANNEL_WORD.sms, W.sent),
+    ]);
+  });
+
+  it('moves a mark to Marked as told, the mark in place of the page-only line, and back on Undo', () => {
+    const marked = run(pageOnly(), ...told('marta'));
+
+    expect(personOf(marked, 'marta')?.lines).toHaveLength(1);
+    expect(groupsOf(marked)).toContainEqual([W.markedAsTold, 1]);
+    expect(groupsOf(run(marked, { type: 'undoTold', key: 'marta' }))).toEqual([[W.pageOnly, 96]]);
+  });
+
+  it('gives way to Not reached once the filter is on the group and nobody is left in it', () => {
+    const m = run(
+      { ...startOf('sentPageOnlyResent', false), filter: 'pageOnly' },
+      ...told('tomas', 'joaquin'),
+    );
+
+    expect(m.filter).toBe('notReached');
   });
 });

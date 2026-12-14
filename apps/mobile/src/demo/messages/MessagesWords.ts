@@ -200,6 +200,7 @@ export const W = {
   notConfirmed2: 'Not confirmed',
   optedOut: 'Opted out',
   noEmailOrPhone: 'No email or phone',
+  pageOnly: 'On their page only',
   nobodyMatches: 'Nobody matches',
   closedDraft: 'This event is a draft. Make it live to write to your guests.',
   closedEnded:
@@ -441,6 +442,7 @@ export const say = {
   cantBeToldCount: (count: number) => `${count} can’t be told`,
   failedCount: (count: number) => `${count} failed`,
   skippedCount: (count: number) => `${count} skipped`,
+  pageOnlyCount: (count: number) => `${count} on their page only`,
   heldCount: (count: number) => `${count} held`,
   smsCount: (parts: number, encoding: string, chars: number) =>
     `SMS · ${parts} ${parts === 1 ? 'part' : 'parts'} · ${encoding} · ${chars.toLocaleString('en-US')} characters`,

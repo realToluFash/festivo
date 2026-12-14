@@ -35,7 +35,7 @@ import {
   draftChip,
   toChip,
 } from './MessagesModel.ts';
-import { resendOf, resendTicksOf } from './Reach.ts';
+import { type ResendTicks, resendOf, resendTicksOf } from './Reach.ts';
 import { parkingReachOf } from './ReasonsSample.ts';
 import {
   GUESTS,
@@ -141,7 +141,7 @@ export interface Talk {
   onCancelCountdown: () => void;
   onChangeIt: () => void;
   onSend: () => void;
-  onResent: (count: number) => void;
+  onResent: (count: number, ticks: ResendTicks) => void;
   onMatch: () => void;
   onChannel: (key: ChannelKey) => void;
   onLater: () => void;

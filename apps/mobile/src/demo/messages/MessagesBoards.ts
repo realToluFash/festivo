@@ -441,6 +441,14 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
     'a text waiting for the morning',
     'Valentina Restrepo: SMS · Waiting until 09:00, their time; In progress',
   ],
+  sentPageOnly: [
+    'sent with no channel ticked',
+    'Reached 0 of 96 · 96 on their page only; each row reads On their page only, no fix',
+  ],
+  sentPageOnlyResent: [
+    'sent with no channel, then resent by email',
+    'Kwame Mensah and Marta Silva: Email · Sending…, in progress; 2 on their page only',
+  ],
   smsLine: [
     'SMS ticked: who it reaches',
     'To All guests · 142: SMS reaches 39 of 142, under the chips',
