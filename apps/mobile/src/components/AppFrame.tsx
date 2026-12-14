@@ -793,7 +793,7 @@ export function AppFrame({
                   <View style={bandOnTop && { paddingTop: insets.top }}>
                     <OfflineBand stale={standIn == null ? offline : null} inFront={inFront} />
                   </View>
-                  {inEvent != null && !(sideCard && inEvent.bare === true) && (
+                  {inEvent != null && inEvent.bare !== true && (
                     <View style={{ paddingHorizontal: LIST_EDGES[kind].paddingHorizontal }}>
                       <AssistantUnavailableLine />
                     </View>
@@ -1551,7 +1551,7 @@ function FrameHeader({
   );
 }
 
-/** The bare Overview's top row, held from outside: ‹ at its start when a screen is behind, Assistant at its end where the bell is not; neither, and on a phone only the status bar's room (sc-113614, sc-169463). */
+/** The bare Overview's top row, held from outside: ‹ at its start when a screen is behind, Assistant at its end where the bell is not, and Unavailable's line under it, above the tabs upright and the card on a phone; neither, and on a phone only the status bar's room (sc-113614, sc-169463). */
 function BareTop({
   back,
   cap,
@@ -1568,10 +1568,13 @@ function BareTop({
   if (back == null && !asks) return empty == null ? null : <View style={empty} />;
 
   return (
-    <View style={[styles.bareBackRow, phone != null && [styles.bareBackPhone, phone]]}>
-      {back != null && <FrameBack back={back} cap={cap} besideShown={false} />}
-      <View style={styles.bareApart} />
-      <AssistantButton />
+    <View style={phone != null && [styles.bareBackPhone, phone]}>
+      <View style={styles.bareBackRow}>
+        {back != null && <FrameBack back={back} cap={cap} besideShown={false} />}
+        <View style={styles.bareApart} />
+        <AssistantButton />
+      </View>
+      <AssistantUnavailableLine />
     </View>
   );
 }

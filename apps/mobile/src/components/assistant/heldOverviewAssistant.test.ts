@@ -60,7 +60,19 @@ describe('Assistant on the bare Overview of an event held from outside (sc-16946
     expect(block(parts, 'AssistantAtPaneTop')).toMatch(
       /<AssistantButton \/>\s*<\/View>\s*<AssistantUnavailableLine \/>/u,
     );
-    expect(appFrame).toMatch(/\{inEvent != null && !\(sideCard && inEvent\.bare === true\) && \(/u);
+    expect(appFrame).toMatch(/\{inEvent != null && inEvent\.bare !== true && \(/u);
+  });
+
+  it('draws Unavailable’s line under the bare top row: upright before the tabs, on a phone with the 12 pt between it and the card', () => {
+    expect(bareTop).toMatch(
+      /<View style=\{phone != null && \[styles\.bareBackPhone, phone\]\}>\s*<View style=\{styles\.bareBackRow\}>[\s\S]*?<AssistantButton \/>\s*<\/View>\s*<AssistantUnavailableLine \/>\s*<\/View>/u,
+    );
+    expect(header).toMatch(
+      /<BareTop back=\{back\} cap=\{cap\} \/>\s*\)[\s\S]*?\)\}\s*<Pills entries=\{entries\} scrolls \/>/u,
+    );
+    expect(appFrame).toMatch(
+      /bareBackPhone: \{ paddingHorizontal: tokens\.spaceXxl, paddingBottom: tokens\.spaceLg \}/u,
+    );
   });
 
   it('opens the sheet on a phone and upright and the panel beside the pane on its side', () => {

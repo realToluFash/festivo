@@ -213,7 +213,7 @@ describe('Off and Unavailable', () => {
       /assistant\.unavailable \? 'off' : 'secondary'/u,
     );
     expect(appFrame).toMatch(
-      /inEvent != null && !\(sideCard && inEvent\.bare === true\) && \([\s\S]{0,200}<AssistantUnavailableLine \/>/u,
+      /inEvent != null && inEvent\.bare !== true && \([\s\S]{0,200}<AssistantUnavailableLine \/>/u,
     );
   });
 
