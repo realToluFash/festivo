@@ -67,11 +67,7 @@ final readonly class NotReached
         }
     }
 
-    /**
-     * Send to {name} again goes to one guest the message has not reached, on channels it is not still telling them by: a text in progress leaves a bounced email free to go again.
-     *
-     * @param list<GuestChannel> $channels
-     */
+    /** @param list<GuestChannel> $channels Send to {name} again goes to one guest the message has not reached, on channels it is not still telling them by: a text in progress leaves a bounced email free to go again. */
     public function assertResendable(GuestMessage $message, string $guestId, array $channels): void
     {
         $guest = $this->groups($message)[$guestId] ?? null;
@@ -98,11 +94,7 @@ final readonly class NotReached
         return self::REACHED !== $guest['group'] && !$guest['texted'] && [] === Vec\filter($guest['lines'], static fn (string $group): bool => Iter\contains([self::IN_PROGRESS, self::HELD, self::TOO_LATE], $group));
     }
 
-    /**
-     * The guests Try SMS instead is offered to: as assertTextable has them, with a mobile number that has not stopped texts (sc-3946).
-     *
-     * @return list<string>
-     */
+    /** @return list<string> The guests Try SMS instead is offered to: as assertTextable has them, with a mobile number that has not stopped texts (sc-3946). */
     public function textable(GuestMessage $message): array
     {
         $candidates = Vec\keys(Dict\filter($this->groups($message), self::offersText(...)));

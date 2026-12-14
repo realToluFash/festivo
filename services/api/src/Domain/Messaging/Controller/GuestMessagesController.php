@@ -475,11 +475,7 @@ final readonly class GuestMessagesController
         ];
     }
 
-    /**
-     * @param list<array{guestId: string, name: string, reasons: list<array{channel: string, reason: ?string}>, smsOff: bool}> $untold
-     *
-     * @return list<array<string, mixed>>
-     */
+    /** @param list<array{guestId: string, name: string, reasons: list<array{channel: string, reason: ?string}>, smsOff: bool}> $untold */
     private static function cantBeTold(array $untold): array
     {
         return Vec\map($untold, static fn (array $guest): array => $guest + ['reason' => $guest['reasons'][0]['reason'] ?? null]);
