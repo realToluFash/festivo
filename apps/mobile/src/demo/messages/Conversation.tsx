@@ -35,7 +35,7 @@ import {
   draftChip,
   toChip,
 } from './MessagesModel.ts';
-import { resendOf } from './Reach.ts';
+import { type ResendTicks, isPageOnly, reachViewOf, resendOf, resendTicksOf } from './Reach.ts';
 import { parkingReachOf } from './ReasonsSample.ts';
 import {
   GUESTS,
@@ -141,7 +141,7 @@ export interface Talk {
   onCancelCountdown: () => void;
   onChangeIt: () => void;
   onSend: () => void;
-  onResent: () => void;
+  onResent: (count: number, ticks: ResendTicks) => void;
   onMatch: () => void;
   onChannel: (key: ChannelKey) => void;
   onLater: () => void;
@@ -580,15 +580,16 @@ function othersOf(key: GuestKey, kase: NoticeCase): readonly ChannelKey[] {
 
 /** The resend's check, in the conversation of the message whose Who it reached asked for it. */
 function Resend({ talk, of }: { talk: Talk; of: ReachedOf }) {
-  const check = resendOf(talk.m, of);
-
   return (
     <ResendCheck
-      check={check}
+      opensWith={resendTicksOf(talk.m, of)}
+      checkOf={(ticks) => resendOf(talk.m, of, ticks)}
+      balance={talk.m.balance}
+      waits={talk.m.waits}
       headRef={talk.checkRef}
       onGo={talk.onResent}
       onChange={() => talk.dispatch({ type: 'resending', open: false })}
-      onSeeAll={() => talk.ownDesign(say.seeAll(check.still))}
+      onSeeAll={(still) => talk.ownDesign(say.seeAll(still))}
       onBack={() => {
         talk.dispatch({ type: 'resending', open: false });
         talk.dispatch({ type: 'open', open: { kind: 'reached', of } });
@@ -610,11 +611,14 @@ function SentMessage({
   follow?: boolean;
 }) {
   const result = resultOf(draft);
+  const pageOnly = isPageOnly({ draft }, 'draft');
+  const view = pageOnly && last && draft === talk.m.draft ? reachViewOf(talk.m, 'draft') : null;
   const time = draft.step === 'sent' || !last || follow ? say.byAt(READER, draft.time) : draft.time;
+  const reached = say.reached(result.reached, result.count);
   const reach =
     last || draft.step === 'sending'
       ? []
-      : [{ word: `${say.reached(result.reached, result.count)} · ${say.seenBy(result.seen)}` }];
+      : [{ word: pageOnly ? reached : `${reached} · ${say.seenBy(result.seen)}` }];
   const bits: Bit[] =
     draft.step === 'sending' || draft.step === 'sent'
       ? [{ word: W.onTheirPage, where: 'page' }, { word: time }, ...reach]
@@ -647,10 +651,11 @@ function SentMessage({
       )}
       {last && draft.step === 'sent' && (
         <Receipt
-          reached={result.reached}
+          reached={view?.parts[0]?.count ?? result.reached}
           of={result.count}
           seen={result.seen}
           onWho={talk.onWhoSent}
+          {...(view == null ? {} : { line: view.line, bar: view.parts })}
         />
       )}
       {last && draft.step === 'sent' && talk.m.heldAfterSend != null && (

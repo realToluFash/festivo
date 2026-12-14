@@ -377,20 +377,25 @@ export function Receipt({
   of,
   seen,
   onWho,
+  line = say.seenBy(seen),
+  bar,
 }: {
   reached: number;
   of: number;
   seen: number;
   onWho?: (() => void) | undefined;
+  line?: string;
+  bar?: readonly ReachPart[];
 }) {
-  const words = `${say.reached(reached, of)} · ${say.seenBy(seen)}`;
+  const words = `${say.reached(reached, of)} · ${line}`;
   const parts: readonly ReachPart[] =
-    of - reached === 11
+    bar ??
+    (of - reached === 11
       ? REACH
       : [
           { mark: 'delivered', word: 'Reached', count: reached },
           { mark: 'none', word: 'Can’t be told', count: of - reached },
-        ];
+        ]);
 
   return (
     <View style={styles.right}>
