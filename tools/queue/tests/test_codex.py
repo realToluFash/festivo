@@ -128,8 +128,12 @@ class Worker(unittest.TestCase):
         self.folder.cleanup()
 
     def work(self, stdout, code=0, last="built it"):
-        def run(argv, input, cwd, env, finished):
+        def run(argv, input, cwd, env, finished, begun):
             self.calls.append((argv, input, env))
+            self.before = sessions.current(self.db, "ops")
+            session = codex.thread(codex.events(stdout))
+            if session:
+                begun(session)
             self.running = sessions.current(self.db, "ops")
             if last is not None:
                 codex.last_message(env["SQ_RUN_DIR"]).write_text(last)
@@ -159,6 +163,23 @@ class Worker(unittest.TestCase):
         self.assertEqual((self.root / "codex" / "rules" / "soirely.rules").read_text(),
                          codex.rules(self.home / "sq" / "sq"))
         self.assertNotIn("claude", entry)
+
+    def test_a_running_session_is_shown_by_its_id_once_codex_writes_it(self):
+        self.work(FIXTURE.read_text())
+        self.assertIsNone(self.before["session"])
+        self.assertEqual(self.running["session"], "01a23304-3faa-7f91-9bb2-9cd17ba91136")
+
+    def test_the_runner_tells_the_id_as_the_stream_brings_it(self):
+        told = []
+        stream = [json.dumps({"type": "thread.started", "thread_id": "t"}) + "\n",
+                  json.dumps({"type": "turn.completed", "usage": {}}) + "\n"]
+
+        def run_until_done(argv, input, cwd, env, finished, wrote_answer):
+            return 0, "", "", [wrote_answer(stream[:1]), told[:], wrote_answer(stream[1:])]
+
+        with mock.patch.object(runner, "run_until_done", run_until_done):
+            *_, seen = runner.run_codex_until_done([], "", None, {}, None, told.append)
+        self.assertEqual(seen, [False, ["t"], True])
 
     def test_a_run_that_ended_without_a_turn_is_logged_as_failed(self):
         entry = self.work("", last=None)
