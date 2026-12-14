@@ -4,11 +4,15 @@ declare(strict_types=1);
 
 namespace App\Domain\Billing;
 
+use App\Domain\Billing\Catalogue\Catalogue;
 use App\Domain\Billing\Catalogue\Model\Allowance;
 use App\Domain\Billing\Interfaces\HardLimitsInterface;
 use App\Domain\Billing\PlanChange\Contracts;
+use App\Domain\User\Mail\UserMailer;
 use App\Entity\Event;
 use App\Entity\Organisation;
+use App\Entity\SupportOverride;
+use App\Entity\User;
 use App\Enum\CatalogueLimit;
 use App\Enum\ErrorCode;
 use App\Enum\Plan;
@@ -18,14 +22,18 @@ use App\Repository\GuestRepository;
 use App\Repository\InvitationRepository;
 use App\Repository\MembershipRepository;
 use App\Repository\SubscriptionRepository;
+use App\Repository\SupportOverrideRepository;
+use DateTimeImmutable;
 use DateTimeInterface;
 use DateTimeZone;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use LogicException;
+use Psl\Iter;
 use Psl\Str;
 use Psl\Type;
 use Psr\Clock\ClockInterface;
+use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /** Counts what each limit counts, against the organisation's entitlement (sc-3927, sc-3928); the ceiling is the one number no plan sets. */
@@ -44,6 +52,10 @@ final readonly class HardLimits implements HardLimitsInterface
         private ClockInterface $clock,
         private SubscriptionRepository $subscriptionRepository,
         private Contracts $contracts,
+        private Catalogue $catalogue,
+        private SupportOverrideRepository $supportOverrideRepository,
+        private UserMailer $userMailer,
+        private Security $security,
     ) {
     }
 
@@ -64,6 +76,11 @@ final readonly class HardLimits implements HardLimitsInterface
         }
 
         $first = $this->eventRepository->findFirstToCloseIn($organisation, $now);
+        $raise = $this->raiseOf($organisation, CatalogueLimit::LiveEvents, $allowance);
+
+        if (null !== $first && $used - 1 >= self::allowedAt($first->getEndsAt(), $allowance, $raise)) {
+            $first = null;
+        }
 
         throw $this->reached($organisation, CatalogueLimit::LiveEvents, $plan, $used, $allowance, 'event.plan_limit', [
             'event' => null === $first ? null : [
@@ -218,11 +235,64 @@ final readonly class HardLimits implements HardLimitsInterface
     /** @param array<string, mixed> $extra */
     private function reached(Organisation $organisation, CatalogueLimit $limit, Plan $plan, int $used, Allowance $allowance, string $key, array $extra = []): ApiException
     {
+        $raise = $this->raiseOf($organisation, $limit, $allowance);
+        $raised = null === $raise ? null : [
+            'planAllowed' => $raise['planAllowed'],
+            'endsAt' => $raise['override']->getEndsAt()->format(DateTimeInterface::ATOM),
+            'until' => $this->until($raise['override']->getEndsAt()),
+        ];
+        $parameters = ['plan' => Str\capitalize($plan->value), 'limit' => $allowance->amount ?? 0, 'count' => $extra['adding'] ?? $used];
+
         return new ApiException(
             ErrorCode::PlanLimitReached,
-            $this->translator->trans($key, ['plan' => Str\capitalize($plan->value), 'limit' => $allowance->amount ?? 0, 'count' => $extra['adding'] ?? $used]),
-            members: [...$this->members($organisation, $limit, $plan, $used, $allowance), ...$extra],
+            null === $raised
+                ? $this->translator->trans($key, $parameters)
+                : $this->translator->trans($key . '_raised', [...$parameters, 'planLimit' => $raised['planAllowed'], 'until' => $raised['until']]),
+            members: [...$this->members($organisation, $limit, $plan, $used, $allowance), 'raised' => $raised, ...$extra],
         );
+    }
+
+    /**
+     * Support's override when its value is the one in force (sc-169213): a plan that gives as much or more has overtaken it.
+     *
+     * @return ?array{override: SupportOverride, planAllowed: int}
+     */
+    private function raiseOf(Organisation $organisation, CatalogueLimit $limit, Allowance $allowance): ?array
+    {
+        $subscription = $this->subscriptionRepository->findCurrentOf($organisation->getId());
+        $planAllowed = $this->catalogue->soldTo($subscription)->plan($subscription->getPlan())->limit($limit)->allowance->amount;
+
+        if (null === $planAllowed || null === $allowance->amount || $allowance->amount <= $planAllowed) {
+            return null;
+        }
+
+        $override = Iter\search(
+            $this->supportOverrideRepository->findActiveOf($organisation->getId(), $this->clock->now()),
+            static fn (SupportOverride $active): bool => $limit === $active->getLimit() && $active->getValue() === $allowance->amount,
+        );
+
+        return null === $override ? null : ['override' => $override, 'planAllowed' => $planAllowed];
+    }
+
+    /** @param ?array{override: SupportOverride, planAllowed: int} $raise */
+    private static function allowedAt(DateTimeImmutable $at, Allowance $allowance, ?array $raise): int
+    {
+        if (null === $raise) {
+            return $allowance->amount ?? 0;
+        }
+
+        return $at < $raise['override']->getEndsAt() ? $allowance->amount ?? 0 : $raise['planAllowed'];
+    }
+
+    /** The override's last minute as its start email writes it, for the caller. */
+    private function until(DateTimeImmutable $endsAt): string
+    {
+        $lastMinute = $endsAt->modify('-1 minute');
+        $caller = $this->security->getUser();
+
+        return $caller instanceof User
+            ? $this->userMailer->deadline($lastMinute, $caller, $this->userMailer->answeredFormattingLocale())
+            : $this->userMailer->deadlineInUtc($lastMinute, $this->userMailer->answeredFormattingLocale());
     }
 
     /**
