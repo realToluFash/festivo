@@ -863,6 +863,7 @@
     "validation.guest_message_without_everything": "Keep at least one ticked way to tell guests, or the message reaches nobody.",
     "validation.guest_message_no_guests": "This event has no guests to write to yet.",
     "guest_message.idempotency_key_invalid": "Send an Idempotency-Key of 1 to 100 characters, or none.",
+    "guest_message.not_resendable": "Nobody here is waiting for this message to be sent again.",
     "guest_message.idempotency_key_reused": "This Idempotency-Key was already used for a different message. Nothing was sent.",
     "guest_message.version_required": "Send the version of the message you read in If-Match.",
     "guest_message.changed_since": "Not saved. Somebody else changed this message.",

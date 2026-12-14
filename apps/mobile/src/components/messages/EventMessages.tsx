@@ -232,13 +232,14 @@ import {
   forgetSaidLines,
   HostMessage,
   NotCancelledLine,
-  Reached,
   SendingLine,
   SentMessage,
   sentLine,
   StatusLine,
 } from './Thread.tsx';
 import { useTextsReach } from './LetThemKnowBy.tsx';
+import { ResendCard } from './ResendCard.tsx';
+import { WhoReachedPane } from './WhoReachedPane.tsx';
 import {
   CountdownLine,
   EditingLine,
@@ -278,7 +279,12 @@ export interface PageBack {
 type Open =
   | { kind: 'new' }
   | { kind: 'automatic' }
-  | { kind: 'message'; id: string }
+  /** `resend`: Resend to the {n} not reached's check, in place of that message's receipt (sc-3966). */
+  | {
+      kind: 'message';
+      id: string;
+      resend?: { id: string; channels: GuestMessageChannel[] } | undefined;
+    }
   /** Who it reached of one message, `of` the conversation it is in. */
   | { kind: 'reached'; id: string; of: string }
   | { kind: 'sent'; row: AutomaticSendRow }
@@ -1445,6 +1451,14 @@ export function EventMessages({
     setTimeout(() => moveScreenReaderFocus(headRef.current), SETTLED_MS);
   };
 
+  /** Resend to the {n} not reached went: back to the receipt, the toast says how many it is going to (sc-3966). */
+  const resent = (id: string, people: number) => {
+    setOpen({ kind: 'message', id });
+    tell(t('eventMessages.queued', { count: people }));
+    again();
+    setTimeout(() => moveScreenReaderFocus(headRef.current), SETTLED_MS);
+  };
+
   const endsAt = event.concludedAt ?? event.endsAt;
   const message = detail?.id === openId ? detail : null;
   const edited =
@@ -1755,7 +1769,10 @@ export function EventMessages({
         ? null
         : peopleAmong(
             guests,
-            byGuest(opened.deliveries).map((told) => told[0]?.guestId ?? ''),
+            [
+              ...byGuest(opened.deliveries).map((told) => told[0]?.guestId ?? ''),
+              ...(opened.untold ?? []).map((one) => one.guestId),
+            ],
             gone,
             currentLocale(),
           )
@@ -2532,6 +2549,23 @@ export function EventMessages({
           ? chip(justSent.written.to)
           : '';
     const toWho = (id: string) => setOpen({ kind: 'reached', id, of: openId ?? id });
+    const resending = open.kind === 'message' ? open.resend : undefined;
+    const resendCard =
+      resending == null ? null : (
+        <ResendCard
+          key={resending.id}
+          event={event}
+          billing={organisation != null && roleHolds(organisation, 'billing.manage')}
+          messageId={resending.id}
+          ticked={resending.channels}
+          headRef={checkRef}
+          onSent={(people) => resent(open.id, people)}
+          onChange={() => setOpen({ kind: 'message', id: open.id })}
+          onBack={() => setOpen({ kind: 'reached', id: resending.id, of: open.id })}
+        />
+      );
+    const resendOf = (one: GuestMessageDetails) =>
+      resending?.id === one.id && !one.sending ? resendCard : null;
     const dayOf = (one: GuestMessageDetails) =>
       dayLineWords(messageDayAt(one), now, currentLocale(), event.timeZone) ?? '';
     const unsentKit: UnsentKit = {
@@ -2591,11 +2625,13 @@ export function EventMessages({
                       onOver={() => overAfterMissed(one, one.id)}
                     />
                   ) : (
-                    <SentMessage
-                      message={one}
-                      notCancelled={wentLine(one.id)}
-                      onWho={() => toWho(one.id)}
-                    />
+                    (resendOf(one) ?? (
+                      <SentMessage
+                        message={one}
+                        notCancelled={wentLine(one.id)}
+                        onWho={() => toWho(one.id)}
+                      />
+                    ))
                   )}
                 </HostMessage>
               )}
@@ -2752,11 +2788,13 @@ export function EventMessages({
           onOver={() => overAfterMissed(shown, shown.id)}
         />
       ) : (
-        <SentMessage
-          message={shown}
-          notCancelled={wentLine(shown.id)}
-          onWho={() => setOpen({ kind: 'reached', id: shown.id, of: shown.id })}
-        />
+        (resendOf(shown) ?? (
+          <SentMessage
+            message={shown}
+            notCancelled={wentLine(shown.id)}
+            onWho={() => setOpen({ kind: 'reached', id: shown.id, of: shown.id })}
+          />
+        ))
       );
     const conversation =
       shown == null ? (
@@ -2795,39 +2833,71 @@ export function EventMessages({
           {!countingDown(shown) && followStream}
           {stopLine}
         </>
-      ) : (
-        <Reached message={shown} timeZone={event.timeZone} headRef={phone ? null : headRef} />
-      );
+      ) : null;
+
+    const reachedHead = phone ? (
+      <View>
+        <View style={styles.reachedTop}>
+          <Back
+            label={backLabel}
+            onPress={() => latestBack.current?.()}
+            testID="messages.reached.back"
+          />
+        </View>
+        <View style={styles.reachedTitle}>
+          <Text ref={headRef} size={26} weight="bold" accessibilityRole="header">
+            {title}
+          </Text>
+          {line != null && (
+            <Text size={15} weight="medium" style={styles.secondary}>
+              {line}
+            </Text>
+          )}
+        </View>
+      </View>
+    ) : (
+      <View style={styles.start}>
+        <Back
+          label={title === '' ? t('eventNav.messages') : title}
+          onPress={() =>
+            setOpen({ kind: 'message', id: open.kind === 'reached' ? open.of : open.id })
+          }
+          testID="messages.back"
+        />
+      </View>
+    );
 
     page =
       open.kind === 'reached' ? (
-        <ScrollView
-          style={styles.fill}
-          contentContainerStyle={phone ? styles.phonePage : styles.page}
-          keyboardShouldPersistTaps="handled"
-        >
-          {phone ? (
-            <View>
-              <Text ref={headRef} size={26} weight="bold" accessibilityRole="header">
-                {title}
-              </Text>
-              {line != null && (
-                <Text size={14} weight="medium" style={styles.secondary}>
-                  {line}
-                </Text>
-              )}
-            </View>
+        <View style={[styles.fill, phone && { marginTop: insets.top }]}>
+          {shown == null ? (
+            <ScrollView
+              style={styles.fill}
+              contentContainerStyle={phone ? styles.phonePage : styles.page}
+            >
+              {reachedHead}
+              {waiting}
+            </ScrollView>
           ) : (
-            <View style={styles.start}>
-              <Back
-                label={title === '' ? t('eventNav.messages') : title}
-                onPress={() => setOpen({ kind: 'message', id: open.of })}
-                testID="messages.back"
-              />
-            </View>
+            <WhoReachedPane
+              event={event}
+              message={shown}
+              phone={phone}
+              manages={manages}
+              addresses={roleHolds(event, 'guests.manage')}
+              billing={organisation != null && roleHolds(organisation, 'billing.manage')}
+              closed={closedWords}
+              head={reachedHead}
+              headRef={phone ? undefined : headRef}
+              bottom={phone ? Math.max(insets.bottom, tokens.spaceLg) : tokens.spaceLg}
+              gutter={phone ? tokens.spaceXxl : 0}
+              onChanged={again}
+              onResend={(channels) =>
+                setOpen({ kind: 'message', id: open.of, resend: { id: open.id, channels } })
+              }
+            />
           )}
-          {conversation}
-        </ScrollView>
+        </View>
       ) : (
         <FootStream phone={phone}>
           {shown != null && <DayRule message={shown} now={now} timeZone={event.timeZone} />}
@@ -3038,10 +3108,9 @@ export function EventMessages({
     />
   );
 
-  // An opened message is pushed over the list, which stays where it was left under it (sc-125896): over the whole frame, its header and tab bar as they were, as the demo's EventFrame overlay.
+  // An opened message and Who it reached are pushed over the list, which stays where it was left under it (sc-125896, sc-3966): over the whole frame, its header and tab bar as they were, as the demo's EventFrame overlay.
   const pushedOpen =
     phone && page != null && (open?.kind === 'message' || open?.kind === 'reached');
-  const overFrame = pushedOpen && open?.kind === 'message';
   const toast =
     told != null ? (
       <View
@@ -3076,7 +3145,7 @@ export function EventMessages({
             <View style={styles.phoneFoot}>{mini}</View>
           </View>
         )}
-        {overFrame ? (
+        {pushedOpen ? (
           <OverFrame>
             {pushed}
             {toast}
@@ -3754,6 +3823,8 @@ const styles = StyleSheet.create({
   sentHead: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceMd },
   gap: { gap: tokens.spaceMd },
   start: { alignSelf: 'flex-start' },
+  reachedTop: { minHeight: 48, flexDirection: 'row', alignItems: 'center' },
+  reachedTitle: { gap: tokens.spaceXxs },
   secondary: { color: tokens.colorInkSecondary },
   middle: { textAlign: 'center' },
   bare: { padding: 0, gap: 0 },

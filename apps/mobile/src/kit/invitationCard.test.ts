@@ -1,4 +1,4 @@
-import type { GuestMessagePreview } from '@soirely/api-client';
+import type { GuestMessageDetails, GuestMessagePreview } from '@soirely/api-client';
 import { describe, expect, it } from 'vitest';
 
 import { invitationAround, invitationCardOf } from './invitationCard.ts';
@@ -50,7 +50,7 @@ describe('the invitation’s card in the app (sc-152467)', () => {
 });
 
 describe('what the invitation’s conversation draws around the card (sc-152467)', () => {
-  const sent = { goes: 'now', message: '', state: 'sent', sending: false } as const;
+  const sent = { goes: 'now', message: '', state: 'sent', reached: 3 } as const;
 
   it('has Make live’s line and no hosts’ bubble for Make live’s send', () => {
     expect(invitationAround(sent)).toEqual({ live: true, note: null, nowInvited: true });
@@ -70,8 +70,28 @@ describe('what the invitation’s conversation draws around the card (sc-152467)
     expect(invitationAround({ ...sent, goes: 'countdown', message: '  \n ' }).note).toBeNull();
   });
 
-  it('says who is now Invited only once it has gone', () => {
-    expect(invitationAround({ ...sent, sending: true }).nowInvited).toBe(false);
-    expect(invitationAround({ ...sent, state: 'countdown' }).nowInvited).toBe(false);
+  describe('the now Invited line, counting the guests reached so far', () => {
+    const going = (
+      sending: boolean,
+      reached: number,
+    ): Pick<GuestMessageDetails, 'goes' | 'message' | 'state' | 'sending' | 'reached'> => ({
+      ...sent,
+      sending,
+      reached,
+    });
+
+    it('shows with guests reached while a text waits for the morning', () => {
+      expect(invitationAround(going(false, 2)).nowInvited).toBe(true);
+    });
+
+    it('shows while it is still sending, once one guest is reached', () => {
+      expect(invitationAround(going(true, 1)).nowInvited).toBe(true);
+    });
+
+    it('does not show with nobody reached, sending or not', () => {
+      expect(invitationAround(going(false, 0)).nowInvited).toBe(false);
+      expect(invitationAround(going(true, 0)).nowInvited).toBe(false);
+      expect(invitationAround({ ...sent, state: 'countdown', reached: 0 }).nowInvited).toBe(false);
+    });
   });
 });

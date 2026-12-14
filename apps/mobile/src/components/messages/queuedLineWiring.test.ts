@@ -42,7 +42,9 @@ describe('the app says a message is queued once Soirely is sending it (sc-161763
     expect(countingOn).toMatch(
       /mine\?\.line === 'went' \? \(\s*<SendingLine words=\{t\('eventMessages\.sending'\)\} \/>\s*\) : \(/,
     );
-    expect(page).toMatch(/countingDown\(one\) \? \(\s*<CountingOn[\s\S]*?\) : \(\s*<SentMessage/);
+    expect(page).toMatch(
+      /countingDown\(one\) \? \(\s*<CountingOn[\s\S]*?\) : \(\s*\(resendOf\(one\) \?\? \(\s*<SentMessage/,
+    );
     expect(page).toMatch(/unsent\(one\.state\) \? \(\s*<UnsentHere/);
   });
 
@@ -86,10 +88,20 @@ describe('the app says a message is queued once Soirely is sending it (sc-161763
   });
 
   it('forgets it while Who it reached is open, so the way back shows the receipt and says no queued line', () => {
-    expect(page).toMatch(
-      /page =\s*open\.kind === 'reached' \? \(\s*<ScrollView[\s\S]*?\{conversation\}\s*<\/ScrollView>\s*\) : \(\s*<FootStream[^>]*>[^<]*<DayRule[^>]*\/>\}\s*<ConversationOnScreen/,
+    const reached = between(
+      page,
+      "page =\n      open.kind === 'reached' ? (",
+      '<FootStream phone={phone}>',
     );
-    expect(page).toMatch(/\) : \(\s*<Reached message=\{shown\}/);
+    expect(reached).toContain('<WhoReachedPane');
+    expect(reached).not.toContain('{conversation}');
+    expect(reached).not.toContain('<ConversationOnScreen');
+    expect(page).toMatch(
+      /<\/View>\s*\) : \(\s*<FootStream[^>]*>[^<]*<DayRule[^>]*\/>\}\s*<ConversationOnScreen/,
+    );
+    expect(page).toMatch(
+      /countingDown\(shown\) \? \(\s*<CountingOn[\s\S]*?\) : \(\s*\(resendOf\(shown\) \?\? \(\s*<SentMessage\s+message=\{shown\}/,
+    );
   });
 
   it('forgets it while a Scheduled follow-up’s Preview replaces the conversation, so going back to editing says none', () => {

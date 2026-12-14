@@ -138,6 +138,10 @@ class GuestMessage
     #[ORM\Column(type: Types::JSON, nullable: true, options: ['jsonb' => true])]
     private ?array $wentCheck = null;
 
+    /** @var ?list<string> the guests it went to on their page, told by a channel or not (sc-3966) */
+    #[ORM\Column(type: Types::JSON, nullable: true, options: ['jsonb' => true])]
+    private ?array $wentTo = null;
+
     #[ORM\Column(type: Types::INTEGER, options: ['default' => 1])]
     private int $version = 1;
 
@@ -293,6 +297,12 @@ class GuestMessage
     public function getWentCheck(): ?array
     {
         return $this->wentCheck;
+    }
+
+    /** @return ?list<string> */
+    public function getWentTo(): ?array
+    {
+        return $this->wentTo;
     }
 
     public function getVersion(): int
