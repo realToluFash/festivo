@@ -1,5 +1,4 @@
 import { Glyph } from '../components/Glyph.tsx';
-import { MW } from './messages.ts';
 import { useFooterWords } from './useFooterWords.ts';
 
 /** The Preview's footer, shared by the Invitation and New message: Edit and the pressed Preview toggle both go back to writing, and the row wraps in whole words, send keeping the right edge (sc-166736). */
@@ -16,7 +15,7 @@ export function PreviewBar({ onEdit, onSend }: { onEdit: () => void; onSend: () 
         <Glyph name="eye" size={17} weight={2.2} />
         {words.previewOn}
       </button>
-      <button type="button" className="mg-send" aria-label={MW.send} onClick={onSend}>
+      <button type="button" className="mg-send" aria-label={words.send} onClick={onSend}>
         <Glyph name="send" size={20} weight={2.4} />
       </button>
     </div>
