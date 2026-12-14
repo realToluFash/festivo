@@ -86,7 +86,7 @@ describe('/demo/before-you-come (sc-4329)', () => {
     expect(within(mail()).getByRole('heading', { name: 'The day' })).toBeTruthy();
   });
 
-  it('heads the household’s list Who’s coming with nobody seated, leaving the named guest out (sc-171532)', async () => {
+  it('heads the household’s list Who’s coming with no tables to show, leaving the named guest out (sc-171532)', async () => {
     await open('emailHouseholdNoTable');
     expect(within(mail()).queryByRole('heading', { name: 'Where your household sits' })).toBeNull();
     expect(within(mail()).queryByRole('heading', { name: 'Your table' })).toBeNull();

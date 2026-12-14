@@ -16,6 +16,8 @@ export const RR_STATES = [
   'householdRecorded',
   'longFr',
   'longPt',
+  'householdFr',
+  'householdPt',
 ] as const;
 
 export type RrState = (typeof RR_STATES)[number];
@@ -35,6 +37,10 @@ export const RR_STATE_WHAT: Record<RrState, string> = {
     'That household’s answer, recorded by a host: the same words, and Adaeze and Tobi recorded your answer (sc-171532)',
   longFr: 'French at length: the longest names, every line ([ux]’s length sample)',
   longPt: 'Portuguese at length: the longest names, every line ([ux]’s length sample)',
+  householdFr:
+    'French at length, a household coming without its named guest ([ux]’s length sample, sc-171532)',
+  householdPt:
+    'Portuguese at length, a household coming without its named guest ([ux]’s length sample, sc-171532)',
 };
 
 export const RR_AT = '/demo/reply-receipt';
@@ -270,6 +276,10 @@ export function receiptOf(state: RrState): ReceiptEmail {
       return { ...LONG, lang: 'fr', when: 'samedi 14 novembre 2026 à 17:00' };
     case 'longPt':
       return { ...LONG, lang: 'pt', when: 'sábado, 14 de novembro de 2026 às 17:00' };
+    case 'householdFr':
+      return { ...receiptOf('longFr'), namedNotComing: LONG.to };
+    case 'householdPt':
+      return { ...receiptOf('longPt'), namedNotComing: LONG.to };
   }
 }
 

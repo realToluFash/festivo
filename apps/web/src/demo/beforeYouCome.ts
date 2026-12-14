@@ -30,7 +30,7 @@ export const BYC_PREVIEW_WHAT: Record<BycPreview, string> = {
   emailHouseholdSeated:
     'A household coming without the named guest: where each of them sits, no table of the guest’s own, and Who’s coming (sc-171532)',
   emailHouseholdNoTable:
-    'A household coming without the named guest, nobody seated yet: Who’s coming, not Coming with you (sc-171532)',
+    'A household coming without the named guest, no tables to show: Who’s coming, not Coming with you (sc-171532)',
   emailOwesBoth: 'A guest also due a reminder, owing names and meal choices',
   emailOwesNames: 'A guest also due a reminder, owing names only',
   emailOwesMeals: 'A guest also due a reminder, owing meal choices only',

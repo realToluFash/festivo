@@ -141,6 +141,26 @@ describe('/demo/reply-receipt (sc-4328)', () => {
     ).toBeTruthy();
     expect(within(mail()).getByRole('link', { name: 'Modifier ma réponse' })).toBeTruthy();
   });
+
+  it('draws a household at length in French (sc-171532)', SLOW, async () => {
+    await email('householdFr');
+    expect(
+      within(opened(mail())).getByText('Golden Wedding Thanksgiving : votre foyer vient'),
+    ).toBeTruthy();
+    expect(within(mail()).getByText('Votre foyer vient. Vous ne venez pas.')).toBeTruthy();
+    expect(within(mail()).getByRole('heading', { name: 'Qui vient' })).toBeTruthy();
+  });
+
+  it('draws a household at length in Portuguese (sc-171532)', SLOW, async () => {
+    await email('householdPt');
+    expect(
+      within(opened(mail())).getByText(
+        'Golden Wedding Thanksgiving: o seu agregado vai estar presente',
+      ),
+    ).toBeTruthy();
+    expect(within(mail()).getByText('O seu agregado vai estar presente. Você não.')).toBeTruthy();
+    expect(within(mail()).getByRole('heading', { name: 'Quem vem' })).toBeTruthy();
+  });
 });
 
 async function guests(state: string): Promise<HTMLElement> {
