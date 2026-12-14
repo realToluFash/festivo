@@ -186,6 +186,7 @@ describe('Who it reached (sc-3966)', () => {
           'opted_out',
           'no_whatsapp_consent',
           'too_late',
+          'messages_stopped',
           'no_address',
         ] as const
       ).map(notSent),
@@ -198,6 +199,7 @@ describe('Who it reached (sc-3966)', () => {
       'optedOut',
       'optedOut',
       'tooLate',
+      'stopped',
       'cant',
     ]);
   });

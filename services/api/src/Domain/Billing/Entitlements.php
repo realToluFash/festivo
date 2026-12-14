@@ -41,9 +41,21 @@ final readonly class Entitlements
             'limits' => Type\optional(Type\dict(Type\string(), Type\uint())),
             'features' => Type\optional(Type\vec(Type\backed_enum(PlanFeature::class))),
         ])->coerce($this->entitlementsCache->get(self::key($organisationId), function (ItemInterface $item) use ($organisationId): array {
-            $item->expiresAfter(self::TTL_SECONDS);
             $subscription = $this->subscriptionRepository->findCurrentOf($organisationId);
-            $active = $this->supportOverrideRepository->findActiveOf($organisationId, $this->clock->now());
+            $now = $this->clock->now();
+            $active = $this->supportOverrideRepository->findActiveOf($organisationId, $now);
+            $ttlEndsAt = $now->modify('+' . self::TTL_SECONDS . ' seconds');
+            $expires = $ttlEndsAt;
+            foreach ($active as $override) {
+                if ($override->getEndsAt() < $expires) {
+                    $expires = $override->getEndsAt();
+                }
+            }
+            if ($expires < $ttlEndsAt) {
+                $item->expiresAt($expires);
+            } else {
+                $item->expiresAfter(self::TTL_SECONDS);
+            }
             $limits = Vec\filter($active, static fn (SupportOverride $override): bool => null !== $override->getLimit());
             $features = Vec\filter($active, static fn (SupportOverride $override): bool => null !== $override->getFeature());
 
