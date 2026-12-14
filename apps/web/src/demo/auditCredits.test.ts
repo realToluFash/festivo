@@ -79,6 +79,22 @@ describe('A credits entry in the Audit log (sc-169428)', () => {
     expect(balanceWords(record('grant_declined'), 'fr')).toBe('Solde 96, inchangé');
   });
 
+  it('chooses the words by the action, so a grant clamped at 0 still reads as moved', () => {
+    expect(balanceWords({ ...record('granted', 100), balance: [0, 0] })).toBe('Balance 0 → 0');
+    expect(balanceWords({ ...record('grant_asked', 100), balance: [0, 0] })).toBe(
+      'Balance 0, unchanged',
+    );
+  });
+
+  it('opens each credits entry over the credits days', () => {
+    for (const state of ['detail_credits_granted', 'detail_credits_declined_fr'])
+      expect(auditStart(state).filters).toEqual({
+        ...NO_FILTERS,
+        from: '2026-10-09',
+        to: '2026-10-15',
+      });
+  });
+
   it('gives a decline its two reasons, each a row', () => {
     const declined = { ...record('grant_declined'), declinedBecause: 'More than the outage cost.' };
 
@@ -97,6 +113,9 @@ describe('A credits entry in the Audit log (sc-169428)', () => {
       changes:
         'Balance 96, unchanged; Reason: Goodwill after the outage, ticket 4248; Declined because: More than the outage cost.',
     });
+    expect(creditExport(record('grant_asked'), 'fr').changes).toBe(
+      'Solde 96, inchangé; Motif\u00a0: Goodwill after the outage, ticket 4248',
+    );
   });
 
   it('reads an entry recorded before this change the same way, from what it recorded', () => {

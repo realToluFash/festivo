@@ -879,7 +879,12 @@ export function auditStart(state: string): AuditStart {
     case 'list_credits_fr':
       return { ...start, filters: { ...NO_FILTERS, ...CREDIT_DAYS }, lang: 'fr' };
     case 'detail_credits_declined_fr':
-      return { ...start, detail: 'grantDeclined', lang: 'fr' };
+      return {
+        ...start,
+        detail: 'grantDeclined',
+        filters: { ...NO_FILTERS, ...CREDIT_DAYS },
+        lang: 'fr',
+      };
     case 'filter_event':
       return { ...start, menu: 'event' };
     case 'dates':
@@ -910,6 +915,12 @@ export function auditStart(state: string): AuditStart {
     case 'failed':
       return { ...start, load: state };
     default:
-      return { ...start, detail: DETAILS[state] ?? null };
+      return {
+        ...start,
+        detail: DETAILS[state] ?? null,
+        ...(state.startsWith('detail_credits_')
+          ? { filters: { ...NO_FILTERS, ...CREDIT_DAYS } }
+          : {}),
+      };
   }
 }
