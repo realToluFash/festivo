@@ -1,5 +1,6 @@
 {
   "es": [
+    "web:support.billing.refund.currency.EUR",
     "web:staffRates.hoursMinutes",
     "web:app.name",
     "web:orgGeneral.title",
@@ -169,6 +170,7 @@
     "mobile:budgetAssist.counted.tables_other",
     "web:budgetAssist.counted.tables_one",
     "web:budgetAssist.counted.tables_other",
+    "web:support.billing.refund.currency.EUR",
     "mobile:assistant.title",
     "web:enquiries.erase.dates",
     "mobile:enquiries.erased.dates",
@@ -552,6 +554,7 @@
     "web:menuCosts.menu"
   ],
   "pt": [
+    "web:support.billing.refund.currency.EUR",
     "messagesCounts:invitation.email.from",
     "web:staffRates.hoursMinutes",
     "web:seating.shapeCocktailShort",

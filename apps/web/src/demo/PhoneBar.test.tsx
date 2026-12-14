@@ -27,7 +27,8 @@ const EVENT_PAGES = [
   '/demo/people',
 ];
 const OUTSIDE = ['/demo/menu-library', '/demo/settings/plan-and-billing'];
-const MENU_PAGES = [coursesAt('menu'), coursesAt('menuOutside')];
+const COSTS = `/demo/events/${WEDDING}/menu/costs`;
+const MENU_PAGES = [coursesAt('menu'), COSTS];
 
 async function open(path: string): Promise<HTMLElement> {
   render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: [path] })} />);
@@ -63,7 +64,7 @@ afterEach(() => {
 describe('every desk page at a phone’s width is headed by the product’s bar (sc-160238)', () => {
   beforeEach(() => atPhoneWidth());
 
-  it.each([...EVENT_PAGES, ...OUTSIDE])(
+  it.each([...EVENT_PAGES, ...OUTSIDE, ...MENU_PAGES])(
     'heads %s with the pill, Menu and the one bell',
     SLOW,
     async (path) => {
@@ -85,6 +86,8 @@ describe('every desk page at a phone’s width is headed by the product’s bar 
   it.each([
     `/demo/events/${WEDDING}?assistant=overviewSummary`,
     `${areaPath(WEDDING, 'guests')}?assistant=empty`,
+    coursesAt('menu', '&assistant=closed'),
+    `${COSTS}?assistant=closed`,
   ])(
     'puts Assistant on the bar before the bell on %s, and none in the page’s top',
     SLOW,
@@ -236,11 +239,11 @@ describe('every desk page at a phone’s width is headed by the product’s bar 
   });
 });
 
-describe('the event’s Menu keeps its own Navigation at a phone’s width (sc-160238)', () => {
+describe('Menu held from outside keeps its own Navigation at a phone’s width (sc-95116)', () => {
   beforeEach(() => atPhoneWidth());
 
-  it.each(MENU_PAGES)('draws no bar on %s, and Navigation opens the areas', SLOW, async (path) => {
-    const shell = await open(path);
+  it('draws no bar, and Navigation opens the areas', SLOW, async () => {
+    const shell = await open(coursesAt('menuOutside'));
 
     expect(shell.classList.contains('dp-bar')).toBe(false);
     expect(shell.querySelector('.dp-menu')).toBeNull();
@@ -253,14 +256,32 @@ describe('the event’s Menu keeps its own Navigation at a phone’s width (sc-1
   });
 });
 
-describe('from 641 px the sidebar stays beside the page (sc-160238)', () => {
-  it.each([...EVENT_PAGES, ...OUTSIDE, ...MENU_PAGES])('draws no bar on %s', SLOW, async (path) => {
-    atWideWidth();
-    const shell = await open(path);
+describe('Menu and Costs take the bar, not Navigation (sc-171925)', () => {
+  beforeEach(() => atPhoneWidth());
 
-    expect(shell.classList.contains('dp-bar')).toBe(false);
-    expect(shell.querySelector('.dp-menu')).toBeNull();
+  it.each(MENU_PAGES)('marks Menu as current in %s’s sheet', SLOW, async (path) => {
+    const shell = await open(path);
+    const main = within(shell).getByRole('main');
+
+    expect(within(main).queryByRole('button', { name: CW.navigation })).toBeNull();
+    expect(within(main).queryByRole('button', { name: AW.assistant })).toBeNull();
+    const sheet = openMenu(shell);
+    expect(within(sheet).getByRole('link', { current: 'page' }).textContent).toContain('Menu');
   });
+});
+
+describe('from 641 px the sidebar stays beside the page (sc-160238)', () => {
+  it.each([...EVENT_PAGES, ...OUTSIDE, ...MENU_PAGES, coursesAt('menuOutside')])(
+    'draws no bar on %s',
+    SLOW,
+    async (path) => {
+      atWideWidth();
+      const shell = await open(path);
+
+      expect(shell.classList.contains('dp-bar')).toBe(false);
+      expect(shell.querySelector('.dp-menu')).toBeNull();
+    },
+  );
 
   it(
     'names the door code’s own organisation on People’s pill, and the switcher otherwise',
