@@ -38,6 +38,9 @@ final class FocusKeeper {
   }
 
   private func keep() {
+    kept = nil
+    keptLabel = nil
+    keptPlace = nil
     guard UIAccessibility.isVoiceOverRunning else { return }
     kept = focused ?? UIAccessibility.focusedElement(using: .notificationVoiceOver) as? NSObject
     keptLabel = kept?.accessibilityLabel
@@ -65,23 +68,22 @@ final class FocusKeeper {
 
   /// The kept item, or the one React Native mounted in its place: the same label, in the same place among the items that share it.
   private func onScreen() -> NSObject? {
-    if let view = kept as? UIView, view.window != nil { return view }
-    if let kept, !(kept is UIView) { return kept }
+    if let kept, kept.accessibilityLabel == keptLabel, reachable(kept) { return kept }
     guard let keptPlace else { return nil }
     let matches = labelled(keptLabel)
     return keptPlace < matches.count ? matches[keptPlace] : nil
   }
 
-  /// In reading order: top to bottom, then leading to trailing.
-  private func labelled(_ label: String?) -> [UIView] {
+  /// In reading order: top to bottom, then left to right.
+  private func labelled(_ label: String?) -> [NSObject] {
     guard let label, !label.isEmpty else { return [] }
     let windows = UIApplication.shared.connectedScenes
       .compactMap { $0 as? UIWindowScene }
       .flatMap(\.windows)
       .filter(\.isKeyWindow)
-    var found: [UIView] = []
+    var found: [NSObject] = []
     windows.forEach { collect(in: $0, labelled: label, into: &found) }
-    let frames = found.map { $0.convert($0.bounds, to: nil) }
+    let frames = found.map(\.accessibilityFrame)
     return found.indices
       .sorted { a, b in
         frames[a].minY != frames[b].minY ? frames[a].minY < frames[b].minY : frames[a].minX < frames[b].minX
@@ -89,10 +91,27 @@ final class FocusKeeper {
       .map { found[$0] }
   }
 
-  private func collect(in view: UIView, labelled label: String, into found: inout [UIView]) {
+  /// A text exposes itself through `accessibilityElements` that are not views, so those are collected too.
+  private func collect(in view: UIView, labelled label: String, into found: inout [NSObject]) {
+    if view.isHidden || view.accessibilityElementsHidden { return }
     if view.isAccessibilityElement, view.accessibilityLabel == label { found.append(view) }
-    for child in view.subviews where !child.isHidden {
+    for case let element as NSObject in view.accessibilityElements ?? []
+    where !(element is UIView) && element.isAccessibilityElement && element.accessibilityLabel == label {
+      found.append(element)
+    }
+    for child in view.subviews {
       collect(in: child, labelled: label, into: &found)
     }
+  }
+
+  /// On screen, and not hidden from VoiceOver by anything above it.
+  private func reachable(_ element: NSObject) -> Bool {
+    var view = element as? UIView ?? (element as? UIAccessibilityElement)?.accessibilityContainer as? UIView
+    guard view?.window != nil else { return false }
+    while let current = view {
+      if current.isHidden || current.accessibilityElementsHidden { return false }
+      view = current.superview
+    }
+    return true
   }
 }

@@ -18,6 +18,9 @@ internal class FocusKeeper {
   private var keptPlace: Int? = null
 
   fun keep(activity: Activity?) {
+    kept = WeakReference(null)
+    keptLabel = null
+    keptPlace = null
     val root = activity?.window?.decorView ?: return
     if (!talkBackOn(root.context)) return
     val view = focusedIn(root) ?: return
@@ -35,8 +38,8 @@ internal class FocusKeeper {
 
   private fun restore(root: View) {
     if (!talkBackOn(root.context)) return
-    val target = kept.get()?.takeIf { it.isAttachedToWindow } ?: inPlace(root) ?: return
-    if (holds(target)) return
+    val target = kept.get()?.takeIf(::stillKept) ?: inPlace(root) ?: return
+    if (focusedIn(target) != null) return
     target.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
   }
 
@@ -45,11 +48,10 @@ internal class FocusKeeper {
     return manager?.isTouchExplorationEnabled == true
   }
 
-  private fun focusedIn(view: View): View? {
-    if (view.createAccessibilityNodeInfo().isAccessibilityFocused) return view
-    if (view !is ViewGroup) return null
-    return (0 until view.childCount).firstNotNullOfOrNull { focusedIn(view.getChildAt(it)) }
-  }
+  /** A recycled view can be attached as another item, and one beneath a covering screen is hidden from TalkBack. */
+  private fun stillKept(view: View) =
+    view.isAttachedToWindow && view.isShown && view.isImportantForAccessibility &&
+      labelOf(view)?.toString() == keptLabel?.toString()
 
   /** The view mounted in the kept one's place: the same label, in the same place among the views that share it. */
   private fun inPlace(root: View): View? {
@@ -82,6 +84,13 @@ internal class FocusKeeper {
   }
 
   companion object {
+    fun focusedIn(view: View): View? {
+      if (view.createAccessibilityNodeInfo().isAccessibilityFocused) return view
+      if (view !is ViewGroup) return null
+      return (0 until view.childCount).firstNotNullOfOrNull { focusedIn(view.getChildAt(it)) }
+    }
+
+
     private val CHECKS = longArrayOf(300, 800, 1500)
   }
 }

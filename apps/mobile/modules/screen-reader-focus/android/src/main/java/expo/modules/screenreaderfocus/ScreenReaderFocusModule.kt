@@ -4,7 +4,6 @@ import android.content.ComponentCallbacks
 import android.content.Context
 import android.content.res.Configuration
 import android.view.View
-import android.view.ViewGroup
 import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -26,13 +25,6 @@ class ScreenReaderFocusModule : Module() {
     }
 
     override fun onLowMemory() = Unit
-  }
-
-  private fun holds(view: View): Boolean {
-    if (view.createAccessibilityNodeInfo().isAccessibilityFocused) return true
-    if (view !is ViewGroup) return false
-
-    return (0 until view.childCount).any { holds(view.getChildAt(it)) }
   }
 
   override fun definition() = ModuleDefinition {
@@ -57,7 +49,7 @@ class ScreenReaderFocusModule : Module() {
 
     AsyncFunction("holds") { viewTag: Int ->
       val view = appContext.findView<View>(viewTag) ?: return@AsyncFunction false
-      holds(view)
+      FocusKeeper.focusedIn(view) != null
     }.runOnQueue(Queues.MAIN)
   }
 }
