@@ -86,7 +86,9 @@ export function guestConversationSummary(
   } else if (latest.deliveries.length === 0) {
     details = [t('eventMessages.onTheirPage')];
   } else {
-    const channels = [...new Set(latest.deliveries.map((delivery) => delivery.channel))];
+    const through = latest.deliveries.filter((delivery) => DELIVERY_PROGRESS[delivery.state] > 0);
+    const named = through.length === 0 ? latest.deliveries : through;
+    const channels = [...new Set(named.map((delivery) => delivery.channel))];
     const reached = Math.max(
       ...latest.deliveries.map((delivery) => DELIVERY_PROGRESS[delivery.state]),
     );

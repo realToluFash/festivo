@@ -117,6 +117,13 @@ describe('the guest record conversation summary', () => {
       'Yes, free parking. · On their page',
     );
   });
+
+  it('leaves bounced channels out when another channel got through', () => {
+    const deliveries = [delivery('email', 'bounced'), delivery('whatsapp', 'delivered')];
+    expect(
+      guestConversationSummary({ items: [{ ...answer, deliveries }], done: null }, 'en', t)?.line,
+    ).toBe('Yes, free parking. · WhatsApp · Delivered');
+  });
 });
 
 describe('the Messages count', () => {
