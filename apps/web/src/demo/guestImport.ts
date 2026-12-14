@@ -8,6 +8,7 @@ import {
   CHECKS,
   NIGERIA,
   PASTE_ON_LIST,
+  PASTE_ON_TWO,
   type Org,
   PW,
   type PasteBulks,
@@ -1268,6 +1269,9 @@ export const IMPORT_STATES = [
   'pasteGoneCreate',
   'pasteGone',
   'pasteGoneAdded',
+  'pasteOtherCreate',
+  'pasteOther',
+  'pasteOtherUpdated',
 ] as const;
 
 export type ImportState = (typeof IMPORT_STATES)[number];
@@ -1520,6 +1524,8 @@ const TOO_MANY = 5_214;
 
 /** Both rows already on the list decided as Update their details. */
 export const ON_LIST_UPDATES: PasteDecisions = { '1:onList': 'update', '2:onList': 'update' };
+/** PASTE_ON_TWO's row 1 decided as Update their details, against Emeka Obi. */
+export const ON_TWO_UPDATE: PasteDecisions = { '1:onList': 'update' };
 export const PASTE_KEPT_CREATED = 4;
 
 function pasteStart(state: ImportState, base: ImportStart): ImportStart | null {
@@ -1603,23 +1609,35 @@ function pasteStart(state: ImportState, base: ImportStart): ImportStart | null {
         box: { ...open, text: PASTE_ON_LIST },
         pasted: pastedOf(PASTE_ON_LIST, NIGERIA, ON_LIST_UPDATES),
       };
+    case 'pasteOtherCreate':
+      return {
+        ...base,
+        step: 'create',
+        outcome: 'nobody',
+        box: { ...open, text: PASTE_ON_TWO },
+        pasted: pastedOf(PASTE_ON_TWO, NIGERIA, ON_TWO_UPDATE),
+      };
     case 'pasteGone':
-    case 'pasteGoneAdded': {
-      const read = pastedOf(PASTE_ON_LIST, NIGERIA, ON_LIST_UPDATES);
+    case 'pasteGoneAdded':
+    case 'pasteOther':
+    case 'pasteOtherUpdated': {
+      const other = state === 'pasteOther' || state === 'pasteOtherUpdated';
+      const text = other ? PASTE_ON_TWO : PASTE_ON_LIST;
+      const read = pastedOf(text, NIGERIA, other ? ON_TWO_UPDATE : ON_LIST_UPDATES);
       const refused = refusePasteGone(read.rows, read.decisions);
       if (refused == null) return null;
-      const added = state === 'pasteGoneAdded';
+      const decided = state === 'pasteGoneAdded' || state === 'pasteOtherUpdated';
       return {
         ...base,
         step: 'fix',
-        filter: added ? 'decided' : 'open',
-        said: added ? '' : IW.reopened([refused.row], 'create'),
-        box: { ...open, text: PASTE_ON_LIST },
+        filter: decided ? 'decided' : 'open',
+        said: decided ? '' : IW.reopened([refused.row], 'create'),
+        box: { ...open, text },
         pasted: {
           ...read,
           rows: refused.rows,
-          decisions: added
-            ? decidePart(refused.decisions, refused.row, 'onList', 'addNew')
+          decisions: decided
+            ? decidePart(refused.decisions, refused.row, 'onList', other ? 'update' : 'addNew')
             : refused.decisions,
         },
         focusRow: refused.row,
@@ -1768,6 +1786,12 @@ export const IMPORT_PAGES: readonly { name: string; states: readonly DemoLink[] 
       at('pasteGoneCreate', 'Create, both decided as Update, Emeka Obi deleted since (press it)'),
       at('pasteGone', 'Reopened: Not accepted, with Add as a new guest and Drop this row'),
       at('pasteGoneAdded', 'Add as a new guest decided, with Undo'),
+      at(
+        'pasteOtherCreate',
+        'Create, a row with Emeka Obi’s mobile and Ngozi Eze’s email decided as Update against Emeka Obi, deleted since (press it)',
+      ),
+      at('pasteOther', 'Reopened: Already on the list against Ngozi Eze, by her email, undecided'),
+      at('pasteOtherUpdated', 'Update their details decided, against Ngozi Eze, with Undo'),
     ],
   },
   {
