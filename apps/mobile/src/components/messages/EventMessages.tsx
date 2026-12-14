@@ -2529,7 +2529,8 @@ export function EventMessages({
       resending == null ? null : (
         <ResendCard
           key={resending.id}
-          eventId={event.id}
+          event={event}
+          billing={organisation != null && roleHolds(organisation, 'billing.manage')}
           messageId={resending.id}
           ticked={resending.channels}
           headRef={checkRef}

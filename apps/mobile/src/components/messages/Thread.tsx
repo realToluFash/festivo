@@ -499,7 +499,7 @@ export function CheckCard({
     | {
         event: { id: string; organisationId: string };
         billing: boolean;
-        onWithout: (without: GuestMessageChannel[]) => void;
+        onWithout?: (without: GuestMessageChannel[]) => void;
       }
     | undefined;
 }) {

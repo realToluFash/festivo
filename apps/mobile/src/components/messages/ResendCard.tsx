@@ -20,7 +20,8 @@ const SETTLED_MS = 350;
 
 /** Resend to the {n} not reached's check, in the conversation in place of the receipt (sc-3966): only Soirely's notice goes again, on the channels ticked, to whoever is not reached and not in progress, held or marked as told. */
 export function ResendCard({
-  eventId,
+  event,
+  billing,
   messageId,
   ticked,
   headRef,
@@ -28,7 +29,9 @@ export function ResendCard({
   onChange,
   onBack,
 }: {
-  eventId: string;
+  event: { id: string; organisationId: string };
+  /** Holds billing.manage: credits are not added in the app, rather than Ask an owner. */
+  billing: boolean;
   messageId: string;
   /** The channels the message went on, ticked to start with. */
   ticked: readonly GuestMessageChannel[];
@@ -54,7 +57,7 @@ export function ResendCard({
   useEffect(() => {
     let current = true;
 
-    api.resendCheck(eventId, messageId, channels).then(
+    api.resendCheck(event.id, messageId, channels).then(
       (found) => current && setCounted({ channels, found }),
       (error: unknown) =>
         current &&
@@ -67,7 +70,7 @@ export function ResendCard({
     return () => {
       current = false;
     };
-  }, [eventId, messageId, channels]);
+  }, [event.id, messageId, channels]);
 
   const { found } = counted;
   const asked = found != null && found !== 'failed';
@@ -139,7 +142,7 @@ export function ResendCard({
   const send = () => {
     if (going?.notSent === null || counted.channels !== channels) return;
     setGoing(WAITING);
-    api.resend(eventId, messageId, [...channels], null, check.rates).then(
+    api.resend(event.id, messageId, [...channels], null, check.rates).then(
       () => onSent(check.people),
       (error: unknown) =>
         setGoing({
@@ -170,6 +173,7 @@ export function ResendCard({
         held: check.leftOutHeld,
         notConfirmed: check.notConfirmed,
       }}
+      waysPast={{ event, billing }}
       onGo={send}
       onChange={onChange}
     />

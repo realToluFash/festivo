@@ -6952,6 +6952,34 @@ describe('Who it reached, per person (sc-3966)', () => {
     expect(await screen.findByRole('button', { name: 'Resend to the 2 not reached' })).toBeTruthy();
   });
 
+  it('offers a resend short of credits the role’s way to more credits and no Send without', async () => {
+    const sent = await openWho({
+      'GET /api/events/ev_1/messages/m_1': () =>
+        json({ message: { ...sentWith({}), channels: ['email', 'sms'] } }),
+      'POST /api/events/ev_1/messages/m_1/resend/check': () =>
+        json(resendCheck({ textsHeld: 2, credits: { used: 0, after: 0 } })),
+      'POST /api/events/ev_1/messages/m_1/resend': () =>
+        json({ id: 'm_1', queued: { email: 2 }, notSent: {} }, 202),
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Resend to the 2 not reached' }));
+    const check = await screen.findByRole('alertdialog');
+    await within(check).findByText('2 SMS messages will wait for credits.');
+
+    const read = check.textContent ?? '';
+    expect(read.indexOf('will wait for credits')).toBeLessThan(read.indexOf('Add credits'));
+    expect(read.indexOf('Add credits')).toBeLessThan(read.indexOf('Send to 2 people'));
+    expect(within(check).getByRole('link', { name: 'Add credits' })).toBeTruthy();
+    expect(within(check).queryByRole('button', { name: /^Send (without|by email)/ })).toBeNull();
+
+    fireEvent.click(within(check).getByRole('button', { name: 'Send to 2 people' }));
+    await waitFor(() =>
+      expect(
+        sent.find((one) => one.line === 'POST /api/events/ev_1/messages/m_1/resend')?.body,
+      ).toMatchObject({ channels: ['email', 'sms'] }),
+    );
+  });
+
   it('says who the resend check leaves out, in progress and held, above the Not confirmed line', async () => {
     await openWho({
       'GET /api/events/ev_1/messages/m_1': () => json({ message: sentWith({}) }),

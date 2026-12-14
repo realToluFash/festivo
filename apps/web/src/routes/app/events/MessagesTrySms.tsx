@@ -132,13 +132,7 @@ export function TrySmsCard({
             <Glyph name="clock" size={15} weight={2.2} />
             {t('eventMessages.smsHeld', { count: check.textsHeld })}
           </p>
-          <WaysPast
-            check={check}
-            channels={['sms']}
-            event={event}
-            sending={sending}
-            onWithout={() => undefined}
-          />
+          <WaysPast check={check} channels={['sms']} event={event} sending={sending} />
         </div>
       )}
       <div role="alert">

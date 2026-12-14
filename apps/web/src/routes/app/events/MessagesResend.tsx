@@ -7,12 +7,13 @@ import { api } from '../../../api.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
 import { offButton } from '../../../offButton.ts';
 import { LetThemKnowBy, SendCredits, SmsWait } from './MessagesChannels.tsx';
+import { WaysPast } from './MessagesWaysPast.tsx';
 
 const STILL_SHOWN = 2;
 
 /** Resend to the {n} not reached (sc-3966): the message is already on their page, so only Soirely's notice goes again, on the channels picked. The check leaves out anyone reached, marked as told, in progress or held. */
 export function ResendCard({
-  eventId,
+  event,
   messageId,
   ticked,
   whyOff,
@@ -20,7 +21,7 @@ export function ResendCard({
   onBack,
   onSent,
 }: {
-  eventId: string;
+  event: { id: string; organisationId: string };
   messageId: string;
   /** The channels the message went on, ticked to start with. */
   ticked: readonly GuestMessageChannel[];
@@ -44,7 +45,7 @@ export function ResendCard({
   useEffect(() => {
     let current = true;
 
-    api.resendCheck(eventId, messageId, channels).then(
+    api.resendCheck(event.id, messageId, channels).then(
       (found) => {
         if (!current) return;
         setCheck(found);
@@ -62,7 +63,7 @@ export function ResendCard({
     return () => {
       current = false;
     };
-  }, [eventId, messageId, channels, focus]);
+  }, [event.id, messageId, channels, focus]);
 
   useEffect(() => {
     const keys = (key: globalThis.KeyboardEvent) => {
@@ -102,7 +103,7 @@ export function ResendCard({
     setSending(true);
     setRefused(false);
     api
-      .resend(eventId, messageId, channels, null, ready.rates)
+      .resend(event.id, messageId, channels, null, ready.rates)
       .then(
         () => onSent(ready.people),
         () => setRefused(true),
@@ -222,6 +223,9 @@ export function ResendCard({
               whatsApp={whatsApp}
               wait={<SmsWait check={found} sms={sms} whatsApp={whatsApp} />}
             />
+          )}
+          {found != null && !none && (
+            <WaysPast check={found} channels={channels} event={event} sending={sending} />
           )}
         </>
       )}

@@ -939,7 +939,7 @@ export function MessagesArea({
               resend={
                 pane.kind === 'message' && pane.resend != null ? (
                   <ResendCard
-                    eventId={event.id}
+                    event={event}
                     messageId={pane.resend.id}
                     ticked={pane.resend.channels}
                     whyOff={desk.whyOff}

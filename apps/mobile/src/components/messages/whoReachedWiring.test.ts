@@ -76,13 +76,23 @@ describe('Who it reached, wired as the demo has it (sc-3966)', () => {
       /onResend=\{\(channels\) =>\s+setOpen\(\{ kind: 'message', id: open\.of, resend: \{ id: open\.id, channels \} \}\)/,
     );
     expect(page.match(/resendOf\((one|shown)\) \?\?/g)).toHaveLength(2);
-    expect(resend).toContain('.resendCheck(eventId, messageId, channels)');
-    expect(resend).toContain('.resend(eventId, messageId, [...channels], null, check.rates)');
+    expect(resend).toContain('.resendCheck(event.id, messageId, channels)');
+    expect(resend).toContain('.resend(event.id, messageId, [...channels], null, check.rates)');
     expect(resend).toContain('error instanceof ApiError && error.status === 409');
     expect(resend).toMatch(
       /resend=\{\{\s+inProgress: check\.leftOutInProgress,\s+held: check\.leftOutHeld,\s+notConfirmed: check\.notConfirmed,\s+\}\}/,
     );
     expect(thread).toContain("t('eventMessages.who.notConfirmedIncluded'");
+  });
+
+  it('offers a resend short of credits the role’s way to more credits and no Send without', () => {
+    expect(page).toMatch(
+      /<ResendCard\s+key=\{resending\.id\}\s+event=\{event\}\s+billing=\{organisation != null && roleHolds\(organisation, 'billing\.manage'\)\}/,
+    );
+    expect(resend).toContain('waysPast={{ event, billing }}');
+    expect(read('WaysPast.tsx')).toContain(
+      'const way = onWithout == null ? null : sendWithoutOf(check, channels);',
+    );
   });
 
   it('says who the resend check leaves out, in progress then held, before the Not confirmed line and in the check nobody can be told', () => {
