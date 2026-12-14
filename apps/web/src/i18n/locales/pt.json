@@ -10476,8 +10476,8 @@
   },
   "support": {
     "contract": {
-      "console": "Suporte Soirely",
-      "staffLine": "Só para a equipa · {{name}}, suporte de faturação",
+      "console": "Apoio da Soirely",
+      "staffLine": "Só para a equipa · {{name}}, apoio à faturação",
       "title": "Passar {{organisation}} para o Enterprise",
       "billingAccount": "Conta de faturação",
       "billingAccountLine": "{{organisation}} · {{currencyName}} ({{currency}})",
@@ -10512,42 +10512,42 @@
       "saved": "{{organisation}} está no Enterprise a partir de {{date}}. A Paddle já tem a fatura."
     },
     "billing": {
-      "title": "Faturamento",
+      "title": "Faturação",
       "notFound": "Organização não encontrada",
       "failedLine": "Esta página não carregou.",
       "sections": {
-        "subscription": "Assinatura",
-        "account": "Conta de faturamento",
+        "subscription": "Subscrição",
+        "account": "Conta de faturação",
         "rail": "Meio de pagamento",
         "invoices": "Pagamentos e faturas",
-        "usage": "Uso",
+        "usage": "Utilização",
         "credits": "Créditos",
         "held": "Mensagens retidas",
         "overrides": "Exceções"
       },
       "didNotLoad": {
-        "subscription": "A assinatura não carregou.",
-        "account": "A conta de faturamento não carregou.",
+        "subscription": "Não foi possível carregar a subscrição.",
+        "account": "Não foi possível carregar a conta de faturação.",
         "rail": "O meio de pagamento não carregou.",
-        "invoices": "Os pagamentos e faturas não carregaram.",
-        "usage": "O uso não carregou.",
+        "invoices": "Não foi possível carregar os pagamentos e as faturas.",
+        "usage": "Não foi possível carregar a utilização.",
         "credits": "Os créditos não carregaram.",
         "held": "As mensagens retidas não carregaram.",
         "overrides": "Não foi possível carregar as exceções."
       },
       "loading": {
-        "subscription": "Carregando a assinatura…",
-        "account": "Carregando a conta de faturamento…",
-        "rail": "Carregando o meio de pagamento…",
-        "invoices": "Carregando pagamentos e faturas…",
-        "usage": "Carregando o uso…",
-        "credits": "Carregando os créditos…",
-        "held": "Carregando as mensagens retidas…",
+        "subscription": "A carregar a subscrição…",
+        "account": "A carregar a conta de faturação…",
+        "rail": "A carregar o meio de pagamento…",
+        "invoices": "A carregar os pagamentos e as faturas…",
+        "usage": "A carregar a utilização…",
+        "credits": "A carregar os créditos…",
+        "held": "A carregar as mensagens retidas…",
         "overrides": "A carregar as exceções…"
       },
       "none": {
         "history": "Ainda não há alterações.",
-        "rail": "Sem provedor de pagamento. Esta assinatura é manual.",
+        "rail": "Sem fornecedor de pagamentos. Esta subscrição é manual.",
         "invoices": "Ainda não há faturas.",
         "usage": "Nada usado neste período nem no anterior.",
         "credits": "Ainda não há movimentos de créditos.",
@@ -10559,10 +10559,10 @@
         "status": "Estado",
         "plansVersion": "Versão dos planos",
         "plansVersionLine": "{{name}}, em vigor desde {{date}}",
-        "interval": "Intervalo de cobrança",
+        "interval": "Periodicidade da faturação",
         "period": "Período atual",
         "periodLine": "De {{start}} a {{end}}",
-        "periodOpen": "Desde {{start}}, sem data de término",
+        "periodOpen": "Desde {{start}}, sem data de fim",
         "source": "Origem",
         "history": "Histórico",
         "trial": "Teste"
@@ -10570,7 +10570,7 @@
       "status": {
         "active": "Ativa",
         "past_due": "Pagamento em atraso",
-        "read_only": "Somente leitura",
+        "read_only": "Só de leitura",
         "cancelled": "Cancelada"
       },
       "source": {
@@ -10592,9 +10592,9 @@
         "period_start": "Início do período",
         "status": "Estado",
         "catalogue_version": "Versão dos planos",
-        "billing_interval": "Intervalo de cobrança",
+        "billing_interval": "Periodicidade da faturação",
         "scheduled_plan": "Plano a partir do próximo período",
-        "billing_account": "Conta de faturamento"
+        "billing_account": "Conta de faturação"
       },
       "changeNone": "Nenhum",
       "changeTo": "para",
@@ -10602,18 +10602,18 @@
       "account": {
         "currency": "Moeda",
         "currencyLine": "{{name}} ({{code}})",
-        "contact": "Contato de faturamento",
-        "organisations": "Organizações nela",
+        "contact": "Contacto de faturação",
+        "organisations": "Organizações associadas",
         "thisOne": "Esta organização",
-        "otherBilling": "{{name}}, Faturamento"
+        "otherBilling": "{{name}}, Faturação"
       },
       "rail": {
-        "provider": "Provedor",
-        "manual": "Nenhum, a assinatura é manual",
+        "provider": "Fornecedor",
+        "manual": "Nenhum. A subscrição é manual",
         "customer": "Cliente da Paddle",
-        "subscription": "Referência da assinatura",
+        "subscription": "Referência da subscrição",
         "open": "Abrir na Paddle",
-        "newTab": "abre em uma nova aba"
+        "newTab": "abre num novo separador"
       },
       "invoice": {
         "paid": "Paga",
