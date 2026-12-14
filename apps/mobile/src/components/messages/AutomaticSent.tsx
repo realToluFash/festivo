@@ -224,7 +224,8 @@ function SentTo({
   const { t } = useTranslation();
   const name = lines[0]?.name ?? '';
   const own = lines.map((delivery) => (before ? beforeWordsOf(t, delivery) : null));
-  const words = lines.map((delivery, index) => own[index]?.word ?? lineOf(t, delivery, timeZone));
+  const parts = lines.map((delivery, index) => own[index]?.word ?? lineOf(t, delivery, timeZone));
+  const words = parts.map((one) => one.join(' · '));
   const unders = own.map((one) => one?.under ?? null);
   const letters = initials(name);
 
@@ -241,19 +242,52 @@ function SentTo({
         <Text size={16} weight="semibold" accessible={false}>
           {name}
         </Text>
-        {lines.map((delivery, index) => (
-          <View key={delivery.channel} style={styles.line}>
-            <ReachMark group={receiptGroupOf(delivery)} mark={markOf(delivery)} side={14} />
-            <Text size={13.5} weight="medium" accessible={false} style={styles.lineText}>
-              {words[index]}
-            </Text>
-            {unders[index] != null && (
-              <Text size={13.5} weight="medium" accessible={false} style={styles.under}>
-                {unders[index]}
-              </Text>
-            )}
-          </View>
-        ))}
+        <View style={styles.lines}>
+          {lines.map((delivery, index) => {
+            const [word, ...reason] = parts[index] ?? [];
+
+            return (
+              <View key={delivery.channel} style={styles.line}>
+                <View style={styles.markAt}>
+                  <ReachMark group={receiptGroupOf(delivery)} mark={markOf(delivery)} side={15} />
+                </View>
+                <View style={styles.words}>
+                  <Text
+                    size={14}
+                    weight="semibold"
+                    accessible={false}
+                    wholeLines={1.4}
+                    style={reason.length === 0 && styles.roomy}
+                  >
+                    {word}
+                  </Text>
+                  {reason.length > 0 && (
+                    <Text
+                      size={14}
+                      weight="medium"
+                      accessible={false}
+                      wholeLines={1.4}
+                      style={[styles.secondary, styles.roomy]}
+                    >
+                      {`· ${reason.join(' · ')}`}
+                    </Text>
+                  )}
+                  {unders[index] != null && (
+                    <Text
+                      size={14}
+                      weight="medium"
+                      accessible={false}
+                      wholeLines={1.4}
+                      style={[styles.secondary, styles.under]}
+                    >
+                      {unders[index]}
+                    </Text>
+                  )}
+                </View>
+              </View>
+            );
+          })}
+        </View>
       </View>
     </View>
   );
@@ -263,7 +297,7 @@ function SentTo({
 function beforeWordsOf(
   t: TFunction,
   delivery: GuestMessageDelivery,
-): { word: string; under: string | null } | null {
+): { word: string[]; under: string | null } | null {
   const own = beforeLineOf(delivery);
 
   if (own == null) return null;
@@ -280,12 +314,11 @@ function beforeWordsOf(
           ];
 
   return {
-    word: word.join(' · '),
+    word,
     under: own.under == null ? null : t(`eventMessages.automatic.${own.under}`),
   };
 }
 
-/** A text waiting for the morning or held for credits is still going; a failed one is the bounced cross, a stopped one the optout slash, as the demo draws them. */
 /** Held draws sc-3966's amber bars, as its demo does; every other group its delivery mark. */
 function ReachMark({ group, mark, side }: { group: ReceiptGroup; mark?: MarkKey; side: number }) {
   if (group === 'held') return <ShapeMark kind="paused" side={side} ink={tokens.colorAttention} />;
@@ -293,6 +326,7 @@ function ReachMark({ group, mark, side }: { group: ReceiptGroup; mark?: MarkKey;
   return <DeliveryMark mark={mark ?? RECEIPT_MARK[group]} side={side} />;
 }
 
+/** A text waiting for the morning is still going; a failed one is the bounced cross, a stopped one the optout slash, as the demo draws them. */
 function markOf(delivery: GuestMessageDelivery): MarkKey {
   if (smsFailed(delivery)) return 'bounced';
 
@@ -302,7 +336,7 @@ function markOf(delivery: GuestMessageDelivery): MarkKey {
 }
 
 /** The channel, then the state and why, or when it reached them; a guest with no address has only that; a text waiting for the morning, held for credits or too late says so as a manual text does (sc-3946). */
-function lineOf(t: TFunction, delivery: GuestMessageDelivery, eventZone: string): string {
+function lineOf(t: TFunction, delivery: GuestMessageDelivery, eventZone: string): string[] {
   const channel = t(`eventMessages.${CHANNEL_KEY[delivery.channel]}`);
   const time = (at: string, timeZone: string) =>
     new Intl.DateTimeFormat(currentLocale(), {
@@ -313,17 +347,17 @@ function lineOf(t: TFunction, delivery: GuestMessageDelivery, eventZone: string)
     }).format(new Date(at));
 
   if (delivery.state === 'queued' && delivery.waitsForMorning === true)
-    return [channel, t('eventMessages.waitingUntil', { time: time(MORNING, 'UTC') })].join(' · ');
+    return [channel, t('eventMessages.waitingUntil', { time: time(MORNING, 'UTC') })];
   if (delivery.state === 'queued' && delivery.held === 'credits')
-    return [channel, t('eventMessages.heldForCredits')].join(' · ');
+    return [channel, t('eventMessages.heldForCredits')];
   if (delivery.state === 'not_sent' && delivery.reason === 'too_late')
-    return [channel, t('eventMessages.notSentTooLate')].join(' · ');
+    return [channel, t('eventMessages.notSentTooLate')];
   if (smsFailed(delivery))
     return [
       channel,
       t('eventMessages.receipt.failed'),
       smsFailureWords(t, delivery.reason, delivery.code),
-    ].join(' · ');
+    ];
 
   const why =
     delivery.state === 'not_sent'
@@ -335,9 +369,7 @@ function lineOf(t: TFunction, delivery: GuestMessageDelivery, eventZone: string)
       ? [why]
       : [t(`eventMessages.${DELIVERY_STATE_KEY[delivery.state]}`), why];
 
-  return [channel, ...words]
-    .filter((word): word is string => word != null && word !== '')
-    .join(' · ');
+  return [channel, ...words].filter((word): word is string => word != null && word !== '');
 }
 
 /** The app sells no credits (sc-3948). */
@@ -392,9 +424,12 @@ const styles = StyleSheet.create({
   },
   hairline: { height: 1, marginLeft: 52, backgroundColor: tokens.colorBorder },
   grow: { flex: 1 },
-  line: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXs, flexWrap: 'wrap' },
-  lineText: { color: tokens.colorInkSecondary, flexShrink: 1 },
-  under: { color: tokens.colorInkSecondary, width: '100%', paddingLeft: 14 + tokens.spaceXs },
+  lines: { gap: tokens.spaceXs, marginTop: tokens.spaceXs },
+  line: { flexDirection: 'row', alignItems: 'flex-start', gap: 7 },
+  markAt: { paddingTop: tokens.spaceHair },
+  words: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', columnGap: tokens.spaceXxs },
+  roomy: { flexGrow: 1 },
+  under: { width: '100%' },
   inset: {
     gap: tokens.spaceXs,
     padding: tokens.spaceMd,
