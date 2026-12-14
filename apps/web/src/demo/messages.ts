@@ -2712,7 +2712,6 @@ export interface Who {
   groups: readonly ReachGroup[];
   /** Who a resend is for: not reached, not marked as told, and not in progress. */
   waiting: readonly Unreached[];
-  /** How many a resend is for, where `waiting` draws only some of them. */
   waitingCount?: number;
 }
 
@@ -3359,7 +3358,6 @@ export function resendTicksOf(inbox: Inbox, thread: ConvoId): Ticks {
     : went;
 }
 
-/** A text from Who it reached belongs to that conversation's message, not to the guest (sc-3966). */
 function textedAt(thread: ConvoId, id: string): string {
   return `${thread}:${id}`;
 }

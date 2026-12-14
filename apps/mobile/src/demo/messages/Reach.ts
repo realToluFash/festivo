@@ -246,7 +246,6 @@ export function isPageOnly(m: Pick<Messages, 'draft'>, of: ReachedOf): boolean {
   return of === 'draft' && channels != null && !channels.email && !channels.sms && !channels.wa;
 }
 
-/** The whole audience it went to, as its receipt counts it. */
 function pageOnlyFor(m: Pick<Messages, 'draft'>): ReturnType<typeof pageOnlyOf> {
   return pageOnlyOf(m.draft == null ? 0 : resultOf(m.draft).count);
 }
