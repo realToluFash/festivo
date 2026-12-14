@@ -67,7 +67,16 @@ describe('a Cancel that stops a follow-up shows it was cancelled, as New’s doe
 describe('a Cancel into a follow-up box already holding words keeps both (Decided, 14 Dec, on lead’s #172096 on sc-134137)', () => {
   it('puts the cancelled words first, then what this conversation’s box held, read when the Cancel lands', () => {
     expect(followUp).toMatch(
-      /setDraft\(\(was\) => \(\{\s*\.\.\.NEW_DRAFT,\s*written: \{\s*\.\.\.written,\s*message: backInTheBox\(\s*written\.message,\s*was\?\.follows\?\.id === follows \? was\.written\.message : '',\s*\),/,
+      /setDraft\(\(was\) => \(\{\s*\.\.\.NEW_DRAFT,\s*written: \{\s*\.\.\.written,\s*message: backInTheBox\(\s*written\.message,\s*was\?\.follows\?\.id === follows && !waits\(was\.step\) \? was\.written\.message : '',\s*\),/,
+    );
+  });
+
+  it('keeps the restored draft when the outstanding send starts its countdown', () => {
+    const send = between('const send = (written:', 'const stopCountdown =');
+    expect(followUp).toContain('cancellationCount.current += 1');
+    expect(send).toContain('const beforeSend = cancellationCount.current');
+    expect(send).toMatch(
+      /setSent\(\{ id: answer\.id,[^;]+;\s*if \(cancellationCount\.current === beforeSend\) setDraft\(/,
     );
   });
 });

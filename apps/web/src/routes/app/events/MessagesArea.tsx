@@ -625,7 +625,7 @@ export function MessagesArea({
   const [words, setWords] = useState<ComposerWords | null>(null);
   const inTheBox = useRef<ComposerWords | null>(null);
   useEffect(() => {
-    inTheBox.current = words;
+    inTheBox.current = words?.sending ? null : words;
   }, [words]);
   const seed = useRef(0);
   const before = useRef<Pane | null>(null);
@@ -742,6 +742,7 @@ export function MessagesArea({
     onCover?: (covered: boolean) => void,
   ): ReactNode {
     const follows = first.follows?.id;
+    const composerSeed = seed.current;
 
     return (
       <ComposePane
@@ -757,13 +758,15 @@ export function MessagesArea({
           sent.current = draft;
           say(t('eventMessages.sendingIn', { count: 10 }));
           heard(draft.known);
-          setPane(
-            follows == null
-              ? { kind: 'message', id: draft.id }
-              : { kind: 'message', id: follows, sent: draft.id },
-          );
+          if (seed.current === composerSeed) {
+            setPane(
+              follows == null
+                ? { kind: 'message', id: draft.id }
+                : { kind: 'message', id: follows, sent: draft.id },
+            );
+            focus('cancel');
+          }
           again();
-          focus('cancel');
         }}
         onScheduled={(id, at, known) => {
           setMissed(null);

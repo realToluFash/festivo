@@ -481,6 +481,7 @@ export function EventMessages({
   const [movedOn, setMovedOn] = useState(false);
   if (moved != null && showing !== landedOn && !movedOn) setMovedOn(true);
   const notice = moved == null || movedOn ? null : <SwitchedNotice said={moved} />;
+  const cancellationCount = useRef(0);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [reminder, setReminder] = useState<Reminder>(null);
   const [remindedOf, setRemindedOf] = useState<string | null>(null);
@@ -1245,6 +1246,7 @@ export function EventMessages({
     if (draft == null || waits(draft.step)) return;
     const follows = draft.follows?.id ?? null;
 
+    const beforeSend = cancellationCount.current;
     key.current = sendKey(key.current, written, randomUUID, null, follows);
     setMissed(null);
     change((was) =>
@@ -1270,7 +1272,7 @@ export function EventMessages({
       (answer) => {
         key.current = null;
         setSent({ id: answer.id, written, sentAt: answer.sentAt, sendsAt: answer.goesAt, follows });
-        setDraft(follows == null ? null : unpark());
+        if (cancellationCount.current === beforeSend) setDraft(follows == null ? null : unpark());
         if (follows == null) setReminder((was) => reminderWent(was, answer.id));
         setOpen((was) => (was?.kind === 'new' ? { kind: 'message', id: answer.id } : was));
         setTimeout(() => moveScreenReaderFocus(cancelRefOf(answer.id).current), SETTLED_MS);
@@ -1336,6 +1338,7 @@ export function EventMessages({
       readOut(t('eventMessages.cancelledSaid'));
       setTimeout(() => moveScreenReaderFocus(headRef.current), SETTLED_MS);
     } else if (follows != null) {
+      cancellationCount.current += 1;
       park();
       setDraft((was) => ({
         ...NEW_DRAFT,
@@ -1343,7 +1346,7 @@ export function EventMessages({
           ...written,
           message: backInTheBox(
             written.message,
-            was?.follows?.id === follows ? was.written.message : '',
+            was?.follows?.id === follows && !waits(was.step) ? was.written.message : '',
           ),
         },
         follows: { id: follows, people: followPeople },
