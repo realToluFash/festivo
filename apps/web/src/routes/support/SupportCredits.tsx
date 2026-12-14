@@ -14,6 +14,7 @@ import { api } from '../../api.ts';
 import { Glyph } from '../../components/Glyph.tsx';
 import { Ask, AskAlert, Dialog, Field } from '../../components/SettingsParts.tsx';
 import { dateLocale } from '../../i18n/index.ts';
+import { focusLost } from '../../layers.ts';
 import { lineWords, signedCredits } from '../app/settings/creditLines.ts';
 import { CardOf } from './supportBillingCards.tsx';
 import { useCard } from './supportBillingRead.ts';
@@ -115,13 +116,25 @@ export function CreditsCard({
   const [deciding, setDeciding] = useState<Deciding | null>(null);
   const [told, setTold] = useState<string | null>(null);
   const { readAgain } = read;
+  const refocus = useRef(false);
+
+  const readAfterDialog = useCallback(() => {
+    refocus.current = true;
+    readAgain();
+  }, [readAgain]);
+
+  useEffect(() => {
+    if (read.state.kind !== 'loaded' || !refocus.current) return;
+    refocus.current = false;
+    if (focusLost()) document.getElementById('sb-credits')?.focus();
+  }, [read.state]);
 
   const done = useCallback(
     (words: string) => {
       setTold(words);
-      readAgain();
+      readAfterDialog();
     },
-    [readAgain],
+    [readAfterDialog],
   );
 
   return (
@@ -149,7 +162,7 @@ export function CreditsCard({
               action={acting}
               onDismiss={(refused) => {
                 setActing(null);
-                if (refused) readAgain();
+                if (refused) readAfterDialog();
               }}
               onDone={(answer) => {
                 setActing(null);

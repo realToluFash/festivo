@@ -793,6 +793,7 @@ describe('Credits in the support console (sc-147455)', () => {
       expect(within(credit).queryByRole('button', { name: /^Credit back:/u })).toBeNull();
       expect(within(credit).queryByRole('status')).toBeNull();
       expect(asked.filter((path) => path.endsWith('/billing/credits'))).toHaveLength(2);
+      expect(document.activeElement).toBe(within(credit).getByRole('heading', { name: 'Credits' }));
     });
 
     it('reads Credited back in full at once when an approval takes the line to 0', async () => {
@@ -830,6 +831,7 @@ describe('Credits in the support console (sc-147455)', () => {
       ).toBeTruthy();
       expect(await within(credit).findByText('Credited back in full')).toBeTruthy();
       expect(within(credit).queryByRole('button', { name: /^Credit back:/u })).toBeNull();
+      expect(document.activeElement).toBe(within(credit).getByRole('heading', { name: 'Credits' }));
     });
   });
 });
