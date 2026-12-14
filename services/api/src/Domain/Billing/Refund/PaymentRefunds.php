@@ -81,7 +81,7 @@ final readonly class PaymentRefunds
         $account = $invoice->getBillingAccount();
         $key = \hash('sha256', 'contract-term:' . $invoice->getId()->toRfc4122());
 
-        $refund = $this->holdingPayment($account, $invoice->getId()->toRfc4122(), fn (): ?PaymentRefund => $this->entityManager->wrapInTransaction(function () use ($contract, $invoice, $subscriptionRef, $share, $account, $key): ?PaymentRefund {
+        $asked = $this->holdingPayment($account, $invoice->getId()->toRfc4122(), fn (): ?array => $this->entityManager->wrapInTransaction(function () use ($contract, $invoice, $subscriptionRef, $share, $account, $key): ?array {
             $this->entityManager->getConnection()->fetchOne('SELECT id FROM invoices WHERE id = :id FOR UPDATE', ['id' => $invoice->getId()->toRfc4122()]);
             $this->entityManager->refresh($invoice);
             $left = $invoice->getTotal() - $invoice->getRefunded();
@@ -101,10 +101,10 @@ final readonly class PaymentRefunds
             $agent = $this->entityManager->find(User::class, $contract->getAgentId());
             $reason = Str\format('Enterprise contract from %s: the card\'s days from then are paid by its invoice.', $contract->getStartsOn()->format('Y-m-d'));
             $refund = new PaymentRefund($account, $invoice, $contract->getOrganisation()->getId(), $cents, $invoice->getCurrency(), $cents === $left, null, null, $reason, $agent, $contract->getAgentName(), $now);
-            $refund->setAskedWith($key, 'contract-term');
+            $refund->setAskedWith($key, PaymentRefund::FOR_TERM);
             $refund->requested(null, $now);
             $this->entityManager->persist($refund);
-            $this->auditor->record(self::REQUESTED, 'Organisation', $contract->getOrganisation()->getId(), Actor::Agent, null, $contract->getAgentName(), [
+            $entry = $this->auditor->record(self::REQUESTED, 'Organisation', $contract->getOrganisation()->getId(), Actor::Agent, null, $contract->getAgentName(), [
                 'refund' => [null, self::written($refund)],
                 'invoice' => [null, $invoice->getNumber()],
                 'reason' => [null, $reason],
@@ -114,18 +114,25 @@ final readonly class PaymentRefunds
             ]);
             $this->entityManager->flush();
 
-            return $refund;
+            return [$refund, $entry];
         }));
 
-        if (null === $refund) {
+        if (null === $asked) {
             return;
         }
+
+        [$refund, $entry] = $asked;
 
         try {
             $this->askPaddle($refund);
         } catch (RefundRefused $refusal) {
-            $this->entityManager->wrapInTransaction(function () use ($refund, $refused, $refusal): void {
+            $this->entityManager->wrapInTransaction(function () use ($refund, $entry, $refused, $refusal, $contract, $subscriptionRef): void {
                 $refund->unmade($this->now());
+                $this->forget($entry);
+                $this->auditRefused($refund, null, $contract->getAgentName(), $refusal->getMessage(), [
+                    'contract' => [null, $contract->getId()->toRfc4122()],
+                    'subscription' => [null, $subscriptionRef],
+                ]);
                 $refused($refund, $refusal->getMessage());
                 $this->entityManager->flush();
             });
@@ -487,17 +494,23 @@ final readonly class PaymentRefunds
 
     private function turnedDown(PaymentRefund $refund, User $agent, bool $approving, string $words): never
     {
-        $this->auditor->record(self::REFUSED, 'Invoice', $refund->getInvoice()->getId(), Actor::Agent, $agent->getId(), $agent->getName(), [
+        $this->auditRefused($refund, $agent->getId(), $agent->getName(), $words, $approving ? ['decidedBy' => [null, $agent->getName()]] : []);
+        $this->entityManager->flush();
+
+        throw new ApiException(ErrorCode::Conflict, 'refund.refused', members: ['paddle' => $words], parameters: ['paddle' => $words]);
+    }
+
+    /** @param array<string, array{0: mixed, 1: mixed}> $changes */
+    private function auditRefused(PaymentRefund $refund, ?Uuid $agentId, string $agentName, string $words, array $changes): void
+    {
+        $this->auditor->record(self::REFUSED, 'Invoice', $refund->getInvoice()->getId(), Actor::Agent, $agentId, $agentName, [
             'refund' => [null, self::written($refund)],
             'invoice' => [null, $refund->getInvoice()->getNumber()],
             'reason' => [null, $refund->getReason()],
             'paddleReason' => [null, $words],
             'askedBy' => [null, $refund->getAskedByName()],
-            ...($approving ? ['decidedBy' => [null, $agent->getName()]] : []),
+            ...$changes,
         ]);
-        $this->entityManager->flush();
-
-        throw new ApiException(ErrorCode::Conflict, 'refund.refused', members: ['paddle' => $words], parameters: ['paddle' => $words]);
     }
 
     private static function written(PaymentRefund $refund): string
