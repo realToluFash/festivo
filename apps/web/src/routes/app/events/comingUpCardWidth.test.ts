@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { STYLES, cssRule, mediaBlock } from '../../../test-styles.ts';
 
-const PHONE = mediaBlock('(width <= 40rem)');
+const PHONE = mediaBlock('(width <= 40rem)', STYLES.slice(STYLES.indexOf('.coming-up {')));
 const NARROW_CARD = mediaBlock(
   '(width < 16rem)',
   STYLES.replace('@container coming-up (width < 16rem) {', '@media (width < 16rem) {'),
