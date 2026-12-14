@@ -905,6 +905,34 @@ describe('a message sent with no channel ticked (?state=sentPageOnly)', () => {
 
       expect(reachViewOf(m, 'draft').groups).toEqual(reachViewOf(clean, 'draft').groups);
     });
+
+    const reopened = (m: Messages, id: string) =>
+      sentWith(reduceReach(m, { type: 'openThread', id }), NONE);
+
+    it('and opening the resent message again finds its own resend, 94 in progress', () => {
+      const first = startOf('sentPageOnlyResent', false);
+      const id = first.thread?.id ?? '';
+      const back = reopened(reduceReach(first, { type: 'newMessage' }), id);
+
+      expect(reachViewOf(back, 'draft').line).toBe(reachViewOf(first, 'draft').line);
+      expect(reachViewOf(back, 'draft').line).toContain(say.inProgressCount(94));
+      expect(resendOf(back, 'draft').n).toBe(resendOf(first, 'draft').n);
+    });
+
+    it("and the first message does not take the second one's resend", () => {
+      const first = startOf('sentPageOnly', false);
+      const id = first.thread?.id ?? '';
+      const second = sentWith(reduceReach(first, { type: 'newMessage' }), NONE);
+      const resent = {
+        ...second,
+        resentOn: { 'draft.kwame': ['email'] as const },
+        resentOut: 94,
+      };
+      const back = reopened(resent, id);
+
+      expect(groupsOf(back)).toEqual([[W.pageOnly, 96]]);
+      expect(resendOf(back, 'draft').n).toBe(96);
+    });
   });
 
   it('gives way to Not reached once the filter is on the group and nobody is left in it', () => {

@@ -614,6 +614,78 @@ describe('Who it reached, a message sent on their page only (sc-3966, pm 14 Dec)
     it('a follow-up by email under a page-only message opens the ordinary reach', () => {
       expect(reachedOfThread('new', followUp(pageOnly, TICKS))).toBe('new');
     });
+
+    it('cancelling a follow-up puts back the last message’s resend, text and mark', () => {
+      const draft = seedOf('channelsNone').draft;
+      if (draft == null) throw new Error('no draft');
+      const going = changed(
+        { ...busy(), draft: { ...draft, thread: 'new', ticks: NONE } },
+        { kind: 'go' },
+      );
+      const cancelled = changed(going, { kind: 'cancel' });
+
+      expect(outsIn(cancelled, 'new')).toHaveLength(1);
+      expect(whoIn(cancelled)).toEqual(whoIn(busy()));
+      expect(whoIn(cancelled).line).toMatch(/^94 in progress · /u);
+      expect(resendOf(cancelled, 'new', EMAIL, GROUPS)).toEqual(
+        resendOf(busy(), 'new', EMAIL, GROUPS),
+      );
+    });
+
+    describe('under Parking, a page-only follow-up is its own message', () => {
+      const parkingDraft = () => {
+        const draft = seedOf('channelsNone').draft;
+        if (draft == null) throw new Error('no draft');
+
+        return { ...draft, thread: 'parking' as const, to: { kind: 'all' as const }, ticks: NONE };
+      };
+      const sentUnderParking = (inbox: Inbox): Inbox => {
+        const went = changed({ ...inbox, draft: parkingDraft() }, { kind: 'go' });
+
+        return { ...went, outs: went.outs.map((out) => ({ ...out, stage: 'sent' as const })) };
+      };
+      const parking = seedOf('channelsNone');
+      const toldOnParking = changed(parking, {
+        kind: 'toldInPerson',
+        id: 'tomas',
+        thread: 'parking',
+      });
+      const next = sentUnderParking(toldOnParking);
+      const own = (inbox: Inbox) => whoOf(inbox, 'parking', 'parking', GROUPS);
+      const followUpOf = (inbox: Inbox) => whoOf(inbox, 'pageOnly', 'parking', GROUPS);
+
+      it('reads Reached 0 of 142, all on their page only, with no seen by', () => {
+        expect(reachedOfThread('parking', next)).toBe('pageOnly');
+        expect(followUpOf(next).reach.reached).toBe(0);
+        expect(followUpOf(next).reach.of).toBe(142);
+        expect(followUpOf(next).line).toBe('142 on their page only');
+        expect(followUpOf(next).reach.seen).toBe(0);
+      });
+
+      it('keeps Parking’s own mark off the follow-up, and the follow-up’s off Parking', () => {
+        expect(followUpOf(next).groups.find((one) => one.key === 'told')?.count ?? 0).toBe(0);
+        expect(own(next)).toEqual(own(toldOnParking));
+
+        const marked = changed(
+          { ...next, pane: { kind: 'reached', of: 'pageOnly', thread: 'parking' } },
+          { kind: 'toldInPerson', id: 'marta', thread: 'parking' },
+        );
+
+        expect(followUpOf(marked).groups.find((one) => one.key === 'told')?.count).toBe(1);
+        expect(own(marked)).toEqual(own(toldOnParking));
+        expect(marked.unreached).toEqual(next.unreached);
+      });
+
+      it('leaves Parking’s own resend as it was', () => {
+        expect(resendTicksOf(next, 'parking', 'parking')).toEqual(
+          resendTicksOf(parking, 'parking'),
+        );
+        expect(resendOf(next, 'parking', TICKS, GROUPS, 'parking')).toEqual(
+          resendOf(toldOnParking, 'parking', TICKS, GROUPS),
+        );
+        expect(resendTicksOf(next, 'parking')).toEqual(EMAIL);
+      });
+    });
   });
 
   it('keeps a text with the conversation it was sent from', () => {

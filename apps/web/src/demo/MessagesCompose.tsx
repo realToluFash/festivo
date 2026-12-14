@@ -906,12 +906,13 @@ export function ResendCard() {
   if (resend == null) return null;
 
   const { thread, ticks } = resend;
-  const check = resendOf(inbox, thread, ticks, to.book.groups);
+  const of = resend.of ?? reachedOfThread(thread, inbox);
+  const check = resendOf(inbox, thread, ticks, to.book.groups, of);
   const none = check.count === 0;
-  const firstTell = reachedOfThread(thread, inbox) === 'pageOnly';
+  const firstTell = of === 'pageOnly';
 
   function back(): void {
-    act({ kind: 'reached', of: reachedOfThread(thread, inbox), thread });
+    act({ kind: 'reached', of, thread });
     focus('resend');
   }
 
@@ -994,7 +995,7 @@ export function ResendCard() {
               className="button button-primary mg-go"
               onClick={() => {
                 if (stop.confirm()) {
-                  act({ kind: 'reached', of: reachedOfThread(thread, inbox), thread });
+                  act({ kind: 'reached', of, thread });
                   focus(STOPPED_FOCUS);
                   return;
                 }

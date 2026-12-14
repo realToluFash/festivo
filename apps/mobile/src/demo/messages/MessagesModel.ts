@@ -399,7 +399,14 @@ export interface Thread {
 
 export interface Kept extends Thread {
   draft: Draft;
+  /** Its people's marks while another message is open, back on it when it opens again (sc-3966). */
+  marks?: DraftMarks;
 }
+
+type DraftMarks = Pick<
+  Messages,
+  'again' | 'toldIn' | 'waiting' | 'texted' | 'resentOn' | 'resentOut' | 'whatsAppHeld'
+>;
 
 export interface TellPart {
   item: string;
@@ -1407,18 +1414,19 @@ export function tickDraft(draft: Draft): Draft {
 }
 
 function park(m: Messages): Messages {
-  if (m.thread == null || m.draft == null) return { ...m, thread: null, draft: null };
+  if (m.thread == null || m.draft == null) return { ...anotherDraft(m), thread: null, draft: null };
+  const kept = { ...m.thread, draft: m.draft, marks: marksOf(m) };
 
-  return { ...m, thread: null, draft: null, kept: [{ ...m.thread, draft: m.draft }, ...m.kept] };
+  return { ...anotherDraft(m), thread: null, draft: null, kept: [kept, ...m.kept] };
 }
 
 function activate(m: Messages, find: (kept: Kept) => boolean): Messages {
   const target = m.kept.find(find);
   if (target == null) return m;
   const parked = park({ ...m, kept: m.kept.filter((kept) => kept !== target) });
-  const { draft, ...thread } = target;
+  const { draft, marks, ...thread } = target;
 
-  return { ...parked, thread, draft };
+  return { ...withMarks(parked, marks), thread, draft };
 }
 
 function baseOf(open: Open): ManyKey | null {
@@ -1467,6 +1475,40 @@ function notDraft<T>(marks: Partial<Record<string, T>> | undefined): Partial<Rec
   ) as Partial<Record<string, T>>;
 }
 
+function onlyDraft<T>(marks: Partial<Record<string, T>> | undefined): Partial<Record<string, T>> {
+  return Object.fromEntries(
+    Object.entries(marks ?? {}).filter(([at]) => at.startsWith(DRAFT_AT)),
+  ) as Partial<Record<string, T>>;
+}
+
+function marksOf(m: Messages): DraftMarks {
+  return {
+    again: onlyDraft(m.again),
+    toldIn: onlyDraft(m.toldIn),
+    waiting: m.waiting.filter((at) => at.startsWith(DRAFT_AT)),
+    texted: onlyDraft(m.texted),
+    resentOn: onlyDraft(m.resentOn),
+    resentOut: m.resentOut ?? 0,
+    whatsAppHeld: (m.whatsAppHeld ?? []).filter((at) => at.startsWith(DRAFT_AT)),
+  };
+}
+
+/** `m` holds no draft marks once parked, so the kept message's own go back on as they were. */
+function withMarks(m: Messages, marks: DraftMarks | undefined): Messages {
+  if (marks == null) return m;
+
+  return {
+    ...m,
+    again: { ...m.again, ...marks.again },
+    toldIn: { ...m.toldIn, ...marks.toldIn },
+    waiting: [...m.waiting, ...marks.waiting],
+    texted: { ...m.texted, ...marks.texted },
+    resentOn: { ...m.resentOn, ...marks.resentOn },
+    resentOut: marks.resentOut ?? 0,
+    whatsAppHeld: [...(m.whatsAppHeld ?? []), ...(marks.whatsAppHeld ?? [])],
+  };
+}
+
 /** A new message or a follow-up starts with nobody texted, resent, marked or sent again: those belonged to the last one (sc-3966). */
 function anotherDraft(m: Messages): Messages {
   return {
@@ -1487,7 +1529,7 @@ function fresh(
   to: ToGroup,
   channels?: Draft['channels'],
 ): Messages {
-  const parked = anotherDraft(park(m));
+  const parked = park(m);
   const made = m.made + 1;
 
   return {

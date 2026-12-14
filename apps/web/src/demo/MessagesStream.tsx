@@ -21,6 +21,7 @@ import {
   outReach,
   outsIn,
   reachFrom,
+  parkingOf,
   reachedOfThread,
   whoOf,
 } from './messages.ts';
@@ -285,7 +286,7 @@ export function StreamItems({ thread }: { thread: ConvoId }) {
             <Receipt
               reach={reachFrom(PARKING_OF, PARKING_SEEN, inbox.unreached)}
               onWho={() => {
-                act({ kind: 'reached', of: reachedOfThread('parking', inbox), thread: 'parking' });
+                act({ kind: 'reached', of: parkingOf(inbox), thread: 'parking' });
                 focus('heading');
               }}
             />

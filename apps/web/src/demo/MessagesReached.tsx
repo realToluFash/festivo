@@ -351,7 +351,7 @@ export function ReachedView({
               return;
             }
             act({ kind: 'open', id: thread });
-            act({ kind: 'resend', resend: resendTicksOf(inbox, thread) });
+            act({ kind: 'resend', resend: resendTicksOf(inbox, thread, of), of });
             focus('check');
           }}
         >
