@@ -25,6 +25,7 @@ export const MAKE_LIVE_STATES = [
   'makeLiveOfferPart',
   'makeLiveOfferWhatsApp',
   'makeLiveOfferWhatsAppOnly',
+  'makeLiveOfferWhatsAppWaits',
   'makeLiveOfferSending',
   'makeLiveOfferSent',
   'makeLiveOfferNotYet',
@@ -83,6 +84,7 @@ const SEEDS: Record<MakeLiveState, LiveSeed> = {
   makeLiveOfferPart: HOSTED_LIVE,
   makeLiveOfferWhatsApp: HOSTED_LIVE,
   makeLiveOfferWhatsAppOnly: HOSTED_LIVE,
+  makeLiveOfferWhatsAppWaits: HOSTED_LIVE,
   makeLiveOfferSending: HOSTED_LIVE,
   makeLiveOfferSent: HOSTED_LIVE,
   makeLiveOfferNotYet: HOSTED_LIVE,
@@ -259,6 +261,7 @@ const WHATSAPP: Partial<Record<MakeLiveState, WhatsAppAgreed>> = {
     category: 'utility',
     agreed: ['Tola Bakare', 'Grace Mensah', 'Ryan Cole'],
   },
+  makeLiveOfferWhatsAppWaits: { category: 'marketing', agreed: ['Tola Bakare', 'Grace Mensah'] },
 };
 
 export function whatsAppAgreedOf(state: string | null): WhatsAppAgreed | null {
@@ -307,6 +310,7 @@ export function reachOf(state: string | null, event: SampleEvent): Reach {
     case 'makeLiveOfferOne':
       return { ...reach, guests: 1, unreachable: 0, texts: [] };
     case 'makeLiveOfferWaits':
+    case 'makeLiveOfferWhatsAppWaits':
       return { ...reach, balance: 0 };
     case 'makeLiveOfferPart':
       return { ...reach, balance: 100 };
@@ -327,6 +331,7 @@ export function reachedOf(reach: Reach): number {
 export interface Credits {
   line: string | null;
   waiting: number;
+  whatsAppWaiting?: number;
 }
 
 /** The credits line's three forms (sc-45251): texts, texts and WhatsApp messages, or WhatsApp messages. */
@@ -346,6 +351,8 @@ export function creditsOf(reach: Reach): Credits {
       line: `${liveCounted(usesKey(texts, whatsApp), texts + whatsApp)} ${sayLive.creditsAfter(formatCount(reach.balance - texts - whatsApp))}`,
       waiting: 0,
     };
+  if (whatsApp > 0)
+    return { line: null, waiting: reach.texts.length, whatsAppWaiting: reach.whatsApp.length };
 
   let left = reach.balance;
   const going = reach.texts.filter((cost) => {
@@ -430,6 +437,7 @@ const STARTS: Record<MakeLiveState, MakeLive> = {
   makeLiveOfferPart: LIVE_NOW(OFFER),
   makeLiveOfferWhatsApp: LIVE_NOW(OFFER),
   makeLiveOfferWhatsAppOnly: LIVE_NOW(OFFER),
+  makeLiveOfferWhatsAppWaits: LIVE_NOW(OFFER),
   makeLiveOfferSending: LIVE_NOW({ ...OFFER, sending: true }),
   makeLiveOfferSent: { turn: CLOSED, live: true, toast: 'queued' },
   makeLiveOfferNotYet: LIVE_NOW(CLOSED),

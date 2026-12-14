@@ -119,6 +119,15 @@ describe('Make live, then the offer to send invitations, at a desk (sc-3971)', (
       expect(within(part).getByText('1 SMS message will wait for credits.')).toBeDefined();
 
       cleanup();
+      open('makeLiveOfferWhatsAppWaits');
+      const both = await alert(OFFER);
+      const wa = within(both).getByText('2 WhatsApp messages will wait for credits.');
+      const sms = within(both).getByText('1 SMS message will wait for credits.');
+
+      expect(wa).not.toBe(sms);
+      expect(wa.compareDocumentPosition(sms) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+      cleanup();
       open('makeLiveOfferOne');
       const one = await alert('Send the invitation to 1 guest now?');
 
