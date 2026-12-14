@@ -447,6 +447,24 @@ final class ContractCardCancelTest extends ApiTestCase
     }
 
     #[Test]
+    public function aContractForAnOrganisationWhoseCardEndedBackToFreeCancelsNothing(): void
+    {
+        $this->onCard(BillingInterval::Month);
+        $this->paid('jan', 24900, self::JANUARY);
+        $this->deliver(['event_id' => 'evt_cancelled', 'event_type' => 'subscription.canceled', 'occurred_at' => '2027-01-10T05:00:00Z', 'data' => self::subscriptionData('canceled')]);
+        self::assertSame([Plan::Free, SubscriptionSource::Paddle, 'sub_1'], [$this->subscription()->getPlan(), $this->subscription()->getSource(), $this->subscription()->getExternalRef()], 'the ended card keeps its source and ref');
+        $this->saveContract('2027-01-21');
+
+        $this->at('2027-01-21T05:00:00Z');
+
+        self::assertSame(1, self::em()->getConnection()->fetchOne('SELECT count(*) FROM contracts WHERE started_at IS NOT NULL'));
+        self::assertSame([], $this->cancelsAsked());
+        self::assertSame([], $this->refundsAsked());
+        self::assertSame(0, self::em()->getConnection()->fetchOne('SELECT count(*) FROM contract_card_cancels'));
+        self::assertSame([], $this->audits());
+    }
+
+    #[Test]
     public function aRenewalTermAfterAContractThatTookOverACardCancelsNothing(): void
     {
         $this->onCard(BillingInterval::Month);

@@ -12,6 +12,7 @@ use App\Entity\Contract;
 use App\Entity\ContractCardCancel;
 use App\Enum\Plan;
 use App\Enum\SubscriptionSource;
+use App\Enum\SubscriptionStatus;
 use App\Repository\ContractRepository;
 use App\Repository\SubscriptionRepository;
 use Doctrine\ORM\EntityManagerInterface;
@@ -42,7 +43,7 @@ final readonly class ContractTerms
         $subscription = $this->subscriptionRepository->findCurrentOf($organisation->getId());
         $by = ChangedBy::staff($contract->getAgentName(), $contract->getReason());
         $effects = Plan::Enterprise === $subscription->getPlan() ? null : $this->planChangeEffects->of($subscription, Plan::Enterprise, $by)[1];
-        $card = SubscriptionSource::Paddle === $subscription->getSource() ? $subscription->getExternalRef() : null;
+        $card = SubscriptionSource::Paddle === $subscription->getSource() && SubscriptionStatus::Cancelled !== $subscription->getStatus() ? $subscription->getExternalRef() : null;
 
         $this->subscriptionChanger->moveOntoTerm(
             $subscription,
