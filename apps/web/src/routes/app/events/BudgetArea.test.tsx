@@ -1410,7 +1410,6 @@ describe('costing a Per head line from the menu instead (sc-164563)', () => {
         ]),
       'Not put back. The event’s currency has changed since.',
     ],
-    [() => problem(500, 'internal_error'), 'Not put back. Check your connection and try again.'],
   ])(
     'keeps the bar with a cross when Undo is refused, and changes nothing',
     async (back, words) => {
@@ -1425,6 +1424,43 @@ describe('costing a Per head line from the menu instead (sc-164563)', () => {
       await waitFor(() => expect(document.activeElement).toBe(said.parentElement));
     },
   );
+
+  it('keeps Undo, with no cross, when Undo fails on the way, and puts the line back when pressed again', async () => {
+    signedIn();
+    let fail = true;
+    switchable(() => (fail ? problem(500, 'internal_error') : json({ line: NOTED })));
+
+    await switchDinner();
+    const undo = screen.getByRole('button', { name: 'Undo' });
+    undo.focus();
+    fireEvent.click(undo);
+
+    const said = await screen.findByText('Not put back. Check your connection and try again.', {
+      selector: '.bt-undo-words',
+    });
+    expect(said.previousElementSibling).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Undo' }));
+
+    fail = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(await screen.findByText('Dinner is back at £68 a head.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+  });
+
+  it('shows a switch refused from Add a cost under the row when that line was open', async () => {
+    signedIn();
+    switchable(undefined, () => problem(500, 'internal_error'));
+
+    fireEvent.click(await screen.findByRole('button', { name: /^Dinner\./u }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add a cost' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Add a cost' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cost it from the menu instead' }));
+
+    expect(
+      await screen.findByText('Not changed. Check your connection and try again.'),
+    ).toBeTruthy();
+    expect(screen.queryByRole('textbox', { name: 'Rate for Dinner' })).toBeNull();
+  });
 
   it('refuses a second From the menu line under the action, sending nothing', async () => {
     signedIn();

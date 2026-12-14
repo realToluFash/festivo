@@ -703,13 +703,14 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
         ...(back.note == null ? {} : { note: back.note }),
       });
     } catch (error) {
-      const words =
-        error instanceof ApiError && error.status === 404
-          ? t('budgetMenu.switch.notBackGone', { name: back.label })
-          : error instanceof ApiError && error.fieldErrors()['currency'] != null
-            ? t('budgetMenu.switch.notBackCurrency')
-            : t('budget.notBack');
-      setRemoved({ line: back, words, gone: true, switched: true });
+      const lapsed = error instanceof ApiError && error.status === 404;
+      const currencyChanged = error instanceof ApiError && error.fieldErrors()['currency'] != null;
+      const words = lapsed
+        ? t('budgetMenu.switch.notBackGone', { name: back.label })
+        : currencyChanged
+          ? t('budgetMenu.switch.notBackCurrency')
+          : t('budget.notBack');
+      setRemoved({ line: back, words, gone: lapsed || currencyChanged, switched: true });
       setHeard(words);
       return;
     }
@@ -1163,6 +1164,7 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
                     setMarginFace(false);
                     void switchLine(line).then((refused) => {
                       if (refused == null) return;
+                      setOpened(null);
                       setSaid({ id: line.id, words: refused, ok: false });
                       setToRow(line.id);
                     });
