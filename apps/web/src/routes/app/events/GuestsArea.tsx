@@ -312,7 +312,7 @@ export function GuestsArea({
   const invites = eventAllows(phase, 'invite');
   const root = useRef<HTMLDivElement>(null);
   const page = useRef<HTMLDivElement>(null);
-  const selectionDock = useRef<HTMLDivElement>(null);
+  const dock = useRef<HTMLDivElement>(null);
   const focus = useFocusKeys(root);
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
@@ -874,7 +874,7 @@ export function GuestsArea({
   const companionsPicked = companionsWith(guests, picked);
   const undoing = line?.kind === 'removed' && removal != null;
   const bar = manages && picked.size > 0 && (line == null || line.kind === 'undone');
-  useGuestDockFocus(page, selectionDock, bar);
+  useGuestDockFocus(page, dock, bar || line != null || assigned != null);
   // sc-50772: a removal that took everyone off reads as the empty event, its line above the card until Undo or its end.
   const showsList = guests.length > 0 || (line != null && !emptied);
 
@@ -1366,7 +1366,11 @@ export function GuestsArea({
           )}
           {shows === 'loaded' && (
             <>
-              {emptied && <div className="gm-dock">{said}</div>}
+              {emptied && (
+                <div ref={dock} className="gm-dock">
+                  {said}
+                </div>
+              )}
               {card != null && (
                 <GuestsCover
                   mesh={meshFor(event.id)}
@@ -1475,7 +1479,7 @@ export function GuestsArea({
                           <p className="desk-note gb-note">{t('guestSelect.heldNote')}</p>
                         )}
                         {manages && (
-                          <div ref={selectionDock} className="gm-dock">
+                          <div ref={emptied ? null : dock} className="gm-dock">
                             {!emptied && said}
                             {bar && (
                               <SelectBar

@@ -180,7 +180,8 @@
     background: none;
   }
 
-  .gs-list:has(.gm-bar, .gm-said:not(:empty)) {
+  .gs-list:has(.gm-bar, .gm-said:not(:empty)),
+  .gs-page:has(> .gm-dock > .gm-said:not(:empty)) {
     padding-bottom: max(240px, 50dvh);
   }
 
