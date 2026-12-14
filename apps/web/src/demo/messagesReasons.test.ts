@@ -491,6 +491,39 @@ describe('Who it reached, a message sent on their page only (sc-3966, pm 14 Dec)
     });
   });
 
+  it('tells by an address fixed or a phone added on another message, and sends what it counted', () => {
+    const SMS = { email: false, sms: true, whatsApp: false };
+    const fixed = changed(
+      changed(pageOnly, {
+        kind: 'fixed',
+        id: 'tomas',
+        thread: 'parking',
+        fix: 'fixEmail',
+        address: 'tomas.ferreira@gmail.com',
+      }),
+      {
+        kind: 'fixed',
+        id: 'joaquin',
+        thread: 'parking',
+        fix: 'addPhone',
+        address: '+34 612 345 678',
+      },
+    );
+    const byEmail = resendOf(fixed, 'new', EMAIL, GROUPS);
+    const bySms = resendOf(fixed, 'new', SMS, GROUPS);
+    const resent = changed(fixed, { kind: 'resent', thread: 'new', ticks: SMS });
+
+    expect(byEmail).toMatchObject({
+      count: 95,
+      still: 1,
+      cant: ['Joaquín Ruiz · No email address'],
+    });
+    expect(bySms).toMatchObject({ count: 2, texts: 2, credits: 10 });
+    expect(group(fixed, 'pageOnly')?.count).toBe(96);
+    expect(group(resent, 'pageOnly')?.count).toBe(96 - bySms.count);
+    expect(resent.balance).toBe(fixed.balance - bySms.credits);
+  });
+
   it('tells Kwame by WhatsApp alone, and by WhatsApp in place of a text with SMS too', () => {
     expect(
       resendOf(pageOnly, 'new', { email: false, sms: false, whatsApp: true }, GROUPS),

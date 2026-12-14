@@ -2099,10 +2099,22 @@ export const PAGE_ONLY: readonly Unreached[] = [
   pageOnly('joaquin', 'Joaquín Ruiz'),
 ];
 
-const PAGE_ONLY_BOUNCING: readonly string[] = ['tomas'];
+const PAGE_ONLY_BOUNCING: readonly string[] = [OLD_ADDRESS];
 
 const emailWorks = (one: Unreached): boolean =>
-  one.address != null && !PAGE_ONLY_BOUNCING.includes(one.id);
+  one.address != null && !PAGE_ONLY_BOUNCING.includes(one.address);
+
+/** A page-only person with the addresses saved for them on any message: a phone added has no rate on record, so it is texted at the one credit the check counts for it. */
+function pageOnlySaved(one: Unreached, updates: readonly Update[] = []): Unreached {
+  const email = updates.filter((update) => update.fix !== 'addPhone').at(-1);
+  const added = updates.some((update) => update.fix === 'addPhone');
+
+  return {
+    ...one,
+    ...(email == null ? {} : { address: email.address }),
+    ...(added && one.phone == null ? { phone: { perPart: 1, theirTime: NOW } } : {}),
+  };
+}
 
 /** Who a resend of a page-only message tells on each ticked channel: WhatsApp in place of a text (sc-3954). */
 function pageOnlyBy(one: Unreached, ticks: Ticks): Ticks {
@@ -3099,12 +3111,13 @@ export interface ResendCheck {
   whatsApps: number;
 }
 
-function pageOnlyResend(who: Who, ticks: Ticks): ResendCheck {
+function pageOnlyResend(inbox: Inbox, who: Who, ticks: Ticks): ResendCheck {
   const countIn = (key: ReachGroup['key']) =>
     who.groups.find((group) => group.key === key)?.count ?? 0;
   const by = (one: Unreached) => pageOnlyBy(one, ticks);
-  const tellable = who.waiting.filter((one) => channelsOf(by(one)).length > 0);
-  const still = who.waiting.filter((one) => !tellable.includes(one));
+  const saved = who.waiting.map((one) => pageOnlySaved(one, inbox.updates[one.id]));
+  const tellable = saved.filter((one) => channelsOf(by(one)).length > 0);
+  const still = saved.filter((one) => !tellable.includes(one));
   const waiting = who.waitingCount ?? who.waiting.length;
   const more = waiting - who.waiting.length;
   const moreTold = ticks.email ? more : 0;
@@ -3137,7 +3150,7 @@ export function resendOf(
 ): ResendCheck {
   const who = whoOf(inbox, of, thread, groups);
 
-  if (of === 'pageOnly') return pageOnlyResend(who, ticks);
+  if (of === 'pageOnly') return pageOnlyResend(inbox, who, ticks);
 
   const { waiting, groups: listed } = who;
   const countIn = (key: ReachGroup['key']) => listed.find((group) => group.key === key)?.count ?? 0;
@@ -4976,7 +4989,8 @@ function resentOn(inbox: Inbox, thread: ConvoId, ticks: Ticks): Inbox {
   const whatsAppHeld = [...(was.whatsAppHeld ?? [])];
   const left = { balance: inbox.balance };
 
-  for (const one of PAGE_ONLY) {
+  for (const listed of PAGE_ONLY) {
+    const one = pageOnlySaved(listed, inbox.updates[listed.id]);
     const at = textedAt(kept, one.id);
 
     if (marks.includes(one.id) || was.people[one.id] != null || texted[at] != null) continue;

@@ -976,6 +976,31 @@ describe('a message sent with no channel ticked (?state=sentPageOnly)', () => {
       expect(check.names).toEqual([`Joaquín Ruiz · ${W.noEmail}`]);
     });
 
+    it('a phone added before a page-only message is texted by a resend the check counted it in', () => {
+      const SMS = { email: false, sms: true, wa: false } as const;
+      const added = run(startOf('fixed', false), {
+        type: 'fixed',
+        key: 'joaquin',
+        address: '+34 612 345 678',
+        how: 'addPhone',
+      });
+      const m = { ...pageOnlyAfter(added), balance: 1500 };
+      const check = resendOf(m, 'draft', SMS);
+      const resent = run(
+        { ...m, open: { kind: 'draft' }, resending: true },
+        { type: 'resent', ticks: SMS },
+        { type: 'open', open: { kind: 'reached', of: 'draft' } },
+      );
+      const pageOnlyLeft = (one: Messages) =>
+        reachViewOf(one, 'draft').groups.find((group) => group.word === W.pageOnly)?.count ?? 0;
+
+      expect(check.count).toBe(pageOnlyLeft(m) - pageOnlyLeft(resent));
+      expect(resent.balance).toBe(1500 - check.credits);
+      expect(personOf(resent, 'joaquin')?.lines.map((line) => line.word)).toEqual([
+        say.where(CHANNEL_WORD.sms, W.sent),
+      ]);
+    });
+
     it('after a page-only message reads changed since, and the check tells them by email', () => {
       const m = run(startOf('sentPageOnly', false), {
         type: 'fixed',

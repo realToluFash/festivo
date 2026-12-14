@@ -17,6 +17,7 @@ import {
   INVITE_GROUPS,
   INVITE_REACHED,
   type MarkKey,
+  type Mobile,
   type NotReached,
   type PersonKey,
   PARKING_GROUPS,
@@ -825,6 +826,9 @@ export function keptFilter(m: Messages): Messages {
   return { ...m, filter: c.base.of > c.reachedCount ? 'notReached' : 'everyone' };
 }
 
+/** A phone added on another message has no rate on record: it is texted at the one credit the check counts for it. */
+const ADDED_PHONE: Mobile = { perPart: 1, theirTime: NOW };
+
 /** A resend of a message that went on no channel gives each person it tells that channel's line, so they count by it from then on (sc-3966, Decided 14 Dec). */
 function resentPageOnly(m: Messages, after: Messages, ticks: ResendTicks): Messages {
   const of = reachedOf(m);
@@ -843,9 +847,10 @@ function resentPageOnly(m: Messages, after: Messages, ticks: ResendTicks): Messa
     if (others.length > 0) resentOn[at] = others;
     if (waHeld) whatsAppHeld.push(at);
     else if (on.includes('wa')) balance -= whatsApp;
-    if (on.includes('sms') && person.mobile != null) {
-      texted[at] = textedOf(person.mobile, balance);
-      balance = balanceAfterText(person.mobile, balance);
+    if (on.includes('sms')) {
+      const mobile = person.mobile ?? ADDED_PHONE;
+      texted[at] = textedOf(mobile, balance);
+      balance = balanceAfterText(mobile, balance);
     }
   }
 
