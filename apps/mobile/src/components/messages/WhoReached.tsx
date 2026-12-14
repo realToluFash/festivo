@@ -41,6 +41,7 @@ import { type Anchor, AnchoredMenu, FocusedScreen, Row, TextAction } from '../Su
 import { Text, type TextHandle } from '../Text.tsx';
 import { WhyNot } from './Composer.tsx';
 import { ReachBar } from './Thread.tsx';
+import { AskOwner } from './WaysPast.tsx';
 
 type RefFor = (key: string) => (node: ScreenReaderTarget | null) => void;
 
@@ -222,12 +223,19 @@ export interface RowActions {
   onCancelSms: (person: WhoPerson) => void;
 }
 
+/** Who may add credits: billing.manage reads that the app adds none, anyone else gets Ask an owner (sc-3966, Decided 13 Nov). */
+export interface Credits {
+  event: { id: string; organisationId: string };
+  billing: boolean;
+}
+
 /** Try SMS instead, pressed: the text's count and credits, either wait, then Send by SMS or Cancel; nothing is sent yet. */
 function TrySmsOpen({
   person,
   trying,
   closed,
   busy,
+  credits,
   refFor,
   actions,
 }: {
@@ -235,6 +243,7 @@ function TrySmsOpen({
   trying: TrySmsWords;
   closed: string | null;
   busy: boolean;
+  credits: Credits;
   refFor: RefFor;
   actions: RowActions;
 }) {
@@ -244,7 +253,7 @@ function TrySmsOpen({
     trying.uses,
     trying.quiet,
     trying.waits,
-    trying.waits && t('eventMessages.creditsNotInApp'),
+    trying.waits && credits.billing && t('eventMessages.creditsNotInApp'),
   ];
 
   return (
@@ -300,19 +309,25 @@ function TrySmsOpen({
               <Text size={14} weight="semibold" accessible={false} wholeLines={1.4}>
                 {trying.waits}
               </Text>
-              <Text
-                size={14}
-                weight="medium"
-                accessible={false}
-                wholeLines={1.4}
-                style={styles.secondary}
-              >
-                {t('eventMessages.creditsNotInApp')}
-              </Text>
+              {credits.billing && (
+                <Text
+                  size={14}
+                  weight="medium"
+                  accessible={false}
+                  wholeLines={1.4}
+                  style={styles.secondary}
+                  testID={`messages.trySms.notInApp.${person.guestId}`}
+                >
+                  {t('eventMessages.creditsNotInApp')}
+                </Text>
+              )}
             </View>
           </View>
         )}
       </View>
+      {trying.waits != null && !credits.billing && (
+        <AskOwner event={credits.event} testID={`messages.trySms.${person.guestId}`} />
+      )}
       <View style={styles.again}>
         <SendPill
           ref={refFor(`${person.guestId}.sendBySms`)}
@@ -374,6 +389,7 @@ function Person({
   person,
   state,
   closed,
+  credits,
   timeOf,
   refFor,
   actions,
@@ -381,6 +397,7 @@ function Person({
   person: WhoPerson;
   state: RowState;
   closed: string | null;
+  credits: Credits;
   timeOf: (at: string) => string;
   refFor: RefFor;
   actions: RowActions;
@@ -448,6 +465,7 @@ function Person({
             trying={state.trying}
             closed={closed}
             busy={state.busy}
+            credits={credits}
             refFor={refFor}
             actions={actions}
           />
@@ -517,6 +535,7 @@ export function WhoReached({
   onShowNotReached,
   onResend,
   closed,
+  credits,
   foot,
   bottom,
   gutter,
@@ -534,6 +553,7 @@ export function WhoReached({
   onShowNotReached: () => void;
   onResend: () => void;
   closed: string | null;
+  credits: Credits;
   /** Above the resend: Soirely's stop and its refusal. */
   foot: ReactNode;
   bottom: number;
@@ -643,6 +663,7 @@ export function WhoReached({
                     person={person}
                     state={rows(person.guestId)}
                     closed={closed}
+                    credits={credits}
                     timeOf={timeOf}
                     refFor={refFor}
                     actions={actions}

@@ -50,6 +50,22 @@ describe('Who it reached, wired as the demo has it (sc-3966)', () => {
     expect(pane).toContain('.trySms(event.id, message.id, person.guestId, trying.rates)');
   });
 
+  it('tells billing.manage Try SMS instead’s credits are not added in the app, and anyone else gets Ask an owner', () => {
+    expect(page).toContain(
+      "billing={organisation != null && roleHolds(organisation, 'billing.manage')}",
+    );
+    expect(pane).toContain('credits={{ event, billing }}');
+    expect(screen).toContain(
+      "trying.waits && credits.billing && t('eventMessages.creditsNotInApp')",
+    );
+    expect(screen).toMatch(
+      /\{credits\.billing && \(\s+<Text[^>]*testID=\{`messages\.trySms\.notInApp\.\$\{person\.guestId\}`\}/,
+    );
+    expect(screen).toMatch(
+      /\{trying\.waits != null && !credits\.billing && \(\s+<AskOwner event=\{credits\.event\} testID=\{`messages\.trySms\.\$\{person\.guestId\}`\} \/>/,
+    );
+  });
+
   it('refuses a send at once while Soirely has stopped messages', () => {
     expect(pane.match(/if \(refusesAtOnce\(stop\?\.stoppedAt\)\)/g)).toHaveLength(4);
     expect(pane).toContain('<MessagesStopNotice');

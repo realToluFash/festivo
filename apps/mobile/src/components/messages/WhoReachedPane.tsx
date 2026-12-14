@@ -65,6 +65,7 @@ export function WhoReachedPane({
   phone,
   manages,
   addresses,
+  billing,
   closed,
   head,
   headRef,
@@ -78,6 +79,7 @@ export function WhoReachedPane({
   phone: boolean;
   manages: boolean;
   addresses: boolean;
+  billing: boolean;
   /** Why the event can't send, said beside each send and its button off. */
   closed: string | null;
   head: ReactNode;
@@ -341,6 +343,7 @@ export function WhoReachedPane({
         }}
         onResend={resend}
         closed={closed}
+        credits={{ event, billing }}
         foot={
           <>
             <MessagesStopNotice timeZone={event.timeZone} testID="messages.reached.stop" />

@@ -2786,6 +2786,7 @@ export function EventMessages({
               phone={phone}
               manages={manages}
               addresses={roleHolds(event, 'guests.manage')}
+              billing={organisation != null && roleHolds(organisation, 'billing.manage')}
               closed={closedWords}
               head={reachedHead}
               headRef={phone ? undefined : headRef}
