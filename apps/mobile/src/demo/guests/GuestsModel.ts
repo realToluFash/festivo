@@ -236,6 +236,16 @@ export const ADD_STATES = [
   'androidRefused',
   'languageAdd',
   'addGroupNeeds',
+  'pasteListNothing',
+] as const;
+
+/** sc-171839: Pasted list, sc-7579's review list opened from Paste a list on Add guest. */
+export const PASTED_STATES = [
+  'pasted',
+  'pastedTwo',
+  'pastedDiscard',
+  'pasted250',
+  'pastedRemoved',
 ] as const;
 
 export const REVIEW_STATES = [
@@ -328,6 +338,7 @@ export const GUESTS_STATES = [
   ...AGREE_STATES,
   ...ADD_STATES,
   ...REVIEW_STATES,
+  ...PASTED_STATES,
   ...OVERVIEW_STATES,
   ...EXPORT_STATES,
   ...PASTE_STATES,
@@ -342,6 +353,7 @@ export type AgreeState = (typeof AGREE_STATES)[number];
 export type AddState = (typeof ADD_STATES)[number];
 export type ReviewState = (typeof REVIEW_STATES)[number];
 export type PasteState = (typeof PASTE_STATES)[number];
+export type PastedState = (typeof PASTED_STATES)[number];
 
 export const DOOR_STATES = [
   'door',
@@ -1233,6 +1245,8 @@ export interface ReviewRow {
   listed: boolean;
   numberAt: number;
   places: number;
+  /** sc-171839: a pasted line with more than one number, each as it would be saved, to choose among. */
+  numbers?: readonly string[];
 }
 
 /** A row's problems, field by field: the name (the AC's words), a number that can't be read, an email that is not one. */
@@ -1606,6 +1620,7 @@ export type Overlay =
   | 'picker'
   | 'android'
   | 'review'
+  | 'pasted'
   | 'mark'
   | 'replace'
   | null;
@@ -1827,6 +1842,7 @@ export function areaStart(state: GuestsState | null): AreaStart {
   if (state === 'androidPick' || state === 'androidNone') return { ...base, overlay: 'android' };
   if (state != null && isIn(ADD_STATES, state)) return { ...base, overlay: 'add' };
   if (state != null && isIn(REVIEW_STATES, state)) return { ...base, overlay: 'review' };
+  if (state != null && isIn(PASTED_STATES, state)) return { ...base, overlay: 'pasted' };
 
   if (isIn(EMPTY_PHASE_STATES, state)) return { ...base, empty: true };
   switch (state) {

@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.SystemClock
 import android.view.View
 import android.view.ViewTreeObserver
+import android.view.accessibility.AccessibilityNodeInfo
 import android.view.inspector.WindowInspector
 import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
@@ -106,6 +107,13 @@ class ScreenReaderFocusModule : Module() {
       returnChecksUntil = SystemClock.uptimeMillis() + FocusKeeper.LAST_CHECK
       keeper.restoreSoon(appContext.currentActivity)
     }
+
+    AsyncFunction("focus") { viewTag: Int ->
+      val view = appContext.findView<View>(viewTag) ?: return@AsyncFunction false
+      if (!view.hasWindowFocus() || !view.isShown) return@AsyncFunction false
+      FocusKeeper.focusedIn(view) != null ||
+        view.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
+    }.runOnQueue(Queues.MAIN)
 
     AsyncFunction("holds") { viewTag: Int ->
       val view = appContext.findView<View>(viewTag) ?: return@AsyncFunction false

@@ -17,6 +17,7 @@ import type { Tell } from '../components/SettingsParts.tsx';
 import { SearchRow } from './Search.tsx';
 import { useToRowWords } from './useToRowWords.ts';
 import '../components/eventSide.css';
+import './events.css';
 import './narrowDesk.css';
 import './wideDesk.css';
 import './deskReflow.css';

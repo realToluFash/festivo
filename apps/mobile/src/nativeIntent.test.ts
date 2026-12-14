@@ -188,3 +188,22 @@ describe('a provider’s App Link while its attempt waits on it (sc-135116)', ()
     await expect(redirectSystemPath(link)).resolves.toBe(link.path);
   });
 });
+
+describe('a single sign-on return while its attempt waits on it (sc-173226)', () => {
+  it('holds an active SSO return while letting ordinary app links through', async () => {
+    const callback = 'soirely://sign-in/sso';
+    const intent = { path: callback, initial: false };
+    const settings = 'soirely://settings/sign-in-rules';
+    const release = awaitReturn(callback);
+
+    try {
+      expect(redirectSystemPath(intent)).toBeNull();
+      expect(redirectSystemPath({ ...intent, path: `${callback}?handle=h1` })).toBeNull();
+      await expect(redirectSystemPath({ path: settings, initial: false })).resolves.toBe(settings);
+    } finally {
+      release();
+    }
+
+    await expect(redirectSystemPath(intent)).resolves.toBe(intent.path);
+  });
+});

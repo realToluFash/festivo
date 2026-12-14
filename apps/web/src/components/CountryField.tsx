@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { type RefObject, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useComboboxKeys } from '../comboboxKeys.ts';
@@ -50,13 +50,10 @@ export function CountryField({
       if (picked != null) choose(picked.code);
     },
     onEscape: close,
+    optionIdPrefix: `${id}-`,
+    filterText: typed,
   });
   const { active } = keys;
-
-  useEffect(() => {
-    if (active < 0) return;
-    document.getElementById(`${id}-${active}`)?.scrollIntoView?.({ block: 'nearest' });
-  }, [id, active, options]);
 
   return (
     <div className={className == null ? 'pr-country' : `pr-country ${className}`}>

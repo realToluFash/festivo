@@ -3,6 +3,7 @@ import { Fragment } from 'react';
 import { Glyph } from '../components/Glyph.tsx';
 import {
   type ConvoId,
+  type NotSentOut,
   type Out,
   type Reach,
   EVENT_NAME,
@@ -15,6 +16,7 @@ import {
   PARKING_OF,
   PARKING_SEEN,
   READER,
+  dayWords,
   earlierReachLine,
   filled,
   many,
@@ -128,6 +130,18 @@ function useOwnWords(): Bit {
   return { words: words.soirelysOwn, lang: words.lang, prose: true };
 }
 
+/** sc-134137: a Send or Schedule that failed after a Cancel closed its check, said with the check's own words; a Schedule names its time. */
+function notSentWords(notSent: NotSentOut): string {
+  const offline = notSent.why === 'offline';
+
+  if (notSent.at == null) return offline ? MW.failOffline : MW.failRefused;
+
+  return filled(offline ? MW.notScheduledOffline : MW.notScheduledRefused, {
+    date: dayWords(notSent.at.day),
+    time: notSent.at.time,
+  });
+}
+
 /** A message to many as it goes: ten seconds, Sending…, who it reached, or why nothing went; an earlier one keeps its reach in its line. */
 function OutItem({ out, compact }: { out: Out; compact: boolean }) {
   const { inbox, act, focus, to } = useInbox();
@@ -170,7 +184,10 @@ function OutItem({ out, compact }: { out: Out; compact: boolean }) {
         bare={bare}
       >
         {out.stage === 'countdown' && (
-          <Countdown left={out.left} onCancel={() => act({ kind: 'hold' })} />
+          <Countdown
+            left={out.left}
+            onCancel={() => act({ kind: 'hold', at: inbox.outs.indexOf(out) })}
+          />
         )}
         {out.stage === 'sending' && (
           <p className="mg-sending">
@@ -201,15 +218,25 @@ function OutItem({ out, compact }: { out: Out; compact: boolean }) {
         )}
         {out.stage === 'failed' && (
           <div className="mg-failed" role="alert">
-            <p>
-              <Glyph name="alert" size={15} weight={2.2} />
-              {MW.failed}
-            </p>
+            {out.notSent?.waiting !== true && (
+              <p>
+                <Glyph name="alert" size={15} weight={2.2} />
+                {out.notSent == null ? MW.failed : notSentWords(out.notSent)}
+              </p>
+            )}
             <button
               type="button"
               className="desk-text"
               data-focus="try"
-              onClick={() => act({ kind: 'stage', from: 'failed', to: 'sending' })}
+              aria-disabled={out.notSent?.waiting === true ? true : undefined}
+              data-off={out.notSent?.waiting === true ? true : undefined}
+              onClick={() => {
+                if (out.notSent == null) {
+                  act({ kind: 'stage', from: 'failed', to: 'sending' });
+                  return;
+                }
+                if (out.notSent.waiting !== true) act({ kind: 'tryAgain' });
+              }}
             >
               <Glyph name="refresh" size={17} weight={2.2} />
               {MW.tryAgain}

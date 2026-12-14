@@ -47,6 +47,7 @@ import {
   EDIT_STATES,
   PASTE_STATES,
   RECORD_STATES,
+  PASTED_STATES,
   REVIEW_STATES,
   cardWords,
   notCopiedLine,
@@ -80,6 +81,7 @@ import {
   sheetWordsIn,
 } from './GuestExportModel.ts';
 import { GuestsFailed, GuestsLoading, GuestsRows } from './GuestsList.tsx';
+import { pastedTextOf } from './PasteList.ts';
 import { GuestToast, GuestsCard, GuestsTitle, type Layout } from './GuestsParts.tsx';
 import { type SampleGuest, TODAY, WEDDING } from './GuestsSample.ts';
 import { W, say } from './GuestsWords.ts';
@@ -202,6 +204,7 @@ export function GuestsScreen({
   const [guestPhase, setGuestPhase] = useState(start.guestPhase);
   const [overlay, setOverlay] = useState(start.overlay);
   const [round, setRound] = useState(0);
+  const [pastedList, setPastedList] = useState(() => ({ text: pastedTextOf(state), at: 0 }));
   const [empty, setEmpty] = useState(start.empty);
   const [expanded, setExpanded] = useState<GroupKey[]>([]);
   const [toast, setToast] = useState<{ words: string; mark?: boolean } | null>(
@@ -634,7 +637,11 @@ export function GuestsScreen({
     );
 
   const adding =
-    overlay === 'add' || overlay === 'picker' || overlay === 'android' || overlay === 'review';
+    overlay === 'add' ||
+    overlay === 'picker' ||
+    overlay === 'android' ||
+    overlay === 'review' ||
+    overlay === 'pasted';
   const overlays = (
     <>
       {paste != null && pasteGuest != null && (
@@ -750,6 +757,10 @@ export function GuestsScreen({
               setGuests((all) => [...all, g].sort((a, b) => a.name.localeCompare(b.name)));
             }}
             onFromContacts={() => setOverlay(Platform.OS === 'android' ? 'android' : 'picker')}
+            onPasted={(text) => {
+              setPastedList((was) => ({ text, at: was.at + 1 }));
+              setOverlay('pasted');
+            }}
             picking={overlay === 'picker'}
             onPicked={() => setOverlay('review')}
             onPickClose={() => setOverlay('add')}
@@ -775,6 +786,25 @@ export function GuestsScreen({
               setToast({ words: say.manyAdded(count) });
             }}
             onPickAgain={() => setOverlay(Platform.OS === 'android' ? 'android' : 'picker')}
+          />
+          <ReviewList
+            key={`pasted:${round}:${pastedList.at}`}
+            open={overlay === 'pasted'}
+            start={null}
+            pasted={{
+              text: pastedList.text,
+              start:
+                pastedList.at === 0 && first != null && isIn(PASTED_STATES, first) ? first : null,
+            }}
+            opener={opener}
+            onClose={() => setOverlay('add')}
+            onAdded={(count) => {
+              setAdded((was) => was + count);
+              setOverlay(null);
+              setFilter('all');
+              setToast({ words: say.manyAdded(count) });
+            }}
+            onPickAgain={() => setOverlay('add')}
           />
         </>
       )}

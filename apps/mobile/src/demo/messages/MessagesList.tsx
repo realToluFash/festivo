@@ -179,7 +179,7 @@ function shownRow(m: Messages, id: RowId, locale: string): Shown {
     const tag: RowTag | undefined =
       draft == null
         ? undefined
-        : draft.step === 'failed'
+        : draft.step === 'failed' || draft.going === 'offline' || draft.going === 'refused'
           ? { kind: 'notyet', word: W.notSent }
           : draft.caught === true
             ? { kind: 'ended', word: STW.rowStatus }

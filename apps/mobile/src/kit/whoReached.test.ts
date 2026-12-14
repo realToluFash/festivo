@@ -161,8 +161,37 @@ describe('Who it reached: the sum, the Filter and Resend to the {n} not reached 
     expect(all.show).toBe('everyone');
   });
 
+  it('counts cancelled texts under the stop while keeping provider failures separate', () => {
+    const view = whoView(
+      t,
+      {
+        ...message(),
+        deliveries: [
+          line('ada', 'Ada Obi'),
+          line('ben', 'Ben Eze', { channel: 'sms', state: 'not_sent', reason: 'messages_stopped' }),
+          line('cy', 'Cy Ade', { channel: 'sms', state: 'not_sent', reason: 'failed' }),
+        ],
+      },
+      { picked: 'notReached', now: NOW, can: EVERYTHING, when: String, locale: 'en' },
+    );
+
+    expect(view.reached).toBe(1);
+    expect(view.of).toBe(3);
+    expect(view.resend).toBe(2);
+    expect(view.items).toContainEqual({ key: 'stopped', count: 1 });
+    expect(view.parts).toContainEqual({ key: 'stopped', mark: 'notsent', held: false, count: 1 });
+    expect(view.sections.find(({ group }) => group === 'stopped')?.people[0]).toMatchObject({
+      guestId: 'ben',
+      actions: ['markTold'],
+      lines: [{ word: 'eventMessages.sms · eventMessages.receipt.stopped', mark: 'notsent' }],
+    });
+    expect(sumLine(t, view, 'en')).toBe(
+      'eventMessages.who.failedCount 1 · eventMessages.receipt.stopped · 1',
+    );
+  });
+
   it('counts each not-reached group under the sum', () => {
-    expect(sumLine(t, viewOf(EVERYTHING))).toContain('eventMessages.who.bouncedCount 1');
+    expect(sumLine(t, viewOf(EVERYTHING), 'en')).toContain('eventMessages.who.bouncedCount 1');
   });
 });
 
@@ -246,6 +275,19 @@ describe('Who it reached: a text waiting out the night, and one not confirmed (s
       .sections.flatMap(({ people }) => people)
       .flatMap(({ lines }) => lines.slice(1))
       .map(({ mark, word, details }) => [mark, word, ...details]);
+
+  it('shows the general stopped reason with no detail on a caught text', () => {
+    const lines = linesOf({
+      channel: 'sms',
+      state: 'not_sent',
+      reason: 'messages_stopped',
+      held: null,
+      waitsForMorning: false,
+      at: '2026-11-02T20:40:00Z',
+    });
+
+    expect(lines).toEqual([['notsent', 'eventMessages.sms · eventMessages.receipt.stopped']]);
+  });
 
   it.each([
     ['sms', 'eventMessages.sms'],
@@ -392,7 +434,7 @@ describe('Who it reached: a message sent with no channel ticked (sc-3966, Decide
 
     expect([view.reached, view.of]).toEqual([0, 2]);
     expect(view.show).toBe('notReached');
-    expect(sumLine(t, view)).toBe('eventMessages.who.pageOnlyCount 2');
+    expect(sumLine(t, view, 'en')).toBe('eventMessages.who.pageOnlyCount 2');
     expect(view.items).toContainEqual({ key: 'pageOnly', count: 2 });
     expect(
       view.sections.map(({ group, people }) => [
@@ -441,5 +483,120 @@ describe('Who it reached: a message sent with no channel ticked (sc-3966, Decide
     expect([view.reached, view.of]).toEqual([1, 2]);
     expect(marta?.lines).toEqual([]);
     expect(marta?.actions).toEqual(['undoTold']);
+  });
+});
+
+describe('the Before you come receipt', () => {
+  const email = (id: string) => line(id, id, { state: 'not_sent', reason: 'no_address' });
+  const missing = ['Ada', 'Ben', 'Chi'];
+  const send = {
+    ...message(),
+    deliveries: [
+      ...Array.from({ length: 9 }, (_, i) => line(String(i), String(i))),
+      ...missing.map(email),
+    ],
+    noEmailGuests: missing,
+    textable: missing,
+    recoveryGuests: missing,
+  };
+  const view = (msg: typeof send, sends = true, picked: Show | null = null) =>
+    whoView(t, msg, {
+      picked,
+      before: true,
+      sends,
+      now: NOW,
+      can: { manages: true, addresses: true },
+      when: String,
+      locale: 'en',
+    });
+  it('starts on Everyone and offers only the actions available on each row', () => {
+    const who = view({ ...send, textable: ['Ada', 'Ben'] });
+    expect(who.show).toBe('everyone');
+    expect(who.items.map((item) => [item.key, item.count])).toEqual([
+      ['everyone', 12],
+      ['notReached', 3],
+      ['noEmail', 3],
+      ['reached', 9],
+      ['told', 0],
+    ]);
+    const rows = who.sections[0]?.people ?? [];
+    expect(rows[0]?.actions).toEqual(['trySms', 'addEmail', 'markTold']);
+    expect(rows[0]?.lines[0]?.mark).toBe('none');
+    expect(rows[2]?.actions).toEqual(['addEmail', 'markTold']);
+    expect(who.resend).toBe(3);
+    const after = view(send, false);
+    expect(after.resend).toBe(0);
+    expect(after.sections[0]?.people[0]?.actions).toEqual(['addEmail', 'markTold']);
+  });
+  it('excludes a guest who declined from the resend count but keeps their receipt', () => {
+    const who = view({ ...send, recoveryGuests: ['Ada', 'Ben'], textable: ['Ada', 'Ben'] });
+    expect(who.items.find((item) => item.key === 'noEmail')?.count).toBe(3);
+    expect(who.resend).toBe(2);
+  });
+
+  it('keeps address fixes and in-person marks while Before you come is switched off', () => {
+    const who = view({
+      ...send,
+      recoveryGuests: [],
+      textable: [],
+      updated: { Ada: ['emailAdded'] },
+    });
+    expect(who.resend).toBe(0);
+    expect(who.sections[0]?.people[0]?.updated).toEqual(['emailAdded']);
+    expect(who.sections[0]?.people[0]?.actions).toEqual(['markTold']);
+    expect(who.sections[0]?.people[1]?.actions).toEqual(['addEmail', 'markTold']);
+    expect(view(send).resend).toBe(3);
+  });
+
+  it('offers Fix email address when a bouncing address was skipped', () => {
+    const who = view({
+      ...send,
+      deliveries: [line('Ada', 'Ada', { state: 'not_sent', reason: 'bouncing' })],
+      textable: [],
+    });
+    expect(who.sections[0]?.group).toBe('skipped');
+    expect(who.sections[0]?.people[0]?.actions).toEqual(['fixEmail', 'markTold']);
+  });
+
+  it.each([
+    ['held', 'queued', null],
+    ['tooLate', 'not_sent', 'too_late'],
+  ] as const)('keeps the in-person mark on a %s text', (group, state, reason) => {
+    const who = view(
+      {
+        ...send,
+        noEmailGuests: [],
+        textable: [],
+        deliveries: [
+          email('Ada'),
+          line('Ada', 'Ada', { channel: 'sms', state, reason, held: 'credits' }),
+        ],
+      },
+      group !== 'tooLate',
+    );
+    expect(who.sections[0]?.group).toBe(group);
+    if (group === 'tooLate') {
+      expect(who.sections[0]?.people[0]?.lines[0]?.mark).toBe('none');
+      expect(who.parts[0]?.mark).toBe('none');
+    }
+    expect(who.sections[0]?.people[0]?.actions).toEqual(['markTold']);
+    expect(who.resend).toBe(0);
+  });
+  it('returns the filter to Not reached and shows the recovery text beside the missing address', () => {
+    const who = view(
+      {
+        ...send,
+        noEmailGuests: [],
+        textable: [],
+        deliveries: [
+          ...send.deliveries,
+          ...missing.map((id) => line(id, id, { channel: 'sms', state: 'queued', recovery: true })),
+        ],
+      },
+      true,
+      'noEmail',
+    );
+    expect(who.show).toBe('notReached');
+    expect(who.sections[0]?.people[0]?.lines.map((one) => one.channel)).toEqual(['sms', 'email']);
   });
 });

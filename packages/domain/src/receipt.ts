@@ -16,6 +16,7 @@ export type ReceiptGroup =
   | 'failed'
   | 'notConfirmed'
   | 'tooLate'
+  | 'stopped'
   | 'optedOut'
   | 'skipped'
   | 'noEmail'
@@ -30,6 +31,7 @@ export const RECEIPT_ORDER: readonly ReceiptGroup[] = [
   'failed',
   'notConfirmed',
   'tooLate',
+  'stopped',
   'optedOut',
   'skipped',
   'noEmail',
@@ -46,6 +48,7 @@ export const RECEIPT_GROUP_KEY = {
   failed: 'failed',
   notConfirmed: 'notConfirmed',
   tooLate: 'tooLate',
+  stopped: 'stopped',
   optedOut: 'optedOut',
   skipped: 'skipped',
   noEmail: 'noEmailAddress',
@@ -89,6 +92,8 @@ export function receiptGroupOf(delivery: Delivered, now?: number): ReceiptGroup 
         case 'bouncing':
         case 'complained':
           return 'skipped';
+        case 'messages_stopped':
+          return 'stopped';
         case 'too_late':
         case 'stopped_after_24h':
           return 'tooLate';
@@ -131,7 +136,7 @@ export function receiptGroups<T extends Delivered & { guestId: string }>(
     noEmail = [],
   }: {
     now?: number | undefined;
-    told?: Readonly<Record<string, unknown>>;
+    told?: Readonly<Record<string, unknown>> | undefined;
     noEmail?: readonly string[] | undefined;
   } = {},
 ): { group: ReceiptGroup; guests: T[][] }[] {
@@ -203,9 +208,11 @@ export function whoItReached<
     now,
     told = {},
     untold = [],
+    noEmail = [],
   }: {
     now?: number | undefined;
-    told?: Readonly<Record<string, unknown>>;
+    told?: Readonly<Record<string, unknown>> | undefined;
+    noEmail?: readonly string[] | undefined;
     untold?: readonly { guestId: string; name: string | null }[] | undefined;
   } = {},
 ): WhoItReached<T> {
@@ -230,7 +237,8 @@ export function whoItReached<
     if (arrived.has(guestId)) return 'reached';
     const group = lines.length === 0 ? 'pageOnly' : guestGroupOf(lines, { now });
     if (group === 'reached') return 'reached';
-    return guestId in told ? 'told' : group;
+    if (guestId in told) return 'told';
+    return group === 'cant' && noEmail.includes(guestId) ? 'noEmail' : group;
   };
   const groups = WHO_ORDER.map((group) => ({
     group,

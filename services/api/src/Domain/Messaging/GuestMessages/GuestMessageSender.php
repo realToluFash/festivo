@@ -12,6 +12,7 @@ use App\Domain\Billing\Meter\UnitPricer;
 use App\Domain\Billing\Meter\UsageMeter;
 use App\Domain\Messaging\Audience\GuestAudienceResolver;
 use App\Domain\Messaging\EventGate;
+use App\Domain\Messaging\Interfaces\BeforeYouComeNoticeInterface;
 use App\Domain\Messaging\Interfaces\GuestInvitingInterface;
 use App\Domain\Messaging\MessagesStop;
 use App\Domain\Messaging\Model\PlannedDelivery;
@@ -80,6 +81,7 @@ final readonly class GuestMessageSender
     public const string LATER_AHEAD = 'PT' . self::LATER_AHEAD_MINUTES . 'M';
 
     public function __construct(
+        private BeforeYouComeNoticeInterface $beforeYouComeNotice,
         private GuestReach $guestReach,
         private GuestMessageRepository $guestMessageRepository,
         private EventRepository $eventRepository,
@@ -153,15 +155,15 @@ final readonly class GuestMessageSender
      * @param list<GuestChannel>     $channels
      * @param array<string, int>     $rates
      */
-    public function recoveryCheck(GuestMessage $message, array $guestIds, array $channels, array $rates = []): GuestMessagePlan
+    public function recoveryCheck(GuestMessage|Event $message, array $guestIds, array $channels, array $rates = []): GuestMessagePlan
     {
-        $event = $message->getEvent();
-        $this->billingReadOnly->requireNewWorkOn($event);
-        $this->assertCanSend($event);
+        $before = $message instanceof Event;
+        $event = $message instanceof Event ? $message : $message->getEvent();
+        $this->assertCanRecover($event, $before);
+        $kind = $message instanceof GuestMessage ? $message->getKind() : GuestMessageKind::Message;
+        $approvals = $this->invitationApprovals($event, $kind, ...$channels);
 
-        $approvals = $this->invitationApprovals($event, $message->getKind(), ...$channels);
-
-        return $this->plan($event, GuestMessage::CHOSEN, $guestIds, [], $channels, kind: $message->getKind(), again: true, rates: $rates, approvals: $approvals);
+        return $this->plan($event, GuestMessage::CHOSEN, $guestIds, [], $channels, kind: $kind, again: true, rates: $rates, approvals: $approvals, before: $before);
     }
 
     /**
@@ -171,23 +173,29 @@ final readonly class GuestMessageSender
      * @param list<GuestChannel>                $channels
      * @param array<string, int>                $rates
      */
-    public function recover(GuestMessage $message, User $by, Closure $guestIds, array $channels, array $rates = []): GuestMessageSent
+    public function recover(GuestMessage|Event $message, User $by, Closure $guestIds, array $channels, array $rates = []): GuestMessageSent
     {
-        $this->messagesStop->require($message->getEvent()->getOrganisation());
+        $before = $message instanceof Event;
+        $event = $message instanceof Event ? $message : $message->getEvent();
+        $this->messagesStop->require($event->getOrganisation());
+        $kind = $message instanceof GuestMessage ? $message->getKind() : GuestMessageKind::Message;
+        $approvals = $this->invitationApprovals($event, $kind, ...$channels);
 
-        $event = $message->getEvent();
-        $approvals = $this->invitationApprovals($event, $message->getKind(), ...$channels);
-
-        return $this->connection->transactional(function () use ($message, $by, $guestIds, $channels, $rates, $event, $approvals): GuestMessageSent {
+        return $this->connection->transactional(function () use ($message, $by, $guestIds, $channels, $rates, $event, $kind, $approvals, $before): GuestMessageSent {
             $id = $message->getId();
-            $this->connection->executeStatement('SELECT id FROM guest_messages WHERE id = :id FOR UPDATE', ['id' => $id->toRfc4122()]);
+            $this->connection->executeStatement($before ? 'SELECT id FROM events WHERE id = :id FOR UPDATE' : 'SELECT id FROM guest_messages WHERE id = :id FOR UPDATE', ['id' => $id->toRfc4122()]);
+            if ($before) {
+                $this->entityManager->refresh($event);
+            }
             $to = $guestIds();
-            $this->billingReadOnly->requireNewWorkOn($event);
-            $this->assertCanSend($event);
-            $plan = $this->plan($event, GuestMessage::CHOSEN, $to, [], $channels, kind: $message->getKind(), again: true, rates: $rates, approvals: $approvals);
-            $round = 1 + Type\int()->coerce($this->connection->fetchOne('SELECT COALESCE(MAX(round), 0) FROM notification_deliveries WHERE type = :type AND source_id = :id', ['type' => GuestMessageNotice::NAME, 'id' => $id->toRfc4122()]));
+            $this->assertCanRecover($event, $before);
+            $plan = $this->plan($event, GuestMessage::CHOSEN, $to, [], $channels, kind: $kind, again: true, rates: $rates, approvals: $approvals, before: $before);
+            $type = $before ? BeforeYouComeNoticeInterface::TYPE : GuestMessageNotice::NAME;
+            $source = $before ? $id->toRfc4122() . ':' . BeforeYouComeNoticeInterface::RECOVERY : $id->toRfc4122();
+            $payload = $before ? ['kind' => BeforeYouComeNoticeInterface::RECOVERY, 'eventId' => $id->toRfc4122()] : ['message' => $id->toRfc4122()];
+            $round = 1 + Type\int()->coerce($this->connection->fetchOne('SELECT COALESCE(MAX(round), 0) FROM notification_deliveries WHERE type = :type AND source_id = :id', ['type' => $type, 'id' => $source]));
             $audience = GuestAudienceResolver::audience($event->getId(), GuestMessage::CHOSEN, $to, []);
-            $this->notificationScheduler->scheduleFannedOut(GuestMessageNotice::NAME, $id->toRfc4122(), $audience, ['message' => $id->toRfc4122(), ...SmsMeteredUse::payload($rates)], $event, $plan->emails(), $plan->texts(), $plan->whatsApp(), $round);
+            $this->notificationScheduler->scheduleFannedOut($type, $source, $audience, [...$payload, ...SmsMeteredUse::payload($rates)], $event, $plan->emails(), $plan->texts(), $plan->whatsApp(), $round);
             $this->audit($event, $id, $plan, $by->getId()->toRfc4122(), $by->getName());
             $this->entityManager->flush();
 
@@ -669,9 +677,9 @@ final readonly class GuestMessageSender
      * @param array<string, int>                           $rates
      * @param array<string, WhatsAppCategory>|null         $approvals
      */
-    private function plan(Event $event, string $choice, array $guestIds, array $conditions, array $channels, array $dropped = [], GuestMessageKind $kind = GuestMessageKind::Message, bool $again = false, array $rates = [], ?array $approvals = null): GuestMessagePlan
+    private function plan(Event $event, string $choice, array $guestIds, array $conditions, array $channels, array $dropped = [], GuestMessageKind $kind = GuestMessageKind::Message, bool $again = false, array $rates = [], ?array $approvals = null, bool $before = false): GuestMessagePlan
     {
-        return $this->planOf($event, $choice, $guestIds, $conditions, $channels, $dropped, $kind, $again, $rates, $approvals) ?? throw ApiException::validation([match ($choice) {
+        return $this->planOf($event, $choice, $guestIds, $conditions, $channels, $dropped, $kind, $again, $rates, $approvals, $before) ?? throw ApiException::validation([match ($choice) {
             GuestMessage::ALL => $this->violation('audience', 'validation.guest_message_no_guests', code: 'no_guests'),
             GuestMessage::CONDITIONS => $this->violation('conditions', 'validation.guest_message_nobody_matches', code: 'nobody_matches'),
             default => $this->violation('guestIds', 'validation.guest_message_choose_guests'),
@@ -688,7 +696,7 @@ final readonly class GuestMessageSender
      *
      * @return ?GuestMessagePlan null when it matches nobody
      */
-    private function planOf(Event $event, string $choice, array $guestIds, array $conditions, array $channels, array $dropped = [], GuestMessageKind $kind = GuestMessageKind::Message, bool $again = false, array $rates = [], ?array $approvals = null): ?GuestMessagePlan
+    private function planOf(Event $event, string $choice, array $guestIds, array $conditions, array $channels, array $dropped = [], GuestMessageKind $kind = GuestMessageKind::Message, bool $again = false, array $rates = [], ?array $approvals = null, bool $before = false): ?GuestMessagePlan
     {
         $deliveries = $this->guestReach->plan($event, GuestAudienceResolver::audience($event->getId(), $choice, $guestIds, $conditions));
 
@@ -707,7 +715,7 @@ final readonly class GuestMessageSender
         [$texts, $instead] = self::whatsAppInsteadOfTexts($texts, $whatsApp);
         $whatsApp = $whatsAppDropped ? [] : $whatsApp;
         $instead = $whatsAppDropped ? 0 : $instead;
-        [$texts, $whatsApp, $forecast] = $this->priced($event, $texts, $whatsApp, $invitation, $rates, $category);
+        [$texts, $whatsApp, $forecast] = $this->priced($event, $texts, $whatsApp, $invitation, $rates, $category, $before);
 
         return new GuestMessagePlan($deliveries, $texts, $channels, $forecast->credits, $forecast->creditsAfter, $whatsApp, $instead, [], $alreadyInvited, $choiceOffered, $forecast->formulaRates);
     }
@@ -849,7 +857,7 @@ final readonly class GuestMessageSender
      *
      * @return array{list<PlannedDelivery>, list<PlannedDelivery>, UsageForecast} the texts, the WhatsApp messages, and what the ones that go take
      */
-    private function priced(Event $event, array $texts, array $whatsApp, bool $invitation, array $rates, Closure $category): array
+    private function priced(Event $event, array $texts, array $whatsApp, bool $invitation, array $rates, Closure $category, bool $before): array
     {
         $guests = Dict\from_entries(Vec\map(
             Type\vec(Type\instance_of(Guest::class))->coerce($this->guestRepository->findBy(['id' => Vec\map($texts, static fn (PlannedDelivery $text): Uuid => $text->recipientId)])),
@@ -859,7 +867,11 @@ final readonly class GuestMessageSender
 
         foreach ($texts as $index => $text) {
             $guest = $guests[$text->recipientId->toRfc4122()] ?? null;
-            $preview = !$text->isQueued() || null === $guest ? null : $this->guestMessageNotice->smsPreview($event, $guest, GuestLanguage::forMessage($guest), $invitation);
+            if (!$text->isQueued() || null === $guest) {
+                continue;
+            }
+            $locale = GuestLanguage::forMessage($guest);
+            $preview = $before ? $this->beforeYouComeNotice->smsPreview($event, $guest, $locale) : $this->guestMessageNotice->smsPreview($event, $guest, $locale, $invitation);
             $use = null === $preview ? null : SmsMeteredUse::of($text->address, $preview->count->parts, checkedRates: $rates);
 
             if (null !== $use) {
@@ -966,6 +978,15 @@ final readonly class GuestMessageSender
     private static function uuids(array $guestIds): array
     {
         return Vec\values(Vec\filter($guestIds, Uuid::isValid(...)));
+    }
+
+    private function assertCanRecover(Event $event, bool $before): void
+    {
+        $this->billingReadOnly->requireNewWorkOn($event);
+        $this->assertCanSend($event);
+        if ($before && (!$event->sendsBeforeYouCome() || $this->clock->now() >= $event->getStartsAt())) {
+            throw ApiException::conflict('guest_message.not_resendable');
+        }
     }
 
     /** An invitation goes only while the event's phase allows invite (sc-3788). */
