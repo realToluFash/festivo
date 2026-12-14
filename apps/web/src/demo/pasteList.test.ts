@@ -291,6 +291,8 @@ describe('a stray mark at the end of a name (sc-171839, #173874)', () => {
     ['Ada 0803 111 2222.', 'Ada'],
     ['Ada Obi Jr. 0803 111 2222', 'Ada Obi Jr.'],
     ['Ada Obi Jr. (ada@x.com)!!?', 'Ada Obi Jr.'],
+    ['Ada 0803 111 2222 -.', 'Ada'],
+    ['Ada (ada@x.com),.', 'Ada'],
   ])('reads "%s" as %s', (text, name) => {
     expect(readLines(text)[0]?.name).toBe(name);
   });
