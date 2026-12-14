@@ -131,6 +131,7 @@ import {
   SelectBar,
   SelectedSaid,
 } from './GuestSelect.tsx';
+import { useGuestDockFocus } from './guestDockFocus.ts';
 import { SeatChooser, SeatResultLine, SeatSection, SeatTools } from './GuestSeating.tsx';
 import {
   type SeatedResult,
@@ -310,6 +311,8 @@ export function GuestsArea({
   const replies = repliesOf(event, now);
   const invites = eventAllows(phase, 'invite');
   const root = useRef<HTMLDivElement>(null);
+  const page = useRef<HTMLDivElement>(null);
+  const selectionDock = useRef<HTMLDivElement>(null);
   const focus = useFocusKeys(root);
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
@@ -871,6 +874,7 @@ export function GuestsArea({
   const companionsPicked = companionsWith(guests, picked);
   const undoing = line?.kind === 'removed' && removal != null;
   const bar = manages && picked.size > 0 && (line == null || line.kind === 'undone');
+  useGuestDockFocus(page, selectionDock, bar);
   // sc-50772: a removal that took everyone off reads as the empty event, its line above the card until Undo or its end.
   const showsList = guests.length > 0 || (line != null && !emptied);
 
@@ -1252,7 +1256,7 @@ export function GuestsArea({
   return (
     <LayersContext value={layers}>
       <div ref={root} className="desk ev gs">
-        <div className="ev-wide gs-page" inert={covered}>
+        <div ref={page} className="ev-wide gs-page" inert={covered}>
           <div className="ev-crumb-row">
             <nav className="ev-crumb" aria-label={t('eventPage.crumb')}>
               <ol>
@@ -1471,7 +1475,7 @@ export function GuestsArea({
                           <p className="desk-note gb-note">{t('guestSelect.heldNote')}</p>
                         )}
                         {manages && (
-                          <div className="gm-dock">
+                          <div ref={selectionDock} className="gm-dock">
                             {!emptied && said}
                             {bar && (
                               <SelectBar
