@@ -69,6 +69,8 @@ export interface GuestActions {
   /** sc-3981: New message with this guest alone chosen. */
   onSendReminder?: () => void;
   onReplace: () => void;
+  /** sc-1526: Send the new link, after a replace, opens sc-4330's Tell guests for this guest. */
+  onSendLink?: () => void;
   onInvite: (invite: Invite | null) => void;
   onMark: (how: HowInvited) => void;
   onUnmark: () => void;
@@ -149,6 +151,16 @@ export function GuestView({
       {note === 'unmarked' && <OkLine>{GW.unmarked}</OkLine>}
       {note === 'backOnList' && <OkLine>{RMW.backOnList}</OkLine>}
       {note === 'linkReplaced' && <OkLine>{GW.linkReplacedNote(guest.name)}</OkLine>}
+      {note === 'linkReplaced' && acts && actions.onSendLink != null && (
+        <button
+          type="button"
+          className="button gs-send-link"
+          data-focus="send-link"
+          onClick={actions.onSendLink}
+        >
+          {GW.sendNewLink}
+        </button>
+      )}
       <Cover mesh={event.mesh} size="guest" label={heading}>
         <ul className="desk-glass-tags">
           <li className="desk-glass">

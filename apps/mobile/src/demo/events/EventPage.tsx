@@ -119,6 +119,7 @@ import {
   eventBehind,
   fieldEvents,
   isTellKind,
+  linkChange,
   pressSend,
   sendingWords,
   sheetOf,
@@ -946,6 +947,20 @@ export function EventScreen({
         onMakeLive={() => shell.tell(say.ownDesign(W.makeLive))}
         openOn={wayBack?.guest ?? null}
         onShown={guestShown}
+        tell={
+          tell === false
+            ? null
+            : {
+                sheet: tell,
+                told,
+                onToldClose: () => setTold(null),
+                onSendLink: (name, node) => {
+                  refs.current.sendLink = node;
+                  from.current = 'sendLink';
+                  dispatch({ type: 'offerTell', change: linkChange(name) });
+                },
+              }
+        }
       />,
     );
 

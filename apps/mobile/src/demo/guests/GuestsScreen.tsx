@@ -138,6 +138,7 @@ export function GuestsScreen({
   openOn = null,
   onShown,
   seats,
+  tell = null,
 }: {
   state: GuestsState | null;
   event: Shown;
@@ -157,6 +158,13 @@ export function GuestsScreen({
   /** sc-155983: Send reminder on a no-reply guest's details. */
   onRemind: (guest: SampleGuest) => void;
   onMakeLive: () => void;
+  /** sc-4330: the event's Tell guests sheet, and Send the new link opening it from the guest's details. */
+  tell?: {
+    sheet: ReactNode;
+    onSendLink: (name: string, opener: ViewInstance | null) => void;
+    told: string | null;
+    onToldClose: () => void;
+  } | null;
   /** sc-145124: the guest whose details open first, from Seating's guest states on a tablet. */
   openOn?: string | null;
   /** sc-155983: the guest whose details are open, or null, each time that changes. */
@@ -587,6 +595,10 @@ export function GuestsScreen({
           },
           onReplace: () => show('replace', 'replace'),
           onReplaceFromNotice: () => show('replace', 'flagReplace'),
+          onSendLink:
+            tell == null || guest == null
+              ? undefined
+              : () => tell.onSendLink(guest.name, refs.current.sendLink ?? null),
           onMark: () => show('mark', 'mark'),
           onUnmark: () => {
             if (guest == null) return;
@@ -605,12 +617,13 @@ export function GuestsScreen({
       />
     ) : null;
 
+  const sentToast = toast ?? (tell?.told == null ? null : { words: tell.told });
   const told =
-    toast == null ? null : (
+    sentToast == null ? null : (
       <GuestToast
-        words={toast.words}
+        words={sentToast.words}
         action={
-          toast.mark === true
+          sentToast.mark === true
             ? {
                 label: W.markAsInvited,
                 onPress: () => {
@@ -620,7 +633,10 @@ export function GuestsScreen({
               }
             : null
         }
-        onClose={() => setToast(null)}
+        onClose={() => {
+          setToast(null);
+          tell?.onToldClose();
+        }}
         bottom={
           layout === 'phone'
             ? Math.max(insets.bottom - tokens.spaceXxs, tokens.spaceLg) +
@@ -635,6 +651,7 @@ export function GuestsScreen({
     overlay === 'add' || overlay === 'picker' || overlay === 'android' || overlay === 'review';
   const overlays = (
     <>
+      {tell?.sheet}
       {paste != null && pasteGuest != null && (
         <RecordReply
           locale={locale}
@@ -724,7 +741,7 @@ export function GuestsScreen({
             confirm={{ label: W.replaceDo, testID: 'guest.replace.do' }}
             onKeep={close}
             onConfirm={() => {
-              from.current = 'replace';
+              from.current = tell == null ? 'replace' : 'sendLink';
               close();
               setNotReplaced(null);
               setReplaced(true);

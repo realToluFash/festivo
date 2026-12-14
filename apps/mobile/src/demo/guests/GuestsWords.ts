@@ -63,6 +63,7 @@ export const W = {
   markLine: 'How you invited them, so they count as invited',
   recordNotYetLine: 'What they told you, so they count as invited',
   linkReplacedLine: 'They still hold the old one until you send the new link.',
+  sendNewLink: 'Send the new link',
   conversationTitle: '2 messages',
   conversationLine: 'Parking at The Landmark · SMS · Delivered',
   recordReply: 'Record a reply',

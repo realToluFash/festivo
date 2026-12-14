@@ -1069,6 +1069,27 @@ describe('Guests, the link and Mark as invited (sc-1526, sc-3788)', () => {
     ).toBeDefined();
   });
 
+  it(
+    'offers Send the new link after a replace, and Not now gives focus back to it',
+    SLOW,
+    async () => {
+      await guests('replaceAsk');
+      const ask = await screen.findByRole('alertdialog', { name: 'Replace Kwame Mensah’s link?' });
+
+      fireEvent.click(within(ask).getByRole('button', { name: 'Replace link' }));
+      const sendLink = await screen.findByRole('button', { name: 'Send the new link' }, WAIT);
+      expect(screen.queryByRole('dialog', { name: 'Tell Kwame Mensah?' })).toBeNull();
+
+      fireEvent.click(sendLink);
+      const tell = await screen.findByRole('dialog', { name: 'Tell Kwame Mensah?' }, WAIT);
+      fireEvent.click(within(tell).getByRole('button', { name: 'Not now' }));
+
+      await waitFor(() => {
+        expect(document.activeElement?.textContent).toBe('Send the new link');
+      }, WAIT);
+    },
+  );
+
   it('puts the wrong-person notice under the cover card and before Invitation', SLOW, async () => {
     await guests('flagged');
 

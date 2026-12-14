@@ -100,13 +100,12 @@ import {
   draftOf,
   freshId,
   SAMPLE_EVENT,
-  changeId,
   inviteDraftOf,
   keepInbox,
   keptInbox,
 } from './messages.ts';
 import { NOT_YET_INVITED, oneGuestOf } from './messagesInvite.ts';
-import { changeFor, linkFigures, toldOfKind } from './messagesTell.ts';
+import { keepSent, keepUntoldLater, linkFigures, toldOfKind } from './messagesTell.ts';
 import { TellDialog } from './MessagesTell.tsx';
 import {
   Ask,
@@ -608,6 +607,15 @@ function GuestsPage({
       if (one != null) void navigate(carriedTo(openReminder([one]), params));
     },
     onReplace: () => setAsking('replace'),
+    ...(sample.id === SAMPLE_EVENT
+      ? {
+          onSendLink: () => {
+            const one = list.find((guest) => guest.id === id);
+
+            if (one != null) setLinkTold(one.name);
+          },
+        }
+      : {}),
     onInvite: (next) => invite(id, next),
     onMark: (how) => {
       setList((was) => markInvited(was, id, how, today));
@@ -1099,8 +1107,7 @@ function GuestsPage({
             setList((was) => replaceLink(was, paneGuest.id, today));
             setAsking(null);
             setPane({ kind: 'guest', id: paneGuest.id, note: 'linkReplaced' });
-            focus('replace');
-            if (sample.id === SAMPLE_EVENT) setLinkTold(paneGuest.name);
+            focus(sample.id === SAMPLE_EVENT ? 'send-link' : 'replace');
           }}
         />
       )}
@@ -1126,17 +1133,16 @@ function GuestsPage({
           tell={tell}
           changes={[toldOfKind('link', linkTold)]}
           figures={linkFigures(linkTold)}
-          onNotNow={() => setLinkTold(null)}
-          onSent={(sent) => {
-            const was = keptInbox();
-            const told = [toldOfKind('link', linkTold)];
-
+          onNotNow={() => {
+            keepUntoldLater([toldOfKind('link', linkTold)]);
             setLinkTold(null);
-            if (!sent.allTold)
-              keepInbox({
-                ...was,
-                outs: [...was.outs, changeFor(told, sent.figures, sent.note, changeId(was))],
-              });
+            focus('send-link');
+          }}
+          onSent={(sent) => {
+            keepSent([toldOfKind('link', linkTold)], sent);
+            setLinkTold(null);
+            if (pane.kind === 'guest') setPane({ kind: 'guest', id: pane.id });
+            focus('replace');
           }}
         />
       )}
