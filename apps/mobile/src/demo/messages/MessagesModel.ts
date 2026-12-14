@@ -1594,6 +1594,28 @@ function back(open: Open): Open {
   return { kind: 'many', key: open.of };
 }
 
+/** sc-170623: Send takes the phone's Cancelled banner down, refused or not, as it takes the tablet's line down. */
+function uncancelled(m: Messages): Messages {
+  return m.told === W.cancelled ? { ...m, told: null } : m;
+}
+
+function sendPressed(m: Messages, draft: Draft): Messages {
+  if (!canSend(draft)) return m;
+  if (m.soirelyStop != null && onSendPress(m.soirelyStop) === 'refuse')
+    return refusedBy(
+      { ...stepped(m, ['preview'], 'write'), picking: false },
+      m.soirelyStop,
+      'composer',
+    );
+  if (matchesNobody(draft)) return m;
+  const toRefused = toRefusalOf(draft.audience, bookOf(m).groups);
+  if (toRefused != null) return { ...m, picking: false, draft: { ...draft, toRefused } };
+  const over = overOf(draft);
+  if (over.length > 0) return { ...m, draft: { ...draft, step: 'write', over } };
+
+  return stepped(m, ['write', 'preview'], 'check');
+}
+
 export function reduce(m: Messages, action: Action): Messages {
   switch (action.type) {
     case 'open':
@@ -1698,21 +1720,8 @@ export function reduce(m: Messages, action: Action): Messages {
       return { ...back, preview: kept };
     }
     case 'send': {
-      const draft = m.draft;
-      if (m.closed != null || readsOnly(m) || draft == null || !canSend(draft)) return m;
-      if (m.soirelyStop != null && onSendPress(m.soirelyStop) === 'refuse')
-        return refusedBy(
-          { ...stepped(m, ['preview'], 'write'), picking: false },
-          m.soirelyStop,
-          'composer',
-        );
-      if (matchesNobody(draft)) return m;
-      const toRefused = toRefusalOf(draft.audience, bookOf(m).groups);
-      if (toRefused != null) return { ...m, picking: false, draft: { ...draft, toRefused } };
-      const over = overOf(draft);
-      if (over.length > 0) return { ...m, draft: { ...draft, step: 'write', over } };
-
-      return stepped(m, ['write', 'preview'], 'check');
+      if (m.closed != null || readsOnly(m) || m.draft == null) return m;
+      return sendPressed(uncancelled(m), m.draft);
     }
     case 'changeIt':
       return withDraft(m, (draft) =>
