@@ -221,8 +221,8 @@ export function AccountPage({
           : api.makePhonePrimary(row.id));
       else
         await (kind === 'email' ? api.removeEmailAddress(row.id) : api.removePhoneNumber(row.id));
-      await onChanged();
       await sendingSaid();
+      await onChanged();
       const words =
         what === 'promote'
           ? promotedWords(kind, row.shown, t)
@@ -230,9 +230,9 @@ export function AccountPage({
       if (atOnce) doneAtOnce(words);
       else done(words);
     } catch (refusal) {
+      await sendingSaid();
       const changed = await rereadAfterRefusal(codeOf(refusal), rereadAccount);
       const message = rowRefusal(refusal, kind, t);
-      await sendingSaid();
       setAsk(null);
       setScreen(null);
       // The row may be gone, so the reason goes on the card's line, where it can be read out.
@@ -457,8 +457,8 @@ export function AccountPage({
               await (kind === 'email'
                 ? api.addEmailAddress(typed)
                 : api.addPhoneNumber(country, typed));
-              await onChanged();
               await sendingSaid();
+              await onChanged();
               done(t('contacts.added'));
 
               return null;

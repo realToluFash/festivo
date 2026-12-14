@@ -358,12 +358,12 @@ export function SecurityPage({
       done(t('waysCard.unlinkedDone', { provider: PROVIDER_NAMES[provider] }));
       readAgain();
     } catch (refusal) {
+      await sendingSaid();
       if (unlinkProofLapsed(refusal)) {
         prove('unlink', 'unlink');
         return;
       }
       if (refusal instanceof ApiError) await onRefused().catch(() => {});
-      await sendingSaid();
       refuseRow(provider, waysRefusal(refusal, provider, t, false));
     } finally {
       setActing(false);

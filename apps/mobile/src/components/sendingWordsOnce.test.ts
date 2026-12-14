@@ -330,6 +330,28 @@ describe('Every other button’s sending words heard once (sc-166076)', () => {
     [['CreateWalkWindow.tsx'], "if (answer.kind === 'created') {"],
     [['..', '..', 'app', 'unreachable.tsx'], 'answered: () => void', 'sendingSaid().then('],
     [['NewEvent.tsx'], 'await sendingSaid();', "setStatus('created');"],
+    [
+      ['DeleteEvent.tsx'],
+      "if (answered.kind !== 'failed') await sendingSaid();",
+      "setPending(false); if (answered.kind === 'deleted') deleted(event.name);",
+    ],
+    [
+      ['DeleteEvent.tsx'],
+      "answered.kind === 'refused')) await sendingSaid();",
+      "onPending(false); if (answered.kind === 'deleted') { onDeleted(name);",
+    ],
+    [['AccountPage.tsx'], 'await sendingSaid();', 'await onChanged(); const words ='],
+    [
+      ['AccountPage.tsx'],
+      '} catch (refusal) { await sendingSaid();',
+      'const changed = await rereadAfterRefusal(',
+    ],
+    [['AccountPage.tsx'], 'await sendingSaid();', "await onChanged(); done(t('contacts.added'));"],
+    [
+      ['SecurityPage.tsx'],
+      '} catch (refusal) { await sendingSaid();',
+      'if (unlinkProofLapsed(refusal)) {',
+    ],
   ])(
     '%s waits for its words to be said before the answer replaces the button (sc-166076)',
     (path, answered, said = 'await sendingSaid();') => {
@@ -363,7 +385,7 @@ function escape(words: string): string {
   return words.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
 }
 
-/** Callers that need not wait, or whose wait is not wired yet, each with why. */
+/** Callers that need not wait, each with why. */
 const SENDING_UNAWAITED: Record<string, string> = {
   'src/components/LifecycleSheet.tsx':
     'says words only given `confirm.sending`, and its one caller in the app, Cancel request in lost-two-factor, gives none',
@@ -418,6 +440,9 @@ const ASK_UNAWAITED: Record<string, string> = {
   'src/components/EmailDomainsScreens.tsx':
     'the shell: settings/data-and-control/email-domains.tsx waits on Verify',
   'src/components/Handover.tsx': 'the shell: MemberHandover.tsx and LeaveHandover.tsx wait',
+  'src/components/AccountAdd.tsx': 'passes the wait to onAdd: AccountPage.tsx waits',
+  'src/components/EventManageAsks.tsx':
+    'passes the wait to go: useLifecycleAction in LifecycleSheet.tsx waits',
 };
 
 describe('every ask and header verb waits for its sending words (sc-166076)', () => {
@@ -438,9 +463,7 @@ describe('every ask and header verb waits for its sending words (sc-166076)', ()
   });
 
   it.each(asking.filter((file) => ASK_UNAWAITED[file] == null))('%s waits for them', (file) => {
-    expect(readFileSync(file, 'utf8')).toMatch(
-      /await (?:sendingSaid|onceSendingSaid)\(|\(sendingSaid\)|, sendingSaid\)/u,
-    );
+    expect(readFileSync(file, 'utf8')).toMatch(/await (?:sendingSaid|onceSendingSaid)\(/u);
   });
 
   it('names only screens that still use them', () => {
