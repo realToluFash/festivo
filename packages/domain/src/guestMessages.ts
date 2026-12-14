@@ -81,6 +81,8 @@ export function notSentKey(reason: NotSentReason | null) {
       return 'notSentTooLate';
     case 'no_whatsapp_consent':
       return 'hasNotAgreedWhatsApp';
+    case 'us_number':
+      return 'hasUsNumber';
     case 'no_country_price':
       return 'smsNoCountryPrice';
     case 'no_reason_given':
@@ -127,7 +129,7 @@ export function smsFailed(delivery: {
   );
 }
 
-/** On WhatsApp, Not sent is only Soirely's choice not to send: no consent, stopped WhatsApp, no number, too late, or stopped after 24 hours. Any other unsent WhatsApp message was tried and failed, and reads Failed as a bounced one does (sc-129828, sc-132216). */
+/** On WhatsApp, Not sent is only Soirely's choice not to send: no consent, a US number while the template is marketing, stopped WhatsApp, no number, too late, or stopped after 24 hours. Any other unsent WhatsApp message was tried and failed, and reads Failed as a bounced one does (sc-129828, sc-132216). */
 export function whatsAppFailed(delivery: {
   channel: GuestMessageChannel;
   state: DeliveryState;
@@ -139,11 +141,25 @@ export function whatsAppFailed(delivery: {
   return (
     delivery.state === 'not_sent' &&
     delivery.reason !== 'no_whatsapp_consent' &&
+    delivery.reason !== 'us_number' &&
     delivery.reason !== 'opted_out' &&
     delivery.reason !== 'no_address' &&
     delivery.reason !== 'too_late' &&
     delivery.reason !== 'stopped_after_24h'
   );
+}
+
+/** Which of the three credit lines a send's credits take, by what it holds: texts, WhatsApp messages, or both (sc-45251). */
+export function creditsUseKey(
+  check: { toldByTexts: number; textsHeld: number; toldByWhatsApp: number; whatsAppHeld: number },
+  channels: readonly GuestMessageChannel[],
+): 'textsUse' | 'whatsAppUse' | 'textsAndWhatsAppUse' {
+  const sms = channels.includes('sms');
+  const whatsApp = channels.includes('whatsapp');
+  const texts = sms && (!whatsApp || check.toldByTexts + check.textsHeld > 0);
+  const messages = whatsApp && (!sms || check.toldByWhatsApp + check.whatsAppHeld > 0);
+
+  return !messages ? 'textsUse' : !texts ? 'whatsAppUse' : 'textsAndWhatsAppUse';
 }
 
 /** A failed or unsent text's reason in sc-3946's words; any reason with none of its own, `failed` and `provider_blocked` among them, is No reason given. */

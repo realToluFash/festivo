@@ -315,6 +315,7 @@ export function DraftCard({
             label={t('draftAssist.discard')}
             kind="secondary"
             full={false}
+            grows
             height={tokens.sizeHit}
             onPress={acts.discard}
             testID="draft.discard"

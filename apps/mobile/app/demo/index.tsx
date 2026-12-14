@@ -2269,6 +2269,11 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         href: '/demo/events/evt-draft-4?state=makeLiveOfferWhatsAppOnly',
       },
       {
+        title: 'Make live · WhatsApp and texts wait (sc-45251)',
+        what: 'At 0 credits: 2 WhatsApp messages, then 1 SMS message, each on its own line',
+        href: '/demo/events/evt-draft-4?state=makeLiveOfferWhatsAppWaits',
+      },
+      {
         title: 'Make live · sending',
         what: 'Sending…, Not yet waits',
         href: '/demo/events/evt-draft-4?state=makeLiveOfferSending',

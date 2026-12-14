@@ -243,6 +243,8 @@ export const REVIEW_STATES = [
   'overLimitAsk',
   'ownerAsked',
   'limitRefused',
+  'overLimitRaised',
+  'limitRefusedRaised',
   'adding',
   'contactsFailed',
   'contactsOffline',
@@ -259,6 +261,8 @@ export const PLAN_STATES = [
   'overLimitAsk',
   'ownerAsked',
   'limitRefused',
+  'overLimitRaised',
+  'limitRefusedRaised',
 ] as const;
 /** Past the limit: before pressing, refused, and for someone who can't change the plan. */
 export const OVER_LIMIT_STATES = [
@@ -266,7 +270,11 @@ export const OVER_LIMIT_STATES = [
   'overLimitAsk',
   'ownerAsked',
   'limitRefused',
+  'overLimitRaised',
+  'limitRefusedRaised',
 ] as const;
+/** sc-169213: past the limit while Soirely support has raised People per event, before Add and after it. */
+export const RAISED_STATES = ['overLimitRaised', 'limitRefusedRaised'] as const;
 /** Someone who can't change the plan: Ask an owner in the plan line's place. */
 export const ASK_OWNER_STATES = ['overLimitAsk', 'ownerAsked'] as const;
 
@@ -496,6 +504,52 @@ export function companionsAfterEdit(
     name,
     kind: seats[at]?.kind ?? (guestKind === 'coming' ? 'coming' : 'held'),
   }));
+}
+
+/** A place nobody named is a blank field, as the app's form shows it, its name the placeholder. */
+export function unnamedCompanion(g: SampleGuest, name: string): boolean {
+  return name.trim() === '' || name.startsWith(say.guestOf(g.name));
+}
+
+/** A blank field's placeholder: the name that place gets once saved, over the form's names as they stand (sc-172313). */
+export function placeholderOf(names: readonly string[], host: string, at: number): string {
+  return host.trim() === '' ? '' : (namedBlanks(names, host.trim())[at] ?? '');
+}
+
+/** Remove's accessible name, numbered by the same count as `placeholderOf`; `label` stands in when nothing names the place. */
+export function removeNameOf(
+  names: readonly string[],
+  host: string,
+  at: number,
+  label: string,
+): string {
+  const name = names[at]?.trim() ?? '';
+
+  if (name !== '') return say.removeNamed(name);
+  if (host.trim() === '') return say.removeNamed(label);
+
+  return namedBlanks(names, host.trim(), say.removeCompanionOf, say.removeCompanionOfNth)[at] ?? '';
+}
+
+/** A blank companion is "Guest of <host>", numbered from the second blank one, as the app's details name it. */
+export function namedBlanks(
+  names: readonly string[],
+  host: string,
+  first: (host: string) => string = say.guestOf,
+  nth: (host: string, nth: number) => string = say.guestOfNth,
+): string[] {
+  let blanks = 0;
+  return names.map((name) => {
+    if (name.trim() !== '') return name;
+    blanks += 1;
+    return blanks > 1 ? nth(host, blanks) : first(host);
+  });
+}
+
+/** Edit's companion fields differ from the guest's places, an unnamed place reading as a blank field. */
+export function companionsChanged(fields: readonly string[], g: SampleGuest): boolean {
+  const saved = g.companions.map((c) => (unnamedCompanion(g, c.name) ? '' : c.name));
+  return JSON.stringify(fields) !== JSON.stringify(saved);
 }
 
 export function dayWords(day: string, locale: string, weekday = false): string {
@@ -1075,7 +1129,7 @@ export function phoneCheck(typed: string, country: string): string | null {
   return null;
 }
 
-/** A guest typed on Add guest: Not yet invited, with the Language the host chose (sc-3790). */
+/** A guest typed on Add guest: Not yet invited, with the Language the host chose (sc-3790); a blank place is kept, named as its placeholder named it (sc-172313). */
 export function addedGuest(
   key: string,
   typed: {
@@ -1096,9 +1150,10 @@ export function addedGuest(
     phone: typed.phone,
     language: typed.language,
     greetAs: greetAsSaved(typed.greetAs ?? ''),
-    companions: typed.companions
-      .filter((c) => c.trim() !== '')
-      .map((c) => ({ name: c.trim(), kind: 'notyet' })),
+    companions: namedBlanks(
+      typed.companions.map((c) => c.trim()),
+      typed.name.trim(),
+    ).map((name) => ({ name, kind: 'notyet' })),
     invited: null,
   };
 }
@@ -1205,10 +1260,11 @@ export function reviewProblems(rows: readonly ReviewRow[]): { fix: number; liste
 export function planRoom(
   listed: number,
   adding: number,
+  limit: number = PLAN.limit,
 ): { after: number; room: number; over: boolean } | null {
   const after = listed + adding;
-  if (after < PLAN.limit * 0.8) return null;
-  return { after, room: PLAN.limit - after, over: after > PLAN.limit };
+  if (after < limit * 0.8) return null;
+  return { after, room: limit - after, over: after > limit };
 }
 
 export interface DoorPerson {

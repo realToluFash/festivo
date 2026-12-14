@@ -18,6 +18,7 @@ export type ReceiptGroup =
   | 'tooLate'
   | 'optedOut'
   | 'skipped'
+  | 'noEmail'
   | 'cant'
   | 'pageOnly'
   | 'reached';
@@ -31,6 +32,7 @@ export const RECEIPT_ORDER: readonly ReceiptGroup[] = [
   'tooLate',
   'optedOut',
   'skipped',
+  'noEmail',
   'cant',
   'pageOnly',
   'reached',
@@ -46,6 +48,7 @@ export const RECEIPT_GROUP_KEY = {
   tooLate: 'tooLate',
   optedOut: 'optedOut',
   skipped: 'skipped',
+  noEmail: 'noEmailAddress',
   cant: 'cantBeTold',
   pageOnly: 'pageOnly',
   reached: 'reached',
@@ -73,7 +76,7 @@ export function receiptGroupOf(delivery: Delivered, now?: number): ReceiptGroup 
         ? 'notConfirmed'
         : 'inProgress';
     case 'bounced':
-      return delivery.channel === 'sms' ? 'failed' : 'bounced';
+      return delivery.channel === 'sms' || delivery.channel === 'whatsapp' ? 'failed' : 'bounced';
     case 'not_sent':
       switch (delivery.reason) {
         case 'no_address':
@@ -81,6 +84,7 @@ export function receiptGroupOf(delivery: Delivered, now?: number): ReceiptGroup 
         case 'unsubscribed':
         case 'opted_out':
         case 'no_whatsapp_consent':
+        case 'us_number':
           return 'optedOut';
         case 'bouncing':
         case 'complained':
@@ -118,14 +122,30 @@ export function guestGroupOf(
     : (RECEIPT_ORDER.find((group) => groups.includes(group)) ?? 'reached');
 }
 
-/** The groups with anyone in them, in order, each guest once with every line of theirs, keeping the API's order: by the guest's name. */
+/** The groups with anyone in them, in order, each guest once with every line of theirs, keeping the API's order: by the guest's name. A guest in `noEmail` that nothing reached is No email address, not No email or phone (Before you come, sc-159881). */
 export function receiptGroups<T extends Delivered & { guestId: string }>(
   deliveries: readonly T[],
-  { now, told = {} }: { now?: number | undefined; told?: Readonly<Record<string, unknown>> } = {},
+  {
+    now,
+    told = {},
+    noEmail = [],
+  }: {
+    now?: number | undefined;
+    told?: Readonly<Record<string, unknown>>;
+    noEmail?: readonly string[] | undefined;
+  } = {},
 ): { group: ReceiptGroup; guests: T[][] }[] {
   const guests = byGuest(deliveries);
-  const groupOf = (lines: T[]) =>
-    guestGroupOf(lines, { now, told: lines[0] != null && lines[0].guestId in told });
+  const groupOf = (lines: T[]) => {
+    const group = guestGroupOf(lines, {
+      now,
+      told: lines[0] != null && lines[0].guestId in told,
+    });
+
+    return group === 'cant' && lines[0] != null && noEmail.includes(lines[0].guestId)
+      ? 'noEmail'
+      : group;
+  };
 
   return RECEIPT_ORDER.map((group) => ({
     group,

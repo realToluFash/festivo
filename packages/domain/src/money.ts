@@ -106,3 +106,19 @@ export function typedAmount(amount: string, language: MoneyLanguage, currency: s
     ? grouped
     : `${grouped}${MARKS[language].decimal}${fraction.padEnd(digits, '0')}`;
 }
+
+const SPACES = [' ', '\u00A0', '\u202F'];
+
+/** sc-169217: a whole number as the console writes one, in its language's grouping (CLDR `group`) or with spaces, one separator throughout and only between groups of three. */
+export function readWhole(typed: string, language: MoneyLanguage): number | null {
+  const text = typed.trim();
+  if (/^\d+$/u.test(text)) return Number(text);
+  const separators = [MARKS[language].group, ...SPACES];
+  const separator = separators.find((one) => text.includes(one));
+  if (separator == null) return null;
+  const [first, ...rest] = text.split(separator);
+  const grouped =
+    rest.length > 0 && /^\d{1,3}$/u.test(first ?? '') && rest.every((one) => /^\d{3}$/u.test(one));
+
+  return grouped ? Number([first, ...rest].join('')) : null;
+}

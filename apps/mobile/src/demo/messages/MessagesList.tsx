@@ -68,6 +68,7 @@ import { AUTO_SENT_TITLE, AutoTile } from './AutomaticSent.tsx';
 import { HW } from './Held.ts';
 import { autoSentLine } from './AutoSentBoth.ts';
 import { beforeSentOf } from './BeforeSent.ts';
+import { reachViewOf } from './Reach.ts';
 
 export type { RowId };
 
@@ -77,7 +78,7 @@ export function sameOpen(m: Messages, id: RowId): boolean {
   if (open.kind === 'reached')
     return open.of === 'draft'
       ? id.kind === 'draft' && m.thread?.id === id.id
-      : id.kind === 'many' && id.key === open.of;
+      : id.kind === 'many' && id.key === (open.of === 'before' ? 'auto' : open.of);
   if (open.kind === 'draft' || id.kind === 'draft')
     return open.kind === id.kind && id.kind === 'draft' && m.thread?.id === id.id;
 
@@ -209,7 +210,7 @@ function shownRow(m: Messages, id: RowId, locale: string): Shown {
             }
           : {
               title: beforeSentOf(m.autoBefore).title,
-              line: beforeSentOf(m.autoBefore).line,
+              line: `${beforeSentOf(m.autoBefore).channels} · ${reachViewOf(m, 'before').title}`,
               time: beforeSentOf(m.autoBefore).row,
             }),
         lead: <AutoTile />,

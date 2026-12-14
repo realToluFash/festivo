@@ -195,7 +195,11 @@ final readonly class GuestMessagesController
         $invitation = GuestMessageKind::Invitation->value === $request->query->get('kind');
         $email = $invitation ? $this->guestMessageNotice->invitationPreview($event, $guest, $language) : $this->guestMessageNotice->notice($event, $guest, $guest->getFullName() ?? '', $language, preview: true);
         $sms = $this->guestMessageNotice->smsPreview($event, $guest, $language, $invitation);
-        $whatsApp = $invitation || null === WhatsAppConsents::number($guest) ? null : $this->guestMessageNotice->whatsApp($event, $guest, $language, preview: true);
+        $whatsApp = match (true) {
+            null === WhatsAppConsents::number($guest) => null,
+            $invitation => $this->guestMessageSender->invitationWhatsAppReaches($event, $guest) ? $this->guestMessageNotice->invitationWhatsApp($event, $guest, $language, preview: true) : null,
+            default => $this->guestMessageNotice->whatsApp($event, $guest, $language, preview: true),
+        };
 
         return new JsonResponse([
             'guest' => [
@@ -366,6 +370,7 @@ final readonly class GuestMessagesController
             'queued' => (object) $sent->queued,
             'notSent' => (object) $sent->notSent,
             'goesAt' => $sent->goesAt?->format(\DATE_ATOM),
+            'sentAt' => $sent->sentAt?->format(\DATE_ATOM),
             'held' => $sent->held,
         ], Response::HTTP_ACCEPTED);
     }

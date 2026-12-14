@@ -304,6 +304,7 @@ export function SeatCardView({
                 label={t('seatAssist.acceptAll', { count: guests })}
                 kind={off ? 'off' : 'primary'}
                 full={!wide}
+                grows
                 height={height}
                 onPress={() => acts.accept(null)}
                 testID="seat.acceptAll"
@@ -313,6 +314,7 @@ export function SeatCardView({
               label={t('seatAssist.discard')}
               kind={off ? 'off' : 'secondary'}
               full={!wide}
+              grows
               height={height}
               onPress={() => acts.discard(null)}
               testID="seat.discardAll"

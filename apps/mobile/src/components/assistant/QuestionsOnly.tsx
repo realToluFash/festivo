@@ -48,7 +48,7 @@ export function QuestionsOnly({
         <View style={styles.start}>
           <AskOwner
             event={{ id: event.id, organisationId: event.organisationId }}
-            pill
+            pill="growing"
             testID="assistant.questionsOnly"
           />
         </View>

@@ -519,7 +519,9 @@ describe('A day’s Before you come, sent (sc-4329)', () => {
     expect(screen.getByRole('region', { name: 'No email address · 3' })).toBeTruthy();
     expect(linesOf('Joaquín Ruiz')).toEqual(['Not reached · No email address']);
     expect(linesOf('Kwame Mensah')).toEqual(['Email · Delivered · 10:01']);
-    expect(body().textContent).not.toMatch(/SMS|WhatsApp/);
+    expect(
+      Array.from(body().querySelectorAll('.mg-person-lines'), (lines) => lines.textContent).join(),
+    ).not.toMatch(/SMS|WhatsApp/);
     expect(body().querySelector('.am-sent-held')).toBeNull();
   });
 

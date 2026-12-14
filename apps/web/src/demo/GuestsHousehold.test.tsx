@@ -96,6 +96,50 @@ describe('Guests, Edit in the Chief case (sc-5223)', () => {
     expect(householdSwitch().getAttribute('aria-invalid')).toBe('false');
   });
 
+  it(
+    'gives a blank place the name it gets once saved, as the form changes (sc-172313)',
+    SLOW,
+    async () => {
+      await guests('householdEdit');
+
+      const field = (nth: number) =>
+        screen.getByRole('textbox', {
+          name: `Companion’s full name, ${nth} of 3`,
+        }) as HTMLInputElement;
+
+      const removes = () =>
+        screen
+          .getAllByRole('button', { name: /^Remove / })
+          .map((button) => button.getAttribute('aria-label'));
+
+      expect(field(3).placeholder).toBe('Guest of Chief Okonkwo-Williams');
+      expect(removes()).toEqual([
+        'Remove Mrs Adaeze Okonkwo-Williams',
+        'Remove Kamsi Okonkwo-Williams',
+        'Remove Chief Okonkwo-Williams’s guest',
+      ]);
+
+      fireEvent.change(field(1), { target: { value: '' } });
+
+      expect(field(1).placeholder).toBe('Guest of Chief Okonkwo-Williams');
+      expect(field(3).placeholder).toBe('Guest of Chief Okonkwo-Williams · 2');
+      expect(removes()).toEqual([
+        'Remove Chief Okonkwo-Williams’s guest',
+        'Remove Kamsi Okonkwo-Williams',
+        'Remove Chief Okonkwo-Williams’s guest · 2',
+      ]);
+
+      fireEvent.change(field(1), { target: { value: 'Mrs Adaeze Okonkwo-Williams' } });
+
+      expect(field(3).placeholder).toBe('Guest of Chief Okonkwo-Williams');
+      expect(removes()).toEqual([
+        'Remove Mrs Adaeze Okonkwo-Williams',
+        'Remove Kamsi Okonkwo-Williams',
+        'Remove Chief Okonkwo-Williams’s guest',
+      ]);
+    },
+  );
+
   it('refuses places typed down to 0, under the stepper, nothing changed', SLOW, async () => {
     await guests('householdEdit');
 
@@ -181,7 +225,7 @@ describe('Guests, a household in the details (sc-5223)', () => {
         'Chief Okonkwo-WilliamsInvitation holder · Not coming',
         'Mrs Adaeze Okonkwo-WilliamsCompanion · Coming',
         'Kamsi Okonkwo-WilliamsCompanion · Coming',
-        'Guest of Chief Okonkwo-Williams · 3Companion · Coming',
+        'Guest of Chief Okonkwo-WilliamsCompanion · Coming',
       ]);
       expect(within(column()).queryByText('That’s you')).toBeNull();
       expect(within(column()).queryByText('Named on your invitation')).toBeNull();
@@ -226,7 +270,7 @@ describe('Guests, Record a reply on a household (sc-5223)', () => {
       'Chief Okonkwo-Williams Invitation holder',
       'Mrs Adaeze Okonkwo-Williams',
       'Kamsi Okonkwo-Williams',
-      'Guest of Chief Okonkwo-Williams · 3',
+      'Guest of Chief Okonkwo-Williams',
     ]);
     expect(boxes.map((box) => (box as HTMLInputElement).checked)).toEqual([
       false,

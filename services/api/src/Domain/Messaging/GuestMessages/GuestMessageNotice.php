@@ -19,6 +19,7 @@ use App\Domain\Messaging\Sms\SmsNoticeText;
 use App\Domain\Messaging\Sms\SmsSegmentCounter;
 use App\Domain\Messaging\Sms\SmsSenders;
 use App\Domain\Messaging\WhatsApp\Model\WhatsAppTemplateMessage;
+use App\Domain\Messaging\WhatsApp\WhatsAppInvitationTemplate;
 use App\Domain\Messaging\WhatsApp\WhatsAppNoticeTemplate;
 use App\Domain\Messaging\WhatsApp\WhatsAppParameter;
 use App\Entity\Event;
@@ -59,6 +60,7 @@ final readonly class GuestMessageNotice implements NotificationTypeInterface, Fo
         private SmsNoticeText $smsNoticeText,
         private SmsSenders $smsSenders,
         private WhatsAppNoticeTemplate $whatsAppNoticeTemplate,
+        private WhatsAppInvitationTemplate $whatsAppInvitationTemplate,
         private FirstTexts $firstTexts,
         private InvitationWording $invitationWording,
         private EventReplyAddresses $eventReplyAddresses,
@@ -161,9 +163,11 @@ final readonly class GuestMessageNotice implements NotificationTypeInterface, Fo
         if ($message->isInvitation()) {
             $guest ??= throw new LogicException('An invitation needs the guest\'s page.');
 
-            return NotificationChannel::Sms === $channel
-                ? $this->text($message, $guest, $recipient)
-                : $this->invitationWording->email($event, $guest, $recipient->locale)->withReplyTo($this->eventReplyAddresses->addressOf($event));
+            return match ($channel) {
+                NotificationChannel::Sms => $this->text($message, $guest, $recipient),
+                NotificationChannel::WhatsApp => $this->invitationWhatsApp($event, $guest, $recipient->locale),
+                default => $this->invitationWording->email($event, $guest, $recipient->locale)->withReplyTo($this->eventReplyAddresses->addressOf($event)),
+            };
         }
 
         return match ($channel) {
@@ -191,6 +195,14 @@ final readonly class GuestMessageNotice implements NotificationTypeInterface, Fo
         );
     }
 
+    /** @param bool $preview the button's link stops at the page's path */
+    public function invitationWhatsApp(Event $event, Guest $guest, string $locale, bool $preview = false): RenderedNotification
+    {
+        $noDate = null === $event->getReplyBy();
+
+        return $this->invitationWording->whatsApp($event, $guest, $locale, $this->whatsAppInvitationTemplate->name($noDate), $preview ? null : $this->whatsAppInvitationTemplate->categoryAtHandOver($noDate, $locale), $preview);
+    }
+
     private function hostsOf(Event $event, string $locale): string
     {
         return [] === $event->getHosts() ? $event->getOrganisation()->getName() : $this->guestReplyWording->names(Vec\values($event->getHosts()), $locale);
@@ -206,13 +218,17 @@ final readonly class GuestMessageNotice implements NotificationTypeInterface, Fo
         return new RenderedNotification('', $this->smsBody($message->getEvent(), $guest, $recipient->locale, $number, $first, false, $message->isInvitation()), senderName: $this->smsSenders->to($number)->sender);
     }
 
-    /** Each guest an invitation's email or text was sent to becomes Invited by Soirely's message; a delivery not sent leaves them as they were. */
-    public function finished(array $payload, NotificationDeliveryStatus $status, ?Uuid $recipient = null): void
+    /** Each guest an invitation's email or text was sent to becomes Invited by Soirely's message; a delivery not sent leaves them as they were. WhatsApp reports delivery, so only its Delivered or Read does (sc-45251). */
+    public function finished(array $payload, NotificationDeliveryStatus $status, ?Uuid $recipient = null, ?NotificationChannel $channel = null): void
     {
-        if (NotificationDeliveryStatus::Sent !== $status || null === $recipient) {
-            return;
+        if (NotificationDeliveryStatus::Sent === $status && NotificationChannel::WhatsApp !== $channel && null !== $recipient) {
+            $this->invited($payload, $recipient);
         }
+    }
 
+    /** @param array<string, mixed> $payload */
+    public function invited(array $payload, Uuid $recipient): void
+    {
         $message = $this->message($payload);
 
         if (null === $message || !$message->isInvitation()) {

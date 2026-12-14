@@ -73,6 +73,10 @@ describe('receiptGroups', () => {
     expect(guestGroupOf([{ state: 'queued', reason: null, held: 'credits' }])).toBe('held');
     expect(guestGroupOf([{ state: 'not_sent', reason: 'failed' }])).toBe('failed');
     expect(guestGroupOf([{ channel: 'sms', state: 'bounced', reason: null }])).toBe('failed');
+    expect(guestGroupOf([{ channel: 'whatsapp', state: 'bounced', reason: null }])).toBe('failed');
+    expect(guestGroupOf([{ channel: 'whatsapp', state: 'not_sent', reason: 'us_number' }])).toBe(
+      'optedOut',
+    );
     expect(guestGroupOf([{ state: 'not_sent', reason: 'too_late' }])).toBe('tooLate');
   });
 
@@ -96,6 +100,57 @@ describe('receiptGroups', () => {
       'optedOut',
       'cant',
     ]);
+  });
+});
+
+describe('Before you come’s No email address (sc-159881)', () => {
+  const email = (guestId: string) =>
+    ({ guestId, channel: 'email', state: 'not_sent', reason: 'no_address' }) as const;
+  const groupsOf = (deliveries: Parameters<typeof receiptGroups>[0], noEmail: string[]) =>
+    receiptGroups(deliveries, { noEmail }).map(({ group, guests }) => [
+      group,
+      guests.map((lines) => lines[0]?.guestId),
+    ]);
+  const deliveries = [
+    { guestId: 'ada', channel: 'email', state: 'delivered', reason: null },
+    email('dayo'),
+    email('efe'),
+    email('mei'),
+    { guestId: 'kofi', channel: 'sms', state: 'queued', reason: null, held: 'credits' },
+    { guestId: 'lola', channel: 'sms', state: 'not_sent', reason: 'too_late', held: 'credits' },
+  ] as const;
+
+  it('groups the two with a mobile number apart from the one with neither, the groups adding up to the audience', () => {
+    const groups = groupsOf(deliveries, ['dayo', 'efe']);
+
+    expect(groups).toEqual([
+      ['held', ['kofi']],
+      ['tooLate', ['lola']],
+      ['noEmail', ['dayo', 'efe']],
+      ['cant', ['mei']],
+      ['reached', ['ada']],
+    ]);
+    expect(groups.flatMap(([, guests]) => guests)).toHaveLength(6);
+  });
+
+  it('moves a guest out once a text goes to them after SMS is switched on', () => {
+    const texted = [
+      ...deliveries,
+      { guestId: 'dayo', channel: 'sms', state: 'sent', reason: null },
+      { guestId: 'efe', channel: 'sms', state: 'delivered', reason: null },
+    ] as const;
+
+    expect(groupsOf(texted, [])).toEqual([
+      ['inProgress', ['dayo']],
+      ['held', ['kofi']],
+      ['tooLate', ['lola']],
+      ['cant', ['mei']],
+      ['reached', ['ada', 'efe']],
+    ]);
+  });
+
+  it('changes nothing for a send with no such guests', () => {
+    expect(groupsOf(deliveries, [])).toEqual(groupsOf(deliveries, ['nobody']));
   });
 });
 

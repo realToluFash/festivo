@@ -43,5 +43,7 @@ export function offerRemindersOf(state: string | null, event: SampleEvent): numb
 
 /** Under the credit lines, and only with them: never while they load or cannot be worked out. */
 export function offerRemindersLine(credits: Credits, reminders: number, on = true): string | null {
-  return credits.line != null || credits.waiting > 0 ? remindersLine(reminders, on) : null;
+  return credits.line != null || credits.waiting + (credits.whatsAppWaiting ?? 0) > 0
+    ? remindersLine(reminders, on)
+    : null;
 }

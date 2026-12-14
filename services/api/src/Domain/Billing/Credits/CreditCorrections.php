@@ -18,12 +18,12 @@ use App\Enum\CreditCorrectionStatus;
 use App\Enum\ErrorCode;
 use App\Enum\UsageKind;
 use App\Http\Exception\ApiException;
+use App\Locale\LocaleNumbers;
 use App\Repository\SubscriptionRepository;
 use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\ORM\EntityManagerInterface;
 use Psl\Math;
-use Psl\Regex;
 use Psl\Str;
 use Psl\Type;
 use Psr\Clock\ClockInterface;
@@ -50,7 +50,7 @@ final readonly class CreditCorrections
     ];
 
     /** At most nine digits, so it fits the ledger's INT. */
-    private const string WHOLE = '/^[0-9]{1,9}$/';
+    private const int MOST = 999_999_999;
 
     public function __construct(
         private EntityManagerInterface $entityManager,
@@ -65,16 +65,16 @@ final readonly class CreditCorrections
     ) {
     }
 
-    public function grant(Organisation $organisation, BillingAccount $account, User $staff, string $credits, string $reason): CreditCorrection
+    public function grant(Organisation $organisation, BillingAccount $account, User $staff, string $credits, string $reason, string $locale): CreditCorrection
     {
-        return $this->ask($organisation, $account, $staff, CreditCorrectionKind::Grant, null, $credits, $reason);
+        return $this->ask($organisation, $account, $staff, CreditCorrectionKind::Grant, null, $credits, $reason, $locale);
     }
 
-    public function creditBack(Organisation $organisation, BillingAccount $account, User $staff, string $line, string $credits, string $reason): CreditCorrection
+    public function creditBack(Organisation $organisation, BillingAccount $account, User $staff, string $line, string $credits, string $reason, string $locale): CreditCorrection
     {
         $named = CreditBackLines::named($line) ?? throw ApiException::notFound('access.not_found');
 
-        return $this->ask($organisation, $account, $staff, CreditCorrectionKind::CreditBack, $named, $credits, $reason);
+        return $this->ask($organisation, $account, $staff, CreditCorrectionKind::CreditBack, $named, $credits, $reason, $locale);
     }
 
     public function approve(Organisation $organisation, BillingAccount $account, User $staff, string $correctionId): CreditCorrection
@@ -182,11 +182,12 @@ final readonly class CreditCorrections
     }
 
     /** @param ?array{0: UsageKind, 1: DateTimeImmutable} $named */
-    private function ask(Organisation $organisation, BillingAccount $account, User $staff, CreditCorrectionKind $kind, ?array $named, string $credits, string $reason): CreditCorrection
+    private function ask(Organisation $organisation, BillingAccount $account, User $staff, CreditCorrectionKind $kind, ?array $named, string $credits, string $reason, string $locale): CreditCorrection
     {
         $typed = Str\trim($credits);
         $reason = Str\trim($reason);
-        $amount = Regex\matches($typed, self::WHOLE) ? Type\int()->coerce($typed) : null;
+        $whole = LocaleNumbers::whole($typed, $locale);
+        $amount = null !== $whole && $whole <= self::MOST ? $whole : null;
 
         $correction = $this->entityManager->wrapInTransaction(function () use ($organisation, $account, $staff, $kind, $named, $typed, $amount, $reason): array {
             $balance = $this->lockBalance($account);

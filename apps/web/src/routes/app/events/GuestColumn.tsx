@@ -1625,6 +1625,7 @@ function EditForm({
   const [limited, setLimited] = useState<LimitRefusal | null>(null);
   const [said, setSaid] = useState<string | null>(null);
   const [household, setHousehold] = useState<{ at: HouseholdRefusal; words: string } | null>(null);
+  const [quiet, setQuiet] = useState(0);
   const [busy, setBusy] = useState(false);
   const form = useRef<HTMLDivElement>(null);
   const typed = typedOf(values);
@@ -1672,6 +1673,7 @@ function EditForm({
     at: HouseholdRefusal,
   ): boolean {
     setHousehold(null);
+    if (at !== 'places') setQuiet((was) => was + 1);
     if (!householdRefused(host, next)) return false;
     setHousehold({ at, words: t('guestList.householdWithout', { name: host.fullName }) });
     focus(at);
@@ -2110,6 +2112,8 @@ function EditForm({
           household={values.household}
           householdAt={household}
           householdRefuses={householdRefuses}
+          householdClears={() => setHousehold(null)}
+          quiet={quiet}
           onSaid={setSaid}
           onChange={(next) => change(next)}
         />
@@ -2159,6 +2163,8 @@ function EditCompanions({
   household,
   householdAt,
   householdRefuses,
+  householdClears,
+  quiet,
   onSaid,
   onChange,
 }: {
@@ -2176,6 +2182,8 @@ function EditCompanions({
     next: { household: boolean; companions: readonly { id: string | null }[] },
     at: HouseholdRefusal,
   ) => boolean;
+  householdClears: () => void;
+  quiet: number;
   onSaid: (said: string) => void;
   onChange: (next: Partial<Values>) => void;
 }) {
@@ -2206,6 +2214,8 @@ function EditCompanions({
         names={companions.map((one) => one.name)}
         arrived={companions.map((one) => arrivedOf(one.id))}
         refusal={householdAt?.at === 'places' ? householdAt.words : undefined}
+        onPress={householdClears}
+        quiet={quiet}
         refuses={(kept, added) => {
           const after = [
             ...kept.flatMap((at) => companions[at] ?? []),

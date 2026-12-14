@@ -296,6 +296,8 @@ export interface Visit {
   yours: Yours;
   note: GuestNote;
   party: Party;
+  /** sc-171838: the party as sent, put back when Change my answer is left without sending. */
+  kept?: Pick<Visit, 'party' | 'companionsComing'>;
   /** sc-1363: when to ask a Not sure yet guest again; null with any other answer. */
   ask: AskView | null;
   /** sc-3780: the host let this guest change their reply, so Reply by does not bound the ask. */
@@ -1262,6 +1264,7 @@ const BOARD_ENGLISH = {
   doorTitle: 'Show this at the door',
   doorLine: 'It lets you and anyone coming with you in. A screenshot works too.',
   doorLineAlone: 'A screenshot works too.',
+  doorLineHousehold: 'It lets your household in. A screenshot works too.',
   doorCode: 'Your code for the door. It holds no name.',
   calendarTitle: 'Add to calendar',
   calendarLine: 'Your calendar updates by itself if the date, time or place changes.',
@@ -1479,8 +1482,8 @@ export function wordsFor(lang: Lang) {
     tellLimited: board('tellLimited'),
     tellThanks: board(one ? 'tellThanksOne' : 'tellThanksOther', { hosts }),
     doorTitle: board('doorTitle'),
-    doorLine: (companionsComing: number) =>
-      board(companionsComing > 0 ? 'doorLine' : 'doorLineAlone'),
+    doorLine: (companionsComing: number, household = false) =>
+      board(household ? 'doorLineHousehold' : companionsComing > 0 ? 'doorLine' : 'doorLineAlone'),
     doorCode: board('doorCode'),
     calendarTitle: board('calendarTitle'),
     calendarLine: board('calendarLine'),

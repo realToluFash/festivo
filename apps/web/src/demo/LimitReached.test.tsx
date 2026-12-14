@@ -93,6 +93,33 @@ describe('the refusal at a limit, on the web (sc-3930)', () => {
     expect(within(dialog).getByRole('alert').textContent).toBe('');
   });
 
+  it('past the hourly limit names the minute, and a press still past it names it again (sc-171229)', async () => {
+    await refused('liveLimited');
+    const dialog = screen.getByRole('dialog', { name: 'Your plan allows 2 live events at once' });
+    const line = within(dialog).getByRole('alert').textContent ?? '';
+
+    expect(line).toMatch(/^Not sent\. Try again at \d\d:\d\d\.$/u);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Ask an owner' }));
+    expect(within(dialog).getByRole('alert').textContent).toBe('');
+    expect(await within(dialog).findByText(line, undefined, { timeout: 3000 })).toBeDefined();
+    expect(within(dialog).getByRole('button', { name: 'Ask an owner' })).toBeDefined();
+  });
+
+  it('sends once the stand-in is no longer past the limit (sc-171229)', async () => {
+    await refused('liveLimited');
+    const dialog = screen.getByRole('dialog', { name: 'Your plan allows 2 live events at once' });
+
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: /Past the hourly limit/u }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Ask an owner' }));
+    expect(
+      await within(dialog).findByText(
+        'The owners have been sent the link to Compare plans.',
+        undefined,
+        { timeout: 3000 },
+      ),
+    ).toBeDefined();
+  });
+
   it('offers only Ask an owner and Not now on an invitation accepted, whatever the role', async () => {
     await refused('accept');
     const dialog = screen.getByRole('dialog', { name: 'Every team seat at Ìrè Events is in use' });

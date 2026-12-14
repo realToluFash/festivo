@@ -13,6 +13,7 @@ use App\Enum\SupportPermission;
 use App\Http\Access\Policy\SupportStaff;
 use App\Http\Exception\ApiException;
 use App\Http\Input;
+use App\Locale\LocaleNumbers;
 use App\Repository\SubscriptionRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use LogicException;
@@ -59,11 +60,15 @@ final readonly class StaffTrialController
     {
         $organisation = $this->organisation($organisationId);
         $body = Input::body($request, Type\shape([
-            'days' => Type\nullable(Type\num()),
+            'days' => Type\nullable(Type\union(Type\num(), Type\string())),
             'reason' => Type\nullable(Type\string()),
         ]));
         $most = $this->enterpriseTrials->termsOf($this->subscriptionRepository->findCurrentOf($organisation->getId()))->extensionDays;
         $days = $body['days'];
+
+        if (\is_string($days)) {
+            $days = '' === Str\trim($days) ? null : LocaleNumbers::whole($days, $request->getLocale()) ?? $days;
+        }
         $reason = Str\trim($body['reason'] ?? '');
         $violations = [];
 

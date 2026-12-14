@@ -423,8 +423,6 @@ export const MW = {
     '{{count, number}} text or WhatsApp message will wait until you top up. Every email still goes.',
   held_other:
     '{{count, number}} texts and WhatsApp messages will wait until you top up. Every email still goes.',
-  quiet_one: 'Texts to {{count, number}} person wait until {{time}}, their time.',
-  quiet_other: 'Texts to {{count, number}} people wait until {{time}}, their time.',
   sendingTo_one: 'Sending to {{count, number}} guest.',
   sendingTo_other: 'Sending to {{count, number}} guests.',
   sendingToName: 'Sending to {{name}}.',

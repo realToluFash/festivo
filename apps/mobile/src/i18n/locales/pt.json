@@ -5346,6 +5346,7 @@
     "askSent_one": "A ligação para Comparar planos foi enviada ao proprietário.",
     "askSent_many": "A ligação para Comparar planos foi enviada aos proprietários.",
     "askSent_other": "A ligação para Comparar planos foi enviada aos proprietários.",
+    "askLimited": "Não foi possível enviar. Tente novamente a partir desta hora: {{time}}.",
     "askNotSent": "Não foi possível enviar. Tente novamente dentro de momentos."
   },
   "staffRoster": {
@@ -5912,6 +5913,7 @@
       "tooLate": "Not sent: too late",
       "optedOut": "Cancelou a subscrição",
       "skipped": "Skipped",
+      "noEmailAddress": "Sem endereço de e-mail",
       "cantBeTold": "Não é possível avisar",
       "pageOnly": "Só na página de cada um",
       "reached": "Chegou"
@@ -5919,6 +5921,7 @@
     "sms": "SMS",
     "noPhone": "Sem número de telefone",
     "hasNotAgreedWhatsApp": "Não aceitou receber WhatsApp",
+    "hasUsNumber": "Tem um número dos EUA",
     "stoppedWhatsApp": "Deixou de receber WhatsApp",
     "smsStoppedTexts": "Deixou de receber SMS",
     "smsIsOff": "SMS desativados",
@@ -6055,6 +6058,7 @@
     "sendWithoutSms": "Enviar sem SMS",
     "sendByEmailOnly": "Enviar só por e-mail",
     "askOwner": "Perguntar a um proprietário",
+    "askLimited": "Não foi possível enviar. Tente novamente a partir desta hora: {{time}}.",
     "askNotSent": "Não foi possível enviar. Tente novamente dentro de momentos.",
     "creditsNotInApp": "Não é possível adicionar créditos na aplicação.",
     "ownersSent_one": "A ligação para Plano e faturação foi enviada ao proprietário.",
@@ -6071,6 +6075,9 @@
     "stoppedWhatsAppCount_many": "{{count, number}} de convidados deixaram de receber WhatsApp",
     "notAgreedWhatsApp_one": "{{count, number}} não aceitou receber WhatsApp",
     "notAgreedWhatsApp_other": "{{count, number}} não aceitaram receber WhatsApp",
+    "usNumbers_one": "{{count, number}} tem um número dos EUA",
+    "usNumbers_other": "{{count, number}} têm números dos EUA",
+    "usNumbers_many": "{{count, number}} de convidados têm números dos EUA",
     "notAgreedWhatsApp_many": "{{count, number}} de convidados não aceitaram receber WhatsApp",
     "insteadOfSms_one": "{{count, number}} por WhatsApp em vez de SMS",
     "insteadOfSms_many": "{{count, number}} de convidados por WhatsApp em vez de SMS",

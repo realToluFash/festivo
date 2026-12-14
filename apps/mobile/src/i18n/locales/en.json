@@ -5062,6 +5062,7 @@
     "askOwner": "Ask an owner",
     "askSent_one": "The owner has been sent the link to Compare plans.",
     "askSent_other": "The owners have been sent the link to Compare plans.",
+    "askLimited": "Not sent. Try again at {{time}}.",
     "askNotSent": "Not sent. Try again in a moment."
   },
   "staffRoster": {
@@ -5562,6 +5563,7 @@
       "tooLate": "Not sent: too late",
       "optedOut": "Opted out",
       "skipped": "Skipped",
+      "noEmailAddress": "No email address",
       "cantBeTold": "Can’t be told",
       "pageOnly": "On their page only",
       "reached": "Reached"
@@ -5569,6 +5571,7 @@
     "sms": "SMS",
     "noPhone": "No phone number",
     "hasNotAgreedWhatsApp": "Has not agreed to WhatsApp",
+    "hasUsNumber": "Has a US number",
     "stoppedWhatsApp": "Stopped WhatsApp",
     "smsStoppedTexts": "Stopped texts",
     "smsIsOff": "SMS is off",
@@ -5697,6 +5700,7 @@
     "sendWithoutSms": "Send without SMS",
     "sendByEmailOnly": "Send by email only",
     "askOwner": "Ask an owner",
+    "askLimited": "Not sent. Try again at {{time}}.",
     "askNotSent": "Not sent. Try again in a moment.",
     "creditsNotInApp": "Credits cannot be added in the app.",
     "ownersSent_one": "The owner has been sent the link to Plan and billing.",
@@ -5710,6 +5714,8 @@
     "stoppedWhatsAppCount_other": "{{count, number}} stopped WhatsApp",
     "notAgreedWhatsApp_one": "{{count, number}} hasn’t agreed to WhatsApp",
     "notAgreedWhatsApp_other": "{{count, number}} haven’t agreed to WhatsApp",
+    "usNumbers_one": "{{count, number}} has a US number",
+    "usNumbers_other": "{{count, number}} have US numbers",
     "insteadOfSms_one": "{{count, number}} by WhatsApp instead of SMS",
     "insteadOfSms_other": "{{count, number}} by WhatsApp instead of SMS",
     "smsOff_one": "SMS is off, so {{count, number}} more can’t be told.",
