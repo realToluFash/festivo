@@ -429,6 +429,7 @@ export function EventMessages({
   const [held, setHeld] = useState<HeldMessage[]>([]);
   const [auto, setAuto] = useState<AutomaticLoad>({ kind: 'loading' });
   const autoRowRef = useRef<ViewInstance>(null);
+  const heldRowRef = useRef<ViewInstance>(null);
   const [ask, setAsk] = useState(0);
   const [open, setOpen] = useState<Open | null>(() =>
     opens == null ? null : { kind: 'message', id: opens },
@@ -907,10 +908,11 @@ export function EventMessages({
           ? editAgain
           : open.kind === 'reached'
             ? () => setOpen({ kind: 'message', id: open.of })
-            : open.kind === 'automatic'
+            : open.kind === 'automatic' || open.kind === 'held'
               ? () => {
+                  const row = open.kind === 'automatic' ? autoRowRef : heldRowRef;
                   setOpen(null);
-                  setTimeout(() => moveScreenReaderFocus(autoRowRef.current), 350);
+                  setTimeout(() => moveScreenReaderFocus(row.current), 350);
                 }
               : leavesReminder
                 ? onLeaveReminder
@@ -2180,6 +2182,7 @@ export function EventMessages({
                     selected: heldLit,
                     row: (
                       <Row
+                        ref={heldRowRef}
                         title={t('eventMessages.held.waitingForCredits')}
                         line={heldLine}
                         lead={<AutomaticTile eventId={event.id} />}
@@ -2360,7 +2363,7 @@ export function EventMessages({
           event={event}
           held={held}
           billing={organisation != null && roleHolds(organisation, 'billing.manage')}
-          phone={pushes}
+          pushed={pushes}
           headRef={headRef}
           titleOf={(one) => {
             if (one.automatic != null)
