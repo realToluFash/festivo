@@ -1,0 +1,40 @@
+# sc-5937: Make live's question unchanged, and the offer's reminders line last of its credit lines (${EV} a draft with SMS guests and a reply-by), beside the app demo's makeLive and makeLiveOffer.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}
+- extendedWaitUntil:
+    visible:
+      id: 'events.card.step'
+    timeout: 60000
+- waitForAnimationToEnd: { timeout: 4000 }
+- tapOn:
+    id: 'events.card.step'
+- extendedWaitUntil:
+    visible:
+      id: 'events.makeLive.confirm'
+    timeout: 15000
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: makelive-question-product
+- tapOn:
+    id: 'events.makeLive.confirm'
+- extendedWaitUntil:
+    visible:
+      id: 'events.makeLive.reminders'
+    timeout: 20000
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: makelive-offer-product
+- tapOn:
+    id: 'events.makeLive.keep'
+- openLink: ${METRO_URL}/--/demo/events/evt-draft-4?state=makeLive
+- extendedWaitUntil:
+    visible: '{{t:eventLive.notYet}}'
+    timeout: 60000
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: makelive-question-demo
+- openLink: ${METRO_URL}/--/demo/events/evt-draft-4?state=makeLiveOffer
+- extendedWaitUntil:
+    visible: '{{t:eventLive.notYet}}'
+    timeout: 60000
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: makelive-offer-demo
