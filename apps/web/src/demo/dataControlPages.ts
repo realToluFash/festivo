@@ -161,6 +161,7 @@ export const DATA_CONTROL_PAGES: PageLinks = [
       ),
       audit('detail_message', 'A message sent to the guests: the Messages link'),
       audit('detail_service', 'A course fired: the Service link'),
+      audit('detail_course', 'A course edited: Served at and Choose by, a line each (sc-170306)'),
       audit(
         'list_assisted',
         'Proposed by the assistant: two on Oct 16, by hand and support beside them (sc-142905)',
