@@ -22,6 +22,8 @@ async function open(state: string) {
 const main = () => screen.getByRole('main');
 const undoButton = () => within(main()).getByRole('button', { name: 'Undo' });
 const REMOVED = /^Dinner removed\. The settled total fell by £/;
+const dinnerLit = () =>
+  document.querySelector('[data-line="dinner"] .bud-row')?.classList.contains('is-on');
 
 describe('a removal’s Undo as another session empties or fills Costs (sc-173259)', () => {
   beforeEach(() => __setConfig({ ...tested, environment: 'development' }));
@@ -41,6 +43,8 @@ describe('a removal’s Undo as another session empties or fills Costs (sc-17325
 
     fireEvent.click(undoButton());
     await waitFor(() => expect(document.querySelector('[data-line="dinner"]')).not.toBeNull());
+    expect(screen.getByText('Dinner is back.')).toBeTruthy();
+    expect(dinnerLit()).toBe(true);
   });
 
   it('keeps Undo focused as Costs fills, and Enter puts Dinner back first', SLOW, async () => {
@@ -59,6 +63,8 @@ describe('a removal’s Undo as another session empties or fills Costs (sc-17325
     );
     expect(rows[0]).toBe('dinner');
     expect(rows).toHaveLength(2);
+    expect(screen.getByText('Dinner is back.')).toBeTruthy();
+    expect(dinnerLit()).toBe(true);
   });
 
   it('leaves focus where the person moved it when Costs fills', SLOW, async () => {
