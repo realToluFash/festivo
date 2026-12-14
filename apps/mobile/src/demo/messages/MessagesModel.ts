@@ -284,6 +284,8 @@ export const MESSAGES_STATES = [
   'checkOffline',
   'checkRefused',
   'cancelHeld',
+  'cancelThenSendFailed',
+  'cancelThenScheduleFailed',
   ...TITLE_FR_STATES,
   ...BELL_STATES,
   ...HELD_STATES,
@@ -380,6 +382,8 @@ export interface Draft {
   going?: 'waiting' | 'offline' | 'refused';
   /** sc-134137: seconds until Soirely answers the press, or a Cancel on its way while the countdown holds. */
   answerIn?: number;
+  /** sc-134137: a Send or Schedule that failed after a Cancel closed its check, said under its own bubble. */
+  notSent?: NotSent | undefined;
   /** sc-31556: To as the web's Who gets it; absent, or All guests, Coming and Hasn't replied as picked, it sends by `to` as before. */
   audience?: Audience | undefined;
   /** sc-31556: Send or Done refused for its audience, said beside To or above Send's row. */
@@ -389,6 +393,11 @@ export interface Draft {
 }
 
 export type NotCancelled = 'offline' | 'retry' | 'went';
+
+export interface NotSent {
+  why: 'offline' | 'refused';
+  at?: Moment;
+}
 
 /** sc-134174: the seconds left when a refused Cancel's state opens, as the board draws it. */
 export const LEFT_AT_OPEN = 7;
@@ -903,6 +912,33 @@ function notCancelledStart(
   };
 }
 
+export const GATES =
+  'The gates open at 17:30, not 17:00. Come to the side gate on Marylebone Road.';
+
+export const NOT_SCHEDULED_AT: Moment = { date: '2026-11-05', time: '17:00' };
+
+/** sc-134137, #172304 and #172351: Gates cancelled back into the box while the next follow-up's Send or Schedule was on its way, which then failed. */
+function cancelThenFailedStart(scheduled: boolean): Messages {
+  return {
+    ...BASE,
+    open: { kind: 'draft' },
+    thread: {
+      ...NEW_THREAD,
+      earlier: [
+        { ...sampleDraft('sent'), seen: 41 },
+        {
+          ...sampleDraft('failed'),
+          subject: '',
+          body: FOLLOW_UP,
+          time: '10:05',
+          notSent: scheduled ? { why: 'refused', at: NOT_SCHEDULED_AT } : { why: 'offline' },
+        },
+      ],
+    },
+    draft: { ...sampleDraft('write'), subject: '', body: GATES, cancelled: true },
+  };
+}
+
 /** sc-31556: writing to many with To open on its state, as the web's Who gets it seeds it. */
 function toMessagesStart(state: ToState): Messages {
   const start = toStartOf(state);
@@ -1155,6 +1191,9 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
     case 'notCancelledRetry':
     case 'notCancelledWent':
       return notCancelledStart(state);
+    case 'cancelThenSendFailed':
+    case 'cancelThenScheduleFailed':
+      return cancelThenFailedStart(state === 'cancelThenScheduleFailed');
     case 'tell':
       return { ...BASE, telling: true };
     case 'tellPlace':
@@ -1292,6 +1331,8 @@ export type Action =
   | { type: 'tick' }
   | { type: 'cancelCountdown' }
   | { type: 'retry' }
+  | { type: 'retryEarlier'; index: number }
+  | { type: 'cancelEarlier'; index: number }
   | { type: 'when'; open: boolean }
   | { type: 'schedule'; at: Moment }
   | { type: 'editScheduled' }
@@ -1424,6 +1465,50 @@ export function tickDraft(draft: Draft): Draft {
       : { ...draft, wait: draft.wait - 1 };
 
   return draft;
+}
+
+function earlierAt(m: Messages, index: number, change: (draft: Draft) => Draft): Messages {
+  if (m.thread == null) return m;
+
+  return {
+    ...m,
+    thread: {
+      ...m.thread,
+      earlier: m.thread.earlier.map((one, at) => (at === index ? change(one) : one)),
+    },
+  };
+}
+
+/** Try again on a Send that failed after a Cancel waits for Soirely's answer, then counts from 10; a Schedule goes for its time. The box is left as it is. */
+function retriedEarlier(m: Messages, index: number): Messages {
+  const one = m.thread?.earlier[index];
+  if (m.thread == null || one?.notSent == null) return m;
+  if (one.notSent.at != null)
+    return {
+      ...m,
+      thread: { ...m.thread, earlier: m.thread.earlier.filter((_, at) => at !== index) },
+    };
+
+  return earlierAt(m, index, (draft) => ({
+    ...draft,
+    notSent: undefined,
+    step: 'check',
+    going: 'waiting',
+    answerIn: ANSWER_SECONDS,
+  }));
+}
+
+/** An earlier message's Cancel, once answered, goes back first in the box, then a blank line, then what the box held (Decided, 14 Dec, on lead's #172096). */
+function backFromEarlier(m: Messages): Messages {
+  const back = m.thread?.earlier.find((one) => one.step === 'write' && one.cancelled);
+  if (m.thread == null || m.draft == null || back == null) return m;
+  const held = m.draft.body.trim() === '' ? '' : `\n\n${m.draft.body}`;
+
+  return {
+    ...m,
+    thread: { ...m.thread, earlier: m.thread.earlier.filter((one) => one !== back) },
+    draft: { ...m.draft, body: `${back.body}${held}`, cancelled: true },
+  };
 }
 
 function park(m: Messages): Messages {
@@ -1761,7 +1846,7 @@ export function reduce(m: Messages, action: Action): Messages {
       );
     }
     case 'tick':
-      return {
+      return backFromEarlier({
         ...withDraft(m, tickDraft),
         ...(m.thread == null
           ? {}
@@ -1771,7 +1856,13 @@ export function reduce(m: Messages, action: Action): Messages {
           earlier: kept.earlier.map(tickDraft),
           draft: tickDraft(kept.draft),
         })),
-      };
+      });
+    case 'retryEarlier':
+      return retriedEarlier(m, action.index);
+    case 'cancelEarlier':
+      return earlierAt(m, action.index, (one) =>
+        one.step === 'countdown' && !holding(one) ? { ...one, answerIn: ANSWER_SECONDS } : one,
+      );
     case 'cancelCountdown':
       return withDraft(m, (draft) =>
         draft.step === 'countdown' && !holding(draft)

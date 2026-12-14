@@ -516,18 +516,20 @@ export function SendingLine({ soFar, of }: { soFar: number; of: number }) {
 export function FailedLine({
   onRetry,
   retryRef,
+  text = W.failed,
 }: {
   onRetry: () => void;
   retryRef?: Ref<ViewInstance> | undefined;
+  text?: string;
 }) {
   return (
     <View style={styles.right}>
-      <ReadOut words={W.failed} interrupts accessibilityRole="alert" style={styles.failed}>
+      <ReadOut words={text} interrupts accessibilityRole="alert" style={styles.failed}>
         <View style={styles.markTop}>
           <Glyph name="alert" size={15} ink={tokens.colorBroken} weight={2.2} />
         </View>
         <Text size={14} weight="medium" style={[styles.broken, styles.body14, styles.rightText]}>
-          {W.failed}
+          {text}
         </Text>
       </ReadOut>
       <TextAction

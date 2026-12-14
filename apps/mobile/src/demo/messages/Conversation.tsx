@@ -1,6 +1,7 @@
 import type { ReactNode, Ref, RefObject } from 'react';
 import { StyleSheet, type TextInputInstance, View, type ViewInstance } from 'react-native';
 
+import { readOut } from '../../components/ReadOut.tsx';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { Text, type TextHandle } from '../../components/Text.tsx';
@@ -17,6 +18,7 @@ import {
   type Answer,
   type Draft,
   type Messages,
+  type NotSent,
   type Open,
   type ReachedOf,
   answering,
@@ -598,17 +600,30 @@ export function Resend({ talk, of }: { talk: Talk; of: ReachedOf }) {
   );
 }
 
+function notSentWords(notSent: NotSent, locale: string): string {
+  const offline = notSent.why === 'offline';
+  if (notSent.at == null) return offline ? W.sendOffline : W.sendRefused;
+  const day = dayWords(notSent.at.date, locale);
+
+  return offline
+    ? say.notScheduledOffline(day, notSent.at.time)
+    : say.notScheduledRefused(day, notSent.at.time);
+}
+
 /** A message the hosts sent: their words, then where it went and what happened (the receipt once it is sent). */
 function SentMessage({
   talk,
   draft,
   last,
   follow = false,
+  index,
 }: {
   talk: Talk;
   draft: Draft;
   last: boolean;
   follow?: boolean;
+  /** Its place among the thread's earlier messages, for one that failed or counts after a Cancel (sc-134137). */
+  index?: number;
 }) {
   const result = resultOf(draft);
   const pageOnly = isPageOnly({ draft }, 'draft');
@@ -664,6 +679,22 @@ function SentMessage({
       {last && draft.step === 'failed' && (
         <FailedLine retryRef={talk.refFor('retry')} onRetry={talk.onRetry} />
       )}
+      {!last && index != null && draft.step === 'countdown' && (
+        <CountdownLine
+          seconds={draft.seconds}
+          onCancel={() => talk.dispatch({ type: 'cancelEarlier', index })}
+        />
+      )}
+      {!last && index != null && draft.notSent != null && (
+        <FailedLine
+          text={notSentWords(draft.notSent, talk.locale)}
+          onRetry={() => {
+            const at = draft.notSent?.at;
+            talk.dispatch({ type: 'retryEarlier', index });
+            if (at != null) readOut(say.scheduledSaid(dayWords(at.date, talk.locale), at.time));
+          }}
+        />
+      )}
       {last && talk.m.resending && <Resend talk={talk} of="draft" />}
     </>
   );
@@ -690,7 +721,7 @@ function ownParts(talk: Talk, followUp: string): Own {
   const toWord = say.toGroup(draftChip(draft));
   const earlier = [
     ...thread.earlier.map((one, index) => (
-      <SentMessage key={index} talk={talk} draft={one} last={false} />
+      <SentMessage key={index} talk={talk} draft={one} last={false} index={index} />
     )),
     ...(thread.earlier.length > 0
       ? [<SystemLine key="followUp" text={say.followUpLine(resultOf(draft).count)} mark="group" />]
