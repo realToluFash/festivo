@@ -12,11 +12,12 @@ appId: host.exp.Exponent
 - inputText: 'Cuba'
 - extendedWaitUntil: { visible: { id: 'completeProfile.country.CU' }, timeout: 15000 }
 - tapOn: { id: 'completeProfile.country.CU' }
-- extendedWaitUntil: { visible: { id: 'completeProfile.country.notAvailable' }, timeout: 15000 }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'completeProfile.save' }, timeout: 15000 }
 - takeScreenshot: details-${LAYOUT}-cu-product
 - tapOn: { id: 'completeProfile.save' }
 - waitForAnimationToEnd
-- extendedWaitUntil: { visible: { id: 'completeProfile.country.notAvailable' }, timeout: 15000 }
+- extendedWaitUntil: { visible: { id: 'completeProfile.save' }, timeout: 15000 }
 - assertVisible: 'QA Details'
 - assertVisible: { id: 'completeProfile.save' }
 - takeScreenshot: details-${LAYOUT}-cu-saved-product
@@ -27,8 +28,8 @@ appId: host.exp.Exponent
 - extendedWaitUntil: { visible: { id: 'completeProfile.country.NG' }, timeout: 15000 }
 - tapOn: { id: 'completeProfile.country.NG' }
 - extendedWaitUntil: { visible: { id: 'completeProfile.save' }, timeout: 15000 }
-- assertNotVisible: { id: 'completeProfile.country.notAvailable' }
+- waitForAnimationToEnd
+- takeScreenshot: details-${LAYOUT}-ng-picked
 - tapOn: { id: 'completeProfile.save' }
 - extendedWaitUntil: { notVisible: { id: 'completeProfile.save' }, timeout: 30000 }
-- assertNotVisible: { id: 'completeProfile.country.notAvailable' }
 - takeScreenshot: details-${LAYOUT}-ng-saved

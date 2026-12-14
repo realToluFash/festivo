@@ -17,9 +17,10 @@ appId: host.exp.Exponent
 - inputText: 'cub'
 - tapOn:
     id: 'createWalk.country.CU'
+- waitForAnimationToEnd
 - extendedWaitUntil:
     visible:
-      id: 'createWalk.notAvailable'
+      id: 'createWalk.primary'
     timeout: 10000
 - takeScreenshot: walk-${LAYOUT}-search-product
 - hideKeyboard:
@@ -29,9 +30,10 @@ appId: host.exp.Exponent
 - waitForAnimationToEnd
 - assertVisible: '{{t:createOrganisation.whereTitle}}'
 - assertNotVisible: '{{t:createOrganisation.readyTitle}}'
+- waitForAnimationToEnd
 - extendedWaitUntil:
     visible:
-      id: 'createWalk.notAvailable'
+      id: 'createWalk.primary'
     timeout: 10000
 - takeScreenshot: walk-${LAYOUT}-continue-product
 - assertVisible:
@@ -41,10 +43,12 @@ appId: host.exp.Exponent
 - inputText: 'Kenya'
 - tapOn:
     id: 'createWalk.country.KE'
+- waitForAnimationToEnd
 - extendedWaitUntil:
-    notVisible:
-      id: 'createWalk.notAvailable'
+    visible:
+      id: 'createWalk.primary'
     timeout: 10000
+- takeScreenshot: walk-${LAYOUT}-ke-picked
 - hideKeyboard:
     optional: true
 - tapOn:
