@@ -412,7 +412,7 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   ],
   severalSendersAlike: [
     'two alike senders, without guests.manage',
-    'Tunde Bakare: Which sender? reads Email address 1 or Email address 2, each with its last message time',
+    'Tunde Bakare: Which sender? reads Email address 1 or Email address 2, each with the time of its last message',
   ],
   readOnly: [
     'a Read-only member',

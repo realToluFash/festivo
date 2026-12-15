@@ -35,7 +35,7 @@ export const NW = {
   senderNumber: 'Phone number',
   senderEmailNth: 'Email address {{n, number}}',
   senderNumberNth: 'Phone number {{n, number}}',
-  senderLast: '{{line}} · last message {{time}}',
+  senderLast: '{{line}} · last message at {{time}}',
   matchHintNoAddress:
     'Later emails from this sender land on {{name}} in this event. Their own contact details don’t change.',
   matchedLineNoAddress: 'Matched to {{name}} by {{by}}. Later emails from this sender land here.',

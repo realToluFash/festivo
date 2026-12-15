@@ -367,8 +367,8 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
 
     expect(feed.moves).toBe(true);
     expect(words.senders.map((one) => [one.title, one.line])).toEqual([
-      ['Email address 1', 'Email · matched by hand · last message 08:52'],
-      ['Email address 2', 'Email · matched by hand · last message 09:14'],
+      ['Email address 1', 'Email · matched by hand · last message at 08:52'],
+      ['Email address 2', 'Email · matched by hand · last message at 09:14'],
     ]);
     expect(words.hint).toBe(
       'Messages from this email address, and later ones, move to Kwame Mensah in this event. Their own contact details don’t change.',
