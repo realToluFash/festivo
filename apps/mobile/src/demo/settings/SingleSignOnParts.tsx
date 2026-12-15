@@ -167,6 +167,7 @@ export function BrowserStandIn({
   stop,
   checks = false,
   onCame,
+  onUnread,
   onStop,
 }: {
   open: boolean;
@@ -176,6 +177,7 @@ export function BrowserStandIn({
   stop: string;
   checks?: boolean;
   onCame: (came: Came) => void;
+  onUnread?: () => void;
   onStop: () => void;
 }) {
   return (
@@ -202,6 +204,9 @@ export function BrowserStandIn({
               onPress={() => onCame('checksFailed')}
               testID="sso.failedChecks"
             />
+          )}
+          {onUnread != null && (
+            <SecondaryButton label={W.readFails} onPress={onUnread} testID="sso.readFails" />
           )}
         </DemoOnly>
       </SheetBody>
