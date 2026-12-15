@@ -11990,64 +11990,75 @@ describe('Changes not saved, kept on this device (sc-5029)', () => {
     expect(furniture(sent)).toEqual([[moved('t1', 1210)], [{ ...moved('t1', 1220), version: 2 }]]);
   });
 
-  it('keeps a deletion that could not be saved across a reload, and Restore deletes it while empty', async () => {
+  it.each([false, true])(
+    'leaves a failed Delete out of history and Restore (seated guest: %s)',
+    async (seated) => {
+      signedIn();
+      const guests = seated ? [guest({ seat: { kind: 'table', id: 't1', seat: 2 } })] : [];
+      const items = table({ seated: seated ? [{ seat: 2, guestId: 'g_ada' }] : [] });
+      const get = () => seating(withGuests(guests, items));
+      const first = await onSeatingMounted({
+        'GET /api/events/ev_1/seating-plan': get,
+        'DELETE /api/events/ev_1/seating-plan/tables/t1': () => problem('internal', 500),
+        'POST /api/events/ev_1/seating-plan/furniture/delete': () => problem('internal', 500),
+      });
+      const tableName = `Table 1, round, ${guests.length} of 10 seats taken`;
+
+      await chooseTable(tableName);
+      fireEvent.click(screen.getByRole('button', { name: 'Delete table' }));
+      fireEvent.click(
+        within(await screen.findByRole('alertdialog')).getByRole('button', {
+          name: 'Delete Table 1',
+        }),
+      );
+      expect(await screen.findByText('This change was not saved.')).toBeDefined();
+      expect(screen.getByText('Saved')).toBeDefined();
+      expect(screen.getByRole('button', { name: tableName })).toBeDefined();
+      expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+      expect(historyButton('Undo').getAttribute('aria-disabled')).toBe('true');
+      expect(historyButton('Redo').getAttribute('aria-disabled')).toBe('true');
+      expect(keptSteps('ev_1', 'u_folake')).toEqual([]);
+
+      first.unmount();
+      vi.restoreAllMocks();
+
+      signedIn();
+      await onSeating({ 'GET /api/events/ev_1/seating-plan': get });
+
+      expect(await screen.findByRole('button', { name: tableName })).toBeDefined();
+      expect(screen.queryByRole('button', { name: 'Restore' })).toBeNull();
+    },
+  );
+
+  it('leaves a failed group Delete out of history and kept changes', async () => {
     signedIn();
-    const first = await onSeatingMounted({
-      'GET /api/events/ev_1/seating-plan': () => seating(withTables(table())),
-      'DELETE /api/events/ev_1/seating-plan/tables/t1': () => problem('internal', 500),
+    await onSeating({
+      'GET /api/events/ev_1/seating-plan': () => seating(withTables(...two())),
+      'POST /api/events/ev_1/seating-plan/furniture/delete': () => problem('internal', 500),
     });
 
-    await chooseTable('Table 1, round, 0 of 10 seats taken');
-    fireEvent.click(screen.getByRole('button', { name: 'Delete table' }));
+    await screen.findByRole('button', { name: 'Table 1, round, 0 of 10 seats taken' });
+    fireEvent.click(screen.getByRole('button', { name: 'Select all' }));
     fireEvent.click(
-      within(await screen.findByRole('alertdialog')).getByRole('button', {
-        name: 'Delete Table 1',
+      within(document.querySelector<HTMLElement>('.st-panel')!).getByRole('button', {
+        name: 'Delete',
       }),
     );
-    await waitFor(() => expect(keptSteps('ev_1', 'u_folake')).toHaveLength(1));
-    expect(keptSteps('ev_1', 'u_folake')[0]!.deletes).toEqual([
-      { kind: 'table', id: 't1', version: 1 },
-    ]);
-    first.unmount();
-    vi.restoreAllMocks();
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', {
+        name: 'Delete 2 tables',
+      }),
+    );
 
-    signedIn();
-    const sent = await onSeating({
-      'GET /api/events/ev_1/seating-plan': () => seating(withTables(table())),
-      'POST /api/events/ev_1/seating-plan/furniture/delete': () =>
-        json({ seating: { measurementSystem: 'metric', plan: withTables() }, moves: [] }),
-    });
-
-    expect(await screen.findByText('1 change was not saved.')).toBeDefined();
-    fireEvent.click(screen.getByRole('button', { name: 'Restore' }));
-    expect(await screen.findByText('1 change restored.')).toBeDefined();
+    expect(await screen.findByText('This change was not saved.')).toBeDefined();
+    expect(screen.getByText('Saved')).toBeDefined();
     expect(
-      sent
-        .filter((one) => one.line === 'POST /api/events/ev_1/seating-plan/furniture/delete')
-        .map((one) => one.body),
-    ).toEqual([{ items: [{ kind: 'table', id: 't1', version: 1 }], emptyOnly: true }]);
-    expect(keptSteps('ev_1', 'u_folake')).toEqual([]);
-  });
-
-  it('drops a kept deletion of an item somebody is now seated in', async () => {
-    signedIn();
-    keepStep('ev_1', 'u_folake', {
-      token: 'a',
-      items: [],
-      deletes: [{ kind: 'table', id: 't1', version: 1 }],
-    });
-    await onSeating({
-      'GET /api/events/ev_1/seating-plan': () => seating(withTables(table())),
-      'POST /api/events/ev_1/seating-plan/furniture/delete': () =>
-        problem('seating_guests_seated', 409),
-    });
-
-    fireEvent.click(await screen.findByRole('button', { name: 'Restore' }));
-    expect(
-      await screen.findByText(
-        'Nothing was restored. 1 change was not saved: that item changed since.',
-      ),
+      screen.getByRole('button', { name: 'Table 1, round, 0 of 10 seats taken' }),
     ).toBeDefined();
+    expect(
+      screen.getByRole('button', { name: 'Table 2, round, 0 of 10 seats taken' }),
+    ).toBeDefined();
+    expect(historyButton('Undo').getAttribute('aria-disabled')).toBe('true');
     expect(keptSteps('ev_1', 'u_folake')).toEqual([]);
   });
 
@@ -12105,226 +12116,6 @@ describe('Changes not saved, kept on this device (sc-5029)', () => {
     expect(keptSteps('ev_1', 'u_folake')).toEqual([]);
     expect(furniture(sent)).toHaveLength(tries);
   }, 15_000);
-
-  const deleteTable = async () => {
-    fireEvent.click(screen.getByRole('button', { name: 'Delete table' }));
-    fireEvent.click(
-      within(await screen.findByRole('alertdialog')).getByRole('button', {
-        name: 'Delete Table 1',
-      }),
-    );
-  };
-  const empty = () =>
-    json({ seating: { measurementSystem: 'metric', plan: withTables() }, moves: [] });
-
-  it('lets Undo take a deletion that never saved off this device, and sends nothing', async () => {
-    signedIn();
-    const sent = await onSeating({
-      'GET /api/events/ev_1/seating-plan': () => seating(withTables(table())),
-      'DELETE /api/events/ev_1/seating-plan/tables/t1': () => problem('internal', 500),
-    });
-
-    await chooseTable('Table 1, round, 0 of 10 seats taken');
-    await deleteTable();
-    await waitFor(() => expect(keptSteps('ev_1', 'u_folake')).toHaveLength(1));
-    await waitFor(() => expect(historyButton('Undo').getAttribute('aria-disabled')).toBe('false'));
-    const count = sent.length;
-
-    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true });
-    expect(keptSteps('ev_1', 'u_folake')).toEqual([]);
-    expect(await screen.findByText('Undone. Everything is back as it was.')).toBeDefined();
-    expect(sent).toHaveLength(count);
-  });
-
-  it('ends a deletion’s turn on Undo once the host makes another change', async () => {
-    signedIn();
-    const copy = table({ id: 't2', name: 'Table 2', xCm: 600 });
-    const sent = await onSeating({
-      'GET /api/events/ev_1/seating-plan': () => seating(withTables(table())),
-      'DELETE /api/events/ev_1/seating-plan/tables/t1': () => problem('internal', 500),
-      'POST /api/events/ev_1/seating-plan/tables/t1/duplicate': () =>
-        seating(withTables(table(), copy), 't2'),
-      'POST /api/events/ev_1/seating-plan/furniture/delete': () =>
-        json({
-          seating: { measurementSystem: 'metric', plan: withTables(table()) },
-          moves: [],
-        }),
-    });
-
-    await chooseTable('Table 1, round, 0 of 10 seats taken');
-    await deleteTable();
-    await waitFor(() => expect(keptSteps('ev_1', 'u_folake')).toHaveLength(1));
-    await chooseTable('Table 1, round, 0 of 10 seats taken');
-    fireEvent.keyDown(document.querySelector('[data-table="t1"]')!, { key: 'd', ctrlKey: true });
-    await screen.findByText('Table 2 added, a copy of Table 1 with nobody seated.');
-
-    fireEvent.click(historyButton('Undo'));
-    await waitFor(() =>
-      expect(
-        sent.filter((one) => one.line === 'POST /api/events/ev_1/seating-plan/furniture/delete'),
-      ).toHaveLength(1),
-    );
-    expect(keptSteps('ev_1', 'u_folake')).toHaveLength(1);
-  });
-
-  it('forgets a failed deletion once the same deletion, pressed again, saves', async () => {
-    signedIn();
-    let fails = 1;
-
-    await onSeating({
-      'GET /api/events/ev_1/seating-plan': () => seating(withTables(table())),
-      'DELETE /api/events/ev_1/seating-plan/tables/t1': () => {
-        if (fails === 0) return seating(withTables());
-        fails -= 1;
-        return problem('internal', 500);
-      },
-    });
-
-    await chooseTable('Table 1, round, 0 of 10 seats taken');
-    await deleteTable();
-    await waitFor(() => expect(keptSteps('ev_1', 'u_folake')).toHaveLength(1));
-    await chooseTable('Table 1, round, 0 of 10 seats taken');
-    await deleteTable();
-    await waitFor(() => expect(document.querySelector('[data-table="t1"]')).toBeNull());
-    expect(keptSteps('ev_1', 'u_folake')).toEqual([]);
-  });
-
-  it('forgets a failed deletion of several once the same deletion, pressed again, saves', async () => {
-    signedIn();
-    let fails = 1;
-
-    await onSeating({
-      'GET /api/events/ev_1/seating-plan': () => seating(withTables(...two())),
-      'POST /api/events/ev_1/seating-plan/furniture/delete': () => {
-        if (fails === 0)
-          return json({ seating: { measurementSystem: 'metric', plan: withTables() }, moves: [] });
-        fails -= 1;
-        return problem('internal', 500);
-      },
-    });
-    const deleteBoth = async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Select all' }));
-      fireEvent.click(
-        within(document.querySelector<HTMLElement>('.st-panel')!).getByRole('button', {
-          name: 'Delete',
-        }),
-      );
-      fireEvent.click(
-        within(await screen.findByRole('alertdialog')).getByRole('button', {
-          name: 'Delete 2 tables',
-        }),
-      );
-    };
-
-    await screen.findByRole('button', { name: 'Table 1, round, 0 of 10 seats taken' });
-    await deleteBoth();
-    await waitFor(() => expect(keptSteps('ev_1', 'u_folake')).toHaveLength(1));
-    await deleteBoth();
-    await waitFor(() => expect(document.querySelector('[data-table="t1"]')).toBeNull());
-    await waitFor(() => expect(keptSteps('ev_1', 'u_folake')).toEqual([]));
-  });
-
-  it('forgets a failed deletion once it saves, pressed again after another change saved', async () => {
-    signedIn();
-    let fails = 1;
-    const live = room(two());
-
-    await onSeating({
-      'GET /api/events/ev_1/seating-plan': live.get,
-      'PATCH /api/events/ev_1/seating-plan/furniture': live.patch,
-      'DELETE /api/events/ev_1/seating-plan/tables/t1': () => {
-        if (fails === 0) return seating(withTables(table({ id: 't2', name: 'Table 2', xCm: 610 })));
-        fails -= 1;
-        return problem('internal', 500);
-      },
-    });
-
-    await chooseTable('Table 1, round, 0 of 10 seats taken');
-    await deleteTable();
-    await waitFor(() => expect(keptSteps('ev_1', 'u_folake')).toHaveLength(1));
-    await chooseTable('Table 2, round, 0 of 10 seats taken');
-    fireEvent.keyDown(document.querySelector('[data-table="t2"]')!, { key: 'ArrowRight' });
-    expect(await screen.findByText('Saved')).toBeDefined();
-    await chooseTable('Table 1, round, 0 of 10 seats taken');
-    await deleteTable();
-    await waitFor(() => expect(document.querySelector('[data-table="t1"]')).toBeNull());
-    await waitFor(() => expect(keptSteps('ev_1', 'u_folake')).toEqual([]));
-  });
-
-  it('forgets a failed deletion once a deletion of more items, taking it in, saves', async () => {
-    signedIn();
-
-    await onSeating({
-      'GET /api/events/ev_1/seating-plan': () => seating(withTables(...two())),
-      'DELETE /api/events/ev_1/seating-plan/tables/t1': () => problem('internal', 500),
-      'POST /api/events/ev_1/seating-plan/furniture/delete': () =>
-        json({ seating: { measurementSystem: 'metric', plan: withTables() }, moves: [] }),
-    });
-
-    await chooseTable('Table 1, round, 0 of 10 seats taken');
-    await deleteTable();
-    await waitFor(() => expect(keptSteps('ev_1', 'u_folake')).toHaveLength(1));
-    fireEvent.click(screen.getByRole('button', { name: 'Select all' }));
-    fireEvent.click(
-      within(document.querySelector<HTMLElement>('.st-panel')!).getByRole('button', {
-        name: 'Delete',
-      }),
-    );
-    fireEvent.click(
-      within(await screen.findByRole('alertdialog')).getByRole('button', {
-        name: 'Delete 2 tables',
-      }),
-    );
-    await waitFor(() => expect(document.querySelector('[data-table="t2"]')).toBeNull());
-    await waitFor(() => expect(keptSteps('ev_1', 'u_folake')).toEqual([]));
-  });
-
-  it('puts a table Restore moved and deleted back where it was before Restore, and Redo deletes it again', async () => {
-    signedIn();
-    keepStep('ev_1', 'u_folake', { token: 'a', items: [moved('t1', 1300)] });
-    keepStep('ev_1', 'u_folake', {
-      token: 'b',
-      items: [],
-      deletes: [{ kind: 'table', id: 't1', version: 1 }],
-    });
-    const live = room([table()]);
-    const sent = await onSeating({
-      'GET /api/events/ev_1/seating-plan': live.get,
-      'PATCH /api/events/ev_1/seating-plan/furniture': live.patch,
-      'POST /api/events/ev_1/seating-plan/furniture/delete': empty,
-      'POST /api/events/ev_1/seating-plan/furniture/restore': () =>
-        json(
-          {
-            seating: {
-              measurementSystem: 'metric',
-              plan: withTables(table({ id: 't5' })),
-            },
-            chosen: ['t5'],
-          },
-          201,
-        ),
-    });
-
-    fireEvent.click(await screen.findByRole('button', { name: 'Restore' }));
-    expect(await screen.findByText('2 changes restored.')).toBeDefined();
-    const posts = (path: string) =>
-      sent
-        .filter((one) => one.line === `POST /api/events/ev_1/seating-plan/furniture/${path}`)
-        .map((one) => one.body as { items: Record<string, unknown>[] });
-
-    fireEvent.click(lineUndo());
-    await waitFor(() => expect(posts('restore')).toHaveLength(1));
-    expect(posts('restore')[0]!.items[0]).toMatchObject({ xCm: 1200, yCm: 900 });
-    expect(
-      (await screen.findAllByText('Undone. Everything is back as it was.')).length,
-    ).toBeGreaterThan(0);
-    expect(screen.queryByText(/Undo skipped it/)).toBeNull();
-    expect(furniture(sent)).toEqual([[moved('t1', 1300)]]);
-
-    fireEvent.click(historyButton('Redo'));
-    await waitFor(() => expect(posts('delete')).toHaveLength(2));
-    expect(posts('delete')[1]!.items).toEqual([{ kind: 'table', id: 't5', version: 1 }]);
-  });
 });
 
 describe('The room’s other changes through Undo and Redo (sc-5029)', () => {
@@ -12708,7 +12499,7 @@ describe('The room’s other changes through Undo and Redo (sc-5029)', () => {
       await waitFor(() => expect(disabled('Redo')).toBe('true'));
     });
 
-    it("take Ctrl+Z from a deletion that never saved, so it presses the seating's Undo", async () => {
+    it('takes Ctrl+Z to the seating’s Undo after a failed Delete', async () => {
       signedIn();
       const sent = await onSeating({
         'GET /api/events/ev_1/seating-plan': () => seating(withGuests(ADA_PARTY, table())),
@@ -12723,14 +12514,14 @@ describe('The room’s other changes through Undo and Redo (sc-5029)', () => {
           name: 'Delete Table 1',
         }),
       );
-      await waitFor(() => expect(keptSteps('ev_1', 'u_folake')).toHaveLength(1));
+      await screen.findByText('This change was not saved.');
 
       await accept(withGuests(seated, table()));
       fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true });
       await waitFor(() =>
         expect(sent.find((one) => one.line.endsWith('/guests/undo'))?.body).toEqual({ moves }),
       );
-      expect(keptSteps('ev_1', 'u_folake')).toHaveLength(1);
+      expect(keptSteps('ev_1', 'u_folake')).toEqual([]);
     });
   });
 
