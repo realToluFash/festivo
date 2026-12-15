@@ -1,6 +1,6 @@
 import type { Plan, SubscriptionStatus } from './client.ts';
 import { type CreditLine, creditLinesOf } from './planAndBilling.ts';
-import type { InvoiceStatus } from './taxAndInvoices.ts';
+import { type InvoiceStatus, invoiceStatusOf } from './taxAndInvoices.ts';
 
 /** sc-3952: an organisation's billing as support sees it, one read per card (SupportBillingController). */
 export type SupportBillingCard =
@@ -248,7 +248,6 @@ export function asSupportTrialAnswer(raw: unknown): SupportTrialAnswer {
   return { startedAt, endsAt, extendedDays: count(body.extendedDays) ?? 0 };
 }
 
-const INVOICE_STATUSES: readonly InvoiceStatus[] = ['due', 'failed', 'paid', 'refunded'];
 const METERS: readonly MeterKind[] = ['email', 'sms', 'whatsapp', 'ai_request', 'storage_bytes'];
 const CHANNELS: readonly HeldChannel[] = ['sms', 'whatsapp'];
 
@@ -393,7 +392,7 @@ export function asSupportInvoices(raw: unknown): SupportInvoices {
         number: text(invoice.number) ?? '',
         issuedAt: text(invoice.issuedAt) ?? '',
         total: { amount, currency },
-        status: oneOf(INVOICE_STATUSES, invoice.status),
+        status: invoiceStatusOf(invoice.status),
         refunded: count(invoice.refunded) ?? 0,
         refund: refundOf(invoice.refund),
       },

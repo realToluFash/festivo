@@ -65,6 +65,7 @@ final class ContractCardCancelTest extends ApiTestCase
     private const array JANUARY = ['2027-01-01T05:00:00Z', '2027-01-31T05:00:00Z'];
     private const array FEBRUARY = ['2027-01-31T05:00:00Z', '2027-02-28T05:00:00Z'];
 
+    private User $owner;
     private User $staff;
     private Organisation $organisation;
 
@@ -93,9 +94,9 @@ final class ContractCardCancelTest extends ApiTestCase
             'https://paddle.test',
             'test-key',
         ));
-        $owner = self::service(UserRegistrar::class)->register('owner@ire.events', 'Funmi Adeyemi', self::PASSWORD)->user;
-        self::onboard($owner, withOrganisation: false);
-        $this->organisation = self::service(OrganisationFounder::class)->found($owner, 'Ìrè Events', 'US', 'America/New_York');
+        $this->owner = self::service(UserRegistrar::class)->register('owner@ire.events', 'Funmi Adeyemi', self::PASSWORD)->user;
+        self::onboard($this->owner, withOrganisation: false);
+        $this->organisation = self::service(OrganisationFounder::class)->found($this->owner, 'Ìrè Events', 'US', 'America/New_York');
         $this->staff = self::service(UserRegistrar::class)->register('ana@soirely.test', 'Ana Lima', self::PASSWORD)->user;
         self::onboard($this->staff, withOrganisation: false);
         self::em()->persist(new SupportGrant($this->staff, SupportPermission::Billing));
@@ -174,11 +175,57 @@ final class ContractCardCancelTest extends ApiTestCase
         $this->saveContract('2027-01-21');
         $this->at('2027-01-21T05:00:00Z');
 
-        $this->paid('feb', 24900, self::FEBRUARY, at: '2027-01-31T05:00:00Z');
+        $this->paid('feb', 24900, self::FEBRUARY, status: 'past_due', at: '2027-01-31T05:00:00Z');
+        self::assertSame('cancelled', $this->invoiceRow('feb')['status']);
+        $this->paid('feb', 24900, self::FEBRUARY, status: 'canceled', at: '2027-01-31T05:03:00Z');
+        $this->paid('feb', 24900, self::FEBRUARY, at: '2027-01-31T05:02:00Z');
+        $this->paid('feb', 24900, self::FEBRUARY, status: 'past_due', at: '2027-01-31T05:04:00Z');
+        self::assertSame('paid', $this->invoiceRow('feb')['status']);
         self::assertSame(Plan::Enterprise, $this->subscription()->getPlan());
         $this->at('2027-01-31T06:00:00Z');
 
         self::assertSame([['txn_feb', 'full', null]], $this->refundsAsked());
+    }
+
+    #[Test]
+    public function aFailedPaymentOfTheCancelledCardIsListedButCannotBePaid(): void
+    {
+        $this->onCard(BillingInterval::Month);
+        $this->paid('jan', 24900, self::JANUARY, status: 'past_due');
+        $this->paid('already-due', 24900, self::FEBRUARY, status: 'billed');
+        $this->saveContract('2027-01-31');
+        $this->at('2027-01-31T05:00:00Z');
+
+        $this->paid('feb', 24900, self::FEBRUARY, status: 'past_due', at: '2027-01-31T05:01:00Z');
+        $row = $this->invoiceRow('feb');
+        self::assertSame(['SOI-feb', 'cancelled'], [$row['number'], $row['status']]);
+        self::assertSame('cancelled', $this->invoiceRow('already-due')['status']);
+        self::assertSame('failed', $this->invoiceRow('jan')['status']);
+        self::assertSame('cancelled', $this->invoiceRow('feb', forStaff: true)['status']);
+        foreach (['open', 'paid'] as $filter) {
+            $ids = Vec\map($this->invoiceRows($filter), static fn (array $invoice): mixed => $invoice['id']);
+            self::assertNotContains($row['id'], $ids);
+        }
+
+        $problem = $this->requestAs($this->owner, 'POST', $this->invoicePath() . '/' . Type\string()->coerce($row['id']) . '/pay', 409);
+        self::assertSame('This invoice cannot be paid here.', $problem['detail']);
+
+        $this->paid('feb', 24900, self::FEBRUARY, status: 'past_due', at: '2027-01-31T05:02:00Z');
+        $this->paid('feb', 24900, self::FEBRUARY, status: 'billed', at: '2027-01-31T05:03:00Z', event: 'transaction.payment_failed');
+        $this->paid('feb', 24900, self::FEBRUARY, status: 'canceled', at: '2027-01-31T05:04:00Z');
+        self::assertSame('cancelled', $this->invoiceRow('feb')['status']);
+    }
+
+    #[Test]
+    public function aFailedRenewalOfACardWithoutAContractCanStillBePaid(): void
+    {
+        $this->onCard(BillingInterval::Month);
+        $this->paid('feb', 24900, self::FEBRUARY, status: 'past_due', at: '2027-01-31T05:00:00Z');
+
+        $row = $this->invoiceRow('feb');
+        self::assertSame('failed', $row['status']);
+        $checkout = $this->requestAs($this->owner, 'POST', $this->invoicePath() . '/' . Type\string()->coerce($row['id']) . '/pay', 200);
+        self::assertSame(['transactionId' => 'txn_feb'], $checkout['checkout']);
     }
 
     #[Test]
@@ -198,7 +245,7 @@ final class ContractCardCancelTest extends ApiTestCase
         $after = $this->subscription();
         self::assertEquals($held, [$after->getPlan(), $after->getSource(), $after->getStatus(), $after->getPeriodStart(), $after->getPeriodEnd()]);
         self::assertSame([Plan::Enterprise, SubscriptionSource::Invoice, SubscriptionStatus::Active], [$after->getPlan(), $after->getSource(), $after->getStatus()]);
-        self::assertSame(['failed'], Type\vec(Type\string())->coerce(self::em()->getConnection()->fetchFirstColumn("SELECT status FROM invoices WHERE provider_ref = 'txn_feb'")), 'its payments still list');
+        self::assertSame('cancelled', $this->invoiceRow('feb')['status']);
     }
 
     #[Test]
@@ -492,7 +539,7 @@ final class ContractCardCancelTest extends ApiTestCase
     }
 
     /** @param array{string, string} $period */
-    private function paid(string $id, int $total, array $period, string $interval = 'month', string $status = 'completed', string $at = '2027-01-01T05:00:00Z', ?int $adjusted = null, bool $onLine = false, string $origin = 'subscription_recurring'): void
+    private function paid(string $id, int $total, array $period, string $interval = 'month', string $status = 'completed', string $at = '2027-01-01T05:00:00Z', ?int $adjusted = null, bool $onLine = false, string $origin = 'subscription_recurring', ?string $event = null): void
     {
         $stretch = ['starts_at' => $period[0], 'ends_at' => $period[1]];
         $transaction = [
@@ -513,7 +560,52 @@ final class ContractCardCancelTest extends ApiTestCase
                 'adjusted_totals' => null === $adjusted ? null : ['grand_total' => (string) $adjusted],
             ],
         ];
-        $this->deliver(['event_id' => 'evt_' . $id, 'event_type' => 'completed' === $status ? 'transaction.completed' : 'transaction.past_due', 'occurred_at' => $at, 'data' => $transaction]);
+        $this->deliver(['event_id' => Uuid::v4()->toRfc4122(), 'event_type' => $event ?? 'transaction.' . $status, 'occurred_at' => $at, 'data' => $transaction]);
+    }
+
+    private function invoicePath(bool $forStaff = false): string
+    {
+        $id = $this->organisation->getId()->toRfc4122();
+
+        return $forStaff ? '/api/support/organisations/' . $id . '/billing/invoices' : '/api/orgs/' . $id . '/billing/invoices';
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function invoiceRows(string $filter = 'all', bool $forStaff = false): array
+    {
+        $result = $this->requestAs(
+            $forStaff ? $this->staff : $this->owner,
+            'GET',
+            $this->invoicePath($forStaff) . ($forStaff ? '' : '?filter=' . $filter),
+            200,
+        );
+
+        return Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($result['invoices']);
+    }
+
+    /** @return array<string, mixed> */
+    private function invoiceRow(string $id, bool $forStaff = false): array
+    {
+        foreach ($this->invoiceRows(forStaff: $forStaff) as $invoice) {
+            if ('SOI-' . $id === $invoice['number']) {
+                return $invoice;
+            }
+        }
+
+        self::fail('Invoice SOI-' . $id . ' is missing.');
+    }
+
+    /** @return array<string, mixed> */
+    private function requestAs(User $user, string $method, string $path, int $status): array
+    {
+        $held = self::em()->find(User::class, $user->getId()) ?? self::fail('User is missing.');
+        $this->client->request($method, $path, server: [
+            'HTTP_ACCEPT_LANGUAGE' => 'en',
+            'HTTP_AUTHORIZATION' => 'Bearer ' . self::service(JWTTokenManagerInterface::class)->create($held),
+        ]);
+        self::assertResponseStatusCodeSame($status);
+
+        return Type\dict(Type\string(), Type\mixed())->coerce(Json\decode((string) $this->client->getResponse()->getContent()));
     }
 
     private function saveContract(string $startsOn, string $endsOn = '2027-12-31', string $invoice = 'txn_c'): void

@@ -9594,7 +9594,8 @@
         "paid": "Paid",
         "due": "Due",
         "failed": "Failed",
-        "refunded": "Refunded"
+        "refunded": "Refunded",
+        "cancelled": "Cancelled"
       },
       "what": {
         "month": "{{plan}}, monthly",
