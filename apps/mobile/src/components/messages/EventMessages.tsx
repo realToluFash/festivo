@@ -1062,6 +1062,23 @@ export function EventMessages({
     setOpen({ kind: 'new' });
   };
 
+  const restoreFollowUp = (id: string): boolean => {
+    const saved = restored.current.get(id);
+    if (saved == null || (!saved.awaitingOpen && draft?.follows?.id === id)) return false;
+
+    restored.current.set(id, { ...saved, awaitingOpen: false });
+    currentDraft.current = saved.draft;
+    setDraft(saved.draft);
+    if (phone && saved.cancelled) tell(t('eventMessages.cancelledBack'));
+
+    return saved.awaitingOpen && saved.cancelled;
+  };
+
+  const backFromReached = (id: string) => {
+    if (restoreFollowUp(id)) focusBody.current = true;
+    setOpen({ kind: 'message', id });
+  };
+
   const leavesReminder = leavesToGuest(reminder, open, openId);
   const back =
     open == null
@@ -1077,7 +1094,7 @@ export function EventMessages({
           : open.kind === 'message' && followingOpen && previewing != null
             ? editAgain
             : open.kind === 'reached'
-              ? () => setOpen({ kind: 'message', id: open.of })
+              ? () => backFromReached(open.of)
               : open.kind === 'automatic' || open.kind === 'held'
                 ? () => {
                     const row = open.kind === 'automatic' ? autoRowRef : heldRowRef;
@@ -2396,12 +2413,7 @@ export function EventMessages({
                   if (row.state === 'countdown' && newMessages.some((one) => one.id === row.id))
                     countdownShows(row);
                   if (open?.kind !== 'message' || openId !== first.id) leaveWriting();
-                  const back = restored.current.get(first.id);
-                  if (back != null && (back.awaitingOpen || draft?.follows?.id !== first.id)) {
-                    restored.current.set(first.id, { ...back, awaitingOpen: false });
-                    setDraft(back.draft);
-                    if (phone && back.cancelled) tell(t('eventMessages.cancelledBack'));
-                  }
+                  restoreFollowUp(first.id);
                   setOpen({ kind: 'message', id: first.id });
                 },
               }}
@@ -3515,9 +3527,7 @@ export function EventMessages({
       <View style={styles.start}>
         <Back
           label={title === '' ? t('eventNav.messages') : title}
-          onPress={() =>
-            setOpen({ kind: 'message', id: open.kind === 'reached' ? open.of : open.id })
-          }
+          onPress={() => latestBack.current?.()}
           testID="messages.back"
         />
       </View>

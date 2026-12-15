@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterAll, afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
+import type { GuestMessageDetails } from '@soirely/api-client';
 import { connection, forgetEventsTab, serverClock } from '@soirely/domain';
 
 import { api } from '../../../api.ts';
@@ -7138,6 +7139,39 @@ describe("Make live's offer to send the invitations (sc-3971)", () => {
   const AHEAD = { startsAt: '2030-11-14T16:00:00+01:00', endsAt: '2030-11-15T02:00:00+01:00' };
   const CHECK = '/api/events/ev_1/messages/check';
   const SEND = 'POST /api/events/ev_1/messages';
+  const INVITATION: GuestMessageDetails = {
+    id: 'msg_1',
+    subject: null,
+    firstLine: '',
+    message: '',
+    audience: 'conditions',
+    conditions: [{ type: 'notInvited' }],
+    channels: ['email', 'sms'],
+    sentBy: 'Folake Adeyemi',
+    sentAt: '2030-11-10T09:23:00+01:00',
+    reached: 0,
+    sending: true,
+    follows: null,
+    state: 'sent',
+    goes: 'now',
+    goesAt: null,
+    sendsAt: null,
+    countdownShownAt: null,
+    wentAt: '2030-11-10T09:23:00+01:00',
+    people: 11,
+    paused: false,
+    tooLateAfterHours: 24,
+    cancelledBy: null,
+    reason: null,
+    endedAt: null,
+    version: 1,
+    kind: 'invitation',
+    guestIds: [],
+    deliveries: [],
+    told: {},
+    textable: [],
+    updated: {},
+  };
   const NO_EVENTS_MANAGE_MESSAGES = membership({
     ...IRE,
     permissions: OWNER_PERMISSIONS.filter((permission) => permission !== 'messages.manage'),
@@ -7188,6 +7222,10 @@ describe("Make live's offer to send the invitations (sc-3971)", () => {
       if (line === 'GET /api/events/ev_1/notices') return json(EMPTY_NOTICES);
       if (line === 'POST /api/events/ev_1/make-live')
         return json({ event: event({ ...AHEAD, status: 'live', phase: 'live' }) });
+      if (line === 'GET /api/events/ev_1/messages')
+        return json({ messages: [{ ...INVITATION, deliveries: 0 }], automatic: [] });
+      if (line === `GET /api/events/ev_1/messages/${INVITATION.id}`)
+        return json({ message: INVITATION });
       if (line === `POST ${CHECK}`) return answer(check);
       if (line === SEND) {
         keys.push(new Headers(init?.headers).get('Idempotency-Key'));
@@ -7205,7 +7243,7 @@ describe("Make live's offer to send the invitations (sc-3971)", () => {
     return { keys, lines };
   }
 
-  const sent = (id = 'msg_1') =>
+  const sent = (id = INVITATION.id) =>
     json({ id, goesAt: null, queued: { email: 8, sms: 2 }, notSent: { email: 3, sms: 1 } }, 202);
 
   it('offers every guest Not yet invited, with what the texts cost and no line about later', async () => {
@@ -7353,6 +7391,7 @@ describe("Make live's offer to send the invitations (sc-3971)", () => {
       within(toast.closest('.toast') as HTMLElement).getByRole('button', { name: 'Messages' }),
     );
     await waitFor(() => expect(lines).toContain('GET /api/events/ev_1/messages'));
+    expect(await screen.findByRole('log', { name: 'Invitation' })).toBeTruthy();
   });
 
   it('keeps the offer open after a send that did not arrive, and a second Send them is the same send', async () => {
