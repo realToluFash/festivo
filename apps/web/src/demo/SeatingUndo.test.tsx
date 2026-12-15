@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { __setConfig, config } from '../config.ts';
 
 import { routes } from '../routes/index.tsx';
+import { cssRule, stylesheet } from '../test-styles.ts';
 import { resetSample } from './events.ts';
 import { SEATING_PAGES } from './seating.ts';
 import { UNDO_KEYS } from './floorUndo.ts';
@@ -151,5 +152,14 @@ describe('Undo and Redo on the Floor plan (sc-5029)', () => {
     expect(line()).toBe(
       '3 alterações restauradas. 2 não foram guardadas: esses itens mudaram entretanto.',
     );
+  });
+
+  it('stands the keys a line above Add to the room, so their second row grows clear of it', () => {
+    const seatingSheet = stylesheet(import.meta.dirname, 'seating.css');
+    const addSheet = stylesheet(import.meta.dirname, 'roomFeatures.css');
+
+    expect(cssRule('.rf-add', addSheet)).toContain('bottom: 80px;');
+    expect(cssRule('.st-keys', seatingSheet)).toContain('bottom: 142px;');
+    expect(cssRule('.is-zoom-up .st-keys', seatingSheet)).toBe('');
   });
 });

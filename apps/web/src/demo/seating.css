@@ -1082,9 +1082,10 @@
   min-width: 0;
 }
 
+/* sc-5029: the keys stand a line above Add to the room's, so a second row of them grows up, clear of it. */
 .st-keys {
   right: var(--spaceLg);
-  bottom: 78px;
+  bottom: 142px;
   left: var(--spaceLg);
   display: flex;
   flex-wrap: wrap;
@@ -1103,10 +1104,6 @@
 .is-zoom-up .st-minimap,
 .is-zoom-up .st-another {
   bottom: 144px;
-}
-
-.is-zoom-up .st-keys {
-  bottom: 142px;
 }
 
 .st-key {
