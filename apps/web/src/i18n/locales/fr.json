@@ -4574,7 +4574,7 @@
     },
     "sendInvitations": "Envoyer les invitations",
     "sendInvitation": "Envoyer l’invitation",
-    "sendInvitationLine": "Soirely envoie l’invitation par e-mail ou par SMS.",
+    "sendInvitationLine": "Soirely peut envoyer l’invitation par e-mail, SMS ou WhatsApp.",
     "sendReminder": "Envoyer un rappel",
     "sendReminderLine": "Ouvre Nouveau message avec l’invité déjà choisi."
   },

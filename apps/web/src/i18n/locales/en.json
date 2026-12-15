@@ -4352,7 +4352,7 @@
     },
     "sendInvitations": "Send invitations",
     "sendInvitation": "Send invitation",
-    "sendInvitationLine": "Soirely sends it to them by email or text.",
+    "sendInvitationLine": "Soirely can send it by email, text or WhatsApp.",
     "sendReminder": "Send reminder",
     "sendReminderLine": "Opens New message with them chosen."
   },
