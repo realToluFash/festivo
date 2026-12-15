@@ -60,7 +60,7 @@ import {
 import { CHANNEL_WORD, W, say } from './MessagesWords.ts';
 import { parkingReachOf } from './ReasonsSample.ts';
 import { STW } from './SoirelyStop.ts';
-import { caseFor, guestOf, nameOf, readsOnly } from './NoticeStates.ts';
+import { addressesHidden, caseFor, guestOf, nameOf, readsOnly } from './NoticeStates.ts';
 import { NW } from './NoticeWords.ts';
 import { tapRowOf } from './TapStates.ts';
 import { AW } from './AutomaticModel.ts';
@@ -275,7 +275,7 @@ function shownRow(m: Messages, id: RowId, locale: string): Shown {
   const name =
     id.key === 'unknown' && m.matched != null
       ? m.matched
-      : unmatched && readsOnly(m)
+      : unmatched && addressesHidden(m)
         ? NW.unknownSender
         : nameOf(guest);
   const initials =

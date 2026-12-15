@@ -16,6 +16,7 @@ import { EVENT, HOSTS } from './MessagesSample.ts';
 import { say } from './MessagesWords.ts';
 import {
   NOTICE_STATES,
+  addressesHidden,
   caseFor,
   guestOf,
   headLineOf,
@@ -57,6 +58,7 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
       'lucia',
       'kwame',
       'unknown',
+      'kwame',
       'kwame',
       'kwame',
       'ines',
@@ -324,6 +326,21 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
     ]);
     expect(sayNotice.moveHint('+44 7700 900412', 'Abena Mensah')).toBe(
       'Messages from +44 7700 900412, and later ones, move to Abena Mensah in this event. Their own contact details don’t change.',
+    );
+  });
+
+  it('names the senders by channel, never by address, without guests.manage', () => {
+    const m = startOf('severalSendersNoAddresses', false);
+
+    expect(addressesHidden(m)).toBe(true);
+    expect(headLineOf(m, 'kwame')).toBe('2 senders matched by hand or shared');
+    expect(caseFor(m, 'kwame')?.senders?.map((one) => one.address)).toEqual([undefined, undefined]);
+    expect(caseFor(m, 'kwame')?.shared?.number).toBeUndefined();
+    expect(sayNotice.moveHintEmail('Abena Mensah')).toBe(
+      'Messages from this email address, and later ones, move to Abena Mensah in this event. Their own contact details don’t change.',
+    );
+    expect(sayNotice.moveHintNumber('Abena Mensah')).toBe(
+      'Messages from this phone number, and later ones, move to Abena Mensah in this event. Their own contact details don’t change.',
     );
   });
 

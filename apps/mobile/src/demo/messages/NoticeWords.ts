@@ -45,6 +45,14 @@ export const sayNotice = {
   senderShared: (channel: string, count: number) => `${channel} · shared by ${count} guests`,
   moveHint: (address: string, guest: string) =>
     `Messages from ${address}, and later ones, move to ${guest} in this event. Their own contact details don’t change.`,
+  moveHintEmail: (guest: string) =>
+    `Messages from this email address, and later ones, move to ${guest} in this event. Their own contact details don’t change.`,
+  moveHintNumber: (guest: string) =>
+    `Messages from this phone number, and later ones, move to ${guest} in this event. Their own contact details don’t change.`,
+  senderEmail: 'Email address',
+  senderNumber: 'Phone number',
+  matchedLineNoAddress: (guest: string, name: string) =>
+    `Matched to ${guest} by ${name}. Later emails from this sender land here.`,
   sharedBy: (number: string, count: number) => `${number} · shared by ${count} guests`,
   shareNumberLast: (count: number, guest: string) =>
     `${count} guests share this number. Soirely matched it to ${guest}, the one it last messaged there.`,

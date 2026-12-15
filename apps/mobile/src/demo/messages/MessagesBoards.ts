@@ -406,6 +406,10 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
     'two senders Change guest can move',
     'Change guest asks Which sender? first: kwame.mensah@outlook.com or +44 7700 900412',
   ],
+  severalSendersNoAddresses: [
+    'two senders, without guests.manage',
+    'Tunde Bakare, messages.manage without guests.manage: Which sender? names Email address or Phone number, never the address',
+  ],
   readOnly: [
     'a Read-only member',
     'Kofi Mensah, Read-only: Only someone who can change Messages can send; Who it reached without actions',

@@ -98,6 +98,7 @@ import {
   nameOf,
   noticeLineOf,
   quietLine,
+  addressesHidden,
   readsOnly,
   tellsOfAnswer,
   refusalOf as noticeRefusal,
@@ -230,7 +231,7 @@ function unknownParts(talk: Talk): Parts {
   const matched = m.matched;
   const answer = m.answers.unknown;
   const kase = caseFor(m, 'unknown');
-  const hidden = readsOnly(m);
+  const hidden = addressesHidden(m);
   const reader = m.reader ?? READER;
   const doneOrWaiting = m.done.includes('unknown') ? (
     <TextAction

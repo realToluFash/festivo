@@ -1035,7 +1035,10 @@ export function MessagesScreen({
         {...(m.notice?.shared == null
           ? {}
           : {
-              picks: SHARERS,
+              picks:
+                m.notice.noAddresses === true
+                  ? SHARERS.map(({ name }) => ({ name, line: '' }))
+                  : SHARERS,
               first: { search: 'Mensah', picked: GUESTS[m.notice.key].name },
               hinted: false,
               senders: m.notice.senders ?? [],

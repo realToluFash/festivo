@@ -644,6 +644,21 @@ const styles = StyleSheet.create({
   },
 });
 
+/** Without guests.manage the sender has no address to show (AC 27), so its channel names it. */
+function senderTitle(sender: Sender): string {
+  if (sender.address != null) return sender.address;
+
+  return sender.channel === 'email' ? sayNotice.senderEmail : sayNotice.senderNumber;
+}
+
+function moveHintOf(sender: Sender, guest: string): string {
+  if (sender.address != null) return sayNotice.moveHint(sender.address, guest);
+
+  return sender.channel === 'email'
+    ? sayNotice.moveHintEmail(guest)
+    : sayNotice.moveHintNumber(guest);
+}
+
 /** Who is this? (sc-3976's match): Search guests, the guests as radios, and This is {guest}; a sheet on the phone, a 540 dialog on the iPad. */
 export function MatchPicker({
   open,
@@ -668,7 +683,8 @@ export function MatchPicker({
   hinted?: boolean;
   senders?: readonly Sender[];
 }) {
-  const [sender, setSender] = useState(senders[0]?.address ?? address);
+  const [sender, setSender] = useState(0);
+  const moving = senders[sender];
   const [search, setSearch] = useState(first.search);
   const [picked, setPicked] = useState(first.picked);
   const searchRef = useRef<TextInputInstance>(null);
@@ -690,25 +706,26 @@ export function MatchPicker({
           <Text size={13.5} weight="semibold" style={[styles.secondary, styles.line135]}>
             {sayNotice.whichSender}
           </Text>
-          {senders.map((one) => {
+          {senders.map((one, index) => {
             const channel = CHANNEL_WORD[one.channel];
             const why =
               one.why === 'byHand'
                 ? sayNotice.senderByHand(channel)
                 : sayNotice.senderShared(channel, one.count);
+            const title = senderTitle(one);
 
             return (
               <Row
-                key={one.address}
-                title={one.address}
+                key={`${one.channel}:${one.why}`}
+                title={title}
                 line={why}
-                lead={<RadioMark on={one.address === sender} />}
-                accent={one.address === sender}
+                lead={<RadioMark on={index === sender} />}
+                accent={index === sender}
                 pad={tokens.spaceSm}
-                onPress={() => setSender(one.address)}
+                onPress={() => setSender(index)}
                 accessibilityRole="radio"
-                accessibilityState={{ checked: one.address === sender }}
-                accessibilityLabel={`${one.address}, ${why}`}
+                accessibilityState={{ checked: index === sender }}
+                accessibilityLabel={`${title}, ${why}`}
                 testID={`messages.match.sender.${one.channel}`}
               />
             );
@@ -735,21 +752,21 @@ export function MatchPicker({
           <Row
             key={one.name}
             title={one.name}
-            line={one.line}
+            {...(one.line === '' ? {} : { line: one.line })}
             lead={<RadioMark on={one.name === picked} />}
             accent={one.name === picked}
             pad={tokens.spaceSm}
             onPress={() => setPicked(one.name)}
             accessibilityRole="radio"
             accessibilityState={{ checked: one.name === picked }}
-            accessibilityLabel={`${one.name}, ${one.line}`}
+            accessibilityLabel={one.line === '' ? one.name : `${one.name}, ${one.line}`}
             testID={`messages.match.${one.name}`}
           />
         ))}
       </View>
       {(hinted || several) && (
         <Text size={13.5} weight="medium" style={[styles.secondary, styles.line135]}>
-          {several ? sayNotice.moveHint(sender, picked) : say.matchHint(address, picked)}
+          {several && moving != null ? moveHintOf(moving, picked) : say.matchHint(address, picked)}
         </Text>
       )}
     </>
