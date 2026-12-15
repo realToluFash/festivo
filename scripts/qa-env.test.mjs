@@ -1119,6 +1119,7 @@ describe('the text size on an emulator android opens', () => {
     expect(TEXT_SIZE_RESET).toEqual([
       ['shell', 'settings', 'put', 'system', 'font_scale', '1.0'],
       ['shell', 'wm', 'density', 'reset'],
+      ['shell', 'wm', 'size', 'reset'],
     ]);
     expect(at('text size reset')).toBeLessThan(at('Expo Go launched'));
     expect(reset.say).toMatch(/Text size is back to default/);
