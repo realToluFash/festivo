@@ -11,13 +11,14 @@ export function writtenTime(at: string | Date, locale: string, timeZone?: string
   return formatTimeOfDay(at, locale);
 }
 
-/** A zone named as CLDR names it on that date (sc-138899): GMT in winter and BST in summer for London, CEST for Paris; UTC for an account with no zone. */
+/** A zone named as CLDR names it on that date (sc-138899): GMT in winter and BST in summer for London, CEST for Paris; UTC for an account with no zone. Some browsers' ICU writes London's winter as "GMT+0" (sc-169213). */
 export function zoneName(at: string | Date, zone: string | null): string {
   if (zone == null) return 'UTC';
 
-  return (
+  const name =
     new Intl.DateTimeFormat('en-GB', { timeZone: zone, timeZoneName: 'short' })
       .formatToParts(new Date(at))
-      .find((part) => part.type === 'timeZoneName')?.value ?? 'UTC'
-  );
+      .find((part) => part.type === 'timeZoneName')?.value ?? 'UTC';
+
+  return name === 'GMT+0' ? 'GMT' : name;
 }
