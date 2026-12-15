@@ -1,0 +1,34 @@
+# sc-31233 (qa6): Ends' proposal under its hint line, product and demo, for the gap pair. Vars: ORIENT, ADA (an enquiry whose notes carry `starts:` and `ends:` lines).
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/enquiries/enq-ada-event?new=proposed
+- tapOn: { id: 'eventForm.leave.go', optional: true }
+- extendedWaitUntil: { visible: { id: 'events.new.assist.name' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- scrollUntilVisible:
+    {
+      element: { id: 'events.new.assist.end.accept' },
+      direction: DOWN,
+      timeout: 20000,
+      centerElement: true,
+    }
+- assertVisible: { id: 'events.new.assist.end.accept' }
+- takeScreenshot: draft-ends-demo
+- openLink: ${METRO_URL}/--/enquiries/${ADA}
+- tapOn: { id: 'eventForm.leave.go', optional: true }
+- extendedWaitUntil: { visible: { id: 'enquiry.createEvent' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- tapOn: { id: 'enquiry.createEvent', retryTapIfNoChange: true }
+- extendedWaitUntil: { visible: { id: 'eventForm.assist.draft' }, timeout: 30000 }
+- tapOn: { id: 'eventForm.assist.draft' }
+- extendedWaitUntil: { visible: { id: 'eventForm.assist.name' }, timeout: 30000 }
+- scrollUntilVisible:
+    {
+      element: { id: 'eventForm.assist.end.accept' },
+      direction: DOWN,
+      timeout: 20000,
+      centerElement: true,
+    }
+- assertVisible: { id: 'eventForm.assist.end.accept' }
+- takeScreenshot: draft-ends-product

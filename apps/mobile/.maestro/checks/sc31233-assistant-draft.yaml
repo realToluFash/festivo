@@ -62,7 +62,7 @@ appId: host.exp.Exponent
 - tapOn: { id: 'eventForm.assist.check' }
 - waitForAnimationToEnd: { timeout: 3000 }
 - assertNotVisible: { id: 'eventForm.assist.check' }
-- assertVisible: { id: 'eventForm.startDate' }
+- assertVisible: { id: 'eventForm.assist.host' }
 - takeScreenshot: draft-check-them-product
 - openLink: ${METRO_URL}/--/enquiries/${BISI}
 - tapOn: { id: 'eventForm.leave.go', optional: true }
