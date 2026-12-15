@@ -5164,17 +5164,20 @@ function threadsOf(inbox: Inbox): ConvoId[] {
     ),
   ];
   const draft = inbox.draft;
-
-  if (
+  const open =
     inbox.pane.kind === 'compose' &&
     draft != null &&
     isNew(draft.thread) &&
     !ids.includes(draft.thread)
-  )
-    ids.push(draft.thread);
-  for (const aside of asidesOf(inbox)) if (!ids.includes(aside.thread)) ids.push(aside.thread);
+      ? [draft.thread]
+      : [];
+  const asides = asidesOf(inbox).filter((one) => !ids.includes(one.thread));
+  const cancelled = asides
+    .filter((one) => one.cancelled != null)
+    .sort((one, two) => (two.cancelled?.at ?? '').localeCompare(one.cancelled?.at ?? ''));
+  const setAside = asides.filter((one) => one.cancelled == null).reverse();
 
-  return ids.reverse();
+  return [...open, ...[...cancelled, ...setAside].map((one) => one.thread), ...ids.reverse()];
 }
 
 export function sectionsOf(inbox: Inbox, groups: readonly Group[]): Sections {

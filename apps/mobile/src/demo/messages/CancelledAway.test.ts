@@ -127,6 +127,24 @@ describe('a New message’s Cancel answered after the host moved on (ux #172989 
     expect(isAway(m, 'new-3')).toBe(false);
   });
 
+  it('lists the open New first, then the Cancelled rows, then a New set aside (qa7 #178597)', () => {
+    expect(topIds(startOf('newCancelledInNew', true)).slice(0, 2)).toEqual(['new-3', 'new-2']);
+    expect(topIds(startOf('newCancelledAside', true)).slice(0, 2)).toEqual(['new-2', 'new-3']);
+  });
+
+  it.each([false, true])('keeps the open New first once Send is pressed (wide=%s)', (wide) => {
+    const sent = reduce(startOf('newCancelledInNew', wide), { type: 'send' });
+
+    expect(sent.draft?.step).toBe('check');
+    expect(topIds(sent).slice(0, 2)).toEqual(['new-3', 'new-2']);
+  });
+
+  it('lists the New set aside again first once the host opens it from its row', () => {
+    const back = reduce(startOf('newCancelledAside', true), { type: 'openThread', id: 'new-3' });
+
+    expect(topIds(back)[0]).toBe('new-3');
+  });
+
   it('keeps two cancelled New messages as two rows, the latest sent first', () => {
     const m = startOf('newCancelledTwo', true);
     const top = topIds(m);
