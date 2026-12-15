@@ -209,6 +209,20 @@ limits" (memo sc-3928 #4131). Two lines above changed with them, and one rule is
   2026-10-01 (`app:dev:whatsapp-rates`, run when the notification worker starts). The command
   does not exist in production.
 
+## Built, sc-149077: Message rates
+
+- `GET /api/orgs/{id}/billing/message-rates`, for **billing.read**, answers every country's
+  three rates (SMS per part, WhatsApp per message, per marketing message) in credits now, and
+  each change a pending unit-cost version or a loaded card makes to them, earliest first.
+  `MessageRates` works each figure out as `UnitPricer` charges it: the version's cell, else for
+  WhatsApp the card in force by the formula (`WhatsAppPriceBook::onCard`), else none, which
+  the screen shows as the rule. An SMS cell is never read from Twilio here.
+- The Credits card's `whatsAppRise` is the earliest day a loaded card raises a WhatsApp rate a
+  send would be charged: a figure to a higher figure, coming from the card. A cell the version
+  lists, a fall, and a cell that had no figure are not rises.
+- `config/billing/whatsapp-rates/qa-rise.json` is the stand-in with Rest of Asia Pacific's
+  marketing at USD 0.0968, for QA to load two days ahead and withdraw.
+
 ## Built, sc-3933: Paddle, the first rail
 
 - `PaymentProviderInterface` is the port; `App\Integrations\Paddle` is the only code that knows
@@ -238,7 +252,9 @@ limits" (memo sc-3928 #4131). Two lines above changed with them, and one rule is
 - `app:billing:reconcile` runs nightly: each paying subscription against Paddle, and the
   events Paddle gave up delivering, each logged at critical for ops once, the night after
   Paddle's last attempt (every page of failed notifications from the last three days, kept
-  when their last attempt was in the past day). It never corrects.
+  when their last attempt was in the past day). It never corrects. A subscription staff put
+  on a term (source `manual` or `invoice`) over one Paddle cancelled is not a difference
+  (sc-147457); one Paddle still bills is.
 - Credit packs (sc-3932) and the Plan and billing page (sc-3934) are not built yet, so there is
   no pack checkout or ledger line, and no screen opens these endpoints.
 
@@ -372,3 +388,21 @@ limits" (memo sc-3928 #4131). Two lines above changed with them, and one rule is
   and each choice emails every owner on the account (`mail.billing_account`). A subscription
   invoice records its organisation (`invoices.organisation_id`), named on a list that holds
   several organisations' invoices. Entitlements still read only the organisation's own plan.
+
+## Built, sc-170199: a contract's term takes over from a card
+
+- A term that starts over a card subscription (source `paddle`) keeps its ref in
+  `contract_card_cancels`, and from then that subscription no longer says how the organisation
+  pays: its `subscription.*` events change nothing, and only its transactions and adjustments
+  still list, as payments and refunds.
+- The hourly `app:billing:contracts` run settles it: it asks Paddle to cancel the subscription at
+  once until Paddle confirms, emailing staff once, with Paddle's reason, if that has not happened
+  24 hours after the term started. A cancel is asked only of the subscription it was kept for; if
+  the organisation pays through another one since, nothing is cancelled and staff are told.
+- Once confirmed, and for 40 days after the confirmation, each paid payment of that subscription is
+  refunded once the share of what is left of it, by the days of its billing period the term covers.
+  A refund Paddle refuses when asked adds no line to the organisation's Audit log and is audited as
+  `support.refund_refused`; one refused then, or rejected later by `adjustment.updated`, emails
+  staff once to refund it by hand.
+- `app:billing:reconcile` passes it as any term over a subscription Paddle cancelled (sc-147457);
+  until Paddle confirms the cancel, it is still a difference.

@@ -97,8 +97,9 @@ import {
   checkId,
   codeStep,
   databaseCommands,
+  databaseStepName,
+  stepFailure,
   dependencySteps,
-  vendorHasLockedPackages,
   composeBatch,
   localise,
   parseBatch,
@@ -110,13 +111,19 @@ import {
   inviteAndAccept,
   secondOwner,
   REBUILD,
+  SCHEDULER_OFF,
   rerunHints,
   runId,
   runAsync,
   runBudgetMs,
+  API_BACK_MS,
+  bothBack,
+  holdClocks,
+  loadWarning,
   startHelper,
   aloneHelper,
   membershipChanges,
+  completeProfile,
   colleagueOnPlan,
   COLLEAGUE_BEAT_MS,
   keptOwner,
@@ -149,6 +156,8 @@ import {
   API30_EMULATOR,
   emulatorGpu,
   emulatorHostOf,
+  lenderTester,
+  assertLenderIdle,
   agentsFile,
   testerRole,
   testerOffset,
@@ -170,6 +179,9 @@ import {
   forAndroid,
   openIntent,
   linkIntent,
+  sandboxForm,
+  sandboxRedirect,
+  sandboxTab,
   MAX_RESUMES,
   renewingSession,
   resumeBatch,
@@ -189,6 +201,11 @@ import {
   hardwareKeyboardCalls,
   hardwareKeyboardCommand,
   keysRequest,
+  pressRequest,
+  PRESS_USAGE,
+  pressShotName,
+  PRESS_SETTLE_SECONDS,
+  pressUnchangedNote,
   KEYS_USAGE,
   usesDeviceHub,
   onScreenKeysSteps,
@@ -207,6 +224,9 @@ import {
   lanCaDir,
   lanPushValues,
   savedLanPush,
+  realPushKeys,
+  firebaseFile,
+  REAL_PUSH_FILE,
   lanProxy,
   lanAddress,
   qaConfig,
@@ -214,6 +234,7 @@ import {
   defaultBrowserHost,
   savedBrowserHost,
   configFor,
+  startupOptions,
   BROWSER_HOST_FILE,
   qrPng,
   APP_SERVICES,
@@ -246,6 +267,7 @@ import {
   iosBuildEnv,
   iosReleaseBuildArgs,
   xcodeWorkspace,
+  keptSecretSource,
   renderQaEnv,
   reversedPorts,
   unreversed,
@@ -328,6 +350,30 @@ describe('the QA .env', () => {
     );
   });
 
+  it('carries the Google secret and test account from the previous .env across a rewrite', () => {
+    const previous =
+      'API_PORT=1\nOAUTH_GOOGLE_WEB_CLIENT_SECRET=s\nGOOGLE_TEST_ACCOUNT_EMAIL=a@b\nGOOGLE_TEST_ACCOUNT_PASSWORD=p=q\n';
+    const out = renderQaEnv('API_PORT=8080\n', { API_PORT: 2 }, 'p', undefined, previous);
+    expect(out).toMatch(/^OAUTH_GOOGLE_WEB_CLIENT_SECRET=s$/m);
+    expect(out).toMatch(/^GOOGLE_TEST_ACCOUNT_EMAIL=a@b$/m);
+    expect(out).toMatch(/^GOOGLE_TEST_ACCOUNT_PASSWORD=p=q$/m);
+    expect(renderQaEnv('API_PORT=8080\n', { API_PORT: 2 })).not.toMatch(/GOOGLE/);
+  });
+
+  it('takes a missing key from the owner testing file, the stack own .env first', () => {
+    const root = mkdtempSync(join(tmpdir(), 'kept-'));
+    const home = mkdtempSync(join(tmpdir(), 'home-'));
+    mkdirSync(join(home, '.config/soirely'), { recursive: true });
+    writeFileSync(join(root, '.env'), 'GOOGLE_TEST_ACCOUNT_EMAIL=own\n');
+    writeFileSync(
+      join(home, '.config/soirely/google-testing.env'),
+      'GOOGLE_TEST_ACCOUNT_EMAIL=file\nOAUTH_GOOGLE_WEB_CLIENT_SECRET=s\n',
+    );
+    const out = renderQaEnv('A=1\n', {}, 'p', undefined, keptSecretSource(root, home));
+    expect(out).toMatch(/^GOOGLE_TEST_ACCOUNT_EMAIL=own$/m);
+    expect(out).toMatch(/^OAUTH_GOOGLE_WEB_CLIENT_SECRET=s$/m);
+  });
+
   it('carries every override', () => {
     for (const [key, value] of Object.entries(QA_OVERRIDES)) {
       expect(values[key], key).toBe(String(value));
@@ -355,9 +401,9 @@ describe('the QA .env against compose.yaml', () => {
     }
   });
 
-  it('runs the scheduler on every QA stack, and only through its profile', () => {
+  it('leaves the scheduler off on every QA stack, and reachable only through its profile', () => {
     for (const tester of [...TESTERS, LAN]) {
-      expect(qaConfig(tester, '192.168.1.40').overrides.COMPOSE_PROFILES).toBe('scheduler');
+      expect(qaConfig(tester, '192.168.1.40').overrides.COMPOSE_PROFILES).toBeUndefined();
     }
     const scheduler = /\n {2}scheduler:\n([\s\S]*?)\n\n/.exec(compose)?.[1] ?? '';
     expect(scheduler).toContain('profiles: [scheduler]');
@@ -1621,7 +1667,7 @@ describe('a release build', () => {
       hardwareKeyboardCommand('A-1', 'off', '/d'),
       hardwareKeyboardCommand('A-1', 'on', '/d'),
     ]);
-    expect(KEYBOARD_SETTLE_MS).toBeGreaterThanOrEqual(1000);
+    expect(KEYBOARD_SETTLE_MS).toBeGreaterThanOrEqual(2000);
   });
 
   it('waits the settle time between the disconnect and the connect, and not before a lone disconnect', () => {
@@ -1709,6 +1755,41 @@ describe('keys off and keys on', () => {
 
   it.each([[[]], [['toggle']], [['--se']]])('prints its usage for %j', (args) => {
     expect(keysRequest(args, own)).toEqual({ refused: KEYS_USAGE });
+  });
+});
+
+describe('press', () => {
+  const own = [
+    { key: 'phone', name: 'Soirely QA iPhone', udid: 'PHONE-1', state: 'Booted' },
+    { key: 'ipad', name: 'Soirely QA iPad', udid: 'IPAD-1', state: 'Shutdown' },
+    { key: 'se', name: 'Soirely QA iPhone SE', udid: 'SE-1', state: 'Booted' },
+  ];
+
+  it('sends to the iPhone unless another is named', () => {
+    expect(pressRequest(['Tab', 'shift+tab'], own)).toEqual({
+      device: own[0],
+      chords: ['tab', 'shift+tab'],
+    });
+    expect(pressRequest(['--se', 'down'], own).device.udid).toBe('SE-1');
+    expect(pressRequest(['se-1', 'space'], own).device.udid).toBe('SE-1');
+  });
+
+  it.each([[[]], [['--se']], [['tab+shift']], [['hyper+tab']], [['f5']]])('refuses %j', (args) => {
+    expect(pressRequest(args, own).refused).toBeDefined();
+  });
+
+  it('prints usage for no chord', () => {
+    expect(pressRequest([], own)).toEqual({ refused: PRESS_USAGE });
+  });
+
+  it('refuses a simulator that is not booted', () => {
+    expect(pressRequest(['--ipad', 'tab'], own).refused).toBe(
+      'Soirely QA iPad is not booted. Run qa-env ios --ipad first.',
+    );
+  });
+
+  it('numbers a picture after its chord', () => {
+    expect(pressShotName(0, 'shift+tab')).toBe('01-shift-tab.png');
   });
 });
 
@@ -2449,6 +2530,37 @@ describe('the QA testers', () => {
   });
 });
 
+describe('borrowing a lender host', () => {
+  const host = { name: 'laptop', ssh: 'me@laptop' };
+  const answer = (stdout, status = 0) => vi.fn(() => ({ stdout, status }));
+
+  it("asks about the lender's emulator port, not the borrower's", () => {
+    const ask = answer('0\n');
+    assertLenderIdle(host, 'qa4', ask, 5);
+    expect(ask).toHaveBeenCalledWith(host, remoteEmulatorScript(qaConfig(4).emulatorPort));
+    expect(remoteEmulatorScript(qaConfig(4).emulatorPort)).not.toBe(
+      remoteEmulatorScript(qaConfig(5).emulatorPort),
+    );
+  });
+
+  it('refuses while the lender has emulators running, and names android --stop', () => {
+    expect(() => assertLenderIdle(host, 'qa4', answer('2\n'), 5)).toThrow(
+      /qa4 has 2.*android --stop/s,
+    );
+  });
+
+  it('refuses when the host cannot be asked', () => {
+    expect(() => assertLenderIdle(host, 'qa4', answer('', 255), 5)).toThrow(/could not be asked/);
+    expect(() => assertLenderIdle(host, 'qa4', answer('oops', 0), 5)).toThrow(/could not be asked/);
+  });
+
+  it('asks nothing when borrowing from yourself', () => {
+    const ask = answer('9');
+    assertLenderIdle(host, 'qa4', ask, 4);
+    expect(ask).not.toHaveBeenCalled();
+  });
+});
+
 describe('an emulator on another computer', () => {
   it("is unset unless the tester's role names one, so the emulator starts here", () => {
     expect(emulatorHostOf(null, 4)).toBeNull();
@@ -2471,6 +2583,20 @@ describe('an emulator on another computer', () => {
     expect(() => emulatorHostOf({ roles: { qa4: { emulatorHost: { name: 'x' } } } }, 4)).toThrow(
       /emulatorHost of qa4/,
     );
+  });
+
+  it("borrows another role's host without the borrower's own entry, and refuses a host-less lender", () => {
+    const agents = { roles: { qa4: { emulatorHost: 'me@laptop' }, qa5: { emulatorHost: 'x@y' } } };
+    expect(emulatorHostOf(agents, 6, 'qa4')?.ssh).toBe('me@laptop');
+    expect(emulatorHostOf(agents, 5, 'qa4')?.ssh).toBe('me@laptop');
+    expect(() => emulatorHostOf(agents, 6, 'qa7')).toThrow(/qa7 has no emulatorHost/);
+  });
+
+  it('names the lender as a tester number, and only a tester role', () => {
+    expect(lenderTester('qa')).toBe(1);
+    expect(lenderTester('qa4')).toBe(4);
+    expect(() => lenderTester('dev')).toThrow(/tester role/);
+    expect(() => lenderTester(undefined)).toThrow(/tester role/);
   });
 
   it('is found in the soirely config folder', () => {
@@ -3216,8 +3342,98 @@ describe('the API brought back up', () => {
 
   it('fails the move, and reads Docker again, when the API never answers', async () => {
     const { control } = dockerDouble('paused', { healthy: async () => false });
-    await expect(control.move('up')).rejects.toThrow('never answered /api/health');
+    await expect(control.move('up')).rejects.toThrow(
+      'api did not answer /api/health within 10 min',
+    );
     expect(control.state()).toBeUndefined();
+  });
+
+  const loaded = () => 'load 41.3 on 16 CPUs';
+  const notBackFrom = async (missing) => {
+    const ran = [];
+    const control = apiControl({
+      read: async () => ['paused', 'running'],
+      run: async (args) => (ran.push(args.join(' ')), true),
+      healthy: async () => missing,
+      load: loaded,
+    });
+    return control.move('up').catch((error) => error.message);
+  };
+
+  it('names the service that is not back, and the host load', async () => {
+    expect(await notBackFrom(['api'])).toBe(
+      'api did not answer /api/health within 10 min (load 41.3 on 16 CPUs)',
+    );
+    expect(await notBackFrom(['mercure'])).toBe(
+      'mercure did not report healthy within 10 min (load 41.3 on 16 CPUs)',
+    );
+    expect(await notBackFrom(['api', 'mercure'])).toBe(
+      'api did not answer /api/health and mercure did not report healthy within 10 min (load 41.3 on 16 CPUs)',
+    );
+    expect(await notBackFrom([])).toBeUndefined();
+  });
+
+  it('takes one deadline: a slow up leaves the health wait what is left of the 10 min', async () => {
+    vi.useFakeTimers();
+    try {
+      const waits = [];
+      const control = apiControl({
+        read: async () => ['stopped', 'exited'],
+        run: async (args, left) => {
+          waits.push([args[0], left]);
+          await new Promise((resolve) => setTimeout(resolve, 4 * 60_000));
+          return true;
+        },
+        healthy: async (ms) => (waits.push(['healthy', ms]), true),
+      });
+      const moving = control.move('up');
+      await vi.advanceTimersByTimeAsync(4 * 60_000);
+      await moving;
+      expect(waits).toEqual([
+        ['up', API_BACK_MS],
+        ['healthy', API_BACK_MS - 4 * 60_000],
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('prints the line before it throws, so no run ends on a bare timeout', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await notBackFrom(['api']);
+    expect(error).toHaveBeenCalledWith(
+      '\napi did not answer /api/health within 10 min (load 41.3 on 16 CPUs)',
+    );
+    error.mockRestore();
+  });
+
+  it('waits ten minutes for the API: back at 9 passes, not back at 10 fails', async () => {
+    vi.useFakeTimers();
+    try {
+      for (const [backAt, expected] of [
+        [9 * 60_000, true],
+        [11 * 60_000, false],
+      ]) {
+        const begun = Date.now();
+        const get = async () => ({ ok: Date.now() - begun >= backAt });
+        const waiting = answers('http://api/health', { ms: API_BACK_MS, get });
+        await vi.advanceTimersByTimeAsync(API_BACK_MS + 1_000);
+        expect(await waiting).toBe(expected);
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('waits for both services at once and lists the ones not back', async () => {
+    expect(await bothBack({ api: async () => true, mercure: async () => true })).toEqual([]);
+    expect(await bothBack({ api: async () => true, mercure: async () => false })).toEqual([
+      'mercure',
+    ]);
+    expect(await bothBack({ api: async () => false, mercure: async () => false })).toEqual([
+      'api',
+      'mercure',
+    ]);
   });
 
   it('asks nothing when the API was already up, or is being held', async () => {
@@ -3714,6 +3930,68 @@ describe('the batch helper', () => {
     }
   });
 
+  it('asks again while the API comes back, as one move, and says the wait is the API', async () => {
+    let release;
+    let moves = 0;
+    const { server, ask, control } = await helperFor('paused', undefined, {
+      waitMs: 30,
+      heard: { at: 0 },
+    });
+    const move = control.move.bind(control);
+    control.move = (to) => {
+      moves += 1;
+      return new Promise((resolve) => {
+        release = () => resolve(move(to));
+      });
+    };
+    try {
+      expect(await ask('/api?to=up')).toEqual({ wait: true, api: true });
+      expect(await ask('/membership?change=clear')).toEqual({ membership: 'clear' });
+      expect(await ask('/api?to=up')).toEqual({ wait: true, api: true });
+      expect(moves).toBe(1);
+      release();
+      expect(await ask('/api?to=up')).toEqual({ api: 'up' });
+    } finally {
+      server.close();
+    }
+  });
+
+  it('does not let a finished move nobody read answer for a later one', async () => {
+    const { server, ask, control } = await helperFor('paused', undefined, { waitMs: 30 });
+    const asked = [];
+    control.move = async (to) => {
+      asked.push(to);
+      if (to === 'up' && asked.length === 1) {
+        await new Promise((resolve) => setTimeout(resolve, 120));
+        throw new Error('earlier run');
+      }
+    };
+    try {
+      // The first up outlasts the ask, so nobody reads how it ended.
+      await ask('/api?to=up');
+      expect(await ask('/api?to=paused')).toEqual({ api: 'paused' });
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      expect(await ask('/api?to=up')).toEqual({ api: 'up' });
+      expect(asked).toEqual(['up', 'paused', 'up']);
+    } finally {
+      server.close();
+    }
+  });
+
+  it('answers with the line, as an error, when the move says the API is not back', async () => {
+    const { server, ask, control } = await helperFor('paused', undefined, { waitMs: 30 });
+    control.move = async () => {
+      throw new Error('api did not answer /api/health within 10 min (load 41.3 on 16 CPUs)');
+    };
+    try {
+      expect(await ask('/api?to=up')).toEqual({
+        error: 'api did not answer /api/health within 10 min (load 41.3 on 16 CPUs)',
+      });
+    } finally {
+      server.close();
+    }
+  });
+
   it('holds a slow disable: asks wait on the one disable until it settles', async () => {
     let release;
     let started = 0;
@@ -3822,10 +4100,34 @@ describe('the batch helper', () => {
     }
   });
 
+  it('answers keys off only once iOS has had time to take the keyboard, and keys on at once', async () => {
+    const ios = await helperFor('running', undefined, {
+      onAndroid: false,
+      device: 'SE',
+      keyboard: () => true,
+      attachMs: 300,
+    });
+    try {
+      let started = Date.now();
+      expect(await ios.ask('/keys?to=off')).toEqual({ keys: 'off' });
+      expect(Date.now() - started).toBeGreaterThanOrEqual(300);
+      started = Date.now();
+      expect(await ios.ask('/keys?to=on')).toEqual({ keys: 'on' });
+      expect(Date.now() - started).toBeLessThan(300);
+    } finally {
+      ios.server.close();
+    }
+  });
+
   it("puts an iPhone's on-screen keys away or back, and leaves Android alone", async () => {
     const switched = [];
     const keyboard = (udid, connected) => switched.push(`${udid} ${connected}`) > 0;
-    const ios = await helperFor('running', undefined, { onAndroid: false, device: 'SE', keyboard });
+    const ios = await helperFor('running', undefined, {
+      onAndroid: false,
+      device: 'SE',
+      keyboard,
+      attachMs: 0,
+    });
     const android = await helperFor('running', undefined, { onAndroid: true, keyboard });
     const stuck = await helperFor('running', undefined, {
       onAndroid: false,
@@ -4576,6 +4878,51 @@ describe('the time a Maestro run is given', () => {
   });
 });
 
+describe('the clocks a wait on the API stops', () => {
+  it('does not end a run on its budget while the harness waits on the API', async () => {
+    const heard = { at: Date.now() };
+    const stall = { ms: 60_000, heard };
+    const hold = holdClocks(heard, new Promise((resolve) => setTimeout(resolve, 1_500)));
+    const ok = await runAsync(process.execPath, ['-e', 'setTimeout(() => {}, 2_500)'], {
+      timeoutMs: 1_200,
+      stall,
+    });
+    await hold;
+    expect(ok).toBe(true);
+  });
+
+  it('does not stall-stop a run while the harness waits on the API, and does after', async () => {
+    const heard = { at: Date.now() - 10_000 };
+    const stall = { ms: 300, heard };
+    const hold = holdClocks(heard, new Promise((resolve) => setTimeout(resolve, 800)));
+    const ok = await runAsync(process.execPath, ['-e', 'setInterval(() => {}, 1e3)'], {
+      timeoutMs: 60_000,
+      stall,
+    });
+    await hold;
+    expect(ok).toBe(false);
+    expect(stall.stalled).toBe(true);
+  });
+});
+
+describe('the host load warning', () => {
+  it('speaks above the CPU count, and not at it', () => {
+    expect(loadWarning(17, 16)).toBe(
+      'Host load 17.0 on 16 CPUs: a timeout in this batch may be the host, not the product.',
+    );
+    expect(loadWarning(38.2, 16)).toBe(
+      'Host load 38.2 on 16 CPUs: a timeout in this batch may be the host, not the product.',
+    );
+    expect(loadWarning(16, 16)).toBeNull();
+    expect(loadWarning(3, 16)).toBeNull();
+  });
+
+  it('says nothing on a host that reports no load average', () => {
+    expect(loadWarning(0, 16)).toBeNull();
+    expect(loadWarning(Number.NaN, 16)).toBeNull();
+  });
+});
+
 describe('a flow run alone', () => {
   const catalogues = {
     en: { home: { signedInTo: 'Signed in to {{name}}' }, settings: { signedInAs: 'As {{email}}' } },
@@ -5135,6 +5482,10 @@ describe('the harness in .qa/bin', () => {
   it('removes a worker the checked-out compose.yaml no longer names', () => {
     expect(REBUILD).toContain('--remove-orphans');
   });
+
+  it('removes a scheduler an earlier story left running', () => {
+    expect(SCHEDULER_OFF).toEqual(['compose', '--profile', 'scheduler', 'rm', '-sf', 'scheduler']);
+  });
 });
 
 describe('the dependencies, from a checkout', () => {
@@ -5150,29 +5501,6 @@ describe('the dependencies, from a checkout', () => {
       { step: 'PHP dependencies', run: null },
       'clearApiCache',
     ]);
-  });
-});
-
-describe('the vendor directory, from a checkout', () => {
-  const checkout = (installed) => {
-    const root = mkdtempSync(join(tmpdir(), 'qa-vendor-'));
-    mkdirSync(join(root, 'services/api/vendor/composer'), { recursive: true });
-    writeFileSync(join(root, 'services/api/vendor/autoload.php'), '');
-    writeFileSync(
-      join(root, 'services/api/composer.lock'),
-      JSON.stringify({ packages: [{ name: 'a/one' }, { name: 'b/two' }], 'packages-dev': [] }),
-    );
-    for (const name of installed)
-      mkdirSync(join(root, 'services/api/vendor', name), { recursive: true });
-    return root;
-  };
-
-  it('accepts a vendor holding every locked package', () => {
-    expect(vendorHasLockedPackages(checkout(['a/one', 'b/two']))).toBe(true);
-  });
-
-  it('rejects one an install left short of a package (sc-126590)', () => {
-    expect(vendorHasLockedPackages(checkout(['a/one']))).toBe(false);
   });
 });
 
@@ -5198,6 +5526,7 @@ describe('the database, from a checkout', () => {
 
   it('keeps the data, and still recreates the worker after migrating', () => {
     expect(verbs(databaseCommands(console_, ['notification-worker'], true))).toEqual([
+      'console doctrine:database:create',
       'console doctrine:migrations:migrate',
       'compose up',
       ...testDatabase,
@@ -5208,6 +5537,42 @@ describe('the database, from a checkout', () => {
     const commands = databaseCommands(console_, [], false);
     expect(commands.filter(([first]) => first === 'compose')).toEqual([]);
     expect(commands).toHaveLength(6);
+  });
+
+  it('recovers a checkout stopped after the drop: a rerun creates, migrates and restarts the workers', () => {
+    for (const keepData of [false, true]) {
+      const rerun = databaseCommands(console_, ['notification-worker'], keepData);
+      const at = (verb) => rerun.findIndex((args) => args.includes(verb));
+      expect(at('doctrine:database:create')).toBeGreaterThan(-1);
+      expect(at('doctrine:database:create')).toBeLessThan(at('doctrine:migrations:migrate'));
+      expect(rerun.findIndex((args) => args[1] === 'up')).toBeGreaterThan(
+        at('doctrine:migrations:migrate'),
+      );
+    }
+    const keeping = databaseCommands(console_, [], true)[0];
+    expect(keeping).toContain('--if-not-exists');
+  });
+
+  it('names a step that overruns its bound', () => {
+    expect(databaseStepName([...console_, 'doctrine:database:drop', '--force'])).toBe(
+      'doctrine:database:drop',
+    );
+    expect(databaseStepName([...console_, 'doctrine:database:create', '--env=test'])).toBe(
+      'doctrine:database:create (test)',
+    );
+    expect(databaseStepName(['compose', 'stop', 'w'])).toBe('docker compose stop');
+  });
+
+  it('fails an overrunning step with its name, and says it may still be running', () => {
+    const overrun = { status: null, error: { code: 'ETIMEDOUT' } };
+    const context = { command: 'docker', args: ['compose', 'exec'], timeout: 300_000 };
+    expect(stepFailure(overrun, { ...context, name: 'doctrine:database:drop' }).message).toMatch(
+      /^doctrine:database:drop ran past 300 s; .*wait for it to end/,
+    );
+    expect(stepFailure(overrun, context).message).toMatch(/^docker compose exec ran past 300 s/);
+    expect(stepFailure(overrun, { ...context, optional: true })).toBeNull();
+    expect(stepFailure({ status: 1 }, context).message).toBe('docker compose exec exited 1');
+    expect(stepFailure({ status: 0 }, context)).toBeNull();
   });
 
   it('empties Redis with the database it drops, and never when keeping the data', () => {
@@ -5616,8 +5981,9 @@ describe('the API taken from the device', () => {
 describe('a membership change a check asks for', () => {
   const MEMBERSHIP = '01a1ae45-86aa-7b0a-b43c-1524b2b5e0ab';
   const ALONE = '02b2bf56-97bb-7c1b-a54d-2635c3c6f1bc';
-  const changesFor = ({ alone } = {}) => {
+  const changesFor = ({ alone, terms } = {}) => {
     const calls = [];
+    const foundingBodies = [];
     const statements = [];
     let made = 0;
     let owners = 0;
@@ -5629,6 +5995,7 @@ describe('a membership change a check asks for', () => {
       async (path, options = {}) => {
         calls.push(`owner${n === 1 ? '' : `-${n}`} ${options.method ?? 'POST'} ${path}`);
         if (path === '/api/orgs' && options.method !== 'GET') {
+          foundingBodies.push(options.body);
           if (refusing) {
             refusing = false;
             throw Object.assign(new Error('Too many new organisations'), { status: 429 });
@@ -5669,11 +6036,21 @@ describe('a membership change a check asks for', () => {
       },
       sql: async (statement) => statements.push(statement),
       alone,
+      ...(terms ? { terms } : {}),
     });
     const refuseNextCreate = () => {
       refusing = true;
     };
-    return { change, calls, statements, invited, owners: () => owners, refuseNextCreate, asked };
+    return {
+      change,
+      calls,
+      statements,
+      invited,
+      owners: () => owners,
+      refuseNextCreate,
+      asked,
+      foundingBodies,
+    };
   };
 
   it('makes the organisation and the batch account an administrator in it', async () => {
@@ -5690,6 +6067,22 @@ describe('a membership change a check asks for', () => {
       'member /api/invitations/inv-1/accept',
     ]);
     expect(invited).toEqual(['r-administrator']);
+  });
+
+  it('founds an organisation with the date of the Terms in force', async () => {
+    const { change, calls, foundingBodies } = changesFor({
+      terms: async () => ({ termsAccepted: '2027-01-15' }),
+    });
+    await change('join', 'Alpha Hall');
+    expect(calls[0]).toBe('owner POST /api/orgs');
+    expect(foundingBodies).toEqual([
+      {
+        name: 'Alpha Hall',
+        countryCode: 'GB',
+        timezone: 'Europe/London',
+        termsAccepted: '2027-01-15',
+      },
+    ]);
   });
 
   it('registers one owner for every organisation in the batch', async () => {
@@ -6668,6 +7061,138 @@ describe('the lan stack push file', () => {
   });
 });
 
+describe('real push, for one checkout (sc-147507)', () => {
+  const file =
+    'EXPO_PUSH_API_BASE=https://exp.host\nEXPO_ACCESS_TOKEN=secret-token\nEAS_PROJECT_ID=proj-1\n';
+  const home = '/home/t';
+  const keys = (files, firebase = true) =>
+    realPushKeys({
+      env: {},
+      home,
+      read: (path) => {
+        if (path in files) return files[path];
+        throw Object.assign(new Error('no'), { code: 'ENOENT' });
+      },
+      exists: () => firebase,
+    });
+
+  it('sends a tester stack to Expo and hands the build the project id and the Firebase file', () => {
+    const real = keys({ [`${home}/.soirely/qa-lan-push.env`]: file });
+    const config = qaConfig(2, undefined, { realPush: real });
+    expect(config.overrides.EXPO_PUSH_API_BASE).toBe('https://exp.host');
+    expect(config.overrides.EXPO_ACCESS_TOKEN).toBe('secret-token');
+    expect(config.app.EAS_PROJECT_ID).toBe('proj-1');
+    expect(config.nativeApp.GOOGLE_SERVICES_JSON).toBe(
+      `${home}/.config/soirely/google-services.json`,
+    );
+    expect(config.realPush).toBe(true);
+  });
+
+  it('leaves a stack on Smocker without the opt-in', () => {
+    const config = qaConfig(2);
+    expect(config.overrides).not.toHaveProperty('EXPO_ACCESS_TOKEN');
+    expect(config.overrides).not.toHaveProperty('EXPO_PUSH_API_BASE');
+    expect(config.nativeApp).not.toHaveProperty('GOOGLE_SERVICES_JSON');
+    expect(config.app).not.toHaveProperty('EAS_PROJECT_ID');
+    expect(config.realPush).toBe(false);
+  });
+
+  it('refuses with no push file, no project id, or no Firebase file, and names which', () => {
+    expect(() => keys({})).toThrow(/push file \/home\/t\/\.soirely\/qa-lan-push\.env/);
+    expect(() =>
+      keys({ [`${home}/.soirely/qa-lan-push.env`]: 'EXPO_PUSH_API_BASE=https://exp.host' }),
+    ).toThrow(/EAS_PROJECT_ID in/);
+    expect(() => keys({ [`${home}/.soirely/qa-lan-push.env`]: file }, false)).toThrow(
+      /Firebase file \/home\/t\/\.config\/soirely\/google-services\.json/,
+    );
+  });
+
+  it('never prints a key in a refusal', () => {
+    expect.assertions(2);
+    const refuse = () =>
+      keys({ [`${home}/.soirely/qa-lan-push.env`]: 'EXPO_ACCESS_TOKEN=secret-token' });
+    expect(refuse).toThrow();
+    expect(() => refuse()).not.toThrow(/secret-token/);
+  });
+
+  it('keeps a real-push build apart from one without the Firebase file', () => {
+    const sha = 'c8646738ce1413ea1e718dce85ff4973f0f9b22c';
+    expect(releaseApk('/qa', sha, true)).toBe('/qa/.qa/release/soirely-c8646738ce14-push.apk');
+    expect(staleBuilds(['soirely-c8646738ce14-push.apk'], releaseApk('/qa', sha))).toEqual([
+      'soirely-c8646738ce14-push.apk',
+    ]);
+  });
+
+  it('takes the marker only from the checkout that asked for it', () => {
+    const read = (path) => {
+      if (path.endsWith(REAL_PUSH_FILE)) return 'real push';
+      if (path.endsWith('qa-lan-push.env')) return file;
+      throw Object.assign(new Error('no'), { code: 'ENOENT' });
+    };
+    expect(configFor(2, '/qa2', read, { realPush: null }).realPush).toBe(false);
+    expect(firebaseFile({ SOIRELY_GOOGLE_SERVICES_JSON: '/x.json' }, home)).toBe('/x.json');
+  });
+
+  describe('a checkout whose marker is read by status and release', () => {
+    const withMarker = (marker) => (path) => {
+      if (path.endsWith(REAL_PUSH_FILE)) {
+        if (marker) return 'real push';
+      } else if (path.endsWith('qa-lan-push.env')) return file;
+      throw Object.assign(new Error('no'), { code: 'ENOENT' });
+    };
+
+    it('is real push when the marker and the keys are there', () => {
+      vi.stubEnv('SOIRELY_GOOGLE_SERVICES_JSON', process.execPath);
+      try {
+        expect(configFor(2, '/qa2', withMarker(true)).realPush).toBe(true);
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
+
+    it('is plain without the marker', () => {
+      expect(configFor(2, '/qa2', withMarker(false)).realPush).toBe(false);
+    });
+
+    it('refuses, never falls back, when the marker is there and a key is gone', () => {
+      vi.stubEnv('SOIRELY_GOOGLE_SERVICES_JSON', '/nowhere/google-services.json');
+      try {
+        expect(() => configFor(2, '/qa2', withMarker(true))).toThrow(/Firebase file/);
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
+
+    it('words that refusal for a stack on real push, naming the way back', () => {
+      vi.stubEnv('SOIRELY_GOOGLE_SERVICES_JSON', '/nowhere/google-services.json');
+      try {
+        expect(() => configFor(2, '/qa2', withMarker(true))).toThrow(
+          /on real push for this checkout.*checkout <target>/s,
+        );
+        expect(() => configFor(2, '/qa2', withMarker(true))).not.toThrow(/Nothing was checked out/);
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
+
+    it('lets a plain checkout start, back to the mock, with a key gone', () => {
+      vi.stubEnv('SOIRELY_GOOGLE_SERVICES_JSON', '/nowhere/google-services.json');
+      try {
+        expect(() =>
+          configFor(2, '/qa2', withMarker(true), startupOptions('checkout')),
+        ).not.toThrow();
+        expect(configFor(2, '/qa2', withMarker(true), startupOptions('checkout')).realPush).toBe(
+          false,
+        );
+        expect(() => configFor(2, '/qa2', withMarker(true), startupOptions('status'))).toThrow();
+        expect(() => configFor(2, '/qa2', withMarker(true), startupOptions('release'))).toThrow();
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
+  });
+});
+
 describe('releaseDecision', () => {
   const none = { apk: false, rebuild: false, running: false, log: false };
   it('knows a build that exists', () => {
@@ -6731,5 +7256,83 @@ describe('staleLogs', () => {
     expect(staleLogs(['soirely-0123456789ab.apk', 'soirely-c8646738ce14.app'])).toEqual([
       'build-0123456789ab.log',
     ]);
+  });
+});
+
+describe('pressUnchangedNote', () => {
+  it('names the chords that changed nothing and the exit code', () => {
+    const note = pressUnchangedNote(['space', 'up']);
+    expect(note).toContain('space up');
+    expect(note).toContain(`even ${PRESS_SETTLE_SECONDS} s later`);
+    expect(note).toContain('Exit 3');
+  });
+});
+
+describe('sandbox-return (sc-98774)', () => {
+  it('finds the sandbox page among Chrome tabs', () => {
+    const url = 'http://10.0.2.2:18089/google/authorize?state=s&redirect_uri=x';
+    expect(
+      sandboxTab([
+        { type: 'page', url: 'about:blank' },
+        { type: 'page', url },
+      ]),
+    ).toBe(url);
+    expect(() => sandboxTab([{ type: 'page', url: 'about:blank' }])).toThrow(/sign-in page/);
+  });
+
+  it('posts the name the way the sandbox page does', () => {
+    const form = sandboxForm(' owner  a ');
+    expect(form.get('username')).toBe('owner-a');
+    expect(JSON.parse(form.get('claims'))).toEqual({
+      email: 'owner-a@example.com',
+      email_verified: true,
+    });
+    expect(JSON.parse(sandboxForm('x@y.org').get('claims')).email).toBe('x@y.org');
+    expect(() => sandboxForm('')).toThrow(/who signs in/);
+  });
+
+  it('takes only a soirely:// redirect', () => {
+    expect(sandboxRedirect(302, 'soirely://oauth/google?code=a')).toBe(
+      'soirely://oauth/google?code=a',
+    );
+    expect(() => sandboxRedirect(200, null)).toThrow(/answered 200/);
+    expect(() => sandboxRedirect(302, 'https://x')).toThrow(/not a soirely/);
+  });
+});
+
+describe('completeProfile', () => {
+  const registered = { accessToken: 'tok', name: 'QA Account' };
+
+  it('founds the organisation with the Terms in force, so account --ready is not refused', async () => {
+    const sent = [];
+    await completeProfile(registered, 'QA Org', {
+      terms: async () => ({ termsAccepted: '2026-12-01' }),
+      request: async (path, options) => sent.push({ path, options }),
+    });
+    expect(sent).toEqual([
+      {
+        path: '/api/auth/complete-profile',
+        options: {
+          method: 'PATCH',
+          token: 'tok',
+          body: {
+            name: 'QA Account',
+            organisationName: 'QA Org',
+            countryCode: 'GB',
+            timezone: 'Europe/London',
+            termsAccepted: '2026-12-01',
+          },
+        },
+      },
+    ]);
+  });
+
+  it('sends no acceptance while no Terms are published', async () => {
+    const sent = [];
+    await completeProfile(registered, 'QA Org', {
+      terms: async () => ({}),
+      request: async (path, options) => sent.push(options.body),
+    });
+    expect(sent[0]).not.toHaveProperty('termsAccepted');
   });
 });

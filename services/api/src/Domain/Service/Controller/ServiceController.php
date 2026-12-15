@@ -354,7 +354,7 @@ final readonly class ServiceController
         });
     }
 
-    /** Pause the tray (sc-1361): kept offline like any other step, as Carry on is. */
+    /** Pause the tray (sc-1361): kept offline like any other step, as Carry on is. A lead's from How it's going sends `waiter`, the one the lead saw on it (sc-34107). */
     #[Route('/api/events/{eventId}/service/trays/{trayId}/pause', name: 'service_tray_pause', methods: ['POST'])]
     #[InEvent(Permission::ServiceWork)]
     public function pause(Request $request, string $eventId, string $trayId): JsonResponse
@@ -430,7 +430,11 @@ final readonly class ServiceController
         $tray = $this->tray($eventId, $trayId);
 
         return $this->tapped($request, $tray->getEvent(), function () use ($request, $tray, $paused): JsonResponse {
-            $this->serviceSteps->pause($tray, $paused, self::expected(self::expectedBody($request), 'plates'), $this->grants($tray->getEvent()), $this->user());
+            $body = $paused
+                ? Input::body($request, Type\shape(['expected' => self::expectedShape(), 'waiter' => Type\optional(Type\string())]))
+                : self::expectedBody($request);
+            $waiter = $paused ? $body['waiter'] ?? null : null;
+            $this->serviceSteps->pause($tray, $paused, self::expected($body, 'plates'), $this->grants($tray->getEvent()), $this->user(), $waiter);
 
             return $this->answered($tray->getCourse());
         });

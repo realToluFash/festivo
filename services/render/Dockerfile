@@ -8,7 +8,7 @@ RUN apt-get update \
       fonts-noto-core fonts-noto-cjk fonts-noto-extra fonts-noto-color-emoji fontconfig \
  && rm -rf /var/lib/apt/lists/*
 
-RUN pip install --no-cache-dir weasyprint==70.0
+RUN pip install --no-cache-dir weasyprint==70.0 pydyf==0.13.0
 
 COPY fonts/instrument-sans /usr/share/fonts/soirely/instrument-sans
 RUN fc-cache -f && fc-list | grep -q 'Instrument Sans'

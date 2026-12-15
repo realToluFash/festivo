@@ -344,6 +344,7 @@ export function NameBody({
   label,
   name,
   wrong,
+  errorAttempt,
   about,
   hint,
   act,
@@ -355,6 +356,7 @@ export function NameBody({
   label: string;
   name: string;
   wrong: string | null;
+  errorAttempt?: unknown;
   about: string | null;
   hint: boolean;
   act: string;
@@ -376,7 +378,12 @@ export function NameBody({
           {about}
         </Text>
       )}
-      <Field label={label} error={wrong} help={hint ? [count, t('eventMessages.nameHint')] : count}>
+      <Field
+        label={label}
+        error={wrong}
+        errorAttempt={errorAttempt}
+        help={hint ? [count, t('eventMessages.nameHint')] : count}
+      >
         <TextField
           ref={fieldRef}
           autoFocus

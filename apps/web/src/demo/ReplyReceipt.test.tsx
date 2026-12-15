@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -84,6 +84,45 @@ describe('/demo/reply-receipt (sc-4328)', () => {
     expect(within(mail()).getByText('Not named yet')).toBeTruthy();
   });
 
+  it('tells a household coming without its named guest that the household is coming, not them (sc-171532)', async () => {
+    await email('household');
+    expect(
+      within(opened(mail())).getByText('Adaeze and Tobi’s wedding: your household is coming'),
+    ).toBeTruthy();
+    expect(within(mail()).getByText('Dear Kwame,')).toBeTruthy();
+    expect(within(mail()).getByText('Your household is coming. You are not.')).toBeTruthy();
+    expect(within(mail()).queryByText('You are coming.')).toBeNull();
+    expect(within(mail()).queryByRole('heading', { name: 'Coming with you' })).toBeNull();
+    const who = within(mail()).getByRole('heading', { name: 'Who’s coming' });
+    const lines = [...(who.parentElement?.querySelectorAll('p') ?? [])].map(
+      (one) => one.textContent,
+    );
+    expect(lines).toEqual([
+      'Kwame Mensah · Not coming',
+      'Esi Mensah · Coming',
+      'Kofi Mensah · Not coming',
+      'Not named yet',
+    ]);
+    expect(within(mail()).getByRole('link', { name: 'Change my answer' })).toBeTruthy();
+  });
+
+  it('keeps those words when a host recorded the household’s answer (sc-171532)', async () => {
+    await email('householdRecorded');
+    expect(
+      within(opened(mail())).getByText('Adaeze and Tobi’s wedding: your household is coming'),
+    ).toBeTruthy();
+    expect(within(mail()).getByText('Your household is coming. You are not.')).toBeTruthy();
+    expect(within(mail()).getByText('Adaeze and Tobi recorded your answer.')).toBeTruthy();
+    expect(within(mail()).getByRole('heading', { name: 'Who’s coming' })).toBeTruthy();
+  });
+
+  it('keeps Coming with you for a guest whose own answer is Coming (sc-171532)', async () => {
+    await email('companions');
+    expect(within(mail()).getByRole('heading', { name: 'Coming with you' })).toBeTruthy();
+    expect(within(mail()).queryByRole('heading', { name: 'Who’s coming' })).toBeNull();
+    expect(within(mail()).getByText('You are coming.')).toBeTruthy();
+  });
+
   it('says dietary needs were given, and names none', async () => {
     await email('needs');
     expect(within(mail()).getByText('You told us about dietary needs.')).toBeTruthy();
@@ -101,6 +140,26 @@ describe('/demo/reply-receipt (sc-4328)', () => {
       within(opened(mail())).getByText('Golden Wedding Thanksgiving : vous venez'),
     ).toBeTruthy();
     expect(within(mail()).getByRole('link', { name: 'Modifier ma réponse' })).toBeTruthy();
+  });
+
+  it('draws a household at length in French (sc-171532)', SLOW, async () => {
+    await email('householdFr');
+    expect(
+      within(opened(mail())).getByText('Golden Wedding Thanksgiving : votre foyer vient'),
+    ).toBeTruthy();
+    expect(within(mail()).getByText('Votre foyer vient. Vous ne venez pas.')).toBeTruthy();
+    expect(within(mail()).getByRole('heading', { name: 'Qui vient' })).toBeTruthy();
+  });
+
+  it('draws a household at length in Portuguese (sc-171532)', SLOW, async () => {
+    await email('householdPt');
+    expect(
+      within(opened(mail())).getByText(
+        'Golden Wedding Thanksgiving: o seu agregado vai estar presente',
+      ),
+    ).toBeTruthy();
+    expect(within(mail()).getByText('O seu agregado vai estar presente. Você não.')).toBeTruthy();
+    expect(within(mail()).getByRole('heading', { name: 'Quem vem' })).toBeTruthy();
   });
 });
 
@@ -122,6 +181,20 @@ describe('Reply received in a guest’s Reply block (sc-4328)', () => {
     expect(rows[1]?.textContent).not.toContain('Coming');
     expect(within(rows[1] as HTMLElement).queryByRole('button')).toBeNull();
     expect(within(rows[1] as HTMLElement).queryByRole('link')).toBeNull();
+  });
+
+  it('shows Sent, Read and Reported as spam, the provider’s reports', SLOW, async () => {
+    for (const [state, words] of [
+      ['receiptSent', 'Sent · Nov 3, 09:36'],
+      ['receiptRead', 'Read · Nov 3, 09:38'],
+      ['receiptSpam', 'Reported as spam · Nov 3, 09:39'],
+      ['receiptSpamFr', 'Signalé comme spam · 3 nov., 09:39'],
+    ] as const) {
+      const column = await guests(state);
+      const reply = within(column).getByRole('region', { name: 'Reply' });
+      expect(within(reply).getByText(words)).toBeTruthy();
+      cleanup();
+    }
   });
 
   it('shows Not sent with Unsubscribed, beside the opted-out row in Details', SLOW, async () => {

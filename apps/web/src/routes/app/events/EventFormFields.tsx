@@ -295,14 +295,23 @@ export function VenueFieldsView({
   const noteId = ids?.note ?? `${made}-note`;
   const own = useRef<HTMLInputElement>(null);
   const field = addressRef ?? own;
-  const { active, setActive, onKeyDown } = useComboboxKeys({
+  const { active, setActive, close, onKeyDown, pointAt } = useComboboxKeys({
     count: suggestions.length,
-    onPick: (index) => {
-      const chosen = suggestions[index];
-      if (chosen != null) onPick(chosen);
-    },
-    onEscape: onDismiss,
+    onPick: choose,
+    onEscape: dismiss,
   });
+
+  function choose(index: number): void {
+    const chosen = suggestions[index];
+    if (chosen == null) return;
+    close();
+    onPick(chosen);
+  }
+
+  function dismiss(): void {
+    close();
+    onDismiss();
+  }
 
   return (
     <>
@@ -326,15 +335,13 @@ export function VenueFieldsView({
         down={down}
         active={active}
         onKeyDown={onKeyDown}
+        pointAt={pointAt}
         onType={(address) => {
           setActive(-1);
           onType(address);
         }}
-        onDismiss={onDismiss}
-        onPick={(index) => {
-          const chosen = suggestions[index];
-          if (chosen != null) onPick(chosen);
-        }}
+        onDismiss={dismiss}
+        onPick={choose}
       />
       {withNote && (
         <div className="desk-field">
@@ -413,6 +420,7 @@ function AddressField({
   down,
   active,
   onKeyDown,
+  pointAt,
   onType,
   onDismiss,
   onPick,
@@ -426,6 +434,7 @@ function AddressField({
   down: boolean;
   active: number;
   onKeyDown: ReturnType<typeof useComboboxKeys>['onKeyDown'];
+  pointAt: ReturnType<typeof useComboboxKeys>['pointAt'];
   onType: (address: string) => void;
   onDismiss: () => void;
   onPick: (index: number) => void;
@@ -493,6 +502,7 @@ function AddressField({
                 role="option"
                 aria-selected={index === active}
                 className={index === active ? 'desk-row ev-option is-active' : 'desk-row ev-option'}
+                {...pointAt(index)}
                 onPointerDown={(pointer) => pointer.preventDefault()}
                 onClick={() => onPick(index)}
                 onKeyDown={(key) => {

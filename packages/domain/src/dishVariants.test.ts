@@ -77,13 +77,14 @@ describe('variantProblems', () => {
 });
 
 describe('variantDetailsOf', () => {
-  it('sends the cost on an event and the last price in the library, only with budget.read', () => {
+  it('sends the cost on an event with its currency, and the last price in the library, only with budget.read', () => {
     const typed = form({ name: ' Fish ', amount: '15,50' });
 
     expect(variantDetailsOf(typed, 'event', 'fr', true)).toMatchObject({
       name: 'Fish',
-      cost: '15.50',
+      cost: { amount: '15.50', currency: 'EUR' },
     });
+    expect(variantDetailsOf(form({ amount: ' ' }), 'event', 'fr', true).cost).toBeNull();
     expect(variantDetailsOf(typed, 'library', 'fr', true).lastPrice).toEqual({
       amount: '15.50',
       currency: 'EUR',

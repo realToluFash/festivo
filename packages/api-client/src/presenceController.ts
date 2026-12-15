@@ -10,6 +10,7 @@ import {
   chose,
   departed,
   listed,
+  lostLine,
   quieted,
   unlisted,
   woke,
@@ -144,8 +145,7 @@ export function presenceController(wiring: PresenceWiring): PresenceController {
   const sayHere = (): void => {
     if (line != null) wiring.sayHere().catch(() => undefined);
   };
-  const markLost = (): void =>
-    update((was) => (was.connection === 'lost' ? was : { ...was, connection: 'lost' }));
+  const markLost = (): void => update(lostLine);
 
   const list = (retell: boolean): void => {
     stopListing();
@@ -159,7 +159,9 @@ export function presenceController(wiring: PresenceWiring): PresenceController {
       (body) => {
         if (!running || at !== opening) return;
         meanwhile = null;
-        update((was) => listed(was, asPlanSubscribers(body, topic), now(), heardMeanwhile));
+        update((was) =>
+          listed(was, asPlanSubscribers(body, topic), now(), heardMeanwhile, me, say),
+        );
         if (retell) tellAgain();
       },
       () => {
@@ -238,7 +240,7 @@ export function presenceController(wiring: PresenceWiring): PresenceController {
       reconnect = null;
       meanwhile = null;
       stopListing();
-      update((was) => ({ ...was, connection: 'lost', chosen: [] }));
+      update((was) => ({ ...lostLine(was), chosen: [] }));
     },
     heard: (raw) => {
       heardAt = now();

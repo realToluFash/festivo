@@ -22,8 +22,12 @@ describe('Send and Later in the app (sc-3963)', () => {
   });
 
   it('keeps one key for a Schedule retried after a lost answer, never a fresh one per press', () => {
-    expect(page).toContain('key.current = sendKey(key.current, written, randomUUID, at, follows);');
-    expect(page).toMatch(/goes: 'later', at \},\s*key\.current\.key,?\s*\)/);
+    expect(page).toMatch(
+      /key\.current = sendKey\(\s*draft\.request \?\? \(follows == null \? null : key\.current\),\s*written,\s*randomUUID,\s*at,\s*follows,/,
+    );
+    expect(page).toMatch(
+      /goes: 'later', at \};\s*const request = messageRequest\(api, event\.id, input, requestKey\.key\)/,
+    );
     expect(page).not.toMatch(/sendGuestMessage\([^;]*randomUUID\(\)/);
   });
 
@@ -79,24 +83,28 @@ describe('the ten seconds on the message (qa4, #129149)', () => {
       /countingDown\(one\)\s*\? \{ line: laterParts\(one\.sentAt, event\.timeZone\)\.time \}/,
     );
     expect(page).toMatch(
-      /\{\.\.\.linesOf\(shown\)\}\s*>\s*\{countingDown\(shown\) \? \(\s*<CountingOn/,
+      /const shownProgress =\s*shown == null \? null : countingDown\(shown\) \? \(\s*<CountingOn/,
     );
+    expect(page).toMatch(/\{\.\.\.linesOf\(shown\)\}\s*>\s*\{shownProgress\}/);
   });
 
   it('says Cancel put the message back on screen on a phone, not only aloud', () => {
-    expect(page).toContain("if (phone) setTold(t('eventMessages.cancelledBack'));");
+    expect(page).toContain("if (phone) tell(t('eventMessages.cancelledBack'));");
     expect(page).toMatch(
-      /<Toast key=\{told\} words=\{told\} onClose=\{\(\) => setTold\(null\)\} \/>/,
+      /<Toast key=\{told\.n\} words=\{told\.words\} onClose=\{\(\) => setTold\(null\)\} \/>/,
     );
   });
 
   it('says it under the box on an iPad, and drops it once Check, Send or Later moves on (#5438)', () => {
-    expect(page).toContain('setDraft({ ...NEW_DRAFT, written, cancelled: !phone });');
+    expect(page).toContain('cancelled: true, rowId: id');
+    expect(page).toMatch(
+      /!phone &&\s*draft\.cancelled === true &&\s*step\.kind === 'write' && \(\s*<StatusLine words=\{t\('eventMessages\.cancelledBack'\)\} \/>/,
+    );
     expect(page).toMatch(
       /step: \{ kind: 'checking' \},\s*refused: \{\},\s*line: null,\s*cancelled: false,/,
     );
     expect(page).toMatch(
-      /step: \{ \.\.\.was\.step, going: WAITING \}, line: null, cancelled: false \}/,
+      /step: \{ \.\.\.was\.step, going: WAITING \},\s*line: null,\s*cancelled: false,?\s*\}/,
     );
     expect(page).toMatch(/line: t\('eventMessages\.lost'\),\s*cancelled: false,/);
   });
@@ -159,6 +167,27 @@ describe('Past too few credits in the app (sc-114844)', () => {
     expect(ways).not.toContain('addCredits');
     expect(ways).toContain('api.askOwnersForCredits(event.organisationId, event.id)');
   });
+
+  it('turns the text Ask an owner while it sends (qa8, #171197)', () => {
+    expect(ways).toMatch(
+      /<TextAction\s*label=\{t\('eventMessages\.askOwner'\)\}\s*checking=\{ask\.now === 'sending' \? t\('eventMessages\.sending'\) : null\}/,
+    );
+  });
+});
+
+describe('Waiting for credits on an upright iPad (qa8, #171197)', () => {
+  it('is pushed under Messages, as Automatic messages is', () => {
+    expect(page).toMatch(
+      /const pushes =\s*phone \|\|\s*\(kind === 'tabletPortrait' && \(open\?\.kind === 'automatic' \|\| open\?\.kind === 'held'\)\);/,
+    );
+  });
+
+  it('puts the screen reader back on its row after ‹ Messages', () => {
+    expect(page).toMatch(/open\.kind === 'automatic' \? autoRowRef : heldRowRef/);
+    expect(page).toMatch(
+      /<Row\s*ref=\{heldRowRef\}\s*title=\{t\('eventMessages\.held\.waitingForCredits'\)\}/,
+    );
+  });
 });
 
 describe('Later’s sheet on every layout (sc-3963, #120020)', () => {
@@ -194,7 +223,7 @@ describe('the list of messages (qa4, #130209)', () => {
     expect(page).toContain(
       "const doneItems = listed.filter((one) => sectionOf(one) === 'done').map(itemOf);",
     );
-    expect(page).toContain("...listed.filter((one) => sectionOf(one) === 'sending').map(itemOf),");
+    expect(page).toContain("...listed.filter((one) => sectionOf(one) === 'sending').map(itemOf)");
     expect(page).toMatch(
       /\{doneItems\.length > 0 && \(\s*<>\s*<SectionTitle word=\{t\('eventMessages\.doneHeading'\)\} \/>/,
     );

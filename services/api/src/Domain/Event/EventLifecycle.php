@@ -10,6 +10,9 @@ use App\Domain\Billing\Interfaces\HardLimitsInterface;
 use App\Domain\Event\Interfaces\EventEndedInterface;
 use App\Domain\Event\Model\EventTransition;
 use App\Domain\Guest\Reminder\AnswerReminders;
+use App\Domain\Guest\Reminder\BeforeYouComes;
+use App\Domain\Messaging\ChangeNotices\GuestTold;
+use App\Domain\Messaging\ChangeNotices\ToldDetails;
 use App\Domain\Messaging\EventChanges\EventChangeRecorder;
 use App\Domain\Messaging\Model\EventDetails;
 use App\Entity\Event;
@@ -49,8 +52,10 @@ final readonly class EventLifecycle
         private ClockInterface $clock,
         private TranslatorInterface $translator,
         private EventChangeRecorder $eventChangeRecorder,
+        private GuestTold $guestTold,
         private ThankYouEditor $thankYouEditor,
         private AnswerReminders $answerReminders,
+        private BeforeYouComes $beforeYouComes,
         #[AutowireIterator(EventEndedInterface::TAG)]
         private iterable $endedListeners,
     ) {
@@ -58,7 +63,10 @@ final readonly class EventLifecycle
 
     public function makeLive(Event $event, User $by): Event
     {
-        return $this->move($event, EventAction::MakeLive, self::MADE_LIVE, $by, static fn (Event $event, DateTimeImmutable $now) => $event->makeLive($now));
+        return $this->move($event, EventAction::MakeLive, self::MADE_LIVE, $by, static function (Event $event, DateTimeImmutable $now) use ($by): void {
+            $event->makeLive($now);
+            $event->setMadeLiveBy($by);
+        });
     }
 
     /** Before the start this calls the event off, and after it ends it early: one action, refused once the end has passed (sc-3585); a call-off takes no thank-you. Whatever listens hears once it is saved (sc-62588). */
@@ -111,7 +119,9 @@ final readonly class EventLifecycle
             }
 
             $details = EventDetails::of($event);
+            $toldBefore = ToldDetails::of($event);
             $apply($event, $now);
+            $this->guestTold->freeze($event, $toldBefore);
             $this->auditor->record($audited, 'Event', $event->getId(), Actor::User, $by->getId(), $by->getName(), [
                 'status' => [$before->value, $transition->to->value],
             ]);
@@ -125,6 +135,7 @@ final readonly class EventLifecycle
             };
             $this->entityManager->flush();
             $this->answerReminders->plan($event);
+            $this->beforeYouComes->plan($event);
 
             return $event;
         });

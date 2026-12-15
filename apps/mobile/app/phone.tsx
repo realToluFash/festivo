@@ -10,6 +10,7 @@ import { getLocales } from 'expo-localization';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { type RefObject, useEffect, useRef, useState } from 'react';
 import { StyleSheet, type TextInputInstance, View, type ViewInstance } from 'react-native';
+import { useFieldRefusal } from '../src/kit/fieldRefusal.ts';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../src/api.ts';
@@ -19,6 +20,7 @@ import { Notice } from '../src/components/Notice.tsx';
 import { CountryPicker, focusPicker } from '../src/components/CountryPicker.tsx';
 import { focusChecked, keysStayDown } from '../src/components/Field.tsx';
 import { PhoneEntry } from '../src/components/PhoneEntry.tsx';
+import { useSendingWords } from '../src/components/ReadOut.tsx';
 import { AboveKeyboardView } from '../src/components/Screen.tsx';
 import { phoneProblemMessage } from '../src/phoneProblem.ts';
 import { InsideField } from '../src/steps/InsideField.tsx';
@@ -109,7 +111,7 @@ function MobileStep({ initialCountry, short }: { initialCountry: string; short: 
   const { t } = useTranslation();
   const [country, setCountry] = useState(initialCountry);
   const [number, setNumber] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError, errorAttempt] = useFieldRefusal<string | null>(null);
   const [sending, setSending] = useState(false);
   const numberInput = useRef<TextInputInstance>(null);
   const countryPicker = useRef<ViewInstance>(null);
@@ -140,7 +142,8 @@ function MobileStep({ initialCountry, short }: { initialCountry: string; short: 
       }
       foot={
         <PrimaryButton
-          label={sending ? t('verifyPhone.sending') : t('steps.sendCode')}
+          label={t('steps.sendCode')}
+          busyLabel={t('verifyPhone.sending')}
           onPress={() => void send()}
           busy={sending}
           testID="phone.send"
@@ -188,7 +191,7 @@ function MobileStep({ initialCountry, short }: { initialCountry: string; short: 
             />
           </View>
         </View>
-        {error != null && <Says words={error} />}
+        {error != null && <Says words={error} attempt={errorAttempt} />}
       </AboveKeyboardView>
       <Plain>{t('steps.mobileLine')}</Plain>
     </StepScreen>
@@ -208,6 +211,7 @@ function useSend(
 ) {
   const { t } = useTranslation();
   const [errorOn, setErrorOn] = useState<'country' | 'number'>('number');
+  const sendingSaid = useSendingWords(sending ? t('verifyPhone.sending') : undefined);
 
   async function send(): Promise<void> {
     if (sending) return;
@@ -230,6 +234,7 @@ function useSend(
 
     try {
       await api.setPhone(country, number);
+      await sendingSaid();
       onTexted();
     } catch (refusal) {
       if (refusal instanceof ApiError && refusal.is('phone_taken')) {
@@ -262,7 +267,7 @@ function NumberForm({
   const { t } = useTranslation();
   const [country, setCountry] = useState(initialCountry);
   const [number, setNumber] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError, errorAttempt] = useFieldRefusal<string | null>(null);
   const [sending, setSending] = useState(false);
   const numberInput = useRef<TextInputInstance>(null);
   const countryPicker = useRef<ViewInstance>(null);
@@ -286,6 +291,7 @@ function NumberForm({
         country={country}
         number={number}
         error={error}
+        errorAttempt={errorAttempt}
         errorOn={errorOn}
         submitting={sending}
         onCountry={(code) => {
@@ -303,7 +309,8 @@ function NumberForm({
       />
 
       <PrimaryButton
-        label={sending ? t('verifyPhone.sending') : t('verifyPhone.send')}
+        label={t('verifyPhone.send')}
+        busyLabel={t('verifyPhone.sending')}
         onPress={() => void send()}
         busy={sending}
         testID="phone.send"

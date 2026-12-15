@@ -13,7 +13,6 @@ import {
   type Out,
   type Sched,
   ANSWERS,
-  RECEIPTS,
   HELD_TOO_LONG,
   MATCHES,
   MW,
@@ -22,7 +21,6 @@ import {
   PARKING_OF,
   READER,
   STOPPED_CAUGHT,
-  TICKS,
   UNKNOWN,
   CLOCK,
   ZONE_SHORT,
@@ -48,6 +46,8 @@ import {
   outsIn,
   toLine,
   toldWords,
+  wentOnOf,
+  whoOf,
 } from './messages.ts';
 import { Composer, ComposePane, ResendCard } from './MessagesCompose.tsx';
 import { NoManage, SentToHead, SentToThread } from './MessagesSentTo.tsx';
@@ -64,8 +64,10 @@ import {
   type NoticeCase,
   NW,
   SHARED_NUMBER,
+  addressesHidden,
   languageOf,
   markOf,
+  movesSenders,
   noticeCaseOf,
   notSentWhy,
   quietLine,
@@ -99,7 +101,7 @@ import {
   typedEdit,
 } from './messagesScheduled.ts';
 import { useStopWriting } from './MessagesStop.tsx';
-import { StreamItems } from './MessagesStream.tsx';
+import { Receipt, StreamItems } from './MessagesStream.tsx';
 import { TapLines } from './MessagesTap.tsx';
 import { BellRow, MessagesBell } from './MessagesBell.tsx';
 import { BubbleBones } from './MessagesBones.tsx';
@@ -283,6 +285,7 @@ function Thread({
         loading={state === 'automaticSentLoading'}
         both={inbox.autoBoth === true}
         before={inbox.autoBefore}
+        state={state}
       />
     );
   if (isSched(id) && outsIn(inbox, id).length === 0) {
@@ -316,12 +319,14 @@ function GuestThread({
   const guest = id === 'unknown' ? null : guestOf(inbox, id);
   const kase = inbox.notice?.id === id ? inbox.notice : null;
   const hidden = inbox.notice?.hidden === true;
-  const name = guest?.name ?? match?.name ?? (hidden ? NW.unknownSender : UNKNOWN.address);
+  const unaddressed = addressesHidden(inbox.notice);
+  const name = guest?.name ?? match?.name ?? (unaddressed ? NW.unknownSender : UNKNOWN.address);
   const reader = readerOf(state)?.name ?? READER;
   const answers = inbox.answers[id] ?? [];
   const doneAt = inbox.doneAt[id];
   const toldBy = guest?.toldBy ?? 'email';
   const stop = useStopWriting(id, state);
+  const moving = movesSenders(kase);
   const change = (
     <button type="button" className="desk-text" onClick={() => setPicking(true)}>
       {MW.changeGuest}
@@ -330,7 +335,7 @@ function GuestThread({
   const action =
     to.manage && id === 'unknown' && match != null ? (
       change
-    ) : to.manage && kase?.shared != null && !done ? (
+    ) : to.manage && moving && !done ? (
       <>
         {change}
         <button
@@ -389,12 +394,14 @@ function GuestThread({
           guest == null
             ? match == null
               ? `${MW.email} · ${MW.notMatched}`
-              : `${UNKNOWN.address} · ${MW.matchedByHand}`
-            : kase?.shared != null
-              ? filled(NW.sharedBy, kase.shared)
-              : hidden
-                ? ''
-                : guest.contact
+              : `${unaddressed ? MW.email : UNKNOWN.address} · ${MW.matchedByHand}`
+            : (kase?.senders?.length ?? 0) > 1
+              ? filled(NW.sendersToMove, { count: kase?.senders?.length ?? 0 })
+              : kase?.shared?.number != null
+                ? filled(NW.sharedBy, { number: kase.shared.number, count: kase.shared.count })
+                : unaddressed
+                  ? ''
+                  : guest.contact
         }
         action={
           <>
@@ -441,7 +448,7 @@ function GuestThread({
             {match == null ? (
               <li className="mg-match">
                 <p>
-                  {hidden
+                  {unaddressed
                     ? NW.couldNotMatch
                     : filled(to.manage ? MW.couldntMatch : TW.notMatchedYet, {
                         address: UNKNOWN.address,
@@ -460,7 +467,13 @@ function GuestThread({
               </li>
             ) : (
               <SystemLine glyph="tick">
-                {filled(MW.matchedLine, { name: match.name, by: READER, address: UNKNOWN.address })}
+                {unaddressed
+                  ? filled(NW.matchedLineNoAddress, { name: match.name, by: reader })
+                  : filled(MW.matchedLine, {
+                      name: match.name,
+                      by: READER,
+                      address: UNKNOWN.address,
+                    })}
               </SystemLine>
             )}
           </>
@@ -534,12 +547,15 @@ function GuestThread({
       {stop.ask}
       {picking && (
         <MatchPicker
-          {...(kase?.shared == null
-            ? {}
+          {...(!moving
+            ? unaddressed
+              ? { picks: MATCHES.map(({ name }) => ({ name, line: '' })), addressed: false }
+              : {}
             : {
-                picks: SHARERS,
+                picks: unaddressed ? SHARERS.map(({ name }) => ({ name, line: '' })) : SHARERS,
                 first: { query: 'Mensah', picked: name },
                 hinted: false,
+                senders: kase?.senders ?? [],
               })}
           onCancel={() => {
             setPicking(false);
@@ -547,7 +563,7 @@ function GuestThread({
           }}
           onMatch={(picked) => {
             setPicking(false);
-            if (kase?.shared == null) act({ kind: 'match', name: picked });
+            if (!moving) act({ kind: 'match', name: picked });
             say(filled(MW.matchedSaid, { name: picked }));
             focus('heading');
           }}
@@ -627,6 +643,7 @@ function AnswerBox({
       return;
     }
     const outcome = {
+      ...(kase?.noChannel === true ? { untold: true } : {}),
       ...(block == null
         ? {}
         : { refused: { reason: notSentWhy(block, language), mark: markOf(block) } }),
@@ -634,7 +651,7 @@ function AnswerBox({
         ? {}
         : { waits: filled(NW.waitingUntil, { time: kase.quiet }) }),
     };
-    const settled = outcome.refused != null || outcome.waits != null;
+    const settled = outcome.refused != null || outcome.waits != null || outcome.untold === true;
 
     act({
       kind: 'answer',
@@ -656,7 +673,12 @@ function AnswerBox({
 
   function tellBy(channel: Channel): void {
     setBy(channel);
-    say(filled(MW.answerLine, { name, channel: ANSWER_BY[channel] }));
+    say(
+      filled(name === NW.unnamedGuest ? NW.answerLineNoName : MW.answerLine, {
+        name,
+        channel: ANSWER_BY[channel],
+      }),
+    );
     focus('answer');
   }
 
@@ -664,7 +686,15 @@ function AnswerBox({
     <form className="mg-answer" onSubmit={send}>
       <StoppedAbove stop={stop} />
       {closed && <WindowClosed again={refusal == null} />}
-      {refusal != null ? (
+      {kase?.noChannel === true ? (
+        <>
+          <p className="mg-answer-line">
+            <Glyph name="page" size={15} />
+            {name === NW.unnamedGuest ? NW.answerOnPageNoName : filled(NW.answerOnPage, { name })}
+          </p>
+          <p className="mg-refused-none">{NW.noChannel}</p>
+        </>
+      ) : refusal != null ? (
         <RefusedNotice
           refusal={refusal}
           name={name}
@@ -675,10 +705,13 @@ function AnswerBox({
       ) : (
         <p className="mg-answer-line">
           <Glyph name="page" size={15} />
-          {filled(MW.answerLine, { name, channel: ANSWER_BY[by] })}
+          {filled(name === NW.unnamedGuest ? NW.answerLineNoName : MW.answerLine, {
+            name,
+            channel: ANSWER_BY[by],
+          })}
         </p>
       )}
-      {refusal == null && whyOff == null && notice.cost != null && (
+      {refusal == null && kase?.noChannel !== true && whyOff == null && notice.cost != null && (
         <p className="mg-answer-cost">{notice.cost}</p>
       )}
       {quiet != null && whyOff == null && (
@@ -687,7 +720,7 @@ function AnswerBox({
           {quiet}
         </p>
       )}
-      {refusal == null && whyOff == null && notice.waits != null && (
+      {refusal == null && kase?.noChannel !== true && whyOff == null && notice.waits != null && (
         <div className="mg-answer-wait">
           <p className="mg-answer-waits">
             <Glyph name="clock" size={15} weight={2.2} />
@@ -795,9 +828,7 @@ function ManyHead({ id }: { id: ConvoId }) {
       ? [
           toLine(to, event.book.groups),
           countOf(to, event.book.groups, world),
-          id === 'invite'
-            ? listed([MW.email, MW.sms])
-            : toldWords(id === 'receipts' ? RECEIPTS.ticks : (first?.ticks ?? TICKS)),
+          id === 'invite' ? listed([MW.email, MW.sms]) : toldWords(wentOnOf(inbox, id)),
         ]
           .filter((part) => part != null && part !== '')
           .join(' · ')
@@ -854,8 +885,8 @@ function modeOf(state: MessagesState | null): SchedMode {
 
 /** A message scheduled for later (sc-3963): dashed until it goes, edited in the box, sent now through the check, or cancelled after asking. */
 function ScheduledThread({ sched, state }: { sched: Sched; state: MessagesState | null }) {
-  const { act, focus, say, tell, to: event } = useInbox();
-  const [refused, setRefused] = useState(refusalOf(state));
+  const { inbox, act, focus, say, tell, to: event } = useInbox();
+  const [refused, setRefused] = useState(endedOf(sched) ? null : refusalOf(state));
   const [mode, setMode] = useState<SchedMode>(refused == null ? modeOf(state) : 'edit');
   const [words, setWords] = useState<Pick<Draft, 'subject' | 'body' | 'seed'>>({
     subject: sched.subject,
@@ -872,6 +903,8 @@ function ScheduledThread({ sched, state }: { sched: Sched; state: MessagesState 
   const when = { date: dayWords(sched.day), time: sched.time };
   const count = countOf(sched.to, event.book.groups) ?? 0;
   const check = checkOf(sched.to, sched.ticks, event.book.groups);
+  const went =
+    sched.outcome === 'sent' ? whoOf(inbox, 'sched', sched.id, event.book.groups).reach : null;
 
   function to(next: SchedMode, key: string): void {
     setMode(next);
@@ -943,7 +976,27 @@ function ScheduledThread({ sched, state }: { sched: Sched; state: MessagesState 
               )}
             </>
           ) : null}
+          {went != null && (
+            <Receipt
+              reach={{
+                ...went,
+                parts: [
+                  { kind: 'reached', count: went.reached },
+                  { kind: 'none', count: went.of - went.reached },
+                ],
+              }}
+              onWho={() => {
+                act({ kind: 'reached', of: 'sched', thread: sched.id });
+                focus('heading');
+              }}
+            />
+          )}
         </HostBubble>
+        {inbox.resend?.thread === sched.id && (
+          <li className="mg-said is-host">
+            <ResendCard />
+          </li>
+        )}
         {ending != null && (
           <SystemLine glyph={sched.cancelledAt != null ? 'clear' : 'clock'}>
             {ending}

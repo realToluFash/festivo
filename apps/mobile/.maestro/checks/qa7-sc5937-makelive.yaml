@@ -1,0 +1,50 @@
+# sc-5937: Make live's question unchanged, and the offer's reminders line last of its credit lines (${EV} a draft with SMS guests, a reply-by and a host; without a host the question asks for Host 1 and the confirm goes no further). Each run makes ${EV} live, so a second run, or a second language in --lang en,es, needs a fresh draft. Needs ${METRO_URL}, ${EV}, ${ORIENT}, beside the app demo's makeLive and makeLiveOffer.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}
+- extendedWaitUntil:
+    visible:
+      id: 'events.card.step'
+    timeout: 60000
+- waitForAnimationToEnd: { timeout: 4000 }
+- tapOn:
+    id: 'events.card.step'
+- extendedWaitUntil:
+    visible:
+      id: 'events.makeLive.question'
+    timeout: 15000
+- waitForAnimationToEnd: { timeout: 4000 }
+- assertVisible:
+    id: 'events.makeLive.question'
+- assertNotVisible:
+    id: 'events.makeLive.cost'
+- assertNotVisible:
+    id: 'events.makeLive.reminders'
+- takeScreenshot: makelive-question-product
+- tapOn:
+    id: 'events.makeLive.confirm'
+- extendedWaitUntil:
+    visible:
+      id: 'events.makeLive.reminders'
+    timeout: 20000
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: makelive-offer-product
+- tapOn:
+    id: 'events.makeLive.keep'
+- openLink: ${METRO_URL}/--/demo/events/evt-draft-4?state=makeLive
+- extendedWaitUntil:
+    visible:
+      id: 'event.makeLive.question'
+    timeout: 60000
+- waitForAnimationToEnd: { timeout: 4000 }
+- assertNotVisible:
+    id: 'event.makeLive.reminders'
+- takeScreenshot: makelive-question-demo
+- openLink: ${METRO_URL}/--/demo/events/evt-draft-4?state=makeLiveOffer
+- extendedWaitUntil:
+    visible:
+      id: 'event.makeLive.reminders'
+    timeout: 60000
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: makelive-offer-demo

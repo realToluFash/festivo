@@ -3,6 +3,7 @@ import { cleanCode, formatTimeOfDay } from '@soirely/domain';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, type TextInputInstance, View } from 'react-native';
+import { useFieldRefusal } from '../kit/fieldRefusal.ts';
 import { useTranslation } from 'react-i18next';
 
 import { dateLocale } from '../i18n/index.ts';
@@ -48,7 +49,7 @@ export function SecondFactorStep({
   const { t } = useTranslation();
   const [mode, setMode] = useState<CodeMode>('app');
   const [status, setStatus] = useState<Status>({ kind: 'ready' });
-  const [blank, setBlank] = useState<string | null>(null);
+  const [blank, setBlank, blankAttempt] = useFieldRefusal<string | null>(null);
   const typed = useRef('');
   const input = useRef<TextInputInstance>(null);
 
@@ -192,6 +193,7 @@ export function SecondFactorStep({
           key={mode}
           label={label}
           error={error}
+          errorAttempt={blank == null ? status : blankAttempt}
           refusal={status.kind === 'wrong' ? status : null}
         >
           {mode === 'app' ? (

@@ -150,12 +150,13 @@ export function MakeLiveAsk({
                   {cost.either}
                 </p>
               )}
-              {cost.waits != null && (
-                <p className="mg-waits-line">
+              {cost.waits?.map((line) => (
+                <p key={line} className="mg-waits-line">
                   <Glyph name="clock" size={15} weight={2.2} />
-                  {cost.waits}
+                  {line}
                 </p>
-              )}
+              ))}
+              {cost.reminders != null && <p className="ml-credits">{cost.reminders}</p>}
             </div>
           )
         ))}

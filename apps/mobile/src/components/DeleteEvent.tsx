@@ -5,13 +5,14 @@ import { StyleSheet, type TextInputInstance, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../api.ts';
+import { useFieldRefusal } from '../kit/fieldRefusal.ts';
 import { deleteEvent, refusedVerb } from '../kit/eventDelete.ts';
 import { useSignedIn } from '../signedIn.ts';
 import { tokens } from '../theme/tokens.ts';
 import { Field, focusChecked, focusRefused } from './Field.tsx';
 import { BoxField } from './MomentPick.tsx';
 import { Notice } from './Notice.tsx';
-import { ReadOut, useSendingWords } from './ReadOut.tsx';
+import { onceSendingSaid, ReadOut } from './ReadOut.tsx';
 import { type ScreenReaderTarget } from './screenReaderFocus.ts';
 import { useShellLayout } from './settingsShell.ts';
 import { Ask, ASK_WIDTH, FocusedScreen } from './Summary.tsx';
@@ -89,11 +90,12 @@ export function useDeleteEvent({
   };
   const verb = refusedVerb(event, phase, now, true);
 
-  const plain = async () => {
+  const plain = async (sendingSaid: () => Promise<void>) => {
     if (pending) return;
     setPending(true);
     setFailed(null);
     const answered = await deleteEvent(api, event, false, '');
+    if (answered.kind !== 'failed') await sendingSaid();
     setPending(false);
     if (answered.kind === 'deleted') deleted(event.name);
     else if (answered.kind === 'refused') raced();
@@ -119,7 +121,7 @@ export function useDeleteEvent({
         }}
         failed={failed}
         onKeep={close}
-        onConfirm={() => void plain()}
+        onConfirm={(sendingSaid) => void plain(sendingSaid)}
         testID="events.deleteSheet"
       />
       {verb != null && (
@@ -185,17 +187,17 @@ function NamedDelete({
 }) {
   const { t } = useTranslation();
   const [name, setName] = useState(named);
-  useSendingWords(pending ? t('eventDelete.deleting') : undefined);
   const input = useRef<TextInputInstance>(null);
   const [typed, setTyped] = useState('');
   const [left, setLeft] = useState(false);
+  const [, reportRefusal, errorAttempt] = useFieldRefusal<void>(undefined);
   const [refused, setRefused] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const matches = typedNameMatches(typed, name);
   const mismatch = refused || (left && typed !== '' && !matches);
   const gap = useShellLayout() === 'phone' ? tokens.spaceXl : tokens.spaceLg;
 
-  async function submit(): Promise<void> {
+  async function submit(sendingSaid: () => Promise<void>): Promise<void> {
     if (pending) return;
 
     const sends = matches;
@@ -206,6 +208,7 @@ function NamedDelete({
     }
 
     const answered = await deleteEvent(api, { id: event.id, name }, true, typed);
+    if (sends && (answered.kind === 'deleted' || answered.kind === 'refused')) await sendingSaid();
     onPending(false);
 
     if (answered.kind === 'deleted') {
@@ -223,6 +226,7 @@ function NamedDelete({
     if (answered.current != null) setName(answered.current);
     setLeft(true);
     setRefused(sends);
+    reportRefusal();
     if (sends) focusRefused(input);
     else focusChecked(input);
   }
@@ -233,9 +237,10 @@ function NamedDelete({
       open={open}
       title={t('eventDelete.screen')}
       verb={{
-        label: pending ? t('eventDelete.deleting') : t('eventDelete.delete'),
+        label: t('eventDelete.delete'),
+        busyLabel: t('eventDelete.deleting'),
         on: matches && !pending,
-        onPress: () => void submit(),
+        onPress: (sendingSaid) => void submit(sendingSaid),
         removes: true,
         busy: pending,
         testID: 'events.deleteGo',
@@ -271,6 +276,7 @@ function NamedDelete({
       <Field
         label={t('eventDelete.type', { event: name })}
         error={mismatch ? t('eventDelete.mismatch', { event: name }) : null}
+        errorAttempt={errorAttempt}
         help={mismatch ? undefined : t('eventDelete.typeHint')}
       >
         <BoxField
@@ -283,7 +289,7 @@ function NamedDelete({
           autoComplete="off"
           autoCorrect={false}
           returnKeyType="done"
-          onSubmitEditing={() => void submit()}
+          onSubmitEditing={() => void submit(() => onceSendingSaid(t('eventDelete.deleting')))}
           onChangeText={(value) => {
             setTyped(value);
             setRefused(false);

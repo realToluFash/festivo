@@ -222,6 +222,17 @@ A check that changes the answer part way through sets it on the running proxy wi
 `GET ${QA_API_URL}/__qa/mode/<off|status:<code>|delay:<ms>|reset>` (`sc87600/mode.js` does), and
 puts it back with `off` in its `onFlowComplete`; the mode lives in the proxy's memory.
 
+A check whose screen needs data a fresh stack does not seed (no trays on the Service floor) runs with
+`QA_API_URL` pointed at
+`node scripts/qa-fixture-proxy.mjs --target <api url> --fixture <file.json> --endpoint "GET <path-regex>" [--endpoint …] [--active <name>]`,
+which answers the matched requests from the fixture file (`{"<name>": {"status", "body", "delay", "drop"}}`)
+and forwards the rest untouched. A check moves the screen through states on the running proxy with
+`GET ${QA_API_URL}/__ctl?fixture=<name>` (or `POST /__ctl` with `{"fixture": …, "status": …, "body": …,
+"delay": ms, "drop": true}`), `?reset` returns to the first fixture, and a bare `GET /__ctl` reports the
+state. It reaches any fixture's answer, a status 100–599, a body, a delay in ms, or a dropped connection;
+an unknown fixture or a malformed answer is refused with a 400 and a message, and the state stays. Like the
+slow proxy it keeps its state in memory, so the check resets it in its `onFlowComplete`.
+
 A check that needs the API held asks the harness through `batch/helper.js` with
 `ASK: /api?to=paused`, `/api?to=stopped` or `/api?to=up`. It answers once the QA stack's `api`
 service is there, and `up` once it is healthy again. Hold it after the screen before has
@@ -267,7 +278,7 @@ batch's screenshots under the same check-and-language prefix, so `held-1` in an 
 lands in `.qa/<batch>/<check>.en-held-1.png`. sc27096-ipad-side-refreshing is the example.
 On Xcode 27 Expo Go's launch brings an iPhone's on-screen keys back after `qa-env keys off`, so a
 check that types with the keys away asks `ASK: /keys?to=off` once the app is open, right before it
-types (`to=on` brings them back); a check that asks `to=off` asks `to=on` in its `onFlowComplete`, so the checks after it keep the keys. On Android it answers `keys: null` and changes nothing.
+types (`to=on` brings them back); a check that asks `to=off` asks `to=on` in its `onFlowComplete`, so the checks after it keep the keys. `to=off` answers about six seconds later, once iOS has taken the keyboard, so the step after it types with the keys away (sc-167478). On Android it answers `keys: null` and changes nothing.
 `ASK: /totp?secret=<key>` answers the six-digit code for a setup key the screen shows (a check that
 turns two-factor on copies the key from `security.setup.key`). That check turns it off again in its
 `onFlowComplete` with `ASK: /two-factor-off`: the harness signs in with the key `/totp` last

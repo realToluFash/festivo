@@ -148,6 +148,14 @@ const BOARDS: Record<SeatingState, readonly [string, string]> = {
   arriving: ['a change arrives', 'Table 9 moves; Table 4 stays chosen'],
   tapChooses: ['a tap, nobody picked', 'Table 4 chosen for Arrange'],
   seat: ['Seat', 'Without a seat'],
+  householdWithout: [
+    'a household without its named guest',
+    'Ifeoma Okonkwo-Williams + 2, led by the first named companion',
+  ],
+  householdPlaceLeft: [
+    'its unnamed place left',
+    'Guest of Chief Okonkwo-Williams, Ifeoma and Kamsi seated',
+  ],
   picked: ['a party picked', 'Now pick a table for Kwame Mensah and 1 guest'],
   seated: ['seated', 'With Undo'],
   apart: ['not side by side', 'Inês Duarte and 1 guest at Table 9'],

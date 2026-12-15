@@ -92,14 +92,15 @@ final readonly class SeatingPaper
         .who tbody .section { color: #333; }
         CSS;
 
+    /** Nothing on a card is a flex container: three on each of 726 cards took a third of the print (sc-153628). A name is laid out from the top of its half and then moved to its middle, as one laid out from the middle breaks onto the next page when it is tall. */
     private const string CARDS_STYLE = <<<'CSS'
         @page { size: %s; margin: 0; }
         html { font-size: 12pt; color: #000; background: #fff; }
         body { margin: 0; }
         .card { page-break-after: always; height: %s; position: relative; overflow: hidden; }
         .card:last-of-type { page-break-after: auto; }
-        .face { position: absolute; left: 0; right: 0; height: 50%%; box-sizing: border-box; padding: 0 10mm; text-align: center; display: flex; align-items: center; justify-content: center; }
-        .face h1 { font-size: 99pt; margin: 0; overflow-wrap: anywhere; line-height: 1.1; }
+        .face { position: absolute; left: 0; right: 0; height: 50%%; box-sizing: border-box; text-align: center; }
+        .face h1 { position: absolute; top: 0; left: 10mm; right: 10mm; transform: translateY(%s) translateY(-50%%); font-size: 99pt; margin: 0; overflow-wrap: anywhere; line-height: 1.1; }
         .face h1.long { font-size: 72pt; }
         .face h1.pt64 { font-size: 64pt; }
         .face h1.pt56 { font-size: 56pt; }
@@ -108,9 +109,9 @@ final readonly class SeatingPaper
         .face.bottom { bottom: 0; }
         .fold { position: absolute; left: 0; right: 0; top: 50%%; border-top: 1px dashed #808080; }
         .fold-word { position: absolute; right: 12pt; top: -18pt; line-height: 1; color: #595959; }
-        .made { position: absolute; left: 36pt; right: 36pt; bottom: 16pt; display: flex; align-items: flex-end; gap: 12pt; margin: 0; line-height: 1.3; color: #333; }
-        .made .file { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-        .made .number { flex: none; white-space: nowrap; }
+        .made { position: absolute; left: 36pt; right: 36pt; bottom: 16pt; margin: 0; line-height: 1.3; color: #333; }
+        .made .file { display: block; overflow-wrap: anywhere; }
+        .made .number { position: absolute; right: 0; bottom: 0; white-space: nowrap; }
         CSS;
 
     private const float PT_MM = 25.4 / 72;
@@ -205,7 +206,7 @@ final readonly class SeatingPaper
             $tables = Vec\values(Vec\filter($places, static fn (array $place): bool => 'table' === $place['kind']));
 
             if ([] !== $tables) {
-                return $this->document($event, $title, $locale, Str\format(self::CARDS_STYLE, $paper->pageSize(), $paper->cardHeight()), $this->cards($tables, $file . ' · ' . $made, $paper, $locale));
+                return $this->document($event, $title, $locale, Str\format(self::CARDS_STYLE, $paper->pageSize(), $paper->cardHeight(), $paper->faceMiddle()), $this->cards($tables, $file . ' · ' . $made, $paper, $locale));
             }
         }
 
@@ -419,7 +420,7 @@ final readonly class SeatingPaper
         $class = self::CARD_NAME_PT[$size] ?? '';
         $name = '<h1' . ('' === $class ? '' : ' class="' . $class . '"') . '>' . InstrumentSans::html($table) . '</h1>';
 
-        return '<section class="card"><div class="face top">' . $name . '</div><div class="fold"><span class="fold-word">' . InstrumentSans::html($this->word('fold', $locale)) . '</span></div><div class="face bottom">' . $name . '</div><p class="made"><span class="file">' . InstrumentSans::html($foot) . '</span><span class="number">' . InstrumentSans::html($page) . '</span></p></section>';
+        return '<section class="card"><div class="face top">' . $name . '</div><div class="fold"><span class="fold-word">' . InstrumentSans::html($this->word('fold', $locale)) . '</span></div><div class="face bottom">' . $name . '</div><p class="made" style="padding-right: ' . self::pt(InstrumentSans::regular($page, 12) + self::GAP_PT) . '"><span class="file">' . InstrumentSans::html($foot) . '</span><span class="number">' . InstrumentSans::html($page) . '</span></p></section>';
     }
 
     private function headLine(Event $event, string $locale): string

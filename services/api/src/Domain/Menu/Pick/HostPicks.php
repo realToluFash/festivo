@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Menu\Pick;
 
 use App\Domain\Guest\GuestNeedsRecord;
+use App\Domain\Menu\MenuPublisher;
 use App\Entity\Event;
 use App\Entity\Guest;
 use App\Entity\MealAnswer;
@@ -38,6 +39,7 @@ final readonly class HostPicks
         private EntityManagerInterface $entityManager,
         private TranslatorInterface $translator,
         private ClockInterface $clock,
+        private MenuPublisher $menuPublisher,
     ) {
     }
 
@@ -80,6 +82,7 @@ final readonly class HostPicks
 
         $this->answer($person, $courseId, $kind, $plate['dish'], $plate['variant'], $plate['options'], $allergens, $host, $against);
         $this->entityManager->flush();
+        $this->menuPublisher->published($event);
     }
 
     /** @param list<string> $ticked the people who have the variant once saved */
@@ -139,6 +142,7 @@ final readonly class HostPicks
         }
 
         $this->entityManager->flush();
+        $this->menuPublisher->published($event);
     }
 
     /**

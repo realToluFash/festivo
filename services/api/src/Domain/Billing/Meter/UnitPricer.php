@@ -56,6 +56,18 @@ final readonly class UnitPricer
         return $prices;
     }
 
+    /** What the uses would take at today's prices, whatever the balance covers: a figure shown before anything is sent (sc-5937). One with no price takes none, as it is never sent. */
+    public function credits(MeteredUse ...$uses): int
+    {
+        $credits = 0;
+
+        foreach ([] === $uses ? [] : $this->each($this->catalogue->unitCosts(), Vec\values($uses)) as $place => $price) {
+            $credits += $price instanceof PriceGap ? 0 : $price * $uses[$place]->quantity;
+        }
+
+        return $credits;
+    }
+
     /** @return array<int, PriceGap> those with no price now, by their place in the list */
     public function gaps(MeteredUse ...$uses): array
     {

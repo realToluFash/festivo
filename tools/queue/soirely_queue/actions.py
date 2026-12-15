@@ -152,10 +152,11 @@ def held_at_merge(c, story):
         (story["id"], W.HELD_AT_MERGE, story["moved_at"]) in store.moves(c.db)
 
 
-def set_labels(c, story_id, add=(), remove=()):
-    """Shortcut replaces the whole label set, so the update always sends the union."""
+def set_labels(c, story_id, add=(), remove=(), granted=()):
+    """Shortcut replaces the whole label set, so the update always sends the union. `granted`
+    names labels a command may set beyond the role's own."""
     if c.role != "pm":
-        own = R.OWN_LABELS.get(c.role, set())
+        own = R.OWN_LABELS.get(c.role, set()) | set(granted)
         stray = (set(add) | set(remove)) - own
         if stray:
             raise Refused(f"{c.role} may only touch the labels {', '.join(sorted(own))}")
@@ -176,6 +177,7 @@ def comment(c, a):
     people = machine.manual_testers()
     if to and a.untagged:
         raise Refused("--untagged posts no tag: drop --to, or drop --untagged to address it")
+    untagged, text = a.untagged, a.text
     parent = None
     if a.reply_to:
         replied = next((x for x in story["comments"] if x["id"] == a.reply_to), None)
@@ -187,11 +189,15 @@ def comment(c, a):
         # Shortcut threads one level deep, so a reply to a reply goes on the thread's root.
         parent = replied["parent"] or replied["id"]
         asker = R.author(replied["text"]) or R.person_of(replied.get("author"), people)
-        if not to and not a.untagged and asker:
-            to = [asker]
-    if not to and not a.untagged:
-        raise Refused("say who it is for: --to pm,ux (a reply defaults to the asker), "
-                      "or --untagged for a record or a confirmation that wakes nobody")
+        if not to and not untagged:
+            text, untagged = self_signed(text, c.role)
+        if not to and not untagged and asker:
+            raise Refused(f"#{a.reply_to} is from {asker}: add --to {asker} if the reply gives "
+                          f"them something to do (an answer, a question, a change to check), "
+                          "or --untagged if it only confirms, which wakes nobody")
+    if not to and not untagged:
+        raise Refused("say who it is for: --to pm,ux, or --untagged for a record or a "
+                      "confirmation that wakes nobody")
     unknown = [t for t in to if t not in R.ROLES and t != "dev" and t not in R.LOCALES
                and t not in people]
     if unknown:
@@ -202,7 +208,7 @@ def comment(c, a):
     files = a.files or []
     if files:
         c.shortcut.upload(story["id"], files)
-    posted = post(c, story, to, a.text, parent)
+    posted = post(c, story, to, text, parent)
     if a.reply_to:
         store.mark_handled(c.db, c.role, [a.reply_to])
     c.refresh(story["id"])
@@ -213,6 +219,16 @@ def comment(c, a):
                 f"it wakes {woken}. New work goes on an open story or a new one")
     return (f"posted #{posted['id']} on sc-{story['id']}"
             f"{with_files(files)}")
+
+
+def self_signed(text, role):
+    """`(text, True)` without its opening `(from <role>)` when the role signed its reply that
+    way, which is how an untagged reply reads; `(text, False)` as it is otherwise."""
+    sign = f"(from {signature(role)})"
+    body = (text or "").lstrip()
+    if body.startswith(sign):
+        return body[len(sign):].lstrip(), True
+    return text, False
 
 
 def with_files(files):
@@ -542,10 +558,13 @@ def unhold(c, a):
 
 
 def unclaim(c, a):
-    """A tester that cannot test a story it holds gives it back to Ready For QA, so it never
-    sits in In QA under a claim nobody is working on."""
+    """A tester that cannot test a story it holds gives it back to Ready For QA, and a
+    developer that cannot build one gives it back to Ready For Dev, so it never sits under a
+    claim nobody is working on."""
     guard(c, "unclaim")
     story = c.story(a.story)
+    if c.role in R.DEVS:
+        return give_back(c, a, story)
     if story["state"] != "In QA" or R.last_tester(story) != c.role:
         raise Refused(f"sc-{story['id']} is {story['state']} and not under your QA claim")
     if not a.text.strip():
@@ -555,6 +574,33 @@ def unclaim(c, a):
     c.shortcut.comment(story["id"], f"{R.RELEASED} {c.role}, {a.text.strip()}")
     c.refresh(story["id"])
     return f"sc-{story['id']} is back in Ready For QA for any tester"
+
+
+def give_back(c, a, story):
+    """A developer that cannot build a story it holds gives it back to Ready For Dev without
+    its label, so another developer can claim it. One that needs a simulator this machine
+    lacks is labelled needs xcode with `--mac`, so only a developer on the Mac claims it
+    next. A story is held as its wake routes it: developer 1 holds an unlabelled one, and
+    ops one labelled ops."""
+    mine = R.DEVELOPERS[c.role]
+    if story["state"] != "In Progress" or R.builder_of(story["labels"]) != c.role:
+        raise Refused(f"sc-{story['id']} is {story['state']} and not under your claim")
+    if not a.text.strip():
+        raise Refused("say why you give it back, with --text")
+    open_ = [pr["number"] for pr in store.prs_for_story(c.db, story["id"])
+             if pr["state"] == "open" and not W.design_pr(pr)]
+    if open_:
+        raise Refused(f"sc-{story['id']} has open pull requests "
+                      f"({', '.join(f'#{n}' for n in open_)}): close them first, saying "
+                      "what is in them, or carry on building it")
+    # The state first: a story left In Progress without its label would be developer 1's.
+    set_state(c, story, "Ready For Dev", check=False)
+    set_labels(c, story["id"], add={R.NEEDS_XCODE} if a.mac else set(),
+               remove={mine} & set(story["labels"]), granted={R.NEEDS_XCODE})
+    c.shortcut.comment(story["id"], f"Given back unbuilt by {c.role}: {a.text.strip()}")
+    c.refresh(story["id"])
+    return (f"sc-{story['id']} is back in Ready For Dev for "
+            + ("a developer on the Mac" if a.mac else "any developer"))
 
 
 def report(c, a):

@@ -1680,7 +1680,9 @@ describe('a way back that names an outcome is off while its request runs (sc-125
       expect(propValue(pressable, 'disabled')).toBe('{off || undefined}');
       expect(propValue(pressable, 'onPress')).toBe('{busy ? undefined : onPress}');
       expect(propValue(pressable, 'accessibilityState')).toBe('{{ disabled: inactive, busy }}');
-      expect(propValue(pressable, 'accessibilityLabel')).toBe('{accessibilityLabel ?? label}');
+      expect(propValue(pressable, 'accessibilityLabel')).toBe(
+        '{accessibilityLabel ?? sendingName(Platform.OS, label, sending)}',
+      );
     },
   );
 
@@ -2114,7 +2116,7 @@ describe('a notice answering a send comes into view (sc-24496)', () => {
 
   // Each note with the `answer` that brings it in again at the next tap: null where it unmounts between taps.
   it.each<[string, Record<string, string | null>]>([
-    ['src/components/Field.tsx', { '<FieldError message={errorUnder}': 'refusal' }],
+    ['src/components/Field.tsx', { 'message={errorUnder}': 'refusal' }],
     [
       'src/components/AccountVerify.tsx',
       { '<FieldError message={note.words}': 'note.answer', '<Line text={line} />': null },
@@ -2286,7 +2288,7 @@ describe('a notice answering a send comes into view (sc-24496)', () => {
       /<TabBar inEvent=\{inEvent\} \/>\}\s*<FrameOverlayHost store=\{float\} \/>/u,
     );
     expect(seating).toMatch(
-      /<OverTabs>\s*<View\s*style=\{\[\s*styles\.bar,[\s\S]{0,80}?bottom:\s*phoneTabBarClearance\(insets\.bottom\)\s*\+\s*tokens\.spaceSm/u,
+      /<OverTabs>\s*(?:\{bar != null && \(\s*)?<View\s*style=\{\[\s*styles\.bar,[\s\S]{0,80}?bottom:\s*phoneTabBarClearance\(insets\.bottom\)\s*\+\s*tokens\.spaceSm/u,
     );
   });
 
@@ -2298,6 +2300,12 @@ describe('a notice answering a send comes into view (sc-24496)', () => {
     );
     expect(budget).toMatch(/<\/Screen>\s*\{bar\}/u);
     expect(budget).not.toContain('useUnderTabs');
+  });
+
+  it('floats the budget Send bar over the tab bar’s fade, as the demo’s overlay (sc-1300)', () => {
+    const budget = readFileSync(join('src', 'components', 'budget', 'EventBudget.tsx'), 'utf8');
+
+    expect(budget).toMatch(/<OverTabs>\s*<View\s*style=\{\[styles\.sendBar/u);
   });
 
   it('notices a notice left where it shows', () => {

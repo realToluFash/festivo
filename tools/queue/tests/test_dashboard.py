@@ -1158,3 +1158,35 @@ class Door(unittest.TestCase):
         self.assertEqual(door.state("", "L1")[1]["id"], "L1")
         self.assertEqual(door.state("", "gone")[0], 404)
 
+
+
+class HotStories(unittest.TestCase):
+    def test_runs_on_every_machine_add_up_to_one_warning(self):
+        here = {"3966": {"runs": 50, "cost": 20.0, "roles": {"lead": 45, "l10n": 5},
+                         "recent": 6}}
+        mac = {"3966": {"runs": 25, "cost": 15.0, "roles": {"ux": 25}, "recent": 4},
+               "100": {"runs": 12, "cost": 4.0, "roles": {"dev": 12}}}
+        view = dashboard.settle({"warnings": ["kept"], "story_runs": here},
+                                {"tolu-mac": {"story_runs": mac}})
+        self.assertEqual(view["warnings"], [
+            "kept", "sc-3966 took 75 runs ($35) in the last 24 hours, 10 in the last 3: lead 45, "
+                    "ux 25, l10n 5. "
+                    "Split it, settle what keeps it going round, or park it"])
+
+    def test_a_few_dear_runs_are_hot_too(self):
+        said = dashboard.hot_stories([{"7": {"runs": 12, "cost": 81.0, "roles": {"qa3": 12},
+                                              "recent": 10}}])
+        self.assertEqual(len(said), 1)
+        self.assertEqual(dashboard.hot_stories([{"7": {"runs": 74, "cost": 74.0, "recent": 10,
+                                                       "roles": {"qa3": 74}}}]), [])
+
+    def test_a_story_gone_quiet_is_not_named_for_the_rest_of_the_day(self):
+        self.assertEqual(dashboard.hot_stories([{"3966": {"runs": 150, "cost": 200.0,
+                                                          "roles": {"lead": 150},
+                                                          "recent": 9}}]), [])
+
+    def test_the_settled_view_leaves_the_cached_warnings_alone(self):
+        warnings = ["kept"]
+        dashboard.settle({"warnings": warnings, "story_runs": {
+            "1": {"runs": 80, "cost": 1.0, "roles": {"dev": 80}, "recent": 80}}}, {})
+        self.assertEqual(warnings, ["kept"])

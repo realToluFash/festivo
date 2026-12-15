@@ -1,4 +1,5 @@
 import type { Visit } from './guest.ts';
+import type { Party } from './guestCompanions.ts';
 import type { DemoLink } from './settings.ts';
 
 export type Seat =
@@ -9,12 +10,14 @@ export type Seat =
 export interface GuestSeating {
   /** A taken seat; a proposed one (sc-4019) is not sent. */
   seat: Seat | null;
-  elsewhere: readonly { name: string | null; seat: Seat }[];
+  /** `who` is the demo's own: the companion's key, so the sample seating follows a changed answer. */
+  elsewhere: readonly { name: string | null; seat: Seat; who?: string }[];
 }
 
 export const TABLE_WORDS = {
   yourTable: 'Your table',
   yourSeat: 'Your seat',
+  household: 'Where your household sits',
   yourGuest: 'Your guest',
   demoMove:
     'Demo only: the host moves this guest to another table while the page is open. The page shows it within 2 seconds.',
@@ -27,7 +30,8 @@ export function placeOf(seat: Seat): string {
   return seat.section == null ? place : `${place} · ${seat.section}`;
 }
 
-export function headingOf(seat: Seat): string {
+export function headingOf(seat: Seat | null): string {
+  if (seat == null) return TABLE_WORDS.household;
   return seat.kind === 'table' ? TABLE_WORDS.yourTable : TABLE_WORDS.yourSeat;
 }
 
@@ -38,12 +42,36 @@ export function companionLine(one: { name: string | null; seat: Seat }): string 
   return `${one.name ?? TABLE_WORDS.yourGuest}: ${place}`;
 }
 
-/** Only a Coming guest with a taken seat sees the card; Not sure yet, Not coming and every guest before sharing see sc-1439's page as it is. */
-export function shownSeat(visit: Pick<Visit, 'seating' | 'recorded'>): GuestSeating | null {
+/** sc-5223: with no seat of the link holder's to carry the section, each line carries its own. */
+export function householdLine(one: { name: string | null; seat: Seat }): string {
+  return `${one.name ?? TABLE_WORDS.yourGuest}: ${placeOf(one.seat)}`;
+}
+
+/** Only a Coming guest with a taken seat sees the card; Not sure yet, Not coming and every guest before sharing see sc-1439's page as it is. A household Coming without its named guest (sc-5223) has no seat, and sees its Coming companions' seats instead. */
+export function shownSeat(
+  visit: Pick<Visit, 'seating' | 'recorded'> & { party?: Party },
+): GuestSeating | null {
   const { seating, recorded } = visit;
 
-  if (seating?.seat == null || recorded?.answer !== 'coming') return null;
-  return seating;
+  if (seating == null || recorded?.answer !== 'coming') return null;
+  const followed = visit.party == null ? seating : followingParty(seating, visit.party);
+
+  if (followed == null) return null;
+  if (followed.seat == null && followed.elsewhere.length === 0) return null;
+  return followed;
+}
+
+/** The API seats the household again on each answer (#6691): a Coming named guest with no seat gets no seating, and a companion marked Not coming leaves the list. */
+function followingParty(seating: GuestSeating, party: Party): GuestSeating | null {
+  if (seating.seat == null && party.own) return null;
+  const elsewhere = seating.elsewhere.flatMap((one) => {
+    if (one.who == null) return [one];
+    const companion = party.people.find((person) => person.key === one.who);
+
+    return companion?.coming === true ? [{ ...one, name: companion.name }] : [];
+  });
+
+  return { ...seating, elsewhere };
 }
 
 export const TABLE_4: Seat = { kind: 'table', table: 'Table 4', section: 'Main hall' };

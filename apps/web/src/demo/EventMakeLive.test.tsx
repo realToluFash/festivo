@@ -67,6 +67,11 @@ describe('Make live, then the offer to send invitations, at a desk (sc-3971)', (
       expect(
         within(offer).getByText('Texts use 146 credits. Credits after sending: 104.'),
       ).toBeDefined();
+      expect(
+        within(offer).getByText(
+          'Reminders to answer then go out too. Their texts use up to about 292 credits if nobody answers.',
+        ),
+      ).toBeDefined();
       expect(buttons(offer)).toEqual(['Not yet', 'Send them']);
       fireEvent.click(within(offer).getByRole('button', { name: 'Send them' }));
       expect(within(offer).getByRole('button', { name: 'Sending…' })).toBeDefined();
@@ -114,6 +119,15 @@ describe('Make live, then the offer to send invitations, at a desk (sc-3971)', (
       expect(within(part).getByText('1 SMS message will wait for credits.')).toBeDefined();
 
       cleanup();
+      open('makeLiveOfferWhatsAppWaits');
+      const both = await alert(OFFER);
+      const wa = within(both).getByText('2 WhatsApp messages will wait for credits.');
+      const sms = within(both).getByText('1 SMS message will wait for credits.');
+
+      expect(wa).not.toBe(sms);
+      expect(wa.compareDocumentPosition(sms) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+      cleanup();
       open('makeLiveOfferOne');
       const one = await alert('Send the invitation to 1 guest now?');
 
@@ -131,6 +145,7 @@ describe('Make live, then the offer to send invitations, at a desk (sc-3971)', (
       expect(within(offer).getByText('Bisi & Kola’s engagement is live.')).toBeDefined();
       expect(within(offer).queryByText(/^Texts use/u)).toBeNull();
       expect(within(offer).queryByText('Email goes either way.')).toBeNull();
+      expect(within(offer).queryByText(/^Reminders to answer/u)).toBeNull();
       expect(buttons(offer)).toEqual(['Not yet', 'Send them']);
       fireEvent.click(within(offer).getByRole('button', { name: 'Send them' }));
 

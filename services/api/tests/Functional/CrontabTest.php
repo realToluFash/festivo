@@ -109,4 +109,16 @@ final class CrontabTest extends FunctionalTestCase
             Str\split(File\read(__DIR__ . '/../../config/crontab'), "\n"),
         );
     }
+
+    #[Test]
+    public function anOverrideReachingItsDateIsRecordedEveryMinute(): void
+    {
+        $application = new Application(self::$kernel ?? throw new LogicException('No kernel.'));
+
+        self::assertTrue($application->has('app:support-overrides:record-lapsed'));
+        self::assertContains(
+            '* * * * * php /app/bin/console app:support-overrides:record-lapsed --no-interaction',
+            Str\split(File\read(__DIR__ . '/../../config/crontab'), "\n"),
+        );
+    }
 }

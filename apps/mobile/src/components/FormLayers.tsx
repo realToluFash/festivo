@@ -13,14 +13,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DIALOG_WIDTH, LAYER_WIDTH, layerSheetFoot, SHEET_FOOT } from '../kit/sheet.ts';
 import { tokens } from '../theme/tokens.ts';
 import { useFocusedFieldInSight } from './focusedFieldInSight.ts';
-import { Glyph } from './Glyph.tsx';
 import { useKeysCover } from './keyboardWatch.ts';
-import { useReadOut } from './ReadOut.tsx';
 import { useWindowOrigin } from './Screen.tsx';
 import { useShellLayout } from './settingsShell.ts';
 import { useSystemBack } from './useSystemBack.ts';
 import { TextAction } from './Summary.tsx';
 import { Text } from './Text.tsx';
+
+export { DoneLine } from './DoneLine.tsx';
 
 /** A form's section heading, with the line that counts or explains it. */
 export function Legend({ text, line }: { text: string; line?: string | null }) {
@@ -152,31 +152,6 @@ export function SheetBody({
   );
 }
 
-/** Done, said as it shows: the tick and its words. */
-export function DoneLine({
-  text,
-  size = 15,
-  reads = true,
-}: {
-  text: string;
-  size?: number;
-  /** False where the line's words are said by whatever comes next. */
-  reads?: boolean;
-}) {
-  useReadOut(reads ? text : null);
-
-  return (
-    <View style={styles.done}>
-      <View style={styles.doneMark}>
-        <Glyph name="tick" size={17} ink={tokens.marks.done.fill} weight={2.6} />
-      </View>
-      <Text size={size} weight="semibold" style={[styles.grow, { lineHeight: size * 1.4 }]}>
-        {text}
-      </Text>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   secondary: { color: tokens.colorInkSecondary },
@@ -213,6 +188,4 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   sheetHead: { minHeight: tokens.sizeHit, flexDirection: 'row', alignItems: 'center' },
-  done: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceSm },
-  doneMark: { paddingTop: 1 },
 });

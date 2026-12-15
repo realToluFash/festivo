@@ -44,6 +44,7 @@ import {
 } from '../kit/sheet.ts';
 import { useLayout } from '../layout/useLayout.ts';
 import { tokens } from '../theme/tokens.ts';
+import { sheetKeepsScroll } from './sheetKeepsScroll.ts';
 import { useOpenSheet } from '../openSheets.ts';
 import { glide } from '../motion.ts';
 import { useReducedMotion } from '../reducedMotion.ts';
@@ -51,7 +52,7 @@ import { useModalOpen } from '../updateRequired.ts';
 import { pickerTookBack } from './earlyBack.ts';
 import { useKeyboardTopAhead, useKeysUp } from './keyboardWatch.ts';
 import { SETTLED_MS } from './Screen.tsx';
-import { type ScreenReaderTarget, moveFocusBack } from './screenReaderFocus.ts';
+import { type ScreenReaderTarget, moveFocusBack, moveKeysBack } from './screenReaderFocus.ts';
 import { Text } from './Text.tsx';
 import { EscapeAsBack } from './EscapeAsBack.tsx';
 
@@ -65,6 +66,8 @@ type SheetProps = {
   held?: boolean;
   /** Where screen reader focus goes back to once the sheet has gone. */
   opener: RefObject<ScreenReaderTarget | null>;
+  /** On a tablet, the opener takes the keyboard's focus back too: a closing card hands it to the window's last focused view, which a turn has moved (sc-157591). */
+  keysBack?: boolean;
   /** Its heading takes screen reader focus as it opens, so TalkBack is given nothing to name the window by. */
   headingTakesFocus?: boolean;
   /** On a tablet on its side, a panel docked at the right edge rather than a centred card (sc-3785's overlays). */
@@ -141,6 +144,7 @@ function SheetFrame({
   scrimLabel,
   held = false,
   opener,
+  keysBack = false,
   headingTakesFocus = false,
   docked = false,
   wide = false,
@@ -162,7 +166,7 @@ function SheetFrame({
   const keysTop = useKeyboardTopAhead();
   const keysCover = sheetKeysCover({ keysUp, windowHeight, keysTop });
   const padding = sheetPadding({ phone, docks, keysCover, insets });
-  useFocusBack(open, opener);
+  useFocusBack(open, opener, keysBack);
   const reduced = useReducedMotion();
   const [onScreen, setOnScreen] = useState(false);
   const [laidOut, setLaidOut] = useState(false);
@@ -184,6 +188,7 @@ function SheetFrame({
     onClose,
     holdStrip: setStripHeld,
   });
+  const fingers = useRef(0);
   const { shown, gone } = useWindowTurn(useModalOpen(present));
   const unnamed = useUnnamedWindow(
     Platform.OS === 'android' && headingTakesFocus && shown,
@@ -217,6 +222,18 @@ function SheetFrame({
           setWindowHeight(event.nativeEvent.layout.height);
           setLaidOut(true);
         }}
+        onTouchStart={(event) => {
+          fingers.current = event.nativeEvent.touches.length;
+        }}
+        onTouchEnd={(event) => {
+          fingers.current = event.nativeEvent.touches.length;
+        }}
+        onTouchCancel={(event) => {
+          fingers.current = event.nativeEvent.touches.length;
+        }}
+        // The sheet is a child of the screen in the responder tree, so without these the screen's scroll takes a drag that started on a sheet's text and closes the keys at the lift. The claim wins the first scroll event; once this view holds the finger it is never asked again, and the refusal keeps the screen from taking it on the next one. View passes the claim to its host, where the responder reads it, but its type leaves it out.
+        {...{ onScrollShouldSetResponder: () => sheetKeepsScroll(fingers.current) }}
+        onResponderTerminationRequest={() => false}
       >
         <View
           style={[
@@ -403,9 +420,16 @@ function sheetDrag(first: SheetDragNow) {
       glide(fade, 1, tokens.motionBase / 2).start();
     });
   };
-  // Claimed once the drag is the sheet's, so the content under the strip does not also act on it.
+  let rose = false;
+  const rises = ({ pageX, pageY }: { pageX: number; pageY: number }) =>
+    touch != null &&
+    !touch.dragging &&
+    sheetDragRises({ dx: pageX - touch.x0, dy: pageY - touch.y0 });
+  // Claimed once the drag is the sheet's, so the content under the strip does not also act on it. A finger that landed in the strip and rose is claimed too: the content's scroll was held when it landed, so it never scrolls, and its release would read the drag as a tap on empty space and close the keys (sc-138190). On Android that claim leaves the native scroll free; iOS ignores the flag.
   const { panHandlers } = PanResponder.create({
-    onMoveShouldSetPanResponderCapture: () => touch?.dragging === true,
+    onMoveShouldSetPanResponderCapture: ({ nativeEvent }) =>
+      touch?.dragging === true || rose || rises(nativeEvent),
+    onShouldBlockNativeResponder: () => touch?.dragging === true,
     onPanResponderTerminationRequest: () => false,
   });
 
@@ -415,6 +439,7 @@ function sheetDrag(first: SheetDragNow) {
       onTouchStart: ({ nativeEvent }: GestureResponderEvent) => {
         const { pageX, pageY, timestamp, touches } = nativeEvent;
         if (touch?.dragging) back();
+        rose = false;
         const from = pageY - frame.top;
         const holds = sheetTouchHolds({ from, touches: touches.length, scrolled: away });
         now.holdStrip(holds);
@@ -432,7 +457,8 @@ function sheetDrag(first: SheetDragNow) {
         if (touch == null) return;
         const { pageX, pageY, timestamp } = nativeEvent;
         const dy = pageY - touch.y0;
-        if (!touch.dragging && sheetDragRises({ dx: pageX - touch.x0, dy })) {
+        if (rises(nativeEvent)) {
+          rose = true;
           touch = null;
           now.holdStrip(false);
           return;
@@ -652,7 +678,11 @@ export function useSheetRevealed(): boolean {
 }
 
 /** Hands focus back to `opener` once a sheet or dialog that was open has gone (WCAG 2.4.3). */
-export function useFocusBack(open: boolean, opener: RefObject<ScreenReaderTarget | null>): void {
+export function useFocusBack(
+  open: boolean,
+  opener: RefObject<ScreenReaderTarget | null>,
+  keysBack = false,
+): void {
   const wasOpen = useRef(open);
 
   useEffect(() => {
@@ -660,10 +690,11 @@ export function useFocusBack(open: boolean, opener: RefObject<ScreenReaderTarget
     wasOpen.current = open;
     if (!closed) return;
 
-    const focus = setTimeout(() => moveFocusBack(opener.current), SETTLED_MS);
+    const back = keysBack ? moveKeysBack : moveFocusBack;
+    const focus = setTimeout(() => back(opener.current), SETTLED_MS);
 
     return () => clearTimeout(focus);
-  }, [open, opener]);
+  }, [open, opener, keysBack]);
 }
 
 const GRABBER_HEIGHT = 5;

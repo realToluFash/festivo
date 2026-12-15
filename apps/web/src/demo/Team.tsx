@@ -154,7 +154,7 @@ function Team({ name }: { name: TeamStateName }) {
                         onClick={() => setState(tryFireOffline(state))}
                       >
                         <Glyph paths={FLAME_GLYPH} size={18} />
-                        <span>Fire Mains</span>
+                        <span>Fire mains</span>
                       </button>
                       <button
                         type="button"
@@ -170,7 +170,7 @@ function Team({ name }: { name: TeamStateName }) {
                     <>
                       <Link className="button button-primary sf-control" to="/demo/service-fire">
                         <Glyph paths={FLAME_GLYPH} size={18} />
-                        <span>Fire Mains</span>
+                        <span>Fire mains</span>
                       </Link>
                       <Link className="button sf-control" to="/demo/service-fire">
                         Next course
@@ -187,7 +187,7 @@ function Team({ name }: { name: TeamStateName }) {
               </p>
             )}
           </header>
-          <div className="rk-views" role="group" aria-label="Show">
+          <div className="rk-views team-views" role="group" aria-label="Show">
             {(state.manage ? ['How it’s going', 'Plan', 'List', 'Team'] : ['Plan', 'List']).map(
               (view) => (
                 <button

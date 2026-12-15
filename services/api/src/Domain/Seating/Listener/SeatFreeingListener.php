@@ -20,6 +20,7 @@ use Doctrine\Bundle\DoctrineBundle\Attribute\AsDoctrineListener;
 use Doctrine\ORM\Event\OnFlushEventArgs;
 use Doctrine\ORM\Event\PostFlushEventArgs;
 use Doctrine\ORM\Events;
+use Psl\Iter;
 
 /** Not coming, off the list, or a companion unticked or removed: the chair empties, a lead's companions' too, on every open plan, with no message or Undo (sc-4013). */
 #[AsDoctrineListener(event: Events::onFlush)]
@@ -48,8 +49,16 @@ final class SeatFreeingListener
         $leaving = [];
 
         foreach ($unitOfWork->getScheduledEntityUpdates() as $entity) {
-            if ($entity instanceof Guest && self::leaves($unitOfWork->getEntityChangeSet($entity))) {
+            if (!$entity instanceof Guest) {
+                continue;
+            }
+
+            $changes = $unitOfWork->getEntityChangeSet($entity);
+
+            if (self::partyLeaves($changes)) {
                 $leaving = [...$leaving, $entity, ...(null === $entity->getHost() ? $this->guestRepository->findCompanionsOf($entity) : [])];
+            } elseif (true === self::after($changes, 'notComingByGuest') || (Iter\contains_key($changes, 'reply') && $entity->isComingWithoutHolder())) {
+                $leaving[] = $entity;
             }
         }
 
@@ -86,12 +95,16 @@ final class SeatFreeingListener
     }
 
     /** @param array<string, mixed> $changes */
-    private static function leaves(array $changes): bool
+    private static function partyLeaves(array $changes): bool
     {
-        $after = static fn (string $field): mixed => \is_array($changes[$field] ?? null) ? $changes[$field][1] ?? null : null;
+        $reply = self::after($changes, 'reply');
 
-        $reply = $after('reply');
+        return GuestReply::NotComing === $reply || GuestReply::NotComing->value === $reply || null !== self::after($changes, 'removedAt');
+    }
 
-        return GuestReply::NotComing === $reply || GuestReply::NotComing->value === $reply || null !== $after('removedAt') || true === $after('notComingByGuest');
+    /** @param array<string, mixed> $changes */
+    private static function after(array $changes, string $field): mixed
+    {
+        return \is_array($changes[$field] ?? null) ? $changes[$field][1] ?? null : null;
     }
 }

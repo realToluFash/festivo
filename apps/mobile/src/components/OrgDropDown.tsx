@@ -36,6 +36,7 @@ import {
   tilesOf,
   untilIn,
 } from '../kit/orgSwitcher.ts';
+import { sendingName } from '../kit/readOut.ts';
 import { TURNS_WITH_THE_APP } from '../layout/orientations.ts';
 import { answersStack, answerWidth } from '../layout/pillFit.ts';
 import { dotKept, labelStart } from '../layout/textSize.ts';
@@ -113,7 +114,8 @@ export interface DropDownAnswers {
   onCreate: () => void;
   /** Opens the invitation or offer under its tile, or closes it again. */
   onExpand: (id: string) => void;
-  onAnswer: (invite: Invite, yes: boolean) => void;
+  /** `sendingSaid` is awaited before the answer takes the buttons away (sc-166076). */
+  onAnswer: (invite: Invite, yes: boolean, sendingSaid: () => Promise<void>) => void;
   onAsk: () => void | Promise<void>;
   onNotNow: () => void;
 }
@@ -254,9 +256,9 @@ export function OrgDropDown({
     if (content == null) return;
     panel.current?.measureLayout(content, (_x, y, _width, height) => reveal(y, y + height));
   };
-  const answerWith = (invite: Invite, yes: boolean) => {
+  const answerWith = (invite: Invite, yes: boolean, sendingSaid: () => Promise<void>) => {
     setAnswered({});
-    onAnswer(invite, yes);
+    onAnswer(invite, yes, sendingSaid);
   };
   const ask = () => {
     if (asking) return;
@@ -469,7 +471,9 @@ export function OrgDropDown({
                                 sizes={sizes}
                                 locale={locale}
                                 answered={answered}
-                                onAnswer={(yes) => answerWith(opened.invite, yes)}
+                                onAnswer={(yes, sendingSaid) =>
+                                  answerWith(opened.invite, yes, sendingSaid)
+                                }
                                 onOpen={() => onPick(joinedId(session, opened))}
                               />
                             )}
@@ -898,7 +902,7 @@ function InvitationPanel({
   sizes: Sizes;
   locale: string;
   answered: object | undefined;
-  onAnswer: (yes: boolean) => void;
+  onAnswer: (yes: boolean, sendingSaid: () => Promise<void>) => void;
   onOpen: () => void;
 }) {
   const { t } = useTranslation();
@@ -925,7 +929,7 @@ function InvitationPanel({
   const answer = (pill: ReactNode, width: number) =>
     full ? pill : <View style={stacked ? undefined : { minWidth: width }}>{pill}</View>;
 
-  useSendingWords(
+  const sendingSaid = useSendingWords(
     busy == null
       ? undefined
       : t(busy === 'accept' ? 'invitations.joining' : 'invitations.declining'),
@@ -1025,14 +1029,16 @@ function InvitationPanel({
             {answer(
               <Pill
                 label={busy === 'accept' ? words.joining : words.accept}
-                accessibilityLabel={
-                  busy === 'accept' ? words.joining : t('invitations.acceptLabel', { organisation })
-                }
+                accessibilityLabel={sendingName(
+                  Platform.OS,
+                  t('invitations.acceptLabel', { organisation }),
+                  busy === 'accept' ? words.joining : undefined,
+                )}
                 kind={busy == null ? 'primary' : 'off'}
                 busy={busy === 'accept'}
                 full
                 height={height}
-                onPress={() => onAnswer(true)}
+                onPress={() => onAnswer(true, sendingSaid)}
                 testID={`switcher.invitation.${invite.id}.accept`}
               />,
               acceptWidth,
@@ -1040,16 +1046,16 @@ function InvitationPanel({
             {answer(
               <Pill
                 label={busy === 'decline' ? words.declining : words.decline}
-                accessibilityLabel={
-                  busy === 'decline'
-                    ? words.declining
-                    : t('invitations.declineLabel', { organisation })
-                }
+                accessibilityLabel={sendingName(
+                  Platform.OS,
+                  t('invitations.declineLabel', { organisation }),
+                  busy === 'decline' ? words.declining : undefined,
+                )}
                 kind={busy == null ? 'secondary' : 'off'}
                 busy={busy === 'decline'}
                 full
                 height={height}
-                onPress={() => onAnswer(false)}
+                onPress={() => onAnswer(false, sendingSaid)}
                 testID={`switcher.invitation.${invite.id}.decline`}
               />,
               declineWidth,

@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
 import { resetSample } from './events.ts';
+import { keptInbox } from './messages.ts';
 import { SEARCH_SETTLES_MS } from './useGuestsAddress.ts';
 
 const tested = config();
@@ -1069,6 +1070,54 @@ describe('Guests, the link and Mark as invited (sc-1526, sc-3788)', () => {
     ).toBeDefined();
   });
 
+  it(
+    'opens Tell on confirming Replace link, and Not now keeps it for later and focuses Replace link…',
+    SLOW,
+    async () => {
+      await guests('replaceAsk');
+      const ask = await screen.findByRole('alertdialog', { name: 'Replace Kwame Mensah’s link?' });
+
+      fireEvent.click(within(ask).getByRole('button', { name: 'Replace link' }));
+      const tell = await screen.findByRole('dialog', { name: 'Tell Kwame Mensah?' }, WAIT);
+      fireEvent.click(within(tell).getByRole('button', { name: 'Not now' }));
+
+      expect(keptInbox().untold.map((one) => one.item)).toContain('New link for Kwame Mensah');
+      const invitation = within(column()).getByRole('region', { name: 'Invitation' });
+      expect(
+        within(invitation).getByText('They still hold the old one until you send the new link.'),
+      ).toBeDefined();
+      await waitFor(() => {
+        expect(document.activeElement).toBe(
+          within(invitation).getByRole('button', { name: /^Replace link…/u }),
+        );
+      }, WAIT);
+    },
+  );
+
+  it('opens Tell on confirming Replace link, and Send no longer says to send', SLOW, async () => {
+    await guests('replaceAsk');
+    const ask = await screen.findByRole('alertdialog', { name: 'Replace Kwame Mensah’s link?' });
+
+    fireEvent.click(within(ask).getByRole('button', { name: 'Replace link' }));
+    const tell = await screen.findByRole('dialog', { name: 'Tell Kwame Mensah?' }, WAIT);
+    fireEvent.click(within(tell).getByRole('button', { name: 'Send' }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Tell Kwame Mensah?' })).toBeNull();
+    }, WAIT);
+    expect(
+      screen.getByText('Link replaced. Kwame Mensah’s old link no longer works.'),
+    ).toBeDefined();
+    const invitation = within(column()).getByRole('region', { name: 'Invitation' });
+    expect(within(invitation).getByText('The old link no longer works.')).toBeDefined();
+    expect(column().textContent).not.toMatch(/send the new link|Copy the new one and send it/u);
+    await waitFor(() => {
+      expect(document.activeElement).toBe(
+        within(invitation).getByRole('button', { name: /^Replace link…/u }),
+      );
+    }, WAIT);
+  });
+
   it('puts the wrong-person notice under the cover card and before Invitation', SLOW, async () => {
     await guests('flagged');
 
@@ -1106,23 +1155,23 @@ describe('Guests, the link and Mark as invited (sc-1526, sc-3788)', () => {
         await screen.findByRole('alertdialog', { name: 'Replace Dr Emeka Nwosu’s link?' }),
       ).getByRole('button', { name: 'Replace link' }),
     );
-    fireEvent.click(
-      within(await screen.findByRole('dialog', { name: 'Tell Dr Emeka Nwosu?' })).getByRole(
-        'button',
-        { name: 'Not now' },
-      ),
-    );
 
     expect(
       await within(column()).findByText(
         'Link replaced. Dr Emeka Nwosu’s old link no longer works. Copy the new one and send it.',
       ),
     ).toBeDefined();
+    fireEvent.click(
+      within(await screen.findByRole('dialog', { name: 'Tell Dr Emeka Nwosu?' })).getByRole(
+        'button',
+        { name: 'Not now' },
+      ),
+    );
     expect(within(column()).queryByRole('region', { name: title })).toBeNull();
     const invitation = within(column()).getByRole('region', { name: 'Invitation' });
     await waitFor(() =>
       expect(document.activeElement).toBe(
-        within(invitation).getByRole('button', { name: /^Replace link…/ }),
+        within(invitation).getByRole('button', { name: /^Replace link…/u }),
       ),
     );
   });
@@ -1357,6 +1406,25 @@ describe('Guests, places for companions (sc-3779)', () => {
 
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect((places as HTMLInputElement).value).toBe('0');
+  });
+
+  it('names unnamed places by their field once Full name is cleared in Edit', SLOW, async () => {
+    await guests('placesSeated');
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'Full name' }), {
+      target: { value: '' },
+    });
+    const second = screen.getByRole('textbox', { name: 'Companion’s full name, 2 of 2' });
+
+    expect(second.getAttribute('placeholder')).toBe('');
+    expect(within(column()).queryByText(/Guest of Carlos Mendoza/)).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Companion’s full name, 2 of 2' }));
+    const ask = await screen.findByRole('alertdialog', {
+      name: 'Remove Companion’s full name, 2 of 2?',
+    });
+
+    expect(within(ask).getByText(/^Companion’s full name, 2 of 2 has a seat/)).toBeDefined();
   });
 
   it('asks about each seated place fewer places drops, then drops them all', SLOW, async () => {

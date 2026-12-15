@@ -32,6 +32,7 @@ import {
   buttonWords,
   byDay,
   entryLine,
+  whatOf,
   entryOf,
   exportAnswer,
   type Filters,
@@ -280,11 +281,11 @@ function Days({
                       {say.time(entry.at)}
                     </Text>
                   }
-                  title={entry.what}
+                  title={whatOf(entry, lang)}
                   line={entryLine(entry, lang)}
                   opens
                   onPress={() => onOpen(entry.id, rows.current[entry.id] ?? null)}
-                  accessibilityLabel={`${say.time(entry.at)}. ${entry.what}. ${entryLine(entry, lang)}`}
+                  accessibilityLabel={`${say.time(entry.at)}. ${whatOf(entry, lang)}. ${entryLine(entry, lang)}`}
                   testID={`audit.entry.${entry.id}`}
                 />
               ),

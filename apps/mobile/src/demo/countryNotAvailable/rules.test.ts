@@ -7,7 +7,6 @@ import {
   detailsStart,
   dockHolds,
   notAvailable,
-  notAvailableLine,
   notAvailableStateOf,
   backFromReady,
   openingOf,
@@ -15,15 +14,14 @@ import {
 } from './rules.ts';
 
 describe('a country Soirely is not available in', () => {
-  it('is every not-sold row, in any case and with spaces around it, with one line naming none (sc-158854)', () => {
+  it('is every not-sold row, in any case and with spaces around it (sc-158854)', () => {
     for (const code of ['CU', ' cu ', 'IQ', 've', 'AQ', 'BQ', 'RU', 'SY'])
-      expect(notAvailableLine(code)).toBe('Soirely isn’t available in this country.');
+      expect(notAvailable(code)).toBe(true);
   });
 
   it('is never Nigeria, GB, an EU country, the US, Ukraine, a country with no row or none at all', () => {
-    expect(notAvailable('NG')).toBe(false);
     for (const code of ['NG', 'GB', 'PT', 'FR', 'US', 'UA', 'KE', '', null, undefined])
-      expect(notAvailableLine(code)).toBeNull();
+      expect(notAvailable(code)).toBe(false);
   });
 });
 
@@ -101,9 +99,9 @@ describe('A few details', () => {
 
 describe('General', () => {
   it('refuses a change to Cuba, keeps an organisation already there, and lets Nigeria through', () => {
-    expect(refusedChange('GB', 'CU')).toBe('Soirely isn’t available in this country.');
-    expect(refusedChange('CU', 'CU')).toBeNull();
-    expect(refusedChange('CU', 'GB')).toBeNull();
-    expect(refusedChange('GB', 'NG')).toBeNull();
+    expect(refusedChange('GB', 'CU')).toBe(true);
+    expect(refusedChange('CU', 'CU')).toBe(false);
+    expect(refusedChange('CU', 'GB')).toBe(false);
+    expect(refusedChange('GB', 'NG')).toBe(false);
   });
 });

@@ -11,6 +11,10 @@ back, and the counts the meter reads (sc-75, sc-3989).
 | `POST /api/assistant/organisations/{organisationId}/chat` | `InOrganisation`, any member | the organisation, no event               |
 | `POST /api/assistant/events/{eventId}/chat`               | `InEvent(events.read)`       | the event, and the organisation it is in |
 
+An event's areas read the switch through `GET /api/assistant/events/{eventId}/switch`
+(`InEvent(events.read)`), which answers `{ on }` alone, so somebody holding the event from
+outside reads it too; `/api/orgs/{organisationId}/assistant` stays for members (sc-169463).
+
 A turn is always asked within an organisation, so every row from 5 Dec 2026 names one
 (sc-127459). The ids are bare columns with no foreign key: the row outlives the
 organisation and the event, because billing reads its counts.
@@ -42,7 +46,11 @@ A **propose** tool returns a `Proposal`, and declares the shape of its parts in
 or behind a permission, all alike). The answer is
 `{parts: [...kept], leftOut: [{part, reason}]}`, the reasons worded in the request's
 language; a proposal with every part taken out is answered, not refused. Each flow adds
-its own area's rules in its own story, reported the same way.
+its own area's rules in its own story, reported the same way. A drafted message
+(`propose_message`, sc-3994) is one part or nothing: an audience the composer does not
+offer, a placeholder other than Insert's four tokens, a guest's reference, or a text over
+the composer's limits leaves it out whole as incomplete, and a group not in the event
+leaves it out as out of reach. Its `count` is the server's, never the model's.
 
 ## Which tools a context offers
 
@@ -75,6 +83,10 @@ permissions, and everything passes through it:
   tool outside that context is refused 400 `assistant.tool_unknown`, worded exactly as for
   a tool that does not exist, recorded as refused, and nothing runs, is held or charged.
 
+A context whose every turn is a draft (`AssistantContext::onlyDrafts()`, `enquiry_event`)
+is refused 403 `drafting_off` at the chat, before anything is sent to the model, while no
+draft can be paid for, rather than answered without its propose tools.
+
 A context may hold no tools: its list is empty, the model is offered none, and every call
 in it is refused `assistant.tool_unknown`. `AssistantToolsTest` asserts that, for every
 context and several sets of permissions, what is listed is exactly what may be called.
@@ -87,7 +99,13 @@ request names the propose call it came from in the **`Assistant-Call-Id`** heade
 `callId` the tool call was made with. `ProposalAcceptance` runs once the route's access
 has passed: the call must be a `propose` call answered to this person, in this event's
 conversation or its organisation's (for a route under an event), or in the
-organisation's (for a route under an organisation). Anything else is refused 400
+organisation's (for a route under an organisation). A route that makes a thing from a
+proposal narrows that further with the route default **`ProposalAcceptance::FOR`**: the
+one tool whose call it accepts and the route parameter that call's argument of the same
+name must equal. Create event declares `['propose_event', 'enquiryId']`, so only the draft
+made for that enquiry counts, not another enquiry's nor another propose tool's call from
+the same organisation (sc-170796). A call whose arguments were erased after 30 days can no
+longer say what it was for, and is refused on such a route. Anything else is refused 400
 `bad_request` with `assistant.call_unknown`, before the route changes anything. A request
 without the header is a change by hand, audited as it always was.
 
@@ -95,6 +113,12 @@ An accepted change writes the audit entry the same change by hand writes, naming
 person (`Actor::User`), with `assistantProposedIn` set to the interaction whose answer
 asked for the call. The audit log answers it as `assistantProposedIn` and the export as
 the `assistant_proposed_in` column; both are empty for a change by hand.
+
+Only the entry whose change came from the proposal names the interaction. A request that
+accepts a proposal can also record what the person chose in it, as creating an event
+from an enquiry's draft records the enquiry as won: those entries are written inside
+`Auditor::byHand()`, so they carry no `assistantProposedIn` and the assistant is not
+credited with the person's own choice (sc-166062).
 
 ## What a draft costs
 
@@ -136,6 +160,19 @@ refunds. A proposal nobody resolves keeps no outcome.
 
 ## The contexts and their prompts
 
+An event's **Overview** asks in the `overview` context, and every other area in `organiser`
+(sc-3992). Overview reads its event in numbers only: guests as counts, never a row, a name
+or a reference. A turn in a context that says what it cannot see (`overview`) ends its
+section with `not-shown.md`, listing each of the context's resources the person may not
+read on the event, and each field a resource left out for the same reason (seated and
+unseated without `seating.read`, need codes without `guests.manage`), so the answer says
+"not shown with your access" rather than guessing.
+
+Every area of an event answers a cost question through `cost_change` (sc-108). A turn in an
+area whose person may not read the budget, and so is not offered the tool, ends with
+`cost-without-budget.md` instead, carrying `assistant.cost_no_read` in the request's
+language, so the answer is "I cannot see this event's budget." and holds no figure.
+
 Every sentence the API tells the model is a file in `services/api/src/Enum/AssistantContext/`
 (sc-3986): each context's own prompt, and the sections a turn adds, `today.md`,
 `language.md` and `looking-at.md`. The code fills their placeholders (`{date}`,
@@ -145,9 +182,15 @@ descriptions stay on each tool's `#[AssistantTool]`, and its contexts on its
 the server resolves for each context with every permission held, and
 `AssistantToolContextsTest` fails when they differ.
 
-| Context     | Prompt file                                           | Sections it sends                          | Model                                                                        | Resources                                                         | Tools       | May propose |
-| ----------- | ----------------------------------------------------- | ------------------------------------------ | ---------------------------------------------------------------------------- | ----------------------------------------------------------------- | ----------- | ----------- |
-| `organiser` | `services/api/src/Enum/AssistantContext/organiser.md` | `today.md`, `language.md`, `looking-at.md` | `claude-haiku-5-5` (medium), falling back to `claude-sonnet-5-5` (low), 20 s | `soirely://events/{eventId}`, `soirely://events/{eventId}/guests` | `get_event` | nothing     |
+| Context         | Prompt file                                               | Sections it sends                                                                    | Model                                                                                                     | Resources                                                                                                                                                                                                                                               | Tools                      | May propose             |
+| --------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- | ----------------------- |
+| `organiser`     | `services/api/src/Enum/AssistantContext/organiser.md`     | `today.md`, `language.md`, `looking-at.md`, `cost-without-budget.md`                 | `claude-haiku-5-5` (medium), falling back to `claude-sonnet-5-5` (low), 20 s                              | `soirely://events/{eventId}`, `soirely://events/{eventId}/guests`                                                                                                                                                                                       | `cost_change`, `get_event` | nothing                 |
+| `overview`      | `services/api/src/Enum/AssistantContext/overview.md`      | `today.md`, `language.md`, `looking-at.md`, `not-shown.md`, `cost-without-budget.md` | `claude-haiku-5-5` (medium), falling back to `claude-sonnet-5-5` (low), 20 s                              | `soirely://events/{eventId}`, `soirely://events/{eventId}/guests/counts`, `soirely://events/{eventId}/seating-numbers`, `soirely://events/{eventId}/timeline`, `soirely://events/{eventId}/messages/counts`, `soirely://events/{eventId}/budget/totals` | `cost_change`, `get_event` | nothing                 |
+| `seating`       | `services/api/src/Enum/AssistantContext/seating.md`       | `today.md`, `language.md`, `looking-at.md`, `cost-without-budget.md`                 | `claude-opus-5-5` (medium), falling back to `claude-sonnet-5-5` (high), 90 s                              | `soirely://events/{eventId}`, `soirely://events/{eventId}/seating-plan`, `soirely://events/{eventId}/seating-plan/without-seat`                                                                                                                         | `cost_change`, `get_event` | `propose_seats`         |
+| `messages`      | `services/api/src/Enum/AssistantContext/messages.md`      | `today.md`, `language.md`, `looking-at.md`, `cost-without-budget.md`                 | `claude-sonnet-5-5` (medium), falling back to `claude-opus-5-5` (low), 30 s                               | `soirely://events/{eventId}`                                                                                                                                                                                                                            | `cost_change`, `get_event` | `propose_message`       |
+| `schedule`      | `services/api/src/Enum/AssistantContext/schedule.md`      | `today.md`, `language.md`, `looking-at.md`, `cost-without-budget.md`                 | `claude-opus-5-5` (medium), falling back to `claude-sonnet-5-5` (high), 60 s                              | `soirely://events/{eventId}`, `soirely://events/{eventId}/schedule`                                                                                                                                                                                     | `cost_change`, `get_event` | `propose_running_order` |
+| `budget`        | `services/api/src/Enum/AssistantContext/budget.md`        | `today.md`, `language.md`, `looking-at.md`, `cost-without-budget.md`                 | `claude-sonnet-5-5` (medium), falling back to `claude-opus-5-5` (low), 30 s                               | `soirely://events/{eventId}`, `soirely://events/{eventId}/budget`, `soirely://events/{eventId}/budget/history`                                                                                                                                          | `cost_change`, `get_event` | `propose_budget_lines`  |
+| `enquiry_event` | `services/api/src/Enum/AssistantContext/enquiry_event.md` | `today.md`, `language.md`, `looking-at.md`                                           | `claude-haiku-5-5` (medium), falling back to `claude-sonnet-5-5` (low), 15 s, until its evaluation report | `soirely://enquiries/{enquiryId}`                                                                                                                                                                                                                       | `get_event`                | `propose_event`         |
 
 **Models.** Each context names its own model and effort, a fallback on another tier, and a
 timeout per attempt, in `AssistantContext::models()` (sc-3987); no environment variable and no

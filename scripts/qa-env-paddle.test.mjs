@@ -4,6 +4,9 @@ import { describe, expect, it } from 'vitest';
 
 import {
   declinedFrom,
+  packTransactionEvent,
+  paddleStubPort,
+  paddleStubScript,
   paddleEvent,
   paddleSignature,
   paddleSubscriptionId,
@@ -214,5 +217,28 @@ describe('declinedFrom', () => {
     expect(
       declinedFrom(paddleSubscriptionId('0192f1d2-0000-7a5e-9f00-123456789abc', true), org),
     ).toBe(false);
+  });
+});
+
+describe('the Paddle.js stub (sc-135113)', () => {
+  it('finishes a checkout through the stub and never carries a secret', () => {
+    const script = paddleStubScript('http://127.0.0.1:8097');
+    expect(script).toContain('"http://127.0.0.1:8097" + \'/complete\'');
+    expect(script).toContain("event('checkout.completed')");
+    expect(script).not.toMatch(/secret|whsec/i);
+  });
+
+  it('is a paid transaction that names its credits and organisation', () => {
+    const event = packTransactionEvent('txn_abc', ORG, 1000, new Date('2027-01-31T09:00:00Z'));
+    expect(event.event_type).toBe('transaction.completed');
+    expect(event.data).toEqual({
+      id: 'txn_abc',
+      status: 'completed',
+      custom_data: { organisation_id: ORG, credits: 1000 },
+    });
+  });
+
+  it('takes a port beside the gateway', () => {
+    expect(paddleStubPort({ AGENT_GATEWAY_PORT: 8095 })).toBe(8097);
   });
 });

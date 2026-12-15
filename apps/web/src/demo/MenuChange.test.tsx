@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it } from 'vitest';
 
@@ -34,7 +34,7 @@ beforeEach(() => {
 
 describe('the MenuChange dialog (sc-3913)', () => {
   it(
-    'asks first, then removes the dish, counts them and moves focus to the course',
+    'asks first, removes the dish, offers Tell guests, and Not now moves focus to the course',
     SLOW,
     async () => {
       await menu('changeRemoveDish');
@@ -49,7 +49,12 @@ describe('the MenuChange dialog (sc-3913)', () => {
       expect(screen.queryByRole('alertdialog')).toBeNull();
       expect(said()).toBe('Jollof rice removed from Main. 45 guests will be asked to pick again.');
       expect(within(card('Main')).queryByText('Jollof rice')).toBeNull();
-      expect(document.activeElement?.id).toBe('mc-c-k2');
+
+      const tell = await screen.findByRole('dialog', { name: 'Tell 45 guests?' }, WAIT);
+      fireEvent.click(within(tell).getByRole('button', { name: 'Not now' }));
+      await waitFor(() => {
+        expect(document.activeElement?.id).toBe('mc-c-k2');
+      }, WAIT);
     },
   );
 

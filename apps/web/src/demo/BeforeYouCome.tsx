@@ -17,6 +17,7 @@ import {
   bycSms,
   bycWhatsApp,
   emailShows,
+  owesLink,
 } from './beforeYouCome.ts';
 import './beforeYouCome.css';
 
@@ -66,6 +67,7 @@ export function BeforeYouCome() {
 function Email({ preview }: { preview: BycPreview }) {
   const shows = emailShows(preview);
   const E = BYC_EMAIL;
+  const owes = owesLink(shows.owes);
 
   return (
     <section className="byc-mail" aria-label="The email in a desktop mail client">
@@ -77,6 +79,16 @@ function Email({ preview }: { preview: BycPreview }) {
       <div className="byc-mail-column">
         <p>{E.dear}</p>
         <p>{E.intro}</p>
+        {owes != null && (
+          <div className="byc-block byc-owes">
+            <h2>{E.owesHeading}</h2>
+            <ul>
+              {shows.owes.names && <li>{E.owesNames}</li>}
+              {shows.owes.meals && <li>{E.owesMeals}</li>}
+            </ul>
+            <span className="byc-link">{owes}</span>
+          </div>
+        )}
         <Block title={E.when}>
           <p>{E.whenIs}</p>
         </Block>
@@ -90,8 +102,15 @@ function Email({ preview }: { preview: BycPreview }) {
             <p>{E.tableIs}</p>
           </Block>
         )}
+        {shows.householdSeats && (
+          <Block title={E.household}>
+            {E.householdSeats.map((one) => (
+              <p key={one}>{one}</p>
+            ))}
+          </Block>
+        )}
         {shows.places && (
-          <Block title={E.with}>
+          <Block title={shows.household ? E.who : E.with}>
             {E.companions.map((one) => (
               <p key={one}>{one}</p>
             ))}

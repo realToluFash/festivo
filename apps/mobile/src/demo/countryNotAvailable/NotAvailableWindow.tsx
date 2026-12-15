@@ -15,6 +15,7 @@ import {
   FlatList,
   type FlatListInstance,
   KeyboardAvoidingView,
+  Platform,
   Pressable,
   StyleSheet,
   type TextInputInstance,
@@ -24,7 +25,13 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AskLayer } from '../../components/AskLayer.tsx';
-import { NavAction, Progress, Question, WalkButton } from '../../components/CreateWalkParts.tsx';
+import {
+  NavAction,
+  Progress,
+  Question,
+  TWICE,
+  WalkButton,
+} from '../../components/CreateWalkParts.tsx';
 import { Brings, type Look, NameStep, WideCard } from '../../components/CreateWalkSteps.tsx';
 import { TextField } from '../../components/Field.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
@@ -51,6 +58,7 @@ import {
 } from '../../kit/createWalk.ts';
 import { useLayout } from '../../layout/useLayout.ts';
 import { useReducedMotion } from '../../reducedMotion.ts';
+import { weight } from '../../theme/fonts.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { NotAvailableLine } from './NotAvailableLine.tsx';
 import {
@@ -58,7 +66,7 @@ import {
   type NotAvailableOpening,
   continueFrom,
   dockHolds,
-  notAvailableLine,
+  notAvailable,
 } from './rules.ts';
 
 const PANEL = 760;
@@ -105,7 +113,8 @@ export function NotAvailableWindow({
   const search = useRef<TextInputInstance>(null);
   const list = useRef<FlatListInstance>(null);
   const step = walk.step === 1 ? 1 : 2;
-  const line = step === 2 ? notAvailableLine(walk.country) : null;
+  const line = step === 2 && notAvailable(walk.country) ? t('forms.countryNotReleased') : null;
+  const searching = walk.query.trim() !== '';
   const stepWords = t('steps.stepOf', { step, steps: STEPS });
 
   function land(to: Landing): void {
@@ -197,7 +206,7 @@ export function NotAvailableWindow({
     />
   );
   const top = (
-    <View style={styles.top}>
+    <View style={phone ? styles.topPhone : styles.top}>
       <Question ref={question} words={t('createOrganisation.whereTitle')} size={phone ? 28 : 26} />
       <Search
         value={walk.query}
@@ -342,7 +351,7 @@ export function NotAvailableWindow({
               styles.panel,
               { width: Math.min(PANEL, width - 2 * tokens.space3xl) },
               !(sideways && keysUp) && styles.panelTall,
-              step === 2 && styles.panelList,
+              step === 2 && !searching && styles.panelList,
             ]}
             accessibilityViewIsModal
             importantForAccessibility={behind}
@@ -366,7 +375,9 @@ export function NotAvailableWindow({
                 ) : (
                   <>
                     {top}
-                    <View style={styles.listBox}>{countryList}</View>
+                    <View style={[searching ? styles.shrink : styles.fill, styles.clip]}>
+                      {countryList}
+                    </View>
                   </>
                 )}
                 <View style={styles.pair}>
@@ -422,7 +433,7 @@ function Search({
     <View style={[styles.search, focused && styles.searchFocused]}>
       <Glyph name="search" size={18} ink={tokens.colorInkSecondary} weight={2.2} />
       <TextField
-        maxFontSizeMultiplier={2}
+        maxFontSizeMultiplier={TWICE}
         ref={field}
         value={value}
         onChangeText={onQuery}
@@ -448,6 +459,22 @@ function Search({
         style={styles.searchInput}
         testID="createWalk.search"
       />
+      {Platform.OS !== 'ios' && value !== '' && (
+        <Pressable
+          onPress={() => {
+            onQuery('');
+            field.current?.focus();
+          }}
+          style={styles.clear}
+          accessibilityRole="button"
+          accessibilityLabel={t('switcher.clearSearch')}
+          testID="createWalk.search.clear"
+        >
+          <View style={styles.clearDot}>
+            <Glyph name="x" size={11} ink={tokens.colorInkOnDark} weight={3} />
+          </View>
+        </Pressable>
+      )}
     </View>
   );
 }
@@ -559,7 +586,7 @@ function CountryList({
         )
       }
       stickyHeaderIndices={[1]}
-      style={styles.fill}
+      style={phone ? styles.fill : styles.wideList}
       contentContainerStyle={phone && styles.phoneList}
       keyboardShouldPersistTaps="handled"
       scrollEventThrottle={16}
@@ -655,6 +682,7 @@ const styles = StyleSheet.create({
   navSide: { flex: 1, flexDirection: 'row', alignItems: 'center' },
   navEnd: { justifyContent: 'flex-end' },
   top: { gap: 18 },
+  topPhone: { gap: tokens.spaceXl },
   header: { gap: tokens.spaceXl, paddingTop: tokens.spaceLg },
   phoneList: { paddingHorizontal: tokens.spaceXxl, paddingBottom: tokens.spaceLg },
   foot: {
@@ -699,7 +727,9 @@ const styles = StyleSheet.create({
   },
   panelTall: { minHeight: 400 },
   panelList: { height: 658 },
-  listBox: { flex: 1, overflow: 'hidden' },
+  shrink: { flexGrow: 0, flexShrink: 1, flexBasis: 'auto' },
+  wideList: { flexGrow: 0, flexShrink: 1 },
+  clip: { overflow: 'hidden' },
   nameBox: { flexGrow: 0, flexShrink: 1, overflow: 'hidden' },
   pair: { flexDirection: 'row', justifyContent: 'flex-end', gap: tokens.spaceLg },
   deviceGroup: { gap: tokens.spaceSm },
@@ -749,6 +779,20 @@ const styles = StyleSheet.create({
     borderColor: tokens.colorAccent,
     paddingLeft: tokens.spaceLg - 2,
   },
+  clear: {
+    width: tokens.sizeHit,
+    height: tokens.sizeHit,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  clearDot: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: tokens.colorInkSecondary,
+  },
   searchInput: {
     flex: 1,
     minWidth: 0,
@@ -759,6 +803,7 @@ const styles = StyleSheet.create({
     borderWidth: 0,
     backgroundColor: 'transparent',
     fontSize: 15,
+    ...weight('medium'),
   },
   noMatch: { paddingTop: tokens.spaceXxl, textAlign: 'center' },
 });

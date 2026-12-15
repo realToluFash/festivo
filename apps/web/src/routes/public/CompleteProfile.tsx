@@ -20,6 +20,7 @@ import { Navigate, useNavigate } from 'react-router';
 
 import { api } from '../../api.ts';
 import { FieldError } from '../../components/FieldError.tsx';
+import { NotAvailableLine } from '../../components/NotAvailableLine.tsx';
 import { InvitationRows } from '../../components/InvitationRows.tsx';
 import { LinkedNotice } from '../../components/LinkedNotice.tsx';
 import { OrLine } from '../../components/OrLine.tsx';
@@ -621,7 +622,7 @@ function Details({
               </p>
             </div>
 
-            <div className="field">
+            <div className={countryError == null ? 'field' : 'field field-wrong'}>
               <label htmlFor="country">{t('completeProfile.country')}</label>
               <select
                 className={countryError == null ? 'input' : 'input input-wrong'}
@@ -641,10 +642,10 @@ function Details({
                 ))}
               </select>
               {countryError != null && (
-                <FieldError
+                <NotAvailableLine
                   id="country-error"
-                  message={countryError}
-                  quiet={errors.countryCode == null && !countryChosen}
+                  line={countryError}
+                  announce={errors.countryCode != null || countryChosen}
                 />
               )}
             </div>

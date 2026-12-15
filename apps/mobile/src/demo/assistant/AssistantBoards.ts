@@ -1,5 +1,6 @@
 import type { AssistantState } from './assistantModel.ts';
 import type { DraftState } from './draftMessageModel.ts';
+import type { OverviewState } from './overviewAsk.ts';
 
 export interface AssistantBoard {
   title: string;
@@ -38,6 +39,41 @@ export const ASSISTANT_BOARDS: readonly AssistantBoard[] = [
   at('questionsOnlyAsk', 'Questions only · anyone else', 'Ask an owner'),
   at('questionsOnlyAsked', 'Questions only · asked', 'The owner has been sent the link'),
   at('off', 'Off', 'No Assistant button in any area'),
+  at(
+    'titleGuests',
+    'Guests · title row, on its side',
+    'Guests whole; Export, the + and Assistant go under it where the row is short, the bell stays',
+  ),
+  at(
+    'titleGuestsPt',
+    'Convidados · title row, on its side',
+    'Convidados whole; Exportar, the + and Assistente under it, the bell at the row’s end',
+  ),
+  at(
+    'titleMessages',
+    'Messages · title row, on its side',
+    'Messages whole; + New goes round first, then the + and Assistant under it',
+  ),
+  at(
+    'titleMessagesPt',
+    'Mensagens · title row, on its side',
+    'Mensagens whole; the + and Assistente under it, the bell at the row’s end',
+  ),
+  at(
+    'titleMessagesLinked',
+    'Messages · Now working in, on its side',
+    'Opened from its link: the bell alone beside the notice, the + and Assistant under Messages',
+  ),
+  at(
+    'titleSeating',
+    'Seating · title row, assistant open',
+    'Seating whole; who is on the plan, the save line and Assistant under it, the bell stays',
+  ),
+  at(
+    'titleBudget',
+    'Budget · title row, assistant open',
+    'Budget whole; in English at the default text size, Live, Assistant and the bell stay beside the title on one line, on the 11-inch iPad and the mini alike',
+  ),
 ];
 
 const drafted = (state: DraftState, title: string, what: string): AssistantBoard => ({
@@ -86,4 +122,43 @@ export const BUDGET_ASSISTANT_BOARDS: readonly AssistantBoard[] = [
   at('costRefused', 'A change sc-86 refuses (422)', 'I could not cost that change, with the limit'),
   at('costWorking', 'Working', 'Working… from the third second'),
   at('costNoRead', 'No budget.read, asked in Guests', 'I cannot see this event’s budget'),
+];
+
+const onOverview = (state: OverviewState, title: string, what: string): AssistantBoard => ({
+  title,
+  what,
+  href: `/demo/assistant?overview=${state}`,
+});
+
+/** sc-147479: sc-3992's two questions on the app's Overview, the sheet on a phone and upright, the panel beside on a tablet on its side. Tap a chip to ask it again after Start again. */
+export const OVERVIEW_BOARDS: readonly AssistantBoard[] = [
+  onOverview(
+    'explainsOnly',
+    'Empty · without messages.manage',
+    'The two question chips, the Explains only line, no drafting chip',
+  ),
+  onOverview(
+    'questionsOnly',
+    'Questions only · billing.manage',
+    'Both question chips, no drafting chip or cost line, Credits cannot be added in the app.',
+  ),
+  onOverview(
+    'questionsOnlyAsk',
+    'Questions only · anyone else',
+    'Both question chips, no drafting chip, Ask an owner',
+  ),
+  onOverview('offline', 'Offline', 'The three chips disabled, as Ask is'),
+  onOverview(
+    'summary',
+    'Summarise where we stand · Owner',
+    'Six lines, each with its action, six in Looked at',
+  ),
+  onOverview(
+    'noBudget',
+    'Summarise · without budget.read',
+    'Budget: not shown with your access, no action, five in Looked at',
+  ),
+  onOverview('late', 'What’s late? · two overdue', 'Seating → and All dates →'),
+  onOverview('nothingLate', 'What’s late? · nothing late', 'Next up, with All dates →'),
+  onOverview('paused', 'A paused event', 'The Paused line first, with no action'),
 ];

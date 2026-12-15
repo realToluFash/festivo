@@ -7,7 +7,7 @@ import { View, type ViewInstance } from 'react-native';
 import { api } from '../api.ts';
 import { useShownLanguage } from '../i18n/index.ts';
 import { AlertLine } from './AlertLine.tsx';
-import { useReadOut } from './ReadOut.tsx';
+import { onceSendingSaid, useReadOut } from './ReadOut.tsx';
 import { RecordRows, useCopied } from './RecordRows.tsx';
 import { SupportReference } from './SupportReference.tsx';
 import type { ScreenReaderTarget } from './screenReaderFocus.ts';
@@ -135,18 +135,24 @@ export function useOwnerClaim(organisationId: string | undefined, shown: boolean
     if (organisationId == null || asking == null || asking.kind === 'ended' || asking.busy) return;
     const kind = asking.kind;
     setAsking({ kind, busy: true, failed: null });
+    const sendingSaid = () =>
+      onceSendingSaid(t(kind === 'withdraw' ? 'ownerClaim.withdrawing' : 'ownerClaim.stopping'));
     try {
       if (kind === 'withdraw') {
         const withdrawn = await api.withdrawOwnerClaim(organisationId);
+        await sendingSaid();
         settle(withdrawn.ownerClaim);
         setWithdrew({ told: withdrawn.told });
       } else {
-        settle(await api.stopOwnerClaim(organisationId));
+        const stopped = await api.stopOwnerClaim(organisationId);
+        await sendingSaid();
+        settle(stopped);
       }
       setAsking(null);
       setScreen(false);
       setCheck('resting');
     } catch (error) {
+      await sendingSaid();
       if (error instanceof ApiError && error.is('owner_claim_ended')) {
         setAsking({
           kind: 'ended',

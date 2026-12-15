@@ -161,6 +161,35 @@ afterEach(() => {
   Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
 });
 
+it('shows the support raise, its end and the plan’s own allowance in the refusal', () => {
+  signedIn(OWNER_PERMISSIONS);
+  render(
+    <Page
+      at="makeLive"
+      members={{
+        limit: 'live_events',
+        used: 4,
+        allowed: 4,
+        raised: {
+          planAllowed: 2,
+          endsAt: '2026-12-19T00:00:00+00:00',
+          until: 'Friday 18 Dec at 23:59 GMT',
+        },
+      }}
+    />,
+  );
+
+  const dialog = screen.getByRole('dialog', {
+    name: 'Soirely support raised your limit to 4 live events at once',
+  });
+  expect(
+    within(dialog).getByText(
+      'The raised limit lasts until Friday 18 Dec at 23:59 GMT. After that, your Free plan allows 2.',
+    ),
+  ).toBeTruthy();
+  expect(within(dialog).getByText('4 of 4 live events · raised by Soirely support')).toBeTruthy();
+});
+
 describe('a plan limit’s Change plan (sc-100169)', () => {
   it('opens Compare plans with the Enterprise card in view, and gives focus back when it closes', async () => {
     signedIn(OWNER_PERMISSIONS);

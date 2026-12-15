@@ -29,7 +29,7 @@ const DRAG_CLOSES = 120;
 const FLICK_CLOSES = 1;
 /** How much of the window the sheet takes while the keys are down: nearly all of a phone, most of an upright tablet. */
 const SHEET_SHARE = { phone: 0.9, portrait: 0.72 } as const;
-/** Over New message (sc-3994), the sheet stops at half height, so the person's words and the draft both show. */
+/** Over New message (sc-3994), the sheet stops at half height, so New message's head and its To stay in sight above the draft. */
 const OVER_COMPOSER = 0.5;
 
 /** The keys' height while they are up, so the input and Ask sit directly above them in the sheet and in the panel. */
@@ -188,9 +188,11 @@ export function AssistantSheet({
             areas={{
               shown: areas.shown,
               onArea: (chosen) => close(() => areas.onArea(chosen)),
+              onDates: () => close(() => areas.onDates()),
             }}
             onClose={() => close()}
             title={title}
+            halfSheet={overComposer}
             grabber={
               <View style={styles.grip} {...drag.panHandlers}>
                 <View style={styles.grabber} />
@@ -244,7 +246,14 @@ export function AssistantPanel({
         assistant={assistant}
         eventName={eventName}
         area={area}
-        areas={areas}
+        areas={{
+          ...areas,
+          onDates: () => {
+            Keyboard.dismiss();
+            setOpen(false);
+            areas.onDates();
+          },
+        }}
         onClose={() => {
           Keyboard.dismiss();
           setOpen(false);

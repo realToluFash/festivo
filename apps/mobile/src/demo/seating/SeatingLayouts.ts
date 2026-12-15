@@ -204,7 +204,7 @@ function planFrom(m: Seating, l: SavedLayout): Seating {
     shown: m.size == null ? null : fit(m.size.w, m.size.h, room, m.size.pad),
     zoom: null,
     chosen: null,
-    bar: { kind: 'tint', words: layoutSay.copied(l.name) },
+    bar: { kind: 'tint', glyph: 'tick', words: layoutSay.copied(l.name) },
     save: 'saving',
   };
 }

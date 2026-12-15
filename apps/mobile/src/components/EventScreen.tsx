@@ -2,6 +2,7 @@ import type { Membership, OrganisationEvent } from '@soirely/api-client';
 import {
   type Choice,
   type EventArea,
+  closedOf,
   rememberTabHolding,
   roleHolds,
   takesCardStep,
@@ -45,11 +46,13 @@ import {
   seatInDetails,
 } from '../kit/eventNav.ts';
 import { markDeleted, takeCoverRefused } from '../kit/eventSaved.ts';
+import { reportsShowsCosts } from '../kit/reportsCosts.ts';
 import {
   chosenHref,
   heldOverScreen,
   outsideArea,
   outsideOn,
+  shownPlaces,
   readsOverview,
   wayBack,
 } from '../kit/outsideEvent.ts';
@@ -68,6 +71,9 @@ import { useLayout } from '../layout/useLayout.ts';
 import { rereadAccount, switchOrganisation, useSignedIn } from '../signedIn.ts';
 import { tokens } from '../theme/tokens.ts';
 import { AppFrame } from './AppFrame.tsx';
+import { AssistantSheet } from './assistant/AssistantFrame.tsx';
+import { AssistantAtPaneTop } from './assistant/AssistantParts.tsx';
+import { EventAssistant } from './assistant/EventAssistant.tsx';
 import { BellRow } from './BellButton.tsx';
 import { SwitchedNotice } from './SwitchedNotice.tsx';
 import { bodyEdges } from './bodyEdges.ts';
@@ -75,6 +81,7 @@ import { SecondaryButton } from './Buttons.tsx';
 import { DuplicateEvent } from './DuplicateEvent.tsx';
 import { EventNotice } from './EventNotice.tsx';
 import { EventPage } from './EventPage.tsx';
+import { useTellGuests } from './TellGuests.tsx';
 import { OutsideOverview } from './OutsideOverview.tsx';
 import { EDIT_PARTS } from './EventEdits.tsx';
 import { EventEditScreen } from './EventPartEdits.tsx';
@@ -84,6 +91,7 @@ import { GuestsHeading } from './GuestsHeading.tsx';
 import { EventPeople } from './EventPeople.tsx';
 import { EventMenu } from './EventMenu.tsx';
 import { type BudgetBack, EventBudget } from './budget/EventBudget.tsx';
+import { ReportsCosts } from './reports/ReportsCosts.tsx';
 import type { SeatingOpens } from '../kit/seatingTap.ts';
 import { EventSeating } from './seating/EventSeating.tsx';
 import { EventMessages, type PageBack } from './messages/EventMessages.tsx';
@@ -273,6 +281,11 @@ export function EventScreen({
   const top = eventTop(kind, area, opened.kind);
   const { cardNamed, areaTitled } = top;
   const event = opened.kind === 'loaded' ? opened.event : null;
+  const told = useTellGuests({
+    event: outside == null ? event : null,
+    phone,
+    say: (words) => setToast({ eventId, area, words }),
+  });
   const noStaff = event != null && !event.permissions.includes('staff.read');
   const noSeating = event != null && !event.permissions.includes('seating.read');
   const noBudget = event != null && !event.permissions.includes('budget.read');
@@ -431,6 +444,7 @@ export function EventScreen({
     event != null ? (
       area === 'overview' && outside != null && readsOverview(outside.role) ? (
         <Arrived style={styles.stack}>
+          {kind === 'tabletLandscape' && <AssistantAtPaneTop />}
           <OutsideOverview
             event={event}
             held={outside}
@@ -475,6 +489,7 @@ export function EventScreen({
             opensEndNow={opensEndNow}
             onEndNowOpened={() => navigation.setParams({ [ASKS_END]: undefined })}
             moved={moved}
+            untold={told.banner}
             notice={
               coverRefused?.eventId === eventId ? (
                 <EventNotice
@@ -515,6 +530,17 @@ export function EventScreen({
             finished={(phase ?? event.phase) === 'finished'}
             entries={<HoursEntry event={event} />}
             tell={(words) => setToast(words == null ? null : { eventId, area, words })}
+          />
+        </View>
+      ) : reportsShowsCosts(area, kind, event.permissions) ? (
+        <View style={styles.stack} testID="events.area.reports">
+          <EventStrip event={event} phase={phase ?? event.phase} now={now} />
+          <ReportsCosts
+            key={event.id}
+            event={event}
+            phase={phase}
+            onBudget={() => navigation.setParams({ [EVENT_AREA]: 'budget' })}
+            onEventStale={reload}
           />
         </View>
       ) : (
@@ -638,7 +664,7 @@ export function EventScreen({
   // Seating says offline in its own band or pill, with the time its plan was read (sc-5034).
   const ownOffline = ownBar || (area === 'seating' && !noSeating);
 
-  return (
+  const frame = (
     <AppFrame
       current="events"
       title={t(`eventNav.${area}`)}
@@ -693,6 +719,7 @@ export function EventScreen({
           now={now}
           onEventChange={change}
           onEventStale={reload}
+          offerLink={told.offerLink}
           addRef={guestsAdd}
           exportRef={guestsExport}
           tell={(words, action) => setToast({ eventId, area, words, action })}
@@ -751,6 +778,7 @@ export function EventScreen({
         <EventSeating
           key={event.id}
           event={event}
+          phase={phase}
           titleRef={title}
           opens={seatingOpens}
           onOpened={seatingOpened}
@@ -760,6 +788,8 @@ export function EventScreen({
         <EventMessages
           key={`${event.id}.${opensMessage ?? ''}`}
           event={event}
+          untold={told.banner}
+          toldSends={told.sent}
           opens={opensMessage}
           remind={reminding}
           onReminded={reminderOpened}
@@ -827,6 +857,7 @@ export function EventScreen({
           onClose={() => setDuplicating((now) => (now == null ? now : { ...now, open: false }))}
         />
       )}
+      {told.sheet}
       {event != null && editing != null && (
         <EventEditScreen
           key={editing.count}
@@ -840,6 +871,7 @@ export function EventScreen({
           }}
           onSaved={(saved, said) => {
             change(saved);
+            if (editing.part === 'dates' || editing.part === 'venue') told.offer();
             if (editing.part === 'cover') setCoverRefused(null);
             const closed = { ...editing, open: false, opener: partRef(editing.part), saved: true };
             setEditing(closed);
@@ -874,6 +906,44 @@ export function EventScreen({
         />
       )}
     </AppFrame>
+  );
+
+  return (
+    <EventAssistant
+      on={event != null && top.inEvent && account != null}
+      eventId={eventId}
+      eventName={event?.name ?? ''}
+      organisationId={event?.organisationId ?? null}
+      userId={account?.id ?? ''}
+      area={area}
+      shown={shownPlaces(outside?.role ?? null, hiddenAreas)}
+      onArea={chooseArea}
+      onDates={() => router.push(`/events/${encodeURIComponent(eventId)}/dates`)}
+      permissions={event?.permissions ?? []}
+      drafting={
+        event != null &&
+        (area === 'messages' || area === 'overview') &&
+        event.permissions.includes('messages.manage')
+          ? {
+              startsAt: event.startsAt,
+              endsAt: event.endsAt,
+              timeZone: event.timeZone,
+              closed: closedOf(event, now) != null,
+            }
+          : null
+      }
+      readsSchedule={event?.permissions.includes('run_of_show.read') === true}
+      managesSchedule={event?.permissions.includes('run_of_show.manage') === true}
+      readsBudget={event?.permissions.includes('budget.read') === true}
+      billing={
+        organisation != null &&
+        organisation.id === event?.organisationId &&
+        roleHolds(organisation, 'billing.manage')
+      }
+    >
+      {frame}
+      <AssistantSheet />
+    </EventAssistant>
   );
 }
 

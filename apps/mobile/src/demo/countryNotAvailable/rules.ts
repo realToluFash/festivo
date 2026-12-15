@@ -30,8 +30,6 @@ const NOT_AVAILABLE: ReadonlySet<string> = new Set([
   'SY',
 ]);
 
-export const NOT_AVAILABLE_LINE = 'Soirely isn’t available in this country.';
-
 function codeOf(country: string | null | undefined): string {
   return (country ?? '').trim().toUpperCase();
 }
@@ -40,13 +38,9 @@ export function notAvailable(country: string | null | undefined): boolean {
   return NOT_AVAILABLE.has(codeOf(country));
 }
 
-export function notAvailableLine(country: string | null | undefined): string | null {
-  return notAvailable(country) ? NOT_AVAILABLE_LINE : null;
-}
-
 /** General refuses a change only: an organisation already in such a country keeps it and saves. */
-export function refusedChange(saved: string, picked: string): string | null {
-  return codeOf(saved) === codeOf(picked) ? null : notAvailableLine(picked);
+export function refusedChange(saved: string, picked: string): boolean {
+  return codeOf(saved) !== codeOf(picked) && notAvailable(picked);
 }
 
 export function continueFrom(walk: Walk): 'stay' | 'onward' {

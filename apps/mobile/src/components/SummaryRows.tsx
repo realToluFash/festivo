@@ -339,6 +339,7 @@ export interface RowProps {
   titleMayBeAddress?: boolean;
   titleLines?: number | undefined;
   line?: string | undefined;
+  lineHiddenFromAccessibility?: boolean;
   /** Under the title in place of a plain line: a line with its own mark. */
   below?: ReactNode;
   lead?: ReactNode;
@@ -371,6 +372,7 @@ export function Row({
   titleMayBeAddress = false,
   titleLines,
   line,
+  lineHiddenFromAccessibility = false,
   below,
   lead,
   tag,
@@ -449,6 +451,9 @@ export function Row({
             weight="medium"
             wholeLines={ROW_LINE}
             accessible={grouped ? false : undefined}
+            importantForAccessibility={
+              lineHiddenFromAccessibility ? 'no-hide-descendants' : undefined
+            }
             style={styles.secondary}
           >
             {line}

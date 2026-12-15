@@ -34,7 +34,7 @@ import {
   TODAY,
   languageName,
 } from './GuestsSample.ts';
-import { guestPageShows } from './GuestsModel.ts';
+import { guestPageShows, replacedLine } from './GuestsModel.ts';
 import { REPLY_WORD, W, say } from './GuestsWords.ts';
 import { MessageGlyph } from '../messages/MessageMarks.tsx';
 import { type OptOutRow, optOutRowsOf } from './OptOuts.ts';
@@ -43,6 +43,9 @@ import { type WhatsAppRow, whatsAppRowOf } from './WhatsAppConsent.ts';
 import { receiptItems } from './ReplyReceiptRows.tsx';
 import { receiptShown, receiptWaitingLine } from './ReplyReceipt.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
+import { type ConversationRow, conversationRowOf } from './GuestConversation.ts';
+import { isHousehold } from './Household.ts';
+import { HouseholdBlock, answeredAsHouseholdItem } from './HouseholdParts.tsx';
 
 const REOPENED_ON = '2026-11-05';
 const TRIANGLE = [
@@ -115,6 +118,7 @@ export function GuestPage({
   locale,
   replies,
   replaced,
+  replacedSent = false,
   notReplaced,
   flagged,
   copyFailed,
@@ -126,6 +130,7 @@ export function GuestPage({
   actions,
   seat,
   remind = false,
+  conversation = conversationRowOf(null),
 }: {
   event: Shown;
   guest: SampleGuest | null;
@@ -135,6 +140,8 @@ export function GuestPage({
   locale: string;
   replies: 'closed' | 'reopened' | null;
   replaced: boolean;
+  /** sc-4330: Send was pressed on Tell {name}? after the replace. */
+  replacedSent?: boolean;
   /** sc-55558: the button the failed replace started from; its line goes under that button. */
   notReplaced: 'replace' | 'notice' | null;
   /** sc-55558: someone told us this guest's link reached the wrong person. */
@@ -153,6 +160,8 @@ export function GuestPage({
   seat?: ReactNode;
   /** sc-155983: the guest has no reply, the reader holds messages.manage and the event can send. */
   remind?: boolean;
+  /** sc-3976: Their conversation's row, its count and its latest message. */
+  conversation?: ConversationRow;
 }) {
   const shows = guestPageShows(phase, g != null);
   if (shows === 'notFound') return <NotFound onBack={actions.onBack} />;
@@ -178,6 +187,7 @@ export function GuestPage({
   );
   const kind = g.kind === 'walkin' ? 'walkin' : g.kind;
   const replied = g.kind === 'coming' || g.kind === 'maybe' || g.kind === 'notcoming';
+  const household = isHousehold(g);
   const { word, detail } = replyParts(g, locale, replyBy);
   const whatsApp = whatsAppRowOf(g.whatsApp, { mobile: g.phone != null, edits: owner }, (day) =>
     dayWords(day, locale),
@@ -235,6 +245,7 @@ export function GuestPage({
                   />
                 ),
               },
+              ...(household ? [answeredAsHouseholdItem()] : []),
               ...(receipt.receipts != null ? receiptItems(receipt.receipts, g.receiptLang) : []),
             ]}
           />
@@ -251,6 +262,7 @@ export function GuestPage({
           )}
         </View>
       )}
+      {household && <HouseholdBlock g={g} />}
       <View>
         <BlockHead
           title={W.details}
@@ -318,7 +330,7 @@ export function GuestPage({
                   { key: 'language', inset: 40, row: <LanguageRow g={g} /> },
                 ]
               : []),
-            ...g.companions.map((c, index) => ({
+            ...(household ? [] : g.companions).map((c, index) => ({
               key: `c${index}`,
               inset: 40,
               row: (
@@ -406,7 +418,7 @@ export function GuestPage({
                       row: (
                         <Row
                           title={say.linkReplaced(dayWords(TODAY, locale))}
-                          line={W.linkReplacedLine}
+                          line={replacedLine(replacedSent)}
                           lead={<LineIcon name="refresh" />}
                         />
                       ),
@@ -512,8 +524,8 @@ export function GuestPage({
         <View>
           <BlockHead title={W.theirConversation} />
           <Row
-            title={W.conversationTitle}
-            line={W.conversationLine}
+            title={conversation.title}
+            line={conversation.line}
             lead={<LineIcon name="chat" />}
             opens
             onPress={actions.onConversation}
