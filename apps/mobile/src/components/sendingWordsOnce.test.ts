@@ -29,6 +29,15 @@ describe('Sending words heard once with TalkBack (sc-162335)', () => {
     ).toHaveLength(2);
   });
 
+  it('a dialog confirms with its idle name on TalkBack while its sending words are read out', () => {
+    const dialog = source('AskLayer.tsx');
+
+    expect(dialog).toContain(
+      'accessibilityLabel={sendingName(Platform.OS, confirm.label, confirm.busy)}',
+    );
+    expect(dialog).toContain('useSendingWords(confirm?.busy)');
+  });
+
   it('the invitation pills keep their name, with the words they show', () => {
     const pills = source('OrgDropDown.tsx');
 

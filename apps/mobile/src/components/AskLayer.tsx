@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import {
   type LayoutChangeEvent,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -16,6 +17,7 @@ import { SETTLED_MS } from './Screen.tsx';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { type TextHandle, Text } from './Text.tsx';
 import { Title, useWholeWords } from './Title.tsx';
+import { sendingName } from '../kit/readOut.ts';
 import { useLayout } from '../layout/useLayout.ts';
 import { tokens } from '../theme/tokens.ts';
 import { TextAction, TurningMark } from './SummaryRows.tsx';
@@ -138,7 +140,7 @@ export function AskLayer({
           disabled
           style={styles.busy}
           accessibilityRole="button"
-          accessibilityLabel={confirm.busy}
+          accessibilityLabel={sendingName(Platform.OS, confirm.label, confirm.busy)}
           accessibilityState={{ disabled: true, busy: true }}
           testID={confirm.testID}
         >
