@@ -90,7 +90,7 @@ describe('an event’s page in a phone browser (sc-55397)', () => {
   });
 
   it(
-    'lists Service between Menu and Seating, opening the event’s Service (sc-160238)',
+    'lists Service between Menu and Seating, opening Service’s handoff as the product does (sc-160238)',
     SLOW,
     async () => {
       atPhoneWidth();
@@ -108,7 +108,8 @@ describe('an event’s page in a phone browser (sc-55397)', () => {
       ]);
       fireEvent.click(within(sheet).getByRole('link', { name: 'Service' }));
 
-      expect(router.state.location.pathname).toBe(`/demo/events/${HANDOFF_EVENT}/service`);
+      expect(router.state.location.search).toBe('?area=service');
+      expect(await screen.findByText('Service', { selector: '.ho-area' })).toBeTruthy();
     },
   );
 

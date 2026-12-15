@@ -9,7 +9,6 @@ import { PHONE_WIDTH, usePhoneWidth } from '../phoneWidth.ts';
 import { DemoBell } from './DemoBell.tsx';
 import { NotFound } from '../routes/public/NotFound.tsx';
 import { AREA_NAMES } from './assistantPanel.ts';
-import { AREAS } from './events.ts';
 import {
   type Handoff,
   HW,
@@ -166,33 +165,18 @@ function HandoffMenu({
           </Link>
           <ul className="today-places">
             {NAV_AREAS.map((area) => {
-              if (area === 'service')
-                return (
-                  <li key={area}>
-                    <Link
-                      className="today-place"
-                      to={`/demo/events/${handoff.eventId}/service`}
-                      onClick={onClose}
-                    >
-                      <Glyph name="flame" />
-                      {AREA_NAMES.service}
-                    </Link>
-                  </li>
-                );
-              const one = AREAS.find((each) => each.area === area);
-              if (one == null) return null;
-              const current = one.area === handoff.area;
+              const current = area === handoff.area;
 
               return (
-                <li key={one.area}>
+                <li key={area}>
                   <Link
                     className={current ? 'today-place is-on' : 'today-place'}
-                    to={handoffAt(handoff, one.area, params)}
+                    to={handoffAt(handoff, area, params)}
                     aria-current={current ? 'page' : undefined}
                     onClick={onClose}
                   >
-                    <Glyph name={SIDE_AREA_GLYPHS[one.area]} />
-                    {one.name}
+                    <Glyph name={area === 'service' ? 'flame' : SIDE_AREA_GLYPHS[area]} />
+                    {AREA_NAMES[area]}
                   </Link>
                 </li>
               );
