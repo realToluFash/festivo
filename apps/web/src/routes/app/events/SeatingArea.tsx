@@ -845,12 +845,12 @@ function Plan({
   const [placeChoose, chooseBottom] = useChooseBottom();
   const empty =
     plan == null || plan.counts.tables + plan.counts.rows + plan.counts.singleSeats === 0;
-  const choosing = !locked && !empty;
+  const reserveChooseSpace = !readOnly && !empty;
   const camera = useCamera(
     event.id,
     plan == null ? null : { w: plan.widthCm, l: plan.lengthCm },
     size,
-    choosing ? (chooseBottom ?? CHOOSE_BOTTOM) : null,
+    reserveChooseSpace ? (chooseBottom ?? CHOOSE_BOTTOM) : null,
   );
   const canvasNode = useRef<HTMLDivElement | null>(null);
   const [placeTools, tools] = useTools();

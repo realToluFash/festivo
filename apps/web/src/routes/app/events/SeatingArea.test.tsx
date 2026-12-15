@@ -11889,6 +11889,26 @@ describe('Changes not saved, kept on this device (sc-5029)', () => {
     expect(furniture(sent)).toEqual([]);
   });
 
+  it('keeps the room caption at its fitted position under the restore question', async () => {
+    signedIn();
+    const answers = { 'GET /api/events/ev_1/seating-plan': room([table()]).get };
+    const captionY = () => document.querySelector('.st-room-line')?.getAttribute('y');
+    const normal = await onSeatingMounted(answers);
+
+    await screen.findByRole('group', { name: 'Add to the room' });
+    const fittedY = captionY();
+
+    expect(fittedY).toBeTruthy();
+    normal.unmount();
+
+    keepStep('ev_1', 'u_folake', { token: 'a', items: [moved('t1', 1300)] });
+    await onSeating(answers);
+
+    await screen.findByRole('button', { name: 'Restore' });
+    expect(screen.queryByRole('group', { name: 'Add to the room' })).toBeNull();
+    expect(captionY()).toBe(fittedY);
+  });
+
   it('restores the kept steps in order with their versions, then Undo takes back only what it saved', async () => {
     signedIn();
     keepStep('ev_1', 'u_folake', { token: 'a', items: [moved('t1', 1300)] });
