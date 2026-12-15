@@ -52,7 +52,9 @@ import {
 } from './TellKinds.ts';
 import type { FilterOption } from './Reach.ts';
 import { formatCount, EVENT_ENDS, MATCHES } from './MessagesSample.ts';
-import { W, say } from './MessagesWords.ts';
+import { CHANNEL_WORD, W, say } from './MessagesWords.ts';
+import type { Sender } from './NoticeStates.ts';
+import { sayNotice } from './NoticeWords.ts';
 import { type SoirelyStop, refusalOf } from './SoirelyStop.ts';
 import { StopNotice, StopRefusalLine } from './SoirelyStopParts.tsx';
 
@@ -653,6 +655,7 @@ export function MatchPicker({
   picks = MATCHES,
   first = { search: 'Dubois', picked: MATCHES[0]?.name ?? '' },
   hinted = true,
+  senders = [],
 }: {
   open: boolean;
   phone: boolean;
@@ -663,7 +666,9 @@ export function MatchPicker({
   picks?: readonly { name: string; line: string }[];
   first?: { search: string; picked: string };
   hinted?: boolean;
+  senders?: readonly Sender[];
 }) {
+  const [sender, setSender] = useState(senders[0]?.address ?? address);
   const [search, setSearch] = useState(first.search);
   const [picked, setPicked] = useState(first.picked);
   const searchRef = useRef<TextInputInstance>(null);
@@ -677,8 +682,39 @@ export function MatchPicker({
     return () => clearTimeout(later);
   }, [open, laidOut]);
   const shown = picks.filter((one) => one.name.toLowerCase().includes(search.trim().toLowerCase()));
+  const several = senders.length > 1;
   const body = (
     <>
+      {several && (
+        <View accessibilityRole="radiogroup">
+          <Text size={13.5} weight="semibold" style={[styles.secondary, styles.line135]}>
+            {sayNotice.whichSender}
+          </Text>
+          {senders.map((one) => {
+            const channel = CHANNEL_WORD[one.channel];
+            const why =
+              one.why === 'byHand'
+                ? sayNotice.senderByHand(channel)
+                : sayNotice.senderShared(channel, one.count);
+
+            return (
+              <Row
+                key={one.address}
+                title={one.address}
+                line={why}
+                lead={<RadioMark on={one.address === sender} />}
+                accent={one.address === sender}
+                pad={tokens.spaceSm}
+                onPress={() => setSender(one.address)}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: one.address === sender }}
+                accessibilityLabel={`${one.address}, ${why}`}
+                testID={`messages.match.sender.${one.channel}`}
+              />
+            );
+          })}
+        </View>
+      )}
       <SearchField
         ref={searchRef}
         typed={search}
@@ -711,9 +747,9 @@ export function MatchPicker({
           />
         ))}
       </View>
-      {hinted && (
+      {(hinted || several) && (
         <Text size={13.5} weight="medium" style={[styles.secondary, styles.line135]}>
-          {say.matchHint(address, picked)}
+          {several ? sayNotice.moveHint(sender, picked) : say.matchHint(address, picked)}
         </Text>
       )}
     </>

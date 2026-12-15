@@ -1,7 +1,8 @@
 import { useId, useRef, useState } from 'react';
 
 import { Glyph } from '../components/Glyph.tsx';
-import { CLOCK, ENDS, MATCHES, MW, UNKNOWN, ZONE, filled } from './messages.ts';
+import { CLOCK, ENDS, MATCHES, MW, UNKNOWN, ZONE, channelWord, filled } from './messages.ts';
+import { NW, type Sender } from './messagesNotice.ts';
 import { Dialog } from '../components/SettingsParts.tsx';
 
 const FOLD = (text: string) =>
@@ -17,14 +18,19 @@ export function MatchPicker({
   picks = MATCHES,
   first = { query: 'Dubois', picked: 'Camille Dubois' },
   hinted = true,
+  senders = [],
 }: {
   onMatch: (name: string) => void;
   onCancel: () => void;
   picks?: readonly { name: string; line: string }[];
   first?: { query: string; picked: string };
   hinted?: boolean;
+  senders?: readonly Sender[];
 }) {
   const search = useRef<HTMLInputElement>(null);
+  const [sender, setSender] = useState(senders[0]?.address ?? UNKNOWN.address);
+  const several = senders.length > 1;
+  const senderName = useId();
   const [query, setQuery] = useState(first.query);
   const [picked, setPicked] = useState(first.picked);
   const name = useId();
@@ -42,6 +48,31 @@ export function MatchPicker({
       onConfirm={() => onMatch(picked)}
     >
       <div className="mg-pick">
+        {several && (
+          <fieldset className="mg-radios">
+            <legend className="mg-pick-legend">{NW.whichSender}</legend>
+            {senders.map((one) => (
+              <label key={one.address} className="mg-radio-row is-person">
+                <input
+                  type="radio"
+                  name={senderName}
+                  className="desk-radio"
+                  checked={one.address === sender}
+                  onChange={() => setSender(one.address)}
+                />
+                <span className="mg-pick-name">{one.address}</span>
+                <span className="mg-pick-line">
+                  {one.why === 'byHand'
+                    ? filled(NW.senderByHand, { channel: channelWord(one.channel) })
+                    : filled(NW.senderShared, {
+                        channel: channelWord(one.channel),
+                        count: one.count,
+                      })}
+                </span>
+              </label>
+            ))}
+          </fieldset>
+        )}
         <label className="mg-search">
           <Glyph name="search" size={16} />
           <input
@@ -53,7 +84,7 @@ export function MatchPicker({
             onChange={(event) => setQuery(event.target.value)}
           />
         </label>
-        <fieldset className="mg-radios" aria-describedby={hinted ? hintId : undefined}>
+        <fieldset className="mg-radios" aria-describedby={hinted || several ? hintId : undefined}>
           <legend className="desk-unseen">{MW.whoIsThis}</legend>
           {found.map((one) => (
             <label key={one.name} className="mg-radio-row is-person">
@@ -69,9 +100,11 @@ export function MatchPicker({
             </label>
           ))}
         </fieldset>
-        {hinted && (
+        {(hinted || several) && (
           <p id={hintId} className="mg-tell-hint">
-            {filled(MW.matchHint, { address: UNKNOWN.address, name: picked })}
+            {several
+              ? filled(NW.moveHint, { address: sender, name: picked })
+              : filled(MW.matchHint, { address: UNKNOWN.address, name: picked })}
           </p>
         )}
       </div>

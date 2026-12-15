@@ -391,11 +391,13 @@ function GuestThread({
             ? match == null
               ? `${MW.email} · ${MW.notMatched}`
               : `${UNKNOWN.address} · ${MW.matchedByHand}`
-            : kase?.shared != null
-              ? filled(NW.sharedBy, kase.shared)
-              : hidden
-                ? ''
-                : guest.contact
+            : (kase?.senders?.length ?? 0) > 1
+              ? filled(NW.sendersToMove, { count: kase?.senders?.length ?? 0 })
+              : kase?.shared != null
+                ? filled(NW.sharedBy, kase.shared)
+                : hidden
+                  ? ''
+                  : guest.contact
         }
         action={
           <>
@@ -541,6 +543,7 @@ function GuestThread({
                 picks: SHARERS,
                 first: { query: 'Mensah', picked: name },
                 hinted: false,
+                senders: kase.senders ?? [],
               })}
           onCancel={() => {
             setPicking(false);

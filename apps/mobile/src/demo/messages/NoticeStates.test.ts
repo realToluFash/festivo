@@ -58,6 +58,7 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
       'kwame',
       'unknown',
       'kwame',
+      'kwame',
       'ines',
       'marta',
       'valentina',
@@ -311,6 +312,19 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
     const told = reduce(m, { type: 'tellBy', key: 'valentina', channel: 'email' });
 
     expect(tellingBy(told, 'valentina')).toBe('email');
+  });
+
+  it('names two senders Change guest can move, and asks which one the move is for', () => {
+    const m = startOf('severalSenders', false);
+
+    expect(headLineOf(m, 'kwame')).toBe('2 senders matched by hand or shared');
+    expect(caseFor(m, 'kwame')?.senders?.map((one) => one.address)).toEqual([
+      'kwame.mensah@outlook.com',
+      '+44 7700 900412',
+    ]);
+    expect(sayNotice.moveHint('+44 7700 900412', 'Abena Mensah')).toBe(
+      'Messages from +44 7700 900412, and later ones, move to Abena Mensah in this event. Their own contact details don’t change.',
+    );
   });
 
   it('leaves out a part of the badge that is 0, and shows no badge at 0', () => {

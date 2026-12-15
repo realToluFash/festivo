@@ -1038,6 +1038,7 @@ export function MessagesScreen({
               picks: SHARERS,
               first: { search: 'Mensah', picked: GUESTS[m.notice.key].name },
               hinted: false,
+              senders: m.notice.senders ?? [],
             })}
         onClose={() => dispatch({ type: 'matching', open: false })}
         onMatch={(name) => {

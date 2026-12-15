@@ -30,6 +30,7 @@ export const NOTICE_STATES = [
   { key: 'textsBackOn', name: 'Texts back on after START' },
   { key: 'attachmentsNotKept', name: 'Attachments not kept' },
   { key: 'sharedNumber', name: 'A number two guests share' },
+  { key: 'severalSenders', name: 'Two senders Change guest can move' },
   { key: 'readOnly', name: 'Read-only member' },
   { key: 'noChannel', name: 'A guest no channel can tell' },
   { key: 'unnamedGuest', name: 'A guest with no name' },
@@ -57,9 +58,14 @@ export type Extra =
   | { kind: 'stopped'; channel: 'sms' | 'whatsApp'; at: string }
   | { kind: 'started'; at: string }
   | { kind: 'shared'; count: number }
+  | { kind: 'byHand'; address: string; by: string }
   | { kind: 'later'; text: string; at: string; attachments: number };
 
 export type Asking = 'ready' | 'sent' | 'failed' | 'limited';
+
+export type Sender = { address: string; channel: Channel } & (
+  { why: 'byHand' } | { why: 'shared'; count: number }
+);
 
 export interface NoticeCase {
   id: GuestId | 'unknown';
@@ -73,6 +79,8 @@ export interface NoticeCase {
   quiet?: string;
   ask?: Asking;
   shared?: { number: string; count: number };
+  /** More than one sender Change guest can move: the picker asks which first (dev5, #174746). */
+  senders?: readonly Sender[];
   hidden?: boolean;
   /** No address or number on record: the answer goes on their page and no notice line shows. */
   noChannel?: boolean;
@@ -82,6 +90,9 @@ export const TEXTED_STOP_AT = '2026-11-02T21:40:00Z';
 export const ZONE = 'Europe/London';
 export const QUIET_UNTIL = '09:00';
 export const SHARED_NUMBER = '+44 7700 900412';
+export const HAND_ADDRESS = 'kwame.mensah@outlook.com';
+export const HAND_TEXT = 'Is there parking for two cars? My brother is driving too.';
+const HAND_BY = 'Folake Adeyemi';
 
 const LANGUAGES: Partial<Record<GuestId, string>> = {
   ines: 'pt',
@@ -178,6 +189,21 @@ export function noticeCaseOf(state: string | null): NoticeCase | null {
         id: 'kwame',
         extras: [{ kind: 'shared', count: 2 }],
         shared: { number: SHARED_NUMBER, count: 2 },
+      };
+    case 'severalSenders':
+      return {
+        id: 'kwame',
+        extras: [
+          { kind: 'shared', count: 2 },
+          { kind: 'day', day: NW.today },
+          { kind: 'byHand', address: HAND_ADDRESS, by: HAND_BY },
+          { kind: 'later', text: HAND_TEXT, at: '08:52', attachments: 0 },
+        ],
+        shared: { number: SHARED_NUMBER, count: 2 },
+        senders: [
+          { address: HAND_ADDRESS, channel: 'email', why: 'byHand' },
+          { address: SHARED_NUMBER, channel: 'sms', why: 'shared', count: 2 },
+        ],
       };
     case 'readOnly':
       return { id: 'ines', hidden: true };

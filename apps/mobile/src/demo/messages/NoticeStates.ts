@@ -10,6 +10,7 @@ import {
   LOW_BALANCE,
   type MarkKey,
   PREVIEW,
+  READER,
   type SampleGuest,
 } from './MessagesSample.ts';
 import { type ChannelKey, W, say } from './MessagesWords.ts';
@@ -35,6 +36,7 @@ export const NOTICE_STATES = [
   'textsBackOn',
   'attachmentsNotKept',
   'sharedNumber',
+  'severalSenders',
   'readOnly',
   'noChannel',
   'unnamedGuest',
@@ -62,6 +64,7 @@ export type Extra =
   | { kind: 'stopped'; channel: 'sms' | 'wa'; time: string }
   | { kind: 'started'; time: string }
   | { kind: 'shared'; count: number }
+  | { kind: 'byHand'; address: string; by: string }
   | { kind: 'later'; text: string; time: string; attachments: number };
 
 export type Asking = 'ready' | 'sent' | 'failed' | 'limited';
@@ -73,6 +76,10 @@ export interface Turn {
   head?: string;
   asked?: Partial<SampleGuest['asked']>;
 }
+
+export type Sender = { address: string; channel: ChannelKey } & (
+  { why: 'byHand' } | { why: 'shared'; count: number }
+);
 
 export interface NoticeCase {
   key: GuestKey;
@@ -87,6 +94,8 @@ export interface NoticeCase {
   quiet?: string;
   ask?: Asking;
   shared?: { number: string; count: number };
+  /** More than one sender Change guest can move: the picker asks which first (dev5, #174746). */
+  senders?: readonly Sender[];
   hidden?: boolean;
   noChannel?: boolean;
 }
@@ -94,6 +103,8 @@ export interface NoticeCase {
 export const TEXTED_STOP_AT = '2026-11-02T21:40:00Z';
 export const QUIET_UNTIL = '09:00';
 export const SHARED_NUMBER = '+44 7700 900412';
+export const HAND_ADDRESS = 'kwame.mensah@outlook.com';
+export const HAND_TEXT = 'Is there parking for two cars? My brother is driving too.';
 export const LATER_TEXT =
   'Our train gets in at 16:10. The tickets are attached, in case the shuttle can meet it. Marc';
 
@@ -186,6 +197,21 @@ export function noticeCaseOf(state: string | null): NoticeCase | null {
         key: 'kwame',
         extras: [{ kind: 'shared', count: 2 }],
         shared: { number: SHARED_NUMBER, count: 2 },
+      };
+    case 'severalSenders':
+      return {
+        key: 'kwame',
+        extras: [
+          { kind: 'shared', count: 2 },
+          { kind: 'today' },
+          { kind: 'byHand', address: HAND_ADDRESS, by: READER },
+          { kind: 'later', text: HAND_TEXT, time: '08:52', attachments: 0 },
+        ],
+        shared: { number: SHARED_NUMBER, count: 2 },
+        senders: [
+          { address: HAND_ADDRESS, channel: 'email', why: 'byHand' },
+          { address: SHARED_NUMBER, channel: 'sms', why: 'shared', count: 2 },
+        ],
       };
     case 'readOnly':
       return { key: 'ines', hidden: true };
@@ -288,8 +314,10 @@ export function headLineOf(
   key: GuestKey,
   locale = 'en',
 ): string {
-  const shared = caseFor(m, key)?.shared;
+  const kase = caseFor(m, key);
+  const shared = kase?.shared;
 
+  if ((kase?.senders?.length ?? 0) > 1) return sayNotice.sendersToMove(kase?.senders?.length ?? 0);
   if (shared != null) return sayNotice.sharedBy(shared.number, shared.count);
 
   return readsOnly(m) ? languageOf(key, locale) : guestOf(m, key).head;

@@ -278,6 +278,33 @@ describe('a guest’s conversation at a desk (sc-3976)', () => {
     expect(screen.getByRole('dialog', { name: 'Who is this?' })).toBeDefined();
   });
 
+  it('asks which sender Change guest moves when two can be moved', SLOW, async () => {
+    await messages('severalSenders');
+
+    expect(screen.getByText('2 senders matched by hand or shared')).toBeDefined();
+    expect(
+      screen.getByText(
+        'Matched to Kwame Mensah by Folake Adeyemi. Later emails from kwame.mensah@outlook.com land here.',
+      ),
+    ).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Change guest' }));
+    const picker = screen.getByRole('dialog', { name: 'Who is this?' });
+
+    const which = within(picker).getByRole('group', { name: 'Which sender?' });
+
+    expect(
+      (within(which).getByRole('radio', { name: /kwame\.mensah@outlook\.com/ }) as HTMLInputElement)
+        .checked,
+    ).toBe(true);
+    fireEvent.click(within(which).getByRole('radio', { name: /\+44 7700 900412/ }));
+
+    expect(
+      within(picker).getByText(
+        'Messages from +44 7700 900412, and later ones, move to Kwame Mensah in this event. Their own contact details don’t change.',
+      ),
+    ).toBeDefined();
+  });
+
   it('gives a Read-only member no answer box, no addresses and no New', SLOW, async () => {
     await messages('readOnly');
 
