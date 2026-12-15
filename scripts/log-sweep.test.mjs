@@ -24,33 +24,34 @@ const sweep = (files) => {
 };
 
 describe('the log sweep (sc-154706)', () => {
-  it('removes lines older than 30 days and keeps the rest whole', () => {
+  it('removes lines older than 30 days from a rotated file and keeps the rest whole', () => {
     const kept = line('new one', 2) + line('new two', 0);
-    const { read } = sweep({ 'abc-json.log': line('old one', 45) + line('old two', 31) + kept });
-    expect(read('abc-json.log')).toBe(kept);
+    const { read } = sweep({ 'abc-json.log.2': line('old one', 45) + line('old two', 31) + kept });
+    expect(read('abc-json.log.2')).toBe(kept);
   });
 
-  it('sweeps a rotated file too', () => {
-    const kept = line('new', 1);
-    const { read } = sweep({ 'abc-json.log.1': line('old', 40) + kept });
-    expect(read('abc-json.log.1')).toBe(kept);
-  });
-
-  it('leaves a file with nothing old untouched', () => {
-    const content = line('a', 3) + line('b', 1);
+  it('never touches the live file, which Docker writes at its own offset', () => {
+    const content = line('old', 45) + line('new', 1);
     const { out, read } = sweep({ 'abc-json.log': content });
     expect(read('abc-json.log')).toBe(content);
     expect(out).toBe('');
   });
 
+  it('leaves a file with nothing old untouched', () => {
+    const content = line('a', 3) + line('b', 1);
+    const { out, read } = sweep({ 'abc-json.log.1': content });
+    expect(read('abc-json.log.1')).toBe(content);
+    expect(out).toBe('');
+  });
+
   it('keeps a line it cannot read, and everything after it', () => {
     const rest = 'not json\n' + line('later', 50);
-    const { read } = sweep({ 'abc-json.log': line('old', 40) + rest });
-    expect(read('abc-json.log')).toBe(rest);
+    const { read } = sweep({ 'abc-json.log.1': line('old', 40) + rest });
+    expect(read('abc-json.log.1')).toBe(rest);
   });
 
   it('empties a file whose lines are all old', () => {
-    const { read } = sweep({ 'abc-json.log': line('a', 60) + line('b', 40) });
-    expect(read('abc-json.log')).toBe('');
+    const { read } = sweep({ 'abc-json.log.3': line('a', 60) + line('b', 40) });
+    expect(read('abc-json.log.3')).toBe('');
   });
 });

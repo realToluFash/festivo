@@ -189,10 +189,10 @@ for every other issue, at one hour. Both fire on any event of the issue.
 
 ### How long a log line is kept
 
-**30 days at most**, or sooner when a container's 50 MB × 5 files cap (`x-logging`'s
+**30 days at most once rotated** (a live file is kept until it rotates), or sooner when a container's 50 MB × 5 files cap (`x-logging`'s
 `max-size` and `max-file`) is reached, whichever comes first. Docker rotates by size only,
 so the `log-sweep` container (`deploy/log-sweep/sweep.sh`) deletes every line whose time is
-more than `LOG_RETENTION_DAYS` (30) old, from every container's `*-json.log*` files, once an
+more than `LOG_RETENTION_DAYS` (30) old, from every container's rotated log files, once an
 hour. `docker compose logs` shows what is left. Caddy keeps no access log. The Privacy
 notice's "Server logs" row says this and nothing else; change both together.
 
@@ -201,9 +201,12 @@ To prove it on a stack, with a line older than 30 days written into a container'
 line is gone from `docker compose logs <service>` and a newer one stays. The script itself is
 checked in CI by `scripts/log-sweep.test.mjs`, with lines in Docker's real shape.
 
-The sweep shifts the live file in place while Docker appends to it. It skips a file Docker
-rotated mid-sweep and moves lines appended mid-copy up behind the rest; a line written in the
-microseconds between its last size check and the truncate is lost. That window is accepted.
+The sweep touches only the rotated files (`*-json.log.1` to `.4`), rewriting each without
+its old lines and swapping it in by rename; a file Docker rotated meanwhile is left for the
+next hour. It never touches the live `*-json.log`: Docker writes it at its own offset, so
+shifting it from outside leaves NUL holes that stop `docker compose logs`. **A quiet
+container's live file can therefore hold lines older than 30 days until it reaches 50 MB and
+rotates.** Closing that needs a change of log driver (sc-154706, open question to [pm]).
 
 `log-sweep` mounts `/var/lib/docker/containers` **writable** and runs as root, for as long as
 the stack is up: it can change every container's `config.v2.json` and `hostconfig.json`,
