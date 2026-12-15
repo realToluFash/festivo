@@ -6013,7 +6013,7 @@
       "notReached": "Não chegou",
       "heldNoCredits": "Não há créditos. A mensagem será enviada se adicionar créditos antes do início do evento.",
       "tooLateNoCredits": "Não havia créditos no início do evento. O envio não foi cobrado.",
-      "beforeTexts": "Também por SMS e WhatsApp",
+      "beforeTexts": "Por SMS e WhatsApp",
       "credits_one": "Cerca de {{count, number}} crédito",
       "credits_other": "Cerca de {{count, number}} créditos",
       "credits_many": "Cerca de {{count, number}} de créditos",
