@@ -458,6 +458,8 @@ export function AssistantBody({
   halfSheet?: boolean;
 }) {
   const { fontScale } = useWindowDimensions();
+  const { i18n } = useTranslation();
+  const prompt = assistant.promptIn === 'fr' ? i18n.getFixedT('fr')('assistant.input') : AA.input;
   const scroll = useRef<ScrollViewInstance>(null);
   const cardLine = useRef<HostInstance>(null);
   const cardFoot = useRef<HostInstance>(null);
@@ -730,7 +732,7 @@ export function AssistantBody({
               input={input}
               value={assistant.typed}
               onChangeText={assistant.type}
-              label={AA.input}
+              label={prompt}
               action={
                 assistant.pending == null ? (
                   <Pill

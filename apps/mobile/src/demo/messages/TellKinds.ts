@@ -1,3 +1,5 @@
+import { type Translate, tellWhatsAppHold } from '@soirely/domain';
+
 import { instantOf } from '../events/EventsModel.ts';
 import type { SampleEvent } from '../events/EventsSample.ts';
 import type { TellChange } from './MessagesModel.ts';
@@ -365,12 +367,22 @@ export function sendingWords(change: TellChange): string {
     : say.sendingTo((change.figures ?? STANDARD).count);
 }
 
-/** The top-up line names the paid channels the audience gets, and only says every email still goes when email is in it; with nothing held there is no line (sc-171830, sc-175678). */
-export function heldWords(change: TellChange): string | null {
-  if (change.held == null || change.held <= 0) return null;
-  const figures = change.figures ?? STANDARD;
+export function heldWords(change: TellChange, t: Translate): string | null {
+  const count = change.held ?? 0;
+  if (count <= 0) return null;
 
-  return say.held(change.held, figures.sms > 0, figures.email > 0);
+  const { email, sms, wa } = change.figures ?? STANDARD;
+  const hold = tellWhatsAppHold({
+    toldByEmail: email,
+    toldByTexts: sms,
+    toldByWhatsApp: wa,
+    textsHeld: 0,
+    whatsAppHeld: count,
+  });
+
+  if (hold != null) return t(`tellGuests.${hold.key}`, { count: hold.count });
+
+  return sms > 0 ? t('eventMessages.smsHeld', { count }) : null;
 }
 
 /** The quiet-hours line names exactly the paid channels in the audience (sc-171830). */

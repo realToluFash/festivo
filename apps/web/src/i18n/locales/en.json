@@ -4352,7 +4352,7 @@
     },
     "sendInvitations": "Send invitations",
     "sendInvitation": "Send invitation",
-    "sendInvitationLine": "Soirely sends it to them by email or text.",
+    "sendInvitationLine": "Soirely can send it by email, text or WhatsApp.",
     "sendReminder": "Send reminder",
     "sendReminderLine": "Opens New message with them chosen."
   },
@@ -11865,6 +11865,14 @@
     }
   },
   "tellGuests": {
+    "bothHeld_one": "{{count, number}} text or WhatsApp message will wait until you top up. Every email still goes.",
+    "bothHeld_other": "{{count, number}} texts and WhatsApp messages will wait until you top up. Every email still goes.",
+    "bothHeldNoEmail_one": "{{count, number}} text or WhatsApp message will wait until you top up.",
+    "bothHeldNoEmail_other": "{{count, number}} texts and WhatsApp messages will wait until you top up.",
+    "whatsAppHeld_one": "{{count, number}} WhatsApp message will wait until you top up. Every email still goes.",
+    "whatsAppHeld_other": "{{count, number}} WhatsApp messages will wait until you top up. Every email still goes.",
+    "whatsAppHeldNoEmail_one": "{{count, number}} WhatsApp message will wait until you top up.",
+    "whatsAppHeldNoEmail_other": "{{count, number}} WhatsApp messages will wait until you top up.",
     "tellGuests": "Tell guests?",
     "tellTitle_one": "Tell {{count, number}} guest?",
     "tellTitle_other": "Tell {{count, number}} guests?",

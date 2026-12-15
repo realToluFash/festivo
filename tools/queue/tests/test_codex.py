@@ -1,6 +1,7 @@
 import json
 import pathlib
 import shutil
+import subprocess
 import tempfile
 import threading
 import time
@@ -33,6 +34,21 @@ class Command(unittest.TestCase):
                                 ["/repo/.git", "/repo/.git"])
         named = [argv[at + 1] for at, word in enumerate(argv) if word == "--add-dir"]
         self.assertEqual(named, ["/scratch", "/repo/.git"])
+
+    def test_a_worktree_may_write_its_own_git_folder_as_well_as_the_repository(self):
+        with tempfile.TemporaryDirectory() as root:
+            root = pathlib.Path(root).resolve()
+            git = lambda *words, cwd=root / "main": subprocess.run(
+                ["git", *words], cwd=cwd, check=True, capture_output=True)
+            (root / "main").mkdir()
+            git("init", "-q")
+            git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty",
+                "-m", "i")
+            git("worktree", "add", "-q", str(root / "soirely-dev3"))
+            self.assertEqual(runner.git_folders(root / "soirely-dev3"),
+                             [str(root / "main" / ".git"),
+                              str(root / "main" / ".git" / "worktrees" / "soirely-dev3")])
+            self.assertEqual(runner.git_folders(root / "main"), [str(root / "main" / ".git")])
 
     def test_no_claude_token_or_folder_reaches_codex(self):
         with mock.patch.dict("os.environ", {"CLAUDE_CODE_OAUTH_TOKEN": "t",

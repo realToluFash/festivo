@@ -37,10 +37,12 @@ export interface WhoCan {
 
 export type RowAction = 'trySms' | AddressFix | 'markTold' | 'undoTold';
 
+export type WhoReachLine = ReachLine & { under?: string };
+
 export interface WhoPerson {
   guestId: string;
   name: string;
-  lines: ReachLine[];
+  lines: WhoReachLine[];
   deliveries: GuestMessageDelivery[];
   updated: AddressUpdate[];
   actions: RowAction[];
@@ -223,12 +225,11 @@ export function whoView(
                 ...line,
                 mark: own.kind === 'held' ? line.mark : 'none',
                 word,
-                details: [
-                  ...(own.kind === 'notReached'
+                details:
+                  own.kind === 'notReached'
                     ? [t(`eventMessages.${notSentOnKey(delivery.channel, delivery.reason)}`)]
-                    : []),
-                  ...(own.under ? [t(`eventMessages.automatic.${own.under}`)] : []),
-                ],
+                    : [],
+                ...(own.under == null ? {} : { under: t(`eventMessages.automatic.${own.under}`) }),
               };
             }),
       deliveries: lines,

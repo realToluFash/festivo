@@ -74,6 +74,11 @@ export const ASSISTANT_BOARDS: readonly AssistantBoard[] = [
     'Budget · title row, assistant open',
     'Budget whole; in English at the default text size, Live, Assistant and the bell stay beside the title on one line, on the 11-inch iPad and the mini alike',
   ),
+  at(
+    'promptFr',
+    'Input · the French prompt',
+    'Empty, the field grows to show its whole prompt; typed text stays at two lines at the largest text and scrolls inside',
+  ),
 ];
 
 const drafted = (state: DraftState, title: string, what: string): AssistantBoard => ({

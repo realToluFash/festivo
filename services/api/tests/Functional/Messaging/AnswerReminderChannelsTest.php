@@ -7,6 +7,7 @@ namespace App\Tests\Functional\Messaging;
 use App\Domain\Billing\Catalogue\Catalogue;
 use App\Domain\Guest\Reminder\AnswerReminder;
 use App\Domain\Guest\Reminder\AnswerReminders;
+use App\Domain\Messaging\EmailSuppressions;
 use App\Domain\Messaging\GuestMessages\GuestSuppressions;
 use App\Domain\Messaging\GuestMessages\WhatsAppConsents;
 use App\Domain\Messaging\NotificationWorker;
@@ -20,6 +21,7 @@ use App\Entity\Organisation;
 use App\Entity\User;
 use App\Enum\GuestChannel;
 use App\Enum\GuestSuppressionReason;
+use App\Enum\MailProviderReport;
 use App\Enum\NotificationAudienceKind;
 use App\Enum\WhatsAppConsentHow;
 use App\Tests\ApiTestCase;
@@ -129,6 +131,20 @@ final class AnswerReminderChannelsTest extends ApiTestCase
             $chidi => [['sms', 'failed', 'opted_out'], ['email', 'sent', null]],
             $dayo => [['sms', 'failed', 'opted_out'], ['email', 'failed', 'no_address']],
         ], $this->deliveries());
+    }
+
+    #[Test]
+    public function anAnswerReminderSkipsTheStoppedEmailAndStillSendsTheInvitationChannelText(): void
+    {
+        $ada = $this->add('Ada Obi', 'ada@example.test', '+447700900001');
+        $this->invite([$ada], ['email', 'sms']);
+        self::service(EmailSuppressions::class)->suppress('ada@example.test', MailProviderReport::Complained);
+
+        $this->remindAt(self::FIRST_DAY);
+
+        self::assertSame([], $this->emailed());
+        self::assertSame(['+447700900001'], $this->texted());
+        self::assertSame([$ada => [['email', 'failed', 'complained'], ['sms', 'sent', null]]], $this->deliveries());
     }
 
     #[Test]

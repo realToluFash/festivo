@@ -3146,18 +3146,48 @@ export async function reversePorts(
   }
 }
 
+export const STOP_UNIT_AT = 15;
+
+export async function waitForEmulatorStop({
+  online,
+  stopping,
+  stopUnit,
+  wait = pause,
+  seconds = 60,
+}) {
+  for (let i = 0; i < seconds; i++) {
+    if (!online() && !stopping()) return true;
+    if (i === STOP_UNIT_AT) stopUnit();
+    await wait(1000);
+  }
+  return false;
+}
+
+// A unit that outlived its emulator keeps its name, and systemd-run --unit= then refuses to reuse it.
+export function clearEmulatorUnit(unit, { state, stop, reset }) {
+  const was = state(unit);
+  if (!was || was === 'inactive') return;
+  stop(unit);
+  if (was === 'failed' || state(unit) === 'failed') reset(unit);
+}
+
+export function emulatorUnitStopper(unit, { systemd, stop }) {
+  return () => systemd() && stop(unit);
+}
+
 async function stopEmulator(tools) {
   const unit = `${CONFIG.project}-emulator`;
   adbOut(tools, ['emu', 'kill']);
-  for (let i = 0; i < 60; i++) {
-    const stopping =
-      usesSystemd() && ['active', 'activating', 'deactivating'].includes(unitState(unit));
-    if (!emulatorOnline(tools) && !stopping) break;
-    if (remoteHost() && i === 15) capture('systemctl', ['--user', 'stop', unit]);
-    await pause(1000);
-    if (i === 59)
-      throw new Error(`the emulator on ${emulatorSerial()} did not stop within a minute`);
-  }
+  const stopped = await waitForEmulatorStop({
+    online: () => emulatorOnline(tools),
+    stopping: () =>
+      usesSystemd() && ['active', 'activating', 'deactivating'].includes(unitState(unit)),
+    stopUnit: emulatorUnitStopper(unit, {
+      systemd: usesSystemd,
+      stop: (name) => capture('systemctl', ['--user', 'stop', name]),
+    }),
+  });
+  if (!stopped) throw new Error(`the emulator on ${emulatorSerial()} did not stop within a minute`);
   const host = remoteHost();
   if (!host) return;
   capture('systemctl', ['--user', 'stop', unit]);
@@ -3167,6 +3197,14 @@ async function stopEmulator(tools) {
       `${host.name} ${left === null ? 'could not be asked whether' : `still runs ${left} emulator process(es)`} on console ${CONFIG.emulatorPort}`,
     );
   }
+}
+
+function leftoverUnit(unit) {
+  clearEmulatorUnit(unit, {
+    state: unitState,
+    stop: (name) => capture('systemctl', ['--user', 'stop', name]),
+    reset: (name) => capture('systemctl', ['--user', 'reset-failed', name]),
+  });
 }
 
 async function bootEmulator(tools, name) {
@@ -3209,7 +3247,7 @@ async function bootEmulator(tools, name) {
         console.log(`  borrowing ${borrowed}'s host, \`android --stop\` ends it`);
       }
     }
-    capture('systemctl', ['--user', 'stop', unit]);
+    leftoverUnit(unit);
     remoteEmulators(host, true);
     const since = Math.floor(Date.now() / 1000);
     const remoteArgs = args.map((arg) => (arg === emulatorGpu() ? host.gpu : arg));
@@ -3231,6 +3269,7 @@ async function bootEmulator(tools, name) {
     };
   } else if (usesSystemd()) {
     const env = Object.entries(tools.vars).map(([key, value]) => `--setenv=${key}=${value}`);
+    leftoverUnit(unit);
     const since = Math.floor(Date.now() / 1000);
     run('systemd-run', [
       '--user',
@@ -4328,6 +4367,8 @@ async function maestro(args) {
   const file = join(flows, `${flow}.yaml`);
   await clearDriver(onAndroid, device);
   if (onAndroid) warnUnauthorized(androidTools());
+  // An emulator that went offline comes back with only the API port reversed.
+  if (onAndroid) await reversePorts(androidTools());
 
   const ok = await runAsync(
     maestroBin() ?? 'maestro',
@@ -6349,9 +6390,8 @@ async function account(args) {
   }
   const organisation = kind !== 'no-organisation';
   if (!organisation) await leaveNoOrganisation(token);
-  console.log(
-    readyReport({ email, password, secret, accessToken: token, sessionId, organisation, second }),
-  );
+  const made = { email, password, secret, accessToken: token, sessionId, organisation, second };
+  console.log(args.includes('--json') ? readyJson(made) : readyReport(made));
 }
 
 async function leaveNoOrganisation(token) {
@@ -6491,6 +6531,31 @@ export function readyReport({
     `${second ? ` with a second ${kind}` : ''}${secret ? ', two-factor on' : ''}` +
     `\n\n${lines.join('\n')}\n\nbatch <name> <check>… EMAIL=${email} PASSWORD=${password}` +
     `${secret ? ` TOTP_SECRET=${secret}` : ''}\n`
+  );
+}
+
+// The same fields as the text form, for a script to read: secret and second are null when absent.
+export function readyJson({
+  email,
+  password,
+  secret = null,
+  accessToken,
+  sessionId,
+  organisation = true,
+  second = null,
+}) {
+  return JSON.stringify(
+    {
+      email,
+      password,
+      secret,
+      accessToken,
+      sessionId,
+      organisation,
+      second: second ? { email: second.email, password: second.password, role: second.role } : null,
+    },
+    null,
+    2,
   );
 }
 

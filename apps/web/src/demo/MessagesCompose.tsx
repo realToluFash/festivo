@@ -71,6 +71,8 @@ import { StoppedAbove, StoppedSlot } from './SendingStopped.tsx';
 import { RESEND_AT, STOPPED_FOCUS, useSendingStopped } from './useSendingStopped.ts';
 import { waitsCheckOf, waitsOf } from './messagesWaits.ts';
 
+import '../routes/app/events/scheduledEditFooter.css';
+
 function commandEnter(event: KeyboardEvent, then: () => void): void {
   if (event.key !== 'Enter' || !(event.metaKey || event.ctrlKey)) return;
 

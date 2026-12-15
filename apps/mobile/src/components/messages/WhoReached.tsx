@@ -11,7 +11,6 @@ import {
 } from 'react-native';
 
 import { currentLocale } from '../../i18n/index.ts';
-import type { ReachLine } from '../../kit/guestMessages.ts';
 import {
   ACTION_WORD,
   EMPTY_SHOW,
@@ -20,6 +19,7 @@ import {
   UPDATE_WORD,
   type WhoPart,
   type WhoPerson,
+  type WhoReachLine,
   type WhoView,
   showHead,
   showWord,
@@ -51,14 +51,14 @@ export function ReachMark({ mark, held, side }: { mark: MarkKey; held: boolean; 
   return <DeliveryMark mark={mark} side={side} />;
 }
 
-export function ReachLineRow({ line }: { line: ReachLine }) {
+export function ReachLineRow({ line }: { line: WhoReachLine }) {
   const reason = line.details.length > 0 ? line.details.join(' · ') : null;
 
   return (
     <View
       style={styles.line}
       accessible
-      accessibilityLabel={[line.word, ...line.details].join(', ')}
+      accessibilityLabel={[line.word, ...line.details, line.under].filter(Boolean).join(', ')}
     >
       <View style={styles.markAt}>
         <ReachMark mark={line.mark} held={line.held} side={15} />
@@ -82,6 +82,17 @@ export function ReachLineRow({ line }: { line: ReachLine }) {
             style={[styles.secondary, styles.roomy]}
           >
             {`· ${reason}`}
+          </Text>
+        )}
+        {line.under != null && (
+          <Text
+            size={14}
+            weight="medium"
+            accessible={false}
+            wholeLines={1.4}
+            style={[styles.secondary, styles.under]}
+          >
+            {line.under}
           </Text>
         )}
       </View>
@@ -950,6 +961,7 @@ const styles = StyleSheet.create({
   line: { flexDirection: 'row', alignItems: 'flex-start', gap: 7 },
   words: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', columnGap: tokens.spaceXxs },
   roomy: { flexGrow: 1 },
+  under: { width: '100%' },
   reachLine: { flexDirection: 'row', alignItems: 'flex-start', gap: 7 },
   markAt: { paddingTop: tokens.spaceHair },
   updated: { marginTop: tokens.spaceSm },

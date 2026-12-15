@@ -58,6 +58,21 @@ export function tellSheetParts({ items, guests }: Pick<UntoldChanges, 'items' | 
   };
 }
 
+export function tellWhatsAppHold(figures: {
+  toldByEmail: number;
+  toldByTexts: number;
+  toldByWhatsApp: number;
+  textsHeld: number;
+  whatsAppHeld: number;
+}) {
+  const count = figures.textsHeld + figures.whatsAppHeld;
+  if (figures.toldByWhatsApp === 0 || count === 0) return null;
+
+  const channel = figures.toldByTexts > 0 ? 'bothHeld' : 'whatsAppHeld';
+  const key = figures.toldByEmail > 0 ? channel : `${channel}NoEmail`;
+  return { key, count };
+}
+
 export type TellSendLine =
   | 'failOffline'
   | 'failUnconfirmed'

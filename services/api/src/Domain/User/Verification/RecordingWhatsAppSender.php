@@ -27,8 +27,15 @@ final class RecordingWhatsAppSender implements WhatsAppSenderInterface, WhatsApp
     /** @var array<string, array<string, WhatsAppCategory>> by template, then locale; a template not named here is approved as utility in every locale */
     public array $approved = [];
 
+    /** @var list<string> */
+    public array $unavailableApprovals = [];
+
     public function approvedCategories(string $template): array
     {
+        if (Iter\contains($this->unavailableApprovals, $template)) {
+            throw new RuntimeException('The approval lookup timed out.');
+        }
+
         return $this->approved[$template] ?? ['en' => WhatsAppCategory::Utility, 'es' => WhatsAppCategory::Utility, 'fr' => WhatsAppCategory::Utility, 'pt' => WhatsAppCategory::Utility];
     }
 

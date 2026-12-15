@@ -83,11 +83,11 @@ export function receiptGroupOf(delivery: Delivered, now?: number): ReceiptGroup 
     case 'not_sent':
       switch (delivery.reason) {
         case 'no_address':
+        case 'no_whatsapp_consent':
+        case 'us_number':
           return 'cant';
         case 'unsubscribed':
         case 'opted_out':
-        case 'no_whatsapp_consent':
-        case 'us_number':
           return 'optedOut';
         case 'bouncing':
         case 'complained':

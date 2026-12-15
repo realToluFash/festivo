@@ -2985,8 +2985,14 @@ describe('Messages at a desk (sc-3942)', () => {
       screen.getByText(/^Editing\. It still goes .+ at 20:00 unless you change when\.$/u),
     ).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Send now' })).toBeNull();
+    const save = screen.getByRole('button', { name: 'Save' });
+    const changeWhen = screen.getByRole('button', { name: 'Change when' });
+    expect(save.parentElement?.className).toBe('mg-edit-ends');
+    expect(save.parentElement).toBe(changeWhen.parentElement);
+    expect(save.closest('.mg-tools')?.classList.contains('is-editing')).toBe(true);
+
     writeMessage(screen.getByRole('textbox', { name: 'Message' }), 'Dinner starts at eight');
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(save);
 
     await waitFor(() =>
       expect(sent.find(({ line }) => line === 'PUT /api/events/ev_1/messages/m_1')).toEqual({
@@ -6078,6 +6084,13 @@ describe('An automatic send in Messages (sc-3974)', () => {
       'WhatsApp · HeldNo credits left. It goes once you add credits, if that is before the event starts.',
     ]);
     expect(linesOf('Nana Owusu')).toEqual(['Not reached · No email address']);
+    expect(
+      screen.getByRole('heading', {
+        level: 3,
+        name: 'Reached 1 of 3 · 1 held · 1 no email or phone',
+      }),
+    ).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Held · 1' })).toBeTruthy();
     const inset = document.querySelector('.am-sent-held');
     expect(inset?.querySelector('strong')?.textContent).toBe('Held');
     expect(within(inset as HTMLElement).getByRole('link', { name: 'Add credits' })).toBeTruthy();
@@ -6086,8 +6099,17 @@ describe('An automatic send in Messages (sc-3974)', () => {
     await open([
       line('g_ada', 'Ada Obi', 'email', 'delivered'),
       line('g_ada', 'Ada Obi', 'sms', 'not_sent', 'too_late', { held: 'credits' }),
+      line('g_kofi', 'Kofi Asante', 'whatsapp', 'not_sent', 'too_late', { held: 'credits' }),
+      line('g_nana', 'Nana Owusu', 'email', 'not_sent', 'no_address'),
     ]);
 
+    expect(
+      screen.getByRole('heading', {
+        level: 3,
+        name: 'Reached 1 of 3 · 1 not sent: too late · 1 no email or phone',
+      }),
+    ).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Not sent: too late · 1' })).toBeTruthy();
     expect(linesOf('Ada Obi')[1]).toBe(
       'SMS · Not sent: too lateNo credits left when the event started. It was not charged.',
     );
@@ -6172,7 +6194,7 @@ describe('An automatic send in Messages (sc-3974)', () => {
     expect(
       await screen.findByRole('heading', {
         level: 3,
-        name: 'Reached 1 of 4 · 2 with no email address',
+        name: 'Reached 1 of 4 · 2 with no email address · 1 no email or phone',
       }),
     ).toBeTruthy();
     const groups = [...document.querySelectorAll('.mg-group-of')].map((one) =>

@@ -786,6 +786,93 @@ describe('the Budget while others change it (sc-85)', () => {
     return one;
   }
 
+  it.each([true, false])(
+    'keeps the switch bar as Costs empties with Undo focused: %s',
+    async (focused) => {
+      signedIn();
+      const catering = { ...DINNER, label: 'Catering' };
+      const switched = { ...catering, basis: 'from_menu', rate: null };
+      let lines = [catering];
+      serve({
+        'GET /api/events/ev_1/budget': () => json(budget({ lines, menu: MENU })),
+        'POST /api/events/ev_1/budget/subscriptions': hub,
+        'PUT /api/events/ev_1/budget/lines/dinner': () => {
+          if (lines.length === 0) return problem(404, 'not_found');
+          lines = [switched];
+          return json({ line: switched });
+        },
+      });
+      fireEvent.click(await screen.findByRole('button', { name: /^Catering\./u }));
+      const hubbed = await source();
+      fireEvent.click(screen.getByRole('button', { name: 'Cost it from the menu instead' }));
+      await screen.findByRole('button', { name: 'Catering' });
+      const undo = screen.getByRole('button', { name: 'Undo' });
+      const add = screen.getByRole('button', { name: 'Add a cost' });
+      expect(document.activeElement).toBe(undo);
+      if (!focused) add.focus();
+
+      lines = [];
+      hubbed.publish();
+      const firstCard = await screen.findByText('No costs yet');
+      const movedUndo = screen.getByRole('button', { name: 'Undo' });
+      const bar = movedUndo.closest('[role="status"]')!;
+      expect(bar.textContent).toContain(
+        'Catering is costed from the menu now. Its rate of £68 a head is gone.',
+      );
+      expect(
+        bar.compareDocumentPosition(firstCard) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      expect(screen.queryByText(/in another tab/u)).toBeNull();
+      expect(document.activeElement).toBe(focused ? movedUndo : add);
+
+      if (focused) {
+        fireEvent.click(movedUndo);
+        const refusal = await screen.findByText(
+          'Not put back. Catering is no longer on the budget.',
+          { selector: '.bt-undo-words' },
+        );
+        expect(document.activeElement).toBe(refusal.closest('[role="status"]'));
+        expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+      }
+    },
+  );
+
+  it.each([true, false])('keeps removal Undo focused as live Costs fills: %s', async (fills) => {
+    signedIn();
+    let lines = fills ? [DINNER] : [DINNER, CAKE];
+    serve({
+      'GET /api/events/ev_1/budget': () => json(budget({ lines })),
+      'POST /api/events/ev_1/budget/subscriptions': hub,
+      'DELETE /api/events/ev_1/budget/lines/dinner': () => {
+        lines = lines.filter((line) => line.id !== DINNER.id);
+        return new Response(null, { status: 204 });
+      },
+      'DELETE /api/events/ev_1/budget/lines/dinner/removal': () => {
+        lines = [DINNER, ...lines];
+        return json({ line: DINNER });
+      },
+    });
+    fireEvent.click(await screen.findByRole('button', { name: /^Dinner\./u }));
+    const hubbed = await source();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    if (fills) await screen.findByText('No costs yet');
+    else await waitFor(() => expect(document.querySelector('[data-line="dinner"]')).toBeNull());
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Undo' }));
+
+    lines = fills ? [CAKE] : [];
+    hubbed.publish();
+    if (fills) await screen.findByRole('button', { name: /^Cake\./u });
+    else await screen.findByText('No costs yet');
+    const undo = screen.getByRole('button', { name: 'Undo' });
+    expect(document.activeElement).toBe(undo);
+    expect(undo.closest('[role="status"]')?.textContent).toContain('Dinner removed.');
+    expect(screen.queryByText(/in another tab/u)).toBeNull();
+
+    fireEvent.click(undo);
+    expect(await screen.findByText('Dinner is back.')).toBeTruthy();
+    expect(document.querySelector('[data-line="dinner"] .is-on')).toBeTruthy();
+  });
+
   it('says a cost another tab added, with how the settled total moved', async () => {
     signedIn();
     let now = budget();
@@ -1132,6 +1219,29 @@ describe('the From the menu line (sc-163895)', () => {
 
     expect(screen.getByText(/No cost yet/u)).toBeTruthy();
     expect(screen.queryByRole('link', { name: 'Set its cost' })).toBeNull();
+  });
+
+  it('separates the children-only caption from its Open the menu link', async () => {
+    signedIn();
+    const menu = {
+      ...MENU,
+      courses: MENU.courses.map((course) => ({
+        ...course,
+        name: 'Desserts',
+        average: null,
+        noneForEveryone: true,
+      })),
+    };
+    serve({
+      'GET /api/events/ev_1/budget': () => json(budget({ lines: [MENU_LINE], menu })),
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'How it is costed' }));
+
+    const table = screen.getByRole('table', { name: /Desserts/u });
+    const link = within(table).getByRole('link', { name: 'Open the menu' });
+    expect(link.parentElement?.textContent).toBe(
+      'No average yet: no dish on Desserts is for everyone. Open the menu',
+    );
   });
 
   it('turns From the menu off in Add a cost once the budget has one', async () => {
@@ -1499,7 +1609,9 @@ describe('costing a Per head line from the menu instead (sc-164563)', () => {
     signedIn();
     const sent = switchable();
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Add a cost' }));
+    const opener = await screen.findByRole('button', { name: 'Add a cost' });
+    opener.focus();
+    fireEvent.click(opener);
     const dialog = await screen.findByRole('dialog', { name: 'Add a cost' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cost it from the menu instead' }));
 
@@ -1510,6 +1622,7 @@ describe('costing a Per head line from the menu instead (sc-164563)', () => {
       ),
     ).toBeTruthy();
     expect(screen.queryByRole('dialog', { name: 'Add a cost' })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Undo' }));
     expect(sent.some((one) => one.line.startsWith('POST'))).toBe(false);
   });
 

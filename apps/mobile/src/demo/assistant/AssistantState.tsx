@@ -51,6 +51,8 @@ export interface Assistant {
   open: boolean;
   /** The title rows' language in the demo's compared states, and so Assistant's word (sc-3983). */
   titleIn: 'en' | 'pt';
+  /** The input's prompt in French in the demo's long-prompt state (sc-3983, #176827). */
+  promptIn: 'en' | 'fr';
   off: boolean;
   unavailable: boolean;
   turns: readonly Turn[];
@@ -226,6 +228,7 @@ export function AssistantProvider({ start, children }: { start: Start; children:
     return {
       open,
       titleIn: start.titleIn,
+      promptIn: start.promptIn,
       off: start.off,
       unavailable,
       turns,
@@ -297,6 +300,7 @@ export function AssistantProvider({ start, children }: { start: Start; children:
   }, [
     open,
     start.titleIn,
+    start.promptIn,
     start.off,
     start.questionsOnly,
     start.budget,

@@ -638,10 +638,38 @@ final class NotificationWorker implements StopsReleasedInterface
         $payloads = [self::dict($row['payload']), ...Vec\map($collapsed, static fn (array $sibling): array => self::dict($sibling['payload']))];
 
         $rendered = $type->render($channel, $recipient, $payloads);
+        $organisation = \is_string($row['organisation_id']) ? Uuid::fromString($row['organisation_id']) : null;
+
+        if ($type instanceof GuestMessageNotice && null !== $rendered->whatsApp && $type->isWhatsAppChange($rendered->whatsApp)) {
+            $hasUtility = $type->changeHasUtilityAtHandOver($rendered->whatsApp->language);
+
+            if (null === $hasUtility) {
+                $this->retryChangeApproval($id, $row, $now);
+
+                return;
+            }
+
+            if (!$hasUtility && null !== $organisation && null !== $fixed) {
+                $this->textChangeInstead($id, $organisation, $fixed, $now);
+
+                return;
+            }
+
+            if (!$hasUtility) {
+                $this->finishDelivery(
+                    $id,
+                    NotificationDeliveryStatus::Failed,
+                    'the template no longer has utility approval',
+                    notSent: DeliveryNotSentReason::Failed,
+                );
+
+                return;
+            }
+        }
+
         $reservation = null;
         $use = null;
 
-        $organisation = \is_string($row['organisation_id']) ? Uuid::fromString($row['organisation_id']) : null;
         $guestChannel = match (true) {
             NotificationChannel::WhatsApp === $channel => GuestChannel::WhatsApp,
             NotificationChannel::Sms === $channel && ($type->isGuestMessage() || $type instanceof PaidTextInterface) => GuestChannel::Texts,
@@ -662,6 +690,12 @@ final class NotificationWorker implements StopsReleasedInterface
         }
 
         if ((NotificationChannel::Sms === $channel || NotificationChannel::WhatsApp === $channel) && ($type->isGuestMessage() || $type instanceof PaidTextInterface) && null !== $organisation) {
+            if (NotificationHold::Credits->value === $row['held'] && $this->creditsWaitExpired($row, $now)) {
+                $this->finishDelivery($id, NotificationDeliveryStatus::TooLate, 'too late', notSent: DeliveryNotSentReason::WaitedForCredits);
+
+                return;
+            }
+
             $line = $type instanceof UsageLineInterface ? $type->usageLine(self::dict($row['payload'])) : UsageLine::Other;
             $use = NotificationChannel::Sms === $channel
                 ? SmsMeteredUse::of($recipient->emailAddress, SmsSegmentCounter::count($rendered->body)->parts, $line, SmsMeteredUse::checkedRates(self::dict($row['payload'])))
@@ -787,6 +821,65 @@ final class NotificationWorker implements StopsReleasedInterface
         }
     }
 
+    /** @param array<string, mixed> $row */
+    private function retryChangeApproval(string $id, array $row, DateTimeImmutable $now): void
+    {
+        if ($this->creditsWaitExpired($row, $now)) {
+            $reason = NotificationHold::Credits->value === $row['held'] ? DeliveryNotSentReason::WaitedForCredits : null;
+            $this->finishDelivery($id, NotificationDeliveryStatus::TooLate, 'too late', notSent: $reason);
+
+            return;
+        }
+
+        if ($this->forgetIfCancelled($id)) {
+            return;
+        }
+
+        $this->connection->executeStatement(
+            <<<'SQL'
+                UPDATE notification_deliveries
+                SET next_attempt_at = :recheck, claimed_until = NULL
+                WHERE id = :id AND status = :pending AND claimed_at = :claimed
+                SQL,
+            [
+                'recheck' => self::nextWholeMinute($this->clock->now()),
+                'id' => $id,
+                'pending' => NotificationDeliveryStatus::Pending->value,
+                'claimed' => $now,
+            ],
+            ['recheck' => Types::DATETIME_IMMUTABLE, 'claimed' => Types::DATETIME_IMMUTABLE],
+        );
+    }
+
+    private function textChangeInstead(string $id, Uuid $organisation, string $number, DateTimeImmutable $now): void
+    {
+        if (null !== $this->guestReach->refusalAtHandOver($organisation, GuestChannel::Texts, $number)) {
+            $this->finishDelivery($id, NotificationDeliveryStatus::Failed, 'the number stopped texts', notSent: DeliveryNotSentReason::Failed);
+
+            return;
+        }
+
+        $changed = $this->connection->executeStatement(
+            <<<'SQL'
+                UPDATE notification_deliveries
+                SET channel = :sms, claimed_until = NULL
+                WHERE id = :id AND channel = :whatsapp AND status = :pending AND claimed_at = :claimed
+                SQL,
+            [
+                'sms' => NotificationChannel::Sms->value,
+                'id' => $id,
+                'whatsapp' => NotificationChannel::WhatsApp->value,
+                'pending' => NotificationDeliveryStatus::Pending->value,
+                'claimed' => $now,
+            ],
+            ['claimed' => Types::DATETIME_IMMUTABLE],
+        );
+
+        if (0 < $changed) {
+            $this->guestMessagesChanged->afterDelivery($id);
+        }
+    }
+
     /**
      * The credits do not cover it now: it waits and is tried again at the next whole minute, with everything else waiting for credits, in the order it was added, until 48 hours after it was added or, if it was added before its event, until that event starts, when it is recorded Not sent: too late (sc-3946).
      *
@@ -794,11 +887,7 @@ final class NotificationWorker implements StopsReleasedInterface
      */
     private function waitForCredits(string $id, array $row, DateTimeImmutable $now): void
     {
-        $eventId = Type\nullable(Type\string())->coerce($row['event_id']);
-        $event = null === $eventId ? null : $this->eventState($eventId);
-        $added = self::moment($row['created_at']) ?? $now;
-
-        if ($now >= $added->add(new DateInterval(self::CREDITS_WAIT)) || (null !== $event && $added < $event->startsAt && $now >= $event->startsAt)) {
+        if ($this->creditsWaitExpired($row, $now)) {
             $this->finishDelivery($id, NotificationDeliveryStatus::TooLate, 'too late', notSent: DeliveryNotSentReason::WaitedForCredits);
 
             return;
@@ -809,6 +898,16 @@ final class NotificationWorker implements StopsReleasedInterface
             ['held' => NotificationHold::Credits->value, 'recheck' => self::nextWholeMinute($now), 'id' => $id],
             ['recheck' => Types::DATETIME_IMMUTABLE],
         );
+    }
+
+    /** @param array<string, mixed> $row */
+    private function creditsWaitExpired(array $row, DateTimeImmutable $now): bool
+    {
+        $eventId = Type\nullable(Type\string())->coerce($row['event_id']);
+        $event = null === $eventId ? null : $this->eventState($eventId);
+        $added = self::moment($row['created_at']) ?? $now;
+
+        return $now >= $added->add(new DateInterval(self::CREDITS_WAIT)) || (null !== $event && $added < $event->startsAt && $now >= $event->startsAt);
     }
 
     /** One tick for every wait for credits, so however the credits arrive, the order by due time is the order held. */

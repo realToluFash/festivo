@@ -12,6 +12,7 @@ use App\Domain\Billing\Meter\UnitPricer;
 use App\Domain\Billing\Meter\UsageMeter;
 use App\Domain\Messaging\Audience\GuestAudienceResolver;
 use App\Domain\Messaging\ChangeNotices\ChangeLine;
+use App\Domain\Messaging\ChangeNotices\ChangeNoticeWording;
 use App\Domain\Messaging\EventGate;
 use App\Domain\Messaging\Interfaces\BeforeYouComeNoticeInterface;
 use App\Domain\Messaging\Interfaces\GuestInvitingInterface;
@@ -20,6 +21,7 @@ use App\Domain\Messaging\Model\PlannedDelivery;
 use App\Domain\Messaging\Model\Trigger;
 use App\Domain\Messaging\NotificationScheduler;
 use App\Domain\Messaging\Sms\SmsMeteredUse;
+use App\Domain\Messaging\WhatsApp\WhatsAppChangeTemplate;
 use App\Domain\Messaging\WhatsApp\WhatsAppInvitationTemplate;
 use App\Domain\Messaging\WhatsApp\WhatsAppMeteredUse;
 use App\Domain\Messaging\WhatsApp\WhatsAppNoticeTemplate;
@@ -92,6 +94,8 @@ final readonly class GuestMessageSender
         private UsageMeter $usageMeter,
         private UnitPricer $unitPricer,
         private WhatsAppNoticeTemplate $whatsAppNoticeTemplate,
+        private WhatsAppChangeTemplate $whatsAppChangeTemplate,
+        private ChangeNoticeWording $changeNoticeWording,
         private WhatsAppInvitationTemplate $whatsAppInvitationTemplate,
         private Connection $connection,
         private EntityManagerInterface $entityManager,
@@ -715,7 +719,6 @@ final readonly class GuestMessageSender
         $deliveries = $this->guestReach->plan(
             $event,
             GuestAudienceResolver::audience($event->getId(), $choice, $guestIds, $conditions),
-            forRecovery: $before || null !== $sentMessage,
         );
 
         if ([] === $deliveries) {
@@ -728,14 +731,100 @@ final readonly class GuestMessageSender
         $texts = Iter\contains($channels, GuestChannel::Texts) ? $this->guestReach->texts($event, $deliveries, $atOnce) : [];
         $whatsAppDropped = Iter\contains($dropped, GuestChannel::WhatsApp);
         $whatsApp = Iter\contains($channels, GuestChannel::WhatsApp) || $whatsAppDropped ? $this->guestReach->whatsApp($event, $deliveries, $atOnce) : [];
-        $category = $this->categoryOf($deliveries, $invitation && [] !== $whatsApp ? ($approvals ?? []) : null);
+        $change = GuestMessageKind::Change === $kind;
+        $category = $change
+            ? static fn (): WhatsAppCategory => WhatsAppCategory::Utility
+            : $this->categoryOf($deliveries, $invitation && [] !== $whatsApp ? $approvals ?? [] : null);
+        $whatsApp = $change ? $this->changeWhatsApp($event, $whatsApp, $sentMessage, $changeLines) : $whatsApp;
         $whatsApp = $this->withPrice($invitation ? self::usNumbersLeftOut($whatsApp, $category) : $whatsApp, $category);
-        [$texts, $instead] = self::whatsAppInsteadOfTexts($texts, $whatsApp);
+        if ($change) {
+            $whatsApp = Vec\filter($whatsApp, static fn (PlannedDelivery $delivery): bool => $delivery->isQueued());
+        }
+        [$texts, $instead] = $change
+            ? self::changeTexts($texts, $whatsApp)
+            : self::whatsAppInsteadOfTexts($texts, $whatsApp);
         $whatsApp = $whatsAppDropped ? [] : $whatsApp;
         $instead = $whatsAppDropped ? 0 : $instead;
         [$texts, $whatsApp, $forecast] = $this->priced($event, $texts, $whatsApp, $kind, $rates, $category, $before, $sentMessage, $changeLines);
 
         return new GuestMessagePlan($deliveries, $texts, $channels, $forecast->credits, $forecast->creditsAfter, $whatsApp, $instead, [], $alreadyInvited, $choiceOffered, $forecast->formulaRates);
+    }
+
+    /**
+     * @param list<PlannedDelivery>           $deliveries
+     * @param array<string, list<ChangeLine>> $changeLines
+     *
+     * @return list<PlannedDelivery>
+     */
+    private function changeWhatsApp(
+        Event $event,
+        array $deliveries,
+        ?GuestMessage $sentMessage,
+        array $changeLines,
+    ): array {
+        $queued = Vec\filter($deliveries, static fn (PlannedDelivery $delivery): bool => $delivery->isQueued());
+        $approved = [] === $queued ? [] : $this->whatsAppChangeTemplate->utilityCategories();
+        if ([] === $approved) {
+            return [];
+        }
+
+        $guests = Dict\from_entries(Vec\map(
+            Type\vec(Type\instance_of(Guest::class))
+                ->coerce($this->guestRepository->findBy(['id' => Vec\map(
+                    $queued,
+                    static fn (PlannedDelivery $delivery): Uuid => $delivery->recipientId,
+                )])),
+            static fn (Guest $guest): array => [$guest->getId()->toRfc4122(), $guest],
+        ));
+
+        $byNumber = [];
+        foreach ($queued as $delivery) {
+            $id = $delivery->recipientId->toRfc4122();
+            $guest = $guests[$id] ?? null;
+            if (null === $guest || null === $delivery->address || isset($byNumber[$delivery->address])) {
+                continue;
+            }
+
+            $locale = GuestLanguage::forMessage($guest);
+            $lines = $changeLines[$id] ?? (null === $sentMessage ? [] : ChangeLine::toldBy($sentMessage, $id));
+            if (!isset($approved[$locale]) || [] === $lines) {
+                continue;
+            }
+
+            $parameter = $this->changeNoticeWording->whatsAppParameter($event, $lines, $locale);
+            if (Str\length($parameter) <= WhatsAppChangeTemplate::MAXIMUM_PARAMETER_LENGTH) {
+                $byNumber[$delivery->address] = $delivery;
+            }
+        }
+
+        return Vec\values($byNumber);
+    }
+
+    /**
+     * @param list<PlannedDelivery> $texts
+     * @param list<PlannedDelivery> $whatsApp
+     *
+     * @return array{list<PlannedDelivery>, int}
+     */
+    private static function changeTexts(array $texts, array $whatsApp): array
+    {
+        $numbers = Dict\flip(Vec\filter_nulls(Vec\map(
+            $whatsApp,
+            static fn (PlannedDelivery $delivery): ?string => $delivery->address,
+        )));
+        $remaining = [];
+        $instead = [];
+        foreach ($texts as $text) {
+            if (null !== $text->address && isset($numbers[$text->address])) {
+                if ($text->isQueued()) {
+                    $instead[$text->address] = true;
+                }
+            } else {
+                $remaining[] = $text;
+            }
+        }
+
+        return [$remaining, Iter\count($instead)];
     }
 
     /**

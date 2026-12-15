@@ -224,6 +224,16 @@ describe('the demo’s states', () => {
     expect(startOf('titleMessagesLinked')).toMatchObject({ area: 'messages', titleIn: 'en' });
   });
 
+  it('opens empty with the French prompt, the longest of the four, for the input at the largest text (#176827)', () => {
+    expect(startOf('promptFr')).toMatchObject({
+      open: true,
+      area: 'guests',
+      promptIn: 'fr',
+      typed: '',
+    });
+    expect(startOf('empty')).toMatchObject({ promptIn: 'en' });
+  });
+
   it('falls back to Closed for an unknown state', () => {
     expect(assistantStateOf('nope')).toBe('closed');
     expect(assistantStateOf(undefined)).toBe('closed');

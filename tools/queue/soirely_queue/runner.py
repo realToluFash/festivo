@@ -3,6 +3,7 @@ it is. A wake starts one worker, `sq worker`, which runs `claude -p` for that on
 
 Everything a run decides is printed, one line each, for the journal."""
 
+import contextlib
 import datetime
 import json
 import os
@@ -211,6 +212,29 @@ def agree(db, config, platform, now, say, remote, ready):
     return agreed
 
 
+TICK_SECONDS = 300
+STALLED_SECONDS = 180
+
+
+class TickTooLong(BaseException):
+    """A BaseException, like KeyboardInterrupt, so no `except Exception` in a step swallows it."""
+
+
+@contextlib.contextmanager
+def time_limit(seconds):
+    """Stops the tick `seconds` from now. Workers are their own units or sessions, so they
+    carry on; the timer starts the next tick."""
+    def stop(*_):
+        raise TickTooLong(f"the tick ran past {seconds}s and was stopped")
+    before = signal.signal(signal.SIGALRM, stop)
+    signal.alarm(seconds)
+    try:
+        yield
+    finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, before)
+
+
 def take_over_inbox(db, roles_, now, say):
     """A role this machine has just taken from another starts from the comments of the last
     hour: what is older, the machine that held it has read."""
@@ -300,8 +324,11 @@ def run(db, home, platform, sq, python, now=None, dry_run=False, say=print,
         say(f"{'error' if role in running else 'refused'}: {role}: {why}")
     phases = Phases(clock)
     try:
-        return tick(db, home, platform, sq, python, now, dry_run, say, remote, config, ready,
+        done = tick(db, home, platform, sq, python, now, dry_run, say, remote, config, ready,
                     phases)
+        if not dry_run:
+            store.set_meta(db, "ticked_at", time.time())
+        return done
     finally:
         slow = phases.slow(db, now)
         if slow:
@@ -756,21 +783,28 @@ def in_background(db, platform, name, entry, values, folder, text, cwd, ids, all
     return result, code, None
 
 
-def git_folder(cwd):
-    """The repository a worktree commits into, which lies outside the worktree, or None."""
-    try:
-        out = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
-                             cwd=cwd, capture_output=True, text=True, timeout=30)
-    except (OSError, subprocess.TimeoutExpired):
-        return None
-    return out.stdout.strip() or None if out.returncode == 0 else None
+def git_folders(cwd):
+    """The repository a worktree commits into, and the worktree's own folder inside it, which
+    both lie outside the worktree. Codex holds a worktree's own git folder read-only even under
+    a writable repository, so it is named by itself: without it no index.lock, FETCH_HEAD or
+    switch can be written there."""
+    found = []
+    for asked in ("--git-common-dir", "--absolute-git-dir"):
+        try:
+            out = subprocess.run(["git", "rev-parse", "--path-format=absolute", asked],
+                                 cwd=cwd, capture_output=True, text=True, timeout=30)
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+        if out.returncode == 0 and out.stdout.strip():
+            found.append(out.stdout.strip())
+    return list(dict.fromkeys(found))
 
 
 def in_codex(db, home, name, entry, values, folder, text, cwd, ids, scratch, run_codex):
     """The worker's item as `codex exec`. Returns what `claude -p` would have:
     `(result, exit status, the commands that were ended)`."""
     argv, env = codex.command(values, folder, cwd, scratch,
-                              filter(None, [home, git_folder(cwd)]))
+                              [home, *git_folders(cwd)])
     env.update(leftovers.run_env(scratch))
     codex.install_rules(folder, home / "sq" / "sq")
     def begun(session):

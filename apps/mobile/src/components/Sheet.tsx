@@ -32,6 +32,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
   DIALOG_WIDTH,
+  DOCKED_SHEET_WIDTH,
   LAYER_WIDTH,
   sheetDragCloses,
   sheetDragSpeed,
@@ -724,7 +725,7 @@ const styles = StyleSheet.create({
     borderTopRightRadius: tokens.radiusSheet,
   },
   scrimDocked: { alignItems: 'flex-end' },
-  frameDocked: { flexGrow: 1, width: 420, borderWidth: 0, borderLeftWidth: 1 },
+  frameDocked: { flexGrow: 1, width: DOCKED_SHEET_WIDTH, borderWidth: 0, borderLeftWidth: 1 },
   frameTablet: {
     alignSelf: 'center',
     width: '100%',

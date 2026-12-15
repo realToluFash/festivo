@@ -128,7 +128,7 @@ describe('a Scheduled message that goes or ends while Edit is open', () => {
     expect(page).toContain(
       "editing?.id === one.id && one.state !== 'scheduled' ? editing.was : one;",
     );
-    expect(page).toContain('const shown = message == null ? null : asShown(message);');
+    expect(page).toContain('const shown = conversation == null ? null : asShown(conversation);');
     expect(page).toMatch(/version: one\.version,\s*was: one,/);
     expect(page).toMatch(/unsent\(shown\.state\)[\s\S]*?<UnsentHere message=\{shown\}/);
   });
@@ -225,7 +225,7 @@ describe('the list of messages (qa4, #130209)', () => {
     );
     expect(page).toContain("...listed.filter((one) => sectionOf(one) === 'sending').map(itemOf)");
     expect(page).toMatch(
-      /\{doneItems\.length > 0 && \(\s*<>\s*<SectionTitle word=\{t\('eventMessages\.doneHeading'\)\} \/>/,
+      /\{list\.kind === 'loaded' && doneItems\.length > 0 && \(\s*<>\s*<SectionTitle word=\{t\('eventMessages\.doneHeading'\)\} \/>/,
     );
   });
 });
@@ -237,7 +237,7 @@ describe('a Scheduled follow-up in the app (pm, 7 Dec, on qa3’s #135881)', () 
   );
 
   it('draws under its follow line as a first message does, with its own lines and actions', () => {
-    expect(page).toContain('...followUps.map(asShown).map((one, index) => (');
+    expect(page).toContain('...shownFollowUps.map((one, index) => (');
     expect(page).toMatch(
       /<FollowLine count=\{one\.people \?\? followPeople\} \/>[\s\S]*?unsent\(one\.state\) \? \(\s*<UnsentHere message=\{one\} kit=\{unsentKit\} \/>/,
     );

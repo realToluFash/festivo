@@ -49,7 +49,7 @@ describe('New message’s head (sc-32077, on ux’s #117841 on sc-93683)', () =>
 
   it('folds To into one line over the check on a phone, so its chips show once (sc-126757, qa3’s #131502)', () => {
     expect(page).toContain('const toFolded = phone && checking;');
-    expect(page).toContain('{checkLine(t, miniTo, written.channels, currentLocale())}');
+    expect(page).toContain('<CheckToBand chip={miniTo} channels={written.channels} />');
     expect(page).toContain('{!toFixed && !toFolded && toHead}');
   });
 

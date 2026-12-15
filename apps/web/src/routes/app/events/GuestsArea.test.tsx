@@ -2357,7 +2357,7 @@ describe('A guest’s opt-outs in their details (sc-3969)', () => {
       'Unsubscribed from email on Nov 1Only the guest can change this.',
     );
     expect(shown.filter((one) => one.includes('Only the guest'))).toHaveLength(1);
-    expect(shown.some((one) => one.includes('WhatsApp'))).toBe(false);
+    expect(within(column()).queryByText(/^Unsubscribed from WhatsApp on /)).toBeNull();
   });
 
   it('says texts under Mobile number, then the WhatsApp row closing the row once, when both are stopped', async () => {
@@ -2382,7 +2382,7 @@ describe('A guest’s opt-outs in their details (sc-3969)', () => {
     });
 
     expect(lines()).toContain('Unsubscribed from texts on Nov 1Only the guest can change this.');
-    expect(lines().some((one) => one.includes('WhatsApp'))).toBe(false);
+    expect(within(column()).queryByText(/^Unsubscribed from WhatsApp on /)).toBeNull();
   });
 
   it('has no line under a row that reads None', async () => {
@@ -7479,7 +7479,7 @@ describe('Send invitations and Send invitation (sc-3971)', () => {
     await openNgozi();
 
     const row = within(column()).getByRole('button', { name: /^Send invitation/u });
-    expect(row.textContent).toContain('Soirely sends it to them by email or text.');
+    expect(within(row).getByText(i18next.t('guestList.sendInvitationLine'))).toBeTruthy();
     const rows = within(column()).getAllByRole('button', {
       name: /^(Send invitation|Copy invitation link)/u,
     });

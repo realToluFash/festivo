@@ -23,9 +23,9 @@ import {
   byGuest,
   closedOf,
   conversationsOf,
-  dayLineWords,
   followUpBusy,
   messageDayAt,
+  opensDay,
   formatEventClock,
   formatEventDate,
   formatEventMoment,
@@ -37,6 +37,7 @@ import {
   serverClock,
   countdownDeadline,
   countdownRunOut,
+  countdownShows,
   type CountdownNow,
   readFewAtATime,
   type Who,
@@ -108,10 +109,14 @@ import {
   draftLine,
   headLine,
   countedFor,
+  confirmNewMessage,
+  conversationMessage,
   inputOf,
   latestAsks,
+  messagePeople,
   messageTitle,
   missedBy,
+  rowsWithNewMessages,
   rowLine,
   sendKey,
   messageRequest,
@@ -460,6 +465,7 @@ export function EventMessages({
   const closedWords = closed == null ? null : t(`eventMessages.${closed}`);
   const writes = manages && closed == null;
   const [list, setList] = useState<ListLoad>({ kind: 'loading' });
+  const [newMessages, setNewMessages] = useState<readonly GuestMessageDetails[]>([]);
   const [held, setHeld] = useState<HeldMessage[]>([]);
   const [auto, setAuto] = useState<AutomaticLoad>({ kind: 'loading' });
   const autoRowRef = useRef<ViewInstance>(null);
@@ -602,6 +608,11 @@ export function EventMessages({
   const sendRef = useRef<ViewInstance>(null);
   const subjectRef = useRef<TextInputInstance>(null);
   const bodyRef = useRef<TextInputInstance>(null);
+  const focusMessageRef = useRef<() => void>(null);
+  const focusMessage = useCallback(() => {
+    if (focusMessageRef.current != null) focusMessageRef.current();
+    else bodyRef.current?.focus();
+  }, []);
   const focusBody = useRef(false);
   const subjectPending = useRef(false);
 
@@ -675,6 +686,17 @@ export function EventMessages({
         if (!current) return;
         failing.answered('list');
         setList({ kind: 'loaded', rows: found.messages, automatic: found.automatic });
+        setNewMessages((was) => {
+          if (was.length === 0) return was;
+          const ended = new Set(
+            found.messages.filter((row) => row.state !== 'countdown').map((row) => row.id),
+          );
+          const counting = was.filter(
+            (message) => message.state === 'countdown' && !ended.has(message.id),
+          );
+
+          return counting.length === was.length ? was : counting;
+        });
       },
       (error: unknown) => {
         if (!current) return;
@@ -733,8 +755,12 @@ export function EventMessages({
   }, [event.id, reads, ask, replyBy]);
 
   const rows = useMemo(
-    () => (list.kind === 'loaded' ? list.rows.filter((row) => !cancelledMessages.has(row.id)) : []),
-    [list, cancelledMessages],
+    () =>
+      rowsWithNewMessages(
+        list.kind === 'loaded' ? list.rows : null,
+        phone ? [] : newMessages,
+      ).filter((row) => !cancelledMessages.has(row.id)),
+    [list, phone, newMessages, cancelledMessages],
   );
   const conversations = useMemo(() => conversationsOf(rows), [rows]);
   // A follow-up opens its conversation, at the first message.
@@ -799,6 +825,7 @@ export function EventMessages({
         if (!current) return;
         failing.answered('open');
         if (found.state === 'sent' && !found.sending) sentDetails.current.set(openId, found);
+        setNewMessages((was) => confirmNewMessage(was, found));
         setDetail(found);
         setFailedId(null);
       },
@@ -1079,13 +1106,13 @@ export function EventMessages({
       return undefined;
     }
     const later = setTimeout(() => {
-      if (focusBody.current) bodyRef.current?.focus();
+      if (focusBody.current) focusMessage();
       else moveScreenReaderFocus(headRef.current ?? chipRef.current);
       focusBody.current = false;
     }, 400);
 
     return () => clearTimeout(later);
-  }, [arrived]);
+  }, [arrived, focusMessage]);
 
   const stepKind = draft?.step.kind;
 
@@ -1130,7 +1157,8 @@ export function EventMessages({
   }, [countingId, countingSendsAt, countingShownAt, again]);
 
   const opened = detail?.id === openId ? detail : null;
-  const followPeople = opened == null ? 0 : (opened.people ?? byGuest(opened.deliveries).length);
+  const conversation = conversationMessage(detail, openId, newMessages);
+  const followPeople = messagePeople(conversation);
 
   const change = (next: (was: Draft) => Draft) =>
     setDraft((was) => (was == null ? was : next(was)));
@@ -1414,9 +1442,17 @@ export function EventMessages({
         setSent({ id: answer.id, written, sentAt: answer.sentAt, sendsAt: answer.goesAt, follows });
         if (follows == null) setReminder((was) => reminderWent(was, answer.id));
         if (follows == null) {
+          const countdown = answer.message;
+          const opening =
+            visible.current?.kind === 'new' && currentDraft.current?.request === requestKey;
+          if (countdown?.state === 'countdown') {
+            // The tablet row reads its clock edges before the bubble mounts.
+            if (opening) countdownShows(countdown);
+            setNewMessages((was) => [countdown, ...was.filter((one) => one.id !== countdown.id)]);
+          }
           setWaitingNews((was) => was.filter((one) => one.draft.request !== requestKey));
           setDraft((was) => (was?.request === requestKey ? null : was));
-          if (visible.current?.kind === 'new' && currentDraft.current?.request === requestKey) {
+          if (opening) {
             setOpen({ kind: 'message', id: answer.id });
             setTimeout(() => moveScreenReaderFocus(cancelRefOf(answer.id).current), SETTLED_MS);
           }
@@ -1521,6 +1557,7 @@ export function EventMessages({
           : { written: writtenOf(message), follows: message.follows, sentAt: message.sentAt };
 
     setSent((one) => (one?.id === id ? null : one));
+    setNewMessages((was) => was.filter((one) => one.id !== id));
     setMissed((one) => (one?.id === id ? null : one));
     if (message?.goes === 'later') {
       readOut(t('eventMessages.cancelledSaid'));
@@ -1594,7 +1631,10 @@ export function EventMessages({
   const readWent = (message: GuestMessageDetails | null, id: string) => {
     unread.current = null;
     api.guestMessage(event.id, id).then(
-      (found) => readAsStopped(found) && stopped(message, id),
+      (found) => {
+        if (readAsStopped(found)) stopped(message, id);
+        else setNewMessages((was) => confirmNewMessage(was, found));
+      },
       (error: unknown) => {
         if (readAsStopped(error)) stopped(message, id);
         else unread.current = { message, id };
@@ -1716,18 +1756,17 @@ export function EventMessages({
   };
 
   const endsAt = event.concludedAt ?? event.endsAt;
-  const message = detail?.id === openId ? detail : null;
   const edited =
     editing == null || open?.kind !== 'message'
       ? null
-      : message?.id === editing.id
-        ? message
+      : opened?.id === editing.id
+        ? opened
         : (followUps.find((one) => one.id === editing.id) ?? null);
   const editingOpen = editing != null && edited != null;
   /** A message as the page shows it: while open in the box, as Edit opened it once it has gone or ended. */
   const asShown = (one: GuestMessageDetails) =>
     editing?.id === one.id && one.state !== 'scheduled' ? editing.was : one;
-  const shown = message == null ? null : asShown(message);
+  const shown = conversation == null ? null : asShown(conversation);
 
   const openLater = (forWhat: 'new' | 'edit', at: string | null) =>
     setLater({
@@ -2126,7 +2165,7 @@ export function EventMessages({
     caret.current = put.caret;
     closeInsert();
     setTimeout(() => {
-      bodyRef.current?.focus();
+      focusMessage();
       bodyRef.current?.setSelection(put.caret, put.caret);
     }, SETTLED_MS);
   };
@@ -2283,7 +2322,7 @@ export function EventMessages({
               : {
                   line: `${busy}${
                     counting == null
-                      ? rowLine(t, row, first)
+                      ? rowLine(t, row, first, locale)
                       : counting.sending
                         ? `${audience} · ${t('eventMessages.sending')}`
                         : t('eventMessages.sendingIn', { count: counting.count })
@@ -2323,6 +2362,8 @@ export function EventMessages({
                       ? sentDetails.current.get(first.id)
                       : null;
                   if (cached != null) setDetail(cached);
+                  if (row.state === 'countdown' && newMessages.some((one) => one.id === row.id))
+                    countdownShows(row);
                   if (open?.kind !== 'message' || openId !== first.id) leaveWriting();
                   const back = restored.current.get(first.id);
                   if (back != null && (back.awaitingOpen || draft?.follows?.id !== first.id)) {
@@ -2352,8 +2393,12 @@ export function EventMessages({
     .filter((one) => sectionOf(one) === 'scheduled')
     .sort((one, other) => Date.parse(one.at) - Date.parse(other.at))
     .map(itemOf);
-  const items = [...draftRows, ...listed.filter((one) => sectionOf(one) === 'sending').map(itemOf)];
+  const items =
+    list.kind === 'loaded'
+      ? [...draftRows, ...listed.filter((one) => sectionOf(one) === 'sending').map(itemOf)]
+      : listed.map(itemOf);
   const doneItems = listed.filter((one) => sectionOf(one) === 'done').map(itemOf);
+  const showListRows = list.kind === 'loaded' || rows.length > 0;
   const empty =
     list.kind === 'loaded' &&
     conversations.length === 0 &&
@@ -2565,20 +2610,13 @@ export function EventMessages({
           ]}
         />
       </View>
-      {list.kind === 'loading' ? (
+      {!showListRows && list.kind === 'loading' ? (
         <>
           <Text size={14} weight="medium" accessible={false} style={styles.secondary}>
             {t('eventMessages.loading')}
           </Text>
           <RowShapes words={t('eventMessages.loading')} />
         </>
-      ) : list.kind === 'failed' ? (
-        <Failed
-          onRetry={() => {
-            setList({ kind: 'loading' });
-            again();
-          }}
-        />
       ) : empty ? (
         <View style={styles.empty} testID="messages.first">
           <Text size={17} weight="bold" style={styles.middle}>
@@ -2588,7 +2626,8 @@ export function EventMessages({
             {t('eventMessages.noneLine')}
           </Text>
         </View>
-      ) : (
+      ) : null}
+      {showListRows && (
         <>
           {items.length > 0 && (
             <View
@@ -2606,7 +2645,7 @@ export function EventMessages({
               </View>
             </>
           )}
-          {doneItems.length > 0 && (
+          {list.kind === 'loaded' && doneItems.length > 0 && (
             <>
               <SectionTitle word={t('eventMessages.doneHeading')} />
               <View
@@ -2618,6 +2657,15 @@ export function EventMessages({
             </>
           )}
         </>
+      )}
+      {list.kind === 'failed' && (
+        <Failed
+          heading={!phone}
+          onRetry={() => {
+            if (!showListRows) setList({ kind: 'loading' });
+            again();
+          }}
+        />
       )}
     </View>
   );
@@ -2650,6 +2698,7 @@ export function EventMessages({
       </Screen>
     );
 
+  const pendingNew = sent != null && sent.id === openId && open?.kind === 'message' ? sent : null;
   const waiting = messageFailed ? (
     <Failed
       onRetry={() => {
@@ -2657,25 +2706,29 @@ export function EventMessages({
         again();
       }}
     />
-  ) : sent != null && sent.id === openId && open?.kind === 'message' ? (
+  ) : pendingNew != null ? (
     <>
       <HostMessage
-        id={sent.id}
-        subject={sent.written.subject}
-        message={sent.written.message}
-        line={sent.sendsAt == null ? undefined : laterParts(sent.sentAt, event.timeZone).time}
+        id={pendingNew.id}
+        subject={pendingNew.written.subject}
+        message={pendingNew.written.message}
+        line={
+          pendingNew.sendsAt == null
+            ? undefined
+            : laterParts(pendingNew.sentAt, event.timeZone).time
+        }
       >
-        {sent.sendsAt == null ? (
+        {pendingNew.sendsAt == null ? (
           <SendingLine words={t('eventMessages.sending')} />
         ) : (
           <CountingOn
-            message={sent}
+            message={pendingNew}
             missed={missed}
-            cancelOut={cancelOut.has(sent.id)}
+            cancelOut={cancelOut.has(pendingNew.id)}
             eventId={event.id}
-            cancelRef={cancelRefOf(sent.id)}
-            onCancel={() => stopCountdown(null, sent)}
-            onOver={() => overAfterMissed(null, sent.id)}
+            cancelRef={cancelRefOf(pendingNew.id)}
+            onCancel={() => stopCountdown(null, pendingNew)}
+            onOver={() => overAfterMissed(null, pendingNew.id)}
           />
         )}
       </HostMessage>
@@ -2866,6 +2919,7 @@ export function EventMessages({
         sendRef={sendRef}
         subjectRef={subjectRef}
         bodyRef={bodyRef}
+        focusMessageRef={focusMessageRef}
         insertRef={insertRef}
         previewOff={previewOff}
         preview={
@@ -2969,8 +3023,34 @@ export function EventMessages({
       );
     const resendOf = (one: GuestMessageDetails) =>
       resending?.id === one.id && !one.sending ? resendCard : null;
-    const dayOf = (one: GuestMessageDetails) =>
-      dayLineWords(messageDayAt(one), now, currentLocale(), event.timeZone) ?? '';
+    const withAcceptedSendTime = (one: GuestMessageDetails) =>
+      one.state === 'countdown' && sent?.id === one.id ? { ...one, sentAt: sent.sentAt } : one;
+    const first = shown == null ? null : withAcceptedSendTime(shown);
+    const firstDayAt = first == null ? pendingNew?.sentAt : messageDayAt(first);
+    const shownFollowUps = followUps.map(asShown);
+    const datedFollowUps = [
+      ...shownFollowUps.map(withAcceptedSendTime),
+      ...(pendingFollow == null
+        ? []
+        : [
+            {
+              state: 'countdown' as const,
+              sentAt: pendingFollow.sentAt,
+              goesAt: null,
+              wentAt: null,
+            },
+          ]),
+    ];
+    const dayOpeners = opensDay(
+      first == null ? datedFollowUps : [first, ...datedFollowUps],
+      event.timeZone,
+    ).slice(first == null ? 0 : 1);
+    const dayRuleBefore = (index: number) => {
+      const one = datedFollowUps[index];
+      return one != null && dayOpeners[index] === true ? (
+        <DayRule at={messageDayAt(one)} now={now} timeZone={event.timeZone} />
+      ) : null;
+    };
     const unsentKit: UnsentKit = {
       held: {
         eventId: event.id,
@@ -3002,11 +3082,9 @@ export function EventMessages({
     const followStream = (
       <>
         {[
-          ...followUps.map(asShown).map((one, index) => (
+          ...shownFollowUps.map((one, index) => (
             <Fragment key={one.id}>
-              {dayOf(one) !== dayOf(followUps[index - 1] ?? shown ?? one) && (
-                <DayRule message={one} now={now} timeZone={event.timeZone} />
-              )}
+              {dayRuleBefore(index)}
               <FollowLine count={one.people ?? followPeople} />
               {unsent(one.state) ? (
                 <UnsentHere message={one} kit={unsentKit} />
@@ -3051,8 +3129,7 @@ export function EventMessages({
           ),
           pendingFollow != null && (
             <Fragment key={pendingFollow.id}>
-              {/* The day rule's slot, so the bubble is the same view once the follow-ups read has it (sc-147622). */}
-              {null}
+              {dayRuleBefore(shownFollowUps.length)}
               <FollowLine count={followPeople} />
               <HostMessage
                 id={pendingFollow.id}
@@ -3118,6 +3195,9 @@ export function EventMessages({
               <CheckCard
                 check={draft.step.check}
                 channels={draft.step.channels}
+                ticked={draft.written.channels}
+                onChannels={phone ? tick : undefined}
+                busy={!countedFor(draft.step.channels, draft.written.channels)}
                 going={draft.step.going}
                 headRef={checkRef}
                 onGo={() => send(draft.written)}
@@ -3202,7 +3282,7 @@ export function EventMessages({
       ) : (
         composerFoot
       );
-    // While a follow-up is written, To in place of the line under the title: locked to whom the first message went.
+    const followCheck = followingOpen && draft?.step.kind === 'check' ? draft : null;
     const lockedTo = followingOpen ? (
       <ToHead
         chip=""
@@ -3358,7 +3438,7 @@ export function EventMessages({
           }
           going={draft?.step.kind === 'check' ? draft.step.going : undefined}
         >
-          {shown != null && <DayRule message={shown} now={now} timeZone={event.timeZone} />}
+          {firstDayAt != null && <DayRule at={firstDayAt} now={now} timeZone={event.timeZone} />}
           <ConversationOnScreen key={openId ?? ''}>{conversation}</ConversationOnScreen>
         </FootStream>
       );
@@ -3505,7 +3585,9 @@ export function EventMessages({
             testID="messages.conversation.back"
           />
           <OfflineBand stale={offline} inFront={inFront} />
-          {lockedTo != null ? (
+          {followCheck != null ? (
+            <CheckToBand chip={followTo} channels={followCheck.written.channels} />
+          ) : lockedTo != null ? (
             <View style={styles.phoneHead}>{lockedTo}</View>
           ) : (
             line != null && (
@@ -3753,12 +3835,12 @@ function SectionTitle({ word, count }: { word: string; count?: number }) {
   );
 }
 
-function Failed({ onRetry }: { onRetry: () => void }) {
+function Failed({ onRetry, heading = false }: { onRetry: () => void; heading?: boolean }) {
   const { t } = useTranslation();
 
   return (
     <View style={styles.empty} accessibilityRole="alert">
-      <Text size={15} weight="medium" style={styles.middle}>
+      <Text size={heading ? 17 : 15} weight={heading ? 'bold' : 'medium'} style={styles.middle}>
         {t('eventMessages.loadFailed')}
       </Text>
       <TextAction label={t('eventMessages.tryAgain')} onPress={onRetry} testID="messages.reload" />
@@ -3860,6 +3942,31 @@ function FootStream({
   );
 }
 
+function CheckToBand({
+  chip,
+  channels,
+}: {
+  chip: string;
+  channels: readonly GuestMessageChannel[];
+}) {
+  const { t } = useTranslation();
+
+  return (
+    <View style={styles.phoneHead}>
+      <Text
+        accessible
+        testID="messages.check.to"
+        size={14}
+        weight="semibold"
+        wholeLines={1.4}
+        style={styles.secondary}
+      >
+        {checkLine(t, chip, channels, currentLocale())}
+      </Text>
+    </View>
+  );
+}
+
 function NewPage({
   phone,
   offline,
@@ -3878,6 +3985,7 @@ function NewPage({
   sendRef,
   subjectRef,
   bodyRef,
+  focusMessageRef,
   insertRef,
   previewOff,
   preview,
@@ -3917,6 +4025,7 @@ function NewPage({
   sendRef: RefObject<ViewInstance | null>;
   subjectRef: RefObject<TextInputInstance | null>;
   bodyRef: RefObject<TextInputInstance | null>;
+  focusMessageRef: RefObject<(() => void) | null>;
   insertRef: RefObject<ViewInstance | null>;
   previewOff: { quiet: true } | { line: string } | null;
   /** The preview, while it is open: it takes the words' place, and To is not shown under it. */
@@ -4179,11 +4288,7 @@ function NewPage({
   const compose = (
     <>
       {toFolded ? (
-        <View style={styles.phoneHead} testID="messages.check.to">
-          <Text size={14} weight="semibold" style={[styles.secondary, styles.headLine]}>
-            {checkLine(t, miniTo, written.channels, currentLocale())}
-          </Text>
-        </View>
+        <CheckToBand chip={miniTo} channels={written.channels} />
       ) : (
         toFixed && <View style={phone ? styles.underBar : styles.toRuled}>{toHead}</View>
       )}
@@ -4261,12 +4366,14 @@ function NewPage({
             refused={refused}
             refusalAttempt={refusals}
             tight={phone && keysUp}
+            messageKeysUp={phone && keysUp}
             busy={step.kind === 'checking'}
             tools={step.kind !== 'check'}
             held={waits(step)}
             autoFocus={false}
             subjectRef={subjectRef}
             bodyRef={bodyRef}
+            focusMessageRef={focusMessageRef}
             sendRef={sendRef}
             insertRef={insertRef}
             previewOff={previewOff}

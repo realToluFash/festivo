@@ -22,7 +22,9 @@ use App\Domain\Messaging\Webhook\MailWebhook;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
 use App\Domain\User\Verification\RecordingTextMessageSender;
+use App\Domain\User\Verification\VerificationCodeIssuer;
 use App\Entity\CreditPackPurchase;
+use App\Entity\EmailAddress;
 use App\Entity\Event;
 use App\Entity\Guest;
 use App\Entity\Membership;
@@ -687,6 +689,98 @@ final class GuestMessagesTest extends ApiTestCase
         self::assertSame(1, $check['toldByEmail']);
         self::assertSame([['name' => 'Kemi Bello', 'reason' => 'no_address']], Vec\map(Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($check['cantBeTold']), static fn (array $row): array => ['name' => $row['name'], 'reason' => $row['reason']]));
         self::assertSame(['email' => 1], $this->send(['audience' => 'all', 'message' => 'Hello'])['queued']);
+    }
+
+    #[Test]
+    public function theCheckAndSendLeaveStoppedAddressesInTheAudienceWithoutEmailingThem(): void
+    {
+        $bounced = $this->add('Ada Bello', 'ada@example.test');
+        $complained = $this->add('Bisi Eze', 'bisi@example.test');
+        $reachable = $this->add('Kemi Ade', 'kemi@example.test');
+        $suppressions = self::service(EmailSuppressions::class);
+        $suppressions->suppress('ada@example.test', MailProviderReport::Bounced);
+        self::service(Connection::class)->executeStatement('UPDATE guests SET email = :email WHERE id = :id', ['email' => '  ADA@example.test ', 'id' => $bounced]);
+        self::em()->clear();
+        $suppressions->suppress('bisi@example.test', MailProviderReport::Complained);
+        $suppressions->suppress('bisi@example.test', MailProviderReport::Bounced);
+        $credits = $this->creditsFree();
+
+        $check = $this->as($this->owner, 'POST', $this->messages() . '/check', ['audience' => 'all']);
+
+        self::assertSame([3, 1], [$check['people'], $check['toldByEmail']]);
+        $leftOut = Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($check['cantBeTold']);
+        self::assertSame(
+            [['Ada Bello', 'bouncing'], ['Bisi Eze', 'complained']],
+            Vec\sort(Vec\map($leftOut, static fn (array $row): array => [$row['name'], $row['reason']])),
+        );
+        self::assertSame(['used' => 0, 'after' => $credits], $check['credits']);
+
+        $sent = $this->send(['audience' => 'all', 'message' => 'See you soon']);
+        self::assertSame(['email' => $check['toldByEmail']], $sent['queued']);
+        $id = Type\string()->coerce($sent['id']);
+        self::assertSame(
+            [['Ada Bello', 'not_sent', 'bouncing'], ['Bisi Eze', 'not_sent', 'complained'], ['Kemi Ade', 'queued', null]],
+            Vec\sort($this->states($id)),
+        );
+        $audience = Type\string()->coerce(self::service(Connection::class)->fetchOne('SELECT went_to FROM guest_messages WHERE id = :id', ['id' => $id]));
+        self::assertEqualsCanonicalizing([$bounced, $complained, $reachable], Json\decode($audience));
+
+        $this->work();
+
+        self::assertSame(['kemi@example.test'], Vec\map($this->toGuests(), static fn (array $sent): ?string => $sent['recipient']->emailAddress));
+        self::assertSame($credits, $this->creditsFree());
+    }
+
+    #[Test]
+    public function choosingGuestsShowsBothReasonsFromTheEmailStopList(): void
+    {
+        $this->add('Ada Bello', 'ada@example.test');
+        $this->add('Bisi Eze', 'bisi@example.test');
+        $suppressions = self::service(EmailSuppressions::class);
+        $suppressions->suppress('ada@example.test', MailProviderReport::Bounced);
+        $suppressions->suppress('bisi@example.test', MailProviderReport::Complained);
+
+        $guests = Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($this->as($this->owner, 'GET', $this->messages() . '/guests')['guests']);
+
+        self::assertSame(
+            [['Ada Bello', 'bouncing'], ['Bisi Eze', 'complained']],
+            Vec\map($guests, static fn (array $guest): array => [$guest['name'], $guest['flag']]),
+        );
+    }
+
+    #[Test]
+    public function aGuestAddressIsCountedAgainOnceItsOwnerVerifiesItByCode(): void
+    {
+        $this->add('Ada Bello', 'ada@example.test');
+        self::service(EmailSuppressions::class)->suppress('ada@example.test', MailProviderReport::Complained);
+        $path = $this->messages() . '/check';
+        self::assertSame(0, $this->as($this->owner, 'POST', $path, ['audience' => 'all'])['toldByEmail']);
+
+        $owner = self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no owner');
+        $contact = new EmailAddress($owner, 'ada@example.test');
+        self::em()->persist($contact);
+        $code = self::service(VerificationCodeIssuer::class)->issueFor($contact)->code;
+        self::em()->flush();
+        $this->as($this->owner, 'POST', '/api/auth/verify/email', ['address' => $contact->getId()->toRfc4122(), 'code' => $code]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+
+        self::assertSame(1, $this->as($this->owner, 'POST', $path, ['audience' => 'all'])['toldByEmail']);
+    }
+
+    #[Test]
+    public function changingAStoppedGuestAddressLetsTheNextSendEmailTheNewAddress(): void
+    {
+        $guest = $this->add('Ada Bello', 'ada@example.test');
+        $suppressions = self::service(EmailSuppressions::class);
+        $suppressions->suppress('ada@example.test', MailProviderReport::Bounced);
+        $this->changeEmail($guest, 'new@example.test');
+
+        $sent = $this->send(['audience' => 'all', 'message' => 'See you soon']);
+        self::assertSame(['email' => 1], $sent['queued']);
+        $this->work();
+
+        self::assertSame(['new@example.test'], Vec\map($this->toGuests(), static fn (array $sent): ?string => $sent['recipient']->emailAddress));
+        self::assertTrue($suppressions->isSuppressed('ada@example.test'));
     }
 
     #[Test]
