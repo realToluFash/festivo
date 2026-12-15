@@ -2,6 +2,7 @@
   "es": [
     "web:tellGuests.chipSms",
     "mobile:tellGuests.chipSms",
+    "mobile:tellGuests.chipWhatsApp",
     "web:support.billing.refund.currency.EUR",
     "web:staffRates.hoursMinutes",
     "web:app.name",
@@ -171,6 +172,7 @@
     "web:tellGuests.chipSms",
     "web:tellGuests.message",
     "mobile:tellGuests.chipSms",
+    "mobile:tellGuests.chipWhatsApp",
     "mobile:tellGuests.message",
     "mobile:budgetAssist.counted.tables_one",
     "mobile:budgetAssist.counted.tables_other",
@@ -564,6 +566,7 @@
   "pt": [
     "web:tellGuests.chipSms",
     "mobile:tellGuests.chipSms",
+    "mobile:tellGuests.chipWhatsApp",
     "web:support.billing.refund.currency.EUR",
     "messagesCounts:invitation.email.from",
     "web:staffRates.hoursMinutes",
