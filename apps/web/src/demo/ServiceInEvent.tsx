@@ -30,8 +30,8 @@ export function ServiceInEventPage() {
       )}
     >
       {() => (
-        <div className="hig-main sf-in-event">
-          <FloorMain s={s} act={act} />
+        <div className="hig-main">
+          <FloorMain s={s} act={act} event={event.name} />
           <FloorLayers s={s} act={act} />
         </div>
       )}

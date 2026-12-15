@@ -65,6 +65,18 @@ describe('the demo event lists Service between Menu and Seating (sc-174312)', ()
     expect(router.state.location.pathname).toBe(`/demo/events/${WEDDING}/service`);
   });
 
+  it('names the event it opened from in Service’s header', async () => {
+    atWideWidth();
+    const other = 'evt-ireti-2';
+    const name = sampleEvent(other)?.name ?? '';
+    expect(name).not.toBe(NAME);
+    open(`/demo/events/${other}/service`);
+    const header = (await screen.findByRole('heading', { level: 1, name: 'Service' }, WAIT))
+      .parentElement!;
+    expect(within(header).getByText(name)).toBeTruthy();
+    expect(within(header).queryByText(NAME)).toBeNull();
+  });
+
   it('lists Service in the Menu sheet at 390 px, and closes the sheet on the way in', async () => {
     atPhoneWidth();
     const router = open(`/demo/events/${WEDDING}`);

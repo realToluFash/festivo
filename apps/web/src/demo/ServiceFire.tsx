@@ -161,7 +161,7 @@ function ServiceFire({ name }: { name: FireStateName }) {
           </ul>
         </nav>
         <main id="content" className="hig-main">
-          <FloorMain s={s} act={act} />
+          <FloorMain s={s} act={act} event={EVENT} />
         </main>
       </div>
       <FloorLayers s={s} act={act} />
@@ -223,7 +223,7 @@ function ServiceFire({ name }: { name: FireStateName }) {
 }
 
 /** Service's header, its views and its cues: the page's own column, beside the demo's side column here and the event's sidebar inside the event (sc-174312). */
-export function FloorMain({ s, act }: { s: FireState; act: Act }) {
+export function FloorMain({ s, act, event }: { s: FireState; act: Act; event: string }) {
   const [view, setView] = useState<View>('going');
   const off = !s.online;
   const { prompt, suggest } = cues(s);
@@ -235,7 +235,7 @@ export function FloorMain({ s, act }: { s: FireState; act: Act }) {
         <div className="sf-head-row">
           <div>
             <h1>Service</h1>
-            <p className="hig-meta">{EVENT}</p>
+            <p className="hig-meta">{event}</p>
           </div>
           <div className="hig-status" role="status" data-offline={off || undefined}>
             {off ? (
