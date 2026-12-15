@@ -4238,10 +4238,10 @@ function MessagePane({
     const tries = desk.missed?.id === one.id ? desk.missed.tries : 0;
     if (desk.missed?.id === one.id) desk.miss(null);
     holdCountdown(one, countdownReads(one));
-    cancelAnswered(
-      gate.write(() => api.stopGuestMessageCountdown(desk.event.id, one.id)),
-      () => countdownRunOut(one),
-    )
+    const stop = () => api.stopGuestMessageCountdown(desk.event.id, one.id);
+    const newMessage = one.kind === 'message' && one.follows == null && one.goes !== 'later';
+    const answer = newMessage ? stop() : gate.write(stop);
+    cancelAnswered(answer, () => countdownRunOut(one))
       .then(
         (restored) => {
           if (one.goes !== 'later' || restored != null) holdCountdown(one, null);
