@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Domain\Messaging\GuestMessages;
 
 use App\Domain\Messaging\Audience\GuestAudienceResolver;
+use App\Domain\Messaging\EmailAddressHash;
+use App\Domain\Messaging\EmailSuppressions;
 use App\Domain\Messaging\Model\Audience;
 use App\Domain\Messaging\Model\PlannedDelivery;
 use App\Domain\Messaging\Sms\SmsQuietHours;
@@ -44,6 +46,7 @@ final readonly class GuestReach
         private GuestAudienceResolver $guestAudienceResolver,
         private GuestRepository $guestRepository,
         private GuestSuppressions $guestSuppressions,
+        private EmailSuppressions $emailSuppressions,
         private WhatsAppConsents $whatsAppConsents,
         private EventRepository $eventRepository,
         private Connection $connection,
@@ -52,7 +55,7 @@ final readonly class GuestReach
     }
 
     /** @return list<PlannedDelivery> one per guest in the audience, in the resolver's order */
-    public function plan(Event $event, Audience $audience): array
+    public function plan(Event $event, Audience $audience, bool $forRecovery = false): array
     {
         $ids = [];
         $after = null;
@@ -63,7 +66,7 @@ final readonly class GuestReach
             $after = Iter\last($chunk);
         } while (self::CHUNK === Iter\count($chunk));
 
-        return $this->deliveries($event->getOrganisation()->getId(), $ids);
+        return $this->deliveries($event->getOrganisation()->getId(), $ids, $forRecovery);
     }
 
     /**
@@ -71,7 +74,7 @@ final readonly class GuestReach
      *
      * @return list<PlannedDelivery> one per guest still on the event, in the order given
      */
-    public function deliveries(Uuid $organisation, array $ids): array
+    public function deliveries(Uuid $organisation, array $ids, bool $forRecovery = false): array
     {
         if ([] === $ids) {
             return [];
@@ -81,9 +84,11 @@ final readonly class GuestReach
             Type\vec(Type\instance_of(Guest::class))->coerce($this->guestRepository->findBy(['id' => $ids])),
             static fn (Guest $guest): array => [$guest->getId()->toRfc4122(), $guest],
         ));
-        $stopped = $this->guestSuppressions->among($organisation, GuestChannel::Email, Vec\filter_nulls(Vec\map(Vec\values($guests), static fn (Guest $guest): ?string => $guest->getEmail())));
+        $addresses = Vec\filter_nulls(Vec\map(Vec\values($guests), static fn (Guest $guest): ?string => $guest->getEmail()));
+        $stopped = $this->guestSuppressions->among($organisation, GuestChannel::Email, $addresses);
+        $suppressed = $forRecovery ? $this->emailSuppressions->reasonsAmong($addresses) : [];
 
-        return Vec\filter_nulls(Vec\map($ids, static function (Uuid $id) use ($guests, $stopped): ?PlannedDelivery {
+        return Vec\filter_nulls(Vec\map($ids, static function (Uuid $id) use ($guests, $stopped, $suppressed): ?PlannedDelivery {
             $guest = $guests[$id->toRfc4122()] ?? null;
 
             if (null === $guest || $guest->isErased()) {
@@ -91,9 +96,11 @@ final readonly class GuestReach
             }
 
             $address = $guest->getEmail();
+            $report = null === $address ? null : ($suppressed[EmailAddressHash::normalised($address)] ?? null);
             $reason = match (true) {
                 null === $address || '' === $address => DeliveryNotSentReason::NoAddress,
-                $guest->isEmailBouncing() => DeliveryNotSentReason::Bouncing,
+                MailProviderReport::Complained === $report => DeliveryNotSentReason::Complained,
+                $guest->isEmailBouncing() || MailProviderReport::Bounced === $report => DeliveryNotSentReason::Bouncing,
                 isset($stopped[$address]) => $stopped[$address]->notSent(),
                 default => null,
             };

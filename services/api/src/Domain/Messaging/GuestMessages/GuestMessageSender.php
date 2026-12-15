@@ -712,7 +712,11 @@ final readonly class GuestMessageSender
      */
     private function planOf(Event $event, string $choice, array $guestIds, array $conditions, array $channels, array $dropped = [], GuestMessageKind $kind = GuestMessageKind::Message, bool $again = false, array $rates = [], ?array $approvals = null, bool $before = false, array $atOnce = [], ?GuestMessage $sentMessage = null, array $changeLines = []): ?GuestMessagePlan
     {
-        $deliveries = $this->guestReach->plan($event, GuestAudienceResolver::audience($event->getId(), $choice, $guestIds, $conditions));
+        $deliveries = $this->guestReach->plan(
+            $event,
+            GuestAudienceResolver::audience($event->getId(), $choice, $guestIds, $conditions),
+            forRecovery: $before || null !== $sentMessage,
+        );
 
         if ([] === $deliveries) {
             return null;

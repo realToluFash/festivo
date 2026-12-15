@@ -16,6 +16,7 @@ import {
 import {
   DELIVERY_STATE_KEY,
   bounceKey,
+  emailFailed,
   listFormat,
   numberFormat,
   messageSegments,
@@ -495,6 +496,7 @@ function unconfirmed(delivery: GuestMessageDelivery, now: number | undefined): b
 export interface ReadAt {
   now?: number | undefined;
   locale: string;
+  showAddress?: boolean;
 }
 
 function stateWords(t: TFunction, delivery: GuestMessageDelivery): string {
@@ -505,7 +507,8 @@ function stateWords(t: TFunction, delivery: GuestMessageDelivery): string {
     return t('eventMessages.notSentTooLate');
   if (delivery.state === 'not_sent' && delivery.reason === 'stopped_after_24h')
     return t('eventMessages.notSentStoppedAfterADay');
-  if (smsFailed(delivery) || whatsAppFailed(delivery)) return t('eventMessages.receipt.failed');
+  if (emailFailed(delivery) || smsFailed(delivery) || whatsAppFailed(delivery))
+    return t('eventMessages.receipt.failed');
 
   return t(`eventMessages.${DELIVERY_STATE_KEY[delivery.state]}`);
 }
@@ -532,8 +535,8 @@ export const MARKS: Record<DeliveryState, MarkKey> = {
 function markOf(delivery: GuestMessageDelivery, now: number | undefined): MarkKey {
   if (receiptGroupOf(delivery) === 'stopped') return 'notsent';
   if (unconfirmed(delivery, now)) return 'unconfirmed';
-  if (noPhone(delivery)) return 'none';
-  if (smsFailed(delivery) || whatsAppFailed(delivery)) return 'bounced';
+  if (delivery.state === 'not_sent' && delivery.reason === 'no_address') return 'none';
+  if (emailFailed(delivery) || smsFailed(delivery) || whatsAppFailed(delivery)) return 'bounced';
   if (delivery.state === 'not_sent' && delivery.reason === 'opted_out') return 'optout';
 
   return MARKS[delivery.state];
@@ -573,7 +576,7 @@ export function deliveryLines(
   t: TFunction,
   delivery: GuestMessageDelivery,
   when: (at: string) => string,
-  { now, locale }: ReadAt,
+  { now, locale, showAddress = true }: ReadAt,
 ): string[] {
   if (receiptGroupOf(delivery) === 'stopped') return [];
 
@@ -589,12 +592,13 @@ export function deliveryLines(
     delivery.at == null ||
     waits ||
     notConfirmed ||
-    noPhone(delivery) ||
+    (delivery.state === 'not_sent' && delivery.reason === 'no_address') ||
+    emailFailed(delivery) ||
     whatsAppUntimed(delivery) ||
     delivery.reason === 'stopped_after_24h'
       ? null
       : when(delivery.at),
-    addressWords(t, delivery),
+    showAddress ? addressWords(t, delivery) : null,
   ].filter((line): line is string => line != null && line !== '');
 }
 
@@ -629,7 +633,8 @@ export function reachLinesOf(
       mark: markOf(delivery, at.now),
       held: delivery.state === 'queued' && delivery.held === 'credits',
       word:
-        noPhone(delivery) || waitsForMorning(delivery)
+        (delivery.state === 'not_sent' && delivery.reason === 'no_address') ||
+        waitsForMorning(delivery)
           ? channel
           : named || delivery.channel === 'whatsapp'
             ? `${channel} · ${state}`
