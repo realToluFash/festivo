@@ -5926,6 +5926,7 @@ describe('Seating a guest at a desk (sc-4013)', () => {
     expect(screen.getByText('1 more: Not sure yet or No reply')).toBeDefined();
     expect(within(list).getAllByRole('button')).toHaveLength(2);
     expect(within(list).getByText('Work · Not sure yet')).toBeDefined();
+    expect(document.querySelector('.st-tray-count')?.textContent).toBe('4');
 
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search by name' }), {
       target: { value: 'bola' },
@@ -5992,6 +5993,47 @@ describe('Seating a guest at a desk (sc-4013)', () => {
 
     expect(await waitingRows(left)).toEqual(['GOGuest of Chief Okonkwo-WilliamsFamily']);
   });
+
+  it('seats both unnamed companions of a seated lead from a single tray row (sc-177723)', async () => {
+    const ada = guest({ seat: { kind: 'table', id: 't1', seat: 1 } });
+    const companions = [1, 2].map((position) =>
+      guest({ id: `g_place${position}`, fullName: null, leadId: ada.id, position }),
+    );
+    const second = table({ id: 't2', name: 'Table 2', xCm: 400 });
+    const seated = companions.map((one, index) => ({
+      ...one,
+      seat: { kind: 'table', id: 't2', seat: index + 1 },
+    }));
+    signedIn();
+    const sent = await onSeating({
+      'GET /api/events/ev_1/seating-plan': () =>
+        seating(withGuests([ada, ...companions], table(), second)),
+      'POST /api/events/ev_1/seating-plan/guests/seat': () =>
+        moved(
+          withGuests([ada, ...seated], table(), second),
+          seated.map((one) => ({ guestId: one.id, from: null, to: one.seat })),
+        ),
+    });
+
+    fireEvent.click(await screen.findByRole('tab', { name: 'Seat' }));
+    const list = within(screen.getByRole('list', { name: 'Without a seat' }));
+    const party = list.getByRole('button', { name: /Guest of Ada Obi \+ 1/ });
+    expect(list.getAllByRole('button')).toEqual([party]);
+    expect(document.querySelector('.st-tray-count')?.textContent).toBe('2');
+    fireEvent.click(party);
+    fireEvent.click(screen.getByRole('button', { name: /^Table 2, (?!Seat)/ }));
+
+    expect(
+      await screen.findAllByText('Guest of Ada Obi and 1 guest are at Table 2.'),
+    ).not.toHaveLength(0);
+    expect(sent.find((one) => one.line.endsWith('/guests/seat'))?.body).toMatchObject({
+      guestId: 'g_place1',
+      placeId: 't2',
+    });
+    expect(screen.queryByRole('button', { name: /Guest of Ada Obi \+ 1/ })).toBeNull();
+    expect(document.querySelector('.st-tray-count')?.textContent).toBe('0');
+  });
+
   it('says nobody matches under a search, not that everyone has a seat, when the last party is seated', async () => {
     signedIn();
     const seated = ADA_PARTY.map((one, index) =>
