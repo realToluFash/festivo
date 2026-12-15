@@ -3269,6 +3269,9 @@ export function EventMessages({
               <CheckCard
                 check={draft.step.check}
                 channels={draft.step.channels}
+                ticked={draft.written.channels}
+                onChannels={phone ? tick : undefined}
+                busy={!countedFor(draft.step.channels, draft.written.channels)}
                 going={draft.step.going}
                 headRef={checkRef}
                 onGo={() => send(draft.written)}
@@ -3353,7 +3356,7 @@ export function EventMessages({
       ) : (
         composerFoot
       );
-    // While a follow-up is written, To in place of the line under the title: locked to whom the first message went.
+    const followCheck = followingOpen && draft?.step.kind === 'check' ? draft : null;
     const lockedTo = followingOpen ? (
       <ToHead
         chip=""
@@ -3656,7 +3659,9 @@ export function EventMessages({
             testID="messages.conversation.back"
           />
           <OfflineBand stale={offline} inFront={inFront} />
-          {lockedTo != null ? (
+          {followCheck != null ? (
+            <CheckToBand chip={followTo} channels={followCheck.written.channels} />
+          ) : lockedTo != null ? (
             <View style={styles.phoneHead}>{lockedTo}</View>
           ) : (
             line != null && (
@@ -4015,6 +4020,31 @@ function FootStream({
   );
 }
 
+function CheckToBand({
+  chip,
+  channels,
+}: {
+  chip: string;
+  channels: readonly GuestMessageChannel[];
+}) {
+  const { t } = useTranslation();
+
+  return (
+    <View style={styles.phoneHead}>
+      <Text
+        accessible
+        testID="messages.check.to"
+        size={14}
+        weight="semibold"
+        wholeLines={1.4}
+        style={styles.secondary}
+      >
+        {checkLine(t, chip, channels, currentLocale())}
+      </Text>
+    </View>
+  );
+}
+
 function NewPage({
   phone,
   offline,
@@ -4334,11 +4364,7 @@ function NewPage({
   const compose = (
     <>
       {toFolded ? (
-        <View style={styles.phoneHead} testID="messages.check.to">
-          <Text size={14} weight="semibold" style={[styles.secondary, styles.headLine]}>
-            {checkLine(t, miniTo, written.channels, currentLocale())}
-          </Text>
-        </View>
+        <CheckToBand chip={miniTo} channels={written.channels} />
       ) : (
         toFixed && <View style={phone ? styles.underBar : styles.toRuled}>{toHead}</View>
       )}

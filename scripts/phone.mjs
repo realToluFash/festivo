@@ -6,7 +6,14 @@ import { networkInterfaces } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { roleConfig, roleOf, startStack, writeEnv } from './dev-env.mjs';
-import { DEVELOPMENT_PORTS, expoGoApk, networkAddress, stackConfig } from './qa-env.mjs';
+import {
+  DEVELOPMENT_PORTS,
+  composeServices,
+  expoGoApk,
+  networkAddress,
+  servicesAfterMigrations,
+  stackConfig,
+} from './qa-env.mjs';
 
 export function parseEnv(text) {
   const env = {};
@@ -143,6 +150,19 @@ function stack(config) {
   run('docker', [...console_, 'lexik:jwt:generate-keypair', '--skip-if-exists']);
   run('docker', [...console_, 'doctrine:database:create', '--if-not-exists']);
   run('docker', [...console_, 'doctrine:migrations:migrate', '-n', '--allow-no-migration']);
+  // Recreated, so the workers waiting on the schema start now rather than after their backoff.
+  run(
+    'docker',
+    [
+      'compose',
+      'up',
+      '-d',
+      '--wait',
+      '--force-recreate',
+      ...servicesAfterMigrations(composeServices(ROOT)),
+    ],
+    { env: config.stack },
+  );
 }
 
 async function expoGoLink() {

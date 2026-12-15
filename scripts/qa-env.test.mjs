@@ -23,6 +23,7 @@ import { inflateSync } from 'node:zlib';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
+  servicesAfterMigrations,
   deliveredReport,
   talkbackConsoleRotation,
   talkbackSaid,
@@ -107,6 +108,7 @@ import {
   parseVars,
   checkOrientation,
   readyReport,
+  readyJson,
   accountKind,
   inviteAndAccept,
   secondOwner,
@@ -283,6 +285,9 @@ import {
   bundlerRefuses,
   linkedBundlerRefuses,
   experienceShown,
+  emulatorUnitStopper,
+  waitForEmulatorStop,
+  clearEmulatorUnit,
 } from './qa-env.mjs';
 
 // A port left at its development default is two stacks fighting over it, and a
@@ -410,12 +415,38 @@ describe('the QA .env against compose.yaml', () => {
     expect(scheduler).toContain('supercronic -json /app/config/crontab');
   });
 
+  it('backs off the waiting workers: a doubling sleep from 15 s, capped at 120 s', () => {
+    const root = fileURLToPath(new URL('..', import.meta.url));
+    const config = spawnSync(
+      'docker',
+      ['compose', '--profile', 'scheduler', 'config', '--format', 'json'],
+      {
+        cwd: root,
+        encoding: 'utf8',
+      },
+    );
+    expect(config.status, config.stderr).toBe(0);
+    const services = JSON.parse(config.stdout).services;
+    const waiting = servicesAfterMigrations(services);
+    expect(waiting).toContain('scheduler');
+    expect(waiting.length).toBeGreaterThan(2);
+    for (const name of waiting) {
+      const script = services[name].command.join(' ');
+      expect(script, name).toContain('wait=15;');
+      expect(script, name).toContain('sleep $$wait');
+      expect(script, name).toContain('[ $$wait -ge 120 ] || wait=$$((wait * 2))');
+      expect(script, name).not.toContain('sleep 15');
+    }
+  });
+
   it("prints the crontab's job lines before the scheduler hands over to supercronic", () => {
     const scheduler = /\n {2}scheduler:\n([\s\S]*?)\n\n/.exec(compose)?.[1] ?? '';
     const print = scheduler.indexOf("grep -E '^[[:space:]]*[^#[:space:]]' /app/config/crontab;");
     expect(print).toBeGreaterThan(-1);
     expect(print).toBeLessThan(scheduler.indexOf('exec supercronic'));
-    expect(scheduler.replaceAll('${SCHEDULER_DELAY_SECONDS:-0}', '')).not.toContain('$');
+    expect(
+      scheduler.replaceAll('${SCHEDULER_DELAY_SECONDS:-0}', '').replaceAll('$$', ''),
+    ).not.toContain('$');
   });
 
   it("starts no two stacks' jobs in the same second, and a stack with no delay reads the file itself", () => {
@@ -5761,6 +5792,44 @@ describe('the account --ready reports', () => {
   });
 });
 
+describe('the account --ready --json report', () => {
+  const made = { email: 'a@qa.test', password: 'pw', accessToken: 'tok', sessionId: 'sess' };
+
+  it('prints the fields as JSON, with null for what is absent', () => {
+    expect(JSON.parse(readyJson({ ...made, secret: null }))).toEqual({
+      ...made,
+      secret: null,
+      organisation: true,
+      second: null,
+    });
+  });
+
+  it('carries the two-factor secret, the second owner and no organisation', () => {
+    const parsed = JSON.parse(
+      readyJson({
+        ...made,
+        secret: 'S3CR3T',
+        organisation: false,
+        second: { email: 'b@qa.test', password: 'pw2', role: 'admin', accessToken: 'x' },
+      }),
+    );
+
+    expect(parsed.secret).toBe('S3CR3T');
+    expect(parsed.organisation).toBe(false);
+    expect(parsed.second).toEqual({ email: 'b@qa.test', password: 'pw2', role: 'admin' });
+  });
+});
+
+describe('a run-alone maestro flow', () => {
+  it('re-reverses the emulator ports before it drives the device', () => {
+    const source = readFileSync(new URL('./qa-env.mjs', import.meta.url), 'utf8');
+    const body = source.slice(source.indexOf('async function maestro(args) {'));
+    const alone = body.slice(0, body.indexOf("'test',"));
+
+    expect(alone).toMatch(/if \(onAndroid\) await reversePorts\(androidTools\(\)\);/);
+  });
+});
+
 describe('the account flags', () => {
   it('takes --no-organisation alone, passing the rest on', () => {
     expect(accountKind(['--no-organisation', '--lang', 'fr'])).toEqual({
@@ -7332,5 +7401,75 @@ describe('completeProfile', () => {
       request: async (path, options) => sent.push(options.body),
     });
     expect(sent[0]).not.toHaveProperty('termsAccepted');
+  });
+});
+
+describe('an emulator unit that will not stop (sc-69546)', () => {
+  it('stops the unit where systemd runs the emulator, even with no remote host', () => {
+    const stop = vi.fn();
+    emulatorUnitStopper('qa-emulator', { systemd: () => true, stop })();
+    expect(stop).toHaveBeenCalledWith('qa-emulator');
+  });
+
+  it('leaves the unit alone where systemd does not run the emulator', () => {
+    const stop = vi.fn();
+    emulatorUnitStopper('qa-emulator', { systemd: () => false, stop })();
+    expect(stop).not.toHaveBeenCalled();
+  });
+
+  it('stops the unit once the emulator is still up after 15 seconds', async () => {
+    const stopUnit = vi.fn();
+    let seconds = 0;
+    const stopped = await waitForEmulatorStop({
+      online: () => seconds <= 15,
+      stopping: () => false,
+      stopUnit,
+      wait: async () => {
+        seconds++;
+      },
+    });
+    expect(stopped).toBe(true);
+    expect(stopUnit).toHaveBeenCalledTimes(1);
+    expect(seconds).toBe(16);
+  });
+
+  it('leaves the unit alone when the emulator stops on its own', async () => {
+    const stopUnit = vi.fn();
+    const stopped = await waitForEmulatorStop({
+      online: () => false,
+      stopping: () => false,
+      stopUnit,
+      wait: async () => {},
+    });
+    expect(stopped).toBe(true);
+    expect(stopUnit).not.toHaveBeenCalled();
+  });
+
+  it('gives up after a minute', async () => {
+    expect(
+      await waitForEmulatorStop({
+        online: () => true,
+        stopping: () => false,
+        stopUnit: () => {},
+        wait: async () => {},
+      }),
+    ).toBe(false);
+  });
+
+  it('stops a leftover unit before systemd-run, and resets it when failed', () => {
+    const stop = vi.fn();
+    const reset = vi.fn();
+    clearEmulatorUnit('u', { state: () => 'active', stop, reset });
+    expect(stop).toHaveBeenCalledWith('u');
+    expect(reset).not.toHaveBeenCalled();
+    clearEmulatorUnit('u', { state: () => 'failed', stop, reset });
+    expect(reset).toHaveBeenCalledWith('u');
+  });
+
+  it('does nothing when no unit is left', () => {
+    const stop = vi.fn();
+    clearEmulatorUnit('u', { state: () => 'inactive', stop, reset: stop });
+    clearEmulatorUnit('u', { state: () => '', stop, reset: stop });
+    expect(stop).not.toHaveBeenCalled();
   });
 });
