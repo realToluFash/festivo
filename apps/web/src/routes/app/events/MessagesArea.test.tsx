@@ -7392,10 +7392,25 @@ describe('A long conversation opens at its newest message, and brings what the h
 it('uses the open conversation’s action for E even before the list has caught up (sc-3976)', async () => {
   const conversationPath = '/api/events/ev_1/conversations/guest%3Ag_1';
   const donePath = `${conversationPath}/done`;
-  const { promise, resolve } = Promise.withResolvers<Response>();
+  let finishLoading: (() => void) | undefined;
+  const loaded = new Promise<void>((resolve) => {
+    finishLoading = resolve;
+  });
   const sent = onMessages(
     {
-      [`GET ${conversationPath}`]: async () => (await promise).clone(),
+      [`GET ${conversationPath}`]: async () => {
+        await loaded;
+
+        return json({
+          key: 'guest:g_1',
+          kind: 'guest',
+          guestId: 'g_1',
+          name: 'Marta Silva',
+          done: { by: 'Ana Silva', at: '2026-12-14T13:00:00Z' },
+          items: [],
+          noticeChannels: [],
+        });
+      },
       'POST /api/events/ev_1/conversations/guest:g_1/answer/check': () =>
         json({ channels: [], cantBeTold: [] }),
       [`DELETE ${donePath}`]: () => new Response(null, { status: 204 }),
@@ -7412,17 +7427,7 @@ it('uses the open conversation’s action for E even before the list has caught 
   title.focus();
   const handledWhileLoading = !fireEvent.keyDown(title, { key: 'e' });
 
-  resolve(
-    json({
-      key: 'guest:g_1',
-      kind: 'guest',
-      guestId: 'g_1',
-      name: 'Marta Silva',
-      done: { by: 'Ana Silva', at: '2026-12-14T13:00:00Z' },
-      items: [],
-      noticeChannels: [],
-    }),
-  );
+  finishLoading?.();
   const markWaiting = await screen.findByRole('button', { name: 'Mark as waiting' });
   markWaiting.focus();
   fireEvent.keyDown(markWaiting, { key: 'e' });
