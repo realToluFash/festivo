@@ -1,0 +1,30 @@
+# sc-176227 (qa): the proposal's accessible group announces its field, then the full source line, in each language. Vars: ORIENT, ADA.
+# ADA: an enquiry whose notes hold `name:` and `venue:` lines, on an organisation that may draft.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/enquiries/${ADA}
+- extendedWaitUntil: { visible: { id: 'enquiry.createEvent' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- tapOn: { id: 'enquiry.createEvent', retryTapIfNoChange: true }
+- extendedWaitUntil: { visible: { id: 'eventForm.assist.draft' }, timeout: 30000 }
+- tapOn: { id: 'eventForm.assist.draft' }
+- extendedWaitUntil: { visible: { id: 'eventForm.assist.name' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: '(?:Proposal for |Propuesta para el campo «|Proposition pour le champ «.|Proposta para o campo «){{t:eventForm.name}}.*Adaeze and Tunde wedding.*'
+- scrollUntilVisible:
+    { element: { id: 'eventForm.assist.name.dismiss' }, direction: DOWN, timeout: 20000 }
+- assertVisible: { id: 'eventForm.assist.name.accept' }
+- assertVisible: { id: 'eventForm.assist.name.dismiss' }
+- takeScreenshot: name-proposal
+- scrollUntilVisible:
+    {
+      element: { id: 'eventForm.assist.venueName' },
+      direction: DOWN,
+      timeout: 20000,
+      centerElement: true,
+    }
+- assertVisible: '(?:Proposal for |Propuesta para el campo «|Proposition pour le champ «.|Proposta para o campo «){{t:eventForm.venueName}}.*venue: Kew Gardens Orangery.*'
+- assertVisible: { id: 'eventForm.assist.venueName.accept' }
+- assertVisible: { id: 'eventForm.assist.venueName.dismiss' }
+- takeScreenshot: venue-proposal
