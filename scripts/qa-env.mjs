@@ -2479,6 +2479,38 @@ export const PRESS_SETTLE_SECONDS = 3;
 export const pressUnchangedNote = (chords) =>
   `No visible change after: ${chords.join(' ')}, even ${PRESS_SETTLE_SECONDS} s later. The picture is byte-identical to the one before, so the key may not have arrived, or it changed nothing on screen (the driver cannot tell whether a chord landed; sc-144449). Exit 3.`;
 
+export function hardwareTextChords(text) {
+  if (!text.length || text.length > 32 || /[^A-Za-z .]/.test(text))
+    throw new Error('hardware text takes 1–32 ASCII letters, spaces and periods');
+  return [...text].map((letter) => {
+    if (letter === ' ') return 'space';
+    if (letter === '.') return 'period';
+    return letter === letter.toLowerCase() ? letter : `shift+${letter.toLowerCase()}`;
+  });
+}
+
+function buildHardwareKeyDriver(binary) {
+  const source = join(qaWorktree(), 'tools/sim-keys/hid/sim-hid-keys.m');
+  if (!existsSync(source))
+    throw new Error(`${source} is not there: checkout a commit that has tools/sim-keys`);
+  run('clang', ['-fobjc-arc', '-framework', 'Foundation', '-o', binary, source]);
+}
+
+function typeHardwareKeys(device, chords) {
+  const scratch = mkdtempSync(join(tmpdir(), 'qa-hardware-keys-'));
+  try {
+    const binary = join(scratch, 'sim-hid-keys');
+    buildHardwareKeyDriver(binary);
+    const developer = capture('xcode-select', ['-p']);
+    run(binary, [device, ...chords], {
+      env: { DEVELOPER_DIR: developer },
+      name: 'hardware text input',
+    });
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
 function press(args) {
   const asked = pressRequest(args, ownSimulators());
   if (asked.refused) {
@@ -2486,13 +2518,10 @@ function press(args) {
     process.exit(2);
   }
   const { device, chords } = asked;
-  const source = join(qaWorktree(), 'tools/sim-keys/hid/sim-hid-keys.m');
-  if (!existsSync(source))
-    throw new Error(`${source} is not there: checkout a commit that has tools/sim-keys`);
   const out = join(qaWorktree(), '.qa/keys', new Date().toISOString().replace(/[:.]/g, '-'));
   mkdirSync(out, { recursive: true });
   const binary = join(dirname(out), 'sim-hid-keys');
-  run('clang', ['-fobjc-arc', '-framework', 'Foundation', '-o', binary, source]);
+  buildHardwareKeyDriver(binary);
   const shoot = (name) => {
     screenshotDevice(device.udid, false, join(out, name));
     return createHash('sha256')
@@ -5692,6 +5721,7 @@ export function startHelper({
   portrait = portraitOnEmulator,
   landscape = landscapeOnEmulator,
   keyboard = connectHardwareKeyboard,
+  typeKeys = typeHardwareKeys,
   shoot = (file) => screenshotDevice(device, onAndroid, file),
   out,
   port = CONFIG.helperPort,
@@ -5781,16 +5811,21 @@ export function startHelper({
       if (url.pathname === '/landscape') {
         return reply(200, { rotation: onAndroid ? landscape() : null });
       }
-      // Expo Go's launch brings an iPhone's on-screen keys back after `keys off`, so a check that
-      // types without them asks here once the app is open (sc-145284). The answer waits until
-      // iOS has the keyboard, or the check's next step types with the keys still up (sc-167478).
       if (url.pathname === '/keys') {
+        const started = Date.now();
         const to = url.searchParams.get('to');
         if (!['off', 'on'].includes(to)) throw new Error(`keys how? /keys?to=off|on gave ${to}`);
         if (onAndroid) return reply(200, { keys: null });
+        const input = url.searchParams.get('text');
+        if (input !== null && to !== 'off') throw new Error('hardware text requires /keys?to=off');
+        const chords = input === null ? null : hardwareTextChords(input);
         if (!keyboard(device, to === 'off'))
           throw new Error(`the on-screen keys did not switch ${to} on ${device}`);
         if (to === 'off') await pause(attachMs);
+        if (chords) typeKeys(device, chords);
+        console.log(
+          `${new Date().toISOString()} /keys?to=${to} answered for ${device} in ${Date.now() - started} ms`,
+        );
         return reply(200, { keys: to });
       }
       if (url.pathname === '/shot') {

@@ -4149,6 +4149,36 @@ describe('the batch helper', () => {
     }
   });
 
+  it('types with hardware keys on the selected iPhone after the keyboard attaches', async () => {
+    const events = [];
+    const keyboard = (udid, connected) => events.push([udid, connected]) > 0;
+    const typeKeys = (udid, chords) => events.push([udid, ...chords, Date.now()]);
+    const options = { device: 'SE', keyboard, typeKeys, attachMs: 20 };
+    const ios = await helperFor('running', undefined, { ...options, onAndroid: false });
+    const android = await helperFor('running', undefined, { ...options, onAndroid: true });
+    try {
+      const query = 'text=Go%20a.';
+      expect(await android.ask(`/keys?to=off&${query}`)).toEqual({ keys: null });
+      expect(await ios.ask(`/keys?to=on&${query}`)).toEqual({
+        error: 'hardware text requires /keys?to=off',
+      });
+      expect(await ios.ask('/keys?to=off&text=Go%0A')).toEqual({
+        error: 'hardware text takes 1–32 ASCII letters, spaces and periods',
+      });
+      expect(events).toEqual([]);
+      const started = Date.now();
+      expect(await ios.ask(`/keys?to=off&${query}`)).toEqual({ keys: 'off' });
+      expect(events).toEqual([
+        ['SE', true],
+        ['SE', 'shift+g', 'o', 'space', 'a', 'period', expect.any(Number)],
+      ]);
+      expect(events[1].at(-1) - started).toBeGreaterThanOrEqual(20);
+    } finally {
+      ios.server.close();
+      android.server.close();
+    }
+  });
+
   it("puts an iPhone's on-screen keys away or back, and leaves Android alone", async () => {
     const switched = [];
     const keyboard = (udid, connected) => switched.push(`${udid} ${connected}`) > 0;

@@ -279,7 +279,14 @@ batch's screenshots under the same check-and-language prefix, so `held-1` in an 
 lands in `.qa/<batch>/<check>.en-held-1.png`. sc27096-ipad-side-refreshing is the example.
 On Xcode 27 Expo Go's launch brings an iPhone's on-screen keys back after `qa-env keys off`, so a
 check that types with the keys away asks `ASK: /keys?to=off` once the app is open, right before it
-types (`to=on` brings them back); a check that asks `to=off` asks `to=on` in its `onFlowComplete`, so the checks after it keep the keys. `to=off` answers about six seconds later, once iOS has taken the keyboard, so the step after it types with the keys away (sc-167478). On Android it answers `keys: null` and changes nothing.
+types (`to=on` brings them back). A check that asks `to=off` asks `to=on` in its
+`onFlowComplete`, so the checks after it keep the keys. For a focused field that must stay
+keyboard-free while typing, pass the URL-encoded text as well, for example
+`ASK: /keys?to=off&text=Gates%20open%20at%20five.` (sc-167478). This sends the text as hardware
+keystrokes after iOS has had time to attach the keyboard. It accepts 1–32 ASCII letters, spaces
+and periods on an English hardware layout. Keep the flow's separate Android `inputText` step.
+On Android `/keys` answers `keys: null` and changes nothing. On iOS the harness logs when it
+answered the switch and how long it took.
 `ASK: /totp?secret=<key>` answers the six-digit code for a setup key the screen shows (a check that
 turns two-factor on copies the key from `security.setup.key`). That check turns it off again in its
 `onFlowComplete` with `ASK: /two-factor-off`: the harness signs in with the key `/totp` last
