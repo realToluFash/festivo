@@ -630,7 +630,7 @@ export function CountryStep({
   );
   const header = (
     <View
-      style={[styles.header, !look.phone && styles.headerWide]}
+      style={styles.header}
       onLayout={(event) => setHeaderHeight(event.nativeEvent.layout.height)}
     >
       {look.phone && top}
@@ -944,8 +944,7 @@ const styles = StyleSheet.create({
   nameLabelBeside: { maxWidth: '40%' },
   nameFieldBeside: { flex: 1 },
   header: { gap: tokens.spaceXl, paddingTop: tokens.spaceLg },
-  headerWide: { paddingTop: tokens.spaceXl },
-  wideTop: { gap: 18 },
+  wideTop: { gap: 18, marginBottom: 18 },
   wideList: { flexGrow: 0, flexShrink: 1 },
   deviceGroup: { gap: tokens.spaceSm },
   group: { paddingTop: 13, paddingBottom: tokens.spaceXxs, backgroundColor: tokens.colorCard },
