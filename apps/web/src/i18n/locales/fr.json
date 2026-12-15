@@ -8511,6 +8511,7 @@
     "stateBounced": "Rejeté",
     "stateNotSent": "Non envoyé",
     "stateQueued": "Envoi en cours…",
+    "noRecipientsLeft": "Plus aucun destinataire sur la liste des invités",
     "whoItReached": "Qui l’a reçu",
     "closedDraft": "Cet événement est un brouillon. Publiez-le pour écrire à vos invités.",
     "closedEnded": "Cet événement s’est terminé il y a plus de 30 jours : vous ne pouvez plus écrire à ses invités.",

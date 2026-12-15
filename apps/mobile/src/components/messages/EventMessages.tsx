@@ -3187,6 +3187,7 @@ export function EventMessages({
         </>
       ) : null;
 
+    const noRecipientsLeft = shown?.noRecipientsLeft === true;
     const reachedHead = phone ? (
       <View>
         <View style={styles.reachedTop}>
@@ -3197,7 +3198,12 @@ export function EventMessages({
           />
         </View>
         <View style={styles.reachedTitle}>
-          <Text ref={headRef} size={26} weight="bold" accessibilityRole="header">
+          <Text
+            ref={noRecipientsLeft ? undefined : headRef}
+            size={26}
+            weight="bold"
+            accessibilityRole="header"
+          >
             {title}
           </Text>
           {line != null && (
@@ -3240,7 +3246,7 @@ export function EventMessages({
               billing={organisation != null && roleHolds(organisation, 'billing.manage')}
               closed={closedWords}
               head={reachedHead}
-              headRef={phone ? undefined : headRef}
+              headRef={phone && !noRecipientsLeft ? undefined : headRef}
               bottom={phone ? Math.max(insets.bottom, tokens.spaceLg) : tokens.spaceLg}
               gutter={phone ? tokens.spaceXxl : 0}
               onChanged={again}

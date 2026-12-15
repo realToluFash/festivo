@@ -5780,6 +5780,7 @@
     "stateBounced": "Rebotado",
     "stateNotSent": "No enviado",
     "stateQueued": "Enviando…",
+    "noRecipientsLeft": "Ya no hay destinatarios en la lista de invitados",
     "whoItReached": "A quién ha llegado",
     "who": {
       "everyone": "Todos",
