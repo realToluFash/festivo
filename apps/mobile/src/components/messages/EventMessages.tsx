@@ -2596,7 +2596,6 @@ export function EventMessages({
       billing={organisation != null && roleHolds(organisation, 'billing.manage')}
     />
   );
-  const bannersAcross = kind === 'tabletLandscape';
   const titleRow =
     pane == null ? (
       <View style={styles.titleRow}>
@@ -2658,7 +2657,7 @@ export function EventMessages({
       ) : (
         titleRow
       )}
-      {!bannersAcross && creditsBanners}
+      {phone && creditsBanners}
       {!phone && manages && closedWords != null && <WhyNot words={closedWords} />}
       {phone && notice}
       {untold}
@@ -3873,9 +3872,7 @@ export function EventMessages({
       {insertMenu}
       {whenItGoes}
       {kind === 'tabletPortrait' && notice != null && <View style={styles.across}>{notice}</View>}
-      {bannersAcross && credits.shown.length > 0 && (
-        <View style={styles.across}>{creditsBanners}</View>
-      )}
+      {credits.shown.length > 0 && <View style={styles.across}>{creditsBanners}</View>}
       <View style={[styles.panes, !landscape && styles.panesUp]}>
         <ScrollView
           style={[styles.listPane, { width: landscape ? 330 : 320 }]}
