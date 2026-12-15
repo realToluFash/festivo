@@ -10,7 +10,8 @@ import { CW, coursesAt } from './menuCourses.ts';
 
 const tested = config();
 const SLOW = { timeout: 20000 };
-const COSTS = '/demo/events/evt-wed-4/menu/costs';
+const MENU = '/demo/events/evt-wed-4/menu';
+const COSTS = `${MENU}/costs`;
 
 async function open(path: string): Promise<HTMLElement> {
   render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: [path] })} />);
@@ -35,7 +36,11 @@ describe('Menu and Costs headed as the product heads them at a desk (sc-171925)'
     __setConfig(tested);
   });
 
-  it.each([coursesAt('menu', '&assistant=closed'), `${COSTS}?assistant=closed`])(
+  it.each([
+    coursesAt('menu', '&assistant=closed'),
+    `${MENU}?assistant=closed`,
+    `${COSTS}?assistant=closed`,
+  ])(
     'ends %s’s crumb row with Assistant and the bell, and Escape closes the panel back to it',
     SLOW,
     async (path) => {
@@ -53,7 +58,7 @@ describe('Menu and Costs headed as the product heads them at a desk (sc-171925)'
     },
   );
 
-  it.each([coursesAt('menu'), COSTS])(
+  it.each([coursesAt('menu'), MENU, COSTS])(
     'draws no Assistant on %s without ?assistant=',
     SLOW,
     async (path) => {
