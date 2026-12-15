@@ -79,8 +79,8 @@ beforeAll(() =>
 const nameOf = (id: RowId) => (id.kind === 'draft' ? id.id : id.key);
 
 describe('the states', () => {
-  it('are the spec’s 42, the notice’s three, Who it reached’s eight, sc-32077’s nine, sc-3960’s, sc-3963’s, sc-3976’s 21, sc-46343’s 12, sc-3978’s, sc-3946’s, sc-3966’s seven, its two sent on their page only and its resend that left some out, sc-4330’s, sc-83081’s eleven, sc-84143’s one, sc-3974’s list that did not load and its four automatic send states, sc-107762’s three, sc-124562’s one, sc-126757’s nothing ticked, sc-134137’s nine, sc-3932’s 15, sc-134174’s three, sc-4329’s four Before you come sends and sc-172092’s two switched off, sc-31556’s 28, sc-152467’s three invitations, sc-156159’s four stops, sc-163882’s fifteen warnings, sc-171229’s five past the hourly limit and ux #172989’s five New messages cancelled elsewhere, by both demos’ names', () => {
-    expect(MESSAGES_STATES).toHaveLength(311);
+  it('are the spec’s 42, the notice’s three, Who it reached’s eight, sc-32077’s nine, sc-3960’s, sc-3963’s, sc-3976’s 22, sc-46343’s 12, sc-3978’s, sc-3946’s, sc-3966’s seven, its two sent on their page only and its resend that left some out, sc-4330’s, sc-83081’s eleven, sc-84143’s one, sc-3974’s list that did not load and its four automatic send states, sc-107762’s three, sc-124562’s one, sc-126757’s nothing ticked, sc-134137’s nine, sc-3932’s 15, sc-134174’s three, sc-4329’s four Before you come sends and sc-172092’s two switched off, sc-31556’s 28, sc-152467’s three invitations, sc-156159’s four stops, sc-163882’s fifteen warnings, sc-171229’s five past the hourly limit and ux #172989’s five New messages cancelled elsewhere, by both demos’ names', () => {
+    expect(MESSAGES_STATES).toHaveLength(312);
     expect(MESSAGES_STATES.slice(-17)).toEqual([...CREDITS_STATES]);
     expect(MESSAGES_STATES.slice(-67, -63)).toEqual([...SOIRELY_STOP_STATES]);
     expect(MESSAGES_STATES.slice(-HELD_STATES.length - 23, -23)).toEqual([...HELD_STATES]);
@@ -99,10 +99,10 @@ describe('the states', () => {
     ]);
     const reasonsAt = MESSAGES_STATES.indexOf('reasons');
     expect(MESSAGES_STATES.slice(reasonsAt, reasonsAt + 9)).toEqual([...REASON_STATES]);
-    expect(MESSAGES_STATES.slice(MESSAGES_STATES.indexOf('sendWithout') + 1).slice(0, 22)).toEqual([
+    expect(MESSAGES_STATES.slice(MESSAGES_STATES.indexOf('sendWithout') + 1).slice(0, 23)).toEqual([
       ...NOTICE_STATES,
     ]);
-    expect(MESSAGES_STATES.slice(134, 141)).toEqual([...SMS_STATES]);
+    expect(MESSAGES_STATES.slice(135, 142)).toEqual([...SMS_STATES]);
     expect(MESSAGES_STATES.slice(80, 83)).toEqual([
       'whatsAppLine',
       'checkWhatsApp',
