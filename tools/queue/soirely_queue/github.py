@@ -206,10 +206,18 @@ def lead_verdicts(reviews):
     return lead
 
 
+def suffix_story(title):
+    found = SUFFIX.search(title or "")
+    return int(found.group(1)) if found else None
+
+
 def story_of(branch, title):
     """The story a pull request is for: the (sc-N) its title ends with, else its branch, else
     the first story its title names. A title may mention another story it works on."""
-    found = SUFFIX.search(title or "") or STORY.search(branch) or STORY.search(title or "")
+    suffix = suffix_story(title)
+    if suffix:
+        return suffix
+    found = STORY.search(branch) or STORY.search(title or "")
     return int(found.group(1)) if found else None
 
 
@@ -284,7 +292,8 @@ def merged_for_story(story_id):
     owner, name = repository()
     found = api(f"search/issues?q=repo:{owner}/{name}+is:pr+is:merged+%22sc-{story_id}%22"
                 "&per_page=30")
-    prs = [pull(item["number"]) for item in (found or {}).get("items", [])]
+    prs = [pull(item["number"]) for item in (found or {}).get("items", [])
+           if suffix_story(item.get("title")) in (None, story_id)]
     return sorted((pr for pr in prs if pr["story_id"] == story_id), key=lambda pr: pr["number"])
 
 

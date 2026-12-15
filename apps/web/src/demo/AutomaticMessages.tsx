@@ -24,6 +24,8 @@ import {
   publish,
   rowOf,
 } from './automaticMessages.ts';
+import { RowMark } from './CreditsWarning.tsx';
+import { useRowMarked } from './creditsWarningState.ts';
 import { MESSAGES_AT } from './messages.ts';
 import { BellRow } from './MessagesBell.tsx';
 import { AutoRowBones } from './MessagesBones.tsx';
@@ -84,6 +86,10 @@ export function AutomaticPane({
         <p>
           Before you come and its SMS and WhatsApp setting are AC, not yet built: the API’s
           automatic messages have Reminders to answer only (sc-4329, sc-5937).
+        </p>
+        <p>
+          Reminders to answer’s figure is AC, not yet built (sc-5937): what its sends still to go
+          would take by SMS and WhatsApp, as things stand.
         </p>
         {!manage && <p>{`Without messages.manage, under the heading: “${NO_SWITCH}”`}</p>}
         {draft != null && manage && (
@@ -201,8 +207,16 @@ function Row({
         <p className="am-line">{row.when}</p>
         {row.limit != null && <p className="am-line">{row.limit}</p>}
         <p className="am-line">{row.time}</p>
+        {row.credits != null && (
+          <p className="am-line am-row-credits">
+            <Coin />
+            {row.credits}
+          </p>
+        )}
+        {k === 'reminders' && <RowMark k={k} id="am-reminders-short" />}
       </div>
       {row.paid != null && <Paid s={s} paid={row.paid} act={act} manage={manage} />}
+      {row.paid != null && <RowMark k={k} id="am-before-short" />}
       {row.gone != null && (
         <p className="am-inset am-next">
           <Glyph name="tick" size={16} weight={2.4} />
@@ -238,7 +252,12 @@ function Paid({
   manage: boolean;
 }) {
   const off = !paid.live || !manage;
-  const told = [manage ? null : 'am-why', paid.credits == null ? null : 'am-paid-credits']
+  const short = useRowMarked('before');
+  const told = [
+    manage ? null : 'am-why',
+    paid.credits == null ? null : 'am-paid-credits',
+    short ? 'am-before-short' : null,
+  ]
     .filter(Boolean)
     .join(' ');
 

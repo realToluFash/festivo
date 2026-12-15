@@ -1,8 +1,10 @@
+import { FailedMessageLine } from '../routes/app/events/FailedMessageLine.tsx';
 import { Fragment } from 'react';
 
 import { Glyph } from '../components/Glyph.tsx';
 import {
   type ConvoId,
+  type NotSentOut,
   type Out,
   type Reach,
   EVENT_NAME,
@@ -15,12 +17,16 @@ import {
   PARKING_OF,
   PARKING_SEEN,
   READER,
+  dayWords,
+  earlierReachLine,
   filled,
   many,
   outReach,
   outsIn,
   reachFrom,
+  parkingOf,
   reachedOfThread,
+  whoOf,
 } from './messages.ts';
 import { type Bit, useInbox } from './messagesContext.ts';
 import { IW, REPLY_BY } from './messagesInvite.ts';
@@ -28,6 +34,7 @@ import { heldSentLines } from './messagesHeld.ts';
 import { NCW, type NotCancelled } from './messagesNotCancelled.ts';
 import type { Group } from './messagesTo.ts';
 import { demoWords } from './demoWords.ts';
+import { useFooterWords } from './useFooterWords.ts';
 import { DayRule, HostBubble, ReachBar, SoirelyCard, SystemLine, Words } from './MessagesParts.tsx';
 
 const RING = 2 * Math.PI * 12.5;
@@ -79,13 +86,25 @@ export function NotCancelledLine({ line }: { line: NotCancelled }) {
   );
 }
 
-export function Receipt({ reach, onWho }: { reach: Reach; onWho: () => void }) {
+export function Receipt({
+  reach,
+  line = filled(MW.seenBy, { count: reach.seen }),
+  onWho,
+  gone = false,
+}: {
+  reach: Reach;
+  line?: string;
+  onWho: () => void;
+  /** sc-174692: everyone it went to has since been removed or erased; one line in place of the count and the bar. */
+  gone?: boolean;
+}) {
   return (
     <div className="mg-receipt">
-      <ReachBar reach={reach} />
+      {!gone && <ReachBar reach={reach} />}
       <p className="mg-receipt-words">
-        {filled(MW.reached, { count: reach.reached, total: reach.of })} ·{' '}
-        {filled(MW.seenBy, { count: reach.seen })}
+        {gone
+          ? MW.noRecipientsLeft
+          : `${filled(MW.reached, { count: reach.reached, total: reach.of })} · ${line}`}
       </p>
       <button type="button" className="desk-text mg-who" onClick={onWho}>
         {MW.whoItReached}
@@ -96,8 +115,6 @@ export function Receipt({ reach, onWho }: { reach: Reach; onWho: () => void }) {
 }
 
 function stageBits(out: Out, compact: boolean, groups: readonly Group[]): Bit[] {
-  const reach = outReach(out, groups);
-
   switch (out.stage) {
     case 'sending':
       return [{ words: MW.onTheirPage }, { words: `${READER} · ${out.at}` }];
@@ -105,23 +122,42 @@ function stageBits(out: Out, compact: boolean, groups: readonly Group[]): Bit[] 
       return [
         { words: MW.onTheirPage },
         { words: `${READER} · ${out.at}` },
-        ...(compact
-          ? [
-              {
-                words: `${filled(MW.reached, { count: reach.reached, total: reach.count })} · ${filled(MW.seenBy, { count: reach.seen })}`,
-              },
-            ]
-          : []),
+        ...(compact ? [{ words: earlierReachLine(out, groups) }] : []),
       ];
     default:
       return [{ words: out.at }];
   }
 }
 
+/** The line under Soirely's card: the product's words when `?locale=` names a language, wrapping between words where the thread is narrow (sc-171684). */
+function useOwnWords(): Bit {
+  const words = useFooterWords();
+
+  return { words: words.soirelysOwn, lang: words.lang, prose: true };
+}
+
+/** sc-134137: a Send or Schedule that failed after a Cancel closed its check, said with the check's own words; a Schedule names its time. */
+function notSentWords(notSent: NotSentOut): string {
+  const offline = notSent.why === 'offline';
+
+  if (notSent.at == null) return offline ? MW.failOffline : MW.failRefused;
+
+  return filled(offline ? MW.notScheduledOffline : MW.notScheduledRefused, {
+    date: dayWords(notSent.at.day),
+    time: notSent.at.time,
+  });
+}
+
 /** A message to many as it goes: ten seconds, Sending…, who it reached, or why nothing went; an earlier one keeps its reach in its line. */
 function OutItem({ out, compact }: { out: Out; compact: boolean }) {
-  const { act, focus, to } = useInbox();
+  const { inbox, act, focus, to } = useInbox();
+  const ownWords = useOwnWords();
   const reach = outReach(out, to.book.groups);
+  const of = reachedOfThread(out.thread, inbox);
+  const pageOnly =
+    of === 'pageOnly' && outsIn(inbox, out.thread).at(-1) === out
+      ? whoOf(inbox, of, out.thread, to.book.groups)
+      : null;
   const note = out.invite?.note.trim() ?? '';
   const bare = (out.invite != null && note === '') || (out.change != null && out.body.length === 0);
 
@@ -136,14 +172,14 @@ function OutItem({ out, compact }: { out: Out; compact: boolean }) {
             filled(MW.willYou, { replyBy: REPLY_BY }),
             [MW.replyYes, MW.replyNo, MW.replyNotSure].join(' · '),
           ]}
-          bits={[{ words: MW.soirelysOwn }]}
+          bits={[ownWords]}
         />
       )}
       {out.change != null && (
         <SoirelyCard
           title={filled(MW.changedEvent, { event: EVENT_NAME })}
           lines={[...out.change.lines, MW.openYourPage]}
-          bits={[{ words: MW.soirelysOwn }]}
+          bits={[ownWords]}
         />
       )}
       <HostBubble
@@ -154,7 +190,10 @@ function OutItem({ out, compact }: { out: Out; compact: boolean }) {
         bare={bare}
       >
         {out.stage === 'countdown' && (
-          <Countdown left={out.left} onCancel={() => act({ kind: 'hold' })} />
+          <Countdown
+            left={out.left}
+            onCancel={() => act({ kind: 'hold', at: inbox.outs.indexOf(out) })}
+          />
         )}
         {out.stage === 'sending' && (
           <p className="mg-sending">
@@ -165,37 +204,34 @@ function OutItem({ out, compact }: { out: Out; compact: boolean }) {
         {out.notCancelled != null && <NotCancelledLine line={out.notCancelled} />}
         {out.stage === 'sent' && !compact && (
           <Receipt
-            reach={{
-              reached: reach.reached,
-              of: reach.count,
-              seen: reach.seen,
-              parts: [
-                { kind: 'reached', count: reach.reached },
-                { kind: 'none', count: reach.count - reach.reached },
-              ],
-            }}
+            reach={
+              pageOnly?.reach ?? {
+                reached: reach.reached,
+                of: reach.count,
+                seen: reach.seen,
+                parts: [
+                  { kind: 'reached', count: reach.reached },
+                  { kind: 'none', count: reach.count - reach.reached },
+                ],
+              }
+            }
+            {...(pageOnly == null ? {} : { line: pageOnly.line })}
             onWho={() => {
-              act({ kind: 'reached', of: 'new', thread: out.thread });
+              act({ kind: 'reached', of: pageOnly == null ? 'new' : of, thread: out.thread });
               focus('heading');
             }}
           />
         )}
         {out.stage === 'failed' && (
-          <div className="mg-failed" role="alert">
-            <p>
-              <Glyph name="alert" size={15} weight={2.2} />
-              {MW.failed}
-            </p>
-            <button
-              type="button"
-              className="desk-text"
-              data-focus="try"
-              onClick={() => act({ kind: 'stage', from: 'failed', to: 'sending' })}
-            >
-              <Glyph name="refresh" size={17} weight={2.2} />
-              {MW.tryAgain}
-            </button>
-          </div>
+          <FailedMessageLine
+            text={out.notSent == null ? MW.failed : notSentWords(out.notSent)}
+            label={MW.tryAgain}
+            waiting={out.notSent?.waiting === true}
+            onRetry={() => {
+              if (out.notSent == null) act({ kind: 'stage', from: 'failed', to: 'sending' });
+              else act({ kind: 'tryAgain' });
+            }}
+          />
         )}
       </HostBubble>
       {out.stage === 'sending' && !compact && (
@@ -242,6 +278,7 @@ function Outs({ thread, follows }: { thread: ConvoId; follows: boolean }) {
 
 export function StreamItems({ thread }: { thread: ConvoId }) {
   const { inbox, act, focus } = useInbox();
+  const ownWords = useOwnWords();
 
   if (thread === 'receipts')
     return (
@@ -276,7 +313,7 @@ export function StreamItems({ thread }: { thread: ConvoId }) {
             <Receipt
               reach={reachFrom(PARKING_OF, PARKING_SEEN, inbox.unreached)}
               onWho={() => {
-                act({ kind: 'reached', of: reachedOfThread('parking', inbox), thread: 'parking' });
+                act({ kind: 'reached', of: parkingOf(inbox), thread: 'parking' });
                 focus('heading');
               }}
             />
@@ -308,18 +345,21 @@ export function StreamItems({ thread }: { thread: ConvoId }) {
             filled(MW.willYou, { replyBy: INVITE.by }),
             [MW.replyYes, MW.replyNo, MW.replyNotSure].join(' · '),
           ]}
-          bits={[{ words: MW.soirelysOwn }]}
+          bits={[ownWords]}
         />
         <li className="mg-said is-host">
           <Receipt
             reach={reach}
+            gone={inbox.inviteGone === true}
             onWho={() => {
               act({ kind: 'reached', of: 'invite', thread: 'invite' });
               focus('heading');
             }}
           />
         </li>
-        <SystemLine glyph="tick">{many('nowInvited', INVITE_REACH.reached)}</SystemLine>
+        {inbox.inviteGone !== true && (
+          <SystemLine glyph="tick">{many('nowInvited', INVITE_REACH.reached)}</SystemLine>
+        )}
         {outsIn(inbox, thread).length > 0 && <DayRule>Today</DayRule>}
         <Outs thread={thread} follows />
       </>

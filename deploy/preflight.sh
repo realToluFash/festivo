@@ -19,7 +19,7 @@ optional=" EXPO_ACCESS_TOKEN MINIMUM_APP_VERSION_IOS MINIMUM_APP_VERSION_ANDROID
 channels="mail webhook:MAIL_WEBHOOK_SECRET MAIL_WEBHOOK_ALLOWED_RANGES
 storage:STORAGE_ENDPOINT STORAGE_PUBLIC_ENDPOINT STORAGE_KEY STORAGE_SECRET STORAGE_BUCKET_PRIVATE STORAGE_BUCKET_PUBLIC STORAGE_REGION
 SMS:SMS_CODES_ACCOUNT_SID SMS_CODES_API_KEY_SID SMS_CODES_API_KEY_SECRET SMS_CODES_AUTH_TOKEN SMS_CODES_FROM SMS_EVENTS_ACCOUNT_SID SMS_EVENTS_API_KEY_SID SMS_EVENTS_API_KEY_SECRET SMS_EVENTS_AUTH_TOKEN SMS_EVENTS_FROM SMS_ALPHANUMERIC_SENDERS
-WhatsApp:WHATSAPP_PHONE_NUMBER_ID WHATSAPP_ACCESS_TOKEN WHATSAPP_APP_SECRET
+WhatsApp:WHATSAPP_PHONE_NUMBER_ID WHATSAPP_ACCESS_TOKEN WHATSAPP_APP_SECRET WHATSAPP_BUSINESS_ACCOUNT_ID
 Google sign-in:@OAUTH_GOOGLE_
 Apple sign-in:@OAUTH_APPLE_
 assistant:ASSISTANT_API_KEY
@@ -139,7 +139,7 @@ if [ "$qa" = 0 ]; then
     fail "PADDLE_CLIENT_TOKEN starts with test_, which is Paddle's sandbox: use the live client-side token"; paddle_ok=0
   fi
   if [ "$paddle_set" != 0 ] && [ "$paddle_set" != 4 ]; then
-    fail "billing is half set: ${paddle_empty[*]} is empty, and the four Paddle keys are all set or all empty"; paddle_ok=0
+    fail "billing is half set, and the four Paddle keys are all set or all empty; empty: ${paddle_empty[*]}"; paddle_ok=0
   fi
   if [ "$paddle_ok" = 1 ] && [ "$paddle_set" = 0 ]; then
     ok "billing is off: the four Paddle keys are empty"

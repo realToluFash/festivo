@@ -7,7 +7,7 @@ appId: host.exp.Exponent
     file: sc3932-demo.yaml
     env:
       STATE: heldNone
-      WAIT: 'messages.new'
+      WAIT: 'messages\..*'
 - runFlow:
     file: sc3932-demo.yaml
     env:

@@ -41,6 +41,7 @@ import {
   chipAsked,
   dayName,
   discardName,
+  discardLine,
   discardRest,
   discardedWords,
   filledTo200,
@@ -214,7 +215,7 @@ export function RunProvider({ start, children }: { start: RunStart; children: Re
       },
       discard: (line) => {
         if (proposal == null) return;
-        setProposal({ ...proposal, lines: proposal.lines.filter((one) => one.key !== line.key) });
+        setProposal(discardLine(proposal, line.key));
         readOut(RO.discarded(line.title));
         focusAccept(nextOpen(line.key, proposal.lines));
       },
@@ -452,9 +453,6 @@ function Card({ proposal, run, wide }: { proposal: Proposal; run: Run; wide: boo
       {lines.map((line) => (
         <LineView key={line.key} line={line} day={day} run={run} />
       ))}
-      {cleared == null && proposal.lines.length === 0 && proposal.leftOut.length === 0 && (
-        <Small muted>{RO.allDiscarded}</Small>
-      )}
       {cleared != null && <Small muted>{cleared}</Small>}
       {proposal.leftOut.length > 0 && <LeftOut proposal={proposal} fr={run.start.fr} />}
       {lines.some(isOpen) && (
@@ -463,6 +461,7 @@ function Card({ proposal, run, wide }: { proposal: Proposal; run: Run; wide: boo
             label={RO.acceptAll}
             kind="primary"
             full={!wide}
+            grows
             height={wide ? tokens.sizeHit : 48}
             onPress={run.acceptEvery}
             testID="run.acceptAll"
@@ -471,6 +470,7 @@ function Card({ proposal, run, wide }: { proposal: Proposal; run: Run; wide: boo
             label={RO.discard}
             kind="secondary"
             full={!wide}
+            grows
             height={wide ? tokens.sizeHit : 48}
             onPress={run.discardEvery}
             testID="run.discardAll"

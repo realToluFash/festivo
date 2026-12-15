@@ -1,5 +1,6 @@
 import { listFormat } from '@soirely/domain';
 
+import { liftsAtWords } from '../askLimited.ts';
 import type { Action, Check, Draft } from './MessagesModel.ts';
 import { CANT_TELL, SMS_ONLY, TO_FIGURES, formatCount } from './MessagesSample.ts';
 import { type ChannelKey, W, WW, say } from './MessagesWords.ts';
@@ -18,7 +19,8 @@ export function toldLineOf(channels: Draft['channels'], locale = 'en-US'): strin
   );
 }
 
-export type Ask = 'ready' | 'asking' | 'sent' | 'failed';
+/** `limited` opens a state past the hourly limit (sc-171229); once pressed it reads as `failed` with the 429's minute. */
+export type Ask = 'ready' | 'asking' | 'sent' | 'failed' | 'limited';
 
 /** Who reads the check: with billing.manage the app's line, without it Ask an owner; `owners` picks the confirmation's form. */
 export interface Waits {
@@ -41,7 +43,8 @@ export interface WaitsCheck {
 }
 
 export const OWNER: Waits = { canBill: true, owners: 2, ask: 'ready' };
-const ADMIN: Waits = { canBill: false, owners: 2, ask: 'ready' };
+/** Bisi Okafor, Admin, without billing.manage: Ask an owner. */
+export const ADMIN: Waits = { canBill: false, owners: 2, ask: 'ready' };
 
 function ticks(...on: readonly ChannelKey[]): Record<ChannelKey, boolean> {
   return { email: on.includes('email'), sms: on.includes('sms'), wa: on.includes('wa') };
@@ -69,6 +72,11 @@ export const WAITS_STARTS: Partial<
   askFailed: {
     channels: ticks('email', 'sms'),
     waits: { ...ADMIN, ask: 'failed' },
+    step: 'check',
+  },
+  askLimited: {
+    channels: ticks('email', 'sms'),
+    waits: { ...ADMIN, ask: 'limited' },
     step: 'check',
   },
   sendWithout: { channels: ticks('email'), waits: OWNER, step: 'countdown' },
@@ -137,6 +145,11 @@ export function askAnswered(ask: Ask, ok: boolean): Ask {
   if (ask !== 'asking') return ask;
 
   return ok ? 'sent' : 'failed';
+}
+
+/** The not-sent line: with the minute a 429 named, on the reader's own clock; otherwise in a moment (sc-171229). */
+export function notSentWords(liftsAt: number | null, locale = 'en-GB', timeZone?: string): string {
+  return liftsAt == null ? WW.askFailed : say.askLimited(liftsAtWords(liftsAt, locale, timeZone));
 }
 
 /** The ask's answer comes back after this long in the demo; it always goes. */

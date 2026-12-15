@@ -39,7 +39,7 @@ export function Meta({ bits, end = false }: { bits: readonly Bit[]; end?: boolea
       {bits.map((bit, index) => (
         <Fragment key={index}>
           {index > 0 && <span aria-hidden="true">·</span>}
-          <span className="mg-bit">
+          <span className={bit.prose === true ? 'mg-bit is-prose' : 'mg-bit'} lang={bit.lang}>
             {bit.where != null && <WhereGlyph where={bit.where} />}
             {bit.mark != null && <DeliveryMark kind={bit.mark} />}
             {bit.clip === true && <Paperclip />}
@@ -263,6 +263,7 @@ const BAR: Record<'reached' | Kind, string> = {
   none: 'none',
   cant: 'none',
   noEmail: 'none',
+  pageOnly: 'none',
 };
 
 const LEGEND_MARK: Record<'reached' | Kind, Delivery> = {
@@ -279,6 +280,7 @@ const LEGEND_MARK: Record<'reached' | Kind, Delivery> = {
   none: 'none',
   cant: 'none',
   noEmail: 'none',
+  pageOnly: 'none',
 };
 
 export function Legend({ reach }: { reach: Reach }) {
@@ -315,7 +317,13 @@ export function LeadMark({ lead, size = 40 }: { lead: Lead; size?: 40 | 44 }) {
       className={`mg-avatar is-${size} ${lead.kind === 'guest' && lead.unread ? 'is-unread' : ''}`}
       aria-hidden="true"
     >
-      {lead.kind === 'guest' ? lead.initials : '?'}
+      {lead.kind !== 'guest' ? (
+        '?'
+      ) : lead.initials === '' ? (
+        <Glyph name="user" size={size / 2} weight={2.1} />
+      ) : (
+        lead.initials
+      )}
     </span>
   );
 }

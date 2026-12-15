@@ -35,7 +35,7 @@ import {
   zonedAt,
   changedRows,
   readerZoneOf,
-  type PickedPerson,
+  type PastedGuestReview,
 } from '@soirely/domain';
 import { router } from 'expo-router';
 import {
@@ -88,7 +88,8 @@ import { AgreeWhatsApp } from './GuestWhatsApp.tsx';
 import { GuestForm, type GuestFormMode } from './GuestForm.tsx';
 import {
   ChoosePeople,
-  ContactsReview,
+  GuestBatchReview,
+  type GuestReviewInput,
   contactsPickable,
   pickContacts,
 } from './GuestsFromContacts.tsx';
@@ -181,6 +182,7 @@ export function EventGuests({
   onOffline,
   onEventChange,
   onEventStale,
+  offerLink,
   tell,
   onMessages,
   withdrawAction,
@@ -209,6 +211,12 @@ export function EventGuests({
   onEventChange: (event: OrganisationEvent) => void;
   /** A refusal said the event's phase moved on, so the event is read again for its line. */
   onEventStale: () => void;
+  offerLink: (
+    guestId: string,
+    from: RefObject<ScreenReaderTarget | null>,
+    afterSend: () => void,
+    stillOpen: () => boolean,
+  ) => Promise<void>;
   /** The event's toast: Link copied, with Mark as invited for a guest not yet invited (sc-55558). */
   tell: (words: string, action?: ToastAction | null) => void;
   /** Opens the event's Messages on one conversation: the toast's Messages after Make live's Send them (sc-3971). */
@@ -266,6 +274,9 @@ export function EventGuests({
   const [done, setDone] = useState<Done>(null);
   const [contacts, setContacts] = useState<Contacts>(null);
   const [contactsRefused, setContactsRefused] = useState(false);
+  const reviewPaste = useCallback((list: PastedGuestReview) => {
+    setContacts({ step: 'review', input: { source: 'pasted', list } });
+  }, []);
   const [notice, setNotice] = useState<GuestNotice>(null);
   const [marking, setMarking] = useState<{ round: number; sending: boolean; refusal: MarkRefusal }>(
     { round: 0, sending: false, refusal: null },
@@ -280,6 +291,7 @@ export function EventGuests({
   const [notReplaced, setNotReplaced] = useState<ReplacedFrom | null>(null);
   const replaceFrom = useRef<ReplacedFrom>('replace');
   const [replacedOn, setReplacedOn] = useState<Readonly<Record<string, string>>>({});
+  const [replacedSent, setReplacedSent] = useState<Readonly<Record<string, boolean>>>({});
   const [asking, setAsking] = useState(false);
   const [replacing, setReplacing] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -597,18 +609,27 @@ export function EventGuests({
     setNotReplaced(null);
     setAsking(true);
   };
-  const replace = (guestId: string) => {
+  const replace = (guestId: string, sendingSaid: () => Promise<void>) => {
     setReplacing(true);
     api.replaceGuestLink(eventId, guestId).then(
-      () => {
+      async () => {
+        await sendingSaid();
         // The notice's Replace link… goes with the notice, so focus lands on Invitation's.
         replaceOpener.current = replaceButton.current;
         setReplacing(false);
         setAsking(false);
         setFlagged((was) => new Set([...was].filter((id) => id !== guestId)));
         setReplacedOn((was) => ({ ...was, [guestId]: new Date().toISOString() }));
+        setReplacedSent((was) => ({ ...was, [guestId]: false }));
+        void offerLink(
+          guestId,
+          replaceButton,
+          () => setReplacedSent((was) => ({ ...was, [guestId]: true })),
+          () => openNow.current === guestId,
+        );
       },
-      () => {
+      async () => {
+        await sendingSaid();
         setReplacing(false);
         setAsking(false);
         setNotReplaced(replaceFrom.current);
@@ -846,6 +867,7 @@ export function EventGuests({
           rows: {
             replacedOn:
               replacedOn[open] == null ? null : replyDate(replacedOn[open], timeZone, locale),
+            replacedSent: replacedSent[open] === true,
             copyFailed,
             notReplaced: notReplaced === 'replace',
             onCopy: () => {
@@ -974,8 +996,8 @@ export function EventGuests({
           onKeep={() => {
             if (!replacing) setAsking(false);
           }}
-          onConfirm={() => {
-            if (!replacing) replace(open);
+          onConfirm={(sendingSaid) => {
+            if (!replacing) replace(open, sendingSaid);
           }}
         />
       )}
@@ -1075,11 +1097,15 @@ export function EventGuests({
                       if (outcome.kind !== 'choose') setContactsRefused(outcome.refused);
                       if (outcome.kind === 'choose') setContacts({ step: 'choose' });
                       if (outcome.kind === 'picked')
-                        setContacts({ step: 'review', people: outcome.people });
+                        setContacts({
+                          step: 'review',
+                          input: { source: 'contacts', people: outcome.people },
+                        });
                     }),
                 }
               : null
           }
+          onPasted={reviewPaste}
           onClose={() => setForm(null)}
           onSaved={({ guest, tagged }) => {
             setForm(null);
@@ -1100,13 +1126,15 @@ export function EventGuests({
           open
           opener={opener}
           onClose={() => setContacts(null)}
-          onReview={(people) => setContacts({ step: 'review', people })}
+          onReview={(people) =>
+            setContacts({ step: 'review', input: { source: 'contacts', people } })
+          }
         />
       )}
       {form != null && contacts?.step === 'review' && load.kind === 'loaded' && (
-        <ContactsReview
+        <GuestBatchReview
           open
-          people={contacts.people}
+          input={contacts.input}
           eventId={eventId}
           eventName={event.name}
           organisationCountry={account?.organisationCountry ?? ''}
@@ -1600,7 +1628,7 @@ function PhaseLine({
 type Done = { kind: 'added'; name: string } | { kind: 'recorded' } | null;
 
 /** sc-7579: the people picked from contacts, Android's Choose people first when it lists them. */
-type Contacts = { step: 'choose' } | { step: 'review'; people: PickedPerson[] } | null;
+type Contacts = { step: 'choose' } | { step: 'review'; input: GuestReviewInput } | null;
 
 function DoneLine({ words, testID = 'guests.added' }: { words: string; testID?: string }) {
   useReadOut(words);

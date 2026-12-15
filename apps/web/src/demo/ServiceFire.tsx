@@ -70,6 +70,7 @@ import {
   threshold,
   toggle,
 } from './serviceFire.ts';
+import { type Act, useFloor } from './useFloor.ts';
 import {
   ALERT_GLYPH,
   CHECK_GLYPH,
@@ -125,24 +126,8 @@ export function ServiceFirePage() {
 }
 
 function ServiceFire({ name }: { name: FireStateName }) {
-  const [s, setS] = useState<FireState>(() => seed(name));
-  const [view, setView] = useState<View>('going');
-  const focusTo = useRef('');
-
-  useEffect(() => {
-    if (focusTo.current === '') return;
-    document.querySelector<HTMLElement>(focusTo.current)?.focus();
-    focusTo.current = '';
-  });
-
-  function act(next: FireState, focus = ''): void {
-    focusTo.current = focus;
-    setS(next);
-  }
-
+  const { s, act } = useFloor(name);
   const off = !s.online;
-  const { prompt, suggest } = cues(s);
-  const later = notYetLine(s);
 
   return (
     <div className="hig-page">
@@ -176,148 +161,10 @@ function ServiceFire({ name }: { name: FireStateName }) {
           </ul>
         </nav>
         <main id="content" className="hig-main">
-          <header className="hig-header sf-header">
-            <div className="sf-head-row">
-              <div>
-                <h1>Service</h1>
-                <p className="hig-meta">{EVENT}</p>
-              </div>
-              <div className="hig-status" role="status" data-offline={off || undefined}>
-                {off ? (
-                  <>
-                    <Glyph paths={OFFLINE_GLYPH} size={16} />
-                    <span>No connection · as of {AS_OF}</span>
-                  </>
-                ) : (
-                  <>
-                    <span className="hig-status-dot" aria-hidden="true" />
-                    <span>Connected · up to date at {NOW}</span>
-                  </>
-                )}
-              </div>
-            </div>
-            <ServiceBar s={s} act={act} />
-          </header>
-          <div className="hig-views" role="group" aria-label="Show">
-            {(['going', 'plan', 'list'] as const).map((v) => (
-              <button
-                key={v}
-                type="button"
-                className="hig-view"
-                aria-pressed={view === v}
-                onClick={() => setView(v)}
-              >
-                {VIEW_WORDS[v]}
-              </button>
-            ))}
-          </div>
-          <div className="hig-scroll">
-            {s.refusal != null && s.refusal.at !== 'threshold' && <RefusalLine r={s.refusal} />}
-            {s.result.length > 0 && (
-              <div className="sf-result">
-                <Glyph paths={CHECK_GLYPH} size={18} />
-                <div>
-                  {s.result.map((line) => (
-                    <p key={line}>{line}</p>
-                  ))}
-                </div>
-              </div>
-            )}
-            {prompt && (
-              <section className="sf-cue" aria-labelledby="sf-prompt">
-                <Glyph paths={FLAME_GLYPH} size={20} />
-                <div className="sf-cue-words">
-                  <h2 id="sf-prompt" className="sf-cue-title">
-                    {promptLine()}
-                  </h2>
-                  <p className="hig-meta">
-                    The run of show links {RUN_ITEM} to {courseWord(RUN_COURSE)}.
-                  </p>
-                  <span className="sf-pill">AC, not yet built</span>
-                </div>
-                <ActionPair
-                  className="sf-cue-actions"
-                  stacks={false}
-                  dismiss={
-                    <button
-                      type="button"
-                      className="link-button"
-                      onClick={() => act(dismissPrompt(s), '[data-sf="fire"]')}
-                    >
-                      Not now
-                    </button>
-                  }
-                  confirm={
-                    <button
-                      type="button"
-                      className="button button-primary"
-                      data-sf="prompt"
-                      onClick={() => act(openFire(s, RUN_COURSE))}
-                    >
-                      Fire {courseWord(RUN_COURSE)} now
-                    </button>
-                  }
-                />
-              </section>
-            )}
-            {suggest && (
-              <section className="sf-cue" aria-labelledby="sf-suggest">
-                <Glyph paths={FLAME_GLYPH} size={20} />
-                <div className="sf-cue-words">
-                  <h2 id="sf-suggest" className="sf-cue-title">
-                    {suggestionLine(s)}
-                  </h2>
-                  <p className="hig-meta">{suggestionWhy(s)}</p>
-                </div>
-                <ActionPair
-                  className="sf-cue-actions"
-                  stacks={false}
-                  dismiss={
-                    <button
-                      type="button"
-                      className="link-button"
-                      onClick={() => act(notYet(s), '[data-sf="fire"]')}
-                    >
-                      Not yet
-                    </button>
-                  }
-                  confirm={
-                    <button
-                      type="button"
-                      className="button button-primary"
-                      data-sf="suggest"
-                      onClick={() => act(openFire(s, s.current + 1))}
-                    >
-                      Fire {courseWord(s.current + 1)} now
-                    </button>
-                  }
-                />
-              </section>
-            )}
-            {later !== '' && !suggest && (
-              <p className="sf-later">
-                <Glyph paths={INFO_GLYPH} size={16} />
-                <span>{later}</span>
-              </p>
-            )}
-            <section className="hig-card hig-placeholder" aria-labelledby="sf-view">
-              <h2 id="sf-view" className="hig-card-title">
-                {VIEW_WORDS[view]}
-              </h2>
-              <p className="hig-meta">
-                {VIEW_WORDS[view]} is {VIEW_OWNER[view].story}’s, built at{' '}
-                <Link to={VIEW_OWNER[view].to}>{VIEW_OWNER[view].to}</Link>. It reads a fire’s
-                orders as it reads any other; nothing else on it changes.
-              </p>
-            </section>
-          </div>
+          <FloorMain s={s} act={act} event={EVENT} />
         </main>
       </div>
-      {s.fire != null && <FireDialog s={s} act={act} />}
-      {s.confirm != null && <ConfirmDialog s={s} act={act} />}
-      <div className="visually-hidden" aria-live="polite">
-        {s.say}
-      </div>
+      <FloorLayers s={s} act={act} />
       <section className="hig-demo" aria-labelledby="sf-demo-heading">
         <h2 id="sf-demo-heading" className="hig-label">
           Try it · the board’s own switches, not in the product
@@ -375,7 +222,168 @@ function ServiceFire({ name }: { name: FireStateName }) {
   );
 }
 
-function ServiceBar({ s, act }: { s: FireState; act: (n: FireState, f?: string) => void }) {
+/** Service's header, its views and its cues: the page's own column, beside the demo's side column here and the event's sidebar inside the event (sc-174312). */
+export function FloorMain({ s, act, event }: { s: FireState; act: Act; event: string }) {
+  const [view, setView] = useState<View>('going');
+  const off = !s.online;
+  const { prompt, suggest } = cues(s);
+  const later = notYetLine(s);
+
+  return (
+    <>
+      <header className="hig-header sf-header">
+        <div className="sf-head-row">
+          <div>
+            <h1>Service</h1>
+            <p className="hig-meta">{event}</p>
+          </div>
+          <div className="hig-status" role="status" data-offline={off || undefined}>
+            {off ? (
+              <>
+                <Glyph paths={OFFLINE_GLYPH} size={16} />
+                <span>No connection · as of {AS_OF}</span>
+              </>
+            ) : (
+              <>
+                <span className="hig-status-dot" aria-hidden="true" />
+                <span>Connected · up to date at {NOW}</span>
+              </>
+            )}
+          </div>
+        </div>
+        <ServiceBar s={s} act={act} />
+      </header>
+      <div className="hig-views" role="group" aria-label="Show">
+        {(['going', 'plan', 'list'] as const).map((v) => (
+          <button
+            key={v}
+            type="button"
+            className="hig-view"
+            aria-pressed={view === v}
+            onClick={() => setView(v)}
+          >
+            {VIEW_WORDS[v]}
+          </button>
+        ))}
+      </div>
+      <div className="hig-scroll">
+        {s.refusal != null && s.refusal.at !== 'threshold' && <RefusalLine r={s.refusal} />}
+        {s.result.length > 0 && (
+          <div className="sf-result">
+            <Glyph paths={CHECK_GLYPH} size={18} />
+            <div>
+              {s.result.map((line) => (
+                <p key={line}>{line}</p>
+              ))}
+            </div>
+          </div>
+        )}
+        {prompt && (
+          <section className="sf-cue" aria-labelledby="sf-prompt">
+            <Glyph paths={FLAME_GLYPH} size={20} />
+            <div className="sf-cue-words">
+              <h2 id="sf-prompt" className="sf-cue-title">
+                {promptLine()}
+              </h2>
+              <p className="hig-meta">
+                The run of show links {RUN_ITEM} to {courseWord(RUN_COURSE)}.
+              </p>
+              <span className="sf-pill">AC, not yet built</span>
+            </div>
+            <ActionPair
+              className="sf-cue-actions"
+              stacks={false}
+              dismiss={
+                <button
+                  type="button"
+                  className="link-button"
+                  onClick={() => act(dismissPrompt(s), '[data-sf="fire"]')}
+                >
+                  Not now
+                </button>
+              }
+              confirm={
+                <button
+                  type="button"
+                  className="button button-primary"
+                  data-sf="prompt"
+                  onClick={() => act(openFire(s, RUN_COURSE))}
+                >
+                  Fire {courseWord(RUN_COURSE)} now
+                </button>
+              }
+            />
+          </section>
+        )}
+        {suggest && (
+          <section className="sf-cue" aria-labelledby="sf-suggest">
+            <Glyph paths={FLAME_GLYPH} size={20} />
+            <div className="sf-cue-words">
+              <h2 id="sf-suggest" className="sf-cue-title">
+                {suggestionLine(s)}
+              </h2>
+              <p className="hig-meta">{suggestionWhy(s)}</p>
+            </div>
+            <ActionPair
+              className="sf-cue-actions"
+              stacks={false}
+              dismiss={
+                <button
+                  type="button"
+                  className="link-button"
+                  onClick={() => act(notYet(s), '[data-sf="fire"]')}
+                >
+                  Not yet
+                </button>
+              }
+              confirm={
+                <button
+                  type="button"
+                  className="button button-primary"
+                  data-sf="suggest"
+                  onClick={() => act(openFire(s, s.current + 1))}
+                >
+                  Fire {courseWord(s.current + 1)} now
+                </button>
+              }
+            />
+          </section>
+        )}
+        {later !== '' && !suggest && (
+          <p className="sf-later">
+            <Glyph paths={INFO_GLYPH} size={16} />
+            <span>{later}</span>
+          </p>
+        )}
+        <section className="hig-card hig-placeholder" aria-labelledby="sf-view">
+          <h2 id="sf-view" className="hig-card-title">
+            {VIEW_WORDS[view]}
+          </h2>
+          <p className="hig-meta">
+            {VIEW_WORDS[view]} is {VIEW_OWNER[view].story}’s, built at{' '}
+            <Link to={VIEW_OWNER[view].to}>{VIEW_OWNER[view].to}</Link>. It reads a fire’s orders as
+            it reads any other; nothing else on it changes.
+          </p>
+        </section>
+      </div>
+    </>
+  );
+}
+
+/** The fire and confirm dialogs, and the line a screen reader hears after a press. */
+export function FloorLayers({ s, act }: { s: FireState; act: Act }) {
+  return (
+    <>
+      {s.fire != null && <FireDialog s={s} act={act} />}
+      {s.confirm != null && <ConfirmDialog s={s} act={act} />}
+      <div className="visually-hidden" aria-live="polite">
+        {s.say}
+      </div>
+    </>
+  );
+}
+
+function ServiceBar({ s, act }: { s: FireState; act: Act }) {
   const c = controls(s);
   const off = !s.online;
   const offProps = off ? { 'aria-disabled': true, 'data-off': true } : {};

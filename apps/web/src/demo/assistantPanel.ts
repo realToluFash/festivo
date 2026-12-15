@@ -474,7 +474,7 @@ export function startOf(state: PanelState): Start {
     case 'offline':
       return { ...one(NOTHING), typed: KEPT_QUESTION, offline: true };
     case 'full':
-      return { ...one(GUESTS), messages: MAX_MESSAGES };
+      return { ...open, turns: [ANSWERED, NOTHING, GUESTS], messages: MAX_MESSAGES };
     case 'questionsOnly':
       return { ...open, questionsOnly: { canBuy: true, asked: false } };
     case 'questionsOnlyAsk':

@@ -77,6 +77,12 @@ def events(stdout):
     return found
 
 
+def thread(found):
+    """The session's id from its opening event, or None until Codex has written it."""
+    return next((event.get("thread_id") for event in found
+                 if event["type"] == "thread.started"), None)
+
+
 def answered(lines):
     """Whether the run's turn has ended, as `run_until_done` asks of each new stretch."""
     return any(event["type"] == "turn.completed" for event in events("".join(lines)))
@@ -134,8 +140,7 @@ def summary(stdout, stderr, last, model, known=None):
     if not report:
         report = failed or (stdout or stderr or "")[-REPORT_CHARS:] or None
     used = usage(turns)
-    session = next((event.get("thread_id") for event in found
-                    if event["type"] == "thread.started"), None)
+    session = thread(found)
     return {"result": report, "usage": used, "num_turns": len(turns), "duration_ms": None,
             "total_cost_usd": cost(used, model, known),
             "is_error": bool(failed) or not turns, "session": session}

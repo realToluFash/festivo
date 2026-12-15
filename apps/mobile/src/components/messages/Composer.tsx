@@ -140,6 +140,7 @@ export function ToHead({
   onChannels,
   reach,
   onLineFoot,
+  channelsOff = false,
   locked = null,
 }: {
   /** The chip's words: what To reaches, with its count once counted. */
@@ -152,6 +153,7 @@ export function ToHead({
   chipRef: RefObject<ViewInstance | null>;
   onPicking: (picking: boolean) => void;
   channels: readonly GuestMessageChannel[];
+  channelsOff?: boolean;
   onChannels: (next: GuestMessageChannel[]) => void;
   reach: GuestMessageCheck | null;
   /** Where the line refusing To ends, from the row's top. */
@@ -209,7 +211,7 @@ export function ToHead({
           <ReadOutAlertLine text={refused} testID="messages.toRefused" />
         </View>
       )}
-      <LetThemKnowBy channels={channels} onChange={onChannels} />
+      <LetThemKnowBy channels={channels} onChange={onChannels} off={channelsOff} />
       {reach != null && !nobody && <ReachLines check={reach} channels={channels} />}
     </View>
   );
@@ -221,6 +223,7 @@ export type FieldWords = Partial<Record<'subject' | 'message', string>>;
 export function NewComposer({
   written,
   refused,
+  refusalAttempt,
   tight,
   busy,
   tools,
@@ -237,10 +240,14 @@ export function NewComposer({
   onSend,
   editing,
   held = false,
+  shrinks = false,
 }: {
   written: Written;
   refused: FieldWords;
+  refusalAttempt?: unknown;
   tight: boolean;
+  /** The box gives up height, down to a line, before the composer runs past what holds it (sc-172033). */
+  shrinks?: boolean;
   busy: boolean;
   /** Read in full ink, nothing typed taken, while Soirely answers the check's Send (sc-134695). */
   held?: boolean;
@@ -276,7 +283,7 @@ export function NewComposer({
   };
 
   return (
-    <View style={[styles.composer, focused > 0 && styles.composerOn]}>
+    <View style={[styles.composer, focused > 0 && styles.composerOn, shrinks && styles.shrink]}>
       <View style={styles.subjectRow}>
         <TextField
           {...focus}
@@ -295,7 +302,7 @@ export function NewComposer({
         />
         {refused.subject != null && (
           <View style={styles.under}>
-            <FieldError message={refused.subject} />
+            <FieldError message={refused.subject} attempt={refusalAttempt} />
           </View>
         )}
       </View>
@@ -312,13 +319,13 @@ export function NewComposer({
         multiline
         autoFocus={autoFocus}
         autoCapitalize="sentences"
-        style={[styles.bare, styles.body, tight && styles.bodyTight]}
+        style={[styles.bare, styles.body, tight && styles.bodyTight, shrinks && styles.shrink]}
         label={t('eventMessages.message')}
         testID="messages.body"
       />
       {refused.message != null && (
         <View style={styles.under}>
-          <FieldError message={refused.message} />
+          <FieldError message={refused.message} attempt={refusalAttempt} />
         </View>
       )}
       {braces && (

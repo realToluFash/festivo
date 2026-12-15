@@ -127,6 +127,13 @@ export function alreadyLine(t: TFunction, already: readonly string[]): string {
   });
 }
 
+/** Who the bar's Send invitations holds of a selection (sc-166734): every selected guest but a walk-in, whom Not yet invited never counts; companions follow their guest. */
+export function inviteesOf(guests: readonly Guest[], selected: ReadonlySet<string>): string[] {
+  return chosen(guests, selected)
+    .filter((one) => shownReply(one) !== 'walkIn')
+    .map((one) => one.id);
+}
+
 export interface Reminder {
   /** The selected guests Hasn't replied matches (sc-3957): invited, with no reply. */
   chosen: string[];

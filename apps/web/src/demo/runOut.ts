@@ -230,9 +230,7 @@ export function askCount(ro: RunOut): { chosen: number; asked: number } | null {
 export function countLine(ro: RunOut): string {
   const c = askCount(ro);
   if (c == null) return '';
-  return c.asked === 1
-    ? `${c.chosen} of 1 guest has chosen at the table`
-    : `${c.chosen} of ${c.asked} guests have chosen at the table`;
+  return `Choices at the table: ${c.chosen} of ${c.asked}`;
 }
 
 export const ASKING = 'Asking at the table';
@@ -382,8 +380,7 @@ function guard(ro: RunOut, a: Access, what: Doing): RunOut | null {
 }
 
 export function openPanel(ro: RunOut, from: 'choose' | 'kitchen', a: Access): RunOut {
-  const no = guard(ro, a, 'choose');
-  if (no != null) return no;
+  if (!a.manage) return refused(ro, NO_MANAGE_LINE);
   return { ...copy(ro), panel: true, openedFrom: from, refused: '', say: '' };
 }
 

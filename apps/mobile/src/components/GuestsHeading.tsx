@@ -27,13 +27,13 @@ import {
   titleRowKey,
 } from '../layout/titleFit.ts';
 import { tokens } from '../theme/tokens.ts';
-import { BellInPane, PaneBell } from './BellButton.tsx';
+import { BellInPane, PaneBell, usePaneAssistant } from './BellButton.tsx';
 import { type TextHandle, TitleCap } from './Text.tsx';
 import { BodyTitle, MeasuredWords, PageTitleDrawn, usePageTitleDrawn } from './Title.tsx';
 import { TopPrimary, usePrimaryLabel } from './TopPrimary.tsx';
 import { COLUMN_TITLE, PAGE_TITLE, columnTitle, pageTitle } from './topTitle.ts';
 
-/** Guests' title row as `/demo/guests` draws it: the title whole, stepping down from its slot's width, then Export, the + and on its side the bell; where the title at its default size has no room beside them, or broke there all the same, Export and the + go together to a row under it, the bell staying on the title's row (sc-51444, sc-67659, sc-68417). Refreshing… is placed last, in the room they leave: on a tablet's title row where it fits, else on its own line under the heading (sc-71821). */
+/** Guests' title row as `/demo/guests` draws it: the title whole, stepping down from its slot's width, then Export, the + and on its side the bell; where the title at its default size has no room beside them, or broke there all the same, Export, the + and Assistant go together to a row under it, the bell staying on the title's row (sc-51444, sc-67659, sc-68417, sc-3983). Refreshing… is placed last, in the room they leave: on a tablet's title row where it fits, else on its own line under the heading (sc-71821). */
 export function GuestsHeading({
   kind,
   titleRef,
@@ -67,6 +67,14 @@ export function GuestsHeading({
     labelled: !phone,
   });
   const bell = useContext(BellInPane);
+  const pane = usePaneAssistant();
+  const [assistantWidth, setAssistantWidth] = useState(0);
+  // With the assistant on, Assistant ends the row with the bell and counts in its fit (sc-3983, Decided 13 Dec).
+  const ends = !bell
+    ? 0
+    : pane == null
+      ? tokens.sizeHit
+      : tokens.sizeHit + tokens.spaceSm + assistantWidth;
   const { fontScale } = useWindowDimensions();
   const [room, setRoom] = useState(0);
   const [slot, setSlot] = useState(0);
@@ -87,7 +95,7 @@ export function GuestsHeading({
       title: titleWidth,
       extra: exports == null ? 0 : exportWidest || exportWidth,
       plus: onAdd == null ? 0 : tokens.sizeHit,
-      bell: bell ? tokens.sizeHit : 0,
+      bell: ends,
       gap: tokens.spaceMd,
     });
   const onRow =
@@ -100,7 +108,7 @@ export function GuestsHeading({
       ends: [
         ...(exports == null ? [] : [exportWidth]),
         ...(onAdd == null ? [] : [plusWidth]),
-        ...(bell ? [tokens.sizeHit] : []),
+        ...(bell ? [ends] : []),
       ],
       status: statusWidth,
       gap: tokens.spaceMd,
@@ -212,6 +220,19 @@ export function GuestsHeading({
     </>
   );
 
+  const assistant = pane != null && (
+    <View onLayout={widthOf(setAssistantWidth)}>{pane.assistant}</View>
+  );
+  const rowEnd =
+    pane == null ? (
+      <PaneBell />
+    ) : (
+      <View style={styles.ends}>
+        {assistant}
+        {pane.bell}
+      </View>
+    );
+
   return (
     <View
       style={(under || ownLine) && styles.stack}
@@ -232,10 +253,11 @@ export function GuestsHeading({
         <>
           <View style={styles.row}>
             {heading}
-            <PaneBell />
+            {pane == null ? <PaneBell /> : pane.bell}
           </View>
-          <View style={styles.actions} testID="guests.actionsRow">
+          <View style={[styles.actions, pane != null && styles.wrap]} testID="guests.actionsRow">
             {actions}
+            {assistant}
           </View>
         </>
       ) : (
@@ -243,7 +265,7 @@ export function GuestsHeading({
           {heading}
           {onRow && refreshing}
           {actions}
-          <PaneBell />
+          {rowEnd}
         </View>
       )}
       {ownLine}
@@ -257,6 +279,8 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
   stack: { gap: tokens.spaceSm },
   actions: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
+  wrap: { flexWrap: 'wrap' },
+  ends: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   measure: { position: 'absolute', opacity: 0 },
   line: { flexDirection: 'row' },
 });

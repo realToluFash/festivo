@@ -58,3 +58,8 @@
   flex-direction: column;
   align-items: flex-start;
 }
+
+.mg-waits-ask .desk-error {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}

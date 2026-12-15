@@ -3,6 +3,7 @@ import { PASSWORD_MINIMUM_LENGTH, meetsPasswordLength } from '@soirely/domain';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, type TextInputInstance, View } from 'react-native';
+import { useFieldRefusal } from '../src/kit/fieldRefusal.ts';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../src/api.ts';
@@ -12,6 +13,7 @@ import { PrimaryButton } from '../src/components/Buttons.tsx';
 import { focusChecked, keysStayDown } from '../src/components/Field.tsx';
 import { sayOnLanding } from '../src/components/LandingToast.tsx';
 import { Pending } from '../src/components/Pending.tsx';
+import { useSendingWords } from '../src/components/ReadOut.tsx';
 import { SecondFactorStep } from '../src/components/SecondFactorStep.tsx';
 import { ruleRefusal, signInRoute } from '../src/kit/signInRules.ts';
 import { deadFrom, readFailure } from '../src/resetLink.ts';
@@ -40,9 +42,16 @@ export default function ResetPassword() {
   const [status, setStatus] = useState<Status>({ kind: 'checking' });
   const [reads, setReads] = useState(0);
   const [lengthMet, setLengthMet] = useState(false);
-  const [short, setShort] = useState(false);
-  const [refusal, setRefusal] = useState<string | null>(null);
+  const [short, setShort, shortAttempt] = useFieldRefusal(false);
+  const [refusal, setRefusal, refusalAttempt] = useFieldRefusal<string | null>(null);
   const typed = useRef('');
+  const sendingSaid = useSendingWords(
+    status.kind === 'saving'
+      ? t('recovery.saving')
+      : status.kind === 'unread' && status.trying
+        ? t('session.retrying')
+        : undefined,
+  );
   const passwordInput = useRef<TextInputInstance>(null);
 
   useEffect(() => {
@@ -50,15 +59,18 @@ export default function ResetPassword() {
 
     api
       .checkResetLink(token)
-      .then(({ email, twoFactor }) => {
+      .then(async ({ email, twoFactor }) => {
+        // Only a read Try again started has words to wait for.
+        if (reads > 0) await sendingSaid();
         if (!live) return;
         // With two-factor on the code comes first, and nothing changes until it passes.
         if (twoFactor) setStatus({ kind: 'code', email });
         else setStatus({ kind: 'ready', email, tapped: reads > 0 });
       })
-      .catch((error: unknown) => {
-        if (!live) return;
+      .catch(async (error: unknown) => {
         const failure = readFailure(error);
+        if (reads > 0 && failure !== 'unread') await sendingSaid();
+        if (!live) return;
 
         if (failure === 'unreachable') {
           router.replace(unreachableFrom({ kind: 'reset', token }));
@@ -76,7 +88,7 @@ export default function ResetPassword() {
     return () => {
       live = false;
     };
-  }, [token, reads]);
+  }, [token, reads, sendingSaid]);
 
   function readAgain(): void {
     if (status.kind !== 'unread' || status.trying) return;
@@ -99,12 +111,14 @@ export default function ResetPassword() {
 
     try {
       const next = await nextAfterSignIn(await api.resetPassword(token, typed.current));
+      await sendingSaid();
       sayOnLanding('recovery.changed');
       router.replace(next);
     } catch (error) {
       const dead = deadFrom(error);
       const refusal = error instanceof ApiError ? ruleRefusal(error.problem) : null;
 
+      if (refusal != null || dead != null) await sendingSaid();
       // The password is set, but signs in only where a password sign-in would (sc-69).
       if (refusal != null) {
         signInOver(false);
@@ -139,7 +153,8 @@ export default function ResetPassword() {
         nav={<NavBar left="close" onLeft={closeReset} testID="recovery" />}
         foot={
           <PrimaryButton
-            label={status.trying ? t('session.retrying') : t('status.retry')}
+            label={t('status.retry')}
+            busyLabel={t('session.retrying')}
             onPress={readAgain}
             busy={status.trying}
             testID="recovery.tryAgain"
@@ -214,7 +229,8 @@ export default function ResetPassword() {
       nav={<NavBar left="close" onLeft={closeReset} testID="recovery" />}
       foot={
         <PrimaryButton
-          label={saving ? t('recovery.saving') : t('recovery.save')}
+          label={t('recovery.save')}
+          busyLabel={t('recovery.saving')}
           onPress={() => void submit()}
           busy={saving}
           testID="recovery.save"
@@ -250,9 +266,13 @@ export default function ResetPassword() {
           testID="recovery.password"
         />
         {refusal != null ? (
-          <Says words={refusal} />
+          <Says words={refusal} attempt={refusalAttempt} />
         ) : (
-          <FieldLine words={rule} tone={lengthMet ? 'met' : short ? 'wrong' : 'unmet'} />
+          <FieldLine
+            words={rule}
+            attempt={shortAttempt}
+            tone={lengthMet ? 'met' : short ? 'wrong' : 'unmet'}
+          />
         )}
       </View>
       <Plain top={tokens.spaceXl}>{t('recovery.signsOut')}</Plain>

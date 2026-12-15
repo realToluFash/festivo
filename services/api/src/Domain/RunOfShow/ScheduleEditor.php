@@ -7,6 +7,7 @@ namespace App\Domain\RunOfShow;
 use App\Audit\Auditor;
 use App\Domain\Menu\Interfaces\MenuPublishedInterface;
 use App\Domain\RunOfShow\Card\RunOfShowCards;
+use App\Domain\RunOfShow\Cue\Texts\CueCorrections;
 use App\Domain\RunOfShow\Http\ScheduleSerialiser;
 use App\Domain\RunOfShow\Interfaces\ScheduleRanInterface;
 use App\Domain\RunOfShow\Model\CourseChoice;
@@ -68,6 +69,7 @@ final readonly class ScheduleEditor
         private RunOfShowCards $runOfShowCards,
         private ScheduleRanInterface $scheduleRan,
         private ScheduleRules $scheduleRules,
+        private CueCorrections $cueCorrections,
         private ClockInterface $clock,
     ) {
     }
@@ -110,7 +112,7 @@ final readonly class ScheduleEditor
         }
 
         $menuMoved = false;
-        $this->locked($event, function () use ($item, $ifMatch, $details, $course, $by, &$menuMoved): void {
+        $this->locked($event, function () use ($event, $item, $ifMatch, $details, $course, $by, &$menuMoved): void {
             $this->entityManager->refresh($item);
 
             if (!EntityTag::matches($ifMatch, EntityTag::of($item->getVersion()))) {
@@ -120,6 +122,7 @@ final readonly class ScheduleEditor
             }
 
             $before = self::recorded($item);
+            $cues = $this->cueCorrections->before($event);
             self::describe($item, $details, $by);
             $item->dismissCourseNotice();
 
@@ -128,6 +131,7 @@ final readonly class ScheduleEditor
             }
 
             $menuMoved = $this->linking($item, $course, $by);
+            $this->cueCorrections->after($event, $cues);
             $changes = Auditor::diff($before, self::recorded($item));
 
             if ([] !== $changes) {
@@ -244,6 +248,7 @@ final readonly class ScheduleEditor
                 throw new ApiException(ErrorCode::MoveOutside, 'run_of_show.move_outside', parameters: $this->scheduleRules->window($event), members: ['movedOutside' => Vec\map($outside, static fn (ScheduleItem $one): array => ['id' => $one->getId()->toRfc4122(), 'title' => $one->getTitle(), 'startsAt' => $changes[$one->getId()->toRfc4122()]->format('Y-m-d\TH:i')])]);
             }
 
+            $cues = $this->cueCorrections->before($event);
             $startOf = static fn (ScheduleItem $one): DateTimeImmutable => $changes[$one->getId()->toRfc4122()] ?? $one->getStartsAt();
             $landed = Vec\map([$item, ...Vec\filter($track, static fn (ScheduleItem $one): bool => Iter\contains_key($changes, $one->getId()->toRfc4122()))], static fn (ScheduleItem $one): string => $startOf($one)->format('Y-m-d H:i'));
             $tieOrders = [];
@@ -282,6 +287,8 @@ final readonly class ScheduleEditor
                 }
             }
 
+            $this->cueCorrections->after($event, $cues);
+
             return [$before, Iter\count($changes) + (Iter\contains_key($changes, $item->getId()->toRfc4122()) ? 0 : 1)];
         });
 
@@ -296,6 +303,7 @@ final readonly class ScheduleEditor
         $menuMoved = false;
         $this->locked($event, function () use ($event, $moved, $by, &$menuMoved): void {
             $back = [];
+            $cues = $this->cueCorrections->before($event);
 
             foreach ($moved as $was) {
                 $item = Uuid::isValid($was['id']) ? $this->scheduleItemRepository->findOneInEvent($event->getId(), Uuid::fromString($was['id'])) : null;
@@ -323,6 +331,8 @@ final readonly class ScheduleEditor
                     $menuMoved = $this->planned($item, $start, $by) || $menuMoved;
                 }
             }
+
+            $this->cueCorrections->after($event, $cues);
         });
 
         $this->published($event, $menuMoved);

@@ -11,15 +11,19 @@ use App\Domain\Messaging\Model\RenderedNotification;
 use App\Domain\Messaging\Sms\Model\SmsFrom;
 use App\Domain\Messaging\Sms\PlainPunctuation;
 use App\Domain\Messaging\Sms\SmsNoticeText;
+use App\Domain\Messaging\WhatsApp\Model\WhatsAppTemplateMessage;
+use App\Domain\Messaging\WhatsApp\WhatsAppParameter;
 use App\Entity\Event;
 use App\Entity\Guest;
 use App\Enum\GuestChannel;
 use App\Enum\GuestReply;
+use App\Enum\WhatsAppCategory;
 use DateTimeImmutable;
 use DateTimeZone;
 use IntlDateFormatter;
 use IntlDatePatternGenerator;
 use LogicException;
+use Psl\Dict;
 use Psl\Str;
 use Psl\Vec;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -119,6 +123,35 @@ final readonly class InvitationWording
         return $this->smsNoticeText->ended($text, $locale, $from, $first, $stopLink);
     }
 
+    /**
+     * Soirely's approved invitation template (sc-45251): greeting, hosts, event, date and the reply-by date as its body's parameters, the guest's own link at its one button, and never the hosts' note. `body` is its words as WhatsApp shows them, one line of the template to a line.
+     *
+     * @param ?WhatsAppCategory $category the category Meta approved it in for $locale
+     * @param bool              $preview  the button's link stops at the page's path
+     */
+    public function whatsApp(Event $event, Guest $guest, string $locale, string $template, ?WhatsAppCategory $category, bool $preview = false): RenderedNotification
+    {
+        $replyBy = $this->replyBy($event, $locale, 'EEEEdMMMMy');
+        $words = Dict\map([
+            'greeting' => $guest->greeting(),
+            'hosts' => $this->hostsOf($event, $locale),
+            'event' => $event->getName(),
+            'date' => $this->day($event->getStartsAt(), $event, $locale, 'EEEEdMMMMy'),
+            ...null === $replyBy ? [] : ['replyBy' => $replyBy],
+        ], WhatsAppParameter::of(...));
+        $token = $preview ? '…' : ($guest->getLinkToken() ?? throw new LogicException('An invitation needs the guest\'s page.'));
+
+        return new RenderedNotification(
+            $this->trans('invitation.whatsapp.button', [], $locale),
+            Str\join([
+                $this->trans('invitation.whatsapp.dear', $words, $locale),
+                $this->trans('invitation.whatsapp.body', $words, $locale),
+                $this->trans(null === $replyBy ? 'invitation.whatsapp.ask_no_date' : 'invitation.whatsapp.ask', $words, $locale),
+            ], "\n"),
+            whatsApp: new WhatsAppTemplateMessage($template, $locale, Vec\values($words), $token, $category ?? WhatsAppCategory::Marketing, categoryConfirmed: null !== $category),
+        );
+    }
+
     private function pageLink(Guest $guest, bool $preview): string
     {
         return $this->origin() . Guest::PAGE_PATH . ($preview ? '…' : ($guest->getLinkToken() ?? throw new LogicException('An invitation needs the guest\'s page.')));
@@ -174,35 +207,10 @@ final readonly class InvitationWording
             </td>
             HTML), "\n");
 
-        $page = EmailColours::PAGE;
         $card = EmailColours::CARD;
         $border = EmailColours::BORDER;
-        $lang = $e($locale);
-        $spacer = EmailLayout::runOnGuard();
 
-        return <<<HTML
-            <!DOCTYPE html>
-            <html lang="{$lang}">
-            <head>
-            <meta charset="utf-8">
-            <meta name="viewport" content="width=device-width, initial-scale=1">
-            <meta name="color-scheme" content="light">
-            <meta name="supported-color-schemes" content="light">
-            <title>{$e($event)}</title>
-            <style>
-            @media (min-width: 480px) {
-              .answer { display: table-cell !important; width: 33.33% !important; height: 1px !important; padding: 0 4px !important; }
-              .answer-box { height: 100% !important; }
-              .card { padding: 32px !important; }
-              .name { font-size: 28px !important; line-height: 34px !important; }
-            }
-            </style>
-            </head>
-            <body style="margin:0;padding:0;background:{$page};">
-            <div style="display:none;max-height:0;overflow:hidden;mso-hide:all;">{$e($letter['preview'])}{$spacer}</div>
-            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:{$page};">
-            <tr><td align="center" style="padding:24px 12px;">
-            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;border-collapse:separate;">
+        return EmailLayout::document($locale, $event, $letter['preview'], <<<HTML
             <tr><td class="card" style="padding:24px 20px;background:{$card};border:1px solid {$border};border-radius:16px;">
             <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
             <tr><td class="name" style="padding:0 0 4px 0;font-family:{$font};font-size:26px;line-height:32px;font-weight:bold;color:{$ink};">{$e($event)}</td></tr>
@@ -221,12 +229,14 @@ final readonly class InvitationWording
             </td></tr>
             <tr><td align="center" style="padding:20px 8px 0 8px;{$smallStyle}text-align:center;">{$e($letter['footer'])}</td></tr>
             <tr><td align="center" style="{$smallStyle}text-align:center;line-height:44px;"><a href="{$e($unsubscribe)}" style="color:{$secondary};text-decoration:underline;">{$e($letter['stop'])}</a></td></tr>
-            </table>
-            </td></tr>
-            </table>
-            </body>
-            </html>
-            HTML;
+            HTML, <<<'CSS'
+            @media (min-width: 480px) {
+              .answer { display: table-cell !important; width: 33.33% !important; height: 1px !important; padding: 0 4px !important; }
+              .answer-box { height: 100% !important; }
+              .card { padding: 32px !important; }
+              .name { font-size: 28px !important; line-height: 34px !important; }
+            }
+            CSS);
     }
 
     /** @param array<string, string> $parameters */

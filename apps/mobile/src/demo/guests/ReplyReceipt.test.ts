@@ -1,3 +1,4 @@
+import { formattingLocale } from '@soirely/domain';
 import { describe, expect, it } from 'vitest';
 
 import { areaStart, guestOf, guestsAt, roleOf } from './GuestsModel.ts';
@@ -21,6 +22,27 @@ describe('Reply received under the answer row (sc-4328)', () => {
       ['Bounced · Nov 3, 09:36', 'This address doesn’t exist (5.1.1)'],
     ]);
     expect(lines('receiptFailed')).toEqual([['Failed · Nov 3, 09:36', null]]);
+  });
+
+  it('writes the day as the phone’s region writes it, as the app does (sc-8421)', () => {
+    const kwame = at('receiptDelivered', 'kwame');
+    const on = (tag: string) =>
+      receiptLines(kwame.receipts ?? [], 'en', formattingLocale('en', tag)).map((one) => one.line);
+
+    expect(on('en-NG')).toEqual(['Delivered · 3 Nov, 09:36']);
+    expect(on('en-US')).toEqual(['Delivered · Nov 3, 09:36']);
+  });
+
+  it('words the provider’s reports with Who it reached’s shapes', () => {
+    expect(lines('receiptSent')).toEqual([['Sent · Nov 3, 09:36', null]]);
+    expect(lines('receiptRead')).toEqual([['Read · Nov 3, 09:38', null]]);
+    expect(lines('receiptSpam')).toEqual([['Reported as spam · Nov 3, 09:39', null]]);
+    expect(lines('receiptSpamFr')).toEqual([['Signalé comme spam · 3 nov., 09:39', null]]);
+    const marks = (state: Parameters<typeof guestsAt>[0]) =>
+      receiptLines(at(state, 'kwame').receipts ?? []).map((one) => one.mark);
+    expect(marks('receiptSent')).toEqual(['sent']);
+    expect(marks('receiptRead')).toEqual(['delivered']);
+    expect(marks('receiptSpam')).toEqual(['delivered']);
   });
 
   it('keeps a row for a receipt not sent, with the reason Who it reached gives', () => {

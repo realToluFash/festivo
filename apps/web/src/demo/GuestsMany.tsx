@@ -32,6 +32,7 @@ import {
   type Guest,
   type Reply,
   type Values,
+  WALK_IN,
   addGuest,
   countsOf,
   guestsCardOf,
@@ -52,6 +53,8 @@ import {
   type Target,
   lineWords,
   manyStart,
+  inviteOpenOf,
+  inviteSelection,
   manyStateOf,
   moveMany,
   onlyCompanions,
@@ -64,7 +67,9 @@ import {
   undoMany,
 } from './guestsMany.ts';
 import { eventSends, reminderOf } from './guestsRemind.ts';
-import { openReminder } from './guestsRemindOpen.ts';
+import { barInvites, inviteesOf } from './guestsBarInvite.ts';
+import { openInvitation } from './guestsInviteOpen.ts';
+import { carriedTo, openReminder } from './guestsRemindOpen.ts';
 import { GW, REPLY_WORDS, figure } from './guestsWords.ts';
 import './guests.css';
 import './guestGroups.css';
@@ -106,25 +111,55 @@ export function GuestsMany() {
   const [params] = useSearchParams();
   const raw = params.get('state');
   const opened = remindOpenOf(raw);
+  const inviting = inviteOpenOf(raw);
   const state = manyStateOf(raw);
 
-  if (opened != null) return <RemindOpened selection={remindSelection(opened)} />;
+  if (opened != null) return <RemindOpened selection={remindSelection(opened)} params={params} />;
+  if (inviting != null) return <InviteOpened {...inviteSelection(inviting)} params={params} />;
 
   return <ManyAt key={state} state={state} />;
 }
 
 /** A New message state: the bar's Send reminder pressed on a sample selection, then Messages. */
-function RemindOpened({ selection }: { selection: readonly string[] }) {
+function RemindOpened({
+  selection,
+  params,
+}: {
+  selection: readonly string[];
+  params: URLSearchParams;
+}) {
   const [to] = useState(() => {
     const list = manyStart('none').list;
     const selected = new Set(selection);
     const reminder = reminderOf(list, selected);
 
-    return openReminder(
-      reminder.chosen,
-      list.filter((one) => selected.has(one.id) && !reminder.chosen.includes(one)),
-      reminder,
+    return carriedTo(
+      openReminder(
+        reminder.chosen,
+        list.filter((one) => selected.has(one.id) && !reminder.chosen.includes(one)),
+        reminder,
+      ),
+      params,
     );
+  });
+
+  return <Navigate to={to} replace />;
+}
+
+/** An invitation state: the bar's Send invitations pressed on a sample selection, then Messages (sc-166734). */
+function InviteOpened({
+  selection,
+  step,
+  params,
+}: {
+  selection: readonly string[];
+  step: 'write' | 'check';
+  params: URLSearchParams;
+}) {
+  const [to] = useState(() => {
+    const list = [...manyStart('none').list, WALK_IN];
+
+    return carriedTo(openInvitation(inviteesOf(list, new Set(selection)), step), params);
   });
 
   return <Navigate to={to} replace />;
@@ -132,9 +167,10 @@ function RemindOpened({ selection }: { selection: readonly string[] }) {
 
 function ManyAt({ state }: { state: ManyState }) {
   const [start] = useState(() => manyStart(state));
-  const event = sampleEvent(start.event);
+  const sample = sampleEvent(start.event);
 
-  if (event == null) return null;
+  if (sample == null) return null;
+  const event: SampleEvent = start.status == null ? sample : { ...sample, status: start.status };
 
   return (
     <EventsShell
@@ -149,6 +185,7 @@ function ManyAt({ state }: { state: ManyState }) {
 
 function ManyPage({ event, start, tell }: { event: SampleEvent; start: ManyStart; tell: Tell }) {
   const navigate = useNavigate();
+  const [params] = useSearchParams();
   const root = useRef<HTMLDivElement>(null);
   const pending = useRef<string | null>(null);
   const [, rerender] = useReducer((count: number) => count + 1, 0);
@@ -296,12 +333,21 @@ function ManyPage({ event, start, tell }: { event: SampleEvent; start: ManyStart
       return;
     }
     void navigate(
-      openReminder(
-        reminder.chosen,
-        list.filter((one) => selected.has(one.id) && !reminder.chosen.includes(one)),
-        reminder,
+      carriedTo(
+        openReminder(
+          reminder.chosen,
+          list.filter((one) => selected.has(one.id) && !reminder.chosen.includes(one)),
+          reminder,
+        ),
+        params,
       ),
     );
+  }
+
+  /** sc-166734: New message with the invitation, Who gets it holding exactly the selected guests but walk-ins; the selection stays until it is sent or closed. */
+  function pressInvite(): void {
+    if (over(count)) return;
+    void navigate(carriedTo(openInvitation(inviteesOf(list, selected)), params));
   }
 
   function pressRemove(): void {
@@ -359,17 +405,7 @@ function ManyPage({ event, start, tell }: { event: SampleEvent; start: ManyStart
 
   const asked = asking ? removeQuestion(list, selected) : null;
   const said = (
-    <div className="gm-said" data-focus="line" tabIndex={-1} role="status">
-      {line != null && (
-        <ResultLine
-          line={line}
-          undo={undoing ? undo : null}
-          onUndo={undone}
-          onGone={gone}
-          onRetry={act}
-        />
-      )}
-    </div>
+    <Said line={line} undo={undoing ? undo : null} onUndo={undone} onGone={gone} onRetry={act} />
   );
   const bar = manages && selected.size > 0 && (line == null || line.kind === 'undone');
 
@@ -492,8 +528,14 @@ function ManyPage({ event, start, tell }: { event: SampleEvent; start: ManyStart
                       companions={companions}
                       pretend={pretend}
                       onMark={marks ? () => tell(MMW.markTheirOwn) : null}
+                      onInvite={
+                        barInvites({ messages: start.messages, invites: marks }, list, selected)
+                          ? pressInvite
+                          : null
+                      }
                       onRemind={start.messages && sends ? pressRemind : null}
                       onAdd={pressAdd}
+                      onAssign={start.seats ? () => tell(MMW.assignTheirOwn) : null}
                       onRemove={pressRemove}
                       onClear={() => {
                         select(NONE);
@@ -609,43 +651,19 @@ function ManyPage({ event, start, tell }: { event: SampleEvent; start: ManyStart
   );
 }
 
-/** The line that takes the bar's place: a shape and a word, never colour alone. After a remove it holds Undo for 10 seconds, paused while it has focus or the pointer. */
-function ResultLine({
+/** Where the line is announced and docked. The focus lands here after an action and the arrow keys scroll it, so the focus or the pointer anywhere in it pauses the Undo. */
+function Said({
   line,
-  undo,
-  onUndo,
-  onGone,
-  onRetry,
+  ...rest
 }: {
-  line: Line;
+  line: Line | null;
   undo: readonly Removed[] | null;
   onUndo: () => void;
   onGone: () => void;
   onRetry: (action: Action) => void;
 }) {
-  const [left, setLeft] = useState(UNDO_SECONDS);
   const focused = useRef(false);
   const pointed = useRef(false);
-  const end = useRef(onGone);
-  const open = undo != null;
-
-  useEffect(() => {
-    end.current = onGone;
-  }, [onGone]);
-
-  useEffect(() => {
-    if (!open) return;
-    const timer = window.setInterval(
-      () => setLeft((was) => nextCount(was, focused.current || pointed.current)),
-      1000,
-    );
-
-    return () => window.clearInterval(timer);
-  }, [open]);
-
-  useEffect(() => {
-    if (open && left === 0) end.current();
-  }, [open, left]);
 
   function blurred(event: FocusEvent<HTMLDivElement>): void {
     if (event.currentTarget.contains(event.relatedTarget)) return;
@@ -654,7 +672,10 @@ function ResultLine({
 
   return (
     <div
-      className={`gm-line is-${LINE_TONE[line.kind]}`}
+      className="gm-said"
+      data-focus="line"
+      tabIndex={-1}
+      role="status"
       onPointerEnter={() => {
         pointed.current = true;
       }}
@@ -666,6 +687,55 @@ function ResultLine({
       }}
       onBlur={blurred}
     >
+      {line != null && (
+        <ResultLine line={line} held={() => focused.current || pointed.current} {...rest} />
+      )}
+    </div>
+  );
+}
+
+/** The line that takes the bar's place: a shape and a word, never colour alone. After a remove it holds Undo for 10 seconds, paused while `held` says the focus or the pointer is on it. */
+function ResultLine({
+  line,
+  held,
+  undo,
+  onUndo,
+  onGone,
+  onRetry,
+}: {
+  line: Line;
+  held: () => boolean;
+  undo: readonly Removed[] | null;
+  onUndo: () => void;
+  onGone: () => void;
+  onRetry: (action: Action) => void;
+}) {
+  const [left, setLeft] = useState(UNDO_SECONDS);
+  const end = useRef(onGone);
+  const holding = useRef(held);
+  const open = undo != null;
+
+  useEffect(() => {
+    end.current = onGone;
+    holding.current = held;
+  }, [onGone, held]);
+
+  useEffect(() => {
+    if (!open) return;
+    const timer = window.setInterval(
+      () => setLeft((was) => nextCount(was, holding.current())),
+      1000,
+    );
+
+    return () => window.clearInterval(timer);
+  }, [open]);
+
+  useEffect(() => {
+    if (open && left === 0) end.current();
+  }, [open, left]);
+
+  return (
+    <div className={`gm-line is-${LINE_TONE[line.kind]}`}>
       <Glyph name={LINE_GLYPH[line.kind]} size={18} weight={2.4} />
       <p>
         {lineWords(line).map((words) => (

@@ -9,6 +9,7 @@ import {
   numberFormat,
   ownLanguageName,
   pluralLocale,
+  unitFormat,
 } from './locales.ts';
 
 describe('numberFormat', () => {
@@ -32,6 +33,22 @@ describe('numberFormat', () => {
     expect(
       numberFormat('pt-BR', { style: 'unit', unit: 'foot', unitDisplay: 'short' }).format(1200),
     ).toBe('1200 ft');
+  });
+});
+
+describe('unitFormat', () => {
+  it.each([
+    ['en', '4 secs'],
+    ['en-US', '4 secs'],
+    [null, '4 secs'],
+  ])('writes a unit in British English for %s', (locale, written) => {
+    expect(unitFormat(locale, { unit: 'second', unitDisplay: 'short' }).format(4)).toBe(written);
+  });
+
+  it('writes the shown language’s own unit, not the device region’s', () => {
+    expect(unitFormat('fr-CA', { unit: 'second', unitDisplay: 'short' }).format(4)).toMatch(
+      /^4\s?s$/u,
+    );
   });
 });
 

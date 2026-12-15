@@ -1,9 +1,11 @@
-import { type ReactNode, type RefObject, useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 
 import { Glyph } from '../components/Glyph.tsx';
 import { Ask, RowWords, type Tell } from '../components/SettingsParts.tsx';
 import { offButton } from '../offButton.ts';
+import { AssistantAside, AssistantButton, AssistantProvider } from './AssistantPanel.tsx';
+import { panelStateOf, startOf } from './assistantPanel.ts';
 import { DemoBell } from './DemoBell.tsx';
 import { EventsShell } from './EventParts.tsx';
 import { EventSidebar } from './EventSidebar.tsx';
@@ -23,9 +25,13 @@ import {
   type Import,
   type ImportStart,
   KEPT_CREATED,
+  LIST_STEPS,
   type Like,
   MEANINGS,
   type Meaning,
+  PASTE_KEPT_CREATED,
+  type PasteBox,
+  type Pasted,
   type Problem,
   SHEETS,
   STEPS,
@@ -37,6 +43,7 @@ import {
   columnCounts,
   decide,
   decidedFix,
+  fileStepWord,
   firstMissing,
   fixesOf,
   forgetRow,
@@ -47,6 +54,7 @@ import {
   likeRows,
   limitRefusal,
   missingOf,
+  pastedOf,
   refuseGone,
   refuseGoneTwo,
   refuseValue,
@@ -61,11 +69,34 @@ import {
   willOf,
 } from './guestImport.ts';
 import { WEDDING } from './guests.ts';
+import {
+  type HeadingRef,
+  type PasteActs,
+  PasteFixStep,
+  PasteListBox,
+  PasteTooMany,
+  StepHead,
+} from './GuestImportPaste.tsx';
+import {
+  MOST_PASTED,
+  PW,
+  applyPaste,
+  decidePart,
+  forgetPasteRow,
+  likePaste,
+  pasteImport,
+  pastePeople,
+  readLines,
+  refusePasteGone,
+  undoPart,
+  undoPasteBulk,
+} from './pasteList.ts';
 import { GW } from './guestsWords.ts';
 import { ImportsSoFar, RunsLayers } from './ImportRuns.tsx';
 import { type RunsStart, runsStart } from './importRuns.ts';
 import { type Runs, useRuns } from './useImportRuns.ts';
 import { LimitRefusal } from './LimitReached.tsx';
+import { ReadOnlyRefusal } from './ReadOnly.tsx';
 import type { Role } from './limitReached.ts';
 import './guests.css';
 import './limitReached.css';
@@ -82,22 +113,60 @@ export function GuestImport() {
   const raw = params.get('state') ?? '';
   const state = importStateOf(raw);
 
-  return <ImportAt key={raw} start={importStart(state)} runs={runsStart(raw, CLOCKS.rest)} />;
+  const assistant = params.get('assistant');
+
+  return (
+    <ImportAt
+      key={`${raw}|${assistant ?? ''}`}
+      start={importStart(state)}
+      runs={runsStart(raw, CLOCKS.rest)}
+      assistant={assistant}
+    />
+  );
 }
 
-function ImportAt({ start, runs }: { start: ImportStart; runs: RunsStart }) {
+/** sc-3783: ?assistant=<state> gives Import's top sc-3982's Assistant button and panel, as Guests has them. */
+function ImportAt({
+  start,
+  runs,
+  assistant,
+}: {
+  start: ImportStart;
+  runs: RunsStart;
+  assistant: string | null;
+}) {
   const [event] = useState(() => sampleEvent(WEDDING));
 
   if (event == null) return null;
 
-  return (
+  const shell = (
     <EventsShell
       renderSide={(tell, covered) => (
         <EventSidebar event={event} area="guests" now={CLOCKS.rest} tell={tell} inert={covered} />
       )}
+      renderAside={
+        assistant == null
+          ? undefined
+          : (tell, covered) => (
+              <AssistantAside
+                start={startOf(panelStateOf(assistant))}
+                eventId={event.id}
+                eventName={event.name}
+                areaName={GW.title}
+                tell={tell}
+                inert={covered}
+              />
+            )
+      }
     >
       {(tell) => <ImportPage event={event} start={start} runsAt={runs} tell={tell} />}
     </EventsShell>
+  );
+
+  return assistant == null ? (
+    shell
+  ) : (
+    <AssistantProvider start={startOf(panelStateOf(assistant))}>{shell}</AssistantProvider>
   );
 }
 
@@ -122,7 +191,7 @@ function ImportPage({
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<CreateOutcome>(start.outcome);
   const [role, setRole] = useState<Role>(start.role);
-  const [refusing, setRefusing] = useState(start.outcome === 'plan' || start.outcome === 'ceiling');
+  const [refusing, setRefusing] = useState(REFUSING.has(start.outcome));
   const [kept, setKept] = useState(start.kept);
   const [on, setOn] = useState<Import>(start.on);
   const [reopened, setReopened] = useState(start.reopened);
@@ -130,10 +199,16 @@ function ImportPage({
   const [said, setSaid] = useState(start.said);
   const [held, setHeld] = useState(start.held);
   const [bulks, setBulks] = useState<Bulks>(start.bulks);
+  const [box, setBox] = useState<PasteBox>(start.box);
+  const [pasted, setPasted] = useState<Pasted | null>(start.pasted);
+  const [listed, setListed] = useState(start.pasted != null);
+  const [focusBox, setFocusBox] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const timer = useRef<number | undefined>(undefined);
-  const summary = summaryOf(on, decisions);
+  const counted = listed && pasted != null ? pasteImport(pasted.rows, pasted.decisions) : null;
+  const current = counted ?? { on, decisions };
+  const summary = summaryOf(current.on, current.decisions);
 
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
@@ -156,6 +231,91 @@ function ImportPage({
     setFile({ kind: 'drop' });
     tell(IW.stopped);
   }
+
+  function openBox(): void {
+    window.clearTimeout(timer.current);
+    setFile({ kind: 'drop' });
+    setBox({ open: true, text: '', problem: null });
+    setFocusBox(true);
+  }
+
+  function useFile(): void {
+    setBox({ open: false, text: '', problem: null });
+    setPasted(null);
+    setListed(false);
+    setFocusBox(false);
+  }
+
+  /** Read the list on the same text keeps every decision; changed text is read afresh. */
+  function readList(): void {
+    if (pasted != null && pasted.text === box.text) {
+      setBox((was) => ({ ...was, problem: null }));
+      setListed(true);
+      setFilter('all');
+      setHeld(null);
+      setStep('fix');
+      return;
+    }
+    const rows = readLines(box.text);
+    if (rows.length === 0) {
+      setBox((was) => ({ ...was, problem: { kind: 'nothing' } }));
+      return;
+    }
+    if (rows.length > MOST_PASTED) {
+      setBox((was) => ({ ...was, problem: { kind: 'tooMany', rows: rows.length } }));
+      return;
+    }
+    setBox((was) => ({ ...was, problem: null }));
+    setPasted(pastedOf(box.text, start.org));
+    setListed(true);
+    setFilter('all');
+    setHeld(null);
+    setStep('fix');
+  }
+
+  const pasteActs: PasteActs = {
+    onFilter: (to) => {
+      setFilter(to);
+      setHeld(null);
+    },
+    onDecide: (row, part, key) => {
+      if (pasted == null) return;
+      const next = decidePart(pasted.decisions, row, part, key);
+      setPasted({ ...pasted, decisions: next });
+      setHeld(likePaste(pasted.rows, next, row).length > 0 ? row : null);
+    },
+    onUndo: (row, part) => {
+      if (pasted == null) return;
+      setPasted({
+        ...pasted,
+        decisions: undoPart(pasted.decisions, row, part),
+        bulks: part === 'phone' ? forgetPasteRow(pasted.bulks, row) : pasted.bulks,
+      });
+      tell(IW.undone(row));
+    },
+    onApply: (row) => {
+      if (pasted == null) return;
+      const key = pasted.decisions[`${row}:phone`];
+      if (key == null) return;
+      const rows = likePaste(pasted.rows, pasted.decisions, row);
+      const next = applyPaste(pasted.decisions, rows, key);
+      const label =
+        pasted.rows
+          .find((one) => one.row === row)
+          ?.issues.find((issue) => issue.part === 'phone')
+          ?.fixes.find((fix) => fix.key === key)?.label ?? '';
+      setPasted({ ...pasted, decisions: next, bulks: { ...pasted.bulks, [row]: { key, rows } } });
+      const after = pasteImport(pasted.rows, next);
+      setSaid(IW.liked(label, rows.length, summaryOf(after.on, after.decisions).open));
+    },
+    onUndoAll: (row) => {
+      if (pasted == null) return;
+      const next = undoPasteBulk(pasted.decisions, pasted.bulks, row);
+      setPasted({ ...pasted, decisions: next.decisions, bulks: next.bulks });
+      const after = pasteImport(pasted.rows, next.decisions);
+      setSaid(IW.undoneAll(next.back.length, summaryOf(after.on, after.decisions).open));
+    },
+  };
 
   function openRows(to: Filter, rows: readonly Problem[]): void {
     setStep('fix');
@@ -205,6 +365,9 @@ function ImportPage({
 
   function discardKept(): void {
     setDiscarding(false);
+    setPasted(null);
+    setListed(false);
+    setBox({ open: false, text: '', problem: null });
     setOn(sampleImport());
     setReopened(false);
     setDecisions({});
@@ -220,7 +383,7 @@ function ImportPage({
   function create(keep: boolean): void {
     if (busy) return;
     if (!keep && summary.open > 0) {
-      openRows('open', shown(on.problems, decisions, 'open'));
+      openRows('open', shown(current.on.problems, current.decisions, 'open'));
       return;
     }
     setBusy(true);
@@ -229,6 +392,19 @@ function ImportPage({
     timer.current = window.setTimeout(() => {
       setBusy(false);
       const verb = verbOf(summary) === 'update' ? 'update' : 'create';
+      const gonePaste =
+        listed && pasted != null && outcome === 'nobody'
+          ? refusePasteGone(pasted.rows, pasted.decisions)
+          : null;
+      if (gonePaste != null && pasted != null) {
+        const next = { ...pasted, rows: gonePaste.rows, decisions: gonePaste.decisions };
+        const after = pasteImport(next.rows, next.decisions);
+        setPasted(next);
+        setOutcome('ok');
+        setSaid(IW.reopened([gonePaste.row], verb));
+        openRows('open', shown(after.on.problems, after.decisions, 'open'));
+        return;
+      }
       const refused =
         outcome === 'value'
           ? refuseValue(on, decisions, verb)
@@ -244,7 +420,7 @@ function ImportPage({
         setSaid(IW.reopened(refused.rows, verb));
         openRows('open', shown(refused.on.problems, refused.decisions, 'open'));
       } else if (outcome === 'fails') setFailed(true);
-      else if (outcome === 'plan' || outcome === 'ceiling') setRefusing(true);
+      else if (REFUSING.has(outcome)) setRefusing(true);
       else {
         setKept(keep ? summary.open : 0);
         setStep('created');
@@ -279,9 +455,15 @@ function ImportPage({
               </li>
             </ol>
           </nav>
+          <AssistantButton />
           <DemoBell tell={tell} />
         </div>
-        <StepBar step={step} will={step === 'file' ? null : willOf(summary)} />
+        <StepBar
+          step={step}
+          listed={listed}
+          fileChosen={file.kind === 'reading' || file.kind === 'sheets'}
+          will={step === 'file' ? null : willOf(summary)}
+        />
         <p className="visually-hidden" role="status">
           {said}
         </p>
@@ -296,6 +478,20 @@ function ImportPage({
             onSheet={(rows) => {
               if (rows === 0) setFile({ kind: 'refused', why: 'empty', file: FILE });
               else setStep('columns');
+            }}
+            paste={{
+              box,
+              focusBox,
+              onOpen: openBox,
+              onText: (text) =>
+                setBox((was) => ({
+                  ...was,
+                  text,
+                  problem:
+                    was.problem?.kind === 'nothing' && text.trim() !== '' ? null : was.problem,
+                })),
+              onRead: readList,
+              onFile: useFile,
             }}
           />
         )}
@@ -312,7 +508,30 @@ function ImportPage({
             onNext={() => setStep(on.problems.length === 0 ? 'create' : 'fix')}
           />
         )}
-        {step === 'fix' && (
+        {step === 'fix' && listed && pasted != null && (
+          <PasteFixStep
+            pasted={pasted}
+            reopened={reopened}
+            filter={filter}
+            held={held}
+            focusRow={start.focusRow}
+            heading={heading}
+            acts={pasteActs}
+            kept={{ from: KEPT_FROM, until: KEPT_UNTIL }}
+            onChooseAnother={() => setDiscarding(true)}
+            onBack={() => {
+              setHeld(null);
+              setBox((was) => ({ ...was, open: true, text: pasted.text, problem: null }));
+              setFocusBox(false);
+              setStep('file');
+            }}
+            onNext={() => {
+              setHeld(null);
+              setStep('create');
+            }}
+          />
+        )}
+        {step === 'fix' && !listed && (
           <FixStep
             on={on}
             reopened={reopened}
@@ -342,8 +561,9 @@ function ImportPage({
         )}
         {step === 'create' && (
           <CreateStep
-            on={on}
-            decisions={decisions}
+            on={current.on}
+            decisions={current.decisions}
+            listed={listed}
             heading={heading}
             failed={failed}
             busy={busy}
@@ -362,6 +582,7 @@ function ImportPage({
             skipped={summary.skipped}
             dropped={summary.dropped}
             kept={kept}
+            listed={listed}
             invites={start.invites}
             heading={heading}
             tell={tell}
@@ -371,20 +592,40 @@ function ImportPage({
       <RunsLayers runs={runs} />
       {discarding && (
         <Ask
-          title={IW.discardTitle(on.problems.length, on.file)}
-          line={IW.discardLine(KEPT_CREATED)}
+          title={
+            listed && pasted != null
+              ? PW.discardTitle(pasted.rows.length)
+              : IW.discardTitle(on.problems.length, on.file)
+          }
+          line={IW.discardLine(listed ? PASTE_KEPT_CREATED : KEPT_CREATED)}
           keep={IW.discardKeep}
-          go={IW.discardGo}
+          go={listed ? PW.discardGo : IW.discardGo}
           onKeep={() => setDiscarding(false)}
           onGo={discardKept}
         />
       )}
       {refusing && (outcome === 'plan' || outcome === 'ceiling') && (
         <LimitRefusal
-          refusal={limitRefusal(outcome, summary.created + COMPANIONS_IN_FILE)}
+          refusal={
+            listed && pasted != null
+              ? limitRefusal(outcome, pastePeople(pasted.rows, pasted.decisions), true)
+              : limitRefusal(outcome, summary.created + COMPANIONS_IN_FILE)
+          }
           role={role}
           start={{ now: 'ready' }}
           tell={tell}
+          onBack={() => {
+            setRefusing(false);
+            heading.current?.focus();
+          }}
+        />
+      )}
+      {refusing && outcome === 'readOnly' && (
+        <ReadOnlyRefusal
+          refused="import"
+          role={role === 'manage' ? 'manage' : 'read'}
+          safe={listed ? PW.readOnlyKept : undefined}
+          onUpdate={() => tell(IW.demoPayment)}
           onBack={() => {
             setRefusing(false);
             heading.current?.focus();
@@ -395,13 +636,30 @@ function ImportPage({
   );
 }
 
-function StepBar({ step, will }: { step: Step; will: Will }) {
-  const at = step === 'created' ? STEPS.length : STEPS.indexOf(step);
+const REFUSING: ReadonlySet<CreateOutcome> = new Set<CreateOutcome>([
+  'plan',
+  'ceiling',
+  'readOnly',
+]);
+
+function StepBar({
+  step,
+  listed,
+  fileChosen,
+  will,
+}: {
+  step: Step;
+  listed: boolean;
+  fileChosen: boolean;
+  will: Will;
+}) {
+  const steps = listed ? LIST_STEPS : STEPS;
+  const at = step === 'created' ? steps.length : steps.indexOf(step);
 
   return (
     <div className="gi-bar">
       <ol className="gi-steps" aria-label={IW.stepsLabel}>
-        {STEPS.map((one, index) => {
+        {steps.map((one, index) => {
           const done = index < at;
           const now = index === at;
 
@@ -414,7 +672,11 @@ function StepBar({ step, will }: { step: Step; will: Will }) {
               <span className="gi-step-mark" aria-hidden="true">
                 {done ? <Glyph name="tick" size={14} weight={3} /> : index + 1}
               </span>
-              <span>{IW.steps[one]}</span>
+              <span>
+                {one === 'file'
+                  ? fileStepWord(listed, fileChosen || step !== 'file')
+                  : IW.steps[one]}
+              </span>
               {done && <span className="visually-hidden">, {IW.done}</span>}
             </li>
           );
@@ -430,30 +692,6 @@ function StepBar({ step, will }: { step: Step; will: Will }) {
   );
 }
 
-type HeadingRef = RefObject<HTMLHeadingElement | null>;
-
-function StepHead({
-  heading,
-  title,
-  line,
-  children,
-}: {
-  heading: HeadingRef;
-  title: string;
-  line?: string;
-  children?: ReactNode;
-}) {
-  return (
-    <header className="gi-head">
-      <h1 ref={heading} className="gs-title" tabIndex={-1}>
-        {title}
-      </h1>
-      {line != null && <p className="desk-line">{line}</p>}
-      {children}
-    </header>
-  );
-}
-
 function FileStep({
   file,
   runs,
@@ -462,6 +700,7 @@ function FileStep({
   onStop,
   onOther,
   onSheet,
+  paste,
 }: {
   file: FileView;
   runs: Runs;
@@ -470,6 +709,14 @@ function FileStep({
   onStop: () => void;
   onOther: () => void;
   onSheet: (rows: number) => void;
+  paste: {
+    box: PasteBox;
+    focusBox: boolean;
+    onOpen: () => void;
+    onText: (text: string) => void;
+    onRead: () => void;
+    onFile: () => void;
+  };
 }) {
   const [sheet, setSheet] = useState(0);
   const name = useId();
@@ -527,7 +774,8 @@ function FileStep({
   return (
     <section className="gi-step-body">
       <StepHead heading={heading} title={IW.title} line={IW.hint} />
-      <p className="desk-note">{IW.howTo}</p>
+      {!paste.box.open && <p className="desk-note">{IW.howTo}</p>}
+      {paste.box.problem?.kind === 'tooMany' && <PasteTooMany rows={paste.box.problem.rows} />}
       {file.kind === 'refused' && (
         <div className="gi-refused" role="alert">
           <Glyph name="alert" size={20} weight={2.2} />
@@ -539,7 +787,15 @@ function FileStep({
         </div>
       )}
       <ImportsSoFar runs={runs} />
-      {file.kind === 'reading' ? (
+      {paste.box.open ? (
+        <PasteListBox
+          box={paste.box}
+          focusBox={paste.focusBox}
+          onText={paste.onText}
+          onRead={paste.onRead}
+          onFile={paste.onFile}
+        />
+      ) : file.kind === 'reading' ? (
         <div className="gi-drop is-reading" role="status">
           <span className="pending-spinner desk-turning" aria-hidden="true" />
           <span className="gi-drop-words">{IW.reading(FILE)}</span>
@@ -554,6 +810,12 @@ function FileStep({
           <span className="gs-pill is-secondary gi-pill" aria-hidden="true">
             {IW.choose}
           </span>
+        </button>
+      )}
+      {!paste.box.open && file.kind !== 'reading' && (
+        <button type="button" className="desk-text gi-paste-open" onClick={paste.onOpen}>
+          <Glyph name="pen" size={16} weight={2.4} />
+          {PW.orPaste}
         </button>
       )}
     </section>
@@ -879,6 +1141,7 @@ function LikeButton({
 function CreateStep({
   on,
   decisions,
+  listed,
   heading,
   failed,
   busy,
@@ -891,6 +1154,7 @@ function CreateStep({
 }: {
   on: Import;
   decisions: Decisions;
+  listed: boolean;
   heading: HeadingRef;
   failed: boolean;
   busy: boolean;
@@ -933,7 +1197,7 @@ function CreateStep({
     {
       key: 'dropped',
       title: IW.summary.dropped(s.dropped),
-      line: IW.summary.droppedLine,
+      line: listed ? PW.droppedLine : IW.summary.droppedLine,
       rows: decidedAs('drop'),
       filter: 'decided' as const,
     },
@@ -989,7 +1253,7 @@ function CreateStep({
       {verb === 'nothing' ? (
         <>
           <p className="gi-nothing" role="status">
-            {IW.nothingToAdd}
+            {listed ? PW.nothingToAdd : IW.nothingToAdd}
           </p>
           <div className="gi-foot">
             <Link to="/demo/guests" className="gs-pill is-primary gi-pill">
@@ -1010,6 +1274,7 @@ function CreateStep({
         <CreateDemo
           outcome={outcome}
           role={role}
+          listed={listed}
           updates={s.updated}
           onOutcome={onOutcome}
           onRole={onRole}
@@ -1069,12 +1334,14 @@ function CreateFoot({
 function CreateDemo({
   outcome,
   role,
+  listed,
   updates,
   onOutcome,
   onRole,
 }: {
   outcome: CreateOutcome;
   role: Role;
+  listed: boolean;
   updates: number;
   onOutcome: (outcome: CreateOutcome) => void;
   onRole: (role: Role) => void;
@@ -1089,14 +1356,15 @@ function CreateDemo({
             ['fails', 'Fails'],
             ['plan', 'Over people per event (sc-3930)'],
             ['ceiling', 'Over the 10,000 ceiling'],
-            ['value', 'A mobile the API refuses (sc-130913)'],
+            ['readOnly', 'Read-only until the payment is made (sc-3937)'],
+            ...(listed ? [] : ([['value', 'A mobile the API refuses (sc-130913)']] as const)),
             ...(updates > 0
-              ? ([
-                  ['nobody', 'A guest to update was deleted (sc-129650)'],
-                  ['other', 'Deleted, and another guest has their email or mobile'],
-                ] as const)
+              ? ([['nobody', 'A guest to update was deleted (sc-129650)']] as const)
               : []),
-            ...(updates >= 2
+            ...(updates > 0 && !listed
+              ? ([['other', 'Deleted, and another guest has their email or mobile']] as const)
+              : []),
+            ...(updates >= 2 && !listed
               ? ([['several', 'Two deleted: one matches nobody, one another guest']] as const)
               : []),
           ] as const
@@ -1112,7 +1380,7 @@ function CreateDemo({
           </button>
         ))}
       </div>
-      {outcome === 'plan' && (
+      {(outcome === 'plan' || outcome === 'readOnly') && (
         <div className="gi-demo-pills">
           {(
             [
@@ -1142,6 +1410,7 @@ function CreatedStep({
   skipped,
   dropped,
   kept,
+  listed,
   invites,
   heading,
   tell,
@@ -1151,6 +1420,7 @@ function CreatedStep({
   skipped: number;
   dropped: number;
   kept: number;
+  listed: boolean;
   invites: boolean;
   heading: HeadingRef;
   tell: Tell;
@@ -1203,7 +1473,11 @@ function CreatedStep({
             ? 'In the demo only. Invite the new guests never shows after an import that only updated guests: nobody is new.'
             : 'In the demo only. Invite the new guests shows to messages.manage while the event invites (Live or Happening now).'}
         </p>
-        {kept > 0 && <Link to="/demo/guests/import?state=kept">Press Import again</Link>}
+        {kept > 0 && (
+          <Link to={`/demo/guests/import?state=${listed ? 'pasteKept' : 'kept'}`}>
+            Press Import again
+          </Link>
+        )}
       </div>
     </section>
   );

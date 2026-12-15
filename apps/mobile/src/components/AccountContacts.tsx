@@ -27,6 +27,7 @@ export function ContactsSection({
   rows,
   opened,
   error,
+  errorAttempt,
   addRef,
   sendRef,
   promoteRef,
@@ -43,6 +44,7 @@ export function ContactsSection({
   opened: string | null;
   /** Why the opened row's last step was refused, under its offers. */
   error?: string | null | undefined;
+  errorAttempt?: unknown;
   addRef: Ref<ViewInstance>;
   onAdd: () => void;
   onBlock: (id: string, block: ViewInstance | null) => void;
@@ -109,6 +111,7 @@ export function ContactsSection({
                     kind={kind}
                     row={row}
                     error={open ? (error ?? null) : null}
+                    errorAttempt={errorAttempt}
                     sendRef={sendRef}
                     promoteRef={promoteRef}
                     removeRef={removeRef}
@@ -130,6 +133,7 @@ function Offers({
   kind,
   row,
   error,
+  errorAttempt,
   sendRef,
   promoteRef,
   removeRef,
@@ -140,6 +144,7 @@ function Offers({
   kind: ContactKind;
   row: Contact;
   error: string | null;
+  errorAttempt?: unknown;
   onVerify: (row: Contact) => void;
   onMakePrimary: (row: Contact) => void;
   onRemove: (row: Contact) => void;
@@ -178,7 +183,7 @@ function Offers({
         )}
       </View>
       <Line size={14} text={t('contacts.removeBody')} />
-      {error != null && <FieldError message={error} answer={error} />}
+      {error != null && <FieldError message={error} answer={errorAttempt ?? error} />}
     </>
   );
 }

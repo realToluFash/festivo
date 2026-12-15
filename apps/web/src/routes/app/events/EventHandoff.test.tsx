@@ -10,6 +10,8 @@ import { routes } from '../../index.tsx';
 import { handoffPage } from './handoff.ts';
 
 const NAME = 'Adaeze & Tunde’s wedding';
+/** Reports stays the coming panel without budget.read; with it, Reports shows What it costs (sc-106). */
+const NO_BUDGET = OWNER_PERMISSIONS.filter((permission) => permission !== 'budget.read');
 
 function signedIn(organisation: Membership): void {
   __setSessionState({
@@ -60,10 +62,19 @@ function event(id: string, rest: Record<string, unknown> = {}) {
   };
 }
 
-/** The events by id; a missing one answers 404, and every other request waits. */
-function serving(events: Record<string, object>) {
+/** The events by id, and Service's room when given; a missing event answers 404, and every other request waits. */
+function serving(events: Record<string, object>, room?: object) {
   return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-    const id = /^\/api\/events\/([^/]+)$/u.exec(new URL(String(input)).pathname)?.[1];
+    const path = new URL(String(input)).pathname;
+
+    if (room != null && /^\/api\/events\/[^/]+\/service$/u.test(path)) {
+      return new Response(JSON.stringify({ room }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+
+    const id = /^\/api\/events\/([^/]+)$/u.exec(path)?.[1];
 
     if (id == null) return new Promise<Response>(() => {});
 
@@ -175,6 +186,57 @@ describe('an event’s page at a phone’s width hands over to the app (sc-55397
     expect(menu.querySelector('[aria-current="page"]')).toBeNull();
   });
 
+  it.each(['/app/events/ev_1', '/app/events/ev_1/run', '/app/events/ev_1/guests'])(
+    '%s: Menu lists the owner’s sidebar, Service, Messages and Budget included (sc-168606)',
+    async (path) => {
+      serving({ ev_1: event('ev_1', { permissions: [...OWNER_PERMISSIONS, 'service.work'] }) });
+      open(path);
+
+      await screen.findByRole('heading', { level: 1, name: NAME });
+      fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+      const nav = within(screen.getByRole('dialog', { name: 'Menu' })).getByRole('navigation');
+
+      expect(
+        within(nav)
+          .getAllByRole('link')
+          .map((link) => link.textContent),
+      ).toEqual([
+        'Events',
+        'Overview',
+        'Guests',
+        'Menu',
+        'Service',
+        'Seating',
+        'Messages',
+        'Schedule',
+        'Staff',
+        'People',
+        'Budget',
+        'Reports',
+      ]);
+      expect(nav.querySelector('.ev-side-card')).toBeNull();
+    },
+  );
+
+  it('Menu over the handoff lists no area a viewer’s sidebar does not show (sc-168606)', async () => {
+    serving({
+      ev_1: event('ev_1', {
+        permissions: OWNER_PERMISSIONS.filter(
+          (one) => one !== 'messages.read' && one !== 'budget.read',
+        ),
+      }),
+    });
+    open('/app/events/ev_1');
+
+    await screen.findByRole('heading', { level: 1, name: NAME });
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+    const menu = screen.getByRole('dialog', { name: 'Menu' });
+
+    for (const area of ['Service', 'Messages', 'Budget'])
+      expect(within(menu).queryByRole('link', { name: area })).toBeNull();
+    expect(within(menu).getByRole('link', { name: 'Seating' })).toBeTruthy();
+  });
+
   it('on New event says New event, with no event', async () => {
     serving({});
     open('/app/events/new');
@@ -184,7 +246,7 @@ describe('an event’s page at a phone’s width hands over to the app (sc-55397
   });
 
   it('Show this page anyway shows the page, and every page after it in the tab', async () => {
-    serving({ ev_1: event('ev_1') });
+    serving({ ev_1: event('ev_1', { permissions: NO_BUDGET }) });
     const router = open('/app/events/ev_1/reports');
 
     await screen.findByRole('heading', { level: 1, name: NAME });
@@ -199,7 +261,7 @@ describe('an event’s page at a phone’s width hands over to the app (sc-55397
   });
 
   it('a widened window replaces the handoff with the page', async () => {
-    serving({ ev_1: event('ev_1') });
+    serving({ ev_1: event('ev_1', { permissions: NO_BUDGET }) });
     open('/app/events/ev_1/reports');
 
     await screen.findByRole('heading', { level: 1, name: NAME });
@@ -212,7 +274,7 @@ describe('an event’s page at a phone’s width hands over to the app (sc-55397
 
   it('a page opened wide stays when narrowed, and the next one hands over', async () => {
     phone = false;
-    serving({ ev_1: event('ev_1') });
+    serving({ ev_1: event('ev_1', { permissions: NO_BUDGET }) });
     const router = open('/app/events/ev_1/reports');
 
     expect(await screen.findByText('Reports for this event are coming.')).toBeTruthy();
@@ -245,6 +307,55 @@ describe('an event’s page at a phone’s width hands over to the app (sc-55397
     expect(screen.queryByRole('button', { name: 'Show this page anyway' })).toBeNull();
   });
 
+  it('Service names Service as its area, and hands over only to whoever can open it (sc-164065)', async () => {
+    serving({ ev_1: event('ev_1', { permissions: [...OWNER_PERMISSIONS, 'service.work'] }) });
+    open('/app/events/ev_1/service');
+
+    await screen.findByRole('heading', { level: 1, name: NAME });
+
+    expect(document.querySelector('.ho-area')?.textContent).toBe('Service');
+    expect(within(screen.getByRole('main')).getAllByRole('button')).toEqual([anyway()]);
+  });
+
+  it.each([
+    ['not started', 'notStarted', null, null],
+    ['running', 'on', '2099-11-14T19:00:00+01:00', null],
+    ['ended', 'ended', '2099-11-14T19:00:00+01:00', '2099-11-14T23:00:00+01:00'],
+  ])(
+    'Service hands over the same whether service has %s (sc-164065)',
+    async (_, phase, startedAt, endedAt) => {
+      serving(
+        { ev_1: event('ev_1', { permissions: [...OWNER_PERMISSIONS, 'service.work'] }) },
+        {
+          phase,
+          startedAt,
+          endedAt,
+          course: null,
+          courses: [],
+          tables: [],
+          sections: [],
+          suggestion: null,
+          prompt: null,
+        },
+      );
+      const router = open('/app/events/ev_1/service');
+
+      await screen.findByRole('heading', { level: 1, name: NAME });
+
+      expect(router.state.location.pathname).toBe('/app/events/ev_1/service');
+      expect(document.querySelector('.ho-area')?.textContent).toBe('Service');
+      expect(within(screen.getByRole('main')).getAllByRole('button')).toEqual([anyway()]);
+    },
+  );
+
+  it('Service shows what it shows on main to whoever cannot open it (sc-164065)', async () => {
+    serving({ ev_1: event('ev_1') });
+    open('/app/events/ev_1/service');
+
+    expect(await screen.findByRole('heading', { name: 'This page does not exist' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Show this page anyway' })).toBeNull();
+  });
+
   it('an event of another organisation never shows its name', async () => {
     serving({ ev_1: event('ev_1', { organisationId: 'org_2' }) });
     open('/app/events/ev_1/budget');
@@ -270,6 +381,14 @@ describe('which pages hand over', () => {
     ['/app/events/e1/run', { kind: 'event', eventId: 'e1', area: null, needs: 'run_of_show.read' }],
     ['/app/events/e1/staff', { kind: 'event', eventId: 'e1', area: 'staff', needs: 'staff.read' }],
     ['/app/events/e1/menu', { kind: 'event', eventId: 'e1', area: 'menu', needs: 'menu.read' }],
+    [
+      '/app/events/e1/service',
+      { kind: 'event', eventId: 'e1', area: 'service', needs: 'service.work' },
+    ],
+    [
+      '/app/events/e1/how-service-went',
+      { kind: 'event', eventId: 'e1', area: 'overview', needs: null },
+    ],
     [
       '/app/events/e1/budget',
       { kind: 'event', eventId: 'e1', area: 'budget', needs: 'budget.read' },

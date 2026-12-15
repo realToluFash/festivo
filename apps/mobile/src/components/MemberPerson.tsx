@@ -263,7 +263,7 @@ export function PersonBody({
       )}
       {refused?.on === 'restore' && (
         <View accessibilityRole="alert">
-          <FieldError message={refused.words} />
+          <FieldError message={refused.words} attempt={refused} />
         </View>
       )}
       {seesLeads && !Array.isArray(leads) && (
@@ -336,7 +336,7 @@ export function PersonBody({
           />
           {onlyOwnerSuspended && refused?.on === 'remove' && (
             <View accessibilityRole="alert" style={styles.lines}>
-              <FieldError message={refused.words} />
+              <FieldError message={refused.words} attempt={refused} />
               <Line text={t('membersScreen.onlyOwnerNotRemovable', { name })} />
               {member.suspension?.reason === 'address_gone' && (
                 <Line

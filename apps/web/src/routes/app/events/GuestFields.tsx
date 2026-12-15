@@ -12,6 +12,7 @@ import {
 import { type ReactNode, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import '../../../components/GeneralParts.css';
 import { Glyph } from '../../../components/Glyph.tsx';
 import { currentLocale } from '../../../i18n/index.ts';
 import { offButton } from '../../../offButton.ts';
@@ -20,35 +21,30 @@ import { codeChoice } from '../../../phoneProblem.ts';
 export function CompanionField({
   at,
   name,
-  host,
   label,
   placeholder,
+  removeLabel,
   error,
-  arrived = false,
+  staysName,
+  refusal,
   onChange,
   onRemove,
 }: {
   at: number;
   name: string;
-  host: string;
   label: string;
   placeholder: string;
+  removeLabel: string;
   error: string | undefined;
-  arrived?: boolean;
+  staysName?: string | undefined;
+  /** sc-5223's refusal of this Remove, shown under it. */
+  refusal?: string | undefined;
   onChange: (name: string) => void;
   onRemove: () => void;
 }) {
   const { t } = useTranslation();
   const id = useId();
-  const remove =
-    name.trim() !== ''
-      ? t('guestList.removeNamed', { name: name.trim() })
-      : host === ''
-        ? t('guestList.removeNamed', { name: label })
-        : at === 0
-          ? t('guestList.removeCompanionOf', { host })
-          : t('guestList.removeCompanionOfNth', { host, nth: at + 1 });
-  const told = [arrived ? `${id}-stays` : null, error == null ? null : `${id}-error`]
+  const told = [staysName != null ? `${id}-stays` : null, error == null ? null : `${id}-error`]
     .filter((one) => one != null)
     .join(' ');
 
@@ -69,24 +65,27 @@ export function CompanionField({
             onChange={(event) => onChange(event.target.value)}
           />
         </div>
-        {!arrived && (
+        {staysName == null && (
           <button
             type="button"
             className="desk-text gs-remove"
-            aria-label={remove}
+            aria-label={removeLabel}
+            data-focus={`remove-${at}`}
+            aria-describedby={refusal == null ? undefined : `${id}-refusal`}
             onClick={onRemove}
           >
             {t('guestList.remove')}
           </button>
         )}
       </div>
-      {arrived && (
+      {staysName != null && (
         <p id={`${id}-stays`} className="gs-stays">
           <Glyph name="tick" size={16} weight={2.6} />
-          {t('guestList.companionStays', { name: name.trim() === '' ? placeholder : name.trim() })}
+          {t('guestList.companionStays', { name: staysName })}
         </p>
       )}
       {error != null && <FieldWrong id={`${id}-error`}>{error}</FieldWrong>}
+      {refusal != null && <FieldWrong id={`${id}-refusal`}>{refusal}</FieldWrong>}
     </div>
   );
 }
@@ -96,35 +95,66 @@ export function PlacesStepper({
   host,
   names,
   arrived = [],
+  refusal,
+  refuses,
+  quiet = 0,
+  onPress,
   onStep,
 }: {
   host: string;
   names: readonly string[];
   arrived?: readonly boolean[];
+  /** sc-5223's refusal of the last step, shown under the stepper. */
+  refusal?: string | undefined;
+  /** A step sc-5223 refuses; the caller shows `refusal`. */
+  refuses?: (kept: number[], added: number) => boolean;
+  /** Every step, before it is weighed: the caller clears `refusal`, so only the latest refusal shows. */
+  onPress?: () => void;
+  /** Bumped when another control is pressed, which takes away the stepper's own refusal. */
+  quiet?: number;
   onStep: (kept: number[], added: number) => void;
 }) {
   const { t } = useTranslation();
   const id = useId();
   const count = names.length;
   const shape = names.join('\u0000') + String(count);
-  const [refusal, setRefusal] = useState<{
+  const [named, setNamed] = useState<{
     held: number;
     arrived: boolean;
     shape: string;
+    quiet: number;
   } | null>(null);
-  const refused = refusal != null && refusal.shape === shape ? refusal : null;
+  const refused = named != null && named.shape === shape && named.quiet === quiet ? named : null;
 
   function toPlaces(places: number): void {
     const step = placesTo(names, places, arrived);
 
-    if ('refused' in step) {
-      setRefusal({ held: step.refused, arrived: step.arrived, shape });
+    onPress?.();
+    if (places <= 0 && refuses?.([], 0) === true) {
+      setNamed(null);
       document.getElementById(`${id}-places`)?.focus();
       return;
     }
-    setRefusal(null);
+    if ('refused' in step) {
+      setNamed({ held: step.refused, arrived: step.arrived, shape, quiet });
+      document.getElementById(`${id}-places`)?.focus();
+      return;
+    }
+    setNamed(null);
+    if (refuses?.(step.kept, step.added) === true) {
+      document.getElementById(`${id}-places`)?.focus();
+      return;
+    }
     onStep(step.kept, step.added);
   }
+  const wrong = refused != null || refusal != null;
+  const told = [
+    `${id}-named`,
+    refused == null ? null : `${id}-refused`,
+    refusal == null ? null : `${id}-household`,
+  ]
+    .filter(Boolean)
+    .join(' ');
 
   return (
     <div className="gs-places">
@@ -132,7 +162,7 @@ export function PlacesStepper({
         {t('guestList.placesFor')}
       </label>
       <div className="gs-places-row">
-        <div className={refused == null ? 'gs-stepper' : 'gs-stepper is-wrong'}>
+        <div className={wrong ? 'gs-stepper is-wrong' : 'gs-stepper'}>
           <button
             type="button"
             className="gs-step"
@@ -150,8 +180,8 @@ export function PlacesStepper({
             max={MOST_COMPANIONS}
             value={count}
             data-focus="places"
-            aria-invalid={refused != null}
-            aria-describedby={refused == null ? `${id}-named` : `${id}-named ${id}-refused`}
+            aria-invalid={wrong}
+            aria-describedby={told}
             onChange={(event) => {
               const typed = Number.parseInt(event.target.value, 10);
 
@@ -181,6 +211,58 @@ export function PlacesStepper({
           })}
         </p>
       )}
+      {refusal != null && <FieldWrong id={`${id}-household`}>{refusal}</FieldWrong>}
+    </div>
+  );
+}
+
+/** sc-5223's Invited as a household, under Places for companions: shown while there are places, its refusal under it. */
+export function HouseholdSwitch({
+  on,
+  refusal,
+  onPress,
+}: {
+  on: boolean;
+  refusal?: string | undefined;
+  onPress: () => void;
+}) {
+  const { t } = useTranslation();
+  const id = useId();
+  const told = [`${id}-help`, refusal == null ? null : `${id}-refusal`].filter(Boolean).join(' ');
+
+  return (
+    <div className="gs-household">
+      <div className="gs-household-row">
+        <label htmlFor={id} className="desk-label gs-label">
+          {t('guestList.invitedAsHousehold')}
+        </label>
+        <button
+          id={id}
+          type="button"
+          role="switch"
+          className={
+            refusal == null
+              ? 'general-switch gs-household-switch'
+              : 'general-switch gs-household-switch is-wrong'
+          }
+          aria-checked={on}
+          aria-invalid={refusal != null}
+          aria-describedby={told}
+          data-focus="household"
+          onClick={onPress}
+        >
+          <span className="general-track" aria-hidden="true">
+            <span className="general-knob" />
+          </span>
+          <span className="general-word" aria-hidden="true">
+            {on ? t('guestList.householdOn') : t('guestList.householdOff')}
+          </span>
+        </button>
+      </div>
+      <p id={`${id}-help`} className="gs-count">
+        {t('guestList.householdHelp')}
+      </p>
+      {refusal != null && <FieldWrong id={`${id}-refusal`}>{refusal}</FieldWrong>}
     </div>
   );
 }

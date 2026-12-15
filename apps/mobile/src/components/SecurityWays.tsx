@@ -25,6 +25,7 @@ export function WaysSection({
   rules,
   opened,
   error,
+  errorAttempt,
   busy = false,
   passwordRef,
   linkRef,
@@ -40,6 +41,7 @@ export function WaysSection({
   opened: string | null;
   /** What the server said to the opened row's offer. */
   error: string | null;
+  errorAttempt?: unknown;
   busy?: boolean;
   passwordRef: Ref<ViewInstance>;
   linkRef: Ref<ViewInstance>;
@@ -116,7 +118,9 @@ export function WaysSection({
                         onLink={onLink}
                         onUnlink={onUnlink}
                       />
-                      {open && error != null && <FieldError message={error} />}
+                      {open && error != null && (
+                        <FieldError message={error} attempt={errorAttempt} />
+                      )}
                     </OpenRow>
                   </View>
                 ),

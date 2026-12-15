@@ -71,7 +71,7 @@ final readonly class NotificationScheduler
                 'organisation_id' => $audience->organisationId?->toRfc4122(),
                 'trigger' => Json\encode($trigger->toArray()),
                 'due_at' => $dueAt,
-                'send_by' => $sendBy?->setTimezone(new DateTimeZone('UTC')) ?? $definition->tooLateAt($dueAt, $times),
+                'send_by' => ($sendBy ?? $definition->tooLateAt($dueAt, $times))?->setTimezone(new DateTimeZone('UTC')),
                 'audience' => Json\encode($audience->toArray()),
                 'payload' => Json\encode([] === $payload ? new stdClass() : $payload),
                 'priority' => ($urgent ? NotificationPriority::Urgent : $definition->priority())->value,
@@ -91,11 +91,13 @@ final readonly class NotificationScheduler
      * To one person, fixed now (sc-4332): the delivery is written with the row, so nothing resolves the audience later. A type that supersedes replaces the person's earlier one that has not gone.
      *
      * @param array<string, mixed> $payload
-     * @param ?DateTimeImmutable   $sendBy  a code's expiry, after which it is never sent
+     * @param ?DateTimeImmutable   $sendBy          a code's expiry, or the moment after which it would say something no longer true; past it, it is never sent
+     * @param ?DateTimeImmutable   $dueAt           a moment ahead, for an email due later; now otherwise
+     * @param ?string              $cancellationKey shared by one send's rows, one per person, so `cancel` takes back all of them while they wait; scheduling under it again is the caller's after a cancel
      *
      * @return bool false when the same send was already queued
      */
-    public function scheduleForPerson(string $type, string $sourceId, Audience $audience, array $payload, ?DateTimeImmutable $sendBy = null): bool
+    public function scheduleForPerson(string $type, string $sourceId, Audience $audience, array $payload, ?DateTimeImmutable $sendBy = null, ?Uuid $organisationId = null, ?DateTimeImmutable $dueAt = null, ?string $cancellationKey = null): bool
     {
         $definition = $this->notificationRegistry->type($type);
         $recipient = $audience->only[0] ?? null;
@@ -109,10 +111,11 @@ final readonly class NotificationScheduler
         }
 
         $now = $this->clock->now();
+        $due = null === $dueAt || $dueAt < $now ? $now : $dueAt->setTimezone(new DateTimeZone('UTC'));
         $id = Uuid::v7();
         $types = ['due' => Types::DATETIME_IMMUTABLE, 'sendBy' => Types::DATETIME_IMMUTABLE, 'now' => Types::DATETIME_IMMUTABLE];
 
-        return $this->connection->transactional(function () use ($id, $type, $sourceId, $audience, $payload, $sendBy, $definition, $recipient, $now, $types): bool {
+        return $this->connection->transactional(function () use ($id, $type, $sourceId, $audience, $payload, $sendBy, $organisationId, $definition, $recipient, $now, $due, $cancellationKey, $types): bool {
             if ($definition->supersedesEarlier()) {
                 $this->connection->executeStatement(
                     <<<'SQL'
@@ -145,19 +148,20 @@ final readonly class NotificationScheduler
             $this->connection->executeStatement(
                 <<<'SQL'
                     INSERT INTO scheduled_notifications (
-                        id, type, cancellation_key, source_id, trigger, due_at, send_by, audience, payload, priority, status, created_at, finished_at
+                        id, type, cancellation_key, source_id, organisation_id, trigger, due_at, send_by, audience, payload, priority, status, created_at, finished_at
                     ) VALUES (
-                        :id, :type, :key, :source, :trigger, :due, :sendBy, :audience, :payload, :priority, :fannedOut, :now, :now
+                        :id, :type, :key, :source, :organisation, :trigger, :due, :sendBy, :audience, :payload, :priority, :fannedOut, :now, :now
                     )
                     SQL,
                 [
                     'id' => $id->toRfc4122(),
                     'type' => $type,
-                    'key' => 'person:' . $id->toRfc4122(),
+                    'key' => $cancellationKey ?? 'person:' . $id->toRfc4122(),
                     'source' => $sourceId,
-                    'trigger' => Json\encode(Trigger::at($now)->toArray()),
-                    'due' => $now,
-                    'sendBy' => $sendBy,
+                    'organisation' => $organisationId?->toRfc4122(),
+                    'trigger' => Json\encode(Trigger::at($due)->toArray()),
+                    'due' => $due,
+                    'sendBy' => $sendBy?->setTimezone(new DateTimeZone('UTC')),
                     'audience' => Json\encode($audience->toArray()),
                     'payload' => Json\encode([] === $payload ? new stdClass() : $payload),
                     'priority' => $definition->priority()->value,
@@ -176,7 +180,7 @@ final readonly class NotificationScheduler
                         :id, :scheduled, :type, :source, :kind, :recipient, :channel,
                         :priority, :pending, :due, :due, :sendBy, 0, :now
                     )
-                    ON CONFLICT (type, source_id, recipient_kind, recipient_id, channel) DO NOTHING
+                    ON CONFLICT (type, source_id, recipient_kind, recipient_id, channel, round) DO NOTHING
                     SQL,
                 [
                     'id' => Uuid::v7()->toRfc4122(),
@@ -188,8 +192,8 @@ final readonly class NotificationScheduler
                     'channel' => NotificationChannel::Email->value,
                     'priority' => $definition->priority()->value,
                     'pending' => NotificationDeliveryStatus::Pending->value,
-                    'due' => $now,
-                    'sendBy' => $sendBy,
+                    'due' => $due,
+                    'sendBy' => $sendBy?->setTimezone(new DateTimeZone('UTC')),
                     'now' => $now,
                 ],
                 $types,
@@ -211,7 +215,7 @@ final readonly class NotificationScheduler
      * @param list<PlannedDelivery> $texts      the texts, each held until its notBefore when it has one
      * @param list<PlannedDelivery> $whatsApp   the WhatsApp messages, held as the texts are
      */
-    public function scheduleFannedOut(string $type, string $sourceId, Audience $audience, array $payload, Event $event, array $deliveries, array $texts = [], array $whatsApp = []): Uuid
+    public function scheduleFannedOut(string $type, string $sourceId, Audience $audience, array $payload, Event $event, array $deliveries, array $texts = [], array $whatsApp = [], int $round = 0): Uuid
     {
         $definition = $this->notificationRegistry->type($type);
 
@@ -224,6 +228,7 @@ final readonly class NotificationScheduler
         }
 
         $now = $this->clock->now();
+        $sendBy = $definition->tooLateAt($now, EventTimes::of($event))?->setTimezone(new DateTimeZone('UTC'));
         $id = Uuid::v7();
         $this->connection->insert('scheduled_notifications', [
             'id' => $id->toRfc4122(),
@@ -234,13 +239,14 @@ final readonly class NotificationScheduler
             'organisation_id' => $event->getOrganisation()->getId()->toRfc4122(),
             'trigger' => Json\encode(Trigger::at($now)->toArray()),
             'due_at' => $now,
+            'send_by' => $sendBy,
             'audience' => Json\encode($audience->toArray()),
             'payload' => Json\encode([] === $payload ? new stdClass() : $payload),
             'priority' => $definition->priority()->value,
             'status' => ScheduledNotificationStatus::FannedOut->value,
             'created_at' => $now,
             'finished_at' => $now,
-        ], ['due_at' => Types::DATETIME_IMMUTABLE, 'created_at' => Types::DATETIME_IMMUTABLE, 'finished_at' => Types::DATETIME_IMMUTABLE]);
+        ], ['due_at' => Types::DATETIME_IMMUTABLE, 'send_by' => Types::DATETIME_IMMUTABLE, 'created_at' => Types::DATETIME_IMMUTABLE, 'finished_at' => Types::DATETIME_IMMUTABLE]);
 
         // The paid ones in one pass by guest, a text before a WhatsApp message, so their time-ordered ids keep the order they were priced and held in (sc-3932).
         $paid = Vec\sort_by(
@@ -250,6 +256,7 @@ final readonly class NotificationScheduler
         $rows = [...Vec\map($deliveries, static fn (PlannedDelivery $delivery): array => [NotificationChannel::Email, $delivery]), ...$paid];
 
         foreach ($rows as [$channel, $delivery]) {
+            $next = null === $delivery->held ? $delivery->notBefore ?? $now : $now;
             $this->connection->insert('notification_deliveries', [
                 'id' => Uuid::v7()->toRfc4122(),
                 'scheduled_notification_id' => $id->toRfc4122(),
@@ -259,19 +266,22 @@ final readonly class NotificationScheduler
                 'recipient_kind' => $audience->kind->value,
                 'recipient_id' => $delivery->recipientId->toRfc4122(),
                 'channel' => $channel->value,
+                'round' => $round,
                 'priority' => $definition->priority()->value,
                 'status' => ($delivery->isQueued() ? NotificationDeliveryStatus::Pending : NotificationDeliveryStatus::Failed)->value,
                 'not_sent_reason' => $delivery->notSent?->value,
                 'held' => $delivery->held?->value,
                 'address' => $delivery->address,
                 'due_at' => $now,
+                'send_by' => $sendBy,
                 // One held for credits is looked at now, so it stops reading Held once they cover it, night or not.
-                'next_attempt_at' => null === $delivery->held ? $delivery->notBefore ?? $now : $now,
+                'next_attempt_at' => null !== $sendBy && $next > $sendBy ? $sendBy->modify('+1 second') : $next,
                 'attempts' => 0,
                 'finished_at' => $delivery->isQueued() ? null : $now,
                 'created_at' => $now,
             ], [
                 'due_at' => Types::DATETIME_IMMUTABLE,
+                'send_by' => Types::DATETIME_IMMUTABLE,
                 'next_attempt_at' => Types::DATETIME_IMMUTABLE,
                 'finished_at' => Types::DATETIME_IMMUTABLE,
                 'created_at' => Types::DATETIME_IMMUTABLE,

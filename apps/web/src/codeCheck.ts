@@ -1,5 +1,5 @@
-import { ApiError, type CodeState, type PhoneCodeRoute } from '@soirely/api-client';
-import { codeWording } from '@soirely/domain';
+import { type CodeState, type PhoneCodeRoute } from '@soirely/api-client';
+import { codeWording, retryAfterMs } from '@soirely/domain';
 import { useEffect, useRef, useState } from 'react';
 
 import { api } from './api.ts';
@@ -43,11 +43,9 @@ export function apiCodeSource(kind: 'email' | 'phone', id?: string): CodeSource 
 
 /** A refused resend that says how long to wait, in seconds; null when it says nothing usable. */
 export function retryAfter(error: unknown): number | null {
-  if (!(error instanceof ApiError)) return null;
+  const ms = retryAfterMs(error);
 
-  const seconds = Number(error.response?.headers.get('Retry-After'));
-
-  return Number.isFinite(seconds) && seconds > 0 ? seconds : null;
+  return ms > 0 ? ms / 1000 : null;
 }
 
 /** A refusal that ends the check, as a sign-up that has run out: true once the page has left. */

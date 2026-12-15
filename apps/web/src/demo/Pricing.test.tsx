@@ -240,6 +240,24 @@ describe('Pricing (sc-131639)', () => {
     expect(screen.queryByRole('listbox')).toBeNull();
   });
 
+  it('returns to the first country after typing with the first row already active', async () => {
+    await open('/demo/pricing?state=picker');
+
+    const field = screen.getByRole<HTMLInputElement>('combobox', { name: 'Country' });
+    fireEvent.change(field, { target: { value: 'a' } });
+    const list = screen.getByRole('listbox');
+    expect(screen.getByRole('option', { selected: true })).toBe(screen.getAllByRole('option')[0]);
+
+    list.scrollTop = 200;
+    fireEvent.change(field, { target: { value: 'an' } });
+    const first = screen.getByRole('option', { selected: true });
+    expect(first).toBe(screen.getAllByRole('option')[0]);
+    expect(list.scrollTop).toBe(0);
+
+    fireEvent.keyDown(field, { key: 'Enter' });
+    expect(field.value).toBe(first.textContent);
+  });
+
   it('says no country matches what was typed, and points at no option', async () => {
     await open('/demo/pricing?state=gb');
 

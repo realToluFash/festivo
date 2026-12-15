@@ -6,7 +6,7 @@ import en from '../../i18n/locales/en.json';
 import { sampleEvent } from '../events/EventsSample.ts';
 import { MESSAGES_BOARDS } from './MessagesBoards.ts';
 import { reduce, sectionsOf, startOf } from './MessagesModel.ts';
-import { W } from './MessagesWords.ts';
+import { W, say } from './MessagesWords.ts';
 import { tellChange } from './TellChange.ts';
 import {
   RUN,
@@ -16,7 +16,9 @@ import {
   eventBehind,
   fieldEvents,
   figuresArrive,
+  heldWords,
   pressSend,
+  quietWords,
   runOf,
   sendingWords,
   sheetOf,
@@ -114,6 +116,51 @@ describe('sc-4330: tell guests about a change', () => {
     const mixed = sheet('tellMixed');
     expect(mixed.parts?.map((part) => part.item)).toEqual([W.newVenue, W.tablesShared]);
     expect(mixed.who).toBeNull();
+  });
+
+  it('the credits line names only the paid channels the audience gets (sc-171830)', () => {
+    const credits = (state: (typeof TELL_KINDS)[number]) => {
+      const figures = sheet(state).figures;
+      if (figures?.credits == null) throw new Error(`${state} has a cost.`);
+      return say.tellCredits(figures.credits, figures.sms > 0, figures.wa > 0);
+    };
+    expect(credits('tellLink')).toBe('WhatsApp messages use 5 credits.');
+    expect(credits('tellMenuOne')).toBe('WhatsApp messages use 4 credits.');
+    expect(credits('tellCallOff')).toBe('Texts and WhatsApp messages use 48 credits.');
+    expect(say.tellCredits(43, true, false)).toBe('Texts use 43 credits.');
+  });
+
+  it('the top-up line names the same paid channels as the credits line (sc-171830)', () => {
+    const held = (state: (typeof TELL_KINDS)[number]) => {
+      const change = sheet(state);
+      if (change.held == null || change.figures == null) throw new Error(`${state} holds.`);
+      return say.held(change.held, change.figures.sms > 0, change.figures.email > 0);
+    };
+    expect(held('tellHeld')).toBe(
+      '14 texts and WhatsApp messages will wait until you top up. Every email still goes.',
+    );
+    expect(held('tellHeldWhatsApp')).toBe(
+      '2 WhatsApp messages will wait until you top up. Every email still goes.',
+    );
+    expect(sheet('tellHeldWhatsApp').figures?.sms).toBe(0);
+    expect(held('tellHeldWhatsAppNoEmail')).toBe('2 WhatsApp messages will wait until you top up.');
+    expect(sheet('tellHeldWhatsAppNoEmail').figures?.email).toBe(0);
+    expect(say.held(1, true, false)).toBe('1 text or WhatsApp message will wait until you top up.');
+  });
+
+  it('shows no top-up line when nothing is held (sc-175678, #175887)', () => {
+    expect(heldWords({ ...sheet('tellHeldWhatsAppNoEmail'), held: 0 })).toBeNull();
+    expect(heldWords({ ...sheet('tellHeld'), held: 0 })).toBeNull();
+    expect(heldWords(sheet('tellHeldWhatsAppNoEmail'))).toBe(
+      '2 WhatsApp messages will wait until you top up.',
+    );
+  });
+
+  it('the quiet-hours line names the same paid channels as the credits line (sc-171830)', () => {
+    expect(quietWords(sheet('tellQuiet'))).toBe(
+      'Texts and WhatsApp messages to 3 people wait until 09:00, their time.',
+    );
+    expect(quietWords(sheet('tellLink'))).toBeNull();
   });
 
   it('Send says who it is sending to', () => {

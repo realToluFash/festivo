@@ -47,6 +47,9 @@ class GuestMessage
 
     public const string NOBODY_MATCHED = 'nobody_matched';
 
+    /** Soirely stopped the organisation's messages while it waited (sc-156159). */
+    public const string MESSAGES_STOPPED = 'messages_stopped';
+
     #[ORM\Id]
     #[ORM\Column(type: 'uuid')]
     private Uuid $id;
@@ -135,6 +138,10 @@ class GuestMessage
     #[ORM\Column(type: Types::JSON, nullable: true, options: ['jsonb' => true])]
     private ?array $wentCheck = null;
 
+    /** @var ?list<string> the guests it went to on their page, told by a channel or not (sc-3966) */
+    #[ORM\Column(type: Types::JSON, nullable: true, options: ['jsonb' => true])]
+    private ?array $wentTo = null;
+
     #[ORM\Column(type: Types::INTEGER, options: ['default' => 1])]
     private int $version = 1;
 
@@ -155,6 +162,14 @@ class GuestMessage
     /** An invitation that goes to the guests of its audience already invited too (Send again), rather than leaving them out. */
     #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
     private bool $again = false;
+
+    /**
+     * A change's lines (sc-4330): the event as it now is, and what each guest it went to had been told before.
+     *
+     * @var ?array<string, mixed>
+     */
+    #[ORM\Column(type: Types::JSON, nullable: true, options: ['jsonb' => true])]
+    private ?array $changeDetails = null;
 
     public function getId(): Uuid
     {
@@ -292,6 +307,12 @@ class GuestMessage
         return $this->wentCheck;
     }
 
+    /** @return ?list<string> */
+    public function getWentTo(): ?array
+    {
+        return $this->wentTo;
+    }
+
     public function getVersion(): int
     {
         return $this->version;
@@ -310,6 +331,17 @@ class GuestMessage
     public function isInvitation(): bool
     {
         return GuestMessageKind::Invitation === $this->kind;
+    }
+
+    public function isChange(): bool
+    {
+        return GuestMessageKind::Change === $this->kind;
+    }
+
+    /** @return ?array<string, mixed> */
+    public function getChangeDetails(): ?array
+    {
+        return $this->changeDetails;
     }
 
     public function isAgain(): bool

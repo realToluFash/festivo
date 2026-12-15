@@ -53,6 +53,8 @@ function event(overrides: Record<string, unknown> = {}) {
 
 /** As the API answers: an organisation-wide role reads its own permissions on every event. */
 let holding: string[] = OWNER_PERMISSIONS;
+/** Reports is still coming for anyone without budget.read; with it, Reports shows What it costs (sc-106). */
+const NO_BUDGET = OWNER_PERMISSIONS.filter((permission) => permission !== 'budget.read');
 
 function signedIn(organisation = IRE, organisations = [organisation]): void {
   holding = organisation.permissions;
@@ -83,6 +85,8 @@ function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { ETag: '"1"' } });
 }
 
+const EMPTY_NOTICES = { items: [], guests: 0, name: null };
+
 function problem(status: number, code: string, extra: Record<string, unknown> = {}): Response {
   return json(
     { type: `https://soirely.com/errors/${code}`, title: 'No.', status, ...extra },
@@ -106,10 +110,12 @@ function answering(answers: Record<string, Answer>) {
     const body = typeof init?.body === 'string' ? (JSON.parse(init.body) as unknown) : null;
     sent.push({ line, body });
 
-    return (
-      (await answers[line]?.(body, url)) ??
-      (url.pathname.endsWith('/headcount') ? json({ headcount: headcountOf() }) : json({}))
-    );
+    const answer = await answers[line]?.(body, url);
+    if (answer != null) return answer;
+    if (line === 'GET /api/events/ev_1/notices') return json(EMPTY_NOTICES);
+    if (url.pathname.endsWith('/headcount')) return json({ headcount: headcountOf() });
+
+    return json({});
   });
 
   return sent;
@@ -1902,7 +1908,7 @@ describe("Inside an event, the navigation menu is the event's (sc-22103)", () =>
 
   it('opens an area that is not built as a panel saying it is coming, with nothing to press, and marks it current', async () => {
     signedIn();
-    answering({ 'GET /api/events/ev_1': () => json({ event: event() }) });
+    answering({ 'GET /api/events/ev_1': () => json({ event: event({ permissions: NO_BUDGET }) }) });
     at('/app/events/ev_1');
     await screen.findByRole('heading', { level: 1, name: 'Adaeze and Tunde' });
 
@@ -1958,7 +1964,7 @@ describe("Inside an event, the navigation menu is the event's (sc-22103)", () =>
 
   it('returns to the page on Overview by Back, however many areas were chosen on the way', async () => {
     signedIn();
-    answering({ 'GET /api/events/ev_1': () => json({ event: event() }) });
+    answering({ 'GET /api/events/ev_1': () => json({ event: event({ permissions: NO_BUDGET }) }) });
     const router = createMemoryRouter(routes, {
       initialEntries: ['/app/events', '/app/events/ev_1'],
       initialIndex: 1,
@@ -2307,7 +2313,9 @@ describe("An event's Overview (sc-22103)", () => {
   it('keeps the Top above an area, with the area in a panel under it', async () => {
     const ahead = { startsAt: '2030-11-14T16:00:00+01:00', endsAt: '2030-11-15T02:00:00+01:00' };
     signedIn();
-    answering({ 'GET /api/events/ev_1': () => json({ event: event(ahead) }) });
+    answering({
+      'GET /api/events/ev_1': () => json({ event: event({ ...ahead, permissions: NO_BUDGET }) }),
+    });
     at('/app/events/ev_1/reports');
 
     await screen.findByRole('heading', { level: 1, name: 'Adaeze and Tunde' });
@@ -2515,6 +2523,7 @@ describe("An event's venue (sc-3589)", () => {
 
       const answer = await answers[line]?.(body, new URL(String(input)));
       if (answer != null) return answer;
+      if (line === 'GET /api/events/ev_1/notices') return json(EMPTY_NOTICES);
 
       return new Response(JSON.stringify({ event: served }), {
         status: 200,
@@ -2740,6 +2749,7 @@ describe("An event's venue in New event (sc-3589)", () => {
 
       const answer = await answers[line]?.(body, new URL(String(input)));
       if (answer != null) return answer;
+      if (line === 'GET /api/events/ev_1/notices') return json(EMPTY_NOTICES);
       if (line === 'POST /api/orgs/org_1/events') return json({ event: event() }, 201);
 
       return new Response(JSON.stringify({ event: event() }), {
@@ -4408,6 +4418,7 @@ describe('The cover (sc-3590)', () => {
 
       const answer = await answers[line]?.(body, new URL(String(input)));
       if (answer != null) return answer;
+      if (line === 'GET /api/events/ev_1/notices') return json(EMPTY_NOTICES);
       if (line === 'POST /api/orgs/org_1/event-cover-uploads')
         return json(
           {
@@ -4997,6 +5008,7 @@ describe('A HEIC the browser cannot show, and a cover that will not load (sc-138
 
       const answer = await answers[line]?.(body, new URL(String(input)));
       if (answer != null) return answer;
+      if (line === 'GET /api/events/ev_1/notices') return json(EMPTY_NOTICES);
       if (line === 'POST /api/orgs/org_1/event-cover-uploads')
         return json(
           {
@@ -5802,6 +5814,8 @@ describe("An event's timeline: Coming up and All dates (sc-3624)", () => {
     expect(within(foot).getByText('You')).toBeDefined();
     expect(within(foot).getByText('Overdue')).toBeDefined();
     expect(step.getAttribute('href')).toBe('/app/events/ev_1/menu/kitchen');
+    const rowAction = steps.find((link) => link.closest('.timeline-row') != null) as HTMLElement;
+    expect(rowAction.classList).toContain('is-wraps');
   });
 
   it('names the year on a row whose date is not in the current year (sc-30413)', async () => {
@@ -6755,6 +6769,7 @@ describe('A currency change refused once amounts are recorded takes focus to its
       const line = `${init?.method ?? 'GET'} ${new URL(String(input)).pathname}`;
       sent.push(line);
       if (line === 'PATCH /api/events/ev_1') return saving();
+      if (line === 'GET /api/events/ev_1/notices') return json(EMPTY_NOTICES);
 
       return json({ event: event() });
     });
@@ -6870,6 +6885,7 @@ describe('A part’s save notices show directly above Cancel and Save (sc-74398)
       const line = `${init?.method ?? 'GET'} ${new URL(String(input)).pathname}`;
       sent.push(line);
       if (line === 'PATCH /api/events/ev_1') return saving();
+      if (line === 'GET /api/events/ev_1/notices') return json(EMPTY_NOTICES);
 
       return json({ event: event() });
     });
@@ -6960,11 +6976,13 @@ describe('A part’s save notices show directly above Cancel and Save (sc-74398)
 
   it('shows the role’s refusal in Venue below the arrival note, right above Cancel and Save', async () => {
     signedIn();
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) =>
-      `${init?.method ?? 'GET'} ${new URL(String(input)).pathname}` === 'PATCH /api/events/ev_1'
-        ? problem(403, 'permission_required')
-        : json({ event: event() }),
-    );
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const line = `${init?.method ?? 'GET'} ${new URL(String(input)).pathname}`;
+      if (line === 'GET /api/events/ev_1/notices') return json(EMPTY_NOTICES);
+      if (line === 'PATCH /api/events/ev_1') return problem(403, 'permission_required');
+
+      return json({ event: event() });
+    });
     at('/app/events/ev_1');
     const details = await screen.findByRole('region', { name: 'Details' });
 
@@ -7007,6 +7025,7 @@ describe('A part’s save notices show directly above Cancel and Save (sc-74398)
         const line = `${init?.method ?? 'GET'} ${new URL(String(input)).pathname}`;
         sent.push(line);
         if (line === 'PATCH /api/events/ev_1') return saving();
+        if (line === 'GET /api/events/ev_1/notices') return json(EMPTY_NOTICES);
 
         return json({ event: event({ replyBy: '2026-11-10' }) });
       });
@@ -7166,6 +7185,7 @@ describe("Make live's offer to send the invitations (sc-3971)", () => {
               : AHEAD,
           ),
         });
+      if (line === 'GET /api/events/ev_1/notices') return json(EMPTY_NOTICES);
       if (line === 'POST /api/events/ev_1/make-live')
         return json({ event: event({ ...AHEAD, status: 'live', phase: 'live' }) });
       if (line === `POST ${CHECK}`) return answer(check);
@@ -7233,6 +7253,89 @@ describe("Make live's offer to send the invitations (sc-3971)", () => {
     expect(within(offer).queryByText(/Credits after sending/u)).toBeNull();
   });
 
+  it.each([
+    [
+      { toldByWhatsApp: 2 },
+      'Texts and WhatsApp messages use 146 credits. Credits after sending: 104.',
+    ],
+    [
+      { toldByTexts: 0, toldByWhatsApp: 2 },
+      'WhatsApp messages use 146 credits. Credits after sending: 104.',
+    ],
+  ])(
+    'counts WhatsApp in the credits line by what the offer holds (sc-45251)',
+    async (told, line) => {
+      signedIn();
+      await madeLive(json(figures(told)));
+
+      const offer = await screen.findByRole('alertdialog', {
+        name: 'Send invitations to 11 guests now?',
+      });
+      expect(within(offer).getByText(line)).toBeDefined();
+    },
+  );
+
+  it('puts WhatsApp’s wait line first when the balance cannot cover the WhatsApp invitations (sc-45251)', async () => {
+    signedIn();
+    await madeLive(
+      json(figures({ toldByWhatsApp: 2, whatsAppHeld: 2, credits: { used: 0, after: 0 } })),
+    );
+
+    const offer = await screen.findByRole('alertdialog', {
+      name: 'Send invitations to 11 guests now?',
+    });
+    expect(within(offer).getByText('Email goes either way.')).toBeDefined();
+    expect(within(offer).getByText('2 WhatsApp messages will wait for credits.')).toBeDefined();
+    expect(within(offer).queryByText(/SMS message/u)).toBeNull();
+  });
+
+  it('says what Reminders to answer would then take, as the credit lines’ last (sc-5937)', async () => {
+    signedIn();
+    await madeLive(json(figures({ reminders: 12 })));
+
+    const offer = await screen.findByRole('alertdialog', {
+      name: 'Send invitations to 11 guests now?',
+    });
+    expect(within(offer).getByTestId('make-live-reminders').textContent).toBe(
+      'Reminders to answer then go out too. Their texts use up to about 12 credits if nobody answers.',
+    );
+    expect(within(offer).getByTestId('make-live-cost').lastElementChild?.textContent).toMatch(
+      /^Reminders to answer/u,
+    );
+  });
+
+  it('words one credit, and says nothing of reminders at none or with no credit lines (sc-5937)', async () => {
+    signedIn();
+    await madeLive(json(figures({ reminders: 1 })));
+    expect((await screen.findByTestId('make-live-reminders')).textContent).toBe(
+      'Reminders to answer then go out too. Their texts use up to about 1 credit if nobody answers.',
+    );
+    cleanup();
+    vi.restoreAllMocks();
+
+    signedIn();
+    await madeLive(json(figures({ reminders: 0 })));
+    await screen.findByRole('alertdialog', { name: 'Send invitations to 11 guests now?' });
+    expect(screen.queryByTestId('make-live-reminders')).toBeNull();
+    cleanup();
+    vi.restoreAllMocks();
+
+    signedIn();
+    await madeLive(
+      json(
+        figures({
+          people: 1,
+          toldByTexts: 0,
+          cantBeTold: [],
+          credits: { used: 0, after: 250 },
+          reminders: 4,
+        }),
+      ),
+    );
+    await screen.findByRole('alertdialog', { name: 'Send the invitation to 1 guest now?' });
+    expect(screen.queryByTestId('make-live-reminders')).toBeNull();
+  });
+
   it('sends at once with no note, and the toast counts only the guests a channel reaches, its Messages opening the conversation', async () => {
     signedIn();
     const { keys, lines } = await madeLive(json(figures()), [sent()]);
@@ -7269,6 +7372,37 @@ describe("Make live's offer to send the invitations (sc-3971)", () => {
     await screen.findByText('Invitations queued. Sending to 10 guests now.');
     expect(keys).toHaveLength(2);
     expect(keys[1]).toBe(keys[0]);
+  });
+
+  it('keeps the offer open when Soirely has stopped the organisation’s messages, with the notice and the refusal (sc-156159)', async () => {
+    signedIn();
+    const stopped = () =>
+      new Response(
+        JSON.stringify({
+          type: 'https://soirely.com/errors/messages_stopped',
+          title: 'Not sent.',
+          status: 409,
+          stoppedAt: '2030-11-05T08:20:00+00:00',
+        }),
+        { status: 409, headers: { 'Content-Type': 'application/problem+json' } },
+      );
+    const { keys } = await madeLive(json(figures()), [stopped]);
+    const offer = await screen.findByRole('alertdialog', {
+      name: 'Send invitations to 11 guests now?',
+    });
+    expect(within(offer).queryByText('Messages are stopped')).toBeNull();
+
+    fireEvent.click(within(offer).getByRole('button', { name: 'Send them' }));
+
+    const refusal = await within(offer).findByText(
+      'Not sent. Soirely stopped messages from Ìrè Events, so nothing was queued and no credits were used. Your guests stay not yet invited.',
+    );
+    expect(within(offer).getByText('Messages are stopped')).toBeDefined();
+    await waitFor(() => expect(document.activeElement).toBe(refusal.closest('p')));
+
+    fireEvent.click(within(offer).getByRole('button', { name: 'Send them' }));
+    expect(keys).toHaveLength(1);
+    expect(screen.queryByText('Invitations queued. Sending to 10 guests now.')).toBeNull();
   });
 
   it('makes no offer and says ✓ Live with nobody Not yet invited', async () => {

@@ -13,7 +13,7 @@ appId: host.exp.Exponent
 - tapOn: { id: 'people.remove.confirm' }
 - extendedWaitUntil: { notVisible: { id: 'people.row.${ANA}' }, timeout: 15000 }
 - waitForAnimationToEnd: { timeout: 3000 }
-- tapOn: 'Overview'
+- tapOn: '{{t:eventNav.overview}}'
 - extendedWaitUntil: { visible: { id: 'overview.people.open' }, timeout: 15000 }
 - waitForAnimationToEnd: { timeout: 3000 }
 - takeScreenshot: after-remove

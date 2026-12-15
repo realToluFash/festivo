@@ -1,0 +1,36 @@
+# sc-163882: an event with two sends the credits can't cover shows a banner each on Messages, and a row mark on Automatic messages.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.credits'
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: messages-banners
+- scrollUntilVisible:
+    element:
+      id: 'messages.row.automatic'
+    direction: DOWN
+    timeout: 10000
+- assertVisible:
+    id: 'messages.row.automatic'
+- takeScreenshot: messages-banners-scrolled
+- tapOn:
+    id: 'messages.row.automatic'
+- extendedWaitUntil:
+    visible:
+      id: 'auto.short.reminders'
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: automatic-row-mark
+- scrollUntilVisible:
+    element:
+      id: 'auto.short.beforeYouCome'
+    direction: DOWN
+    timeout: 10000
+- assertVisible:
+    id: 'auto.short.beforeYouCome'
+- takeScreenshot: automatic-row-mark-byc

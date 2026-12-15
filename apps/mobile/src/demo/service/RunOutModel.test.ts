@@ -205,9 +205,12 @@ describe('marking it available again, and the refusals', () => {
     expect(markAvailable(confirmed(fresh(), BEEF), LEAD).say).toBe('Chicken is available again.');
   });
 
-  it('refuses offline before the panel opens, and without service.manage (403)', () => {
-    expect(openPanel(fresh(), { online: false, manage: true })).toMatchObject({
-      panel: false,
+  it('opens the panel offline to read, refuses a choice in it, and without service.manage (403)', () => {
+    const read = openPanel(fresh(), { online: false, manage: true });
+    expect(read).toMatchObject({ panel: true, refused: '' });
+    expect(pressBulk(read, { online: false, manage: true }, BEEF)).toMatchObject({
+      panel: true,
+      confirm: null,
       refused: 'Needs a connection to choose. Nothing is kept to send later.',
     });
     expect(markAvailable(fresh(), { online: false, manage: true }).refused).toBe(
@@ -256,7 +259,7 @@ describe('asking each guest at their table (sc-59426)', () => {
     expect(guest(r, 'tb').asked).toBe(true);
     expect(r.confirm).toBeNull();
     expect(r.stands).toBeNull();
-    expect(countLine(r)).toBe('0 of 1 guest has chosen at the table');
+    expect(countLine(r)).toBe('Choices at the table: 0 of 1');
   });
 
   it('confirms for guests still to come when everyone waiting is already asked', () => {
@@ -283,15 +286,15 @@ describe('asking each guest at their table (sc-59426)', () => {
 
   it('counts the answers, leaving out a guest the lead chose for', () => {
     const asking = confirmed(panel(), ASK);
-    expect(countLine(asking)).toBe('0 of 9 guests have chosen at the table');
+    expect(countLine(asking)).toBe('Choices at the table: 0 of 9');
     const r = answer(answer(asking, 'tb', 'Beef'), 'eo', 'Grilled fish');
-    expect(countLine(r)).toBe('2 of 9 guests have chosen at the table');
+    expect(countLine(r)).toBe('Choices at the table: 2 of 9');
     expect(nowLine(guest(r, 'tb'))).toBe('Now Beef');
     expect(firstNames(changed(r))).toContain('Tunde');
     const led = pick(openChoose(r, LEAD, 'fa'), LEAD, '');
     expect(guest(led, 'fa').asked).toBe(false);
-    expect(countLine(led)).toBe('2 of 8 guests have chosen at the table');
-    expect(alertOf(r)?.count).toBe('2 of 9 guests have chosen at the table');
+    expect(countLine(led)).toBe('Choices at the table: 2 of 8');
+    expect(alertOf(r)?.count).toBe('Choices at the table: 2 of 9');
   });
 
   it('refuses a conflicting answer and changes nothing', () => {

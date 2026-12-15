@@ -39,6 +39,7 @@ import {
   useFocusBackToOpener,
   useFocusOnAnswer,
 } from '../src/components/Screen.tsx';
+import { useSendingWords } from '../src/components/ReadOut.tsx';
 import type { ScreenReaderTarget } from '../src/components/screenReaderFocus.ts';
 import { TermsLine } from '../src/components/TermsLine.tsx';
 import { TermsRefused } from '../src/components/TermsRefused.tsx';
@@ -51,6 +52,7 @@ import { rememberOrganisation, signOutHere } from '../src/signedIn.ts';
 import { InsideField } from '../src/steps/InsideField.tsx';
 import { Heading, Plain, Says } from '../src/steps/Lines.tsx';
 import { NavBar, StepScreen } from '../src/steps/StepScreen.tsx';
+import { useFieldRefusal } from '../src/kit/fieldRefusal.ts';
 import { notReleasedLine } from '../src/kit/notReleased.ts';
 import { useTermsInForce } from '../src/termsInForce.ts';
 import { tokens } from '../src/theme/tokens.ts';
@@ -269,8 +271,10 @@ function FoundOrganisation() {
         getLocales().map((locale) => locale.languageTag),
       ) ?? '',
   );
+  const [, reportRefusal, errorAttempt] = useFieldRefusal<void>(undefined);
   const [errors, setErrors] = useState<Errors>({});
   const [saving, setSaving] = useState(false);
+  const sendingSaid = useSendingWords(saving ? t('completeProfile.saving') : undefined);
   const [failed, setFailed] = useState<object | null>(null);
   const nameInput = useRef<TextInputInstance>(null);
   const countryPicker = useRef<ViewInstance>(null);
@@ -292,6 +296,7 @@ function FoundOrganisation() {
 
     if (Object.keys(checked).length > 0) {
       setErrors(checked);
+      reportRefusal();
       refused.say();
       if (checked.organisationName != null) focusChecked(nameInput);
       else focusPicker(countryPicker);
@@ -309,6 +314,7 @@ function FoundOrganisation() {
         timezone: getCalendars()[0]?.timeZone ?? 'UTC',
         termsAccepted: terms,
       });
+      await sendingSaid();
       router.replace('/');
     } catch (error) {
       setSaving(false);
@@ -322,6 +328,7 @@ function FoundOrganisation() {
 
       if (error instanceof ApiError && error.is('validation_failed')) {
         const fields = error.fieldErrors();
+        reportRefusal();
         setErrors({
           organisationName: fields.name,
           countryCode: fields.countryCode,
@@ -350,6 +357,7 @@ function FoundOrganisation() {
         <Field
           label={t('completeProfile.organisation')}
           error={errors.organisationName}
+          errorAttempt={errorAttempt}
           help={t('completeProfile.organisationHelp')}
         >
           <TextField
@@ -371,6 +379,7 @@ function FoundOrganisation() {
         <Field
           label={t('completeProfile.country')}
           error={refused.line ?? errors.countryCode ?? errors.timezone}
+          errorAttempt={errorAttempt}
           errorAside={refused.line != null}
         >
           <CountryPicker
@@ -397,7 +406,8 @@ function FoundOrganisation() {
         {termsTold != null && <TermsRefused answer={termsTold} gap="xs" />}
         {terms != null && <TermsLine name={null} testID="completeProfile.terms" />}
         <PrimaryButton
-          label={saving ? t('completeProfile.saving') : t('completeProfile.save')}
+          label={t('completeProfile.save')}
+          busyLabel={t('completeProfile.saving')}
           onPress={() => void found()}
           busy={saving}
           testID="completeProfile.save"
@@ -432,6 +442,7 @@ function Details({
   );
   // Not asked twice: only when the sign-up, or Apple, left it blank.
   const [asksName] = useState(() => account.name.trim() === '');
+  const [, reportRefusal, errorAttempt] = useFieldRefusal<void>(undefined);
   const [errors, setErrors] = useState<Errors>({});
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState<object | null>(null);
@@ -527,6 +538,7 @@ function Details({
     if (name.trim() !== '') return true;
 
     setErrors({ name: t('completeProfile.nameBlank') });
+    reportRefusal();
     focusChecked(nameInput);
 
     return false;
@@ -559,6 +571,7 @@ function Details({
 
     if (Object.keys(checked).length > 0) {
       setErrors(checked);
+      reportRefusal();
       if (founds) refused.say();
 
       if (checked.name == null && checked.organisationName == null && checked.countryCode != null) {
@@ -592,6 +605,7 @@ function Details({
 
       const landsIn = joined ?? firstJoined;
       if (landsIn != null) await rememberOrganisation(saved.account.id, landsIn);
+      await sendingSaid();
       // The number is saved on a step of its own, which Skip passes; a request to join waits after it.
       if (saved.account.waitingFor != null || awaiting(saved.account) == null) {
         router.replace('/phone?from=onboarding');
@@ -614,6 +628,7 @@ function Details({
 
       if (error instanceof ApiError && error.is('validation_failed')) {
         setErrors(error.fieldErrors() as Errors);
+        reportRefusal();
         return;
       }
 
@@ -632,7 +647,8 @@ function Details({
 
   const continueButton = (
     <PrimaryButton
-      label={saving ? t('completeProfile.saving') : t('steps.continue')}
+      label={t('steps.continue')}
+      busyLabel={t('completeProfile.saving')}
       onPress={() => void save()}
       busy={saving}
       off={answering}
@@ -674,6 +690,11 @@ function Details({
       </>
     );
   } else if (invited || showOffers) foot = undefined;
+  const sendingSaid = useSendingWords(
+    saving && !invited && singleOffer == null && !showOffers
+      ? t('completeProfile.saving')
+      : undefined,
+  );
 
   // Organisation name focuses as it mounts, so a step that turns out to list invitations must not mount it first: Android's keys stay bound to it once gone, and swallow Tab (sc-41296).
   if (!loaded.read || !offersRead) {
@@ -732,7 +753,7 @@ function Details({
               onSubmitEditing={() => organisationInput.current?.focus()}
               testID="completeProfile.name"
             />
-            {errors.name != null && <Says words={errors.name} />}
+            {errors.name != null && <Says words={errors.name} attempt={errorAttempt} />}
           </View>
         )}
 
@@ -845,13 +866,16 @@ function Details({
                 autoFocus={!asksName && loaded.invitations.length === 0 && !own}
                 testID="completeProfile.organisation"
               />
-              {errors.organisationName != null && <Says words={errors.organisationName} />}
+              {errors.organisationName != null && (
+                <Says words={errors.organisationName} attempt={errorAttempt} />
+              )}
               <Plain>{t('completeProfile.organisationHelp')}</Plain>
             </View>
 
             <Field
               label={t('completeProfile.country')}
               error={refused.line ?? errors.countryCode ?? errors.timezone}
+              errorAttempt={errorAttempt}
               errorAside={refused.line != null}
             >
               <CountryPicker

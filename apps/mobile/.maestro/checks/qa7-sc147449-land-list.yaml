@@ -1,0 +1,88 @@
+# sc-147449: tablet on its side, Seating's List with a proposal pending: panel open (one column, no header), a row open to its chairs, panel closed (four columns), then upright. Pass EVENT, TABLE, SHOT.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /keys?to=on
+---
+- setOrientation: LANDSCAPE_LEFT
+- openLink: ${METRO_URL}/--/events/${EVENT}?area=seating
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 40000
+- tapOn:
+    id: seating.view.list
+- extendedWaitUntil:
+    visible:
+      id: 'seating\.row\.${TABLE}'
+    timeout: 15000
+- takeScreenshot: ${SHOT}-list-before
+- tapOn:
+    id: assistant.button
+- extendedWaitUntil:
+    visible:
+      id: assistant.input
+    timeout: 20000
+- runFlow:
+    when: { visible: { id: assistant.startAgain } }
+    commands:
+      - tapOn: { id: assistant.startAgain }
+- tapOn:
+    id: assistant.input
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /keys?to=off
+- inputText: '!seat'
+- waitForAnimationToEnd:
+    timeout: 3000
+- tapOn:
+    id: assistant.ask
+- waitForAnimationToEnd:
+    timeout: 3000
+- runFlow:
+    when:
+      notVisible:
+        id: seat.acceptAll
+    commands:
+      - tapOn:
+          id: assistant.ask
+      - waitForAnimationToEnd:
+          timeout: 3000
+- extendedWaitUntil:
+    visible:
+      id: seat.card
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 2000
+- assertVisible:
+    id: seat.banner
+- takeScreenshot: ${SHOT}-list-panel-open
+- tapOn:
+    id: 'seating\.row\.${TABLE}'
+- waitForAnimationToEnd:
+    timeout: 2000
+- assertVisible:
+    id: 'seating\.row\.${TABLE}'
+- takeScreenshot: ${SHOT}-list-panel-open-row
+- tapOn:
+    id: assistant.close
+- waitForAnimationToEnd:
+    timeout: 3000
+- extendedWaitUntil:
+    notVisible:
+      id: assistant.input
+    timeout: 10000
+- assertVisible:
+    id: seat.banner
+- takeScreenshot: ${SHOT}-list-panel-closed
+- setOrientation: PORTRAIT
+- waitForAnimationToEnd:
+    timeout: 3000
+- extendedWaitUntil:
+    visible:
+      id: seat.bar
+    timeout: 15000
+- takeScreenshot: ${SHOT}-list-upright

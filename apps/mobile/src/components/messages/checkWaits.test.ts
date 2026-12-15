@@ -32,7 +32,7 @@ describe('the check while Soirely answers Send to {count} people (sc-134695)', (
   });
 
   it('gives up on Send now as on Send to {count} people, so offline says Not sent rather than staying greyed', () => {
-    expect(send).toMatch(/answeredWithin\(\s*api\.sendGuestMessage\(/);
+    expect(send).toContain('answeredWithin(request.attempt(), () => new NotReached())');
     expect(goNow).toMatch(
       /answeredWithin\(\s*api\.sendGuestMessageNow\(event\.id, id, without, sendNow\.check\?\.rates\),\s*\(\) => new NotReached\(\),?\s*\)/,
     );
@@ -72,9 +72,12 @@ describe('the check while Soirely answers Send to {count} people (sc-134695)', (
   });
 
   it('sends a press repeated after a failure with nothing changed under the same key, so it goes once', () => {
-    expect(send).toContain(
-      'key.current = sendKey(key.current, written, randomUUID, null, follows);',
+    expect(send).toMatch(
+      /key\.current = sendKey\(\s*draft\.request \?\? \(follows == null \? null : key\.current\),\s*written,\s*randomUUID,\s*null,\s*follows,\s*without,/,
     );
+    expect(send).toContain('const requestKey = key.current;');
+    expect(send).toContain('request: requestKey,');
+    expect(send).toContain('messageRequest(api, event.id, input, requestKey.key)');
   });
 
   it('clears the line on Change it, on Keep it scheduled and on a new check', () => {

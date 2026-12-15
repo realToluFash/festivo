@@ -6,15 +6,21 @@ namespace App\Tests\Functional;
 
 use App\AI\Model\Setting;
 use App\Domain\User\UserRegistrar;
+use App\Entity\Event;
 use App\Entity\Membership;
+use App\Entity\Organisation;
 use App\Entity\User;
 use App\Enum\AssistantContext;
+use App\Enum\EventType;
 use App\Tests\ApiTestCase;
 use App\Tests\Traits\OnboardsAccounts;
 use DAMA\DoctrineTestBundle\Doctrine\DBAL\StaticDriver;
+use DateTimeImmutable;
+use DateTimeZone;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\Async;
@@ -62,16 +68,28 @@ final class AssistantWorstCaseTest extends ApiTestCase
         parent::tearDown();
     }
 
-    #[Test]
-    public function aPrimaryThatTimesOutIsAnsweredByTheFallbackWithinTheWorstCase(): void
+    /** @return iterable<string, array{AssistantContext}> */
+    public static function contexts(): iterable
     {
-        $context = AssistantContext::Organiser;
+        yield 'organiser' => [AssistantContext::Organiser];
+        yield 'seating, beside an event (sc-3993)' => [AssistantContext::Seating];
+        yield 'messages, beside an event (sc-3994)' => [AssistantContext::Messages];
+        yield 'budget' => [AssistantContext::Budget];
+    }
+
+    #[Test]
+    #[DataProvider('contexts')]
+    public function aPrimaryThatTimesOutIsAnsweredByTheFallbackWithinTheWorstCase(AssistantContext $context): void
+    {
         $token = $this->committedAccount();
         $organisation = $this->organisationId ?? self::fail('no organisation');
+        $path = AssistantContext::Organiser !== $context
+            ? '/api/assistant/events/' . $this->committedEvent($organisation)->toRfc4122() . '/chat'
+            : '/api/assistant/organisations/' . $organisation->toRfc4122() . '/chat';
         $port = $this->serve();
         $started = \microtime(true);
 
-        [$status, $body] = $this->post($port, '/api/assistant/organisations/' . $organisation->toRfc4122() . '/chat', $token, [
+        [$status, $body] = $this->post($port, $path, $token, $context->worstCaseSeconds() + 30, [
             'context' => $context->value,
             'messages' => [['role' => 'user', 'content' => '!slow-primary']],
         ]);
@@ -95,6 +113,20 @@ final class AssistantWorstCaseTest extends ApiTestCase
         StaticDriver::beginTransaction();
 
         return self::service(JWTTokenManagerInterface::class)->create(self::reloaded($user));
+    }
+
+    /** Deleted with its organisation in tearDown. */
+    private function committedEvent(Uuid $organisationId): Uuid
+    {
+        $em = self::service(EntityManagerInterface::class);
+        $lagos = new DateTimeZone('Africa/Lagos');
+        $event = new Event($em->find(Organisation::class, $organisationId) ?? self::fail('no organisation'), 'Owambe', EventType::Wedding, new DateTimeImmutable('2030-03-06 14:00:00', $lagos), new DateTimeImmutable('2030-03-06 22:00:00', $lagos), 'NGN');
+        $em->persist($event);
+        $em->flush();
+        StaticDriver::commit();
+        StaticDriver::beginTransaction();
+
+        return $event->getId();
     }
 
     private static function reloaded(User $user): User
@@ -124,14 +156,14 @@ final class AssistantWorstCaseTest extends ApiTestCase
      *
      * @return array{int, string}
      */
-    private function post(int $port, string $path, #[SensitiveParameter] string $token, array $json): array
+    private function post(int $port, string $path, #[SensitiveParameter] string $token, int $timeout, array $json): array
     {
         $context = \stream_context_create(['http' => [
             'method' => 'POST',
             'header' => Str\join(['Content-Type: application/json', 'Accept-Language: en', 'Authorization: Bearer ' . $token], "\r\n"),
             'content' => Json\encode($json),
             'ignore_errors' => true,
-            'timeout' => 120,
+            'timeout' => $timeout,
         ]]);
         $body = (string) \file_get_contents('http://127.0.0.1:' . $port . $path, context: $context);
         $lines = \http_get_last_response_headers() ?? [];

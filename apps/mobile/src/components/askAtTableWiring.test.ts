@@ -55,3 +55,25 @@ describe('an ask’s card on Next (sc-59426)', () => {
     expect(next).toContain("{layout === 'portrait' && open ? askPane : null}");
   });
 });
+
+describe('no asks open on Next (sc-59426)', () => {
+  const next = read('./NextScreen.tsx');
+
+  it('reads No asks open on the phone’s ask page once its last ask ends', () => {
+    expect(next).toMatch(
+      /\) : \(\s*<Text size=\{15\} style=\{styles\.secondary\} testID="next\.noAsks">\s*\{t\('service\.ask\.none'\)\}/u,
+    );
+  });
+
+  it('reads No asks open under the given tray in the list when no ask is open', () => {
+    expect(block(next, 'List')).toMatch(
+      /<GivenTray tray=\{view\.given\} \/>\}\s*\{view\.given != null && view\.asks\.length === 0 && \(\s*<Text[^>]*testID="next\.noAsks">\s*\{t\('service\.ask\.none'\)\}/u,
+    );
+  });
+});
+
+describe('a tap refused offline (sc-59426)', () => {
+  it('puts the no-connection mark at the top of the first line, as the demo’s notice does', () => {
+    expect(ask).toMatch(/\n {2}offline: \{[^}]*alignItems: 'flex-start'/u);
+  });
+});

@@ -6,12 +6,16 @@ import {
   bounceKey,
   closedOf,
   conversationsOf,
+  creditsUseKey,
   dayLineWords,
   followUpBusy,
+  formatReceiptMoment,
+  invitationGuest,
   messageDayAt,
   notSentKey,
   opensDay,
   overLimits,
+  receiptRowOf,
   rowWhen,
   sendWithoutOf,
   shortTitle,
@@ -113,6 +117,27 @@ describe('a delivery’s words', () => {
     expect(smsFailed({ channel: 'whatsapp', state: 'bounced', reason: null })).toBe(false);
   });
 
+  it('names the credits line by what the send holds: texts, WhatsApp messages or both (sc-45251)', () => {
+    const holds = (
+      toldByTexts: number,
+      toldByWhatsApp: number,
+      textsHeld = 0,
+      whatsAppHeld = 0,
+    ) => ({ toldByTexts, toldByWhatsApp, textsHeld, whatsAppHeld });
+    const all = ['email', 'sms', 'whatsapp'] as const;
+
+    expect(creditsUseKey(holds(3, 0), all)).toBe('textsUse');
+    expect(creditsUseKey(holds(3, 2), all)).toBe('textsAndWhatsAppUse');
+    expect(creditsUseKey(holds(0, 2), all)).toBe('whatsAppUse');
+    expect(creditsUseKey(holds(3, 0, 0, 1), all)).toBe('textsAndWhatsAppUse');
+    expect(creditsUseKey(holds(3, 2), ['email', 'sms'])).toBe('textsUse');
+    expect(creditsUseKey(holds(3, 2), ['whatsapp'])).toBe('whatsAppUse');
+  });
+
+  it('says Has a US number for a WhatsApp line left out at marketing (sc-45251)', () => {
+    expect(notSentKey('us_number')).toBe('hasUsNumber');
+  });
+
   it('reads a WhatsApp message Soirely chose not to send as not sent, and any other unsent or bounced one as failed (sc-132216)', () => {
     const whatsApp = (state: 'not_sent' | 'bounced', reason: NotSentReason | null) => ({
       channel: 'whatsapp' as const,
@@ -121,6 +146,7 @@ describe('a delivery’s words', () => {
     });
 
     expect(whatsAppFailed(whatsApp('not_sent', 'no_whatsapp_consent'))).toBe(false);
+    expect(whatsAppFailed(whatsApp('not_sent', 'us_number'))).toBe(false);
     expect(whatsAppFailed(whatsApp('not_sent', 'opted_out'))).toBe(false);
     expect(whatsAppFailed(whatsApp('not_sent', 'no_address'))).toBe(false);
     expect(whatsAppFailed(whatsApp('not_sent', 'too_late'))).toBe(false);
@@ -293,6 +319,90 @@ describe('followUpBusy', () => {
     expect(busy(sent)).toBe(false);
     expect(busy({ state: 'countdown', sending: false }, 1)).toBe(false);
     expect(busy({ state: 'sent', sending: true }, 1)).toBe(false);
+  });
+});
+
+describe('receiptRowOf (sc-4328)', () => {
+  const row = (
+    state: Parameters<typeof receiptRowOf>[0]['state'],
+    reason: NotSentReason | null = null,
+    code: string | null = null,
+  ) => receiptRowOf({ state, reason, code });
+
+  it('words each state as Who it reached does, with its shape', () => {
+    expect(row('queued')).toEqual({ mark: 'sending', stateKey: 'stateQueued', why: null });
+    expect(row('delivered')).toEqual({ mark: 'delivered', stateKey: 'stateDelivered', why: null });
+    expect(row('sent')).toEqual({ mark: 'sent', stateKey: 'stateSent', why: null });
+  });
+
+  it('gives a bounce the provider’s reason and code', () => {
+    expect(row('bounced', null, '5.1.1')).toEqual({
+      mark: 'bounced',
+      stateKey: 'stateBounced',
+      why: { key: 'doesntExist', code: '5.1.1' },
+    });
+    expect(row('bounced').why).toBeNull();
+  });
+
+  it('reads Failed in Bounced’s shape with no line, and Not sent with the reason', () => {
+    expect(row('not_sent', 'failed')).toEqual({
+      mark: 'bounced',
+      stateKey: 'receipt.failed',
+      why: null,
+    });
+    expect(row('not_sent', 'unsubscribed')).toEqual({
+      mark: 'notsent',
+      stateKey: 'stateNotSent',
+      why: { key: 'unsubscribed', code: null },
+    });
+    expect(row('not_sent', 'no_address').why?.key).toBe('noEmail');
+    expect(row('not_sent', 'bouncing').why?.key).toBe('addressBouncing');
+    expect(row('not_sent', 'complained').why?.key).toBe('complained');
+    expect(row('not_sent', 'provider_blocked').why?.key).toBe('cannotEmailAddress');
+  });
+});
+
+describe('formatReceiptMoment (sc-4328)', () => {
+  it('is the day and the 24-hour time in the event’s zone', () => {
+    expect(formatReceiptMoment('2026-11-03T08:36:00Z', 'Europe/Paris', 'en-US')).toBe(
+      'Nov 3, 09:36',
+    );
+  });
+
+  it('joins the day and the time with a comma in every region, as the demo does', () => {
+    expect(formatReceiptMoment('2026-12-13T22:16:00Z', 'UTC', 'en-NG')).toBe('13 Dec, 22:16');
+    expect(formatReceiptMoment('2026-11-03T08:39:00Z', 'UTC', 'fr-FR')).toBe('3 nov., 08:39');
+  });
+
+  it('keeps the comma where an engine joins the day and time its own way (sv stands in)', () => {
+    expect(formatReceiptMoment('2026-12-13T22:16:00Z', 'UTC', 'sv')).toBe('13 dec., 22:16');
+  });
+});
+
+describe('invitationGuest (sc-152467)', () => {
+  const sent = (guestId: string, state: 'sent' | 'not_sent') => ({ guestId, state });
+
+  it('is the first guest it was sent to', () => {
+    expect(
+      invitationGuest({
+        guestIds: ['g-0'],
+        deliveries: [sent('g-1', 'not_sent'), sent('g-2', 'sent'), sent('g-3', 'sent')],
+      }),
+    ).toBe('g-2');
+  });
+
+  it('is the first in its audience when it was sent to nobody', () => {
+    expect(invitationGuest({ guestIds: ['g-0'], deliveries: [sent('g-1', 'not_sent')] })).toBe(
+      'g-0',
+    );
+    expect(invitationGuest({ guestIds: [], deliveries: [sent('g-1', 'not_sent')] }, 'g-9')).toBe(
+      'g-9',
+    );
+    expect(invitationGuest({ guestIds: [], deliveries: [sent('g-1', 'not_sent')] })).toBe('g-1');
+  });
+
+  it('is nobody when it has no guest at all', () => {
+    expect(invitationGuest({ guestIds: [], deliveries: [] })).toBeNull();
   });
 });
 

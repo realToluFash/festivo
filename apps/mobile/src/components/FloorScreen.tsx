@@ -76,7 +76,14 @@ import { FLAG_GAP, FLAG_MARK, flagRoom } from '../layout/sheetFlag.ts';
 import { capInDisc } from '../layout/textSize.ts';
 import { undoDocks } from '../layout/undoBand.ts';
 import { useLayout } from '../layout/useLayout.ts';
-import { type AnswerPress, AskChoices, AskingLine, Refused, useAnswer } from './AskAtTable.tsx';
+import {
+  type AnswerPress,
+  AskChoices,
+  AskingLine,
+  Offline,
+  Refused,
+  useAnswer,
+} from './AskAtTable.tsx';
 import { tokens } from '../theme/tokens.ts';
 import { PrimaryButton, SecondaryButton } from './Buttons.tsx';
 import { AddRequestForm, RequestsPart } from './FloorRequests.tsx';
@@ -596,6 +603,7 @@ export function FloorScreen({
                 }
                 undoLine={undoLine}
                 answerRefused={answering.refused}
+                answerOffline={answering.offline}
                 onAnswer={answering.answer}
                 onClose={() => showTable(null)}
                 onChoose={(order, guest, choice) =>
@@ -924,7 +932,7 @@ export function WordLine({ shape, said, size }: { shape: Shape; said: string; si
   );
 }
 
-export function FlagWords({ guest }: { guest: ServiceGuestRead }) {
+export function FlagWords({ guest }: { guest: Pick<ServiceGuestRead, 'flags'> }) {
   const { t } = useTranslation();
   const words = flagWords(t, guest.flags, 'meal');
 
@@ -1206,9 +1214,11 @@ function TableView({
   onRequestRefused,
   undoLine,
   answerRefused,
+  answerOffline,
   onAnswer,
 }: {
   answerRefused: string | null;
+  answerOffline: string | null;
   onAnswer: (press: AnswerPress) => void;
   requestLines: Readonly<Record<string, RequestLine>>;
   addRef: React.RefObject<ViewInstance | null>;
@@ -1262,6 +1272,7 @@ function TableView({
           {headerWords(t, table)}
         </Text>
         <Strip freshness={freshness} />
+        <Offline line={answerOffline} testID="floor.answerOffline" />
       </View>
       {notSent}
       {undoLine}
@@ -1762,7 +1773,13 @@ function SendBackSheet({
   );
 
   return (
-    <View style={styles.sheet} testID="floor.sendBack.sheet">
+    <SheetScrollView
+      holdsHeading
+      style={styles.sheetScroll}
+      contentContainerStyle={styles.sheet}
+      bounces={false}
+      testID="floor.sendBack.sheet"
+    >
       <View style={styles.header}>
         <Text size={22} weight="bold" accessibilityRole="header">
           {t('service.floor.sendBackTitle', { items: itemsInSentence(sending.plate, t) })}
@@ -1814,7 +1831,7 @@ function SendBackSheet({
           </>
         )}
       </SheetActions>
-    </View>
+    </SheetScrollView>
   );
 }
 

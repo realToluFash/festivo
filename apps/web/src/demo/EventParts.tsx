@@ -25,6 +25,7 @@ import { type CardMilestone, KW } from './kitchen.ts';
 import { stepless } from './liveOneDay.ts';
 import './liveOneDay.css';
 import { LayersContext } from '../layers.ts';
+import { PhoneBarContext, usePhoneShell } from './phoneBar.ts';
 import { DeskSearch } from './Search.tsx';
 import { Chevron, RowWords, Tag } from '../components/SettingsParts.tsx';
 import type { Tell } from '../components/SettingsParts.tsx';
@@ -40,6 +41,7 @@ export function EventsShell({
   renderSide,
   told: first = null,
   fit = false,
+  ownNav = false,
   renderAside,
   children,
 }: {
@@ -49,6 +51,8 @@ export function EventsShell({
   told?: string | Told | null;
   /** Fits a phone's window at 40rem and under (sc-57468): Events and Calendar. */
   fit?: boolean;
+  /** At 40rem and under the page shows its sidebar behind its own Navigation button, so it takes no bar: the event's Menu held from outside (sc-95116, sc-171925). */
+  ownNav?: boolean;
   children: (tell: Tell, show: (told: Told) => void) => ReactNode;
 }) {
   const [told, setTold] = useState<Told | null>(() =>
@@ -65,26 +69,33 @@ export function EventsShell({
   const [host, setHost] = useState<HTMLDivElement | null>(null);
   const layers = useMemo(() => ({ stack, push, pop, host }), [stack, push, pop, host]);
   const covered = stack.length > 0;
+  const bar = usePhoneShell(fit || ownNav);
 
   return (
     <LayersContext value={layers}>
-      <div className={fit ? 'today desk ev dp-fit fits-phone' : 'today desk ev'}>
-        <DeskSearch tell={tell}>
-          {renderSide(tell, covered)}
-          <main id="content" className="desk-main" inert={covered}>
-            {children(tell, show)}
-          </main>
-          {renderAside?.(tell, covered)}
-          <div ref={setHost} className="desk-layers" />
-        </DeskSearch>
-        {told?.action != null ? (
-          <ActionToast key={told.words} told={told} onClose={() => setTold(null)} />
-        ) : (
-          told != null && (
-            <Toast key={told.words} words={told.words} onClose={() => setTold(null)} />
-          )
-        )}
-      </div>
+      <PhoneBarContext value={bar}>
+        <div
+          className={
+            fit ? 'today desk ev dp-fit fits-phone' : bar ? 'today desk ev dp-bar' : 'today desk ev'
+          }
+        >
+          <DeskSearch tell={tell}>
+            {renderSide(tell, covered)}
+            <main id="content" className="desk-main" inert={covered}>
+              {children(tell, show)}
+            </main>
+            {renderAside?.(tell, covered)}
+            <div ref={setHost} className="desk-layers" />
+          </DeskSearch>
+          {told?.action != null ? (
+            <ActionToast key={told.words} told={told} onClose={() => setTold(null)} />
+          ) : (
+            told != null && (
+              <Toast key={told.words} words={told.words} onClose={() => setTold(null)} />
+            )
+          )}
+        </div>
+      </PhoneBarContext>
     </LayersContext>
   );
 }

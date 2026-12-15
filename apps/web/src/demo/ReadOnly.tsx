@@ -405,12 +405,14 @@ function PageBody({
 export function ReadOnlyRefusal({
   refused,
   role,
+  safe,
   notOpened = false,
   onUpdate,
   onBack,
 }: {
   refused: Refused;
   role: Role;
+  safe?: string | undefined;
   notOpened?: boolean;
   onUpdate: () => void;
   onBack: () => void;
@@ -428,7 +430,7 @@ export function ReadOnlyRefusal({
       <div className="lr lr-hard-limit">
         <p className="lr-safe">
           <Glyph name="shield" size={16} weight={2.2} />
-          {refusal.safe}
+          {safe ?? refusal.safe}
         </p>
         {wayPastOf(role, 'web') === 'pay' ? (
           <div className="ro-way-past">

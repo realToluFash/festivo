@@ -22,6 +22,7 @@ import {
   reachedOf,
   reduceMakeLive,
 } from './MakeLive.ts';
+import { offerRemindersLine } from './MakeLiveReminders.ts';
 
 /** Make live's run: the answers come back after a beat, and `onLive` turns the page Live, with Host 1 when it was asked. */
 export function useMakeLive(
@@ -75,7 +76,7 @@ export function useMakeLive(
 }
 
 /** sc-3963's lines for these figures: Email goes either way and the texts that wait, with no way past them here. */
-function waitsView(reach: Reach, waiting: number): WaitsCheck {
+function waitsView(reach: Reach, waiting: number, whatsApp: number): WaitsCheck {
   return {
     check: {
       count: reach.guests,
@@ -93,7 +94,10 @@ function waitsView(reach: Reach, waiting: number): WaitsCheck {
     },
     told: '',
     either: true,
-    waiting: [{ key: 'sms', count: waiting }],
+    waiting: [
+      ...(whatsApp > 0 ? [{ key: 'wa' as const, count: whatsApp }] : []),
+      ...(waiting > 0 ? [{ key: 'sms' as const, count: waiting }] : []),
+    ],
     way: null,
   };
 }
@@ -102,6 +106,7 @@ function waitsView(reach: Reach, waiting: number): WaitsCheck {
 export function MakeLiveAsk({
   live,
   reach,
+  reminders,
   name,
   hosts,
   opener,
@@ -113,6 +118,7 @@ export function MakeLiveAsk({
 }: {
   live: MakeLive;
   reach: Reach;
+  reminders: number;
   name: string;
   hosts: readonly string[];
   opener: RefObject<ScreenReaderTarget | null>;
@@ -134,6 +140,7 @@ export function MakeLiveAsk({
   };
   const credits = alert?.credits;
   const offer = alert?.turn === 'offer';
+  const remindersWords = offer && credits != null ? offerRemindersLine(credits, reminders) : null;
   const extra = [
     offer && live.soirelyStop != null && (
       <StopNotice key="stop" stop={live.soirelyStop} testID="event.makeLive.soirelyStop.notice" />
@@ -149,14 +156,25 @@ export function MakeLiveAsk({
         {credits.line}
       </Text>
     ),
-    credits != null && credits.waiting > 0 && (
+    credits != null && credits.waiting + (credits.whatsAppWaiting ?? 0) > 0 && (
       <WaitBlock
         key="waits"
-        view={waitsView(reach, credits.waiting)}
+        view={waitsView(reach, credits.waiting, credits.whatsAppWaiting ?? 0)}
         waits={OWNER}
         onWithout={() => {}}
         linesOnly
       />
+    ),
+    remindersWords != null && (
+      <Text
+        key="reminders"
+        size={13.5}
+        weight="medium"
+        style={styles.small}
+        testID="event.makeLive.reminders"
+      >
+        {remindersWords}
+      </Text>
     ),
     offer && (live.soirelyStop?.refused ?? 0) > 0 && (
       <StopRefusalLine

@@ -48,10 +48,17 @@ import {
   zoomAbout,
 } from '../../kit/seatingRoom.ts';
 import { BAR_HEIGHT, BAR_WIDTH, type ShapeLabel, roomWords } from '../../kit/seatingRoomWords.ts';
+import {
+  type ProposedSeats,
+  proposedChairWord,
+  proposedPlaceSaid,
+  proposedSeatsAt,
+} from '../../kit/seatingProposed.ts';
 import { placeName } from '../../kit/seatingWords.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Text } from '../Text.tsx';
 import { presenceInk } from './SeatingMarks.tsx';
+import { useProposedSeats } from './proposedSeats.ts';
 import {
   PILL_HEIGHT,
   PILL_WIDTH,
@@ -307,11 +314,15 @@ function chairWords(
   plan: SeatingPlan,
   row: ListRow,
   seat: number,
+  proposed: ProposedSeats,
 ): { said: string; drawn: string; dark: boolean } {
   const unusable =
     row.item.kind === 'seat' ? row.item.one.unusable : row.item.one.unusableSeats.includes(seat);
   const { state, guest } = chairStateOf(plan, row.id, seat, unusable);
   const name = guest?.fullName ?? '';
+  const proposal = proposedChairWord(t, proposed, row.id, seat, state);
+  if (proposal != null)
+    return { said: t('seating.seatSaid', { seat, state: proposal }), drawn: '?', dark: false };
   const word =
     state === 'taken'
       ? name
@@ -421,6 +432,7 @@ export function SeatingRoomSurface({
 }) {
   const { t } = useTranslation();
   const locale = dateLocale();
+  const proposed = useProposedSeats();
   const box = useRef<ViewInstance>(null);
   const [live, setLive] = useState<Live | null>(null);
   const [gestures] = useState(() => roomGestures(setLive));
@@ -487,6 +499,7 @@ export function SeatingRoomSurface({
       overlap: overlaps.includes(row.id),
       colleagues: stackOn(on, chairs).map(markOf),
       chairs: onChairs,
+      proposed: proposedSeatsAt(proposed, row.id),
     };
 
     return placeShape({ plan, item: row.item, v, look, labels: tabs, pills });
@@ -503,7 +516,7 @@ export function SeatingRoomSurface({
       ? shownRows.flatMap((row) =>
           chairPoints(row.item, v).map((p) => ({
             ...p,
-            words: chairWords(t, plan, row, p.seat).drawn,
+            words: chairWords(t, plan, row, p.seat, proposed).drawn,
           })),
         )
       : [];
@@ -703,7 +716,7 @@ export function SeatingRoomSurface({
         {detail === 'near' &&
           shownRows.flatMap((row) =>
             chairPoints(row.item, v).map((p) => {
-              const words = chairWords(t, plan, row, p.seat);
+              const words = chairWords(t, plan, row, p.seat, proposed);
 
               return (
                 <View
@@ -730,7 +743,10 @@ export function SeatingRoomSurface({
       </View>
       {rows.map((row) => {
         const at = itemTarget(row.item, v);
-        const name = placeName(t, row);
+        const name =
+          detail === 'near'
+            ? placeName(t, row)
+            : proposedPlaceSaid(t, proposed, row.id, placeName(t, row));
 
         return (
           <Pressable
@@ -760,7 +776,7 @@ export function SeatingRoomSurface({
               accessibilityLabel={chairChosenBy(
                 sayChosen(t),
                 locale,
-                `${placeName(t, row)}, ${chairWords(t, plan, row, p.seat).said}`,
+                `${placeName(t, row)}, ${chairWords(t, plan, row, p.seat, proposed).said}`,
                 rings[row.id] ?? NO_RING,
                 p.seat,
               )}

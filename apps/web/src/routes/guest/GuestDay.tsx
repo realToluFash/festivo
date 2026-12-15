@@ -34,7 +34,7 @@ export function hasWhere(place: Place): boolean {
 }
 
 /** sc-1301's code under Your code; the screen stays on while its card is in view. */
-export function YourCode({ qrSvg, withCompanions }: { qrSvg: string; withCompanions: boolean }) {
+export function YourCode({ qrSvg, line }: { qrSvg: string; line: string }) {
   const { t } = useTranslation();
   const [card, setCard] = useState<HTMLDivElement | null>(null);
   useWakeLock(card);
@@ -54,7 +54,7 @@ export function YourCode({ qrSvg, withCompanions }: { qrSvg: string; withCompani
             height={196}
           />
         </div>
-        <p className="gp-sub">{t(withCompanions ? 'guest.doorLine' : 'guest.doorLineAlone')}</p>
+        <p className="gp-sub">{line}</p>
       </div>
     </section>
   );

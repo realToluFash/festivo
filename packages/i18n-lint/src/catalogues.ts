@@ -144,6 +144,15 @@ export function slotsIn(text: string): string[] {
     .sort();
 }
 
+/** A plural form is always called with `count`, so it may interpolate the number English's form writes as a digit: French `_one` covers 0 as well as 1. */
+function countEnglishWritesOut(key: string, reference: string, slots: string[]): string[] {
+  if (pluralForm(key) == null || !/\d/.test(reference)) return slots;
+  const isCount = (slot: string) => slot.split(',')[0] === 'count';
+  if (slotsIn(reference).some(isCount)) return slots;
+
+  return slots.filter((slot) => !isCount(slot));
+}
+
 /**
  * A slot named differently in one locale interpolates to nothing there — a
  * sentence with a hole in it, rendered fluently.
@@ -163,7 +172,7 @@ export function slotParity(surface: Surface, reference = 'en'): SlotMismatch[] {
       const want = slotsIn(reference);
       const got = slotsIn(text);
 
-      if (want.join('|') !== got.join('|')) {
+      if (want.join('|') !== countEnglishWritesOut(key, reference, got).join('|')) {
         mismatches.push({ locale, key, expected: want, actual: got });
       }
     }
