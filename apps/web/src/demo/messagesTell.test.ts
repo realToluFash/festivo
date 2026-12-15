@@ -113,6 +113,14 @@ describe('Tell guests, every kind (sc-4330)', () => {
     );
   });
 
+  it('shows no top-up line when nothing is held (sc-175678, #175887)', () => {
+    const noEmail = tellSeedOf('tellHeldWhatsAppNoEmail')?.figures;
+    const withEmail = tellSeedOf('tellHeldWhatsApp')?.figures;
+
+    expect(noEmail && heldWords({ ...noEmail, held: 0 })).toBeNull();
+    expect(withEmail && heldWords({ ...withEmail, held: 0 })).toBeNull();
+  });
+
   it('puts changes for different guests each under its item, counting each guest once', () => {
     const sheet = sheetOf([NEW_PLACE, toldOfKind('tables')]);
 

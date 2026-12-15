@@ -365,6 +365,14 @@ export function sendingWords(change: TellChange): string {
     : say.sendingTo((change.figures ?? STANDARD).count);
 }
 
+/** The top-up line names the paid channels the audience gets, and only says every email still goes when email is in it; with nothing held there is no line (sc-171830, sc-175678). */
+export function heldWords(change: TellChange): string | null {
+  if (change.held == null || change.held <= 0) return null;
+  const figures = change.figures ?? STANDARD;
+
+  return say.held(change.held, figures.sms > 0, figures.email > 0);
+}
+
 /** The quiet-hours line names exactly the paid channels in the audience (sc-171830). */
 export function quietWords(change: TellChange): string | null {
   if (change.quiet == null) return null;

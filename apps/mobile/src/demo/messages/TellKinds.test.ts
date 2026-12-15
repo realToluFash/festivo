@@ -16,6 +16,7 @@ import {
   eventBehind,
   fieldEvents,
   figuresArrive,
+  heldWords,
   pressSend,
   quietWords,
   runOf,
@@ -145,6 +146,14 @@ describe('sc-4330: tell guests about a change', () => {
     expect(held('tellHeldWhatsAppNoEmail')).toBe('2 WhatsApp messages will wait until you top up.');
     expect(sheet('tellHeldWhatsAppNoEmail').figures?.email).toBe(0);
     expect(say.held(1, true, false)).toBe('1 text or WhatsApp message will wait until you top up.');
+  });
+
+  it('shows no top-up line when nothing is held (sc-175678, #175887)', () => {
+    expect(heldWords({ ...sheet('tellHeldWhatsAppNoEmail'), held: 0 })).toBeNull();
+    expect(heldWords({ ...sheet('tellHeld'), held: 0 })).toBeNull();
+    expect(heldWords(sheet('tellHeldWhatsAppNoEmail'))).toBe(
+      '2 WhatsApp messages will wait until you top up.',
+    );
   });
 
   it('the quiet-hours line names the same paid channels as the credits line (sc-171830)', () => {

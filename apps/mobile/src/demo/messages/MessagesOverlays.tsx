@@ -47,6 +47,7 @@ import {
   type TellRun,
   UNREACHABLE,
   figuresArrive,
+  heldWords,
   quietWords,
   tellTitle,
 } from './TellKinds.ts';
@@ -216,6 +217,7 @@ export function TellGuests({
   const figures = change.figures ?? STANDARD;
   const shown = run.figures === 'shown';
   const waits = quietWords(change);
+  const held = heldWords(change);
   const title = tellTitle(change, run);
   const who = change.parts != null ? null : change.who === undefined ? W.tellWho : change.who;
   useEffect(() => {
@@ -379,12 +381,7 @@ export function TellGuests({
           <View style={[styles.shapeLine, styles.shapeShort]} />
         </View>
       )}
-      {shown && change.held != null && (
-        <WaitLine
-          words={say.held(change.held, figures.sms > 0, figures.email > 0)}
-          ink={tokens.colorAttentionText}
-        />
-      )}
+      {shown && held != null && <WaitLine words={held} ink={tokens.colorAttentionText} />}
       {shown && waits != null && <WaitLine words={waits} ink={tokens.colorInkSecondary} />}
       {run.line != null &&
         (run.line.alert ? (

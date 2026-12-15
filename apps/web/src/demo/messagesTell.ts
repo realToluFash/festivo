@@ -274,9 +274,9 @@ export function creditsWords(figures: Figures): string {
   return many(usesKey(reaches('sms'), reaches('whatsApp')), figures.credits);
 }
 
-/** The top-up line names the paid channels the audience gets, and that every email still goes only when email is in it (sc-171830, #175681). */
+/** The top-up line names the paid channels the audience gets, and that every email still goes only when email is in it (sc-171830, #175681); with nothing held there is no line (sc-175678). */
 export function heldWords(figures: Figures): string | null {
-  if (figures.held == null) return null;
+  if (figures.held == null || figures.held <= 0) return null;
   const reaches = (channel: Pill['channel']) =>
     figures.pills.some((pill) => pill.channel === channel && pill.count > 0);
   const paid = reaches('whatsApp') && !reaches('sms') ? 'heldWhatsApp' : 'held';
