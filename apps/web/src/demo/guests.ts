@@ -23,6 +23,7 @@ import {
   savedNeeds,
 } from './guestNeeds.ts';
 import { repliesOpen } from './replyClose.ts';
+import { THEIR_CONVERSATIONS, type TheirConversation } from './theirConversationSample.ts';
 import {
   CHOICE_WORDS,
   GW,
@@ -159,6 +160,8 @@ export interface Guest {
   companions: readonly Companion[];
   added: Said;
   replaced: string | null;
+  /** sc-4330: the replaced link went out from Tell {name}?, so nothing still says to send it. */
+  replacedSent?: boolean;
   /** sc-1526: someone who opened their link pressed Tell them; a replace clears it. */
   flagged: boolean;
   arrived: string | null;
@@ -1549,7 +1552,14 @@ export function recordOptOuts(
 }
 
 export function replaceLink(list: readonly Guest[], id: string, on: string): Guest[] {
-  return list.map((one) => (one.id === id ? { ...one, replaced: on, flagged: false } : one));
+  return list.map((one) =>
+    one.id === id ? { ...one, replaced: on, replacedSent: false, flagged: false } : one,
+  );
+}
+
+/** sc-4330: Send on Tell {name}?, queued or not: the new link has gone, or will. */
+export function sentLink(list: readonly Guest[], id: string): Guest[] {
+  return list.map((one) => (one.id === id ? { ...one, replacedSent: true } : one));
 }
 
 /** sc-1526: Tell them, pressed on the guest's own page; pressed again it is still one flag. */
@@ -1684,7 +1694,13 @@ function nextDay(iso: string): string {
 /** member: a member without guests.manage (sc-3784), who exports without the needs columns. host: guests.manage without events.manage (sc-50409), so no Make live. */
 export type Role = 'owner' | 'host' | 'planner' | 'member' | 'viewer' | 'staff';
 export type GuestNote =
-  'recorded' | 'notReplaced' | 'linkReplaced' | 'unmarked' | 'unmarkRefused' | 'backOnList';
+  | 'recorded'
+  | 'notReplaced'
+  | 'linkReplaced'
+  | 'linkSent'
+  | 'unmarked'
+  | 'unmarkRefused'
+  | 'backOnList';
 export type Invite = 'copied' | 'refused' | 'mark' | 'markRefused' | 'markNotSaved';
 
 export interface EditStart {
@@ -1739,7 +1755,13 @@ export interface AddStart {
 
 export type Pane =
   | { kind: 'none' }
-  | { kind: 'guest'; id: string; note?: GuestNote; invite?: Invite }
+  | {
+      kind: 'guest';
+      id: string;
+      note?: GuestNote;
+      invite?: Invite;
+      conversation?: TheirConversation;
+    }
   | { kind: 'loading'; id: string }
   | { kind: 'notFound' }
   | { kind: 'edit'; id: string; start: EditStart }
@@ -2058,6 +2080,22 @@ export const GUESTS_STATES = [
     key: 'guestMessagesOnly',
     name: 'Dr Emeka Nwosu, no reply, messages.manage without guests.manage: Send reminder',
   },
+  {
+    key: 'conversationWaiting',
+    name: 'Inês Duarte: Their conversation, her question from her page waiting',
+  },
+  {
+    key: 'conversationStopped',
+    name: 'Kwame Mensah: Their conversation, his SMS question waiting, STOP after it',
+  },
+  {
+    key: 'conversationTold',
+    name: 'Lucía Ortega: Their conversation, the hosts’ answer told by email and WhatsApp',
+  },
+  {
+    key: 'conversationMixed',
+    name: 'Lucía Ortega: Their conversation, the hosts’ answer: email bounced, WhatsApp delivered',
+  },
   { key: 'recorded', name: 'A reply recorded by phone' },
   { key: 'notYetInvited', name: 'Bisi Adewale, not yet invited' },
   { key: 'guestViewer', name: 'Can view: a guest' },
@@ -2094,6 +2132,7 @@ export const GUESTS_STATES = [
   { key: 'clipboardRefused', name: 'The browser refused the clipboard' },
   { key: 'replaceAsk', name: 'Replace link…: the Ask' },
   { key: 'replaced', name: 'The link replaced' },
+  { key: 'replacedSent', name: 'The link replaced, then Send on Tell them?' },
   { key: 'notReplaced', name: 'Replace link failed' },
   { key: 'flagged', name: 'Their link may have reached the wrong person' },
   { key: 'flaggedAsk', name: 'Replace link… from the notice: the Ask' },
@@ -2447,6 +2486,19 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
       return column(guestPane('emeka'), { messages: false });
     case 'guestMessagesOnly':
       return column(guestPane('emeka'), { role: 'member' });
+    case 'conversationWaiting':
+      return column(guestPane('ines', { conversation: THEIR_CONVERSATIONS[state] }), {
+        choice: 'all',
+      });
+    case 'conversationStopped':
+      return column(guestPane('kwame', { conversation: THEIR_CONVERSATIONS[state] }), {
+        choice: 'all',
+      });
+    case 'conversationTold':
+    case 'conversationMixed':
+      return column(guestPane('lucia', { conversation: THEIR_CONVERSATIONS[state] }), {
+        choice: 'all',
+      });
     case 'inviteNoneLeft':
       return {
         ...start,
@@ -2649,6 +2701,10 @@ export function guestsStart(state: GuestsState | null, params: URLSearchParams):
     case 'replaced':
       return column(guestPane('kwame', { note: 'linkReplaced' }), {
         list: replaceLink(start.list, 'kwame', TODAY),
+      });
+    case 'replacedSent':
+      return column(guestPane('kwame', { note: 'linkSent' }), {
+        list: sentLink(replaceLink(start.list, 'kwame', TODAY), 'kwame'),
       });
     case 'notReplaced':
       return column(guestPane('kwame', { note: 'notReplaced' }));
@@ -3263,6 +3319,10 @@ export const GUESTS_PAGES: readonly { name: string; states: readonly DemoLink[] 
     'guestComing',
     'guestNoMessages',
     'guestMessagesOnly',
+    'conversationWaiting',
+    'conversationStopped',
+    'conversationTold',
+    'conversationMixed',
     'recorded',
     'notYetInvited',
     'guestViewer',
@@ -3488,6 +3548,7 @@ export const GUESTS_PAGES: readonly { name: string; states: readonly DemoLink[] 
     'clipboardRefused',
     'replaceAsk',
     'replaced',
+    'replacedSent',
     'notReplaced',
     'draftGuest',
     'markAsInvited',

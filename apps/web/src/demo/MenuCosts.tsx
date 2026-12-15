@@ -5,6 +5,8 @@ import { Glyph } from '../components/Glyph.tsx';
 import { Switch } from '../components/GeneralParts.tsx';
 import { Ask } from '../components/SettingsParts.tsx';
 import { NotFound } from '../routes/public/NotFound.tsx';
+import { AssistantAside, AssistantButton, AssistantProvider } from './AssistantPanel.tsx';
+import { panelStateOf, startOf } from './assistantPanel.ts';
 import { DemoBell } from './DemoBell.tsx';
 import { DemoOffline } from './DemoOffline.tsx';
 import { EVENT_CURRENCY } from './dishVariants.ts';
@@ -85,38 +87,41 @@ function CostsAt({
   lang: Lang;
   allowed: boolean;
 }) {
-  const [navOpen, setNavOpen] = useState(false);
   const [retried, setRetried] = useState(false);
+  const [params] = useSearchParams();
+  const assistant = params.get('assistant');
 
-  return (
+  const page = (
     <EventsShell
-      ownNav
+      renderAside={
+        assistant == null
+          ? undefined
+          : (tell, covered) => (
+              <AssistantAside
+                start={startOf(panelStateOf(assistant))}
+                eventId={event.id}
+                eventName={event.name}
+                areaName={CSW.title}
+                tell={tell}
+                inert={covered}
+              />
+            )
+      }
       renderSide={(tell, covered) => (
-        <div className={navOpen ? 'mc-nav is-open' : 'mc-nav'} id="mc-nav">
-          <EventSidebar
-            event={event}
-            area="menu"
-            now={clockOfKitchen()}
-            tell={tell}
-            inert={covered}
-          />
-        </div>
+        <EventSidebar
+          event={event}
+          area="menu"
+          now={clockOfKitchen()}
+          tell={tell}
+          inert={covered}
+        />
       )}
     >
       {(tell) => (
         <div className="desk-page ev-page gs mn mc mcost">
           <div className="ev-wide mn-page">
+            <DemoOffline on={first.system === 'offline'} />
             <div className="ev-crumb-row">
-              <button
-                type="button"
-                className="gs-pill is-secondary mc-nav-button"
-                aria-expanded={navOpen}
-                aria-controls="mc-nav"
-                onClick={() => setNavOpen((now) => !now)}
-              >
-                <Glyph name={navOpen ? 'clear' : 'filter'} size={16} weight={2.4} />
-                {navOpen ? CW.closeNavigation : CW.navigation}
-              </button>
               <nav className="ev-crumb" aria-label={CW.crumb}>
                 <ol>
                   <li className="ev-crumb-part">
@@ -144,6 +149,7 @@ function CostsAt({
                   )}
                 </ol>
               </nav>
+              <AssistantButton />
               <DemoBell tell={tell} />
             </div>
             {!allowed ? (
@@ -169,6 +175,12 @@ function CostsAt({
         </div>
       )}
     </EventsShell>
+  );
+
+  return assistant == null ? (
+    page
+  ) : (
+    <AssistantProvider start={startOf(panelStateOf(assistant))}>{page}</AssistantProvider>
   );
 }
 
@@ -366,7 +378,6 @@ function Costs({ event, first, lang }: { event: SampleEvent; first: CostsStart; 
 
   return (
     <form ref={form} className="mcost-form" noValidate onSubmit={save}>
-      <DemoOffline on={first.system === 'offline'} />
       <Link id="mcost-back" className="mcost-back" to={MENU_AT}>
         <Glyph name="back" size={16} weight={2.4} />
         {CSW.backToMenu}

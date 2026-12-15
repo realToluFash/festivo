@@ -200,6 +200,33 @@ describe('select many guests (sc-3776)', () => {
     expect(screen.getByRole('checkbox', { name: /^Select all \d+ shown$/u })).toBeTruthy();
   });
 
+  it(
+    'holds Undo while the focus is on the docked line the arrow keys scroll (sc-173674)',
+    SLOW,
+    async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      await open('removedTwelveKept');
+      const said = document.querySelector<HTMLElement>('.gm-said');
+
+      act(() => {
+        said?.focus();
+      });
+      expect(document.activeElement).toBe(said);
+      act(() => {
+        vi.advanceTimersByTime(12000);
+      });
+      expect(screen.getByRole('button', { name: 'Undo' })).toBeTruthy();
+
+      act(() => {
+        screen.getByRole('heading', { level: 1, name: 'Guests' }).focus();
+      });
+      act(() => {
+        vi.advanceTimersByTime(11000);
+      });
+      expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    },
+  );
+
   it('moves focus to the title on Done once the Undo has run out (sc-50772)', SLOW, async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     await open('removedAll');

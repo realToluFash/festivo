@@ -302,7 +302,7 @@ final readonly class SupportBillingController
         $account = $subscription->getBillingAccount();
         $timeZone = $subscription->getOrganisation()->getTimezone();
         $lines = $this->creditLineReader->read($account->getId(), $timeZone, self::EVERY_CREDIT_LINE);
-        $returned = $this->creditBackLines->returned($account->getId(), $timeZone);
+        $returnedByLine = $this->creditBackLines->returned($account->getId(), $timeZone);
         $corrected = $this->creditCorrectionRepository->linesCorrectedOn($account);
         $awaiting = $this->creditCorrectionRepository->findAwaitingOn($account);
         $staff = $this->staff();
@@ -312,20 +312,25 @@ final readonly class SupportBillingController
             'balance' => Math\maxva(0, $account->getCreditBalance()),
             'timeZone' => $timeZone,
             'approvalAbove' => $this->catalogue->unitCosts()->supportApprovalAbove,
-            'lines' => Vec\map($lines->lines, static fn (CreditLine $line): array => [
-                'key' => $line->key,
-                'kind' => $line->kind,
-                'credits' => $line->credits,
-                'at' => $line->at->format(\DATE_ATOM),
-                'channel' => $line->channel,
-                'units' => $line->units,
-                'creditBack' => null === CreditBackLines::named($line->key) ? null : [
-                    'used' => -$line->credits,
-                    'returned' => $returned[$line->key] ?? 0,
-                    'left' => Math\maxva(0, -$line->credits - ($returned[$line->key] ?? 0)),
-                ],
-                'corrects' => $corrected[$line->key] ?? null,
-            ]),
+            'lines' => Vec\map($lines->lines, static function (CreditLine $line) use ($returnedByLine, $corrected): array {
+                $creditBack = null;
+                if (null !== CreditBackLines::named($line->key)) {
+                    $used = -$line->credits;
+                    $returned = Math\minva($used, $returnedByLine[$line->key] ?? 0);
+                    $creditBack = ['used' => $used, 'returned' => $returned, 'left' => $used - $returned];
+                }
+
+                return [
+                    'key' => $line->key,
+                    'kind' => $line->kind,
+                    'credits' => $line->credits,
+                    'at' => $line->at->format(\DATE_ATOM),
+                    'channel' => $line->channel,
+                    'units' => $line->units,
+                    'creditBack' => $creditBack,
+                    'corrects' => $corrected[$line->key] ?? null,
+                ];
+            }),
             'awaiting' => Vec\map($awaiting, static fn (CreditCorrection $correction): array => [
                 'id' => $correction->getId()->toRfc4122(),
                 'kind' => $correction->getKind()->value,

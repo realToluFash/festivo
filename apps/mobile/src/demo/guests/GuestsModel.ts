@@ -98,6 +98,7 @@ export const GUEST_STATES = [
   'linkCopied',
   'replaceAsk',
   'replaced',
+  'replacedSent',
   'notReplaced',
   'flagged',
   'flaggedReplaceAsk',
@@ -163,6 +164,10 @@ export const GUEST_STATES = [
   'household',
   'householdNotComing',
   'householdNotSure',
+  'conversationWaiting',
+  'conversationStopped',
+  'conversationTold',
+  'conversationMixed',
 ] as const;
 
 export const EDIT_STATES = [
@@ -232,6 +237,16 @@ export const ADD_STATES = [
   'androidRefused',
   'languageAdd',
   'addGroupNeeds',
+  'pasteListNothing',
+] as const;
+
+/** sc-171839: Pasted list, sc-7579's review list opened from Paste a list on Add guest. */
+export const PASTED_STATES = [
+  'pasted',
+  'pastedTwo',
+  'pastedDiscard',
+  'pasted250',
+  'pastedRemoved',
 ] as const;
 
 export const REVIEW_STATES = [
@@ -324,6 +339,7 @@ export const GUESTS_STATES = [
   ...AGREE_STATES,
   ...ADD_STATES,
   ...REVIEW_STATES,
+  ...PASTED_STATES,
   ...OVERVIEW_STATES,
   ...EXPORT_STATES,
   ...PASTE_STATES,
@@ -338,6 +354,7 @@ export type AgreeState = (typeof AGREE_STATES)[number];
 export type AddState = (typeof ADD_STATES)[number];
 export type ReviewState = (typeof REVIEW_STATES)[number];
 export type PasteState = (typeof PASTE_STATES)[number];
+export type PastedState = (typeof PASTED_STATES)[number];
 
 export const DOOR_STATES = [
   'door',
@@ -1229,6 +1246,8 @@ export interface ReviewRow {
   listed: boolean;
   numberAt: number;
   places: number;
+  /** sc-171839: a pasted line with more than one number, each as it would be saved, to choose among. */
+  numbers?: readonly string[];
 }
 
 /** A row's problems, field by field: the name (the AC's words), a number that can't be read, an email that is not one. */
@@ -1602,6 +1621,7 @@ export type Overlay =
   | 'picker'
   | 'android'
   | 'review'
+  | 'pasted'
   | 'mark'
   | 'replace'
   | null;
@@ -1627,6 +1647,8 @@ export interface AreaStart {
   toast: GuestToastKind;
   replies: 'closed' | 'reopened' | null;
   replaced: boolean;
+  /** sc-4330: Send was pressed on Tell {name}? after the replace, queued or not. */
+  replacedSent: boolean;
   notReplaced: 'replace' | 'notice' | null;
   /** sc-55558: the guests whose link someone told us reached the wrong person (GET …/guests/flagged). */
   flagged: readonly string[];
@@ -1648,6 +1670,9 @@ export const chooseChanged = (key: ListFilter, fails: boolean) => {
   return { failed, applies: !failed };
 };
 
+/** sc-4330 (#173675): the Link replaced row's body; after Send it no longer says to send. */
+export const replacedLine = (sent: boolean): string => (sent ? W.linkSentLine : W.linkReplacedLine);
+
 export const notCopiedLine = (state: GuestsState | null): string =>
   state === 'copyFailedPt' ? W.notCopiedPt : W.notCopied;
 
@@ -1666,6 +1691,7 @@ const QUIET: AreaStart = {
   toast: null,
   replies: null,
   replaced: false,
+  replacedSent: false,
   notReplaced: null,
   flagged: [],
   copyFailed: false,
@@ -1749,7 +1775,11 @@ export function guestOf(state: GuestsState | null): string | null {
     case 'replyFromLink':
       return 'sophie';
     case 'receiptNoEmail':
+    case 'conversationTold':
+    case 'conversationMixed':
       return 'lucia';
+    case 'conversationWaiting':
+      return 'ines';
     case 'remindMaybe':
       return 'folasade';
     case 'remindNotComing':
@@ -1819,6 +1849,7 @@ export function areaStart(state: GuestsState | null): AreaStart {
   if (state === 'androidPick' || state === 'androidNone') return { ...base, overlay: 'android' };
   if (state != null && isIn(ADD_STATES, state)) return { ...base, overlay: 'add' };
   if (state != null && isIn(REVIEW_STATES, state)) return { ...base, overlay: 'review' };
+  if (state != null && isIn(PASTED_STATES, state)) return { ...base, overlay: 'pasted' };
 
   if (isIn(EMPTY_PHASE_STATES, state)) return { ...base, empty: true };
   switch (state) {
@@ -1893,6 +1924,8 @@ export function areaStart(state: GuestsState | null): AreaStart {
       return { ...base, overlay: 'replace' };
     case 'replaced':
       return { ...base, replaced: true };
+    case 'replacedSent':
+      return { ...base, replaced: true, replacedSent: true, focus: 'replace' };
     case 'notReplaced':
       return { ...base, notReplaced: 'replace' };
     case 'flagged':

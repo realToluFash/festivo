@@ -205,15 +205,25 @@ final readonly class HardLimits implements HardLimitsInterface
 
     public function standing(Organisation $organisation, CatalogueLimit $limit, ?Event $event): array
     {
+        $now = $this->clock->now();
         [$plan, $allowance] = $this->allowance($organisation, $limit);
+        $raise = $this->raiseOf($organisation, $limit, $allowance, $now);
         $used = match ($limit) {
-            CatalogueLimit::LiveEvents => $this->eventRepository->countActiveIn($organisation, $this->clock->now()),
+            CatalogueLimit::LiveEvents => $this->eventRepository->countActiveIn($organisation, $now),
             CatalogueLimit::GuestsPerEvent => $this->guestRepository->countPeople(Type\instance_of(Event::class)->coerce($event)),
             CatalogueLimit::TeamSeats => $this->seatsUsed($organisation),
             default => throw new LogicException('Only a hard limit has a standing.'),
         };
 
-        return ['plan' => $plan->value, 'used' => $used, 'allowed' => $allowance->amount];
+        return [
+            'plan' => $plan->value,
+            'used' => $used,
+            'allowed' => $allowance->amount,
+            'raised' => null === $raise ? null : [
+                'planAllowed' => $raise['planAllowed'],
+                'endsAt' => $raise['override']->getEndsAt(),
+            ],
+        ];
     }
 
     /** Taken under a lock on the organisation, held to the end of the caller's transaction. */
@@ -282,7 +292,7 @@ final readonly class HardLimits implements HardLimitsInterface
      *
      * @return ?array{override: SupportOverride, planAllowed: int}
      */
-    private function raiseOf(Organisation $organisation, CatalogueLimit $limit, Allowance $allowance): ?array
+    private function raiseOf(Organisation $organisation, CatalogueLimit $limit, Allowance $allowance, ?DateTimeImmutable $at = null): ?array
     {
         $subscription = $this->subscriptionRepository->findCurrentOf($organisation->getId());
         $planAllowed = $this->catalogue->soldTo($subscription)->plan($subscription->getPlan())->limit($limit)->allowance->amount;
@@ -292,7 +302,7 @@ final readonly class HardLimits implements HardLimitsInterface
         }
 
         $override = Iter\search(
-            $this->supportOverrideRepository->findActiveOf($organisation->getId(), $this->clock->now()),
+            $this->supportOverrideRepository->findActiveOf($organisation->getId(), $at ?? $this->clock->now()),
             static fn (SupportOverride $active): bool => $limit === $active->getLimit() && $active->getValue() === $allowance->amount,
         );
 

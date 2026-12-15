@@ -60,6 +60,7 @@ import {
   phoneCheck,
   planRoom,
   recorded,
+  replacedLine,
   startTicks,
   replyLine,
   reviewProblems,
@@ -99,7 +100,7 @@ describe('the states, as guests-a-spec §15 names them', () => {
     expect(
       GUESTS_STATES.filter((state) => (DOOR_STATES as readonly string[]).includes(state)),
     ).toEqual([]);
-    expect(GUESTS_STATES).toHaveLength(226);
+    expect(GUESTS_STATES).toHaveLength(237);
     expect(DOOR_STATES).toHaveLength(13);
   });
 
@@ -163,6 +164,10 @@ describe('the states, as guests-a-spec §15 names them', () => {
       replaced: true,
       focus: 'replace',
     });
+    expect(areaStart('replaced')).toMatchObject({ replaced: true, replacedSent: false });
+    expect(areaStart('replacedSent')).toMatchObject({ replaced: true, replacedSent: true });
+    expect(replacedLine(false)).toBe('They still hold the old one until you send the new link.');
+    expect(replacedLine(true)).toBe('The old link no longer works.');
     expect(areaStart('flaggedNotReplaced')).toMatchObject({
       flagged: ['emeka'],
       notReplaced: 'notice',

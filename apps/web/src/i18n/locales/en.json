@@ -5714,7 +5714,7 @@
     "section": "Cost",
     "perCover": "Cost per cover",
     "noCostYet": "No cost yet",
-    "blank": "Blank means no cost yet, not 0. A typed 0 is a real cost of nothing.",
+    "blank": "Leave blank if the cost is unknown. Enter 0 if the dish is free.",
     "filled": "Filled from the library’s last price. Change it if this caterer quoted differently.",
     "pricedInTyped": "Last priced in {{code}}. Nothing is converted.",
     "lock": "Only people who can see budgets see costs. Guests never do.",
@@ -8066,6 +8066,8 @@
     "closedEnded": "This event finished more than 30 days ago, so you can no longer write to its guests.",
     "failOffline": "Not sent. Check your connection and try again.",
     "failRefused": "Not sent. Try again in a moment.",
+    "scheduleOffline": "Not scheduled for {{date}} at {{time}}. Check your connection and try again.",
+    "scheduleRefused": "Not scheduled for {{date}} at {{time}}. Try again in a moment.",
     "failRole": "Nothing was sent. Your role does not include the permission this needs.",
     "failDeleted": "Nothing was sent. This event is not available.",
     "backToTo": "Back to To",
@@ -9852,6 +9854,7 @@
       "draft": "Kept as a draft, with everything you entered.",
       "form": "The form is kept as you left it.",
       "import": "The file is kept, so you can import it once the payment is made.",
+      "importPaste": "The pasted list is kept, so you can import it once the payment is made.",
       "message": "The message is kept as you wrote it."
     },
     "back": {
@@ -10406,10 +10409,12 @@
   },
   "guestImport": {
     "import": "Import",
-    "title": "Import guests from a spreadsheet",
+    "title": "Import guests",
     "crumb": "Import",
     "steps": {
       "file": "File",
+      "either": "File or list",
+      "list": "List",
       "columns": "Columns",
       "fix": "Fix rows",
       "create": "Create"
@@ -10418,7 +10423,7 @@
     "stepDone": "done",
     "willBeCreated": "Will be created",
     "willBeUpdated": "Will be updated",
-    "hint": "Excel, Numbers, Google Sheets or CSV. Any columns, any order. Nothing is created until the last step.",
+    "hint": "A spreadsheet (Excel, Numbers, Google Sheets or CSV, any columns in any order), or a list pasted from a message. Nothing is created until the last step.",
     "howTo": "From Numbers or Google Sheets, export as Excel or CSV first. Up to 5 MB and 5,000 rows, read on this device.",
     "drop": "Drop the file here, or click to choose",
     "choose": "Choose a file",
@@ -10563,6 +10568,7 @@
       "suggest": "Use “{{value}}”",
       "asTyped": "Keep as typed",
       "emailEmpty": "Leave empty",
+      "useNumber": "Use {{value}}",
       "addCode": "Add {{value}}",
       "phoneEmpty": "Leave empty",
       "companions_one": "{{count, number}} companion",
@@ -10588,6 +10594,7 @@
       "suggest": "Email: {{value}}",
       "asTyped": "Email kept as typed",
       "emailEmpty": "Email left empty",
+      "useNumber": "Phone: {{value}}",
       "addCode": "Phone: {{value}}",
       "phoneEmpty": "Phone left empty",
       "companions_one": "Companions: {{count, number}}",
@@ -10742,6 +10749,52 @@
           "line": "Someone else reversed it a moment ago. Nothing else was removed."
         }
       }
+    },
+    "paste": {
+      "open": "Or paste a list",
+      "label": "Paste the list",
+      "hint": "One guest per line. Enter their name, then a phone number or email address. Add “+2” for two companions.",
+      "read": "Read the list",
+      "useFile": "Use a file instead",
+      "nothing": "Nothing to read. Paste one guest per line.",
+      "tooManyTitle": "That list has over 5,000 rows",
+      "tooMany_one": "Your list has {{count, number}} row, and an import takes up to 5,000. Paste the list in parts, and import each one.",
+      "tooMany_other": "Your list has {{count, number}} rows, and an import takes up to 5,000. Paste the list in parts, and import each one.",
+      "asPasted": "As pasted",
+      "empty": "empty",
+      "kinds": {
+        "noName": "No name",
+        "phoneLength": "Phone number too short or too long",
+        "phoneChoices": "Phone",
+        "twice": "Twice in the list"
+      },
+      "phoneChoices_one": "This line has {{count, number}} phone number. You can keep one per guest.",
+      "phoneChoices_other": "This line has {{count, number}} phone numbers. Choose one to keep.",
+      "noCode": "This number has no country code. Add {{code}} if the number is from {{country}}, where your organisation is based.",
+      "noCodeInvalid": "This number has no country code and is invalid for {{country}} ({{code}}).",
+      "dropRow": "Drop this row: {{row}}",
+      "fixLine": "Check each row in the order you pasted it. You can fix or drop rows here. Your pasted list stays unchanged.",
+      "keptLine": "Kept from your pasted list on {{from}}, on this device until {{until}}. The other rows were created.",
+      "chooseAnother": "Start a new import",
+      "discardTitle_one": "Discard the {{count, number}} kept row from your pasted list?",
+      "discardTitle_other": "Discard the {{count, number}} kept rows from your pasted list?",
+      "discardGo": "Discard them and start again",
+      "droppedLine": "Not created. The list you pasted is never changed.",
+      "nothingToAdd": "Nothing in this list will be added.",
+      "done": {
+        "update": "Their details are updated from your pasted list",
+        "addNew": "Added as a new guest, with the details from your pasted list"
+      },
+      "askReverse": "Reverse the import of your pasted list?",
+      "runTitle": "{{when}} · {{list}}",
+      "limitOver_one": "Nothing was imported. Your pasted list has {{count, number}} person, and this event has room for {{room, number}} more.",
+      "limitOver_other": "Nothing was imported. Your pasted list has {{count, number}} people, and this event has room for {{room, number}} more.",
+      "limitFigure_one": "{{count, number}} of {{allowed, number}} people · companions in your list count as people · {{plan}}",
+      "limitFigure_other": "{{count, number}} of {{allowed, number}} people · companions in your list count as people · {{plan}}",
+      "ceilingFigure_one": "{{count, number}} of {{ceiling, number}} people · companions in your list count as people",
+      "ceilingFigure_other": "{{count, number}} of {{ceiling, number}} people · companions in your list count as people",
+      "limitSafe": "The list you pasted is kept as it was. Nothing is lost.",
+      "runLabel": "Pasted list"
     }
   },
   "againstPlan": {
@@ -11582,7 +11635,7 @@
     "dismiss": "Dismiss",
     "acceptField": "Accept {{field}}",
     "dismissField": "Dismiss {{field}}",
-    "fromNote": "From the note of {{date}}: “{{quote}}”",
+    "fromNote": "From the note written {{date}}: “{{quote}}”",
     "fromEnquiry": "From the enquiry",
     "fieldsProposed_one": "{{count, number}} field proposed.",
     "fieldsProposed_other": "{{count, number}} fields proposed.",

@@ -69,6 +69,8 @@ import {
   NotOffered,
 } from './DishChoices.tsx';
 import { DemoOffline } from './DemoOffline.tsx';
+import { AssistantAside, AssistantButton, AssistantProvider } from './AssistantPanel.tsx';
+import { panelStateOf, startOf } from './assistantPanel.ts';
 import {
   DishPicks,
   MenuPicksProvider,
@@ -184,6 +186,8 @@ import {
 } from './menuLibrary.ts';
 import { ActionGlyph, ContainsMark } from './MenuLibrary.tsx';
 import { keptInbox, waitingLine } from './messages.ts';
+import { TellDialog } from './MessagesTell.tsx';
+import { keepSent, keepUntoldLater, menuFigures, toldOfKind } from './messagesTell.ts';
 import {
   type Close,
   type PicksDates,
@@ -217,14 +221,32 @@ export function CoursesAt({
 }) {
   const [navOpen, setNavOpen] = useState(false);
   const [menuReady, setMenuReady] = useState<string | null>(null);
+  const [params] = useSearchParams();
+  const outside = first.outside === true;
+  // sc-171925: the product heads Menu as every area, so only Menu held from outside keeps its own Navigation top.
+  const assistant = outside ? null : params.get('assistant');
 
-  return (
+  const page = (
     <KeptArea eventId={event.id} area="menu" at={clockWords(clockOfKitchen(), event.timeZone)}>
       <EventsShell
-        ownNav
-        renderSide={(tell, covered) => (
-          <div className={navOpen ? 'mc-nav is-open' : 'mc-nav'} id="mc-nav">
-            {first.outside === true ? (
+        ownNav={outside}
+        renderAside={
+          assistant == null
+            ? undefined
+            : (tell, covered) => (
+                <AssistantAside
+                  start={startOf(panelStateOf(assistant))}
+                  eventId={event.id}
+                  eventName={event.name}
+                  areaName={CW.title}
+                  tell={tell}
+                  inert={covered}
+                />
+              )
+        }
+        renderSide={(tell, covered) =>
+          outside ? (
+            <div className={navOpen ? 'mc-nav is-open' : 'mc-nav'} id="mc-nav">
               <OutsideSide
                 card={{
                   name: event.name,
@@ -242,31 +264,32 @@ export function CoursesAt({
                 tell={tell}
                 inert={covered}
               />
-            ) : (
-              <EventSidebar
-                event={event}
-                area="menu"
-                now={clockOfKitchen()}
-                tell={tell}
-                inert={covered}
-                waiting={waitingLine(keptInbox())}
-                menuLine={menuReady}
-              />
-            )}
-          </div>
-        )}
+            </div>
+          ) : (
+            <EventSidebar
+              event={event}
+              area="menu"
+              now={clockOfKitchen()}
+              tell={tell}
+              inert={covered}
+              waiting={waitingLine(keptInbox())}
+              menuLine={menuReady}
+            />
+          )
+        }
       >
         {(tell) => (
           <div className="desk-page ev-page gs mn mc">
             <div className="ev-wide mn-page">
               <KeptHere />
+              <DemoOffline on={first.system === 'offline'} />
               <Crumbs
                 event={event}
                 tell={tell}
                 navOpen={navOpen}
                 onNav={() => setNavOpen((now) => !now)}
                 withheld={first.system === 'noAccess'}
-                outside={first.outside === true}
+                outside={outside}
               />
               <Body first={first} lang={lang} budget={budget} tell={tell} onReady={setMenuReady} />
             </div>
@@ -274,6 +297,12 @@ export function CoursesAt({
         )}
       </EventsShell>
     </KeptArea>
+  );
+
+  return assistant == null ? (
+    page
+  ) : (
+    <AssistantProvider start={startOf(panelStateOf(assistant))}>{page}</AssistantProvider>
   );
 }
 
@@ -295,16 +324,18 @@ function Crumbs({
 }) {
   return (
     <div className="ev-crumb-row">
-      <button
-        type="button"
-        className="gs-pill is-secondary mc-nav-button"
-        aria-expanded={navOpen}
-        aria-controls="mc-nav"
-        onClick={onNav}
-      >
-        <Glyph name={navOpen ? 'clear' : 'filter'} size={16} weight={2.4} />
-        {navOpen ? CW.closeNavigation : CW.navigation}
-      </button>
+      {outside && (
+        <button
+          type="button"
+          className="gs-pill is-secondary mc-nav-button"
+          aria-expanded={navOpen}
+          aria-controls="mc-nav"
+          onClick={onNav}
+        >
+          <Glyph name={navOpen ? 'clear' : 'filter'} size={16} weight={2.4} />
+          {navOpen ? CW.closeNavigation : CW.navigation}
+        </button>
+      )}
       {!outside && (
         <nav className="ev-crumb" aria-label={CW.crumb}>
           <ol>
@@ -328,6 +359,7 @@ function Crumbs({
           </ol>
         </nav>
       )}
+      {!outside && <AssistantButton />}
       {!outside && <DemoBell tell={tell} />}
     </div>
   );
@@ -371,7 +403,7 @@ function Body({
 
   return (
     <MenuPicksProvider value={picks}>
-      <Courses first={first} lang={lang} budget={budget} onReady={onReady} />
+      <Courses first={first} lang={lang} budget={budget} tell={tell} onReady={onReady} />
     </MenuPicksProvider>
   );
 }
@@ -702,15 +734,19 @@ function previewAt(pathname: string, params: URLSearchParams): string {
   return `/demo/guest/meal?state=preview&from=${encodeURIComponent(from)}`;
 }
 
+const MENU_TOLD = [toldOfKind('menu')];
+
 function Courses({
   first,
   lang,
   budget,
+  tell,
   onReady,
 }: {
   first: CoursesStart;
   lang: Lang;
   budget: boolean;
+  tell: Tell;
   onReady: (line: string | null) => void;
 }) {
   const [courses, setCourses] = useState(first.courses);
@@ -722,6 +758,7 @@ function Courses({
     first.changing == null ? null : { change: first.changing, back: first.changingBack ?? null },
   );
   const [changeRefused, setChangeRefused] = useState<string | null>(null);
+  const [telling, setTelling] = useState<{ people: number; back: string } | null>(null);
   const coming = useState(() => samplePicks().people.length)[0];
   const location = useLocation();
   const [params] = useSearchParams();
@@ -878,6 +915,12 @@ function Courses({
     setChanging(null);
     setSaid({ words: asks.done, more: null });
     focusAfter.current = `mc-c-${course.id}`;
+    if (asks.people > 0) setTelling({ people: asks.people, back: `mc-c-${course.id}` });
+  }
+
+  function toldMenu(back: string) {
+    setTelling(null);
+    focusAfter.current = back;
   }
 
   function failsNow(): 'none' | 'network' | 'forbidden' {
@@ -1651,7 +1694,6 @@ function Courses({
 
   return (
     <>
-      <DemoOffline on={first.system === 'offline'} />
       <header className="gs-top mc-top">
         <div className="mn-head">
           <h1 className="gs-title">{CW.title}</h1>
@@ -2116,6 +2158,21 @@ function Courses({
           back={changing.back}
           onCancel={cancelChange}
           onGo={makeChange}
+        />
+      )}
+      {telling != null && (
+        <TellDialog
+          tell={tell}
+          changes={MENU_TOLD}
+          figures={menuFigures(telling.people)}
+          onNotNow={() => {
+            keepUntoldLater(MENU_TOLD);
+            toldMenu(telling.back);
+          }}
+          onSent={(sent) => {
+            keepSent(MENU_TOLD, sent);
+            toldMenu(telling.back);
+          }}
         />
       )}
     </>

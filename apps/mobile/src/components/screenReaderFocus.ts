@@ -55,6 +55,20 @@ export function screenReaderHolds(view: ScreenReaderTarget | null): Promise<bool
   return screenReaderFocusModule.holds(tag).catch(() => false);
 }
 
+export async function takeScreenReaderFocus(
+  view: ScreenReaderTarget | null,
+): Promise<boolean | null> {
+  const tag = view == null || !view.isConnected ? null : findNodeHandle(view);
+  if (tag == null) return false;
+  if (screenReaderFocusModule?.focus == null) return null;
+
+  try {
+    return await screenReaderFocusModule.focus(tag);
+  } catch {
+    return false;
+  }
+}
+
 /** Hands focus back to `view` once what covered it has gone. On Android a keyboard's focus goes to the window's first view when the focused one unmounts, so it is moved as well as TalkBack's. */
 export function moveFocusBack(view: ScreenReaderTarget | null): void {
   moveScreenReaderFocus(view);
@@ -67,7 +81,7 @@ export function moveKeysBack(view: ScreenReaderTarget | null): void {
   moveKeys(view);
 }
 
-/** Only the keyboard's focus, on a tablet. With TalkBack on, Android takes TalkBack's focus along with the keys, so a caller that sent TalkBack elsewhere skips this while a screen reader is on (sc-164578). */
+/** Moves keyboard focus on Android. TalkBack can follow it, so hand off accessibility focus after the keyboard move (sc-164578). */
 export function moveKeys(view: ScreenReaderTarget | null): void {
   if (Platform.OS === 'android' && view != null && view.isConnected) takeKeys(view);
 }

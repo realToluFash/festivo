@@ -3,9 +3,18 @@ import {
   type MouseEvent,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from 'react';
+
+function scrollToOption(optionIdPrefix: string, index: number): void {
+  const row = document.getElementById(`${optionIdPrefix}${index}`);
+  if (row == null) return;
+
+  if (index === 0 && row.parentElement != null) row.parentElement.scrollTop = 0;
+  row.scrollIntoView?.({ block: 'nearest' });
+}
 
 /** Focus stays in the input and `aria-activedescendant` names the active option, so the options themselves never hear a key. */
 export function useComboboxKeys({
@@ -13,11 +22,15 @@ export function useComboboxKeys({
   onPick,
   onEscape,
   onEnter,
+  optionIdPrefix,
+  filterText,
 }: {
   count: number;
   onPick: (index: number) => void;
   onEscape: () => void;
   onEnter?: () => void;
+  optionIdPrefix?: string;
+  filterText?: string | null;
 }) {
   const [active, setActiveRow] = useState(-1);
   const picking = active >= 0 && active < count;
@@ -25,6 +38,10 @@ export function useComboboxKeys({
   const over = useRef<number | null>(null);
   const keptFrom = useRef<number | null>(null);
   const keyed = useRef(false);
+
+  useLayoutEffect(() => {
+    if (optionIdPrefix != null && filterText != null) scrollToOption(optionIdPrefix, 0);
+  }, [optionIdPrefix, filterText]);
 
   /** Bubble phase, so a row's own handler still sees the position before this move. */
   useEffect(() => {
@@ -82,12 +99,12 @@ export function useComboboxKeys({
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>): void {
-    if (event.key === 'ArrowDown' && count > 0) {
+    if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && count > 0) {
       event.preventDefault();
-      setActive((index) => Math.min(index + 1, count - 1));
-    } else if (event.key === 'ArrowUp' && count > 0) {
-      event.preventDefault();
-      setActive((index) => Math.max(index - 1, 0));
+      const next =
+        event.key === 'ArrowDown' ? Math.min(active + 1, count - 1) : Math.max(active - 1, 0);
+      setActive(next);
+      if (optionIdPrefix != null) scrollToOption(optionIdPrefix, next);
     } else if (event.key === 'Enter' && (picking || onEnter != null)) {
       event.preventDefault();
       if (picking) onPick(active);

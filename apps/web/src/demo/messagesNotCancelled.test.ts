@@ -53,7 +53,7 @@ describe('A Cancel that did not stop the message (sc-134174)', () => {
     const held = changed(seedOf('notCancelledOffline'), { kind: 'hold' });
     const last = held.outs.at(-1);
 
-    expect(last).toMatchObject({ stage: 'countdown', left: 7, holding: true });
+    expect(last).toMatchObject({ stage: 'countdown', left: 7, holding: 1 });
     expect(last?.notCancelled).toBeUndefined();
     expect(changed(held, { kind: 'cancel' }).cancelled).toBe(true);
   });

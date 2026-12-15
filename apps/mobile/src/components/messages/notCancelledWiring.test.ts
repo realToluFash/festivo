@@ -38,7 +38,9 @@ describe('a Cancel that did not stop it, in the app (sc-134174)', () => {
   });
 
   it('a second Cancel clears the line as it is pressed, and one that works ends as the first would', () => {
-    expect(stop).toMatch(/const was = missed;\s*setMissed\(null\);/);
+    expect(stop).toMatch(
+      /const was = missed;\s*setMissed\(\(one\) => \(one\?\.id === id \? null : one\)\);/,
+    );
     expect(stop).toContain('() => stopped(message, id),');
   });
 
@@ -97,7 +99,7 @@ describe('a Cancel that did not stop it, in the app (sc-134174)', () => {
   });
 
   it('drops the line on the next send, Later and Send now', () => {
-    expect(page.match(/setMissed\(null\);/g)?.length).toBeGreaterThanOrEqual(5);
+    expect(page.match(/setMissed\(null\);/g)?.length).toBeGreaterThanOrEqual(3);
     expect(page).toMatch(/const goNow = [^{]*\{\s*setMissed\(null\);/);
   });
 });

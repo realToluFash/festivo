@@ -70,6 +70,10 @@ class NotificationDelivery
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE)]
     private DateTimeImmutable $nextAttemptAt;
 
+    // @mago-expect analysis:unused-property The credit release and worker queries own this field.
+    #[ORM\Column(type: 'uuid', nullable: true)]
+    private ?Uuid $creditReleaseSlotId = null;
+
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $sendBy = null;
 

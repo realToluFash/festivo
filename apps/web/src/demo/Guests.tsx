@@ -65,6 +65,7 @@ import {
   replaceLink,
   replyByOf,
   saveGuest,
+  sentLink,
   todayOf,
   viewBase,
   viewOf,
@@ -100,13 +101,12 @@ import {
   draftOf,
   freshId,
   SAMPLE_EVENT,
-  changeId,
   inviteDraftOf,
   keepInbox,
   keptInbox,
 } from './messages.ts';
 import { NOT_YET_INVITED, oneGuestOf } from './messagesInvite.ts';
-import { changeFor, linkFigures, toldOfKind } from './messagesTell.ts';
+import { keepSent, keepUntoldLater, linkFigures, toldOfKind } from './messagesTell.ts';
 import { TellDialog } from './MessagesTell.tsx';
 import {
   Ask,
@@ -968,6 +968,7 @@ function GuestsPage({
                       manages={manages}
                       note={pane.note}
                       invite={pane.invite}
+                      conversation={pane.conversation}
                       actions={actions(paneGuest.id)}
                       asked={!paused && asked.has(paneGuest.id)}
                       askFailed={start.askFailed}
@@ -1126,17 +1127,19 @@ function GuestsPage({
           tell={tell}
           changes={[toldOfKind('link', linkTold)]}
           figures={linkFigures(linkTold)}
-          onNotNow={() => setLinkTold(null)}
-          onSent={(sent) => {
-            const was = keptInbox();
-            const told = [toldOfKind('link', linkTold)];
-
+          onNotNow={() => {
+            keepUntoldLater([toldOfKind('link', linkTold)]);
             setLinkTold(null);
-            if (!sent.allTold)
-              keepInbox({
-                ...was,
-                outs: [...was.outs, changeFor(told, sent.figures, sent.note, changeId(was))],
-              });
+            focus('replace');
+          }}
+          onSent={(sent) => {
+            keepSent([toldOfKind('link', linkTold)], sent);
+            setLinkTold(null);
+            if (pane.kind === 'guest') {
+              setList((was) => sentLink(was, pane.id));
+              setPane({ kind: 'guest', id: pane.id, note: 'linkSent' });
+            }
+            focus('replace');
           }}
         />
       )}

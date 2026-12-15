@@ -15,6 +15,7 @@ export * from './guestLanguage.ts';
 export * from './doorList.ts';
 export * from './guestForm.ts';
 export * from './contactsReview.ts';
+export * from './pastedGuestList.ts';
 export * from './guestGroups.ts';
 export * from './guestImport.ts';
 export * from './guestImportRows.ts';

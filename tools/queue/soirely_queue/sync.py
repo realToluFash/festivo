@@ -315,10 +315,70 @@ def sync_github(db):
             pr["carried"] = None
         kept.update({key: cache[key] for key in cache if key.endswith(f"..{pr['head_sha']}")})
     store.set_meta(db, "carried", kept)
+    hold_red(prs, store.get_meta(db, "reran_red") or {}, time.time())
     store.put_prs(db, prs)
     runs = github.main_runs()
     store.set_meta(db, "main_runs", runs)
     store.set_meta(db, "main_run", runs[0] if runs else None)
+
+
+RERUN_GRACE = 5 * 60
+
+
+def hold_red(prs, reran, now):
+    """A red head sq is still to rerun, or reran in the last minutes while GitHub queues the
+    jobs again, reads as pending: nobody is woken for a failure the rerun may clear. It keeps
+    `held_red`, so `rerun_red` still knows it is red."""
+    for pr in prs:
+        entry = reran.get(str(pr["number"])) or {}
+        if pr.get("checks") != "red" or entry.get("head") != pr.get("head_sha"):
+            continue
+        if entry.get("state") == "waiting" or \
+                entry.get("state") == "reran" and now - entry.get("at", 0) < RERUN_GRACE:
+            pr["checks"], pr["held_red"] = "pending", True
+
+
+def rerun_red(db, now, say):
+    """Reruns a pull request's failed jobs once at each red head, before anyone is woken: half
+    the red checks a builder was woken for were flaky, or failed outside its diff. A run with
+    jobs still going waits for them. A head red again after its rerun wakes its builder."""
+    reran = store.get_meta(db, "reran_red") or {}
+    prs = store.prs(db)
+    live = {str(pr["number"]) for pr in prs if pr.get("state") == "open"}
+    reran = {key: entry for key, entry in reran.items() if key in live}
+    for pr in prs:
+        key = str(pr["number"])
+        red = pr.get("checks") == "red" or pr.get("held_red")
+        entry = reran.get(key) or {}
+        if pr.get("state") != "open" or pr.get("draft") or not red \
+                or entry.get("head") == pr["head_sha"] and entry.get("state") != "waiting":
+            continue
+        try:
+            found = github.pr_checks(pr["number"])
+        except github.GitHubError as error:
+            say(f"warning: PR #{key}: could not read its checks to rerun them ({error})")
+            continue
+        if any(check.get("bucket") == "pending" for check in found):
+            reran[key] = {"head": pr["head_sha"], "at": now, "state": "waiting"}
+            continue
+        runs = sorted({match.group(1) for check in found if check.get("bucket") == "fail"
+                       for match in [github.JOB_LINK.search(check.get("link") or "")] if match})
+        try:
+            for run in runs:
+                github.rerun_failed(run)
+        except github.GitHubError as error:
+            say(f"warning: PR #{key}: could not rerun its failed jobs ({error})")
+            runs = []
+        reran[key] = {"head": pr["head_sha"], "at": now, "state": "reran" if runs else "red"}
+        if runs:
+            say(f"PR #{key}: reran the failed jobs of runs {', '.join(runs)} at "
+                f"{pr['head_sha'][:7]}; its builder is woken only if they fail again")
+    store.set_meta(db, "reran_red", reran)
+    held = store.prs(db)
+    hold_red(held, reran, now)
+    for pr in held:
+        if pr.get("held_red") or pr.get("checks") == "red":
+            store.put_pr(db, pr)
 
 
 def searched_merges(db, now, key, wanted, every, keep):

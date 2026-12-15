@@ -63,8 +63,19 @@ export const W = {
   markLine: 'How you invited them, so they count as invited',
   recordNotYetLine: 'What they told you, so they count as invited',
   linkReplacedLine: 'They still hold the old one until you send the new link.',
-  conversationTitle: '2 messages',
-  conversationLine: 'Parking at The Landmark · SMS · Delivered',
+  linkSentLine: 'The old link no longer works.',
+  convTheirPage: 'Their page',
+  convOnTheirPage: 'On their page',
+  convEmail: 'Email',
+  convSms: 'SMS',
+  convWaiting: 'Waiting',
+  convDone: 'Done',
+  convNotSent: 'Not sent',
+  convSending: 'Sending…',
+  convSent: 'Sent',
+  convDelivered: 'Delivered',
+  convRead: 'Read',
+  convOneMessage: '1 message',
   recordReply: 'Record a reply',
   sendReminder: 'Send reminder',
   letThemChange: 'Let them change their reply',
@@ -167,6 +178,17 @@ export const W = {
   discardPickedLine: 'Nobody has been added yet. They stay in your phone’s contacts.',
   allRemoved: 'Everyone you picked has been removed. Nobody was added.',
   pickFromContacts: 'Pick from contacts',
+  // sc-171839: Paste a list, proposed to [en]
+  pasteList: 'Paste a list',
+  pastedList: 'Pasted list',
+  nothingToPasteList: 'Nothing to paste. Copy the list in your chat, then try again.',
+  pastedAllRemoved: 'Every row has been removed. Nobody was added.',
+  discardPastedLine: 'Nobody has been added yet. The list is still in your chat.',
+  pasteDemoTitle: 'Demo only: your clipboard is not read',
+  pasteWorked: 'Paste the family’s list',
+  pasteTwo: 'Paste it with a line of two numbers',
+  pasteLong: 'Paste a list of 312',
+  pasteNothing: 'Paste a line with nothing to read',
   only250: 'Only 250 can be added at a time. Add these, then pick the rest.',
   planAllows: 'Your plan allows 100 people per event',
   removeRows: 'Remove rows or places for companions here.',
@@ -252,6 +274,7 @@ export function midSentence(how: string): string {
 export const HOW_AGREED = ['In person', 'By phone', 'In writing'] as const;
 
 export const say = {
+  messages: (count: number) => `${count} messages`,
   notSetLine: (organisation: string) =>
     `Not set · their browser’s language, or ${organisation} when Soirely does not offer it`,
   theyChose: (language: string) => `They chose ${language} on their page, and that wins.`,
@@ -393,6 +416,15 @@ export const say = {
     return `${who} and ${along} were not added. ${on}`;
   },
   discardPicked: (count: number) => `Discard ${count} picked people?`,
+  discardPasted: (count: number) => `Discard ${count} pasted ${count === 1 ? 'row' : 'rows'}?`,
+  fromYourPaste: (count: number) =>
+    count === 1
+      ? '1 guest from your pasted list. Nothing is added until you press Add guest.'
+      : `${count} guests from your pasted list. Nothing is added until you press Add ${count} guests.`,
+  pastedOver: (last: string) =>
+    `Only 250 can be added at a time. These end at ${last}. Add them, then paste the lines after it.`,
+  inTheLine: (index: number) => `Number ${index} in the line`,
+  lineNumberOf: (index: number, count: number) => `${index} of ${count} numbers in this line`,
   firstOf: (picked: number) => `${picked} were picked; the first 250 are here.`,
   matches: (count: number) => `${count} match`,
   noOne: (typed: string) => `Nobody on the list matches “${typed}”.`,

@@ -34,7 +34,7 @@ import { tokens } from '../../theme/tokens.ts';
 import { ReadOutAlertLine } from '../AlertLine.tsx';
 import { Glyph } from '../Glyph.tsx';
 import { DeliveryMark, type MarkKey, MessageGlyph } from '../MessageMarks.tsx';
-import { readOut } from '../ReadOut.tsx';
+import { ReadOut, readOut } from '../ReadOut.tsx';
 import { moveScreenReaderFocus } from '../screenReaderFocus.ts';
 import { TextAction, TurningMark } from '../Summary.tsx';
 import { Text, type TextHandle } from '../Text.tsx';
@@ -81,6 +81,43 @@ export function DayRule({
   );
 }
 
+export function FailedMessageLine({
+  onRetry,
+  retryRef,
+  text,
+  label,
+  waiting = false,
+}: {
+  onRetry: () => void;
+  retryRef?: Ref<ViewInstance> | undefined;
+  text: string;
+  label: string;
+  waiting?: boolean;
+}) {
+  return (
+    <View style={styles.right}>
+      {!waiting && (
+        <ReadOut words={text} interrupts accessibilityRole="alert" style={styles.failedMessage}>
+          <View style={styles.markTop}>
+            <Glyph name="alert" size={15} ink={tokens.colorBroken} weight={2.2} />
+          </View>
+          <Text size={14} weight="medium" style={[styles.failedMessageText]}>
+            {text}
+          </Text>
+        </ReadOut>
+      )}
+      <TextAction
+        ref={retryRef}
+        label={label}
+        glyph="refresh"
+        onPress={onRetry}
+        off={waiting}
+        testID="messages.retry"
+      />
+    </View>
+  );
+}
+
 /** The words as they are on the guest's page; a token shows as its word. */
 export function Bubble({
   subject,
@@ -98,11 +135,16 @@ export function Bubble({
   /** Sent: the line opens with the page mark and On their page, as the demo's sent message. */
   onPage?: boolean;
   /** Dashed until a Scheduled message goes, dimmed while it is open in the box; greyed once it ended without going (sc-3963). */
-  look?: 'sent' | 'dashed' | 'dashedDim' | 'greyed';
+  look?: 'sent' | 'dashed' | 'dashedDim' | 'greyed' | 'faded';
 }) {
   const { t } = useTranslation();
   const heading = plainWords(t, subject?.trim() ?? '');
-  const ink = look === 'sent' ? styles.onAccent : look === 'greyed' ? styles.secondary : styles.ink;
+  const ink =
+    look === 'sent' || look === 'faded'
+      ? styles.onAccent
+      : look === 'greyed'
+        ? styles.secondary
+        : styles.ink;
   const bubble = useRef<ViewInstance>(null);
 
   useEffect(() => {
@@ -122,8 +164,8 @@ export function Bubble({
         accessible
         style={[
           styles.host,
-          look !== 'sent' && look !== 'greyed' && styles.dashed,
-          look === 'dashedDim' && styles.dim,
+          (look === 'dashed' || look === 'dashedDim') && styles.dashed,
+          (look === 'dashedDim' || look === 'faded') && styles.dim,
           look === 'greyed' && styles.greyed,
         ]}
       >
@@ -345,6 +387,7 @@ export function HostMessage({
   message,
   line,
   onPage = false,
+  faded = false,
   children,
 }: {
   id: string;
@@ -353,11 +396,19 @@ export function HostMessage({
   line?: string | undefined;
   /** Sent: the line opens with the page mark, and how far it has got follows. */
   onPage?: boolean;
+  faded?: boolean;
   children: ReactNode;
 }) {
   return (
     <View style={onPage ? styles.stream : styles.counting}>
-      <Bubble subject={subject} message={message} line={line} focusId={id} onPage={onPage} />
+      <Bubble
+        subject={subject}
+        message={message}
+        line={line}
+        focusId={id}
+        onPage={onPage}
+        look={faded ? 'faded' : 'sent'}
+      />
       {children}
     </View>
   );
@@ -714,6 +765,13 @@ export function LeftOut({ inProgress, held }: { inProgress: number; held: number
 }
 
 const styles = StyleSheet.create({
+  failedMessage: {
+    maxWidth: '86%',
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: tokens.spaceXs,
+  },
+  failedMessageText: { color: tokens.colorBroken, lineHeight: 14 * 1.45, textAlign: 'right' },
   grow: { flex: 1, minWidth: 0 },
   status: {
     flexDirection: 'row',

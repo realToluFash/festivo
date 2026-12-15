@@ -69,7 +69,7 @@ export const LEFT_REASON: Record<LeftReason, string> = {
 };
 
 export const LEFT_FR = {
-  label: 'Écarté :',
+  label: 'Hors proposition :',
   outOfReach: 'concerne un élément que vous ne voyez pas ici',
 } as const;
 

@@ -1,8 +1,9 @@
-import { type ReactNode, type Ref, useEffect, useState } from 'react';
+import { type ComponentProps, type ReactNode, type Ref, useEffect, useState } from 'react';
 import { Animated, Easing, StyleSheet, View, type ViewInstance } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 
 import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
+import { FailedMessageLine } from '../../components/messages/Thread.tsx';
 import { ReadOut } from '../../components/ReadOut.tsx';
 import { ShapeMark } from '../../components/StatusMark.tsx';
 import { Text } from '../../components/Text.tsx';
@@ -514,31 +515,10 @@ export function SendingLine({ soFar, of }: { soFar: number; of: number }) {
 }
 
 export function FailedLine({
-  onRetry,
-  retryRef,
-}: {
-  onRetry: () => void;
-  retryRef?: Ref<ViewInstance> | undefined;
-}) {
-  return (
-    <View style={styles.right}>
-      <ReadOut words={W.failed} interrupts accessibilityRole="alert" style={styles.failed}>
-        <View style={styles.markTop}>
-          <Glyph name="alert" size={15} ink={tokens.colorBroken} weight={2.2} />
-        </View>
-        <Text size={14} weight="medium" style={[styles.broken, styles.body14, styles.rightText]}>
-          {W.failed}
-        </Text>
-      </ReadOut>
-      <TextAction
-        ref={retryRef}
-        label={W.tryAgain}
-        glyph="refresh"
-        onPress={onRetry}
-        testID="messages.retry"
-      />
-    </View>
-  );
+  text = W.failed,
+  ...props
+}: Omit<ComponentProps<typeof FailedMessageLine>, 'text' | 'label'> & { text?: string }) {
+  return <FailedMessageLine {...props} text={text} label={W.tryAgain} />;
 }
 
 const NOT_CANCELLED = {

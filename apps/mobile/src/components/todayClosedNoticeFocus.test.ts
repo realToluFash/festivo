@@ -7,6 +7,7 @@ const home = read('./Home.tsx');
 const landing = read('./TodayLanding.tsx');
 const screen = read('./TodayScreen.tsx');
 const parts = read('./TodayParts.tsx');
+const signInNotices = read('./SignInRulesNotices.tsx');
 const block = (source: string, name: string) =>
   new RegExp(`\\n(?:export )?function ${name}\\([\\s\\S]*?\\n\\}\\n`, 'u').exec(source)?.[0] ?? '';
 
@@ -45,5 +46,34 @@ describe('closing Today’s last notice leaves screen reader focus on a heading 
     expect(needs).toMatch(/<SectionHead [^>]*headingRef=\{headingRef\}/u);
     expect(needs).toMatch(/<View\s+ref=\{headingRef\}\s+accessible\s+accessibilityRole="header"/u);
     expect(block(parts, 'SectionHead').match(/ref=\{headingRef\}/gu)).toHaveLength(2);
+  });
+});
+
+describe('Today hands focus to the next item before a sign-in notice closes (sc-172985)', () => {
+  it('passes the notice scroll ref from TodayBody to the scroll handle above the phone tab bar', () => {
+    expect(block(home, 'TodayBody')).toMatch(/<TodayLanding[^>]*noticeScroll=\{noticeScroll\}/u);
+    expect(block(landing, 'TodayLanding')).toMatch(
+      /<TodayScreen[^>]*noticeScroll=\{noticeScroll\}/u,
+    );
+    expect(block(screen, 'TodayScreen')).toMatch(/<Scrolled[^>]*noticeScroll=\{noticeScroll\}/u);
+    expect(block(screen, 'Scrolled')).toMatch(
+      /useImperativeHandle\(\s*noticeScroll,\s*\(\) => \(\{[^}]*bottomInset: phone \? phoneTabBarClearance\(insets\.bottom\) : 0,/u,
+    );
+  });
+
+  it('routes sign-in notice closes through the handoff only on Android phones', () => {
+    const today = block(home, 'TodayBody');
+    expect(signInNotices).toContain("onPress={() => closeNotice('twoFactor',");
+    expect(signInNotices).toContain("onPress={() => closeNotice('changed',");
+    expect(today).toMatch(/<SignInRulesNotices[^>]*closeNotice=\{closeSignInNotice\}/u);
+    expect(today).toMatch(
+      /if \(\s*Platform\.OS !== 'android' \|\|\s*kind !== 'phone' \|\|[^{}]*\) \{\s*closed\(false\);\s*return;\s*\}\s*stopClosing\.current = focusBeforeNoticeCloses\(scroll, target, closed\);/u,
+    );
+  });
+
+  it('uses the after-close focus only when the handoff did not focus the destination', () => {
+    const today = block(home, 'TodayBody');
+    expect(today).toMatch(/if \(!focused\) onClosed\(at\);/u);
+    expect(today.match(/onClosed\(at\)/gu)).toHaveLength(1);
   });
 });

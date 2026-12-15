@@ -36,10 +36,15 @@ import {
   changed,
   closedOf,
   freshId,
+  inDraft,
   isNew,
   outReach,
   outsIn,
+  backTo,
+  asideOf,
+  asidesOf,
   cancelledFocus,
+  dayWords,
   draftOf,
   filled,
   guestOf,
@@ -54,6 +59,7 @@ import {
   singleKeys,
   waitingLine,
   litOf,
+  cancelsAway,
 } from './messages.ts';
 import { ConversationPane } from './MessagesThread.tsx';
 import { answerSaid } from './messagesAnswer.ts';
@@ -147,6 +153,10 @@ function firstFocus(state: MessagesState | null): string | null {
     case 'write':
     case 'cancelled':
     case 'typedBraces':
+    case 'newCancelledInFollowUp':
+    case 'newCancelledInNew':
+    case 'newCancelledOpened':
+    case 'newCancelledAside':
       return 'body';
     case 'previewNobody':
       return 'preview';
@@ -425,7 +435,10 @@ function Messages({
     if (onePane && !open && list.current != null) list.current.scrollTop = listAt.current;
   }, [onePane, open]);
 
-  const counting = inbox.outs.find((out) => out.stage === 'countdown');
+  const counting = inbox.outs.find((out) => out.stage === 'countdown' && out.holding == null);
+  const heldKey = inbox.outs
+    .flatMap((out) => (out.stage === 'countdown' && out.holding != null ? [out.holding] : []))
+    .join(' ');
   const sending = inbox.outs.some((out) => out.stage === 'sending');
 
   const onTick = useEffectEvent(() => {
@@ -434,42 +447,150 @@ function Messages({
   });
 
   useEffect(() => {
-    if (counting == null || counting.holding === true) return;
+    if (counting == null) return;
 
     const timer = window.setInterval(() => onTick(), 1000);
 
     return () => window.clearInterval(timer);
   }, [counting]);
 
-  const holding = counting?.holding === true;
+  const answers = useRef(new Map<number, number>());
+  const deferred = useRef(new Set<number>());
 
-  const onCancelled = useEffectEvent(() => {
-    const next = cancelledFocus(inbox);
+  const onCancelled = useEffectEvent((holding: number) => {
+    if (inbox.draft?.going === 'waiting') {
+      deferred.current.add(holding);
+      return;
+    }
+    answers.current.delete(holding);
+    const at = inbox.outs.findIndex((out) => out.stage === 'countdown' && out.holding === holding);
 
-    act({ kind: 'cancel' });
-    focus(next);
+    if (at < 0) return;
+
+    const next = cancelledFocus(inbox, at);
+    const away = cancelsAway(inbox, at);
+
+    act({ kind: 'cancel', at });
+    if (away) say(MW.cancelledSaid);
+    else focus(next);
+  });
+
+  /** ux #172989: these states open as the Cancel is answered, so it is said once, and focus stays in the box. */
+  const answeredAway = state === 'newCancelledInFollowUp' || state === 'newCancelledInNew';
+
+  useEffect(() => {
+    if (answeredAway) say(MW.cancelledSaid);
+  }, [answeredAway, say]);
+
+  useEffect(() => {
+    const waiting = answers.current;
+
+    for (const holding of heldKey === '' ? [] : heldKey.split(' ').map(Number))
+      if (!waiting.has(holding))
+        waiting.set(
+          holding,
+          window.setTimeout(() => onCancelled(holding), ANSWER_MS),
+        );
+  }, [heldKey]);
+
+  useEffect(() => {
+    const waiting = answers.current;
+
+    return () => {
+      waiting.forEach((timer) => window.clearTimeout(timer));
+      waiting.clear();
+    };
+  }, []);
+
+  const waiting = inbox.draft?.going === 'waiting';
+
+  const answered = useEffectEvent(() => {
+    const here = inDraft(inbox);
+
+    act({ kind: 'go' });
+    if (here) focus('cancel');
   });
 
   useEffect(() => {
-    if (!holding) return;
+    if (waiting) return;
 
-    const timer = window.setTimeout(() => onCancelled(), ANSWER_MS);
-
-    return () => window.clearTimeout(timer);
-  }, [holding]);
-
-  const waiting = inbox.draft?.going === 'waiting';
+    for (const holding of deferred.current) {
+      deferred.current.delete(holding);
+      answers.current.set(
+        holding,
+        window.setTimeout(() => onCancelled(holding), 0),
+      );
+    }
+  }, [waiting]);
 
   useEffect(() => {
     if (!waiting) return;
 
-    const timer = window.setTimeout(() => {
-      act({ kind: 'go' });
-      focus('cancel');
-    }, ANSWER_MS);
+    const timer = window.setTimeout(answered, ANSWER_MS);
 
     return () => window.clearTimeout(timer);
-  }, [waiting, act, focus]);
+  }, [waiting]);
+
+  const asidesWaiting = asidesOf(inbox)
+    .filter((aside) => aside.going === 'waiting')
+    .map((aside) => aside.thread)
+    .join(' ');
+  const asideAnswers = useRef(new Map<ConvoId, number>());
+
+  useEffect(() => {
+    const timers = asideAnswers.current;
+    const now = new Set(asidesWaiting === '' ? [] : (asidesWaiting.split(' ') as ConvoId[]));
+
+    for (const [thread, timer] of timers)
+      if (!now.has(thread)) {
+        window.clearTimeout(timer);
+        timers.delete(thread);
+      }
+    for (const thread of now)
+      if (!timers.has(thread))
+        timers.set(
+          thread,
+          window.setTimeout(() => {
+            timers.delete(thread);
+            act({ kind: 'asideAnswered', thread });
+          }, ANSWER_MS),
+        );
+  }, [asidesWaiting, act]);
+
+  useEffect(() => {
+    const timers = asideAnswers.current;
+
+    return () => {
+      timers.forEach((timer) => window.clearTimeout(timer));
+      timers.clear();
+    };
+  }, []);
+
+  const retrying = inbox.outs.find((out) => out.notSent?.waiting === true)?.notSent;
+
+  const onRetried = useEffectEvent(() => {
+    if (retrying == null) return;
+
+    act({ kind: 'answeredAgain' });
+    if (retrying.again != null) {
+      focus('try');
+      return;
+    }
+    if (retrying.at == null) {
+      focus('cancel');
+      return;
+    }
+    focus('body');
+    say(filled(MW.scheduledSaid, { date: dayWords(retrying.at.day), time: retrying.at.time }));
+  });
+
+  useEffect(() => {
+    if (retrying == null) return;
+
+    const timer = window.setTimeout(() => onRetried(), ANSWER_MS);
+
+    return () => window.clearTimeout(timer);
+  }, [retrying]);
 
   useEffect(() => {
     if (!sending) return;
@@ -547,12 +668,12 @@ function Messages({
   function openRow(id: ConvoId, toHeading: boolean): void {
     remember(`row:${id}`);
     leaveCard(id);
-    const drafting = isNew(id) && outsIn(inbox, id).length === 0;
+    const drafting = isNew(id) && outsIn(inbox, id).length === 0 && asideOf(inbox, id) == null;
 
     if (drafting) {
       if (inbox.draft != null) act({ kind: 'compose', draft: inbox.draft });
     } else act({ kind: 'open', id });
-    if (toHeading) focus(drafting ? 'subject' : 'heading');
+    if (toHeading) focus(drafting ? 'subject' : (backTo(inbox, id) ?? 'heading'));
   }
 
   function markDone(id: ConvoId): void {

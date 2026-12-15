@@ -344,10 +344,7 @@ export interface ImportedGuests {
 }
 
 /** The file a run of an import came from, and the rows read from it, for Imports so far (sc-3783). */
-export interface ImportedFile {
-  file: string;
-  read: number;
-}
+export type ImportOrigin = { file: string; read: number } | { source: 'pasted'; read: number };
 
 /** A run's reverse: `by` is null once its reverser's account is deleted, as a former member. */
 export interface ImportReversal {
@@ -362,7 +359,8 @@ export interface ImportReversal {
 export interface ImportRun {
   id: string;
   importedAt: string;
-  file: string;
+  file: string | null;
+  source?: 'pasted' | 'spreadsheet';
   read: number;
   created: number;
   updated: number;
@@ -401,7 +399,8 @@ export function asImportRun(value: unknown): ImportRun | null {
   const body = value as Record<string, unknown>;
   const id = text(body.id);
   const importedAt = text(body.importedAt);
-  const file = text(body.file);
+  const source = body.source === 'pasted' ? 'pasted' : 'spreadsheet';
+  const file = source === 'pasted' ? null : text(body.file);
   const reversibleUntil = text(body.reversibleUntil);
   const counts = {
     read: whole(body.read),
@@ -412,13 +411,20 @@ export function asImportRun(value: unknown): ImportRun | null {
     left: whole(body.left),
     arrived: whole(body.arrived),
   };
-  if (id == null || importedAt == null || file == null || reversibleUntil == null) return null;
+  if (
+    id == null ||
+    importedAt == null ||
+    (source === 'spreadsheet' && file == null) ||
+    reversibleUntil == null
+  )
+    return null;
   if (Object.values(counts).some((count) => count == null)) return null;
 
   return {
     id,
     importedAt,
     file,
+    ...(body.source == null ? {} : { source }),
     read: counts.read ?? 0,
     created: counts.created ?? 0,
     updated: counts.updated ?? 0,

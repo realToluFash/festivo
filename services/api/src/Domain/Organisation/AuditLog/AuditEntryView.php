@@ -8,6 +8,7 @@ use App\Domain\Billing\Catalogue\Model\Allowance;
 use App\Domain\Billing\Credits\CreditCorrections;
 use App\Domain\Billing\StatusChangeEffects;
 use App\Domain\Billing\Support\SupportOverrides;
+use App\Domain\Guest\Import\GuestImporter;
 use App\Domain\Guest\Reply\GuestAskAgain;
 use App\Domain\Guest\TheirData\GuestErasures;
 use App\Domain\Guest\TheirData\TheirDataExports;
@@ -22,6 +23,7 @@ use App\Entity\User;
 use App\Enum\Actor;
 use App\Enum\AuditType;
 use App\Enum\CatalogueLimit;
+use App\Enum\GuestSource;
 use App\Enum\SeededRole;
 use App\Locale\LocaleNumbers;
 use DateTimeImmutable;
@@ -193,6 +195,11 @@ final readonly class AuditEntryView
         $guestGone = self::GUEST === $entry->getSubjectType() && !Iter\contains_key($context['guests'], $entry->getSubjectId()->toRfc4122());
         $target = self::GUEST === $entry->getSubjectType() ? $context['guests'][$entry->getSubjectId()->toRfc4122()] ?? null : $entry->getTarget();
 
+        $action = $entry->getAction();
+        $what = GuestImporter::IMPORTED === $action && GuestSource::Pasted->value === ($entry->getChanges()['source'][1] ?? null)
+            ? 'audit.what.guests.imported.pasted'
+            : 'audit.what.' . $action;
+
         return [
             'who' => match ($entry->getActorType()) {
                 Actor::User => [
@@ -203,7 +210,7 @@ final readonly class AuditEntryView
                 Actor::Agent => ['kind' => 'support', 'name' => null, 'email' => null],
                 Actor::System, Actor::ApiClient => ['kind' => 'system', 'name' => null, 'email' => null],
             },
-            'what' => $this->translator->trans('audit.what.' . $entry->getAction(), [
+            'what' => $this->translator->trans($what, [
                 'target' => match (true) {
                     $guestGone => $this->translator->trans('audit.a_guest', [], 'messages', $locale),
                     default => $target ?? $this->translator->trans('audit.unnamed', [], 'messages', $locale),

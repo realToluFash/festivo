@@ -19,7 +19,7 @@ const who = thread.slice(
 
 describe('a sent message’s receipt, as the demo draws it (qa6’s #142083 on sc-3932)', () => {
   it('opens the line under the words with the page mark and On their page', () => {
-    expect(host).toMatch(/<Bubble[^>]*onPage=\{onPage\} \/>/);
+    expect(host).toMatch(/<Bubble[^>]*onPage=\{onPage\}[^>]*\/>/);
     expect(thread).toContain('<MessageGlyph name="page" size={14} ink={INK2} />');
     expect(thread).toContain("{`${t('eventMessages.onTheirPage')} · ${line}`}");
   });

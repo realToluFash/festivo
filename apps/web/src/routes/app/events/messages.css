@@ -2861,3 +2861,7 @@ textarea.mg-field::placeholder {
   color: var(--colorInkSecondary);
   font: 500 13.5px/1.35 var(--fontFamily);
 }
+
+.mg-new-pane {
+  display: contents;
+}

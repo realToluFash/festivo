@@ -287,6 +287,14 @@ export const MANY_STATES = [
   },
   { key: 'undone', name: 'Undone: back on the list, as they were' },
   { key: 'nothingRemoved', name: 'Only arrived guests selected: nothing removed' },
+  {
+    key: 'nothingRemovedTwelve',
+    name: 'Twelve arrived guests selected: nothing removed, the line kept to half the window at 320 (sc-173674)',
+  },
+  {
+    key: 'removedTwelveKept',
+    name: 'Removed with Undo, twelve arrived guests named and kept: the line kept to half the window at 320 (sc-173674)',
+  },
   { key: 'failed', name: 'Not saved: Nothing changed, with Try again' },
   { key: 'over', name: 'Over 2,000 selected: the narrowing line' },
   { key: 'viewOnly', name: 'Without guests.manage: no boxes and no bar' },
@@ -422,6 +430,17 @@ const SOME = ['sophie', 'tomas', 'nadia', 'seun'];
 const NO_COMPANIONS = ['tomas', 'nadia', 'seun'];
 const REMOVING = ['kwame', 'tomas', 'nadia', 'sophie'];
 const ARRIVED = 'kwame';
+const TWELVE = 12;
+
+/** The first twelve guests on the list arrived, for the tallest line the dock holds (sc-173674). */
+function twelveArrived(list: readonly Guest[]): { list: Guest[]; arrived: string[] } {
+  const arrived = list.slice(0, TWELVE).map((one) => one.id);
+
+  return {
+    list: arrived.reduce<Guest[]>((now, id) => arrivedIn(now, id, '18:05'), [...list]),
+    arrived,
+  };
+}
 
 export function manyStart(state: ManyState): ManyStart {
   const list = groupedWedding(sampleGuests(WEDDING));
@@ -528,6 +547,19 @@ export function manyStart(state: ManyState): ManyStart {
         selected: [ARRIVED],
         line: { kind: 'nothingRemoved', stayed: ['Kwame Mensah'] },
       };
+    case 'nothingRemovedTwelve': {
+      const twelve = twelveArrived(list);
+      const done = removeMany(twelve.list, new Set(twelve.arrived));
+
+      return { ...start, list: twelve.list, selected: twelve.arrived, line: done.line };
+    }
+    case 'removedTwelveKept': {
+      const twelve = twelveArrived(list);
+      const picked = [...twelve.arrived, ...list.slice(TWELVE, TWELVE + 4).map((one) => one.id)];
+      const done = removeMany(twelve.list, new Set(picked));
+
+      return { ...start, list: done.list, line: done.line, undo: done.removed };
+    }
     case 'failed':
       return {
         ...some,

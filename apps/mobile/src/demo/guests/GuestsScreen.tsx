@@ -31,6 +31,7 @@ import { useSideListWidth } from '../../layout/useLayout.ts';
 import { Ask } from '../../components/Summary.tsx';
 import { AddGuest, ChoosePeople, ReviewList } from './GuestAdd.tsx';
 import { EditGuest, MarkInvited, RecordReply } from './GuestEdit.tsx';
+import { conversationRowOn } from './GuestConversation.ts';
 import { GuestPage } from './GuestPage.tsx';
 import { remindOffered } from './SendReminder.ts';
 import { AgreeWhatsApp } from './GuestWhatsApp.tsx';
@@ -46,6 +47,7 @@ import {
   EDIT_STATES,
   PASTE_STATES,
   RECORD_STATES,
+  PASTED_STATES,
   REVIEW_STATES,
   cardWords,
   notCopiedLine,
@@ -79,6 +81,7 @@ import {
   sheetWordsIn,
 } from './GuestExportModel.ts';
 import { GuestsFailed, GuestsLoading, GuestsRows } from './GuestsList.tsx';
+import { pastedTextOf } from './PasteList.ts';
 import { GuestToast, GuestsCard, GuestsTitle, type Layout } from './GuestsParts.tsx';
 import { type SampleGuest, TODAY, WEDDING } from './GuestsSample.ts';
 import { W, say } from './GuestsWords.ts';
@@ -138,6 +141,7 @@ export function GuestsScreen({
   openOn = null,
   onShown,
   seats,
+  tell = null,
 }: {
   state: GuestsState | null;
   event: Shown;
@@ -157,6 +161,15 @@ export function GuestsScreen({
   /** sc-155983: Send reminder on a no-reply guest's details. */
   onRemind: (guest: SampleGuest) => void;
   onMakeLive: () => void;
+  /** sc-4330: the event's Tell guests sheet, opened over the guest's details on confirming Replace link. */
+  tell?: {
+    sheet: ReactNode;
+    onReplaced: (name: string, opener: ViewInstance | null) => void;
+    /** Send was pressed on Tell {name}? for the last replace, queued or not. */
+    sent: boolean;
+    told: string | null;
+    onToldClose: () => void;
+  } | null;
   /** sc-145124: the guest whose details open first, from Seating's guest states on a tablet. */
   openOn?: string | null;
   /** sc-155983: the guest whose details are open, or null, each time that changes. */
@@ -201,6 +214,7 @@ export function GuestsScreen({
   const [guestPhase, setGuestPhase] = useState(start.guestPhase);
   const [overlay, setOverlay] = useState(start.overlay);
   const [round, setRound] = useState(0);
+  const [pastedList, setPastedList] = useState(() => ({ text: pastedTextOf(state), at: 0 }));
   const [empty, setEmpty] = useState(start.empty);
   const [expanded, setExpanded] = useState<GroupKey[]>([]);
   const [toast, setToast] = useState<{ words: string; mark?: boolean } | null>(
@@ -214,6 +228,7 @@ export function GuestsScreen({
   );
   const [replies, setReplies] = useState(start.replies);
   const [replaced, setReplaced] = useState(start.replaced);
+  const replacedSent = start.replacedSent || tell?.sent === true;
   const [notReplaced, setNotReplaced] = useState(start.notReplaced);
   const [flagged, setFlagged] = useState(start.flagged);
   const [copyFailed, setCopyFailed] = useState(start.copyFailed);
@@ -568,12 +583,14 @@ export function GuestsScreen({
         locale={locale}
         replies={replies}
         replaced={replaced}
+        replacedSent={replacedSent}
         notReplaced={notReplaced}
         flagged={guest != null && flagged.includes(guest.key)}
         copyFailed={copyFailed ? notCopiedLine(state) : null}
         unmarked={unmarked}
         seat={guest == null ? null : seats?.[guest.key]}
         remind={guest != null && remindOffered(guest.kind, owner, closedOf(event, now))}
+        conversation={conversationRowOn(state, guest?.key ?? null)}
         status={status}
         nameRef={nameRef}
         refFor={refFor}
@@ -605,12 +622,13 @@ export function GuestsScreen({
       />
     ) : null;
 
+  const sentToast = toast ?? (tell?.told == null ? null : { words: tell.told });
   const told =
-    toast == null ? null : (
+    sentToast == null ? null : (
       <GuestToast
-        words={toast.words}
+        words={sentToast.words}
         action={
-          toast.mark === true
+          sentToast.mark === true
             ? {
                 label: W.markAsInvited,
                 onPress: () => {
@@ -620,7 +638,10 @@ export function GuestsScreen({
               }
             : null
         }
-        onClose={() => setToast(null)}
+        onClose={() => {
+          setToast(null);
+          tell?.onToldClose();
+        }}
         bottom={
           layout === 'phone'
             ? Math.max(insets.bottom - tokens.spaceXxs, tokens.spaceLg) +
@@ -632,9 +653,14 @@ export function GuestsScreen({
     );
 
   const adding =
-    overlay === 'add' || overlay === 'picker' || overlay === 'android' || overlay === 'review';
+    overlay === 'add' ||
+    overlay === 'picker' ||
+    overlay === 'android' ||
+    overlay === 'review' ||
+    overlay === 'pasted';
   const overlays = (
     <>
+      {tell?.sheet}
       {paste != null && pasteGuest != null && (
         <RecordReply
           locale={locale}
@@ -726,6 +752,7 @@ export function GuestsScreen({
             onConfirm={() => {
               from.current = 'replace';
               close();
+              tell?.onReplaced(guest.name, refs.current.replace ?? null);
               setNotReplaced(null);
               setReplaced(true);
               setFlagged((keys) => keys.filter((key) => key !== guest.key));
@@ -748,6 +775,10 @@ export function GuestsScreen({
               setGuests((all) => [...all, g].sort((a, b) => a.name.localeCompare(b.name)));
             }}
             onFromContacts={() => setOverlay(Platform.OS === 'android' ? 'android' : 'picker')}
+            onPasted={(text) => {
+              setPastedList((was) => ({ text, at: was.at + 1 }));
+              setOverlay('pasted');
+            }}
             picking={overlay === 'picker'}
             onPicked={() => setOverlay('review')}
             onPickClose={() => setOverlay('add')}
@@ -773,6 +804,25 @@ export function GuestsScreen({
               setToast({ words: say.manyAdded(count) });
             }}
             onPickAgain={() => setOverlay(Platform.OS === 'android' ? 'android' : 'picker')}
+          />
+          <ReviewList
+            key={`pasted:${round}:${pastedList.at}`}
+            open={overlay === 'pasted'}
+            start={null}
+            pasted={{
+              text: pastedList.text,
+              start:
+                pastedList.at === 0 && first != null && isIn(PASTED_STATES, first) ? first : null,
+            }}
+            opener={opener}
+            onClose={() => setOverlay('add')}
+            onAdded={(count) => {
+              setAdded((was) => was + count);
+              setOverlay(null);
+              setFilter('all');
+              setToast({ words: say.manyAdded(count) });
+            }}
+            onPickAgain={() => setOverlay('add')}
           />
         </>
       )}

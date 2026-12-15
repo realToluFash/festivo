@@ -1,6 +1,8 @@
-import type { ReactNode, Ref, RefObject } from 'react';
+import { type ReactNode, type Ref, type RefObject, useEffect, useEffectEvent, useRef } from 'react';
 import { StyleSheet, type TextInputInstance, View, type ViewInstance } from 'react-native';
 
+import { readOut } from '../../components/ReadOut.tsx';
+import { focusChecked } from '../../components/Field.tsx';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { Text, type TextHandle } from '../../components/Text.tsx';
@@ -17,8 +19,10 @@ import {
   type Answer,
   type Draft,
   type Messages,
+  type NotSent,
   type Open,
   type ReachedOf,
+  ANSWER_SECONDS,
   answering,
   channelsWords,
   checkOf,
@@ -30,13 +34,14 @@ import {
   noticeCreditsOf,
   linesUnder,
   resultOf,
+  spokenAt,
   tellNowBy,
   tellingBy,
   draftChip,
   toChip,
 } from './MessagesModel.ts';
 import { type ResendTicks, isPageOnly, reachViewOf, resendOf, resendTicksOf } from './Reach.ts';
-import { parkingReachOf } from './ReasonsSample.ts';
+import { parkingReachOf, parkingWentOn } from './ReasonsSample.ts';
 import {
   GUESTS,
   type GuestKey,
@@ -83,8 +88,11 @@ import {
   guestOf,
   headLineOf,
   languageOf,
+  nameOf,
+  noticeLineOf,
   quietLine,
   readsOnly,
+  tellsOfAnswer,
   refusalOf as noticeRefusal,
 } from './NoticeStates.ts';
 import { NW } from './NoticeWords.ts';
@@ -171,7 +179,6 @@ export interface Parts {
 
 const SAMPLE_CHANNELS: readonly ChannelKey[] = ['email', 'sms'];
 const HELD_CHANNELS: readonly ChannelKey[] = ['email', 'wa'];
-const EMAIL_ONLY: readonly ChannelKey[] = ['email'];
 
 function many(locale: string, channels = SAMPLE_CHANNELS): string {
   return say.onPageTold(channelsWords(channels, locale));
@@ -313,10 +320,13 @@ function guestParts(talk: Talk, key: GuestKey): Parts {
   const { m } = talk;
   if (key === 'unknown') return unknownParts(talk);
   const guest = guestOf(m, key);
+  const name = nameOf(guest);
   const kase = caseFor(m, key);
+  const untold = kase?.noChannel === true;
   const reader = m.reader ?? READER;
   const answer = m.answers[key];
   const done = m.done.includes(key) || key === 'marta';
+  const headLine = headLineOf(m, key, talk.locale);
   const at = m.doneAt[key];
   const history: ReactNode[] = [];
   const asked = (
@@ -417,7 +427,7 @@ function guestParts(talk: Talk, key: GuestKey): Parts {
       {history}
       {kase?.askedFirst !== true && tap?.first !== true && asked}
       {key === 'kwame' && kase == null && <SystemLine text={W.cameBySms} mark="sms" />}
-      {kase?.extras != null && noticeExtras(kase.extras, guest.name)}
+      {kase?.extras != null && noticeExtras(kase.extras, name)}
       {!doneLine && taps}
       {answer != null && (
         <HostBubble
@@ -426,8 +436,12 @@ function guestParts(talk: Talk, key: GuestKey): Parts {
           bits={[
             { word: W.onTheirPage, where: 'page' },
             { word: say.byAt(reader, answer.time) },
-            noticeBit(answer),
-            { word: answer.seen == null ? W.notSeenYet : say.seenAt(answer.seen) },
+            ...(tellsOfAnswer(answer)
+              ? [
+                  noticeBit(answer),
+                  { word: answer.seen == null ? W.notSeenYet : say.seenAt(answer.seen) },
+                ]
+              : []),
           ]}
         />
       )}
@@ -468,10 +482,17 @@ function guestParts(talk: Talk, key: GuestKey): Parts {
     );
 
   return {
-    title: guest.name,
-    line: headLineOf(m, key, talk.locale),
+    title: name,
+    line: headLine === '' ? undefined : headLine,
     right,
-    lead: <Avatar initials={guest.initials} side={44} tone={0} />,
+    lead: (
+      <Avatar
+        initials={guest.initials}
+        side={44}
+        tone={0}
+        glyph={guest.initials === '' ? 'person' : undefined}
+      />
+    ),
     under:
       stopped == null ? undefined : (
         <StoppedInset
@@ -491,10 +512,10 @@ function guestParts(talk: Talk, key: GuestKey): Parts {
       stopFoot(
         m,
         <AnswerBox
-          name={guest.name}
+          name={name}
           channel={tellingBy(m, key)}
-          cost={noticeCostOf(m, key)}
-          others={tellNowBy(m, key)}
+          cost={untold ? null : noticeCostOf(m, key)}
+          others={untold ? [] : tellNowBy(m, key)}
           value={talk.typed}
           reason={talk.closed}
           fieldRef={talk.answerRef}
@@ -564,14 +585,19 @@ function noticeOf(talk: Talk, key: GuestKey, kase: NoticeCase) {
       refusal == null ? undefined : (
         <RefusedLines
           refusal={refusal}
-          name={guestOf(m, key).name}
+          name={nameOf(guestOf(m, key))}
           channel={by}
           onTellBy={(channel) => talk.dispatch({ type: 'tellBy', key, channel })}
         />
       ),
     quiet: refusal == null && kase.quiet != null ? quietLine(by, kase.quiet) : null,
     ask: kase.ask == null ? undefined : <NoticeAsk start={kase.ask} />,
+    ...lineOf(noticeLineOf(nameOf(guestOf(m, key)), kase, CHANNEL_IN_LINE[by])),
   };
+}
+
+function lineOf(line: string | undefined): { line?: string } {
+  return line == null ? {} : { line };
 }
 
 function othersOf(key: GuestKey, kase: NoticeCase): readonly ChannelKey[] {
@@ -598,20 +624,84 @@ export function Resend({ talk, of }: { talk: Talk; of: ReachedOf }) {
   );
 }
 
+function notSentWords(notSent: NotSent, locale: string): string {
+  const offline = notSent.why === 'offline';
+  if (notSent.at == null) return offline ? W.sendOffline : W.sendRefused;
+  const day = dayWords(notSent.at.date, locale);
+
+  return offline
+    ? say.notScheduledOffline(day, notSent.at.time)
+    : say.notScheduledRefused(day, notSent.at.time);
+}
+
+/** In the demo, Soirely answers a Try again after ANSWER_SECONDS (#172703). Then focus goes to the countdown's Cancel, back to Try again if it failed again, or to the box once a Schedule goes, said only then. */
+function useRetryAnswer(
+  talk: Talk,
+  draft: Draft,
+  index: number | undefined,
+  refs: { retry: RefObject<ViewInstance | null>; cancel: RefObject<ViewInstance | null> },
+) {
+  const notSent = draft.notSent;
+  const waiting = notSent?.waiting === true;
+  const onAnswer = useEffectEvent(() => {
+    if (index == null || notSent == null) return;
+    talk.dispatch({ type: 'answeredEarlier', index });
+    if (notSent.again != null) {
+      setTimeout(() => moveScreenReaderFocus(refs.retry.current), 350);
+      return;
+    }
+    if (notSent.at == null) {
+      setTimeout(() => moveScreenReaderFocus(refs.cancel.current), 350);
+      return;
+    }
+    readOut(say.scheduledSaid(dayWords(notSent.at.date, talk.locale), notSent.at.time));
+    setTimeout(() => focusChecked(talk.bodyRef), 350);
+  });
+
+  useEffect(() => {
+    if (!waiting) return undefined;
+    const timer = setTimeout(() => onAnswer(), ANSWER_SECONDS * 1000);
+
+    return () => clearTimeout(timer);
+  }, [waiting]);
+}
+
+/** An earlier message counting down is said at 10, 5 and 0, as the box's own is (MessagesScreen). */
+function useEarlierSaid(draft: Draft, earlier: boolean) {
+  const step = draft.step;
+  const seconds = draft.seconds;
+  const count = resultOf(draft).count;
+
+  useEffect(() => {
+    if (!earlier) return;
+    if (step === 'countdown') {
+      const words = spokenAt(seconds, count);
+      if (words != null) readOut(words);
+    } else if (step === 'sending' && seconds === 0) readOut(say.queued(count));
+  }, [earlier, step, seconds, count]);
+}
+
 /** A message the hosts sent: their words, then where it went and what happened (the receipt once it is sent). */
 function SentMessage({
   talk,
   draft,
   last,
   follow = false,
+  index,
 }: {
   talk: Talk;
   draft: Draft;
   last: boolean;
   follow?: boolean;
+  /** Its place among the thread's earlier messages, for one that failed or counts after a Cancel (sc-134137). */
+  index?: number;
 }) {
   const result = resultOf(draft);
   const pageOnly = isPageOnly({ draft }, 'draft');
+  const retryRef = useRef<ViewInstance>(null);
+  const cancelRef = useRef<ViewInstance>(null);
+  useRetryAnswer(talk, draft, index, { retry: retryRef, cancel: cancelRef });
+  useEarlierSaid(draft, !last && index != null);
   const view = pageOnly && last && draft === talk.m.draft ? reachViewOf(talk.m, 'draft') : null;
   const time = draft.step === 'sent' || !last || follow ? say.byAt(READER, draft.time) : draft.time;
   const reached = say.reached(result.reached, result.count);
@@ -664,6 +754,21 @@ function SentMessage({
       {last && draft.step === 'failed' && (
         <FailedLine retryRef={talk.refFor('retry')} onRetry={talk.onRetry} />
       )}
+      {!last && index != null && draft.step === 'countdown' && (
+        <CountdownLine
+          seconds={draft.seconds}
+          cancelRef={cancelRef}
+          onCancel={() => talk.dispatch({ type: 'cancelEarlier', index })}
+        />
+      )}
+      {!last && index != null && draft.notSent != null && (
+        <FailedLine
+          text={notSentWords(draft.notSent, talk.locale)}
+          waiting={draft.notSent.waiting === true}
+          retryRef={retryRef}
+          onRetry={() => talk.dispatch({ type: 'retryEarlier', index })}
+        />
+      )}
       {last && talk.m.resending && <Resend talk={talk} of="draft" />}
     </>
   );
@@ -690,7 +795,7 @@ function ownParts(talk: Talk, followUp: string): Own {
   const toWord = say.toGroup(draftChip(draft));
   const earlier = [
     ...thread.earlier.map((one, index) => (
-      <SentMessage key={index} talk={talk} draft={one} last={false} />
+      <SentMessage key={index} talk={talk} draft={one} last={false} index={index} />
     )),
     ...(thread.earlier.length > 0
       ? [<SystemLine key="followUp" text={say.followUpLine(resultOf(draft).count)} mark="group" />]
@@ -1091,7 +1196,7 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
   if (key === 'parking' || key === 'receipts') {
     const held = key === 'receipts';
     const reach = held ? RECEIPTS : parkingReachOf(m.sample);
-    const told = held ? HELD_CHANNELS : m.sample === 'reasons' ? EMAIL_ONLY : undefined;
+    const told = held ? HELD_CHANNELS : parkingWentOn(m.sample);
 
     return {
       title: PARKING,
