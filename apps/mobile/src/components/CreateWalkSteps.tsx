@@ -591,7 +591,7 @@ export function CountryStep({
   ]);
 
   const top = (
-    <>
+    <View style={styles.countryTop}>
       <StepWords look={look} words={stepWords} />
       <Question ref={question} words={t('createOrganisation.whereTitle')} size={sizes.question} />
       {walk.refusal != null && line == null && (
@@ -614,7 +614,7 @@ export function CountryStep({
           testID="createWalk.notAvailable"
         />
       )}
-    </>
+    </View>
   );
   const deviceGroup = !searching && device != null && (
     <View style={styles.deviceGroup}>
@@ -639,8 +639,8 @@ export function CountryStep({
   );
 
   return (
-    <View style={!look.phone && searching ? styles.shrink : styles.fill}>
-      {!look.phone && <View style={styles.wideTop}>{top}</View>}
+    <View style={styles.fill}>
+      {!look.phone && top}
       <FlatList
         ref={list}
         data={items}
@@ -919,7 +919,7 @@ export function WideCard({ walk, email, naming }: { walk: Walk; email: string; n
 }
 
 const styles = StyleSheet.create({
-  // flexShrink: 1 is the fix: flex: 1 shrinks by 0, so after a search the list kept its content height and ran past the card's foot (sc-149666).
+  // Keep the country list shrinkable when the keyboard limits the card (sc-149666).
   fill: { flexGrow: 1, flexShrink: 1, flexBasis: 0 },
   shrink: { flexGrow: 0, flexShrink: 1, flexBasis: 'auto' },
   noMatch: { paddingTop: tokens.spaceXxl, paddingHorizontal: tokens.spaceSm },
@@ -945,7 +945,7 @@ const styles = StyleSheet.create({
   nameFieldBeside: { flex: 1 },
   header: { gap: tokens.spaceXl, paddingTop: tokens.spaceLg },
   headerWide: { paddingTop: tokens.spaceXl },
-  wideTop: { gap: 18 },
+  countryTop: { gap: 18 },
   wideList: { flexGrow: 0, flexShrink: 1 },
   deviceGroup: { gap: tokens.spaceSm },
   group: { paddingTop: 13, paddingBottom: tokens.spaceXxs, backgroundColor: tokens.colorCard },

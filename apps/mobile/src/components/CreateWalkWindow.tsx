@@ -201,7 +201,6 @@ export function CreateWalkWindow<Made>({
   const holding = useRef<TextInputInstance | null>(null);
   const creating = walk.sent === 'creating';
   const [termsTold, setTermsTold] = useState<object | undefined>(undefined);
-  const searching = walk.query.trim() !== '';
   const leaves = useLeaveAsk(
     open && !creating && newOrganisationEntered(walk),
     () => setWalk((now) => ({ ...now, asking: true })),
@@ -597,7 +596,7 @@ export function CreateWalkWindow<Made>({
       testID="createWalk.cancel"
     />
   );
-  const fills = walk.step === 2 && !searching;
+  const fills = walk.step === 2;
 
   return (
     <Modal
@@ -801,7 +800,7 @@ function roomPadding(landscape: boolean, keysUp: boolean) {
 }
 
 const styles = StyleSheet.create({
-  // flexShrink: 1 is the fix: flex: 1 shrinks by 0, so after a search the list kept its content height and ran past the card's foot (sc-149666).
+  // Let the country step shrink above its footer when the keyboard is up (sc-149666).
   fill: { flexGrow: 1, flexShrink: 1, flexBasis: 0 },
   shrink: { flexGrow: 0, flexShrink: 1, flexBasis: 'auto' },
   clip: { overflow: 'hidden' },
