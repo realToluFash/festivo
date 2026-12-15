@@ -5700,7 +5700,7 @@
   "eventMessages": {
     "whatsAppNoticeUnavailableDelivery": "WhatsApp message unavailable in {{language}}",
     "whatsAppNoticeUnavailable": "Soirely’s WhatsApp message cannot be sent in {{language}} at the moment.",
-    "answerWindowClosed": "Nothing was sent. The 24 hours after their last WhatsApp message ran out while you were writing.",
+    "answerWindowClosed": "Rien n’a été envoyé. Le délai de 24 heures à compter du dernier message WhatsApp de la personne invitée a expiré pendant que vous écriviez.",
     "answerWindowTemplate": "Send again to tell them with Soirely’s approved WhatsApp message.",
     "needsYou": "Needs you",
     "notMatched": "Not matched",
