@@ -1,0 +1,38 @@
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+    timeout: 30000
+- tapOn:
+    id: messages.mini
+- extendedWaitUntil:
+    visible:
+      id: messages.channel.whatsapp
+    timeout: 10000
+- waitForAnimationToEnd
+- tapOn:
+    id: messages.channel.sms
+- tapOn:
+    id: messages.channel.whatsapp
+- tapOn:
+    id: messages.subject
+- inputText: 'Doors open'
+- tapOn:
+    id: messages.body
+- inputText: 'Gates open at five.'
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.send
+- takeScreenshot: composed-keys-up
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check
+    timeout: 15000
+- waitForAnimationToEnd
+- assertVisible:
+    id: messages.check.to
+- takeScreenshot: check-opened-keys-up
