@@ -44,6 +44,7 @@ import {
   outReach,
   outTitle,
   outsIn,
+  rowOf,
   toLine,
   toldWords,
   wentOnOf,
@@ -294,7 +295,7 @@ function Thread({
     if (sched != null) return <ScheduledThread sched={sched} state={state} />;
   }
 
-  return <ManyThread id={id} />;
+  return <ManyThread id={id} state={state} onDone={onDone} />;
 }
 
 const ANSWER_BY = {
@@ -819,8 +820,42 @@ export function FollowHead({ id }: { id: ConvoId }) {
   return isSentTo(id) ? <SentToHead id={id} /> : <ManyHead id={id} />;
 }
 
+/** A message to many's Mark as done while Not reached keeps it in Needs you, and Mark as waiting once marked done (AC 23); it stays in Done when a bounce comes later. */
+function ManyMark({ id, onDone }: { id: ConvoId; onDone: (id: ConvoId) => void }) {
+  const { inbox, act, keys, focus, to: event } = useInbox();
+
+  if (!event.manage) return null;
+  if (inbox.done.includes(id))
+    return (
+      <button
+        type="button"
+        className="desk-text"
+        aria-keyshortcuts={keys ? 'E' : undefined}
+        onClick={() => {
+          act({ kind: 'waiting', id });
+          focus('heading');
+        }}
+      >
+        {MW.markAsWaiting}
+      </button>
+    );
+  if (rowOf(inbox, id, event.book.groups).tag?.kind !== 'waiting') return null;
+
+  return (
+    <button
+      type="button"
+      className="desk-text"
+      aria-keyshortcuts={keys ? 'E' : undefined}
+      onClick={() => onDone(id)}
+    >
+      <Glyph name="tick" size={17} weight={2.3} />
+      {MW.markAsDone}
+    </button>
+  );
+}
+
 /** A conversation with many guests: its mark, its title and who it went to. */
-function ManyHead({ id }: { id: ConvoId }) {
+function ManyHead({ id, action }: { id: ConvoId; action?: ReactNode }) {
   const { inbox, to: event } = useInbox();
   const { first, to, world, title } = manyOf(inbox, id);
   const line =
@@ -834,20 +869,42 @@ function ManyHead({ id }: { id: ConvoId }) {
           .join(' · ')
       : `${many('guests', first.change.count)} · ${listed(first.change.channels.map(channelWord))}`;
 
-  return <Head lead={<LeadMark lead={{ kind: 'many' }} size={44} />} title={title} line={line} />;
+  return (
+    <Head
+      lead={<LeadMark lead={{ kind: 'many' }} size={44} />}
+      title={title}
+      line={line}
+      action={action}
+    />
+  );
 }
 
-function ManyThread({ id }: { id: ConvoId }) {
+function ManyThread({
+  id,
+  state,
+  onDone,
+}: {
+  id: ConvoId;
+  state: MessagesState | null;
+  onDone: (id: ConvoId) => void;
+}) {
   const { inbox, to: event } = useInbox();
+  const doneAt = inbox.done.includes(id) ? inbox.doneAt[id] : undefined;
+  const reader = readerOf(state)?.name ?? READER;
   const { first, fixed, to, world, title } = manyOf(inbox, id);
   const resending = inbox.resend?.thread === id;
   const toThem = id === 'invite' || first?.invite != null;
 
   return (
     <div className="mg-in">
-      <ManyHead id={id} />
+      <ManyHead id={id} action={<ManyMark id={id} onDone={onDone} />} />
       <ol className="mg-stream" role="log" aria-live="off" ref={newestInView} aria-label={title}>
         <StreamItems thread={id} />
+        {doneAt != null && (
+          <SystemLine glyph="tick">
+            {filled(MW.doneByMany, { name: reader, time: doneAt })}
+          </SystemLine>
+        )}
         {resending && (
           <li className="mg-said is-host">
             <ResendCard />
