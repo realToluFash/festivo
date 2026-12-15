@@ -115,12 +115,17 @@ const SHARERS = [
   { name: 'Abena Mensah', line: SHARED_NUMBER },
 ] as const;
 
+/** The open conversation's own check, so E fails where its Mark as done or Mark as waiting would. */
+export type SortKey = (fails: ((id: ConvoId) => boolean) | null) => void;
+
 export function ConversationPane({
   state,
   onDone,
+  onSortKey,
 }: {
   state: MessagesState | null;
   onDone: (id: ConvoId) => void;
+  onSortKey: SortKey;
 }) {
   const { inbox } = useInbox();
   const pane = inbox.pane;
@@ -142,7 +147,7 @@ export function ConversationPane({
       ) : pane.kind === 'reached' ? (
         <ReachedView key={pane.thread} of={pane.of} thread={pane.thread} state={state} />
       ) : pane.kind === 'convo' ? (
-        <Thread key={pane.id} id={pane.id} state={state} onDone={onDone} />
+        <Thread key={pane.id} id={pane.id} state={state} onDone={onDone} onSortKey={onSortKey} />
       ) : (
         <Idle />
       )}
@@ -287,14 +292,17 @@ function Thread({
   id,
   state,
   onDone,
+  onSortKey,
 }: {
   id: ConvoId;
   state: MessagesState | null;
   onDone: (id: ConvoId) => void;
+  onSortKey: SortKey;
 }) {
   const { inbox } = useInbox();
 
-  if (isGuest(id) || id === 'unknown') return <GuestThread id={id} state={state} onDone={onDone} />;
+  if (isGuest(id) || id === 'unknown')
+    return <GuestThread id={id} state={state} onDone={onDone} onSortKey={onSortKey} />;
   if (isSentTo(id)) return <SentToThread id={id} />;
   if (id === 'auto')
     return (
@@ -324,10 +332,12 @@ function GuestThread({
   id,
   state,
   onDone,
+  onSortKey,
 }: {
   id: GuestId | 'unknown';
   state: MessagesState | null;
   onDone: (id: ConvoId) => void;
+  onSortKey: SortKey;
 }) {
   const { inbox, act, keys, focus, say, to } = useInbox();
   const [picking, setPicking] = useState(state === 'matchPicker' && id === 'unknown');
@@ -353,6 +363,12 @@ function GuestThread({
   const markDone = () => {
     if (!doneFail.fails()) onDone(id);
   };
+  useEffect(() => {
+    onSortKey((one) => one === id && (done ? waitFail.fails() : doneFail.fails()));
+    return () => {
+      onSortKey(null);
+    };
+  });
   const change = (
     <button type="button" className="desk-text" onClick={() => setPicking(true)}>
       {MW.changeGuest}

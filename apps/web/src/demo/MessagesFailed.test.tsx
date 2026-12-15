@@ -103,6 +103,34 @@ describe('a request that did not go (sc-3976, #179022)', () => {
     );
   });
 
+  it('says E did not mark it done either, then marks it done the next time', SLOW, async () => {
+    await messages('markDoneFailed');
+    const list = screen.getByRole('region', { name: 'Messages' });
+    const needs = within(list).getByRole('heading', { name: /^Needs you/u }).textContent;
+
+    screen.getByRole('button', { name: 'Mark as done' }).focus();
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'e' });
+
+    expect((await screen.findByRole('alert', {}, WAIT)).textContent).toBe(
+      'Not marked done. It is still in Needs you. Check your connection and try again.',
+    );
+    expect(within(list).getByRole('heading', { name: /^Needs you/u }).textContent).toBe(needs);
+
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'e' });
+
+    expect(within(list).getByRole('heading', { name: /^Needs you/u }).textContent).not.toBe(needs);
+  });
+
+  it('says E did not mark it as waiting either', SLOW, async () => {
+    await messages('markWaitingFailed');
+    screen.getByRole('button', { name: 'Mark as waiting' }).focus();
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'e' });
+
+    expect((await screen.findByRole('alert', {}, WAIT)).textContent).toBe(
+      'Not marked as waiting. It is still in Done. Try again in a moment.',
+    );
+  });
+
   it('keeps Who is this? open with the pick when Choose the guest is refused', SLOW, async () => {
     await messages('chooseGuestFailed');
     fireEvent.click(screen.getByRole('button', { name: 'Choose the guest' }));
