@@ -1,4 +1,4 @@
-# sc-176454: the app's check before Send, its See all, Choose guests and Who it reached with guests on the email stop list, at ${ORIENT}. Needs ${EV}, ${MSG}, ${LAYOUT}, ${ORIENT}, ${METRO_URL}.
+# sc-176454: the app's check before Send and its See all, with guests on the email stop list, at ${ORIENT}. Needs ${EV}, ${LAYOUT}, ${ORIENT}, ${METRO_URL}.
 appId: host.exp.Exponent
 ---
 - setOrientation: ${ORIENT}
@@ -29,10 +29,8 @@ appId: host.exp.Exponent
     element:
       id: messages.check.seeAll
     timeout: 10000
-    optional: true
 - tapOn:
     id: messages.check.seeAll
-    optional: true
 - waitForAnimationToEnd
 - extendedWaitUntil:
     visible:
