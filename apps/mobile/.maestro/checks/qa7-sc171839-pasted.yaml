@@ -1,0 +1,30 @@
+# sc-171839 (qa7): with the worked example copied, the paste control opens Pasted list with its rows, then the discard sheet on Cancel.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}?area=guests
+- extendedWaitUntil: { visible: { id: 'guests.add' }, timeout: 30000 }
+- waitForAnimationToEnd
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn: { id: 'guests.add' }
+      - extendedWaitUntil: { visible: { id: 'guests.add.pasteList' }, timeout: 8000 }
+- waitForAnimationToEnd
+- tapOn: { id: 'guests.add.pasteList' }
+- extendedWaitUntil: { visible: { id: 'guests.review' }, timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: pasted-${ORIENT}
+- swipe: { start: '50%,75%', end: '50%,25%', duration: 600 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'guests.review.add' }
+- takeScreenshot: pasted-rows-b-${ORIENT}
+- swipe: { start: '50%,75%', end: '50%,25%', duration: 600 }
+- swipe: { start: '50%,75%', end: '50%,25%', duration: 600 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'guests.review.add' }
+- takeScreenshot: pasted-rows-c-${ORIENT}
+- tapOn: { id: 'guests.review.cancel' }
+- extendedWaitUntil: { visible: { id: 'guests.review.keep' }, timeout: 8000 }
+- waitForAnimationToEnd
+- takeScreenshot: pastedDiscard-${ORIENT}

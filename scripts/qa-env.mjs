@@ -6688,6 +6688,28 @@ function chrome() {
   ]);
 }
 
+// On this Xcode `simctl pbcopy` leaves the simulator clipboard empty; the Mac's pbcopy in a UTF-8
+// locale, then `pbsync host`, is what lands it (sc-171839). The sync takes a few seconds.
+async function clipboard(args) {
+  const { open } = simulatorFor(args);
+  const text = args.filter((arg) => !['--ipad', '--se', '--phone'].includes(arg)).join(' ');
+  if (text === '')
+    throw new Error("clipboard '<text>' [--ipad|--se] — the text to put on the simulator");
+  const device = simulatorDevice(CONFIG.simulators[open].name);
+  if (!device) throw new Error(`no ${CONFIG.simulators[open].name} simulator — run setup`);
+  if (device.state !== 'Booted')
+    throw new Error(`the ${open} simulator is shut: \`xcrun simctl boot ${device.udid}\``);
+  const copied = spawnSync('pbcopy', [], {
+    input: text,
+    env: { ...process.env, LANG: 'en_US.UTF-8' },
+  });
+  if (copied.status !== 0) throw new Error('pbcopy failed on the Mac');
+  run('xcrun', ['simctl', 'pbsync', 'host', device.udid]);
+  console.log(
+    `Copied ${text.length} characters to the ${open} simulator's clipboard; allow a few seconds before pasting.`,
+  );
+}
+
 async function push(args) {
   const answer = await fetch(`${CONFIG.urls.smocker}/history`);
   if (!answer.ok) throw new Error(`Smocker answered ${answer.status} at ${CONFIG.urls.smocker}`);
@@ -7404,6 +7426,7 @@ const COMMANDS = {
   release,
   'release-build': releaseBuildInUnit,
   push,
+  clipboard,
   link,
   'sandbox-return': sandboxReturn,
   talkback,

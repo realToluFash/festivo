@@ -1,0 +1,7 @@
+# sc-171839 (qa7), Android: puts a multi-line list on the system clipboard from a Chrome textarea (Maestro's setClipboard does not reach it). Open the data: URL first with adb; the page's copy button sits under the textarea.
+appId: com.android.chrome
+---
+- tapOn: { text: 'No thanks', optional: true }
+- tapOn: { point: '26%,39%' }
+- waitForAnimationToEnd
+- takeScreenshot: copied
