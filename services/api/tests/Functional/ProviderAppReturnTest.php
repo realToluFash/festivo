@@ -36,11 +36,17 @@ final class ProviderAppReturnTest extends ApiTestCase
 
     private const string VERIFIER = 'the-app-verifier-of-forty-three-characters-or-more';
 
-    private const string RETURN_URI = 'http://localhost:8080/api/auth/oauth/apple/return';
-
-    private const string GOOGLE_RETURN_URI = 'http://localhost:8080/api/auth/oauth/google/return';
-
     private const string GOOGLE_APP_LINK = 'https://soirely.test/oauth/google/app';
+
+    private static function returnUri(): string
+    {
+        return (string) ($_SERVER['OAUTH_APPLE_RETURN_URI'] ?? $_ENV['OAUTH_APPLE_RETURN_URI'] ?? \getenv('OAUTH_APPLE_RETURN_URI'));
+    }
+
+    private static function googleReturnUri(): string
+    {
+        return (string) ($_SERVER['OAUTH_GOOGLE_RETURN_URI'] ?? $_ENV['OAUTH_GOOGLE_RETURN_URI'] ?? \getenv('OAUTH_GOOGLE_RETURN_URI'));
+    }
 
     protected function setUp(): void
     {
@@ -135,7 +141,7 @@ final class ProviderAppReturnTest extends ApiTestCase
         $this->exchange($this->returned('app-state'), self::VERIFIER, null);
 
         self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
-        self::assertSame([['code' => 'apple-code', 'redirectUri' => self::RETURN_URI, 'appReturn' => false]], self::service(TestCodeRedeemer::class)->redeemed);
+        self::assertSame([['code' => 'apple-code', 'redirectUri' => self::returnUri(), 'appReturn' => false]], self::service(TestCodeRedeemer::class)->redeemed);
     }
 
     #[Test]
@@ -240,7 +246,7 @@ final class ProviderAppReturnTest extends ApiTestCase
 
         self::assertSame(200, $this->statusCode(), Json\encode($body));
         self::assertIsString($body['proof'] ?? null);
-        self::assertSame([['code' => 'google-code', 'redirectUri' => self::GOOGLE_RETURN_URI, 'appReturn' => true]], self::service(TestCodeRedeemer::class)->redeemed);
+        self::assertSame([['code' => 'google-code', 'redirectUri' => self::googleReturnUri(), 'appReturn' => true]], self::service(TestCodeRedeemer::class)->redeemed);
 
         $this->prove($user, 'google', ['handle' => $handle, 'codeVerifier' => self::VERIFIER]);
         self::assertSame(ErrorCode::OAuthTokenInvalid->type(), $this->last()['type'], 'a handle works once');
@@ -284,7 +290,7 @@ final class ProviderAppReturnTest extends ApiTestCase
             'codeChallenge' => Str\trim_right(Str\replace_every(\base64_encode(\hash('sha256', self::VERIFIER, true)), ['+' => '-', '/' => '_']), '='),
         ]));
         self::assertSame(201, $this->statusCode());
-        self::assertSame('apple' === $provider ? self::RETURN_URI : self::GOOGLE_RETURN_URI, $this->last()['redirectUri'] ?? null);
+        self::assertSame('apple' === $provider ? self::returnUri() : self::googleReturnUri(), $this->last()['redirectUri'] ?? null);
     }
 
     private function returned(string $state, ?string $appleUser = null): string
@@ -333,12 +339,12 @@ final class ProviderAppReturnTest extends ApiTestCase
     }
 
     /** @return array<string, mixed> */
-    private function exchange(#[SensitiveParameter] string $handle, #[SensitiveParameter] string $verifier, ?string $redirectUri = self::RETURN_URI): array
+    private function exchange(#[SensitiveParameter] string $handle, #[SensitiveParameter] string $verifier, ?string $redirectUri = ''): array
     {
         $this->client->request('POST', '/api/auth/oauth/apple/handle', server: ['CONTENT_TYPE' => 'application/json'], content: Json\encode([
             'handle' => $handle,
             'codeVerifier' => $verifier,
-            ...(null === $redirectUri ? [] : ['redirectUri' => $redirectUri]),
+            ...(null === $redirectUri ? [] : ['redirectUri' => '' === $redirectUri ? self::returnUri() : $redirectUri]),
         ]));
 
         return $this->last();
