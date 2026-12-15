@@ -1225,7 +1225,6 @@
     "audit.field.invoice": "Fatura",
     "audit.field.paddleReason": "Motivo da Paddle",
     "audit.what.organisation.card_cancelled": "Cancelou a subscrição paga com cartão da organização {target} quando o contrato entrou em vigor",
-    "audit.field.contract": "Contrato",
     "audit.field.subscription": "Subscrição do Paddle",
     "validation.refund_amount_blank": "Introduza o valor.",
     "validation.refund_amount_like": "Introduza um valor como 49,50.",
