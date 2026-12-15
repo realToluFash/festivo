@@ -66,8 +66,16 @@ describe('NewEvent.tsx puts each proposal where the product does (#179154, #1791
     expect(newEvent).toContain("afterName={assistant?.strip('venueName')}");
   });
 
-  it('gives the dates their proposal slot, 12 pt under Ends hint', () => {
-    expect(newEvent).toContain("proposal={pastLines(assistant?.strip('end'), true)}");
-    expect(newEvent).toMatch(/pastLines: \{ marginTop: tokens\.spaceLg - tokens\.spaceXs \}/u);
+  it('puts Ends proposal 12 pt under its hint once, whether the demo or DatePair adds it (#179537)', () => {
+    const edits = readFileSync(join('src', 'components', 'EventEdits.tsx'), 'utf8');
+    const added = /marginTop: tokens\.spaceLg - tokens\.spaceXs \}/u;
+    const inDemo = /pastLines: \{ marginTop: tokens\.spaceLg - tokens\.spaceXs \}/u.test(newEvent);
+    const inPair = /proposalAfterLines: \{ marginTop: tokens\.spaceLg - tokens\.spaceXs \}/u.test(
+      edits,
+    );
+    expect(added.test(newEvent) || added.test(edits)).toBe(true);
+    expect(inDemo && inPair, 'DatePair now adds the 12 pt: drop pastLines from NewEvent.tsx.').toBe(
+      false,
+    );
   });
 });
