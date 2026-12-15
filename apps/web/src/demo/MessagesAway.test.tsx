@@ -92,6 +92,25 @@ describe('a New message’s Cancel answered elsewhere, at a desk (ux #172989 on 
   );
 
   it(
+    'keeps the open New above the Cancelled row once its Send is pressed on the screen',
+    SLOW,
+    async () => {
+      await messages('newCancelledInNew');
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+      await screen.findByRole('alertdialog', { name: 'Check it before it goes' }, WAIT);
+      const rows = within(list())
+        .getAllByRole('link')
+        .map((row) => row.getAttribute('aria-label') ?? '');
+      const cancelled = rows.findIndex((label) => label.startsWith('Band call at five, '));
+      const open = rows.findIndex((label) => label.startsWith('New message, '));
+
+      expect(open).toBeGreaterThan(-1);
+      expect(cancelled).toBe(open + 1);
+    },
+  );
+
+  it(
     'opens New from the row with its words and the cancelled line, the other New set aside',
     SLOW,
     async () => {

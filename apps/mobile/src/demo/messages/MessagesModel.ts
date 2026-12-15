@@ -2585,13 +2585,14 @@ export function sectionsOf(m: Messages): Sections {
   const open = waiting.filter((one) => one.draft === m.draft && isNew(one));
   const others = waiting.filter((one) => !open.includes(one));
   const setAside = (one: Own) => !away(one) && unsent(one);
+  const sending = (one: Own) => !away(one) && !unsent(one);
 
   return {
     top: [
       ...open,
       ...latestFirst(others.filter(away)),
       ...others.filter(setAside),
-      ...others.filter((one) => !away(one) && !setAside(one)),
+      ...others.filter(sending),
     ].map(own),
     needs: [
       ...changeNeeds,
