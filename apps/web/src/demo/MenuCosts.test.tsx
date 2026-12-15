@@ -240,6 +240,19 @@ describe('Costs (sc-164045)', () => {
     expect((document.activeElement as HTMLElement).className).toBe('link-button');
   });
 
+  it(
+    'keeps the failed save line after a removal that arrived while it was in flight',
+    SLOW,
+    async () => {
+      await open('costsRemovedOffline');
+      expect(said()).toBe(CSW.offline);
+      const both = `${CSW.removedOne('Chin chin')} ${CSW.offline}`;
+      await vi.waitFor(() => expect(said()).toBe(both), WAIT);
+      save();
+      expect(said()).toBe(CSW.noChange);
+    },
+  );
+
   it('is not found without budget.read or menu.manage', SLOW, async () => {
     for (const more of ['&budget=no', '&manage=no']) {
       cleanup();
