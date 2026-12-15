@@ -1,4 +1,4 @@
-# sc-171229 (ORIENT: PORTRAIT or LANDSCAPE_LEFT): past the hourly ask budget, Ask an owner on Make live past the plan's live events can be pressed again: the press clears the limited line, and the answer, still past the limit, shows it again. Needs DRAFT, a draft with the plan's live events in use, signed in without billing.manage and past the budget.
+# sc-171229 (ORIENT: PORTRAIT or LANDSCAPE_LEFT): past the hourly ask budget, Ask an owner on Make live past the plan's live events can be pressed again: the press is accepted again and the answer, still past the limit, shows the limited line again; whether the press clears the line in between is judged from the `pressed` shot, since the 429 may answer too fast to assert it. Needs DRAFT, a draft with the plan's live events in use, signed in without billing.manage and past the budget.
 appId: host.exp.Exponent
 ---
 - setOrientation: ${ORIENT}
