@@ -7548,6 +7548,7 @@
     "creditsLeft_many": "{{count, number}} de crédits restants",
     "drafting": "Rédaction d’après la demande « {{client}} »…",
     "proposed": "Proposition",
+    "proposedFor": "Proposed for {{field}}. {{source}}",
     "accept": "Accepter",
     "dismiss": "Écarter",
     "acceptField": "Accepter « {{field}} »",

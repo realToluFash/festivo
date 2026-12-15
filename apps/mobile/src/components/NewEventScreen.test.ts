@@ -26,6 +26,18 @@ function refusal(violations: { propertyPath: string; message: string; code: stri
   return new ApiError(problem, new Response(JSON.stringify(problem), { status: 422 }));
 }
 
+describe('enquiry proposals follow their field’s messages (sc-31233)', () => {
+  it('reads a field’s error or help before its proposal', () => {
+    const field = readFileSync(join('src', 'components', 'EventField.tsx'), 'utf8');
+    expect(field).toContain('[headID, boxID, linesID, afterID]');
+  });
+
+  it('reads the date and time controls and their messages before the proposal', () => {
+    const edits = readFileSync(join('src', 'components', 'EventEdits.tsx'), 'utf8');
+    expect(edits).toContain('[pairID, linesID, proposalID]');
+  });
+});
+
 describe("the app's New event refuses on its fields (sc-48607)", () => {
   it('focuses Event name when a blank event is sent', () => {
     const blank = blankEvent({ timezone: 'Africa/Lagos', currency: 'NGN' });
