@@ -691,7 +691,11 @@ export function MatchPicker({
             {sayNotice.whichSender}
           </Text>
           {senders.map((one) => {
-            const why = sayNotice.senderWhy(CHANNEL_WORD[one.channel], one.why);
+            const channel = CHANNEL_WORD[one.channel];
+            const why =
+              one.why === 'byHand'
+                ? sayNotice.senderByHand(channel)
+                : sayNotice.senderShared(channel, one.count);
 
             return (
               <Row

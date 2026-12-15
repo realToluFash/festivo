@@ -77,11 +77,9 @@ export interface Turn {
   asked?: Partial<SampleGuest['asked']>;
 }
 
-export interface Sender {
-  address: string;
-  channel: ChannelKey;
-  why: 'byHand' | 'shared';
-}
+export type Sender = { address: string; channel: ChannelKey } & (
+  { why: 'byHand' } | { why: 'shared'; count: number }
+);
 
 export interface NoticeCase {
   key: GuestKey;
@@ -212,7 +210,7 @@ export function noticeCaseOf(state: string | null): NoticeCase | null {
         shared: { number: SHARED_NUMBER, count: 2 },
         senders: [
           { address: HAND_ADDRESS, channel: 'email', why: 'byHand' },
-          { address: SHARED_NUMBER, channel: 'sms', why: 'shared' },
+          { address: SHARED_NUMBER, channel: 'sms', why: 'shared', count: 2 },
         ],
       };
     case 'readOnly':

@@ -62,10 +62,12 @@ export function MatchPicker({
                 />
                 <span className="mg-pick-name">{one.address}</span>
                 <span className="mg-pick-line">
-                  {filled(one.why === 'byHand' ? NW.senderByHand : NW.senderShared, {
-                    channel: channelWord(one.channel),
-                    count: 2,
-                  })}
+                  {one.why === 'byHand'
+                    ? filled(NW.senderByHand, { channel: channelWord(one.channel) })
+                    : filled(NW.senderShared, {
+                        channel: channelWord(one.channel),
+                        count: one.count,
+                      })}
                 </span>
               </label>
             ))}

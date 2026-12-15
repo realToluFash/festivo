@@ -41,8 +41,8 @@ export const sayNotice = {
     count === 1 ? '1 attachment not kept' : `${count} attachments not kept`,
   sendersToMove: (count: number) => `${count} senders matched by hand or shared`,
   whichSender: 'Which sender?',
-  senderWhy: (channel: string, why: 'byHand' | 'shared') =>
-    `${channel} · ${why === 'byHand' ? 'matched by hand' : 'shared by 2 guests'}`,
+  senderByHand: (channel: string) => `${channel} · matched by hand`,
+  senderShared: (channel: string, count: number) => `${channel} · shared by ${count} guests`,
   moveHint: (address: string, guest: string) =>
     `Messages from ${address}, and later ones, move to ${guest} in this event. Their own contact details don’t change.`,
   sharedBy: (number: string, count: number) => `${number} · shared by ${count} guests`,
