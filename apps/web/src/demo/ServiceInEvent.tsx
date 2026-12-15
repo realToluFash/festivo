@@ -1,13 +1,17 @@
 import { useState } from 'react';
 import { Navigate, useParams } from 'react-router';
 
+import { Crumb } from '../components/EventPageParts.tsx';
+import { DemoBell } from './DemoBell.tsx';
+import { AREA_NAMES } from './assistantPanel.ts';
 import { EventsShell } from './EventParts.tsx';
 import { EventSidebar } from './EventSidebar.tsx';
-import { clockOf, sampleEvent } from './events.ts';
+import { EVENT_WORDS, clockOf, sampleEvent } from './events.ts';
 import { FloorLayers, FloorMain } from './ServiceFire.tsx';
 import { useFloor } from './useFloor.ts';
 import './howItsGoing.css';
 import './serviceFire.css';
+import './serviceInEvent.css';
 
 /** /demo/events/:id/service (sc-174312): sc-4009's floor lead page before Start service, inside the event as the product's /app/events/:id/service. */
 export function ServiceInEventPage() {
@@ -29,8 +33,18 @@ export function ServiceInEventPage() {
         />
       )}
     >
-      {() => (
+      {(tell) => (
         <div className="hig-main">
+          <div className="sie-top">
+            <Crumb
+              to="/demo/events"
+              back={EVENT_WORDS.back}
+              name={event.name}
+              area={{ label: AREA_NAMES.service, event: `/demo/events/${event.id}` }}
+            >
+              <DemoBell tell={tell} />
+            </Crumb>
+          </div>
           <FloorMain s={s} act={act} event={event.name} />
           <FloorLayers s={s} act={act} />
         </div>

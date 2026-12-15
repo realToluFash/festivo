@@ -77,6 +77,23 @@ describe('the demo event lists Service between Menu and Seating (sc-174312)', ()
     expect(within(header).queryByText(NAME)).toBeNull();
   });
 
+  it('draws the event’s top band above Service’s header, as the product’s Service page', async () => {
+    atWideWidth();
+    open(`/demo/events/${WEDDING}/service`);
+    await screen.findByRole('heading', { level: 1, name: 'Service' }, WAIT);
+    const crumb = screen.getByRole('navigation', { name: 'Breadcrumb' });
+    expect(within(crumb).getByRole('link', { name: 'Events' }).getAttribute('href')).toBe(
+      '/demo/events',
+    );
+    expect(within(crumb).getByRole('link', { name: NAME }).getAttribute('href')).toBe(
+      `/demo/events/${WEDDING}`,
+    );
+    expect(within(crumb).getByText('Service').closest('li')?.getAttribute('aria-current')).toBe(
+      'page',
+    );
+    expect(screen.getByRole('button', { name: /^Notifications/u })).toBeTruthy();
+  });
+
   it('lists Service in the Menu sheet at 390 px, and closes the sheet on the way in', async () => {
     atPhoneWidth();
     const router = open(`/demo/events/${WEDDING}`);

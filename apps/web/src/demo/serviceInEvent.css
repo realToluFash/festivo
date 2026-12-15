@@ -1,0 +1,4 @@
+.sie-top {
+  padding: var(--spaceMd) var(--space3xl) 0;
+  background: var(--colorCard);
+}
