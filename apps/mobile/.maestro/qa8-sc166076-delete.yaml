@@ -1,0 +1,16 @@
+# sc-166076 (qa8): signed in, the event ${EV}'s Delete event… sheet open (name typed when asked, keyboard down), for a TalkBack double-tap on Delete. Vars: EV, NAME.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}
+- extendedWaitUntil: { visible: { id: 'events.page' }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: 'events.delete' }, centerElement: true, timeout: 30000 }
+- tapOn: { id: 'events.delete' }
+- extendedWaitUntil: { visible: { id: 'events.deleteGo' }, timeout: 15000 }
+- runFlow:
+    when: { visible: { id: 'events.deleteName' } }
+    commands:
+      - tapOn: { id: 'events.deleteName' }
+      - inputText: ${NAME}
+      - hideKeyboard
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: { id: 'events.deleteGo' }

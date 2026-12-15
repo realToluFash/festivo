@@ -1,0 +1,11 @@
+# sc-166076 (qa8): signed in, Account › the verified address ${ADDR} › Make primary's dialog open, for a TalkBack double-tap on its Make primary. Vars: ADDR (a regex).
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/account
+- extendedWaitUntil: { visible: '{{t:account.title}}', timeout: 30000 }
+- scrollUntilVisible: { element: '${ADDR}.*', direction: DOWN, centerElement: true }
+- tapOn: '${ADDR}.*'
+- extendedWaitUntil: { visible: { id: '.*\.primary' }, timeout: 10000 }
+- tapOn: { id: '.*\.primary' }
+- extendedWaitUntil: { visible: { id: 'account.promote.confirm' }, timeout: 10000 }
+- waitForAnimationToEnd: { timeout: 3000 }

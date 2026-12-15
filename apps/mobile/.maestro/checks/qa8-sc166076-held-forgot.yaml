@@ -1,0 +1,31 @@
+# sc-166076 (qa8): signs out, then Reset your password › Send the link photographed mid-send with the API held, then the sent screen. Run it last in a batch. Vars: ADDR.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- runFlow: ../sign-out.yaml
+- openLink: ${METRO_URL}/--/forgot-password
+- extendedWaitUntil: { visible: { id: 'recovery.email' }, timeout: 30000 }
+- tapOn: { id: 'recovery.email' }
+- inputText: ${ADDR}
+- hideKeyboard
+- waitForAnimationToEnd: { timeout: 3000 }
+- assertVisible: { id: 'recovery.send' }
+- takeScreenshot: ios-forgot-before
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=paused
+- tapOn: { id: 'recovery.send' }
+- waitForAnimationToEnd: { timeout: 1500 }
+- assertVisible: { id: 'recovery.send' }
+- takeScreenshot: ios-forgot-sending
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=up
+- extendedWaitUntil: { visible: { id: 'recovery.sendAgain' }, timeout: 30000 }
+- takeScreenshot: ios-forgot-sent
