@@ -1,0 +1,21 @@
+# sc-173226 regression (sc-169930) on an Android release build, signed in to an account with no password and Apple and Google linked: Settings › Security › Apple › Unlink…, Confirm it's you with Apple as WHO on the sandbox's Apple page, then the unlink; screenshots each step.
+appId: com.soirely.app
+---
+- openLink: soirely://settings
+- extendedWaitUntil:
+    visible: 'Security'
+    timeout: 20000
+- tapOn: 'Security'
+- extendedWaitUntil:
+    visible: 'Ways to sign in'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: a-security
+- tapOn:
+    id: 'security.apple'
+- waitForAnimationToEnd
+- takeScreenshot: b-apple-row
+- tapOn: '.*Unlink….*'
+- waitForAnimationToEnd
+- takeScreenshot: b2-unlink-ask
+- runFlow: qa6-sc173226-release-unlink-apple-from-ask.yaml
