@@ -3160,8 +3160,10 @@ export function EventMessages({
       ) : open.kind === 'message' && shown.kind === 'invitation' ? (
         <>
           <InvitationSaid
+            key={shown.id}
             message={shown}
             eventId={event.id}
+            offline={offline != null}
             hosts={event.hosts}
             line={linesOf(shown)}
           >
