@@ -128,6 +128,18 @@ it.each([
   );
 });
 
+it.each([
+  ['en', 'Table 2', '0 seats taken out of 1', '1 seat taken out of 1'],
+  ['es', 'Mesa 2', '0 asientos ocupados de un total de 1', '1 asiento ocupado de un total de 1'],
+  ['fr', 'Table 2', '0 place occupée sur 1', '1 place occupée sur 1'],
+  ['pt', 'Mesa 2', '0 lugares ocupados de um total de 1', '1 lugar ocupado de um total de 1'],
+] as const)('announces an empty and a full one-seat table in %s', (lng, name, empty, full) => {
+  const t = i18n.getFixedT(lng);
+
+  expect(placeOccupancySaid(t, name, { taken: 0, seats: 1 })).toBe(`${name}, ${empty}`);
+  expect(placeOccupancySaid(t, name, { taken: 1, seats: 1 })).toBe(`${name}, ${full}`);
+});
+
 const messages = (node: unknown, path = ''): [string, string][] =>
   typeof node === 'string'
     ? [[path, node]]

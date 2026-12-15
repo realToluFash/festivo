@@ -6418,6 +6418,8 @@
     "placesCount_other": "{{count, number}} places",
     "placeSaid_one": "{{name}}, {{count, number}} of {{seats, number}} seats taken",
     "placeSaid_other": "{{name}}, {{count, number}} of {{seats, number}} seats taken",
+    "singleSeatPlaceSaid_one": "{{name}}, {{count, number}} seat taken out of {{seats, number}}",
+    "singleSeatPlaceSaid_other": "{{name}}, {{count, number}} seats taken out of {{seats, number}}",
     "placesRange": "Enter a number of places from {{min, number}} to {{max, number}}.",
     "placingTap": {
       "round": "Tap the floor to place a round table. It snaps to the grid.",

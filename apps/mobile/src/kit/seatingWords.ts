@@ -22,7 +22,8 @@ export function placeOccupancySaid(
   name: string,
   { taken, seats }: Pick<ListRow, 'taken' | 'seats'>,
 ): string {
-  return t('seating.placeSaid', { name, count: taken, seats });
+  const key = seats === 1 ? 'seating.singleSeatPlaceSaid' : 'seating.placeSaid';
+  return t(key, { name, count: taken, seats });
 }
 
 /** Where `seating_seat_taken` says a colleague has seated the guest (sc-145506). */
