@@ -74,7 +74,7 @@ export interface TheirWords {
 }
 
 export interface HostsAnswer {
-  notice?: 'message' | 'invitation';
+  notice?: 'message' | 'invitation' | 'change';
   id: string;
   type: 'answer';
   text: string;
@@ -88,7 +88,7 @@ export type ConversationItem = TheirWords | HostsAnswer;
 /** A sender on a guest's conversation that Soirely did not match by their own address or number alone: matched by hand, or writing from one several guests hold. */
 export interface ConversationSender {
   senderId: string;
-  channel: string;
+  channel: Exclude<InboundChannel, 'page'>;
   matched: 'byHand' | 'shared';
   sharedBy: number;
   address?: string;

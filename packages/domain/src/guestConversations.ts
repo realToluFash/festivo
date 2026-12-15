@@ -8,8 +8,11 @@ import type {
   InboundChannel,
 } from '@soirely/api-client';
 import { listFormat } from './locales.ts';
+import { formatEventClock } from './datetime.ts';
 
-type Translate = (...args: [key: string] | [key: string, options: { count: number }]) => string;
+type Translate = (
+  ...args: [key: string] | [key: string, options: Record<string, string | number>]
+) => string;
 
 export function channelWord(channel: InboundChannel | null, t: Translate): string | null {
   switch (channel) {
@@ -113,14 +116,76 @@ export function personRowWords(
 
 /** The line under a guest's name when Soirely did not match their sender by its own address or number alone: the address where the member may see it, and how it came to be on this guest. */
 export function movedSenderLine(sender: ConversationSender, t: Translate): string {
-  return [
-    sender.address,
-    sender.matched === 'byHand'
-      ? t('eventMessages.matchedByHand')
-      : t('eventMessages.sharedBy', { count: sender.sharedBy }),
-  ]
-    .filter((part) => part != null)
-    .join(' · ');
+  return [sender.address, senderMatchReason(sender, t)].filter((part) => part != null).join(' · ');
+}
+
+function senderMatchReason(sender: ConversationSender, t: Translate): string {
+  return sender.matched === 'byHand'
+    ? t('eventMessages.matchedByHand')
+    : t('eventMessages.sharedBy', { count: sender.sharedBy });
+}
+
+export function conversationSenders(
+  conversation: Pick<Conversation, 'senders' | 'items'>,
+  timeZone: string,
+  locale: string,
+  t: Translate,
+) {
+  const senders = conversation.senders ?? [];
+  const dates = new Map(conversation.items.map((item) => [item.id, item.at]));
+  const choices = senders.map((sender) => {
+    const alike = senders.filter(
+      (other) =>
+        other.address == null &&
+        other.channel === sender.channel &&
+        other.matched === sender.matched,
+    );
+    const numbered = sender.address == null && alike.length > 1;
+    const email = sender.channel === 'email';
+    const label = email ? 'eventMessages.senderEmail' : 'eventMessages.senderNumber';
+    const title =
+      sender.address ?? (numbered ? t(`${label}Nth`, { n: alike.indexOf(sender) + 1 }) : t(label));
+    const at = dates.get(sender.senderId);
+    const line = [channelWord(sender.channel, t), senderMatchReason(sender, t)].join(' · ');
+
+    return {
+      ...sender,
+      title,
+      line:
+        numbered && at != null
+          ? t('eventMessages.senderLast', { line, time: formatEventClock(at, timeZone, locale) })
+          : line,
+    };
+  });
+  const senderIds = new Set(senders.map((sender) => sender.senderId));
+  let latestId = senders[0]?.senderId;
+  for (const item of conversation.items) {
+    if (senderIds.has(item.id)) latestId = item.id;
+  }
+
+  return { choices, latestId };
+}
+
+export type ConversationSenderChoice = ReturnType<typeof conversationSenders>['choices'][number];
+
+export function moveSenderHint(sender: ConversationSender, name: string, t: Translate): string {
+  if (sender.address != null)
+    return t('eventMessages.moveSenderHint', { address: sender.address, name });
+
+  return t(
+    sender.channel === 'email' ? 'eventMessages.moveSenderEmail' : 'eventMessages.moveSenderNumber',
+    { name },
+  );
+}
+
+export function matchEmailHint(
+  address: string | null | undefined,
+  name: string,
+  t: Translate,
+): string {
+  return address == null
+    ? t('eventMessages.matchEmailHidden', { name })
+    : t('eventMessages.matchEmailAddress', { address, name });
 }
 
 export function conversationInitials(name: string | null): string {

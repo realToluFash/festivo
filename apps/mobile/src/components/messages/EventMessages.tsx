@@ -2411,7 +2411,7 @@ export function EventMessages({
           selected={selected}
           gutter={10}
           onPress={() => {
-            if (draft != null && draft.follows == null) park();
+            leaveWriting();
             setOpen({ kind: 'person', key: row.key });
           }}
           accessibilityRole="link"

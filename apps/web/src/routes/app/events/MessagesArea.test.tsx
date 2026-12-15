@@ -7378,6 +7378,58 @@ describe('A long conversation opens at its newest message, and brings what the h
   });
 });
 
+it('moves only the chosen sender when two redacted senders are attached (sc-3976)', async () => {
+  const words = { type: 'theirs', kind: 'message', channel: 'email', attachmentsDropped: 0 };
+  const sender = { channel: 'email', matched: 'byHand', sharedBy: 0 };
+  const move = 'PUT /api/events/ev_1/conversations/guest:g_kwame/senders/first';
+  const sent = onMessages(
+    {
+      'GET /api/events/ev_1/conversations/guest%3Ag_kwame': () =>
+        json({
+          key: 'guest:g_kwame',
+          kind: 'guest',
+          guestId: 'g_kwame',
+          name: 'Kwame Mensah',
+          done: null,
+          items: [
+            { ...words, id: 'first', at: '2026-12-14T08:52:00Z', text: 'First question' },
+            { ...words, id: 'second', at: '2026-12-14T09:14:00Z', text: 'Second question' },
+          ],
+          senders: [
+            { ...sender, senderId: 'first' },
+            { ...sender, senderId: 'second' },
+          ],
+          noticeChannels: [],
+        }),
+      'GET /api/events/ev_1/messages/guests': () =>
+        json({ guests: [{ id: 'g_ada', name: 'Ada Obi' }] }),
+      'POST /api/events/ev_1/conversations/guest:g_kwame/answer/check': () =>
+        json({ channels: [], cantBeTold: [] }),
+      [move]: () => new Response(null, { status: 204 }),
+    },
+    {},
+    null,
+    '/app/events/ev_1/messages?guest=g_kwame',
+  );
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Change guest' }));
+  const picker = within(screen.getByRole('dialog', { name: 'Who is this?' }));
+  const latest = picker.getByRole('radio', { name: /Email address 2/u });
+  expect(latest).toHaveProperty('checked', true);
+  fireEvent.click(picker.getByRole('radio', { name: /Email address 1/u }));
+  fireEvent.click(await picker.findByRole('radio', { name: 'Ada Obi' }));
+  expect(
+    picker.getByText(/Messages from this email address, and later ones, move to Ada Obi/u),
+  ).toBeTruthy();
+  expect(sent.some(({ line }) => line.startsWith('PUT '))).toBe(false);
+  fireEvent.click(picker.getByRole('button', { name: 'This is Ada Obi' }));
+  await waitFor(() =>
+    expect(sent).toContainEqual(
+      expect.objectContaining({ line: move, body: { guestId: 'g_ada' } }),
+    ),
+  );
+});
+
 describe('The answer line for a guest with or without a name (sc-3976)', () => {
   it.each([
     {

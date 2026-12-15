@@ -1,4 +1,5 @@
 import type { ConversationItem, ConversationRow, GuestMessageDelivery } from '@soirely/api-client';
+import { conversationSenders } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 import { describe, expect, it } from 'vitest';
 import {
@@ -20,7 +21,7 @@ const WORDS: Record<string, string> = {
   'eventMessages.notMatched': 'Not matched',
   'eventMessages.unknownSender': 'Unknown sender',
   'eventMessages.whatsApp': 'WhatsApp',
-  'eventMessages.done': 'Done',
+  'eventMessages.doneHeading': 'Done',
   'eventMessages.onTheirPage': 'On their page',
   'eventMessages.stateDelivered': 'Delivered',
   'eventMessages.stateNotSent': 'Not sent',
@@ -75,6 +76,37 @@ describe('the guest record conversation summary', () => {
     at: '2026-12-14T17:35:00Z',
     deliveries: [],
   } satisfies ConversationItem;
+
+  it('keeps redacted senders in thread order and selects the one that last wrote', () => {
+    const sender = { channel: 'email', matched: 'byHand', sharedBy: 0 } as const;
+    const { choices, latestId } = conversationSenders(
+      {
+        senders: [
+          { ...sender, senderId: 'first' },
+          { ...sender, senderId: 'second' },
+        ],
+        items: [
+          { ...question, channel: 'email', id: 'first', at: '2026-12-14T08:52:00Z' },
+          { ...question, channel: 'email', id: 'second', at: '2026-12-14T09:14:00Z' },
+          answer,
+        ],
+      },
+      'Europe/London',
+      'en',
+      (key, words) => {
+        if (key === 'eventMessages.senderEmailNth') return `Email address ${words?.n}`;
+        if (key === 'eventMessages.senderLast')
+          return `${words?.line} · last message ${words?.time}`;
+        return t(key);
+      },
+    );
+
+    expect(latestId).toBe('second');
+    expect(choices.map(({ title, line, address }) => [title, line, address])).toEqual([
+      ['Email address 1', 'Email · matched by hand · last message 08:52', undefined],
+      ['Email address 2', 'Email · matched by hand · last message 09:14', undefined],
+    ]);
+  });
 
   function delivery(
     channel: GuestMessageDelivery['channel'],

@@ -12,9 +12,9 @@ import { TextField } from '../Field.tsx';
 import { DeliveryMark, MessageGlyph } from '../MessageMarks.tsx';
 import { readOut } from '../ReadOut.tsx';
 import { Pill } from '../SettingsParts.tsx';
-import { TextAction } from '../SummaryRows.tsx';
 import { Text } from '../Text.tsx';
 import { SendButton, WhyNot } from './Composer.tsx';
+import { AskOwner } from './WaysPast.tsx';
 
 const CHANNELS = ['email', 'sms', 'whatsapp'] as const;
 const REACHED = {
@@ -54,8 +54,6 @@ export function ReplyComposer({
   const [windowClosed, setWindowClosed] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
-  const [requesting, setRequesting] = useState(false);
-  const [asked, setAsked] = useState<string | null>(null);
   const key = useRef<string | null>(null);
   const ownKey = own.join(',');
 
@@ -176,23 +174,6 @@ export function ReplyComposer({
     }
   };
 
-  const askOwner = async () => {
-    if (requesting) return;
-    setRequesting(true);
-    try {
-      const reply = await api.askOwnersForCredits(organisationId, eventId);
-      const sent = t('eventMessages.ownersSent', { count: reply });
-      setAsked(sent);
-      readOut(sent);
-    } catch {
-      const failed = t('eventMessages.askNotSent');
-      setAsked(failed);
-      readOut(failed);
-    } finally {
-      setRequesting(false);
-    }
-  };
-
   return (
     <View style={styles.answer}>
       {closed != null && <WhyNot words={closed} />}
@@ -290,16 +271,7 @@ export function ReplyComposer({
                   {t('eventMessages.creditsNotInApp')}
                 </Text>
               ) : (
-                <TextAction
-                  label={t('eventMessages.askOwner')}
-                  off={requesting}
-                  onPress={() => void askOwner()}
-                />
-              )}
-              {asked != null && (
-                <Text size={13.5} accessibilityLiveRegion="polite">
-                  {asked}
-                </Text>
+                <AskOwner event={{ id: eventId, organisationId }} testID="messages.answer" />
               )}
             </>
           )}

@@ -7,7 +7,16 @@ import {
   type GuestMessageDelivery,
   type PickableGuest,
 } from '@soirely/api-client';
-import { DELIVERY_STATE_KEY, dayLineWords, formatEventClock, notSentOnKey } from '@soirely/domain';
+import {
+  type ConversationSenderChoice,
+  conversationSenders,
+  DELIVERY_STATE_KEY,
+  dayLineWords,
+  formatEventClock,
+  matchEmailHint,
+  moveSenderHint,
+  notSentOnKey,
+} from '@soirely/domain';
 import type { TFunction } from 'i18next';
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -108,10 +117,21 @@ export function ConversationPane({
     }, onChanged);
   }
 
-  const moved = conversation.senders?.length === 1 ? conversation.senders[0] : undefined;
-  const movedLine = moved == null ? null : movedSenderLine(moved, t);
+  const { choices: senders, latestId } = conversationSenders(
+    conversation,
+    desk.timeZone,
+    currentLocale(),
+    t,
+  );
+  const moved = senders.length === 1 ? senders[0] : undefined;
+  const movedLine =
+    senders.length > 1
+      ? t('eventMessages.movableSenders', { count: senders.length })
+      : moved == null
+        ? null
+        : movedSenderLine(moved, t);
   const change =
-    desk.manage && moved != null ? (
+    desk.manage && latestId != null ? (
       <button
         type="button"
         className="desk-text"
@@ -241,6 +261,7 @@ export function ConversationPane({
       {picking && conversation.senderId != null && (
         <WhoIsThis
           sender={name}
+          email={conversation.address ?? null}
           guests={desk.guests ?? []}
           onCancel={() => {
             setPicking(false);
@@ -255,23 +276,21 @@ export function ConversationPane({
           }}
         />
       )}
-      {changing && moved != null && (
+      {changing && latestId != null && (
         <WhoIsThis
-          sender={moved.address ?? name}
+          sender={moved?.address ?? name}
+          senders={senders}
+          latestId={latestId}
           guests={(desk.guests ?? []).filter((guest) => guest.id !== conversation.guestId)}
           onCancel={() => {
             setChanging(false);
             desk.focus('change');
           }}
-          onPick={(guest) => {
+          onPick={(guest, senderId) => {
+            if (senderId == null) return;
             setChanging(false);
             api
-              .changeConversationGuest(
-                eventId,
-                conversation.guestId ?? '',
-                moved.senderId,
-                guest.id,
-              )
+              .changeConversationGuest(eventId, conversation.guestId ?? '', senderId, guest.id)
               .then(() => {
                 desk.say(t('eventMessages.matchedSaid', { name: guest.name }));
                 onMatched(`guest:${guest.id}`);
@@ -727,20 +746,39 @@ function AnswerBox({
 /** Choose the guest: the event's guests, the sender under the title, and This is {guest}. */
 function WhoIsThis({
   sender,
+  email,
+  senders = [],
+  latestId,
   guests,
   onCancel,
   onPick,
 }: {
   sender: string;
+  email?: string | null;
+  senders?: readonly ConversationSenderChoice[];
+  latestId?: string;
   guests: readonly PickableGuest[];
   onCancel: () => void;
-  onPick: (guest: PickableGuest) => void;
+  onPick: (guest: PickableGuest, senderId: string | undefined) => void;
 }) {
   const { t } = useTranslation();
   const search = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
   const [picked, setPicked] = useState<PickableGuest | null>(null);
   const name = useId();
+  const senderName = useId();
+  const hintId = useId();
+  const [senderId, setSenderId] = useState(latestId);
+  const moving = senders.find((one) => one.senderId === senderId);
+  const several = senders.length > 1;
+  const hint =
+    picked == null
+      ? null
+      : several && moving != null
+        ? moveSenderHint(moving, picked.name, t)
+        : email !== undefined
+          ? matchEmailHint(email, picked.name, t)
+          : null;
   const fold = (words: string) =>
     words.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase(currentLocale());
   const found = guests.filter((one) => fold(one.name).includes(fold(query.trim())));
@@ -754,11 +792,30 @@ function WhoIsThis({
       on={picked != null && found.includes(picked)}
       onDismiss={onCancel}
       onConfirm={() => {
-        if (picked != null) onPick(picked);
+        if (picked != null) onPick(picked, senderId);
       }}
     >
       <div className="mg-pick">
-        <p className="mg-pick-sender">{sender}</p>
+        {several ? (
+          <fieldset className="mg-radios">
+            <legend className="mg-pick-legend">{t('eventMessages.whichSender')}</legend>
+            {senders.map((one) => (
+              <label key={one.senderId} className="mg-radio-row is-person">
+                <input
+                  type="radio"
+                  name={senderName}
+                  className="desk-radio"
+                  checked={one.senderId === senderId}
+                  onChange={() => setSenderId(one.senderId)}
+                />
+                <span className="mg-pick-name">{one.title}</span>
+                <span className="mg-pick-line">{one.line}</span>
+              </label>
+            ))}
+          </fieldset>
+        ) : (
+          <p className="mg-pick-sender">{sender}</p>
+        )}
         <label className="mg-search">
           <Glyph name="search" size={16} />
           <input
@@ -770,7 +827,7 @@ function WhoIsThis({
             onChange={(event) => setQuery(event.target.value)}
           />
         </label>
-        <fieldset className="mg-radios">
+        <fieldset className="mg-radios" aria-describedby={hint == null ? undefined : hintId}>
           <legend className="desk-unseen">{t('eventMessages.whoIsThis')}</legend>
           {found.map((one) => (
             <label key={one.id} className="mg-radio-row is-person">
@@ -786,6 +843,11 @@ function WhoIsThis({
             </label>
           ))}
         </fieldset>
+        {hint != null && (
+          <p id={hintId} className="mg-tell-hint">
+            {hint}
+          </p>
+        )}
       </div>
     </Dialog>
   );

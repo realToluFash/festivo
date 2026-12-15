@@ -925,7 +925,11 @@ export function MessagesArea({
     personList,
     notReached,
   );
-  const nothing = list.kind === 'loaded' && rows.length === 0 && list.automatic.length === 0;
+  const nothing =
+    list.kind === 'loaded' &&
+    rows.length === 0 &&
+    list.automatic.length === 0 &&
+    personList.length === 0;
   const activeNew = pane.kind === 'compose' && pane.follows == null && !automatic ? pane : null;
   const newPanes = [
     ...new Set([activeNew?.invite === true ? null : activeNew, ...keptNews.map((one) => one.pane)]),
@@ -984,6 +988,7 @@ export function MessagesArea({
   const composerSeed = seed.current;
 
   function openPerson(key: string, toHeading = true): void {
+    leaveWriting();
     remember(`row:${key}`);
     leaveCard();
     setPane({ kind: 'conversation', key });

@@ -6,10 +6,14 @@ import type {
 } from '@soirely/api-client';
 import {
   channelWord,
+  type ConversationSenderChoice,
+  conversationSenders,
   dayLineWords,
   formatEventClock,
   conversationInitials,
   movedSenderLine,
+  matchEmailHint,
+  moveSenderHint,
   notSentOnKey,
   withDayLines,
 } from '@soirely/domain';
@@ -99,8 +103,18 @@ export function PersonConversation({
   const name = sender
     ? (conversation.address ?? t('eventMessages.unknownSender'))
     : (conversation?.name ?? t('eventMessages.guestNoName'));
-  const moved = conversation?.senders?.length === 1 ? conversation.senders[0] : undefined;
   const locale = currentLocale();
+  const { choices: senders, latestId } =
+    conversation == null
+      ? { choices: [], latestId: undefined }
+      : conversationSenders(conversation, timeZone, locale, t);
+  const moved = senders.length === 1 ? senders[0] : undefined;
+  const movedLine =
+    senders.length > 1
+      ? t('eventMessages.movableSenders', { count: senders.length })
+      : moved == null
+        ? null
+        : movedSenderLine(moved, t);
   const now = new Date();
   const clock = (at: string) => formatEventClock(at, timeZone, locale);
   const mark = async () => {
@@ -116,14 +130,14 @@ export function PersonConversation({
     }
   };
 
-  const match = async (guest: PickableGuest) => {
+  const match = async (guest: PickableGuest, senderId: string) => {
     if (conversation == null || picking == null || saving) return;
     setSaving(true);
     try {
       if (conversation.kind === 'sender') {
-        await api.chooseConversationGuest(eventId, picking.id, guest.id);
+        await api.chooseConversationGuest(eventId, senderId, guest.id);
       } else if (conversation.guestId != null) {
-        await api.changeConversationGuest(eventId, conversation.guestId, picking.id, guest.id);
+        await api.changeConversationGuest(eventId, conversation.guestId, senderId, guest.id);
       }
       setPicking(null);
       onMatched(`guest:${guest.id}`);
@@ -133,6 +147,28 @@ export function PersonConversation({
       setSaving(false);
     }
   };
+
+  const actions = conversation != null && (
+    <>
+      {manages && latestId != null && (
+        <TextAction
+          ref={pickerOpener}
+          label={t('eventMessages.changeGuest')}
+          onPress={() => setPicking({ id: latestId, address: moved?.address ?? name })}
+        />
+      )}
+      {manages && (
+        <TextAction
+          label={t(
+            conversation.done == null ? 'eventMessages.markAsDone' : 'eventMessages.markAsWaiting',
+          )}
+          off={saving}
+          onPress={() => void mark()}
+          testID="messages.conversation.done"
+        />
+      )}
+    </>
+  );
 
   return (
     <View
@@ -181,36 +217,15 @@ export function PersonConversation({
                   {name}
                 </Text>
               )}
-              {(conversation.address != null || sender || moved != null) && (
+              {(conversation.address != null || sender || movedLine != null) && (
                 <Text size={13.5} style={styles.secondary}>
-                  {sender
-                    ? t('eventMessages.notMatched')
-                    : moved != null
-                      ? movedSenderLine(moved, t)
-                      : conversation.address}
+                  {sender ? t('eventMessages.notMatched') : (movedLine ?? conversation.address)}
                 </Text>
               )}
             </View>
-            {manages && moved != null && (
-              <TextAction
-                ref={pickerOpener}
-                label={t('eventMessages.changeGuest')}
-                onPress={() => setPicking({ id: moved.senderId, address: moved.address ?? name })}
-              />
-            )}
-            {manages && (
-              <TextAction
-                label={t(
-                  conversation.done == null
-                    ? 'eventMessages.markAsDone'
-                    : 'eventMessages.markAsWaiting',
-                )}
-                off={saving}
-                onPress={() => void mark()}
-                testID="messages.conversation.done"
-              />
-            )}
+            {!phone && actions}
           </View>
+          {phone && manages && <View style={styles.actions}>{actions}</View>}
           <ScrollView
             ref={stream}
             onContentSizeChange={() => {
@@ -375,11 +390,14 @@ export function PersonConversation({
         <MatchGuest
           phone={phone}
           address={picking.address}
+          email={sender ? (conversation.address ?? null) : undefined}
+          initialSender={picking.id}
+          senders={sender ? [] : senders}
           guests={guests.filter((guest) => guest.id !== conversation?.guestId)}
           opener={pickerOpener}
           saving={saving}
           onClose={() => setPicking(null)}
-          onPick={(guest) => void match(guest)}
+          onPick={(guest, senderId) => void match(guest, senderId)}
         />
       )}
     </View>
@@ -437,6 +455,9 @@ function NoticeStatus({
 function MatchGuest({
   phone,
   address,
+  email,
+  initialSender,
+  senders,
   guests,
   opener,
   saving,
@@ -445,29 +466,65 @@ function MatchGuest({
 }: {
   phone: boolean;
   address: string;
+  email: string | null | undefined;
+  initialSender: string;
+  senders: readonly ConversationSenderChoice[];
   guests: readonly PickableGuest[];
   opener: RefObject<ViewInstance | null>;
   saving: boolean;
   onClose: () => void;
-  onPick: (guest: PickableGuest) => void;
+  onPick: (guest: PickableGuest, senderId: string) => void;
 }) {
   const { t } = useTranslation();
   const [query, setQuery] = useState('');
+  const [senderId, setSenderId] = useState(initialSender);
+  const moving = senders.find((one) => one.senderId === senderId);
+  const several = senders.length > 1;
   const [picked, setPicked] = useState<string | null>(null);
   const fold = (words: string) =>
     words.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase(currentLocale());
   const found = guests.filter((guest) => fold(guest.name).includes(fold(query.trim())));
   const selected = found.find((guest) => guest.id === picked);
+  const hint =
+    selected == null
+      ? null
+      : several && moving != null
+        ? moveSenderHint(moving, selected.name, t)
+        : email !== undefined
+          ? matchEmailHint(email, selected.name, t)
+          : null;
   const title = t('eventMessages.whoIsThis');
   const label = t('eventMessages.thisIs', { name: selected?.name ?? '' });
   const confirm = () => {
-    if (selected != null && !saving) onPick(selected);
+    if (selected != null && !saving) onPick(selected, senderId);
   };
   const body = (
     <>
-      <Text size={14} style={styles.secondary}>
-        {address}
-      </Text>
+      {several ? (
+        <View accessibilityRole="radiogroup">
+          <Text size={13.5} weight="semibold" style={styles.secondary}>
+            {t('eventMessages.whichSender')}
+          </Text>
+          {senders.map((one) => (
+            <Row
+              key={one.senderId}
+              title={one.title}
+              line={one.line}
+              lead={<RadioMark on={one.senderId === senderId} />}
+              accent={one.senderId === senderId}
+              pad={tokens.spaceSm}
+              onPress={() => setSenderId(one.senderId)}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: one.senderId === senderId }}
+              accessibilityLabel={`${one.title}, ${one.line}`}
+            />
+          ))}
+        </View>
+      ) : (
+        <Text size={14} style={styles.secondary}>
+          {address}
+        </Text>
+      )}
       <SearchField
         typed={query}
         off={false}
@@ -493,6 +550,11 @@ function MatchGuest({
           />
         ))}
       </View>
+      {hint != null && (
+        <Text size={13.5} weight="medium" style={styles.secondary}>
+          {hint}
+        </Text>
+      )}
     </>
   );
   if (!phone)
@@ -536,6 +598,7 @@ const styles = StyleSheet.create({
     gap: tokens.spaceSm,
     paddingVertical: tokens.spaceMd,
   },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceSm },
   stream: { flexGrow: 1, justifyContent: 'flex-end', gap: 14, paddingVertical: tokens.spaceMd },
   picker: { gap: tokens.spaceMd, padding: tokens.spaceXl },
   secondary: { color: tokens.colorInkSecondary },
