@@ -1172,3 +1172,6 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 - Dans le menu, le « coût par couvert » concerne l’événement. Le « dernier prix » est celui de la bibliothèque. « Coût à préciser » désigne un champ encore vide. (sc-173979)
 
 - **14 déc. 2026. E-mails à la prise d’effet du contrat et journal d’audit** (sc-173977). On résilie un « abonnement payé par carte ». Le journal d’audit affiche la référence sous **Abonnement Paddle**. Si Paddle n’a pas effectué le remboursement, l’e-mail invite à le faire depuis **Facturation** dans la console d’assistance.
+
+- **Factures annulées** (sc-175107, `web:planAndBilling.taxInvoices.statuses.cancelled`). Le statut
+  « Annulée » s’accorde avec « facture » dans les deux tableaux de facturation.
