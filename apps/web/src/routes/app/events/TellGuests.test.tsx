@@ -244,6 +244,25 @@ describe('Tell guests by WhatsApp', () => {
     ).toBeDefined();
   });
 
+  it.each([
+    [0, 0, '2 WhatsApp messages will wait until you top up.'],
+    [2, 0, '2 WhatsApp messages will wait until you top up. Every email still goes.'],
+    [0, 1, '2 texts and WhatsApp messages will wait until you top up.'],
+  ])('shows the hold for %i email and %i SMS recipients', async (email, sms, words) => {
+    sheet(false, undefined, () =>
+      json({
+        ...FIGURES,
+        toldByEmail: email,
+        toldByTexts: sms,
+        toldByWhatsApp: 2,
+        whatsAppHeld: 2,
+      }),
+    );
+
+    expect(await screen.findByText(words)).toBeDefined();
+    expect(screen.getAllByText(/will wait until you top up/u)).toHaveLength(1);
+  });
+
   it('names WhatsApp alone when there are no texts', async () => {
     sheet(false, undefined, () =>
       json({

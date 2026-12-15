@@ -5,6 +5,7 @@ import {
   tellLineAlerts,
   tellSendFailed,
   tellSheetParts,
+  tellWhatsAppHold,
   untoldKeys as reasonKeys,
 } from '@soirely/domain';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
@@ -122,6 +123,7 @@ export function TellSheet({
   }, [fetchFigures]);
 
   const shown = typeof figures === 'object' ? figures : null;
+  const hold = shown == null ? null : tellWhatsAppHold(shown);
   const say = (next: TellSendLine) =>
     setLine((was) => ({ line: next, presses: (was?.presses ?? 0) + 1 }));
 
@@ -310,11 +312,9 @@ export function TellSheet({
               sms={shown.toldByTexts > 0}
               whatsApp={shown.toldByWhatsApp > 0}
               heldLine={
-                shown.toldByTexts > 0 &&
-                shown.toldByWhatsApp > 0 &&
-                shown.textsHeld + shown.whatsAppHeld > 0 ? (
+                hold != null ? (
                   <p className="mg-tell-hint">
-                    {t('tellGuests.bothHeld', { count: shown.textsHeld + shown.whatsAppHeld })}
+                    {t(`tellGuests.${hold.key}`, { count: hold.count })}
                   </p>
                 ) : undefined
               }

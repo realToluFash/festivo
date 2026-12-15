@@ -29,7 +29,7 @@ import {
 
 import { api } from '../api.ts';
 import { currentLocale, dateLocale } from '../i18n/index.ts';
-import { creditLines } from '../kit/checkCredits.ts';
+import { tellCreditLines } from '../kit/checkCredits.ts';
 import { morningWait } from '../kit/channelLines.ts';
 import { tokens } from '../theme/tokens.ts';
 import { AlertLine } from './AlertLine.tsx';
@@ -663,10 +663,7 @@ function TellCost({ figures }: { figures: Figures }) {
     ...(figures.toldByTexts > 0 ? (['sms'] as const) : []),
     ...(figures.toldByWhatsApp > 0 ? (['whatsapp'] as const) : []),
   ];
-  const lines =
-    figures.toldByTexts > 0 || figures.toldByWhatsApp > 0 ? creditLines(figures, channels) : [];
-  const waitsForCredits = figures.textsHeld + figures.whatsAppHeld;
-  const bothHeld = figures.toldByTexts > 0 && figures.toldByWhatsApp > 0 && waitsForCredits > 0;
+  const lines = tellCreditLines(figures, channels);
   const wait = morningWait(figures, channels, t, dateLocale());
 
   if (lines.length === 0 && wait == null) return null;
@@ -680,7 +677,7 @@ function TellCost({ figures }: { figures: Figures }) {
               ? t(`eventMessages.${one.key}`, { count: one.count })
               : `${t(`eventMessages.${one.key}`, { count: one.count })} ${t('eventMessages.creditsAfter', { count: one.after })}`}
           </Text>
-        ) : one.kind === 'emailEitherWay' && !bothHeld ? (
+        ) : one.kind === 'emailEitherWay' ? (
           <View key={one.kind} style={styles.info}>
             <View style={styles.markTop}>
               <Glyph name="mail" size={15} ink={tokens.colorInkSecondary} weight={2} />
@@ -689,26 +686,18 @@ function TellCost({ figures }: { figures: Figures }) {
               {t('eventMessages.emailEitherWay')}
             </Text>
           </View>
-        ) : one.kind === 'waits' && !bothHeld ? (
+        ) : one.kind === 'waits' || one.kind === 'tellWaits' ? (
           <View key={one.key} style={styles.info} testID="messages.tell.held">
             <View style={styles.markTop}>
               <DeliveryMark mark="sending" side={15} />
             </View>
             <Text size={14} weight="semibold" style={[styles.grow, styles.line14, styles.held]}>
-              {t(`eventMessages.${one.key}`, { count: one.count })}
+              {t(one.kind === 'tellWaits' ? `tellGuests.${one.key}` : `eventMessages.${one.key}`, {
+                count: one.count,
+              })}
             </Text>
           </View>
         ) : null,
-      )}
-      {bothHeld && (
-        <View style={styles.info} testID="messages.tell.held">
-          <View style={styles.markTop}>
-            <DeliveryMark mark="sending" side={15} />
-          </View>
-          <Text size={14} weight="semibold" style={[styles.grow, styles.line14, styles.held]}>
-            {t('tellGuests.bothHeld', { count: waitsForCredits })}
-          </Text>
-        </View>
       )}
       {wait != null && (
         <View style={styles.info} testID="messages.tell.quiet">
