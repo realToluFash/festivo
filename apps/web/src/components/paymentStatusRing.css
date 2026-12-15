@@ -1,0 +1,11 @@
+.ct-ring {
+  flex-shrink: 0;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--colorInkSecondary);
+  border-radius: 50%;
+}
+
+.ct-ring.is-in-glyph-slot {
+  margin-inline: 1.5px;
+}

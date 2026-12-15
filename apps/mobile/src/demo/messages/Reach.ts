@@ -1005,8 +1005,14 @@ export function reduceReach(m: Messages, action: Action): Messages {
 }
 
 /** The words under a sent message: the count and the seen line, or the one line once nobody it went to is left (sc-174692). */
-export function receiptWordsOf(reached: number, of: number, line: string, gone: boolean): string {
-  return gone ? W.noRecipientsLeft : `${say.reached(reached, of)} · ${line}`;
+export function receiptWordsOf(
+  reached: number,
+  of: number,
+  line: string | null,
+  gone: boolean,
+): string {
+  if (gone) return W.noRecipientsLeft;
+  return line == null ? say.reached(reached, of) : `${say.reached(reached, of)} · ${line}`;
 }
 
 /** Whether the conversation's invitation receipt reads as gone, and the now Invited line under it, if any. */

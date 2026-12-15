@@ -11335,6 +11335,12 @@ describe('Holding Space pans with a chair focused, and Space on a chair acts on 
 });
 
 describe('Undo and Redo on the Floor plan (sc-5029)', () => {
+  it('lets pointer events reach the plan beneath the keys strip', () => {
+    const sheet = stylesheet(import.meta.dirname, 'seating.css');
+
+    expect(cssRule('.st-keys', sheet)).toContain('pointer-events: none;');
+  });
+
   const historyButton = (name: 'Undo' | 'Redo') =>
     screen
       .getAllByRole('button', { name })

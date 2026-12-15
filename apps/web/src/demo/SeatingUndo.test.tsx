@@ -162,4 +162,10 @@ describe('Undo and Redo on the Floor plan (sc-5029)', () => {
     expect(cssRule('.st-keys', seatingSheet)).toContain('bottom: 142px;');
     expect(cssRule('.is-zoom-up .st-keys', seatingSheet)).toBe('');
   });
+
+  it('lets a click through the keys strip to the table under it', () => {
+    const seatingSheet = stylesheet(import.meta.dirname, 'seating.css');
+
+    expect(cssRule('.st-keys', seatingSheet)).toContain('pointer-events: none;');
+  });
 });

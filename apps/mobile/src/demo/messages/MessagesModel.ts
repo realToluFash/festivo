@@ -504,6 +504,8 @@ export interface TellChange {
 /** The row Send leaves in Messages (pm, 7 Nov, #32026): Needs you while anyone is unreached, Done once all are. */
 export interface ChangeRow {
   what: readonly string[];
+  /** Who it went to, by kind (sc-4330, pm on #178572). */
+  to: string;
   reached: number;
   of: number;
 }
@@ -923,6 +925,7 @@ function soirelyStopStart(state: SoirelyStopState, wide: boolean): Messages {
 /** Where a `?state=` opens; `wide` is the iPad, where a conversation stays open beside the list. */
 const START_ROW: ChangeRow = {
   what: [W.newStartTime],
+  to: W.changeToInvited,
   reached: TELL.count - TELL.cannot,
   of: TELL.count,
 };
@@ -947,7 +950,11 @@ function tellStart(state: TellKind, open: Open): Messages {
     case 'changeMerged':
       return { ...BASE, changeRow: { ...START_ROW, what: [W.newStartTime, W.newVenue] }, open };
     case 'changeDone':
-      return { ...BASE, changeRow: { what: [W.menuAgain], reached: 6, of: 6 }, open };
+      return {
+        ...BASE,
+        changeRow: { what: [W.menuAgain], to: W.changeToMenu, reached: 6, of: 6 },
+        open,
+      };
     default:
       return { ...BASE, telling: true, tell: runOf(state) };
   }
@@ -3075,5 +3082,29 @@ export function tellNowBy(m: Messages, key: GuestKey): readonly ChannelKey[] {
 function rowOf(change: TellChange): ChangeRow {
   const figures = change.figures ?? { count: TELL.count, cannot: TELL.cannot };
 
-  return { what: change.what, reached: figures.count - figures.cannot, of: figures.count };
+  return {
+    what: change.what,
+    to: changeToOf(change),
+    reached: figures.count - figures.cannot,
+    of: figures.count,
+  };
+}
+
+/** The change row's audience: one guest by name, each kind its own, a send for different guests says so (sc-4330, pm on #178572). */
+export function changeToOf(change: TellChange): string {
+  if ((change.parts?.length ?? 0) > 1) return W.changeToEach;
+  if (change.name != null) return say.changeToName(change.name);
+
+  switch (change.who) {
+    case W.everyoneInvited:
+      return W.toAllGuests;
+    case W.toldItPaused:
+      return W.changeToPaused;
+    case W.comingWithTable:
+      return W.changeToTables;
+    case W.chooseAgain:
+      return W.changeToMenu;
+    default:
+      return W.changeToInvited;
+  }
 }

@@ -43,6 +43,7 @@ import {
 } from './supportRefund.ts';
 import '../components/SettingsParts.css';
 import '../components/desk.css';
+import '../components/paymentStatusRing.css';
 import './supportCredits.css';
 import './supportRefund.css';
 
@@ -382,7 +383,7 @@ function PaymentRow({
       <span className="sr-status">
         <span className={`sr-look is-${look}`}>
           {glyph == null ? (
-            <span className="ct-ring" aria-hidden="true" />
+            <span className="ct-ring is-in-glyph-slot" aria-hidden="true" />
           ) : (
             <Glyph name={glyph} size={15} weight={2.6} />
           )}

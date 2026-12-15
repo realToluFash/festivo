@@ -18,7 +18,7 @@ import { W, WW, say } from './MessagesWords.ts';
 export const CW = {
   title: (message: string) => `Not enough credits for ${message}`,
   text: (date: string, count: number) =>
-    `It sends on ${date} and its SMS and WhatsApp messages need about ${count} ${count === 1 ? 'credit' : 'credits'}. Email goes either way.`,
+    `It sends on ${date}. This send needs about ${count} ${count === 1 ? 'credit' : 'credits'}. Email goes either way.`,
   rowMark: (date: string) => `Not enough credits to send on ${date}`,
   sendsOn: (date: string) => `sends on ${date}`,
   inApp: W.creditsNotInApp,
