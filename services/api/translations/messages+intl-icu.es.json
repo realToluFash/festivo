@@ -1295,7 +1295,7 @@
     "change_notice.subject.endedEarly": "Fin anticipado: {event}",
     "change_notice.line.date": "Nueva fecha: {new} (antes: {old}).",
     "change_notice.line.dates": "Nuevas fechas: {new} (antes: {old}).",
-    "change_notice.line.startTime": "Nueva hora de inicio: {new} (antes: {old}).",
+    "change_notice.line.startTime": "Empieza a las {new} (antes: {old}).",
     "change_notice.line.venueAddressAdded": "{venue}: {address}.",
     "change_notice.line.paused": "{event} queda en pausa. Quienes organizan le avisan cuando se reanude.",
     "change_notice.line.resumed": "El evento se reanuda: {event}.",
