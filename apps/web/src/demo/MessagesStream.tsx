@@ -4,7 +4,6 @@ import { Fragment } from 'react';
 import { Glyph } from '../components/Glyph.tsx';
 import {
   type ConvoId,
-  type NotSentOut,
   type Out,
   type Reach,
   EVENT_NAME,
@@ -17,7 +16,7 @@ import {
   PARKING_OF,
   PARKING_SEEN,
   READER,
-  dayWords,
+  notSentWords,
   earlierReachLine,
   filled,
   many,
@@ -134,18 +133,6 @@ function useOwnWords(): Bit {
   const words = useFooterWords();
 
   return { words: words.soirelysOwn, lang: words.lang, prose: true };
-}
-
-/** sc-134137: a Send or Schedule that failed after a Cancel closed its check, said with the check's own words; a Schedule names its time. */
-function notSentWords(notSent: NotSentOut): string {
-  const offline = notSent.why === 'offline';
-
-  if (notSent.at == null) return offline ? MW.failOffline : MW.failRefused;
-
-  return filled(offline ? MW.notScheduledOffline : MW.notScheduledRefused, {
-    date: dayWords(notSent.at.day),
-    time: notSent.at.time,
-  });
 }
 
 /** A message to many as it goes: ten seconds, Sending…, who it reached, or why nothing went; an earlier one keeps its reach in its line. */

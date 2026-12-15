@@ -2,6 +2,7 @@ import { type ComponentProps, type ReactNode, type Ref, useEffect, useState } fr
 import { Animated, Easing, StyleSheet, View, type ViewInstance } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 
+import { AlertLine } from '../../components/AlertLine.tsx';
 import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
 import { FailedMessageLine } from '../../components/messages/Thread.tsx';
 import { ReadOut } from '../../components/ReadOut.tsx';
@@ -308,6 +309,15 @@ export function StatusLine({ text }: { text: string }) {
       <Text size={14} weight="medium" style={[styles.grow, styles.body14]}>
         {text}
       </Text>
+    </View>
+  );
+}
+
+/** sc-178072: a Send or Schedule that failed while an earlier Cancel was held, kept under the cancelled line in the same shape; said when it failed, not again here. */
+export function NotSentBeside({ text }: { text: string }) {
+  return (
+    <View style={styles.status} testID="messages.notSentBeside">
+      <AlertLine text={text} />
     </View>
   );
 }

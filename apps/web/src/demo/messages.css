@@ -2485,3 +2485,9 @@
   flex: none;
   padding: 22px var(--spaceXxl) 0;
 }
+
+/* sc-178072: the Not sent line kept beside the cancelled one, in Broken red with its alert mark. */
+.mg-status.is-not-sent,
+.mg-status.is-not-sent svg {
+  color: var(--colorBroken);
+}

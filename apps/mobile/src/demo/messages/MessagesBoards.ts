@@ -176,6 +176,27 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
     'cancelled here, while a New failed elsewhere',
     'The New keeps its own row, Not sent, with its check; this box is untouched',
   ],
+  cancelBesideSendOffline: [
+    'cancelled, after the next Send failed offline',
+    'Both lines over the box: Cancelled first, then Not sent. Check your connection',
+  ],
+  cancelBesideSendRefused: [
+    'cancelled, after the next Send was refused',
+    'Both lines over the box: Cancelled first, then Not sent. Try again in a moment.',
+  ],
+  cancelBesideScheduleOffline: [
+    'cancelled, after the next Schedule failed offline',
+    'Both lines over the box: Cancelled, then Not scheduled for its time',
+  ],
+  cancelBesideScheduleRefused: [
+    'cancelled, after the next Schedule was refused',
+    'Both lines over the box: Cancelled, then Not scheduled, try again in a moment',
+  ],
+  cancelBesideCleared: [
+    'both lines, then Send and Change it',
+    'The cancelled line alone over both messages’ words; the Not sent line is gone',
+  ],
+  cancelBesideNone: ['cancelled, nothing failed', 'The cancelled line alone, as sc-134137'],
   sending: ['sending', 'Reached 38 of 96 so far'],
   sent: ['sent', 'Reached 94 of 96, seen by 3 on their page'],
   failed: ['a failed send', 'No connection: nothing was sent, Try again'],
