@@ -11,6 +11,8 @@ export const NOBODY_WAITING = 'Nobody is waiting for a choice now.';
 export const ASKING = 'Asking at the table';
 export const STAY_ASKED = 'Guests already asked at their tables stay asked';
 export const NOT_BUILT = 'AC, not yet built';
+export const UNLOADED_LINE =
+  'Who’s waiting and what they can have instead hasn’t loaded. It shows here once the connection is back.';
 
 export const COURSE_ITEMS: readonly string[] = ['Jollof rice', 'Chicken', 'Beef', 'Grilled fish'];
 
@@ -68,6 +70,8 @@ export interface RunOut {
   say: string;
   raised: number;
   earlier?: EarlierRunOut | undefined;
+  /** Offline before the panel's details ever arrived (#179336): only the alert's count is known. */
+  unloaded?: boolean | undefined;
 }
 
 /** An earlier course's item run out at its station while a plate still needs it (pm, 17 Nov): its kitchen line names its course and follows that station's items of the current course. */
@@ -562,6 +566,7 @@ export const RUN_OUT_STATES = [
   'runOutAvailable',
   'runOutNoManage',
   'runOutOffline',
+  'runOutOfflineUnloaded',
   'runOutEarlier',
   'runOutAskConfirm',
   'runOutAskOne',
@@ -590,6 +595,8 @@ export const RUN_OUT_WHAT: Record<RunOutStateName, string> = {
   runOutAvailable: 'After Mark available again: Chicken Ready, the alert and the count gone',
   runOutNoManage: 'Without service.manage: no alert, no panel, a choice by link refused (403)',
   runOutOffline: 'No connection: the panel opens, Serve Beef refused, nothing kept',
+  runOutOfflineUnloaded:
+    'No connection before the details arrived: the alert’s count, a line, Mark available again refused',
   runOutEarlier:
     'Starter · Small chops run out at the Fryer too, owed to a guest already waiting on Chicken: its line follows the Fryer’s Plantain',
   runOutAskConfirm:
@@ -650,6 +657,8 @@ export function runOutSeed(name: RunOutStateName): RunOut {
       return settle(openPanel(r, { online: true, manage: false }));
     case 'runOutOffline':
       return pressBulk(panel, { online: false, manage: true }, BEEF);
+    case 'runOutOfflineUnloaded':
+      return markAvailable({ ...panel, unloaded: true }, { online: false, manage: true });
     case 'runOutEarlier':
       return { ...r, earlier: SMALL_CHOPS };
     case 'runOutAskConfirm':

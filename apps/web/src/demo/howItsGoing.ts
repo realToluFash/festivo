@@ -554,6 +554,7 @@ export const SERVICE_STATES = [
   'runOutPlan',
   'runOutNoManage',
   'runOutOffline',
+  'runOutOfflineUnloaded',
   'runOutEarlier',
   'runOutAskConfirm',
   'runOutAsking',
@@ -606,6 +607,8 @@ export const SERVICE_STATE_WHAT: Record<ServiceStateName, string> = {
   runOutNoManage:
     'Run out without service.manage: no alert, no panel, Plan, a choice by link refused (403)',
   runOutOffline: 'Run out with no connection: the panel opens, Serve Beef refused, nothing kept',
+  runOutOfflineUnloaded:
+    'Run out with no connection before the details arrived: the alert’s count, a line, Mark available again refused',
   runOutEarlier:
     'Run out: Starter · Small chops run out at the Fryer too, its line after the Fryer’s Plantain',
   runOutAskConfirm:
@@ -713,6 +716,8 @@ function runOutSeed(name: ServiceStateName): RunOut | null {
       return settle(markAvailable(serveBeef(open(base)), LEAD_ACCESS));
     case 'runOutOffline':
       return askBulk(open(base), { kind: 'serve', item: 'Beef' }, { online: false, manage: true });
+    case 'runOutOfflineUnloaded':
+      return markAvailable({ ...open(base), unloaded: true }, { online: false, manage: true });
     case 'runOutAskConfirm':
       return askBulk(open(base), ASK, LEAD_ACCESS);
     case 'runOutAsking':
@@ -768,6 +773,7 @@ export function seed(name: ServiceStateName): ServiceState {
     case 'runOutNoManage':
       return { ...s, manage: false };
     case 'runOutOffline':
+    case 'runOutOfflineUnloaded':
     case 'runOutAskOffline':
       return { ...s, online: false };
     default:

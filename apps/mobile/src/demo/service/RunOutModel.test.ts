@@ -222,6 +222,17 @@ describe('marking it available again, and the refusals', () => {
     });
   });
 
+  it('opens offline before any detail arrived on the alert’s count alone (#179336)', () => {
+    const r = runOutSeed('runOutOfflineUnloaded');
+    expect(r).toMatchObject({
+      panel: true,
+      unloaded: true,
+      runOut: true,
+      refused: 'Needs a connection to mark Chicken available again. Nothing is kept to send later.',
+    });
+    expect(waiting(r)).toHaveLength(9);
+  });
+
   it('seeds every state', () => {
     for (const name of RUN_OUT_STATES) expect(runOutSeed(name).guests.length).toBe(11);
     expect(alertOf(runOutSeed('runOutAlert'))).toEqual({
