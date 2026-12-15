@@ -7548,7 +7548,7 @@
     "creditsLeft_many": "{{count, number}} de créditos restantes",
     "drafting": "A redigir a partir do pedido de {{client}}…",
     "proposed": "Proposta",
-    "proposedFor": "Proposed for {{field}}. {{source}}",
+    "proposedFor": "Proposta para o campo «{{field}}». {{source}}",
     "accept": "Aceitar",
     "dismiss": "Dispensar",
     "acceptField": "Aceitar {{field}}",
