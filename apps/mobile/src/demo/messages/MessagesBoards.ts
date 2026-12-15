@@ -73,6 +73,14 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   conversation: ['a conversation', 'Inês Duarte asked on their page'],
   replyArrived: ['a reply arriving', 'Lucía Ortega’s row arrives, the badge at 5'],
   answered: ['a reply answered', 'On their page, told by email, seen; in Done'],
+  manyNeedsYou: [
+    'a message to many in Needs you',
+    'Parking at The Landmark, Not reached: Mark as done moves it to Done',
+  ],
+  manyDone: [
+    'a message to many marked done',
+    'Done by Folake Adeyemi at 10:05. Mark as waiting puts it back in Needs you',
+  ],
   channelReply: ['a reply by a channel', 'Kwame Mensah answered the text by SMS'],
   noticeCost: ['the notice’s cost', 'Lucía Ortega, told by WhatsApp: 4 credits, 1,496 after'],
   noticeWaits: ['too few credits', '1 WhatsApp message will wait; tell them now by email'],

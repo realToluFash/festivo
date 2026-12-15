@@ -91,6 +91,7 @@ import { bandTried } from './PreviewModel.ts';
 import {
   FIXED_ADDRESS,
   type GuestKey,
+  type ManyKey,
   NOT_REACHED,
   PARKING,
   SCHEDULE_AT,
@@ -624,6 +625,10 @@ export function MessagesScreen({
       setTyped((now) => ({ ...now, [key]: '' }));
     },
     onDone,
+    onManyDone: (key: ManyKey) => {
+      dispatch({ type: 'markManyDone', key });
+      readOut(W.doneSaid);
+    },
     onTo: () => {
       from('to');
       dispatch({ type: 'picking', open: true });
