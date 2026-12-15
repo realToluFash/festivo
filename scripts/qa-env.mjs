@@ -4328,6 +4328,8 @@ async function maestro(args) {
   const file = join(flows, `${flow}.yaml`);
   await clearDriver(onAndroid, device);
   if (onAndroid) warnUnauthorized(androidTools());
+  // An emulator that went offline comes back with only the API port reversed.
+  if (onAndroid) await reversePorts(androidTools());
 
   const ok = await runAsync(
     maestroBin() ?? 'maestro',
@@ -6511,7 +6513,7 @@ export function readyJson({
       accessToken,
       sessionId,
       organisation,
-      second: second ? { email: second.email, password: second.password } : null,
+      second: second ? { email: second.email, password: second.password, role: second.role } : null,
     },
     null,
     2,

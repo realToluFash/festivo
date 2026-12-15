@@ -5780,13 +5780,23 @@ describe('the account --ready --json report', () => {
         ...made,
         secret: 'S3CR3T',
         organisation: false,
-        second: { email: 'b@qa.test', password: 'pw2', accessToken: 'x' },
+        second: { email: 'b@qa.test', password: 'pw2', role: 'admin', accessToken: 'x' },
       }),
     );
 
     expect(parsed.secret).toBe('S3CR3T');
     expect(parsed.organisation).toBe(false);
-    expect(parsed.second).toEqual({ email: 'b@qa.test', password: 'pw2' });
+    expect(parsed.second).toEqual({ email: 'b@qa.test', password: 'pw2', role: 'admin' });
+  });
+});
+
+describe('a run-alone maestro flow', () => {
+  it('re-reverses the emulator ports before it drives the device', () => {
+    const source = readFileSync(new URL('./qa-env.mjs', import.meta.url), 'utf8');
+    const body = source.slice(source.indexOf('async function maestro(args) {'));
+    const alone = body.slice(0, body.indexOf("'test',"));
+
+    expect(alone).toMatch(/if \(onAndroid\) await reversePorts\(androidTools\(\)\);/);
   });
 });
 
