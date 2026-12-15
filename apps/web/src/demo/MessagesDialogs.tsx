@@ -20,7 +20,9 @@ export function MatchPicker({
   hinted = true,
   addressed = true,
   senders = [],
+  failed = null,
 }: {
+  failed?: string | null;
   onMatch: (name: string) => void;
   onCancel: () => void;
   picks?: readonly { name: string; line: string }[];
@@ -104,6 +106,12 @@ export function MatchPicker({
               : addressed
                 ? filled(MW.matchHint, { address: UNKNOWN.address, name: picked })
                 : filled(NW.matchHintNoAddress, { name: picked })}
+          </p>
+        )}
+        {failed != null && (
+          <p className="desk-error" role="alert">
+            <Glyph name="alert" size={15} weight={2.2} />
+            {failed}
           </p>
         )}
       </div>

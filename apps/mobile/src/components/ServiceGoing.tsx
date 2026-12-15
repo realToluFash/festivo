@@ -104,6 +104,7 @@ export function ServiceGoing({
   const choice = useRunOutChoice({
     eventId,
     freshness,
+    source: seen.kind === 'shown' ? seen.read : null,
     onRefused: (line, offline) => {
       setRunOutRefused({ line, offline });
       announce(line);

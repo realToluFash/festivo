@@ -41,7 +41,7 @@ final readonly class ChangeNotices
     ) {
     }
 
-    /** @return array{items: list<array{kind: string, guests: int, line: string}>, guests: int, name: ?string} the banner, each item with its line as its first guest reads it in the reader's language; `name` when it goes to one guest */
+    /** @return array{items: list<array{kind: string, guests: int, line: string, name?: string}>, guests: int, name: ?string} */
     public function untold(Event $event, string $locale, ?string $kind = null, ?string $guestId = null, ?string $noticeId = null): array
     {
         $byGuest = $this->untoldChanges->byGuest($event, $kind, $guestId, $noticeId);
@@ -54,7 +54,7 @@ final readonly class ChangeNotices
         }
 
         return [
-            'items' => Vec\map(UntoldChanges::items($byGuest), fn (array $item): array => [...$item, 'line' => $this->changeNoticeWording->line($event, $first[$item['kind']], $locale)]),
+            'items' => Vec\map($this->untoldChanges->itemsWithNames($byGuest), fn (array $item): array => [...$item, 'line' => $this->changeNoticeWording->line($event, $first[$item['kind']], $locale)]),
             'guests' => Iter\count($byGuest),
             'name' => 1 === Iter\count($byGuest) ? Type\nullable(Type\string())->coerce($this->connection->fetchOne('SELECT full_name FROM guests WHERE id = :id', ['id' => Vec\keys($byGuest)[0]])) : null,
         ];

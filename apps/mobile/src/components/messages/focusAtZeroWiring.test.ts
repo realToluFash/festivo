@@ -73,9 +73,16 @@ describe('at 0, the screen reader’s focus on Cancel goes to the message, in th
     ).toHaveLength(2);
   });
 
-  it('puts the message waiting on the list in the place the list’s will take, so its bubble stays', () => {
-    expect(page).toMatch(/pendingNew != null \? \(\s*<>\s*<HostMessage\s+id=\{pendingNew\.id\}/);
-    expect(page).toMatch(/open\.kind === 'message' \? \(\s*<>\s*<HostMessage\s+id=\{shown\.id\}/);
+  it('keys the waiting and loaded message bubbles by message ID so the bubble stays', () => {
+    expect(page).toMatch(
+      /pendingNew != null \? \(\s*<>\s*<HostMessage\s+id=\{pendingNew\.id\}\s+key=\{pendingNew\.id\}/,
+    );
+    const loadedMessage = page
+      .split(") : open.kind === 'message' ? (")[1]
+      ?.split('{!countingDown(shown) && followStream}')[0];
+    expect(loadedMessage).toMatch(
+      /^\s*<>\s*\{shown\.changePreview != null && \([\s\S]*?\)\}\s*\{shown\.kind === 'change' && shown\.message\.trim\(\) === '' \? \(\s*shownProgress\s*\) : \(\s*<HostMessage\s+id=\{shown\.id\}\s+key=\{shown\.id\}/,
+    );
   });
 
   it('keys the follow-up waiting on the list as the list’s will be, in the same list, so its bubble stays', () => {

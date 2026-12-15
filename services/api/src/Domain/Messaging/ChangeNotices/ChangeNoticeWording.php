@@ -15,6 +15,7 @@ use App\Domain\Messaging\Sms\SmsSegmentCounter;
 use App\Domain\Messaging\WhatsApp\WhatsAppParameter;
 use App\Entity\Event;
 use App\Entity\Guest;
+use App\Entity\GuestMessage;
 use App\Enum\GuestChannel;
 use App\Locale\SupportedLocales;
 use DateTimeImmutable;
@@ -48,6 +49,36 @@ final readonly class ChangeNoticeWording
         $key = 1 === Iter\count($kinds) && 'details' !== $kinds[0] ? $kinds[0] : 'details';
 
         return $this->trans('change_notice.subject.' . $key, ['event' => $event->getName()], $locale);
+    }
+
+    /**
+     * @param list<array{kind: string, guests: int, name?: string}> $items
+     *
+     * @return array{title: string, openYourPage: string, items: list<array{kind: string, guests: int, line: string, name?: string}>, guests: int}
+     */
+    public function preview(GuestMessage $message, string $locale, array $items): array
+    {
+        $event = $message->getEvent();
+        $details = $message->getChangeDetails() ?? [];
+        $first = [];
+
+        foreach (Vec\sort(Vec\keys($details)) as $guestId) {
+            foreach (ChangeLine::toldBy($message, $guestId) as $line) {
+                $first[$line->kind] ??= $line;
+            }
+        }
+
+        $shown = Vec\map($items, fn (array $item): array => [
+            ...$item,
+            'line' => $this->line($event, $first[$item['kind']], $locale),
+        ]);
+
+        return [
+            'title' => $this->trans('change_notice.subject.details', ['event' => $event->getName()], $locale),
+            'openYourPage' => $this->trans('change_notice.open_your_page', [], $locale),
+            'items' => $shown,
+            'guests' => Iter\count($details),
+        ];
     }
 
     /**

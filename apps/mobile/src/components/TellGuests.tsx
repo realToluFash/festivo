@@ -16,7 +16,7 @@ import {
 } from '@soirely/domain';
 import { randomUUID } from 'expo-crypto';
 import { getNetworkStateAsync } from 'expo-network';
-import { type RefObject, useCallback, useEffect, useRef, useState } from 'react';
+import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Pressable,
@@ -45,7 +45,7 @@ import {
   useStopRefusal,
 } from './MessagesStop.tsx';
 import { ReadOut, readOut } from './ReadOut.tsx';
-import { type ScreenReaderTarget } from './screenReaderFocus.ts';
+import { type ScreenReaderTarget, moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { Pill } from './SettingsParts.tsx';
 import { Sheet } from './Sheet.tsx';
 import { FocusedScreen, TextAction } from './Summary.tsx';
@@ -60,16 +60,23 @@ export function useTellGuests({
   event,
   phone,
   say,
+  heading,
 }: {
   event: OrganisationEvent | null;
   phone: boolean;
+  heading: RefObject<ScreenReaderTarget | null>;
   /** Where the page says what happened: Sending to…, the all-told line, Dismissed. */
   say: (words: string) => void;
 }) {
   const { t } = useTranslation();
   const can = event != null && roleHolds(event, 'messages.manage');
   const [untold, setUntold] = useState<UntoldChanges | null>(null);
-  const [telling, setTelling] = useState<{ count: number; open: boolean } | null>(null);
+  const [telling, setTelling] = useState<{
+    count: number;
+    open: boolean;
+    fromBanner: boolean;
+    toTitle?: boolean;
+  } | null>(null);
   const [sent, setSent] = useState(0);
   const opener = useRef<ViewInstance>(null);
   const [link, setLink] = useState<{
@@ -98,9 +105,9 @@ export function useTellGuests({
     void reload();
   }, [reload]);
 
-  const tell = () => {
+  const tell = (fromBanner = false) => {
     setLink(null);
-    setTelling((was) => ({ count: (was?.count ?? 0) + 1, open: true }));
+    setTelling((was) => ({ count: (was?.count ?? 0) + 1, open: true, fromBanner }));
   };
 
   async function offerLink(
@@ -114,7 +121,7 @@ export function useTellGuests({
     const pending = await api.untoldChanges(eventId, scope).catch(() => null);
     if (!stillOpen() || pending == null || pending.guests === 0) return;
     setLink({ scope, opener: from, afterSend });
-    setTelling((was) => ({ count: (was?.count ?? 0) + 1, open: true }));
+    setTelling((was) => ({ count: (was?.count ?? 0) + 1, open: true, fromBanner: false }));
   }
 
   /** After a save guests rely on: the sheet opens only when something is left to tell. */
@@ -148,16 +155,27 @@ export function useTellGuests({
       offer(status);
   }, [shownId, status, offer]);
 
+  const toTitle = telling?.toTitle === true;
+  const bannerReturn = useMemo(
+    () => ({
+      get current() {
+        return toTitle ? heading.current : (opener.current ?? heading.current);
+      },
+    }),
+    [heading, toTitle],
+  );
+
   const banner = (
     <UntoldBanner
       untold={untold}
       tellRef={opener}
-      onTell={tell}
+      onTell={() => tell(true)}
       onDismiss={() =>
         void api.dismissChanges(eventId).then(
           () => {
             setUntold(NO_CHANGES);
             say(t('tellGuests.dismissed'));
+            moveScreenReaderFocus(heading.current);
           },
           () => undefined,
         )
@@ -172,11 +190,11 @@ export function useTellGuests({
       eventId={eventId}
       timeZone={event.timeZone}
       phone={phone}
-      opener={link?.opener ?? opener}
+      opener={link?.opener ?? (telling.fromBanner ? bannerReturn : opener)}
       scope={link?.scope}
-      onClose={(said, submitted) => {
+      onClose={(said, submitted, sent) => {
         if (submitted) link?.afterSend();
-        setTelling((was) => (was == null ? was : { ...was, open: false }));
+        setTelling((was) => (was == null ? was : { ...was, open: false, toTitle: sent === true }));
         void reload();
         if (said != null) {
           setSent((n) => n + 1);
@@ -255,7 +273,7 @@ function TellSheet({
   opener: RefObject<ScreenReaderTarget | null>;
   scope: ChangeNoticeScope | undefined;
   /** What to say once it closes: a Send's line, the all-told line, or null for Not now. */
-  onClose: (said: string | null, submitted?: boolean) => void;
+  onClose: (said: string | null, submitted?: boolean, sent?: boolean) => void;
 }) {
   const { t } = useTranslation();
   const [figures, setFigures] = useState<Figures | 'loading' | 'failed'>('loading');
@@ -365,6 +383,7 @@ function TellSheet({
             ? t('tellGuests.sendingToName', { name: shown.name })
             : t('tellGuests.sendingTo', { count: shown.guests }),
         true,
+        !sent.allTold,
       );
     } catch (error) {
       if (refusedByStop(error)) {
@@ -385,19 +404,6 @@ function TellSheet({
   const order = new Intl.Collator(currentLocale());
   const unreachable =
     shown == null ? [] : [...shown.cantBeTold].sort((a, b) => order.compare(a.name, b.name));
-
-  const quiet = (words: string) => (
-    <Text size={13.5} weight="medium" style={[styles.secondary, styles.line135]}>
-      {words}
-    </Text>
-  );
-  const prepared = (words: string) => (
-    <View style={styles.prepared}>
-      <Text size={16} weight="medium" style={styles.line16}>
-        {words}
-      </Text>
-    </View>
-  );
 
   const parts = (
     <>
@@ -511,35 +517,7 @@ function TellSheet({
           </View>
         )
       )}
-      <View style={styles.block}>
-        <Text size={14} weight="semibold">
-          {t('tellGuests.message')}
-        </Text>
-        {sheet == null ? (
-          <View
-            style={[styles.prepared, styles.preparedShape]}
-            accessibilityElementsHidden
-            importantForAccessibility="no-hide-descendants"
-          />
-        ) : (
-          sheet.parts.map((part) =>
-            shown?.items.some((item) => item.guests !== shown.guests) === true ? (
-              <View key={part.item} style={styles.block}>
-                <Text size={14} weight="semibold" accessibilityRole="header">
-                  {t(part.item)}
-                </Text>
-                {prepared(part.line)}
-                {part.who != null && quiet(t(part.who))}
-              </View>
-            ) : (
-              <View key={part.item}>{prepared(part.line)}</View>
-            ),
-          )
-        )}
-        {quiet(t('tellGuests.eachLanguage'))}
-        {shown?.items.some(({ kind }) => kind === 'tables') === true &&
-          quiet(t('tellGuests.ownTable'))}
-      </View>
+      <TellMessage figures={shown} />
       <EventField label={t('tellGuests.noteForGuests')} optional help={t('tellGuests.noteHint')}>
         <TextField
           value={note}
@@ -653,6 +631,64 @@ function TellSheet({
         />
       </ScrollView>
     </Sheet>
+  );
+}
+
+export function TellMessage({
+  figures,
+}: {
+  figures: Pick<UntoldChanges, 'items' | 'guests'> | null;
+}) {
+  const { t } = useTranslation();
+  const sheet = figures == null ? null : tellSheetParts(figures);
+
+  return (
+    <View style={styles.block}>
+      <Text size={14} weight="semibold">
+        {t('tellGuests.message')}
+      </Text>
+      {sheet == null ? (
+        <View
+          style={[styles.prepared, styles.preparedShape]}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        />
+      ) : (
+        sheet.parts.map((part) =>
+          sheet.mixed ? (
+            <View key={part.item} style={styles.block}>
+              <Text size={14} weight="semibold" accessibilityRole="header">
+                {t(part.item)}
+              </Text>
+              {prepared(part.line)}
+              {part.who != null && quiet(t(part.who, { name: part.name }))}
+            </View>
+          ) : (
+            <View key={part.item}>{prepared(part.line)}</View>
+          ),
+        )
+      )}
+      {quiet(t('tellGuests.eachLanguage'))}
+      {figures?.items.some(({ kind }) => kind === 'tables') === true &&
+        quiet(t('tellGuests.ownTable'))}
+    </View>
+  );
+}
+
+function quiet(words: string) {
+  return (
+    <Text size={13.5} weight="medium" style={[styles.secondary, styles.line135]}>
+      {words}
+    </Text>
+  );
+}
+function prepared(words: string) {
+  return (
+    <View style={styles.prepared}>
+      <Text size={16} weight="medium" style={styles.line16}>
+        {words}
+      </Text>
+    </View>
   );
 }
 

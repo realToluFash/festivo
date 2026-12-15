@@ -53,6 +53,8 @@ export interface Assistant {
   titleIn: 'en' | 'pt';
   /** The input's prompt in French in the demo's long-prompt state (sc-3983, #176827). */
   promptIn: 'en' | 'fr';
+  /** The knows line's event name where the demo overrides it (sc-178918, #178945). */
+  eventName: string | null;
   off: boolean;
   unavailable: boolean;
   turns: readonly Turn[];
@@ -229,6 +231,7 @@ export function AssistantProvider({ start, children }: { start: Start; children:
       open,
       titleIn: start.titleIn,
       promptIn: start.promptIn,
+      eventName: start.eventName,
       off: start.off,
       unavailable,
       turns,
@@ -301,6 +304,7 @@ export function AssistantProvider({ start, children }: { start: Start; children:
     open,
     start.titleIn,
     start.promptIn,
+    start.eventName,
     start.off,
     start.questionsOnly,
     start.budget,

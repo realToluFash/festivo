@@ -79,6 +79,11 @@ export const ASSISTANT_BOARDS: readonly AssistantBoard[] = [
     'Input · the French prompt',
     'Empty, the field grows to show its whole prompt; typed text stays at two lines at the largest text and scrolls inside',
   ),
+  at(
+    'knowsLongWord',
+    'Header · a word longer than the line',
+    'Knows line wraps between words; the one word wider than the whole line breaks at its end, nothing cut or ellipsised',
+  ),
 ];
 
 const drafted = (state: DraftState, title: string, what: string): AssistantBoard => ({

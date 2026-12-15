@@ -65,6 +65,7 @@ import { REFUSAL_STATES } from './messagesRefusals.ts';
 import { BOOK, GROUPS } from './messagesTo.ts';
 import { INVITE_STATES } from './messagesInvite.ts';
 import { NOTICE_STATES } from './messagesNotice.ts';
+import { FAILED_STATES } from './messagesFailedStates.ts';
 import { TELL_STATES } from './messagesTellStates.ts';
 import { WAITS_STATES } from './messagesWaits.ts';
 import { HELD_STATES } from './messagesHeld.ts';
@@ -77,10 +78,10 @@ import { CANCELLED_AWAY_STATES } from './messagesAway.ts';
 const ids = (rows: readonly { id: string }[]) => rows.map((row) => row.id);
 
 describe('Messaging B · Conversations, the rules (sc-31371)', () => {
-  it('has the spec’s 42 states, the notice’s 3, Who it reached’s 8, sc-3942’s 3, sc-3960’s 13, sc-3963’s 9, sc-3950’s 3, sc-3954’s 6, sc-3976’s 24, sc-3971’s 16, sc-3946’s 7, sc-3966’s 7 more, sc-45251’s 14, sc-3978’s 6, sc-4330’s 41 with sc-171830’s 2 WhatsApp-only waits, sc-46343’s 19, sc-3942’s 5 refusals, its 10 Choose guests and sc-3974’s list that did not load and its 4 automatic send states, sc-83081’s bell with its 11 and sc-84143’s one, sc-115363’s 3, sc-3932’s 15, sc-134137’s 9, sc-134174’s 7, sc-4329’s 4 Before you come sends, sc-156159’s 5 stopped states, sc-162660’s 2 To row states, sc-163882’s 15 credits warnings, sc-3966’s 2 resends, one that left some out and one short of credits for Ask an owner, its 2 sent on their page only, sc-171229’s 5 past the hourly limit, ux #172989’s 5 New messages cancelled elsewhere, sc-172092’s 2 with Before you come switched off, sc-174692’s 2 with nobody left, sc-3976’s 3 for a message to many marked done, sc-178356’s 2 follow-ups counting only guests still on the list, and sc-178811’s 2 Invitation states with a guest list that did not load, in order, each linked once from the demo home', () => {
+  it('has the spec’s 42 states, the notice’s 3, Who it reached’s 8, sc-3942’s 3, sc-3960’s 13, sc-3963’s 9, sc-3950’s 3, sc-3954’s 6, sc-3976’s 24, sc-3971’s 16, sc-3946’s 7, sc-3966’s 7 more, sc-45251’s 14, sc-3978’s 6, sc-4330’s 41 with sc-171830’s 2 WhatsApp-only waits, sc-46343’s 19, sc-3942’s 5 refusals, its 10 Choose guests and sc-3974’s list that did not load and its 4 automatic send states, sc-83081’s bell with its 11 and sc-84143’s one, sc-115363’s 3, sc-3932’s 15, sc-134137’s 9, sc-134174’s 7, sc-4329’s 4 Before you come sends, sc-156159’s 5 stopped states, sc-162660’s 2 To row states, sc-163882’s 15 credits warnings, sc-3966’s 2 resends, one that left some out and one short of credits for Ask an owner, its 2 sent on their page only, sc-171229’s 5 past the hourly limit, ux #172989’s 5 New messages cancelled elsewhere, sc-172092’s 2 with Before you come switched off, sc-174692’s 2 with nobody left, sc-3976’s 3 for a message to many marked done, sc-178356’s 2 follow-ups counting only guests still on the list, sc-178811’s 2 Invitation states with a guest list that did not load, and #179022’s 8 requests that did not go, in order, each linked once from the demo home', () => {
     const keys = MESSAGE_STATES.map((one) => one.key);
 
-    expect(keys).toHaveLength(381);
+    expect(keys).toHaveLength(389);
     expect(keys.slice(264, 269)).toEqual(REFUSAL_STATES.map((one) => one.key));
     expect(keys.slice(269, 279)).toEqual(CHOOSE_STATES.map((one) => one.key));
     expect(keys[279]).toBe('notLoaded');
@@ -106,6 +107,7 @@ describe('Messaging B · Conversations, the rules (sc-31371)', () => {
     expect(keys.slice(370, 373)).toEqual(['manyNeedsYou', 'manyDone', 'manyDoneReadOnly']);
     expect(keys.slice(373, 379)).toEqual(CANCEL_BESIDE_STATES.map((one) => one.key));
     expect(keys.slice(379, 381)).toEqual(['followFewer', 'followGone']);
+    expect(keys.slice(381, 389)).toEqual(FAILED_STATES.map((one) => one.key));
     expect(keys.slice(101, 104)).toEqual(['whatsAppLine', 'checkWhatsApp', 'whatsAppRead']);
     expect(keys.slice(104, 110)).toEqual([
       'channelsWrite',
@@ -163,7 +165,7 @@ describe('Messaging B · Conversations, the rules (sc-31371)', () => {
       'editCancelled',
       'editTooLate',
     ]);
-    expect(new Set(keys).size).toBe(381);
+    expect(new Set(keys).size).toBe(389);
     expect(
       MESSAGES_PAGES.flatMap((page) => page.states.map((one) => one.to)).filter(
         (to) => !to.includes('/messages/automatic'),

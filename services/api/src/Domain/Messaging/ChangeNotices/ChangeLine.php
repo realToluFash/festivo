@@ -123,10 +123,10 @@ final readonly class ChangeLine
         return Vec\keys(Dict\filter($byGuest, static fn (array $lines): bool => self::goesAtOnce($lines, $event, $now)));
     }
 
-    /** @return array{kind: string, was: array<string, ?string>, is: array<string, ?string>, detail: ?string} */
+    /** @return array{kind: string, was: array<string, ?string>, is: array<string, ?string>, detail: ?string, position: int} */
     public function toArray(): array
     {
-        return ['kind' => $this->kind, 'was' => $this->was->toArray(), 'is' => $this->is->toArray(), 'detail' => $this->detail];
+        return ['kind' => $this->kind, 'was' => $this->was->toArray(), 'is' => $this->is->toArray(), 'detail' => $this->detail, 'position' => $this->position];
     }
 
     /** @return list<self> what a change message told one guest */
@@ -154,9 +154,9 @@ final readonly class ChangeLine
     /** @param array<array-key, mixed> $stored */
     public static function fromArray(array $stored): self
     {
-        $line = Type\shape(['kind' => Type\string(), 'was' => Type\dict(Type\string(), Type\mixed()), 'is' => Type\dict(Type\string(), Type\mixed()), 'detail' => Type\optional(Type\nullable(Type\string()))])->coerce($stored);
+        $line = Type\shape(['kind' => Type\string(), 'was' => Type\dict(Type\string(), Type\mixed()), 'is' => Type\dict(Type\string(), Type\mixed()), 'detail' => Type\optional(Type\nullable(Type\string())), 'position' => Type\optional(Type\int())])->coerce($stored);
 
-        return new self($line['kind'], ToldDetails::fromArray($line['was']), ToldDetails::fromArray($line['is']), $line['detail'] ?? null);
+        return new self($line['kind'], ToldDetails::fromArray($line['was']), ToldDetails::fromArray($line['is']), $line['detail'] ?? null, $line['position'] ?? 0);
     }
 
     private static function venueKind(ToldDetails $was, ToldDetails $is): ?string

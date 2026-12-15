@@ -6,6 +6,8 @@ namespace App\Domain\Messaging\GuestMessages;
 
 use App\Domain\Messaging\Audience\GuestConditions;
 use App\Domain\Messaging\ChangeNotices\ChangeLine;
+use App\Domain\Messaging\ChangeNotices\ChangeNoticeWording;
+use App\Domain\Messaging\ChangeNotices\UntoldChanges;
 use App\Entity\Event;
 use App\Entity\GuestMessage;
 use App\Enum\DeliveryNotSentReason;
@@ -30,6 +32,7 @@ use Psl\Type;
 use Psl\Vec;
 use Psr\Clock\ClockInterface;
 use stdClass;
+use Symfony\Component\Translation\LocaleSwitcher;
 
 /** A message as the host reads it (sc-3942): each delivery's state in one word, Sent, Delivered, Read, Reported as spam, Bounced or Not sent with its reason; addresses only for those who manage guests. */
 final readonly class GuestMessageSerialiser
@@ -60,6 +63,9 @@ final readonly class GuestMessageSerialiser
         private ClockInterface $clock,
         private GuestMessageSender $guestMessageSender,
         private GuestMessageTolds $guestMessageTolds,
+        private ChangeNoticeWording $changeNoticeWording,
+        private UntoldChanges $untoldChanges,
+        private LocaleSwitcher $locale,
     ) {
     }
 
@@ -85,7 +91,9 @@ final readonly class GuestMessageSerialiser
 
         $channels = $this->channels(Vec\map($messages, static fn (GuestMessage $message): string => $message->getId()->toRfc4122()));
 
-        return Vec\map(Vec\zip($messages, $shown), function (array $pair) use ($counts, $channels, $dues, $isPresent): array {
+        $names = $this->changeRecipientNames($messages);
+
+        return Vec\map(Vec\zip($messages, $shown), function (array $pair) use ($counts, $channels, $dues, $isPresent, $names): array {
             [$message, $conditions] = $pair;
             $id = $message->getId()->toRfc4122();
 
@@ -94,7 +102,7 @@ final readonly class GuestMessageSerialiser
             $recipients = null === $wentTo ? $count['deliveries'] : Iter\count(Vec\filter($wentTo, $isPresent));
 
             return [
-                ...$this->summary($message, $conditions, $channels[$id] ?? [], $dues[$id] ?? null, 0 < $recipients),
+                ...$this->summary($message, $conditions, $channels[$id] ?? [], $dues[$id] ?? null, 0 < $recipients, $names),
                 ...$count,
                 'deliveries' => $recipients,
             ];
@@ -115,6 +123,7 @@ final readonly class GuestMessageSerialiser
             $this->channels([$id])[$id] ?? [],
             $this->dues([$id])[$id] ?? null,
             [] !== $deliveries || [] !== $untold,
+            $this->changeRecipientNames([$message]),
         );
 
         return [
@@ -125,6 +134,7 @@ final readonly class GuestMessageSerialiser
                 default => null,
             },
             'message' => $message->getBody(),
+            ...($message->isChange() ? ['changePreview' => $this->changeNoticeWording->preview($message, $this->locale->getLocale(), $this->untoldChanges->itemsWithNames(self::changeLines($message)))] : []),
             'guestIds' => $message->getChosenGuestIds(),
             'reached' => self::reached($deliveries, Vec\keys($told)),
             'deliveries' => $deliveries,
@@ -512,13 +522,14 @@ final readonly class GuestMessageSerialiser
     }
 
     /**
+     * @param array<string, string>                                         $names      current names for notices sent to one guest
      * @param array<mixed>                                                  $conditions as shown
      * @param list<string>                                                  $channels   the channels it went by; none yet for one still to go
      * @param ?array{type: string, dueAt: DateTimeImmutable, held: ?string} $due
      *
      * @return array<string, mixed>
      */
-    private function summary(GuestMessage $message, array $conditions, array $channels, ?array $due, bool $hasRecipients): array
+    private function summary(GuestMessage $message, array $conditions, array $channels, ?array $due, bool $hasRecipients, array $names): array
     {
         $standing = $this->standing($message, $due);
         $wentTo = $message->getWentTo();
@@ -532,6 +543,7 @@ final readonly class GuestMessageSerialiser
             'id' => $message->getId()->toRfc4122(),
             'kind' => $message->getKind()->value,
             'changes' => $message->isChange() ? ChangeLine::kindsOf($message) : null,
+            ...($message->isChange() ? ['changeAudience' => $this->changeAudience($message, $names)] : []),
             'subject' => $message->getSubject(),
             'firstLine' => Iter\first(Vec\filter(Vec\map(Str\split($message->getBody(), "\n"), Str\trim(...)), static fn (string $line): bool => '' !== $line)) ?? '',
             'audience' => $message->getAudience(),
@@ -541,6 +553,62 @@ final readonly class GuestMessageSerialiser
             'sentAt' => $message->getCreatedAt()->format(DateTimeInterface::ATOM),
             'follows' => $message->getFollows()?->getId()->toRfc4122(),
         ];
+    }
+
+    /** @return array<string, list<ChangeLine>> */
+    private static function changeLines(GuestMessage $message): array
+    {
+        $byGuest = [];
+
+        foreach (Vec\keys($message->getChangeDetails() ?? []) as $guestId) {
+            $byGuest[$guestId] = ChangeLine::toldBy($message, $guestId);
+        }
+
+        return $byGuest;
+    }
+
+    /**
+     * @param array<string, string> $names
+     *
+     * @return array{kind: ?string, name: ?string, mixed: bool}
+     */
+    private function changeAudience(GuestMessage $message, array $names): array
+    {
+        $recipients = Vec\keys($message->getChangeDetails() ?? []);
+        $guests = Iter\count($recipients);
+        $items = UntoldChanges::items(self::changeLines($message));
+
+        return [
+            'kind' => $items[0]['kind'] ?? null,
+            'name' => 1 === $guests ? ($names[$recipients[0]] ?? null) : null,
+            'mixed' => Iter\any($items, static fn (array $item): bool => $item['guests'] !== $guests || (ChangeLine::LINK === $item['kind'] && 1 < $item['guests'])),
+        ];
+    }
+
+    /**
+     * @param list<GuestMessage> $messages
+     *
+     * @return array<string, string>
+     */
+    private function changeRecipientNames(array $messages): array
+    {
+        $ids = [];
+        foreach ($messages as $message) {
+            $recipients = Vec\keys($message->getChangeDetails() ?? []);
+            if (1 === Iter\count($recipients)) {
+                $ids[] = $recipients[0];
+            }
+        }
+
+        if ([] === $ids) {
+            return [];
+        }
+
+        return Type\dict(Type\string(), Type\string())->coerce($this->connection->fetchAllKeyValue(
+            'SELECT id::text, full_name FROM guests WHERE id IN (:ids) AND removed_at IS NULL AND erased_at IS NULL AND full_name IS NOT NULL',
+            ['ids' => Vec\unique($ids)],
+            ['ids' => ArrayParameterType::STRING],
+        ));
     }
 
     /**

@@ -12699,6 +12699,13 @@
     }
   },
   "tellGuests": {
+    "toName": "A {{name}}",
+    "toInvited": "A las personas invitadas, salvo quienes no asistirán",
+    "toEveryone": "A todos los invitados",
+    "toPaused": "A quienes recibieron el aviso de pausa",
+    "toTables": "A los invitados que asistirán y tienen mesa asignada",
+    "toMenu": "A los invitados que deben volver a elegir",
+    "toMixed": "A los invitados a los que afecta cada cambio",
     "bothHeld_one": "{{count, number}} SMS o mensaje de WhatsApp quedará a la espera hasta que añada créditos. Los correos se enviarán de todos modos.",
     "bothHeld_other": "{{count, number}} mensajes por SMS y WhatsApp quedarán a la espera hasta que añada créditos. Los correos se enviarán de todos modos.",
     "bothHeld_many": "{{count, number}} de mensajes por SMS y WhatsApp quedarán a la espera hasta que añada créditos. Los correos se enviarán de todos modos.",
@@ -12753,6 +12760,9 @@
     "tellThem": "Avisarles",
     "dismiss": "Descartar",
     "dismissed": "Aviso descartado. No se ha enviado nada.",
+    "balanceAfter_one": "Saldo tras el envío: {{count, number}} crédito.",
+    "balanceAfter_other": "Saldo tras el envío: {{count, number}} créditos.",
+    "balanceAfter_many": "Saldo tras el envío: {{count, number}} de créditos.",
     "changeOne": "Cambio · {{what}}",
     "changeMany_one": "Cambio · {{count, number}} cambio",
     "changeMany_other": "Cambio · {{count, number}} cambios",

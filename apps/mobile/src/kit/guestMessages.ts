@@ -34,6 +34,7 @@ import {
   smsFailed,
   smsFailureLine,
   tellItemKey,
+  changeAudienceWords,
   conditionKey,
   untoldKeys,
   type Who,
@@ -412,8 +413,10 @@ function conditionWord(t: TFunction, shown: ShownCondition): string {
 
 export function toWords(
   t: TFunction,
-  message: Pick<GuestMessageSummary, 'audience' | 'conditions'>,
+  message: Pick<GuestMessageSummary, 'audience' | 'conditions'> &
+    Partial<Pick<GuestMessageSummary, 'kind' | 'changeAudience'>>,
 ): string {
+  if (message.kind === 'change') return changeAudienceWords(message.changeAudience, t);
   if (message.audience === 'all') return t('eventMessages.toAll');
   if (message.audience !== 'conditions') return t('eventMessages.toChosen');
 
@@ -505,7 +508,8 @@ export function draftLine(t: TFunction, chip: string): string {
 export function rowLine(
   t: TFunction,
   row: GuestMessageRow,
-  first: Pick<GuestMessageSummary, 'audience' | 'conditions'> = row,
+  first: Pick<GuestMessageSummary, 'audience' | 'conditions'> &
+    Partial<Pick<GuestMessageSummary, 'kind' | 'changeAudience'>> = row,
   locale = 'en',
 ): string {
   const counts = { count: row.reached, total: row.deliveries };
@@ -522,7 +526,9 @@ export function rowLine(
     row.noRecipientsLeft
       ? t('eventMessages.noRecipientsLeft')
       : t(row.sending ? 'eventMessages.reachedSoFar' : 'eventMessages.reached', counts),
-  ].join(' · ');
+  ]
+    .filter(Boolean)
+    .join(' · ');
 }
 
 export function missedBy(row: Pick<GuestMessageRow, 'sending' | 'reached' | 'deliveries'>): number {
@@ -758,7 +764,8 @@ export function followFoot(
 /** The locked To of a follow-up: the first message's audience and how many it went to. */
 export function followChip(
   t: TFunction,
-  first: Pick<GuestMessageSummary, 'audience' | 'conditions'>,
+  first: Pick<GuestMessageSummary, 'audience' | 'conditions'> &
+    Partial<Pick<GuestMessageSummary, 'kind' | 'changeAudience'>>,
   people: number,
   locale: string,
 ): string {

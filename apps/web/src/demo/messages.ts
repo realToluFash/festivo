@@ -11,6 +11,7 @@ import {
   pickedOf,
 } from './messagesChoose.ts';
 import { writtenTime } from './clock.ts';
+import { FAILED_STATES } from './messagesFailedStates.ts';
 import type { SampleEvent } from './events.ts';
 import { demoWords } from './demoWords.ts';
 import {
@@ -423,6 +424,7 @@ export const MESSAGE_STATES = [
   ...MANY_DONE_STATES,
   ...CANCEL_BESIDE_STATES,
   ...FOLLOW_GONE_STATES,
+  ...FAILED_STATES,
 ] as const;
 
 export type MessagesState = (typeof MESSAGE_STATES)[number]['key'];
@@ -486,7 +488,8 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
         !NOBODY_LEFT_STATES.some((gone) => gone.key === one.key) &&
         !MANY_DONE_STATES.some((many) => many.key === one.key) &&
         !CANCEL_BESIDE_STATES.some((beside) => beside.key === one.key) &&
-        !FOLLOW_GONE_STATES.some((gone) => gone.key === one.key),
+        !FOLLOW_GONE_STATES.some((gone) => gone.key === one.key) &&
+        !FAILED_STATES.some((failed) => failed.key === one.key),
     ).map((one) => ({ to: `${MESSAGES_AT}?state=${one.key}`, name: one.name })),
   },
   {
@@ -657,6 +660,13 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
   {
     name: 'A follow-up counting only guests still on the list (sc-178356)',
     states: FOLLOW_GONE_STATES.map((one) => ({
+      to: `${MESSAGES_AT}?state=${one.key}`,
+      name: one.name,
+    })),
+  },
+  {
+    name: 'A request that did not go: an answer or a sort (sc-3976)',
+    states: FAILED_STATES.map((one) => ({
       to: `${MESSAGES_AT}?state=${one.key}`,
       name: one.name,
     })),
@@ -4293,6 +4303,18 @@ function stateSeedOf(state: MessagesState | null): Inbox {
       return { ...base, present: ALL.filter((id) => id !== 'lucia'), pane: open('ines') };
     case 'manyNeedsYou':
       return { ...base, pane: open('parking') };
+    case 'answerOffline':
+    case 'answerRefused':
+    case 'answerRole':
+    case 'answerUnconfirmed':
+    case 'markDoneFailed':
+      return { ...base, pane: open('ines') };
+    case 'markWaitingFailed':
+      return { ...base, done: ['ines', 'marta'], doneAt: { ines: '09:20' }, pane: open('ines') };
+    case 'chooseGuestFailed':
+      return { ...base, pane: open('unknown') };
+    case 'changeGuestFailed':
+      return { ...base, pane: open('unknown'), matched: 'Camille Dubois' };
     case 'followFewer':
       return { ...base, pane: open('parking'), parkingGone: 2 };
     case 'followGone':
