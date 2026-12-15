@@ -21,7 +21,7 @@ describe('the credits warning in the app (sc-163882)', () => {
     expect(CW.title('Reminders to answer')).toBe('Not enough credits for Reminders to answer');
     expect(remindersWarning().count).toBe(128);
     expect(CW.text(remindersWarning().date, remindersWarning().count)).toBe(
-      'It sends on Thursday, Dec 10 at 10:00 and its SMS and WhatsApp messages need about 128 credits. Email goes either way.',
+      'It sends on Thursday, Dec 10 at 10:00. This send needs about 128 credits. Email goes either way.',
     );
     expect(CW.text('Friday, Dec 18 at 10:00', 1)).toContain('about 1 credit.');
     expect(CW.inApp).toBe('Credits cannot be added in the app.');

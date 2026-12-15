@@ -17,10 +17,9 @@ import { WW } from './messagesWaitsWords.ts';
 
 export const CW = {
   title: 'Not enough credits for {{message}}',
-  text_one:
-    'It sends on {{date}} and its SMS and WhatsApp messages need about {{count}} credit. Email goes either way.',
+  text_one: 'It sends on {{date}}. This send needs about {{count}} credit. Email goes either way.',
   text_other:
-    'It sends on {{date}} and its SMS and WhatsApp messages need about {{count}} credits. Email goes either way.',
+    'It sends on {{date}}. This send needs about {{count}} credits. Email goes either way.',
   rowMark: 'Not enough credits to send on {{date}}',
   addCredits: 'Add credits',
   inApp: 'Credits cannot be added in the app.',
