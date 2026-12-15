@@ -559,9 +559,9 @@ describe('the Before you come receipt', () => {
   });
 
   it.each([
-    ['held', 'queued', null],
-    ['tooLate', 'not_sent', 'too_late'],
-  ] as const)('keeps the in-person mark on a %s text', (group, state, reason) => {
+    ['held', 'queued', null, 'heldNoCredits'],
+    ['tooLate', 'not_sent', 'too_late', 'tooLateNoCredits'],
+  ] as const)('draws the credit explanation under a %s text', (group, state, reason, under) => {
     const who = view(
       {
         ...send,
@@ -576,6 +576,10 @@ describe('the Before you come receipt', () => {
     );
     expect(who.sections[0]?.group).toBe(group);
     expect(sumLine(t, who, 'en')).toBe(`eventMessages.who.${group}Count 1`);
+    expect(who.sections[0]?.people[0]?.lines[0]).toMatchObject({
+      details: [],
+      under: `eventMessages.automatic.${under}`,
+    });
     if (group === 'tooLate') {
       expect(who.sections[0]?.people[0]?.lines[0]?.mark).toBe('none');
       expect(who.parts[0]?.mark).toBe('none');
