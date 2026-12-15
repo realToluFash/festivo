@@ -1284,7 +1284,7 @@
     "change_notice.subject.menu": "Vuelva a elegir: {event}",
     "change_notice.subject.link": "Su nuevo enlace: {event}",
     "change_notice.line.tables": "Ya puede ver su mesa para {event}.",
-    "change_notice.line.menu": "Un plato que eligió para {event} ya no figura en el menú. Vuelva a elegir.",
+    "change_notice.line.menu": "Uno de sus platos para {event} ya no figura en el menú. Vuelva a elegir.",
     "change_notice.line.link": "Sus anfitriones le han enviado un nuevo enlace para {event}. El anterior ya no funciona.",
     "change_notice.item.tables": "Mesas compartidas",
     "change_notice.item.menu": "Platos por volver a elegir",
