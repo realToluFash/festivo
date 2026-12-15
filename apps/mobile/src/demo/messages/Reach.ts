@@ -298,6 +298,8 @@ export interface ReachView {
   /** The line a filter left with nobody shows, its own for each. */
   empty: string | null;
   resend: number;
+  /** sc-174692: everyone it went to has since been removed or erased; the title is the one line, and nothing else shows. */
+  gone: boolean;
 }
 
 interface Base {
@@ -623,6 +625,7 @@ const COUNT_WORDS: Partial<Record<GroupKey, (count: number) => string>> = {
 };
 
 export function reachViewOf(m: Messages, of: ReachedOf): ReachView {
+  if (of === 'invite' && m.inviteGone === true) return goneView(of);
   const c = counted(m, of);
   const notReached = c.base.of - c.reachedCount;
   const filterOn =
@@ -695,6 +698,25 @@ export function reachViewOf(m: Messages, of: ReachedOf): ReachView {
     groups,
     empty: groups.length === 0 ? (EMPTY_LINE[filterOn] ?? null) : null,
     resend: of === 'receipts' || reading || sendsOff(m, of) ? 0 : resendCount(c),
+    gone: false,
+  };
+}
+
+function goneView(of: ReachedOf): ReachView {
+  return {
+    of,
+    title: W.noRecipientsLeft,
+    line: '',
+    parts: [],
+    status: null,
+    head: '',
+    filter: false,
+    filterOn: 'everyone',
+    options: [],
+    groups: [],
+    empty: null,
+    resend: 0,
+    gone: true,
   };
 }
 

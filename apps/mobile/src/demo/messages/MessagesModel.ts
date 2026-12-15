@@ -305,6 +305,8 @@ export const MESSAGES_STATES = [
   'invitedNote',
   'invitedPlain',
   'invitedLoading',
+  'invitedGone',
+  'invitedGoneReached',
   ...CREDITS_STATES,
 ] as const;
 
@@ -587,6 +589,8 @@ export interface Messages {
   autoBoth?: boolean;
   /** sc-152467: the invitation sent from the web's composer with the hosts' note, with no words to fill it in, or while its words load. */
   inviteAs?: 'note' | 'plain' | 'loading';
+  /** sc-174692: every guest the invitation went to has since been removed or erased, so it counts nobody. */
+  inviteGone?: boolean;
   /** sc-4329: the day's Before you come in its place, and how its SMS and WhatsApp went. */
   autoBefore?: BeforeCase;
   /** sc-172092: Before you come switched off after its send and before the start, so its Who it reached sends nothing. */
@@ -1363,6 +1367,10 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
       return { ...BASE, open: { kind: 'many', key: 'invite' }, inviteAs: 'plain' };
     case 'invitedLoading':
       return { ...BASE, open: { kind: 'many', key: 'invite' }, inviteAs: 'loading' };
+    case 'invitedGone':
+      return { ...BASE, open: { kind: 'many', key: 'invite' }, inviteGone: true };
+    case 'invitedGoneReached':
+      return { ...BASE, open: { kind: 'reached', of: 'invite' }, inviteGone: true };
     case 'bell':
     case 'bellPush':
     case 'bellLoading':

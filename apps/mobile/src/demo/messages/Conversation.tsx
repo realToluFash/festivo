@@ -1320,9 +1320,12 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
                 of={INVITATION.of}
                 seen={INVITATION.seen}
                 onWho={talk.onWhoInvited}
+                gone={m.inviteGone === true}
               />
             )}
-            <SystemLine text={say.nowInvited(INVITATION.reached)} glyph="tick" />
+            {m.inviteGone !== true && (
+              <SystemLine text={say.nowInvited(INVITATION.reached)} glyph="tick" />
+            )}
             {today}
             {own?.stream}
           </>

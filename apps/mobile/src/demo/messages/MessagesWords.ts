@@ -66,6 +66,7 @@ export const W = {
   notCancelledWent: 'Not cancelled. It went before your Cancel reached Soirely.',
   sending: 'Sending…',
   whoItReached: 'Who it reached',
+  noRecipientsLeft: 'No recipients remain on the guest list',
   failed: 'Nothing was sent. There is no connection; your message is still here.',
   nothingWasSent: 'Nothing was sent',
   tryAgain: 'Try again',

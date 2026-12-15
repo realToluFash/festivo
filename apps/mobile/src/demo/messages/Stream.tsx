@@ -380,6 +380,7 @@ export function Receipt({
   onWho,
   line = say.seenBy(seen),
   bar,
+  gone = false,
 }: {
   reached: number;
   of: number;
@@ -387,8 +388,10 @@ export function Receipt({
   onWho?: (() => void) | undefined;
   line?: string;
   bar?: readonly ReachPart[];
+  /** sc-174692: everyone it went to has since been removed or erased; one line in place of the count and the bar. */
+  gone?: boolean;
 }) {
-  const words = `${say.reached(reached, of)} · ${line}`;
+  const words = gone ? W.noRecipientsLeft : `${say.reached(reached, of)} · ${line}`;
   const parts: readonly ReachPart[] =
     bar ??
     (of - reached === 11
@@ -400,9 +403,11 @@ export function Receipt({
 
   return (
     <View style={styles.right}>
-      <View style={styles.receipt}>
-        <ReachBar parts={parts} height={8} label={say.reached(reached, of)} />
-      </View>
+      {!gone && (
+        <View style={styles.receipt}>
+          <ReachBar parts={parts} height={8} label={say.reached(reached, of)} />
+        </View>
+      )}
       <Text size={14} weight="semibold" style={[styles.figures, styles.rightText]}>
         {words}
       </Text>

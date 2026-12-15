@@ -254,7 +254,9 @@ function shownRow(m: Messages, id: RowId, locale: string): Shown {
       };
     return {
       title: W.invitation,
-      line: `${W.toAllGuests} · ${say.reached(INVITATION.reached, INVITATION.of)}`,
+      line: `${W.toAllGuests} · ${
+        m.inviteGone === true ? W.noRecipientsLeft : say.reached(INVITATION.reached, INVITATION.of)
+      }`,
       time: rowDay(DAYS.invite, '', locale),
       lead: <GroupTile />,
     };

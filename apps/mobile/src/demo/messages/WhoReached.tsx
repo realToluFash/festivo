@@ -404,82 +404,88 @@ export function WhoReached({
           >
             {view.title}
           </Text>
-          <Text
-            size={14}
-            weight="medium"
-            wholeLines={1.4}
-            style={[styles.secondary, styles.figures]}
-          >
-            {view.line}
-          </Text>
-          <ReachBar parts={view.parts} label={view.title} />
-          <Legend parts={view.parts} />
-        </View>
-        <View>
-          <View style={styles.headRow}>
-            <Text
-              ref={headRef}
-              size={18}
-              weight="bold"
-              accessibilityRole="header"
-              style={[styles.grow, styles.figures]}
-            >
-              {view.head}
-            </Text>
-            {view.filter && (
-              <TextAction
-                ref={refFor('filter')}
-                label={W.filter}
-                accessibilityLabel={`${W.filter}, ${view.head}`}
-                after="down"
-                onPress={onFilter}
-                testID="messages.reached.filter"
-              />
-            )}
-          </View>
-          {view.empty != null && (
-            <View style={styles.empty}>
-              <Text size={15} weight="medium" wholeLines={1.4} style={styles.secondary}>
-                {view.empty}
+          {!view.gone && (
+            <>
+              <Text
+                size={14}
+                weight="medium"
+                wholeLines={1.4}
+                style={[styles.secondary, styles.figures]}
+              >
+                {view.line}
               </Text>
-              {view.filterOn !== 'notReached' && (
+              <ReachBar parts={view.parts} label={view.title} />
+              <Legend parts={view.parts} />
+            </>
+          )}
+        </View>
+        {!view.gone && (
+          <View>
+            <View style={styles.headRow}>
+              <Text
+                ref={headRef}
+                size={18}
+                weight="bold"
+                accessibilityRole="header"
+                style={[styles.grow, styles.figures]}
+              >
+                {view.head}
+              </Text>
+              {view.filter && (
                 <TextAction
-                  label={W.showNotReached}
-                  onPress={onShowNotReached}
-                  testID="messages.reached.showNotReached"
+                  ref={refFor('filter')}
+                  label={W.filter}
+                  accessibilityLabel={`${W.filter}, ${view.head}`}
+                  after="down"
+                  onPress={onFilter}
+                  testID="messages.reached.filter"
                 />
               )}
             </View>
-          )}
-          {view.groups.map((group) => (
-            <View key={group.word} style={styles.group}>
-              <GroupHead word={group.word} count={group.count} />
-              {group.people.map((person, index) => (
-                <View key={person.key}>
-                  {index > 0 && <View style={styles.hairline} />}
-                  <Person
-                    person={person}
-                    closed={closed}
-                    refFor={refFor}
-                    actions={actions}
-                    refused={refusedPress(stop, `person.${person.key}`)}
-                    waits={waits}
-                  />
-                </View>
-              ))}
-              {group.more != null && (
-                <Text
-                  size={13.5}
-                  weight="medium"
-                  wholeLines={1.45}
-                  style={[styles.secondary, styles.more]}
-                >
-                  {group.more}
+            {view.empty != null && (
+              <View style={styles.empty}>
+                <Text size={15} weight="medium" wholeLines={1.4} style={styles.secondary}>
+                  {view.empty}
                 </Text>
-              )}
-            </View>
-          ))}
-        </View>
+                {view.filterOn !== 'notReached' && (
+                  <TextAction
+                    label={W.showNotReached}
+                    onPress={onShowNotReached}
+                    testID="messages.reached.showNotReached"
+                  />
+                )}
+              </View>
+            )}
+            {view.groups.map((group) => (
+              <View key={group.word} style={styles.group}>
+                <GroupHead word={group.word} count={group.count} />
+                {group.people.map((person, index) => (
+                  <View key={person.key}>
+                    {index > 0 && <View style={styles.hairline} />}
+                    <Person
+                      person={person}
+                      closed={closed}
+                      refFor={refFor}
+                      actions={actions}
+                      refused={refusedPress(stop, `person.${person.key}`)}
+                      waits={waits}
+                    />
+                  </View>
+                ))}
+                {group.more != null && (
+                  <Text
+                    size={13.5}
+                    weight="medium"
+                    wholeLines={1.45}
+                    style={[styles.secondary, styles.more]}
+                  >
+                    {group.more}
+                  </Text>
+                )}
+              </View>
+            ))}
+          </View>
+        )}
       </ScrollView>
       {view.resend > 0 && (
         <View style={[styles.foot, { paddingBottom: bottom }]}>
