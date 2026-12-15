@@ -686,7 +686,7 @@ export function MatchPicker({
   const body = (
     <>
       {several && (
-        <View accessibilityRole="radiogroup" accessibilityLabel={sayNotice.whichSender}>
+        <View accessibilityRole="radiogroup">
           <Text size={13.5} weight="semibold" style={[styles.secondary, styles.line135]}>
             {sayNotice.whichSender}
           </Text>
