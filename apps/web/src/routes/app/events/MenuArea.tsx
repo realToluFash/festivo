@@ -60,7 +60,7 @@ import {
   variantProblems,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
-import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
+import { type KeyboardEvent, type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate } from 'react-router';
 
@@ -80,6 +80,7 @@ import { useFiredWords } from '../../../components/firedWords.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
 import { Refreshing } from '../../../components/OfflineBand.tsx';
 import { useDeskTop } from '../../../deskTop.ts';
+import { entersVerb } from '../../../entersVerb.ts';
 import { keepsWhatLoaded, useOffline } from '../../../offline.ts';
 import { pageTitle, usePageTitle } from '../../../pageTitle.ts';
 import { dateLocale } from '../../../i18n/index.ts';
@@ -876,8 +877,46 @@ function Courses({
 
   const day = (date: string): string => dayWords(date, dateLocale());
 
-  async function saveCourse(confirmMove = false) {
-    if (open == null || (open.kind !== 'addCourse' && open.kind !== 'editCourse') || open.busy)
+  function savePanel(fromField: boolean) {
+    if (open == null) return;
+    if (open.kind === 'addCourse' || open.kind === 'editCourse') void saveCourse(false, fromField);
+    else if (open.kind === 'addDish') void saveNewDish(false, fromField);
+    else if (open.kind === 'variant') void saveVariants(fromField);
+    else if (open.kind === 'choice') void saveChoice(fromField);
+    else void saveDish(fromField);
+  }
+
+  function enterPanel(event: KeyboardEvent<HTMLElement>) {
+    const field = event.target;
+    if (
+      !(field instanceof HTMLInputElement) ||
+      !event.currentTarget.contains(field) ||
+      (field.type !== 'text' && field.type !== 'number') ||
+      field.readOnly ||
+      !entersVerb(event)
+    )
+      return;
+
+    event.preventDefault();
+    if (
+      event.repeat ||
+      open == null ||
+      open.busy ||
+      (open.kind === 'addDish' && (open.tab !== 'new' || open.asking != null)) ||
+      (open.kind === 'editCourse' && open.move != null)
+    )
+      return;
+
+    savePanel(true);
+  }
+
+  async function saveCourse(confirmMove: boolean, fromField = false) {
+    if (
+      open == null ||
+      (open.kind !== 'addCourse' && open.kind !== 'editCourse') ||
+      open.busy ||
+      (open.kind === 'addCourse' && open.full)
+    )
       return;
     const pairCourse = open.kind === 'editCourse' ? openCourse : null;
     const pairErrors =
@@ -963,7 +1002,7 @@ function Courses({
       }
       if (error instanceof ApiError && error.is('menu_course_limit')) {
         setOpen((now) => (now == null ? now : { ...now, busy: false, full: true }));
-        focusAfter.current = 'mc-form-full';
+        if (!fromField) focusAfter.current = 'mc-form-full';
         return;
       }
       setOpen((now) =>
@@ -978,7 +1017,7 @@ function Courses({
               ),
             },
       );
-      focusAfter.current = 'mc-failed';
+      if (!fromField) focusAfter.current = 'mc-failed';
     }
   }
 
@@ -1061,7 +1100,7 @@ function Courses({
     }
   }
 
-  async function saveNewDish(anyway = false) {
+  async function saveNewDish(anyway: boolean, fromField = false) {
     if (open?.kind !== 'addDish' || openCourse == null || open.busy) return;
     const course = openCourse;
     const prices = library?.prices === true && !open.onlyEvent;
@@ -1153,7 +1192,7 @@ function Courses({
           ? { ...then, busy: false, failed: failedLine(error, t('eventMenu.addDish')) }
           : then,
       );
-      focusAfter.current = 'mc-failed';
+      if (!fromField) focusAfter.current = 'mc-failed';
     }
   }
 
@@ -1164,7 +1203,7 @@ function Courses({
     return ways > 0 ? { ...found, contains: null, clashes: [] } : found;
   }
 
-  async function saveDish() {
+  async function saveDish(fromField: boolean) {
     if (open?.kind !== 'editDish' || openCourse == null || open.busy) return;
     const editing = openCourse.dishes.find((one) => one.id === open.dishId);
     const problem =
@@ -1233,7 +1272,7 @@ function Courses({
           ? { ...then, busy: false, failed: failedLine(error, t('eventMenu.saveChanges')) }
           : then,
       );
-      focusAfter.current = 'mc-failed';
+      if (!fromField) focusAfter.current = 'mc-failed';
     }
   }
 
@@ -1370,7 +1409,7 @@ function Courses({
     return dish.variants.filter((one) => one.id !== variantId);
   }
 
-  async function saveVariants() {
+  async function saveVariants(fromField: boolean) {
     if (open?.kind !== 'variant' || openCourse == null || open.busy) return;
     const dish = openCourse.dishes.find((one) => one.id === open.dishId) ?? null;
     const problems = variantProblems(
@@ -1501,7 +1540,7 @@ function Courses({
           ? { ...then, busy: false, failed: failedLine(error, button) }
           : then,
       );
-      focusAfter.current = 'mc-failed';
+      if (!fromField) focusAfter.current = 'mc-failed';
     }
   }
 
@@ -1696,7 +1735,7 @@ function Courses({
     focusAfter.current = `ch-${added.key}-name`;
   }
 
-  async function saveChoice() {
+  async function saveChoice(fromField: boolean) {
     if (open?.kind !== 'choice' || openDish == null || open.busy) return;
     const was = openChoice;
     const problems = askingProblems(open.form, was);
@@ -1793,7 +1832,7 @@ function Courses({
       if (error instanceof ApiError && (error.status === 409 || error.status === 422)) {
         api.menu(event.id).then(onMenu, () => undefined);
         setOpen((then) => (then?.kind === 'choice' ? { ...then, busy: false } : then));
-        focusAfter.current = 'mc-panel-title';
+        if (!fromField) focusAfter.current = 'mc-panel-title';
         return;
       }
       setOpen((then) =>
@@ -1801,7 +1840,7 @@ function Courses({
           ? { ...then, busy: false, failed: failedLine(error, button) }
           : then,
       );
-      focusAfter.current = 'mc-failed';
+      if (!fromField) focusAfter.current = 'mc-failed';
     }
   }
 
@@ -2116,7 +2155,12 @@ function Courses({
           />
         )}
         {open != null && (
-          <aside className="mn-panel mc-panel" aria-labelledby="mc-panel-title">
+          // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- the keys come up from the fields inside
+          <aside
+            className="mn-panel mc-panel"
+            aria-labelledby="mc-panel-title"
+            onKeyDown={enterPanel}
+          >
             <button type="button" className="desk-text mc-back" onClick={close}>
               <Glyph name="back" size={16} weight={2.4} />
               {t('eventMenu.backToMenu')}
@@ -2395,14 +2439,7 @@ function Courses({
                       className="gs-pill is-primary"
                       aria-busy={open.busy || undefined}
                       aria-describedby={open.kind === 'addCourse' ? 'mc-form-full' : undefined}
-                      onClick={() => {
-                        if (open.kind === 'addCourse' || open.kind === 'editCourse')
-                          void saveCourse();
-                        else if (open.kind === 'addDish') void saveNewDish();
-                        else if (open.kind === 'variant') void saveVariants();
-                        else if (open.kind === 'choice') void saveChoice();
-                        else void saveDish();
-                      }}
+                      onClick={() => savePanel(false)}
                     >
                       {open.kind === 'choice'
                         ? choiceSaveLabel(
