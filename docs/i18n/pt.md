@@ -48,6 +48,12 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **15 dez. 2026. Avisos de alterações a um evento** (sc-152062, sc-4330).
+  **Avisar os convidados** é a ação de quem organiza. **Terminado mais cedo**
+  indica que o resto do programa fica sem efeito. **Nova data** e **Novas datas**
+  descrevem o calendário depois da alteração. **Morada adicionada** mantém
+  o nome do local. O SMS da nova ligação diz «Novo acesso» para usar GSM-7.
+
 - **14 dez. 2026. O lembrete para picar a saída** (sc-173978 para sc-12923, `messagesCounts:staff.clock_out_reminder.*` e `staff.shift_text.clock_out`). No ecrã bloqueado, «Falta picar a saída» vem antes do nome do evento. No SMS, «Pique o ponto ao sair» indica a ação e o momento e mantém o texto fixo em GSM-7.
 
 - **15 dez. 2026. Faturação na consola de apoio** (sc-174458). O cabeçalho interno

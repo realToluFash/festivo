@@ -562,6 +562,8 @@
     "web:menuCosts.menu"
   ],
   "pt": [
+    "web:tellGuests.chipSms",
+    "mobile:tellGuests.chipSms",
     "web:support.billing.refund.currency.EUR",
     "messagesCounts:invitation.email.from",
     "web:staffRates.hoursMinutes",
