@@ -3171,6 +3171,10 @@ export function clearEmulatorUnit(unit, { state, stop, reset }) {
   if (was === 'failed' || state(unit) === 'failed') reset(unit);
 }
 
+export function emulatorUnitStopper(unit, { systemd, stop }) {
+  return () => systemd() && stop(unit);
+}
+
 async function stopEmulator(tools) {
   const unit = `${CONFIG.project}-emulator`;
   adbOut(tools, ['emu', 'kill']);
@@ -3178,7 +3182,10 @@ async function stopEmulator(tools) {
     online: () => emulatorOnline(tools),
     stopping: () =>
       usesSystemd() && ['active', 'activating', 'deactivating'].includes(unitState(unit)),
-    stopUnit: () => usesSystemd() && capture('systemctl', ['--user', 'stop', unit]),
+    stopUnit: emulatorUnitStopper(unit, {
+      systemd: usesSystemd,
+      stop: (name) => capture('systemctl', ['--user', 'stop', name]),
+    }),
   });
   if (!stopped) throw new Error(`the emulator on ${emulatorSerial()} did not stop within a minute`);
   const host = remoteHost();

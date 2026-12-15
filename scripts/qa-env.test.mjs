@@ -283,6 +283,7 @@ import {
   bundlerRefuses,
   linkedBundlerRefuses,
   experienceShown,
+  emulatorUnitStopper,
   waitForEmulatorStop,
   clearEmulatorUnit,
 } from './qa-env.mjs';
@@ -7338,6 +7339,18 @@ describe('completeProfile', () => {
 });
 
 describe('an emulator unit that will not stop (sc-69546)', () => {
+  it('stops the unit where systemd runs the emulator, even with no remote host', () => {
+    const stop = vi.fn();
+    emulatorUnitStopper('qa-emulator', { systemd: () => true, stop })();
+    expect(stop).toHaveBeenCalledWith('qa-emulator');
+  });
+
+  it('leaves the unit alone where systemd does not run the emulator', () => {
+    const stop = vi.fn();
+    emulatorUnitStopper('qa-emulator', { systemd: () => false, stop })();
+    expect(stop).not.toHaveBeenCalled();
+  });
+
   it('stops the unit once the emulator is still up after 15 seconds', async () => {
     const stopUnit = vi.fn();
     let seconds = 0;
