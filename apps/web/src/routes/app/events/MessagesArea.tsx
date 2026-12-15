@@ -1079,26 +1079,42 @@ export function MessagesArea({
                   draft?.follows ??
                   (message.follows == null
                     ? null
-                    : { id: message.follows, count: reachedOf(message).of });
+                    : { id: message.follows, count: message.people ?? reachedOf(message).of });
+                const current = visible.current;
+                const openConversation =
+                  current?.kind === 'message'
+                    ? current.id
+                    : current?.kind === 'compose'
+                      ? current.follows?.id
+                      : undefined;
+                const returnToBox =
+                  follows != null
+                    ? openConversation === follows.id
+                    : openConversation === conversation ||
+                      (current?.kind === 'compose' && current.follows == null && keptNew == null);
                 const openWords = inTheBox.current;
+                let held = '';
+                if (follows != null) {
+                  held = returnToBox
+                    ? openWords?.follows === follows.id
+                      ? openWords.message
+                      : ''
+                    : (restored.current.get(follows.id)?.body ?? '');
+                }
                 if (draft != null) sent.current = null;
                 setGone((was) => new Set(was).add(message.id));
-                seed.current += 1;
                 const returned: Extract<Pane, { kind: 'compose' }> = {
                   kind: 'compose',
                   who: draft?.who ?? whoOf(message),
                   openTo: false,
-                  body: backInTheBox(
-                    draft?.body ?? message.message,
-                    follows != null && openWords?.follows === follows.id ? openWords.message : '',
-                  ),
+                  body: backInTheBox(draft?.body ?? message.message, held),
                   subject: draft?.subject ?? message.subject ?? '',
                   channels: draft?.channels ?? message.channels,
                   follows,
                   cancelled: true,
                   invite: draft?.invite ?? message.kind === 'invitation',
                   ...(draft?.listed === true ? { listed: true } : {}),
-                  seed: seed.current,
+                  ...(returnToBox ? { seed: ++seed.current } : {}),
                 };
                 if (follows != null) {
                   cancelledChecks.current.set(
@@ -1107,16 +1123,18 @@ export function MessagesArea({
                   );
                   restored.current.set(follows.id, returned);
                 }
-                const current = visible.current;
-                if (
-                  (current?.kind === 'message' && current.id === conversation) ||
-                  (current?.kind === 'compose' &&
-                    (current.follows?.id === conversation ||
-                      (current.follows == null && keptNew == null)))
-                ) {
+                if (returnToBox) {
+                  visible.current = returned;
+                  inTheBox.current = {
+                    who: returned.who,
+                    message: returned.body,
+                    subject: returned.subject ?? '',
+                    follows: follows?.id ?? null,
+                    sending: false,
+                  };
                   setPane(returned);
                   focus('body');
-                }
+                } else if (follows != null) say(t('eventMessages.cancelledSaid'));
                 again();
               }}
               onFollow={(who, body, count) => {
@@ -3780,7 +3798,11 @@ function useMessages(
         ids.flatMap((id) => {
           const read = stream.get(id);
 
-          return read != null && countdownRunOut(read.message) ? [read] : [];
+          return read != null &&
+            (read.message.state !== 'sent' || read.message.sending) &&
+            countdownRunOut(read.message)
+            ? [read]
+            : [];
         }),
       ),
   );
