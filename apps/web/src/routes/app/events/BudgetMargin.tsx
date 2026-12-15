@@ -21,6 +21,7 @@ import {
   priceProblem,
   sentPrice,
   wholeMoney,
+  wholeRange,
 } from './budgetArea.ts';
 import {
   afterPaymentsMark,
@@ -35,7 +36,6 @@ import {
   sentMarkup,
   shareRange,
   shareWords,
-  wholeRange,
 } from './budgetMargin.ts';
 import { MoneyField } from './BudgetParts.tsx';
 import { CoverCard } from './QuoteParts.tsx';

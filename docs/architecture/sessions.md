@@ -141,7 +141,7 @@ Two things to know before changing it:
   `STORAGE_PUBLIC_ENDPOINT`). A store moved behind another host, a CDN say, is a change to
   that variable.
 - The policy only lets the browser try that `PUT`; the store has to admit it too. Locally,
-  `storage-init` puts a CORS rule on the private bucket allowing `PUT` with `Content-Type`
+  `infra/storage/ready.d/buckets.sh` puts a CORS rule on the private bucket allowing `PUT` with `Content-Type`
   from `CORS_WEB_ORIGIN` alone, never `*`. A deployed store needs the same rule on its
   private bucket, for that deployment's web origin, or every cover upload fails its
   preflight: in production, `deploy/storage/buckets.sh` puts it there
@@ -315,6 +315,11 @@ phone's button: every session but this device's ends at once.
 - **The proof comes first**, the same five-minute proof that linking a provider takes: the
   password or Google or Apple, then the code with two-factor on, an app code or an unused
   recovery code, which is spent. Without one it is `proof_required` and nothing ends.
+- **An account with a password proves with it** (sc-164865), as `confirmWith` asks on every
+  screen: a Google or Apple sign-in sent for it is `401 invalid_credentials`, and no code step
+  follows. Only an account with no password proves with a provider. Its five minutes count
+  from the token's `iat`; `auth_time` is not read, because Google ignores `prompt=login` and
+  `max_age=0`, so its `auth_time` is the last sign-in at Google, often days old.
 - **A refused code keeps the first factor.** With two-factor on, a passed password or
   provider sign-in is held as a proof awaiting its code, and the code's refusal carries it
   as `pendingProof`. The retry sends `{pendingProof, code}` in place of the first factor,

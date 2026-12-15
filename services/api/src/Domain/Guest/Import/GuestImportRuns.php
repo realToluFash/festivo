@@ -11,6 +11,7 @@ use App\Entity\GuestImport;
 use App\Entity\User;
 use App\Enum\Actor;
 use App\Enum\ErrorCode;
+use App\Enum\GuestSource;
 use App\Http\Exception\ApiException;
 use App\Repository\GuestImportRepository;
 use DateTimeImmutable;
@@ -174,6 +175,7 @@ final readonly class GuestImportRuns
             'id' => $run->getId()->toRfc4122(),
             'importedAt' => self::utc($run->getImportedAt()),
             'file' => $run->getFileName(),
+            'source' => (null === $run->getFileName() ? GuestSource::Pasted : GuestSource::Spreadsheet)->value,
             'read' => $run->getRowsRead(),
             'created' => Iter\count($run->getCreated()),
             'updated' => $run->getUpdated(),

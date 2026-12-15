@@ -1,4 +1,4 @@
-import { type ReactNode, useContext, useState } from 'react';
+import { type ReactNode, type Ref, type RefCallback, useContext, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Pressable,
@@ -11,7 +11,8 @@ import {
   type ViewStyle,
 } from 'react-native';
 
-import { Text, TitleCap } from './Text.tsx';
+import type { ScreenReaderTarget } from './screenReaderFocus.ts';
+import { Text, type TextHandle, TitleCap } from './Text.tsx';
 import { CappedWholeWords, MeasuredWords, MenuWords } from './Title.tsx';
 import {
   atAccessibilitySizes,
@@ -63,6 +64,7 @@ export function SectionHead({
   onLink,
   top,
   size = TYPE.head,
+  headingRef,
 }: {
   title: string;
   count?: number;
@@ -70,6 +72,7 @@ export function SectionHead({
   onLink?: () => void;
   top: number;
   size?: number;
+  headingRef?: Ref<TextHandle> | undefined;
 }) {
   const { fontScale } = useWindowDimensions();
   const [row, setRow] = useState(0);
@@ -116,6 +119,7 @@ export function SectionHead({
     return (
       <View style={[styles.head, { marginTop: top }]}>
         <Text
+          ref={headingRef}
           size={size}
           weight="bold"
           accessibilityRole="header"
@@ -135,6 +139,7 @@ export function SectionHead({
       <View style={styles.headLine} onLayout={(event) => setRow(event.nativeEvent.layout.width)}>
         <View style={styles.besideCount}>
           <CappedWholeWords
+            ref={headingRef}
             size={size}
             weight="bold"
             room={Math.max(room, 0)}
@@ -241,7 +246,17 @@ function NeedRow({
   );
 }
 
-export function NeedsYou({ moment, wide, top }: { moment: Moment; wide: boolean; top: number }) {
+export function NeedsYou({
+  moment,
+  wide,
+  top,
+  headingRef,
+}: {
+  moment: Moment;
+  wide: boolean;
+  top: number;
+  headingRef?: RefCallback<ScreenReaderTarget> | undefined;
+}) {
   const { t } = useTranslation();
   const { needs } = moment;
 
@@ -250,7 +265,7 @@ export function NeedsYou({ moment, wide, top }: { moment: Moment; wide: boolean;
   if (needs.length === 0)
     return (
       <>
-        <SectionHead title={t('todayScreen.needsYou')} top={top} />
+        <SectionHead title={t('todayScreen.needsYou')} top={top} headingRef={headingRef} />
         <Panel>
           <View style={styles.clear}>
             <View style={styles.tick}>
@@ -272,6 +287,7 @@ export function NeedsYou({ moment, wide, top }: { moment: Moment; wide: boolean;
   return (
     <>
       <View
+        ref={headingRef}
         accessible
         accessibilityRole="header"
         accessibilityLabel={t('todayScreen.needsHead', { count: needs.length })}
@@ -667,7 +683,17 @@ function AgendaDays({
   );
 }
 
-export function ThisWeek({ moment, wide, top }: { moment: Moment; wide: boolean; top: number }) {
+export function ThisWeek({
+  moment,
+  wide,
+  top,
+  headingRef,
+}: {
+  moment: Moment;
+  wide: boolean;
+  top: number;
+  headingRef?: RefCallback<ScreenReaderTarget> | undefined;
+}) {
   const { t } = useTranslation();
   const { open } = useTodayShell();
   const { nextUp } = moment;
@@ -680,6 +706,7 @@ export function ThisWeek({ moment, wide, top }: { moment: Moment; wide: boolean;
         link={t('todayScreen.tab.calendar')}
         onLink={() => open({ to: 'calendar' })}
         top={top}
+        headingRef={headingRef}
       />
       {!agendaAlone && <Strip moment={moment} wide={wide} />}
       {nextUp == null ? (
@@ -1039,13 +1066,24 @@ export function YourEvents({
 
 const STEPS = ['name', 'place', 'live'] as const;
 
-export function FirstRun({ wide }: { wide: boolean }) {
+export function FirstRun({
+  wide,
+  headingRef,
+}: {
+  wide: boolean;
+  headingRef?: RefCallback<ScreenReaderTarget> | undefined;
+}) {
   const { t } = useTranslation();
   const { open, creates } = useTodayShell();
 
   return (
     <View style={[styles.first, wide && styles.firstWide]}>
-      <SectionHead title={t('todayScreen.firstTitle')} size={24} top={tokens.spaceXxs} />
+      <SectionHead
+        title={t('todayScreen.firstTitle')}
+        size={24}
+        top={tokens.spaceXxs}
+        headingRef={headingRef}
+      />
       <Text size={15} weight="medium" style={[styles.secondary, styles.firstIntro]}>
         {t('todayScreen.firstIntro')}
       </Text>

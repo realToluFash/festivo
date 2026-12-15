@@ -42,6 +42,7 @@ import {
 } from './EventFrame.tsx';
 import { useEventBell } from './EventBell.tsx';
 import { INVITATION_HREF, liveToastOf, makeLiveStateOf, reachOf, seededEvent } from './MakeLive.ts';
+import { offerRemindersOf } from './MakeLiveReminders.ts';
 import { MakeLiveAsk, useMakeLive } from './MakeLiveAsk.tsx';
 import { EventNeedsYou } from './EventNeedsYou.tsx';
 import { needsStateOf, readerOf } from './NeedsYouModel.ts';
@@ -108,6 +109,7 @@ import { LoadingBlock, Row, Section, TextAction } from '../../components/Summary
 import { type MessagesState, startOf } from '../messages/MessagesModel.ts';
 import { reduceReach } from '../messages/Reach.ts';
 import { TellGuests } from '../messages/MessagesOverlays.tsx';
+import { onConfirmPress } from '../messages/SoirelyStop.ts';
 import { Untold } from '../messages/MessagesList.tsx';
 import { LONG_FINISHED, PLACE, SAMPLE_EVENT_ID, TELL } from '../messages/MessagesSample.ts';
 import { tellChange } from '../messages/TellChange.ts';
@@ -117,6 +119,7 @@ import {
   eventBehind,
   fieldEvents,
   isTellKind,
+  linkChange,
   pressSend,
   sendingWords,
   sheetOf,
@@ -163,6 +166,9 @@ import {
 import { GUESTS as TALKS, type GuestKey } from '../messages/MessagesSample.ts';
 import type { BudgetState } from '../budget/BudgetModel.ts';
 import { BudgetScreen } from '../budget/BudgetScreen.tsx';
+import { WEDDING } from '../budget/BudgetSample.ts';
+import { CostsCard } from '../costs/CostsCard.tsx';
+import type { CostsState } from '../costs/CostsModel.ts';
 import type { BriefingState } from '../briefing/briefingModel.ts';
 import type { ShiftState } from '../shiftNotices/shiftNoticesModel.ts';
 import { StaffRoster } from '../staffLink/StaffRoster.tsx';
@@ -252,6 +258,7 @@ export function EventScreen({
   seating = null,
   guests = null,
   budget = null,
+  costs = null,
   staff = null,
   briefing = null,
   shift = null,
@@ -280,6 +287,8 @@ export function EventScreen({
   /** With Guests' own states, Guests opens on one, or Overview on its counts. */
   guests?: GuestsState | null;
   budget?: BudgetState | null;
+  /** Reports' What it costs on tablet landscape (sc-106); none keeps the coming panel. */
+  costs?: CostsState | null;
   /** The Staff area's roster state (sc-77903). */
   staff?: RosterState | null;
   /** sc-3917: the briefing above the roster, on every layout (sc-138190). */
@@ -326,6 +335,7 @@ export function EventScreen({
       : draftFromEnquiry(startEvent(id, state, messages, now)),
   );
   const reach = useMemo(() => reachOf(state, event), [state, event]);
+  const reminders = useMemo(() => offerRemindersOf(state, event), [state, event]);
   const live = useMakeLive(state, reach, (host) =>
     setEvent((now) => ({ ...now, hosts: host == null ? now.hosts : [host], status: 'live' })),
   );
@@ -729,17 +739,26 @@ export function EventScreen({
         onManage={onManage}
       />
     );
+  // sc-4330: the Tell sheet open now is the one confirming Replace link opened.
+  const linkTelling = useRef(false);
+  const [linkSent, setLinkSent] = useState(false);
   const tellHere = (words: string) => {
     if (at === 'messages') dispatch({ type: 'told', words });
     else setTold(words);
   };
   const tellSent = () => {
+    if (onConfirmPress(m.soirelyStop) === 'refuse') {
+      dispatch({ type: 'tellSent' });
+      return;
+    }
     const pressed = pressSend(m.tell);
     if (pressed.kind === 'run') {
       dispatch({ type: 'tellRun', run: pressed.run });
       return;
     }
     dispatch({ type: pressed.told === 'sent' ? 'tellSent' : 'tellAllTold' });
+    if (linkTelling.current) setLinkSent(true);
+    linkTelling.current = false;
     setToldEvent(event);
     tellHere(pressed.told === 'sent' ? sendingWords(m.change) : MW.allTold);
   };
@@ -751,9 +770,13 @@ export function EventScreen({
       phone={shell.layout === 'phone'}
       opener={opener}
       onSend={tellSent}
-      onNotNow={() => dispatch({ type: 'notNow' })}
+      onNotNow={() => {
+        linkTelling.current = false;
+        dispatch({ type: 'notNow' });
+      }}
       onRun={onTellRun}
       before={tellMoved}
+      stop={{ stop: m.soirelyStop, refused: m.stopRefusedIn === 'tell' }}
     />
   );
   const banner = messagesHere && m.untold && m.change.what.length > 0 && (
@@ -771,6 +794,7 @@ export function EventScreen({
     <MakeLiveAsk
       live={live.s}
       reach={reach}
+      reminders={reminders}
       name={event.name}
       hosts={event.hosts}
       opener={opener}
@@ -931,6 +955,26 @@ export function EventScreen({
         onMakeLive={() => shell.tell(say.ownDesign(W.makeLive))}
         openOn={wayBack?.guest ?? null}
         onShown={guestShown}
+        tell={
+          tell === false
+            ? null
+            : {
+                sheet: tell,
+                told,
+                sent: linkSent,
+                onToldClose: () => setTold(null),
+                onReplaced: (name, node) => {
+                  setLinkSent(false);
+                  linkTelling.current = true;
+                  refs.current.guestReplace = node;
+                  from.current = 'guestReplace';
+                  setTimeout(
+                    () => dispatch({ type: 'offerTell', change: linkChange(name) }),
+                    TELL_AFTER_MS,
+                  );
+                },
+              }
+        }
       />,
     );
 
@@ -965,7 +1009,11 @@ export function EventScreen({
         start={{
           fix: messages === 'fix',
           push: messages === 'bell',
-          bell: isBellState(messages) ? messages : 'bell',
+          bell: isBellState(messages)
+            ? messages
+            : messages === 'creditsWarningBellMuted'
+              ? 'bellMuted'
+              : 'bell',
           keys:
             messages === 'write' ||
             messages === 'cancelled' ||
@@ -987,6 +1035,17 @@ export function EventScreen({
     page = (
       <AreaPage area={at} event={shown} locale={dateLocale()}>
         <RunSchedule run={run} />
+      </AreaPage>
+    );
+  else if (
+    at === 'reports' &&
+    costs != null &&
+    shown.id === WEDDING &&
+    shell.layout === 'landscape'
+  )
+    page = (
+      <AreaPage area={at} event={shown} locale={dateLocale()}>
+        <CostsCard state={costs} event={shown} locale={dateLocale()} />
       </AreaPage>
     );
   else if (at !== 'overview') page = <AreaPage area={at} event={shown} locale={dateLocale()} />;

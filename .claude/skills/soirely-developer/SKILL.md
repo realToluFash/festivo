@@ -33,6 +33,11 @@ it is the only thing waiting. A story with no developer label, outside `Ready Fo
 labels and is developer 1's. Sign every comment with your signature, and never touch another
 developer's checkout, stack or branches.
 
+**A story you cannot build, you give back** rather than leave In Progress under your label:
+`sq dev unclaim sc-N --text "<why>"` returns it to `Ready For Dev` without your label, once
+any pull request of yours on it is closed. Add `--mac` when it needs an iOS simulator this
+machine lacks: it is labelled `needs xcode`, so only the developer on tolu-mac claims it.
+
 **Tools.** Read and write Shortcut and GitHub only through `sq <your role>` — `sq dev` for
 developer 1, `sq devN` for developer N; the examples below say `sq dev`. `sq dev help` lists
 what you may run. Never call the Shortcut tools or `gh` yourself. Git, npm, `just` and
@@ -178,7 +183,8 @@ report's own order and say, per finding, which of these it was:
 | It is outside this story                    | Its own commit if it is one line and in the way; otherwise its own story. Never folded into a feature commit, where it disappears. |
 | The test harness was wrong, not the product | Say so with the evidence. A failing flow is not a failing product until the screenshot says so, and QA's own skill says the same.  |
 
-**Reply to the report in the story** (`sq dev comment sc-N --reply-to <comment id>`), one
+**Reply to the report in the story** (`sq dev comment sc-N --reply-to <comment id>`, with
+`--to <asker>` or `--untagged` as `role-comments` says), one
 line per finding, before you hand it back. A `[pm]` or `[ux]` question is `sq dev comment
 sc-N --to pm` (or `ux`). A
 second QA pass that has to diff two reports to find out what you changed is a pass wasted.
@@ -285,14 +291,13 @@ because QA tests what is on the remote and never your working tree; and never `c
 a QA worktree or another developer's checkout, or run `docker compose -p` against any
 project but your own.
 
-Then **CI, on the real head**, and green before the handover: `sq dev checks <n>` reads the
-checks live, says how many failed and how many are still pending, and prints each failed
-log's last lines. Nothing pending and nothing failed is green. To wait for CI, run
-`sq dev checks <n> --wait --head <sha>` as a background command, `<sha>` the commit you
-pushed: it returns once nothing is pending on that head, exits non-zero unless every check
-passed, after a few minutes with no checks at all (a head that conflicts with `main`), or
-after `--timeout` minutes (20), and never needs a polling loop.
-Never write one: a loop that does not end holds the run until its time limit.
+Then **CI, on the real head, and do not wait for it.** Hand the story over (section 7) as
+soon as the pull request is open, and take your next work. The lead is handed a pull
+request only once its checks are green, and sq wakes you with the failing checks if they
+go red, so a run that sits watching CI holds a story nobody else could have used.
+`sq dev checks <n>` reads the checks live when a red item brings you back: how many failed,
+how many are still pending, and each failed log's last lines. Never write a loop that
+polls them: one that does not end holds the run until its time limit.
 
 ## 7. Hand it over
 
@@ -302,10 +307,11 @@ Never write one: a loop that does not end holds the run until its time limit.
    lead's pass (section 9) is meant to be the last step before the merge.
 3. **Reply to every review comment and every QA finding**, in its thread: what you changed
    and the commit, or why you did not: `sq dev pr-reply <n> <comment id>` on the pull
-   request, `sq dev comment sc-N --reply-to <comment id>` on the story. **Do not resolve
+   request, `sq dev comment sc-N --reply-to <comment id>` (`--to` or `--untagged`) on the story. **Do not resolve
    the lead's threads.** The lead resolves each one after checking the fix (section 9).
-4. **Move the story to `In Review`** (`sq dev move sc-N "In Review"`) once the pull
-   request is open and its checks are green. That is the handover to `/soirely-tech-lead`, who
+4. **Move the story to `In Review`** (`sq dev move sc-N "In Review"`) as soon as the pull
+   request is open, without waiting for its checks. That is the handover to `/soirely-tech-lead`, who
+   is handed it once the checks are green and
    either passes it, moving it to `Passed Code Review` for you to merge and move on
    (section 9), or moves it to `Failed Code Review` with `[dev]` findings on the pull
    request. See **create-pr**. A pull request on a story labelled **translation** goes to
@@ -355,6 +361,12 @@ merely behind `main` merges as it is; a red `main` afterwards is fixed where it 
 branch that conflicts with `main` is refused: merge `origin/main` into the branch and push,
 never rebase, and merge again once its checks are green. A clean merge carries the pass; a
 conflict resolution does not, so that story goes back to `In Review` for the lead.
+
+**sq merges a plain pass itself**: a story's only open pull request, in Passed Code Review,
+with no task left to tick. You get the `merge` item only when sq could not merge it (a
+conflict, a red check, a thread opened since the pass, GitHub not answering), or when the
+story is built in steps or split over pull requests, where the task and the hand-over are
+your call.
 
 **Once it has merged, it is ready for QA, and handing it over is yours.** `sq dev merge`
 does it: it moves the story to `Ready For QA` and tells `[qa]` the merge commit, so QA

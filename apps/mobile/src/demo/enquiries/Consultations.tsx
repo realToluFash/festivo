@@ -52,6 +52,7 @@ import {
 } from './ConsultationsModel.ts';
 import { NOW, PEOPLE } from './EnquiriesModel.ts';
 import { ERASE_WORDS as E } from './EraseModel.ts';
+import { ConsultationMonth } from './ConsultationMonth.tsx';
 
 const SAVE_MS = 700;
 const ZONES = [READER_ZONE, 'Europe/Madrid', 'Europe/Paris', 'Africa/Lagos', 'America/New_York'];
@@ -686,15 +687,25 @@ const WEEK: readonly Line[] = [
 
 const KIND_WORD = { event: 'Event', milestone: 'Milestone', consultation: CW.calendarWord };
 
-function Page({ title, children }: { title: string; children: ReactNode }) {
+function Page({
+  title,
+  wide = false,
+  children,
+}: {
+  title: string;
+  wide?: boolean;
+  children: ReactNode;
+}) {
   return (
-    <TaskPage back={{ label: 'Back', onPress: () => router.back() }} title={title}>
+    <TaskPage back={{ label: 'Back', onPress: () => router.back() }} title={title} wide={wide}>
       {children}
     </TaskPage>
   );
 }
 
 function CalendarStrip({ start }: { start: ConsultationStart }) {
+  const shell = useShell();
+  const locale = useLocale();
   const [view, setView] = useState(start.calendar.view);
   const [show, setShow] = useState(start.calendar.show);
   const lines = WEEK.filter(
@@ -710,7 +721,7 @@ function CalendarStrip({ start }: { start: ConsultationStart }) {
     : lines;
 
   return (
-    <Page title="Calendar">
+    <Page title="Calendar" wide>
       <Chips
         items={[
           { key: 'month', title: 'Month' },
@@ -729,64 +740,79 @@ function CalendarStrip({ start }: { start: ConsultationStart }) {
         onPick={(key) => setShow(key === 'events' ? 'events' : 'all')}
         testID="consultations.calendar.show"
       />
-      <Card gap={0}>
-        {shown.map((line, index) => (
-          <Pressable
-            key={line.title + line.day}
-            onPress={() =>
-              line.kind === 'consultation'
-                ? router.push('/demo/consultations?state=upcoming')
-                : router.push('/demo/calendar')
-            }
-            style={[styles.calRow, index > 0 && styles.rule]}
-            accessibilityRole="link"
-            accessibilityLabel={`${line.day}, ${line.time}, ${line.title}, ${KIND_WORD[line.kind]}`}
-            testID={`consultations.calendar.${index}`}
-          >
-            <Shape kind={line.kind} />
-            <View style={styles.grow}>
-              {view === 'agenda' && (
-                <Text size={13} weight="semibold" style={styles.secondary}>
-                  {line.day}
+      {view === 'month' && !start.calendar.deleted ? (
+        <ConsultationMonth
+          lines={shown.map((line) => ({ ...line, date: Number(line.day.split(' ').pop()) }))}
+          wide={shell.layout !== 'phone'}
+          locale={locale}
+          onOpen={(line) =>
+            line.kind === 'consultation'
+              ? router.push('/demo/consultations?state=upcoming')
+              : router.push('/demo/calendar')
+          }
+        />
+      ) : (
+        <Card gap={0}>
+          {shown.map((line, index) => (
+            <Pressable
+              key={line.title + line.day}
+              onPress={() =>
+                line.kind === 'consultation'
+                  ? router.push('/demo/consultations?state=upcoming')
+                  : router.push('/demo/calendar')
+              }
+              style={[styles.calRow, index > 0 && styles.rule]}
+              accessibilityRole="link"
+              accessibilityLabel={`${line.day}, ${line.time}, ${line.title}, ${KIND_WORD[line.kind]}`}
+              testID={`consultations.calendar.${index}`}
+            >
+              <Shape kind={line.kind} />
+              <View style={styles.grow}>
+                {view === 'agenda' && (
+                  <Text size={13} weight="semibold" style={styles.secondary}>
+                    {line.day}
+                  </Text>
+                )}
+                <Text size={16} weight="semibold">
+                  {line.title}
                 </Text>
-              )}
-              <Text size={16} weight="semibold">
-                {line.title}
-              </Text>
-              <Text size={14} weight="medium" style={[styles.secondary, styles.figures]}>
-                {view === 'month' ? `${line.day} · ${line.time}` : line.time}
-              </Text>
+                <Text size={14} weight="medium" style={[styles.secondary, styles.figures]}>
+                  {view === 'month' ? `${line.day} · ${line.time}` : line.time}
+                </Text>
+              </View>
+              <View style={styles.tag}>
+                <Shape kind={line.kind} small />
+                <Text size={13} weight="semibold">
+                  {KIND_WORD[line.kind]}
+                </Text>
+              </View>
+            </Pressable>
+          ))}
+          {emptied.map((day) => (
+            <View
+              key={day}
+              style={[styles.calRow, styles.rule]}
+              testID={`consultations.calendar.empty.${day}`}
+            >
+              <View style={styles.grow}>
+                <Text size={13} weight="semibold" style={styles.secondary}>
+                  {day}
+                </Text>
+                <Text size={16} weight="medium" style={styles.secondary}>
+                  {E.nothingOnDay}
+                </Text>
+              </View>
             </View>
-            <View style={styles.tag}>
-              <Shape kind={line.kind} small />
-              <Text size={13} weight="semibold">
-                {KIND_WORD[line.kind]}
-              </Text>
-            </View>
-          </Pressable>
-        ))}
-        {emptied.map((day) => (
-          <View
-            key={day}
-            style={[styles.calRow, styles.rule]}
-            testID={`consultations.calendar.empty.${day}`}
-          >
-            <View style={styles.grow}>
-              <Text size={13} weight="semibold" style={styles.secondary}>
-                {day}
-              </Text>
-              <Text size={16} weight="medium" style={styles.secondary}>
-                {E.nothingOnDay}
-              </Text>
-            </View>
-          </View>
-        ))}
-      </Card>
+          ))}
+        </Card>
+      )}
       <DemoOnly
         title={
           start.calendar.free
             ? 'A Free organisation’s Calendar shows no consultations: the events and the milestone stay.'
-            : 'Month and Agenda are the product’s Calendar, which a demo may not change: this list shows the line its third kind adds. A cancelled consultation is not on it.'
+            : view === 'month' && !start.calendar.deleted
+              ? 'The month’s chrome is the product’s Calendar (sc-3625). What this settles is the consultation’s mark: on the phone the two-person shape and the start time, no fill and no outline, across the day; on the iPad a white chip with an accent outline. And the key under the phone’s month. A cancelled consultation is not on it.'
+              : 'Agenda is the product’s Calendar, which a demo may not change: this list shows the line its third kind adds. A cancelled consultation is not on it.'
         }
       >
         {null}

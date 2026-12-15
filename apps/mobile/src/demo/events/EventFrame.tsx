@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { type Href, router } from 'expo-router';
 import {
   type ReactNode,
   type Ref,
@@ -61,6 +61,8 @@ import { AssistantButton, UnavailableLine } from '../assistant/AssistantParts.ts
 import { AssistantPanel, AssistantSheet } from '../assistant/AssistantFrame.tsx';
 import { useAssistant } from '../assistant/AssistantState.tsx';
 import { RunBar } from '../assistant/RunningOrder.tsx';
+import { useSeatAssist } from '../assistant/SeatProposal.tsx';
+import { SP } from '../assistant/seatProposal.ts';
 import { formOf } from '../assistant/assistantModel.ts';
 
 const PANE_SIDE = 30;
@@ -80,8 +82,12 @@ export interface EventToast {
   action?: { label: string; onPress: () => void; testID?: string } | null;
 }
 
-/** On its side the frame draws no top of its own, so the area's title row ends with the bell, at the pane's top right (sc-68052). */
-const PaneBellAt = createContext<{ bell: ReactNode } | null>(null);
+/** On its side the frame draws no top of its own, so the area's title row ends with the bell, at the pane's top right (sc-68052). `bell` is Assistant and the bell together; a title row that sends Assistant under its title takes the two apart (sc-3983, Decided 13 Dec). */
+const PaneBellAt = createContext<{
+  bell: ReactNode;
+  alone: ReactNode;
+  assistant: ReactNode;
+} | null>(null);
 
 export function useBellInPane(): boolean {
   return useContext(PaneBellAt) != null;
@@ -90,6 +96,14 @@ export function useBellInPane(): boolean {
 /** The event's bell where an area's title row ends, on an iPad on its side; elsewhere the frame's own top has it. */
 export function PaneBell() {
   return useContext(PaneBellAt)?.bell ?? null;
+}
+
+/** The pane's Assistant and its bell apart, on an iPad on its side with the assistant on; null elsewhere, where PaneBell is the bell alone. */
+export function usePaneAssistant(): { assistant: ReactNode; bell: ReactNode } | null {
+  const pane = useContext(PaneBellAt);
+  if (pane?.assistant == null) return null;
+
+  return { assistant: pane.assistant, bell: pane.alone };
 }
 
 /** A title the pane's bell ends, the title wrapping to its left at the largest sizes, in a row as tall as the bell's target. */
@@ -185,8 +199,13 @@ export function EventFrame({
   const bellPlace = ownBell ? null : lent?.place;
   const phone = shell.layout === 'phone';
   const assistant = useAssistant();
+  const seatPending = (useSeatAssist()?.people ?? 0) > 0;
   const form = assistant == null ? null : formOf(shell.layout);
-  const areas = { shown: AREAS.filter((one) => one !== without), onArea };
+  const areas = {
+    shown: AREAS.filter((one) => one !== without),
+    onArea,
+    onDates: () => router.push(`/demo/all-dates?event=${event.id}` as Href),
+  };
   const titleCap = useTitleCap(`${shell.layout}|${area}`, PAGE_TITLE);
   // As the product's frame: an area is capped only once its body's title says the size it drew at (sc-67338, sc-67659).
   const capped = (node: ReactNode) => (
@@ -211,6 +230,14 @@ export function EventFrame({
     );
 
   if (shell.layout === 'landscape') {
+    const paneBell = <Bell tell={shell.tell} onPress={bellPress} ref={bellAt} />;
+    const paneAssistant =
+      assistant == null || assistant.off ? null : (
+        <AssistantButton
+          assistant={assistant}
+          {...(area === 'seating' && seatPending ? { label: SP.withProposal } : {})}
+        />
+      );
     const pane = capped(
       fill ? (
         <View style={styles.grow}>{children}</View>
@@ -255,14 +282,16 @@ export function EventFrame({
         <PaneBellAt.Provider
           value={{
             bell:
-              assistant == null ? (
-                <Bell tell={shell.tell} onPress={bellPress} ref={bellAt} />
+              paneAssistant == null ? (
+                paneBell
               ) : (
                 <View style={styles.ends}>
-                  <AssistantButton assistant={assistant} />
-                  <Bell tell={shell.tell} onPress={bellPress} ref={bellAt} />
+                  {paneAssistant}
+                  {paneBell}
                 </View>
               ),
+            alone: paneBell,
+            assistant: paneAssistant,
           }}
         >
           {assistant == null || form !== 'panel' ? (

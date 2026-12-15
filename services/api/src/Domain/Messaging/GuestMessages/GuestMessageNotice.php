@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 namespace App\Domain\Messaging\GuestMessages;
 
+use App\Domain\Messaging\ChangeNotices\ChangeLine;
+use App\Domain\Messaging\ChangeNotices\ChangeNoticeWording;
+use App\Domain\Messaging\ChangeNotices\UntoldChanges;
 use App\Domain\Messaging\GuestReplies\GuestReplyWording;
+use App\Domain\Messaging\Interfaces\EventRuleByPayloadInterface;
 use App\Domain\Messaging\Interfaces\FollowsDeliveryInterface;
 use App\Domain\Messaging\Interfaces\GuestInvitingInterface;
 use App\Domain\Messaging\Interfaces\NotificationTypeInterface;
@@ -18,12 +22,14 @@ use App\Domain\Messaging\Sms\SmsNoticeText;
 use App\Domain\Messaging\Sms\SmsSegmentCounter;
 use App\Domain\Messaging\Sms\SmsSenders;
 use App\Domain\Messaging\WhatsApp\Model\WhatsAppTemplateMessage;
+use App\Domain\Messaging\WhatsApp\WhatsAppInvitationTemplate;
 use App\Domain\Messaging\WhatsApp\WhatsAppNoticeTemplate;
 use App\Domain\Messaging\WhatsApp\WhatsAppParameter;
 use App\Entity\Event;
 use App\Entity\Guest;
 use App\Entity\GuestMessage;
 use App\Enum\GuestChannel;
+use App\Enum\GuestMessageKind;
 use App\Enum\NotificationAudienceKind;
 use App\Enum\NotificationCategory;
 use App\Enum\NotificationChannel;
@@ -36,6 +42,7 @@ use App\Repository\GuestRepository;
 use Closure;
 use DateTimeImmutable;
 use LogicException;
+use Psl\Iter;
 use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
@@ -45,7 +52,7 @@ use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /** Soirely's notice that the hosts have written, with the guest's own link (sc-3942): never the Subject or the Message, which go only on the guest's page. An invitation goes as Soirely's invitation instead (sc-3971), and makes each guest a channel sent it to Invited. */
-final readonly class GuestMessageNotice implements NotificationTypeInterface, FollowsDeliveryInterface, UsageLineInterface
+final readonly class GuestMessageNotice implements NotificationTypeInterface, FollowsDeliveryInterface, UsageLineInterface, EventRuleByPayloadInterface
 {
     public const string NAME = 'guests.host_message';
 
@@ -58,8 +65,11 @@ final readonly class GuestMessageNotice implements NotificationTypeInterface, Fo
         private SmsNoticeText $smsNoticeText,
         private SmsSenders $smsSenders,
         private WhatsAppNoticeTemplate $whatsAppNoticeTemplate,
+        private WhatsAppInvitationTemplate $whatsAppInvitationTemplate,
         private FirstTexts $firstTexts,
         private InvitationWording $invitationWording,
+        private ChangeNoticeWording $changeNoticeWording,
+        private UntoldChanges $untoldChanges,
         /** @var Closure(): GuestInvitingInterface resolved only once an invitation has gone, so the registry builds without the guest list it publishes to */
         #[AutowireServiceClosure(GuestInvitingInterface::class)]
         private Closure $guestInvitations,
@@ -96,6 +106,19 @@ final readonly class GuestMessageNotice implements NotificationTypeInterface, Fo
     public function eventRule(): NotificationEventRule
     {
         return NotificationEventRule::HostMessage;
+    }
+
+    public function eventRuleFor(array $payload): NotificationEventRule
+    {
+        $message = $this->message($payload);
+
+        return null !== $message && self::isDeletionNotice($message) ? NotificationEventRule::DeletionNotice : $this->eventRule();
+    }
+
+    private static function isDeletionNotice(GuestMessage $message): bool
+    {
+        return GuestMessageKind::Change === $message->getKind()
+            && Iter\any(ChangeLine::kindsOf($message), static fn (string $kind): bool => Iter\contains(ChangeLine::EXEMPT, $kind));
     }
 
     public function canBeSwitchedOff(): bool
@@ -149,6 +172,20 @@ final readonly class GuestMessageNotice implements NotificationTypeInterface, Fo
         return null;
     }
 
+    /**
+     * A change the guest is told whatever the hour: their text is not held for the morning at hand-over (sc-4330).
+     *
+     * @param array<string, mixed> $payload
+     */
+    public function goesAtOnce(array $payload, Uuid $recipient, DateTimeImmutable $now): bool
+    {
+        $message = $this->message($payload);
+
+        return null !== $message
+            && GuestMessageKind::Change === $message->getKind()
+            && ChangeLine::goesAtOnce(ChangeLine::toldBy($message, $recipient->toRfc4122()), $message->getEvent(), $now);
+    }
+
     public function render(NotificationChannel $channel, Recipient $recipient, array $payloads): RenderedNotification
     {
         $message = $this->message($payloads[0]) ?? throw new LogicException('A guest message rendered after it was deleted.');
@@ -156,12 +193,21 @@ final readonly class GuestMessageNotice implements NotificationTypeInterface, Fo
 
         $guest = $this->guestRepository->findOneInEvent($event->getId(), $recipient->id);
 
+        if ($message->isChange() && NotificationChannel::Sms !== $channel) {
+            $guest ??= throw new LogicException('A change needs the guest\'s page.');
+            $lines = ChangeLine::toldBy($message, $guest->getId()->toRfc4122());
+
+            return $this->changeNoticeWording->email($event, $guest, [] === $lines ? throw new LogicException('A change with nothing to tell.') : $lines, $recipient->locale);
+        }
+
         if ($message->isInvitation()) {
             $guest ??= throw new LogicException('An invitation needs the guest\'s page.');
 
-            return NotificationChannel::Sms === $channel
-                ? $this->text($message, $guest, $recipient)
-                : $this->invitationWording->email($event, $guest, $recipient->locale);
+            return match ($channel) {
+                NotificationChannel::Sms => $this->text($message, $guest, $recipient),
+                NotificationChannel::WhatsApp => $this->invitationWhatsApp($event, $guest, $recipient->locale),
+                default => $this->invitationWording->email($event, $guest, $recipient->locale),
+            };
         }
 
         return match ($channel) {
@@ -189,6 +235,14 @@ final readonly class GuestMessageNotice implements NotificationTypeInterface, Fo
         );
     }
 
+    /** @param bool $preview the button's link stops at the page's path */
+    public function invitationWhatsApp(Event $event, Guest $guest, string $locale, bool $preview = false): RenderedNotification
+    {
+        $noDate = null === $event->getReplyBy();
+
+        return $this->invitationWording->whatsApp($event, $guest, $locale, $this->whatsAppInvitationTemplate->name($noDate), $preview ? null : $this->whatsAppInvitationTemplate->categoryAtHandOver($noDate, $locale), $preview);
+    }
+
     private function hostsOf(Event $event, string $locale): string
     {
         return [] === $event->getHosts() ? $event->getOrganisation()->getName() : $this->guestReplyWording->names(Vec\values($event->getHosts()), $locale);
@@ -201,16 +255,20 @@ final readonly class GuestMessageNotice implements NotificationTypeInterface, Fo
         $guest ??= throw new LogicException('A text needs the guest\'s page.');
         $first = $this->firstTexts->isFirst($message->getEvent()->getOrganisation()->getId(), $number);
 
-        return new RenderedNotification('', $this->smsBody($message->getEvent(), $guest, $recipient->locale, $number, $first, false, $message->isInvitation()), senderName: $this->smsSenders->to($number)->sender);
+        return new RenderedNotification('', $this->smsBody($message->getEvent(), $guest, $recipient->locale, $number, $first, false, $message->getKind(), $message), senderName: $this->smsSenders->to($number)->sender);
     }
 
-    /** Each guest an invitation's email or text was sent to becomes Invited by Soirely's message; a delivery not sent leaves them as they were. */
-    public function finished(array $payload, NotificationDeliveryStatus $status, ?Uuid $recipient = null): void
+    /** Each guest an invitation's email or text was sent to becomes Invited by Soirely's message; a delivery not sent leaves them as they were. WhatsApp reports delivery, so only its Delivered or Read does (sc-45251). */
+    public function finished(array $payload, NotificationDeliveryStatus $status, ?Uuid $recipient = null, ?NotificationChannel $channel = null): void
     {
-        if (NotificationDeliveryStatus::Sent !== $status || null === $recipient) {
-            return;
+        if (NotificationDeliveryStatus::Sent === $status && NotificationChannel::WhatsApp !== $channel && null !== $recipient) {
+            $this->invited($payload, $recipient);
         }
+    }
 
+    /** @param array<string, mixed> $payload */
+    public function invited(array $payload, Uuid $recipient): void
+    {
         $message = $this->message($payload);
 
         if (null === $message || !$message->isInvitation()) {
@@ -231,7 +289,8 @@ final readonly class GuestMessageNotice implements NotificationTypeInterface, Fo
     }
 
     /** The text one guest with a mobile number would get, as the preview shows it: the guest's own links stop at their path, and the count is of the text as it would be sent (sc-3946). */
-    public function smsPreview(Event $event, Guest $guest, string $locale, bool $invitation = false): ?SmsPreview
+    /** @param ?list<ChangeLine> $lines */
+    public function smsPreview(Event $event, Guest $guest, string $locale, GuestMessageKind $kind = GuestMessageKind::Message, ?GuestMessage $message = null, ?array $lines = null): ?SmsPreview
     {
         $number = $guest->getMobile();
 
@@ -240,15 +299,22 @@ final readonly class GuestMessageNotice implements NotificationTypeInterface, Fo
         }
 
         $first = $this->firstTexts->isFirst($event->getOrganisation()->getId(), $number);
-        $sent = $this->smsBody($event, $guest, $locale, $number, $first, false, $invitation);
+        $sent = $this->smsBody($event, $guest, $locale, $number, $first, false, $kind, $message, $lines);
 
-        return new SmsPreview($this->smsBody($event, $guest, $locale, $number, $first, true, $invitation), SmsSegmentCounter::count($sent), $first);
+        return new SmsPreview($this->smsBody($event, $guest, $locale, $number, $first, true, $kind, $message, $lines), SmsSegmentCounter::count($sent), $first);
     }
 
-    private function smsBody(Event $event, Guest $guest, string $locale, string $number, bool $first, bool $preview, bool $invitation = false): string
+    /** @param ?list<ChangeLine> $lines */
+    private function smsBody(Event $event, Guest $guest, string $locale, string $number, bool $first, bool $preview, GuestMessageKind $kind = GuestMessageKind::Message, ?GuestMessage $message = null, ?array $lines = null): string
     {
-        if ($invitation) {
+        if (GuestMessageKind::Invitation === $kind) {
             return $this->invitationWording->text($event, $guest, $locale, $this->smsSenders->to($number), $first, $preview);
+        }
+
+        if (GuestMessageKind::Change === $kind) {
+            $lines ??= null === $message ? $this->untoldChanges->forGuest($event, $guest->getId()->toRfc4122()) : ChangeLine::toldBy($message, $guest->getId()->toRfc4122());
+
+            return $this->changeNoticeWording->text($event, $guest, [] === $lines ? throw new LogicException('A change with nothing to tell.') : $lines, $locale, $this->smsSenders->to($number), $first, $preview);
         }
 
         $token = $guest->getLinkToken() ?? throw new LogicException('A text needs the guest\'s page.');

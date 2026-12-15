@@ -224,7 +224,7 @@ final readonly class GuestErasures
         $this->connection->executeStatement(
             <<<'SQL'
                 UPDATE guests
-                SET    erased_at = COALESCE(erased_at, :now), full_name = NULL, name_key = NULL, email = NULL, mobile = NULL, greet_as = NULL, link_token = NULL, check_in_code = NULL,
+                SET    erased_at = COALESCE(erased_at, :now), full_name = NULL, name_key = NULL, email = NULL, mobile = NULL, mobile_added_at = NULL, greet_as = NULL, link_token = NULL, check_in_code = NULL,
                        other_allergy = NULL, other_diet = NULL, other_access = NULL, needs_note = NULL, updated_at = :now
                 WHERE  id IN (:ids)
                 SQL,

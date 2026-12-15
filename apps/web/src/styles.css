@@ -364,7 +364,9 @@ span {
     grid-template-rows: 1fr;
   }
 
+  /* Positioned, so the page's hidden live regions stay inside the card's scroll and the window never scrolls beside it (sc-157847). */
   .shell-content.is-card {
+    position: relative;
     box-sizing: border-box;
     height: calc(100vh - 2 * var(--spaceMd));
     margin: var(--spaceMd) var(--spaceMd) var(--spaceMd) 0;
@@ -864,7 +866,7 @@ span {
 
   .shell-sidebar .org-switcher {
     flex: 1;
-    min-width: 0;
+    min-width: var(--sizeHit);
   }
 
   .shell-menu-button {
@@ -881,6 +883,25 @@ span {
     color: var(--colorInk);
     font: var(--typeButton);
     cursor: pointer;
+  }
+
+  /* Where the sparkle alone still leaves the name short, Menu keeps its icon alone, still named Menu; then the switcher drops its up-down mark (sc-169519). */
+  .shell-sidebar.is-menu-icon .shell-menu-button {
+    position: relative;
+    justify-content: center;
+    width: var(--sizeHit);
+    padding: 0;
+    overflow: hidden;
+  }
+
+  .shell-sidebar.is-menu-icon .shell-menu-word {
+    position: absolute;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .shell-sidebar.is-markless .sw-opener > svg {
+    display: none;
   }
 }
 
@@ -992,6 +1013,44 @@ span {
   border-top: var(--borderDivider);
   font: var(--typeSmall);
   color: var(--colorInkSecondary);
+}
+
+.auth-footer-links {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceXl);
+}
+
+.link-button.auth-footer-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--space3xl);
+  font: var(--typeSmall);
+  color: var(--colorInkSecondary);
+}
+
+/* The copyright on its own line, then Terms, Privacy and the language, each 44 high for a thumb (sc-150305). */
+@media (width <= 40rem) {
+  .auth-footer {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--spaceXxs);
+    padding: var(--spaceLg) var(--spaceXl) var(--spaceXl);
+  }
+
+  .auth-footer-links {
+    flex-wrap: wrap;
+    column-gap: var(--spaceXl);
+  }
+
+  .link-button.auth-footer-link,
+  .auth-footer .language-menu-button {
+    min-height: var(--sizeHit);
+  }
+
+  .auth-footer .language-menu {
+    margin-left: auto;
+  }
 }
 
 .back-control {
@@ -3270,8 +3329,7 @@ span {
   text-align: right;
 }
 
-.tz-option-active,
-.tz-option:hover {
+.tz-option-active {
   background: var(--colorInset);
 }
 
@@ -4771,6 +4829,11 @@ button.members-row {
   visibility: hidden;
 }
 
+/* Above phone width the card's own width, not the window's, decides a row's shape, so the assistant panel narrowing Overview stacks every row of the card at once, in every language (sc-169714). */
+.coming-up {
+  container: coming-up / inline-size;
+}
+
 /* Held at the height of the event's own two milestones, so the panels below do not move between states. */
 .coming-up-rows {
   display: flex;
@@ -4793,7 +4856,7 @@ button.members-row {
     'title title'
     'note note'
     'action action';
-  grid-template-columns: 1fr auto;
+  grid-template-columns: minmax(0, 1fr) fit-content(50%);
   gap: var(--spaceXxs) var(--spaceMd);
   padding-block: var(--spaceMd);
   border-bottom: 1px solid var(--colorBorder);
@@ -4805,6 +4868,15 @@ button.members-row {
 
 .timeline-row p {
   margin: 0;
+}
+
+/* Beside the assistant panel the card is about 210 px wide (sc-161863): a word breaks only when it alone is wider than its column, and the tags take at most half the row, so the date never shrinks to a letter a line. */
+.timeline-when,
+.timeline-when span,
+.timeline-title,
+.timeline-note,
+.timeline-marks > .pill-quiet {
+  overflow-wrap: break-word;
 }
 
 .timeline-when {
@@ -4833,12 +4905,27 @@ button.members-row {
   justify-self: start;
 }
 
+.timeline-row > .desk-text.is-wraps.timeline-action {
+  display: inline-flex;
+}
+
 .timeline-marks {
   display: flex;
   flex-wrap: wrap;
   grid-area: marks;
-  justify-content: flex-end;
+  place-content: flex-start flex-end;
+  align-items: flex-start;
   gap: var(--spaceXs);
+}
+
+.timeline-marks > .pill-quiet {
+  flex: 0 1 auto;
+  min-width: 0;
+  height: auto;
+  min-height: var(--sizePill);
+  padding-block: var(--spaceXxs);
+  font: var(--typePillWrapped);
+  white-space: normal;
 }
 
 .timeline-row-passed .timeline-when,
@@ -4918,7 +5005,7 @@ button.members-row {
       'marks'
       'note'
       'action';
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .timeline-marks {
@@ -4927,6 +5014,23 @@ button.members-row {
 
   .timeline-failed .button {
     width: 100%;
+  }
+}
+
+/* Below 16rem the date and its tags no longer fit side by side: the row stacks as it does on a phone, tags left under the title. */
+@container coming-up (width < 16rem) {
+  .timeline-row {
+    grid-template-areas:
+      'when'
+      'title'
+      'marks'
+      'note'
+      'action';
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .timeline-marks {
+    justify-content: flex-start;
   }
 }
 

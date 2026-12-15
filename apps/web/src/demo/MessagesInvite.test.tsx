@@ -190,6 +190,11 @@ describe('Send invitations from Messages at a desk (sc-3971)', () => {
     expect(
       within(card()).getByText('Texts use 124 credits. Credits after sending: 1,376.'),
     ).toBeDefined();
+    expect(
+      within(card()).getByText(
+        'Reminders to answer then go out too. Their texts use up to about 124 credits if nobody answers.',
+      ),
+    ).toBeDefined();
     expect(note().readOnly).toBe(true);
     fireEvent.click(within(card()).getByRole('button', { name: 'Send to 14 people' }));
     expect(said()).toContain('Sending in 10…');

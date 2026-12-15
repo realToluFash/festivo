@@ -41,6 +41,7 @@ final readonly class PlaceUnknownBellItemCommand
         private UserRepository $userRepository,
         private NotificationItemRepository $notificationItemRepository,
         private UnreadCounter $unreadCounter,
+        private NotificationItemSerialiser $notificationItemSerialiser,
         private RealtimePublisher $realtimePublisher,
         private ClockInterface $clock,
     ) {
@@ -87,7 +88,7 @@ final readonly class PlaceUnknownBellItemCommand
         ], ['muted' => Types::BOOLEAN, 'created_at' => Types::DATETIME_IMMUTABLE]);
 
         $item = Type\instance_of(NotificationItem::class)->coerce($this->notificationItemRepository->find($id));
-        $published = NotificationItemSerialiser::item($item, null !== $named);
+        $published = $this->notificationItemSerialiser->item($item, null !== $named);
         $this->realtimePublisher->publishOrFail(RealtimeTopic::UserNotifications, $user->getId()->toRfc4122(), [...$published, ...$this->unreadCounter->count($user)->toArray()]);
         $this->entityManager->clear();
 

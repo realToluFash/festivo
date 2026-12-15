@@ -36,3 +36,20 @@ describe("the demo's New event brings Address suggestions into view as the produ
     expect(venue).toContain('suggestions={suggestions}');
   });
 });
+
+describe("the demo's New event scrolls under a finger while Address shows suggestions (sc-155560)", () => {
+  const bodyScroll = newEvent.slice(
+    newEvent.indexOf('function BodyScroll('),
+    newEvent.indexOf('function Part('),
+  );
+  const props = bodyScroll.slice(
+    bodyScroll.indexOf('const props = {'),
+    bodyScroll.indexOf('} as const;'),
+  );
+
+  it('keeps the form scrollable and the keys up through a swipe, a tap on a suggestion kept for the suggestion', () => {
+    expect(props).toContain("keyboardShouldPersistTaps: 'handled'");
+    expect(bodyScroll).not.toMatch(/scrollEnabled|keyboardDismissMode|pointerEvents/u);
+    expect(newEvent).not.toMatch(/scrollEnabled|keyboardDismissMode/u);
+  });
+});

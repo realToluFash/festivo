@@ -54,7 +54,7 @@ import {
 import { useLater } from '../useLater.ts';
 import { ZonePicker } from './ZonePicker.tsx';
 import { changeLine } from './notAvailable.ts';
-import { NotAvailableLine } from './NotAvailableLine.tsx';
+import { NotAvailableLine } from '../components/NotAvailableLine.tsx';
 
 function focusSoon(find: () => HTMLElement | null | undefined, tries = 5): void {
   window.requestAnimationFrame(() => {
@@ -150,7 +150,7 @@ export function DetailsDialog({
           if (field === 'countryCode') countryRef.current = row;
         }}
         type="button"
-        className={line == null ? 'desk-row is-plain' : 'desk-row is-plain na-wrong'}
+        className={line == null ? 'desk-row is-plain' : 'desk-row is-plain is-wrong'}
         aria-label={`${W[field]}, ${chosen}`}
         aria-describedby={line == null ? undefined : 'country-not-available'}
         onClick={() => setPicking(field)}

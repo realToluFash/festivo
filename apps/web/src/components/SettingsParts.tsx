@@ -685,6 +685,8 @@ interface DialogProps {
   on?: boolean;
   red?: boolean;
   locked?: boolean;
+  /** The verb's words while its answer is on its way, as Adding… is (sc-149967). */
+  busy?: string | undefined;
   first?: RefObject<HTMLElement | null> | undefined;
   onDismiss: () => void;
   onConfirm: () => void;
@@ -699,6 +701,7 @@ function DialogBox({
   on = true,
   red = false,
   locked = false,
+  busy,
   first,
   onDismiss,
   onConfirm,
@@ -762,10 +765,11 @@ function DialogBox({
                 ref={verbButton}
                 type="button"
                 className={verbClass}
+                aria-busy={busy != null || undefined}
                 {...offButton(!on || locked, { dim: false })}
                 onClick={onConfirm}
               >
-                {verb}
+                {busy ?? verb}
               </button>
             )
           }
@@ -981,10 +985,11 @@ export interface MenuItem {
   count: number;
 }
 
-/** A menu that drops from its button, its right edge on the button's: a tick on the one in use. */
+/** A menu that drops from its button, its right edge on the button's: a tick on the one in use. The button reads the one in use, or `label` when given. */
 export function Menu({
   items,
   picked,
+  label,
   open,
   onOpen,
   onClose,
@@ -992,6 +997,7 @@ export function Menu({
 }: {
   items: readonly MenuItem[];
   picked: string;
+  label?: string;
   open: boolean;
   onOpen: () => void;
   onClose: () => void;
@@ -1070,7 +1076,7 @@ export function Menu({
           }
         }}
       >
-        {word?.word} · {word == null ? null : figure.format(word.count)}
+        {label ?? `${word?.word ?? ''} · ${word == null ? '' : figure.format(word.count)}`}
         <Glyph name={open ? 'chevup' : 'chevdown'} size={16} weight={2.4} />
       </button>
       {open && (

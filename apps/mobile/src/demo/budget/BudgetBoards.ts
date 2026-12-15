@@ -8,6 +8,11 @@ const BOARDS: Record<BudgetState, readonly [string, string]> = {
   scrolled: ['scrolled', 'The ceiling, Against plan, Who is paying, the costs'],
   loading: ['loading', 'The card’s place and the rows as shapes'],
   live_update: ['live', 'Dinner goes to £70.00 a head; what it moved washes'],
+  live_upper: ['live, only the upper figure', 'A guest invited: one figure becomes a range'],
+  live_upper_down: [
+    'live, the upper figure down',
+    'That guest not coming: the range goes back to one figure',
+  ],
   not_live: ['not live', 'Figures as of 09:32; Mark paid needs a connection'],
   reconnecting: ['reconnecting', 'Getting the latest figures…'],
   never_loaded: ['never loaded', 'No figures and no zeros'],
@@ -53,6 +58,10 @@ const BOARDS: Record<BudgetState, readonly [string, string]> = {
   no_costs: ['payers, no costs', 'Each payer’s name and note, no zeros'],
   payer_removed: ['a payer removed', 'Removed on the web while the list was open'],
   offline: ['a payer, offline', 'Sending a link needs a connection'],
+  payer_not_updated: [
+    'a payer, not updated',
+    'Sending a link comes back once the figures are up to date',
+  ],
   send_failed: ['the link not created', 'Nothing has been sent, Try again'],
   long_name: ['a long name (pt)', 'The 100-character name wraps in the action'],
   payers_loading: ['payers, loading', 'The card’s place and the rows as shapes'],

@@ -59,15 +59,19 @@ import { type Currencies, freshWalk } from '../kit/createWalk.ts';
 import { phonePillAlone } from '../kit/frameBand.ts';
 import { type Named, openerLabel, pillNames } from '../kit/pillNames.ts';
 import { EDGE_SWIPE_WIDTH, headerDrawsBack, stackSwipes } from '../kit/systemBack.ts';
-import { EVENT_PLACES, type EventPlace, MORE_PLACES } from '../kit/eventNav.ts';
+import { type EventPlace, MORE_PLACES } from '../kit/eventNav.ts';
+import { AssistantBeside } from './assistant/AssistantFrame.tsx';
+import { AssistantButton, AssistantUnavailableLine } from './assistant/AssistantParts.tsx';
+import { useEventAssistant } from './assistant/EventAssistant.tsx';
+import { AssistantBar } from './assistant/RunningOrderCard.tsx';
 import { useServerNow } from '../kit/serverNow.ts';
 import {
   chosenHref,
   outsideGroups,
   outsideHref,
   outsideMore,
-  outsidePlaces,
   outsideTabs,
+  shownPlaces,
   switcherOutside,
 } from '../kit/outsideEvent.ts';
 import { leaveThen } from '../leaveHeld.ts';
@@ -465,9 +469,9 @@ export function AppFrame({
                   testID: 'event.nav.checkIn',
                 },
               ]),
-          ...(inEvent.outside == null ? EVENT_PLACES : outsidePlaces(inEvent.outside.role))
-            .filter((area) => !(inEvent.hidden ?? []).includes(area))
-            .map((area) => areaEntry(t, inEvent, area)),
+          ...shownPlaces(inEvent.outside?.role ?? null, inEvent.hidden ?? []).map((area) =>
+            areaEntry(t, inEvent, area),
+          ),
           ...(uprightMore
             ? [
                 {
@@ -765,100 +769,118 @@ export function AppFrame({
                 />
               )}
               <View
-                style={[styles.column, sideCard && side.card, sideCard && !sidebar && side.alone]}
+                style={[
+                  styles.column,
+                  styles.besideRow,
+                  sideCard && side.card,
+                  sideCard && !sidebar && side.alone,
+                ]}
                 accessibilityElementsHidden={overlaid}
                 importantForAccessibility={overlaid ? 'no-hide-descendants' : 'auto'}
               >
-                {framed && !ownTop && (
-                  <View style={headerSides}>
-                    <FrameHeader {...header} />
+                <View style={styles.column}>
+                  {framed && !ownTop && (
+                    <View style={headerSides}>
+                      <FrameHeader {...header} />
+                    </View>
+                  )}
+                  {ownTop && <FixedTop {...header} />}
+                  {ownTop && top === 'stays' && (
+                    <View style={sides}>
+                      <ScreenTop {...header} stays />
+                    </View>
+                  )}
+                  <View style={bandOnTop && { paddingTop: insets.top }}>
+                    <OfflineBand stale={standIn == null ? offline : null} inFront={inFront} />
                   </View>
-                )}
-                {ownTop && <FixedTop {...header} />}
-                {ownTop && top === 'stays' && (
-                  <View style={sides}>
-                    <ScreenTop {...header} stays />
-                  </View>
-                )}
-                <View style={bandOnTop && { paddingTop: insets.top }}>
-                  <OfflineBand stale={standIn == null ? offline : null} inFront={inFront} />
-                </View>
-                <View
-                  style={[
-                    styles.body,
-                    sides,
-                    (eventTabs || (floatingTabs && underTabs === 0)) && {
-                      paddingBottom: phoneTabBarClearance(insets.bottom) + tokens.spaceMd,
-                    },
-                  ]}
-                  onLayout={(event) => setBodyTop(event.nativeEvent.layout.y)}
-                >
-                  <SafeAreaInsetsContext.Provider
-                    value={bandOnTop ? { ...insets, top: 0 } : insets}
+                  {inEvent != null &&
+                    inEvent.bare !== true &&
+                    !(kind === 'tabletPortrait' && framed && !ownTop) && (
+                      <View style={{ paddingHorizontal: LIST_EDGES[kind].paddingHorizontal }}>
+                        <AssistantUnavailableLine />
+                      </View>
+                    )}
+                  <View
+                    style={[
+                      styles.body,
+                      sides,
+                      (eventTabs || (floatingTabs && underTabs === 0)) && {
+                        paddingBottom: phoneTabBarClearance(insets.bottom) + tokens.spaceMd,
+                      },
+                    ]}
+                    onLayout={(event) => setBodyTop(event.nativeEvent.layout.y)}
                   >
-                    <BodyTop.Provider value={bodyTop}>
-                      <PageTitleDrawn.Provider value={titleCap.onDrawn}>
-                        <TitleCap.Provider value={cap}>
-                          {!ownTop && switchedNotice}
-                          <OpenSwitcher.Provider value={openSwitcher}>
-                            <StartOrganisation.Provider
-                              value={{ open: startOrganisation, managed: offer.managed }}
-                            >
-                              <OpenJoined.Provider value={openJoined}>
-                                <HideBack.Provider value={backRow.hide}>
-                                  <EdgeSwipeStrip.Provider value={setEdgeSwipe}>
-                                    <FrameOverlay.Provider value={overlay}>
-                                      <FrameFloat.Provider value={float}>
-                                        {standIn === 'paused' ? (
-                                          pausedCard
-                                        ) : standIn === 'overdue' &&
-                                          signedIn.organisation != null ? (
-                                          <TwoFactorOverdue
-                                            organisation={signedIn.organisation.name}
-                                            others={signedIn.organisations.filter(
-                                              (other) => other.id !== signedIn.organisation?.id,
-                                            )}
-                                            answer={switchAnswer ?? lapsed}
-                                            headingRef={overdueHeading}
-                                            onTurnOn={() => router.navigate(SECTION_HREF.security)}
-                                            onSignOut={signOutHere}
-                                          />
-                                        ) : (
-                                          <FrameSwitch.Provider value={switchAnswer}>
-                                            <ScrolledTop.Provider
-                                              value={ownTop && top === 'scrolls' ? header : null}
-                                            >
-                                              <BodySwitched.Provider value={bodySwitched}>
-                                                <UnderTabsProvider value={underTabs}>
-                                                  <BellInPane.Provider
-                                                    value={sidebar && untitled && !bareList}
-                                                  >
-                                                    <PausedCard.Provider value={pausedCard}>
-                                                      {children}
-                                                    </PausedCard.Provider>
-                                                  </BellInPane.Provider>
-                                                </UnderTabsProvider>
-                                              </BodySwitched.Provider>
-                                            </ScrolledTop.Provider>
-                                          </FrameSwitch.Provider>
-                                        )}
-                                      </FrameFloat.Provider>
-                                    </FrameOverlay.Provider>
-                                  </EdgeSwipeStrip.Provider>
-                                </HideBack.Provider>
-                              </OpenJoined.Provider>
-                            </StartOrganisation.Provider>
-                          </OpenSwitcher.Provider>
-                        </TitleCap.Provider>
-                      </PageTitleDrawn.Provider>
-                    </BodyTop.Provider>
-                  </SafeAreaInsetsContext.Provider>
+                    <SafeAreaInsetsContext.Provider
+                      value={bandOnTop ? { ...insets, top: 0 } : insets}
+                    >
+                      <BodyTop.Provider value={bodyTop}>
+                        <PageTitleDrawn.Provider value={titleCap.onDrawn}>
+                          <TitleCap.Provider value={cap}>
+                            {!ownTop && switchedNotice}
+                            <OpenSwitcher.Provider value={openSwitcher}>
+                              <StartOrganisation.Provider
+                                value={{ open: startOrganisation, managed: offer.managed }}
+                              >
+                                <OpenJoined.Provider value={openJoined}>
+                                  <HideBack.Provider value={backRow.hide}>
+                                    <EdgeSwipeStrip.Provider value={setEdgeSwipe}>
+                                      <FrameOverlay.Provider value={overlay}>
+                                        <FrameFloat.Provider value={float}>
+                                          {standIn === 'paused' ? (
+                                            pausedCard
+                                          ) : standIn === 'overdue' &&
+                                            signedIn.organisation != null ? (
+                                            <TwoFactorOverdue
+                                              organisation={signedIn.organisation.name}
+                                              others={signedIn.organisations.filter(
+                                                (other) => other.id !== signedIn.organisation?.id,
+                                              )}
+                                              answer={switchAnswer ?? lapsed}
+                                              headingRef={overdueHeading}
+                                              onTurnOn={() =>
+                                                router.navigate(SECTION_HREF.security)
+                                              }
+                                              onSignOut={signOutHere}
+                                            />
+                                          ) : (
+                                            <FrameSwitch.Provider value={switchAnswer}>
+                                              <ScrolledTop.Provider
+                                                value={ownTop && top === 'scrolls' ? header : null}
+                                              >
+                                                <BodySwitched.Provider value={bodySwitched}>
+                                                  <UnderTabsProvider value={underTabs}>
+                                                    <BellInPane.Provider
+                                                      value={sidebar && untitled && !bareList}
+                                                    >
+                                                      <PausedCard.Provider value={pausedCard}>
+                                                        {children}
+                                                      </PausedCard.Provider>
+                                                    </BellInPane.Provider>
+                                                  </UnderTabsProvider>
+                                                </BodySwitched.Provider>
+                                              </ScrolledTop.Provider>
+                                            </FrameSwitch.Provider>
+                                          )}
+                                        </FrameFloat.Provider>
+                                      </FrameOverlay.Provider>
+                                    </EdgeSwipeStrip.Provider>
+                                  </HideBack.Provider>
+                                </OpenJoined.Provider>
+                              </StartOrganisation.Provider>
+                            </OpenSwitcher.Provider>
+                          </TitleCap.Provider>
+                        </PageTitleDrawn.Provider>
+                      </BodyTop.Provider>
+                    </SafeAreaInsetsContext.Provider>
+                  </View>
+                  {floatingTabs && (
+                    <FrameTabBar current={current} organisation={signedIn.organisation} />
+                  )}
+                  {eventTabs && inEvent != null && <TabBar inEvent={inEvent} />}
+                  <FrameOverlayHost store={float} />
+                  {inEvent != null && <AssistantBar />}
                 </View>
-                {floatingTabs && (
-                  <FrameTabBar current={current} organisation={signedIn.organisation} />
-                )}
-                {eventTabs && inEvent != null && <TabBar inEvent={inEvent} />}
-                <FrameOverlayHost store={float} />
+                {sideCard && <AssistantBeside />}
               </View>
               <FrameOverlayHost store={overlay} />
               {edgeSwipe != null && (
@@ -941,11 +963,11 @@ export function AppFrame({
                     startOrganisation(switcherFrom ?? pill);
                   }}
                   onExpand={(id) => setExpanded((open) => (open === id ? null : id))}
-                  onAnswer={(invite, yes) => {
+                  onAnswer={(invite, yes, sendingSaid) => {
                     const invitation = waiting.invitations.find((known) => known.id === invite.id);
                     if (invitation == null) return;
                     setAnsweredHere((answered) => new Set(answered).add(invite.id));
-                    void waiting.answer(invitation, yes ? 'accept' : 'decline');
+                    void waiting.answer(invitation, yes ? 'accept' : 'decline', sendingSaid);
                   }}
                   onAsk={() => {
                     setOfferRefused(false);
@@ -982,7 +1004,10 @@ export function AppFrame({
                   create={(walk) =>
                     createNewOrganisation(
                       (organisation) =>
-                        api.createOrganisation({ ...organisation, termsAccepted: terms }),
+                        api.createOrganisation({
+                          ...organisation,
+                          termsAccepted: walk.termsNamed ?? terms,
+                        }),
                       walk,
                     )
                   }
@@ -1434,7 +1459,7 @@ function FrameHeader({
     );
   }
 
-  // Inside an event upright, the demo's EventFrame top in every phase and while loading: ‹ and the bell in one row, the area pills under it, no organisation pill (sc-30413).
+  // Inside an event upright, the demo's EventFrame top in every phase and while loading: ‹ and the bell in one row, the assistant's unavailable line under it, then the area pills, no organisation pill (sc-30413, sc-3983).
   if (kind === 'tabletPortrait') {
     return (
       <View
@@ -1445,11 +1470,7 @@ function FrameHeader({
         ]}
       >
         {bare ? (
-          back != null && (
-            <View style={styles.bareBackRow}>
-              <FrameBack back={back} cap={cap} besideShown={false} />
-            </View>
-          )
+          <BareTop back={back} cap={cap} />
         ) : (
           <View style={styles.titleRow}>
             <View style={styles.fill}>
@@ -1462,26 +1483,22 @@ function FrameHeader({
             <BellButton />
           </View>
         )}
+        {!bare && <AssistantUnavailableLine />}
         <Pills entries={entries} scrolls />
         {!untitled && titleRow()}
       </View>
     );
   }
 
-  // Held from outside over a screen of the app, ‹ in a row of its own above the card, with no bell (sc-113614).
+  // Held from outside, ‹ over a screen of the app and Assistant share a row above the card, with no bell (sc-113614, sc-169463).
   if (bare)
-    return back == null ? (
-      <View style={{ paddingTop: insets.top + tokens.spaceLg }} />
-    ) : (
-      <View
-        style={[
-          styles.bareBackRow,
-          styles.bareBackPhone,
-          { paddingTop: insets.top + tokens.spaceXxs },
-        ]}
-      >
-        <FrameBack back={back} cap={cap} besideShown={false} />
-      </View>
+    return (
+      <BareTop
+        back={back}
+        cap={cap}
+        phone={{ paddingTop: insets.top + tokens.spaceXxs }}
+        empty={{ paddingTop: insets.top + tokens.spaceLg }}
+      />
     );
   if (bareList) return <View style={{ height: insets.top }} />;
 
@@ -1533,6 +1550,34 @@ function FrameHeader({
           {titleRow(<BellButton />)}
         </>
       )}
+    </View>
+  );
+}
+
+/** The bare Overview's top row, held from outside: ‹ at its start when a screen is behind, Assistant at its end where the bell is not, and Unavailable's line under it, above the tabs upright and the card on a phone; neither, and on a phone only the status bar's room (sc-113614, sc-169463). */
+function BareTop({
+  back,
+  cap,
+  phone,
+  empty,
+}: {
+  back: FrameHeaderProps['back'];
+  cap: number | null;
+  phone?: ViewStyle;
+  empty?: ViewStyle;
+}) {
+  const assistant = useEventAssistant();
+  const asks = assistant != null && !assistant.off;
+  if (back == null && !asks) return empty == null ? null : <View style={empty} />;
+
+  return (
+    <View style={phone != null && [styles.bareBackPhone, phone]}>
+      <View style={styles.bareBackRow}>
+        {back != null && <FrameBack back={back} cap={cap} besideShown={false} />}
+        <View style={styles.bareApart} />
+        <AssistantButton />
+      </View>
+      <AssistantUnavailableLine />
     </View>
   );
 }
@@ -2386,6 +2431,7 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: tokens.colorPage },
   edgeSwipe: { position: 'absolute', top: 0, bottom: 0, left: 0, width: EDGE_SWIPE_WIDTH },
   column: { flex: 1, minWidth: 0 },
+  besideRow: { flexDirection: 'row' },
   body: { flex: 1, minHeight: 0 },
   fill: { flex: 1 },
   titled: { gap: tokens.spaceXxs, flexShrink: 1 },
@@ -2402,6 +2448,7 @@ const styles = StyleSheet.create({
   },
   flushFoot: { paddingBottom: 0 },
   bareBackRow: { flexDirection: 'row', alignItems: 'center', minHeight: tokens.sizeHit },
+  bareApart: { flex: 1, minWidth: tokens.spaceSm },
   bareBackPhone: { paddingHorizontal: tokens.spaceXxl, paddingBottom: tokens.spaceLg },
   portraitHeader: {
     gap: tokens.spaceXl,

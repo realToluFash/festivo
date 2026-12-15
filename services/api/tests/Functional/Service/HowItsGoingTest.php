@@ -7,15 +7,22 @@ namespace App\Tests\Functional\Service;
 use App\Domain\Guest\GuestNeedsRecord;
 use App\Domain\Guest\Model\GuestNeeds;
 use App\Domain\Service\HowItsGoing;
+use App\Domain\Service\Model\Expected;
+use App\Domain\Service\ServiceSteps;
 use App\Domain\Staff\Model\StaffDetails;
 use App\Domain\Staff\StaffRoster;
 use App\Entity\Event;
 use App\Entity\SeatingSection;
+use App\Entity\ServiceTray;
 use App\Entity\StaffItemStation;
 use App\Entity\StaffStation;
 use App\Entity\User;
+use App\Enum\ErrorCode;
 use App\Enum\NeedKind;
+use App\Enum\PlateStage;
 use App\Enum\StationKind;
+use App\Http\Access\Grants;
+use App\Http\Exception\ApiException;
 use App\Locale\NameNormaliser;
 use App\Repository\EmailAddressRepository;
 use DateTimeImmutable;
@@ -24,6 +31,7 @@ use Psl\Iter;
 use Psl\Json;
 use Psl\Type;
 use Psl\Vec;
+use Symfony\Component\Uid\Uuid;
 
 /** sc-34107: How it's going's figures as the API works them out, the lead's pause and Give to…, and who may read and give. */
 final class HowItsGoingTest extends ServiceTestCase
@@ -183,6 +191,69 @@ final class HowItsGoingTest extends ServiceTestCase
     }
 
     #[Test]
+    public function aLeadWhoGaveTheirOwnTrayPausesItOnItsNewWaitersLineAndMayGiveItBack(): void
+    {
+        $bisi = $this->waiter('bisi@ire.events', 'Bisi Waiter');
+        $this->onTheSection('owner@ire.events', 'Ifeoma Nduka');
+        $this->arrive('Adaeze Obi');
+        $this->fire();
+        $id = Type\string()->coerce($this->startTray()['id']);
+        $this->post('/trays/' . $id . '/pause');
+        $this->give($id, $bisi, $this->owner);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+
+        $this->leadPause($id, $this->owner);
+        $this->assertRefused(409, 'https://soirely.com/errors/tray_given');
+        self::assertSame('Bisi Waiter', Type\mixed_dict()->coerce($this->last()['waiter'])['name'], 'a lead who saw somebody else on it is told who has it now');
+
+        $this->leadPause($id, $bisi);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $paused = $this->alertsOf('paused');
+        self::assertCount(1, $paused);
+        self::assertSame(['Bisi Waiter', 'Ifeoma Nduka'], [Type\mixed_dict()->coerce($paused[0]['waiter'])['name'], Type\mixed_dict()->coerce($paused[0]['pausedBy'])['name']]);
+
+        $this->as('DELETE', '/api/events/' . $this->event->getId()->toRfc4122() . '/service/trays/' . $id . '/pause', ['expected' => ['plates' => $this->stagesOnTray($id)]]);
+        $this->assertRefused(409, 'https://soirely.com/errors/tray_given');
+        $this->as('DELETE', '/api/events/' . $this->event->getId()->toRfc4122() . '/service/trays/' . $id . '/pause', ['expected' => ['plates' => $this->stagesOnTray($id)], 'waiter' => $bisi->getId()->toRfc4122()]);
+        $this->assertRefused(409, 'https://soirely.com/errors/tray_given');
+        self::assertCount(1, $this->alertsOf('paused'), 'Carry on reads no waiter: a lead who was its first waiter is refused as any first waiter is');
+
+        $this->give($id, $this->owner, $bisi);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $this->post('/trays/' . $id . '/pause', ['expected' => ['plates' => $this->stagesOnTray($id)]]);
+        self::assertSame(['Ifeoma Nduka', 200], [Type\mixed_dict()->coerce(self::trayOf($this->read(), $id)['waiter'])['name'], $this->statusCode()], 'a tray given back is theirs again');
+
+        $this->caller = $bisi;
+        $this->post('/trays/' . $id . '/check');
+        $this->assertRefused(409, 'https://soirely.com/errors/tray_given');
+        $this->leadPause($id, $this->owner);
+        self::assertSame(403, $this->statusCode(), 'only a lead sends the waiter they saw');
+    }
+
+    #[Test]
+    public function aCarryOnThatLosesTheRaceToAGiveIsRefusedNamingWhoHasTheTray(): void
+    {
+        $bisi = $this->waiter('bisi@ire.events', 'Bisi Waiter');
+        $this->arrive('Adaeze Obi');
+        $this->fire();
+        $id = Type\string()->coerce($this->startTray()['id']);
+        $this->post('/trays/' . $id . '/pause');
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $loaded = self::em()->find(ServiceTray::class, Uuid::fromString($id)) ?? self::fail('no tray');
+        $owner = self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no owner');
+
+        $steps = [...$loaded->getSteps(), ['step' => ServiceTray::GIVE, 'at' => '2027-03-06T19:00:00.000+00:00', 'by' => $owner->getId()->toRfc4122(), 'from' => $owner->getId()->toRfc4122(), 'to' => $bisi->getId()->toRfc4122()]];
+        $this->db()->executeStatement('UPDATE service_trays SET waiter_id = :bisi, steps = :steps WHERE id = :id', ['bisi' => $bisi->getId()->toRfc4122(), 'steps' => Json\encode($steps), 'id' => $id]);
+
+        try {
+            self::service(ServiceSteps::class)->pause($loaded, false, new Expected(Type\dict(Type\string(), Type\backed_enum(PlateStage::class))->coerce($this->stagesOnTray($id))), Grants::everything(), $owner);
+            self::fail('the Carry on went through');
+        } catch (ApiException $refused) {
+            self::assertSame(ErrorCode::TrayGiven, $refused->errorCode, 'the give that won is named, not a stage the tray was never at');
+        }
+    }
+
+    #[Test]
     public function giveToIsOnlyToSomebodyElseOnTheSectionAndOnlyAPausedTray(): void
     {
         $this->waiter('bisi@ire.events', 'Bisi Waiter');
@@ -292,6 +363,7 @@ final class HowItsGoingTest extends ServiceTestCase
     #[Test]
     public function anAllergyConcernIsAlertedUntilItsOwedPlateIsServed(): void
     {
+        $this->flag('Adaeze Obi');
         $this->arrive('Adaeze Obi');
         $this->fire();
         $tray = $this->startTray();
@@ -301,11 +373,14 @@ final class HowItsGoingTest extends ServiceTestCase
         $this->post('/plates/' . $plate . '/sent-back', ['reason' => 'allergyConcern']);
         self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
 
-        self::assertSame([$plate], Vec\map($this->alertsOf('allergy'), static fn (array $one): mixed => $one['plate']));
+        $concerns = $this->alertsOf('allergy');
+        self::assertSame([$plate], Vec\map($concerns, static fn (array $one): mixed => $one['plate']));
+        $guest = Type\mixed_dict()->coerce($concerns[0]['guest']);
+        self::assertSame(['Adaeze Obi', '1', ['peanuts']], [$guest['name'], $guest['seat'], Type\mixed_dict()->coerce($guest['flags'])['allergens']]);
 
         $again = $this->startTray();
         $this->toTheTable($again);
-        $this->post('/trays/' . Type\string()->coerce($again['id']) . '/all-served');
+        $this->post('/trays/' . Type\string()->coerce($again['id']) . '/plates/' . Type\string()->coerce(Type\vec(Type\mixed())->coerce($again['plates'])[0]) . '/served');
         self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
         self::assertSame([], $this->alertsOf('allergy'));
     }
@@ -411,6 +486,11 @@ final class HowItsGoingTest extends ServiceTestCase
         return Vec\filter(Type\vec(Type\mixed_dict())->coerce($this->summary()['alerts']), static fn (array $one): bool => $one['kind'] === $kind);
     }
 
+    private function leadPause(string $trayId, User $saw): void
+    {
+        $this->as('POST', '/api/events/' . $this->event->getId()->toRfc4122() . '/service/trays/' . $trayId . '/pause', ['expected' => ['plates' => $this->stagesOnTray($trayId)], 'waiter' => $saw->getId()->toRfc4122()]);
+    }
+
     private function give(string $trayId, User $to, User $saw): void
     {
         $this->raw('POST', '/api/events/' . $this->event->getId()->toRfc4122() . '/service/trays/' . $trayId . '/give', ['to' => $to->getId()->toRfc4122(), 'waiter' => $saw->getId()->toRfc4122()]);
@@ -424,13 +504,7 @@ final class HowItsGoingTest extends ServiceTestCase
             $email->setVerifiedAt(new DateTimeImmutable('2027-03-01T00:00:00Z'));
         }
 
-        $event = self::em()->find(Event::class, $this->event->getId()) ?? self::fail('no event');
-        $section = self::em()->find(SeatingSection::class, $this->section->getId()) ?? self::fail('no section');
-        $owner = self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no owner');
-        $station = self::em()->getRepository(StaffStation::class)->findOneBy(['section' => $section]) ?? new StaffStation($event, StationKind::Section, $section->getName(), NameNormaliser::key($section->getName()), $section, 0);
-        self::em()->persist($station);
-        self::service(StaffRoster::class)->add($event, new StaffDetails($name, null, $address), null, null, $owner, allowShared: true)->setStation($station);
-        self::em()->flush();
+        $this->onTheSection($address, $name);
         $caller = $this->caller;
         $this->caller = $this->owner;
         $this->as('POST', '/api/events/' . $this->event->getId()->toRfc4122() . '/people', ['address' => $address, 'role' => 'can_work_floor']);
@@ -438,6 +512,17 @@ final class HowItsGoingTest extends ServiceTestCase
         $this->caller = $caller;
 
         return self::em()->find(User::class, $user->getId()) ?? self::fail('no waiter');
+    }
+
+    private function onTheSection(string $address, string $name): void
+    {
+        $event = self::em()->find(Event::class, $this->event->getId()) ?? self::fail('no event');
+        $section = self::em()->find(SeatingSection::class, $this->section->getId()) ?? self::fail('no section');
+        $owner = self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no owner');
+        $station = self::em()->getRepository(StaffStation::class)->findOneBy(['section' => $section]) ?? new StaffStation($event, StationKind::Section, $section->getName(), NameNormaliser::key($section->getName()), $section, 0);
+        self::em()->persist($station);
+        self::service(StaffRoster::class)->add($event, new StaffDetails($name, null, $address), null, null, $owner, allowShared: true)->setStation($station);
+        self::em()->flush();
     }
 
     /** @return array<array-key, mixed> */

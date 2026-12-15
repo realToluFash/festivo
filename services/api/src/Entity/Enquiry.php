@@ -60,7 +60,7 @@ class Enquiry
 
     /** In the currency's ISO 4217 minor unit. */
     #[ORM\Column(type: Types::BIGINT, nullable: true)]
-    private ?string $budgetMinor = null;
+    private ?int $budgetMinor = null;
 
     #[ORM\Column(type: Types::STRING, length: 3, nullable: true)]
     private ?string $budgetCurrency = null;
@@ -97,6 +97,15 @@ class Enquiry
 
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $erasedAt = null;
+
+    /** The event it became (sc-31232): set while it is Won, and cleared when that event is deleted. */
+    #[ORM\OneToOne(targetEntity: Event::class)]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
+    private ?Event $event = null;
+
+    /** When the event it became was deleted, which sent it back to Open; cleared once it is Won or Lost again. */
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?DateTimeImmutable $eventDeletedAt = null;
 
     /** The start of its latest consultation not cancelled: erasure waits 12 months from it as from a change (sc-31228). */
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
@@ -210,7 +219,7 @@ class Enquiry
 
     public function getBudgetMinor(): ?int
     {
-        return null === $this->budgetMinor ? null : (int) $this->budgetMinor;
+        return $this->budgetMinor;
     }
 
     public function getBudgetCurrency(): ?string
@@ -220,7 +229,7 @@ class Enquiry
 
     public function setBudget(?int $minor, ?string $currency): void
     {
-        $this->budgetMinor = null === $minor ? null : (string) $minor;
+        $this->budgetMinor = $minor;
         $this->budgetCurrency = null === $minor ? null : $currency;
     }
 
@@ -278,6 +287,26 @@ class Enquiry
     public function setClosedAt(?DateTimeImmutable $closedAt): void
     {
         $this->closedAt = $closedAt;
+    }
+
+    public function getEvent(): ?Event
+    {
+        return $this->event;
+    }
+
+    public function setEvent(?Event $event): void
+    {
+        $this->event = $event;
+    }
+
+    public function getEventDeletedAt(): ?DateTimeImmutable
+    {
+        return $this->eventDeletedAt;
+    }
+
+    public function setEventDeletedAt(?DateTimeImmutable $eventDeletedAt): void
+    {
+        $this->eventDeletedAt = $eventDeletedAt;
     }
 
     public function getErasedAt(): ?DateTimeImmutable

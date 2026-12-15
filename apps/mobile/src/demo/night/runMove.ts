@@ -1,4 +1,4 @@
-/** sc-3894's Move on one track, as the web's demo has it (apps/web/src/demo/runMove.ts): the places an item may go, the ripple a place causes, and what refuses it. Times are whole minutes on any one clock. */
+/** sc-3894's Move on one track, as the web's demo has it (apps/web/src/demo/runMove.ts): the places an item may go, the ripple a place causes, and what refuses it. Times are whole minutes on any one clock. Unlike the web, Cancel names no key: a phone has no Esc, and the app cannot tell an iPad has a keyboard (sc-153610). */
 export interface Slot {
   id: string;
   title: string;
@@ -55,7 +55,7 @@ export const MW = {
   moves: (n: number) => `Moves ${n} ${n === 1 ? 'item' : 'items'}:`,
   changeSaid: (title: string, from: string, to: string) => `${title}, ${from} to ${to}`,
   confirm: 'Move',
-  cancel: 'Cancel · Esc',
+  cancel: 'Cancel',
   stale:
     'Someone changed the schedule after this list was shown. Nothing was moved. This is what moves now.',
   placesChanged:

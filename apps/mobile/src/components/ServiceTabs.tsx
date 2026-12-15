@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { type RefObject, createRef, useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Pressable, StyleSheet, View, type ViewInstance, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { choseServiceTab, lastServiceTab } from '../kit/lastServiceTab.ts';
@@ -13,7 +13,7 @@ import { NextScreen } from './NextScreen.tsx';
 import { ServiceTab } from './ServiceTab.tsx';
 import { TeamTab } from './TeamTab.tsx';
 import { Text } from './Text.tsx';
-import { TAB_GAP, TAB_PAD, useTabLabels } from './UndoBand.tsx';
+import { TAB_GAP, useTabLabels } from './UndoBand.tsx';
 import { useShownTitle } from './useShownTitle.ts';
 
 const TAB_WORD = {
@@ -57,6 +57,13 @@ export function ServiceTabs({
   const [opens, setOpens] = useState<{ key: string; at: number } | null>(null);
   const [teamOn, setTeamOn] = useState<{ place: string; at: number } | null>(null);
   const { t } = useTranslation();
+  const [tabRefs] = useState(
+    () =>
+      Object.fromEntries(
+        Object.keys(TAB_WORD).map((one) => [one, createRef<ViewInstance | null>()]),
+      ) as Record<ServiceTabId, RefObject<ViewInstance | null>>,
+  );
+  const barRefs = tabs.map((one) => tabRefs[one]);
 
   useEffect(() => {
     void lastServiceTab(eventId).then((was) => setLast({ tab: was }));
@@ -93,6 +100,7 @@ export function ServiceTabs({
       current={chosen}
       onPick={pick}
       bottom={Math.max(insets.bottom, tokens.spaceSm)}
+      tabRefs={barRefs}
     />
   );
 
@@ -140,6 +148,7 @@ export function ServiceTabs({
                       }
                     : undefined
                 }
+                barRefs={chosen === 'service' ? barRefs : undefined}
               />
             </View>
           )}
@@ -172,11 +181,13 @@ function TabBar({
   current,
   onPick,
   bottom,
+  tabRefs,
 }: {
   tabs: readonly ServiceTabId[];
   current: ServiceTabId;
   onPick: (tab: ServiceTabId) => void;
   bottom: number;
+  tabRefs: readonly RefObject<ViewInstance | null>[];
 }) {
   const { t } = useTranslation();
   const { fontScale } = useWindowDimensions();
@@ -194,10 +205,11 @@ function TabBar({
       {tabs.map((tab, at) => (
         <Pressable
           key={tab}
+          ref={tabRefs[at]}
           onPress={() => onPick(tab)}
           accessibilityRole="tab"
           accessibilityState={{ selected: current === tab }}
-          style={[styles.tab, current === tab && styles.tabOn]}
+          style={[styles.tab, { paddingHorizontal: fit.pad }, current === tab && styles.tabOn]}
           testID={`service.tab.${tab}`}
         >
           <Text
@@ -238,7 +250,6 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     minHeight: 52,
-    paddingHorizontal: TAB_PAD,
     paddingVertical: tokens.spaceXs,
     borderRadius: 26,
     alignItems: 'center',

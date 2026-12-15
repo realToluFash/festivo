@@ -44,31 +44,24 @@ final class MemberEmailHtml
 
         $button = 1 === Iter\count(Vec\filter($lines, static fn (string $line): bool => null !== self::link($line)));
         $headingLine = $notification->headed && [] !== $lines ? $lines[0] : null;
-        $preview = Iter\first(Vec\filter($lines, static fn (string $line): bool => $line !== $notification->subject && $line !== $headingLine));
+        $preview = $notification->preview ?? Iter\first(Vec\filter($lines, static fn (string $line): bool => $line !== $notification->subject && $line !== $headingLine));
 
         $heading = [] === $card ? '' : self::heading($card[0], $notification->headed || $card[0] === $notification->subject);
         $paragraphs = Str\join(Vec\map(Vec\slice($card, 1), static fn (string $line): string => self::paragraph($line, $button, $notification->code, 16, '24px', EmailColours::INK)), "\n");
         $secondary = EmailColours::INK_SECONDARY;
         $under = Str\join(Vec\map($foot, static fn (string $text): string => self::paragraph($text, $button, null, 13, '1.5', $secondary)), "\n");
 
-        $page = EmailColours::PAGE;
         $cardColour = EmailColours::CARD;
         $border = EmailColours::BORDER;
-        $lang = self::e($locale);
-        $title = self::e($notification->subject);
-        $previewBlock = null === $preview ? '' : '<div aria-hidden="true" style="display:none;max-height:0;overflow:hidden;mso-hide:all;">' . self::e($preview) . EmailLayout::runOnGuard() . '</div>';
         $footRow = '' === $under ? '' : '<tr><td align="center" style="padding:20px 8px 0 8px;text-align:center;">' . $under . '</td></tr>';
 
-        return <<<HTML
-            <!DOCTYPE html>
-            <html lang="{$lang}">
-            <head>
-            <meta charset="utf-8">
-            <meta name="viewport" content="width=device-width, initial-scale=1">
-            <meta name="color-scheme" content="light">
-            <meta name="supported-color-schemes" content="light">
-            <title>{$title}</title>
-            <style>
+        return EmailLayout::document($locale, $notification->subject, $preview, <<<HTML
+            <tr><td class="card" style="padding:24px 20px;background:{$cardColour};border:1px solid {$border};border-radius:16px;text-align:left;">
+            {$heading}
+            {$paragraphs}
+            </td></tr>
+            {$footRow}
+            HTML, <<<'CSS'
             @media (min-width: 480px) {
               .card { padding: 32px !important; }
               .heading { font-size: 28px !important; line-height: 34px !important; }
@@ -77,24 +70,7 @@ final class MemberEmailHtml
               .button { width: 100% !important; }
               .button a { padding: 14px 12px !important; }
             }
-            </style>
-            </head>
-            <body style="margin:0;padding:0;background:{$page};">
-            {$previewBlock}
-            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:{$page};">
-            <tr><td align="center" style="padding:24px 12px;">
-            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;border-collapse:separate;">
-            <tr><td class="card" style="padding:24px 20px;background:{$cardColour};border:1px solid {$border};border-radius:16px;text-align:left;">
-            {$heading}
-            {$paragraphs}
-            </td></tr>
-            {$footRow}
-            </table>
-            </td></tr>
-            </table>
-            </body>
-            </html>
-            HTML;
+            CSS);
     }
 
     /** A first line that is neither the subject nor the heading line is a body sentence, so it keeps the h1 element and takes the paragraph look. */

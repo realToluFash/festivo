@@ -12,6 +12,11 @@ const REFLOW = 'deskReflow.css';
 const SHARED: readonly Family[] = [
   { prefix: 'is', sheets: 'all', part: 'a state on any part (is-open, is-side)' },
   {
+    prefix: 'ap',
+    sheets: ['assistantPanel.css', 'messages.css'],
+    part: 'the Assistant button (AssistantButton), which New message’s To row lets give way at 1024 px',
+  },
+  {
     prefix: 'bud',
     sheets: [
       'budget.css',
@@ -20,8 +25,9 @@ const SHARED: readonly Family[] = [
       'payers.css',
       'payments.css',
       'plan.css',
+      'whatItCosts.css',
     ],
-    part: 'the Budget (BudgetParts) on its home, Plan, Payers, Payments and Decide',
+    part: 'the Budget (BudgetParts) on its home, Plan, Payers, Payments, Decide and What it costs',
   },
   {
     prefix: 'button',
@@ -53,6 +59,7 @@ const SHARED: readonly Family[] = [
       'budget.css',
       'budgetHome.css',
       'comparePlans.css',
+      'creditsWarning.css',
       'dataControl.css',
       'dataSettings.css',
       'decide.css',
@@ -72,10 +79,10 @@ const SHARED: readonly Family[] = [
       'menu.css',
       'menuCourses.css',
       'menuLibrary.css',
-      'messageRates.css',
       'messages.css',
       'messagesChoose.css',
       'messagesStop.css',
+      'messagesWaits.css',
       NARROW,
       'overviewReflow.css',
       'payers.css',
@@ -90,7 +97,7 @@ const SHARED: readonly Family[] = [
       'shareTables.css',
       'singleSignOn.css',
       'stations.css',
-      'supportOverride.css',
+      'switchToMenu.css',
       'thankYou.css',
       WIDE,
       'zonePicker.css',
@@ -139,6 +146,7 @@ const SHARED: readonly Family[] = [
       'guestAsk.css',
       'guestCompanions.css',
       'guestDay.css',
+      'guestHouseholdAnswer.css',
       'guestKitchen.css',
       'guestLink.css',
       'guestProgramme.css',
@@ -186,6 +194,7 @@ const SHARED: readonly Family[] = [
     prefix: 'mg',
     sheets: [
       REFLOW,
+      'deliveryMark.css',
       'makeLive.css',
       'messages.css',
       'messagesChoose.css',
@@ -200,6 +209,11 @@ const SHARED: readonly Family[] = [
       'messagesWaits.css',
     ],
     part: 'Messages (MessagesParts), and its waits on Make live (EventMakeLive)',
+  },
+  {
+    prefix: 'mgc',
+    sheets: [REFLOW, 'messagesChoose.css'],
+    part: 'who Send reminder left out (LeftOutLine), which steps down at 320 px',
   },
   {
     prefix: 'mgt',
@@ -253,11 +267,6 @@ const SHARED: readonly Family[] = [
     prefix: 'rs',
     sheets: ['briefing.css', 'roster.css', WIDE],
     part: 'the Roster (Roster) from 961 to 1279 px',
-  },
-  {
-    prefix: 'sb',
-    sheets: ['supportBilling.css', 'supportOverride.css'],
-    part: 'the Billing page (SupportBilling) that Overrides sits on',
   },
   {
     prefix: 'sn',

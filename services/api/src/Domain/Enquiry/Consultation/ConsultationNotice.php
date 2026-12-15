@@ -117,13 +117,13 @@ final readonly class ConsultationNotice implements NotificationTypeInterface
         return null;
     }
 
-    /** Given or moved, while it is still theirs and still on; a cancellation always goes. */
+    /** Given or moved, while it is still theirs and still on; a cancellation always goes, unless its enquiry has been deleted since. */
     public function isStillDue(array $payload, ?Uuid $recipient = null): bool
     {
         $notice = self::shape($payload);
         $consultation = $this->entityManager->find(Consultation::class, $notice['consultationId']);
 
-        if (null === $consultation) {
+        if (null === $consultation || !$consultation->hasEnquiry()) {
             return false;
         }
 

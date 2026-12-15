@@ -98,6 +98,12 @@ describe('the lead pauses a tray', () => {
     expect(s.refused).toBe(OFFLINE_LINE);
     expect(waiterOf(s.summary, 'Kunle Ajayi')?.tray?.pausedBy).toBeNull();
   });
+
+  it('opens offline with no refusal until Pause is pressed', () => {
+    const s = seed('offline');
+    expect(s.refused).toBe('');
+    expect(pause(s, 'Kunle Ajayi').refused).toBe(OFFLINE_LINE);
+  });
 });
 
 describe('Give to…', () => {

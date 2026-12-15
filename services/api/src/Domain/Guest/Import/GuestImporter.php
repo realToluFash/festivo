@@ -17,6 +17,8 @@ use App\Domain\Guest\GuestRules;
 use App\Domain\Guest\Model\GuestNeeds;
 use App\Domain\Guest\Model\ImportedRow;
 use App\Domain\Guest\Model\NewGuest;
+use App\Domain\Guest\Nigeria\CountOnLargeAdd;
+use App\Domain\Guest\Nigeria\PeopleInNigeria;
 use App\Entity\AuditEntry;
 use App\Entity\Event;
 use App\Entity\Guest;
@@ -38,6 +40,7 @@ use Psl\Iter;
 use Psl\Math;
 use Psl\Str;
 use Psl\Vec;
+use Psr\Clock\ClockInterface;
 use Symfony\Component\Uid\Uuid;
 
 /**
@@ -63,19 +66,22 @@ final readonly class GuestImporter
         private AfterResponse $afterResponse,
         private GuestImports $guestImports,
         private BulkInserter $bulkInserter,
+        private CountOnLargeAdd $countOnLargeAdd,
+        private ClockInterface $clock,
     ) {
     }
 
     /**
-     * @param non-empty-list<ImportedRow>                                                       $rows
-     * @param array{file: string, read: int, fixed: int, skipped: int, dropped: int, kept: int} $counts what the host decided on the device, for the audit entry and the run (sc-3783)
-     * @param IdempotencyKey                                                                    $sent   kept with what was created, in the same transaction, so a created import is never without its key
+     * @param non-empty-list<ImportedRow>                                                                             $rows
+     * @param array{file: ?string, source: GuestSource, read: int, fixed: int, skipped: int, dropped: int, kept: int} $counts what the host decided on the device, for the audit entry and the run (sc-3783)
+     * @param IdempotencyKey                                                                                          $sent   kept with what was created, in the same transaction, so a created import is never without its key
      *
      * @return array{created: list<string>, updated: int}
      */
     public function import(Event $event, array $rows, array $counts, User $by, IdempotencyKey $sent): array
     {
-        $done = $this->entityManager->wrapInTransaction(function () use ($event, $rows, $counts, $by, $sent): array {
+        $nigerianMobiles = 0;
+        $done = $this->entityManager->wrapInTransaction(function () use ($event, $rows, $counts, $by, $sent, &$nigerianMobiles): array {
             $this->entityManager->refresh($event, LockMode::PESSIMISTIC_WRITE);
             $this->billingReadOnly->requireNewWorkOn($event);
             $listed = $this->guestRepository->findContactsOnList($event);
@@ -168,12 +174,16 @@ final readonly class GuestImporter
                 )) + Math\sum(Vec\values($companionsAdded)),
             );
 
+            $nigerianMobiles =
+                Iter\count(Vec\filter($creating, static fn (ImportedRow $row): bool => PeopleInNigeria::isNigerian($row->guest->mobile)))
+                + Iter\count(Vec\filter($updates, static fn (array $update): bool => null === $update[1]->getMobile() && PeopleInNigeria::isNigerian($update[0]->guest->mobile)));
             $updated = Iter\count(Vec\filter($updates, fn (array $update): bool => $this->update(
                 $update[1],
                 $update[0]->guest,
                 $groups[$update[0]->row] ?? null,
                 $companionsAdded[$update[0]->row] ?? 0,
                 $by,
+                $counts['source'],
             )));
 
             $created = [];
@@ -181,7 +191,7 @@ final readonly class GuestImporter
             foreach (Vec\chunk($creating, self::BATCH) as $batch) {
                 foreach ($batch as $row) {
                     $created[] = $this->guestAdder
-                        ->listWithin($event, $row->guest, $groups[$row->row] ?? null, $by, GuestSource::Spreadsheet)
+                        ->listWithin($event, $row->guest, $groups[$row->row] ?? null, $by, $counts['source'])
                         ->getId()
                         ->toRfc4122();
                 }
@@ -197,6 +207,7 @@ final readonly class GuestImporter
                 $by->getId(),
                 $by->getName(),
                 [
+                    ...(GuestSource::Pasted === $counts['source'] ? ['source' => [null, GuestSource::Pasted->value]] : []),
                     'created' => [null, Iter\count($created)],
                     'updated' => [null, $updated],
                     'fixed' => [null, $counts['fixed']],
@@ -219,6 +230,7 @@ final readonly class GuestImporter
         });
 
         $this->afterResponse->defer(fn () => $this->publish($event->getId()));
+        $this->countOnLargeAdd->added($nigerianMobiles);
 
         return $done;
     }
@@ -286,7 +298,7 @@ final readonly class GuestImporter
         );
     }
 
-    private function update(Guest $guest, NewGuest $new, ?GuestGroup $group, int $companionsAdded, User $by): bool
+    private function update(Guest $guest, NewGuest $new, ?GuestGroup $group, int $companionsAdded, User $by, GuestSource $source): bool
     {
         $fields = [];
 
@@ -296,7 +308,7 @@ final readonly class GuestImporter
         }
 
         if (null === $guest->getMobile() && null !== $new->mobile) {
-            $guest->setMobile($new->mobile);
+            $guest->setMobile($new->mobile, $this->clock->now());
             $fields[] = 'mobile';
         }
 
@@ -311,7 +323,7 @@ final readonly class GuestImporter
             foreach (Vec\range(1, $companionsAdded) as $place) {
                 $companion = Guest::companionOf($guest, null, null, $held + $place, $by);
                 $this->entityManager->persist($companion);
-                GuestAdder::recordAdded($this->auditor, $companion, $by, GuestSource::Spreadsheet);
+                GuestAdder::recordAdded($this->auditor, $companion, $by, $source);
             }
 
             $fields[] = 'companions';

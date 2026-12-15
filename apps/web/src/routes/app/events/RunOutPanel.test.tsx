@@ -133,11 +133,11 @@ describe('Asking each guest at their table (sc-59426)', () => {
   it('reads how many of those asked have chosen, only while anyone is asked', async () => {
     const { unmount } = show(panel());
     await screen.findByRole('button', { name: 'Ask each guest' });
-    expect(screen.queryByText(/have chosen at the table/u)).toBeNull();
+    expect(screen.queryByText(/Choices at the table/u)).toBeNull();
     unmount();
 
     show(panel({ asking: { chosen: 1, asked: 9 } }));
-    expect(await screen.findByText('1 of 9 guests have chosen at the table')).toBeTruthy();
+    expect(await screen.findByText('Choices at the table: 1 of 9')).toBeTruthy();
   });
 
   it('says asked guests stay asked on a Serve confirmation while anyone is asked', async () => {

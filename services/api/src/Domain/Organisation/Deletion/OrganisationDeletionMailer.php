@@ -19,8 +19,11 @@ final readonly class OrganisationDeletionMailer
     ) {
     }
 
-    /** @param list<User> $members */
-    public function sendDeleted(Organisation $organisation, User $by, array $members, DateTimeImmutable $at, ?string $asked = null): void
+    /**
+     * @param ?User      $by      null when Soirely closed it (sc-156089)
+     * @param list<User> $members
+     */
+    public function sendDeleted(Organisation $organisation, ?User $by, array $members, DateTimeImmutable $at, ?string $asked = null): void
     {
         foreach ($members as $member) {
             $address = $member->getPrimaryEmailAddress()?->getAddress();
@@ -29,11 +32,14 @@ final readonly class OrganisationDeletionMailer
                 continue;
             }
 
-            $locale = $this->userMailer->localeFor($member, $member->getId()->equals($by->getId()) ? $asked : null);
+            $locale = $this->userMailer->localeFor($member, null !== $by && $member->getId()->equals($by->getId()) ? $asked : null);
             $named = ['{organisation}' => $organisation->getName()];
+            $when = [...$named, '{when}' => $this->userMailer->moment($at, $member, $locale)];
 
             $this->userMailer->send(AccountMail::OrganisationDeleted, $address, $locale, 'organisationDeleted.subject', [
-                $this->userMailer->line('organisationDeleted.body', $locale, [...$named, '{name}' => $by->getName(), '{when}' => $this->userMailer->moment($at, $member, $locale)]),
+                null === $by
+                    ? $this->userMailer->line('organisationDeleted.closed', $locale, $when)
+                    : $this->userMailer->line('organisationDeleted.body', $locale, [...$when, '{name}' => $by->getName()]),
                 $this->userMailer->line('organisationDeleted.restore', $locale, ['{deadline}' => $this->userMailer->deadline(RestoreWindow::closesAt($at), $member, $locale)]),
                 '--',
                 $this->userMailer->line('organisationDeleted.footer', $locale, $named),

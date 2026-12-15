@@ -62,9 +62,12 @@ describe('the audit log’s states (sc-611)', () => {
 
     expect(days.map(({ heading, entries }) => [heading, entries.length])).toEqual([
       ['Today · Monday, Oct 19', 4],
-      ['Sunday, Oct 18', 9],
+      ['Sunday, Oct 18', 10],
       ['Saturday, Oct 17', 2],
-      ['Friday, Oct 16', 5],
+      ['Friday, Oct 16', 6],
+      ['Thursday, Oct 15', 3],
+      ['Wednesday, Oct 14', 5],
+      ['Friday, Oct 9', 1],
       ['Tuesday, Oct 6', 2],
     ]);
     expect(
@@ -79,7 +82,7 @@ describe('the audit log’s states (sc-611)', () => {
         'Priya Shah · Event access',
       ],
     ]);
-    expect(days[4]?.entries.map((entry) => entryLine(entry))).toEqual([
+    expect(days[7]?.entries.map((entry) => entryLine(entry))).toEqual([
       'System · Sign-in and security',
       'Julien Moreau · Events',
     ]);
@@ -192,7 +195,7 @@ describe('the audit log’s states (sc-611)', () => {
       'The start date must be on or before the end date.',
     );
     const range = { from: '2026-10-16', to: '2026-10-17' };
-    expect(matching({ ...NO_FILTERS, range })).toHaveLength(7);
+    expect(matching({ ...NO_FILTERS, range })).toHaveLength(8);
     expect(buttonWords({ ...NO_FILTERS, range }, 'en-US').dates).toBe('Oct 16 to Oct 17');
   });
 
@@ -271,7 +274,7 @@ describe('the audit log’s states (sc-611)', () => {
     expect(ids('Schedule')).toEqual(['skipped']);
     expect(ids('Staff')).toEqual(['floorLead']);
     expect(ids('Seating')).toEqual(['seatMoved']);
-    expect(ids('Menu')).toEqual(['dish']);
+    expect(ids('Menu')).toEqual(['courseChanged', 'dish']);
     expect(ids('Budget')).toEqual(['budgetLine']);
     expect(ids('Events')).toEqual(['live', 'deleted']);
     for (const entry of ENTRIES) expect(AUDIT_TYPES).toContain(entry.type);
@@ -312,6 +315,13 @@ describe('the audit log’s states (sc-611)', () => {
       On: 'Adaeze & Tunde’s wedding · Service',
       'Type and action': 'Service · service.fired',
     });
+    expect(detail('detail_course')).toMatchObject({
+      What: 'Changed the course Starter',
+      On: 'Adaeze & Tunde’s wedding · Menu',
+      Changes: 'Served at: 19:30 → 20:30\nChoose by: Mar 15, 2027 → Mar 14, 2027',
+      'Type and action': 'Menu · menu.course_changed',
+    });
+    expect(href('courseChanged')).toBe('/demo/events/evt-wed-4?area=menu');
     expect(href('seatMoved')).toBe('/demo/events/evt-wed-4?area=guests&state=guest');
     expect(guestOf(guestsStateOf('guest'))).toBe('emeka');
     expect(href('dish')).toBeUndefined();
@@ -338,6 +348,20 @@ describe('the audit log’s states (sc-611)', () => {
       Reason: 'QA retest',
     });
     expect(Object.values(detail('detail_plan')).join('\n')).not.toContain('None →');
+    expect(Object.keys(detail('detail_override_ended'))).toEqual([
+      'When',
+      'Who',
+      'What',
+      'Changes',
+      'Type and action',
+      'Reference',
+    ]);
+    expect(detail('detail_override_ended')).toMatchObject({
+      Who: 'System',
+      What: 'An override for Ire Events ended',
+      Changes: 'Live events: 4 → 2',
+      'Type and action': 'Organisation · organisation.override_lapsed',
+    });
     for (const entry of ENTRIES.filter(({ type }) => type === 'Guests'))
       expect(entry.what).not.toMatch(/Emeka|Nwosu/u);
     for (const entry of ENTRIES.filter(({ type }) => type !== 'Sign-in and security')) {

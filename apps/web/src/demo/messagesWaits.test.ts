@@ -148,6 +148,6 @@ describe('the check with too few credits (sc-3963)', () => {
     expect(inbox.outs).toHaveLength(1);
     expect(inbox.outs[0]?.stage).toBe('countdown');
     expect(inbox.outs[0]?.ticks).toEqual({ email: true, sms: false, whatsApp: false });
-    expect(WAITS_STATES.map((one) => one.key)).toHaveLength(10);
+    expect(WAITS_STATES.map((one) => one.key)).toHaveLength(11);
   });
 });

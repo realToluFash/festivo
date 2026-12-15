@@ -117,6 +117,7 @@ export function ServiceTab({
   back,
   onGoToTable,
   onTeam,
+  barRefs,
 }: {
   eventId: string;
   event: string;
@@ -126,6 +127,8 @@ export function ServiceTab({
   /** An alert's Go to table on the phone, which opens that table on Floor (sc-34107). */
   onGoToTable: (table: string) => void;
   onTeam?: ((place: string) => void) | undefined;
+  /** The service tab bar's tabs shown, where Tab leaves Plan and the docked panel for (sc-146603). */
+  barRefs?: readonly RefObject<ViewInstance | null>[] | undefined;
 }) {
   const { t } = useTranslation();
   const { seen, freshness, happening, answered, retry } = useServiceRoom(eventId);
@@ -161,6 +164,7 @@ export function ServiceTab({
       reread={retry}
       onGoToTable={onGoToTable}
       onTeam={onTeam}
+      barRefs={barRefs}
     />
   );
 }
@@ -201,6 +205,7 @@ function Room({
   reread,
   onGoToTable,
   onTeam,
+  barRefs,
 }: {
   eventId: string;
   event: string;
@@ -213,6 +218,7 @@ function Room({
   reread: () => void;
   onGoToTable: (table: string) => void;
   onTeam?: ((place: string) => void) | undefined;
+  barRefs: readonly RefObject<ViewInstance | null>[] | undefined;
 }) {
   const { t, word, language } = useWords();
   const kind = useLayout().kind;
@@ -553,10 +559,7 @@ function Room({
           top={top}
           topRefs={[
             backRef,
-            startRef,
-            fireRef,
-            nextRef,
-            endRef,
+            ...(online ? [startRef, fireRef, nextRef, endRef] : []),
             thresholdsRef,
             ...stepRefs.values(),
             promptLaterRef,
@@ -564,6 +567,7 @@ function Room({
             suggestLaterRef,
             suggestGoRef,
           ]}
+          barRefs={barRefs}
           contentStyle={contentStyle}
           onTeam={onTeam}
         />

@@ -75,3 +75,16 @@ describe("the app's New event brings Address suggestions into view as they arriv
     expect(screen).toContain('onMomentumScrollEnd: () => glided(false),');
   });
 });
+
+describe("the app's New event scrolls under a finger while Address shows suggestions (sc-155560)", () => {
+  const scroller = newEvent.slice(
+    newEvent.indexOf('<FocusedBodyScroll'),
+    newEvent.indexOf('>', newEvent.indexOf('<FocusedBodyScroll')),
+  );
+
+  it('keeps the form scrollable and the keys up through a swipe, a tap on a suggestion kept for the suggestion', () => {
+    expect(scroller).toContain('keyboardShouldPersistTaps="handled"');
+    expect(scroller).not.toMatch(/scrollEnabled|keyboardDismissMode|pointerEvents/u);
+    expect(screen).not.toMatch(/scrollEnabled|keyboardDismissMode/u);
+  });
+});

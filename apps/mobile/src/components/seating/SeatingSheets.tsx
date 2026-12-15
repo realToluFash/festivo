@@ -1,5 +1,5 @@
 import { type ColleagueRing, type SeatingPlan, chairChosenBy } from '@soirely/api-client';
-import type { WaitingParty } from '@soirely/domain';
+import { type WaitingParty, seatingName } from '@soirely/domain';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -18,6 +18,7 @@ import { SheetScrollView } from '../Sheet.tsx';
 import { Row, RowList, TextAction } from '../SummaryRows.tsx';
 import { Text } from '../Text.tsx';
 import { CHAIR_SIDE, ChairMark, ShapeTile, TILE_SIDE } from './SeatingMarks.tsx';
+import { useChairWord } from './proposedSeats.ts';
 import { WhoPill } from './SeatingTables.tsx';
 
 export type ChairAct = 'unseat' | 'move' | 'mark' | 'seat' | 'swap';
@@ -52,6 +53,7 @@ export function PlaceSheet({
   chair,
   refused,
   readOnly,
+  offline,
   onChair,
   onAct,
   onClose,
@@ -63,17 +65,21 @@ export function PlaceSheet({
   chair: number | null;
   /** Under the chosen chair: why Mark unusable was refused. */
   refused: string | null;
+  /** Without seating.manage: offline alone draws the actions off, in place (sc-5034). */
   readOnly: boolean;
+  offline: boolean;
   onChair: (seat: number | null) => void;
   onAct: (act: ChairAct, seat: number) => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
+  const chairWord = useChairWord();
   const name = placeName(t, row);
 
   return (
     <SheetScrollView contentContainerStyle={styles.sheet}>
       <SheetTitle words={name} onClose={onClose} />
+      {offline && <OfflineNote />}
       <Text size={14} weight="medium" style={styles.secondary}>
         {t('seating.tableLine', {
           shape: kindWords(t, row),
@@ -82,23 +88,20 @@ export function PlaceSheet({
           seats: row.seats,
         })}
       </Text>
-      {party != null && (
+      {party != null && !offline && (
         <NoteLine
           words={
             party.companions.length === 0
-              ? t('seating.pickOne', { name: party.lead.fullName ?? '' })
+              ? t('seating.pickOne', { name: seatingName(t, party.lead) })
               : t('seating.pickParty', {
-                  name: party.lead.fullName ?? '',
+                  name: seatingName(t, party.lead),
                   count: party.companions.length,
                 })
           }
         />
       )}
       {sheetChairs(plan, row, rings).map(({ seat, state, guest, choosers }) => {
-        const words =
-          state === 'taken'
-            ? (guest?.fullName ?? t('seating.taken'))
-            : t(`seating.${state}` as const);
+        const { look, word: words } = chairWord(row.id, { seat, state, guest });
         const open = chair === seat && party == null;
         const label = chairChosenBy(
           sayChosen(t),
@@ -121,7 +124,7 @@ export function PlaceSheet({
             <Row
               title={t('seating.seatN', { n: seat })}
               line={words}
-              lead={<ChairMark state={state} />}
+              lead={<ChairMark state={look} />}
               beside={
                 choosers.length === 0 ? undefined : (
                   <View style={styles.whos}>
@@ -137,7 +140,7 @@ export function PlaceSheet({
                 pill == null ? undefined : (
                   <Pill
                     label={t(pill === 'seat' ? 'seating.seatHere' : 'seating.swap')}
-                    kind={readOnly ? 'off' : pill === 'seat' ? 'primary' : 'secondary'}
+                    kind={readOnly || offline ? 'off' : pill === 'seat' ? 'primary' : 'secondary'}
                     full={false}
                     height={tokens.sizeHitPhonePrimary}
                     grows
@@ -164,6 +167,7 @@ export function PlaceSheet({
                   <TextAction
                     label={t('seating.unseat')}
                     onPress={() => onAct('unseat', seat)}
+                    off={offline}
                     testID="seating.sheet.unseat"
                   />
                 )}
@@ -171,12 +175,14 @@ export function PlaceSheet({
                   <TextAction
                     label={t('seating.moveTo')}
                     onPress={() => onAct('move', seat)}
+                    off={offline}
                     testID="seating.sheet.moveTo"
                   />
                 )}
                 <TextAction
                   label={t(state === 'unusable' ? 'seating.markUsable' : 'seating.markUnusable')}
                   onPress={() => onAct('mark', seat)}
+                  off={offline}
                   testID="seating.sheet.mark"
                 />
               </View>

@@ -31,6 +31,7 @@ import {
   stationAsOf,
   stationTime,
   stationView,
+  stationsMoved,
   stationsView,
   topOfHere,
   topicMessage,
@@ -773,6 +774,51 @@ describe('the stations the screen shows and its title names (sc-36034)', () => {
     expect(shownStationNames(list([GRILL, COLD]), PASS, 'en')).toBe('Pass');
     expect(shownStationNames(list([GRILL]), GRILL, 'en')).toBe('Grill');
     expect(shownStationNames(list([]), GRILL, 'en')).toBe('Grill');
+  });
+
+  it('leave the screen where it is while theirs are the same, whatever station was picked', () => {
+    expect(stationsMoved([GRILL, COLD], list([GRILL, COLD]))).toBeNull();
+    expect(stationsMoved([GRILL, COLD], list([COLD, GRILL]))).toBeNull();
+    expect(stationsMoved([GRILL], list([]))).toBeNull();
+  });
+
+  it('move the screen when the lead adds, swaps or takes one', () => {
+    expect(stationsMoved([GRILL], list([GRILL, COLD]))).toEqual({
+      opens: GRILL,
+      station: 'Fryer',
+      asWellAs: 'Grill',
+    });
+    expect(stationsMoved([GRILL], list([COLD]))).toEqual({
+      opens: COLD,
+      station: 'Fryer',
+      asWellAs: null,
+    });
+    expect(stationsMoved([GRILL, COLD], list([GRILL]))).toEqual({
+      opens: GRILL,
+      station: 'Grill',
+      asWellAs: null,
+    });
+  });
+
+  it('take the screen’s move from stationsMoved alone, never from the station on screen', () => {
+    const view = readFileSync(
+      new URL('../components/station/KitchenStationView.tsx', import.meta.url),
+      'utf8',
+    );
+    const effect =
+      /useEffect\(\(\) => \{(?:(?!useEffect\()[\s\S])*?yours\.current = list\.allYours;[\s\S]*?\n {2}\}, \[[^\]]*\]\);/u.exec(
+        view,
+      )?.[0] ?? '';
+
+    expect(effect).toMatch(
+      /const to = stationsMoved\(was, list\);\s+if \(to == null\) return;\s+setStation\(to\.opens\);/u,
+    );
+    expect(effect.match(/setStation\([^;]*\);/gu)).toEqual([
+      'setStation(openingStation(list, picked));',
+      'setStation(to.opens);',
+    ]);
+    expect(effect).not.toMatch(/(?<![.'])\bstation\b(?!:)/u);
+    expect(effect).toContain('}, [loaded, picked, t]);');
   });
 
   it('name the title, its spoken label and the title Back shows', () => {

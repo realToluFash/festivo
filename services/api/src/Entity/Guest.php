@@ -63,6 +63,9 @@ class Guest
     #[ORM\Column(type: Types::STRING, length: 20, nullable: true)]
     private ?string $mobile;
 
+    #[ORM\Column(type: 'datetime_ms_immutable', nullable: true)]
+    private ?DateTimeImmutable $mobileAddedAt = null;
+
     /** A hard bounce on an email to this address (sc-3942): later messages skip it until the address is changed. */
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $emailBouncingAt = null;
@@ -168,9 +171,13 @@ class Guest
     #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
     private bool $needsChangedByGuest = false;
 
-    /** A companion the guest unticked (sc-3779): Not coming only while their host is Coming, and kept while Held so Coming again restores it. */
+    /** A companion the guest unticked (sc-3779): Not coming only while their host is Coming, and kept while Held so Coming again restores it. On a host, only a household's named guest (sc-5223). */
     #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
     private bool $notComingByGuest = false;
+
+    /** The host's switch (sc-5223): the household answers together and can be Coming without its named guest. Never on without a place for a companion. */
+    #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
+    private bool $invitedAsHousehold = false;
 
     /** The guest typed this companion's name on their page; the host changing it clears it (sc-3779). */
     #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
@@ -464,6 +471,27 @@ class Guest
         $this->notComingByGuest = !$coming;
     }
 
+    public function isInvitedAsHousehold(): bool
+    {
+        return $this->invitedAsHousehold;
+    }
+
+    /** Off drops the named guest's own Not coming, so they answer as any guest again. */
+    public function inviteAsHousehold(bool $household): void
+    {
+        $this->invitedAsHousehold = $household;
+
+        if (!$household && null === $this->host) {
+            $this->notComingByGuest = false;
+        }
+    }
+
+    /** The case a host's change may not undo (sc-5223): the household is Coming and its named guest is not. */
+    public function isComingWithoutHolder(): bool
+    {
+        return $this->invitedAsHousehold && GuestReply::Coming === $this->reply && $this->notComingByGuest;
+    }
+
     public function setEmail(?string $email): void
     {
         if ($email !== $this->email) {
@@ -483,8 +511,12 @@ class Guest
         $this->emailBouncingAt = $at;
     }
 
-    public function setMobile(?string $mobile): void
+    public function setMobile(?string $mobile, ?DateTimeImmutable $at = null): void
     {
+        if (null === $mobile || null === $this->mobile) {
+            $this->mobileAddedAt = null === $mobile ? null : $at;
+        }
+
         $this->mobile = $mobile;
     }
 

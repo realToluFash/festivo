@@ -1,10 +1,14 @@
 import { SAMPLE_NAME } from '../createOrg/CreateWalk.ts';
 
-/** Whether founding shows the Terms line: `unpublished` while /terms says the Terms are not published yet (sc-150305). */
-export type TermsMode = 'line' | 'unpublished';
+/** Whether founding shows the Terms line: `unpublished` while /terms says the Terms are not published yet (sc-150305); `changed`, `missing` and `refused` are sc-158263's press that did not accept the Terms in force. */
+export type TermsMode = 'line' | 'unpublished' | 'changed' | 'missing' | 'refused';
+
+const MODES: readonly TermsMode[] = ['line', 'unpublished', 'changed', 'missing', 'refused'];
 
 export function termsModeOf(raw: string | undefined): TermsMode | null {
-  return raw === 'line' || raw === 'long' ? 'line' : raw === 'unpublished' ? 'unpublished' : null;
+  if (raw === 'long') return 'line';
+
+  return MODES.find((mode) => mode === raw) ?? null;
 }
 
 /** The step 3 name for `?terms=long`: exactly the 100 characters step 1 lets through. */
@@ -38,6 +42,40 @@ export const TERMS_WORDS_PT = {
   terms: 'Termos',
   after: ' da Soirely para ela, incluindo o seu Acordo de Tratamento de Dados.',
 } as const;
+
+/** What a founding screen tells a press the API refused with 409 because it did not accept the Terms in force (sc-158263, pm's words). */
+export const REFUSED_WORDS =
+  'Nothing was created. Creating your organisation accepts Soirely’s Terms, so check them, then try again.';
+
+/** The [pt] proposal for the board's Portuguese frame, for the linguist to settle. */
+export const REFUSED_WORDS_PT =
+  'Não foi criado nada. Ao criar a sua organização aceita os Termos da Soirely, por isso consulte-os e tente de novo.';
+
+/** A founding screen's Terms: whether the line shows, whether the refusal's words show over it, and whether the next press is refused (sc-158263). */
+export interface TermsAsk {
+  line: boolean;
+  told: boolean;
+  refuses: boolean;
+}
+
+/** `changed` shows older Terms and `missing` none, its read of /terms having failed, so their first press is refused; `refused` opens after that press. Without ?terms= the line shows. */
+export function termsAskOf(mode: TermsMode | null): TermsAsk {
+  return {
+    line: mode !== 'unpublished' && mode !== 'missing',
+    told: mode === 'refused',
+    refuses: mode === 'changed' || mode === 'missing',
+  };
+}
+
+/** The screen once a press is answered: null when it founds; a refused press founds nothing and leaves the line, with the words over it, and the next press founds. */
+export function termsRefusal(ask: TermsAsk): TermsAsk | null {
+  return ask.refuses ? { line: true, told: true, refuses: false } : null;
+}
+
+/** A press takes the words away until it is answered. */
+export function termsPressed(ask: TermsAsk): TermsAsk {
+  return { ...ask, told: false };
+}
 
 /** The name the sentence names, or null for "your organisation": Your organisation never names it (pm, #153042). */
 export function termsName(name: string): string | null {

@@ -1,0 +1,20 @@
+# sc-141233: an event's Details, Open in maps, then back to Soirely past Google Maps' first-run dialogs. Vars: METRO_URL, EVENT.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EVENT}
+- scrollUntilVisible: { element: { id: 'events.maps' }, direction: DOWN, timeout: 30000 }
+- assertVisible: { id: 'events.maps' }
+- takeScreenshot: app-maps-details
+- tapOn: { id: 'events.maps' }
+- evalScript: ${(function(){var t=Date.now()+5000;while(Date.now()<t){}return 0})()}
+- assertNotVisible: { id: 'events.maps' }
+- takeScreenshot: app-maps-opened
+- repeat:
+    times: 4
+    while: { notVisible: { id: 'events.maps' } }
+    commands:
+      - back
+      - evalScript: ${(function(){var t=Date.now()+1500;while(Date.now()<t){}return 0})()}
+- evalScript: ${(function(){var t=Date.now()+2500;while(Date.now()<t){}return 0})()}
+- assertVisible: { id: 'events.maps' }
+- takeScreenshot: app-maps-back

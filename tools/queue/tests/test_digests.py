@@ -209,6 +209,7 @@ class Testers(unittest.TestCase):
         self.assertEqual(len(listed), 1)
         self.assertIn("story 2", listed[0])
 
+    @mock.patch.object(digests.R, "MANUAL_TESTING", True)
     def test_in_qa_names_an_agent_s_claim_and_leaves_out_a_person_s_plan(self):
         plan = "[@tester-one] (from qa2)\nAccounts: host@example.com\n1. Sign in\nQA claim: @tester-one"
         stuck = [dict(ready(1), state="In QA", comments=[{"text": plan, "at": "2026-10-29T10:00"}]),
@@ -223,6 +224,7 @@ class Testers(unittest.TestCase):
         self.assertIn("story 2", listed[0])
         self.assertIn("QA claim: qa3 at 11:05", listed[0])
 
+    @mock.patch.object(digests.R, "MANUAL_TESTING", True)
     def test_a_story_a_person_owns_is_not_offered_to_an_agent_tester(self):
         owned = dict(ready(1), state="Ready For QA", owners=["member-1"], comments=[],
                      updated_at="t0")

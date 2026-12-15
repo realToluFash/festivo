@@ -1,3 +1,4 @@
+import { useFieldRefusal } from '../kit/fieldRefusal.ts';
 import type { ServiceTapStep } from '@soirely/api-client';
 import { ApiError } from '@soirely/api-client';
 import {
@@ -56,7 +57,7 @@ import {
   movedLine,
 } from './FloorScreen.tsx';
 import { UndoBand, useBandFoot } from './UndoBand.tsx';
-import { AskCard, AskOpen, AskingLine, useAnswer } from './AskAtTable.tsx';
+import { AskCard, AskOpen, AskingLine, Offline, useAnswer } from './AskAtTable.tsx';
 import { Glyph } from './Glyph.tsx';
 import { NextTrayInHand, type TrayStep, Waiting, Who, dishOf } from './NextTrayInHand.tsx';
 import { MOVED_UP_PATHS, QueueGlyph, TagPill } from './QueueParts.tsx';
@@ -475,14 +476,8 @@ export function NextScreen({
       <WhoLine read={read} />
       <Strip freshness={floor.freshness} />
       {moved != null && <Moved line={moved} testID="next.moved" />}
-      {refused != null && (
-        <View accessibilityRole="alert" style={styles.notice} testID="next.refused">
-          <Glyph name="wifiOff" ink={tokens.colorInk} />
-          <Text size={15} weight="semibold" style={styles.grow}>
-            {refused}
-          </Text>
-        </View>
-      )}
+      <Offline line={answering.offline} testID="next.answerOffline" />
+      <Offline line={refused} testID="next.refused" />
       <NotSent refusals={floor.notSent} read={read} onDismiss={floor.dismissNotSent} />
       {!docked && (
         <UndoLine
@@ -613,6 +608,7 @@ export function NextScreen({
             </Text>
           </Pressable>
           <Strip freshness={floor.freshness} />
+          <Offline line={answering.offline} testID="next.askOffline" />
           {askPane}
         </ScrollView>
       </View>
@@ -744,6 +740,11 @@ function List({
       })}
       {withTray && trayPart}
       {view.given != null && <GivenTray tray={view.given} />}
+      {view.given != null && view.asks.length === 0 && (
+        <Text size={15} style={styles.secondary} testID="next.noAsks">
+          {t('service.ask.none')}
+        </Text>
+      )}
       {view.open.map((one) => {
         if (one.kind === 'request')
           return (
@@ -1190,7 +1191,7 @@ function RequestCard({
   const { t } = useTranslation();
   const [declining, setDeclining] = useState(false);
   const [reason, setReason] = useState('');
-  const [wrong, setWrong] = useState(false);
+  const [wrong, setWrong, wrongAttempt] = useFieldRefusal(false);
   const table = read.courses[0]?.tables.find((one) => one.key === request.table);
   const tableName = table == null ? request.table : blockName(t, table);
   const where =
@@ -1232,6 +1233,7 @@ function RequestCard({
           <Field
             label={t('service.floor.requests.reason')}
             error={wrong ? t('service.floor.requests.sayWhy') : null}
+            errorAttempt={wrongAttempt}
           >
             <TextField
               accessibilityLabel={t('service.floor.requests.reason')}

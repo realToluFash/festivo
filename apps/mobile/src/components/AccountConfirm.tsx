@@ -1,8 +1,10 @@
 import type { Provider } from '@soirely/api-client';
+import type { TFunction } from 'i18next';
 import { type RefObject, useRef, useState } from 'react';
 import { StyleSheet, TextInput, type TextInputInstance, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
+import { useFieldRefusal } from '../kit/fieldRefusal.ts';
 import { refusalFocusTo, type SignedIn } from '../kit/waysProof.ts';
 import { PROVIDER_NAMES } from '../providerSignIn.ts';
 import { tokens } from '../theme/tokens.ts';
@@ -48,6 +50,21 @@ export interface ConfirmSays {
   other?: string | null | undefined;
 }
 
+/** A field Continue needs left blank, found before anything is sent. */
+function blankProof(
+  asks: ProofAsks,
+  password: string,
+  code: string,
+  t: TFunction,
+): ConfirmSays | null {
+  const blank = {
+    password: asks.password && password === '' ? t('waysCard.passwordBlank') : null,
+    code: asks.code && code.trim() === '' ? t('waysCard.codeBlank') : null,
+  };
+
+  return blank.password != null || blank.code != null ? { ...blank, checked: true } : null;
+}
+
 /** Confirm it's you before a change to how you sign in: Cancel · Confirm it's you · Continue. `onContinue` resolves to null once proved. */
 export function ConfirmScreen({
   open,
@@ -57,6 +74,7 @@ export function ConfirmScreen({
   onContinue,
   title,
   verb,
+  blankFirst = () => true,
   testID = 'account.confirm',
 }: {
   open: boolean;
@@ -66,6 +84,8 @@ export function ConfirmScreen({
   verb?: string | undefined;
   opener: RefObject<ScreenReaderTarget | null>;
   onClose: () => void;
+  /** False while a press goes out whatever is typed, as after too many tries: a blank field is then the caller's to refuse. */
+  blankFirst?: () => boolean;
   onContinue: (password: string, code: string) => Promise<ConfirmSays | null>;
   testID?: string;
 }) {
@@ -76,18 +96,29 @@ export function ConfirmScreen({
   const codeField = useRef<TextInputInstance>(null);
   const [says, setSays] = useState<ConfirmSays>({ password: null, code: null, checked: false });
   const [checking, setChecking] = useState(false);
-  const [refusal, setRefusal] = useState<object | null>(null);
+  const [hasRefusal, reportRefusal, attempt] = useFieldRefusal(false);
+  const refusal = !hasRefusal || says.checked ? null : attempt;
   const [codeFromStart] = useState(asks.code);
 
   async function proceed(): Promise<void> {
     if (checking || asks.limited != null) return;
+    // Found before the button turns, so nothing is said as if it were checked (sc-170868).
+    const blank = blankFirst() ? blankProof(asks, password.current, code.current, t) : null;
+    if (blank != null) {
+      keysStayDown();
+      show(blank);
+      return;
+    }
     keysStayDown();
     setChecking(true);
     const next = await onContinue(password.current, code.current);
     setChecking(false);
-    if (next == null) return;
+    if (next != null) show(next);
+  }
+
+  function show(next: ConfirmSays): void {
     setSays(next);
-    setRefusal(next.checked ? null : next);
+    reportRefusal(true);
     const field = next.password != null ? passwordField : next.code != null ? codeField : null;
     if (field == null) return;
     if (next.checked) {
@@ -113,6 +144,7 @@ export function ConfirmScreen({
               label: verb ?? t('waysCard.continue'),
               on: asks.limited == null,
               busy: checking,
+              busyHeard: verb == null ? t('waysCard.checking') : undefined,
               onPress: () => void proceed(),
               testID: `${testID}.continue`,
             }
@@ -154,11 +186,16 @@ export function ConfirmScreen({
       )}
       {says.other != null && (
         <AnswerInView answer={refusal}>
-          <FieldError message={says.other} answer={says} />
+          <FieldError message={says.other} answer={attempt} />
         </AnswerInView>
       )}
       {asks.password && (
-        <Field label={t('waysCard.yourPassword')} error={says.password} refusal={refusal}>
+        <Field
+          label={t('waysCard.yourPassword')}
+          error={says.password}
+          refusal={refusal}
+          errorAttempt={attempt}
+        >
           <PasswordField
             ref={passwordField}
             wrong={says.password != null}
@@ -185,6 +222,7 @@ export function ConfirmScreen({
             error={says.code}
             help={asks.codeHelp}
             refusal={refusal}
+            errorAttempt={attempt}
           >
             <CodeField
               ref={codeField}

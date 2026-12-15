@@ -6,6 +6,7 @@ namespace App\Domain\Billing\Meter;
 
 use App\Domain\Billing\Meter\Exception\Unpriced;
 use App\Domain\Billing\RateCard\RateCardParser;
+use App\Entity\WhatsAppRateCard;
 use App\Enum\WhatsAppCategory;
 use App\Repository\WhatsAppRateCardRepository;
 use DateTimeImmutable;
@@ -31,6 +32,13 @@ final readonly class WhatsAppPriceBook
         }
 
         $card = $this->whatsAppRateCardRepository->findInForce($at ?? $this->clock->now()) ?? throw new Unpriced('No WhatsApp rate card is in force to price ' . $category->value . ' to ' . $country . '.');
+
+        return self::onCard($card, $category, $country) ?? throw new Unpriced('The WhatsApp rate card in force has no Other market.');
+    }
+
+    /** The card's price for `$country`: its market's, else Other's; null only for a card with no Other market. */
+    public static function onCard(WhatsAppRateCard $card, WhatsAppCategory $category, string $country): ?int
+    {
         $other = null;
 
         foreach ($card->getMarkets() as $market) {
@@ -43,6 +51,6 @@ final readonly class WhatsAppPriceBook
             $other = RateCardParser::OTHER === $market['name'] ? $price : $other;
         }
 
-        return $other ?? throw new Unpriced('The WhatsApp rate card in force has no Other market.');
+        return $other;
     }
 }

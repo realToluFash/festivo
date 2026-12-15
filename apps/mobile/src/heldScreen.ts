@@ -16,6 +16,7 @@ export const ACCOUNT_SCREENS = [
   '/events/[id]/edit',
   '/events/[id]/floor',
   '/events/[id]/hours',
+  '/events/[id]/how-service-went',
   '/events/[id]/my-night',
   '/events/[id]/night',
   '/events/[id]/run',

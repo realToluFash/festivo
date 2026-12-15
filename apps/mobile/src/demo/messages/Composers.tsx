@@ -531,7 +531,13 @@ export function AnswerBox({
   name: string;
   channel: ChannelKey;
   /** sc-3976: the 24 hours closed over the line, a refusal in its place, a quiet-hours wait under the cost, and Ask an owner for the app's line. */
-  notice?: { closed?: ReactNode; refused?: ReactNode; quiet?: string | null; ask?: ReactNode };
+  notice?: {
+    closed?: ReactNode;
+    refused?: ReactNode;
+    quiet?: string | null;
+    ask?: ReactNode;
+    line?: string;
+  };
   cost?: NoticeCost | null;
   others?: readonly ChannelKey[];
   value: string;
@@ -557,7 +563,7 @@ export function AnswerBox({
           </View>
           <View style={[styles.grow, styles.lines]}>
             <Text size={13.5} weight="medium" style={[styles.secondary, styles.line]}>
-              {say.answerLine(name, CHANNEL_IN_LINE[channel])}
+              {notice.line ?? say.answerLine(name, CHANNEL_IN_LINE[channel])}
             </Text>
             {cost != null && !cost.waits && (
               <Text

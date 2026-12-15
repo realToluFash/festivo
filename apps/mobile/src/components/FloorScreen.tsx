@@ -28,6 +28,7 @@ import {
   showsStrip,
   orderWaits,
   owesSentBack,
+  notSentNames,
   refusalKey,
   roomCourse,
   seatAsks,
@@ -75,7 +76,14 @@ import { FLAG_GAP, FLAG_MARK, flagRoom } from '../layout/sheetFlag.ts';
 import { capInDisc } from '../layout/textSize.ts';
 import { undoDocks } from '../layout/undoBand.ts';
 import { useLayout } from '../layout/useLayout.ts';
-import { type AnswerPress, AskChoices, AskingLine, Refused, useAnswer } from './AskAtTable.tsx';
+import {
+  type AnswerPress,
+  AskChoices,
+  AskingLine,
+  Offline,
+  Refused,
+  useAnswer,
+} from './AskAtTable.tsx';
 import { tokens } from '../theme/tokens.ts';
 import { PrimaryButton, SecondaryButton } from './Buttons.tsx';
 import { AddRequestForm, RequestsPart } from './FloorRequests.tsx';
@@ -595,6 +603,7 @@ export function FloorScreen({
                 }
                 undoLine={undoLine}
                 answerRefused={answering.refused}
+                answerOffline={answering.offline}
                 onAnswer={answering.answer}
                 onClose={() => showTable(null)}
                 onChoose={(order, guest, choice) =>
@@ -823,11 +832,26 @@ export function NotSent({
 }) {
   const { t } = useTranslation();
   if (refusals.length === 0) return null;
-  const guests = read.courses.flatMap((c) => c.tables.flatMap((table) => table.guests));
-  const who = (id: string) => {
-    const guest = guests.find((one) => one.id === id);
+  const line = (refusal: TapRefusal) => {
+    const key = refusalKey(refusal);
+    if (key == null) return refusal.kind === 'other' ? refusal.title : '';
+    const names = notSentNames(refusal, read);
+    const guest = names.guest;
+    const who =
+      guest == null
+        ? ''
+        : refusal.kind === 'replaced' && guest.name != null
+          ? t('service.room.seatNamed', { seat: guest.seat, name: guest.name })
+          : seatName(t, guest);
 
-    return guest == null ? '' : seatName(t, guest);
+    return t(key, {
+      who,
+      by: 'by' in refusal ? refusal.by : '',
+      item: names.item ?? t('service.floor.chefsChoiceInSentence'),
+      instead: names.instead ?? t('service.floor.chefsChoiceInSentence'),
+      name: 'name' in refusal ? refusal.name : '',
+      count: UNDO_MINUTES,
+    });
   };
 
   return (
@@ -838,27 +862,11 @@ export function NotSent({
           {t('service.notSent.heading')}
         </Text>
       </View>
-      {refusals.map((refusal, i) => {
-        const key = refusalKey(refusal);
-        const line =
-          key == null
-            ? refusal.kind === 'other'
-              ? refusal.title
-              : ''
-            : t(key, {
-                who: 'guestId' in refusal ? who(refusal.guestId) : '',
-                by: 'by' in refusal ? refusal.by : '',
-                item: 'item' in refusal ? refusal.item : '',
-                name: 'name' in refusal ? refusal.name : '',
-                count: UNDO_MINUTES,
-              });
-
-        return (
-          <Text key={String(i)} size={15} weight="medium" style={styles.notSentIndent}>
-            {line}
-          </Text>
-        );
-      })}
+      {refusals.map((refusal, i) => (
+        <Text key={String(i)} size={15} weight="medium" style={styles.notSentIndent}>
+          {line(refusal)}
+        </Text>
+      ))}
       <View style={styles.notSentIndent}>
         <SecondaryButton
           label={t('service.floor.dismiss')}
@@ -924,7 +932,7 @@ export function WordLine({ shape, said, size }: { shape: Shape; said: string; si
   );
 }
 
-export function FlagWords({ guest }: { guest: ServiceGuestRead }) {
+export function FlagWords({ guest }: { guest: Pick<ServiceGuestRead, 'flags'> }) {
   const { t } = useTranslation();
   const words = flagWords(t, guest.flags, 'meal');
 
@@ -1206,9 +1214,11 @@ function TableView({
   onRequestRefused,
   undoLine,
   answerRefused,
+  answerOffline,
   onAnswer,
 }: {
   answerRefused: string | null;
+  answerOffline: string | null;
   onAnswer: (press: AnswerPress) => void;
   requestLines: Readonly<Record<string, RequestLine>>;
   addRef: React.RefObject<ViewInstance | null>;
@@ -1262,6 +1272,7 @@ function TableView({
           {headerWords(t, table)}
         </Text>
         <Strip freshness={freshness} />
+        <Offline line={answerOffline} testID="floor.answerOffline" />
       </View>
       {notSent}
       {undoLine}
@@ -1762,7 +1773,13 @@ function SendBackSheet({
   );
 
   return (
-    <View style={styles.sheet} testID="floor.sendBack.sheet">
+    <SheetScrollView
+      holdsHeading
+      style={styles.sheetScroll}
+      contentContainerStyle={styles.sheet}
+      bounces={false}
+      testID="floor.sendBack.sheet"
+    >
       <View style={styles.header}>
         <Text size={22} weight="bold" accessibilityRole="header">
           {t('service.floor.sendBackTitle', { items: itemsInSentence(sending.plate, t) })}
@@ -1814,7 +1831,7 @@ function SendBackSheet({
           </>
         )}
       </SheetActions>
-    </View>
+    </SheetScrollView>
   );
 }
 

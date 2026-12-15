@@ -6,6 +6,7 @@ import {
   rowExtent,
   rowSeatsOf,
   tableExtent,
+  isAssistantsProposal,
 } from '@soirely/domain';
 import { type KeyboardEvent, useContext, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -367,7 +368,16 @@ export function TablesView({
           const taken = takenAt(plan, item.one.id);
           const proposed = hasProposed(plan, item.one.id);
           const counted = `${itemName(t, item)}, ${t('seating.takenOf', { taken, seats: seatsOf(item) })}`;
-          const name = proposed ? t('autoSeat.tableProposed', { name: counted }) : counted;
+          const name = proposed
+            ? t(
+                isAssistantsProposal(plan.proposal)
+                  ? 'seatAssist.tableProposed'
+                  : 'autoSeat.tableProposed',
+                {
+                  name: counted,
+                },
+              )
+            : counted;
           const broken = notes?.byPlace.get(item.one.id) ?? [];
           const rings = ringsOn[item.one.id] ?? [];
           const named = at == null ? name : t('seating.inSection', { name, section: at.name });

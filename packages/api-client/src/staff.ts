@@ -825,6 +825,8 @@ export interface StaffReminder {
   concluded: 'called_off' | 'ended' | null;
   /** The next reminder's texts, priced by sc-3931's preview, until one has gone (sc-96965); `short` how many the credits do not cover. */
   texts: { count: number; credits: number; short: number } | null;
+  /** The end-of-shift reminders still to come by text, one for each person on each shift (sc-12923). */
+  clockOutTexts: number;
 }
 
 function asTexts(raw: unknown): StaffReminder['texts'] | undefined {
@@ -849,7 +851,7 @@ function asDayCount(raw: unknown): { date: string; count: number } | null | unde
 
 export function asStaffReminder(raw: unknown): StaffReminder | null {
   if (!isRecord(raw)) return null;
-  const { on, time, notBriefed, unreachable, concluded } = raw;
+  const { on, time, notBriefed, unreachable, concluded, clockOutTexts } = raw;
   const next = asDayCount(raw.next);
   const sent = asDayCount(raw.sent);
   const texts = asTexts(raw.texts);
@@ -862,9 +864,10 @@ export function asStaffReminder(raw: unknown): StaffReminder | null {
     sent === undefined ||
     typeof notBriefed !== 'number' ||
     typeof unreachable !== 'number' ||
+    typeof clockOutTexts !== 'number' ||
     !(concluded === null || concluded === 'called_off' || concluded === 'ended')
   )
     return null;
 
-  return { on, time, next, notBriefed, unreachable, sent, concluded, texts };
+  return { on, time, next, notBriefed, unreachable, sent, concluded, texts, clockOutTexts };
 }

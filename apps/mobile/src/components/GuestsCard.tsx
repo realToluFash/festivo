@@ -116,6 +116,7 @@ export function GuestCover({
   name,
   line,
   step = null,
+  also = null,
   nameRef,
 }: {
   kind: LayoutKind;
@@ -125,6 +126,8 @@ export function GuestCover({
   name: string;
   line: string | null;
   step?: StepProps | null;
+  /** Send reminder, in glass beside Record a reply, under it where the card is too narrow for both (sc-155983). */
+  also?: StepProps | null;
   nameRef: Ref<TextHandle>;
 }) {
   return (
@@ -144,9 +147,10 @@ export function GuestCover({
       </View>
       <CardSays text={name} heading ref={nameRef} />
       {line != null && <OnCard text={line} />}
-      {step != null && (
+      {(step != null || also != null) && (
         <View style={styles.foot}>
-          <StepButton {...step} />
+          {step != null && <StepButton {...step} />}
+          {also != null && <GlassStep {...also} />}
         </View>
       )}
     </SummaryCard>

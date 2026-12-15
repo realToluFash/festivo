@@ -22,7 +22,7 @@ use Psl\Vec;
 use Psr\Clock\ClockInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-/** An owner deletes the organisation for everybody at once (sc-68); support can restore it until the window closes. */
+/** An owner deletes the organisation for everybody at once (sc-68), or Soirely closes it (sc-156089); support can restore it until the window closes. */
 final readonly class OrganisationDeleter
 {
     public const string DELETED = 'organisation.deleted';
@@ -51,16 +51,32 @@ final readonly class OrganisationDeleter
             ]]);
         }
 
+        return $this->remove($organisation, $by, Actor::User, $by->getName(), [], $asked);
+    }
+
+    /** Through OrganisationCloser only, which holds what a closure is refused for. */
+    public function close(Organisation $organisation, string $agent, string $reason, bool $duringEvent): DateTimeImmutable
+    {
+        return $this->remove($organisation, null, Actor::Agent, $agent, [
+            'reason' => [null, $reason],
+            ...($duringEvent ? ['duringEvent' => [null, true]] : []),
+        ]);
+    }
+
+    /** @param array<string, array{0: mixed, 1: mixed}> $recorded what the audit entry holds beside the time */
+    private function remove(Organisation $organisation, ?User $by, Actor $actor, ?string $actorLabel, array $recorded, ?string $asked = null): DateTimeImmutable
+    {
         $members = Vec\map($this->membershipRepository->findActiveIn($organisation), static fn (Membership $membership): User => $membership->getUser());
         $at = RestoreWindow::toTheSecond($this->clock->now());
 
-        $this->entityManager->wrapInTransaction(function () use ($organisation, $by, $members, $at, $asked): void {
+        $this->entityManager->wrapInTransaction(function () use ($organisation, $by, $actor, $actorLabel, $recorded, $members, $at, $asked): void {
             $organisation->setDeletedAt($at);
-            $organisation->setDeletedBy($by->getId());
-            $this->auditor->record(self::DELETED, 'Organisation', $organisation->getId(), Actor::User, $by->getId(), $by->getName(), [
+            $organisation->setDeletedBy($by?->getId());
+            $this->auditor->record(self::DELETED, 'Organisation', $organisation->getId(), $actor, $by?->getId(), $actorLabel, [
                 'deletedAt' => [null, $at->format(\DATE_ATOM)],
+                ...$recorded,
             ]);
-            $this->deletionRecorder->deleted(RecordedDeletionKind::Organisation, [$organisation->getId()], $at, $by->getId());
+            $this->deletionRecorder->deleted(RecordedDeletionKind::Organisation, [$organisation->getId()], $at, $by?->getId());
             $this->entityManager->flush();
             $this->organisationDeletionMailer->sendDeleted($organisation, $by, $members, $at, $asked);
         });

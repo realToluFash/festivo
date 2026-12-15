@@ -1,3 +1,4 @@
+import { useFieldRefusal } from '../kit/fieldRefusal.ts';
 import { keyInGroups } from '@soirely/domain';
 import { setStringAsync } from 'expo-clipboard';
 import { type ReactNode, type Ref, type RefObject, useRef, useState } from 'react';
@@ -61,6 +62,7 @@ export function TwoFactorSection({
   rules,
   opened,
   error,
+  errorAttempt,
   setupRef,
   turnOffRef,
   newCodesRef,
@@ -77,6 +79,7 @@ export function TwoFactorSection({
   opened: string | null;
   /** What the server said to the opened row's offer. */
   error: string | null;
+  errorAttempt?: unknown;
   setupRef: Ref<ViewInstance>;
   turnOffRef: Ref<ViewInstance>;
   newCodesRef: Ref<ViewInstance>;
@@ -124,7 +127,7 @@ export function TwoFactorSection({
           testID={`security.${id}`}
         >
           {offer}
-          {opened === id && error != null && <FieldError message={error} />}
+          {opened === id && error != null && <FieldError message={error} attempt={errorAttempt} />}
         </OpenRow>
       </View>
     ),
@@ -218,7 +221,7 @@ export function TwoFactorScreen({
   const [saved, setSaved] = useState(false);
   const code = useRef('');
   const field = useRef<TextInputInstance>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError, errorAttempt] = useFieldRefusal<string | null>(null);
   const [refusal, setRefusal] = useState<object | null>(null);
   const [checking, setChecking] = useState(false);
 
@@ -327,6 +330,7 @@ export function TwoFactorScreen({
           <Field
             label={t('twoFactorCard.enterCode')}
             error={error}
+            errorAttempt={errorAttempt}
             refusal={refusal}
             help={t('twoFactorCard.staysOff')}
           >

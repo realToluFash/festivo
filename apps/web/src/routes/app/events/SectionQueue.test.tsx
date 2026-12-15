@@ -8,6 +8,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { api } from '../../../api.ts';
+import { cssRule, mediaBlock, stylesheet } from '../../../test-styles.ts';
 import { SectionQueues } from './SectionQueue.tsx';
 import { queueIn, withQueue } from './queueRead.ts';
 
@@ -407,5 +408,32 @@ describe('the queue board as reads and answers land (sc-36033)', () => {
     expect(withQueue(now, queue([15, 16, 17, 18, 19])).sections[0]?.places[0]?.key).toBe(
       'table:19',
     );
+  });
+});
+
+describe('Queue in a narrow desk window (sc-156471)', () => {
+  const sheet = stylesheet(import.meta.dirname, 'queue.css');
+  const desk = mediaBlock('(width > 40rem)', sheet);
+
+  it('wraps a row by its column, the moves under the words at its right edge', () => {
+    expect(cssRule('.qu-row', desk)).toContain('flex-wrap: wrap;');
+    expect(cssRule('.qu-row > .qu-what', desk)).toContain(
+      'flex: 1 1 min(15rem, 100% - 32px - var(--spacePillEnd));',
+    );
+    expect(cssRule('.qu-controls', desk)).toContain('margin-left: auto;');
+  });
+
+  it('keeps a tag inside its card, wrapped at a space', () => {
+    const tag = cssRule('.qu-tag', desk);
+    expect(tag).toContain('max-width: 100%;');
+    expect(tag).toContain('white-space: normal;');
+    expect(tag).toContain('overflow-wrap: normal;');
+  });
+
+  it('leaves the phone’s row as it was', () => {
+    expect(cssRule('.qu-row', mediaBlock('(width <= 40rem)', sheet)).trim()).toBe(
+      'align-items: flex-start;',
+    );
+    expect(cssRule('.qu-row', sheet)).not.toContain('flex-wrap');
   });
 });

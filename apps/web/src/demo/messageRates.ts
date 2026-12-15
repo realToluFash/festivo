@@ -228,8 +228,8 @@ export function ruleFigures(lang: Lang, locale: string) {
 }
 
 export const PROVIDER_PAGES = {
-  twilio: 'https://www.twilio.com/en-us/sms/pricing',
-  meta: 'https://developers.facebook.com/docs/whatsapp/pricing',
+  twilio: 'https://www.twilio.com/en-us/sms/pricing/us',
+  meta: 'https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing',
 } as const;
 
 /** The board's English and, for length at 320 only, French; `[en]` owns the words and l10n the French. */

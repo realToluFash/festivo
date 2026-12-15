@@ -4,12 +4,17 @@ import {
   AUTO_STATES,
   AW,
   type AutoState,
+  type Guest,
   type Plan,
   beforeSms,
+  cardAbout,
+  creditsWords,
   confirmOff,
   confirmWords,
   draftLine,
   entryLine,
+  invitedGuest,
+  invitedPlan,
   keepOn,
   nextLine,
   paidCredits,
@@ -17,12 +22,15 @@ import {
   press,
   pressPaid,
   publish,
+  reminderSms,
+  remindersCredits,
+  remindersLine,
   rowOf,
   seed,
   unavailable,
   waiting,
 } from './automaticMessages.ts';
-import { smsParts } from './inviteSms.ts';
+import { asSent, smsParts } from './inviteSms.ts';
 
 const live = seed('live');
 
@@ -280,5 +288,131 @@ describe('Before you come (sc-4329)', () => {
     expect(off.confirm).toBeNull();
     expect(off.on.before).toBe(false);
     expect(press(seed('alreadyGone'), 'before').confirm).toBeNull();
+  });
+
+  it('counts a Try SMS instead text still waiting after its send, and cancels it on Turn off (sc-172092)', () => {
+    const asked = press(seed('alreadyGoneRecovery'), 'before');
+    expect(asked.confirm).toBe('before');
+    expect(confirmWords(asked)?.body).toBe(AW.beforeBody_one);
+    const off = confirmOff(asked);
+    expect(off.on.before).toBe(false);
+    expect(off.recovering).toBe(0);
+    expect(press(off, 'before').on.before).toBe(true);
+  });
+});
+
+describe('Reminders to answer’s own figure (sc-5937)', () => {
+  it('counts every text still to go to everyone who owes one now: Kemi’s two 2-part texts to Nigeria and Ana’s two texts to the US, and nothing for Oliver and Femi, invited by WhatsApp and reminded by email', () => {
+    const text = asSent(reminderSms(['reply'], 'Kemi', cardAbout(live.plan)));
+
+    expect(text.text).toBe(
+      "Adaeze and Tobi: Kemi, can you come to Adaeze and Tobi's wedding on December 19, 2026? Please reply by December 11, 2026 at [their own link]",
+    );
+    expect(text.parts).toBe(2);
+    expect(remindersCredits(live.plan, cardAbout(live.plan))).toBe(2 * 124 + 2 * 4);
+    expect(rowOf(live, 'reminders').credits).toBe('About 256 credits');
+  });
+
+  it('shows no figure switched off, with nothing paid to send, or while it cannot go', () => {
+    expect(rowOf(seed('oneOff'), 'reminders').credits).toBeNull();
+    expect(rowOf(seed('nextOne'), 'reminders').credits).toBeNull();
+    expect(rowOf(seed('draft'), 'reminders').credits).toBeNull();
+    expect(rowOf(seed('unavailable'), 'reminders').credits).toBeNull();
+  });
+
+  it('keeps Before you come’s figure beside its own switch, never on its row', () => {
+    expect(rowOf(live, 'before').credits).toBeNull();
+    expect(rowOf(live, 'before').paid?.credits).toBe('About 56 credits');
+  });
+
+  it('changes as a guest answers, and has no figure with no reply-by when only Femi, reminded by email, is left to ask', () => {
+    const [kemi, ...rest] = live.plan.guests;
+    if (kemi == null) throw new Error('no Kemi');
+    const coming = withGuests(live.plan, [{ ...kemi, answer: 'coming' }, ...rest]);
+
+    expect(remindersCredits(coming, cardAbout(coming))).toBe(256 - 2 * 124);
+    expect(rowOf(seed('noReplyBy'), 'reminders').credits).toBeNull();
+  });
+
+  it('counts an invitee texted in a country with no WhatsApp rate, at its SMS rate', () => {
+    const clock = new Date(`${live.plan.today}T09:00:00Z`);
+    const one = (country: string, by: 'sms' | 'whatsApp') => {
+      const plan = invitedPlan(
+        clock,
+        live.plan.eventDay,
+        live.plan.replyBy,
+        invitedGuest(0, 'Lupe', country, by),
+      );
+
+      return remindersCredits(plan, cardAbout(plan));
+    };
+
+    expect(one('US', 'sms')).toBeGreaterThan(0);
+    expect(one('MX', 'sms')).toBe((one('US', 'sms') / 2) * 29);
+    expect(invitedGuest(0, 'Lupe', 'MX', 'whatsApp')).toEqual([]);
+  });
+
+  it('counts a text sent once once: under Before you come while it and its texts are on, under Reminders to answer otherwise', () => {
+    const plan: Plan = {
+      ...live.plan,
+      replyBy: live.plan.eventDay,
+      guests: [
+        {
+          id: 1,
+          answer: 'coming',
+          namesOwed: true,
+          mealsOwed: false,
+          greeting: 'Kemi',
+          phone: { country: 'US', by: 'sms' },
+        },
+      ],
+    };
+    const one = asSent(reminderSms(['names'], 'Kemi', cardAbout(plan))).parts * 2;
+
+    expect(remindersCredits(plan, cardAbout(plan), false)).toBe(2 * one);
+    expect(remindersCredits(plan, cardAbout(plan), true)).toBe(one);
+
+    const paidOnly: AutoState = { ...live, plan, paid: true };
+    expect(rowOf(paidOnly, 'reminders').credits).toBe(`About ${one} credits`);
+    expect(rowOf({ ...paidOnly, on: { ...live.on, before: false } }, 'reminders').credits).toBe(
+      `About ${2 * one} credits`,
+    );
+
+    expect(rowOf({ ...paidOnly, paid: false }, 'before').paid?.credits).toBeNull();
+
+    const tayo: Guest = {
+      id: 2,
+      answer: 'coming',
+      namesOwed: false,
+      mealsOwed: false,
+      greeting: 'Tayo',
+      phone: { country: 'GB', by: 'whatsApp' },
+    };
+    const two: Plan = { ...plan, guests: [...plan.guests, tayo] };
+    const offTotal = remindersCredits(two, cardAbout(two), false);
+    const onTotal = remindersCredits(two, cardAbout(two), true) + paidCredits(two, true);
+    expect(onTotal - offTotal).toBeGreaterThan(0);
+    expect(onTotal - offTotal).toBeLessThan(paidCredits(two, true));
+    expect(rowOf({ ...paidOnly, plan: two, paid: false }, 'before').paid?.credits).toBe(
+      creditsWords(onTotal - offTotal),
+    );
+
+    const remindersOff: AutoState = {
+      ...paidOnly,
+      paid: false,
+      on: { reminders: false, before: true },
+    };
+    expect(rowOf(remindersOff, 'before').paid?.credits).toBe(creditsWords(paidCredits(plan, true)));
+  });
+
+  it('words the invitation’s line in the plural family, and leaves it out at 0 or with the message off', () => {
+    expect(remindersLine(1)).toBe(
+      'Reminders to answer then go out too. Their texts use up to about 1 credit if nobody answers.',
+    );
+    expect(remindersLine(292)).toBe(
+      'Reminders to answer then go out too. Their texts use up to about 292 credits if nobody answers.',
+    );
+    expect(remindersLine(0)).toBeNull();
+    expect(remindersLine(292, false)).toBeNull();
   });
 });

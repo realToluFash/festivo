@@ -136,7 +136,7 @@ const item = (m: Seating, id: string) => {
 
 describe('the states', () => {
   it('are seating-a-spec §6’s, by the names both demos use', () => {
-    expect(SEATING_STATES).toHaveLength(153);
+    expect(SEATING_STATES).toHaveLength(170);
     expect(new Set(SEATING_STATES).size).toBe(SEATING_STATES.length);
     expect(SEATING_STATES.slice(0, 5)).toEqual([
       'plan',
@@ -2847,4 +2847,21 @@ describe('a stack measured off the canvas by its edges (sc-152731)', () => {
 
     expect(clearStack([one], 30, 22, [], canvas)).toBe(1);
   });
+});
+
+describe('a household coming without its named guest in Without a seat (sc-5223)', () => {
+  const title = (m: Seating) => say.party(m.tray[0]!.lead, m.tray[0]!.plus);
+
+  it.each(['phone', 'portrait', 'landscape'] as const)(
+    'reads as its first named companion’s party, then as its unnamed place, on %s',
+    (layout) => {
+      expect(title(startOf('householdWithout', layout))).toBe('Ifeoma Okonkwo-Williams + 2');
+
+      const left = startOf('householdPlaceLeft', layout);
+      expect(title(left)).toBe('Guest of Chief Okonkwo-Williams');
+      expect(
+        left.items.flatMap((it) => it.chairs).filter((c) => c.who?.includes('Okonkwo')),
+      ).toHaveLength(2);
+    },
+  );
 });

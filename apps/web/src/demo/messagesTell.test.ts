@@ -2,15 +2,30 @@ import { describe, expect, it } from 'vitest';
 
 import { sampleEvent } from './events.ts';
 import { GROUPS } from './messagesTo.ts';
-import { NEW_PLACE, STARTS_LATER, changed, rowsInOrder, sectionsOf, seedOf } from './messages.ts';
+import {
+  NEW_PLACE,
+  STARTS_LATER,
+  changed,
+  keepInbox,
+  keptInbox,
+  resetInbox,
+  rowsInOrder,
+  sectionsOf,
+  seedOf,
+} from './messages.ts';
 import {
   READY,
+  STANDARD,
   byName,
+  creditsWords,
   dayStillToCome,
   failed,
   figuresArrive,
+  heldWords,
+  keepSent,
   mergeUntold,
   pressSend,
+  quietWords,
   sheetOf,
   tellSeedOf,
   titleOf,
@@ -48,6 +63,62 @@ describe('Tell guests, every kind (sc-4330)', () => {
     expect(sheetOf([toldOfKind('tables')]).hints).toContain(
       'Each guest’s own table is added under your message.',
     );
+  });
+
+  it('names only the paid channels the audience gets in the credits line (sc-171830)', () => {
+    expect(creditsWords(sheetOf([toldOfKind('link')]).figures)).toBe(
+      'WhatsApp messages use 5 credits.',
+    );
+    const menuOne = tellSeedOf('tellMenuOne')?.figures;
+
+    expect(menuOne && creditsWords(menuOne)).toBe('WhatsApp messages use 4 credits.');
+    expect(creditsWords(sheetOf([toldOfKind('callOff')]).figures)).toBe(
+      'Texts and WhatsApp messages use 48 credits.',
+    );
+    const noWhatsApp = STANDARD.pills.filter((pill) => pill.channel !== 'whatsApp');
+
+    expect(creditsWords({ ...STANDARD, pills: noWhatsApp })).toBe('Texts use 43 credits.');
+  });
+
+  it('names the same paid channels in the quiet-hours line (sc-171830)', () => {
+    const quiet = tellSeedOf('tellQuiet')?.figures;
+
+    expect(quiet && quietWords(quiet)).toBe(
+      'Texts and WhatsApp messages to 3 people wait until 09:00, their time.',
+    );
+    expect(quietWords(STANDARD)).toBeNull();
+  });
+
+  it('names the same paid channels in the top-up line (sc-171830)', () => {
+    const both = tellSeedOf('tellHeld')?.figures;
+    const whatsApp = tellSeedOf('tellHeldWhatsApp')?.figures;
+
+    expect(both && heldWords(both)).toBe(
+      '14 texts and WhatsApp messages will wait until you top up. Every email still goes.',
+    );
+    expect(whatsApp && heldWords(whatsApp)).toBe(
+      '2 WhatsApp messages will wait until you top up. Every email still goes.',
+    );
+    expect(whatsApp && creditsWords(whatsApp)).toBe('WhatsApp messages use 10 credits.');
+    expect(heldWords(STANDARD)).toBeNull();
+  });
+
+  it('says every email still goes only when email is in the audience (sc-171830, #175688)', () => {
+    const noEmail = tellSeedOf('tellHeldWhatsAppNoEmail')?.figures;
+
+    expect(noEmail && heldWords(noEmail)).toBe('2 WhatsApp messages will wait until you top up.');
+    expect(noEmail?.pills.map((pill) => pill.channel)).toEqual(['whatsApp']);
+    expect(heldWords({ ...STANDARD, pills: [{ channel: 'sms', count: 1 }], held: 1 })).toBe(
+      '1 text or WhatsApp message will wait until you top up.',
+    );
+  });
+
+  it('shows no top-up line when nothing is held (sc-175678, #175887)', () => {
+    const noEmail = tellSeedOf('tellHeldWhatsAppNoEmail')?.figures;
+    const withEmail = tellSeedOf('tellHeldWhatsApp')?.figures;
+
+    expect(noEmail && heldWords({ ...noEmail, held: 0 })).toBeNull();
+    expect(withEmail && heldWords({ ...withEmail, held: 0 })).toBeNull();
   });
 
   it('puts changes for different guests each under its item, counting each guest once', () => {
@@ -131,7 +202,7 @@ describe('Tell guests, every kind (sc-4330)', () => {
   it('seeds every state that opens a sheet with its changes', () => {
     const keys = TELL_STATES.map((one) => one.key);
 
-    expect(keys).toHaveLength(39);
+    expect(keys).toHaveLength(41);
     expect(tellSeedOf('tellHeld')?.figures?.held).toBe(14);
     expect(tellSeedOf('sendOffline')?.note).toBe('Dinner is still at 20:00.');
     expect(tellSeedOf('untoldEvent')?.changes).toBeNull();
@@ -162,7 +233,7 @@ describe('Tell guests, every kind (sc-4330)', () => {
 
     expect(row).toMatchObject({
       title: 'Change · New start time',
-      line: '2 people didn’t get it',
+      line: 'To all guests · Folake Adeyemi · Email, SMS and WhatsApp · Reached 128 of 130',
       when: '09:41',
       tag: { word: 'Not reached · 2' },
     });
@@ -172,10 +243,24 @@ describe('Tell guests, every kind (sc-4330)', () => {
 
     expect(done).toMatchObject({
       title: 'Change · Menu choices to make again',
-      line: 'Reached 6 of 6',
+      line: 'To all guests · Folake Adeyemi · Email · Reached 6 of 6',
     });
     expect(
       sectionsOf(changed(seedOf('changeRow'), { kind: 'open', id: 'change' }), GROUPS).needs[0]?.id,
     ).toBe('change');
+  });
+});
+
+describe('Send that finds every change told (sc-4330)', () => {
+  it('takes the told changes off the banner and leaves no new row', () => {
+    resetInbox();
+    const was = seedOf(null);
+    keepInbox({ ...was, untold: [STARTS_LATER, toldOfKind('tables')] });
+
+    keepSent([STARTS_LATER], { allTold: true, note: '', figures: STANDARD });
+
+    expect(keptInbox().untold).toEqual([toldOfKind('tables')]);
+    expect(keptInbox().outs).toEqual(was.outs);
+    resetInbox();
   });
 });

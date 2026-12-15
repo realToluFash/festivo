@@ -37,7 +37,8 @@
 .sr-look.is-due,
 .sr-look.is-requested,
 .sr-look.is-awaiting,
-.sr-look.is-declined {
+.sr-look.is-declined,
+.sr-look.is-unmade {
   color: var(--colorAttentionText);
 }
 
@@ -45,6 +46,7 @@
   color: var(--colorBrokenText);
 }
 
+.sr-look.is-cancelled,
 .sr-look.is-refunded,
 .sr-look.is-partly {
   color: var(--colorInkSecondary);

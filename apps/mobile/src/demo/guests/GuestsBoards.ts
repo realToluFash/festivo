@@ -100,6 +100,7 @@ const GUESTS: Record<GuestsState, Board> = {
   linkCopied: ['link copied', 'Link copied, then Mark as invited'],
   replaceAsk: ['Replace link…', 'The Ask: Keep it, Replace link'],
   replaced: ['link replaced', 'They still hold the old one'],
+  replacedSent: ['link replaced, then Send', 'sc-4330: The old link no longer works'],
   notReplaced: ['replace failed', 'The old link still works'],
   flagged: [
     'link reached the wrong person',
@@ -168,6 +169,54 @@ const GUESTS: Record<GuestsState, Board> = {
     'sc-1363: Lucía Ortega will be asked again Nov 1, Folasade asked again Oct 23',
   ],
   askAgainWont: ['Not sure yet, not asked again', 'sc-1363: Lucía Ortega won’t be asked again'],
+  receiptSending: [
+    'Reply received: Sending…',
+    'sc-4328: the row under Kwame Mensah’s answer as the receipt goes, at 09:41',
+  ],
+  receiptSent: ['Reply received: Sent', 'sc-4328: Sent, accepted with no report yet, its own tick'],
+  receiptDelivered: [
+    'Reply received: Delivered',
+    'sc-4328: Delivered · Nov 3, 09:36, with no action and no answer',
+  ],
+  receiptRead: ['Reply received: Read', 'sc-4328: Read, the provider’s report, Delivered’s shape'],
+  receiptSpam: [
+    'Reply received: Reported as spam',
+    'sc-4328: Reported as spam, the provider’s report, Delivered’s shape',
+  ],
+  receiptSpamFr: [
+    'Reply received in French: Signalé comme spam',
+    'sc-4328: the longest state line, Signalé comme spam · 3 nov., 09:39, as it wraps',
+  ],
+  receiptBounced: [
+    'Reply received: Bounced',
+    'sc-4328: Bounced, the provider’s reason under it, as Who it reached shows it',
+  ],
+  receiptFailed: ['Reply received: Failed', 'sc-4328: Failed, with Bounced’s shape'],
+  receiptOptedOut: [
+    'Reply received: Not sent, Unsubscribed',
+    'sc-4328: Not sent with its reason, beside sc-3969’s Unsubscribed from email in Details',
+  ],
+  receiptNoEmail: [
+    'Reply received: Not sent, No email address',
+    'sc-4328: Lucía Ortega, who has no email address',
+  ],
+  receiptTwo: [
+    'two receipts',
+    'sc-4328: a change after the first went sends another; each its own row, newest first',
+  ],
+  receiptWaiting: [
+    'a change in its 5 minutes',
+    'sc-4328: no row for it yet, the earlier receipt’s row stays',
+  ],
+  receiptLoading: ['Kwame Mensah loading', 'sc-4328: the card and rows in Sunk'],
+  receiptFr: [
+    'Reply received in French',
+    'sc-4328: Réponse reçue, Non envoyé and Rejeté at their length',
+  ],
+  receiptPt: [
+    'Reply received in Portuguese',
+    'sc-4328: Resposta recebida, Não enviado and Devolvido at their length',
+  ],
   replyFromLink: [
     'where a reply came from',
     'sc-1291: Sophie Laurent from the email link, Camille Dubois from the page',
@@ -195,6 +244,31 @@ const GUESTS: Record<GuestsState, Board> = {
   remindLongFinished: [
     'no Send reminder: finished over 30 days ago',
     'sc-155983: Dec 8, more than 30 days after the wedding; nothing can be sent, so no Send reminder',
+  ],
+  household: [
+    'a household',
+    'sc-5223: the Chief case, Answered as a household, Household · 3 of 4 coming, Chief Okonkwo-Williams first and Not coming',
+  ],
+  householdNotComing: ['a household, Not coming', 'sc-5223: everyone Not coming, 0 of 4 coming'],
+  householdNotSure: [
+    'a household, Not sure yet',
+    'sc-5223: the invitation holder Not sure yet, the three Held',
+  ],
+  conversationWaiting: [
+    'their conversation, their question waiting',
+    'sc-3976: Inês Duarte, 3 messages; her question · Their page · Waiting',
+  ],
+  conversationStopped: [
+    'their conversation, a STOP after their question',
+    'sc-3976: Kwame Mensah, 2 messages; his question · SMS · Waiting, the STOP line not counted',
+  ],
+  conversationTold: [
+    'their conversation, an answer told on two channels',
+    'sc-3976: Lucía Ortega, 2 messages; the answer · Email and WhatsApp · Delivered',
+  ],
+  conversationMixed: [
+    'their conversation, an answer: email bounced, WhatsApp delivered',
+    'sc-3976: Lucía Ortega, 2 messages; the answer · WhatsApp · Delivered, the bounced email not named',
   ],
   edit: ['Edit guest', 'sc-1468’s fields filled in, the keys up'],
   editErrors: ['Edit refused', 'A blank name and an email, under each field'],
@@ -233,12 +307,32 @@ const GUESTS: Record<GuestsState, Board> = {
   otherTooLong: ['Edit, Other over 100', 'Shorten it to 100 characters or fewer.'],
   noteTooLong: ['Edit, Private note over 500', 'Shorten the note to 500 characters or fewer.'],
   companionNeeds: ['Edit, a companion’s needs', 'Rui Duarte’s Their needs: Allergy · Sesame'],
+  editHousehold: [
+    'Edit, a household',
+    'sc-5223: no Invited as a household here; remove two and the third is refused',
+  ],
+  editHouseholdRefused: [
+    'Edit, a household, Remove refused',
+    'sc-5223: Mrs Adaeze Okonkwo-Williams is the last on Coming; the refusal under her',
+  ],
   record: ['Record a reply', 'Nothing chosen when it opens'],
   recordRefused: ['Record a reply refused', 'Choose their reply, and how they told you'],
   recordComing: ['Record a reply, Coming', 'By phone, with their companion'],
   recordReplace: ['replacing their own reply', 'Ngozi Eze replied themselves'],
   recordNotSaved: ['Record a reply failed', 'Nothing changed, the choices kept'],
   recordNotYet: ['Record a reply, not yet invited', 'sc-52829: Bisi Adewale, saving invites them'],
+  recordHousehold: [
+    'Record a reply, a household',
+    'sc-5223: Coming, Chief Okonkwo-Williams first and unticked, the three ticked',
+  ],
+  recordHouseholdRefused: [
+    'Record a reply, a household, nobody ticked',
+    'sc-5223: Tick who is coming, or choose Not coming. Nothing sent',
+  ],
+  recordHouseholdOffline: [
+    'Record a reply, a household, offline',
+    'sc-5223: You are offline. Nothing was saved. The ticks kept',
+  ],
   whatsAppAgree: ['Agreed to WhatsApp', 'How?, nothing picked'],
   whatsAppAgreeBlank: ['Agreed to WhatsApp refused', 'Choose how they agreed, focus on In person'],
   whatsAppAgreePicked: ['Agreed to WhatsApp, picked', 'In person'],
@@ -264,12 +358,41 @@ const GUESTS: Record<GuestsState, Board> = {
   overLimitAsk: ['past the limit, no plan rights', 'Ask an owner, for who can’t change the plan'],
   ownerAsked: ['an owner asked', 'The owner has been sent the link to Compare plans'],
   limitRefused: ['pressed past the limit', 'Refused, nothing added, the list kept'],
+  overLimitRaised: [
+    'past the limit raised by Soirely support',
+    'sc-169213: 149 listed, 3 picked, raised to 150 until Friday 18 Dec; before pressing',
+  ],
+  limitRefusedRaised: [
+    'pressed past the raised limit',
+    'sc-169213: Not added, raised to 150 until Friday 18 Dec, Free’s 100 after',
+  ],
   adding: ['adding', 'Adding 23 guests: every row or none'],
   contactsFailed: ['adding failed', 'Nothing created, the list as it was'],
   contactsOffline: ['adding offline', 'The list kept for later'],
   contactsDiscard: ['Cancel with people picked', 'Discard 23 picked people?'],
   allRemoved: ['every row removed', 'Nobody added, Pick from contacts'],
   over250: ['more than 250 picked', 'The first 250, and why'],
+  pasteListNothing: [
+    'Add guest, nothing to paste',
+    'sc-171839: Nothing to paste beside Paste a list, read out; nothing opens',
+  ],
+  pasted: [
+    'Pasted list',
+    'sc-171839: the worked example’s seven rows: the greeting, Tunde Ade with 2 places, row 6 to fix, Uncle Segun joined',
+  ],
+  pastedTwo: [
+    'Pasted list, a line with two numbers',
+    'sc-171839: Aunty Bisi’s two numbers, the first kept until another is chosen',
+  ],
+  pastedDiscard: ['Pasted list, Cancel', 'Discard 7 pasted rows?'],
+  pasted250: [
+    'Pasted list, more than 250 lines',
+    'sc-171839: the first 250, ending at Guest 250, and where to paste from next',
+  ],
+  pastedRemoved: [
+    'Pasted list, every row removed',
+    'Nobody was added; no Add button, Cancel goes back to Add guest',
+  ],
   reviewLongName: ['a name past 200 characters', 'Shorten the name to 200 characters or fewer'],
   overview: ['Overview, the counts', 'Six counts, each opening its guests'],
   overviewLoading: ['Overview, counts loading', 'The words stay, the numbers grey'],

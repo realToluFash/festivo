@@ -129,7 +129,7 @@ For `#[InEvent]`:
    at its end or its early end, gets **409 `event_concluded`** instead (sc-3918, 27 Nov).
 3. **A Member's role on the event is found.** A Member with no role on it gets the same
    **404**. An Owner's or an Admin's grants are the organisation's.
-4. **Then the permission**, from the role on the event for a Member. A member without it gets **403 `permission_required`**, with
+4. **Then the permission**, from the role on the event for a Member. With `orHolding:`, holding either of the two permissions is enough, and the refusal names the first (sc-4029). A member without it gets **403 `permission_required`**, with
    the permission named in a `permission` member of the problem. Never an internal policy
    name, never a trace.
 5. **Then the plan, for a change to a setting a plan unlocks**, on `#[InOrganisation]` only

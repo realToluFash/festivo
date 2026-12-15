@@ -16,6 +16,8 @@ export const TELL_STATES = [
   { key: 'tellLink', name: 'Tell guests, Replace link' },
   { key: 'tellSeeWho', name: 'Tell guests, See who' },
   { key: 'tellHeld', name: 'Tell guests, too few credits' },
+  { key: 'tellHeldWhatsApp', name: 'Tell guests, too few credits, WhatsApp only' },
+  { key: 'tellHeldWhatsAppNoEmail', name: 'Tell guests, too few credits, WhatsApp only, no email' },
   { key: 'tellQuiet', name: 'Tell guests, quiet hours' },
   { key: 'tellMerged', name: 'Tell guests, two changes' },
   { key: 'tellMixed', name: 'Tell guests, changes for different guests' },

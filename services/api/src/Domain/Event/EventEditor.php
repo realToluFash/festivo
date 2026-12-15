@@ -5,7 +5,10 @@ declare(strict_types=1);
 namespace App\Domain\Event;
 
 use App\Audit\Auditor;
+use App\Domain\Event\Interfaces\EventStartMovedInterface;
 use App\Domain\Event\Model\ReplyDeadline;
+use App\Domain\Messaging\ChangeNotices\GuestTold;
+use App\Domain\Messaging\ChangeNotices\ToldDetails;
 use App\Domain\Messaging\EventChanges\EventChangeRecorder;
 use App\Domain\Messaging\Model\EventDetails;
 use App\Domain\Messaging\NotificationScheduler;
@@ -32,6 +35,7 @@ use Psl\Iter;
 use Psl\Str;
 use Psl\Vec;
 use Psr\Clock\ClockInterface;
+use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 final readonly class EventEditor
@@ -43,6 +47,7 @@ final readonly class EventEditor
     /** The recorded fields a shift notice tells the staff of (sc-4333): its day and its venue. Any other edit leaves their waiting notice's time alone. */
     private const array TOLD_TO_STAFF = ['startsAt', 'timeZone', 'venueName'];
 
+    /** @param iterable<EventStartMovedInterface> $startMovedListeners */
     public function __construct(
         private EventRules $eventRules,
         private VenueResolver $venueResolver,
@@ -53,10 +58,13 @@ final readonly class EventEditor
         private TranslatorInterface $translator,
         private NotificationScheduler $notificationScheduler,
         private EventChangeRecorder $eventChangeRecorder,
+        private GuestTold $guestTold,
         private ShiftNotices $shiftNotices,
         private ShiftMover $shiftMover,
         private StaffMemberRepository $staffMemberRepository,
         private FinishedBriefings $finishedBriefings,
+        #[AutowireIterator(EventStartMovedInterface::TAG)]
+        private iterable $startMovedListeners,
     ) {
     }
 
@@ -65,7 +73,7 @@ final readonly class EventEditor
      *
      * A type sent as null is refused like a missing one on create: an event, once typed, stays typed (sc-3588).
      * `hosts` replaces the whole list, and an event made live keeps at least one (sc-6713).
-     * A start moved onto or before Reply by moves Reply by to the day before it (sc-3780).
+     * A start moved onto or before Reply by moves Reply by to the day before it (sc-3780), and so does a course's choose-by date (sc-165832).
      * A start moved to another day takes the shifts with it (sc-100276).
      *
      * @param array{name?: string, type?: ?string, startsAt?: string, endsAt?: string, timeZone?: string, currency?: string, venue?: array{name?: ?string, address?: ?string, addressId?: ?string}|null, arrivalNote?: ?string, hosts?: list<string>, replyBy?: ?string} $fields
@@ -98,6 +106,7 @@ final readonly class EventEditor
 
         $before = self::recorded($event);
         $details = EventDetails::of($event);
+        $told = ToldDetails::of($event);
         $startedAt = $event->getStartsAt();
         $phase = EventPhase::of($event->getStatus(), $event->getStartsAt(), $event->getEndsAt(), $this->clock->now());
         $calledOff = EventPhase::calledOff($event->getEndedAt(), $event->getStartsAt());
@@ -163,7 +172,15 @@ final readonly class EventEditor
         if ([] !== $changes) {
             $this->auditor->record(self::UPDATED, 'Event', $event->getId(), Actor::User, $by->getId(), $by->getName(), $changes);
             $this->eventChangeRecorder->edited($event, $by, $details, EventDetails::of($event));
+            $this->guestTold->freeze($event, $told);
             $this->shiftMover->move($event, $startedAt, $event->getStartsAt(), new DateTimeZone($before['timeZone']), $by);
+
+            if (Iter\contains_key($changes, 'startsAt')) {
+                foreach ($this->startMovedListeners as $listener) {
+                    $listener->startMoved($event, new DateTimeZone($before['timeZone']), $by);
+                }
+            }
+
             $this->entityManager->flush();
 
             if ([] !== Dict\select_keys($changes, self::TOLD_TO_STAFF)) {

@@ -38,8 +38,10 @@
   stroke-linejoin: round;
 }
 
+/* The Show switch goes onto a second line, or more, when its buttons do not fit, between buttons and in their order, and no button shrinks below its words (sc-159873, sc-160540). A label wider than the whole row breaks only at its spaces. */
 .rk-views {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--spaceXs);
   padding: 0 var(--space3xl) var(--spaceLg);
   border-bottom: var(--borderCard);
@@ -47,6 +49,8 @@
 }
 
 .rk-view {
+  flex: none;
+  max-width: 100%;
   min-height: var(--sizeHit);
   padding: 0 var(--spaceXl);
   border: var(--borderControl);
@@ -54,6 +58,7 @@
   background: var(--colorCard);
   color: var(--colorInk);
   font: var(--typeButton);
+  overflow-wrap: normal;
   cursor: pointer;
 }
 
@@ -61,6 +66,13 @@
   border-color: var(--colorAccent);
   background: var(--colorAccentTint);
   color: var(--colorAccentText);
+}
+
+/* Up to 640 px Service's own gutter is the switch's edge (sc-160540). */
+@media (width <= 40rem) {
+  .sf .rk-views {
+    padding-inline: 0;
+  }
 }
 
 .rk-card {

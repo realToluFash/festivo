@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it } from 'vitest';
 
@@ -59,6 +59,7 @@ describe('Send reminder from the bar (sc-3981)', () => {
         .map((one) => one.textContent),
     ).toEqual([
       'Mark as invited',
+      'Send invitations',
       'Send reminder',
       'Add to group',
       'Remove from the list',
@@ -120,6 +121,45 @@ describe('Send reminder from the bar (sc-3981)', () => {
 
     await screen.findByText(words, {}, WAIT);
     expect(document.querySelector('.mgc-left-words')?.textContent).toBe(words);
+  });
+
+  it.each(['remindBoth', 'some'])(
+    'keeps ?locale= on the way from %s to New message',
+    SLOW,
+    async (state) => {
+      const router = await at(`/demo/guests/many?state=${state}&locale=fr`);
+
+      if (state === 'some') {
+        const frenchBar = await screen.findByRole('region', { name: 'Invités sélectionnés' }, WAIT);
+
+        fireEvent.click(within(frenchBar).getByRole('button', { name: 'Envoyer un rappel' }));
+      }
+      await waitFor(() => expect(router.state.location.pathname).toBe(MESSAGES), WAIT);
+
+      expect(router.state.location.search).toBe('?locale=fr');
+    },
+  );
+
+  it.each([
+    [
+      'fr',
+      '3 invités qui ont déjà répondu ont été écartés. 2 invités qui n’ont jamais reçu d’invitation ont été écartés.',
+      'Modifier',
+    ],
+    [
+      'pt',
+      '3 convidados que já responderam ficaram de fora. 2 convidados que nunca receberam um convite ficaram de fora.',
+      'Alterar',
+    ],
+  ])('says who was left out, and Change, in ?locale=%s', SLOW, async (locale, words, change) => {
+    await at(`/demo/guests/many?state=remindBoth&locale=${locale}`);
+    await newMessage();
+
+    await screen.findByText(words, {}, WAIT);
+    const line = document.querySelector('.mgc-left-line');
+
+    expect(line?.getAttribute('lang')).toBe(locale);
+    expect(line?.querySelector('button')?.textContent).toBe(change);
   });
 
   it('shows no line when nobody was left out', SLOW, async () => {

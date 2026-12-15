@@ -117,7 +117,7 @@ export interface OrganisationStart {
   transferTwoFactor: boolean;
   /** Transfer ownership opens with Google or Apple already answered and the first candidate chosen, at the code step. */
   transferCodeStep: boolean;
-  /** sc-150613: the organisation in the UK, with Nigeria picked under Country or nothing changed yet. */
+  /** sc-150613, sc-158854: the organisation in the UK with Cuba picked under Country or nothing changed yet, or already in Cuba. */
   country: { saved: string; picked: string | null } | null;
 }
 
@@ -265,10 +265,10 @@ export function organisationStart(
       return {
         ...page,
         screen: 'details',
-        country: { saved: 'GB', picked: state === 'countryNotAvailable' ? 'NG' : null },
+        country: { saved: 'GB', picked: state === 'countryNotAvailable' ? 'CU' : null },
       };
     case 'countryKept':
-      return { ...page, screen: 'details' };
+      return { ...page, screen: 'details', country: { saved: 'CU', picked: null } };
     default:
       return page;
   }
@@ -294,6 +294,19 @@ export const UK_DETAILS: OrganisationDetails = {
   currency: 'GBP',
   timezone: 'Europe/London',
 };
+
+export const CUBA_DETAILS: OrganisationDetails = {
+  ...SAMPLE_DETAILS,
+  countryCode: 'CU',
+  currency: 'USD',
+  timezone: 'America/Havana',
+};
+
+export function startingDetails(country: { saved: string } | null): OrganisationDetails {
+  if (country == null) return SAMPLE_DETAILS;
+
+  return country.saved === 'CU' ? CUBA_DETAILS : UK_DETAILS;
+}
 
 export const MALFORMED_CONTACT = 'hello@ireevents';
 

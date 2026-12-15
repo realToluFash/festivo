@@ -27,6 +27,7 @@ use Psl\Json;
 use Psl\Regex;
 use Psl\Type;
 use Symfony\Component\Routing\RouterInterface;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 final class OnboardingGateTest extends ApiTestCase
 {
@@ -239,7 +240,7 @@ final class OnboardingGateTest extends ApiTestCase
         $body = $this->call('PATCH', '/api/auth/complete-profile', [
             'name' => '  Folake Adeyemi ',
             'organisationName' => 'Ìrè Events',
-            'countryCode' => 'NG',
+            'countryCode' => 'GB',
             'timezone' => 'Africa/Lagos',
         ]);
 
@@ -267,7 +268,7 @@ final class OnboardingGateTest extends ApiTestCase
         $this->verify($user);
         $this->signIn($user);
 
-        $body = $this->call('PATCH', '/api/auth/complete-profile', ['name' => '   ', 'organisationName' => ' ', 'countryCode' => 'NG', 'timezone' => 'Africa/Lagos']);
+        $body = $this->call('PATCH', '/api/auth/complete-profile', ['name' => '   ', 'organisationName' => ' ', 'countryCode' => 'GB', 'timezone' => 'Africa/Lagos']);
 
         self::assertSame(422, $this->client->getResponse()->getStatusCode());
         self::assertSame(
@@ -277,6 +278,53 @@ final class OnboardingGateTest extends ApiTestCase
 
         self::service(EntityManagerInterface::class)->clear();
         self::assertSame([], self::service(MembershipRepository::class)->findActiveFor($user));
+    }
+
+    #[Test]
+    public function aCountryNotSoldIsRefusedAndNeitherTheNameNorTheOrganisationIsSaved(): void
+    {
+        $user = $this->registered('lagos@example.com');
+        $this->verify($user);
+        $this->signIn($user);
+
+        $body = $this->call('PATCH', '/api/auth/complete-profile', [
+            'name' => 'Folake Adeyemi',
+            'organisationName' => 'Ìrè Events',
+            'countryCode' => 'VE',
+            'timezone' => 'America/Caracas',
+            'phoneCountryCode' => 'NG',
+            'phoneNumber' => '0803 555 0142',
+        ]);
+
+        self::assertSame(422, $this->client->getResponse()->getStatusCode());
+        $violations = Type\vec(Type\dict(Type\string(), Type\string()))->coerce($body['violations']);
+        self::assertSame(['countryCode'], \array_column($violations, 'propertyPath'));
+        self::assertSame('Soirely isn’t available in this country.', $violations[0]['message']);
+
+        self::service(EntityManagerInterface::class)->clear();
+        self::assertSame([], self::service(MembershipRepository::class)->findActiveFor($user));
+        self::assertNotSame('Folake Adeyemi', Type\instance_of(User::class)->coerce(self::em()->find(User::class, $user->getId()))->getName());
+        self::assertSame(0, self::service(PhoneNumberRepository::class)->count([]), 'the mobile number is not saved either');
+        self::assertSame([], $this->texts());
+    }
+
+    #[Test]
+    public function aCountryNotSoldIsRefusedInTheLanguageTheAccountAsksIn(): void
+    {
+        $user = $this->registered('caracas-fr@example.com');
+        $this->verify($user);
+        $this->signIn($user);
+
+        $body = $this->call(
+            'PATCH',
+            '/api/auth/complete-profile',
+            ['name' => 'Folake Adeyemi', 'organisationName' => 'Ìrè Events', 'countryCode' => 'VE', 'timezone' => 'America/Caracas'],
+            ['HTTP_ACCEPT_LANGUAGE' => 'fr'],
+        );
+
+        self::assertSame(422, $this->client->getResponse()->getStatusCode());
+        $violations = Type\vec(Type\dict(Type\string(), Type\string()))->coerce($body['violations']);
+        self::assertSame(self::service(TranslatorInterface::class)->trans('validation.country_not_released', [], null, 'fr'), $violations[0]['message']);
     }
 
     /** An invited account joins the inviting organisation, so it is not asked for one. */
@@ -320,7 +368,7 @@ final class OnboardingGateTest extends ApiTestCase
         $body = $this->call('PATCH', '/api/auth/complete-profile', [
             'name' => 'Folake Adeyemi',
             'organisationName' => 'Ìrè Events',
-            'countryCode' => 'NG',
+            'countryCode' => 'GB',
             'timezone' => 'Africa/Lagos',
             'phoneCountryCode' => 'NG',
             'phoneNumber' => '0803 555 0142',
@@ -349,7 +397,7 @@ final class OnboardingGateTest extends ApiTestCase
         $body = $this->call('PATCH', '/api/auth/complete-profile', [
             'name' => ' ',
             'organisationName' => 'Ìrè Events',
-            'countryCode' => 'NG',
+            'countryCode' => 'GB',
             'timezone' => 'Africa/Lagos',
             'phoneCountryCode' => 'NG',
             'phoneNumber' => '803 55',
@@ -456,15 +504,16 @@ final class OnboardingGateTest extends ApiTestCase
 
     /**
      * @param array<string, mixed>|null $body
+     * @param array<string, string>     $server
      *
      * @return array<string, mixed>
      */
-    private function call(string $method, string $path, ?array $body = null): array
+    private function call(string $method, string $path, ?array $body = null, array $server = []): array
     {
         $this->client->request(
             $method,
             $path,
-            server: ['CONTENT_TYPE' => 'application/json'],
+            server: ['CONTENT_TYPE' => 'application/json', ...$server],
             content: null === $body ? null : Json\encode($body),
         );
 

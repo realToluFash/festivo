@@ -31,6 +31,7 @@ import {
   BAR_MS,
   JOBS,
   NAME_MAX,
+  ORGANISATION,
   STATION_GROUPS,
   detailsNext,
   draftOf,
@@ -80,6 +81,8 @@ import {
 } from './staffText.ts';
 import { PanelFoot, PanelTop, Select, StaffTabs } from './Stations.tsx';
 import { staffLangOf } from './staffTabs.ts';
+import { LINK_REFUSAL, refusalFocus, rosterStoppedWhen, textPressed } from './rosterStopped.ts';
+import { StoppedNotice, StoppedRefusal } from './SendingStopped.tsx';
 import { useSwitcherStart } from './switcher.ts';
 import './guests.css';
 import './menu.css';
@@ -178,7 +181,23 @@ function RosterView({
   const [checking, setChecking] = useState(first.checking);
   const [pressing, setPressing] = useState(false);
   const [checkFailed, setCheckFailed] = useState(first.checkFailed);
+  const [stopRefused, setStopRefused] = useState<{ at: string; n: number } | null>(null);
   const focusAfter = useRef<string | null>(null);
+  const textTimers = useRef(new Set<number>());
+  useEffect(() => {
+    const timers = textTimers.current;
+    return () => {
+      for (const timer of timers) window.clearTimeout(timer);
+      timers.clear();
+    };
+  }, []);
+  const later = (run: () => void, ms: number) => {
+    const timer = window.setTimeout(() => {
+      textTimers.current.delete(timer);
+      run();
+    }, ms);
+    textTimers.current.add(timer);
+  };
   const { manage, finished, erased } = first;
   const bf = useBriefing({
     first: first.briefing,
@@ -366,7 +385,7 @@ function RosterView({
     if (held?.id === id) setHeld(null);
     const issue = () =>
       new Promise<string>((resolve, reject) =>
-        window.setTimeout(
+        later(
           () => (first.copy === 'notIssued' ? reject(new Error('503')) : resolve(SAMPLE_LINK)),
           ISSUE_MS,
         ),
@@ -413,7 +432,11 @@ function RosterView({
 
   function ask(target: string) {
     setCheckFailed(false);
-    setChecking(target);
+    const pressed = textPressed(first.messagesStopped, target);
+    const refused = pressed.refused;
+    setStopRefused((was) => (refused == null ? null : { at: refused, n: (was?.n ?? 0) + 1 }));
+    if (refused != null) focusAfter.current = refusalFocus(refused);
+    setChecking(pressed.check);
   }
 
   function closeCheck() {
@@ -426,7 +449,7 @@ function RosterView({
     if (sms == null || checking == null || pressing) return;
     const target = checking;
     setPressing(true);
-    window.setTimeout(() => {
+    later(() => {
       setPressing(false);
       if (sms.refused) {
         setCheckFailed(true);
@@ -449,10 +472,9 @@ function RosterView({
               : [TW.sendingTo(shown(target).name)],
       );
       focusAfter.current = target === 'all' ? 'rs-roster' : `rs-copy-${target}`;
-      window.setTimeout(() => {
+      later(() => {
         setEntries((was) => was.map((one) => reported(one, sms)));
-        if (sms.undelivered)
-          window.setTimeout(() => setEntries((was) => was.map(bounced)), SENT_MS);
+        if (sms.undelivered) later(() => setEntries((was) => was.map(bounced)), SENT_MS);
       }, SENT_MS);
     }, ISSUE_MS);
   }
@@ -513,6 +535,9 @@ function RosterView({
         </p>
         <div className="mn-split">
           <div className="mn-list">
+            {first.messagesStopped && (
+              <StoppedNotice organisation={ORGANISATION} when={rosterStoppedWhen(event.timeZone)} />
+            )}
             {bf.card}
             <section className="sn-card">
               <div className="sn-card-top">
@@ -546,6 +571,14 @@ function RosterView({
                   </button>
                 )}
               </div>
+              {stopRefused?.at === 'all' && (
+                <StoppedRefusal
+                  key={stopRefused.n}
+                  id={refusalFocus('all')}
+                  words={LINK_REFUSAL}
+                  mark={NOT_SENT}
+                />
+              )}
               {rows.length === 0 ? (
                 <div className="rs-empty">
                   <Glyph name="staff" size={28} weight={2} />
@@ -653,6 +686,18 @@ function RosterView({
                               />
                             </td>
                           </tr>
+                          {stopRefused?.at === one.id && (
+                            <tr className="rs-held-row">
+                              <td colSpan={span}>
+                                <StoppedRefusal
+                                  key={stopRefused.n}
+                                  id={refusalFocus(one.id)}
+                                  words={LINK_REFUSAL}
+                                  mark={NOT_SENT}
+                                />
+                              </td>
+                            </tr>
+                          )}
                           {held?.id === one.id && (
                             <tr className="rs-held-row">
                               <td colSpan={span}>
@@ -808,6 +853,8 @@ function RosterView({
     </div>
   );
 }
+
+const NOT_SENT = <span className="bf-mark is-none" aria-hidden="true" />;
 
 function firstSaid(first: RosterStart, LW: RosterWords['lw']): string {
   if (first.briefing?.said != null) return first.briefing.said;

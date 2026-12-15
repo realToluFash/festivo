@@ -1,3 +1,4 @@
+import i18next from 'i18next';
 import { describe, expect, it } from 'vitest';
 
 import type { Invoice } from './supportBilling.ts';
@@ -56,6 +57,18 @@ describe('refunds in the support console (sc-147456)', () => {
     expect(atOnceUpTo('EUR', { day: '2026-12-11', usd: 1.0842, gbp: 0.8371 })).toBe(9_223);
   });
 
+  it('weighs the USD value rounded to the cent, the figure the approver reads (sc-172063)', () => {
+    const pound = { day: '2026-12-11', usd: 1.0842, gbp: 0.8371 };
+    const euro = { day: '2026-12-11', usd: 1.0843, gbp: 0.8371 };
+
+    expect(waitsForApproval(7_721, 'GBP', pound)).toBe(false);
+    expect(waitsForApproval(7_722, 'GBP', pound)).toBe(true);
+    expect(atOnceUpTo('GBP', pound)).toBe(7_721);
+    expect(waitsForApproval(9_223, 'EUR', euro)).toBe(false);
+    expect(waitsForApproval(9_224, 'EUR', euro)).toBe(true);
+    expect(atOnceUpTo('EUR', euro)).toBe(9_223);
+  });
+
   it('refuses Part at 0 or less, in a shape that is not money, or above what is left', () => {
     const part = (amount: string) =>
       checkRefund({ how: 'part', amount, reason: 'r' }, 24_900, 'USD');
@@ -102,17 +115,18 @@ describe('refunds in the support console (sc-147456)', () => {
   });
 
   it('names each status with its amount, nothing refunded until the webhook says so', () => {
-    expect(statusWords(paid())).toBe('Paid');
-    expect(statusWords(paid({ open: { look: 'requested', cents: 6_000 } }))).toBe(
+    const words = (payment: Payment) => statusWords(payment, i18next.t);
+    expect(words(paid())).toBe('Paid');
+    expect(words(paid({ open: { look: 'requested', cents: 6_000 } }))).toBe(
       'Refund requested · $60',
     );
     expect(lookOf(paid({ open: { look: 'requested', cents: 24_900 } }))).toBe('requested');
-    expect(statusWords(paid({ refunded: 6_000 }))).toBe('Partly refunded · $60');
-    expect(statusWords(paid({ refunded: 24_900 }))).toBe('Refunded');
-    expect(statusWords(paid({ open: { look: 'declined', cents: 6_050 } }))).toBe(
+    expect(words(paid({ refunded: 6_000 }))).toBe('Partly refunded · $60');
+    expect(words(paid({ refunded: 24_900 }))).toBe('Refunded');
+    expect(words(paid({ open: { look: 'declined', cents: 6_050 } }))).toBe(
       'Refund declined · $60.50',
     );
-    expect(statusWords(paid({ open: { look: 'awaiting', cents: 24_900 } }))).toBe(
+    expect(words(paid({ open: { look: 'awaiting', cents: 24_900 } }))).toBe(
       'Awaiting approval · $249',
     );
   });

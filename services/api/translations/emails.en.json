@@ -154,8 +154,15 @@
     "signInRules.changed.footer": "You're getting this because you're a member of {organisation}.",
     "organisationDeleted.subject": "{organisation} has been deleted",
     "organisationDeleted.body": "{name} deleted {organisation} on {when}. From that moment nobody can reach it, its events or anything in them.",
+    "organisationDeleted.closed": "Soirely closed {organisation} on {when}, as clause 7.4 of Soirely's Terms allows. From that moment nobody can reach it, its events or anything in them.",
     "organisationDeleted.restore": "Soirely support can restore it until {deadline}; after that it is gone for good.",
     "organisationDeleted.footer": "You're getting this because you were a member of {organisation}.",
+    "messagesStopped.subject": "Messages from {organisation} are stopped",
+    "messagesStopped.body": "Soirely stopped every message from {organisation} to guests, staff and clients on {when}, as clause 7.4 of Soirely's Terms allows. Your events, guests and team are untouched, and nothing is sent by email, text or WhatsApp until Soirely lets messages go again.",
+    "messagesStopped.footer": "You're getting this because you are an owner of {organisation}.",
+    "messagesResumed.subject": "Messages from {organisation} can go again",
+    "messagesResumed.body": "Soirely let messages from {organisation} go again on {when}. Messages that were due while they were stopped were not sent, so send again anything still needed.",
+    "messagesResumed.footer": "You're getting this because you are an owner of {organisation}.",
     "organisationExport.subject": "Your export of {organisation} is ready",
     "organisationExport.body": "The archive of everything {organisation} holds, which you asked for on {when}, is ready. It downloads once, until {deadline}, and only for you, signed in.",
     "organisationExport.download": "Download it: {link}",
@@ -265,5 +272,7 @@
     "retentionNotice.event": "· {event}, ended {day}",
     "retentionNotice.what": "Each guest’s name and contact details go, for that event only. Their reply, seat and place in the counts, and the event’s costs, stay. Erased details can’t come back.",
     "retentionNotice.hold": "To keep an event out of this run, hold it back before {instant}. An owner or an admin can do this in Settings > Data and control > Delete guest data after an event, with a reason. It stays out of every run until an owner or an admin releases it:",
-    "retentionNotice.footer": "You're getting this because you are an owner or an admin of {organisation}."
+    "retentionNotice.export": "Nobody can hold an event back on your plan. To keep an event’s guest list first, open its Guests page and choose Export. Each event is exported on its own.",
+    "retentionNotice.footer": "You're getting this because you are an owner or an admin of {organisation}.",
+    "planEnquiry.trialEnds": "The organisation is on an Enterprise trial until {day}."
 }

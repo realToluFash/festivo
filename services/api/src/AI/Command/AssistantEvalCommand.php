@@ -11,7 +11,9 @@ use App\AI\Evaluation\Report;
 use App\AI\Evaluation\SetRunner;
 use App\AI\Exception\CeilingUnkept;
 use App\AI\Factory\AssistantFactory;
+use App\AI\Model\Setting;
 use App\Enum\AssistantContext;
+use App\Enum\Effort;
 use Psl\File;
 use Psl\Filesystem;
 use Psl\IO;
@@ -39,8 +41,6 @@ final readonly class AssistantEvalCommand
         private ClockInterface $clock,
         #[Autowire('%kernel.project_dir%')]
         private string $projectDir,
-        #[Autowire('%env(ASSISTANT_EFFORT)%')]
-        private string $effort,
     ) {
     }
 
@@ -57,6 +57,10 @@ final readonly class AssistantEvalCommand
         ?float $project = null,
         #[Option(description: 'Send only this question, twice in a row, to see whether the second reads the cache')]
         ?string $twice = null,
+        #[Option(description: 'The model to run on, to compare it with the context\'s own (default: the context\'s primary)')]
+        ?string $model = null,
+        #[Option(description: 'The effort to run at: low, medium, high, xhigh or max (default: the context\'s primary\'s)')]
+        ?string $effort = null,
     ): int {
         if ('' !== (\getenv('CI') ?: '')) {
             return self::refuse($io, 'Evaluation runs never run in CI.');
@@ -67,6 +71,15 @@ final readonly class AssistantEvalCommand
         if (null === $known) {
             return self::refuse($io, Str\format('No context named "%s". The contexts are: %s.', $context, Str\join(Vec\map(AssistantContext::cases(), static fn (AssistantContext $c): string => $c->value), ', ')));
         }
+
+        $chosenEffort = null === $effort ? null : Effort::tryFrom($effort);
+
+        if (null !== $effort && null === $chosenEffort) {
+            return self::refuse($io, Str\format('No effort named "%s". The efforts are: %s.', $effort, Str\join(Vec\map(Effort::cases(), static fn (Effort $e): string => $e->value), ', ')));
+        }
+
+        $primary = Setting::primary($known);
+        $setting = new Setting($model ?? $primary->model, $chosenEffort ?? $primary->effort, $primary->timeoutSeconds);
 
         if (null !== $project && null === $ceiling) {
             return self::refuse($io, 'A projection needs a ceiling to project against: give --ceiling with --project.');
@@ -95,12 +108,12 @@ final readonly class AssistantEvalCommand
         $startedAt = $this->clock->now();
 
         try {
-            $asked = $this->setRunner->run($assistant, $known, $questions, $set->fixtures, $limit, $io->writeln(...));
+            $asked = $this->setRunner->run($assistant, $setting, $known, $questions, $set->fixtures, $limit, $io->writeln(...));
         } catch (CeilingUnkept $e) {
             return self::refuse($io, $e->getMessage());
         }
 
-        $report = new Report($known, $assistant->model(), $this->effort, $commit, $startedAt, $asked->runs, $asked->price, $asked->notRun, $asked->stopped, null !== $twice, $limit);
+        $report = new Report($known, $setting->model, $setting->effort->value, $commit, $startedAt, $asked->runs, $asked->price, $asked->notRun, $asked->stopped, null !== $twice, $limit);
         Filesystem\create_directory($this->projectDir . '/' . self::REPORTS);
         File\write($this->projectDir . '/' . self::REPORTS . '/' . $report->fileName(), $report->markdown(), File\WriteMode::MustCreate);
         $io->writeln(Str\format('USD %.4f spent.', $report->usd() ?? 0.0));

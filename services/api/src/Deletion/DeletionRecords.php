@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Deletion;
 
+use App\Deletion\Exception\EntriesUnreadable;
 use App\Deletion\Model\RecordedDeletion;
 use App\Entity\UnsentDeletion;
 use App\Enum\RecordedDeletionKind;
@@ -11,7 +12,6 @@ use App\Storage\ObjectStore;
 use DateInterval;
 use DateTimeImmutable;
 use DateTimeZone;
-use Psl\Iter;
 use Psl\Json;
 use Psl\Type;
 use Psl\Vec;
@@ -29,6 +29,7 @@ final readonly class DeletionRecords
     public function __construct(
         private ObjectStore $objectStore,
         private ClockInterface $clock,
+        private KeptEntries $keptEntries,
     ) {
     }
 
@@ -48,16 +49,18 @@ final readonly class DeletionRecords
         );
     }
 
-    /** @return list<RecordedDeletion> how each thing named stands: every entry still kept, with only the things no later entry names */
+    /**
+     * @return list<RecordedDeletion> how each thing named stands: every entry still kept, with only the things no later entry names
+     *
+     * @throws EntriesUnreadable naming every entry it could not read, before any is returned: without one, the latest entry for a thing may be the wrong one
+     */
     public function latest(): array
     {
         $before = $this->expiredBefore();
         $named = [];
         $latest = [];
 
-        foreach (Vec\reverse(Vec\sort($this->objectStore->keptUnder(self::PREFIX))) as $key) {
-            $entry = $this->read($key);
-
+        foreach (Vec\reverse($this->keptEntries->readAll(self::PREFIX, 'deletion', $this->parse(...))) as $entry) {
             if ($entry->happenedAt < $before) {
                 continue;
             }
@@ -81,13 +84,8 @@ final readonly class DeletionRecords
     public function discardExpired(): int
     {
         $before = $this->expiredBefore();
-        $expired = Vec\filter($this->objectStore->keptUnder(self::PREFIX), fn (string $key): bool => $this->read($key)->happenedAt < $before);
 
-        foreach ($expired as $key) {
-            $this->objectStore->discardKept($key);
-        }
-
-        return Iter\count($expired);
+        return $this->keptEntries->discardExpired(self::PREFIX, 'deletion', fn (string $json): bool => $this->parse($json)->happenedAt < $before);
     }
 
     private function expiredBefore(): DateTimeImmutable
@@ -95,7 +93,7 @@ final readonly class DeletionRecords
         return $this->clock->now()->sub(new DateInterval(self::KEPT_FOR));
     }
 
-    private function read(string $key): RecordedDeletion
+    private function parse(string $json): RecordedDeletion
     {
         $entry = Type\shape([
             'kind' => Type\backed_enum(RecordedDeletionKind::class),
@@ -104,7 +102,7 @@ final readonly class DeletionRecords
             'putBack' => Type\bool(),
             'by' => Type\nullable(Type\string()),
             'removal' => Type\nullable(Type\string()),
-        ])->coerce(Json\decode($this->objectStore->readKept($key)));
+        ])->coerce(Json\decode($json));
 
         return new RecordedDeletion(
             $entry['kind'],

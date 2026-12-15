@@ -155,6 +155,15 @@ describe('The day on the guest’s page (sc-3899)', () => {
     expect(rows(friday)[3]).toBe('17:45Dinner · Ballroom');
   });
 
+  it('shows expected times under the event’s details for a guest not coming', SLOW, async () => {
+    await guest('programmeHappeningNotComing');
+    const programme = section('Programme');
+    const friday = within(programme).getAllByRole('list')[1] as HTMLElement;
+
+    expect(programme.parentElement?.classList.contains('gp-details')).toBe(true);
+    expect(rows(friday)[3]).toBe('17:35Dinner · Ballroom');
+  });
+
   it('is kept after the end with planned times, as a keepsake', SLOW, async () => {
     await guest('programmeFinished');
     const lists = within(section('Programme')).getAllByRole('list');

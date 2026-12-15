@@ -188,15 +188,15 @@ export const NEW_ACCOUNT_PAGES: { name: string; states: { name: string; to: stri
       { name: 'A few details', to: at('details') },
       { name: 'Refused', to: at('details', 'refused') },
       {
-        name: 'An English (Nigeria) browser: Nigeria, not available',
+        name: 'A Spanish (Cuba) browser: Cuba, not available',
         to: at('details', 'country-not-available'),
       },
       {
-        name: 'Nigeria, Save and continue pressed: nothing saved',
+        name: 'Cuba, Save and continue pressed: nothing saved',
         to: at('details', 'country-not-available-saved'),
       },
       {
-        name: 'Blank organisation name, Nigeria and a short number: three lines at once',
+        name: 'Blank organisation name, Cuba and a short number: three lines at once',
         to: at('details', 'country-not-available-three'),
       },
     ],
@@ -419,3 +419,16 @@ export const WAYS_IN_PAGES: { name: string; states: { name: string; to: string }
     ],
   },
 ];
+
+export interface FoldParts {
+  leadBottom: number;
+  supports: number;
+  ask: number;
+  gap: number;
+  window: number;
+}
+
+/** sc-166422 (pm, #166522): the supports sit above the ask only where the ask, after them, still ends before the first scroll. */
+export function supportsFitAboveAsk(parts: FoldParts): boolean {
+  return parts.leadBottom + parts.gap + parts.supports + parts.gap + parts.ask <= parts.window;
+}

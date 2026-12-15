@@ -57,17 +57,17 @@
   font: 500 15px/1.4 var(--fontFamily);
 }
 
-/* Once the desk is one column (deskReflow.css), the bar docks to the foot of the screen with its pills wrapping. */
+/* Once the desk is one column (deskReflow.css), the bar and the line docked alone sit at the foot of the screen, as the product does at this width: above the empty event too (sc-173674). */
 @media (width <= 40rem) {
-  .gb .gb-dock {
+  .gb .gm-dock {
     position: fixed;
     inset: auto var(--spaceMd) var(--spaceMd);
     z-index: 2;
     background: none;
   }
 
-  .gb:has(.gm-bar, .gm-said:not(:empty)) .gm-list {
-    padding-bottom: 240px;
+  .gb .gs-page:has(.gm-bar, .gm-said:not(:empty)) {
+    padding-bottom: max(240px, 50dvh);
   }
 
   .gb .gm-bar,
@@ -75,8 +75,38 @@
     padding: var(--spaceMd);
   }
 
+  /* sc-166734: six pills and Clear in French or Portuguese would stand taller than a 320 px screen, so the dock keeps to half of it and scrolls within. */
+  .gb .gm-bar {
+    max-height: 50dvh;
+    overflow-y: auto;
+  }
+
+  /* sc-173674: the line docked alone keeps to the same half (twelve arrived guests named, in French or Portuguese) and scrolls within; the focus lands on it, so the arrow keys scroll it. */
+  .gb .gm-said {
+    max-height: 50dvh;
+    overflow-y: auto;
+    border-radius: var(--radiusInset);
+  }
+
+  /* Two to a row, the primary across both, each pill's words wrapping inside it rather than past the screen's edge. */
   .gb .gm-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     width: 100%;
+  }
+
+  .gb .gm-actions .gs-pill {
+    align-self: stretch;
+    height: auto;
+    min-height: var(--sizeHit);
+    padding: var(--spaceXs) var(--spaceSm);
+    line-height: 1.2;
+    white-space: normal;
+    text-align: center;
+  }
+
+  .gb .gm-actions .gs-pill.is-primary {
+    grid-column: 1 / -1;
   }
 
   .gb .gm-actions .desk-text {

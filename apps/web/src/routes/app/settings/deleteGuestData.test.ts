@@ -7,6 +7,7 @@ import {
   cardOf,
   guestDataRow,
   holdRefusalWords,
+  isFixed,
   pageRefusalWords,
   questionOf,
   reasonFault,
@@ -153,7 +154,7 @@ describe('the card and the hub row', () => {
     });
   });
 
-  it('shows only the lock to an organisation never on Enterprise', () => {
+  it('shows only the lock to an organisation that left Enterprise with it Off', () => {
     const free = page({ plan: 'free', firstRun: null });
 
     expect(cardOf(t, free, 'Ìrè Events', day, null).step).toBe('contact');
@@ -169,6 +170,69 @@ describe('the card and the hub row', () => {
       line: 'Only an owner can turn this on.',
       step: null,
     });
+  });
+});
+
+describe('never on Enterprise (sc-150569)', () => {
+  const fixed = (events: RunEvent[]) =>
+    page({
+      plan: 'free',
+      ownerChanges: true,
+      periodDays: 365,
+      firstRun: null,
+      nextRun: {
+        at: '2026-10-24T13:20:00+00:00',
+        written: RUN,
+        followingAt: 'y',
+        following: FOLLOWING,
+        events,
+      },
+    });
+
+  it('reads 365 days and the next run, to an Owner and an Admin alike, with nothing to choose', () => {
+    const card = {
+      says: 'Guests’ details are erased 365 days after an event ends',
+      line: 'Owners and admins are emailed 7 days before any run with events in it.',
+      step: null,
+    };
+
+    expect(isFixed(fixed([WEDDING]))).toBe(true);
+    expect(cardOf(t, fixed([WEDDING]), 'Lumen', day, null)).toEqual(card);
+    expect(cardOf(t, { ...fixed([WEDDING]), ownerChanges: false }, 'Lumen', day, null)).toEqual(
+      card,
+    );
+  });
+
+  it('drops the lock from the hub row, and counts the next run as Enterprise does', () => {
+    expect(guestDataRow(t, fixed([WEDDING, LAUNCH]))).toEqual({
+      line: `After 365 days · next run ${RUN}, 2 events`,
+      locked: false,
+    });
+    expect(guestDataRow(t, fixed([])).line).toBe(`After 365 days · next run ${RUN}, no events`);
+  });
+
+  it('is not the rule of one that left Enterprise with it Off', () => {
+    expect(isFixed(page({ plan: 'free', periodDays: null }))).toBe(false);
+    expect(isFixed(page({ plan: 'left', periodDays: 90 }))).toBe(false);
+  });
+
+  it('puts a run with events on the hub card, and otherwise says what still comes with Enterprise', () => {
+    const exported = { owner: true, export: null, nextAllowedAt: null, nextAllowed: null };
+    const domains = { plan: 'free' as const, ownerChanges: true, domains: [] };
+
+    expect(hubCard(t, exported, domains, fixed([WEDDING, LAUNCH]), 'Lumen', 'en')).toMatchObject({
+      does: 'checkRun',
+      says: `Next run · ${RUN}`,
+      line: '2 events are in the next run.',
+    });
+    expect(hubCard(t, exported, domains, fixed([]), 'Lumen', 'en')).toEqual({
+      does: 'enterprise',
+      says: 'Email domains and the audit log come with Enterprise',
+      line: 'Email domains and the audit log. Guests’ details are erased 365 days after an event, and on Enterprise an owner chooses how long. Export all data, a guest’s request and the assistant are on every plan.',
+    });
+    expect(hubCard(t, exported, domains, page({ plan: 'free' }), 'Lumen', 'en').says).toBe(
+      'These come with Enterprise',
+    );
   });
 });
 

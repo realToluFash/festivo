@@ -1,0 +1,36 @@
+# sc-59426: the waiter answers an asked guest at ${TABLE} on Floor with the API stopped through batch/helper.js: the notice under the table's strip, then gone on reconnect without a tap. The API is brought back when the check ends. Needs ${METRO_URL}, ${EVENT_ID}, ${TABLE}, ${L}, ${ORIENT}.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}/floor?tab=service
+- extendedWaitUntil: { visible: { id: 'service.tab.floor' }, timeout: 30000 }
+- tapOn: { id: 'service.tab.floor' }
+- extendedWaitUntil: { visible: { id: floor.list }, timeout: 40000 }
+- scrollUntilVisible: { element: { id: 'floor.row.${TABLE}' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'floor.row.${TABLE}' }
+- extendedWaitUntil: { visible: { id: floor.table }, timeout: 15000 }
+- scrollUntilVisible: { element: { id: 'ask\.choose\..*' }, timeout: 20000 }
+- waitForAnimationToEnd: { timeout: 2000 }
+- extendedWaitUntil: { visible: { id: 'ask\.choose\..*' }, timeout: 5000 }
+- takeScreenshot: floor-${L}-beforeOffline
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=offline
+- tapOn: { id: 'ask\.choose\..*' }
+- waitForAnimationToEnd: { timeout: 3000 }
+- scrollUntilVisible: { element: { id: 'floor.answerOffline' }, direction: UP, timeout: 20000 }
+- extendedWaitUntil: { visible: { id: 'floor.answerOffline' }, timeout: 5000 }
+- takeScreenshot: floor-${L}-answerOffline
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=up
+- extendedWaitUntil: { notVisible: { id: 'floor.answerOffline' }, timeout: 90000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: floor-${L}-answerReconnected

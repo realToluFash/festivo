@@ -10,6 +10,7 @@ use App\AI\Exception\AssistantRefused;
 use App\AI\Exception\AssistantUnavailable;
 use App\AI\Model\Answer;
 use App\AI\Model\Ask;
+use App\AI\Model\Setting;
 use App\AI\Model\Turn;
 use App\AI\SystemPrompt;
 use App\Enum\AssistantContext;
@@ -102,11 +103,10 @@ final class AgentGatewayContractTest extends TestCase
             new SystemPrompt(new MockClock('2026-10-21 09:00:00')),
             new NullLogger(),
             'sk-synthetic',
-            'claude-opus-5-5',
         );
 
         try {
-            return $assistant->chat(new Ask(AssistantContext::cases()[0], [Turn::user('How many said yes?')]));
+            return $assistant->chat(new Ask(AssistantContext::cases()[0], [Turn::user('How many said yes?')]), Setting::primary(AssistantContext::cases()[0]));
         } catch (Throwable $e) {
             return $e;
         }

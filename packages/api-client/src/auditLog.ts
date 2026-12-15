@@ -83,6 +83,8 @@ export interface AuditEntry {
   address: string | null;
   device: string | null;
   reference: string;
+  /** The interaction whose answer proposed the change the person accepted; null for any other entry (sc-3985). */
+  assistantProposedIn: string | null;
 }
 
 export interface AuditPerson {
@@ -194,7 +196,8 @@ function asEntry(raw: unknown): AuditEntry | null {
     typeof raw.action !== 'string' ||
     typeof raw.reference !== 'string' ||
     !text(raw.address) ||
-    !text(raw.device)
+    !text(raw.device) ||
+    !text(raw.assistantProposedIn)
   )
     return null;
 
@@ -214,6 +217,7 @@ function asEntry(raw: unknown): AuditEntry | null {
     address: raw.address,
     device: raw.device,
     reference: raw.reference,
+    assistantProposedIn: raw.assistantProposedIn,
   };
 }
 

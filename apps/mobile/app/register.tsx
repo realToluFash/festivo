@@ -9,11 +9,13 @@ import { api } from '../src/api.ts';
 import { FOCUS_WAITS, onArrival, useFocusOnArrival } from '../src/components/arrivalFocus.ts';
 import { PrimaryButton } from '../src/components/Buttons.tsx';
 import { focusChecked, keysStayDown } from '../src/components/Field.tsx';
+import { LegalLinks } from '../src/components/LegalLinks.tsx';
 import { AboveKeyboardView } from '../src/components/Screen.tsx';
 import { Notice } from '../src/components/Notice.tsx';
 import { dateLocale } from '../src/i18n/index.ts';
+import { useFieldRefusal } from '../src/kit/fieldRefusal.ts';
 import { emailMessage } from '../src/kit/formChecks.ts';
-import { useReadOut } from '../src/components/ReadOut.tsx';
+import { useReadOut, useSendingWords } from '../src/components/ReadOut.tsx';
 import { holdRegistration } from '../src/pendingRegistration.ts';
 import {
   type RegistrationFieldError,
@@ -48,6 +50,7 @@ export default function Register() {
   const opensOnEmail = params.email != null && params.timedOut == null;
   const long = meetsPasswordLength(password);
   const busy = status.kind === 'submitting';
+  const sendingSaid = useSendingWords(busy ? t('register.submitting') : undefined);
   const locked = status.kind === 'rateLimited';
   const liftsAt = locked ? status.liftsAt : null;
   const refused = status.kind === 'refused' ? status.fields : {};
@@ -89,6 +92,8 @@ export default function Register() {
     return checked[which] ?? refusalWords(refused[which], t);
   }
 
+  const [, reportRefusal, errorAttempt] = useFieldRefusal<void>(undefined);
+
   async function submit(): Promise<void> {
     if (busy || locked) return;
 
@@ -104,6 +109,7 @@ export default function Register() {
 
     const first = (['name', 'email', 'password'] as const).find((which) => which in found);
     if (first != null) {
+      reportRefusal();
       focusChecked({ name: nameField, email: emailField, password: passwordField }[first]);
       return;
     }
@@ -114,10 +120,13 @@ export default function Register() {
     try {
       // Every address gets this same answer, so where it goes next says nothing either.
       await holdRegistration(await api.register(email.trim(), name.trim(), password));
+      await sendingSaid();
       setStatus({ kind: 'ready' });
       router.push('/verify-email');
     } catch (error) {
-      setStatus(registrationRefusal(error, dateLocale()));
+      const refusal = registrationRefusal(error, dateLocale());
+      setStatus(refusal);
+      if (refusal.kind === 'refused') reportRefusal();
     }
   }
 
@@ -148,13 +157,17 @@ export default function Register() {
         />
       }
       foot={
-        <PrimaryButton
-          label={busy ? t('register.submitting') : t('register.submit')}
-          onPress={() => void submit()}
-          busy={busy}
-          off={locked}
-          testID="register.submit"
-        />
+        <View>
+          <PrimaryButton
+            label={t('register.submit')}
+            busyLabel={t('register.submitting')}
+            onPress={() => void submit()}
+            busy={busy}
+            off={locked}
+            testID="register.submit"
+          />
+          <LegalLinks style={styles.legal} />
+        </View>
       }
     >
       <Heading title={t('register.title')} {...(line != null && { intro: line })} />
@@ -198,7 +211,7 @@ export default function Register() {
           autoFocus={!FOCUS_WAITS && opensOnName}
           testID="register.name"
         />
-        {said.name != null && <Says words={said.name} />}
+        {said.name != null && <Says words={said.name} attempt={errorAttempt} />}
       </AboveKeyboardView>
       <AboveKeyboardView style={styles.next}>
         <InsideField
@@ -219,7 +232,7 @@ export default function Register() {
           autoFocus={!FOCUS_WAITS && opensOnEmail}
           testID="register.email"
         />
-        {said.email != null && <Says words={said.email} />}
+        {said.email != null && <Says words={said.email} attempt={errorAttempt} />}
       </AboveKeyboardView>
       <AboveKeyboardView style={styles.next}>
         <InsideField
@@ -244,10 +257,11 @@ export default function Register() {
           testID="register.password"
         />
         {said.password != null && said.password !== '' ? (
-          <Says words={said.password} />
+          <Says words={said.password} attempt={errorAttempt} />
         ) : (
           <FieldLine
             words={t('register.ruleLength', { count: PASSWORD_MINIMUM_LENGTH })}
+            attempt={errorAttempt}
             tone={long ? 'met' : said.password != null ? 'wrong' : 'unmet'}
           />
         )}
@@ -267,6 +281,7 @@ function refusalWords(
 }
 
 const styles = StyleSheet.create({
+  legal: { marginTop: tokens.spaceXxs },
   notice: { marginTop: tokens.spaceXl },
   first: { marginTop: tokens.spaceXl },
   next: { marginTop: tokens.spaceXl },

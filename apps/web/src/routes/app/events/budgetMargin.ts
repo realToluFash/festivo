@@ -111,19 +111,6 @@ export function shareWords(t: TFunction, share: string | null, locale: string): 
   return share == null ? t('budget.margin.noFigure') : percentWords(share, locale, 1);
 }
 
-/** The card's ranges in whole units (sc-92, "Picked, 7 Nov"): one figure when both ends agree. */
-export function wholeRange(
-  t: TFunction,
-  pair: MarginFigures['client'],
-  currency: string,
-  locale: string,
-): string {
-  const low = wholeMoney(pair.confirmed, currency, locale);
-  const high = wholeMoney(pair.potential, currency, locale);
-
-  return low === high ? low : t('budget.range', { low, high });
-}
-
 export function shareRange(t: TFunction, figures: MarginFigures, locale: string): string {
   const low = shareWords(t, figures.share.confirmed, locale);
   const high = shareWords(t, figures.share.potential, locale);

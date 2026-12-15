@@ -50,4 +50,10 @@ enum Paper: string
     {
         return Math\round($this->cardMillimetres(), 1) . 'mm';
     }
+
+    /** The middle of a card's half, where a table's name is centred. */
+    public function faceMiddle(): string
+    {
+        return Math\round($this->cardMillimetres() / 4, 2) . 'mm';
+    }
 }

@@ -10,11 +10,16 @@ import {
   SAMPLE_EVENT,
   STARTS_LATER,
   TELL,
+  changeId,
   changeOutOf,
   filled,
+  keepInbox,
+  keptInbox,
   many,
   toldOf,
+  usesKey,
 } from './messages.ts';
+import { waitWords } from './messagesSms.ts';
 import type { TellState } from './messagesTellStates.ts';
 
 export type TellKind =
@@ -146,6 +151,25 @@ const MENU_ONE: Figures = {
   balance: BALANCE,
 };
 
+/** An audience whose only paid channel is WhatsApp: four guests by WhatsApp, none by text (sc-171830, #175622). */
+const WHATSAPP_ONLY: Figures = {
+  ...STANDARD,
+  pills: [
+    { channel: 'email', count: 128 },
+    { channel: 'whatsApp', count: 4 },
+  ],
+  credits: 20,
+};
+
+/** Four guests reached by WhatsApp alone: no email, no texts (sc-171830, #175688). */
+const WHATSAPP_NO_EMAIL: Figures = {
+  count: 4,
+  pills: [{ channel: 'whatsApp', count: 4 }],
+  unreachable: [],
+  credits: 10,
+  balance: 10,
+};
+
 const WHO: Record<TellKind, string | null> = {
   fields: MW.tellWho,
   pause: MW.tellWho,
@@ -241,6 +265,32 @@ export function titleOf(figures: Figures | null): string {
   return figures.name == null
     ? many('tellTitle', figures.count)
     : filled(MW.tellName, { name: figures.name });
+}
+
+export function creditsWords(figures: Figures): string {
+  const reaches = (channel: Pill['channel']) =>
+    figures.pills.some((pill) => pill.channel === channel && pill.count > 0);
+
+  return many(usesKey(reaches('sms'), reaches('whatsApp')), figures.credits);
+}
+
+/** The top-up line names the paid channels the audience gets, and that every email still goes only when email is in it (sc-171830, #175681); with nothing held there is no line (sc-175678). */
+export function heldWords(figures: Figures): string | null {
+  if (figures.held == null || figures.held <= 0) return null;
+  const reaches = (channel: Pill['channel']) =>
+    figures.pills.some((pill) => pill.channel === channel && pill.count > 0);
+  const paid = reaches('whatsApp') && !reaches('sms') ? 'heldWhatsApp' : 'held';
+
+  return many(reaches('email') ? paid : `${paid}NoEmail`, figures.held);
+}
+
+/** The quiet-hours line names exactly the paid channels in the audience, as the credits line does (sc-171830). */
+export function quietWords(figures: Figures): string | null {
+  if (figures.quiet == null) return null;
+  const reaches = (channel: Pill['channel']) =>
+    figures.pills.some((pill) => pill.channel === channel && pill.count > 0);
+
+  return waitWords(reaches('sms'), reaches('whatsApp'), figures.quiet.count, figures.quiet.time);
 }
 
 export function sentWords(figures: Figures): string {
@@ -373,6 +423,16 @@ const SEEDS: Partial<Record<TellState, TellSeed>> = {
     page: 'moved',
     changes: [START],
     figures: { ...STANDARD, balance: 20, credits: 20, held: 14 },
+  },
+  tellHeldWhatsApp: {
+    page: 'moved',
+    changes: [START],
+    figures: { ...WHATSAPP_ONLY, balance: 10, credits: 10, held: 2 },
+  },
+  tellHeldWhatsAppNoEmail: {
+    page: 'moved',
+    changes: [START],
+    figures: { ...WHATSAPP_NO_EMAIL, held: 2 },
   },
   tellQuiet: {
     page: 'moved',
@@ -514,4 +574,53 @@ export function dayStillToCome(event: SampleEvent, now: Date): boolean {
 
 export function linkFigures(name: string): Figures {
   return { ...FIGURES.link, name };
+}
+
+/** The sample's figures for {n} guests, so the sheet counts the guests the flow that opened it named. */
+function sized(figures: Figures, n: number): Figures {
+  const reached = Math.max(0, n - figures.unreachable.length);
+
+  return {
+    ...figures,
+    count: n,
+    pills: figures.pills.map((pill) => ({
+      ...pill,
+      count: pill.channel === 'email' ? reached : Math.min(pill.count, reached),
+    })),
+  };
+}
+
+/** Share tables (sc-4022) opens Tell guests for the {n} coming guests it seated. */
+export function tablesFigures(n: number): Figures {
+  return sized(FIGURES.tables, n);
+}
+
+/** A menu change (sc-3913) opens Tell guests for the guests it asks again; one guest is named. */
+export function menuFigures(n: number): Figures {
+  return n === 1 ? MENU_ONE : sized(FIGURES.menu, n);
+}
+
+/** Not now: the change joins the banner on Overview and at the head of Messages, whichever area opened the sheet. */
+export function keepUntoldLater(changes: readonly Told[]): void {
+  const was = keptInbox();
+
+  keepInbox({ ...was, untold: mergeUntold(was.untold, changes) });
+}
+
+/** Send: the change leaves the banner, and one `Change · {what}` row in Messages unless every change was already told. */
+export function keepSent(
+  changes: readonly Told[],
+  sent: { allTold: boolean; note: string; figures: Figures },
+): void {
+  const was = keptInbox();
+
+  if (sent.allTold) {
+    keepInbox({ ...was, untold: withoutTold(was.untold, changes) });
+    return;
+  }
+  keepInbox({
+    ...was,
+    untold: withoutTold(was.untold, changes),
+    outs: [...was.outs, changeFor(changes, sent.figures, sent.note, changeId(was))],
+  });
 }

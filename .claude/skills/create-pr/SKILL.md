@@ -193,9 +193,10 @@ state is the handover: it is how `/soirely-tech-lead` finds work. Once the lead 
 (`soirely-developer`, section 9). A finished story left in `In Progress` is a story nobody
 reviews or tests.
 
-Move it when the work is actually finished — the pull request open and **its checks green**,
-not merely pushed (`sq dev checks <n>`: nothing failed, nothing pending). A story handed
-over on a red branch wastes somebody's pass on code that is about to change.
+Move it when the work is actually finished and the pull request is open. **Do not wait for
+its checks**: the lead is handed a pull request only once they are green, and sq wakes you
+with the failing checks if they go red, so the wait buys nothing and you take your next
+work meanwhile.
 
 Never move a story to **Done**. That is the user's, after a merge.
 

@@ -32,7 +32,7 @@ import {
   organisationStateOf,
   SAMPLE_DETAILS,
   SEND_MS,
-  UK_DETAILS,
+  startingDetails,
 } from './OrganisationModel.ts';
 import { DETAILS_WORDS, OWNERSHIP_WORDS } from './OrganisationWords.ts';
 import { managesOrganisation, memberLooking, VIEWER_ORGANISATION } from './sample.ts';
@@ -83,7 +83,7 @@ function OrganisationPage({ start, manages }: { start: OrganisationStart; manage
   const locale = formattingLocale('en', getLocales()[0]?.languageTag);
   const calls = useMemo(() => sampleCalls(start, locale), [start, locale]);
   const [details, setDetails] = useState<OrganisationDetails>({
-    ...(start.country == null ? SAMPLE_DETAILS : UK_DETAILS),
+    ...startingDetails(start.country),
     ...(start.currencyBlank && { currency: '' }),
     ...(start.timezone != null && { timezone: start.timezone }),
   });

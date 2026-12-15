@@ -15,10 +15,13 @@ use App\Domain\Billing\Contract\Model\ProviderInvoiceState;
 use App\Domain\Billing\Interfaces\PaymentProviderInterface;
 use App\Domain\Billing\Model\SubscriptionState;
 use App\Domain\Billing\PlanChange\Exception\PaymentRefused;
+use App\Domain\Billing\Refund\Exception\RefundRefused;
+use App\Domain\Billing\Refund\Model\ProviderRefund;
 use App\Domain\Billing\Tax\Exception\TaxIdRejected;
 use App\Domain\Billing\Tax\Exception\TaxIdUnchecked;
 use App\Entity\BillingAccount;
 use App\Entity\Contract;
+use App\Entity\Invoice;
 use App\Entity\Subscription;
 use App\Enum\BillingInterval;
 use App\Enum\Plan;
@@ -26,6 +29,7 @@ use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use Exception;
 use Psl\Iter;
+use Psl\Math;
 use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
@@ -46,6 +50,12 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
 
     /** Paddle's largest page of transactions: a larger `per_page` is answered with 30, not refused (List transactions). */
     private const int TRANSACTIONS_PAGE = 30;
+
+    /** Paddle's largest page of adjustments (List adjustments, `per_page`). */
+    private const int ADJUSTMENTS_PAGE = 50;
+
+    /** A payment with more than 1,000 adjustments, this many pages, is a loop in Paddle's pagination, not a payment. */
+    private const int ADJUSTMENTS_PAGES = 20;
 
     /** A customer with more than 10,020 invoices, this many pages, is a loop in Paddle's pagination, not a customer. */
     private const int TRANSACTIONS_PAGES = 334;
@@ -284,6 +294,7 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
             'POST',
             $this->subscriptionPath($subscription) . '/cancel',
             ['effective_from' => 'immediately'],
+            refusable: true,
         ));
     }
 
@@ -426,6 +437,72 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
         )['url'];
     }
 
+    /** A partial refund names the transaction's items, each up to its own total, in their order (Adjustments, `items`). */
+    public function refund(Invoice $invoice, ?int $amount, string $reason): string
+    {
+        $transaction = $invoice->getProviderRef();
+        $body = ['action' => 'refund', 'transaction_id' => $transaction, 'reason' => $reason, 'type' => 'full'];
+
+        if (null !== $amount) {
+            $body['type'] = 'partial';
+            $body['items'] = $this->refundItems($transaction, $amount);
+        }
+
+        try {
+            $adjustment = $this->call('POST', '/adjustments', $body, refusable: true);
+        } catch (InvoiceRefused $refused) {
+            throw new RefundRefused($refused->getMessage(), previous: $refused);
+        }
+
+        return Type\shape(['id' => Type\non_empty_string()], true)->coerce($adjustment)['id'];
+    }
+
+    /** Paddle's adjustment statuses (developer.paddle.com, Adjustment entity): only approved is refunded, and rejected or reversed never will be. */
+    public function refundsOf(Invoice $invoice): array
+    {
+        $page = Type\shape([
+            'data' => Type\vec(Type\shape([
+                'id' => Type\non_empty_string(),
+                'action' => Type\string(),
+                'transaction_id' => Type\optional(Type\nullable(Type\string())),
+                'status' => Type\string(),
+                'created_at' => Type\non_empty_string(),
+                'totals' => Type\shape(['total' => Type\numeric_string()], true),
+            ], true)),
+            'meta' => Type\optional(Type\shape([
+                'pagination' => Type\optional(Type\shape(['next' => Type\optional(Type\nullable(Type\string())), 'has_more' => Type\optional(Type\bool())], true)),
+            ], true)),
+        ], true);
+        $transaction = $invoice->getProviderRef();
+        $query = Str\format('transaction_id=%s&action=refund&per_page=%d', \rawurlencode($transaction), self::ADJUSTMENTS_PAGE);
+        $refunds = [];
+
+        for ($pages = 1; '' !== $query; ++$pages) {
+            if ($pages > self::ADJUSTMENTS_PAGES) {
+                throw new RuntimeException('Paddle listed more than ' . self::ADJUSTMENTS_PAGES . ' pages of adjustments for transaction ' . $transaction . '.');
+            }
+
+            $answer = $page->coerce($this->request('GET', '/adjustments?' . $query));
+
+            foreach ($answer['data'] as $adjustment) {
+                if ('refund' !== $adjustment['action'] || $transaction !== ($adjustment['transaction_id'] ?? null)) {
+                    continue;
+                }
+
+                $refunds[] = new ProviderRefund($adjustment['id'], (int) $adjustment['totals']['total'], new DateTimeImmutable($adjustment['created_at']), match ($adjustment['status']) {
+                    'approved' => true,
+                    'rejected', 'reversed' => false,
+                    default => null,
+                });
+            }
+
+            $pagination = $answer['meta']['pagination'] ?? [];
+            $query = true === ($pagination['has_more'] ?? false) ? Str\after($pagination['next'] ?? '', '?') ?? '' : '';
+        }
+
+        return $refunds;
+    }
+
     /** One preview of each amount as a one-off item, taxed for the account's country as the checkout would tax it. */
     public function withTax(string $countryCode, string $currency, array $amounts, ?float $within = null): array
     {
@@ -454,6 +531,35 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
         }
 
         return Vec\map($lines, static fn (array $line): int => (int) $line['totals']['total']);
+    }
+
+    /** @return list<array{item_id: string, type: string, amount: string}> */
+    private function refundItems(string $transaction, int $amount): array
+    {
+        $lines = Type\shape(['details' => Type\shape(['line_items' => Type\vec(Type\shape([
+            'id' => Type\string(),
+            'totals' => Type\shape(['total' => Type\numeric_string()], true),
+        ], true))], true)], true)->coerce($this->transaction($transaction))['details']['line_items'];
+        $items = [];
+        $left = $amount;
+
+        foreach ($lines as $line) {
+            $total = (int) $line['totals']['total'];
+
+            if ($left <= 0 || $total <= 0) {
+                continue;
+            }
+
+            $taken = Math\minva($left, $total);
+            $items[] = ['item_id' => $line['id'], 'type' => $taken === $total ? 'full' : 'partial', 'amount' => (string) $taken];
+            $left -= $taken;
+        }
+
+        if ([] === $items) {
+            throw new RefundRefused('Paddle holds no item on transaction ' . $transaction . ' to refund.');
+        }
+
+        return $items;
     }
 
     /** Paddle's transaction statuses (developer.paddle.com, Transaction entity): only a paid one is past cancelling. */

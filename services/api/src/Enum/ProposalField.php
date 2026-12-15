@@ -11,4 +11,5 @@ enum ProposalField: string
     case Text = 'text';
     case Number = 'number';
     case Flag = 'flag';
+    case Conditions = 'conditions';
 }

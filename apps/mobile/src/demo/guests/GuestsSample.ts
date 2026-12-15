@@ -2,14 +2,23 @@ import { LOCALES } from '@soirely/domain';
 
 import { type Needs, needsOf } from './GuestNeeds.ts';
 import type { ReplyKind } from './GuestsWords.ts';
+import { RAISED } from '../limitReached/limitRules.ts';
 import type { OptOuts } from './OptOuts.ts';
 import type { WhatsAppConsent } from './WhatsAppConsent.ts';
+import type { Receipt, RowLang } from './ReplyReceipt.ts';
 
 /** The boards' sample (guests-a-spec.md §17), not spec: the wedding counted as Messaging B counts it. */
 export const READER = 'Folake Adeyemi';
 export const COLLEAGUE = 'Ana Souza';
 export const REPLY_BY = '2026-11-04';
 export const TODAY = '2026-11-03';
+
+export const KWAME_RECEIPT: Receipt = {
+  id: 'kwame-r1',
+  state: 'delivered',
+  on: '2026-10-02',
+  at: '18:27',
+};
 export const OFFLINE_AS_OF = '09:32';
 export const WEDDING = 'evt-wed-4';
 
@@ -85,6 +94,15 @@ export interface SampleGuest {
   needs?: Needs;
   /** sc-1291: the email answer link the reply was confirmed from; none is the page itself, which shows no source. */
   via?: 'emailLink';
+  /** sc-4328: each reply receipt that fell due, sent or not (sc-3942's delivery record, AC, not yet built). */
+  receipts?: readonly Receipt[];
+  receiptLang?: RowLang;
+  /** sc-4328: a receipt still in its 5 minutes, when it goes; the demo says so, the product shows nothing. */
+  receiptDue?: string;
+  /** sc-5223: set on the web's guest form only; the app keeps it as the web set it. */
+  invitedAsHousehold?: boolean;
+  /** sc-5223: the named guest's own Not coming, true only while the household is Coming. */
+  notComingByGuest?: boolean;
 }
 
 export type AskAgain = { kind: 'will' | 'asked'; day: string } | { kind: 'wont' };
@@ -178,6 +196,7 @@ export const GUESTS: readonly SampleGuest[] = [
     email: 'kwame.mensah@outlook.com',
     phone: '+44 7700 900412',
     group: 'Groom’s side',
+    receipts: [KWAME_RECEIPT],
   }),
   guest('lucia', 'Lucía Ortega', 'maybe', {
     when: '2026-10-18',
@@ -318,6 +337,15 @@ export const PLAN_SAMPLES = {
   limitRefused: { listed: 80, picked: 23, places: 3 },
 } as const;
 
+/** sc-169213: Ireti at 40 at 149 with three picked, while Soirely support has raised People per event from Free's 100 to 150. */
+export const PLAN_RAISED = {
+  listed: 149,
+  picked: 3,
+  places: 0,
+  limit: RAISED.guestAdded.allowed,
+  rows: ['bimpe', 'kofi', 'kwame'],
+} as const;
+
 export interface Picked {
   key: string;
   name: string;
@@ -416,5 +444,20 @@ export const CONTACTS = [
 ] as const;
 
 export const PICKED_COUNT = 23;
+
+/** sc-5223's Chief case: the named guest Not coming, the three with him Coming. */
+export const CHIEF = guest('chief', 'Chief Okonkwo-Williams', 'coming', {
+  when: '2026-10-21',
+  email: 'chief.okonkwo-williams@gmail.com',
+  phone: '+234 803 221 4087',
+  group: 'Bride’s side',
+  invitedAsHousehold: true,
+  notComingByGuest: true,
+  companions: [
+    { name: 'Mrs Adaeze Okonkwo-Williams', kind: 'coming', chose: 'coming' },
+    { name: 'Kamsi Okonkwo-Williams', kind: 'coming', chose: 'coming' },
+    { name: 'Guest of Chief Okonkwo-Williams', kind: 'coming' },
+  ],
+});
 
 export const THEIRS = { email: 'kwame.mensha@outlook.com', phone: '7700 900518' } as const;

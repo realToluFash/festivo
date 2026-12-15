@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Domain\Guest\Import\GuestImporter;
 use App\Domain\Guest\Import\GuestImportRuns;
+use App\Domain\Organisation\AuditLog\AuditEntryView;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
 use App\Entity\AuditEntry;
@@ -81,6 +83,48 @@ final class GuestImportRunsTest extends ApiTestCase
         $reversal = Type\shape(['by' => Type\nullable(Type\string()), 'removed' => Type\int(), 'kept' => Type\int()], true)->coerce($this->runOf('First.xlsx')['reversal'] ?? null);
         self::assertSame(['by' => 'Funmi Adeyemi', 'removed' => 2, 'kept' => 0], self::pick($reversal, ['by', 'removed', 'kept']));
         self::assertNull($this->runOf('Second.csv')['reversal'] ?? null);
+    }
+
+    #[Test]
+    public function aPastedRunCarriesItsSourceAndCanBeReversedWithoutTouchingFileRuns(): void
+    {
+        $this->import([['row' => 2, 'fullName' => 'From a spreadsheet']], 'Guests.csv');
+        $body = $this->as('POST', $this->guests() . '/import', [
+            'source' => 'pasted',
+            'read' => 1,
+            'rows' => [['row' => 1, 'fullName' => 'Ada Okonkwo', 'email' => 'ada@example.com', 'companions' => 1]],
+        ], key: Uuid::v4()->toRfc4122());
+        self::assertSame(201, $this->statusCode(), Json\encode($body));
+
+        $runs = Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($this->as('GET', $this->guests() . '/imports')['runs'] ?? null);
+        $run = Iter\search($runs, static fn (array $run): bool => 'pasted' === ($run['source'] ?? null)) ?? self::fail('no pasted run');
+        self::assertSame(['file' => null, 'read' => 1, 'created' => 1], self::pick($run, ['file', 'read', 'created']));
+        self::assertSame('spreadsheet', $this->runOf('Guests.csv')['source'] ?? null);
+
+        $changes = self::service(Connection::class)->fetchFirstColumn(<<<'SQL'
+            SELECT changes::text
+            FROM audit_entries
+            WHERE event_id = :event AND action IN ('guest.added', 'guests.imported')
+              AND changes::jsonb->'source'->>1 = 'pasted'
+            SQL, ['event' => $this->eventId]);
+        self::assertCount(3, $changes);
+        foreach ($changes as $change) {
+            $encoded = Type\string()->coerce($change);
+            self::assertStringNotContainsString('Ada Okonkwo', $encoded);
+            self::assertStringNotContainsString('ada@example.com', $encoded);
+        }
+
+        $pasted = Iter\search(
+            self::em()->getRepository(AuditEntry::class)->findBy(['action' => GuestImporter::IMPORTED]),
+            static fn (AuditEntry $entry): bool => 'pasted' === ($entry->getChanges()['source'][1] ?? null),
+        ) ?? self::fail('no pasted import audit entry');
+        $shown = self::service(AuditEntryView::class)->shown($this->owner, 'en', $pasted);
+        self::assertSame('Imported guests from a pasted list', $shown[0]['what']);
+
+        $this->as('POST', $this->reversal($run));
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame(['From a spreadsheet'], $this->names());
+        self::assertSame(1, $this->people());
     }
 
     #[Test]
@@ -340,7 +384,10 @@ final class GuestImportRunsTest extends ApiTestCase
         ]);
         self::assertSame(201, $this->statusCode(), Json\encode($body));
 
-        return Type\shape(['id' => Type\string()], true)->coerce($body['event'] ?? null)['id'];
+        $event = Type\shape(['id' => Type\string(), 'organisationCountry' => Type\string()], true)->coerce($body['event'] ?? null);
+        self::assertSame('NG', $event['organisationCountry']);
+
+        return $event['id'];
     }
 
     private function guests(): string

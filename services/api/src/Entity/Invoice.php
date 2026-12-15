@@ -18,6 +18,7 @@ use Symfony\Component\Uid\Uuid;
 #[ORM\HasLifecycleCallbacks]
 #[ORM\Table(name: 'invoices')]
 #[ORM\Index(name: 'invoices_account_issued', columns: ['billing_account_id', 'issued_at'])]
+#[ORM\Index(name: 'invoices_subscription', columns: ['subscription_ref'])]
 class Invoice
 {
     use Timestampable;
@@ -68,9 +69,23 @@ class Invoice
     #[ORM\Column(type: Types::STRING, length: 3)]
     private string $currency;
 
-    /** Null once the provider moves it to a status none of the four is: it is then not listed, and nothing chases it (sc-118532). */
+    /** What Paddle has refunded of it, in the same minor unit, read from its adjusted total (sc-147456). */
+    #[ORM\Column(type: Types::BIGINT, options: ['default' => 0])]
+    private int $refunded = 0;
+
+    /** Null for an unlisted invoice (sc-118532). */
     #[ORM\Column(type: Types::STRING, length: 10, nullable: true, enumType: InvoiceStatus::class)]
     private ?InvoiceStatus $status;
+
+    /** The card subscription it pays for and the stretch it pays for (Transactions, `subscription_id`, `billing_period`), so a contract's term starting refunds what it covers (sc-170199). */
+    #[ORM\Column(type: Types::STRING, length: 255, nullable: true)]
+    private ?string $subscriptionRef = null;
+
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?DateTimeImmutable $periodStartsAt = null;
+
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?DateTimeImmutable $periodEndsAt = null;
 
     /** When the provider last changed it, so an event that arrives late changes nothing. */
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE)]
@@ -196,6 +211,16 @@ class Invoice
         $this->currency = $currency;
     }
 
+    public function getRefunded(): int
+    {
+        return $this->refunded;
+    }
+
+    public function setRefunded(int $refunded): void
+    {
+        $this->refunded = $refunded;
+    }
+
     public function getStatus(): ?InvoiceStatus
     {
         return $this->status;
@@ -204,6 +229,28 @@ class Invoice
     public function setStatus(?InvoiceStatus $status): void
     {
         $this->status = $status;
+    }
+
+    public function getSubscriptionRef(): ?string
+    {
+        return $this->subscriptionRef;
+    }
+
+    public function getPeriodStartsAt(): ?DateTimeImmutable
+    {
+        return $this->periodStartsAt;
+    }
+
+    public function getPeriodEndsAt(): ?DateTimeImmutable
+    {
+        return $this->periodEndsAt;
+    }
+
+    public function paysFor(?string $subscriptionRef, ?DateTimeImmutable $startsAt, ?DateTimeImmutable $endsAt): void
+    {
+        $this->subscriptionRef = $subscriptionRef;
+        $this->periodStartsAt = $startsAt;
+        $this->periodEndsAt = $endsAt;
     }
 
     public function getProviderUpdatedAt(): DateTimeImmutable

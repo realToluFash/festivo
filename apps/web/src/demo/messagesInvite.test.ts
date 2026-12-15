@@ -107,7 +107,20 @@ describe('send invitations from the composer, the rules (sc-3971)', () => {
       whatsApp: null,
       instead: null,
       waits: null,
+      reminders:
+        'Reminders to answer then go out too. Their texts use up to about 124 credits if nobody answers.',
     });
+  });
+
+  it('counts Reminders to answer for the guests it invites by SMS, and leaves it out with nothing texted (sc-5937)', () => {
+    const emailOnly = check(NOT_YET_INVITED, false, { email: true, sms: false, whatsApp: false });
+    const already = check(ALL);
+
+    if (emailOnly.kind !== 'check' || already.kind !== 'check') throw new Error('refused');
+    expect(emailOnly.reminders).toBeNull();
+    expect(already.reminders).toBe(
+      'Reminders to answer then go out too. Their texts use up to about 124 credits if nobody answers.',
+    );
   });
 
   it('lists every one of the 87 already invited under See all, and everyone out of reach', () => {
@@ -286,7 +299,9 @@ describe('send invitations from the composer, the rules (sc-3971)', () => {
       title: 'Invitation',
       line: 'Sending in 7…',
     });
-    expect(rowOf(seedOf('inviteSent'), 'new', GROUPS).line).toBe('Reached 14 of 14');
+    expect(rowOf(seedOf('inviteSent'), 'new', GROUPS).line).toBe(
+      'To Guests who… Not yet invited · Folake Adeyemi · Email and SMS · Reached 14 of 14',
+    );
   });
 
   it('keeps l10n’s English, every plural with its one and its other', () => {

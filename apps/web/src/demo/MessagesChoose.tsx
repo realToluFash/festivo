@@ -17,8 +17,9 @@ import {
   pickedOf,
 } from './messagesChoose.ts';
 import type { Audience } from './messagesTo.ts';
-import { type LeftOut, leftOutLine } from './guestsRemind.ts';
+import type { LeftOut } from './guestsRemind.ts';
 import { MW } from './messagesWords.ts';
+import { useFooterWords } from './useFooterWords.ts';
 import './messagesChoose.css';
 
 const SKELETON_ROWS = 7;
@@ -283,7 +284,8 @@ export function LeftOutLine({
   leftOut: (LeftOut & { to: Audience }) | undefined;
   onChange: () => void;
 }) {
-  const line = leftOut != null && leftOut.to === to ? leftOutLine(leftOut) : null;
+  const words = useFooterWords();
+  const line = leftOut != null && leftOut.to === to ? words.leftOut(leftOut) : null;
   const [said, setSaid] = useState<string | null>(null);
 
   useEffect(() => {
@@ -295,11 +297,11 @@ export function LeftOutLine({
   return (
     <div role="status" className="mgc-left">
       {said != null && (
-        <p className="mgc-left-line">
+        <p className="mgc-left-line" lang={words.lang}>
           <Glyph name="info" size={16} weight={2.4} />
           <span className="mgc-left-words">{said}</span>
           <button type="button" className="desk-text" data-to="left-out" onClick={onChange}>
-            {CHW.change}
+            {words.leftOutChange}
           </button>
         </p>
       )}

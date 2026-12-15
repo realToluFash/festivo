@@ -335,6 +335,36 @@ describe('Tax and invoices (sc-3940): the card', () => {
     ).toBeDefined();
   });
 
+  it('reads a card renewal cancelled for a contract Cancelled, with no Pay now (sc-174735)', async () => {
+    await billing('?state=invoices-contract-cancelled');
+
+    const table = within(taxCard()).getByRole('table');
+    const cancelled = within(table).getByText('SOI-2026-0152').closest('tr');
+    if (cancelled == null) throw new Error('no row for SOI-2026-0152');
+    expect(within(cancelled).getByText('Cancelled')).toBeDefined();
+    expect(within(cancelled).getByText('Enterprise, monthly')).toBeDefined();
+    expect(within(cancelled).getAllByRole('button')).toHaveLength(1);
+    expect(
+      within(taxCard()).queryByRole('button', { name: 'Pay now, invoice SOI-2026-0152' }),
+    ).toBeNull();
+    expect(
+      within(taxCard()).getByRole('button', { name: 'Pay now, invoice SOI-2026-0145' }),
+    ).toBeDefined();
+    for (const status of ['Paid', 'Due', 'Failed', 'Refunded']) {
+      expect(within(table).getAllByText(status).length).toBeGreaterThan(0);
+    }
+  });
+
+  it('keeps a Cancelled payment out of Due or failed, since nothing is owed (sc-174735)', async () => {
+    await billing('?state=invoices-contract-cancelled');
+
+    fireEvent.click(within(taxCard()).getByRole('button', { name: 'Due or failed' }));
+
+    const table = within(taxCard()).getByRole('table');
+    expect(within(table).getByText('SOI-2026-0145')).toBeDefined();
+    expect(within(table).queryByText('SOI-2026-0152')).toBeNull();
+  });
+
   it('keeps five columns at 1280: Number under Date, Pay now under Status (sc-118807)', async () => {
     await billing('?state=invoices-kinds');
 
