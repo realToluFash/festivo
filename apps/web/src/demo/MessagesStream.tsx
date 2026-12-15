@@ -168,7 +168,7 @@ function OutItem({ out, compact }: { out: Out; compact: boolean }) {
       )}
       {out.change != null && (
         <SoirelyCard
-          title={filled(MW.changedEvent, { event: EVENT_NAME })}
+          title={out.change.subject}
           lines={[...out.change.lines, MW.openYourPage]}
           bits={[ownWords]}
         />
@@ -206,6 +206,7 @@ function OutItem({ out, compact }: { out: Out; compact: boolean }) {
                 ],
               }
             }
+            gone={out.change?.gone === true}
             {...(pageOnly != null
               ? { line: pageOnly.line }
               : out.change != null
