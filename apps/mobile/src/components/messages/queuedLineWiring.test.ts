@@ -72,8 +72,9 @@ describe('the app says a message is queued once Soirely is sending it (sc-161763
     expect(between(thread, 'export function ConversationOnScreen', '/** Message queued')).toContain(
       'useEffect(() => forgetQueued, []);',
     );
-    expect(page).toMatch(
-      /<FootStream\s+phone=\{phone\}\s+least=\{footShrinks \? CHECK_FOOT : 0\}[^>]*>[\s\S]*?<ConversationOnScreen key=\{openId \?\? ''\}>\{conversation\}<\/ConversationOnScreen>\s*<\/FootStream>/,
+    const stream = between(page, '<FootStream', '</FootStream>');
+    expect(stream).toMatch(
+      /<ConversationOnScreen key=\{openId \?\? ''\}>\s*\{conversation\}[\s\S]*?<\/ConversationOnScreen>\s*$/,
     );
     expect(page.match(/<ConversationOnScreen/g)).toHaveLength(1);
     expect(page).not.toContain('[lit]');

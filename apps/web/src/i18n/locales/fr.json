@@ -8955,6 +8955,7 @@
     "markAsWaiting": "Mark as waiting",
     "doneSaid": "Done.",
     "doneBy": "Done by {{name}} at {{time}}. It comes back to Needs you if they write again.",
+    "doneByMany": "Done by {{name}} at {{time}}.",
     "couldntMatch": "Soirely could not match {{address}} to a guest. Choose the guest to answer them.",
     "notMatchedYet": "Soirely could not match {{address}} to a guest.",
     "matchToAnswer": "Choose the guest to answer them.",

@@ -6,6 +6,7 @@ import type {
   DeliveryState,
   GuestMessageChannel,
   InboundChannel,
+  MessageConversationRow,
 } from '@soirely/api-client';
 import { listFormat } from './locales.ts';
 import { formatEventClock } from './datetime.ts';
@@ -13,6 +14,12 @@ import { formatEventClock } from './datetime.ts';
 type Translate = (
   ...args: [key: string] | [key: string, options: Record<string, string | number>]
 ) => string;
+
+export function messageConversationRows(
+  rows: readonly ConversationRow[],
+): ReadonlyMap<string, MessageConversationRow> {
+  return new Map(rows.filter((row) => row.kind === 'message').map((row) => [row.key, row]));
+}
 
 export function channelWord(channel: InboundChannel | null, t: Translate): string | null {
   switch (channel) {

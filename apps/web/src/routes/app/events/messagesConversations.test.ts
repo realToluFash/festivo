@@ -1,3 +1,4 @@
+import { messageConversationRows } from '@soirely/domain';
 import type { ConversationItem, ConversationRow, GuestMessageDelivery } from '@soirely/api-client';
 import { conversationSenders } from '@soirely/domain';
 import type { TFunction } from 'i18next';
@@ -6,7 +7,6 @@ import {
   countWords,
   guestConversationSummary,
   movedSenderLine,
-  notReachedOf,
   personRowWords,
   setSingleKeysOn,
   singleKeyOf,
@@ -218,7 +218,9 @@ describe('a row', () => {
       },
     ];
 
-    expect([...notReachedOf(rows)]).toEqual([['m1', 2]]);
+    const messages = messageConversationRows(rows);
+    expect(messages.get('message:m1')).toMatchObject({ section: 'needsYou', notReached: 2 });
+    expect(messages.get('message:m2')).toMatchObject({ section: 'done', notReached: null });
   });
 });
 

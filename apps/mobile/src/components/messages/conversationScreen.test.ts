@@ -44,8 +44,10 @@ describe('An opened message on its own screen (sc-125896)', () => {
     expect(phone).toMatch(
       /<PhoneBar\s+title=\{title\}\s+onBack=\{\(\) => latestBack\.current\?\.\(\)\}\s+backLabel=\{backLabel\}\s+headRef=\{headRef\}\s+headFirst/,
     );
-    expect(phone).toMatch(/<View style=\{styles\.phoneHead\}>\s*<Text[^>]*>\s*\{line\}/);
-    expect(phone.indexOf('<PhoneBar')).toBeLessThan(phone.indexOf('styles.phoneHead'));
+    expect(phone).toMatch(/detail=\{[\s\S]*?<Text[^>]*>\s*\{line\}/);
+    expect(bar.indexOf('{below}')).toBeLessThan(bar.indexOf('style={styles.detail}'));
+    expect(bar).toContain('{!place.moved && right}');
+    expect(bar).toMatch(/style=\{styles\.detail\}>\s*\{detail\}\s*\{place\.moved && right\}/);
   });
 
   it('reads the title before the way back, then the line', () => {

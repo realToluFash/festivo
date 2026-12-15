@@ -30,6 +30,7 @@ import {
   messageDayAt,
   opensDay,
   formatEventClock,
+  messageConversationRows,
   formatEventDate,
   formatEventMoment,
   heldListLine,
@@ -119,7 +120,6 @@ import {
   latestAsks,
   messagePeople,
   messageTitle,
-  missedBy,
   rowsWithNewMessages,
   rowLine,
   sendKey,
@@ -269,6 +269,7 @@ import {
   EditingLine,
   FollowLine,
   type Held,
+  SystemLine,
   Unsent,
   laterParts,
 } from './Unsent.tsx';
@@ -2287,10 +2288,11 @@ export function EventMessages({
       ),
     };
   };
+  const bulkStates = messageConversationRows(inbox);
   const listed = [
     ...conversations.map((conversation) => ({
       kind: 'message' as const,
-      at: rowMoment(conversation.newest),
+      at: bulkStates.get(`message:${conversation.id}`)?.done?.at ?? rowMoment(conversation.newest),
       row: conversation.newest,
       first: conversation.first,
       busy: followUpBusy(conversation),
@@ -2301,7 +2303,7 @@ export function EventMessages({
   const locale = currentLocale();
   // A conversation's row: its first message's title and audience, where its newest stands.
   const messageItem = (row: GuestMessageRow, first: GuestMessageRow, followUp: boolean) => {
-    const missed = missedBy(row);
+    const missed = bulkStates.get(`message:${first.id}`)?.notReached ?? 0;
     const audience = toWords(t, first);
     const busy = followUp ? `${t('eventMessages.followUp')} · ` : '';
     const goes = row.goesAt == null ? '' : formatEventMoment(row.goesAt, zone, locale);
@@ -2405,19 +2407,18 @@ export function EventMessages({
       ),
     };
   };
-  const bulkStates = new Map(
-    inbox.flatMap((row) => (row.kind === 'message' ? [[row.key, row] as const] : [])),
-  );
   const openBulk =
     open?.kind === 'message' && openId != null ? bulkStates.get(`message:${openId}`) : null;
   const bulkAction =
     !manages ||
+    followingOpen ||
     openBulk == null ||
     (openBulk.section !== 'needsYou' && openBulk.done == null) ? null : (
       <TextAction
         label={t(
           openBulk.done == null ? 'eventMessages.markAsDone' : 'eventMessages.markAsWaiting',
         )}
+        {...(openBulk.done == null ? { glyph: 'tick' } : {})}
         onPress={() => {
           void api
             .markConversationDone(event.id, openBulk.key, openBulk.done == null)
@@ -3562,7 +3563,18 @@ export function EventMessages({
           going={draft?.step.kind === 'check' ? draft.step.going : undefined}
         >
           {firstDayAt != null && <DayRule at={firstDayAt} now={now} timeZone={event.timeZone} />}
-          <ConversationOnScreen key={openId ?? ''}>{conversation}</ConversationOnScreen>
+          <ConversationOnScreen key={openId ?? ''}>
+            {conversation}
+            {shown != null && openBulk?.done != null && (
+              <SystemLine
+                glyph="tick"
+                text={t('eventMessages.doneByMany', {
+                  name: openBulk.done.by,
+                  time: formatEventClock(openBulk.done.at, zone, locale),
+                })}
+              />
+            )}
+          </ConversationOnScreen>
         </FootStream>
       );
     if (editingOpen && previewing != null && people != null)
@@ -3706,22 +3718,26 @@ export function EventMessages({
             headRef={headRef}
             headFirst
             testID="messages.conversation.back"
+            action={bulkAction}
+            below={
+              <>
+                <OfflineBand stale={offline} inFront={inFront} />
+                {followCheck != null && (
+                  <CheckToBand chip={followTo} channels={followCheck.written.channels} />
+                )}
+              </>
+            }
+            detail={
+              followCheck != null
+                ? null
+                : (lockedTo ??
+                  (line == null ? null : (
+                    <Text size={14} weight="semibold" style={[styles.secondary, styles.headLine]}>
+                      {line}
+                    </Text>
+                  )))
+            }
           />
-          <OfflineBand stale={offline} inFront={inFront} />
-          {followCheck != null ? (
-            <CheckToBand chip={followTo} channels={followCheck.written.channels} />
-          ) : lockedTo != null ? (
-            <View style={styles.phoneHead}>{lockedTo}</View>
-          ) : (
-            line != null && (
-              <View style={styles.phoneHead}>
-                <Text size={14} weight="semibold" style={[styles.secondary, styles.headLine]}>
-                  {line}
-                </Text>
-              </View>
-            )
-          )}
-          {bulkAction}
           {page}
         </View>
       );
@@ -3748,8 +3764,8 @@ export function EventMessages({
                   </Text>
                 ))}
             </View>
+            {bulkAction}
           </View>
-          {bulkAction}
           {page}
         </View>
       );

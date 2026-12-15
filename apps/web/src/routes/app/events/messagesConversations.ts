@@ -19,17 +19,6 @@ export function personRows(rows: readonly ConversationRow[]) {
   return rows.filter((row) => row.kind !== 'message');
 }
 
-/** A message to many in Needs you while its Not reached names anyone, by message id with its count. */
-export function notReachedOf(rows: readonly ConversationRow[]): ReadonlyMap<string, number> {
-  return new Map(
-    rows.flatMap((row) =>
-      row.kind === 'message' && row.tag === 'notReached' && row.section === 'needsYou'
-        ? [[row.messageId, row.notReached ?? 0] as const]
-        : [],
-    ),
-  );
-}
-
 /** "3 waiting · 1 not matched", a part that is 0 left out; null with both at 0. */
 export function countWords(
   t: TFunction,

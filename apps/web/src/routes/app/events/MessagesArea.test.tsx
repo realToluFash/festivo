@@ -7389,6 +7389,108 @@ describe('A long conversation opens at its newest message, and brings what the h
   });
 });
 
+it.each([true, false])(
+  'reads and marks a message to many (can manage: %s, sc-3976)',
+  async (manage) => {
+    const permissions = manage ? OWNER_PERMISSIONS : ['messages.read'];
+    signedInTo = membership({ id: 'org_1', name: 'Ìrè Events', permissions });
+    const message = { ...SENT, state: 'sent', follows: null };
+    const followUp = { ...message, id: 'm_2', follows: 'm_1' };
+    const newer = {
+      ...message,
+      id: 'm_3',
+      subject: 'Transport',
+      sentAt: '2030-11-11T19:42:00+01:00',
+    };
+    const row = (item: typeof message | typeof followUp) => ({
+      ...item,
+      deliveries: item.deliveries.length,
+    });
+    const marker = { by: 'Folake Adeyemi', at: '2030-11-12T08:41:00Z' };
+    let done = manage ? null : marker;
+    const path = '/api/events/ev_1/conversations/message%3Am_1/done';
+    const requests = onMessages(
+      {
+        'GET /api/events/ev_1/messages': () =>
+          json({ messages: [row(followUp), row(newer), row(message)] }),
+        'GET /api/events/ev_1/messages/m_1': () => json({ message }),
+        'GET /api/events/ev_1/messages/m_2': () => json({ message: followUp }),
+        'GET /api/events/ev_1/conversations': () =>
+          json({
+            waiting: 0,
+            notMatched: 0,
+            conversations: [
+              {
+                key: 'message:m_1',
+                kind: 'message',
+                messageId: 'm_2',
+                at: followUp.sentAt,
+                section: done == null ? 'needsYou' : 'done',
+                tag: done == null ? 'notReached' : null,
+                notReached: done == null ? 3 : null,
+                done,
+              },
+            ],
+          }),
+        [`PUT ${path}`]: () => {
+          done = marker;
+          return new Response(null, { status: 204 });
+        },
+        [`DELETE ${path}`]: () => {
+          done = null;
+          return new Response(null, { status: 204 });
+        },
+      },
+      { permissions },
+    );
+    const title = /^Dinner starts at seven,/u;
+    const attribution = 'Done by Folake Adeyemi at 09:41.';
+    const doneRows = () => within(screen.getByRole('region', { name: 'Done' }));
+
+    if (manage) {
+      const missed = await within(
+        await screen.findByRole('region', { name: /^Needs you/u }),
+      ).findByRole('button', { name: title });
+      expect(missed.getAttribute('aria-label')).toContain('Not reached · 3');
+      fireEvent.click(missed);
+      const mark = await screen.findByRole('button', { name: 'Mark as done' });
+      expect(mark.getAttribute('aria-keyshortcuts')).toBe('E');
+      mark.focus();
+      fireEvent.keyDown(mark, { key: 'e' });
+    } else {
+      fireEvent.click(await screen.findByRole('button', { name: title }));
+    }
+
+    const stream = await screen.findByRole('log', { name: 'Dinner starts at seven' });
+    expect(await within(stream).findByText(attribution)).toBeTruthy();
+    expect(doneRows().getAllByRole('button')[0]).toBe(
+      doneRows().getByRole('button', { name: title }),
+    );
+    expect(
+      doneRows().getByRole('button', { name: title }).getAttribute('aria-label'),
+    ).not.toContain('Not reached');
+
+    if (manage) {
+      const mark = screen.getByRole('button', { name: 'Mark as waiting' });
+      mark.focus();
+      fireEvent.keyDown(mark, { key: 'e' });
+      const reopened = await screen.findByRole('region', { name: /^Needs you/u });
+      expect(
+        within(reopened).getByRole('button', { name: title }).getAttribute('aria-label'),
+      ).toContain('Not reached · 3');
+      expect(within(stream).queryByText(attribution)).toBeNull();
+      expect(requests.filter(({ line }) => line.endsWith(path)).map(({ line }) => line)).toEqual([
+        `PUT ${path}`,
+        `DELETE ${path}`,
+      ]);
+    } else {
+      expect(screen.queryByRole('button', { name: /Mark as (waiting|done)/u })).toBeNull();
+      fireEvent.keyDown(stream, { key: 'e' });
+      expect(requests.some(({ line }) => line.endsWith(path))).toBe(false);
+    }
+  },
+);
+
 it('uses the open conversation’s action for E even before the list has caught up (sc-3976)', async () => {
   const conversationPath = '/api/events/ev_1/conversations/guest%3Ag_1';
   const donePath = `${conversationPath}/done`;

@@ -8,6 +8,7 @@ import {
   type ChangeKind,
   type ConversationList,
   type ConversationRow,
+  type MessageConversationRow,
   type DeliveryState,
   type GuestCondition,
   type GuestMessageChannel,
@@ -72,6 +73,7 @@ import {
   legendOrder,
   latestLines,
   formatEventClock,
+  messageConversationRows,
   formatEventDate,
   formatEventMoment,
   heldCountsOf,
@@ -246,7 +248,6 @@ import { ConversationPane } from './MessagesConversation.tsx';
 import {
   initialsOf,
   isPersonKey,
-  notReachedOf,
   personRowWords,
   personRows,
   setSingleKeysOn,
@@ -918,13 +919,14 @@ export function MessagesArea({
       ? withStream(list.messages, list.readAt, stream).filter((one) => !gone.has(one.id))
       : [];
   const conversations = conversationsOf(rows);
-  const personList = people == null ? [] : personRows(people.conversations);
-  const notReached = notReachedOf(people?.conversations ?? []);
+  const inboxRows = people?.conversations ?? [];
+  const personList = personRows(inboxRows);
+  const manyRows = messageConversationRows(inboxRows);
   const order = rowOrder(
     conversations,
     list.kind === 'loaded' ? list.automatic : [],
     personList,
-    notReached,
+    manyRows,
   );
   const nothing =
     list.kind === 'loaded' &&
@@ -1014,9 +1016,14 @@ export function MessagesArea({
 
   /** Mark as done, then on to the next conversation in Needs you, or the list's title with none left. */
   function markDone(key: string): void {
-    const needs = personList.filter((one) => one.section === 'needsYou').map((one) => one.key);
-    const at = needs.indexOf(key);
-    const rest = needs.filter((one) => one !== key);
+    const needs = order.filter((id) =>
+      isPersonKey(id)
+        ? personList.some((row) => row.key === id && row.section === 'needsYou')
+        : manyRows.get(`message:${id}`)?.section === 'needsYou',
+    );
+    const rowId = key.startsWith('message:') ? key.slice('message:'.length) : key;
+    const at = needs.indexOf(rowId);
+    const rest = needs.filter((one) => one !== rowId);
     const next = rest[at] ?? rest[at - 1] ?? null;
 
     api.markConversationDone(event.id, key).then(() => {
@@ -1288,7 +1295,7 @@ export function MessagesArea({
               timeZone={event.timeZone}
               conversations={conversations}
               people={personList}
-              notReached={notReached}
+              manyRows={manyRows}
               onPerson={openPerson}
               automatic={list.automatic}
               drafts={drafts}
@@ -1400,6 +1407,17 @@ export function MessagesArea({
                   follows === conversation && !gone.has(id) ? [id] : [],
                 ),
               )}
+              mark={manyRows.get(`message:${conversation}`)}
+              keys={keys}
+              onMark={(row) => {
+                if (row.done == null) markDone(row.key);
+                else {
+                  void api.markConversationDone(event.id, row.key, false).then(() => {
+                    again();
+                    focus('heading');
+                  }, again);
+                }
+              }}
               ask={ask}
               stream={stream}
               failed={failedFollowUps.filter((one) => one.input.follows === conversation)}
@@ -1715,12 +1733,13 @@ type Conversation = MessageConversation<GuestMessageRow>;
 
 type PersonRow = Exclude<ConversationRow, { kind: 'message' }>;
 
-/** The people in a message to many's Not reached, while it names anyone (sc-3966). */
-function missedBy(conversation: Conversation, notReached: ReadonlyMap<string, number>): number {
-  return (
-    notReached.get(conversation.id) ??
-    conversation.messages.reduce((most, one) => Math.max(most, notReached.get(one.id) ?? 0), 0)
-  );
+function conversationSection(
+  latest: GuestMessageRow | undefined,
+  row: MessageConversationRow | undefined,
+) {
+  const section = listSection(latest);
+
+  return section === 'done' && row?.section === 'needsYou' ? 'needs' : section;
 }
 
 /** Every row's key in the order the list shows them, for J and K: what is sending, Needs you, Scheduled, then Done. */
@@ -1728,14 +1747,11 @@ function rowOrder(
   conversations: readonly Conversation[],
   automatic: readonly AutomaticSendRow[],
   people: readonly PersonRow[],
-  notReached: ReadonlyMap<string, number>,
+  manyRows: ReadonlyMap<string, MessageConversationRow>,
 ): string[] {
   const latest = (one: Conversation) => one.messages[one.messages.length - 1] ?? one.messages[0];
-  const sectionOf = (one: Conversation) => {
-    const section = listSection(latest(one));
-
-    return section === 'done' && missedBy(one, notReached) > 0 ? 'needs' : section;
-  };
+  const sectionOf = (one: Conversation) =>
+    conversationSection(latest(one), manyRows.get(`message:${one.id}`));
   const keyOf = (item: ListItem<Conversation>) =>
     item.kind === 'automatic' ? sentKey(item.row) : item.conversation.id;
   const byTime = (items: { at: string; key: string }[]) =>
@@ -1760,7 +1776,10 @@ function rowOrder(
     ...newestFirst(
       conversations.filter((one) => sectionOf(one) === 'done'),
       automatic.filter((one) => !one.sending),
-    ).map((item) => ({ at: item.at, key: keyOf(item) })),
+    ).map((item) => ({
+      at: manyRows.get(`message:${keyOf(item)}`)?.done?.at ?? item.at,
+      key: keyOf(item),
+    })),
     ...people.filter((one) => one.section === 'done').map((one) => ({ at: one.at, key: one.key })),
   ]);
 
@@ -1925,7 +1944,7 @@ function Rows({
   timeZone,
   conversations,
   people,
-  notReached,
+  manyRows,
   onPerson,
   automatic,
   drafts,
@@ -1938,7 +1957,7 @@ function Rows({
   timeZone: string;
   conversations: readonly Conversation[];
   people: readonly PersonRow[];
-  notReached: ReadonlyMap<string, number>;
+  manyRows: ReadonlyMap<string, MessageConversationRow>;
   onPerson: (key: string) => void;
   automatic: readonly AutomaticSendRow[];
   drafts: readonly DraftRow[];
@@ -1950,11 +1969,8 @@ function Rows({
   const { t } = useTranslation();
   const now = useServerNow();
   const latest = (one: Conversation) => one.messages[one.messages.length - 1] ?? one.messages[0];
-  const sectionOf = (one: Conversation) => {
-    const section = listSection(latest(one));
-
-    return section === 'done' && missedBy(one, notReached) > 0 ? 'needs' : section;
-  };
+  const sectionOf = (one: Conversation) =>
+    conversationSection(latest(one), manyRows.get(`message:${one.id}`));
   useNow(conversations.some((one) => latest(one)?.state === 'countdown'));
   const sending = newestFirst(
     conversations.filter((one) => sectionOf(one) === 'sending'),
@@ -1977,7 +1993,10 @@ function Rows({
   ].sort((one, other) => Date.parse(other.at) - Date.parse(one.at));
   const doneItems = [
     ...done.map((item) => ({
-      at: item.at,
+      at:
+        item.kind === 'conversation'
+          ? (manyRows.get(`message:${item.conversation.id}`)?.done?.at ?? item.at)
+          : item.at,
       node: () => (item.kind === 'automatic' ? sentRow(item.row) : row(item.conversation)),
     })),
     ...people
@@ -2054,7 +2073,7 @@ function Rows({
               }),
       ].join(' · ');
     const when = ended?.when ?? rowWhen(message.sentAt, now, currentLocale(), timeZone);
-    const missed = missedBy(conversation, notReached);
+    const missed = manyRows.get(`message:${conversation.id}`)?.notReached ?? 0;
     const tag =
       ended?.tag ??
       (missed > 0
@@ -4533,6 +4552,9 @@ function queuedWords(message: GuestMessageDetails, t: TFunction): string {
 function MessagePane({
   desk,
   ids,
+  mark,
+  keys,
+  onMark,
   ask,
   stream,
   onRead,
@@ -4547,6 +4569,9 @@ function MessagePane({
 }: {
   desk: Desk;
   ids: readonly string[];
+  mark: MessageConversationRow | undefined;
+  keys: boolean;
+  onMark: (row: MessageConversationRow) => void;
   ask: number;
   stream: ReadonlyMap<string, MessageRead>;
   onRead: (read: MessageRead) => void;
@@ -4831,6 +4856,20 @@ function MessagePane({
             </h2>
             <p>{headWords(message, t)}</p>
           </div>
+          {desk.manage &&
+            follow == null &&
+            mark != null &&
+            (mark.section === 'needsYou' || mark.done != null) && (
+              <button
+                type="button"
+                className="desk-text"
+                aria-keyshortcuts={keys ? 'E' : undefined}
+                onClick={() => onMark(mark)}
+              >
+                {mark.done == null && <Glyph name="tick" size={17} weight={2.3} />}
+                {t(mark.done == null ? 'eventMessages.markAsDone' : 'eventMessages.markAsWaiting')}
+              </button>
+            )}
           <PaneBell />
         </header>
       )}
@@ -4918,6 +4957,17 @@ function MessagePane({
               />
             </li>
           ))}
+          {mark?.done != null && (
+            <li className="mg-system" data-newest={mark.done.at}>
+              <Glyph name="tick" size={15} weight={2.1} />
+              <p>
+                {t('eventMessages.doneByMany', {
+                  name: mark.done.by,
+                  time: formatEventClock(mark.done.at, desk.event.timeZone, currentLocale()),
+                })}
+              </p>
+            </li>
+          )}
           {follow != null && <li ref={setEnd} className="mg-stream-end" />}
         </ol>
       )}
