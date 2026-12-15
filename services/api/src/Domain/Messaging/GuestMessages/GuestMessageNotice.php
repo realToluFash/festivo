@@ -141,7 +141,7 @@ final readonly class GuestMessageNotice implements NotificationTypeInterface, Fo
         return false;
     }
 
-    /** Which addresses a guest's message skips is decided per organisation and per guest when it is queued (GuestReach), not by the account-wide list. */
+    /** GuestReach records the reason when planning the send, so the worker's generic cancellation would hide it. */
     public function reachesSuppressed(): bool
     {
         return true;

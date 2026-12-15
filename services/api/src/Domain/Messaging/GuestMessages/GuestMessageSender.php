@@ -715,7 +715,6 @@ final readonly class GuestMessageSender
         $deliveries = $this->guestReach->plan(
             $event,
             GuestAudienceResolver::audience($event->getId(), $choice, $guestIds, $conditions),
-            forRecovery: $before || null !== $sentMessage,
         );
 
         if ([] === $deliveries) {
