@@ -610,6 +610,16 @@ class Worktrees(unittest.TestCase):
         reason = next(f["reason"] for f in found if f["key"] == "worktrees-left")
         self.assertIn("does not know", reason)
 
+    def test_a_plain_folder_without_its_own_git_is_left_alone_and_not_named(self):
+        self.tree("box", 10118, "Done")
+        plain = self.place / ".claude" / "worktrees" / "board"
+        plain.mkdir()
+        (plain / "canvas.json").write_text("{}")
+        self.sweep()
+        self.assertTrue((plain / "canvas.json").exists())
+        self.assertEqual(store.get_meta(self.db, "worktrees_left"), [])
+        self.assertEqual(store.get_meta(self.db, "worktrees_unknown"), [])
+
     def test_a_story_in_review_keeps_it(self):
         path, _ = self.tree("box", 10118, "In Review")
         self.sweep()
