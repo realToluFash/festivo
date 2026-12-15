@@ -59,6 +59,8 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
   indica que o resto do programa fica sem efeito. **Nova data** e **Novas datas**
   descrevem o calendário depois da alteração. **Morada adicionada** mantém
   o nome do local. O SMS da nova ligação diz «Novo acesso» para usar GSM-7.
+  No aviso com uma só data, «Data: {new} (era {old}).» mantém as duas datas
+  e deixa espaço para a ligação no SMS.
 
 - **14 dez. 2026. O lembrete para picar a saída** (sc-173978 para sc-12923, `messagesCounts:staff.clock_out_reminder.*` e `staff.shift_text.clock_out`). No ecrã bloqueado, «Falta picar a saída» vem antes do nome do evento. No SMS, «Pique o ponto ao sair» indica a ação e o momento e mantém o texto fixo em GSM-7.
 
