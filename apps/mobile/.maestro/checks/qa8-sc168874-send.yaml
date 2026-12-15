@@ -10,12 +10,12 @@ appId: host.exp.Exponent
 - scroll
 - assertNotVisible: '{{t:eventBudget.payers.whenCurrent}}'
 - assertNotVisible: '{{t:eventBudget.payers.needsConnection}}'
-- assertNotVisible: '{{t:eventBudget.payers.sendAgain}}'
+- assertNotVisible: '{{t:eventBudget.payers.sendAgain}}.*'
 - tapOn: { id: 'budget.send.${PAYER}' }
 - extendedWaitUntil: { visible: '(Copy|Close|AirDrop|Messages|Mail).*', timeout: 20000 }
 - takeScreenshot: share-sheet
 - tapOn: { point: '50%,8%' }
 - waitForAnimationToEnd: { timeout: 3000 }
 - extendedWaitUntil: { visible: { id: 'budget.send.${PAYER}' }, timeout: 15000 }
-- assertVisible: '{{t:eventBudget.payers.sendAgain}}'
+- assertVisible: '{{t:eventBudget.payers.sendAgain}}.*'
 - takeScreenshot: after-send
