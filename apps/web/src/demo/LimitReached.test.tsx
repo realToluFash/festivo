@@ -49,6 +49,19 @@ describe('the refusal at a limit, on the web (sc-3930)', () => {
     expect(within(dialog).getByRole('button', { name: 'Change plan' })).toBeDefined();
   });
 
+  it('writes a raised guest limit’s end as GMT, as the product does (sc-169213)', async () => {
+    await refused('guestRaised');
+    const dialog = screen.getByRole('dialog', {
+      name: 'Soirely support raised your limit to 150 people per event',
+    });
+
+    expect(
+      within(dialog).getByText(
+        'The raised limit lasts until Friday 18 Dec at 23:59 GMT. After that, your Free plan allows 100.',
+      ),
+    ).toBeDefined();
+  });
+
   it('leaves out the go-live line when the first to end outlasts the raise (sc-169213)', async () => {
     await refused('liveRaisedOutlasts');
     const dialog = screen.getByRole('dialog', {
