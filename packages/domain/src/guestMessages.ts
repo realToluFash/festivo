@@ -93,6 +93,8 @@ export function notSentKey(reason: NotSentReason | null) {
       return 'cannotEmailAddress';
     case 'too_late':
       return 'notSentTooLate';
+    case 'whatsapp_notice_unavailable':
+      return 'whatsAppNoticeUnavailable';
     case 'no_whatsapp_consent':
       return 'hasNotAgreedWhatsApp';
     case 'us_number':
@@ -257,12 +259,13 @@ export function messageDayAt(message: Dated): string {
 
 /** Which messages of a conversation, oldest first, open a day of their own in the event's zone and so sit under a day line. */
 export function opensDay(messages: readonly Dated[], timeZone: string): boolean[] {
-  return messages.map(
-    (message, index) =>
-      index === 0 ||
-      wallDay(messageDayAt(message), timeZone) !==
-        wallDay(messageDayAt(messages[index - 1] as Dated), timeZone),
-  );
+  return opensDayAt(messages.map(messageDayAt), timeZone);
+}
+
+export function opensDayAt(moments: readonly string[], timeZone: string): boolean[] {
+  const days = moments.map((moment) => wallDay(moment, timeZone));
+
+  return days.map((day, index) => day !== days[index - 1]);
 }
 
 /** A day line's words in CLDR's short weekday and date, the year added outside this one; null for today, whose word is the catalogue's. */
