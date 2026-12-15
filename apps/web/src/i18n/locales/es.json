@@ -9418,7 +9418,7 @@
         "earlierLine": "{{course}} · {{item}} · {{station}} · Agotado",
         "waiting_one": "{{count, number}} esperando elección",
         "waiting_other": "{{count, number}} esperando elección",
-        "unloaded": "Who’s waiting and what they can have instead hasn’t loaded. It shows here once the connection is back.",
+        "unloaded": "La lista de invitados y las alternativas aún no se han cargado. Aparecerán cuando vuelva la conexión.",
         "waiting_many": "{{count, number}} esperando elección",
         "marked": "Marcado por {{name}} en {{station}} ({{time}})",
         "markedAt": "Marcado ({{time}})",
