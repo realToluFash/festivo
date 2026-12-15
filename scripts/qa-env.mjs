@@ -3102,11 +3102,16 @@ function keepEmulatorReachable(tools, onAndroid) {
   return keepAnnounced({
     remote: onAndroid && Boolean(remoteHost()),
     online: () => emulatorOnline(tools),
-    announce: async () => {
-      announceEmulator(tools);
-      await restoreReverses((args) => adbOut(tools, args), reversedPorts(CONFIG.ports));
-    },
+    announce: () => reannounceEmulator(tools),
   });
+}
+
+export async function reannounceEmulator(
+  tools,
+  { announce = announceEmulator, restore = restoreReverses } = {},
+) {
+  announce(tools);
+  await restore((args) => adbOut(tools, args), reversedPorts(CONFIG.ports));
 }
 
 function emulatorSerial() {

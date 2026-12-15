@@ -166,6 +166,7 @@ import {
   adbAnnouncement,
   shouldAnnounce,
   keepAnnounced,
+  reannounceEmulator,
   pickPlayImage,
   missingRemoteTools,
   SSH_OPTIONS,
@@ -1391,6 +1392,18 @@ describe('the reverses a batch puts back', () => {
     await reversePorts({}, { see, adb, ports: [13180, 13181], wait: async () => {} });
     expect(calls[0]).toEqual(['see', { again: true }]);
     expect(calls.slice(1)).toContainEqual(['reverse', 'tcp:13180', 'tcp:13180']);
+  });
+
+  it('restores the reverses after every re-announce', async () => {
+    const order = [];
+    await reannounceEmulator(
+      { adb: 'adb', env: {} },
+      {
+        announce: () => order.push('announce'),
+        restore: async (_adb, ports) => order.push(['restore', ports.length > 0]),
+      },
+    );
+    expect(order).toEqual(['announce', ['restore', true]]);
   });
 });
 
