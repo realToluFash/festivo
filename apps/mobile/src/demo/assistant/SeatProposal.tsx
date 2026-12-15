@@ -8,7 +8,7 @@ import {
   useMemo,
   useState,
 } from 'react';
-import { StyleSheet, View, useWindowDimensions } from 'react-native';
+import { type LayoutChangeEvent, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Glyph } from '../../components/Glyph.tsx';
@@ -16,6 +16,7 @@ import { readOut } from '../../components/ReadOut.tsx';
 import { Pill } from '../../components/SettingsParts.tsx';
 import { TextAction } from '../../components/SummaryRows.tsx';
 import { Text } from '../../components/Text.tsx';
+import { atAccessibilitySizes } from '../../layout/textSize.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { costLine } from '../enquiries/AssistantDraftModel.ts';
@@ -29,6 +30,7 @@ import {
   type Chip,
   LEFT_OUT,
   LEFT_OUT_FR,
+  SP_FR,
   type Mark,
   type Offer,
   type Plan,
@@ -60,6 +62,8 @@ const LOCALE = 'en-GB';
 const ANSWER_AFTER_S = 4;
 const SMALL = 14.5;
 const SMALL_LINE = Math.ceil(SMALL * 1.4);
+/** The closed bar's words grow to twice their size and no further, as the app's other words over a screen (sc-147449, QA #178116). */
+const BAR_TEXT_CAP = 2;
 
 /** Seats that stand on the plan: the card's accepted rows, or a colleague's, each undone as one. */
 export interface Seated {
@@ -89,6 +93,8 @@ export interface SeatAssist {
   people: number;
   said: Said | null;
   offline: boolean;
+  barHeight: number;
+  setBarHeight: (height: number) => void;
   report: (plan: Plan, offline: boolean) => void;
   ask: (chip: Chip, words?: string) => void;
   typedAsk: (words: string) => boolean;
@@ -199,6 +205,7 @@ export function SeatAssistProvider({ start, children }: { start: SeatStart; chil
   const [answering, setAnswering] = useState<Chip | null>(null);
   const [elapsed, setElapsed] = useState(0);
   const [offline, setOffline] = useState(start.seating === 'offline');
+  const [barHeight, setBarHeight] = useState(0);
 
   const deliver = useEffectEvent((chip: Chip) => {
     setAnswering(null);
@@ -271,6 +278,8 @@ export function SeatAssistProvider({ start, children }: { start: SeatStart; chil
       people: marks.length,
       said: held.said,
       offline,
+      barHeight,
+      setBarHeight,
       report,
       ask,
       typedAsk: (words) => {
@@ -299,7 +308,7 @@ export function SeatAssistProvider({ start, children }: { start: SeatStart; chil
       colleague: (at) => setHeld((now) => step(now, { kind: 'colleague', at })),
       auto: () => act({ kind: 'auto' }),
     };
-  }, [start, held, asked, askedWords, answering, elapsed, offline, report]);
+  }, [start, held, asked, askedWords, answering, elapsed, offline, barHeight, report]);
 
   return <SeatAt.Provider value={value}>{children}</SeatAt.Provider>;
 }
@@ -330,10 +339,13 @@ function Small({
   );
 }
 
+/** Label and reason side by side; from the accessibility sizes the label takes its own line and the reason the full width (sc-147449, QA #178116). */
 function Labelled({ label, words, testID }: { label: string; words: string; testID?: string }) {
+  const { fontScale } = useWindowDimensions();
+  const stacked = atAccessibilitySizes(fontScale);
   return (
     <View
-      style={styles.labelled}
+      style={[styles.labelled, stacked && styles.labelledStacked]}
       accessible
       accessibilityLabel={`${label} ${words}`}
       testID={testID}
@@ -341,7 +353,11 @@ function Labelled({ label, words, testID }: { label: string; words: string; test
       <Text size={SMALL} weight="bold" style={[styles.small, styles.ink]}>
         {label}
       </Text>
-      <Text size={SMALL} weight="medium" style={[styles.small, styles.ink, styles.grow]}>
+      <Text
+        size={SMALL}
+        weight="medium"
+        style={[styles.small, styles.ink, !stacked && styles.grow]}
+      >
         {words}
       </Text>
     </View>
@@ -415,7 +431,7 @@ function RowView({ row, seat, off }: { row: Row; seat: SeatAssist; off: boolean 
           <Small strong>{SP.proposed}</Small>
         </View>
       )}
-      <Labelled label={SP.why} words={row.why} />
+      <Labelled label={seat.start.fr ? SP_FR.why : SP.why} words={row.why} />
       {row.at === 'stale' && <Line glyph="alert" words={SP.changed(row.name)} tone="refused" />}
       {(row.at === 'pending' || row.at === 'stale') && (
         <View style={styles.acts}>
@@ -672,31 +688,59 @@ export function SeatDemo({ seat }: { seat: SeatAssist }) {
   );
 }
 
+/** One row by default; from the accessibility sizes, the two lines across the bar and Review full width under them (sc-147449, QA #178116). */
 export function SeatBar({ bottom, side }: { bottom: number; side: number }) {
   const seat = useSeatAssist();
   const assistant = useAssistant();
   const shown = useSeatBar();
+  const { fontScale } = useWindowDimensions();
   if (!shown || seat == null || assistant == null) return null;
+  const stacked = atAccessibilitySizes(fontScale);
+  const words = seat.start.fr ? SP_FR : SP;
+  const measured = (event: LayoutChangeEvent) =>
+    seat.setBarHeight(Math.ceil(event.nativeEvent.layout.height));
 
   return (
-    <View style={[styles.bar, { bottom, left: side, right: side }]} testID="seat.bar">
-      <Glyph name="sparkle" size={18} ink={tokens.colorAccentText} weight={2} />
-      <View style={styles.grow}>
-        <Text size={15} weight="semibold" style={styles.ink}>
-          {SP.bar(seat.people)}
-        </Text>
-        <Small muted>{SP.barLine}</Small>
+    <View
+      style={[styles.bar, stacked && styles.barStacked, { bottom, left: side, right: side }]}
+      onLayout={measured}
+      testID="seat.bar"
+    >
+      <View style={[styles.barWords, stacked ? styles.barWordsStacked : styles.grow]}>
+        <Glyph name="sparkle" size={18} ink={tokens.colorAccentText} weight={2} />
+        <View style={styles.grow}>
+          <Text size={15} weight="semibold" maxFontSizeMultiplier={BAR_TEXT_CAP} style={styles.ink}>
+            {words.bar(seat.people)}
+          </Text>
+          <Text
+            size={SMALL}
+            weight="medium"
+            maxFontSizeMultiplier={BAR_TEXT_CAP}
+            style={[styles.small, styles.secondary]}
+          >
+            {words.barLine}
+          </Text>
+        </View>
       </View>
       <Pill
-        label={SP.review}
+        label={words.review}
         kind="secondary"
-        full={false}
+        full={stacked}
+        grows={stacked}
         height={tokens.sizeHit}
         onPress={() => assistant.setOpen(true)}
         testID="seat.review"
       />
     </View>
   );
+}
+
+/** Room under Seating's last row for the closed bar: as tall as the bar is drawn, and never less than its one-row height. */
+export function useSeatBarRoom(): number {
+  const seat = useSeatAssist();
+  const shown = useSeatBar();
+  if (!shown || seat == null) return 0;
+  return Math.max(SEAT_BAR_ROOM, seat.barHeight + tokens.spaceLg);
 }
 
 export const SEAT_BAR_ROOM = 96;
@@ -781,6 +825,7 @@ const styles = StyleSheet.create({
   },
   outLine: { gap: tokens.spaceHair },
   labelled: { flex: 1, minWidth: 0, flexDirection: 'row', columnGap: tokens.spaceXs },
+  labelledStacked: { flexDirection: 'column' },
   reason: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceXs },
   cardActs: { gap: tokens.spaceSm },
   cardActsRow: { flexDirection: 'row', flexWrap: 'wrap' },
@@ -810,6 +855,14 @@ const styles = StyleSheet.create({
     ...tokens.elevationNative.raised.ios,
     elevation: tokens.elevationNative.raised.android.elevation,
   },
+  barStacked: {
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    paddingRight: tokens.spaceXl,
+    paddingVertical: tokens.spaceMd,
+  },
+  barWords: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
+  barWordsStacked: { alignItems: 'flex-start' },
   banner: {
     flexDirection: 'row',
     alignItems: 'center',

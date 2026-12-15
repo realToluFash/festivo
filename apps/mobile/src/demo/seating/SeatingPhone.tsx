@@ -1,4 +1,5 @@
 import {
+  type LayoutChangeEvent,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -6,6 +7,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import { useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Glyph } from '../../components/Glyph.tsx';
@@ -14,7 +16,7 @@ import { Text } from '../../components/Text.tsx';
 import { PHONE_TAB_BAR } from '../../components/TodayCover.tsx';
 import { atAccessibilitySizes } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
-import { SEAT_BAR_ROOM, SeatBar, useSeatBar } from '../assistant/SeatProposal.tsx';
+import { SEAT_BAR_ROOM, SeatBar, useSeatBarRoom } from '../assistant/SeatProposal.tsx';
 import { EventFrame } from '../events/EventFrame.tsx';
 import type { Shown as EventShown } from '../events/EventsModel.ts';
 import type { AreaKey } from '../events/EventsSample.ts';
@@ -318,7 +320,12 @@ export function SeatingPhone({
   const insets = useSafeAreaInsets();
   const foot = Math.max(insets.bottom - tokens.spaceXxs, tokens.spaceLg);
   const guest = m.guest != null;
-  const barRoom = useSeatBar() ? SEAT_BAR_ROOM : 0;
+  const barRoom = useSeatBarRoom();
+  const [undoHeight, setUndoHeight] = useState(0);
+  const undoRoom =
+    m.bar == null || guest ? 0 : Math.max(SEAT_BAR_ROOM, undoHeight + tokens.spaceSm);
+  const undoMeasured = (event: LayoutChangeEvent) =>
+    setUndoHeight(Math.ceil(event.nativeEvent.layout.height));
   const refresh = (
     <RefreshControl
       refreshing={m.refreshing}
@@ -342,12 +349,15 @@ export function SeatingPhone({
           <Overlays m={m} go={go} />
           {!guest && (
             <SeatBar
-              bottom={foot + PHONE_TAB_BAR + tokens.spaceSm + (m.bar == null ? 0 : SEAT_BAR_ROOM)}
+              bottom={foot + PHONE_TAB_BAR + tokens.spaceSm + undoRoom}
               side={tokens.spaceXxl}
             />
           )}
           {m.bar != null && !guest && (
-            <View style={[styles.pinned, { bottom: foot + PHONE_TAB_BAR + tokens.spaceSm }]}>
+            <View
+              style={[styles.pinned, { bottom: foot + PHONE_TAB_BAR + tokens.spaceSm }]}
+              onLayout={undoMeasured}
+            >
               <MessageBar
                 bar={m.bar}
                 onUndo={() => go({ type: 'undo' })}
@@ -364,7 +374,10 @@ export function SeatingPhone({
       <ScrollView
         contentContainerStyle={[
           styles.scroll,
-          { paddingBottom: foot + PHONE_TAB_BAR + tokens.space6xl * 2 + barRoom },
+          {
+            paddingBottom:
+              foot + PHONE_TAB_BAR + tokens.space6xl * 2 + barRoom + (barRoom > 0 ? undoRoom : 0),
+          },
         ]}
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets
