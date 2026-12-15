@@ -156,6 +156,25 @@ final class ChangeNoticesTest extends ApiTestCase
     }
 
     #[Test]
+    public function aLinkReplacedBeforeAVenueChangeAppearsFirstInAMixedNotice(): void
+    {
+        $ada = $this->invited('Ada', 'ada@example.test');
+        $this->invited('Bisi', 'bisi@example.test');
+        $this->as('POST', '/api/events/' . $this->eventId . '/guests/' . $ada . '/link/replace');
+        self::assertSame(204, $this->statusCode());
+        $this->edit(['venue' => ['name' => 'Eko Hall', 'address' => null]]);
+
+        self::assertSame([['kind' => 'link', 'guests' => 1], ['kind' => 'venueAdded', 'guests' => 2]], $this->untold()['items']);
+
+        $this->tell(null);
+        $this->work();
+
+        $ada = self::to($this->emails(), 'ada@example.test')->body;
+        self::assertMatchesRegularExpression('~New link\n[^\n]+\nNew venue\nThe venue is now Eko Hall\.~', $ada);
+        self::assertStringNotContainsString('Your old link no longer works.', self::to($this->emails(), 'bisi@example.test')->body);
+    }
+
+    #[Test]
     public function aCallOffKeepsItsQuietHoursExemptionWhenToldWithAnUntoldField(): void
     {
         self::mockTime(new DateTimeImmutable('2026-11-21T23:30:00+00:00'));

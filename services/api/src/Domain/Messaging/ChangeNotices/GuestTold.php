@@ -37,6 +37,26 @@ final readonly class GuestTold
             ['details' => Json\encode($before->toArray()), 'now' => $this->clock->now(), 'event' => $event->getId()->toRfc4122()],
             ['now' => Types::DATETIME_IMMUTABLE],
         );
+
+        foreach (ChangeLine::between($before, ToldDetails::of($event)) as $line) {
+            $this->connection->executeStatement(
+                <<<'SQL'
+                    INSERT INTO event_change_notice_order (event_id, kind)
+                    VALUES (:event, :kind)
+                    ON CONFLICT (event_id, kind) DO UPDATE SET position = EXCLUDED.position
+                    SQL,
+                ['event' => $event->getId()->toRfc4122(), 'kind' => $line->positionKind()],
+            );
+        }
+    }
+
+    /** @return array<string, int> */
+    public function positions(string $eventId): array
+    {
+        return Type\dict(Type\string(), Type\int())->coerce($this->connection->fetchAllKeyValue(
+            'SELECT kind, position FROM event_change_notice_order WHERE event_id = :event',
+            ['event' => $eventId],
+        ));
     }
 
     /** @return array<string, ToldDetails> by guest, only those whose differs from the event as it is */

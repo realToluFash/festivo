@@ -686,7 +686,7 @@ final readonly class GuestMessageSender
      * @param list<GuestChannel>                           $dropped
      * @param array<string, int>                           $rates
      * @param array<string, WhatsAppCategory>|null         $approvals
-     * @param list<string>                                $atOnce
+     * @param list<string>                                 $atOnce
      * @param array<string, list<ChangeLine>>              $changeLines
      */
     private function plan(Event $event, string $choice, array $guestIds, array $conditions, array $channels, array $dropped = [], GuestMessageKind $kind = GuestMessageKind::Message, bool $again = false, array $rates = [], ?array $approvals = null, bool $before = false, array $atOnce = [], ?GuestMessage $sentMessage = null, array $changeLines = []): GuestMessagePlan
@@ -702,10 +702,10 @@ final readonly class GuestMessageSender
      * @param list<string>                                 $guestIds
      * @param list<array{type: string, groupId?: ?string}> $conditions
      * @param list<GuestChannel>                           $channels
-     * @param list<GuestChannel>                           $dropped    taken off $channels by a Send without: whoever WhatsApp would have told is still not texted (sc-114844)
-     * @param array<string, int>                           $rates      credits per segment a check showed, by country (sc-148721)
+     * @param list<GuestChannel>                           $dropped     taken off $channels by a Send without: whoever WhatsApp would have told is still not texted (sc-114844)
+     * @param array<string, int>                           $rates       credits per segment a check showed, by country (sc-148721)
      * @param array<string, WhatsAppCategory>|null         $approvals
-     * @param list<string>                                $atOnce
+     * @param list<string>                                 $atOnce
      * @param array<string, list<ChangeLine>>              $changeLines
      *
      * @return ?GuestMessagePlan null when it matches nobody
@@ -893,7 +893,7 @@ final readonly class GuestMessageSender
      *
      * @param list<PlannedDelivery>                       $texts
      * @param list<PlannedDelivery>                       $whatsApp
-     * @param array<string, int>                          $rates    credits per segment a check showed, by country
+     * @param array<string, int>                          $rates       credits per segment a check showed, by country
      * @param Closure(PlannedDelivery): ?WhatsAppCategory $category
      * @param array<string, list<ChangeLine>>             $changeLines
      *

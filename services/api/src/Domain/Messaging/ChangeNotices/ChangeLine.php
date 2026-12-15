@@ -31,6 +31,7 @@ final readonly class ChangeLine
     public const string LINK = 'link';
 
     public const array ACTIONS = [self::TABLES, self::MENU, self::LINK];
+    public const array FIELDS = [self::DATE, self::START_TIME, self::VENUE, self::VENUE_ADDED, self::VENUE_GONE, self::VENUE_ADDRESS_ADDED];
 
     /** The kinds that skip quiet hours. */
     public const array EXEMPT = [self::CALLED_OFF, self::ENDED_EARLY];
@@ -42,7 +43,16 @@ final readonly class ChangeLine
         public ToldDetails $was,
         public ToldDetails $is,
         public ?string $detail = null,
+        public int $position = 0,
     ) {
+    }
+
+    public function positionKind(): string
+    {
+        return match ($this->kind) {
+            self::VENUE_ADDED, self::VENUE_GONE, self::VENUE_ADDRESS_ADDED => self::VENUE,
+            default => $this->kind,
+        };
     }
 
     /** @return list<self> in UntoldChanges::KINDS order */

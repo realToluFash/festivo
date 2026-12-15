@@ -119,8 +119,9 @@ final readonly class EventLifecycle
             }
 
             $details = EventDetails::of($event);
-            $this->guestTold->freeze($event, ToldDetails::of($event));
+            $toldBefore = ToldDetails::of($event);
             $apply($event, $now);
+            $this->guestTold->freeze($event, $toldBefore);
             $this->auditor->record($audited, 'Event', $event->getId(), Actor::User, $by->getId(), $by->getName(), [
                 'status' => [$before->value, $transition->to->value],
             ]);

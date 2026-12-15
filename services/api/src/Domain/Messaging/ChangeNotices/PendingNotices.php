@@ -41,7 +41,7 @@ final readonly class PendingNotices implements TableChangeNoticesInterface
             <<<'SQL'
                 INSERT INTO guest_pending_notices (event_id, guest_id, kind, detail)
                 VALUES (:event, :guest, :kind, :detail)
-                ON CONFLICT (event_id, guest_id, kind) DO UPDATE SET detail = EXCLUDED.detail
+                ON CONFLICT (event_id, guest_id, kind) DO UPDATE SET detail = EXCLUDED.detail, position = EXCLUDED.position
                 SQL,
             ['event' => $event->getId()->toRfc4122(), 'guest' => $guest->getId()->toRfc4122(), 'kind' => $kind, 'detail' => $detail],
         );
@@ -50,16 +50,16 @@ final readonly class PendingNotices implements TableChangeNoticesInterface
     /** @return array<string, list<ChangeLine>> */
     public function byGuest(Event $event, ToldDetails $current): array
     {
-        $rows = Type\vec(Type\shape(['guest_id' => Type\string(), 'kind' => Type\string(), 'detail' => Type\nullable(Type\string())]))->coerce(
+        $rows = Type\vec(Type\shape(['guest_id' => Type\string(), 'kind' => Type\string(), 'detail' => Type\nullable(Type\string()), 'position' => Type\int()]))->coerce(
             $this->connection->fetchAllAssociative(
-                'SELECT guest_id, kind, detail FROM guest_pending_notices WHERE event_id = :event ORDER BY guest_id, kind',
+                'SELECT guest_id, kind, detail, position FROM guest_pending_notices WHERE event_id = :event ORDER BY guest_id, kind',
                 ['event' => $event->getId()->toRfc4122()],
             ),
         );
         $lines = [];
 
         foreach ($rows as $row) {
-            $lines[$row['guest_id']][] = new ChangeLine($row['kind'], $current, $current, $row['detail']);
+            $lines[$row['guest_id']][] = new ChangeLine($row['kind'], $current, $current, $row['detail'], $row['position']);
         }
 
         return $lines;

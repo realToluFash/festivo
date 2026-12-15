@@ -29,8 +29,6 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 /** Soirely's prepared change message (sc-4330). The hosts' note is never in it: it goes on the guest's page only. */
 final readonly class ChangeNoticeWording
 {
-    private const array DETAILS = [ChangeLine::DATE, ChangeLine::START_TIME, ChangeLine::VENUE, ChangeLine::VENUE_ADDED, ChangeLine::VENUE_GONE, ChangeLine::VENUE_ADDRESS_ADDED];
-
     public function __construct(
         private TranslatorInterface $translator,
         private GuestReplyWording $guestReplyWording,
@@ -199,7 +197,7 @@ final readonly class ChangeNoticeWording
      */
     private static function kindsOf(array $lines): array
     {
-        return Vec\unique(Vec\map($lines, static fn (ChangeLine $line): string => Iter\contains(self::DETAILS, $line->kind) ? 'details' : $line->kind));
+        return Vec\unique(Vec\map($lines, static fn (ChangeLine $line): string => Iter\contains(ChangeLine::FIELDS, $line->kind) ? 'details' : $line->kind));
     }
 
     private function hostsOf(Event $event, string $locale): string

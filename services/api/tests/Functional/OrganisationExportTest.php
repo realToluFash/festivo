@@ -166,6 +166,7 @@ final class OrganisationExportTest extends ApiTestCase
         'email_soft_bounces' => "Soirely's own records",
         'email_suppressions' => "Soirely's own records",
         'event_changes' => 'change history',
+        'event_change_notice_order' => 'working state: orders untold changes in the banner (sc-4330)',
         'event_covers' => 'photos',
         'event_links' => 'a link that opens without signing in',
         'door_code_redemptions' => 'a link that opens without signing in',

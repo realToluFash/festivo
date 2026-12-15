@@ -8,6 +8,8 @@ use App\Entity\Event;
 use App\Enum\GuestReply;
 use Doctrine\DBAL\Connection;
 use Psl\Dict;
+use Psl\Iter;
+use Psl\Math;
 use Psl\Type;
 use Psl\Vec;
 
@@ -36,13 +38,14 @@ final readonly class UntoldChanges
     ) {
     }
 
-    /** @return array<string, list<ChangeLine>> each guest with something untold, and their lines in KINDS order */
+    /** @return array<string, list<ChangeLine>> */
     public function byGuest(Event $event, ?string $kind = null, ?string $onlyGuest = null, ?string $noticeId = null): array
     {
         $eventId = $event->getId()->toRfc4122();
         $current = ToldDetails::of($event);
         $dismissed = $this->guestTold->dismissed($eventId);
         $told = $this->guestTold->of($eventId);
+        $positions = $this->guestTold->positions($eventId);
         $pending = $this->pendingNotices->byGuest($event, $current);
         $byGuest = [];
 
@@ -56,6 +59,7 @@ final readonly class UntoldChanges
                 ChangeLine::between($was, $current),
                 static fn (ChangeLine $line): bool => !$line->sameAs($dismissed, $current) && (!$notComing || ChangeLine::CALLED_OFF === $line->kind),
             );
+            $lines = Vec\map($lines, static fn (ChangeLine $line): ChangeLine => new ChangeLine($line->kind, $line->was, $line->is, position: $positions[$line->positionKind()] ?? 0));
 
             foreach ($pending[$guestId] ?? [] as $line) {
                 if (!$notComing || ChangeLine::LINK === $line->kind) {
@@ -68,7 +72,9 @@ final readonly class UntoldChanges
             }
 
             if ([] !== $lines) {
-                $byGuest[$guestId] = $lines;
+                $byGuest[$guestId] = self::mixed(Vec\map($lines, static fn (ChangeLine $line): string => $line->kind))
+                    ? Vec\sort_by($lines, static fn (ChangeLine $line): int => $line->position)
+                    : $lines;
             }
         }
 
@@ -89,14 +95,27 @@ final readonly class UntoldChanges
     public static function items(array $byGuest): array
     {
         $counts = [];
+        $positions = [];
 
         foreach ($byGuest as $lines) {
             foreach ($lines as $line) {
                 $counts[$line->kind] = ($counts[$line->kind] ?? 0) + 1;
+                $positions[$line->kind] = Math\minva($positions[$line->kind] ?? $line->position, $line->position);
             }
         }
 
-        return Vec\filter_nulls(Vec\map(self::KINDS, static fn (string $kind): ?array => isset($counts[$kind]) ? ['kind' => $kind, 'guests' => $counts[$kind]] : null));
+        $kinds = Vec\filter(self::KINDS, static fn (string $kind): bool => isset($counts[$kind]));
+        if (self::mixed($kinds)) {
+            $kinds = Vec\sort_by($kinds, static fn (string $kind): int => $positions[$kind]);
+        }
+
+        return Vec\map($kinds, static fn (string $kind): array => ['kind' => $kind, 'guests' => $counts[$kind]]);
+    }
+
+    /** @param list<string> $kinds */
+    private static function mixed(array $kinds): bool
+    {
+        return Iter\count($kinds) > 1 && Iter\any($kinds, static fn (string $kind): bool => !Iter\contains(ChangeLine::FIELDS, $kind));
     }
 
     /** @return array<string, bool> every invited guest still on the list, and whether they said Not coming */

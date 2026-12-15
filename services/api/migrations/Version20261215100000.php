@@ -16,12 +16,22 @@ final class Version20261215100000 extends AbstractMigration
 
     public function up(Schema $schema): void
     {
+        $this->addSql('CREATE SEQUENCE change_notice_order');
+        $this->addSql(<<<'SQL'
+            CREATE TABLE event_change_notice_order (
+                event_id UUID NOT NULL REFERENCES events (id) ON DELETE CASCADE,
+                kind VARCHAR(16) NOT NULL,
+                position BIGINT NOT NULL DEFAULT nextval('change_notice_order'),
+                PRIMARY KEY (event_id, kind)
+            )
+            SQL);
         $this->addSql(<<<'SQL'
             CREATE TABLE guest_pending_notices (
                 event_id UUID NOT NULL REFERENCES events (id) ON DELETE CASCADE,
                 guest_id UUID NOT NULL REFERENCES guests (id) ON DELETE CASCADE,
                 kind     VARCHAR(16) NOT NULL,
                 detail   TEXT DEFAULT NULL,
+                position BIGINT NOT NULL DEFAULT nextval('change_notice_order'),
                 PRIMARY KEY (event_id, guest_id, kind)
             )
             SQL);
@@ -31,5 +41,7 @@ final class Version20261215100000 extends AbstractMigration
     public function down(Schema $schema): void
     {
         $this->addSql('DROP TABLE guest_pending_notices');
+        $this->addSql('DROP TABLE event_change_notice_order');
+        $this->addSql('DROP SEQUENCE change_notice_order');
     }
 }
