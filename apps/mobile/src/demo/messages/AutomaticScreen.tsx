@@ -198,9 +198,11 @@ function Card({
   if (s.loading)
     return (
       <View style={styles.card} accessibilityState={{ busy: true }} testID="auto.loading">
-        <Text size={20} weight="bold" accessibilityRole="header">
-          {AW.heading}
-        </Text>
+        {titled && (
+          <Text size={20} weight="bold" accessibilityRole="header">
+            {AW.heading}
+          </Text>
+        )}
         <Text size={14} style={styles.secondary}>
           {AW.loading}
         </Text>
