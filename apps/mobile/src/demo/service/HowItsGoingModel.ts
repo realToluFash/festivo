@@ -305,7 +305,7 @@ const ALERTS: readonly Alert[] = [
     button: 'Go to table',
     table: 'Table 12',
   }),
-  alert('nobody', 'Nobody on Section C', 'Its guests are waiting To serve', { button: 'Team' }),
+  alert('nobody', 'Nobody on Section C', 'Its guests are in “To serve”', { button: 'Team' }),
 ];
 
 function alert(
