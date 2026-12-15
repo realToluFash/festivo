@@ -515,6 +515,8 @@ export interface ChangeRow {
   subject?: string;
   /** Its one guest has since been removed or erased (sc-4330, #179094). */
   gone?: boolean;
+  /** Sent with no note: the opened card shows no hosts' bubble, as the web's (sc-4330, lead on #7198). */
+  noNote?: boolean;
 }
 
 /** How Soirely's notice of an answer went: told, held for credits (sc-3932), or held 48 hours and not sent (sc-3950). */
@@ -940,7 +942,6 @@ const START_ROW: ChangeRow = {
 const SENT_KIND = {
   changeSentCallOff: 'tellCallOff',
   changeSentEndNow: 'tellEndNow',
-  changeSentLink: 'tellLink',
 } as const;
 
 /** A sent change of one kind, opened: the card titled with the guest's subject (sc-4330, ux on #179093). */
@@ -967,13 +968,16 @@ function tellStart(state: TellKind, open: Open): Messages {
       return { ...BASE, changeRow: START_ROW, open: { kind: 'many', key: 'change' } };
     case 'changeSentCallOff':
     case 'changeSentEndNow':
-    case 'changeSentLink':
       return sentOf(sheetOf(SENT_KIND[state], null));
+    case 'changeSentLink':
     case 'changeSentGone': {
       const sent = sentOf(sheetOf('tellLink', null));
-      const row = sent.changeRow ?? START_ROW;
+      const row = { ...(sent.changeRow ?? START_ROW), noNote: true };
 
-      return { ...sent, changeRow: { ...row, to: W.changeToGone, gone: true } };
+      return {
+        ...sent,
+        changeRow: state === 'changeSentGone' ? { ...row, to: W.changeToGone, gone: true } : row,
+      };
     }
     case 'changeMerged':
       return { ...BASE, changeRow: { ...START_ROW, what: [W.newStartTime, W.newVenue] }, open };

@@ -2,7 +2,7 @@ import { type Translate, tellWhatsAppHold } from '@soirely/domain';
 
 import { instantOf } from '../events/EventsModel.ts';
 import type { SampleEvent } from '../events/EventsSample.ts';
-import type { TellChange } from './MessagesModel.ts';
+import type { Messages, TellChange } from './MessagesModel.ts';
 import { BALANCE, EVENT, PLACE, TELL } from './MessagesSample.ts';
 import { W, say } from './MessagesWords.ts';
 import { quietBy } from './Sms.ts';
@@ -104,6 +104,19 @@ export const UNREACHABLE = [
 export const NOTE_TYPED = 'Dinner is still at 20:00.';
 export const NOTE_SENT =
   'We have brought the start forward half an hour, so there is time for photographs before dinner. Dinner is still at 20:00.';
+
+/** The opened change's card: the guest's subject, the hosts' note unless sent without one, and the receipt's gone line. */
+export function changeCardOf(m: Pick<Messages, 'changeRow'>): {
+  title: string;
+  note: string | null;
+  gone: boolean;
+} {
+  return {
+    title: m.changeRow?.subject ?? say.changedSubject(EVENT),
+    note: m.changeRow?.noNote === true ? null : NOTE_SENT,
+    gone: m.changeRow?.gone === true,
+  };
+}
 
 const LANDMARK = 'The Landmark';
 const LANDMARK_AT = '222 Marylebone Road, London NW1 6JQ';
