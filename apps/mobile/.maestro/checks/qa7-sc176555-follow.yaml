@@ -1,0 +1,55 @@
+# sc-176555: a follow-up under FIRST on EV, its time under the bubble during the ten seconds and once sent. TAG the words; NOWRE what the sent line must match. LAYOUT names the shots.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages\..*'
+    timeout: 40000
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${FIRST}
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+    timeout: 60000
+- waitForAnimationToEnd
+- tapOn:
+    id: messages.mini
+- extendedWaitUntil:
+    visible:
+      id: messages.body
+    timeout: 10000
+- tapOn:
+    id: messages.body
+- inputText: ${TAG}
+- tapOn:
+    id: messages.send
+    retryTapIfNoChange: true
+- extendedWaitUntil:
+    visible:
+      id: messages.check
+    timeout: 5000
+    optional: true
+- runFlow:
+    when:
+      notVisible:
+        id: messages.check
+    commands:
+      - tapOn:
+          id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check.go
+    timeout: 20000
+- tapOn:
+    id: messages.check.go
+- extendedWaitUntil:
+    visible:
+      id: messages.countdown.cancel
+    timeout: 15000
+- takeScreenshot: followcountdown-${LAYOUT}-product
+- extendedWaitUntil:
+    visible: '${NOWRE}'
+    timeout: 240000
+- waitForAnimationToEnd
+- takeScreenshot: followsent-${LAYOUT}-product

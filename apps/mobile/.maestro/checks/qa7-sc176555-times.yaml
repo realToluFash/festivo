@@ -1,0 +1,29 @@
+# sc-176555: under a sent host message, the time alone when its day line reads Today in the event's zone, the day and time otherwise. EV an event whose zone is not the phone's; TODAY, MID (23:50 the day before), YEST its messages; TODAYRE, MIDRE, YESTRE what their lines must match. LAYOUT names the shots.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.*'
+    timeout: 40000
+- waitForAnimationToEnd
+- takeScreenshot: list-${LAYOUT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${TODAY}
+- extendedWaitUntil:
+    visible: '${TODAYRE}'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: today-${LAYOUT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${MID}
+- extendedWaitUntil:
+    visible: '${MIDRE}'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: midnight-${LAYOUT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages&message=${YEST}
+- extendedWaitUntil:
+    visible: '${YESTRE}'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: yesterday-${LAYOUT}
