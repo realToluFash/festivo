@@ -96,15 +96,15 @@ describe('the guest record conversation summary', () => {
       (...[key, words]) => {
         if (key === 'eventMessages.senderEmailNth') return `Email address ${words?.n}`;
         if (key === 'eventMessages.senderLast')
-          return `${words?.line} · last message ${words?.time}`;
+          return `${words?.line} · last message at ${words?.time}`;
         return t(key);
       },
     );
 
     expect(latestId).toBe('second');
     expect(choices.map(({ title, line, address }) => [title, line, address])).toEqual([
-      ['Email address 1', 'Email · matched by hand · last message 08:52', undefined],
-      ['Email address 2', 'Email · matched by hand · last message 09:14', undefined],
+      ['Email address 1', 'Email · matched by hand · last message at 08:52', undefined],
+      ['Email address 2', 'Email · matched by hand · last message at 09:14', undefined],
     ]);
   });
 

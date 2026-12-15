@@ -7430,7 +7430,7 @@ it('moves only the chosen sender when two redacted senders are attached (sc-3976
   fireEvent.click(picker.getByRole('radio', { name: /Email address 1/u }));
   fireEvent.click(await picker.findByRole('radio', { name: 'Ada Obi' }));
   expect(
-    picker.getByText(/Messages from this email address, and later ones, move to Ada Obi/u),
+    picker.getByText(/Existing and future messages from this email address will move to Ada Obi/u),
   ).toBeTruthy();
   expect(sent.some(({ line }) => line.startsWith('PUT '))).toBe(false);
   fireEvent.click(picker.getByRole('button', { name: 'This is Ada Obi' }));
