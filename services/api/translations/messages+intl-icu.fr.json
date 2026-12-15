@@ -1225,7 +1225,6 @@
     "audit.field.invoice": "Facture",
     "audit.field.paddleReason": "Motif de Paddle",
     "audit.what.organisation.card_cancelled": "A résilié l’abonnement payé par carte de l’organisation {target} à la prise d’effet de son contrat",
-    "audit.field.contract": "Contrat",
     "audit.field.subscription": "Abonnement Paddle",
     "validation.refund_amount_blank": "Saisissez le montant.",
     "validation.refund_amount_like": "Saisissez un montant comme 49,50.",

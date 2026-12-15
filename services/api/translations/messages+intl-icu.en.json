@@ -1225,7 +1225,6 @@
     "audit.field.invoice": "Invoice",
     "audit.field.paddleReason": "Paddle’s reason",
     "audit.what.organisation.card_cancelled": "Cancelled the card subscription for {target} when its contract term began",
-    "audit.field.contract": "Contract",
     "audit.field.subscription": "Paddle subscription",
     "validation.refund_amount_blank": "Enter the amount.",
     "validation.refund_amount_like": "Enter an amount like 49.50.",
