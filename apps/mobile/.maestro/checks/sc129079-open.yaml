@@ -1,0 +1,21 @@
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${A}${AREA}
+- extendedWaitUntil:
+    visible:
+      id: frame.bell
+    timeout: 30000
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: ${OPEN}
+    direction: DOWN
+    centerElement: true
+    timeout: 20000
+- tapOn:
+    id: ${OPEN}
+- extendedWaitUntil:
+    visible:
+      id: ${BACK}
+    timeout: 20000
+- waitForAnimationToEnd

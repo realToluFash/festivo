@@ -1,0 +1,9 @@
+# sc-107455: signs in on the release build of the app (com.soirely.app), not Expo Go.
+appId: com.soirely.app
+---
+- runFlow: ../release-sign-in.yaml
+- extendedWaitUntil:
+    visible:
+      id: 'home.openSettings'
+    timeout: 60000
+- takeScreenshot: signed-in

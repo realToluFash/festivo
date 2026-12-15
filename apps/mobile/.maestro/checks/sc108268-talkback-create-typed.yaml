@@ -1,0 +1,12 @@
+# sc-108268: leaves Create an organisation with a name typed and the keys up, for a TalkBack pass on the ask.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- runFlow: ../open-create-organisation.yaml
+- tapOn:
+    id: 'createWalk.name'
+- inputText: 'Ask Typed'
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible:
+    text: 'Ask Typed'
+- takeScreenshot: keys-up

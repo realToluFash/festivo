@@ -1,0 +1,9 @@
+# sc-126524 (qa3): Today at the default text size on iPhone.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/
+- extendedWaitUntil: { visible: { id: home.switchOrganisation }, timeout: 30000 }
+- takeScreenshot: ios-default-today
+- scrollUntilVisible: { element: { text: 'Your events' }, direction: DOWN, timeout: 30000 }
+- swipe: { start: '50%, 70%', end: '50%, 40%' }
+- takeScreenshot: ios-default-your-events

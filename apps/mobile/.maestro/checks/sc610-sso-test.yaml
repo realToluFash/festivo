@@ -1,0 +1,32 @@
+# sc-610: Test sign-on in the app, through the system browser, against the stack's provider (an Owner at the domain).
+# The final wait also holds when a test had already passed or sign-on is on (Test again is drawn then), so the test-worked screenshot, not the flow's result, is the evidence.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/sign-in-rules/single-sign-on
+- extendedWaitUntil:
+    visible:
+      id: sso.step
+    timeout: 30000
+- tapOn:
+    id: sso.step
+- extendedWaitUntil:
+    visible:
+      text: Continue
+    timeout: 15000
+- tapOn:
+    text: Continue
+- extendedWaitUntil:
+    visible:
+      text: '.*signed in as name@example.com.*'
+    timeout: 20000
+- tapOn:
+    text: owner-a
+- inputText: ${EMAIL}
+- tapOn:
+    text: Sign in
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: sso.testAgain
+    timeout: 20000
+- takeScreenshot: test-worked

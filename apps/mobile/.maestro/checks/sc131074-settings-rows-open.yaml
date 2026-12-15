@@ -1,0 +1,101 @@
+# sc-131074: each of Settings' eight rows, scrolled to the middle of the screen and tapped once, opens its screen. Vars: METRO_URL.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/settings
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 3000, optional: true }
+- runFlow: ../developer-menu-close.yaml
+- extendedWaitUntil: { visible: { id: 'settings.account' }, timeout: 15000 }
+- scrollUntilVisible:
+    { element: { id: 'settings.security' }, direction: DOWN, timeout: 30000, centerElement: true }
+- tapOn: { id: 'settings.security' }
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 3000, optional: true }
+- takeScreenshot: open-security
+- openLink: ${METRO_URL}/--/settings
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 3000, optional: true }
+- runFlow: ../developer-menu-close.yaml
+- extendedWaitUntil: { visible: { id: 'settings.account' }, timeout: 15000 }
+- scrollUntilVisible:
+    {
+      element: { id: 'settings.notifications' },
+      direction: DOWN,
+      timeout: 30000,
+      centerElement: true,
+    }
+- tapOn: { id: 'settings.notifications' }
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 3000, optional: true }
+- takeScreenshot: open-notifications
+- openLink: ${METRO_URL}/--/settings
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 3000, optional: true }
+- runFlow: ../developer-menu-close.yaml
+- extendedWaitUntil: { visible: { id: 'settings.account' }, timeout: 15000 }
+- scrollUntilVisible:
+    {
+      element: { id: 'settings.personalisation' },
+      direction: DOWN,
+      timeout: 30000,
+      centerElement: true,
+    }
+- tapOn: { id: 'settings.personalisation' }
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 3000, optional: true }
+- takeScreenshot: open-personalisation
+- openLink: ${METRO_URL}/--/settings
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 3000, optional: true }
+- runFlow: ../developer-menu-close.yaml
+- extendedWaitUntil: { visible: { id: 'settings.account' }, timeout: 15000 }
+- scrollUntilVisible:
+    {
+      element: { id: 'settings.organisation' },
+      direction: DOWN,
+      timeout: 30000,
+      centerElement: true,
+    }
+- tapOn: { id: 'settings.organisation' }
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 3000, optional: true }
+- takeScreenshot: open-organisation
+- openLink: ${METRO_URL}/--/settings
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 3000, optional: true }
+- runFlow: ../developer-menu-close.yaml
+- extendedWaitUntil: { visible: { id: 'settings.account' }, timeout: 15000 }
+- scrollUntilVisible:
+    { element: { id: 'settings.plan' }, direction: DOWN, timeout: 30000, centerElement: true }
+- tapOn: { id: 'settings.plan' }
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 3000, optional: true }
+- takeScreenshot: open-plan
+- openLink: ${METRO_URL}/--/settings
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 3000, optional: true }
+- runFlow: ../developer-menu-close.yaml
+- extendedWaitUntil: { visible: { id: 'settings.account' }, timeout: 15000 }
+- scrollUntilVisible:
+    { element: { id: 'settings.members' }, direction: DOWN, timeout: 30000, centerElement: true }
+- tapOn: { id: 'settings.members' }
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 3000, optional: true }
+- takeScreenshot: open-members
+- openLink: ${METRO_URL}/--/settings
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 3000, optional: true }
+- runFlow: ../developer-menu-close.yaml
+- extendedWaitUntil: { visible: { id: 'settings.account' }, timeout: 15000 }
+- scrollUntilVisible:
+    {
+      element: { id: 'settings.signInRules' },
+      direction: DOWN,
+      timeout: 30000,
+      centerElement: true,
+    }
+- tapOn: { id: 'settings.signInRules' }
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 3000, optional: true }
+- takeScreenshot: open-signInRules
+- openLink: ${METRO_URL}/--/settings
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 3000, optional: true }
+- runFlow: ../developer-menu-close.yaml
+- extendedWaitUntil: { visible: { id: 'settings.account' }, timeout: 15000 }
+- scrollUntilVisible:
+    {
+      element: { id: 'settings.dataAndControl' },
+      direction: DOWN,
+      timeout: 30000,
+      centerElement: true,
+    }
+- tapOn: { id: 'settings.dataAndControl' }
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 3000, optional: true }
+- takeScreenshot: open-dataAndControl

@@ -1,0 +1,7 @@
+# sc-164865: Confirm it's you from Sign out everywhere else offers an account with a password its password and not Continue with Google. Needs ${METRO_URL} and an account that has a password and at least one other device signed in.
+appId: host.exp.Exponent
+---
+- runFlow: sc20208/open-everywhere.yaml
+- assertNotVisible:
+    id: 'security.confirm.provider'
+- takeScreenshot: confirm

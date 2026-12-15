@@ -1,0 +1,15 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Messaging\Interfaces;
+
+use App\Domain\Messaging\Model\PlannedDelivery;
+use App\Entity\Event;
+
+/** What the guest scope's Reminders to answer would then spend on the guests an invitation texts (sc-5937), so the invitation's check shows it under its own credits. */
+interface InvitationRemindersInterface
+{
+    /** @param list<PlannedDelivery> $texts the invitation's texts: those queued are the guests reminded by text too, if none of them answers */
+    public function credits(Event $event, array $texts): int;
+}

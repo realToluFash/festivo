@@ -1,0 +1,10 @@
+# sc-108230: signed in, open a door code and stop on Join as, for a TalkBack pass driven by adb. Pass CODE.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/d/${CODE}
+- extendedWaitUntil:
+    visible:
+      id: 'redeem.joinAs'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: joinas
