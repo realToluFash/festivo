@@ -37,19 +37,19 @@ appId: host.exp.Exponent
     timeout: 20000
 - takeScreenshot: followUp-countdown-first-${LAYOUT}-product
 - extendedWaitUntil:
-    visible: '.*Sending in 1….*'
+    visible: '.*(?:Sending in|Envío en|Envoi dans|Envio dentro de) 1….*'
     timeout: 15000
 - tapOn:
     id: messages.countdown.cancel
-- assertVisible: '.*Sending in 1….*'
+- assertVisible: '.*(?:Sending in|Envío en|Envoi dans|Envio dentro de) 1….*'
 - takeScreenshot: followUp-cancelHeld-${LAYOUT}-product
 - tapOn:
     id: messages.countdown.cancel
     optional: true
-- assertNotVisible: 'Sending…'
+- assertNotVisible: '{{t:eventMessages.sending}}'
 - takeScreenshot: followUp-cancelHeld-2-${LAYOUT}-product
 - extendedWaitUntil:
-    visible: 'Cancelled\. Nothing was sent.*'
+    visible: '(?:Cancelled\. Nothing was sent|Cancelado\. No se ha enviado nada|Annulé\. Rien n’a été envoyé|Cancelado\. Não foi enviado nada).*'
     timeout: 15000
 - waitForAnimationToEnd
 - takeScreenshot: followUp-cancelled-${LAYOUT}-product

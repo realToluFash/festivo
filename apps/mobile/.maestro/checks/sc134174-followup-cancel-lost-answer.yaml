@@ -85,7 +85,7 @@ onFlowComplete:
       ASK: /api?to=up
 - extendedWaitUntil:
     visible:
-      text: 'Cancelled\. Nothing was sent.*'
+      text: '{{t:eventMessages.cancelledBack}}'
     timeout: 60000
 - waitForAnimationToEnd
 - assertNotVisible:

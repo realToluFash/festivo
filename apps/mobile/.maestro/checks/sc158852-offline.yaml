@@ -1,7 +1,10 @@
 # sc-158852: ${EV}, ${ORIENT}: list open with ${LAYOUT} chosen, the connection drops: list and choice stay, Use off; then the card offline.
 appId: host.exp.Exponent
 onFlowComplete:
-  - runScript: { file: ../batch/helper.js, env: { ASK: '/api?to=up' } }
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
 ---
 - runFlow: sc158852-orient.yaml
 - openLink: ${METRO_URL}/--/events/${EV}?area=seating

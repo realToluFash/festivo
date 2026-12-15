@@ -1,4 +1,4 @@
-# sc-134695: the app demo's check at checkWaiting, checkOffline and checkRefused, at ${ORIENT}, named <state>-${LAYOUT}-demo. Needs ${METRO_URL}, ${ORIENT}, ${LAYOUT}.
+# sc-134695: the app demo's check at checkWaiting, checkOffline and checkRefused, at ${ORIENT}, named <state>-${LAYOUT}-demo. Needs ${MOCK_URL} (the local mock API), ${METRO_URL}, ${ORIENT}, ${LAYOUT}.
 appId: host.exp.Exponent
 ---
 - setOrientation: ${ORIENT}

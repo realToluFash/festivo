@@ -4,9 +4,9 @@ appId: host.exp.Exponent
 - openLink: ${METRO_URL}/--/events/${EVENT}/floor
 - extendedWaitUntil:
     visible:
-      text: 'Floor'
+      text: '{{t:service.floor.title}}'
     timeout: 20000
-- tapOn: 'Floor'
+- tapOn: '{{t:service.floor.title}}'
 - waitForAnimationToEnd
 - extendedWaitUntil:
     visible:
@@ -16,9 +16,9 @@ appId: host.exp.Exponent
 - waitForAnimationToEnd
 - extendedWaitUntil:
     visible:
-      text: '.*plates.*'
+      text: '.*(?:plates|platos|assiettes|pratos).*'
     timeout: 20000
 - takeScreenshot: floor-table-0
 - scroll
-- assertNotVisible: 'Loading.*'
+- assertNotVisible: '{{t:pending.loading}}'
 - takeScreenshot: floor-table-1

@@ -9,6 +9,6 @@ appId: com.soirely.app
     when:
       visible: 'Open in .*Soirely.*'
     commands:
-      - tapOn: 'Open'
+      - tapOn: '{{t:service.ask.open}}'
 - extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 3000, optional: true }
 - takeScreenshot: account

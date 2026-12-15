@@ -1,5 +1,10 @@
 # sc-138230: with the countdown showing, stop the API, send Expo Go to the background and bring it back, then assert the thread, the countdown and Cancel stay and "The messages did not load." does not show. Used by sc138230-new-bg and sc138230-follow-bg.
 appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
 ---
 - extendedWaitUntil:
     visible:

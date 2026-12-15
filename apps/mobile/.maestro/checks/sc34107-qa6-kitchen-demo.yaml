@@ -4,16 +4,16 @@ appId: host.exp.Exponent
 - openLink: ${METRO_URL}/--/demo/kitchen-station
 - extendedWaitUntil:
     visible:
-      text: 'As you face it.*'
+      text: '{{t:station.asYouFace}}.*'
     timeout: 20000
 - scrollUntilVisible:
     element:
-      text: 'Heading here.*'
+      text: '{{t:station.headingHere}}.*'
     direction: DOWN
     centerElement: false
     timeout: 10000
-- assertVisible: 'Heading here.*'
+- assertVisible: '{{t:station.headingHere}}.*'
 - takeScreenshot: kitchen-demo-a
 - scroll
-- assertVisible: '.*Paused.*'
+- assertVisible: '.*{{t:accessPaused.badge}}.*'
 - takeScreenshot: kitchen-demo

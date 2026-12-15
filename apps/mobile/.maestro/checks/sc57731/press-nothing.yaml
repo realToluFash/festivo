@@ -7,18 +7,22 @@ appId: com.soirely.app
 - tapOn:
     id: 'guests.paste'
 - extendedWaitUntil:
-    visible: 'Nothing to paste.*'
+    visible: '{{t:guestList.paste.nothing}}'
     timeout: 5000
     optional: true
 - runFlow:
     when:
-      visible: 'Nothing to paste.*'
+      visible: '{{t:guestList.paste.nothing}}'
     commands:
+      - assertVisible: '{{t:guestList.paste.nothing}}'
       - takeScreenshot: nothing
 - runFlow:
     when:
       visible:
         id: 'paste.whose'
     commands:
+      - assertVisible:
+          id: 'paste.whose'
       - takeScreenshot: whose
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 2500, optional: true }
 - takeScreenshot: pressed

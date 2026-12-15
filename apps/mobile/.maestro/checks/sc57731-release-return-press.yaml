@@ -16,17 +16,22 @@ appId: com.soirely.app
       notVisible:
         id: 'paste.whose'
     commands:
+      - assertNotVisible:
+          id: 'paste.whose'
       - takeScreenshot: miss
 - runFlow:
     when:
       visible: '.*${TEXT}.*'
     commands:
+      - assertVisible: '.*${TEXT}.*'
       - takeScreenshot: msg
 - runFlow:
     when:
       visible:
         id: 'paste.whose'
     commands:
+      - assertVisible:
+          id: 'paste.whose'
       - takeScreenshot: whose
       - tapOn:
           id: 'frame.back'

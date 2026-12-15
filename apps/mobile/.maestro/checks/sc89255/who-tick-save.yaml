@@ -6,6 +6,10 @@ appId: host.exp.Exponent
       id: menu.who.tick.${P1}
 - tapOn:
     id: menu.who.tick.${P1}
+- extendedWaitUntil:
+    visible:
+      id: menu.who.save
+    timeout: 10000
 - takeScreenshot: ticked
 - tapOn:
     id: menu.who.save
