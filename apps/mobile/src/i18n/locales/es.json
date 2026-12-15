@@ -4664,6 +4664,7 @@
         "kitchenEarlier": "{{course}} · {{item}} · {{station}} · Agotado",
         "waiting_one": "{{count, number}} esperando elección",
         "waiting_other": "{{count, number}} esperando elección",
+        "unloaded": "Who’s waiting and what they can have instead hasn’t loaded. It shows here once the connection is back.",
         "waiting_many": "{{count, number}} esperando elección",
         "marked": "Marcado por {{name}} en {{station}} ({{time}})",
         "closePanel": "Cerrar el panel de elección",

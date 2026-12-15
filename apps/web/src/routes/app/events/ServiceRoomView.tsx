@@ -35,13 +35,16 @@ import {
   roomAlerts,
   roomSections,
   roomWord,
+  runOutReads,
+  runOutTargets,
   sortedRows,
   typedWithin,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { api } from '../../../api.ts';
 import { Glyph, type GlyphName } from '../../../components/Glyph.tsx';
 import { dateLocale } from '../../../i18n/index.ts';
 import { type RequestClosing, type RequestTaken, useFloor } from '../../public/useFloor.ts';
@@ -341,7 +344,10 @@ function Room({
   const [offline, setOffline] = useState(false);
   const [say, setSay] = useState('');
   const [runOut, setRunOut] = useState<{ target: RunOutTarget; opener: string } | null>(null);
-  const [runOutRefused, setRunOutRefused] = useState(false);
+  const runOutCache = useMemo(
+    () => runOutReads(({ courseId, item }) => api.runOutChoices(eventId, courseId, item)),
+    [eventId],
+  );
   const [changed, setChanged] = useState(0);
   const focusTo = useRef('');
   const heard = useRef<Set<string> | null>(null);
@@ -349,6 +355,10 @@ function Room({
   const alerts = read.manage && started ? roomAlerts(read) : [];
   const openTable = tables.find((one) => one.key === open) ?? null;
   const online = floor.freshness.state !== 'noConnection';
+  useEffect(() => {
+    runOutCache.warm(runOutTargets(started ? read : null), online);
+  }, [runOutCache, read, online, started]);
+
   const queues = read.queues ?? [];
   const queueSection =
     queues.find((one) => one.section.id === queueChosen)?.section.id ??
@@ -378,12 +388,6 @@ function Room({
   }, [alertIds]);
 
   function openRunOut(target: RunOutTarget, opener: string): void {
-    if (!online) {
-      setRunOutRefused(true);
-      setSay(t('service.needsConnection.replace'));
-      return;
-    }
-    setRunOutRefused(false);
     setRunOut({ target, opener });
   }
 
@@ -471,12 +475,6 @@ function Room({
         <div className="rk-refused" role="status">
           <Glyph name="wifiOff" size={18} />
           <span>{t('service.room.offline')}</span>
-        </div>
-      )}
-      {runOutRefused && !online && (
-        <div className="rk-refused" role="status">
-          <Glyph name="wifiOff" size={18} />
-          <span>{t('service.needsConnection.replace')}</span>
         </div>
       )}
       <Views view={view} manage={read.manage} onChoose={choose} />
@@ -604,6 +602,7 @@ function Room({
           key={`${runOut.target.course}:${runOut.target.item}`}
           eventId={eventId}
           target={runOut.target}
+          reads={runOutCache}
           online={online}
           freshness={floor.freshness}
           onClose={closeRunOut}
