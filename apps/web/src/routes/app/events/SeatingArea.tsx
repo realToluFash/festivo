@@ -156,7 +156,9 @@ import {
   pickedParty,
   seatedAt,
   seatingName,
-  unseatedComing,
+  peopleInParties,
+  shownParties,
+  waitingParties,
 } from './seatingGuests.ts';
 import { type SeatingView, TablesView, ViewSwitch } from './SeatingCards.tsx';
 import { SeatingPrint } from './SeatingPrint.tsx';
@@ -4024,7 +4026,7 @@ function Plan({
     if (notesApi != null && notesShown === 'notes' && party == null)
       return (
         <div className="st-stack is-tray">
-          <TraySwitch without={unseatedComing(plan.guests).length} />
+          <TraySwitch without={peopleInParties(shownParties(waitingParties(plan.guests), tray))} />
           <NotesList chosen={chosenIds} />
         </div>
       );
