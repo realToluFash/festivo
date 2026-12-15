@@ -136,7 +136,7 @@ const item = (m: Seating, id: string) => {
 
 describe('the states', () => {
   it('are seating-a-spec §6’s, by the names both demos use', () => {
-    expect(SEATING_STATES).toHaveLength(170);
+    expect(SEATING_STATES).toHaveLength(171);
     expect(new Set(SEATING_STATES).size).toBe(SEATING_STATES.length);
     expect(SEATING_STATES.slice(0, 5)).toEqual([
       'plan',
@@ -2864,4 +2864,49 @@ describe('a household coming without its named guest in Without a seat (sc-5223)
       ).toHaveLength(2);
     },
   );
+});
+
+describe('a seated lead’s unnamed companions in Without a seat (sc-177723)', () => {
+  const title = (p: { lead: string; plus: number }) => say.party(p.lead, p.plus);
+  const theirs = (m: Seating) => m.tray.filter((p) => p.lead === 'Guest of Amaka Eze');
+
+  it.each(['phone', 'portrait', 'landscape'] as const)(
+    'wait as one party of 2, counted as the rows list them, on %s',
+    (layout) => {
+      const m = startOf('companionsLeft', layout);
+      expect(title(m.tray[0]!)).toBe('Guest of Amaka Eze + 1');
+      expect(theirs(m)).toHaveLength(1);
+      expect(trayCount(theirs(m))).toBe(2);
+      expect(m.items.flatMap((it) => it.chairs).filter((c) => c.who === 'Amaka Eze')).toHaveLength(
+        1,
+      );
+    },
+  );
+
+  it('move from the tray to the plan one person at a time', () => {
+    const before = startOf('seat', 'landscape');
+    const m = startOf('companionsLeft', 'landscape');
+    expect(trayCount(m.tray)).toBe(trayCount(before.tray) - 1);
+    expect(seatedCount(m.items)).toBe(seatedCount(before.items) + 1);
+  });
+
+  it('seat together as a party, and the row leaves the tray', () => {
+    const m = startOf('companionsLeft', 'landscape');
+    const id = m.tray[0]!.id;
+    const room = m.items.find((it) => it.kind !== 'row' && it.kind !== 'single' && free(it) >= 2)!;
+    const done = run(m, { type: 'pick', id }, { type: 'seatAt', id: room.id });
+    expect(done.bar?.words).toBe(`Guest of Amaka Eze and 1 guest are at ${room.name}.`);
+    expect(theirs(done)).toHaveLength(0);
+    expect(trayCount(done.tray)).toBe(trayCount(m.tray) - 2);
+  });
+
+  it('a table short of room offers Seat just, which leaves one, read as Guest of Amaka Eze', () => {
+    const m = startOf('companionsLeft', 'landscape');
+    const room = m.items.find((it) => it.kind !== 'row' && it.kind !== 'single' && free(it) >= 1)!;
+    const picked = run(m, { type: 'pick', id: m.tray[0]!.id });
+    const just = run({ ...picked, pop: { kind: 'short', id: room.id } }, { type: 'seatJust' });
+    expect(just.bar?.words).toBe(`Guest of Amaka Eze is at ${room.name}.`);
+    expect(theirs(just).map(title)).toEqual(['Guest of Amaka Eze']);
+    expect(trayCount(just.tray)).toBe(trayCount(m.tray) - 1);
+  });
 });
