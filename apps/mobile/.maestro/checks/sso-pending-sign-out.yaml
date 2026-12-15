@@ -3,9 +3,9 @@ appId: host.exp.Exponent
 ---
 - runFlow:
     when:
-      visible: '(Sign out|Se déconnecter|Cerrar sesión|Sair|Terminar sessão)'
+      visible: '{{t:devices.signOut}}'
     commands:
-      - tapOn: '(Sign out|Se déconnecter|Cerrar sesión|Sair|Terminar sessão)'
+      - tapOn: '{{t:devices.signOut}}'
 - extendedWaitUntil:
     visible:
       id: welcome.email
