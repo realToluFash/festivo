@@ -65,6 +65,9 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
   subscrição como no histórico. «Fornecedor de pagamentos» pode ficar «Fornecedor»
   na ficha do meio de pagamento. A indicação para o leitor de ecrã é
   «abre num novo separador».
+  Quando não há periodicidade da faturação, o valor é «Nenhuma».
+  Nas fichas que não carregam, use «Não foi possível carregar…» seguido
+  do nome da ficha (sc-177980).
 
 - **14 dez. 2026. Importar uma lista colada** (sc-172642 para sc-171854). A **lista colada** é a origem. A **lista de convidados** é a do evento. O limite da lista colada conta linhas. Os limites do evento contam pessoas, incluindo os acompanhantes.
 
