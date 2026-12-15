@@ -183,6 +183,8 @@ export type Outcome =
       focus: string | null;
       /** False when nothing reached the API: the client refused it, or there is no connection. */
       sent: boolean;
+      /** The request never got an answer: its line stays beside a removal that arrives meanwhile. */
+      lost?: true;
     }
   | { kind: 'currency'; status: string; code: string; focus: string | null }
   | { kind: 'saved'; status: string; costs: Record<string, Price | null> };
@@ -206,7 +208,14 @@ export function saveCosts(
       sent: false,
     };
   if (answer.kind === 'offline')
-    return { kind: 'refused', status: CSW.offline, errors: {}, focus: null, sent: false };
+    return {
+      kind: 'refused',
+      status: CSW.offline,
+      errors: {},
+      focus: null,
+      sent: false,
+      lost: true,
+    };
   if (answer.kind === 'currency')
     return { kind: 'currency', status: CSW.kept, code: answer.code, focus: changed[0] ?? null };
   if (answer.kind === 'refuse') {
@@ -513,6 +522,16 @@ const STATES = {
         { after: 8000, change: (c) => without(c, JOLLOF_ID, ['v-fish', 'v-beef']) },
       ],
     }),
+  costsRemovedOffline: () =>
+    start({
+      name: 'The only typed dish is taken off while Save costs fails',
+      note: 'Only Chin chin was typed. Save costs is pressed and the connection fails; at 2 s the removal that arrived while it was in flight shows. The status line keeps both, the removal first, then the failure. Nothing is typed any more, so Save costs again says No costs changed.',
+      system: 'offline',
+      typed: { 'c-chinchin': '4.50' },
+      pressed: true,
+      answer: { kind: 'offline' },
+      live: [{ after: 2000, change: (c) => without(c, 'c-chinchin') }],
+    }),
   costsLeave: () =>
     start({
       name: 'Leave without saving?',
@@ -573,6 +592,7 @@ export const MENU_COSTS_PAGES: readonly { name: string; states: readonly DemoLin
         'costsRefused',
         'costsSaved',
         'costsCurrency',
+        'costsRemovedOffline',
         'costsLeave',
       ] as const
     ).map(link),

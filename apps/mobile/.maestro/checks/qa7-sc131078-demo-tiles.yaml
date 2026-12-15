@@ -1,0 +1,20 @@
+# sc-131078 (qa7): the tiles demo at one size and language, none, invited and replied chosen, for the side-by-side pairs. Pass SIZE and DLANG.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/tiles-size?width=narrow&size=${SIZE}&lang=${DLANG}&chosen=none&count=one
+- waitForAnimationToEnd:
+    timeout: 6000
+- runFlow: ../developer-menu-close.yaml
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: { id: 'demo.tilesSize.tiles' }, timeout: 10000 }
+- takeScreenshot: tiles-none-demo
+- openLink: ${METRO_URL}/--/demo/tiles-size?width=narrow&size=${SIZE}&lang=${DLANG}&chosen=invited&count=one
+- waitForAnimationToEnd:
+    timeout: 6000
+- extendedWaitUntil: { visible: { id: 'demo.tilesSize.tiles' }, timeout: 10000 }
+- takeScreenshot: tiles-invited-demo
+- openLink: ${METRO_URL}/--/demo/tiles-size?width=narrow&size=${SIZE}&lang=${DLANG}&chosen=replied&count=one
+- waitForAnimationToEnd:
+    timeout: 6000
+- extendedWaitUntil: { visible: { id: 'demo.tilesSize.tiles' }, timeout: 10000 }
+- takeScreenshot: tiles-replied-demo

@@ -1,0 +1,10 @@
+# sc-149666: on step 2 with the keys up, one swipe up from the country list, as Maestro aims it.
+appId: host.exp.Exponent
+---
+- swipe:
+    from:
+      id: 'createWalk.countries'
+    direction: UP
+- waitForAnimationToEnd:
+    timeout: 2000
+- takeScreenshot: after-up

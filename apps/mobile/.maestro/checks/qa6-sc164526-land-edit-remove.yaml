@@ -1,0 +1,7 @@
+# sc-164526: edit-remove on a tablet on its side (wraps qa6-sc164526-edit-remove).
+appId: host.exp.Exponent
+---
+- setOrientation: LANDSCAPE_LEFT
+- waitForAnimationToEnd
+- runFlow: qa6-sc164526-edit-remove.yaml
+- setOrientation: PORTRAIT

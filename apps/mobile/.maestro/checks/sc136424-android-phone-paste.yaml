@@ -1,0 +1,54 @@
+# sc-136424, Android: on Account › Phone numbers, adds an unverified number, sends its code, then presses Paste code twice: first with 'Call me on +44 7400 123456' on the emulator's clipboard (the Nothing to paste line shows, the field stays empty), then, after a 40 s wait in which 'Your Soirely code is 482-913' is copied on the emulator from outside (Maestro's setClipboard does not reach its clipboard: type it into Settings' search, then Ctrl+A, Ctrl+C with adb shell input keycombination, and come back to Expo Go), again (the line goes, the field holds 482913, nothing is verified). Shots: verify-open, nothing, found.
+appId: host.exp.Exponent
+---
+- evalScript: '${output.tail = String(Date.now()).slice(-6)}'
+- evalScript: "${output.row = '.*' + output.tail.split('').join(' ?') + '.*'}"
+- openLink: ${METRO_URL}/--/settings/account
+- extendedWaitUntil:
+    visible: '{{t:account.title}}'
+    timeout: 30000
+- runFlow:
+    file: ../scroll-tap.yaml
+    env:
+      ID: 'account.phone.add'
+- extendedWaitUntil:
+    visible:
+      id: 'account.phone.add.number'
+    timeout: 15000
+- tapOn:
+    id: 'account.phone.add.number'
+- inputText: '7400${output.tail}'
+- tapOn:
+    id: 'account.phone.add.submit'
+- scrollUntilVisible:
+    element:
+      text: ${output.row}
+    timeout: 15000
+    centerElement: true
+- waitForAnimationToEnd
+- tapOn:
+    text: ${output.row}
+- runFlow:
+    file: ../scroll-tap.yaml
+    env:
+      ID: 'account\..+\.send'
+- extendedWaitUntil:
+    visible:
+      id: 'account.verify.code'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: verify-open
+- tapOn: { id: 'pasteCode' }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: 'zz-never-on-screen-zz', timeout: 3000, optional: true }
+- assertVisible: { id: 'pasteCode.nothing' }
+- takeScreenshot: nothing
+- extendedWaitUntil: { visible: 'zz-never-on-screen-zz', timeout: 40000, optional: true }
+- extendedWaitUntil: { visible: { id: 'account.verify.code' }, timeout: 15000 }
+- tapOn: { id: 'pasteCode' }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: 'zz-never-on-screen-zz', timeout: 3000, optional: true }
+- assertNotVisible: { id: 'pasteCode.nothing' }
+- takeScreenshot: found
+- assertVisible: { id: 'account.verify.code' }
+- assertVisible: { text: '.*4 ?8 ?2 ?9 ?1 ?3.*' }

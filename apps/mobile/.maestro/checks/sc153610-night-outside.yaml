@@ -1,0 +1,27 @@
+# sc-153610: on EVENT's night, Move OUT_ITEM to OUT_PLACE where that lands outside the event's times; screenshots the places and the refusal, then Cancel.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EVENT}/night
+- extendedWaitUntil: { visible: { id: 'night.next' }, timeout: 20000 }
+- scrollUntilVisible: { element: { id: 'night.later.${OUT_ITEM}' }, timeout: 10000 }
+- tapOn: { id: 'night.later.${OUT_ITEM}' }
+- extendedWaitUntil: { visible: { id: 'night.chosen.move.${OUT_ITEM}' }, timeout: 8000 }
+- tapOn: { id: 'night.chosen.move.${OUT_ITEM}' }
+- extendedWaitUntil: { visible: { id: 'night.move.place.${OUT_PLACE}' }, timeout: 8000 }
+- waitForAnimationToEnd
+- takeScreenshot: outside-places
+- tapOn: { id: 'night.move.place.${OUT_PLACE}' }
+- extendedWaitUntil: { visible: { id: 'night.move.outside' }, timeout: 8000 }
+- waitForAnimationToEnd
+- takeScreenshot: outside-changes
+- runFlow:
+    when: { true: "${typeof CONFIRM !== 'undefined' && CONFIRM == '1'}" }
+    commands:
+      - tapOn: { id: 'night.move.confirm' }
+      - extendedWaitUntil: { notVisible: { id: 'night.move.confirm' }, timeout: 8000 }
+      - waitForAnimationToEnd
+      - takeScreenshot: outside-moved
+- runFlow:
+    when: { true: "${typeof CONFIRM === 'undefined' || CONFIRM != '1'}" }
+    commands:
+      - tapOn: { id: 'night.move.cancel' }

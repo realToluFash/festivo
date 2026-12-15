@@ -10527,11 +10527,11 @@
       "didNotLoad": {
         "subscription": "Não foi possível carregar a subscrição.",
         "account": "Não foi possível carregar a conta de faturação.",
-        "rail": "O meio de pagamento não carregou.",
+        "rail": "Não foi possível carregar o meio de pagamento.",
         "invoices": "Não foi possível carregar os pagamentos e as faturas.",
         "usage": "Não foi possível carregar a utilização.",
-        "credits": "Os créditos não carregaram.",
-        "held": "As mensagens retidas não carregaram.",
+        "credits": "Não foi possível carregar os créditos.",
+        "held": "Não foi possível carregar as mensagens retidas.",
         "overrides": "Não foi possível carregar as exceções."
       },
       "loading": {
@@ -10583,7 +10583,7 @@
       "interval": {
         "month": "Mensal",
         "year": "Anual",
-        "none": "Nenhum"
+        "none": "Nenhuma"
       },
       "change": {
         "plan": "Plano",

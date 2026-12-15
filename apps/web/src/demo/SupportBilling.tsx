@@ -348,7 +348,7 @@ function Account({ billing, state }: { billing: Billing; state: string }) {
             ) : (
               <li key={one.id}>
                 <Link
-                  className="desk-text"
+                  className="desk-text is-wraps"
                   to={`/demo/support/billing?state=${state}&org=${one.id}`}
                 >
                   {one.name}, Billing

@@ -1,0 +1,12 @@
+# sc-115791, iOS release build, on the review list sc115791-review leaves: Add 3 guests is refused with Fix or remove 1 row to continue; Clear the number on Femi Badnum's row; Add 3 guests reaches Guests with 3 guests added.
+# Run: after sc115791-review, with ROW set to Femi Badnum's row index on screen.
+appId: com.soirely.app
+---
+- tapOn: { id: 'guests.review.add' }
+- extendedWaitUntil: { visible: 'Fix or remove 1 row to continue.*', timeout: 10000 }
+- takeScreenshot: refused
+- scrollUntilVisible:
+    { element: { id: 'guests.review.${ROW}.clear' }, timeout: 15000, centerElement: true }
+- tapOn: { id: 'guests.review.${ROW}.clear' }
+- waitForAnimationToEnd
+- takeScreenshot: cleared
