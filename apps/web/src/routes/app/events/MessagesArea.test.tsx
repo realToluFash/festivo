@@ -7389,6 +7389,51 @@ describe('A long conversation opens at its newest message, and brings what the h
   });
 });
 
+it('uses the open conversation’s action for E even before the list has caught up (sc-3976)', async () => {
+  const conversationPath = '/api/events/ev_1/conversations/guest%3Ag_1';
+  const donePath = `${conversationPath}/done`;
+  const { promise, resolve } = Promise.withResolvers<Response>();
+  const sent = onMessages(
+    {
+      [`GET ${conversationPath}`]: async () => (await promise).clone(),
+      'POST /api/events/ev_1/conversations/guest:g_1/answer/check': () =>
+        json({ channels: [], cantBeTold: [] }),
+      [`DELETE ${donePath}`]: () => new Response(null, { status: 204 }),
+    },
+    {},
+    null,
+    '/app/events/ev_1/messages?guest=g_1',
+  );
+
+  await waitFor(() =>
+    expect(sent.some(({ line }) => line === `GET ${conversationPath}`)).toBe(true),
+  );
+  const title = await screen.findByRole('heading', { level: 1, name: 'Messages' });
+  title.focus();
+  const handledWhileLoading = !fireEvent.keyDown(title, { key: 'e' });
+
+  resolve(
+    json({
+      key: 'guest:g_1',
+      kind: 'guest',
+      guestId: 'g_1',
+      name: 'Marta Silva',
+      done: { by: 'Ana Silva', at: '2026-12-14T13:00:00Z' },
+      items: [],
+      noticeChannels: [],
+    }),
+  );
+  const markWaiting = await screen.findByRole('button', { name: 'Mark as waiting' });
+  markWaiting.focus();
+  fireEvent.keyDown(markWaiting, { key: 'e' });
+  await waitFor(() =>
+    expect(sent.filter(({ line }) => line.endsWith(donePath)).map(({ line }) => line)).toEqual([
+      `DELETE ${donePath}`,
+    ]),
+  );
+  expect(handledWhileLoading).toBe(false);
+});
+
 it('moves only the chosen sender when two redacted senders are attached (sc-3976)', async () => {
   const words = { type: 'theirs', kind: 'message', channel: 'email', attachmentsDropped: 0 };
   const sender = { channel: 'email', matched: 'byHand', sharedBy: 0 };

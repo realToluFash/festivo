@@ -1058,13 +1058,13 @@ export function MessagesArea({
       }
       focus(`row:${next}`);
     } else if (asked === 'done' && (inList || inMessages)) {
-      if (pane.kind === 'conversation') {
-        key.preventDefault();
-        const row = personList.find((one) => one.key === pane.key);
+      const action = root.current?.querySelector<HTMLButtonElement>(
+        '.mg-pane button[aria-keyshortcuts="E"]:enabled',
+      );
 
-        if (row?.done != null)
-          api.markConversationDone(event.id, pane.key, false).then(again, again);
-        else markDone(pane.key);
+      if (action != null) {
+        key.preventDefault();
+        action.click();
       }
     } else if (asked === 'reply' && closed == null && pane.kind === 'conversation') {
       if (pane.key.startsWith('sender:')) return;
