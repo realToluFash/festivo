@@ -7835,6 +7835,7 @@
   },
   "tellGuests": {
     "toName": "A {{name}}",
+    "toGone": "To a guest no longer on the guest list",
     "toInvited": "A las personas invitadas, salvo quienes no asistirán",
     "toEveryone": "A todos los invitados",
     "toPaused": "A quienes recibieron el aviso de pausa",

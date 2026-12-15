@@ -1,6 +1,7 @@
 import {
   ApiError,
   type ChangeKind,
+  type ChangeMessageAudience,
   type EventStatus,
   type UntoldChange,
   type UntoldChanges,
@@ -40,9 +41,10 @@ const AUDIENCE = {
 } as const;
 
 export function changeAudienceWords(
-  audience: { kind: ChangeKind | null; name: string | null; mixed: boolean } | undefined,
+  audience: ChangeMessageAudience | undefined,
   t: (key: string, options: { name?: string }) => string,
 ): string {
+  if (audience?.gone === true) return t('tellGuests.toGone', {});
   if (audience?.name != null) return t('tellGuests.toName', { name: audience.name });
   if (audience?.mixed === true) return t('tellGuests.toMixed', {});
   const group = audience?.kind == null ? null : WHO[audience.kind];

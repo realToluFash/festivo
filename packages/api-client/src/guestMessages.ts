@@ -76,6 +76,7 @@ export interface ChangeMessageAudience {
   kind: ChangeKind | null;
   name: string | null;
   mixed: boolean;
+  gone?: true;
 }
 
 export interface GuestMessageSummary {
