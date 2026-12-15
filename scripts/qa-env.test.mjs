@@ -27,6 +27,7 @@ import {
   deliveredReport,
   talkbackConsoleRotation,
   talkbackSaid,
+  sendConsoleSteps,
   talkbackSteps,
   TALKBACK_HOLD_MS,
   allowCleartext,
@@ -7019,6 +7020,44 @@ describe('talkback', () => {
     const prev = talkbackSteps('prev', { width: 1000, height: 2000 });
     expect(prev[0]).toEqual(emu(800, 1000, true));
     expect(prev.at(-1)).toEqual(emu(200, 1000, false));
+  });
+
+  it('sends every event down one console connection, after auth', async () => {
+    const net = await import('node:net');
+    const received = [];
+    let connections = 0;
+    const server = net.createServer((socket) => {
+      connections += 1;
+      let pending = '';
+      socket.write('Android Console\r\nOK\r\n');
+      socket.on('data', (chunk) => {
+        pending += chunk;
+        const lines = pending.split('\n');
+        pending = lines.pop();
+        for (const line of lines) {
+          received.push(line);
+          socket.write('OK\r\n');
+        }
+      });
+    });
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+    try {
+      await sendConsoleSteps({
+        port: server.address().port,
+        token: 'secret',
+        steps: talkbackSteps('double-tap', { width: 1000, height: 2000 }),
+      });
+    } finally {
+      server.close();
+    }
+    expect(connections).toBe(1);
+    expect(received).toEqual([
+      'auth secret',
+      'event mouse 500 1000 0 1',
+      'event mouse 500 1000 0 0',
+      'event mouse 500 1000 0 1',
+      'event mouse 500 1000 0 0',
+    ]);
   });
 
   it('refuses a command it does not know', () => {

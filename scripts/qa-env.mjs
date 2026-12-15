@@ -3,6 +3,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash, createHmac, randomBytes, X509Certificate } from 'node:crypto';
 import { createServer } from 'node:http';
+import { connect } from 'node:net';
 import {
   chmodSync,
   closeSync,
@@ -3871,10 +3872,37 @@ function talkback(args) {
       : {}),
   });
   adbOut(tools, ['logcat', '-c']);
-  for (const step of steps) {
-    if (step.wait) spawnSync('sleep', [String(step.wait / 1000)]);
-    else run(tools.adb, ['-s', emulatorSerial(), 'emu', ...step.emu], { env: tools.env });
-  }
+  const token = readFileSync(join(homedir(), '.emulator_console_auth_token'), 'utf8').trim();
+  return sendConsoleSteps({ port: CONFIG.emulatorPort, token, steps });
+}
+
+// One `adb emu` process per event is too slow under load: TalkBack takes a double-tap for two
+// touches. The events go down one console connection instead, back to back.
+export function sendConsoleSteps({ port, token, steps, host = '127.0.0.1' }) {
+  return new Promise((resolvePromise, reject) => {
+    const socket = connect({ host, port });
+    const queue = [`auth ${token}`, ...steps.map((s) => (s.wait ? s : s.emu.join(' ')))];
+    let buffer = '';
+    const next = () => {
+      const item = queue.shift();
+      if (item === undefined) return socket.end();
+      if (typeof item === 'object') return void setTimeout(next, item.wait);
+      socket.write(`${item}\n`);
+    };
+    socket.setEncoding('utf8');
+    socket.on('error', reject);
+    socket.on('close', () => resolvePromise());
+    socket.on('data', (chunk) => {
+      buffer += chunk;
+      if (/^KO/m.test(buffer)) {
+        socket.destroy();
+        return reject(new Error(`emulator console refused: ${buffer.trim().split('\n').pop()}`));
+      }
+      if (!/^OK\r?$/m.test(buffer)) return;
+      buffer = '';
+      next();
+    });
+  });
 }
 
 // The bundle and fonts inside, so the app runs without Metro, offline from first launch.
