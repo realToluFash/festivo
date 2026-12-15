@@ -72,6 +72,18 @@ class Rules(unittest.TestCase):
             self.assertIn(line + "\n", text)
         self.assertNotIn('"allow"', text)
 
+    def test_what_the_owner_granted_codex_is_allowed_after_what_is_forbidden(self):
+        text = codex.rules("/home/sq/sq", [["xcrun", "simctl", "install"]])
+        self.assertTrue(text.endswith(
+            'prefix_rule(pattern=["xcrun", "simctl", "install"], decision="allow")\n'))
+        self.assertIn('prefix_rule(pattern=["sq", "stop"], decision="forbidden")\n', text)
+
+    def test_a_new_grant_rewrites_the_file(self):
+        with tempfile.TemporaryDirectory() as home:
+            path = codex.install_rules(home, "/home/sq/sq")
+            codex.install_rules(home, "/home/sq/sq", [["xcrun", "simctl", "install"]])
+            self.assertIn('decision="allow"', path.read_text())
+
     def test_the_file_is_written_once_and_put_back_when_changed(self):
         with tempfile.TemporaryDirectory() as home:
             path = codex.install_rules(home, "/home/sq/sq")
