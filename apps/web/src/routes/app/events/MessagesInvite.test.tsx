@@ -108,6 +108,7 @@ function onMessages(
     const answer = answers[line];
     if (answer != null) return answer(body);
     if (line === 'GET /api/events/ev_1') return json({ event: { ...EVENT, ...event } });
+    if (line === 'GET /api/events/ev_1/notices') return json({ items: [], guests: 0, name: null });
     if (line === 'GET /api/events/ev_1/messages') return json({ messages: [] });
     if (line === 'GET /api/events/ev_1/messages/guests') return json({ guests: GUESTS });
     if (line === 'GET /api/events/ev_1/messages/audiences') return json(BOOK);

@@ -443,6 +443,7 @@ permit = [
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\Seating\\"
 permit = [
+    "App\\Domain\\Messaging\\ChangeNotices\\Interfaces\\TableChangeNoticesInterface",
     "@layer:ai",
     "@layer:native",
     "@layer:external",

@@ -155,6 +155,10 @@ import { downloadName } from './fileName.ts';
 import type {
   AudienceBook,
   AudienceMatch,
+  ChangeNoticeCheck,
+  ChangeNoticeSent,
+  UntoldChanges,
+  ChangeNoticeScope,
   GuestCondition,
   SavedAudience,
   GuestMessageChannel,
@@ -645,8 +649,12 @@ export interface GuestChanges {
   rows: GuestChange[];
 }
 
-const asking = (path: string, askAgain: boolean): string =>
-  askAgain ? `${path}?askAgain=1` : path;
+const asking = (path: string, askAgain: boolean | string): string => {
+  if (typeof askAgain === 'string') {
+    return `${path}?askAgain=1&noticeId=${encodeURIComponent(askAgain)}`;
+  }
+  return askAgain ? `${path}?askAgain=1` : path;
+};
 
 function guestChangesOf(body: Record<string, unknown>): GuestChanges {
   const rows = Array.isArray(body.rows) ? body.rows : [];
@@ -5620,7 +5628,7 @@ export class ApiClient {
     eventId: string,
     courseId: string,
     dish: { libraryDishId: string } | (DishDetails & { onlyForEvent: boolean }),
-    askAgain = false,
+    askAgain: boolean | string = false,
   ): Promise<MenuChange> {
     return this.menuOf(
       await this.post<unknown>(
@@ -5639,14 +5647,18 @@ export class ApiClient {
       cost?: DishPrice | null;
       toLibrary?: boolean;
     },
-    askAgain = false,
+    askAgain: boolean | string = false,
   ): Promise<MenuChange> {
     return this.menuOf(
       await this.put<unknown>(asking(this.menuDishPath(eventId, dishId), askAgain), details),
     );
   }
 
-  async removeMenuDish(eventId: string, dishId: string, askAgain = false): Promise<MenuChange> {
+  async removeMenuDish(
+    eventId: string,
+    dishId: string,
+    askAgain: boolean | string = false,
+  ): Promise<MenuChange> {
     return this.menuOf(
       await this.delete<unknown>(asking(this.menuDishPath(eventId, dishId), askAgain)),
     );
@@ -5657,7 +5669,7 @@ export class ApiClient {
     eventId: string,
     dishId: string,
     variants: VariantDetails[],
-    askAgain = false,
+    askAgain: boolean | string = false,
   ): Promise<MenuChange> {
     return this.menuOf(
       await this.post<unknown>(asking(`${this.menuDishPath(eventId, dishId)}/variants`, askAgain), {
@@ -5671,7 +5683,7 @@ export class ApiClient {
     eventId: string,
     variantId: string,
     details: VariantDetails,
-    askAgain = false,
+    askAgain: boolean | string = false,
   ): Promise<MenuChange> {
     return this.menuOf(
       await this.put<unknown>(asking(this.menuVariantPath(eventId, variantId), askAgain), details),
@@ -5682,7 +5694,7 @@ export class ApiClient {
   async removeMenuVariant(
     eventId: string,
     variantId: string,
-    askAgain = false,
+    askAgain: boolean | string = false,
   ): Promise<MenuChange> {
     return this.menuOf(
       await this.delete<unknown>(asking(this.menuVariantPath(eventId, variantId), askAgain)),
@@ -5703,7 +5715,7 @@ export class ApiClient {
     eventId: string,
     dishId: string,
     details: ChoiceDetails,
-    askAgain = false,
+    askAgain: boolean | string = false,
   ): Promise<MenuChange> {
     return this.menuOf(
       await this.post<unknown>(
@@ -5718,14 +5730,18 @@ export class ApiClient {
     eventId: string,
     choiceId: string,
     details: ChoiceDetails,
-    askAgain = false,
+    askAgain: boolean | string = false,
   ): Promise<MenuChange> {
     return this.menuOf(
       await this.put<unknown>(asking(this.menuChoicePath(eventId, choiceId), askAgain), details),
     );
   }
 
-  async removeMenuChoice(eventId: string, choiceId: string, askAgain = false): Promise<MenuChange> {
+  async removeMenuChoice(
+    eventId: string,
+    choiceId: string,
+    askAgain: boolean | string = false,
+  ): Promise<MenuChange> {
     return this.menuOf(
       await this.delete<unknown>(asking(this.menuChoicePath(eventId, choiceId), askAgain)),
     );
@@ -5941,6 +5957,55 @@ export class ApiClient {
     return this.post<GuestMessageCheck>(`${this.messagesPath(eventId)}/check`, input);
   }
 
+  /** Guests have not been told yet (sc-4330): what each change goes to, worked out from what each guest was last told. */
+  async untoldChanges(
+    eventId: string,
+    scope?: ChangeNoticeScope,
+    { signal }: { signal?: AbortSignal | undefined } = {},
+  ): Promise<UntoldChanges> {
+    const query = new URLSearchParams();
+    if (scope != null) query.set('kind', scope.kind);
+    if (scope?.kind === 'link') query.set('guestId', scope.guestId);
+    if (scope?.kind === 'menu') query.set('noticeId', scope.noticeId);
+    const body = await this.get<UntoldChanges | null>(
+      scope == null ? this.noticesPath(eventId) : `${this.noticesPath(eventId)}?${query}`,
+      signal == null ? undefined : { signal },
+    );
+    if (
+      body == null ||
+      !Array.isArray(body.items) ||
+      typeof body.guests !== 'number' ||
+      (body.name !== null && typeof body.name !== 'string')
+    ) {
+      throw new Error('The API answered with an invalid untold changes response.');
+    }
+
+    return body;
+  }
+
+  changeNoticeCheck(eventId: string, scope?: ChangeNoticeScope): Promise<ChangeNoticeCheck> {
+    return this.post<ChangeNoticeCheck>(this.noticesPath(eventId), { confirm: false, ...scope });
+  }
+
+  /** Each guest gets only what they have not been told, so the same `key`, or another host's press, tells nobody twice. The note goes on each guest's page only. */
+  sendChangeNotice(
+    eventId: string,
+    key: string,
+    note: string,
+    rates: string | null = null,
+    scope?: ChangeNoticeScope,
+  ): Promise<ChangeNoticeSent> {
+    return this.post<ChangeNoticeSent>(
+      this.noticesPath(eventId),
+      { confirm: true, note, ...scope, ...(rates == null ? {} : { rates }) },
+      { headers: { 'Idempotency-Key': key } },
+    );
+  }
+
+  dismissChanges(eventId: string): Promise<void> {
+    return this.post<void>(`${this.noticesPath(eventId)}/dismiss`);
+  }
+
   /** Make live's offer (sc-3971): Soirely's invitation to every guest Not yet invited, by email, SMS and WhatsApp. 422 `invitation_unreachable` with `count` when no channel reaches anybody. */
   invitationOfferCheck(eventId: string): Promise<GuestMessageCheck> {
     return this.post<GuestMessageCheck>(`${this.messagesPath(eventId)}/check`, INVITATION_OFFER);
@@ -6094,6 +6159,10 @@ export class ApiClient {
       token: typeof body.token === 'string' ? body.token : '',
       expiresAt: typeof body.expiresAt === 'string' ? body.expiresAt : '',
     };
+  }
+
+  private noticesPath(eventId: string): string {
+    return `/api/events/${encodeURIComponent(eventId)}/notices`;
   }
 
   private messagesPath(eventId: string): string {
