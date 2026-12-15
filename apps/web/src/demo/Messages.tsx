@@ -216,6 +216,9 @@ function firstFocus(state: MessagesState | null): string | null {
       return 'body';
     case 'inviteTo':
       return 'to-pick';
+    case 'inviteListFailed':
+    case 'inviteListFailedAgain':
+      return 'preview';
     case 'invitePreview':
     case 'invitePreviewNote':
     case 'invitePreviewSms':

@@ -580,6 +580,10 @@ export interface InviteDraft {
   noReplyBy?: boolean;
   /** sc-46343: the languages the invitation with answers is approved in and not paused. */
   answers?: readonly WaLanguage[];
+  /** sc-178811: the guest list did not load, and this many more Try agains fail too. */
+  listFails?: number;
+  /** sc-178811: Preview was pressed while the list had failed, so the line under it says so. */
+  listLine?: boolean;
 }
 
 export interface InviteOut {
@@ -601,6 +605,8 @@ export const INVITE_STATES = [
   { key: 'invitePreview', name: 'The preview for one guest, no note' },
   { key: 'invitePreviewNote', name: 'The preview, with the note on their page' },
   { key: 'invitePreviewSms', name: 'Previewed as Yusuf Ibrahim, by text' },
+  { key: 'inviteListFailed', name: 'The guest list did not load, Try again loads it' },
+  { key: 'inviteListFailedAgain', name: 'The guest list did not load, Try again fails once more' },
   { key: 'inviteCheck', name: 'The check, nobody already invited' },
   { key: 'inviteCheckSome', name: 'The check, some already invited' },
   { key: 'inviteCheckAgain', name: 'The check, Send again chosen' },
@@ -789,6 +795,10 @@ export function inviteSeedOf(state: string | null): InviteSeed | null {
       return draft(NOT_YET_INVITED, 'preview', { ...WITH_NOTE, previewAs: 'bisi' });
     case 'invitePreviewSms':
       return draft(NOT_YET_INVITED, 'preview', { ...WITH_NOTE, previewAs: 'yusuf' });
+    case 'inviteListFailed':
+      return draft(NOT_YET_INVITED, 'write', { ...NO_NOTE, listFails: 0, listLine: true });
+    case 'inviteListFailedAgain':
+      return draft(NOT_YET_INVITED, 'write', { ...NO_NOTE, listFails: 1, listLine: true });
     case 'invitePreviewUnicode':
       return draft(guestAudience('lucia'), 'preview', {
         ...NO_NOTE,
