@@ -3540,6 +3540,16 @@ describe('the app services started', () => {
     return ran;
   };
 
+  it('leaves a service an older run container answers for, and does not start its dependants', () => {
+    const ran = [];
+    startServices(['api', 'mercure', 'web'], {
+      capture: () => '',
+      run: (args) => ran.push(args.join(' ')),
+      served: (name) => name === 'mercure',
+    });
+    expect(ran).toEqual(['up -d --wait --no-recreate --no-deps api web']);
+  });
+
   it('unpauses what a killed batch left paused before up, which refuses a paused container', () => {
     expect(started('api\nmercure\n')).toEqual([
       'unpause api mercure',

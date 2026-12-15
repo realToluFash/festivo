@@ -4302,7 +4302,7 @@ const sleepSync = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),
 // until its next probe: `up --wait` gives up on that at once.
 export function startServices(
   services,
-  { run, capture, sleep = sleepSync, now = Date.now, ms = 90_000 },
+  { run, capture, sleep = sleepSync, now = Date.now, ms = 90_000, served = () => false },
 ) {
   const paused = lines(capture(['ps', '--status', 'paused', '--format', '{{.Service}}']));
   if (paused.length) {
@@ -4311,11 +4311,32 @@ export function startServices(
     const unhealthy = () => lines(capture(health)).some((line) => line.endsWith(' unhealthy'));
     for (const deadline = now() + ms; now() < deadline && unhealthy();) sleep(1000);
   }
-  run(['up', '-d', '--wait', '--no-recreate', ...services]);
+  // A service an older `compose run` container already answers for under its alias is left alone:
+  // when Docker Desktop keeps a dead record of it, `up` fails on the record (sc-107455).
+  const standing = services.filter(served);
+  if (standing.length === 0) return run(['up', '-d', '--wait', '--no-recreate', ...services]);
+  run([
+    'up',
+    '-d',
+    '--wait',
+    '--no-recreate',
+    '--no-deps',
+    ...services.filter((name) => !standing.includes(name)),
+  ]);
 }
 
 function startAppServices(root) {
   startServices(APP_SERVICES, {
+    served: (name) =>
+      lines(
+        capture('docker', [
+          'ps',
+          '--filter',
+          `name=^${CONFIG.project}-${name}-run`,
+          '--format',
+          '{{.Names}}',
+        ]),
+      ).length > 0,
     run: (args) => run('docker', ['compose', ...args], { cwd: root }),
     capture: (args) => capture('docker', ['compose', ...args], { cwd: root }),
   });
