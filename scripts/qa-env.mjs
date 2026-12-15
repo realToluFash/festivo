@@ -3079,12 +3079,34 @@ function seeRemoteEmulator(tools, { again = false } = {}) {
 
 // The announcement is made once; when adb drops the serial mid-flow (airplane mode on the
 // emulator's side), nothing rescans a remote one, so a flow that ran past it lost adb for good.
+// A serial that comes back has lost its reverses too, so announce is awaited and puts them back.
 export function keepAnnounced({ remote, online, announce, every = 1000, timers = globalThis }) {
   if (!remote) return () => {};
-  const timer = timers.setInterval(() => {
-    if (!online()) announce();
+  let busy = false;
+  const timer = timers.setInterval(async () => {
+    if (busy || online()) return;
+    busy = true;
+    try {
+      await announce();
+    } catch {
+      // the next tick tries again
+    } finally {
+      busy = false;
+    }
   }, every);
   return () => timers.clearInterval(timer);
+}
+
+// The batch and the single flow keep the same serial and the same reverses.
+function keepEmulatorReachable(tools, onAndroid) {
+  return keepAnnounced({
+    remote: onAndroid && Boolean(remoteHost()),
+    online: () => emulatorOnline(tools),
+    announce: async () => {
+      announceEmulator(tools);
+      await restoreReverses((args) => adbOut(tools, args), reversedPorts(CONFIG.ports));
+    },
+  });
 }
 
 function emulatorSerial() {
@@ -4340,11 +4362,7 @@ async function maestro(args) {
   if (onAndroid) warnUnauthorized(androidTools());
 
   const tools = onAndroid ? androidTools() : null;
-  const stopKeeping = keepAnnounced({
-    remote: onAndroid && Boolean(remoteHost()),
-    online: () => emulatorOnline(tools),
-    announce: () => announceEmulator(tools),
-  });
+  const stopKeeping = keepEmulatorReachable(tools, onAndroid);
   const ok = await runAsync(
     maestroBin() ?? 'maestro',
     [
@@ -6055,6 +6073,7 @@ async function batch(args) {
     const since = Date.now();
     const driverMs = driverStartupMs(onAndroid, remoteHost(), process.env);
     let failed = true;
+    const stopKeeping = keepEmulatorReachable(onAndroid ? androidTools() : null, onAndroid);
     try {
       const after = await runHeld(held, {
         begun,
@@ -6088,6 +6107,7 @@ async function batch(args) {
       failed = held.some((run) => !passed.has(runId(run)));
       return after;
     } finally {
+      stopKeeping();
       trimMaestroLogs(out, { since, failed });
     }
   };

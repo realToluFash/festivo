@@ -2651,7 +2651,7 @@ describe('an emulator on another computer', () => {
     expect(asked).toEqual([]);
   });
 
-  it('is announced again during a flow whenever adb drops it, and only when remote', () => {
+  it('is announced again, with its reverses, whenever adb drops it, and only when remote', async () => {
     const timers = {
       fn: null,
       setInterval(fn) {
@@ -2677,6 +2677,26 @@ describe('an emulator on another computer', () => {
     expect(announced).toBe(1);
     stop();
     expect(timers.cleared).toBe(7);
+
+    const order = [];
+    let gone = true;
+    const slow = keepAnnounced({
+      remote: true,
+      online: () => !gone,
+      announce: async () => {
+        order.push('announce');
+        await Promise.resolve();
+        order.push('reverses');
+        gone = false;
+      },
+      timers,
+    });
+    timers.fn();
+    timers.fn();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(order).toEqual(['announce', 'reverses']);
+    slow();
     const local = { setInterval: () => expect.unreachable() };
     keepAnnounced({ remote: false, online: () => false, announce: () => {}, timers: local })();
   });
