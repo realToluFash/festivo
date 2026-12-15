@@ -616,7 +616,7 @@ export function startOf(state: AssistantState): Start {
     case 'promptFr':
       return { ...open, promptIn: 'fr' };
     case 'knowsLongWord':
-      return { ...one(ANSWERED), eventName: LONG_WORD_EVENT };
+      return { ...one(ANSWERED), area: 'overview', eventName: LONG_WORD_EVENT };
     case 'budget':
       return inBudget(LINES, null);
     case 'onComputer':

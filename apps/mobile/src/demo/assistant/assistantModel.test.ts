@@ -7,10 +7,10 @@ import {
   AA,
   ANSWERED,
   ASSISTANT_STATES,
-  LONG_WORD_EVENT,
   CUT_WORDS,
   GUESTS,
   ISSUED,
+  LONG_WORD_EVENT,
   MAX_MESSAGES,
   NOTHING,
   OUTCOMES,
@@ -225,10 +225,10 @@ describe('the demo’s states', () => {
     expect(startOf('titleMessagesLinked')).toMatchObject({ area: 'messages', titleIn: 'en' });
   });
 
-  it('opens answered over Guests with an event name holding one word wider than the header (#178945)', () => {
+  it('opens answered over Overview with an event name holding one word wider than the header (#178945)', () => {
     expect(startOf('knowsLongWord')).toMatchObject({
       open: true,
-      area: 'guests',
+      area: 'overview',
       eventName: LONG_WORD_EVENT,
     });
     expect(startOf('knowsLongWord').turns).toHaveLength(1);
