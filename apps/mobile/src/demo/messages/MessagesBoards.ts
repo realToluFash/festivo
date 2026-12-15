@@ -402,6 +402,10 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
     'Camille Dubois: a later email · 2 attachments not kept',
   ],
   sharedNumber: ['a number two guests share', '+44 7700 900412 · shared by 2 guests; Change guest'],
+  severalSenders: [
+    'two senders Change guest can move',
+    'Change guest asks Which sender? first: kwame.mensah@outlook.com or +44 7700 900412',
+  ],
   readOnly: [
     'a Read-only member',
     'Kofi Mensah, Read-only: Only someone who can change Messages can send; Who it reached without actions',

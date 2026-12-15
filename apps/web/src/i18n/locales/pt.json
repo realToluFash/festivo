@@ -8512,6 +8512,7 @@
     "stateBounced": "Devolvido",
     "stateNotSent": "Não enviado",
     "stateQueued": "A enviar…",
+    "noRecipientsLeft": "Nenhum destinatário continua na lista de convidados",
     "whoItReached": "A quem chegou",
     "closedDraft": "Este evento é um rascunho. Publique-o para escrever aos seus convidados.",
     "closedEnded": "Este evento terminou há mais de 30 dias, por isso já não pode escrever aos seus convidados.",
@@ -10245,7 +10246,8 @@
         "paid": "Paga",
         "due": "Por pagar",
         "failed": "Falhada",
-        "refunded": "Reembolsada"
+        "refunded": "Reembolsada",
+        "cancelled": "Cancelled"
       },
       "what": {
         "month": "{{plan}}, mensal",

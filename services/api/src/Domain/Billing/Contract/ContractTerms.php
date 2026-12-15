@@ -29,6 +29,7 @@ final readonly class ContractTerms
         private PlanChangeEffects $planChangeEffects,
         private EnterpriseTrials $enterpriseTrials,
         private ContractStanding $contractStanding,
+        private ContractCardInvoices $contractCardInvoices,
         private EntityManagerInterface $entityManager,
         private ClockInterface $clock,
     ) {
@@ -59,7 +60,9 @@ final readonly class ContractTerms
                 $this->enterpriseTrials->replace($organisation);
 
                 if (null !== $card) {
-                    $this->entityManager->persist(new ContractCardCancel($contract, $card, $now));
+                    $cancel = new ContractCardCancel($contract, $card, $now);
+                    $this->entityManager->persist($cancel);
+                    $this->contractCardInvoices->cancelUnpaid($cancel);
                 }
 
                 if (null !== $replaced && !$replaced->getId()->equals($contract->getId())) {

@@ -399,3 +399,52 @@ describe('A refund whose answer is lost (sc-166197)', () => {
     expect(payments().queryByRole('button', { name: 'Refund invoice 2026-10-0291…' })).toBeNull();
   });
 });
+
+describe('A payment cancelled for a contract, on Billing in the support console (sc-174735)', () => {
+  beforeEach(() => __setConfig({ ...tested, environment: 'development' }));
+
+  function row(number: string) {
+    const found = payments().getByText(number).closest('li');
+    if (found == null) throw new Error(`no row for ${number}`);
+
+    return within(found);
+  }
+
+  it('reads the renewal of the term’s first day Cancelled, with Download and no Refund', async () => {
+    await open('contractCancelled');
+
+    const cancelled = row('2026-11-0152');
+    expect(cancelled.getByText('Cancelled')).toBeDefined();
+    expect(cancelled.getByText('Cancelled').className).toContain('is-cancelled');
+    expect(cancelled.getAllByRole('button').map((one) => one.getAttribute('aria-label'))).toEqual([
+      'Download invoice 2026-11-0152',
+    ]);
+  });
+
+  it('keeps the renewal before the term Payment failed, and the paid one refundable', async () => {
+    await open('contractCancelled');
+
+    expect(row('2026-10-0145').getByText('Payment failed')).toBeDefined();
+    expect(row('2026-11-0153').getByText('Due')).toBeDefined();
+    expect(
+      row('2026-09-0140').getByRole('button', { name: 'Refund invoice 2026-09-0140…' }),
+    ).toBeDefined();
+  });
+
+  it('reads in its history the card period moved onto the contract on 2 Nov, by the staff who set it up', async () => {
+    await open('contractCancelled');
+
+    const history = screen.getByRole('heading', { level: 3, name: 'History' }).nextElementSibling;
+    if (!(history instanceof HTMLElement)) throw new Error('no History list');
+    const rows = within(history)
+      .getAllByRole('listitem')
+      .map((one) => one.textContent);
+
+    expect(rows).toHaveLength(6);
+    expect(rows[0]).toContain('Billing interval');
+    expect(rows[0]).toContain('Monthly →  to None');
+    expect(rows[2]).toContain('2 Nov 2026 →  to 1 Nov 2027');
+    expect(rows[0]).toContain('By Ada Okafor');
+    expect(rows.join(' ')).not.toContain('14 Dec 2026');
+  });
+});

@@ -560,7 +560,7 @@ export function MessagesScreen({
   };
   const onNew = (picking: boolean) => {
     if (m.closed != null || reading) return;
-    dispatch({ type: 'newMessage' });
+    dispatch({ type: 'newMessage', latestWaiting: true });
     focusBody.current = !picking;
     if (picking) dispatch({ type: 'picking', open: true });
   };
@@ -1038,6 +1038,7 @@ export function MessagesScreen({
               picks: SHARERS,
               first: { search: 'Mensah', picked: GUESTS[m.notice.key].name },
               hinted: false,
+              senders: m.notice.senders ?? [],
             })}
         onClose={() => dispatch({ type: 'matching', open: false })}
         onMatch={(name) => {

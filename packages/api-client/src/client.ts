@@ -5938,9 +5938,11 @@ export class ApiClient {
     eventId: string,
     guestId: string,
     kind: GuestMessageKind = 'message',
+    { signal }: { signal?: AbortSignal } = {},
   ): Promise<GuestMessagePreview> {
     return this.get<GuestMessagePreview>(
       `${this.messagesPath(eventId)}/preview/${encodeURIComponent(guestId)}${kind === 'invitation' ? '?kind=invitation' : ''}`,
+      signal == null ? undefined : { signal },
     );
   }
 

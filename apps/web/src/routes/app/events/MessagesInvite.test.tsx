@@ -888,7 +888,11 @@ function openInvitation(message: Record<string, unknown>) {
   return onMessages(
     {
       'GET /api/events/ev_1/messages': () =>
-        json({ messages: [{ ...INVITED, ...message, deliveries: 2 }] }),
+        json({
+          messages: [
+            { ...INVITED, ...message, deliveries: message.noRecipientsLeft === true ? 0 : 2 },
+          ],
+        }),
       'GET /api/events/ev_1/messages/m_inv': () => json({ message: { ...INVITED, ...message } }),
       'GET /api/events/ev_1/messages/preview/g_ada': () => json(PREVIEW),
     },
@@ -990,6 +994,25 @@ describe('The Invitation conversation (sc-3971)', () => {
       ),
     ).toBeTruthy();
     expect(within(log).queryByText(/now Invited/u)).toBeNull();
+  });
+
+  it('shows the empty recipient state in the row, invitation receipt and reached heading', async () => {
+    openInvitation({ reached: 0, noRecipientsLeft: true, deliveries: [], untold: [] });
+    const words = 'No recipients remain on the guest list';
+    const log = await screen.findByRole('log', { name: 'Invitation' });
+
+    expect(
+      await screen.findByRole('button', { name: new RegExp(`Invitation.*${words}`, 'u') }),
+    ).toBeTruthy();
+    expect(within(log).getByText(words)).toBeTruthy();
+    expect(within(log).queryByText(/now Invited/u)).toBeNull();
+    expect(screen.queryByText(/Reached 0 of 0/u)).toBeNull();
+
+    fireEvent.click(within(log).getByRole('button', { name: 'Who it reached' }));
+    const heading = await screen.findByRole('heading', { name: words });
+    await waitFor(() => expect(document.activeElement).toBe(heading));
+    expect(screen.queryByRole('button', { name: /Filter|Resend to/u })).toBeNull();
+    expect(screen.queryByText(/Reached 0 of 0/u)).toBeNull();
   });
 
   it('greets a guest it reached, not one no channel did who comes first', async () => {

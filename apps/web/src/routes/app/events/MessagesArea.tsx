@@ -1513,10 +1513,12 @@ function Rows({
         ...channelsWords(message.channels, t),
         message.state === 'countdown' || (message.sending && message.deliveries === 0)
           ? t('eventMessages.sending')
-          : t(message.sending ? 'eventMessages.reachedSoFar' : 'eventMessages.reached', {
-              count: message.reached,
-              total: message.deliveries,
-            }),
+          : message.noRecipientsLeft
+            ? t('eventMessages.noRecipientsLeft')
+            : t(message.sending ? 'eventMessages.reachedSoFar' : 'eventMessages.reached', {
+                count: message.reached,
+                total: message.deliveries,
+              }),
       ].join(' · ');
     const when = ended?.when ?? rowWhen(message.sentAt, now, currentLocale(), timeZone);
     const tag = ended?.tag ?? null;
@@ -4103,7 +4105,9 @@ function MessagePane({
         if (was.current.get(one.id) === 'countdown') setUntold((ids) => without(ids, one.id));
       } else if (!one.sending && countedDown.current.delete(one.id)) {
         const { reached, of } = reachedOf(one);
-        const words = t('eventMessages.reached', { count: reached, total: of });
+        const words = one.noRecipientsLeft
+          ? t('eventMessages.noRecipientsLeft')
+          : t('eventMessages.reached', { count: reached, total: of });
         toSay.current = queued ? one.id : null;
         if (queued) release(one.id, words);
         else desk.say(words);
@@ -4492,7 +4496,6 @@ function InvitationSaid({
   onWho: () => void;
 }) {
   const { t } = useTranslation();
-  const { reached, of } = reachedOf(message);
   const fromMakeLive = message.goes === 'now';
   const note = message.message.trim();
   const sentAt = `${message.sentBy} · ${whenWords(message.sentAt, timeZone)}`;
@@ -4539,23 +4542,12 @@ function InvitationSaid({
         {countdown}
         {!counting && message.sending && <SendingReceipt message={message} />}
         <NotCancelledLine missed={missed} />
-        {!counting && !message.sending && (
-          <div className="mg-receipt">
-            <ReachBar parts={[{ group: 'reached', count: reached }]} of={of} />
-            <p className="mg-receipt-words">
-              {t('eventMessages.reached', { count: reached, total: of })}
-            </p>
-            <button type="button" className="desk-text mg-who" onClick={onWho}>
-              {t('eventMessages.whoItReached')}
-              <Glyph name="chevron" size={15} weight={2.4} />
-            </button>
-          </div>
-        )}
+        {!counting && !message.sending && <MessageReceipt message={message} onWho={onWho} />}
       </li>
-      {!counting && reached > 0 && (
+      {!counting && !message.noRecipientsLeft && message.reached > 0 && (
         <li className="mg-system">
           <Glyph name="tick" size={15} weight={2.1} />
-          <p>{t('eventMessages.invite.nowInvited', { count: reached })}</p>
+          <p>{t('eventMessages.invite.nowInvited', { count: message.reached })}</p>
         </li>
       )}
     </>
@@ -4594,6 +4586,28 @@ function NotCancelledLine({ missed }: { missed: Missed | null }) {
       {said === now && <Glyph name="alert" size={15} weight={2.2} />}
       {said === now && <span>{words}</span>}
     </p>
+  );
+}
+
+function MessageReceipt({ message, onWho }: { message: GuestMessageDetails; onWho: () => void }) {
+  const { t } = useTranslation();
+  const { reached, of } = reachedOf(message);
+
+  return (
+    <div className="mg-receipt">
+      {!message.noRecipientsLeft && (
+        <ReachBar parts={[{ group: 'reached', count: reached }]} of={of} />
+      )}
+      <p className="mg-receipt-words">
+        {message.noRecipientsLeft
+          ? t('eventMessages.noRecipientsLeft')
+          : t('eventMessages.reached', { count: reached, total: of })}
+      </p>
+      <button type="button" className="desk-text mg-who" onClick={onWho}>
+        {t('eventMessages.whoItReached')}
+        <Glyph name="chevron" size={15} weight={2.4} />
+      </button>
+    </div>
   );
 }
 
@@ -4640,7 +4654,7 @@ function Said({
   onWho: () => void;
 }) {
   const { t } = useTranslation();
-  const { reached, of } = reachedOf(message);
+  const { of } = reachedOf(message);
 
   if (unsent(message.state)) return <Unsent message={message} held={held} />;
 
@@ -4693,18 +4707,7 @@ function Said({
         )}
         {message.sending && <SendingReceipt message={message} />}
         <NotCancelledLine key="notCancelled" missed={missed} />
-        {!message.sending && (
-          <div className="mg-receipt">
-            <ReachBar parts={[{ group: 'reached', count: reached }]} of={of} />
-            <p className="mg-receipt-words">
-              {t('eventMessages.reached', { count: reached, total: of })}
-            </p>
-            <button type="button" className="desk-text mg-who" onClick={onWho}>
-              {t('eventMessages.whoItReached')}
-              <Glyph name="chevron" size={15} weight={2.4} />
-            </button>
-          </div>
-        )}
+        {!message.sending && <MessageReceipt message={message} onWho={onWho} />}
       </li>
       {message.sending && !untold && (
         <li className="mg-status">
@@ -4972,7 +4975,10 @@ function ReachedPane({
   );
 }
 
-type ReachMessage = Pick<GuestMessageDetails, 'channels' | 'deliveries' | 'untold'> &
+type ReachMessage = Pick<
+  GuestMessageDetails,
+  'channels' | 'deliveries' | 'untold' | 'noRecipientsLeft'
+> &
   Partial<Pick<GuestMessageDetails, 'textable' | 'told' | 'updated'>> &
   Pick<AutomaticSendDetails, 'noEmailGuests' | 'recoveryGuests'>;
 
@@ -5052,6 +5058,17 @@ function ReachedList({
       </div>
     );
   if (message == null || who == null) return <Bones />;
+  if (message.noRecipientsLeft)
+    return (
+      <div className="mg-in is-reached">
+        {head}
+        <div className="mg-reached-body">
+          <h2 className="mg-reached-sum" tabIndex={-1} data-focus="heading">
+            {t('eventMessages.noRecipientsLeft')}
+          </h2>
+        </div>
+      </div>
+    );
 
   const texted = message.deliveries.some((delivery) => delivery.channel === 'sms');
   const items = showItems(who);

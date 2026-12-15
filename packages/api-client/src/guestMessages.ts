@@ -90,6 +90,8 @@ export interface GuestMessageSummary {
   follows: string | null;
   /** Where it stands (sc-3963): in its ten seconds, Scheduled for Later, or ended without going. */
   state: GuestMessageState;
+  /** Whether a sent message had recipients and none are still on the guest list. */
+  noRecipientsLeft?: boolean;
   goes: 'now' | 'countdown' | 'later';
   goesAt: string | null;
   sendsAt: string | null;

@@ -1106,8 +1106,8 @@ final class GuestMessagesTest extends ApiTestCase
     #[Test]
     public function aGuestRemovedAfterAMessageSentWithNoChannelTickedIsNeitherNamedNorResentTo(): void
     {
-        $this->add('Emeka Nwosu', 'emeka@example.test');
-        $this->add('Kemi Bello', 'kemi@example.test');
+        $emeka = $this->add('Emeka Nwosu', 'emeka@example.test');
+        $kemi = $this->add('Kemi Bello', 'kemi@example.test');
         $tunde = $this->add('Tunde Ade', 'tunde@example.test');
         $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Hello', 'channels' => []])['id']);
         self::service(Connection::class)->executeStatement('UPDATE guests SET removed_at = NOW() WHERE id = :id', ['id' => $tunde]);
@@ -1117,6 +1117,31 @@ final class GuestMessagesTest extends ApiTestCase
         self::assertSame([200, 2, 2], [$this->statusCode(), $check['people'], $check['of']], Json\encode($check));
         $this->as($this->owner, 'POST', $this->messages() . '/' . $id . '/resend/check', ['channels' => ['email'], 'guestId' => $tunde]);
         self::assertSame(409, $this->statusCode());
+        self::assertFalse($this->shown($id)['noRecipientsLeft']);
+        self::assertFalse($this->listed()['noRecipientsLeft']);
+
+        self::service(Connection::class)->executeStatement('UPDATE guests SET removed_at = NOW() WHERE id = :id', ['id' => $emeka]);
+        $guest = '/api/events/' . $this->eventId . '/guests/' . $kemi;
+        $this->as($this->owner, 'DELETE', $guest);
+        $this->as($this->owner, 'POST', $guest . '/erasure');
+        self::assertSame(204, $this->statusCode());
+        $shown = $this->shown($id);
+        $row = $this->listed();
+        self::assertSame([true, [], []], [$shown['noRecipientsLeft'], $shown['deliveries'], $shown['untold']]);
+        self::assertSame([true, 0], [$row['noRecipientsLeft'], $row['deliveries']]);
+    }
+
+    #[Test]
+    public function anOlderMessageSentWithNoChannelTickedDoesNotClaimItsRecipientsAreGone(): void
+    {
+        $this->add('Emeka Nwosu', 'emeka@example.test');
+        $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Hello', 'channels' => []])['id']);
+        self::service(Connection::class)->executeStatement('UPDATE guest_messages SET went_to = NULL WHERE id = :id', ['id' => $id]);
+
+        $shown = $this->shown($id);
+        self::assertSame([1, [], []], [$shown['people'], $shown['channels'], $shown['deliveries']]);
+        self::assertFalse($shown['noRecipientsLeft']);
+        self::assertFalse($this->listed()['noRecipientsLeft']);
     }
 
     #[Test]
@@ -1148,6 +1173,12 @@ final class GuestMessagesTest extends ApiTestCase
 
         $connection->executeStatement('UPDATE guests SET removed_at = NOW() WHERE id = :id', ['id' => $kemi]);
         self::assertSame([[], 0, 0], [$this->states($id), $this->shown($id)['reached'], $this->listed()['deliveries']]);
+        self::assertTrue($this->shown($id)['noRecipientsLeft']);
+        self::assertTrue($this->listed()['noRecipientsLeft']);
+
+        $connection->executeStatement('UPDATE guest_messages SET went_to = NULL, went_check = NULL WHERE id = :id', ['id' => $id]);
+        self::assertTrue($this->shown($id)['noRecipientsLeft']);
+        self::assertTrue($this->listed()['noRecipientsLeft']);
         $this->as($this->owner, 'POST', $this->messages() . '/' . $id . '/resend/check', ['channels' => ['email']]);
         self::assertSame(409, $this->statusCode(), 'Nobody left to send to, not a refused choice.');
     }

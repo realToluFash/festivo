@@ -3494,6 +3494,8 @@ export interface Draft {
   leftOut?: LeftOut & { to: Audience };
   /** ux #172989 on sc-172489: a New whose Cancel was answered while the host was elsewhere; its row reads Cancelled until it is opened. */
   cancelled?: { at: string } | undefined;
+  /** sc-173263: a Cancelled row the host opened and left waits untagged, and still opens with the cancelled line. */
+  wasCancelled?: boolean;
 }
 
 export interface Sched {
@@ -5474,12 +5476,45 @@ function setsAside(inbox: Inbox): boolean {
   );
 }
 
+/** A New with words the host leaves for a conversation waits as its own untagged row (sc-173263). */
+function leavesWords(inbox: Inbox): boolean {
+  const draft = inbox.draft;
+
+  return (
+    inbox.pane.kind === 'compose' &&
+    draft != null &&
+    draft.going == null &&
+    draft.invite == null &&
+    isNew(draft.thread) &&
+    outsIn(inbox, draft.thread).length === 0 &&
+    asideOf(inbox, draft.thread) == null &&
+    hasWords(draft)
+  );
+}
+
 function leftFor(inbox: Inbox, pane: Pane): Inbox {
   const left = { ...inbox, pane };
 
-  return setsAside(inbox) && inbox.draft != null
+  return (setsAside(inbox) || leavesWords(inbox)) && inbox.draft != null
     ? { ...left, draft: null, asides: [...asidesOf(inbox), inbox.draft] }
     : left;
+}
+
+/** New opens the latest New waiting untagged, never a Cancelled or failed one (sc-173263). */
+export function latestWaitingNew(inbox: Pick<Inbox, 'asides'>): ConvoId | null {
+  const waiting = asidesOf(inbox).filter((one) => one.cancelled == null && one.going == null);
+
+  return waiting.at(-1)?.thread ?? null;
+}
+
+function asideOfCancelled(inbox: Inbox, id: ConvoId): boolean {
+  const aside = asideOf(inbox, id);
+
+  return aside != null && openedCancelled(aside);
+}
+
+function openedCancelled(aside: Draft): boolean {
+  return aside.cancelled != null || (aside.wasCancelled === true && aside.going == null);
 }
 
 /** A row set aside opens with its words; the box it displaces keeps them, a New as its own row and a follow-up in its own conversation (sc-172489). */
@@ -5492,8 +5527,13 @@ function opened(inbox: Inbox, id: ConvoId): Inbox {
     ...inbox,
     ...displaced(inbox, id),
     pane: { kind: 'compose' },
-    draft: { ...aside, cancelled: undefined, seed: (inbox.draft?.seed ?? 0) + 1 },
-    cancelled: aside.cancelled != null,
+    draft: {
+      ...aside,
+      cancelled: undefined,
+      wasCancelled: openedCancelled(aside),
+      seed: (inbox.draft?.seed ?? 0) + 1,
+    },
+    cancelled: openedCancelled(aside),
     refused: undefined,
   };
 }
@@ -5743,7 +5783,7 @@ export function changed(inbox: Inbox, change: Change): Inbox {
 
       return {
         ...opened(inbox, change.id),
-        cancelled: asideOf(inbox, change.id)?.cancelled != null,
+        cancelled: asideOfCancelled(inbox, change.id),
         refused: undefined,
         resend: inbox.resend?.thread === change.id ? inbox.resend : null,
       };

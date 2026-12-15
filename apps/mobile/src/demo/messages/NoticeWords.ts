@@ -39,6 +39,12 @@ export const sayNotice = {
   startedTexts: (guest: string, time: string) => `${guest} started texts again · ${time}`,
   attachmentsNotKept: (count: number) =>
     count === 1 ? '1 attachment not kept' : `${count} attachments not kept`,
+  sendersToMove: (count: number) => `${count} senders matched by hand or shared`,
+  whichSender: 'Which sender?',
+  senderByHand: (channel: string) => `${channel} · matched by hand`,
+  senderShared: (channel: string, count: number) => `${channel} · shared by ${count} guests`,
+  moveHint: (address: string, guest: string) =>
+    `Messages from ${address}, and later ones, move to ${guest} in this event. Their own contact details don’t change.`,
   sharedBy: (number: string, count: number) => `${number} · shared by ${count} guests`,
   shareNumberLast: (count: number, guest: string) =>
     `${count} guests share this number. Soirely matched it to ${guest}, the one it last messaged there.`,

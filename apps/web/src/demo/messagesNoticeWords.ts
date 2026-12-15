@@ -21,6 +21,12 @@ export const NW = {
   attachmentsNotKept_one: '{{count, number}} attachment not kept',
   attachmentsNotKept_other: '{{count, number}} attachments not kept',
   sharedBy: '{{number}} · shared by {{count, number}} guests',
+  sendersToMove: '{{count, number}} senders matched by hand or shared',
+  whichSender: 'Which sender?',
+  senderByHand: '{{channel}} · matched by hand',
+  senderShared: '{{channel}} · shared by {{count, number}} guests',
+  moveHint:
+    'Messages from {{address}}, and later ones, move to {{name}} in this event. Their own contact details don’t change.',
   shareNumberLast:
     '{{count, number}} guests share this number. Soirely matched it to {{guest}}, the one it last messaged there.',
   shareNumberNewest:

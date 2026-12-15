@@ -91,11 +91,12 @@ final readonly class GuestMessageSerialiser
 
             $count = $counts[$id] ?? ['reached' => 0, 'deliveries' => 0, 'sending' => false];
             $wentTo = $message->getWentTo();
+            $recipients = null === $wentTo ? $count['deliveries'] : Iter\count(Vec\filter($wentTo, $isPresent));
 
             return [
-                ...$this->summary($message, $conditions, $channels[$id] ?? [], $dues[$id] ?? null),
+                ...$this->summary($message, $conditions, $channels[$id] ?? [], $dues[$id] ?? null, 0 < $recipients),
                 ...$count,
-                'deliveries' => null === $wentTo ? $count['deliveries'] : Iter\count(Vec\filter($wentTo, $isPresent)),
+                'deliveries' => $recipients,
             ];
         });
     }
@@ -107,7 +108,14 @@ final readonly class GuestMessageSerialiser
         $deliveries = $this->presentDeliveries($message, $addresses);
         $told = $this->guestMessageTolds->on($id);
         $told = Dict\select_keys($told, $this->notRemoved(Vec\keys($told)));
-        $summary = $this->summary($message, $this->guestConditions->shown($message->getEvent(), $message->getConditions() ?? []), $this->channels([$id])[$id] ?? [], $this->dues([$id])[$id] ?? null);
+        $untold = $this->untold($message, $deliveries);
+        $summary = $this->summary(
+            $message,
+            $this->guestConditions->shown($message->getEvent(), $message->getConditions() ?? []),
+            $this->channels([$id])[$id] ?? [],
+            $this->dues([$id])[$id] ?? null,
+            [] !== $deliveries || [] !== $untold,
+        );
 
         return [
             ...$summary,
@@ -120,7 +128,7 @@ final readonly class GuestMessageSerialiser
             'guestIds' => $message->getChosenGuestIds(),
             'reached' => self::reached($deliveries, Vec\keys($told)),
             'deliveries' => $deliveries,
-            'untold' => $this->untold($message, $deliveries),
+            'untold' => $untold,
             'told' => [] === $told ? new stdClass() : $told,
             'updated' => $this->updated($id) ?: new stdClass(),
             'sending' => self::sending($deliveries),
@@ -148,7 +156,7 @@ final readonly class GuestMessageSerialiser
         }
 
         return Type\vec(Type\string())->coerce($this->connection->fetchFirstColumn(
-            'SELECT id::text FROM guests WHERE id IN (:ids) AND removed_at IS NULL',
+            'SELECT id::text FROM guests WHERE id IN (:ids) AND removed_at IS NULL AND erased_at IS NULL',
             ['ids' => $ids],
             ['ids' => ArrayParameterType::STRING],
         ));
@@ -169,7 +177,7 @@ final readonly class GuestMessageSerialiser
         }
 
         return Type\vec(Type\shape(['guestId' => Type\string(), 'name' => Type\nullable(Type\string())]))->coerce($this->connection->fetchAllAssociative(
-            'SELECT id::text AS "guestId", full_name AS name FROM guests WHERE id IN (:ids) AND removed_at IS NULL ORDER BY full_name NULLS LAST, id',
+            'SELECT id::text AS "guestId", full_name AS name FROM guests WHERE id IN (:ids) AND removed_at IS NULL AND erased_at IS NULL ORDER BY full_name NULLS LAST, id',
             ['ids' => $ids],
             ['ids' => ArrayParameterType::STRING],
         ));
@@ -320,7 +328,7 @@ final readonly class GuestMessageSerialiser
                        COUNT(*) FILTER (WHERE status = :pending AND held IS DISTINCT FROM :credits AND NOT (channel <> :email AND held IS NULL AND last_error IS NULL AND next_attempt_at > :now)) AS queued
                 FROM notification_deliveries
                 WHERE type = :type AND source_id IN (:ids) AND status IN (:only)
-                  AND (NOT :present OR recipient_id IN (SELECT id FROM guests WHERE removed_at IS NULL))
+                  AND (NOT :present OR recipient_id IN (SELECT id FROM guests WHERE removed_at IS NULL AND erased_at IS NULL))
                 GROUP BY source_id
                 SQL,
             [
@@ -502,10 +510,17 @@ final readonly class GuestMessageSerialiser
      *
      * @return array<string, mixed>
      */
-    private function summary(GuestMessage $message, array $conditions, array $channels, ?array $due): array
+    private function summary(GuestMessage $message, array $conditions, array $channels, ?array $due, bool $hasRecipients): array
     {
+        $standing = $this->standing($message, $due);
+        $wentTo = $message->getWentTo();
+        $hadRecipients = null === $wentTo
+            ? [] !== $channels
+            : [] !== $wentTo;
+
         return [
-            ...$this->standing($message, $due),
+            ...$standing,
+            'noRecipientsLeft' => self::SENT === $standing['state'] && $hadRecipients && !$hasRecipients,
             'id' => $message->getId()->toRfc4122(),
             'kind' => $message->getKind()->value,
             'changes' => $message->isChange() ? ChangeLine::kindsOf($message) : null,

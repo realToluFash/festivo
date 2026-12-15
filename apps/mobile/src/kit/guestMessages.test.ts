@@ -446,6 +446,15 @@ describe('a sent message in the list (sc-32077)', () => {
     expect(rowLine(t, { ...row, sending: true })).toContain('eventMessages.reachedSoFar 3 5');
   });
 
+  it('replaces the count only once every original recipient is off the guest list', () => {
+    expect(rowLine(t, { ...row, reached: 0, deliveries: 0, noRecipientsLeft: true })).toContain(
+      'eventMessages.noRecipientsLeft',
+    );
+    expect(rowLine(t, { ...row, reached: 0, deliveries: 1, noRecipientsLeft: false })).toContain(
+      'eventMessages.reached 0 1',
+    );
+  });
+
   it('shows an address only where the API gave one', () => {
     const delivery = {
       guestId: 'g1',

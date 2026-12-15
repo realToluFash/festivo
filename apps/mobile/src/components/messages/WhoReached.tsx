@@ -523,6 +523,7 @@ function GroupHead({ word, count }: { word: string; count: number }) {
 
 export function WhoReached({
   view,
+  noRecipientsLeft,
   head,
   headRef,
   filterRef,
@@ -541,6 +542,7 @@ export function WhoReached({
   gutter,
 }: {
   view: WhoView;
+  noRecipientsLeft: boolean;
   head: ReactNode;
   headRef: Ref<TextHandle>;
   filterRef: Ref<ViewInstance>;
@@ -560,7 +562,9 @@ export function WhoReached({
   gutter: number;
 }) {
   const { t } = useTranslation();
-  const title = t('eventMessages.reached', { count: view.reached, total: view.of });
+  const title = noRecipientsLeft
+    ? t('eventMessages.noRecipientsLeft')
+    : t('eventMessages.reached', { count: view.reached, total: view.of });
   const line = sumLine(t, view, currentLocale());
   const listHead = showHead(t, view, currentLocale());
   const empty = view.sections.length === 0 ? EMPTY_SHOW[view.show] : undefined;
@@ -583,7 +587,7 @@ export function WhoReached({
         showsVerticalScrollIndicator={false}
       >
         {head}
-        {status != null && (
+        {!noRecipientsLeft && status != null && (
           <ReadOut words={status} style={styles.status} testID="messages.reached.status">
             <Glyph name="info" size={15} ink={tokens.colorInkSecondary} weight={2.2} />
             <Text size={14} weight="medium" wholeLines={1.4} style={styles.grow}>
@@ -593,6 +597,7 @@ export function WhoReached({
         )}
         <View style={styles.sum}>
           <Text
+            ref={noRecipientsLeft ? headRef : undefined}
             size={22}
             weight="bold"
             accessibilityRole="header"
@@ -601,80 +606,86 @@ export function WhoReached({
           >
             {title}
           </Text>
-          {line !== '' && (
-            <Text
-              size={14}
-              weight="medium"
-              wholeLines={1.4}
-              style={[styles.secondary, styles.figures]}
-            >
-              {line}
-            </Text>
-          )}
-          <ReachBar
-            parts={legend.filter((part) => part.count > 0)}
-            of={view.of}
-            height={10}
-            label={title}
-          />
-          <Legend parts={legend.filter((part) => part.count > 0)} />
-        </View>
-        <View>
-          <View style={styles.headRow}>
-            <Text
-              ref={headRef}
-              size={18}
-              weight="bold"
-              accessibilityRole="header"
-              style={[styles.grow, styles.figures]}
-            >
-              {listHead}
-            </Text>
-            <TextAction
-              ref={filterRef}
-              label={t('eventMessages.who.filter')}
-              accessibilityLabel={`${t('eventMessages.who.filter')}, ${listHead}`}
-              after="down"
-              onPress={onFilter}
-              testID="messages.reached.filter"
-            />
-          </View>
-          {empty != null && (
-            <View style={styles.empty}>
-              <Text size={15} weight="medium" wholeLines={1.4} style={styles.secondary}>
-                {t(empty)}
-              </Text>
-              {view.show !== 'notReached' && (
-                <TextAction
-                  label={t('eventMessages.who.showNotReached')}
-                  onPress={onShowNotReached}
-                  testID="messages.reached.showNotReached"
-                />
+          {!noRecipientsLeft && (
+            <>
+              {line !== '' && (
+                <Text
+                  size={14}
+                  weight="medium"
+                  wholeLines={1.4}
+                  style={[styles.secondary, styles.figures]}
+                >
+                  {line}
+                </Text>
               )}
-            </View>
+              <ReachBar
+                parts={legend.filter((part) => part.count > 0)}
+                of={view.of}
+                height={10}
+                label={title}
+              />
+              <Legend parts={legend.filter((part) => part.count > 0)} />
+            </>
           )}
-          {view.sections.map((section) => (
-            <View key={section.group} style={styles.group}>
-              <GroupHead word={showWord(t, section.group)} count={section.people.length} />
-              {section.people.map((person, index) => (
-                <View key={person.guestId}>
-                  {index > 0 && <View style={styles.hairline} />}
-                  <Person
-                    person={person}
-                    state={rows(person.guestId, section.group)}
-                    closed={closed}
-                    credits={credits}
-                    timeOf={timeOf}
-                    refFor={refFor}
-                    actions={actions}
-                  />
-                </View>
-              ))}
-            </View>
-          ))}
         </View>
+        {!noRecipientsLeft && (
+          <View>
+            <View style={styles.headRow}>
+              <Text
+                ref={headRef}
+                size={18}
+                weight="bold"
+                accessibilityRole="header"
+                style={[styles.grow, styles.figures]}
+              >
+                {listHead}
+              </Text>
+              <TextAction
+                ref={filterRef}
+                label={t('eventMessages.who.filter')}
+                accessibilityLabel={`${t('eventMessages.who.filter')}, ${listHead}`}
+                after="down"
+                onPress={onFilter}
+                testID="messages.reached.filter"
+              />
+            </View>
+            {empty != null && (
+              <View style={styles.empty}>
+                <Text size={15} weight="medium" wholeLines={1.4} style={styles.secondary}>
+                  {t(empty)}
+                </Text>
+                {view.show !== 'notReached' && (
+                  <TextAction
+                    label={t('eventMessages.who.showNotReached')}
+                    onPress={onShowNotReached}
+                    testID="messages.reached.showNotReached"
+                  />
+                )}
+              </View>
+            )}
+            {view.sections.map((section) => (
+              <View key={section.group} style={styles.group}>
+                <GroupHead word={showWord(t, section.group)} count={section.people.length} />
+                {section.people.map((person, index) => (
+                  <View key={person.guestId}>
+                    {index > 0 && <View style={styles.hairline} />}
+                    <Person
+                      person={person}
+                      state={rows(person.guestId, section.group)}
+                      closed={closed}
+                      credits={credits}
+                      timeOf={timeOf}
+                      refFor={refFor}
+                      actions={actions}
+                    />
+                  </View>
+                ))}
+              </View>
+            ))}
+          </View>
+        )}
       </ScrollView>
-      {view.resend > 0 && (
+      {!noRecipientsLeft && view.resend > 0 && (
         <View style={[styles.foot, { paddingBottom: bottom, paddingHorizontal: gutter }]}>
           {closed != null && <WhyNot words={closed} />}
           {foot}
