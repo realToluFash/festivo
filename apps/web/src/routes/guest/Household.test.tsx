@@ -117,6 +117,15 @@ function open() {
 
 const toggle = (name: string) => screen.getByRole('button', { name: `${name} is coming` });
 
+function expectHouseholdKitchenReview() {
+  const check = screen.getByRole('region', { name: 'Check and send' });
+  const firstRow = check.querySelector('.gk-row');
+
+  expect(within(check).queryByText('Your answer')).toBeNull();
+  expect(firstRow?.textContent).toContain('Who’s coming');
+  expect(firstRow?.textContent).toContain(`Not coming: ${ADAEZE}`);
+}
+
 afterEach(async () => {
   await i18next.changeLanguage('en');
   vi.restoreAllMocks();
@@ -161,11 +170,17 @@ describe("a household's Who's coming? (sc-5223)", () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Nothing to add' }));
 
-    expect(screen.getByRole('heading', { name: 'Check and send' })).toBeDefined();
+    expectHouseholdKitchenReview();
     expect(
       screen.getByText('Coming: Ifeoma Okonkwo-Williams, Kamsi Okonkwo-Williams and Your guest 4'),
     ).toBeDefined();
     expect(screen.getByText(`Not coming: ${ADAEZE}`)).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Change who is coming' }));
+    expect(screen.getByRole('heading', { name: 'Who’s coming?' })).toBeDefined();
+    expect(toggle(ADAEZE).ariaPressed).toBe('false');
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Nothing to add' }));
 
     fireEvent.click(screen.getByRole('button', { name: 'Send my answer' }));
 
@@ -334,6 +349,7 @@ describe("a household's Who's coming? (sc-5223)", () => {
     fireEvent.click(screen.getByRole('button', { name: 'Send my answer' }));
 
     const reload = await screen.findByRole('button', { name: 'Reload the invitation' });
+    expectHouseholdKitchenReview();
     expect(
       screen.getByText(
         'Your answer wasn’t sent. Amara and Tobi changed this invitation while you were answering. Reload it to see it as it is now.',
@@ -366,6 +382,7 @@ describe("a household's Who's coming? (sc-5223)", () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Reload the invitation' }));
 
     await screen.findByText('The invitation didn’t load. Check your connection and try again.');
+    expectHouseholdKitchenReview();
     expect(screen.getByRole('alert').textContent).toBe(
       'The invitation didn’t load. Check your connection and try again.',
     );
