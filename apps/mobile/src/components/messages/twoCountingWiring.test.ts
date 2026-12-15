@@ -18,7 +18,7 @@ describe('two follow-ups counting in one conversation, in the app (lead’s #171
 
   it('gives each countdown its own Cancel, the focus after Send on the one just sent', () => {
     expect(page.match(/cancelRef=\{cancelRef\}/g)).toHaveLength(1);
-    for (const one of ['sent', 'one', 'pendingFollow', 'shown'])
+    for (const one of ['pendingNew', 'one', 'pendingFollow', 'shown'])
       expect(page).toContain(`cancelRef={cancelRefOf(${one}.id)}`);
     expect(page).toContain('moveScreenReaderFocus(cancelRefOf(answer.id).current)');
   });

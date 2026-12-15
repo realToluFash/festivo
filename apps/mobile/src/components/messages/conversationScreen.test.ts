@@ -55,7 +55,7 @@ describe('An opened message on its own screen (sc-125896)', () => {
 
   it('holds the stream to the foot and opens it at its last message', () => {
     expect(opened).toMatch(
-      /<FootStream\s+phone=\{phone\}\s+least=\{footShrinks \? CHECK_FOOT : 0\}[^>]*>\s*\{shown != null && <DayRule/,
+      /<FootStream\s+phone=\{phone\}\s+least=\{footShrinks \? CHECK_FOOT : 0\}[^>]*>\s*\{firstDayAt != null && <DayRule/,
     );
     expect(foot).toContain('styles.stream');
     expect(messages).toMatch(/ {2}stream: \{ flexGrow: 1, justifyContent: 'flex-end'/);
