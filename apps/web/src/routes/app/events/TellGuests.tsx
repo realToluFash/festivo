@@ -16,7 +16,7 @@ import { STOPPED_FOCUS, StoppedNotice, StoppedSlot } from '../../../components/M
 import { Dialog } from '../../../components/SettingsParts.tsx';
 import { currentLocale } from '../../../i18n/index.ts';
 import { refusalWords, stoppedWhen, useMessagesStop } from '../../../messagesStopped.ts';
-import { SendCredits, SmsWait } from './MessagesChannels.tsx';
+import { SendCredits, SendPills, SmsWait } from './MessagesChannels.tsx';
 import './tellGuests.css';
 
 type Figures = Extract<ChangeNoticeCheck, { allTold: false }>;
@@ -223,14 +223,7 @@ export function TellSheet({
               <span className="skeleton-bar mg-tell-shape" />
             </span>
           ) : (
-            <ul className="mg-pills">
-              {shown.toldByEmail > 0 && (
-                <li>{t('tellGuests.chipEmail', { count: shown.toldByEmail })}</li>
-              )}
-              {shown.toldByTexts > 0 && (
-                <li>{t('tellGuests.chipSms', { count: shown.toldByTexts })}</li>
-              )}
-            </ul>
+            <SendPills check={shown} channels={['email', 'sms', 'whatsapp']} />
           )}
         </div>
         {shown == null ? (
@@ -315,8 +308,14 @@ export function TellSheet({
               check={shown}
               email={shown.toldByEmail > 0}
               sms={shown.toldByTexts > 0}
-              whatsApp={false}
-              wait={<SmsWait check={shown} sms whatsApp={false} />}
+              whatsApp={shown.toldByWhatsApp > 0}
+              wait={
+                <SmsWait
+                  check={shown}
+                  sms={shown.toldByTexts > 0}
+                  whatsApp={shown.toldByWhatsApp > 0}
+                />
+              }
             />
           )}
           {figures === 'failed' && line == null && (

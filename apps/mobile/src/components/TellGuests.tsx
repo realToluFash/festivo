@@ -443,6 +443,14 @@ function TellSheet({
                 </Text>
               </View>
             )}
+            {shown.toldByWhatsApp > 0 && (
+              <View style={styles.pill} accessible>
+                <MessageGlyph name="wa" size={15} ink={tokens.colorInk} weight={2.2} />
+                <Text size={13.5} weight="semibold" style={styles.figures}>
+                  {t('tellGuests.chipWhatsApp', { count: shown.toldByWhatsApp })}
+                </Text>
+              </View>
+            )}
           </View>
         )}
       </View>
@@ -648,14 +656,15 @@ function TellSheet({
   );
 }
 
-/** The credits the texts use and the balance after, or how many wait for a top-up, as New message says them; texts only (Decided, 14 Dec), and nothing when no guest gets a text. */
 function TellCost({ figures }: { figures: Figures }) {
   const { t } = useTranslation();
   const channels = [
     ...(figures.toldByEmail > 0 ? (['email'] as const) : []),
     ...(figures.toldByTexts > 0 ? (['sms'] as const) : []),
+    ...(figures.toldByWhatsApp > 0 ? (['whatsapp'] as const) : []),
   ];
-  const lines = figures.toldByTexts > 0 ? creditLines(figures, channels) : [];
+  const lines =
+    figures.toldByTexts > 0 || figures.toldByWhatsApp > 0 ? creditLines(figures, channels) : [];
   const wait = morningWait(figures, channels, t, dateLocale());
 
   if (lines.length === 0 && wait == null) return null;
