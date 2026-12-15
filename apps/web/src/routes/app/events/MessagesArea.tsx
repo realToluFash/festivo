@@ -2845,7 +2845,7 @@ function InviteCompose({
     count(channels, again, () => desk.focus('check'));
   }
 
-  function go(check: GuestMessageCheck): void {
+  function go(check: GuestMessageCheck, without: GuestMessageChannel[] = []): void {
     setStep({ kind: 'sending', check });
     const at = Date.now();
     const input: GuestMessageInput = {
@@ -2856,6 +2856,7 @@ function InviteCompose({
       goes: 'countdown',
       kind: 'invitation',
       again,
+      ...(without.length > 0 ? { without } : {}),
       ...(check.rates == null ? {} : { rates: check.rates }),
     };
     const request = requestKey(input);
@@ -3067,7 +3068,7 @@ function InviteCompose({
             step={step}
             again={again}
             channels={channels}
-            timeZone={desk.event.timeZone}
+            event={desk.event}
             untold={(one) => untoldWords(one, t)}
             onAgain={(next) => {
               setAgain(next);
@@ -4592,6 +4593,12 @@ function headWords(message: GuestMessageDetails, t: TFunction): string {
 
   if (status != null) return `${to} · ${status}`;
   if (message.people == null) return to;
+
+  if (message.kind === 'change' && message.channels.includes('whatsapp'))
+    return [
+      t('eventMessages.guests', { count: message.people }),
+      ...channelsWords(message.channels, t),
+    ].join(' · ');
 
   const count = numberFormat(currentLocale()).format(message.people);
 

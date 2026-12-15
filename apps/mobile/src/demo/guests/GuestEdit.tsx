@@ -944,6 +944,7 @@ export function RecordReply({
       onCancel={onClose}
       cancelTestID="guest.record.cancel"
       opener={opener}
+      docked
       gap={18}
       testID="guest.record"
     >

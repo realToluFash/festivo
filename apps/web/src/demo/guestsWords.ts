@@ -100,7 +100,7 @@ export const GW = {
   invitation: 'Invitation',
   sendInvitations: 'Send invitations',
   sendInvitation: 'Send invitation',
-  sendInvitationLine: 'Soirely sends it to them by email or text.',
+  sendInvitationLine: 'Soirely can send it by email, text or WhatsApp.',
   copyLink: 'Copy invitation link',
   copyLinkLine: 'Their own page, where they reply',
   replaceLink: 'Replace link…',

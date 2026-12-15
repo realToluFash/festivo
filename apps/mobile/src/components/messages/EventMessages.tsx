@@ -2283,7 +2283,7 @@ export function EventMessages({
               : {
                   line: `${busy}${
                     counting == null
-                      ? rowLine(t, row, first)
+                      ? rowLine(t, row, first, locale)
                       : counting.sending
                         ? `${audience} · ${t('eventMessages.sending')}`
                         : t('eventMessages.sendingIn', { count: counting.count })
@@ -2998,7 +2998,7 @@ export function EventMessages({
     const linesOf = (one: GuestMessageDetails) =>
       countingDown(one)
         ? { line: laterParts(one.sentAt, event.timeZone).time }
-        : { line: sentLine(one, event.timeZone), onPage: true };
+        : { line: sentLine(one, now, event.timeZone), onPage: true };
     const followStream = (
       <>
         {[

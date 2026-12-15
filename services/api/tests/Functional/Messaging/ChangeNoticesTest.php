@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Messaging;
 
+use App\Domain\Billing\Meter\UsageMeter;
 use App\Domain\Messaging\ChangeNotices\ChangeLine;
 use App\Domain\Messaging\GuestMessages\GuestSuppressions;
 use App\Domain\Messaging\GuestMessages\WhatsAppConsents;
@@ -11,8 +12,10 @@ use App\Domain\Messaging\Model\Recipient;
 use App\Domain\Messaging\Model\RenderedNotification;
 use App\Domain\Messaging\NotificationWorker;
 use App\Domain\Messaging\Sms\PlainPunctuation;
+use App\Domain\Messaging\Sms\SmsMeteredUse;
 use App\Domain\Messaging\Sms\SmsSegmentCounter;
 use App\Domain\Messaging\Webhook\MailWebhook;
+use App\Domain\Messaging\Webhook\WhatsAppStatusWebhook;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
 use App\Domain\User\Verification\RecordingTextMessageSender;
@@ -36,6 +39,7 @@ use App\Enum\MealAnswerKind;
 use App\Enum\MembershipStatus;
 use App\Enum\NotificationAudienceKind;
 use App\Enum\SeededRole;
+use App\Enum\WhatsAppCategory;
 use App\Enum\WhatsAppConsentHow;
 use App\Tests\ApiTestCase;
 use App\Tests\Double\Messaging\RecordingEmailSender;
@@ -44,7 +48,10 @@ use App\Tests\Traits\PutsPeopleOnEvents;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use Psl\Dict;
+use Psl\Iter;
 use Psl\Json;
 use Psl\Math;
 use Psl\SecureRandom;
@@ -53,6 +60,7 @@ use Psl\Type;
 use Psl\Vec;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\Uid\Uuid;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 /** sc-4330: a change guests rely on is offered to the guests it affects, never sent by itself, and nobody is told the same change twice. */
 final class ChangeNoticesTest extends ApiTestCase
@@ -283,23 +291,462 @@ final class ChangeNoticesTest extends ApiTestCase
     }
 
     #[Test]
-    public function aGuestWhoAgreedToWhatsAppIsTextedAndSentNoWhatsApp(): void
+    public function aChangeUsesWhatsAppWithConsentEvenWhenTheNumberStoppedTexts(): void
     {
         $ada = $this->invited('Ada', 'ada@example.test', '+447700900123');
-        $guest = self::em()->find(Guest::class, $ada) ?? self::fail('no guest');
-        self::service(WhatsAppConsents::class)->byHost($guest, self::em()->find(User::class, ($actor ?? $this->owner)->getId()) ?? self::fail('no owner'), WhatsAppConsentHow::InPerson);
+        $this->agreeToWhatsApp($ada);
+        (self::em()->find(Guest::class, $ada) ?? self::fail('no guest'))->setEmail(null);
+        self::em()->flush();
         self::em()->clear();
+        self::service(GuestSuppressions::class)
+            ->suppress(
+                $this->organisation->getId(),
+                GuestChannel::Texts,
+                '+447700900123',
+                GuestSuppressionReason::OptedOut,
+            );
+        $this->edit(['startsAt' => '2026-12-12T17:30', 'venue' => ['name' => 'Eko   Hall', 'address' => null]]);
+
+        $check = $this->check();
+        self::assertSame([0, 1, []], [$check['toldByTexts'], $check['toldByWhatsApp'], $check['cantBeTold']]);
+
+        $sent = $this->tell('Bring an umbrella.');
+        $this->work();
+
+        self::assertSame(1, $sent['queued']['whatsapp'] ?? null);
+        self::assertSame([], $this->textsTo('+447700900123'));
+        self::assertSame([], $this->emails());
+        $templates = self::service(RecordingWhatsAppSender::class)->templates;
+        self::assertCount(1, $templates);
+        $message = $templates[0]['message'];
+        self::assertSame(['soirely_change_notice', 'en', WhatsAppCategory::Utility], [
+            $message->name,
+            $message->language,
+            $message->category,
+        ]);
+        self::assertSame(
+            ['Funmi Adeyemi', 'Amara’s wedding', 'The start time is now 17:30 (was 16:00). The venue is now Eko Hall.'],
+            $message->body,
+        );
+    }
+
+    #[Test]
+    public function aChangeFallsBackToSmsWithoutConsentAfterStopAndWithMarketingApproval(): void
+    {
+        $this->invited('Ada', 'ada@example.test', '+447700900123');
+        $bayo = $this->invited('Bayo', 'bayo@example.test', '+447700900456');
+        $chi = $this->invited('Chi', 'chi@example.test', '+447700900789');
+        $this->agreeToWhatsApp($bayo);
+        $this->agreeToWhatsApp($chi, 'fr');
+        self::service(GuestSuppressions::class)
+            ->suppress(
+                $this->organisation->getId(),
+                GuestChannel::WhatsApp,
+                '+447700900456',
+                GuestSuppressionReason::OptedOut,
+            );
+        $whatsApp = self::service(RecordingWhatsAppSender::class);
+        $whatsApp->approved = ['soirely_change_notice' => [
+            'en' => WhatsAppCategory::Utility,
+            'fr' => WhatsAppCategory::Marketing,
+        ]];
         $this->edit(['startsAt' => '2026-12-12T17:30']);
 
         $check = $this->check();
-        self::assertSame(1, $check['toldByTexts'] ?? null);
-        self::assertSame(0, $check['toldByWhatsApp'] ?? null);
+        self::assertSame([3, 0], [$check['toldByTexts'], $check['toldByWhatsApp']]);
+        $this->tell(null);
+        $this->work();
+
+        self::assertCount(1, $this->textsTo('+447700900123'));
+        self::assertCount(1, $this->textsTo('+447700900456'));
+        self::assertCount(1, $this->textsTo('+447700900789'));
+        self::assertSame([], $whatsApp->templates);
+    }
+
+    #[Test]
+    #[DataProvider('unusableApprovals')]
+    public function aWaitingChangeMovesToSmsAtItsOwnCostExceptForANumberThatStoppedTexts(?WhatsAppCategory $category): void
+    {
+        self::mockTime(new DateTimeImmutable('2026-11-21T23:30:00+00:00'));
+        $number = '+447700900123';
+        $stoppedNumber = '+447700900456';
+        $ada = $this->invited('Ada', 'ada@example.test', $number);
+        $bayo = $this->invited('Bayo', 'bayo@example.test', $stoppedNumber);
+        $this->agreeToWhatsApp($ada);
+        $this->agreeToWhatsApp($bayo);
+        (self::em()->find(Guest::class, $bayo) ?? self::fail('no guest'))->setEmail(null);
+        self::em()->flush();
+        self::em()->clear();
+        $this->edit(['startsAt' => '2026-12-12T17:30']);
+
+        $sent = $this->tell(null);
+        self::assertSame([0, 2], [$sent['queued']['sms'], $sent['queued']['whatsapp']]);
+        $id = Type\string()->coerce($sent['id']);
+        $this->work();
+        self::assertSame([], $this->textsTo($number));
+
+        $whatsApp = self::service(RecordingWhatsAppSender::class);
+        $whatsApp->approved = ['soirely_change_notice' => null === $category
+            ? ['fr' => WhatsAppCategory::Utility]
+            : ['en' => $category]];
+        self::service(GuestSuppressions::class)->suppress($this->organisation->getId(), GuestChannel::Texts, $stoppedNumber, GuestSuppressionReason::OptedOut);
+        $this->setCredits(0);
+        self::mockTime(new DateTimeImmutable('2026-11-22T09:00:00+00:00'));
+        $this->work();
+
+        $path = '/api/events/' . $this->eventId . '/messages';
+        $details = Type\dict(Type\string(), Type\mixed())->coerce($this->as('GET', $path . '/' . $id)['message'] ?? null);
+        $rows = Type\vec(Type\shape(['name' => Type\string(), 'channel' => Type\string(), 'state' => Type\string(), 'reason' => Type\nullable(Type\string()), 'held' => Type\nullable(Type\string())], true))->coerce($details['deliveries']);
+        self::assertSame(
+            [['Ada', 'sms', 'queued', null, 'credits'], ['Bayo', 'whatsapp', 'not_sent', 'failed', null]],
+            Vec\map(Vec\filter($rows, static fn (array $row): bool => 'email' !== $row['channel']), static fn (array $row): array => [$row['name'], $row['channel'], $row['state'], $row['reason'], $row['held']]),
+        );
+        self::assertSame([], $whatsApp->templates);
+        self::assertSame([], $this->textsTo($number));
+        self::assertSame(0, $this->creditBalance());
+
+        $this->setCredits(100);
+        self::mockTime(new DateTimeImmutable('2026-11-22T09:01:00+00:00'));
+        $this->work();
+        $this->work();
+
+        $text = $this->textTo($number);
+        self::assertCount(1, $this->textsTo($number));
+        self::assertSame([], $this->textsTo($stoppedNumber));
+        self::assertSame([], $whatsApp->templates);
+        self::assertStringContainsString('The start time is now 17:30 (was 16:00).', $text);
+        self::assertMatchesRegularExpression('~\nYour page: https://app\.soirely\.test/i/\S+\nReply STOP to opt out\.\z~', $text);
+        $use = SmsMeteredUse::of($number, SmsSegmentCounter::count($text)->parts);
+        self::assertNotNull($use);
+        $price = self::service(UsageMeter::class)->forecast($this->organisation->getId(), [$use]);
+        self::assertGreaterThan(0, $price->credits);
+        self::assertSame($price->credits, 100 - $this->creditBalance());
+
+        $email = Iter\first($this->emails());
+        self::assertNotNull($email);
+        self::service(MailWebhook::class)->receive([
+            'RecordType' => 'Delivery',
+            'Recipient' => 'ada@example.test',
+            'Metadata' => ['delivery' => $email['delivery']],
+        ]);
+        $rows = Type\vec(Type\shape(['deliveries' => Type\int(), 'reached' => Type\int()], true))->coerce($this->as('GET', $path)['messages'] ?? null);
+        self::assertCount(1, $rows);
+        self::assertSame(1, $rows[0]['deliveries'] - $rows[0]['reached']);
+    }
+
+    #[Test]
+    public function aWaitingChangeStaysOnWhatsAppWhileApprovalIsUnavailable(): void
+    {
+        self::mockTime(new DateTimeImmutable('2026-11-21T23:30:00+00:00'));
+        $number = '+447700900123';
+        $this->agreeToWhatsApp($this->invited('Ada', 'ada@example.test', $number));
+        $this->edit(['startsAt' => '2026-12-12T17:30']);
+        $sent = $this->tell(null);
+        self::assertSame([0, 1], [$sent['queued']['sms'], $sent['queued']['whatsapp']]);
+        $this->work();
+        $balance = $this->creditBalance();
+
+        $whatsApp = self::service(RecordingWhatsAppSender::class);
+        $whatsApp->unavailableApprovals = ['soirely_change_notice'];
+        self::mockTime(new DateTimeImmutable('2026-11-22T09:00:00+00:00'));
+        $this->work();
+
+        self::assertSame(
+            ['channel' => 'whatsapp', 'status' => 'pending'],
+            self::service(Connection::class)->fetchAssociative(
+                "SELECT channel, status FROM notification_deliveries WHERE source_id = :id AND channel <> 'email'",
+                ['id' => $sent['id']],
+            ),
+        );
+        self::assertSame(0, Iter\count($whatsApp->templates));
+        self::assertSame([], $this->textsTo($number));
+        self::assertSame($balance, $this->creditBalance());
+
+        $whatsApp->unavailableApprovals = [];
+        $this->work();
+        self::assertSame(0, Iter\count($whatsApp->templates));
+
+        self::mockTime(new DateTimeImmutable('2026-11-22T09:01:00+00:00'));
+        $this->work();
+        self::assertCount(1, $whatsApp->templates);
+        self::assertSame($number, $whatsApp->templates[0]['to']);
+        self::assertSame([], $this->textsTo($number));
+    }
+
+    /** @return iterable<string, array{?WhatsAppCategory}> */
+    public static function unusableApprovals(): iterable
+    {
+        yield 'approved as marketing' => [WhatsAppCategory::Marketing];
+        yield 'language missing from approvals' => [null];
+    }
+
+    #[Test]
+    #[DataProvider('fallbackDeadlines')]
+    public function theFallbackSmsStillExpiresFromTheHostsOriginalSend(string $sendAt, string $reclassifyAt, string $expiresAt): void
+    {
+        self::mockTime(new DateTimeImmutable($sendAt));
+        $number = '+447700900123';
+        $this->agreeToWhatsApp($this->invited('Ada', 'ada@example.test', $number));
+        $this->edit(['startsAt' => '2026-12-12T17:30']);
+        $this->setCredits(0);
+        $sent = $this->tell(null);
+        self::assertSame(1, $sent['held']['whatsapp']);
+        $this->work();
+
+        $whatsApp = self::service(RecordingWhatsAppSender::class);
+        $whatsApp->approved = ['soirely_change_notice' => ['en' => WhatsAppCategory::Marketing]];
+        self::mockTime(new DateTimeImmutable($reclassifyAt));
+        $this->work();
+        $this->setCredits(100);
+        self::mockTime(new DateTimeImmutable($expiresAt));
+        $this->work();
+
+        self::assertSame([], $whatsApp->templates);
+        self::assertSame([], $this->textsTo($number));
+        self::assertSame(100, $this->creditBalance());
+        self::assertSame(
+            ['channel' => 'sms', 'status' => 'too_late', 'not_sent_reason' => 'waited_for_credits'],
+            self::service(Connection::class)->fetchAssociative(
+                "SELECT channel, status, not_sent_reason FROM notification_deliveries WHERE source_id = :id AND channel <> 'email'",
+                ['id' => $sent['id']],
+            ),
+        );
+    }
+
+    /** @return iterable<string, array{string, string, string}> */
+    public static function fallbackDeadlines(): iterable
+    {
+        yield '48 hours after Send' => ['2026-11-21T13:20:00+00:00', '2026-11-22T13:20:00+00:00', '2026-11-23T13:20:00+00:00'];
+        yield 'event starts first' => ['2026-12-12T15:20:00+00:00', '2026-12-12T16:00:00+00:00', '2026-12-12T17:30:00+00:00'];
+    }
+
+    #[Test]
+    public function aChangeQuotesOneWhatsAppPerNumberAtEachCountrysUtilityRate(): void
+    {
+        $this->agreeToWhatsApp($this->invited('Ada', 'ada@example.test', '+447700900123'));
+        $this->edit(['startsAt' => '2026-12-12T17:30']);
+        $british = $this->usedCredits($this->check());
+
+        $this->invited('Bisi', 'bisi@example.test', '+447700900123');
+        $this->agreeToWhatsApp($this->invited('Chi', 'chi@example.test', '+2348035550142'));
+        $this->edit(['startsAt' => '2026-12-12T18:00']);
+        $check = $this->check();
+
+        self::assertSame([3, 0, 2], [$check['toldByEmail'], $check['toldByTexts'], $check['toldByWhatsApp']]);
+        self::assertSame($british + 2, $this->usedCredits($check));
+        $this->tell(null);
+        $this->work();
+        self::assertCount(2, self::service(RecordingWhatsAppSender::class)->templates);
+        self::assertSame([], $this->textsTo('+447700900123'));
+    }
+
+    #[Test]
+    public function aChangeListsItsWhatsAppReceiptsAndChargesWhatMetaBilled(): void
+    {
+        $ada = $this->invited('Ada', 'ada@example.test', '+2348035550142');
+        $bisi = $this->invited('Bisi', 'bisi@example.test', '+447700900456');
+        $this->invited('Chi', 'chi@example.test', '+447700900789');
+        $this->agreeToWhatsApp($ada);
+        $this->agreeToWhatsApp($bisi);
+        (self::em()->find(Guest::class, $bisi) ?? self::fail('no guest'))->setEmail(null);
+        self::em()->flush();
+        self::em()->clear();
+        $this->edit(['startsAt' => '2026-12-12T17:30']);
+
+        $id = Type\string()->coerce($this->tell(null)['id'] ?? null);
+        $this->work();
+        $before = $this->creditBalance();
+        $templates = Dict\from_entries(Vec\map(
+            self::service(RecordingWhatsAppSender::class)->templates,
+            static fn (array $sent): array => [$sent['to'], $sent['id']],
+        ));
+        self::assertCount(2, $templates);
+        $path = '/api/events/' . $this->eventId . '/messages';
+        $receiptStates = function () use ($path, $id): array {
+            $details = Type\dict(Type\string(), Type\mixed())->coerce($this->as('GET', $path . '/' . $id)['message'] ?? null);
+            self::assertSame(['email', 'sms', 'whatsapp'], $details['channels']);
+            $rows = Type\vec(Type\shape(['channel' => Type\string(), 'name' => Type\string(), 'state' => Type\string()], true))->coerce($details['deliveries']);
+
+            return Dict\from_entries(Vec\map(
+                Vec\filter($rows, static fn (array $row): bool => 'whatsapp' === $row['channel']),
+                static fn (array $row): array => [$row['name'], $row['state']],
+            ));
+        };
+
+        self::assertSame(['Ada' => 'sent', 'Bisi' => 'sent'], $receiptStates());
+        $webhook = self::service(WhatsAppStatusWebhook::class);
+        $webhook->receive($templates['+2348035550142'], 'delivered', 'marketing', null);
+        $webhook->receive($templates['+447700900456'], 'failed', null, '131026');
+        self::assertSame(['Ada' => 'delivered', 'Bisi' => 'bounced'], $receiptStates());
+        $webhook->receive($templates['+2348035550142'], 'read', 'marketing', null);
+        self::assertSame(['Ada' => 'read', 'Bisi' => 'bounced'], $receiptStates());
+
+        foreach ($this->emails() as $email) {
+            if ('chi@example.test' === $email['recipient']->emailAddress) {
+                self::service(MailWebhook::class)->receive([
+                    'RecordType' => 'Delivery',
+                    'Recipient' => 'chi@example.test',
+                    'Metadata' => ['delivery' => $email['delivery']],
+                ]);
+            }
+        }
+        $list = Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($this->as('GET', $path)['messages'] ?? null);
+        self::assertCount(1, $list);
+        self::assertSame(['email', 'sms', 'whatsapp'], $list[0]['channels']);
+        self::assertSame([2, 3], [$list[0]['reached'], $list[0]['deliveries']]);
+        self::assertSame(2, $before - $this->creditBalance());
+        self::assertSame(['marketing'], self::service(Connection::class)->fetchFirstColumn(
+            "SELECT whats_app_category FROM usage_records WHERE kind = 'whatsapp' AND organisation_id = :organisation",
+            ['organisation' => $this->organisation->getId()->toRfc4122()],
+        ));
+    }
+
+    #[Test]
+    public function aNewLinkGoesAtTheWhatsAppButtonsNewToken(): void
+    {
+        $ada = $this->invited('Ada', 'ada@example.test', '+447700900123');
+        $this->agreeToWhatsApp($ada);
+        $old = (self::em()->find(Guest::class, $ada) ?? self::fail('no guest'))->getLinkToken();
+        $this->as('POST', '/api/events/' . $this->eventId . '/guests/' . $ada . '/link/replace');
+        self::assertSame(204, $this->statusCode());
+        self::em()->clear();
+        $new = (self::em()->find(Guest::class, $ada) ?? self::fail('no guest'))->getLinkToken();
+        self::assertNotSame($old, $new);
 
         $this->tell(null);
         $this->work();
 
-        self::assertStringContainsString('The start time is now 17:30 (was 16:00).', $this->textTo('+447700900123'));
-        self::assertSame([], self::service(RecordingWhatsAppSender::class)->templates, 'WhatsApp waits for its own template (sc-171830)');
+        $templates = self::service(RecordingWhatsAppSender::class)->templates;
+        self::assertCount(1, $templates);
+        $message = $templates[0]['message'];
+        self::assertSame($new, $message->button);
+        self::assertSame('Your hosts have sent you a new link for Amara’s wedding. Your old link no longer works.', $message->body[2]);
+        self::assertSame([], $this->textsTo('+447700900123'));
+    }
+
+    #[Test]
+    public function anOverlongWhatsAppParameterFallsBackToTheWholeText(): void
+    {
+        $old = Str\repeat("q\u{0301}\u{0302}\u{0303}", 150);
+        $new = Str\repeat("z\u{0300}\u{0302}\u{0303}", 150);
+        $this->edit(['venue' => ['name' => null, 'address' => $old]]);
+        $this->agreeToWhatsApp($this->invited('Ada', 'ada@example.test', '+447700900123'));
+        $this->edit(['venue' => ['name' => null, 'address' => $new]]);
+
+        $check = $this->check();
+        self::assertSame([1, 0], [$check['toldByTexts'], $check['toldByWhatsApp']]);
+        $this->tell(null);
+        $this->work();
+
+        self::assertSame([], self::service(RecordingWhatsAppSender::class)->templates);
+        self::assertStringContainsString($new . ' (was ' . $old . ')', $this->textTo('+447700900123'));
+    }
+
+    #[Test]
+    public function aWhatsAppChangeHeldAtNightCountsOnceAndExpiresWithoutCredits(): void
+    {
+        self::mockTime(new DateTimeImmutable('2026-11-21T23:30:00+00:00'));
+        $this->agreeToWhatsApp($this->invited('Ada', 'ada@example.test', '+447700900123'));
+        $this->edit(['startsAt' => '2026-12-12T17:30']);
+        $this->setCredits(0);
+
+        $check = $this->check();
+        self::assertSame([1, 1, 1, 0], [
+            $check['whatsAppHeld'],
+            $check['whatsAppWaiting'],
+            $check['peopleWaiting'],
+            $check['textsWaiting'],
+        ]);
+        $sent = $this->tell(null);
+        self::assertSame(['sms' => 0, 'whatsapp' => 1, 'guests' => 1], $sent['held']);
+        $this->work();
+        self::assertCount(1, $this->emails());
+
+        self::mockTime(new DateTimeImmutable('2026-11-24T09:00:00+00:00'));
+        $this->work();
+        self::assertSame([], self::service(RecordingWhatsAppSender::class)->templates);
+        self::assertSame('too_late', self::service(Connection::class)
+            ->fetchOne(
+                "SELECT status FROM notification_deliveries WHERE source_id = :id AND channel = 'whatsapp'",
+                ['id' => $sent['id']],
+            ));
+    }
+
+    #[Test]
+    public function aPauseAndResumeUseEachGuestsLanguageAndCanSendWhileTheEventIsPaused(): void
+    {
+        $languages = [
+            '+447700900123' => 'en',
+            '+447700900124' => 'es',
+            '+447700900125' => 'fr',
+            '+447700900126' => 'pt',
+        ];
+        foreach ($languages as $number => $language) {
+            $this->agreeToWhatsApp($this->invited($language, $language . '@example.test', $number), $language);
+        }
+        $sender = self::service(RecordingWhatsAppSender::class);
+        $translator = self::service(TranslatorInterface::class);
+        foreach (['pause' => 'paused', 'resume' => 'resumed'] as $action => $line) {
+            $this->act($action);
+            $start = Iter\count($sender->templates);
+            $this->tell(null);
+            $this->work();
+
+            $sent = Vec\drop($sender->templates, $start);
+            self::assertCount(4, $sent);
+            foreach ($sent as $delivery) {
+                $language = $languages[$delivery['to']];
+                self::assertSame($language, $delivery['message']->language);
+                self::assertSame(
+                    $translator->trans('change_notice.line.' . $line, ['event' => 'Amara’s wedding'], 'messages', $language),
+                    $delivery['message']->body[2],
+                );
+            }
+        }
+        self::assertSame([], self::service(RecordingTextMessageSender::class)->sent);
+    }
+
+    #[Test]
+    public function aLateChangeAndEndNowSkipQuietHoursOnWhatsApp(): void
+    {
+        $this->edit(['endsAt' => '2026-12-14T00:00']);
+        $this->agreeToWhatsApp($this->invited('Ada', 'ada@example.test', '+447700900123'));
+        self::mockTime(new DateTimeImmutable('2026-12-11T23:30:00+00:00'));
+        $this->edit(['startsAt' => '2026-12-12T17:30']);
+        self::assertSame(0, $this->check()['whatsAppWaiting']);
+        $this->tell(null);
+        $this->work();
+
+        self::mockTime(new DateTimeImmutable('2026-12-12T21:00:00+00:00'));
+        $this->act('end');
+        self::assertSame(0, $this->check()['whatsAppWaiting']);
+        $this->tell(null);
+        $this->deleteEvent();
+        $this->work();
+
+        $templates = self::service(RecordingWhatsAppSender::class)->templates;
+        self::assertCount(2, $templates);
+        self::assertSame('The start time is now 17:30 (was 16:00).', $templates[0]['message']->body[2]);
+        self::assertStringContainsString('has ended early.', $templates[1]['message']->body[2]);
+    }
+
+    #[Test]
+    public function aWhatsAppCallOffGoesAtNightAfterDeletion(): void
+    {
+        self::mockTime(new DateTimeImmutable('2026-11-21T23:30:00+00:00'));
+        $this->agreeToWhatsApp($this->invited('Ada', 'ada@example.test', '+447700900123'));
+        $this->act('end');
+
+        $check = $this->check();
+        self::assertSame([1, 0], [$check['toldByWhatsApp'], $check['whatsAppWaiting']]);
+        $this->tell(null);
+        $this->deleteEvent();
+        $this->work();
+
+        $templates = self::service(RecordingWhatsAppSender::class)->templates;
+        self::assertCount(1, $templates);
+        self::assertStringContainsString('has been called off', $templates[0]['message']->body[2]);
+        self::assertSame([], $this->textsTo('+447700900123'));
     }
 
     #[Test]
@@ -787,7 +1234,8 @@ final class ChangeNoticesTest extends ApiTestCase
         $this->as('POST', $path, ['roomName' => 'Main hall', 'widthCm' => 2400, 'lengthCm' => 1800]);
         self::assertSame(201, $this->statusCode());
         $ada = $this->invited('Ada', 'ada@example.test', '+447700900123');
-        $bisi = $this->invited('Bisi', 'bisi@example.test');
+        $bisi = $this->invited('Bisi', 'bisi@example.test', '+447700900456');
+        $this->agreeToWhatsApp($bisi);
         $chi = $this->invited('Chi', 'chi@example.test');
         $dee = $this->invited('Dee', 'dee@example.test');
         $this->coming($ada);
@@ -823,6 +1271,10 @@ final class ChangeNoticesTest extends ApiTestCase
         self::assertStringContainsString("Your table at Amara’s wedding is ready to see.\nYour table: Table 2", $bisiEmail);
         self::assertStringNotContainsString('Table 2', $adaEmail);
         self::assertStringNotContainsString('Table 1', $bisiEmail);
+        $templates = self::service(RecordingWhatsAppSender::class)->templates;
+        self::assertCount(1, $templates);
+        self::assertSame('Your table at Amara’s wedding is ready to see. Your table: Table 2', $templates[0]['message']->body[2]);
+        self::assertSame([], $this->textsTo('+447700900456'));
         self::assertStringContainsString("Your table at Amara's wedding is ready to see.", $this->textTo('+447700900123'));
         self::assertSame([], $this->untold()['items']);
     }
@@ -955,6 +1407,16 @@ final class ChangeNoticesTest extends ApiTestCase
         return $id;
     }
 
+    private function agreeToWhatsApp(string $id, string $language = 'en'): void
+    {
+        $guest = self::em()->find(Guest::class, $id) ?? self::fail('no guest');
+        $owner = self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no owner');
+        $guest->setLanguage($language);
+        self::em()->flush();
+        self::service(WhatsAppConsents::class)->byHost($guest, $owner, WhatsAppConsentHow::InPerson);
+        self::em()->clear();
+    }
+
     private function guestMessageKind(string $guestId): string
     {
         return Type\string()->coerce(self::service(Connection::class)->fetchOne(
@@ -1025,6 +1487,12 @@ final class ChangeNoticesTest extends ApiTestCase
             'UPDATE billing_accounts SET credit_balance = ? WHERE id = (SELECT billing_account_id FROM subscriptions WHERE organisation_id = ?)',
             [$credits, $this->organisation->getId()->toRfc4122()],
         );
+    }
+
+    /** @param array<string, mixed> $check */
+    private function usedCredits(array $check): int
+    {
+        return Type\shape(['used' => Type\int()], true)->coerce($check['credits'] ?? null)['used'];
     }
 
     private function creditBalance(): int

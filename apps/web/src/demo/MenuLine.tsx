@@ -138,10 +138,13 @@ function CourseTableView({ table, canSet }: { table: CourseTable; canSet: boolea
           <span className="mnl-why">
             {why}
             {children && (
-              <Link className="desk-text bud-named-action" to={MENU}>
-                {MW.openMenu}
-                <Glyph name="chevron" size={16} weight={2.4} />
-              </Link>
+              <>
+                {' '}
+                <Link className="desk-text bud-named-action" to={MENU}>
+                  {MW.openMenu}
+                  <Glyph name="chevron" size={16} weight={2.4} />
+                </Link>
+              </>
             )}
           </span>
         )}

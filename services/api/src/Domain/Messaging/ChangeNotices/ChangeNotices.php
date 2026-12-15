@@ -27,7 +27,7 @@ use Psr\Clock\ClockInterface;
 final readonly class ChangeNotices
 {
     /** Every channel the guest's invitation could reach them on; their opt-outs leave them out. */
-    public const array CHANNELS = [GuestChannel::Email, GuestChannel::Texts];
+    public const array CHANNELS = [GuestChannel::Email, GuestChannel::Texts, GuestChannel::WhatsApp];
 
     public function __construct(
         private Connection $connection,

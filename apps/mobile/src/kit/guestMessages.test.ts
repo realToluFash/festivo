@@ -36,6 +36,7 @@ import {
   sendKey,
   messageRequest,
   sendProblem,
+  sentMessageTime,
   answering,
   WAITING,
   toWords,
@@ -50,6 +51,41 @@ const t = ((key: string, values: Record<string, unknown> = {}) =>
   )) as unknown as TFunction;
 
 const EN = { locale: 'en' };
+
+describe('the time below a sent host message (sc-176555)', () => {
+  const timeZone = 'America/Los_Angeles';
+  const now = new Date('2026-12-15T09:00:00Z');
+  const sent = (sentAt: string, wentAt: string | null = null) => ({
+    state: 'sent' as const,
+    goesAt: null,
+    sentAt,
+    wentAt,
+  });
+
+  it.each(['en', 'es'])('writes only the 24-hour clock for today in %s', (locale) => {
+    expect(sentMessageTime(sent('2026-12-15T08:04:00Z'), now, timeZone, locale)).toBe('00:04');
+  });
+
+  it('keeps the date for yesterday in the event zone even on the same UTC day', () => {
+    const message = sent('2026-12-15T05:04:00Z');
+
+    expect(sentMessageTime(message, now, timeZone, 'en')).toMatch(/^Dec 14.*21:04$/);
+    expect(sentMessageTime(message, now, timeZone, 'es')).toMatch(/^14 dic.*21:04$/);
+    expect(sentMessageTime(message, now, 'UTC', 'en')).toBe('05:04');
+  });
+
+  it('keeps the date at 23:50 on the previous day in the event zone', () => {
+    const at = '2026-12-15T07:50:00Z';
+
+    expect(sentMessageTime(sent(at, at), now, timeZone, 'en')).toMatch(/^Dec 14.*23:50$/);
+  });
+
+  it('uses the day line’s send day and keeps the countdown clock across midnight', () => {
+    const message = sent('2026-12-15T07:59:55Z', '2026-12-15T08:00:05Z');
+
+    expect(sentMessageTime(message, now, timeZone, 'en')).toBe('23:59');
+  });
+});
 
 const refusal = (status: number, violations: { propertyPath: string; code?: string }[] = []) =>
   new ApiError({
@@ -272,7 +308,8 @@ describe('the head of an opened message (sc-117928)', () => {
   const words = ((key: string, values?: Record<string, unknown>) =>
     ({
       'eventMessages.toAll': 'To all guests',
-      'eventMessages.email': 'Email in a label',
+      'eventMessages.email': 'Email',
+      'eventMessages.guests': `${String(values?.count)} guests`,
       'eventMessages.headEmail': 'Email',
       'eventMessages.sms': 'SMS',
       'eventMessages.whatsApp': 'WhatsApp',
@@ -291,6 +328,12 @@ describe('the head of an opened message (sc-117928)', () => {
   };
   const head = (standing: Partial<Parameters<typeof headLine>[1]>, locale = 'en') =>
     headLine(words, { ...sent, ...standing }, locale);
+
+  it('names the channels and guest count on a change sent by WhatsApp', () => {
+    expect(head({ kind: 'change', people: 130, channels: ['email', 'sms', 'whatsapp'] })).toBe(
+      '130 guests · Email, SMS and WhatsApp',
+    );
+  });
 
   it.each([
     ['one channel', ['email'], 'To all guests · 96 · on their page · told by Email'],
