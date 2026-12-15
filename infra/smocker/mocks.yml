@@ -101,7 +101,7 @@
   dynamic_response:
     engine: go_template_yaml
     script: |
-      {{ $name := index .Request.Query.name 0 }}
+      {{ $name := index .Request.QueryParams.name 0 }}
       status: 200
       headers:
         Content-Type: [application/json]
