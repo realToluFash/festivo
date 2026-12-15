@@ -10,6 +10,7 @@ use App\Domain\Messaging\Conversations\Model\InboundMatch;
 use App\Domain\Messaging\GuestMessages\GuestMessageNotice;
 use App\Domain\Messaging\GuestMessages\GuestSuppressions;
 use App\Domain\Messaging\NotificationWorker;
+use App\Domain\Messaging\Webhook\MailWebhook;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
 use App\Entity\Event;
@@ -303,6 +304,69 @@ final class GuestConversationsTest extends ApiTestCase
         self::mockTime(new DateTimeImmutable('2026-11-21T14:00:00+00:00'));
         $this->mail('emeka@example.test', 'One more thing', 'm-2');
         self::assertSame('needsYou', $this->row($this->as($this->owner, 'GET', $this->conversations()), $key)['section']);
+    }
+
+    #[Test]
+    public function anUnmatchedSenderCanBeMarkedDoneAndWaiting(): void
+    {
+        $this->mail('unknown@example.test', 'Is there parking?', 'first-question');
+        $list = $this->as($this->owner, 'GET', $this->conversations());
+        $sender = $this->rows($list)[0] ?? self::fail('no sender');
+        $key = Type\string()->coerce($sender['key']);
+        $path = $this->conversations() . '/' . $key . '/done';
+        self::assertSame(['sender', 'needsYou', 1], [$sender['kind'], $sender['section'], $list['notMatched']]);
+
+        $this->as($this->owner, 'PUT', $path);
+        self::assertSame(204, $this->statusCode());
+        $list = $this->as($this->owner, 'GET', $this->conversations());
+        self::assertSame(['done', 0], [$this->row($list, $key)['section'], $list['notMatched']]);
+
+        $this->as($this->owner, 'DELETE', $path);
+        self::assertSame(204, $this->statusCode());
+        $list = $this->as($this->owner, 'GET', $this->conversations());
+        self::assertSame(['needsYou', 1], [$this->row($list, $key)['section'], $list['notMatched']]);
+    }
+
+    #[Test]
+    public function aMessageToManyCanBeMarkedDoneAndWaitingWithoutChangingTheNavCount(): void
+    {
+        $this->add('Emeka Nwosu', 'emeka@example.test');
+        $this->add('Kemi Bello', null);
+        $sent = $this->as($this->owner, 'POST', '/api/events/' . $this->eventId . '/messages', [
+            'audience' => 'all',
+            'message' => 'Dinner starts at seven.',
+            'channels' => ['email'],
+        ]);
+        self::assertSame(202, $this->statusCode(), Json\encode($sent));
+        $id = Type\string()->coerce($sent['id']);
+        $key = 'message:' . $id;
+        $path = $this->conversations() . '/' . $key . '/done';
+        $this->work();
+
+        $delivery = Type\string()->coerce(self::service(Connection::class)->fetchOne(
+            'SELECT id FROM notification_deliveries WHERE source_id = :id AND address = :address',
+            ['id' => $id, 'address' => 'emeka@example.test'],
+        ));
+        self::service(MailWebhook::class)->receive([
+            'RecordType' => 'Delivery',
+            'Recipient' => 'emeka@example.test',
+            'Metadata' => ['delivery' => $delivery],
+        ]);
+
+        $list = $this->as($this->owner, 'GET', $this->conversations());
+        $row = $this->row($list, $key);
+        self::assertSame(['needsYou', 'notReached', 1, 0, 0], [$row['section'], $row['tag'], $row['notReached'], $list['waiting'], $list['notMatched']]);
+
+        $this->as($this->owner, 'PUT', $path);
+        self::assertSame(204, $this->statusCode());
+        $row = $this->row($this->as($this->owner, 'GET', $this->conversations()), $key);
+        self::assertSame('done', $row['section']);
+        self::assertSame('Person', Type\shape(['by' => Type\string()], true)->coerce($row['done'])['by']);
+
+        $this->as($this->owner, 'DELETE', $path);
+        self::assertSame(204, $this->statusCode());
+        $row = $this->row($this->as($this->owner, 'GET', $this->conversations()), $key);
+        self::assertSame(['needsYou', 'notReached', 1, null], [$row['section'], $row['tag'], $row['notReached'], $row['done']]);
     }
 
     #[Test]
