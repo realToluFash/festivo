@@ -40,6 +40,7 @@ appId: host.exp.Exponent
 - waitForAnimationToEnd
 - scrollUntilVisible:
     { element: { id: 'guest.record.companion.1' }, direction: DOWN, timeout: 8000 }
-- assertVisible: { id: 'guest.record.household' }
+- assertVisible: '{{t:guestList.householdTickWho}}'
+- assertVisible: { id: 'guest.record.save' }
 - takeScreenshot: nobody-refused
 - tapOn: { id: 'guest.record.cancel' }
