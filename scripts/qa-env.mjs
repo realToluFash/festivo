@@ -5272,10 +5272,16 @@ const landscapeOnEmulator = () => turnEmulator(landscapeRotation);
 // same adb link that doubled it (sc-83909). So the address goes onto the device's clipboard here
 // and the paste key goes to the focused field.
 const KEYCODE_PASTE = '279';
+// API 36 images have no `cmd clipboard`; the address is typed by one adb call, never retried.
+const NO_CLIPBOARD_COMMAND = 'No shell command implementation.';
 export const pastable = (text) => /^[\w.+@-]{1,120}$/.test(text ?? '');
 export function pasteOnEmulator(text, { adb = (args) => adbOut(androidTools(), args) } = {}) {
   if (!pastable(text)) throw new Error(`paste what? /paste?text=<an address> gave ${text}`);
   const said = adb(['shell', 'cmd', 'clipboard', 'set-text', `'${text}'`]);
+  if (said !== null && said.trim() === NO_CLIPBOARD_COMMAND) {
+    adb(['shell', 'input', 'text', `'${text}'`]);
+    return true;
+  }
   if (said === null || said.trim() !== '')
     throw new Error(`the emulator would not take the clipboard: ${said ?? 'adb failed'}`);
   adb(['shell', 'input', 'keyevent', KEYCODE_PASTE]);

@@ -7586,13 +7586,17 @@ describe('pasteOnEmulator', () => {
     expect(sent).toHaveLength(1);
   });
 
-  it('fails on the first try where the image has no clipboard command (API 36)', () => {
+  it('types the address once where the image has no clipboard command (API 36)', () => {
     const sent = [];
-    const adb = (args) => (sent.push(args), 'No shell command implementation.\n');
-    expect(() => pasteOnEmulator('a@soirely.test', { adb })).toThrow(
-      /would not take the clipboard: No shell command implementation/,
+    const adb = (args) => (
+      sent.push(args),
+      args[2] === 'clipboard' ? 'No shell command implementation.\n' : ''
     );
-    expect(sent).toHaveLength(1);
+    expect(pasteOnEmulator('a@soirely.test', { adb })).toBe(true);
+    expect(sent).toEqual([
+      ['shell', 'cmd', 'clipboard', 'set-text', "'a@soirely.test'"],
+      ['shell', 'input', 'text', "'a@soirely.test'"],
+    ]);
   });
 
   it('refuses text the shell would read as more than the address', () => {
