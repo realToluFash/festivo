@@ -6840,6 +6840,9 @@
     "placeSaid_one": "{{name}}, {{count, number}} lugar ocupado de {{seats, number}}",
     "placeSaid_other": "{{name}}, {{count, number}} de {{seats, number}} lugares ocupados",
     "placeSaid_many": "{{name}}, {{count, number}} de lugares ocupados de um total de {{seats, number}}",
+    "singleSeatPlaceSaid_one": "{{name}}, {{count, number}} lugar ocupado de um total de {{seats, number}}",
+    "singleSeatPlaceSaid_other": "{{name}}, {{count, number}} lugares ocupados de um total de {{seats, number}}",
+    "singleSeatPlaceSaid_many": "{{name}}, {{count, number}} de lugares ocupados de um total de {{seats, number}}",
     "placesRange": "Indique um número de lugares em pé entre {{min, number}} e {{max, number}}.",
     "placingTap": {
       "round": "Toque no plano para colocar uma mesa redonda. Ajusta-se à grelha.",

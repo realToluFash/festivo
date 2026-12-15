@@ -6840,6 +6840,9 @@
     "placeSaid_one": "{{name}}, {{count, number}} place occupée sur {{seats, number}}",
     "placeSaid_other": "{{name}}, {{count, number}} places occupées sur {{seats, number}}",
     "placeSaid_many": "{{name}}, {{count, number}} de places occupées sur {{seats, number}}",
+    "singleSeatPlaceSaid_one": "{{name}}, {{count, number}} place occupée sur {{seats, number}}",
+    "singleSeatPlaceSaid_other": "{{name}}, {{count, number}} places occupées sur {{seats, number}}",
+    "singleSeatPlaceSaid_many": "{{name}}, {{count, number}} de places occupées sur {{seats, number}}",
     "placesRange": "Indiquez un nombre de places debout compris entre {{min, number}} et {{max, number}}.",
     "placingTap": {
       "round": "Touchez le plan pour placer une table ronde. Elle s’aligne sur la grille.",
