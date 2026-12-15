@@ -1482,7 +1482,7 @@ export type Action =
   | { type: 'open'; open: Open }
   | { type: 'back' }
   | { type: 'loadAgain' }
-  | { type: 'newMessage'; leaveOnItsWay?: boolean }
+  | { type: 'newMessage'; leaveOnItsWay?: boolean; latestWaiting?: boolean }
   | { type: 'remind'; name: string }
   | { type: 'followUp'; base: ManyKey | null }
   | { type: 'openThread'; id: string }
@@ -1743,8 +1743,30 @@ function backFromEarlier(m: Messages): Messages {
   };
 }
 
+/** sc-173263: New opens the latest New set aside with words, never a Cancelled one. */
+export function latestWaitingNew(m: Pick<Messages, 'kept'>): Kept | null {
+  return (
+    m.kept.find(
+      (kept) =>
+        kept.base == null &&
+        kept.earlier.length === 0 &&
+        kept.away !== true &&
+        kept.draft.at == null &&
+        writing(kept.draft) &&
+        hasWords(kept.draft),
+    ) ?? null
+  );
+}
+
+function hasWords(draft: Draft): boolean {
+  return draft.subject.trim() !== '' || draft.body.trim() !== '';
+}
+
 function park(m: Messages): Messages {
   if (m.thread == null || m.draft == null) return { ...anotherDraft(m), thread: null, draft: null };
+  if (m.thread.base == null && m.thread.earlier.length === 0 && !hasWords(m.draft)) {
+    return { ...anotherDraft(m), thread: null, draft: null };
+  }
   const kept = { ...m.thread, draft: m.draft, marks: marksOf(m) };
 
   return { ...anotherDraft(m), thread: null, draft: null, kept: [kept, ...m.kept] };
@@ -1971,7 +1993,12 @@ export function reduce(m: Messages, action: Action): Messages {
         draft.at == null &&
         (writing(draft) || onItsWay(draft)) &&
         !(action.leaveOnItsWay === true && onItsWay(draft));
-      const next = keep ? m : fresh(m, null, 'all');
+      const waiting = keep || action.latestWaiting !== true ? null : latestWaitingNew(m);
+      const next = keep
+        ? m
+        : waiting == null
+          ? fresh(m, null, 'all')
+          : activate(m, (kept) => kept === waiting);
 
       return unrefused({ ...next, open: { kind: 'draft' }, picking: false });
     }
