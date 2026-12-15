@@ -3508,6 +3508,8 @@ export interface Out {
   heldAfterSend?: HeldAfterSend;
   /** sc-134174: the Cancel did not stop it; said under its bubble until the next send. */
   notCancelled?: NotCancelled | undefined;
+  /** sc-178356: a follow-up goes only to the first message's guests still on the list. */
+  listed?: number | undefined;
   /** sc-134137: Cancel pressed and on its way; the countdown holds at its number until Soirely answers. Each hold has its own number, so each gets its own answer. */
   holding?: number;
   setAside?: SetAside;
@@ -3559,6 +3561,8 @@ export interface Draft {
   hour?: Hour;
   invite?: InviteDraft;
   follows?: number | undefined;
+  /** sc-178356: the first message's guests still on the list, whom this follow-up goes to. */
+  listed?: number | undefined;
   /** sc-134137: Send to {count} people pressed and Soirely not yet answered, or why it was not sent. */
   going?: 'waiting' | 'offline' | 'refused' | undefined;
   /** sc-3981: who Send reminder left out, said while To is still the guests it chose. */
@@ -4813,7 +4817,8 @@ export function outReach(
   soFar: number;
   seen: number;
 } {
-  const count = out.invite?.count ?? out.change?.count ?? countOf(out.to, groups) ?? 0;
+  const count =
+    out.invite?.count ?? out.change?.count ?? out.listed ?? countOf(out.to, groups) ?? 0;
 
   const told =
     channelsOf(out.ticks).length === 0 ? 0 : count - figuresOf(out.to, out.ticks).cantTell;
@@ -5771,8 +5776,13 @@ function asideAnswered(inbox: Inbox, thread: ConvoId): Inbox {
   return { ...inbox, asides: others, outs: [...unsaid(inbox.outs), going(aside)] };
 }
 
-function going(draft: Pick<Draft, 'thread' | 'subject' | 'body' | 'to' | 'ticks'>): Out {
+function going(
+  draft: Pick<Draft, 'thread' | 'subject' | 'body' | 'to' | 'ticks'> & {
+    listed?: number | undefined;
+  },
+): Out {
   return {
+    ...(draft.listed == null ? {} : { listed: draft.listed }),
     thread: draft.thread,
     subject: draft.subject,
     body: draft.body,

@@ -1018,6 +1018,11 @@ export function parkingLeftOf(m: Messages): number {
   return Math.max(0, PARKING_REACH.of - (m.parkingGone ?? 0));
 }
 
+/** sc-178356: the count said under a sent message's follow-up composer: Parking's guests still listed, whether or not any have gone. */
+export function followCountOf(m: Messages, key: string): number | undefined {
+  return key === 'parking' ? parkingLeftOf(m) : undefined;
+}
+
 /** The invitation's line on the All messages row. */
 export function inviteRowLineOf(m: Messages): string {
   return `${W.toAllGuests} · ${

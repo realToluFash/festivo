@@ -408,6 +408,8 @@ export interface Draft {
   notCancelled?: NotCancelled | undefined;
   /** sc-134137: Send to {count} people pressed and Soirely not yet answered, or why it was not sent. */
   going?: 'waiting' | 'offline' | 'refused';
+  /** sc-178356: the first message's guests since removed or erased, whom this follow-up leaves out. */
+  gone?: number;
   /** sc-178072: the Send or Schedule that failed while an earlier Cancel was held, said under the cancelled line once that Cancel answers. */
   failedBeside?: NotSent;
   /** sc-134137: seconds until Soirely answers the press, or a Cancel on its way while the countdown holds. */
@@ -2023,6 +2025,15 @@ function fresh(
 
 /** Write a follow-up: the sent message stays, and the next one is written after it, to the same people. */
 function followedUp(m: Messages, base: ManyKey | null): Messages {
+  const next = writtenAfter(m, base);
+  const gone = base === 'parking' ? m.parkingGone : undefined;
+
+  return gone == null || next.draft == null || next === m
+    ? next
+    : { ...next, draft: { ...next.draft, gone } };
+}
+
+function writtenAfter(m: Messages, base: ManyKey | null): Messages {
   const here = m.thread?.base === base ? m : activate(m, (kept) => kept.base === base);
   if (here.thread?.base !== base || here.draft == null)
     return base == null ? m : fresh(here, base, 'all');
@@ -2718,12 +2729,19 @@ export function countOf(to: ToGroup, zero: readonly ToGroup[] = []): number {
   return zero.includes(to) ? 0 : TO_FIGURES[to].count;
 }
 
+/** sc-178356: a follow-up counts only the first message's guests still on the list, its emails first. */
+function lessGone<T extends { count: number; email: number }>(figures: T, gone: number): T {
+  const left = Math.max(0, figures.count - gone);
+
+  return { ...figures, count: left, email: Math.min(figures.email, left) };
+}
+
 /** Each phone is told once: with WhatsApp ticked, those who agreed to it leave SMS (sc-3954, pm #36950). */
 export function checkOf(draft: Draft): Check {
   if (draft.audience != null && isRich(draft)) return richCheckOf(draft, draft.audience);
   const figures = matchesNobody(draft)
     ? { count: 0, email: 0, sms: 0, wa: 0, cantTell: 0 }
-    : TO_FIGURES[draft.to];
+    : lessGone(TO_FIGURES[draft.to], draft.gone ?? 0);
   const ticked = (['email', 'sms', 'wa'] as const).filter((key) => draft.channels[key]);
   const nobody = matchesNobody(draft);
   const counts = { ...figures, sms: draft.channels.wa ? figures.sms - figures.wa : figures.sms };

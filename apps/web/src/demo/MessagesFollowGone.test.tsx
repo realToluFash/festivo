@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -39,6 +39,19 @@ describe('the follow-up composer counts only guests still on the list (sc-178356
       ),
     ).toBeDefined();
     expect(screen.queryByText(LINE)).toBeNull();
+  });
+
+  it('checks the follow-up for the same 140 guests the line counts', SLOW, async () => {
+    await messages('followFewer');
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'Write a follow-up' }), {
+      target: { value: 'One more thing.' },
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Send' }));
+
+    expect(await screen.findByRole('button', { name: 'Send to 140 people' })).toBeDefined();
+    expect(screen.getByText('Sending to 140 people cannot be undone.')).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Send to 142 people' })).toBeNull();
   });
 
   it('says nobody is left, with the field off and the line as its description', SLOW, async () => {

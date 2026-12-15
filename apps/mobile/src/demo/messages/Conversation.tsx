@@ -42,6 +42,7 @@ import {
 } from './MessagesModel.ts';
 import {
   type ResendTicks,
+  followCountOf,
   inviteReceiptOf,
   isPageOnly,
   parkingLeftOf,
@@ -1252,7 +1253,7 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
         placeholder={placeholder}
         locked
         reason={talk.closed}
-        follow={key === 'parking' && m.parkingGone != null ? parkingLeftOf(m) : undefined}
+        follow={followCountOf(m, key)}
         onOpen={() => talk.onFollowUp(key)}
       />
     );

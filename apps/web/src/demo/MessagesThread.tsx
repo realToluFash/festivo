@@ -193,6 +193,9 @@ export function MiniComposer({
         seed: (inbox.draft?.seed ?? 0) + 1,
         openTo: toPick,
         follows,
+        ...(thread === 'parking' && inbox.parkingGone != null
+          ? { listed: parkingLeft(inbox) }
+          : {}),
       },
     });
     if (!toPick) focus('body');
