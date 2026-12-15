@@ -7612,28 +7612,28 @@
     "asked": {
       "guests_more_one": "{{count, number}} invité de plus, de {{from, number}} à {{to, number}}.",
       "guests_more_other": "{{count, number}} invités de plus, de {{from, number}} à {{to, number}}.",
-      "guests_more_many": "{{count, number}} more guests invited, {{from, number}} to {{to, number}}.",
+      "guests_more_many": "{{count, number}} d’invités de plus, de {{from, number}} à {{to, number}}.",
       "guests_fewer_one": "{{count, number}} invité de moins, de {{from, number}} à {{to, number}}.",
       "guests_fewer_other": "{{count, number}} invités de moins, de {{from, number}} à {{to, number}}.",
-      "guests_fewer_many": "{{count, number}} fewer guests invited, {{from, number}} to {{to, number}}.",
+      "guests_fewer_many": "{{count, number}} d’invités de moins, de {{from, number}} à {{to, number}}.",
       "tables_more_one": "{{count, number}} table de plus, de {{from, number}} à {{to, number}}.",
       "tables_more_other": "{{count, number}} tables de plus, de {{from, number}} à {{to, number}}.",
-      "tables_more_many": "{{count, number}} more tables, {{from, number}} to {{to, number}}.",
+      "tables_more_many": "{{count, number}} de tables de plus, de {{from, number}} à {{to, number}}.",
       "tables_fewer_one": "{{count, number}} table de moins, de {{from, number}} à {{to, number}}.",
       "tables_fewer_other": "{{count, number}} tables de moins, de {{from, number}} à {{to, number}}.",
-      "tables_fewer_many": "{{count, number}} fewer tables, {{from, number}} to {{to, number}}.",
+      "tables_fewer_many": "{{count, number}} de tables de moins, de {{from, number}} à {{to, number}}.",
       "staff_hours_more_one": "{{count, number}} heure de personnel de plus, de {{from, number}} à {{to, number}}.",
       "staff_hours_more_other": "{{count, number}} heures de personnel de plus, de {{from, number}} à {{to, number}}.",
-      "staff_hours_more_many": "{{count, number}} more staff hours, {{from, number}} to {{to, number}}.",
+      "staff_hours_more_many": "{{count, number}} d’heures de personnel de plus, de {{from, number}} à {{to, number}}.",
       "staff_hours_fewer_one": "{{count, number}} heure de personnel de moins, de {{from, number}} à {{to, number}}.",
       "staff_hours_fewer_other": "{{count, number}} heures de personnel de moins, de {{from, number}} à {{to, number}}.",
-      "staff_hours_fewer_many": "{{count, number}} fewer staff hours, {{from, number}} to {{to, number}}.",
+      "staff_hours_fewer_many": "{{count, number}} d’heures de personnel de moins, de {{from, number}} à {{to, number}}.",
       "days_more_one": "{{count, number}} jour de plus, de {{from, number}} à {{to, number}}.",
       "days_more_other": "{{count, number}} jours de plus, de {{from, number}} à {{to, number}}.",
-      "days_more_many": "{{count, number}} more days, {{from, number}} to {{to, number}}.",
+      "days_more_many": "{{count, number}} de jours de plus, de {{from, number}} à {{to, number}}.",
       "days_fewer_one": "{{count, number}} jour de moins, de {{from, number}} à {{to, number}}.",
       "days_fewer_other": "{{count, number}} jours de moins, de {{from, number}} à {{to, number}}.",
-      "days_fewer_many": "{{count, number}} fewer days, {{from, number}} to {{to, number}}."
+      "days_fewer_many": "{{count, number}} de jours de moins, de {{from, number}} à {{to, number}}."
     },
     "comingStays": "Le nombre de présents reste à {{count, number}}.",
     "counted": {
@@ -7643,10 +7643,10 @@
       "tables_many": "{{from, number}} → {{to, number}} de tables",
       "staffHours_one": "{{from, number}} → {{to, number}} heure de personnel",
       "staffHours_other": "{{from, number}} → {{to, number}} heures de personnel",
-      "staffHours_many": "{{from, number}} → {{to, number}} staff hours",
+      "staffHours_many": "{{from, number}} → {{to, number}} d’heures de personnel",
       "days_one": "{{from, number}} → {{to, number}} jour",
       "days_other": "{{from, number}} → {{to, number}} jours",
-      "days_many": "{{from, number}} → {{to, number}} days"
+      "days_many": "{{from, number}} → {{to, number}} de jours"
     },
     "unmatched": "Je sais chiffrer des invités en plus, des tables, des heures de personnel ou des jours. Ce changement n’en fait pas partie.",
     "couldNotCost": "Je n’ai pas pu chiffrer ce changement.",
@@ -7654,13 +7654,13 @@
     "belowZero": {
       "tables_one": "L’événement compte maintenant {{count, number}} table, ce qui le ferait passer sous 0.",
       "tables_other": "L’événement compte maintenant {{count, number}} tables, ce qui le ferait passer sous 0.",
-      "tables_many": "The event has {{count, number}} tables now, so that would take it below 0.",
+      "tables_many": "L’événement compte maintenant {{count, number}} de tables, ce qui le ferait passer sous 0.",
       "staff_hours_one": "L’événement compte maintenant {{count, number}} heure de personnel, ce qui le ferait passer sous 0.",
       "staff_hours_other": "L’événement compte maintenant {{count, number}} heures de personnel, ce qui le ferait passer sous 0.",
-      "staff_hours_many": "The event has {{count, number}} staff hours now, so that would take it below 0.",
+      "staff_hours_many": "L’événement compte maintenant {{count, number}} d’heures de personnel, ce qui le ferait passer sous 0.",
       "days_one": "L’événement compte maintenant {{count, number}} jour, ce qui le ferait passer sous 0.",
       "days_other": "L’événement compte maintenant {{count, number}} jours, ce qui le ferait passer sous 0.",
-      "days_many": "The event has {{count, number}} days now, so that would take it below 0."
+      "days_many": "L’événement compte maintenant {{count, number}} de jours, ce qui le ferait passer sous 0."
     },
     "unit": {
       "per_head": "par invité",
