@@ -31,11 +31,23 @@ describe("an enquiry's Create event (sc-31232)", () => {
     expect(enquiry).toContain("reloadSaying(t('enquiries.event.notOpen'));");
   });
 
-  it('closes on enquiry_not_open, and keeps the form with its line on a 403', () => {
+  it('closes on enquiry_not_open', () => {
     expect(send).toMatch(
       /enquiryRefused === 'notOpen'\) \{\s*await sendingSaid\(\);\s*setStatus\('editing'\);\s*onNotOpen\?\.\(\);/u,
     );
-    expect(send).toContain("enquiryRefused === 'forbidden' ? 'enquiries.event.forbidden'");
+  });
+
+  it('shows the role refusal for a refused enquiry and the generic line for other failures', () => {
+    expect(send).toMatch(
+      /filled != null && error instanceof ApiError \? enquiryEventRefusalOf\(error\) : null/u,
+    );
+    expect(send).toContain(
+      "enquiryRefused === 'forbidden' ? 'enquiries.event.forbidden' : 'eventForm.notCreated'",
+    );
+    expect(newEvent).toContain('const failed = t(failedKey);');
+    expect(newEvent).toContain(
+      'status === \'failed\' && <EventNotice tone="broken" words={failed}',
+    );
     expect(newEvent).toContain("setStatus((was) => (was === 'failed' ? 'editing' : was));");
   });
 

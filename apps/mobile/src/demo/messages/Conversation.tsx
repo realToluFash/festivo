@@ -65,7 +65,6 @@ import {
   DAYS,
   PARKING_TIME,
   TO_FIGURES,
-  EVENT,
   HOSTS,
   HELD_TOO_LONG,
   RECEIPTS,
@@ -74,7 +73,7 @@ import {
   OTHER_CHANNELS,
   ORG,
 } from './MessagesSample.ts';
-import { NOTE_SENT, changeTitle } from './TellKinds.ts';
+import { changeCardOf, changeTitle } from './TellKinds.ts';
 import { CHANNEL_IN_LINE, CHANNEL_WORD, type ChannelKey, W, say } from './MessagesWords.ts';
 import { Preview } from './Preview.tsx';
 import { previewOf, previewOffOf } from './PreviewModel.ts';
@@ -1323,6 +1322,7 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
       of: TELL.count,
     };
     const mark = manyMark(talk, key, m.changeRow != null && m.changeRow.reached < m.changeRow.of);
+    const card = changeCardOf(m);
 
     return {
       title: changeTitle(row.what),
@@ -1342,19 +1342,22 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
           <>
             <DayRule text={W.today} />
             <SoirelyCard
-              title={say.changedSubject(EVENT)}
+              title={card.title}
               lines={[...m.change.lines, W.openYourPage]}
               bits={[{ word: W.soirelysOwn }]}
             />
-            <HostBubble
-              text={NOTE_SENT}
-              bits={[{ word: W.onTheirPage, where: 'page' }, { word: say.byAt(READER, NOW) }]}
-            />
+            {card.note == null ? null : (
+              <HostBubble
+                text={card.note}
+                bits={[{ word: W.onTheirPage, where: 'page' }, { word: say.byAt(READER, NOW) }]}
+              />
+            )}
             <Receipt
               reached={row.reached}
               of={row.of}
               seen={0}
               line={null}
+              gone={card.gone}
               onWho={() => talk.ownDesign(W.whoItReached)}
             />
             {mark.line}

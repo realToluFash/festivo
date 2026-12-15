@@ -207,7 +207,7 @@ describe('Tell guests, every kind (sc-4330)', () => {
   it('seeds every state that opens a sheet with its changes', () => {
     const keys = TELL_STATES.map((one) => one.key);
 
-    expect(keys).toHaveLength(41);
+    expect(keys).toHaveLength(45);
     expect(tellSeedOf('tellHeld')?.figures?.held).toBe(14);
     expect(tellSeedOf('sendOffline')?.note).toBe('Dinner is still at 20:00.');
     expect(tellSeedOf('untoldEvent')?.changes).toBeNull();

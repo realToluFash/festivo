@@ -2,7 +2,7 @@ import { type Translate, tellWhatsAppHold } from '@soirely/domain';
 
 import { instantOf } from '../events/EventsModel.ts';
 import type { SampleEvent } from '../events/EventsSample.ts';
-import type { TellChange } from './MessagesModel.ts';
+import type { Messages, TellChange } from './MessagesModel.ts';
 import { BALANCE, EVENT, PLACE, TELL } from './MessagesSample.ts';
 import { W, say } from './MessagesWords.ts';
 import { quietBy } from './Sms.ts';
@@ -37,6 +37,10 @@ export const TELL_KINDS = [
   'changeSending',
   'changeRow',
   'changeSent',
+  'changeSentCallOff',
+  'changeSentEndNow',
+  'changeSentLink',
+  'changeSentGone',
   'changeMerged',
   'changeDone',
   'tellMenuOne',
@@ -100,6 +104,19 @@ export const UNREACHABLE = [
 export const NOTE_TYPED = 'Dinner is still at 20:00.';
 export const NOTE_SENT =
   'We have brought the start forward half an hour, so there is time for photographs before dinner. Dinner is still at 20:00.';
+
+/** The opened change's card: the guest's subject, the hosts' note unless sent without one, and the receipt's gone line. */
+export function changeCardOf(m: Pick<Messages, 'changeRow'>): {
+  title: string;
+  note: string | null;
+  gone: boolean;
+} {
+  return {
+    title: m.changeRow?.subject ?? say.changedSubject(EVENT),
+    note: m.changeRow?.noNote === true ? null : NOTE_SENT,
+    gone: m.changeRow?.gone === true,
+  };
+}
 
 const LANDMARK = 'The Landmark';
 const LANDMARK_AT = '222 Marylebone Road, London NW1 6JQ';
@@ -193,6 +210,7 @@ const one = (line: string, item: string): TellChange => ({ lines: [line], what: 
 export function linkChange(name: string): TellChange {
   return {
     ...one(say.newLinkSent(EVENT), say.newLinkFor(name)),
+    subject: say.linkSubject(EVENT),
     who: null,
     name,
     figures: FIGURES.link,
@@ -204,20 +222,26 @@ export function sheetOf(state: TellKind, fields: TellChange | null): TellChange 
   switch (state) {
     case 'tellPause':
     case 'untoldPaused':
-      return one(say.pausedFor(EVENT), W.pausedItem);
+      return { ...one(say.pausedFor(EVENT), W.pausedItem), subject: say.pausedSubject(EVENT) };
     case 'tellCallOff':
       return {
         ...one(say.calledOff(EVENT), W.calledOffItem),
+        subject: say.calledOffSubject(EVENT),
         who: W.everyoneInvited,
         figures: FIGURES.callOff,
       };
     case 'tellResume':
-      return { ...one(say.backOn(EVENT), W.backOnItem), who: W.toldItPaused };
+      return {
+        ...one(say.backOn(EVENT), W.backOnItem),
+        subject: say.resumedSubject(EVENT),
+        who: W.toldItPaused,
+      };
     case 'tellEndNow':
-      return one(say.endedEarly(EVENT), W.endedEarlyItem);
+      return { ...one(say.endedEarly(EVENT), W.endedEarlyItem), subject: say.endedSubject(EVENT) };
     case 'tellTables':
       return {
         ...one(say.tableReady(EVENT), W.tablesShared),
+        subject: say.tablesSubject(EVENT),
         who: W.comingWithTable,
         tables: true,
         figures: FIGURES.tables,
@@ -226,12 +250,14 @@ export function sheetOf(state: TellKind, fields: TellChange | null): TellChange 
     case 'changeDone':
       return {
         ...one(say.dishGone(EVENT), W.menuAgain),
+        subject: say.menuSubject(EVENT),
         who: W.chooseAgain,
         figures: FIGURES.menu,
       };
     case 'tellMenuOne':
       return {
         ...one(say.dishGone(EVENT), W.menuAgain),
+        subject: say.menuSubject(EVENT),
         who: W.chooseAgain,
         name: 'Lucía Ortega',
         figures: FIGURES.one,

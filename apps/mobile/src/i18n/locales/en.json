@@ -4439,6 +4439,7 @@
         "kitchenEarlier": "{{course}} · {{item}} · {{station}} · Run out",
         "waiting_one": "{{count, number}} waiting for a choice",
         "waiting_other": "{{count, number}} waiting for a choice",
+        "unloaded": "Who’s waiting and what they can have instead hasn’t loaded. It shows here once the connection is back.",
         "marked": "Marked by {{name}} on {{station}} at {{time}}",
         "closePanel": "Close the choice panel",
         "close": "Close",

@@ -770,6 +770,30 @@ describe('the Seat tab with nobody picked (qa3’s #160119)', () => {
     await onSeat(withGuests(guest('g1', 'coming'), guest('g2', 'coming')));
     expect(shown('seating.trayHead')?.textContent).toBe('seating.withoutSeat2');
   });
+
+  it('shows the seated lead’s unnamed companions together and counts the rows with either switch setting', async () => {
+    const lead = guest('g1', 'coming', { kind: 'table', id: 't1', seat: 1 });
+    const companions = ['g2', 'g3'].map((id, index) => ({
+      ...guest(id, 'coming'),
+      fullName: null,
+      leadId: lead.id,
+      position: index + 1,
+    }));
+    await open('tabletLandscape', {
+      ...plan,
+      guests: [lead, ...companions, guest('g4', 'maybe')] as SeatingPlan['guests'],
+    });
+    await call('seating.tab', 'onPick', 'seat');
+
+    expect(shown('seating.trayHead')?.textContent).toBe('seating.withoutSeat2');
+    expect(shown('seating.party.g2')?.textContent).toContain('seating.partyTitle');
+    expect(shown('seating.party.g3')).toBeNull();
+    expect(shown('seating.party.g4')).toBeNull();
+
+    await call('seating.unsure', 'onChange', true);
+    expect(shown('seating.trayHead')?.textContent).toBe('seating.withoutSeat3');
+    expect(shown('seating.party.g4')).not.toBeNull();
+  });
 });
 
 describe('Start from a layout on a tablet (sc-158852)', () => {

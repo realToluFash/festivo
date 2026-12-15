@@ -4,6 +4,8 @@ import {
   type HowItsGoingRead,
   type RunOutGuest,
   type RunOutPanelRead,
+  runOutReads,
+  runOutTargets,
   tapNow,
 } from '@soirely/domain';
 import { randomUUID } from 'expo-crypto';
@@ -29,7 +31,6 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { api } from '../api.ts';
-import { runOutReads, runOutTargets } from '../kit/runOutReads.ts';
 import {
   type BulkRow,
   type ChangedGuest,
@@ -71,7 +72,10 @@ interface Shown {
   eventId: string;
   courseId: string;
   item: string;
-  read: RunOutPanelRead;
+  name: string;
+  waiting: number;
+  read: RunOutPanelRead | null;
+  asOf: Date | null;
 }
 
 export function useRunOutChoice({
@@ -113,15 +117,23 @@ export function useRunOutChoice({
 
   async function open(
     courseId: string,
-    item: { key: string; name: string },
+    item: { key: string; name: string; waiting: number },
     from: ViewInstance | null,
   ): Promise<void> {
     const request = ++latestRead.current;
     try {
-      const read = await reads.open({ courseId, item: item.key }, online);
+      const snapshot = await reads.open({ courseId, item: item.key }, online);
       if (request !== latestRead.current) return;
       opener.current = from;
-      setShown({ eventId, courseId, item: item.key, read });
+      setShown({
+        eventId,
+        courseId,
+        item: item.key,
+        name: item.name,
+        waiting: item.waiting,
+        read: snapshot?.read ?? null,
+        asOf: snapshot?.asOf ?? null,
+      });
     } catch (error) {
       if (request === latestRead.current)
         onRefused(refusalOf(t, error, { item: item.name, guest: null }).line, !online);
@@ -135,15 +147,20 @@ export function useRunOutChoice({
       if (!online) return 'shown';
       const request = ++latestRead.current;
       try {
-        const read = await reads.read(was, fresh);
-        if (request === latestRead.current) setShown({ ...was, read });
+        const snapshot = await reads.read(was, fresh);
+        if (request === latestRead.current) setShown({ ...was, ...snapshot });
 
         return 'shown';
       } catch (error) {
         if (request !== latestRead.current) return 'shown';
         if (!refusalOf(t, error, { item: '', guest: null }).gone) return 'shown';
+        reads.forget(was);
         setShown(null);
-        onSaid(t('service.going.runOut.saidAvailable', { item: runOutItem(t, was.read) }));
+        onSaid(
+          t('service.going.runOut.saidAvailable', {
+            item: was.read == null ? was.name : runOutItem(t, was.read),
+          }),
+        );
 
         return 'gone';
       }
@@ -159,6 +176,9 @@ export function useRunOutChoice({
       freshness,
       opener,
       reread,
+      onAvailable: () => {
+        if (shown != null) reads.forget(shown);
+      },
       onClose: () => {
         latestRead.current++;
         setShown(null);
@@ -180,6 +200,7 @@ export function RunOutPanel({
   stamp,
   reread,
   onClose,
+  onAvailable,
   onSaid,
   onChanged,
 }: {
@@ -191,6 +212,7 @@ export function RunOutPanel({
   stamp: unknown;
   reread: (fresh?: boolean) => Promise<'shown' | 'gone'>;
   onClose: () => void;
+  onAvailable: () => void;
   onSaid: (words: string) => void;
   onChanged: () => void;
 }) {
@@ -222,6 +244,7 @@ export function RunOutPanel({
     wasConnected.current = connected;
     if (lastStamp.current === stamp && !reconnected) return;
     lastStamp.current = stamp;
+    if (reconnected) setRefused('');
     if (open && connected) void rereadNow.current();
   }, [stamp, open, connected]);
 
@@ -342,18 +365,19 @@ export function RunOutPanel({
     await reread(true);
   }
 
-  async function markAvailable(read: RunOutPanelRead): Promise<void> {
+  async function markAvailable(): Promise<void> {
     if (panel == null || busy) return;
-    const item = runOutItem(t, read);
     if (offline('markAvailable', item)) return;
     setBusy(true);
     try {
       await api.markItemAvailable(eventId, panel.courseId, panel.item, randomUUID());
+      onAvailable();
       close();
       onSaid(t('service.going.runOut.saidAvailable', { item }));
     } catch (error) {
       const said = refusalOf(t, error, { item, guest: null });
       if (said.gone) {
+        onAvailable();
         close();
         onSaid(said.line);
       } else refuse(said.line);
@@ -363,7 +387,12 @@ export function RunOutPanel({
     onChanged();
   }
 
+  const panelFreshness =
+    freshness.state === 'noConnection' && panel?.asOf != null
+      ? { ...freshness, asOf: panel.asOf }
+      : freshness;
   const read = panel?.read ?? null;
+  const item = read == null ? (panel?.name ?? '') : runOutItem(t, read);
   const overlay = read != null && step != null;
   const hit = phone ? tokens.sizeHitPhonePrimary : tokens.sizeHit;
   const station = read?.item.station?.name ?? t('service.going.noStation');
@@ -412,7 +441,7 @@ export function RunOutPanel({
           onAccessibilityEscape={close}
           testID="runOut.panel"
         >
-          {read != null && (
+          {panel != null && (
             <>
               <View style={styles.head}>
                 <View style={[styles.grow, styles.tight]}>
@@ -427,10 +456,10 @@ export function RunOutPanel({
                       accessibilityRole="header"
                       style={styles.grow}
                     >
-                      {t('service.going.runOut.title', { item: runOutItem(t, read) })}
+                      {t('service.going.runOut.title', { item })}
                     </Text>
                   </View>
-                  {read.runOut.by != null && (
+                  {read?.runOut.by != null && (
                     <Text size={14} weight="medium" style={styles.secondary}>
                       {t('service.going.runOut.marked', {
                         name: read.runOut.by.name,
@@ -460,30 +489,55 @@ export function RunOutPanel({
                   { paddingBottom: insets.bottom + tokens.spaceXl },
                 ]}
               >
-                <Strip freshness={freshness} />
+                <Strip freshness={panelFreshness} />
                 <Refusal words={refused} offline={freshness.state === 'noConnection'} />
-                <Body
-                  read={read}
-                  phone={phone}
-                  busy={busy}
-                  onBulk={(row, ref) => {
-                    remember(ref);
-                    if (offline(row.ask ? 'ask' : 'replace', runOutItem(t, read))) return;
-                    setRefused('');
-                    setStep({ kind: 'confirm', row });
-                  }}
-                  onChoose={(guest, ref) => {
-                    remember(ref);
-                    if (offline('replace', runOutItem(t, read))) return;
-                    setRefused('');
-                    setStep({ kind: 'choose', guest });
-                  }}
-                  onAsk={(guest, ref) => {
-                    remember(ref);
-                    void ask(read, guest);
-                  }}
-                  onAvailable={() => void markAvailable(read)}
-                />
+                {read == null ? (
+                  <View style={styles.part} testID="runOut.unloaded">
+                    <View style={styles.now}>
+                      <View {...hidden}>
+                        <Glyph name="slash" ink={tokens.colorInk} size={16} />
+                      </View>
+                      <Text size={17} weight="bold" accessibilityRole="header" style={styles.grow}>
+                        {t('service.going.runOut.waiting', { count: panel.waiting })}
+                      </Text>
+                    </View>
+                    <Text size={15} style={styles.secondary}>
+                      {t('service.going.runOut.unloaded')}
+                    </Text>
+                  </View>
+                ) : (
+                  <Body
+                    read={read}
+                    phone={phone}
+                    busy={busy}
+                    onBulk={(row, ref) => {
+                      remember(ref);
+                      if (offline(row.ask ? 'ask' : 'replace', runOutItem(t, read))) return;
+                      setRefused('');
+                      setStep({ kind: 'confirm', row });
+                    }}
+                    onChoose={(guest, ref) => {
+                      remember(ref);
+                      if (offline('replace', runOutItem(t, read))) return;
+                      setRefused('');
+                      setStep({ kind: 'choose', guest });
+                    }}
+                    onAsk={(guest, ref) => {
+                      remember(ref);
+                      void ask(read, guest);
+                    }}
+                  />
+                )}
+                <View style={[styles.part, styles.sep, styles.foot]}>
+                  <SecondaryButton
+                    label={t('service.going.runOut.available')}
+                    accessibilityLabel={t('service.going.runOut.availableLabel', { item })}
+                    stacked={phone}
+                    off={busy}
+                    onPress={() => void markAvailable()}
+                    testID="runOut.available"
+                  />
+                </View>
               </ScrollView>
             </>
           )}
@@ -514,7 +568,6 @@ function Body({
   onBulk,
   onChoose,
   onAsk,
-  onAvailable,
 }: {
   read: RunOutPanelRead;
   phone: boolean;
@@ -522,7 +575,6 @@ function Body({
   onBulk: (row: BulkRow, ref: ViewInstance | null) => void;
   onChoose: (guest: string, ref: ViewInstance | null) => void;
   onAsk: (guest: RunOutGuest, ref: ViewInstance | null) => void;
-  onAvailable: () => void;
 }) {
   const { t } = useTranslation();
   const count = askCountLine(t, read.asking);
@@ -629,17 +681,6 @@ function Body({
           ))}
         </View>
       )}
-      <View style={[styles.part, styles.sep, styles.foot]}>
-        <SecondaryButton
-          label={t('service.going.runOut.available')}
-          accessibilityLabel={t('service.going.runOut.availableLabel', {
-            item: runOutItem(t, read),
-          })}
-          stacked={phone}
-          onPress={onAvailable}
-          testID="runOut.available"
-        />
-      </View>
     </>
   );
 }

@@ -175,6 +175,31 @@ describe('Billing in the support console (sc-3952)', () => {
     expect(within(card('Overrides')).getByText('None')).toBeTruthy();
   });
 
+  it('renders each long organisation name in one wrapping link to its Billing page', async () => {
+    const others = [
+      {
+        id: 'org-collective',
+        name: 'Hospitality and Events Collectives of Greater Manchester Ltd',
+      },
+      { id: 'org-omotola', name: 'OmotolaCelebrationsAndHospitalityLagosNG' },
+    ];
+    signedIn();
+    answering({
+      ...ENTERPRISE,
+      account: {
+        ...ENTERPRISE.account,
+        organisations: [{ id: ORG, name: 'Ìrè Events' }, ...others],
+      },
+    });
+    open();
+
+    for (const { id, name } of others) {
+      const link = await screen.findByRole('link', { name: `${name}, Billing` });
+      expect(link.classList).toContain('is-wraps');
+      expect(link.getAttribute('href')).toBe(`/support/organisations/${id}/billing`);
+    }
+  });
+
   it('shows a Free organisation on manual with each empty card in one line', async () => {
     signedIn();
     answering(FREE);

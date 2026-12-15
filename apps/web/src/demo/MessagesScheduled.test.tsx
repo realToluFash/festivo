@@ -171,17 +171,25 @@ describe('A scheduled message while its event is paused, finished, or too late (
     },
   );
 
-  it('reads Editing. with no time while paused, and keeps the paused line', SLOW, async () => {
-    await messages('scheduledPausedEdit');
+  it(
+    'reads Editing. with no time while paused, keeps the paused line and the time, and focuses the message',
+    SLOW,
+    async () => {
+      await messages('scheduledPausedEdit');
 
-    expect(within(pane()).getByText('Editing.')).toBeDefined();
-    expect(within(pane()).queryByText(/^Editing\. It still goes/u)).toBeNull();
-    expect(within(pane()).getByText(PAUSED)).toBeDefined();
+      expect(within(pane()).getByText('Editing.')).toBeDefined();
+      expect(within(pane()).queryByText(/^Editing\. It still goes/u)).toBeNull();
+      expect(within(pane()).getByText(PAUSED)).toBeDefined();
+      expect(within(pane()).getByText('Thu, Nov 5, 09:00 London time')).toBeDefined();
+      await vi.waitFor(() =>
+        expect(document.activeElement).toBe(document.querySelector('[data-focus="body"]')),
+      );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    expect(within(pane()).getByText(PAUSED)).toBeDefined();
-    expect(within(pane()).queryByText(/^Goes /u)).toBeNull();
-  });
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      expect(within(pane()).getByText(PAUSED)).toBeDefined();
+      expect(within(pane()).queryByText(/^Goes /u)).toBeNull();
+    },
+  );
 
   it('reads Cancelled by Soirely with the reason, no actions, in Done', SLOW, async () => {
     await messages('scheduledFinished');

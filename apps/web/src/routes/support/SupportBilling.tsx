@@ -371,7 +371,7 @@ function Account({
             ) : (
               <li key={one.id}>
                 <Link
-                  className="desk-text"
+                  className="desk-text is-wraps"
                   to={`/support/organisations/${encodeURIComponent(one.id)}/billing`}
                 >
                   {t('support.billing.account.otherBilling', { name: one.name })}

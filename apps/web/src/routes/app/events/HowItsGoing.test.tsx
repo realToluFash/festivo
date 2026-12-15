@@ -428,6 +428,30 @@ describe('How it’s going (sc-34107)', () => {
     expect(screen.getByText('Choices at the table: 1 of 9')).toBeTruthy();
   });
 
+  it('passes the run-out alert count to Choose offline', () => {
+    const now = going();
+    now.alerts = [
+      {
+        kind: 'runOut',
+        id: 'runOut:chicken',
+        item: { key: 'chicken', name: 'Chicken' },
+        course: { id: 'main', name: 'Mains' },
+        station: { id: 'g', name: 'Grill' },
+        waiting: 8,
+        since: SINCE,
+      },
+    ];
+    read.now = now;
+    const onChoose = vi.fn();
+    render(<HowItsGoing eventId="e1" online={false} onGoToTable={vi.fn()} onChoose={onChoose} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Choose' }));
+    expect(onChoose).toHaveBeenCalledWith(
+      { course: 'main', item: 'chicken', name: 'Chicken', waiting: 8 },
+      expect.any(String),
+    );
+  });
+
   it('names the guest beside the table under an allergy concern, and their flag', () => {
     const now = going();
     now.alerts = [

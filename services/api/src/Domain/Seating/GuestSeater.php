@@ -429,13 +429,23 @@ final readonly class GuestSeater
     /** @return list<Guest> */
     private function unseatedPartyOf(Guest $guest): array
     {
-        if (null === $guest->getHost()) {
+        $host = $guest->getHost();
+
+        if (null === $host) {
             return $this->unseatedCompanions($guest);
         }
 
         $household = self::householdOf($guest);
 
-        return null === $household ? [] : Vec\filter($this->unseatedCompanions($household), static fn (Guest $one): bool => $one !== $guest);
+        if (null !== $household) {
+            return Vec\filter($this->unseatedCompanions($household), static fn (Guest $one): bool => $one !== $guest);
+        }
+
+        if (null !== $guest->getFullName() || GuestReply::Coming !== $host->getReply() || null === $this->seatAssignmentRepository->findOneOf($host)) {
+            return [];
+        }
+
+        return Vec\filter($this->unseatedCompanions($host), static fn (Guest $one): bool => $one !== $guest && null === $one->getFullName());
     }
 
     /** @return list<Guest> */

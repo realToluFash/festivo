@@ -553,6 +553,7 @@ export function VenueFields({
   off = false,
   credit = 'en',
   listInSight = false,
+  afterName,
   testID,
 }: {
   name: string;
@@ -571,6 +572,7 @@ export function VenueFields({
   off?: boolean;
   credit?: CreditLanguage;
   listInSight?: boolean;
+  afterName?: ReactNode;
   testID: string;
 }) {
   const [chosen, setChosen] = useState<Suggestion | null>(offering);
@@ -627,6 +629,7 @@ export function VenueFields({
       autoFocus={autoFocus}
       off={off}
       listInSight={listInSight}
+      afterName={afterName}
       testID={testID}
     />
   );

@@ -117,14 +117,6 @@ export async function createFrom(
   return made.event;
 }
 
-/** `notOpen` closes New event over the enquiry as it now is; `forbidden` keeps the form with its line. */
-export function createRefusalOf(error: unknown): 'notOpen' | 'forbidden' | null {
-  if (!(error instanceof ApiError)) return null;
-  if (error.is('enquiry_not_open')) return 'notOpen';
-
-  return error.status === 403 ? 'forbidden' : null;
-}
-
 /** Reopen or Close as lost met an enquiry that became an event meanwhile. */
 export function staleChangeKey(error: unknown, change: 'reopen' | 'close'): string | null {
   if (!(error instanceof ApiError) || !error.is('enquiry_has_event')) return null;

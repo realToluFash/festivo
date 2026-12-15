@@ -344,6 +344,44 @@ final class SeatingGuestsTest extends ApiTestCase
     }
 
     #[Test]
+    public function aSeatedLeadsUnnamedCompanionsCanBeSeatedTogetherOrOneAtATime(): void
+    {
+        $leadTable = $this->addTable();
+        $room = $this->addTable();
+        $short = $this->addTable(seats: 2);
+        $filler = $this->guest('Bola Ade', reply: 'coming');
+        $this->seat($filler, $short);
+        $ada = $this->guest('Ada Obi', [null, 'Chidi Obi', null], reply: 'coming');
+        $this->seat($ada, $leadTable, justGuest: true);
+        $companions = Vec\filter($this->guestsNow(), static fn (array $guest): bool => $ada === $guest['leadId'] && null === $guest['fullName']);
+        self::assertCount(2, $companions);
+        [$first, $second] = Vec\map($companions, static fn (array $guest): string => Type\string()->coerce($guest['id']));
+
+        $this->seat($first, $short);
+        self::assertSame(409, $this->statusCode());
+        self::assertSame('https://soirely.com/errors/seating_table_short', $this->last()['type'] ?? null);
+        self::assertSame([1, 2], [$this->last()['free'] ?? null, $this->last()['party'] ?? null]);
+        self::assertSame([[1, $filler]], $this->seatedAt($short));
+
+        $together = $this->seat($first, $room);
+        self::assertSame(200, $this->statusCode());
+        self::assertSame([$first, $second], Vec\map($together['moves'], static fn (array $move): mixed => $move['guestId']));
+        $this->undo($together['moves']);
+        self::assertSame(200, $this->statusCode());
+        self::assertSame([], $this->seatedAt($room));
+
+        $just = $this->seat($first, $short, justGuest: true);
+        self::assertSame(200, $this->statusCode());
+        self::assertCount(1, $just['moves']);
+        self::assertSame([[1, $filler], [2, $first]], $this->seatedAt($short));
+        $last = $this->seat($second, $room);
+        self::assertSame(200, $this->statusCode());
+        self::assertCount(1, $last['moves']);
+        self::assertSame([[1, $second]], $this->seatedAt($room));
+        self::assertSame([[1, $ada]], $this->seatedAt($leadTable));
+    }
+
+    #[Test]
     public function aTakenChairIsRefusedAsTakenAndAnUnusableOneCannotBeChosen(): void
     {
         $table = $this->addTable();

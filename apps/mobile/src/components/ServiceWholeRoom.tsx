@@ -882,7 +882,7 @@ function Room({
         setRunOutRefused(null);
         void choice.open(
           alert.course.id,
-          { key: alert.item.key, name: itemName(t, alert.item.name) },
+          { key: alert.item.key, name: itemName(t, alert.item.name), waiting: alert.waiting },
           from,
         );
       }}

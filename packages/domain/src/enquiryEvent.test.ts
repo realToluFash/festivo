@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { type EnquiryForEvent, eventFromEnquiry } from './enquiryEvent.ts';
+import { enquiryEventRefusalOf, type EnquiryForEvent, eventFromEnquiry } from './enquiryEvent.ts';
 import { visibleLength } from './visibleText.ts';
 
 const OFFERED = ['NGN', 'GBP', 'EUR', 'USD'];
@@ -116,5 +116,24 @@ describe('eventFromEnquiry', () => {
         'NGN',
       ).host,
     ).toBe('a'.repeat(60));
+  });
+});
+
+describe('enquiryEventRefusalOf', () => {
+  it('classifies a 409 enquiry_not_open as notOpen', () => {
+    expect(enquiryEventRefusalOf({ status: 409, code: 'enquiry_not_open' })).toBe('notOpen');
+  });
+
+  it.each([
+    [403, 'forbidden'],
+    [404, 'not_found'],
+  ])('classifies a %i %s as forbidden', (status, code) => {
+    expect(enquiryEventRefusalOf({ status, code })).toBe('forbidden');
+  });
+
+  it('leaves other API errors unclassified', () => {
+    expect(enquiryEventRefusalOf({ status: 422, code: 'validation_failed' })).toBeNull();
+    expect(enquiryEventRefusalOf({ status: 503, code: 'service_unavailable' })).toBeNull();
+    expect(enquiryEventRefusalOf({ status: 500, code: 'not_found' })).toBeNull();
   });
 });

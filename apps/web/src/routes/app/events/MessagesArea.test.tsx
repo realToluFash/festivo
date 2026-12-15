@@ -1320,11 +1320,18 @@ describe('Messages at a desk (sc-3942)', () => {
     ['before', 'schedule', false],
     ['before', 'send', true],
     ['before', 'schedule', true],
+    ['failure first', 'send', true, 'offline'],
+    ['failure first', 'send', true, 'refused'],
+    ['failure first', 'schedule', true, 'offline'],
+    ['failure first', 'schedule', true, 'refused'],
+    ['failure first', 'send', true, 'refused', 'later'],
+    ['failure first', 'send', true, 'refused', 'cancel refused'],
   ] as const)(
-    'keeps the cancelled words when Cancel lands %s the %s answer (failure: %s)',
-    async (order, action, fails) => {
+    'settles a held Cancel (%s, %s, failure: %s, reason: %s, next: %s)',
+    async (order, action, fails, reason?, next?) => {
       let answerSend: ((response: Response) => void) | undefined;
-      let answerCancel: (() => void) | undefined;
+      let loseConnection: ((error: Error) => void) | undefined;
+      let answerCancel: ((response?: Response) => void) | undefined;
       const counting = (id: string, words: string, inMs: number) => ({
         ...SENT,
         id,
@@ -1366,14 +1373,15 @@ describe('Messages at a desk (sc-3942)', () => {
         'POST /api/events/ev_1/messages/check': () =>
           json({ people: 3, toldByEmail: 2, cantBeTold: [] }),
         'POST /api/events/ev_1/messages': () =>
-          new Promise<Response>((resolve) => {
+          new Promise<Response>((resolve, reject) => {
             answerSend = resolve;
+            loseConnection = reject;
           }),
         'POST /api/events/ev_1/messages/m_2/countdown': () => json({ sendsAt: SECOND.sendsAt }),
         'POST /api/events/ev_1/messages/m_3/countdown': () => json({ sendsAt: THIRD.sendsAt }),
         'DELETE /api/events/ev_1/messages/m_2/countdown': () =>
           new Promise<Response>((resolve) => {
-            answerCancel = () => resolve(new Response(null, { status: 204 }));
+            answerCancel = (response = new Response(null, { status: 204 })) => resolve(response);
           }),
       });
 
@@ -1431,6 +1439,75 @@ describe('Messages at a desk (sc-3942)', () => {
       }
       if (action === 'send') cancel();
       await waitFor(() => expect(answerCancel).toBeDefined());
+      if (order === 'failure first') {
+        const words =
+          reason === 'offline' ? 'Check your connection and try again.' : 'Try again in a moment.';
+        const failure =
+          action === 'send'
+            ? `Not sent. ${words}`
+            : new RegExp(String.raw`^Not scheduled for .+ at 20:00\. ${words}$`);
+        if (reason === 'offline') loseConnection?.(new TypeError('Offline'));
+        else answerSend?.(json({ title: 'Refused' }, 500));
+
+        const failed = await within(conversation).findByText(failure);
+        expect(failed.getAttribute('role')).toBe('alert');
+        const cancelledWords = 'Cancelled. Nothing was sent; your message is back in the box.';
+
+        if (next === 'cancel refused') {
+          answerCancel?.(json({ state: 'sent' }, 409));
+          await screen.findByText('Not cancelled. It went before your Cancel reached Soirely.');
+          fireEvent.click(screen.getByRole('button', { name: 'Change it' }));
+          expect(screen.getByRole('textbox', { name: 'Message' }).textContent).toBe(
+            'Parking is round the back',
+          );
+          expect(within(conversation).queryByText(cancelledWords)).toBeNull();
+          expect(within(conversation).queryByText(failure)).toBeNull();
+          return;
+        }
+
+        if (next === 'later') {
+          fireEvent.click(screen.getByRole('button', { name: 'Later…' }));
+          const dialog = await screen.findByRole('dialog', { name: 'When it goes' });
+          expect(within(conversation).queryByText(failure)).toBeNull();
+          fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+          answerCancel?.();
+          await within(conversation).findByText(cancelledWords);
+          expect(screen.getByRole('textbox', { name: 'Message' }).textContent).toBe(
+            'Gates open at six\n\nParking is round the back',
+          );
+          expect(within(conversation).queryByText(failure)).toBeNull();
+          return;
+        }
+
+        answerCancel?.();
+        const cancelled = await within(conversation).findByText(cancelledWords);
+        const beside = within(conversation).getByText(failure);
+        expect(cancelled.getAttribute('role')).toBe('status');
+        expect(
+          cancelled.compareDocumentPosition(beside) & Node.DOCUMENT_POSITION_FOLLOWING,
+        ).toBeTruthy();
+        expect(beside.getAttribute('role')).toBeNull();
+        expect(beside.getAttribute('aria-live')).toBeNull();
+        expect(within(conversation).queryByRole('button', { name: 'Try again' })).toBeNull();
+        const box = screen.getByRole('textbox', { name: 'Message' });
+        expect(box.textContent).toBe('Gates open at six\n\nParking is round the back');
+        await waitFor(() => expect(document.activeElement).toBe(box));
+        expect(sent.filter(({ line }) => line === 'POST /api/events/ev_1/messages')).toHaveLength(
+          1,
+        );
+
+        if (reason === 'offline') {
+          writeMessage(box, 'Still here');
+          expect(within(conversation).getByText(failure)).toBeTruthy();
+          writeMessage(box, '');
+        } else {
+          fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+          fireEvent.click(await screen.findByRole('button', { name: 'Change it' }));
+        }
+        expect(within(conversation).queryByText(failure)).toBeNull();
+        expect(within(conversation).getByText(cancelled.textContent ?? '')).toBeTruthy();
+        return;
+      }
       answerCancel?.();
 
       await waitFor(() =>
