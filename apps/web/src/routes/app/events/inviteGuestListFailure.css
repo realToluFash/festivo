@@ -1,0 +1,10 @@
+.mgi-list-failed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceXs) var(--spaceSm);
+}
+
+.mgi-list-failed .mg-why > svg {
+  color: var(--colorBrokenText);
+}

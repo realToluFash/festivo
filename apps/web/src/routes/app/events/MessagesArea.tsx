@@ -146,6 +146,11 @@ import { AutomaticCard, AutomaticRow } from './AutomaticMessages.tsx';
 import { CreditsBanners } from './CreditsBanners.tsx';
 import { BellRow, PaneBell } from './MessagesBellRow.tsx';
 import { Bones, ListBones } from './MessagesBones.tsx';
+import {
+  INVITE_LIST_FILL_MS,
+  InviteGuestListBones,
+  InviteGuestListFailure,
+} from './InviteGuestListFailure.tsx';
 import { MessagesFrame } from './MessagesFrame.tsx';
 import { AskOwner } from './MessagesWaysPast.tsx';
 import { TrySmsCard } from './MessagesTrySms.tsx';
@@ -332,7 +337,10 @@ interface Desk {
   manage: boolean;
   addresses: boolean;
   guests: PickableGuest[] | null;
-  guestsFailed: boolean;
+  guestReadFailed: boolean;
+  guestListFailed: boolean;
+  guestRetry: { attempt: number; pending: boolean };
+  retryGuests: () => void;
   whyOff: string | undefined;
   focus: (key: string, options?: { stay?: boolean }) => void;
   /** A part a pane loads by itself has come in, so a focus waiting for it lands now. */
@@ -434,8 +442,15 @@ export function MessagesArea({
   const [draftTo, setDraftTo] = useState<Who>({ kind: 'all' });
   const [draftBook, setDraftBook] = useState<AudienceBook>(NO_BOOK);
   const [ask, setAsk] = useState(0);
-  const [guests, setGuests] = useState<PickableGuest[] | null>(null);
-  const [guestsFailed, setGuestsFailed] = useState(false);
+  const [guestRead, setGuestRead] = useState<{ loaded: PickableGuest[] | null; failed: boolean }>({
+    loaded: null,
+    failed: false,
+  });
+  const [guestRetry, setGuestRetry] = useState({ attempt: 0, pending: false });
+  const retryGuests = () =>
+    setGuestRetry((retry) =>
+      retry.pending ? retry : { attempt: retry.attempt + 1, pending: true },
+    );
   const [said, setSaid] = useState('');
   const { root, focus, shown } = useDeskFocus<HTMLDivElement>();
   const whyId = useId();
@@ -529,20 +544,24 @@ export function MessagesArea({
     ).then(
       (all) => {
         if (!current) return;
-        setGuests(all);
-        setGuestsFailed(false);
+        setGuestRead({ loaded: all, failed: false });
+        finishRetry();
       },
       () => {
         if (!current) return;
-        setGuests((was) => was ?? []);
-        setGuestsFailed(true);
+        setGuestRead((was) => (was.failed ? was : { ...was, failed: true }));
+        finishRetry();
       },
     );
+
+    function finishRetry(): void {
+      setGuestRetry((retry) => (retry.pending ? { ...retry, pending: false } : retry));
+    }
 
     return () => {
       current = false;
     };
-  }, [manage, event.id, ask]);
+  }, [manage, event.id, ask, guestRetry.attempt]);
 
   const topics = useMemo(() => [realtimeTopic('EventMessages', event.id)], [event.id]);
   const again = useCallback(() => setAsk((n) => n + 1), []);
@@ -565,8 +584,11 @@ export function MessagesArea({
     event,
     manage,
     addresses,
-    guests,
-    guestsFailed,
+    guests: guestRead.loaded ?? (guestRead.failed ? [] : null),
+    guestReadFailed: guestRead.failed,
+    guestListFailed: guestRead.loaded == null && guestRead.failed,
+    guestRetry,
+    retryGuests,
     whyOff: closed == null ? undefined : whyId,
     focus,
     shown,
@@ -1879,7 +1901,7 @@ function Idle({
       <p className="mg-idle-line">{line}</p>
       <MiniComposer
         desk={desk}
-        chip={allGuestsChip(t, desk.guestsFailed ? null : desk.guests)}
+        chip={allGuestsChip(t, desk.guestReadFailed ? null : desk.guests)}
         placeholder={t('eventMessages.writeToGuests')}
         onWrite={onWrite}
       />
@@ -2395,7 +2417,7 @@ function ComposePane({
     who.kind === 'conditions'
       ? conditionsChip(who, book.audiences, counted, t)
       : who.kind === 'all'
-        ? allGuestsChip(t, desk.guestsFailed ? null : guests)
+        ? allGuestsChip(t, desk.guestReadFailed ? null : guests)
         : chosen.length === 0
           ? t('eventMessages.chooseGuests')
           : `${t('eventMessages.chooseGuests')} · ${numberFormat(currentLocale()).format(chosen.length)}`;
@@ -2724,7 +2746,11 @@ function InviteCompose({
     'invitation',
   );
   const [cancelled, setCancelled] = useState(first.cancelled === true);
-  const [view, setView] = useState<'note' | 'preview' | 'guests-failed'>('note');
+  const [view, setView] = useState<'note' | 'preview' | 'guests-failed' | 'failed-list-preview'>(
+    'note',
+  );
+  const requestedGuestRetry = useRef(false);
+  const retryButton = useRef<HTMLButtonElement>(null);
   const [gone, setGone] = useState<string[]>([]);
   const [book, setBook] = useState<AudienceBook>(NO_BOOK);
   const halt = useMessagesStop();
@@ -2733,7 +2759,7 @@ function InviteCompose({
   const { requestKey, clearRequest } = useMessageRequestKey();
   const chip = useRef<HTMLButtonElement>(null);
   const ids = useId();
-  const { guests, guestsFailed, focus } = desk;
+  const { guests, guestListFailed, guestRetry, retryGuests, focus } = desk;
   const off = desk.whyOff != null;
   const now = useServerNow();
   const counted = useAudienceMatch(
@@ -2770,9 +2796,26 @@ function InviteCompose({
     .sort((a, b) => a.name.localeCompare(b.name, currentLocale()));
   const firstGuest = people[0] ?? null;
   const waitingForGuests = guests == null || (guests.length > 0 && counted.counting);
-  const previewOff = people.length === 0 ? t('eventMessages.nobodyToPreview') : null;
+  const previewOff =
+    !guestListFailed && people.length === 0 ? t('eventMessages.nobodyToPreview') : null;
 
-  if (view === 'preview' && guestsFailed && firstGuest == null) setView('guests-failed');
+  if (view === 'preview' && guestListFailed) setView('guests-failed');
+  if (view === 'failed-list-preview' && !guestListFailed) setView('preview');
+
+  useEffect(() => {
+    if (view !== 'failed-list-preview') return;
+    const timer = window.setTimeout(() => setView('guests-failed'), INVITE_LIST_FILL_MS);
+
+    return () => window.clearTimeout(timer);
+  }, [view]);
+
+  useEffect(() => {
+    if (guestRetry.pending || !requestedGuestRetry.current) return;
+    requestedGuestRetry.current = false;
+    if (view === 'preview' || view === 'failed-list-preview' || step != null) return;
+    if (guestListFailed) retryButton.current?.focus();
+    else focus('preview');
+  }, [focus, guestListFailed, guestRetry.pending, step, view]);
 
   useEffect(() => {
     if (view === 'guests-failed') focus('preview');
@@ -2934,17 +2977,19 @@ function InviteCompose({
   }
 
   function preview(on: boolean): void {
-    setView(on ? 'preview' : 'note');
-    desk.focus(on ? (firstGuest == null ? 'preview-edit' : 'preview-heading') : 'preview');
+    setView(on ? (guestListFailed ? 'failed-list-preview' : 'preview') : 'note');
+    focus(on ? (firstGuest == null ? 'preview-edit' : 'preview-heading') : 'preview');
   }
 
-  if (view === 'preview')
+  if (view === 'preview' || view === 'failed-list-preview')
     return (
       <div className="mg-in is-compose">
         <h2 className="desk-unseen">{t('eventMessages.invite.title')}</h2>
         <BellRow />
         <div className="mg-compose-body is-top">
-          {!waitingForGuests && previewOff != null ? (
+          {view === 'failed-list-preview' ? (
+            <InviteGuestListBones />
+          ) : !waitingForGuests && previewOff != null ? (
             <p className="mg-why" role="status">
               <Glyph name="info" size={16} weight={2.2} />
               <span>{previewOff}</span>
@@ -3005,7 +3050,7 @@ function InviteCompose({
     who.kind === 'conditions'
       ? conditionsChip(who, book.audiences, counted, t)
       : who.kind === 'all'
-        ? allGuestsChip(t, desk.guestsFailed ? null : guests)
+        ? allGuestsChip(t, desk.guestReadFailed ? null : guests)
         : chosen.length === 0
           ? t('eventMessages.chooseGuests')
           : chosen.length === 1 && first.listed !== true
@@ -3144,6 +3189,22 @@ function InviteCompose({
         off={desk.whyOff}
         refused={refused}
         previewOff={guests == null ? null : previewOff}
+        listFailure={
+          guestListFailed ? (
+            <InviteGuestListFailure
+              key={guestRetry.pending ? guestRetry.attempt - 1 : guestRetry.attempt}
+              retryRef={retryButton}
+              checking={guestRetry.pending}
+              message={t('eventMessages.guestListFailed')}
+              retryLabel={t('eventMessages.tryAgain')}
+              onRetry={() => {
+                if (guestRetry.pending) return;
+                requestedGuestRetry.current = true;
+                retryGuests();
+              }}
+            />
+          ) : null
+        }
         onNote={(typed) => {
           setNote(typed);
           if (noteWrong != null && !noteTooLong(typed)) setNoteWrong(null);
