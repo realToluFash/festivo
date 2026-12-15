@@ -355,6 +355,16 @@ describe('Tax and invoices (sc-3940): the card', () => {
     }
   });
 
+  it('keeps a Cancelled payment out of Due or failed, since nothing is owed (sc-174735)', async () => {
+    await billing('?state=invoices-contract-cancelled');
+
+    fireEvent.click(within(taxCard()).getByRole('button', { name: 'Due or failed' }));
+
+    const table = within(taxCard()).getByRole('table');
+    expect(within(table).getByText('SOI-2026-0145')).toBeDefined();
+    expect(within(table).queryByText('SOI-2026-0152')).toBeNull();
+  });
+
   it('keeps five columns at 1280: Number under Date, Pay now under Status (sc-118807)', async () => {
     await billing('?state=invoices-kinds');
 
