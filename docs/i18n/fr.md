@@ -175,6 +175,8 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **15 déc. 2026. Conversations avec les invités dans Messages** (sc-173030 pour sc-3976). Une nouvelle réponse remet la conversation dans « À traiter ». Un expéditeur est « associé » à un invité. « Changer d’invité » déplace les messages dans cet événement sans modifier les coordonnées. La réponse apparaît sur la page, et Soirely envoie une notification par le canal choisi. Le nom complet entre guillemets évite d’accorder ou d’élider devant un nom variable.
+
 - **15 déc. 2026. L’attente dans Prévenir les invités** (sc-175678, `web|mobile:tellGuests`). Pour les deux canaux payants, « SMS ou message WhatsApp » au singulier et « messages par SMS et WhatsApp » au pluriel. « Les e-mails partiront dans tous les cas. » s’affiche si l’envoi comprend des e-mails.
 
 - **15 déc. 2026. Avis de changement d’un événement** (sc-152062, sc-4330).
