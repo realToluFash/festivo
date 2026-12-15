@@ -56,22 +56,22 @@ function useInvitationEmail(eventId: string, guestId: string | null) {
     : { language: preview.guest.language, subject: email.subject, ...invitationWords(email.text) };
 }
 
-/** Soirely's invitation in its conversation, filled in for one of the guests it went to: Soirely's card, never the hosts' bubble (Messaging-B-Web, `invited`). */
 export function InvitationCard({ eventId, guestId }: { eventId: string; guestId: string | null }) {
   const { t } = useTranslation();
   const shown = useShownLanguage();
   const email = useInvitationEmail(eventId, guestId);
+  const title = guestId == null ? t('eventMessages.invite.title') : email?.subject;
+  const loading = guestId != null && email == null;
 
   return (
     <li className="mg-said is-host">
-      <div className="mg-soirely" lang={email?.language} aria-busy={email == null}>
+      <div className="mg-soirely" lang={email?.language} aria-busy={loading || undefined}>
         <Glyph name="mail" size={16} />
         <div className="mg-soirely-words">
-          {email == null ? (
-            <p className="mg-bone-text" aria-hidden="true" />
-          ) : (
+          {title != null && <p className="mg-soirely-title">{title}</p>}
+          {loading && <p className="mg-bone-text" aria-hidden="true" />}
+          {email != null && (
             <>
-              <p className="mg-soirely-title">{email.subject}</p>
               {email.lines.map((line) => (
                 <p key={line}>{line}</p>
               ))}
