@@ -764,7 +764,9 @@ describe('Credits in the support console (sc-147455)', () => {
     const REFUNDED = (CREDITS.lines as Record<string, unknown>[])[1]!;
 
     function withLeft(left: number, returned: number): Record<string, unknown> {
-      return { ...WHATSAPP, creditBack: { used: 624, returned, left } };
+      const used = left + returned;
+
+      return { ...WHATSAPP, credits: -used, creditBack: { used, returned, left } };
     }
 
     function account(lines: Record<string, unknown>[], extra: Record<string, unknown> = {}) {
@@ -779,23 +781,31 @@ describe('Credits in the support console (sc-147455)', () => {
       expect(within(credit).queryByRole('button', { name: /^Credit back:/u })).toBeNull();
     });
 
-    it('keeps Credit back… on a line with 1 left, its help reading from 1 to 1', async () => {
-      await credits({ credits: account([withLeft(1, 623), REFUNDED]) });
-      const credit = card('Credits');
-      expect(within(credit).queryByText('Credited back in full')).toBeNull();
+    it.each([
+      [1, '1', 10_000, 'A second agent must approve amounts above 10,000.'],
+      [1, '1', null, 'A second agent must approve the request.'],
+      [12_345, '12,345', 10_000, 'A second agent must approve amounts above 10,000.'],
+      [12_345, '12,345', null, 'A second agent must approve the request.'],
+    ])(
+      'offers Credit back… with %i left (%s shown, approval threshold %s)',
+      async (left, formatted, approvalAbove, approvalHelp) => {
+        await credits({ credits: account([withLeft(left, 100), REFUNDED], { approvalAbove }) });
+        const credit = card('Credits');
+        expect(within(credit).queryByText('Credited back in full')).toBeNull();
 
-      fireEvent.click(
-        within(credit).getByRole('button', {
-          name: /^Credit back: WhatsApp · 312 messages, .+…$/u,
-        }),
-      );
-      const dialog = await screen.findByRole('dialog', { name: 'Credit back' });
-      expect(
-        within(dialog).getByText(
-          'A whole number from 1 to 1, what is left on this line. Above 10,000 waits for a second agent’s approval.',
-        ),
-      ).toBeTruthy();
-    });
+        fireEvent.click(
+          within(credit).getByRole('button', {
+            name: /^Credit back: WhatsApp · 312 messages, .+…$/u,
+          }),
+        );
+        const dialog = await screen.findByRole('dialog', { name: 'Credit back' });
+        expect(
+          within(dialog).getByText(
+            `Enter a positive whole number, up to ${formatted}. ${approvalHelp}`,
+          ),
+        ).toBeTruthy();
+      },
+    );
 
     it('shows the server’s refusal on a page left open, and reads the card again after Cancel', async () => {
       const emptied = {

@@ -170,8 +170,14 @@ describe('a line with nothing left (sc-169426)', () => {
     expect(lineAction({ ...LINE, returned: 623 })).toBe('creditBack');
     expect(lineAction(undefined)).toBe('none');
     expect(CREDITS_SUPPORT_WORDS.creditedBackInFull).toBe('Credited back in full');
-    expect(CREDITS_SUPPORT_WORDS.backHelp(1)).toMatch(
-      /^A whole number from 1 to 1, what is left on this line\./u,
+  });
+
+  it.each([
+    [1, '1'],
+    [12_345, '12,345'],
+  ])('gives the maximum credit back amount when %i credits are left', (left, formatted) => {
+    expect(CREDITS_SUPPORT_WORDS.backHelp(left)).toBe(
+      `Enter a positive whole number, up to ${formatted}. A second agent must approve amounts above 10,000.`,
     );
   });
 

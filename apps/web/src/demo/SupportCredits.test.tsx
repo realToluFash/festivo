@@ -397,7 +397,7 @@ describe('a line with nothing left reads Credited back in full (sc-169426)', () 
     expect(credits().queryByRole('button', { name: WHATSAPP })).toBeNull();
   });
 
-  it('keeps Credit back on a line with 1 left, its help giving the range from 1 to 1', async () => {
+  it('keeps Credit back on a line with 1 left and gives 1 as the maximum', async () => {
     await open('oneLeft');
 
     const dialog = await screen.findByRole('dialog', { name: 'Credit back' });
@@ -405,7 +405,7 @@ describe('a line with nothing left reads Credited back in full (sc-169426)', () 
     expect(within(dialog).getByText('1 credit')).toBeDefined();
     expect(
       within(dialog).getByText(
-        'A whole number from 1 to 1, what is left on this line. Above 10,000 waits for a second agent’s approval.',
+        'Enter a positive whole number, up to 1. A second agent must approve amounts above 10,000.',
       ),
     ).toBeDefined();
     fireEvent.change(within(dialog).getByRole('textbox', { name: 'Amount, in credits' }), {
