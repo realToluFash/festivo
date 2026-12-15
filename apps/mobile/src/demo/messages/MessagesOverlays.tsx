@@ -53,7 +53,7 @@ import {
 import type { FilterOption } from './Reach.ts';
 import { formatCount, EVENT_ENDS } from './MessagesSample.ts';
 import { W, say } from './MessagesWords.ts';
-import { type MatchFeed, matchWords } from './NoticeStates.ts';
+import { type MatchFeed, latestSenderOf, matchWords } from './NoticeStates.ts';
 import { sayNotice } from './NoticeWords.ts';
 import { type SoirelyStop, refusalOf } from './SoirelyStop.ts';
 import { StopNotice, StopRefusalLine } from './SoirelyStopParts.tsx';
@@ -661,7 +661,7 @@ export function MatchPicker({
   onClose: () => void;
 }) {
   const { picks, first } = feed;
-  const [sender, setSender] = useState(0);
+  const [sender, setSender] = useState(() => latestSenderOf(feed.senders));
   const [search, setSearch] = useState(first.search);
   const [picked, setPicked] = useState(first.picked);
   const searchRef = useRef<TextInputInstance>(null);

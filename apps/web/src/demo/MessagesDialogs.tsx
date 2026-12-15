@@ -2,7 +2,7 @@ import { useId, useRef, useState } from 'react';
 
 import { Glyph } from '../components/Glyph.tsx';
 import { CLOCK, ENDS, MATCHES, MW, UNKNOWN, ZONE, channelWord, filled } from './messages.ts';
-import { NW, type Sender } from './messagesNotice.ts';
+import { NW, type Sender, latestSenderOf } from './messagesNotice.ts';
 import { Dialog } from '../components/SettingsParts.tsx';
 
 const FOLD = (text: string) =>
@@ -31,7 +31,7 @@ export function MatchPicker({
   senders?: readonly Sender[];
 }) {
   const search = useRef<HTMLInputElement>(null);
-  const [sender, setSender] = useState(0);
+  const [sender, setSender] = useState(() => latestSenderOf(senders));
   const several = senders.length > 1;
   const moving = senders[sender];
   const senderName = useId();

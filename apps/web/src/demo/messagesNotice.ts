@@ -74,6 +74,14 @@ export type Sender = {
   last?: string;
 } & ({ why: 'byHand' } | { why: 'shared'; count: number });
 
+/** The picker starts on the sender that last wrote, which is the one that prompted the move; senders stay listed in the conversation's order. */
+export function latestSenderOf(senders: readonly Sender[]): number {
+  return senders.reduce(
+    (latest, one, index) => ((one.last ?? '') > (senders[latest]?.last ?? '') ? index : latest),
+    0,
+  );
+}
+
 export interface NoticeCase {
   id: GuestId | 'unknown';
   turn?: Partial<SampleGuest>;
@@ -238,6 +246,7 @@ export function noticeCaseOf(state: string | null): NoticeCase | null {
           { kind: 'day', day: NW.today },
           { kind: 'byHand', by: HAND_BY },
           { kind: 'later', text: HAND_TEXT, at: '08:52', attachments: 0 },
+          { kind: 'byHand', by: HAND_BY },
           { kind: 'later', text: ALIKE_TEXT, at: '09:14', attachments: 0 },
         ],
         senders: [

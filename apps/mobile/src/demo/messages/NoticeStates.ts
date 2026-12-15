@@ -247,6 +247,7 @@ export function noticeCaseOf(state: string | null): NoticeCase | null {
           { kind: 'today' },
           { kind: 'byHand', by: READER },
           { kind: 'later', text: HAND_TEXT, time: '08:52', attachments: 0 },
+          { kind: 'byHand', by: READER },
           { kind: 'later', text: ALIKE_TEXT, time: '09:14', attachments: 0 },
         ],
         senders: [
@@ -565,6 +566,14 @@ export function matchFeedOf(m: Pick<Messages, 'notice' | 'noManage' | 'open'>): 
 }
 
 /** Without guests.manage the sender has no address to show (AC 27), so its channel names it, numbered in the conversation's order when another sender would read the same (#175588). */
+/** The picker starts on the sender that last wrote, which is the one that prompted the move; senders stay listed in the conversation's order. */
+export function latestSenderOf(senders: readonly Sender[]): number {
+  return senders.reduce(
+    (latest, one, index) => ((one.last ?? '') > (senders[latest]?.last ?? '') ? index : latest),
+    0,
+  );
+}
+
 function senderTitle(sender: Sender, senders: readonly Sender[]): string {
   if (sender.address != null) return sender.address;
 

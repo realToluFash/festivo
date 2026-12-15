@@ -343,14 +343,13 @@ describe('a guest’s conversation at a desk (sc-3976)', () => {
       name: 'Which sender?',
     });
 
+    const radios = within(which).getAllByRole('radio');
+
     expect(within(which).getByText('Email address 1')).toBeDefined();
-    expect(
-      within(which).getByText('Email · matched by hand · last message at 08:52'),
-    ).toBeDefined();
+    expect(within(which).getByText('Email · matched by hand · last message 08:52')).toBeDefined();
     expect(within(which).getByText('Email address 2')).toBeDefined();
-    expect(
-      within(which).getByText('Email · matched by hand · last message at 09:14'),
-    ).toBeDefined();
+    expect(within(which).getByText('Email · matched by hand · last message 09:14')).toBeDefined();
+    expect(radios.map((one) => (one as HTMLInputElement).checked)).toEqual([false, true]);
     expect(document.body.textContent).not.toMatch(/kwame\.mensah@outlook\.com/);
   });
 
