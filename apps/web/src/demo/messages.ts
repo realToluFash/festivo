@@ -3494,6 +3494,8 @@ export interface Draft {
   leftOut?: LeftOut & { to: Audience };
   /** ux #172989 on sc-172489: a New whose Cancel was answered while the host was elsewhere; its row reads Cancelled until it is opened. */
   cancelled?: { at: string } | undefined;
+  /** sc-173263: a Cancelled row the host opened and left waits untagged, and still opens with the cancelled line. */
+  wasCancelled?: boolean;
 }
 
 export interface Sched {
@@ -5505,6 +5507,16 @@ export function latestWaitingNew(inbox: Pick<Inbox, 'asides'>): ConvoId | null {
   return waiting.at(-1)?.thread ?? null;
 }
 
+function asideOfCancelled(inbox: Inbox, id: ConvoId): boolean {
+  const aside = asideOf(inbox, id);
+
+  return aside != null && openedCancelled(aside);
+}
+
+function openedCancelled(aside: Draft): boolean {
+  return aside.cancelled != null || (aside.wasCancelled === true && aside.going == null);
+}
+
 /** A row set aside opens with its words; the box it displaces keeps them, a New as its own row and a follow-up in its own conversation (sc-172489). */
 function opened(inbox: Inbox, id: ConvoId): Inbox {
   const aside = asideOf(inbox, id);
@@ -5515,8 +5527,13 @@ function opened(inbox: Inbox, id: ConvoId): Inbox {
     ...inbox,
     ...displaced(inbox, id),
     pane: { kind: 'compose' },
-    draft: { ...aside, cancelled: undefined, seed: (inbox.draft?.seed ?? 0) + 1 },
-    cancelled: aside.cancelled != null,
+    draft: {
+      ...aside,
+      cancelled: undefined,
+      wasCancelled: openedCancelled(aside),
+      seed: (inbox.draft?.seed ?? 0) + 1,
+    },
+    cancelled: openedCancelled(aside),
     refused: undefined,
   };
 }
@@ -5766,7 +5783,7 @@ export function changed(inbox: Inbox, change: Change): Inbox {
 
       return {
         ...opened(inbox, change.id),
-        cancelled: asideOf(inbox, change.id)?.cancelled != null,
+        cancelled: asideOfCancelled(inbox, change.id),
         refused: undefined,
         resend: inbox.resend?.thread === change.id ? inbox.resend : null,
       };

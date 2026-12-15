@@ -173,4 +173,20 @@ describe('a New message’s Cancel answered after the host moved on (ux #172989 
     expect(reopened.cancelled).toBe(false);
     expect(reopened.asides?.map((one) => one.thread)).toEqual(['new2']);
   });
+
+  it('keeps the cancelled line on a Cancelled row the host opened and then left (sc-173263)', () => {
+    const opened = changed(seedOf('newCancelledInNew'), { kind: 'open', id: 'new2' });
+
+    expect(opened.cancelled).toBe(true);
+
+    const left = changed(opened, { kind: 'open', id: 'new' });
+
+    expect(rowOf(left, 'new2', GROUPS)?.tag).toBeNull();
+    expect(latestWaitingNew(left)).toBe('new2');
+
+    const back = changed(left, { kind: 'open', id: 'new2' });
+
+    expect(back.draft).toMatchObject({ thread: 'new2', subject: AWAY.band.subject });
+    expect(back.cancelled).toBe(true);
+  });
 });

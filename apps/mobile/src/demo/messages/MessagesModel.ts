@@ -1466,7 +1466,7 @@ export type Action =
   | { type: 'open'; open: Open }
   | { type: 'back' }
   | { type: 'loadAgain' }
-  | { type: 'newMessage'; leaveOnItsWay?: boolean }
+  | { type: 'newMessage'; leaveOnItsWay?: boolean; latestWaiting?: boolean }
   | { type: 'remind'; name: string }
   | { type: 'followUp'; base: ManyKey | null }
   | { type: 'openThread'; id: string }
@@ -1970,7 +1970,7 @@ export function reduce(m: Messages, action: Action): Messages {
         draft.at == null &&
         (writing(draft) || onItsWay(draft)) &&
         !(action.leaveOnItsWay === true && onItsWay(draft));
-      const waiting = keep ? null : latestWaitingNew(m);
+      const waiting = keep || action.latestWaiting !== true ? null : latestWaitingNew(m);
       const next = keep
         ? m
         : waiting == null

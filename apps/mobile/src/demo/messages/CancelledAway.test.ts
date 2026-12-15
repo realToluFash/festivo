@@ -145,7 +145,7 @@ describe('a New message’s Cancel answered after the host moved on (ux #172989 
 
   it('has New open the latest New set aside with words, never a Cancelled row (sc-173263)', () => {
     const left = reduce(startOf('newCancelledAside', true), { type: 'openThread', id: 'new-1' });
-    const fromNew = reduce(left, { type: 'newMessage' });
+    const fromNew = reduce(left, { type: 'newMessage', latestWaiting: true });
 
     expect(fromNew.thread?.id).toBe('new-2');
     expect(fromNew.draft?.subject).toBe(AWAY.band.subject);
@@ -153,14 +153,34 @@ describe('a New message’s Cancel answered after the host moved on (ux #172989 
 
     const twice = reduce(reduce(fromNew, { type: 'openThread', id: 'new-1' }), {
       type: 'newMessage',
+      latestWaiting: true,
     });
 
     expect(twice.thread?.id).toBe('new-2');
 
-    const cancelledOnly = reduce(startOf('newCancelledTwo', true), { type: 'newMessage' });
+    const cancelledOnly = reduce(startOf('newCancelledTwo', true), {
+      type: 'newMessage',
+      latestWaiting: true,
+    });
 
     expect(['new-2', 'new-3']).not.toContain(cancelledOnly.thread?.id);
     expect(cancelledOnly.draft?.subject).toBe('');
     expect(isAway(cancelledOnly, 'new-2') && isAway(cancelledOnly, 'new-3')).toBe(true);
+  });
+
+  it('has Write to them start a blank New, leaving a waiting New and its To alone (sc-173263)', () => {
+    const left = reduce(startOf('newCancelledAside', true), { type: 'openThread', id: 'new-1' });
+    const waitingTo = ownThreads(left).find((one) => one.id === 'new-2')?.draft.to;
+    const written = reduce(reduce(left, { type: 'newMessage' }), {
+      type: 'chooseTo',
+      to: 'notReplied',
+    });
+
+    expect(written.thread?.id).not.toBe('new-2');
+    expect(written.draft?.subject).toBe('');
+    expect(ownThreads(written).find((one) => one.id === 'new-2')?.draft).toMatchObject({
+      subject: AWAY.band.subject,
+      to: waitingTo,
+    });
   });
 });
