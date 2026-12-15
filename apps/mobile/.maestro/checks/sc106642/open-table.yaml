@@ -1,0 +1,8 @@
+# sc-106642: Floor for ${EV}, opened on table ${TBL}, the API up.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: floor.list }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: 'floor.row.${TBL}' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'floor.row.${TBL}' }
+- extendedWaitUntil: { visible: { id: floor.table }, timeout: 15000 }

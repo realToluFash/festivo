@@ -1,0 +1,16 @@
+# sc-106642: on Floor, the API stopped, Send back on seat 8 kept; the app closed, the API started, the app opened again: sent.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runFlow: { file: sc106642/api.yaml, env: { TO: up } }
+---
+- runFlow: sc106642/open-table.yaml
+- runFlow: { file: sc106642/api.yaml, env: { TO: stopped } }
+- runFlow: { file: sc106642/send-back.yaml, env: { SEAT: '8' } }
+- extendedWaitUntil: { visible: { text: 'Waiting to send' }, timeout: 10000 }
+- takeScreenshot: closed-kept
+- stopApp: host.exp.Exponent
+- runFlow: { file: sc106642/api.yaml, env: { TO: up } }
+- launchApp: { appId: host.exp.Exponent, stopApp: false }
+- runFlow: sc106642/open-table.yaml
+- extendedWaitUntil: { notVisible: { text: 'Waiting to send' }, timeout: 35000 }
+- takeScreenshot: closed-sent

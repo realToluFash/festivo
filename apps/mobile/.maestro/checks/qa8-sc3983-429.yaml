@@ -1,0 +1,42 @@
+# sc-3983: a real 429 from the chat limiter: Busy with Try again held, then enabled by itself once Retry-After (6 s) passes. Needs ${EV}, ${API_URL}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=guests
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 30000
+- runFlow: ../developer-menu-close.yaml
+- tapOn:
+    id: assistant.button
+- extendedWaitUntil:
+    visible:
+      id: assistant.input
+    timeout: 10000
+- waitForAnimationToEnd
+- tapOn:
+    id: assistant.input
+- eraseText: 60
+- inputText: 'How many guests have replied?'
+- runScript:
+    file: qa8-sc3983/burn.js
+    env:
+      API_URL: ${API_URL}
+      EV: ${EV}
+      TOKEN: ${TOKEN}
+- tapOn:
+    id: assistant.ask
+- extendedWaitUntil:
+    visible:
+      id: assistant.tryAgain
+    timeout: 20000
+- assertVisible:
+    id: assistant.tryAgain
+    enabled: false
+- takeScreenshot: held
+- extendedWaitUntil:
+    visible:
+      id: assistant.tryAgain
+      enabled: true
+    timeout: 15000
+- takeScreenshot: enabled

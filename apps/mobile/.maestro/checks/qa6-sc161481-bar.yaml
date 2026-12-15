@@ -1,0 +1,44 @@
+# sc-161481: as qa6-sc3995-bar, the keyboard hidden before Ask (the tap was lost while it closed). Tablet portrait: a draft, the sheet closed shows the one-line bar with Review, which reopens the card. Pass EVENT, DRAFT.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EVENT}?area=schedule
+- extendedWaitUntil:
+    visible:
+      id: assistant.button
+    timeout: 30000
+- tapOn:
+    id: assistant.button
+- extendedWaitUntil:
+    visible:
+      id: assistant.input
+    timeout: 20000
+- tapOn:
+    id: assistant.input
+- inputText: '!draft ${DRAFT}'
+- hideKeyboard
+- waitForAnimationToEnd:
+    timeout: 3000
+- tapOn:
+    id: assistant.ask
+- extendedWaitUntil:
+    visible:
+      id: runningOrder.card
+    timeout: 30000
+- hideKeyboard
+- assertVisible:
+    id: runningOrder.card
+- takeScreenshot: ${SHOT}-proposed
+- tapOn:
+    id: assistant.close
+- extendedWaitUntil:
+    visible:
+      id: runningOrder.bar
+    timeout: 15000
+- takeScreenshot: ${SHOT}-bar
+- tapOn:
+    id: runningOrder.review
+- extendedWaitUntil:
+    visible:
+      id: runningOrder.card
+    timeout: 15000
+- takeScreenshot: ${SHOT}-review

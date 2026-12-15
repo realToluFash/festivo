@@ -1,0 +1,30 @@
+# sc-145124: on a tablet in ${ORIENT}, Seating opened from the nav after ${GUEST}'s details has nobody picked. Vars: METRO_URL, ORIENT, EV, GUEST, GUESTNAME.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.view\.list' }, timeout: 40000 }
+- waitForAnimationToEnd
+- tapOn: { id: 'seating\.view\.list' }
+- waitForAnimationToEnd
+- tapOn: { id: 'seating\.tab\.arrange', optional: true }
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/events/${EV}?area=guests
+- extendedWaitUntil: { visible: { id: 'guests\.search' }, timeout: 40000 }
+- waitForAnimationToEnd
+- tapOn: '{{t:guestList.find}}'
+- waitForAnimationToEnd
+- eraseText: 60
+- inputText: ${GUESTNAME}
+- waitForAnimationToEnd
+- hideKeyboard
+- extendedWaitUntil: { visible: { id: 'guests\.row\.${GUEST}' }, timeout: 15000 }
+- tapOn: { id: 'guests\.row\.${GUEST}' }
+- extendedWaitUntil: { visible: { id: 'guest\.seat\.change' }, timeout: 20000 }
+- waitForAnimationToEnd
+- takeScreenshot: card
+- tapOn: { id: 'event\.nav\.seating' }
+- extendedWaitUntil: { visible: { id: 'seating\.view\.list' }, timeout: 30000 }
+- waitForAnimationToEnd
+- assertNotVisible: { id: 'seating\.bar\.cancel' }
+- takeScreenshot: nav
