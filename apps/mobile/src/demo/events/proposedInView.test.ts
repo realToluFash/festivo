@@ -66,16 +66,15 @@ describe('NewEvent.tsx puts each proposal where the product does (#179154, #1791
     expect(newEvent).toContain("afterName={assistant?.strip('venueName')}");
   });
 
-  it('puts Ends proposal 12 pt under its hint once, whether the demo or DatePair adds it (#179537)', () => {
+  it('leaves the 12 pt under the date lines to DatePair alone (#179537)', () => {
     const edits = readFileSync(join('src', 'components', 'EventEdits.tsx'), 'utf8');
-    const added = /marginTop: tokens\.spaceLg - tokens\.spaceXs \}/u;
-    const inDemo = /pastLines: \{ marginTop: tokens\.spaceLg - tokens\.spaceXs \}/u.test(newEvent);
-    const inPair = /proposalAfterLines: \{ marginTop: tokens\.spaceLg - tokens\.spaceXs \}/u.test(
-      edits,
-    );
-    expect(added.test(newEvent) || added.test(edits)).toBe(true);
-    expect(inDemo && inPair, 'DatePair now adds the 12 pt: drop pastLines from NewEvent.tsx.').toBe(
-      false,
-    );
+    expect(edits).toContain('style={hasLines && styles.proposalAfterLines}');
+    expect(edits).toContain('proposalAfterLines: { marginTop: tokens.spaceLg - tokens.spaceXs }');
+    expect(newEvent).toContain("proposal={assistant?.strip('start')}");
+    expect(newEvent).toContain("proposal={assistant?.strip('end')}");
+    expect(
+      newEvent,
+      'DatePair adds the 12 pt: NewEvent.tsx adds no margin of its own.',
+    ).not.toMatch(/marginTop: tokens\.spaceLg - tokens\.spaceXs/u);
   });
 });

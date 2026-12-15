@@ -494,10 +494,7 @@ export function NewEventScreen({
             firstRef={startRef}
             onPick={(mode) => !busy && pickStart(mode)}
             testID="events.new.start"
-            proposal={pastLines(
-              assistant?.strip('start'),
-              shown.startsAt != null || skipped != null,
-            )}
+            proposal={assistant?.strip('start')}
           >
             {shown.startsAt != null && <AlertLine text={shown.startsAt} />}
             {skipped != null && (
@@ -514,7 +511,7 @@ export function NewEventScreen({
             firstRef={endRef}
             onPick={(mode) => !busy && pickEnd(mode)}
             testID="events.new.end"
-            proposal={pastLines(assistant?.strip('end'), true)}
+            proposal={assistant?.strip('end')}
           >
             {shown.endsAt != null ? (
               <AlertLine text={shown.endsAt} />
@@ -719,14 +716,7 @@ function CoverPart({
   );
 }
 
-/** sc-31233 #179157: a date's proposal sits 12 pt under its hint or error, as Event name's does under its count. */
-function pastLines(proposal: ReactNode, lines: boolean): ReactNode {
-  if (proposal == null || !lines) return proposal;
-  return <View style={styles.pastLines}>{proposal}</View>;
-}
-
 const styles = StyleSheet.create({
-  pastLines: { marginTop: tokens.spaceLg - tokens.spaceXs },
   fill: { flexGrow: 1, flexShrink: 1 },
   body: {
     gap: tokens.space3xl,
