@@ -4594,6 +4594,12 @@ function headWords(message: GuestMessageDetails, t: TFunction): string {
   if (status != null) return `${to} · ${status}`;
   if (message.people == null) return to;
 
+  if (message.kind === 'change' && message.channels.includes('whatsapp'))
+    return [
+      t('eventMessages.guests', { count: message.people }),
+      ...channelsWords(message.channels, t),
+    ].join(' · ');
+
   const count = numberFormat(currentLocale()).format(message.people);
 
   if (message.kind === 'invitation' && message.goes === 'now')

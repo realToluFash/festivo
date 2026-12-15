@@ -90,9 +90,7 @@
           "messages": [{ "id": "wamid.development.{{ randNumeric 12 }}", "message_status": "accepted" }]
         }
 
-# Meta's answer to which category a template was approved in (sc-45251): every template, the invitation
-# included, approved as MARKETING in en, es, fr and pt. To test utility, push a mock for this path whose
-# "category" is "UTILITY"; a language left out of "data" is not approved, and is priced as marketing.
+# The change notice needs utility approval. The invitation's fixture keeps its marketing approval.
 - request:
     method: GET
     path:
@@ -102,15 +100,17 @@
     engine: go_template_yaml
     script: |
       {{ $name := index .Request.QueryParams.name 0 }}
+      {{ $category := "MARKETING" }}
+      {{ if eq $name "soirely_change_notice" }}{{ $category = "UTILITY" }}{{ end }}
       status: 200
       headers:
         Content-Type: [application/json]
       body: >
         {"data": [
-          {"name": "{{ $name }}", "language": "en", "category": "MARKETING", "status": "APPROVED"},
-          {"name": "{{ $name }}", "language": "es", "category": "MARKETING", "status": "APPROVED"},
-          {"name": "{{ $name }}", "language": "fr", "category": "MARKETING", "status": "APPROVED"},
-          {"name": "{{ $name }}", "language": "pt_PT", "category": "MARKETING", "status": "APPROVED"}
+          {"name": "{{ $name }}", "language": "en", "category": "{{ $category }}", "status": "APPROVED"},
+          {"name": "{{ $name }}", "language": "es", "category": "{{ $category }}", "status": "APPROVED"},
+          {"name": "{{ $name }}", "language": "fr", "category": "{{ $category }}", "status": "APPROVED"},
+          {"name": "{{ $name }}", "language": "pt_PT", "category": "{{ $category }}", "status": "APPROVED"}
         ]}
 
 # Meta refusing every message for the account's payment (sc-45470): a code to a number starting

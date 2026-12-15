@@ -1,5 +1,5 @@
 import type { GuestMessageChannel, GuestMessageCheck } from '@soirely/api-client';
-import { creditsUseKey } from '@soirely/domain';
+import { creditsUseKey, tellWhatsAppHold } from '@soirely/domain';
 
 export type CreditLine =
   | { kind: 'emailFree' }
@@ -43,6 +43,25 @@ export function creditLines(
   if (textsHeld > 0) lines.push({ kind: 'waits', key: 'smsHeld', count: textsHeld });
 
   return lines;
+}
+
+type TellCreditLine =
+  CreditLine | ({ kind: 'tellWaits' } & NonNullable<ReturnType<typeof tellWhatsAppHold>>);
+
+export function tellCreditLines(
+  figures: Pick<
+    GuestMessageCheck,
+    'credits' | 'textsHeld' | 'whatsAppHeld' | 'toldByEmail' | 'toldByTexts' | 'toldByWhatsApp'
+  >,
+  channels: readonly GuestMessageChannel[],
+): TellCreditLine[] {
+  if (!channels.includes('sms') && !channels.includes('whatsapp')) return [];
+
+  const lines = creditLines(figures, channels);
+  const hold = tellWhatsAppHold(figures);
+  if (hold == null) return lines;
+
+  return [...lines.filter((line) => line.kind === 'uses'), { kind: 'tellWaits', ...hold }];
 }
 
 /** What Reminders to answer would then take for the guests an invitation texts, if nobody answers (sc-5937): the last of the credit lines, so only with them, and never at 0. */

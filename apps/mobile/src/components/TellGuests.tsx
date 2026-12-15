@@ -29,7 +29,7 @@ import {
 
 import { api } from '../api.ts';
 import { currentLocale, dateLocale } from '../i18n/index.ts';
-import { creditLines } from '../kit/checkCredits.ts';
+import { tellCreditLines } from '../kit/checkCredits.ts';
 import { morningWait } from '../kit/channelLines.ts';
 import { tokens } from '../theme/tokens.ts';
 import { AlertLine } from './AlertLine.tsx';
@@ -443,6 +443,14 @@ function TellSheet({
                 </Text>
               </View>
             )}
+            {shown.toldByWhatsApp > 0 && (
+              <View style={styles.pill} accessible>
+                <MessageGlyph name="wa" size={15} ink={tokens.colorInk} weight={2.2} />
+                <Text size={13.5} weight="semibold" style={styles.figures}>
+                  {t('tellGuests.chipWhatsApp', { count: shown.toldByWhatsApp })}
+                </Text>
+              </View>
+            )}
           </View>
         )}
       </View>
@@ -648,14 +656,14 @@ function TellSheet({
   );
 }
 
-/** The credits the texts use and the balance after, or how many wait for a top-up, as New message says them; texts only (Decided, 14 Dec), and nothing when no guest gets a text. */
 function TellCost({ figures }: { figures: Figures }) {
   const { t } = useTranslation();
   const channels = [
     ...(figures.toldByEmail > 0 ? (['email'] as const) : []),
     ...(figures.toldByTexts > 0 ? (['sms'] as const) : []),
+    ...(figures.toldByWhatsApp > 0 ? (['whatsapp'] as const) : []),
   ];
-  const lines = figures.toldByTexts > 0 ? creditLines(figures, channels) : [];
+  const lines = tellCreditLines(figures, channels);
   const wait = morningWait(figures, channels, t, dateLocale());
 
   if (lines.length === 0 && wait == null) return null;
@@ -678,13 +686,15 @@ function TellCost({ figures }: { figures: Figures }) {
               {t('eventMessages.emailEitherWay')}
             </Text>
           </View>
-        ) : one.kind === 'waits' ? (
+        ) : one.kind === 'waits' || one.kind === 'tellWaits' ? (
           <View key={one.key} style={styles.info} testID="messages.tell.held">
             <View style={styles.markTop}>
               <DeliveryMark mark="sending" side={15} />
             </View>
             <Text size={14} weight="semibold" style={[styles.grow, styles.line14, styles.held]}>
-              {t(`eventMessages.${one.key}`, { count: one.count })}
+              {t(one.kind === 'tellWaits' ? `tellGuests.${one.key}` : `eventMessages.${one.key}`, {
+                count: one.count,
+              })}
             </Text>
           </View>
         ) : null,

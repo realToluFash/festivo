@@ -16,8 +16,12 @@ import {
 import {
   DELIVERY_STATE_KEY,
   bounceKey,
+  dayLineWords,
   emailFailed,
+  eventFormat,
+  formatEventClock,
   listFormat,
+  messageDayAt,
   numberFormat,
   messageSegments,
   neverReached,
@@ -37,6 +41,28 @@ import type { TFunction } from 'i18next';
 
 import type { MarkKey } from '../components/MessageMarks.tsx';
 import { unsent } from './scheduledMessages.ts';
+
+export function messageDateTime(at: string, timeZone: string, locale: string): string {
+  return eventFormat(locale, {
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+    timeZone,
+  }).format(new Date(at));
+}
+
+export function sentMessageTime(
+  message: Pick<GuestMessageSummary, 'state' | 'goesAt' | 'wentAt' | 'sentAt'>,
+  now: Date,
+  timeZone: string,
+  locale: string,
+): string {
+  return dayLineWords(messageDayAt(message), now, locale, timeZone) === null
+    ? formatEventClock(message.sentAt, timeZone, locale)
+    : messageDateTime(message.sentAt, timeZone, locale);
+}
 
 export const TO_CHOICES = ['all', 'coming', 'notReplied'] as const;
 
@@ -373,7 +399,7 @@ const ENDED_WORD: Partial<Record<GuestMessageSummary['state'], string>> = {
 export function headLine(
   t: TFunction,
   message: Pick<GuestMessageSummary, 'audience' | 'conditions' | 'state' | 'people' | 'channels'> &
-    Partial<Pick<GuestMessageSummary, 'reason'>>,
+    Partial<Pick<GuestMessageSummary, 'kind' | 'reason'>>,
   locale: string,
 ): string {
   const to = toWords(t, message);
@@ -384,6 +410,14 @@ export function headLine(
 
   if (ended != null) return `${to} · ${t(ended)}`;
   if (message.people == null) return to;
+
+  if (message.kind === 'change' && message.channels.includes('whatsapp'))
+    return [
+      t('eventMessages.guests', { count: message.people }),
+      listFormat(locale, { type: 'conjunction' }).format(
+        message.channels.map((channel) => t(CHANNEL_WORD[channel])),
+      ),
+    ].join(' · ');
 
   const page =
     message.channels.length === 0
@@ -423,11 +457,19 @@ export function rowLine(
   t: TFunction,
   row: GuestMessageRow,
   first: Pick<GuestMessageSummary, 'audience' | 'conditions'> = row,
+  locale = 'en',
 ): string {
   const counts = { count: row.reached, total: row.deliveries };
 
   return [
     toWords(t, first),
+    ...(row.kind === 'change' && row.channels.includes('whatsapp')
+      ? [
+          listFormat(locale, { type: 'conjunction' }).format(
+            row.channels.map((channel) => t(CHANNEL_WORD[channel])),
+          ),
+        ]
+      : []),
     row.noRecipientsLeft
       ? t('eventMessages.noRecipientsLeft')
       : t(row.sending ? 'eventMessages.reachedSoFar' : 'eventMessages.reached', counts),
