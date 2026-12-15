@@ -12,14 +12,17 @@ use App\Entity\Organisation;
 use App\Entity\User;
 use App\Enum\AccountMail;
 use App\Enum\CatalogueLimit;
+use App\Enum\Plan;
 use DateTimeImmutable;
 use Psl\Str;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 final readonly class PlanAskMailer
 {
     public function __construct(
         private UserMailer $userMailer,
+        private TranslatorInterface $translator,
         #[Autowire(env: 'CORS_WEB_ORIGIN')]
         private string $webOrigin,
     ) {
@@ -43,18 +46,17 @@ final readonly class PlanAskMailer
         if ($asker->invitee) {
             $refusal = $this->userMailer->line('planAsk.title.accept', $locale, ['organisation' => $organisation->getName()]);
         } else {
-            $plan = Str\capitalize($plan);
             $prefix = null === $raised ? 'planAsk.' : 'planAsk.raised.';
             $figure = ['used' => $used, 'allowed' => $allowed];
             $refusal = Str\join([
                 $this->userMailer->line($prefix . 'title.' . $limit->value, $locale, ['allowed' => $allowed]),
                 ...(null === $raised ? [] : [$this->userMailer->line('planAsk.raised.until', $locale, [
                     'until' => $this->userMailer->deadline($raised['endsAt']->modify('-1 minute'), $owner, $locale),
-                    'plan' => $plan,
+                    'plan' => Plan::from($plan)->label($this->translator, $locale),
                     'planAllowed' => $raised['planAllowed'],
                 ])]),
                 ...(null === $event ? [] : [$this->userMailer->line('planAsk.event', $locale, ['event' => $event->getName()])]),
-                $this->userMailer->line($prefix . 'figure.' . $limit->value, $locale, null === $raised ? [...$figure, 'plan' => $plan] : $figure),
+                $this->userMailer->line($prefix . 'figure.' . $limit->value, $locale, null === $raised ? [...$figure, 'plan' => Str\capitalize($plan)] : $figure),
             ], "\n");
         }
 
