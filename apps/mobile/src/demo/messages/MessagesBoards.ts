@@ -81,6 +81,10 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
     'a message to many marked done',
     'Done by Folake Adeyemi at 10:05. Mark as waiting puts it back in Needs you',
   ],
+  manyDoneReadOnly: [
+    'a message to many marked done, read-only',
+    'Kofi Mensah reads Done by Folake Adeyemi at 10:05, with neither action',
+  ],
   channelReply: ['a reply by a channel', 'Kwame Mensah answered the text by SMS'],
   noticeCost: ['the notice’s cost', 'Lucía Ortega, told by WhatsApp: 4 credits, 1,496 after'],
   noticeWaits: ['too few credits', '1 WhatsApp message will wait; tell them now by email'],

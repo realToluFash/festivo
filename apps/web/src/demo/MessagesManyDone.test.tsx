@@ -68,6 +68,19 @@ describe('a message to many marked done and waiting (sc-3976, AC 23)', () => {
     expect(within(list()).queryByText(/^Not reached/)).toBeNull();
   });
 
+  it(
+    'opens marked done for a read-only member: who marked it, and neither action',
+    SLOW,
+    async () => {
+      await messages('manyDoneReadOnly');
+
+      expect(within(list()).getByRole('heading', { name: 'Needs you · 4' })).toBeDefined();
+      expect(screen.getByText('Done by Folake Adeyemi at 10:05.')).toBeDefined();
+      expect(within(head()).queryByRole('button', { name: 'Mark as waiting' })).toBeNull();
+      expect(within(head()).queryByRole('button', { name: 'Mark as done' })).toBeNull();
+    },
+  );
+
   it('E marks the open message to many done and waiting', SLOW, async () => {
     await messages('manyNeedsYou');
 

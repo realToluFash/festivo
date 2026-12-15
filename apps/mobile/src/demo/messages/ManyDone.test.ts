@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { type Action, type Messages, reduce, sectionsOf, startOf } from './MessagesModel.ts';
+import { readsOnly } from './NoticeStates.ts';
 
 function run(m: Messages, ...actions: Action[]): Messages {
   return actions.reduce(reduce, m);
@@ -35,6 +36,17 @@ describe('a message to many marked done and waiting (sc-3976, AC 23)', () => {
 
     expect(m.manyDone).toEqual({ parking: '10:05' });
     expect(sectionsOf(m).done[0]).toEqual(parking);
+  });
+
+  it('opens marked done for a read-only member, who can mark nothing', () => {
+    const m = startOf('manyDoneReadOnly', false);
+
+    expect(readsOnly(m)).toBe(true);
+    expect(m.manyDone).toEqual({ parking: '10:05' });
+    expect(sectionsOf(m).done[0]).toEqual(parking);
+    expect(run(m, { type: 'markManyWaiting', key: 'parking' }).manyDone).toEqual({
+      parking: '10:05',
+    });
   });
 
   it('leaves the guests’ Done as it was', () => {

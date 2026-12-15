@@ -283,6 +283,7 @@ export const MESSAGES_STATES = [
   ...TO_STATES,
   'manyNeedsYou',
   'manyDone',
+  'manyDoneReadOnly',
   'notLoaded',
   'automaticSent',
   'automaticSentOpen',
@@ -1227,6 +1228,15 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
         ...BASE,
         open: { kind: 'many', key: 'parking' },
         manyDone: { parking: '10:05' },
+      };
+    case 'manyDoneReadOnly':
+      return {
+        ...BASE,
+        open: { kind: 'many', key: 'parking' },
+        manyDone: { parking: '10:05' },
+        noManage: true,
+        reader: NO_MANAGE_READER,
+        stopping: { ...NO_STOPS, manage: false },
       };
     case 'answered':
       return {
@@ -2257,8 +2267,10 @@ export function reduce(m: Messages, action: Action): Messages {
     case 'markWaiting':
       return { ...m, done: m.done.filter((key) => key !== action.key) };
     case 'markManyDone':
-      return { ...m, manyDone: { ...m.manyDone, [action.key]: NOW } };
+      return readsOnly(m) ? m : { ...m, manyDone: { ...m.manyDone, [action.key]: NOW } };
     case 'markManyWaiting':
+      if (readsOnly(m)) return m;
+
       return {
         ...m,
         manyDone: Object.fromEntries(

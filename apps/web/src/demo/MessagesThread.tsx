@@ -890,7 +890,7 @@ function ManyThread({
 }) {
   const { inbox, to: event } = useInbox();
   const doneAt = inbox.done.includes(id) ? inbox.doneAt[id] : undefined;
-  const reader = readerOf(state)?.name ?? READER;
+  const reader = event.manage ? (readerOf(state)?.name ?? READER) : READER;
   const { first, fixed, to, world, title } = manyOf(inbox, id);
   const resending = inbox.resend?.thread === id;
   const toThem = id === 'invite' || first?.invite != null;

@@ -234,6 +234,7 @@ const NOBODY_LEFT_STATES = [
 const MANY_DONE_STATES = [
   { key: 'manyNeedsYou', name: 'A message to many in Needs you, Mark as done' },
   { key: 'manyDone', name: 'A message to many marked done, Mark as waiting' },
+  { key: 'manyDoneReadOnly', name: 'A message to many marked done, read-only member' },
 ] as const;
 
 export const MESSAGE_STATES = [
@@ -4202,6 +4203,7 @@ function stateSeedOf(state: MessagesState | null): Inbox {
     case 'manyNeedsYou':
       return { ...base, pane: open('parking') };
     case 'manyDone':
+    case 'manyDoneReadOnly':
       return {
         ...base,
         done: ['parking', 'marta'],

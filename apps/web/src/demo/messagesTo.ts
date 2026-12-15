@@ -753,7 +753,11 @@ export function useTo(state: MessagesState | null): ToApi {
     state,
     book,
     setBook,
-    manage: state !== 'noManage' && state !== 'stoppedNoManage' && state !== 'readOnly',
+    manage:
+      state !== 'noManage' &&
+      state !== 'stoppedNoManage' &&
+      state !== 'readOnly' &&
+      state !== 'manyDoneReadOnly',
     view,
     addresses: state !== 'chooseNoAddresses',
     refused,
