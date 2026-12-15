@@ -66,6 +66,7 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **14 Dec 2026. Clock-out reminders for staff** (sc-173978 for sc-12923, `messagesCounts:staff.clock_out_reminder.*` and `staff.shift_text.clock_out`). The lock-screen title leads with “You are still clocked in” before the event name, so the reason stays visible if the title is clipped. Both channels say “Clock out when you leave” so staff who are still working know when to act. In the text, the clock-out link follows that instruction.
 - **14 Dec 2026. Table counts and companion seats in assistant proposals** (sc-173976). A cost card shows the table change as “2 → 1 table”, with the unit agreeing with the new count. The seating card uses “2 guests of {{name}}” when their named guest is no longer in that row. A proposed chair for an unnamed companion reads “Proposed: held for a companion”, using the same wording as an accepted chair after the prefix.
 - **14 Dec 2026. Importing a pasted guest list** (sc-172642 for sc-171854). Use **pasted list** for the source and **guest list** for the event’s guests. The row limit counts lines in the paste. The event limit and ceiling count people, including companions.
 
