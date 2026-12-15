@@ -22,6 +22,33 @@ describe('Who it reached, wired as the demo has it (sc-3966)', () => {
     expect(pane).toContain('if (view.show !== picked) setPicked(view.show);');
   });
 
+  it('focuses the no-recipients heading on phone and tablet', () => {
+    expect(page).toContain('const noRecipientsLeft = shown?.noRecipientsLeft === true;');
+    expect(page).toContain('ref={noRecipientsLeft ? undefined : headRef}');
+    expect(page).toContain('headRef={phone && !noRecipientsLeft ? undefined : headRef}');
+    expect(page).toContain('moveScreenReaderFocus(headRef.current ?? chipRef.current)');
+    expect(pane).toContain('const listHead = headRef ?? ownHead;');
+    expect(pane).toMatch(
+      /noRecipientsLeft=\{message\.noRecipientsLeft === true\}\s+head=\{head\}\s+headRef=\{listHead\}/,
+    );
+    expect(screen).toMatch(
+      /const title = noRecipientsLeft\s+\? t\('eventMessages\.noRecipientsLeft'\)/,
+    );
+    expect(screen).toMatch(
+      /<Text\s+ref=\{noRecipientsLeft \? headRef : undefined\}[^>]*accessibilityRole="header"[^>]*>\s*\{title\}/,
+    );
+  });
+
+  it('hides the filter, guest rows and Resend when no recipients remain', () => {
+    expect(pane).toContain('open={filtering && !message.noRecipientsLeft}');
+    expect(screen).toMatch(
+      /\{!noRecipientsLeft && \(\s*<View>\s*<View style=\{styles\.headRow\}>[\s\S]*?testID="messages\.reached\.filter"[\s\S]*?\{view\.sections\.map\([\s\S]*?<Person[\s\S]*?\)\}\s*<\/ScrollView>/,
+    );
+    expect(screen).toMatch(
+      /\{!noRecipientsLeft && view\.resend > 0 && \([\s\S]*?testID="messages\.resend"/,
+    );
+  });
+
   it('saves a fix against the guest as read, with its tag, then offers Send to {name} again', () => {
     expect(pane).toContain('.guest(event.id, guestId)');
     expect(pane).toContain('const edit = fixedGuestOf(guest, fix, typed);');

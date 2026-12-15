@@ -5780,6 +5780,7 @@
     "stateBounced": "Rejeté",
     "stateNotSent": "Non envoyé",
     "stateQueued": "Envoi en cours…",
+    "noRecipientsLeft": "Plus aucun destinataire sur la liste des invités",
     "whoItReached": "Qui l’a reçu",
     "who": {
       "everyone": "Tout le monde",

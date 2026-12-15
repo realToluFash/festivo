@@ -416,7 +416,9 @@ export function rowLine(
 
   return [
     toWords(t, first),
-    row.sending ? t('eventMessages.reachedSoFar', counts) : t('eventMessages.reached', counts),
+    row.noRecipientsLeft
+      ? t('eventMessages.noRecipientsLeft')
+      : t(row.sending ? 'eventMessages.reachedSoFar' : 'eventMessages.reached', counts),
   ].join(' · ');
 }
 

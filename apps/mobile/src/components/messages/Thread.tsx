@@ -465,14 +465,18 @@ export function SentMessage({
         notCancelled
       ) : (
         <View style={styles.right}>
-          <View style={styles.receipt}>
-            <ReachBar
-              parts={[{ key: 'delivered', mark: 'delivered', count: counts.count }]}
-              of={counts.total}
-            />
-          </View>
+          {!message.noRecipientsLeft && (
+            <View style={styles.receipt}>
+              <ReachBar
+                parts={[{ key: 'delivered', mark: 'delivered', count: counts.count }]}
+                of={counts.total}
+              />
+            </View>
+          )}
           <Text size={14} weight="semibold" style={[styles.figures, styles.end]}>
-            {t('eventMessages.reached', counts)}
+            {message.noRecipientsLeft
+              ? t('eventMessages.noRecipientsLeft')
+              : t('eventMessages.reached', counts)}
           </Text>
           <WhoItReached onWho={onWho} />
         </View>

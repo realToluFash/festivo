@@ -8511,6 +8511,7 @@
     "stateBounced": "Rebotado",
     "stateNotSent": "No enviado",
     "stateQueued": "Enviando…",
+    "noRecipientsLeft": "Ya no hay destinatarios en la lista de invitados",
     "whoItReached": "A quién ha llegado",
     "closedDraft": "Este evento es un borrador. Publíquelo para escribir a sus invitados.",
     "closedEnded": "Este evento terminó hace más de 30 días, así que ya no puede escribir a sus invitados.",

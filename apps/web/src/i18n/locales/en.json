@@ -8055,6 +8055,7 @@
     "stateBounced": "Bounced",
     "stateNotSent": "Not sent",
     "stateQueued": "Sending…",
+    "noRecipientsLeft": "No recipients remain on the guest list",
     "whoItReached": "Who it reached",
     "closedDraft": "This event is a draft. Make it live to write to your guests.",
     "closedEnded": "This event finished more than 30 days ago, so you can no longer write to its guests.",
