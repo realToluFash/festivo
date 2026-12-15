@@ -582,8 +582,6 @@ export interface InviteDraft {
   answers?: readonly WaLanguage[];
   /** sc-178811: the guest list did not load, and this many more Try agains fail too. */
   listFails?: number;
-  /** sc-178811: Preview was pressed while the list had failed, so the line under it says so. */
-  listLine?: boolean;
 }
 
 export interface InviteOut {
@@ -796,9 +794,9 @@ export function inviteSeedOf(state: string | null): InviteSeed | null {
     case 'invitePreviewSms':
       return draft(NOT_YET_INVITED, 'preview', { ...WITH_NOTE, previewAs: 'yusuf' });
     case 'inviteListFailed':
-      return draft(NOT_YET_INVITED, 'write', { ...NO_NOTE, listFails: 0, listLine: true });
+      return draft(NOT_YET_INVITED, 'write', { ...NO_NOTE, listFails: 0 });
     case 'inviteListFailedAgain':
-      return draft(NOT_YET_INVITED, 'write', { ...NO_NOTE, listFails: 1, listLine: true });
+      return draft(NOT_YET_INVITED, 'write', { ...NO_NOTE, listFails: 1 });
     case 'invitePreviewUnicode':
       return draft(guestAudience('lucia'), 'preview', {
         ...NO_NOTE,

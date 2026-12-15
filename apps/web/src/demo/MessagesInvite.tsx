@@ -107,18 +107,19 @@ export function InviteCompose() {
   const later = useLater();
   const [listTries, setListTries] = useState(0);
   const [listChecking, setListChecking] = useState(false);
+  const bones = useRef<ReturnType<typeof setTimeout>>(undefined);
   const waitingForList = draft?.step === 'preview' && draft.invite?.listFails != null;
 
   useEffect(() => viewed(), [viewed]);
 
   useEffect(() => {
-    if (!waitingForList || draft?.invite == null) return;
-    const failed = { ...draft.invite, listLine: true };
-
-    later(FILL_MS, () => {
-      act({ kind: 'draft', draft: { step: 'write', invite: failed } });
+    if (!waitingForList) return;
+    bones.current = setTimeout(() => {
+      act({ kind: 'draft', draft: { step: 'write' } });
       focus('preview');
-    });
+    }, FILL_MS);
+
+    return () => clearTimeout(bones.current);
   }, [waitingForList]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (draft?.invite == null) return null;
@@ -171,7 +172,8 @@ export function InviteCompose() {
         setListTries((tries) => tries + 1);
         return;
       }
-      const { listFails: _failed, listLine: _line, ...loaded } = invite;
+      clearTimeout(bones.current);
+      const { listFails: _failed, ...loaded } = invite;
 
       act({ kind: 'draft', draft: { invite: loaded } });
       focus('preview');
@@ -284,7 +286,7 @@ export function InviteCompose() {
             refused={refused}
             previewOff={listFailed ? null : first == null ? PW.nobodyToPreview : null}
             listFailed={
-              invite.listLine === true ? (
+              listFailed ? (
                 <ListFailed
                   key={listTries}
                   again={listTries > 0}

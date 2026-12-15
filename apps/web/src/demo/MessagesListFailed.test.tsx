@@ -89,6 +89,33 @@ describe('The invitation’s Preview when the guest list did not load (sc-178811
     expect(screen.queryByText(FAILED)).toBeNull();
   });
 
+  it('lets Try again answer when Preview is pressed while it asks', SLOW, async () => {
+    await messages('inviteListFailedAgain');
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    fireEvent.click(preview());
+    await seconds(4);
+
+    const retry = screen.getByRole('button', { name: 'Try again' });
+
+    expect(retry.getAttribute('aria-busy')).not.toBe('true');
+    expect(screen.getByRole('alert').textContent).toContain(FAILED);
+    fireEvent.click(retry);
+    await seconds(2);
+    expect(screen.queryByText(FAILED)).toBeNull();
+  });
+
+  it('keeps the list Try again loaded while Preview was filling in', SLOW, async () => {
+    await messages('inviteListFailed');
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    fireEvent.click(preview());
+    await seconds(4);
+
+    expect(screen.queryByText(FAILED)).toBeNull();
+    expect(
+      await screen.findByRole('heading', { level: 3, name: 'As Bisi Adewale will see it' }),
+    ).toBeDefined();
+  });
+
   it('sends nothing to the API', SLOW, async () => {
     const fetched = vi.spyOn(globalThis, 'fetch');
 
