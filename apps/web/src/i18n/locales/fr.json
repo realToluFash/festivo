@@ -12700,7 +12700,7 @@
   },
   "tellGuests": {
     "toName": "À {{name}}",
-    "toGone": "To a guest no longer on the guest list",
+    "toGone": "À une personne qui n’est plus sur la liste des invités",
     "toInvited": "Aux invités, sauf ceux qui ne viennent pas",
     "toEveryone": "À tous les invités",
     "toPaused": "Aux personnes prévenues de la pause",

@@ -747,7 +747,7 @@ final readonly class GuestMessageSender
         $instead = $whatsAppDropped ? 0 : $instead;
         [$texts, $whatsApp, $forecast] = $this->priced($event, $texts, $whatsApp, $kind, $rates, $category, $before, $sentMessage, $changeLines);
 
-        return new GuestMessagePlan($deliveries, $texts, $channels, $forecast->credits, $forecast->creditsAfter, $whatsApp, $instead, [], $alreadyInvited, $choiceOffered, $forecast->formulaRates);
+        return new GuestMessagePlan($deliveries, $texts, $channels, $forecast->credits, $forecast->creditsAfter, $whatsApp, $instead, [], $alreadyInvited, $choiceOffered, $forecast->formulaRates, $forecast->heldCredits);
     }
 
     /**

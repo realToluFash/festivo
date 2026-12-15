@@ -365,7 +365,9 @@ export interface TrySmsWords {
 /** Try SMS instead, pressed: the guest's own text counted, what it uses, and either wait; nothing is sent until Send by SMS. */
 export function trySmsWords(t: TFunction, check: TrySmsCheck, locale: string): TrySmsWords {
   const held = check.textsHeld > 0;
-  const uses = t('eventMessages.who.textUses', { count: check.credits?.used ?? 0 });
+  const uses = t('eventMessages.who.textUses', {
+    count: check.smsCredits,
+  });
 
   return {
     count:

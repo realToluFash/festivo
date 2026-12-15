@@ -7755,6 +7755,42 @@ describe('Who it reached, per person (sc-3966)', () => {
     );
   });
 
+  it('shows receipt times in the event zone and omits times from unsuccessful deliveries', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-10-26T23:30:00Z'));
+    try {
+      await openWho({
+        'GET /api/events/ev_1/messages/m_1': () =>
+          json({
+            message: {
+              ...sentWith({}),
+              deliveries: [
+                {
+                  ...line('g_ada', 'Ada Obi', 'delivered'),
+                  at: '2026-10-26T23:21:00Z',
+                },
+                line('g_kemi', 'Kemi Bello', 'reported_as_spam'),
+                line('g_olu', 'Olu Bello', 'bounced'),
+                line('g_sophie', 'Sophie Laurent', 'not_sent', 'unsubscribed'),
+              ],
+            },
+          }),
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
+      fireEvent.click(screen.getByRole('menuitemradio', { name: /^Everyone/ }));
+
+      const text = (name: string) =>
+        screen.getByText(name).closest('li')?.querySelector('.mg-person-lines > li')?.textContent;
+
+      expect(text('Ada Obi')).toBe('Email · Delivered · 00:21');
+      expect(text('Kemi Bello')).toMatch(/^Email · Reported as spam · .+16:00$/u);
+      expect(text('Olu Bello')).not.toMatch(/\d{2}:\d{2}/u);
+      expect(text('Sophie Laurent')).toBe('Email · Not sent · Unsubscribed');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('says Delivery not confirmed under a text or WhatsApp Sent a day ago, and Waiting until 09:00 under one waiting for their morning', async () => {
     const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
     const by = (
@@ -7794,10 +7830,10 @@ describe('Who it reached, per person (sc-3966)', () => {
         ?.querySelector('.mg-person-lines > li') as HTMLElement;
 
     const amaka = lineOf('Not confirmed · 2', 'Amaka Eze');
-    expect(amaka.textContent).toMatch(/^SMS · Sent · Delivery not confirmed · .+$/u);
+    expect(amaka.textContent).toBe('SMS · Sent · Delivery not confirmed');
     expect(amaka.querySelector('.mg-mark.is-unconfirmed')).not.toBeNull();
     const priya = lineOf('Not confirmed · 2', 'Priyanka Nair');
-    expect(priya.textContent).toMatch(/^WhatsApp · Sent · Delivery not confirmed · /u);
+    expect(priya.textContent).toBe('WhatsApp · Sent · Delivery not confirmed');
     expect(priya.querySelector('.mg-mark.is-unconfirmed')).not.toBeNull();
 
     const ben = lineOf('In progress · 3', 'Ben Okafor');
@@ -7890,6 +7926,7 @@ describe('Who it reached, per person (sc-3966)', () => {
     peopleWaiting: 0,
     credits: { used: 62, after: 1438 },
     rates: 'sealed',
+    smsCredits: 62,
     sms: { parts: 1, unicode: false, characters: 154 },
     ...over,
   });
@@ -8013,7 +8050,13 @@ describe('Who it reached, per person (sc-3966)', () => {
       'GET /api/events/ev_1/messages/m_1': () =>
         json({ message: { ...sentWith({}), textable: ['g_olu'] } }),
       'POST /api/events/ev_1/messages/m_1/try-sms/g_olu/check': () =>
-        json(trySmsCheck({ textsWaiting: 1, textsHeld: 1, credits: { used: 62, after: 0 } })),
+        json(
+          trySmsCheck({
+            textsWaiting: 1,
+            textsHeld: 1,
+            credits: { used: 0, after: 0 },
+          }),
+        ),
     });
     const olu = screen.getByText('Olu Bello').closest('li') as HTMLElement;
     fireEvent.click(within(olu).getByRole('button', { name: 'Try SMS instead' }));
@@ -8022,6 +8065,7 @@ describe('Who it reached, per person (sc-3966)', () => {
       await within(olu).findByText(/^This text waits until \d\d:00, their time\.$/),
     ).toBeTruthy();
     expect(within(olu).getByText('1 SMS message will wait for credits.')).toBeTruthy();
+    expect(within(olu).getByText('This text uses 62 credits.')).toBeTruthy();
     expect(olu.textContent).not.toContain('Credits after sending');
 
     fireEvent.click(within(olu).getByRole('button', { name: 'Cancel' }));
@@ -8107,7 +8151,7 @@ describe('Who it reached, per person (sc-3966)', () => {
     expect(olu.textContent).toContain(
       'Their email address has changed since. Nothing has been sent to it yet.',
     );
-    expect(olu.textContent).toContain('Bounced · ');
+    expect(within(olu).getByText('Email · Bounced')).toBeTruthy();
     expect(within(olu).queryByRole('button', { name: 'Fix email address' })).toBeNull();
     expect(within(olu).getByRole('button', { name: 'Mark as told in person' })).toBeTruthy();
   });
