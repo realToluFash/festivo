@@ -54,6 +54,12 @@ export const PASTE_ON_LIST = [
   'Bola Adeyemi +234 809 777 1212',
 ].join('\n');
 
+/** A row with Emeka Obi's mobile and Ngozi Eze's email: it meets Emeka Obi, first on the list, and Ngozi Eze once he is deleted. */
+export const PASTE_ON_TWO = [
+  'Emeka Obi +234 802 555 0101 ngozi.eze@mail.com',
+  'Bola Adeyemi +234 809 777 1212',
+].join('\n');
+
 export function longList(rows: number): string {
   return Array.from(
     { length: rows },
@@ -409,11 +415,12 @@ function mobileAt(row: number, numbers: number, decisions: PasteDecisions): numb
 
 type Listed = { guest: OnGuest; same: 'email' } | { guest: OnGuest; same: 'mobile'; mine: number };
 
-/** sc-3781's Already on the list, as read: the guest with the row's usable email, then the guest with each number the row could be saved with. */
+/** sc-3781's Already on the list, as read: each guest the row's usable email or a number it could be saved with meets, in the list's order, as the product picks the first. */
 function listedOf(row: PastedRow, org: Org, guests: readonly OnGuest[]): Listed[] {
   if (guests.length === 0) return [];
   const email = shaped(row.email) ? row.email.toLowerCase() : null;
   const byEmail = guests.find((guest) => email != null && guest.email?.toLowerCase() === email);
+  const order = (one: Listed) => guests.indexOf(one.guest);
 
   return [
     ...(byEmail == null ? [] : [{ guest: byEmail, same: 'email' as const }]),
@@ -423,7 +430,7 @@ function listedOf(row: PastedRow, org: Org, guests: readonly OnGuest[]): Listed[
       );
       return guest == null ? [] : [{ guest, same: 'mobile' as const, mine }];
     }),
-  ];
+  ].sort((one, other) => order(one) - order(other));
 }
 
 /** The guest the row meets once decided: its usable email, or else the number it will be saved with; none while that number is unchosen or left empty. */
@@ -854,7 +861,7 @@ export function workedApplied(rows: readonly PasteRow[]): {
   return { decisions: applyPaste(first, like, 'code'), bulks: { 2: { key: 'code', rows: like } } };
 }
 
-/** sc-129650 on a paste: Create refuses the first row decided as Update their details, its guest deleted since; it reopens undecided as Not accepted. */
+/** sc-129650 on a paste: Create refuses the first row decided as Update their details, its guest deleted since. It reopens undecided: Already on the list against the guest its email or mobile still meets, or else Not accepted. */
 export function refusePasteGone(
   rows: readonly PasteRow[],
   decisions: PasteDecisions,
@@ -864,6 +871,13 @@ export function refusePasteGone(
   );
   const guest = hit == null ? null : firstListed(hit, decisions)?.guest;
   if (hit == null || guest == null) return null;
+  const left = hit.listed.filter((one) => one.guest !== guest);
+  if (firstListed({ ...hit, listed: left }, decisions) != null)
+    return {
+      rows: rows.map((row) => (row.row === hit.row ? { ...row, listed: left } : row)),
+      decisions: undoPart(decisions, hit.row, 'onList'),
+      row: hit.row,
+    };
   const gone: Issue = {
     part: 'onList',
     kind: 'gone',

@@ -269,6 +269,29 @@ describe('Or paste a list, on Import in the web’s demo (sc-171854)', () => {
     expect(document.querySelector('.gi-step-body')?.textContent).not.toMatch(/file|spreadsheet/iu);
   });
 
+  it('reopens a row whose updated guest was deleted against the guest its email still meets', async () => {
+    await opened('pasteOtherCreate');
+    const foot = document.querySelector<HTMLElement>('.gi-step-body .gi-foot');
+    if (foot == null) throw new Error('No foot');
+    fireEvent.click(within(foot).getAllByRole('button').at(-1) as HTMLElement);
+
+    const other = await screen.findByText(
+      'Ngozi Eze is already on the list, with the same email.',
+      {},
+      { timeout: 5000 },
+    );
+
+    expect(row(1).contains(other)).toBe(true);
+    expect(within(row(1)).queryByText(/no longer on the list/u)).toBeNull();
+    expect(screen.getByText(/Row 1 was not accepted, so nothing was created/u)).toBeDefined();
+    expect(within(row(1)).getByRole('button', { name: 'Skip this row' })).toBeDefined();
+    fireEvent.click(within(row(1)).getByRole('button', { name: 'Update their details' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Decided/u }));
+    expect(
+      within(row(1)).getByText('Their details are updated from your pasted list'),
+    ).toBeDefined();
+  });
+
   it('closes an earlier file refusal when the box opens', async () => {
     await opened('refusedType');
     fireEvent.click(screen.getByRole('button', { name: 'Or paste a list' }));
