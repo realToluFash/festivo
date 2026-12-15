@@ -215,6 +215,9 @@ describe('Costs (sc-164045)', () => {
     const buttons = Array.from(ask.querySelectorAll('button')).map((one) => one.textContent);
     expect(buttons).toEqual([CSW.keepEditing, CSW.leave]);
     expect(document.activeElement?.textContent).toBe(CSW.keepEditing);
+    expect(ask.classList.contains('dialog')).toBe(true);
+    expect(ask.querySelector('.desk-ask')).toBeNull();
+    expect((document.activeElement as HTMLElement).className).toBe('link-button');
   });
 
   it('is not found without budget.read or menu.manage', SLOW, async () => {
