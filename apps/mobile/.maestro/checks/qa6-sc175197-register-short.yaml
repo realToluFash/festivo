@@ -11,4 +11,5 @@ appId: host.exp.Exponent
 - tapOn: { id: 'register.password' }
 - inputText: 'abc'
 - hideKeyboard
+- extendedWaitUntil: { visible: { id: 'register.password' }, timeout: 10000 }
 - takeScreenshot: register-short
