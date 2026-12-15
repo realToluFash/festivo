@@ -411,7 +411,8 @@ link, which in Expo Go lands on Home (sc-22740): each starts from Home or from a
   form only while they are up, through `keys-away.yaml`, and never as a precaution before a tap.
 - **After a cold start the first tap on a Security row can be lost.** Tap it in a `repeat`
   `while: notVisible:` on what it opens, as `open-password-row.yaml` does for the Password row
-  (`OPENS` is the testID the row opens); a check that opens that row calls it (sc-74820).
+  (`OPENS` is the testID the row opens); a check that opens that row calls it, bar `checks/sc28122-pw-*.yaml`,
+  which tap it inside their own repeat (sc-74820).
 - **Expo Go is the app**, so `appId` is `host.exp.Exponent` and the flow opens the project
   with `openLink`. A standalone build would use `com.soirely.app` and `launchApp`. On Android
   the package is `host.exp.exponent`, in lower case. Write iOS's: `qa-env.mjs maestro --android`
