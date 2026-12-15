@@ -1201,7 +1201,15 @@ function manyMark(
   const { m } = talk;
   const at = m.manyDone[key];
 
-  if (readsOnly(m)) return {};
+  const line =
+    at == null ? undefined : (
+      <SystemLine
+        text={say.doneByMany(readsOnly(m) ? READER : (m.reader ?? READER), at)}
+        glyph="tick"
+      />
+    );
+
+  if (readsOnly(m)) return { line };
   if (at != null)
     return {
       right: (
@@ -1211,7 +1219,7 @@ function manyMark(
           testID="messages.waiting"
         />
       ),
-      line: <SystemLine text={say.doneByMany(m.reader ?? READER, at)} glyph="tick" />,
+      line,
     };
   if (!missed) return {};
 
