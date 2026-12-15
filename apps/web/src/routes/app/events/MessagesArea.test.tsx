@@ -7890,6 +7890,7 @@ describe('Who it reached, per person (sc-3966)', () => {
     peopleWaiting: 0,
     credits: { used: 62, after: 1438 },
     rates: 'sealed',
+    smsCredits: 62,
     sms: { parts: 1, unicode: false, characters: 154 },
     ...over,
   });
@@ -8013,7 +8014,13 @@ describe('Who it reached, per person (sc-3966)', () => {
       'GET /api/events/ev_1/messages/m_1': () =>
         json({ message: { ...sentWith({}), textable: ['g_olu'] } }),
       'POST /api/events/ev_1/messages/m_1/try-sms/g_olu/check': () =>
-        json(trySmsCheck({ textsWaiting: 1, textsHeld: 1, credits: { used: 62, after: 0 } })),
+        json(
+          trySmsCheck({
+            textsWaiting: 1,
+            textsHeld: 1,
+            credits: { used: 0, after: 0 },
+          }),
+        ),
     });
     const olu = screen.getByText('Olu Bello').closest('li') as HTMLElement;
     fireEvent.click(within(olu).getByRole('button', { name: 'Try SMS instead' }));
@@ -8022,6 +8029,7 @@ describe('Who it reached, per person (sc-3966)', () => {
       await within(olu).findByText(/^This text waits until \d\d:00, their time\.$/),
     ).toBeTruthy();
     expect(within(olu).getByText('1 SMS message will wait for credits.')).toBeTruthy();
+    expect(within(olu).getByText('This text uses 62 credits.')).toBeTruthy();
     expect(olu.textContent).not.toContain('Credits after sending');
 
     fireEvent.click(within(olu).getByRole('button', { name: 'Cancel' }));

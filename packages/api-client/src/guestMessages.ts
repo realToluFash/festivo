@@ -171,8 +171,9 @@ export interface ResendCheck extends GuestMessageCheck {
   notConfirmed: number;
 }
 
-/** Try SMS instead's check (sc-3966): the send check for one text, with the guest's own text counted. */
+/** Try SMS instead's check (sc-3966): the guest's text counted and priced, even when it waits for credits. */
 export interface TrySmsCheck extends GuestMessageCheck {
+  smsCredits: number;
   sms: { parts: number; unicode: boolean; characters: number } | null;
 }
 

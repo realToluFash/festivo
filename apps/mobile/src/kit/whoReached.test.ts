@@ -323,13 +323,23 @@ describe('Who it reached: a text waiting out the night, and one not confirmed (s
 describe('Try SMS instead, checked before it sends (sc-3966)', () => {
   const check: TrySmsCheck = {
     people: 1,
-    channels: { email: 0, sms: 1, whatsapp: 0 },
+    toldByEmail: 0,
+    toldByTexts: 1,
+    toldByWhatsApp: 0,
+    cantBeTold: [],
+    cantBeToldByTexts: [],
+    cantBeToldByWhatsApp: [],
+    insteadOfTexts: 0,
     sms: { parts: 2, unicode: false, characters: 180 },
+    smsCredits: 2,
     credits: { used: 2, after: 98 },
     textsWaiting: 0,
     textsHeld: 0,
+    whatsAppWaiting: 0,
+    whatsAppHeld: 0,
+    peopleWaiting: 0,
     rates: 'r1',
-  } as unknown as TrySmsCheck;
+  };
 
   it('counts the text and the credits it uses', () => {
     expect(trySmsWords(t, check, 'en')).toEqual({
@@ -342,7 +352,11 @@ describe('Try SMS instead, checked before it sends (sc-3966)', () => {
   });
 
   it('says a text held for credits waits, and one in quiet hours goes at nine', () => {
-    const words = trySmsWords(t, { ...check, textsHeld: 1, textsWaiting: 1 }, 'en');
+    const words = trySmsWords(
+      t,
+      { ...check, credits: { used: 0, after: 0 }, textsHeld: 1, textsWaiting: 1 },
+      'en',
+    );
 
     expect(words.uses).toBe('eventMessages.who.textUses 2');
     expect(words.waits).toBe('eventMessages.smsHeld 1');
