@@ -868,6 +868,8 @@
     "validation.guest_message_no_guests": "Cet événement n’a encore aucun invité à qui écrire.",
     "guest_message.idempotency_key_invalid": "Envoyez une Idempotency-Key de 1 à 100 caractères, ou aucune.",
     "guest_message.not_resendable": "Il ne reste personne à qui renvoyer ce message.",
+    "conversation.whatsapp_window_closed": "Nothing was sent. The 24 hours after their last WhatsApp message ran out while you were writing.",
+    "conversation.already_matched": "This sender is already matched to a guest. Use Change guest to move them.",
     "guest_message.idempotency_key_reused": "Cette Idempotency-Key a déjà été utilisée pour un autre message. Rien n’a été envoyé.",
     "guest_message.version_required": "Envoyez dans If-Match la version du message que vous avez lue.",
     "guest_message.changed_since": "Non enregistré. Quelqu’un d’autre a modifié ce message.",

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Messaging\Controller;
 
+use App\Domain\Messaging\Conversations\InboundReceiver;
 use App\Domain\Messaging\Interfaces\SmsRequestSignatureInterface;
 use App\Domain\Messaging\Sms\SmsKeywordAnswerer;
 use App\Domain\Messaging\Webhook\SmsStatusWebhook;
@@ -20,6 +21,7 @@ final readonly class SmsWebhookController
         private SmsRequestSignatureInterface $smsRequestSignature,
         private SmsKeywordAnswerer $smsKeywordAnswerer,
         private SmsStatusWebhook $smsStatusWebhook,
+        private InboundReceiver $inboundReceiver,
     ) {
     }
 
@@ -37,16 +39,22 @@ final readonly class SmsWebhookController
         return new Response(null, Response::HTTP_NO_CONTENT);
     }
 
-    /** The reply goes back as TwiML, so one text in is answered at most once. */
+    /** The reply goes back as TwiML, so one text in is answered at most once; what the guest wrote lands on them (sc-3976), and an unsigned text gets a 401 and changes nothing. */
     #[Route('/api/webhooks/sms/inbound', name: 'webhook_sms_inbound', methods: ['POST'])]
     public function inbound(Request $request): Response
     {
         if (!$this->smsRequestSignature->signs($request)) {
-            return new Response(null, Response::HTTP_FORBIDDEN);
+            return new Response(null, Response::HTTP_UNAUTHORIZED);
         }
 
         $from = $request->request->getString('From');
-        $reply = '' === $from ? null : $this->smsKeywordAnswerer->answer($from, $request->request->getString('Body'));
+        $body = $request->request->getString('Body');
+        $reply = '' === $from ? null : $this->smsKeywordAnswerer->answer($from, $body);
+
+        if ('' !== $from) {
+            $sid = $request->request->getString('MessageSid');
+            $this->inboundReceiver->text($from, $body, '' === $sid ? null : $sid);
+        }
         $message = null === $reply ? '' : '<Message>' . \htmlspecialchars($reply, \ENT_XML1) . '</Message>';
 
         return new Response('<?xml version="1.0" encoding="UTF-8"?><Response>' . $message . '</Response>', Response::HTTP_OK, ['Content-Type' => 'text/xml; charset=UTF-8']);

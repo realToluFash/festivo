@@ -47,6 +47,10 @@ final readonly class EmailSender implements ChannelSenderInterface
             ->subject($notification->subject)
             ->text($notification->body);
 
+        if (null !== $notification->replyTo) {
+            $email->replyTo($notification->replyTo);
+        }
+
         // A guest's email other than the invitation stays plain text until a design draws it (sc-99470).
         $html = $notification->html ?? (NotificationAudienceKind::Guest === $recipient->kind ? null : $this->memberEmailHtml->of($notification, $recipient->locale));
 

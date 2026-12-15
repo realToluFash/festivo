@@ -40,6 +40,10 @@ final readonly class WhatsAppSender implements ChannelSenderInterface
             throw new Unreachable('No mobile number.');
         }
 
+        if ($notification->whatsAppSession) {
+            return $this->whatsAppSender->sendSessionText($number, $notification->body);
+        }
+
         return $this->whatsAppSender->sendTemplate($number, $notification->whatsApp ?? throw new LogicException('A WhatsApp message goes only as an approved template.'));
     }
 }

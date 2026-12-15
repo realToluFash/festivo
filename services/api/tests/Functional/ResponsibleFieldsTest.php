@@ -10,6 +10,8 @@ use App\Entity\BudgetShareLink;
 use App\Entity\BudgetTemplate;
 use App\Entity\CalendarFeed;
 use App\Entity\Consultation;
+use App\Entity\ConversationDone;
+use App\Entity\ConversationSender;
 use App\Entity\CreditCorrection;
 use App\Entity\CreditPackPurchase;
 use App\Entity\DoorCode;
@@ -121,6 +123,8 @@ final class ResponsibleFieldsTest extends FunctionalTestCase
         CalendarFeed::class . '::user' => self::ACCOUNT,
         Consultation::class . '::bookedBy' => self::HISTORY,
         Consultation::class . '::ledBy' => self::UNLED,
+        ConversationDone::class . '::doneBy' => self::HISTORY,
+        ConversationSender::class . '::matchedBy' => self::HISTORY,
         CreditCorrection::class . '::askedBy' => self::REQUEST,
         CreditCorrection::class . '::decidedBy' => self::HISTORY,
         CreditPackPurchase::class . '::openedBy' => self::HISTORY,

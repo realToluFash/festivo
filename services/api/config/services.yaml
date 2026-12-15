@@ -195,7 +195,12 @@ services:
     App\Domain\Messaging\Controller\MailWebhookController:
         arguments:
             $secret: '%env(MAIL_WEBHOOK_SECRET)%'
+    App\Domain\Messaging\Webhook\MailProviderGate:
+        arguments:
             $allowedRanges: '%env(MAIL_WEBHOOK_ALLOWED_RANGES)%'
+    App\Domain\Messaging\Controller\MailInboundController:
+        arguments:
+            $secret: '%env(MAIL_INBOUND_SECRET)%'
     # Paddle's sandbox until epic 552 sets production keys; an empty secret refuses every webhook (sc-3933).
     App\Integrations\Paddle\PaddleApi:
         arguments:
