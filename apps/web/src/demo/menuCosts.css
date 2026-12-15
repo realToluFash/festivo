@@ -218,6 +218,14 @@
   min-height: var(--sizeHit);
 }
 
+/* At a desk the page scrolls, and the bar stops at its 48 px bottom padding (SettingsParts.css, .desk-page), so the clearance is the padding as well as the bar, as the product's. */
+@media (width > 40rem) {
+  .mcost-field,
+  .mcost-field input {
+    scroll-margin-bottom: calc(var(--mcostBar) + var(--spaceSm) + 48px);
+  }
+}
+
 @media (width <= 40rem) {
   .mcost-form {
     --mcostBar: calc(48px + var(--spaceSm) + 14px * 1.45 * 2 + var(--spaceMd) * 2 + 1px);
