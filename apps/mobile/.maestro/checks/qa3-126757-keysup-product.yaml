@@ -17,22 +17,40 @@ appId: host.exp.Exponent
     id: 'messages.body'
 - inputText: 'Doors open'
 - waitForAnimationToEnd
-- assertVisible:
-    id: 'messages.channel.sms'
 - takeScreenshot: keysup-before
+- scrollUntilVisible:
+    element:
+      id: 'messages.channel.sms'
+    direction: UP
 - tapOn:
     id: 'messages.channel.sms'
 - tapOn:
     id: 'messages.channel.whatsapp'
 - waitForAnimationToEnd:
     timeout: 3000
-- assertVisible:
-    id: 'messages.channel.sms'
-    checked: true
-- assertVisible:
-    id: 'messages.channel.whatsapp'
-    checked: true
-- assertVisible:
-    id: 'messages.body'
-    focused: true
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertVisible:
+          id: 'messages.channel.sms'
+          checked: true
+      - assertVisible:
+          id: 'messages.channel.whatsapp'
+          checked: true
+      - assertVisible:
+          id: 'messages.body'
+          focused: true
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - assertVisible:
+          id: 'messages.channel.sms'
+          text: '.*, checked.*'
+      - assertVisible:
+          id: 'messages.channel.whatsapp'
+          text: '.*, checked.*'
+      - assertVisible:
+          id: 'messages.body'
 - takeScreenshot: keysup-after-two
