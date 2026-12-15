@@ -74,6 +74,7 @@ export interface TheirWords {
 }
 
 export interface HostsAnswer {
+  notice?: 'message' | 'invitation';
   id: string;
   type: 'answer';
   text: string;
@@ -99,6 +100,7 @@ export interface Conversation {
   guestId?: string;
   senderId?: string;
   name?: string | null;
+  language?: string;
   address?: string | null;
   items: ConversationItem[];
   senders?: ConversationSender[];
@@ -108,6 +110,7 @@ export interface Conversation {
 
 /** The send check for an answer's notice, with the channels it was worked out on and the conversation's own. */
 export interface AnswerCheck extends GuestMessageCheck {
+  whatsAppSessionOpen?: boolean;
   channels: GuestMessageChannel[];
   ownChannels: GuestMessageChannel[];
 }

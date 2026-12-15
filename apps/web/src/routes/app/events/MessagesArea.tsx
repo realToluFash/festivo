@@ -1201,6 +1201,7 @@ export function MessagesArea({
               key={pane.key}
               desk={{
                 eventId: event.id,
+                organisationId: event.organisationId,
                 timeZone: event.timeZone,
                 manage,
                 whyOff: desk.whyOff,

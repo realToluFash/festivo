@@ -51,6 +51,7 @@ export type NotSentReason =
   | 'unsubscribed'
   | 'opted_out'
   | 'no_whatsapp_consent'
+  | 'whatsapp_notice_unavailable'
   | 'us_number'
   | 'provider_blocked'
   | 'failed'

@@ -8348,6 +8348,10 @@
     "appRemoved": "Aplicación de autenticación eliminada. Se lo hemos avisado por correo a {{email}}."
   },
   "eventMessages": {
+    "whatsAppNoticeUnavailableDelivery": "WhatsApp message unavailable in {{language}}",
+    "whatsAppNoticeUnavailable": "Soirely’s WhatsApp message cannot be sent in {{language}} at the moment.",
+    "answerWindowClosed": "Nothing was sent. The 24 hours after their last WhatsApp message ran out while you were writing.",
+    "answerWindowTemplate": "Send again to tell them with Soirely’s approved WhatsApp message.",
     "new": "Nuevo",
     "newMessage": "Nuevo mensaje",
     "done": "Listo",

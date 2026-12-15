@@ -7915,6 +7915,10 @@
     "appRemoved": "Authenticator app removed. We emailed {{email}} to say so."
   },
   "eventMessages": {
+    "whatsAppNoticeUnavailableDelivery": "WhatsApp message unavailable in {{language}}",
+    "whatsAppNoticeUnavailable": "Soirely’s WhatsApp message cannot be sent in {{language}} at the moment.",
+    "answerWindowClosed": "Nothing was sent. The 24 hours after their last WhatsApp message ran out while you were writing.",
+    "answerWindowTemplate": "Send again to tell them with Soirely’s approved WhatsApp message.",
     "new": "New",
     "newMessage": "New message",
     "done": "Done",

@@ -1,4 +1,4 @@
-import type { GuestDetails as Details } from '@soirely/api-client';
+import type { Conversation, GuestDetails as Details } from '@soirely/api-client';
 import {
   REPLY_KEY,
   companionShown,
@@ -11,12 +11,14 @@ import {
   answeredAsHousehold,
   householdCount,
   householdRows,
+  guestConversationSummary,
 } from '@soirely/domain';
-import { type ReactNode, type Ref, useContext, useEffect } from 'react';
+import { type ReactNode, type Ref, useContext, useEffect, useState } from 'react';
 import { StyleSheet, View, type ViewInstance } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
-import { dateLocale } from '../i18n/index.ts';
+import { api } from '../api.ts';
+import { currentLocale, dateLocale } from '../i18n/index.ts';
 import { type GuestReplies, guestRepliedLine, guestReplyBy } from '../kit/replyBy.ts';
 import type { Shown } from '../kit/eventsList.ts';
 import { markOf } from '../kit/guestRows.ts';
@@ -104,6 +106,7 @@ export function GuestDetails({
   onUnmark,
   onRecord,
   onRemind,
+  conversation,
   onAgree,
   onBack,
   onRetry,
@@ -143,6 +146,7 @@ export function GuestDetails({
   onRecord: () => void;
   /** Send reminder: New message with this guest alone chosen; null where it isn't offered (sc-155983). */
   onRemind: (() => void) | null;
+  conversation: { eventId: string; guestId: string; onOpen: () => void } | null;
   onAgree: () => void;
   onBack: () => void;
   onRetry: () => void;
@@ -538,11 +542,53 @@ export function GuestDetails({
           </Text>
         )
       )}
+      {manages && conversation != null && (
+        <TheirConversation key={conversation.guestId} {...conversation} />
+      )}
     </View>
   );
 }
 
 /** sc-55558: Tell them was pressed on the guest's own page. Already there when the details open, so not read out; the triangle and the words mark it, not the amber alone. */
+function TheirConversation({
+  eventId,
+  guestId,
+  onOpen,
+}: {
+  eventId: string;
+  guestId: string;
+  onOpen: () => void;
+}) {
+  const { t } = useTranslation();
+  const [conversation, setConversation] = useState<Conversation | null>(null);
+  useEffect(() => {
+    const request = new AbortController();
+    api.conversation(eventId, `guest:${guestId}`, { signal: request.signal }).then(
+      (found) => {
+        if (!request.signal.aborted) setConversation(found);
+      },
+      () => undefined,
+    );
+    return () => request.abort();
+  }, [eventId, guestId]);
+  const summary =
+    conversation == null ? null : guestConversationSummary(conversation, currentLocale(), t);
+  if (summary == null) return null;
+  return (
+    <View>
+      <BlockHead title={t('guestList.theirConversation')} />
+      <Row
+        title={t('guestList.conversationMessages', { count: summary.count })}
+        line={summary.line}
+        lead={<LineIcon name="chat" />}
+        opens
+        onPress={onOpen}
+        testID="guest.conversation"
+      />
+    </View>
+  );
+}
+
 function WrongPerson({
   name,
   replaceRef,

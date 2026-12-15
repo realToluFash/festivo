@@ -9,17 +9,21 @@ use App\Domain\Messaging\Model\Audience;
 use App\Domain\Messaging\Model\PlannedDelivery;
 use App\Domain\Messaging\Sms\SmsQuietHours;
 use App\Domain\Messaging\Sms\SmsRecipientZoneResolver;
+use App\Domain\Messaging\WhatsApp\WhatsAppNoticeTemplate;
 use App\Entity\Event;
 use App\Entity\Guest;
 use App\Enum\DeliveryNotSentReason;
 use App\Enum\EventPhase;
 use App\Enum\GuestChannel;
 use App\Enum\GuestMessageKind;
+use App\Enum\InboundChannel;
 use App\Enum\MailProviderReport;
 use App\Enum\NotificationChannel;
 use App\Enum\NotificationDeliveryStatus;
+use App\Locale\GuestLanguage;
 use App\Repository\EventRepository;
 use App\Repository\GuestRepository;
+use App\Repository\InboundMessageRepository;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -43,8 +47,10 @@ final readonly class GuestReach
     public function __construct(
         private GuestAudienceResolver $guestAudienceResolver,
         private GuestRepository $guestRepository,
+        private InboundMessageRepository $inboundMessages,
         private GuestSuppressions $guestSuppressions,
         private WhatsAppConsents $whatsAppConsents,
+        private WhatsAppNoticeTemplate $whatsAppNoticeTemplate,
         private EventRepository $eventRepository,
         private Connection $connection,
         private ClockInterface $clock,
@@ -222,7 +228,7 @@ final readonly class GuestReach
      *
      * @return list<PlannedDelivery> one WhatsApp message per guest, in the same order: queued to their mobile, or Not sent with why
      */
-    public function whatsApp(Event $event, array $emails, array $replyNumbers = []): array
+    public function whatsApp(Event $event, array $emails, array $replyNumbers = [], bool $answer = false): array
     {
         $organisation = $event->getOrganisation()->getId();
         $numbers = $replyNumbers + $this->mobiles($emails);
@@ -231,17 +237,41 @@ final readonly class GuestReach
         $agreed = $this->whatsAppConsents->recordedAmong($organisation, $known);
         $quiet = $this->quietHours($event);
 
-        return Vec\map($emails, static function (PlannedDelivery $delivery) use ($numbers, $stopped, $agreed, $quiet): PlannedDelivery {
+        return Vec\map($emails, function (PlannedDelivery $delivery) use ($event, $numbers, $stopped, $agreed, $quiet, $answer): PlannedDelivery {
             $number = $numbers[$delivery->recipientId->toRfc4122()] ?? null;
+            $session = $answer && null !== $number && $this->whatsAppSessionOpen($event, $delivery->recipientId, $number);
             $reason = match (true) {
                 null === $number => DeliveryNotSentReason::NoAddress,
                 isset($stopped[$number]) => DeliveryNotSentReason::OptedOut,
-                !isset($agreed[$number]) => DeliveryNotSentReason::NoWhatsAppConsent,
+                !isset($agreed[$number]) && !$session => DeliveryNotSentReason::NoWhatsAppConsent,
+                $answer && !$session && !$this->answerTemplateAvailable($event, $delivery->recipientId) => DeliveryNotSentReason::WhatsAppNoticeUnavailable,
                 default => null,
             };
 
             return new PlannedDelivery($delivery->recipientId, $delivery->name, $number, $reason, null === $reason && null !== $number ? $quiet($number) : null);
         });
+    }
+
+    private function answerTemplateAvailable(Event $event, Uuid $guestId): bool
+    {
+        $guest = $this->guestRepository->findOneInEvent($event->getId(), $guestId);
+
+        return null !== $guest && $this->whatsAppNoticeTemplate->available(GuestLanguage::forMessage($guest));
+    }
+
+    public function answerSessionOpen(Event $event, Guest $guest): bool
+    {
+        $question = $this->inboundMessages->latestQuestion($event, $guest->getId());
+        $number = InboundChannel::WhatsApp === $question?->getChannel() ? $question->getSender() : $guest->getMobile();
+
+        return null !== $number && $this->whatsAppSessionOpen($event, $guest->getId(), $number);
+    }
+
+    public function whatsAppSessionOpen(Event $event, Uuid $guest, string $number): bool
+    {
+        $ends = $this->inboundMessages->whatsAppSessionEnds($event, $guest, $number);
+
+        return null !== $ends && $this->clock->now() < $ends;
     }
 
     /** Read again as a text or a WhatsApp message is handed over, since a number can stop them while it waits (sc-3946). A number that is no guest agreed by its own code (sc-14611). */

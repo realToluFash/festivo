@@ -12,6 +12,7 @@ import type { TFunction } from 'i18next';
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../../api.ts';
+import { WaysPast } from './MessagesWaysPast.tsx';
 import { Glyph } from '../../../components/Glyph.tsx';
 import { Dialog } from '../../../components/SettingsParts.tsx';
 import { currentLocale } from '../../../i18n/index.ts';
@@ -35,6 +36,7 @@ type Load =
 
 export interface ConversationDesk {
   eventId: string;
+  organisationId: string;
   timeZone: string;
   manage: boolean;
   /** The id of the line saying why the event can't send, when it can't. */
@@ -175,7 +177,14 @@ export function ConversationPane({
         aria-label={name}
       >
         {withDayLines(conversation.items, desk.timeZone).map(({ item, dayLine }) => (
-          <Item key={item.id} item={item} dayLine={dayLine} name={name} timeZone={desk.timeZone} />
+          <Item
+            key={item.id}
+            item={item}
+            dayLine={dayLine}
+            name={name}
+            language={conversation.language}
+            timeZone={desk.timeZone}
+          />
         ))}
         {sender && (
           <li className="mg-match">
@@ -224,6 +233,7 @@ export function ConversationPane({
           desk={desk}
           guestId={conversation.guestId ?? ''}
           guestName={conversation.name ?? null}
+          language={conversation.language}
           own={conversation.noticeChannels}
           onSent={onChanged}
         />
@@ -288,11 +298,13 @@ function Item({
   item,
   dayLine,
   name,
+  language,
   timeZone,
 }: {
   item: ConversationItem;
   dayLine: boolean;
   name: string;
+  language?: string | undefined;
   timeZone: string;
 }) {
   const { t } = useTranslation();
@@ -337,6 +349,27 @@ function Item({
       </>
     );
 
+  if (item.notice != null)
+    return (
+      <>
+        {line}
+        <li className="mg-said is-host" data-newest={item.id}>
+          <div className="mg-conversation-stub">
+            <Glyph name={item.notice === 'invitation' ? 'mail' : 'group'} size={16} />
+            <div>
+              <p>{item.notice === 'invitation' ? t('eventMessages.invite.title') : item.text}</p>
+              <span className="mg-meta">{`${item.sentBy} · ${time}`}</span>
+              {item.deliveries.map((delivery, index) => (
+                <span className="mg-meta" key={`${delivery.channel}.${index}`}>
+                  {deliveryWords(delivery, t, language)}
+                </span>
+              ))}
+            </div>
+          </div>
+        </li>
+      </>
+    );
+
   return (
     <>
       {line}
@@ -351,7 +384,7 @@ function Item({
         </p>
         {item.deliveries.map((delivery) => (
           <p key={`${delivery.channel}${delivery.at ?? ''}`} className="mg-meta is-end">
-            <span className="mg-bit">{deliveryWords(delivery, t)}</span>
+            <span className="mg-bit">{deliveryWords(delivery, t, language)}</span>
           </p>
         ))}
       </li>
@@ -365,11 +398,15 @@ const QUIET_ENDS = '09:00';
 const TOLD_BY = { email: 'toldByEmail', sms: 'toldBySms', whatsapp: 'toldByWhatsApp' } as const;
 
 /** Under an answer, how its notice went on each channel: told and its state, waiting, held, or not sent and why. */
-function deliveryWords(delivery: GuestMessageDelivery, t: TFunction): string {
+function deliveryWords(
+  delivery: GuestMessageDelivery,
+  t: TFunction,
+  language: string | undefined,
+): string {
   const told = t(`eventMessages.${TOLD_BY[delivery.channel]}`);
 
   if (delivery.state === 'not_sent')
-    return `${t('eventMessages.notSentWord')}: ${t(`eventMessages.${notSentOnKey(delivery.channel, delivery.reason)}`)}`;
+    return `${t('eventMessages.notSentWord')}: ${t(delivery.reason === 'whatsapp_notice_unavailable' ? 'eventMessages.whatsAppNoticeUnavailableDelivery' : `eventMessages.${notSentOnKey(delivery.channel, delivery.reason)}`, { language: t(`languageNamesInSentence.${language ?? 'en'}`) })}`;
   if (delivery.held === 'credits') return t('eventMessages.heldForCredits');
   if (delivery.state === 'queued' && delivery.waitsForMorning === true)
     return t('eventMessages.waitingUntil', { time: QUIET_ENDS });
@@ -392,12 +429,14 @@ function AnswerBox({
   desk,
   guestId,
   guestName,
+  language,
   own,
   onSent,
 }: {
   desk: ConversationDesk;
   guestId: string;
   guestName: string | null;
+  language?: string | undefined;
   own: readonly GuestMessageChannel[];
   onSent: () => void;
 }) {
@@ -408,6 +447,8 @@ function AnswerBox({
   const [check, setCheck] = useState<Check>({ kind: 'checking' });
   const [alternatives, setAlternatives] = useState<GuestMessageChannel[] | null>(null);
   const [sending, setSending] = useState(false);
+  const [windowClosed, setWindowClosed] = useState(false);
+  const [recheck, setRecheck] = useState(0);
   const key = useRef(crypto.randomUUID());
   const off = desk.whyOff != null;
   const { eventId } = desk;
@@ -420,7 +461,11 @@ function AnswerBox({
       (found) => {
         if (!current) return;
         setCheck({ kind: 'checked', check: found });
-        if (!found.cantBeTold.some((one) => one.guestId === guestId && one.reasons.length > 0))
+        if (
+          found.textsHeld === 0 &&
+          found.whatsAppHeld === 0 &&
+          !found.cantBeTold.some((one) => one.guestId === guestId && one.reasons.length > 0)
+        )
           return;
 
         const remaining = NOTICE_CHANNELS.filter((channel) => !found.channels.includes(channel));
@@ -443,13 +488,14 @@ function AnswerBox({
     return () => {
       current = false;
     };
-  }, [eventId, guestId, chosen, off]);
+  }, [eventId, guestId, chosen, off, recheck]);
 
   const blank = text.trim() === '';
   const checked = check.kind === 'checked' ? check.check : null;
   const channels = checked?.channels ?? chosen ?? [...own];
   const refused = checked?.cantBeTold.find((one) => one.guestId === guestId) ?? null;
   const by = channels[0] ?? null;
+  const held = checked != null && (checked.textsHeld > 0 || checked.whatsAppHeld > 0);
 
   function answerLine(channel: GuestMessageChannel): string {
     const word = answerChannelWord(channel, t);
@@ -461,7 +507,7 @@ function AnswerBox({
 
   function send(event?: FormEvent): void {
     event?.preventDefault();
-    if (blank || sending || off) return;
+    if (blank || sending || off || (windowClosed && checked == null)) return;
     setSending(true);
     desk.say(t('eventMessages.answerSendingSaid', { name }));
     api
@@ -472,6 +518,7 @@ function AnswerBox({
           message: text.trim(),
           ...(chosen == null ? {} : { channels: chosen }),
           rates: checked?.rates ?? null,
+          ...(checked?.whatsAppSessionOpen === true ? { whatsAppSessionOpen: true } : {}),
         },
         key.current,
       )
@@ -479,6 +526,7 @@ function AnswerBox({
         () => {
           key.current = crypto.randomUUID();
           setText('');
+          setWindowClosed(false);
           if (chosen != null) {
             setCheck({ kind: 'checking' });
             setAlternatives(null);
@@ -487,7 +535,12 @@ function AnswerBox({
           onSent();
         },
         (error: unknown) => {
-          if (error instanceof ApiError && error.status === 409) onSent();
+          if (error instanceof ApiError && error.is('whatsapp_window_closed')) {
+            setWindowClosed(true);
+            setCheck({ kind: 'checking' });
+            setAlternatives(null);
+            setRecheck((was) => was + 1);
+          } else if (error instanceof ApiError && error.status === 409) onSent();
         },
       )
       .finally(() => setSending(false));
@@ -503,6 +556,16 @@ function AnswerBox({
 
   return (
     <form className="mg-answer" onSubmit={send}>
+      {windowClosed && (
+        <div role="alert" className="mg-answer-window">
+          <p>
+            <Glyph name="alert" size={15} /> {t('eventMessages.answerWindowClosed')}
+          </p>
+          {checked != null && (refused == null || refused.reasons.length === 0) && (
+            <p>{t('eventMessages.answerWindowTemplate')}</p>
+          )}
+        </div>
+      )}
       {by == null ? (
         <>
           <p className="mg-answer-line">
@@ -580,13 +643,36 @@ function AnswerBox({
           )}
         </p>
       )}
-      {!off && checked != null && (checked.textsHeld > 0 || checked.whatsAppHeld > 0) && (
-        <p className="mg-answer-waits">
-          <Glyph name="clock" size={15} weight={2.2} />
-          {checked.whatsAppHeld > 0
-            ? t('eventMessages.whatsAppHeld', { count: 1 })
-            : t('eventMessages.smsHeld', { count: 1 })}
-        </p>
+      {!off && held && checked != null && (
+        <>
+          <p className="mg-answer-waits">
+            <Glyph name="clock" size={15} weight={2.2} />
+            {checked.whatsAppHeld > 0
+              ? t('eventMessages.whatsAppHeld', { count: 1 })
+              : t('eventMessages.smsHeld', { count: 1 })}
+          </p>
+          <WaysPast
+            check={checked}
+            channels={channels}
+            event={{ id: eventId, organisationId: desk.organisationId }}
+            sending={sending}
+          />
+          {alternatives != null && alternatives.length > 0 && (
+            <div className="mg-answer-others">
+              <p>{t('eventMessages.tellNowBy')}</p>
+              {alternatives.map((channel) => (
+                <button
+                  key={channel}
+                  type="button"
+                  className="button mg-answer-other"
+                  onClick={() => tellBy(channel)}
+                >
+                  {channelWord(channel, t)}
+                </button>
+              ))}
+            </div>
+          )}
+        </>
       )}
       <div className="mg-answer-row">
         <textarea

@@ -150,6 +150,7 @@ enum ErrorCode: string
     case GuestNotHousehold = 'guest_not_household';
     case ReplyChanged = 'reply_changed';
     case WhatsAppOptedOut = 'whatsapp_opted_out';
+    case WhatsAppWindowClosed = 'whatsapp_window_closed';
     case GuestNotMarkedByHand = 'guest_not_marked_by_hand';
     case DishNameShared = 'dish_name_shared';
     case DishInUse = 'dish_in_use';
@@ -265,7 +266,7 @@ enum ErrorCode: string
             self::MethodNotAllowed => 405,
             self::NotFound, self::ResetLinkInvalid => 404,
             self::ResetLinkUsed, self::ResetLinkExpired, self::RegistrationExpired => 410,
-            self::Conflict, self::PhoneTaken, self::ProviderTaken, self::LastSignInMethod, self::ProviderKeptByRule, self::TwoFactorAlreadyOn, self::TwoFactorNotEnrolled, self::TwoFactorOff, self::TwoFactorKeptByRule => 409,
+            self::Conflict, self::WhatsAppWindowClosed, self::PhoneTaken, self::ProviderTaken, self::LastSignInMethod, self::ProviderKeptByRule, self::TwoFactorAlreadyOn, self::TwoFactorNotEnrolled, self::TwoFactorOff, self::TwoFactorKeptByRule => 409,
             self::TwoFactorLastFactor, self::PasskeyLimit, self::PasskeysNotOffered => 409,
             self::RecoveryNobodyToApprove, self::RecoveryRequestClosed, self::RecoveryRequestProved, self::RecoveryRequestReplaced => 409,
             self::LastOwner, self::TrayGiven, self::TeamMoved => 409,

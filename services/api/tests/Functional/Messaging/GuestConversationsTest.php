@@ -367,6 +367,36 @@ final class GuestConversationsTest extends ApiTestCase
     }
 
     #[Test]
+    public function aWhatsAppSessionThatClosesAfterTheCheckRefusesSendBeforeWritingTheAnswer(): void
+    {
+        $guest = $this->add('Marta Silva', null);
+        $this->changeMobile($guest, self::NUMBER);
+        self::service(InboundRecorder::class)->record(
+            new InboundMatch($this->eventId, $guest, 1),
+            InboundChannel::WhatsApp,
+            InboundKind::Message,
+            self::NUMBER,
+            'Can I bring my sister?',
+        );
+
+        $path = $this->conversations() . '/guest:' . $guest . '/answer';
+        $check = $this->as($this->owner, 'POST', $path . '/check', []);
+        self::assertSame(200, $this->statusCode(), Json\encode($check));
+        self::assertTrue($check['whatsAppSessionOpen']);
+        self::assertSame(1, $check['toldByWhatsApp']);
+
+        self::mockTime(new DateTimeImmutable('2026-11-22T13:21:00+00:00'));
+        $rejected = $this->as($this->owner, 'POST', $path, ['message' => 'Of course.', 'whatsAppSessionOpen' => true], 'answer-window');
+        self::assertSame(409, $this->statusCode(), Json\encode($rejected));
+        self::assertCount(1, $this->items($guest));
+
+        $check = $this->as($this->owner, 'POST', $path . '/check', []);
+        self::assertFalse($check['whatsAppSessionOpen']);
+        self::assertSame(0, $check['toldByWhatsApp']);
+        self::assertSame('no_whatsapp_consent', $check['cantBeToldByWhatsApp'][0]['reason']);
+    }
+
+    #[Test]
     public function anAnswerOnADraftIsRefusedAndMarkAsDoneStillWorks(): void
     {
         $this->eventId = $this->draft('Draft party');

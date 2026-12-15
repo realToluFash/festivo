@@ -2865,3 +2865,29 @@ textarea.mg-field::placeholder {
 .mg-new-pane {
   display: contents;
 }
+
+.mg-conversation-stub {
+  display: flex;
+  align-items: flex-start;
+  box-sizing: border-box;
+  max-width: min(86%, 500px);
+  gap: var(--spaceSm);
+  padding: var(--spaceSm) var(--spaceLg);
+  border-radius: var(--spaceXl);
+  color: var(--colorInkSecondary);
+  box-shadow: inset 0 0 0 1.5px var(--colorBorder);
+}
+
+.mg-conversation-stub p {
+  margin: 0;
+  color: var(--colorInk);
+  font: 600 14px/1.35 var(--fontFamily);
+}
+
+.mg-answer-window {
+  color: var(--colorBroken);
+}
+
+.mg-answer-window p + p {
+  color: var(--colorInkSecondary);
+}

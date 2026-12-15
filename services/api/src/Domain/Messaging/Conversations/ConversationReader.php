@@ -15,12 +15,14 @@ use App\Enum\GuestChannel;
 use App\Enum\GuestMessageKind;
 use App\Enum\InboundChannel;
 use App\Enum\NotificationDeliveryStatus;
+use App\Locale\GuestLanguage;
 use App\Repository\GuestMessageRepository;
 use App\Repository\InboundMessageRepository;
 use DateTimeInterface;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Psl\Iter;
+use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
 
@@ -41,9 +43,12 @@ final readonly class ConversationReader
     public function guest(Event $event, Guest $guest, bool $addresses): array
     {
         $inbound = $this->entityManager->getRepository(InboundMessage::class)->findBy(['event' => $event, 'guest' => $guest], ['receivedAt' => 'ASC', 'id' => 'ASC']);
-        $answers = Vec\filter($this->guestMessageRepository->findAnswersOn($event), static fn (GuestMessage $answer): bool => $answer->getChosenGuestIds() === [$guest->getId()->toRfc4122()]);
+        $sent = $this->sentTo($event, $guest);
         $items = Vec\sort_by(
-            [...Vec\map($inbound, fn (InboundMessage $message): array => $this->inbound($message, $addresses)), ...Vec\map($answers, fn (GuestMessage $answer): array => $this->answer($answer, $addresses))],
+            [
+                ...Vec\map($inbound, fn (InboundMessage $message): array => $this->inbound($message, $addresses)),
+                ...Vec\map($sent, fn (GuestMessage $message): array => $this->outbound($message, $guest, $addresses)),
+            ],
             static fn (array $item): string => Type\string()->coerce($item['at']),
         );
         $key = 'guest:' . $guest->getId()->toRfc4122();
@@ -53,6 +58,7 @@ final readonly class ConversationReader
             'kind' => 'guest',
             'guestId' => $guest->getId()->toRfc4122(),
             'name' => $guest->getFullName(),
+            'language' => GuestLanguage::forMessage($guest),
             ...($addresses ? ['address' => $guest->getEmail() ?? $guest->getMobile()] : []),
             'items' => $items,
             'senders' => $this->senders($event, $guest, $inbound, $addresses),
@@ -168,16 +174,42 @@ final readonly class ConversationReader
         ];
     }
 
-    /** @return array<string, mixed> */
-    private function answer(GuestMessage $answer, bool $addresses): array
+    /** @return list<GuestMessage> */
+    private function sentTo(Event $event, Guest $guest): array
     {
+        $ids = Type\vec(Type\string())->coerce($this->connection->fetchFirstColumn(<<<'SQL'
+            SELECT m.id::text
+              FROM guest_messages m
+             WHERE m.event_id = :event AND m.went_at IS NOT NULL
+               AND (
+                   m.went_to @> jsonb_build_array(CAST(:guest AS text))
+                   OR (m.went_to IS NULL AND EXISTS (
+                       SELECT 1 FROM notification_deliveries d
+                        WHERE d.type = :type AND d.source_id = m.id::text AND d.recipient_id = :guest
+                   ))
+               )
+            SQL, ['event' => $event->getId()->toRfc4122(), 'guest' => $guest->getId()->toRfc4122(), 'type' => GuestMessageNotice::NAME]));
+
+        return [] === $ids ? [] : $this->guestMessageRepository->findBy(['id' => $ids]);
+    }
+
+    /** @return array<string, mixed> */
+    private function outbound(GuestMessage $message, Guest $guest, bool $addresses): array
+    {
+        $reply = GuestMessageKind::Answer === $message->getKind();
+        $title = $message->getSubject() ?? Iter\first(Str\split($message->getBody(), "\n")) ?? '';
+
         return [
-            'id' => $answer->getId()->toRfc4122(),
+            'id' => $message->getId()->toRfc4122(),
             'type' => 'answer',
-            'text' => $answer->getBody(),
-            'sentBy' => $answer->getCreatedByName(),
-            'at' => $answer->getCreatedAt()->format(DateTimeInterface::ATOM),
-            'deliveries' => $this->guestMessageSerialiser->presentDeliveries($answer, $addresses),
+            ...($reply ? [] : ['notice' => $message->getKind()->value]),
+            'text' => $reply ? $message->getBody() : $title,
+            'sentBy' => $message->getCreatedByName(),
+            'at' => ($message->getWentAt() ?? $message->getCreatedAt())->format(DateTimeInterface::ATOM),
+            'deliveries' => Vec\filter(
+                $this->guestMessageSerialiser->presentDeliveries($message, $addresses),
+                static fn (array $delivery): bool => $guest->getId()->toRfc4122() === $delivery['guestId'],
+            ),
         ];
     }
 

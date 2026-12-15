@@ -12,6 +12,7 @@ use App\Domain\Messaging\GuestMessages\GuestMessageChannels;
 use App\Domain\Messaging\GuestMessages\GuestMessageCheckSerialiser;
 use App\Domain\Messaging\GuestMessages\GuestMessagesChanged;
 use App\Domain\Messaging\GuestMessages\GuestMessageSender;
+use App\Domain\Messaging\GuestMessages\GuestReach;
 use App\Entity\Event;
 use App\Entity\Guest;
 use App\Entity\GuestMessage;
@@ -28,6 +29,7 @@ use App\Http\Input;
 use App\Repository\EventRepository;
 use App\Repository\GuestRepository;
 use Doctrine\ORM\EntityManagerInterface;
+use Psl\Iter;
 use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
@@ -48,6 +50,7 @@ final readonly class ConversationsController
         private ConversationReader $conversationReader,
         private ConversationEditor $conversationEditor,
         private GuestMessageSender $guestMessageSender,
+        private GuestReach $guestReach,
         private GuestMessageCheckSerialiser $guestMessageCheckSerialiser,
         private GuestMessageChannels $guestMessageChannels,
         private GuestMessagesChanged $guestMessagesChanged,
@@ -150,6 +153,7 @@ final readonly class ConversationsController
             ...$this->guestMessageCheckSerialiser->of($event, $plan, GuestMessageKind::Answer),
             'channels' => Vec\map($channels, static fn (GuestChannel $channel): string => $channel->value),
             'ownChannels' => Vec\map($own, static fn (GuestChannel $channel): string => $channel->value),
+            'whatsAppSessionOpen' => Iter\contains($channels, GuestChannel::WhatsApp) && $this->guestReach->answerSessionOpen($event, $guest),
         ]);
     }
 
@@ -171,9 +175,10 @@ final readonly class ConversationsController
             'message' => Type\string(),
             'channels' => Type\optional(Type\nullable(Type\vec(Type\string()))),
             'rates' => Type\optional(Type\nullable(Type\string())),
+            'whatsAppSessionOpen' => Type\optional(Type\bool()),
         ]));
         $channels = null === ($body['channels'] ?? null) ? $this->conversationReader->noticeChannels($event, $guest) : $this->guestMessageChannels->read($body['channels']);
-        $sent = $this->guestMessageSender->send($event, $this->user(), GuestMessage::CHOSEN, [$guestId], null, $body['message'], channels: $channels, idempotencyKey: $key, kind: GuestMessageKind::Answer, rates: $this->checkedRateSealer->open($event->getId(), $body['rates'] ?? null));
+        $sent = $this->guestMessageSender->send($event, $this->user(), GuestMessage::CHOSEN, [$guestId], null, $body['message'], channels: $channels, idempotencyKey: $key, kind: GuestMessageKind::Answer, rates: $this->checkedRateSealer->open($event->getId(), $body['rates'] ?? null), expectsWhatsAppSession: $body['whatsAppSessionOpen'] ?? false);
         $this->guestMessagesChanged->onEvent($eventId);
 
         return new JsonResponse([

@@ -25,7 +25,9 @@ use App\Domain\Messaging\WhatsApp\WhatsAppParameter;
 use App\Entity\Event;
 use App\Entity\Guest;
 use App\Entity\GuestMessage;
+use App\Enum\DeliveryNotSentReason;
 use App\Enum\GuestChannel;
+use App\Enum\GuestMessageKind;
 use App\Enum\NotificationAudienceKind;
 use App\Enum\NotificationCategory;
 use App\Enum\NotificationChannel;
@@ -33,6 +35,7 @@ use App\Enum\NotificationDeliveryStatus;
 use App\Enum\NotificationEventRule;
 use App\Enum\NotificationPriority;
 use App\Enum\UsageLine;
+use App\Enum\WhatsAppCategory;
 use App\Repository\GuestMessageRepository;
 use App\Repository\GuestRepository;
 use Closure;
@@ -64,6 +67,7 @@ final readonly class GuestMessageNotice implements NotificationTypeInterface, Fo
         private FirstTexts $firstTexts,
         private InvitationWording $invitationWording,
         private EventReplyAddresses $eventReplyAddresses,
+        private GuestReach $guestReach,
         /** @var Closure(): GuestInvitingInterface resolved only once an invitation has gone, so the registry builds without the guest list it publishes to */
         #[AutowireServiceClosure(GuestInvitingInterface::class)]
         private Closure $guestInvitations,
@@ -172,9 +176,33 @@ final readonly class GuestMessageNotice implements NotificationTypeInterface, Fo
 
         return match ($channel) {
             NotificationChannel::Sms => $this->text($message, $guest, $recipient),
-            NotificationChannel::WhatsApp => $this->whatsApp($event, $guest ?? throw new LogicException('A WhatsApp message needs the guest\'s page.'), $recipient->locale),
+            NotificationChannel::WhatsApp => $this->whatsAppFor($message, $guest ?? throw new LogicException('A WhatsApp message needs the guest\'s page.'), $recipient),
             default => $this->notice($event, $guest, $recipient->name, $recipient->locale)->withReplyTo($this->eventReplyAddresses->addressOf($event)),
         };
+    }
+
+    private function whatsAppFor(GuestMessage $message, Guest $guest, Recipient $recipient): RenderedNotification
+    {
+        $event = $message->getEvent();
+
+        if (GuestMessageKind::Answer !== $message->getKind()) {
+            return $this->whatsApp($event, $guest, $recipient->locale);
+        }
+
+        if (null !== $recipient->emailAddress && $this->guestReach->whatsAppSessionOpen($event, $guest->getId(), $recipient->emailAddress)) {
+            $token = $guest->getLinkToken() ?? throw new LogicException('A WhatsApp message needs the guest\'s page.');
+            $url = Str\trim_right($this->webOrigin, '/') . Guest::PAGE_PATH . $token;
+            $body = $this->trans('guest_message.notice.body', ['hosts' => $this->hostsOf($event, $recipient->locale), 'event' => $event->getName()], $recipient->locale);
+            $link = $this->trans('guest_message.notice.link', ['label' => $this->trans('guest_message.notice.read', [], $recipient->locale), 'url' => $url], $recipient->locale);
+
+            return new RenderedNotification('', $body . "\n" . $link, whatsAppSession: true, whatsAppRate: WhatsAppCategory::Utility);
+        }
+
+        if (!$this->whatsAppNoticeTemplate->available($recipient->locale)) {
+            return new RenderedNotification('', '', notSent: DeliveryNotSentReason::WhatsAppNoticeUnavailable);
+        }
+
+        return $this->whatsApp($event, $guest, $recipient->locale, rate: WhatsAppCategory::Utility);
     }
 
     /**
@@ -182,7 +210,7 @@ final readonly class GuestMessageNotice implements NotificationTypeInterface, Fo
      *
      * @param bool $preview the button's link stops at the page's path
      */
-    public function whatsApp(Event $event, Guest $guest, string $locale, bool $preview = false): RenderedNotification
+    public function whatsApp(Event $event, Guest $guest, string $locale, bool $preview = false, ?WhatsAppCategory $rate = null): RenderedNotification
     {
         $hosts = WhatsAppParameter::of($this->hostsOf($event, $locale));
         $name = WhatsAppParameter::of($event->getName());
@@ -192,6 +220,7 @@ final readonly class GuestMessageNotice implements NotificationTypeInterface, Fo
             $this->trans('guest_message.notice.read', [], $locale),
             $this->trans('guest_message.notice.body', ['hosts' => $hosts, 'event' => $name], $locale),
             whatsApp: new WhatsAppTemplateMessage($this->whatsAppNoticeTemplate->name, $locale, [$hosts, $name], $token),
+            whatsAppRate: $rate,
         );
     }
 

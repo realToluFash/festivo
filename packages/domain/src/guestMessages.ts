@@ -79,6 +79,8 @@ export function notSentKey(reason: NotSentReason | null) {
       return 'cannotEmailAddress';
     case 'too_late':
       return 'notSentTooLate';
+    case 'whatsapp_notice_unavailable':
+      return 'whatsAppNoticeUnavailable';
     case 'no_whatsapp_consent':
       return 'hasNotAgreedWhatsApp';
     case 'us_number':

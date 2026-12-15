@@ -364,7 +364,7 @@ final readonly class GuestMessageSender
      * @param ?DateTimeImmutable                           $pressedAt      when the host pressed Send, on Soirely's clock as their page reads it: a countdown no page shows goes twenty seconds after it (sc-134137)
      * @param array<string, int>                           $rates          credits per segment the check showed, by country: what its texts are held at, unless it goes later (sc-148721)
      */
-    public function send(Event $event, User $by, string $choice, array $guestIds, ?string $subject, string $message, ?string $follows = null, array $conditions = [], array $channels = [GuestChannel::Email], ?string $idempotencyKey = null, string $goes = GuestMessage::NOW, ?DateTimeImmutable $at = null, array $dropped = [], GuestMessageKind $kind = GuestMessageKind::Message, bool $again = false, ?DateTimeImmutable $pressedAt = null, array $rates = []): GuestMessageSent
+    public function send(Event $event, User $by, string $choice, array $guestIds, ?string $subject, string $message, ?string $follows = null, array $conditions = [], array $channels = [GuestChannel::Email], ?string $idempotencyKey = null, string $goes = GuestMessage::NOW, ?DateTimeImmutable $at = null, array $dropped = [], GuestMessageKind $kind = GuestMessageKind::Message, bool $again = false, ?DateTimeImmutable $pressedAt = null, array $rates = [], bool $expectsWhatsAppSession = false): GuestMessageSent
     {
         $invitation = GuestMessageKind::Invitation === $kind;
         $subject = $invitation ? null : $subject;
@@ -392,6 +392,13 @@ final readonly class GuestMessageSender
 
         if ([] !== $violations) {
             throw ApiException::validation($violations);
+        }
+
+        if ($expectsWhatsAppSession && GuestMessageKind::Answer === $kind && Iter\contains($channels, GuestChannel::WhatsApp)) {
+            $guest = isset($guestIds[0]) ? $this->guestRepository->findOneInEvent($event->getId(), Uuid::fromString($guestIds[0])) : null;
+            if (null !== $guest && !$this->guestReach->answerSessionOpen($event, $guest)) {
+                throw new ApiException(ErrorCode::WhatsAppWindowClosed, 'conversation.whatsapp_window_closed');
+            }
         }
 
         $id = Uuid::v7();
@@ -715,8 +722,12 @@ final readonly class GuestMessageSender
 
         $texts = Iter\contains($channels, GuestChannel::Texts) ? $this->guestReach->texts($event, $deliveries, InboundChannel::Texts === $replyChannel ? $replyAddress : []) : [];
         $whatsAppDropped = Iter\contains($dropped, GuestChannel::WhatsApp);
-        $whatsApp = Iter\contains($channels, GuestChannel::WhatsApp) || $whatsAppDropped ? $this->guestReach->whatsApp($event, $deliveries, InboundChannel::WhatsApp === $replyChannel ? $replyAddress : []) : [];
-        $category = $this->categoryOf($deliveries, $invitation && [] !== $whatsApp ? ($approvals ?? []) : null);
+        $whatsApp = Iter\contains($channels, GuestChannel::WhatsApp) || $whatsAppDropped
+            ? $this->guestReach->whatsApp($event, $deliveries, InboundChannel::WhatsApp === $replyChannel ? $replyAddress : [], GuestMessageKind::Answer === $kind)
+            : [];
+        $category = GuestMessageKind::Answer === $kind
+            ? static fn (): WhatsAppCategory => WhatsAppCategory::Utility
+            : $this->categoryOf($deliveries, $invitation && [] !== $whatsApp ? ($approvals ?? []) : null);
         $whatsApp = $this->withPrice($invitation ? self::usNumbersLeftOut($whatsApp, $category) : $whatsApp, $category);
         [$texts, $instead] = self::whatsAppInsteadOfTexts($texts, $whatsApp);
         $whatsApp = $whatsAppDropped ? [] : $whatsApp;

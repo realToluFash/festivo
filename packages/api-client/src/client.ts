@@ -6178,7 +6178,12 @@ export class ApiClient {
   answerGuest(
     eventId: string,
     guestId: string,
-    input: { message: string; channels?: GuestMessageChannel[]; rates?: string | null },
+    input: {
+      message: string;
+      channels?: GuestMessageChannel[];
+      rates?: string | null;
+      whatsAppSessionOpen?: boolean;
+    },
     key: string,
   ): Promise<AnswerSent> {
     return this.post<AnswerSent>(
