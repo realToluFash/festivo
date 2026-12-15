@@ -3550,6 +3550,27 @@ describe('the app services started', () => {
     expect(ran).toEqual(['up -d --wait --no-recreate --no-deps api web']);
   });
 
+  it('names the dependencies outside the list, so --no-deps drops only the standing service', () => {
+    const ran = [];
+    startServices(['api', 'mercure'], {
+      capture: () => '',
+      run: (args) => ran.push(args.join(' ')),
+      served: (name) => name === 'mercure',
+      needs: ['postgres', 'redis'],
+    });
+    expect(ran).toEqual(['up -d --wait --no-recreate --no-deps postgres redis api']);
+  });
+
+  it('does not run up with no names when every service is standing', () => {
+    const ran = [];
+    startServices(['mercure'], {
+      capture: () => '',
+      run: (args) => ran.push(args.join(' ')),
+      served: () => true,
+    });
+    expect(ran).toEqual([]);
+  });
+
   it('unpauses what a killed batch left paused before up, which refuses a paused container', () => {
     expect(started('api\nmercure\n')).toEqual([
       'unpause api mercure',

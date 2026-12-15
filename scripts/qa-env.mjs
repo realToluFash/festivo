@@ -4302,7 +4302,15 @@ const sleepSync = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),
 // until its next probe: `up --wait` gives up on that at once.
 export function startServices(
   services,
-  { run, capture, sleep = sleepSync, now = Date.now, ms = 90_000, served = () => false },
+  {
+    run,
+    capture,
+    sleep = sleepSync,
+    now = Date.now,
+    ms = 90_000,
+    served = () => false,
+    needs = [],
+  },
 ) {
   const paused = lines(capture(['ps', '--status', 'paused', '--format', '{{.Service}}']));
   if (paused.length) {
@@ -4315,18 +4323,16 @@ export function startServices(
   // when Docker Desktop keeps a dead record of it, `up` fails on the record (sc-107455).
   const standing = services.filter(served);
   if (standing.length === 0) return run(['up', '-d', '--wait', '--no-recreate', ...services]);
-  run([
-    'up',
-    '-d',
-    '--wait',
-    '--no-recreate',
-    '--no-deps',
-    ...services.filter((name) => !standing.includes(name)),
-  ]);
+  // `--no-deps` also skips what the rest need that is not in the list (the database), so those are
+  // named too; when everything is standing there is nothing to name, and `up` must not get none.
+  const names = [...needs, ...services.filter((name) => !standing.includes(name))];
+  if (names.length === 0) return;
+  run(['up', '-d', '--wait', '--no-recreate', '--no-deps', ...names]);
 }
 
 function startAppServices(root) {
   startServices(APP_SERVICES, {
+    needs: ['postgres', 'redis'],
     served: (name) =>
       lines(
         capture('docker', [
@@ -4336,7 +4342,16 @@ function startAppServices(root) {
           '--format',
           '{{.Names}}',
         ]),
-      ).length > 0,
+      ).some((container) =>
+        lines(
+          capture('docker', [
+            'inspect',
+            '--format',
+            '{{range .NetworkSettings.Networks}}{{range .Aliases}}{{.}}{{"\\n"}}{{end}}{{end}}',
+            container,
+          ]),
+        ).includes(name),
+      ),
     run: (args) => run('docker', ['compose', ...args], { cwd: root }),
     capture: (args) => capture('docker', ['compose', ...args], { cwd: root }),
   });
