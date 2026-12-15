@@ -1052,7 +1052,7 @@ function ScheduledThread({ sched, state }: { sched: Sched; state: MessagesState 
         <HostBubble
           subject={sched.subject}
           body={<Words body={sched.body} />}
-          bits={mode === 'edit' ? [] : endBits(sched)}
+          bits={mode === 'edit' && !paused ? [] : endBits(sched)}
           look={
             sched.outcome === 'sent'
               ? 'sent'
