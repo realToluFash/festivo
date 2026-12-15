@@ -298,6 +298,17 @@ describe('Every other button’s sending words heard once (sc-166076)', () => {
     );
   });
 
+  it('Reset your password updates the field default only when leaving for Check your email', () => {
+    const form = squeezed(app('(sign-in)', 'forgot-password.tsx'));
+
+    expect(form).toContain('defaultValue={initialEmail}');
+    expect(form.match(/\bsetInitialEmail\(/gu)).toHaveLength(1);
+    expect(form).toContain(
+      "await sendingSaid(); setStatus({ kind: 'sent', email, again }); setInitialEmail(submitted);",
+    );
+    expect(form).toContain('catch (error) { await sendingSaid(); setStatus(refusalFrom(error));');
+  });
+
   it.each([
     ['EventEdits.tsx', "t('eventEdit.saving')"],
     ['ThankYou.tsx', "t('eventEdit.saving')"],
