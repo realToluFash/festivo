@@ -90,16 +90,20 @@ final readonly class ChangeNotices
 
             $details = Dict\map($byGuest, static fn (array $lines): array => Vec\map($lines, static fn (ChangeLine $line): array => $line->toArray()));
             $sent = $this->guestMessageSender->send($event, $by, GuestMessage::CHOSEN, Vec\keys($byGuest), null, $note, channels: self::CHANNELS, idempotencyKey: $idempotencyKey, kind: GuestMessageKind::Change, rates: $rates, changeDetails: $details);
-            if (null === $kind) {
-                $this->guestTold->told($event->getId()->toRfc4122(), Vec\keys($byGuest));
-            }
 
+            $toldByKind = [];
             foreach ($byGuest as $recipient => $lines) {
                 foreach ($lines as $line) {
                     if (Iter\contains(ChangeLine::ACTIONS, $line->kind)) {
                         $this->pendingNotices->remove($event, $line->kind, $recipient);
+                    } else {
+                        $toldByKind[$line->positionKind()][] = $recipient;
                     }
                 }
+            }
+
+            foreach ($toldByKind as $toldKind => $recipients) {
+                $this->guestTold->toldKind($event, $recipients, $toldKind);
             }
 
             return $sent;

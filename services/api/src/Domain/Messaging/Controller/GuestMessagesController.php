@@ -488,7 +488,21 @@ final readonly class GuestMessagesController
     /** @return Type\TypeInterface<string> */
     private static function noticeKind(): Type\TypeInterface
     {
-        return Type\union(Type\literal_scalar(ChangeLine::TABLES), Type\literal_scalar(ChangeLine::MENU), Type\literal_scalar(ChangeLine::LINK));
+        return Type\union(
+            Type\literal_scalar(ChangeLine::DATE),
+            Type\literal_scalar(ChangeLine::START_TIME),
+            Type\literal_scalar(ChangeLine::VENUE),
+            Type\literal_scalar(ChangeLine::VENUE_ADDED),
+            Type\literal_scalar(ChangeLine::VENUE_GONE),
+            Type\literal_scalar(ChangeLine::VENUE_ADDRESS_ADDED),
+            Type\literal_scalar(ChangeLine::PAUSED),
+            Type\literal_scalar(ChangeLine::RESUMED),
+            Type\literal_scalar(ChangeLine::CALLED_OFF),
+            Type\literal_scalar(ChangeLine::ENDED_EARLY),
+            Type\literal_scalar(ChangeLine::TABLES),
+            Type\literal_scalar(ChangeLine::MENU),
+            Type\literal_scalar(ChangeLine::LINK),
+        );
     }
 
     /** Dismiss (sc-4330): nothing is sent, and the banner comes back only for a later change. */

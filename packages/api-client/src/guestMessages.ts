@@ -260,10 +260,14 @@ export type ChangeKind =
   | 'resumed'
   | 'calledOff'
   | 'endedEarly'
-  | ChangeNoticeScope['kind'];
+  | 'tables'
+  | 'menu'
+  | 'link';
 
 export type ChangeNoticeScope =
-  { kind: 'tables' } | { kind: 'menu'; noticeId: string } | { kind: 'link'; guestId: string };
+  | { kind: Exclude<ChangeKind, 'menu' | 'link'> }
+  | { kind: 'menu'; noticeId: string }
+  | { kind: 'link'; guestId: string };
 
 /** `line` is the item's prepared line as its first guest reads it, in the reader's language. */
 export interface UntoldChange {

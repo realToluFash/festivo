@@ -69,16 +69,28 @@ final readonly class GuestTold
         );
     }
 
-    /** @param list<string> $guestIds now told the event as it is */
-    public function told(string $eventId, array $guestIds): void
+    /** @param list<string> $guestIds */
+    public function toldKind(Event $event, array $guestIds, string $kind): void
     {
-        if ([] === $guestIds) {
-            return;
-        }
-
+        $current = ToldDetails::of($event)->toArray();
+        $fields = match ($kind) {
+            ChangeLine::DATE => ['firstDay', 'lastDay'],
+            ChangeLine::START_TIME => ['startTime'],
+            ChangeLine::VENUE => ['venueName', 'venueAddress'],
+            default => ['state'],
+        };
+        $eventId = $event->getId()->toRfc4122();
         $this->connection->executeStatement(
-            'DELETE FROM guest_told WHERE event_id = :event AND guest_id IN (:guests)',
-            ['event' => $eventId, 'guests' => $guestIds],
+            <<<'SQL'
+                UPDATE guest_told SET details = details || CAST(:told AS jsonb)
+                WHERE event_id = :event AND guest_id IN (:guests)
+                SQL,
+            ['told' => Json\encode(Dict\select_keys($current, $fields)), 'event' => $eventId, 'guests' => $guestIds],
+            ['guests' => ArrayParameterType::STRING],
+        );
+        $this->connection->executeStatement(
+            'DELETE FROM guest_told WHERE event_id = :event AND guest_id IN (:guests) AND details = CAST(:current AS jsonb)',
+            ['event' => $eventId, 'guests' => $guestIds, 'current' => Json\encode($current)],
             ['guests' => ArrayParameterType::STRING],
         );
     }

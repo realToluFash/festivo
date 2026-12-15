@@ -113,6 +113,26 @@ final class ChangeNoticesTest extends ApiTestCase
     }
 
     #[Test]
+    public function aSendScopedToOneFieldLeavesOtherChangesUntold(): void
+    {
+        $this->invited('Ada', 'ada@example.test');
+        $this->edit(['venue' => ['name' => 'Eko Hall', 'address' => null], 'startsAt' => '2026-12-12T17:30']);
+
+        $path = '/api/events/' . $this->eventId . '/notices';
+        $check = $this->as('POST', $path, ['kind' => 'startTime']);
+        self::assertSame(['startTime'], Vec\map(Type\vec(Type\shape(['kind' => Type\string()], true))->coerce($check['items'] ?? null), static fn (array $item): string => $item['kind']));
+        $this->as('POST', $path, ['kind' => 'startTime', 'confirm' => true], 'tell-time');
+        self::assertSame(202, $this->statusCode());
+        self::assertSame(['allTold' => true], $this->as('POST', $path, ['kind' => 'startTime', 'confirm' => true], 'repeat-time'));
+        self::assertSame([['kind' => 'venueAdded', 'guests' => 1]], $this->untold()['items']);
+
+        $this->work();
+        $email = self::to($this->emails(), 'ada@example.test');
+        self::assertStringContainsString('The start time is now 17:30 (was 16:00).', $email->body);
+        self::assertStringNotContainsString('Eko Hall', $email->body);
+    }
+
+    #[Test]
     public function aMixedAudienceGetsOnlyItsOwnChangesAndTheQuoteMatchesItsTexts(): void
     {
         $this->invited('Ada', 'ada@example.test', '+447700900123');
@@ -488,6 +508,22 @@ final class ChangeNoticesTest extends ApiTestCase
         self::assertSame([['kind' => 'venueAdded', 'guests' => 1]], $this->untold()['items']);
         $this->work();
         self::assertSame([], $this->emails());
+
+        $this->tell(null);
+        self::assertSame(202, $this->statusCode());
+        $this->work();
+        $first = self::to($this->emails(), 'ada@example.test')->body;
+        self::assertStringContainsString('The venue is now Eko Hall.', $first);
+        self::assertStringNotContainsString('17:30', $first);
+
+        $this->edit(['startsAt' => '2026-12-12T18:00']);
+        $this->tell(null);
+        self::assertSame(202, $this->statusCode());
+        $this->work();
+        self::assertCount(2, $this->emails());
+        $second = self::to(Vec\drop($this->emails(), 1), 'ada@example.test')->body;
+        self::assertStringContainsString('The start time is now 18:00 (was 16:00).', $second);
+        self::assertStringNotContainsString('Eko Hall', $second);
     }
 
     #[Test]
