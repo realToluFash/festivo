@@ -9,6 +9,7 @@ import {
 } from '@soirely/domain';
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 import {
+  Keyboard,
   ScrollView,
   type ScrollViewInstance,
   StyleSheet,
@@ -21,9 +22,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ArrivalNoteField, CoverPhotoFields } from '../../components/EventEdits.tsx';
 import { EventNotice } from '../../components/EventNotice.tsx';
 import { focusChecked, focusRefused } from '../../components/Field.tsx';
+import { fieldChecked } from '../../components/focusedField.ts';
 import { DoneLine, Legend, SheetBody, SheetLayer } from '../../components/FormLayers.tsx';
 import { BoxField, type Picking, PickerLayer, pick } from '../../components/MomentPick.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
+import { SETTLED_MS } from '../../components/Screen.tsx';
 import {
   type ScreenReaderTarget,
   moveScreenReaderFocus,
@@ -167,17 +170,26 @@ export function NewEventScreen({
 
   useReadOut(said);
 
+  const readLater = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(readLater.current), []);
+  const bringProposed = (view: ViewInstance | null, input: TextInputInstance | null = null) => {
+    if (view == null) return;
+    clearTimeout(readLater.current);
+    if (input != null && Keyboard.isVisible()) return focusRefused({ current: input });
+    fieldChecked(true, view);
+    readLater.current = setTimeout(() => moveScreenReaderFocus(view), SETTLED_MS);
+  };
+  const bringTyped = (input: TextInputInstance | null | undefined) =>
+    bringProposed(input ?? null, input ?? null);
   const focusField = (field: AssistField) => {
-    if (field === 'name') return focusRefused(nameRef);
-    if (field === 'venueName') return focusRefused(venueNameRef);
+    if (field === 'name') return bringTyped(nameRef.current);
+    if (field === 'venueName') return bringTyped(venueNameRef.current);
     if (field === 'host') {
       const first = typed.hosts[0];
-      const input = first == null ? undefined : hostRefs.current.get(first.key);
-      if (input != null) focusRefused({ current: input });
-      return;
+      return bringTyped(first == null ? null : hostRefs.current.get(first.key));
     }
     const picker = { type: typeRef, start: startRef, end: endRef, timeZone: zoneRef }[field];
-    moveScreenReaderFocus(picker.current);
+    bringProposed(picker.current);
   };
   const assistant = useAssistant({
     state: assist,

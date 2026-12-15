@@ -1,0 +1,44 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { describe, expect, it } from 'vitest';
+
+const newEvent = readFileSync(join('src', 'demo', 'events', 'NewEvent.tsx'), 'utf8');
+const draft = readFileSync(join('src', 'demo', 'enquiries', 'AssistantDraft.tsx'), 'utf8');
+const between = (text: string, from: string, to: string) => {
+  const start = text.indexOf(from);
+  return start < 0 ? '' : text.slice(start, text.indexOf(to, start));
+};
+
+describe('a proposal brings its field into view with the keys down (sc-31233, #176141)', () => {
+  const bring = between(newEvent, 'const bringProposed', 'const bringTyped');
+  const fields = between(newEvent, 'const focusField', 'const assistant = useAssistant');
+
+  it('scrolls the field into view before the screen reader moves to it', () => {
+    expect(bring).toMatch(
+      /fieldChecked\(true, view\);\s*readLater\.current = setTimeout\(\(\) => moveScreenReaderFocus\(view\), SETTLED_MS\);/u,
+    );
+  });
+
+  it('brings every field that way, the four pickers included', () => {
+    expect(fields).not.toMatch(/moveScreenReaderFocus|focusChecked|focusRefused/u);
+    expect(fields).toMatch(/bringProposed\(picker\.current\);/u);
+    expect(fields.match(/bringTyped\(/gu)).toHaveLength(3);
+  });
+});
+
+describe('Proposed and its source line are one stop named for its field (sc-31233)', () => {
+  const strip = between(draft, 'const strip = ', '<View style={styles.actions}>');
+
+  it('wraps the mark and the source in the one accessible view', () => {
+    const stop = between(
+      strip,
+      '<View accessible accessibilityLabel={AD.proposedFor(',
+      '\n        </View>',
+    );
+
+    expect(strip.match(/\baccessible\b/gu)).toHaveLength(1);
+    expect(stop).toContain('{AD.proposed}');
+    expect(stop).toContain('{source}');
+  });
+});
