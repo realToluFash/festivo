@@ -115,7 +115,9 @@ describe('the sheet and the panel', () => {
     expect(controls).toContain('const HEAD_SCROLLS_FROM = 1.35;');
     expect(controls).toMatch(/\{knows\}\s*<\/Text>\s*\{large && .*\{startAgain\}/u);
     expect(controls).toContain('const INPUT_LINES_LARGE = 2;');
-    expect(controls).toContain('grows={large ? INPUT_LINES_LARGE : INPUT_LINES}');
+    expect(controls).toContain(
+      "grows={value === '' ? true : large ? INPUT_LINES_LARGE : INPUT_LINES}",
+    );
   });
 
   it('scrolls the large-text notice and chips above the form and brings a new notice into view', () => {
