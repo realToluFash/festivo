@@ -76,32 +76,32 @@ import { CANCELLED_AWAY_STATES } from './messagesAway.ts';
 const ids = (rows: readonly { id: string }[]) => rows.map((row) => row.id);
 
 describe('Messaging B · Conversations, the rules (sc-31371)', () => {
-  it('has the spec’s 42 states, the notice’s 3, Who it reached’s 8, sc-3942’s 3, sc-3960’s 13, sc-3963’s 9, sc-3950’s 3, sc-3954’s 6, sc-3976’s 21, sc-3971’s 16, sc-3946’s 7, sc-3966’s 7 more, sc-45251’s 14, sc-3978’s 6, sc-4330’s 39, sc-46343’s 19, sc-3942’s 5 refusals, its 10 Choose guests and sc-3974’s list that did not load and its 4 automatic send states, sc-83081’s bell with its 11 and sc-84143’s one, sc-115363’s 3, sc-3932’s 15, sc-134137’s 9, sc-134174’s 7, sc-4329’s 4 Before you come sends, sc-156159’s 5 stopped states, sc-162660’s 2 To row states, sc-163882’s 15 credits warnings, sc-3966’s 2 resends, one that left some out and one short of credits for Ask an owner, its 2 sent on their page only, sc-171229’s 5 past the hourly limit, ux #172989’s 5 New messages cancelled elsewhere, sc-172092’s 2 with Before you come switched off, and sc-174692’s 2 with nobody left, in order, each linked once from the demo home', () => {
+  it('has the spec’s 42 states, the notice’s 3, Who it reached’s 8, sc-3942’s 3, sc-3960’s 13, sc-3963’s 9, sc-3950’s 3, sc-3954’s 6, sc-3976’s 22, sc-3971’s 16, sc-3946’s 7, sc-3966’s 7 more, sc-45251’s 14, sc-3978’s 6, sc-4330’s 39, sc-46343’s 19, sc-3942’s 5 refusals, its 10 Choose guests and sc-3974’s list that did not load and its 4 automatic send states, sc-83081’s bell with its 11 and sc-84143’s one, sc-115363’s 3, sc-3932’s 15, sc-134137’s 9, sc-134174’s 7, sc-4329’s 4 Before you come sends, sc-156159’s 5 stopped states, sc-162660’s 2 To row states, sc-163882’s 15 credits warnings, sc-3966’s 2 resends, one that left some out and one short of credits for Ask an owner, its 2 sent on their page only, sc-171229’s 5 past the hourly limit, ux #172989’s 5 New messages cancelled elsewhere, sc-172092’s 2 with Before you come switched off, and sc-174692’s 2 with nobody left, in order, each linked once from the demo home', () => {
     const keys = MESSAGE_STATES.map((one) => one.key);
 
-    expect(keys).toHaveLength(363);
-    expect(keys.slice(257, 262)).toEqual(REFUSAL_STATES.map((one) => one.key));
-    expect(keys.slice(262, 272)).toEqual(CHOOSE_STATES.map((one) => one.key));
-    expect(keys[272]).toBe('notLoaded');
-    expect(keys.slice(273, 277)).toEqual([
+    expect(keys).toHaveLength(364);
+    expect(keys.slice(258, 263)).toEqual(REFUSAL_STATES.map((one) => one.key));
+    expect(keys.slice(263, 273)).toEqual(CHOOSE_STATES.map((one) => one.key));
+    expect(keys[273]).toBe('notLoaded');
+    expect(keys.slice(274, 278)).toEqual([
       'automaticSent',
       'automaticSentOpen',
       'automaticSentLoading',
       'automaticSentBoth',
     ]);
-    expect(keys.slice(277, 290)).toEqual(['bell', ...BELL_STATES.map((one) => one.key)]);
-    expect(keys.slice(290, 306)).toEqual(HELD_STATES.map((one) => one.key));
-    expect(keys.slice(306, 315)).toEqual(SLOW_ANSWER_STATES.map((one) => one.key));
-    expect(keys.slice(315, 322)).toEqual(NOT_CANCELLED_STATES.map((one) => one.key));
-    expect(keys.slice(322, 326)).toEqual(BEFORE_SENT_STATES.map((one) => one.key));
-    expect(keys.slice(326, 331)).toEqual(STOPPED_STATES.map((one) => one.key));
-    expect(keys.slice(331, 333)).toEqual(['toRowAll', 'toRowSaved']);
-    expect(keys.slice(333, 350)).toEqual(CREDITS_WARNING_STATES.map((one) => one.key));
-    expect(keys.slice(350, 352)).toEqual(['resendLeftOut', 'resendShortAsk']);
-    expect(keys.slice(352, 354)).toEqual(['sentPageOnly', 'sentPageOnlyResent']);
-    expect(keys.slice(354, 359)).toEqual(CANCELLED_AWAY_STATES.map((one) => one.key));
-    expect(keys.slice(359, 361)).toEqual(BEFORE_OFF_STATES.map((one) => one.key));
-    expect(keys.slice(361, 363)).toEqual(['invitedGone', 'invitedGoneReached']);
+    expect(keys.slice(278, 291)).toEqual(['bell', ...BELL_STATES.map((one) => one.key)]);
+    expect(keys.slice(291, 307)).toEqual(HELD_STATES.map((one) => one.key));
+    expect(keys.slice(307, 316)).toEqual(SLOW_ANSWER_STATES.map((one) => one.key));
+    expect(keys.slice(316, 323)).toEqual(NOT_CANCELLED_STATES.map((one) => one.key));
+    expect(keys.slice(323, 327)).toEqual(BEFORE_SENT_STATES.map((one) => one.key));
+    expect(keys.slice(327, 332)).toEqual(STOPPED_STATES.map((one) => one.key));
+    expect(keys.slice(332, 334)).toEqual(['toRowAll', 'toRowSaved']);
+    expect(keys.slice(334, 351)).toEqual(CREDITS_WARNING_STATES.map((one) => one.key));
+    expect(keys.slice(351, 353)).toEqual(['resendLeftOut', 'resendShortAsk']);
+    expect(keys.slice(353, 355)).toEqual(['sentPageOnly', 'sentPageOnlyResent']);
+    expect(keys.slice(355, 360)).toEqual(CANCELLED_AWAY_STATES.map((one) => one.key));
+    expect(keys.slice(360, 362)).toEqual(BEFORE_OFF_STATES.map((one) => one.key));
+    expect(keys.slice(362, 364)).toEqual(['invitedGone', 'invitedGoneReached']);
     expect(keys.slice(101, 104)).toEqual(['whatsAppLine', 'checkWhatsApp', 'whatsAppRead']);
     expect(keys.slice(104, 110)).toEqual([
       'channelsWrite',
@@ -127,10 +127,10 @@ describe('Messaging B · Conversations, the rules (sc-31371)', () => {
       'tallFollowUp',
     ]);
     expect(keys.slice(123, 134)).toEqual(WAITS_STATES.map((one) => one.key));
-    expect(keys.slice(134, 156)).toEqual(NOTICE_STATES.map((one) => one.key));
-    expect(keys.slice(156, 172)).toEqual(INVITE_STATES.map((one) => one.key));
-    expect(keys.slice(172, 179)).toEqual(SMS_STATES.map((one) => one.key));
-    expect(keys.slice(199, 238)).toEqual(TELL_STATES.map((one) => one.key));
+    expect(keys.slice(134, 157)).toEqual(NOTICE_STATES.map((one) => one.key));
+    expect(keys.slice(157, 173)).toEqual(INVITE_STATES.map((one) => one.key));
+    expect(keys.slice(173, 180)).toEqual(SMS_STATES.map((one) => one.key));
+    expect(keys.slice(200, 239)).toEqual(TELL_STATES.map((one) => one.key));
     expect(keys.slice(0, 3)).toEqual(['first', 'loading', 'inUse']);
     expect(keys.slice(6, 10)).toEqual([
       'channelReply',
@@ -159,7 +159,7 @@ describe('Messaging B · Conversations, the rules (sc-31371)', () => {
       'editCancelled',
       'editTooLate',
     ]);
-    expect(new Set(keys).size).toBe(363);
+    expect(new Set(keys).size).toBe(364);
     expect(
       MESSAGES_PAGES.flatMap((page) => page.states.map((one) => one.to)).filter(
         (to) => !to.includes('/messages/automatic'),
