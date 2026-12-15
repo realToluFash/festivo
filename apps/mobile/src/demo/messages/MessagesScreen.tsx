@@ -90,7 +90,6 @@ import { LIST_VIEW, refusalOf as toRefusalOf } from './ToAudience.ts';
 import { bandTried } from './PreviewModel.ts';
 import {
   FIXED_ADDRESS,
-  GUESTS,
   type GuestKey,
   NOT_REACHED,
   PARKING,
@@ -119,7 +118,7 @@ import {
   settled,
   stoppingOf,
 } from './StopWriting.ts';
-import { SHARED_NUMBER, guestOf, nameOf, readsOnly } from './NoticeStates.ts';
+import { guestOf, matchFeedOf, nameOf, readsOnly } from './NoticeStates.ts';
 import { NoManageCard } from './NoticeParts.tsx';
 import { StopActions, StopAsk } from './StopWritingParts.tsx';
 import { HoldTop } from './HoldTop.tsx';
@@ -187,11 +186,6 @@ const CLOSED_WORDS: Record<Closed, string> = {
 export function badgeFor(m: Messages): AreaBadge | null {
   return badgeShown(m);
 }
-
-const SHARERS = [
-  { name: 'Kwame Mensah', line: SHARED_NUMBER },
-  { name: 'Abena Mensah', line: SHARED_NUMBER },
-] as const;
 
 /** Messages B in the event: the list and a conversation pushed over it on the phone, the two side by side on the iPad. */
 export function MessagesScreen({
@@ -1030,20 +1024,12 @@ export function MessagesScreen({
         key={`match:${String(m.matching)}`}
         open={m.matching}
         phone={phone}
-        address={GUESTS.unknown.head}
+        feed={matchFeedOf(m)}
         opener={openerRef}
-        {...(m.notice?.shared == null
-          ? {}
-          : {
-              picks: SHARERS,
-              first: { search: 'Mensah', picked: GUESTS[m.notice.key].name },
-              hinted: false,
-              senders: m.notice.senders ?? [],
-            })}
         onClose={() => dispatch({ type: 'matching', open: false })}
         onMatch={(name) => {
           dispatch(
-            m.notice?.shared == null ? { type: 'match', name } : { type: 'matching', open: false },
+            matchFeedOf(m).moves ? { type: 'matching', open: false } : { type: 'match', name },
           );
           readOut(say.matchedSaid(name));
           setTimeout(() => moveScreenReaderFocus(headRef.current), 500);

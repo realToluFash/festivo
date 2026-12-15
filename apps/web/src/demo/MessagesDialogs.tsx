@@ -18,6 +18,7 @@ export function MatchPicker({
   picks = MATCHES,
   first = { query: 'Dubois', picked: 'Camille Dubois' },
   hinted = true,
+  addressed = true,
   senders = [],
 }: {
   onMatch: (name: string) => void;
@@ -25,11 +26,14 @@ export function MatchPicker({
   picks?: readonly { name: string; line: string }[];
   first?: { query: string; picked: string };
   hinted?: boolean;
+  /** False without guests.manage: the hint names no address (AC 37). */
+  addressed?: boolean;
   senders?: readonly Sender[];
 }) {
   const search = useRef<HTMLInputElement>(null);
-  const [sender, setSender] = useState(senders[0]?.address ?? UNKNOWN.address);
+  const [sender, setSender] = useState(0);
   const several = senders.length > 1;
+  const moving = senders[sender];
   const senderName = useId();
   const [query, setQuery] = useState(first.query);
   const [picked, setPicked] = useState(first.picked);
@@ -51,16 +55,16 @@ export function MatchPicker({
         {several && (
           <fieldset className="mg-radios">
             <legend className="mg-pick-legend">{NW.whichSender}</legend>
-            {senders.map((one) => (
-              <label key={one.address} className="mg-radio-row is-person">
+            {senders.map((one, index) => (
+              <label key={one.id} className="mg-radio-row is-person">
                 <input
                   type="radio"
                   name={senderName}
                   className="desk-radio"
-                  checked={one.address === sender}
-                  onChange={() => setSender(one.address)}
+                  checked={index === sender}
+                  onChange={() => setSender(index)}
                 />
-                <span className="mg-pick-name">{one.address}</span>
+                <span className="mg-pick-name">{senderTitle(one)}</span>
                 <span className="mg-pick-line">
                   {one.why === 'byHand'
                     ? filled(NW.senderByHand, { channel: channelWord(one.channel) })
@@ -96,20 +100,35 @@ export function MatchPicker({
                 onChange={() => setPicked(one.name)}
               />
               <span className="mg-pick-name">{one.name}</span>
-              <span className="mg-pick-line">{one.line}</span>
+              {one.line !== '' && <span className="mg-pick-line">{one.line}</span>}
             </label>
           ))}
         </fieldset>
         {(hinted || several) && (
           <p id={hintId} className="mg-tell-hint">
-            {several
-              ? filled(NW.moveHint, { address: sender, name: picked })
-              : filled(MW.matchHint, { address: UNKNOWN.address, name: picked })}
+            {several && moving != null
+              ? moveHintOf(moving, picked)
+              : addressed
+                ? filled(MW.matchHint, { address: UNKNOWN.address, name: picked })
+                : filled(NW.matchHintNoAddress, { name: picked })}
           </p>
         )}
       </div>
     </Dialog>
   );
+}
+
+/** Without guests.manage the sender has no address to show (AC 27), so its channel names it. */
+function senderTitle(sender: Sender): string {
+  if (sender.address != null) return sender.address;
+
+  return sender.channel === 'email' ? NW.senderEmail : NW.senderNumber;
+}
+
+function moveHintOf(sender: Sender, name: string): string {
+  if (sender.address != null) return filled(NW.moveHint, { address: sender.address, name });
+
+  return filled(sender.channel === 'email' ? NW.moveHintEmail : NW.moveHintNumber, { name });
 }
 
 const SOONEST = Date.parse(CLOCK) + 5 * 60 * 1000;

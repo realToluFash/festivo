@@ -47,7 +47,11 @@ export function noticeExtras(extras: readonly Extra[], name: string) {
           <SystemLine
             key={key}
             glyph="tick"
-            text={say.matchedLine(name, extra.by, extra.address)}
+            text={
+              extra.address == null
+                ? sayNotice.matchedLineNoAddress(name, extra.by)
+                : say.matchedLine(name, extra.by, extra.address)
+            }
           />
         );
       default:

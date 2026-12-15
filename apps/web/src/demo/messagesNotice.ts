@@ -31,6 +31,7 @@ export const NOTICE_STATES = [
   { key: 'attachmentsNotKept', name: 'Attachments not kept' },
   { key: 'sharedNumber', name: 'A number two guests share' },
   { key: 'severalSenders', name: 'Two senders Change guest can move' },
+  { key: 'severalSendersNoAddresses', name: 'Two senders, without guests.manage' },
   { key: 'readOnly', name: 'Read-only member' },
   { key: 'noChannel', name: 'A guest no channel can tell' },
   { key: 'unnamedGuest', name: 'A guest with no name' },
@@ -58,12 +59,13 @@ export type Extra =
   | { kind: 'stopped'; channel: 'sms' | 'whatsApp'; at: string }
   | { kind: 'started'; at: string }
   | { kind: 'shared'; count: number }
-  | { kind: 'byHand'; address: string; by: string }
+  | { kind: 'byHand'; address?: string; by: string }
   | { kind: 'later'; text: string; at: string; attachments: number };
 
 export type Asking = 'ready' | 'sent' | 'failed' | 'limited';
 
-export type Sender = { address: string; channel: Channel } & (
+/** Without guests.manage the API leaves `address` out (AC 27), so the sender is named by its channel. */
+export type Sender = { id: string; address?: string; channel: Channel } & (
   { why: 'byHand' } | { why: 'shared'; count: number }
 );
 
@@ -78,10 +80,12 @@ export interface NoticeCase {
   windowClosed?: boolean;
   quiet?: string;
   ask?: Asking;
-  shared?: { number: string; count: number };
+  shared?: { number?: string; count: number };
   /** More than one sender Change guest can move: the picker asks which first (dev5, #174746). */
   senders?: readonly Sender[];
   hidden?: boolean;
+  /** messages.manage without guests.manage: the API leaves addresses and numbers out (AC 27). */
+  noAddresses?: boolean;
   /** No address or number on record: the answer goes on their page and no notice line shows. */
   noChannel?: boolean;
 }
@@ -201,9 +205,25 @@ export function noticeCaseOf(state: string | null): NoticeCase | null {
         ],
         shared: { number: SHARED_NUMBER, count: 2 },
         senders: [
-          { address: HAND_ADDRESS, channel: 'email', why: 'byHand' },
-          { address: SHARED_NUMBER, channel: 'sms', why: 'shared', count: 2 },
+          { id: 'sender-1', address: HAND_ADDRESS, channel: 'email', why: 'byHand' },
+          { id: 'sender-2', address: SHARED_NUMBER, channel: 'sms', why: 'shared', count: 2 },
         ],
+      };
+    case 'severalSendersNoAddresses':
+      return {
+        id: 'kwame',
+        extras: [
+          { kind: 'shared', count: 2 },
+          { kind: 'day', day: NW.today },
+          { kind: 'byHand', by: HAND_BY },
+          { kind: 'later', text: HAND_TEXT, at: '08:52', attachments: 0 },
+        ],
+        shared: { count: 2 },
+        senders: [
+          { id: 'sender-1', channel: 'email', why: 'byHand' },
+          { id: 'sender-2', channel: 'sms', why: 'shared', count: 2 },
+        ],
+        noAddresses: true,
       };
     case 'readOnly':
       return { id: 'ines', hidden: true };
@@ -260,9 +280,18 @@ export function readerOf(state: string | null): Reader | undefined {
       return { name: 'Bisi Okafor', initials: 'BO', role: 'Admin' };
     case 'readOnly':
       return { name: 'Kofi Mensah', initials: 'KM', role: 'Read-only' };
+    case 'severalSendersNoAddresses':
+      return { name: 'Tunde Bakare', initials: 'TB', role: 'Messages' };
     default:
       return undefined;
   }
+}
+
+/** Whether the reader sees no address or number: Read-only, or messages.manage without guests.manage (AC 27). */
+export function addressesHidden(
+  kase: Pick<NoticeCase, 'hidden' | 'noAddresses'> | null | undefined,
+): boolean {
+  return kase?.hidden === true || kase?.noAddresses === true;
 }
 
 /** The guest's language named in the reader's own (l10n #45417). */

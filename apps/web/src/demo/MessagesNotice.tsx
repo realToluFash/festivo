@@ -32,7 +32,9 @@ export function NoticeExtras({ extras, name }: { extras: readonly Extra[]; name:
       case 'byHand':
         return (
           <SystemLine key={index} glyph="tick">
-            {filled(MW.matchedLine, { name, by: extra.by, address: extra.address })}
+            {extra.address == null
+              ? filled(NW.matchedLineNoAddress, { name, by: extra.by })
+              : filled(MW.matchedLine, { name, by: extra.by, address: extra.address })}
           </SystemLine>
         );
       default:

@@ -107,6 +107,7 @@ import {
   type NoticeCase,
   NOTICE_STATES,
   QUIET_UNTIL,
+  addressesHidden,
   noticeCaseOf,
   noticeCredits,
   noticeIn,
@@ -4696,7 +4697,7 @@ function unknownRow(inbox: Inbox): Row {
 
   return {
     id: 'unknown',
-    title: match?.name ?? (inbox.notice?.hidden === true ? NW.unknownSender : UNKNOWN.address),
+    title: match?.name ?? (addressesHidden(inbox.notice) ? NW.unknownSender : UNKNOWN.address),
     line: `${MW.email} · ${said}`,
     when: answer?.at ?? later?.at ?? UNKNOWN.row,
     lead:
