@@ -253,7 +253,11 @@ export type ChangeKind =
   | 'paused'
   | 'resumed'
   | 'calledOff'
-  | 'endedEarly';
+  | 'endedEarly'
+  | ChangeNoticeScope['kind'];
+
+export type ChangeNoticeScope =
+  { kind: 'tables' } | { kind: 'menu'; noticeId: string } | { kind: 'link'; guestId: string };
 
 /** `line` is the item's prepared line as its first guest reads it, in the reader's language. */
 export interface UntoldChange {

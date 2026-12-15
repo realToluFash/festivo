@@ -1,11 +1,14 @@
-import { ApiError, type SeatingPlan } from '@soirely/api-client';
+import { ApiError, type ChangeNoticeScope, type SeatingPlan } from '@soirely/api-client';
 import { formatWallDay, wallDay } from '@soirely/domain';
-import { useId, useRef, useState } from 'react';
+import { type RefObject, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../../../api.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
 import { Ask, Mark, TextAction } from '../../../components/SettingsParts.tsx';
+import { focusWhenFree } from '../../../layers.ts';
+import { canOn } from '../../../session.ts';
+import { TellSheet } from './TellGuests.tsx';
 import { dateLocale } from '../../../i18n/index.ts';
 import { useServerNow } from '../../../serverNow.ts';
 import { type PlanApi } from './SeatingParts.tsx';
@@ -15,6 +18,8 @@ import './seatingShare.css';
 
 type Asking = 'share' | 'stop' | null;
 
+const TABLE_NOTICE: ChangeNoticeScope = { kind: 'tables' };
+
 /** sc-4022: Share tables with guests, at the top of the panel under the room line. A switch: nothing is sent, and the plan stays editable. */
 export function ShareTables({ ctx, plan }: { ctx: PlanApi; plan: SeatingPlan }) {
   const { t } = useTranslation();
@@ -22,6 +27,9 @@ export function ShareTables({ ctx, plan }: { ctx: PlanApi; plan: SeatingPlan }) 
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const [stopped, setStopped] = useState(false);
+  const [telling, setTelling] = useState(false);
+  const [said, setSaid] = useState<string | null>(null);
+  const sharedLine = useRef<HTMLParagraphElement>(null);
   const { sharedAt } = plan.sharing;
   const { seated, unseated } = sharedCounts(plan);
   const { readOnly } = ctx;
@@ -33,6 +41,15 @@ export function ShareTables({ ctx, plan }: { ctx: PlanApi; plan: SeatingPlan }) 
       ctx.adopt(await api.changeTableSharing(ctx.event.id, { shared }));
       setAsking(null);
       setStopped(!shared);
+      setSaid(null);
+      if (shared && sharedAt == null && canOn(ctx.event, 'messages.manage')) {
+        void api.untoldChanges(ctx.event.id, TABLE_NOTICE).then(
+          (pending) => {
+            if (pending.guests > 0) setTelling(true);
+          },
+          () => undefined,
+        );
+      }
     } catch {
       setFailed(true);
     } finally {
@@ -48,6 +65,11 @@ export function ShareTables({ ctx, plan }: { ctx: PlanApi; plan: SeatingPlan }) 
       <div className="st-head">
         <h2 id="st-share-h">{t('seating.share.title')}</h2>
       </div>
+      {said != null && (
+        <p className="st-share-said" role="status">
+          {said}
+        </p>
+      )}
       {sharedAt == null ? (
         <>
           {stopped && (
@@ -78,7 +100,12 @@ export function ShareTables({ ctx, plan }: { ctx: PlanApi; plan: SeatingPlan }) 
           )}
         </>
       ) : (
-        <Shared plan={plan} readOnly={readOnly} onStop={() => setAsking('stop')} />
+        <Shared
+          plan={plan}
+          lineRef={sharedLine}
+          readOnly={readOnly}
+          onStop={() => setAsking('stop')}
+        />
       )}
       {readOnly && <p className="st-line">{t('seating.share.readOnly')}</p>}
       {asking === 'share' && (
@@ -98,6 +125,18 @@ export function ShareTables({ ctx, plan }: { ctx: PlanApi; plan: SeatingPlan }) 
         >
           {unseated > 0 && <p>{t('seating.share.askShareUnseated', { count: unseated })}</p>}
         </Ask>
+      )}
+      {telling && (
+        <TellSheet
+          eventId={ctx.event.id}
+          timeZone={ctx.event.timeZone}
+          scope={TABLE_NOTICE}
+          onClose={(words) => {
+            setTelling(false);
+            setSaid(words);
+            focusWhenFree(() => sharedLine.current);
+          }}
+        />
       )}
       {asking === 'stop' && (
         <Ask
@@ -121,10 +160,12 @@ export function ShareTables({ ctx, plan }: { ctx: PlanApi; plan: SeatingPlan }) 
 
 function Shared({
   plan,
+  lineRef,
   readOnly,
   onStop,
 }: {
   plan: SeatingPlan;
+  lineRef: RefObject<HTMLParagraphElement | null>;
   readOnly: boolean;
   onStop: () => void;
 }) {
@@ -134,7 +175,7 @@ function Shared({
 
   return (
     <>
-      <p className="st-share-on">
+      <p className="st-share-on" ref={lineRef} tabIndex={-1}>
         <Mark kind="yes" />
         <span>{t('seating.share.shared')}</span>
       </p>

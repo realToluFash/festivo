@@ -1,7 +1,7 @@
 import { ApiError, type UntoldChange } from '@soirely/api-client';
 import { describe, expect, it } from 'vitest';
 
-import { tellSendFailed, tellSheetParts } from './tellGuests.ts';
+import { hasLifecycleNotice, tellSendFailed, tellSheetParts } from './tellGuests.ts';
 
 const item = (kind: UntoldChange['kind'], line = kind): UntoldChange => ({ kind, guests: 1, line });
 
@@ -9,9 +9,23 @@ function refusal(status: number, members: Record<string, unknown> = {}): ApiErro
   return new ApiError({ type: 'https://soirely.com/errors/x', title: 'x', status, ...members });
 }
 
+describe('hasLifecycleNotice', () => {
+  it('offers to tell guests after ending only for a call-off or an early end', () => {
+    expect(hasLifecycleNotice('ended', [item('venue')])).toBe(false);
+    expect(hasLifecycleNotice('ended', [item('venue'), item('endedEarly')])).toBe(true);
+    expect(hasLifecycleNotice('ended', [item('calledOff')])).toBe(true);
+  });
+
+  it('keeps unrelated changes on the banner when a pause and resume cancel out', () => {
+    expect(hasLifecycleNotice('live', [item('date')])).toBe(false);
+    expect(hasLifecycleNotice('paused', [item('date'), item('paused')])).toBe(true);
+    expect(hasLifecycleNotice('live', [item('resumed')])).toBe(true);
+  });
+});
+
 describe('tellSheetParts', () => {
   it('gives one audience line when every change goes to the same guests', () => {
-    expect(tellSheetParts([item('startTime'), item('venue')])).toEqual({
+    expect(tellSheetParts({ items: [item('startTime'), item('venue')], guests: 1 })).toEqual({
       who: 'tellGuests.whoChange',
       parts: [
         { item: 'tellGuests.item.startTime', line: 'startTime', who: null },
@@ -21,25 +35,37 @@ describe('tellSheetParts', () => {
   });
 
   it('puts each change under its item with its own audience when they differ', () => {
-    expect(tellSheetParts([item('venue'), item('calledOff')]).parts).toEqual([
+    expect(
+      tellSheetParts({ items: [item('venue'), { ...item('calledOff'), guests: 2 }], guests: 2 })
+        .parts,
+    ).toEqual([
       { item: 'tellGuests.item.venue', line: 'venue', who: 'tellGuests.whoChange' },
       { item: 'tellGuests.item.calledOff', line: 'calledOff', who: 'tellGuests.whoEveryone' },
+    ]);
+  });
+
+  it('recognises different audiences even when their sizes and labels match', () => {
+    const sheet = tellSheetParts({ items: [item('venue'), item('paused')], guests: 2 });
+
+    expect(sheet.who).toBeNull();
+    expect(sheet.parts.map((part) => part.who)).toEqual([
+      'tellGuests.whoChange',
+      'tellGuests.whoChange',
     ]);
   });
 });
 
 describe('tellSendFailed', () => {
   it('says nothing was sent only when it knows', () => {
-    expect(tellSendFailed(new TypeError('fetch'), false)).toBe('failOffline');
-    expect(tellSendFailed(new TypeError('fetch'), true)).toBe('failUnconfirmed');
-    expect(tellSendFailed(refusal(502), true)).toBe('failUnconfirmed');
+    expect(tellSendFailed(new TypeError('fetch'))).toBe('failUnconfirmed');
+    expect(tellSendFailed(refusal(502))).toBe('failUnconfirmed');
   });
 
   it('names each refusal', () => {
-    expect(tellSendFailed(refusal(403), true)).toBe('failRole');
-    expect(tellSendFailed(refusal(404), true)).toBe('failDeleted');
-    expect(tellSendFailed(refusal(409, { phase: 'draft' }), true)).toBe('failDraft');
-    expect(tellSendFailed(refusal(409, { phase: 'finished' }), true)).toBe('failFinished');
-    expect(tellSendFailed(refusal(422), true)).toBe('failRefused');
+    expect(tellSendFailed(refusal(403))).toBe('failRole');
+    expect(tellSendFailed(refusal(404))).toBe('failDeleted');
+    expect(tellSendFailed(refusal(409, { phase: 'draft' }))).toBe('failDraft');
+    expect(tellSendFailed(refusal(409, { phase: 'finished' }))).toBe('failFinished');
+    expect(tellSendFailed(refusal(422))).toBe('failRefused');
   });
 });

@@ -1,4 +1,4 @@
-import type { ChangeNoticeCheck, UntoldChanges } from '@soirely/api-client';
+import type { ChangeNoticeCheck, ChangeNoticeScope, UntoldChanges } from '@soirely/api-client';
 import {
   type TellSendLine,
   tellItemKey,
@@ -63,12 +63,14 @@ export function UntoldBanner({
 export function TellSheet({
   eventId,
   timeZone,
+  scope,
   onClose,
 }: {
   eventId: string;
   timeZone: string;
+  scope?: ChangeNoticeScope;
   /** What to say once it closes: a Send's line, the all-told line, or null for Not now. */
-  onClose: (said: string | null) => void;
+  onClose: (said: string | null, submitted?: boolean) => void;
 }) {
   const { t } = useTranslation();
   const noteId = useId();
@@ -84,6 +86,11 @@ export function TellSheet({
   const halt = useMessagesStop();
   const [stopRefusals, setStopRefusals] = useState(0);
   const body = useRef<HTMLDivElement>(null);
+  const closing = useRef(onClose);
+
+  useEffect(() => {
+    closing.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     if (stopRefusals === 0) return;
@@ -92,10 +99,10 @@ export function TellSheet({
 
   const fetchFigures = useCallback(
     () =>
-      api.changeNoticeCheck(eventId).then(
+      api.changeNoticeCheck(eventId, scope).then(
         (check) => {
           if (check.allTold) {
-            onClose(t('tellGuests.allTold'));
+            closing.current(t('tellGuests.allTold'));
             return;
           }
 
@@ -107,7 +114,7 @@ export function TellSheet({
         },
         () => setFigures('failed'),
       ),
-    [eventId, onClose, t],
+    [eventId, scope, t],
   );
 
   useEffect(() => {
@@ -124,6 +131,8 @@ export function TellSheet({
   };
 
   const send = async () => {
+    if (busy) return;
+
     if (halt.stop != null) {
       stopRefused();
       return;
@@ -141,11 +150,22 @@ export function TellSheet({
       return;
     }
 
+    if (!navigator.onLine) {
+      say('failOffline');
+      return;
+    }
+
     setBusy(true);
     setLine(null);
 
     try {
-      const sent = await api.sendChangeNotice(eventId, key.current, note, shown.rates ?? null);
+      const sent = await api.sendChangeNotice(
+        eventId,
+        key.current,
+        note,
+        shown.rates ?? null,
+        scope,
+      );
 
       onClose(
         sent.allTold
@@ -153,10 +173,11 @@ export function TellSheet({
           : shown.guests === 1 && shown.name != null
             ? t('tellGuests.sendingToName', { name: shown.name })
             : t('tellGuests.sendingTo', { count: shown.guests }),
+        true,
       );
     } catch (error) {
       if (halt.learn(error)) stopRefused();
-      else say(tellSendFailed(error, navigator.onLine));
+      else say(tellSendFailed(error));
     } finally {
       setBusy(false);
     }
@@ -168,7 +189,7 @@ export function TellSheet({
       : shown.guests === 1 && shown.name != null
         ? t('tellGuests.tellName', { name: shown.name })
         : t('tellGuests.tellTitle', { count: shown.guests });
-  const sheet = shown == null ? null : tellSheetParts(shown.items);
+  const sheet = shown == null ? null : tellSheetParts(shown);
   const unreachable = shown == null ? [] : byName(shown.cantBeTold);
 
   return (
@@ -251,7 +272,7 @@ export function TellSheet({
             <p className="mg-bone-text" aria-hidden="true" />
           ) : (
             sheet.parts.map((part) =>
-              sheet.who == null ? (
+              shown?.items.some((item) => item.guests !== shown.guests) === true ? (
                 <div key={part.item} className="mg-tell-change">
                   <p className="mg-tell-head">{t(part.item)}</p>
                   <p className="mg-tell-box">{part.line}</p>
@@ -265,6 +286,9 @@ export function TellSheet({
             )
           )}
           <p className="mg-tell-hint">{t('tellGuests.eachLanguage')}</p>
+          {shown?.items.some(({ kind }) => kind === 'tables') === true && (
+            <p className="mg-tell-hint">{t('tellGuests.ownTable')}</p>
+          )}
         </div>
         <div className="mg-tell-part">
           <label htmlFor={noteId} className="mg-tell-label">
@@ -298,7 +322,7 @@ export function TellSheet({
           {figures === 'failed' && line == null && (
             <p className="mg-tell-hint is-wrong" role="alert">
               <Glyph name="alert" size={15} weight={2.2} />
-              {t('eventMessages.figuresFailed')}
+              {t('tellGuests.figuresFailed')}
             </p>
           )}
           {line != null &&

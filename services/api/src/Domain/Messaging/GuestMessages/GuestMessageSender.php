@@ -102,10 +102,11 @@ final readonly class GuestMessageSender
      * @param list<string>                                 $guestIds
      * @param list<array{type: string, groupId?: ?string}> $conditions
      * @param list<GuestChannel>                           $channels
-     * @param bool                                         $again      an invitation that goes to its guests already invited too (sc-3971)
-     * @param list<string>                                 $atOnce     the guests whose texts go whatever the hour (sc-4330)
+     * @param bool                                         $again       an invitation that goes to its guests already invited too (sc-3971)
+     * @param list<string>                                 $atOnce      the guests whose texts go whatever the hour (sc-4330)
+     * @param array<string, list<ChangeLine>>              $changeLines
      */
-    public function check(Event $event, string $choice, array $guestIds, ?string $follows = null, array $conditions = [], array $channels = [GuestChannel::Email], GuestMessageKind $kind = GuestMessageKind::Message, bool $again = false, array $atOnce = []): GuestMessagePlan
+    public function check(Event $event, string $choice, array $guestIds, ?string $follows = null, array $conditions = [], array $channels = [GuestChannel::Email], GuestMessageKind $kind = GuestMessageKind::Message, bool $again = false, array $atOnce = [], array $changeLines = []): GuestMessagePlan
     {
         $this->billingReadOnly->requireNewWorkOn($event);
         $this->assertCanSend($event, $kind);
@@ -116,7 +117,7 @@ final readonly class GuestMessageSender
             throw ApiException::validation($violations);
         }
 
-        $plan = $this->plan($event, $choice, $guestIds, $conditions, $channels, kind: $kind, again: $again, atOnce: $atOnce);
+        $plan = $this->plan($event, $choice, $guestIds, $conditions, $channels, kind: $kind, again: $again, atOnce: $atOnce, changeLines: $changeLines);
         $this->assertReachable($plan, $kind);
 
         if ([] === $channels || Iter\contains($channels, GuestChannel::Texts)) {
@@ -153,7 +154,7 @@ final readonly class GuestMessageSender
         $this->billingReadOnly->requireNewWorkOn($event);
         $this->assertCanSend($event);
 
-        return $this->plan($event, GuestMessage::CHOSEN, $guestIds, [], $channels, kind: $message->getKind(), again: true, rates: $rates, atOnce: $this->atOnceOf($event, $message->getKind(), $message->getChangeDetails()));
+        return $this->plan($event, GuestMessage::CHOSEN, $guestIds, [], $channels, kind: $message->getKind(), again: true, rates: $rates, atOnce: $this->atOnceOf($event, $message->getKind(), $message->getChangeDetails()), sentMessage: $message);
     }
 
     /**
@@ -379,7 +380,7 @@ final readonly class GuestMessageSender
     private function insert(Event $event, User $by, string $choice, array $guestIds, array $conditions, array $channels, array $dropped, ?string $subject, string $message, Uuid $id, ?GuestMessage $conversation, ?string $idempotencyKey, string $fingerprint, GuestMessageKind $kind, bool $again, array $rates, ?array $changeDetails = null): GuestMessageSent
     {
         return $this->connection->transactional(function () use ($event, $by, $choice, $guestIds, $conditions, $channels, $dropped, $subject, $message, $id, $conversation, $idempotencyKey, $fingerprint, $kind, $again, $rates, $changeDetails): GuestMessageSent {
-            $plan = $this->plan($event, $choice, $guestIds, $conditions, $channels, $dropped, $kind, $again, $rates, $this->atOnceOf($event, $kind, $changeDetails));
+            $plan = $this->plan($event, $choice, $guestIds, $conditions, $channels, $dropped, $kind, $again, $rates, $this->atOnceOf($event, $kind, $changeDetails), changeLines: self::changeLines($changeDetails));
             $this->assertReachable($plan, $kind);
             $now = $this->clock->now();
             $audience = GuestAudienceResolver::audience($event->getId(), $choice, $guestIds, $conditions);
@@ -639,10 +640,11 @@ final readonly class GuestMessageSender
      * @param list<GuestChannel>                           $dropped
      * @param array<string, int>                           $rates
      * @param list<string>                                 $atOnce
+     * @param array<string, list<ChangeLine>>              $changeLines
      */
-    private function plan(Event $event, string $choice, array $guestIds, array $conditions, array $channels, array $dropped = [], GuestMessageKind $kind = GuestMessageKind::Message, bool $again = false, array $rates = [], array $atOnce = []): GuestMessagePlan
+    private function plan(Event $event, string $choice, array $guestIds, array $conditions, array $channels, array $dropped = [], GuestMessageKind $kind = GuestMessageKind::Message, bool $again = false, array $rates = [], array $atOnce = [], ?GuestMessage $sentMessage = null, array $changeLines = []): GuestMessagePlan
     {
-        return $this->planOf($event, $choice, $guestIds, $conditions, $channels, $dropped, $kind, $again, $rates, $atOnce) ?? throw ApiException::validation([match ($choice) {
+        return $this->planOf($event, $choice, $guestIds, $conditions, $channels, $dropped, $kind, $again, $rates, $atOnce, $sentMessage, $changeLines) ?? throw ApiException::validation([match ($choice) {
             GuestMessage::ALL => $this->violation('audience', 'validation.guest_message_no_guests', code: 'no_guests'),
             GuestMessage::CONDITIONS => $this->violation('conditions', 'validation.guest_message_nobody_matches', code: 'nobody_matches'),
             default => $this->violation('guestIds', 'validation.guest_message_choose_guests'),
@@ -653,13 +655,14 @@ final readonly class GuestMessageSender
      * @param list<string>                                 $guestIds
      * @param list<array{type: string, groupId?: ?string}> $conditions
      * @param list<GuestChannel>                           $channels
-     * @param list<GuestChannel>                           $dropped    taken off $channels by a Send without: whoever WhatsApp would have told is still not texted (sc-114844)
-     * @param array<string, int>                           $rates      credits per segment a check showed, by country (sc-148721)
-     * @param list<string>                                 $atOnce     the guests whose texts quiet hours do not hold (sc-4330)
+     * @param list<GuestChannel>                           $dropped     taken off $channels by a Send without: whoever WhatsApp would have told is still not texted (sc-114844)
+     * @param array<string, int>                           $rates       credits per segment a check showed, by country (sc-148721)
+     * @param list<string>                                 $atOnce      the guests whose texts quiet hours do not hold (sc-4330)
+     * @param array<string, list<ChangeLine>>              $changeLines
      *
      * @return ?GuestMessagePlan null when it matches nobody
      */
-    private function planOf(Event $event, string $choice, array $guestIds, array $conditions, array $channels, array $dropped = [], GuestMessageKind $kind = GuestMessageKind::Message, bool $again = false, array $rates = [], array $atOnce = []): ?GuestMessagePlan
+    private function planOf(Event $event, string $choice, array $guestIds, array $conditions, array $channels, array $dropped = [], GuestMessageKind $kind = GuestMessageKind::Message, bool $again = false, array $rates = [], array $atOnce = [], ?GuestMessage $sentMessage = null, array $changeLines = []): ?GuestMessagePlan
     {
         $deliveries = $this->guestReach->plan($event, GuestAudienceResolver::audience($event->getId(), $choice, $guestIds, $conditions));
 
@@ -676,7 +679,7 @@ final readonly class GuestMessageSender
         [$texts, $instead] = self::whatsAppInsteadOfTexts($texts, $whatsApp);
         $whatsApp = $whatsAppDropped ? [] : $whatsApp;
         $instead = $whatsAppDropped ? 0 : $instead;
-        [$texts, $whatsApp, $forecast] = $this->priced($event, $texts, $whatsApp, $kind, $rates);
+        [$texts, $whatsApp, $forecast] = $this->priced($event, $texts, $whatsApp, $kind, $rates, $sentMessage, $changeLines);
 
         return new GuestMessagePlan($deliveries, $texts, $channels, $forecast->credits, $forecast->creditsAfter, $whatsApp, $instead, [], $alreadyInvited, $choiceOffered, $forecast->formulaRates);
     }
@@ -692,12 +695,20 @@ final readonly class GuestMessageSender
             return [];
         }
 
-        $byGuest = Dict\map(
-            Type\dict(Type\string(), Type\vec(Type\dict(Type\string(), Type\mixed())))->coerce($changeDetails),
+        return ChangeLine::atOnce(self::changeLines($changeDetails), $event, $this->clock->now());
+    }
+
+    /**
+     * @param ?array<string, mixed> $details
+     *
+     * @return array<string, list<ChangeLine>>
+     */
+    private static function changeLines(?array $details): array
+    {
+        return Dict\map(
+            Type\dict(Type\string(), Type\vec(Type\dict(Type\string(), Type\mixed())))->coerce($details ?? []),
             static fn (array $lines): array => Vec\map($lines, ChangeLine::fromArray(...)),
         );
-
-        return ChangeLine::atOnce($byGuest, $event, $this->clock->now());
     }
 
     /**
@@ -776,13 +787,14 @@ final readonly class GuestMessageSender
     /**
      * Each queued text and WhatsApp message is priced as its guest will get it, in one pass in the order the guests were added to the event, a guest's text before their WhatsApp message, against what the credits cover (sc-3946, sc-110578, sc-3932): the ones they cannot cover are held, never dropped, and the send is not refused.
      *
-     * @param list<PlannedDelivery> $texts
-     * @param list<PlannedDelivery> $whatsApp
-     * @param array<string, int>    $rates    credits per segment a check showed, by country
+     * @param list<PlannedDelivery>           $texts
+     * @param list<PlannedDelivery>           $whatsApp
+     * @param array<string, int>              $rates       credits per segment a check showed, by country
+     * @param array<string, list<ChangeLine>> $changeLines
      *
      * @return array{list<PlannedDelivery>, list<PlannedDelivery>, UsageForecast} the texts, the WhatsApp messages, and what the ones that go take
      */
-    private function priced(Event $event, array $texts, array $whatsApp, GuestMessageKind $kind, array $rates): array
+    private function priced(Event $event, array $texts, array $whatsApp, GuestMessageKind $kind, array $rates, ?GuestMessage $sentMessage, array $changeLines): array
     {
         $guests = Dict\from_entries(Vec\map(
             Type\vec(Type\instance_of(Guest::class))->coerce($this->guestRepository->findBy(['id' => Vec\map($texts, static fn (PlannedDelivery $text): Uuid => $text->recipientId)])),
@@ -792,7 +804,7 @@ final readonly class GuestMessageSender
 
         foreach ($texts as $index => $text) {
             $guest = $guests[$text->recipientId->toRfc4122()] ?? null;
-            $preview = !$text->isQueued() || null === $guest ? null : $this->guestMessageNotice->smsPreview($event, $guest, GuestLanguage::forMessage($guest), $kind);
+            $preview = !$text->isQueued() || null === $guest ? null : $this->guestMessageNotice->smsPreview($event, $guest, GuestLanguage::forMessage($guest), $kind, $sentMessage, $changeLines[$text->recipientId->toRfc4122()] ?? null);
             $use = null === $preview ? null : SmsMeteredUse::of($text->address, $preview->count->parts, checkedRates: $rates);
 
             if (null !== $use) {

@@ -354,9 +354,15 @@ final readonly class MenuController
     }
 
     /** Sent as `?askAgain=1` once the host has confirmed the people a change asks again (sc-3913). */
-    private static function askAgain(Request $request): bool
+    private static function askAgain(Request $request): bool|string
     {
-        return $request->query->getBoolean('askAgain');
+        if (!$request->query->getBoolean('askAgain')) {
+            return false;
+        }
+
+        $scope = Input::query($request, Type\shape(['noticeId' => Type\optional(Type\string())]));
+
+        return isset($scope['noticeId']) && Uuid::isValid($scope['noticeId']) ? $scope['noticeId'] : true;
     }
 
     /** @param array<string, mixed> $more */

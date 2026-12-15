@@ -2830,6 +2830,7 @@
     "flaggedLine": "Quien abrió el enlace de {{name}} nos ha avisado de que le llegó por error. La respuesta no ha cambiado. Sustituya el enlace para que el anterior deje de funcionar y envíe el nuevo a {{name}}.",
     "notCopied": "No se ha copiado. El enlace no está en el portapapeles. Inténtelo de nuevo.",
     "linkReplacedOn": "Enlace sustituido el {{date}}",
+    "linkReplacedSent": "El enlace anterior ya no funciona.",
     "linkReplacedLine": "Esta persona solo tiene el enlace anterior hasta que le envíe el nuevo.",
     "withGroup": "{{reply}} · {{group}}",
     "repliesClosedManage": "El plazo para responder terminó el {{date}}. «Registrar respuesta» vuelve a estar disponible si permite cambiar la respuesta.",
@@ -7705,6 +7706,9 @@
     "whoChange": "Invited guests, except those not coming.",
     "whoEveryone": "Everyone invited.",
     "whoPaused": "Everyone who was told it was paused.",
+    "whoTables": "Invitados que asistirán y tienen mesa asignada.",
+    "whoMenu": "Invitados que deben volver a elegir.",
+    "ownTable": "La mesa de cada invitado se añade debajo del mensaje.",
     "sentBy": "Sent by",
     "chipEmail": "Email · {{count, number}}",
     "chipSms": "SMS · {{count, number}}",
@@ -7750,6 +7754,10 @@
       "paused": "Paused",
       "resumed": "Back on",
       "calledOff": "Called off",
+      "tables": "Mesas compartidas",
+      "menu": "Platos por volver a elegir",
+      "link": "Enlace nuevo",
+      "linkName": "Enlace nuevo para {{name}}",
       "endedEarly": "Ended early"
     }
   }

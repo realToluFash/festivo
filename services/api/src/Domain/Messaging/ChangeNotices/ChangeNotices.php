@@ -13,6 +13,8 @@ use App\Entity\User;
 use App\Enum\GuestChannel;
 use App\Enum\GuestMessageKind;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\LockMode;
+use Doctrine\ORM\EntityManagerInterface;
 use Psl\Dict;
 use Psl\Iter;
 use Psl\Type;
@@ -29,8 +31,10 @@ final readonly class ChangeNotices
 
     public function __construct(
         private Connection $connection,
+        private EntityManagerInterface $entityManager,
         private UntoldChanges $untoldChanges,
         private GuestTold $guestTold,
+        private PendingNotices $pendingNotices,
         private GuestMessageSender $guestMessageSender,
         private ChangeNoticeWording $changeNoticeWording,
         private ClockInterface $clock,
@@ -38,9 +42,9 @@ final readonly class ChangeNotices
     }
 
     /** @return array{items: list<array{kind: string, guests: int, line: string}>, guests: int, name: ?string} the banner, each item with its line as its first guest reads it in the reader's language; `name` when it goes to one guest */
-    public function untold(Event $event, string $locale): array
+    public function untold(Event $event, string $locale, ?string $kind = null, ?string $guestId = null, ?string $noticeId = null): array
     {
-        $byGuest = $this->untoldChanges->byGuest($event);
+        $byGuest = $this->untoldChanges->byGuest($event, $kind, $guestId, $noticeId);
         $first = [];
 
         foreach ($byGuest as $lines) {
@@ -57,11 +61,11 @@ final readonly class ChangeNotices
     }
 
     /** @return ?GuestMessagePlan null when every change has been told */
-    public function check(Event $event): ?GuestMessagePlan
+    public function check(Event $event, ?string $kind = null, ?string $guestId = null, ?string $noticeId = null): ?GuestMessagePlan
     {
-        $byGuest = $this->untoldChanges->byGuest($event);
+        $byGuest = $this->untoldChanges->byGuest($event, $kind, $guestId, $noticeId);
 
-        return [] === $byGuest ? null : $this->guestMessageSender->check($event, GuestMessage::CHOSEN, Vec\keys($byGuest), channels: self::CHANNELS, kind: GuestMessageKind::Change, atOnce: ChangeLine::atOnce($byGuest, $event, $this->clock->now()));
+        return [] === $byGuest ? null : $this->guestMessageSender->check($event, GuestMessage::CHOSEN, Vec\keys($byGuest), channels: self::CHANNELS, kind: GuestMessageKind::Change, atOnce: ChangeLine::atOnce($byGuest, $event, $this->clock->now()), changeLines: $byGuest);
     }
 
     /**
@@ -69,11 +73,16 @@ final readonly class ChangeNotices
      *
      * @return ?GuestMessageSent null when every change had already been told, so nothing went
      */
-    public function send(Event $event, User $by, string $note, ?string $idempotencyKey, array $rates): ?GuestMessageSent
+    public function send(Event $event, User $by, string $note, string $idempotencyKey, array $rates, ?string $kind = null, ?string $guestId = null, ?string $noticeId = null): ?GuestMessageSent
     {
-        return $this->connection->transactional(function () use ($event, $by, $note, $idempotencyKey, $rates): ?GuestMessageSent {
-            $this->connection->fetchOne('SELECT id FROM events WHERE id = :id FOR UPDATE', ['id' => $event->getId()->toRfc4122()]);
-            $byGuest = $this->untoldChanges->byGuest($event);
+        return $this->connection->transactional(function () use ($event, $by, $note, $idempotencyKey, $rates, $kind, $guestId, $noticeId): ?GuestMessageSent {
+            $this->entityManager->refresh($event, LockMode::PESSIMISTIC_WRITE);
+
+            if ($this->alreadySent($event, $by, $idempotencyKey)) {
+                return null;
+            }
+
+            $byGuest = $this->untoldChanges->byGuest($event, $kind, $guestId, $noticeId);
 
             if ([] === $byGuest) {
                 return null;
@@ -81,15 +90,37 @@ final readonly class ChangeNotices
 
             $details = Dict\map($byGuest, static fn (array $lines): array => Vec\map($lines, static fn (ChangeLine $line): array => $line->toArray()));
             $sent = $this->guestMessageSender->send($event, $by, GuestMessage::CHOSEN, Vec\keys($byGuest), null, $note, channels: self::CHANNELS, idempotencyKey: $idempotencyKey, kind: GuestMessageKind::Change, rates: $rates, changeDetails: $details);
-            $this->guestTold->told($event->getId()->toRfc4122(), Vec\keys($byGuest));
+            if (null === $kind) {
+                $this->guestTold->told($event->getId()->toRfc4122(), Vec\keys($byGuest));
+            }
+
+            foreach ($byGuest as $recipient => $lines) {
+                foreach ($lines as $line) {
+                    if (Iter\contains(ChangeLine::ACTIONS, $line->kind)) {
+                        $this->pendingNotices->remove($event, $line->kind, $recipient);
+                    }
+                }
+            }
 
             return $sent;
         });
     }
 
+    private function alreadySent(Event $event, User $by, string $idempotencyKey): bool
+    {
+        return false !== $this->connection->fetchOne(
+            'SELECT 1 FROM guest_messages WHERE event_id = :event AND created_by_id = :by AND idempotency_key = :key AND kind = :kind',
+            ['event' => $event->getId()->toRfc4122(), 'by' => $by->getId()->toRfc4122(), 'key' => $idempotencyKey, 'kind' => GuestMessageKind::Change->value],
+        );
+    }
+
     /** Dismiss: the banner's changes stay untold, and only a later change brings it back. */
     public function dismiss(Event $event): void
     {
-        $this->guestTold->dismiss($event->getId()->toRfc4122(), ToldDetails::of($event));
+        $this->connection->transactional(function () use ($event): void {
+            $this->entityManager->refresh($event, LockMode::PESSIMISTIC_WRITE);
+            $this->guestTold->dismiss($event->getId()->toRfc4122(), ToldDetails::of($event));
+            $this->pendingNotices->remove($event);
+        });
     }
 }

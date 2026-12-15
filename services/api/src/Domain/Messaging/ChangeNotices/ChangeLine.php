@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Messaging\ChangeNotices;
 
+use App\Domain\Messaging\EventChanges\VenueChange;
 use App\Entity\Event;
 use App\Entity\GuestMessage;
 use DateTimeImmutable;
@@ -25,7 +26,13 @@ final readonly class ChangeLine
     public const string CALLED_OFF = 'calledOff';
     public const string ENDED_EARLY = 'endedEarly';
 
-    /** The kinds that go at once, whatever the hour or the balance. */
+    public const string TABLES = 'tables';
+    public const string MENU = 'menu';
+    public const string LINK = 'link';
+
+    public const array ACTIONS = [self::TABLES, self::MENU, self::LINK];
+
+    /** The kinds that skip quiet hours. */
     public const array EXEMPT = [self::CALLED_OFF, self::ENDED_EARLY];
 
     public const string EXEMPT_BEFORE_START = '-24 hours';
@@ -34,21 +41,14 @@ final readonly class ChangeLine
         public string $kind,
         public ToldDetails $was,
         public ToldDetails $is,
+        public ?string $detail = null,
     ) {
     }
 
-    /**
-     * A line that would read the same on both sides is never one: an address taken from a kept name, or a venue named the same. Once the event is called off or ended early, only that is told.
-     *
-     * @return list<self> in UntoldChanges::KINDS order
-     */
+    /** @return list<self> in UntoldChanges::KINDS order */
     public static function between(ToldDetails $was, ToldDetails $is): array
     {
         $state = self::stateKind($was->state, $is->state);
-
-        if (ToldDetails::CALLED_OFF === $is->state || ToldDetails::ENDED_EARLY === $is->state) {
-            return null === $state ? [] : [new self($state, $was, $is)];
-        }
 
         $lines = [];
 
@@ -113,10 +113,10 @@ final readonly class ChangeLine
         return Vec\keys(Dict\filter($byGuest, static fn (array $lines): bool => self::goesAtOnce($lines, $event, $now)));
     }
 
-    /** @return array{kind: string, was: array<string, ?string>, is: array<string, ?string>} */
+    /** @return array{kind: string, was: array<string, ?string>, is: array<string, ?string>, detail: ?string} */
     public function toArray(): array
     {
-        return ['kind' => $this->kind, 'was' => $this->was->toArray(), 'is' => $this->is->toArray()];
+        return ['kind' => $this->kind, 'was' => $this->was->toArray(), 'is' => $this->is->toArray(), 'detail' => $this->detail];
     }
 
     /** @return list<self> what a change message told one guest */
@@ -144,30 +144,20 @@ final readonly class ChangeLine
     /** @param array<array-key, mixed> $stored */
     public static function fromArray(array $stored): self
     {
-        $line = Type\shape(['kind' => Type\string(), 'was' => Type\dict(Type\string(), Type\mixed()), 'is' => Type\dict(Type\string(), Type\mixed())])->coerce($stored);
+        $line = Type\shape(['kind' => Type\string(), 'was' => Type\dict(Type\string(), Type\mixed()), 'is' => Type\dict(Type\string(), Type\mixed()), 'detail' => Type\optional(Type\nullable(Type\string()))])->coerce($stored);
 
-        return new self($line['kind'], ToldDetails::fromArray($line['was']), ToldDetails::fromArray($line['is']));
+        return new self($line['kind'], ToldDetails::fromArray($line['was']), ToldDetails::fromArray($line['is']), $line['detail'] ?? null);
     }
 
-    /** A kept name with an address added gets a line of its own, and one with its address taken away gets none (AC, the venue). */
     private static function venueKind(ToldDetails $was, ToldDetails $is): ?string
     {
-        if ($was->venueName === $is->venueName && $was->venueAddress === $is->venueAddress) {
-            return null;
-        }
-
-        if (null !== $was->venueName && $was->venueName === $is->venueName) {
-            return match (true) {
-                null === $is->venueAddress => null,
-                null === $was->venueAddress => self::VENUE_ADDRESS_ADDED,
-                default => self::VENUE,
-            };
-        }
+        [$old, $new, $key] = VenueChange::sides($was->venue(), $is->venue());
 
         return match (true) {
-            !$was->hasVenue() => self::VENUE_ADDED,
-            !$is->hasVenue() => self::VENUE_GONE,
-            ($was->venueName ?? $was->venueAddress) === ($is->venueName ?? $is->venueAddress) => null,
+            $old === $new, VenueChange::ADDRESS_REMOVED === $key => null,
+            VenueChange::ADDED === $key => self::VENUE_ADDED,
+            VenueChange::REMOVED === $key => self::VENUE_GONE,
+            VenueChange::ADDRESS_ADDED === $key => self::VENUE_ADDRESS_ADDED,
             default => self::VENUE,
         };
     }

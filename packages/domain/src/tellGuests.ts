@@ -1,6 +1,12 @@
-import { ApiError, type ChangeKind, type UntoldChange } from '@soirely/api-client';
+import {
+  ApiError,
+  type ChangeKind,
+  type EventStatus,
+  type UntoldChange,
+  type UntoldChanges,
+} from '@soirely/api-client';
 
-const WHO: Record<ChangeKind, string> = {
+const WHO: Record<ChangeKind, string | null> = {
   date: 'whoChange',
   startTime: 'whoChange',
   venue: 'whoChange',
@@ -11,23 +17,36 @@ const WHO: Record<ChangeKind, string> = {
   endedEarly: 'whoChange',
   calledOff: 'whoEveryone',
   resumed: 'whoPaused',
+  tables: 'whoTables',
+  menu: 'whoMenu',
+  link: null,
 };
 
-export function tellWhoKey(kind: ChangeKind): string {
-  return `tellGuests.${WHO[kind]}`;
+export function tellWhoKey(kind: ChangeKind): string | null {
+  const key = WHO[kind];
+  return key == null ? null : `tellGuests.${key}`;
 }
 
 export function tellItemKey(kind: ChangeKind): string {
   return `tellGuests.item.${kind}`;
 }
 
+const LIFECYCLE_CHANGES: Partial<Record<EventStatus, readonly ChangeKind[]>> = {
+  paused: ['paused'],
+  live: ['resumed'],
+  ended: ['calledOff', 'endedEarly'],
+};
+
+export function hasLifecycleNotice(status: EventStatus, items: readonly UntoldChange[]): boolean {
+  return items.some(({ kind }) => LIFECYCLE_CHANGES[status]?.includes(kind) === true);
+}
+
 /** One audience line when every change has the same audience; otherwise each change under its banner item with its own (sc-4330, `tellMixed`). */
-export function tellSheetParts(items: readonly UntoldChange[]): {
+export function tellSheetParts({ items, guests }: Pick<UntoldChanges, 'items' | 'guests'>): {
   who: string | null;
   parts: { item: string; line: string; who: string | null }[];
 } {
-  const whos = new Set(items.map((item) => tellWhoKey(item.kind)));
-  const one = whos.size <= 1;
+  const one = items.every((item) => item.guests === guests);
 
   return {
     who: one ? (items[0] == null ? null : tellWhoKey(items[0].kind)) : null,
@@ -51,8 +70,8 @@ export type TellSendLine =
   | 'figuresFailed';
 
 /** A failed Send's line, one meaning per case: an answer lost or late never says nothing was sent, since a press again tells nobody twice. */
-export function tellSendFailed(error: unknown, online: boolean): TellSendLine {
-  if (!(error instanceof ApiError)) return online ? 'failUnconfirmed' : 'failOffline';
+export function tellSendFailed(error: unknown): TellSendLine {
+  if (!(error instanceof ApiError)) return 'failUnconfirmed';
   if (error.status >= 500 || error.status === 408) return 'failUnconfirmed';
   if (error.status === 403) return 'failRole';
   if (error.status === 404) return 'failDeleted';

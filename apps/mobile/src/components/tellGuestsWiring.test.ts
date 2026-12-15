@@ -15,8 +15,8 @@ describe('Tell guests? in the app (sc-4330)', () => {
     expect(screen).toContain(
       "if (editing.part === 'dates' || editing.part === 'venue') told.offer();",
     );
-    expect(tell).toMatch(/was\.status !== status\)\s*offer\(\);/);
-    expect(tell).toContain('if (next != null && next.items.length > 0) tell();');
+    expect(tell).toMatch(/was\.status !== status\s*\)\s*offer\(status\);/);
+    expect(tell).toContain('hasLifecycleNotice(status, next.items)');
   });
 
   it('draws the banner under the card on Overview and at the head of Messages, and nowhere else', () => {
@@ -41,8 +41,8 @@ describe('Tell guests? in the app (sc-4330)', () => {
 
   it('keeps one key for every press, so a press again tells nobody twice', () => {
     expect(sheet).toContain('const key = useRef(randomUUID());');
-    expect(sheet).toContain(
-      'api.sendChangeNotice(eventId, key.current, note, shown.rates ?? null)',
+    expect(sheet).toMatch(
+      /api\.sendChangeNotice\(\s*eventId,\s*key\.current,\s*note,\s*shown\.rates \?\? null,\s*scope,?\s*\)/u,
     );
   });
 

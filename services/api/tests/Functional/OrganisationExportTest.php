@@ -172,6 +172,7 @@ final class OrganisationExportTest extends ApiTestCase
         'door_codes' => 'a link that opens without signing in',
         'event_mutes' => "notifications: one person's, or deliveries",
         'event_untold_dismissals' => 'working state: tracks which untold changes the host dismissed (sc-4330)',
+        'guest_pending_notices' => 'working state: changes awaiting a decision to notify a guest (sc-4330)',
         'guest_reply_changes' => 'change history',
         'guest_told' => 'delivery bookkeeping: the last event details a guest was told (sc-4330)',
         'included_credit_grants' => "billing: Soirely's own records, the terms it sells on (pm, 19 Nov)",

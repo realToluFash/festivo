@@ -35,6 +35,7 @@ export interface InvitationOffer {
 export interface LinkRows {
   /** The day this session replaced it, as words. */
   replacedOn: string | null;
+  replacedSent: boolean;
   copyFailed: boolean;
   /** A replace started from this block's Replace link… failed. */
   notReplaced: boolean;
@@ -84,7 +85,11 @@ export function InvitationBlock({
                 row: (
                   <Row
                     title={t('guestList.linkReplacedOn', { date: link.replacedOn })}
-                    line={t('guestList.linkReplacedLine')}
+                    line={t(
+                      link.replacedSent
+                        ? 'guestList.linkReplacedSent'
+                        : 'guestList.linkReplacedLine',
+                    )}
                     lead={<LineIcon name="refresh" />}
                     testID="guest.replaced"
                   />

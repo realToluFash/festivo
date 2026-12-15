@@ -181,6 +181,7 @@ export function EventGuests({
   onOffline,
   onEventChange,
   onEventStale,
+  offerLink,
   tell,
   onMessages,
   withdrawAction,
@@ -209,6 +210,12 @@ export function EventGuests({
   onEventChange: (event: OrganisationEvent) => void;
   /** A refusal said the event's phase moved on, so the event is read again for its line. */
   onEventStale: () => void;
+  offerLink: (
+    guestId: string,
+    from: RefObject<ScreenReaderTarget | null>,
+    afterSend: () => void,
+    stillOpen: () => boolean,
+  ) => Promise<void>;
   /** The event's toast: Link copied, with Mark as invited for a guest not yet invited (sc-55558). */
   tell: (words: string, action?: ToastAction | null) => void;
   /** Opens the event's Messages on one conversation: the toast's Messages after Make live's Send them (sc-3971). */
@@ -280,6 +287,7 @@ export function EventGuests({
   const [notReplaced, setNotReplaced] = useState<ReplacedFrom | null>(null);
   const replaceFrom = useRef<ReplacedFrom>('replace');
   const [replacedOn, setReplacedOn] = useState<Readonly<Record<string, string>>>({});
+  const [replacedSent, setReplacedSent] = useState<Readonly<Record<string, boolean>>>({});
   const [asking, setAsking] = useState(false);
   const [replacing, setReplacing] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -608,6 +616,13 @@ export function EventGuests({
         setAsking(false);
         setFlagged((was) => new Set([...was].filter((id) => id !== guestId)));
         setReplacedOn((was) => ({ ...was, [guestId]: new Date().toISOString() }));
+        setReplacedSent((was) => ({ ...was, [guestId]: false }));
+        void offerLink(
+          guestId,
+          replaceButton,
+          () => setReplacedSent((was) => ({ ...was, [guestId]: true })),
+          () => openNow.current === guestId,
+        );
       },
       async () => {
         await sendingSaid();
@@ -848,6 +863,7 @@ export function EventGuests({
           rows: {
             replacedOn:
               replacedOn[open] == null ? null : replyDate(replacedOn[open], timeZone, locale),
+            replacedSent: replacedSent[open] === true,
             copyFailed,
             notReplaced: notReplaced === 'replace',
             onCopy: () => {

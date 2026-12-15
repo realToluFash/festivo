@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Messaging\ChangeNotices;
 
+use App\Domain\Messaging\EventChanges\VenueChange;
 use App\Domain\Messaging\GuestMessages\GuestEmailUnsubscribe;
 use App\Domain\Messaging\GuestReplies\GuestReplyWording;
 use App\Domain\Messaging\Model\RenderedNotification;
@@ -13,6 +14,7 @@ use App\Domain\Messaging\Sms\SmsNoticeText;
 use App\Entity\Event;
 use App\Entity\Guest;
 use App\Enum\GuestChannel;
+use App\Locale\SupportedLocales;
 use DateTimeImmutable;
 use DateTimeZone;
 use IntlDateFormatter;
@@ -64,6 +66,10 @@ final readonly class ChangeNoticeWording
             }
 
             $read[] = $this->line($event, $line, $locale, $sms);
+
+            if (!$sms && ChangeLine::TABLES === $line->kind && null !== $line->detail) {
+                $read[] = $this->trans('change_notice.table', ['table' => $line->detail], $locale);
+            }
         }
 
         return $read;
@@ -109,11 +115,14 @@ final readonly class ChangeNoticeWording
         $link = $this->origin() . Guest::PAGE_PATH . ($preview ? '…' : ($guest->getLinkToken() ?? throw new LogicException('A change needs the guest\'s page.')));
         $hosts = PlainPunctuation::of($this->hostsOf($event, $locale));
         $several = Iter\count(self::kindsOf($lines)) > 1;
-        $text = Str\join([
-            $hosts . ': ' . PlainPunctuation::of($this->subject($event, $lines, $locale)),
-            ...$several ? [] : Vec\map($lines, fn (ChangeLine $line): string => PlainPunctuation::of($this->line($event, $line, $locale, true))),
-            $this->trans('change_notice.your_page', ['link' => $link], $locale),
-        ], "\n");
+        $newLink = !$several && ChangeLine::LINK === $lines[0]->kind;
+        $text = $newLink
+            ? $hosts . ': ' . $this->trans('change_notice.new_link', ['event' => PlainPunctuation::of($event->getName()), 'link' => $link], $locale)
+            : Str\join([
+                $hosts . ': ' . PlainPunctuation::of($this->subject($event, $lines, $locale)),
+                ...$several ? [] : Vec\map($lines, fn (ChangeLine $line): string => PlainPunctuation::of($this->line($event, $line, $locale, true))),
+                $this->trans('change_notice.your_page', ['link' => $link], $locale),
+            ], "\n");
         $stopLink = $this->origin() . GuestEmailUnsubscribe::TEXTS_PAGE . ($preview ? '…' : $this->guestEmailUnsubscribe->token($guest->getId(), $event->getOrganisation()->getId(), GuestChannel::Texts));
 
         return $this->smsNoticeText->ended($text, $locale, $from, $first, $stopLink);
@@ -127,9 +136,7 @@ final readonly class ChangeNoticeWording
         return match ($line->kind) {
             ChangeLine::DATE => $this->trans($is->isMultiDay() ? 'change_notice.line.dates' : 'change_notice.line.date', ['new' => $this->days($is, $locale, $sms), 'old' => $this->days($was, $locale, $sms)], $locale),
             ChangeLine::START_TIME => $this->trans('change_notice.line.startTime', ['new' => $is->startTime, 'old' => $was->startTime], $locale),
-            ChangeLine::VENUE => $this->trans('eventChanges.line.venue', self::venueSides($was, $is), $locale),
-            ChangeLine::VENUE_ADDED => $this->trans('eventChanges.line.venueAdded', ['new' => $is->venueName ?? $is->venueAddress ?? ''], $locale),
-            ChangeLine::VENUE_GONE => $this->trans('eventChanges.line.venueRemoved', ['old' => $was->venueName ?? $was->venueAddress ?? ''], $locale),
+            ChangeLine::VENUE, ChangeLine::VENUE_ADDED, ChangeLine::VENUE_GONE => $this->venueLine($was, $is, $locale),
             ChangeLine::VENUE_ADDRESS_ADDED => $this->trans('change_notice.line.venueAddressAdded', ['venue' => $is->venueName ?? '', 'address' => $is->venueAddress ?? ''], $locale),
             default => $this->trans('change_notice.line.' . $line->kind, ['event' => $event->getName()], $locale),
         };
@@ -151,27 +158,25 @@ final readonly class ChangeNoticeWording
         return null;
     }
 
-    /** @return array{new: string, old: string} */
-    private static function venueSides(ToldDetails $was, ToldDetails $is): array
+    private function venueLine(ToldDetails $was, ToldDetails $is, string $locale): string
     {
-        if (null !== $was->venueName && $was->venueName === $is->venueName) {
-            return ['new' => $is->venueAddress ?? '', 'old' => $was->venueAddress ?? ''];
-        }
+        [$old, $new, $key] = VenueChange::sides($was->venue(), $is->venue());
 
-        return ['new' => $is->venueName ?? $is->venueAddress ?? '', 'old' => $was->venueName ?? $was->venueAddress ?? ''];
+        return $this->trans($key, ['new' => $new ?? '', 'old' => $old ?? ''], $locale);
     }
 
-    /** A text's date has no weekday and a plain hyphen, so it stays GSM-7. */
     private function days(ToldDetails $told, string $locale, bool $sms): string
     {
         $first = new DateTimeImmutable($told->firstDay, new DateTimeZone('UTC'));
         $last = new DateTimeImmutable($told->lastDay, new DateTimeZone('UTC'));
         $full = $sms ? 'dMMM' : 'EEEdMMM';
+        $locale = SupportedLocales::dates($locale);
 
         if (!$told->isMultiDay()) {
             return $this->formatted($first, $full, $locale);
         }
 
+        // PHP Intl has no formatRange, so format the two endpoints with locale patterns.
         $sameMonth = $first->format('Y-m') === $last->format('Y-m');
         $short = $sms ? 'd' : 'EEEd';
         $from = $this->formatted($first, $sameMonth ? $short : $full, $locale);

@@ -14,6 +14,7 @@ use Psl\Vec;
 /** What guests have not been told (sc-4330): what each was last told against the event as it is, less what the hosts dismissed. */
 final readonly class UntoldChanges
 {
+    /** @var list<string> */
     public const array KINDS = [
         ChangeLine::DATE,
         ChangeLine::START_TIME,
@@ -25,29 +26,46 @@ final readonly class UntoldChanges
         ChangeLine::RESUMED,
         ChangeLine::CALLED_OFF,
         ChangeLine::ENDED_EARLY,
+        ...ChangeLine::ACTIONS,
     ];
 
     public function __construct(
         private Connection $connection,
         private GuestTold $guestTold,
+        private PendingNotices $pendingNotices,
     ) {
     }
 
     /** @return array<string, list<ChangeLine>> each guest with something untold, and their lines in KINDS order */
-    public function byGuest(Event $event): array
+    public function byGuest(Event $event, ?string $kind = null, ?string $onlyGuest = null, ?string $noticeId = null): array
     {
         $eventId = $event->getId()->toRfc4122();
         $current = ToldDetails::of($event);
         $dismissed = $this->guestTold->dismissed($eventId);
         $told = $this->guestTold->of($eventId);
+        $pending = $this->pendingNotices->byGuest($event, $current);
         $byGuest = [];
 
         foreach ($this->invited($eventId) as $guestId => $notComing) {
+            if (null !== $onlyGuest && $onlyGuest !== $guestId) {
+                continue;
+            }
+
             $was = $told[$guestId] ?? $current;
             $lines = Vec\filter(
                 ChangeLine::between($was, $current),
                 static fn (ChangeLine $line): bool => !$line->sameAs($dismissed, $current) && (!$notComing || ChangeLine::CALLED_OFF === $line->kind),
             );
+
+            foreach ($pending[$guestId] ?? [] as $line) {
+                if (!$notComing || ChangeLine::LINK === $line->kind) {
+                    $lines[] = $line;
+                }
+            }
+
+            if (null !== $kind) {
+                $lines = Vec\filter($lines, static fn (ChangeLine $line): bool => $line->kind === $kind && (null === $noticeId || $line->detail === $noticeId));
+            }
 
             if ([] !== $lines) {
                 $byGuest[$guestId] = $lines;

@@ -94,6 +94,17 @@ const asksFirst =
 
 type Answer = (body: unknown, search: string) => Response | Promise<Response>;
 
+function confirmedChange(sent: { line: string; body: unknown }[], route: string) {
+  for (const { line, body } of sent) {
+    const [path, search] = line.split('?');
+    if (path !== route) continue;
+    const params = new URLSearchParams(search);
+    const noticeId = params.get('noticeId');
+    if (params.get('askAgain') === '1' && noticeId) return { body, noticeId };
+  }
+  return undefined;
+}
+
 /** A dish and a course exactly as MenuSerialiser writes them (sc-3902). */
 function dish(id: string, name: string, more: Record<string, unknown> = {}) {
   return {
@@ -354,8 +365,12 @@ describe('The event’s Menu (sc-3902)', () => {
       ),
     ).toBeDefined();
     expect(screen.queryByRole('alertdialog')).toBeNull();
-    expect(sent.map((one) => one.line)).toContain(
-      'DELETE /api/events/ev_1/menu/dishes/d_jollof?askAgain=1',
+    const confirmed = confirmedChange(sent, 'DELETE /api/events/ev_1/menu/dishes/d_jollof');
+    expect(confirmed).toBeDefined();
+    await waitFor(() =>
+      expect(sent.map((one) => one.line)).toContain(
+        `GET /api/events/ev_1/notices?kind=menu&noticeId=${confirmed?.noticeId}`,
+      ),
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Remove Asun…' }));
@@ -652,9 +667,9 @@ describe('The event’s Menu (sc-3902)', () => {
     expect(
       await screen.findByText('Jollof rice saved. 4 guests will be asked to pick again.'),
     ).toBeDefined();
-    expect(
-      sent.find((one) => one.line === 'PUT /api/events/ev_1/menu/dishes/d_jollof?askAgain=1')?.body,
-    ).toEqual(expect.objectContaining({ allergens: ['celery', 'sesame'], containsNone: false }));
+    expect(confirmedChange(sent, 'PUT /api/events/ev_1/menu/dishes/d_jollof')?.body).toEqual(
+      expect.objectContaining({ allergens: ['celery', 'sesame'], containsNone: false }),
+    );
   });
 
   it('joins the added allergens with "and" in the title and "or" in the count line', async () => {
@@ -928,9 +943,9 @@ describe('The event’s Menu (sc-3902)', () => {
           'Jollof rice now comes 2 ways. 10 guests will be asked to pick again.',
         ),
       ).toBeDefined();
-      expect(sent.map((one) => one.line)).toContain(
-        'POST /api/events/ev_1/menu/dishes/d_jollof/variants?askAgain=1',
-      );
+      expect(
+        confirmedChange(sent, 'POST /api/events/ev_1/menu/dishes/d_jollof/variants'),
+      ).toBeDefined();
     });
 
     it('asks everyone coming when a variant makes an Everyone gets the same course ask', async () => {
@@ -1203,9 +1218,7 @@ describe('The event’s Menu (sc-3902)', () => {
         '74 guests answered this choice. They’ll be asked to pick again for Main.',
         '“And a side?” removed from Asun. 74 guests will be asked to pick again.',
       );
-      expect(sent.map((one) => one.line)).toContain(
-        'DELETE /api/events/ev_1/menu/choices/ch_side?askAgain=1',
-      );
+      expect(confirmedChange(sent, 'DELETE /api/events/ev_1/menu/choices/ch_side')).toBeDefined();
     });
 
     it('asks first to add a choice to a dish guests picked', async () => {
@@ -1236,9 +1249,9 @@ describe('The event’s Menu (sc-3902)', () => {
         '74 guests picked this dish. They’ll be asked to pick again for Main.',
         '“And a sauce?” added to Asun. 74 guests will be asked to pick again.',
       );
-      expect(sent.map((one) => one.line)).toContain(
-        'POST /api/events/ev_1/menu/dishes/d_asun/choices?askAgain=1',
-      );
+      expect(
+        confirmedChange(sent, 'POST /api/events/ev_1/menu/dishes/d_asun/choices'),
+      ).toBeDefined();
     });
 
     it('asks first to change how many guests pick on an answered choice', async () => {
@@ -1329,9 +1342,7 @@ describe('The event’s Menu (sc-3902)', () => {
         '12 guests picked this option. They’ll be asked to pick again for Main.',
         '“And a side?” saved. 12 guests will be asked to pick again.',
       );
-      expect(sent.map((one) => one.line)).toContain(
-        'PUT /api/events/ev_1/menu/choices/ch_side?askAgain=1',
-      );
+      expect(confirmedChange(sent, 'PUT /api/events/ev_1/menu/choices/ch_side')).toBeDefined();
     });
 
     it('asks first to add an allergen to an option guests picked', async () => {

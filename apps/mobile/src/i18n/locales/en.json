@@ -2721,6 +2721,7 @@
     "flaggedLine": "Someone who opened {{name}}’s link told us it was not meant for them. The reply is unchanged. Replace the link so the old one stops working, then send {{name}} the new one.",
     "notCopied": "Not copied. The link is not on your clipboard. Try again.",
     "linkReplacedOn": "Link replaced {{date}}",
+    "linkReplacedSent": "The old link no longer works.",
     "linkReplacedLine": "They still hold the old one until you send the new link.",
     "withGroup": "{{reply}} · {{group}}",
     "repliesClosedManage": "Replies closed on {{date}}. Record a reply opens again if you let them change their reply.",
@@ -7225,6 +7226,9 @@
     "whoChange": "Invited guests, except those not coming.",
     "whoEveryone": "Everyone invited.",
     "whoPaused": "Everyone who was told it was paused.",
+    "whoTables": "Coming guests who have a table.",
+    "whoMenu": "Guests who need to choose again.",
+    "ownTable": "Each guest’s own table is added under your message.",
     "sentBy": "Sent by",
     "chipEmail": "Email · {{count, number}}",
     "chipSms": "SMS · {{count, number}}",
@@ -7267,6 +7271,10 @@
       "paused": "Paused",
       "resumed": "Back on",
       "calledOff": "Called off",
+      "tables": "Tables shared",
+      "menu": "Menu choices to make again",
+      "link": "New link",
+      "linkName": "New link for {{name}}",
       "endedEarly": "Ended early"
     }
   }

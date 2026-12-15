@@ -65,6 +65,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate } from 'react-router';
 
 import { api } from '../../../api.ts';
+import { TellSheet } from './TellGuests.tsx';
 import { DietarySection, DietaryTop } from './DietaryNeeds.tsx';
 import { useMenuNeeds } from './dietaryNeeds.ts';
 import { KitchenSheetLink, MenuPicksProvider, PicksSummary, useEventPicks } from './menuPicks.tsx';
@@ -386,7 +387,7 @@ interface Asked {
 interface Changing extends ChangeAsks {
   done: string;
   courseId: string | null;
-  go: () => Promise<void>;
+  go: (noticeId: string) => Promise<void>;
   refused: string | null;
   busy: boolean;
 }
@@ -435,6 +436,10 @@ function Courses({
   const [choiceAsk, setChoiceAsk] = useState<ChoiceAsk | null>(null);
   const [choiceRefused, setChoiceRefused] = useState<ChoiceHandlers['addRefused']>(null);
   const [changing, setChanging] = useState<Changing | null>(null);
+  const [telling, setTelling] = useState<{
+    back: string;
+    scope: { kind: 'menu'; noticeId: string };
+  } | null>(null);
   const prices = canOn(event, 'budget.read');
   const focusAfter = useRef<string | null>(backFromPreview ? 'mc-preview' : null);
   const counts = menuCounts(courses);
@@ -571,7 +576,7 @@ function Courses({
   function asksFirst(
     error: unknown,
     words: (asked: Asked) => ChangeAsks & { done: string },
-    go: () => Promise<void>,
+    go: (noticeId: string) => Promise<void>,
   ): boolean {
     if (!(error instanceof ApiError) || !error.is('menu_change_asks')) return false;
     const { count = 0, course, allergens = [], whom = 'picked' } = error.problem;
@@ -592,10 +597,20 @@ function Courses({
     setChanging({ ...now, busy: true });
 
     try {
-      await now.go();
+      const noticeId = crypto.randomUUID();
+      await now.go(noticeId);
       setChanging(null);
       setSaid({ words: now.done });
-      focusAfter.current = now.courseId == null ? 'mc-said' : `mc-c-${now.courseId}`;
+      const back = now.courseId == null ? 'mc-said' : `mc-c-${now.courseId}`;
+      focusAfter.current = back;
+      if (canOn(event, 'messages.manage')) {
+        void api.untoldChanges(event.id, { kind: 'menu', noticeId }).then(
+          (pending) => {
+            if (pending.guests > 0) setTelling({ back, scope: { kind: 'menu', noticeId } });
+          },
+          () => undefined,
+        );
+      }
     } catch (error) {
       if (gone(error)) {
         setChanging(null);
@@ -1022,9 +1037,9 @@ function Courses({
     } catch (error) {
       if (gone(error)) return;
       if (
-        asksFirst(error, firstDishAsks(dish.name), async () => {
+        asksFirst(error, firstDishAsks(dish.name), async (noticeId) => {
           onMenu(
-            (await api.addMenuDish(event.id, course.id, { libraryDishId: dish.id }, true)).menu,
+            (await api.addMenuDish(event.id, course.id, { libraryDishId: dish.id }, noticeId)).menu,
           );
           setOpen(null);
         })
@@ -1099,14 +1114,14 @@ function Courses({
     } catch (error) {
       if (gone(error)) return;
       if (
-        asksFirst(error, firstDishAsks(details.name), async () => {
+        asksFirst(error, firstDishAsks(details.name), async (noticeId) => {
           onMenu(
             (
               await api.addMenuDish(
                 event.id,
                 course.id,
                 { ...details, onlyForEvent: onlyEvent },
-                true,
+                noticeId,
               )
             ).menu,
           );
@@ -1205,8 +1220,8 @@ function Courses({
       const had = editing?.allergens ?? [];
       const added = (sent.allergens ?? []).filter((code) => !had.includes(code));
       if (
-        asksFirst(error, allergenAsks(details.name, added), async () => {
-          onMenu((await api.changeMenuDish(event.id, dishId, sent, true)).menu);
+        asksFirst(error, allergenAsks(details.name, added), async (noticeId) => {
+          onMenu((await api.changeMenuDish(event.id, dishId, sent, noticeId)).menu);
           setOpen(null);
         })
       ) {
@@ -1287,8 +1302,8 @@ function Courses({
         }),
       });
       if (
-        asksFirst(error, removeAsks, async () => {
-          onMenu((await api.removeMenuDish(event.id, dish.id, true)).menu);
+        asksFirst(error, removeAsks, async (noticeId) => {
+          onMenu((await api.removeMenuDish(event.id, dish.id, noticeId)).menu);
           if (open?.kind === 'editDish' && open.dishId === dish.id) setOpen(null);
         })
       ) {
@@ -1437,8 +1452,8 @@ function Courses({
         edited != null &&
         error instanceof ApiError &&
         error.problem.whom === 'allergen' &&
-        asksFirst(error, allergenAsks(dish?.name ?? '', []), async () => {
-          onMenu((await api.changeMenuVariant(event.id, variantId, edited, true)).menu);
+        asksFirst(error, allergenAsks(dish?.name ?? '', []), async (noticeId) => {
+          onMenu((await api.changeMenuVariant(event.id, variantId, edited, noticeId)).menu);
           setOpen(null);
         })
       ) {
@@ -1456,8 +1471,8 @@ function Courses({
             added,
             openCourse.answer === 'same',
           ),
-          async () => {
-            onMenu((await api.addMenuVariants(event.id, open.dishId, details, true)).menu);
+          async (noticeId) => {
+            onMenu((await api.addMenuVariants(event.id, open.dishId, details, noticeId)).menu);
             setOpen(null);
           },
         )
@@ -1554,8 +1569,8 @@ function Courses({
         }),
       });
       if (
-        asksFirst(error, removeAsks, async () => {
-          onMenu((await api.removeMenuVariant(event.id, variant.id, true)).menu);
+        asksFirst(error, removeAsks, async (noticeId) => {
+          onMenu((await api.removeMenuVariant(event.id, variant.id, noticeId)).menu);
           if (folding) dropOpenRow(dish.id, null);
           if (open?.kind === 'variant' && open.dishId === dish.id) setOpen(null);
         })
@@ -1741,8 +1756,8 @@ function Courses({
         choiceId != null &&
         error instanceof ApiError &&
         error.problem.whom === 'allergen' &&
-        asksFirst(error, allergenAsks(dish.name, []), async () => {
-          onMenu((await api.changeMenuChoice(event.id, choiceId, details, true)).menu);
+        asksFirst(error, allergenAsks(dish.name, []), async (noticeId) => {
+          onMenu((await api.changeMenuChoice(event.id, choiceId, details, noticeId)).menu);
           setOpen(null);
         })
       ) {
@@ -1756,11 +1771,11 @@ function Courses({
           choiceId == null || was == null
             ? addChoiceAsks(dish.name, details.question, same)
             : changeChoiceAsks(was, details),
-          async () => {
+          async (noticeId) => {
             onMenu(
               (choiceId == null
-                ? await api.addMenuChoice(event.id, dish.id, details, true)
-                : await api.changeMenuChoice(event.id, choiceId, details, true)
+                ? await api.addMenuChoice(event.id, dish.id, details, noticeId)
+                : await api.changeMenuChoice(event.id, choiceId, details, noticeId)
               ).menu,
             );
             setOpen(null);
@@ -1807,8 +1822,8 @@ function Courses({
       tellDone(t('dishChoices.removed', { question: choice.question, dish: dish.name }));
     } catch (error) {
       if (
-        asksFirst(error, removeChoiceAsks(dish.name, choice.question), async () => {
-          onMenu((await api.removeMenuChoice(event.id, choice.id, true)).menu);
+        asksFirst(error, removeChoiceAsks(dish.name, choice.question), async (noticeId) => {
+          onMenu((await api.removeMenuChoice(event.id, choice.id, noticeId)).menu);
           dropOpenRow(dish.id, choice.id);
           if (open?.kind === 'choice' && open.choiceId === choice.id) setOpen(null);
         })
@@ -2411,6 +2426,18 @@ function Courses({
           </aside>
         )}
       </div>
+      {telling != null && (
+        <TellSheet
+          eventId={event.id}
+          timeZone={event.timeZone}
+          scope={telling.scope}
+          onClose={(words) => {
+            focusAfter.current = telling.back;
+            setTelling(null);
+            if (words != null) setSaid({ words });
+          }}
+        />
+      )}
       {changing != null && (
         <MenuChangeDialog
           asks={changing}

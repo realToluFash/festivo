@@ -53,7 +53,11 @@ function stoppedProblem(): Response {
   );
 }
 
-function sheet(stopped: boolean, onSend: () => Response = () => json({}, 202)) {
+function sheet(
+  stopped: boolean,
+  onSend: () => Response = () => json({}, 202),
+  onCheck: () => Response | Promise<Response> = () => json(FIGURES),
+) {
   const organisation = membership({ messagesStoppedAt: stopped ? STOPPED_AT : null });
   __setSessionState({
     status: 'signedIn',
@@ -78,7 +82,7 @@ function sheet(stopped: boolean, onSend: () => Response = () => json({}, 202)) {
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (_input, init) => {
     const body = JSON.parse(String(init?.body ?? '{}')) as { confirm?: boolean };
 
-    if (body.confirm !== true) return json(FIGURES);
+    if (body.confirm !== true) return onCheck();
     sends.push(body);
 
     return onSend();
@@ -86,19 +90,98 @@ function sheet(stopped: boolean, onSend: () => Response = () => json({}, 202)) {
   const onClose = vi.fn();
   const host = document.createElement('div');
   document.body.append(host);
-  render(
+  const tree = (close: (said: string | null) => void) => (
     <LayersContext.Provider value={{ stack: [], push() {}, pop() {}, host }}>
-      <TellSheet eventId="ev_1" timeZone="Africa/Lagos" onClose={onClose} />
-    </LayersContext.Provider>,
+      <TellSheet eventId="ev_1" timeZone="Africa/Lagos" onClose={close} />
+    </LayersContext.Provider>
   );
+  const view = render(tree(onClose));
 
-  return { sends, onClose };
+  return { sends, onClose, rerender: () => view.rerender(tree((said) => onClose(said))) };
 }
 
 afterEach(() => {
   cleanup();
   document.body.replaceChildren();
   vi.restoreAllMocks();
+});
+
+describe('Tell guests before the figures are ready (sc-4330)', () => {
+  it('loads a failed check again only when Send is pressed, and leaves the note and focus in place', async () => {
+    const check = vi.fn(() => json(FIGURES)).mockReturnValueOnce(json({}, 500));
+    const { sends, rerender } = sheet(false, undefined, check);
+    await screen.findByText(
+      'The numbers did not load. Press Send to load them again. Nothing is sent until they show.',
+    );
+    const send = screen.getByRole('button', { name: 'Send' });
+    const note = screen.getByRole('textbox', { name: /Note for your guests/u });
+    fireEvent.change(note, { target: { value: 'See you at six' } });
+    send.focus();
+
+    rerender();
+    expect(check).toHaveBeenCalledTimes(1);
+    fireEvent.click(send);
+
+    await screen.findByRole('heading', { name: 'Tell 2 guests?' });
+    expect(check).toHaveBeenCalledTimes(2);
+    expect(sends).toEqual([]);
+    expect(note).toHaveProperty('value', 'See you at six');
+    expect(document.activeElement).toBe(send);
+  });
+
+  it('requires a second press after the figures appear', async () => {
+    let numbers = () => {};
+    const check = new Promise<Response>((resolve) => {
+      numbers = () => resolve(json(FIGURES));
+    });
+    const { sends } = sheet(false, undefined, () => check);
+    const send = screen.getByRole('button', { name: 'Send' });
+    fireEvent.click(send);
+    expect(sends).toEqual([]);
+
+    numbers();
+    const status = await screen.findByRole('status');
+    expect(status.textContent).toBe('Not sent yet. Check the numbers, then press Send.');
+    expect(sends).toEqual([]);
+
+    fireEvent.click(send);
+    await waitFor(() => expect(sends).toHaveLength(1));
+  });
+});
+
+describe('Tell guests when the connection fails (sc-4330)', () => {
+  it('keeps the send local when already offline', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    const { sends, onClose } = sheet(false);
+    await screen.findByRole('heading', { name: 'Tell 2 guests?' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    expect(screen.getByRole('alert').textContent).toBe(
+      'Not sent. Check your connection and try again.',
+    );
+    expect(sends).toEqual([]);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('says the send is unconfirmed when an online request loses its connection', async () => {
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+    const { sends, onClose } = sheet(false, () => {
+      online.mockReturnValue(false);
+      throw new TypeError('Network connection lost');
+    });
+    await screen.findByRole('heading', { name: 'Tell 2 guests?' });
+    const send = screen.getByRole('button', { name: 'Send' });
+    send.focus();
+    fireEvent.click(send);
+
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Soirely could not confirm this was sent. Press Send again. Nobody is told twice.',
+    );
+    expect(sends).toHaveLength(1);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(send);
+  });
 });
 
 describe('Tell guests while Soirely has stopped the organisation’s messages (sc-156159)', () => {

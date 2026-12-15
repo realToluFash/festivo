@@ -273,7 +273,8 @@ final readonly class GuestMessageNotice implements NotificationTypeInterface, Fo
     }
 
     /** The text one guest with a mobile number would get, as the preview shows it: the guest's own links stop at their path, and the count is of the text as it would be sent (sc-3946). */
-    public function smsPreview(Event $event, Guest $guest, string $locale, GuestMessageKind $kind = GuestMessageKind::Message): ?SmsPreview
+    /** @param ?list<ChangeLine> $lines */
+    public function smsPreview(Event $event, Guest $guest, string $locale, GuestMessageKind $kind = GuestMessageKind::Message, ?GuestMessage $message = null, ?array $lines = null): ?SmsPreview
     {
         $number = $guest->getMobile();
 
@@ -282,20 +283,20 @@ final readonly class GuestMessageNotice implements NotificationTypeInterface, Fo
         }
 
         $first = $this->firstTexts->isFirst($event->getOrganisation()->getId(), $number);
-        $sent = $this->smsBody($event, $guest, $locale, $number, $first, false, $kind);
+        $sent = $this->smsBody($event, $guest, $locale, $number, $first, false, $kind, $message, $lines);
 
-        return new SmsPreview($this->smsBody($event, $guest, $locale, $number, $first, true, $kind), SmsSegmentCounter::count($sent), $first);
+        return new SmsPreview($this->smsBody($event, $guest, $locale, $number, $first, true, $kind, $message, $lines), SmsSegmentCounter::count($sent), $first);
     }
 
-    /** A change's lines are those it was sent with, or before it goes, those the guest has not been told. */
-    private function smsBody(Event $event, Guest $guest, string $locale, string $number, bool $first, bool $preview, GuestMessageKind $kind = GuestMessageKind::Message, ?GuestMessage $message = null): string
+    /** @param ?list<ChangeLine> $lines */
+    private function smsBody(Event $event, Guest $guest, string $locale, string $number, bool $first, bool $preview, GuestMessageKind $kind = GuestMessageKind::Message, ?GuestMessage $message = null, ?array $lines = null): string
     {
         if (GuestMessageKind::Invitation === $kind) {
             return $this->invitationWording->text($event, $guest, $locale, $this->smsSenders->to($number), $first, $preview);
         }
 
         if (GuestMessageKind::Change === $kind) {
-            $lines = null === $message ? $this->untoldChanges->forGuest($event, $guest->getId()->toRfc4122()) : ChangeLine::toldBy($message, $guest->getId()->toRfc4122());
+            $lines ??= null === $message ? $this->untoldChanges->forGuest($event, $guest->getId()->toRfc4122()) : ChangeLine::toldBy($message, $guest->getId()->toRfc4122());
 
             return $this->changeNoticeWording->text($event, $guest, [] === $lines ? throw new LogicException('A change with nothing to tell.') : $lines, $locale, $this->smsSenders->to($number), $first, $preview);
         }

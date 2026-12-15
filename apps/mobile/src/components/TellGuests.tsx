@@ -1,6 +1,12 @@
-import type { ChangeNoticeCheck, OrganisationEvent, UntoldChanges } from '@soirely/api-client';
+import type {
+  ChangeNoticeCheck,
+  ChangeNoticeScope,
+  OrganisationEvent,
+  UntoldChanges,
+} from '@soirely/api-client';
 import {
   type TellSendLine,
+  hasLifecycleNotice,
   roleHolds,
   tellItemKey,
   tellLineAlerts,
@@ -66,6 +72,11 @@ export function useTellGuests({
   const [telling, setTelling] = useState<{ count: number; open: boolean } | null>(null);
   const [sent, setSent] = useState(0);
   const opener = useRef<ViewInstance>(null);
+  const [link, setLink] = useState<{
+    scope: ChangeNoticeScope;
+    opener: RefObject<ScreenReaderTarget | null>;
+    afterSend: () => void;
+  } | null>(null);
   const eventId = event?.id ?? '';
 
   const reload = useCallback(
@@ -87,13 +98,34 @@ export function useTellGuests({
     void reload();
   }, [reload]);
 
-  const tell = () => setTelling((was) => ({ count: (was?.count ?? 0) + 1, open: true }));
+  const tell = () => {
+    setLink(null);
+    setTelling((was) => ({ count: (was?.count ?? 0) + 1, open: true }));
+  };
+
+  async function offerLink(
+    guestId: string,
+    from: RefObject<ScreenReaderTarget | null>,
+    afterSend: () => void,
+    stillOpen: () => boolean,
+  ): Promise<void> {
+    if (!can) return;
+    const scope: ChangeNoticeScope = { kind: 'link', guestId };
+    const pending = await api.untoldChanges(eventId, scope).catch(() => null);
+    if (!stillOpen() || pending == null || pending.guests === 0) return;
+    setLink({ scope, opener: from, afterSend });
+    setTelling((was) => ({ count: (was?.count ?? 0) + 1, open: true }));
+  }
 
   /** After a save guests rely on: the sheet opens only when something is left to tell. */
   const offer = useCallback(
-    () =>
+    (status?: OrganisationEvent['status']) =>
       void reload().then((next) => {
-        if (next != null && next.items.length > 0) tell();
+        if (
+          next != null &&
+          (status == null ? next.items.length > 0 : hasLifecycleNotice(status, next.items))
+        )
+          tell();
       }),
     [reload],
   );
@@ -106,8 +138,14 @@ export function useTellGuests({
   useEffect(() => {
     const was = statusWas.current;
     statusWas.current = { id: shownId, status };
-    if (shownId != null && was.id === shownId && was.status != null && was.status !== status)
-      offer();
+    if (
+      shownId != null &&
+      was.id === shownId &&
+      was.status != null &&
+      status != null &&
+      was.status !== status
+    )
+      offer(status);
   }, [shownId, status, offer]);
 
   const banner = (
@@ -134,8 +172,10 @@ export function useTellGuests({
       eventId={eventId}
       timeZone={event.timeZone}
       phone={phone}
-      opener={opener}
-      onClose={(said) => {
+      opener={link?.opener ?? opener}
+      scope={link?.scope}
+      onClose={(said, submitted) => {
+        if (submitted) link?.afterSend();
         setTelling((was) => (was == null ? was : { ...was, open: false }));
         void reload();
         if (said != null) {
@@ -146,7 +186,7 @@ export function useTellGuests({
     />
   );
 
-  return { banner, sheet, offer, sent };
+  return { banner, sheet, offer, offerLink, sent };
 }
 
 /** Guests have not been told yet: each untold change on its own line, with Tell them and Dismiss (`untoldEvent`, `untoldMerged`). */
@@ -205,6 +245,7 @@ function TellSheet({
   timeZone,
   phone,
   opener,
+  scope,
   onClose,
 }: {
   open: boolean;
@@ -212,8 +253,9 @@ function TellSheet({
   timeZone: string;
   phone: boolean;
   opener: RefObject<ScreenReaderTarget | null>;
+  scope: ChangeNoticeScope | undefined;
   /** What to say once it closes: a Send's line, the all-told line, or null for Not now. */
-  onClose: (said: string | null) => void;
+  onClose: (said: string | null, submitted?: boolean) => void;
 }) {
   const { t } = useTranslation();
   const [figures, setFigures] = useState<Figures | 'loading' | 'failed'>('loading');
@@ -238,7 +280,7 @@ function TellSheet({
 
   const fetchFigures = useCallback(
     () =>
-      api.changeNoticeCheck(eventId).then(
+      api.changeNoticeCheck(eventId, scope).then(
         (check) => {
           if (check.allTold) {
             closing.current(t('tellGuests.allTold'));
@@ -253,7 +295,7 @@ function TellSheet({
         },
         () => setFigures('failed'),
       ),
-    [eventId, t],
+    [eventId, scope, t],
   );
 
   useEffect(() => {
@@ -296,13 +338,25 @@ function TellSheet({
 
     setBusy(true);
     setLine(null);
-    const online = await getNetworkStateAsync().then(
-      (state) => state.isConnected !== false,
-      () => true,
-    );
 
     try {
-      const sent = await api.sendChangeNotice(eventId, key.current, note, shown.rates ?? null);
+      const online = await getNetworkStateAsync().then(
+        (state) => state.isConnected !== false,
+        () => true,
+      );
+
+      if (!online) {
+        say('failOffline');
+        return;
+      }
+
+      const sent = await api.sendChangeNotice(
+        eventId,
+        key.current,
+        note,
+        shown.rates ?? null,
+        scope,
+      );
 
       onClose(
         sent.allTold
@@ -310,11 +364,12 @@ function TellSheet({
           : shown.guests === 1 && shown.name != null
             ? t('tellGuests.sendingToName', { name: shown.name })
             : t('tellGuests.sendingTo', { count: shown.guests }),
+        true,
       );
     } catch (error) {
       if (refusedByStop(error)) {
         setStopPress((n) => n + 1);
-      } else say(tellSendFailed(error, online));
+      } else say(tellSendFailed(error));
     } finally {
       setBusy(false);
     }
@@ -326,7 +381,7 @@ function TellSheet({
       : shown.guests === 1 && shown.name != null
         ? t('tellGuests.tellName', { name: shown.name })
         : t('tellGuests.tellTitle', { count: shown.guests });
-  const sheet = shown == null ? null : tellSheetParts(shown.items);
+  const sheet = shown == null ? null : tellSheetParts(shown);
   const order = new Intl.Collator(currentLocale());
   const unreachable =
     shown == null ? [] : [...shown.cantBeTold].sort((a, b) => order.compare(a.name, b.name));
@@ -460,7 +515,7 @@ function TellSheet({
           />
         ) : (
           sheet.parts.map((part) =>
-            sheet.who == null ? (
+            shown?.items.some((item) => item.guests !== shown.guests) === true ? (
               <View key={part.item} style={styles.block}>
                 <Text size={14} weight="semibold" accessibilityRole="header">
                   {t(part.item)}
@@ -474,6 +529,8 @@ function TellSheet({
           )
         )}
         {quiet(t('tellGuests.eachLanguage'))}
+        {shown?.items.some(({ kind }) => kind === 'tables') === true &&
+          quiet(t('tellGuests.ownTable'))}
       </View>
       <EventField label={t('tellGuests.noteForGuests')} optional help={t('tellGuests.noteHint')}>
         <TextField

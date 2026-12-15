@@ -303,7 +303,7 @@ final readonly class MenuEditor
     }
 
     /** Marks the library dish used, so the library archives it rather than deleting it. */
-    public function addFromLibrary(Event $event, MenuCourse $course, Dish $dish, User $by, bool $askAgain = false): MenuDish
+    public function addFromLibrary(Event $event, MenuCourse $course, Dish $dish, User $by, bool|string $askAgain = false): MenuDish
     {
         return $this->addDish($event, $course, $by, $askAgain, function (int $position) use ($event, $course, $dish): MenuDish {
             if (null !== $this->menuDishRepository->findOneBy(['course' => $course, 'libraryDish' => $dish])) {
@@ -322,7 +322,7 @@ final readonly class MenuEditor
         });
     }
 
-    public function addNew(Event $event, MenuCourse $course, DishDetails $details, bool $onlyHere, bool $allowShared, User $by, bool $askAgain = false): MenuDish
+    public function addNew(Event $event, MenuCourse $course, DishDetails $details, bool $onlyHere, bool $allowShared, User $by, bool|string $askAgain = false): MenuDish
     {
         return $this->addDish($event, $course, $by, $askAgain, function (int $position) use ($event, $course, $details, $onlyHere, $allowShared, $by): MenuDish {
             if ($onlyHere) {
@@ -337,7 +337,7 @@ final readonly class MenuEditor
     }
 
     /** `$cost` is the Cost per cover of a dish without variants, left as it was when null; ticked `toLibrary` it becomes the library dish's Last price too (sc-100). */
-    public function changeDish(Event $event, MenuDish $dish, DishDetails $details, ?DishItems $items, User $by, bool $askAgain = false, ?DishCost $cost = null): void
+    public function changeDish(Event $event, MenuDish $dish, DishDetails $details, ?DishItems $items, User $by, bool|string $askAgain = false, ?DishCost $cost = null): void
     {
         $this->locked($event, function () use ($event, $dish, $details, $items, $by, $askAgain, $cost): void {
             if (null !== $cost) {
@@ -376,7 +376,7 @@ final readonly class MenuEditor
         $this->menuPublisher->published($event);
     }
 
-    public function removeDish(Event $event, MenuDish $dish, User $by, bool $askAgain = false): void
+    public function removeDish(Event $event, MenuDish $dish, User $by, bool|string $askAgain = false): void
     {
         $this->locked($event, function () use ($dish, $by, $askAgain): void {
             self::refuseDefault($dish);
@@ -393,7 +393,7 @@ final readonly class MenuEditor
     }
 
     /** @param list<array{name: string, for: 'everyone'|'children', allergens?: list<string>, containsNone?: bool, diets?: list<string>, cost?: string|array{amount: string, currency?: ?string}|null, lastPrice?: ?array{amount: string, currency: string}}> $sent */
-    public function addVariants(Event $event, MenuDish $dish, array $sent, User $by, bool $askAgain = false): void
+    public function addVariants(Event $event, MenuDish $dish, array $sent, User $by, bool|string $askAgain = false): void
     {
         $this->locked($event, function () use ($event, $dish, $sent, $by, $askAgain): void {
             $this->entityManager->refresh($dish);
@@ -432,7 +432,7 @@ final readonly class MenuEditor
     }
 
     /** @param array{name: string, for: 'everyone'|'children', allergens?: list<string>, containsNone?: bool, diets?: list<string>, cost?: string|array{amount: string, currency?: ?string}|null, lastPrice?: ?array{amount: string, currency: string}} $sent */
-    public function changeVariant(Event $event, MenuDishVariant $variant, array $sent, bool $withCost, User $by, bool $askAgain = false): void
+    public function changeVariant(Event $event, MenuDishVariant $variant, array $sent, bool $withCost, User $by, bool|string $askAgain = false): void
     {
         $this->locked($event, function () use ($event, $variant, $sent, $withCost, $by, $askAgain): void {
             $this->entityManager->refresh($variant);
@@ -460,7 +460,7 @@ final readonly class MenuEditor
     }
 
     /** Removing one of two folds the other into the dish: a Children only variant then serves every guest. */
-    public function removeVariant(Event $event, MenuDishVariant $variant, User $by, bool $askAgain = false): void
+    public function removeVariant(Event $event, MenuDishVariant $variant, User $by, bool|string $askAgain = false): void
     {
         $this->locked($event, function () use ($variant, $by, $askAgain): void {
             $dish = $variant->getDish();
@@ -503,7 +503,7 @@ final readonly class MenuEditor
     }
 
     /** @param array{question: string, options: list<array{id?: string, name: string, allergens?: list<string>, containsNone?: bool}>, pick: int, required: bool} $sent refused 409 `choice_limit` at 3 */
-    public function addChoice(Event $event, MenuDish $dish, array $sent, User $by, bool $askAgain = false): MenuDishChoice
+    public function addChoice(Event $event, MenuDish $dish, array $sent, User $by, bool|string $askAgain = false): MenuDishChoice
     {
         $choice = $this->locked($event, function () use ($event, $dish, $sent, $by, $askAgain): MenuDishChoice {
             $this->entityManager->refresh($dish);
@@ -542,7 +542,7 @@ final readonly class MenuEditor
     }
 
     /** @param array{question: string, options: list<array{id?: string, name: string, allergens?: list<string>, containsNone?: bool}>, pick: int, required: bool} $sent */
-    public function changeChoice(Event $event, MenuDishChoice $choice, array $sent, User $by, bool $askAgain = false): void
+    public function changeChoice(Event $event, MenuDishChoice $choice, array $sent, User $by, bool|string $askAgain = false): void
     {
         $this->locked($event, function () use ($event, $choice, $sent, $by, $askAgain): void {
             $this->entityManager->refresh($choice);
@@ -587,7 +587,7 @@ final readonly class MenuEditor
         $this->menuPublisher->published($event);
     }
 
-    public function removeChoice(Event $event, MenuDishChoice $choice, User $by, bool $askAgain = false): void
+    public function removeChoice(Event $event, MenuDishChoice $choice, User $by, bool|string $askAgain = false): void
     {
         $this->locked($event, function () use ($choice, $by, $askAgain): void {
             $options = $this->menuChoiceOptionRepository->findOnChoice($choice);
@@ -764,7 +764,7 @@ final readonly class MenuEditor
     }
 
     /** @param callable(int): MenuDish $made */
-    private function addDish(Event $event, MenuCourse $course, User $by, bool $askAgain, callable $made): MenuDish
+    private function addDish(Event $event, MenuCourse $course, User $by, bool|string $askAgain, callable $made): MenuDish
     {
         $dish = $this->locked($event, function () use ($event, $course, $by, $askAgain, $made): MenuDish {
             $this->entityManager->refresh($course);

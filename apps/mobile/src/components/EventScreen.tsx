@@ -719,6 +719,7 @@ export function EventScreen({
           now={now}
           onEventChange={change}
           onEventStale={reload}
+          offerLink={told.offerLink}
           addRef={guestsAdd}
           exportRef={guestsExport}
           tell={(words, action) => setToast({ eventId, area, words, action })}

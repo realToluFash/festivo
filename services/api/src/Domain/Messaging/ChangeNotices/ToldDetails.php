@@ -75,9 +75,10 @@ final readonly class ToldDetails
         return new self($this->firstDay, $this->lastDay, $this->startTime, $this->venueName, $this->venueAddress, $state);
     }
 
-    public function hasVenue(): bool
+    /** @return array{name: ?string, address: ?string} */
+    public function venue(): array
     {
-        return null !== $this->venueName || null !== $this->venueAddress;
+        return ['name' => $this->venueName, 'address' => $this->venueAddress];
     }
 
     public function isMultiDay(): bool

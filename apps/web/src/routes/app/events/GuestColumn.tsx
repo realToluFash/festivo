@@ -1,5 +1,6 @@
 import {
   ApiError,
+  type ChangeNoticeScope,
   type CompanionSeat,
   GUEST_ANSWERS,
   GUEST_NAME_MAXIMUM,
@@ -64,6 +65,7 @@ import { choiceLine, groupRefusal, listOpen } from './guestGroups.ts';
 import { type Copy, IconLead, Invitation } from './GuestInvitation.tsx';
 import { languageNameInSentence } from '../settings/organisationDetails.ts';
 import { type Replies, askAgainLine, closedLine, decideBy } from './guestReplyBy.ts';
+import { TellSheet } from './TellGuests.tsx';
 import { type InvitationEvent, whatsAppHref } from './whatsAppSend.ts';
 import {
   type CompanionNeeds,
@@ -183,7 +185,10 @@ type Pane =
   | { kind: 'whatsApp'; tagged: TaggedGuest };
 
 type Replace =
-  { kind: 'none' } | { kind: 'asking'; busy: boolean } | { kind: 'failed' } | { kind: 'replaced' };
+  | { kind: 'none' }
+  | { kind: 'asking'; busy: boolean }
+  | { kind: 'failed' }
+  | { kind: 'replaced'; sent: boolean };
 
 type Unmark =
   | { kind: 'none' }
@@ -522,6 +527,7 @@ export function GuestColumn({
 
   return (
     <GuestView
+      eventId={eventId}
       guest={pane.tagged.guest}
       recorded={pane.recorded === true}
       onRecord={() => {
@@ -599,6 +605,7 @@ export function GuestColumn({
 }
 
 function GuestView({
+  eventId,
   guest,
   recorded,
   onRecord,
@@ -633,6 +640,7 @@ function GuestView({
   gone,
   onNotFound,
 }: {
+  eventId: string;
   guest: GuestDetails;
   /** Just recorded by Record a reply (sc-3787): "Reply recorded." above the card. */
   recorded: boolean;
@@ -677,6 +685,7 @@ function GuestView({
   const heading = useId();
   const [copy, setCopy] = useState<Copy>({ kind: 'none' });
   const [replace, setReplace] = useState<Replace>({ kind: 'none' });
+  const [linkNotice, setLinkNotice] = useState<ChangeNoticeScope | null>(null);
   const [marking, setMarking] = useState(false);
   const [markFailed, setMarkFailed] = useState(false);
   const [unmark, setUnmark] = useState<Unmark>({ kind: 'none' });
@@ -697,8 +706,8 @@ function GuestView({
   const fetchLink = useEffectEvent(onLink);
 
   useEffect(() => {
-    if (replace.kind === 'replaced') focus('replace');
-  }, [replace.kind, focus]);
+    if (replace.kind === 'replaced' && linkNotice == null) focus('replace');
+  }, [replace.kind, linkNotice, focus]);
 
   useEffect(() => {
     if (gone && removing == null) notFound();
@@ -738,7 +747,15 @@ function GuestView({
         setCopy({ kind: 'none' });
         setLink(null);
         setLinkTurn((n) => n + 1);
-        setReplace({ kind: 'replaced' });
+        setReplace({ kind: 'replaced', sent: false });
+        if (onSendInvitation == null) return;
+        const scope: ChangeNoticeScope = { kind: 'link', guestId: guest.id };
+        void api.untoldChanges(eventId, scope).then(
+          (pending) => {
+            if (pending.guests > 0) setLinkNotice(scope);
+          },
+          () => undefined,
+        );
       },
       () => setReplace({ kind: 'failed' }),
     );
@@ -889,7 +906,9 @@ function GuestView({
       {replace.kind === 'replaced' && (
         <p className="gs-ok" role="status">
           <Glyph name="tick" size={17} weight={2.6} />
-          {t('guestList.linkReplaced', { name: guest.fullName })}
+          {t(replace.sent ? 'guestList.linkReplacedSent' : 'guestList.linkReplaced', {
+            name: guest.fullName,
+          })}
         </p>
       )}
       {backOnList && (
@@ -1290,6 +1309,17 @@ function GuestView({
 
             // The details were read before the arrival that refused the removal.
             onReadAgain().then(back, () => back(guest));
+          }}
+        />
+      )}
+      {linkNotice != null && (
+        <TellSheet
+          eventId={eventId}
+          timeZone={timeZone}
+          scope={linkNotice}
+          onClose={(_, submitted) => {
+            setLinkNotice(null);
+            if (submitted) setReplace({ kind: 'replaced', sent: true });
           }}
         />
       )}

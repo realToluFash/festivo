@@ -4,24 +4,43 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Messaging;
 
+use App\Domain\Messaging\ChangeNotices\ChangeLine;
+use App\Domain\Messaging\GuestMessages\GuestSuppressions;
 use App\Domain\Messaging\GuestMessages\WhatsAppConsents;
 use App\Domain\Messaging\Model\Recipient;
 use App\Domain\Messaging\Model\RenderedNotification;
 use App\Domain\Messaging\NotificationWorker;
+use App\Domain\Messaging\Sms\PlainPunctuation;
+use App\Domain\Messaging\Sms\SmsSegmentCounter;
+use App\Domain\Messaging\Webhook\MailWebhook;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
 use App\Domain\User\Verification\RecordingTextMessageSender;
 use App\Domain\User\Verification\RecordingWhatsAppSender;
 use App\Entity\Guest;
+use App\Entity\GuestMessage;
+use App\Entity\MealAnswer;
+use App\Entity\Membership;
+use App\Entity\MenuCourse;
+use App\Entity\MenuDish;
 use App\Entity\Organisation;
+use App\Entity\Role;
 use App\Entity\User;
+use App\Enum\ErrorCode;
+use App\Enum\EventRole;
+use App\Enum\GuestChannel;
 use App\Enum\GuestReply;
 use App\Enum\GuestReplySource;
+use App\Enum\GuestSuppressionReason;
+use App\Enum\MealAnswerKind;
+use App\Enum\MembershipStatus;
 use App\Enum\NotificationAudienceKind;
+use App\Enum\SeededRole;
 use App\Enum\WhatsAppConsentHow;
 use App\Tests\ApiTestCase;
 use App\Tests\Double\Messaging\RecordingEmailSender;
 use App\Tests\Traits\OnboardsAccounts;
+use App\Tests\Traits\PutsPeopleOnEvents;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
@@ -29,15 +48,18 @@ use PHPUnit\Framework\Attributes\Test;
 use Psl\Json;
 use Psl\Math;
 use Psl\SecureRandom;
+use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
+use Symfony\Component\Uid\Uuid;
 
 /** sc-4330: a change guests rely on is offered to the guests it affects, never sent by itself, and nobody is told the same change twice. */
 final class ChangeNoticesTest extends ApiTestCase
 {
     use ClockSensitiveTrait;
     use OnboardsAccounts;
+    use PutsPeopleOnEvents;
 
     /** @mago-expect lint:no-literal-password */
     private const string PASSWORD = 'a decent passphrase';
@@ -84,9 +106,141 @@ final class ChangeNoticesTest extends ApiTestCase
         self::assertStringNotContainsString('umbrella', $email->body);
         $text = $this->textTo('+447700900123');
         self::assertStringStartsWith("Funmi Adeyemi: Changed: Amara's wedding\nThe start time is now 17:30 (was 16:00).\nThe venue is now Eko Hall.\nYour page: ", $text);
+        self::assertMatchesRegularExpression('~\nYour page: https://app\.soirely\.test/i/\S+\nReply STOP to opt out\.\z~', $text);
         self::assertStringNotContainsString('umbrella', $text);
         self::assertSame([], $this->untold()['items'], 'told, the banner is gone');
         self::assertSame('change', $this->guestMessageKind($ada));
+    }
+
+    #[Test]
+    public function aMixedAudienceGetsOnlyItsOwnChangesAndTheQuoteMatchesItsTexts(): void
+    {
+        $this->invited('Ada', 'ada@example.test', '+447700900123');
+        $this->edit(['startsAt' => '2026-12-12T17:30']);
+        $this->tell(null);
+        $this->work();
+
+        $this->edit(['venue' => ['name' => 'Eko Hall', 'address' => null]]);
+        $this->invited('Bisi', 'bisi@example.test', '+2348031234567');
+        $this->act('pause');
+
+        self::assertSame([['kind' => 'venueAdded', 'guests' => 1], ['kind' => 'paused', 'guests' => 2]], $this->untold()['items']);
+        $before = $this->creditBalance();
+        $check = $this->check();
+        self::assertSame(2, $check['toldByEmail'] ?? null);
+        self::assertSame(2, $check['toldByTexts'] ?? null);
+        $credits = Type\shape(['used' => Type\int(), 'after' => Type\int()])->coerce($check['credits'] ?? null);
+        self::assertGreaterThan(0, $credits['used']);
+
+        $this->tell(null);
+        $this->work();
+
+        $emails = $this->emails();
+        self::assertCount(3, $emails);
+        $adaEmail = self::to(Vec\drop($emails, 1), 'ada@example.test');
+        self::assertSame('Changed: Amara’s wedding', $adaEmail->subject);
+        self::assertStringContainsString("New venue\nThe venue is now Eko Hall.\nPaused\n", $adaEmail->body);
+        $bisiEmail = self::to($emails, 'bisi@example.test');
+        self::assertSame('Paused: Amara’s wedding', $bisiEmail->subject);
+        self::assertStringContainsString('Amara’s wedding is paused for now.', $bisiEmail->body);
+        self::assertStringNotContainsString('Eko Hall', $bisiEmail->body);
+
+        $ada = $this->textsTo('+447700900123')[1] ?? self::fail('No change text for Ada');
+        self::assertMatchesRegularExpression("~\AFunmi Adeyemi: Changed: Amara's wedding\nYour page: https://app\.soirely\.test/i/\S+\z~", $ada);
+        $bisi = $this->textTo('+2348031234567');
+        self::assertStringContainsString("Amara's wedding is paused for now.", $bisi);
+        self::assertStringNotContainsString('Eko Hall', $bisi);
+        self::assertMatchesRegularExpression('~\nYour page: https://app\.soirely\.test/i/\S+\nStop texts: https://app\.soirely\.test/your-messages/texts#\S+\z~', $bisi);
+        $after = $this->creditBalance();
+        self::assertSame(['used' => $before - $after, 'after' => $after], $credits);
+    }
+
+    #[Test]
+    public function aCallOffKeepsItsQuietHoursExemptionWhenToldWithAnUntoldField(): void
+    {
+        self::mockTime(new DateTimeImmutable('2026-11-21T23:30:00+00:00'));
+        $this->invited('Ada', 'ada@example.test', '+447700900123');
+        $this->edit(['venue' => ['name' => 'Eko Hall', 'address' => null]]);
+        $this->invited('Bisi', 'bisi@example.test', '+447700900456');
+        $this->act('end');
+
+        self::assertSame([['kind' => 'venueAdded', 'guests' => 1], ['kind' => 'calledOff', 'guests' => 2]], $this->untold()['items']);
+        $check = $this->check();
+        self::assertSame(2, $check['toldByTexts'] ?? null);
+        self::assertSame(0, $check['textsWaiting'] ?? null);
+
+        $this->tell(null);
+        $this->work();
+
+        $emails = $this->emails();
+        self::assertCount(2, $emails);
+        $adaEmail = self::to($emails, 'ada@example.test');
+        self::assertSame('Changed: Amara’s wedding', $adaEmail->subject);
+        self::assertStringContainsString("New venue\nThe venue is now Eko Hall.", $adaEmail->body);
+        self::assertStringContainsString('has been called off', $adaEmail->body);
+        $bisiEmail = self::to($emails, 'bisi@example.test');
+        self::assertSame('Called off: Amara’s wedding', $bisiEmail->subject);
+        self::assertStringNotContainsString('Eko Hall', $bisiEmail->body);
+        self::assertStringStartsWith("Funmi Adeyemi: Changed: Amara's wedding\nYour page: ", $this->textTo('+447700900123'));
+        self::assertStringContainsString('has been called off', $this->textTo('+447700900456'));
+    }
+
+    #[Test]
+    public function trySmsInsteadAfterABounceQuotesAndSendsTheOriginalChange(): void
+    {
+        $ada = $this->invited('Ada', 'ada@example.test');
+        $this->edit(['startsAt' => '2026-12-12T17:30']);
+        $id = Type\string()->coerce($this->tell(null)['id'] ?? null);
+        $this->work();
+        self::assertSame([], $this->untold()['items']);
+        $delivery = $this->emails()[0]['delivery'] ?? self::fail('No email delivery');
+        self::service(MailWebhook::class)->receive([
+            'RecordType' => 'Bounce',
+            'Type' => 'HardBounce',
+            'Email' => 'ada@example.test',
+            'Metadata' => ['delivery' => $delivery],
+        ]);
+        (self::em()->find(Guest::class, $ada) ?? self::fail('No guest'))->setMobile('+447700900123');
+        self::em()->flush();
+
+        $path = '/api/events/' . $this->eventId . '/messages/' . $id . '/try-sms/' . $ada;
+        $before = $this->creditBalance();
+        $check = $this->as('POST', $path . '/check');
+        self::assertSame(200, $this->statusCode(), Json\encode($check));
+        self::assertSame(1, $check['toldByTexts'] ?? null);
+        $this->as('POST', $path, ['rates' => $check['rates'] ?? null]);
+        self::assertSame(202, $this->statusCode());
+        $this->work();
+
+        $text = $this->textTo('+447700900123');
+        $sms = Type\shape(['parts' => Type\int()], true)->coerce($check['sms'] ?? null);
+        $credits = Type\shape(['used' => Type\int()], true)->coerce($check['credits'] ?? null);
+        self::assertStringContainsString('The start time is now 17:30 (was 16:00).', $text);
+        self::assertSame(SmsSegmentCounter::count($text)->parts, $sms['parts']);
+        self::assertSame($before - $this->creditBalance(), $credits['used']);
+    }
+
+    #[Test]
+    public function retryingAConfirmedSendLeavesALaterChangeUntold(): void
+    {
+        $this->invited('Ada', 'ada@example.test');
+        $this->edit(['startsAt' => '2026-12-12T17:30']);
+        $this->tell(null, 'first-change');
+        self::assertSame(202, $this->statusCode());
+        $this->edit(['venue' => ['name' => 'Eko Hall', 'address' => null]]);
+
+        self::assertSame(['allTold' => true], $this->tell(null, 'first-change'));
+        self::assertSame(200, $this->statusCode());
+        self::assertSame([['kind' => 'venueAdded', 'guests' => 1]], $this->untold()['items']);
+        $this->work();
+        self::assertCount(1, $this->emails());
+
+        $this->tell(null, 'later-change');
+        self::assertSame(202, $this->statusCode());
+        $this->work();
+        $emails = $this->emails();
+        self::assertCount(2, $emails);
+        self::assertStringContainsString('The venue is now Eko Hall.', self::to(Vec\drop($emails, 1), 'ada@example.test')->body);
     }
 
     #[Test]
@@ -94,7 +248,7 @@ final class ChangeNoticesTest extends ApiTestCase
     {
         $ada = $this->invited('Ada', 'ada@example.test', '+447700900123');
         $guest = self::em()->find(Guest::class, $ada) ?? self::fail('no guest');
-        self::service(WhatsAppConsents::class)->byHost($guest, self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no owner'), WhatsAppConsentHow::InPerson);
+        self::service(WhatsAppConsents::class)->byHost($guest, self::em()->find(User::class, ($actor ?? $this->owner)->getId()) ?? self::fail('no owner'), WhatsAppConsentHow::InPerson);
         self::em()->clear();
         $this->edit(['startsAt' => '2026-12-12T17:30']);
 
@@ -147,7 +301,9 @@ final class ChangeNoticesTest extends ApiTestCase
         $this->work();
 
         self::assertSame('Called off: Amara’s wedding', self::to($this->emails(), 'ada@example.test')->subject);
-        self::assertStringContainsString("Amara's wedding has been called off. It won't go ahead.", $this->textTo('+447700900123'));
+        $text = $this->textTo('+447700900123');
+        self::assertStringContainsString("Amara's wedding has been called off. It won't go ahead.", $text);
+        self::assertMatchesRegularExpression('~\nYour page: https://app\.soirely\.test/i/\S+\nReply STOP to opt out\.\z~', $text);
     }
 
     #[Test]
@@ -247,6 +403,59 @@ final class ChangeNoticesTest extends ApiTestCase
     }
 
     #[Test]
+    public function endingBeforeTheLastDayOffersToTellInvitedGuestsWhoHaveNotDeclined(): void
+    {
+        $this->edit(['endsAt' => '2026-12-14T00:00']);
+        $this->invited('Ada', 'ada@example.test', '+447700900123');
+        $bisi = $this->invited('Bisi', 'bisi@example.test');
+        self::em()->find(Guest::class, $bisi)?->reply(GuestReply::NotComing, new DateTimeImmutable(), GuestReplySource::Host);
+        self::em()->flush();
+        self::em()->clear();
+        self::mockTime(new DateTimeImmutable('2026-12-12T21:00:00+00:00'));
+
+        $this->act('end');
+
+        self::assertSame([['kind' => 'endedEarly', 'guests' => 1]], $this->untold()['items']);
+        $this->work();
+        self::assertSame([], $this->emails());
+
+        $this->tell(null);
+        self::assertSame(202, $this->statusCode());
+        $this->deleteEvent();
+        $this->work();
+
+        $line = "has ended early. What was still to come won't go ahead.";
+        self::assertStringContainsString($line, self::to($this->emails(), 'ada@example.test')->body);
+        self::assertStringContainsString($line, $this->textTo('+447700900123'));
+        self::assertMatchesRegularExpression('~\nYour page: https://app\.soirely\.test/i/\S+\nReply STOP to opt out\.\z~', $this->textTo('+447700900123'));
+        self::assertCount(1, $this->emails());
+    }
+
+    #[Test]
+    public function endingOnTheLastDayOfAMultiDayEventAddsNoNoticeEvenWhenItEndsAtMidnight(): void
+    {
+        $this->edit(['endsAt' => '2026-12-14T00:00']);
+        $this->invited('Ada', 'ada@example.test');
+        self::mockTime(new DateTimeImmutable('2026-12-13T21:00:00+00:00'));
+
+        $this->act('end');
+
+        self::assertSame([], $this->untold()['items']);
+    }
+
+    #[Test]
+    public function endingAOneDayEventLeavesUnrelatedChangesOnTheBanner(): void
+    {
+        $this->invited('Ada', 'ada@example.test');
+        $this->edit(['venue' => ['name' => 'Eko Hall', 'address' => null]]);
+        self::mockTime(new DateTimeImmutable('2026-12-12T21:00:00+00:00'));
+
+        $this->act('end');
+
+        self::assertSame([['kind' => 'venueAdded', 'guests' => 1]], $this->untold()['items']);
+    }
+
+    #[Test]
     public function dismissSendsNothingAndOnlyALaterChangeBringsTheBannerBack(): void
     {
         $this->invited('Ada', 'ada@example.test');
@@ -300,6 +509,311 @@ final class ChangeNoticesTest extends ApiTestCase
         self::assertSame([], $this->emails());
         self::assertSame([], self::service(RecordingTextMessageSender::class)->sent);
         self::assertSame([['kind' => 'startTime', 'guests' => 1]], $this->untold()['items'], 'nothing was told, so the banner stays');
+    }
+
+    #[Test]
+    public function theVenueChangeUsesEachGuestsLanguageInEmailAndText(): void
+    {
+        $this->edit(['venue' => ['name' => 'Eko Hall', 'address' => null]]);
+        $guests = [
+            ['es', '+447700900123', 'Nuevo lugar: Marina Hall (antes: Eko Hall).'],
+            ['fr', '+447700900456', "Nouveau lieu\u{00A0}: Marina Hall (avant\u{00A0}: Eko Hall)."],
+            ['pt', '+447700900789', 'Novo local: Marina Hall (antes: Eko Hall).'],
+        ];
+
+        foreach ($guests as [$locale, $mobile]) {
+            $guest = $this->invited($locale, $locale . '@example.test', $mobile);
+            (self::em()->find(Guest::class, $guest) ?? self::fail('no guest'))->choseLanguage($locale);
+            self::em()->flush();
+        }
+
+        $this->edit(['venue' => ['name' => 'Marina Hall', 'address' => null]]);
+        $this->tell(null);
+        self::assertSame(202, $this->statusCode());
+        $this->work();
+
+        foreach ($guests as [$locale, $mobile, $line]) {
+            self::assertStringContainsString($line, self::to($this->emails(), $locale . '@example.test')->body);
+            self::assertStringContainsString(PlainPunctuation::of($line), $this->textTo($mobile));
+        }
+    }
+
+    #[Test]
+    public function aVenueIsNamedByItsAddressWhenItHasNoNameAndItsRemovalSaysToBeConfirmed(): void
+    {
+        $this->invited('Ada', 'ada@example.test', '+447700900123');
+        $this->edit(['venue' => ['name' => null, 'address' => '1 Marina, Lagos']]);
+        $this->tell(null);
+        self::assertSame(202, $this->statusCode());
+        $this->work();
+
+        $added = self::to($this->emails(), 'ada@example.test')->body;
+        self::assertStringContainsString('The venue is now 1 Marina, Lagos.', $added);
+        self::assertStringNotContainsString('Open in maps', $added);
+
+        $this->edit(['venue' => ['name' => 'Eko Hall', 'address' => '2 Broad Street, Lagos']]);
+        $this->tell(null);
+        self::assertSame(202, $this->statusCode());
+        $this->work();
+
+        $named = self::to(Vec\drop($this->emails(), 1), 'ada@example.test')->body;
+        self::assertStringContainsString('The venue is now Eko Hall (was 1 Marina, Lagos).', $named);
+        self::assertStringContainsString("\n2 Broad Street, Lagos\nOpen in maps", $named);
+        self::assertStringNotContainsString('2 Broad Street', $this->textsTo('+447700900123')[1] ?? '');
+
+        $this->edit(['venue' => null]);
+        $this->tell(null);
+        self::assertSame(202, $this->statusCode());
+        $this->work();
+
+        self::assertCount(3, $this->emails());
+        $removed = self::to(Vec\drop($this->emails(), 2), 'ada@example.test')->body;
+        self::assertStringContainsString('The venue is to be confirmed (was Eko Hall).', $removed);
+        self::assertStringContainsString('The venue is to be confirmed (was Eko Hall).', $this->textsTo('+447700900123')[2] ?? '');
+    }
+
+    #[Test]
+    public function aMultiDayMoveUsesAPlainWeekdayFreeTextRangeAndAnEndOnTheSameDayAddsNothing(): void
+    {
+        $this->edit(['endsAt' => '2026-12-14T00:00']);
+        $this->invited('Ada', 'ada@example.test', '+447700900123');
+        $this->edit(['startsAt' => '2026-12-19T16:00', 'endsAt' => '2026-12-21T00:00']);
+
+        $this->tell(null);
+        self::assertSame(202, $this->statusCode());
+        $this->work();
+        self::assertStringContainsString('The dates are now Sat 19 – Sun 20 Dec (was Sat 12 – Sun 13 Dec).', self::to($this->emails(), 'ada@example.test')->body);
+        self::assertStringContainsString('The dates are now 19 - 20 Dec (was 12 - 13 Dec).', $this->textTo('+447700900123'));
+
+        $this->edit(['endsAt' => '2026-12-20T19:00']);
+        self::assertSame(['allTold' => true], $this->check());
+
+        $this->edit(['endsAt' => '2026-12-21T19:00']);
+        self::assertSame([['kind' => 'date', 'guests' => 1]], $this->untold()['items']);
+    }
+
+    #[Test]
+    public function optedOutAddressesAndNumbersAreExcludedFromTheNotice(): void
+    {
+        $this->invited('Ada', 'ada@example.test', '+447700900123');
+        $this->invited('Bisi', 'bisi@example.test', '+447700900456');
+        $suppressions = self::service(GuestSuppressions::class);
+        $suppressions->suppress($this->organisation->getId(), GuestChannel::Email, 'ada@example.test', GuestSuppressionReason::Unsubscribed);
+        $suppressions->stopTextsEverywhere('+447700900123');
+        $this->edit(['startsAt' => '2026-12-12T17:30']);
+
+        $check = $this->check();
+        self::assertSame([1, 1], [$check['toldByEmail'] ?? null, $check['toldByTexts'] ?? null]);
+        $this->tell(null);
+        self::assertSame(202, $this->statusCode());
+        $this->work();
+
+        self::assertCount(1, $this->emails());
+        self::assertStringContainsString('The start time is now 17:30 (was 16:00).', self::to($this->emails(), 'bisi@example.test')->body);
+        self::assertSame([], $this->textsTo('+447700900123'));
+        self::assertStringContainsString('The start time is now 17:30 (was 16:00).', $this->textTo('+447700900456'));
+    }
+
+    #[Test]
+    public function aNoteIsKeptWithOnlyTheGuestsOwnChangesAndWhitespaceAloneKeepsNoNote(): void
+    {
+        $ada = $this->invited('Ada', 'ada@example.test', '+447700900123');
+        $this->edit(['venue' => ['name' => 'Eko Hall', 'address' => null]]);
+        $bisi = $this->invited('Bisi', 'bisi@example.test');
+        $this->edit(['startsAt' => '2026-12-12T17:30']);
+        $uninvolved = $this->invited('Chi', 'chi@example.test');
+        self::mockTime(new DateTimeImmutable('2026-11-21T23:30:00+00:00'));
+
+        $sent = $this->tell(" \nBring an umbrella.\n  Use the side door.\n ");
+        self::assertSame(202, $this->statusCode());
+        $message = $this->message($sent);
+        self::assertSame("Bring an umbrella.\n  Use the side door.", $message->getBody());
+        self::assertSame(['startTime', 'venueAdded'], Vec\map(ChangeLine::toldBy($message, $ada), static fn (ChangeLine $line): string => $line->kind));
+        self::assertSame(['startTime'], Vec\map(ChangeLine::toldBy($message, $bisi), static fn (ChangeLine $line): string => $line->kind));
+        self::assertSame([], ChangeLine::toldBy($message, $uninvolved));
+        $this->work();
+        self::assertSame([], $this->textsTo('+447700900123'));
+
+        $this->edit(['startsAt' => '2026-12-12T18:00']);
+        $sent = $this->tell(" \n \t ");
+        self::assertSame(202, $this->statusCode());
+        self::assertSame('', $this->message($sent)->getBody());
+    }
+
+    #[Test]
+    public function aLongPreparedNoticeIsQuotedAndSentInFullWithoutChargingForTheNote(): void
+    {
+        $old = Str\repeat('Old Hall ', 22) . 'East';
+        $new = Str\repeat('New Hall ', 22) . 'West';
+        $this->edit(['venue' => ['name' => null, 'address' => $old]]);
+        $this->invited('Ada', 'ada@example.test', '+447700900123');
+        $this->edit(['startsAt' => '2026-12-13T17:30', 'endsAt' => '2026-12-13T23:00', 'venue' => ['name' => null, 'address' => $new]]);
+
+        $before = $this->creditBalance();
+        $check = $this->check();
+        $quote = Type\shape(['used' => Type\int(), 'after' => Type\int()])->coerce($check['credits'] ?? null);
+        $sent = $this->as('POST', '/api/events/' . $this->eventId . '/notices', ['confirm' => true, 'note' => Str\repeat('Note for the page. ', 40), 'rates' => $check['rates'] ?? null]);
+        self::assertSame(202, $this->statusCode(), Json\encode($sent));
+        $this->work();
+
+        $text = $this->textTo('+447700900123');
+        self::assertGreaterThan(3, SmsSegmentCounter::count($text)->parts);
+        self::assertStringContainsString('The venue is now ' . $new . ' (was ' . $old . ').', $text);
+        self::assertStringNotContainsString('Note for the page.', $text);
+        $after = $this->creditBalance();
+        self::assertSame(['used' => $before - $after, 'after' => $after], $quote);
+    }
+
+    #[Test]
+    public function postNoticesRequiresMessagesManageAndRefusesEventsThatCanNoLongerSend(): void
+    {
+        $this->invited('Ada', 'ada@example.test');
+        $this->edit(['startsAt' => '2026-12-12T17:30']);
+        $viewer = self::service(UserRegistrar::class)->register('viewer@ire.events', 'Viewer', self::PASSWORD)->user;
+        self::onboard($viewer, withOrganisation: false);
+        $organisation = self::em()->find(Organisation::class, $this->organisation->getId()) ?? self::fail('no organisation');
+        $role = self::em()->getRepository(Role::class)->findOneBy(['organisation' => $organisation, 'seededAs' => SeededRole::Member]) ?? self::fail('no member role');
+        self::em()->persist(new Membership($organisation, $viewer, $role, MembershipStatus::Active, new DateTimeImmutable()));
+        self::em()->flush();
+        self::onEvent($viewer, $this->eventId, EventRole::CanView);
+        $path = '/api/events/' . $this->eventId . '/notices';
+
+        $refused = $this->as('POST', $path, ['confirm' => true], actor: $viewer);
+        self::assertSame([403, ErrorCode::PermissionRequired->type()], [$this->statusCode(), $refused['type'] ?? null]);
+
+        self::service(Connection::class)->update('events', ['status' => 'draft'], ['id' => $this->eventId]);
+        self::em()->clear();
+        $draft = $this->tell(null);
+        self::assertSame([409, ErrorCode::EventStateInvalid->type(), 'draft'], [$this->statusCode(), $draft['type'] ?? null, $draft['phase'] ?? null]);
+
+        self::service(Connection::class)->update('events', ['status' => 'live'], ['id' => $this->eventId]);
+        self::em()->clear();
+        self::mockTime(new DateTimeImmutable('2027-01-13T13:20:00+00:00'));
+        $finished = $this->tell(null);
+        self::assertSame([409, ErrorCode::EventStateInvalid->type(), 'finished'], [$this->statusCode(), $finished['type'] ?? null, $finished['phase'] ?? null]);
+
+        $this->deleteEvent();
+        $deleted = $this->tell(null);
+        self::assertSame([404, ErrorCode::NotFound->type()], [$this->statusCode(), $deleted['type'] ?? null]);
+        $this->work();
+        self::assertSame([], $this->emails());
+    }
+
+    #[Test]
+    public function sharingTablesOffersOnlySeatedComingGuestsTheirOwnTable(): void
+    {
+        $path = '/api/events/' . $this->eventId . '/seating-plan';
+        $this->as('POST', $path, ['roomName' => 'Main hall', 'widthCm' => 2400, 'lengthCm' => 1800]);
+        self::assertSame(201, $this->statusCode());
+        $ada = $this->invited('Ada', 'ada@example.test', '+447700900123');
+        $bisi = $this->invited('Bisi', 'bisi@example.test');
+        $chi = $this->invited('Chi', 'chi@example.test');
+        $dee = $this->invited('Dee', 'dee@example.test');
+        $this->coming($ada);
+        $this->coming($bisi);
+        $this->coming($chi);
+
+        $first = $this->seatingTable($path);
+        $second = $this->seatingTable($path);
+        foreach ([[$ada, $first], [$bisi, $second], [$dee, $first]] as [$guest, $table]) {
+            $result = $this->as('POST', $path . '/guests/seat', ['guestId' => $guest, 'kind' => 'table', 'placeId' => $table, 'seat' => null, 'justGuest' => true]);
+            self::assertSame(200, $this->statusCode(), Json\encode($result));
+        }
+
+        $this->as('PATCH', $path . '/sharing', ['shared' => true]);
+        self::assertSame(200, $this->statusCode());
+        self::assertSame([['kind' => 'tables', 'guests' => 2]], $this->untold()['items']);
+        $this->work();
+        self::assertSame([], $this->emails());
+
+        $this->as('PATCH', $path . '/sharing', ['shared' => false]);
+        self::assertSame(200, $this->statusCode());
+        self::assertSame([], $this->untold()['items']);
+
+        $this->as('PATCH', $path . '/sharing', ['shared' => true]);
+        $this->as('POST', '/api/events/' . $this->eventId . '/notices', ['kind' => 'tables', 'confirm' => true]);
+        self::assertSame(202, $this->statusCode());
+        $this->work();
+
+        self::assertCount(2, $this->emails());
+        $adaEmail = self::to($this->emails(), 'ada@example.test')->body;
+        $bisiEmail = self::to($this->emails(), 'bisi@example.test')->body;
+        self::assertStringContainsString("Your table at Amara’s wedding is ready to see.\nYour table: Table 1", $adaEmail);
+        self::assertStringContainsString("Your table at Amara’s wedding is ready to see.\nYour table: Table 2", $bisiEmail);
+        self::assertStringNotContainsString('Table 2', $adaEmail);
+        self::assertStringNotContainsString('Table 1', $bisiEmail);
+        self::assertStringContainsString("Your table at Amara's wedding is ready to see.", $this->textTo('+447700900123'));
+        self::assertSame([], $this->untold()['items']);
+    }
+
+    #[Test]
+    public function removingAPickedDishOffersANoticeOnlyToTheAffectedPicker(): void
+    {
+        $ada = $this->invited('Ada', 'ada@example.test', '+447700900123');
+        $bisi = $this->invited('Bisi', 'bisi@example.test');
+        $this->coming($ada);
+        $this->coming($bisi);
+
+        $path = '/api/events/' . $this->eventId . '/menu';
+        $added = $this->as('POST', $path . '/courses', ['name' => 'Main']);
+        self::assertSame(201, $this->statusCode(), Json\encode($added));
+        $courseId = Type\string()->coerce($added['courseId'] ?? null);
+        $added = $this->as('POST', $path . '/courses/' . $courseId . '/dishes', ['name' => 'Jollof rice', 'onlyForEvent' => true, 'containsNone' => true]);
+        self::assertSame(201, $this->statusCode(), Json\encode($added));
+        $dishId = Type\string()->coerce($added['dishId'] ?? null);
+        self::em()->clear();
+        $picker = self::em()->find(Guest::class, $ada) ?? self::fail('no picker');
+        $course = self::em()->find(MenuCourse::class, $courseId) ?? self::fail('no course');
+        $dish = self::em()->find(MenuDish::class, $dishId) ?? self::fail('no dish');
+        self::em()->persist(new MealAnswer($picker, $course, MealAnswerKind::Chosen, $dish, null, [], []));
+        self::em()->flush();
+
+        $remove = $path . '/dishes/' . $dishId;
+        $refused = $this->as('DELETE', $remove);
+        self::assertSame([409, ErrorCode::MenuChangeAsks->type(), 1], [$this->statusCode(), $refused['type'] ?? null, $refused['count'] ?? null]);
+        self::assertSame([], $this->untold()['items']);
+
+        $noticeId = Uuid::v7()->toRfc4122();
+        $changed = $this->as('DELETE', $remove . '?askAgain=1&noticeId=' . $noticeId);
+        self::assertSame(200, $this->statusCode(), Json\encode($changed));
+        self::assertSame([['kind' => 'menu', 'guests' => 1]], $this->untold()['items']);
+        $this->work();
+        self::assertSame([], $this->emails());
+
+        $notice = '/api/events/' . $this->eventId . '/notices';
+        self::assertSame(['allTold' => true], $this->as('POST', $notice, ['kind' => 'menu', 'noticeId' => Uuid::v7()->toRfc4122()]));
+        $this->as('POST', $notice, ['kind' => 'menu', 'noticeId' => $noticeId, 'confirm' => true]);
+        self::assertSame(202, $this->statusCode());
+        $this->work();
+
+        self::assertCount(1, $this->emails());
+        self::assertStringContainsString('A dish you chose for Amara’s wedding is no longer on the menu. Please choose again.', self::to($this->emails(), 'ada@example.test')->body);
+        self::assertStringContainsString("A dish you chose for Amara's wedding is no longer on the menu. Please choose again.", $this->textTo('+447700900123'));
+        self::assertSame([], $this->untold()['items']);
+    }
+
+    private function coming(string $id): void
+    {
+        $guest = self::em()->find(Guest::class, $id) ?? self::fail('no guest');
+        $guest->reply(GuestReply::Coming, new DateTimeImmutable(), GuestReplySource::Host);
+        self::em()->flush();
+        self::em()->clear();
+    }
+
+    private function seatingTable(string $path): string
+    {
+        $added = $this->as('POST', $path . '/tables', ['shape' => 'round']);
+        self::assertSame(201, $this->statusCode(), Json\encode($added));
+
+        return Type\string()->coerce($added['tableId'] ?? null);
+    }
+
+    /** @param array<string, mixed> $result */
+    private function message(array $result): GuestMessage
+    {
+        self::em()->clear();
+
+        return self::em()->find(GuestMessage::class, Type\string()->coerce($result['id'] ?? null)) ?? self::fail('no change message');
     }
 
     /** @return array{items: list<array{kind: string, guests: int}>, guests: int} */
@@ -432,6 +946,14 @@ final class ChangeNoticesTest extends ApiTestCase
         );
     }
 
+    private function creditBalance(): int
+    {
+        return Type\int()->coerce(self::service(Connection::class)->fetchOne(
+            'SELECT credit_balance FROM billing_accounts WHERE id = (SELECT billing_account_id FROM subscriptions WHERE organisation_id = ?)',
+            [$this->organisation->getId()->toRfc4122()],
+        ));
+    }
+
     private function live(string $name): string
     {
         $body = $this->as('POST', '/api/orgs/' . $this->organisation->getId()->toRfc4122() . '/events', ['name' => $name, 'type' => 'wedding', 'startsAt' => '2026-12-12T16:00', 'endsAt' => '2026-12-12T23:00', 'timeZone' => 'Europe/London', 'currency' => 'GBP']);
@@ -449,9 +971,9 @@ final class ChangeNoticesTest extends ApiTestCase
      *
      * @return array<string, mixed>
      */
-    private function as(string $method, string $path, ?array $body = null, ?string $key = null, ?string $ifMatch = null): array
+    private function as(string $method, string $path, ?array $body = null, ?string $key = null, ?string $ifMatch = null, ?User $actor = null): array
     {
-        $who = self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no user');
+        $who = self::em()->find(User::class, ($actor ?? $this->owner)->getId()) ?? self::fail('no user');
         $this->client->request($method, $path, server: [
             'CONTENT_TYPE' => 'application/json',
             'HTTP_AUTHORIZATION' => 'Bearer ' . self::service(JWTTokenManagerInterface::class)->create($who),

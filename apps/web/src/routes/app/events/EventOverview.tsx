@@ -6,6 +6,7 @@ import {
   currencyLabel,
   formatEventRange,
   googleMapsLink,
+  hasLifecycleNotice,
   hostsLine,
   nextStep,
   positionPart,
@@ -193,14 +194,18 @@ export function Overview({
   const told = useUntold(event.id, canOn(event, 'messages.manage'));
   const [telling, setTelling] = useState(false);
   const [statusWas, setStatusWas] = useState(event.status);
-  const offerTell = () =>
+  const offerTell = (status?: OrganisationEvent['status']) =>
     void told.reload().then((untold) => {
-      if (untold != null && untold.items.length > 0) setTelling(true);
+      if (
+        untold != null &&
+        (status == null ? untold.items.length > 0 : hasLifecycleNotice(status, untold.items))
+      )
+        setTelling(true);
     });
 
   if (statusWas !== event.status) {
     setStatusWas(event.status);
-    offerTell();
+    offerTell(event.status);
   }
 
   useEffect(() => rememberTabHolding(event.organisationId, phase), [event.organisationId, phase]);
