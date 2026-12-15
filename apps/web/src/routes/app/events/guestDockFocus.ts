@@ -2,12 +2,12 @@ import { type RefObject, useEffect } from 'react';
 
 export function useGuestDockFocus(
   page: RefObject<HTMLDivElement | null>,
-  selectionDock: RefObject<HTMLDivElement | null>,
-  barShown: boolean,
+  dockRef: RefObject<HTMLDivElement | null>,
+  dockShown: boolean,
 ): void {
   useEffect(() => {
     const area = page.current;
-    if (!barShown || area == null) return;
+    if (!dockShown || area == null) return;
 
     let tabbing = false;
     let frame = 0;
@@ -27,7 +27,7 @@ export function useGuestDockFocus(
 
     function reveal(event: FocusEvent): void {
       const target = event.target;
-      const dock = selectionDock.current;
+      const dock = dockRef.current;
       if (
         !tabbing ||
         !(target instanceof HTMLElement) ||
@@ -55,7 +55,7 @@ export function useGuestDockFocus(
       window.removeEventListener('pointerdown', pointerDown, true);
       area.removeEventListener('focusin', reveal);
     };
-  }, [page, selectionDock, barShown]);
+  }, [page, dockRef, dockShown]);
 }
 
 function revealAboveDock(target: HTMLElement, dock: HTMLElement): void {
