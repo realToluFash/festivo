@@ -2680,7 +2680,8 @@ function InviteCompose({
     'invitation',
   );
   const [cancelled, setCancelled] = useState(first.cancelled === true);
-  const [previewing, setPreviewing] = useState(false);
+  const [view, setView] = useState<'note' | 'preview' | 'guests-failed'>('note');
+  const [gone, setGone] = useState<string[]>([]);
   const [book, setBook] = useState<AudienceBook>(NO_BOOK);
   const halt = useMessagesStop();
   const [stopRefusals, setStopRefusals] = useState(0);
@@ -2688,7 +2689,7 @@ function InviteCompose({
   const { requestKey, clearRequest } = useMessageRequestKey();
   const chip = useRef<HTMLButtonElement>(null);
   const ids = useId();
-  const guests = desk.guests;
+  const { guests, guestsFailed, focus } = desk;
   const off = desk.whyOff != null;
   const now = useServerNow();
   const counted = useAudienceMatch(
@@ -2721,9 +2722,17 @@ function InviteCompose({
       (guest) =>
         who.kind === 'all' || (who.kind === 'conditions' ? matched : chosen).includes(guest.id),
     )
+    .filter((guest) => !gone.includes(guest.id))
     .sort((a, b) => a.name.localeCompare(b.name, currentLocale()));
   const firstGuest = people[0] ?? null;
+  const waitingForGuests = guests == null || (guests.length > 0 && counted.counting);
   const previewOff = people.length === 0 ? t('eventMessages.nobodyToPreview') : null;
+
+  if (view === 'preview' && guestsFailed && firstGuest == null) setView('guests-failed');
+
+  useEffect(() => {
+    if (view === 'guests-failed') focus('preview');
+  }, [view, focus]);
 
   function stopRefused(): void {
     setStep(null);
@@ -2880,29 +2889,45 @@ function InviteCompose({
   }
 
   function preview(on: boolean): void {
-    setPreviewing(on);
-    desk.focus(on ? 'preview-heading' : 'preview');
+    setView(on ? 'preview' : 'note');
+    desk.focus(on ? (firstGuest == null ? 'preview-edit' : 'preview-heading') : 'preview');
   }
 
-  if (previewing)
+  if (view === 'preview')
     return (
       <div className="mg-in is-compose">
         <h2 className="desk-unseen">{t('eventMessages.invite.title')}</h2>
         <BellRow />
         <div className="mg-compose-body is-top">
-          <MessagePreview
-            event={desk.event}
-            people={people}
-            subject=""
-            wire=""
-            channels={channels}
-            now={now}
-            invitation={{ note }}
-            onGone={() => undefined}
-          />
+          {!waitingForGuests && previewOff != null ? (
+            <p className="mg-why" role="status">
+              <Glyph name="info" size={16} weight={2.2} />
+              <span>{previewOff}</span>
+            </p>
+          ) : (
+            <MessagePreview
+              event={desk.event}
+              people={people}
+              subject=""
+              wire=""
+              channels={channels}
+              now={now}
+              invitation={{ note }}
+              waitingForGuests={waitingForGuests}
+              onGone={(id) => {
+                setGone((was) => [...was, id]);
+                if (people.length === 1) desk.focus('preview-edit');
+              }}
+            />
+          )}
         </div>
         <div className="mg-preview-bar">
-          <button type="button" className="desk-text" onClick={() => preview(false)}>
+          <button
+            type="button"
+            className="desk-text"
+            data-focus="preview-edit"
+            onClick={() => preview(false)}
+          >
             <Glyph name="pen" size={17} weight={2.2} />
             {t('eventMessages.edit')}
           </button>
@@ -2921,7 +2946,7 @@ function InviteCompose({
             className="mg-send"
             aria-label={t('eventMessages.send')}
             onClick={() => {
-              setPreviewing(false);
+              setView('note');
               send();
             }}
           >
