@@ -292,6 +292,7 @@ function onMessages(
     const answer = answers[line];
     if (answer != null) return answer(body);
     if (line === 'GET /api/events/ev_1') return json({ event: { ...EVENT, ...event } });
+    if (line === 'GET /api/events/ev_1/notices') return json({ items: [], guests: 0, name: null });
     if (line === 'GET /api/events/ev_1/messages') return json({ messages: [] });
     if (line === 'GET /api/events/ev_1/messages/guests') return json({ guests: GUESTS });
     if (line === 'GET /api/events/ev_1/messages/audiences') return json(BOOK);
@@ -1279,7 +1280,7 @@ describe('Messages at a desk (sc-3942)', () => {
         action === 'send' ? 1 : 0,
       );
       if (!(fails && action === 'schedule'))
-        expect(within(open).getByText('Parking is round the back')).toBeTruthy();
+        expect(await within(open).findByText('Parking is round the back')).toBeTruthy();
       expect(screen.getByRole('textbox', { name: 'Message' }).textContent).toBe(
         'Gates open at six',
       );

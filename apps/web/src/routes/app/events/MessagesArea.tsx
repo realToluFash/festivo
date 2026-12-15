@@ -5,6 +5,7 @@ import {
   type AutomaticSendDetails,
   type AutomaticSendRow,
   type BeforeYouComeRow,
+  type ChangeKind,
   type DeliveryState,
   type GuestCondition,
   type GuestMessageChannel,
@@ -97,6 +98,7 @@ import {
   shortTitle,
   smsFailed,
   smsFailureLine,
+  tellItemKey,
   sortedGroups,
   untoldKeys,
   whatsAppFailed,
@@ -215,6 +217,8 @@ import { LaterDialog } from './MessagesLater.tsx';
 import { FailedMessageLine } from './FailedMessageLine.tsx';
 import { type Editing, type Held, EditBox, NotSentLine, Unsent } from './MessagesScheduled.tsx';
 import { InvitationCard, InviteCard, InviteInset, NoteBox } from './MessagesInvite.tsx';
+import { TellSheet, UntoldBanner } from './TellGuests.tsx';
+import { useUntold } from './useUntold.ts';
 import { WholeWords } from './WholeWords.tsx';
 import { INVITE_CHANNELS, type InviteStep, unreachableOf } from './messagesInvite.ts';
 import type { Composed } from '@soirely/api-client';
@@ -359,6 +363,8 @@ export function MessagesArea({
   const closed = closedOf(event, now);
   const manage = canOn(event, 'messages.manage');
   const addresses = canOn(event, 'guests.manage');
+  const told = useUntold(event.id, manage);
+  const [telling, setTelling] = useState(false);
   const sessionState = useSessionState();
   const billing =
     sessionState.status === 'signedIn' &&
@@ -1051,6 +1057,30 @@ export function MessagesArea({
       }
       list={
         <>
+          <UntoldBanner
+            untold={told.untold}
+            onTell={() => setTelling(true)}
+            onDismiss={() =>
+              void api.dismissChanges(event.id).then(() => {
+                told.clear();
+                say(t('tellGuests.dismissed'));
+              })
+            }
+          />
+          {telling && (
+            <TellSheet
+              eventId={event.id}
+              timeZone={event.timeZone}
+              onClose={(said) => {
+                setTelling(false);
+                void told.reload();
+                if (said != null) {
+                  say(said);
+                  again();
+                }
+              }}
+            />
+          )}
           <AutomaticRow
             eventId={event.id}
             line={automaticLine(card, t)}
@@ -1484,14 +1514,24 @@ function audienceWords(
 }
 
 function titleOf(
-  message: Pick<GuestMessageSummary, 'subject' | 'firstLine' | 'kind'>,
+  message: Pick<GuestMessageSummary, 'subject' | 'firstLine' | 'kind' | 'changes'>,
   t: TFunction,
 ): string {
   if (message.kind === 'invitation') return t('eventMessages.invite.title');
+  if (message.kind === 'change') return changeTitle(message.changes ?? [], t);
 
   return message.subject?.trim()
     ? guestMessageTitle(message)
     : shortTitle(plainWords(t, message.firstLine));
+}
+
+/** Change · {what}, or Change · {n} changes for several (sc-4330). */
+function changeTitle(changes: readonly ChangeKind[], t: TFunction): string {
+  const [only] = changes;
+
+  return changes.length === 1 && only != null
+    ? t('tellGuests.changeOne', { what: t(tellItemKey(only)) })
+    : t('tellGuests.changeMany', { count: changes.length });
 }
 
 type Conversation = MessageConversation<GuestMessageRow>;
@@ -2640,7 +2680,8 @@ function InviteCompose({
     'invitation',
   );
   const [cancelled, setCancelled] = useState(first.cancelled === true);
-  const [previewing, setPreviewing] = useState(false);
+  const [view, setView] = useState<'note' | 'preview' | 'guests-failed'>('note');
+  const [gone, setGone] = useState<string[]>([]);
   const [book, setBook] = useState<AudienceBook>(NO_BOOK);
   const halt = useMessagesStop();
   const [stopRefusals, setStopRefusals] = useState(0);
@@ -2648,7 +2689,7 @@ function InviteCompose({
   const { requestKey, clearRequest } = useMessageRequestKey();
   const chip = useRef<HTMLButtonElement>(null);
   const ids = useId();
-  const guests = desk.guests;
+  const { guests, guestsFailed, focus } = desk;
   const off = desk.whyOff != null;
   const now = useServerNow();
   const counted = useAudienceMatch(
@@ -2681,9 +2722,17 @@ function InviteCompose({
       (guest) =>
         who.kind === 'all' || (who.kind === 'conditions' ? matched : chosen).includes(guest.id),
     )
+    .filter((guest) => !gone.includes(guest.id))
     .sort((a, b) => a.name.localeCompare(b.name, currentLocale()));
   const firstGuest = people[0] ?? null;
+  const waitingForGuests = guests == null || (guests.length > 0 && counted.counting);
   const previewOff = people.length === 0 ? t('eventMessages.nobodyToPreview') : null;
+
+  if (view === 'preview' && guestsFailed && firstGuest == null) setView('guests-failed');
+
+  useEffect(() => {
+    if (view === 'guests-failed') focus('preview');
+  }, [view, focus]);
 
   function stopRefused(): void {
     setStep(null);
@@ -2840,29 +2889,45 @@ function InviteCompose({
   }
 
   function preview(on: boolean): void {
-    setPreviewing(on);
-    desk.focus(on ? 'preview-heading' : 'preview');
+    setView(on ? 'preview' : 'note');
+    desk.focus(on ? (firstGuest == null ? 'preview-edit' : 'preview-heading') : 'preview');
   }
 
-  if (previewing)
+  if (view === 'preview')
     return (
       <div className="mg-in is-compose">
         <h2 className="desk-unseen">{t('eventMessages.invite.title')}</h2>
         <BellRow />
         <div className="mg-compose-body is-top">
-          <MessagePreview
-            event={desk.event}
-            people={people}
-            subject=""
-            wire=""
-            channels={channels}
-            now={now}
-            invitation={{ note }}
-            onGone={() => undefined}
-          />
+          {!waitingForGuests && previewOff != null ? (
+            <p className="mg-why" role="status">
+              <Glyph name="info" size={16} weight={2.2} />
+              <span>{previewOff}</span>
+            </p>
+          ) : (
+            <MessagePreview
+              event={desk.event}
+              people={people}
+              subject=""
+              wire=""
+              channels={channels}
+              now={now}
+              invitation={{ note }}
+              waitingForGuests={waitingForGuests}
+              onGone={(id) => {
+                setGone((was) => [...was, id]);
+                if (people.length === 1) desk.focus('preview-edit');
+              }}
+            />
+          )}
         </div>
         <div className="mg-preview-bar">
-          <button type="button" className="desk-text" onClick={() => preview(false)}>
+          <button
+            type="button"
+            className="desk-text"
+            data-focus="preview-edit"
+            onClick={() => preview(false)}
+          >
             <Glyph name="pen" size={17} weight={2.2} />
             {t('eventMessages.edit')}
           </button>
@@ -2881,7 +2946,7 @@ function InviteCompose({
             className="mg-send"
             aria-label={t('eventMessages.send')}
             onClick={() => {
-              setPreviewing(false);
+              setView('note');
               send();
             }}
           >

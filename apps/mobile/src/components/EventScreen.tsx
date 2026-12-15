@@ -81,6 +81,7 @@ import { SecondaryButton } from './Buttons.tsx';
 import { DuplicateEvent } from './DuplicateEvent.tsx';
 import { EventNotice } from './EventNotice.tsx';
 import { EventPage } from './EventPage.tsx';
+import { useTellGuests } from './TellGuests.tsx';
 import { OutsideOverview } from './OutsideOverview.tsx';
 import { EDIT_PARTS } from './EventEdits.tsx';
 import { EventEditScreen } from './EventPartEdits.tsx';
@@ -280,6 +281,11 @@ export function EventScreen({
   const top = eventTop(kind, area, opened.kind);
   const { cardNamed, areaTitled } = top;
   const event = opened.kind === 'loaded' ? opened.event : null;
+  const told = useTellGuests({
+    event: outside == null ? event : null,
+    phone,
+    say: (words) => setToast({ eventId, area, words }),
+  });
   const noStaff = event != null && !event.permissions.includes('staff.read');
   const noSeating = event != null && !event.permissions.includes('seating.read');
   const noBudget = event != null && !event.permissions.includes('budget.read');
@@ -483,6 +489,7 @@ export function EventScreen({
             opensEndNow={opensEndNow}
             onEndNowOpened={() => navigation.setParams({ [ASKS_END]: undefined })}
             moved={moved}
+            untold={told.banner}
             notice={
               coverRefused?.eventId === eventId ? (
                 <EventNotice
@@ -712,6 +719,7 @@ export function EventScreen({
           now={now}
           onEventChange={change}
           onEventStale={reload}
+          offerLink={told.offerLink}
           addRef={guestsAdd}
           exportRef={guestsExport}
           tell={(words, action) => setToast({ eventId, area, words, action })}
@@ -780,6 +788,8 @@ export function EventScreen({
         <EventMessages
           key={`${event.id}.${opensMessage ?? ''}`}
           event={event}
+          untold={told.banner}
+          toldSends={told.sent}
           opens={opensMessage}
           remind={reminding}
           onReminded={reminderOpened}
@@ -847,6 +857,7 @@ export function EventScreen({
           onClose={() => setDuplicating((now) => (now == null ? now : { ...now, open: false }))}
         />
       )}
+      {told.sheet}
       {event != null && editing != null && (
         <EventEditScreen
           key={editing.count}
@@ -860,6 +871,7 @@ export function EventScreen({
           }}
           onSaved={(saved, said) => {
             change(saved);
+            if (editing.part === 'dates' || editing.part === 'venue') told.offer();
             if (editing.part === 'cover') setCoverRefused(null);
             const closed = { ...editing, open: false, opener: partRef(editing.part), saved: true };
             setEditing(closed);

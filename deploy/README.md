@@ -44,8 +44,15 @@ deploy/deploy.sh <sha>
 | `service-heartbeat`            | `app:service:heartbeat`, the beat a kitchen station's strip reads as connected (sc-4028)                                                                    |
 | `scheduler`                    | every line of `services/api/config/crontab` through supercronic, the checks below among them, and `app:two-factor-recovery:expire` every 5 minutes (sc-509) |
 | `backup`                       | the nightly database backup at 04:00 UTC and its check at 06:00 UTC (`deploy/backup/crontab`; Backups, below)                                               |
+| `render`                       | the PDF service (floor plans, table lists, table cards), internal only: 1 CPU, 1g, `RENDER_CONCURRENCY` at its default of 2                                 |
 | `web`                          | the web client's image                                                                                                                                      |
 | `postgres`, `redis`, `mercure` | the stores and the realtime hub, on the internal network only                                                                                               |
+
+**Render size.** `render` runs with `cpus: 1` and `mem_limit: 1g`, and `RENDER_CONCURRENCY`
+is left at its default of 2 (`services/render/server.py`; sc-149889). The same size is set in
+`compose.yaml` (`render`) and in CI's Render job (`--cpus 1 --memory 1g` in
+`.github/workflows/pull-request.yml`); change all three together. The API finds it by
+`RENDER_URL`, `http://render:8000` unless `deploy/.env` says otherwise.
 
 **Timeouts at the proxy.** `/api/assistant/*` may take 200 s before the API answers:
 seating and floor plan take up to 180 s with the fallback (sc-3987). Its routes today

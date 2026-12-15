@@ -6,6 +6,7 @@ import { StyleSheet, View, type ViewInstance } from 'react-native';
 import { briefingDue, reachTally } from '@soirely/domain';
 
 import { BRIEFING_STATES, BRIEFING_WORDS } from '../../kit/staffBriefing.ts';
+import { useLayout } from '../../layout/useLayout.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { PrimaryButton, QuietButton, SecondaryButton } from '../Buttons.tsx';
 import { Glyph } from '../Glyph.tsx';
@@ -102,13 +103,18 @@ export function BriefingCard({
   timeZone: string;
 }) {
   const { t } = useTranslation();
+  const phone = useLayout().kind === 'phone';
   const { tally, unreachable } = reachTally(people);
   const unsent = briefingDue(people, 'unsent').length;
   const changed = briefingDue(people, 'changed').length;
 
   return (
-    <View style={styles.card} testID="briefing.card">
-      <Text size={19} weight="bold" accessibilityRole="header">
+    <View style={[styles.card, phone && styles.phoneCard]} testID="briefing.card">
+      <Text
+        size={phone ? tokens.typeTitleSection.size : 19}
+        weight="bold"
+        accessibilityRole="header"
+      >
         {t('briefing.card')}
       </Text>
       <Text size={15} style={styles.secondary}>
@@ -233,6 +239,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: tokens.colorBorder,
   },
+  phoneCard: { padding: tokens.spaceXl, borderRadius: tokens.radiusCardLarge },
   secondary: { color: tokens.colorInkSecondary },
   attention: { color: tokens.colorAttentionText },
   shrink: { flexShrink: 1 },

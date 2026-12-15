@@ -87,7 +87,6 @@ final readonly class EventChangeWording
         return $lines;
     }
 
-    /** The venue's address when its name stays and the address moves, so the line never reads "Hall A (was Hall A)" (AC 2). */
     public function newAddress(EventChangeSummary $summary): ?string
     {
         $venue = $summary->fields['venue'][1] ?? null;
@@ -99,39 +98,12 @@ final readonly class EventChangeWording
     private function sides(string $field, mixed $before, mixed $after, string $locale): array
     {
         if ('venue' === $field) {
-            return $this->venueSides($before, $after);
+            $venue = Type\nullable(Type\shape(['name' => Type\nullable(Type\string()), 'address' => Type\nullable(Type\string())]));
+
+            return VenueChange::sides($venue->coerce($before), $venue->coerce($after));
         }
 
         return [$this->value($field, Type\string()->coerce($before), $locale), $this->value($field, Type\string()->coerce($after), $locale), 'eventChanges.line.' . $field];
-    }
-
-    /**
-     * A kept name gives the address on each side, so the line never reads "Hall A (was Hall A)" (sc-144461).
-     *
-     * @return array{0: ?string, 1: ?string, 2: string}
-     */
-    private function venueSides(mixed $before, mixed $after): array
-    {
-        $venue = Type\nullable(Type\shape(['name' => Type\nullable(Type\string()), 'address' => Type\nullable(Type\string())]));
-        $was = $venue->coerce($before);
-        $is = $venue->coerce($after);
-
-        if (null !== $was && null !== $is && null !== $was['name'] && $was['name'] === $is['name']) {
-            return match (true) {
-                null === $is['address'] && null !== $was['address'] => [$was['address'], null, 'eventChanges.line.venueAddressRemoved'],
-                null === $was['address'] && null !== $is['address'] => [null, $is['address'], 'eventChanges.line.venueAddressAdded'],
-                default => [$was['address'], $is['address'], 'eventChanges.line.venue'],
-            };
-        }
-
-        $was = null === $was ? null : $was['name'] ?? $was['address'];
-        $is = null === $is ? null : $is['name'] ?? $is['address'];
-
-        return [$was, $is, match (true) {
-            null === $was => 'eventChanges.line.venueAdded',
-            null === $is => 'eventChanges.line.venueRemoved',
-            default => 'eventChanges.line.venue',
-        }];
     }
 
     private function value(string $field, string $stored, string $locale): string

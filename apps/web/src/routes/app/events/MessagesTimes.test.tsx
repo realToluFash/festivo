@@ -117,6 +117,7 @@ function onMessages(): void {
   });
   const answers: Record<string, () => Response> = {
     'GET /api/events/ev_1': () => json({ event: EVENT }),
+    'GET /api/events/ev_1/notices': () => json({ items: [], guests: 0, name: null }),
     'GET /api/events/ev_1/messages': () =>
       json({
         messages: [FOLLOW, SENT].map(row),

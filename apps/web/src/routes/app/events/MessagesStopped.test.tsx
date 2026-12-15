@@ -144,6 +144,7 @@ function onMessages(answers: Record<string, Answer>, stopped: boolean): { line: 
     const answer = answers[line];
     if (answer != null) return answer(undefined);
     if (line === 'GET /api/events/ev_1') return json({ event: EVENT });
+    if (line === 'GET /api/events/ev_1/notices') return json({ items: [], guests: 0, name: null });
     if (line === 'GET /api/events/ev_1/messages') return json({ messages: [] });
     if (line === 'GET /api/events/ev_1/messages/guests')
       return json({ guests: [{ id: 'g_ada', name: 'Ada Obi', flag: null, email: 'a@x.test' }] });

@@ -272,7 +272,7 @@ export const CREDITS_SUPPORT_WORDS = {
   amount: 'Amount, in credits',
   grantHelp: `A whole number from 1. Above ${whole(APPROVAL_ABOVE)} waits for a second agent’s approval.`,
   backHelp: (left: number) =>
-    `A whole number from 1 to ${whole(left)}, what is left on this line. Above ${whole(APPROVAL_ABOVE)} waits for a second agent’s approval.`,
+    `Enter a positive whole number, up to ${whole(left)}. A second agent must approve amounts above ${whole(APPROVAL_ABOVE)}.`,
   reason: 'Reason',
   reasonHelp:
     'Kept with your name for Soirely staff. The organisation’s Audit log shows Soirely support.',
@@ -570,7 +570,8 @@ const NAMES: Record<SupportCreditsState, string> = {
   withdrawFailed: 'Withdraw did not go through: the request still yours under Awaiting approval',
   nothingLeft:
     'Nothing left on a line: WhatsApp reads Credited back in full, beside SMS with Credit back… and Assistant with none (sc-169426)',
-  oneLeft: 'Credit back on a line with 1 left: “A whole number from 1 to 1” (sc-169426)',
+  oneLeft:
+    'Credit back on a line with 1 left: “Enter a positive whole number, up to 1.” (sc-169426)',
   leftOpen:
     'Page left open: Credit back on a line another agent has since emptied, refused, then the card read again after Cancel (sc-169426)',
   approveToNone:

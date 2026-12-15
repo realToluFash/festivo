@@ -108,6 +108,7 @@ function onMessages(
     const answer = answers[line];
     if (answer != null) return answer(body);
     if (line === 'GET /api/events/ev_1') return json({ event: { ...EVENT, ...event } });
+    if (line === 'GET /api/events/ev_1/notices') return json({ items: [], guests: 0, name: null });
     if (line === 'GET /api/events/ev_1/messages') return json({ messages: [] });
     if (line === 'GET /api/events/ev_1/messages/guests') return json({ guests: GUESTS });
     if (line === 'GET /api/events/ev_1/messages/audiences') return json(BOOK);
@@ -204,6 +205,122 @@ function note(): HTMLTextAreaElement {
 function checks(sent: { line: string; body: unknown }[]) {
   return sent.filter(({ line }) => line === 'POST /api/events/ev_1/messages/check');
 }
+
+describe('Invitation Preview before the guest list arrives (sc-175658)', () => {
+  const guestsPath = 'GET /api/events/ev_1/messages/guests';
+  const previewPath = 'GET /api/events/ev_1/messages/preview/';
+
+  function delayedGuests(answers: Record<string, Answer> = {}) {
+    let arrive!: (response: Response) => void;
+    const guests = new Promise<Response>((resolve) => {
+      arrive = resolve;
+    });
+    const sent = inviting({ [guestsPath]: () => guests, ...answers });
+
+    return {
+      arrive,
+      requests: () =>
+        sent.filter(({ line }) => line.startsWith(previewPath)).map(({ line }) => line),
+    };
+  }
+
+  it.each(['en', 'fr'])(
+    'fills in for the first eligible guest after a quick press in %s',
+    async (locale) => {
+      await act(() => i18next.changeLanguage(locale));
+
+      try {
+        const { arrive, requests } = delayedGuests();
+        fireEvent.click(
+          await screen.findByRole('button', { name: i18next.t('eventMessages.preview') }),
+        );
+
+        expect(document.querySelector('.mg-preview-bones')).not.toBeNull();
+        expect(requests()).toEqual([]);
+        await act(() => arrive(json({ guests: GUESTS })));
+
+        expect(await screen.findByText('Dear Ada Obi,')).toBeTruthy();
+        const pick = screen.getByRole('button', {
+          name: new RegExp(`^${i18next.t('eventMessages.previewAs')} Ada Obi`, 'u'),
+        });
+        fireEvent.click(pick);
+        const options = within(screen.getByRole('listbox')).getAllByRole('option');
+        expect(options.map((option) => option.textContent)).toEqual([
+          expect.stringContaining('Ada Obi'),
+          expect.stringContaining('Kwame Mensah'),
+        ]);
+        expect(options[0]?.getAttribute('aria-selected')).toBe('true');
+        expect(requests()).toEqual([`${previewPath}g_ada`]);
+      } finally {
+        await act(() => i18next.changeLanguage('en'));
+      }
+    },
+  );
+
+  it('shows the nobody-to-preview line if the list arrives empty', async () => {
+    const { arrive, requests } = delayedGuests();
+    fireEvent.click(await screen.findByRole('button', { name: 'Preview' }));
+
+    await act(() => arrive(json({ guests: [] })));
+
+    expect(screen.getByRole('button', { name: 'Edit' })).toBeTruthy();
+    expect(
+      screen.getByText('No guests chosen yet, so there is nobody to preview it as.'),
+    ).toBeTruthy();
+    expect(document.querySelector('.mg-preview-bones')).toBeNull();
+    expect(requests()).toEqual([]);
+  });
+
+  it('returns to the same note if the guest list fails', async () => {
+    const { arrive, requests } = delayedGuests();
+    const preview = await screen.findByRole('button', { name: 'Preview' });
+    fireEvent.change(note(), { target: { value: 'Dress code: sunset.' } });
+    fireEvent.click(preview);
+
+    await act(() => arrive(json({}, 500)));
+
+    expect(
+      (
+        (await screen.findByRole('textbox', {
+          name: /^Note for your guests/u,
+        })) as HTMLTextAreaElement
+      ).value,
+    ).toBe('Dress code: sunset.');
+    expect(document.querySelector('.mg-preview-bones')).toBeNull();
+    expect(requests()).toEqual([]);
+  });
+
+  it('moves past a removed guest and retries a failed fill for the next guest', async () => {
+    const ada = vi
+      .fn<Answer>()
+      .mockImplementationOnce(() => json(PREVIEW))
+      .mockImplementationOnce(() => json({}, 500))
+      .mockImplementation(() => json(PREVIEW));
+    const { arrive, requests } = delayedGuests({
+      [`${previewPath}g_ada`]: ada,
+      [`${previewPath}g_kwame`]: () => json({}, 404),
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Preview' }));
+    await act(() => arrive(json({ guests: GUESTS })));
+
+    fireEvent.click(await screen.findByRole('button', { name: /Preview as Ada Obi/u }));
+    fireEvent.click(screen.getByRole('option', { name: /Kwame Mensah/u }));
+    expect(
+      await screen.findByText(
+        'Kwame Mensah is no longer a guest, so it is filled in for Ada Obi instead.',
+      ),
+    ).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByText('Dear Ada Obi,')).toBeTruthy();
+    expect(requests()).toEqual([
+      `${previewPath}g_ada`,
+      `${previewPath}g_kwame`,
+      `${previewPath}g_ada`,
+      `${previewPath}g_ada`,
+    ]);
+  });
+});
 
 describe('The invitation in New message (sc-3971)', () => {
   it('opens from Send invitations on Not yet invited, with Soirely’s words for the first guest and WhatsApp offered unticked (sc-45251)', async () => {

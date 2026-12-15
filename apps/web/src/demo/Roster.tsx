@@ -183,6 +183,21 @@ function RosterView({
   const [checkFailed, setCheckFailed] = useState(first.checkFailed);
   const [stopRefused, setStopRefused] = useState<{ at: string; n: number } | null>(null);
   const focusAfter = useRef<string | null>(null);
+  const textTimers = useRef(new Set<number>());
+  useEffect(() => {
+    const timers = textTimers.current;
+    return () => {
+      for (const timer of timers) window.clearTimeout(timer);
+      timers.clear();
+    };
+  }, []);
+  const later = (run: () => void, ms: number) => {
+    const timer = window.setTimeout(() => {
+      textTimers.current.delete(timer);
+      run();
+    }, ms);
+    textTimers.current.add(timer);
+  };
   const { manage, finished, erased } = first;
   const bf = useBriefing({
     first: first.briefing,
@@ -370,7 +385,7 @@ function RosterView({
     if (held?.id === id) setHeld(null);
     const issue = () =>
       new Promise<string>((resolve, reject) =>
-        window.setTimeout(
+        later(
           () => (first.copy === 'notIssued' ? reject(new Error('503')) : resolve(SAMPLE_LINK)),
           ISSUE_MS,
         ),
@@ -434,7 +449,7 @@ function RosterView({
     if (sms == null || checking == null || pressing) return;
     const target = checking;
     setPressing(true);
-    window.setTimeout(() => {
+    later(() => {
       setPressing(false);
       if (sms.refused) {
         setCheckFailed(true);
@@ -457,10 +472,9 @@ function RosterView({
               : [TW.sendingTo(shown(target).name)],
       );
       focusAfter.current = target === 'all' ? 'rs-roster' : `rs-copy-${target}`;
-      window.setTimeout(() => {
+      later(() => {
         setEntries((was) => was.map((one) => reported(one, sms)));
-        if (sms.undelivered)
-          window.setTimeout(() => setEntries((was) => was.map(bounced)), SENT_MS);
+        if (sms.undelivered) later(() => setEntries((was) => was.map(bounced)), SENT_MS);
       }, SENT_MS);
     }, ISSUE_MS);
   }
