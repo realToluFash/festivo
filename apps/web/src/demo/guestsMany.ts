@@ -298,6 +298,10 @@ export const MANY_STATES = [
     key: 'removedAllFiltered',
     name: 'Everyone removed with a group filter on: Undo turns it back on, a save clears it (sc-50772)',
   },
+  {
+    key: 'removedFiltered',
+    name: 'Everyone in a filtered group removed, other guests kept: No guests match above the line (sc-178168)',
+  },
   { key: 'undone', name: 'Undone: back on the list, as they were' },
   { key: 'nothingRemoved', name: 'Only arrived guests selected: nothing removed' },
   {
@@ -542,6 +546,18 @@ export function manyStart(state: ManyState): ManyStart {
     case 'removedAllFiltered': {
       const work = list.filter((one) => one.group === 'g-work');
       const done = removeMany(work, new Set(work.map((one) => one.id)));
+
+      return {
+        ...start,
+        list: done.list,
+        groupFilters: ['g-work'],
+        line: done.line,
+        undo: done.removed,
+      };
+    }
+    case 'removedFiltered': {
+      const work = list.filter((one) => one.group === 'g-work').map((one) => one.id);
+      const done = removeMany(list, new Set(work));
 
       return {
         ...start,
