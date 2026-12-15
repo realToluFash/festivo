@@ -1084,6 +1084,7 @@
 
 /* sc-5029: the keys stand a line above Add to the room's, so a second row of them grows up, clear of it. */
 .st-keys {
+  pointer-events: none;
   right: var(--spaceLg);
   bottom: 142px;
   left: var(--spaceLg);
