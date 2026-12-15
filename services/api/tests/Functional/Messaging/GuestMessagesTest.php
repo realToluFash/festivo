@@ -1074,6 +1074,27 @@ final class GuestMessagesTest extends ApiTestCase
     }
 
     #[Test]
+    public function anEmailOnlyMessageRemembersThatTheGuestHadNoPhone(): void
+    {
+        $guest = $this->add('Joaquín Ruiz', null);
+        $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Hello'])['id']);
+        self::assertTrue($this->deliveries($id)[0]['lackedPhone']);
+
+        $now = new DateTimeImmutable('2026-11-21T13:21:00+00:00');
+        self::mockTime($now);
+        self::em()->clear();
+        (self::em()->find(Guest::class, $guest) ?? self::fail('No guest'))->setMobile('+447700900123', $now);
+        self::em()->flush();
+
+        self::assertTrue($this->deliveries($id)[0]['lackedPhone']);
+        self::assertSame(['phoneAdded'], Type\dict(Type\string(), Type\mixed())->coerce($this->shown($id)['updated'])[$guest]);
+
+        $this->as($this->owner, 'POST', $this->messages() . '/' . $id . '/resend', ['channels' => ['sms']]);
+        self::assertSame(202, $this->statusCode());
+        self::assertSame([], $this->shown($id)['updated']);
+    }
+
+    #[Test]
     public function theNotConfirmedLineCountsOnlyThoseATickedChannelTells(): void
     {
         $emeka = $this->add('Emeka Nwosu', 'emeka@example.test');

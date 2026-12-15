@@ -728,7 +728,6 @@ describe('Who it reached, by WhatsApp with no text (sc-129828)', () => {
 
   it.each([
     ['opted_out', 'optout', 'eventMessages.stoppedWhatsApp'],
-    ['no_address', 'notsent', 'eventMessages.noPhone'],
     ['no_whatsapp_consent', 'notsent', 'eventMessages.hasNotAgreedWhatsApp'],
   ] as const)(
     'a WhatsApp message not sent (%s) gives its WhatsApp reason, never an email one (sc-132216)',
@@ -738,6 +737,12 @@ describe('Who it reached, by WhatsApp with no text (sc-129828)', () => {
       ]);
     },
   );
+
+  it('shows a missing WhatsApp number without a delivery status', () => {
+    expect(linesOf([{ ...whatsApp, state: 'not_sent', reason: 'no_address', at: null }])).toEqual([
+      ['none', 'eventMessages.whatsApp', 'eventMessages.noPhone'],
+    ]);
+  });
 
   it('an email Soirely could not send still reads We could not send this email (sc-132216)', () => {
     const email = {
@@ -753,8 +758,8 @@ describe('Who it reached, by WhatsApp with no text (sc-129828)', () => {
 
     expect(linesOf([email])).toEqual([
       [
-        'notsent',
-        'eventMessages.stateNotSent',
+        'bounced',
+        'eventMessages.receipt.failed',
         'eventMessages.couldNotSendEmail',
         'chidi@example.com',
       ],

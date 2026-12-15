@@ -189,7 +189,9 @@ final readonly class GuestMessageSerialiser
         $rows = $this->connection->fetchAllAssociative(
             <<<'SQL'
                 SELECT DISTINCT ON (d.recipient_id, d.channel)
-                       d.recipient_id, d.channel, d.address, d.not_sent_reason, g.email, g.mobile
+                       d.recipient_id, d.channel, d.address, d.not_sent_reason, g.email, g.mobile,
+                       g.mobile_added_at > d.created_at AS mobile_added_since,
+                       BOOL_OR(d.channel <> 'email') OVER (PARTITION BY d.recipient_id) AS has_phone_delivery
                 FROM notification_deliveries d
                 JOIN guests g ON g.id = d.recipient_id
                 WHERE d.type = :type AND (d.source_id = :source OR d.event_id = :event)
@@ -213,6 +215,10 @@ final readonly class GuestMessageSerialiser
                 default => null,
             };
 
+            if (null === $automaticType && $byEmail && $noAddress && true === $row['mobile_added_since'] && false === $row['has_phone_delivery']) {
+                $updated[$guestId][] = self::PHONE_ADDED;
+            }
+
             if (null !== $change && !Iter\contains($updated[$guestId] ?? [], $change)) {
                 $updated[$guestId][] = $change;
             }
@@ -230,7 +236,8 @@ final readonly class GuestMessageSerialiser
     {
         $rows = $this->connection->fetchAllAssociative(
             <<<'SQL'
-                SELECT d.recipient_id, g.full_name, d.round, d.status, d.not_sent_reason, d.channel, d.provider_report, d.provider_code, d.provider_reported_at, d.held, d.next_attempt_at, d.last_error, d.address, d.finished_at, d.created_at
+                SELECT d.recipient_id, g.full_name, d.round, d.status, d.not_sent_reason, d.channel, d.provider_report, d.provider_code, d.provider_reported_at, d.held, d.next_attempt_at, d.last_error, d.address, d.finished_at, d.created_at,
+                       (g.mobile IS NULL OR g.mobile_added_at > d.created_at) AS lacked_phone
                 FROM notification_deliveries d
                 LEFT JOIN guests g ON g.id = d.recipient_id
                 WHERE d.type = :type AND (d.source_id = :source OR d.event_id = :event) AND d.status IN (:only)
@@ -247,7 +254,7 @@ final readonly class GuestMessageSerialiser
 
         $now = $this->clock->now();
 
-        return Vec\map($rows, static function (array $row) use ($addresses, $now, $sourceId): array {
+        return Vec\map($rows, static function (array $row) use ($addresses, $now, $sourceId, $type): array {
             [$state, $reason] = self::state($row);
             $channel = Type\string()->coerce($row['channel']);
             $delivery = [
@@ -256,6 +263,7 @@ final readonly class GuestMessageSerialiser
                 'channel' => $channel,
                 ...$sourceId instanceof Event && Type\int()->coerce($row['round']) > 0 ? ['recovery' => true] : [],
                 'state' => $state,
+                ...GuestMessageNotice::NAME === $type && NotificationChannel::Email->value === $channel && DeliveryNotSentReason::NoAddress->value === $reason && true === $row['lacked_phone'] ? ['lackedPhone' => true] : [],
                 'reason' => self::BOUNCED === $state && NotificationChannel::Sms->value === $channel ? SmsFailureReason::fromCode(Type\nullable(Type\string())->coerce($row['provider_code']))->value : $reason,
                 'held' => DeliveryNotSentReason::WaitedForCredits->value === $row['not_sent_reason'] ? NotificationHold::Credits->value : Type\nullable(Type\string())->coerce($row['held']),
                 'waitsForMorning' => self::waitsForMorning($row, $channel, $now),

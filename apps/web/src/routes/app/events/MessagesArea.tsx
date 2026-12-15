@@ -84,6 +84,8 @@ import {
   type WhoItReached,
   showAfter,
   addressFixesOf,
+  emailFailed,
+  onlyEmailLackedPhone,
   againChannelsOf,
   type AddressFix,
   showItems,
@@ -5256,12 +5258,18 @@ function ReachedList({
       </div>
     );
 
-  const texted = message.deliveries.some((delivery) => delivery.channel === 'sms');
   const items = showItems(who);
   const count = numberFormat(currentLocale());
   const notReachedGroups = who.groups.filter(
     ({ group, guests }) => group !== 'told' && group !== 'reached' && guests.length > 0,
   );
+  const parts = [
+    { group: 'reached' as const, count: who.reached },
+    ...notReachedGroups.map(({ group, guests }) => ({
+      group: group as ReceiptGroup,
+      count: guests.length,
+    })),
+  ];
   const sections = shownGroups(who, shown);
   const heading =
     shown === 'notReached'
@@ -5409,17 +5417,15 @@ function ReachedList({
                   .join(' · ')}
               </p>
             )}
-            <ReachBar
-              parts={[
-                { group: 'reached', count: who.reached },
-                ...notReachedGroups.map(({ group, guests }) => ({
-                  group: group as ReceiptGroup,
-                  count: guests.length,
-                })),
-              ]}
-              of={who.of}
-              size="big"
-            />
+            <ReachBar parts={parts} of={who.of} size="big" />
+            <ul className="mg-legend">
+              {parts.map(({ group, count: people }) => (
+                <li key={group} className="mg-legend-item">
+                  <DeliveryMark kind={RECEIPT_MARK[group]} />
+                  <strong>{count.format(people)}</strong> {showWord(group, t)}
+                </li>
+              ))}
+            </ul>
           </>
         )}
         <div className="mg-reached-head">
@@ -5481,6 +5487,7 @@ function ReachedList({
                     suppressedHere != null && canFix && !found.includes('fixEmail')
                       ? ['fixEmail', ...found]
                       : found;
+                  const lacksBoth = onlyEmailLackedPhone(lines);
                   const email = lines.find((line) => line.channel === 'email');
                   const fixingHere = fixing?.guestId === guestId ? fixing : null;
                   const offeredHere =
@@ -5516,12 +5523,20 @@ function ReachedList({
                               <ReachedLine
                                 key={delivery.channel}
                                 delivery={delivery}
-                                texted={texted || before}
+                                onlyAddress={lacksBoth}
                                 timeZone={desk.event.timeZone}
                                 now={now.getTime()}
                                 before={before}
                               />
                             ),
+                          )}
+                          {lacksBoth && (
+                            <li>
+                              <DeliveryMark kind="none" />
+                              <span>
+                                <strong>{t('eventMessages.noPhone')}</strong>
+                              </span>
+                            </li>
                           )}
                           {group === 'pageOnly' && (
                             <li>
@@ -5775,16 +5790,15 @@ function StoppedDelivery({ delivery }: { delivery: GuestMessageDelivery }) {
   );
 }
 
-/** One way a guest was told: its state, why, when, and the address it went to. */
 function ReachedLine({
   delivery,
-  texted,
+  onlyAddress,
   timeZone,
   now,
   before = false,
 }: {
   delivery: GuestMessageDelivery;
-  texted: boolean;
+  onlyAddress: boolean;
   timeZone: string;
   now: number;
   before?: boolean;
@@ -5792,6 +5806,22 @@ function ReachedLine({
   const { t } = useTranslation();
 
   if (receiptGroupOf(delivery) === 'stopped') return <StoppedDelivery delivery={delivery} />;
+
+  const channel = t(`eventMessages.${CHANNEL_KEY[delivery.channel]}`);
+  const missingAddress = delivery.state === 'not_sent' && delivery.reason === 'no_address';
+  if (missingAddress) {
+    const missing = notSentWords(delivery.channel, delivery.reason, t);
+
+    return (
+      <li>
+        <DeliveryMark kind="none" />
+        <span>
+          <strong>{onlyAddress ? missing : channel}</strong>
+          {!onlyAddress && ` · ${missing}`}
+        </span>
+      </li>
+    );
+  }
 
   const waiting = delivery.state === 'queued' && delivery.held === 'credits';
   const morning = morningWords(delivery, t);
@@ -5815,13 +5845,14 @@ function ReachedLine({
                 ? null
                 : providerWords(delivery.state, delivery.code, t));
   const untimed =
+    emailFailed(delivery) ||
     morning != null ||
     (byWhatsApp && (delivery.state === 'bounced' || delivery.state === 'not_sent')) ||
     delivery.reason === 'stopped_after_24h';
   const lines = [
     why,
     delivery.at == null || untimed ? null : (before ? timeWords : whenWords)(delivery.at, timeZone),
-    'address' in delivery && !byWhatsApp
+    before && 'address' in delivery && !byWhatsApp
       ? (delivery.address ??
         (delivery.reason === 'no_address'
           ? null
@@ -5837,7 +5868,7 @@ function ReachedLine({
             ? 'held'
             : unconfirmed
               ? 'unconfirmed'
-              : smsFailed(delivery) || whatsAppFailed(delivery)
+              : emailFailed(delivery) || smsFailed(delivery) || whatsAppFailed(delivery)
                 ? 'bounced'
                 : byWhatsApp && delivery.reason === 'opted_out'
                   ? 'optout'
@@ -5847,8 +5878,8 @@ function ReachedLine({
       <span>
         <strong>
           {morning != null
-            ? t(`eventMessages.${CHANNEL_KEY[delivery.channel]}`)
-            : lineWords(delivery, stated, texted, t)}
+            ? channel
+            : `${channel} · ${stated ?? t(`eventMessages.${stateKey(delivery)}`)}`}
         </strong>
         {lines.length > 0 && ` · ${lines.join(' · ')}`}
       </span>
@@ -5856,21 +5887,8 @@ function ReachedLine({
   );
 }
 
-/** A line's bold words. A WhatsApp line, and each line of a send with a text, names its channel; a text or a WhatsApp message that was tried and failed reads Failed (sc-3946, sc-110578, sc-132216). */
-function lineWords(
-  delivery: GuestMessageDelivery,
-  stated: string | null,
-  texted: boolean,
-  t: TFunction,
-): string {
-  const state = stated ?? t(`eventMessages.${stateKey(delivery)}`);
-  const named = texted || stated != null || delivery.channel === 'whatsapp';
-
-  return named ? `${t(`eventMessages.${CHANNEL_KEY[delivery.channel]}`)} · ${state}` : state;
-}
-
 function stateKey(delivery: GuestMessageDelivery) {
-  if (smsFailed(delivery)) return 'receipt.failed';
+  if (emailFailed(delivery) || smsFailed(delivery)) return 'receipt.failed';
   if (whatsAppFailed(delivery)) return 'stateFailed';
 
   return DELIVERY_STATE_KEY[delivery.state];
