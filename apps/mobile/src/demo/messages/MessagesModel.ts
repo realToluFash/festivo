@@ -27,6 +27,7 @@ import {
   NOTICE_CREDITS,
   NOW,
   OTHER_CHANNELS,
+  PARKING_REACH,
   PARKING_TIME,
   PLACE,
   type PersonKey,
@@ -319,6 +320,8 @@ export const MESSAGES_STATES = [
   'invitedGone',
   'invitedGoneReached',
   ...CREDITS_STATES,
+  'followFewer',
+  'followGone',
 ] as const;
 
 export type MessagesState = (typeof MESSAGES_STATES)[number];
@@ -606,6 +609,8 @@ export interface Messages {
   inviteAs?: 'note' | 'plain' | 'loading';
   /** sc-174692: every guest the invitation went to has since been removed or erased, so it counts nobody. */
   inviteGone?: boolean;
+  /** sc-178356: how many of the guests Parking went to have since been removed or erased; a follow-up goes to the rest. */
+  parkingGone?: number;
   /** sc-4329: the day's Before you come in its place, and how its SMS and WhatsApp went. */
   autoBefore?: BeforeCase;
   /** sc-172092: Before you come switched off after its send and before the start, so its Who it reached sends nothing. */
@@ -1473,6 +1478,10 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
       return { ...BASE, open: { kind: 'many', key: 'invite' }, inviteGone: true };
     case 'invitedGoneReached':
       return { ...BASE, open: { kind: 'reached', of: 'invite' }, inviteGone: true };
+    case 'followFewer':
+      return { ...BASE, open: { kind: 'many', key: 'parking' }, parkingGone: 2 };
+    case 'followGone':
+      return { ...BASE, open: { kind: 'many', key: 'parking' }, parkingGone: PARKING_REACH.of };
     case 'bell':
     case 'bellPush':
     case 'bellLoading':

@@ -1013,6 +1013,11 @@ export function inviteReceiptOf(m: Messages): { gone: boolean; nowInvited: strin
   return { gone, nowInvited: gone ? null : say.nowInvited(INVITATION.reached) };
 }
 
+/** sc-178356: Parking's guests still on the guest list, whom a follow-up goes to. */
+export function parkingLeftOf(m: Messages): number {
+  return Math.max(0, PARKING_REACH.of - (m.parkingGone ?? 0));
+}
+
 /** The invitation's line on the All messages row. */
 export function inviteRowLineOf(m: Messages): string {
   return `${W.toAllGuests} · ${

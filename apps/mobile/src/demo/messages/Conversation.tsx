@@ -44,6 +44,7 @@ import {
   type ResendTicks,
   inviteReceiptOf,
   isPageOnly,
+  parkingLeftOf,
   reachViewOf,
   resendOf,
   resendTicksOf,
@@ -1251,6 +1252,7 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
         placeholder={placeholder}
         locked
         reason={talk.closed}
+        follow={key === 'parking' && m.parkingGone != null ? parkingLeftOf(m) : undefined}
         onOpen={() => talk.onFollowUp(key)}
       />
     );
@@ -1295,7 +1297,13 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
             {m.resending ? (
               <Resend talk={talk} of={key} />
             ) : (
-              <Receipt reached={reach.reached} of={reach.of} seen={reach.seen} onWho={talk.onWho} />
+              <Receipt
+                reached={reach.reached}
+                of={reach.of}
+                seen={reach.seen}
+                gone={!held && parkingLeftOf(m) === 0}
+                onWho={talk.onWho}
+              />
             )}
             {mark.line}
             {today}
