@@ -6,9 +6,9 @@
   min-height: 0;
 }
 
-/* sc-171925: at a desk the product's box stands 18 px above the crumb row (OfflineBox.css). */
+/* sc-171925: at a desk the product's box stands 18 px above the crumb row (OfflineBox.css); Menu and Costs only. */
 @media (width > 40rem) {
-  .mn-page > [role='status']:has(> .ev-offline) {
+  .mn-top > [role='status']:has(> .ev-offline) {
     margin-bottom: calc(18px - var(--spaceLg));
   }
 }

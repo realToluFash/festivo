@@ -280,7 +280,7 @@ export function CoursesAt({
       >
         {(tell) => (
           <div className="desk-page ev-page gs mn mc">
-            <div className="ev-wide mn-page">
+            <div className="ev-wide mn-page mn-top">
               <KeptHere />
               <DemoOffline on={first.system === 'offline'} />
               <Crumbs

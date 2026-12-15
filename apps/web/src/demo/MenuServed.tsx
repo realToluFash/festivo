@@ -508,7 +508,7 @@ function Menu({
 
   return (
     <div className="desk-page ev-page gs mn">
-      <div className="ev-wide mn-page">
+      <div className="ev-wide mn-page mn-top">
         <KeptHere />
         <div className="ev-crumb-row">
           <nav className="ev-crumb" aria-label={MW.crumb}>
