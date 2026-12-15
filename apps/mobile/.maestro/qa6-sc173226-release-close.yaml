@@ -1,7 +1,12 @@
 # sc-173226 on an Android release build on Sign-in rules or Single sign-on: opens Single sign-on, taps Test sign-on, closes the Custom Tab with its X (HOW=x) or Android Back (HOW=back), and expects Single sign-on as before with Test sign-on tappable again at once.
 appId: com.soirely.app
 ---
-- back
+- runFlow:
+    when:
+      visible:
+        id: '(sso\.step|sso\.testAgain)'
+    commands:
+      - back
 - extendedWaitUntil:
     visible: 'Where you stand'
     timeout: 10000
