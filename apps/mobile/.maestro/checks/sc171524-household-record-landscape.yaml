@@ -1,4 +1,5 @@
 # sc-171524: the household record check of sc171524-household-record.yaml, on a tablet in landscape; same env.
+# The guest's answer must have been recorded by the host, not given from the guest's own link: Save on a link-answered guest opens the replace dialog first and the nobody-ticked assert below fails.
 appId: host.exp.Exponent
 ---
 - setOrientation: LANDSCAPE_LEFT
