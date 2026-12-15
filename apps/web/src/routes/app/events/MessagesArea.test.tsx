@@ -2985,8 +2985,14 @@ describe('Messages at a desk (sc-3942)', () => {
       screen.getByText(/^Editing\. It still goes .+ at 20:00 unless you change when\.$/u),
     ).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Send now' })).toBeNull();
+    const save = screen.getByRole('button', { name: 'Save' });
+    const changeWhen = screen.getByRole('button', { name: 'Change when' });
+    expect(save.parentElement?.className).toBe('mg-edit-ends');
+    expect(save.parentElement).toBe(changeWhen.parentElement);
+    expect(save.closest('.mg-tools')?.classList.contains('is-editing')).toBe(true);
+
     writeMessage(screen.getByRole('textbox', { name: 'Message' }), 'Dinner starts at eight');
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(save);
 
     await waitFor(() =>
       expect(sent.find(({ line }) => line === 'PUT /api/events/ev_1/messages/m_1')).toEqual({
