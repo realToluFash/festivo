@@ -37,6 +37,10 @@ export const TELL_KINDS = [
   'changeSending',
   'changeRow',
   'changeSent',
+  'changeSentCallOff',
+  'changeSentEndNow',
+  'changeSentLink',
+  'changeSentGone',
   'changeMerged',
   'changeDone',
   'tellMenuOne',
@@ -193,6 +197,7 @@ const one = (line: string, item: string): TellChange => ({ lines: [line], what: 
 export function linkChange(name: string): TellChange {
   return {
     ...one(say.newLinkSent(EVENT), say.newLinkFor(name)),
+    subject: say.linkSubject(EVENT),
     who: null,
     name,
     figures: FIGURES.link,
@@ -204,20 +209,26 @@ export function sheetOf(state: TellKind, fields: TellChange | null): TellChange 
   switch (state) {
     case 'tellPause':
     case 'untoldPaused':
-      return one(say.pausedFor(EVENT), W.pausedItem);
+      return { ...one(say.pausedFor(EVENT), W.pausedItem), subject: say.pausedSubject(EVENT) };
     case 'tellCallOff':
       return {
         ...one(say.calledOff(EVENT), W.calledOffItem),
+        subject: say.calledOffSubject(EVENT),
         who: W.everyoneInvited,
         figures: FIGURES.callOff,
       };
     case 'tellResume':
-      return { ...one(say.backOn(EVENT), W.backOnItem), who: W.toldItPaused };
+      return {
+        ...one(say.backOn(EVENT), W.backOnItem),
+        subject: say.resumedSubject(EVENT),
+        who: W.toldItPaused,
+      };
     case 'tellEndNow':
-      return one(say.endedEarly(EVENT), W.endedEarlyItem);
+      return { ...one(say.endedEarly(EVENT), W.endedEarlyItem), subject: say.endedSubject(EVENT) };
     case 'tellTables':
       return {
         ...one(say.tableReady(EVENT), W.tablesShared),
+        subject: say.tablesSubject(EVENT),
         who: W.comingWithTable,
         tables: true,
         figures: FIGURES.tables,
@@ -226,12 +237,14 @@ export function sheetOf(state: TellKind, fields: TellChange | null): TellChange 
     case 'changeDone':
       return {
         ...one(say.dishGone(EVENT), W.menuAgain),
+        subject: say.menuSubject(EVENT),
         who: W.chooseAgain,
         figures: FIGURES.menu,
       };
     case 'tellMenuOne':
       return {
         ...one(say.dishGone(EVENT), W.menuAgain),
+        subject: say.menuSubject(EVENT),
         who: W.chooseAgain,
         name: 'Lucía Ortega',
         figures: FIGURES.one,

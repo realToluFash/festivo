@@ -1342,7 +1342,7 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
           <>
             <DayRule text={W.today} />
             <SoirelyCard
-              title={say.changedSubject(EVENT)}
+              title={m.changeRow?.subject ?? say.changedSubject(EVENT)}
               lines={[...m.change.lines, W.openYourPage]}
               bits={[{ word: W.soirelysOwn }]}
             />
@@ -1355,6 +1355,7 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
               of={row.of}
               seen={0}
               line={null}
+              gone={m.changeRow?.gone === true}
               onWho={() => talk.ownDesign(W.whoItReached)}
             />
             {mark.line}

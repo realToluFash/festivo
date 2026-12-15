@@ -6,6 +6,7 @@ import en from '../../i18n/locales/en.json';
 import { sampleEvent } from '../events/EventsSample.ts';
 import { MESSAGES_BOARDS } from './MessagesBoards.ts';
 import { changeToOf, reduce, sectionsOf, startOf } from './MessagesModel.ts';
+import { EVENT } from './MessagesSample.ts';
 import { W, say } from './MessagesWords.ts';
 import { tellChange } from './TellChange.ts';
 import {
@@ -60,6 +61,24 @@ describe('sc-4330: the change row names who it went to, by kind (pm on #178572)'
   it('leads the row in Messages with it', () => {
     const m = startOf('changeRow', false);
     expect(m.changeRow?.to).toBe('To invited guests, except those not coming');
+  });
+});
+
+describe('sc-4330: the opened change takes the guest’s subject (ux on #179093)', () => {
+  it('titles a call-off, an early end and a new link as their email did', () => {
+    expect(startOf('changeSentCallOff', false).changeRow?.subject).toBe(
+      say.calledOffSubject(EVENT),
+    );
+    expect(startOf('changeSentEndNow', false).changeRow?.subject).toBe(say.endedSubject(EVENT));
+    expect(startOf('changeSentLink', false).changeRow?.subject).toBe(say.linkSubject(EVENT));
+    expect(startOf('changeSent', false).changeRow?.subject).toBeUndefined();
+  });
+
+  it('says a one-guest change whose guest has gone is to a guest no longer on the list (#179094)', () => {
+    const row = startOf('changeSentGone', false).changeRow;
+
+    expect(row?.to).toBe('To a guest no longer on the list');
+    expect(row?.gone).toBe(true);
   });
 });
 

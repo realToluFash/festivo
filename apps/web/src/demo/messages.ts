@@ -3534,10 +3534,14 @@ export interface ChangeOut {
   items: readonly string[];
   /** Who it went to, by kind, in place of the To line (sc-4330, pm on #178572). */
   to: string;
+  /** The guest's email subject, by kind, as the opened card's title (sc-4330, ux on #179093). */
+  subject: string;
   lines: readonly string[];
   count: number;
   reached: number;
   channels: readonly Channel[];
+  /** sc-4330 (#179094): its one guest has since been removed or erased. */
+  gone?: boolean;
 }
 
 export interface Draft {
@@ -4046,6 +4050,29 @@ const CHANGE_REACH = {
   note: CHANGE_NOTE,
 } as const;
 
+const ON_EVENT = { event: EVENT_NAME };
+
+const CALLED_OFF: Told = {
+  kind: 'callOff',
+  item: MW.itemCalledOff,
+  line: filled(MW.calledOffLine, ON_EVENT),
+};
+
+const ENDED_EARLY: Told = {
+  kind: 'endNow',
+  item: MW.itemEnded,
+  line: filled(MW.endedLine, ON_EVENT),
+};
+
+const NEW_LINK: Told = {
+  kind: 'link',
+  name: 'Kwame Mensah',
+  item: filled(MW.itemLink, { name: 'Kwame Mensah' }),
+  line: filled(MW.linkLine, ON_EVENT),
+};
+
+const LINK_REACH = { count: 1, reached: 1, channels: ['email'], note: '' } as const;
+
 /** The change row's audience, by kind: one guest by name, a send for different guests says so (sc-4330, pm on #178572). */
 export function changeToOf(changes: readonly Told[]): string {
   const kinds = [...new Set(changes.map((told) => told.kind ?? 'fields'))];
@@ -4070,11 +4097,33 @@ export function changeToOf(changes: readonly Told[]): string {
   }
 }
 
+const SUBJECT_OF: Record<TellKind, string> = {
+  fields: MW.changedEvent,
+  pause: MW.pausedEvent,
+  resume: MW.resumedEvent,
+  callOff: MW.calledOffEvent,
+  endNow: MW.endedEvent,
+  tables: MW.tablesEvent,
+  menu: MW.menuEvent,
+  link: MW.linkEvent,
+};
+
+/** The subject the guest's email had: one kind its own, field changes or several kinds `Changed:` (the API's change_notice.subject). */
+export function changeSubjectOf(changes: readonly Told[]): string {
+  const kinds = [...new Set(changes.map((told) => told.kind ?? 'fields'))];
+  const [kind] = kinds;
+
+  return filled(kinds.length === 1 && kind != null ? SUBJECT_OF[kind] : MW.changedEvent, {
+    event: EVENT_NAME,
+  });
+}
+
 /** What Send on Tell guests leaves in Messages (sc-4330): one row for the message, its reach and the hosts' note. */
 export function changeOutOf(
   changes: readonly Told[],
   reach: { count: number; reached: number; channels: readonly Channel[]; note: string },
   thread: ConvoId = 'change',
+  gone = false,
 ): Out {
   return {
     ...outOf('sent', {
@@ -4086,7 +4135,9 @@ export function changeOutOf(
     }),
     change: {
       items: changes.map((told) => told.item),
-      to: changeToOf(changes),
+      to: gone ? MW.changeToGone : changeToOf(changes),
+      subject: changeSubjectOf(changes),
+      ...(gone ? { gone } : {}),
       lines: changes.map((told) => told.line),
       count: reach.count,
       reached: reach.reached,
@@ -4516,6 +4567,18 @@ function stateSeedOf(state: MessagesState | null): Inbox {
       return { ...base, outs: [changeOutOf([STARTS_LATER], CHANGE_REACH)] };
     case 'changeSent':
       return { ...base, pane: open('change'), outs: [changeOutOf([STARTS_LATER], CHANGE_REACH)] };
+    case 'changeSentCallOff':
+      return { ...base, pane: open('change'), outs: [changeOutOf([CALLED_OFF], CHANGE_REACH)] };
+    case 'changeSentEndNow':
+      return { ...base, pane: open('change'), outs: [changeOutOf([ENDED_EARLY], CHANGE_REACH)] };
+    case 'changeSentLink':
+      return { ...base, pane: open('change'), outs: [changeOutOf([NEW_LINK], LINK_REACH)] };
+    case 'changeSentGone':
+      return {
+        ...base,
+        pane: open('change'),
+        outs: [changeOutOf([NEW_LINK], LINK_REACH, 'change', true)],
+      };
     case 'changeMerged':
       return { ...base, outs: [changeOutOf([STARTS_LATER, NEW_PLACE], CHANGE_REACH)] };
     case 'changeDone':

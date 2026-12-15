@@ -70,6 +70,7 @@ import {
   type TellRun,
   isTellKind,
   runOf,
+  sheetOf,
 } from './TellKinds.ts';
 import {
   NOTICE_STATES,
@@ -494,6 +495,8 @@ export interface TellChange {
   /** Changes for different guests, each under its banner item with its own audience (pm, 13 Nov, #45229). */
   parts?: readonly TellPart[];
   tables?: boolean;
+  /** The guest's email subject when the send is one kind other than a field (the API's change_notice.subject); absent, `Changed:`. */
+  subject?: string;
   /** Exactly one guest: the title names them (l10n, 13 Nov, #45245). */
   name?: string;
   figures?: TellFigures;
@@ -508,6 +511,10 @@ export interface ChangeRow {
   to: string;
   reached: number;
   of: number;
+  /** The opened card's title, the guest's email subject (sc-4330, ux on #179093). */
+  subject?: string;
+  /** Its one guest has since been removed or erased (sc-4330, #179094). */
+  gone?: boolean;
 }
 
 /** How Soirely's notice of an answer went: told, held for credits (sc-3932), or held 48 hours and not sent (sc-3950). */
@@ -930,6 +937,17 @@ const START_ROW: ChangeRow = {
   of: TELL.count,
 };
 
+const SENT_KIND = {
+  changeSentCallOff: 'tellCallOff',
+  changeSentEndNow: 'tellEndNow',
+  changeSentLink: 'tellLink',
+} as const;
+
+/** A sent change of one kind, opened: the card titled with the guest's subject (sc-4330, ux on #179093). */
+function sentOf(change: TellChange): Messages {
+  return { ...BASE, change, changeRow: rowOf(change), open: { kind: 'many', key: 'change' } };
+}
+
 /** sc-4330's states: the sheet open, the banner waiting, or what Send left; a field state's lines are the page's. */
 function tellStart(state: TellKind, open: Open): Messages {
   switch (state) {
@@ -947,6 +965,16 @@ function tellStart(state: TellKind, open: Open): Messages {
       return { ...BASE, changeRow: START_ROW, open };
     case 'changeSent':
       return { ...BASE, changeRow: START_ROW, open: { kind: 'many', key: 'change' } };
+    case 'changeSentCallOff':
+    case 'changeSentEndNow':
+    case 'changeSentLink':
+      return sentOf(sheetOf(SENT_KIND[state], null));
+    case 'changeSentGone': {
+      const sent = sentOf(sheetOf('tellLink', null));
+      const row = sent.changeRow ?? START_ROW;
+
+      return { ...sent, changeRow: { ...row, to: W.changeToGone, gone: true } };
+    }
     case 'changeMerged':
       return { ...BASE, changeRow: { ...START_ROW, what: [W.newStartTime, W.newVenue] }, open };
     case 'changeDone':
@@ -3098,6 +3126,7 @@ function rowOf(change: TellChange): ChangeRow {
     to: changeToOf(change),
     reached: figures.count - figures.cannot,
     of: figures.count,
+    ...(change.subject == null ? {} : { subject: change.subject }),
   };
 }
 
