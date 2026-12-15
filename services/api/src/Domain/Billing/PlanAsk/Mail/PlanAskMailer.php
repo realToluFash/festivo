@@ -47,16 +47,17 @@ final readonly class PlanAskMailer
             $refusal = $this->userMailer->line('planAsk.title.accept', $locale, ['organisation' => $organisation->getName()]);
         } else {
             $prefix = null === $raised ? 'planAsk.' : 'planAsk.raised.';
+            $planName = Plan::from($plan)->label($this->translator, $locale);
             $figure = ['used' => $used, 'allowed' => $allowed];
             $refusal = Str\join([
                 $this->userMailer->line($prefix . 'title.' . $limit->value, $locale, ['allowed' => $allowed]),
                 ...(null === $raised ? [] : [$this->userMailer->line('planAsk.raised.until', $locale, [
                     'until' => $this->userMailer->deadline($raised['endsAt']->modify('-1 minute'), $owner, $locale),
-                    'plan' => Plan::from($plan)->label($this->translator, $locale),
+                    'plan' => $planName,
                     'planAllowed' => $raised['planAllowed'],
                 ])]),
                 ...(null === $event ? [] : [$this->userMailer->line('planAsk.event', $locale, ['event' => $event->getName()])]),
-                $this->userMailer->line($prefix . 'figure.' . $limit->value, $locale, null === $raised ? [...$figure, 'plan' => Str\capitalize($plan)] : $figure),
+                $this->userMailer->line($prefix . 'figure.' . $limit->value, $locale, null === $raised ? [...$figure, 'plan' => $planName] : $figure),
             ], "\n");
         }
 

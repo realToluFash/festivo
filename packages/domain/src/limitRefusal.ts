@@ -189,10 +189,8 @@ export function endWords(
   return { date, time };
 }
 
-export function planNameOf(key: string | undefined): string {
-  const plan = key ?? '';
-
-  return plan.charAt(0).toUpperCase() + plan.slice(1);
+function planNameOf(plan: string | undefined, t: Translate): string {
+  return plan === 'free' || plan === 'enterprise' ? t(`plan.name.${plan}`) : (plan ?? '');
 }
 
 function raisedLimitLine(raise: Problem['raised'], plan: string, t: Translate): string | null {
@@ -206,7 +204,7 @@ export function peopleLimitWords(
   t: Translate,
 ): { title: string; raised: string | null; figure: string } {
   const { allowed, count, raised } = limit;
-  const plan = planNameOf(limit.plan);
+  const plan = planNameOf(limit.plan, t);
 
   return {
     title: t(raised == null ? 'limitReached.title.people' : 'limitReached.title.peopleRaised', {
@@ -297,7 +295,7 @@ export function limitRefusalOf(
 
   if (!error.is('plan_limit_reached')) return null;
 
-  const plan = planNameOf(problem.plan);
+  const plan = planNameOf(problem.plan, t);
   const used = problem.used ?? 0;
   const allowed = problem.allowed ?? 0;
   const raise = problem.raised ?? null;

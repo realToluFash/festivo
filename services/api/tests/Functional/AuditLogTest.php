@@ -559,6 +559,22 @@ final class AuditLogTest extends ApiTestCase
     }
 
     #[Test]
+    public function aPlanChangeUsesTheReadersPlanNames(): void
+    {
+        [$owner, $organisation] = $this->enterprise('folake@ire.events', 'Ìrè Events');
+        $this->entry($organisation, 'organisation.plan_changed', $owner, '-15 minutes', changes: ['plan' => ['free', 'enterprise']]);
+        $this->signIn($owner);
+
+        foreach (['en' => 'Plan: Free', 'es' => 'Plan: Gratuito', 'fr' => "Forfait\u{00A0}: Gratuit", 'pt' => 'Plano: Gratuito'] as $locale => $from) {
+            $entries = Type\vec(Type\shape(['action' => Type\string(), 'changes' => Type\vec(Type\string())], true))
+                ->coerce($this->send('GET', $this->path($organisation) . '?locale=' . $locale)['entries']);
+            $changes = Dict\pull($entries, static fn (array $entry): array => $entry['changes'], static fn (array $entry): string => $entry['action']);
+
+            self::assertSame([$from . ' → Enterprise'], $changes['organisation.plan_changed']);
+        }
+    }
+
+    #[Test]
     public function aCourseEditSaysItsServedAtTimeAndChooseByDateInTheReadersLanguage(): void
     {
         [$owner, $organisation] = $this->enterprise('folake@ire.events', 'Ìrè Events');

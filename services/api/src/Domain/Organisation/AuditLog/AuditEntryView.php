@@ -24,6 +24,7 @@ use App\Enum\Actor;
 use App\Enum\AuditType;
 use App\Enum\CatalogueLimit;
 use App\Enum\GuestSource;
+use App\Enum\Plan;
 use App\Enum\SeededRole;
 use App\Locale\LocaleNumbers;
 use DateTimeImmutable;
@@ -449,6 +450,7 @@ final readonly class AuditEntryView
             \is_string($value) && Regex\matches($value, self::INSTANT) => $this->instant(new DateTimeImmutable($value), $locale, $reader),
             \is_string($value) && $isRole && null !== SeededRole::tryFrom($value) => $this->role($value, $locale),
             \is_string($value) && Iter\contains(self::DAY_FIELDS, $field) && Regex\matches($value, self::DAY) => $this->day($value, $locale, 'yMMMd'),
+            'plan' === $field && \is_string($value) && null !== ($plan = Plan::tryFrom($value)) => $plan->label($this->translator, $locale),
             \is_string($value) => $coded ? $this->code($value, $locale, self::OWN_WORDS[$action][$value] ?? $value) : $value,
             \is_array($value) && Iter\all($value, static fn (mixed $one): bool => \is_string($one)) => Str\join(Type\vec(Type\string())->coerce($value), ', '),
             default => Json\encode($value),

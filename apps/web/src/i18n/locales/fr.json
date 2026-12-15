@@ -9953,10 +9953,6 @@
     "loading": "Chargement du forfait et de la facturation…",
     "refreshing": "Actualisation…",
     "yourPlan": "Votre forfait",
-    "planName": {
-      "free": "Gratuit",
-      "enterprise": "Enterprise"
-    },
     "monthly": "{{price}} par mois, renouvellement le {{date}}",
     "yearly": "{{price}} par an, renouvellement le {{date}}",
     "contractUntil": "Votre contrat court jusqu’au {{date}}",

@@ -404,7 +404,7 @@ export function tiWords(lang: Lang) {
   const t = (key: string, values: Record<string, unknown> = {}) => fixed(key, values);
   const ti = (key: string, values: Record<string, unknown> = {}) =>
     t(`planAndBilling.taxInvoices.${key}`, values);
-  const enterprise = t('planAndBilling.planName.enterprise');
+  const enterprise = t('plan.name.enterprise');
   return {
     title: ti('title'),
     taxId: ti('taxId'),

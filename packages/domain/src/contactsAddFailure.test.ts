@@ -5,8 +5,14 @@ import { peopleLimitWords } from './limitRefusal.ts';
 import { contactsAddFailureOf, planRoom } from './contactsReview.ts';
 import { type Translate } from './eventWords.ts';
 
+import { PLAN_NAMES } from './planNames.ts';
+
 const t = ((key: string, values?: Record<string, string | number>) =>
-  values == null ? key : `${key} ${JSON.stringify(values)}`) as Translate;
+  key === 'plan.name.free'
+    ? PLAN_NAMES.en.free
+    : values == null
+      ? key
+      : `${key} ${JSON.stringify(values)}`) as Translate;
 
 const problem = (code: string) =>
   new ApiError({ type: `https://soirely.com/errors/${code}`, title: 'No.', status: 403 });

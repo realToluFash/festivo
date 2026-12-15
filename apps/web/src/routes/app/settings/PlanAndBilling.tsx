@@ -488,7 +488,7 @@ function PlanCard({
   );
   const planName = (
     <span ref={planTitle} tabIndex={-1}>
-      {t(`planAndBilling.planName.${plan.plan}`)}
+      {t(`plan.name.${plan.plan}`)}
     </span>
   );
 

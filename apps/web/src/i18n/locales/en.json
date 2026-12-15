@@ -9323,10 +9323,6 @@
     "loading": "Loading plan and billing…",
     "refreshing": "Refreshing…",
     "yourPlan": "Your plan",
-    "planName": {
-      "free": "Free",
-      "enterprise": "Enterprise"
-    },
     "monthly": "{{price}} a month, renews {{date}}",
     "yearly": "{{price}} a year, renews {{date}}",
     "contractUntil": "Your contract runs until {{date}}",

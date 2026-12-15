@@ -3490,10 +3490,6 @@
   },
   "plan": {
     "title": "Forfait",
-    "planName": {
-      "free": "Gratuit",
-      "enterprise": "Enterprise"
-    },
     "status": {
       "failed": "Échec du paiement",
       "overdue": "Paiement en retard",

@@ -554,8 +554,6 @@
     "audit.value.cancelled": "Cancelled",
     "audit.value.suspended": "Suspended",
     "audit.value.left_or_removed": "Left or removed",
-    "audit.value.free": "Free",
-    "audit.value.enterprise": "Enterprise",
     "audit.field.role": "Role",
     "audit.field.roleId": "Role",
     "audit.field.membershipStatus": "Status",

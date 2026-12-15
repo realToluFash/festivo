@@ -3,13 +3,16 @@ import { describe, expect, it } from 'vitest';
 import { keysOf, load } from './catalogues.ts';
 import { findKeys, resolver } from './keys.ts';
 import { sourcesOf } from './sources.ts';
-import { SURFACES } from './surfaces.ts';
+import { PLAN_NAMES_CATALOGUE, SURFACES } from './surfaces.ts';
 
 describe.each(SURFACES.filter((s) => s.sources.length > 0).map((s) => [s.name, s] as const))(
   '%s',
   (_name, surface) => {
     it('asks only for keys its catalogue has', () => {
-      const resolve = resolver(keysOf(load(surface, 'en')));
+      const resolve = resolver([
+        ...keysOf(load(surface, 'en')),
+        ...keysOf(load(PLAN_NAMES_CATALOGUE, 'en')),
+      ]);
       const unknown = sourcesOf(surface.sources).flatMap(({ path, text }) =>
         findKeys(path, text)
           .filter((use) => !resolve(use.key))
