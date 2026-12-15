@@ -7060,6 +7060,58 @@ describe('talkback', () => {
     ]);
   });
 
+  async function withConsole(onConnect, run) {
+    const net = await import('node:net');
+    const server = net.createServer(onConnect);
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+    try {
+      return await run(server.address().port);
+    } finally {
+      server.close();
+    }
+  }
+
+  it('rejects a wrong token', async () => {
+    await withConsole(
+      (socket) => {
+        socket.write('Android Console\r\nOK\r\n');
+        socket.on('data', () => socket.write('KO: authentication token does not match\r\n'));
+      },
+      (port) =>
+        expect(
+          sendConsoleSteps({ port, token: 'wrong', steps: talkbackSteps('double-tap', {}) }),
+        ).rejects.toThrow(/refused: KO: authentication token/),
+    );
+  });
+
+  it('rejects when the console drops the connection part way', async () => {
+    await withConsole(
+      (socket) => {
+        socket.write('Android Console\r\nOK\r\n');
+        socket.once('data', () => socket.end());
+      },
+      (port) =>
+        expect(
+          sendConsoleSteps({ port, token: 's', steps: talkbackSteps('double-tap', {}) }),
+        ).rejects.toThrow(/closed before every event/),
+    );
+  });
+
+  it('rejects a console that never answers', async () => {
+    await withConsole(
+      (socket) => socket.write('Android Console\r\nOK\r\n'),
+      (port) =>
+        expect(
+          sendConsoleSteps({
+            port,
+            token: 's',
+            steps: talkbackSteps('double-tap', {}),
+            replyTimeoutMs: 100,
+          }),
+        ).rejects.toThrow(/did not answer/),
+    );
+  });
+
   it('refuses a command it does not know', () => {
     expect(() => talkbackSteps('shake')).toThrow(/touch <x> <y>/);
   });

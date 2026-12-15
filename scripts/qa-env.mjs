@@ -3779,8 +3779,8 @@ function link(args) {
   run(tools.adb, ['-s', emulatorSerial(), ...intent], { env: tools.env });
 }
 
-// TalkBack is driven through the emulator's console, which adb authenticates with
-// ~/.emulator_console_auth_token: `adb emu event mouse X Y 0 1|0` is a finger down or up. A tap
+// TalkBack is driven through the emulator's console, authenticated here with the token in
+// ~/.emulator_console_auth_token: `event mouse X Y 0 1|0` is a finger down or up. A tap
 // released at once does not touch-explore, so `touch` holds (sc-18590).
 export const TALKBACK_HOLD_MS = 700;
 const TALKBACK_TAP_GAP_MS = 80;
@@ -3878,25 +3878,53 @@ function talkback(args) {
 
 // One `adb emu` process per event is too slow under load: TalkBack takes a double-tap for two
 // touches. The events go down one console connection instead, back to back.
-export function sendConsoleSteps({ port, token, steps, host = '127.0.0.1' }) {
+export function sendConsoleSteps({
+  port,
+  token,
+  steps,
+  host = '127.0.0.1',
+  replyTimeoutMs = 5000,
+}) {
   return new Promise((resolvePromise, reject) => {
     const socket = connect({ host, port });
+    let sentAll = false;
+    let silence;
+    const fail = (error) => {
+      clearTimeout(silence);
+      socket.destroy();
+      reject(error);
+    };
     const queue = [`auth ${token}`, ...steps.map((s) => (s.wait ? s : s.emu.join(' ')))];
     let buffer = '';
     const next = () => {
       const item = queue.shift();
-      if (item === undefined) return socket.end();
+      if (item === undefined) {
+        sentAll = true;
+        clearTimeout(silence);
+        return socket.end();
+      }
       if (typeof item === 'object') return void setTimeout(next, item.wait);
       socket.write(`${item}\n`);
+      arm();
+    };
+    const arm = () => {
+      clearTimeout(silence);
+      silence = setTimeout(
+        () => fail(new Error(`emulator console did not answer in ${replyTimeoutMs}ms`)),
+        replyTimeoutMs,
+      );
     };
     socket.setEncoding('utf8');
-    socket.on('error', reject);
-    socket.on('close', () => resolvePromise());
+    socket.on('error', fail);
+    socket.on('close', () => {
+      if (sentAll) return resolvePromise();
+      fail(new Error('emulator console closed before every event was sent'));
+    });
+    arm();
     socket.on('data', (chunk) => {
       buffer += chunk;
       if (/^KO/m.test(buffer)) {
-        socket.destroy();
-        return reject(new Error(`emulator console refused: ${buffer.trim().split('\n').pop()}`));
+        return fail(new Error(`emulator console refused: ${buffer.trim().split('\n').pop()}`));
       }
       if (!/^OK\r?$/m.test(buffer)) return;
       buffer = '';
