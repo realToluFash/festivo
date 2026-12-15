@@ -1,45 +1,42 @@
 # The log shipper (the "axiom" profile, which deploy.sh turns on when AXIOM_ENABLED is
 # true): every line the API's containers and the backup write, at every level, to
-# AXIOM_URL with AXIOM_TOKEN. Docker's own log keeps every line whatever this does.
+# AXIOM_URL with AXIOM_TOKEN. The journal keeps every line whatever this does.
 data_dir: /var/lib/vector
 
 sources:
-  # Docker's json-file logs, read as files, not through the Docker API: the API's log
-  # stream can hand out a stdout line a few ns older than the stderr line before it, and
-  # Vector's docker_logs source drops every line older than the last it saw (sc-86645,
-  # qa5's #147164). Each line names its project and service, from x-logging's labels.
+  # The host's journal, where Docker's journald driver writes every container's lines (sc-154706).
+  # Docker adds the two labels x-logging names as fields, so the filter is the five containers
+  # of project soirely, in journald itself. Read from the journal, not through the Docker API:
+  # the API's log stream can hand out a stdout line a few ns older than the stderr line before
+  # it, and Vector's docker_logs source drops every line older than the last it saw (sc-86645,
+  # qa5's #147164). With no checkpoint it starts at the oldest line the journal still holds, from every boot (current_boot_only: false).
   containers:
-    type: file
-    include: [/var/lib/docker/containers/*/*-json.log]
-    read_from: beginning
+    type: journald
+    current_boot_only: false
+    include_matches:
+      COM_DOCKER_COMPOSE_PROJECT: [soirely]
+      COM_DOCKER_COMPOSE_SERVICE: [api, notification-worker, service-heartbeat, scheduler, backup]
 
 transforms:
   ours:
     type: remap
     inputs: [containers]
-    drop_on_abort: true
     source: |
-      entry = object(parse_json(.message) ?? {}) ?? {}
-      project = string(entry.attrs."com.docker.compose.project") ?? ""
-      container = string(entry.attrs."com.docker.compose.service") ?? ""
-      if project != "soirely" || !includes(["api", "notification-worker", "service-heartbeat", "scheduler", "backup"], container) {
-        abort
-      }
       . = {
-        "file": .file,
-        "_time": parse_timestamp(string(entry.time) ?? "", "%+") ?? .timestamp,
+        "_time": .timestamp,
         "environment": "${SHIPPER_ENVIRONMENT}",
-        "container": container,
-        "stream": entry.stream,
-        "message": string(entry.log) ?? "",
+        "container": string!(.COM_DOCKER_COMPOSE_SERVICE),
+        "stream": if .PRIORITY == "3" { "stderr" } else { "stdout" },
+        "message": string(.message) ?? "",
+        "partial": .CONTAINER_PARTIAL_MESSAGE == "true",
       }
 
-  # Docker splits a line longer than 16 KiB into pieces, and only the last ends in a newline.
+  # Docker splits a line longer than 16 KiB into pieces, and every piece but the last is partial.
   lines:
     type: reduce
     inputs: [ours]
-    group_by: [file, stream]
-    ends_when: ends_with(string(.message) ?? "\n", "\n")
+    group_by: [container, stream]
+    ends_when: .partial == false
     merge_strategies:
       message: concat_raw
       _time: discard
@@ -48,8 +45,7 @@ transforms:
     type: remap
     inputs: [lines]
     source: |
-      del(.file)
-      .message = replace(string(.message) ?? "", r'\r?\n$', "")
+      del(.partial)
 
 sinks:
   axiom:
