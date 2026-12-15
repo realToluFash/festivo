@@ -36,6 +36,19 @@ export const CANCELLED_AWAY_BOARDS: Record<CancelledAwayState, readonly [string,
   ],
 };
 
+/** dev #174751 on sc-172489: a follow-up's Cancel answered while the host is on its conversation's Who it reached. */
+export const FOLLOW_UP_ON_REACHED = 'followUpCancelledOnReached';
+
+export const FOLLOW_UP_ON_REACHED_BOARD: Record<
+  typeof FOLLOW_UP_ON_REACHED,
+  readonly [string, string]
+> = {
+  followUpCancelledOnReached: [
+    'a follow-up cancelled while on Who it reached',
+    'Who it reached stays as it is; Back finds the words in the box, with the cancelled line',
+  ],
+};
+
 /** The samples the story's AC names: a sent conversation, its follow-up, and two New messages. */
 export const AWAY = {
   dinner: {
