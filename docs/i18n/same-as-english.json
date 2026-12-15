@@ -1,5 +1,7 @@
 {
   "es": [
+    "web:tellGuests.chipSms",
+    "mobile:tellGuests.chipSms",
     "web:support.billing.refund.currency.EUR",
     "web:staffRates.hoursMinutes",
     "web:app.name",

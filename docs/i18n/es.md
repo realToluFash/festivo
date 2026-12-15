@@ -50,6 +50,13 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **15 dic. 2026. Avisos de cambios en un evento** (sc-152062, sc-4330). Use
+  **Avisar a los invitados** para la acción del anfitrión y **Finalizado antes
+  de tiempo** cuando se cancela lo que quedaba de un evento de varios días.
+  **Nueva fecha** y **Nuevas fechas** describen el nuevo calendario, aunque
+  el anterior tuviera otro número de días. **Dirección añadida** mantiene el
+  nombre del lugar. En los avisos, trate de usted a quien los recibe.
+
 - **15 dic. 2026. El límite del asistente de presupuesto** (sc-174823,
   `web|mobile:budgetAssist.overLimit`). La misma frase en la web y en la
   aplicación, con «100.000», como en las demás cantidades en es-ES.
