@@ -28,7 +28,7 @@ describe('Write a follow-up in the app (sc-129290)', () => {
       page.indexOf('const sectionOf ='),
     );
     expect(messageRow).toMatch(
-      /onPress: \(\) => \{[\s\S]*?const back = restored\.current\.get\(first\.id\);[\s\S]*?setOpen\(\{ kind: 'message', id: first\.id \}\);\s*\},/,
+      /onPress: \(\) => \{[\s\S]*?restoreFollowUp\(first\.id\);\s*setOpen\(\{ kind: 'message', id: first\.id \}\);\s*\},/,
     );
   });
 
