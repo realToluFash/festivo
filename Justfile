@@ -81,6 +81,7 @@ psql:
 migrate-database-dev:
     {{CONSOLE}} doctrine:migrations:migrate --no-interaction --allow-no-migration
     {{CONSOLE}} app:dev:whatsapp-rates
+    services="$(node scripts/stack-services.mjs --after-migrations)" && {{COMPOSE}} up -d --wait --force-recreate $services
 
 # An unreleased migration edited in place leaves this database stale, and
 # silently: Doctrine records which version ran, not what it contained, so

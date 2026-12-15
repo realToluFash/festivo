@@ -23,6 +23,8 @@ import { inflateSync } from 'node:zlib';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
+  composeServices,
+  servicesAfterMigrations,
   deliveredReport,
   talkbackConsoleRotation,
   talkbackSaid,
@@ -408,6 +410,19 @@ describe('the QA .env against compose.yaml', () => {
     const scheduler = /\n {2}scheduler:\n([\s\S]*?)\n\n/.exec(compose)?.[1] ?? '';
     expect(scheduler).toContain('profiles: [scheduler]');
     expect(scheduler).toContain('supercronic -json /app/config/crontab');
+  });
+
+  it('backs off the waiting workers: a doubling sleep from 15 s, capped at 120 s', () => {
+    const services = composeServices(fileURLToPath(new URL('..', import.meta.url)));
+    const waiting = servicesAfterMigrations(services);
+    expect(waiting.length).toBeGreaterThan(0);
+    for (const name of waiting) {
+      const script = services[name].command.join(' ');
+      expect(script, name).toContain('wait=15;');
+      expect(script, name).toContain('sleep $$wait');
+      expect(script, name).toContain('[ $$wait -ge 120 ] || wait=$$((wait * 2))');
+      expect(script, name).not.toContain('sleep 15');
+    }
   });
 
   it("prints the crontab's job lines before the scheduler hands over to supercronic", () => {
