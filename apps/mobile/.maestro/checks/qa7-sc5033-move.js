@@ -1,3 +1,4 @@
+/* global http, json, EMAIL, PASSWORD, EV, ITEM -- what Maestro's runScript provides */
 var API = 'http://127.0.0.1:13580';
 var h = { 'Content-Type': 'application/json', Origin: 'http://127.0.0.1:10673' };
 var r = http.post(API + '/api/auth/login', {
