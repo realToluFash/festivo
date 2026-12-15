@@ -251,12 +251,14 @@ final readonly class GuestMessageNotice implements NotificationTypeInterface, Fo
         return $this->invitationWording->whatsApp($event, $guest, $locale, $this->whatsAppInvitationTemplate->name($noDate), $preview ? null : $this->whatsAppInvitationTemplate->categoryAtHandOver($noDate, $locale), $preview);
     }
 
-    public function mayHandOverWhatsApp(WhatsAppTemplateMessage $message): bool
+    public function isWhatsAppChange(WhatsAppTemplateMessage $message): bool
     {
-        return (
-            $message->name !== $this->whatsAppChangeTemplate->name
-            || $this->whatsAppChangeTemplate->approvedAtHandOver($message->language)
-        );
+        return $message->name === $this->whatsAppChangeTemplate->name;
+    }
+
+    public function changeHasUtilityAtHandOver(string $language): ?bool
+    {
+        return $this->whatsAppChangeTemplate->hasUtilityAtHandOver($language);
     }
 
     /** @param non-empty-list<ChangeLine> $lines */

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Messaging;
 
+use App\Domain\Billing\Meter\UsageMeter;
 use App\Domain\Messaging\ChangeNotices\ChangeLine;
 use App\Domain\Messaging\GuestMessages\GuestSuppressions;
 use App\Domain\Messaging\GuestMessages\WhatsAppConsents;
@@ -11,6 +12,7 @@ use App\Domain\Messaging\Model\Recipient;
 use App\Domain\Messaging\Model\RenderedNotification;
 use App\Domain\Messaging\NotificationWorker;
 use App\Domain\Messaging\Sms\PlainPunctuation;
+use App\Domain\Messaging\Sms\SmsMeteredUse;
 use App\Domain\Messaging\Sms\SmsSegmentCounter;
 use App\Domain\Messaging\Webhook\MailWebhook;
 use App\Domain\Messaging\Webhook\WhatsAppStatusWebhook;
@@ -46,6 +48,7 @@ use App\Tests\Traits\PutsPeopleOnEvents;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\Dict;
 use Psl\Iter;
@@ -358,6 +361,163 @@ final class ChangeNoticesTest extends ApiTestCase
         self::assertCount(1, $this->textsTo('+447700900456'));
         self::assertCount(1, $this->textsTo('+447700900789'));
         self::assertSame([], $whatsApp->templates);
+    }
+
+    #[Test]
+    #[DataProvider('unusableApprovals')]
+    public function aWaitingChangeMovesToSmsAtItsOwnCostExceptForANumberThatStoppedTexts(?WhatsAppCategory $category): void
+    {
+        self::mockTime(new DateTimeImmutable('2026-11-21T23:30:00+00:00'));
+        $number = '+447700900123';
+        $stoppedNumber = '+447700900456';
+        $ada = $this->invited('Ada', 'ada@example.test', $number);
+        $bayo = $this->invited('Bayo', 'bayo@example.test', $stoppedNumber);
+        $this->agreeToWhatsApp($ada);
+        $this->agreeToWhatsApp($bayo);
+        (self::em()->find(Guest::class, $bayo) ?? self::fail('no guest'))->setEmail(null);
+        self::em()->flush();
+        self::em()->clear();
+        $this->edit(['startsAt' => '2026-12-12T17:30']);
+
+        $sent = $this->tell(null);
+        self::assertSame([0, 2], [$sent['queued']['sms'], $sent['queued']['whatsapp']]);
+        $id = Type\string()->coerce($sent['id']);
+        $this->work();
+        self::assertSame([], $this->textsTo($number));
+
+        $whatsApp = self::service(RecordingWhatsAppSender::class);
+        $whatsApp->approved = ['soirely_change_notice' => null === $category
+            ? ['fr' => WhatsAppCategory::Utility]
+            : ['en' => $category]];
+        self::service(GuestSuppressions::class)->suppress($this->organisation->getId(), GuestChannel::Texts, $stoppedNumber, GuestSuppressionReason::OptedOut);
+        $this->setCredits(0);
+        self::mockTime(new DateTimeImmutable('2026-11-22T09:00:00+00:00'));
+        $this->work();
+
+        $path = '/api/events/' . $this->eventId . '/messages';
+        $details = Type\dict(Type\string(), Type\mixed())->coerce($this->as('GET', $path . '/' . $id)['message'] ?? null);
+        $rows = Type\vec(Type\shape(['name' => Type\string(), 'channel' => Type\string(), 'state' => Type\string(), 'reason' => Type\nullable(Type\string()), 'held' => Type\nullable(Type\string())], true))->coerce($details['deliveries']);
+        self::assertSame(
+            [['Ada', 'sms', 'queued', null, 'credits'], ['Bayo', 'whatsapp', 'not_sent', 'failed', null]],
+            Vec\map(Vec\filter($rows, static fn (array $row): bool => 'email' !== $row['channel']), static fn (array $row): array => [$row['name'], $row['channel'], $row['state'], $row['reason'], $row['held']]),
+        );
+        self::assertSame([], $whatsApp->templates);
+        self::assertSame([], $this->textsTo($number));
+        self::assertSame(0, $this->creditBalance());
+
+        $this->setCredits(100);
+        self::mockTime(new DateTimeImmutable('2026-11-22T09:01:00+00:00'));
+        $this->work();
+        $this->work();
+
+        $text = $this->textTo($number);
+        self::assertCount(1, $this->textsTo($number));
+        self::assertSame([], $this->textsTo($stoppedNumber));
+        self::assertSame([], $whatsApp->templates);
+        self::assertStringContainsString('The start time is now 17:30 (was 16:00).', $text);
+        self::assertMatchesRegularExpression('~\nYour page: https://app\.soirely\.test/i/\S+\nReply STOP to opt out\.\z~', $text);
+        $use = SmsMeteredUse::of($number, SmsSegmentCounter::count($text)->parts);
+        self::assertNotNull($use);
+        $price = self::service(UsageMeter::class)->forecast($this->organisation->getId(), [$use]);
+        self::assertGreaterThan(0, $price->credits);
+        self::assertSame($price->credits, 100 - $this->creditBalance());
+
+        $email = Iter\first($this->emails());
+        self::assertNotNull($email);
+        self::service(MailWebhook::class)->receive([
+            'RecordType' => 'Delivery',
+            'Recipient' => 'ada@example.test',
+            'Metadata' => ['delivery' => $email['delivery']],
+        ]);
+        $rows = Type\vec(Type\shape(['deliveries' => Type\int(), 'reached' => Type\int()], true))->coerce($this->as('GET', $path)['messages'] ?? null);
+        self::assertCount(1, $rows);
+        self::assertSame(1, $rows[0]['deliveries'] - $rows[0]['reached']);
+    }
+
+    #[Test]
+    public function aWaitingChangeStaysOnWhatsAppWhileApprovalIsUnavailable(): void
+    {
+        self::mockTime(new DateTimeImmutable('2026-11-21T23:30:00+00:00'));
+        $number = '+447700900123';
+        $this->agreeToWhatsApp($this->invited('Ada', 'ada@example.test', $number));
+        $this->edit(['startsAt' => '2026-12-12T17:30']);
+        $sent = $this->tell(null);
+        self::assertSame([0, 1], [$sent['queued']['sms'], $sent['queued']['whatsapp']]);
+        $this->work();
+        $balance = $this->creditBalance();
+
+        $whatsApp = self::service(RecordingWhatsAppSender::class);
+        $whatsApp->unavailableApprovals = ['soirely_change_notice'];
+        self::mockTime(new DateTimeImmutable('2026-11-22T09:00:00+00:00'));
+        $this->work();
+
+        self::assertSame(
+            ['channel' => 'whatsapp', 'status' => 'pending'],
+            self::service(Connection::class)->fetchAssociative(
+                "SELECT channel, status FROM notification_deliveries WHERE source_id = :id AND channel <> 'email'",
+                ['id' => $sent['id']],
+            ),
+        );
+        self::assertSame(0, Iter\count($whatsApp->templates));
+        self::assertSame([], $this->textsTo($number));
+        self::assertSame($balance, $this->creditBalance());
+
+        $whatsApp->unavailableApprovals = [];
+        $this->work();
+        self::assertSame(0, Iter\count($whatsApp->templates));
+
+        self::mockTime(new DateTimeImmutable('2026-11-22T09:01:00+00:00'));
+        $this->work();
+        self::assertCount(1, $whatsApp->templates);
+        self::assertSame($number, $whatsApp->templates[0]['to']);
+        self::assertSame([], $this->textsTo($number));
+    }
+
+    /** @return iterable<string, array{?WhatsAppCategory}> */
+    public static function unusableApprovals(): iterable
+    {
+        yield 'approved as marketing' => [WhatsAppCategory::Marketing];
+        yield 'language missing from approvals' => [null];
+    }
+
+    #[Test]
+    #[DataProvider('fallbackDeadlines')]
+    public function theFallbackSmsStillExpiresFromTheHostsOriginalSend(string $sendAt, string $reclassifyAt, string $expiresAt): void
+    {
+        self::mockTime(new DateTimeImmutable($sendAt));
+        $number = '+447700900123';
+        $this->agreeToWhatsApp($this->invited('Ada', 'ada@example.test', $number));
+        $this->edit(['startsAt' => '2026-12-12T17:30']);
+        $this->setCredits(0);
+        $sent = $this->tell(null);
+        self::assertSame(1, $sent['held']['whatsapp']);
+        $this->work();
+
+        $whatsApp = self::service(RecordingWhatsAppSender::class);
+        $whatsApp->approved = ['soirely_change_notice' => ['en' => WhatsAppCategory::Marketing]];
+        self::mockTime(new DateTimeImmutable($reclassifyAt));
+        $this->work();
+        $this->setCredits(100);
+        self::mockTime(new DateTimeImmutable($expiresAt));
+        $this->work();
+
+        self::assertSame([], $whatsApp->templates);
+        self::assertSame([], $this->textsTo($number));
+        self::assertSame(100, $this->creditBalance());
+        self::assertSame(
+            ['channel' => 'sms', 'status' => 'too_late', 'not_sent_reason' => 'waited_for_credits'],
+            self::service(Connection::class)->fetchAssociative(
+                "SELECT channel, status, not_sent_reason FROM notification_deliveries WHERE source_id = :id AND channel <> 'email'",
+                ['id' => $sent['id']],
+            ),
+        );
+    }
+
+    /** @return iterable<string, array{string, string, string}> */
+    public static function fallbackDeadlines(): iterable
+    {
+        yield '48 hours after Send' => ['2026-11-21T13:20:00+00:00', '2026-11-22T13:20:00+00:00', '2026-11-23T13:20:00+00:00'];
+        yield 'event starts first' => ['2026-12-12T15:20:00+00:00', '2026-12-12T16:00:00+00:00', '2026-12-12T17:30:00+00:00'];
     }
 
     #[Test]
