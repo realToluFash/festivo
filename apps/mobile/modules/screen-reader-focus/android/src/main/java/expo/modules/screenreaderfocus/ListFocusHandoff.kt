@@ -2,6 +2,7 @@ package expo.modules.screenreaderfocus
 
 import android.graphics.Rect
 import android.view.View
+import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
 import com.facebook.react.R
 import com.facebook.react.bridge.UIManager
@@ -12,14 +13,19 @@ import com.facebook.react.uimanager.util.ReactFindViewUtil
 
 @OptIn(UnstableReactNativeAPI::class)
 internal class ListFocusHandoff : UIManagerListener {
-  private data class ListSections(val sourceId: String, val destinationId: String)
-  private data class Handoff(val root: View, val destinationId: String, val rowId: String)
+  private data class ListSections(val ids: List<String>, val rowPrefix: String, val titleId: String)
+  private data class Handoff(
+    val root: View,
+    val sections: ListSections,
+    val rowId: String,
+    val precedingRowIds: List<String>,
+  )
 
   private val lists = mutableMapOf<Int, ListSections>()
   private var pending: Handoff? = null
 
-  fun watch(tag: Int, sourceId: String, destinationId: String) {
-    lists[tag] = ListSections(sourceId, destinationId)
+  fun watch(tag: Int, sectionIds: List<String>, rowPrefix: String, titleId: String) {
+    lists[tag] = ListSections(sectionIds, rowPrefix, titleId)
   }
 
   fun unwatch(tag: Int) {
@@ -35,25 +41,55 @@ internal class ListFocusHandoff : UIManagerListener {
       } ?: return@firstNotNullOfOrNull null
       if (!root.hasWindowFocus() || !root.isShown) return@firstNotNullOfOrNull null
       if (!FocusKeeper.talkBackOn(root.context)) return@firstNotNullOfOrNull null
-      val source = ReactFindViewUtil.findView(root, sections.sourceId)
-      val row = source?.let { FocusKeeper.focusedIn(it) }
-      val key = row?.getTag(R.id.react_test_id) as? String
-      key?.let { Handoff(root, sections.destinationId, it) }
+      val sourceId = sections.ids.firstOrNull() ?: return@firstNotNullOfOrNull null
+      val source = ReactFindViewUtil.findView(root, sourceId) ?: return@firstNotNullOfOrNull null
+      val focused = FocusKeeper.focusedIn(source) ?: return@firstNotNullOfOrNull null
+      val rowId = rowId(focused, sections.rowPrefix) ?: return@firstNotNullOfOrNull null
+      val before = rowsIn(source, sections.rowPrefix).keys.takeWhile { it != rowId }
+      Handoff(root, sections, rowId, before)
     }
   }
 
   override fun didMountItems(uiManager: UIManager) {
-    val (root, destinationId, rowId) = pending ?: return
+    val (root, sections, rowId, before) = pending ?: return
     pending = null
     if (!root.hasWindowFocus() || !root.isShown) return
-    val destination = ReactFindViewUtil.findView(root, destinationId) ?: return
-    val row = destination.findViewWithTag<View>(rowId) ?: return
-    if (row.isShown && !row.createAccessibilityNodeInfo().isAccessibilityFocused) {
-      val bounds = Rect()
-      row.getDrawingRect(bounds)
-      row.requestRectangleOnScreen(bounds, true)
-      row.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
+    val rows = linkedMapOf<String, View>()
+    for ((index, sectionId) in sections.ids.withIndex()) {
+      val section = ReactFindViewUtil.findView(root, sectionId) ?: continue
+      val sectionRows = rowsIn(section, sections.rowPrefix)
+      if (index == 0 && rowId in sectionRows) return
+      rows.putAll(sectionRows)
     }
+    val target = rows[rowId] ?: if (rows.isEmpty()) {
+      ReactFindViewUtil.findView(root, sections.titleId) ?: return
+    } else {
+      val place = before.count { it in rows }.coerceAtMost(rows.size - 1)
+      rows.values.elementAt(place)
+    }
+    if (target.isShown && !target.createAccessibilityNodeInfo().isAccessibilityFocused) {
+      val bounds = Rect()
+      target.getDrawingRect(bounds)
+      target.requestRectangleOnScreen(bounds, true)
+      target.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
+    }
+  }
+
+  private fun rowId(view: View, prefix: String): String? =
+    (view.getTag(R.id.view_tag_native_id) as? String)?.takeIf { it.startsWith(prefix) }
+
+  private fun rowsIn(section: View, prefix: String): Map<String, View> {
+    val rows = linkedMapOf<String, View>()
+    fun collect(view: View) {
+      val id = rowId(view, prefix)
+      if (id != null) {
+        if (view.isShown) rows[id] = view
+      } else if (view is ViewGroup) {
+        for (index in 0 until view.childCount) collect(view.getChildAt(index))
+      }
+    }
+    collect(section)
+    return rows
   }
 
   override fun willDispatchViewUpdates(uiManager: UIManager) = Unit

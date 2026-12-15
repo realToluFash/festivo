@@ -139,14 +139,14 @@ class ScreenReaderFocusModule : Module() {
       FocusKeeper.focusedIn(view) != null
     }.runOnQueue(Queues.MAIN)
 
-    AsyncFunction("watchListFocus") { tag: Int, sourceId: String, destinationId: String ->
+    AsyncFunction("watchListFocus") { tag: Int, sectionIds: List<String>, rowPrefix: String, titleId: String ->
       if (uiManager == null) {
         val context = appContext.reactContext as? ReactContext ?: return@AsyncFunction
         val manager = UIManagerHelper.getUIManager(context, UIManagerType.FABRIC) ?: return@AsyncFunction
         manager.addUIManagerEventListener(listFocus)
         uiManager = manager
       }
-      listFocus.watch(tag, sourceId, destinationId)
+      listFocus.watch(tag, sectionIds, rowPrefix, titleId)
     }.runOnQueue(Queues.MAIN)
 
     AsyncFunction("unwatchListFocus") { tag: Int ->

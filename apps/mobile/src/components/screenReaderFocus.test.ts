@@ -43,6 +43,8 @@ const view = (isConnected: boolean, focus = vi.fn(), setNativeProps = vi.fn()) =
   ({ isConnected, focus, setNativeProps }) as unknown as Target;
 
 describe('watching focus as a row changes lists', () => {
+  const sections = ['sending', 'scheduled', 'done'];
+
   beforeEach(() => vi.clearAllMocks());
 
   it('watches the Android list until its ref is detached', () => {
@@ -50,10 +52,11 @@ describe('watching focus as a row changes lists', () => {
 
     const stop = watchListFocus(
       view(true) as Parameters<typeof watchListFocus>[0],
-      'sending',
-      'done',
+      sections,
+      'message.',
+      'title',
     );
-    expect(native.watchListFocus).toHaveBeenCalledExactlyOnceWith(7, 'sending', 'done');
+    expect(native.watchListFocus).toHaveBeenCalledExactlyOnceWith(7, sections, 'message.', 'title');
 
     stop?.();
     expect(native.unwatchListFocus).toHaveBeenCalledExactlyOnceWith(7);
@@ -63,7 +66,12 @@ describe('watching focus as a row changes lists', () => {
     native.platform.OS = 'ios';
 
     expect(
-      watchListFocus(view(true) as Parameters<typeof watchListFocus>[0], 'sending', 'done'),
+      watchListFocus(
+        view(true) as Parameters<typeof watchListFocus>[0],
+        sections,
+        'message.',
+        'title',
+      ),
     ).toBeUndefined();
     expect(native.watchListFocus).not.toHaveBeenCalled();
   });

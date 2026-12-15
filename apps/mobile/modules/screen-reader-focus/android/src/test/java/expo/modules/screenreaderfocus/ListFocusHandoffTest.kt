@@ -43,7 +43,7 @@ class ListFocusHandoffTest {
   fun setUp() {
     val accessibility = context.getSystemService(AccessibilityManager::class.java)!!
     shadowOf(accessibility).setTouchExplorationEnabled(true)
-    handoff.watch(1, "sending", "done")
+    handoff.watch(1, listOf("sending", "needs", "scheduled", "done"), "message.", "title")
   }
 
   @Test
@@ -94,15 +94,108 @@ class ListFocusHandoffTest {
     }
   }
 
+  @Test
+  fun `a cancelled New row hands focus to the next message across a heading`() {
+    val above = message(sending, "above")
+    val cancelled = message(sending, "cancelled", focused = true)
+    val heading = node(root, "scheduled-heading")
+    val next = message(section("scheduled"), "next")
+    val done = message(section("done"), "done")
+
+    handoff.willMountItems(uiManager)
+    sending.removeView(cancelled)
+    handoff.didMountItems(uiManager)
+    handoff.didMountItems(uiManager)
+
+    assertEquals(1, next.focusRequests)
+    assertEquals(0, heading.focusRequests)
+    assertEquals(0, above.focusRequests)
+    assertEquals(0, done.focusRequests)
+  }
+
+  @Test
+  fun `a cancelled last New row hands focus to the previous message`() {
+    val title = node(root, "title")
+    val above = message(sending, "above")
+    val cancelled = message(sending, "cancelled", focused = true)
+
+    handoff.willMountItems(uiManager)
+    sending.removeView(cancelled)
+    handoff.didMountItems(uiManager)
+
+    assertEquals(1, above.focusRequests)
+    assertEquals(0, title.focusRequests)
+  }
+
+  @Test
+  fun `a cancelled only New row hands focus to the page title`() {
+    val title = node(root, "title")
+    val shortcut = node(root, "message.automatic-shortcut")
+    message(sending, "cancelled", focused = true)
+
+    handoff.willMountItems(uiManager)
+    root.removeView(sending)
+    handoff.didMountItems(uiManager)
+
+    assertEquals(1, title.focusRequests)
+    assertEquals(0, shortcut.focusRequests)
+  }
+
+  @Test
+  fun `a cancelled Send now row takes its focus back to Scheduled`() {
+    val old = message(sending, "returning", focused = true)
+    val scheduled = section("scheduled")
+    val other = message(scheduled, "other")
+
+    handoff.willMountItems(uiManager)
+    sending.removeView(old)
+    val returning = message(scheduled, "returning")
+    handoff.didMountItems(uiManager)
+
+    assertEquals(1, returning.focusRequests)
+    assertEquals(0, other.focusRequests)
+  }
+
+  @Test
+  fun `a cancelled follow-up hands focus to the next message even when its conversation remains`() {
+    val cancelled = message(sending, "follow-up", focused = true)
+    val next = message(section("scheduled"), "next")
+    val done = section("done")
+
+    handoff.willMountItems(uiManager)
+    sending.removeView(cancelled)
+    val earlierSend = message(done, "original")
+    handoff.didMountItems(uiManager)
+
+    assertEquals(1, next.focusRequests)
+    assertEquals(0, earlierSend.focusRequests)
+  }
+
+  @Test
+  fun `a cancellation keeps focus on a heading that already held it`() {
+    val cancelled = message(sending, "cancelled")
+    val heading = node(root, "done-heading", focused = true)
+    val done = message(section("done"), "done")
+
+    handoff.willMountItems(uiManager)
+    sending.removeView(cancelled)
+    handoff.didMountItems(uiManager)
+
+    assertEquals(0, done.focusRequests)
+    assertSame(heading, FocusKeeper.focusedIn(root))
+  }
+
   private fun section(id: String) = FrameLayout(context).apply {
     setTag(R.id.view_tag_native_id, id)
     root.addView(this)
   }
 
   private fun message(section: FrameLayout, id: String, focused: Boolean = false) =
+    node(section, "message.$id", focused)
+
+  private fun node(section: FrameLayout, id: String, focused: Boolean = false) =
     Row(context, focused).apply {
-      tag = id
-      setTag(R.id.react_test_id, id)
+      setTag(R.id.view_tag_native_id, id)
       section.addView(this)
     }
 
