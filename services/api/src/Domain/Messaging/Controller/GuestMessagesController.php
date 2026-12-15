@@ -341,8 +341,11 @@ final readonly class GuestMessagesController
         $guest = $this->guestOn($event, $guestId);
         $sms = $message instanceof Event ? $this->beforeYouComeNotice->smsPreview($event, $guest, GuestLanguage::forMessage($guest)) : $this->guestMessageNotice->smsPreview($event, $guest, GuestLanguage::forMessage($guest), $message->getKind(), $message);
 
+        $plan = $this->guestMessageSender->recoveryCheck($message, [$guestId], [GuestChannel::Texts]);
+
         return new JsonResponse([
-            ...$this->checkJson($event, $this->guestMessageSender->recoveryCheck($message, [$guestId], [GuestChannel::Texts]), null),
+            ...$this->checkJson($event, $plan, null),
+            'smsCredits' => $plan->textCredits + $plan->heldCredits,
             'sms' => null === $sms ? null : ['parts' => $sms->count->parts, 'unicode' => $sms->count->unicode, 'characters' => $sms->count->characters],
         ]);
     }

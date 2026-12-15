@@ -22,6 +22,7 @@ final readonly class UsageForecast
         public int $creditsAfter,
         public array $unpriced = [],
         public array $formulaRates = [],
+        public int $heldCredits = 0,
     ) {
     }
 

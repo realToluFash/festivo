@@ -1382,7 +1382,7 @@ final class GuestMessagesTest extends ApiTestCase
         $this->setCredits(0);
 
         $check = $this->as($this->owner, 'POST', $this->messages() . '/' . $id . '/try-sms/' . $emeka . '/check');
-        self::assertSame([200, 1], [$this->statusCode(), $check['textsHeld']], Json\encode($check));
+        self::assertSame([200, 1, ['used' => 0, 'after' => 0], $this->textCost($emeka, 62)], [$this->statusCode(), $check['textsHeld'], $check['credits'], $check['smsCredits']], Json\encode($check));
         $this->as($this->owner, 'POST', $this->messages() . '/' . $id . '/try-sms/' . $emeka, ['rates' => $check['rates']]);
         self::assertSame(202, $this->statusCode());
         $this->work();

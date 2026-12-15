@@ -96,7 +96,6 @@ export function TrySmsCard({
       </div>
     );
 
-  const used = check.credits?.used ?? 0;
   const held = check.textsHeld > 0;
 
   function send(rates: string | null | undefined): void {
@@ -130,7 +129,7 @@ export function TrySmsCard({
             </strong>
           )}
           <span>
-            {t('eventMessages.who.textUses', { count: used })}
+            {t('eventMessages.who.textUses', { count: check.smsCredits })}
             {!held &&
               check.credits != null &&
               ` ${t('eventMessages.creditsAfter', { count: check.credits.after })}`}
