@@ -72,7 +72,7 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe('Messages beside the assistant’s panel (sc-3994)', () => {
-  it('takes its one pane at 1280 while the panel is open, and its three columns once it closes', () => {
+  it('takes its one pane at 1280 while the panel is open, and its three columns once it closes', async () => {
     render(
       <MemoryRouter>
         <AssistantProvider eventId="e1">
@@ -82,7 +82,7 @@ describe('Messages beside the assistant’s panel (sc-3994)', () => {
     );
 
     expect(screen.getByText('three columns')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Assistant' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Assistant' }));
     expect(screen.getByText('one pane')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Close the assistant' }));
     expect(screen.getByText('three columns')).toBeTruthy();

@@ -7507,10 +7507,14 @@ describe('New message filled by the assistant’s draft (sc-3994)', () => {
 });
 
 describe('New message’s To row at a desk too narrow for it (sc-162660)', () => {
+  const ASSISTANT_ON = {
+    'GET /api/orgs/org_1/assistant': () => json({ on: true, ownerChanges: true }),
+  };
+
   it('shows Assistant’s sparkle alone where the row has no room, still named Assistant, the bell kept in the row', async () => {
     vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(1200);
     vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(420);
-    onMessages();
+    onMessages(ASSISTANT_ON);
     fireEvent.click(await screen.findByRole('button', { name: 'New' }));
 
     const row = await waitFor(() => {
@@ -7520,14 +7524,14 @@ describe('New message’s To row at a desk too narrow for it (sc-162660)', () =>
     });
     expect(row.querySelector('.mg-to-chip .mg-to-words')?.textContent).toMatch(/^All guests/);
 
+    const assistant = await within(row).findByRole('button', { name: 'Assistant' });
     await waitFor(() => expect(row.classList.contains('is-tight')).toBe(true));
-    const assistant = within(row).getByRole('button', { name: 'Assistant' });
     expect(assistant.classList.contains('ap-button')).toBe(true);
     expect(row.querySelector(':scope > .ap-top')).toBe(assistant.closest('.ap-top'));
   });
 
   it('keeps Assistant’s word where the row has room', async () => {
-    onMessages();
+    onMessages(ASSISTANT_ON);
     fireEvent.click(await screen.findByRole('button', { name: 'New' }));
 
     const row = await waitFor(() => {
@@ -7537,8 +7541,8 @@ describe('New message’s To row at a desk too narrow for it (sc-162660)', () =>
     });
     expect(row.querySelector('.mg-to-chip .mg-to-words')?.textContent).toMatch(/^All guests/);
 
+    expect(await within(row).findByRole('button', { name: 'Assistant' })).toBeTruthy();
     expect(row.classList.contains('is-tight')).toBe(false);
-    expect(within(row).getByRole('button', { name: 'Assistant' })).toBeTruthy();
   });
 });
 
