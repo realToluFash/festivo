@@ -34,10 +34,13 @@ describe('the assistant’s seating proposal around Seating (sc-147449)', () => 
       /\{seatBar\.room > 0 && <View style=\{\{ height: seatBar\.room \}\} \/>\}/u,
     );
     expect(seating).toMatch(/measured=\{seatBar\.measured\}/u);
+    expect(tablet).toMatch(
+      /out \? \([\s\S]*?contentContainerStyle=\{\{ paddingBottom: barRoom \}\}/u,
+    );
     expect(tablet).toMatch(/paddingBottom: UPRIGHT_PANEL_END \+ barRoom/u);
     expect(tablet).toMatch(/measured=\{seatBar\.measured\}/u);
     expect(block(card, 'SeatBar')).toMatch(
-      /onLayout=\{\(e\) => measured\(e\.nativeEvent\.layout\.height\)\}/u,
+      /onLayout=\{\(e\) => measured\(Math\.ceil\(e\.nativeEvent\.layout\.height\)\)\}/u,
     );
   });
 

@@ -12,6 +12,7 @@ import { useTranslation } from 'react-i18next';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
 
 import { dateLocale } from '../../i18n/index.ts';
+import { useAccessibilitySizes } from '../../layout/useLayout.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Glyph } from '../Glyph.tsx';
 import { ChairMark } from '../seating/SeatingMarks.tsx';
@@ -23,6 +24,7 @@ import type { SeatingAssist, HeldSeatCard, SeatCardActs } from './useSeatProposa
 
 const SMALL = 14.5;
 const SMALL_LINE = Math.ceil(SMALL * 1.4);
+const BAR_TEXT_CAP = 2;
 /** At 600 pt and wider, both tablet layouts and the 372 pt panel among them, Accept all and Discard sit side by side at 44 pt; narrower, they stack full width at 48. */
 const SIDE_BY_SIDE_FROM = 600;
 const STACKED_HEIGHT = 48;
@@ -48,9 +50,10 @@ function Small({
 }
 
 function Labelled({ label, words, testID }: { label: string; words: string; testID?: string }) {
+  const stacked = useAccessibilitySizes();
   return (
     <View
-      style={styles.labelled}
+      style={[styles.labelled, stacked && styles.labelledStacked]}
       accessible
       accessibilityLabel={`${label} ${words}`}
       testID={testID}
@@ -58,7 +61,11 @@ function Labelled({ label, words, testID }: { label: string; words: string; test
       <Text size={SMALL} weight="bold" style={[styles.small, styles.ink]}>
         {label}
       </Text>
-      <Text size={SMALL} weight="medium" style={[styles.small, styles.ink, styles.grow]}>
+      <Text
+        size={SMALL}
+        weight="medium"
+        style={[styles.small, styles.ink, !stacked && styles.grow]}
+      >
         {words}
       </Text>
     </View>
@@ -428,25 +435,36 @@ export function SeatBar({
   const { t } = useTranslation();
   const assistant = useEventAssistant();
   const shown = useSeatBar();
+  const stacked = useAccessibilitySizes();
   if (!shown || assistant == null) return null;
 
   return (
     <View
-      style={[styles.bar, { bottom, left: side, right: side }]}
-      onLayout={(e) => measured(e.nativeEvent.layout.height)}
+      style={[styles.bar, stacked && styles.barStacked, { bottom, left: side, right: side }]}
+      onLayout={(e) => measured(Math.ceil(e.nativeEvent.layout.height))}
       testID="seat.bar"
     >
-      <Glyph name="sparkle" size={18} ink={tokens.colorAccentText} weight={2} />
-      <View style={styles.grow}>
-        <Text size={15} weight="semibold" style={styles.ink}>
-          {t('seatAssist.bar', { count: assistant.seats.people })}
-        </Text>
-        <Small muted>{t('seatAssist.barLine')}</Small>
+      <View style={[styles.barWords, stacked ? styles.barWordsStacked : styles.grow]}>
+        <Glyph name="sparkle" size={18} ink={tokens.colorAccentText} weight={2} />
+        <View style={styles.grow}>
+          <Text size={15} weight="semibold" maxFontSizeMultiplier={BAR_TEXT_CAP} style={styles.ink}>
+            {t('seatAssist.bar', { count: assistant.seats.people })}
+          </Text>
+          <Text
+            size={SMALL}
+            weight="medium"
+            maxFontSizeMultiplier={BAR_TEXT_CAP}
+            style={[styles.small, styles.secondary]}
+          >
+            {t('seatAssist.barLine')}
+          </Text>
+        </View>
       </View>
       <Pill
         label={t('seatAssist.review')}
         kind="secondary"
-        full={false}
+        full={stacked}
+        grows={stacked}
         height={tokens.sizeHit}
         onPress={assistant.seats.review}
         testID="seat.review"
@@ -525,6 +543,7 @@ const styles = StyleSheet.create({
   },
   outLine: { gap: tokens.spaceHair },
   labelled: { flex: 1, minWidth: 0, flexDirection: 'row', columnGap: tokens.spaceXs },
+  labelledStacked: { flexDirection: 'column' },
   reason: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceXs },
   cardActs: { gap: tokens.spaceSm },
   cardActsRow: { flexDirection: 'row', flexWrap: 'wrap' },
@@ -554,6 +573,14 @@ const styles = StyleSheet.create({
     ...tokens.elevationNative.raised.ios,
     elevation: tokens.elevationNative.raised.android.elevation,
   },
+  barStacked: {
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    paddingRight: tokens.spaceXl,
+    paddingVertical: tokens.spaceMd,
+  },
+  barWords: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
+  barWordsStacked: { alignItems: 'flex-start' },
   banner: {
     marginHorizontal: tokens.space3xl,
     marginBottom: tokens.spaceSm,
