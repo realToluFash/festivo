@@ -18,10 +18,12 @@ import {
   DELIVERY_STATE_KEY,
   byGuest,
   bounceKey,
+  clockText,
   dayLineWords,
   emailFailed,
   eventFormat,
   formatEventClock,
+  formatWallClock,
   listFormat,
   messageDayAt,
   numberFormat,
@@ -46,14 +48,16 @@ import type { MarkKey } from '../components/MessageMarks.tsx';
 import { unsent } from './scheduledMessages.ts';
 
 export function messageDateTime(at: string, timeZone: string, locale: string): string {
-  return eventFormat(locale, {
+  const format = eventFormat(locale, {
     day: 'numeric',
     month: 'short',
     hour: '2-digit',
     minute: '2-digit',
     hourCycle: 'h23',
     timeZone,
-  }).format(new Date(at));
+  });
+
+  return clockText(format, new Date(at));
 }
 
 export function sentMessageTime(
@@ -565,16 +569,9 @@ function noPhone(delivery: GuestMessageDelivery): boolean {
   );
 }
 
-const MORNING = Date.UTC(2000, 0, 1, 9, 0);
-
 /** 09:00, when a text or WhatsApp message waiting out the guest's night goes. */
 export function morningTime(locale: string): string {
-  return new Intl.DateTimeFormat(locale, {
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-    timeZone: 'UTC',
-  }).format(MORNING);
+  return formatWallClock('09:00', locale);
 }
 
 export function waitingWords(t: TFunction, locale: string): string {

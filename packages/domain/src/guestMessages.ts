@@ -6,7 +6,7 @@ import type {
   NotSentReason,
 } from '@soirely/api-client';
 import { wallDay } from './calendar.ts';
-import { eventFormat, formatWallDay } from './datetime.ts';
+import { clockText, eventFormat, formatWallDay } from './datetime.ts';
 import { wallDayNumber } from './dayTiles.ts';
 import { visibleLength } from './visibleText.ts';
 
@@ -293,7 +293,10 @@ export function rowWhen(at: string, now: Date, locale: string, timeZone: string)
         ? { weekday: 'short' }
         : { month: 'short', day: 'numeric' };
 
-  return eventFormat(locale, { ...shape, timeZone }).format(new Date(at));
+  const format = eventFormat(locale, { ...shape, timeZone });
+  const moment = new Date(at);
+
+  return days <= 0 ? clockText(format, moment) : format.format(moment);
 }
 
 export interface MessageConversation<R> {
@@ -384,7 +387,7 @@ export function formatReceiptMoment(at: string, timeZone: string, locale: string
     timeZone,
   });
 
-  return `${day.format(moment)}, ${time.format(moment)}`;
+  return `${day.format(moment)}, ${clockText(time, moment)}`;
 }
 
 /** The invitation's email for one guest, read from its plain-text part: the letter's lines up to the three answers, the answers' labels, and the lines after them. */
