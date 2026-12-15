@@ -422,9 +422,9 @@ export const say = {
       ? '1 guest from your pasted list. Nothing is added until you press Add guest.'
       : `${count} guests from your pasted list. Nothing is added until you press Add ${count} guests.`,
   pastedOver: (last: string) =>
-    `Only 250 can be added at a time. These end at ${last}. Add them, then paste the lines after it.`,
+    `You can add up to 250 guests at a time. This list ends with ${last}. Add these guests, then paste the remaining lines.`,
   inTheLine: (index: number) => `Number ${index} in the line`,
-  lineNumberOf: (index: number, count: number) => `${index} of ${count} numbers in this line`,
+  lineNumberOf: (index: number, count: number) => `Number ${index} of ${count} on this line`,
   firstOf: (picked: number) => `${picked} were picked; the first 250 are here.`,
   matches: (count: number) => `${count} match`,
   noOne: (typed: string) => `Nobody on the list matches “${typed}”.`,
