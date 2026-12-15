@@ -22,6 +22,10 @@ async function messages(state: string) {
   await screen.findByRole('heading', { level: 1, name: 'Messages' }, WAIT);
 }
 
+function notSent(): HTMLElement | null {
+  return document.querySelector('.is-not-sent');
+}
+
 function box(): HTMLElement {
   return screen.getByRole('textbox', { name: 'Message' });
 }
@@ -41,25 +45,34 @@ describe('A follow-up that fails while a Cancel is held keeps its line (sc-17807
     const text = box().textContent ?? '';
     expect(text.indexOf(FOLLOW_UP)).toBeLessThan(text.indexOf(GATES));
     const status = screen.getByText(CANCELLED).closest('[role="status"]') as HTMLElement;
-    const alert = screen.getByRole('alert');
+    const line = notSent() as HTMLElement;
     expect(status.textContent).toBe(CANCELLED);
-    expect(alert.textContent).toBe('Not sent. Check your connection and try again.');
-    expect(status.compareDocumentPosition(alert) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(line.textContent).toBe('Not sent. Check your connection and try again.');
+    expect(status.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('settles the Not sent line quietly, so the failure is not said again', SLOW, async () => {
+    await messages('cancelBesideSendOffline');
+
+    const line = notSent() as HTMLElement;
+    expect(line.getAttribute('role')).toBeNull();
+    expect(line.getAttribute('aria-live')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('says a refused Send and a failed Later… in their own words', SLOW, async () => {
     await messages('cancelBesideSendRefused');
-    expect(screen.getByRole('alert').textContent).toBe('Not sent. Try again in a moment.');
+    expect(notSent()?.textContent).toBe('Not sent. Try again in a moment.');
     cleanup();
     resetInbox();
     await messages('cancelBesideScheduleOffline');
-    expect(screen.getByRole('alert').textContent).toMatch(
+    expect(notSent()?.textContent).toMatch(
       /^Not scheduled for .+ at 17:00\. Check your connection and try again\.$/,
     );
     cleanup();
     resetInbox();
     await messages('cancelBesideScheduleRefused');
-    expect(screen.getByRole('alert').textContent).toMatch(
+    expect(notSent()?.textContent).toMatch(
       /^Not scheduled for .+ at 17:00\. Try again in a moment\.$/,
     );
   });
@@ -71,7 +84,7 @@ describe('A follow-up that fails while a Cancel is held keeps its line (sc-17807
     field.replaceChildren();
     fireEvent.input(field);
 
-    expect(screen.queryByRole('alert')).toBeNull();
+    expect(notSent()).toBeNull();
     expect(screen.getByText(CANCELLED)).toBeDefined();
   });
 
@@ -94,13 +107,13 @@ describe('A follow-up that fails while a Cancel is held keeps its line (sc-17807
 
     expect(box().textContent).toContain(GATES);
     expect(screen.getByText(CANCELLED)).toBeDefined();
-    expect(screen.queryByRole('alert')).toBeNull();
+    expect(notSent()).toBeNull();
   });
 
   it('keeps the cancelled line alone with no failure (as sc-134137)', SLOW, async () => {
     await messages('cancelBesideNone');
 
     expect(screen.getByText(CANCELLED)).toBeDefined();
-    expect(screen.queryByRole('alert')).toBeNull();
+    expect(notSent()).toBeNull();
   });
 });

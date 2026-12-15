@@ -285,7 +285,7 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
             </li>
           )}
           {draft.step === 'write' && inbox.cancelled && inbox.failedBeside != null && (
-            <li className="mg-status is-not-sent" role="alert">
+            <li className="mg-status is-not-sent">
               <Glyph name="alert" size={15} weight={2.2} />
               <p>{notSentWords(inbox.failedBeside)}</p>
             </li>
@@ -306,7 +306,7 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
                 {MW.cancelled}
               </p>
               {inbox.failedBeside != null && (
-                <p className="mg-status is-not-sent" role="alert">
+                <p className="mg-status is-not-sent">
                   <Glyph name="alert" size={15} weight={2.2} />
                   {notSentWords(inbox.failedBeside)}
                 </p>

@@ -230,7 +230,6 @@ const NOBODY_LEFT_STATES = [
   { key: 'invitedGoneReached', name: 'Who it reached, nobody left' },
 ] as const;
 
-/** sc-3976: a message to many marked done, and back to waiting. */
 /** sc-178072: a follow-up that failed while an earlier Cancel was held keeps its Not sent line beside the cancelled one. */
 export const CANCEL_BESIDE_STATES = [
   {
@@ -256,6 +255,7 @@ export const CANCEL_BESIDE_STATES = [
   { key: 'cancelBesideNone', name: 'Cancel answered with no failure: the cancelled line alone' },
 ] as const;
 
+/** sc-3976: a message to many marked done, and back to waiting. */
 const MANY_DONE_STATES = [
   { key: 'manyNeedsYou', name: 'A message to many in Needs you, Mark as done' },
   { key: 'manyDone', name: 'A message to many marked done, Mark as waiting' },
