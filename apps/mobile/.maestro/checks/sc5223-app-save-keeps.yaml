@@ -17,7 +17,7 @@ appId: host.exp.Exponent
 - tapOn:
     id: 'guests.row.${K_ID}'
 - extendedWaitUntil:
-    visible: '.*Answered as a household.*'
+    visible: '.*{{t:guestList.answeredAsHousehold}}.*'
     timeout: 30000
 - scrollUntilVisible:
     element:

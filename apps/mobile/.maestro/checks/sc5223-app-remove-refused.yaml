@@ -17,7 +17,7 @@ appId: host.exp.Exponent
 - tapOn:
     id: 'guests.row.${G_ID}'
 - extendedWaitUntil:
-    visible: '.*Answered as a household.*'
+    visible: '.*{{t:guestList.answeredAsHousehold}}.*'
     timeout: 30000
 - scrollUntilVisible:
     element:
@@ -44,8 +44,6 @@ appId: host.exp.Exponent
 - takeScreenshot: after-remove
 - tapOn:
     id: 'guest.form.save'
-- scrollUntilVisible:
-    element:
-      id: 'guest.edit'
-    direction: DOWN
+- waitForAnimationToEnd: { timeout: 8000 }
+- assertVisible: { id: guest.edit }
 - takeScreenshot: after-save
