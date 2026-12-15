@@ -324,7 +324,7 @@
     "validation.guest_ask_again_unoffered": "Non enregistré. Les choix ont changé depuis l’ouverture de cette page. Choisissez à nouveau.",
     "validation.guest_reply_choose": "Choisissez la réponse.",
     "validation.guest_how_choose": "Choisissez comment on vous a répondu.",
-    "validation.guest_household_tick_who": "Cochez les personnes qui viennent, ou choisissez « Je ne viens pas ».",
+    "validation.guest_household_tick_who": "Cochez les personnes qui viennent, ou choisissez « Ne vient pas ».",
     "validation.whatsapp_consent_how_choose": "Choisissez comment la personne a accepté.",
     "validation.whatsapp_consent_no_mobile": "Aucun numéro de mobile n’est enregistré pour accepter WhatsApp.",
     "validation.whatsapp_consent_words": "Envoyez les mots acceptés par la personne invitée, tels qu’ils étaient affichés.",
