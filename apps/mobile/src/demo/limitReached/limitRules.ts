@@ -438,7 +438,6 @@ const STATES = {
   },
   liveRaiseEnded: { limit: 'liveEvents', role: 'other', ask: { now: 'ready' }, override: 'ended' },
   guestRaised: { limit: 'guestAdded', role: 'other', ask: { now: 'ready' }, override: 'raised' },
-  importRaised: { limit: 'guestImport', role: 'manage', ask: { now: 'ready' }, override: 'raised' },
 } as const satisfies Record<string, LimitState>;
 
 export type LimitStateName = keyof typeof STATES;

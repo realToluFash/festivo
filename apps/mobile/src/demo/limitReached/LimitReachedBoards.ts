@@ -57,5 +57,4 @@ export const LIMIT_BOARDS: readonly LimitBoard[] = [
     'A guest added · raised by Soirely support',
     'Raised to 150, Ask an owner as before',
   ),
-  at('importRaised', 'An import · raised by Soirely support', 'The room left counted against 150'),
 ];
