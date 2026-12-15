@@ -1,0 +1,22 @@
+# sc-167966: Settings scrolled to its foot with swipes that start above the tab bar (50%,75% to 50%,25%), so Terms · Privacy is read where the list ends.
+appId: host.exp.Exponent
+---
+- runFlow: ../open-settings.yaml
+- scrollUntilVisible:
+    element:
+      id: 'legal.privacy'
+    direction: DOWN
+    timeout: 30000
+- swipe:
+    start: 50%, 75%
+    end: 50%, 25%
+- swipe:
+    start: 50%, 75%
+    end: 50%, 25%
+- swipe:
+    start: 50%, 75%
+    end: 50%, 25%
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'legal.terms'
+- takeScreenshot: settings-foot
