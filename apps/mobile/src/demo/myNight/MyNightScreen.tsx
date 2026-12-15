@@ -354,7 +354,7 @@ export function MyNightScreen({ first, cant }: { first: Night; cant?: CantParts 
   );
 }
 
-function Card({ title, children }: { title: string; children: ReactNode }) {
+export function Card({ title, children }: { title: string; children: ReactNode }) {
   return (
     <View style={styles.card}>
       <Text size={17} weight="semibold" style={styles.info} accessibilityRole="header">
@@ -365,7 +365,7 @@ function Card({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-function YourLead({ lead }: { lead: Lead | null }) {
+export function YourLead({ lead }: { lead: Lead | null }) {
   if (lead == null) {
     return (
       <Text size={17} style={styles.secondary}>
