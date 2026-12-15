@@ -18,6 +18,8 @@ import {
   NOTICE_STATES,
   addressesHidden,
   caseFor,
+  matchFeedOf,
+  matchWords,
   guestOf,
   headLineOf,
   languageOf,
@@ -334,14 +336,44 @@ describe('a guest’s conversation, its refusals and waits (sc-3976)', () => {
 
     expect(addressesHidden(m)).toBe(true);
     expect(headLineOf(m, 'kwame')).toBe('2 senders matched by hand or shared');
-    expect(caseFor(m, 'kwame')?.senders?.map((one) => one.address)).toEqual([undefined, undefined]);
-    expect(caseFor(m, 'kwame')?.shared?.number).toBeUndefined();
-    expect(sayNotice.moveHintEmail('Abena Mensah')).toBe(
-      'Messages from this email address, and later ones, move to Abena Mensah in this event. Their own contact details don’t change.',
+
+    const feed = matchFeedOf({ ...m, open: { kind: 'guest', key: 'kwame' } });
+    const email = matchWords(feed, 0, 'Kwame Mensah');
+    const number = matchWords(feed, 1, 'Kwame Mensah');
+
+    expect(feed.address).toBeUndefined();
+    expect(email.senders.map((one) => [one.title, one.line])).toEqual([
+      ['Email address', 'Email · matched by hand'],
+      ['Phone number', 'SMS · shared by 2 guests'],
+    ]);
+    expect(feed.picks).toEqual([
+      { name: 'Kwame Mensah', line: '' },
+      { name: 'Abena Mensah', line: '' },
+    ]);
+    expect(email.hint).toBe(
+      'Messages from this email address, and later ones, move to Kwame Mensah in this event. Their own contact details don’t change.',
     );
-    expect(sayNotice.moveHintNumber('Abena Mensah')).toBe(
-      'Messages from this phone number, and later ones, move to Abena Mensah in this event. Their own contact details don’t change.',
+    expect(number.hint).toBe(
+      'Messages from this phone number, and later ones, move to Kwame Mensah in this event. Their own contact details don’t change.',
     );
+    expect(JSON.stringify([feed, email, number])).not.toMatch(/@|\+44/u);
+  });
+
+  it('matches the unknown sender without an address, without guests.manage', () => {
+    const m = startOf('severalSendersNoAddresses', false);
+    const feed = matchFeedOf({ ...m, open: { kind: 'guest', key: 'unknown' } });
+    const words = matchWords(feed, 0, 'Camille Dubois');
+
+    expect(feed.moves).toBe(false);
+    expect(feed.picks.every((one) => one.line === '')).toBe(true);
+    expect(words.hint).toBe(
+      'Later emails from this sender land on Camille Dubois in this event. Their own contact details don’t change.',
+    );
+    expect(JSON.stringify([feed, words])).not.toMatch(/@|\+234|No email/u);
+
+    const shown = matchWords(matchFeedOf(startOf('notMatched', false)), 0, 'Camille Dubois');
+
+    expect(shown.hint).toMatch(/@/u);
   });
 
   it('leaves out a part of the badge that is 0, and shows no badge at 0', () => {

@@ -6,6 +6,7 @@ import {
   ANSWERS,
   DAYS,
   GUESTS,
+  MATCHES,
   type GuestKey,
   LOW_BALANCE,
   type MarkKey,
@@ -13,7 +14,7 @@ import {
   READER,
   type SampleGuest,
 } from './MessagesSample.ts';
-import { type ChannelKey, W, say } from './MessagesWords.ts';
+import { CHANNEL_WORD, type ChannelKey, W, say } from './MessagesWords.ts';
 import { NW, sayNotice } from './NoticeWords.ts';
 import type { SmsCount } from './Sms.ts';
 import { NO_STOPS } from './StopWriting.ts';
@@ -79,7 +80,7 @@ export interface Turn {
 }
 
 /** Without guests.manage the API leaves `address` out (AC 27), so the sender is named by its channel. */
-export type Sender = { address?: string; channel: ChannelKey } & (
+export type Sender = { id: string; address?: string; channel: ChannelKey } & (
   { why: 'byHand' } | { why: 'shared'; count: number }
 );
 
@@ -213,8 +214,8 @@ export function noticeCaseOf(state: string | null): NoticeCase | null {
         ],
         shared: { number: SHARED_NUMBER, count: 2 },
         senders: [
-          { address: HAND_ADDRESS, channel: 'email', why: 'byHand' },
-          { address: SHARED_NUMBER, channel: 'sms', why: 'shared', count: 2 },
+          { id: 'sender-1', address: HAND_ADDRESS, channel: 'email', why: 'byHand' },
+          { id: 'sender-2', address: SHARED_NUMBER, channel: 'sms', why: 'shared', count: 2 },
         ],
       };
     case 'severalSendersNoAddresses':
@@ -228,8 +229,8 @@ export function noticeCaseOf(state: string | null): NoticeCase | null {
         ],
         shared: { count: 2 },
         senders: [
-          { channel: 'email', why: 'byHand' },
-          { channel: 'sms', why: 'shared', count: 2 },
+          { id: 'sender-1', channel: 'email', why: 'byHand' },
+          { id: 'sender-2', channel: 'sms', why: 'shared', count: 2 },
         ],
         noAddresses: true,
       };
@@ -489,4 +490,98 @@ export function noticeLineOf(
 
 export function tellsOfAnswer(answer: { untold?: true }): boolean {
   return answer.untold !== true;
+}
+
+const SHARERS = [
+  { name: 'Kwame Mensah', line: SHARED_NUMBER },
+  { name: 'Abena Mensah', line: SHARED_NUMBER },
+] as const;
+
+type Choice = { name: string; line: string };
+
+/** What Who is this? is fed for the open conversation; without guests.manage no address reaches it (AC 37). */
+export interface MatchFeed {
+  address?: string;
+  picks: readonly Choice[];
+  first: { search: string; picked: string };
+  hinted: boolean;
+  senders: readonly Sender[];
+  /** Change guest on a shared number moves senders; Choose the guest matches the unknown sender. */
+  moves: boolean;
+}
+
+const namesOnly = (picks: readonly Choice[]) => picks.map(({ name }) => ({ name, line: '' }));
+
+export function matchFeedOf(m: Pick<Messages, 'notice' | 'noManage' | 'open'>): MatchFeed {
+  const kase = m.open?.kind === 'guest' ? caseFor(m, m.open.key) : null;
+  const hidden = addressesHidden(m);
+  const address = hidden ? {} : { address: GUESTS.unknown.head };
+
+  if (kase?.shared == null)
+    return {
+      ...address,
+      picks: hidden ? namesOnly(MATCHES) : MATCHES,
+      first: { search: 'Dubois', picked: MATCHES[0]?.name ?? '' },
+      hinted: true,
+      senders: [],
+      moves: false,
+    };
+
+  return {
+    ...address,
+    picks: hidden ? namesOnly(SHARERS) : SHARERS,
+    first: { search: 'Mensah', picked: GUESTS[kase.key].name },
+    hinted: false,
+    senders: kase.senders ?? [],
+    moves: true,
+  };
+}
+
+/** Without guests.manage the sender has no address to show (AC 27), so its channel names it. */
+function senderTitle(sender: Sender): string {
+  if (sender.address != null) return sender.address;
+
+  return sender.channel === 'email' ? sayNotice.senderEmail : sayNotice.senderNumber;
+}
+
+function moveHintOf(sender: Sender, guest: string): string {
+  if (sender.address != null) return sayNotice.moveHint(sender.address, guest);
+
+  return sender.channel === 'email'
+    ? sayNotice.moveHintEmail(guest)
+    : sayNotice.moveHintNumber(guest);
+}
+
+/** Every word Who is this? shows for a feed, the sender and guest picked: the picker renders these and nothing else. */
+export function matchWords(feed: MatchFeed, sender: number, picked: string) {
+  const several = feed.senders.length > 1;
+  const moving = feed.senders[sender];
+  const hint = several
+    ? moving == null
+      ? null
+      : moveHintOf(moving, picked)
+    : !feed.hinted
+      ? null
+      : feed.address == null
+        ? sayNotice.matchHintNoAddress(picked)
+        : say.matchHint(feed.address, picked);
+
+  return {
+    senders: several
+      ? feed.senders.map((one) => {
+          const channel = CHANNEL_WORD[one.channel];
+
+          return {
+            id: one.id,
+            channel: one.channel,
+            title: senderTitle(one),
+            line:
+              one.why === 'byHand'
+                ? sayNotice.senderByHand(channel)
+                : sayNotice.senderShared(channel, one.count),
+          };
+        })
+      : [],
+    hint,
+  };
 }

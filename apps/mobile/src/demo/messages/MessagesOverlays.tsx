@@ -51,9 +51,9 @@ import {
   tellTitle,
 } from './TellKinds.ts';
 import type { FilterOption } from './Reach.ts';
-import { formatCount, EVENT_ENDS, MATCHES } from './MessagesSample.ts';
-import { CHANNEL_WORD, W, say } from './MessagesWords.ts';
-import type { Sender } from './NoticeStates.ts';
+import { formatCount, EVENT_ENDS } from './MessagesSample.ts';
+import { W, say } from './MessagesWords.ts';
+import { type MatchFeed, matchWords } from './NoticeStates.ts';
 import { sayNotice } from './NoticeWords.ts';
 import { type SoirelyStop, refusalOf } from './SoirelyStop.ts';
 import { StopNotice, StopRefusalLine } from './SoirelyStopParts.tsx';
@@ -644,47 +644,24 @@ const styles = StyleSheet.create({
   },
 });
 
-/** Without guests.manage the sender has no address to show (AC 27), so its channel names it. */
-function senderTitle(sender: Sender): string {
-  if (sender.address != null) return sender.address;
-
-  return sender.channel === 'email' ? sayNotice.senderEmail : sayNotice.senderNumber;
-}
-
-function moveHintOf(sender: Sender, guest: string): string {
-  if (sender.address != null) return sayNotice.moveHint(sender.address, guest);
-
-  return sender.channel === 'email'
-    ? sayNotice.moveHintEmail(guest)
-    : sayNotice.moveHintNumber(guest);
-}
-
 /** Who is this? (sc-3976's match): Search guests, the guests as radios, and This is {guest}; a sheet on the phone, a 540 dialog on the iPad. */
 export function MatchPicker({
   open,
   phone,
-  address,
+  feed,
   opener,
   onMatch,
   onClose,
-  picks = MATCHES,
-  first = { search: 'Dubois', picked: MATCHES[0]?.name ?? '' },
-  hinted = true,
-  senders = [],
 }: {
   open: boolean;
   phone: boolean;
-  address: string;
+  feed: MatchFeed;
   opener: Opener;
   onMatch: (name: string) => void;
   onClose: () => void;
-  picks?: readonly { name: string; line: string }[];
-  first?: { search: string; picked: string };
-  hinted?: boolean;
-  senders?: readonly Sender[];
 }) {
+  const { picks, first } = feed;
   const [sender, setSender] = useState(0);
-  const moving = senders[sender];
   const [search, setSearch] = useState(first.search);
   const [picked, setPicked] = useState(first.picked);
   const searchRef = useRef<TextInputInstance>(null);
@@ -698,38 +675,29 @@ export function MatchPicker({
     return () => clearTimeout(later);
   }, [open, laidOut]);
   const shown = picks.filter((one) => one.name.toLowerCase().includes(search.trim().toLowerCase()));
-  const several = senders.length > 1;
+  const words = matchWords(feed, sender, picked);
   const body = (
     <>
-      {several && (
+      {words.senders.length > 0 && (
         <View accessibilityRole="radiogroup">
           <Text size={13.5} weight="semibold" style={[styles.secondary, styles.line135]}>
             {sayNotice.whichSender}
           </Text>
-          {senders.map((one, index) => {
-            const channel = CHANNEL_WORD[one.channel];
-            const why =
-              one.why === 'byHand'
-                ? sayNotice.senderByHand(channel)
-                : sayNotice.senderShared(channel, one.count);
-            const title = senderTitle(one);
-
-            return (
-              <Row
-                key={`${one.channel}:${one.why}`}
-                title={title}
-                line={why}
-                lead={<RadioMark on={index === sender} />}
-                accent={index === sender}
-                pad={tokens.spaceSm}
-                onPress={() => setSender(index)}
-                accessibilityRole="radio"
-                accessibilityState={{ checked: index === sender }}
-                accessibilityLabel={`${title}, ${why}`}
-                testID={`messages.match.sender.${one.channel}`}
-              />
-            );
-          })}
+          {words.senders.map((one, index) => (
+            <Row
+              key={one.id}
+              title={one.title}
+              line={one.line}
+              lead={<RadioMark on={index === sender} />}
+              accent={index === sender}
+              pad={tokens.spaceSm}
+              onPress={() => setSender(index)}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: index === sender }}
+              accessibilityLabel={`${one.title}, ${one.line}`}
+              testID={`messages.match.sender.${one.channel}`}
+            />
+          ))}
         </View>
       )}
       <SearchField
@@ -764,9 +732,9 @@ export function MatchPicker({
           />
         ))}
       </View>
-      {(hinted || several) && (
+      {words.hint != null && (
         <Text size={13.5} weight="medium" style={[styles.secondary, styles.line135]}>
-          {several && moving != null ? moveHintOf(moving, picked) : say.matchHint(address, picked)}
+          {words.hint}
         </Text>
       )}
     </>

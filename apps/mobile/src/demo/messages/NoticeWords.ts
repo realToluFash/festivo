@@ -51,6 +51,8 @@ export const sayNotice = {
     `Messages from this phone number, and later ones, move to ${guest} in this event. Their own contact details don’t change.`,
   senderEmail: 'Email address',
   senderNumber: 'Phone number',
+  matchHintNoAddress: (guest: string) =>
+    `Later emails from this sender land on ${guest} in this event. Their own contact details don’t change.`,
   matchedLineNoAddress: (guest: string, name: string) =>
     `Matched to ${guest} by ${name}. Later emails from this sender land here.`,
   sharedBy: (number: string, count: number) => `${number} · shared by ${count} guests`,
