@@ -48,6 +48,8 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **15 dez. 2026. A espera no aviso aos convidados** (sc-175678, `web|mobile:tellGuests`). Para os dois canais pagos, «SMS ou mensagem de WhatsApp» no singular e «mensagens por SMS e WhatsApp» no plural. «Os e-mails serão enviados na mesma.» aparece se o envio incluir e-mails.
+
 - **14 dez. 2026. O lembrete para picar a saída** (sc-173978 para sc-12923, `messagesCounts:staff.clock_out_reminder.*` e `staff.shift_text.clock_out`). No ecrã bloqueado, «Falta picar a saída» vem antes do nome do evento. No SMS, «Pique o ponto ao sair» indica a ação e o momento e mantém o texto fixo em GSM-7.
 
 - **15 dez. 2026. Faturação na consola de apoio** (sc-174458). O cabeçalho interno
