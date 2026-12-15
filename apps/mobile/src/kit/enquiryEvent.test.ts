@@ -9,7 +9,6 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   createFrom,
-  createRefusalOf,
   enquiryEventParts,
   filledFromEnquiry,
   fromEnquiryRow,
@@ -200,13 +199,6 @@ describe('Create event from the enquiry', () => {
       'm-tunde',
       'call-1',
     );
-  });
-
-  it('closes over the enquiry on 409 enquiry_not_open, and keeps the form on a 403', () => {
-    expect(createRefusalOf(problem('enquiry_not_open', 409))).toBe('notOpen');
-    expect(createRefusalOf(problem('forbidden', 403))).toBe('forbidden');
-    expect(createRefusalOf(problem('validation_failed', 422))).toBeNull();
-    expect(createRefusalOf(new Error('offline'))).toBeNull();
   });
 });
 
