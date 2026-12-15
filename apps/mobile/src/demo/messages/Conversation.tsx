@@ -117,6 +117,7 @@ import {
   GuestBubble,
   HostBubble,
   NotCancelledLine,
+  NotSentBeside,
   PausedLine,
   Receipt,
   SendingLine,
@@ -855,7 +856,12 @@ function ownParts(talk: Talk, followUp: string): Own {
       stream: (
         <>
           {earlier}
-          {draft.cancelled && talk.wide && <StatusLine text={W.cancelled} />}
+          {draft.cancelled && (talk.wide || draft.failedBeside != null) && (
+            <StatusLine text={W.cancelled} />
+          )}
+          {draft.failedBeside != null && (
+            <NotSentBeside text={notSentWords(draft.failedBeside, talk.locale)} />
+          )}
           {stopRefusal(m, 'composer')}
         </>
       ),

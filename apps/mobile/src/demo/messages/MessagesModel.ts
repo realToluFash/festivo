@@ -304,6 +304,12 @@ export const MESSAGES_STATES = [
   'cancelThenScheduleFailedAgain',
   'cancelThenNewFailed',
   ...TITLE_FR_STATES,
+  'cancelBesideSendOffline',
+  'cancelBesideSendRefused',
+  'cancelBesideScheduleOffline',
+  'cancelBesideScheduleRefused',
+  'cancelBesideCleared',
+  'cancelBesideNone',
   ...BELL_STATES,
   ...HELD_STATES,
   ...NOT_CANCELLED_STATES,
@@ -399,6 +405,8 @@ export interface Draft {
   notCancelled?: NotCancelled | undefined;
   /** sc-134137: Send to {count} people pressed and Soirely not yet answered, or why it was not sent. */
   going?: 'waiting' | 'offline' | 'refused';
+  /** sc-178072: the Send or Schedule that failed while an earlier Cancel was held, said under the cancelled line once that Cancel answers. */
+  failedBeside?: NotSent;
   /** sc-134137: seconds until Soirely answers the press, or a Cancel on its way while the countdown holds. */
   answerIn?: number;
   /** sc-134137: a Send or Schedule that failed after a Cancel closed its check, said under its own bubble. */
@@ -991,6 +999,54 @@ function cancelThenFailedStart(scheduled: boolean, failsAgain = false): Messages
   };
 }
 
+/** sc-178072: the follow-up cancelled at "Sending in 1…", and Gates' Send or Schedule failing while that Cancel was held. */
+function cancelBesideStart(
+  state:
+    | 'cancelBesideSendOffline'
+    | 'cancelBesideSendRefused'
+    | 'cancelBesideScheduleOffline'
+    | 'cancelBesideScheduleRefused'
+    | 'cancelBesideCleared'
+    | 'cancelBesideNone',
+): Messages {
+  const why = state.endsWith('Refused') ? 'refused' : 'offline';
+  const failedBeside: NotSent | undefined =
+    state === 'cancelBesideCleared' || state === 'cancelBesideNone'
+      ? undefined
+      : state.startsWith('cancelBesideSchedule')
+        ? { why, at: NOT_SCHEDULED_AT }
+        : { why };
+  const draft: Draft = {
+    ...sampleDraft('write'),
+    subject: '',
+    body: `${FOLLOW_UP}\n\n${GATES}`,
+    cancelled: state !== 'cancelBesideCleared',
+    ...(failedBeside == null ? {} : { failedBeside }),
+  };
+
+  return {
+    ...BASE,
+    open: { kind: 'draft' },
+    thread: { ...NEW_THREAD, earlier: [{ ...sampleDraft('sent'), seen: 41 }] },
+    draft: state === 'cancelBesideCleared' ? { ...draft, step: 'check' } : draft,
+  };
+}
+
+/** sc-178072: a Send that failed in the box while an earlier Cancel was held, kept for the cancelled line's side. */
+function failedBefore(draft: Draft): NotSent | undefined {
+  return draft.going === 'offline' || draft.going === 'refused'
+    ? { why: draft.going }
+    : draft.failedBeside;
+}
+
+/** sc-178072: the Not sent line goes once the host presses Send or Schedule again. */
+function unbeside(m: Messages): Messages {
+  if (m.draft?.failedBeside == null) return m;
+  const { failedBeside: _gone, ...draft } = m.draft;
+
+  return { ...m, draft };
+}
+
 export const SHUTTLE = 'Shuttle from the station';
 
 /** #172706: a New whose Send was on its way when the host opened another conversation and cancelled a follow-up there; the New failed in its own check, kept as its own row. */
@@ -1370,6 +1426,13 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
       return cancelThenFailedStart(state === 'cancelThenScheduleFailedAgain', true);
     case 'cancelThenNewFailed':
       return cancelThenNewFailedStart();
+    case 'cancelBesideSendOffline':
+    case 'cancelBesideSendRefused':
+    case 'cancelBesideScheduleOffline':
+    case 'cancelBesideScheduleRefused':
+    case 'cancelBesideCleared':
+    case 'cancelBesideNone':
+      return cancelBesideStart(state);
     case FOLLOW_UP_ON_REACHED:
       return {
         ...BASE,
@@ -1728,11 +1791,18 @@ function backFromEarlier(m: Messages): Messages {
   const earlier = m.thread.earlier.filter((one) => one !== back);
   if (writing(m.draft)) {
     const held = m.draft.body.trim() === '' ? '' : `\n\n${m.draft.body}`;
+    const failed = failedBefore(m.draft);
 
     return {
       ...m,
       thread: { ...m.thread, earlier },
-      draft: { ...answered(m.draft), step: 'write', body: `${back.body}${held}`, cancelled: true },
+      draft: {
+        ...answered(m.draft),
+        step: 'write',
+        body: `${back.body}${held}`,
+        cancelled: true,
+        ...(failed == null ? {} : { failedBeside: failed }),
+      },
     };
   }
   const followUp: Draft = {
@@ -2099,7 +2169,13 @@ export function reduce(m: Messages, action: Action): Messages {
     case 'body':
       return m.draft != null && answering(m.draft)
         ? m
-        : withDraft(m, (draft) => stillOver({ ...draft, body: action.text, cancelled: false }));
+        : withDraft(m, (draft) => {
+            const next = stillOver({ ...draft, body: action.text, cancelled: false });
+            if (action.text.trim() !== '' || next.failedBeside == null) return next;
+            const { failedBeside: _emptied, ...kept } = next;
+
+            return kept;
+          });
     case 'preview':
       return m.preview?.nobodyLeft == null && m.draft != null && !matchesNobody(m.draft)
         ? stepped(m, ['write'], 'preview')
@@ -2114,7 +2190,7 @@ export function reduce(m: Messages, action: Action): Messages {
     case 'send': {
       const draft = m.draft;
       if (m.closed != null || readsOnly(m) || draft == null || !canSend(draft)) return m;
-      return sendPressed(uncancelled(m), draft);
+      return sendPressed(unbeside(uncancelled(m)), draft);
     }
     case 'changeIt':
       return withDraft(m, (draft) =>
@@ -2167,25 +2243,27 @@ export function reduce(m: Messages, action: Action): Messages {
       );
     case 'when':
       return { ...m, when: action.open };
-    case 'schedule':
+    case 'schedule': {
+      const was = unbeside(m);
       if (
-        m.draft?.step === 'check' &&
-        m.soirelyStop != null &&
-        onConfirmPress(m.soirelyStop) === 'refuse'
+        was.draft?.step === 'check' &&
+        was.soirelyStop != null &&
+        onConfirmPress(was.soirelyStop) === 'refuse'
       )
         return refusedBy(
-          { ...withDraft(m, (draft) => ({ ...answered(draft), step: 'write' })), when: false },
-          m.soirelyStop,
+          { ...withDraft(was, (draft) => ({ ...answered(draft), step: 'write' })), when: false },
+          was.soirelyStop,
           'composer',
         );
       return {
-        ...withDraft(m, (draft) => ({
+        ...withDraft(was, (draft) => ({
           ...draft,
           at: action.at,
           step: draft.step === 'check' ? 'scheduled' : draft.step,
         })),
         when: false,
       };
+    }
     case 'editScheduled':
       if (readsOnly(m)) return m;
       return withDraft(m, (draft) =>
