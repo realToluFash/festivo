@@ -2580,9 +2580,18 @@ export function sectionsOf(m: Messages): Sections {
 
   const waiting = mine.filter((one) => !isScheduled(one.draft) && !ended(one.draft));
   const away = (one: Own) => isAway(m, one.id);
+  const unsent = (one: Own) => one.thread.earlier.length === 0 && one.draft.step === 'write';
+  const open = waiting.filter((one) => one.draft === m.draft && unsent(one));
+  const others = waiting.filter((one) => !open.includes(one));
+  const setAside = (one: Own) => !away(one) && unsent(one);
 
   return {
-    top: [...waiting.filter((one) => !away(one)), ...latestFirst(waiting.filter(away))].map(own),
+    top: [
+      ...open,
+      ...latestFirst(others.filter(away)),
+      ...others.filter(setAside),
+      ...others.filter((one) => !away(one) && !setAside(one)),
+    ].map(own),
     needs: [
       ...changeNeeds,
       ...first,

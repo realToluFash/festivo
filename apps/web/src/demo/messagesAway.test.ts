@@ -126,6 +126,13 @@ describe('a New message’s Cancel answered after the host moved on (ux #172989 
     ]);
   });
 
+  it('lists the open New first, then the Cancelled rows, then a New set aside (qa7 #178597)', () => {
+    const ids = (inbox: Inbox) => top(inbox).map((row) => row.id);
+
+    expect(ids(seedOf('newCancelledInNew')).slice(0, 2)).toEqual(['new3', 'new2']);
+    expect(ids(seedOf('newCancelledAside')).slice(0, 2)).toEqual(['new2', 'new3']);
+  });
+
   it('keeps two cancelled New messages as two rows, never merged, the latest sent first', () => {
     const inbox = seedOf('newCancelledTwo');
     const rows = top(inbox).filter((row) => row.tag?.word === MW.cancelledTag);
