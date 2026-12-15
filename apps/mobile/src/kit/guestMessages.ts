@@ -7,6 +7,7 @@ import {
   type GuestMessageChannel,
   type GuestMessageCheck,
   type GuestMessageDelivery,
+  type GuestMessageDetails,
   type GuestMessageInput,
   type GuestMessageRow,
   type GuestMessageSummary,
@@ -15,6 +16,7 @@ import {
 } from '@soirely/api-client';
 import {
   DELIVERY_STATE_KEY,
+  byGuest,
   bounceKey,
   dayLineWords,
   emailFailed,
@@ -329,6 +331,53 @@ export function messageTitle(
   const subject = plainWords(t, message.subject?.trim() ?? '');
 
   return subject === '' ? shortTitle(plainWords(t, message.firstLine)) : subject;
+}
+
+export function conversationMessage(
+  detail: GuestMessageDetails | null,
+  openId: string | null,
+  newMessages: readonly GuestMessageDetails[],
+): GuestMessageDetails | null {
+  if (openId == null) return null;
+  const known = newMessages.find((message) => message.id === openId) ?? null;
+  if (detail?.id === openId && (detail.state !== 'countdown' || known?.state !== 'sent'))
+    return detail;
+
+  return known;
+}
+
+export function messagePeople(message: GuestMessageDetails | null): number {
+  return message == null ? 0 : (message.people ?? byGuest(message.deliveries).length);
+}
+
+export function confirmNewMessage(
+  newMessages: readonly GuestMessageDetails[],
+  found: GuestMessageDetails,
+): readonly GuestMessageDetails[] {
+  if (found.state !== 'sent' || !newMessages.some((message) => message.id === found.id))
+    return newMessages;
+
+  return newMessages.map((message) => (message.id === found.id ? found : message));
+}
+
+export function rowsWithNewMessages(
+  rows: readonly GuestMessageRow[] | null,
+  newMessages: readonly GuestMessageDetails[],
+): readonly GuestMessageRow[] {
+  if (newMessages.length === 0) return rows ?? [];
+
+  const listed = new Set(rows?.map((row) => row.id));
+  const unlisted = newMessages
+    .filter((message) => !listed.has(message.id))
+    .map(({ deliveries, untold, ...message }) => ({
+      ...message,
+      deliveries: new Set([
+        ...deliveries.map((one) => one.guestId),
+        ...(untold ?? []).map((one) => one.guestId),
+      ]).size,
+    }));
+
+  return unlisted.length === 0 ? (rows ?? []) : [...unlisted, ...(rows ?? [])];
 }
 
 function changeTitle(t: TFunction, changes: readonly ChangeKind[]): string {

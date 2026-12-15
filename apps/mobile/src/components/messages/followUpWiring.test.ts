@@ -58,7 +58,7 @@ describe('Write a follow-up in the app (sc-129290)', () => {
     expect(page).toMatch(/failing\.answered\('list'\);\s*setList\(\{ kind: 'forbidden' \}\);/);
     expect(page).toMatch(/failing\.failed\('open'\);\s*setFailedId\(openId\);/);
     expect(page).toMatch(
-      /failing\.answered\('open'\);\s*if \(found\.state === 'sent' && !found\.sending\) sentDetails\.current\.set\(openId, found\);\s*setDetail\(found\);\s*setFailedId\(null\);/,
+      /failing\.answered\('open'\);\s*if \(found\.state === 'sent' && !found\.sending\) sentDetails\.current\.set\(openId, found\);\s*setNewMessages\(\(was\) => confirmNewMessage\(was, found\)\);\s*setDetail\(found\);\s*setFailedId\(null\);/,
     );
   });
 

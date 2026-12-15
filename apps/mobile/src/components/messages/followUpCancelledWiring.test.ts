@@ -127,7 +127,9 @@ describe('a follow-up Cancel answered away from its conversation (sc-172489)', (
       "if (phone && back.cancelled) tell(t('eventMessages.cancelledBack'));",
     );
     expect(openRow).toContain("setOpen({ kind: 'message', id: first.id });");
-    expect(page).toContain('list.rows.filter((row) => !cancelledMessages.has(row.id))');
+    expect(page).toMatch(
+      /rowsWithNewMessages\(\s*list\.kind === 'loaded' \? list\.rows : null,[^;]+\)\.filter\(\(row\) => !cancelledMessages\.has\(row\.id\)\)/,
+    );
     expect(page).toContain('followed?.messages.filter((one) => !cancelledMessages.has(one.id))');
   });
 });
