@@ -10,6 +10,7 @@ import {
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 import {
   Keyboard,
+  Platform,
   ScrollView,
   type ScrollViewInstance,
   StyleSheet,
@@ -176,6 +177,8 @@ export function NewEventScreen({
     if (view == null) return;
     clearTimeout(readLater.current);
     if (input != null && Keyboard.isVisible()) return focusRefused({ current: input });
+    if (Platform.OS === 'android')
+      return fieldChecked(true, view, () => moveScreenReaderFocus(view));
     fieldChecked(true, view);
     readLater.current = setTimeout(() => moveScreenReaderFocus(view), SETTLED_MS);
   };

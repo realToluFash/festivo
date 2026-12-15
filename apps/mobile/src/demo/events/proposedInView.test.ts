@@ -14,6 +14,12 @@ describe('a proposal brings its field into view with the keys down (sc-31233, #1
   const bring = between(newEvent, 'const bringProposed', 'const bringTyped');
   const fields = between(newEvent, 'const focusField', 'const assistant = useAssistant');
 
+  it('on Android moves the screen reader only once the scroll lands, as focusPicker does (sc-43907)', () => {
+    expect(bring).toMatch(
+      /Platform\.OS === 'android'\)\s*return fieldChecked\(true, view, \(\) => moveScreenReaderFocus\(view\)\);/u,
+    );
+  });
+
   it('scrolls the field into view before the screen reader moves to it', () => {
     expect(bring).toMatch(
       /fieldChecked\(true, view\);\s*readLater\.current = setTimeout\(\(\) => moveScreenReaderFocus\(view\), SETTLED_MS\);/u,
