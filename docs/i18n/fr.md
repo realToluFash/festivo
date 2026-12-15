@@ -175,6 +175,8 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **15 déc. 2026. L’attente dans Prévenir les invités** (sc-175678, `web|mobile:tellGuests`). Pour les deux canaux payants, « SMS ou message WhatsApp » au singulier et « messages par SMS et WhatsApp » au pluriel. « Les e-mails partiront dans tous les cas. » s’affiche si l’envoi comprend des e-mails.
+
 - **14 déc. 2026. Le rappel pour pointer le départ** (sc-173978 pour sc-12923, `messagesCounts:staff.clock_out_reminder.*` et `staff.shift_text.clock_out`). « Départ non pointé » précède le nom de l’événement sur l’écran verrouillé. « Pointez en partant » donne le moment d’agir dans le SMS. Le texte fixe du SMS reste en GSM-7, avec des espaces simples avant les deux-points.
 
 - **14 déc. 2026. Importer une liste collée** (sc-172642 pour sc-171854). La **liste collée** désigne la source. La **liste d’invités** désigne celle de l’événement. Le plafond de la liste collée se compte en lignes. Les limites de l’événement se comptent en personnes, accompagnants compris.
