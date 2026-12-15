@@ -1,3 +1,5 @@
+import { type Translate, tellWhatsAppHold } from '@soirely/domain';
+
 import { type SampleEvent, CLOCKS, sampleEvent } from './events.ts';
 import {
   type ConvoId,
@@ -274,14 +276,25 @@ export function creditsWords(figures: Figures): string {
   return many(usesKey(reaches('sms'), reaches('whatsApp')), figures.credits);
 }
 
-/** The top-up line names the paid channels the audience gets, and that every email still goes only when email is in it (sc-171830, #175681); with nothing held there is no line (sc-175678). */
-export function heldWords(figures: Figures): string | null {
-  if (figures.held == null || figures.held <= 0) return null;
-  const reaches = (channel: Pill['channel']) =>
-    figures.pills.some((pill) => pill.channel === channel && pill.count > 0);
-  const paid = reaches('whatsApp') && !reaches('sms') ? 'heldWhatsApp' : 'held';
+export function heldWords(figures: Figures, t: Translate): string | null {
+  const count = figures.held ?? 0;
+  if (count <= 0) return null;
 
-  return many(reaches('email') ? paid : `${paid}NoEmail`, figures.held);
+  const reached = (channel: Pill['channel']) =>
+    figures.pills.find((pill) => pill.channel === channel)?.count ?? 0;
+  const toldByWhatsApp = reached('whatsApp');
+  const toldByTexts = reached('sms');
+  const hold = tellWhatsAppHold({
+    toldByEmail: reached('email'),
+    toldByTexts,
+    toldByWhatsApp,
+    textsHeld: 0,
+    whatsAppHeld: count,
+  });
+
+  if (hold != null) return t(`tellGuests.${hold.key}`, { count: hold.count });
+
+  return toldByTexts > 0 ? t('eventMessages.smsHeld', { count }) : null;
 }
 
 /** The quiet-hours line names exactly the paid channels in the audience, as the credits line does (sc-171830). */

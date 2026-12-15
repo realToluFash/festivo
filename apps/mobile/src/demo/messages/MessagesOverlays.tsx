@@ -1,4 +1,5 @@
 import { type RefObject, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   Pressable,
   ScrollView,
@@ -205,6 +206,7 @@ export function TellGuests({
   onNotNow: () => void;
   onRun: (run: TellRun) => void;
 }) {
+  const { t } = useTranslation();
   const [note, setNote] = useState(run.note);
   const scroll = useRef<ScrollViewInstance>(null);
   const refusedPress = stop.refused ? (stop.stop?.refused ?? 0) : 0;
@@ -217,7 +219,7 @@ export function TellGuests({
   const figures = change.figures ?? STANDARD;
   const shown = run.figures === 'shown';
   const waits = quietWords(change);
-  const held = heldWords(change);
+  const held = heldWords(change, t);
   const title = tellTitle(change, run);
   const who = change.parts != null ? null : change.who === undefined ? W.tellWho : change.who;
   useEffect(() => {

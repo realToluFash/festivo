@@ -18,6 +18,7 @@ import { ActionPair } from './ActionPair.tsx';
 import { useDeskTop } from '../deskTop.ts';
 import { useTitleUnder } from '../deskNavForm.ts';
 import { offButton } from '../offButton.ts';
+import { entersVerb } from '../entersVerb.ts';
 import { Glyph } from './Glyph.tsx';
 import { LayersContext, useDeskDialog, type useDeskLayers } from '../layers.ts';
 
@@ -639,33 +640,6 @@ export function Choices({
       )}
     </fieldset>
   );
-}
-
-const TYPED_INPUTS = new Set([
-  'text',
-  'email',
-  'tel',
-  'number',
-  'password',
-  'search',
-  'url',
-  'date',
-  'time',
-  'datetime-local',
-  'month',
-  'week',
-]);
-
-/** Enter in a single-line field the person types in, with no suggestion list open to take it, is the dialog's verb pressed. */
-function entersVerb(event: ReactKeyboardEvent<HTMLElement>): boolean {
-  const target = event.target;
-
-  if (event.key !== 'Enter' || event.defaultPrevented || event.nativeEvent.isComposing)
-    return false;
-  if (event.shiftKey || event.ctrlKey || event.altKey || event.metaKey) return false;
-  if (!(target instanceof HTMLInputElement) || !TYPED_INPUTS.has(target.type)) return false;
-
-  return target.getAttribute('aria-expanded') !== 'true';
 }
 
 /** A centred 540 dialog over the dimmed desk: Cancel, the title, and the verb, then its body, which scrolls. */

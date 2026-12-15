@@ -175,6 +175,8 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **15 déc. 2026. L’attente dans Prévenir les invités** (sc-175678, `web|mobile:tellGuests`). Pour les deux canaux payants, « SMS ou message WhatsApp » au singulier et « messages par SMS et WhatsApp » au pluriel. « Les e-mails partiront dans tous les cas. » s’affiche si l’envoi comprend des e-mails.
+
 - **15 déc. 2026. Avis de changement d’un événement** (sc-152062, sc-4330).
   **Prévenir les invités** est l’action de l’hôte. **Fin anticipée** signifie
   que la suite de l’événement est annulée. **Nouvelle date** et **Nouvelles

@@ -575,6 +575,7 @@ describe('the Before you come receipt', () => {
       group !== 'tooLate',
     );
     expect(who.sections[0]?.group).toBe(group);
+    expect(sumLine(t, who, 'en')).toBe(`eventMessages.who.${group}Count 1`);
     if (group === 'tooLate') {
       expect(who.sections[0]?.people[0]?.lines[0]?.mark).toBe('none');
       expect(who.parts[0]?.mark).toBe('none');

@@ -512,18 +512,24 @@ final class AnswerRemindersTest extends ApiTestCase
     }
 
     #[Test]
-    public function anAddressOnTheAccountWideBounceListStaysInTheSendAsAManualSendKeepsIt(): void
+    public function aStoppedAddressCountsAsAnAnswerReminderDeliveryRecordedAsBouncing(): void
     {
         $this->patch(['replyBy' => '2030-11-01']);
         $this->publish();
         $this->guest('Emeka Nwosu', 'emeka@example.test');
-        $this->guest('Tomás Ferreira', 'tomas@example.test');
+        $tomas = $this->guest('Tomás Ferreira', 'tomas@example.test');
         self::service(EmailSuppressions::class)->suppress('tomas@example.test', MailProviderReport::Bounced);
 
         self::mockTime(new DateTimeImmutable('2030-10-25T09:00:00Z'));
         $this->work();
 
-        self::assertSame([], self::connection()->fetchFirstColumn("SELECT last_error FROM notification_deliveries WHERE type = :type AND status = 'cancelled'", ['type' => AnswerReminder::NAME]));
+        self::assertSame(
+            [['status' => 'failed', 'not_sent_reason' => 'bouncing']],
+            self::connection()->fetchAllAssociative(
+                'SELECT status, not_sent_reason FROM notification_deliveries WHERE type = :type AND recipient_id = :recipient',
+                ['type' => AnswerReminder::NAME, 'recipient' => $tomas],
+            ),
+        );
         $listed = $this->as('GET', $this->messagesPath());
         self::assertSame(2, Type\shape(['automatic' => Type\vec(Type\shape(['deliveries' => Type\int()], true))], true)->coerce($listed)['automatic'][0]['deliveries']);
     }
@@ -534,7 +540,6 @@ final class AnswerRemindersTest extends ApiTestCase
         $this->patch(['replyBy' => '2030-11-01']);
         $this->publish();
         $tomas = $this->guest('Tomás Ferreira', 'tomas@example.test');
-        self::service(EmailSuppressions::class)->suppress('tomas@example.test', MailProviderReport::Bounced);
         self::service(RecordingEmailSender::class)->through = new EmailSender(new class implements MailerInterface {
             public function send(RawMessage $message, ?Envelope $envelope = null): void
             {

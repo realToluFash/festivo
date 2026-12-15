@@ -23,9 +23,9 @@ import {
   byGuest,
   closedOf,
   conversationsOf,
-  dayLineWords,
   followUpBusy,
   messageDayAt,
+  opensDay,
   formatEventClock,
   formatEventDate,
   formatEventMoment,
@@ -2650,6 +2650,7 @@ export function EventMessages({
       </Screen>
     );
 
+  const pendingNew = sent != null && sent.id === openId && open?.kind === 'message' ? sent : null;
   const waiting = messageFailed ? (
     <Failed
       onRetry={() => {
@@ -2657,25 +2658,29 @@ export function EventMessages({
         again();
       }}
     />
-  ) : sent != null && sent.id === openId && open?.kind === 'message' ? (
+  ) : pendingNew != null ? (
     <>
       <HostMessage
-        id={sent.id}
-        subject={sent.written.subject}
-        message={sent.written.message}
-        line={sent.sendsAt == null ? undefined : laterParts(sent.sentAt, event.timeZone).time}
+        id={pendingNew.id}
+        subject={pendingNew.written.subject}
+        message={pendingNew.written.message}
+        line={
+          pendingNew.sendsAt == null
+            ? undefined
+            : laterParts(pendingNew.sentAt, event.timeZone).time
+        }
       >
-        {sent.sendsAt == null ? (
+        {pendingNew.sendsAt == null ? (
           <SendingLine words={t('eventMessages.sending')} />
         ) : (
           <CountingOn
-            message={sent}
+            message={pendingNew}
             missed={missed}
-            cancelOut={cancelOut.has(sent.id)}
+            cancelOut={cancelOut.has(pendingNew.id)}
             eventId={event.id}
-            cancelRef={cancelRefOf(sent.id)}
-            onCancel={() => stopCountdown(null, sent)}
-            onOver={() => overAfterMissed(null, sent.id)}
+            cancelRef={cancelRefOf(pendingNew.id)}
+            onCancel={() => stopCountdown(null, pendingNew)}
+            onOver={() => overAfterMissed(null, pendingNew.id)}
           />
         )}
       </HostMessage>
@@ -2969,8 +2974,34 @@ export function EventMessages({
       );
     const resendOf = (one: GuestMessageDetails) =>
       resending?.id === one.id && !one.sending ? resendCard : null;
-    const dayOf = (one: GuestMessageDetails) =>
-      dayLineWords(messageDayAt(one), now, currentLocale(), event.timeZone) ?? '';
+    const withAcceptedSendTime = (one: GuestMessageDetails) =>
+      one.state === 'countdown' && sent?.id === one.id ? { ...one, sentAt: sent.sentAt } : one;
+    const first = shown == null ? null : withAcceptedSendTime(shown);
+    const firstDayAt = first == null ? pendingNew?.sentAt : messageDayAt(first);
+    const shownFollowUps = followUps.map(asShown);
+    const datedFollowUps = [
+      ...shownFollowUps.map(withAcceptedSendTime),
+      ...(pendingFollow == null
+        ? []
+        : [
+            {
+              state: 'countdown' as const,
+              sentAt: pendingFollow.sentAt,
+              goesAt: null,
+              wentAt: null,
+            },
+          ]),
+    ];
+    const dayOpeners = opensDay(
+      first == null ? datedFollowUps : [first, ...datedFollowUps],
+      event.timeZone,
+    ).slice(first == null ? 0 : 1);
+    const dayRuleBefore = (index: number) => {
+      const one = datedFollowUps[index];
+      return one != null && dayOpeners[index] === true ? (
+        <DayRule at={messageDayAt(one)} now={now} timeZone={event.timeZone} />
+      ) : null;
+    };
     const unsentKit: UnsentKit = {
       held: {
         eventId: event.id,
@@ -3002,11 +3033,9 @@ export function EventMessages({
     const followStream = (
       <>
         {[
-          ...followUps.map(asShown).map((one, index) => (
+          ...shownFollowUps.map((one, index) => (
             <Fragment key={one.id}>
-              {dayOf(one) !== dayOf(followUps[index - 1] ?? shown ?? one) && (
-                <DayRule message={one} now={now} timeZone={event.timeZone} />
-              )}
+              {dayRuleBefore(index)}
               <FollowLine count={one.people ?? followPeople} />
               {unsent(one.state) ? (
                 <UnsentHere message={one} kit={unsentKit} />
@@ -3051,8 +3080,7 @@ export function EventMessages({
           ),
           pendingFollow != null && (
             <Fragment key={pendingFollow.id}>
-              {/* The day rule's slot, so the bubble is the same view once the follow-ups read has it (sc-147622). */}
-              {null}
+              {dayRuleBefore(shownFollowUps.length)}
               <FollowLine count={followPeople} />
               <HostMessage
                 id={pendingFollow.id}
@@ -3358,7 +3386,7 @@ export function EventMessages({
           }
           going={draft?.step.kind === 'check' ? draft.step.going : undefined}
         >
-          {shown != null && <DayRule message={shown} now={now} timeZone={event.timeZone} />}
+          {firstDayAt != null && <DayRule at={firstDayAt} now={now} timeZone={event.timeZone} />}
           <ConversationOnScreen key={openId ?? ''}>{conversation}</ConversationOnScreen>
         </FootStream>
       );

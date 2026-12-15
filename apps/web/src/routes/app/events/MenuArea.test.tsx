@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import type { OutsideEvent } from '@soirely/api-client';
@@ -277,6 +277,54 @@ describe('The event’s Menu (sc-3902)', () => {
       name: 'Main',
       servedAt: '08:05',
     });
+  });
+
+  it('adds one course when Enter is pressed again during the save', async () => {
+    const added = course('c_new', 'Dessert', []);
+    let finish: (response: Response) => void = () => {};
+    const pending = new Promise<Response>((resolve) => {
+      finish = resolve;
+    });
+    const sent = await onMenu({
+      'GET /api/events/ev_1/menu': menuOf(STARTER),
+      'POST /api/events/ev_1/menu/courses': () => pending,
+    });
+
+    const [add] = await screen.findAllByRole('button', { name: 'Add course' });
+    fireEvent.click(add!);
+    const panel = await screen.findByRole('complementary', { name: 'Add course' });
+    const name = within(panel).getByLabelText('Name');
+    name.focus();
+    fireEvent.change(name, { target: { value: 'Dessert' } });
+    fireEvent.keyDown(name, { key: 'Enter' });
+    fireEvent.keyDown(name, { key: 'Enter' });
+    fireEvent.keyDown(name, { key: 'Enter', repeat: true });
+    expect(document.activeElement).toBe(name);
+
+    finish(json({ menu: { courses: [STARTER, added] }, courseId: added.id }, 201));
+    expect(await screen.findByText('Dessert added as course 2 of 2.')).toBeDefined();
+    expect(sent.filter((one) => one.line === 'POST /api/events/ev_1/menu/courses')).toHaveLength(1);
+  });
+
+  it('leaves focus in the field and sends nothing when the course limit is showing', async () => {
+    const sent = await onMenu({
+      'GET /api/events/ev_1/menu': menuOf(STARTER),
+      'POST /api/events/ev_1/menu/courses': () => problem('menu_course_limit', 409),
+    });
+
+    const [add] = await screen.findAllByRole('button', { name: 'Add course' });
+    fireEvent.click(add!);
+    const panel = await screen.findByRole('complementary', { name: 'Add course' });
+    const name = within(panel).getByLabelText('Name');
+    name.focus();
+    fireEvent.change(name, { target: { value: 'Dessert' } });
+    fireEvent.keyDown(name, { key: 'Enter' });
+    expect(await within(panel).findByText('A menu can have at most 10 courses.')).toBeDefined();
+
+    fireEvent.keyDown(name, { key: 'Enter' });
+    fireEvent.click(within(panel).getByRole('button', { name: 'Add course' }));
+    expect(document.activeElement).toBe(name);
+    expect(sent.filter((one) => one.line === 'POST /api/events/ev_1/menu/courses')).toHaveLength(1);
   });
 
   it('opens nothing at ten courses, and says why beside the button pressed', async () => {
@@ -567,6 +615,46 @@ describe('The event’s Menu (sc-3902)', () => {
     expect(document.getElementById('mc-found')?.textContent).toBe('Loading the menu library…');
     expect(await screen.findByText('Suya wrap')).toBeDefined();
     expect(screen.queryByText('The menu library did not load.')).toBeNull();
+  });
+
+  it('leaves Enter to search and tabs, and asks before adding a duplicate dish', async () => {
+    const sent = await onMenu({
+      'GET /api/events/ev_1/menu': menuOf(LATE),
+      'GET /api/orgs/org_1/dishes': () =>
+        json({
+          dishes: [
+            {
+              id: 'lib_suya',
+              name: 'Suya wrap',
+              description: null,
+              allergens: [],
+              diets: [],
+              usedByEvent: false,
+              archivedAt: null,
+              variants: [],
+            },
+          ],
+          canManage: true,
+          seesPrices: false,
+        }),
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Add dish' }));
+    const panel = await screen.findByRole('complementary', { name: 'Add dish' });
+    const search = within(panel).getByRole('searchbox', { name: 'Find a dish' });
+    const tab = within(panel).getByRole('tab', { name: 'New dish' });
+    expect(fireEvent.keyDown(search, { key: 'Enter' })).toBe(true);
+    expect(fireEvent.keyDown(tab, { key: 'Enter' })).toBe(true);
+    await within(panel).findByRole('button', { name: 'Add Suya wrap' });
+    fireEvent.click(tab);
+    const name = within(panel).getByLabelText('Name');
+    fireEvent.change(name, { target: { value: 'Suya wrap' } });
+    fireEvent.click(within(panel).getByLabelText('Contains none of these'));
+    fireEvent.keyDown(name, { key: 'Enter' });
+
+    const anyway = within(panel).getByRole('button', { name: 'Add anyway' });
+    fireEvent.keyDown(name, { key: 'Enter' });
+    expect(fireEvent.keyDown(anyway, { key: 'Enter' })).toBe(true);
+    expect(sent.some((one) => one.line.startsWith('POST '))).toBe(false);
   });
 
   it('says an empty library has no dishes, and starts a new dish with no name', async () => {
@@ -895,7 +983,7 @@ describe('The event’s Menu (sc-3902)', () => {
       fireEvent.change(names[1]!, { target: { value: 'Beef' } });
       for (const none of within(panel).getAllByLabelText('Contains none of these'))
         fireEvent.click(none);
-      fireEvent.click(within(panel).getByRole('button', { name: 'Add variants' }));
+      fireEvent.keyDown(names[1]!, { key: 'Enter' });
 
       expect(await screen.findByText('Asun now comes 2 ways: Goat and Beef.')).toBeDefined();
       expect(
@@ -1114,7 +1202,7 @@ describe('The event’s Menu (sc-3902)', () => {
       options: [option('o_only', 'Plantain', [])],
     };
 
-    it('adds a finished choice and says so', async () => {
+    it('adds a finished choice on Enter in its question and says so', async () => {
       const added = dish('d_asun', 'Asun', { choices: [side({ options: [] })] });
       const sent = await onMenu({
         'GET /api/events/ev_1/menu': menuOf(course('c_main', 'Main', [dish('d_asun', 'Asun')])),
@@ -1127,9 +1215,8 @@ describe('The event’s Menu (sc-3902)', () => {
 
       fireEvent.click(await screen.findByRole('button', { name: 'Add a choice to Asun' }));
       const panel = await screen.findByRole('complementary', { name: 'Add a choice' });
-      fireEvent.change(within(panel).getByLabelText('Question guests see'), {
-        target: { value: 'And a side?' },
-      });
+      const question = within(panel).getByLabelText('Question guests see');
+      fireEvent.change(question, { target: { value: 'And a side?' } });
       const names = within(panel).getAllByLabelText('Name');
       fireEvent.change(names[0]!, { target: { value: 'Plantain' } });
       fireEvent.change(names[1]!, { target: { value: 'Garden salad' } });
@@ -1137,7 +1224,7 @@ describe('The event’s Menu (sc-3902)', () => {
         fireEvent.click(set);
         fireEvent.click(within(panel).getByLabelText('Contains none of these'));
       }
-      fireEvent.click(within(panel).getByRole('button', { name: 'Add choice' }));
+      fireEvent.keyDown(question, { key: 'Enter' });
 
       expect(await screen.findByText('“And a side?” added to Asun.')).toBeDefined();
       expect(
@@ -1254,7 +1341,7 @@ describe('The event’s Menu (sc-3902)', () => {
       ).toBeDefined();
     });
 
-    it('asks first to change how many guests pick on an answered choice', async () => {
+    it('asks first on Enter in the question when changing how many guests pick', async () => {
       const three = course('c_main', 'Main', [
         dish('d_asun', 'Asun', {
           choices: [
@@ -1278,7 +1365,7 @@ describe('The event’s Menu (sc-3902)', () => {
 
       const panel = await editSide();
       fireEvent.click(within(panel).getByRole('button', { name: 'One more' }));
-      fireEvent.click(within(panel).getByRole('button', { name: 'Save choice' }));
+      fireEvent.keyDown(within(panel).getByLabelText('Question guests see'), { key: 'Enter' });
 
       await confirmed(
         'Let guests pick 2 options in “And a side?”?',
@@ -1692,7 +1779,7 @@ describe('The event’s Menu (sc-3902)', () => {
       expect(sent.some((one) => one.line.startsWith('PUT'))).toBe(false);
     });
 
-    it('offers only a dish’s Everyone variants, and saves the whole pick with its date', async () => {
+    it('saves the default and its date with Save changes without submitting from the date picker', async () => {
       const sent = await onMenu({
         'GET /api/events/ev_1/menu': menuOf(ASKING),
         'PUT /api/events/ev_1/menu/courses/c_main': () =>
@@ -1704,9 +1791,14 @@ describe('The event’s Menu (sc-3902)', () => {
       fireEvent.click(within(panel).getByRole('radio', { name: 'Rice and stew' }));
       expect(within(panel).queryByRole('radio', { name: 'Kids plate' })).toBeNull();
       expect(within(panel).getByRole('radio', { name: 'Plate' })).toHaveProperty('checked', true);
-      fireEvent.change(within(panel).getByLabelText('Choose by'), {
-        target: { value: '2030-11-10' },
+      const date = within(panel).getByLabelText('Choose by');
+      fireEvent.change(date, { target: { value: '2030-11-10' } });
+      await act(async () => {
+        fireEvent.keyDown(date, { key: 'Enter' });
       });
+      expect(sent.map(({ line }) => line)).not.toContain(
+        'PUT /api/events/ev_1/menu/courses/c_main',
+      );
       fireEvent.click(within(panel).getByRole('button', { name: 'Save changes' }));
 
       expect(await screen.findByText('Main saved.')).toBeDefined();
@@ -1945,13 +2037,15 @@ describe('The event’s Menu (sc-3902)', () => {
         within(panel).getByText('Sunday, Nov 10 has passed, so the date is locked.'),
       ).toBeDefined();
       fireEvent.click(within(panel).getByRole('radio', { name: 'Rice and stew' }));
-      fireEvent.click(within(panel).getByRole('button', { name: 'Save changes' }));
+      fireEvent.keyDown(within(panel).getByLabelText('Name'), { key: 'Enter' });
 
       const dialog = await screen.findByRole('alertdialog', {
         name: 'Move 21 guests to Rice and stew, Plate?',
       });
       expect(dialog.textContent).toContain('2 go back to not chosen');
       await waitFor(() => expect(document.activeElement?.textContent).toBe('Cancel'));
+      fireEvent.keyDown(within(panel).getByLabelText('Name'), { key: 'Enter' });
+      expect(asked).toBe(1);
       fireEvent.click(within(dialog).getByRole('button', { name: 'Move 21 guests' }));
 
       expect(
@@ -2230,11 +2324,41 @@ describe('A dish’s cost (sc-100)', () => {
     const { sent, panel } = await editing('Pepper soup');
     const field = within(panel).getByLabelText(/Cost per cover/u);
     fireEvent.change(field, { target: { value: '16,5O' } });
-    fireEvent.click(within(panel).getByRole('button', { name: 'Save changes' }));
+    fireEvent.keyDown(field, { key: 'Enter' });
 
     expect(await within(panel).findByText('Enter the cost as a number, like 12.50.')).toBeDefined();
     await waitFor(() => expect(document.activeElement).toBe(field));
     expect(sent.some((one) => one.line.startsWith('PUT '))).toBe(false);
+  });
+
+  it.each(['Name', /Cost per cover/u])('saves a changed dish from Enter in %s', async (label) => {
+    const saved = dish('d_soup', 'Tomato soup', { cost: { amount: '12.50', currency: 'NGN' } });
+    const { sent, panel } = await editing('Pepper soup', {
+      'PUT /api/events/ev_1/menu/dishes/d_soup': () =>
+        json({ menu: { courses: [course('c_main', 'Main', [saved])] } }),
+    });
+    const name = within(panel).getByLabelText('Name');
+    const cost = within(panel).getByLabelText(/Cost per cover/u);
+    fireEvent.change(name, { target: { value: '' } });
+    cost.focus();
+    fireEvent.keyDown(cost, { key: 'Enter' });
+    expect(name.getAttribute('aria-invalid')).toBe('true');
+    expect(document.activeElement).toBe(name);
+
+    fireEvent.change(name, { target: { value: 'Tomato soup' } });
+    fireEvent.change(cost, { target: { value: '12.50' } });
+    fireEvent.keyDown(within(panel).getByLabelText(label), { key: 'Enter' });
+
+    expect(await screen.findByRole('button', { name: 'Edit Tomato soup' })).toBeDefined();
+    expect(screen.queryByRole('complementary', { name: 'Edit dish' })).toBeNull();
+    expect(sent.filter((one) => one.line === 'PUT /api/events/ev_1/menu/dishes/d_soup')).toEqual([
+      expect.objectContaining({
+        body: expect.objectContaining({
+          name: 'Tomato soup',
+          cost: { amount: '12.50', currency: 'NGN' },
+        }),
+      }),
+    ]);
   });
 
   it('keeps the number when the event’s currency changed meanwhile, shows the new prefix and says so', async () => {

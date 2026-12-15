@@ -5268,12 +5268,13 @@ function ReachedList({
   const items = showItems(who);
   const count = numberFormat(currentLocale());
   const notReachedGroups = who.groups.filter(
-    ({ group, guests }) => group !== 'told' && group !== 'reached' && guests.length > 0,
+    (entry): entry is typeof entry & { group: Exclude<ReceiptGroup, 'reached'> } =>
+      entry.group !== 'told' && entry.group !== 'reached' && entry.guests.length > 0,
   );
-  const parts = [
-    { group: 'reached' as const, count: who.reached },
+  const parts: ReachPart[] = [
+    { group: 'reached', count: who.reached },
     ...notReachedGroups.map(({ group, guests }) => ({
-      group: group as ReceiptGroup,
+      group,
       count: guests.length,
     })),
   ];
@@ -5416,11 +5417,7 @@ function ReachedList({
             {notReachedGroups.length > 0 && (
               <p className="mg-reached-line">
                 {notReachedGroups
-                  .map(({ group, guests }) =>
-                    group === 'stopped'
-                      ? `${showWord(group, t)} · ${count.format(guests.length)}`
-                      : t(`eventMessages.who.${group}Count`, { count: guests.length }),
-                  )
+                  .map(({ group, guests }) => receiptGroupCount(group, guests.length, count, t))
                   .join(' · ')}
               </p>
             )}
@@ -5774,6 +5771,17 @@ function showWord(show: Show, t: TFunction): string {
   }
 }
 
+function receiptGroupCount(
+  group: Exclude<ReceiptGroup, 'reached'>,
+  count: number,
+  format: Intl.NumberFormat,
+  t: TFunction,
+): string {
+  if (group === 'noEmail') return t('eventMessages.withNoEmail', { count });
+  if (group === 'stopped') return `${showWord(group, t)} · ${format.format(count)}`;
+  return t(`eventMessages.who.${group}Count`, { count });
+}
+
 /** A paid message Soirely stopped before it went: too late for credits (sc-3946), or its credits given back after 24 hours (sc-127811). It reads with no time after it. */
 function endedWords(delivery: GuestMessageDelivery, t: TFunction): string | null {
   if (delivery.state !== 'not_sent') return null;
@@ -6100,11 +6108,8 @@ function SentReceipt({
         {[
           t('eventMessages.reached', { count: send.reached, total: of }),
           ...groups.flatMap(({ group, guests }) => {
-            if (group === 'noEmail')
-              return [t('eventMessages.withNoEmail', { count: guests.length })];
-            return before && send.deliveries.some((line) => line.recovery) && group !== 'reached'
-              ? [t(`eventMessages.who.${group}Count`, { count: guests.length })]
-              : [];
+            if (group === 'reached' || (!before && group !== 'noEmail')) return [];
+            return [receiptGroupCount(group, guests.length, count, t)];
           }),
         ].join(' · ')}
       </h3>

@@ -55,7 +55,7 @@ final readonly class GuestReach
     }
 
     /** @return list<PlannedDelivery> one per guest in the audience, in the resolver's order */
-    public function plan(Event $event, Audience $audience, bool $forRecovery = false): array
+    public function plan(Event $event, Audience $audience): array
     {
         $ids = [];
         $after = null;
@@ -66,7 +66,7 @@ final readonly class GuestReach
             $after = Iter\last($chunk);
         } while (self::CHUNK === Iter\count($chunk));
 
-        return $this->deliveries($event->getOrganisation()->getId(), $ids, $forRecovery);
+        return $this->deliveries($event->getOrganisation()->getId(), $ids);
     }
 
     /**
@@ -74,7 +74,7 @@ final readonly class GuestReach
      *
      * @return list<PlannedDelivery> one per guest still on the event, in the order given
      */
-    public function deliveries(Uuid $organisation, array $ids, bool $forRecovery = false): array
+    public function deliveries(Uuid $organisation, array $ids): array
     {
         if ([] === $ids) {
             return [];
@@ -86,7 +86,7 @@ final readonly class GuestReach
         ));
         $addresses = Vec\filter_nulls(Vec\map(Vec\values($guests), static fn (Guest $guest): ?string => $guest->getEmail()));
         $stopped = $this->guestSuppressions->among($organisation, GuestChannel::Email, $addresses);
-        $suppressed = $forRecovery ? $this->emailSuppressions->reasonsAmong($addresses) : [];
+        $suppressed = $this->emailSuppressions->reasonsAmong($addresses);
 
         return Vec\filter_nulls(Vec\map($ids, static function (Uuid $id) use ($guests, $stopped, $suppressed): ?PlannedDelivery {
             $guest = $guests[$id->toRfc4122()] ?? null;

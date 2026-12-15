@@ -1,4 +1,5 @@
 import { type RefObject, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { Glyph } from '../components/Glyph.tsx';
 import { type Told, MW, changeId, channelWord, many } from './messages.ts';
@@ -56,6 +57,7 @@ export function TellDialog({
   /** A change the save made beside the guests' message (sc-3780: Reply by moved with the start). */
   before?: string | null;
 }) {
+  const { t } = useTranslation();
   const noteId = useId();
   const hintId = useId();
   const peopleId = useId();
@@ -80,7 +82,7 @@ export function TellDialog({
   const of = sheet.figures;
   const after = of.balance - of.credits;
   const waits = quietWords(of);
-  const held = heldWords(of);
+  const held = heldWords(of, t);
 
   const clearRefusal = useRef(stop.clear);
 

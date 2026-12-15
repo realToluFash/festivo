@@ -37,9 +37,11 @@ import type { TFunction } from 'i18next';
 import {
   type ReactNode,
   type RefObject,
+  type RefCallback,
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -62,7 +64,7 @@ import {
 } from '../../../components/SettingsParts.tsx';
 import { useDeskTop } from '../../../deskTop.ts';
 import { dateLocale } from '../../../i18n/index.ts';
-import { LayersContext, useDeskLayers } from '../../../layers.ts';
+import { focusLost, LayersContext, useDeskLayers } from '../../../layers.ts';
 import { useOwnOfflineNotice } from '../../../offline.ts';
 import { pageTitle, usePageTitle } from '../../../pageTitle.ts';
 import { can, canOn, useSession } from '../../../session.ts';
@@ -219,6 +221,18 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
   const [toRow, setToRow] = useState<string | null>(null);
   const title = useRef<HTMLHeadingElement>(null);
   const undoRef = useRef<HTMLButtonElement>(null);
+  const undoRequested = useRef(false);
+  const undoWasFocused = useRef(false);
+  const hasUndoWithoutDrafts = useRef(false);
+  const setUndoButton = useCallback((button: HTMLButtonElement | null) => {
+    undoRef.current = button;
+    if (button == null) return;
+
+    return () => {
+      undoWasFocused.current = document.activeElement === button;
+      undoRef.current = null;
+    };
+  }, []);
   const shown = useRef<EventBudget | null>(null);
   const known = useRef(new Set<string>());
   const own = useRef(0);
@@ -437,7 +451,9 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
               ));
         adopt(budget);
         if (own.current > 0 || words == null) return;
-        setLive(words);
+        const costsCrossedEmpty =
+          was != null && (was.lines.length === 0) !== (budget.lines.length === 0);
+        setLive(hasUndoWithoutDrafts.current && costsCrossedEmpty ? null : words);
         setWashed((n) => n + 1);
       },
       () => undefined,
@@ -480,6 +496,21 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
 
   const budget = load.kind === 'loaded' ? load.budget : null;
   const empty = budget != null && budget.lines.length === 0 && draft.pending.length === 0;
+  useLayoutEffect(() => {
+    hasUndoWithoutDrafts.current =
+      removed != null && view.kind === 'home' && !onMarginFace && draft.pending.length === 0;
+    const keepFocus = undoWasFocused.current && focusLost();
+    undoWasFocused.current = false;
+    if (removed == null || removed.gone === true) undoRequested.current = false;
+
+    const button = undoRef.current;
+    if (button == null || button.closest('[inert]') != null) return;
+    if (!undoRequested.current && !keepFocus) return;
+
+    undoRequested.current = false;
+    button.focus();
+  });
+
   const home = budgetPath(event.id);
   const vendorAt = (vendorId: string) => vendorPagePath(event.id, vendorId);
   const writes = quotes != null && quotes.entitled && canOn(event, 'budget.manage');
@@ -648,17 +679,6 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
     focusPayment(payment.id);
   };
 
-  const focusUndo = () => {
-    let tries = 20;
-    // From Add a cost, the closing dialog hands focus back to its opener first.
-    const go = () => {
-      const button = undoRef.current;
-      if (button != null && button.closest('[inert]') == null) button.focus();
-      else if (tries-- > 0) window.setTimeout(go, 50);
-    };
-    window.setTimeout(go, 0);
-  };
-
   /** sc-164563: the whole line sent with the menu's basis and no rate. A change leaves its quote where it is. */
   const switchLine = async (line: BudgetLine): Promise<string | null> => {
     try {
@@ -683,11 +703,11 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
     setOpened(null);
     setSaid(null);
     setLive(null);
+    undoRequested.current = true;
     setRemoved({ line, words, switched: true });
     await readOwn();
     setLit(line.id);
     setWashed((n) => n + 1);
-    focusUndo();
 
     return null;
   };
@@ -765,7 +785,7 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
   };
 
   const undoBar = removed != null && (
-    <UndoBar removed={removed} undoRef={undoRef} onUndo={() => void undo()} />
+    <UndoBar removed={removed} undoRef={setUndoButton} onUndo={() => void undo()} />
   );
 
   const dueNext =
@@ -1055,9 +1075,9 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
                         setOpened(null);
                         setSaid(null);
                         setLive(null);
+                        undoRequested.current = true;
                         setRemoved({ line, words });
                         await readOwn();
-                        window.setTimeout(() => undoRef.current?.focus(), 0);
                       }}
                     />
                   </div>
@@ -1612,7 +1632,7 @@ function UndoBar({
   onUndo,
 }: {
   removed: Removed;
-  undoRef: RefObject<HTMLButtonElement | null>;
+  undoRef: RefCallback<HTMLButtonElement>;
   onUndo: () => void;
 }) {
   const { t } = useTranslation();

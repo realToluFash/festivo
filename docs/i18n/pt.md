@@ -48,6 +48,8 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **15 dez. 2026. A espera no aviso aos convidados** (sc-175678, `web|mobile:tellGuests`). Para os dois canais pagos, «SMS ou mensagem de WhatsApp» no singular e «mensagens por SMS e WhatsApp» no plural. «Os e-mails serão enviados na mesma.» aparece se o envio incluir e-mails.
+
 - **15 dez. 2026. Avisos de alterações a um evento** (sc-152062, sc-4330).
   **Avisar os convidados** é a ação de quem organiza. **Terminado mais cedo**
   indica que o resto do programa fica sem efeito. **Nova data** e **Novas datas**

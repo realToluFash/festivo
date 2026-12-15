@@ -1,3 +1,4 @@
+import { t } from 'i18next';
 import { describe, expect, it } from 'vitest';
 
 import { sampleEvent } from './events.ts';
@@ -93,23 +94,25 @@ describe('Tell guests, every kind (sc-4330)', () => {
     const both = tellSeedOf('tellHeld')?.figures;
     const whatsApp = tellSeedOf('tellHeldWhatsApp')?.figures;
 
-    expect(both && heldWords(both)).toBe(
+    expect(both && heldWords(both, t)).toBe(
       '14 texts and WhatsApp messages will wait until you top up. Every email still goes.',
     );
-    expect(whatsApp && heldWords(whatsApp)).toBe(
+    expect(whatsApp && heldWords(whatsApp, t)).toBe(
       '2 WhatsApp messages will wait until you top up. Every email still goes.',
     );
     expect(whatsApp && creditsWords(whatsApp)).toBe('WhatsApp messages use 10 credits.');
-    expect(heldWords(STANDARD)).toBeNull();
+    expect(heldWords(STANDARD, t)).toBeNull();
   });
 
   it('says every email still goes only when email is in the audience (sc-171830, #175688)', () => {
     const noEmail = tellSeedOf('tellHeldWhatsAppNoEmail')?.figures;
 
-    expect(noEmail && heldWords(noEmail)).toBe('2 WhatsApp messages will wait until you top up.');
+    expect(noEmail && heldWords(noEmail, t)).toBe(
+      '2 WhatsApp messages will wait until you top up.',
+    );
     expect(noEmail?.pills.map((pill) => pill.channel)).toEqual(['whatsApp']);
-    expect(heldWords({ ...STANDARD, pills: [{ channel: 'sms', count: 1 }], held: 1 })).toBe(
-      '1 text or WhatsApp message will wait until you top up.',
+    expect(heldWords({ ...STANDARD, pills: [{ channel: 'sms', count: 1 }], held: 1 }, t)).toBe(
+      '1 SMS message will wait for credits.',
     );
   });
 
@@ -117,8 +120,8 @@ describe('Tell guests, every kind (sc-4330)', () => {
     const noEmail = tellSeedOf('tellHeldWhatsAppNoEmail')?.figures;
     const withEmail = tellSeedOf('tellHeldWhatsApp')?.figures;
 
-    expect(noEmail && heldWords({ ...noEmail, held: 0 })).toBeNull();
-    expect(withEmail && heldWords({ ...withEmail, held: 0 })).toBeNull();
+    expect(noEmail && heldWords({ ...noEmail, held: 0 }, t)).toBeNull();
+    expect(withEmail && heldWords({ ...withEmail, held: 0 }, t)).toBeNull();
   });
 
   it('puts changes for different guests each under its item, counting each guest once', () => {
