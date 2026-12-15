@@ -48,3 +48,14 @@ describe('Proposed and its source line are one stop named for its field (sc-3123
     expect(stop).toContain('{source}');
   });
 });
+
+describe('NewEvent.tsx focuses a field without raising the keys', () => {
+  it('calls only focusRefused between bringProposed and the assistant', () => {
+    const path = between(newEvent, 'const bringProposed', 'const assistant = useAssistant');
+
+    expect(path, 'the proposal path in NewEvent.tsx').not.toBe('');
+    expect(path.match(/\bfocus\w*\(/gu), 'focusChecked and focus() raise hidden keys.').toEqual([
+      'focusRefused(',
+    ]);
+  });
+});

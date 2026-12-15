@@ -1025,7 +1025,6 @@ describe('a refused submit leaves the keyboard as it was, unless dropsKeysAfter 
   it.each([
     ['OrganisationDetails.tsx', 'if (refused != null) focusRefused', '}, [refused]);'],
     ['OrganisationJoining.tsx', '} catch (refusal) {', '} finally {'],
-    ['../demo/events/NewEvent.tsx', 'const bringProposed', 'const assistant = useAssistant'],
   ])('%s focuses a field a server refusal names without raising the keys', (file, from, to) => {
     const text = readFileSync(join('src', 'components', file), 'utf8');
     const start = text.indexOf(from);
