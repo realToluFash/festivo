@@ -1,0 +1,27 @@
+# sc-59384: the floor lead on ${EVENT_ID} with the API and hub taken away: the top, the alert's Choose opening the panel, and ${BULK} refused inside it. Shots tagged ${L}. Needs ${METRO_URL}, ${EVENT_ID}, ${BULK}, ${L}, ${ORIENT}.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}/floor?tab=service
+- extendedWaitUntil: { visible: { id: 'going.course' }, timeout: 30000 }
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=offline
+- extendedWaitUntil: { visible: { text: '.*No connection.*' }, timeout: 60000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: how-its-going-${L}-runOutOffline-product
+- scrollUntilVisible: { element: { id: 'going.choose.*' }, timeout: 45000, centerElement: true }
+- tapOn: { id: 'going.choose.*' }
+- extendedWaitUntil: { visible: { id: runOut.panel }, timeout: 20000 }
+- waitForAnimationToEnd: { timeout: 5000 }
+- extendedWaitUntil: { visible: { id: runOut.panel }, timeout: 5000 }
+- tapOn: { text: '${BULK}' }
+- extendedWaitUntil: { visible: { id: 'runOut.refused' }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: how-its-going-${L}-runOutOffline-panel-product

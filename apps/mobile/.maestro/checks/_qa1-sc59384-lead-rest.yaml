@@ -1,0 +1,45 @@
+# sc-59384: the floor lead's panel on ${EVENT_ID} after a standing Serve ${WITH}: a bulk choice for guests still to come (${LATER}) confirmed-for-later and cancelled, Already changed, Serve without confirmed, Mark available again. Shots tagged ${L}. Needs ${METRO_URL}, ${EVENT_ID}, ${LATER}, ${L}, ${ORIENT}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}/floor?tab=service
+- extendedWaitUntil: { visible: { id: 'going.course' }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: 'going.choose.*' }, timeout: 45000, centerElement: true }
+- tapOn: { id: 'going.choose.*' }
+- extendedWaitUntil: { visible: { id: runOut.panel }, timeout: 20000 }
+- waitForAnimationToEnd: { timeout: 5000 }
+- extendedWaitUntil: { visible: { id: runOut.panel }, timeout: 5000 }
+- takeScreenshot: before-bulk-${L}
+- tapOn: { text: '${LATER}' }
+- extendedWaitUntil: { visible: { id: runOut.confirm }, timeout: 10000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: how-its-going-${L}-runOutConfirmLater-product
+- tapOn: { id: 'runOut.confirm.cancel' }
+- extendedWaitUntil: { notVisible: { id: runOut.confirm }, timeout: 10000 }
+- scrollUntilVisible: { element: { id: 'runOut.available' }, timeout: 45000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { id: runOut.available }, timeout: 5000 }
+- takeScreenshot: how-its-going-${L}-runOutChanged-product
+- tapOn: { id: 'runOut.close' }
+- extendedWaitUntil: { notVisible: { id: runOut.panel }, timeout: 10000 }
+- scrollUntilVisible: { element: { id: 'going.choose.*' }, timeout: 45000, centerElement: true }
+- tapOn: { id: 'going.choose.*' }
+- extendedWaitUntil: { visible: { id: runOut.panel }, timeout: 20000 }
+- waitForAnimationToEnd: { timeout: 5000 }
+- extendedWaitUntil: { visible: { id: runOut.panel }, timeout: 5000 }
+- takeScreenshot: before-bulk-${L}
+- tapOn: { id: 'runOut.bulk.without' }
+- extendedWaitUntil: { visible: { id: runOut.confirm }, timeout: 10000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: how-its-going-${L}-runOutWithoutConfirm-product
+- tapOn: { id: 'runOut.confirm.go' }
+- extendedWaitUntil: { notVisible: { id: runOut.confirm }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: how-its-going-${L}-runOutWithout-product
+- scrollUntilVisible: { element: { id: 'runOut.available' }, timeout: 45000 }
+- tapOn: { id: 'runOut.available' }
+- extendedWaitUntil: { notVisible: { id: runOut.panel }, timeout: 15000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- scrollUntilVisible: { element: { id: 'going.item.chicken' }, timeout: 45000, centerElement: true }
+- extendedWaitUntil: { visible: { id: 'going.item.chicken' }, timeout: 5000 }
+- takeScreenshot: how-its-going-${L}-runOutAvailable-product

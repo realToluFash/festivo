@@ -1,0 +1,17 @@
+# sc-59384: the app demo's how-its-going scrolled as the product shots are: runOutAlert at its Choose, runOutChanged at the panel's foot. Shots tagged ${L}. Needs ${METRO_URL}, ${L}, ${ORIENT}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/how-its-going?state=runOutAlert
+- extendedWaitUntil: { visible: { id: 'service\.title|runOut\..*' }, timeout: 30000 }
+- scrollUntilVisible: { element: { text: '.*has run out.*' }, timeout: 45000, centerElement: true }
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { text: '.*has run out.*' }, timeout: 5000 }
+- takeScreenshot: how-its-going-${L}-runOutAlert-demo-scrolled
+- openLink: ${METRO_URL}/--/demo/how-its-going?state=runOutChanged
+- extendedWaitUntil: { visible: { id: runOut.panel }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- scrollUntilVisible: { element: { id: runOut.available }, timeout: 45000 }
+- waitForAnimationToEnd: { timeout: 3000 }
+- extendedWaitUntil: { visible: { id: runOut.available }, timeout: 5000 }
+- takeScreenshot: how-its-going-${L}-runOutChanged-demo-foot
