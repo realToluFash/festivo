@@ -1,9 +1,19 @@
 import type { GuestMessageChannel, GuestMessageCheck } from '@soirely/api-client';
 import { INSERTABLE_TOKENS, MESSAGE_MAXIMUM, SUBJECT_MAXIMUM } from '@soirely/domain';
-import { type Ref, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  type Ref,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   type LayoutChangeEvent,
+  Platform,
   Pressable,
   StyleSheet,
   type TextInputInstance,
@@ -26,7 +36,7 @@ import {
 import { tokens } from '../../theme/tokens.ts';
 import { ReadOutAlertLine } from '../AlertLine.tsx';
 import { FieldError, TextField, type TextFieldProps } from '../Field.tsx';
-import { putKeysAway } from '../keyboardWatch.ts';
+import { putKeysAway, raiseKeysOn } from '../keyboardWatch.ts';
 import { Glyph } from '../Glyph.tsx';
 import { MessageGlyph } from '../MessageMarks.tsx';
 import { moveScreenReaderFocus } from '../screenReaderFocus.ts';
@@ -230,6 +240,7 @@ export function NewComposer({
   autoFocus,
   subjectRef,
   bodyRef,
+  focusMessageRef,
   sendRef,
   insertRef,
   previewOff,
@@ -241,6 +252,7 @@ export function NewComposer({
   editing,
   held = false,
   shrinks = false,
+  messageKeysUp = false,
 }: {
   written: Written;
   refused: FieldWords;
@@ -254,8 +266,10 @@ export function NewComposer({
   /** Without Send while the check is up, which has its own. */
   tools: boolean;
   autoFocus: boolean;
+  messageKeysUp?: boolean;
   subjectRef: RefObject<TextInputInstance | null>;
   bodyRef: RefObject<TextInputInstance | null>;
+  focusMessageRef?: Ref<() => void>;
   sendRef: RefObject<ViewInstance | null>;
   insertRef: RefObject<ViewInstance | null>;
   /** Preview is off: `quiet` while To matches nobody, whose row already says so; otherwise the line said beside it. */
@@ -271,23 +285,60 @@ export function NewComposer({
   const { t } = useTranslation();
   const names = useTokenNames();
   const braces = holdsBraces(fieldOfWire(written.message, names), names);
-  const [focused, setFocused] = useState(0);
+  const [focused, setFocused] = useState<'subject' | 'message' | 'messageWithKeys' | null>(null);
+  const [hadMessageKeys, setHadMessageKeys] = useState(messageKeysUp);
+  const requestedMessageFocus = useRef(false);
   const [room, setRoom] = useState<number | null>(null);
   const [needs, setNeeds] = useState<number | null>(null);
   // Beside Send only on one line; otherwise under the row whole, so no word breaks (sc-32077).
   const pageLineBeside = room == null || needs == null || needs <= room;
   const on = written.message.trim() !== '';
-  const focus = {
-    onFocus: () => setFocused((count) => count + 1),
-    onBlur: () => setFocused((count) => Math.max(count - 1, 0)),
+  const recoverMessageFocus =
+    Platform.OS === 'android' && messageKeysUp && !held && focused !== 'message';
+
+  if (hadMessageKeys !== messageKeysUp) {
+    setHadMessageKeys(messageKeysUp);
+    if (!messageKeysUp && focused === 'messageWithKeys') setFocused(null);
+  }
+
+  const recoverMessage = useCallback(
+    (body: TextInputInstance, needsNativeFocus = true) => {
+      if (!recoverMessageFocus) return;
+      setFocused('messageWithKeys');
+      if (requestedMessageFocus.current) return;
+      requestedMessageFocus.current = true;
+      if (needsNativeFocus) raiseKeysOn(body);
+    },
+    [recoverMessageFocus],
+  );
+
+  const focusMessage = () => {
+    const body = bodyRef.current;
+    if (body == null) return;
+    if (!recoverMessageFocus) {
+      body.focus();
+      return;
+    }
+    const alreadyFocused = body.isFocused();
+    if (!alreadyFocused) body.focus();
+    if (body.isFocused()) recoverMessage(body, alreadyFocused);
   };
+  useImperativeHandle(focusMessageRef, () => focusMessage);
+
+  useEffect(() => {
+    if (!messageKeysUp) requestedMessageFocus.current = false;
+    const body = bodyRef.current;
+    // Gboard can open on Message without delivering a focus event (QA #176967).
+    if (body?.isFocused()) recoverMessage(body);
+  }, [bodyRef, messageKeysUp, recoverMessage]);
 
   return (
-    <View style={[styles.composer, focused > 0 && styles.composerOn, shrinks && styles.shrink]}>
+    <View style={[styles.composer, focused != null && styles.composerOn, shrinks && styles.shrink]}>
       <View style={styles.subjectRow}>
         <TextField
-          {...focus}
           ref={subjectRef}
+          onFocus={() => setFocused('subject')}
+          onBlur={() => setFocused((field) => (field === 'subject' ? null : field))}
           submitting={held}
           wrong={refused.subject != null}
           value={written.subject}
@@ -295,7 +346,7 @@ export function NewComposer({
           placeholder={t('eventMessages.subject')}
           autoCapitalize="sentences"
           returnKeyType="next"
-          onSubmitEditing={() => bodyRef.current?.focus()}
+          onSubmitEditing={focusMessage}
           style={[styles.bare, styles.subject]}
           accessibilityLabel={t('eventMessages.subject')}
           testID="messages.subject"
@@ -307,13 +358,21 @@ export function NewComposer({
         )}
       </View>
       <TokenField
-        {...focus}
         fieldRef={bodyRef}
+        onFocus={() => {
+          requestedMessageFocus.current = false;
+          setFocused('message');
+        }}
+        onBlur={() => setFocused((field) => (field === 'subject' ? field : null))}
         submitting={held}
         wrong={refused.message != null}
         wire={written.message}
         braces={braces}
-        onWire={(message) => onWrite({ message })}
+        onWire={(message) => {
+          const body = bodyRef.current;
+          if (body != null) recoverMessage(body);
+          onWrite({ message });
+        }}
         onCaret={onCaret}
         placeholder={t('eventMessages.writeToGuests')}
         multiline

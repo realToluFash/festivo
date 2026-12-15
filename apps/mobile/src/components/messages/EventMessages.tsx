@@ -602,6 +602,11 @@ export function EventMessages({
   const sendRef = useRef<ViewInstance>(null);
   const subjectRef = useRef<TextInputInstance>(null);
   const bodyRef = useRef<TextInputInstance>(null);
+  const focusMessageRef = useRef<() => void>(null);
+  const focusMessage = useCallback(() => {
+    if (focusMessageRef.current != null) focusMessageRef.current();
+    else bodyRef.current?.focus();
+  }, []);
   const focusBody = useRef(false);
   const subjectPending = useRef(false);
 
@@ -1079,13 +1084,13 @@ export function EventMessages({
       return undefined;
     }
     const later = setTimeout(() => {
-      if (focusBody.current) bodyRef.current?.focus();
+      if (focusBody.current) focusMessage();
       else moveScreenReaderFocus(headRef.current ?? chipRef.current);
       focusBody.current = false;
     }, 400);
 
     return () => clearTimeout(later);
-  }, [arrived]);
+  }, [arrived, focusMessage]);
 
   const stepKind = draft?.step.kind;
 
@@ -2126,7 +2131,7 @@ export function EventMessages({
     caret.current = put.caret;
     closeInsert();
     setTimeout(() => {
-      bodyRef.current?.focus();
+      focusMessage();
       bodyRef.current?.setSelection(put.caret, put.caret);
     }, SETTLED_MS);
   };
@@ -2871,6 +2876,7 @@ export function EventMessages({
         sendRef={sendRef}
         subjectRef={subjectRef}
         bodyRef={bodyRef}
+        focusMessageRef={focusMessageRef}
         insertRef={insertRef}
         previewOff={previewOff}
         preview={
@@ -3936,6 +3942,7 @@ function NewPage({
   sendRef,
   subjectRef,
   bodyRef,
+  focusMessageRef,
   insertRef,
   previewOff,
   preview,
@@ -3975,6 +3982,7 @@ function NewPage({
   sendRef: RefObject<ViewInstance | null>;
   subjectRef: RefObject<TextInputInstance | null>;
   bodyRef: RefObject<TextInputInstance | null>;
+  focusMessageRef: RefObject<(() => void) | null>;
   insertRef: RefObject<ViewInstance | null>;
   previewOff: { quiet: true } | { line: string } | null;
   /** The preview, while it is open: it takes the words' place, and To is not shown under it. */
@@ -4315,12 +4323,14 @@ function NewPage({
             refused={refused}
             refusalAttempt={refusals}
             tight={phone && keysUp}
+            messageKeysUp={phone && keysUp}
             busy={step.kind === 'checking'}
             tools={step.kind !== 'check'}
             held={waits(step)}
             autoFocus={false}
             subjectRef={subjectRef}
             bodyRef={bodyRef}
+            focusMessageRef={focusMessageRef}
             sendRef={sendRef}
             insertRef={insertRef}
             previewOff={previewOff}
