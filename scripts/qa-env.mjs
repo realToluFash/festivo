@@ -5297,6 +5297,26 @@ function turnEmulator(rotationFor) {
 const portraitOnEmulator = () => turnEmulator(portraitRotation);
 const landscapeOnEmulator = () => turnEmulator(landscapeRotation);
 
+// Maestro's setClipboard only fills its own memory and pasteText types the text again, over the
+// same adb link that doubled it (sc-83909). So the address goes onto the device's clipboard here
+// and the paste key goes to the focused field.
+const KEYCODE_PASTE = '279';
+// API 36 images have no `cmd clipboard`; the address is typed by one adb call per attempt.
+const NO_CLIPBOARD_COMMAND = 'No shell command implementation.';
+export const pastable = (text) => /^[\w.+@-]{1,120}$/.test(text ?? '');
+export function pasteOnEmulator(text, { adb = (args) => adbOut(androidTools(), args) } = {}) {
+  if (!pastable(text)) throw new Error(`paste what? /paste?text=<an address> gave ${text}`);
+  const said = adb(['shell', 'cmd', 'clipboard', 'set-text', `'${text}'`]);
+  if (said !== null && said.trim() === NO_CLIPBOARD_COMMAND) {
+    adb(['shell', 'input', 'text', `'${text}'`]);
+    return true;
+  }
+  if (said === null || said.trim() !== '')
+    throw new Error(`the emulator would not take the clipboard: ${said ?? 'adb failed'}`);
+  adb(['shell', 'input', 'keyevent', KEYCODE_PASTE]);
+  return true;
+}
+
 export function expoGoRunning(launchctlList) {
   return new RegExp(
     `^\\d+\\s+\\S+\\s+UIKitApplication:${EXPO_GO.replaceAll('.', '\\.')}\\[`,
@@ -5720,6 +5740,7 @@ export function startHelper({
   reload = reloadOnEmulator,
   portrait = portraitOnEmulator,
   landscape = landscapeOnEmulator,
+  paste = pasteOnEmulator,
   keyboard = connectHardwareKeyboard,
   typeKeys = typeHardwareKeys,
   shoot = (file) => screenshotDevice(device, onAndroid, file),
@@ -5807,6 +5828,10 @@ export function startHelper({
       }
       if (url.pathname === '/portrait') {
         return reply(200, { rotation: onAndroid ? portrait() : null });
+      }
+      if (url.pathname === '/paste') {
+        if (!onAndroid) throw new Error('/paste is for an Android emulator; iOS types');
+        return reply(200, { pasted: paste(url.searchParams.get('text')) });
       }
       if (url.pathname === '/landscape') {
         return reply(200, { rotation: onAndroid ? landscape() : null });

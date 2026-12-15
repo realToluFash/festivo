@@ -69,6 +69,7 @@ import {
   physicalSize,
   portraitRotation,
   landscapeRotation,
+  pasteOnEmulator,
   ANDROID_START,
   startParts,
   iosExpoGoStops,
@@ -5196,7 +5197,7 @@ describe('the flows a batch runs', () => {
       const signInForm = readFileSync(join(target, 'batch/sign-in-form.yaml'), 'utf8');
       expect(signInForm).toContain('- runFlow: sign-in-typed.yaml');
       expect(readFileSync(join(target, 'batch/sign-in-typed.yaml'), 'utf8')).toMatch(
-        /platform: Android\s+commands:\s+- retry:[\s\S]*?inputText: \$\{EMAIL\}\s+- copyTextFrom:\s+id: 'signIn\.email'\s+- assertTrue: \$\{maestro\.copiedText == EMAIL\}/,
+        /platform: Android\s+commands:\s+- retry:[\s\S]*?evalScript: \${http\.get\(HELPER_URL \+ '\/paste\?text=' \+ encodeURIComponent\(EMAIL\)\)}\s+- copyTextFrom:\s+id: 'signIn\.email'\s+- assertTrue: \$\{maestro\.copiedText == EMAIL\}/,
       );
       expect(readFileSync(join(target, 'batch/sign-in-typed.yaml'), 'utf8')).toMatch(
         /tapOn:\s+id: 'signIn\.password\.reveal'\s+- retry:[\s\S]*?inputText: \$\{PASSWORD\}\s+- copyTextFrom:\s+id: 'signIn\.password'\s+- assertTrue: \$\{maestro\.copiedText == PASSWORD\}/,
@@ -7592,5 +7593,43 @@ describe('an emulator unit that will not stop (sc-69546)', () => {
     clearEmulatorUnit('u', { state: () => 'inactive', stop, reset: stop });
     clearEmulatorUnit('u', { state: () => '', stop, reset: stop });
     expect(stop).not.toHaveBeenCalled();
+  });
+});
+
+describe('pasteOnEmulator', () => {
+  it('puts the address on the device clipboard, then sends the paste key', () => {
+    const sent = [];
+    const adb = (args) => (sent.push(args), '');
+    expect(pasteOnEmulator('a.b+c@soirely.test', { adb })).toBe(true);
+    expect(sent).toEqual([
+      ['shell', 'cmd', 'clipboard', 'set-text', "'a.b+c@soirely.test'"],
+      ['shell', 'input', 'keyevent', '279'],
+    ]);
+  });
+
+  it('pastes nothing when the emulator refuses the clipboard', () => {
+    const sent = [];
+    const adb = (args) => (sent.push(args), 'Error: unknown command');
+    expect(() => pasteOnEmulator('a@soirely.test', { adb })).toThrow(
+      /would not take the clipboard/,
+    );
+    expect(sent).toHaveLength(1);
+  });
+
+  it('types the address once where the image has no clipboard command (API 36)', () => {
+    const sent = [];
+    const adb = (args) => (
+      sent.push(args),
+      args[2] === 'clipboard' ? 'No shell command implementation.\n' : ''
+    );
+    expect(pasteOnEmulator('a@soirely.test', { adb })).toBe(true);
+    expect(sent).toEqual([
+      ['shell', 'cmd', 'clipboard', 'set-text', "'a@soirely.test'"],
+      ['shell', 'input', 'text', "'a@soirely.test'"],
+    ]);
+  });
+
+  it('refuses text the shell would read as more than the address', () => {
+    expect(() => pasteOnEmulator("a'; reboot; '@x", { adb: () => '' })).toThrow(/paste what/);
   });
 });
