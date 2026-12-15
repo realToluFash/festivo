@@ -25,6 +25,7 @@ import {
   closedOf,
   conversationsOf,
   followUpBusy,
+  followUpRecipientCount,
   conversationInitials,
   personRowWords,
   messageDayAt,
@@ -811,7 +812,12 @@ export function EventMessages({
       : open.kind === 'message'
         ? (rows.find((row) => row.id === open.id)?.follows ?? open.id)
         : open.id;
-  const followingOpen = open?.kind === 'message' && draft?.follows?.id === openId;
+  const conversation = conversationMessage(detail, openId, newMessages);
+  const followPeople = messagePeople(conversation);
+  const followRecipients =
+    conversation == null ? undefined : followUpRecipientCount(conversation, followPeople);
+  const followingOpen =
+    open?.kind === 'message' && draft?.follows?.id === openId && followRecipients !== 0;
   const openConversation = conversations.find((one) => one.id === openId) ?? null;
   const followIds =
     open?.kind === 'message'
@@ -1214,8 +1220,6 @@ export function EventMessages({
   }, [countingId, countingSendsAt, countingShownAt, again]);
 
   const opened = detail?.id === openId ? detail : null;
-  const conversation = conversationMessage(detail, openId, newMessages);
-  const followPeople = messagePeople(conversation);
 
   const change = (next: (was: Draft) => Draft) =>
     setDraft((was) => (was == null ? was : next(was)));
@@ -1297,6 +1301,7 @@ export function EventMessages({
   const check = () => {
     if (draft == null || !writes || waits(draft.step) || draft.written.message.trim() === '')
       return;
+    if (draft.follows != null && followRecipients === 0) return;
     setTold((was) => toldAtSend(was, t('eventMessages.cancelledBack')));
     if (refusesAtOnce(stop?.stoppedAt)) {
       change((was) => ({ ...was, step: { kind: 'write' }, line: null, cancelled: false }));
@@ -1461,6 +1466,7 @@ export function EventMessages({
   const send = (written: Written, without: GuestMessageChannel[] = []) => {
     if (draft == null || waits(draft.step)) return;
     const follows = draft.follows?.id ?? null;
+    if (follows != null && followRecipients === 0) return;
 
     const beforeSend = cancelledChecks.current.get(follows ?? '') ?? 0;
     key.current = sendKey(
@@ -1631,6 +1637,13 @@ export function EventMessages({
         !saved?.awaitingOpen && currentDraft.current?.follows?.id === follows
           ? currentDraft.current
           : saved?.draft;
+      const first = sentDetails.current.get(follows);
+      const recipients =
+        first == null
+          ? ((openId === follows ? followRecipients : undefined) ??
+            was?.follows?.people ??
+            messagePeople(message))
+          : followUpRecipientCount(first, messagePeople(first));
       const returned: Draft = {
         ...NEW_DRAFT,
         written: {
@@ -1640,7 +1653,7 @@ export function EventMessages({
             was != null && !waits(was.step) && !was.scheduling ? was.written.message : '',
           ),
         },
-        follows: { id: follows, people: followPeople },
+        follows: { id: follows, people: recipients },
         cancelled: !phone,
       };
       cancelledChecks.current.set(follows, (cancelledChecks.current.get(follows) ?? 0) + 1);
@@ -1653,6 +1666,11 @@ export function EventMessages({
       setLater((was) => (was?.for === 'new' ? null : was));
       currentDraft.current = returned;
       setDraft(returned);
+      if (recipients === 0) {
+        readOut(t('eventMessages.cancelledSaid'));
+        setTimeout(() => moveScreenReaderFocus(headRef.current), SETTLED_MS);
+        return;
+      }
       setTimeout(() => focusField(bodyRef.current), SETTLED_MS);
       if (phone) tell(t('eventMessages.cancelledBack'));
       else readOut(t('eventMessages.cancelledBack'));
@@ -1848,6 +1866,7 @@ export function EventMessages({
     if (draft == null) return;
     const { written } = draft;
     const follows = draft.follows?.id ?? null;
+    if (follows != null && followRecipients === 0) return;
 
     if (follows == null && refusedTo(written.to)) {
       setLater(null);
@@ -2096,9 +2115,9 @@ export function EventMessages({
 
   /** Write a follow-up: the box opens under the conversation, To locked to whom its first message went. */
   const startFollow = () => {
-    if (!writes || openId == null) return;
+    if (!writes || openId == null || followRecipients == null || followRecipients === 0) return;
     if (draft?.follows?.id !== openId) {
-      setDraft({ ...NEW_DRAFT, follows: { id: openId, people: followPeople } });
+      setDraft({ ...NEW_DRAFT, follows: { id: openId, people: followRecipients } });
     }
     setTimeout(() => bodyRef.current?.focus(), SETTLED_MS);
   };
@@ -3361,7 +3380,7 @@ export function EventMessages({
           ))}
         {followingOpen && draft != null && (
           <>
-            <FollowLine count={draft.follows?.people ?? followPeople} />
+            <FollowLine count={followRecipients ?? draft.follows?.people ?? 0} />
             {draft.cancelled === true && draft.step.kind === 'write' && (
               <StatusLine words={t('eventMessages.cancelledBack')} />
             )}
@@ -3442,6 +3461,7 @@ export function EventMessages({
           locked
           off={footing === 'off'}
           reason={closedWords}
+          followRecipients={followRecipients}
           onOpen={startFollow}
         />
       );

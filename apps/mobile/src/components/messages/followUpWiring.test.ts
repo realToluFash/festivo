@@ -84,6 +84,33 @@ describe('Write a follow-up in the app (sc-129290)', () => {
     );
   });
 
+  it('counts the live audience under the mini composer and describes why it is off', () => {
+    const composer = readFileSync(join('src', 'components', 'messages', 'Composer.tsx'), 'utf8');
+    const mini = composer.slice(
+      composer.indexOf('export function MiniComposer('),
+      composer.indexOf('export function WhyNot('),
+    );
+
+    expect(page).toContain('followUpRecipientCount(conversation, followPeople)');
+    expect(opened).toContain('followRecipients={followRecipients}');
+    expect(mini).toContain("followRecipients === 0 ? t('eventMessages.noRecipientsLeft')");
+    expect(mini).toContain('const off = held || reason != null || unavailable != null;');
+    expect(mini).toContain('disabled={off}');
+    expect(mini).toContain('accessibilityHint={unavailable}');
+    expect(mini).toContain(
+      "unavailable ?? t('eventMessages.followLine', { count: followRecipients })",
+    );
+  });
+
+  it('restores the live audience after Cancel and uses the disabled composer when it reaches zero', () => {
+    expect(page).toContain('followUpRecipientCount(first, messagePeople(first))');
+    expect(page).toContain('follows: { id: follows, people: recipients }');
+    expect(opened).toContain(
+      '<FollowLine count={followRecipients ?? draft.follows?.people ?? 0} />',
+    );
+    expect(page).toContain('draft?.follows?.id === openId && followRecipients !== 0');
+  });
+
   it('locks To while the follow-up is written', () => {
     expect(opened).toMatch(/<ToHead[\s\S]*?locked=\{followTo\}/);
   });

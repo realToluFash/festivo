@@ -498,6 +498,103 @@ describe('Messages at a desk (sc-3942)', () => {
     expect(await screen.findByRole('button', { name: 'All guests' })).toBeTruthy();
   });
 
+  it.each([
+    [1, false],
+    [0, false],
+    [1, true],
+    [0, true],
+  ])(
+    'shows the live follow-up audience when %i remain (cancel a countdown: %s)',
+    async (remaining, cancel) => {
+      const first = {
+        ...SENT,
+        state: 'sent',
+        follows: null,
+      };
+      const beforeCancel = remaining + 1;
+      let recipients = cancel ? beforeCancel : remaining;
+      const message = () => ({
+        ...first,
+        followUpRecipients: recipients,
+        noRecipientsLeft: recipients === 0,
+        deliveries: SENT.deliveries.slice(0, recipients),
+        reached: recipients,
+      });
+      const follow = {
+        ...first,
+        id: 'm_2',
+        firstLine: 'Gates open at six',
+        message: 'Gates open at six',
+        state: 'countdown',
+        goes: 'countdown',
+        sendsAt: new Date(Date.now() + 10_000).toISOString(),
+        reached: 0,
+        people: beforeCancel,
+        deliveries: [],
+        follows: first.id,
+      };
+      const requests = onMessages({
+        'GET /api/events/ev_1/messages': () => {
+          const { message: _body, deliveries, ...summary } = message();
+          return json({ messages: [{ ...summary, deliveries: deliveries.length }] });
+        },
+        'GET /api/events/ev_1/messages/m_1': () => json({ message: message() }),
+        'GET /api/events/ev_1/messages/m_2': () => json({ message: follow }),
+        'POST /api/events/ev_1/messages/check': () =>
+          json({ people: beforeCancel, toldByEmail: beforeCancel, cantBeTold: [] }),
+        'POST /api/events/ev_1/messages': () =>
+          json({ id: follow.id, queued: {}, notSent: {}, goesAt: null }, 202),
+        'DELETE /api/events/ev_1/messages/m_2/countdown': () => {
+          recipients = remaining;
+          return new Response(null, { status: 204 });
+        },
+      });
+
+      fireEvent.click(await screen.findByRole('button', { name: /Dinner starts at seven/ }));
+      const mini = await screen.findByRole('textbox', { name: 'Write a follow-up' });
+      if (cancel) {
+        fireEvent.change(mini, { target: { value: 'G' } });
+        writeMessage(await screen.findByRole('textbox', { name: 'Message' }), follow.message);
+        fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+        fireEvent.click(
+          within(await screen.findByRole('alertdialog')).getByRole('button', {
+            name: beforeCancel === 1 ? 'Send to 1 person' : 'Send to 2 people',
+          }),
+        );
+        fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+      }
+      if (remaining === 0) {
+        const description = 'No recipients remain on the guest list';
+        const field = await screen.findByRole('textbox', {
+          name: 'Write a follow-up',
+          description,
+        });
+        const send = screen.getByRole('button', { name: 'Send', description });
+        expect(field.hasAttribute('disabled')).toBe(true);
+        expect(send.getAttribute('aria-disabled')).toBe('true');
+        fireEvent.click(send);
+        expect(screen.queryByRole('textbox', { name: 'Message' })).toBeNull();
+        expect(
+          requests.filter(({ line }) => line === 'POST /api/events/ev_1/messages'),
+        ).toHaveLength(cancel ? 1 : 0);
+      } else {
+        if (cancel) {
+          const field = await screen.findByRole('textbox', { name: 'Message' });
+          expect(field.textContent).toBe(follow.message);
+          expect(screen.queryByRole('textbox', { name: 'Write a follow-up' })).toBeNull();
+        } else {
+          expect(mini.hasAttribute('disabled')).toBe(false);
+        }
+        expect(await screen.findByText('Reached 1 of 1')).toBeTruthy();
+        expect(
+          screen.getByText(
+            'A follow-up goes to the same 1 guest, under the first message on their page.',
+          ),
+        ).toBeTruthy();
+      }
+    },
+  );
+
   it('threads a follow-up under its message, and writes the next one into the same conversation', async () => {
     const FOLLOW = {
       ...SENT,

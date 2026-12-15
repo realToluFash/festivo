@@ -20,11 +20,11 @@ const followUp = between('} else if (snapshot.follows != null) {', '} else {');
 describe('a Cancel that stops a follow-up shows it was cancelled, as New’s does (sc-161764)', () => {
   it('shows the banner on a phone and the line above the field on a tablet', () => {
     expect(followUp).toMatch(
-      /follows: \{ id: follows, people: followPeople \},\s*cancelled: !phone,/,
+      /follows: \{ id: follows, people: recipients \},\s*cancelled: !phone,/,
     );
     expect(followUp).toContain("if (phone) tell(t('eventMessages.cancelledBack'));");
     expect(page).toMatch(
-      /<FollowLine count=\{draft\.follows\?\.people \?\? followPeople\} \/>\s*\{draft\.cancelled === true && draft\.step\.kind === 'write' && \(\s*<StatusLine words=\{t\('eventMessages\.cancelledBack'\)\} \/>/,
+      /<FollowLine count=\{followRecipients \?\? draft\.follows\?\.people \?\? 0\} \/>\s*\{draft\.cancelled === true && draft\.step\.kind === 'write' && \(\s*<StatusLine words=\{t\('eventMessages\.cancelledBack'\)\} \/>/,
     );
   });
 

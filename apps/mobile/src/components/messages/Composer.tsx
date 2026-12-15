@@ -598,6 +598,7 @@ export function MiniComposer({
   off: held = false,
   placeholder: words,
   locked = false,
+  followRecipients,
   onOpen,
 }: {
   to: string;
@@ -606,10 +607,12 @@ export function MiniComposer({
   /** Write a follow-up under a sent message; Write to your guests otherwise. */
   placeholder?: string | undefined;
   locked?: boolean;
+  followRecipients?: number | undefined;
   onOpen: (picking: boolean) => void;
 }) {
   const { t } = useTranslation();
-  const off = held || reason != null;
+  const unavailable = followRecipients === 0 ? t('eventMessages.noRecipientsLeft') : undefined;
+  const off = held || reason != null || unavailable != null;
   const placeholder = words ?? t('eventMessages.writeToGuests');
 
   return (
@@ -628,6 +631,7 @@ export function MiniComposer({
           style={({ pressed }) => [styles.miniField, pressed && styles.pressed]}
           accessibilityRole="button"
           accessibilityLabel={reason == null ? placeholder : `${placeholder}, ${reason}`}
+          accessibilityHint={unavailable}
           accessibilityState={{ disabled: off }}
           testID="messages.mini"
         >
@@ -637,6 +641,14 @@ export function MiniComposer({
         </Pressable>
         <SendButton on={false} why={reason} testID="messages.mini.send" />
       </View>
+      {followRecipients != null && (
+        <View style={styles.miniFollow} testID="messages.mini.follow">
+          <MessageGlyph name="group" size={15} ink={INK2} weight={2.1} />
+          <Text size={13.5} weight="medium" style={[styles.secondary, styles.grow]}>
+            {unavailable ?? t('eventMessages.followLine', { count: followRecipients })}
+          </Text>
+        </View>
+      )}
     </View>
   );
 }
@@ -776,6 +788,7 @@ const styles = StyleSheet.create({
   miniTo: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   miniRow: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
   miniField: { flex: 1, minHeight: tokens.sizeHit, justifyContent: 'center' },
+  miniFollow: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceSm },
   whyNot: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceXs },
   whyMark: { paddingTop: 2 },
   whyWords: { flex: 1, lineHeight: 14 * 1.4 },

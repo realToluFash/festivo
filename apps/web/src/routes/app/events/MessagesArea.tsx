@@ -62,6 +62,7 @@ import {
   dayLineWords,
   rowWhen,
   followUpBusy,
+  followUpRecipientCount,
   listFormat,
   messageDayAt,
   messageSegments,
@@ -942,6 +943,7 @@ export function MessagesArea({
     first: Extract<Pane, { kind: 'compose' }>,
     end?: HTMLElement | null,
     onCover?: (covered: boolean) => void,
+    followCount?: number,
   ): ReactNode {
     const follows = first.follows?.id;
     const isOpen = () => visible.current === first;
@@ -951,6 +953,7 @@ export function MessagesArea({
         key={`compose${first.seed ?? ''}`}
         desk={desk}
         first={first}
+        followCount={followCount}
         onWords={first === pane && !automatic ? setWords : undefined}
         end={end}
         onCover={onCover}
@@ -1255,13 +1258,15 @@ export function MessagesArea({
                     ? undefined
                     : latestStream.current.get(message.follows)?.message;
                 const follows =
-                  draft?.follows ??
-                  (message.follows == null
-                    ? null
+                  message.follows == null
+                    ? (draft?.follows ?? null)
                     : {
                         id: message.follows,
-                        count: (first ?? message).people ?? peopleOf(first ?? message),
-                      });
+                        count:
+                          first == null
+                            ? (draft?.follows?.count ?? message.people ?? peopleOf(message))
+                            : followUpRecipientCount(first, first.people ?? peopleOf(first)),
+                      };
                 const current = visible.current;
                 const openConversation =
                   current?.kind === 'message'
@@ -1324,7 +1329,7 @@ export function MessagesArea({
                     cancelled: true,
                   };
                   setPane(returned);
-                  focus('body');
+                  focus(follows?.count === 0 ? 'heading' : 'body');
                 } else if (!invite && follows == null) {
                   setWaitingNews((was) =>
                     keepWaitingNew(was, {
@@ -1348,7 +1353,9 @@ export function MessagesArea({
                 focus('body');
               }}
               follow={
-                pane.kind === 'compose' ? (end, onCover) => composer(pane, end, onCover) : undefined
+                pane.kind === 'compose'
+                  ? (end, onCover, count) => composer(pane, end, onCover, count)
+                  : undefined
               }
               resend={
                 pane.kind === 'message' && pane.resend != null ? (
@@ -1908,7 +1915,10 @@ function MiniComposer({
   onWrite: (openTo: boolean, body: string) => void;
 }) {
   const { t } = useTranslation();
-  const off = desk.whyOff != null;
+  const nobodyId = useId();
+  const nobody = follows === 0;
+  const describedBy = nobody ? [desk.whyOff, nobodyId].filter(Boolean).join(' ') : desk.whyOff;
+  const off = describedBy != null;
 
   if (!desk.manage) {
     return (
@@ -1929,7 +1939,7 @@ function MiniComposer({
             className="mg-to-chip"
             aria-haspopup="dialog"
             aria-expanded="false"
-            aria-describedby={desk.whyOff}
+            aria-describedby={describedBy}
             onClick={() => onWrite(true, '')}
             {...offButton(off)}
           >
@@ -1943,7 +1953,7 @@ function MiniComposer({
           className="mg-mini-field"
           placeholder={placeholder}
           aria-label={placeholder}
-          aria-describedby={desk.whyOff}
+          aria-describedby={describedBy}
           data-focus="follow"
           disabled={off}
           value=""
@@ -1953,24 +1963,26 @@ function MiniComposer({
           type="button"
           className="mg-send is-off"
           aria-label={t('eventMessages.send')}
-          aria-describedby={desk.whyOff}
+          aria-describedby={describedBy}
           {...offButton(true, { dim: false })}
         >
           <Glyph name="send" size={20} weight={2.4} />
         </button>
       </div>
-      {follows != null && <FollowLine count={follows} />}
+      {follows != null && <FollowLine count={follows} nobodyId={nobody ? nobodyId : undefined} />}
     </div>
   );
 }
 
-function FollowLine({ count }: { count: number }) {
+function FollowLine({ count, nobodyId }: { count: number; nobodyId?: string | undefined }) {
   const { t } = useTranslation();
 
   return (
-    <p className="mg-follow-line">
+    <p className="mg-follow-line" id={nobodyId}>
       <Glyph name="group" size={15} weight={2.1} />
-      {t('eventMessages.followLine', { count })}
+      {nobodyId == null
+        ? t('eventMessages.followLine', { count })
+        : t('eventMessages.noRecipientsLeft')}
     </p>
   );
 }
@@ -2028,6 +2040,7 @@ function useMessageRequestKey() {
 function ComposePane({
   desk,
   first,
+  followCount,
   end,
   onCover,
   onWho,
@@ -2040,6 +2053,7 @@ function ComposePane({
 }: {
   desk: Desk;
   first: Draft;
+  followCount?: number | undefined;
   /** A follow-up's place at the end of its conversation, where its check goes (sc-131925). */
   end?: HTMLElement | null | undefined;
   onCover?: ((covered: boolean) => void) | undefined;
@@ -2681,7 +2695,7 @@ function ComposePane({
             <span>{previewOff}</span>
           </p>
         )}
-        {first.follows != null && <FollowLine count={first.follows.count} />}
+        {first.follows != null && <FollowLine count={followCount ?? first.follows.count} />}
       </form>
       {readOnly.dialog}
     </div>
@@ -4230,14 +4244,14 @@ function MessagePane({
   onFollow: (who: Who, body: string, count: number) => void;
   /** The follow-up being written, at the foot in place of Write a follow-up, its check at the end of the conversation (sc-131925). */
   follow?:
-    ((end: HTMLElement | null, onCover: (covered: boolean) => void) => ReactNode) | undefined;
+    | ((end: HTMLElement | null, onCover: (covered: boolean) => void, count: number) => ReactNode)
+    | undefined;
   resend?: ReactNode;
 }) {
   const { t } = useTranslation();
   const [over, setOver] = useState(0);
   const [end, setEnd] = useState<HTMLLIElement | null>(null);
   const [cover, setCover] = useState(false);
-  const covered = follow != null && cover;
   const [ended, setEnded] = useState<ReadonlyMap<string, string>>(new Map());
   /** From its first read as counting down here until its queued line is said, a message draws no queued line and reads as sending once sent; one already done by then reads as sending, its line drawn, until who it reached is said (sc-165308). */
   const [untold, setUntold] = useState<ReadonlySet<string>>(new Set());
@@ -4486,6 +4500,9 @@ function MessagePane({
 
   const title = titleOf(message, t);
   const people = message.people ?? reachedOf(message).of;
+  const followRecipients = followUpRecipientCount(message, people);
+  const writingFollow = followRecipients === 0 ? undefined : follow;
+  const covered = writingFollow != null && cover;
   const shown = [message, ...rest.filter((one) => one != null && one !== 'failed')];
   const opens = opensDay(shown, desk.event.timeZone);
   const dayRule = (one: GuestMessageDetails) =>
@@ -4606,7 +4623,7 @@ function MessagePane({
               />
             </li>
           ))}
-          {follow != null && <li ref={setEnd} className="mg-stream-end" />}
+          {writingFollow != null && <li ref={setEnd} className="mg-stream-end" />}
         </ol>
       )}
       {!covered && unsent(message.state) && halt.stop != null && (
@@ -4627,15 +4644,15 @@ function MessagePane({
           onSaved={(version) => setEditing({ ...editing, version })}
         />
       )}
-      {follow?.(end, setCover)}
+      {writingFollow?.(end, setCover, followRecipients)}
       {resend}
-      {follow == null && resend == null && !unsent(message.state) && (
+      {writingFollow == null && resend == null && !unsent(message.state) && (
         <MiniComposer
           desk={desk}
           chip={audienceWords(message, t)}
           placeholder={t('eventMessages.writeFollowUp')}
-          follows={people}
-          onWrite={(_openTo, body) => onFollow(followWho(message), body, people)}
+          follows={followRecipients}
+          onWrite={(_openTo, body) => onFollow(followWho(message), body, followRecipients)}
         />
       )}
     </div>
