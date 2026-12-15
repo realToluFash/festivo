@@ -11,6 +11,8 @@ appId: host.exp.Exponent
 - tapOn: { id: 'account.confirm.continue' }
 - assertVisible: { id: 'account.confirm.continue' }
 - takeScreenshot: ios-continue-checking-2
+- extendedWaitUntil:
+    { notVisible: { id: 'account.confirm.continue', enabled: false }, timeout: 15000 }
 - waitForAnimationToEnd: { timeout: 6000 }
 - assertVisible: { id: 'account.confirm.continue' }
 - takeScreenshot: ios-confirm-refusal-2

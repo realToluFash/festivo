@@ -11,4 +11,5 @@ appId: host.exp.Exponent
 - extendedWaitUntil: { visible: { id: 'account.promote.confirm' }, timeout: 10000 }
 - tapOn: { id: 'account.promote.confirm' }
 - extendedWaitUntil: { visible: { id: 'account.confirm.continue' }, timeout: 10000 }
+- hideKeyboard
 - takeScreenshot: confirm-blank
