@@ -80,7 +80,7 @@ export const BW = {
   noEmailGroup: 'No email address',
   noEmailCount: (count: number) =>
     count === 1 ? '1 with no email address' : `${count} with no email address`,
-  notSentCount: (count: number) => `${count} not sent`,
+  notSentCount: (count: number) => `${count} not sent: too late`,
   day: 'Fri, Dec 18',
   row: 'Dec 18',
   at: '10:00',
