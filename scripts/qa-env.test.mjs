@@ -23,6 +23,7 @@ import { inflateSync } from 'node:zlib';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
+  servicesAfterMigrations,
   deliveredReport,
   talkbackConsoleRotation,
   talkbackSaid,
@@ -414,12 +415,38 @@ describe('the QA .env against compose.yaml', () => {
     expect(scheduler).toContain('supercronic -json /app/config/crontab');
   });
 
+  it('backs off the waiting workers: a doubling sleep from 15 s, capped at 120 s', () => {
+    const root = fileURLToPath(new URL('..', import.meta.url));
+    const config = spawnSync(
+      'docker',
+      ['compose', '--profile', 'scheduler', 'config', '--format', 'json'],
+      {
+        cwd: root,
+        encoding: 'utf8',
+      },
+    );
+    expect(config.status, config.stderr).toBe(0);
+    const services = JSON.parse(config.stdout).services;
+    const waiting = servicesAfterMigrations(services);
+    expect(waiting).toContain('scheduler');
+    expect(waiting.length).toBeGreaterThan(2);
+    for (const name of waiting) {
+      const script = services[name].command.join(' ');
+      expect(script, name).toContain('wait=15;');
+      expect(script, name).toContain('sleep $$wait');
+      expect(script, name).toContain('[ $$wait -ge 120 ] || wait=$$((wait * 2))');
+      expect(script, name).not.toContain('sleep 15');
+    }
+  });
+
   it("prints the crontab's job lines before the scheduler hands over to supercronic", () => {
     const scheduler = /\n {2}scheduler:\n([\s\S]*?)\n\n/.exec(compose)?.[1] ?? '';
     const print = scheduler.indexOf("grep -E '^[[:space:]]*[^#[:space:]]' /app/config/crontab;");
     expect(print).toBeGreaterThan(-1);
     expect(print).toBeLessThan(scheduler.indexOf('exec supercronic'));
-    expect(scheduler.replaceAll('${SCHEDULER_DELAY_SECONDS:-0}', '')).not.toContain('$');
+    expect(
+      scheduler.replaceAll('${SCHEDULER_DELAY_SECONDS:-0}', '').replaceAll('$$', ''),
+    ).not.toContain('$');
   });
 
   it("starts no two stacks' jobs in the same second, and a stack with no delay reads the file itself", () => {
