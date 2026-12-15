@@ -16,7 +16,7 @@ appId: host.exp.Exponent
 - waitForAnimationToEnd:
     timeout: 3000
 - assertNotVisible:
-    text: 'Invitation'
+    text: '{{t:membersScreen.how.invitation}}'
     childOf:
       id: 'messages.invitation.card'
 - takeScreenshot: ${NAME}-filled

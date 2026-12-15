@@ -63,7 +63,7 @@ onFlowComplete:
       id: 'messages.invitation.card'
     timeout: 11000
 - assertVisible:
-    text: 'Invitation'
+    text: '{{t:membersScreen.how.invitation}}'
     childOf:
       id: 'messages.invitation.card'
 - takeScreenshot: ${NAME}-3-settled
@@ -76,7 +76,7 @@ onFlowComplete:
     timeout: 8000
     optional: true
 - assertVisible:
-    text: 'Invitation'
+    text: '{{t:membersScreen.how.invitation}}'
     childOf:
       id: 'messages.invitation.card'
 - takeScreenshot: ${NAME}-4-after-unpause
@@ -114,7 +114,7 @@ onFlowComplete:
 - waitForAnimationToEnd:
     timeout: 3000
 - assertNotVisible:
-    text: 'Invitation'
+    text: '{{t:membersScreen.how.invitation}}'
     childOf:
       id: 'messages.invitation.card'
 - takeScreenshot: ${NAME}-5-reopened
