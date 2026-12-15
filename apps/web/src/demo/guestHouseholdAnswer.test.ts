@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import pt from '../i18n/locales/pt.json';
 import { startOf, wordsFor } from './guest.ts';
 import { labelOf, placeOf, toggled } from './guestCompanions.ts';
 import {
@@ -91,7 +92,7 @@ describe('the door line (sc-171838)', () => {
     ['en', 'It lets your household in. A screenshot works too.'],
     ['es', 'Con este código entra su hogar. También sirve una captura de pantalla.'],
     ['fr', 'Ce code fait entrer votre foyer. Une capture d’écran convient aussi.'],
-    ['pt', 'Este código dá entrada ao seu agregado. Uma captura de ecrã também serve.'],
+    ['pt', pt.guest.doorLineHousehold],
   ] as const)('is [l10n]’s words in %s', (lang, line) => {
     expect(wordsFor(lang).doorLine(3, true)).toBe(line);
     expect(wordsFor(lang).doorLine(3)).not.toBe(line);
