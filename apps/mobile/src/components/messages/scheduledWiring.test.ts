@@ -220,9 +220,7 @@ describe('a refused save (qa4, #130201)', () => {
 
 describe('the list of messages (qa4, #130209)', () => {
   it('titles Done whenever it has a row, Scheduled or not', () => {
-    expect(page).toContain(
-      "const doneItems = listed.filter((one) => sectionOf(one) === 'done').map(itemOf);",
-    );
+    expect(page).toContain("const doneItems = sectionItems('done');");
     expect(page).toContain("...listed.filter((one) => sectionOf(one) === 'sending').map(itemOf)");
     expect(page).toMatch(
       /\{list\.kind === 'loaded' && doneItems\.length > 0 && \(\s*<>\s*<SectionTitle word=\{t\('eventMessages\.doneHeading'\)\} \/>/,

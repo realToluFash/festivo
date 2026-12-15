@@ -46,14 +46,14 @@ export const sayNotice = {
   moveHint: (address: string, guest: string) =>
     `Messages from ${address}, and later ones, move to ${guest} in this event. Their own contact details don’t change.`,
   moveHintEmail: (guest: string) =>
-    `Messages from this email address, and later ones, move to ${guest} in this event. Their own contact details don’t change.`,
+    `Existing and future messages from this email address will move to ${guest} in this event. The guest’s contact details stay the same.`,
   moveHintNumber: (guest: string) =>
-    `Messages from this phone number, and later ones, move to ${guest} in this event. Their own contact details don’t change.`,
+    `Existing and future messages from this phone number will move to ${guest} in this event. The guest’s contact details stay the same.`,
   senderEmail: 'Email address',
   senderNumber: 'Phone number',
   senderEmailNth: (n: number) => `Email address ${n}`,
   senderNumberNth: (n: number) => `Phone number ${n}`,
-  senderLast: (line: string, time: string) => `${line} · last message ${time}`,
+  senderLast: (line: string, time: string) => `${line} · last message at ${time}`,
   matchHintNoAddress: (guest: string) =>
     `Later emails from this sender land on ${guest} in this event. Their own contact details don’t change.`,
   matchedLineNoAddress: (guest: string, name: string) =>

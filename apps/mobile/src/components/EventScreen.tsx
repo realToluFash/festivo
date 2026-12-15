@@ -94,6 +94,7 @@ import { type BudgetBack, EventBudget } from './budget/EventBudget.tsx';
 import { ReportsCosts } from './reports/ReportsCosts.tsx';
 import type { SeatingOpens } from '../kit/seatingTap.ts';
 import { EventSeating } from './seating/EventSeating.tsx';
+import { useConversationBadge } from './messages/useConversationBadge.ts';
 import { EventMessages, type PageBack } from './messages/EventMessages.tsx';
 import { EventNotFound, EventsFailed, OutsideNotFound, usePhaseOf } from './Events.tsx';
 import { Refreshing } from './Refreshing.tsx';
@@ -281,6 +282,9 @@ export function EventScreen({
   const top = eventTop(kind, area, opened.kind);
   const { cardNamed, areaTitled } = top;
   const event = opened.kind === 'loaded' ? opened.event : null;
+  const messageBadge = useConversationBadge(
+    event?.permissions.includes('messages.read') ? event.id : null,
+  );
   const told = useTellGuests({
     event: outside == null ? event : null,
     phone,
@@ -688,6 +692,7 @@ export function EventScreen({
         top.inEvent
           ? {
               area,
+              messageBadge,
               onArea: (next: EventPlace) =>
                 next === 'budget' && area === 'budget' && budgetBack != null
                   ? budgetBack.toTab()
