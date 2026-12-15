@@ -202,6 +202,21 @@ describe('Costs (sc-164045)', () => {
     expect(screen.queryByRole('button', { name: CSW.saveCosts })).toBeNull();
   });
 
+  it('keeps the Costs title over the cannot-reach card, as Menu does', SLOW, async () => {
+    await open('costsCannotReach');
+    expect(screen.getByRole('heading', { level: 2, name: CSW.cannotReach })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: CSW.tryAgain }));
+    expect(await screen.findByRole('button', { name: CSW.saveCosts }, WAIT)).toBeTruthy();
+  });
+
+  it('asks before leaving in the shared dialog, Keep editing first', SLOW, async () => {
+    await open('costsLeave');
+    const ask = await screen.findByRole('alertdialog', { name: CSW.leaveTitle }, WAIT);
+    const buttons = Array.from(ask.querySelectorAll('button')).map((one) => one.textContent);
+    expect(buttons).toEqual([CSW.keepEditing, CSW.leave]);
+    expect(document.activeElement?.textContent).toBe(CSW.keepEditing);
+  });
+
   it('is not found without budget.read or menu.manage', SLOW, async () => {
     for (const more of ['&budget=no', '&manage=no']) {
       cleanup();
