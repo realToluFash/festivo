@@ -7093,7 +7093,7 @@
     "creditsLeft_other": "{{count, number}} credits left",
     "drafting": "Drafting from {{client}}’s enquiry…",
     "proposed": "Proposed",
-    "proposedFor": "Proposed for {{field}}. {{source}}",
+    "proposedFor": "Proposal for {{field}}. {{source}}",
     "accept": "Accept",
     "dismiss": "Dismiss",
     "acceptField": "Accept {{field}}",
