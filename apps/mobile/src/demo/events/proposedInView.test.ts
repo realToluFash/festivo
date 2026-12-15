@@ -37,15 +37,15 @@ describe('Proposed and its source line are one stop named for its field (sc-3123
   const strip = between(draft, 'const strip = ', '<View style={styles.actions}>');
 
   it('wraps the mark and the source in the one accessible view', () => {
-    const stop = between(
-      strip,
-      '<View accessible accessibilityLabel={AD.proposedFor(',
-      '\n        </View>',
-    );
+    const stop = between(strip, 'accessibilityLabel={AD.proposedFor(', '\n        </View>');
 
     expect(strip.match(/\baccessible\b/gu)).toHaveLength(1);
     expect(stop).toContain('{AD.proposed}');
     expect(stop).toContain('{source}');
+  });
+
+  it('lets the mark hug its word, as the product does (#179154)', () => {
+    expect(between(strip, '<View\n          accessible', '>')).toContain('style={styles.strip}');
   });
 });
 
@@ -57,5 +57,24 @@ describe('NewEvent.tsx focuses a field without raising the keys', () => {
     expect(path.match(/\bfocus\w*\(/gu), 'focusChecked and focus() raise hidden keys.').toEqual([
       'focusRefused(',
     ]);
+  });
+});
+
+describe('NewEvent.tsx puts each proposal where the product does (#179154, #179157)', () => {
+  it('reads Host under the first name and Venue name under Venue name', () => {
+    expect(newEvent).toContain("afterFirstName={assistant?.strip('host')}");
+    expect(newEvent).toContain("afterName={assistant?.strip('venueName')}");
+  });
+
+  it('leaves the 12 pt under the date lines to DatePair alone (#179537)', () => {
+    const edits = readFileSync(join('src', 'components', 'EventEdits.tsx'), 'utf8');
+    expect(edits).toContain('style={hasLines && styles.proposalAfterLines}');
+    expect(edits).toContain('proposalAfterLines: { marginTop: tokens.spaceLg - tokens.spaceXs }');
+    expect(newEvent).toContain("proposal={assistant?.strip('start')}");
+    expect(newEvent).toContain("proposal={assistant?.strip('end')}");
+    expect(
+      newEvent,
+      'DatePair adds the 12 pt: NewEvent.tsx adds no margin of its own.',
+    ).not.toMatch(/marginTop: tokens\.spaceLg - tokens\.spaceXs/u);
   });
 });

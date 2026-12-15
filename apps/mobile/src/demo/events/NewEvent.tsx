@@ -469,9 +469,9 @@ export function NewEventScreen({
             refs={hostRefs}
             off={busy}
             onSaid={setSaid}
+            afterFirstName={assistant?.strip('host')}
             testID="events.new.hosts"
           />
-          {assistant?.strip('host')}
         </Part>
         {enquiry.lead}
 
@@ -494,6 +494,7 @@ export function NewEventScreen({
             firstRef={startRef}
             onPick={(mode) => !busy && pickStart(mode)}
             testID="events.new.start"
+            proposal={assistant?.strip('start')}
           >
             {shown.startsAt != null && <AlertLine text={shown.startsAt} />}
             {skipped != null && (
@@ -501,7 +502,6 @@ export function NewEventScreen({
                 {skipped}
               </Text>
             )}
-            {assistant?.strip('start')}
           </DatePair>
           <DatePair
             label={W.ends}
@@ -511,6 +511,7 @@ export function NewEventScreen({
             firstRef={endRef}
             onPick={(mode) => !busy && pickEnd(mode)}
             testID="events.new.end"
+            proposal={assistant?.strip('end')}
           >
             {shown.endsAt != null ? (
               <AlertLine text={shown.endsAt} />
@@ -523,7 +524,6 @@ export function NewEventScreen({
                 {W.endsHint}
               </Text>
             )}
-            {assistant?.strip('end')}
           </DatePair>
         </Part>
 
@@ -550,9 +550,9 @@ export function NewEventScreen({
             addressRef={addressRef}
             off={busy}
             listInSight
+            afterName={assistant?.strip('venueName')}
             testID="events.new.venue"
           />
-          {assistant?.strip('venueName')}
           <ArrivalNoteField
             note={typed.note}
             onNote={(note) => !busy && change({ note })}
