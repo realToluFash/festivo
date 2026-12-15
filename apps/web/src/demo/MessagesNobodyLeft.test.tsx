@@ -41,6 +41,9 @@ describe('an invitation whose every guest has since gone (sc-174692)', () => {
       expect(screen.queryByText(/Reached 0 of 0/u)).toBeNull();
       expect(screen.queryByText(/now Invited, by Soirely/u)).toBeNull();
       expect(screen.getByRole('button', { name: 'Who it reached' })).toBeDefined();
+      const card = screen.getByText('Invitation', { selector: '.mg-soirely-title' });
+      expect(card.parentElement?.textContent).toBe('Invitation');
+      expect(screen.queryByText(/an invitation from/u)).toBeNull();
     },
   );
 

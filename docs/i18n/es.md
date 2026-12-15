@@ -50,6 +50,8 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **15 dic. 2026. Conversaciones de invitados en Mensajes** (sc-173030 para sc-3976). «Pendiente de usted» es el nombre de la sección a la que vuelve la conversación cuando llega otra respuesta. Un remitente queda «vinculado» a un invitado. «Cambiar de invitado» mueve los mensajes en este evento y conserva los datos de contacto. En el editor, la respuesta aparece en la página y Soirely envía un «aviso» por el canal elegido.
+
 - **15 dic. 2026. Aviso de espera en Avisar a los invitados** (sc-175678, `web|mobile:tellGuests`). Para los dos canales de pago, «SMS o mensaje de WhatsApp» en singular y «mensajes por SMS y WhatsApp» en plural. La frase «Los correos se enviarán de todos modos.» aparece si el envío incluye correo.
 
 - **15 dic. 2026. Avisos de cambios en un evento** (sc-152062, sc-4330). Use

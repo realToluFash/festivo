@@ -325,13 +325,21 @@ export function StreamItems({ thread }: { thread: ConvoId }) {
         <DayRule>{INVITE.day}</DayRule>
         <SystemLine glyph="events">{filled(MW.sentWhenLive, { name: READER })}</SystemLine>
         <SoirelyCard
-          title={filled(MW.inviteSubject, { event: EVENT_NAME, hosts: HOSTS })}
-          lines={[
-            filled(MW.dear, { greeting: 'Kwame Mensah' }),
-            filled(MW.invitedOn, { event: EVENT_NAME, date: INVITE.date }),
-            filled(MW.willYou, { replyBy: INVITE.by }),
-            [MW.replyYes, MW.replyNo, MW.replyNotSure].join(' · '),
-          ]}
+          title={
+            inbox.inviteGone === true
+              ? MW.invitation
+              : filled(MW.inviteSubject, { event: EVENT_NAME, hosts: HOSTS })
+          }
+          lines={
+            inbox.inviteGone === true
+              ? []
+              : [
+                  filled(MW.dear, { greeting: 'Kwame Mensah' }),
+                  filled(MW.invitedOn, { event: EVENT_NAME, date: INVITE.date }),
+                  filled(MW.willYou, { replyBy: INVITE.by }),
+                  [MW.replyYes, MW.replyNo, MW.replyNotSure].join(' · '),
+                ]
+          }
           bits={[ownWords]}
         />
         <li className="mg-said is-host">
