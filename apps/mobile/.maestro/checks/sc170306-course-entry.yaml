@@ -8,6 +8,7 @@ appId: host.exp.Exponent
 - tapOn: { id: 'audit.entry.${TWO}' }
 - waitForAnimationToEnd: { timeout: 5000 }
 - extendedWaitUntil: { visible: '.*19:30 → 20:30.*', timeout: 15000 }
+- assertVisible: '.*Choose by: .* → .*'
 - takeScreenshot: course-entry-two
 - tapOn: { id: 'audit.entry.done', optional: true } # the tablet's sheet
 - openLink: ${METRO_URL}/--/settings/data-and-control/audit-log
@@ -16,4 +17,6 @@ appId: host.exp.Exponent
 - tapOn: { id: 'audit.entry.${THREE}' }
 - waitForAnimationToEnd: { timeout: 5000 }
 - extendedWaitUntil: { visible: '.*20:00 → 21:00.*', timeout: 15000 }
+- assertVisible: '.*Name: .* → .*'
+- assertVisible: '.*Choose by: .* → .*'
 - takeScreenshot: course-entry-three

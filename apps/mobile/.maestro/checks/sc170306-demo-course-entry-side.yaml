@@ -10,4 +10,5 @@ appId: host.exp.Exponent
 - openLink: ${METRO_URL}/--/demo/settings/data-and-control/audit-log?state=detail_course
 - waitForAnimationToEnd: { timeout: 8000 }
 - extendedWaitUntil: { visible: '.*19:30 → 20:30.*', timeout: 30000 }
+- assertVisible: '.*Choose by: .* → .*'
 - takeScreenshot: demo-course-entry
