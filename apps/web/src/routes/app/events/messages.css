@@ -1224,7 +1224,7 @@ textarea.mg-field::placeholder {
   align-self: center;
 }
 
-.ev-msgs:has(> :is(.mg-moved, .cw-top)) {
+.ev-msgs:has(> :is(.mg-moved, .messages-credits-banners)) {
   flex-direction: column;
 }
 

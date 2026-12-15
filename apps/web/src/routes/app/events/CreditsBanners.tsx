@@ -68,7 +68,7 @@ export function CreditsBanners({
   };
 
   return (
-    <div className="cw-top">
+    <div className="messages-credits-banners">
       {shown.map(({ warning, leaving }) => (
         <Banner
           key={warning.id}
@@ -97,7 +97,7 @@ function useLeaving(
   }
 
   useLayoutEffect(() => {
-    if (document.activeElement?.closest('.cw-banner.is-leaving') != null)
+    if (document.activeElement?.closest('.credits-warning-banner.is-leaving') != null)
       document.querySelector<HTMLElement>('[data-focus="title"]')?.focus();
   }, [gone]);
 
@@ -125,25 +125,29 @@ function Banner({
   way: React.ReactNode;
 }) {
   const { t } = useTranslation();
-  const id = `cw-title-${warning.id}`;
+  const id = `credits-warning-title-${warning.id}`;
 
   return (
     <section
       className={
-        leaving ? 'cw-banner is-leaving' : arriving ? 'cw-banner is-arriving' : 'cw-banner'
+        leaving
+          ? 'credits-warning-banner is-leaving'
+          : arriving
+            ? 'credits-warning-banner is-arriving'
+            : 'credits-warning-banner'
       }
       aria-labelledby={id}
       aria-hidden={leaving || undefined}
       data-cw={warning.message}
     >
       <Glyph name="warn" size={20} weight={2.2} />
-      <div className="cw-words">
-        <h2 id={id} className="cw-title">
+      <div className="credits-warning-words">
+        <h2 id={id} className="credits-warning-title">
           {t('eventMessages.creditsWarning.title', {
             message: t(MESSAGE_NAME[warning.message]),
           })}
         </h2>
-        <p className="cw-text">
+        <p className="credits-warning-text">
           {t('eventMessages.creditsWarning.text', {
             date: sendsOn(warning, t),
             count: warning.credits,
@@ -159,7 +163,7 @@ function AddCredits() {
   const { t } = useTranslation();
 
   return (
-    <Link className="desk-text cw-add" to="/app/settings/plan-and-billing">
+    <Link className="desk-text credits-warning-add" to="/app/settings/plan-and-billing">
       {t('eventMessages.addCredits')}
     </Link>
   );
@@ -188,7 +192,7 @@ function AskPart({
     return (
       <p
         ref={said}
-        className="cw-asked"
+        className="credits-warning-asked"
         role={mine ? 'status' : undefined}
         tabIndex={-1}
         data-cw-asked={warning.message}
@@ -202,11 +206,11 @@ function AskPart({
   const busy = sending && mine;
 
   return (
-    <div className="cw-ask">
-      <span className="cw-ask-row">
+    <div className="credits-warning-ask">
+      <span className="credits-warning-ask-row">
         <button
           type="button"
-          className="desk-text cw-ask-button"
+          className="desk-text credits-warning-ask-button"
           aria-busy={busy}
           data-cw-ask={warning.message}
           {...offButton(sending, { dim: false })}
@@ -214,10 +218,10 @@ function AskPart({
         >
           {t('eventMessages.askOwner')}
         </button>
-        {busy && <span className="cw-ring" aria-hidden="true" />}
+        {busy && <span className="credits-warning-ring" aria-hidden="true" />}
       </span>
       {ask.now.now === 'notSent' && mine && (
-        <p className="desk-error cw-failed" role="alert">
+        <p className="desk-error credits-warning-failed" role="alert">
           <Glyph name="alert" size={15} weight={2.3} />
           {askNotSentLine(ask.now, t, 'eventMessages', dateLocale())}
         </p>
@@ -231,7 +235,7 @@ export function CreditsRowMark({ warning, id }: { warning: CreditsWarning; id: s
   const { t } = useTranslation();
 
   return (
-    <p id={id} className="cw-row-mark">
+    <p id={id} className="credits-warning-row-mark">
       <Glyph name="warn" size={16} weight={2.2} />
       {t('eventMessages.creditsWarning.rowMark', { date: sendsOn(warning, t) })}
     </p>
