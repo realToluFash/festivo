@@ -232,7 +232,10 @@ function shownRow(m: Messages, id: RowId, locale: string): Shown {
         line: missed > 0 ? say.didntGetIt(missed) : say.reached(change.reached, change.of),
         time: NOW,
         lead: <GroupTile />,
-        tag: missed > 0 ? { kind: 'waiting', word: say.notReached(missed) } : undefined,
+        tag:
+          missed > 0 && m.manyDone.change == null
+            ? { kind: 'waiting', word: say.notReached(missed) }
+            : undefined,
       };
     }
     if (id.key === 'parking')
@@ -241,7 +244,10 @@ function shownRow(m: Messages, id: RowId, locale: string): Shown {
         line: `${W.toAllGuests} · ${say.didntGetIt(parkingReachOf(m.sample).notReached)}`,
         time: rowDay(DAYS.parking, '', locale),
         lead: <GroupTile />,
-        tag: { kind: 'waiting', word: say.notReached(parkingReachOf(m.sample).notReached) },
+        tag:
+          m.manyDone.parking == null
+            ? { kind: 'waiting', word: say.notReached(parkingReachOf(m.sample).notReached) }
+            : undefined,
       };
     if (id.key === 'receipts')
       return {
@@ -249,7 +255,10 @@ function shownRow(m: Messages, id: RowId, locale: string): Shown {
         line: `${W.toAllGuests} · ${say.didntGetIt(RECEIPTS.cant)}`,
         time: rowDay(DAYS.parking, '', locale),
         lead: <GroupTile />,
-        tag: { kind: 'waiting', word: say.notReached(RECEIPTS.cant) },
+        tag:
+          m.manyDone.receipts == null
+            ? { kind: 'waiting', word: say.notReached(RECEIPTS.cant) }
+            : undefined,
       };
     return {
       title: W.invitation,

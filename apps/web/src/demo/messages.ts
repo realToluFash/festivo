@@ -230,6 +230,13 @@ const NOBODY_LEFT_STATES = [
   { key: 'invitedGoneReached', name: 'Who it reached, nobody left' },
 ] as const;
 
+/** sc-3976: a message to many marked done, and back to waiting. */
+const MANY_DONE_STATES = [
+  { key: 'manyNeedsYou', name: 'A message to many in Needs you, Mark as done' },
+  { key: 'manyDone', name: 'A message to many marked done, Mark as waiting' },
+  { key: 'manyDoneReadOnly', name: 'A message to many marked done, read-only member' },
+] as const;
+
 export const MESSAGE_STATES = [
   { key: 'first', name: 'Messages, first time' },
   { key: 'loading', name: 'Loading' },
@@ -382,6 +389,7 @@ export const MESSAGE_STATES = [
   ...CANCELLED_AWAY_STATES,
   ...BEFORE_OFF_STATES,
   ...NOBODY_LEFT_STATES,
+  ...MANY_DONE_STATES,
 ] as const;
 
 export type MessagesState = (typeof MESSAGE_STATES)[number]['key'];
@@ -442,7 +450,8 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
         !PAGE_ONLY_STATES.some((page) => page.key === one.key) &&
         !TO_ROW_STATES.some((row) => row.key === one.key) &&
         !BEFORE_OFF_STATES.some((off) => off.key === one.key) &&
-        !NOBODY_LEFT_STATES.some((gone) => gone.key === one.key),
+        !NOBODY_LEFT_STATES.some((gone) => gone.key === one.key) &&
+        !MANY_DONE_STATES.some((many) => many.key === one.key),
     ).map((one) => ({ to: `${MESSAGES_AT}?state=${one.key}`, name: one.name })),
   },
   {
@@ -592,6 +601,13 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
   {
     name: 'An invitation with nobody left on the list (sc-174692)',
     states: NOBODY_LEFT_STATES.map((one) => ({
+      to: `${MESSAGES_AT}?state=${one.key}`,
+      name: one.name,
+    })),
+  },
+  {
+    name: 'A message to many marked done (sc-3976)',
+    states: MANY_DONE_STATES.map((one) => ({
       to: `${MESSAGES_AT}?state=${one.key}`,
       name: one.name,
     })),
@@ -4184,6 +4200,16 @@ function stateSeedOf(state: MessagesState | null): Inbox {
       };
     case 'replyArrived':
       return { ...base, present: ALL.filter((id) => id !== 'lucia'), pane: open('ines') };
+    case 'manyNeedsYou':
+      return { ...base, pane: open('parking') };
+    case 'manyDone':
+    case 'manyDoneReadOnly':
+      return {
+        ...base,
+        done: ['parking', 'marta'],
+        doneAt: { parking: '10:05' },
+        pane: open('parking'),
+      };
     case 'answered':
       return {
         ...base,
@@ -5052,23 +5078,26 @@ export function sectionsOf(inbox: Inbox, groups: readonly Group[]): Sections {
   const top: Row[] = [];
   const needs: Row[] = [];
   const done: Row[] = [];
+  const marked = (id: ConvoId) => inbox.done.includes(id);
+  const needing = (row: Row) => row.tag != null && !marked(row.id);
+  const threads = threadsOf(inbox);
 
-  for (const id of threadsOf(inbox)) {
+  for (const id of threads) {
     const last = outsIn(inbox, id).at(-1);
     const row = rowOf(inbox, id, groups);
 
     if (id === lit || last == null || last.stage === 'countdown' || last.stage === 'sending')
       top.push(row);
-    else if (row.tag != null) needs.push(row);
-    else done.push(row);
+    else if (needing(row)) needs.push(row);
+    else done.push(doneRow(row));
   }
 
   const changes = [...new Set(inbox.outs.map((out) => out.thread).filter(isChange))]
     .reverse()
     .map((id) => rowOf(inbox, id, groups));
 
-  needs.unshift(...changes.filter((row) => row.tag != null));
-  done.unshift(...changes.filter((row) => row.tag == null));
+  needs.unshift(...changes.filter(needing));
+  done.unshift(...changes.filter((row) => !needing(row)).map(doneRow));
 
   const scheds = inbox.scheds.filter(
     (one) => (one.id !== 'sched' || here('sched')) && outsIn(inbox, one.id).length === 0,
@@ -5086,23 +5115,36 @@ export function sectionsOf(inbox: Inbox, groups: readonly Group[]): Sections {
       ...(['ines', 'lucia', 'valentina', 'kwame', 'unknown'] as const).filter(
         (id) => id !== arrived && here(id) && !inbox.done.includes(id),
       ),
-      ...(here('parking') && inbox.unreached.length > 0 ? (['parking'] as const) : []),
-      ...(here('receipts') ? (['receipts'] as const) : []),
+      ...(here('parking') && inbox.unreached.length > 0 && !marked('parking')
+        ? (['parking'] as const)
+        : []),
+      ...(here('receipts') && !marked('receipts') ? (['receipts'] as const) : []),
     ].map((id) => ({ row: rowOf(inbox, id, groups), at: askedAt(inbox, id) })),
-    ...ended.filter((one) => one.row.tag?.kind === 'waiting'),
+    ...ended.filter((one) => one.row.tag?.kind === 'waiting' && !marked(one.row.id)),
   ].sort((one, two) => two.at.localeCompare(one.at));
 
   if (arrived != null && here(arrived) && !inbox.done.includes(arrived))
     needs.push(rowOf(inbox, arrived, groups));
   needs.push(...waiting.map((one) => one.row));
-  done.push(...ended.filter((one) => one.row.tag?.kind !== 'waiting').map((one) => one.row));
-  done.push(...inbox.done.filter(here).map((id) => rowOf(inbox, id, groups)));
+  done.push(
+    ...ended
+      .filter((one) => one.row.tag?.kind !== 'waiting' || marked(one.row.id))
+      .map((one) => doneRow(one.row)),
+  );
+  const toMany = (id: ConvoId) => id === 'parking' || id === 'receipts';
+  const markedDone = inbox.done
+    .filter((id) => here(id) && !threads.includes(id) && !scheds.some((one) => one.id === id))
+    .map((id) => ({ id, row: doneRow(rowOf(inbox, id, groups)) }));
+
+  done.unshift(...markedDone.filter((one) => toMany(one.id)).map((one) => one.row));
+  done.push(...markedDone.filter((one) => !toMany(one.id)).map((one) => one.row));
   done.push(
     ...SENT_TO.filter((id) => here(id) && outsIn(inbox, id).length === 0).map((id) =>
       sentToRow(id, groups),
     ),
   );
-  if (here('parking') && inbox.unreached.length === 0) done.push(rowOf(inbox, 'parking', groups));
+  if (here('parking') && inbox.unreached.length === 0 && !marked('parking'))
+    done.push(rowOf(inbox, 'parking', groups));
   if (here('auto')) done.push(autoSentRow(inbox));
   if (here('invite')) done.push(rowOf(inbox, 'invite', groups));
 
@@ -5114,6 +5156,11 @@ export function sectionsOf(inbox: Inbox, groups: readonly Group[]): Sections {
       .map((one) => schedRow(one, groups)),
     done,
   };
+}
+
+/** A message to many marked done keeps its row in Done without the Not reached tag that would put it in Needs you (AC 23). */
+function doneRow(row: Row): Row {
+  return row.tag?.kind === 'waiting' ? { ...row, tag: null } : row;
 }
 
 function askedAt(inbox: Inbox, id: ConvoId): string {
