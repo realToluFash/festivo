@@ -102,6 +102,7 @@ import {
   summaryLine,
   tableCount,
   trayCount,
+  unseated,
   whatGoes,
   withSpace,
   ofWords,
@@ -185,6 +186,13 @@ describe('the sample agrees with Messaging B (142 invited, 96 coming)', () => {
     expect(trayCount(pad.tray)).toBe(12);
     expect(seatedCount(pad.items) + trayCount(pad.tray)).toBe(COMING);
     expect(freeCount(pad.items)).toBe(36);
+  });
+
+  it('Without a seat counts the rows it lists, the undecided too while Not sure yet is on (sc-177723)', () => {
+    const on = { ...pad, showNotYet: true };
+    expect(trayCount(unseated(on))).toBe(trayCount(pad.tray) + trayCount(pad.notYet));
+    expect(trayCount(unseated(on))).toBeGreaterThan(trayCount(pad.tray));
+    expect(trayCount(unseated({ ...pad, showNotYet: false }))).toBe(12);
   });
 
   it('on the day: 93 seated, Joaquín Ruiz + 1 and Marta Silva without, 27 free', () => {

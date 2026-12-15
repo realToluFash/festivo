@@ -35,6 +35,7 @@ import {
   titleLine,
   trayCount,
   trayShown,
+  unseated,
 } from './SeatingModel.ts';
 import { FieldBox, Notice, SelectBox, StateMark, Swatch, markOf } from './SeatingParts.tsx';
 import {
@@ -967,7 +968,7 @@ export function Tray({
 }) {
   const pickable = editable(m);
   const shown = trayShown(m);
-  const count = trayCount(m.tray);
+  const count = trayCount(unseated(m));
   const undecided = NOT_SURE_OR_NO_REPLY - (trayCount(NOT_YET) - trayCount(m.notYet));
   const notYet = m.notYet.length > 0 && (
     <View style={styles.switchRow}>

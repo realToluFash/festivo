@@ -22,6 +22,7 @@ import {
   overlap as overlapping,
   partyTitle,
   peopleIn,
+  trayPeople,
   readCount,
   readEnds,
   readItemSize,
@@ -1431,8 +1432,7 @@ function ReadFacts({ item }: { item: Item }) {
 
 function Tray({ chips = true }: { chips?: boolean }) {
   const { ui, set, pick } = useSeating();
-  const coming = ui.tray.filter((party) => party.reply === 'coming');
-  const count = coming.reduce((sum, party) => sum + peopleIn(party), 0);
+  const count = trayPeople(ui.tray, ui.unsure);
   const unsure = unsureLeft(ui.tray);
   const nobodySeated = ui.plan.items.every((item) => filled(item) === 0);
   const matching = shownParties(ui);
@@ -1478,7 +1478,7 @@ function Tray({ chips = true }: { chips?: boolean }) {
       {ui.unsure && unsure > 0 && (
         <p className="st-line is-strong">{say(SW.moreUnsure, { n: unsure })}</p>
       )}
-      {count === 0 && !ui.unsure ? (
+      {trayPeople(ui.tray, false) === 0 && !ui.unsure ? (
         <p id={TRAY_SAID} className="st-line">
           {nobodySeated ? SW.nobodyComing : SW.everyoneSeated}
         </p>
