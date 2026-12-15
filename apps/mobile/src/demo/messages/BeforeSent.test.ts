@@ -180,7 +180,7 @@ describe('Who it reached for Before you come (sc-4329)', () => {
   it('says Not sent: too late once the event started, charging nothing', () => {
     const view = viewOf('beforeSentTooLate');
     expect(view.title).toBe('Reached 9 of 12');
-    expect(view.line).toBe('3 not sent');
+    expect(view.line).toBe('3 not sent: too late');
     expect(headings('beforeSentTooLate')).toEqual(['Not sent: too late · 3', 'Reached · 9']);
     expect(linesOf('beforeSentTooLate')['Mei Lin Chen']).toEqual(['SMS · Not sent: too late']);
     expect(linesOf('beforeSentTooLate')['Lucía Ortega']).toEqual([
