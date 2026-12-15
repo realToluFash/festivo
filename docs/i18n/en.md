@@ -1174,3 +1174,6 @@ startedToday|calledOffOn|showMore|moreShown|moreFailed`, `eventsScreen.*` the sa
 - For menu pricing, use “cost per cover” for the event and “last price” for the dish library. A blank cost is unknown. Zero means the dish is free. (sc-173979)
 
 - **14 Dec 2026. Contract handover alerts and the audit log** (sc-173977). The alert names the card subscription, and its audit detail labels the reference **Paddle subscription**. The refund alert says Paddle did not issue the refund, which covers a refusal and a request Paddle never received. **Billing** is the page in the support console.
+
+- **Cancelled invoices** (sc-175107, `web:planAndBilling.taxInvoices.statuses.cancelled`). Use
+  “Cancelled” for the invoice in both Invoices and payments and Support Billing.
