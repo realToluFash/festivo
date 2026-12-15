@@ -1,4 +1,4 @@
-# sc-172313: the app's Design demo of the guest form at ${STATE}, scrolled to the companion places.
+# sc-172313: the app's Design demo of the guest form at ${STATE}.
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/demo/guests?state=${STATE}
