@@ -54,7 +54,6 @@ import {
   READER,
   SAMPLE_EVENT_ID,
   DAYS,
-  INVITATION,
   RECEIPTS,
   AUTO_SENT,
 } from './MessagesSample.ts';
@@ -69,7 +68,7 @@ import { AUTO_SENT_TITLE, AutoTile } from './AutomaticSent.tsx';
 import { HW } from './Held.ts';
 import { autoSentLine } from './AutoSentBoth.ts';
 import { beforeSentOf } from './BeforeSent.ts';
-import { reachViewOf } from './Reach.ts';
+import { inviteRowLineOf, reachViewOf } from './Reach.ts';
 
 export type { RowId };
 
@@ -254,7 +253,7 @@ function shownRow(m: Messages, id: RowId, locale: string): Shown {
       };
     return {
       title: W.invitation,
-      line: `${W.toAllGuests} · ${say.reached(INVITATION.reached, INVITATION.of)}`,
+      line: inviteRowLineOf(m),
       time: rowDay(DAYS.invite, '', locale),
       lead: <GroupTile />,
     };

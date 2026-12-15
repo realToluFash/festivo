@@ -156,6 +156,7 @@ export const MW = {
   seenBy: 'seen by {{count, number}} on their page',
   seenByStart: 'Seen by {{count, number}} on their page',
   whoItReached: 'Who it reached',
+  noRecipientsLeft: 'No recipients remain on the guest list',
   failed: 'Nothing was sent. There is no connection; your message is still here.',
   tryAgain: 'Try again',
   loadFailed: 'The messages did not load.',
