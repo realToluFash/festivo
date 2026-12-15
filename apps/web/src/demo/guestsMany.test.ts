@@ -62,7 +62,12 @@ describe('select many guests (sc-3776)', () => {
     const now = arrivedIn(list(), 'kwame', '18:05');
     const asked = removeQuestion(now, new Set(['kwame', 'tomas', 'nadia', 'sophie']));
 
-    expect(asked).toEqual({ goes: 3, companions: 1, replied: 1, stays: ['Kwame Mensah'] });
+    expect(asked).toEqual({
+      goes: 3,
+      companions: 1,
+      replied: 1,
+      stays: [{ name: 'Kwame Mensah', why: 'arrived' }],
+    });
     expect(MMW.removeTitle(asked.goes, asked.companions)).toBe(
       'Remove 3 guests and their 1 companion?',
     );
@@ -114,6 +119,25 @@ describe('select many guests (sc-3776)', () => {
     expect(kept.line).toMatchObject({ kind: 'removed', guests: 4 });
     expect(kept.line?.kind === 'removed' && kept.line.stayed).toHaveLength(12);
     expect(kept.undo).toHaveLength(4);
+  });
+
+  it("says Nothing removed with one sentence per guest who stays, in sc-1454's words", () => {
+    const line = {
+      kind: 'nothingRemoved',
+      stayed: [
+        { name: 'Kwame Mensah', why: 'arrived' },
+        { name: 'Ada Obi', why: 'companionArrived' },
+      ],
+    } as const;
+
+    expect(lineWords({ ...line, stayed: [...line.stayed] })).toEqual([
+      'Nothing removed.',
+      'Kwame Mensah has arrived, so they stay on the list.',
+      'A companion of Ada Obi has arrived, so they stay on the list.',
+    ]);
+    expect(MMW.notChangedArrived(line.stayed)).toBe(
+      '2 not changed: Kwame Mensah has arrived and a companion of Ada Obi has arrived.',
+    );
   });
 });
 

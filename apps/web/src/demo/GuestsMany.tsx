@@ -918,7 +918,9 @@ function RemoveMany({
       <ul id={`${id}-goes`} className="gb-goes">
         {asked.replied > 0 && <li>{MMW.replied(asked.replied)}</li>}
         {asked.companions > 0 && <li>{MMW.companionsGo(asked.companions)}</li>}
-        {asked.stays.length > 0 && <li>{MMW.stays(asked.stays)}</li>}
+        {asked.stays.map((one) => (
+          <li key={one.name}>{MMW.stays(one)}</li>
+        ))}
         <li>{MMW.nothingSent}</li>
       </ul>
     </Ask>
