@@ -157,19 +157,19 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
     'The countdown holds at 1 until Soirely answers, then cancelled',
   ],
   cancelThenSendFailed: [
-    'cancelled, then the next Send fails',
+    'web only, not reachable in the app: cancelled, then the next Send fails',
     'Its own bubble says Not sent, with Try again; the cancelled words stay in the box',
   ],
   cancelThenScheduleFailed: [
-    'cancelled, then the next Schedule fails',
+    'web only, not reachable in the app: cancelled, then the next Schedule fails',
     'Its own bubble names its time, with Try again; the cancelled words stay in the box',
   ],
   cancelThenSendFailedAgain: [
-    'cancelled, then the next Send and its Try again fail',
+    'web only, not reachable in the app: cancelled, then the next Send and its Try again fail',
     'The line comes back for the second failure; the next Try again counts down',
   ],
   cancelThenScheduleFailedAgain: [
-    'cancelled, then the next Schedule and its Try again fail',
+    'web only, not reachable in the app: cancelled, then the next Schedule and its Try again fail',
     'The line names its time again; the next Try again schedules it',
   ],
   cancelThenNewFailed: [
