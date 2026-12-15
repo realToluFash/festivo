@@ -231,6 +231,31 @@ const NOBODY_LEFT_STATES = [
 ] as const;
 
 /** sc-3976: a message to many marked done, and back to waiting. */
+/** sc-178072: a follow-up that failed while an earlier Cancel was held keeps its Not sent line beside the cancelled one. */
+export const CANCEL_BESIDE_STATES = [
+  {
+    key: 'cancelBesideSendOffline',
+    name: 'Cancel answered after the next Send failed offline: both lines',
+  },
+  {
+    key: 'cancelBesideSendRefused',
+    name: 'Cancel answered after the next Send was refused: both lines',
+  },
+  {
+    key: 'cancelBesideScheduleOffline',
+    name: 'Cancel answered after the next Later… failed offline: both lines',
+  },
+  {
+    key: 'cancelBesideScheduleRefused',
+    name: 'Cancel answered after the next Later… was refused: both lines',
+  },
+  {
+    key: 'cancelBesideCleared',
+    name: 'Both lines, then Send pressed: the check opens and the Not sent line is gone',
+  },
+  { key: 'cancelBesideNone', name: 'Cancel answered with no failure: the cancelled line alone' },
+] as const;
+
 const MANY_DONE_STATES = [
   { key: 'manyNeedsYou', name: 'A message to many in Needs you, Mark as done' },
   { key: 'manyDone', name: 'A message to many marked done, Mark as waiting' },
@@ -390,6 +415,7 @@ export const MESSAGE_STATES = [
   ...BEFORE_OFF_STATES,
   ...NOBODY_LEFT_STATES,
   ...MANY_DONE_STATES,
+  ...CANCEL_BESIDE_STATES,
 ] as const;
 
 export type MessagesState = (typeof MESSAGE_STATES)[number]['key'];
@@ -451,7 +477,8 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
         !TO_ROW_STATES.some((row) => row.key === one.key) &&
         !BEFORE_OFF_STATES.some((off) => off.key === one.key) &&
         !NOBODY_LEFT_STATES.some((gone) => gone.key === one.key) &&
-        !MANY_DONE_STATES.some((many) => many.key === one.key),
+        !MANY_DONE_STATES.some((many) => many.key === one.key) &&
+        !CANCEL_BESIDE_STATES.some((beside) => beside.key === one.key),
     ).map((one) => ({ to: `${MESSAGES_AT}?state=${one.key}`, name: one.name })),
   },
   {
@@ -608,6 +635,13 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
   {
     name: 'A message to many marked done (sc-3976)',
     states: MANY_DONE_STATES.map((one) => ({
+      to: `${MESSAGES_AT}?state=${one.key}`,
+      name: one.name,
+    })),
+  },
+  {
+    name: 'A follow-up that failed while a Cancel was held (sc-178072)',
+    states: CANCEL_BESIDE_STATES.map((one) => ({
       to: `${MESSAGES_AT}?state=${one.key}`,
       name: one.name,
     })),
@@ -3603,6 +3637,8 @@ export interface Inbox {
   /** What Soirely answers a New set aside, by its thread; with none, it goes. */
   asideFails?: Partial<Record<ConvoId, 'offline' | 'refused'>>;
   cancelled: boolean;
+  /** sc-178072: the Send or Later… that failed while a Cancel was held, said beside the cancelled line once the Cancel answers. */
+  failedBeside?: NotSentOut | undefined;
   outs: readonly Out[];
   scheds: readonly Sched[];
   unreached: readonly Unreached[];
@@ -4277,6 +4313,13 @@ function stateSeedOf(state: MessagesState | null): Inbox {
       );
     case 'cancelThenNewFailed':
       return cancelThenNewFailed(base);
+    case 'cancelBesideSendOffline':
+    case 'cancelBesideSendRefused':
+    case 'cancelBesideScheduleOffline':
+    case 'cancelBesideScheduleRefused':
+    case 'cancelBesideCleared':
+    case 'cancelBesideNone':
+      return cancelledBeside(base, state);
     case 'countdown':
     case 'sending':
     case 'sent':
@@ -5390,6 +5433,34 @@ function notCancelledSeed(base: Inbox, state: Parameters<typeof notCancelledOf>[
   }
 }
 
+/** sc-134137: a Send or Schedule that failed after a Cancel closed its check, said with the check's own words; a Schedule names its time. */
+export function notSentWords(notSent: NotSentOut): string {
+  const offline = notSent.why === 'offline';
+
+  if (notSent.at == null) return offline ? MW.failOffline : MW.failRefused;
+
+  return filled(offline ? MW.notScheduledOffline : MW.notScheduledRefused, {
+    date: dayWords(notSent.at.day),
+    time: notSent.at.time,
+  });
+}
+
+/** sc-178072: a Send that failed in the same box while its Cancel was held, kept to be said beside the cancelled line. */
+function failedBefore(inbox: Inbox): NotSentOut | undefined {
+  const going = inbox.draft?.going;
+
+  return going === 'offline' || going === 'refused' ? { why: going } : undefined;
+}
+
+/** sc-178072: the Not sent line goes when the host opens the check again or empties the box, as a failure line does today. */
+function besideAfter(beside: NotSentOut | undefined, next: Partial<Draft>): NotSentOut | undefined {
+  if (beside == null) return undefined;
+  if (next.step === 'check') return undefined;
+  if (next.body != null && blank(next.body)) return undefined;
+
+  return beside;
+}
+
 /** A Cancel's words go back first, then a blank line, then what the same conversation's box held. */
 function backInTheBox(out: Out, draft: Draft | null): readonly Segment[] {
   if (draft == null || draft.thread !== out.thread || blank(draft.body)) return out.body;
@@ -5426,6 +5497,36 @@ function cancelThenFailed(base: Inbox, scheduled: boolean, failsAgain: boolean):
         notSent: failsAgain ? { ...notSent, again: scheduled ? 'offline' : 'refused' } : notSent,
       }),
     ],
+  };
+}
+
+/** sc-178072: the follow-up cancelled at "Sending in 1…", then the Gates follow-up's Send or Later… failing before that Cancel answered. */
+function cancelledBeside(base: Inbox, state: (typeof CANCEL_BESIDE_STATES)[number]['key']): Inbox {
+  const why = state.endsWith('Refused') ? 'refused' : 'offline';
+  const failedBeside: NotSentOut | undefined =
+    state === 'cancelBesideCleared' || state === 'cancelBesideNone'
+      ? undefined
+      : state.startsWith('cancelBesideSchedule')
+        ? { why, at: NOT_SCHEDULED_AT }
+        : { why };
+  const draft: Draft = {
+    ...draftOf(COMING, 'write'),
+    thread: 'new',
+    subject: '',
+    body: [
+      { kind: 'text', text: FOLLOW_UP },
+      { kind: 'text', text: '\n\n' },
+      { kind: 'text', text: GATES },
+    ],
+  };
+
+  return {
+    ...base,
+    pane: { kind: 'compose' },
+    cancelled: true,
+    failedBeside,
+    draft: state === 'cancelBesideCleared' ? { ...draft, step: 'check' } : draft,
+    outs: [outOf('sent', { seen: 41 })],
   };
 }
 
@@ -5897,6 +5998,7 @@ export function changed(inbox: Inbox, change: Change): Inbox {
         pane: { kind: 'compose' },
         draft: change.draft,
         cancelled: false,
+        failedBeside: undefined,
         refused: undefined,
       };
     case 'unrefused':
@@ -5913,7 +6015,13 @@ export function changed(inbox: Inbox, change: Change): Inbox {
       };
     }
     case 'draft':
-      return inbox.draft == null ? inbox : { ...inbox, draft: { ...inbox.draft, ...change.draft } };
+      return inbox.draft == null
+        ? inbox
+        : {
+            ...inbox,
+            draft: { ...inbox.draft, ...change.draft },
+            failedBeside: besideAfter(inbox.failedBeside, change.draft),
+          };
     case 'go': {
       const draft = inbox.draft;
 
@@ -5930,13 +6038,19 @@ export function changed(inbox: Inbox, change: Change): Inbox {
         ],
         draft: null,
         cancelled: false,
+        failedBeside: undefined,
         pane: inDraft(inbox) ? { kind: 'convo', id: draft.thread } : inbox.pane,
       };
     }
     case 'press':
       return inbox.draft == null
         ? inbox
-        : { ...inbox, outs: unsaid(inbox.outs), draft: { ...inbox.draft, going: 'waiting' } };
+        : {
+            ...inbox,
+            outs: unsaid(inbox.outs),
+            failedBeside: undefined,
+            draft: { ...inbox.draft, going: 'waiting' },
+          };
     case 'tick':
       return {
         ...inbox,
@@ -5994,6 +6108,7 @@ export function changed(inbox: Inbox, change: Change): Inbox {
         ...putBack(inbox, out),
         outs: inbox.outs.filter((_, index) => index !== at),
         cancelled: true,
+        failedBeside: failedBefore(inbox) ?? inbox.failedBeside,
         pane: { kind: 'compose' },
         draft: {
           thread: out.thread,
@@ -6160,6 +6275,7 @@ export function changed(inbox: Inbox, change: Change): Inbox {
           },
         ],
         draft: null,
+        failedBeside: undefined,
         pane: { kind: 'convo', id },
       };
     }

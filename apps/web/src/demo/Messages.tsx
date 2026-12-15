@@ -159,10 +159,16 @@ function firstFocus(state: MessagesState | null): string | null {
     case 'newCancelledInNew':
     case 'newCancelledOpened':
     case 'newCancelledAside':
+    case 'cancelBesideSendOffline':
+    case 'cancelBesideSendRefused':
+    case 'cancelBesideScheduleOffline':
+    case 'cancelBesideScheduleRefused':
+    case 'cancelBesideNone':
       return 'body';
     case 'previewNobody':
       return 'preview';
     case 'check':
+    case 'cancelBesideCleared':
       return 'check';
     case 'countdown':
     case 'notCancelledOffline':
